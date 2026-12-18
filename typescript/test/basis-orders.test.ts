@@ -64,7 +64,7 @@ describe("§7 three different orders: Mixed", () => {
     assert.equal(hex(resultBytes(projectBasis(b, "candidates"))), candidatesOf(S_SPEC));
   });
 
-  test("every adjacent swap and 6 copied over 6's neighbour refuse; swapping the components decodes and changes Basis", () => {
+  test("every adjacent swap and the response of 5 copied over 6 refuse; swapping the components decodes and changes Basis", () => {
     for (let i = 0; i < 12; i += 1) {
       const swapped = [...MIXED_ENTRIES];
       [swapped[i], swapped[i + 1]] = [swapped[i + 1]!, swapped[i]!];

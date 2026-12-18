@@ -81,6 +81,7 @@
 // and byte strings inside checked Values); framing octets and items, the whole item and each
 // embedded pair again (pairScans and pairScanOctets inside framedOctets); hashes and hashed
 // octets, with the commitments among them; the typed work of ValueWork including fraction units;
+// variable-length sequence heads outside pairs (including empty and over-limit lists),
 // publications, import and call path ordinals, argument entries, parameter ordinals and argument
 // nodes; slots, components, restrictions, retained entries, narrowings and cutoffs; integer
 // octets and integer order comparisons; root name index work and component comparisons as in 4.5;

@@ -14,7 +14,7 @@ import { isIndexName, keyResponseType, type IndexName } from "../request.ts";
 import { equal, ExecutionLimit, framed, Reader, Work, Writer } from "../restricted.ts";
 import { hasType, labelOrder, readEmbeddedPair, readResultRecord, ValueWork, type RecordField, type Value } from "../value.ts";
 import {
-  counters as invocationCounters, fault, INVOCATION_LIMITS, Shape, ShapeReader, type ComponentState, type Cutoff, type InvocationLimits,
+  basisShape, counters as invocationCounters, fault, INVOCATION_LIMITS, Shape, type ComponentState, type Cutoff, type InvocationLimits,
   type RestrictionState,
 } from "./invocation.ts";
 import { decodeResultWith, projectResultWith, RESULT_LIMITS, ResultWork, type PortableResult } from "./result.ts";
@@ -24,9 +24,9 @@ import { decodeResultWith, projectResultWith, RESULT_LIMITS, ResultWork, type Po
 
 /**
  * The private ceilings of one item, inclusive. They bound work here and add no wire rule. The
- * first eleven are the 4.5 ceilings (docs/alg2/4-5-invocation-items.md); `selections` is unused.
+ * result field limit replaces the selection limit of 4.5.
  */
-export interface BasisLimits extends InvocationLimits {
+export interface BasisLimits extends Omit<InvocationLimits, "selections"> {
   /** Fields of the outputs and candidates records together. */
   readonly fields: number;
   /** Request table entries. */
@@ -39,9 +39,10 @@ export interface BasisLimits extends InvocationLimits {
   readonly requestNodes: number;
 }
 
+const { selections, ...sharedLimits } = INVOCATION_LIMITS;
 export const BASIS_LIMITS: BasisLimits = Object.freeze({
-  ...INVOCATION_LIMITS,
-  fields: 64,
+  ...sharedLimits,
+  fields: selections,
   requests: 1_024,
   issuers: 1_024,
   issuerAppearances: 65_536,
@@ -69,7 +70,7 @@ function counters() {
   return {
     ...invocationCounters(),
     // Basis entries and their checks.
-    parameterOrdinals: 0, requests: 0, keys: 0, requestNodes: 0, tripleComparisons: 0, tripleOctets: 0,
+    sequences: 0, parameterOrdinals: 0, requests: 0, keys: 0, requestNodes: 0, tripleComparisons: 0, tripleOctets: 0,
     issuers: 0, issuerComparisons: 0, issuerOctets: 0, unavailable: 0, commitmentsOnly: 0, rows: 0,
     fields: 0, labelComparisons: 0, commitments: 0, commitmentOctets: 0,
     // Equality of two items and explicit projections, separately.
@@ -127,6 +128,8 @@ export class BasisWork {
   get valueOctets() { return this.#counts.valueOctets; }
   get valueWidths() { return this.#counts.valueWidths; }
   get fractions() { return this.#counts.fractions; }
+  /** Variable-length sequence heads outside typed pairs, including the head that crosses a ceiling. */
+  get sequences() { return this.#counts.sequences; }
   /** Publication entries and the ordinals of each kind of path. */
   get publications() { return this.#counts.publications; }
   get importOrdinals() { return this.#counts.importOrdinals; }
@@ -582,7 +585,7 @@ class BasisReader {
   readonly #vm: ValueWork;
   readonly #c: Counters;
   readonly #limits: BasisLimits;
-  readonly #shape: ShapeReader;
+  readonly #shape: ReturnType<typeof basisShape>;
   #requestNodes = 0;
   #issuers = 0;
 
@@ -592,7 +595,7 @@ class BasisReader {
     this.#vm = vm;
     this.#c = c;
     this.#limits = limits;
-    this.#shape = new ShapeReader(item, r, vm, c, limits, 4);
+    this.#shape = basisShape(item, r, vm, c, limits);
   }
 
   read(count: number): Fields {
@@ -699,7 +702,9 @@ class BasisReader {
       this.#requestCharge(key!.nodes);
       this.#r.seek(key!.end);
       const issuers = this.#issuerList();
+      const qualificationStart = this.#r.position;
       const qualification = this.#r.smallUint();
+      this.#c.integerOctets += this.#r.position - qualificationStart;
       if (qualification === null || qualification > 2) fault();
       const response = this.#response(type!);
       out.push(Object.freeze({
@@ -711,14 +716,12 @@ class BasisReader {
 
   /** Strictly increasing 32-octet keys with Boolean spokes, at least one true; every false kept. */
   #issuerList(): RequestState["issuers"] {
-    const n = this.#r.arrayHead();
-    if (n === null) fault();
-    if (n! > this.#limits.issuers) throw new ExecutionLimit(`a Basis entry exceeds ${this.#limits.issuers} issuers`);
-    if (n! > this.#limits.issuerAppearances - this.#issuers) throw new ExecutionLimit(`a Basis table exceeds ${this.#limits.issuerAppearances} issuer appearances`);
-    this.#issuers += n!;
+    const n = this.#shape.sequence(this.#limits.issuers, "issuers");
+    if (n > this.#limits.issuerAppearances - this.#issuers) throw new ExecutionLimit(`a Basis table exceeds ${this.#limits.issuerAppearances} issuer appearances`);
+    this.#issuers += n;
     const out: { readonly key: Uint8Array; readonly spoke: boolean }[] = [];
     let spoke = false;
-    for (let j = 0; j < n!; j += 1) {
+    for (let j = 0; j < n; j += 1) {
       this.#c.issuers++;
       if (this.#r.arrayHead() !== 2) fault();
       const key = this.#r.bstrView();

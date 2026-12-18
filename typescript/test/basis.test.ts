@@ -22,12 +22,12 @@ import {
 import { decodeResult, resultBytes, resultDigest, resultForm } from "../src/result.ts";
 import { inspectValue } from "../src/value.ts";
 import {
-  A_REF, answerOf, ar, B_REF, basisHex, basisItems, bs, candidatesOf, clean, DIRECT_PROGRAM, DIRECT_SPEC, E_DIGEST, E_PAIR, entry,
+  A_REF, answerOf, ar, B_REF, basisHex, basisItems, BODY_T, bs, candidatesOf, clean, DIRECT_PROGRAM, DIRECT_SPEC, E_DIGEST, E_PAIR, entry,
   F_SPEC, hex, int, J, K, K_PUB, L, NULL, O_EMPTY, O_ONE, outcome, P_PIN, P_PUBLISHED, P_SPEC, pair, PK_PUBLISHED, PK_SPEC, PUBLISHED,
   Q_ARG, R_PIN, rebuild, rec, S_K_SPEC, S_PUBLISHED, S_SPEC, sha, T_PUBLISHED, T_SPEC, tx, U_PIN, unhex, V_PUBLISHED, V_SPEC, decoded,
   type BasisSpec,
 } from "./basis-fixture.ts";
-import { INCOMING_T, incomingKey, POINTER_T, tg } from "./hand.ts";
+import { A_SPEC, header, INCOMING_T, incomingKey, POINTER_T, refKey, tg } from "./hand.ts";
 
 const measure = (h: string) => [unhex(h).length, sha(h)] as const;
 /** Decode with and without the expected digest, rebuild from inspection, and check both projections by hand. */
@@ -103,6 +103,16 @@ describe("§2 a strict read and a probe: S, T and V", () => {
     const k = accept(S_K_SPEC, PUBLISHED.sK);
     assert.equal(PUBLISHED.s.octets - PUBLISHED.sK.octets, 36);
     assert.equal(hex(resultBytes(projectBasis(k, "candidates"))), candidatesOf(S_SPEC));
+  });
+
+  test("Replay §2 carries the body hit H under K and returns the singleton empty record", () => {
+    const response = pair(BODY_T, ar(ar(refKey(A_REF), header(A_REF, A_SPEC))));
+    const hit = accept({
+      ...S_K_SPEC, requests: [entry({ issuers: [[K, true]], response })], outputs: O_ONE,
+    }, { octets: 462, digest: "062022e75b272295da0855fc2ad59269c2bddf32ca2b8b784f4fec6312af2701" });
+    const rows = basisRequest(hit, 0).response;
+    assert.ok(rows.form === "rows");
+    assert.equal(hex(rows.commitment), "0582d3b9e6092bc8e7bb1fc696af8e6170e3367b36306db54fc4722bafbd7c7d");
   });
 
   test("S's strict miss, T's unavailable probe and V's commitment, distinguished by inspection", () => {

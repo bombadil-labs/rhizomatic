@@ -7,6 +7,7 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import * as invocation from "../src/internal/invocation.ts";
 import * as internal from "../src/internal/basis.ts";
 import { BASIS_LIMITS, decodeBasisWith, loweredBasis, type BasisLimits } from "../src/internal/basis.ts";
 import {
@@ -16,10 +17,10 @@ import {
 import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
 import { decodeResult, resultBytes } from "../src/result.ts";
 import {
-  ar, basisHex, basisItems, bs, candidatesOf, clean, entry, hd, hex, int, J, K, K_PUB, NULL, pair, PUBLISHED, rec, S_SPEC,
+  ar, basisHex, basisItems, bs, candidatesOf, clean, entry, hd, hex, int, J, K, K_PUB, NULL, pair, PUBLISHED, rec, S_SPEC, WIDE_SPEC,
   tx, unhex, type BasisSpec, type Component4, type Issuer,
 } from "./basis-fixture.ts";
-import { INCOMING_T, incomingKey, POINTER_T, tg } from "./hand.ts";
+import { ALL_KEY, ALL_KEY_T, HEADER_T, INCOMING_T, incomingKey, POINTER_T, tg } from "./hand.ts";
 
 const S = basisHex(S_SPEC);
 const lim = (o: Partial<BasisLimits>) => loweredBasis({ ...BASIS_LIMITS, ...o });
@@ -178,7 +179,10 @@ describe("host arguments, ownership and handles", () => {
     }
     const viaInternal = internal.decodeBasisWith(unhex(S), undefined, new BasisWork(), BASIS_LIMITS);
     assert.ok(viaInternal.ok && isBasis(viaInternal.basis));
-    // The shared shape reader from 4.5 returns fields, never a sealed handle.
+    // Keep the parser prototype private. Replacing ref() there could disclose a mutable
+    // view of the pin in the owned snapshot during a subsequent public decode.
+    assert.equal("ShapeReader" in invocation, false);
+    assert.equal("selections" in BASIS_LIMITS, false);
     assert.equal(typeof internal.BasisItem, "function");
     assert.throws(() => Object.getOwnPropertyDescriptor(internal.BasisItem.prototype, "constructor")!.value({}), TypeError);
   });
@@ -227,6 +231,31 @@ describe("every ceiling fitted and crossed by one", () => {
         assert.ok(message(h, over).includes(words[key]!), `${key}: ${message(h, over)}`);
       }
     }
+  });
+
+  test("the strict response itself fits at 65,536 nodes and stops one node later", () => {
+    // The all index has an empty key. Its response type has 14 nodes (Set, row,
+    // key, Header, seven fields and three Time children). The payload adds one Set
+    // and 10 nodes per row plus one per present Time. Order by the first Header
+    // field, author. 15 + 5,041 × 10 + 5,037 × 3 = 65,536.
+    const type = ar("0d", rec(["key", ALL_KEY_T], ["value", HEADER_T]));
+    const key = pair(ALL_KEY_T, ALL_KEY);
+    const spec = (extra: boolean) => {
+      const rows = range(5_041).map((i) => {
+        const t = i < 5_037 ? ar("00") : "80";
+        const authored = extra && i === 5_040 ? ar("00") : t;
+        const header = ar(bs(key32(i)), authored, ar("02", "01"), t, tx("preview.1"), bs(key32(i)), t);
+        return ar(ALL_KEY, header);
+      });
+      const response = pair(type, hd(4, rows.length) + rows.join(""));
+      return basisHex({ ...S_SPEC, requests: [entry({ index: "all", key, response })] });
+    };
+    const m = new BasisWork();
+    assert.equal(run(spec(false), BASIS_LIMITS, m), "decodes");
+    assert.equal(m.requestNodes, 2 + 65_536);
+    assert.equal(m.commitments, 1);
+    assert.equal(run(spec(true), BASIS_LIMITS, m), "limit");
+    assert.equal(m.commitments, 1);
   });
 
   test("per pair: 65,536 nodes and 128 type levels in an argument; each result record its own allowance", () => {
@@ -301,7 +330,7 @@ describe("competing faults at an aggregate crossing", () => {
 /** 2^(8(w−1)): the smallest integer of w octets. With d = n + 1 the fraction is reduced. */
 const wide = (w: number) => 1n << BigInt(8 * (w - 1));
 /** A Number payload n/d of widths w1 × w2: w1 · w2 fraction units. */
-const num = (w1: number, w2: number) => ar(int(wide(w1)), int(w2 === w1 ? wide(w2) + 1n : wide(w2) + 1n));
+const num = (w1: number, w2: number) => ar(int(wide(w1)), int(wide(w2) + 1n));
 
 describe("one fraction budget across every embedded pair", () => {
   // Five places, 1,048,576 units: an argument 512 × 512, an incoming key's Target 512 × 512, a strict
@@ -342,6 +371,21 @@ describe("one fraction budget across every embedded pair", () => {
 });
 
 describe("linear counts", () => {
+  test("sequence heads include empty paths, nested lists and the one that crosses", () => {
+    const m = new BasisWork();
+    // Wide: five outer lists, three publication paths, two root slots, three component
+    // cutoff lists, two call paths and two retained lists, one narrowing cutoff list,
+    // thirteen issuer lists. The two result records are embedded pairs.
+    assert.equal(run(basisHex(WIDE_SPEC), BASIS_LIMITS, m), "decodes");
+    assert.equal(m.sequences, 5 + 3 + 2 + 3 + 2 + 2 + 1 + 13);
+    // S adds the five outer lists, one slot, one cutoff list and the oversized issuer list.
+    assert.equal(run(S, lim({ issuers: 1 }), m), "limit");
+    assert.equal(m.sequences, 31 + 8);
+    assert.equal(m.issuers, 26);
+    assert.equal(run(S, lim({ slots: 0 }), m), "limit");
+    assert.equal(m.sequences, 31 + 8 + 3);
+  });
+
   test("repeated long names, long keys and identical empty commitments scale linearly", () => {
     const counts = (n: number, len: number) => {
       const name = "n".repeat(len);

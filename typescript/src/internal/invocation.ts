@@ -81,7 +81,7 @@ export function counters() {
     nameChecks: 0, nameOctets: 0, nameBranches: 0, nameComparedOctets: 0, componentComparisons: 0, comparedOctets: 0,
   };
 }
-export type Counters = ReturnType<typeof counters>;
+type Counters = ReturnType<typeof counters>;
 let countsOf: (meter: unknown) => Counters;
 
 /**
@@ -191,7 +191,7 @@ export interface ComponentState {
   readonly authority: Uint8Array | null;
   readonly choice: Uint8Array | null;
 }
-export interface RetainedState {
+interface RetainedState {
   readonly parent: bigint;
   /** Present for a narrowing [i, name, boundary, cutoffs]. */
   readonly narrowed: { readonly name: string; readonly boundary: Uint8Array; readonly cutoffs: readonly Cutoff[] } | null;
@@ -469,7 +469,7 @@ function readItem(domain: IdentityKind, item: Uint8Array, vm: ValueWork, c: Coun
   if (count < 2 || r.smallUint() !== 2) return UNSUPPORTED;
   if (count < 3 || r.textOrNull() !== PROFILE) return UNSUPPORTED;
   try {
-    const shape = new ShapeReader(item, r, vm, c, limits, 5);
+    const shape = new ShapeReader(item, r, vm, c, limits);
     const fields = domain === "root" ? shape.root(count) : shape.call(count);
     if (r.position !== item.length) throw new Error("a framed invocation item was not fully consumed");
     return { ok: true, fields };
@@ -553,7 +553,7 @@ class NameNode<T> {
  * The Basis reader of ./basis.ts reuses the publications, slots and restrictions here unchanged,
  * with components of four fields and no trust (spec/alg2/14-basis.md §1). It builds no identity.
  */
-export class ShapeReader {
+class ShapeReader {
   readonly #item: Uint8Array;
   readonly #r: Reader;
   readonly #vm: ValueWork;
@@ -563,16 +563,16 @@ export class ShapeReader {
   #cutoffs = 0;
   #components = 0;
   #retained = 0;
-  /** Fields of a root component: 5 with trust in an invocation, 4 without in a Basis. */
-  readonly #arity: 4 | 5;
+  /** A Basis omits trust and counts the sequences read, including empty ones. */
+  readonly #basis: { sequences: number } | undefined;
 
-  constructor(item: Uint8Array, r: Reader, vm: ValueWork, c: Counters, limits: InvocationLimits, arity: 4 | 5) {
+  constructor(item: Uint8Array, r: Reader, vm: ValueWork, c: Counters, limits: InvocationLimits, basis?: { sequences: number }) {
     this.#item = item;
     this.#r = r;
     this.#vm = vm;
     this.#c = c;
     this.#limits = limits;
-    this.#arity = arity;
+    this.#basis = basis;
   }
 
   root(count: number): Fields {
@@ -607,6 +607,7 @@ export class ShapeReader {
   sequence(remaining: number, what: string): number {
     const n = this.#r.arrayHead();
     if (n === null) fault();
+    if (this.#basis) this.#basis.sequences++;
     if (n! > remaining) throw new ExecutionLimit(`an item exceeds its allowance of ${what}`);
     return n!;
   }
@@ -807,7 +808,7 @@ export class ShapeReader {
       const slot: ComponentState[] = [];
       for (let j = 0; j < m; j += 1) {
         this.#c.components++;
-        if (this.#r.arrayHead() !== this.#arity) fault();
+        if (this.#r.arrayHead() !== (this.#basis ? 4 : 5)) fault();
         const { name, node } = this.#name(names);
         const rep = node.value;
         if (rep !== undefined && rep.slot === s) fault();
@@ -823,7 +824,7 @@ export class ShapeReader {
         const source = field(0, () => this.#nonempty());
         const boundary = field(1, () => this.#nonempty());
         const cutoffs = field(2, () => this.#cutoffList());
-        const [authority, choice] = this.#arity === 4 ? [null, null] : field(3, () => {
+        const [authority, choice] = this.#basis ? [null, null] : field(3, () => {
           if (this.#r.arrayHead() !== 2) fault();
           return [this.#nonempty(), this.#nonempty()] as const;
         });
@@ -881,4 +882,24 @@ export class ShapeReader {
     }
     return Object.freeze(out);
   }
+}
+
+/**
+ * Read the retained chapter 13 fields of a Basis. Lend only operations bound to this
+ * input. The parser prototype and the methods for whole invocations stay private.
+ */
+export function basisShape(
+  item: Uint8Array, r: Reader, vm: ValueWork, c: Counters & { sequences: number }, limits: Omit<InvocationLimits, "selections">,
+) {
+  const reader = new ShapeReader(item, r, vm, c, { ...limits, selections: 0 }, c);
+  return Object.freeze({
+    ref: reader.ref.bind(reader),
+    publications: reader.publications.bind(reader),
+    integer: reader.integer.bind(reader),
+    ordinal: reader.ordinal.bind(reader),
+    less: reader.less.bind(reader),
+    sequence: reader.sequence.bind(reader),
+    slots: reader.slots.bind(reader),
+    restrictions: reader.restrictions.bind(reader),
+  });
 }
