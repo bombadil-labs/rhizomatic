@@ -10,7 +10,7 @@
 import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
 import { sha256 } from "../assertion.ts";
 import { equal, ExecutionLimit, framed, Reader, Work, Writer } from "../restricted.ts";
-import { labelOrder, readResultRecord, ValueWork, writeResultRecords, type RecordField, type Value } from "../value.ts";
+import { labelOrder, MAX_RESULT_FIELDS, readResultRecord, ValueWork, writeResultRecords, type RecordField, type Value } from "../value.ts";
 import { isObservation, observationField, observationFields, observationForm, observationRefusal, type Observation } from "./observation.ts";
 import type { Section } from "./program.ts";
 
@@ -30,7 +30,7 @@ export interface ResultLimits {
   readonly steps: number;
 }
 
-export const RESULT_LIMITS: ResultLimits = Object.freeze({ octets: 16_777_216, fields: 64, steps: 1_024 });
+export const RESULT_LIMITS: ResultLimits = Object.freeze({ octets: 16_777_216, fields: MAX_RESULT_FIELDS, steps: 1_024 });
 
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
 export function loweredResult(limits: unknown): ResultLimits {
@@ -103,7 +103,7 @@ export class ResultWork {
       siteSteps: this.#siteSteps,
       labelComparisons: this.#labelComparisons,
       value: this.#value.toJSON(),
-      work: this.#value.work.toJSON(),
+      work: ValueWork.budget(this.#value).toJSON(),
     };
   }
 
@@ -115,7 +115,7 @@ export class ResultWork {
   static output(m: ResultWork, n: number): void { m.#output += n; }
   static field(m: ResultWork, n: number): void { m.#fields += n; }
   static siteStep(m: ResultWork): void { m.#siteSteps++; }
-  static labelComparison(m: ResultWork): void { m.#labelComparisons++; }
+  static labelComparison(m: ResultWork, n = 1): void { m.#labelComparisons += n; }
 }
 
 function meterOf(meter: unknown): ResultWork {
@@ -243,7 +243,6 @@ export function resultLabels(result: PortableResult, record: "answer" | "candida
 
 const DOMAIN = "rhizomatic.result";
 const PROFILE = "preview.1";
-const utf8 = new TextEncoder();
 const SECTIONS: readonly Section[] = ["parameters", "slots", "imports", "instructions", "outputs"];
 const REASONS: readonly ResultReason[] = [
   "unsupported", "invalid-program", "invalid-binding", "identity-conflict", "incomplete", "ambiguous", "cycle",
@@ -299,6 +298,19 @@ function ordinalSize(z: bigint): number {
   return 1 + headSize(hex.length / 2) + hex.length / 2;
 }
 
+/** Both lists are in strict Text order. Check overlap with one merge. */
+function disjoint(answer: readonly RecordField[], candidates: readonly RecordField[], m: ResultWork): boolean {
+  const vm = ResultWork.valueMeter(m);
+  for (let i = 0, j = 0; i < answer.length && j < candidates.length;) {
+    ResultWork.labelComparison(m);
+    const s = labelOrder(answer[i]!.label, candidates[j]!.label, vm);
+    if (s === 0) return false;
+    if (s < 0) i += 1;
+    else j += 1;
+  }
+  return true;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Encoding
 
@@ -307,8 +319,9 @@ function ordinalSize(z: bigint): number {
  * Text order of their labels, each payload moving with its label, then sized, bounded and written
  * once. A refusal: its reason and full site, checked against the site table first.
  */
-export function encodeObservationWith(observation: unknown, meter: unknown, limits: ResultLimits): PortableResult {
+export function encodeObservationWith(observation: unknown, meter: unknown, requested: ResultLimits): PortableResult {
   const m = meterOf(meter);
+  const limits = requested === RESULT_LIMITS ? requested : loweredResult(requested);
   if (!isObservation(observation)) throw new TypeError("expected an Observation from an observed run");
   const o = observation as Observation;
   const vm = ResultWork.valueMeter(m);
@@ -340,13 +353,7 @@ export function encodeObservationWith(observation: unknown, meter: unknown, limi
   const records: RecordField[][] = [answer];
   if (form === "candidates") {
     const candidates = take("candidates", designated);
-    for (let i = 0, j = 0; i < answer.length && j < candidates.length;) {
-      ResultWork.labelComparison(m);
-      const s = labelOrder(answer[i]!.label, candidates[j]!.label, vm);
-      if (s === 0) throw new Error("an observed label is in both records");
-      if (s < 0) i += 1;
-      else j += 1;
-    }
+    if (!disjoint(answer, candidates, m)) throw new Error("an observed label is in both records");
     records.push(candidates);
   }
   const { bytes, spans } = writeResultRecords(form === "answer" ? ANSWER_HEAD : CANDIDATES_HEAD, records, limits.octets, vm);
@@ -369,7 +376,7 @@ function encodeRefusal(o: Observation, m: ResultWork, limits: ResultLimits): Por
   for (const [section, ordinal] of site) w.head(4, 2).text(section).integer(ordinal);
   const bytes = w.finish();
   if (bytes.length !== size) throw new Error("a refusal's size disagrees with its encoding");
-  const work = ResultWork.valueMeter(m).work;
+  const work = ValueWork.budget(ResultWork.valueMeter(m));
   Work.hash(work, bytes.length);
   ResultWork.output(m, bytes.length);
   return constructResult(Object.freeze({
@@ -379,7 +386,7 @@ function encodeRefusal(o: Observation, m: ResultWork, limits: ResultLimits): Por
 
 /** Seal a success over owned bytes, hashing them once. */
 function sealed(m: ResultWork, form: "answer" | "candidates", bytes: Uint8Array, records: readonly (readonly RecordField[])[], outputs: readonly [number, number]): PortableResult {
-  Work.hash(ResultWork.valueMeter(m).work, bytes.length);
+  Work.hash(ValueWork.budget(ResultWork.valueMeter(m)), bytes.length);
   ResultWork.output(m, bytes.length);
   const freeze = (fields: readonly RecordField[]) => Object.freeze(fields.map((f) => Object.freeze({ label: f.label, value: f.value })));
   return constructResult(Object.freeze({
@@ -405,7 +412,7 @@ export function projectResultWith(result: unknown, meter: unknown): PortableResu
   const bytes = new Uint8Array(ANSWER_HEAD.length + end - start);
   bytes.set(ANSWER_HEAD, 0);
   bytes.set(s.bytes.subarray(start, end), ANSWER_HEAD.length);
-  Work.copy(ResultWork.valueMeter(m).work, end - start);
+  Work.copy(ValueWork.budget(ResultWork.valueMeter(m)), end - start);
   ResultWork.field(m, s.answer!.length);
   return sealed(m, "answer", bytes, [s.answer!], [ANSWER_HEAD.length, bytes.length]);
 }
@@ -435,15 +442,16 @@ function extent(x: unknown, what: string): { buffer: ArrayBufferLike; offset: nu
  * expected digest (address-mismatch). The item is hashed once, only after its representation
  * has passed.
  */
-export function decodeResultWith(bytes: unknown, expected: unknown, meter: unknown, limits: ResultLimits): DecodeResult {
+export function decodeResultWith(bytes: unknown, expected: unknown, meter: unknown, requested: ResultLimits): DecodeResult {
   const m = meterOf(meter);
+  const limits = requested === RESULT_LIMITS ? requested : loweredResult(requested);
   const input = extent(bytes, "the input");
   const want = expected === undefined ? null : extent(expected, "an expected digest");
   if (want !== null && want.length !== 32) throw new TypeError("an expected digest has exactly 32 octets");
   ResultWork.decoding(m);
   if (input.length > limits.octets) throw new ExecutionLimit(`a result exceeds ${limits.octets} octets`);
   const vm = ResultWork.valueMeter(m);
-  const work = vm.work;
+  const work = ValueWork.budget(vm);
   const item = new Uint8Array(new Uint8Array(input.buffer, input.offset, input.length));
   Work.copy(work, item.length);
   ResultWork.input(m, item.length);
@@ -466,7 +474,7 @@ const UNSUPPORTED: Read = Object.freeze({ ok: false, reason: "unsupported" });
 const INVALID: Read = Object.freeze({ ok: false, reason: "invalid-result" });
 
 function readItem(item: Uint8Array, m: ResultWork, vm: ValueWork, limits: ResultLimits): Read {
-  if (item.length === 0 || !framed(item, vm.work)) return ENCODING;
+  if (item.length === 0 || !framed(item, ValueWork.budget(vm))) return ENCODING;
   const r = new Reader(item);
   const count = r.arrayHead();
   if (count === null || count === 0 || r.textOrNull() !== DOMAIN) return ENCODING;
@@ -475,16 +483,15 @@ function readItem(item: Uint8Array, m: ResultWork, vm: ValueWork, limits: Result
   const form = r.textOrNull();
   if (form === "answer" || form === "candidates") {
     if (count !== (form === "answer" ? 5 : 6)) return INVALID;
-    const compared = () => ResultWork.labelComparison(m);
-    const answer = readResultRecord(item, r.position, limits.fields, 1, [], vm, compared);
+    const compared = (n: number) => ResultWork.labelComparison(m, n);
+    const answer = readResultRecord(item, r.position, limits.fields, 1, vm, compared);
     if (answer === null) return INVALID;
     ResultWork.field(m, answer.fields.length);
     let candidates: readonly RecordField[] | null = null;
     let end = answer.end;
     if (form === "candidates") {
-      const labels = answer.fields.map((f) => f.label);
-      const c = readResultRecord(item, answer.end, limits.fields - answer.fields.length, 0, labels, vm, compared);
-      if (c === null) return INVALID;
+      const c = readResultRecord(item, answer.end, limits.fields - answer.fields.length, 0, vm, compared);
+      if (c === null || !disjoint(answer.fields, c.fields, m)) return INVALID;
       ResultWork.field(m, c.fields.length);
       candidates = c.fields;
       end = c.end;

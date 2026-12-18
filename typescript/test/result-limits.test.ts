@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit, FRACTION_BUDGET, Work } from "../src/restricted.ts";
-import { ValueWork, type Value } from "../src/value.ts";
+import { encodeValuePair, readResultRecord, ValueWork, writeResultRecords, type Value } from "../src/value.ts";
 import { runProgramObserved, type ObservedResult, type ProgramGraph } from "../src/program.ts";
 import { compareObservations, observationFields, type Observation } from "../src/observation.ts";
 import {
@@ -152,6 +152,39 @@ describe("host arguments, ownership and handles", () => {
     assert.ok(Object.isFrozen(r));
     assert.deepEqual(Object.getOwnPropertyNames(resultField(r, "candidates", 0)).sort(), ["label", "value"]);
   });
+  test("direct pair helpers keep checked bytes private and require restricted framing", () => {
+    const t = ar("0d", rec(["id", "05"]));
+    const rows = ar(ar("4101"));
+    const bytes = Buffer.from(pair([["a", t, rows]]), "hex");
+    const meter = new ValueWork();
+    const checked = readResultRecord(bytes, 0, 1, 1, meter, () => {});
+    assert.ok(checked);
+    bytes.fill(0);
+    const fields = [...checked.fields];
+    // A caller's map method could otherwise capture its callback's private return value.
+    Object.defineProperty(fields, "map", { value() { throw new Error("called the sender's map"); } });
+    const sent = writeResultRecords(new Uint8Array(), [fields], 128, meter);
+    assert.equal(hex(sent.bytes), pair([["a", t, rows]]));
+    assert.equal(hex(encodeValuePair(fields[0]!.value).bytes), ar(t, rows));
+    const bad = unhex(pair([["a", t, ar(ar("580101"))]])); // nonminimal byte string length
+    assert.equal(readResultRecord(bad, 0, 1, 1, meter, () => {}), null);
+  });
+  test("a shadowed budget cannot call out or divert charges", () => {
+    const v = new ValueWork();
+    const work = v.work;
+    Object.defineProperty(v, "work", { get() { throw new Error("called a host getter"); } });
+    const m = new ResultWork(v);
+    const sent = encodeObservation(before(), m);
+    const received = decoded(resultBytes(sent), resultDigest(sent), m);
+    projectResult(received, m);
+    assert.equal(work.hashed, 137 + 137 + 76);
+    assert.equal(m.toJSON().work.hashed, work.hashed);
+  });
+  test("private encoders and decoders cannot raise a ceiling", () => {
+    const limits = { ...RESULT_LIMITS, fields: 65 };
+    assert.throws(() => encodeObservationWith(before(), new ResultWork(), limits), TypeError);
+    assert.throws(() => decodeResultWith(unhex(BEFORE), undefined, new ResultWork(), limits), TypeError);
+  });
   test("projection: a fresh item; the candidates are gone; the original is unchanged; only the outputs pair is copied", () => {
     for (const r of [decoded(BEFORE), encodeObservation(before())]) {
       const m = new ResultWork();
@@ -172,8 +205,8 @@ describe("host arguments, ownership and handles", () => {
   test("one meter across decoding, encoding and projection: every counter shown", () => {
     const m = new ResultWork();
     decoded(BEFORE, unhex(sha(BEFORE)), m);
-    // 137 octets framed, copied with the 32 digest octets, hashed once; two fields; one merge comparison of v and s.
-    assert.deepEqual(m.toJSON().work, { ...m.toJSON().work, framed: 137, copied: 137 + 32, hashed: 137 });
+    // 137 octets, including a 41-octet envelope. Each pair also has its own framing pass.
+    assert.deepEqual(m.toJSON().work, { ...m.toJSON().work, framed: 137 + (137 - 41), copied: 137 + 32, hashed: 137 });
     assert.deepEqual([m.decodings, m.inputOctets, m.fields, m.siteSteps, m.labelComparisons], [1, 137, 2, 0, 1]);
     const o = before();
     const r = encodeObservation(o, m);

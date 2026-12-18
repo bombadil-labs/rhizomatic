@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { inspectValue, type Value } from "../src/value.ts";
 import { runProgramObserved, type Decision, type ObservedResult, type ProgramGraph } from "../src/program.ts";
-import { compareObservations, observationLabels, projectObservation, type Observation } from "../src/observation.ts";
+import { compareObservations, observationField, observationLabels, projectObservation, type Observation } from "../src/observation.ts";
 import {
   decodeResult, encodeObservation, projectResult, resultBytes, resultDigest, resultField, resultFields, resultForm, resultLabels, resultLength,
   type PortableResult,
@@ -347,6 +347,9 @@ describe("result bytes §6: Trace at all three snapshots", () => {
       assert.deepEqual(resultLabels(c, "candidates"), ["causes", "decisions", "signed"], "Text order");
       const r = received(TRACE_ITEMS[s].candidates);
       assert.deepEqual(resultLabels(r, "candidates"), ["causes", "decisions", "signed"]);
+      const local = observationField(obs[i]!, "candidates", 2);
+      assert.equal(local.label, "decisions");
+      assert.deepEqual(inspectValue(local.value), inspectValue(resultField(r, "candidates", 1).value));
       assert.equal(itemOf(projectResult(c)), TRACE_ITEMS[s].answer);
       assert.equal(itemOf(projectResult(r)), TRACE_ITEMS[s].answer);
       sent(answers[i]!, TRACE_ITEMS[s].answer);

@@ -19,7 +19,7 @@ import { MAX_REPORTS, ProbeWork } from "./internal/probe.ts";
 import { DiscoverWork } from "./internal/discover-work.ts";
 import { StrictWork } from "./internal/strict.ts";
 import { LIMITS as DEMAND_LIMITS } from "./internal/totals.ts";
-import { ExecutionLimit, framed, Unimplemented, Work } from "./restricted.ts";
+import { ExecutionLimit, framed, itemEnd, Unimplemented, Work } from "./restricted.ts";
 
 /** The local limits of one construction (docs/alg2/3-1-typed-keys.md, "One order and bounded work"). */
 export const MAX_TYPE_LEVELS = 128;
@@ -1674,6 +1674,8 @@ function readInt(b: Build, c: Cursor): Int {
 // private checked representation. Neither builds a Value from host records: the reader builds
 // each field from received bytes it has checked, the writer takes checked Values only.
 
+export const MAX_RESULT_FIELDS = 64;
+
 /** One field of a result record: an exact label and a checked relation. */
 export interface RecordField {
   readonly label: string;
@@ -1693,26 +1695,20 @@ function relationTy(ty: Ty): boolean {
   return of === RECORD || of === TUPLE;
 }
 
-/** Whether a checked value is a relation of either row form. A forged value throws TypeError. */
-export function isRelation(value: Value): boolean {
-  return relationTy(open(value).type);
-}
-
 /** The chapter 01 Text order of two labels: unsigned UTF-8, a proper prefix first. Charges the octets compared. */
 export function labelOrder(a: string, b: string, meter: ValueWork): number {
   return compareText(meter, a, b);
 }
 
 /**
- * Reads one record pair [[14, fields], payloads] at offset `at` of bytes that framed() accepted
+ * Reads one record pair [[14, fields], payloads] at offset `at`. Check its own framing here
  * (12 §1, 05 §§1–2). Returns null on any violation: the pair head, the record type, a field count
- * below `minimum`, an empty or repeated label, labels out of strict Text order, a label also in
- * `exclude` (the other record's labels, already in Text order), a field type other than a relation
+ * below `minimum`, an empty or repeated label, labels out of strict Text order, a field type other than a relation
  * of either row form, or a payload outside its type. A field count above `allowance` throws
  * ExecutionLimit before any field is read. One construction allowance covers the pair: the outer
  * record counts one type node and one payload node at level one, each field type starts at level
  * two, and every shared subtree counts per appearance. The fraction budget is the meter's Work,
- * shared with any other pair read on the same meter. Each label comparison calls `compared`.
+ * shared with any other pair read on the same meter. Report comparisons after all byte access.
  * Received order is checked once per neighbouring pair, never repaired.
  */
 export function readResultRecord(
@@ -1720,13 +1716,21 @@ export function readResultRecord(
   at: number,
   allowance: number,
   minimum: 0 | 1,
-  exclude: readonly string[],
   meter: ValueWork,
-  compared: () => void,
+  compared: (n: number) => void,
 ): RecordRead | null {
-  const c = new Cursor(bytes);
+  // This helper is callable separately from the result reader. Never trust a caller's
+  // framing or use Buffer.slice for checked bytes. Read no caller properties between
+  // framing and construction, even via the meter callback.
+  if (!Number.isSafeInteger(at) || at < 0 || !Number.isSafeInteger(allowance) || allowance < 0 ||
+      allowance > MAX_RESULT_FIELDS || (minimum !== 0 && minimum !== 1)) throw new TypeError("invalid record bounds");
+  const input = snapshot(meter, bytes);
+  const end = itemEnd(input, at, ValueWork.budget(meter));
+  if (end === null) return null;
+  const c = new Cursor(input);
   c.at = at;
   const b = new Build(meter);
+  let comparisons = 0;
   try {
     if (c.array() !== 2) throw new Invalid();
     b.node("type");
@@ -1745,21 +1749,13 @@ export function readResultRecord(
       ValueWork.octets(b.m, c.textOctets);
       if (name === "") throw new Invalid();
       if (i > 0) {
-        compared();
+        comparisons++;
         if (compareText(b.m, names[i - 1]!, name) >= 0) throw new Invalid();
       }
       const ty = readType(b, c, 2);
       if (!relationTy(ty)) throw new Invalid();
       names.push(name);
       types.push(ty);
-    }
-    // Disjoint from the other record: one merge of two strictly ordered lists.
-    for (let i = 0, j = 0; i < names.length && j < exclude.length;) {
-      compared();
-      const s = compareText(b.m, names[i]!, exclude[j]!);
-      if (s === 0) throw new Invalid();
-      if (s < 0) i += 1;
-      else j += 1;
     }
     b.node("value");
     if (c.array() !== count) throw new Invalid();
@@ -1769,10 +1765,13 @@ export function readResultRecord(
       const ty = types[i]!;
       fields.push(Object.freeze({ label: names[i]!, value: construct(ty, readPayload(b, c, ty)) }));
     }
-    return Object.freeze({ fields: Object.freeze(fields), end: c.at });
+    if (c.at !== end) throw new Error("a framed record was not fully consumed");
+    return Object.freeze({ fields: Object.freeze(fields), end });
   } catch (error) {
     if (error instanceof Invalid) return null;
     throw error;
+  } finally {
+    compared(comparisons);
   }
 }
 
@@ -1793,11 +1792,24 @@ export function writeResultRecords(
   maxOctets: number,
   meter: ValueWork,
 ): { readonly bytes: Uint8Array; readonly spans: readonly (readonly [start: number, end: number])[] } {
-  const opened = records.map((fields) => fields.map((f): { label: string; value: Value; ty: Ty; p: P } => {
-    const { type, payload } = open(f.value);
-    if (!relationTy(type)) throw new Error("a result field must be a relation");
-    return { label: f.label, value: f.value, ty: type, p: payload };
-  }));
+  // No caller-provided array method may see the private type or payload.
+  if (!Number.isSafeInteger(maxOctets) || maxOctets < 0 || maxOctets > MAX_ITEM_OCTETS) throw new TypeError("invalid result size limit");
+  const prefix = snapshot(meter, head);
+  type Opened = { label: string; value: Value; ty: Ty; p: P };
+  const opened: Opened[][] = [];
+  let count = 0;
+  for (const fields of records) {
+    if (opened.length === 2) throw new TypeError("a result has at most two records");
+    const row: Opened[] = [];
+    for (const { label, value } of fields) {
+      if (++count > MAX_RESULT_FIELDS) throw new ExecutionLimit(`a result exceeds ${MAX_RESULT_FIELDS} fields`);
+      if (typeof label !== "string") throw new TypeError("expected a result label");
+      const { type, payload } = open(value);
+      if (!relationTy(type)) throw new Error("a result field must be a relation");
+      row.push({ label, value, ty: type, p: payload });
+    }
+    opened.push(row);
+  }
   for (const fields of opened) {
     let levels = 0;
     let nodes = 2;
@@ -1810,7 +1822,7 @@ export function writeResultRecords(
   }
   // Exact size first, each distinct value measured once in this call.
   const measured = new Map<Value, number>();
-  const sizer = new Sizer(head.length, maxOctets, "a result");
+  const sizer = new Sizer(prefix.length, maxOctets, "a result");
   for (const fields of opened) {
     sizer.add(3); // the pair head, the record type's array head and code 14
     sizer.head(fields.length);
@@ -1830,7 +1842,7 @@ export function writeResultRecords(
     sizer.head(fields.length);
   }
   const out = new Out(meter, new Uint8Array(sizer.total));
-  out.raw(head);
+  out.raw(prefix);
   const spans: (readonly [number, number])[] = [];
   for (const fields of opened) {
     const start = out.at;

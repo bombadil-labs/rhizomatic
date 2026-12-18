@@ -56,7 +56,9 @@
 // Work: a ResultWork counts encodings, decodings and projections, the input and output octets,
 // fields, site steps and label comparisons; its ValueWork counts the typed decoding and writing,
 // and that ValueWork's Work the octets framed, copied (the input snapshot, the expected digest,
-// received byte strings and the projected pair) and hashed. Outside the counters: on encode one
+// received byte strings and the projected pair) and hashed. The record reader can also be
+// called on its own. It frames each pair once more within the owned input and charges that
+// scan, without another copy of the item. Outside the counters: on encode one
 // temporary array of fields per record, one map of measured sizes per distinct value and the
 // output buffer; on decode the snapshot, the frozen field lists and the site; inspection copies.
 // Nothing here calls a host route, checks a permission, consults a store or executes a program.
