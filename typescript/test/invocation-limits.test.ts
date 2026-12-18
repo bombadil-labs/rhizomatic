@@ -283,6 +283,19 @@ describe("each private ceiling, fitted and crossed", () => {
     assert.equal(outcome("root", rootHex({ ...BASE, level: "replay", restrictions: rs.slice(0, 1024) })), "decodes");
   });
 
+  test("128 type levels fit and a stop at 129 still counts the pair scan", () => {
+    // Each List adds one level to Bool. The outer List is empty in both cases.
+    for (const levels of [128, 129]) {
+      const arg = pair("820c".repeat(levels - 1) + "00", "80");
+      const item = callHex(C_DIGEST, 0, [arg]);
+      const m = new InvocationWork();
+      assert.equal(outcome("call", item, INVOCATION_LIMITS, m), levels === 128 ? "decodes" : "limit");
+      assert.equal(m.typeNodes, 128);
+      assert.equal(m.hashes, levels === 128 ? 1 : 0);
+      assert.deepEqual([m.pairScans, m.pairScanOctets, m.framedOctets], [1, arg.length / 2, (item.length + arg.length) / 2]);
+    }
+  });
+
   test("65,533 Bools are 65,536 nodes per pair; the first excess stops", () => {
     // List(Bool): 2 type nodes, 1 list node and one node per Bool.
     const bools = (n: number) => pair(ar("0c", "00"), hd(4, n) + "f5".repeat(n));
@@ -374,10 +387,18 @@ describe("work grows with the input", () => {
     assert.deepEqual([narrow.nameChecks, narrow.narrowings, narrow.retained, narrow.restrictions], [4, 2, 2, 1]);
   });
 
+  test("name octets count UTF-8 payloads across root and narrowed names", () => {
+    const m = new InvocationWork();
+    const slots = [[comp(""), comp("é"), comp("a".repeat(24))]];
+    const h = rootHex({ ...BASE, slots, restrictions: [[[0], 0, [[0, "\uFEFFA", "02", []]]]] });
+    assert.equal(outcome("root", h, INVOCATION_LIMITS, m), "decodes");
+    assert.deepEqual([m.nameChecks, m.nameOctets], [4, 0 + 2 + 24 + 4]);
+  });
+
   test("the extra frame of each argument pair is counted and bounded by the pair octets", () => {
     const meter = new InvocationWork();
     outcome("call", clean(D_PUBLISHED), INVOCATION_LIMITS, meter);
-    // D's one pair is 16 octets: 82, the type 820d 820e 81 82 626f6b 00 (11), the rows 82 81f4 81f5 (5).
+    // D's one pair is 16 octets: 82, the type 820d 820e 81 82 626f6b 00 (10), the rows 82 81f4 81f5 (5).
     assert.deepEqual([meter.pairScans, meter.pairScanOctets], [1, 16]);
     assert.equal(meter.framedOctets, 80 + 16);
   });

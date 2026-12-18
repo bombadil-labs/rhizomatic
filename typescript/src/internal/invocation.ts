@@ -595,10 +595,16 @@ class ShapeReader {
     let nodes = 0;
     for (let i = 0; i < n; i += 1) {
       const at = this.#r.position;
-      const framedBefore = ValueWork.budget(this.#vm).framed;
-      const pair = readEmbeddedPair(this.#item, at, this.#vm);
-      this.#c.pairScans++;
-      this.#c.pairScanOctets += ValueWork.budget(this.#vm).framed - framedBefore;
+      const work = ValueWork.budget(this.#vm);
+      const framedBefore = work.framed;
+      let pair;
+      try {
+        pair = readEmbeddedPair(this.#item, at, this.#vm);
+      } finally {
+        // The scan completes even if a type, node or fraction limit stops construction.
+        this.#c.pairScans++;
+        this.#c.pairScanOctets += work.framed - framedBefore;
+      }
       if (pair === null) fault();
       this.#c.arguments++;
       if (pair!.nodes > this.#limits.argumentNodes - nodes) throw new ExecutionLimit(`invocation arguments exceed ${this.#limits.argumentNodes} expanded nodes`);
@@ -676,7 +682,10 @@ class ShapeReader {
     const s = this.#r.textOrNull();
     if (s === null) fault();
     this.#c.nameChecks++;
-    this.#c.nameOctets += this.#r.position - start;
+    // Exclude the CBOR head without re-encoding the name.
+    const info = this.#item[start]! & 31;
+    const head = info < 24 ? 1 : 1 + (1 << (info - 24));
+    this.#c.nameOctets += this.#r.position - start - head;
     return s!;
   }
 

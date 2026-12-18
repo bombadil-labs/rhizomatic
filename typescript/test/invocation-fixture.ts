@@ -203,56 +203,25 @@ export function withdrawalMember(index: number): Uint8Array {
   return memberOf(f, index);
 }
 
-// A test-only walker: the offset after one well-formed item, enough to step through members.
-function skip(b: Uint8Array, at: number): number {
-  const major = b[at]! >> 5;
-  const info = b[at]! & 0x1f;
-  let p = at + 1;
-  let arg = BigInt(info);
-  if (info >= 24) {
-    const w = 1 << (info - 24);
-    arg = 0n;
-    for (let i = 0; i < w; i += 1) arg = (arg << 8n) | BigInt(b[p++]!);
-  }
-  const n = Number(arg);
-  if (major === 2 || major === 3) return p + n;
-  if (major === 4) {
-    for (let i = 0; i < n; i += 1) p = skip(b, p);
-    return p;
-  }
-  if (major === 6) return skip(b, p);
-  return p;
-}
-
-/** Walk a file envelope down to the array holding its members and return member `index`'s bytes. */
+/** This fixed file has 54 byte strings after the file prefix (16 §1). */
 function memberOf(f: Uint8Array, index: number): Uint8Array {
-  // The file is an array whose last item is the member array (16 §4); find the largest array
-  // whose items are byte strings or arrays and count `index` items in.
-  const outer = f[0]! & 0x1f;
-  let p = 1;
-  let members = -1;
-  for (let i = 0; i < outer; i += 1) {
-    if (i === outer - 1) members = p;
-    p = skip(f, p);
+  const prefix = hd(4, 4) + PREFIX("rhizomatic.file") + hd(4, 54);
+  if (hex(f.subarray(0, prefix.length / 2)) !== prefix) throw new Error("unexpected withdrawal envelope");
+  let at = prefix.length / 2;
+  for (let i = 0; i < 54; i++) {
+    const head = f[at++]!;
+    const info = head & 31;
+    if (head >> 5 !== 2 || info > 26) throw new Error("expected a withdrawal member");
+    let length = info;
+    if (info >= 24) {
+      length = 0;
+      for (let j = 0; j < 1 << (info - 24); j++) length = length * 256 + f[at++]!;
+    }
+    if (!length || length > f.length - at) throw new Error("invalid withdrawal member length");
+    if (i === index) return f.slice(at, at + length);
+    at += length;
   }
-  let q = members;
-  const info = f[q]! & 0x1f;
-  let count = info;
-  q += 1;
-  if (info >= 24) {
-    const w = 1 << (info - 24);
-    count = 0;
-    for (let i = 0; i < w; i += 1) count = count * 256 + f[q++]!;
-  }
-  if (index >= count) throw new Error("no such member");
-  for (let i = 0; i < index; i += 1) q = skip(f, q);
-  const end = skip(f, q);
-  // A member is a byte string holding the item: strip its head.
-  const head = f[q]!;
-  if (head >> 5 !== 2) return f.slice(q, end);
-  const hinfo = head & 0x1f;
-  const start = q + 1 + (hinfo < 24 ? 0 : 1 << (hinfo - 24));
-  return f.slice(start, end);
+  throw new Error("no such member");
 }
 
 // ---------------------------------------------------------------------------------------------
