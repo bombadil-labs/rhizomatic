@@ -9316,3 +9316,39 @@ of explicit ordering and the remaining Unit 3 work.
   budget remains with [#366](https://github.com/bombadil-labs/rhizomatic/issues/366).
   Next distinguish a position a reader can name from a
   position evidenced by a signed assertion.
+
+## 3.57 · Which identical pointer did the reader select? · proposed
+
+- Astra proposes [3.57](3-57-occurrences.md) alone. The
+  constructor and both selectors let readers form an
+  address and recover its exact components. Bytes needs
+  a separate treatment of Lists and their construction
+  limits. No source operation changes here.
+- For [Addresses](../../vectors/alg2/replay.md#38-which-positions-can-a-reader-name)
+  Astra used a separate restricted CBOR encoder and an
+  exact rational model of the 256 subsets. The model
+  orders inputs by position then Ref, constructed
+  addresses by Ref then position, and counts None once
+  in each image. It predicted 768 opened rows and 4,216
+  position octets. At masks 4 and 8 the positions and
+  Answer agree, while the authored position differs.
+- For Pointed, derive each selected row from discovery
+  §17, including the context that puts position 2 last.
+  A control on `75012717` compared both fields directly.
+  Astra reused only its first question's slot choices,
+  request entries and signed evidence for the model.
+  Rebuilding the six items from those inputs reproduced
+  all 54 control items exactly. Change the predicate and
+  recompute the root pin and all dependent digests to
+  obtain §39. This reuses the existing signatures.
+- On Node 24.14.0 a private export of `75012717` accepted
+  all 1,536 predicted Addresses items and 54 Pointed
+  items with the existing format readers. Both new
+  programs still stop locally at the constructor.
+  Running them, following their links and verifying
+  the reports offline await the build.
+- Carry the comparison lesson into the test of two
+  equal wide positions. With room only for the outer
+  Option comparison the inner Ref must cost zero octets.
+  With room for both components the comparison reaches
+  all 32 octets and the nine-octet position.

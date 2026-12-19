@@ -3016,3 +3016,275 @@ each report only at its own level with §35's permissions.
   a fresh run. Replacing the locator selector by "role"
   instead gives invalid-program at instructions[0] before
   any request.
+
+## 38. Which positions can a reader name?
+
+A reader has a Ref and a proposed position. Can they
+form an address without consulting the author? Can
+they tell which proposals formed no address at all?
+
+Use a and f from [discovery §8](discovery.md#two-roles-and-two-paths).
+[Addresses](addresses.cbor) has 467 octets and pin
+`75baceab6f8e757193a31df6b601547c01e3994356b9d35beb535e1d2edbef4b`.
+Use [11 §§1–3](../../spec/alg2/11-program-bytes.md).
+The sole parameter asked is a relation with fields
+position Number and ref Ref. There are no slots or imports.
+Write row.f for one field step from the current row.
+Use a further step for each further selection.
+
+1. formed projects asked to a record with sole field
+   address given by the following expression.
+
+       ["occurrence",["field",["row"],"ref"],["field",["row"],"position"]]
+
+2. opened expands formed.rows on row.address.
+3. parts projects opened.rows to owner from row.value.ref
+   and position from row.value.position.
+4. owners projects parts.rows to the single field ref
+   from row.owner.
+
+Export refs from owners.rows and places from parts.rows,
+in that order. Select refs and designate places. Supply
+the program directly. Authorize the use. Take Replay,
+history, no batch, publications, restrictions or sources
+and the empty context record.
+
+### Proposals
+
+Run masks 0 through 255 in order. Include row i when bit i
+is set, starting at the low bit. Use the order below and
+renumber each relation from zero after masking. Let
+U = 2⁶⁴ + 1. All Numbers are exact.
+
+| Bit | Position | Ref | Constructed address at full mask | formed row |
+|---:|---:|---|---|---:|
+| 0 | −1 | a | None | 0 |
+| 1 | 0 | f | Some(f,0) | 1 |
+| 2 | 0 | a | Some(a,0) | 2 |
+| 3 | 1 | a | Some(a,1) | 3 |
+| 4 | 3/2 | a | None | 0 |
+| 5 | 3 | a | Some(a,3) | 4 |
+| 6 | 4 | a | Some(a,4) | 5 |
+| 7 | U | a | Some(a,U) | 6 |
+
+Here Some(r,i) abbreviates Some(Occurrence(r,i)).
+The two None results give one row with two producers.
+It opens to no rows. Every Some gives exactly one row.
+The Ref f sorts before a. Positions 4 and U survive
+even though a has only four pointers. No step consults
+the body or asserts that a pointer exists there.
+
+For each run write the following counts and positions,
+one unsigned octet each.
+
+1. Write the number of inputs contributing to None,
+   then their positions in asked in increasing order.
+   Write zero if there is no such row.
+2. Write the count of owners. For each owner in result
+   order write its number of contributors. For each
+   contributor in ascending parts position, write its
+   positions in parts, opened, formed and asked in that
+   order. Follow the actual links through the expansion.
+
+At mask 255 the hex stream is
+`02 00 04 02 01 00 00 01 01 05 01 01 02 02 02 02 03 03 03 03 04 05 04 04 05 06 05 05 06 07`.
+Masks 4 and 8 have identical Answer and position bytes.
+Only the first names (a,0). Masks 0, 1, 16 and 17 all
+have empty results at Candidates. Their Bases distinguish
+the inputs. Across 256 runs, 192 have a None row, there
+are 256 contributions to None and 768 opened rows.
+
+### Addresses bytes
+
+Take mask 255.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 130 | `f865a59c1fdc00cc7198a4e79b33846b06d4f8c3993000f899e057fbc60fe739` |
+| Candidates | 410 | `a94938c4d93847ee8b8d991c5dc2e60bf00dcfa913df6f08fc9c524a8b6ef281` |
+| Invocation | 423 | `a65179042340fa32eaacbc2f90a85b062b3027c95f6c505a1e7d075fff2cd2e3` |
+| Evaluation | 76 | `74f06efb898f5febdbb4414c3e27f9139f1105d90c63daa4e409373f26a128de` |
+| Basis | 778 | `37f1a5949a487e1d3b069090532fb5279199f7c1f243564e0562d0741c18b891` |
+| Replay | 98 | `9bd342064ffc05eb61b74a0115b4b7217374f77177f825737cef30999d5136c4` |
+
+Concatenate each column in run order without framing.
+
+| Column | Distinct | Octets | SHA-256 |
+|---|---:|---:|---|
+| Answer | 4 | 28520 | `800b405a5ec5f6a3d82710cc6ebf59ef0537823f05e9dd9fe80eabe062546359` |
+| Candidates | 64 | 69736 | `4d1ecfeb004bfe388875815f299786c89864aa2f52bb6dc5decf838ab669f86b` |
+| Invocation | 256 | 68096 | `7eb61403c9ef2f691c2e57b9a2a830331c42316ca4614a6542c22b55a4abf4be` |
+| Evaluation | 256 | 19456 | `39dac3eadee52daff0ee71612c877c77c4c0c3b452abc63ec6f13779d10b77a9` |
+| Basis | 256 | 123752 | `408fafe03d38a30cfe7724af17c41c65658dac7544855390d1f3f0b04aa28f3e` |
+| Replay | 256 | 25088 | `3ceb45c85f463c7d9b9a5a2023796cfd222799648357e5f21f25c02033d52880` |
+| Positions | 64 | 4216 | `e29520c8eddca3c8ac2c325d16340fb7b64ac5bc4d6fe925c437de2e4f630eec` |
+
+Repeat the example at all four levels with the same
+designation and Basis. Each report verifies only at its
+own level under its own invocation.
+
+| Level | Invocation octets | Invocation SHA-256 | Replay SHA-256 |
+|---|---:|---|---|
+| answer | 423 | `dd4ed33d5b0ad837a4ea1f35b04e94f29e2cf4150f819bb88fa213c4b4566fb4` | `9780816b28dc230d126c5a33df8f49b491c1d1a3873eca6cf6449fad7250b1a5` |
+| candidates | 427 | `7ab1ecc210c64583770f1ac3b1eea2c6d4397650ff786f0ba92b91e4614d93ce` | `38e270edfda1beeb7018b19a746d49aca374df0970f80e2107cf818f5f91f30d` |
+| basis | 422 | `9a5041a9473c1e021f061bae8fec3b7fc9063081899e31d725657e27ca92e476` | `2fe7673c7d8a7540b2edd53bdee732a8383fae376fe267c1245dd6878c26b92c` |
+| replay | 423 | `a65179042340fa32eaacbc2f90a85b062b3027c95f6c505a1e7d075fff2cd2e3` | `9bd342064ffc05eb61b74a0115b4b7217374f77177f825737cef30999d5136c4` |
+
+Keep the evaluation and invocation for mask 255. Substitute
+the Basis of mask 254 alone and recompute Replay. Both
+calculations give the same Candidates. The None row now
+has one contributor. Verification under the original
+question fails. Separately remove (a,4) from places
+alone or change U to 2⁶⁴ there alone. Keep canonical
+order and update digests. Both calculation and verification
+fail. Removing the sole argument at mask 0 fails the
+input check. Selecting places alone and designating
+refs fails with invalid-binding at the root.
+
+### Static edits
+
+Apply each edit separately. Each gives invalid-program
+at the stated instruction, including with no proposals.
+
+| Edit | Instruction |
+|---|---:|
+| Drop either occurrence operand, add an operand or change the tag to "Occurrence" | 0 |
+| Swap operands, or supply a literal Key, Entity or injected Ref Target on the left | 0 |
+| Supply a literal Time, Bool, Text or Some(Number) on the right | 0 |
+| Supply Some(row.ref) on the left | 0 |
+| Put a one-operand occurrence in the skipped arm of an if with literal true and the original expression on the taken arm | 0 |
+| Replace the expansion expression by a position selection directly on row.address | 1 |
+| In parts replace "ref" by "address", "Ref", "role" or integer 0 | 2 |
+| In parts replace "position" by "index", "Position" or integer 1 | 2 |
+| In parts select ref directly on the Target obtained by injecting row.value at tag 9 | 2 |
+| Append an unused copy of formed named spare with a literal Bool on the right | 4 |
+
+Replacing the Number by a constant −1 or 1/2 is valid.
+At mask 255 all eight proposals then contribute to
+a single None and refs and places are empty. Replacing
+the Number by zero is also valid. At mask 255 the two
+owners each have position zero, with one producer for
+(f,0) and seven for (a,0) in formed.
+
+## 39. Which identical pointer did the reader select?
+
+Positions 0 and 1 of a carry the same role, target and
+context. We want to show the role and target and let
+another reader identify the exact pointer that supplied
+them, even after both stores have closed.
+
+[Pointed](pointed.cbor) has 510 octets and pin
+`df020ebc2def72e4ea820b383d086e678540f0cbd2840822a61ac7a08befae29`.
+Use the two stores, source choices, revisions, trust,
+coverage and evidence of [§22](#22-which-pointer-and-grant-count-together)
+in L,R order. Use the ordinary strict pointers read
+of [04 §2](../../spec/alg2/04-coverage.md#2-the-exact-question).
+Keep §38's invocation choices except for the arguments,
+slot and output selections below.
+
+Declare keys, a relation with sole field ref Ref, then
+the values who Ref and at Number. Declare one indexed
+slot u and no imports. Write these instructions in order.
+
+1. seen reads pointers from u with keys.
+2. kept filters seen.rows with this where expression.
+
+       ["eq",
+        ["occurrence",["field",["field",["row"],"value"],"ref"],
+                      ["field",["field",["row"],"value"],"position"]],
+        ["occurrence",["param","who"],["param","at"]]]
+
+3. shown projects kept.rows to role from row.value.role
+   and target from row.value.target.
+
+Export claims from shown.rows and witnesses from kept.rows,
+in that order. Select claims and designate witnesses.
+Supply keys = {{ref a}} throughout. Only keys determines
+the requests. The other arguments specify which of the
+returned rows to keep.
+
+### Two stores, four pointers
+
+Run the following nine questions in order. Every row
+asks for pointers(a) in L and R, with two request entries
+and four authentications. Each answer supplies the four
+pointers of [discovery §17](discovery.md#17-which-pointer-did-the-rule-inspect).
+Each union row has two copies. Each copy carries the
+original position and the key {ref a}. Follow the two
+entries back to their observations and evidence for a.
+
+| who | at | Right operand | seen position kept | claims row |
+|---|---:|---|---:|---|
+| a | 0 | Some(a,0) | 0 | uses, Ref(f) |
+| a | 1 | Some(a,1) | 1 | uses, Ref(f) |
+| a | 2 | Some(a,2) | 3 | quotes, Ref(f) |
+| a | 3 | Some(a,3) | 2 | uses, Occurrence(f,0) |
+| a | 4 | Some(a,4) | — | none |
+| a | −1 | None | — | none |
+| a | 3/2 | None | — | none |
+| a | U | Some(a,U) | — | none |
+| f | 0 | Some(f,0) | — | none |
+
+The seen positions follow Pointer order. The quotes
+pointer has Some("c") context and sorts last. The
+Occurrence target of pointer 3 names a different address
+from the position of the pointer itself. No question
+resolves (f,0). The completed responses establish that
+(a,4) and (a,U) are dangling here. They establish
+nothing about the presence of a pointer at (f,0).
+The negative and fractional proposals form no address.
+
+### Pointed bytes
+
+Take the first question, who = a and at = 0.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 114 | `db6ed9d4088df1c703c117925c3d369348646db1132456d4da4f8f6ffd10ec87` |
+| Candidates | 325 | `57999f74725b8671629b2d89f4059b856ae7916820a8fbd43878c9d6720f870f` |
+| Invocation | 201 | `907be94d89441daed4cbf30c8a66ac1da45ebe16fb2f15914ef1e23376049fd6` |
+| Evaluation | 1086 | `97c04805f6c232dbbd5d1a7b10633def0eec8687a5248b6e184181684020a7b1` |
+| Basis | 1745 | `ce9df466165465a4d6cd2f45455e2353d518bd3633eb0f15f2a9526e73fdc0d7` |
+| Replay | 98 | `ade83ebbc89f45891f6c7d958224bf122f288b82d74a02566a4acd2fbac23aee` |
+
+Concatenate each column in run order without framing.
+
+| Column | Distinct | Octets | SHA-256 |
+|---|---:|---:|---|
+| Answer | 4 | 819 | `d987241b74cea19a7fb54fa80d28278aa135981c2d350f462f12e8eb8ed18366` |
+| Candidates | 5 | 2143 | `d35a4d3d9fad7e7825d6a41d7a92e30720702c827c13f22bbd34a1591b2de694` |
+| Invocation | 9 | 1819 | `e6266c066b0bd55e08dc0fb6d55eb3cea9edb92d99dda324deb509e201307f8d` |
+| Evaluation | 9 | 9774 | `627f227496bda303276bedeba578c1bc828c8de11280c83af7f8d4bb99d2d5b2` |
+| Basis | 9 | 14933 | `ad2c5fb4c4e3d21af552aa65527c71b790eabc5f620e4181370ac3c198d5bb30` |
+| Replay | 9 | 882 | `2678e15520a861caf54acec1ff30678cd752706f3f641f2d0f7e783f4cb719ca` |
+
+Repeat the example at all four levels with the same
+designation and Basis. Each report verifies only at its
+own level under its own invocation.
+
+| Level | Invocation octets | Invocation SHA-256 | Replay SHA-256 |
+|---|---:|---|---|
+| answer | 201 | `4e9998d73d4dc624b88338a171032b2ab5a49d96fd3717d04e4b346905eff41c` | `131443a58fdf775538c50ee247338cb26ed143defd01e7aa379eb0a4c18158f3` |
+| candidates | 205 | `42aa44ac0e9a1ff5810153bbacecbb5107b534c3a5c98fccea8043640495aab7` | `9e4cc8ae9fc197de20526eea7c4cfe3c806fa0adb5b27983b12009faa1d0334b` |
+| basis | 200 | `644a6c4ea3391e7d6a26956aba682bb3b34467b41726d69e3d10c3d74e4723e7` | `c2d7c2eb798c4ca40a347c795261341be5e5467836f738d5845860f8e59894d3` |
+| replay | 201 | `907be94d89441daed4cbf30c8a66ac1da45ebe16fb2f15914ef1e23376049fd6` | `ade83ebbc89f45891f6c7d958224bf122f288b82d74a02566a4acd2fbac23aee` |
+
+Keep the first invocation and evaluation. Substitute
+just the second Basis and recompute Replay. Calculation
+keeps position 1 and gives the same Answer. Verification
+fails. Changing only the candidate Pointer from position
+0 to 1, leaving the argument at zero, fails calculation
+and verification. For (a,4), omit either demand entry
+from the Basis. There is no complete calculation.
+Withhold either delivery instead. Verification fails
+and a fresh run is incomplete at instructions[0], even
+with both complete answers known to have no match.
+Repeat with at = −1.
+
+As a control, replace only the predicate by the conjunction
+of row.value.ref = who and row.value.position = at, in
+that order. Use `and` and two `eq` expressions. The
+resulting 495 octets have pin
+`2ef527a667e0f5ece96a15a4f95e3d7c11253b51ae0ebbdc27d3d585ebde353a`.
+All nine pairs of Answer and Candidates stay fixed.
+The changed pin distinguishes every invocation and Basis.
