@@ -16,7 +16,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  calculationArgument, calculationContributors, calculationInstruction, calculationQuestion, calculationRead, calculationUse, type BasisCalculation,
+  CalculationWork, calculationArgument, calculationContributors, calculationInstruction, calculationQuestion, calculationRead, calculationUse, type BasisCalculation,
 } from "../src/calculation.ts";
 import { runArgument, runEntries, runEntry, runInstruction, runResults, runSequence, type ProgramRun } from "../src/program.ts";
 import { linkPosition } from "../src/produce.ts";
@@ -373,7 +373,11 @@ describe("§39: substitutions, edits, missing demands and withheld deliveries", 
         t[9] = ar(...entries.filter((_, i) => i !== k));
         // All root arguments and slots still bind. The strict read cannot find the omitted triple.
         const edited = ar(...t);
-        assert.equal(stage(edited, GRAPH), "fail", `without entry ${k}`);
+        const meter = new CalculationWork();
+        assert.equal(stage(edited, GRAPH, meter), "fail", `without entry ${k}`);
+        // L is asked first. A missing R is reached only after finding L.
+        assert.deepEqual([meter.reads, meter.lookups, meter.misses, meter.unions], [1, k + 1, 1, 0]);
+        assert.equal(meter.expression.executed, 0, "the predicate never ran");
         assert.equal(verifyPointed(claimOf(base.evaluation, edited, base.invocation), { question }).r.ok, false);
       }
     });

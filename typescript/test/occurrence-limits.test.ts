@@ -200,15 +200,12 @@ describe("a supplied judgment comparing two separately formed Some(a,U)", () => 
     return r.value;
   };
   const params: ParameterDeclaration[] = [["at", "value", num], ["other", "value", ref], ["who", "value", ref]];
-  const TEST = ["eq", ["occurrence", ["param", "who"], ["param", "at"]], ["occurrence", ["param", "other"], ["param", "at"]]];
-  const plan = (() => {
-    const c = checkRule([[[TEST, "suppress"]], "dispute"], params);
-    assert.ok(c.ok);
-    return c.plan;
-  })();
   const pair = make({ kind: "record", fields: [["source", ref], ["target", ref]] }, [["source", { kind: "ref", address: Buffer.from(A_REF, "hex") }], ["target", { kind: "ref", address: Buffer.from(F_REF, "hex") }]]);
-  const judgmentFor = (other: string) => {
-    const b = bindRule(plan, [["at", make(num, { kind: "number", numerator: U, denominator: 1n })], ["other", make(ref, { kind: "ref", address: Buffer.from(other, "hex") })],
+  const judgmentFor = (other: string, leftRef: unknown = ["param", "who"]) => {
+    const test = ["eq", ["occurrence", leftRef, ["param", "at"]], ["occurrence", ["param", "other"], ["param", "at"]]];
+    const c = checkRule([[[test, "suppress"]], "dispute"], params);
+    assert.ok(c.ok);
+    const b = bindRule(c.plan, [["at", make(num, { kind: "number", numerator: U, denominator: 1n })], ["other", make(ref, { kind: "ref", address: Buffer.from(other, "hex") })],
       ["who", make(ref, { kind: "ref", address: Buffer.from(A_REF, "hex") })]]);
     assert.ok(b.ok);
     // One incoming member: the rule reads none of it.
@@ -228,6 +225,19 @@ describe("a supplied judgment comparing two separately formed Some(a,U)", () => 
     const other = new ExpressionWork();
     assert.ok(judgmentTestItems(judgmentFor(F_REF), 0, other, { ...RULE_LIMITS, components: 2 }));
     assert.deepEqual([other.values.components, other.values.octets, other.values.widths], [2, 1, 0]);
+  });
+  test("occurrence evaluates its Ref before its Number, even when the allowance runs out", () => {
+    const who = ["param", "who"];
+    const same = judgmentFor(A_REF, ["case", ["some", who], who, "x", ["local", "x"]]);
+    // Steps 1–5 enter eq, occurrence, case, some and who. Some(Ref) is now complete.
+    // Reading the Number first would leave no step for who and no constructed nodes.
+    const five = new ExpressionWork();
+    assert.throws(() => judgmentTestItems(same, 0, five, { ...RULE_LIMITS, steps: 5 }), ExecutionLimit);
+    assert.deepEqual([five.executed, five.constructedNodes, five.values.comparisons], [5, 4, 0]);
+    // Steps 6–10 read the local Ref, at, the other occurrence, other and at.
+    const ten = new ExpressionWork();
+    assert.ok(judgmentTestItems(same, 0, ten, { ...RULE_LIMITS, steps: 10 }));
+    assert.deepEqual([ten.executed, ten.constructedNodes, ten.values.comparisons], [10, 12, 1]);
   });
   test("the seventh step: at six only the left Option has been formed and no comparison has run", () => {
     const same = judgmentFor(A_REF);
