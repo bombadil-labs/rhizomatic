@@ -281,37 +281,61 @@ describe("summary membership during construction and inspection", () => {
   };
   const ZERO = ["literal", make(num, N(0))];
   test("value and order queries never read the group tables, even on the first miss", (t) => {
-    // The build counter cannot see a later scan. Trap reads of the retained tables themselves.
-    // Keep the mock local to one synchronous construction, with no change to the public API.
-    const c = checkSummary(["summarize", ["K"], ["A"], I, [["line", ["list", I, [[I, "asc"]]]]]], decls);
+    // The build counter cannot see a later scan. Allow only the expression plan, bindings,
+    // selected input and its membership mark. This also excludes scans via reducer links.
+    const reducers = [["unique", ["collect", I]], ["line", ["list", I, [[I, "asc"]]]]];
+    const c = checkSummary(["summarize", ["K"], ["A"], I, reducers], decls);
     assert.ok(c.ok);
     const rows = make(decls[0]![2], [0, 1, 2].map((i) => [["i", N(i)]]));
-    const keys = make(decls[1]![2], [[["key", N(1)]]]);
-    const tables = new Set(["requested", "requests", "sorted", "starts", "inputKeys", "domain"]);
+    const keys = make(decls[1]![2], [0, 2].map((i) => [["key", N(i)]]));
+    const program = panel({ variant: 2 }); // Like the supplied case, only 0 and 2 belong.
+    const allowed = new Set(["summ", "bound", "input", "membership"]);
+    let selected: number | undefined;
+    const atSelected = (table: object, name: string) => new Proxy(table, {
+      get(target, key) {
+        if (selected !== undefined && key !== "length" && key !== String(selected)) {
+          throw new Error(`read ${name}[${String(key)}] for position ${selected}`);
+        }
+        return Reflect.get(target, key);
+      },
+    });
+    // Install the guards during synchronous construction. Arm them only after restoring freeze.
     const freeze = Object.freeze;
     const guard = t.mock.method(Object, "freeze", (value: unknown) => {
-      const frozen = freeze(value);
-      if (typeof frozen !== "object" || frozen === null || !Object.hasOwn(frozen, "membership")) return frozen;
-      return new Proxy(frozen, {
+      if (typeof value !== "object" || value === null || !("membership" in value) ||
+          !(value.membership instanceof Uint8Array) || !("input" in value) || !Array.isArray(value.input)) return freeze(value);
+      const state = freeze({
+        ...value, input: atSelected(value.input, "input"), membership: atSelected(value.membership, "membership"),
+      });
+      return new Proxy(state, {
         get(target, key) {
-          if (tables.has(String(key))) throw new Error(`read group table ${String(key)}`);
+          if (selected !== undefined && !allowed.has(String(key))) throw new Error(`read group table ${String(key)}`);
           return Reflect.get(target, key);
         },
       });
     });
-    let result;
+    const summaries: SummaryRun[] = [];
     try {
-      result = runSummary(c.summary, [["A", rows], ["K", keys]]);
+      const result = runSummary(c.summary, [["A", rows], ["K", keys]]);
+      assert.ok(result.ok);
+      const p = retained(program);
+      assert.ok(p.r.outcome.ok);
+      const calc = calculated(itemsOf(p).basis, G(program));
+      summaries.push(result.run, execSites(p.r.outcome.run).sum(3), calcSites(calc).sum(3));
     } finally {
       guard.mock.restore();
     }
-    assert.ok(result.ok);
-    const s = result.run;
-    assert.throws(() => s.group(0), /read group table/, "the guard must intercept a real group lookup");
-    for (const i of [2, 1, 0, 1]) {
-      const expected = i === 1 ? 1 : undefined;
-      assert.equal(inspectReducer(s, i, 0)?.position, expected);
-      assert.equal(inspectOrder(s, i, 0, 0)?.position, expected);
+    for (const s of summaries) {
+      selected = 1;
+      assert.throws(() => s.group(0), /read group table/, "the guard must intercept a real group lookup");
+      assert.throws(() => s.inputRow(0), /read input\[0\]/);
+      for (const i of [1, 2, 0, 1, 2]) {
+        selected = i;
+        const expected = i === 1 ? undefined : i;
+        assert.equal(inspectReducer(s, i, 0)?.position, expected);
+        assert.equal(inspectReducer(s, i, 1)?.position, expected);
+        assert.equal(inspectOrder(s, i, 1, 0)?.position, expected);
+      }
     }
   });
   test("each reducer kind alone uses the original input positions, while count needs no marks", () => {
