@@ -6,7 +6,9 @@
 // The same key also guards the Basis producer of docs/alg2/4-10-produce-basis.md (runBasisFor below,
 // with ./produce.ts): it binds and executes like runCalls without a recorder or recordCalls; and
 // the Replay producer of docs/alg2/4-17-retain-replay.md (runReplayFor below, with ./retain.ts),
-// which shares that path exactly and assembles the evaluation and Replay after the Basis.
+// which shares that path exactly and assembles the evaluation and Replay after the Basis; and the
+// verifier of docs/alg2/4-20-verify-replay.md (verifyReplayFor below, with ./reproduce.ts), which
+// binds once through that path at the original level and continues with a private evidence supply.
 //
 // A CallTrace is a local diagnostic for the trusted caller whose execution decision granted
 // recordCalls. It holds the genuine RootBinding of that very binding walk and, in entry order,
@@ -18,9 +20,11 @@ import { ExecutionLimit } from "../restricted.ts";
 import { isRecordValue, isValue, MAX_NODES, MAX_TYPE_LEVELS, sizeArgumentPairs, ValueWork, type SizedArguments, type Value } from "../value.ts";
 import { compareCallBytes, identityKind, INVOCATION_LIMITS, type InvocationIdentity } from "./invocation.ts";
 import {
-  bindRootWith, lowered, produceRootWith, PROGRAM_LIMITS, runInstances, runRootWith, type BasisInputs, type BoundRoot, type CallHook, type ObservedResult,
-  type ProgramLimits,
+  bindRootWith, lowered, produceRootWith, PROGRAM_LIMITS, runCandidate, runInstances, runObserved, runRootWith, type BasisInputs, type BoundRoot,
+  type CallHook, type ObservedResult, type ProgramLimits, type VerifySupply,
 } from "./program.ts";
+import { DEFAULT_SEQUENCE_LIMITS } from "./limits.ts";
+import type { SequenceLimits } from "./sequence.ts";
 import { assembleBasis, loweredProduce, produceMeter, type BasisLinks, type Prepared, type ProduceLimits } from "./produce.ts";
 import { assembleReplay, loweredRetain, retainMeter, type ReplayRecord, type RetainLimits } from "./retain.ts";
 import { REPLAY_LIMITS } from "./replay.ts";
@@ -31,6 +35,11 @@ import type { RecordField } from "../value.ts";
 import { beginRoot, ROOT_LIMITS, RootWork, rootBindingDigest, type RootBinding, type RootLimits } from "./root.ts";
 import { beginQuestion, finishQuestion, NEGATIVE, QUESTION_LIMITS, type MatchQuestionResult, type QuestionLimits } from "./question.ts";
 import { headSize } from "./result.ts";
+import { checkListedFor } from "./listed.ts";
+import { loweredVerify, prepareSupply, verifyMeter, type Answer, type Supply } from "./reproduce.ts";
+import { sameReplayItemWith } from "./replay.ts";
+import { sameBasisWith } from "./basis.ts";
+import { replayRecordEvaluation, replayRecordReplay } from "./retain.ts";
 
 // Only this recorder can obtain the root writer and continue into a child. As with
 // programKey, the two helpers check this key only at run time.
@@ -446,25 +455,57 @@ function produceCore(
   limits: ProduceLimits, rootLimits: RootLimits, programLimits: ProgramLimits,
   context: { readonly value: unknown; readonly begun: () => void } | null,
 ): Core {
+  const r = executeCore(selection, args, answers, candidates, level, batch, clock, table, assignments, restrictions, decide, meter, rootLimits,
+    programLimits, context, DEFAULT_SEQUENCE_LIMITS, null);
+  if (r.ok === false) return r;
+  const { basis, links, order } = basisOf(selection, r, limits, meter, false);
+  return Object.freeze({ ok: true, outcome: r.outcome, basis, links, order, bound: r.bound, binding: r.binding, inputs: r.inputs });
+}
+
+type Executed =
+  | { readonly ok: false; readonly outcome: ObservedResult & { readonly ok: false } }
+  | {
+    readonly ok: true; readonly outcome: ObservedResult & { readonly ok: true }; readonly bound: BoundRoot; readonly binding: RootBinding;
+    readonly inputs: BasisInputs;
+  };
+
+/**
+ * A verification's continuation (docs/alg2/4-20-verify-replay.md): called by the root hook once,
+ * after the root is emitted from the snapshot the binding walk checked and before any route is
+ * read. It makes the checks on that snapshot and returns the supply that replaces every route, or
+ * throws to end the check.
+ */
+type Continue = (bound: BoundRoot, binding: RootBinding) => readonly object[];
+
+/** Bind once, build the genuine root, execute once: the first half of the 4.10 path. */
+function executeCore(
+  selection: unknown, args: unknown, answers: unknown, candidates: unknown, level: unknown, batch: unknown, clock: unknown,
+  table: unknown, assignments: unknown, restrictions: unknown, decide: unknown, meter: unknown, rootLimits: RootLimits, programLimits: ProgramLimits,
+  context: { readonly value: unknown; readonly begun: () => void } | null, sequenceLimits: SequenceLimits, verify: Continue | null,
+  started: (() => void) | null = null,
+): Executed {
   const m = produceMeter(callsKey, meter);
   const begun = beginRoot(selection, batch, m.root, rootLimits, callsKey);
   m.counts.executions++;
+  started?.();
   context?.begun();
   if (context !== null && (!isValue(context.value) || !isRecordValue(context.value))) {
     throw new TypeError("the context is one checked Value of a named record");
   }
   let bound: BoundRoot | null = null;
   const inner = begun.hook;
+  const supply: VerifySupply | null = verify === null ? null : { objects: null };
   const hook = Object.freeze({
     batch: inner.batch, publications: inner.publications,
     emit: (b: BoundRoot) => {
       const emitted = inner.emit(b);
       bound = b;
+      if (verify !== null) supply!.objects = verify(b, emitted as RootBinding);
       return emitted;
     },
   });
   const { outcome, inputs } = produceRootWith(begun.graph, args, answers, candidates, level, clock, table, assignments, restrictions, decide, hook,
-    begun.program, programLimits === PROGRAM_LIMITS ? programLimits : lowered(programLimits), callsKey, context !== null);
+    begun.program, programLimits === PROGRAM_LIMITS ? programLimits : lowered(programLimits), callsKey, context !== null, sequenceLimits, supply);
   if (!outcome.ok) {
     if (begun.binding() === null) {
       if (outcome.reason !== "invalid-binding") throw new Error("only a binding refusal precedes the root");
@@ -480,9 +521,27 @@ function produceCore(
   m.counts.arguments += inputs.parameters.length;
   m.counts.changed += inputs.changed;
   m.counts.restrictions += inputs.restrictions.length;
+  return Object.freeze({ ok: true, outcome, bound: root, binding, inputs });
+}
+
+/**
+ * The second half of the 4.10 path: the Basis of one success, assembled once. A verification
+ * (docs/alg2/4-20-verify-replay.md) takes the designated values from the run at every level, the
+ * Answer level included, and exposes none of them.
+ */
+function basisOf(selection: unknown, r: Executed & { readonly ok: true }, limits: ProduceLimits, meter: unknown, designated: boolean) {
+  const { outcome, bound: root, inputs } = r;
   const o = outcome.observation;
   const fields = (record: "answer" | "candidates"): RecordField[] => {
     const out: RecordField[] = [];
+    if (designated && record === "candidates") {
+      const n = runObserved(outcome.run).candidates.length;
+      for (let i = 0; i < n; i += 1) {
+        const f = runCandidate(outcome.run, i);
+        out.push({ label: f.label, value: f.value });
+      }
+      return out;
+    }
     const n = observationFields(o, record);
     for (let i = 0; i < n; i += 1) {
       const f = observationField(o, record, i);
@@ -490,7 +549,7 @@ function produceCore(
     }
     return out;
   };
-  const { basis, links, order } = assembleBasis(callsKey, {
+  return assembleBasis(callsKey, {
     pin: root.pin,
     publications: selectionChoices(selection).links,
     at: root.at,
@@ -503,7 +562,6 @@ function produceCore(
     outputs: fields("answer"),
     candidates: fields("candidates"),
   }, limits, meter);
-  return Object.freeze({ ok: true, outcome, basis, links, order, bound: root, binding, inputs });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -590,4 +648,114 @@ export function matchQuestionFor(
   const binding = root.binding();
   if (snapshot === null || binding === null || r.bound !== binding) throw new Error("a successful binding emits its root once");
   return finishQuestion(callsKey, begun, snapshot, binding, meter);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Whether the recipient can reproduce a prior report (docs/alg2/4-20-verify-replay.md)
+
+export type VerifyResult = { readonly ok: true } | { readonly ok: false };
+const VERIFIED: VerifyResult = Object.freeze({ ok: true });
+const UNVERIFIED: VerifyResult = Object.freeze({ ok: false });
+
+/**
+ * One verification (docs/alg2/4-20-verify-replay.md). The meter, the private limits, then the
+ * roster, resolver and answer functions (TypeError); then 4.18 from its first input check: the
+ * addresses and the context before any binding input. Then one binding through the 4.10 path at the
+ * original level, whose root hook, on that same snapshot, makes the 4.18 checks after binding and the
+ * full 4.19 check, and prepares the private supply that replaces every route. Then the one run from
+ * that binding. A success that used every listed position is rebuilt into Basis, evaluation and
+ * Replay, which are compared by length and octets in that order. Every mismatch, denial and semantic
+ * refusal is { ok: false }; host exceptions and local stops propagate with no result.
+ */
+export function verifyReplayFor(
+  expected: unknown, replay: unknown, evaluation: unknown, basis: unknown, invocation: unknown,
+  selection: unknown, args: unknown, answers: unknown, candidates: unknown, level: unknown, batch: unknown, clock: unknown,
+  table: unknown, assignments: unknown, restrictions: unknown, decide: unknown, context: unknown,
+  roster: unknown, resolve: unknown, answer: unknown, meter: unknown, requested: unknown = undefined,
+): VerifyResult {
+  // Step 1: this entry's preflight, then 4.18 from its first input check.
+  const v = verifyMeter(callsKey, meter);
+  const limits = loweredVerify(requested);
+  if (typeof roster !== "function") throw new TypeError("the roster must be a function");
+  if (typeof resolve !== "function") throw new TypeError("the resolver must be a function");
+  if (typeof answer !== "function") throw new TypeError("the answer function must be a function");
+  const c = v.counts;
+  c.checks++;
+  const negative = (): VerifyResult => {
+    c.unverified++;
+    return UNVERIFIED;
+  };
+  c.questions++;
+  const begun = beginQuestion(callsKey, v.question, limits.question, limits.root, limits.program, expected, replay, evaluation, basis, invocation, context);
+  if (begun === null) return negative();
+
+  // Steps 1–3: one binding, the checks on its snapshot, then the run with the private supply.
+  const stop = Object.freeze({});
+  let supply: Supply | null = null;
+  let executed: Executed;
+  try {
+    executed = executeCore(selection, args, answers, candidates, level, batch, clock, table, assignments, restrictions, decide, v.retain.produce,
+      limits.root, limits.program, null, limits.sequence, (bound, binding) => {
+        const q = finishQuestion(callsKey, begun, bound, binding, v.question);
+        if (!q.ok) throw stop;
+        c.listings++;
+        const l = checkListedFor(q.description, roster, resolve, v.listed, limits.listed);
+        if (!l.ok) throw stop;
+        c.executions++;
+        supply = prepareSupply(callsKey, v, q.description, l.description, bound.columns.length, answer as Answer, stop);
+        return supply.objects;
+      }, () => void begun.counts.bindings++);
+  } catch (error) {
+    if (error === stop) return negative();
+    throw error;
+  }
+  if (!executed.ok) {
+    if (supply === null) {
+      // A binding refusal, as 4.18 counts it.
+      if (executed.outcome.reason !== "invalid-binding") throw new Error("only a binding refusal precedes the root");
+      begun.counts.refusals++;
+      begun.counts.negatives++;
+    }
+    // A semantic refusal during repetition leaves the report unverified.
+    return negative();
+  }
+  const s = supply as Supply | null;
+  if (s === null) throw new Error("a success follows its supply");
+
+  // Step 6: every listed position used; then Basis, evaluation and Replay from this run.
+  if (!s.complete()) return negative();
+  c.assemblies++;
+  const rebuilt = basisOf(selection, executed, limits.basis, v.retain.produce, true);
+  c.assemblies++;
+  const record = assembleReplay(callsKey, {
+    root: executed.binding,
+    invocation: rootBindingDigest(executed.binding),
+    columns: executed.bound.columns,
+    slots: executed.bound.slots,
+    changed: executed.bound.changed,
+    context: context as Value,
+    order: rebuilt.order,
+    entry: executed.inputs.entry,
+    basis: rebuilt.basis,
+    links: rebuilt.links,
+  }, limits.retained, v.retain);
+  c.assemblies++;
+
+  // The three comparisons, in order, each by length and octets through the first difference.
+  const items = (a: unknown, b: unknown) => {
+    c.comparisons++;
+    const before = v.items.equalityOctets;
+    const same = sameReplayItemWith(a, b, v.items);
+    c.comparedOctets += v.items.equalityOctets - before;
+    return same;
+  };
+  if (!items(replayRecordEvaluation(record), evaluation)) return negative();
+  c.comparisons++;
+  const before = v.bases.equalityOctets;
+  const sameBasis = sameBasisWith(rebuilt.basis, basis, v.bases);
+  c.comparedOctets += v.bases.equalityOctets - before;
+  if (!sameBasis) return negative();
+  if (!items(replayRecordReplay(record), replay)) return negative();
+  c.verified++;
+  return VERIFIED;
 }

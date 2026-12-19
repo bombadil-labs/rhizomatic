@@ -1,8 +1,9 @@
 // Check, resolve and run pinned programs from their bytes (spec/alg2/09-programs.md, 11-program-bytes.md
 // §§1–4 and 6) under the local policies of docs/alg2/3-39-policy.md, 3-40-computed-reads.md,
 // 3-41-calls.md, 3-42-slots.md, 3-43-restrictions.md, 3-44-threshold.md, 3-46-handoff.md and
-// 4-1-observed-outputs.md, with the root binding of 4-7-root.md, the recorded entries of 4-8-calls.md and the
-// Basis inputs of 4-10-produce-basis.md; graphBodies opens the checked bodies for 4-11-basis-inputs.md only.
+// 4-1-observed-outputs.md, with the root binding of 4-7-root.md, the recorded entries of 4-8-calls.md, the
+// Basis inputs of 4-10-produce-basis.md and the private evidence supply of 4-20-verify-replay.md; graphBodies
+// opens the checked bodies for 4-11-basis-inputs.md only.
 // ../program.ts holds the public entry points. The inspection functions live with
 // the private state so no export can expose a plan's mutable bytes or indexes. Only tests lower
 // the limits or run a symbolic experiment, which returns no handle.
@@ -1882,12 +1883,16 @@ export function produceRootWith(
   key: unknown,
   // docs/alg2/4-17-retain-replay.md: the same path, with the level fixed at "replay".
   replay = false,
+  // docs/alg2/4-20-verify-replay.md: any original level, private sequence lowerings and the evidence supply.
+  sequenceLimits: SequenceLimits = DEFAULT_SEQUENCE_LIMITS,
+  verify: VerifySupply | null = null,
 ): { outcome: ObservedResult; inputs: BasisInputs | null } {
   requireCallsKey(key);
   if (openGraph(graph) === null) throw new TypeError("expected a resolved graph");
-  const capture: BasisCapture = { relations: null, demands: [], replay: replay === true };
+  if (verify !== null && replay === true) throw new Error("a verification keeps the original level");
+  const capture: BasisCapture = { relations: null, demands: [], replay: replay === true, verify };
   const r = execute(graph, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: { candidates, level }, root: hook },
-    meter, limits, DEFAULT_SEQUENCE_LIMITS, null, RULE_LIMITS, null, capture);
+    meter, limits, sequenceLimits, null, RULE_LIMITS, null, capture);
   const outcome = observedOutcome(r, meter);
   return { outcome, inputs: outcome.ok ? runBasisInputs(outcome.run, capture) : null };
 }
@@ -2285,7 +2290,9 @@ function execute(
       if (typeof label !== "string") throw new TypeError("a candidate label is Text");
       designations.push(label);
     }
-    level = root === null ? checkedLevel(observe.level) : produce ? (produce.replay ? replayLevel(observe.level) : basisLevel(observe.level)) : rootLevel(observe.level);
+    level = root === null
+      ? checkedLevel(observe.level)
+      : produce && produce.verify === null ? (produce.replay ? replayLevel(observe.level) : basisLevel(observe.level)) : rootLevel(observe.level);
   }
   const columns: unknown = binding.kind === "columns" ? binding.columns : binding.table;
   if (!Array.isArray(columns)) throw new TypeError(binding.kind === "columns" ? "the columns must be an array" : "the table must be an array");
@@ -2426,6 +2433,13 @@ function execute(
     if (root !== null) {
       const emitted = root.emit(boundRoot());
       if (calls === null && !produce) return { ok: true, run: null, bound: emitted };
+    }
+    // A verification (docs/alg2/4-20-verify-replay.md) continues from this same binding with the
+    // private evidence supply its root hook prepared; no original route property is ever read.
+    if (produce?.verify) {
+      const supplied = root === null ? null : produce.verify.objects;
+      if (supplied === null || supplied.length !== objects.length) throw new Error("a verification supplies every column after its root");
+      objects = supplied;
     }
   }
 
@@ -3757,6 +3771,17 @@ interface BasisCapture {
   readonly demands: DemandEntry[];
   /** A retained Replay: the level must be "replay" at its usual position. */
   readonly replay: boolean;
+  /** A verification (docs/alg2/4-20-verify-replay.md): any original level, and the supply that replaces every route. */
+  readonly verify: VerifySupply | null;
+}
+
+/**
+ * The private evidence supply of one verification (docs/alg2/4-20-verify-replay.md): one frozen
+ * route object per table column, set by the verifier's root hook after its checks on the very
+ * snapshot that binding emitted, before any route is read. Only ./calls.ts creates one.
+ */
+export interface VerifySupply {
+  objects: readonly object[] | null;
 }
 
 function runBasisInputs(run: ProgramRun, capture: BasisCapture): BasisInputs {
