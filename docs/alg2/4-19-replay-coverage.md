@@ -1,6 +1,6 @@
 # 4.19 · Who vouched for each recorded answer?
 
-**Agreed** for [Unit 4](../../ALG2.md#unit-4).
+**Landed in [PR #358](https://github.com/bombadil-labs/rhizomatic/pull/358) · historical brief** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5.
 
 Why does S2 with UJ pass for one question and fail when

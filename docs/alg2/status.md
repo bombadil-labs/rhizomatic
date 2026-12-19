@@ -8358,7 +8358,7 @@ proofs. Later repetition must establish which entries were
 needed. Use a fresh authorization and share its binding
 within that invocation only.
 
-## 4.19 · Who vouched for each recorded answer? · agreed
+## 4.19 · Who vouched for each recorded answer? · landed
 
 [Check signed coverage](4-19-replay-coverage.md) on the
 recipient’s matched description. Compare the independently
@@ -8403,3 +8403,42 @@ check both statements without seeing a single result row.
   proof sorted before a valid one. Astra checked that the
   edited proof fails and the original verifies. The reviewer
   required no further round on adoption.
+
+- Opus 5.5 built `a4b08dd3` on the agreed `52baf320`.
+  In [#358](https://github.com/bombadil-labs/rhizomatic/pull/358)
+  Astra added `d76193b4`. Charging q before the roster
+  check let a zero allowance hide a pin mismatch. A shadowed
+  getter could send one signature check to a second meter.
+  Both tests failed first. Charge after indexing proofs and
+  keep the comparison’s private meter throughout.
+- Astra followed all 42 proof links at Withdraw. Removing
+  each body separately failed. Changing each of the 21 pins
+  stopped before any lookup. Each of 81 modules loaded first
+  in a fresh process and the two-name check passed. All 32
+  planned faults and five more failed their named tests
+  in disposable copies. Some stopped at a callback, limit
+  or internal check before the final assertion.
+- A fresh Opus 5.5 reviewer from the builder’s model family
+  recommended merge at `d76193b4`. It ran eight adverse
+  cases and caught ten faults, three with named tests alone.
+  Delivering every proof at every lookup tripped an internal
+  check in its bad-first-copy case. The reviewer ran all
+  5,039 tests on Node 24.14.0, the 51 listed tests on
+  24.0.0 and the 101 claims on both. Count accessors and
+  the original question remain outside positional metering.
+- Astra ran typecheck and all 5,039 tests on both versions.
+  The 101 claims matched the base byte for byte on both.
+  [TypeScript](https://github.com/bombadil-labs/rhizomatic/actions/runs/50417633348)
+  passed on that head. The squash `d510728f` on `52baf320`
+  has the reviewed tree `99eefaf3`. Only nine private
+  TypeScript source and test files changed.
+
+**Next.** A signed statement can commit to the wrong rows
+or answer a question the program never asks. Repeat the
+invocation and compare all four items in one check. Keep
+the two-name case. Its proofs can support both positions,
+yet the rows at one position cannot fill a gap at the other.
+Use the actual run to decide which rows to ask for. Keep
+the independent binding, the coverage check and the
+repetition inside one fresh authorization. Leave transport
+and the policy fork to their own steps.
