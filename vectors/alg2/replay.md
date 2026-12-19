@@ -1120,3 +1120,179 @@ commitment. No edit to a reported result can repair a
 missing observation. Withhold just member 21 and distinguish
 the unverified report from the [fresh refusal at instruction
 24](handoff.md#5-try-to-get-the-wrong-answer).
+
+## 20. Which grant lets the withdrawal act?
+
+Take b and n from [the lab at Withdraw](handoff.md#1-what-to-trust-for-this-exercise).
+A reader will honor the withdrawal n of b only if one
+grant names both Refs and lists the requested Key. A
+second test inspects the claimed author of n. It cannot
+win. Does the reader still need the archive’s empty
+answer about n when there is no seed?
+
+Use the following program, Permit, supplied directly.
+Use [chapter 11](../../spec/alg2/11-program-bytes.md).
+The letters below abbreviate fully expanded types in
+[chapter 05](../../spec/alg2/05-typed-bytes.md) field order.
+
+- I is Set({ref Ref}) and R is Set({role Text}).
+- G is Set({ref Ref, sourceSigners Set(Key), target Ref})
+  as in [discovery §19](discovery.md#19-which-earlier-rows-support-this-decision).
+- B is the body response type, Set({key {ref Ref}, value Header}).
+- T is [the decisions type](../../spec/alg2/08-discovery.md#6-standing-and-outputs),
+  Set({disposition Text, effective Bool, source Ref, target Ref}).
+
+The five sections after the profile are
+
+    [["D","relation",I],["roles","relation",R],["keys","relation",I],
+     ["grants","relation",G],["wanted","value",7],["inspect","value",7],["idle","value",0]]
+    [["u","indexed"]]
+    []
+    [["headers",["read","u","body",["keys"]]],
+     ["fix",["correct",["D"],"u",["roles"],"u","u",
+       [[[["exists",["grants"],["field",["row"],"source"],["field",["row"],"ref"],
+           ["and",["eq",["field",["field",["row"],"g"],"target"],["field",["field",["row"],"pair"],"target"]],
+                  ["member",["param","wanted"],["field",["field",["row"],"g"],"sourceSigners"]]]],"suppress"],
+         [["and",["literal",[0,false]],
+           ["exists",["headers","rows"],["field",["row"],"source"],["field",["field",["row"],"key"],"ref"],
+            ["eq",["field",["field",["field",["row"],"g"],"value"],"author"],["param","inspect"]]]],"dispute"]],
+        "ignore"]]]]
+    [["keep",I,["fix","survivors"]],["decisions",T,["fix","decisions"]],["seen",B,["headers","rows"]]]
+
+Permit has 857 octets and pin
+`538676713fce715cd1a188864b0f5b2e29efa0579696e591a03cef96ad09c313`.
+Select keep. Designate decisions and seen. Use Replay,
+history, no batch, no restrictions, no publications and
+the empty context record. Authorize all inputs, outputs
+and evidence directly, including the grants as supplied
+data. No assertion of grant authorship is implied.
+Bind u to (M,A) with the coordinates, holdings and
+independent trust choices of [handoff §4](handoff.md#4-what-must-travel).
+Use the strict responses, receipts, observations and author
+proofs there. Keep just the demanded requests.
+
+Start with D holding b, roles holding "negates", keys
+holding n, wanted K, inspect J and idle false. Use J and
+K of the handoff. These are the five grants in typed order.
+
+| Row | ref | sourceSigners | target |
+|---:|---|---|---|
+| 0 | a | {K} | b |
+| 1 | n | {J} | b |
+| 2 | n | {J,K} | b |
+| 3 | n | {K} | b |
+| 4 | n | {K} | a |
+
+The read returns one row from M. Keep A’s completed miss.
+At n → b both requested keys are n. In grants the group
+is [1,2,3,4] and hits are [2,3]. The signer field is on
+the grant. No proof lookup follows. In headers the group
+and hits are both [0]. J is the claimed author of n.
+Test 0 wins, test 1 is false. Visit n too. There are
+no survivors. The one decision is effective suppression.
+
+Number the original requests as in [§11](#11-which-receipt-backs-the-archive-miss).
+Use this correspondence to [the file](handoff/withdrawal.cbor).
+Proof positions refer to the original evaluation. Take
+the indicated subsets in their original table and proof
+orders. Each component retains its own independent pin.
+
+| Answer | Original entry | Observation proof | Receipt proof |
+|---|---:|---:|---:|
+| M body n | 9 | 8 | 39 |
+| A body n | 1 | 4 | 33 |
+| M incoming at b | 10 | 3 | 29 |
+| A incoming at b | 2 | 5 | 32 |
+| M incoming at n | 12 | 13 | 22 |
+| A incoming at n | 4 | 14 | 40 |
+
+Use the [result forms](../../spec/alg2/12-result-bytes.md#1-result-content)
+for the first two projections. In Basis retain arguments
+0 through 5. Invocation includes all seven.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 60 | `d49ca0ad5d81ac3a5d4f8e89dff6cc8419fc37dc3f1a2c5f908659507cef37c6` |
+| Candidates | 437 | `cfbeae8889c1c89e58892482b07b3364630befa017659d084d860d52c16b78c0` |
+| Invocation | 901 | `49b3c80806646f6a7a52828e5a05e0c27491e4d64174569d44df0b76a87e0fad` |
+| Evaluation | 3,158 | `9c7126cec719ea8a4e20657219628a1a459bddd72f6e5c7d1c0d8b0ec5231704` |
+| Basis | 2,719 | `3353a7bafc070b43780c5bdee6504abf9fc4c730a3130f4ca5c0a5acedeaa820` |
+| Replay | 98 | `fbb0b5ba91ec6af358fc1e2da3b0376f28242f0fa70d5b6f3d240653abb4a61b` |
+
+Remove grant 2. The second hit of test 0 remains at
+its new position 2. Both result items stay fixed. Keep
+only original grants 1 and 4. One names b and the other
+lists K. Neither does both. Ignore n → b, with effective
+false. Keep b and drop both incoming questions at n.
+The Basis is 2,004 octets at
+`b13c88bb97f75aad8f5c993a1ff6e8dfc681133261230dba8d16528188fdf41b`.
+Its Replay has digest
+`a0c80bd17024dee58782a5bd6917c7eea12f86c7f962c0c3c2b1a79e1e44a67f`.
+
+Restore all grants and empty D. Now neither test has
+a pair to inspect. The read still runs. Both body entries
+remain and there are no incoming requests. The Answer
+is the original empty result. Candidates keeps seen
+but has no decisions. The Basis is 1,672 octets at
+`216a8c905ac5be1f55d8336eae57bc2fbe2b062317346099feae8c9617a37598`.
+Its Replay has digest
+`8052b80181556e775b4f1b06e92590a8d7866a9088e52a9b49fdeb8c14a7649e`.
+Drop seen from the designation too. The two body entries
+remain. Withhold A’s body response at n in either case.
+The Replay cannot be verified. A fresh run refuses
+incomplete at instructions[0]. Selecting seen alone
+instead runs just the read. Designating decisions then
+gives invalid-binding at the root.
+
+## 21. How many ways can the same answer arise?
+
+Run Permit as in §20 with the following changes,
+slowest to fastest.
+
+1. D empty, then D holding b.
+2. wanted J, then K.
+3. Masks 0 through 31. Use grant i iff bit i is set,
+   counting from the low bit. Renumber rows in each
+   resulting relation.
+
+All 128 runs verify on their own evidence. The first
+64 have no pairs. In the last 64, J needs bit 1 or 2.
+K needs bit 2 or 3. There are 48 suppressions and 16
+ignored withdrawals. The grant groups contain 128 row
+appearances with 64 hits. The Header groups contain 64
+appearances, all hits. Count 480 request entries and
+960 authentications across the runs.
+
+Concatenate complete items in run order, with no framing
+between items. Count distinct byte strings before concatenating.
+
+| Item | Distinct | Total octets | SHA-256 |
+|---|---:|---:|---|
+| Answer | 2 | 8,240 | `984767d30c7f3df95f7330401a6e18206fb942119ba3a2d403c981d9a83104b1` |
+| Candidates | 3 | 51,408 | `4421fc2c8e63dddc750952307392995f31bf989a6a7d0889723db88e79b26c8b` |
+| Invocation | 128 | 77,632 | `7146d07c95a2044a590ad49504683e6fadc57b33425c89f3dce021cd2fb34d20` |
+| Evaluation | 128 | 254,464 | `567223ad863ad096a85ef2d509663497444568e697045f8f5124bcef5b14eb48` |
+| Basis | 128 | 239,664 | `0d87b611854aef0f717574d8ba8c2d2b633511b3eb9e8e48dc679d9496224e81` |
+| Replay | 128 | 12,544 | `7a27ed4d3143f85f7b046f515f3291fa14e4460f80a76f33519e86545eaab72f` |
+
+In the final run change only inspect to K. The Header
+group remains [0] with no hits. Both results stay fixed
+and the Basis changes. Instead change only idle to true.
+Now even the Basis is unchanged. Both edits change the
+invocation and the Replay. Dropping inspect from the
+original Basis or adding idle fails the demanded argument
+check, even in the first run.
+
+Finally take the last run unchanged and vary just the
+requested level. Keep the designation. Each row uses
+the same Basis. Independently authorize inspection of
+all four items and their evidence as in §17. Require
+verification at the original level. Pairing a report
+with a different requested level fails.
+
+| Level | Invocation SHA-256 | Replay SHA-256 |
+|---|---|---|
+| answer | `78a62b333c75cf7ce07c68c77ca8dd1832570eafbb30ec403fb9f2e2c0bfc613` | `0d66cc09b9d4165818ee31a6568042bb6f831860528f2c3df1f5e71cd5544421` |
+| candidates | `f3cf2e5fdd9f1fda10445e37b966cc61aa5b8ccf0392cb8e34f0740dcddf4fc9` | `28821a30639cfeb8d8d55c2468b97b95afdc2fe4e57622438bb1d8c141f8a8a2` |
+| basis | `208a93299d017d8bd2fb3392aa2acacd3cb6b6c15c08279892f34724c1f80cfe` | `c0432848b5df125e84df344e15cc8651e574d606ec9bca4c54d91f516d19b83c` |
+| replay | `49b3c80806646f6a7a52828e5a05e0c27491e4d64174569d44df0b76a87e0fad` | `fbb0b5ba91ec6af358fc1e2da3b0376f28242f0fa70d5b6f3d240653abb4a61b` |

@@ -8549,3 +8549,38 @@ does not. Start with the grant alone. Add the combination
 with a source pointer separately so that losing either
 witness is visible. Carry the four observation levels
 through both steps. Export and the policy fork still follow.
+
+## 3.48 · Which grant lets the withdrawal act? · proposed
+
+After [4.20](4-20-verify-replay.md) the roadmap at
+`7e101a47` returns to [Unit 3](../../ALG2.md#unit-3).
+[Earlier rows in program rules](3-48-program-grants.md)
+connects the supplied exists test to a parameter or an
+earlier result. Keep correlate separate. It changes the
+key domain and the shape of a witness.
+
+- Astra built Permit and [Replay §§20–21](../../vectors/alg2/replay.md#20-which-grant-lets-the-withdrawal-act)
+  with a separate Python CBOR codec and grant model.
+  The codec reproduced the program and Basis of Basis
+  §24 after correcting the cause order in the model.
+  Equal empty dispute sets compare by suppressors
+  before target. The new case takes six answers from
+  the withdrawal file. Astra followed the observation
+  and receipt Refs, checked the commitments against
+  the standalone rows and checked all twelve author
+  signatures with Ed25519 in cryptography.
+- Only one withdrawal can act. Of 128 runs the model
+  predicts 64 without a pair, 48 suppressions and 16
+  ignored withdrawals. It gives two Answer items, three
+  Candidates items and 128 distinct Basis items. In the
+  64 cases without a pair the two body requests still
+  belong to the report. An earlier read can be required
+  even when no row ever enters its rule test.
+- In a private export on Node 24.0.0 and 24.14.0 the
+  existing readers accepted all six items for each run
+  and the three additional levels. Both projections
+  matched. With the earlier read supplied directly as
+  a relation, the 3.37 path reproduced every group,
+  hit and choice for all 64 pairs. The full judgment
+  used 73 expression steps. The program checker still
+  stops at exists. No program run is claimed yet.
