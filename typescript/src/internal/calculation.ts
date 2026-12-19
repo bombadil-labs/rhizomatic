@@ -18,6 +18,7 @@ import {
   type Binding, type BuiltUnion, type CalculationPair, type CalculationProjection, type CalculationSource, type CheckedRule, type OperationRun,
   type RuleDisposition, type SiteKind, type SummaryRun, type Value, type ValuesRun, type ValueType,
   prepareArgumentItems, type ItemInspection,
+  calculationRuleBudget, calculationRuleSite, calculationRuleTest, RULE_LIMITS, type RuleLimits, type RuleRoot,
 } from "../value.ts";
 import { keyResponseType, keySetResponseType, type IndexName } from "../request.ts";
 import { StrictWork } from "./strict.ts";
@@ -1682,6 +1683,46 @@ export function calculationCorrelateRow(x: BasisCalculation, c: number, p: numbe
   const k = correctionOf(x, c);
   const r = k.pairs[position(p, k.pairs.length)]!;
   return calculationCorrelateRow0(k.rule, r.judged, test, site, j);
+}
+
+/**
+ * The item links of the outer expression of test `test` at pair p of correction c
+ * (docs/alg2/3-55-rule-items.md), in the numbering of calculationPair, on the received inputs. Checked
+ * in order: the calculation, the meter and the limits (TypeError), the correction, the pair and the
+ * test (RangeError). See judgmentTestItems of ../value.ts.
+ */
+export function calculationTestItems(
+  x: BasisCalculation, c: number, p: number, test: number, meter: ExpressionWork = new ExpressionWork(), limits: RuleLimits = RULE_LIMITS,
+): ItemInspection<"rule"> {
+  const cs = stateOf(x).corrections;
+  const budget = calculationRuleBudget(calculationKey, meter, limits);
+  const ci = position(c, cs.length);
+  const k = cs[ci]!;
+  const at = position(p, k.pairs.length);
+  return calculationRuleTest(calculationKey, k.rule, k.pairs[at]!.judged, { correction: ci, pair: at, instance: k.instance, instruction: k.instruction }, budget, test);
+}
+
+/**
+ * The item links of one root of site `site` of test `test` at pair p of correction c
+ * (docs/alg2/3-55-rule-items.md) on the row its form saw in this calculation, or null for a
+ * predicate coordinate in range but outside the equal group. Checked in order: the calculation, the
+ * meter and the limits (TypeError), the correction and the pair (RangeError), then as
+ * judgmentSiteItems of ../value.ts: test and site (RangeError), root (TypeError), the coordinates'
+ * arity (TypeError) and each coordinate (RangeError).
+ */
+export function calculationSiteItems(
+  x: BasisCalculation, c: number, p: number, test: number, site: number, root: RuleRoot, coordinates: readonly number[],
+  meter: ExpressionWork = new ExpressionWork(), limits: RuleLimits = RULE_LIMITS,
+): ItemInspection<"rule"> | null {
+  const cs = stateOf(x).corrections;
+  const budget = calculationRuleBudget(calculationKey, meter, limits);
+  const ci = position(c, cs.length);
+  const k = cs[ci]!;
+  const at = position(p, k.pairs.length);
+  return calculationRuleSite(
+    calculationKey, k.rule, k.pairs[at]!.judged, { correction: ci, pair: at, instance: k.instance, instruction: k.instruction }, budget,
+    test, site, root, coordinates,
+  );
 }
 
 /** Member m of pair p: its Pointer and every contributor (use, local row) in encounter order. */

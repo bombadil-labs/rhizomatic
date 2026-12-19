@@ -106,7 +106,10 @@
 // read, or a call's child, arguments and ports; calculationArgumentItems (docs/alg2/3-54-call-items.md)
 // the List and Set item links of one value argument of a call, evaluated in its caller on the values
 // bound from the received Basis (a root parameter the Basis omits stays a hole), null on an idle
-// call after every check; calculationResult links each returned port to its
+// call after every check; calculationTestItems and calculationSiteItems (docs/alg2/3-55-rule-items.md)
+// the List and Set item links of one evaluation inside a correction rule at pair p of correction c,
+// on the received inputs (see judgmentTestItems and judgmentSiteItems of ./value.ts for the roots,
+// coordinates, errors, work and storage); calculationResult links each returned port to its
 // own output of the child. calculationField gives the actual value behind every observed field.
 // From a read: its site, local slot, index, keys, union, ranges per key and the contributors of
 // each union row as (use, response row). From a use: its read, generating key, slot position,
@@ -216,7 +219,7 @@ export {
   calculationEndpointContributor, calculationEndpointElement, calculationEndpointRead, calculationEndpointReads, calculationEndpointRow, calculationEndpointUse, calculationPairField,
   calculationExists, calculationExistsRow, type CalculationExistsFields,
   calculationCorrelate, calculationCorrelatePointer, calculationCorrelateRow, type CalculationCorrelateFields,
-  calculationSite, calculationSourceContributor, calculationSourceRead, calculationSourceReads, calculationSourceRow, calculationSourceUse,
+  calculationSite, calculationSiteItems, calculationTestItems, calculationSourceContributor, calculationSourceRead, calculationSourceReads, calculationSourceRow, calculationSourceUse,
   type CalculationEndpointReadFields, type CalculationEndpointUseFields, type EndpointField,
   type CalculationSourceReadFields, type CalculationSourceUseFields,
   type CalculateBasis, type CalculationInstructionFields, type CalculationLimits, type CalculationQuestionFields, type CalculationReadFields,
