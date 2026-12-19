@@ -1,6 +1,6 @@
 # 3.54 · Who nominated Engineering twice?
 
-**Proposed next slice** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed next slice** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5.
 
 Two desks send equal panels. Which nominations put Engineering
@@ -28,6 +28,10 @@ Give one typed entry on a successful program run and one on
 a successful calculation from the received Basis. Both take
 the parent instance, the instruction within that parent, the
 argument position and an optional cumulative ExpressionWork.
+Accept every successful run handle accepted by runCall,
+including §33's context run. Use the instance numbering of
+runInstance and calculationInputs respectively. Recover each
+path from the parent and local call instruction on both paths.
 Keep existing APIs, wire bytes, demand, authority, verification
 and ordinary charges unchanged. Leave rule inspection for later.
 
@@ -72,6 +76,18 @@ Set construction do not draw on it. Count the actual executed
 occurrences, construction, comparisons and arithmetic on the
 inspection meter only. Reading the prepared links runs nothing.
 
+Ordinary comparison work has the same exposure here as in
+argument execution. Report component visits on ExpressionWork.values.
+There is no separate stop for them. For repeated equalities
+of two parameters, 65,536 expression occurrences allow at most
+21,845 such triples. A loose ceiling of 65,537 component visits
+per large equality gives about 1.43 billion visits on paper.
+Connectives, value size and program framing further constrain
+what fits. This estimate covers that repeated comparison shape
+only. Do not run that product. Keep existing limits in this
+slice and track [the budget decision](https://github.com/bombadil-labs/rhizomatic/issues/366)
+separately.
+
 Locate the call and argument by position. Bound preparation by
 the caller's parameter declarations, the selected expression
 tree and its own evaluation, including typed work. No walking
@@ -95,16 +111,37 @@ of private controls for the Rust export.
    Trace the immediate parent of every call. Derive the
    positions column from actual links twice, on execution
    and on calculation after transport. Check both directions
-   for every constructor. Follow the board key through Card
-   to a. Check the equal Set at b separately. Show that the
-   edit keeps all argument values but changes a's contributors
+   for every constructor. Build a's team positions starting
+   at each element of the board domain key. Assert every hop
+   before comparing the digest. Follow a.panels to panels in
+   instance [0], then emit.panels to [0,0] panel.rows. From
+   values expression 0 follow the copy of Card parameter 0
+   (team) back to its parent and call. Inspect argument 0
+   at instruction 0 of [0]. It has zero constructor sites.
+   Follow Desk parameter 0 to argument 0 at instruction 0
+   of the root. Use the constructor's contributors there.
+   Check the equal Set at b separately. Follow each trail
+   item through the chosen arm and the corresponding Desk
+   argument back to root parameter 3 for x or 4 for y,
+   even when x = y. Use the pinned expression spans to
+   distinguish copies. Show that the edit keeps all argument
+   values but changes a's contributors
    and all four call identities. Include x = y, where even
    the two trail values agree. Verify each report offline.
    Require its own program and level. Run Answer and Candidates
-   too. Check the changed reserve in the substituted Basis
-   even though the results agree. Separately swap in the
-   other program's selection, drop z from the original Basis,
-   or add idle to it. Check the first refusal in each case.
+   too. With §32's substituted Basis, inspect both reserves.
+   Items 0 and 1 give {L} on calculation and {J} on the
+   original run. Calculation succeeds and verification fails.
+   Check the argument values as well as the links. In a
+   control replace Set[z,z] by Set[z,x] and repin both
+   programs. Repeat the substitution within this variant.
+   Since J < K < L and x = K, the item positions now map
+   to elements [0,1] on the run and [1,0] on calculation.
+   For §32's three other Basis edits identify the first
+   failed check. The trail answer with eligible fails candidate
+   selection. Omitting z or adding idle fails exact argument
+   demand. Each gives the [4.11](4-11-basis-inputs.md)
+   negative before calculation, and verification fails.
 2. Check §33's seven holdings, uses, entries, authenticating
    proofs, callback order, Answer and Candidates. Calculate
    and verify after transport. At 05 follow both nominations
@@ -114,12 +151,14 @@ of private controls for the Rust export.
    received entry, component body and author proof. Test
    both missing deliveries at 01, including absence of calls.
 3. Exercise §32's other selections, static faults and empty
-   arm. Check one child called twice with different bindings,
+   arm. Repin Convene's import for each changed Desk. Check
+   one child called twice with different bindings,
    an earlier omitted value parameter, the intervening relation
    and a parameter used only for an ignored argument. Use
    nested constructors with a local case binder, equal siblings
-   and an equal unrelated root value. Cover bad coordinates
-   and handles on both paths, validation order on a skipped
+   and an equal unrelated root value. A literal Set argument
+   has zero constructor sites and ends at the literal. Cover
+   bad coordinates and handles on both paths, validation order on a skipped
    call, returned copies, direct imports and each changed
    module loaded first in a fresh process.
 4. At §32's full example fit and cross by one on execution
@@ -134,6 +173,12 @@ of private controls for the Rust export.
    One inspection of every value argument spends 37 occurrences
    on a reused meter. Check each preparation separately, on
    both paths. Skipped calls cost zero.
+
+   | Call | Value arguments in written order | Occurrences |
+   |---|---|---|
+   | a | team, flip, x, y, z | 4, 1, 1, 1, 1 |
+   | b | team, flip, x, y, z | 4, 2, 1, 1, 1 |
+   | each emit | team, trail, reserve | 1, 6, 3 |
 
    In a bounded control observe actual reads of unrelated
    relation rows during preparation, independently of typed
@@ -163,19 +208,28 @@ of private controls for the Rust export.
    - Count value arguments only. Use entered-call order as
      instruction position. Use the first instance of the
      parent body. Use child bindings. Compact sparse values.
-     Drop an ignored argument. Skip an idle static fault.
+     Drop an ignored argument. Accept park's `["row"]` item
+     when only board is selected. Require invalid-program
+     at instructions[1].
    - Open a skipped call. Return null before checking the
      argument. Admit a relation argument. Accept a forged
-     meter on a miss. Accept a forged run or calculation.
+     meter on the skipped call park. Accept a forged run or
+     calculation.
    - Attribute an equal sibling's items to a. Follow only
      the first K item. Collapse equal List positions. Trace
      both arms. Mark an empty constructor skipped. Reuse an
      earlier instance's trace. Treat a copied Set as a new
-     constructor. Swap the two eligible ports in the trace.
+     constructor. Swap the two call operand links returned
+     for cross by programInstruction. At §33's 05 require
+     pair 2's ship to reach p through b.eligible on the right.
    - Run a sibling expression. Scan the relation argument.
      Charge no inspection work. Reuse an exhausted allowance.
      Apply the operation comparison limit. Reset the Set
-     allowance per constructor. Trust an edited Basis argument.
+     allowance per constructor. Read root values from the
+     invocation or run instead of the received Basis when
+     inspecting a calculation. If the invocation is unavailable,
+     substitute the original J for the changed z at inspection
+     of Set[z,x] on calculation. Report the approximation.
 
 Change only `typescript/src` and `typescript/test`. Run typecheck,
 the full private suite and all 101 unchanged claims against

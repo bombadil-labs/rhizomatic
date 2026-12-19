@@ -9053,7 +9053,7 @@ of explicit ordering and the remaining Unit 3 work.
   reads it. Keep rule inspection separate because one rule
   site can have many evaluations within one instruction.
 
-## 3.54 · Who nominated Engineering twice? · proposed
+## 3.54 · Who nominated Engineering twice? · agreed
 
 - The [roadmap](../../ALG2.md#unit-3) at `288fbd4f` keeps
   [call arguments](3-54-call-items.md) separate from repeated
@@ -9080,3 +9080,27 @@ of explicit ordering and the remaining Unit 3 work.
   259 occurrences comparing equal Lists then constructing a
   Set. The argument has its own Set allowance. Reusing the
   operation comparison limit for inspection would stop it.
+- A fresh Opus 5.5 reviewer agreed on the roadmap and
+  requested five changes to [the brief](3-54-call-items.md)
+  at `b885a57c`, including `288fbd4f` against `6eb52cb7`.
+  Agreement follows on adoption. The reviewer and planned
+  builder share a model family. The reviewer independently
+  checked the four fixtures, the edited pin, the positions
+  stream and the work figures. Item digests and signed
+  holdings were outside that independent derivation.
+- Adopted all five changes. Inspect the received argument
+  even when the original run disagrees. Specify each failed
+  input check. Follow each hop from the domain and trails
+  before checking the position bytes. Record the paper cost
+  of ordinary comparisons and [follow up on the allowance](https://github.com/bombadil-labs/rhizomatic/issues/366).
+  Name the skipped call, static error site and right port
+  in the fault probes. Keep existing limits.
+- Astra independently encoded the substituted Replay from
+  the two published digests. In a private export of `b885a57c`
+  on Node 24.0.0 and 24.14.0 its Basis calculated but
+  verification failed. Replacing the answer with trail while
+  retaining eligible, dropping z or adding idle each failed
+  at 4.11 and failed verification. A valid trail-only choice
+  has no such candidate. Repeating the checks with Set[z,x]
+  in both reserves gave the same outcomes. That control
+  makes a stale binding visible in the item positions too.

@@ -2427,8 +2427,8 @@ it is [L,K,L]. In each emit the List at expression path
 Otherwise the List at [3] is reached. The positions of
 the value arguments count the intervening relation argument.
 The path to trail's root from the call operation is [2,2,2].
-Argument 3 (reserve) has one element
-and two contributors in each call, even though no result uses it.
+Argument 3 (reserve) has one element and two contributors
+in each call, even though no result uses it.
 
 | Item | Octets | SHA-256 |
 | --- | --- | --- |
@@ -2466,9 +2466,11 @@ digest, starting with a different root invocation.
 
 As a separate edit take just the Basis for z = L and
 use it with the original evaluation under a fresh Replay
-digest. Calculation sees L in both reserves and reproduces
-the results. Repetition with the original inputs gives J
-in both reserves and refuses the changed Basis.
+digest. The 98-octet Replay has digest
+`ab5a4e41c03523318894eecb6d96dce45dde3daff67625aaf16745d2e67ae9df`.
+Calculation sees {L} from items 0 and 1 in both reserves
+and reproduces the results. Repetition with the original
+inputs gives {J} from those same items and verification fails.
 
 Change only the level from the original example. Keep the
 same Basis. A recipient who chose a different level cannot
@@ -2528,14 +2530,25 @@ concatenation over runs, without separators.
   absent gives invalid-binding at the root. Selecting absent
   alone without candidates enters [1], [1,0] and demands all
   six root arguments.
+- Make three separate edits to the full example's Basis.
+  For each keep the original evaluation, recompute the Replay
+  and use its own digest. First replace only the answer record
+  with the typed answer record from trail alone. Keep eligible
+  as the candidate. It fails the selection check because a
+  stays idle. Second omit argument 5 (z). Third insert argument
+  0 (idle = J) in order. The last two fail the exact demand
+  check for missing and extra arguments respectively. All
+  three defeat calculation at the input check and fail
+  verification.
 - Changing park's sole Set item to row gives invalid-program
   at instructions[1], even for board. Changing emit's trail
   to param team gives invalid-program at instructions[0] of
   Desk. Repin the import in Convene and resolve the closure.
   The site is imports[0], instructions[0].
 - In a repinned variant of Desk, make the false arm of
-  trail an empty List(Key) constructor. At [0,0] in the
-  example that arm is reached with zero items. At [2,0]
+  trail an empty List(Key) constructor. Update Convene's
+  import to the new Desk pin. At [0,0] in the example
+  that arm is reached with zero items. At [2,0]
   it is skipped. Do not infer a producer for a skipped arm.
 
 ## 33. Did a nomination supply a verdict?
