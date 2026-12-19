@@ -471,6 +471,20 @@ describe("handles, coordinates, copies and module loads", () => {
     assert.throws(() => inspectOrder(board, 0, 2, 9), TypeError, "count's kind before the term");
     assert.throws(() => inspectOrder(board, 0, 1, 1), /no order term/);
   });
+  test("a meter needs its private brand before either a position error or an unrequested row", () => {
+    const v1 = panelRun({ program: panel({ variant: 1 }) });
+    assert.ok(v1.r.outcome.ok);
+    const b = execSites(v1.r.outcome.run).sum(3);
+    const trap = { getPrototypeOf(): never { throw new Error("inspection consulted the caller's prototype"); } };
+    for (const m of [Object.create(ExpressionWork.prototype), new Proxy(new ExpressionWork(), {}), new Proxy(new ExpressionWork(), trap)]) {
+      assert.throws(() => inspectReducer(b, 0, 0, m), TypeError);
+      assert.throws(() => inspectOrder(b, 0, 1, 0, m), TypeError);
+      assert.throws(() => inspectGrouping(b, -1, m), TypeError);
+      assert.throws(() => inspectValues(panels, -1, m), TypeError);
+      assert.throws(() => inspectPredicate(pairs, -1, m), TypeError);
+      assert.throws(() => inspectKey(cross, "left", -1, m), TypeError);
+    }
+  });
   test("bad coordinates on an unrequested row still refuse: the term of variant 1's pair 0 included", () => {
     const v1 = panelRun({ program: panel({ variant: 1 }) });
     assert.ok(v1.r.outcome.ok);

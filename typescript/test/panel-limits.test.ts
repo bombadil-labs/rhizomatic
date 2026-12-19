@@ -266,7 +266,8 @@ describe("membership without a scan: a large group and many small groups", () =>
   };
   const queryAll = (run: SummaryRun, requested: (i: number) => boolean) => {
     const m = new ExpressionWork();
-    assert.deepEqual(run.inspectionStorage(), { marks: 0, visits: 0 });
+    const before = run.inspectionStorage();
+    assert.equal(before.marks, n, "the first query must have an index already");
     let opened = 0;
     for (let i = 0; i < n; i += 1) {
       const ins = inspectReducer(run, i, 0, m);
@@ -275,9 +276,52 @@ describe("membership without a scan: a large group and many small groups", () =>
     }
     // Three occurrences per opened row (Set, field, row); none for a null.
     assert.equal(m.executed, 3 * opened);
+    assert.deepEqual(before, { marks: n, visits: opened });
     return run.inspectionStorage();
   };
   const ZERO = ["literal", make(num, N(0))];
+  test("each reducer kind alone uses the original input positions, while count needs no marks", () => {
+    // A is 0, 1, 2. Descending groups via 2 - i make the sole requested row last in A, first in sorted order.
+    const key = ["sub", ["literal", make(num, N(2))], I];
+    const rows = make(decls[0]![2], [0, 1, 2].map((i) => [["i", N(i)]]));
+    const domain = make(decls[1]![2], [[["key", N(0)]]]);
+    const term = ["list", num, [I]];
+    const order = [[term, "asc"]];
+    for (const reducer of [["sum", I], ["mean", I], ["collect", term], ["list", term, order], ["first", order], ["count"]]) {
+      const c = checkSummary(["summarize", ["K"], ["A"], key, [["x", reducer]]], decls);
+      assert.ok(c.ok);
+      const r = runSummary(c.summary, [["A", rows], ["K", domain]]);
+      assert.ok(r.ok);
+      const s = r.run;
+      if (reducer[0] === "count") {
+        assert.deepEqual(s.inspectionStorage(), { marks: 0, visits: 0 });
+        assert.throws(() => inspectReducer(s, 2, 0), TypeError);
+        continue;
+      }
+      assert.deepEqual(s.inspectionStorage(), { marks: 3, visits: 1 });
+      const inspect = (i: number) => reducer[0] === "first" ? inspectOrder(s, i, 0, 0) : inspectReducer(s, i, 0);
+      assert.equal(inspect(0), null);
+      assert.equal(inspect(1), null);
+      assert.equal(inspect(2)?.position, 2);
+    }
+  });
+  test("both paths index the mixed group before the first order or value query", () => {
+    // Variant 2 requests only the mixed key. Pairs 0 and 2 are members, but pair 1 is not.
+    const program = panel({ variant: 2 });
+    const p = retained(program);
+    assert.ok(p.r.outcome.ok);
+    const calc = calculated(itemsOf(p).basis, G(program));
+    for (const sites of [execSites(p.r.outcome.run), calcSites(calc)]) {
+      const board = sites.sum(3);
+      const m = new ExpressionWork();
+      assert.deepEqual(board.inspectionStorage(), { marks: 3, visits: 2 });
+      assert.equal(inspectOrder(board, 1, 1, 0, m), null);
+      assert.equal(m.executed, 0);
+      assert.ok(inspectReducer(board, 2, 0, m));
+      assert.equal(m.executed, 7);
+      assert.deepEqual(board.inspectionStorage(), { marks: 3, visits: 2 });
+    }
+  });
   test("one group of 4,096: every row opens, the marks visit each position once in all", () => {
     const run = summary(ZERO, [0]);
     assert.deepEqual(queryAll(run, () => true), { marks: n, visits: n });
@@ -293,8 +337,8 @@ describe("membership without a scan: a large group and many small groups", () =>
   });
   test("grouping inspection reads no mark; a requested group with nothing in it costs no visit", () => {
     const run = summary(ZERO, [5]);
+    assert.deepEqual(run.inspectionStorage(), { marks: n, visits: 0 });
     inspectGrouping(run, 0);
-    assert.deepEqual(run.inspectionStorage(), { marks: 0, visits: 0 });
     assert.equal(inspectReducer(run, 0, 0), null);
     assert.deepEqual(run.inspectionStorage(), { marks: n, visits: 0 });
   });

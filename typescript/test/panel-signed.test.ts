@@ -137,12 +137,14 @@ describe("§31: every holding through Replay", () => {
 // Both blocks at 05
 
 interface Sites {
+  path: "run" | "Basis";
   op(k: number): OperationRun;
   vals(k: number): ValuesRun;
   sum(k: number): SummaryRun;
   read(site: number, row: number): unknown;
 }
 const execSites = (r: ProgramRun): Sites => ({
+  path: "run",
   op: (k) => {
     const e = runInstruction(r, k);
     assert.ok(e.executed && e.operation !== null);
@@ -165,6 +167,7 @@ const execSites = (r: ProgramRun): Sites => ({
   },
 });
 const calcSites = (calc: BasisCalculation): Sites => ({
+  path: "Basis",
   op: (k) => {
     const c = calculationInstruction(calc, 0, k);
     assert.ok(c.executed && (c.operation === "project" || c.operation === "join" || c.operation === "match" || c.operation === "where"));
@@ -227,6 +230,15 @@ function reach(x: Sites, pair: number, item: number): Reached {
   const proofs = x.op(42).group(sl.groups[h]!);
   const body = bodies05.indexOf(arrayItems(enc(x.op(42).inputRow(h)))[4]!);
   assert.ok(body >= 0);
+  // Check each path, including grouping keys and every contributor to unique.
+  // Uses 25–28 read bodies and 29–32 proofs in the order E(e), S(e), E(s), S(s).
+  const bodyFrom = x.read(40, h);
+  const proofFrom = proofs.map((g) => x.read(41, g));
+  const e = body === 0;
+  const from = (use: number, entry: number) =>
+    x.path === "run" ? [{ demand: e ? 0 : 3, row: 0 }] : [{ use, row: 0, entry }];
+  assert.deepEqual(bodyFrom, e ? from(25, 13) : from(28, 24), x.path);
+  assert.deepEqual(proofFrom, [e ? from(29, 21) : from(32, 32)], x.path);
   return {
     offer, mapping: ["m", "p", "n"][mapping]!, source: ["e", "s"][body]!, body: h, proofs,
     signers: proofs.map((g) => {
@@ -234,7 +246,7 @@ function reach(x: Sites, pair: number, item: number): Reached {
       assert.ok(proof >= 0);
       return ["K", "L"][proof]!;
     }),
-    bodyFrom: x.read(40, h), proofFrom: proofs.map((g) => x.read(41, g)),
+    bodyFrom, proofFrom,
   };
 }
 const brief = (r: Reached) => [r.offer, r.mapping, r.source, r.signers];
@@ -280,13 +292,6 @@ describe("§31: both blocks lead to one assertion at 05", () => {
       assert.deepEqual([board.listProducer(1, LINE, 0), board.producers(1, UNIQUE, 0)], [1, [1]], label);
       for (const reducer of [LINE, UNIQUE]) {
         assert.deepEqual(valueItems(s, 1, reducer, 0).map(brief), [[0, "m", "e", ["K"]], [2, "p", "e", ["K"]]], `${label} H ${reducer}`);
-      }
-      // Received entry positions: uses 25–28 read bodies and 29–32 proofs, each in order E(e), S(e), E(s), S(s).
-      for (const r of [...blocks.flat(), ...ships.flat()]) {
-        const e = r.source === "e";
-        const from = (use: number, entry: number) => (label === "run" ? [{ demand: e ? 0 : 3, row: 0 }] : [{ use, row: 0, entry }]);
-        assert.deepEqual(r.bodyFrom, e ? from(25, 13) : from(28, 24), label);
-        assert.deepEqual(r.proofFrom, [e ? from(29, 21) : from(32, 32)], label);
       }
     }
   });
