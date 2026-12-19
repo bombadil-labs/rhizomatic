@@ -313,4 +313,3 @@ describe("§28: the copy control", () => {
     }
   });
 });
-

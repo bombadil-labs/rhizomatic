@@ -28,13 +28,13 @@ import { arrayItems, followLinks, retain, type RetainInputs } from "./retain-fix
 import { answersOf, transport, verifyClaim } from "./reproduce-fixture.ts";
 import { basisItem, claimOf } from "./question-fixture.ts";
 import { tableOf, usedKeys, argsOf as connectArgs } from "./loose-fixture.ts";
-import { bindOf } from "./connect-fixture.ts";
+import { answerOf, bindOf, contributorsHex } from "./connect-fixture.ts";
 import { split } from "./result-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
 import type { Call } from "./policy-fixture.ts";
-import { ar, claimOfItems, enc, hex, itemsOf, K, L, REFS, type Items6 } from "./prefer-fixture.ts";
+import { ar, claimOfItems, enc, hex, itemsOf, type Items6 } from "./prefer-fixture.ts";
 import {
-  at, callsOf, chooseInputs, chooseUses, entriesOf, F, I, keyOfUseOf, labOf, maskOf, offersOf, sourcesOf, withheldKey, type Snapshot,
+  at, callsOf, chooseInputs, chooseUses, entriesOf, F, I, keyOfUseOf, labOf, maskOf, offersOf, SNAPSHOT, sourcesOf, withheldKey, type Snapshot,
 } from "./choose-fixture.ts";
 import { model, sha, SIGNED, SIGNED_BYTES, SIGNED_FILE, SIGNED_OCTETS, SIGNED_PIN } from "./compare-fixture.ts";
 
@@ -171,6 +171,18 @@ const calcSites = (calc: BasisCalculation): Sites => ({
     return calculationContributors(calc, c.read, row).map((u) => ({ use: u.use, row: u.row, entry: calculationUse(calc, u.use).entry }));
   },
 });
+// Compare entire row payloads. A Ref or key appearing elsewhere in a row is insufficient.
+const rowsOf = (standalone: string) => arrayItems(arrayItems(standalone)[4]!);
+const kept05 = rowsOf(contributorsHex(["m", "p", "n"]));
+const signed05 = (index: "body" | "proof") =>
+  ([["E", "e"], ["S", "s"]] as const).map(([comp, y]) => {
+    const rows = rowsOf(answerOf(SNAPSHOT["05"], at(comp, F(index, y))).resp);
+    assert.equal(rows.length, 1);
+    return rows[0]!;
+  });
+const bodies05 = signed05("body");
+const proofs05 = signed05("proof");
+
 interface Reached {
   readonly offer: number;
   readonly mapping: string;
@@ -200,16 +212,19 @@ function follow(x: Sites, k: 47 | 48, row: number, element: number): Reached[] {
       const pi = ol.contributors[offer]!;
       assert.equal(pi.length, 1);
       const [kk, sg] = x.op(43).pairSources(pi[0]!);
-      const keptRow = enc(x.op(38).resultRow(kk));
+      const mapping = kept05.indexOf(arrayItems(enc(x.op(38).resultRow(kk)))[4]!);
+      assert.ok(mapping >= 0);
       const h = sl.kept[sg]!;
       const proofs = x.op(42).group(sl.groups[h]!);
-      const author = enc(x.op(42).inputRow(h));
+      const body = bodies05.indexOf(arrayItems(enc(x.op(42).inputRow(h)))[4]!);
+      assert.ok(body >= 0);
       return {
-        offer, mapping: ["m", "n", "p"].find((y) => keptRow.includes(REFS[y]!))!, source: ["e", "s"].find((y) => author.includes(REFS[y]!))!,
-        body: h, proofs, author: author.includes(K) ? "K" : author.includes(L) ? "L" : "?",
+        offer, mapping: ["m", "p", "n"][mapping]!, source: ["e", "s"][body]!,
+        body: h, proofs, author: ["K", "L"][body]!,
         signers: proofs.map((g) => {
-          const signer = enc(x.op(42).rightRow(g));
-          return signer.includes(K) ? "K" : signer.includes(L) ? "L" : "?";
+          const proof = proofs05.indexOf(arrayItems(enc(x.op(42).rightRow(g)))[4]!);
+          assert.ok(proof >= 0);
+          return ["K", "L"][proof]!;
         }),
         bodyFrom: x.read(40, h), proofFrom: proofs.map((g) => x.read(41, g)),
       };
@@ -227,9 +242,10 @@ describe("§29: both sides lead to the same signed assertion at 05", () => {
       list: [0, 1].flatMap((pos) => follow(sites, 47, 2, pos)),
       set: follow(sites, 48, 1, 0),
       blocks: follow(sites, 48, 0, 0),
+      mixed: follow(sites, 48, 0, 1),
     }));
     for (const [label, t] of [["run", all[0]!], ["Basis", all[1]!]] as const) {
-      for (const [what, ship] of [["List positions", t.list], ["Set expressions", t.set]] as const) {
+      for (const [what, ship] of [["List positions", t.list], ["Set expressions", t.set], ["mixed Set", t.mixed]] as const) {
         assert.deepEqual(ship.map((r) => [r.offer, r.mapping, r.source, r.author, r.signers]),
           [[0, "m", "e", "K", ["K"]], [2, "p", "e", "K", ["K"]]], `${label} ${what}`);
         // Different mappings, the same body and its single proof.
@@ -239,11 +255,15 @@ describe("§29: both sides lead to the same signed assertion at 05", () => {
       }
       assert.deepEqual(t.blocks.map((r) => [r.offer, r.mapping, r.source, r.author, r.signers]), [[1, "n", "s", "L", ["L"]], [1, "n", "s", "L", ["L"]]], label);
       assert.notEqual(t.blocks[0]!.body, t.list[0]!.body, label);
+      // Uses 25–28 read bodies and 29–32 read proofs, each in order E(e), S(e), E(s), S(s).
+      for (const r of [...t.list, ...t.set, ...t.mixed, ...t.blocks]) {
+        const e = r.source === "e";
+        const from = (use: number, entry: number) =>
+          label === "run" ? [{ demand: e ? 0 : 3, row: 0 }] : [{ use, row: 0, entry }];
+        assert.deepEqual(r.bodyFrom, e ? from(25, 13) : from(28, 24), label);
+        assert.deepEqual(r.proofFrom, [e ? from(29, 21) : from(32, 32)], label);
+      }
     }
-    // On execution each read row comes from one component row; on the calculation from the transported entry.
-    assert.deepEqual([all[0]!.list[0]!.bodyFrom, all[0]!.list[0]!.proofFrom], [[{ demand: 0, row: 0 }], [[{ demand: 0, row: 0 }]]]);
-    assert.deepEqual([all[0]!.blocks[0]!.bodyFrom, all[0]!.blocks[0]!.proofFrom], [[{ demand: 3, row: 0 }], [[{ demand: 3, row: 0 }]]]);
-    assert.deepEqual([all[1]!.list[0]!.bodyFrom, all[1]!.blocks[0]!.proofFrom], [[{ use: 25, row: 0, entry: 13 }], [[{ use: 32, row: 0, entry: 32 }]]]);
   });
 
   test("an equal collection with no constructor supplies no item: 44's offers and an expansion of a supplied relation have no sites", () => {

@@ -198,6 +198,18 @@ describe("check: binders and limits", () => {
     assert.ok(checkExpression(L(bools(535), []), undefined, big).ok);
     assert.throws(() => checkExpression(L(bools(536), []), undefined, big), ExecutionLimit);
   });
+  for (const tag of ["list", "set"]) {
+    test(`empty ${tag}: the payload node must fit beside the complete type`, () => {
+      // Tuple type, collection type and empty payload add three nodes to the Bool fields.
+      const empty = (n: number) => checked([tag, { kind: "tuple", items: Array(n).fill(bool) }, []]);
+      const m = new ExpressionWork();
+      assert.ok(runExpression(empty(65_533), undefined, [], m).ok);
+      assert.equal(m.constructedNodes, 65_536);
+      const tooWide = empty(65_534);
+      assert.throws(() => runExpression(tooWide, undefined, [], m), ExecutionLimit);
+      assert.deepEqual([m.executed, m.constructedNodes], [2, 65_536]);
+    });
+  }
 });
 
 describe("run: order, coalescing and exact comparison", () => {
@@ -234,6 +246,28 @@ describe("run: order, coalescing and exact comparison", () => {
 });
 
 describe("inspect: sites, both link directions and unchosen arms", () => {
+  test("inspection of one expand input has fresh steps after the run spends its last step", () => {
+    // 16,382 leaves and 16,381 conjunctions, then if, List, field, row and literal.
+    // Only the chosen arm runs. 32 inputs × 32,768 steps exhaust the allowance.
+    const condition = (n: number): X => n === 1 ? lit(TRUE) : ["and", condition(Math.floor(n / 2)), condition(Math.ceil(n / 2))];
+    const e = ["if", condition(16_382), L(bool, [field(row, "flag"), lit(FALSE)]), L(bool, [])];
+    const ty = set(record(["flag", bool], ["i", num]));
+    const c = checkOperation(["expand", ["A"], e], [["A", "relation", ty]]);
+    assert.ok(c.ok);
+    const rows = make(ty, Array.from({ length: 32 }, (_, i) => [["flag", B(i >= 16)], ["i", N(i)]]));
+    const m = new ExpressionWork();
+    const r = runOperation(c.operation, [["A", rows]], m);
+    assert.ok(r.ok);
+    assert.equal(m.executed, 1_048_576);
+    const last = inspectItems(r.run, 31, m);
+    assert.deepEqual(inspectValue(last.collection(0)!).value, [B(true), B(false)]);
+    assert.equal(last.collection(1), null);
+    assert.equal(m.executed, 1_048_576 + 32_768);
+    const first = inspectItems(r.run, 0, m);
+    assert.deepEqual(inspectValue(first.collection(0)!).value, [B(false), B(false)]);
+    assert.deepEqual(first.elements(0), [0, 1]);
+    assert.equal(m.executed, 1_048_576 + 2 * 32_768);
+  });
   const A = record(["x", option(num)], ["y", text]);
   const decls: ParameterDeclaration[] = [["A", "relation", set(A)]];
   const rowsOf = (...rs: [ValueInput, string][]) => make(set(A), rs.map(([x, y]) => [["x", x], ["y", T(y)]]));

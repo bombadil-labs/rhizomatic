@@ -3381,8 +3381,8 @@ function isPosition(selector: unknown): selector is number {
  * (docs/alg2/3-52-collection-items.md, "Local costs") under one MAX_SET_COMPONENTS allowance shared by
  * every Set of the call.
  * `add`, `sub`, `mul` and `div` evaluate both operands, left then right, a zero included, under one
- * fresh allowance of MAX_ARITHMETIC_UNITS for this call shared by all four tags, and no step or
- * component allowance.
+ * fresh allowance of MAX_ARITHMETIC_UNITS for this call shared by all four tags. Only Set
+ * construction has a component allowance here.
  * A local limit throws ExecutionLimit without a value. Host errors propagate.
  */
 export function runExpression(
@@ -3413,7 +3413,7 @@ function runProgramExpression(
   if (rowTy !== undefined && !typeEqual(vm, rowTy, current!.type)) return refused;
   const params = placeBindings(vm, meter, decls, supplied, undefined, sparse ? [root] : undefined);
   if (params === undefined) return refused;
-  // A standalone expression has no step or component allowance, only its own arithmetic allowance.
+  // A root expression has separate allowances for arithmetic and Set construction.
   const env: Env = {
     row: current?.payload, params, locals: [], xm: meter, budget: undefined, arithmetic: freshArithmetic(program),
     sets: { components: MAX_SET_COMPONENTS, sets: true },
@@ -3667,10 +3667,14 @@ interface Env {
   readonly trace?: Map<Node, Traced>;
 }
 
+function checkedSize(total: number): number {
+  if (total > MAX_NODES) throw new ExecutionLimit(`a constructed value exceeds ${MAX_NODES} expanded nodes`);
+  return total;
+}
+
 /** Count a new wrapper's type and payload nodes before it exists. Its operand's count is known. */
 function wrapped(env: Env, n: Node, operand: number): number {
-  const total = n.size + 1 + operand;
-  if (total > MAX_NODES) throw new ExecutionLimit(`a constructed value exceeds ${MAX_NODES} expanded nodes`);
+  const total = checkedSize(n.size + 1 + operand);
   ExpressionWork.constructed(env.xm, total);
   return total;
 }
@@ -3820,12 +3824,11 @@ function evaluate(env: Env, n: Node): P {
       // Each item once, left to right. Its payload counts at once, every copy included, and an
       // excess stops before the next item runs.
       const of = (n.ty as { of: Ty }).of;
-      let total = n.size + 1;
+      let total = checkedSize(n.size + 1);
       const out: P[] = [];
       for (const kid of n.kids) {
         const p = evaluate(env, kid);
-        total += payloadNodes(of, p);
-        if (total > MAX_NODES) throw new ExecutionLimit(`a constructed value exceeds ${MAX_NODES} expanded nodes`);
+        total = checkedSize(total + payloadNodes(of, p));
         out.push(p);
       }
       ExpressionWork.constructed(env.xm, total);
@@ -3841,10 +3844,9 @@ function evaluate(env: Env, n: Node): P {
       const items: P[] = [];
       for (const kid of n.kids) items.push(evaluate(env, kid));
       const merged = mergeItems(ExpressionWork.valueMeter(env.xm), of, items, (env.budget ?? env.sets)!);
-      let total = n.size + 1;
+      let total = checkedSize(n.size + 1);
       for (const e of merged.elements) {
-        total += payloadNodes(of, e);
-        if (total > MAX_NODES) throw new ExecutionLimit(`a constructed value exceeds ${MAX_NODES} expanded nodes`);
+        total = checkedSize(total + payloadNodes(of, e));
       }
       ExpressionWork.constructed(env.xm, total);
       const payload = Object.freeze(merged.elements);
@@ -4895,7 +4897,8 @@ export class ItemInspection {
   }
   /** The result element position of one written item of a reached site. */
   element(i: number, item: number): number {
-    return this.#traced(i).elementOf[position(item, this.#traced(i).elementOf.length)]!;
+    const { elementOf } = this.#traced(i);
+    return elementOf[position(item, elementOf.length)]!;
   }
   /** The result element position of each written item in written order, a fresh array. */
   elements(i: number): number[] {
