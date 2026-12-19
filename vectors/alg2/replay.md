@@ -2329,3 +2329,238 @@ At 01 withhold each of §25’s two deliveries separately.
 Require incomplete at 11 and 41 respectively and failure
 to verify the original report. A completed empty proof
 answer can be essential even though it adds no signer.
+
+## 32. Who nominated Engineering twice?
+
+Two desks send the same panel request. One names Engineering
+twice. The other names Support twice. Can a reader establish
+which request the board used? Can that change while all four
+calls still pass exactly the same argument values?
+
+Use [§24's offers](#24-which-ship-came-first), mask and
+[two tools §1](two-tools.md#1-who-published-what). Here x and y
+are nominees, a nomination is a written Key expression and
+a panel is a Set of Keys. It takes one seat per distinct Key.
+These nominations are the reader's choices. They make no
+claim that a nominee sent a verdict.
+
+| Program | Octets | Pin |
+| --- | --- | --- |
+| [Card](card.cbor) | 431 | `2cf222e1c1835d51ebb1cd21c74c8e95b7f9c762badbed707a2e7c67cbab0657` |
+| [Desk](desk.cbor) | 875 | `97845c3a58944fa72e9b854c74010f74d827dbea36c41aae2a2f6886aeb40a1c` |
+| [Convene](convene.cbor) | 1929 | `0917c20eecfb9f621c45dfbffacad1033d55006c2d972af6a614a4354bb49e33` |
+| [ConveneSigned](convene-signed.cbor) | 8489 | `54c4991d03c036f9a31a10c1b2edb7e912ec4f88dcc69fa9b513d915a3fb5fb6` |
+| Convene with the edit | 1929 | `b162ac70b8881cbedf3e6187e522314fa96cc0dd2a122754ba56e1e83205c609` |
+
+### The three programs
+
+Use [11 §§1–3](../../spec/alg2/11-program-bytes.md), no slots,
+direct supply, all permissions, history, batch false and empty
+context. Use Replay unless specified. Keep declaration order
+below. Each import uses its child's exact pin and interface.
+Each call selects panels, notes and eligible, in that order.
+Use the relation parameter offers with §24's type throughout.
+All other parameters are values. A name in a value expression
+stands for param of that name. Write every List and Set below
+as a constructor with item type Key.
+
+**Card** takes team Set(Key), offers, trail List(Key), reserve
+Set(Key). It has no imports. Instruction panel uses values
+with one record expression {key: team}. Instruction log uses
+values with one record expression {line: trail}. Export panels
+from panel.rows, notes from log.rows and eligible from offers.
+Card never reads reserve.
+
+**Desk** takes team Set(Key), offers, flip Bool and x, y, z
+of type Key. Import Card as card. Its only instruction emit
+calls card with these arguments in order.
+
+| Position | Formal | Argument |
+| --- | --- | --- |
+| 0 | team | team |
+| 1 | offers | relation offers |
+| 2 | trail | if(flip, List[y,x,y], List[x,y,x]) |
+| 3 | reserve | Set[z,z] |
+
+Export the three ports of emit with the same labels and order.
+
+**Convene** takes idle Key, offers, flip Bool and x, y, z of
+type Key. Import Desk as desk. Call desk three times as follows.
+
+| Instruction | team | offers | flip | x, y, z |
+| --- | --- | --- | --- | --- |
+| 0 a | Set[x,y,x] | offers | flip | x, y, z |
+| 1 park | Set[idle] | offers | flip | x, y, z |
+| 2 b | Set[y,x,y] | offers | not(flip) | x, y, z |
+
+The edit replaces just a's team expression by Set[y,x,y].
+Append [Panel](panel.cbor) instructions 0, 1 and 3 as
+3 cross, 4 pairs and 5 board. Replace the left and right
+operands of cross with a.eligible and b.eligible respectively.
+Use a.panels for board's domain. Export board from board.rows,
+eligible from a.eligible, other from b.panels, trail from
+b.notes and absent from park.panels.
+
+### Follow the requests
+
+Select board and designate eligible. Both a and b run even
+when offers is empty. Both Desk instances run emit. Their
+entered call paths in order are [0], [0,0], [2], [2,0].
+Neither park nor its child runs. Keep root arguments 1–5
+in the Basis. The invocation includes 0 too.
+
+At mask 7 with x = K, y = L, flip false and idle = z = J,
+the two requested Sets each give {K,L}. Board's one row is
+the mixed row of §30 variant 2. Work back from its domain
+through a.panels, Desk's emit.panels and Card's panel.rows.
+Card's field copies team. Desk's argument 0 copies its team.
+Neither expression constructs a Set. At a, items 0 and 2
+give K and item 1 gives L. At b, item 1 gives K and items
+0 and 2 give L. No item at b contributes to board's domain.
+The equal key constructed for each pair by the grouping
+expression is another producer again.
+
+At [0,0] the trail is [K,L,K]. Positions 0 and 2 have
+different producers even though the Keys agree. At [2,0]
+it is [L,K,L]. In each emit the List at expression path
+[2] is reached exactly when flip in that Desk is true.
+Otherwise the List at [3] is reached. The positions of
+the value arguments count the intervening relation argument.
+The path to trail's root from the call operation is [2,2,2].
+Argument 3 (reserve) has one element
+and two contributors in each call, even though no result uses it.
+
+| Item | Octets | SHA-256 |
+| --- | --- | --- |
+| Answer | 206 | `cc5db56f3e00e3aff310206b5049ea54302b7c75f5681d0e615f9c930fe56d00` |
+| Candidates | 654 | `acdb944c81f735e8bc727d752bc8e0592df0c9efa30b73c60d2a2a5d829d2cac` |
+| Invocation | 662 | `d9bb7a882db6974f53c45ac199f0a179dac35381dc0e497bb3733c4d6937d712` |
+| Evaluation | 76 | `d4e6ad88fe4dddf7f9f0bdc9368656ec6e6830cc9f1d852604457a1532d39ba9` |
+| Basis | 1233 | `b515f7c2f21f0a3e5565203af0f5f9c386967f12d7d3943d31d0e90f76db93a4` |
+| Replay | 98 | `8ba96870f15805bf0719e17125dbeea56ee0c8fc4a60abab38af0078f9562978` |
+| Call [0] | 678 | `6dbd522e2216801a3c157f2b415dc8f47c8a802a60cb30e1cc866dae716e1d6b` |
+| Call [0,0] | 713 | `fd5bee68246fa1493a1b7646fb90b82d5f34b43aa652c1fd40713247fbc6c7bb` |
+| Call [2] | 678 | `34c79b4aa8d1f9e6d025ef82e1c9d61414a2b76e6bd026d04e184628562e5a56` |
+| Call [2,0] | 713 | `dda3993d33791686ffba64829d6edbe04beefe5a374c72194e19b047201f0e80` |
+
+Use [13 §3](../../spec/alg2/13-invocations.md#3-each-entered-call)
+for the four calls. Each nested call names its immediate
+parent. These are local identities and are absent from the
+Replay item itself.
+
+Change one thing at a time from this example. All four
+changes preserve Answer and Candidates. Flipping swaps the
+two trails. Changing idle changes no entered argument and
+leaves the Basis fixed. Changing z changes both ignored
+reserves. The program edit changes a's contributors to match
+b's, preserving every argument value. Even then each site
+has its own producers. All four changes alter every call
+digest, starting with a different root invocation.
+
+| Change | Basis digest | Replay digest |
+| --- | --- | --- |
+| flip true | `7babde34fb1e19a720f53be07c37ff332209bd2aca24db1e6824a1cc5ea32626` | `fab3473be2b2d06f7f5ca3e9c488c7cd05aa695c14a36e49ba6d4bca040570fa` |
+| idle = L | `b515f7c2f21f0a3e5565203af0f5f9c386967f12d7d3943d31d0e90f76db93a4` | `7de939c1ed7a072260ab87b3d9022af69d418f86183599ec377ce0e22cf8e00d` |
+| z = L | `aa5fbfa8864874c514285acde5af2f12820867396ae3dcd416c3870612b8e708` | `18b46472060b1cf59b5e65d075ba8f28cd619bf5fcb8541f0652d5d3ffbcb9af` |
+| Edited program | `7b60666de9731cd930b13a3883c764ea647734037b21f2bea04117ca97d8b9d2` | `e86412139a1329eb97b04270206db81415bcf69092536553a7010bf9feadbc77` |
+
+As a separate edit take just the Basis for z = L and
+use it with the original evaluation under a fresh Replay
+digest. Calculation sees L in both reserves and reproduces
+the results. Repetition with the original inputs gives J
+in both reserves and refuses the changed Basis.
+
+Change only the level from the original example. Keep the
+same Basis. A recipient who chose a different level cannot
+verify the claim.
+
+| Level | Invocation octets | Invocation digest | Replay digest |
+| --- | --- | --- | --- |
+| answer | 662 | `f29835e550abe3987b005af57560c643d76b3848cef54693e98dc4d61b6e7686` | `13009e73006ee6f90c8ef50021392c91073258a19020838c1fe4103c8f03c392` |
+| candidates | 666 | `975e0a515c5fc7b443b5c288b6c1d86cfa9857c91cd4b25460fdc05968740686` | `d3e36384cf0348ab48eecaad0d1af4c1f4ebf420a81d421b2a488c627629c5b8` |
+| basis | 661 | `8d51d9497b47cdc174a4af00b8364eb25826251947dccfa1dd9a2ae18b9d7fde` | `9afad28f6d2d0acbd42cd99cb4f65bd284acfc3a0efe0783efda25eeada23fa5` |
+| replay | 662 | `d9bb7a882db6974f53c45ac199f0a179dac35381dc0e497bb3733c4d6937d712` | `8ba96870f15805bf0719e17125dbeea56ee0c8fc4a60abab38af0078f9562978` |
+
+### All nominations
+
+Visit the original then the edit. Within each take (x,y)
+in order (K,L), (L,K), (K,K), (L,L), then masks 0 through
+7, then flip false and true, last choice varying fastest.
+Keep idle = z = J. Request exactly the one panel {x,y}.
+Keep pairs whose writer Set equals it. Apply §30's reducers,
+including the row for an empty group. At mask 7 the {K}
+panel gets m,p alone and {L} gets no pairs.
+
+For each of the 128 runs concatenate the four complete call
+items in entry order for the calls column. For positions
+visit a then b. For each write these nine single octets.
+
+1. The three element positions of the team items in written
+   order. When x = y, all three are zero.
+2. The reached trail arm (2 or 3) at that Desk's emit,
+   then the three producer item positions in List order.
+3. The two element positions of the reserve items.
+
+The original example gives
+`00 01 00 03 00 01 02 00 00  01 00 01 02 00 01 02 00 00`.
+Count distinct whole entries per column and digest each
+concatenation over runs, without separators.
+
+| Column | Distinct | Octets | SHA-256 |
+| --- | --- | --- | --- |
+| Answer | 6 | 20352 | `4052528d94249d43354ac45d2a33509bef619080f504a84b6a9dea0a88b1c7b3` |
+| Candidates | 24 | 54784 | `124def94ba4cf3bf5895743d1fbe8cdea190a3cafb04732b88df5bee2ea27a28` |
+| Invocation | 128 | 61824 | `8464e21fde3721c2fa3033394c331b6267e68f15161719c826f65e4de3f0d491` |
+| Evaluation | 128 | 9728 | `44b57473ed6a72120c00fa03ca6370fbf9f9426120ad8415af0e6ae8f6be45e7` |
+| Basis | 128 | 105984 | `02168e58f94f5498bc5a09f5704dffe282fb20f488ec99fc8dae5222a21f0d82` |
+| Replay | 128 | 12544 | `c2381500857b436b0cadb85c35c158983c36372080a536386b7a2bd3e54bc84d` |
+| Four calls | 128 | 255744 | `405906ee7cdaf6a41e6ae5fe473a5ee82cc8bf6b875076aba4fea8d0ab5e9636` |
+| Positions | 10 | 2304 | `bec34b36a9c01483c3ee3a6d8d4a8d733b9289a3d41727711e6cfc30d3ded15e` |
+
+### Other selections and faults
+
+- Select trail alone without candidates. Only b and its
+  descendants run. Its root instruction is still 2. Adding
+  eligible as a candidate gives invalid-binding at the root.
+  Equal offers at b.eligible cannot bring a.eligible into scope.
+- With board alone, other and trail are valid candidates,
+  even if b.notes supplied no input to board. Designating
+  absent gives invalid-binding at the root. Selecting absent
+  alone without candidates enters [1], [1,0] and demands all
+  six root arguments.
+- Changing park's sole Set item to row gives invalid-program
+  at instructions[1], even for board. Changing emit's trail
+  to param team gives invalid-program at instructions[0] of
+  Desk. Repin the import in Convene and resolve the closure.
+  The site is imports[0], instructions[0].
+- In a repinned variant of Desk, make the false arm of
+  trail an empty List(Key) constructor. At [0,0] in the
+  example that arm is reached with zero items. At [2,0]
+  it is skipped. Do not infer a producer for a skipped arm.
+
+## 33. Did a nomination supply a verdict?
+
+Use [ConveneSigned](convene-signed.cbor) from §32. Keep
+[PanelSigned](panel-signed.cbor) through 44, including its
+parameters and slots. Import Desk as in Convene. Append
+Convene's six instructions at 45–50, using offers.rows
+from 44 for all three relation arguments. In those arguments
+of kind value replace each parameter reference by a literal
+with its original example value from §32. Keep the not
+expression at b. Use Convene's exports and selections.
+
+On all seven holdings in §31, Answer and Candidates equal
+§32 at the corresponding mask, original program, x = K,
+y = L and flip false. Keep the uses, entries and proofs of
+§31. The entered paths are [45], [45,0], [47], [47,0].
+At 05 both nominations of K in a contribute to the domain.
+Neither supplies any tool evidence. Follow pair 2 then
+pair 0 through the left and right eligible ports of cross.
+They pass through different desks, each through Card's
+direct relation export and back to the same offers.rows.
+The first ship still reaches p, the second m, both reach
+e and K's proof. Both blocks still reach n, s and L's proof.
+
+At 01 withhold each of §25's two deliveries separately.
+The fresh run is incomplete at 11 or 41 respectively before
+the first call, and the original report fails verification.

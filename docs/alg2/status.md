@@ -9052,3 +9052,31 @@ of explicit ordering and the remaining Unit 3 work.
   one evaluation in the caller even when the child never
   reads it. Keep rule inspection separate because one rule
   site can have many evaluations within one instruction.
+
+## 3.54 · Who nominated Engineering twice? · proposed
+
+- The [roadmap](../../ALG2.md#unit-3) at `288fbd4f` keeps
+  [call arguments](3-54-call-items.md) separate from repeated
+  rule judgments. Follow a copy to the call that supplied it.
+  The child can ignore an argument that the caller evaluated.
+- Astra built [Card, Desk, Convene and ConveneSigned](../../vectors/alg2/replay.md#32-who-nominated-engineering-twice)
+  with a separate restricted CBOR encoder using Panel's row
+  types and operations, PanelSigned's prefix and the shared
+  tool Refs and public keys. The model enumerated the pairs
+  by mapping Ref, kept the requested author Set, ordered the
+  line by verdict pair and followed each nomination by written
+  position. Each inner call takes the digest of its own parent.
+  This gave the eight columns, including 2,304 position octets,
+  before any run.
+- In a private export of `288fbd4f` on Node 24.0.0 and
+  24.14.0, all six items of each of the 128 reports and all
+  512 call items matched byte for byte. The reports and seven
+  signed holdings calculated and verified offline. These checks
+  establish the existing results. The new inspection will let
+  us check the positions from the actual calls.
+- On 24.14.0 the full example fit on both paths at 31 operand
+  rows, 200 shared result nodes and 222 executed occurrences,
+  and stopped one below each. A separate argument spent
+  259 occurrences comparing equal Lists then constructing a
+  Set. The argument has its own Set allowance. Reusing the
+  operation comparison limit for inspection would stop it.
