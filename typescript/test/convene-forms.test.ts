@@ -55,13 +55,21 @@ const P = X.param;
 
 describe("§32: other selections", () => {
   test("trail alone: only b and its descendants run, root instruction still 2; a and park are skipped calls; adding eligible as a candidate is invalid-binding at the root", () => {
-    const r = callsRun(["trail"], []);
-    assert.ok(r.outcome.ok);
-    const run = r.outcome.run;
-    const s = runSide(run);
-    assert.deepEqual(s.parent(s.instance([2])), { parent: 0, call: 2, path: [2] });
-    for (const k of [0, 1]) for (const j of [0, 2, 3, 4, 5]) assert.equal(runArgumentItems(run, 0, k, j), null);
-    checkCallSite(runArgumentItems(run, 0, 2, 0)!, 0, [], "set", [1, 0, 1], keySetHex(["K", "L"]), "b team");
+    const p = conveneRun({ answers: ["trail"], candidates: [] });
+    assert.ok(p.r.outcome.ok);
+    const calc = calculated(itemsOf(p).basis, graphOf(CONVENE, [DESK, CARD]));
+    for (const s of [runSide(p.r.outcome.run), calculationSide(calc)]) {
+      const desk = s.instance([2]);
+      assert.deepEqual(s.parent(desk), { parent: 0, call: 2, path: [2] });
+      assert.deepEqual(s.parent(s.instance([2, 0])), { parent: desk, call: 0, path: [2, 0] });
+      for (const k of [0, 1]) for (const j of [0, 2, 3, 4, 5]) assert.equal(s.items(0, k, j), null);
+      const team = s.items(0, 2, 0)!;
+      identity(team, 0, 2, 0, "team", s.name);
+      checkCallSite(team, 0, [], "set", [1, 0, 1], keySetHex(["K", "L"]), "b team");
+      const trail = s.items(desk, 0, 2)!;
+      identity(trail, desk, 0, 2, "trail", s.name);
+      checkCallSite(trail, 0, [2], "list", [0, 1, 2], keyListHex(["L", "K", "L"]), s.name);
+    }
     const bad = callsRun(["trail"], ["eligible"]);
     assert.equal(refusal(bad.outcome as never), "invalid-binding []");
   });

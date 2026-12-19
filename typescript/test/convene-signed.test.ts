@@ -37,7 +37,7 @@ import type { Call } from "./policy-fixture.ts";
 import { claimOfItems, enc, hex, itemsOf, type Items6 } from "./prefer-fixture.ts";
 import { at, callsOf, chooseInputs, chooseUses, entriesOf, F, I, keyOfUseOf, labOf, maskOf, SNAPSHOT, withheldKey, type Snapshot } from "./choose-fixture.ts";
 import { CARD, CONVENE_SIGNED, conveneModel, DESK, EXAMPLE, keySetHex, LITERALS, PUBLISHED, SIGNED_FILE, sha } from "./convene-fixture.ts";
-import { argumentSpan, calculationSide, checkCallSite, identity, itemAt, plansOf, runSide, type Side } from "./convene-sides.ts";
+import { argumentSpan, calculationSide, checkCallSite, itemAt, plansOf, runSide, teamFromBoard, type Side } from "./convene-sides.ts";
 
 const HOLDINGS: Snapshot[] = ["01", "02", "03", "05", "09", "09r3", "04"];
 let graph: ProgramGraph | undefined;
@@ -237,9 +237,7 @@ describe("§33: both nominations and both blocks at 05", () => {
       const label = rows.side.name;
       const s = rows.side;
       // a's team: the literal Set[K,L,K]; K from items 0 and 2, both in the board's domain key.
-      assert.deepEqual(programInstruction(PLANS.convene, BOARD).operands[0], { kind: "instruction", instruction: A, label: "panels" }, label);
-      const team = s.items(0, A, 0)!;
-      identity(team, 0, A, 0, "team", label);
+      const team = teamFromBoard(s, PLANS, BOARD, A, label);
       checkCallSite(team, 0, [], "set", [0, 1, 0], keySetHex(["K", "L"]), `${label} team`);
       assert.deepEqual(team.items(0, 0), [0, 2], label);
       const span = argumentSpan(PLANS.convene, FILES.convene, A, 0);

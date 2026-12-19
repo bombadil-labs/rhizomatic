@@ -1272,8 +1272,8 @@ export function calculationInstruction(x: BasisCalculation, instance: number, k:
 }
 
 /**
- * The List and Set item links of value argument `argument` of call instruction k of instance x
- * (docs/alg2/3-54-call-items.md), in the numbering of calculationInputs, idle instances included.
+ * The List and Set item links of value argument `argument` of call instruction k of the parent instance
+ * (docs/alg2/3-54-call-items.md), in the numbering of calculationInputs (only demanded instances).
  * Checked in order: the calculation, then the meter (TypeError); the instance, the instruction,
  * that it is a call and the argument's position in the imported parameter sequence (RangeError); a
  * relation argument (TypeError). An idle call gives null with no evaluation and no charge.

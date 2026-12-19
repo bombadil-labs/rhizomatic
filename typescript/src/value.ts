@@ -4876,8 +4876,8 @@ export class OperationRun {
 // instruction in the numbering of that run or calculation. The written expression at [2, j, 2] of
 // the call operation is evaluated once with no current row on the caller's own bound value
 // parameters, under the call argument rules rather than an operation's: no step or comparison
-// allowance of an operation, fresh arithmetic and one fresh MAX_SET_COMPONENTS allowance for every
-// Set constructor of that argument. Ordinary comparisons draw on no allowance and are reported on
+// allowance of an operation, fresh arithmetic and one MAX_SET_COMPONENTS allowance shared by
+// all Sets in that argument. Ordinary comparisons draw on no allowance and are reported on
 // ExpressionWork.values, exactly as when the call ran; the checked tree (at most 65,536 nodes, no
 // loop) bounds the executed occurrences. Nothing else is read: no relation argument, row, sibling
 // argument, child, other instance, host or route. A copy (a parameter reference) has no

@@ -11,7 +11,7 @@ import {
   checkProgram, programInstruction, programOutput, runArgumentItems, runCall, runInstance, runInstanceAt, runInstanceInstruction, type ProgramPlan,
   type ProgramRun,
 } from "../src/program.ts";
-import { ExpressionWork, inspectValues, type ItemInspection, type OperationRun, type SummaryRun, type Value, type ValuesRun } from "../src/value.ts";
+import { ExpressionWork, inspectValues, recordField, setElement, setSize, ValueWork, type ItemInspection, type OperationRun, type SummaryRun, type Value, type ValuesRun } from "../src/value.ts";
 import { arrayItems } from "./retain-fixture.ts";
 import { enc } from "./prefer-fixture.ts";
 import { CARD, CONVENE, DESK, keyListHex, keySetHex, tx, ar, type ConveneModel, type DeskModel } from "./convene-fixture.ts";
@@ -159,6 +159,56 @@ export function identity(ins: ItemInspection<"call">, x: number, k: number, j: n
 /** Root call instruction of each desk. */
 export const DESKS = { a: 0, park: 1, b: 2 } as const;
 
+/** Start at the observed key. Use operand and parent links to identify the producer even
+ * when a second port contains the very same panel. The signed root has a longer prefix. */
+export function teamFromBoard(s: Side, p: Plans, boardAt: number, a: number, what: string): ItemInspection<"call"> {
+  const board = s.summary(0, boardAt);
+  assert.equal(board.domainSize, 1, what);
+  const row = board.request(0);
+  assert.equal(row, 0, what);
+  const key = board.key(0);
+  assert.equal(enc(recordField(board.domainRow(row), "key", new ValueWork())), enc(key), what);
+  const domain = programInstruction(p.convene, boardAt).operands[0]!;
+  assert.ok(domain.kind === "instruction");
+  assert.deepEqual([domain.instruction, domain.label], [a, "panels"], what);
+  const desk = s.call(0, domain.instruction)!;
+  assert.equal(enc(board.domain), enc(desk.ports[0]!), what);
+  const emit = programOutput(p.desk, 0).operand;
+  assert.ok(emit.kind === "instruction");
+  assert.deepEqual([emit.instruction, emit.label], [0, "panels"], what);
+  const card = s.call(desk.child, emit.instruction)!;
+  assert.equal(enc(desk.ports[0]!), enc(card.ports[0]!), what);
+  const panel = programOutput(p.card, 0).operand;
+  assert.ok(panel.kind === "instruction");
+  assert.deepEqual([panel.instruction, panel.label], [0, "rows"], what);
+  const values = s.values(card.child, panel.instruction);
+  assert.equal(enc(values.result), enc(card.ports[0]!), what);
+  assert.deepEqual(values.contributors(row), [0], what);
+  assert.equal(inspectValues(values, 0).count, 0, what);
+  const cardParams = programInstruction(p.card, panel.instruction).parameters;
+  assert.deepEqual(cardParams, [0], what);
+  const fromCard = s.parent(card.child);
+  assert.deepEqual(fromCard, { parent: desk.child, call: 0, path: [a, 0] }, what);
+  const copy = s.items(fromCard.parent!, fromCard.call!, cardParams[0]!)!;
+  identity(copy, desk.child, 0, 0, "team", what);
+  assert.equal(copy.count, 0, what);
+  const formal = programInstruction(p.desk, fromCard.call!).call!.arguments[copy.position]!;
+  assert.deepEqual(formal.parameters, [0], what);
+  assert.equal(argumentSpan(p.desk, p.files.desk, fromCard.call!, copy.position).hex, PARAM("team"), what);
+  const fromDesk = s.parent(desk.child);
+  assert.deepEqual(fromDesk, { parent: 0, call: a, path: [a] }, what);
+  const root = s.items(fromDesk.parent!, fromDesk.call!, formal.parameters[0]!)!;
+  identity(root, 0, a, 0, "team", what);
+  const team = root.collection(0)!;
+  assert.equal(enc(team), enc(key), what);
+  for (let e = 0; e < setSize(key); e++) {
+    const items = root.items(0, e);
+    assert.ok(items.length > 0, what);
+    for (const j of items) assert.equal(enc(setElement(team, root.element(0, j))), enc(setElement(key, e)), what);
+  }
+  return root;
+}
+
 /**
  * Every hop of one Desk side (a or b) on one path, asserted against the model: the root team
  * constructor, the copy through Desk's argument 0 (zero sites), the trail's reached arm and each
@@ -178,7 +228,7 @@ export function deskPositions(s: Side, p: Plans, m: ConveneModel, which: "a" | "
   const cardCall = s.call(deskX, 0)!;
   assert.deepEqual([deskCall.child, cardCall.child], [deskX, cardX], what);
   // The root team constructor: argument 0 of the root's call k.
-  const root = s.items(0, k, 0)!;
+  const root = which === "a" ? teamFromBoard(s, p, 5, k, what) : s.items(0, k, 0)!;
   identity(root, 0, k, 0, "team", `${what} ${which} root team`);
   assert.equal(root.count, 1, what);
   checkCallSite(root, 0, [], "set", d.teamElements, keySetHex(d.teamSet), `${what} ${which} root team`);
@@ -194,26 +244,6 @@ export function deskPositions(s: Side, p: Plans, m: ConveneModel, which: "a" | "
   assert.equal(argumentSpan(p.desk, p.files.desk, 0, 0).hex, PARAM("team"), what);
   assert.equal(enc(s.param(deskX, 0)!), keySetHex(d.teamSet), what);
   assert.equal(enc(cardCall.arguments[0]!), keySetHex(d.teamSet), what);
-
-  if (which === "a") {
-    // board's domain is a.panels: root instruction 0, port panels.
-    assert.deepEqual(programInstruction(p.convene, 5).operands[0], { kind: "instruction", instruction: 0, label: "panels" }, what);
-    const board = s.summary(0, 5);
-    assert.equal(board.domainSize, 1, what);
-    // Desk exports panels from emit.panels; Card exports panels from panel.rows.
-    assert.deepEqual(programOutput(p.desk, 0).operand, { kind: "instruction", instruction: 0, label: "panels" }, what);
-    assert.deepEqual(programOutput(p.card, 0).operand, { kind: "instruction", instruction: 0, label: "rows" }, what);
-    assert.equal(enc(deskCall.ports[0]!), enc(cardCall.ports[0]!), what);
-    // Card's values expression 0, {key: team}: one expression, a copy of Card parameter 0.
-    const panel = s.values(cardX, 0);
-    assert.deepEqual(panel.contributors(0), [0], what);
-    assert.equal(inspectValues(panel, 0).count, 0, `${what} Card's row copies team`);
-    assert.deepEqual(programInstruction(p.card, 0).parameters, [0], what);
-    // Each element of the domain key back to its root items.
-    for (let e = 0; e < d.teamSet.length; e += 1) {
-      assert.deepEqual(root.items(0, e), d.teamElements.flatMap((x, j) => (x === e ? [j] : [])), `${what} domain element ${e}`);
-    }
-  }
 
   // The trail: the reached arm and each item back to root parameter 3 (x) or 4 (y).
   const trail = s.items(deskX, 0, 2)!;

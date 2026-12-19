@@ -108,7 +108,10 @@ describe("the inspection cost of every value argument", () => {
   test("the brief's table on a reused meter: 37 occurrences on execution and on the Basis; the run and calculation meters do not move; skipped calls cost zero", () => {
     const p = conveneRun();
     assert.ok(p.r.outcome.ok);
-    const calc = calculated(itemsOf(p).basis, GRAPH);
+    const work = new CalculationWork();
+    const calc = calculated(itemsOf(p).basis, GRAPH, work);
+    const ordinary = () => JSON.stringify([p.meter.produce.root.program, work]);
+    const original = ordinary();
     for (const s of [runSide(p.r.outcome.run), calculationSide(calc)]) {
       const m = new ExpressionWork();
       assert.deepEqual(visit(s, m), ARGS.map((a) => a.occurrences), s.name);
@@ -117,6 +120,7 @@ describe("the inspection cost of every value argument", () => {
       const before = JSON.stringify(m.toJSON());
       for (const j of [0, 2, 3, 4, 5]) assert.equal(s.items(0, 1, j, m), null);
       assert.equal(JSON.stringify(m.toJSON()), before, s.name);
+      assert.equal(ordinary(), original, s.name);
     }
   });
 
