@@ -347,6 +347,8 @@ describe("static faults at the correction, even unused", () => {
 describe("deferred controls in a program rule", () => {
   const exists = ar(tx("exists"), opd("D"), RX.row, RX.row, RX.bool(true));
   const correlate = ar(tx("correlate"), opd("D"), RX.row, RX.row, RX.bool(true));
+  // A deferred expression form still stops locally (11 §2).
+  const deferred = RX.bin("prefix", RX.text("a"), RX.text("b"));
   const stops = (h: string) => assert.throws(() => checkProgram(unhex(h)), (e: unknown) => e instanceof Unimplemented);
   const withRule = (rule: string, o: { before?: string[]; after?: string[] } = {}) => clean(program({
     params: [D_PARAM, ROLES_PARAM],
@@ -354,36 +356,38 @@ describe("deferred controls in a program rule", () => {
     instructions: [...(o.before ?? []), decl.ins("x", correctOp(opd("D"), "changes", opd("roles"), "changes", "changes", rule)), ...(o.after ?? [])],
     outputs: [decl.out("o", I_T, opd("D"))],
   }));
-  // Superseded by slice 3.48 (docs/alg2/3-48-program-grants.md): exists is checked in a program rule,
-  // so these controls now use correlate, which still stops locally before its operands. Each former
-  // exists stop is now an ordinary result: E sees the pair {source, target}, F a row {ref Ref} of D,
-  // so the keys differ in type; an unknown earlier operand and a short form are invalid.
-  test("correlate in a test stops locally before its relation operand, even unused and with an earlier-instruction operand; exists is checked", () => {
-    assert.equal(check(withRule(ruleOf([[exists, "ignore"]], "dispute"))), AT0);
-    stops(withRule(ruleOf([[correlate, "ignore"]], "dispute")));
-    assert.equal(check(withRule(ruleOf([[ar(tx("exists"), opd("nope", "rows"), RX.row, RX.row, RX.bool(true)), "ignore"]], "dispute"))), AT0);
-    stops(withRule(ruleOf([[ar(tx("correlate"), opd("nope", "rows"), RX.row, RX.row, RX.bool(true)), "ignore"]], "dispute")));
-    // A malformed exists is invalid; a malformed correlate still stops before its arity is read.
-    assert.equal(check(withRule(ruleOf([[ar(tx("exists"), opd("D")), "ignore"]], "dispute"))), AT0);
-    stops(withRule(ruleOf([[ar(tx("correlate"), opd("D")), "ignore"]], "dispute")));
+  // Superseded by slices 3.48 and 3.49 (docs/alg2/3-48-program-grants.md, 3-49-program-correlate.md):
+  // exists and correlate are both checked in a program rule. Each former stop is now an ordinary
+  // result. For exists E sees the pair {source, target} and F a row {ref Ref} of D; for correlate E
+  // sees {p, pair}; so the keys differ in type. An unknown earlier operand and a short form are invalid.
+  test("exists and correlate in a test are checked against their operands; a deferred expression still stops", () => {
+    for (const form of [exists, correlate]) assert.equal(check(withRule(ruleOf([[form, "ignore"]], "dispute"))), AT0);
+    for (const tag of ["exists", "correlate"]) {
+      assert.equal(check(withRule(ruleOf([[ar(tx(tag), opd("nope", "rows"), RX.row, RX.row, RX.bool(true)), "ignore"]], "dispute"))), AT0, tag);
+      assert.equal(check(withRule(ruleOf([[ar(tx(tag), opd("D")), "ignore"]], "dispute"))), AT0, tag);
+    }
     // A well-typed exists over D checks: E row.source, F row.ref.
     const ok = ar(tx("exists"), opd("D"), RX.field(RX.row, "source"), RX.field(RX.row, "ref"), RX.bool(true));
     assert.equal(check(withRule(ruleOf([[ok, "ignore"]], "dispute"))), "ok");
+    // A well-typed correlate over D checks: E pair.source on {p, pair}, F row.ref.
+    const okC = ar(tx("correlate"), opd("D"), RX.field(RX.field(RX.row, "pair"), "source"), RX.field(RX.row, "ref"), RX.bool(true));
+    assert.equal(check(withRule(ruleOf([[okC, "ignore"]], "dispute"))), "ok");
+    stops(withRule(ruleOf([[deferred, "ignore"]], "dispute")));
   });
-  test("order: a first-pass fault before the form wins; a type error before it is not yet checked; the first stop wins", () => {
+  test("order: a first-pass fault before a stop wins; a type error before it is not yet checked; the first stop wins", () => {
     const badArity = ar(tx("not"), RX.bool(true), RX.bool(true));
-    assert.equal(check(withRule(ruleOf([[badArity, "ignore"], [correlate, "suppress"]], "dispute"))), AT0);
-    stops(withRule(ruleOf([[RX.num(1), "ignore"], [correlate, "suppress"]], "dispute")));
-    stops(withRule(ruleOf([[correlate, "ignore"], [badArity, "suppress"]], "dispute")));
-    // With a checked exists instead, typing runs and the non-Bool test is invalid.
-    assert.equal(check(withRule(ruleOf([[RX.num(1), "ignore"], [exists, "suppress"]], "dispute"))), AT0);
-    // A deferred expression form stops too.
-    stops(withRule(ruleOf([[RX.bin("prefix", RX.text("a"), RX.text("b")), "ignore"]], "dispute")));
+    assert.equal(check(withRule(ruleOf([[badArity, "ignore"], [deferred, "suppress"]], "dispute"))), AT0);
+    stops(withRule(ruleOf([[RX.num(1), "ignore"], [deferred, "suppress"]], "dispute")));
+    stops(withRule(ruleOf([[deferred, "ignore"], [badArity, "suppress"]], "dispute")));
+    // With a checked exists or correlate instead, typing runs and the non-Bool test is invalid.
+    for (const form of [exists, correlate]) assert.equal(check(withRule(ruleOf([[RX.num(1), "ignore"], [form, "suppress"]], "dispute"))), AT0);
+    // A correlate form's fault in its first pass wins over a later deferred stop.
+    assert.equal(check(withRule(ruleOf([[ar(tx("correlate"), opd("nope")), "ignore"], [deferred, "suppress"]], "dispute"))), AT0);
   });
   test("an earlier instruction's fault wins over a later local stop; a later fault never hides an earlier stop", () => {
     const fault = decl.ins("bad", I_.read("nope", "body", opd("D")));
-    assert.equal(check(withRule(ruleOf([[correlate, "ignore"]], "dispute"), { before: [fault] })), AT0);
-    stops(withRule(ruleOf([[correlate, "ignore"]], "dispute"), { after: [fault] }));
+    assert.equal(check(withRule(ruleOf([[deferred, "ignore"]], "dispute"), { before: [fault] })), AT0);
+    stops(withRule(ruleOf([[deferred, "ignore"]], "dispute"), { after: [fault] }));
   });
 });
 

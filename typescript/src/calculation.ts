@@ -2,8 +2,8 @@
 // policies of docs/alg2/4-12-calculation.md, docs/alg2/4-13-incoming.md,
 // docs/alg2/4-14-endpoints.md and docs/alg2/4-15-source-pointers.md. A demanded correction is
 // calculated whatever its rule needs among the pair's Refs, value parameters, matching incoming
-// Pointers, the four endpoint fields, the source's pointers and the rows of each exists operand.
-// Correlate stays outside programs (11 §4): the program check stops on it before 4.11 runs.
+// Pointers, the four endpoint fields, the source's pointers and the rows of each exists or
+// correlate operand.
 //
 // Exists (docs/alg2/3-48-program-grants.md). Each exists operand of a demanded correction is a
 // demanded relation parameter or an earlier result of the same instance; its actual Value is bound
@@ -13,6 +13,17 @@
 // calculationExists gives a pair's exists site: its operand position, checked link and Value, the
 // typed key E (kept on a miss), the complete group and the hits as positions in the operand;
 // calculationExistsRow any row of the operand with its typed key F, requested or not.
+//
+// Correlate (docs/alg2/3-49-program-correlate.md). Its operand is bound and charged as an exists
+// operand is, in the same appearance order. A correlate site, like a pointer site, gives each pair
+// its one pointers(n) read in S, even under an empty operand. The site evaluates E on every union
+// row i of that read; after its first E in the correction it builds the site's index once (F on
+// every operand row) and shares it with every later pair of that correction alone; with no E it does
+// no key work. Every j of the equal group is tested for every i, after a hit too.
+// calculationCorrelate gives the operand link and Value, the pair's source read, every hit (i, j)
+// and the union rows with a hit; calculationCorrelatePointer row i's typed key E (kept on a miss),
+// complete group and hits; calculationCorrelateRow any operand row with its key F. calculationSourceRow
+// and calculationSourceContributor follow i to every copy and back.
 //
 // calculateBasis takes a sealed BasisInputs of ./inputs.ts (4.11) and an optional meter. There is
 // no ambient or caller-supplied response, hook, lookup, decision, previous run, proof check or
@@ -164,7 +175,13 @@
 // (read, pair) link, and per judgment one temporary
 // environment per source row and the hit lists, each hit an integer. Every hit comes from one
 // predicate run charged to the shared rule allowance, so the retained hit lists of a calculation
-// hold at most 1,048,576 integers in all (one per rule step). For endpoint fields:
+// hold at most 1,048,576 integers in all (one per rule step). For a correlate site
+// (docs/alg2/3-49-program-correlate.md): one index per site and correction (the borrowed operand
+// rows, one F key and one group position per row, counted as keys and positions), and per judgment
+// one E key, one group number and one start per source row and one position per hit, all charged
+// work; each tested combination builds one three-field environment and drops it; the hits of all
+// sites stay within the shared rule allowance. calculationCorrelate copies the hit list it returns.
+// For endpoint fields:
 // one Map entry and a 32-octet copy per endpoint read, its key Set of one element, its responses
 // array (one borrowed Value per component), the BuiltUnion arrays (counted in `strict`), the
 // inverse positions (one per component row) and global miss numbers, the
@@ -195,6 +212,7 @@ export {
   calculationIncomingUse, calculationMember, calculationPair, calculationUseKind, calculationVertex,
   calculationEndpointContributor, calculationEndpointElement, calculationEndpointRead, calculationEndpointReads, calculationEndpointRow, calculationEndpointUse, calculationPairField,
   calculationExists, calculationExistsRow, type CalculationExistsFields,
+  calculationCorrelate, calculationCorrelatePointer, calculationCorrelateRow, type CalculationCorrelateFields,
   calculationSite, calculationSourceContributor, calculationSourceRead, calculationSourceReads, calculationSourceRow, calculationSourceUse,
   type CalculationEndpointReadFields, type CalculationEndpointUseFields, type EndpointField,
   type CalculationSourceReadFields, type CalculationSourceUseFields,

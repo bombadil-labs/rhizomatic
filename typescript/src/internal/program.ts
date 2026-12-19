@@ -20,7 +20,7 @@ import { assembleStrict, strictValue, type StrictRead } from "../strict.ts";
 import {
   bindProgramRule, checkProgramExpression, checkProgramOperation, checkProgramRule, checkProgramSummary, checkProgramValues, decodeValuePair,
   expressionHasType, expressionParameters, ExpressionWork, isValue, makeProgramContext, makeValue, operationParameters, programEvaluator,
-  ProgramType, readTypeItem, ruleOperand, ruleParameters, RULE_LIMITS, RuleWork, setSize, summaryParameters, summaryProgramType, valuesParameters,
+  ProgramType, readTypeItem, ruleCorrelateOperand, ruleOperand, ruleParameters, RULE_LIMITS, RuleWork, setSize, summaryParameters, summaryProgramType, valuesParameters,
   type CheckedExpression, type CheckedOperation, type CheckedRule, type CheckedSummary, type CheckedValues, type MatchMode, type OperationRun,
   type ParameterKind, type ProgramDeclaration, type SummaryRun, type Value, type ValuesRun, type ValueType,
 } from "../value.ts";
@@ -921,7 +921,8 @@ function checkTree(
     const P = slotOf(op[5]);
     const rm = ProgramWork.ruleMeter(meter);
     const start = ExpressionWork.checkedCount(RuleWork.expressionMeter(rm));
-    // docs/alg2/3-48-program-grants.md, items 1 and 4: each exists appearance resolves its A here, in
+    // docs/alg2/3-48-program-grants.md, items 1 and 4, and 3-49-program-correlate.md, items 1 and 3:
+    // each exists or correlate appearance resolves its A here, in
     // the syntax pass, as an ordinary relation operand of this instruction: a relation parameter or
     // one result of an earlier instruction by exact label. One link per appearance, repeats
     // included, follows D and roles.
@@ -2927,7 +2928,7 @@ function execute(
         const c = ins.correct!;
         const seeds = valueOf(ins.operands[0]!);
         const roles = valueOf(ins.operands[1]!);
-        // docs/alg2/3-48-program-grants.md, "Work and stops": D, roles and every exists operand A at
+        // docs/alg2/3-48-program-grants.md, "Work and stops": D, roles and every exists or correlate operand A at
         // each appearance, repeats included, in one check before the correction. Each A is the
         // actual Value of its producer in this instance, borrowed.
         const relations: Value[] = [];
@@ -3536,6 +3537,27 @@ export function runExistsOperand(
   const ins = inst.state.instructions[k]!;
   if (ins.correct === null) throw new RangeError("the instruction is not a correction");
   const j = ruleOperand(ins.correct.rule, test, site);
+  if (j === null) return null;
+  const operand = 2 + j;
+  const value = inst.instructions[k] === null ? null : runInstanceOperand(run, instance, k, operand);
+  return { operand, link: copyLink(ins.operands[operand]!), value };
+}
+
+/**
+ * The operand of correlate site `site` of test `test` of a correct instruction of an instance
+ * (docs/alg2/3-49-program-correlate.md, item 3): its operand position (2 + appearance, numbered with
+ * the exists operands), its link and the Value it received in this instance, or null for a site of
+ * another kind. The instruction need not have run for the link; the Value needs it. Bad positions
+ * throw RangeError. Constant work.
+ */
+export function runCorrelateOperand(
+  run: Run, instance: number, instruction: number, test: number, site: number,
+): { readonly operand: number; readonly link: OperandLink; readonly value: Value | null } | null {
+  const inst = instanceOf(openRun(run), instance);
+  const k = position(instruction, inst.instructions.length, "an instruction");
+  const ins = inst.state.instructions[k]!;
+  if (ins.correct === null) throw new RangeError("the instruction is not a correction");
+  const j = ruleCorrelateOperand(ins.correct.rule, test, site);
   if (j === null) return null;
   const operand = 2 + j;
   const value = inst.instructions[k] === null ? null : runInstanceOperand(run, instance, k, operand);

@@ -2,7 +2,7 @@
 // program rule. Every row of vectors/alg2/replay.md §20 "Which rules fail before any read?" is built
 // from Permit by the hand encoder, re-encoded with its own pin and checked both standalone and as a
 // resolved closure, with the stated site, and each stated valid control. Then shapes, operand scope,
-// binder scope and shadowing, nested forms, the stop order with correlate (still a local stop) and
+// binder scope and shadowing, nested forms, the stop order with a deferred form (correlate is checked since 3.49) and
 // idle instructions, and names that resemble internal labels.
 
 import assert from "node:assert/strict";
@@ -192,21 +192,32 @@ describe("shapes, operands and nesting", () => {
   });
 });
 
-describe("stop order: syntax first, then typing; correlate stops; idle instructions are checked", () => {
+describe("stop order: syntax first, then typing; a deferred form stops; idle instructions are checked", () => {
+  // Superseded by slice 3.49 (docs/alg2/3-49-program-correlate.md): correlate is checked in a program
+  // rule, so these controls use a deferred expression form, which still stops locally. The former
+  // correlate stops are ordinary results: CORRELATE's E sees {p, pair} and F a grant, both Bool here,
+  // so the form checks.
   const CORRELATE = ar(tx("correlate"), opd("grants"), TRUE, TRUE, TRUE);
-  test("a fault in an earlier test wins over a later correlate; a correlate stop wins over a later fault", () => {
+  const DEFERRED = X.bin("prefix", X.literal("02", tx("a")), X.literal("02", tx("b")));
+  test("a correlate form is checked now; a fault in an earlier test wins over a later stop; a stop wins over a later fault", () => {
+    assert.equal(both(permit({ second: CORRELATE })), "ok");
+    assert.equal(both(permit({ test0: CORRELATE })), "ok");
     const bad = GRANT_EXISTS({ A: opd("missing") });
     assert.equal(both(permit({ test0: bad, second: CORRELATE })), at(1));
-    stops(permit({ test0: CORRELATE, second: HEADER_EXISTS({ A: opd("missing") }) }));
-    // A type error in test 0 is found only by typing: the later correlate stop comes first.
-    stops(permit({ test0: GRANT_EXISTS({ predicate: X.param("wanted") }), second: CORRELATE }));
-    // Without a stop, typing finds it.
-    assert.equal(both(permit({ test0: GRANT_EXISTS({ predicate: X.param("wanted") }) })), at(1));
+    assert.equal(both(permit({ test0: CORRELATE, second: HEADER_EXISTS({ A: opd("missing") }) })), at(1));
+    assert.equal(both(permit({ test0: bad, second: DEFERRED })), at(1));
+    stops(permit({ test0: DEFERRED, second: HEADER_EXISTS({ A: opd("missing") }) }));
+    // A type error in test 0 is found only by typing: the later deferred stop comes first.
+    stops(permit({ test0: GRANT_EXISTS({ predicate: X.param("wanted") }), second: DEFERRED }));
+    // Without a stop, typing finds it, with a later correlate too.
+    assert.equal(both(permit({ test0: GRANT_EXISTS({ predicate: X.param("wanted") }), second: CORRELATE })), at(1));
   });
   test("an idle instruction is checked: its fault or stop decides, in declaration order", () => {
     const idleFault = decl.ins("spare", correctOf(permitRule({ test0: GRANT_EXISTS({ A: opd("missing") }) })));
-    const idleStop = decl.ins("spare", correctOf(permitRule({ test0: CORRELATE })));
+    const idleCorrelateFault = decl.ins("spare", correctOf(permitRule({ test0: ar(tx("correlate"), opd("missing"), TRUE, TRUE, TRUE) })));
+    const idleStop = decl.ins("spare", correctOf(permitRule({ test0: DEFERRED })));
     assert.equal(both(permit({ after: [idleFault] })), at(2));
+    assert.equal(both(permit({ after: [idleCorrelateFault] })), at(2));
     stops(permit({ after: [idleStop] }));
     // An earlier fault wins over a later idle stop; an earlier idle stop wins over a later fault.
     assert.equal(both(permit({ test0: GRANT_EXISTS({ A: opd("missing") }), after: [idleStop] })), at(1));
@@ -216,5 +227,7 @@ describe("stop order: syntax first, then typing; correlate stops; idle instructi
     const deferredE = X.bin("prefix", X.literal("02", tx("a")), X.literal("02", tx("b")));
     assert.equal(both(withRule(GRANT_EXISTS({ A: opd("missing"), E: deferredE }))), at(1));
     stops(withRule(GRANT_EXISTS({ E: deferredE })));
+    assert.equal(both(withRule(ar(tx("correlate"), opd("missing"), deferredE, TRUE, TRUE))), at(1));
+    stops(withRule(ar(tx("correlate"), opd("grants"), deferredE, TRUE, TRUE)));
   });
 });

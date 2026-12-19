@@ -151,9 +151,11 @@
 // a relation parameter, an earlier result or a selected call port. S, H and P each name a declared
 // indexed slot; any may coincide. The rule is checked in two passes under the program's value
 // parameters, literal and type resolvers and whole namespace: the first pass reads every test and
-// arm once and fixes the pair type, rejecting a nested correction form, and stops locally with
-// Unimplemented on reaching exists or correlate, before its relation operand; a fault it already
-// found wins, and a type error only typing could find is not yet checked. The instruction has
+// arm once and fixes the pair type, rejecting a nested correction form. At exists or correlate it
+// checks the arity, resolves A once as a relation parameter or an earlier result (a selected call
+// port included) and appends one operand link per appearance after D and roles, in test then tree
+// order, repeats included (docs/alg2/3-48-program-grants.md, 3-49-program-correlate.md); a fault it
+// already found wins, and a type error only typing could find is not yet checked. The instruction has
 // exactly three ports, survivors, causes and decisions, with the types of 08 §6 and no rows port;
 // each is checked at its consumer. Reads and corrections count together against the 16 read
 // declarations of a body and the 16 steps of a run. programInstruction exposes the checked rule,
@@ -269,7 +271,7 @@ export {
   programBytes, programPin, programInterface, programCounts, programImport, programImportCount, programInstruction, programOutput,
   graphPrograms, graphProgram, graphImport,
   runPlan, runGraph, runArgument, runSelection, runResults, runResult, runInstruction, runOperand, runSequence, runStepInstruction,
-  runStepInstance, runInstances, runInstance, runInstanceAt, runChild, runCall, runInstanceInstruction, runInstanceOperand, runExistsOperand,
+  runStepInstance, runInstances, runInstance, runInstanceAt, runChild, runCall, runInstanceInstruction, runInstanceOperand, runExistsOperand, runCorrelateOperand,
   runSlots, runSlot, runStepSlot, runStepColumn, runColumns, runEntries, runEntry,
   runDecisions, runDecision, runDeclaredInstances, runDeclared, runDeclaredChild, runDeclaredAt, runInstanceDeclared, runBinding,
   runComponent, runDerivation, runStepPosition, runRestrictions, runRestriction,
