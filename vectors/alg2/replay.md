@@ -2577,3 +2577,199 @@ e and K's proof. Both blocks still reach n, s and L's proof.
 At 01 withhold each of §25's two deliveries separately.
 The fresh run is incomplete at 11 or 41 respectively before
 the first call, and the original report fails verification.
+
+## 34. Which check failed?
+
+At c → b two combinations both give the Set {false,true}.
+Which condition failed in each? Can the reader tell from
+the report after both stores close? Change the order of two
+checks. The decisions and even the Sets stay fixed.
+
+Use [Accord](#22-which-pointer-and-grant-count-together)
+with its rule replaced as follows. All other sections,
+bindings, permissions and selections stay as in §§22–23.
+[Reasons](reasons.cbor) has 1,401 octets and pin
+`67f5bd3fd51c1033bcbe473aa78a29850eaadc3ca38cf492c2fa74753a63045b`.
+
+### The two tests
+
+Expand each abbreviation at each appearance using
+[11 §§2 and 4](../../spec/alg2/11-program-bytes.md).
+A dotted name starts at ["row"] with one field selection
+per name. Thus g.ref selects g then ref. A bare source,
+target or ref selects that field directly on the current row.
+Use ["literal",[0,false]] for no and ["literal",[0,true]]
+for yes. Write checks(A,…) for
+`["not",["member",no,["set",0,[A,…]]]]`.
+Every item runs, even after a false item.
+
+    key = ["extract",6,p.target]
+    same = ["eq",key,["some",pair.target]]
+    role = ["eq",p.role,["param","role"]]
+    sourceOK = ["eq",g.ref,pair.source]
+    targetOK = ["eq",g.target,pair.target]
+    signerOK = ["member",["param","K"],g.sourceSigners]
+
+    C = ["correlate",["grants"],
+         ["list",[11,6],[key]],["list",[11,6],[["some",target]]],
+         checks(sourceOK,targetOK,role,signerOK)]
+    M = ["matching",checks(role,same)]
+    P = ["pointer",checks(role,same)]
+    X = ["exists",["grants"],["set",6,[source]],["set",6,[ref]],
+         checks(targetOK,signerOK)]
+
+    rule = [[[["member",yes,["set",0,[C,no]]],"suppress"],
+             [["if",no,["member",yes,["set",0,[M,P,X]]],
+                       ["member",yes,["set",0,[]]]],"ignore"]],
+            "dispute"]
+
+Test 0 follows Accord. The one-element Lists preserve key
+equality, including [None] for the Occurrence. C must have
+a combination with all four checks true. The Set at [2]
+of test 0 is {false,true} on a hit and {false} otherwise.
+
+Test 1 always fails. Its Set at [2,2] never runs and its
+Set at [3,2] runs empty. Nevertheless M, P and X must each
+give a result at every pair, including when test 0 won.
+The predicates in these three forms are separate expressions.
+In all four predicates the Set is at [1,2] relative to the
+predicate root. Each key's collection is at its own root.
+
+### The full case
+
+Take (L,R), uses, K and all seven grants. Start from the
+decisions row and follow the pair, test and form. Take
+[discovery §20](discovery.md#20-which-pointer-and-grant-work-together)
+for all C groups, combinations and hits. M positions count
+incoming members, P and C positions count source union rows,
+X and C grant positions count the entire supplied relation.
+X groups are those of test 0 in discovery §19. At a → f
+the incoming authored positions are 0,1,2. The source
+positions in union order are 0,1,3,2.
+
+| Decisions row | Pair | M hits | P hits | X hits |
+|---:|---|---|---|---|
+| 3 | a → f | 0,1 | 0,1 | 3,4 |
+| 0 | b → f | none | none | none |
+| 4 | c → a | 0 | 0 | 6 |
+| 2 | c → b | 0 | 1 | none |
+| 1 | d → c | 0 | 0 | none |
+
+At row 2, C tests (0,6) and (1,5). For (0,6) the checks
+give [true,false,true,true]. Grant 6 names a. Only item 1
+produces false. For (1,5) they give [true,true,true,false].
+Grant 5 lists J alone. Only item 3 produces false. Each
+other item of its Set produces true. X tests both grants
+too, in order 5,6. Its false item is 1 then 0. Neither C
+nor X evaluates its predicate on grant 0 here. F still
+gives [Some(d)] for C and {f} for X at grant 0.
+
+At row 4 use the same source rows and grants. C at (0,6)
+now has four producers of true and no false. At row 3,
+C at (0,3) and (1,3) also has four producers of true.
+Each position leads to its own pointer with copies from
+both L and R. Follow the corresponding pointers responses
+to the exact component, receipt and observation, including
+their author proofs. The grant input has no such proof.
+
+Switch role to quotes. At a → f M hits 2, P hits 3 and
+C hits (3,3) and (3,4). All three use authored position 2.
+At source row 2 the P items now both give false. C has an
+E there, with no equal F and no predicate evaluation.
+
+### Choose the other arm
+
+From the original full case replace only the condition
+of the if by yes. This control has 1,401 octets and pin
+`887f0a4b1d00d999d721b505770ca6357baef2f53660473d75f72d9796bba884`.
+The Set at [2,2] now runs. Its items M,P,X at a → f
+and c → a are all true. Test 0 still wins there.
+At b → f all three are false and the fallback disputes.
+At c → b and d → c the items are [true,true,false].
+Both decisions now ignore. The first path through a still
+reaches c, which suppresses a. Only b acts on f and f
+survives. The Set at [3,2] is now skipped.
+
+### Reorder the conditions
+
+Swap only targetOK and signerOK inside C. The edited
+program has 1,401 octets and pin
+`60932df0884bd3ace44be013b3007c3fa3170a5ce1bf82be0b1c6c74f46bf601`.
+At c → b under uses and K the false positions are now
+3 then 1. Both reports verify only with their own pin.
+
+Repeat §22's two edits to the claimed pointers responses
+at entries 12 and 26, starting from the full Reasons case.
+Use the same edit procedure and require the same outcomes
+as §22. With both copies of authored position 0 removed,
+C at (0,3) now examines authored position 1. The calculated
+Set still has four producers of true. The original M group
+has not changed. Recomputing the address cannot make the
+changed evidence verify.
+
+## 35. Same decisions, different contributors
+
+For each program of §34 take the 64 runs of
+[§23](#23-which-changes-leave-the-finding-alone) in that
+order. The Answer and Candidates columns are byte-identical
+to §23. For each run take §23's Invocation and Basis with
+only the root pin replaced. Replace the invocation digest
+in the Evaluation and use both new digests in Replay.
+All 28 entries and 56 authentications stay fixed within
+each such comparison. All 128 reports verify offline.
+
+### Positions
+
+Write one octet per number, false as 0 and true as 1.
+For a nonempty Bool Set write its size, its least element
+and one element position per written item, in written order.
+Thus C's predicate at (0,6) for c → b in the original full
+case gives 02 00 01 00 01 01 in hex. Four true items give
+01 01 00 00 00 00.
+
+Use pair encounter order. For L,R this is a → f, b → f,
+c → a, c → b, d → c. For R,L exchange the first two and
+exchange the next two. For each pair write test 0's Set,
+then four blocks C, M, P, X in that order. Begin each block
+with the number of predicate evaluations. Include every
+reject. Write the following coordinates then the predicate's
+Set for each evaluation.
+
+- C uses i,j in source union then grant order, only within
+  the matching key group for i.
+- M uses the corresponding source union position i of each
+  incoming member in member order. Follow the member's
+  authored position to that source row. This column names
+  the pointer even when the two ordinals differ.
+- P uses i in source union order, including the Occurrence.
+- X uses j in grant order within the group for the pair's
+  source. Always renumber j after applying the mask.
+
+Across each grid count 960 C, 448 M, 640 P and 384 X
+evaluations. Keep §23's 160 C hits and 280 contributing
+copies. The full case gives 325 position octets per program.
+Their SHA-256 digests in original then edited order are
+`06b257ba17f2f48e2a5832f30b6296b6fe9f7a630ab40052c77b23a76e5a3976`
+and `230ea9360cc2799a17db0108e24ff00ade7b09101e05b6bb336cabd73a5f69c7`.
+
+Concatenate each column without framing. Distinct counts
+and sizes apply to each program separately.
+
+| Column | Distinct | Octets | Reasons SHA-256 | Edited SHA-256 |
+|---|---:|---:|---|---|
+| Invocation | 64 | 55168 | `707e51e2e689027b10ac5ac1a92d59ef45bd49409798b3f110346f114ae6d02c` | `0a6a627b5151ac4785eb21ff96ea40889babe72bf2b4a189ed778752a9330948` |
+| Evaluation | 64 | 924672 | `7cadf03be55e2666d0974b2e63e59dd042da06f1945f3cf4a24ef2a91093bdc4` | `101e5a906bd50a23024f0410647ccb46f61828354be76ffe22e20087362b7cc5` |
+| Basis | 64 | 622490 | `2c08d32370337beeeeae8c85c996632b5aa7d409fe434f04275ebdc532f003f5` | `2886bfadf3d715c4e7ab219290d18c4da2844f42d3a273e3db0f31d9cafe6263` |
+| Replay | 64 | 6272 | `98c37c9b4d799882ee2f36eec8dd0c32b663d26f272f51065d26b7295842e439` | `a1c9a51209ad8259f269df761b1c576ee5a1f468ed62559615794050d7e189dc` |
+| Positions | 56 | 17600 | `6f58ab25272e88a81bf0a96b6757ece06b35d2c6abc4137d81885d0165191339` | `7905f9700d9fc13aa99c4f6781a51da03f524e03b9bb6985f35526a1c2640ffc` |
+
+Repeat the original full case under each level with the
+permissions of §23. Keep the Basis unchanged. Verify only
+under the requested level.
+
+| Level | Invocation SHA-256 | Replay SHA-256 |
+|---|---|---|
+| answer | `279e9a5b00ad7e7820d587555b6bfe21ce41d9063919b5d6cbcf607b4c1aa0d3` | `08d71b8240013544e86dc15339dc19996728677df4bca5e8d296e4a50aa49c24` |
+| candidates | `e14cdcee104c16cc7ea9529280d86172306ef45f78e75fcc48a66b9d4b7eacda` | `778c0bdef2fde8cca6663eeb30efda88ffdf05de33cb0124b4f556cb8d0d0837` |
+| basis | `2849e496aa142d794d9e56453a228d73f3bd385bd39ff4b0d0bbc13c40b8f0f8` | `ce62e31989bf921e4fd43a61d42c2b532315491fefd014b15ada67011aefa34a` |
+| replay | `f744b7370d318ec974a5391f8bd5b3161d8409d6d3f30c9e79c3212e5081775b` | `a8ced30e638f331bb1102d151ac38ecfb1f4bda5cf1652d3ba6c22c0337a8e2a` |

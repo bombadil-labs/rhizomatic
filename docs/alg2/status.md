@@ -9140,3 +9140,37 @@ of explicit ordering and the remaining Unit 3 work.
   for byte on both. [Hosted TypeScript CI](https://github.com/bombadil-labs/rhizomatic/actions/runs/50483807360)
   passed. Next identify the evaluation within a rule before
   asking which items contributed.
+
+## 3.55 · Which check failed? · proposed
+
+- The [roadmap](../../ALG2.md#unit-3) at `63ccc5a4` takes
+  [rule expressions](3-55-rule-items.md) together. One
+  judgment identifies the pair. The form determines the
+  domain for each row position. A false predicate inside
+  the group and an absent evaluation outside it need
+  different answers. This finishes the planned collection
+  inspection work before the remaining language forms.
+- Astra encoded [Reasons](../../vectors/alg2/replay.md#34-which-check-failed)
+  from chapters 02, 05 and 11 and §22's declarations.
+  The same independent encoder reproduced Accord's pin.
+  A separate hand model enumerated the incoming and source
+  positions and grants of discovery §§8 and 19–20. It
+  ordered false before true and mapped every written check
+  back to its result position. It predicted two different
+  17,600-octet streams, each with 56 distinct runs.
+- For the existing six columns Astra used §23's bytes
+  from the landed witness after checking each concatenation
+  against its published digest. Under chapters 13–15 only
+  the root pins and dependent digests change. A separate
+  script substituted those fields. This reuses the checked
+  evidence and does not independently reconstruct signatures.
+- In a private export of `63ccc5a4` on Node 24.0.0 and
+  24.14.0, both sets of 64 reports calculated and verified
+  offline. All six items matched byte for byte across
+  versions and against the substitutions. On 24.14.0 the
+  original full case fit at 17 operand rows and 1,158
+  rule steps and stopped one below each on both paths.
+  Both pointer edits calculated and failed verification.
+  The four disclosure levels and the other-arm control
+  verified. Only the new inspection can check the positions
+  from the actual item links.
