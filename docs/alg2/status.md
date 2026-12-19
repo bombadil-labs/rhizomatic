@@ -8968,3 +8968,29 @@ of explicit ordering and the remaining Unit 3 work.
   Keep the relation's inspection tied to its actual input.
   Handle call arguments and correction rules separately because
   their evaluation also depends on the call or judgment site.
+
+## 3.53 · Which pair supplied the first result? · proposed
+
+- The [roadmap](../../ALG2.md#unit-3) at `08307e39` separates
+  relational inspection from call arguments and rules.
+  The [proposal](3-53-panel-items.md) follows an expression at
+  its actual input. Grouping runs even with no requested keys.
+  A value or order term on that same input can have no run.
+- Astra built [Panel and PanelSigned](../../vectors/alg2/replay.md#30-which-pair-supplied-the-first-result)
+  with a separate restricted CBOR encoder. The model took
+  the offers type and signed prefix from Compare and
+  CompareSigned, the Refs and public keys from the shared
+  fixtures. It first reproduced all six §28 items at mask 7.
+  For §30 it orders pairs by mapping Ref, groups by the
+  distinct writers, orders each line by the two verdicts
+  and sorts result rows by count then key. It gave all six
+  columns and the 332-octet positions stream before any run.
+- In a private export of `08307e39` on Node 24.0.0 and
+  24.14.0 the existing code reproduced all six items of
+  each of the 32 reports byte for byte. Both edits preserved
+  Answer and Candidates across the eight masks. All 48
+  reports and the seven signed holdings calculated and
+  verified offline. At mask 7 both paths fit at 213
+  occurrences, 21 operand rows and 216 shared result nodes.
+  Each stopped one below. The local constructor links
+  at these expressions remain to be opened and checked.

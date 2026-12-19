@@ -2111,3 +2111,216 @@ Opening an equal unrelated collection supplies no such
 evidence. Withhold each of §25’s two deliveries separately
 at 01. Expect incomplete at 11 and 41 respectively. Either
 loss prevents verification of the original report.
+
+## 30. Which pair supplied the first result?
+
+Two pairs disagree. Their verdict Sets are equal. If we reverse
+the order of the pairs, can the first Set in a List have a different
+producer while every answer byte stays the same?
+
+### Panel on supplied offers
+
+[Panel](panel.cbor) occupies 1,329 octets, pin
+`5466cf0c2c9ee25d756c96f678996c48f6ed012eeac2eb52bd1af4db4980bbf9`.
+Use the offers parameter, mask and invocation defaults of
+[§28](#28-which-side-supplied-the-verdict). The panels name
+**authors of the source verdicts**. K and L are the public keys
+of Engineering and Support in [two tools §1](two-tools.md#1-who-published-what).
+Let T be §24’s key record. Let A and B select left.value and
+right.value, and U and V select left.writer and right.writer.
+Each selector starts from the current row.
+
+| Instruction | Operation |
+|---|---|
+| 0 cross | Join offers to itself on Set(T, [row.key,row.key]) at left and Set(T, [row.key]) at right |
+| 1 pairs | Keep rows of cross by member(true, Set(Bool, [lt(left.mapping,right.mapping)])) |
+| 2 panels | Use values to construct records with sole field key of type Set(Key) |
+| 3 board | Summarize pairs for panels on Set(Key, [U,V]) |
+
+For panels use four record expressions in this order. Each
+key is a Set constructor over separate Key literals. Write
+[L,K], [K,K], [K,L], [L]. For true use a Bool literal.
+Use the rows port of each instruction. Declare the reducers
+of board in this order, writing out each expression afresh.
+
+| Field | Reducer |
+|---|---|
+| unique | collect(Set(Text, [A,B])) |
+| line | list(Set(Text, [A,B]), one ascending term List(Text, [A,B])) |
+| count | count |
+
+Select board from board.rows. Designate eligible from offers.
+Declare those outputs in that order. The result row fields in
+typed order are count, key, line, unique.
+
+### Three different ways copies meet
+
+At mask 7 the nine join rows and the kept positions 1,2,5
+agree with §28. The predicate constructs {false} on each of
+the other six. Left join items 0 and 1 both supply element 0.
+The right key has just item 0. For each row these roles use
+the same input relation.
+
+- Panels rows 0,1,2 have keys {K}, {K,L}, {L}. Their
+  contributing expression positions are [1], [0,2], [3].
+  For row 1 the K items are 1 at expression 0 and 0 at
+  expression 2. Both items of expression 1 supply its K.
+- The pairs m,n and n,p at positions 0 and 2 group
+  under {K,L}. Their key items map
+  to [0,1] and [1,0]. The remaining pair m,p at position
+  1 has key {K}, with element positions [0,0].
+- The mixed panel has line [D,D] and unique {D}, where
+  D = {block,ship}. The order keys [block,ship] and
+  [ship,block] put pair 2 before pair 0. In the first
+  List position block comes from item 0. In the next it
+  comes from item 1. In unique both contributions survive.
+  Both lead to n. An order term contributes to the choice
+  of position. Its own items do not supply D.
+- The {K} panel has line [H] and unique {H} where
+  H = {ship}. Both items supply ship in each value
+  expression. The {L} request gives zero and two empty
+  collections. In result order, count puts {L} first,
+  then {K}, then {K,L}.
+
+| Item at mask 7 | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 300 | `a21fc17e96bcc3c98de95c354cc5bf4e081cebe4f6b73d5074c806b97bc485a7` |
+| Candidates | 748 | `9f26d20599812dee9a87a731822910cdd83d07c48bdd505eae12f29faa57e532` |
+| Invocation | 515 | `1877a62b1e5d4ad055f75915811d858650724d4ed523ef7f3f55f5728355f2e6` |
+| Evaluation | 76 | `5c9a45eb6597317bb5b628e274eb1d91cc05824edcbdabc4031322ced76e47dc` |
+| Basis | 1208 | `d8fbdc9c361a3443ce41023521d2a826ed35d4d55ac403fe1fad057f273dfca0` |
+| Replay | 98 | `0daa8264b656a541e197f27df9e204109585041f71862f59f24884b8fb419a24` |
+
+Change just the requested level at mask 7. Keep the Basis fixed.
+
+| Level | Invocation SHA-256 | Replay SHA-256 |
+|---|---|---|
+| answer | `f5ecb12d394b0542a8964fa9c07329e309b93af8152b5bc00de9fe1814b58184` | `491597550cadddd9a5f8ded2d9a085891d2003e32b0b47e659c38652aa2adf16` |
+| candidates | `7bd28e5f4c556dffda0c92d4ee861b0ae6bcf26ed9b8a502dbfc7f8b14382202` | `daa9b760a0850ad1a9e556705e0431b4e7bea1a55d38585062b7b23608cb9e4c` |
+| basis | `96e9a5b21455717816002f163deb4100fba5a0059b0a2b2d3a8d10674cdcd246` | `73a32cb08ed5f2e7cbf7137c85aa4e3c1a11e471c93f188f6c0ec5c411905f1a` |
+| replay | `1877a62b1e5d4ad055f75915811d858650724d4ed523ef7f3f55f5728355f2e6` | `0daa8264b656a541e197f27df9e204109585041f71862f59f24884b8fb419a24` |
+
+### Request a subset
+
+Keep only these positions of the original panels expressions,
+preserving their order. Number the remaining expressions anew.
+Visit variants in table order and masks 0 through 7 within each.
+
+| Variant | Keep | Octets | Pin |
+|---|---|---:|---|
+| 0 | 0,1,2,3 | 1329 | `5466cf0c2c9ee25d756c96f678996c48f6ed012eeac2eb52bd1af4db4980bbf9` |
+| 1 | 1,3 | 1107 | `21369ea94d464ac73c42c48411cfa1a5c14b47a0c751b1deefcbf4bbc93e424f` |
+| 2 | 0 | 1041 | `db56b51e4c2c4e347468a1598ef1baa7f6e894a90034015bdcbfcadffe62a0d7` |
+| 3 | none | 930 | `53f7baf891459bd31def3adb111a6d4b627bd304e3499bfb05916269dfb14099` |
+
+For each report write this local positions stream, one octet
+per integer, all positions starting at zero.
+
+1. Number of panels expressions, then the panels row position
+   of each expression in written order.
+2. Number of pairs. For each pair in typed row order give
+   the panels row position for its grouping key (ff in hex
+   if unrequested), then the element positions of U and V
+   in that key. Grouping runs even in variant 3.
+3. Number of board rows. For each in typed result order
+   write its panels row position, the length of line and
+   the position in pairs behind each List element in order.
+
+Variant 0 at mask 7 gives these three parts in hex.
+
+    04 01 00 01 02
+    03 01 00 01 00 00 00 01 01 00
+    03 02 00 00 01 01 01 02 02 00
+
+Concatenate each column independently. Count distinct items
+before concatenation.
+
+| Column | Distinct | Octets | SHA-256 |
+|---|---:|---:|---|
+| Answer | 10 | 5768 | `a9f01d4ff8a41a1bccd2787d6f8b38adf36a3f28baac6f0ed90390af2352f5b7` |
+| Candidates | 32 | 14376 | `92ad2f003257b98c26ea3c98b69cdb7d54993d5e3b2c08814ac39a239dc75ee6` |
+| Invocation | 32 | 10752 | `5d48e4fd34b90103690d816005986fd3aa21e83d52ab845624db2b133d023e13` |
+| Evaluation | 32 | 2432 | `f4dc59aca6318fd3519fe76a4d203783e501da8809811b89d85e31e7c167d62e` |
+| Basis | 32 | 23368 | `ad109a885269fa3b1656c5b56372f63a65d0a191e64cbb8ea9b3e59521c2ead8` |
+| Replay | 32 | 3136 | `2dbb649c1d49c76172fc6c102cfbd794061292ea1ae57a9055abb3add1829050` |
+| Positions | 20 | 332 | `c67d075ee0a436883ce0236fd833350275e464ac8e2b5264826359847e1527aa` |
+
+At mask 7 in variant 1 neither mixed pair supplies a
+reducer value or an order term. In variant 2 only those
+pairs do. In variant 3 there is no board row at all. In
+each variant an empty board or empty group leaves offers
+eligible. Across masks 3 and 6 in variant 0, Answer stays
+fixed. The one mixed pair changes from m,n to n,p.
+
+### Change the explanation alone
+
+Start each edit from variant 0. For down switch the single
+order direction to desc. For remove drop only the first
+panels expression. All eight masks keep their Answer and
+Candidates bytes. At mask 7 down puts pair 0 first, and
+remove leaves only expression 1 contributing to the mixed
+request. Each change requires its own pin.
+
+| Edit | Program octets | Pin | Basis SHA-256 at mask 7 | Replay SHA-256 at mask 7 |
+|---|---:|---|---|---|
+| down | 1330 | `4c72536bfca899f8c820c324062619c8ca53a5ce161eb1fe6f83e25195026b23` | `a002f16dd62e5e99e80724f93f6ae538eb3e8defb6b744af7b7d9c4ec1a30c76` | `99988d217bc1a143c06b64ba4a1dbfa7a289d8389e9654910bd838f73b434aca` |
+| remove | 1218 | `39d43c579af07b89a35d8c63099d0d92f5375704a97914087b36374f29eed4f1` | `532c09aeea05aef978c9cee2be611fb8048d87271cc65ba22cea10c16a947d5b` | `5b9b3381029eddb2c51f59048472641e5f131439d09e3b82aa0e57be4ddc8130` |
+
+### Other roots of item links
+
+For match and attach supply left rows with field x of
+Text, a and b. At right use a, c and d. The left key
+is Set(Text, [row.x,row.x]) and the right key is
+Set(Text, [row.x]). Both left item positions lead to
+element 0, including on the miss at b. The right keys
+for c and d each have a single item, even with the left
+relation empty. Present keeps a and absent keeps b.
+Attach gives Some of the a row and None respectively.
+
+For a separate summary control at mask 7 add these fields
+to board, in the order shown. Adjust the board output
+type to match. Write W for member(ship, Set(Text, [A,B]))
+with a Text literal ship.
+
+| Field | Reducer |
+|---|---|
+| pick | first by W descending, then List(Text, [B,A]) ascending |
+| ships | sum of if W then 1 else 0 |
+| share | mean of if W then 1 else 0 |
+
+In the mixed group both W terms are true. Pair 0 wins
+with [block,ship] before pair 2 with [ship,block].
+The losing row still has both order terms. The numeric
+results are Some(2) and Some(1). Each W uses item 0 for
+ship at pair 0 and item 1 at pair 2. For {K} pick pair
+1 and give Some(1) twice. Both items of each W give
+ship there. For {L} all three results are None. With
+variant 1 the grouping keys on pairs 0 and 2 remain.
+Neither has a pick order term or a numeric term evaluated.
+
+## 31. Do the two blocks lead to one assertion?
+
+[PanelSigned](panel-signed.cbor) occupies 7,372 octets, pin
+`70ca04e3b8f70733ba17c44d9bd49cf5069a3b8bbffd1cdcc16cc0c9488b00bf`.
+Keep [CompareSigned](compare-signed.cbor) through instruction
+44 including its declarations. Replace 45–48 with Panel
+variant 0’s four instructions. Use offers.rows from 44
+on both sides at 45. Give Panel’s outputs in the same
+order, designating eligible from offers.rows. Keep §29’s
+input choices.
+
+On the seven holdings of §27, require the Answer and
+Candidates bytes at the corresponding §30 mask. The uses,
+entries and authentication set stay as in §§25 and 29.
+At 05 follow both copies of D and both contributors to
+unique’s D through pairs at 46 and cross at 45. Block
+leads to n at 38, s at 40 and L’s proof at 41. The first
+ship in line for the mixed panel comes through p and the
+second through m. Both lead to e at 40 and K’s same proof
+at 41. These are also the two mappings behind H. The
+author literals in panels contribute no tool evidence.
+
+At 01 withhold each of §25’s two deliveries separately.
+Require incomplete at 11 and 41 respectively and failure
+to verify the original report. A completed empty proof
+answer can be essential even though it adds no signer.
