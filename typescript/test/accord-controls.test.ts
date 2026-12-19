@@ -24,7 +24,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
   calculationCorrection, calculationCorrections, calculationCorrelate, calculationCorrelateRow, calculationExists, calculationPair, calculationSite, calculationSourceRead,
-  calculationSourceRow, calculationSourceUse, calculationUse,
+  calculationSourceRow, calculationSourceUse, calculationUse, CalculationWork,
 } from "../src/calculation.ts";
 import { correctionJudgment, inspectCorrection } from "../src/correct.ts";
 import {
@@ -42,7 +42,7 @@ import { transport, verifyClaim } from "./reproduce-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
 import {
   a, ACCORD_FORM, ACCORD_RULE, accord, accordInputs as inputsFor, accordTable, ar, bs, c, CORRELATE, correctOf, decisionRows, ECHO, ECHO_IFACE,
-  EXTRACT_E, f, G_T, grantsHex, hex, I_T, itemsOf, claimOfItems, K, keyHex, model, PARAMS, refsHex, rolesHex, ruleOf, sha, storesOf, T_T, textHex, tx,
+  EXTRACT_E, f, G_ROWS, G_T, grantsHex, hex, I_T, itemsOf, claimOfItems, K, keyHex, model, PARAMS, refsHex, rolesHex, ruleOf, sha, storesOf, T_T, textHex, tx,
   unhex,
 } from "./accord-fixture.ts";
 import { L0, qBody, withhold, bodyAt, type Call, type Vary } from "./rows-fixture.ts";
@@ -358,12 +358,18 @@ describe("demand: hidden reads, sparse parameters, idle instructions and empty i
     top[10] = arrayItems(emptyG.basis)[10]!;
     top[11] = arrayItems(emptyG.basis)[11]!;
     const basis = ar(...top);
-    const calc = calculated(basis, graphOf(accord(), []));
+    const meter = new CalculationWork();
+    const calc = calculated(basis, graphOf(accord(), []), meter);
+    const rule = meter.rule;
+    assert.deepEqual([rule.visits, rule.indexes, rule.keys, rule.lookups, rule.predicateRuns], [5, 1, 7, 0, 0]);
     for (let e = 0; e < 5; e += 1) {
       const site = calculationCorrelate(calc, 0, e, 0, 0)!;
       assert.deepEqual([site.sources, site.size, site.combinations], [0, 7, []]);
     }
-    // F ran on every grant row even though no E ever did.
-    for (let jj = 0; jj < 7; jj += 1) assert.ok(calculationCorrelateRow(calc, 0, 0, 0, 0, jj).key !== undefined);
+    // F gives Some(target) in grant order, including keys no pointer ever requested.
+    G_ROWS.forEach(([, , target], j) => {
+      const { key } = calculationCorrelateRow(calc, 0, 0, 0, 0, j);
+      assert.equal(enc(key), standaloneOf(ar(ar("0b", "06"), ar(bs(target)))));
+    });
   });
 });

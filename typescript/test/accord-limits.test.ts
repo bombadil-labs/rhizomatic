@@ -102,13 +102,23 @@ describe("full Accord: fit at the hand totals and cross by one", () => {
   }
 
   test("repeated operands are charged at each appearance: or(form, form) needs 17 operand rows; 16 stop", () => {
-    const twice = graphOf(accord({ rule: ACCORD_RULE(X.bin("or", ACCORD_FORM(), ACCORD_FORM())) }), []);
-    fits(run({ program: { operandRows: 17 } }, new ProgramWork(), twice));
-    stops(() => run({ program: { operandRows: 16 } }, new ProgramWork(), twice));
-    // Each site keeps its own index in the correction: two indexes, fourteen F keys.
+    // D and roles cost 1 + 2. Each appearance adds all seven grants, even when
+    // the outer or skips its second leaf and both sites borrow the same Value.
+    const program = accord({ rule: ACCORD_RULE(X.bin("or", ACCORD_FORM(), ACCORD_FORM())) });
+    const twice = graphOf(program, []);
     const m = new ProgramWork();
-    fits(run({}, m, twice));
-    assert.deepEqual([m.demands.correct.rules.indexes, m.demands.correct.rules.keys, m.demands.correct.rules.lookups], [2, 14, 20]);
+    fits(run({ program: { operandRows: 17 } }, m, twice));
+    stops(() => run({ program: { operandRows: 16 } }, new ProgramWork(), twice));
+    const inputs = inputsOf(items({ program }).basis, twice);
+    const calc = new CalculationWork();
+    assert.ok(calculateLowered(inputs, { operandRows: 17 }, calc).ok);
+    stops(() => calculateLowered(inputs, { operandRows: 16 }));
+
+    // Both paths build two independent indexes and visit the ten source rows twice.
+    assert.deepEqual([m.operandRows, calc.operandRows], [17, 17]);
+    for (const rule of [m.demands.correct.rules, calc.rule]) {
+      assert.deepEqual([rule.indexes, rule.keys, rule.lookups], [2, 14, 20]);
+    }
   });
 
   test("a comparison crosses while indexing: seven F keys, no predicate run, no index", () => {
