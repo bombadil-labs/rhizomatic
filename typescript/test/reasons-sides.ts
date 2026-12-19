@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import {
   calculationCorrection, calculationCorrelate, calculationCorrelatePointer, calculationDecision, calculationExists, calculationMember, calculationPair,
-  calculationSiteItems, calculationSourceRow, calculationTestItems, type BasisCalculation,
+  calculationSite, calculationSiteItems, calculationSourceRow, calculationTestItems, type BasisCalculation,
 } from "../src/calculation.ts";
 import { correctionJudgment, correctionSource } from "../src/correct.ts";
 import { runCorrection, type ProgramRun } from "../src/program.ts";
@@ -118,7 +118,8 @@ export function calculationRuleSide(calc: BasisCalculation, c = 0): RuleSide {
       const p = calculationPair(calc, c, e);
       const [source, target] = pairLetters(p.pair);
       const site = calculationCorrelate(calc, c, e, 0, 0)!;
-      const kinds = [0, 1].flatMap((t) => Array.from({ length: t === 0 ? 1 : 3 }, (_, s) => (t === 0 ? "correlate" : (["matching", "pointer", "exists"] as const)[s]!)));
+      // The actual site kinds of the checked plan (3.56), not the expected ones.
+      const kinds = [0, 1].flatMap((t) => Array.from({ length: t === 0 ? 1 : 3 }, (_, s) => calculationSite(calc, c, e, t, s).kind));
       return {
         decision: row, source, target, tests: p.tests, winner: p.winner, kinds,
         sources: site.sources, members: p.members, grants: site.size,
@@ -196,7 +197,7 @@ export function checkSide(side: RuleSide, model: readonly PairModel[], o: { read
     // The hop: the pair, both tests and the four site kinds, before any inspection.
     assert.deepEqual(x.kinds, ["correlate", "matching", "pointer", "exists"], label);
     assert.equal(x.tests[0], p.sites[0], label);
-    assert.deepEqual([x.sources, x.members, x.grants], [p.union.length, p.members.length, x.grants], label);
+    assert.deepEqual([x.sources, x.members, x.grants], [p.union.length, p.members.length, p.grants], label);
     // Test 0: its Set at [2] holds [C, no].
     const t0 = x.test(0);
     assert.deepEqual([t0.operation, t0.root, t0.position, t0.test, t0.ruleSite, t0.form, t0.coordinates(), t0.count], ["rule", "test", 0, 0, null, null, [], 1], label);

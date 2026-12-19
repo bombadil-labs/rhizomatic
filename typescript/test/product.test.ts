@@ -630,8 +630,11 @@ describe("refusals", () => {
     // mul of Bool replaces the old deferred test: a type fault, not Unimplemented.
     invalidProgram(mul(lit(TRUE), lit(TRUE)), undefined, []);
     // The first fault decides, left to right.
-    invalidProgram(mul(["nope"], ["prefix", ONE, ONE]), undefined, []);
-    assert.throws(() => checkExpression(mul(["prefix", ONE, ONE], lit(TRUE)), undefined, []), Unimplemented);
+    // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of Numbers is a
+    // type fault now; occurrence keeps the local stop.
+    invalidProgram(mul(["nope"], ["occurrence", ONE, ONE]), undefined, []);
+    assert.throws(() => checkExpression(mul(["occurrence", ONE, ONE], lit(TRUE)), undefined, []), Unimplemented);
+    invalidProgram(mul(["prefix", ONE, ONE], lit(TRUE)), undefined, []);
     // Slice 3.13 implements the other arithmetic (docs/alg2/3-13-sensors.md). add and sub of two
     // Numbers are Number and may be multiplied. A quotient is Option(Number) and may not.
     for (const tag of ["add", "sub"]) {

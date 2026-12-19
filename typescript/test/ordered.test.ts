@@ -219,8 +219,11 @@ describe("static faults", () => {
     invalid(item([["key", firstOf([])]]), DECLS);
     invalid(item([["f", firstOf([[field(row, "nosuch"), "asc"]])], ["g", ["list", field(row, "amount")]]]), DECLS);
     // A deferred expression in an order is Unimplemented, after an earlier invalid entry is not.
-    assert.throws(() => checkSummary(item([["f", firstOf([[["prefix", T("a"), T("a")], "asc"]])]]), DECLS), Unimplemented);
-    invalid(item([["g", ["first"]], ["f", firstOf([[["prefix", T("a"), T("a")], "asc"]])]]), DECLS);
+    // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix reads its
+    // operands now, and these are not expressions; occurrence keeps the stop.
+    invalid(item([["f", firstOf([[["prefix", T("a"), T("a")], "asc"]])]]), DECLS);
+    assert.throws(() => checkSummary(item([["f", firstOf([[["occurrence", T("a"), T("a")], "asc"]])]]), DECLS), Unimplemented);
+    invalid(item([["g", ["first"]], ["f", firstOf([[["occurrence", T("a"), T("a")], "asc"]])]]), DECLS);
   });
 
   test("controls: an empty order, a repeated pair and the whole row as a term check; a constant prefix leaves every winner", () => {

@@ -87,8 +87,9 @@ describe("shapes, operands and nesting", () => {
     assert.equal(both(withTest(CORRELATE(opd("earlier", "rows"), EXTRACT_E, B_ROW_E, TRUE), { before: [decl.ins("earlier", ar(tx("read"), tx("u"), tx("body"), opd("D")))] })), "ok");
     assert.equal(both(withTest(ACCORD_FORM({ predicate: ACCORD_FORM() }))), at(0));
     // Syntax rejects the nested form before opening its arguments. A later typing
-    // check alone would let the deferred prefix inside it stop the program first.
-    const deferred = X.bin("prefix", X.literal("02", tx("a")), X.literal("02", tx("b")));
+    // check alone would let the deferred form inside it stop the program first. Superseded by slice
+    // 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix checks now, so occurrence keeps it.
+    const deferred = X.bin("occurrence", X.literal("02", tx("a")), X.literal("02", tx("b")));
     assert.equal(both(withTest(ACCORD_FORM({ predicate: ACCORD_FORM({ predicate: deferred }) }))), at(0));
     // Nested inside E or F: invalid too.
     assert.equal(both(withTest(ACCORD_FORM({ E: ar(tx("if"), ACCORD_FORM(), EXTRACT_E, EXTRACT_E) }))), at(0));

@@ -98,7 +98,10 @@ describe("§26: which expressions are valid?", () => {
   });
 
   test("order of checks: tag and arity before V; declaration order across reducers; a deferred form inside V stops locally", () => {
-    const deferred = ar(tx("prefix"), fld("value"), fld("value"));
+    // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Numbers
+    // is a type fault now; occurrence keeps these stops.
+    assert.equal(check(tally({ byMapping: BY_MAPPING(REDUCERS3(SUM(ar(tx("prefix"), fld("value"), fld("value"))))) })), AT(1));
+    const deferred = ar(tx("occurrence"), fld("value"), fld("value"));
     // Arity first: a wrong arity is a fault even when its V would stop.
     assert.equal(check(tally({ byMapping: BY_MAPPING(REDUCERS3(ar(tx("sum"), deferred, V))) })), AT(1));
     // With the right arity V is read and its deferred form stops locally.

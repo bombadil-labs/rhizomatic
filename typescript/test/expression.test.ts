@@ -396,7 +396,7 @@ describe("forms", () => {
     assert.deepEqual(shown(run(checked(field(rec(["0", lit(TRUE)]), "0"), undefined, []), undefined, [])), B(true));
   });
 
-  test("no access through Option or Target; deferred scalar components are Unimplemented", () => {
+  test("no access through Option or Target; Bytes and Occurrence components stay Unimplemented; External gives Text (3.56)", () => {
     invalidProgram(field(lit(make(option(record(["a", bool])), some([["a", B(true)]]))), "a"), undefined, []);
     invalidProgram(field(lit(make(target, T("x"))), "value"), undefined, []);
     invalidProgram(field(lit(make(text, T("x"))), "value"), undefined, []);
@@ -406,7 +406,12 @@ describe("forms", () => {
     invalidProgram(field(lit(media), "contents"), undefined, []);
     invalidProgram(field(lit(media), 0), undefined, []);
     const ext = make({ kind: "external" }, { kind: "external", scheme: "s", locator: "l", version: "v" });
-    assert.throws(() => check(field(lit(ext), "version"), undefined, []), Unimplemented);
+    // Superseded stop (docs/alg2/3-56-reference-prefixes.md, item 4): each exact selector now gives
+    // its own Text component; other spellings stay invalid.
+    for (const [name, want] of [["scheme", "s"], ["locator", "l"], ["version", "v"]] as const) {
+      assert.deepEqual(shown(run(checked(field(lit(ext), name), undefined, []), undefined, [])), T(want), name);
+    }
+    for (const bad of ["Version", "media", "position", "", 2]) invalidProgram(field(lit(ext), bad), undefined, [], String(bad));
     const occ = make({ kind: "occurrence" }, { kind: "occurrence", address: new Uint8Array(32), position: 0n });
     assert.throws(() => check(field(lit(occ), "position"), undefined, []), Unimplemented);
     invalidProgram(field(lit(occ), "address"), undefined, []);
@@ -452,15 +457,18 @@ describe("forms", () => {
     assert.ok(check(["list", bool, []], undefined, []).ok);
     assert.ok(check(["set", bool, []], undefined, []).ok);
     const deferred: unknown[][] = [
-      ["prefix", lit(make(text, T("ab"))), lit(make(text, T("a")))],
       ["occurrence", lit(TRUE), lit(TRUE)],
     ];
+    // Superseded stop (docs/alg2/3-56-reference-prefixes.md, item 4): "ab" starts with "a"; Bool
+    // operands are now a type fault. The remaining deferred form keeps the stops below.
+    assert.deepEqual(shown(run(checked(["prefix", lit(make(text, T("ab"))), lit(make(text, T("a")))], undefined, []), undefined, [])), B(true));
+    invalidProgram(["prefix", lit(TRUE), lit(TRUE)], undefined, [], "prefix of Bool operands");
     // Slice 3.12 implements mul (docs/alg2/3-12-product.md) and slice 3.13 add, sub and div
     // (docs/alg2/3-13-sensors.md). A Bool operand is now a type fault for all four.
     for (const tag of ["mul", "add", "sub", "div"]) invalidProgram([tag, lit(TRUE), lit(TRUE)], undefined, [], `${tag} of Bool operands`);
     for (const e of deferred) assert.throws(() => check(e, undefined, []), Unimplemented, String(e[0]));
-    assert.throws(() => check(not(["prefix", lit(TRUE), lit(TRUE)]), undefined, []), Unimplemented, "nested");
-    invalidProgram(bin("and", ["nope"], ["prefix", lit(TRUE), lit(TRUE)]), undefined, [], "the first fault decides");
+    assert.throws(() => check(not(["occurrence", lit(TRUE), lit(TRUE)]), undefined, []), Unimplemented, "nested");
+    invalidProgram(bin("and", ["nope"], ["occurrence", lit(TRUE), lit(TRUE)]), undefined, [], "the first fault decides");
   });
 
   test("shared subexpressions are legal; cycles are invalid-program", () => {

@@ -528,8 +528,11 @@ describe("checking a rule", () => {
       invalid(one(M([tag, lit(TRUE)])));
       invalid(one(M(ifThen(lit(TRUE), lit(TRUE), [tag, lit(TRUE)]))), [], "even in an unused arm");
     }
-    // Deferred ordinary forms stay Unimplemented in a test and in a predicate.
-    assert.throws(() => checkRule(one(M(eq(["prefix", lit(TRUE), lit(TRUE)], lit(TRUE)))), []), Unimplemented);
+    // Deferred ordinary forms stay Unimplemented in a test and in a predicate. Superseded by slice
+    // 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix resolves and checks now, so Bool
+    // operands are a type fault; occurrence keeps the stop.
+    invalid(one(M(eq(["prefix", lit(TRUE), lit(TRUE)], lit(TRUE)))));
+    assert.throws(() => checkRule(one(M(eq(["occurrence", lit(TRUE), lit(TRUE)], lit(TRUE)))), []), Unimplemented);
     // Superseded deferral (docs/alg2/3-52-collection-items.md): the List constructor checks now, so
     // this two-item spelling is an arity fault and a typed empty List is valid in a predicate.
     invalid(one(M(eq(["list", []], ["list", []]))));

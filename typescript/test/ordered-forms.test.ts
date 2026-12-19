@@ -161,11 +161,15 @@ describe("the plan", () => {
       assert.equal(check(prefer({ board: boardWith(4, ar(tx(tag), fld("nosuch"))) })), AT0, tag);
     }
     const listCtor = ar(tx("list"), "02", ar());
-    // Superseded deferral (docs/alg2/3-52-collection-items.md): the typed empty List orders now, and
-    // prefix stays a local stop.
+    // Superseded deferral (docs/alg2/3-52-collection-items.md): the typed empty List orders now.
+    // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): row.value is Text, so
+    // prefix of it with itself is a checked Bool order term now; occurrence stays a local stop.
     assert.equal(check(prefer({ board: boardWith(0, FIRST(orderOf([listCtor, "asc"]))) })), "ok");
     const prefixed = ar(tx("prefix"), fld("value"), fld("value"));
-    assert.throws(() => checkProgram(unhex(prefer({ board: boardWith(0, FIRST(orderOf([prefixed, "asc"]))) }))), Unimplemented);
+    assert.equal(check(prefer({ board: boardWith(0, FIRST(orderOf([prefixed, "asc"]))) })), "ok");
+    assert.equal(check(prefer({ board: boardWith(0, FIRST(orderOf([ar(tx("prefix"), fld("value"), fld("mapping")), "asc"]))) })), AT0, "a Ref operand");
+    const deferred = ar(tx("occurrence"), fld("value"), fld("value"));
+    assert.throws(() => checkProgram(unhex(prefer({ board: boardWith(0, FIRST(orderOf([deferred, "asc"]))) }))), Unimplemented);
     // A Text sum after a malformed first, and before it: the first fault in declaration order either way.
     assert.equal(check(prefer({ board: BOARD([["winner", ar(tx("first"))], ["s", ar(tx("sum"), V_)]]) })), AT0);
     assert.equal(check(prefer({ board: BOARD([["s", ar(tx("sum"), V_)], ["winner", ar(tx("first"))]]) })), AT0);

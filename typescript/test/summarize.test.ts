@@ -702,9 +702,11 @@ describe("static refusals (brief, evidence 2; relations.md §8)", () => {
     assert.throws(() => checkSummary(["summarize", ["domain", "rows"], ["A"], BY_ITEM, []], ITEM_DECLS), Unimplemented);
     assert.throws(() => checkSummary(["summarize", ["K"], ["acts", "rows"], BY_ITEM, []], ITEM_DECLS), Unimplemented);
     // Slice 3.13 implements add (docs/alg2/3-13-sensors.md): a Number key for a Text domain is now
-    // a type fault. prefix stays deferred.
+    // a type fault. Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix
+    // checks now, and its Bool is no key for a Text domain; occurrence stays deferred.
     invalidProgram(item(["add", field(row, "rank"), field(row, "rank")]), ITEM_DECLS, "Number sum key for a Text domain");
-    assert.throws(() => checkSummary(item(["prefix", BY_ITEM, BY_ITEM]), ITEM_DECLS), Unimplemented);
+    invalidProgram(item(["prefix", BY_ITEM, BY_ITEM]), ITEM_DECLS, "Bool prefix key for a Text domain");
+    assert.throws(() => checkSummary(item(["occurrence", BY_ITEM, BY_ITEM]), ITEM_DECLS), Unimplemented);
     for (const tag of ["where", "project", "expand", "values", "union", "walk", "read", "call"]) {
       assert.throws(() => checkSummary([tag, ["A"], BY_ITEM], ITEM_DECLS), Unimplemented, tag);
     }

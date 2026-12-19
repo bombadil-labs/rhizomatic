@@ -808,11 +808,14 @@ describe("static refusals (brief, evidence 2; relations.md §8)", () => {
     invalidProgram(item([["c", collectOf(["set", [FINDING]])]]), AM, "a set constructor with two items");
     assert.ok(checkSummary(item([["c", collectOf(["set", ref, [FINDING]])]]), AM).ok);
     invalidProgram(item([["c", collectOf(["set", entity, [FINDING]])]]), AM, "a Ref item in a Set of Entity");
-    assert.throws(() => checkSummary(item([["c", collectOf(["prefix", FINDING, FINDING])]]), AM), Unimplemented);
+    // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Refs is a
+    // type fault now; occurrence keeps these stops.
+    invalidProgram(item([["c", collectOf(["prefix", FINDING, FINDING])]]), AM, "prefix of Refs");
+    assert.throws(() => checkSummary(item([["c", collectOf(["occurrence", FINDING, FINDING])]]), AM), Unimplemented);
     // The first failure in declaration order wins: invalid before deferred, and the reverse.
     invalidProgram(item([["z", collectOf(field(row, "missing"))], ["a", ["list", FINDING, []]]]), AM);
     invalidProgram(item([["z", ["list", FINDING, []]], ["a", collectOf(field(row, "missing"))]]), AM);
-    assert.throws(() => checkSummary(item([["z", ["list", FINDING, [[["prefix", FINDING, FINDING], "asc"]]]], ["a", collectOf(field(row, "missing"))]]), AM), Unimplemented);
+    assert.throws(() => checkSummary(item([["z", ["list", FINDING, [[["occurrence", FINDING, FINDING], "asc"]]]], ["a", collectOf(field(row, "missing"))]]), AM), Unimplemented);
     // The superseded deferral (3.52): the malformed set constructor in an order is now the first fault.
     invalidProgram(item([["z", ["list", FINDING, [[["set", [FINDING]], "asc"]]]], ["a", collectOf(field(row, "missing"))]]), AM);
   });

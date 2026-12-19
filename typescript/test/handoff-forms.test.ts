@@ -347,8 +347,11 @@ describe("static faults at the correction, even unused", () => {
 describe("deferred controls in a program rule", () => {
   const exists = ar(tx("exists"), opd("D"), RX.row, RX.row, RX.bool(true));
   const correlate = ar(tx("correlate"), opd("D"), RX.row, RX.row, RX.bool(true));
-  // A deferred expression form still stops locally (11 §2).
-  const deferred = RX.bin("prefix", RX.text("a"), RX.text("b"));
+  // A deferred expression form still stops locally (11 §2). Superseded by slice 3.56
+  // (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Texts is a checked Bool test now,
+  // so the stop controls use occurrence, which stays deferred.
+  const prefixed = RX.bin("prefix", RX.text("a"), RX.text("b"));
+  const deferred = RX.bin("occurrence", RX.text("a"), RX.text("b"));
   const stops = (h: string) => assert.throws(() => checkProgram(unhex(h)), (e: unknown) => e instanceof Unimplemented);
   const withRule = (rule: string, o: { before?: string[]; after?: string[] } = {}) => clean(program({
     params: [D_PARAM, ROLES_PARAM],
@@ -373,6 +376,7 @@ describe("deferred controls in a program rule", () => {
     const okC = ar(tx("correlate"), opd("D"), RX.field(RX.field(RX.row, "pair"), "source"), RX.field(RX.row, "ref"), RX.bool(true));
     assert.equal(check(withRule(ruleOf([[okC, "ignore"]], "dispute"))), "ok");
     stops(withRule(ruleOf([[deferred, "ignore"]], "dispute")));
+    assert.equal(check(withRule(ruleOf([[prefixed, "ignore"]], "dispute"))), "ok", "the former stop checks");
   });
   test("order: a first-pass fault before a stop wins; a type error before it is not yet checked; the first stop wins", () => {
     const badArity = ar(tx("not"), RX.bool(true), RX.bool(true));
