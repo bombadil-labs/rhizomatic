@@ -8442,3 +8442,45 @@ Use the actual run to decide which rows to ask for. Keep
 the independent binding, the coverage check and the
 repetition inside one fresh authorization. Leave transport
 and the policy fork to their own steps.
+
+## 4.20 · Can the recipient reproduce the report? · proposed
+
+[Verify a Replay](4-20-verify-replay.md) in one fresh
+authorization. Ask for rows only as the program needs
+them. Compare the invocation, evaluation, Basis and
+Replay byte for byte. Keep the decision private and
+separate from the outcome of a new run.
+
+- Astra derived [Replay §§17–19](../../vectors/alg2/replay.md#17-which-answers-did-the-program-need)
+  with a separate Python CBOR codec from chapters 02–06
+  and 13–15, the published fixtures and the public RFC 8032
+  test keys using Ed25519 in cryptography. It reproduced
+  §9’s four items with four proofs and the original
+  withdrawal report. The model predicts 20 passes in
+  972 choices of report and available rows. A further
+  edit changes the last bit of the demanded Ref.
+- After deriving the figures Astra tried the earlier
+  checks in a private export of `d510728f` on Node
+  24.0.0 and 24.14.0. All 108 grid reports, both alias
+  cases and 12 withdrawal variants passed 4.18 and 4.19.
+  Four fresh §17 successes reproduced all four items.
+  In §18 the hit at z and miss at aa pass the signed
+  comparison. At revision 01 the hit implies a row absent
+  at aa and the fresh read refuses at instructions[0].
+  At 02 with new evidence for aa it reproduces the report.
+  The invocation and Basis stay the same.
+- In §9 sharing all proofs with the first lookup and
+  repeating one at the second cost 15 candidates and
+  3,527 octets in strict acquisition. Giving one receipt
+  proof to each name kept the full set at 14 and 3,360.
+  Use the least number of deliveries that covers every
+  occurrence and includes every proof. The report cannot
+  tell us which route originally supplied each proof.
+- At Withdraw the two Pointers at position 19 need only
+  one copy of member 50. One and two copies reproduced
+  the same Replay in fresh runs, costing 99 candidates
+  and 27,993 octets or 100 and 28,211. Withholding each
+  of 21 responses and each of 15 distinct deliveries of
+  supporting bodies in turn gave 36 incomplete runs.
+  These experiments use landed paths. The combined
+  verifier awaits design agreement.

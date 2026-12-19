@@ -860,3 +860,249 @@ authentication. The added publication proof is valid
 in its own role but extraneous here. All three fail.
 The edit confined to the Basis still passes coverage.
 A later check must compare that Basis with what ran.
+
+## 17. Which answers did the program need?
+
+Use [15 §4](../../spec/alg2/15-replay.md#4-what-a-recipient-checks)
+throughout §§17–19. For each report independently identify
+its Replay by the updated digest. Accept the stipulated
+premises, permissions, bindings, issuers and pins. Close
+the original routes. Supply only the indicated local evidence.
+A failure to verify says nothing about the outcome of a
+new run.
+
+Start with the four-proof case of §9. Both names accept
+J and K. Both can answer the same question. R’s argument
+decides whether the program ever asks it. **Every report
+below matches the authorized question and passes the
+signed coverage check.**
+
+Make 108 reports, slowest to fastest.
+
+1. Bind s to (z, aa), then (aa, z). Keep both revisions.
+2. Give r the empty Set of the same type, then the original
+   singleton. Use this argument in the recipient’s inputs,
+   the invocation and the Basis. With no key, the actual
+   Basis has an empty request table and o is the empty Set.
+   With one key, take the two entries from §9. Each has H.
+   The actual o has one empty record.
+3. In the **evaluation**, independently choose digit 0, 1
+   or 2 for aa and then for z, varying z faster. Use 0
+   to omit the entry, 1 to list it with strict false and
+   2 to list it with strict true. Leave every listed entry’s
+   triple and authorities unchanged. With no entries keep
+   no authentication. Otherwise keep Y, Z, X′, X in order.
+   Keep the Basis table from step 2 throughout.
+4. Use the actual Basis, then change only o to its other
+   value, then restore o and reverse only the Basis slot.
+   The table stays in name order. Recompute all enclosing
+   addresses after every change.
+
+For each report vary the **available row evidence** at
+aa and then at z, varying z faster. At each name supply
+no response or bodies, H alone, then H with A. Availability
+means the recipient can supply those bytes for that entry
+when demanded. The other name’s delivery cannot substitute.
+A separate copy of a response embedded in the claimed
+Basis is never a fallback for this experiment. An authorized
+caller may reconstruct H from its pair before the check,
+as in [files §2](files.md#2-exact-replay-exports).
+
+With no key, verification requires digits 00 and the actual
+Basis. No delivery is needed. With one key, require 22,
+both H with A and the actual Basis. There are 18 passes
+without a key and two with one. Classify the other cases
+by the first applicable difference in this list, independent
+of how a witness orders its work.
+
+| Difference | Cases |
+|---|---:|
+| No key but a nonempty list | 432 |
+| One key but a missing entry or false flag | 432 |
+| Missing H or A | 48 |
+| Wrong o | 20 |
+| Wrong slot order alone | 20 |
+
+Concatenate each column without framing. Take all reports
+once before varying the deliveries. For the passing columns
+repeat the items once per passing delivery choice. Use 01
+for verified and 00 for unverified in the decision string.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| All invocations | 15390 | `b20127b858094f7690529ad07f3a420c14df559cf64fe617b565467e6bb04e70` |
+| All evaluations | 111948 | `f674c0eee1277587e2a76e11c43ce600218fc6d749fc8fae207e107bc369ee09` |
+| All Basis items | 52866 | `81ae1a092881ea6d31544e311c9c6f9560720154b6e140bd856a1a3792322cf9` |
+| All Replays | 10584 | `bc2c3074dd2be752a65a6e6fc29362e11ff6ee0f4a664265ffa250f0514229d1` |
+| Passing invocations | 2570 | `59ec20b099d409b8e32832dd70e76436a6067142fe3a45d42f92e63a47b78992` |
+| Passing evaluations | 4138 | `7adbce8e39aa083f60d755d7614f03953a35e82bef02b21ed6d96c8ec39e16e6` |
+| Passing Basis items | 3894 | `90eb0d98d719ce064fb768608a263e72682da0aced3837e96a598ec5d063dbe0` |
+| Passing Replays | 1960 | `803add6b63fceee1976f83b04c7e342cac6b5bc00a6aa8bf981d859e5d165e4a` |
+| Decisions | 972 | `4248068ccca615ec598214af84c3e6da94d18275f16d1cca451aeb59ab5dbcdf` |
+
+For a check on transcription, use (z, aa) and no key.
+The following reports differ only in what the evaluation
+lists and the corresponding addresses. Their results and
+their entire Basis agree. Only the first verifies.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Invocation | 125 | `057969695a3b102618620ecdf6cedb611ae5ce2cbb0f88f7b90ca7051e2f3c89` |
+| Basis | 121 | `f81692f32c92b495f1d6306a3e32617825001d20044715199b07e43d9e415845` |
+| 00 evaluation | 87 | `c1fd97a110c03182e161edc84ce0ab5aca2d5886efe5937eb54ce7686497ef99` |
+| 00 Replay | 98 | `dfc4bbea38c1819b9cd22300f1f35ce4af3ba728e2a0c5270f102e202d0cbfc2` |
+| 22 evaluation | 1286 | `85d1c9d8156b9f88485a21052c04a29f907eeee416621a0b02b314705e229cca` |
+| 22 Replay | 98 | `f8bd37c751e6b013b3315a2690edaa1f69c45066e8fb0ed121f5d4508d9b4c5c` |
+
+Finally start from §9’s four-proof case with (z, aa).
+In the invocation and the recipient’s own argument flip
+just the low bit of the last octet of the key’s Ref, from
+55 to 54 in hex. Update the invocation address in the
+evaluation and its address in Replay. Leave the original
+requests, proofs and Basis intact. The recipient can
+authenticate both listed answers. Neither question matches
+the new demand, so neither response can serve it.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Invocation | 160 | `84a4ad04e0871a05a69caf87b7458cb64a17e1c181d6c3b9bf8a74ab3d6079c0` |
+| Evaluation | 1286 | `526754ba1477b86041fa267f8b415f8015f1494e657fb3647abbfe149189c5ea` |
+| Replay | 98 | `08525e40ab5c82918eaff958fc9426bfb1c44b0af4939a0d879da36588d6eae6` |
+
+## 18. Can both answers be right?
+
+Use R with one key and s = (z, aa) as in §17. This time
+accept **K alone** at each name. Keep z exactly as in §2
+apart from the name. Its trust is (54,07) in hex, revision
+01. Use O, C, Y and X, H and A. For aa use trust (54,08).
+Take revision 01, then 02. In each case aa reports
+[the empty answer E](typed-bytes.md#3-the-body-index),
+130 octets. No row body supports E.
+
+For aa form q with that revision. K issues a receipt
+for q with qualification 2 and the digest of E. J observes
+just that receipt for K under token h'0a'. Use their
+deterministic author proofs as in §2. The recipient fixes
+these pins independently under the two trust choices.
+Include the two triples in their respective entries, both
+strict, and all four proofs in wire order. The Basis
+records K speaking at both names, qualification 2, E at
+aa and H at z. The claimed o is the singleton at both
+revisions.
+
+Both sets of signatures check. Each response checks
+individually. Both claims have the same invocation and
+Basis. **Only revision 02 at aa verifies.** At 01 the
+two components are aliases for the row test of
+[04 §4](../../spec/alg2/04-coverage.md#consistency-and-refusal).
+The body at z implies the Header missing from aa. A fresh
+read with those inputs refuses `incomplete` at instructions[0].
+At 02 the snapshots differ. The completed miss at aa and
+the hit at z can coexist. Withholding E still prevents
+verification.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Invocation | 160 | `5028048c8f87ae23ab2258db72232d79ae4dc82a9c324307c3e83095fc710605` |
+| Basis | 665 | `eb0ae71fee3b14f005b4010c6f2e4d8413fef0ab098e6a09e22b7274cd5c0fdc` |
+| aa 01 q | 89 | `4e6767e0ea91b9af7d2432a95775035d1ea1ac1ab51c7ab62930bf0bc78fc57b` |
+| aa 01 receipt | 239 | `29dc7025fb74957fbf39f564aa37cb4e78d2c83db287900542ff1e9bb48125a4` |
+| aa 01 observation | 278 | `37ea8c5f4ac30f60f92c38763b75c7151d832689ff04a1b17a7729206bd232c9` |
+| aa 01 receipt proof | 167 | `e9b2f5fac590d69f32330da49c8ec6b3bac4d04aec47949c049d0750c9352d8b` |
+| aa 01 observation proof | 167 | `38afb7559b8e0b09e3eb528c9433ca612e5a03e222ff3d485e9e1792ba021cbe` |
+| aa 01 evaluation | 1080 | `63a6683dbd0b1e12a87fb65a1fba6d9d2f8ec5669b4d22e48aed75a291230bd9` |
+| aa 01 Replay | 98 | `4a15a0de37745d72a9f90a799dfdea5ac65bb7cd34f9f48835839652c64a8e1a` |
+| aa 02 q | 89 | `66b630bbb9710570c34a3585b0b0159bbf3af96e9c070eb4367861e4079bac3e` |
+| aa 02 receipt | 239 | `732f6814d937047aed809376f3006049a8190d1a7a16e7ea819aa47fa08ab026` |
+| aa 02 observation | 278 | `9115749d2b0dd4670d1e363b7b68c273d10ee27343792212ddc7715d56abe163` |
+| aa 02 receipt proof | 167 | `be83b2396d3a62534534c21a61d7494d953bf8813b725aded316d309b831d4c5` |
+| aa 02 observation proof | 167 | `fb4ba6d38132ce91a870ac4a539419c454cab0ae49e2156e1163909284b0f986` |
+| aa 02 evaluation | 1080 | `b05c6b885859b759b4019f00309fbf4addd7a7f107d2f5bbf6df811c2be2cee7` |
+| aa 02 Replay | 98 | `d5a38d667972c0f7661b1a6d8988cd1bb19ec6300467309b300b1572eda10f35` |
+
+## 19. What survives a change in disclosure?
+
+Use One at Withdraw from §11. Keep verdicts selected and
+support designated. Suppose the holder retained the entire
+record under independent permission even at a weaker
+requested level, as allowed by [15 §3](../../spec/alg2/15-replay.md#3-the-replay-observation).
+Change only the requested level in the invocation to each
+value below. Give the recipient the corresponding original
+choice and fresh permission to repeat it. Recompute the
+evaluation and Replay. The original 7,480-octet Basis is
+right for all four. All four verify. A recipient choosing
+another level fails the invocation comparison.
+
+Now empty just the support Set in the candidate pair.
+Keep its type and the whole answer pair. The resulting
+Basis occupies 7,339 octets at
+`d8fd168bf3dfeec97cefa085d4451e33037a885190a19e125aa36221c138ca86`.
+In the last row for each level, use that Basis address
+in Replay. None verifies, even at Answer. The original
+request controls disclosure. It cannot change the bytes
+a holder needs to reproduce.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| answer invocation | 461 | `737d8a9b2124cc5e26d67fe43c03dd44cdf6c262560aade6d847387f2cbac3ec` |
+| answer evaluation | 11856 | `d4c80e29f3ac897eb18fd84d8550184c45eda3eeb93acdb3a014601fc600eb9b` |
+| answer Replay | 98 | `991da519bb5d76af5c09b8dba4bf00da019aaa5b4b00bc42cbc2b9a8c2946949` |
+| answer Replay with empty support | 98 | `f7d4e70db5edff3367691cd110dc63b7ea76c954359a904514a0d9c43e21d03f` |
+| candidates invocation | 465 | `80adfc6a9be641b1ee23a3f1208f110925e7a88e9632809524b0064dd98ff2c9` |
+| candidates evaluation | 11856 | `ef05040ac9a27b4c1b40a94eff4dd20580d74e0f3855bb123d6f3c050530a2d1` |
+| candidates Replay | 98 | `9815eb64e66e19b1c26b7602abdca217f765d7cf7ec6215a338a197cda57b9d3` |
+| candidates Replay with empty support | 98 | `3c5147f5725724459c1e494c29cfa51443e7139d9d25a65ee92ff8ef62ea66c7` |
+| basis invocation | 460 | `ba51cd22b55760238252a343d4afc448358d917af59caa34186b66c87a64dcad` |
+| basis evaluation | 11856 | `aba35241ed15e782671931262149dabd5b6abfca8863432d59cd2fd76836c157` |
+| basis Replay | 98 | `217281b611f89224bbabeb08a4816b7101968e86e6dd38648fb3326bcc38ba15` |
+| basis Replay with empty support | 98 | `348e634cdd1a8ce6837a7f46b2e97c2c941fca46bcf53af310b96ee31e604780` |
+| replay invocation | 461 | `b8d1b6e7edc8b936e49c29302e7a00c622a76001afe8c3ad8f2d111ab266e05c` |
+| replay evaluation | 11856 | `983c7d2c339083616bbf5cca0985ceec2ca83e5697f81313bf1911ac7218e492` |
+| replay Replay | 98 | `ef1507419a79f2a1f65789a48a2ad4a4ca28f69626aade2810e4162bb8b3d126` |
+| replay Replay with empty support | 98 | `e49a63f0be679350fe3aa60c7414f700e59302946b965cac58cedc44835dceb6` |
+
+Return to the original Replay level. For each of entries
+4 and 12 separately, remove the entry and its two proofs
+using the original positions of §11. In a separate edit
+keep the entry and proofs and change just its strict flag
+to false. Keep the original Basis. In all four cases the
+recipient can establish every listed statement but cannot
+verify the run. Both names must supply their own strict
+answer at n. The same 114 octets answer both questions.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| 4 omit evaluation | 11336 | `d9aac618501c3ce00cc03ff31879fb9337609607329e40d93e2a4042afab1cfc` |
+| 4 omit Replay | 98 | `8019b63dfa42e7fa57c65658ffaf96c4b4b4e710e19633fd2b93141582a3c81d` |
+| 4 false evaluation | 11856 | `fc8aee5d754686d9f257b8299f8d9124a1065de615fa8474cc5e17e5689bbac9` |
+| 4 false Replay | 98 | `61914079a3fdaa97c91dfcb8c3cc54bf77142a418938bf405665e80910c70893` |
+| 12 omit evaluation | 11336 | `65996b7ea78b7e3bec3728f30404c282f0f56ae158bdd7693d9b7c8662904526` |
+| 12 omit Replay | 98 | `1e47c4b102fd74ffa986b31bb57d717a5aa001677ae0e95b34b36ae888b847b4` |
+| 12 false evaluation | 11856 | `829858264230a8d6d2e995abcf34e09108dd6304e5c865d9e9803b3465d72bbd` |
+| 12 false Replay | 98 | `c3f6e18e66bb10c6850b28d9a92466ad38dc130b414173a856605e9def46bbbe` |
+
+With the original items omit each of the 21 responses
+in turn, including each of the eight empty ones. Then
+restore the responses and withhold each distinct supporting
+body in turn at that request alone. Count a body again at
+a different request. There are 15 such pairs of request
+and body. All 36 checks fail with these holdings. In
+particular the caller can withhold a witness even if
+another question has a copy.
+
+Why 15 when §11 has 16 rows? At position 19 the two
+Pointers both come from member 50. Supply its 218 octets
+twice there, then just once. Both deliveries verify and
+give identical items. Withhold both copies at 19 while
+keeping the same body at 18 and 20. The receiver lacks
+support for both Pointers at 19.
+
+The second archive proof in §16 gives a different Replay
+that verifies with both proofs. The removal in §16 fails.
+The changed indexed proof in §5 also fails. Supplying the
+original committed rows reconstructs a different Basis.
+Supplying the altered proof row instead breaks the
+commitment. No edit to a reported result can repair a
+missing observation. Withhold just member 21 and distinguish
+the unverified report from the [fresh refusal at instruction
+24](handoff.md#5-try-to-get-the-wrong-answer).
