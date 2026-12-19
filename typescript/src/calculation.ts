@@ -17,9 +17,9 @@
 // Correlate (docs/alg2/3-49-program-correlate.md). Its operand is bound and charged as an exists
 // operand is, in the same appearance order. A correlate site, like a pointer site, gives each pair
 // its one pointers(n) read in S, even under an empty operand. The site evaluates E on every union
-// row i of that read; after its first E in the correction it builds the site's index once (F on
-// every operand row) and shares it with every later pair of that correction alone; with no E it does
-// no key work. Every j of the equal group is tested for every i, after a hit too.
+// row i of that read. The first eligible judgment builds the index once, after the first E or
+// immediately for an empty source. F runs on every operand row. Later pairs in this correction
+// share the index. With no eligible judgment there is no key work. Every i tests the entire group.
 // calculationCorrelate gives the operand link and Value, the pair's source read, every hit (i, j)
 // and the union rows with a hit; calculationCorrelatePointer row i's typed key E (kept on a miss),
 // complete group and hits; calculationCorrelateRow any operand row with its key F. calculationSourceRow

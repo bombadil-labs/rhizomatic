@@ -6,9 +6,9 @@
 //
 // 1. Two calls of one correction with different grants. judge runs Accord's rule in its own slot v.
 //    one passes echo's right port (all seven grants) with v = (L,R): §22 under uses, survivors {f}.
-//    two passes some = grants 0–5 with v narrowed to R alone (a restricted slot). R holds a, b and d:
-//    the pairs are a → f and b → f alone (no store in v holds c). a's four rows, one copy each, hit
-//    grants 3 and 4: suppress; b → f has no hit: dispute. a stands, so f falls: survivors {}.
+//    two omits grant 3 and narrows v to R alone. R holds a, b and d.
+//    Only b → f and a → f remain. Grant 4 moves to row 3 and still authorizes both uses pointers
+//    at a → f. A stale index would give four hits instead of two even though f falls either way.
 //    An earlier ordinary read of pointers(a) in u, and the parent's own correction, come first, so the
 //    later source reads of a reuse their table entries at nonzero global use numbers.
 // 2. Equal siblings. own's test 0 correlates over echo.right and test 1 over echo.left: one Value
@@ -116,7 +116,8 @@ const TWICE = program({
     decl.out("one", I_T, opd("one", "survivors")), decl.out("two", I_T, opd("two", "survivors")),
   ],
 });
-const TWICE_ARGS: [string, string][] = [...ARGS5(), ["some", grantsHex([0, 1, 2, 3, 4, 5])], ["keys", refsHex(a)]];
+const SOME = grantsHex([0, 1, 2, 4, 5, 6]);
+const TWICE_ARGS: [string, string][] = [...ARGS5(), ["some", SOME], ["keys", refsHex(a)]];
 const RESTRICT: Restriction[] = [[[4], 0, [[1]]]];
 const SELECT = ["seen", "own", "one", "two"];
 
@@ -153,15 +154,15 @@ describe("private control 1 and 2: two calls with different grants, a restricted
     assert.deepEqual([oneOp.link, twoOp.link], [{ kind: "parameter", parameter: 2 }, { kind: "parameter", parameter: 2 }]);
     assert.equal(oneOp.value, runInstance(run, one.child).arguments[2]);
     assert.equal(twoOp.value, runInstance(run, two.child).arguments[2]);
-    assert.equal(enc(twoOp.value!), standaloneOf(grantsHex([0, 1, 2, 3, 4, 5])));
+    assert.equal(enc(twoOp.value!), standaloneOf(SOME));
     const k2 = runCorrection(run, two.child, 0);
     assert.ok(k2.executed);
     assert.equal(inspectCorrection(k2.correction).pairs, 2);
-    // two's two pairs, identified by their hits: a → f with (0,3), (0,4), (1,3), (1,4); b → f with none.
+    // In decision order the dispute b → f precedes the suppression a → f.
     const sites = [0, 1].map((row) => judgmentCorrelate(correctionJudgment(k2.correction, row)!, 0, 0)!);
-    const byHits = sites.map((s) => s.combinations);
-    assert.ok(byHits.some((h) => JSON.stringify(h) === JSON.stringify([[0, 3], [0, 4], [1, 3], [1, 4]])));
-    assert.ok(byHits.some((h) => h.length === 0));
+    assert.deepEqual(sites.map((s) => s.combinations), [[], [[0, 3], [1, 3]]]);
+    const first = judgmentOf(run, one.child, 0, decisionRows(m)[0]!);
+    assert.deepEqual(judgmentCorrelate(first, 0, 0)!.combinations, [[0, 3], [0, 4], [1, 3], [1, 4]]);
   });
 
   test("Replay and the calculated Basis trace both judge instances, the restricted slot and the reused source entries", () => {
@@ -181,13 +182,11 @@ describe("private control 1 and 2: two calls with different grants, a restricted
       assert.deepEqual(calculationCorrelate(calc, 0, e, 1, 0)!.combinations, p.combinations, "own's test 1 after a winner");
     });
     // two: the a → f site reads R's pointers(a) alone; each hit has one copy, at slot position 0 of v, table column 1.
-    let found = false;
+    // In R alone, incoming quotes at f encounters b before a.
     for (let e = 0; e < 2; e += 1) {
       const site = calculationCorrelate(calc, 2, e, 0, 0)!;
-      assert.equal(hex(unhexRows(site.rows)), hex(unhexRows(valueOf(grantsHex([0, 1, 2, 3, 4, 5])))));
-      if (site.combinations.length === 0) continue;
-      found = true;
-      assert.deepEqual(site.combinations, [[0, 3], [0, 4], [1, 3], [1, 4]]);
+      assert.equal(enc(site.rows), standaloneOf(SOME));
+      assert.deepEqual(site.combinations, e === 0 ? [] : [[0, 3], [1, 3]]);
       for (const [i] of site.combinations) {
         const copies = calculationSourceRow(calc, 2, site.read, i).contributors;
         assert.equal(copies.length, 1);
@@ -195,7 +194,6 @@ describe("private control 1 and 2: two calls with different grants, a restricted
         assert.deepEqual([use.member, use.component], [0, 1]);
       }
     }
-    assert.ok(found);
     // The ordinary read of pointers(a) came first: its two uses are 0 and 1. Every later source use of
     // pointers(a) answers from the same table entries at a nonzero global use number.
     const headEntries = [0, 1].map((u) => calculationUse(calc, u).entry);
@@ -210,7 +208,6 @@ describe("private control 1 and 2: two calls with different grants, a restricted
     }
   });
 });
-const unhexRows = (v: Value) => encodeValue(v).bytes;
 
 // ---------------------------------------------------------------------------------------------
 // 3. An ignored pair

@@ -7550,8 +7550,8 @@ const IN_ROW_KEY = 3;
  * Read one appearance of rule syntax into a snapshot (docs/alg2/3-32-endpoints.md, items 2 and 5,
  * and docs/alg2/3-37-earlier-rows.md, items 2 and 3). The same level, cycle, occurrence and arity
  * checks as typing, in the same order per node. Each index is read once, the relation operand of
- * exists and correlate included. A deferred expression or an earlier-instruction operand stops with
- * Unimplemented before typing, since it could hide a selection. Records an explicit endpoint
+ * exists and correlate included. A deferred expression stops with Unimplemented before typing.
+ * Only the program path resolves earlier instruction operands. Records an explicit endpoint
  * selection on the pair: field(row, name) in a test or in an exists key E,
  * field(field(row, "pair"), name) inside any predicate or correlate key E, and none in a key F.
  */
@@ -7848,8 +7848,8 @@ function siteKind(p: RulePlan, test: number, site: number): SiteKind {
 /** What a checked plan shows of one exists or correlate site. Fresh on every call. */
 export interface ExistsSiteFields {
   /** The declared relation G by name, and its position among the declarations in name order. A
-   * program rule's exists operand (docs/alg2/3-48-program-grants.md) is no declaration: the empty
-   * name and position -1; ruleOperand gives its appearance. */
+   * program operand has the empty name and position -1. Its appearance is available through
+   * ruleOperand for exists or ruleCorrelateOperand for correlate. */
   readonly relation: string;
   readonly position: number;
   /** The common type of the keys E and F. */
@@ -7892,11 +7892,11 @@ export function ruleTest(plan: CheckedRule, test: number): { readonly dispositio
 interface Bound {
   readonly plan: RulePlan;
   readonly handle: CheckedRule;
-  /** The declarations' payloads in name order, then each exists operand's of a program rule. */
+  /** The declarations' payloads in name order, then the payloads of the program's relation operands. */
   readonly params: readonly P[];
   /** The caller's immutable Values in declaration (name) order. */
   readonly values: readonly Value[];
-  /** A program rule's exists operands in appearance order, borrowed; empty otherwise. */
+  /** A program rule's relation operands in appearance order, borrowed; empty otherwise. */
   readonly relations: readonly Value[];
 }
 
@@ -7936,7 +7936,7 @@ export function bindRule(plan: CheckedRule, bindings: readonly Binding[], meter:
   if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
   const xm = RuleWork.expressionMeter(meter);
   const refused = { ok: false, reason: "invalid-binding" } as const;
-  // A program rule's exists operands have no name: only bindProgramRule supplies them.
+  // A program rule's relation operands have no name: only bindProgramRule supplies them.
   if (p.operands.length > 0) return refused;
   const supplied = readBindings(bindings, p.decls);
   if (supplied === undefined) return refused;
@@ -7948,7 +7948,7 @@ export function bindRule(plan: CheckedRule, bindings: readonly Binding[], meter:
 
 /**
  * Binds a program rule (docs/alg2/3-48-program-grants.md, "Follow demand in both directions"): its
- * value parameters by name as bindRule binds them, then the actual Value of each exists operand in
+ * value parameters by name as bindRule binds them, then the actual Value of each exists or correlate operand in
  * appearance order, each borrowed and checked once against its checked Set type. A missing, extra
  * or mistyped relation gives invalid-binding. No relation is copied and nothing executes.
  */
@@ -7976,7 +7976,7 @@ export function bindProgramRule(
   };
 }
 
-/** Each supplied exists operand of a program rule, read once and checked against its Set type. */
+/** Each supplied relation operand of a program rule, read once and checked against its Set type. */
 function relationPayloads(
   vm: ValueWork, p: RulePlan, relations: readonly unknown[],
 ): { readonly values: readonly Value[]; readonly payloads: readonly P[] } | undefined {
@@ -7994,13 +7994,13 @@ function relationPayloads(
   return { values: Object.freeze(values), payloads: Object.freeze(payloads) };
 }
 
-/** The bound Value of a site's relation: a declaration, or a program rule's exists operand. */
+/** The bound Value of a site's relation: a declaration, or a program rule's relation operand. */
 function boundRelation(b: Bound, relation: number): Value {
   const n = b.plan.decls.names.length;
   return relation < n ? b.values[relation]! : b.relations[relation - n]!;
 }
 
-/** The declared name and row type of a site's relation. A program rule's exists operand has the
+/** The declared name and row type of a site's relation. A program rule's relation operand has the
  * empty name, which no declaration can carry, and position -1. */
 function siteRelation(p: RulePlan, relation: number): { readonly name: string; readonly position: number; readonly row: Ty } {
   const n = p.decls.names.length;
@@ -8361,7 +8361,7 @@ function readGroup(
 /**
  * The tests of one judgment under the caller's allowances. Each environment borrows the entry's
  * and the pair's checked payloads. Only actual hits are stored. A later instruction can pass its
- * own shared budget here, and its session, whose exists indexes outlive this judgment.
+ * own shared budget here, and its session, whose relation indexes outlive this judgment.
  */
 function judge(
   plan: RulePlan,
@@ -8956,7 +8956,7 @@ export function startRule(rule: unknown, limits: unknown = RULE_LIMITS) {
   refusePointers(bound);
   const handle = rule as BoundRule;
   const budget = ruleBudget(limits);
-  // One session per call: each exists index is built once and shared by every pair and visit.
+  // One session per call: each site's relation index is built once and shared by every pair and visit.
   const session = newSession(bound.plan);
   return Object.freeze({
     rule: handle,
@@ -9398,7 +9398,7 @@ export function requireBoundRule(rule: unknown): void {
 /**
  * One allowance of executed rule steps, comparison components and arithmetic units shared by every
  * correction of one run of supplied reads and corrections (docs/alg2/3-45-shared-evidence.md). Each
- * correction still starts its own rule session, exists indexes and grouping. Fresh for each run;
+ * correction still starts its own rule session, relation indexes and grouping. Fresh for each run;
  * only tests lower the limits, which can never be raised.
  */
 export function startSharedRules(limits: unknown = RULE_LIMITS) {
@@ -9408,7 +9408,7 @@ export function startSharedRules(limits: unknown = RULE_LIMITS) {
 
 function endpointSession(bound: Bound, handle: BoundRule, budget: RunBudget) {
   const shape = bound.plan.shape;
-  // One session per call: each exists index is built once and shared by every pair and visit.
+  // One session per call: each site's relation index is built once and shared by every pair and visit.
   const session = newSession(bound.plan);
   return Object.freeze({
     rule: handle,
@@ -9627,8 +9627,8 @@ export interface CalculationVisitHooks {
   fields(index: number, source: Uint8Array): readonly (Value | null)[];
   /**
    * Called once per pair in encounter order, after its assembly and size check and before its
-   * judgment, only for a rule with a pointer site (docs/alg2/4-15-source-pointers.md): the rows of
-   * the caller's one pointers(source) read, from projectCalculationSource.
+   * judgment, for a rule with a pointer or correlate site. Returns the rows of the caller's
+   * one pointers(source) read, from projectCalculationSource.
    */
   source(index: number, source: Uint8Array): CalculationSource;
   /** Called after each judgment, in encounter order, before the next pair is judged. */
@@ -9654,7 +9654,7 @@ const refIndexKey = (ref: Uint8Array): string => Buffer.from(ref.buffer, ref.byt
  * for a binding that fails those checks and never a BoundRule. `visit` groups the responses of one
  * target, then takes each pair in encounter order: its selected fields from the caller (a rule with
  * endpoint fields), its resolved pair of the plan's exact type within the caller's node limit, the
- * rows of its source read from the caller (a rule with a pointer site), and its judgment under the
+ * rows of its source read from the caller (a pointer or correlate site), and its judgment under the
  * bound rule on the shared allowance.
  */
 function calculationRules(program: ProgramOccurrences, limits: RuleLimits) {
@@ -9686,7 +9686,7 @@ function calculationRules(program: ProgramOccurrences, limits: RuleLimits) {
       const own = relationPayloads(ExpressionWork.valueMeter(xm), p, relations);
       if (own === undefined) return null;
       const params: readonly P[] = own.payloads.length === 0 ? placed : Object.freeze([...placed, ...own.payloads]);
-      // One fresh session per bound correction instance: each exists index is built on the site's
+      // One fresh session per bound correction instance: each site's relation index is built on the site's
       // first visit and shared by every later pair of this correction alone.
       const session = newSession(p);
       return Object.freeze({

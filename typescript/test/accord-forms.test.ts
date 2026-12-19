@@ -86,6 +86,10 @@ describe("shapes, operands and nesting", () => {
     const B_ROW_E = X.some(X.field(rowField("key"), "ref"));
     assert.equal(both(withTest(CORRELATE(opd("earlier", "rows"), EXTRACT_E, B_ROW_E, TRUE), { before: [decl.ins("earlier", ar(tx("read"), tx("u"), tx("body"), opd("D")))] })), "ok");
     assert.equal(both(withTest(ACCORD_FORM({ predicate: ACCORD_FORM() }))), at(0));
+    // Syntax rejects the nested form before opening its arguments. A later typing
+    // check alone would let the deferred prefix inside it stop the program first.
+    const deferred = X.bin("prefix", X.literal("02", tx("a")), X.literal("02", tx("b")));
+    assert.equal(both(withTest(ACCORD_FORM({ predicate: ACCORD_FORM({ predicate: deferred }) }))), at(0));
     // Nested inside E or F: invalid too.
     assert.equal(both(withTest(ACCORD_FORM({ E: ar(tx("if"), ACCORD_FORM(), EXTRACT_E, EXTRACT_E) }))), at(0));
     assert.equal(both(withTest(ACCORD_FORM({ F: ar(tx("if"), NESTED, SOME_F, SOME_F) }))), at(0));
