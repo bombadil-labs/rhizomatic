@@ -358,9 +358,10 @@ describe("checking collect in a program", () => {
     assert.equal(refusal(r), `invalid-program ${at(["imports", 0], ["instructions", 0])}`);
   });
 
-  test("deferred controls: sum, mean, list and first stop before their operands, after an earlier fault, around collect", () => {
+  test("deferred controls: sum and mean stop before their operands, after an earlier fault, around collect", () => {
     const one = (reducers: readonly S[]) => prog({ params: PARAMS, ins: [["s", SUMM(reducers)]], outs: [["k", set(K_ROW), opd("K")]] });
-    for (const tag of ["sum", "mean", "list", "first"]) {
+    // list and first run from slice 3.50 (docs/alg2/3-50-ordered-choices.md): test/ordered-forms.test.ts.
+    for (const tag of ["sum", "mean"]) {
       assert.throws(() => checkProgram(unhex(one([FINDINGS, ["n", [tag, field(row, "finding")]]]))), Unimplemented, tag);
       // Before its own operands: a wrong arity and a bad term still stop locally.
       assert.throws(() => checkProgram(unhex(one([["n", [tag]]]))), Unimplemented, tag);

@@ -1044,10 +1044,12 @@ function checkTree(
 
   /**
    * ["summarize", K, A, E, reducers] (docs/alg2/3-44-threshold.md): exact arity, then K and A in
-   * order, then the shared summary check with K and A declared privately. A program runs count and
-   * collect (docs/alg2/3-47-two-tools.md) and stops at any other known reducer tag. The plan keeps
-   * the reducer names and tags in declaration order and the octets of E at path [3], then of each
-   * collect's V at [4, i, 1, 1] for reducer ordinal i; a count has no term.
+   * order, then the shared summary check with K and A declared privately. A program runs count,
+   * collect (docs/alg2/3-47-two-tools.md), list and first (docs/alg2/3-50-ordered-choices.md) and
+   * stops at sum or mean. The plan keeps the reducer names, tags and order directions in
+   * declaration order and the octets of E at path [3], then for each reducer i in declaration order
+   * the collect or list V at [4, i, 1, 1] and each written order term j at [4, i, 1, k, j, 0], k = 2
+   * for list and 1 for first, repeats kept. A count has no term and no order term is implicit.
    */
   function checkSummaryItem(op: unknown[], name: string, site: Site): Instruction {
     if (op.length !== 5) throw new Fault(site);
@@ -1059,16 +1061,27 @@ function checkTree(
     const used = summaryParameters(result.summary, xm);
     ProgramWork.references(meter, used.length);
     const positions = used.map((n) => parameterIndex.get(n)!).sort((x, y) => x - y);
-    // A checked expression is an array: E's span, then each collect term's in reducer order. Count
-    // reducers carry no expression. The entries were read and checked, so each is an array.
+    // A checked expression is an array: E's span, then each collect or list V and each order term in
+    // reducer order. Count reducers carry no expression. The entries were read and checked, so each
+    // is an array, as is each order and each of its pairs.
     const span = spans.get(op[3] as object)!;
     const tags = result.summary.reducerTags();
     const expressions: ExpressionSpan[] = [Object.freeze({ path: Object.freeze([3]), start: span[0], end: span[1] })];
     const entries = op[4] as unknown[][];
     for (let i = 0; i < tags.length; i += 1) {
-      if (tags[i] !== "collect") continue;
-      const v = spans.get((entries[i]![1] as unknown[])[1] as object)!;
-      expressions.push(Object.freeze({ path: Object.freeze([4, i, 1, 1]), start: v[0], end: v[1] }));
+      const tag = tags[i];
+      const reducer = entries[i]![1] as unknown[];
+      if (tag === "collect" || tag === "list") {
+        const v = spans.get(reducer[1] as object)!;
+        expressions.push(Object.freeze({ path: Object.freeze([4, i, 1, 1]), start: v[0], end: v[1] }));
+      }
+      if (tag !== "list" && tag !== "first") continue;
+      const k = tag === "list" ? 2 : 1;
+      const order = reducer[k] as unknown[][];
+      for (let j = 0; j < order.length; j += 1) {
+        const e = spans.get(order[j]![0] as object)!;
+        expressions.push(Object.freeze({ path: Object.freeze([4, i, 1, k, j, 0]), start: e[0], end: e[1] }));
+      }
     }
     return Object.freeze({
       ...base(name, "summarize"), operands: Object.freeze(links), parameters: Object.freeze(positions),
@@ -3253,8 +3266,11 @@ export interface InstructionFields {
   readonly call: CallFieldsView | null;
   /** A summarize's reducer names in declaration order, apart from the result's field order; otherwise null. */
   readonly reducers: string[] | null;
-  /** A summarize's reducer tags (count or collect) in the same declaration order; otherwise null. */
+  /** A summarize's reducer tags (count, collect, list or first) in the same declaration order; otherwise null. */
   readonly reducerTags: string[] | null;
+  /** A summarize's written order directions per reducer in the same declaration order, null for a
+   * reducer with no order, an empty array for an empty order; otherwise null. */
+  readonly reducerDirections: (string[] | null)[] | null;
   /**
    * A correct instruction (docs/alg2/3-46-handoff.md): the checked rule (immutable, reusable across
    * bindings), the local slot ordinals and names of S, H and P, and the three ports with their exact
@@ -3289,6 +3305,7 @@ export function programInstruction(plan: Plan, instruction: number): Instruction
     checked: ins.checked,
     reducers: ins.reducers === null ? null : ins.reducers.slice(),
     reducerTags: ins.reducerTags === null ? null : ins.reducerTags.slice(),
+    reducerDirections: ins.checkedSummary === null ? null : ins.checkedSummary.reducerDirections(),
     correct: ins.correct === null ? null : {
       rule: ins.correct.rule,
       slots: { S: ins.correct.S, H: ins.correct.H, P: ins.correct.P },

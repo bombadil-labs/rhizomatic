@@ -688,16 +688,17 @@ describe("static refusals (brief, evidence 2; relations.md §8)", () => {
     }
   });
 
-  test("list, first, earlier-instruction operands, deferred forms and other tags are Unimplemented", () => {
+  test("earlier-instruction operands, deferred forms and other tags are Unimplemented", () => {
+    // Slice 3.50 implements list and first (docs/alg2/3-50-ordered-choices.md): both check.
     for (const [tag, reducer] of [["list", ["list", BY_ITEM, []]], ["first", ["first", []]]] as const) {
-      assert.throws(() => checkSummary(item(BY_ITEM, [["n", reducer]]), ITEM_DECLS), Unimplemented, tag);
+      assert.ok(checkSummary(item(BY_ITEM, [["n", reducer]]), ITEM_DECLS).ok, tag);
     }
     // Slice 3.14 implements sum and mean (docs/alg2/3-14-means.md): a Text operand is a type fault.
     for (const tag of ["sum", "mean"]) invalidProgram(item(BY_ITEM, [["n", [tag, BY_ITEM]]]), ITEM_DECLS, tag);
     // Slice 3.15 implements collect (docs/alg2/3-15-collect.md): a Text operand checks.
     assert.ok(checkSummary(item(BY_ITEM, [["n", ["collect", BY_ITEM]]]), ITEM_DECLS).ok);
-    // The first Unimplemented reducer read decides, even before a later repeated name.
-    assert.throws(() => checkSummary(item(BY_ITEM, [["n", ["list", BY_ITEM, []]], ["m", COUNT], ["m", COUNT]]), ITEM_DECLS), Unimplemented);
+    // A repeated name after a list is a fault, found after every entry is read.
+    invalidProgram(item(BY_ITEM, [["n", ["list", BY_ITEM, []]], ["m", COUNT], ["m", COUNT]]), ITEM_DECLS);
     assert.throws(() => checkSummary(["summarize", ["domain", "rows"], ["A"], BY_ITEM, []], ITEM_DECLS), Unimplemented);
     assert.throws(() => checkSummary(["summarize", ["K"], ["acts", "rows"], BY_ITEM, []], ITEM_DECLS), Unimplemented);
     // Slice 3.13 implements add (docs/alg2/3-13-sensors.md): a Number key for a Text domain is now

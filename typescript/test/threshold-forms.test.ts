@@ -795,8 +795,9 @@ describe("static faults at the declaration, even under an unused label", () => {
     assert.equal(check(withIns(SUM([]), ["o", set(KEY_TEXT), opd("x", "rows")])), "ok");
   });
   test("deferred reducers stop locally before their operands and before the name checks", () => {
-    // collect runs in a program from slice 3.47 (docs/alg2/3-47-two-tools.md); test/connect-forms.test.ts checks it.
-    for (const tag of ["list", "first", "sum", "mean"]) {
+    // collect runs in a program from slice 3.47 (docs/alg2/3-47-two-tools.md), list and first from 3.50
+    // (docs/alg2/3-50-ordered-choices.md); test/connect-forms.test.ts and test/ordered-forms.test.ts check them.
+    for (const tag of ["sum", "mean"]) {
       assert.throws(() => checkProgram(unhex(withIns(SUM([["n", [tag, field(row, "k")]]])))), Unimplemented, tag);
       // Even with a wrong arity, and even when its name repeats an earlier one.
       assert.throws(() => checkProgram(unhex(withIns(SUM([["n", [tag]]])))), Unimplemented, tag);

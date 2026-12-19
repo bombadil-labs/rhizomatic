@@ -5444,26 +5444,34 @@ function runProgramValues(
 }
 
 // ---------------------------------------------------------------------------------------------
-// Count, sum, mean and collect over requested groups (spec/alg2/07-relations.md §§1, 4 and 6,
-// docs/alg2/3-11-count.md, docs/alg2/3-14-means.md and docs/alg2/3-15-collect.md).
+// Count, sum, mean, collect, list and first over requested groups (spec/alg2/07-relations.md §§1, 4
+// and 6, docs/alg2/3-11-count.md, 3-14-means.md, 3-15-collect.md and 3-50-ordered-choices.md).
 //
 // K supplies the requested keys. Only A supplies the current row for the grouping expression
 // and reducer operands. The run retains the checked item, bindings, K, A and the result.
 // After ordering the result by whole row, each row still points back to its request in K
 // and the complete group of positions in A, including an empty group. For each collect field
 // of a nonempty request it also retains, per distinct element in Set order, the ascending
-// positions in A of every group row whose term produced that element (07 §6, 10 §2).
+// positions in A of every group row whose term produced that element (07 §6, 10 §2). For each list
+// or first field of a nonempty request with a written order it retains the ordered A positions; an
+// empty order already has the group's own order, ascending A position, which is whole-row order.
 
 const checkedSummary = Symbol("checked summary");
 
-/** The other reducer tags of 11 §3. Their checks are outside this slice. */
-const OTHER_REDUCERS = ["list", "first"] as const;
-/** The known reducer tags a program stops on (docs/alg2/3-44-threshold.md). A program runs count and,
- * from docs/alg2/3-47-two-tools.md, collect. */
-const PROGRAM_DEFERRED_REDUCERS = ["list", "first", "sum", "mean"] as const;
+/** The known reducer tags a program stops on (docs/alg2/3-44-threshold.md). A program runs count,
+ * collect (docs/alg2/3-47-two-tools.md), list and first (docs/alg2/3-50-ordered-choices.md). */
+const PROGRAM_DEFERRED_REDUCERS = ["sum", "mean"] as const;
 
 /** The reducer tags a summary checks and runs. */
-export type ReducerTag = "count" | "sum" | "mean" | "collect";
+export type ReducerTag = "count" | "sum" | "mean" | "collect" | "list" | "first";
+/** The direction of one written order term (11 §3). */
+export type OrderDirection = "asc" | "desc";
+
+/** One checked order term: its expression on A's row and its direction. */
+interface OrderTerm {
+  readonly node: Node;
+  readonly desc: boolean;
+}
 
 interface Summ {
   readonly decls: Declarations;
@@ -5478,9 +5486,16 @@ interface Summ {
   readonly reducers: readonly string[];
   /** Reducer tags in declaration order. */
   readonly tags: readonly ReducerTag[];
-  /** The checked V of each sum, mean or collect in declaration order, A's row current. Undefined
-   * for count. */
+  /** The checked V of each sum, mean, collect or list in declaration order, A's row current.
+   * Undefined for count and first. */
   readonly terms: readonly (Node | undefined)[];
+  /** The written order of each list or first in declaration order, possibly empty. Undefined for
+   * the other reducers. */
+  readonly orders: readonly (readonly OrderTerm[] | undefined)[];
+  /** The number o of list and first reducers. */
+  readonly ordered: number;
+  /** For each reducer in declaration order, its position among the list and first reducers, or -1. */
+  readonly orderOrdinals: readonly number[];
   /** The payload position in the result row of each reducer in declaration order. */
   readonly slots: readonly number[];
   /** The number q of sum and mean reducers. */
@@ -5491,8 +5506,9 @@ interface Summ {
   readonly ordinals: readonly number[];
   /** The payload position of key in the result row: the number of reducer names before "key". */
   readonly keyAt: number;
-  /** Set of the result row: key T, a Number per count, an Option(Number) per sum or mean and a
-   * Set(U) per collect of a U, fields in name order. */
+  /** Set of the result row: key T, a Number per count, an Option(Number) per sum or mean, a Set(U)
+   * per collect of a U, a List(U) per list of a U and an Option(R) per first over rows of R, fields
+   * in name order. */
   readonly result: Ty;
 }
 let makeSummary: (summ: Summ) => CheckedSummary;
@@ -5542,6 +5558,21 @@ export interface SummaryStorage {
   readonly positions: number;
 }
 
+/** The retained order links and order work of the list and first fields of one summarize run
+ * (docs/alg2/3-50-ordered-choices.md, "Work and stops"). */
+export interface OrderStorage {
+  /** Descriptors: one per request per list or first reducer, m × o. */
+  readonly descriptors: number;
+  /** Ordered A positions retained: one per participating row per list or first field with a written
+   * nonempty order. An empty order retains none, since the group already has its order. */
+  readonly positions: number;
+  /** Group rows visited to evaluate a list value or written order terms, once per row and field. */
+  readonly rowVisits: number;
+  /** Comparisons of decorated rows across all ordered fields of the run: at most g⌈log₂ g⌉ for each
+   * nonempty written order over a group of g rows, none for an empty order or a singleton. */
+  readonly comparisons: number;
+}
+
 /** One checked summarize item with its declarations. Immutable and reusable across runs. */
 export class CheckedSummary {
   readonly #summ: Summ;
@@ -5568,10 +5599,16 @@ export class CheckedSummary {
   reducers(): string[] { return [...this.#summ.reducers]; }
   /** The reducer tags in declaration order, in a fresh array: one per name of reducers(). */
   reducerTags(): ReducerTag[] { return [...this.#summ.tags]; }
+  /** The written directions of each list or first in declaration order, null for another reducer,
+   * in fresh arrays. No implicit term appears: an empty order gives an empty array. */
+  reducerDirections(): (OrderDirection[] | null)[] {
+    return this.#summ.orders.map((o) => (o === undefined ? null : o.map((t): OrderDirection => (t.desc ? "desc" : "asc"))));
+  }
 }
 
 /** A fresh copy of the inferred result type: Set of key T, a Number per count, an Option(Number)
- * per sum or mean and a Set(U) per collect of a U, fields in name order. */
+ * per sum or mean, a Set(U) per collect and a List(U) per list of a U, and an Option(R) per first
+ * over rows of R, fields in name order. */
 export function summaryType(summary: CheckedSummary): ValueType {
   return showType(openSummary(summary).result);
 }
@@ -5594,11 +5631,14 @@ export function summaryType(summary: CheckedSummary): ValueType {
  * reserved with the others is the Set, and once V is checked the full type of U is added, per
  * appearance, and the result type checked against MAX_NODES and MAX_TYPE_LEVELS, including the
  * outer Set and record, before the next entry is read (docs/alg2/3-15-collect.md, "Check one
- * summary"). The names are then sorted with a stable merge sort of charged Text comparisons, at
+ * summary"). `[name, ["list", V, order]]` and `[name, ["first", order]]` reserve the List or Option
+ * the same way: list checks V after its arity, then the full type of U, or for first of A's row R,
+ * is added per appearance and both limits checked before the order, an array of [E, "asc" or
+ * "desc"] pairs, is read (docs/alg2/3-50-ordered-choices.md). The names are then sorted with a stable merge sort of charged Text comparisons, at
  * most r⌈log2 r⌉, a repeat is found among r − 1 neighbours and "key" by binary search, so
  * O(r log(r + 1)) comparisons, never a hash of caller Text. A fault gives invalid-program with no
- * plan. Another instruction tag, an earlier-instruction operand, a deferred expression form or
- * list or first throws Unimplemented, at the first one read. Local limits throw ExecutionLimit.
+ * plan. Another instruction tag, an earlier-instruction operand or a deferred expression form
+ * throws Unimplemented, at the first one read. Local limits throw ExecutionLimit.
  * Host errors propagate.
  */
 export function checkSummary(
@@ -5614,10 +5654,11 @@ export function checkSummary(
  * checkSummary for one summarize instruction of a program (docs/alg2/3-44-threshold.md, "Check the
  * whole program"). As for checkProgramOperation, the caller has replaced K and A by declared
  * relations of its own, the program's resolvers and whole namespace apply, and a binder must avoid
- * every local name. Count and collect run here (docs/alg2/3-47-two-tools.md): each collect V is
- * checked with A's row current in program context, under the same literal and type resolvers and
- * namespace. On reaching the tag of a known deferred reducer (list, first, sum or mean) the check
- * stops with Unimplemented before reading its operands, so before the names are compared.
+ * every local name. Count, collect (docs/alg2/3-47-two-tools.md), list and first
+ * (docs/alg2/3-50-ordered-choices.md) run here: each V and order term is checked with A's row
+ * current in program context, under the same literal and type resolvers and namespace. On reaching
+ * the tag of sum or mean the check stops with Unimplemented before reading its operands, so before
+ * the names are compared.
  */
 export function checkProgramSummary(
   item: unknown,
@@ -5634,12 +5675,14 @@ export function summaryProgramType(summary: CheckedSummary): ProgramType {
   return ProgramType.ofSummary(summary);
 }
 
-/** The distinct value parameter names a checked summary reads, in Text order: E's and each term's. */
+/** The distinct value parameter names a checked summary reads, in Text order: E's, each term's and
+ * each order term's, even one in a later term that may never break a tie. */
 export function summaryParameters(summary: CheckedSummary, meter: ExpressionWork): string[] {
   const summ = openSummary(summary);
   const seen = new Uint8Array(summ.decls.names.length);
   const stack: Node[] = [summ.root];
   for (const t of summ.terms) if (t !== undefined) stack.push(t);
+  for (const o of summ.orders) if (o !== undefined) for (const t of o) stack.push(t.node);
   while (stack.length > 0) {
     const n = stack.pop()!;
     ExpressionWork.lookup(meter);
@@ -5686,8 +5729,9 @@ function checkSummaryIn(
     c.context = context;
     const root = compile(c, item[3], 1);
     if (!typeEqual(b.m, root.ty, key, c.visits)) throw new Invalid();
-    const { names: reducers, tags, terms, numeric, collects, ordinals } =
+    const { names: reducers, tags, terms, orders, numeric, collects, ordinals, ordered, orderOrdinals } =
       reducerEntries(c, typeNodes(decls.types[domainAt]!), item[4], context !== undefined);
+    const inputRow = (decls.types[inputAt] as { of: Ty }).of;
     const { names, keyAt, slots } = resultNames(c, reducers);
     const types: Ty[] = new Array(names.length);
     types[keyAt] = key;
@@ -5697,7 +5741,11 @@ function checkSummaryIn(
         ? NUMBER
         : tag === "collect"
           ? Object.freeze({ k: SET, of: terms[i]!.ty })
-          : OPTION_NUMBER;
+          : tag === "list"
+            ? Object.freeze({ k: LIST, of: terms[i]!.ty })
+            : tag === "first"
+              ? optionOf(inputRow)
+              : OPTION_NUMBER;
     }
     const result: Ty = Object.freeze({
       k: SET,
@@ -5708,7 +5756,8 @@ function checkSummaryIn(
     return {
       ok: true,
       summary: makeSummary(Object.freeze({
-        decls, domainAt, inputAt, key, root, reducers, tags, terms, slots, numeric, collects, ordinals, keyAt, result,
+        decls, domainAt, inputAt, key, root, reducers, tags, terms, orders, ordered, orderOrdinals, slots, numeric, collects, ordinals,
+        keyAt, result,
       })),
     };
   } catch (error) {
@@ -5733,6 +5782,13 @@ const OPTION_NUMBER: Ty = optionOf(NUMBER);
  * the Option(Number) fields always fit, since K's type holds the key at the same depth. V gets a
  * fresh local scope: no binder of E or of an earlier V is active. Returns the names, tags and
  * checked terms in declaration order, the counts q and c, and each reducer's collect ordinal.
+ *
+ * list and first (docs/alg2/3-50-ordered-choices.md, "Two ordered reducers"): after shape, name,
+ * tag and exact arity, list checks V; then the full type of U (list) or of A's row R (first) is
+ * added per appearance, the wrapper node being the List or Option already reserved, and the result
+ * type is checked against MAX_NODES and MAX_TYPE_LEVELS, including the outer Set and record, before
+ * the order is read. The order is then read by orderTerms. Each order term, like V, gets its own
+ * fresh local scope.
  */
 function reducerEntries(
   c: Compile,
@@ -5743,9 +5799,12 @@ function reducerEntries(
   names: readonly string[];
   tags: readonly ReducerTag[];
   terms: readonly (Node | undefined)[];
+  orders: readonly (readonly OrderTerm[] | undefined)[];
   numeric: number;
   collects: number;
   ordinals: readonly number[];
+  ordered: number;
+  orderOrdinals: readonly number[];
 } {
   if (!Array.isArray(input)) throw new Invalid();
   const count: number = input.length;
@@ -5756,9 +5815,12 @@ function reducerEntries(
   const names: string[] = new Array(count);
   const tags: ReducerTag[] = new Array(count);
   const terms: (Node | undefined)[] = new Array(count);
+  const orders: (readonly OrderTerm[] | undefined)[] = new Array(count);
   const ordinals: number[] = new Array(count);
+  const orderOrdinals: number[] = new Array(count);
   let numeric = 0;
   let collects = 0;
+  let ordered = 0;
   for (let i = 0; i < count; i += 1) {
     const entry: unknown = input[i];
     if (!Array.isArray(entry) || entry.length !== 2) throw new Invalid();
@@ -5769,8 +5831,10 @@ function reducerEntries(
     if (!Number.isSafeInteger(length) || length < 1) throw new Invalid();
     const tag: unknown = reducer[0];
     ordinals[i] = -1;
-    // A program runs count and collect (docs/alg2/3-44-threshold.md, 3-47-two-tools.md): stop at any
-    // other known tag before its operands.
+    orderOrdinals[i] = -1;
+    orders[i] = undefined;
+    // A program runs count, collect, list and first (docs/alg2/3-44-threshold.md, 3-47-two-tools.md,
+    // 3-50-ordered-choices.md): stop at sum or mean before its operands.
     if (program && typeof tag === "string" && (PROGRAM_DEFERRED_REDUCERS as readonly string[]).includes(tag)) {
       throw new Unimplemented(`the ${tag} reducer is not implemented in a program`);
     }
@@ -5799,8 +5863,22 @@ function reducerEntries(
       if (term.ty.k !== NUMBER.k) throw new Invalid();
       terms[i] = term;
       numeric += 1;
-    } else if (typeof tag === "string" && (OTHER_REDUCERS as readonly string[]).includes(tag)) {
-      throw new Unimplemented(`the ${tag} reducer is not implemented`);
+    } else if (tag === "list" || tag === "first") {
+      if (length !== (tag === "list" ? 3 : 2)) throw new Invalid();
+      // list: V first. The List or Option node is already reserved; then the full type of U or R,
+      // per appearance, and both limits before the order is read.
+      const term = tag === "list" ? compile(c, reducer[1], 1) : undefined;
+      const of = term === undefined ? c.row! : term.ty;
+      nodes += typeNodes(of);
+      if (nodes > MAX_NODES) throw new ExecutionLimit(`a result type exceeds ${MAX_NODES} expanded nodes`);
+      // The outer Set, the record and this field's List or Option above U or R.
+      if (3 + typeLevels(of) > MAX_TYPE_LEVELS) {
+        throw new ExecutionLimit(`a result type exceeds ${MAX_TYPE_LEVELS} levels`);
+      }
+      orders[i] = orderTerms(c, reducer[tag === "list" ? 2 : 1]);
+      terms[i] = term;
+      orderOrdinals[i] = ordered;
+      ordered += 1;
     } else {
       throw new Invalid();
     }
@@ -5811,10 +5889,38 @@ function reducerEntries(
     names: Object.freeze(names),
     tags: Object.freeze(tags),
     terms: Object.freeze(terms),
+    orders: Object.freeze(orders),
     numeric,
     collects,
     ordinals: Object.freeze(ordinals),
+    ordered,
+    orderOrdinals: Object.freeze(orderOrdinals),
   };
+}
+
+/**
+ * One written order (11 §3, docs/alg2/3-50-ordered-choices.md, "Two ordered reducers", step 3): an
+ * array of zero or more [E, direction] pairs. Room for one occurrence per pair is checked against the
+ * remaining occurrences before anything is allocated by the length or any entry is read. Each pair
+ * then in order: its shape, exactly two items; E, checked with A's row current in a fresh local
+ * scope under the shared allowances; then the direction, exactly the Text "asc" or "desc". E may have
+ * any supported type. No implicit term is added: chapter 07's whole-row comparison happens only
+ * during evaluation.
+ */
+function orderTerms(c: Compile, input: unknown): readonly OrderTerm[] {
+  if (!Array.isArray(input)) throw new Invalid();
+  const count: number = input.length;
+  c.requireOccurrences(count);
+  const out: OrderTerm[] = [];
+  for (let j = 0; j < count; j += 1) {
+    const pair: unknown = input[j];
+    if (!Array.isArray(pair) || pair.length !== 2) throw new Invalid();
+    const node = compile(c, pair[0], 1);
+    const direction: unknown = pair[1];
+    if (direction !== "asc" && direction !== "desc") throw new Invalid();
+    out.push(Object.freeze({ node, desc: direction === "desc" }));
+  }
+  return Object.freeze(out);
 }
 
 /** The result field names in name order, "key" included, the position of "key" among them and the
@@ -5875,8 +5981,20 @@ interface SummRan {
   /** The element links of each collect field, at K position i and collect ordinal o in entry
    * i × c + o. Undefined for an empty group, whose Set has no elements. */
   readonly fields: readonly (ElementLinks | undefined)[];
+  /** The order descriptor of each list or first field, at K position i and order ordinal o in entry
+   * i × o_count + o. Undefined for an empty group. */
+  readonly orderings: readonly (OrderLinks | undefined)[];
+  readonly rowVisits: number;
+  /** Comparisons of decorated rows across every ordered field of the run. */
+  readonly comparisons: number;
 }
 let makeSummaryRun: (ran: SummRan) => SummaryRun;
+
+/** The order of one list or first field of a nonempty group: the group's A positions in written
+ * order, ties broken by whole row. Null for an empty written order, whose order is the group's own. */
+interface OrderLinks {
+  readonly positions: readonly number[] | null;
+}
 
 /** The producers of one collect field: the group's A positions ordered by the element each
  * produced, then by position. Element e occupies producers[starts[e]..starts[e + 1]). */
@@ -5983,6 +6101,56 @@ export class SummaryRun {
     }
     return field.producers.slice(field.starts[element]!, field.starts[element + 1]!);
   }
+  /**
+   * The positions in A of one result row's group in the order of one list or first field
+   * (docs/alg2/3-50-ordered-choices.md, "Run and explain each choice"), in a fresh array: the written
+   * order, every remaining tie broken by the entire A row ascending. Position i of a list came from
+   * the i-th of them; the first is the winner of a first and the rest are the alternatives that lost.
+   * Empty for an empty group. The result position is checked first, then the reducer position in
+   * declaration order, then its tag. A bad position throws RangeError and a reducer other than list
+   * or first TypeError. Costs the group's length; reads no other group or field and runs no term.
+   */
+  ordering(position: number, reducer: number): number[] {
+    const r = this.#ran;
+    const { k, links } = orderedField(r, position, reducer, "list", "first");
+    if (links === undefined) return [];
+    if (links.positions !== null) return links.positions.slice();
+    return groupOf(r, r.requested[k]!);
+  }
+  /**
+   * The position in A of the winning row of one first field, or null when the group is empty. The
+   * result position is checked first, then the reducer position, then its tag: a bad position
+   * throws RangeError and a reducer other than first TypeError. Constant work.
+   */
+  winner(position: number, reducer: number): number | null {
+    const r = this.#ran;
+    const { k, links } = orderedField(r, position, reducer, "first", "first");
+    if (links === undefined) return null;
+    if (links.positions !== null) return links.positions[0]!;
+    return r.sorted[r.starts[r.requested[k]!]!]!;
+  }
+  /**
+   * The single position in A whose V produced one position of a list field, by the result position,
+   * the reducer position in declaration order and the list position. Checked in that order: a bad
+   * position throws RangeError, a reducer other than list TypeError. Constant work: no group scan,
+   * no other field and no term runs.
+   */
+  listProducer(position: number, reducer: number, index: number): number {
+    const r = this.#ran;
+    const { k, links } = orderedField(r, position, reducer, "list", "list");
+    const g = r.requested[k]!;
+    const length = links === undefined ? 0 : r.starts[g + 1]! - r.starts[g]!;
+    if (!isPosition(index) || index >= length) throw new RangeError("no list position at that position");
+    if (links!.positions !== null) return links!.positions[index]!;
+    return r.sorted[r.starts[g]! + index]!;
+  }
+  /** Counts of the retained order links and the order work of the list and first fields. */
+  orderStorage(): OrderStorage {
+    const r = this.#ran;
+    let positions = 0;
+    for (const o of r.orderings) if (o !== undefined && o.positions !== null) positions += o.positions.length;
+    return { descriptors: r.orderings.length, positions, rowVisits: r.rowVisits, comparisons: r.comparisons };
+  }
   /** Counts of the retained requests and grouping index. */
   storage(): SummaryStorage {
     const r = this.#ran;
@@ -6002,6 +6170,16 @@ export class SummaryRun {
     }
     return { producers, boundaries, fields: r.fields.length };
   }
+}
+
+/** One list or first field of a result row, after the position, reducer and tag checks in that order. */
+function orderedField(r: SummRan, position: number, reducer: number, a: ReducerTag, b: ReducerTag): { k: number; links: OrderLinks | undefined } {
+  if (!isPosition(position) || position >= r.requests.length) throw new RangeError("no result row at that position");
+  const k = r.requests[position]!;
+  if (!isPosition(reducer) || reducer >= r.summ.tags.length) throw new RangeError("no reducer at that position");
+  const tag = r.summ.tags[reducer];
+  if (tag !== a && tag !== b) throw new TypeError(a === b ? `not a ${a} reducer` : `not a ${a} or ${b} reducer`);
+  return { k, links: r.orderings[k * r.summ.ordered + r.summ.orderOrdinals[reducer]!] };
 }
 
 function groupOf(r: SummRan, g: number): number[] {
@@ -6059,7 +6237,10 @@ function runProgramSummary(
   if (supplied === undefined) return refused;
   const bound: Value[] = new Array(summ.decls.names.length);
   const reads: Node[] | undefined = sparse ? [summ.root] : undefined;
-  if (reads !== undefined) for (const t of summ.terms) if (t !== undefined) reads.push(t);
+  if (reads !== undefined) {
+    for (const t of summ.terms) if (t !== undefined) reads.push(t);
+    for (const o of summ.orders) if (o !== undefined) for (const t of o) reads.push(t.node);
+  }
   const params = placeBindings(vm, meter, summ.decls, supplied, bound, reads);
   if (params === undefined) return refused;
   const domainTy = summ.decls.types[summ.domainAt]!;
@@ -6102,6 +6283,11 @@ function runProgramSummary(
   // The index into each collect field, after the minimum size has bounded m × r.
   const c = summ.collects;
   const fields: (ElementLinks | undefined)[] = new Array(m * c).fill(undefined);
+  // One order descriptor per request per list or first field, also bounded by m × r.
+  const o = summ.ordered;
+  const orderings: (OrderLinks | undefined)[] = new Array(m * o).fill(undefined);
+  const inputRow = (summ.decls.types[summ.inputAt] as { of: Ty }).of;
+  const work = { rowVisits: 0, comparisons: 0 };
   // One row per request, requests in K order and reducers in declaration order. No reducers: the
   // K row itself.
   const rows: P[] = new Array(m);
@@ -6121,6 +6307,21 @@ function runProgramSummary(
     let nodes = 1 + payloadNodes(keyTy, k);
     for (let d = 0; d < r; d += 1) {
       const term = summ.terms[d];
+      const tag = summ.tags[d];
+      if (tag === "list" || tag === "first") {
+        if (h < 0) {
+          // A miss: an empty List or None, its one node already in the minimum.
+          row[summ.slots[d]!] = tag === "list" ? EMPTY_LIST : NONE;
+          nodes += 1;
+          continue;
+        }
+        const chosen = choose(vm, params, input, inputRow, sorted, from, to, term, summ.orders[d]!, meter, budget, total, ceiling, program, work);
+        total = chosen.total;
+        row[summ.slots[d]!] = chosen.payload;
+        nodes += chosen.size;
+        orderings[i * o + summ.orderOrdinals[d]!] = chosen.links;
+        continue;
+      }
       if (term === undefined) {
         row[summ.slots[d]!] = count;
         nodes += 1;
@@ -6190,6 +6391,8 @@ function runProgramSummary(
       requested: Object.freeze(requested),
       requests: Object.freeze(requests),
       fields: Object.freeze(fields),
+      orderings: Object.freeze(orderings),
+      rowVisits: work.rowVisits, comparisons: work.comparisons,
     })),
   };
 }
@@ -6197,6 +6400,100 @@ function runProgramSummary(
 /** The payload of an empty Set: one node. */
 const EMPTY_SET: readonly P[] = Object.freeze([]);
 payloadCounts.set(EMPTY_SET, 1);
+/** The payload of an empty List: one node. */
+const EMPTY_LIST: readonly P[] = Object.freeze([]);
+payloadCounts.set(EMPTY_LIST, 1);
+
+/**
+ * One list or first field of a nonempty group (docs/alg2/3-50-ordered-choices.md, "Run and explain
+ * each choice" and "Work and stops"). The group's rows sorted[from] to sorted[to − 1] are visited in
+ * ascending A position unless first has no terms. On each row a list evaluates V and charges its
+ * full stored size before the order terms. Then every written order
+ * term runs left to right, once per appearance, even on a singleton or where it never breaks a tie.
+ * The keys are saved as they are evaluated, g × t for t terms, with no unchecked reservation.
+ *
+ * A nonempty order sorts the g decorated rows with at most g⌈log₂ g⌉ comparisons by merge sort,
+ * comparing saved keys in written order by chapter 01, reversing only a descending term, and then
+ * the entire A rows ascending. Every comparison charges its component visits. An empty order needs
+ * no sort: ascending A position is whole-row order. A list keeps every value in its own position,
+ * equal ones included. A first takes the least row whole and adds its full stored size after the
+ * ordering. Sizes are cached on the payloads. Returns the payload, its size, the order links and the
+ * new total.
+ *
+ * Costs outside the meters (docs/alg2/3-50-ordered-choices.md, "Work and stops"): per field the
+ * saved values (g, list only) and keys (g × t), the offsets, merge scratch and ordered positions (g
+ * each, only for a nonempty order), the list payload (g) and one frozen descriptor; the descriptor
+ * index of the run is m × o. A nonempty order retains its g ordered positions; an empty order
+ * retains none and reads the group's own slice. Inspection: winner and listProducer are constant
+ * work, ordering costs the group's length; serialization charges the result's expanded bytes.
+ */
+function choose(
+  vm: ValueWork,
+  params: readonly P[],
+  input: readonly P[],
+  rowTy: Ty,
+  sorted: readonly number[],
+  from: number,
+  to: number,
+  value: Node | undefined,
+  terms: readonly OrderTerm[],
+  meter: ExpressionWork,
+  budget: RunBudget,
+  total: number,
+  ceiling: number,
+  program: ProgramOccurrences | undefined,
+  work: { rowVisits: number; comparisons: number },
+): { payload: P; size: number; links: OrderLinks; total: number } {
+  const g = to - from;
+  const t = terms.length;
+  const values: P[] = [];
+  const keys: P[] = [];
+  let size = 1;
+  // first([]) needs only the first position of the existing group. An unordered list still runs V.
+  const visits = value === undefined && t === 0 ? 0 : g;
+  for (let s = 0; s < visits; s += 1) {
+    work.rowVisits += 1;
+    const env = rowEnv(params, input[sorted[from + s]!]!, meter, budget);
+    if (value !== undefined) {
+      const v = evaluate(env, value);
+      const n = payloadNodes(value.ty, v);
+      total += n;
+      sizeLimit(total, ceiling, program);
+      size += n;
+      values.push(v);
+    }
+    for (let j = 0; j < t; j += 1) keys.push(evaluate(env, terms[j]!.node));
+  }
+  let order: number[] | null = null;
+  if (t > 0) {
+    const ids: number[] = [];
+    for (let s = 0; s < g; s += 1) ids.push(s);
+    order = mergeSort(ids, (x, y) => {
+      work.comparisons += 1;
+      for (let j = 0; j < t; j += 1) {
+        const term = terms[j]!;
+        const k = element(vm, term.node.ty, keys[x * t + j]!, keys[y * t + j]!, budget);
+        if (k !== 0) return term.desc ? -k : k;
+      }
+      return element(vm, rowTy, input[sorted[from + x]!]!, input[sorted[from + y]!]!, budget);
+    });
+  }
+  const positions = order === null ? null : Object.freeze(order.map((s) => sorted[from + s]!));
+  const links: OrderLinks = Object.freeze({ positions });
+  if (value !== undefined) {
+    const list = Object.freeze(order === null ? values : order.map((s) => values[s]!));
+    payloadCounts.set(list, size);
+    return { payload: list, size, links, total };
+  }
+  const winner = input[positions === null ? sorted[from]! : positions[0]!]!;
+  const n = payloadNodes(rowTy, winner);
+  total += n;
+  sizeLimit(total, ceiling, program);
+  size += n;
+  const some: Some = Object.freeze({ some: winner });
+  payloadCounts.set(some, size);
+  return { payload: some, size, links, total };
+}
 
 /**
  * One collect field of a nonempty group (docs/alg2/3-15-collect.md, "Run and follow each
