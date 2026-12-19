@@ -252,7 +252,7 @@ describe("fresh allowances on repeated preparations after a full operation", () 
 // ---------------------------------------------------------------------------------------------
 // Membership: one mark per position of A, built once; a large group and many small groups
 
-describe("membership without a scan: a large group and many small groups", () => {
+describe("summary membership during construction and inspection", () => {
   const n = 4096;
   const decls: ParameterDeclaration[] = [["A", "relation", rel(["i", num])], ["K", "relation", rel(["key", num])]];
   const A = make(decls[0]![2], Array.from({ length: n }, (_, i) => [["i", N(i)]]));
@@ -280,6 +280,40 @@ describe("membership without a scan: a large group and many small groups", () =>
     return run.inspectionStorage();
   };
   const ZERO = ["literal", make(num, N(0))];
+  test("value and order queries never read the group tables, even on the first miss", (t) => {
+    // The build counter cannot see a later scan. Trap reads of the retained tables themselves.
+    // Keep the mock local to one synchronous construction, with no change to the public API.
+    const c = checkSummary(["summarize", ["K"], ["A"], I, [["line", ["list", I, [[I, "asc"]]]]]], decls);
+    assert.ok(c.ok);
+    const rows = make(decls[0]![2], [0, 1, 2].map((i) => [["i", N(i)]]));
+    const keys = make(decls[1]![2], [[["key", N(1)]]]);
+    const tables = new Set(["requested", "requests", "sorted", "starts", "inputKeys", "domain"]);
+    const freeze = Object.freeze;
+    const guard = t.mock.method(Object, "freeze", (value: unknown) => {
+      const frozen = freeze(value);
+      if (typeof frozen !== "object" || frozen === null || !Object.hasOwn(frozen, "membership")) return frozen;
+      return new Proxy(frozen, {
+        get(target, key) {
+          if (tables.has(String(key))) throw new Error(`read group table ${String(key)}`);
+          return Reflect.get(target, key);
+        },
+      });
+    });
+    let result;
+    try {
+      result = runSummary(c.summary, [["A", rows], ["K", keys]]);
+    } finally {
+      guard.mock.restore();
+    }
+    assert.ok(result.ok);
+    const s = result.run;
+    assert.throws(() => s.group(0), /read group table/, "the guard must intercept a real group lookup");
+    for (const i of [2, 1, 0, 1]) {
+      const expected = i === 1 ? 1 : undefined;
+      assert.equal(inspectReducer(s, i, 0)?.position, expected);
+      assert.equal(inspectOrder(s, i, 0, 0)?.position, expected);
+    }
+  });
   test("each reducer kind alone uses the original input positions, while count needs no marks", () => {
     // A is 0, 1, 2. Descending groups via 2 - i make the sole requested row last in A, first in sorted order.
     const key = ["sub", ["literal", make(num, N(2))], I];
@@ -325,7 +359,7 @@ describe("membership without a scan: a large group and many small groups", () =>
   test("one group of 4,096: every row opens, the marks visit each position once in all", () => {
     const run = summary(ZERO, [0]);
     assert.deepEqual(queryAll(run, () => true), { marks: n, visits: n });
-    // Later queries, on any row, add no visit.
+    // Later queries leave the count of marks set during construction unchanged.
     for (let i = 0; i < n; i += 97) inspectReducer(run, i, 0);
     assert.deepEqual(run.inspectionStorage(), { marks: n, visits: n });
   });

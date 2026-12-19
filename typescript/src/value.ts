@@ -4906,11 +4906,11 @@ interface Inspected<K extends InspectedKind> {
 const itemInspection = Symbol("item inspection");
 let makeInspection: <K extends InspectedKind>(state: Inspected<K>) => ItemInspection<K>;
 
-/** The local item links of one project or expand input position. Sealed and immutable. */
+/** The local item links of one selected expression at one position. Sealed and immutable. */
 export class ItemInspection<K extends InspectedKind = InspectedKind> {
   readonly #state: Inspected<K>;
   private constructor(token: typeof itemInspection, state: Inspected<K>) {
-    if (token !== itemInspection) throw new TypeError("use inspectItems to construct an ItemInspection");
+    if (token !== itemInspection) throw new TypeError("use an item inspection function to construct an ItemInspection");
     this.#state = state;
     Object.freeze(this);
   }
