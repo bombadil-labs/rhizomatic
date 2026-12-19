@@ -9141,7 +9141,7 @@ of explicit ordering and the remaining Unit 3 work.
   passed. Next identify the evaluation within a rule before
   asking which items contributed.
 
-## 3.55 · Which check failed? · proposed
+## 3.55 · Which check failed? · agreed
 
 - The [roadmap](../../ALG2.md#unit-3) at `63ccc5a4` takes
   [rule expressions](3-55-rule-items.md) together. One
@@ -9174,3 +9174,22 @@ of explicit ordering and the remaining Unit 3 work.
   The four disclosure levels and the other-arm control
   verified. Only the new inspection can check the positions
   from the actual item links.
+- A fresh Opus 5.5 reviewer agreed on both the roadmap
+  and the sole next build brief at `9373146f`. No required
+  changes. Their independent model reproduced all three
+  program pins, both full and both grid position digests,
+  and the work figures. They did not check the four
+  substituted byte columns or the disclosure digests.
+- Astra clarified the full grant positions, the test's
+  comparison of authored positions across two reads and
+  the Bool rule in 11 §4. The other-arm control drops d
+  from causes and four incoming requests. Both pointers(d)
+  answers still supply the decision. A private check of
+  `9373146f` on Node 24.14.0 confirmed 24 entries and 48
+  authentications. Withholding L's full pointers(a) or
+  empty pointers(b) separately in the original case
+  defeated verification and stopped a fresh run at fix.
+  The first judgment still indexes F on an empty source.
+- Opus 5.5 implements only the agreed [3.55 brief](3-55-rule-items.md).
+  Require fresh independent review and green checks before
+  merge. Record the lessons before choosing the next slice.

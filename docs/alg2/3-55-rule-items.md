@@ -1,6 +1,6 @@
 # 3.55 · Which check failed?
 
-**Proposed** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5.
 
 Two grants for c both give {false,true} at c → b. Which
@@ -134,8 +134,9 @@ private control derivations for the Rust export.
    incoming and source copies back to both component
    entries and their signed evidence. Use the edited
    condition order, the switch to quotes and §34's two
-   edited Bases. Withhold a used pointers response and
-   a completed pointers miss separately. Require failed
+   edited Bases. From the original full case withhold
+   L's pointers(a) at entry 12 and L's completed miss
+   for pointers(b) at entry 10 separately. Require failed
    verification and a fresh incomplete at instructions[0].
 3. Exercise a supplied judgment and the two program paths.
    Include a resolved endpoint field, a local case binder,
@@ -147,10 +148,10 @@ private control derivations for the Rust export.
    to reflect all three actual site results, including
    mixed results. For the full case under uses and K,
    c → b gives [true,true,false] and c → a gives three
-   true items even after test 0 won. Recompute decisions
-   and standing under the changed rule. Cover malformed
-   coordinates, forged and proxied handles, direct imports,
-   copies and each changed module loaded first.
+   true items even after test 0 won. Check the changed
+   decisions, standing, causes and request table in §34.
+   Cover malformed
+   direct imports, copies and each changed module loaded first.
 4. Fit and stop one below on execution and calculation for
    the full case. Expect 17 operand rows (1 + 2 + 7 + 7)
    and 1,158 rule steps. Count two indexes, 14 F keys,

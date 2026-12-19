@@ -2601,7 +2601,11 @@ target or ref selects that field directly on the current row.
 Use ["literal",[0,false]] for no and ["literal",[0,true]]
 for yes. Write checks(A,…) for
 `["not",["member",no,["set",0,[A,…]]]]`.
-Every item runs, even after a false item.
+Every item of checks runs, even after a false item.
+Chapter 11 §4 allows the four forms wherever a test
+admits a Bool expression, including these Bool items.
+[Chapter 08 §4](../../spec/alg2/08-discovery.md#4-one-decision-per-pair)
+requires their results even in an unchosen arm.
 
     key = ["extract",6,p.target]
     same = ["eq",key,["some",pair.target]]
@@ -2690,6 +2694,12 @@ Both decisions now ignore. The first path through a still
 reaches c, which suppresses a. Only b acts on f and f
 survives. The Set at [3,2] is now skipped.
 
+Judging d → c still needs pointers(d) from both stores.
+Ignoring that pair leaves d unreached. Keep all five
+decisions. Omit d from causes and drop the four incoming
+requests at d (two roles in each store). This leaves
+24 strict entries and 48 authentications.
+
 ### Reorder the conditions
 
 Swap only targetOK and signerOK inside C. The edited
@@ -2709,9 +2719,10 @@ changed evidence verify.
 
 ## 35. Same decisions, different contributors
 
-For each program of §34 take the 64 runs of
-[§23](#23-which-changes-leave-the-finding-alone) in that
-order. The Answer and Candidates columns are byte-identical
+For Reasons and the reordered conditions of §34 take the
+64 runs of [§23](#23-which-changes-leave-the-finding-alone)
+in that order. Exclude the other-arm control.
+The Answer and Candidates columns are byte-identical
 to §23. For each run take §23's Invocation and Basis with
 only the root pin replaced. Replace the invocation digest
 in the Evaluation and use both new digests in Replay.
@@ -2738,12 +2749,15 @@ Set for each evaluation.
 - C uses i,j in source union then grant order, only within
   the matching key group for i.
 - M uses the corresponding source union position i of each
-  incoming member in member order. Follow the member's
-  authored position to that source row. This column names
-  the pointer even when the two ordinals differ.
+  incoming member in member order. For this column alone,
+  match the member's source Ref and authored position
+  to the source row. The test makes this comparison.
+  Inspection adds no link between the two reads.
 - P uses i in source union order, including the Occurrence.
-- X uses j in grant order within the group for the pair's
-  source. Always renumber j after applying the mask.
+- X visits grants in the group for the pair's source
+  in grant order. For both X and C write j as the full
+  relation position after applying the mask. For example,
+  X at c → b with all grants writes 5 then 6.
 
 Across each grid count 960 C, 448 M, 640 P and 384 X
 evaluations. Keep §23's 160 C hits and 280 contributing
