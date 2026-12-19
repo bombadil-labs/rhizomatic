@@ -20,7 +20,8 @@ import { checkProgram, resolveProgram, runArgumentItems, runCorrection, runInstr
 import { Unimplemented } from "../src/restricted.ts";
 import { correctionJudgment } from "../src/correct.ts";
 import {
-  bindRule, checkExpression, checkOperation, checkRule, encodeValuePair, ExpressionWork, inspectJudgment, judgeRule, judgmentPair, judgmentSiteItems, makeValue, rulePair,
+  bindRule, checkExpression, checkOperation, checkRule, decodeValue, encodeValuePair, ExpressionWork, inspectJudgment, judgeRule, judgeWithSource,
+  judgmentPair, judgmentSite, judgmentSiteItems, makeValue, prepareSource, recordField, rulePair, setElement,
   runExpression, ValueWork, type ItemInspection, type ParameterDeclaration, type RuleJudgment, type Value, type ValueType,
 } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
@@ -33,9 +34,10 @@ import {
   A_REF, ADDRESSES, addresses, addressesInputs, ar, bs, clean, expand, F_REF, f1, f2, FORMED, FORMED_E, hex, int,
   itemsOf, NUMBER_T, OCCURRENCE, OPENED, OUTPUTS, OWNERS, PARAMS, PARTS, PLACES_T, REFS_T, sha, tx, U, unhex, valueOf,
 } from "./addresses-fixture.ts";
-import { pointedRun, QUESTIONS, itemsOf as pointedItems, PREDICATE as POINTED_PREDICATE, pointed, keysHex, whoHex, atHex } from "./pointed-fixture.ts";
-import { accordItems, itemsOf as itemsOfRole, roleRun, ROLE_PREFIX, RULE, ROLE_PARAMS, P_FORM } from "./role-series-fixture.ts";
-import { accord } from "./accord-fixture.ts";
+import { K, pointedRun, QUESTIONS, itemsOf as pointedItems, PREDICATE as POINTED_PREDICATE, pointed, keysHex, whoHex, atHex } from "./pointed-fixture.ts";
+import { verifyRole, accordItems, itemsOf as itemsOfRole, roleRun, ROLE_PREFIX, RULE, ROLE_PARAMS, P_FORM } from "./role-series-fixture.ts";
+import { L0, pointersAt } from "./rows-fixture.ts";
+import { accord, claimOfItems } from "./accord-fixture.ts";
 import { pairLetters } from "./reasons-sides.ts";
 import { NO } from "./reasons-fixture.ts";
 
@@ -253,7 +255,9 @@ describe("occurrence in a supplied rule and in program rules", () => {
     for (const [who, atN, disposition] of [[A_REF, 1, "suppress"], [A_REF, 0, "suppress"], [A_REF, 2, "dispute"], [A_REF, -1, "dispute"], [F_REF, 1, "dispute"]] as const) {
       const b = bindRule(c.plan, [["who", make(ref, R(who))], ["at", make(num, N(atN))]]);
       assert.ok(b.ok);
-      assert.equal(inspectJudgment(judgeRule(b.rule, pairOf, [member(0), member(1)])).disposition, disposition, `${atN}`);
+      const judgment = judgeRule(b.rule, pairOf, [member(0), member(1)]);
+      assert.equal(inspectJudgment(judgment).disposition, disposition, `${atN}`);
+      assert.deepEqual(judgmentSite(judgment, 0, 0).witnesses, disposition === "suppress" ? [atN] : []);
     }
   });
   test("a pointer predicate with a Set operand and an endpoint selection on the unchosen arm: the pair keeps the hidden field", () => {
@@ -263,6 +267,30 @@ describe("occurrence in a supplied rule and in program rules", () => {
     const c = checkRule([[[["pointer", hidden("k")], "suppress"]], "dispute"], keyed);
     assert.ok(c.ok);
     assert.deepEqual(rulePair(c.plan).endpoints, ["sourceSigners"]);
+    // Discovery §17. All four pointers are in the source, including position 3 targeting
+    // Occurrence(f,0). Only the three Ref(f) pointers are in the incoming group, in authored order.
+    const rows = decodeValue(unhex(pointersAt(L0, "a").resp));
+    assert.ok(rows.ok);
+    const source = prepareSource(make(ref, R(A_REF)), rows.value);
+    const group = [0, 1, 3].map((i) => recordField(setElement(rows.value, i), "value", new ValueWork()));
+    const signer = { kind: "key", key: unhex(K) };
+    const pair = make(rulePair(c.plan).type, [["source", R(A_REF)], ["sourceSigners", [signer]], ["target", R(F_REF)]]);
+    const positions = [0, 1, 3, 2]; // Some("c") sorts after None.
+    for (const n of [0, 1, 2, 3, 4, -1]) {
+      const b = bindRule(c.plan, [["who", make(ref, R(A_REF))], ["at", make(num, N(n))], ["k", make({ kind: "key" }, signer)]]);
+      assert.ok(b.ok);
+      const j = judgeWithSource(b.rule, pair, group, source);
+      const hit = positions.indexOf(n);
+      assert.deepEqual(judgmentSite(j, 0, 0).witnesses, hit < 0 ? [] : [hit], `position ${n}`);
+      assert.equal(inspectJudgment(j).disposition, hit < 0 ? "dispute" : "suppress");
+      for (const [i, position] of positions.entries()) {
+        const ins = judgmentSiteItems(j, 0, 0, "predicate", [i]);
+        assert.ok(ins);
+        assert.deepEqual(ins.site(0).path, [2, 2]);
+        assert.deepEqual(ins.items(0, 0), [0]);
+        assert.equal(shown(ins.collection(0)!), ar(someOcc(A_REF, position)));
+      }
+    }
     // A Ref is no Key: the unchosen arm still types.
     assert.deepEqual(checkRule([[[["pointer", hidden("who")], "suppress"]], "dispute"], keyed), { ok: false, reason: "invalid-program" });
   });
@@ -272,7 +300,7 @@ describe("occurrence in a supplied rule and in program rules", () => {
   const OCC_SET = ar(tx("set"), ar("0b", "09"), ar(OCC_P));
   const ROLE_OCC = X.bin("and", ROLE_PREFIX(), X.bin("member", OCC_P, OCC_SET));
   const ROLE_OCC_PROGRAM = accord({ rule: RULE(ROLE_OCC), params: ROLE_PARAMS });
-  test("a program rule: the extra member always holds, so §37's use v1 items are unchanged; it checks, calculates and verifies", () => {
+  test("a program rule: the extra member always holds, so §37's use v1 Answer and Candidates are unchanged; it checks, calculates and verifies", () => {
     assert.equal(both(ROLE_OCC_PROGRAM), "ok");
     const base = accordItems("uses");
     const p = roleRun({ stem: "use", version: "v1", program: ROLE_OCC_PROGRAM });
@@ -281,6 +309,7 @@ describe("occurrence in a supplied rule and in program rules", () => {
     assert.equal(x.answer, base.answer);
     assert.equal(x.candidates, base.candidates);
     assert.equal(stage(x.basis, graphOf(ROLE_OCC_PROGRAM, [])), "pass");
+    assert.ok(verifyRole(claimOfItems(x), { stem: "use", version: "v1", program: ROLE_OCC_PROGRAM }).r.ok);
     // Bool operands of occurrence in the same place: invalid at the correction.
     const bad = accord({ rule: RULE(X.bin("and", ROLE_PREFIX(), X.bin("member", X.bin("occurrence", NO, NO), OCC_SET))), params: ROLE_PARAMS });
     assert.equal(both(bad), at(0));
@@ -484,4 +513,3 @@ describe("fresh process loads and meter reuse", () => {
     assert.deepEqual([reused.executed, reused.constructedNodes], [3 * cases.length, nodes]);
   });
 });
-

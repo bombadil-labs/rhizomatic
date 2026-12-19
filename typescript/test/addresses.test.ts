@@ -203,6 +203,14 @@ describe("§38: the example and its level table", () => {
     assert.equal(x.invocation, handInvocation());
     assert.equal(x.evaluation, handEvaluation(x.invocation));
     assert.equal(x.replay, handReplay(x.evaluation, x.basis));
+    // Mapping 3/2 to 3 would leave all six items unchanged because (a,3) already exists.
+    // Check the two affected producer lists on both paths before trying smaller masks.
+    for (const p of [runPath(report().run), calculationPath(calculated(x.basis, GRAPH))]) {
+      const links = p.formed.links();
+      assert.ok(links.kind === "project");
+      assert.deepEqual(links.contributors[0], [0, 4], `${p.name}: both invalid proposals give None`);
+      assert.deepEqual(links.contributors[4], [5], `${p.name}: only position 3 gives Some(a,3)`);
+    }
   });
 
   test("each level's Invocation and Replay on the same Basis; each verifies offline at its own level only, no callback", () => {

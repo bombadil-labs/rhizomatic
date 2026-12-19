@@ -363,7 +363,7 @@ describe("§39: substitutions, edits, missing demands and withheld deliveries", 
 
   for (const n of [4, 5] as const) {
     const question = QUESTIONS[n]!;
-    test(`${label(question)}: omitting either demand entry leaves no complete calculation; withholding either delivery fails verification and a fresh run is incomplete at instructions[0]`, () => {
+    test(`${label(question)}: omitting either demand entry defeats calculation at the read and fails verification`, () => {
       const base = report({ question }).items;
       const top = arrayItems(base.basis);
       const entries = arrayItems(top[9]!);
@@ -371,23 +371,31 @@ describe("§39: substitutions, edits, missing demands and withheld deliveries", 
       for (let k = 0; k < 2; k += 1) {
         const t = [...top];
         t[9] = ar(...entries.filter((_, i) => i !== k));
-        assert.notEqual(stage(ar(...t), GRAPH), "pass", `without entry ${k}`);
-      }
-      // The two stores' responses carry the same rows: the withheld commitment matches the delivered one.
-      assert.equal(pointersAt(L0, "a").resp, pointersAt(R0, "a").resp);
-      const withheld: Record<"L" | "R", Vary> = {
-        L: (s) => withhold(s.L!, qPtrOf(L0), pointersAt(L0, "a").resp, pointersAt(L0, "a").bodies),
-        R: (s) => withhold(s.R!, qPtrOf(R0), pointersAt(R0, "a").resp, pointersAt(R0, "a").bodies),
-      };
-      for (const vary of [withheld.L, withheld.R]) {
-        assert.equal(verifyPointed(claimOfItems(base), { question, vary }).r.ok, false);
-        const fresh = pointedRun({ question, vary });
-        assert.equal(refusal(fresh.r.outcome), `incomplete [["instructions",0]]`);
+        // All root arguments and slots still bind. The strict read cannot find the omitted triple.
+        const edited = ar(...t);
+        assert.equal(stage(edited, GRAPH), "fail", `without entry ${k}`);
+        assert.equal(verifyPointed(claimOf(base.evaluation, edited, base.invocation), { question }).r.ok, false);
       }
     });
+
+    // Each receipt commits to the same rows. Neither store can supply the other's delivery.
+    for (const [name, holding] of [["L", L0], ["R", R0]] as const) {
+      const vary: Vary = (s) => {
+        const answer = pointersAt(holding, "a");
+        withhold(s[name]!, qPtr(holding, a), answer.resp, answer.bodies);
+      };
+      test(`${label(question)}: withholding ${name} defeats verification despite equal row digests`, () => {
+        const base = report({ question }).items;
+        assert.equal(pointersAt(L0, "a").resp, pointersAt(R0, "a").resp);
+        assert.equal(verifyPointed(claimOfItems(base), { question, vary }).r.ok, false);
+      });
+      test(`${label(question)}: withholding ${name} makes a fresh run incomplete at instructions[0]`, () => {
+        const fresh = pointedRun({ question, vary });
+        assert.equal(refusal(fresh.r.outcome), `incomplete [["instructions",0]]`);
+      });
+    }
   }
 });
-const qPtrOf = (h: typeof L0) => qPtr(h, a);
 
 describe("§39: the reversed slot and the conjunction control", () => {
   test("u = (R,L): the copy order reverses; claims and witnesses stay fixed for all nine questions", () => {
@@ -424,4 +432,3 @@ describe("§39: the reversed slot and the conjunction control", () => {
     }
   });
 });
-
