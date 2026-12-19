@@ -20,7 +20,7 @@ import { encodeObservation, resultBytes } from "../src/result.ts";
 import { runInstruction, runShared, type ProgramGraph, type ProgramRun } from "../src/program.ts";
 import { sharedEntries, sharedUseCount } from "../src/shared.ts";
 import { contributorsAt } from "../src/strict.ts";
-import type { OperationLinks, SummaryRun } from "../src/value.ts";
+import type { OperationRun, SummaryRun } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { arrayItems, retain } from "./retain-fixture.ts";
@@ -166,15 +166,7 @@ interface Traced {
 }
 interface Sites {
   summary(k: number): SummaryRun;
-  /** The operation run of a relation instruction. */
-  op(k: number): {
-    links(): OperationLinks;
-    pairSources(i: number): [number, number];
-    resultRow(i: number): unknown;
-    group(i: number): number[];
-    inputRow(i: number): unknown;
-    rightRow(i: number): unknown;
-  };
+  op(k: number): OperationRun;
   read(site: number, row: number): unknown;
 }
 /** Trace one term of bySource (47) through distinct (45), or of byMapping (46) directly, to the offers at 44 and beyond. */
@@ -198,16 +190,16 @@ function traceTerm(x: Sites, term: number, at: 46 | 47 = 47): Traced {
     const pi: readonly number[] = ol.contributors[o]!;
     assert.equal(pi.length, 1);
     const [k, sg] = x.op(43).pairSources(pi[0]!);
-    const keptRow = enc(x.op(38).resultRow(k) as never);
+    const keptRow = enc(x.op(38).resultRow(k));
     out.mappings.push(["m", "n", "p"].find((y) => keptRow.includes(REFS[y]!))!);
     const h = sl.kept[sg]!;
     const proofs = x.op(42).group(sl.groups[h]!);
     out.bodies.push(h);
     out.proofs.push(proofs);
-    const author = enc(x.op(42).inputRow(h) as never);
+    const author = enc(x.op(42).inputRow(h));
     out.authors.push(author.includes(K) ? "K" : author.includes(L) ? "L" : "?");
     for (const g of proofs) {
-      const signer = enc(x.op(42).rightRow(g) as never);
+      const signer = enc(x.op(42).rightRow(g));
       out.signers.push(signer.includes(K) ? "K" : signer.includes(L) ? "L" : "?");
       out.proofFrom.push(x.read(41, g));
     }
@@ -224,7 +216,7 @@ const execSites = (r: ProgramRun): Sites => ({
   op: (k) => {
     const e = runInstruction(r, k);
     assert.ok(e.executed && e.operation !== null);
-    return e.operation as never;
+    return e.operation;
   },
   read: (site, row) => {
     const e = runInstruction(r, site);
@@ -240,8 +232,8 @@ const calcSites = (calc: BasisCalculation): Sites => ({
   },
   op: (k) => {
     const c = calculationInstruction(calc, 0, k);
-    assert.ok(c.executed && "run" in c);
-    return c.run as never;
+    assert.ok(c.executed && (c.operation === "project" || c.operation === "join" || c.operation === "match" || c.operation === "where"));
+    return c.run;
   },
   read: (site, row) => {
     const c = calculationInstruction(calc, 0, site);
@@ -284,14 +276,16 @@ describe("§27: what the source mean counted at 05", () => {
     const ex = traced[0]!;
     assert.deepEqual([ex[0].bodyFrom[0], ex[0].proofFrom[0]], [[{ demand: 0, row: 0 }], [{ demand: 0, row: 0 }]]);
     assert.deepEqual([ex[1].bodyFrom[0], ex[1].proofFrom[0]], [[{ demand: 3, row: 0 }], [{ demand: 3, row: 0 }]]);
-    // On the calculated Basis the same rows come from the received entries of E and S, whose rows are the holdings' answers.
-    const cx = traced[1]!;
-    for (const [from, comp, index, y] of [
-      [cx[0].bodyFrom[0], "E", "body", "e"], [cx[0].proofFrom[0], "E", "proof", "e"], [cx[1].bodyFrom[0], "S", "body", "s"], [cx[1].proofFrom[0], "S", "proof", "s"],
+    // C contributes 13 entries. E and S each contribute ten, with body(e,s) first and proof(e,s)
+    // last. The first 25 uses precede the four body and four proof uses, in key-major order.
+    const [e, s] = traced[1]!;
+    for (const [from, comp, index, y, use, entry] of [
+      [e.bodyFrom, "E", "body", "e", 25, 13], [e.proofFrom, "E", "proof", "e", 29, 21],
+      [s.bodyFrom, "S", "body", "s", 28, 24], [s.proofFrom, "S", "proof", "s", 32, 32],
     ] as const) {
-      const list = from as { use: number; row: number; entry: number }[];
-      assert.equal(list.length, 1, `${comp} ${index} ${y}`);
-      const qn = basisRequest(basis, list[0]!.entry);
+      const copy = [{ use, row: 0, entry }];
+      assert.deepEqual(from, y === "e" ? [copy, copy] : [copy]);
+      const qn = basisRequest(basis, entry);
       assert.deepEqual([qn.name, qn.index], [comp, index]);
       assert.ok(qn.response.form === "rows");
       assert.equal(enc(qn.response.rows), answerOf(SNAPSHOT["05"], at(comp, F(index, y))).resp);
@@ -366,8 +360,12 @@ describe("§27: withheld deliveries and edited reports", () => {
     // The S proof entry for s is the last; its rows hold L's key as signer.
     const last = arrayItems(entries[entries.length - 1]!);
     assert.deepEqual([last[0], last[1]], ["6153", "6570726f6f66"]);
-    assert.ok(last[5]!.includes(L) && last[2]!.includes(REFS.s!));
-    last[5] = last[5]!.split(L).join(K);
+    // Change only the row's signer field. L also occurs inside the opaque proof, which stays intact.
+    const proof = proofBy("L", BODIES.s!);
+    const rows = (signer: string) => ar(...split(response(REF_KEY_T, PROOF_T,
+      [row(refKey(REFS.s!), proofRow(proof, REFS.s!, signer))])));
+    assert.equal(last[5], rows(L));
+    last[5] = rows(K);
     entries[entries.length - 1] = ar(...last);
     items[9] = ar(...entries);
     // Without s's matching proof only m and p reach 44: mask 5. The model gives both pairs of outputs.

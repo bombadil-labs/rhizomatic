@@ -17,7 +17,7 @@ import { graphOf } from "./restrictions-helpers.ts";
 import { arrayItems } from "./retain-fixture.ts";
 import { claimOf } from "./question-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
-import { ar, bs, claimOfItems, enc, itemsOf, keyP, sized, tx, type Items6 } from "./prefer-fixture.ts";
+import { ar, bs, claimOfItems, enc, itemsOf, keyP, OFFERS, sized, tx, type Items6 } from "./prefer-fixture.ts";
 import {
   argsOf, CREDITS, MEAN_T, model, numP, q, qadd, qdiv, qeq, qmul, show, TALLY, TALLY_BYTES, TALLY_FILE, TALLY_OCTETS, TALLY_PIN, tallyRun,
   verifyTally, sha, type Model, type MeanRow, type Q, type TallyRun,
@@ -136,40 +136,57 @@ describe("§26: Tally, rebuilt", () => {
   });
 });
 
+function checkReport(o: TallyRun, n: number | string): Items6 {
+  const m = model(o);
+  const p = tallyRun(o);
+  const x = itemsOf(p);
+  assert.deepEqual([x.answer, x.candidates], [m.answer, m.candidates], `run ${n}`);
+  assert.ok(p.r.outcome.ok);
+  const run = p.r.outcome.run;
+  assert.deepEqual(runResults(run).map((r) => enc(r.value)), [m.mappings.hex, m.sources.hex], `run ${n}`);
+  assert.deepEqual([enc(runCandidate(run, 0).value), enc(runCandidate(run, 1).value)], [m.offersHex, m.distinctHex], `run ${n}`);
+  const d = runInstruction(run, 0);
+  const bm = runInstruction(run, 1);
+  const bs_ = runInstruction(run, 2);
+  assert.ok(d.executed && bm.executed && bs_.executed && bm.summary !== null && bs_.summary !== null);
+  inspectDistinct(d.operation!.links(), m, `run ${n}`);
+  inspect(bm.summary, m.mappings.rows, `run ${n} byMapping`);
+  inspect(bs_.summary, m.sources.rows, `run ${n} bySource`);
+  // The calculation of the Basis alone, after the bytes travel.
+  const calc = calculated(x.basis, GRAPH());
+  const c0 = calculationInstruction(calc, 0, 0);
+  const c1 = calculationInstruction(calc, 0, 1);
+  const c2 = calculationInstruction(calc, 0, 2);
+  assert.ok(c0.executed && c0.operation === "project" && c1.executed && c1.operation === "summarize" && c2.executed && c2.operation === "summarize");
+  assert.deepEqual([enc(c0.value), enc(c1.value), enc(c2.value)], [m.distinctHex, m.mappings.hex, m.sources.hex], `Basis ${n}`);
+  inspectDistinct(c0.run.links(), m, `Basis ${n}`);
+  inspect(c1.run, m.mappings.rows, `Basis ${n} byMapping`);
+  inspect(c2.run, m.sources.rows, `Basis ${n} bySource`);
+  // Every Basis binds all three arguments, even with no requests or no offers.
+  assert.deepEqual([0, 1, 2].map((k) => calculationArgument(calc, 0, k).present), [true, true, true], `run ${n}`);
+  assert.equal(verifyTally(claimOfItems(x), o).r.ok, true, `run ${n} verifies`);
+  return x;
+}
+
+test("two verdicts from one source survive projection and the two summaries sort their groups differently", () => {
+  // Supplied offers only. At z, m says ship and p says block about e. They tie there.
+  // At t, m and p agree. Keeping both puts t above z by mean, while projection leaves two ties.
+  const o: TallyRun = {
+    requests: ["t", "z"],
+    offers: [...OFFERS, { ...OFFERS[0]!, at: "z" }, { ...OFFERS[2]!, at: "z", value: "block" }],
+  };
+  const m = model(o);
+  const group = (r: MeanRow) => [r.key, show(r.avg), r.group];
+  assert.deepEqual(m.mappings.rows.map(group), [["z", "Some(0)", [3, 4]], ["t", "Some(1/3)", [0, 1, 2]]]);
+  assert.deepEqual(m.sources.rows.map(group), [["t", "Some(0)", [0, 1]], ["z", "Some(0)", [2, 3]]]);
+  // Block sorts before ship within the same key and source.
+  assert.deepEqual(m.distinct.map((d) => d.producers), [[0, 2], [1], [4], [3]]);
+  checkReport(o, "two verdicts");
+});
+
 describe("§26: all 96 reports", () => {
   test("each run: the model's rows, groups, producers and visits on execution and on its calculated Basis; the six concatenations; each verifies offline", () => {
-    const items: Items6[] = [];
-    for (const [n, o] of RUNS.entries()) {
-      const m = model(o);
-      const p = tallyRun(o);
-      const x = itemsOf(p);
-      items.push(x);
-      assert.deepEqual([x.answer, x.candidates], [m.answer, m.candidates], `run ${n}`);
-      assert.ok(p.r.outcome.ok);
-      const run = p.r.outcome.run;
-      assert.deepEqual(runResults(run).map((r) => enc(r.value)), [m.mappings.hex, m.sources.hex], `run ${n}`);
-      assert.deepEqual([enc(runCandidate(run, 0).value), enc(runCandidate(run, 1).value)], [m.offersHex, m.distinctHex], `run ${n}`);
-      const d = runInstruction(run, 0);
-      const bm = runInstruction(run, 1);
-      const bs_ = runInstruction(run, 2);
-      assert.ok(d.executed && bm.executed && bs_.executed && bm.summary !== null && bs_.summary !== null);
-      inspectDistinct(d.operation!.links(), m, `run ${n}`);
-      inspect(bm.summary, m.mappings.rows, `run ${n} byMapping`);
-      inspect(bs_.summary, m.sources.rows, `run ${n} bySource`);
-      // The calculation of the Basis alone, after the bytes travel.
-      const calc = calculated(x.basis, GRAPH());
-      const c0 = calculationInstruction(calc, 0, 0);
-      const c1 = calculationInstruction(calc, 0, 1);
-      const c2 = calculationInstruction(calc, 0, 2);
-      assert.ok(c0.executed && c0.operation === "project" && c1.executed && c1.operation === "summarize" && c2.executed && c2.operation === "summarize");
-      assert.deepEqual([enc(c0.value), enc(c1.value), enc(c2.value)], [m.distinctHex, m.mappings.hex, m.sources.hex], `Basis ${n}`);
-      inspectDistinct(c0.run.links(), m, `Basis ${n}`);
-      inspect(c1.run, m.mappings.rows, `Basis ${n} byMapping`);
-      inspect(c2.run, m.sources.rows, `Basis ${n} bySource`);
-      // Every Basis binds all three arguments, even with no requests or no offers.
-      assert.deepEqual([0, 1, 2].map((k) => calculationArgument(calc, 0, k).present), [true, true, true], `run ${n}`);
-      assert.equal(verifyTally(claimOfItems(x), o).r.ok, true, `run ${n} verifies`);
-    }
+    const items = RUNS.map(checkReport);
     for (const k of Object.keys(CONCATENATIONS) as (keyof typeof CONCATENATIONS)[]) {
       const list = items.map((x) => x[k]);
       const [distinct, octets, digest] = CONCATENATIONS[k];

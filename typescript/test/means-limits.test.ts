@@ -37,7 +37,7 @@ import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { retain } from "./retain-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
 import { arg, call, iface, imp, port } from "./calls-fixture.ts";
-import { ar, clean, decl, fld, itemsOf, OFFERS_T, opd, program, sha, summarize, tx, unhex, X } from "./prefer-fixture.ts";
+import { ar, clean, COUNT, decl, FIRST, fld, itemsOf, OFFERS_T, opd, program, sha, summarize, tx, unhex, X } from "./prefer-fixture.ts";
 import { argsOf, DISTINCT_T, MEAN_T, numP, PARAMS, q, TALLY, tallyRun, type TallyRun } from "./tally-fixture.ts";
 import { rec } from "./hand.ts";
 
@@ -251,6 +251,39 @@ describe("3.14 evidence 4 through a program", () => {
 // Declared type costs and modest growth
 
 describe("declared type costs", () => {
+  test("a compact program distinguishes the last Option from the empty Set payload at 65,536 nodes", () => {
+    // A's row costs 808 nodes: the record, g, v and a tuple of 804 Bools. Each first adds
+    // Option(A row). K costs 3 nodes. With a final sum or mean: 3 + 81 × 809 + 2 = 65,534.
+    // One count leaves room for the Set payload. Two leave room just for the type. At three,
+    // even the Option crosses, before a well-shaped reducer's expression can be checked.
+    // Keep the summary idle and export K, so the expanded result type never appears on the wire.
+    const k = ar("0d", rec(["key", "01"]));
+    const pad = ar("0f", ar(...Array<string>(804).fill("00")));
+    const a = ar("0d", rec(["g", "01"], ["pad", pad], ["v", "01"]));
+    const check = (counts: number, last: string) => {
+      const fields: [string, string][] = Array.from({ length: 81 }, (_, i) => ["f" + i, FIRST(ar())]);
+      for (let i = 0; i < counts; i++) fields.push(["n" + i, COUNT]);
+      fields.push(["last", last]);
+      const h = program({
+        params: [decl.param("K", "relation", k), decl.param("A", "relation", a)],
+        instructions: [decl.ins("idle", summarize(opd("K"), opd("A"), fld("g"), fields))],
+        outputs: [decl.out("out", k, opd("K"))],
+      });
+      return checkProgramWith(unhex(clean(h)), new ProgramWork(), PROGRAM_LIMITS);
+    };
+    for (const tag of ["sum", "mean"]) {
+      const valid = ar(tx(tag), V_);
+      const bad = ar(tx(tag), fld("absent"));
+      assert.ok(check(1, valid).ok);
+      assert.throws(() => check(2, valid), { name: "ExecutionLimit", message: /result set exceeds/ });
+      assert.equal(refusal(check(2, bad)), `invalid-program [["instructions",0]]`);
+      assert.equal(refusal(check(3, ar(tx(tag)))), `invalid-program [["instructions",0]]`);
+      for (const term of [valid, bad]) {
+        assert.throws(() => check(3, term), { name: "ExecutionLimit", message: /result type exceeds/ });
+      }
+    }
+  });
+
   test("each numeric field adds one Option node beyond the reserved node: Tally's result rows cost 10 type nodes", () => {
     const nodes = (t: ValueType): number => t.kind === "option" || t.kind === "set" || t.kind === "list" ? 1 + nodes(t.of)
       : t.kind === "record" ? 1 + t.fields.reduce((n, [, f]) => n + nodes(f), 0) : t.kind === "tuple" ? 1 + t.items.reduce((n, f) => n + nodes(f), 0) : 1;
