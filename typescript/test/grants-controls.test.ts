@@ -32,15 +32,15 @@ import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
 import { decl, opd, program, X } from "./policy-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { labOf, tableOf, type Lab } from "./handoff-fixture.ts";
-import { valueOf } from "./retain-fixture.ts";
-import { arrayItems } from "./retain-fixture.ts";
-import { stage } from "./calculation-fixture.ts";
-import { retain } from "./retain-fixture.ts";
+import { valueOf, arrayItems, retain, type RetainInputs } from "./retain-fixture.ts";
+import { calculated, stage } from "./calculation-fixture.ts";
+import { calculationExists, calculationContributors, calculationUse } from "../src/calculation.ts";
+import { transport, verifyClaim } from "./reproduce-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
 import { basisBytes } from "../src/basis.ts";
 import {
   a, ar, b, B_T, bs, boolHex, correctOf, EXISTS, FALSE, G_T, GRANT_EXISTS, grantsHex, HEADER_EXISTS, HEADERS, hex, I_T, J, K, keyHex, n, OUTPUTS,
-  PARAMS, permit, permitRule, R_T, refsHex, ROLES_HEX, sha, T_T, tx, unhex,
+  PARAMS, permit, permitRule, R_T, refsHex, ROLES_HEX, sha, T_T, tx, JUDGE, TWICE, itemsOf, claimOfItems,
 } from "./grants-fixture.ts";
 
 const rowField = (nm: string) => X.field(X.row, nm);
@@ -66,6 +66,22 @@ const judgmentOf = (run: ProgramRun, instance: number, instruction: number, row 
   assert.ok(c.executed);
   return correctionJudgment(c.correction, row)!;
 };
+
+/** Check the transported Basis and repeat on a fresh lab, with the producer's routes closed. */
+function offline(root: string, children: string[], args: readonly (readonly [string, string])[], restricted = false) {
+  const order: ("A" | "M")[] = restricted ? ["A", "M"] : ["M", "A"];
+  const recipient: RetainInputs = {
+    selection: () => selectionOf(root, children), args: () => args.map(([nm, h]) => [nm, valueOf(h)] as const),
+    answers: ["survivors"], candidates: restricted ? [] : ["decisions"],
+    table: (log) => tableOf(labOf("withdraw"), log as never, { order }), assignments: [["u", [0, 1]]],
+    restrictions: restricted ? [[[0], 0, [[1]]]] : [],
+  };
+  const claim = claimOfItems(itemsOf(retain(recipient)));
+  const lab = labOf("withdraw");
+  const { rosters, bodies, held } = transport(order.map((name) => lab[name]), order, claim.evaluation);
+  assert.ok(verifyClaim(claim, recipient, { rosters, bodies, held }).r.ok);
+  return calculated(claim.basis, graphOf(root, children));
+}
 
 // ---------------------------------------------------------------------------------------------
 // 1. An earlier correction port
@@ -100,12 +116,10 @@ describe("private control 1: an exists operand is an earlier correction's port",
   });
 
   test("the same groups through Replay and the calculation of its Basis", () => {
-    const p = retain({
-      selection: () => selectionOf(CHAIN, []), args: () => CHAIN_ARGS.map(([nm, h]) => [nm, valueOf(h)] as const), answers: ["survivors"],
-      candidates: ["decisions"], table: (log) => tableOf(labOf("withdraw"), log as never, { order: ["M", "A"] }), assignments: [["u", [0, 1]]],
-    });
-    assert.ok(p.r.outcome.ok);
-    assert.equal(stage(hex(basisBytes(p.r.basis!)), graphOf(CHAIN, [])), "pass");
+    const calc = offline(CHAIN, [], CHAIN_ARGS);
+    const e = calculationExists(calc, 1, 0, 0, 0)!;
+    assert.deepEqual(e.link, { kind: "instruction", instruction: 0, label: "decisions", port: 2 });
+    assert.deepEqual([e.group, e.hits], [[0], [0]]);
   });
 });
 
@@ -150,31 +164,19 @@ describe("private control 2: two selected ports of one call", () => {
     assert.deepEqual(runExistsOperand(run, 0, 1, 0, 0)!.link, { kind: "instruction", instruction: 0, label: "toB" });
     assert.deepEqual(runExistsOperand(run, 0, 1, 1, 0)!.link, { kind: "instruction", instruction: 0, label: "toA" });
     assert.equal(enc(runResults(run)[1]!.value), standaloneOf(ar(T_T, ar(T_ROW("suppress", true, n, b)))));
+    const calc = offline(PORTS, [SPLIT], CHAIN_ARGS);
+    const first = calculationExists(calc, 0, 0, 0, 0)!;
+    const second = calculationExists(calc, 0, 0, 1, 0)!;
+    assert.deepEqual([first.group, first.hits, second.group, second.hits], [[1, 2, 3], [2, 3], [0], [0]]);
+    assert.deepEqual([first.link, second.link], [
+      { kind: "instruction", instruction: 0, label: "toB", port: 1 },
+      { kind: "instruction", instruction: 0, label: "toA", port: 0 },
+    ]);
   });
 });
 
 // ---------------------------------------------------------------------------------------------
 // 3. Two calls to one program with different grants
-
-const JUDGE = program({
-  params: [decl.param("D", "relation", I_T), decl.param("roles", "relation", R_T), decl.param("grants", "relation", G_T), decl.param("wanted", "value", "07")],
-  slots: [decl.slot("u")],
-  instructions: [decl.ins("fix", correct(opd("D"), "u", ruleOf([[GRANT_EXISTS(), "suppress"]])))],
-  outputs: [decl.out("survivors", I_T, opd("fix", "survivors"))],
-});
-const JUDGE_PARAMS = [decl.param("D", "relation", I_T), decl.param("roles", "relation", R_T), decl.param("grants", "relation", G_T), decl.param("wanted", "value", "07")];
-const JUDGE_IFACE = iface(JUDGE_PARAMS, [decl.slot("u")], [port("survivors", I_T)]);
-const judgeCall = (grants: string) => call("judge",
-  [arg("D", "relation", opd("D")), arg("roles", "relation", opd("roles")), arg("grants", "relation", opd(grants)), arg("wanted", "value", X.param("wanted"))],
-  [src("u", "u")], ["survivors"]);
-const TWICE = program({
-  params: [decl.param("D", "relation", I_T), decl.param("roles", "relation", R_T), decl.param("all", "relation", G_T), decl.param("some", "relation", G_T),
-    decl.param("wanted", "value", "07")],
-  slots: [decl.slot("u")],
-  imports: [imp("judge", sha(JUDGE), JUDGE_IFACE)],
-  instructions: [decl.ins("one", judgeCall("all")), decl.ins("two", judgeCall("some"))],
-  outputs: [decl.out("one", I_T, opd("one", "survivors")), decl.out("two", I_T, opd("two", "survivors"))],
-});
 
 describe("private control 3: two calls to one program with different grants", () => {
   test("each child judges its own grants: suppress with all five, ignore with grants 1 and 4", () => {
@@ -232,13 +234,16 @@ describe("private control 4: a child hit through a restricted slot", () => {
     assert.deepEqual(childRead.link, { kind: "instruction", instruction: 0, label: "rows" });
     assert.equal(childRead.value, e.rows);
     // Row 0's one contributor is demand 0: key 0, component 0 of v, which is table column 1.
-    const r0 = (() => {
-      const x = runInstanceInstructionOf(run, c.child, 0);
-      return x;
-    })();
+    const r0 = runInstanceInstructionOf(run, c.child, 0);
     const contributors = contributorsAt(r0, 0);
     assert.deepEqual(contributors, [{ demand: strictDemand(r0, 0, 0).demand, row: 0 }]);
     assert.equal(v.components[0], 1);
+    const calc = offline(OUTER, [READER], [["keys", refsHex(n)], ["D", refsHex(b)], ["roles", ROLES_HEX], ["inspect", keyHex(J)]], true);
+    const site = calculationExists(calc, 0, 0, 0, 0)!;
+    assert.deepEqual([site.group, site.hits], [[0], [0]]);
+    assert.deepEqual(calculationContributors(calc, 0, 0), [{ use: 0, row: 0 }]);
+    const use = calculationUse(calc, 0);
+    assert.deepEqual([use.member, use.component], [0, 1]);
   });
 });
 
@@ -383,6 +388,3 @@ describe("demand: hidden parameters, idle siblings, empty operands, no roles, un
 function PERMIT_PLAIN(): string {
   return program({ params: PARAMS, slots: [decl.slot("u")], instructions: [HEADERS, decl.ins("fix", correctOf(permitRule()))], outputs: [OUTPUTS[0]!] });
 }
-
-void unhex;
-void J;

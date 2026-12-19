@@ -40,6 +40,8 @@ export const c = sha(unhex(bodyHex(SPEC.c)));
 SPEC.d = { pointers: [["uses", tg.ref(c), null]] };
 export const d = sha(unhex(bodyHex(SPEC.d)));
 export const REF: Record<string, string> = { f, a, b, c, d };
+/** The seven grants in typed order (f < b < d < a < c). */
+export const G_ROWS: [string, string[], string][] = [[f, [K], d], [b, [J], f], [a, [J], f], [a, [J, K], f], [a, [K], f], [c, [J], b], [c, [K], a]];
 export const BODY: Record<string, Uint8Array> = Object.fromEntries(Object.entries(SPEC).map(([k, v]) => [k, unhex(bodyHex(v))]));
 export const nameOf = (h: string) => Object.entries(REF).find(([, v]) => v === h)?.[0] ?? h;
 export const SIG = (key: "J" | "K", letter: string) => clean(signBy(key === "K" ? SEED_K : SEED_J, BODY[letter]!));

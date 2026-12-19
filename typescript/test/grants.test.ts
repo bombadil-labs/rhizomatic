@@ -13,10 +13,13 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationCorrection, calculationCorrections, calculationExists, calculationExistsRow, calculationPair } from "../src/calculation.ts";
+import { calculationContributors, calculationRead, calculationUse, calculationCorrection, calculationCorrections, calculationExists, calculationExistsRow, calculationPair } from "../src/calculation.ts";
 import { correctionJudgment, inspectCorrection } from "../src/correct.ts";
 import { judgmentExists, judgmentExistsRow, judgmentSiteKind, ruleExists, ruleOperand, encodeValuePair, type Value } from "../src/value.ts";
-import { checkProgram, programInstruction, runCorrection, runExistsOperand, runInstruction, runOperand } from "../src/program.ts";
+import { checkProgram, programInstruction, runCorrection, runExistsOperand, runInstruction, runOperand, runShared } from "../src/program.ts";
+import { linkPosition } from "../src/produce.ts";
+import { replayRecordEntry, replayRecordProof } from "../src/retain.ts";
+import { sharedEntry } from "../src/shared.ts";
 import { contributorsAt, inspectStrict, strictDemand, strictMisses } from "../src/strict.ts";
 import { arrayItems } from "./retain-fixture.ts";
 import { evaluationHex, fileMembers, handoffFile, WITHDRAW, authenticationsHex, revisionsHex } from "./replay-fixture.ts";
@@ -164,6 +167,20 @@ describe("§20: Permit and the full case", () => {
     // M is slot position 0: key 0, component 0 is demand 0; A's completed miss is demand 1.
     assert.deepEqual(contributorsAt(read.read!, 0), [{ demand: strictDemand(read.read!, 0, 0).demand, row: 0 }]);
     assert.deepEqual([strictDemand(read.read!, 0, 0).demand, strictMisses(read.read!)], [0, [1]]);
+    // Entries 9 and 1 of Withdraw become 3 and 0 in Permit. The original observation
+    // proofs 8 and 4 become 3 and 1, and receipt proofs 39 and 33 become 10 and 9.
+    for (const [member, pos, observation, receipt] of [[0, 3, 3, 10], [1, 0, 1, 9]] as const) {
+      const demand = strictDemand(read.read, 0, member).demand;
+      const entry = sharedEntry(runShared(run), 0, "read", demand);
+      assert.equal(linkPosition(p.r.links!, entry), pos);
+      assert.equal(replayRecordEntry(p.r.record!, pos).entry, entry);
+      assert.equal(replayRecordProof(p.r.record!, pos, 0, "observation", 0), observation);
+      assert.equal(replayRecordProof(p.r.record!, pos, 0, "receipt", 0), receipt);
+    }
+    s0.group.length = 0;
+    s0.hits[0] = 4;
+    const again = judgmentExists(j, 0, 0)!;
+    assert.deepEqual([again.group, again.hits], [m.group0, m.hits0]);
   });
 
   test("the calculation on the full Basis: the same groups, hits and operand links; routes closed", () => {
@@ -181,6 +198,16 @@ describe("§20: Permit and the full case", () => {
     assert.equal(hex(encodeValuePair(e0.rows).bytes), hex(encodeValuePair(valueOf(grantsHex())).bytes));
     const e1 = calculationExists(calc, 0, 0, 1, 0)!;
     assert.deepEqual([e1.operand, e1.group, e1.hits], [3, [0], [0]]);
+    assert.equal(e1.rows, calculationRead(calc, 0).value);
+    assert.deepEqual(calculationContributors(calc, 0, 0), [{ use: 0, row: 0 }]);
+    assert.deepEqual([0, 1].map((u) => {
+      const use = calculationUse(calc, u);
+      return [use.entry, use.rows];
+    }), [[3, 1], [0, 0]]);
+    e0.group.pop();
+    e0.hits.shift();
+    const again = calculationExists(calc, 0, 0, 0, 0)!;
+    assert.deepEqual([again.group, again.hits], [[1, 2, 3, 4], [2, 3]]);
     assert.equal(hex(encodeValuePair(calculationExistsRow(calc, 0, 0, 0, 0, 0).key).bytes), ar("06", bs(a)));
     assert.throws(() => calculationExistsRow(calc, 0, 0, 1, 0, 1), RangeError);
     assert.throws(() => calculationExists(calc, 0, 1, 0, 0), RangeError);

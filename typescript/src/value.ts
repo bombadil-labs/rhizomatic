@@ -7720,6 +7720,7 @@ function resolve(r: Resolve, syntax: unknown, level: number, mode: number): Snap
         const checked = r.operand!(operand);
         if (checked === null) throw new Invalid();
         const ty = openProgramType(checked);
+        if (!(ty.k === SET && isRowType((ty as { of: Ty }).of))) throw new Invalid();
         const before = r.b.remaining;
         const size = typeNodes(ty);
         r.b.requireNodes(size);

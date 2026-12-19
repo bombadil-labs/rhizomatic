@@ -9,12 +9,12 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { checkProgram, programInstruction, resolveProgram } from "../src/program.ts";
 import { Unimplemented } from "../src/restricted.ts";
-import { ruleExists, ruleOperand } from "../src/value.ts";
+import { checkProgramRule, ExpressionWork, makeProgramContext, ProgramType, ruleExists, ruleOperand, RuleWork, ValueWork, type ValueType } from "../src/value.ts";
 import { arg, call, iface, imp, port, table } from "./calls-fixture.ts";
 import { decl, opd, program, X } from "./policy-fixture.ts";
 import { refusal } from "./restrictions-helpers.ts";
 import {
-  ar, EXISTS, FALSE, G_T, GRANT_EXISTS, GRANT_PREDICATE, HEADER_EXISTS, HEADERS, I_T, OUTPUTS, PARAMS, permit, PERMIT, permitRule, correctOf, sha, tx,
+  ar, EXISTS, FALSE, G_T, GRANT_EXISTS, GRANT_PREDICATE, HEADER_EXISTS, HEADERS, OUTPUTS, PARAMS, permit, PERMIT, permitRule, correctOf, sha, tx,
   TRUE, unhex,
 } from "./grants-fixture.ts";
 
@@ -114,6 +114,22 @@ describe("shapes, operands and nesting", () => {
     assert.equal(ruleExists(rule, 0, 1)!.position, -1);
   });
 
+  test("the program rule resolver must supply a relation even when neither key nor predicate reads a row", () => {
+    const context = makeProgramContext([], () => null, () => null, new ExpressionWork());
+    const v = ["param", "v"];
+    const rule = [[[["exists", ["g"], v, v, v], "suppress"]], "ignore"];
+    const flag = ProgramType.fromType({ kind: "bool" }, new ValueWork());
+    const check = (type: ValueType) => {
+      const g = ProgramType.fromType(type, new ValueWork());
+      return checkProgramRule(rule, [["v", "value", flag]], context, new RuleWork(), () => g);
+    };
+    const row = { kind: "tuple", items: [] } as const;
+    assert.ok(check({ kind: "set", of: row }).ok);
+    for (const type of [{ kind: "ref" }, { kind: "list", of: row }, { kind: "set", of: { kind: "ref" } }] as const) {
+      assert.deepEqual(check(type), { ok: false, reason: "invalid-program" });
+    }
+  });
+
   test("a value parameter never supplies A, even one whose type is a Set of grant records", () => {
     // The same type as grants, declared as a value: only the operand rule tells them apart.
     const h = (kind: string) => program({
@@ -202,5 +218,3 @@ describe("stop order: syntax first, then typing; correlate stops; idle instructi
     stops(withRule(GRANT_EXISTS({ E: deferredE })));
   });
 });
-
-void I_T;

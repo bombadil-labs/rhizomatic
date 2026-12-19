@@ -4,6 +4,7 @@
 // builds an expected value. The grants, seeds, roles and keys are hand-built typed pairs.
 
 import { ar, bs, hex, J, K, REF_KEY_T, rec, sha, tx, unhex, HEADER_T } from "./hand.ts";
+import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
 import { decl, opd, program, X } from "./policy-fixture.ts";
 
 export { ar, bs, hex, J, K, sha, tx, unhex };
@@ -82,6 +83,24 @@ export function permit(o: PermitOptions = {}): string {
 export const PERMIT = permit();
 export const PERMIT_OCTETS = 857;
 export const PERMIT_PIN = "538676713fce715cd1a188864b0f5b2e29efa0579696e591a03cef96ad09c313";
+
+/** Two calls to the same child with independent grant relations. */
+const JUDGE_PARAMS = [decl.param("D", "relation", I_T), decl.param("roles", "relation", R_T), decl.param("grants", "relation", G_T), decl.param("wanted", "value", "07")];
+export const JUDGE = program({
+  params: JUDGE_PARAMS, slots: [decl.slot("u")],
+  instructions: [decl.ins("fix", ar(tx("correct"), opd("D"), tx("u"), opd("roles"), tx("u"), tx("u"), ar(ar(ar(GRANT_EXISTS(), tx("suppress"))), tx("ignore"))))],
+  outputs: [decl.out("survivors", I_T, opd("fix", "survivors"))],
+});
+const judgeCall = (grants: string) => call("judge",
+  [arg("D", "relation", opd("D")), arg("roles", "relation", opd("roles")), arg("grants", "relation", opd(grants)), arg("wanted", "value", X.param("wanted"))],
+  [src("u", "u")], ["survivors"]);
+export const TWICE = program({
+  params: [...JUDGE_PARAMS.slice(0, 2), decl.param("all", "relation", G_T), decl.param("some", "relation", G_T), JUDGE_PARAMS[3]!],
+  slots: [decl.slot("u")],
+  imports: [imp("judge", sha(JUDGE), iface(JUDGE_PARAMS, [decl.slot("u")], [port("survivors", I_T)]))],
+  instructions: [decl.ins("one", judgeCall("all")), decl.ins("two", judgeCall("some"))],
+  outputs: [decl.out("one", I_T, opd("one", "survivors")), decl.out("two", I_T, opd("two", "survivors"))],
+});
 
 // ---------------------------------------------------------------------------------------------
 // Arguments (§20): b and n from the lab at Withdraw, the five grants in typed order, J and K.

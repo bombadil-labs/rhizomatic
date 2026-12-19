@@ -7,17 +7,17 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { correctionJudgment, correctionVisit, inspectCorrection } from "../src/correct.ts";
+import { correctionJudgment, correctionOccurrences, correctionRow, correctionVisit, inspectCorrection } from "../src/correct.ts";
 import { checkProgram, programInstruction, runCorrection, runExistsOperand, runProgramSlots, runResults, type ProgramRun } from "../src/program.ts";
 import {
-  encodeValue, type RuleJudgment, judgmentExists, judgmentExistsRow, judgmentSite, judgmentSiteKind, makeValue, rulePair, ValueWork, type Value, type ValueInput,
+  encodeValue, inspectValue, judgmentPair, type RuleJudgment, judgmentExists, judgmentExistsRow, judgmentSite, judgmentSiteKind, makeValue, rulePair, ValueWork, type Value, type ValueInput,
   type ValueType,
 } from "../src/value.ts";
 import { decl, opd, program, X } from "./policy-fixture.ts";
 import { refusal } from "./restrictions-helpers.ts";
 import { EXISTS, FALSE, G_T, I_T, R_T, T_T, TRUE } from "./grants-fixture.ts";
 import {
-  ar, bs, both, causesHex, CAUSES_T, clean, decisionsHex, hex, J, K, lab, nameOf, notesAtA, proofAsked, qualLP, REF, sha, survivorsHex, tx,
+  G_ROWS, ar, bs, both, causesHex, CAUSES_T, clean, decisionsHex, hex, J, K, lab, nameOf, notesAtA, proofAsked, qualLP, REF, sha, survivorsHex, tx,
   unhex, visitedAt, withheldLP, withheldLQ, type Lab, type Vary,
 } from "./rows-fixture.ts";
 
@@ -61,8 +61,6 @@ function make(type: ValueType, input: unknown): Value {
   return r.value;
 }
 const refIn = (h: string) => ({ kind: "ref", address: unhex(h) });
-/** The seven grants in typed order (f < b < d < a < c). */
-const G_ROWS: [string, string[], string][] = [[f, [K], d], [b, [J], f], [a, [J], f], [a, [J, K], f], [a, [K], f], [c, [J], b], [c, [K], a]];
 const grants = (rows: readonly number[] = [0, 1, 2, 3, 4, 5, 6]) => make(G_TY, rows.map((i) => {
   const [r, ks, t] = G_ROWS[i]!;
   return [["ref", refIn(r)], ["sourceSigners", ks.map((k) => ({ kind: "key", key: unhex(k) }))], ["target", refIn(t)]];
@@ -148,6 +146,41 @@ describe("discovery §19 as a pinned program", () => {
       // Grant 0 belongs to neither lookup, yet its row and F key are recorded.
       const row0 = judgmentExistsRow(judgmentAt(run, 3), 0, 0, 0);
       assert.equal(hex(encodeValue(row0.key).bytes), clean("85" + tx("rhizomatic.value") + "02" + tx("preview.1") + "06" + bs(f)));
+    }
+  });
+
+  test("all seven occurrences and ten links in both directions, and the standalone inputs of §19", () => {
+    for (const S of [[0, 1], [1, 0]]) {
+      const run = ran(go({ S }).r);
+      const step = runCorrection(run, 0, 0);
+      assert.ok(step.executed);
+      const c = step.correction;
+      const { occurrences, links } = inspectCorrection(c);
+      assert.deepEqual([occurrences, links], [7, 10]);
+      // §11 in §19 pair order. Reversing S exchanges the two components at each role,
+      // and exchanges the four-demand visit blocks of a and b.
+      const reversed = S[0] === 1;
+      const addresses = Object.values(TABLE).map(({ row }) =>
+        correctionOccurrences(c, row).map(({ position, links }, occurrence) => [position, links.map(({ demand, row: r }) => {
+          assert.deepEqual(correctionRow(c, demand, r), { decision: row, occurrence, position });
+          return [demand, r];
+        })]));
+      assert.deepEqual(addresses, [
+        [[0, [[2, 0], [3, 0]]], [1, [[2, 1], [3, 1]]], [2, reversed ? [[0, 1], [1, 0]] : [[0, 0], [1, 1]]]],
+        [[0, [[reversed ? 0 : 1, 0]]]], [[0, [[reversed ? 11 : 6, 0]]]],
+        [[1, [[reversed ? 7 : 10, 0]]]], [[0, [[reversed ? 14 : 15, 0]]]],
+      ]);
+
+      const encode = (v: Value) => hex(encodeValue(v).bytes);
+      const check = (h: string, length: number, digest: string) => assert.deepEqual([h.length / 2, sha(h)], [length, digest]);
+      const af = judgmentAt(run, 3);
+      check(encode(judgmentExists(af, 0, 0)!.rows), 830, "29a11b31c1457e3ecdcc09f54567955cc1f54505db0292c2d099bd65090b337a");
+      const keys = Object.values(TABLE).flatMap(({ row }) => [0, 1].map((t) => encode(judgmentExists(judgmentAt(run, row), t, 0)!.key)));
+      check(keys.join(""), 640, "19814dd8ea3f05d5952a5158054aacea18726c167b92b3de4738ce4c673112f9");
+      const grant = inspectValue(judgmentExistsRow(af, 0, 0, 3).row);
+      const pair = inspectValue(judgmentPair(af));
+      const env = make({ kind: "record", fields: [["g", grant.type], ["pair", pair.type]] }, [["g", grant.value], ["pair", pair.value]]);
+      check(encode(env), 306, "4dda5a60958da3d8753ff61a81eb2f56628023783400e93ff6fe8ba099d70e53");
     }
   });
 
