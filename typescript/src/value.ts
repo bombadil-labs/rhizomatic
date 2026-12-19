@@ -4816,7 +4816,8 @@ export class OperationRun {
   }
 }
 // ---------------------------------------------------------------------------------------------
-// Follow the item: docs/alg2/3-52-collection-items.md, "Follow the item".
+// Follow the item: docs/alg2/3-52-collection-items.md, "Follow the item", extended to every root of
+// one operation by docs/alg2/3-53-panel-items.md, "One expression on one input".
 //
 // inspectItems takes one successful project or expand run, landed in a program or a Basis
 // calculation or run alone, and one input position. It derives the local links of every List and
@@ -4830,6 +4831,41 @@ export class OperationRun {
 // own position. A Set links each written item to its result element, and each element to its item
 // positions in ascending order. Once prepared, each accessor works in constant time plus what it
 // returns, in fresh arrays and Values.
+//
+// Slice 3.53 opens the other roots the same way, each with its own typed accessor, and leaves
+// inspectItems as it was, refusal of every other operation kind included:
+//
+//   inspectValues      a values run, one written expression position, with no current row;
+//   inspectPredicate   a where run, one input position, rejected rows included;
+//   inspectKey         a match, join or attach run, the left or right role and a position in that
+//                      role's own input, misses and right rows nobody looked up included;
+//   inspectGrouping    a summarize run, one position in A, unrequested keys included;
+//   inspectReducer     a summarize run, a position in A and a reducer ordinal in declaration order:
+//                      the value of a collect, list, sum or mean;
+//   inspectOrder       the same and an order term position: a written term of a list or first.
+//
+// Each preparation evaluates the selected expression once on the selected row (or on none for
+// values) with that run's own bound arguments, holes of a sparse calculation left as holes, under
+// fresh 3.52 allowances: MAX_OPERATION_STEPS occurrences, MAX_OPERATION_COMPONENTS comparison
+// components and MAX_ARITHMETIC_UNITS arithmetic units, whatever the meter has counted. The
+// meter, fresh or the caller's own ExpressionWork, accumulates the executed occurrences,
+// constructed nodes, comparisons and arithmetic of that one evaluation, repeated items included.
+// No sibling expression runs, no other row is read and no run or calculation charge changes.
+//
+// A reducer sees only the rows of a requested group (07 §4). Every coordinate is validated first:
+// the position in A, then the reducer ordinal, then its kind, then the order term position. A
+// valid value or order coordinate on a row whose key no request names returns null with no
+// evaluation and no charge. Membership is one mark per position of A, built once per run on the
+// first such query from the retained groups and requests: one visit per position of every
+// requested group, at most |A| in all, outside the meters (see SummaryRun.inspectionStorage).
+// Every later query decides membership with one read. No query scans a group, sorts, searches by
+// value or forms a matrix of positions by requests, reducers or terms.
+//
+// Storage outside the counters: per preparation the trace of each reached constructor (its
+// payload, already counted as constructed nodes, and three Int32Arrays of at most its written
+// items plus one), one frozen site record per constructor of the selected tree with its path
+// step, which shares the parent's prefix, and a parameter array of one entry per declaration;
+// per summarize run once inspected, one Uint8Array mark per position of A.
 
 /** One constructor site of the checked expression, in preorder. */
 export interface ItemSiteFields {
@@ -4854,9 +4890,16 @@ interface ItemSite {
   readonly at: PathStep;
   readonly traced: Traced | undefined;
 }
+/** The root of an inspection: the selected expression of its operation. */
+export type ItemRoot = "expression" | "values" | "predicate" | "left" | "right" | "grouping" | "value" | "order";
+/** The run kinds an inspection names. */
+export type InspectedKind = "project" | "expand" | "values" | "where" | "match" | "join" | "attach" | "summarize";
 interface Inspected {
-  readonly kind: "project" | "expand";
+  readonly kind: InspectedKind;
+  readonly root: ItemRoot;
   readonly position: number;
+  readonly reducer: number | null;
+  readonly term: number | null;
   readonly sites: readonly ItemSite[];
 }
 
@@ -4875,9 +4918,18 @@ export class ItemInspection {
     makeInspection = (state) => new ItemInspection(itemInspection, state);
   }
   /** The kind of the inspected run. */
-  get operation(): "project" | "expand" { return this.#state.kind; }
-  /** The inspected input position. */
+  get operation(): InspectedKind { return this.#state.kind; }
+  /** The selected root: "expression" for the project or expand of inspectItems, "values" for one
+   * written expression, "predicate" for a where, "left" or "right" for a key, and "grouping",
+   * "value" or "order" for a summary. */
+  get root(): ItemRoot { return this.#state.root; }
+  /** The inspected position: the input position, the position in that role's input for a key, the
+   * written expression position for values and the position in A for a summary. */
   get position(): number { return this.#state.position; }
+  /** The reducer ordinal in declaration order of a value or order root, otherwise null. */
+  get reducer(): number | null { return this.#state.reducer; }
+  /** The written order term position of an order root, otherwise null. */
+  get term(): number | null { return this.#state.term; }
   /** Constructor sites of the checked expression, reached or not. */
   get count(): number { return this.#state.sites.length; }
   site(i: number): ItemSiteFields {
@@ -4953,24 +5005,174 @@ export function inspectItems(run: OperationRun, input: number, meter: Expression
   const r = openRun(run);
   const op = r.op;
   if (op.kind !== "project" && op.kind !== "expand") throw new TypeError("item inspection needs a project or expand run");
-  if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
+  inspectionMeter(meter);
   const row = at(r.input, input);
-  // The run's own bound arguments. A sparse calculation leaves a parameter its item never reads
-  // unbound, and evaluation never reads that hole.
-  const params: P[] = new Array(op.decls.names.length);
-  for (let i = 0; i < params.length; i += 1) params[i] = Object.hasOwn(r.values, i) ? open(r.values[i]).payload : NONE;
+  return prepareItems(op.kind, "expression", input, null, null, op.root, row, r.values, meter);
+}
+
+/** The meter of an inspection: a TypeError for anything but an ExpressionWork. */
+function inspectionMeter(meter: unknown): void {
+  if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
+}
+
+/**
+ * One preparation (see the comment above ItemSiteFields): one evaluation of root on row, or with
+ * no current row for values, under fresh allowances and the given meter, with the run's own
+ * bound arguments. A sparse calculation's unbound declaration stays a hole: evaluation never
+ * reads it. Then one preorder walk of root's own tree lists its constructor sites.
+ */
+function prepareItems(
+  kind: InspectedKind, rootKind: ItemRoot, position: number, reducer: number | null, term: number | null,
+  root: Node, row: P | undefined, values: readonly Value[], meter: ExpressionWork,
+): ItemInspection {
+  const params: P[] = new Array(values.length);
+  for (let i = 0; i < params.length; i += 1) params[i] = Object.hasOwn(values, i) ? open(values[i]).payload : NONE;
   const budget = freshBudget();
   const trace = new Map<Node, Traced>();
-  evaluate({ row, params, locals: [], xm: meter, budget, arithmetic: budget, trace }, op.root);
+  evaluate({ row, params, locals: [], xm: meter, budget, arithmetic: budget, trace }, root);
   const sites: ItemSite[] = [];
-  const stack: { node: Node; at: PathStep }[] = [{ node: op.root, at: { up: null, steps: [] } }];
+  const stack: { node: Node; at: PathStep }[] = [{ node: root, at: { up: null, steps: [] } }];
   while (stack.length > 0) {
     const { node, at: step } = stack.pop()!;
     if (node.op === X_LIST || node.op === X_SET) sites.push(Object.freeze({ node, at: step, traced: trace.get(node) }));
     const steps = operandSteps(node);
     for (let i = node.kids.length - 1; i >= 0; i -= 1) stack.push({ node: node.kids[i]!, at: { up: step, steps: steps[i]! } });
   }
-  return makeInspection(Object.freeze({ kind: op.kind, position: input, sites: Object.freeze(sites) }));
+  return makeInspection(Object.freeze({ kind, root: rootKind, position, reducer, term, sites: Object.freeze(sites) }));
+}
+
+/**
+ * The item links of one written expression of a values run (docs/alg2/3-53-panel-items.md), by
+ * its zero-based position in the sequence: each copy behind a coalesced row is its own
+ * expression. No current row. A forged or proxied run, another run or a meter that is not an
+ * ExpressionWork throws TypeError; a position outside the sequence throws RangeError. A local
+ * limit throws ExecutionLimit.
+ */
+export function inspectValues(run: ValuesRun, expression: number, meter: ExpressionWork = new ExpressionWork()): ItemInspection {
+  const r = openValuesRun(run);
+  inspectionMeter(meter);
+  const root = at(r.vals.roots, expression);
+  return prepareItems("values", "values", expression, null, null, root, undefined, r.bound, meter);
+}
+
+/**
+ * The item links of the predicate of a where run on one input position, a rejected row included
+ * (docs/alg2/3-53-panel-items.md). A forged or proxied run, another operation kind or a bad meter
+ * throws TypeError; a position outside the input throws RangeError.
+ */
+export function inspectPredicate(run: OperationRun, input: number, meter: ExpressionWork = new ExpressionWork()): ItemInspection {
+  const r = openRun(run);
+  if (r.op.kind !== "where") throw new TypeError("predicate inspection needs a where run");
+  inspectionMeter(meter);
+  const row = at(r.input, input);
+  return prepareItems("where", "predicate", input, null, null, r.op.root, row, r.values, meter);
+}
+
+/**
+ * The item links of one key of a match, join or attach run (docs/alg2/3-53-panel-items.md): the
+ * left key E on a position of the left input, or the right key F on a position of the right
+ * input, hit, miss or a right row nobody looked up. On a self operation both roles read the same
+ * relation; the role still selects the expression. A forged or proxied run, another operation
+ * kind, a role other than "left" or "right" or a bad meter throws TypeError, in that order; a
+ * position outside that role's input throws RangeError.
+ */
+export function inspectKey(run: OperationRun, role: "left" | "right", position: number, meter: ExpressionWork = new ExpressionWork()): ItemInspection {
+  const r = openRun(run);
+  const right = r.op.right;
+  if (right === undefined) throw new TypeError("key inspection needs a match, join or attach run");
+  if (role !== "left" && role !== "right") throw new TypeError("the role must be left or right");
+  inspectionMeter(meter);
+  const row = at(role === "left" ? r.input : r.right, position);
+  return prepareItems(r.op.kind, role, position, null, null, role === "left" ? r.op.root : right.root, row, r.values, meter);
+}
+
+/**
+ * The item links of the grouping expression of a summarize run on one position in A, requested
+ * or not (docs/alg2/3-53-panel-items.md). A forged or proxied run or a bad meter throws TypeError;
+ * a position outside A throws RangeError.
+ */
+export function inspectGrouping(run: SummaryRun, input: number, meter: ExpressionWork = new ExpressionWork()): ItemInspection {
+  const r = openSummaryRun(run);
+  inspectionMeter(meter);
+  const row = at(r.input, input);
+  return prepareItems("summarize", "grouping", input, null, null, r.summ.root, row, r.bound, meter);
+}
+
+/**
+ * The item links of the value V of one collect, list, sum or mean on one position in A
+ * (docs/alg2/3-53-panel-items.md). Checked in order: the run and the meter (TypeError), the
+ * position in A (RangeError), the reducer ordinal in declaration order (RangeError), its kind
+ * (TypeError for count or first). On a row of A whose key no request names, null, with no
+ * evaluation: no reducer saw that row.
+ */
+export function inspectReducer(run: SummaryRun, input: number, reducer: number, meter: ExpressionWork = new ExpressionWork()): ItemInspection | null {
+  const r = openSummaryRun(run);
+  inspectionMeter(meter);
+  const row = at(r.input, input);
+  const tags = r.summ.tags;
+  if (!isPosition(reducer) || reducer >= tags.length) throw new RangeError("no reducer at that position");
+  const term = r.summ.terms[reducer];
+  if (term === undefined) throw new TypeError(`a ${tags[reducer]} reducer has no value expression`);
+  if (!requestedRow(r, input)) return null;
+  return prepareItems("summarize", "value", input, reducer, null, term, row, r.bound, meter);
+}
+
+/**
+ * The item links of one written order term of a list or first on one position in A
+ * (docs/alg2/3-53-panel-items.md). Checked in order: the run and the meter (TypeError), the
+ * position in A (RangeError), the reducer ordinal (RangeError), its kind (TypeError for count,
+ * sum, mean or collect), the term position in written order (RangeError, every term of an empty
+ * order included). Then, on a row of A whose key no request names, null with no evaluation.
+ */
+export function inspectOrder(
+  run: SummaryRun, input: number, reducer: number, term: number, meter: ExpressionWork = new ExpressionWork(),
+): ItemInspection | null {
+  const r = openSummaryRun(run);
+  inspectionMeter(meter);
+  const row = at(r.input, input);
+  const tags = r.summ.tags;
+  if (!isPosition(reducer) || reducer >= tags.length) throw new RangeError("no reducer at that position");
+  const order = r.summ.orders[reducer];
+  if (order === undefined) throw new TypeError(`a ${tags[reducer]} reducer has no order`);
+  if (!isPosition(term) || term >= order.length) throw new RangeError("no order term at that position");
+  if (!requestedRow(r, input)) return null;
+  return prepareItems("summarize", "order", input, reducer, term, order[term]!.node, row, r.bound, meter);
+}
+
+/** The membership marks of one summarize run. */
+interface Membership {
+  readonly marks: Uint8Array;
+}
+const memberships = new WeakMap<SummRan, Membership>();
+/** Group positions visited for membership, per run, across every build: a scan shows here. */
+const membershipVisits = new WeakMap<SummRan, { n: number }>();
+
+/**
+ * Whether a position of A lies in a requested group: one read of a mark per position of A. The
+ * marks are built once per run, on the first query, from the retained requests and groups, one
+ * visit per position of each requested group. Groups are disjoint, so at most |A| visits.
+ */
+function requestedRow(r: SummRan, input: number): boolean {
+  return membershipOf(r).marks[input] === 1;
+}
+
+function membershipOf(r: SummRan): Membership {
+  let m = memberships.get(r);
+  if (m === undefined) {
+    const marks = new Uint8Array(r.input.length);
+    let counter = membershipVisits.get(r);
+    if (counter === undefined) membershipVisits.set(r, (counter = { n: 0 }));
+    for (const g of r.requested) {
+      if (g < 0) continue;
+      for (let s = r.starts[g]!; s < r.starts[g + 1]!; s += 1) {
+        marks[r.sorted[s]!] = 1;
+        counter.n += 1;
+      }
+    }
+    m = Object.freeze({ marks });
+    memberships.set(r, m);
+  }
+  return m;
 }
 
 /** Resolve a checked singleton group to its original right position, or a miss to null. */
@@ -5704,6 +5906,7 @@ interface ValuesRan {
   readonly resultNodes: number;
 }
 let makeValuesRun: (ran: ValuesRan) => ValuesRun;
+let openValuesRun: (value: unknown) => ValuesRan;
 
 /** One successful values run: the checked item, its bound arguments, its result and, for each
  * result row, the expression positions that produced it. */
@@ -5716,6 +5919,13 @@ export class ValuesRun {
   }
   static {
     makeValuesRun = (ran) => new ValuesRun(valuesRun, ran);
+    // A brand check reads no caller-defined property, and a Proxy never carries the brand.
+    openValuesRun = (value) => {
+      if (typeof value !== "object" || value === null || !(#ran in value)) {
+        throw new TypeError("expected a ValuesRun from runValues");
+      }
+      return (value as ValuesRun).#ran;
+    };
   }
   get operation(): CheckedValues { return this.#ran.values; }
   get kind(): "values" { return "values"; }
@@ -6344,6 +6554,7 @@ interface SummRan {
   readonly numericVisits: number;
 }
 let makeSummaryRun: (ran: SummRan) => SummaryRun;
+let openSummaryRun: (value: unknown) => SummRan;
 
 /** The order of one list or first field of a nonempty group: the group's A positions in written
  * order, ties broken by whole row. Null for an empty written order, whose order is the group's own. */
@@ -6369,6 +6580,13 @@ export class SummaryRun {
   }
   static {
     makeSummaryRun = (ran) => new SummaryRun(summaryRun, ran);
+    // A brand check reads no caller-defined property, and a Proxy never carries the brand.
+    openSummaryRun = (value) => {
+      if (typeof value !== "object" || value === null || !(#ran in value)) {
+        throw new TypeError("expected a SummaryRun from runSummary");
+      }
+      return (value as SummaryRun).#ran;
+    };
   }
   get operation(): CheckedSummary { return this.#ran.summary; }
   get kind(): "summarize" { return "summarize"; }
@@ -6519,6 +6737,16 @@ export class SummaryRun {
     let references = 0;
     for (const g of r.requested) if (g >= 0) references += 1;
     return { requests: r.requested.length, references, groups: r.starts.length - 1, positions: r.sorted.length };
+  }
+  /**
+   * The membership marks that item inspection of a value or order keeps for this run
+   * (docs/alg2/3-53-panel-items.md, "Work and storage"): one per position of A once the first such
+   * query has built them, and the group positions visited to build them, one per position of each
+   * requested group, never more than |A|. Both zero until then. Later queries add nothing.
+   */
+  inspectionStorage(): { readonly marks: number; readonly visits: number } {
+    const m = memberships.get(this.#ran);
+    return { marks: m === undefined ? 0 : m.marks.length, visits: membershipVisits.get(this.#ran)?.n ?? 0 };
   }
   /** Counts of the retained element links of the collect fields. */
   elementStorage(): ElementStorage {
