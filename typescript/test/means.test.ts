@@ -691,14 +691,17 @@ describe("static refusals and failure order (brief, evidence 2; relations.md §8
     const bad = sumOf(BY_ITEM);
     // list checks from slice 3.50 (docs/alg2/3-50-ordered-choices.md); a deferred expression in its order is still deferred.
     // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Numbers
-    // is a type fault now; occurrence keeps these stops.
+    // is a type fault now. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): so is occurrence of two Numbers; the
+    // valid Bytes selection keeps these stops.
     invalidProgram(item([["z", ["list", AMOUNT, [[["prefix", AMOUNT, AMOUNT], "asc"]]]], ["a", bad]]), ITEM_DECLS, "prefix of Numbers");
-    const deferred = ["list", AMOUNT, [[["occurrence", AMOUNT, AMOUNT], "asc"]]];
+    invalidProgram(item([["z", ["list", AMOUNT, [[["occurrence", AMOUNT, AMOUNT], "asc"]]]], ["a", bad]]), ITEM_DECLS, "occurrence of Numbers");
+    const MEDIA = ["field", ["literal", make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })], "media"];
+    const deferred = ["list", AMOUNT, [[MEDIA, "asc"]]];
     invalidProgram(item([["z", bad], ["a", deferred]]), ITEM_DECLS, "invalid before deferred");
     assert.throws(() => checkSummary(item([["z", deferred], ["a", bad]]), ITEM_DECLS), Unimplemented);
     // A deferred expression inside V is Unimplemented, after an earlier invalid V is not.
-    assert.throws(() => checkSummary(item([["z", sumOf(["occurrence", AMOUNT, AMOUNT])], ["a", bad]]), ITEM_DECLS), Unimplemented);
-    invalidProgram(item([["z", bad], ["a", sumOf(["occurrence", AMOUNT, AMOUNT])]]), ITEM_DECLS);
+    assert.throws(() => checkSummary(item([["z", sumOf(MEDIA)], ["a", bad]]), ITEM_DECLS), Unimplemented);
+    invalidProgram(item([["z", bad], ["a", sumOf(MEDIA)]]), ITEM_DECLS);
   });
 
   test("E, then each V in declaration order, share 65,536 checked occurrences", () => {

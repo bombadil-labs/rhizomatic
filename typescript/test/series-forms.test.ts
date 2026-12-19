@@ -216,13 +216,15 @@ describe("prefix on scalars", () => {
     invalidX(["eq", pre(txt("a"), txt("a")), txt("a")], [], undefined, "a Bool result");
     assert.equal(evaluate(["eq", pre(txt("a"), txt("a")), lit(make(bool, { kind: "bool", value: true }))]).value, "f5");
   });
-  test("a Bool on the left and a deferred occurrence on the right reach the local stop; a malformed left expression fails first", () => {
-    const occurrence = ["occurrence", txt("a"), txt("a")];
-    assert.throws(() => checkExpression(pre(lit(make(bool, { kind: "bool", value: true })), occurrence), undefined, []), Unimplemented);
-    invalidX(pre(["nope"], occurrence));
-    // In a rule the syntax pass reaches the stop before typing too.
-    assert.throws(() => checkRule([[[pre(lit(make(bool, { kind: "bool", value: true })), occurrence), "ignore"]], "dispute"], []), Unimplemented);
-    assert.deepEqual(checkRule([[[pre(["not"], occurrence), "ignore"]], "dispute"], []), { ok: false, reason: "invalid-program" });
+  test("a Bool on the left and a deferred Bytes selection on the right reach the local stop; a malformed left expression fails first", () => {
+    // Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of Texts is a type fault now. The valid Bytes
+    // selection keeps the stop. In a rule it stops at typing, after the syntax pass.
+    invalidX(pre(lit(make(bool, { kind: "bool", value: true })), ["occurrence", txt("a"), txt("a")]));
+    const media = ["field", lit(make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })), "media"];
+    assert.throws(() => checkExpression(pre(lit(make(bool, { kind: "bool", value: true })), media), undefined, []), Unimplemented);
+    invalidX(pre(["nope"], media));
+    assert.throws(() => checkRule([[[pre(lit(make(bool, { kind: "bool", value: true })), media), "ignore"]], "dispute"], []), Unimplemented);
+    assert.deepEqual(checkRule([[[pre(["not"], media), "ignore"]], "dispute"], []), { ok: false, reason: "invalid-program" });
   });
 });
 

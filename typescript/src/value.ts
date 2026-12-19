@@ -2705,6 +2705,8 @@ const BOOL: Ty = SCALARS[0]!;
 const NUMBER: Ty = SCALARS[1]!;
 const TEXT: Ty = SCALARS[2]!;
 const TIME: Ty = SCALARS[4]!;
+const REF: Ty = SCALARS[6]!;
+const OCCURRENCE: Ty = SCALARS[9]!;
 
 // Node operations.
 const X_LITERAL = 0;
@@ -2740,6 +2742,12 @@ const X_LIST = 24;
 const X_SET = 25;
 /** Has prefix (07 §1, docs/alg2/3-56-reference-prefixes.md): two Text operands, a Bool result. */
 const X_PREFIX = 26;
+/** Occurrence construction (01 §3, docs/alg2/3-57-occurrences.md, item 1): a Ref and a Number, an
+ * Option(Occurrence) result. */
+const X_OCCURRENCE = 27;
+/** A component of an Occurrence (docs/alg2/3-57-occurrences.md, item 2): at 0 its Ref, at 1 its
+ * position as an exact Number. */
+const X_ADDRESS = 28;
 /** Site kinds of a correction rule, in the flat site order of a plan. */
 const MATCHING_SITE = 0;
 const POINTER_SITE = 1;
@@ -2776,14 +2784,13 @@ interface Node {
 }
 
 const COMPARISONS = ["eq", "ne", "lt", "le", "gt", "ge"] as const;
-const DEFERRED = [
-  "occurrence",
-] as const;
-/** Scalar component selectors of 11 §2, by scalar code. Access to these two remains deferred. */
+/** Scalar component selectors of 11 §2, by scalar code. Access to the two of Bytes remains deferred. */
 const COMPONENTS: Readonly<Partial<Record<ScalarKind, readonly string[]>>> = {
   bytes: ["media", "octets"],
-  occurrence: ["ref", "position"],
 };
+/** The two components of Occurrence (01 §1, docs/alg2/3-57-occurrences.md, item 2), in payload
+ * order: the selector's position is the component position. */
+const OCCURRENCE_COMPONENTS: readonly string[] = Object.freeze(["ref", "position"]);
 /** The three Text components of External (01 §1, docs/alg2/3-56-reference-prefixes.md, item 1), in
  * payload order: the selector's position is the payload position. */
 const EXTERNAL_COMPONENTS: readonly string[] = Object.freeze(["scheme", "locator", "version"]);
@@ -2836,7 +2843,7 @@ function isRowType(ty: Ty): boolean {
 /**
  * Checks a row expression, including Target and Option forms, exact arithmetic and the List and Set
  * constructors (slices 3.3, 3.4, 3.12, 3.13 and 3.52), the External components and has prefix
- * (3.56). checkSummary uses this compiler for each
+ * (3.56), and Occurrence construction and components (3.57). checkSummary uses this compiler for each
  * reducer operand. A constructor checks its arity, then T as `none` reads its type, then the items
  * array, its length against the remaining occurrences before any entry is read, then each item left
  * to right against T by full type equality, then the inferred List(T) or Set(T) against the 3.1
@@ -2846,9 +2853,8 @@ function isRowType(ty: Ty): boolean {
  * that each type supplied to `none` also draws on. Then the tree is checked depth first, left
  * to right, each node after its operands. A case requires an Option operand before its arms are
  * checked, and checks its binder after its None arm and before its Some arm. The first fault
- * decides: invalid-program, ExecutionLimit at a local limit, or Unimplemented at a deferred form
- * (occurrence construction) or deferred scalar component (of Bytes or Occurrence). Every arm and
- * every declaration is checked. Each call has its own allowance of MAX_CHECK_VISITS structural
+ * decides: invalid-program, ExecutionLimit at a local limit, or Unimplemented at a deferred scalar
+ * component (of Bytes). Every arm and every declaration is checked. Each call has its own allowance of MAX_CHECK_VISITS structural
  * type visits, whatever the meter has already counted. Host errors propagate. A non-Value object
  * whose prototype chain includes Value.prototype is a forged handle (TypeError).
  */
@@ -3126,6 +3132,7 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       const ty = of.ty;
       let at: number;
       let fieldTy: Ty;
+      let op = X_FIELD;
       if (ty.k === RECORD && typeof selector === "string") {
         const r = ty as Extract<Ty, { k: typeof RECORD }>;
         at = findName(c.b.m, r.names, selector, c.xm);
@@ -3141,6 +3148,12 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
         // gives that Text component. A Target, an Option or any other type is not External.
         at = EXTERNAL_COMPONENTS.indexOf(selector);
         fieldTy = TEXT;
+      } else if (ty.k === OCCURRENCE.k && typeof selector === "string" && OCCURRENCE_COMPONENTS.includes(selector)) {
+        // docs/alg2/3-57-occurrences.md, item 2: ref gives the Ref and position the exact Number. A
+        // Target or an Option is not an Occurrence, and the host spelling address is no selector.
+        at = OCCURRENCE_COMPONENTS.indexOf(selector);
+        fieldTy = at === 0 ? REF : NUMBER;
+        op = X_ADDRESS;
       } else {
         const components = ty.k < TARGET ? COMPONENTS[KINDS[ty.k]!] : undefined;
         if (typeof selector === "string" && components !== undefined && components.includes(selector)) {
@@ -3148,7 +3161,7 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
         }
         throw new Invalid();
       }
-      result = node(X_FIELD, fieldTy, [of], at);
+      result = node(op, fieldTy, [of], at);
       break;
     }
     case "eq":
@@ -3172,6 +3185,17 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       const right = compile(c, syntax[2], level + 1);
       if (left.ty.k !== TEXT.k || right.ty.k !== TEXT.k) throw new Invalid();
       result = node(X_PREFIX, BOOL, [left, right]);
+      break;
+    }
+    case "occurrence": {
+      // docs/alg2/3-57-occurrences.md, item 1: arity, then E and F, then a Ref and a Number. A local
+      // stop inside either operand precedes these tag checks, which visit no type structure. The
+      // inferred Option(Occurrence) takes two nodes.
+      arity(3);
+      const left = compile(c, syntax[1], level + 1);
+      const right = compile(c, syntax[2], level + 1);
+      if (left.ty.k !== REF.k || right.ty.k !== NUMBER.k) throw new Invalid();
+      result = constructed(c, optionOf(OCCURRENCE), [left, right], X_OCCURRENCE);
       break;
     }
     case "member": {
@@ -3387,9 +3411,6 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       break;
     }
     default:
-      if (typeof tag === "string" && (DEFERRED as readonly string[]).includes(tag)) {
-        throw new Unimplemented(`the ${tag} expression is not implemented`);
-      }
       // Instruction tags and anything else are not row expressions.
       throw new Invalid();
   }
@@ -3750,6 +3771,13 @@ function evaluate(env: Env, n: Node): P {
       return env.params[n.at]!;
     case X_FIELD:
       return (evaluate(env, n.kids[0]!) as readonly P[])[n.at]!;
+    case X_ADDRESS: {
+      // docs/alg2/3-57-occurrences.md, item 2: the stored Ref, or the stored integer as n/1 with its
+      // stored magnitude width, one for zero. No measurement, reduction or copy of either.
+      const o = evaluate(env, n.kids[0]!) as Occ;
+      if (n.at === 0) return o.address;
+      return Object.freeze({ n: o.position.z, d: 1n, wn: o.position.w, wd: 1 });
+    }
     case X_RECORD: {
       // Count the new type and payload before the result exists. Each operand's count is
       // already known, so a repeated subtree is counted per appearance without a walk.
@@ -3795,6 +3823,22 @@ function evaluate(env: Env, n: Node): P {
       ValueWork.comparison(m);
       spendComponent(m, budget);
       return hasPrefix(m, e, f);
+    }
+    case X_OCCURRENCE: {
+      // docs/alg2/3-57-occurrences.md, item 1: E then F, once each. A checked Number is reduced, so
+      // Some exactly for denominator one and a nonnegative numerator, keeping the stored integer and
+      // its width; otherwise None. No lookup, range check or arithmetic. None takes three constructed
+      // nodes and Some four, the two type nodes included.
+      const r = evaluate(env, n.kids[0]!) as Uint8Array;
+      const x = evaluate(env, n.kids[1]!) as Num;
+      if (x.d !== 1n || x.n < 0n) {
+        wrapped(env, n, 0);
+        return NONE;
+      }
+      const total = wrapped(env, n, 1);
+      const some: Some = Object.freeze({ some: Object.freeze({ address: r, position: Object.freeze({ z: x.n, w: x.wn }) }) });
+      payloadCounts.set(some, total - n.size);
+      return some;
     }
     case X_NOT:
       return !evaluate(env, n.kids[0]!);
@@ -8598,7 +8642,7 @@ const IN_ROW_KEY = 3;
  * Read one appearance of rule syntax into a snapshot (docs/alg2/3-32-endpoints.md, items 2 and 5,
  * and docs/alg2/3-37-earlier-rows.md, items 2 and 3). The same level, cycle, occurrence and arity
  * checks as typing, in the same order per node. Each index is read once, the relation operand of
- * exists and correlate included. A deferred expression stops with Unimplemented before typing.
+ * exists and correlate included. No expression tag is deferred here (docs/alg2/3-57-occurrences.md).
  * Only the program path resolves earlier instruction operands. Records an explicit endpoint
  * selection on the pair: field(row, name) in a test or in an exists key E,
  * field(field(row, "pair"), name) inside any predicate or correlate key E, and none in a key F.
@@ -8691,6 +8735,7 @@ function resolve(r: Resolve, syntax: unknown, level: number, mode: number): Snap
     case "ge":
     case "member":
     case "prefix":
+    case "occurrence":
     case "and":
     case "or":
     case "mul":
@@ -8808,9 +8853,6 @@ function resolve(r: Resolve, syntax: unknown, level: number, mode: number): Snap
       break;
     }
     default:
-      if (typeof tag === "string" && (DEFERRED as readonly string[]).includes(tag)) {
-        throw new Unimplemented(`the ${tag} expression is not implemented`);
-      }
       throw new Invalid();
   }
   r.path.delete(syntax);

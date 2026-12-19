@@ -449,9 +449,12 @@ describe("program-bytes.md §4 fragments and static refusals", () => {
     // Superseded deferral (docs/alg2/3-52-collection-items.md): a typed empty List row checks now.
     assert.ok(checkValues(values(record(["l", list(num)]), [rec(["l", ["list", num, []]])]), []).ok);
     // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of Bools is a type
-    // fault now; occurrence keeps the stop.
+    // fault now. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): so is occurrence of Bools; the valid Bytes
+    // selection keeps the stop.
     invalidProgram(values(record(["l", bool]), [rec(["l", ["prefix", lit(TRUE), lit(TRUE)]])]), [], "prefix of Bools");
-    assert.throws(() => checkValues(values(record(["l", bool]), [rec(["l", ["occurrence", lit(TRUE), lit(TRUE)]])]), []), Unimplemented);
+    invalidProgram(values(record(["l", bool]), [rec(["l", ["occurrence", lit(TRUE), lit(TRUE)]])]), [], "occurrence of Bools");
+    const MEDIA = ["field", ["literal", make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })], "media"];
+    assert.throws(() => checkValues(values(record(["l", bool]), [rec(["l", MEDIA])]), []), Unimplemented);
   });
 
   test("a current row is refused even in a dead arm; a relation is not a value", () => {

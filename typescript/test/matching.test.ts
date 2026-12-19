@@ -530,9 +530,12 @@ describe("checking a rule", () => {
     }
     // Deferred ordinary forms stay Unimplemented in a test and in a predicate. Superseded by slice
     // 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix resolves and checks now, so Bool
-    // operands are a type fault; occurrence keeps the stop.
+    // operands are a type fault. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence resolves and checks too;
+    // the valid Bytes selection keeps the stop, at typing.
     invalid(one(M(eq(["prefix", lit(TRUE), lit(TRUE)], lit(TRUE)))));
-    assert.throws(() => checkRule(one(M(eq(["occurrence", lit(TRUE), lit(TRUE)], lit(TRUE)))), []), Unimplemented);
+    invalid(one(M(eq(["occurrence", lit(TRUE), lit(TRUE)], lit(TRUE)))));
+    const MEDIA = ["field", ["literal", make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })], "media"];
+    assert.throws(() => checkRule(one(M(eq(MEDIA, MEDIA))), []), Unimplemented);
     // Superseded deferral (docs/alg2/3-52-collection-items.md): the List constructor checks now, so
     // this two-item spelling is an arity fault and a typed empty List is valid in a predicate.
     invalid(one(M(eq(["list", []], ["list", []]))));

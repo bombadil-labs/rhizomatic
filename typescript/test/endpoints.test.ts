@@ -506,12 +506,18 @@ describe("discovery §14: direct selections and aliases", () => {
     invalid([[[indirect, "ignore"]], "dispute"]);
     invalid([[[indirect, "ignore"], [M(pointer), "ignore"]], "dispute"]);
     invalid([[[direct, "ignore"], [M(pointer), "ignore"]], "dispute"]);
-    // Every deferred form resolves before typing, even after an earlier type fault.
+    // Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): no expression tag stops in the syntax pass, so an earlier
+    // type fault decides over occurrence of Bools, itself a type fault, and over the valid Bytes
+    // selection, which stops at typing in tree order.
     const fault = eq(lit(TRUE), lit(n(1)));
-    for (const deferred of [["occurrence", lit(TRUE), lit(TRUE)]]) {
-      assert.throws(() => checkRule([[[fault, "ignore"], [eq(deferred, deferred), "ignore"]], "dispute"], []), Unimplemented);
-      assert.throws(() => checkRule([[[fault, "ignore"], [M(eq(deferred, deferred)), "ignore"]], "dispute"], []), Unimplemented);
-    }
+    const occurred = ["occurrence", lit(TRUE), lit(TRUE)];
+    invalid([[[fault, "ignore"], [eq(occurred, occurred), "ignore"]], "dispute"]);
+    invalid([[[fault, "ignore"], [M(eq(occurred, occurred)), "ignore"]], "dispute"]);
+    invalid([[[M(eq(occurred, occurred)), "ignore"]], "dispute"]);
+    const MEDIA = ["field", ["literal", make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })], "media"];
+    invalid([[[fault, "ignore"], [eq(MEDIA, MEDIA), "ignore"]], "dispute"]);
+    invalid([[[fault, "ignore"], [M(eq(MEDIA, MEDIA)), "ignore"]], "dispute"]);
+    assert.throws(() => checkRule([[[M(eq(MEDIA, MEDIA)), "ignore"], [fault, "ignore"]], "dispute"], []), Unimplemented);
     // Superseded deferral (docs/alg2/3-56-reference-prefixes.md, item 4): prefix resolves and checks
     // now, so the earlier type fault decides, and Bool operands are a type fault of their own.
     const prefixed = ["prefix", lit(TRUE), lit(TRUE)];

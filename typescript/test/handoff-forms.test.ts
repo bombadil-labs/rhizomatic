@@ -25,7 +25,7 @@ import {
 } from "./handoff-fixture.ts";
 import { bodyResp, column, hr, pr, proofResp, store, type Coords, type Store } from "./policy-fixture.ts";
 import { declared } from "./threshold-fixture.ts";
-import { bodyHex, file, J, MA, MB, MB_SPEC, N_SPEC, pointer, POINTER_T, REF_KEY_T, refKey, response, row, tg } from "./hand.ts";
+import { bodyHex, bs, file, J, MA, MB, MB_SPEC, N_SPEC, pointer, POINTER_T, REF_KEY_T, refKey, response, row, tg } from "./hand.ts";
 
 // ---------------------------------------------------------------------------------------------
 // One correct instruction at the root
@@ -347,11 +347,14 @@ describe("static faults at the correction, even unused", () => {
 describe("deferred controls in a program rule", () => {
   const exists = ar(tx("exists"), opd("D"), RX.row, RX.row, RX.bool(true));
   const correlate = ar(tx("correlate"), opd("D"), RX.row, RX.row, RX.bool(true));
-  // A deferred expression form still stops locally (11 §2). Superseded by slice 3.56
-  // (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Texts is a checked Bool test now,
-  // so the stop controls use occurrence, which stays deferred.
+  // A deferred scalar component still stops locally (11 §2). Superseded by slice 3.56
+  // (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Texts is a checked Bool test now.
+  // Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Texts is a
+  // type fault, and no expression tag stops in the syntax pass. The stop controls use the valid Bytes
+  // selection, which stops at typing.
   const prefixed = RX.bin("prefix", RX.text("a"), RX.text("b"));
-  const deferred = RX.bin("occurrence", RX.text("a"), RX.text("b"));
+  const occurred = RX.bin("occurrence", RX.text("a"), RX.text("b"));
+  const deferred = RX.field(ar(tx("literal"), ar("03", ar(tx("text/plain"), bs("")))), "media");
   const stops = (h: string) => assert.throws(() => checkProgram(unhex(h)), (e: unknown) => e instanceof Unimplemented);
   const withRule = (rule: string, o: { before?: string[]; after?: string[] } = {}) => clean(program({
     params: [D_PARAM, ROLES_PARAM],
@@ -377,12 +380,16 @@ describe("deferred controls in a program rule", () => {
     assert.equal(check(withRule(ruleOf([[okC, "ignore"]], "dispute"))), "ok");
     stops(withRule(ruleOf([[deferred, "ignore"]], "dispute")));
     assert.equal(check(withRule(ruleOf([[prefixed, "ignore"]], "dispute"))), "ok", "the former stop checks");
+    assert.equal(check(withRule(ruleOf([[occurred, "ignore"]], "dispute"))), AT0, "the later former stop is a type fault");
   });
-  test("order: a first-pass fault before a stop wins; a type error before it is not yet checked; the first stop wins", () => {
+  test("order: a first-pass fault anywhere wins over a typing stop; typing goes in tree order", () => {
     const badArity = ar(tx("not"), RX.bool(true), RX.bool(true));
     assert.equal(check(withRule(ruleOf([[badArity, "ignore"], [deferred, "suppress"]], "dispute"))), AT0);
-    stops(withRule(ruleOf([[RX.num(1), "ignore"], [deferred, "suppress"]], "dispute")));
-    stops(withRule(ruleOf([[deferred, "ignore"], [badArity, "suppress"]], "dispute")));
+    // Superseded precedence (3.57): the stop is now found by typing, so an earlier type error decides,
+    // and a later first-pass fault is found before typing starts.
+    assert.equal(check(withRule(ruleOf([[RX.num(1), "ignore"], [deferred, "suppress"]], "dispute"))), AT0);
+    assert.equal(check(withRule(ruleOf([[deferred, "ignore"], [badArity, "suppress"]], "dispute"))), AT0);
+    stops(withRule(ruleOf([[deferred, "ignore"], [RX.num(1), "suppress"]], "dispute")));
     // With a checked exists or correlate instead, typing runs and the non-Bool test is invalid.
     for (const form of [exists, correlate]) assert.equal(check(withRule(ruleOf([[RX.num(1), "ignore"], [form, "suppress"]], "dispute"))), AT0);
     // A correlate form's fault in its first pass wins over a later deferred stop.
