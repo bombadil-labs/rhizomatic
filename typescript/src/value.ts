@@ -2901,6 +2901,9 @@ class Compile {
   /** In a program instruction (docs/alg2/3-39-policy.md), the resolvers of embedded literal pairs
    * and type items and the program's whole local namespace. Undefined elsewhere. */
   context: ProgramState | undefined = undefined;
+  /** In a program rule (docs/alg2/3-48-program-grants.md), the Set type of each resolved exists
+   * operand in appearance order. Undefined elsewhere. */
+  operands: readonly Ty[] | undefined = undefined;
   readonly path = new Set<object>();
   readonly b: Build;
   readonly xm: ExpressionWork;
@@ -3278,8 +3281,18 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       if (c.sites === undefined || c.inPredicate) throw new Invalid();
       arity(5);
       const correlate = tag === "correlate";
-      const relation = relationOperand(c.b, c.xm, c.decls, syntax[1]);
-      const gRow = (c.decls.types[relation] as { of: Ty }).of;
+      let relation: number;
+      let gRow: Ty;
+      if (c.operands !== undefined) {
+        // A program rule (docs/alg2/3-48-program-grants.md): the resolution pass resolved A and kept
+        // its appearance number; it is bound after the declarations and has no name.
+        const j = (syntax[1] as Snap)[0] as number;
+        relation = c.decls.names.length + j;
+        gRow = (c.operands[j] as { of: Ty }).of;
+      } else {
+        relation = relationOperand(c.b, c.xm, c.decls, syntax[1]);
+        gRow = (c.decls.types[relation] as { of: Ty }).of;
+      }
       const outer = { row: c.row, binders: c.binders, types: c.binderTypes };
       c.inPredicate = true;
       c.reserved = outer.binders;
@@ -7291,6 +7304,11 @@ interface RulePlan {
   readonly fallback: RuleDisposition;
   /** The pair type resolved from the whole rule before typing. */
   readonly shape: PairShape;
+  /** In a program rule (docs/alg2/3-48-program-grants.md), the Set type of each exists operand in
+   * appearance order: test order, then tree order within a test, repeats included. Appearance j is
+   * bound after the declarations, at site relation decls.names.length + j, by bindProgramRule
+   * alone, and has no name. Empty for a standalone rule. */
+  readonly operands: readonly Ty[];
 }
 
 const checkedRule = Symbol("checked rule");
@@ -7363,23 +7381,32 @@ export function checkRule(
  * parameters, as checked program types. The same two passes read the decoded tree: the resolution
  * pass decodes each embedded literal pair and reads each `none` type item when it reaches them,
  * once, through the program's resolvers; typing then works from that snapshot. A binder also
- * avoids the program's whole namespace, later declarations included. On reaching exists or
- * correlate in a test the resolution pass stops locally with Unimplemented before reading its
- * relation operand: connecting that operand to an earlier producer is a separate step. A fault the
- * pass already found wins; a type error that only typing could find is not yet checked. The same
- * forms nested inside a correction form, and every other fault, give invalid-program.
+ * avoids the program's whole namespace, later declarations included. At an exists form in a test
+ * (docs/alg2/3-48-program-grants.md) the pass checks its arity, then resolves A once through
+ * `operand`, the program's resolver of a relation parameter or an earlier result by exact label,
+ * then reads E, F and the predicate; the resolved Set type occupies its expanded size in the
+ * declaration allowance, and the appearance is bound later by bindProgramRule after the value
+ * parameters, under no name. On reaching correlate in a test, or exists without a resolver, the
+ * pass stops locally with Unimplemented before reading its operands. A fault the pass already
+ * found wins; a type error that only typing could find is not yet checked. The four forms nested
+ * inside a correction form, and every other fault, give invalid-program.
  */
 export function checkProgramRule(
   rule: unknown,
   parameters: readonly ProgramDeclaration[],
   context: ProgramContext,
   meter: RuleWork,
+  operand?: (A: unknown) => ProgramType | null,
 ): CheckRuleResult {
   if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
-  return checkRuleIn(rule, parameters, meter, openContext(context));
+  if (operand !== undefined && typeof operand !== "function") throw new TypeError("the operand resolver must be a function");
+  return checkRuleIn(rule, parameters, meter, openContext(context), operand);
 }
 
-function checkRuleIn(rule: unknown, parameters: unknown, meter: RuleWork, context: ProgramState | undefined): CheckRuleResult {
+function checkRuleIn(
+  rule: unknown, parameters: unknown, meter: RuleWork, context: ProgramState | undefined,
+  operand?: (A: unknown) => ProgramType | null,
+): CheckRuleResult {
   const xm = RuleWork.expressionMeter(meter);
   const b = new Build(ExpressionWork.valueMeter(xm));
   try {
@@ -7394,7 +7421,7 @@ function checkRuleIn(rule: unknown, parameters: unknown, meter: RuleWork, contex
     if (!Number.isSafeInteger(count) || count < 0) throw new Invalid();
     if (count > MAX_RULE_TESTS) throw new ExecutionLimit(`a rule exceeds ${MAX_RULE_TESTS} tests`);
     // Resolution: one read of every appearance, before any type is checked.
-    const r = new Resolve(b, xm, meter, context);
+    const r = new Resolve(b, xm, meter, context, operand);
     // Each test has at least one occurrence.
     r.requireOccurrences(count);
     const snapshots: Snap[] = [];
@@ -7415,6 +7442,7 @@ function checkRuleIn(rule: unknown, parameters: unknown, meter: RuleWork, contex
     c.env = shape.env;
     c.pair = shape.ty;
     c.context = context;
+    if (context !== undefined) c.operands = r.operands;
     c.requireOccurrences(count);
     const roots: Node[] = [];
     const sites: (readonly Site[])[] = [];
@@ -7446,6 +7474,7 @@ function checkRuleIn(rule: unknown, parameters: unknown, meter: RuleWork, contex
         pointers: flat.includes(POINTER_SITE) || flat.includes(CORRELATE_SITE),
         fallback,
         shape,
+        operands: Object.freeze(r.operands.slice()),
       })),
     };
   } catch (error) {
@@ -7469,11 +7498,20 @@ class Resolve {
   readonly meter: RuleWork;
   /** In a program (docs/alg2/3-46-handoff.md), its resolvers of literal pairs and type items. */
   readonly context: ProgramState | undefined;
-  constructor(b: Build, xm: ExpressionWork, meter: RuleWork, context: ProgramState | undefined = undefined) {
+  /** In a program (docs/alg2/3-48-program-grants.md), the resolver of an exists operand A against the
+   * program's relation parameters and earlier results, null for any fault. */
+  readonly operand: ((A: unknown) => ProgramType | null) | undefined;
+  /** The checked Set type of each exists operand resolved so far, in appearance order. */
+  readonly operands: Ty[] = [];
+  constructor(
+    b: Build, xm: ExpressionWork, meter: RuleWork, context: ProgramState | undefined = undefined,
+    operand: ((A: unknown) => ProgramType | null) | undefined = undefined,
+  ) {
     this.b = b;
     this.xm = xm;
     this.meter = meter;
     this.context = context;
+    this.operand = operand;
   }
   /** A supplied count of operands, each at least one occurrence, checked before any is read. */
   requireOccurrences(count: number): void {
@@ -7666,20 +7704,42 @@ function resolve(r: Resolve, syntax: unknown, level: number, mode: number): Snap
     case "exists":
     case "correlate": {
       if (mode !== IN_TEST) throw new Invalid();
-      // In a program, the relation operand would name an earlier producer: a separate step.
-      if (r.context !== undefined) throw new Unimplemented(`the ${tag} form of a program rule is not implemented`);
-      arity(5);
-      // The relation operand, read once: [name], or a deferred [instructionName, resultLabel] with two
-      // valid nonempty names. Typing looks the name up among the declarations.
-      const operand: unknown = syntax[1];
-      if (!Array.isArray(operand)) throw new Invalid();
-      const width: number = operand.length;
-      if (width === 2) {
-        if (r.b.text(operand[0]) === "" || r.b.text(operand[1]) === "") throw new Invalid();
-        throw new Unimplemented("an earlier-instruction operand is not implemented");
+      // In a program a correlate form still stops locally before its operands are read, as does an
+      // exists form without an operand resolver (docs/alg2/3-48-program-grants.md, item 3).
+      if (r.context !== undefined && (tag === "correlate" || r.operand === undefined)) {
+        throw new Unimplemented(`the ${tag} form of a program rule is not implemented`);
       }
-      if (width !== 1) throw new Invalid();
-      const A = Object.freeze([primitive(operand[0])]);
+      arity(5);
+      const operand: unknown = syntax[1];
+      let A: Snap;
+      if (r.context !== undefined) {
+        // docs/alg2/3-48-program-grants.md, item 2: A names a relation parameter or one earlier result,
+        // resolved once per appearance against the program before E, F and the predicate. Its
+        // checked Set type occupies its full expanded size in the rule's declaration allowance, as a
+        // declared relation does. The snapshot keeps only the appearance number.
+        const checked = r.operand!(operand);
+        if (checked === null) throw new Invalid();
+        const ty = openProgramType(checked);
+        if (!(ty.k === SET && isRowType((ty as { of: Ty }).of))) throw new Invalid();
+        const before = r.b.remaining;
+        const size = typeNodes(ty);
+        r.b.requireNodes(size);
+        r.b.remaining -= size;
+        ExpressionWork.declarationNodes(r.xm, before - r.b.remaining);
+        A = Object.freeze([r.operands.length]);
+        r.operands.push(ty);
+      } else {
+        // The relation operand, read once: [name], or a deferred [instructionName, resultLabel] with
+        // two valid nonempty names. Typing looks the name up among the declarations.
+        if (!Array.isArray(operand)) throw new Invalid();
+        const width: number = operand.length;
+        if (width === 2) {
+          if (r.b.text(operand[0]) === "" || r.b.text(operand[1]) === "") throw new Invalid();
+          throw new Unimplemented("an earlier-instruction operand is not implemented");
+        }
+        if (width !== 1) throw new Invalid();
+        A = Object.freeze([primitive(operand[0])]);
+      }
       // The key E of exists sees the pair itself; the key E of correlate sees {p, pair}, so only a
       // direct selection on row.pair is an endpoint there, as in a predicate.
       const E = resolve(r, syntax[2], level + 1, tag === "exists" ? IN_PAIR_KEY : IN_PREDICATE);
@@ -7782,7 +7842,9 @@ function siteKind(p: RulePlan, test: number, site: number): SiteKind {
 
 /** What a checked plan shows of one exists or correlate site. Fresh on every call. */
 export interface ExistsSiteFields {
-  /** The declared relation G by name, and its position among the declarations in name order. */
+  /** The declared relation G by name, and its position among the declarations in name order. A
+   * program rule's exists operand (docs/alg2/3-48-program-grants.md) is no declaration: the empty
+   * name and position -1; ruleOperand gives its appearance. */
   readonly relation: string;
   readonly position: number;
   /** The common type of the keys E and F. */
@@ -7811,7 +7873,8 @@ function relationSite(plan: CheckedRule, test: number, site: number, kind: numbe
   const p = openRule(plan);
   const x = at(at(p.sites, test), site);
   if (x.kind !== kind) return null;
-  return { relation: p.decls.names[x.relation]!, position: x.relation, key: showType(x.left!.ty) };
+  const g = siteRelation(p, x.relation);
+  return { relation: g.name, position: g.position, key: showType(x.left!.ty) };
 }
 
 /** One test's disposition and site count of every kind, without reading any other test. */
@@ -7824,9 +7887,12 @@ export function ruleTest(plan: CheckedRule, test: number): { readonly dispositio
 interface Bound {
   readonly plan: RulePlan;
   readonly handle: CheckedRule;
+  /** The declarations' payloads in name order, then each exists operand's of a program rule. */
   readonly params: readonly P[];
   /** The caller's immutable Values in declaration (name) order. */
   readonly values: readonly Value[];
+  /** A program rule's exists operands in appearance order, borrowed; empty otherwise. */
+  readonly relations: readonly Value[];
 }
 
 const boundRule = Symbol("bound rule");
@@ -7865,12 +7931,93 @@ export function bindRule(plan: CheckedRule, bindings: readonly Binding[], meter:
   if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
   const xm = RuleWork.expressionMeter(meter);
   const refused = { ok: false, reason: "invalid-binding" } as const;
+  // A program rule's exists operands have no name: only bindProgramRule supplies them.
+  if (p.operands.length > 0) return refused;
   const supplied = readBindings(bindings, p.decls);
   if (supplied === undefined) return refused;
   const values: Value[] = new Array(p.decls.names.length);
   const params = placeBindings(ExpressionWork.valueMeter(xm), xm, p.decls, supplied, values);
   if (params === undefined) return refused;
-  return { ok: true, rule: makeBound(Object.freeze({ plan: p, handle: plan, params, values: Object.freeze(values) })) };
+  return { ok: true, rule: makeBound(Object.freeze({ plan: p, handle: plan, params, values: Object.freeze(values), relations: Object.freeze([]) })) };
+}
+
+/**
+ * Binds a program rule (docs/alg2/3-48-program-grants.md, "Follow demand in both directions"): its
+ * value parameters by name as bindRule binds them, then the actual Value of each exists operand in
+ * appearance order, each borrowed and checked once against its checked Set type. A missing, extra
+ * or mistyped relation gives invalid-binding. No relation is copied and nothing executes.
+ */
+export function bindProgramRule(
+  plan: CheckedRule, bindings: readonly Binding[], relations: readonly Value[], meter: RuleWork,
+): BindRuleResult {
+  const p = openRule(plan);
+  if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
+  if (!Array.isArray(relations)) throw new TypeError("the relations must be an array of Values");
+  const xm = RuleWork.expressionMeter(meter);
+  const vm = ExpressionWork.valueMeter(xm);
+  const refused = { ok: false, reason: "invalid-binding" } as const;
+  const supplied = readBindings(bindings, p.decls);
+  if (supplied === undefined) return refused;
+  const values: Value[] = new Array(p.decls.names.length);
+  const params = placeBindings(vm, xm, p.decls, supplied, values);
+  if (params === undefined) return refused;
+  const own = relationPayloads(vm, p, relations);
+  if (own === undefined) return refused;
+  return {
+    ok: true,
+    rule: makeBound(Object.freeze({
+      plan: p, handle: plan, params: Object.freeze([...params, ...own.payloads]), values: Object.freeze(values), relations: own.values,
+    })),
+  };
+}
+
+/** Each supplied exists operand of a program rule, read once and checked against its Set type. */
+function relationPayloads(
+  vm: ValueWork, p: RulePlan, relations: readonly unknown[],
+): { readonly values: readonly Value[]; readonly payloads: readonly P[] } | undefined {
+  const count: number = relations.length;
+  if (count !== p.operands.length) return undefined;
+  const values: Value[] = [];
+  const payloads: P[] = [];
+  for (let j = 0; j < count; j += 1) {
+    const x: unknown = relations[j];
+    const opened = open(x);
+    if (!typeEqual(vm, p.operands[j]!, opened.type)) return undefined;
+    values.push(x as Value);
+    payloads.push(opened.payload);
+  }
+  return { values: Object.freeze(values), payloads: Object.freeze(payloads) };
+}
+
+/** The bound Value of a site's relation: a declaration, or a program rule's exists operand. */
+function boundRelation(b: Bound, relation: number): Value {
+  const n = b.plan.decls.names.length;
+  return relation < n ? b.values[relation]! : b.relations[relation - n]!;
+}
+
+/** The declared name and row type of a site's relation. A program rule's exists operand has the
+ * empty name, which no declaration can carry, and position -1. */
+function siteRelation(p: RulePlan, relation: number): { readonly name: string; readonly position: number; readonly row: Ty } {
+  const n = p.decls.names.length;
+  if (relation < n) return { name: p.decls.names[relation]!, position: relation, row: (p.decls.types[relation] as { of: Ty }).of };
+  return { name: "", position: -1, row: (p.operands[relation - n] as { of: Ty }).of };
+}
+
+/**
+ * The exists operand of one site of a program rule (docs/alg2/3-48-program-grants.md, item 4): its
+ * appearance number in test then tree order, so operand 2 + j of its correct instruction, or null
+ * for a site of another kind or a standalone rule. Bad positions throw RangeError.
+ */
+export function ruleOperand(plan: CheckedRule, test: number, site: number): number | null {
+  const p = openRule(plan);
+  const x = at(at(p.sites, test), site);
+  if (x.kind !== EXISTS_SITE || x.relation < p.decls.names.length) return null;
+  return x.relation - p.decls.names.length;
+}
+
+/** The number of exists operands of a program rule: 0 for a standalone rule. */
+export function ruleOperands(plan: CheckedRule): number {
+  return openRule(plan).operands.length;
 }
 
 /** The bound Value at one position of the checked declarations, which are in name order. */
@@ -8421,7 +8568,8 @@ export function judgmentSite(judgment: RuleJudgment, test: number, site: number)
 
 /** What one exists site of a judgment found. Fresh on every call: the lists are copies. */
 export interface ExistsFields {
-  /** The declared relation by name and by position among the declarations in name order. */
+  /** The declared relation by name and by position among the declarations in name order. A program
+   * rule's exists operand has the empty name and position -1 (ruleOperand). */
   readonly relation: string;
   readonly position: number;
   /** The caller's bound Value of that relation, unchanged. */
@@ -8448,10 +8596,11 @@ export function judgmentExists(judgment: RuleJudgment, test: number, site: numbe
   const flat = plan.base[test]! + site;
   const found = j.exists[flat] as ExistsFound;
   const { index, group } = found;
+  const g = siteRelation(plan, x.relation);
   return {
-    relation: plan.decls.names[x.relation]!,
-    position: x.relation,
-    rows: j.bound.values[x.relation]!,
+    relation: g.name,
+    position: g.position,
+    rows: boundRelation(j.bound, x.relation),
     key: construct(x.left!.ty, found.key),
     group: group < 0 ? [] : index.sorted.slice(index.starts[group]!, index.starts[group + 1]!),
     hits: [...j.hits[flat]!],
@@ -8478,7 +8627,7 @@ function relationRow(
   if (x.kind !== kind) throw new TypeError(`that site is not ${kind === EXISTS_SITE ? "an exists" : "a correlate"} site`);
   const index = j.exists[plan.base[test]! + site]!.index;
   const row = at(index.rows, position);
-  const rowTy = (plan.decls.types[x.relation] as { of: Ty }).of;
+  const rowTy = siteRelation(plan, x.relation).row;
   return { row: construct(rowTy, row), key: construct(x.left!.ty, index.keys[position]!) };
 }
 
@@ -9319,8 +9468,53 @@ export interface CalculationPair {
   /** The first true test, or -1 for the fallback. */
   readonly winner: number;
   readonly disposition: RuleDisposition;
-  /** The member positions satisfying each site, flat in test then tree order. */
+  /** The member positions satisfying each site, flat in test then tree order; for an exists site the
+   * positions of its hits in the operand relation. */
   readonly hits: readonly (readonly number[])[];
+}
+
+/** What a calculation judgment found at each exists site, flat in test then tree order, null at a site
+ * of another kind. Private to this module and ./internal/calculation.ts through calculationExists. */
+const calculationFound = new WeakMap<CalculationPair, readonly (ExistsFound | CorrelateFound | null)[]>();
+
+/**
+ * One exists site of a calculated pair (docs/alg2/3-48-program-grants.md, "Follow demand in both
+ * directions"): the typed key E, kept on a miss, the complete equal group and the hits, each as
+ * zero-based positions in the operand relation, or null at a site of another kind. Direct
+ * positional reads of what the judgment retained. Bad positions throw RangeError and a pair this
+ * module did not produce TypeError.
+ */
+export function calculationExistsSite(
+  plan: CheckedRule, pair: CalculationPair, test: number, site: number,
+): { readonly operand: number; readonly key: Value; readonly group: number[]; readonly hits: number[] } | null {
+  const p = openRule(plan);
+  const found = calculationFound.get(pair);
+  if (found === undefined) throw new TypeError("expected a calculated pair");
+  const x = at(at(p.sites, test), site);
+  if (x.kind !== EXISTS_SITE) return null;
+  const flat = p.base[test]! + site;
+  const f = found[flat] as ExistsFound;
+  return {
+    operand: x.relation - p.decls.names.length,
+    key: construct(x.left!.ty, f.key),
+    group: f.group < 0 ? [] : f.index.sorted.slice(f.index.starts[f.group]!, f.index.starts[f.group + 1]!),
+    hits: [...pair.hits[flat]!],
+  };
+}
+
+/** One row of an exists site's operand by position, hit, miss or never requested: the row and its
+ * typed key F as the calculation computed it. A position outside the relation throws RangeError. */
+export function calculationExistsRow(
+  plan: CheckedRule, pair: CalculationPair, test: number, site: number, position: number,
+): { readonly row: Value; readonly key: Value } {
+  const p = openRule(plan);
+  const found = calculationFound.get(pair);
+  if (found === undefined) throw new TypeError("expected a calculated pair");
+  const x = at(at(p.sites, test), site);
+  if (x.kind !== EXISTS_SITE) throw new TypeError("that site is not an exists site");
+  const index = (found[p.base[test]! + site] as ExistsFound).index;
+  const row = at(index.rows, position);
+  return { row: construct(siteRelation(p, x.relation).row, row), key: construct(x.left!.ty, index.keys[position]!) };
 }
 
 /** What a calculation visit asks of its caller while grouping and judging. */
@@ -9378,11 +9572,12 @@ const refIndexKey = (ref: Uint8Array): string => Buffer.from(ref.buffer, ref.byt
 function calculationRules(program: ProgramOccurrences, limits: RuleLimits) {
   const shared: RunBudget = { ...ruleBudget(limits), program };
   return Object.freeze({
-    bind(plan: CheckedRule, bindings: readonly Binding[], sparse: boolean, meter: RuleWork) {
+    bind(plan: CheckedRule, bindings: readonly Binding[], sparse: boolean, meter: RuleWork, relations: readonly Value[] = []) {
       const p = openRule(plan);
       if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
-      // A program rule has no exists or correlate site (11 §4, checked before 4.11 runs).
-      if (p.kinds.includes(EXISTS_SITE) || p.kinds.includes(CORRELATE_SITE)) throw new Error("a calculation judges no exists or correlate site");
+      // A program rule has no correlate site (11 §4, checked before 4.11 runs). Its exists sites read
+      // the actual operands of this instance (docs/alg2/3-48-program-grants.md).
+      if (p.kinds.includes(CORRELATE_SITE)) throw new Error("a calculation judges no correlate site");
       const xm = RuleWork.expressionMeter(meter);
       const supplied = readBindings(bindings, p.decls);
       if (supplied === undefined) return null;
@@ -9399,8 +9594,13 @@ function calculationRules(program: ProgramOccurrences, limits: RuleLimits) {
           }
         }
       }
-      const params = placeBindings(ExpressionWork.valueMeter(xm), xm, p.decls, supplied, values, reads);
-      if (params === undefined) return null;
+      const placed = placeBindings(ExpressionWork.valueMeter(xm), xm, p.decls, supplied, values, reads);
+      if (placed === undefined) return null;
+      const own = relationPayloads(ExpressionWork.valueMeter(xm), p, relations);
+      if (own === undefined) return null;
+      const params: readonly P[] = own.payloads.length === 0 ? placed : Object.freeze([...placed, ...own.payloads]);
+      // One fresh session per bound correction instance: each exists index is built on the site's
+      // first visit and shared by every later pair of this correction alone.
       const session = newSession(p);
       return Object.freeze({
         /** The bound parameters in name order, absent ones left out. */
@@ -9517,6 +9717,7 @@ function calculationRules(program: ProgramOccurrences, limits: RuleLimits) {
               outcomes: judged.outcomes, winner: judged.winner,
               disposition: judged.winner >= 0 ? p.dispositions[judged.winner]! : p.fallback, hits: judged.hits,
             });
+            calculationFound.set(pair, judged.exists);
             pairs.push(pair);
             hooks.decided(pair, g);
           }

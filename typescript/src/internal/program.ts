@@ -18,9 +18,9 @@ import { compareBytes, ExecutionLimit, framed, itemEnd, Unimplemented, Work } fr
 import { MAX_SEQUENCE_COLUMNS, type Sequence } from "../sequence.ts";
 import { assembleStrict, strictValue, type StrictRead } from "../strict.ts";
 import {
-  bindRule, checkProgramExpression, checkProgramOperation, checkProgramRule, checkProgramSummary, checkProgramValues, decodeValuePair,
+  bindProgramRule, checkProgramExpression, checkProgramOperation, checkProgramRule, checkProgramSummary, checkProgramValues, decodeValuePair,
   expressionHasType, expressionParameters, ExpressionWork, isValue, makeProgramContext, makeValue, operationParameters, programEvaluator,
-  ProgramType, readTypeItem, ruleParameters, RULE_LIMITS, RuleWork, setSize, summaryParameters, summaryProgramType, valuesParameters,
+  ProgramType, readTypeItem, ruleOperand, ruleParameters, RULE_LIMITS, RuleWork, setSize, summaryParameters, summaryProgramType, valuesParameters,
   type CheckedExpression, type CheckedOperation, type CheckedRule, type CheckedSummary, type CheckedValues, type MatchMode, type OperationRun,
   type ParameterKind, type ProgramDeclaration, type SummaryRun, type Value, type ValuesRun, type ValueType,
 } from "../value.ts";
@@ -921,7 +921,23 @@ function checkTree(
     const P = slotOf(op[5]);
     const rm = ProgramWork.ruleMeter(meter);
     const start = ExpressionWork.checkedCount(RuleWork.expressionMeter(rm));
-    const result = checkProgramRule(op[6], valueDecls(), context, rm);
+    // docs/alg2/3-48-program-grants.md, items 1 and 4: each exists appearance resolves its A here, in
+    // the syntax pass, as an ordinary relation operand of this instruction: a relation parameter or
+    // one result of an earlier instruction by exact label. One link per appearance, repeats
+    // included, follows D and roles.
+    const links: Link[] = [D, roles];
+    const resolveA = (x: unknown): ProgramType | null => {
+      let link: Link;
+      try {
+        link = operand(x, site);
+      } catch (error) {
+        if (error instanceof Fault) return null;
+        throw error;
+      }
+      links.push(link);
+      return linkType(link);
+    };
+    const result = checkProgramRule(op[6], valueDecls(), context, rm, resolveA);
     if (!result.ok) throw new Fault(site);
     const used = ruleParameters(result.plan, RuleWork.expressionMeter(rm));
     ProgramWork.references(meter, used.length);
@@ -929,7 +945,7 @@ function checkTree(
     const results = CORRECT_TYPES.map((t) => ProgramType.ofValue(emptyOf(t)));
     const span = spans.get(op[6] as object)!;
     return Object.freeze({
-      ...base(name, "correct"), operands: Object.freeze([D, roles]), parameters: Object.freeze(positions), result: results[0]!,
+      ...base(name, "correct"), operands: Object.freeze(links), parameters: Object.freeze(positions), result: results[0]!,
       expressions: Object.freeze([Object.freeze({ path: Object.freeze([6]), start: span[0], end: span[1] })]),
       checked: ExpressionWork.checkedCount(RuleWork.expressionMeter(rm)) - start,
       correct: Object.freeze({ rule: result.plan, S, H, P, labels: CORRECT_LABELS, results: Object.freeze(results) }),
@@ -2911,9 +2927,19 @@ function execute(
         const c = ins.correct!;
         const seeds = valueOf(ins.operands[0]!);
         const roles = valueOf(ins.operands[1]!);
-        chargeRows(setSize(seeds) + setSize(roles));
+        // docs/alg2/3-48-program-grants.md, "Work and stops": D, roles and every exists operand A at
+        // each appearance, repeats included, in one check before the correction. Each A is the
+        // actual Value of its producer in this instance, borrowed.
+        const relations: Value[] = [];
+        let operandRows = setSize(seeds) + setSize(roles);
+        for (let j = 2; j < ins.operands.length; j += 1) {
+          const g = valueOf(ins.operands[j]!);
+          relations.push(g);
+          operandRows += setSize(g);
+        }
+        chargeRows(operandRows);
         ProgramWork.steps(meter, 1);
-        const bound = bindRule(c.rule, valueBindings(), ProgramWork.ruleMeter(meter));
+        const bound = bindProgramRule(c.rule, valueBindings(), relations, ProgramWork.ruleMeter(meter));
         if (!bound.ok) throw new Error("a checked rule refused its checked bindings");
         const known = originOf(p, ins.operands[0]!) >= 0 && originOf(p, ins.operands[1]!) >= 0;
         const start = evaluator.remaining;
@@ -3494,6 +3520,26 @@ export function runInstanceOperand(run: Run, instance: number, instruction: numb
   if (link.kind === "parameter") return inst.arguments[link.parameter]!;
   const r = inst.instructions[link.instruction]!;
   return r.ports === null ? r.value! : r.ports[link.port]!;
+}
+
+/**
+ * The operand of exists site `site` of test `test` of a correct instruction of an instance
+ * (docs/alg2/3-48-program-grants.md, item 4): its operand position (2 + appearance), its link and the
+ * Value it received in this instance, or null for a site of another kind. The instruction need not
+ * have run for the link; the Value needs it. Bad positions throw RangeError. Constant work.
+ */
+export function runExistsOperand(
+  run: Run, instance: number, instruction: number, test: number, site: number,
+): { readonly operand: number; readonly link: OperandLink; readonly value: Value | null } | null {
+  const inst = instanceOf(openRun(run), instance);
+  const k = position(instruction, inst.instructions.length, "an instruction");
+  const ins = inst.state.instructions[k]!;
+  if (ins.correct === null) throw new RangeError("the instruction is not a correction");
+  const j = ruleOperand(ins.correct.rule, test, site);
+  if (j === null) return null;
+  const operand = 2 + j;
+  const value = inst.instructions[k] === null ? null : runInstanceOperand(run, instance, k, operand);
+  return { operand, link: copyLink(ins.operands[operand]!), value };
 }
 
 /**
