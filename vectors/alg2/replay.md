@@ -866,10 +866,12 @@ A later check must compare that Basis with what ran.
 Use [15 §4](../../spec/alg2/15-replay.md#4-what-a-recipient-checks)
 throughout §§17–19. For each report independently identify
 its Replay by the updated digest. Accept the stipulated
-premises, permissions, bindings, issuers and pins. Close
-the original routes. Supply only the indicated local evidence.
-A failure to verify says nothing about the outcome of a
-new run.
+premises, bindings, issuers and pins. Give the recipient
+permission to inspect all four items and all their evidence
+separately from permission to repeat the invocation at
+its original level. Close the original routes. Supply
+only the indicated local evidence. A failure to verify
+says nothing about the outcome of a new run.
 
 Start with the four-proof case of §9. Both names accept
 J and K. Both can answer the same question. R’s argument
@@ -968,6 +970,18 @@ the new demand, so neither response can serve it.
 | Invocation | 160 | `84a4ad04e0871a05a69caf87b7458cb64a17e1c181d6c3b9bf8a74ab3d6079c0` |
 | Evaluation | 1286 | `526754ba1477b86041fa267f8b415f8015f1494e657fb3647abbfe149189c5ea` |
 | Replay | 98 | `08525e40ab5c82918eaff958fc9426bfb1c44b0af4939a0d879da36588d6eae6` |
+
+Return to the two trust choices at the end of §15.
+Supply H and A at both names. The unchanged Basis fails
+because it still lists J as silent at z. Remove just
+[J, false] from the issuers at z in that Basis. Keep
+both issuers at aa and the same evaluation. Update the
+Basis address in Replay. This report verifies.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Corrected Basis | 822 | `676450e33097925378eb07bc765067d6a36c3992b7b941794f8960b180511d05` |
+| Corrected Replay | 98 | `f741a066f97b07b8f1d055965f7f53514cef37c02790f6b53e91e17cdc680334` |
 
 ## 18. Can both answers be right?
 

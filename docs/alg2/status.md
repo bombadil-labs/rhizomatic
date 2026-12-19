@@ -8443,7 +8443,7 @@ the independent binding, the coverage check and the
 repetition inside one fresh authorization. Leave transport
 and the policy fork to their own steps.
 
-## 4.20 · Can the recipient reproduce the report? · proposed
+## 4.20 · Can the recipient reproduce the report? · agreed
 
 [Verify a Replay](4-20-verify-replay.md) in one fresh
 authorization. Ask for rows only as the program needs
@@ -8482,5 +8482,23 @@ separate from the outcome of a new run.
   and 27,993 octets or 100 and 28,211. Withholding each
   of 21 responses and each of 15 distinct deliveries of
   supporting bodies in turn gave 36 incomplete runs.
-  These experiments use landed paths. The combined
-  verifier awaits design agreement.
+  These experiments used the landed paths separately.
+- Opus 5.5 independently reviewed `fbaf27b4` including
+  `30c8f755` against `d510728f`. It agreed to the roadmap,
+  scope and #358 record. Its own codec reproduced the
+  §17 decisions, invocations and evaluations, §18’s signed
+  evidence and the §19 edits. It confirmed the proof
+  allocation and work figures. It ran no witness and
+  did not rebuild the Basis items of §§17–18.
+- Agreement on the brief required one clarification.
+  A pass confirms the graph and designated candidates
+  even at Answer. Astra made permission to inspect all
+  four items and the evidence a separate prerequisite
+  from permission to repeat at the original level. The
+  reviewer required no further round on adoption.
+- At the reviewer’s suggestion Astra paired the stale
+  Basis of §15 with a corrected one in §17. A separate
+  encoding from read.cbor reproduced §9’s Basis and
+  §15’s Replay before removing J at z. Keep the lab,
+  tool and signed pointer cases in this build to check
+  the same verifier across calls and corrections.

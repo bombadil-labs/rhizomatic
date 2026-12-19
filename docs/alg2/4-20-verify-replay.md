@@ -1,6 +1,6 @@
 # 4.20 · Can the recipient reproduce the report?
 
-**Proposed** for [Unit 4](../../ALG2.md#unit-4).
+**Agreed** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5.
 
 Why can a report list two fully authenticated answers
@@ -42,12 +42,20 @@ An exception from the host or a local stop propagates
 unchanged with no result. Never catch an exception by its
 message or treat an arbitrary thrown value as a mismatch.
 
-The caller independently identifies the report, authorizes
-inspection of the entire evidence and repetition at the
-original level, and establishes the trust coordinates,
-pins and exact premises. This check cannot establish who
-issued the report, when, or the honesty of observers.
-It gives no permission to disclose any part of the record.
+The trusted caller independently identifies the report
+and establishes the trust coordinates, pins and exact
+premises. Require permission to repeat the invocation
+at the original level and separate permission to inspect
+all the evidence and all four claimed items, including
+the Basis graph and designated candidates. A pass confirms
+those candidates even at Answer. Permission to see only
+the Answer is insufficient. State these caller obligations
+in the public module comment. Keep the decision and work
+counters within that trust boundary.
+
+This check cannot establish who issued the report, when,
+or the honesty of observers. It gives no permission to
+disclose any part of the record.
 
 Take the following inputs together.
 
@@ -110,7 +118,9 @@ necessary. Keep their entry points and behavior intact.
    values, results or defaults from the claimed Basis.
 4. In the runner’s pin pass for a new entry, require the
    original recipient column **and the entire actual q**
-   to match a listed entry. Select by exact bytes, even
+   to match a listed entry. Each bound name has its own
+   recipient column. Within that column a complete q
+   identifies at most one entry. Select by exact bytes, even
    with equal coordinates, long shared prefixes or
    different names for identical q. Require strict true
    at that position. A miss or false flag ends the check
@@ -230,7 +240,9 @@ recipient inputs. Arm all original routes to throw.
    36 original successes of §9. Test the changed Ref
    of §17 with a throwing answer function. In §15
    resolve all four proofs in the two-trust case.
-   The stale Basis fails.
+   Check both the stale Basis and the corrected one in
+   §17. Use counters and callback logs to check where
+   failures occur. Return no explanation.
 2. Rebuild [§18](../../vectors/alg2/replay.md#18-can-both-answers-be-right).
    Check every digest, both individual responses and
    the first joint contradiction. Vary order, omit E,
@@ -245,10 +257,11 @@ recipient inputs. Arm all original routes to throw.
    false flags, all 36 missing deliveries, the duplicate
    body control and the altered Basis at each level.
    At Withdraw trace 22 uses to 21 positions. Entry 7
-   serves uses 6 and 16. Entry 4 is last. Check §§5, 14 and 16 with the full tables,
-   including both ways to supply the changed indexed
-   proof of §5 and both proofs of member 44. Contrast
-   an unverifiable claim with the fresh refusal at
+   serves uses 6 and 16. Entry 4 is last. Check §§5, 14
+   and 16 with the full tables, including both ways
+   to supply the changed indexed proof of §5 and both
+   proofs of member 44. Contrast an unverifiable claim
+   with the fresh refusal at
    instructions[24]. Verify Two under its own inputs.
 4. Repeat the six lab runs, three tool runs and signed
    W of discovery §18 after transport as in the 4.17
