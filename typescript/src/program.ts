@@ -37,7 +37,9 @@
 // compiler of slices 3.3–3.9, with the List and Set constructors of slice 3.52
 // (docs/alg2/3-52-collection-items.md) wherever an expression is allowed, rule arguments
 // included; inspectItems of ../value.ts gives each project or expand input's item links on a run or
-// a calculation alike. A value argument is one expression with no current row. A case
+// a calculation alike, and slice 3.53 (docs/alg2/3-53-panel-items.md) opens the other roots of the
+// same landed runs: inspectValues, inspectPredicate, inspectKey, inspectGrouping, inspectReducer and
+// inspectOrder. Program attach and the other deferred forms keep their stops. A value argument is one expression with no current row. A case
 // binder must avoid the whole local namespace, imports and later instructions included. Each
 // program has its own namespace. The program pin hashes exactly the accepted octets.
 //
