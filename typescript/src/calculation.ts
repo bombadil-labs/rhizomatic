@@ -103,7 +103,10 @@
 // calculationArgument tells an absent root parameter from a bound one; calculationInstruction an
 // idle site from an executed one, with its typed result and the landed OperationRun, ValuesRun or
 // SummaryRun (decisions, rejected rows, pairs, groups, contributors and collected producers), its
-// read, or a call's child, arguments and ports; calculationResult links each returned port to its
+// read, or a call's child, arguments and ports; calculationArgumentItems (docs/alg2/3-54-call-items.md)
+// the List and Set item links of one value argument of a call, evaluated in its caller on the values
+// bound from the received Basis (a root parameter the Basis omits stays a hole), null on an idle
+// call after every check; calculationResult links each returned port to its
 // own output of the child. calculationField gives the actual value behind every observed field.
 // From a read: its site, local slot, index, keys, union, ranges per key and the contributors of
 // each union row as (use, response row). From a use: its read, generating key, slot position,
@@ -205,7 +208,7 @@ import { calculateWith, CALCULATION_LIMITS, CalculationWork, type CalculateBasis
 import type { BasisInputs } from "./inputs.ts";
 
 export {
-  BasisCalculation, CalculationWork, CALCULATION_LIMITS, calculationArgument, calculationContributors, calculationEntryUses, calculationField,
+  BasisCalculation, CalculationWork, CALCULATION_LIMITS, calculationArgument, calculationArgumentItems, calculationContributors, calculationEntryUses, calculationField,
   calculationInputs, calculationInstruction, calculationQuestion, calculationRange, calculationRead, calculationReads, calculationResult,
   calculationUse, calculationUses, isBasisCalculation,
   calculationCause, calculationCorrection, calculationCorrections, calculationDecision, calculationHits, calculationIncomingRow,

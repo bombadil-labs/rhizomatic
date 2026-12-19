@@ -17,6 +17,7 @@ import {
   setElement, setSize, sourceUnion, ValueWork,
   type Binding, type BuiltUnion, type CalculationPair, type CalculationProjection, type CalculationSource, type CheckedRule, type OperationRun,
   type RuleDisposition, type SiteKind, type SummaryRun, type Value, type ValuesRun, type ValueType,
+  prepareArgumentItems, type ItemInspection,
 } from "../value.ts";
 import { keyResponseType, keySetResponseType, type IndexName } from "../request.ts";
 import { StrictWork } from "./strict.ts";
@@ -24,7 +25,7 @@ import { runStanding } from "./standing.ts";
 import { StandingWork } from "./standing-work.ts";
 import { basisArgument, basisAt, basisField, basisRequest, basisRequests, type Qualification } from "./basis.ts";
 import { inputsStateFor, type BasisInputs, type InputsState } from "./inputs.ts";
-import type { CheckedLink } from "./program.ts";
+import { boundByName, type CheckedLink } from "./program.ts";
 
 const calculationKey = Symbol("basis calculation");
 export function requireCalculationKey(key: unknown): void {
@@ -1268,6 +1269,36 @@ export function calculationInstruction(x: BasisCalculation, instance: number, k:
     case "summarize": return { executed: true, operation: "summarize", value: r.value, run: r.run };
     default: return { executed: true, operation: r.kind, value: r.value, run: r.run };
   }
+}
+
+/**
+ * The List and Set item links of value argument `argument` of call instruction k of the parent instance
+ * (docs/alg2/3-54-call-items.md), in the numbering of calculationInputs (only demanded instances).
+ * Checked in order: the calculation, then the meter (TypeError); the instance, the instruction,
+ * that it is a call and the argument's position in the imported parameter sequence (RangeError); a
+ * relation argument (TypeError). An idle call gives null with no evaluation and no charge.
+ * Otherwise one evaluation of the written expression in the caller on the values this calculation
+ * bound from the received Basis (a root parameter the Basis leaves out stays a hole the argument
+ * never reads), under the call argument rules of prepareArgumentItems of ../value.ts. Nothing of
+ * the calculation changes and no relation, read or child is visited.
+ */
+export function calculationArgumentItems(
+  x: BasisCalculation, instance: number, k: number, argument: number, meter: ExpressionWork = new ExpressionWork(),
+): ItemInspection<"call"> | null {
+  const s = stateOf(x);
+  ExpressionWork.valueMeter(meter);
+  const inst = s.instances[position(instance, s.instances.length)]!;
+  const inputs = inputsStateFor(calculationKey, s.inputs);
+  const st = inputs.bodies[inputs.instances[instance]!.body]!.state;
+  const at = position(k, st.instructions.length);
+  const c = st.instructions[at]!.call;
+  if (c === null) throw new RangeError("the instruction is not a call");
+  const a = c.arguments[position(argument, c.arguments.length)]!;
+  if (a.expression === null) throw new TypeError("a relation argument has an operand link, not an expression");
+  if (inst.runs[at] === null) return null;
+  return prepareArgumentItems(calculationKey, a.expression, boundByName(st, inst.values), meter, {
+    instance, instruction: at, argument, name: a.name,
+  });
 }
 
 /** Result i of instance x in its requested order (the root's answers, a call's selected ports): its output and value. */

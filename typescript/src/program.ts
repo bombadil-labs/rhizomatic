@@ -39,7 +39,9 @@
 // included; inspectItems of ../value.ts gives each project or expand input's item links on a run or
 // a calculation alike, and slice 3.53 (docs/alg2/3-53-panel-items.md) opens the other roots of the
 // same landed runs: inspectValues, inspectPredicate, inspectKey, inspectGrouping, inspectReducer and
-// inspectOrder. Program attach and the other deferred forms keep their stops. A value argument is one expression with no current row. A case
+// inspectOrder. Slice 3.54 (docs/alg2/3-54-call-items.md) adds runArgumentItems: the item links of
+// one value argument of one entered call, evaluated in its caller (see prepareArgumentItems of
+// ../value.ts). Program attach and the other deferred forms keep their stops. A value argument is one expression with no current row. A case
 // binder must avoid the whole local namespace, imports and later instructions included. Each
 // program has its own namespace. The program pin hashes exactly the accepted octets.
 //
@@ -282,7 +284,7 @@ export {
   programBytes, programPin, programInterface, programCounts, programImport, programImportCount, programInstruction, programOutput,
   graphPrograms, graphProgram, graphImport,
   runPlan, runGraph, runArgument, runSelection, runResults, runResult, runInstruction, runOperand, runSequence, runStepInstruction,
-  runStepInstance, runInstances, runInstance, runInstanceAt, runChild, runCall, runInstanceInstruction, runInstanceOperand, runExistsOperand, runCorrelateOperand,
+  runStepInstance, runInstances, runInstance, runInstanceAt, runChild, runCall, runArgumentItems, runInstanceInstruction, runInstanceOperand, runExistsOperand, runCorrelateOperand,
   runSlots, runSlot, runStepSlot, runStepColumn, runColumns, runEntries, runEntry,
   runDecisions, runDecision, runDeclaredInstances, runDeclared, runDeclaredChild, runDeclaredAt, runInstanceDeclared, runBinding,
   runComponent, runDerivation, runStepPosition, runRestrictions, runRestriction,
