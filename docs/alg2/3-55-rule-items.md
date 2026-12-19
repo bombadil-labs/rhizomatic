@@ -150,7 +150,7 @@ private control derivations for the Rust export.
    c → b gives [true,true,false] and c → a gives three
    true items even after test 0 won. Check the changed
    decisions, standing, causes and request table in §34.
-   Cover malformed
+   Cover malformed coordinates, forged and proxied handles,
    direct imports, copies and each changed module loaded first.
 4. Fit and stop one below on execution and calculation for
    the full case. Expect 17 operand rows (1 + 2 + 7 + 7)
