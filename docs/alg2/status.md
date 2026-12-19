@@ -8969,7 +8969,7 @@ of explicit ordering and the remaining Unit 3 work.
   Handle call arguments and correction rules separately because
   their evaluation also depends on the call or judgment site.
 
-## 3.53 · Which pair supplied the first result? · proposed
+## 3.53 · Which pair supplied the first result? · agreed
 
 - The [roadmap](../../ALG2.md#unit-3) at `08307e39` separates
   relational inspection from call arguments and rules.
@@ -8994,3 +8994,22 @@ of explicit ordering and the remaining Unit 3 work.
   occurrences, 21 operand rows and 216 shared result nodes.
   Each stopped one below. The local constructor links
   at these expressions remain to be opened and checked.
+- A fresh Opus 5.5 reviewer agreed on the roadmap and the
+  [sole next brief](3-53-panel-items.md) at `276faa86`, including
+  `08307e39` against `932ae418`. No required changes. The
+  reviewer and planned builder share a model family. The
+  reviewer independently checked both fixtures, variant
+  pins, the positions stream, costs and summary controls.
+  The six item digests and signed deliveries were outside
+  that independent derivation.
+- The agreed brief follows each writer key back to a signed
+  row and compares the mixed pairs at masks 3 and 6. Check
+  the input and reducer positions before the reducer kind,
+  then the term position before returning on an unrequested
+  row. Test substituting the domain position for an input
+  position. The large term uses a supplied summary. No
+  program, result or positions bytes changed.
+- Astra checked that boundary in a private export of
+  `276faa86` on Node 24.0.0 and 24.14.0. With the single
+  input key true, an empty domain ran two occurrences.
+  Requesting true stopped at the constructor after five.

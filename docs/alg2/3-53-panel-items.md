@@ -1,7 +1,7 @@
 # 3.53 · Which pair supplied the first result?
 
-**Proposed build brief** for [Unit 3](../../ALG2.md#unit-3).
-One private TypeScript PR by Opus 5.5 after agreement.
+**Agreed build brief** for [Unit 3](../../ALG2.md#unit-3).
+One private TypeScript PR by Opus 5.5.
 
 At 05 two written requests name the mixed panel. Which item
 of each request names Engineering? Two pairs give identical
@@ -51,10 +51,13 @@ fields, authority, execution instructions or wire data.
   has no collection. An evaluated empty one has a collection
   and zero elements.
 - Grouping sees each A row. A reducer sees only rows whose
-  grouping key occurs in the domain K. For a valid value or order coordinate
-  on an unrequested row return null without evaluating
-  anything. Validate all coordinates first. An empty
-  requested group has no A position of its own. Never
+  grouping key occurs in the domain K. For a valid value or
+  order coordinate on an unrequested row return null without
+  evaluating anything. Validate all coordinates first. In
+  summary queries check the A position, then the reducer
+  ordinal where applicable, then its kind, then the order
+  term position if requested. An empty requested group
+  has no A position of its own. Never
   substitute the K ordinal, result position, group offset
   or List position for the A position.
 - A count has no value or order. First has no value expression.
@@ -111,6 +114,8 @@ private compositions and their derivations for the Rust export.
    for each root and item, including all false predicates,
    both key roles, coalesced requests and every skipped
    reducer. Follow every inner item of line and unique.
+   At masks 3 and 6 in variant 0 check the equal Answers
+   and trace the different mixed pairs to the offers.
    Verify each report offline. Require its own level and pin.
    Run Answer and Candidates too. Both edits keep both results
    on all masks. Check their changed links and published
@@ -119,11 +124,12 @@ private compositions and their derivations for the Rust export.
    Calculation and verification must fail.
 2. Rebuild PanelSigned. Check §31's seven holdings, callback
    order, uses, entries, proofs, result bytes and offline
-   verification. At 05 trace each item to the actual pair,
-   mapping, component body and author proof in both directions
-   of the local constructor links, on execution and on the
-   transported calculation. Check whole rows and received
-   entry positions. Test both withheld deliveries at 01.
+   verification. At 05 trace the grouping key items as well
+   as the verdicts to their pairs, mappings, component bodies
+   and author proofs. Check both directions of each constructor
+   link on execution and on the transported calculation.
+   Check whole rows and received entry positions. Test
+   both withheld deliveries at 01.
 3. Use §30’s other roots. Supply match in both modes and
    attach with a miss, unused right rows and an empty left.
    Use differing input sizes and distinct key expressions, then a self match.
@@ -156,12 +162,13 @@ private compositions and their derivations for the Rust export.
    | Unique value, line value and line order | 7 each | 3 each |
 
    Variants 1, 2 and 3 take 163, 181 and 135 occurrences.
-   A null result adds zero. For example, put a List of
-   two copies of a 32,768-element List(Bool) parameter in
-   a value term on a single row. An empty K leaves it
-   unrequested. Requesting that group exceeds 65,536
-   constructed nodes. Check fresh allowances
-   on repeated preparations, including after a full operation,
+   A null result adds zero. Supply A with one row (key =
+   true) and group by row.key. Collect a List of two copies
+   of a 32,768-element List(Bool) parameter. An empty domain
+   runs just the two grouping occurrences. Requesting true
+   needs 65,542 nodes for the List and stops on the second
+   item after five occurrences in all. Check fresh
+   allowances on repeated preparations after a full operation,
    with no new work on later link queries. Exercise a large
    group and many small groups. Count or probe row visits
    so a scan that does no typed comparison is visible.
@@ -175,13 +182,15 @@ private compositions and their derivations for the Rust export.
      Skip an unrequested right key.
    - Drop unrequested grouping keys. Evaluate an unrequested
      value or order (one fault each). Use a group offset
-     as an input. Use field order as reducer order. Use the
+     as an input. Use the domain position as the A position
+     in the mixed group. Use field order as reducer order. Use the
      first order term throughout. Skip losing rows. Return
      the order expression for the value. Drop a collect
      contributor. Ignore the line permutation.
    - Alias equal sibling sites. Reuse a previous child's
      trace. Compact sparse bindings. Trace both arms.
-     Accept a forged handle. Skip term validation on a miss.
+     Accept a forged handle. Skip term validation on
+     an unrequested row.
    - Run every sibling expression. Scan the group per query.
      Charge no work for inspection. Carry an exhausted
      allowance across preparations. Trust a changed line.

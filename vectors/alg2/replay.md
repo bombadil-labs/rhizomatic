@@ -2317,8 +2317,13 @@ unique’s D through pairs at 46 and cross at 45. Block
 leads to n at 38, s at 40 and L’s proof at 41. The first
 ship in line for the mixed panel comes through p and the
 second through m. Both lead to e at 40 and K’s same proof
-at 41. These are also the two mappings behind H. The
-author literals in panels contribute no tool evidence.
+at 41. These are also the two mappings behind H.
+
+Follow the mixed grouping key too. K comes from U at
+pair 0 through m and V at pair 2 through p. Both reach
+e and K’s proof. L comes from V at pair 0 and U at
+pair 2. Both reach n, s and L’s proof. The author literals
+in panels contribute no tool evidence.
 
 At 01 withhold each of §25’s two deliveries separately.
 Require incomplete at 11 and 41 respectively and failure
