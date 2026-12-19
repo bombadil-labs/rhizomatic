@@ -2787,3 +2787,225 @@ under the requested level.
 | candidates | `e14cdcee104c16cc7ea9529280d86172306ef45f78e75fcc48a66b9d4b7eacda` | `778c0bdef2fde8cca6663eeb30efda88ffdf05de33cb0124b4f556cb8d0d0837` |
 | basis | `2849e496aa142d794d9e56453a228d73f3bd385bd39ff4b0d0bbc13c40b8f0f8` | `ce62e31989bf921e4fd43a61d42c2b532315491fefd014b15ada67011aefa34a` |
 | replay | `f744b7370d318ec974a5391f8bd5b3161d8409d6d3f30c9e79c3212e5081775b` | `a8ced30e638f331bb1102d151ac38ecfb1f4bda5cf1652d3ba6c22c0337a8e2a` |
+
+## 36. Which versions support this locator?
+
+A lab lists two versions of one reference. Show the locator
+once. Can another reader tell which versions contributed,
+even after losing one of them leaves the answer unchanged?
+
+[Series](series.cbor) has 508 octets and pin
+`5b95fa3a085a36fd50536e98d81fa33c693f5978e5726422a753f5e6a108b2a3`.
+Use [11 §§1–3](../../spec/alg2/11-program-bytes.md).
+The parameters in order are refs, a relation with sole
+field asset External, and stem, a Text value. No slots or
+imports. Write row.f for `["field",["row"],"f"]` and use
+another field step for each further selection.
+
+1. parts projects refs to the record with fields locator,
+   scheme and version, each taken by that name from row.asset.
+2. kept filters parts.rows by the following where predicate.
+
+   ```text
+   ["if",["eq",["field",["row"],"scheme"],["literal",[2,"lab"]]],
+         ["prefix",["field",["row"],"locator"],["param","stem"]],
+         ["literal",[0,false]]]
+   ```
+
+3. names projects kept.rows to the record with sole field
+   locator taken from row.locator.
+
+Export locators from names.rows and versions from kept.rows,
+in that order. Select locators and designate versions.
+Supply the program directly. Authorize the use. Take Replay,
+history, no batch, no publications, restrictions or sources
+and the empty context record.
+
+### Inputs and positions
+
+Each row below gives the three Text components of its asset.
+Double quotes delimit the strings. In this section é is
+U+00E9, É is U+00C9, and `e\u0301` stands for the two scalars
+U+0065 and U+0301. The two supplementary scalars 🧪 and 🧫
+are U+1F9EA and U+1F9EB. Preserve each spelling.
+
+| Input at mask 3 | Scheme | Locator | Version | Include |
+|---:|---|---|---|---|
+| 0 | "" | "" | "" | always |
+| 1 | "lab" | "" | "" | always |
+| 2 | "lab" | "e\u0301/A" | "v1" | always |
+| 3 | "lab" | "é/A" | "v1" | bit 0 |
+| 4 | "lab" | "é/A" | "v2" | bit 1 |
+| 5 | "lab" | "é/🧪" | "" | always |
+| 6 | "lab" | "🧪/A" | "v9" | always |
+| 7 | "other" | "é/A" | "v1" | always |
+
+Take masks 0 through 3 in order. Renumber the remaining
+rows from zero. At each mask try these ten stems in order.
+
+```text
+""  "e"  "e\u0301"  "é"  "é/"  "é/A"  "é/AB"  "É"  "🧪"  "🧫"
+```
+
+Compare scalar sequences. The second operand must be a
+prefix of the first. The empty stem accepts even the empty
+locator under lab. Both stems beginning with lower-case
+ASCII e select just the decomposed spelling. Neither
+normalization nor case folding applies. No lookup is made.
+
+For each run write one octet for the number of locators.
+For each locator in result order write one octet for its
+contributor count. For each contributor in ascending kept
+position write three octets. Give that kept position,
+the corresponding parts position and the original refs
+position after masking. Count from zero in each relation.
+
+At mask 3 the parts rows come from refs positions
+0,1,2,3,4,7,5,6 in order. With stem "é/A" the only locator
+has two contributors. The positions are `01 02 00 03 03 01 04 04`
+in hex. The row under other fails the scheme test. At masks
+1 and 2 the Answer and positions agree with one another.
+The single contributor is v1 at mask 1 and v2 at mask 2.
+The Answer also agrees with mask 3. At mask 0 it is empty.
+Across the 40 runs there are 48 locator rows and 52 kept rows.
+
+### Bytes
+
+Take mask 3 and stem "é/A".
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 74 | `edbd4a9867873b5cc3f87c2730cf5e29f95150a8dee367a793714a014815a6a0` |
+| Candidates | 154 | `0d051f367c7491f9305cf524bcceefa76b655e7cb4a9dc8e51e3dbfe007e2ce7` |
+| Invocation | 210 | `4af80c794185149948ab7c9d24d5aff0b494ace691ea0aa91d3ae32dd7c70904` |
+| Evaluation | 76 | `ac97eed575d01fec86df98106700745a5599f393d2c3330c2f1752267b0a99b6` |
+| Basis | 311 | `3ac1ab19df905c374502a905dd6ea6191e8b632d9042ff0e19366edb212e5861` |
+| Replay | 98 | `62e9cf5828dfeb4b60e0c762f897a41493c2285e866339f03463fce98b146157` |
+
+Concatenate each column over all 40 runs without framing.
+
+| Column | Distinct | Octets | SHA-256 |
+|---|---:|---:|---|
+| Answer | 8 | 3056 | `49c2fa9a4ef65bbb8b18213bfd8cc673fcf9419397ee77e9db5bf1a44acb0c3f` |
+| Candidates | 14 | 5908 | `32497d75b6c9823d3b013fae04d23baeeaa6568e2577d97aa314afa3e52f8469` |
+| Invocation | 40 | 7792 | `3b74b227e1be9b527310026c30bd557a2cf6cbfa91024802e27f910dec991e94` |
+| Evaluation | 40 | 3040 | `89037a09ebf75f9e29b9560d577aec979c6098ab1b8dc69b709fc60b6efdafdc` |
+| Basis | 40 | 11580 | `6fa054724c599fda64e3313a5b59e7c97a7f5494ebbefa3f043abbf807e17bd3` |
+| Replay | 40 | 3920 | `b22f82ed71ee9a88ef88d85dd73fda479c1d32d98ee5322e38235d4c070370aa` |
+| Positions | 13 | 244 | `7adafbf2aa1c0da38b612df89194afb837f20d515690561d418eb9597302a57c` |
+
+Repeat the example at each level. Keep the same designation,
+Basis and permissions. Each report verifies offline only
+at its own level.
+
+| Level | Invocation octets | Invocation SHA-256 | Replay SHA-256 |
+|---|---:|---|---|
+| answer | 210 | `70968065688d187f220bbe055863c470282355cf94aeb77c360b2b719dbb4c9a` | `30000d074716696364433f56001614c0bbc69a91762999349ea2ecb3ec4628f0` |
+| candidates | 214 | `73f7f7526f276bb96e15ac9e28d55525e28716d4de418a3642c10394efbab0c1` | `568e28c9f5cede5eda30f6fb8b97d6bcdc1e17304c2e298106d6fe31160c2bc9` |
+| basis | 209 | `e5ad10dab82e74dedfc4e964e6147aedb5a62773da3309af6b22e5c42b78c0e7` | `291839e04add6b4d3d3977511a9c3c249ba8cdc09bbeaf34b0fd5e50c34bd601` |
+| replay | 210 | `4af80c794185149948ab7c9d24d5aff0b494ace691ea0aa91d3ae32dd7c70904` | `62e9cf5828dfeb4b60e0c762f897a41493c2285e866339f03463fce98b146157` |
+
+Keep the original invocation and evaluation at mask 3.
+Take just the Basis from mask 1 and recompute Replay.
+Calculation succeeds with one contributor. Verification
+fails. Separately remove v2 from the candidate rows alone,
+or replace its version by "v3" there alone, preserving row
+order. Each calculation and verification fails even with
+fresh digests. With refs empty both arguments still belong
+in the Basis. Without stem the Basis fails the input check.
+
+### Static checks
+
+Change one thing at a time. Check before execution even
+with no rows. Each faulty row gives invalid-program at
+the stated instruction. Use the same zero-based sites
+after resolution as a root. Keep all other fields unchanged.
+
+| Edit | Instruction |
+|---|---:|
+| In parts replace the locator selector by "Locator", "media", "position", "" or integer 1 | 0 |
+| Drop the selector from the outer version field array, leaving two items | 0 |
+| Select scheme directly on an injected External Target, or on Some(row.asset) | 0 |
+| Replace row.asset in the scheme selection by literal Text "lab" or a literal Key | 0 |
+| Omit prefix's second operand, append a third or spell the tag "Prefix" | 1 |
+| Substitute literal Bool false for either Text operand separately | 1 |
+| Substitute None(Text) for the stem expression | 1 |
+| Put the malformed prefix with one operand only in the unchosen arm of a constant true if with Bool then arm | 1 |
+| Append a copy of kept named spare with literal Number 0 on the right of prefix | 3 |
+
+Changing the outer version selector to "locator" is valid
+and changes versions. In the example the two lab rows for é/A then
+collapse in parts. Swapping prefix's operands is valid.
+At stem "é/AB" and mask 3 the reversed test accepts ""
+and "é/A". Selecting versions alone and designating locators
+in the original program gives invalid-binding at the root.
+
+## 37. Which signed pointers match the stem?
+
+Start from [Reasons](#34-which-check-failed). In parameter
+4 keep the name role and change its type from Text to
+External. In C, M and P replace the role comparison by
+
+```text
+["prefix",["field",["field",["row"],"p"],"role"],
+          ["field",["param","role"],"locator"]]
+```
+
+Keep everything else, including the separate roles relation
+that demands both incoming roles. [RoleSeries](role-series.cbor)
+has 1,458 octets and pin
+`d4a99c7dbd07ebf75028897abd82c6d915f4e34ba989d4c99f142c49772959aa`.
+The caller supplies the selector. No signer attests to it.
+
+Take §34's original full case in L,R order. Use the
+External ("policy",stem,version) as role. For "use" take
+the uses case, for "quo" the quotes case. The only roles
+in these pointers are uses and quotes. All predicate item
+positions agree with the respective exact comparison.
+Keep §22's Answer and Candidates, the same 28 requests
+and 56 authentications. In the Invocation and Basis
+replace the pin and the entire role argument pair.
+Update the invocation digest in Evaluation and both
+digests in Replay. Each report verifies offline.
+
+| Stem and version | Item | Octets | SHA-256 |
+|---|---|---:|---|
+| use v1 | Invocation | 1044 | `1bc8047e01c9e63454f3cf766090d64b87f8242a740afe767ee8e596911f81ff` |
+| use v1 | Evaluation | 14448 | `a21eba3a5306b5a171961b0b9737f31b76c25ee73d67d6951c7d72764aee0161` |
+| use v1 | Basis | 9915 | `5660531ddc9fdd88122f49f0ef4b80fc68aca78d945fe91c8cea25fbf886af3d` |
+| use v1 | Replay | 98 | `cb7d8140e4432eee304cbb530d6902d2dfac3b8e1ee74faa4ccff0beb84795b5` |
+| quo v1 | Invocation | 1044 | `6613846b53729e0b3968cb39c91d5db5c0d7f3aaa4923ccce64ddfb66bb32269` |
+| quo v1 | Evaluation | 14448 | `89c6e5a08a2c6a483a8d25ed5e01236d75b4d2a3f148984ce4d303a106742b94` |
+| quo v1 | Basis | 9913 | `cf40acf7a4536d9699639009618abe7e1b9222936b77ca01dc9bfc3460f7da44` |
+| quo v1 | Replay | 98 | `e3db485e175880c0374814eddb8d50a4c87051b23f6aa337199c85f3d42a0fac` |
+| use v2 | Invocation | 1044 | `6afb20baf7700868acaaa5c497d5c2f9686ad74f199eae4bf9a0cadfdb51cb98` |
+| use v2 | Evaluation | 14448 | `bd3a503652945f1b5f78c96b021fe5d23416c83588318441cd6a6f08e3e8b8d1` |
+| use v2 | Basis | 9915 | `562991866a50aa4f311f977d339bb0337b9562319a962034f2d57998987fa530` |
+| use v2 | Replay | 98 | `bb153456a8f00a61c182a851ade40c49973b0cb34605317cc23e419007f2fec3` |
+
+- At a → f under "use", C hits (0,3), (0,4), (1,3)
+  and (1,4). Both M and P hit positions 0 and 1.
+  Under "quo", C hits (3,3) and (3,4), M hits member 2
+  and P hits source row 3. These last three forms all
+  reach authored position 2. Follow each copy to its
+  component answer. At source row 2 the Occurrence
+  gives P [true,false] under "use" and [false,false]
+  under "quo". The role item of C is 2 and that of M
+  and P is 0, counting from zero.
+- Take "use" with v1 and substitute just the v2 Basis,
+  updating Replay. All results still calculate. Verification
+  fails under the original question. This rule selects only
+  the locator. The whole External still belongs to the question.
+  Separately substitute the complete "quo" v1 Basis instead.
+  Calculation now gives the quotes decisions and item links.
+  Verification still fails under the "use" v1 question.
+- With v1 and the empty stem both roles pass. At a → f
+  take the union of the two sets of hits for each of C,
+  M and P. With "Use" none of these forms hits anywhere.
+  X is unchanged in both controls.
+- Return to "use" and v1. Withhold L's pointers(a) or
+  its empty pointers(b) separately. Each breaks
+  verification and gives incomplete at instructions[0] on
+  a fresh run. Replacing the locator selector by "role"
+  instead gives invalid-program at instructions[0] before
+  any request.

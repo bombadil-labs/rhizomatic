@@ -9231,3 +9231,34 @@ of explicit ordering and the remaining Unit 3 work.
 - This completes collection inspection. Resume the remaining
   language forms with External and Text prefix. Keep the
   locator and its supporting versions separately observable.
+
+## 3.56 · Which versions support this locator? · proposal
+
+- Astra proposes [3.56](3-56-reference-prefixes.md) alone.
+  All three External components give Text. A prefix test
+  over them needs no external resolver or new permissions.
+  Leave Occurrence and Bytes for their own result types.
+- For [Series](../../vectors/alg2/replay.md#36-which-versions-support-this-locator)
+  Astra wrote a separate restricted CBOR encoder and a model
+  of the two projections and filter under chapters 01, 05,
+  07 and 11–15. The 40 runs predicted 48 locators, 52
+  contributors and 244 position octets. The two singleton
+  masks can give identical positions and different versions.
+  Compare the linked rows too.
+- For RoleSeries the encoder reproduced Reasons, changed
+  parameter 4 and three role tests and recomputed the pin.
+  With the two actual roles, use and quo give the same
+  matches as exact equality on uses and quotes. Astra took
+  the two Reasons reports from a private export of `389d2818`.
+  Replacing the root with Accord and updating dependent
+  digests reproduced §22's six columns for both roles.
+  A separate substitution of the RoleSeries pin and argument
+  gave §37. This reuses the checked signed evidence. It
+  does not independently reconstruct the signatures.
+- On Node 24.0.0 and 24.14.0 the landed item readers accepted
+  all 240 Series items and the twelve changed RoleSeries
+  items. A control with ordinary record fields and equality
+  reproduced the example Answer and Candidates. The new
+  programs still stop locally on External access and prefix.
+  Execution, calculation, inspection and verification of
+  the proposed programs await the build.
