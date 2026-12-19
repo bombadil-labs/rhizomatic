@@ -2,8 +2,17 @@
 // policies of docs/alg2/4-12-calculation.md, docs/alg2/4-13-incoming.md,
 // docs/alg2/4-14-endpoints.md and docs/alg2/4-15-source-pointers.md. A demanded correction is
 // calculated whatever its rule needs among the pair's Refs, value parameters, matching incoming
-// Pointers, the four endpoint fields and the source's pointers. Exists and correlate stay outside
-// programs (11 §4): the program check stops on them before 4.11 runs.
+// Pointers, the four endpoint fields, the source's pointers and the rows of each exists operand.
+// Correlate stays outside programs (11 §4): the program check stops on it before 4.11 runs.
+//
+// Exists (docs/alg2/3-48-program-grants.md). Each exists operand of a demanded correction is a
+// demanded relation parameter or an earlier result of the same instance; its actual Value is bound
+// after the value parameters and charged as operand rows with D and roles, at each appearance. The
+// rule session of the correction builds one index per site on its first visit and shares it by
+// every later pair of that correction alone; every site runs at every pair, as in a run.
+// calculationExists gives a pair's exists site: its operand position, checked link and Value, the
+// typed key E (kept on a miss), the complete group and the hits as positions in the operand;
+// calculationExistsRow any row of the operand with its typed key F, requested or not.
 //
 // calculateBasis takes a sealed BasisInputs of ./inputs.ts (4.11) and an optional meter. There is
 // no ambient or caller-supplied response, hook, lookup, decision, previous run, proof check or
@@ -185,6 +194,7 @@ export {
   calculationCause, calculationCorrection, calculationCorrections, calculationDecision, calculationHits, calculationIncomingRow,
   calculationIncomingUse, calculationMember, calculationPair, calculationUseKind, calculationVertex,
   calculationEndpointContributor, calculationEndpointElement, calculationEndpointRead, calculationEndpointReads, calculationEndpointRow, calculationEndpointUse, calculationPairField,
+  calculationExists, calculationExistsRow, type CalculationExistsFields,
   calculationSite, calculationSourceContributor, calculationSourceRead, calculationSourceReads, calculationSourceRow, calculationSourceUse,
   type CalculationEndpointReadFields, type CalculationEndpointUseFields, type EndpointField,
   type CalculationSourceReadFields, type CalculationSourceUseFields,

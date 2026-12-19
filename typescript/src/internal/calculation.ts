@@ -11,7 +11,7 @@
 
 import { ExecutionLimit, Unimplemented } from "../restricted.ts";
 import {
-  buildUnion, calculationEvaluator, encodeValuePair, endpointUnion, ExpressionWork, incomingRefKeys, makeValue, pairOctets, pointersKeys,
+  buildUnion, calculationEvaluator, calculationExistsRow as calculationExistsRow0, calculationExistsSite, encodeValuePair, endpointUnion, ExpressionWork, incomingRefKeys, makeValue, pairOctets, pointersKeys,
   projectCalculationRead, projectCalculationSource, reachedNodes, ruleEndpointMask, ruleNeeds, ruleSite, RuleWork, sameCanonical, seedRefs,
   setElement, setSize, sourceUnion, ValueWork,
   type Binding, type BuiltUnion, type CalculationPair, type CalculationProjection, type CalculationSource, type CheckedRule, type OperationRun,
@@ -363,6 +363,8 @@ interface CorrectionRun {
   readonly components: readonly (readonly number[])[];
   readonly seeds: Value;
   readonly roles: Value;
+  /** Each exists operand's actual Value in appearance order, operand 2 + j (docs/alg2/3-48-program-grants.md). */
+  readonly relations: readonly Value[];
   readonly rule: CheckedRule;
   readonly parameters: readonly Binding[];
   /** The first flat site of each test, then the total. */
@@ -619,14 +621,18 @@ function calculate(
    * over the complete reached graph. Returns survivors, causes and decisions.
    */
   const correct = (
-    x: number, k: number, correction: number, D: Value, roles: Value, bindings: readonly Binding[], sparse: boolean,
+    x: number, k: number, correction: number, D: Value, roles: Value, relations: readonly Value[], bindings: readonly Binding[],
+    sparse: boolean,
   ): readonly Value[] => {
     const inst = state.instances[x]!;
     const cf = bodies[inst.body]!.state.instructions[k]!.correct!;
     const ins = bodies[inst.body]!.state.instructions[k]!;
     const s = setSize(D);
     const rc = setSize(roles);
-    chargeRows(s + rc);
+    // D, roles and every exists operand at each appearance (docs/alg2/3-48-program-grants.md).
+    let operandRows = s + rc;
+    for (const g of relations) operandRows += setSize(g);
+    chargeRows(operandRows);
     // One of the steps shared with ordinary reads, then S, H and P in that order.
     c.corrections++;
     if (reads + 1 > limits.reads) throw new ExecutionLimit(`a calculation exceeds ${limits.reads} reads and corrections`);
@@ -650,7 +656,7 @@ function calculate(
     };
     if (reachedNodes(s) > limits.reached) throw new ExecutionLimit(`a reached set exceeds ${limits.reached} expanded nodes`);
     reserve(s);
-    const bound = rules.bind(cf.rule, bindings, sparse, meters.rule);
+    const bound = rules.bind(cf.rule, bindings, sparse, meters.rule, relations);
     if (bound === null) throw new Error("a checked rule refused its checked bindings");
 
     // Endpoint reads (docs/alg2/4-14-endpoints.md): one per (index, Ref) within this correction,
@@ -971,7 +977,7 @@ function calculate(
     const frozenSources = sourceReads.map((r) => Object.freeze({ ...r.run, pairs: Int32Array.from(r.pairs) }));
     correctionRuns.push(Object.freeze({
       instance: x, instruction: k, operands: ins.operands, S: cf.S, H: cf.H, P: cf.P,
-      components: Object.freeze([S, H, P]), seeds: D, roles, rule: cf.rule, parameters: bound.parameters, base: bound.base,
+      components: Object.freeze([S, H, P]), seeds: D, roles, relations: Object.freeze(relations.slice()), rule: cf.rule, parameters: bound.parameters, base: bound.base,
       reached: Object.freeze(reached), seedCount: s, visits, roleCount: rc, first, visitFirst: Int32Array.from(visitFirst), mask,
       endpointReads: Object.freeze(frozenReads), pairFields: Int32Array.from(pairFields),
       pointers, sourceReads: Object.freeze(frozenSources), pairSources: Int32Array.from(pairSources),
@@ -1109,7 +1115,9 @@ function calculate(
         }
         case "correct": {
           const correction = correctionRuns.length;
-          const ports = correct(x, k, correction, valueOf(ins.operands[0]!), valueOf(ins.operands[1]!), valueBindings(), sparse);
+          const relations: Value[] = [];
+          for (let j = 2; j < ins.operands.length; j += 1) relations.push(valueOf(ins.operands[j]!));
+          const ports = correct(x, k, correction, valueOf(ins.operands[0]!), valueOf(ins.operands[1]!), relations, valueBindings(), sparse);
           ran[k] = Object.freeze({ kind: "correct", correction, ports });
           break;
         }
@@ -1441,7 +1449,7 @@ function correctionOf(x: BasisCalculation, c: number): CorrectionRun {
 export interface CalculationCorrectionFields {
   readonly instance: number;
   readonly instruction: number;
-  /** The operand links of D and roles, as checked. */
+  /** The operand links of D and roles, then of each exists operand in appearance order, as checked. */
   readonly operands: CheckedLink[];
   /** Local slot ordinals and projected components of S, H and P. */
   readonly slots: { readonly S: number; readonly H: number; readonly P: number };
@@ -1551,6 +1559,42 @@ export function calculationPair(x: BasisCalculation, c: number, p: number): Calc
     disposition: r.judged.disposition, admitted: r.judged.disposition !== "ignore", effective: k.pairEffective[at] === 1, reaches: r.reaches,
     decision: k.pairDecision[at]!,
   };
+}
+
+/** One exists site of pair p (docs/alg2/3-48-program-grants.md, "Follow demand in both directions"). */
+export interface CalculationExistsFields {
+  /** The operand position in the correction (2 + appearance), its checked link and its actual Value. */
+  readonly operand: number;
+  readonly link: CheckedLink;
+  readonly rows: Value;
+  /** The typed key E of the pair, kept on a miss. */
+  readonly key: Value;
+  /** Zero-based positions in the operand relation: the complete equal group and the hits among it. */
+  readonly group: number[];
+  readonly hits: number[];
+}
+/**
+ * Exists site `site` of test `test` at pair p of correction c, or null for a site of another kind.
+ * Direct reads of what the calculation retained: the operand link and Value of this instance, the
+ * key, the group and the hits. Bad positions throw RangeError and a forged handle TypeError.
+ */
+export function calculationExists(x: BasisCalculation, c: number, p: number, test: number, site: number): CalculationExistsFields | null {
+  const k = correctionOf(x, c);
+  const r = k.pairs[position(p, k.pairs.length)]!;
+  const found = calculationExistsSite(k.rule, r.judged, test, site);
+  if (found === null) return null;
+  return {
+    operand: 2 + found.operand, link: k.operands[2 + found.operand]!, rows: k.relations[found.operand]!, key: found.key, group: found.group,
+    hits: found.hits,
+  };
+}
+/** Row `row` of the operand of exists site `site` at pair p, hit, miss or never requested: the row and
+ * its typed key F as the calculation computed it. A row outside the relation throws RangeError, a site
+ * of another kind TypeError. */
+export function calculationExistsRow(x: BasisCalculation, c: number, p: number, test: number, site: number, row: number): { readonly row: Value; readonly key: Value } {
+  const k = correctionOf(x, c);
+  const r = k.pairs[position(p, k.pairs.length)]!;
+  return calculationExistsRow0(k.rule, r.judged, test, site, row);
 }
 
 /** Member m of pair p: its Pointer and every contributor (use, local row) in encounter order. */
