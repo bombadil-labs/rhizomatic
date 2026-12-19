@@ -9278,3 +9278,41 @@ of explicit ordering and the remaining Unit 3 work.
 - Opus 5.5 builds only [3.56](3-56-reference-prefixes.md).
   Require fresh independent review and green checks before
   merge. Record the lessons before choosing the next slice.
+
+## 3.56 · Which versions support this locator? · landed
+
+- [PR #369](https://github.com/bombadil-labs/rhizomatic/pull/369)
+  landed as `75012717` on `a751bbfe`. Its tree `4465184c`
+  matches reviewed head `ebdb1937`. One source file and 29
+  test files changed in the private TypeScript witness.
+- Opus 5.5 built `3a9c514b`. The 40 Series reports, both
+  RoleSeries stems and the twelve published signed-case
+  digests held. The caller chooses the prefix. Changing
+  just its version preserves the decisions and fails
+  verification at Basis octet 1,007.
+- The builder caught 29 faults after testing the empty stem
+  against absolute hit counts. Sparse compaction stopped
+  at binding. The broad idle fault stopped on active code.
+  At `2d8c18a5` Astra ran all 29 plus three faults for an
+  idle instruction alone, a shared supplementary scalar
+  and a step refund on quo alone. All 32 were caught.
+- A fresh Opus 5.5 review found a survivor. Scanning before
+  checking room for the comparison component passed both
+  crossings. The filter compared empty strings and the
+  rule checked only step and component counts. Astra added
+  nonempty operands and exact octet counts at `ebdb1937`.
+  A fresh Opus 5.5 recheck cleared the revision. Each of
+  judgment, calculation and filter caught six excess
+  octets separately. Four scalar type faults were caught
+  too. Both reviewers shared the builder’s model family.
+- On Node 24.0.0 and 24.14.0, typecheck and 5,648 tests
+  in 1,090 suites passed on the final head. All 101 claim
+  rows matched the base byte for byte on both versions.
+  [TypeScript CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/50500939497).
+- Compare the actual supporting values even when both
+  positions and answers agree. At a stop, measure the
+  work the next step would have done. The octet meter
+  cannot detect a deliberately unmetered read. The wider
+  budget remains with [#366](https://github.com/bombadil-labs/rhizomatic/issues/366).
+  Next distinguish a position a reader can name from a
+  position evidenced by a signed assertion.

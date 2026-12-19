@@ -1,6 +1,6 @@
 # 3.56 · Which versions support this locator?
 
-**Agreed** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #369](https://github.com/bombadil-labs/rhizomatic/pull/369) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5.
 
 The lab drops one version. Why can the same locator still
