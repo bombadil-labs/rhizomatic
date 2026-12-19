@@ -8794,7 +8794,7 @@ of explicit ordering and the remaining Unit 3 work.
   check offline. Exact arithmetic also needs a case where
   rounding the input would change the evidence.
 
-## 3.51 · What did the mean count? · proposed
+## 3.51 · What did the mean count? · agreed
 
 - The [roadmap](../../ALG2.md#unit-3) at `d1ec0407` takes
   [numeric summaries](3-51-program-means.md) next. At 05
@@ -8822,3 +8822,18 @@ of explicit ordering and the remaining Unit 3 work.
   sparse expression lookups from 37 to 41. Executed
   occurrences stayed at seven. The earlier input check
   masks a missing binding but the four visits are visible.
+- Opus 5.5 reviewed `7bf5b246` including `d1ec0407`
+  against `1abb719f` in a fresh context. The reviewer
+  agreed with the roadmap and [the brief](3-51-program-means.md)
+  subject to two edits, both adopted here. The full summaries
+  spend 54 and 30 arithmetic units. At both node crossings
+  the second has spent zero. Count actual numeric row visits
+  and challenge a rescan of all rows per requested group.
+- The reviewer independently reproduced both program pins
+  and the Answer and Candidates concatenations for all 96
+  reports. The review checked the other item sizes in part,
+  without rebuilding their digests or checking signatures.
+  The reviewer and planned builder share a model family.
+  The new wording clarifies the mask 3 rows, the pins for
+  edited programs and the last two credits at 05. All
+  fixtures and digest tables remain unchanged.

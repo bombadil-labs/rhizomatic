@@ -1791,11 +1791,11 @@ With {t}, mask 7 and credit 1, mappings gives
 (Some(1/3),t,3,Some(1)). Its group is [0,1,2], m,n,p.
 Sources gives (Some(0),t,2,Some(0)). Its group is [0,1],
 e then s in Ref order. The two positions in distinct have
-producers [0,2] and [1] in offers. At mask 3 both answers
-are the second row. The source terms stay fixed but e
-now has just one producer. At mask 6 the surviving ship
-comes from p. Masks 3 and 6 agree at Answer and differ
-at Candidates.
+producers [0,2] and [1] in offers. At mask 3 both outputs
+equal that sources row (Some(0),t,2,Some(0)). The source
+terms stay fixed but e now has just one producer. At mask 6
+the surviving ship comes from p. Masks 3 and 6 agree at
+Answer and differ at Candidates.
 
 | Item at t, mask 7 and credit 1 | Octets | SHA-256 |
 |---|---:|---|
@@ -1852,7 +1852,8 @@ remain in every Basis, even for mask 0 or no requests.
 Change just one reducer at byMapping. Require invalid-program
 at `instructions[1]` for each edit. Repeat on bySource at
 `instructions[2]`, even with both answer labels redirected
-to byMapping and no candidate designation.
+to byMapping and no candidate designation. Recompute the
+program pin for each edited program.
 
 | Edit | Fault |
 |---|---|
@@ -1900,11 +1901,18 @@ on the same holdings. The program pin and invocation change.
 At 05 the first source term at 47 leads through 45 to
 both offers 0 and 2. Follow them to m and p at 38. Both
 reach the same e at 40 and K’s proof at 41. The other
-term reaches n, s and L’s proof. Repeat with the last two
-credits of §26. No holding changed. At 09 the second
-revision of the case still asks both components about e.
-It finds no author proof for e. Compare the identical
-means and the different sets of questions.
+term reaches n, s and L’s proof. Repeat at 05 with the last
+two credits of §26, keeping the same holdings. Every total
+and mean below is present.
+
+| Credit | Mappings total | Mappings mean | Sources total | Sources mean |
+|---|---:|---:|---:|---:|
+| 1/2 | 0 | 0 | −1/2 | −1/4 |
+| 1 + 2⁻⁶⁰ | 1 + 2⁻⁵⁹ | (1 + 2⁻⁵⁹)/3 | 2⁻⁶⁰ | 2⁻⁶¹ |
+
+At 09 with E revision 03 the reader still asks both components
+about e and finds no author proof. Compare the identical means
+and the different sets of questions.
 
 Apply both withheld deliveries of §25 separately at 01.
 Require incomplete at 11 and 41 respectively, even though

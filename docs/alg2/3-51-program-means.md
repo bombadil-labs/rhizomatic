@@ -1,6 +1,6 @@
 # 3.51 · What did the mean count?
 
-**Proposed build brief** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed build brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5.
 
 At 05 why does one mean favor shipping while the other
@@ -32,7 +32,7 @@ Read [01 §1](../../spec/alg2/01-values.md),
    as [3.50](3-50-ordered-choices.md) for the other reducers.
    Check V on A, in program context, with the whole namespace,
    literal and type checks, local scope and value parameters.
-   Require Number exactly. Each result field is Option(Number).
+   Require Number exactly. Sum and mean each return Option(Number).
    Keep declaration order for checks. Check tag and arity,
    then room for the Option before V. A static fault belongs
    to the containing instruction even when idle. Apply the
@@ -148,13 +148,14 @@ stops, gaps and private compositions for the Rust export.
    wrong tags, fresh inspection arrays, meter reuse and fresh
    process loads of changed source modules.
    Close two #362 gaps. In §24’s repeated-pair control check
-   both spans within one order. On a sparse root leave an
-   unrelated value parameter undemanded. For example, append
+   both spans within one order. Calculate a Basis that omits an
+   undemanded root value parameter. For example, append
    spare of type Key to Prefer, mask 0, requests {t}. Use
    just the preferred-writer test once then twice in winner’s
    order, leaving verdicts alone. Expect four extra expression
    lookups in the sparse walk (eq, field, row, param) and
-   no extra executed occurrences. Do not open a private key.
+   no extra executed occurrences. Use the existing calculation
+   meter without exposing any private evaluator key.
 5. Fit and cross by one on both execution and calculation.
    At {t}, mask 7 and credit 1 expect 3 instructions, 10
    operand rows, 91 executed occurrences and 40 shared result
@@ -164,17 +165,22 @@ stops, gaps and private compositions for the Rust export.
    3 initial field nodes and 2 Some payloads. At shared
    limit 37 the second summary stops before grouping.
    At 39 it stops after grouping and before V. Those two
-   crossings leave 63 and 67 executed occurrences. The
-   arithmetic charges are 54 and 30 units respectively
-   (12 per addition and 6 per division). Check a later
-   child crossing and an interrupted nonempty reducer.
+   crossings leave 63 and 67 executed occurrences.
+   In the full run byMapping spends 54 arithmetic units
+   and bySource 30 (12 per addition, 6 per division).
+   At both crossings bySource has spent none. Check a
+   later child crossing and an interrupted nonempty reducer.
    Use [3.14 evidence 4](3-14-means.md#evidence-for-merge)
    for the exact arithmetic fit, a division crossing, the
    changed accumulation order and a shared allowance across
    fields. Check that two separate summaries can each fit.
    Check declared type costs and order of faults. Use
    modest growth controls for many groups and one large
-   group. Bound larger cases on paper.
+   group. Count actual row visits by numeric reducers
+   after grouping, including any row inspected and skipped.
+   Expect exactly s×q visits per summary, six for byMapping
+   and four for bySource in the full case. Empty requested
+   groups visit no rows. Bound larger cases on paper.
 6. In a disposable copy run focused single faults. Each
    named test alone must pass first and then fail for the
    intended reason. Restore from saved bytes and compare
@@ -190,6 +196,7 @@ stops, gaps and private compositions for the Rust export.
      input rows. Reuse total’s V for avg. Skip singleton
      division. Round the credit to binary64. Run V on an
      unrequested row. Run reducers in field-name order.
+     Scan all A rows for each requested group.
    - Use a group ordinal as an input position. Ignore the
      output permutation. Keep just one projection contributor.
      Share a summary across child calls. Treat the co-signature
