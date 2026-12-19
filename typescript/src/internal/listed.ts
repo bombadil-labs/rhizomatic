@@ -12,6 +12,7 @@ import { runListedJoint } from "./decisions.ts";
 import { DemandsWork, type Snap } from "./demands.ts";
 import { LIMITS as JOINT_LIMITS, type Limits as JointLimits } from "./totals.ts";
 import type { Qualification } from "../evidence.ts";
+import { requireCallsKey } from "./calls.ts";
 import { checkProof } from "../proof.ts";
 import { requestOctets, type Request } from "../request.ts";
 import { equal, ExecutionLimit, type Work } from "../restricted.ts";
@@ -201,6 +202,18 @@ function descriptionOf(x: unknown): DescriptionState {
   const s = openDescription(x);
   if (s === null) throw new TypeError("expected a ListedCoverage");
   return s;
+}
+
+/** What a verification reads of one passing check (docs/alg2/4-20-verify-replay.md), borrowed and never handed out. */
+export interface ListedEvidence {
+  readonly entries: readonly { readonly first: number; readonly count: number }[];
+  readonly issuers: readonly { readonly issuer: Uint8Array; readonly observer: Uint8Array; readonly observation: number; readonly receipt: number }[];
+  readonly bodies: readonly { readonly ref: Uint8Array; readonly bytes: Uint8Array; readonly authentications: Int32Array; readonly occurrences: Int32Array }[];
+}
+/** The checked entries, issuers and bodies of a genuine description, for the verifier in ./calls.ts alone. */
+export function listedEvidence(key: unknown, x: unknown): ListedEvidence {
+  requireCallsKey(key);
+  return descriptionOf(x);
 }
 function position(i: unknown, length: number): number {
   if (typeof i !== "number" || !Number.isInteger(i) || i < 0 || i >= length) throw new RangeError("a position is within the description");
