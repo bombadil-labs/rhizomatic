@@ -1,6 +1,6 @@
 # 4.20 · Can the recipient reproduce the report?
 
-**Agreed** for [Unit 4](../../ALG2.md#unit-4).
+**Landed in [PR #359](https://github.com/bombadil-labs/rhizomatic/pull/359) · historical brief** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5.
 
 Why can a report list two fully authenticated answers

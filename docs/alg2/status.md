@@ -8443,7 +8443,7 @@ the independent binding, the coverage check and the
 repetition inside one fresh authorization. Leave transport
 and the policy fork to their own steps.
 
-## 4.20 · Can the recipient reproduce the report? · agreed
+## 4.20 · Can the recipient reproduce the report? · landed
 
 [Verify a Replay](4-20-verify-replay.md) in one fresh
 authorization. Ask for rows only as the program needs
@@ -8502,3 +8502,50 @@ separate from the outcome of a new run.
   §15’s Replay before removing J at z. Keep the lab,
   tool and signed pointer cases in this build to check
   the same verifier across calls and corrections.
+
+- Opus 5.5 built `20ea7a53` on `9030cb54`. In
+  [#359](https://github.com/bombadil-labs/rhizomatic/pull/359)
+  Astra split the two alias responses across instructions.
+  Checking each read alone had hidden a missing comparison
+  across reads. At `67094bd5` Astra also fixed redirection
+  of nested work through public getters, a mutable limit
+  and the assembly count when Replay exceeds its allowance.
+  All 35 mutations then failed their named tests, three
+  through a getter or invariant. Astra ran 74 additional
+  cases on each Node version and loaded each of 83 modules
+  first in a separate process on 24.14.0.
+- A fresh Opus 5.5 reviewer requested two test changes.
+  Two further faults left the decision unchanged. A meter
+  could lose the work before retention. An extra signed
+  entry after a real demand could fail only at comparison.
+  Astra reproduced both. At `5fa596ec` the probes check
+  the original binding, execution and Basis counts, the
+  strict flag at each pin and an idle read on either side
+  of the sole actual entry. Both listings pass coverage.
+  Only the demanded entry causes a row request. The extra
+  stops the check before any assembly.
+- A second fresh Opus 5.5 reviewer recommended merge on
+  `5fa596ec`. Both reviewers share the builder’s model
+  family. The second reviewer reproduced both failures
+  and two strict-flag faults. Redirecting item comparisons
+  through the public getter still passed the probe file.
+  The code uses the private meter. Extend the shadow test
+  to items, bases and request on the next Replay cases.
+- The reviewer ran typecheck and all 5,115 tests on Node
+  24.0.0 and 24.14.0. The 101 claims matched the base
+  byte for byte on both. Astra repeated typecheck, the 76
+  repetition tests, the claims and four focused mutations
+  on the revision, with mutations on 24.14.0.
+  [TypeScript](https://github.com/bombadil-labs/rhizomatic/actions/runs/50429842032)
+  passed. The squash `5f53c96d` on `9030cb54` has the
+  reviewed tree `0996ed89`. Fourteen private TypeScript
+  source and test files changed.
+
+**Next.** Both exit examples replay offline. Resume Unit 3
+with earlier relations in rules. Demand comes from the
+program, even if a test cannot win. Check that an earlier
+read used only there remains necessary and an idle sibling
+does not. Start with the grant alone. Add the combination
+with a source pointer separately so that losing either
+witness is visible. Carry the four observation levels
+through both steps. Export and the policy fork still follow.
