@@ -654,7 +654,11 @@ describe("static refusals and bindings", () => {
       invalidProgram(item, decls, label);
     }
     assert.throws(() => checkOperation(["match", ["A"], ["earlier", "rows"], k, k, "present"], decls), Unimplemented);
-    assert.throws(() => checkOperation(matchOf("A", "B", k, ["list", num, []], "present"), decls), Unimplemented);
+    // Superseded deferral (docs/alg2/3-52-collection-items.md): a List key checks now, so a Number key
+    // against it is a type fault, and two List keys match.
+    invalidProgram(matchOf("A", "B", k, ["list", num, []], "present"), decls, "a List key against a Number key");
+    assert.ok(checkOperation(matchOf("A", "B", ["list", num, [k]], ["list", num, []], "present"), decls).ok);
+    assert.throws(() => checkOperation(matchOf("A", "B", k, ["prefix", k, k], "present"), decls), Unimplemented);
   });
 
   test("each key sees only its own row and local bindings; both see value parameters", () => {

@@ -700,7 +700,10 @@ describe("program bytes §5: refusals and order", () => {
     assert.deepEqual([unhex(parent).length, sha(parent)], [195, "5432a29d711a223ad5b8909f4edbab9d2e93f10f686970f4b65f5cbe8ecf0ab4"]);
     // Obsolete deferral (3.39): a standalone check uses the declared interface and needs no child.
     assert.equal(check(parent), "ok");
-    assert.throws(() => checkProgram(unhex(onR(I_.where(opd("r"), ar(tx("set"), "00", ar(OK_FIELD)))))), Unimplemented);
+    assert.throws(() => checkProgram(unhex(onR(I_.where(opd("r"), ar(tx("prefix"), OK_FIELD, OK_FIELD))))), Unimplemented);
+    // Superseded deferral (docs/alg2/3-52-collection-items.md): Set(Bool) checks now and is no predicate.
+    assert.equal(check(onR(I_.where(opd("r"), ar(tx("set"), "00", ar(OK_FIELD))))), `invalid-program [["instructions",0]]`);
+    assert.equal(check(onR(I_.where(opd("r"), X.bin("member", OK_FIELD, ar(tx("set"), "00", ar(OK_FIELD)))))), "ok");
     const computed = program({
       params: [decl.param("q", "relation", I_T)], slots: [decl.slot("s")],
       instructions: [decl.ins("f", I_.project(opd("q"), X.row)), decl.ins("h", I_.read("s", "body", opd("f", "rows")))],

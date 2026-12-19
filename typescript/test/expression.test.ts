@@ -448,9 +448,10 @@ describe("forms", () => {
     invalidProgram(["local", "x"], undefined, [["x", "value", bool]], "no enclosing option case");
     for (const tag of ["matching", "pointer"]) invalidProgram([tag, lit(TRUE)], ticketRow, [], tag);
     for (const tag of ["exists", "correlate"]) invalidProgram([tag, "a", row, row, lit(TRUE)], ticketRow, [], tag);
+    // Slice 3.52 (docs/alg2/3-52-collection-items.md) checks the List and Set constructors.
+    assert.ok(check(["list", bool, []], undefined, []).ok);
+    assert.ok(check(["set", bool, []], undefined, []).ok);
     const deferred: unknown[][] = [
-      ["list", bool, []],
-      ["set", bool, []],
       ["prefix", lit(make(text, T("ab"))), lit(make(text, T("a")))],
       ["occurrence", lit(TRUE), lit(TRUE)],
     ];

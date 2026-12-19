@@ -514,7 +514,8 @@ describe("static refusals and bindings", () => {
     // Slice 3.10 implements expand. A Bool is not an Option, a Set or a List.
     invalidProgram(["expand", ["A"], lit(TRUE)], numDecls, "expand of a Bool");
     assert.throws(() => checkOperation(["where", ["earlier", "rows"], lit(TRUE)], numDecls), Unimplemented);
-    assert.throws(() => checkOperation(project("A", rec(["l", ["list", num, []]])), numDecls), Unimplemented);
+    // Superseded deferral (docs/alg2/3-52-collection-items.md): the typed empty List projects now.
+    assert.ok(checkOperation(project("A", rec(["l", ["list", num, []]])), numDecls).ok);
     // Slice 3.13 implements add (docs/alg2/3-13-sensors.md): this filter now checks. prefix stays deferred.
     assert.ok(checkOperation(where("A", bin("eq", ["add", field(row, "v"), field(row, "v")], field(row, "v"))), numDecls).ok);
     assert.throws(() => checkOperation(where("A", ["prefix", field(row, "v"), field(row, "v")]), numDecls), Unimplemented);

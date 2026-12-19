@@ -803,11 +803,18 @@ describe("static refusals (brief, evidence 2; relations.md §8)", () => {
     // list and first check from slice 3.50 (docs/alg2/3-50-ordered-choices.md); a deferred expression inside V stays deferred.
     assert.ok(checkSummary(item([["l", ["list", FINDING, []]]]), AM).ok);
     assert.ok(checkSummary(item([["f", ["first", []]]]), AM).ok);
-    assert.throws(() => checkSummary(item([["c", collectOf(["set", [FINDING]])]]), AM), Unimplemented);
+    // Slice 3.52 (docs/alg2/3-52-collection-items.md) checks the List and Set constructors: this two-item
+    // set is now an arity fault, a well-formed one checks, and prefix stays deferred.
+    invalidProgram(item([["c", collectOf(["set", [FINDING]])]]), AM, "a set constructor with two items");
+    assert.ok(checkSummary(item([["c", collectOf(["set", ref, [FINDING]])]]), AM).ok);
+    invalidProgram(item([["c", collectOf(["set", entity, [FINDING]])]]), AM, "a Ref item in a Set of Entity");
+    assert.throws(() => checkSummary(item([["c", collectOf(["prefix", FINDING, FINDING])]]), AM), Unimplemented);
     // The first failure in declaration order wins: invalid before deferred, and the reverse.
     invalidProgram(item([["z", collectOf(field(row, "missing"))], ["a", ["list", FINDING, []]]]), AM);
     invalidProgram(item([["z", ["list", FINDING, []]], ["a", collectOf(field(row, "missing"))]]), AM);
-    assert.throws(() => checkSummary(item([["z", ["list", FINDING, [[["set", [FINDING]], "asc"]]]], ["a", collectOf(field(row, "missing"))]]), AM), Unimplemented);
+    assert.throws(() => checkSummary(item([["z", ["list", FINDING, [[["prefix", FINDING, FINDING], "asc"]]]], ["a", collectOf(field(row, "missing"))]]), AM), Unimplemented);
+    // The superseded deferral (3.52): the malformed set constructor in an order is now the first fault.
+    invalidProgram(item([["z", ["list", FINDING, [[["set", [FINDING]], "asc"]]]], ["a", collectOf(field(row, "missing"))]]), AM);
   });
 
   test("a stopping term only on an unrequested row never runs", () => {
