@@ -9104,3 +9104,39 @@ of explicit ordering and the remaining Unit 3 work.
   has no such candidate. Repeating the checks with Set[z,x]
   in both reserves gave the same outcomes. That control
   makes a stale binding visible in the item positions too.
+
+## 3.54 · Who nominated Engineering twice? · landed
+
+- [PR #367](https://github.com/bombadil-labs/rhizomatic/pull/367)
+  landed as `306f0a9e` on `3e9a0b36`. Tree `d0f5438f` equals
+  the reviewed `bfebe99c`. Five private TypeScript source files
+  and six test files changed. Opus 5.5 built `e2cf11bd`.
+  Astra strengthened the domain walk, skipped call and meter
+  tests and clarified two comments at `bfebe99c`.
+- [All 128 reports and seven signed holdings](../../vectors/alg2/replay.md#32-who-nominated-engineering-twice)
+  reproduce. Only a supplies the domain. The first ship
+  reaches p through b.eligible on the right. The next reaches
+  m through a.eligible on the left. Both reach e and K's proof.
+  To test the explanation, begin at the actual result. A test
+  that opens a known producer directly can miss a wrong hop.
+  Substituting a grouping key for the domain key failed both
+  the supplied and signed examples.
+- The builder ran 30 fault trials, including an inverted
+  expectation. Astra repeated four code changes, including
+  two whose baseline names the driver misread. All four
+  failed as intended. A fresh Opus 5.5 reviewer recommended
+  merge after checking the entire source diff. Builder and
+  reviewer share a model family. Ten of eleven independent
+  mutations failed. Resetting the Set allowance only during
+  inspection survived. The argument already fit on execution.
+  A reset in the shared code failed the two-Set control.
+- The private inspection types gained call and argument tags.
+  Exhaustive switches may need updating. Inspection evaluates
+  one expression without wrapping the whole result again.
+  Check the work actually performed. Ordinary comparison
+  costs remain [open](https://github.com/bombadil-labs/rhizomatic/issues/366).
+- The reviewer passed typecheck and all 5,533 tests on Node
+  24.0.0 and 24.14.0. The 101 claims matched the pin byte
+  for byte on both. [Hosted TypeScript CI](https://github.com/bombadil-labs/rhizomatic/actions/runs/50483807360)
+  passed. Next identify the evaluation within a rule before
+  asking which items contributed.

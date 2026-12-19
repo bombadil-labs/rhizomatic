@@ -1,6 +1,6 @@
 # 3.54 · Who nominated Engineering twice?
 
-**Agreed next slice** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #367](https://github.com/bombadil-labs/rhizomatic/pull/367) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5.
 
 Two desks send equal panels. Which nominations put Engineering
