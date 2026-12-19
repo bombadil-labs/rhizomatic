@@ -17,16 +17,17 @@
 // ports of one call stay distinct. A summarize checks K's row {key T}, E on A's row with type T and
 // zero or more distinct reducer names, empty Text allowed and "key" excluded, each with count,
 // ["collect", V] (docs/alg2/3-47-two-tools.md), ["list", V, order] or ["first", order]
-// (docs/alg2/3-50-ordered-choices.md): V and every order term are checked on A's row in program
-// context, unused instructions and empty inputs included. V may have any supported type U, giving
-// Set(U) or List(U); first gives Option(R) for A's row R. An order is zero or more [E, "asc" or
-// "desc"] pairs over any supported type. On reaching sum or mean it stops locally before that
-// reducer's operands and before the names are compared. programInstruction gives the reducer
-// names, tags and the directions of each order in declaration order, and the octets of E at path
-// [3], then for each reducer i in declaration order the collect or list V at [4, i, 1, 1] and the
-// order terms at [4, i, 1, k, j, 0], k = 2 for list and 1 for first, j the term ordinal. A
-// standalone check uses each declared interface and never needs the child: it checks
-// even an unused interface, and a call's arguments, slot mappings and selection against it. A read
+// (docs/alg2/3-50-ordered-choices.md), ["sum", V] or ["mean", V] (docs/alg2/3-51-program-means.md):
+// V and every order term are checked on A's row in program context, unused instructions and empty
+// inputs included. A collect or list V may have any supported type U, giving Set(U) or List(U);
+// first gives Option(R) for A's row R; a sum or mean V must have type Number and gives
+// Option(Number). An order is zero or more [E, "asc" or "desc"] pairs over any supported type.
+// programInstruction gives the reducer names, tags and the directions of each order in declaration
+// order, and the octets of E at path [3], then for each reducer i in declaration order the collect,
+// list, sum or mean V at [4, i, 1, 1] and the order terms at [4, i, 1, k, j, 0], k = 2 for list and
+// 1 for first, j the term ordinal. A standalone check uses each declared interface and never needs
+// the child: it checks even an unused interface, and a call's arguments, slot mappings and
+// selection against it. A read
 // names a local slot, resolved to its ordinal, and takes its keys from a relation parameter or
 // from any earlier result, a call's selected port included, at any bounded index other than all.
 // A call maps every child slot by name in child declaration order to a declared caller slot; one

@@ -154,14 +154,18 @@ describe("the plan", () => {
     assert.deepEqual(programInstruction(r2.plan, 0).parameters, [2]);
   });
 
-  test("local stops: sum and mean on the tag before their operands; the list constructor in an order; after an earlier fault, a fault", () => {
+  test("local stops: the list constructor in an order; the superseded sum and mean stops are faults now (3.51)", () => {
+    // Slice 3.51 (docs/alg2/3-51-program-means.md) runs sum and mean: a wrong arity or field is a fault.
     for (const tag of ["sum", "mean"]) {
-      assert.throws(() => checkProgram(unhex(prefer({ board: boardWith(4, ar(tx(tag))) }))), Unimplemented, tag);
-      assert.throws(() => checkProgram(unhex(prefer({ board: boardWith(4, ar(tx(tag), fld("nosuch"))) }))), Unimplemented, tag);
+      assert.equal(check(prefer({ board: boardWith(4, ar(tx(tag))) })), AT0, tag);
+      assert.equal(check(prefer({ board: boardWith(4, ar(tx(tag), fld("nosuch"))) })), AT0, tag);
     }
     const listCtor = ar(tx("list"), "02", ar());
     assert.throws(() => checkProgram(unhex(prefer({ board: boardWith(0, FIRST(orderOf([listCtor, "asc"]))) }))), Unimplemented);
+    // A Text sum after a malformed first, and before it: the first fault in declaration order either way.
     assert.equal(check(prefer({ board: BOARD([["winner", ar(tx("first"))], ["s", ar(tx("sum"), V_)]]) })), AT0);
-    assert.throws(() => checkProgram(unhex(prefer({ board: BOARD([["s", ar(tx("sum"), V_)], ["winner", ar(tx("first"))]]) }))), Unimplemented);
+    assert.equal(check(prefer({ board: BOARD([["s", ar(tx("sum"), V_)], ["winner", ar(tx("first"))]]) })), AT0);
+    // The list constructor after a Text sum is never reached: the sum's fault decides.
+    assert.equal(check(prefer({ board: BOARD([["s", ar(tx("sum"), V_)], ["winner", FIRST(orderOf([listCtor, "asc"]))]]) })), AT0);
   });
 });

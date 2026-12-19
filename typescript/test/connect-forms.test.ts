@@ -358,20 +358,25 @@ describe("checking collect in a program", () => {
     assert.equal(refusal(r), `invalid-program ${at(["imports", 0], ["instructions", 0])}`);
   });
 
-  test("deferred controls: sum and mean stop before their operands, after an earlier fault, around collect", () => {
+  test("superseded stops, kept as controls: sum and mean now check beside collect like any reducer (3.51)", () => {
+    // Slice 3.51 (docs/alg2/3-51-program-means.md) runs sum and mean in programs. Each former stop is now
+    // a fault at the instruction or a plan, decided in declaration order; nothing is Unimplemented.
     const one = (reducers: readonly S[]) => prog({ params: PARAMS, ins: [["s", SUMM(reducers)]], outs: [["k", set(K_ROW), opd("K")]] });
-    // list and first run from slice 3.50 (docs/alg2/3-50-ordered-choices.md): test/ordered-forms.test.ts.
+    const AT_0 = `invalid-program ${at(["instructions", 0])}`;
+    const ONE = lit(num, "820101");
     for (const tag of ["sum", "mean"]) {
-      assert.throws(() => checkProgram(unhex(one([FINDINGS, ["n", [tag, field(row, "finding")]]]))), Unimplemented, tag);
-      // Before its own operands: a wrong arity and a bad term still stop locally.
-      assert.throws(() => checkProgram(unhex(one([["n", [tag]]]))), Unimplemented, tag);
-      assert.throws(() => checkProgram(unhex(one([["n", [tag, field(row, "nosuch")]]]))), Unimplemented, tag);
-      // Before the name checks: a repeated name after a collect still stops.
-      assert.throws(() => checkProgram(unhex(one([FINDINGS, ["findings", [tag, field(row, "finding")]]]))), Unimplemented, tag);
-      // A malformed collect before it is a fault.
-      assert.equal(check(one([["findings", ["collect"]], ["n", [tag, field(row, "finding")]]])), `invalid-program ${at(["instructions", 0])}`);
-      // A bad collect V after it is never reached.
-      assert.throws(() => checkProgram(unhex(one([["n", [tag, field(row, "finding")]], BAD_V]))), Unimplemented, tag);
+      // A Ref term is not a Number.
+      assert.equal(check(one([FINDINGS, ["n", [tag, field(row, "finding")]]])), AT_0, tag);
+      // Arity and an unknown field are faults now, not local stops.
+      assert.equal(check(one([["n", [tag]]])), AT_0, tag);
+      assert.equal(check(one([["n", [tag, field(row, "nosuch")]]])), AT_0, tag);
+      // The name check runs: a repeated name after a collect is a fault.
+      assert.equal(check(one([FINDINGS, ["findings", [tag, ONE]]])), AT_0, tag);
+      assert.equal(check(one([["findings", ["collect"]], ["n", [tag, ONE]]])), AT_0, tag);
+      // A bad collect V after a valid numeric reducer is reached and refused.
+      assert.equal(check(one([["n", [tag, ONE]], BAD_V])), AT_0, tag);
+      // A Number term beside collect checks.
+      assert.equal(check(one([FINDINGS, ["n", [tag, ONE]]])), "ok", tag);
     }
   });
 });
