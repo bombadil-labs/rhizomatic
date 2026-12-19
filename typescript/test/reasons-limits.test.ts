@@ -167,6 +167,7 @@ describe("fresh rule allowances for each preparation", () => {
     const probe = new ExpressionWork();
     judgmentSiteItems(j, 0, 0, "predicate", [1, 3], probe);
     const each = probe.values.components;
+    assert.ok(Number.isSafeInteger(each) && each > 0);
     // On paper: ceil(1,048,576 / each) + 1 preparations exceed one allowance in total.
     const n = Math.ceil(MAX_OPERATION_COMPONENTS / each) + 1;
     const meter = new ExpressionWork();
@@ -185,15 +186,53 @@ describe("the row guard: only the selected member, source row and grant are read
     // array (relation, source and key payloads, hit lists) or a Value (retained groups and member
     // lists) is wrapped, and so is every frozen number array of five or more entries (the sorted G
     // positions of each index). Armed, a read of any index outside `allowed` throws. The guard sees the
-    // tables themselves and every alias that reaches them through a Value or a judgment accessor; it
-    // does not see Int32Arrays (group numbers, starts), shorter number arrays (group starts, hits), the plan's
-    // Site lists by test or arrays built after it is restored (each preparation's own environment).
+    // tables themselves and aliases through a Value or judgment accessor. At the index and
+    // correlate records also guard the group numbers by coordinate and block access to offsets
+    // and lists of satisfying combinations. Site lists and preparation-local arrays are outside it.
     let allowed: Set<string> | null = null;
     const freeze = Object.freeze;
+    // At most one group number per selected source or grant. No hit or offset is needed.
+    let source = -1;
+    let grant = -1;
+    const watched = (table: Int32Array, name: "groups" | "groupOf") => new Proxy(table, {
+      get(target, key) {
+        if (allowed !== null && key !== String(name === "groups" ? source : grant)) {
+          throw new Error(`read row table ${name}[${String(key)}]`);
+        }
+        return Reflect.get(target, key, target);
+      },
+    });
+    const forbidden = (v: object, names: string[]) => new Proxy(freeze(v), {
+      get(target, key, receiver) {
+        if (allowed !== null && names.includes(String(key))) throw new Error(`read row table ${String(key)}`);
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    let groupTables = 0;
     const guard = t.mock.method(Object, "freeze", (v: unknown) => {
-      // Also every frozen number array of five or more entries: the sorted positions of an index.
-      const numbers = Array.isArray(v) && v.length >= 5 && typeof v[0] === "number";
-      if (!numbers && (!Array.isArray(v) || v.length === 0 || !(Array.isArray(v[0]) || isValue(v[0])))) return freeze(v);
+      if (typeof v === "object" && v !== null) {
+        if ("groupOf" in v && v.groupOf instanceof Int32Array) {
+          groupTables++;
+          return forbidden({ ...v, groupOf: watched(v.groupOf, "groupOf") }, ["starts", "sorted", "keys", "groupKeys"]);
+        }
+        if ("index" in v && "groups" in v && v.groups instanceof Int32Array) {
+          groupTables++;
+          return forbidden({ ...v, groups: watched(v.groups, "groups") }, ["starts", "positions", "keys"]);
+        }
+      }
+      // Reasons has four sites. The outer test may read each hit count, never the hits.
+      if (Array.isArray(v) && v.length === 4 && v.every((list) =>
+        Array.isArray(list) && list.every((item) => typeof item === "number"))) {
+        v = v.map((list) => new Proxy(list, {
+          get(target, key, receiver) {
+            if (allowed !== null && key !== "length") throw new Error("read row table hit list");
+            return Reflect.get(target, key, receiver);
+          },
+        }));
+      }
+      if (!Array.isArray(v) || v.length === 0) return freeze(v);
+      const numbers = v.length >= 5 && typeof v[0] === "number";
+      if (!numbers && !Array.isArray(v[0]) && !isValue(v[0])) return freeze(v);
       // The checked plan's sites by test hold Site records, not rows: leave them unguarded.
       const first: unknown = Array.isArray(v[0]) ? v[0][0] : undefined;
       if (typeof first === "object" && first !== null && "predicate" in first) return freeze(v);
@@ -214,26 +253,37 @@ describe("the row guard: only the selected member, source row and grant are read
     } finally {
       guard.mock.restore();
     }
+    assert.equal(groupTables, 2 * (2 + 5), "two indexes and five correlate records per path");
     const m = reasonsModel();
     const sides = [runRuleSide(runv), calculationRuleSide(calc)].map((s) => inModelOrder(s, m));
     const af = judgmentAt(runv, 3);
     const grants = runCorrelateOperand(runv, 0, 0, 0, 0)!.value!;
-    const arm = (keys: number[]) => { allowed = new Set(keys.map(String)); };
+    const arm = (keys: number[], i = -1, j = -1) => {
+      allowed = new Set(keys.map(String));
+      source = i;
+      grant = j;
+    };
     try {
       // The guard trips on intentional reads: the bound grants through their Value, a retained group
       // entry and a retained hit list.
       arm([]);
       assert.throws(() => setElement(grants, 0), /read row table/);
       assert.throws(() => judgmentEntry(af, 1), /read row table/);
-      assert.throws(() => judgmentSite(af, 0, 0), /read row table/);
+      arm([0]);
+      assert.throws(() => judgmentSite(af, 0, 0), /read row table hit list/);
       for (const s of sides) {
         const x = s[0]!; // a → f: union rows 0, 1, 3, 2 by position; grants 0–6; members 0, 1, 2.
         // C at (1,3): source row 1 and grant 3 only.
-        arm([1, 3]);
+        arm([]);
+        assert.throws(() => x.site(0, 0, "predicate", [1, 3]), /read row table groups\[1\]/);
+        arm([], 1);
+        assert.throws(() => x.site(0, 0, "predicate", [1, 3]), /read row table groupOf\[3\]/);
+        arm([1, 3], 1, 3);
         assert.deepEqual(x.site(0, 0, "predicate", [1, 3])!.elements(0), [0, 0, 0, 0]);
         // A nonmember (1,6): both coordinates in range, the group number decides; no row is read.
-        arm([]);
+        arm([], 1, 6);
         assert.equal(x.site(0, 0, "predicate", [1, 6]), null);
+        arm([], 2, 3);
         assert.equal(x.site(0, 0, "predicate", [2, 3]), null, "the Occurrence row misses");
         // E at row 2, F at grant 5, P at row 3, X at grant 4: one row each.
         arm([2]);
@@ -243,8 +293,9 @@ describe("the row guard: only the selected member, source row and grant are read
         assert.equal(x.site(1, 2, "F", [5])!.site(0).elements, 1);
         arm([3]);
         assert.deepEqual(x.site(1, 1, "predicate", [3])!.elements(0), [0, 1], "quotes: role fails, same holds");
-        arm([4]);
+        arm([4], -1, 4);
         assert.deepEqual(x.site(1, 2, "predicate", [4])!.elements(0), [0, 0]);
+        arm([], -1, 6);
         assert.equal(x.site(1, 2, "predicate", [6]), null);
         // M at member 2: the retained group's one entry.
         arm([2]);

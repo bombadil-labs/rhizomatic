@@ -4966,18 +4966,19 @@ export class ItemInspection<K extends InspectedKind = InspectedKind> {
   get operation(): K { return this.#state.kind; }
   /** The selected root: "expression" for the project or expand of inspectItems, "values" for one
    * written expression, "predicate" for a where, "left" or "right" for a key, and "grouping",
-   * "value" or "order" for a summary. */
+   * "value" or "order" for a summary, "argument" for a call, or "test", "E", "F" or "predicate" for a rule. */
   get root(): ItemRoot { return this.#state.root; }
   /** The inspected position: the input position, the position in that role's input for a key, the
-   * written expression position for values and the position in A for a summary. */
+   * written expression position for values, the position in A for a summary, the formal parameter
+   * position for a call or the test position for a rule. */
   get position(): number { return this.#state.position; }
   /** The reducer ordinal in declaration order of a value or order root, otherwise null. */
   get reducer(): number | null { return this.#state.reducer; }
   /** The written order term position of an order root, otherwise null. */
   get term(): number | null { return this.#state.term; }
-  /** The parent instance of an argument root, in the numbering of its run or calculation; otherwise null. */
+  /** The caller of an argument or the instance of a calculated correction, otherwise null. */
   get instance(): number | null { return this.#state.instance; }
-  /** The call instruction of an argument root within that parent; otherwise null. */
+  /** The call or calculated correction instruction within that instance, otherwise null. */
   get instruction(): number | null { return this.#state.instruction; }
   /** The formal parameter name of an argument root; otherwise null. */
   get name(): string | null { return this.#state.name; }
@@ -9913,9 +9914,8 @@ function ruleSiteRoot(
   if (!Array.isArray(coordinates)) throw new TypeError("the coordinates must be an array");
   const count: unknown = coordinates.length;
   if (count !== arity) throw new TypeError(`${SITE_KINDS[x.kind]} ${root} takes ${arity} coordinate${arity === 1 ? "" : "s"}`);
-  // Each coordinate is read once, then checked in the table's order.
-  const c: unknown[] = [];
-  for (let k = 0; k < arity; k += 1) c.push(coordinates[k]);
+  // Read and validate each coordinate once, before touching the next one.
+  const c: readonly unknown[] = coordinates;
   const found = v.exists[flat];
   const sourceRow = (i: unknown): number => {
     const n = v.sources === null ? 0 : v.sources.length;

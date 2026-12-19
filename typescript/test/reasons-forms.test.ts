@@ -103,6 +103,12 @@ describe("checks in order on both paths", () => {
       for (const i of [-1, 2, 1.5, "0", NaN, -0, undefined]) assert.throws(() => f(null, 0, 0, "predicate", [i, 6]), RangeError, `${name} i ${String(i)}`);
       for (const g of [-1, 7, 0.5]) assert.throws(() => f(null, 0, 0, "predicate", [0, g]), RangeError, `${name} j ${g}`);
       assert.throws(() => f(null, 0, 0, "predicate", [9, 99]), RangeError);
+      // A bad i stops before even reading j. Once i is valid, propagate the getter's own error.
+      const fault = new Error("read j");
+      const coords = Object.defineProperty([-1, 6], 1, { get() { throw fault; } });
+      assert.throws(() => f(null, 0, 0, "predicate", coords), RangeError);
+      coords[0] = 0;
+      assert.throws(() => f(null, 0, 0, "predicate", coords), (e) => e === fault);
       // A sparse coordinate is a hole: RangeError, not a membership answer.
       // eslint-disable-next-line no-sparse-arrays
       assert.throws(() => f(null, 0, 0, "predicate", [, 6]), RangeError);
