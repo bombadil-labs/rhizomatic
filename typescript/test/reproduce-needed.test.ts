@@ -1,8 +1,8 @@
 // Slice 4.20 (docs/alg2/4-20-verify-replay.md), evidence 1: vectors/alg2/replay.md §17, the 36
 // original successes of §9, the changed Ref of §17 and the two-trust case of §15 with the stale and
 // the corrected Basis. Every report is built by the hand encoders from §9's coordinates; each
-// actual Basis comes from the 4.17 producer and is accepted only through the published
-// concatenations and the transcription rows. The expected decision of every case is derived below
+// actual Basis is checked against the producer and the published concatenations and
+// transcription rows. The expected decision of every case is derived below
 // from §17's rules, before the witness runs. Every original route is armed to throw.
 //
 // Why can a report list two fully authenticated answers and still fail without the recipient asking
@@ -23,7 +23,7 @@ import { claimOf } from "./question-fixture.ts";
 import { ar, clean, hex, J, K, pin, sha, sized } from "./listed-fixture.ts";
 import { pairValue } from "./root-fixture.ts";
 import { answersOf, collection, heldOf, nothing, verifyClaim, type Held } from "./reproduce-fixture.ts";
-import { A_REF_KEY_FLIP, EMPTY_ARG, nineRootWith, twoTrustInputs } from "./reproduce-cases.ts";
+import { A_REF_KEY_FLIP, EMPTY_ARG, nineRootWith, readBasis, twoTrustInputs } from "./reproduce-cases.ts";
 import { Q_ARG } from "./basis-fixture.ts";
 
 type Order = "z,aa" | "aa,z";
@@ -38,11 +38,13 @@ const recipient = (order: Order, key: boolean) => {
   const r = nineInputs(order, true, [X], [X2]);
   return { ...r, args: () => [["r", pairValue(key ? Q_ARG : EMPTY_ARG)]] as const };
 };
-/** The actual Basis of each (order, key), from the producer, accepted only through the published rows below. */
+/** Require the producer to agree with the hand encoding. */
 const actualBasis = (order: Order, key: boolean): string => {
   const p = retain({ ...recipient(order, key), args: () => [["r", pairValue(key ? Q_ARG : EMPTY_ARG)]] });
   assert.ok(p.r.basis !== null, "the producer succeeds");
-  return hex(basisBytes(p.r.basis!));
+  const expected = readBasis(order, key);
+  assert.equal(hex(basisBytes(p.r.basis!)), expected);
+  return expected;
 };
 /** o's other value: the empty Set and the singleton of the empty record exchange their payloads 80 and 81 80. */
 const otherO = (basis: string): string => {
@@ -123,6 +125,7 @@ describe("§17: which answers did the program need?", () => {
                   const v = verifyClaim(claim, { ...recipient(order, key) }, {
                     rosters: () => BOTH, bodies: BODIES, held: (p) => heldBy(names[p] === "aa" ? da : dz),
                   });
+                  assert.deepEqual([v.meter.question.matches, v.meter.listed.passes], [1, 1]);
                   assert.equal(v.r.ok, want === "pass", `${order} ${key} ${aa}${z} ${variant} ${da}/${dz}`);
                   decisions.push(v.r.ok ? "01" : "00");
                   if (v.r.ok) {
@@ -207,7 +210,8 @@ describe("§17: which answers did the program need?", () => {
     const t = twoTrustInputs();
     const p = retain(t.inputs);
     assert.ok(p.r.record !== null);
-    const corrected = hex(basisBytes(p.r.basis!));
+    const corrected = readBasis("z,aa", true, "two-trust");
+    assert.equal(hex(basisBytes(p.r.basis!)), corrected);
     assert.deepEqual(sized(corrected), [822, "676450e33097925378eb07bc765067d6a36c3992b7b941794f8960b180511d05"]);
     const ev = evaluationHex({
       ...nineSpec("z,aa", true, [X], [X2]), invocation: sha(t.root),

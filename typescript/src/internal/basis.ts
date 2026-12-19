@@ -371,6 +371,11 @@ export function basisField(b: BasisItem, record: "outputs" | "candidates", i: nu
   return { label: f.label, value: f.value };
 }
 
+/** For the verifier's comparison counters. Read the actual work even if a caller shadows the getter. */
+export function basisEqualityOctets(meter: BasisWork): number {
+  return countsOf(meter).equalityOctets;
+}
+
 /**
  * Whether two items are equal: lengths first, then actual octets through the first difference
  * inclusive, or to the end. No digest shortcut. Counts the octets examined.

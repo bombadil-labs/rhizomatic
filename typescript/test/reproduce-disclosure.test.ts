@@ -316,4 +316,3 @@ describe("§§5, 14 and 16 under repetition", () => {
     assert.equal(verifyClaim(ORIGINAL(), twoRecipient(), { rosters: stipulated, bodies: COVERAGE_ONLY, held: original() }).r.ok, false);
   });
 });
-

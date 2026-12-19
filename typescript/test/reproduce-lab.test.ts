@@ -22,7 +22,7 @@ import { ONE_PUB } from "./invocation-fixture.ts";
 import { bindOf, labOf, tableOf as labTableOf, usesOf as labUses, type Lab, type Snapshot } from "./handoff-fixture.ts";
 import { BUDGET, G, REPORT } from "./threshold-fixture.ts";
 import { value } from "./restrictions-helpers.ts";
-import { CASE, CONNECT, bindOf as connectBind, keyOfUse, qOf, usesOf as connectUses } from "./connect-fixture.ts";
+import { CASE, CONNECT, bindOf as connectBind, qOf, usesOf as connectUses } from "./connect-fixture.ts";
 import { argsOf as looseArgs, labFor, LOOSE, looseUses, tableOf as looseTable } from "./loose-fixture.ts";
 import type { Call } from "./policy-fixture.ts";
 import { handoffFile, labFile, withdrawalContext } from "./replay-fixture.ts";
@@ -54,17 +54,14 @@ function repeat(claim: Claim, o: RetainInputs, stores: Parameters<typeof transpo
   // Every position answered once.
   const asked = answersOf(v.log);
   assert.deepEqual([...asked].sort((a, b) => a - b), t.at.map((_, p) => p));
-  let edits = 0;
   for (const which of ["outputs", "candidates"] as const) {
     const edited = editResult(claim.basis, which);
-    if (edited === null) continue;
-    edits += 1;
     const e = verifyClaim(claimOf(claim.evaluation, edited, claim.invocation), o, { rosters: t.rosters, bodies: t.bodies, held: t.held });
     assert.equal(e.r.ok, false, `edited ${which}`);
     // The run and the evaluation agree; the Basis differs.
     assert.deepEqual([e.meter.comparisons, e.meter.assemblies], [2, 3], which);
   }
-  return { v, t, asked, edits };
+  return { t, asked };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -103,7 +100,6 @@ const BASES: Record<"One" | "Two", Record<Snapshot, string>> = {
 
 describe("the six lab runs after transport", () => {
   test("One and Two at Start, Withdraw and Restore verify; answers asked on first use in the program's order; each result edit fails", () => {
-    let edits = 0;
     for (const name of ["One", "Two"] as const) {
       for (const s of ["start", "withdraw", "restore"] as const) {
         const lab = labOf(s);
@@ -114,10 +110,8 @@ describe("the six lab runs after transport", () => {
         const position = new Map(r.t.at.map((x, p) => [x.q, p] as const));
         const firstUse = [...new Set(labUses(s).map((k) => position.get(lab.questions.get(k)!.q.replace(/\s+/g, ""))!))];
         assert.deepEqual(r.asked, firstUse, `${name} ${s}`);
-        edits += r.edits;
       }
     }
-    assert.ok(edits >= 6, "at least one result edited per run");
   });
 });
 
@@ -150,7 +144,6 @@ describe("the three tool runs after transport", () => {
       const position = new Map(r.t.at.map((x, p) => [x.q, p] as const));
       const firstUse = [...new Set(uses.map((u) => position.get(qOf(c, u.ask).replace(/\s+/g, ""))!))];
       assert.deepEqual(r.asked, firstUse, which);
-      void keyOfUse;
     }
   });
 });
@@ -202,8 +195,7 @@ describe("W of signed discovery §18 after transport", () => {
     const claim = claimOfRecord(retain(o));
     L.armed.on = true;
     const again = wInputs();
-    const r = repeat(claim, again.o, ["L", "R", "E"].map((n) => again.L.stores[n]!), ["L", "R", "E"]);
-    assert.ok(r.edits >= 1);
+    repeat(claim, again.o, ["L", "R", "E"].map((n) => again.L.stores[n]!), ["L", "R", "E"]);
     assert.deepEqual(again.L.log, [], "no original route was called");
   });
 });

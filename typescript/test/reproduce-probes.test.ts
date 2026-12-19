@@ -16,7 +16,7 @@ import { C_BODY, evaluationHex, G, O_BODY, O_REF, TWO_SPEC, X, Y } from "./repla
 import { H, HA_SILENCE, nineInputs, nineSpec, rColumn, rInputs, SILENCE, SILENCE_REF, X2, Z } from "./retain-cases.ts";
 import { arrayItems, emptyContext, retain } from "./retain-fixture.ts";
 import { claimOf, itemsOf, relayBasis, relayRecipient, relayRoot, reviewed, valueOf, type Claim } from "./question-fixture.ts";
-import { member, oneRecipient, pin, WITHDRAW_PINS, FILE } from "./listed-fixture.ts";
+import { member, oneRecipient, pin, WITHDRAW_PINS } from "./listed-fixture.ts";
 import { entriesOf, labOf } from "./handoff-fixture.ts";
 import { questionParts } from "./retain-fixture.ts";
 import { pairValue } from "./root-fixture.ts";
@@ -225,9 +225,17 @@ describe("probes: matching, answers and rows", () => {
   });
   test("probe: skip the implied-row check", async () => {
     // §18 at revision 01: z's body implies the Header missing from aa.
-    const { eighteenClaim, eighteenRun } = await import("./reproduce-eighteen.ts");
+    const { eighteenClaim, eighteenRun, separateReads } = await import("./reproduce-eighteen.ts");
     assert.equal(eighteenRun(eighteenClaim("01"), "01").r.ok, false);
     assert.equal(eighteenRun(eighteenClaim("02"), "02").r.ok, true);
+    for (const missFirst of [false, true]) {
+      for (const rev of ["02", "01"] as const) {
+        const v = separateReads(rev, missFirst);
+        assert.deepEqual(answersOf(v.log), missFirst ? [0, 1] : [1, 0]);
+        assert.equal(v.r.ok, rev === "02", "the second instruction compares both answers across reads");
+        assert.equal(v.meter.assemblies, rev === "02" ? 3 : 0);
+      }
+    }
   });
 });
 
@@ -313,5 +321,3 @@ describe("probes: totals, meters, keys and the ordinary entry", () => {
       (o.assignments ?? []) as never, [], () => true, emptyContext(), new RetainWork()), { name: "TypeError", message: "a Replay is retained for a \"replay\" request only" });
   });
 });
-
-void FILE;

@@ -37,8 +37,8 @@ import { beginQuestion, finishQuestion, NEGATIVE, QUESTION_LIMITS, type MatchQue
 import { headSize } from "./result.ts";
 import { checkListedFor } from "./listed.ts";
 import { loweredVerify, prepareSupply, verifyMeter, type Answer, type Supply } from "./reproduce.ts";
-import { sameReplayItemWith } from "./replay.ts";
-import { sameBasisWith } from "./basis.ts";
+import { replayEqualityOctets, sameReplayItemWith } from "./replay.ts";
+import { basisEqualityOctets, sameBasisWith } from "./basis.ts";
 import { replayRecordEvaluation, replayRecordReplay } from "./retain.ts";
 
 // Only this recorder can obtain the root writer and continue into a child. As with
@@ -691,10 +691,11 @@ export function verifyReplayFor(
 
   // Steps 1–3: one binding, the checks on its snapshot, then the run with the private supply.
   const stop = Object.freeze({});
+  const rm = retainMeter(callsKey, v.retain);
   let supply: Supply | null = null;
   let executed: Executed;
   try {
-    executed = executeCore(selection, args, answers, candidates, level, batch, clock, table, assignments, restrictions, decide, v.retain.produce,
+    executed = executeCore(selection, args, answers, candidates, level, batch, clock, table, assignments, restrictions, decide, rm.produce,
       limits.root, limits.program, null, limits.sequence, (bound, binding) => {
         const q = finishQuestion(callsKey, begun, bound, binding, v.question);
         if (!q.ok) throw stop;
@@ -725,35 +726,40 @@ export function verifyReplayFor(
   // Step 6: every listed position used; then Basis, evaluation and Replay from this run.
   if (!s.complete()) return negative();
   c.assemblies++;
-  const rebuilt = basisOf(selection, executed, limits.basis, v.retain.produce, true);
-  c.assemblies++;
-  const record = assembleReplay(callsKey, {
-    root: executed.binding,
-    invocation: rootBindingDigest(executed.binding),
-    columns: executed.bound.columns,
-    slots: executed.bound.slots,
-    changed: executed.bound.changed,
-    context: context as Value,
-    order: rebuilt.order,
-    entry: executed.inputs.entry,
-    basis: rebuilt.basis,
-    links: rebuilt.links,
-  }, limits.retained, v.retain);
-  c.assemblies++;
+  const rebuilt = basisOf(selection, executed, limits.basis, rm.produce, true);
+  // Retention may stop while sizing either item. Count each start, including the one that stopped.
+  const beforeRetention = rm.counts.assemblies;
+  let record: ReplayRecord;
+  try {
+    record = assembleReplay(callsKey, {
+      root: executed.binding,
+      invocation: rootBindingDigest(executed.binding),
+      columns: executed.bound.columns,
+      slots: executed.bound.slots,
+      changed: executed.bound.changed,
+      context: context as Value,
+      order: rebuilt.order,
+      entry: executed.inputs.entry,
+      basis: rebuilt.basis,
+      links: rebuilt.links,
+    }, limits.retained, v.retain);
+  } finally {
+    c.assemblies += rm.counts.assemblies - beforeRetention;
+  }
 
   // The three comparisons, in order, each by length and octets through the first difference.
   const items = (a: unknown, b: unknown) => {
     c.comparisons++;
-    const before = v.items.equalityOctets;
+    const before = replayEqualityOctets(v.items);
     const same = sameReplayItemWith(a, b, v.items);
-    c.comparedOctets += v.items.equalityOctets - before;
+    c.comparedOctets += replayEqualityOctets(v.items) - before;
     return same;
   };
   if (!items(replayRecordEvaluation(record), evaluation)) return negative();
   c.comparisons++;
-  const before = v.bases.equalityOctets;
+  const before = basisEqualityOctets(v.bases);
   const sameBasis = sameBasisWith(rebuilt.basis, basis, v.bases);
-  c.comparedOctets += v.bases.equalityOctets - before;
+  c.comparedOctets += basisEqualityOctets(v.bases) - before;
   if (!sameBasis) return negative();
   if (!items(replayRecordReplay(record), replay)) return negative();
   c.verified++;

@@ -12,7 +12,7 @@ import type { VerifyLimits } from "../src/internal/reproduce.ts";
 import type { RosterEntry } from "../src/coverage.ts";
 import type { Decision } from "../src/program.ts";
 import type { Value } from "../src/value.ts";
-import { hex, unhex } from "./hand.ts";
+import { ar as arHex, hex, tx, unhex } from "./hand.ts";
 import { emptyContext } from "./retain-fixture.ts";
 import { itemsOf, type Claim, type Items, type Recipient } from "./question-fixture.ts";
 
@@ -177,17 +177,22 @@ export function transport(stores: readonly Store[], names: readonly string[], ev
   };
 }
 
-/** One result record of a Basis edited: the last row of its first nonempty Set field removed. Null when every field is empty. */
-export function editResult(basis: string, which: "outputs" | "candidates"): string | null {
+/** Change just one record. Remove a row when possible. Otherwise append a field of type Set({}). */
+export function editResult(basis: string, which: "outputs" | "candidates"): string {
   const items = arrayItems(basis);
   const k = which === "outputs" ? 10 : 11;
   const [type, payload] = arrayItems(items[k]!);
   const fields = arrayItems(payload!);
   const i = fields.findIndex((f) => unhex(f)[0]! >> 5 === 4 && arrayItems(f).length > 0);
-  if (i < 0) return null;
-  const rows = arrayItems(fields[i]!);
-  fields[i] = arHex(...rows.slice(0, -1));
-  items[k] = arHex(type!, arHex(...fields));
+  if (i < 0) {
+    const schema = arrayItems(arrayItems(type!)[1]!);
+    const last = schema.length === 0 ? "" : textOf(arrayItems(schema.at(-1)!)[0]!);
+    schema.push(arHex(tx(last + "x"), arHex("0d", arHex("0e", "80"))));
+    items[k] = arHex(arHex("0e", arHex(...schema)), arHex(...fields, "80"));
+  } else {
+    const rows = arrayItems(fields[i]!);
+    fields[i] = arHex(...rows.slice(0, -1));
+    items[k] = arHex(type!, arHex(...fields));
+  }
   return arHex(...items);
 }
-import { ar as arHex } from "./hand.ts";

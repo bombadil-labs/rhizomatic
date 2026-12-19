@@ -37,10 +37,10 @@ import { H, nineInputs, nineRoot, nineSpec, rColumn, rInputs, SILENCE, SILENCE_R
 import { retain, type RetainInputs } from "./retain-fixture.ts";
 import { claimOf, itemsOf, type Claim } from "./question-fixture.ts";
 import { pin } from "./listed-fixture.ts";
-import { collection, heldOf, verify, verifyClaim, type Held, type Verify } from "./reproduce-fixture.ts";
+import { collection, heldOf, verifyClaim, type Held, type Verify } from "./reproduce-fixture.ts";
 import { member, oneRecipient, WITHDRAW_PINS, FILE } from "./listed-fixture.ts";
 import { labOf } from "./handoff-fixture.ts";
-import { arrayItems, questionParts } from "./retain-fixture.ts";
+import { questionParts } from "./retain-fixture.ts";
 import { entriesOf } from "./handoff-fixture.ts";
 import { clean } from "./hand.ts";
 
@@ -90,6 +90,24 @@ describe("work: fit and cross each limit by one", () => {
     assert.equal(four({ limits: joint({ candidates: 14, octets: 3360 }) }).r.ok, true);
     crosses(() => four({ limits: joint({ candidates: 13 }) }));
     crosses(() => four({ limits: joint({ octets: 3359 }) }));
+  });
+
+  test("nested meter getters cannot redirect execution or comparison work", () => {
+    for (const [part, key] of [["retain", "produce"], ["items", "equalityOctets"], ["bases", "equalityOctets"]] as const) {
+      const meter = new VerifyWork();
+      Object.defineProperty(meter[part], key, { get() { throw new Error("read a shadowed " + key); } });
+      const v = four({ meter });
+      assert.equal(v.r.ok, true);
+      assert.equal(meter.comparedOctets, 1286 + 858 + 98);
+    }
+  });
+
+  test("the sequence allowance is fixed before a roster callback can change it", () => {
+    const limits = joint({ candidates: 13 });
+    crosses(() => four({ limits, rosters: () => {
+      limits.sequence.joint.candidates = 14;
+      return BOTH;
+    } }));
   });
 
   test("One at Withdraw: 99 candidates and 27,993 octets; member 50 twice at 19 needs 100 and 28,211", () => {
@@ -291,7 +309,7 @@ describe("host boundaries", () => {
   });
 
   test("each changed module loads first in a fresh process and the entry still runs", () => {
-    for (const first of ["internal/program", "internal/calls", "internal/listed", "internal/reproduce", "reproduce", "listed", "retain", "produce"]) {
+    for (const first of ["internal/basis", "internal/replay", "internal/program", "internal/calls", "internal/listed", "internal/reproduce", "reproduce", "listed", "retain", "produce"]) {
       const probe = spawnSync(process.execPath, ["--input-type=module", "-e", `
         const load = name => import(new URL(name + ".ts", ${JSON.stringify(new URL("../src/", import.meta.url))}));
         await load(${JSON.stringify(first)});
@@ -309,7 +327,3 @@ describe("host boundaries", () => {
     }
   });
 });
-
-void verify;
-void arrayItems;
-void SILENCE;

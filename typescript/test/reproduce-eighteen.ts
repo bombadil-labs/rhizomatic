@@ -4,16 +4,16 @@
 // both deterministic author proofs. Every item is built by the hand signer and encoders; the tests
 // accept them only at their published digests.
 
-import { a as A_REF, A as A_BODY, author, COVERAGE, hex, J, K, OBSERVATION, observation, qHex, receipt, REF_KEY_T, refKey, sha, unhex, wrap } from "./hand.ts";
-import { basisBytes } from "../src/basis.ts";
-import { E_DIGEST, E_PAIR, Q_ARG, standalone } from "./basis-fixture.ts";
-import { column, pinOf, store, type Call } from "./policy-fixture.ts";
+import { a as A_REF, A as A_BODY, ar, author, rec, COVERAGE, hex, J, K, OBSERVATION, observation, qHex, receipt, REF_KEY_T, refKey, sha, unhex, wrap } from "./hand.ts";
+import { readBasis } from "./reproduce-cases.ts";
+import { basisHex, entry, E_DIGEST, E_PAIR, O_T, pair, Q_ARG, R_ROWS_T, S_SPEC, standalone } from "./basis-fixture.ts";
+import { column, decl, I_, opd, pinOf, program, store, X as expr, type Call } from "./policy-fixture.ts";
 import { declared } from "./threshold-fixture.ts";
 import { rootHex, type RootSpec } from "./invocation-fixture.ts";
+import { selectionOf } from "./root-fixture.ts";
 import { R_PROGRAM } from "./produce-fixture.ts";
-import { C_BODY, evaluationHex, G, O_BODY, O_REF, TWO_SPEC, X, Y, type Authority } from "./replay-fixture.ts";
+import { C_BODY, evaluationHex, G, H_PAIR, O_BODY, O_REF, TWO_SPEC, X, Y, type Authority } from "./replay-fixture.ts";
 import { H, rColumn, rInputs } from "./retain-cases.ts";
-import { retain } from "./retain-fixture.ts";
 import { claimOf, type Claim } from "./question-fixture.ts";
 import { clean, pin } from "./listed-fixture.ts";
 import { collection, heldOf, verifyClaim, type Held } from "./reproduce-fixture.ts";
@@ -50,13 +50,14 @@ export const eighteenRoot = (order: Order = "z,aa") => {
   };
   return rootHex(spec);
 };
-export const eighteenEvaluation = (rev: Rev, order: Order = "z,aa") => {
+const evaluationFor = (rev: Rev, root: string) => {
   const request = (name: string, authority: Authority) => ({ name, index: "body", key: TWO_SPEC.requests[0]!.key, strict: "f5", authorities: [authority] });
   return evaluationHex({
-    invocation: sha(eighteenRoot(order)), revisions: [["aa", rev], ["z", "01"]], context: TWO_SPEC.context,
+    invocation: sha(root), revisions: [["aa", rev], ["z", "01"]], context: TWO_SPEC.context,
     requests: [request("aa", [K, J, sha(observationAa(rev))]), request("z", G)], authentications: [Y, X, ...proofsAa(rev)].map(clean).sort(),
   });
 };
+export const eighteenEvaluation = (rev: Rev, order: Order = "z,aa") => evaluationFor(rev, eighteenRoot(order));
 /** Each column's own roster: K observed by J under its observation. */
 export const rosters = (rev: Rev) => (column: number) => (column === 0 ? [pin(K, J, O_REF)] : [pin(K, J, sha(observationAa(rev)))]);
 export const bodiesOf = (rev: Rev) => collection([O_BODY, C_BODY, observationAa(rev), receiptAa(rev)], (b) => sha(hex(b)));
@@ -66,12 +67,42 @@ export const E_HELD = heldOf(E);
 export const H_A = heldOf(H, [A_BODY]);
 
 
-/** The §18 claim at a revision: the hand evaluation with the producer's Basis at 02, the same for both revisions. */
+/** The §18 claim at a revision: the same hand-built Basis at both revisions. */
 export const eighteenClaim = (rev: Rev, order: Order = "z,aa"): Claim => {
-  const basis = hex(basisBytes(retain(eighteen("02", order)).r.basis!));
+  const basis = readBasis(order, true, "miss");
   return claimOf(eighteenEvaluation(rev, order), basis, eighteenRoot(order));
 };
 /** Verify a §18 claim with E at aa and H with A at z. */
 export const eighteenRun = (claim: Claim, rev: Rev) =>
   verifyClaim(claim, eighteen(rev), { rosters: rosters(rev), bodies: bodiesOf(rev), held: heldAt(E_HELD, H_A) });
-void A_BODY; void C_BODY; void O_BODY; void O_REF; void X; void Y; void G; void unhex; void pin; void collection; void H;
+
+// Split §18 into two instructions. Each read passes on its own. Only the running comparison
+// can see that z supplied the body behind a Header missing at aa (04 §4). Project each result
+// separately: the hit yields {()}, the miss yields the empty Set. The Basis omits revisions.
+export function separateReads(rev: Rev, missFirst: boolean) {
+  const names = missFirst ? ["aa", "z"] : ["z", "aa"];
+  const code = program({
+    params: [decl.param("r", "relation", R_ROWS_T)],
+    slots: [decl.slot("s"), decl.slot("t")],
+    instructions: [
+      decl.ins("x", I_.read("s", "body", opd("r"))), decl.ins("y", I_.read("t", "body", opd("r"))),
+      decl.ins("u", I_.project(opd("x", "rows"), expr.record())), decl.ins("v", I_.project(opd("y", "rows"), expr.record())),
+    ],
+    outputs: [decl.out("a", O_T, opd("u", "rows")), decl.out("b", O_T, opd("v", "rows"))],
+  });
+  const root = rootHex({
+    pin: sha(code), publications: [], args: [Q_ARG], outputs: [0, 1], candidates: [], level: "replay", at: null, batch: false,
+    slots: names.map(name => [[name, "53", "50", [], ["54", name === "z" ? "07" : "08"]]]), restrictions: [],
+  });
+  const basis = basisHex({
+    ...S_SPEC, pin: sha(code), slots: names.map(name => [[name, "53", "50", []]]),
+    requests: ["aa", "z"].map(name => entry({ name, issuers: [[K, true]], response: name === "z" ? H_PAIR : E_PAIR })),
+    outputs: pair(rec(["a", O_T], ["b", O_T]), ar(...names.map(name => name === "z" ? ar("80") : "80"))),
+  });
+  const inputs = {
+    ...eighteen(rev), selection: () => selectionOf(code, []), answers: ["a", "b"],
+    assignments: [["s", [missFirst ? 1 : 0]], ["t", [missFirst ? 0 : 1]]] as const,
+  };
+  return verifyClaim(claimOf(evaluationFor(rev, root), basis, root), inputs,
+    { rosters: rosters(rev), bodies: bodiesOf(rev), held: heldAt(E_HELD, H_A) });
+}

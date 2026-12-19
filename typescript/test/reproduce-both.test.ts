@@ -15,21 +15,16 @@ import { basisBytes } from "../src/basis.ts";
 import { replayItemBytes } from "../src/replay.ts";
 import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot } from "../src/retain.ts";
 import { rootBindingBytes } from "../src/root.ts";
-import {
-  A as A_BODY, a as A_REF, author, B as B_BODY, COVERAGE, hex, J, K, OBSERVATION, observation, qHex, receipt, REF_KEY_T, refKey, sha, unhex, wrap,
-} from "./hand.ts";
-import { E_DIGEST, E_PAIR, Q_ARG, standalone } from "./basis-fixture.ts";
-import { column, pinOf, store, type Call } from "./policy-fixture.ts";
-import { declared } from "./threshold-fixture.ts";
-import { rootHex, type RootSpec } from "./invocation-fixture.ts";
-import { R_PROGRAM } from "./produce-fixture.ts";
-import {
-  C_BODY, C_REF, evaluationHex, G, O_BODY, O_REF, ONE, Q, TWO, TWO_SPEC, X, Y, type Authority,
-} from "./replay-fixture.ts";
+import { B as B_BODY, hex, J, K, sha, unhex } from "./hand.ts";
+import { E_DIGEST } from "./basis-fixture.ts";
+import { C_BODY, C_REF, evaluationHex, O_BODY, O_REF, ONE, TWO, TWO_SPEC, X, Y } from "./replay-fixture.ts";
 import { H, p1, rColumn, rInputs, two, X2 } from "./retain-cases.ts";
 import { retain } from "./retain-fixture.ts";
 import { claimOf, type Claim } from "./question-fixture.ts";
 import { clean, pin, sized } from "./listed-fixture.ts";
+import { VerifyWork } from "../src/reproduce.ts";
+import { REPLAY_LIMITS } from "../src/internal/replay.ts";
+import { ExecutionLimit } from "../src/restricted.ts";
 import { answersOf, collection, heldOf, nothing, verifyClaim, type Held } from "./reproduce-fixture.ts";
 
 
@@ -38,7 +33,7 @@ import { answersOf, collection, heldOf, nothing, verifyClaim, type Held } from "
 
 import {
   aaColumn, E, E_HELD, eighteen, eighteenEvaluation, eighteenRoot, H_A, heldAt, observationAa, proofsAa, qAa, receiptAa, rosters, bodiesOf,
-  type Order, type Rev,
+  eighteenClaim as claimAt,
 } from "./reproduce-eighteen.ts";
 
 describe("§18: can both answers be right?", () => {
@@ -66,7 +61,8 @@ describe("§18: can both answers be right?", () => {
     assert.deepEqual(sized(eighteenEvaluation("02")), [1080, "b05c6b885859b759b4019f00309fbf4addd7a7f107d2f5bbf6df811c2be2cee7"]);
     const p = retain(eighteen("02"));
     assert.ok(p.r.record !== null);
-    assert.deepEqual(sized(hex(basisBytes(p.r.basis!))), [665, "eb0ae71fee3b14f005b4010c6f2e4d8413fef0ab098e6a09e22b7274cd5c0fdc"]);
+    assert.equal(hex(basisBytes(p.r.basis!)), claimAt("02").basis);
+    assert.deepEqual(sized(claimAt("02").basis), [665, "eb0ae71fee3b14f005b4010c6f2e4d8413fef0ab098e6a09e22b7274cd5c0fdc"]);
     assert.equal(hex(replayItemBytes(replayRecordEvaluation(p.r.record!))), eighteenEvaluation("02"));
     assert.equal(hex(rootBindingBytes(replayRecordRoot(p.r.record!))), eighteenRoot());
     assert.equal(sha(hex(replayItemBytes(replayRecordReplay(p.r.record!)))), "d5a38d667972c0f7661b1a6d8988cd1bb19ec6300467309b300b1572eda10f35");
@@ -80,11 +76,6 @@ describe("§18: can both answers be right?", () => {
       assert.equal(alone.r.outcome.ok, true, `slot ${slot}`);
     }
   });
-
-  const claimAt = (rev: Rev, order: Order = "z,aa"): Claim => {
-    const basis = hex(basisBytes(retain(eighteen("02", order)).r.basis!));
-    return claimOf(eighteenEvaluation(rev, order), basis, eighteenRoot(order));
-  };
 
   test("only revision 02 verifies; both claims share invocation and Basis; the answers asked in execution order", () => {
     const c1 = claimAt("01");
@@ -154,6 +145,13 @@ describe("§§1–3 and 8 within scope", () => {
     const v = verifyClaim(claim, p1(), { rosters: () => assert.fail(), bodies: () => assert.fail(), held: () => assert.fail() });
     assert.equal(v.r.ok, true);
     assert.deepEqual(v.log, []);
+    // §1's evaluation fits in 97 octets but its Replay takes 98. Count the third start even on this stop.
+    const meter = new VerifyWork();
+    assert.throws(() => verifyClaim(claim, p1(), {
+      rosters: () => assert.fail(), bodies: () => assert.fail(), held: () => assert.fail(), meter,
+      limits: { retained: { ...REPLAY_LIMITS, octets: 97 } },
+    }), ExecutionLimit);
+    assert.deepEqual([meter.retain.items, meter.assemblies, meter.comparisons], [1, 3, 0]);
   });
 
   test("§2 verifies; §3's losses and substitutions each leave it unverified", () => {
@@ -210,5 +208,3 @@ describe("§§1–3 and 8 within scope", () => {
     assert.equal(fresh.basis, both.basis);
   });
 });
-
-

@@ -3,13 +3,13 @@
 // empty Set, the flipped key Ref of §17 and the two trust choices of §15. Each root comes from the
 // hand encoder of ./invocation-fixture.ts.
 
-import { a as A_REF, ar, bs, sha, unhex } from "./hand.ts";
-import { pair, Q_ARG, R_ROWS_T } from "./basis-fixture.ts";
+import { a as A_REF, ar, bs, K, sha, unhex } from "./hand.ts";
+import { basisHex, E_PAIR, entry, JK, O_EMPTY, O_ONE, pair, Q_ARG, R_ROWS_T, S_SPEC } from "./basis-fixture.ts";
 import { rootHex, type RootSpec } from "./invocation-fixture.ts";
 import { R_PROGRAM } from "./produce-fixture.ts";
 
 import { rColumn, rInputs } from "./retain-cases.ts";
-import { X } from "./replay-fixture.ts";
+import { H_PAIR, X } from "./replay-fixture.ts";
 import { X2 } from "./retain-cases.ts";
 import type { RetainInputs } from "./retain-fixture.ts";
 
@@ -38,3 +38,17 @@ export const twoTrustInputs = (): { readonly inputs: RetainInputs; readonly reci
   ], [["s", [0, 1]]]);
   return { inputs, recipient: inputs, root: nineRootWith("z,aa", Q_ARG, "08") };
 };
+
+/** R, independent of the producer. The key controls both the request table and the projection.
+ * §17 has two hits, §15 changes just z's issuers, and §18 has one hit and one miss. */
+export function readBasis(order: "z,aa" | "aa,z", key: boolean, variant: "both" | "two-trust" | "miss" = "both"): string {
+  return basisHex({
+    ...S_SPEC, args: [[0, key ? Q_ARG : EMPTY_ARG]],
+    slots: [order.split(",").map(name => [name, "53", "50", []])],
+    requests: key ? ["aa", "z"].map(name => entry({
+      name, issuers: variant === "both" || (variant === "two-trust" && name === "aa") ? JK : [[K, true]],
+      response: variant === "miss" && name === "aa" ? E_PAIR : H_PAIR,
+    })) : [],
+    outputs: key ? O_ONE : O_EMPTY,
+  });
+}

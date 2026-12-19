@@ -325,6 +325,11 @@ export function evaluationAuthentication(x: ReplayItem, i: number): {
   return { proof: copy(a.proof), signer: copy(a.signer), ref: copy(a.ref), signature: copy(a.signature) };
 }
 
+/** For the verifier's comparison counters. Read the actual work even if a caller shadows the getter. */
+export function replayEqualityOctets(meter: ReplayWork): number {
+  return countsOf(meter).equalityOctets;
+}
+
 /**
  * Whether two items of the same kind are equal: lengths first, then actual octets through the
  * first difference inclusive, or to the end. No digest shortcut. Items of different kinds throw

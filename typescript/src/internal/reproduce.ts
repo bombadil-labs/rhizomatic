@@ -59,18 +59,24 @@ export function loweredVerify(limits: unknown): VerifyLimits {
   if (limits === undefined) return d;
   if (typeof limits !== "object" || limits === null) throw new TypeError("limits must be an object");
   const x = limits as Partial<Record<keyof VerifyLimits, unknown>>;
-  const question = x.question === undefined ? d.question : loweredQuestion(x.question);
-  const listed = x.listed === undefined ? d.listed : loweredListed(x.listed);
-  const root = x.root === undefined ? d.root : loweredRoot(x.root);
-  const program = x.program === undefined ? d.program : lowered(x.program);
+  const limit = (k: keyof VerifyLimits) => {
+    const value = x[k];
+    return value === undefined ? d[k] : value;
+  };
+  const question = loweredQuestion(limit("question"));
+  const listed = loweredListed(limit("listed"));
+  const root = loweredRoot(limit("root"));
+  const program = lowered(limit("program"));
+  const requested = x.sequence;
   let sequence = d.sequence;
-  if (x.sequence !== undefined) {
-    if (typeof x.sequence !== "object" || x.sequence === null) throw new TypeError("limits must be an object");
-    sequenceBounds(x.sequence as SequenceLimits);
-    sequence = x.sequence as SequenceLimits;
+  if (requested !== undefined) {
+    if (typeof requested !== "object" || requested === null) throw new TypeError("limits must be an object");
+    // Keep the checked values across binding and evidence callbacks, never their live source.
+    const { joint, ...rest } = sequenceBounds(requested as SequenceLimits);
+    sequence = Object.freeze({ ...rest, joint: Object.freeze(joint) });
   }
-  const basis = x.basis === undefined ? d.basis : loweredProduce(x.basis);
-  const retained = x.retained === undefined ? d.retained : loweredRetain(x.retained);
+  const basis = loweredProduce(limit("basis"));
+  const retained = loweredRetain(limit("retained"));
   return Object.freeze({ question, listed, root, program, sequence, basis, retained });
 }
 
