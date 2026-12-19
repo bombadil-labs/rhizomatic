@@ -50,6 +50,20 @@ const stops = (f: () => unknown) => assert.throws(f, ExecutionLimit);
 const basisOf = (o: TallyRun) => itemsOf(tallyRun(o)).basis;
 const FINAL: TallyRun = { requests: ["t"], mask: 7 };
 
+test("a zero term still costs an addition on execution and calculation", () => {
+  // At credit 0, byMapping adds −1 then 0 to 0. Both numeric fields
+  // pay for the last zero. bySource has just 0 and −1. Each mean divides once.
+  const o = { ...FINAL, credit: q(0) };
+  const m = new ProgramWork();
+  fits(run(o, {}, m));
+  const c = new CalculationWork();
+  calculated(basisOf(o), GRAPH(), c);
+  for (const work of [m.expressions, c.expression]) {
+    assert.equal(work.executed, 91);
+    assert.equal(work.arithmeticUnits, (2 * 2 * 12 + 6) + (2 * 12 + 6));
+  }
+});
+
 describe("Tally at t, mask 7, credit 1: exact fits and one below on both paths", () => {
   test("run path: 3 instructions, 10 operand rows, 91 occurrences, 40 result nodes, 84 arithmetic units; one below each stops", () => {
     const m = new ProgramWork();
@@ -322,6 +336,10 @@ describe("modest growth: numeric row visits", () => {
     assert.equal(s.numericVisits(), 2 * 4096);
     // E (field, row) per row, V (field, row) per row per numeric field: 2 × 4,096 + 2 × 2 × 4,096.
     assert.equal(m.expressions.executed, 6 * 4096);
+    // Before adding i, the total is i(i−1)/2. Its width grows at i = 24 and 363,
+    // and the addend's at 256. The final division has widths (3,1,2,1).
+    const additions = 23 * 12 + 232 * 16 + 107 * 17 + 3733 * 21;
+    assert.equal(m.expressions.arithmeticUnits, 2 * additions + 17);
   });
   test("2,048 singleton groups requested, 2,048 more unrequested, 512 empty requests: visits only requested rows", () => {
     const k = GKEYS([...Array.from({ length: 2048 }, (_, i) => 2 * i), ...Array.from({ length: 512 }, (_, i) => 10_000 + i)]);
@@ -329,7 +347,10 @@ describe("modest growth: numeric row visits", () => {
     // Requested even groups: 2,048 rows × 2 numeric fields. Odd and empty groups visit nothing.
     assert.equal(s.numericVisits(), 2 * 2048);
     assert.equal(m.expressions.executed, 2 * 4096 + 2 * 2 * 2048);
+    // Only the singleton divisions cost arithmetic. The first 128 even values fit one octet.
+    assert.equal(m.expressions.arithmeticUnits, 128 * 6 + 1920 * 9);
     const none = go(GKEYS(Array.from({ length: 512 }, (_, i) => 10_000 + i)), G_ROWS(4096, (i) => i));
     assert.equal(none.s.numericVisits(), 0);
+    assert.equal(none.m.expressions.arithmeticUnits, 0);
   });
 });

@@ -41,7 +41,7 @@ import {
 } from "./prefer-fixture.ts";
 import {
   argsOf, BY_MAPPING, BY_SOURCE, COUNT, CREDITS, DISTINCT_T, MEAN, MEAN_T, model, numP, PARAMS, q, qadd, qdiv, show, SUM, tally, TALLY, tallyRun,
-  termOf, V, verifyTally,
+  tallyInputs, termOf, V, verifyTally,
 } from "./tally-fixture.ts";
 import { standalone } from "./policy-fixture.ts";
 import type { Q } from "./tally-fixture.ts";
@@ -250,6 +250,30 @@ describe("the plan of a numeric summary", () => {
 });
 
 // ---------------------------------------------------------------------------------------------
+test("sparse calculation checks both numeric terms in each summary when spare is absent", () => {
+  const credit = X.param("credit");
+  const lookups = (total: string, avg: string) => {
+    const reducers = [["total", SUM(total)], ["n", COUNT], ["avg", MEAN(avg)]] as const;
+    const h = tally({
+      params: [...PARAMS, decl.param("spare", "value", "07")],
+      byMapping: BY_MAPPING(reducers), bySource: BY_SOURCE(reducers),
+    });
+    const inputs = tallyInputs({ program: h, requests: ["t"], mask: 7 });
+    const spare = preferArgs({ pref: "K" })[2]![1];
+    const basis = itemsOf(retain({ ...inputs, args: () => [...inputs.args(), ["spare", spare]] })).basis;
+    const m = new CalculationWork();
+    const c = calculated(basis, graphOf(h, []), m);
+    assert.deepEqual([calculationArgument(c, 0, 2).present, calculationArgument(c, 0, 3).present], [true, false]);
+    return m.expression.lookups;
+  };
+  // V has seven nodes (if, eq, field, row, two literals and param). Replacing
+  // a single param with V adds six checks in each of the two summaries.
+  const base = lookups(credit, credit);
+  assert.equal(lookups(V, credit) - base, 12);
+  assert.equal(lookups(credit, V) - base, 12);
+  assert.equal(lookups(V, V) - base, 24);
+});
+
 // #362: the sparse walk over order terms
 
 describe("#362: a Basis that omits an undemanded root value parameter", () => {
