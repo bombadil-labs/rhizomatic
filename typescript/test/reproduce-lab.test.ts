@@ -5,8 +5,9 @@
 // entry's own index and key. Every expected item was accepted by the 4.17 tests at its published
 // length and digest or by the hand encoder; here the published Basis digests are checked again.
 // Then Window's derived name, Relay's idle restriction and unused publication, a changed premise,
-// a denied idle flow, a later missing entry in a correction, 4.18's context stop before a throwing
-// argument getter, and the original level guards with ordinary routes.
+// a denied idle flow, 4.18's context stop before a throwing argument getter, and the original
+// level guards with ordinary routes. See reproduce-disclosure.test.ts for the missing entry
+// at the last use of the Withdraw correction.
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";

@@ -193,7 +193,7 @@ describe("probes: matching, answers and rows", () => {
   test("probe: accept strict false", () => {
     const v = run17(seventeen("z,aa", true, 1, 2), "z,aa", true);
     assert.equal(v.r.ok, false);
-    assert.deepEqual([v.meter.misses, v.meter.answers], [1, 0]);
+    assert.deepEqual([v.meter.pins, v.meter.misses, v.meter.answers], [2, 1, 0]);
   });
   test("probe: ask for every listed response", () => {
     const v = run17(seventeen("z,aa", false, 2, 2), "z,aa", false, { held: () => assert.fail("no answer without a key") });
@@ -262,10 +262,25 @@ describe("probes: proofs, extras and the final comparisons", () => {
   test("probe: omit a completed miss", () => {
     assert.equal(withdraw(ONE()).r.ok, true);
   });
-  test("probe: ignore extra entries", () => {
+  test("probe: ignore extra entries", async () => {
     const v = run17(seventeen("z,aa", false, 2, 2), "z,aa", false);
     assert.equal(v.r.ok, false);
     assert.deepEqual([v.meter.assemblies, v.meter.comparisons], [0, 0]);
+
+    // Designate just a. The signed entry for b sorts before or after the one actual demand.
+    const { separateReads } = await import("./reproduce-eighteen.ts");
+    for (const missFirst of [false, true]) {
+      const exact = separateReads("02", missFirst, "first");
+      assert.equal(exact.r.ok, true);
+      assert.deepEqual(answersOf(exact.log), [0]);
+      const extra = separateReads("02", missFirst, "first with extra");
+      const m = extra.meter;
+      assert.equal(extra.r.ok, false);
+      assert.deepEqual([m.question.matches, m.listed.rosterCalls, m.listed.passes], [1, 2, 1]);
+      assert.deepEqual([m.executions, m.matched, m.answers], [1, 1, 1]);
+      assert.deepEqual(answersOf(extra.log), [missFirst ? 0 : 1]);
+      assert.deepEqual([m.assemblies, m.comparisons], [0, 0]);
+    }
   });
   test("probe: use the claimed candidates", () => {
     assert.equal(withdraw(levelClaim("answer", EMPTY_SUPPORT), "answer").r.ok, false);
@@ -310,6 +325,8 @@ describe("probes: totals, meters, keys and the ordinary entry", () => {
     const meter = new Shadow();
     assert.equal(run17(seventeen("z,aa", true, 2, 2), "z,aa", true, { meter }).r.ok, true);
     const own = (name: "listed" | "retain" | "question") => Object.getOwnPropertyDescriptor(VerifyWork.prototype, name)!.get!.call(meter);
+    const produce = own("retain").produce;
+    assert.deepEqual([produce.root.bindings, produce.executions, produce.bases], [1, 1, 1]);
     assert.deepEqual([own("listed").passes, own("question").matches, own("retain").records], [1, 1, 1]);
   });
   test("probe: accept a forged transition key", () => {

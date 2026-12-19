@@ -50,11 +50,12 @@ export const eighteenRoot = (order: Order = "z,aa") => {
   };
   return rootHex(spec);
 };
-const evaluationFor = (rev: Rev, root: string) => {
+const evaluationFor = (rev: Rev, root: string, listed: readonly string[] = ["aa", "z"]) => {
   const request = (name: string, authority: Authority) => ({ name, index: "body", key: TWO_SPEC.requests[0]!.key, strict: "f5", authorities: [authority] });
   return evaluationHex({
     invocation: sha(root), revisions: [["aa", rev], ["z", "01"]], context: TWO_SPEC.context,
-    requests: [request("aa", [K, J, sha(observationAa(rev))]), request("z", G)], authentications: [Y, X, ...proofsAa(rev)].map(clean).sort(),
+    requests: [request("aa", [K, J, sha(observationAa(rev))]), request("z", G)].filter(r => listed.includes(r.name)),
+    authentications: listed.flatMap(name => name === "aa" ? proofsAa(rev) : [Y, X]).map(clean).sort(),
   });
 };
 export const eighteenEvaluation = (rev: Rev, order: Order = "z,aa") => evaluationFor(rev, eighteenRoot(order));
@@ -79,8 +80,12 @@ export const eighteenRun = (claim: Claim, rev: Rev) =>
 // Split §18 into two instructions. Each read passes on its own. Only the running comparison
 // can see that z supplied the body behind a Header missing at aa (04 §4). Project each result
 // separately: the hit yields {()}, the miss yields the empty Set. The Basis omits revisions.
-export function separateReads(rev: Rev, missFirst: boolean) {
+// With just output a designated, b stays idle. Its signed entry can still be listed as an extra.
+export function separateReads(rev: Rev, missFirst: boolean, mode: "both" | "first" | "first with extra" = "both") {
   const names = missFirst ? ["aa", "z"] : ["z", "aa"];
+  const both = mode === "both";
+  const demanded = both ? ["aa", "z"] : [names[0]!];
+  const listed = mode === "first with extra" ? ["aa", "z"] : demanded;
   const code = program({
     params: [decl.param("r", "relation", R_ROWS_T)],
     slots: [decl.slot("s"), decl.slot("t")],
@@ -91,18 +96,21 @@ export function separateReads(rev: Rev, missFirst: boolean) {
     outputs: [decl.out("a", O_T, opd("u", "rows")), decl.out("b", O_T, opd("v", "rows"))],
   });
   const root = rootHex({
-    pin: sha(code), publications: [], args: [Q_ARG], outputs: [0, 1], candidates: [], level: "replay", at: null, batch: false,
+    pin: sha(code), publications: [], args: [Q_ARG], outputs: both ? [0, 1] : [0], candidates: [], level: "replay", at: null, batch: false,
     slots: names.map(name => [[name, "53", "50", [], ["54", name === "z" ? "07" : "08"]]]), restrictions: [],
   });
   const basis = basisHex({
     ...S_SPEC, pin: sha(code), slots: names.map(name => [[name, "53", "50", []]]),
-    requests: ["aa", "z"].map(name => entry({ name, issuers: [[K, true]], response: name === "z" ? H_PAIR : E_PAIR })),
-    outputs: pair(rec(["a", O_T], ["b", O_T]), ar(...names.map(name => name === "z" ? ar("80") : "80"))),
+    requests: demanded.map(name => entry({ name, issuers: [[K, true]], response: name === "z" ? H_PAIR : E_PAIR })),
+    outputs: both
+      ? pair(rec(["a", O_T], ["b", O_T]), ar(...names.map(name => name === "z" ? ar("80") : "80")))
+      : pair(rec(["a", O_T]), ar(missFirst ? "80" : ar("80"))),
   });
   const inputs = {
-    ...eighteen(rev), selection: () => selectionOf(code, []), answers: ["a", "b"],
+    ...eighteen(rev), selection: () => selectionOf(code, []), answers: both ? ["a", "b"] : ["a"],
     assignments: [["s", [missFirst ? 1 : 0]], ["t", [missFirst ? 0 : 1]]] as const,
   };
-  return verifyClaim(claimOf(evaluationFor(rev, root), basis, root), inputs,
-    { rosters: rosters(rev), bodies: bodiesOf(rev), held: heldAt(E_HELD, H_A) });
+  const held = (p: number) => listed[p] === "aa" ? E_HELD : H_A;
+  return verifyClaim(claimOf(evaluationFor(rev, root, listed), basis, root), inputs,
+    { rosters: rosters(rev), bodies: bodiesOf(rev), held });
 }
