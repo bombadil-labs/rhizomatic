@@ -508,10 +508,15 @@ describe("discovery §14: direct selections and aliases", () => {
     invalid([[[direct, "ignore"], [M(pointer), "ignore"]], "dispute"]);
     // Every deferred form resolves before typing, even after an earlier type fault.
     const fault = eq(lit(TRUE), lit(n(1)));
-    for (const deferred of [["prefix", lit(TRUE), lit(TRUE)], ["occurrence", lit(TRUE), lit(TRUE)]]) {
+    for (const deferred of [["occurrence", lit(TRUE), lit(TRUE)]]) {
       assert.throws(() => checkRule([[[fault, "ignore"], [eq(deferred, deferred), "ignore"]], "dispute"], []), Unimplemented);
       assert.throws(() => checkRule([[[fault, "ignore"], [M(eq(deferred, deferred)), "ignore"]], "dispute"], []), Unimplemented);
     }
+    // Superseded deferral (docs/alg2/3-56-reference-prefixes.md, item 4): prefix resolves and checks
+    // now, so the earlier type fault decides, and Bool operands are a type fault of their own.
+    const prefixed = ["prefix", lit(TRUE), lit(TRUE)];
+    invalid([[[fault, "ignore"], [eq(prefixed, prefixed), "ignore"]], "dispute"]);
+    invalid([[[M(eq(prefixed, prefixed)), "ignore"]], "dispute"]);
     // Superseded deferrals (docs/alg2/3-52-collection-items.md): the List and Set constructors resolve
     // and check now. The two malformed spellings are resolution faults, and a well-formed one leaves
     // the earlier type fault to decide.

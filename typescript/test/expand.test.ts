@@ -647,7 +647,9 @@ describe("relations.md §2: options, targets and nested collections", () => {
     const decls: ParameterDeclaration[] = [["A", "relation", set(record(["v", num]))]];
     // Superseded deferral (docs/alg2/3-52-collection-items.md): a List constructor now expands.
     assert.ok(checkOperation(expandOf("A", ["list", num, [field(row, "v")]]), decls).ok);
-    assert.throws(() => checkOperation(expandOf("A", ["prefix", field(row, "v"), field(row, "v")]), decls), Unimplemented);
+    // Superseded deferral (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Numbers is a
+    // type fault now, and its Bool result is not a collection either.
+    invalidProgram(expandOf("A", ["prefix", field(row, "v"), field(row, "v")]), decls);
     // Slice 3.13 implements div (docs/alg2/3-13-sensors.md): its Option(Number) now expands.
     assert.ok(checkOperation(expandOf("A", ["div", field(row, "v"), field(row, "v")]), decls).ok);
     assert.throws(() => checkOperation(expandOf("A", ["occurrence", field(row, "v"), field(row, "v")]), decls), Unimplemented);

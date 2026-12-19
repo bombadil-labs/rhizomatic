@@ -706,7 +706,10 @@ describe("refusals before binding and execution", () => {
     assert.deepEqual(checkSummary(summary, [["k", "relation", set(record(["key", num]))], ["r", "relation", set(flagRow)]]), { ok: false, reason: "invalid-program" });
     // Other deferred forms stay Unimplemented; the first fault decides, left to right.
     assert.throws(() => checkExpression(add(["occurrence", ONE, ONE], ONE), undefined, []), Unimplemented);
-    invalidProgram(sub(["nope"], ["prefix", ONE, ONE]), undefined, []);
+    // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): occurrence keeps the
+    // later stop; prefix of Numbers is now a type fault of its own.
+    invalidProgram(sub(["nope"], ["occurrence", ONE, ONE]), undefined, []);
+    invalidProgram(sub(ONE, ["prefix", ONE, ONE]), undefined, []);
   });
 
   test("an unchosen arm skips the operation; a missing unused binding is invalid-binding first", () => {

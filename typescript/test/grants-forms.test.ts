@@ -198,9 +198,13 @@ describe("stop order: syntax first, then typing; a deferred form stops; idle ins
   // correlate stops are ordinary results: CORRELATE's E sees {p, pair} and F a grant, both Bool here,
   // so the form checks.
   const CORRELATE = ar(tx("correlate"), opd("grants"), TRUE, TRUE, TRUE);
-  const DEFERRED = X.bin("prefix", X.literal("02", tx("a")), X.literal("02", tx("b")));
+  // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Texts is a
+  // checked Bool test now, so these controls keep their stop with occurrence, still deferred.
+  const PREFIXED = X.bin("prefix", X.literal("02", tx("a")), X.literal("02", tx("b")));
+  const DEFERRED = X.bin("occurrence", X.literal("02", tx("a")), X.literal("02", tx("b")));
   test("a correlate form is checked now; a fault in an earlier test wins over a later stop; a stop wins over a later fault", () => {
     assert.equal(both(permit({ second: CORRELATE })), "ok");
+    assert.equal(both(permit({ test0: PREFIXED, second: PREFIXED })), "ok", "the former stop checks");
     assert.equal(both(permit({ test0: CORRELATE })), "ok");
     const bad = GRANT_EXISTS({ A: opd("missing") });
     assert.equal(both(permit({ test0: bad, second: CORRELATE })), at(1));
@@ -224,7 +228,7 @@ describe("stop order: syntax first, then typing; a deferred form stops; idle ins
     stops(permit({ before: [idleStop], test0: GRANT_EXISTS({ A: opd("missing") }) }));
   });
   test("an operand fault comes before E: a bad A with a deferred E is invalid, not a stop", () => {
-    const deferredE = X.bin("prefix", X.literal("02", tx("a")), X.literal("02", tx("b")));
+    const deferredE = X.bin("occurrence", X.literal("02", tx("a")), X.literal("02", tx("b")));
     assert.equal(both(withRule(GRANT_EXISTS({ A: opd("missing"), E: deferredE }))), at(1));
     stops(withRule(GRANT_EXISTS({ E: deferredE })));
     assert.equal(both(withRule(ar(tx("correlate"), opd("missing"), deferredE, TRUE, TRUE))), at(1));

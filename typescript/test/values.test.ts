@@ -448,7 +448,10 @@ describe("program-bytes.md §4 fragments and static refusals", () => {
     invalidProgram(["value", record(), []], [], "an unknown tag");
     // Superseded deferral (docs/alg2/3-52-collection-items.md): a typed empty List row checks now.
     assert.ok(checkValues(values(record(["l", list(num)]), [rec(["l", ["list", num, []]])]), []).ok);
-    assert.throws(() => checkValues(values(record(["l", bool]), [rec(["l", ["prefix", lit(TRUE), lit(TRUE)]])]), []), Unimplemented);
+    // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of Bools is a type
+    // fault now; occurrence keeps the stop.
+    invalidProgram(values(record(["l", bool]), [rec(["l", ["prefix", lit(TRUE), lit(TRUE)]])]), [], "prefix of Bools");
+    assert.throws(() => checkValues(values(record(["l", bool]), [rec(["l", ["occurrence", lit(TRUE), lit(TRUE)]])]), []), Unimplemented);
   });
 
   test("a current row is refused even in a dead arm; a relation is not a value", () => {

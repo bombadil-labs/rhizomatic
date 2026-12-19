@@ -647,15 +647,7 @@ function sign(x: number | bigint): number {
 
 /** -1, 0 or 1 for two payloads of one type. Records compare in name order, tuples by position. */
 function order(m: ValueWork, ty: Ty, a: P, b: P, budget?: Comparisons): number {
-  if (budget !== undefined) {
-    if (budget.components === 0) {
-      throw new ExecutionLimit(budget.sets === true
-        ? `a Set construction exceeds ${MAX_SET_COMPONENTS} component visits`
-        : `an operation run exceeds ${MAX_OPERATION_COMPONENTS} component visits`);
-    }
-    budget.components--;
-  }
-  ValueWork.component(m);
+  spendComponent(m, budget);
   const k = ty.k;
   if (k < TARGET) return scalarOrder(m, k, a, b);
   switch (k) {
@@ -695,6 +687,43 @@ function order(m: ValueWork, ty: Ty, a: P, b: P, budget?: Comparisons): number {
     default:
       throw new Error("unreachable type code");
   }
+}
+
+/** One component visit: from the shared allowance first, stopping before an excess visit, then counted. */
+function spendComponent(m: ValueWork, budget?: Comparisons): void {
+  if (budget !== undefined) {
+    if (budget.components === 0) {
+      throw new ExecutionLimit(budget.sets === true
+        ? `a Set construction exceeds ${MAX_SET_COMPONENTS} component visits`
+        : `an operation run exceeds ${MAX_OPERATION_COMPONENTS} component visits`);
+    }
+    budget.components--;
+  }
+  ValueWork.component(m);
+}
+
+/**
+ * Whether f's scalar sequence is an initial segment of e's (07 §1), equality and the empty f
+ * included. No normalization or case folding. The walk stops at the first unequal pair of scalars,
+ * charging both UTF-8 widths through it, or where either side ends, charging twice the common
+ * width. Equal scalars occupy the same UTF-16 units, so both strings advance together. Constant
+ * additional space; no encoding, slicing or early length test.
+ */
+function hasPrefix(m: ValueWork, e: string, f: string): boolean {
+  const end = Math.min(e.length, f.length);
+  let common = 0;
+  for (let i = 0; i < end;) {
+    const x = e.codePointAt(i)!;
+    const y = f.codePointAt(i)!;
+    if (x !== y) {
+      ValueWork.octets(m, 2 * common + utf8Width(x) + utf8Width(y));
+      return false;
+    }
+    common += utf8Width(x);
+    i += x > 0xffff ? 2 : 1;
+  }
+  ValueWork.octets(m, 2 * common);
+  return f.length <= e.length;
 }
 
 function scalarOrder(m: ValueWork, k: number, a: P, b: P): number {
@@ -2674,6 +2703,7 @@ export class ExpressionWork {
 
 const BOOL: Ty = SCALARS[0]!;
 const NUMBER: Ty = SCALARS[1]!;
+const TEXT: Ty = SCALARS[2]!;
 const TIME: Ty = SCALARS[4]!;
 
 // Node operations.
@@ -2708,6 +2738,8 @@ const X_RULE_SITE = 23;
 /** List and Set constructors (11 §2, docs/alg2/3-52-collection-items.md): items in written order. */
 const X_LIST = 24;
 const X_SET = 25;
+/** Has prefix (07 §1, docs/alg2/3-56-reference-prefixes.md): two Text operands, a Bool result. */
+const X_PREFIX = 26;
 /** Site kinds of a correction rule, in the flat site order of a plan. */
 const MATCHING_SITE = 0;
 const POINTER_SITE = 1;
@@ -2745,15 +2777,16 @@ interface Node {
 
 const COMPARISONS = ["eq", "ne", "lt", "le", "gt", "ge"] as const;
 const DEFERRED = [
-  "prefix",
   "occurrence",
 ] as const;
-/** Scalar component selectors of 11 §2, by scalar code. Their access is deferred. */
+/** Scalar component selectors of 11 §2, by scalar code. Access to these two remains deferred. */
 const COMPONENTS: Readonly<Partial<Record<ScalarKind, readonly string[]>>> = {
   bytes: ["media", "octets"],
-  external: ["scheme", "locator", "version"],
   occurrence: ["ref", "position"],
 };
+/** The three Text components of External (01 §1, docs/alg2/3-56-reference-prefixes.md, item 1), in
+ * payload order: the selector's position is the payload position. */
+const EXTERNAL_COMPONENTS: readonly string[] = Object.freeze(["scheme", "locator", "version"]);
 
 // TypeScript enforces private constructors only at compile time. Only the checker holds this token.
 const checkedExpression = Symbol("checked expression");
@@ -2802,7 +2835,8 @@ function isRowType(ty: Ty): boolean {
 
 /**
  * Checks a row expression, including Target and Option forms, exact arithmetic and the List and Set
- * constructors (slices 3.3, 3.4, 3.12, 3.13 and 3.52). checkSummary uses this compiler for each
+ * constructors (slices 3.3, 3.4, 3.12, 3.13 and 3.52), the External components and has prefix
+ * (3.56). checkSummary uses this compiler for each
  * reducer operand. A constructor checks its arity, then T as `none` reads its type, then the items
  * array, its length against the remaining occurrences before any entry is read, then each item left
  * to right against T by full type equality, then the inferred List(T) or Set(T) against the 3.1
@@ -2813,10 +2847,10 @@ function isRowType(ty: Ty): boolean {
  * to right, each node after its operands. A case requires an Option operand before its arms are
  * checked, and checks its binder after its None arm and before its Some arm. The first fault
  * decides: invalid-program, ExecutionLimit at a local limit, or Unimplemented at a deferred form
- * or deferred scalar component. Every arm and every declaration is checked. Each call has its
- * own allowance of MAX_CHECK_VISITS structural type visits, whatever the meter has already
- * counted. Host errors propagate. A non-Value object whose prototype chain includes
- * Value.prototype is a forged handle (TypeError).
+ * (occurrence construction) or deferred scalar component (of Bytes or Occurrence). Every arm and
+ * every declaration is checked. Each call has its own allowance of MAX_CHECK_VISITS structural
+ * type visits, whatever the meter has already counted. Host errors propagate. A non-Value object
+ * whose prototype chain includes Value.prototype is a forged handle (TypeError).
  */
 export function checkExpression(
   syntax: unknown,
@@ -3102,6 +3136,11 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
         if (selector >= types.length) throw new Invalid();
         at = selector;
         fieldTy = types[at]!;
+      } else if (KINDS[ty.k] === "external" && typeof selector === "string" && EXTERNAL_COMPONENTS.includes(selector)) {
+        // docs/alg2/3-56-reference-prefixes.md, item 1: the exact selector on an External operand
+        // gives that Text component. A Target, an Option or any other type is not External.
+        at = EXTERNAL_COMPONENTS.indexOf(selector);
+        fieldTy = TEXT;
       } else {
         const components = ty.k < TARGET ? COMPONENTS[KINDS[ty.k]!] : undefined;
         if (typeof selector === "string" && components !== undefined && components.includes(selector)) {
@@ -3123,6 +3162,16 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
       const right = compile(c, syntax[2], level + 1);
       if (!typeEqual(c.b.m, left.ty, right.ty, c.visits)) throw new Invalid();
       result = node(X_COMPARE, BOOL, [left, right], COMPARISONS.indexOf(tag));
+      break;
+    }
+    case "prefix": {
+      // docs/alg2/3-56-reference-prefixes.md, item 2: arity, then E and F as for a comparison, then
+      // both must be Text. A local stop inside either operand precedes this type check.
+      arity(3);
+      const left = compile(c, syntax[1], level + 1);
+      const right = compile(c, syntax[2], level + 1);
+      if (left.ty.k !== TEXT.k || right.ty.k !== TEXT.k) throw new Invalid();
+      result = node(X_PREFIX, BOOL, [left, right]);
       break;
     }
     case "member": {
@@ -3736,6 +3785,16 @@ function evaluate(env: Env, n: Node): P {
       const x = evaluate(env, left);
       const items = evaluate(env, right) as readonly P[];
       return contains(ExpressionWork.valueMeter(env.xm), left.ty, x, items, budget);
+    }
+    case X_PREFIX: {
+      // E then F, once each. The charges of one Text comparison: one comparison and one component,
+      // the component spent from a shared allowance before either string is examined.
+      const e = evaluate(env, n.kids[0]!) as string;
+      const f = evaluate(env, n.kids[1]!) as string;
+      const m = ExpressionWork.valueMeter(env.xm);
+      ValueWork.comparison(m);
+      spendComponent(m, budget);
+      return hasPrefix(m, e, f);
     }
     case X_NOT:
       return !evaluate(env, n.kids[0]!);
@@ -8631,6 +8690,7 @@ function resolve(r: Resolve, syntax: unknown, level: number, mode: number): Snap
     case "gt":
     case "ge":
     case "member":
+    case "prefix":
     case "and":
     case "or":
     case "mul":

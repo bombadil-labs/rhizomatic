@@ -658,7 +658,10 @@ describe("static refusals and bindings", () => {
     // against it is a type fault, and two List keys match.
     invalidProgram(matchOf("A", "B", k, ["list", num, []], "present"), decls, "a List key against a Number key");
     assert.ok(checkOperation(matchOf("A", "B", ["list", num, [k]], ["list", num, []], "present"), decls).ok);
-    assert.throws(() => checkOperation(matchOf("A", "B", k, ["prefix", k, k], "present"), decls), Unimplemented);
+    // Superseded deferral (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Numbers is a
+    // type fault now; occurrence stays deferred.
+    invalidProgram(matchOf("A", "B", k, ["prefix", k, k], "present"), decls, "prefix of Numbers");
+    assert.throws(() => checkOperation(matchOf("A", "B", k, ["occurrence", k, k], "present"), decls), Unimplemented);
   });
 
   test("each key sees only its own row and local bindings; both see value parameters", () => {

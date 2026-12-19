@@ -126,17 +126,22 @@ export interface PairModel {
   /** Union row of each member, in member order. */
   readonly members: readonly number[];
   readonly disposition: "suppress" | "ignore" | "dispute";
+  /** The supplied grant rows after the mask (3.56): C's F and X's F cover exactly these. */
+  readonly grants: number;
 }
 
 export interface ReasonsRun extends AccordRun {
   readonly order?: "original" | "edited";
   readonly arm?: "no" | "yes";
+  /** The role condition on a pointer's role (3.56): equality with `role` unless given. */
+  readonly roleOK?: (role: string) => boolean;
 }
 
 /** Every evaluation of one run, from the fixture data alone. */
 export function reasonsModel(o: ReasonsRun = {}): PairModel[] {
   const S = o.S ?? "LR";
   const role = o.role ?? "uses";
+  const roleOK = o.roleOK ?? ((r: string) => r === role);
   const key = o.key ?? K;
   const kept = (o.grants ?? [0, 1, 2, 3, 4, 5, 6]).map((i) => G_ROWS[i]!);
   const order: [Letter, Letter][] = S === "LR"
@@ -153,21 +158,21 @@ export function reasonsModel(o: ReasonsRun = {}): PairModel[] {
         const [gRef, signers, gTarget] = kept[j]!;
         const sourceOK = gRef === src;
         const targetOK = gTarget === tgt;
-        const roleOK = row.role === role;
+        const roleItem = roleOK(row.role);
         const signerOK = signers.includes(key);
-        C.push({ at: [i, j], items: o.order === "edited" ? [sourceOK, signerOK, roleOK, targetOK] : [sourceOK, targetOK, roleOK, signerOK] });
+        C.push({ at: [i, j], items: o.order === "edited" ? [sourceOK, signerOK, roleItem, targetOK] : [sourceOK, targetOK, roleItem, signerOK] });
       }
     });
     const members = union.flatMap((row, i) => (row.target === target && (row.role === "quotes" || row.role === "uses") ? [i] : []));
-    const M = members.map((i): Evaluation => ({ at: [i], items: [union[i]!.role === role, true] }));
-    const P = union.map((row, i): Evaluation => ({ at: [i], items: [row.role === role, row.target === target] }));
+    const M = members.map((i): Evaluation => ({ at: [i], items: [roleOK(union[i]!.role), true] }));
+    const P = union.map((row, i): Evaluation => ({ at: [i], items: [roleOK(row.role), row.target === target] }));
     const groupX = kept.flatMap(([gRef], j) => (gRef === src ? [j] : []));
     const Xs = groupX.map((j): Evaluation => ({ at: [j], items: [kept[j]![2] === tgt, kept[j]![1].includes(key)] }));
     const all = (e: Evaluation) => e.items.every((x) => x);
     const sites = [C.some(all), M.some(all), P.some(all), Xs.some(all)];
     const test1 = o.arm === "yes" ? sites.slice(1).includes(true) : false;
     const disposition = sites[0] ? "suppress" : test1 ? "ignore" : "dispute";
-    return { source, target, test0: [sites[0]!, false], sites, C, M, P, X: Xs, union, groupC, groupX, members, disposition };
+    return { source, target, test0: [sites[0]!, false], sites, C, M, P, X: Xs, union, groupC, groupX, members, disposition, grants: kept.length };
   });
 }
 

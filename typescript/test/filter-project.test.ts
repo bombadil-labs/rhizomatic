@@ -516,9 +516,12 @@ describe("static refusals and bindings", () => {
     assert.throws(() => checkOperation(["where", ["earlier", "rows"], lit(TRUE)], numDecls), Unimplemented);
     // Superseded deferral (docs/alg2/3-52-collection-items.md): the typed empty List projects now.
     assert.ok(checkOperation(project("A", rec(["l", ["list", num, []]])), numDecls).ok);
-    // Slice 3.13 implements add (docs/alg2/3-13-sensors.md): this filter now checks. prefix stays deferred.
+    // Slice 3.13 implements add (docs/alg2/3-13-sensors.md): this filter now checks.
     assert.ok(checkOperation(where("A", bin("eq", ["add", field(row, "v"), field(row, "v")], field(row, "v"))), numDecls).ok);
-    assert.throws(() => checkOperation(where("A", ["prefix", field(row, "v"), field(row, "v")]), numDecls), Unimplemented);
+    // Superseded deferral (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Numbers is a
+    // type fault now. occurrence stays deferred.
+    invalidProgram(where("A", ["prefix", field(row, "v"), field(row, "v")]), numDecls);
+    assert.throws(() => checkOperation(where("A", ["occurrence", field(row, "v"), field(row, "v")]), numDecls), Unimplemented);
   });
 
   test("an empty input with a wrong schema, missing, extra and wrong unused bindings are invalid-binding", () => {
