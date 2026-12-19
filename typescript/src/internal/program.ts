@@ -23,6 +23,7 @@ import {
   ProgramType, readTypeItem, ruleCorrelateOperand, ruleOperand, ruleParameters, RULE_LIMITS, RuleWork, setSize, summaryParameters, summaryProgramType, valuesParameters,
   type CheckedExpression, type CheckedOperation, type CheckedRule, type CheckedSummary, type CheckedValues, type MatchMode, type OperationRun,
   type ParameterKind, type ProgramDeclaration, type SummaryRun, type Value, type ValuesRun, type ValueType,
+  prepareArgumentItems, type ItemInspection,
 } from "../value.ts";
 import {
   correctionDemandOf, correctionRead, correctionReadOf, correctionSourceReadOf, correctionStanding, type Correction,
@@ -3523,6 +3524,49 @@ export function runCall(run: Run, instance: number, instruction: number): { read
     ports: x.ports!.map((value, i) => ({ label: c.labels[i]!, value })),
     occurrences: x.executed,
   };
+}
+
+const argumentKey = Symbol("call argument inspection");
+/** Whether key is this module's key for prepareArgumentItems of ../value.ts. */
+export function isProgramArgumentKey(key: unknown): boolean {
+  return key === argumentKey;
+}
+
+/**
+ * The caller's bound value of each value parameter, by name, for one call argument inspection
+ * (docs/alg2/3-54-call-items.md): one Map entry per value declaration of the caller, built per
+ * preparation outside the counters. A hole (an unbound sparse root parameter) gives undefined.
+ */
+export function boundByName(state: PlanState, values: readonly (Value | undefined)[]): (name: string) => Value | undefined {
+  const byName = new Map<string, Value | undefined>();
+  for (const i of state.valueParameters) byName.set(state.parameters[i]!.name, values[i]);
+  return (name) => byName.get(name);
+}
+
+/**
+ * The List and Set item links of value argument `argument` of call instruction `instruction` of an
+ * executed instance (docs/alg2/3-54-call-items.md). Checked in order: the run, then the meter
+ * (TypeError); the instance, the instruction, that it is a call and the argument's position in the
+ * imported parameter sequence (RangeError); a relation argument (TypeError: it has an operand
+ * link). A skipped call then gives null with no evaluation and no charge. Otherwise one evaluation
+ * of the written expression at [2, argument, 2] of the call operation, in the caller, with the
+ * caller's own bound value parameters and no current row (see prepareArgumentItems of ../value.ts).
+ */
+export function runArgumentItems(
+  run: Run, instance: number, instruction: number, argument: number, meter: ExpressionWork = new ExpressionWork(),
+): ItemInspection<"call"> | null {
+  const r = openRun(run);
+  ExpressionWork.valueMeter(meter);
+  const inst = instanceOf(r, instance);
+  const k = position(instruction, inst.instructions.length, "an instruction");
+  const c = inst.state.instructions[k]!.call;
+  if (c === null) throw new RangeError("the instruction is not a call");
+  const a = c.arguments[position(argument, c.arguments.length, "an argument")]!;
+  if (a.expression === null) throw new TypeError("a relation argument has an operand link, not an expression");
+  if (inst.instructions[k] === null || inst.instructions[k] === undefined) return null;
+  return prepareArgumentItems(argumentKey, a.expression, boundByName(inst.state, inst.arguments), meter, {
+    instance: instance as number, instruction: k, argument: argument as number, name: a.name,
+  });
 }
 
 /** The value an operand of an executed root instruction received: an argument or an earlier result. */

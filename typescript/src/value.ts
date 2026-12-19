@@ -25,6 +25,7 @@ import {
   MAX_ARITHMETIC_UNITS, MAX_OPERATION_STEPS, MAX_OPERATION_COMPONENTS, RULE_LIMITS,
 } from "./internal/limits.ts";
 import { requireCalculationKey } from "./internal/calculation.ts";
+import { isProgramArgumentKey } from "./internal/program.ts";
 
 /** The local limits of one construction (docs/alg2/3-1-typed-keys.md, "One order and bounded work"). */
 export { MAX_TYPE_LEVELS };
@@ -4866,6 +4867,24 @@ export class OperationRun {
 // items plus one), one frozen site record per constructor of the selected tree with its path
 // step, which shares the parent's prefix, and a parameter array of one entry per declaration;
 // per summary with non-count reducers, one byte per position of A plus the visit count.
+//
+// Slice 3.54 (docs/alg2/3-54-call-items.md) opens one value argument of one entered call in its
+// caller: runArgumentItems of ./program.ts on a run and calculationArgumentItems of
+// ./calculation.ts on a calculation, both through prepareArgumentItems below. The inspection names
+// the operation "call", the root "argument", the argument's position in the imported parameter
+// sequence (relation arguments counted), its formal name, and the parent instance and call
+// instruction in the numbering of that run or calculation. The written expression at [2, j, 2] of
+// the call operation is evaluated once with no current row on the caller's own bound value
+// parameters, under the call argument rules rather than an operation's: no step or comparison
+// allowance of an operation, fresh arithmetic and one fresh MAX_SET_COMPONENTS allowance for every
+// Set constructor of that argument. Ordinary comparisons draw on no allowance and are reported on
+// ExpressionWork.values, exactly as when the call ran; the checked tree (at most 65,536 nodes, no
+// loop) bounds the executed occurrences. Nothing else is read: no relation argument, row, sibling
+// argument, child, other instance, host or route. A copy (a parameter reference) has no
+// constructor site; follow it with the existing instance, port, expression and operand links.
+// Storage outside the counters: the 3.53 trace and site records of the argument's own tree, the
+// parameter array and one Map entry per value declaration of the caller (its name to its bound
+// Value), built per preparation.
 
 /** One constructor site of the checked expression, in preorder. */
 export interface ItemSiteFields {
@@ -4891,15 +4910,19 @@ interface ItemSite {
   readonly traced: Traced | undefined;
 }
 /** The root of an inspection: the selected expression of its operation. */
-export type ItemRoot = "expression" | "values" | "predicate" | "left" | "right" | "grouping" | "value" | "order";
-/** The run kinds an inspection names. */
-export type InspectedKind = "project" | "expand" | "values" | "where" | "match" | "join" | "attach" | "summarize";
+export type ItemRoot = "expression" | "values" | "predicate" | "left" | "right" | "grouping" | "value" | "order" | "argument";
+/** The run kinds an inspection names: an operation, or a call of slice 3.54. */
+export type InspectedKind = "project" | "expand" | "values" | "where" | "match" | "join" | "attach" | "summarize" | "call";
 interface Inspected<K extends InspectedKind> {
   readonly kind: K;
   readonly root: ItemRoot;
   readonly position: number;
   readonly reducer: number | null;
   readonly term: number | null;
+  /** A call argument's parent instance, call instruction and formal name; otherwise null. */
+  readonly instance: number | null;
+  readonly instruction: number | null;
+  readonly name: string | null;
   readonly sites: readonly ItemSite[];
 }
 
@@ -4930,6 +4953,12 @@ export class ItemInspection<K extends InspectedKind = InspectedKind> {
   get reducer(): number | null { return this.#state.reducer; }
   /** The written order term position of an order root, otherwise null. */
   get term(): number | null { return this.#state.term; }
+  /** The parent instance of an argument root, in the numbering of its run or calculation; otherwise null. */
+  get instance(): number | null { return this.#state.instance; }
+  /** The call instruction of an argument root within that parent; otherwise null. */
+  get instruction(): number | null { return this.#state.instruction; }
+  /** The formal parameter name of an argument root; otherwise null. */
+  get name(): string | null { return this.#state.name; }
   /** Constructor sites of the checked expression, reached or not. */
   get count(): number { return this.#state.sites.length; }
   site(i: number): ItemSiteFields {
@@ -5031,6 +5060,15 @@ function prepareItems<K extends InspectedKind>(
   const budget = freshBudget();
   const trace = new Map<Node, Traced>();
   evaluate({ row, params, locals: [], xm: meter, budget, arithmetic: budget, trace }, root);
+  return inspectionOf(kind, rootKind, position, reducer, term, null, root, trace);
+}
+
+/** One preorder walk of root's own tree: its constructor sites, reached or not, sealed. */
+function inspectionOf<K extends InspectedKind>(
+  kind: K, rootKind: ItemRoot, position: number, reducer: number | null, term: number | null,
+  call: { readonly instance: number; readonly instruction: number; readonly name: string } | null,
+  root: Node, trace: ReadonlyMap<Node, Traced>,
+): ItemInspection<K> {
   const sites: ItemSite[] = [];
   const stack: { node: Node; at: PathStep }[] = [{ node: root, at: { up: null, steps: [] } }];
   while (stack.length > 0) {
@@ -5039,7 +5077,42 @@ function prepareItems<K extends InspectedKind>(
     const steps = operandSteps(node);
     for (let i = node.kids.length - 1; i >= 0; i -= 1) stack.push({ node: node.kids[i]!, at: { up: step, steps: steps[i]! } });
   }
-  return makeInspection(Object.freeze({ kind, root: rootKind, position, reducer, term, sites: Object.freeze(sites) }));
+  return makeInspection(Object.freeze({
+    kind, root: rootKind, position, reducer, term,
+    instance: call === null ? null : call.instance, instruction: call === null ? null : call.instruction, name: call === null ? null : call.name,
+    sites: Object.freeze(sites),
+  }));
+}
+
+/**
+ * One value argument of one entered call (docs/alg2/3-54-call-items.md, "One argument in its
+ * caller"), for ./internal/program.ts and ./internal/calculation.ts alone: its checked expression,
+ * evaluated once with no current row on the caller's own bound value parameters, by name, under the
+ * call argument rules: no operation allowance, fresh arithmetic and one fresh allowance of
+ * MAX_SET_COMPONENTS comparison components shared by every Set constructor of this argument.
+ * Ordinary comparisons draw on no allowance, as in the call itself. A parameter the caller left
+ * unbound (a sparse calculation root) stays a hole: the checked argument never reads it. The meter
+ * counts the evaluation; nothing else changes. `bound` gives the caller's Value of a parameter name,
+ * or undefined for a hole.
+ */
+export function prepareArgumentItems(
+  key: unknown, expression: CheckedExpression, bound: (name: string) => Value | undefined, meter: ExpressionWork,
+  call: { readonly instance: number; readonly instruction: number; readonly argument: number; readonly name: string },
+): ItemInspection<"call"> {
+  if (!isProgramArgumentKey(key)) requireCalculationKey(key);
+  const { root, decls } = openExpression(expression);
+  // The checked declarations are the caller's value parameters in name order.
+  const params: P[] = new Array(decls.names.length);
+  for (let i = 0; i < params.length; i += 1) {
+    const v = bound(decls.names[i]!);
+    params[i] = v === undefined ? NONE : open(v).payload;
+  }
+  const trace = new Map<Node, Traced>();
+  evaluate({
+    row: undefined, params, locals: [], xm: meter, budget: undefined, arithmetic: freshArithmetic(),
+    sets: { components: MAX_SET_COMPONENTS, sets: true }, trace,
+  }, root);
+  return inspectionOf("call", "argument", call.argument, null, null, call, root, trace);
 }
 
 /**
