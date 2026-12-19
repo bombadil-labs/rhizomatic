@@ -1,6 +1,6 @@
 # 3.50 · Which ship came first?
 
-**Agreed build brief** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #362](https://github.com/bombadil-labs/rhizomatic/pull/362) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5.
 
 When two mappings say ship, which row wins? What can change

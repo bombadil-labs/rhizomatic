@@ -8759,3 +8759,37 @@ of explicit ordering and the remaining Unit 3 work.
   names a collision whether choice occurs earlier or later.
   Keep the program pins and case set unchanged. Revisit
   probe upgrades and batch inputs before exact export.
+
+- [PR #362](https://github.com/bombadil-labs/rhizomatic/pull/362)
+  landed as `1abb719f` on `1e52dffd`. The tree matches
+  `40e166f6`. Sixteen private TypeScript files changed.
+  Opus 5.5 built `4d3946c7`. Astra integrated the second
+  commit. A fresh Opus 5.5 reviewer from the builder’s model
+  family recommended merge on both commits. Typecheck and
+  5,302 tests passed on Node 24.0.0 and 24.14.0. All 101
+  claims matched the pin byte for byte on both versions.
+  [Hosted CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/50453867094).
+- Prefer matched the 72 reports and all 42 winners. At 05
+  both ship positions in Choose trace through distinct mappings
+  m and p to the same Engineering body and proof, even after
+  transport. Withholding Support’s empty proof answer at 01
+  prevents verification. It matters which position answered
+  even when two responses have identical bytes.
+- The builder caught 29 of the 30 named faults after one
+  repair. Astra ran eight further probes, including omission
+  and substitution of that completed miss. Comparing two
+  programs with a shared evaluator had hidden an ordering
+  fault. Independent result bytes exposed it. Counting
+  comparisons alone had also hidden 131,072 row visits across
+  64 empty orders. First now takes the group’s first position
+  directly. Keep checking visits as well as comparisons.
+- The reviewer caught 17 faults. Two changes escaped the
+  selected tests. The input reader already refuses a missing
+  order parameter before sparse evaluation. A repeated span
+  within a single order was covered only across reducers.
+  Carry direct controls for both into the next summary work.
+- Next compare equal weight per mapping with equal weight
+  per source. Projection changes the unit before the arithmetic
+  starts. Keep this choice visible in what the reader can
+  check offline. Exact arithmetic also needs a case where
+  rounding the input would change the evidence.
