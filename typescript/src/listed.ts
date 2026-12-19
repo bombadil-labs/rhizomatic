@@ -85,8 +85,9 @@
 //
 // Work and limits (inclusive, private, lowerable only by tests). The 3.20 limits and one comparison
 // budget per check: entries 1,024 (fitted before the first roster call), roster entries 4,096 (as
-// each roster arrives, before its entries; 1,024 each), each q charged once in full with repeats, and
-// every delivered candidate, first proofs and rejected bodies included: 65,536 followed members,
+// each roster arrives, before its entries; 1,024 each). After indexing proofs and before the
+// first lookup, charge each q once in full, repeats included. Count every delivered candidate,
+// including first proofs and rejected bodies. The comparison allows 65,536 followed members,
 // 4,096 candidates and 16,777,216 octets, with the 3.18 per-position ceilings unchanged. The rosters
 // are snapshotted once; the comparison uses those snapshots, so no second roster copy is taken.
 // Separately 4,096 distinct recorded authentications before the index. Additional proof checks are
@@ -108,8 +109,7 @@
 // the per-position 3.18 caches and evidence, the body and issuer tables, two Int32Arrays per body,
 // one per description and the fresh records inspection returns.
 
-import { checkListedFor, ListedWork as Meter, type ListedResult, type Resolve, type Roster } from "./internal/listed.ts";
-import { ListedWork } from "./internal/listed.ts";
+import { checkListedFor, ListedWork, type ListedResult, type Resolve, type Roster } from "./internal/listed.ts";
 import type { ReplayQuestion } from "./question.ts";
 
 export {
@@ -119,6 +119,6 @@ export {
 } from "./internal/listed.ts";
 
 /** Check the signed coverage of the entries one matched report lists (see the module comment). */
-export function checkListedCoverage(description: ReplayQuestion, roster: Roster, resolve: Resolve, meter: Meter = new ListedWork()): ListedResult {
+export function checkListedCoverage(description: ReplayQuestion, roster: Roster, resolve: Resolve, meter: ListedWork = new ListedWork()): ListedResult {
   return checkListedFor(description, roster, resolve, meter);
 }

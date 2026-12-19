@@ -75,6 +75,28 @@ describe("§15 at masks 15 and 7: every joint limit fits and crosses by one", ()
     assert.throws(() => check(d, () => BOTH(), ALL, { limits: { authentications: 0 } }), ExecutionLimit);
   });
 
+  test("charge both questions after matching the rosters and indexing proofs, before resolving bodies", () => {
+    const d = fifteen(MASK15);
+    let calls = 0;
+    const mismatch = check(d, () => ++calls === 1 ? BOTH() : [], ALL, { limits: { octets: 0 } });
+    assert.deepEqual(mismatch.r, { ok: false });
+    assert.deepEqual([calls, mismatch.meter.indexed, mismatch.meter.demands.octets], [2, 0, 0]);
+    // 89 octets per question, including the second copy. Only 178 reaches a body lookup.
+    for (const [octets, charged, lookups] of [[0, 0, 0], [88, 0, 0], [89, 89, 0], [177, 89, 0], [178, 178, 1]] as const) {
+      const m = new ListedWork();
+      assert.throws(() => check(d, BOTH, ALL, { limits: { octets }, meter: m }), ExecutionLimit);
+      assert.deepEqual([m.rosterCalls, m.indexed, m.demands.octets, m.lookups], [2, 4, charged, lookups]);
+    }
+  });
+
+  test("a shadowed value getter cannot redirect the additional proof check to a different meter", () => {
+    const meter = new ListedWork();
+    const other = new ListedWork();
+    Object.defineProperty(meter.demands, "value", { value: other.demands.value });
+    assert.ok(check(fifteen(MASK15), BOTH, ALL, { meter }).r.ok);
+    assert.deepEqual([meter.demands.verifications, other.demands.verifications], [7, 0]);
+  });
+
   test("an early failed observation does not prevent a later delivery crossing", () => {
     const d = fifteen(MASK15);
     // Without the silence body the first lookup fails, yet aa's O and C and all of z still deliver.

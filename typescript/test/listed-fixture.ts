@@ -242,7 +242,7 @@ export function check(d: ReplayQuestion, rosters: (column: number, q: string) =>
     return held.get(k);
   };
   const r = o.limits === undefined
-    ? checkListedCoverage(d, roster as never, resolve as never, meter)
+    ? checkListedCoverage(d, roster, resolve, meter)
     : checkListedFor(d, roster, resolve, meter, { ...LISTED_LIMITS, ...o.limits });
   return { r, log, meter };
 }

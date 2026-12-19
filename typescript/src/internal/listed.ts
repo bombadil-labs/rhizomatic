@@ -6,7 +6,8 @@
 
 import { evaluationAuthentication, evaluationAuthentications, evaluationRequest, evaluationRequests, type ReplayItem } from "./replay.ts";
 import { isReplayQuestion, questionEvaluation, questionRequest, QuestionWork, type ReplayQuestion } from "./question.ts";
-import { snapshotRoster, type Candidates, type Disposition, type Entry, type Kept, type Lookup } from "./coverage.ts";
+import { snapshotRoster, type Candidates, type Disposition, type Entry, type Kept, type Lookup, type RosterEntry } from "./coverage.ts";
+import { ResponseWork } from "./response.ts";
 import { runListedJoint } from "./decisions.ts";
 import { DemandsWork, type Snap } from "./demands.ts";
 import { LIMITS as JOINT_LIMITS, type Limits as JointLimits } from "./totals.ts";
@@ -347,9 +348,9 @@ export type ListedResult =
 export const NEGATIVE: ListedResult = Object.freeze({ ok: false });
 
 /** A free function of (recipient column position, q): the accepted 3.18 roster, or null for none. */
-export type Roster = (column: number, question: Request) => unknown;
+export type Roster = (column: number, question: Request) => readonly RosterEntry[] | null;
 /** A free function of one copied Ref: candidate body views, or null for absence. */
-export type Resolve = (ref: Uint8Array) => unknown;
+export type Resolve = (ref: Uint8Array) => readonly Uint8Array[] | null;
 
 const latin1 = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1");
 
@@ -379,7 +380,7 @@ export function checkListedFor(description: unknown, roster: unknown, resolve: u
     return NEGATIVE;
   };
   const dm = demandsOfMeter(meter as ListedWork);
-  const work: Work = ValueWork.budget(dm.value);
+  const work: Work = ValueWork.budget(ResponseWork.valueMeter(DemandsWork.responseMeter(dm)));
   const totals = DemandsWork.totals(dm, {
     demands: limits.entries, rosters: limits.rosters, members: limits.members, candidates: limits.candidates, octets: limits.octets,
   } satisfies JointLimits);
@@ -394,7 +395,6 @@ export function checkListedFor(description: unknown, roster: unknown, resolve: u
   const rosters: Entry[][] = [];
   for (let p = 0; p < m; p += 1) {
     const { column, question } = questionRequest(description, p, qm);
-    totals.octets(requestOctets(question)); // each q once in full, repeats included
     c.rosterCalls++;
     const reply: unknown = rosterOf(column, question);
     if (reply === null) return negative(); // no established roster
@@ -440,6 +440,7 @@ export function checkListedFor(description: unknown, roster: unknown, resolve: u
 
   // Step 4: one 3.20 comparison of the entries as probes. Each lookup selects only the first
   // recorded proof for its Ref, by the address 3.18 gave, before the resolver sees a copy.
+  for (const question of questions) totals.octets(requestOctets(question)); // repeats included
   const lookup: Lookup = (ref) => {
     const g = index.get(latin1(ref));
     const selected: readonly Uint8Array[] = g === undefined ? [] : [g.proofs[0]!];

@@ -92,6 +92,15 @@ describe("host inputs and callbacks", () => {
     }
   });
 
+  test("an empty delivery still charges the selected proof while an absent delivery charges only q", () => {
+    for (const reply of [null, []]) {
+      const m = new ListedWork();
+      assert.deepEqual(run(ROSTER, () => reply, m), { ok: false });
+      assert.deepEqual([m.lookups, m.absent, m.demands.candidates, m.demands.octets],
+        reply === null ? [1, 1, 0, 89] : [1, 0, 1, 89 + 167]);
+    }
+  });
+
   test("resolver replies: empty array, wrong address, repeats, malformed and absent", () => {
     const at = (bodies: (ref: string) => unknown) => run(() => ROSTER(), (ref: Uint8Array) => bodies(hex(ref)));
     assert.deepEqual(at((r) => (r === C_REF ? [] : plainResolve(unhex(r)))), { ok: false }, "an empty array establishes nothing");
@@ -228,8 +237,10 @@ describe("sealed handles, positions, copies and direct imports", () => {
 
   test("direct imports: the key, the keyed joint step and the private constructor stay closed", () => {
     assert.throws(() => requireListedKey(Symbol("listed coverage")), TypeError);
-    assert.throws(() => runListedJoint(Symbol("listed coverage"), [], new DemandsWork(), null as never), TypeError);
-    assert.throws(() => runListedJoint(undefined, [], new DemandsWork(), null as never), TypeError);
+    const dm = new DemandsWork();
+    for (const key of [Symbol("listed coverage"), undefined]) {
+      assert.throws(() => runListedJoint(key, [], dm, DemandsWork.totals(dm, LIMITS)), TypeError);
+    }
   });
 
   test("every changed module loads first in a fresh process", () => {
