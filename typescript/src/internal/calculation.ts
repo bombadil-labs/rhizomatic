@@ -11,7 +11,8 @@
 
 import { ExecutionLimit, Unimplemented } from "../restricted.ts";
 import {
-  buildUnion, calculationEvaluator, calculationExistsRow as calculationExistsRow0, calculationExistsSite, encodeValuePair, endpointUnion, ExpressionWork, incomingRefKeys, makeValue, pairOctets, pointersKeys,
+  buildUnion, calculationCorrelatePointer as calculationCorrelatePointer0, calculationCorrelateRow as calculationCorrelateRow0,
+  calculationCorrelateSite, calculationEvaluator, calculationExistsRow as calculationExistsRow0, calculationExistsSite, encodeValuePair, endpointUnion, ExpressionWork, incomingRefKeys, makeValue, pairOctets, pointersKeys,
   projectCalculationRead, projectCalculationSource, reachedNodes, ruleEndpointMask, ruleNeeds, ruleSite, RuleWork, sameCanonical, seedRefs,
   setElement, setSize, sourceUnion, ValueWork,
   type Binding, type BuiltUnion, type CalculationPair, type CalculationProjection, type CalculationSource, type CheckedRule, type OperationRun,
@@ -363,7 +364,8 @@ interface CorrectionRun {
   readonly components: readonly (readonly number[])[];
   readonly seeds: Value;
   readonly roles: Value;
-  /** Each exists operand's actual Value in appearance order, operand 2 + j (docs/alg2/3-48-program-grants.md). */
+  /** Each exists or correlate operand's actual Value in appearance order, operand 2 + j
+   * (docs/alg2/3-48-program-grants.md, 3-49-program-correlate.md). */
   readonly relations: readonly Value[];
   readonly rule: CheckedRule;
   readonly parameters: readonly Binding[];
@@ -629,7 +631,8 @@ function calculate(
     const ins = bodies[inst.body]!.state.instructions[k]!;
     const s = setSize(D);
     const rc = setSize(roles);
-    // D, roles and every exists operand at each appearance (docs/alg2/3-48-program-grants.md).
+    // D, roles and every exists or correlate operand at each appearance (docs/alg2/3-48-program-grants.md,
+    // 3-49-program-correlate.md).
     let operandRows = s + rc;
     for (const g of relations) operandRows += setSize(g);
     chargeRows(operandRows);
@@ -1449,7 +1452,7 @@ function correctionOf(x: BasisCalculation, c: number): CorrectionRun {
 export interface CalculationCorrectionFields {
   readonly instance: number;
   readonly instruction: number;
-  /** The operand links of D and roles, then of each exists operand in appearance order, as checked. */
+  /** The operand links of D and roles, then of each exists or correlate operand in appearance order, as checked. */
   readonly operands: CheckedLink[];
   /** Local slot ordinals and projected components of S, H and P. */
   readonly slots: { readonly S: number; readonly H: number; readonly P: number };
@@ -1595,6 +1598,59 @@ export function calculationExistsRow(x: BasisCalculation, c: number, p: number, 
   const k = correctionOf(x, c);
   const r = k.pairs[position(p, k.pairs.length)]!;
   return calculationExistsRow0(k.rule, r.judged, test, site, row);
+}
+
+/** One correlate site of pair p (docs/alg2/3-49-program-correlate.md, "One read can give different witnesses"). */
+export interface CalculationCorrelateFields {
+  /** The operand position in the correction (2 + appearance), its checked link and its actual Value. */
+  readonly operand: number;
+  readonly link: CheckedLink;
+  readonly rows: Value;
+  /** The pair's source read in this correction (calculationSourceRead), whose union rows i address. */
+  readonly read: number;
+  /** Rows of that union and of the operand. */
+  readonly sources: number;
+  readonly size: number;
+  /** Every satisfying combination [i, j] in i then j order: i a union row of the read, j a zero-based
+   * position in the operand. Copies of one row in several stores give one i. */
+  readonly combinations: [number, number][];
+  /** Each union row with at least one combination, once, ascending. */
+  readonly pointers: number[];
+}
+/**
+ * Correlate site `site` of test `test` at pair p of correction c, or null for a site of another kind.
+ * Direct reads of what the calculation retained: the operand link and Value of this instance, the
+ * pair's source read and every hit. calculationCorrelatePointer gives each union row's key, group and
+ * hits; calculationSourceRow its copies. Bad positions throw RangeError and a forged handle TypeError.
+ */
+export function calculationCorrelate(x: BasisCalculation, c: number, p: number, test: number, site: number): CalculationCorrelateFields | null {
+  const k = correctionOf(x, c);
+  const at = position(p, k.pairs.length);
+  const r = k.pairs[at]!;
+  const found = calculationCorrelateSite(k.rule, r.judged, test, site);
+  if (found === null) return null;
+  return {
+    operand: 2 + found.operand, link: k.operands[2 + found.operand]!, rows: k.relations[found.operand]!, read: k.pairSources[at]!,
+    sources: found.sources, size: found.size, combinations: found.combinations, pointers: found.witnesses,
+  };
+}
+/** Union row i of the source read of pair p at correlate site `site`, hit or miss: its typed key E, the
+ * complete equal group and the hits, as positions in the operand. A row outside the union throws
+ * RangeError, a site of another kind TypeError. */
+export function calculationCorrelatePointer(x: BasisCalculation, c: number, p: number, test: number, site: number, i: number):
+  { readonly key: Value; readonly group: number[]; readonly hits: number[] } {
+  const k = correctionOf(x, c);
+  const r = k.pairs[position(p, k.pairs.length)]!;
+  return calculationCorrelatePointer0(k.rule, r.judged, test, site, i);
+}
+/** Row j of the operand of correlate site `site` at pair p, hit, miss or never requested: the row and
+ * its typed key F as the calculation computed it. A row outside the relation throws RangeError, a site
+ * of another kind TypeError. */
+export function calculationCorrelateRow(x: BasisCalculation, c: number, p: number, test: number, site: number, j: number):
+  { readonly row: Value; readonly key: Value } {
+  const k = correctionOf(x, c);
+  const r = k.pairs[position(p, k.pairs.length)]!;
+  return calculationCorrelateRow0(k.rule, r.judged, test, site, j);
 }
 
 /** Member m of pair p: its Pointer and every contributor (use, local row) in encounter order. */

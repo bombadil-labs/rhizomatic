@@ -2901,8 +2901,8 @@ class Compile {
   /** In a program instruction (docs/alg2/3-39-policy.md), the resolvers of embedded literal pairs
    * and type items and the program's whole local namespace. Undefined elsewhere. */
   context: ProgramState | undefined = undefined;
-  /** In a program rule (docs/alg2/3-48-program-grants.md), the Set type of each resolved exists
-   * operand in appearance order. Undefined elsewhere. */
+  /** In a program rule (docs/alg2/3-48-program-grants.md, 3-49-program-correlate.md), the Set type of
+   * each resolved exists or correlate operand in appearance order. Undefined elsewhere. */
   operands: readonly Ty[] | undefined = undefined;
   readonly path = new Set<object>();
   readonly b: Build;
@@ -7304,8 +7304,9 @@ interface RulePlan {
   readonly fallback: RuleDisposition;
   /** The pair type resolved from the whole rule before typing. */
   readonly shape: PairShape;
-  /** In a program rule (docs/alg2/3-48-program-grants.md), the Set type of each exists operand in
-   * appearance order: test order, then tree order within a test, repeats included. Appearance j is
+  /** In a program rule (docs/alg2/3-48-program-grants.md, 3-49-program-correlate.md), the Set type of
+   * each exists or correlate operand in one shared appearance order: test order, then tree order
+   * within a test, repeats included. Appearance j is
    * bound after the declarations, at site relation decls.names.length + j, by bindProgramRule
    * alone, and has no name. Empty for a standalone rule. */
   readonly operands: readonly Ty[];
@@ -7381,13 +7382,14 @@ export function checkRule(
  * parameters, as checked program types. The same two passes read the decoded tree: the resolution
  * pass decodes each embedded literal pair and reads each `none` type item when it reaches them,
  * once, through the program's resolvers; typing then works from that snapshot. A binder also
- * avoids the program's whole namespace, later declarations included. At an exists form in a test
- * (docs/alg2/3-48-program-grants.md) the pass checks its arity, then resolves A once through
+ * avoids the program's whole namespace, later declarations included. At an exists or correlate form
+ * in a test (docs/alg2/3-48-program-grants.md, 3-49-program-correlate.md) the pass checks its arity,
+ * then resolves A once through
  * `operand`, the program's resolver of a relation parameter or an earlier result by exact label,
  * then reads E, F and the predicate; the resolved Set type occupies its expanded size in the
  * declaration allowance, and the appearance is bound later by bindProgramRule after the value
- * parameters, under no name. On reaching correlate in a test, or exists without a resolver, the
- * pass stops locally with Unimplemented before reading its operands. A fault the pass already
+ * parameters, under no name. Without a resolver either form stops locally with Unimplemented
+ * before reading its operands. A fault the pass already
  * found wins; a type error that only typing could find is not yet checked. The four forms nested
  * inside a correction form, and every other fault, give invalid-program.
  */
@@ -7498,10 +7500,11 @@ class Resolve {
   readonly meter: RuleWork;
   /** In a program (docs/alg2/3-46-handoff.md), its resolvers of literal pairs and type items. */
   readonly context: ProgramState | undefined;
-  /** In a program (docs/alg2/3-48-program-grants.md), the resolver of an exists operand A against the
-   * program's relation parameters and earlier results, null for any fault. */
+  /** In a program (docs/alg2/3-48-program-grants.md, 3-49-program-correlate.md), the resolver of an
+   * exists or correlate operand A against the program's relation parameters and earlier results,
+   * null for any fault. */
   readonly operand: ((A: unknown) => ProgramType | null) | undefined;
-  /** The checked Set type of each exists operand resolved so far, in appearance order. */
+  /** The checked Set type of each exists or correlate operand resolved so far, in appearance order. */
   readonly operands: Ty[] = [];
   constructor(
     b: Build, xm: ExpressionWork, meter: RuleWork, context: ProgramState | undefined = undefined,
@@ -7547,8 +7550,8 @@ const IN_ROW_KEY = 3;
  * Read one appearance of rule syntax into a snapshot (docs/alg2/3-32-endpoints.md, items 2 and 5,
  * and docs/alg2/3-37-earlier-rows.md, items 2 and 3). The same level, cycle, occurrence and arity
  * checks as typing, in the same order per node. Each index is read once, the relation operand of
- * exists and correlate included. A deferred expression or an earlier-instruction operand stops with
- * Unimplemented before typing, since it could hide a selection. Records an explicit endpoint
+ * exists and correlate included. A deferred expression stops with Unimplemented before typing.
+ * Only the program path resolves earlier instruction operands. Records an explicit endpoint
  * selection on the pair: field(row, name) in a test or in an exists key E,
  * field(field(row, "pair"), name) inside any predicate or correlate key E, and none in a key F.
  */
@@ -7704,16 +7707,18 @@ function resolve(r: Resolve, syntax: unknown, level: number, mode: number): Snap
     case "exists":
     case "correlate": {
       if (mode !== IN_TEST) throw new Invalid();
-      // In a program a correlate form still stops locally before its operands are read, as does an
-      // exists form without an operand resolver (docs/alg2/3-48-program-grants.md, item 3).
-      if (r.context !== undefined && (tag === "correlate" || r.operand === undefined)) {
+      // In a program both forms resolve A through the program's operand resolver
+      // (docs/alg2/3-48-program-grants.md and docs/alg2/3-49-program-correlate.md, item 1). Without
+      // one, either form stops locally before its operands are read.
+      if (r.context !== undefined && r.operand === undefined) {
         throw new Unimplemented(`the ${tag} form of a program rule is not implemented`);
       }
       arity(5);
       const operand: unknown = syntax[1];
       let A: Snap;
       if (r.context !== undefined) {
-        // docs/alg2/3-48-program-grants.md, item 2: A names a relation parameter or one earlier result,
+        // docs/alg2/3-48-program-grants.md, item 2, and docs/alg2/3-49-program-correlate.md, item 1: for
+        // exists and correlate alike, A names a relation parameter or one earlier result,
         // resolved once per appearance against the program before E, F and the predicate. Its
         // checked Set type occupies its full expanded size in the rule's declaration allowance, as a
         // declared relation does. The snapshot keeps only the appearance number.
@@ -7843,8 +7848,8 @@ function siteKind(p: RulePlan, test: number, site: number): SiteKind {
 /** What a checked plan shows of one exists or correlate site. Fresh on every call. */
 export interface ExistsSiteFields {
   /** The declared relation G by name, and its position among the declarations in name order. A
-   * program rule's exists operand (docs/alg2/3-48-program-grants.md) is no declaration: the empty
-   * name and position -1; ruleOperand gives its appearance. */
+   * program operand has the empty name and position -1. Its appearance is available through
+   * ruleOperand for exists or ruleCorrelateOperand for correlate. */
   readonly relation: string;
   readonly position: number;
   /** The common type of the keys E and F. */
@@ -7887,11 +7892,11 @@ export function ruleTest(plan: CheckedRule, test: number): { readonly dispositio
 interface Bound {
   readonly plan: RulePlan;
   readonly handle: CheckedRule;
-  /** The declarations' payloads in name order, then each exists operand's of a program rule. */
+  /** The declarations' payloads in name order, then the payloads of the program's relation operands. */
   readonly params: readonly P[];
   /** The caller's immutable Values in declaration (name) order. */
   readonly values: readonly Value[];
-  /** A program rule's exists operands in appearance order, borrowed; empty otherwise. */
+  /** A program rule's relation operands in appearance order, borrowed; empty otherwise. */
   readonly relations: readonly Value[];
 }
 
@@ -7931,7 +7936,7 @@ export function bindRule(plan: CheckedRule, bindings: readonly Binding[], meter:
   if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
   const xm = RuleWork.expressionMeter(meter);
   const refused = { ok: false, reason: "invalid-binding" } as const;
-  // A program rule's exists operands have no name: only bindProgramRule supplies them.
+  // A program rule's relation operands have no name: only bindProgramRule supplies them.
   if (p.operands.length > 0) return refused;
   const supplied = readBindings(bindings, p.decls);
   if (supplied === undefined) return refused;
@@ -7943,7 +7948,7 @@ export function bindRule(plan: CheckedRule, bindings: readonly Binding[], meter:
 
 /**
  * Binds a program rule (docs/alg2/3-48-program-grants.md, "Follow demand in both directions"): its
- * value parameters by name as bindRule binds them, then the actual Value of each exists operand in
+ * value parameters by name as bindRule binds them, then the actual Value of each exists or correlate operand in
  * appearance order, each borrowed and checked once against its checked Set type. A missing, extra
  * or mistyped relation gives invalid-binding. No relation is copied and nothing executes.
  */
@@ -7971,7 +7976,7 @@ export function bindProgramRule(
   };
 }
 
-/** Each supplied exists operand of a program rule, read once and checked against its Set type. */
+/** Each supplied relation operand of a program rule, read once and checked against its Set type. */
 function relationPayloads(
   vm: ValueWork, p: RulePlan, relations: readonly unknown[],
 ): { readonly values: readonly Value[]; readonly payloads: readonly P[] } | undefined {
@@ -7989,13 +7994,13 @@ function relationPayloads(
   return { values: Object.freeze(values), payloads: Object.freeze(payloads) };
 }
 
-/** The bound Value of a site's relation: a declaration, or a program rule's exists operand. */
+/** The bound Value of a site's relation: a declaration, or a program rule's relation operand. */
 function boundRelation(b: Bound, relation: number): Value {
   const n = b.plan.decls.names.length;
   return relation < n ? b.values[relation]! : b.relations[relation - n]!;
 }
 
-/** The declared name and row type of a site's relation. A program rule's exists operand has the
+/** The declared name and row type of a site's relation. A program rule's relation operand has the
  * empty name, which no declaration can carry, and position -1. */
 function siteRelation(p: RulePlan, relation: number): { readonly name: string; readonly position: number; readonly row: Ty } {
   const n = p.decls.names.length;
@@ -8009,13 +8014,26 @@ function siteRelation(p: RulePlan, relation: number): { readonly name: string; r
  * for a site of another kind or a standalone rule. Bad positions throw RangeError.
  */
 export function ruleOperand(plan: CheckedRule, test: number, site: number): number | null {
+  return siteOperand(plan, test, site, EXISTS_SITE);
+}
+
+/**
+ * The operand of one correlate site of a program rule (docs/alg2/3-49-program-correlate.md, item 3):
+ * its appearance number in the same order as the exists operands, so operand 2 + j of its correct
+ * instruction, or null for a site of another kind or a standalone rule. Bad positions throw RangeError.
+ */
+export function ruleCorrelateOperand(plan: CheckedRule, test: number, site: number): number | null {
+  return siteOperand(plan, test, site, CORRELATE_SITE);
+}
+
+function siteOperand(plan: CheckedRule, test: number, site: number, kind: number): number | null {
   const p = openRule(plan);
   const x = at(at(p.sites, test), site);
-  if (x.kind !== EXISTS_SITE || x.relation < p.decls.names.length) return null;
+  if (x.kind !== kind || x.relation < p.decls.names.length) return null;
   return x.relation - p.decls.names.length;
 }
 
-/** The number of exists operands of a program rule: 0 for a standalone rule. */
+/** The number of exists and correlate operands of a program rule: 0 for a standalone rule. */
 export function ruleOperands(plan: CheckedRule): number {
   return openRule(plan).operands.length;
 }
@@ -8343,7 +8361,7 @@ function readGroup(
 /**
  * The tests of one judgment under the caller's allowances. Each environment borrows the entry's
  * and the pair's checked payloads. Only actual hits are stored. A later instruction can pass its
- * own shared budget here, and its session, whose exists indexes outlive this judgment.
+ * own shared budget here, and its session, whose relation indexes outlive this judgment.
  */
 function judge(
   plan: RulePlan,
@@ -8633,7 +8651,8 @@ function relationRow(
 
 /** What one correlate site of a judgment found. Fresh on every call: the list is a copy. */
 export interface CorrelateFields {
-  /** The declared relation G by name and by position among the declarations in name order. */
+  /** The declared relation G by name and by position among the declarations in name order. A program
+   * rule's correlate operand has the empty name and position -1 (ruleCorrelateOperand). */
   readonly relation: string;
   readonly position: number;
   /** The caller's bound Value of G, unchanged. */
@@ -8666,10 +8685,11 @@ export function judgmentCorrelate(judgment: RuleJudgment, test: number, site: nu
   for (const i of j.hits[flat]!) {
     for (let y = found.starts[i]!; y < found.starts[i + 1]!; y += 1) combinations.push([i, found.positions[y]!]);
   }
+  const g = siteRelation(plan, x.relation);
   return {
-    relation: plan.decls.names[x.relation]!,
-    position: x.relation,
-    rows: j.bound.values[x.relation]!,
+    relation: g.name,
+    position: g.position,
+    rows: boundRelation(j.bound, x.relation),
     source: j.source!,
     sources: found.keys.length,
     size: found.index.rows.length,
@@ -8936,7 +8956,7 @@ export function startRule(rule: unknown, limits: unknown = RULE_LIMITS) {
   refusePointers(bound);
   const handle = rule as BoundRule;
   const budget = ruleBudget(limits);
-  // One session per call: each exists index is built once and shared by every pair and visit.
+  // One session per call: each site's relation index is built once and shared by every pair and visit.
   const session = newSession(bound.plan);
   return Object.freeze({
     rule: handle,
@@ -9378,7 +9398,7 @@ export function requireBoundRule(rule: unknown): void {
 /**
  * One allowance of executed rule steps, comparison components and arithmetic units shared by every
  * correction of one run of supplied reads and corrections (docs/alg2/3-45-shared-evidence.md). Each
- * correction still starts its own rule session, exists indexes and grouping. Fresh for each run;
+ * correction still starts its own rule session, relation indexes and grouping. Fresh for each run;
  * only tests lower the limits, which can never be raised.
  */
 export function startSharedRules(limits: unknown = RULE_LIMITS) {
@@ -9388,7 +9408,7 @@ export function startSharedRules(limits: unknown = RULE_LIMITS) {
 
 function endpointSession(bound: Bound, handle: BoundRule, budget: RunBudget) {
   const shape = bound.plan.shape;
-  // One session per call: each exists index is built once and shared by every pair and visit.
+  // One session per call: each site's relation index is built once and shared by every pair and visit.
   const session = newSession(bound.plan);
   return Object.freeze({
     rule: handle,
@@ -9469,12 +9489,14 @@ export interface CalculationPair {
   readonly winner: number;
   readonly disposition: RuleDisposition;
   /** The member positions satisfying each site, flat in test then tree order; for an exists site the
-   * positions of its hits in the operand relation. */
+   * positions of its hits in the operand relation, for a correlate site each source union row with a
+   * hit, once and ascending. */
   readonly hits: readonly (readonly number[])[];
 }
 
-/** What a calculation judgment found at each exists site, flat in test then tree order, null at a site
- * of another kind. Private to this module and ./internal/calculation.ts through calculationExists. */
+/** What a calculation judgment found at each exists or correlate site, flat in test then tree order,
+ * null at a site of another kind. Private to this module; ./internal/calculation.ts reads it through
+ * calculationExistsSite, calculationCorrelateSite and their row accessors. */
 const calculationFound = new WeakMap<CalculationPair, readonly (ExistsFound | CorrelateFound | null)[]>();
 
 /**
@@ -9517,6 +9539,72 @@ export function calculationExistsRow(
   return { row: construct(siteRelation(p, x.relation).row, row), key: construct(x.left!.ty, index.keys[position]!) };
 }
 
+/**
+ * One correlate site of a calculated pair (docs/alg2/3-49-program-correlate.md, "One read can give
+ * different witnesses"): its operand appearance, the sizes of the pair's source union and of the
+ * operand, every satisfying combination [i, j] in i then j order (i a union row of the pair's source
+ * read, j a zero-based position in the operand) and each source row with a hit once, ascending; or
+ * null at a site of another kind. Direct reads of what the judgment retained. Bad positions throw
+ * RangeError and a pair this module did not produce TypeError.
+ */
+export function calculationCorrelateSite(
+  plan: CheckedRule, pair: CalculationPair, test: number, site: number,
+): { readonly operand: number; readonly sources: number; readonly size: number; readonly combinations: [number, number][]; readonly witnesses: number[] } | null {
+  const p = openRule(plan);
+  const found = calculationFound.get(pair);
+  if (found === undefined) throw new TypeError("expected a calculated pair");
+  const x = at(at(p.sites, test), site);
+  if (x.kind !== CORRELATE_SITE) return null;
+  const flat = p.base[test]! + site;
+  const f = found[flat] as CorrelateFound;
+  const combinations: [number, number][] = [];
+  for (const i of pair.hits[flat]!) {
+    for (let y = f.starts[i]!; y < f.starts[i + 1]!; y += 1) combinations.push([i, f.positions[y]!]);
+  }
+  return {
+    operand: x.relation - p.decls.names.length, sources: f.keys.length, size: f.index.rows.length, combinations,
+    witnesses: [...pair.hits[flat]!],
+  };
+}
+
+/** Source row i of a correlate site of a calculated pair, hit or miss: its typed key E, the complete
+ * equal group and the hits among it, as positions in the operand. Copies only this row's lists. A row
+ * outside the union throws RangeError; a site of another kind TypeError. */
+export function calculationCorrelatePointer(
+  plan: CheckedRule, pair: CalculationPair, test: number, site: number, index: number,
+): { readonly key: Value; readonly group: number[]; readonly hits: number[] } {
+  const p = openRule(plan);
+  const found = calculationFound.get(pair);
+  if (found === undefined) throw new TypeError("expected a calculated pair");
+  const x = at(at(p.sites, test), site);
+  if (x.kind !== CORRELATE_SITE) throw new TypeError("that site is not a correlate site");
+  const f = found[p.base[test]! + site] as CorrelateFound;
+  const key = at(f.keys, index);
+  const group = f.groups[index]!;
+  const ix = f.index;
+  return {
+    key: construct(x.left!.ty, key),
+    group: group < 0 ? [] : ix.sorted.slice(ix.starts[group]!, ix.starts[group + 1]!),
+    hits: Array.from(f.positions.subarray(f.starts[index]!, f.starts[index + 1]!)),
+  };
+}
+
+/** One row of a correlate site's operand by position, hit, miss or never requested: the row and its
+ * typed key F as the calculation computed it. A position outside the relation throws RangeError, a
+ * site of another kind TypeError. */
+export function calculationCorrelateRow(
+  plan: CheckedRule, pair: CalculationPair, test: number, site: number, position: number,
+): { readonly row: Value; readonly key: Value } {
+  const p = openRule(plan);
+  const found = calculationFound.get(pair);
+  if (found === undefined) throw new TypeError("expected a calculated pair");
+  const x = at(at(p.sites, test), site);
+  if (x.kind !== CORRELATE_SITE) throw new TypeError("that site is not a correlate site");
+  const index = (found[p.base[test]! + site] as CorrelateFound).index;
+  const row = at(index.rows, position);
+  return { row: construct(siteRelation(p, x.relation).row, row), key: construct(x.left!.ty, index.keys[position]!) };
+}
+
 /** What a calculation visit asks of its caller while grouping and judging. */
 export interface CalculationVisitHooks {
   /** Charge grouping as it happens, even when insertion or a later judgment stops; pairNodes sums
@@ -9539,8 +9627,8 @@ export interface CalculationVisitHooks {
   fields(index: number, source: Uint8Array): readonly (Value | null)[];
   /**
    * Called once per pair in encounter order, after its assembly and size check and before its
-   * judgment, only for a rule with a pointer site (docs/alg2/4-15-source-pointers.md): the rows of
-   * the caller's one pointers(source) read, from projectCalculationSource.
+   * judgment, for a rule with a pointer or correlate site. Returns the rows of the caller's
+   * one pointers(source) read, from projectCalculationSource.
    */
   source(index: number, source: Uint8Array): CalculationSource;
   /** Called after each judgment, in encounter order, before the next pair is judged. */
@@ -9566,7 +9654,7 @@ const refIndexKey = (ref: Uint8Array): string => Buffer.from(ref.buffer, ref.byt
  * for a binding that fails those checks and never a BoundRule. `visit` groups the responses of one
  * target, then takes each pair in encounter order: its selected fields from the caller (a rule with
  * endpoint fields), its resolved pair of the plan's exact type within the caller's node limit, the
- * rows of its source read from the caller (a rule with a pointer site), and its judgment under the
+ * rows of its source read from the caller (a pointer or correlate site), and its judgment under the
  * bound rule on the shared allowance.
  */
 function calculationRules(program: ProgramOccurrences, limits: RuleLimits) {
@@ -9575,9 +9663,8 @@ function calculationRules(program: ProgramOccurrences, limits: RuleLimits) {
     bind(plan: CheckedRule, bindings: readonly Binding[], sparse: boolean, meter: RuleWork, relations: readonly Value[] = []) {
       const p = openRule(plan);
       if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
-      // A program rule has no correlate site (11 §4, checked before 4.11 runs). Its exists sites read
-      // the actual operands of this instance (docs/alg2/3-48-program-grants.md).
-      if (p.kinds.includes(CORRELATE_SITE)) throw new Error("a calculation judges no correlate site");
+      // Its exists and correlate sites read the actual operands of this instance
+      // (docs/alg2/3-48-program-grants.md, 3-49-program-correlate.md).
       const xm = RuleWork.expressionMeter(meter);
       const supplied = readBindings(bindings, p.decls);
       if (supplied === undefined) return null;
@@ -9599,7 +9686,7 @@ function calculationRules(program: ProgramOccurrences, limits: RuleLimits) {
       const own = relationPayloads(ExpressionWork.valueMeter(xm), p, relations);
       if (own === undefined) return null;
       const params: readonly P[] = own.payloads.length === 0 ? placed : Object.freeze([...placed, ...own.payloads]);
-      // One fresh session per bound correction instance: each exists index is built on the site's
+      // One fresh session per bound correction instance: each site's relation index is built on the site's
       // first visit and shared by every later pair of this correction alone.
       const session = newSession(p);
       return Object.freeze({
