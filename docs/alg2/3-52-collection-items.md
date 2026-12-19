@@ -1,6 +1,6 @@
 # 3.52 · Which side supplied the verdict?
 
-**Proposed build brief** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed build brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5.
 
 A pair of mappings says ship twice. Why is there one ship
@@ -93,11 +93,18 @@ an evaluated empty constructor from one in an unchosen arm.
   Keep handles sealed. Reject a forged or proxied run or a
   wrong operation kind with TypeError and bad positions with
   RangeError. Return fresh copies of position arrays.
-- Other sites can still be followed by hand from checked
-  expressions, bindings and existing links. No general graph
-  query API, path enumeration or new wire data. A calculation
-  explains the reported inputs. Verification independently
-  establishes the evidence and repeats the program.
+- This slice adds item inspection to project and expand only.
+  For values rows, where predicates, relational keys, summary
+  grouping, reducer values and order terms, rule expressions
+  and call argument expressions, evidence 4 checks values,
+  bytes and existing demand and work rules. Follow copies
+  through existing call links. Direct item inspection at
+  these other producers remains on the [roadmap](../../ALG2.md#unit-3).
+  Keep the dependencies of 10 §2 derivable from checked
+  expressions and bound inputs. No general graph query API,
+  path enumeration or new wire data. A calculation explains
+  the reported inputs. Verification independently establishes
+  the evidence and repeats the program.
 
 ## Local costs
 
@@ -119,19 +126,25 @@ an evaluated empty constructor from one in an unchosen arm.
   copies of one value may fit. Use stored counts, including
   repeated subtrees, without expanding shared input.
 - Share existing step, comparison and arithmetic allowances
-  with the enclosing operation or rule, including comparisons
-  to find equal neighbors. Where the expression has no
-  existing comparison allowance, give its Set construction
-  work one inclusive 1,048,576 component allowance shared
-  across constructors in that evaluation. Keep prior limits
-  on other work. Stop before the crossing visit. Preserve
-  the Number guard and charges on interruption. A local
-  stop throws ExecutionLimit with no partial result.
-- For n items take O(n) references and links, O(n) work
-  outside item evaluation for a List and O(n log(n+1))
-  whole-element comparisons for a Set. Charge actual
-  components, octets and integer work as elsewhere. Use
-  bounded sorting. No scan per distinct value or output
+  with the enclosing operation or rule. Keep their scope
+  across rows and rule pairs. Where no comparison allowance
+  exists, give Set construction one inclusive 1,048,576
+  component allowance per root expression evaluation, shared
+  by all its constructors. This includes one runExpression
+  call or evaluation of one value argument at a call site.
+  Keep prior limits on other work. Stop before the crossing
+  visit. Preserve the Number guard and charges on interruption.
+  A local stop throws ExecutionLimit with no partial result.
+- For n items take O(n) references and links and O(n) work
+  outside item evaluation for a List. For a Set merge
+  contiguous halves of sizes floor(n/2) and ceil(n/2).
+  Combine equal heads in the merge, preserving both groups
+  of item positions in written order. Each comparison
+  advances at least one head. Use no separate equality pass.
+  For n > 0 and h = ceil(log₂ n) this takes at most
+  n×h − 2ʰ + 1 whole-element comparisons. Empty takes zero.
+  Charge actual components, octets and integer work as
+  elsewhere. No scan per distinct value or output
   element. Preserve the existing run-wide charges for
   joins, expansions and summaries. Report storage and
   costs outside the meters.
@@ -190,9 +203,26 @@ compositions and their derivations for the Rust export.
    Check a later call crossing, a comparison crossing
    inside a Set, an arithmetic crossing on a repeated item
    and a List size stop before a later expensive item.
-   A standalone List of 65,533 Bools just fits. Compare
-   with 65,534 equal Bools in a Set. Include a wide shared
-   payload and modest all-equal and all-distinct growth.
+   Use checkExpression and runExpression directly for a
+   List of 65,533 Bools. It fits at 65,536 nodes. One more
+   stops. A Set of 65,534 equal Bools must fit at four
+   nodes (two type and two payload). Each half has one distinct
+   element, so each merge uses one comparison. Expect
+   65,533 components in all.
+   Include a wide shared payload and modest all-equal and
+   all-distinct growth.
+
+   Isolate the first Set comparison in a supplied values
+   operation with one row and one field. Use a conditional
+   choosing Set(Bool, [true,false]) over an empty Set.
+   Conjoin 1,024 true equalities in a balanced tree. The
+   first 1,023 compare two equal List(Bool) parameters
+   of length 1,023. The last compares another equal pair
+   of length 1,022. The condition spends 1,023×1,024 +
+   1,023 = 1,048,575 components. The two Bool items need
+   one comparison and fit exactly. Lengthen both last
+   lists by one. Now the condition spends 1,048,576 and
+   the first Set comparison stops before its first component.
 6. Run named single faults in a disposable copy. Pass the
    named test alone first, fail it alone for the intended
    reason, restore saved bytes and compare after each.

@@ -2051,8 +2051,10 @@ syntax. A collection constructor always has three items.
 |---|---|
 | Omit T or append another operand | Arity |
 | Use the Text "Text" for T | Invalid type item |
+| Change T alone to Ref, keeping both Text items | The first item disagrees with the declared type |
 | Replace the items array by false | Wrong shape |
 | Replace R by the bare Text "ship" | Expected an expression |
+| Replace L by left.mapping | Ref in the first position in place of Text |
 | Replace R by right.mapping | Ref in place of Text |
 | Replace R by Some(R) | Option in place of Text |
 | Replace R by param offers | Relation in value position |

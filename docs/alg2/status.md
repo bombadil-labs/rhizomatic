@@ -8880,7 +8880,7 @@ of explicit ordering and the remaining Unit 3 work.
   producing one collection. Keep checking the sparse walk and
   the executed work separately.
 
-## 3.52 · Which side supplied the verdict? · proposed
+## 3.52 · Which side supplied the verdict? · agreed
 
 - The [roadmap](../../ALG2.md#unit-3) at `7450482c` asks
   which side of a pair supplied each verdict. The
@@ -8903,10 +8903,29 @@ of explicit ordering and the remaining Unit 3 work.
   24.14.0, the six item readers accepted every report and
   both projections from each Basis matched byte for byte.
   Both programs still stop at the new syntax. Replacing
-  the two constructors with typed empty literals gave all
-  six predicted Compare items at mask 7. The corresponding
+  the constructors with typed empty literals gave all six
+  items predicted for that edit at mask 7. The corresponding
   signed control ran and verified offline on all seven
   holdings. The control ran 105 expression occurrences
   on Compare at mask 7. The twelve field selections of
   three occurrences each will add 36. The constructors
   and their inspection remain to be built.
+- Opus 5.5 independently reviewed `0a28380c` including
+  `7450482c` against `6237fe1b`. The reviewer agreed with the
+  roadmap and required two changes to the brief, both adopted
+  here. The reviewer and planned builder share a model family.
+  The paper review reproduced both fixtures, all variant pins,
+  six item columns, levels and the positions stream. It checked
+  the signed program structure without deriving its deliveries.
+- Merge equal heads while sorting Set items. With 65,534
+  equal Bools, 65,533 comparisons give a four-node value.
+  Astra checked the balanced comparison bound and a separate
+  crossing control. On Node 24.0.0 and 24.14.0 a supplied
+  values condition spent 1,048,575 or 1,048,576 components
+  according to the final List length. One subsequent Bool
+  equality fit only in the first case. The builder will use
+  the first comparison inside a two-item Set there.
+- Item inspection starts at project and expand. The roadmap
+  keeps direct inspection at the other producers open. The
+  new first-item and declared-type edits distinguish a check
+  against T from inference. All fixture bytes stay fixed.
