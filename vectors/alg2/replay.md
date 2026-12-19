@@ -1921,3 +1921,191 @@ verification of that report fails without either delivery.
 Replacing Some(0) by None in the reported sources row also
 fails verification with all deliveries present, even under
 a new Replay address for the edited Basis.
+
+## 28. Which side supplied the verdict?
+
+At 05 two mappings say ship and one says block. Compare
+each pair once. When both sides say ship, does one distinct
+verdict still lead to both mappings? When two pairs disagree
+in opposite orders, whose block is it?
+
+### Compare on supplied offers
+
+[Compare](compare.cbor) occupies 811 octets, pin
+`0b56d0316a722e6634664e88d6cf6e8a5a6e654ddd23e37e91275d57b891405d`.
+Use §24’s offers parameter alone, with its three rows at t
+and the same mask bits. Use a direct pin, history, batch
+false, all permissions, empty context and Replay unless
+varied. There are no slots, imports or calls.
+
+| Instruction | Operation |
+|---|---|
+| 0 cross | Join offers to itself on row.key on both sides |
+| 1 pairs | Keep rows of cross where left.mapping < right.mapping |
+| 2 ordered | Project pairs to {key = left.key, verdicts = List(Text, [L,R])} |
+| 3 distinct | Project pairs to {key = left.key, verdicts = Set(Text, [L,R])} |
+
+Here left and right select fields of the current row. L
+and R select left.value and right.value. These are executable
+expressions. Take outputs ordered and distinct, in that
+declaration order, from their namesake instructions. Designate
+eligible, the third output, from offers. Use the usual named
+records and the rows port of each instruction. The output
+record encodes distinct before ordered.
+
+At mask 7 the join returns nine rows. Keep positions 1, 2
+and 5. The following positions start at zero. The last
+column gives the element positions reached from expressions
+0 and 1 inside that pair’s Set constructor.
+
+| Pair | Offers | List | Ordered row | Set | Distinct row | Elements |
+|---|---|---|---:|---|---:|---|
+| m,n | 0,1 | [ship,block] | 1 | {block,ship} | 0 | 1,0 |
+| m,p | 0,2 | [ship,ship] | 2 | {ship} | 1 | 0,0 |
+| n,p | 1,2 | [block,ship] | 0 | {block,ship} | 0 | 0,1 |
+
+Thus the ship in distinct row 1 comes from both expressions
+of pair 1. In row 0, ship comes from pair 0 expression 0
+and pair 2 expression 1. Block comes from pair 0 expression 1
+and pair 2 expression 0. Both blocks lead to n. Each List
+position has only its own expression in each contributing
+row. Follow both paths through the join even if the two
+join operands have the same name.
+
+| Item at mask 7 | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 270 | `567c2faa36752465ecf8b14fb6347dd450d3594f4a1c7ec0f0e181afc17d9045` |
+| Candidates | 718 | `fb28ba704db0babdc2ac6e586e99cadf5a6dbd32acfa98e8c67e8922bd7c0f69` |
+| Invocation | 516 | `c2c7b91274cfb91a8cdec3f1cb7322fba64b55e62b7cef08eac2915840547c9f` |
+| Evaluation | 76 | `288baedf4e78c3200c3703b4fa7ce3453fc47d784d98243725607c86c68c15e0` |
+| Basis | 1178 | `4c79bd5b69948fbf9ce1baf10405e033433b06f6ffff93fed80464b9666b0684` |
+| Replay | 98 | `ce7f20c66ac22ca037059778c686f5fb3f1c1094e3c8cdd16c3d564e287a3089` |
+
+Change only the level at mask 7. Keep the Basis fixed.
+
+| Level | Invocation SHA-256 | Replay SHA-256 |
+|---|---|---|
+| answer | `17d82760cfcf304fd42befb4f5b260744761a9becf460777fd56639f3350fa13` | `367b9e63c90ad707ce1dfbbefe453397824278d780bdd9f34cc751aef8140662` |
+| candidates | `283d566b4cfde76abb0759714705fa125fc08646f8e91aec44063dbf635abd6c` | `38ad6a878acbbfb6091861330a89c86c507de510358886c7449f272cb418837f` |
+| basis | `ab10983c8e9f0582e3a855881b346b8823d06afca6d626b9d3415f7ac6b89573` | `f084c4d59328284a1685f93c62d73c36473f778e3978383f0f610c3afaad4e0d` |
+| replay | `c2c7b91274cfb91a8cdec3f1cb7322fba64b55e62b7cef08eac2915840547c9f` | `ce7f20c66ac22ca037059778c686f5fb3f1c1094e3c8cdd16c3d564e287a3089` |
+
+### Equal results from different expressions
+
+Make these separate edits. Keep each item expression intact.
+
+| Variant | List items | Set items | Program octets | Pin |
+|---|---|---|---:|---|
+| 0 | L,R | L,R | 811 | `0b56d0316a722e6634664e88d6cf6e8a5a6e654ddd23e37e91275d57b891405d` |
+| 1 | R,L | L,R | 811 | `6e76ef70c63aa6dc6711a2b52b57768a3903527932a0ab778264deefdd0df09c` |
+| 2 | L,R | R,L | 811 | `58efce1ca74d84e7cc93d713725928314f06465cd5cc782cedce39acb94d0fe0` |
+| 3 | L,R | L,R,L | 841 | `73fff0a93aa0991aa89e051e1b45193641cea2d7611b16f02bff4e274e1ff01c` |
+
+Visit variants 0 to 3, within each masks 0 to 7. At mask 7
+all four give the same Answer and Candidates. Reversing the
+List exchanges the ordered result positions for pairs 0 and
+2. Reversing the Set exchanges the two expression links for
+each disagreeing pair. Repeating L gives three links to ship
+for m,p. Even on empty, each edit changes the program pin
+and therefore all four higher items. At mask 3, reversing
+the List changes the Answer. With fewer than two offers
+both selected relations are empty. Eligible still gives
+all supplied offers.
+
+For each run write the counts of pairs, ordered rows and
+distinct rows. For each retained pair in relation order,
+write its two positions in the filtered offers relation,
+the ordered and distinct result positions, then the Set
+element position of **each** item in written order. Use one
+unsigned octet per number. Variant 0 at mask 7 gives
+`030302 000101000100 000202010000 010200000001`.
+Concatenate each column over all 32 runs without separators.
+
+| Column | Distinct | Octets | SHA-256 |
+|---|---:|---:|---|
+| Answer | 5 | 6024 | `c9285f1f0bf287374aa4db67161f6226833d38d206815666fe5a25655ea1c0e6` |
+| Candidates | 10 | 14632 | `387300787a8dca81922cde5935e36dc46dd742b2fad67bf53dd830b7e22d8f09` |
+| Invocation | 32 | 10784 | `b0d150f9e60665725485d1e115bf1a756ac21f46eeb2721d8caffe39fec38044` |
+| Evaluation | 32 | 2432 | `9868cfdf25a3377e32e2a8d329c5301ee419e80571cf8722fbc5a290823a859f` |
+| Basis | 32 | 23624 | `2d22bfe56d1077fb6f5cd6a4d94860f65851ba28b3fc2becb841827a58c04ccf` |
+| Replay | 32 | 3136 | `214e6c2a1fd12a45fe91b0889b9b6a6968669272e9737ed14fe0092a0f53a270` |
+| Positions | 11 | 246 | `9888c7638ddd2004381d0fc0db87c8f1362319f79746512370340e25c732c528` |
+
+### Open a collection and check its syntax
+
+Separately append expand on row.verdicts of each projection.
+Select both expansions. At mask 7, variant 0, get six List
+rows and three Set rows. Each expansion retains its complete
+left row. Both ship positions of [ship,ship] survive.
+Opening the same values from supplied parameters alone has
+no links to the pair expressions.
+
+For each of instructions 2 and 3 change just its constructor
+as below. Expect invalid-program at that instruction even
+if its output is unselected and even with no offers. In the
+idle control remove the affected output declaration and
+select the other projection. Use [chapter 11 §2](../../spec/alg2/11-program-bytes.md#2-expressions)
+syntax. A collection constructor always has three items.
+
+| Edit | Fault |
+|---|---|
+| Omit T or append another operand | Arity |
+| Use the Text "Text" for T | Invalid type item |
+| Replace the items array by false | Wrong shape |
+| Replace R by the bare Text "ship" | Expected an expression |
+| Replace R by right.mapping | Ref in place of Text |
+| Replace R by Some(R) | Option in place of Text |
+| Replace R by param offers | Relation in value position |
+| Replace R by local pick | No such binding |
+| Replace L by case(Some(L), L, pairs, local pairs) | Binder collides with an instruction |
+| Replace R by if(true, R, right.mapping) | Unequal arm types |
+| At 3 only, replace the constructor by a literal Set(Text) with payload [ship,block] or [ship,ship] | A literal Set must already be in strict order |
+
+Use empty items as a valid control. At mask 7 the edited
+projection has one row with the correctly typed empty
+collection and all three pair contributors. Its expansion
+has no rows. A single item R is also valid. Repeating L alone
+as [L,L] yields two List positions or one Set element with
+two contributors per pair. The [repeated true case](program-bytes.md#4-syntax-distinctions)
+is valid for the same reason.
+
+As a copy control at mask 7, variant 0, project pairs to
+a field of type Set(Text). Use if(left.value = right.value,
+Set(Text, [L,R]), Set(Text, [R,L])). Expand the field.
+For {ship} both items in the first arm contribute. For
+{block,ship} the second arm contributes from pairs 0 and 2.
+The block items are now at 0 and 1 respectively. Neither
+the condition nor an equal collection in the skipped arm
+supplies an item. Keep the condition as a dependency.
+Moving a bad Ref item into either arm is still invalid
+at the projection, even with an empty input.
+
+## 29. Can both sides lead to the same signed assertion?
+
+[CompareSigned](compare-signed.cbor) occupies 6,854 octets,
+pin `34b15d1941155c05581c0289bb7dc5cb8f4c8dc21e359613024c4eda1b080619`.
+Take Choose through instruction 44. Drop preferred. Keep
+the first three parameters and the slots. Append Compare’s
+instructions as 45–48 with offers.rows at 44 in both roles
+at 45. Use Compare’s outputs with eligible from 44. Keep
+§25’s other inputs and §28’s designations.
+
+Run the seven holdings of §27. In each case require the
+Answer and Candidates bytes of §28 variant 0 at the stated
+mask, including eligible even where there is no pair.
+Keep §25’s uses, entries and authentication set on the
+same holdings. At 01 there is one pair, m,n. At 05 the
+three pairs of §28 survive. In the other five runs both
+projections are empty. At 09 the change from E revision 02
+to 03 leaves these results fixed. Four questions are
+reused at 03.
+
+At 05 follow the two positions of [ship,ship] and both
+expressions of the singleton {ship} through offers 0 and
+2 to different mappings m and p at 38, then to the same
+e at 40 and K’s author proof at 41. Follow both copies
+of block in the mixed Set row to n, s and L’s proof.
+Opening an equal unrelated collection supplies no such
+evidence. Withhold each of §25’s two deliveries separately
+at 01. Expect incomplete at 11 and 41 respectively. Either
+loss prevents verification of the original report.

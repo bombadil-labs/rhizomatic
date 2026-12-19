@@ -8879,3 +8879,34 @@ of explicit ordering and the remaining Unit 3 work.
   two positions producing one element from two input rows
   producing one collection. Keep checking the sparse walk and
   the executed work separately.
+
+## 3.52 · Which side supplied the verdict? · proposed
+
+- The [roadmap](../../ALG2.md#unit-3) at `7450482c` asks
+  which side of a pair supplied each verdict. The
+  [brief](3-52-collection-items.md) distinguishes contributors
+  to a Set element from contributors to the projected row.
+  At 05, m,p supplies ship twice in one expression. The
+  pairs m,n and n,p give the same Set in opposite orders.
+  Their two block contributions both lead to n.
+- Astra used a separate restricted CBOR encoder, the offer
+  declaration from Prefer, the Refs and public keys from
+  two tools, and Choose through 44. The model first reproduced
+  the six published Prefer items at mask 7 with K. It built
+  [Compare and CompareSigned](../../vectors/alg2/replay.md#28-which-side-supplied-the-verdict)
+  and derived the 32 reports by enumerating pairs in mapping
+  order, sorting each distinct projection independently and
+  numbering the items of each Set. Four List and Set variants
+  give five distinct Answers and ten Candidates across the
+  masks. The positions stream occupies 246 octets.
+- In a private export of `7450482c`, on Node 24.0.0 and
+  24.14.0, the six item readers accepted every report and
+  both projections from each Basis matched byte for byte.
+  Both programs still stop at the new syntax. Replacing
+  the two constructors with typed empty literals gave all
+  six predicted Compare items at mask 7. The corresponding
+  signed control ran and verified offline on all seven
+  holdings. The control ran 105 expression occurrences
+  on Compare at mask 7. The twelve field selections of
+  three occurrences each will add 36. The constructors
+  and their inspection remain to be built.
