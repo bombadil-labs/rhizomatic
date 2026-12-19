@@ -161,7 +161,11 @@ describe("the plan", () => {
       assert.equal(check(prefer({ board: boardWith(4, ar(tx(tag), fld("nosuch"))) })), AT0, tag);
     }
     const listCtor = ar(tx("list"), "02", ar());
-    assert.throws(() => checkProgram(unhex(prefer({ board: boardWith(0, FIRST(orderOf([listCtor, "asc"]))) }))), Unimplemented);
+    // Superseded deferral (docs/alg2/3-52-collection-items.md): the typed empty List orders now, and
+    // prefix stays a local stop.
+    assert.equal(check(prefer({ board: boardWith(0, FIRST(orderOf([listCtor, "asc"]))) })), "ok");
+    const prefixed = ar(tx("prefix"), fld("value"), fld("value"));
+    assert.throws(() => checkProgram(unhex(prefer({ board: boardWith(0, FIRST(orderOf([prefixed, "asc"]))) }))), Unimplemented);
     // A Text sum after a malformed first, and before it: the first fault in declaration order either way.
     assert.equal(check(prefer({ board: BOARD([["winner", ar(tx("first"))], ["s", ar(tx("sum"), V_)]]) })), AT0);
     assert.equal(check(prefer({ board: BOARD([["s", ar(tx("sum"), V_)], ["winner", ar(tx("first"))]]) })), AT0);

@@ -529,7 +529,11 @@ describe("checking a rule", () => {
       invalid(one(M(ifThen(lit(TRUE), lit(TRUE), [tag, lit(TRUE)]))), [], "even in an unused arm");
     }
     // Deferred ordinary forms stay Unimplemented in a test and in a predicate.
-    assert.throws(() => checkRule(one(M(eq(["list", []], ["list", []]))), []), Unimplemented);
+    assert.throws(() => checkRule(one(M(eq(["prefix", lit(TRUE), lit(TRUE)], lit(TRUE)))), []), Unimplemented);
+    // Superseded deferral (docs/alg2/3-52-collection-items.md): the List constructor checks now, so
+    // this two-item spelling is an arity fault and a typed empty List is valid in a predicate.
+    invalid(one(M(eq(["list", []], ["list", []]))));
+    assert.ok(checkRule(one(M(eq(["list", { kind: "bool" }, []], ["list", { kind: "bool" }, []]))), []).ok);
   });
   test("ordinary matching stays invalid outside a rule", () => {
     assert.deepEqual(checkExpression(M(lit(TRUE)), pairTy, []), { ok: false, reason: "invalid-program" });

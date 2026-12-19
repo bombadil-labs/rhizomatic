@@ -508,9 +508,20 @@ describe("discovery §14: direct selections and aliases", () => {
     invalid([[[direct, "ignore"], [M(pointer), "ignore"]], "dispute"]);
     // Every deferred form resolves before typing, even after an earlier type fault.
     const fault = eq(lit(TRUE), lit(n(1)));
-    for (const deferred of [["list", []], ["set", 0, []], ["prefix", lit(TRUE), lit(TRUE)], ["occurrence", lit(TRUE), lit(TRUE)]]) {
+    for (const deferred of [["prefix", lit(TRUE), lit(TRUE)], ["occurrence", lit(TRUE), lit(TRUE)]]) {
       assert.throws(() => checkRule([[[fault, "ignore"], [eq(deferred, deferred), "ignore"]], "dispute"], []), Unimplemented);
       assert.throws(() => checkRule([[[fault, "ignore"], [M(eq(deferred, deferred)), "ignore"]], "dispute"], []), Unimplemented);
+    }
+    // Superseded deferrals (docs/alg2/3-52-collection-items.md): the List and Set constructors resolve
+    // and check now. The two malformed spellings are resolution faults, and a well-formed one leaves
+    // the earlier type fault to decide.
+    for (const malformed of [["list", []], ["set", 0, []]]) {
+      invalid([[[eq(malformed, malformed), "ignore"]], "dispute"]);
+      invalid([[[M(eq(malformed, malformed)), "ignore"]], "dispute"]);
+    }
+    for (const formed of [["list", { kind: "bool" }, [lit(TRUE)]], ["set", { kind: "bool" }, []]]) {
+      invalid([[[fault, "ignore"], [eq(formed, formed), "ignore"]], "dispute"]);
+      assert.ok(checkRule([[[eq(formed, formed), "ignore"], [M(eq(formed, formed)), "ignore"]], "dispute"], []).ok);
     }
     // docs/alg2/3-37-earlier-rows.md implements exists and docs/alg2/3-38-correlate.md correlate: their
     // malformed spellings are now invalid-program.

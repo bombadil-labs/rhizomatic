@@ -446,7 +446,9 @@ describe("program-bytes.md §4 fragments and static refusals", () => {
     assert.throws(() => checkValues(["union", ["A"], ["A"]], []), Unimplemented);
     assert.throws(() => checkOperation(values(record(), []), []), Unimplemented, "checkOperation directs values to checkValues");
     invalidProgram(["value", record(), []], [], "an unknown tag");
-    assert.throws(() => checkValues(values(record(["l", list(num)]), [rec(["l", ["list", num, []]])]), []), Unimplemented);
+    // Superseded deferral (docs/alg2/3-52-collection-items.md): a typed empty List row checks now.
+    assert.ok(checkValues(values(record(["l", list(num)]), [rec(["l", ["list", num, []]])]), []).ok);
+    assert.throws(() => checkValues(values(record(["l", bool]), [rec(["l", ["prefix", lit(TRUE), lit(TRUE)]])]), []), Unimplemented);
   });
 
   test("a current row is refused even in a dead arm; a relation is not a value", () => {

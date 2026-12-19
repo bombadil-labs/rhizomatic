@@ -34,7 +34,10 @@
 // caller slot can supply several. Anything else valid in preview.1, a batch slot or an interface
 // with one included, stops locally with Unimplemented at the first such declaration,
 // after any fault in an earlier one; a stop makes no validity claim. Expressions use the landed
-// compiler of slices 3.3–3.9; a value argument is one expression with no current row. A case
+// compiler of slices 3.3–3.9, with the List and Set constructors of slice 3.52
+// (docs/alg2/3-52-collection-items.md) wherever an expression is allowed, rule arguments
+// included; inspectItems of ../value.ts gives each project or expand input's item links on a run or
+// a calculation alike. A value argument is one expression with no current row. A case
 // binder must avoid the whole local namespace, imports and later instructions included. Each
 // program has its own namespace. The program pin hashes exactly the accepted octets.
 //

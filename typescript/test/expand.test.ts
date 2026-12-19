@@ -645,7 +645,9 @@ describe("relations.md §2: options, targets and nested collections", () => {
 
   test("deferred forms and an earlier-instruction operand stay Unimplemented", () => {
     const decls: ParameterDeclaration[] = [["A", "relation", set(record(["v", num]))]];
-    assert.throws(() => checkOperation(expandOf("A", ["list", num, [field(row, "v")]]), decls), Unimplemented);
+    // Superseded deferral (docs/alg2/3-52-collection-items.md): a List constructor now expands.
+    assert.ok(checkOperation(expandOf("A", ["list", num, [field(row, "v")]]), decls).ok);
+    assert.throws(() => checkOperation(expandOf("A", ["prefix", field(row, "v"), field(row, "v")]), decls), Unimplemented);
     // Slice 3.13 implements div (docs/alg2/3-13-sensors.md): its Option(Number) now expands.
     assert.ok(checkOperation(expandOf("A", ["div", field(row, "v"), field(row, "v")]), decls).ok);
     assert.throws(() => checkOperation(expandOf("A", ["occurrence", field(row, "v"), field(row, "v")]), decls), Unimplemented);

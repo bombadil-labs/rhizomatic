@@ -635,7 +635,7 @@ function typeLevels(ty: Ty): number {
 // ---------------------------------------------------------------------------------------------
 // The one order
 
-function element(m: ValueWork, ty: Ty, a: P, b: P, budget?: RunBudget): number {
+function element(m: ValueWork, ty: Ty, a: P, b: P, budget?: Comparisons): number {
   ValueWork.comparison(m);
   return order(m, ty, a, b, budget);
 }
@@ -645,10 +645,12 @@ function sign(x: number | bigint): number {
 }
 
 /** -1, 0 or 1 for two payloads of one type. Records compare in name order, tuples by position. */
-function order(m: ValueWork, ty: Ty, a: P, b: P, budget?: RunBudget): number {
+function order(m: ValueWork, ty: Ty, a: P, b: P, budget?: Comparisons): number {
   if (budget !== undefined) {
     if (budget.components === 0) {
-      throw new ExecutionLimit(`an operation run exceeds ${MAX_OPERATION_COMPONENTS} component visits`);
+      throw new ExecutionLimit(budget.sets === true
+        ? `a Set construction exceeds ${MAX_SET_COMPONENTS} component visits`
+        : `an operation run exceeds ${MAX_OPERATION_COMPONENTS} component visits`);
     }
     budget.components--;
   }
@@ -2607,11 +2609,12 @@ export class ExpressionWork {
    * parameter type and each type supplied to `none`, per appearance: the nodes of the shared
    * allowance. */
   get declarationNodes() { return this.#declarationNodes; }
-  /** Expanded type nodes summed over record, tuple, `inject`, `none`, `some`, `extract` and `div`
-   * occurrences, including the Option wrapper where present. */
+  /** Expanded type nodes summed over record, tuple, `inject`, `none`, `some`, `extract`, `div`,
+   * `list` and `set` occurrences, including the Option, List or Set wrapper where present. */
   get inferredNodes() { return this.#inferredNodes; }
   /** Expanded type and payload nodes of each constructed result, summed: records, tuples,
-   * injected Targets, Some and None. This includes Options returned by division. */
+   * injected Targets, Some and None, Lists with every item and Sets with each distinct element.
+   * This includes Options returned by division. */
   get constructedNodes() { return this.#constructedNodes; }
   /** Pairs a join has formed, each counted as it is built, including in a run that then stops.
    * A join that stops at its size bound forms none. */
@@ -2701,6 +2704,9 @@ const X_ELAPSED = 22;
  * before the test runs (docs/alg2/3-30-matching.md, 3-35-source-pointers.md, 3-37-earlier-rows.md and
  * 3-38-correlate.md). */
 const X_RULE_SITE = 23;
+/** List and Set constructors (11 §2, docs/alg2/3-52-collection-items.md): items in written order. */
+const X_LIST = 24;
+const X_SET = 25;
 /** Site kinds of a correction rule, in the flat site order of a plan. */
 const MATCHING_SITE = 0;
 const POINTER_SITE = 1;
@@ -2738,8 +2744,6 @@ interface Node {
 
 const COMPARISONS = ["eq", "ne", "lt", "le", "gt", "ge"] as const;
 const DEFERRED = [
-  "list",
-  "set",
   "prefix",
   "occurrence",
 ] as const;
@@ -2796,8 +2800,12 @@ function isRowType(ty: Ty): boolean {
 }
 
 /**
- * Checks a row expression, including Target and Option forms and exact arithmetic (slices
- * 3.3, 3.4, 3.12 and 3.13). checkSummary uses this compiler for each reducer operand.
+ * Checks a row expression, including Target and Option forms, exact arithmetic and the List and Set
+ * constructors (slices 3.3, 3.4, 3.12, 3.13 and 3.52). checkSummary uses this compiler for each
+ * reducer operand. A constructor checks its arity, then T as `none` reads its type, then the items
+ * array, its length against the remaining occurrences before any entry is read, then each item left
+ * to right against T by full type equality, then the inferred List(T) or Set(T) against the 3.1
+ * limits, even with no items.
  * The current record type and the
  * declarations are checked first, in order, under one shared allowance of expanded type nodes
  * that each type supplied to `none` also draws on. Then the tree is checked depth first, left
@@ -3168,27 +3176,35 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
     }
     case "none": {
       arity(2);
-      // The supplied type shares the allowance of the row type and the declarations. A rule's
-      // resolution pass has already read, checked and charged it.
-      let input: unknown = syntax[1];
-      let of = CheckedTypeInput.of(input);
-      if (of === undefined && c.context !== undefined) {
-        // A program supplies the type item itself, read under the strict wire rules when reached.
-        input = c.context.type(input);
-        if (input === null) throw new Invalid();
-      }
-      if (of === undefined) {
-        const before = c.b.remaining;
-        of = checkType(c.b, input, 1);
-        ExpressionWork.declarationNodes(c.xm, before - c.b.remaining);
-      }
-      result = constructed(c, optionOf(of), [], X_NONE);
+      result = constructed(c, optionOf(suppliedType(c, syntax[1])), [], X_NONE);
       break;
     }
     case "some": {
       arity(2);
       const of = compile(c, syntax[1], level + 1);
       result = constructed(c, optionOf(of.ty), [of], X_SOME);
+      break;
+    }
+    case "list":
+    case "set": {
+      // docs/alg2/3-52-collection-items.md, items 1 and 2: arity, then T as `none` reads its type,
+      // then the items array. Room for its length comes before any entry is read. Each entry is
+      // checked against T by full type equality as soon as it is checked, so the first fault wins.
+      arity(3);
+      const of = suppliedType(c, syntax[1]);
+      const items: unknown = syntax[2];
+      if (!Array.isArray(items)) throw new Invalid();
+      const count: number = items.length;
+      c.requireOccurrences(count);
+      const kids: Node[] = [];
+      for (let i = 0; i < count; i += 1) {
+        const item = compile(c, items[i], level + 1);
+        if (!typeEqual(c.b.m, item.ty, of, c.visits)) throw new Invalid();
+        kids.push(item);
+      }
+      // The inferred collection type, its wrapper included, even with no items.
+      const list = tag === "list";
+      result = constructed(c, Object.freeze({ k: list ? LIST : SET, of }), kids, list ? X_LIST : X_SET);
       break;
     }
     case "case": {
@@ -3331,6 +3347,25 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
   return result;
 }
 
+/**
+ * The type supplied to `none`, `list` or `set`. It shares the allowance of the row type and the
+ * declarations. A rule's resolution pass has already read, checked and charged it.
+ */
+function suppliedType(c: Compile, supplied: unknown): Ty {
+  let input = supplied;
+  let of = CheckedTypeInput.of(input);
+  if (of !== undefined) return of;
+  if (c.context !== undefined) {
+    // A program supplies the type item itself, read under the strict wire rules when reached.
+    input = c.context.type(input);
+    if (input === null) throw new Invalid();
+  }
+  const before = c.b.remaining;
+  of = checkType(c.b, input, 1);
+  ExpressionWork.declarationNodes(c.xm, before - c.b.remaining);
+  return of;
+}
+
 /** A nonnegative safe integer tuple position. Text "0" and negative zero are not positions. */
 function isPosition(selector: unknown): selector is number {
   return typeof selector === "number" && Number.isSafeInteger(selector) && selector >= 0 && !Object.is(selector, -0);
@@ -3341,7 +3376,10 @@ function isPosition(selector: unknown): selector is number {
  * binding count before reading entries. A forged handle encountered during binding throws TypeError.
  * Check the current row and every binding against the whole declared type. A missing, extra, duplicate, malformed
  * or mistyped binding, or a missing or extra current row, gives invalid-binding before any
- * evaluation. Evaluation is left to right. `and`, `or` and `if` evaluate only what they need.
+ * evaluation. Evaluation is left to right. `and`, `or` and `if` evaluate only what they need. A List
+ * or Set constructor runs each reached item once, left to right, and a Set then merges the results
+ * (docs/alg2/3-52-collection-items.md, "Local costs") under one MAX_SET_COMPONENTS allowance shared by
+ * every Set of the call.
  * `add`, `sub`, `mul` and `div` evaluate both operands, left then right, a zero included, under one
  * fresh allowance of MAX_ARITHMETIC_UNITS for this call shared by all four tags, and no step or
  * component allowance.
@@ -3376,7 +3414,10 @@ function runProgramExpression(
   const params = placeBindings(vm, meter, decls, supplied, undefined, sparse ? [root] : undefined);
   if (params === undefined) return refused;
   // A standalone expression has no step or component allowance, only its own arithmetic allowance.
-  const env: Env = { row: current?.payload, params, locals: [], xm: meter, budget: undefined, arithmetic: freshArithmetic(program) };
+  const env: Env = {
+    row: current?.payload, params, locals: [], xm: meter, budget: undefined, arithmetic: freshArithmetic(program),
+    sets: { components: MAX_SET_COMPONENTS, sets: true },
+  };
   return { ok: true, value: construct(root.ty, evaluate(env, root)) };
 }
 
@@ -3583,10 +3624,24 @@ function freshArithmetic(program?: ProgramOccurrences): ArithmeticBudget {
   return { program, units: MAX_ARITHMETIC_UNITS };
 }
 
-/** Shared by every row and comparison of one operation. Meters only accumulate work. */
-interface RunBudget extends ArithmeticBudget {
-  steps: number;
+/** The remaining comparison components of one allowance. `sets` marks the allowance that Set
+ * construction alone draws on where no other comparison allowance exists. */
+interface Comparisons {
   components: number;
+  readonly sets?: true;
+}
+
+/**
+ * Comparison components for the Set constructors of one root expression evaluation, inclusive
+ * (docs/alg2/3-52-collection-items.md, "Local costs"), where no operation or rule allowance exists:
+ * one runExpression call or the evaluation of one value argument at a call site. Every Set
+ * constructor of that evaluation shares it. Nothing else draws on it.
+ */
+export const MAX_SET_COMPONENTS = 1_048_576;
+
+/** Shared by every row and comparison of one operation. Meters only accumulate work. */
+interface RunBudget extends ArithmeticBudget, Comparisons {
+  steps: number;
   /** The result size ceiling of an expand, join or summarize: see nodeCeiling. */
   readonly ceiling: number;
 }
@@ -3606,6 +3661,10 @@ interface Env {
   readonly arithmetic: ArithmeticBudget;
   /** In a test of a correction rule, whether each of its sites has a witness. */
   readonly matches?: readonly boolean[];
+  /** Without an operation or rule budget: the Set allowance of this root evaluation. */
+  readonly sets?: Comparisons;
+  /** Only while inspecting items (docs/alg2/3-52-collection-items.md): each reached constructor's links. */
+  readonly trace?: Map<Node, Traced>;
 }
 
 /** Count a new wrapper's type and payload nodes before it exists. Its operand's count is known. */
@@ -3757,9 +3816,143 @@ function evaluate(env: Env, n: Node): P {
     case X_RULE_SITE:
       // One leaf. Its predicate already ran on every entry of its input before this test.
       return env.matches![n.at]!;
+    case X_LIST: {
+      // Each item once, left to right. Its payload counts at once, every copy included, and an
+      // excess stops before the next item runs.
+      const of = (n.ty as { of: Ty }).of;
+      let total = n.size + 1;
+      const out: P[] = [];
+      for (const kid of n.kids) {
+        const p = evaluate(env, kid);
+        total += payloadNodes(of, p);
+        if (total > MAX_NODES) throw new ExecutionLimit(`a constructed value exceeds ${MAX_NODES} expanded nodes`);
+        out.push(p);
+      }
+      ExpressionWork.constructed(env.xm, total);
+      const payload = Object.freeze(out);
+      payloadCounts.set(payload, total - n.size);
+      if (env.trace !== undefined) env.trace.set(n, listLinks(payload, out.length));
+      return payload;
+    }
+    case X_SET: {
+      // Each item once, left to right, then one merge of the results with equal heads combined.
+      // Only distinct elements count toward the result.
+      const of = (n.ty as { of: Ty }).of;
+      const items: P[] = [];
+      for (const kid of n.kids) items.push(evaluate(env, kid));
+      const merged = mergeItems(ExpressionWork.valueMeter(env.xm), of, items, (env.budget ?? env.sets)!);
+      let total = n.size + 1;
+      for (const e of merged.elements) {
+        total += payloadNodes(of, e);
+        if (total > MAX_NODES) throw new ExecutionLimit(`a constructed value exceeds ${MAX_NODES} expanded nodes`);
+      }
+      ExpressionWork.constructed(env.xm, total);
+      const payload = Object.freeze(merged.elements);
+      payloadCounts.set(payload, total - n.size);
+      if (env.trace !== undefined) env.trace.set(n, setLinks(payload, merged));
+      return payload;
+    }
     default:
       throw new Error("unreachable expression code");
   }
+}
+
+/** One group of equal Set items during a merge: its element and a chain of item positions. */
+interface ItemGroup {
+  readonly p: P;
+  readonly head: number;
+  tail: number;
+}
+
+/** A merged Set: distinct elements in order, and the item positions of each as a chain. */
+interface MergedItems {
+  readonly elements: P[];
+  readonly groups: readonly ItemGroup[];
+  /** The next item position in a chain, or -1. */
+  readonly next: Int32Array;
+}
+
+/**
+ * docs/alg2/3-52-collection-items.md, "Local costs": a top-down merge of contiguous halves of
+ * sizes ⌊n/2⌋ and ⌈n/2⌉. Equal heads combine in the merge, the left group's positions before the
+ * right's, so every group keeps its item positions in written order. Each comparison advances at
+ * least one head, so for n > 0 and h = ⌈log₂ n⌉ there are at most n×h − 2ʰ + 1 comparisons, and
+ * none for zero or one item. No separate equality pass. Chains join in constant work.
+ */
+function mergeItems(m: ValueWork, of: Ty, items: readonly P[], budget: Comparisons): MergedItems {
+  const next = new Int32Array(items.length).fill(-1);
+  const merge = (lo: number, hi: number): ItemGroup[] => {
+    if (hi - lo === 0) return [];
+    if (hi - lo === 1) return [{ p: items[lo]!, head: lo, tail: lo }];
+    const mid = lo + Math.floor((hi - lo) / 2);
+    const left = merge(lo, mid);
+    const right = merge(mid, hi);
+    const out: ItemGroup[] = [];
+    let i = 0;
+    let j = 0;
+    while (i < left.length && j < right.length) {
+      const x = left[i]!;
+      const y = right[j]!;
+      const c = element(m, of, x.p, y.p, budget);
+      if (c < 0) {
+        out.push(x);
+        i += 1;
+      } else if (c > 0) {
+        out.push(y);
+        j += 1;
+      } else {
+        next[x.tail] = y.head;
+        x.tail = y.tail;
+        out.push(x);
+        i += 1;
+        j += 1;
+      }
+    }
+    while (i < left.length) out.push(left[i++]!);
+    while (j < right.length) out.push(right[j++]!);
+    return out;
+  };
+  const groups = merge(0, items.length);
+  return { elements: groups.map((g) => g.p), groups, next };
+}
+
+/** The local links of one reached constructor (docs/alg2/3-52-collection-items.md, "Follow the
+ * item"): its payload, the result element of each written item and, for each element, its item
+ * positions in ascending order, flattened with n + 1 starts. */
+interface Traced {
+  readonly payload: readonly P[];
+  readonly elementOf: Int32Array;
+  readonly starts: Int32Array;
+  readonly positions: Int32Array;
+}
+
+function listLinks(payload: readonly P[], n: number): Traced {
+  const elementOf = new Int32Array(n);
+  const starts = new Int32Array(n + 1);
+  const positions = new Int32Array(n);
+  for (let i = 0; i < n; i += 1) {
+    elementOf[i] = i;
+    starts[i + 1] = i + 1;
+    positions[i] = i;
+  }
+  return { payload, elementOf, starts, positions };
+}
+
+function setLinks(payload: readonly P[], merged: MergedItems): Traced {
+  const n = merged.next.length;
+  const elementOf = new Int32Array(n);
+  const starts = new Int32Array(merged.groups.length + 1);
+  const positions = new Int32Array(n);
+  let k = 0;
+  for (let e = 0; e < merged.groups.length; e += 1) {
+    starts[e] = k;
+    for (let i = merged.groups[e]!.head; i >= 0; i = merged.next[i]!) {
+      elementOf[i] = e;
+      positions[k++] = i;
+    }
+  }
+  starts[merged.groups.length] = k;
+  return { payload, elementOf, starts, positions };
 }
 
 /**
@@ -4427,6 +4620,7 @@ function relationOperand(b: Build, xm: ExpressionWork, decls: Declarations, oper
 
 const operationRun = Symbol("operation run");
 let makeRun: (ran: Ran) => OperationRun;
+let openRun: (value: unknown) => Ran;
 interface Ran {
   readonly op: Op;
   readonly operation: CheckedOperation;
@@ -4477,6 +4671,13 @@ export class OperationRun {
   }
   static {
     makeRun = (ran) => new OperationRun(operationRun, ran);
+    // A brand check reads no caller-defined property, and a Proxy never carries the brand.
+    openRun = (value) => {
+      if (typeof value !== "object" || value === null || !(#ran in value)) {
+        throw new TypeError("expected an OperationRun from runOperation");
+      }
+      return (value as OperationRun).#ran;
+    };
   }
   get operation(): CheckedOperation { return this.#ran.operation; }
   get kind(): OperationKind { return this.#ran.op.kind; }
@@ -4612,6 +4813,163 @@ export class OperationRun {
     return this.#ran;
   }
 }
+// ---------------------------------------------------------------------------------------------
+// Follow the item: docs/alg2/3-52-collection-items.md, "Follow the item".
+//
+// inspectItems takes one successful project or expand run, landed in a program or a Basis
+// calculation or run alone, and one input position. It derives the local links of every List and
+// Set constructor that the run's checked expression reached on that input: one bounded evaluation
+// of that input alone, under fresh step, component and arithmetic allowances and the caller's meter
+// or a fresh one, with the run's own bound arguments. It reads no table, store, original syntax or
+// other input, and never reruns the relation or a program. A constructor in an unchosen arm stays
+// listed but unreached; an evaluated empty one is reached with no elements. Each site is named by
+// its array path from the expression root (11 §2), so equal siblings and nested sites stay apart,
+// and its jth item sits at [...path, 2, j]. Positions are zero-based. A List links each item to its
+// own position. A Set links each written item to its result element, and each element to its item
+// positions in ascending order. Once prepared, each accessor works in constant time plus what it
+// returns, in fresh arrays and Values.
+
+/** One constructor site of the checked expression, in preorder. */
+export interface ItemSiteFields {
+  /** The array path from the expression root, a fresh array. */
+  readonly path: number[];
+  readonly kind: "list" | "set";
+  /** Written items. */
+  readonly items: number;
+  /** Whether the inspected evaluation ran this constructor. */
+  readonly reached: boolean;
+  /** Result elements, or null when unreached. A List has one per item. */
+  readonly elements: number | null;
+}
+
+/** One step of a site's path: the steps from its parent's node, and that parent. */
+interface PathStep {
+  readonly up: PathStep | null;
+  readonly steps: readonly number[];
+}
+interface ItemSite {
+  readonly node: Node;
+  readonly at: PathStep;
+  readonly traced: Traced | undefined;
+}
+interface Inspected {
+  readonly kind: "project" | "expand";
+  readonly position: number;
+  readonly sites: readonly ItemSite[];
+}
+
+const itemInspection = Symbol("item inspection");
+let makeInspection: (state: Inspected) => ItemInspection;
+
+/** The local item links of one project or expand input position. Sealed and immutable. */
+export class ItemInspection {
+  readonly #state: Inspected;
+  private constructor(token: typeof itemInspection, state: Inspected) {
+    if (token !== itemInspection) throw new TypeError("use inspectItems to construct an ItemInspection");
+    this.#state = state;
+    Object.freeze(this);
+  }
+  static {
+    makeInspection = (state) => new ItemInspection(itemInspection, state);
+  }
+  /** The kind of the inspected run. */
+  get operation(): "project" | "expand" { return this.#state.kind; }
+  /** The inspected input position. */
+  get position(): number { return this.#state.position; }
+  /** Constructor sites of the checked expression, reached or not. */
+  get count(): number { return this.#state.sites.length; }
+  site(i: number): ItemSiteFields {
+    const s = at(this.#state.sites, i);
+    const path: number[] = [];
+    for (let p: PathStep | null = s.at; p !== null; p = p.up) for (let k = p.steps.length - 1; k >= 0; k -= 1) path.push(p.steps[k]!);
+    path.reverse();
+    return {
+      path, kind: s.node.op === X_LIST ? "list" : "set", items: s.node.kids.length, reached: s.traced !== undefined,
+      elements: s.traced === undefined ? null : s.traced.payload.length,
+    };
+  }
+  /** The collection a reached site constructed, or null when unreached. */
+  collection(i: number): Value | null {
+    const s = at(this.#state.sites, i);
+    return s.traced === undefined ? null : construct(s.node.ty, s.traced.payload);
+  }
+  /** The result element position of one written item of a reached site. */
+  element(i: number, item: number): number {
+    return this.#traced(i).elementOf[position(item, this.#traced(i).elementOf.length)]!;
+  }
+  /** The result element position of each written item in written order, a fresh array. */
+  elements(i: number): number[] {
+    return Array.from(this.#traced(i).elementOf);
+  }
+  /** The ascending written item positions of one result element of a reached site, a fresh array. */
+  items(i: number, element: number): number[] {
+    const t = this.#traced(i);
+    const e = position(element, t.payload.length);
+    return Array.from(t.positions.subarray(t.starts[e]!, t.starts[e + 1]!));
+  }
+  #traced(i: number): Traced {
+    const t = at(this.#state.sites, i).traced;
+    if (t === undefined) throw new RangeError("that constructor was not reached");
+    return t;
+  }
+}
+
+function position(x: unknown, length: number): number {
+  if (!isPosition(x) || x >= length) throw new RangeError("no item or element at that position");
+  return x;
+}
+
+/** The array steps from a node to each of its operands (11 §2), in operand order. */
+function operandSteps(n: Node): readonly (readonly number[])[] {
+  const k = n.kids.length;
+  switch (n.op) {
+    case X_RECORD:
+      return n.kids.map((_, i) => (n.ty.k === RECORD ? [1, i, 1] : [1, i]));
+    case X_LIST:
+    case X_SET:
+      return n.kids.map((_, j) => [2, j]);
+    case X_INJECT:
+    case X_IS:
+    case X_EXTRACT:
+      return [[2]];
+    case X_CASE:
+      return [[1], [2], [4]];
+    default:
+      // field, not and some take [1]; comparisons, member, and, or, arithmetic and elapsed [1], [2];
+      // if [1], [2], [3]. Leaves have none.
+      return Array.from({ length: k }, (_, i) => [i + 1]);
+  }
+}
+
+/**
+ * The item links of one input position of a project or expand run (see above). A forged or
+ * proxied run, another operation kind or a meter that is not an ExpressionWork throws TypeError;
+ * a position outside the run's input throws RangeError. A local limit throws ExecutionLimit.
+ */
+export function inspectItems(run: OperationRun, input: number, meter: ExpressionWork = new ExpressionWork()): ItemInspection {
+  const r = openRun(run);
+  const op = r.op;
+  if (op.kind !== "project" && op.kind !== "expand") throw new TypeError("item inspection needs a project or expand run");
+  if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
+  const row = at(r.input, input);
+  // The run's own bound arguments. A sparse calculation leaves a parameter its item never reads
+  // unbound, and evaluation never reads that hole.
+  const params: P[] = new Array(op.decls.names.length);
+  for (let i = 0; i < params.length; i += 1) params[i] = Object.hasOwn(r.values, i) ? open(r.values[i]).payload : NONE;
+  const budget = freshBudget();
+  const trace = new Map<Node, Traced>();
+  evaluate({ row, params, locals: [], xm: meter, budget, arithmetic: budget, trace }, op.root);
+  const sites: ItemSite[] = [];
+  const stack: { node: Node; at: PathStep }[] = [{ node: op.root, at: { up: null, steps: [] } }];
+  while (stack.length > 0) {
+    const { node, at: step } = stack.pop()!;
+    if (node.op === X_LIST || node.op === X_SET) sites.push(Object.freeze({ node, at: step, traced: trace.get(node) }));
+    const steps = operandSteps(node);
+    for (let i = node.kids.length - 1; i >= 0; i -= 1) stack.push({ node: node.kids[i]!, at: { up: step, steps: steps[i]! } });
+  }
+  return makeInspection(Object.freeze({ kind: op.kind, position: input, sites: Object.freeze(sites) }));
+}
+
 /** Resolve a checked singleton group to its original right position, or a miss to null. */
 function attachedRight(index: Keyed, group: number): number | null {
   return group < 0 ? null : index.sorted[index.starts[group]!]!;
@@ -7989,17 +8347,23 @@ function resolve(r: Resolve, syntax: unknown, level: number, mode: number): Snap
     }
     case "none": {
       arity(2);
-      // The supplied type shares the allowance of the declarations. Typing reads the checked copy.
-      // A program supplies the type item itself, read under the strict wire rules once, here.
-      let input: unknown = syntax[1];
-      if (r.context !== undefined) {
-        input = r.context.type(input);
-        if (input === null) throw new Invalid();
-      }
-      const before = r.b.remaining;
-      const of = checkType(r.b, input, 1);
-      ExpressionWork.declarationNodes(r.xm, before - r.b.remaining);
-      out = [tag, new CheckedTypeInput(of)];
+      out = [tag, resolvedType(r, syntax[1])];
+      break;
+    }
+    case "list":
+    case "set": {
+      // docs/alg2/3-52-collection-items.md, item 2: T is read here once, as for `none`, then the
+      // items array, with room for its length before any entry is read. Each item keeps this
+      // pass's mode, so a direct endpoint selection inside an item, chosen or not, is collected.
+      arity(3);
+      const of = resolvedType(r, syntax[1]);
+      const items: unknown = syntax[2];
+      if (!Array.isArray(items)) throw new Invalid();
+      const count: number = items.length;
+      r.requireOccurrences(count);
+      const copy: Snap[] = [];
+      for (let i = 0; i < count; i += 1) copy.push(next(items[i]));
+      out = [tag, of, Object.freeze(copy)];
       break;
     }
     case "case": {
@@ -8074,6 +8438,23 @@ function resolve(r: Resolve, syntax: unknown, level: number, mode: number): Snap
   }
   r.path.delete(syntax);
   return Object.freeze(out);
+}
+
+/**
+ * The type supplied to `none`, `list` or `set` in a rule, read and checked once by the resolution
+ * pass. It shares the allowance of the declarations. Typing reads the checked copy. A program
+ * supplies the type item itself, read under the strict wire rules once, here.
+ */
+function resolvedType(r: Resolve, supplied: unknown): CheckedTypeInput {
+  let input = supplied;
+  if (r.context !== undefined) {
+    input = r.context.type(input);
+    if (input === null) throw new Invalid();
+  }
+  const before = r.b.remaining;
+  const of = checkType(r.b, input, 1);
+  ExpressionWork.declarationNodes(r.xm, before - r.b.remaining);
+  return new CheckedTypeInput(of);
 }
 
 /** The resolved pair of a checked rule: its exact record type and the selected endpoint names in
