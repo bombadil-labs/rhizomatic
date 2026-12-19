@@ -8600,3 +8600,48 @@ key domain and the shape of a witness.
   as shared vectors before the Rust export. They cover
   an earlier correction port, two selected ports of one
   call, two calls with different grants and a restricted slot.
+
+### 3.48 landed · [PR #360](https://github.com/bombadil-labs/rhizomatic/pull/360)
+
+- Opus 5.5 built `c3e33711` on `43821375`. Every exists
+  appearance has its own operand link after seeds and roles.
+  It takes the actual relation of this instance. The site
+  indexes it once and tests every member of each equal group.
+  A grant on b listing J and a grant on a listing K cannot
+  jointly authorize b under K.
+- Astra found that the direct resolver could return a scalar,
+  a list or a Set of scalars to a rule with constant keys
+  and predicate. The program path already excluded these.
+  `10c47735` checks the type at the helper too. All 128
+  [Permit cases](../../vectors/alg2/replay.md#21-how-many-ways-can-the-same-answer-arise)
+  now calculate from the transported Basis and verify offline.
+  The archive body miss is entry 0 with proofs 1 and 9.
+  The seven occurrences and ten links of discovery §19
+  check both ways under both slot orders.
+- The four private controls above also calculate and replay.
+  Two children share 88 rule steps but keep separate indexes.
+  At 87 the second stops. Full Permit spends 19 comparison
+  components. Astra ran the 32 named faults and three more
+  on the revision. Each named test passed alone and failed
+  alone on the mutation. A Set-valued parameter was necessary
+  to distinguish type equality from a relation declaration.
+- A fresh Opus 5.5 reviewer from the builder’s model family
+  recommended merge on `10c47735`. Astra repeated the two
+  apparent survivors. Sharing a calculation index across
+  children fails the later-instance test in grants-limits.
+  Omitting the resolver guard fails the direct test in
+  grants-forms. No revision was needed. The reviewer reported
+  overlap between a mutation run and the end of one suite.
+  Finish each heavy run before starting the next.
+- Typecheck and all 5,184 tests passed on Node 24.0.0
+  and 24.14.0. The 101 claim outputs matched the base
+  byte for byte. [Hosted TypeScript](https://github.com/bombadil-labs/rhizomatic/actions/runs/50437985271)
+  passed. The squash `b7340e57` has the reviewed tree
+  `85bab9ac`. Fourteen private TypeScript files changed.
+
+**Next.** A pointer and a grant may each pass a separate
+test while no combination passes. Keep both positions and
+every copy of the pointer. Test the same read with different
+targets, and the same program with different grant arguments.
+Keep explicit ordering, the remaining program forms and probes
+ahead of exact export and the offline policy fork.

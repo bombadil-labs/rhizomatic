@@ -1,6 +1,6 @@
 # 3.48 · Which grant lets the withdrawal act?
 
-**Agreed** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #360](https://github.com/bombadil-labs/rhizomatic/pull/360) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5.
 
 Why do grants 1 and 4 together fail to authorize n?
