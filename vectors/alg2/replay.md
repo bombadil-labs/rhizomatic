@@ -1533,3 +1533,212 @@ level alone.
 | candidates | `5b48a0d063abef1d387c3fc7bb527ce2b3f8799c380c55cb836c7b560d8cd3a6` | `52839983dcba9ca1ab0efb4bf91458a00d34049bbb7324fa5b2f0daea0eb952b` |
 | basis | `7207be4160a3ef8ffd0283481d32497a5715540ceb82fd2b7c88c958e3dc09b2` | `56420e484096b8f08a3e7c6a771bfb0ae6dd08a838f0b44f9e2e6099326bc882` |
 | replay | `ebf33085759d54549ccccac985ff0b303a8696ebb043e25dab9b76b3ffe7ee3c` | `f97b8a3fa00be754664286a37f64b1483db9b2d1bbc2318d150fdb691010444b` |
+
+## 24. Which ship came first?
+
+The [two tools](two-tools.md) give the reader two reasons to say
+ship and one to say block. Begin with the rows already eligible.
+Which mapping wins? Can withdrawing the winner leave the answer
+unchanged? In §25 the reader has to establish eligibility too.
+
+### Prefer on supplied offers
+
+[Prefer](prefer.cbor) occupies 989 octets, pin
+`f5c7d3f6f924a1d88d4dcab3b05c96dd7eec996dda2abb919bebdbe2323be81f`.
+Use the three parameters in order below. Use the Refs, Entity
+spellings and test keys of [two tools §1](two-tools.md#1-who-published-what).
+
+- requests is a relation of {key T}, where T is the record
+  {destination Entity, root Entity}. Write t for (release,R).
+- offers is a relation of {key T, mapping Ref, source Ref,
+  value Text, writer Key}. Take this table in typed order.
+  The mask selects a subset. Bit 0 is the low bit.
+- preferred is a Key value. K is Engineering, L is Support
+  and J matches neither writer.
+
+| Bit | key | mapping | source | value | writer |
+|---|---|---|---|---|---|
+| 0 | t | m | e | ship | K |
+| 1 | t | n | s | block | L |
+| 2 | t | p | e | ship | K |
+
+Instruction 0, board, summarizes offers on row.key for
+requests. Let O compare `eq(row.writer, param preferred)`
+descending, then row.value ascending. Use precisely these
+reducers in declaration order.
+
+| Field | Reducer |
+|---|---|
+| winner | first(O) |
+| verdicts | list(row.value, O) |
+| mappings | list(row.mapping, empty order) |
+| values | collect(row.value) |
+| count | count |
+
+Instruction 1, choice, projects board to {key T, verdict
+Option(Text)}. On None emit None. On Some bind pick to the
+winning row and emit Some(pick.value). Select choice as the
+answer, designate board and eligible (offers) as candidates,
+in that declaration order. Use direct pins, history, batch
+false, empty context, all grants and Replay unless varied.
+No slots, calls, publications or store inputs. Every Basis
+has all three arguments, even when the order never runs.
+
+For requests = {t}, mask 7 and preferred K, the two ship
+positions come from offers 0 and 2 in that order. The final
+tie compares the whole row ascending. Winner is Some of row
+0, including m. Block comes last from 1. Mappings is [m,n,p].
+Values is {block,ship}, with producers [1] and [0,2].
+Count is 3. The choice is Some(ship). Remove m (mask 6).
+Now p wins, at input position 1. Choice stays fixed and
+the verdicts list loses one ship. With mask 7, preferring L
+puts n first. So does preferring J, by the second term.
+Both give positions [1,0,2] and identical Candidates.
+Their Bases differ. With no offers the requested row still
+exists, with None, two empty lists, an empty set and zero.
+
+| Item at t, mask 7, preferred K | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 115 | `1d3a8dd0fc627cebf9d6405a725c789593a35c9d9982c1f4e44f7ad15e86b249` |
+| Candidates | 995 | `85ae04275f2762d3448f14a54582d0f349230e2d151c53de8ee9526a41c59d75` |
+| Invocation | 600 | `a648d9eb41be5cefc92840b024c10f48ecba02012447686a9e24c1708333f39f` |
+| Evaluation | 76 | `1717cf0eefb01c2619e075be09444b3ffaeb6ec28f874d5d7a36e57b02e497a5` |
+| Basis | 1543 | `1da11422443117cb32a455d3291f60329a452a661c459dae8e2f97bc68ded884` |
+| Replay | 98 | `05e2f436eb881bbac5b5026a24b69dde611584099e42f98826f47698f89b903e` |
+
+Keep those inputs. Vary only the requested level. The same
+Basis underlies every check.
+
+| Level | Invocation digest | Replay digest |
+|---|---|---|
+| answer | `f03f327c3886ebff46e74ac10b125507cfe0d0d55d586680505a1f44590da47e` | `becdeb688028f77fc7b3efba0121cb804837748584c9556c8476741aff98308c` |
+| candidates | `aa6f928d49bda5e6af5c96e372a58be5e481846847897c343f233ac985037157` | `087841e97a48b1d8493349c51d779b329f90dc3b4c2d12f61a8af5f21b3cb277` |
+| basis | `149d6df7c214f9d91fb06847510787a9ea38c771d7ec8aceba10478c3fc5ed02` | `62be8f3e1f46069bf693f372e80950ed332db93169979f4f2078c0701b251ec6` |
+| replay | `a648d9eb41be5cefc92840b024c10f48ecba02012447686a9e24c1708333f39f` | `05e2f436eb881bbac5b5026a24b69dde611584099e42f98826f47698f89b903e` |
+
+### All 72 reports
+
+Visit the empty request set, {t}, then {t,(z,R)} where z
+has the single Entity octet 7a. Inside each visit masks
+0 through 7. Inside each mask visit K, L, J. Use Replay.
+With two requests and a nonempty group at t, the empty
+z group sorts first in board because count precedes key.
+Choice still sorts t first. Concatenate each column of
+complete items in run order, without separators.
+
+| Item | Distinct | Octets | SHA-256 |
+|---|---:|---:|---|
+| Answer | 7 | 8004 | `d5ff9b40f97750b09691e22ec17bf19721420d570fb0428444fe46c535bceb90` |
+| Candidates | 30 | 48648 | `c1ed83006246c9707045aa1710532a7908406f379ceb6bfe4e26358dfe304a3c` |
+| Invocation | 72 | 30168 | `5eb0f05d0c520d799b719a2364392f33045b86bd06d4cb4d7aaf2b0a3f30e104` |
+| Evaluation | 72 | 5472 | `a74de7d814137213a0f13b8f46a3902616f45993c68c153a8d8728c38a46a553` |
+| Basis | 72 | 75072 | `d9a9c74c7ef95e8e3c1097ab0d0c9acd0577b59e4d4745e1c4c6944aed6be34b` |
+| Replay | 72 | 7056 | `ffffa7beda92bdee02881336347effbc9f3d66ce8b2d9218c4b3a4e91cff967c` |
+
+For a separate check write the number of board rows, then
+for each in result order write the request position, length
+of verdicts and the producing offers position of each verdict
+in list order. Use one unsigned octet per number, zero-based
+positions in the actual sets after filtering. For the last
+run this gives `02 01 00 00 03 01 00 02`. Across all runs
+there are 72 board rows, 42 winners and 72 verdict positions.
+Concatenation gives 288 octets at
+`4ff9e76b0c9c5aaea891111ae675fefc77764c7c1af207c67264a3b94e21508e`.
+
+### Follow both copies
+
+Use a separate program with the same board instruction.
+Request both keys, use K and take all three offers at t.
+Add three more offers changing only the key to (z,R).
+Project board to the single field verdicts, then expand
+that field. Two board rows project to one row. The list
+has three positions. In position order their offers
+producers are [0,3], [2,5] and [1,4]. Each pair includes
+one producer from each copy. The first ship position
+receives nothing from the second ship position. Opening
+the same list from a supplied relation alone gives the
+three positions with no links back to offers.
+
+### Which orders are valid?
+
+Edit Prefer one way at a time and repin. These edits all
+give `invalid-program` at `instructions[0]` before binding,
+even with no requests or offers. An unused copy named spare
+after choice with the same fault gives `instructions[2]`.
+
+| Edit | Fault |
+|---|---|
+| Drop O from winner or verdicts | Missing order operand |
+| Give winner a value term before O | Extra operand |
+| Replace O by the Text asc | Order must be an array |
+| Remove the direction from one pair, or add a third item | Wrong pair length |
+| Replace desc by DESC, empty Text or true | Bad direction |
+| Use row.count or row.winner as a term | No such field on offers |
+| Use param offers in the last term | Relation in value position |
+| Compare writer with literal Text K | Unequal types for eq |
+| Use local pick as a term | No enclosing binder |
+| Wrap a term E in case(some(E), E, choice, local choice) | Collision with a later instruction |
+| Use row.verdict as the list value | No such field on offers |
+| Call mappings winner, or rename verdicts to key | Repeated or reserved name |
+
+As positive controls use an empty order on winner, repeat
+the same order pair twice or order by the whole row. With
+all three offers, the empty order chooses m even for L.
+Prefix O with a constant Bool. This changes the pin and
+leaves every group, position and output unchanged.
+
+## 25. Whose verdict counts after checking the author?
+
+[Choose](choose.cbor) makes the Engineering-first choice in
+[pressure test 1](../../spec/alg2/pressure-tests.md#1-can-a-stranger-connect-two-tools-without-teaching-them-each-others-vocabulary).
+It occupies 6,977 octets, pin
+`d271f20483e32ed372a765156684c14e3fc9f7a8995e8139c3ba8b39606ff757`.
+Keep [Connect](two-tools.md) through instruction 38 with its
+parameters and slots. Append preferred as in §24. Replace
+instruction 39 and the outputs. Use §24’s selections,
+history, batch flag, direct pin, empty context and permissions.
+
+| Instruction | What to check |
+|---|---|
+| 39 sources | Project distinct source Refs from kept |
+| 40 bodies, 41 marks | Read body then proof in tools for those Refs |
+| 42 signed | Match headers to proofs on (Ref, author) against (Ref, signer), present |
+| 43 paired | Join kept to signed on source Ref |
+| 44 offers | Project to §24’s offer row with the author as writer |
+| 45 board, 46 choice | Use wanted from 0 and offers from 44 as §24’s two relations |
+
+For each row below take the holdings, complete answers and
+proofs of two tools §§1–3. Use the variant of 09 in §2 as
+the last row. Each key at 40 and 41 goes to both E and S,
+including the component that holds no such body. The totals
+include earlier instructions. Entries count distinct requests.
+With the given roster there are two authentications per entry.
+
+| C | E revision | Refs at 40 and 41 | Uses | Entries | §24 mask | Winner for K |
+|---|---|---|---:|---:|---:|---|
+| 01 | 01 | e,s | 29 | 29 | 3 | m |
+| 02 | 01 | e | 25 | 23 | 1 | m |
+| 03 | 01 | empty | 19 | 15 | 0 | None |
+| 05 | 01 | e,s | 33 | 33 | 7 | m |
+| 09 | 02 | s | 35 | 35 | 2 | n |
+| 09 | 03 | e,s | 37 | 33 | 2 | n |
+
+With requests = {t}, each mask gives exactly §24’s Answer
+and Candidates at the same preference. In 05 the contributors
+of Connect are m,p,n by filing position then mapping.
+In Choose the offers are m,n,p by Ref within t. Both m and p
+still trace to e and its one author. At 09 with E revision 03 the correction
+no longer suppresses e. Its completed empty proof answer
+also leaves it without a matching author proof at 42.
+The body and proof questions at e reuse four earlier entries.
+
+At 01 with preferred K withhold the incoming negates answer
+for n in C. Require incomplete at `instructions[11]`. Restore
+it and withhold just S’s completed proof miss for e. Require
+incomplete at `instructions[41]`. In both cases the original
+report fails verification with that delivery withheld.
+
+In a separate edit to 01 give E revision 04. Replace e’s
+author proof by L’s valid co-signature of e. Keep the other
+holdings, including L’s author proof of s. Neither proof
+authorizes e. Only n remains. This report can be reproduced.

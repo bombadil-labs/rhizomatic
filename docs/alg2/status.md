@@ -8691,7 +8691,7 @@ of explicit ordering and the remaining Unit 3 work.
   an index across calls initially escaped one restricted
   example. Removing either of two nested-form checks left
   the other in place. Astra strengthened the controls at
-  `15ed4254`. A different grant leaves standing alone but
+  `15ed4254`. Changing a grant preserves standing but
   changes four hits to two. A deferred expression inside
   an invalid nested form exposes skipping the syntax check.
   The later typing check is redundant. Separate probes
@@ -8718,3 +8718,29 @@ of explicit ordering and the remaining Unit 3 work.
   Fit and cross each repeated cost on both paths.
   [Unit 3](../../ALG2.md#unit-3) now lists the remaining
   program forms. Ordered choices come next.
+
+## 3.50 · Which ship came first? · proposed
+
+- The [roadmap inventory](../../ALG2.md#unit-3) at `b9889dbb`
+  compares chapter 11 with the program checker and shared
+  expressions. Start with ordered choices. The two tools
+  already give a case where one mapping can replace another
+  as winner while the verdict stays fixed. This needs the
+  position links on both paths. Keep numeric reducers in
+  programs and collection constructors for later work.
+- Astra used a separate Python encoder and ordering model
+  for [Prefer and Choose](../../vectors/alg2/replay.md#24-which-ship-came-first).
+  Prefer fixes the six items and the producer stream over
+  72 runs. Choose reuses Connect through 38 and checks tool
+  authors before ordering. No change to the shared claims.
+- In a private export of `b9889dbb`, the invocation,
+  evaluation, Basis and Replay readers accepted all 72
+  generated reports on Node 24.0.0 and 24.14.0. Both
+  result projections matched byte for byte. Both programs
+  still stop at first. For a separate control Astra removed
+  the ordered fields and final projection, retaining count
+  and collect. On Node 24.14.0 all six signed inputs and
+  the co-signature edit gave the expected eligible rows.
+  Withholding the two answers in turn gave incomplete at
+  11 and 41. The ordered runs and their offline verification
+  remain to be built.
