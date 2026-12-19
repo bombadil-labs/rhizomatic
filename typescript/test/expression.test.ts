@@ -396,7 +396,7 @@ describe("forms", () => {
     assert.deepEqual(shown(run(checked(field(rec(["0", lit(TRUE)]), "0"), undefined, []), undefined, [])), B(true));
   });
 
-  test("no access through Option or Target; Bytes and Occurrence components stay Unimplemented; External gives Text (3.56)", () => {
+  test("no access through Option or Target; Bytes components stay Unimplemented; External gives Text (3.56); Occurrence gives ref and position (3.57)", () => {
     invalidProgram(field(lit(make(option(record(["a", bool])), some([["a", B(true)]]))), "a"), undefined, []);
     invalidProgram(field(lit(make(target, T("x"))), "value"), undefined, []);
     invalidProgram(field(lit(make(text, T("x"))), "value"), undefined, []);
@@ -412,9 +412,12 @@ describe("forms", () => {
       assert.deepEqual(shown(run(checked(field(lit(ext), name), undefined, []), undefined, [])), T(want), name);
     }
     for (const bad of ["Version", "media", "position", "", 2]) invalidProgram(field(lit(ext), bad), undefined, [], String(bad));
+    // Superseded stop (docs/alg2/3-57-occurrences.md, item 3): ref gives the Ref and position the
+    // exact Number; the host spelling address and other spellings stay invalid.
     const occ = make({ kind: "occurrence" }, { kind: "occurrence", address: new Uint8Array(32), position: 0n });
-    assert.throws(() => check(field(lit(occ), "position"), undefined, []), Unimplemented);
-    invalidProgram(field(lit(occ), "address"), undefined, []);
+    assert.deepEqual(shown(run(checked(field(lit(occ), "position"), undefined, []), undefined, [])), N(0));
+    assert.deepEqual(shown(run(checked(field(lit(occ), "ref"), undefined, []), undefined, [])), { kind: "ref", address: new Uint8Array(32) });
+    for (const bad of ["address", "kind", "Ref", "index", 0, 1]) invalidProgram(field(lit(occ), bad), undefined, [], String(bad));
   });
 
   test("not, and, or and if need Bool and identical arm types", () => {
@@ -435,7 +438,7 @@ describe("forms", () => {
     invalidProgram(bin("eq", lit(TRUE), ["nope"]), undefined, [], "a bad last operand");
   });
 
-  test("malformed trees, unknown and correction-only tags, and deferred forms", () => {
+  test("malformed trees, unknown and correction-only tags, and the deferred Bytes selections", () => {
     invalidProgram([], undefined, []);
     invalidProgram("row", undefined, []);
     invalidProgram(["row", 1], ticketRow, []);
@@ -456,9 +459,13 @@ describe("forms", () => {
     // Slice 3.52 (docs/alg2/3-52-collection-items.md) checks the List and Set constructors.
     assert.ok(check(["list", bool, []], undefined, []).ok);
     assert.ok(check(["set", bool, []], undefined, []).ok);
-    const deferred: unknown[][] = [
-      ["occurrence", lit(TRUE), lit(TRUE)],
-    ];
+    // Superseded stop (docs/alg2/3-57-occurrences.md, item 3): no expression tag stays deferred. Bool
+    // operands of occurrence are a type fault; a Ref and a Number form an Option(Occurrence).
+    invalidProgram(["occurrence", lit(TRUE), lit(TRUE)], undefined, [], "occurrence of Bool operands");
+    const formed = checked(["occurrence", lit(make({ kind: "ref" }, { kind: "ref", address: new Uint8Array(32) })), lit(make(num, N(2)))], undefined, []);
+    assert.deepEqual(expressionType(formed), option({ kind: "occurrence" }));
+    const media = lit(make(bytes, { kind: "bytes", media: "text/plain", contents: new Uint8Array() }));
+    const deferred: unknown[][] = [field(media, "media"), field(media, "octets")];
     // Superseded stop (docs/alg2/3-56-reference-prefixes.md, item 4): "ab" starts with "a"; Bool
     // operands are now a type fault. The remaining deferred form keeps the stops below.
     assert.deepEqual(shown(run(checked(["prefix", lit(make(text, T("ab"))), lit(make(text, T("a")))], undefined, []), undefined, [])), B(true));
@@ -467,8 +474,8 @@ describe("forms", () => {
     // (docs/alg2/3-13-sensors.md). A Bool operand is now a type fault for all four.
     for (const tag of ["mul", "add", "sub", "div"]) invalidProgram([tag, lit(TRUE), lit(TRUE)], undefined, [], `${tag} of Bool operands`);
     for (const e of deferred) assert.throws(() => check(e, undefined, []), Unimplemented, String(e[0]));
-    assert.throws(() => check(not(["occurrence", lit(TRUE), lit(TRUE)]), undefined, []), Unimplemented, "nested");
-    invalidProgram(bin("and", ["nope"], ["occurrence", lit(TRUE), lit(TRUE)]), undefined, [], "the first fault decides");
+    assert.throws(() => check(not(bin("eq", field(media, "media"), lit(make(text, T("t"))))), undefined, []), Unimplemented, "nested");
+    invalidProgram(bin("and", ["nope"], bin("eq", field(media, "media"), lit(make(text, T("t"))))), undefined, [], "the first fault decides");
   });
 
   test("shared subexpressions are legal; cycles are invalid-program", () => {

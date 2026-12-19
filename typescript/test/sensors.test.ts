@@ -704,11 +704,14 @@ describe("refusals before binding and execution", () => {
     assert.deepEqual(checkOperation(where, [["r", "relation", set(flagRow)]]), { ok: false, reason: "invalid-program" });
     const summary = ["summarize", ["k"], ["r"], sub(field(row, "flag"), ONE), [["n", ["count"]]]];
     assert.deepEqual(checkSummary(summary, [["k", "relation", set(record(["key", num]))], ["r", "relation", set(flagRow)]]), { ok: false, reason: "invalid-program" });
-    // Other deferred forms stay Unimplemented; the first fault decides, left to right.
-    assert.throws(() => checkExpression(add(["occurrence", ONE, ONE], ONE), undefined, []), Unimplemented);
-    // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): occurrence keeps the
-    // later stop; prefix of Numbers is now a type fault of its own.
-    invalidProgram(sub(["nope"], ["occurrence", ONE, ONE]), undefined, []);
+    // A deferred Bytes selection stays Unimplemented; the first fault decides, left to right.
+    // Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Numbers is a type fault; the Bytes selection
+    // keeps these stops. Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4):
+    // prefix of Numbers is now a type fault of its own.
+    const MEDIA = ["field", ["literal", make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })], "media"];
+    invalidProgram(add(["occurrence", ONE, ONE], ONE), undefined, []);
+    assert.throws(() => checkExpression(add(MEDIA, ONE), undefined, []), Unimplemented);
+    invalidProgram(sub(["nope"], MEDIA), undefined, []);
     invalidProgram(sub(ONE, ["prefix", ONE, ONE]), undefined, []);
   });
 

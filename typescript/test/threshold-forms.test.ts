@@ -813,9 +813,16 @@ describe("static faults at the declaration, even under an unused label", () => {
   });
   test("the earliest fault decides; a deferred form after a fault never stops", () => {
     // From slice 3.51 a sum runs in a program, so the deferred form is an expression inside its V.
-    // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix checks now, so
-    // occurrence keeps the stop.
-    const deferred = SUM([["n", ["sum", ["occurrence", field(row, "k"), field(row, "k")]]]]);
+    // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix checks now.
+    // Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Texts is a
+    // type fault; the valid Bytes selection keeps the stop.
+    const occurred = prog({
+      params: FAULT_PARAMS,
+      ins: [["y", SUM([["n", ["sum", ["occurrence", field(row, "k"), field(row, "k")]]]])]],
+      outs: [["kept", set(L_ROW), opd("A")]],
+    });
+    assert.equal(check(occurred), AT0);
+    const deferred = SUM([["n", ["sum", ["field", lit({ kind: "bytes" }, ar(tx("text/plain"), bs(""))), "media"]]]]);
     const p = prog({
       params: FAULT_PARAMS,
       ins: [["x", EXPAND(opd("A"), field(row, "k"))], ["y", deferred]],

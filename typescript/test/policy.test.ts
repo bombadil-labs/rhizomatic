@@ -701,9 +701,11 @@ describe("program bytes §5: refusals and order", () => {
     // Obsolete deferral (3.39): a standalone check uses the declared interface and needs no child.
     assert.equal(check(parent), "ok");
     // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Bools is a
-    // type fault now; occurrence keeps the local stop.
+    // type fault now. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): so is occurrence of two Bools; the valid
+    // Bytes selection keeps the local stop.
     assert.equal(check(onR(I_.where(opd("r"), ar(tx("prefix"), OK_FIELD, OK_FIELD)))), `invalid-program [["instructions",0]]`);
-    assert.throws(() => checkProgram(unhex(onR(I_.where(opd("r"), ar(tx("occurrence"), OK_FIELD, OK_FIELD))))), Unimplemented);
+    assert.equal(check(onR(I_.where(opd("r"), ar(tx("occurrence"), OK_FIELD, OK_FIELD)))), `invalid-program [["instructions",0]]`);
+    assert.throws(() => checkProgram(unhex(onR(I_.where(opd("r"), X.bin("eq", ar(tx("field"), ar(tx("literal"), ar("03", ar(tx("text/plain"), bs("")))), tx("media")), ar(tx("field"), ar(tx("literal"), ar("03", ar(tx("text/plain"), bs("")))), tx("media"))))))), Unimplemented);
     // Superseded deferral (docs/alg2/3-52-collection-items.md): Set(Bool) checks now and is no predicate.
     assert.equal(check(onR(I_.where(opd("r"), ar(tx("set"), "00", ar(OK_FIELD))))), `invalid-program [["instructions",0]]`);
     assert.equal(check(onR(I_.where(opd("r"), X.bin("member", OK_FIELD, ar(tx("set"), "00", ar(OK_FIELD)))))), "ok");

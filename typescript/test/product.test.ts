@@ -631,9 +631,12 @@ describe("refusals", () => {
     invalidProgram(mul(lit(TRUE), lit(TRUE)), undefined, []);
     // The first fault decides, left to right.
     // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of Numbers is a
-    // type fault now; occurrence keeps the local stop.
-    invalidProgram(mul(["nope"], ["occurrence", ONE, ONE]), undefined, []);
-    assert.throws(() => checkExpression(mul(["occurrence", ONE, ONE], lit(TRUE)), undefined, []), Unimplemented);
+    // type fault now. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Numbers is a type fault too;
+    // the valid Bytes selection keeps the local stop.
+    const MEDIA = ["field", ["literal", make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })], "media"];
+    invalidProgram(mul(["nope"], MEDIA), undefined, []);
+    assert.throws(() => checkExpression(mul(MEDIA, lit(TRUE)), undefined, []), Unimplemented);
+    invalidProgram(mul(["occurrence", ONE, ONE], lit(TRUE)), undefined, []);
     invalidProgram(mul(["prefix", ONE, ONE], lit(TRUE)), undefined, []);
     // Slice 3.13 implements the other arithmetic (docs/alg2/3-13-sensors.md). add and sub of two
     // Numbers are Number and may be multiplied. A quotient is Option(Number) and may not.
@@ -642,7 +645,8 @@ describe("refusals", () => {
       assert.ok(checkExpression(mul(ONE, [tag, ONE, ONE]), undefined, []).ok, `${tag} under mul`);
     }
     invalidProgram(mul(ONE, ["div", ONE, ONE]), undefined, [], "a quotient under mul");
-    assert.throws(() => checkExpression(mul(ONE, ["occurrence", ONE, ONE]), undefined, []), Unimplemented, "occurrence under mul");
+    invalidProgram(mul(ONE, ["occurrence", ONE, ONE]), undefined, [], "occurrence of Numbers under mul");
+    assert.throws(() => checkExpression(mul(ONE, MEDIA), undefined, []), Unimplemented, "a Bytes selection under mul");
   });
 
   test("a bad dead arm and a bad empty projection refuse before any binding", () => {

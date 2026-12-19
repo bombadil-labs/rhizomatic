@@ -519,9 +519,9 @@ describe("static refusals and bindings", () => {
     // Slice 3.13 implements add (docs/alg2/3-13-sensors.md): this filter now checks.
     assert.ok(checkOperation(where("A", bin("eq", ["add", field(row, "v"), field(row, "v")], field(row, "v"))), numDecls).ok);
     // Superseded deferral (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Numbers is a
-    // type fault now. occurrence stays deferred.
+    // type fault now. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): so is occurrence of two Numbers.
     invalidProgram(where("A", ["prefix", field(row, "v"), field(row, "v")]), numDecls);
-    assert.throws(() => checkOperation(where("A", ["occurrence", field(row, "v"), field(row, "v")]), numDecls), Unimplemented);
+    invalidProgram(where("A", ["occurrence", field(row, "v"), field(row, "v")]), numDecls);
   });
 
   test("an empty input with a wrong schema, missing, extra and wrong unused bindings are invalid-binding", () => {

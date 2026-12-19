@@ -12,6 +12,8 @@ import { ruleCorrelate, ruleCorrelateOperand, rulePair } from "../src/value.ts";
 import { table } from "./calls-fixture.ts";
 import { X, decl, opd } from "./policy-fixture.ts";
 import { refusal } from "./restrictions-helpers.ts";
+import { Unimplemented } from "../src/restricted.ts";
+import { bs } from "./hand.ts";
 import {
   ACCORD, ACCORD_FORM, ACCORD_PREDICATE, ACCORD_RULE, accord, accordRun, ar, hex, CORRELATE, correctOf, ECHO, ECHO_IMPORT, echoCall, EXTRACT_E, sha, SOME_F, tx, unhex,
 } from "./accord-fixture.ts";
@@ -86,11 +88,15 @@ describe("shapes, operands and nesting", () => {
     const B_ROW_E = X.some(X.field(rowField("key"), "ref"));
     assert.equal(both(withTest(CORRELATE(opd("earlier", "rows"), EXTRACT_E, B_ROW_E, TRUE), { before: [decl.ins("earlier", ar(tx("read"), tx("u"), tx("body"), opd("D")))] })), "ok");
     assert.equal(both(withTest(ACCORD_FORM({ predicate: ACCORD_FORM() }))), at(0));
-    // Syntax rejects the nested form before opening its arguments. A later typing
-    // check alone would let the deferred form inside it stop the program first. Superseded by slice
-    // 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix checks now, so occurrence keeps it.
-    const deferred = X.bin("occurrence", X.literal("02", tx("a")), X.literal("02", tx("b")));
+    // Syntax rejects the nested form before opening its arguments. Superseded by slice 3.57
+    // (docs/alg2/3-57-occurrences.md, item 3): no expression tag stops in the syntax pass, and
+    // occurrence of two Texts is a type fault. The valid Bytes selection stops only at typing, which
+    // never opens a nested correlate either, so this control now holds in both passes.
+    const occurred = X.bin("occurrence", X.literal("02", tx("a")), X.literal("02", tx("b")));
+    const deferred = X.bin("eq", X.field(X.literal("03", ar(tx("text/plain"), bs(""))), "media"), X.literal("02", tx("a")));
+    assert.equal(both(withTest(ACCORD_FORM({ predicate: ACCORD_FORM({ predicate: occurred }) }))), at(0));
     assert.equal(both(withTest(ACCORD_FORM({ predicate: ACCORD_FORM({ predicate: deferred }) }))), at(0));
+    assert.throws(() => checkProgram(unhex(withTest(ACCORD_FORM({ predicate: deferred })))), Unimplemented);
     // Nested inside E or F: invalid too.
     assert.equal(both(withTest(ACCORD_FORM({ E: ar(tx("if"), ACCORD_FORM(), EXTRACT_E, EXTRACT_E) }))), at(0));
     assert.equal(both(withTest(ACCORD_FORM({ F: ar(tx("if"), NESTED, SOME_F, SOME_F) }))), at(0));

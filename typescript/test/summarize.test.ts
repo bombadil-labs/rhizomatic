@@ -703,10 +703,13 @@ describe("static refusals (brief, evidence 2; relations.md §8)", () => {
     assert.throws(() => checkSummary(["summarize", ["K"], ["acts", "rows"], BY_ITEM, []], ITEM_DECLS), Unimplemented);
     // Slice 3.13 implements add (docs/alg2/3-13-sensors.md): a Number key for a Text domain is now
     // a type fault. Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix
-    // checks now, and its Bool is no key for a Text domain; occurrence stays deferred.
+    // checks now, and its Bool is no key for a Text domain. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of two
+    // Texts is a type fault; the valid Bytes selection keeps the stop.
     invalidProgram(item(["add", field(row, "rank"), field(row, "rank")]), ITEM_DECLS, "Number sum key for a Text domain");
     invalidProgram(item(["prefix", BY_ITEM, BY_ITEM]), ITEM_DECLS, "Bool prefix key for a Text domain");
-    assert.throws(() => checkSummary(item(["occurrence", BY_ITEM, BY_ITEM]), ITEM_DECLS), Unimplemented);
+    invalidProgram(item(["occurrence", BY_ITEM, BY_ITEM]), ITEM_DECLS, "occurrence of Texts");
+    const MEDIA = ["field", ["literal", make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })], "media"];
+    assert.throws(() => checkSummary(item(MEDIA), ITEM_DECLS), Unimplemented);
     for (const tag of ["where", "project", "expand", "values", "union", "walk", "read", "call"]) {
       assert.throws(() => checkSummary([tag, ["A"], BY_ITEM], ITEM_DECLS), Unimplemented, tag);
     }
