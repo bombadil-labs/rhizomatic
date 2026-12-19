@@ -23,7 +23,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationInstruction, CalculationWork, calculationSiteItems } from "../src/calculation.ts";
-import { ProgramWork, runInstruction, type ProgramGraph, type ProgramRun } from "../src/program.ts";
+import { ProgramWork, runInstruction, type ProgramRun } from "../src/program.ts";
 import { lowered, PROGRAM_LIMITS, runContextWith } from "../src/internal/program.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
 import { LIMITS } from "../src/internal/totals.ts";
@@ -97,9 +97,10 @@ describe("Series: three instructions, 18 operand rows, 152 executed occurrences"
 // ---------------------------------------------------------------------------------------------
 // RoleSeries
 
-const roleArgs = (): [string, Value][] => PARAM_NAMES.map((nm, i) => [nm, valueOf(roleArgHexes({ stem: "use", version: "v1" })[i]!)]);
-function runRole(o: { operandRows?: number; occurrences?: number; steps?: number }, meter = new ProgramWork(), graph: ProgramGraph = ROLE_GRAPH) {
-  return runContextWith(graph, roleArgs(), ["keep"], null, accordTable(storesOf(), []), [["u", [0, 1]]], [], () => true, meter,
+function runRole(stem: string, o: { operandRows?: number; occurrences?: number; steps?: number }, meter = new ProgramWork()) {
+  const hexes = roleArgHexes({ stem, version: "v1" });
+  const args = PARAM_NAMES.map((nm, i) => [nm, valueOf(hexes[i]!)] as const);
+  return runContextWith(ROLE_GRAPH, args, ["keep"], null, accordTable(storesOf(), []), [["u", [0, 1]]], [], () => true, meter,
     lowered({ ...PROGRAM_LIMITS, ...(o.operandRows === undefined ? {} : { operandRows: o.operandRows }), ...(o.occurrences === undefined ? {} : { occurrences: o.occurrences }) }),
     { ...DEFAULT_SEQUENCE_LIMITS, joint: { ...LIMITS } } as SequenceLimits, { ...RULE_LIMITS, ...(o.steps === undefined ? {} : { steps: o.steps }) });
 }
@@ -114,18 +115,24 @@ const judgmentOf = (run: ProgramRun, s: string, t: string): RuleJudgment => {
 };
 
 describe("RoleSeries: 17 operand rows and 1,195 rule steps", () => {
-  test("run and calculation fit at 17 rows and 1,195 steps and stop one below each", () => {
-    fits(runRole({ operandRows: 17, steps: 1195, occurrences: 1195 }));
-    for (const lower of [{ operandRows: 16 }, { steps: 1194 }, { occurrences: 1194 }]) assert.throws(() => runRole(lower), ExecutionLimit, JSON.stringify(lower));
-    const m = new ProgramWork();
-    fits(runRole({}, m));
-    assert.deepEqual([m.operandRows, m.demands.correct.rules.expressions.executed, m.demands.correct.rules.predicateRuns], [17, 1195, 45]);
-    const inputs = inputsOf(itemsOf(roleRun({ stem: "use", version: "v1" })).basis, ROLE_GRAPH);
-    const meter = new CalculationWork();
-    assert.ok(calculateLowered(inputs, { operandRows: 17, ruleSteps: 1195 }, meter).ok);
-    assert.equal(meter.rule.expressions.executed, 1195);
-    for (const lower of [{ operandRows: 16 }, { ruleSteps: 1194 }]) assert.throws(() => calculateLowered(inputs, lower), ExecutionLimit, JSON.stringify(lower));
-  });
+  // The stem changes which pairs win. Every pair still evaluates all three role predicates.
+  for (const stem of ["use", "quo"]) {
+    test(`${stem}: run and calculation fit at 17 rows and 1,195 steps and stop one below each`, () => {
+      const m = new ProgramWork();
+      fits(runRole(stem, { operandRows: 17, steps: 1195, occurrences: 1195 }, m));
+      assert.deepEqual([m.operandRows, m.demands.correct.rules.expressions.executed, m.demands.correct.rules.predicateRuns], [17, 1195, 45]);
+      for (const lower of [{ operandRows: 16 }, { steps: 1194 }, { occurrences: 1194 }]) {
+        assert.throws(() => runRole(stem, lower), ExecutionLimit, JSON.stringify(lower));
+      }
+      const inputs = inputsOf(itemsOf(roleRun({ stem, version: "v1" })).basis, ROLE_GRAPH);
+      const meter = new CalculationWork();
+      assert.ok(calculateLowered(inputs, { operandRows: 17, ruleSteps: 1195 }, meter).ok);
+      assert.equal(meter.rule.expressions.executed, 1195);
+      for (const lower of [{ operandRows: 16 }, { ruleSteps: 1194 }]) {
+        assert.throws(() => calculateLowered(inputs, lower), ExecutionLimit, JSON.stringify(lower));
+      }
+    });
+  }
 
   test("each predicate opened alone: C 29, M 19 and P 19 steps; fits at its figure and stops one below; fresh allowances each time", () => {
     const p = roleRun({ stem: "use", version: "v1" });
@@ -237,4 +244,3 @@ describe("a prefix after 64 List equalities on a supplied where over one row", (
     assert.deepEqual([meter.values.comparisons, meter.values.octets], [65, bindingOctets()], "two empty operands: no octet");
   });
 });
-

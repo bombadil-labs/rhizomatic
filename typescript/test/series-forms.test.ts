@@ -16,7 +16,7 @@ import { calculationArgument, calculationArgumentItems, calculationInstruction }
 import { checkProgram, resolveProgram, runArgumentItems, runCandidate, runInstruction } from "../src/program.ts";
 import { Unimplemented } from "../src/restricted.ts";
 import {
-  bindRule, checkExpression, checkOperation, checkRule, checkSummary, encodeValuePair, ExpressionWork, inspectJudgment, inspectOrder, judgeRule, makeValue, rulePair,
+  bindRule, checkExpression, checkOperation, checkRule, checkSummary, encodeValuePair, ExpressionWork, inspectJudgment, inspectOrder, inspectPredicate, judgeRule, makeValue, rulePair,
   runExpression, runSummary, ValueWork, type ParameterDeclaration, type Value, type ValueType,
 } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
@@ -27,7 +27,7 @@ import { arrayItems, retain } from "./retain-fixture.ts";
 import {
   ar, asset, bs, clean, DECOMPOSED, E_ACUTE, f1, FALSE, FLASK, hex, itemsOf, KEPT, LAB, NAMES, NAMES_T, OUTPUTS, PARAMS, PARTS, PARTS_RECORD, PARTS_T,
   PREDICATE, PREFIX, refsAt, refsHex, series, seriesInputs, seriesModel, seriesRun, sha, STEM, stemHex, TEXT_T, TRUE, tx, unhex,
-  valueOf,
+  SERIES, valueOf,
 } from "./series-fixture.ts";
 import { checkClaim, checkProgram as checkOf, CHECK_RULE } from "./headers-fixture.ts";
 import { RX } from "./handoff-fixture.ts";
@@ -161,6 +161,32 @@ describe("prefix on scalars", () => {
       assert.equal(value, BOOL(want), `${e} ${f}`);
       const v = meter.values;
       assert.deepEqual([v.comparisons, v.components, v.octets], [1, 1, octets], `${e} ${f}`);
+    }
+  });
+  test("Series checks each scalar pair on its one lab row before and after transport", () => {
+    const graph = graphOf(SERIES, []);
+    // After a shared supplementary scalar, compare the next pair (4 + 4 + 1 + 2 octets).
+    const mismatch = ["🧪a", "🧪é", false, 11] as const;
+    for (const [e, f, want, octets] of [...SCALARS, mismatch]) {
+      const p = retain({
+        ...seriesInputs(),
+        args: () => [["refs", valueOf(refsHex([["lab", e, "v1"]]))], ["stem", valueOf(stemHex(f))]],
+      });
+      assert.ok(p.r.outcome.ok);
+      const step = runInstruction(p.r.outcome.run, 1);
+      const received = calculationInstruction(calculated(itemsOf(p).basis, graph), 0, 1);
+      assert.ok(step.executed && step.operation !== null);
+      assert.ok(received.executed && received.operation === "where");
+      for (const op of [step.operation, received.run]) {
+        const label = JSON.stringify([e, f]);
+        const links = op.links();
+        assert.ok(links.kind === "where");
+        assert.deepEqual(links.decisions, [want], label);
+        const m = new ExpressionWork();
+        inspectPredicate(op, 0, m);
+        // The scheme equality compares "lab" with "lab" before the prefix.
+        assert.deepEqual([m.executed, m.values.comparisons, m.values.components, m.values.octets], [9, 2, 2, 6 + octets], label);
+      }
     }
   });
   test("the decomposed spelling, embedded NUL, a strict interior substring, no case folding, a supplementary scalar", () => {
@@ -511,4 +537,3 @@ describe("fresh process loads and meter reuse", () => {
     assert.deepEqual([reused.executed, reused.values.comparisons, reused.values.components, reused.values.octets], [3 * SCALARS.length, SCALARS.length, SCALARS.length, octets]);
   });
 });
-
