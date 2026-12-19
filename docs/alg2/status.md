@@ -9013,3 +9013,42 @@ of explicit ordering and the remaining Unit 3 work.
   `276faa86` on Node 24.0.0 and 24.14.0. With the single
   input key true, an empty domain ran two occurrences.
   Requesting true stopped at the constructor after five.
+
+## 3.53 · Which pair supplied the first result? · landed
+
+- [PR #365](https://github.com/bombadil-labs/rhizomatic/pull/365)
+  landed as `6eb52cb7` on `0410b4d9`. Tree `13259a10` matches
+  the reviewed `c2740752`. Seven private TypeScript source and
+  test files changed. Opus 5.5 built `efe32265`. Astra moved
+  the membership marks into grouping, checked the meter on
+  misses and followed each signed entry position at `97bf733f`.
+- All [32 reports and seven holdings](../../vectors/alg2/replay.md#30-which-pair-supplied-the-first-result)
+  reproduce. At 05 the mixed panel's first ship comes through
+  p and the second through m. Both reach e and K's proof. Both
+  blocks reach n, s and L's proof. Reversing the order changes
+  the producers without changing Answer or Candidates.
+- A counter for building an index says nothing about reads
+  after construction. Fresh Opus 5.5 reviews found three ways
+  to scan rows without a counted visit. The tests at `46940adf`
+  guard group tables, `cf947aa4` adds reducer links and unrelated
+  positions, and `c2740752` also covers the same rows reached
+  through bound Values. Guard the data at its origin when a
+  second path can reach it. The fixture uses distinct input
+  and domain relations. It measures row access, not arbitrary
+  computation. The builder and reviewers share a model family.
+- The builder caught 28 named faults. At the final head Astra
+  caught 24 scan variants. A fresh Opus 5.5 reviewer recommended
+  merge after ten probes and four probes repeated separately on
+  supplied rows, execution and calculation. Use a positive check
+  that each guard trips before relying on a passing query.
+- On Node 24.0.0 and 24.14.0 the full review passed 5,490 tests
+  at `97bf733f`. Later changes affected tests, one comment and
+  a constructor error message. At the final head typecheck
+  passed, Astra ran 96 focused tests and the reviewer ran 57.
+  The 101 claims matched the pin's output digest and each other
+  byte for byte. [Hosted CI](https://github.com/bombadil-labs/rhizomatic/actions/runs/50478321851)
+  passed.
+- Next follow a collection through a call. An argument has
+  one evaluation in the caller even when the child never
+  reads it. Keep rule inspection separate because one rule
+  site can have many evaluations within one instruction.

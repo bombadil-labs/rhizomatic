@@ -1,6 +1,6 @@
 # 3.53 · Which pair supplied the first result?
 
-**Agreed build brief** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #365](https://github.com/bombadil-labs/rhizomatic/pull/365) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5.
 
 At 05 two written requests name the mixed panel. Which item
