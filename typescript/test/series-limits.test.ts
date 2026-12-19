@@ -29,7 +29,7 @@ import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/se
 import { LIMITS } from "../src/internal/totals.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import {
-  checkOperation, ExpressionWork, inspectPredicate, judgmentSiteItems, makeValue, MAX_OPERATION_COMPONENTS, RULE_LIMITS, runOperation, ValueWork,
+  checkExpression, checkOperation, ExpressionWork, inspectPredicate, judgmentSiteItems, makeValue, MAX_OPERATION_COMPONENTS, RULE_LIMITS, runOperation, ValueWork,
   type OperationRun, type Value, type ValueType,
 } from "../src/value.ts";
 import { correctionJudgment } from "../src/correct.ts";
@@ -165,7 +165,12 @@ describe("RoleSeries: 17 operand rows and 1,195 rule steps", () => {
       const m = new ExpressionWork();
       assert.throws(() => open(m, { ...RULE_LIMITS, components: 2 }), ExecutionLimit);
       assert.deepEqual([m.executed, m.values.comparisons, m.values.components], [24, 3, 2]);
-      // One more component reaches signerOK.
+      // sourceOK and targetOK each compare two equal Refs, one visit per octet.
+      assert.equal(m.values.octets, 2 * 32, "the stopped prefix has examined no Text");
+      // One more component compares "uses" with "use" before stopping at signerOK.
+      const next = new ExpressionWork();
+      assert.throws(() => open(next, { ...RULE_LIMITS, components: 3 }), ExecutionLimit);
+      assert.equal(next.values.octets, 2 * 32 + 2 * 3);
       const n = new ExpressionWork();
       const all = new ExpressionWork();
       assert.ok(open(all, RULE_LIMITS));
@@ -189,8 +194,8 @@ describe("a prefix after 64 List equalities on a supplied where over one row", (
     assert.ok(r.ok);
     return r.value;
   };
-  const emptyText = (): Value => {
-    const r = makeValue(textT, { kind: "text", value: "" }, new ValueWork());
+  const text = (value: string): Value => {
+    const r = makeValue(textT, { kind: "text", value }, new ValueWork());
     assert.ok(r.ok);
     return r.value;
   };
@@ -205,15 +210,24 @@ describe("a prefix after 64 List equalities on a supplied where over one row", (
     ["u", "value", listT], ["v", "value", listT]] as const;
   const no = makeValue(boolT, { kind: "bool", value: false }, new ValueWork());
   assert.ok(no.ok);
-  const predicate = ["if", conjunction(), ["prefix", ["literal", emptyText()], ["literal", emptyText()]], ["literal", no.value]];
-  const op = checkOperation(["where", ["A"], predicate], params as never);
-  assert.ok(op.ok);
+  test("prefix checks two Text tags without a structural type comparison", () => {
+    // As in 3.4, a fixed scalar kind needs no type walk. Equality compares the two inferred types.
+    const t = ["literal", text("abc")];
+    for (const [tag, visits] of [["prefix", 0], ["eq", 1]] as const) {
+      const meter = new ExpressionWork();
+      assert.ok(checkExpression([tag, t, t], undefined, [], meter).ok);
+      assert.deepEqual([meter.checked, meter.values.typeChecks], [3, visits], tag);
+    }
+  });
   const oneRow = (): Value => {
     const r = makeValue({ kind: "set", of: { kind: "record", fields: [] } }, [[]], new ValueWork());
     assert.ok(r.ok);
     return r.value;
   };
-  const run = (last: number) => {
+  const run = (last: number, e = "", f = "") => {
+    const predicate = ["if", conjunction(), ["prefix", ["literal", text(e)], ["literal", text(f)]], ["literal", no.value]];
+    const op = checkOperation(["where", ["A"], predicate], params as never);
+    assert.ok(op.ok);
     const meter = new ExpressionWork();
     const go = () => runOperation(op.operation, [["A", oneRow()], ["x", list(16383)], ["y", list(16383)], ["u", list(last)], ["v", list(last)]], meter);
     return { go, meter };
@@ -234,6 +248,17 @@ describe("a prefix after 64 List equalities on a supplied where over one row", (
     assert.equal(meter.values.components, MAX_OPERATION_COMPONENTS, "no component past the allowance");
     assert.equal(meter.values.comparisons, 65, "the prefix counts its comparison, then stops at its component");
     assert.equal(meter.values.octets, bindingOctets(), "the prefix charged no octet");
+  });
+  test("a nonempty prefix examines its operands only when one component remains", () => {
+    const binding = bindingOctets();
+    const stopped = run(16383, "abcdef", "abc");
+    assert.throws(stopped.go, ExecutionLimit);
+    assert.equal(stopped.meter.values.octets, binding);
+    const fit = run(16382, "abcdef", "abc");
+    const r = fit.go();
+    assert.ok(r.ok);
+    assert.equal(r.run.resultSize, 1);
+    assert.equal(fit.meter.values.octets, binding + 2 * 3);
   });
   test("the last pair one shorter: the whole predicate fits exactly and keeps the row", () => {
     const { go, meter } = run(16382);
