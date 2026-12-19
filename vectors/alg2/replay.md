@@ -1355,3 +1355,178 @@ with a different requested level fails.
 | candidates | `f3cf2e5fdd9f1fda10445e37b966cc61aa5b8ccf0392cb8e34f0740dcddf4fc9` | `28821a30639cfeb8d8d55c2468b97b95afdc2fe4e57622438bb1d8c141f8a8a2` |
 | basis | `208a93299d017d8bd2fb3392aa2acacd3cb6b6c15c08279892f34724c1f80cfe` | `c0432848b5df125e84df344e15cc8651e574d606ec9bca4c54d91f516d19b83c` |
 | replay | `49b3c80806646f6a7a52828e5a05e0c27491e4d64174569d44df0b76a87e0fad` | `fbb0b5ba91ec6af358fc1e2da3b0376f28242f0fa70d5b6f3d240653abb4a61b` |
+
+## 22. Which pointer and grant count together?
+
+A reader requires a pointer to the target and a grant
+covering that pointer’s source and target. At c → b a
+pointer names b and a grant for c lists K. Why does the
+reader still dispute? Change just the requested role.
+Can fewer hits remove the finding?
+
+Use [discovery §20](discovery.md#20-which-pointer-and-grant-work-together)
+in a program called Accord. Use I, R, G and T from
+[§20](#20-which-grant-lets-the-withdrawal-act) above.
+C is Set({disputes Set(Ref), suppressors Set(Ref), target Ref}).
+Expand the types in [chapter 05 order](../../spec/alg2/05-typed-bytes.md).
+These are the five sections after the program profile.
+
+    [["D","relation",I],["roles","relation",R],["grants","relation",G],
+     ["K","value",7],["role","value",2]]
+    [["u","indexed"]]
+    []
+    [["fix",["correct",["D"],"u",["roles"],"u","u",rule]]]
+    [["keep",I,["fix","survivors"]],["causes",C,["fix","causes"]],
+     ["decisions",T,["fix","decisions"]]]
+
+Substitute this array for rule.
+
+    [[[["correlate",["grants"],
+        ["extract",6,["field",["field",["row"],"p"],"target"]],
+        ["some",["field",["row"],"target"]],
+        ["and",["eq",["field",["field",["row"],"g"],"ref"],["field",["field",["row"],"pair"],"source"]],
+          ["and",["eq",["field",["field",["row"],"g"],"target"],["field",["field",["row"],"pair"],"target"]],
+            ["and",["eq",["field",["field",["row"],"p"],"role"],["param","role"]],
+                   ["member",["param","K"],["field",["field",["row"],"g"],"sourceSigners"]]]]]],"suppress"]],
+     "dispute"]
+
+Accord has 710 octets and pin
+`3ff0df7215fa1ce9eb4cb8e11d1051cdd2ca9c4a5550868d292fa923ca84b190`.
+Supply it directly. Select keep and designate causes and
+decisions. Use Replay, history, no batch, no restrictions,
+no publications and the empty context record. Authorize
+all uses directly. The grant rows are supplied data.
+
+Bind u to (L,R). Component names are the single letters,
+sources their ASCII bytes. Each has revision and boundary
+01 hex, no cutoffs and trust (54,01) in hex. Follow
+[discovery §8](discovery.md#two-roles-and-two-paths)
+for bodies, questions and signed answers. K issues with
+qualification 1 and J observes with token 01 hex. Use the
+[deterministic author proofs](proofs.md#three-positive-proofs).
+Take the twenty incoming answers there and the eight
+pointers answers of [§18](discovery.md#keep-the-read-change-the-target).
+This rule selects no endpoint fields. There are 28 strict
+entries, 16 empty answers and 56 authentications.
+
+Use seed f, roles quotes and uses, all seven grants of
+[discovery §19](discovery.md#19-which-earlier-rows-support-this-decision)
+and Key K. Set role to uses, then to quotes, keeping both
+incoming roles. Require every key, group, hit and effect
+in discovery §20. With uses, c → a and c → b share one
+source read. Grant 6 lists K but names a. Grant 5 names
+b but lacks K. So c disputes b and suppresses a.
+That keeps a’s four hits from acting. With quotes
+the two hits at a → f act and f falls. Both reports
+verify offline.
+
+| Role and item | Octets | SHA-256 |
+|---|---:|---|
+| uses Answer | 95 | `606d8be447566038f422f938fd547cae50c92a71852893dd47586abf46281c93` |
+| uses Candidates | 930 | `e0a3fc606b4ee3aca50fd40361cb87a75b249d28d1f2aeee613bb9ca20bc2729` |
+| uses Invocation | 1034 | `ebf33085759d54549ccccac985ff0b303a8696ebb043e25dab9b76b3ffe7ee3c` |
+| uses Evaluation | 14448 | `3d6ee5e2395874b4b6956cfe4995b0f314cb67fb83be659c27fcc39fcc88a0e1` |
+| uses Basis | 9905 | `8f49e47219f541c211480db5a3bda14c715aa5202c4e5b05945f5c320cc58279` |
+| uses Replay | 98 | `f97b8a3fa00be754664286a37f64b1483db9b2d1bbc2318d150fdb691010444b` |
+| quotes Answer | 60 | `d49ca0ad5d81ac3a5d4f8e89dff6cc8419fc37dc3f1a2c5f908659507cef37c6` |
+| quotes Candidates | 928 | `a0b131f2884d968f15ac13a264283061d1023e8423593bb209f0f2cd742d5494` |
+| quotes Invocation | 1036 | `ed09eb3c773ab28e7b0ac1576b252345314f5e732c04fd1fb87b796c5b928e3d` |
+| quotes Evaluation | 14448 | `f3b59fec2b1261b704d81116151981565b5ea17ed74d0a1b80bd167ae6042d34` |
+| quotes Basis | 9905 | `7a004c1b09d64881f93fe0276383a2adfb3d2020ce18e6c8465bef0f27f10374` |
+| quotes Replay | 98 | `f4a080cf5c6e6ef0533168770175c7de54f523c157ea8fca14943a281b54d426` |
+
+### What changes when a copy disappears?
+
+Start from uses. Basis entries 12 and 26 answer pointers(a)
+at L and R. Delete the first row of the indicated responses
+in the claimed Basis alone. Keep both result records and
+the evaluation. Update the Replay’s Basis digest and supply
+each changed report at its own address.
+
+| Edited entries | Basis octets | Basis SHA-256 | Replay SHA-256 |
+|---|---:|---|---|
+| 12 | 9789 | `ec9b0d6cd98b1dcef1a0b9b5cbed6fd28cfc58880b4fdb388e0d9ad7c646e4a0` | `d0129951d27968719db8f4e4d5345efd1560c628ba2987e9d109eccefcc5eb84` |
+| 12 and 26 | 9673 | `1beb95074430991b7248ce9684c2ed8696ffdda448401b9f1e96213f4c571d74` | `eea578d2ee9c0942cc063816fc18be4d30a12eedacc19b8478c0261f2811d5ed` |
+
+Both conditional calculations pass. In the first, (0,3)
+and (0,4) now lead only to R. The two hits at source
+row 1 still lead to both stores. In the second only
+authored position 1 witnesses a → f. Its hits are now
+(0,3) and (0,4), each with both copies. Neither changed
+report verifies with the original evidence. Compare
+discovery §20’s fresh runs under changed commitments.
+
+### Which uses of an earlier row are invalid?
+
+Re-encode each edit separately with its own pin. Require
+`invalid-program` in the program and in its closure, even
+when the faulty instruction is idle. Use A, E and F as
+in [11 §4](../../spec/alg2/11-program-bytes.md#4-correction-rules).
+
+| Edit to Accord | Site |
+|---|---|
+| Set A to `["K"]`, `["u"]`, `["missing"]` or `["fix","causes"]` | instructions[0] |
+| Change grants from relation to value with the same Set type | instructions[0] |
+| In E read target directly on row instead of p | instructions[0] |
+| In F read target on row.g instead of row | instructions[0] |
+| Remove some from F, leaving a Ref | instructions[0] |
+| Replace the predicate by `["param","role"]` | instructions[0] |
+| Replace the predicate by the nested exists in §20 | instructions[0] |
+| Wrap the test in the case below and capture w | instructions[0] |
+| Append a copy of fix named spare with A set to `["missing"]` there alone | instructions[1] |
+| Insert the echo call of §20 before fix and use `["copy","right"]` for A | instructions[1] |
+| Move that call after fix with both ports selected | instructions[0] |
+
+For the case use `["case",["some",["param","K"]],["literal",[0,false]],"w",X]`.
+The original correlate as X is valid. Replacing its
+`["param","K"]` by `["local","w"]` captures w. In the
+echo case selecting both ports before fix is valid.
+
+## 23. Which changes leave the finding alone?
+
+Run §22 with the following choices, outermost first.
+
+1. Bind u to (L,R), then (R,L).
+2. Set role to uses, then quotes.
+3. Bind parameter K to J, then K. The issuer stays K.
+4. Take masks 0 through 7. Always include grants 0, 1,
+   2 and 5. Bits 0, 1 and 2 include grants 3, 4 and 6
+   respectively when set. Number the retained rows anew
+   in typed order.
+
+All five pairs remain in every run. Reversing u visits
+f,b,a,c,d and reads sources b,a,c,d. In each run take
+every source union row i and every retained grant j
+whose target equals the Ref target of i. An Occurrence
+has no such grant. Count a hit only if j names the pair’s
+source and target, i has the chosen role and j lists
+the chosen Key. Suppress on any hit. Otherwise dispute.
+Resolve standing from d through c, then a and b, then f.
+
+Across the 64 runs evaluate 960 combinations. Keep 160
+hits with 280 contributing pointer copies, counting each
+copy once per hit. Of 96 suppressions, 90 act. In 14 runs
+f survives. Every report verifies. Concatenate each kind
+of complete item separately in run order, without framing.
+
+| Item | Distinct | Octets | SHA-256 |
+|---|---:|---:|---|
+| Answer | 2 | 4330 | `eacb45c89f2299ea84da3174662d5afe4574de820d96cfbb4b7e8efe17691256` |
+| Candidates | 6 | 59098 | `7d70dec2d18d9b2a4b1f429830983308bdb18187462d4987195956d02b7d9581` |
+| Invocation | 64 | 55168 | `043d1f0fc23323fe70ccb73d8ba996e369828bd8c8c7463dfca909a0f9bfaa83` |
+| Evaluation | 64 | 924672 | `32fec71dfce120aca1a6d2498ecc3187d3aa93ccf1f7b87682e2ca4ac85fd948` |
+| Basis | 64 | 622490 | `9b66a4d5315d20db9625a894ecc4a6da6cafcd327773f4f13cc7fa5afd722197` |
+| Replay | 64 | 6272 | `90981d5a31877992c3c7c56b10b7f7aa6341f1d052a16462f63848fb4dd30d6d` |
+
+Finally repeat (L,R), uses, K, mask 7 at each requested
+level. Keep the original Basis, including both designations.
+As in §19 authorize verification of all four items and
+their evidence separately. Require a match at the original
+level alone.
+
+| Level | Invocation SHA-256 | Replay SHA-256 |
+|---|---|---|
+| answer | `c0c0f1c73e6edd35765be6955214ac3c4d5986f5881fa2dc397fbfa463eb2bb4` | `72acf686ead3260a6bdf2eed20c929c5246987483d97f7980130e103e796e37d` |
+| candidates | `5b48a0d063abef1d387c3fc7bb527ce2b3f8799c380c55cb836c7b560d8cd3a6` | `52839983dcba9ca1ab0efb4bf91458a00d34049bbb7324fa5b2f0daea0eb952b` |
+| basis | `7207be4160a3ef8ffd0283481d32497a5715540ceb82fd2b7c88c958e3dc09b2` | `56420e484096b8f08a3e7c6a771bfb0ae6dd08a838f0b44f9e2e6099326bc882` |
+| replay | `ebf33085759d54549ccccac985ff0b303a8696ebb043e25dab9b76b3ffe7ee3c` | `f97b8a3fa00be754664286a37f64b1483db9b2d1bbc2318d150fdb691010444b` |

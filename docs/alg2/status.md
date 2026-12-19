@@ -8645,3 +8645,23 @@ every copy of the pointer. Test the same read with different
 targets, and the same program with different grant arguments.
 Keep explicit ordering, the remaining program forms and probes
 ahead of exact export and the offline policy fork.
+
+## 3.49 · Which pointer and grant count together? · proposed
+
+The [next brief](3-49-program-correlate.md) connects the
+last supplied correction form to programs and offline
+repetition. The roadmap at `952e523d` keeps this ahead
+of explicit ordering and the remaining Unit 3 work.
+
+- Astra built [Accord and the 64 runs](../../vectors/alg2/replay.md#22-which-pointer-and-grant-count-together)
+  with a separate Python encoder, the public test identities
+  and a model enumerating pointer and grant combinations.
+  The model reproduced discovery §§8 and 18’s questions,
+  pins and responses, §19’s grants and outputs and §20’s
+  key, environment and output figures. All 56 signatures
+  checked using the library’s Ed25519 verifier.
+- In a private export of `952e523d` the four existing
+  readers accepted the generated items for every run.
+  Both projections matched the model byte for byte.
+  Running the program and verifying the reports still
+  require this slice.
