@@ -1,6 +1,6 @@
 # 3.49 · Which pointer and grant count together?
 
-**Agreed build brief** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #361](https://github.com/bombadil-labs/rhizomatic/pull/361) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5.
 
 Why does c → b dispute when a pointer names b and a grant

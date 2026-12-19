@@ -8678,3 +8678,43 @@ of explicit ordering and the remaining Unit 3 work.
   existing 3.38 comparison counts for both roles. At the
   next roadmap update, inventory which preview.1 program
   forms still stop locally before picking the next slice.
+
+### 3.49 landed · [PR #361](https://github.com/bombadil-labs/rhizomatic/pull/361)
+
+- Opus 5.5 built `b0fe9688` on `b38ce1bb`. Each correlate
+  hit identifies a source union row and a grant row. The
+  [64 Accord runs](../../vectors/alg2/replay.md#23-which-changes-leave-the-finding-alone)
+  examined 960 combinations. The 160 hits lead to 280 copies.
+  Of 96 suppressions, 90 act. The two copy edits calculate
+  from the reported rows and fail verification offline.
+- The builder saw 31 failures in 34 fault trials. Sharing
+  an index across calls initially escaped one restricted
+  example. Removing either of two nested-form checks left
+  the other in place. Astra strengthened the controls at
+  `15ed4254`. A different grant leaves standing alone but
+  changes four hits to two. A deferred expression inside
+  an invalid nested form exposes skipping the syntax check.
+  The later typing check is redundant. Separate probes
+  dropped and invented entry 27 during repetition.
+- Fresh Opus 5.5 review required a test for charging both
+  appearances of a repeated relation during calculation.
+  At `41b6ec4d`, execution and calculation fit at 17 operand
+  rows and stop at 16. Even when every source is empty,
+  calculation builds one index and retains seven exact keys.
+  A fresh Opus 5.5 recheck recommended merge. All five
+  targeted faults failed the intended tests. Both reviewers
+  share the builder’s model family.
+- Typecheck, 5,244 tests and byte comparison of 101 claims
+  passed on Node 24.0.0 and 24.14.0 at `15ed4254`.
+  The final two test files passed with the other Accord tests
+  (60 total) and typecheck on both versions.
+  [Hosted TypeScript](https://github.com/bombadil-labs/rhizomatic/actions/runs/50447615343/job/155658198389)
+  passed on the reviewed head. The squash `c497a8f3` has
+  the reviewed tree `739685ae`. Fourteen private TypeScript
+  files changed.
+- Carry the private compositions with restricted calls,
+  equal sibling ports and earlier ordinary reads into the
+  Rust export. Check actual values even at empty inputs.
+  Fit and cross each repeated cost on both paths.
+  [Unit 3](../../ALG2.md#unit-3) now lists the remaining
+  program forms. Ordered choices come next.
