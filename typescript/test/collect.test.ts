@@ -800,13 +800,14 @@ describe("static refusals (brief, evidence 2; relations.md §8)", () => {
     invalidProgram(item([["c", collectOf(ifThen(lit(TRUE), FINDING, BY_METHOD))]]), AM, "unlike arm types");
     invalidProgram(item([["c", collectOf(field(row, "key"))]]), AM, "a field only in K");
     invalidProgram(item([["n", COUNT], ["c", collectOf(field(row, "n"))]]), AM, "a sibling field");
-    // list and first stay deferred; a deferred expression inside V too.
-    assert.throws(() => checkSummary(item([["l", ["list", FINDING, []]]]), AM), Unimplemented);
-    assert.throws(() => checkSummary(item([["f", ["first", []]]]), AM), Unimplemented);
+    // list and first check from slice 3.50 (docs/alg2/3-50-ordered-choices.md); a deferred expression inside V stays deferred.
+    assert.ok(checkSummary(item([["l", ["list", FINDING, []]]]), AM).ok);
+    assert.ok(checkSummary(item([["f", ["first", []]]]), AM).ok);
     assert.throws(() => checkSummary(item([["c", collectOf(["set", [FINDING]])]]), AM), Unimplemented);
     // The first failure in declaration order wins: invalid before deferred, and the reverse.
     invalidProgram(item([["z", collectOf(field(row, "missing"))], ["a", ["list", FINDING, []]]]), AM);
-    assert.throws(() => checkSummary(item([["z", ["list", FINDING, []]], ["a", collectOf(field(row, "missing"))]]), AM), Unimplemented);
+    invalidProgram(item([["z", ["list", FINDING, []]], ["a", collectOf(field(row, "missing"))]]), AM);
+    assert.throws(() => checkSummary(item([["z", ["list", FINDING, [[["set", [FINDING]], "asc"]]]], ["a", collectOf(field(row, "missing"))]]), AM), Unimplemented);
   });
 
   test("a stopping term only on an unrequested row never runs", () => {

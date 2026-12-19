@@ -689,7 +689,8 @@ describe("static refusals and failure order (brief, evidence 2; relations.md §8
 
   test("at check time the first failure in declaration order wins, even when its name sorts last", () => {
     const bad = sumOf(BY_ITEM);
-    const deferred = ["list", AMOUNT, []];
+    // list checks from slice 3.50 (docs/alg2/3-50-ordered-choices.md); a deferred expression in its order is still deferred.
+    const deferred = ["list", AMOUNT, [[["prefix", AMOUNT, AMOUNT], "asc"]]];
     invalidProgram(item([["z", bad], ["a", deferred]]), ITEM_DECLS, "invalid before deferred");
     assert.throws(() => checkSummary(item([["z", deferred], ["a", bad]]), ITEM_DECLS), Unimplemented);
     // A deferred expression inside V is Unimplemented, after an earlier invalid V is not.
