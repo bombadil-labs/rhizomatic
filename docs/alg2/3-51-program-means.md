@@ -1,6 +1,6 @@
 # 3.51 · What did the mean count?
 
-**Agreed build brief** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #363](https://github.com/bombadil-labs/rhizomatic/pull/363) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5.
 
 At 05 why does one mean favor shipping while the other

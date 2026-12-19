@@ -8837,3 +8837,45 @@ of explicit ordering and the remaining Unit 3 work.
   The new wording clarifies the mask 3 rows, the pins for
   edited programs and the last two credits at 05. All
   fixtures and digest tables remain unchanged.
+
+## 3.51 · What did the mean count? · landed
+
+- [PR #363](https://github.com/bombadil-labs/rhizomatic/pull/363)
+  landed as `6237fe1b` on `c482d5e6`. The tree `3abbdcb5`
+  matches the reviewed `55e46069`. Thirteen private TypeScript
+  source and test files changed. Opus 5.5 built `51551b95`.
+  Astra added program type boundaries, result permutations
+  and signed row controls at `6527e0dc`, then tests at
+  `55e46069`.
+- At 05, two mappings give Engineering's ship verdict twice.
+  Counting mappings gives 1/3. Counting each (key, source,
+  verdict) once gives zero. Both mapping links survive the
+  projection. With credit 1 + 2⁻⁶⁰ the second mean is 2⁻⁶¹.
+  [All 96 reports](../../vectors/alg2/replay.md#26-what-did-the-mean-count)
+  reproduce, along with the seven signed examples. Withholding
+  an empty proof response still prevents verification.
+- The builder caught 30 named faults. Astra ran seven further
+  probes on the first integration. A fresh Opus 5.5 review
+  requested tests for two surviving variants. An absent spare
+  argument forces sparse checking. Replacing credit with the
+  seven-node term adds twelve checks for sum, twelve for mean.
+  At credit zero, skipping additions of zero loses 24 of 84
+  arithmetic units. Check costs even when no result changes.
+- Six focused probes caught both variants, separate omissions
+  of sum and mean, and missing charges in the large group
+  and singleton cases. The visit count comes from the code
+  itself. Independent arithmetic and occurrence counts cannot
+  rule out a scan that does no metered work.
+- A second fresh Opus 5.5 reviewer cleared both findings.
+  Both reviewers share the builder's model family. On Node
+  24.0.0 and 24.14.0 the first review ran 5,360 tests at
+  `6527e0dc`. At the final head Astra ran 366 targeted tests
+  and the recheck ran 60, each on both versions. Typecheck
+  passed and all 101 claim outputs matched the pin byte for
+  byte on both. [Hosted CI](https://github.com/bombadil-labs/rhizomatic/actions/runs/50463390829)
+  passed at the final head.
+- Next follow positions inside a single expression. Compare
+  two mappings in both an ordered List and a Set. Distinguish
+  two positions producing one element from two input rows
+  producing one collection. Keep checking the sparse walk and
+  the executed work separately.
