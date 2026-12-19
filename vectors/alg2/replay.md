@@ -3166,6 +3166,12 @@ the Number by zero is also valid. At mask 255 the two
 owners each have position zero, with one producer for
 (f,0) and seven for (a,0) in formed.
 
+Separately supply only (0,a) and (1,f) in asked.
+The input at position 1 gives formed position 0.
+Some(f,1) sorts before Some(a,0) because Occurrence
+compares the Ref first. The places rows retain this
+order.
+
 ## 39. Which identical pointer did the reader select?
 
 Positions 0 and 1 of a carry the same role, target and
@@ -3278,7 +3284,8 @@ and verification. For (a,4), omit either demand entry
 from the Basis. There is no complete calculation.
 Withhold either delivery instead. Verification fails
 and a fresh run is incomplete at instructions[0], even
-with both complete answers known to have no match.
+though the withheld store's receipt commits to the
+same row digest as the delivered response.
 Repeat with at = −1.
 
 As a control, replace only the predicate by the conjunction

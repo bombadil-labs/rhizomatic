@@ -1,6 +1,6 @@
 # 3.57 · Which identical pointer did the reader select?
 
-**Proposed** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5.
 
 Assertion a cites f twice in exactly the same way. How can I pick
@@ -97,7 +97,8 @@ for the later independent Rust export.
    each input. Also follow None to its empty range and
    all its inputs. Compare the actual values at each hop.
    Check the 4 and 8 cases separately and all edited
-   Bases, the selection fault and the constant controls.
+   Bases, the selection fault, the constant controls
+   and the two inputs that reverse order in formed.
 2. Rebuild Pointed and the conjunction control. Check
    the six example items, six concatenations, all nine
    questions, both programs and the example's four levels.
@@ -146,15 +147,23 @@ for the later independent Rust export.
    execution and calculation on the two programs.
    - Addresses at mask 255. Four instructions, 27 operand
      rows (8 + 7 + 6 + 6), 122 executed occurrences
-     (48 + 14 + 42 + 18). Results take 25, 37, 23 and
-     8 nodes separately. Each expanded row costs five
+     (48 + 14 + 42 + 18). Check the shared program
+     allowance at 122 and 121 on both paths. Each
+     operation also keeps its own local allowance.
+     Results take 25, 37, 23 and 8 nodes separately.
+     Each expanded row costs five
      payload nodes. No shared join or summary nodes.
    - Pointed at (a,0). Three instructions, six operand
      rows, two slot positions, two uses, 90 calculation
      key octets. The four predicates spend 44 occurrences,
      then shown spends seven. At (a,4) and (a,−1) only
-     the 44 run. Open the four predicates on a fresh
-     inspection meter for each question on each path.
+     the 44 run. At (a,4), allow 43 occurrences on each
+     path. The last predicate has constructed its left
+     Some when the right Number parameter stops. Expect
+     28 constructed nodes so far. At 44, expect 32.
+     Open the four predicates on a fresh inspection
+     meter for each question on each path. Each query
+     gets fresh limits even when the meter is reused.
      For at = 0, 4 or −1 with who = a expect four
      comparisons and 44 occurrences in each case.
      At 0 and 4 expect eight components, 128 compared
@@ -198,7 +207,8 @@ for the later independent Rust export.
      Drop a store copy. Accept one missing delivery on
      the negative proposal. Trust the edited candidate.
    - Charge Some like None. Evaluate the right operand
-     twice. Compare positions before Refs. Scan the Ref
+     twice. Order constructed addresses by position
+     before Ref. Scan the Ref
      before the inner component check. Forgive the final
      predicate occurrence. Skip formation charges during
      inspection.

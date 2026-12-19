@@ -9317,7 +9317,7 @@ of explicit ordering and the remaining Unit 3 work.
   Next distinguish a position a reader can name from a
   position evidenced by a signed assertion.
 
-## 3.57 · Which identical pointer did the reader select? · proposed
+## 3.57 · Which identical pointer did the reader select? · agreed
 
 - Astra proposes [3.57](3-57-occurrences.md) alone. The
   constructor and both selectors let readers form an
@@ -9352,3 +9352,21 @@ of explicit ordering and the remaining Unit 3 work.
   Option comparison the inner Ref must cost zero octets.
   With room for both components the comparison reaches
   all 32 octets and the nine-octet position.
+- A fresh Opus 5.5 reviewer agreed at `bf7b7484` on the
+  roadmap, #369 record and sole next brief. The reviewer
+  and planned builder share a model family. They verified
+  the fixture and control pins, the 256 position maps,
+  signed row order and work counts. They did not rebuild
+  the six report columns, level tables or key octets.
+  Two uses of the 45-octet embedded key give 90 octets.
+- Added a case where position order disagrees with Ref
+  order. Clarified absence and the withheld delivery.
+  The program and calculation each share one occurrence
+  allowance across operations. Predicate inspections
+  share only the meter across queries. Keep the 122/121
+  program check and test the unfinished fourth predicate
+  at 43 occurrences on both paths. Use a single rule
+  inspection for the component crossing.
+- Opus 5.5 builds only [3.57](3-57-occurrences.md).
+  Require fresh independent review and green checks
+  before merge. Record lessons before the next brief.
