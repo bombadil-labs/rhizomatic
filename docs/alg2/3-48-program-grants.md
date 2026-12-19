@@ -1,6 +1,6 @@
 # 3.48 · Which grant lets the withdrawal act?
 
-**Proposed** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5.
 
 Why do grants 1 and 4 together fail to authorize n?
@@ -47,9 +47,11 @@ Read [01 §1](../../spec/alg2/01-values.md), [04](../../spec/alg2/04-coverage.md
    invalid-program at the correct instruction with the
    usual import path. A permitted correlate still stops
    locally in the syntax pass before inspecting its
-   operands. A prohibited nested form is invalid. Preserve
-   first faults already found and defer ordinary typing
-   until the syntax pass succeeds. Leave the standalone
+   operands. As in 3.46 this private stop ends checking,
+   even before a fault in a later test or instruction.
+   A prohibited nested form is invalid. Preserve first
+   faults already found and defer ordinary typing until
+   the syntax pass succeeds. Leave the standalone
    supplied-rule APIs and their stops unchanged. Keep
    other deferred instructions and expressions deferred.
 4. Keep D and roles as operands 0 and 1. Append one link
@@ -189,8 +191,10 @@ as distinct outcomes.
    digests with the published tables. Exercise the
    missing-answer table with real addresses. Leave
    symbolic identity collisions to the supplied path.
-   Test resolved endpoints in E and predicate, and
-   homonymous fields in F. Include matching, pointer
+   Test endpoint selections in E and predicate. Contrast
+   Permit’s g.sourceSigners in the predicate with a
+   selection of sourceSigners on the grant in F. Neither
+   adds a proof request. Include matching, pointer
    and exists in one rule with distinct hit domains.
 4. Cover an earlier correction port, two selected ports
    of one call, an unselected port, repeated operands,
@@ -202,11 +206,22 @@ as distinct outcomes.
    an idle sibling, an empty operand, no roles and an
    equal but undemanded candidate. Check invalid shapes,
    keys, scope, shadowing and stop order, including
-   idle sites. Replace superseded program stops in
-   the 3.46 tests. Keep the supplied-rule boundaries.
+   idle sites. Test all [§20 static variations](../../vectors/alg2/replay.md#which-rules-fail-before-any-read)
+   for the stated reason and site or valid control.
+   Replace superseded program stops in the 3.46 tests.
+   Keep the supplied-rule boundaries.
+
+   The positive execution cases for a correction port,
+   two selected ports of one call, two calls with different
+   grants and a restricted slot are private controls.
+   Record independent derivations in the PR. Carry these
+   four cases forward for shared vectors before Rust export.
+
 5. On full Permit expect two steps, eight slot positions,
    six uses, 350 embedded key octets, nine operand rows
-   and 73 rule steps. Test 0 costs 2 for E, 10 for F,
+   and 73 rule steps. The read has one key row. The
+   correction charges 1 for D, 1 for roles, 5 for grants
+   and 1 for headers. Test 0 costs 2 for E, 10 for F,
    3 × 13 + 8 for predicates and 1 for its outer leaf.
    Test 1 costs 2, 3, 6 and 2 respectively. Fit and
    cross by one on both paths where applicable with

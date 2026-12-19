@@ -8538,8 +8538,8 @@ separate from the outcome of a new run.
   on the revision, with mutations on 24.14.0.
   [TypeScript](https://github.com/bombadil-labs/rhizomatic/actions/runs/50429842032)
   passed. The squash `5f53c96d` on `9030cb54` has the
-  reviewed tree `0996ed89`. Fourteen private TypeScript
-  source and test files changed.
+  reviewed tree `0996ed89`. Sixteen private TypeScript
+  source and test files changed (five modified, eleven new).
 
 **Next.** Both exit examples replay offline. Resume Unit 3
 with earlier relations in rules. Demand comes from the
@@ -8550,7 +8550,7 @@ with a source pointer separately so that losing either
 witness is visible. Carry the four observation levels
 through both steps. Export and the policy fork still follow.
 
-## 3.48 · Which grant lets the withdrawal act? · proposed
+## 3.48 · Which grant lets the withdrawal act? · agreed
 
 After [4.20](4-20-verify-replay.md) the roadmap at
 `7e101a47` returns to [Unit 3](../../ALG2.md#unit-3).
@@ -8584,3 +8584,19 @@ key domain and the shape of a witness.
   hit and choice for all 64 pairs. The full judgment
   used 73 expression steps. The program checker still
   stops at exists. No program run is claimed yet.
+- Opus 5.5 reviewed the roadmap and proposal at
+  `f0bfb718` against `5f53c96d` in a fresh context.
+  The reviewer and planned builder share a model family.
+  Without running the witness, the reviewer reproduced
+  the Permit digests, grid totals and 73 steps and checked
+  the twelve signatures. Two changes settled the review
+  by adoption. The #359 record now counts all sixteen
+  files. [Replay §20](../../vectors/alg2/replay.md#which-rules-fail-before-any-read)
+  now fixes the static refusals and their instruction sites.
+- Astra reproduced the additional digests for dropping
+  grant 2, changing inspect and omitting seen with D
+  empty. The brief keeps the existing syntax stop for
+  correlate. Four positive execution cases remain due
+  as shared vectors before the Rust export. They cover
+  an earlier correction port, two selected ports of one
+  call, two calls with different grants and a restricted slot.

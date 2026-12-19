@@ -1220,8 +1220,13 @@ for the first two projections. In Basis retain arguments
 | Replay | 98 | `fbb0b5ba91ec6af358fc1e2da3b0376f28242f0fa70d5b6f3d240653abb4a61b` |
 
 Remove grant 2. The second hit of test 0 remains at
-its new position 2. Both result items stay fixed. Keep
-only original grants 1 and 4. One names b and the other
+its new position 2. Both result items stay fixed.
+The Basis is 2,581 octets at
+`97d841347a75539be81afae8e3b5dfc35b84e9fbcb19218f627f0033b0535532`.
+Its Replay has digest
+`14ea6ee0b26e2d9ee5fdd6530837914b34e655af086eb5c9f8e52c539bf47043`.
+
+Keep only original grants 1 and 4. One names b and the other
 lists K. Neither does both. Ignore n → b, with effective
 false. Keep b and drop both incoming questions at n.
 The Basis is 2,004 octets at
@@ -1238,11 +1243,63 @@ but has no decisions. The Basis is 1,672 octets at
 Its Replay has digest
 `8052b80181556e775b4f1b06e92590a8d7866a9088e52a9b49fdeb8c14a7649e`.
 Drop seen from the designation too. The two body entries
-remain. Withhold A’s body response at n in either case.
+remain. This Basis is 1,444 octets at
+`b1607779a1abde4ef88e6989b802a2f2798fc5f198f2f047b31f8ab51fab1d70`.
+Withhold A’s body response at n in either case.
 The Replay cannot be verified. A fresh run refuses
 incomplete at instructions[0]. Selecting seen alone
 instead runs just the read. Designating decisions then
 gives invalid-binding at the root.
+
+### Which rules fail before any read?
+
+Start each variation from Permit. Re-encode the changed
+program and use its own pin. Use A, E and F as in
+[11 §4](../../spec/alg2/11-program-bytes.md#4-correction-rules).
+Change the first exists unless specified. Check both the
+standalone program and the resolved closure. Each row gives
+`invalid-program` at the stated [declaration](../../spec/alg2/09-programs.md#4-validation-binding-and-sites),
+before binding, even if the caller selects only seen.
+
+| Change | Site |
+|---|---|
+| Set A to `["wanted"]`, a value parameter | instructions[1] |
+| Set A to `["u"]`, a slot | instructions[1] |
+| Set A to `["missing"]` | instructions[1] |
+| In the second exists set A to `["headers","missing"]` | instructions[1] |
+| In the second exists set A to `["fix","decisions"]` | instructions[1] |
+| Exchange the declarations of headers and fix, leaving their operands unchanged | instructions[0] |
+| Replace the predicate by the nested form below | instructions[1] |
+| Capture w from the enclosing case below | instructions[1] |
+| Set F to `["field",["row"],"sourceHeader"]`. A grant has no such field | instructions[1] |
+| Set F to `["field",["row"],"sourceSigners"]`. E still gives a Ref | instructions[1] |
+| Replace the predicate by `["param","wanted"]`, a Key | instructions[1] |
+| Append a copy of fix named spare with A set to `["wanted"]` in that copy only. No output uses spare | instructions[2] |
+
+For the nested form use
+
+    ["exists",["grants"],["literal",[0,true]],["literal",[0,true]],["literal",[0,true]]]
+
+For the capture, replace the first test expression by
+
+    ["case",["some",["param","wanted"]],["literal",[0,false]],"w",X]
+
+Here X is the original first exists with `["local","w"]`
+in place of `["param","wanted"]` in its predicate.
+Keeping the original X unchanged is valid.
+
+For an unselected port, import a child named echo with
+one relation parameter p of type G and two outputs left
+and right, each of type G with operand `["p"]`. Give it
+no slots, imports or instructions. Supply its exact pin,
+interface and program. Insert this declaration just
+before fix and use `["copy","right"]` as A.
+
+    ["copy",["call","echo",[["p","relation",["grants"]]],[],["left"]]]
+
+The child declares right but the call omits it. Refuse
+`invalid-program` at instructions[2]. Selecting both
+ports in declaration order makes this program valid.
 
 ## 21. How many ways can the same answer arise?
 
@@ -1277,7 +1334,9 @@ between items. Count distinct byte strings before concatenating.
 
 In the final run change only inspect to K. The Header
 group remains [0] with no hits. Both results stay fixed
-and the Basis changes. Instead change only idle to true.
+and the 2,719-octet Basis now has digest
+`1f0665ffc361d782dfdf6440108d283111b0f54428e182a7ef48ad2f839508ca`.
+Instead change only idle to true.
 Now even the Basis is unchanged. Both edits change the
 invocation and the Replay. Dropping inspect from the
 original Basis or adding idle fails the demanded argument
