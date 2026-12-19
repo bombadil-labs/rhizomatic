@@ -5566,6 +5566,8 @@ export interface OrderStorage {
   /** Ordered A positions retained: one per participating row per list or first field with a written
    * nonempty order. An empty order retains none, since the group already has its order. */
   readonly positions: number;
+  /** Group rows visited to evaluate a list value or written order terms, once per row and field. */
+  readonly rowVisits: number;
   /** Comparisons of decorated rows across all ordered fields of the run: at most g⌈log₂ g⌉ for each
    * nonempty written order over a group of g rows, none for an empty order or a singleton. */
   readonly comparisons: number;
@@ -5982,6 +5984,7 @@ interface SummRan {
   /** The order descriptor of each list or first field, at K position i and order ordinal o in entry
    * i × o_count + o. Undefined for an empty group. */
   readonly orderings: readonly (OrderLinks | undefined)[];
+  readonly rowVisits: number;
   /** Comparisons of decorated rows across every ordered field of the run. */
   readonly comparisons: number;
 }
@@ -6146,7 +6149,7 @@ export class SummaryRun {
     const r = this.#ran;
     let positions = 0;
     for (const o of r.orderings) if (o !== undefined && o.positions !== null) positions += o.positions.length;
-    return { descriptors: r.orderings.length, positions, comparisons: r.comparisons };
+    return { descriptors: r.orderings.length, positions, rowVisits: r.rowVisits, comparisons: r.comparisons };
   }
   /** Counts of the retained requests and grouping index. */
   storage(): SummaryStorage {
@@ -6284,7 +6287,7 @@ function runProgramSummary(
   const o = summ.ordered;
   const orderings: (OrderLinks | undefined)[] = new Array(m * o).fill(undefined);
   const inputRow = (summ.decls.types[summ.inputAt] as { of: Ty }).of;
-  const work = { comparisons: 0 };
+  const work = { rowVisits: 0, comparisons: 0 };
   // One row per request, requests in K order and reducers in declaration order. No reducers: the
   // K row itself.
   const rows: P[] = new Array(m);
@@ -6389,7 +6392,7 @@ function runProgramSummary(
       requests: Object.freeze(requests),
       fields: Object.freeze(fields),
       orderings: Object.freeze(orderings),
-      comparisons: work.comparisons,
+      rowVisits: work.rowVisits, comparisons: work.comparisons,
     })),
   };
 }
@@ -6404,12 +6407,12 @@ payloadCounts.set(EMPTY_LIST, 1);
 /**
  * One list or first field of a nonempty group (docs/alg2/3-50-ordered-choices.md, "Run and explain
  * each choice" and "Work and stops"). The group's rows sorted[from] to sorted[to − 1] are visited in
- * ascending A position. On each row a list evaluates V first and charges its full stored size to the
- * running result total at once, checked, before that row's order terms; then every written order
+ * ascending A position unless first has no terms. On each row a list evaluates V and charges its
+ * full stored size before the order terms. Then every written order
  * term runs left to right, once per appearance, even on a singleton or where it never breaks a tie.
  * The keys are saved as they are evaluated, g × t for t terms, with no unchecked reservation.
  *
- * A nonempty order sorts the g decorated rows with a stable merge sort, at most g⌈log₂ g⌉ of them,
+ * A nonempty order sorts the g decorated rows with at most g⌈log₂ g⌉ comparisons by merge sort,
  * comparing saved keys in written order by chapter 01, reversing only a descending term, and then
  * the entire A rows ascending. Every comparison charges its component visits. An empty order needs
  * no sort: ascending A position is whole-row order. A list keeps every value in its own position,
@@ -6439,14 +6442,17 @@ function choose(
   total: number,
   ceiling: number,
   program: ProgramOccurrences | undefined,
-  work: { comparisons: number },
+  work: { rowVisits: number; comparisons: number },
 ): { payload: P; size: number; links: OrderLinks; total: number } {
   const g = to - from;
   const t = terms.length;
   const values: P[] = [];
   const keys: P[] = [];
   let size = 1;
-  for (let s = 0; s < g; s += 1) {
+  // first([]) needs only the first position of the existing group. An unordered list still runs V.
+  const visits = value === undefined && t === 0 ? 0 : g;
+  for (let s = 0; s < visits; s += 1) {
+    work.rowVisits += 1;
     const env = rowEnv(params, input[sorted[from + s]!]!, meter, budget);
     if (value !== undefined) {
       const v = evaluate(env, value);

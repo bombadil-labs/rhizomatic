@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { runCalls } from "../src/calls.ts";
-import { encodeObservation, projectResult, resultBytes } from "../src/result.ts";
+import { encodeObservation, resultBytes } from "../src/result.ts";
 import { calculationArgument, calculationInstruction } from "../src/calculation.ts";
 import { runInstruction, runResults, runCandidate, type ProgramGraph } from "../src/program.ts";
 import type { SummaryRun } from "../src/value.ts";
@@ -198,7 +198,7 @@ describe("§24: the levels", () => {
         const r = runCalls(selectionOf(PREFER, []), argsOf(o), ["choice"], ["board", "eligible"], level, false, null, [], [], [], () => true);
         assert.ok(r.outcome.ok);
         const local = encodeObservation(r.outcome.observation);
-        assert.equal(hex(resultBytes(level === "answer" ? projectResult(local) : local)), level === "answer" ? x.answer : x.candidates, `${pref} ${level}`);
+        assert.equal(hex(resultBytes(local)), level === "answer" ? x.answer : x.candidates, `${pref} ${level}`);
       }
     }
   });

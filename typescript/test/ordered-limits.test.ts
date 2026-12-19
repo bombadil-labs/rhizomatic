@@ -234,9 +234,13 @@ describe("modest growth", () => {
     const r = supplied(reducers, [], [["K", keys([0, 1])], ["A", rows(g, () => 0)]], m);
     // Only E ran, once per row; each field's winner is the group's first position.
     assert.equal(m.executed, 2 * g);
-    assert.deepEqual(r.orderStorage(), { descriptors: 128, positions: 0, comparisons: 0 });
+    assert.deepEqual(r.orderStorage(), { descriptors: 128, positions: 0, rowVisits: 0, comparisons: 0 });
     const hit = [0, 1].find((j) => r.request(j) === 0)!;
     assert.deepEqual([r.winner(hit, 0), r.winner(hit, 63), r.winner(1 - hit, 0)], [0, 0, null]);
     assert.deepEqual(r.ordering(1 - hit, 5), []);
+    // With the same empty order the list still needs each row once, even beside all 64 winners.
+    const mixed = supplied([...reducers, ["items", ["list", K_, []]]], [], [["K", keys([0])], ["A", rows(g, () => 0)]]);
+    assert.deepEqual(mixed.orderStorage(), { descriptors: 65, positions: 0, rowVisits: g, comparisons: 0 });
+    assert.equal(mixed.listProducer(0, 64, g - 1), g - 1);
   });
 });

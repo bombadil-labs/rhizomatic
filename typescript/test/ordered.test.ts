@@ -104,7 +104,7 @@ describe("relations §5 with all six reducers supplied", () => {
     assert.deepEqual([0, 1, 2].map((i) => r.listProducer(2, 2, i)), [0, 3, 2]);
     assert.deepEqual([r.producers(2, 1, 0), r.producers(2, 1, 1)], [[0], [2, 3]]);
     // One descriptor per request per ordered field; three retained positions per nonempty order over x, one over y.
-    assert.deepEqual(r.orderStorage(), { descriptors: 6, positions: 8, comparisons: r.orderStorage().comparisons });
+    assert.deepEqual(r.orderStorage(), { descriptors: 6, positions: 8, rowVisits: 8, comparisons: r.orderStorage().comparisons });
     // x: g = 3 gives at most 3⌈log₂ 3⌉ = 6 comparisons per order; y's singleton none.
     assert.ok(r.orderStorage().comparisons <= 12);
   });

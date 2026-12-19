@@ -7,20 +7,26 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationInstruction } from "../src/calculation.ts";
+import { basisRequest } from "../src/basis.ts";
+import { calculationContributors, calculationInstruction, calculationUse } from "../src/calculation.ts";
+import { runCalls } from "../src/calls.ts";
+import { encodeObservation, resultBytes } from "../src/result.ts";
+import { answerOf, bindOf } from "./connect-fixture.ts";
+import { answerItem, candidatesItem, field } from "./result-fixture.ts";
+import { basisItem } from "./question-fixture.ts";
 import { runInstruction, runShared, type ProgramGraph } from "../src/program.ts";
 import { sharedEntries, sharedUseCount } from "../src/shared.ts";
 import { contributorsAt } from "../src/strict.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { retain } from "./retain-fixture.ts";
-import { transport, verifyClaim } from "./reproduce-fixture.ts";
-import { usedKeys } from "./loose-fixture.ts";
+import { answersOf, transport, verifyClaim } from "./reproduce-fixture.ts";
+import { tableOf, usedKeys } from "./loose-fixture.ts";
 import type { Call } from "./policy-fixture.ts";
-import { claimOfItems, enc, itemsOf, K, L, model, preferRun, REFS, tx, type Items6, type Pref } from "./prefer-fixture.ts";
+import { claimOfItems, enc, hex, itemsOf, K, L, model, offersHex, REFS, tx, type Items6, type Pref } from "./prefer-fixture.ts";
 import {
-  at, callsOf, chooseInputs, chooseUses, CHOOSE, CHOOSE_BYTES, CHOOSE_FILE, CHOOSE_OCTETS, CHOOSE_PIN, connectName, entriesOf, F, I, keyOfUseOf, maskOf,
-  offersOf, sha, sourcesOf, withheldKey, type Snapshot,
+  at, callsOf, chooseArgs, chooseInputs, chooseUses, CHOOSE, CHOOSE_BYTES, CHOOSE_FILE, CHOOSE_OCTETS, CHOOSE_PIN, connectName, entriesOf, F, I, keyOfUseOf, maskOf,
+  offersOf, sha, SNAPSHOT, sourcesOf, withheldKey, type Snapshot,
 } from "./choose-fixture.ts";
 
 /** §25's table: Refs at 40 and 41, uses, entries, §24 mask, winner for K. */
@@ -34,6 +40,17 @@ const TABLE: Record<Exclude<Snapshot, "04">, readonly [string, number, number, n
 };
 let graph: ProgramGraph | undefined;
 const GRAPH = () => (graph ??= graphOf(CHOOSE, []));
+
+/** Build both result records from the §24 rows without executing either program. */
+function expectedResults(s: Snapshot, pref: Pref) {
+  const m = model({ requests: ["t"], offers: offersOf(s), pref });
+  const choice = [field("choice", m.choiceHex)];
+  return {
+    board: m.board[0]!, boardHex: m.boardHex,
+    answer: answerItem(choice),
+    candidates: candidatesItem(choice, [field("board", m.boardHex), field("eligible", offersHex(m.offers))]),
+  };
+}
 
 function run(s: Snapshot, pref: Pref = "K", withhold: ReadonlySet<string> = new Set()) {
   const o = chooseInputs(s, pref, withhold);
@@ -66,9 +83,9 @@ describe("§25: every snapshot through Replay", () => {
   const cases: [Snapshot, Pref][] = [["01", "K"], ["02", "K"], ["03", "K"], ["05", "K"], ["09", "K"], ["09r3", "K"], ["04", "K"], ["05", "L"], ["05", "J"]];
   for (const [s, pref] of cases) {
     test(`${s} with ${pref}: §24's Answer and Candidates at mask ${maskOf(s)}; the demanded uses; the Basis calculates; verifies offline`, () => {
+      const want = expectedResults(s, pref);
       const { o, p } = run(s, pref);
       const x = itemsOf(p);
-      const want = itemsOf(preferRun({ requests: ["t"], mask: maskOf(s), pref }));
       assert.deepEqual([x.answer, x.candidates], [want.answer, want.candidates], `${s} ${pref}`);
       assert.ok(p.r.outcome.ok);
       const r = p.r.outcome.run;
@@ -79,16 +96,15 @@ describe("§25: every snapshot through Replay", () => {
       assert.deepEqual(usedKeys(r), uses.map((u) => keyOfUseOf(s, u)));
       assert.deepEqual(p.log as Call[], callsOf(s, o.lab));
       // Board on execution and on the calculation of the transported Basis.
-      const m = model({ requests: ["t"], offers: offersOf(s), pref });
       const b = runInstruction(r, 45);
       assert.ok(b.executed && b.summary !== null);
-      assert.equal(enc(b.value), m.boardHex);
+      assert.equal(enc(b.value), want.boardHex);
       const calc = calculated(x.basis, GRAPH());
       const cb = calculationInstruction(calc, 0, 45);
       assert.ok(cb.executed && cb.operation === "summarize");
       for (const sr of [b.summary, cb.run]) {
         assert.deepEqual([sr.ordering(0, 0), sr.winner(0, 0), sr.ordering(0, 1), sr.ordering(0, 2)],
-          [m.board[0]!.ordered, m.board[0]!.winner, m.board[0]!.ordered, m.board[0]!.group]);
+          [want.board.ordered, want.board.winner, want.board.ordered, want.board.group]);
       }
       assert.equal(verifyOn(x, s, pref).r.ok, true);
     });
@@ -142,6 +158,59 @@ describe("§25: every snapshot through Replay", () => {
     assert.ok(first.signer[0]!.includes(K) && !first.signer[0]!.includes(L));
   });
 
+  test("05 after transport: each ship follows its own mapping back to E’s header and proof of e", () => {
+    const basis = basisItem(itemsOf(run("05").p).basis);
+    const calc = calculated(basis, GRAPH());
+    const atSite = (i: number) => calculationInstruction(calc, 0, i);
+    const board = atSite(45), offers = atSite(44), paired = atSite(43), signed = atSite(42), kept = atSite(38);
+    assert.ok(board.executed && board.operation === "summarize");
+    assert.ok(offers.executed && offers.operation === "project");
+    assert.ok(paired.executed && paired.operation === "join");
+    assert.ok(signed.executed && signed.operation === "match");
+    assert.ok(kept.executed && kept.operation === "match");
+    const projected = offers.run.links(), matched = signed.run.links();
+    assert.ok(projected.kind === "project" && matched.kind === "match");
+    // The 25 earlier uses leave body(e) at 25 and proof(e) at 29. In the table C has
+    // 13 entries. E has two body, three incoming and three pointers entries before proof.
+    ["m", "p"].forEach((mapping, pos) => {
+      const offer = board.run.listProducer(0, 1, pos);
+      const producers = projected.contributors[offer]!;
+      assert.equal(producers.length, 1);
+      const [k, a] = paired.run.pairSources(producers[0]!);
+      assert.equal(k, pos);
+      assert.ok(enc(kept.run.resultRow(k)).includes(REFS[mapping]!));
+      const h = matched.kept[a]!;
+      const proofs = signed.run.group(matched.groups[h]!);
+      assert.equal(proofs.length, 1);
+      checkRead(40, "body", h, 25, 13);
+      checkRead(41, "proof", proofs[0]!, 29, 21);
+    });
+    function checkRead(site: number, index: "body" | "proof", row: number, use: number, entry: number) {
+      const read = atSite(site);
+      assert.ok(read.executed && read.operation === "read");
+      assert.deepEqual(calculationContributors(calc, read.read, row), [{ use, row: 0 }]);
+      const source = calculationUse(calc, use);
+      assert.deepEqual([source.read, source.member, source.entry], [read.read, 0, entry]);
+      const q = basisRequest(basis, source.entry);
+      assert.deepEqual([q.name, q.index], ["E", index]);
+      assert.ok(q.response.form === "rows");
+      assert.equal(enc(q.response.rows), answerOf(SNAPSHOT["05"], at("E", F(index, "e"))).resp);
+    }
+  });
+
+  test("05 at Answer and Candidates returns exactly the selected projection for each preference", () => {
+    for (const pref of ["K", "L", "J"] as const) {
+      const expected = expectedResults("05", pref);
+      for (const level of ["answer", "candidates"] as const) {
+        const o = chooseInputs("05", pref);
+        const r = runCalls(o.selection(), chooseArgs(pref), ["choice"], ["board", "eligible"], level, false, null,
+          tableOf(o.lab, []), bindOf(), [], () => true);
+        assert.ok(r.outcome.ok);
+        assert.equal(hex(resultBytes(encodeObservation(r.outcome.observation))), expected[level]);
+      }
+    }
+  });
+
   test("09 at E revision 03: e reaches 40 and 41 but its completed empty proof answer leaves no author proof; four entries are reused", () => {
     const { p } = run("09r3");
     assert.ok(p.r.outcome.ok);
@@ -174,6 +243,10 @@ describe("§25: withheld deliveries", () => {
       // The original report fails verification with that delivery withheld, and verifies without it.
       assert.equal(verifyOn(x, "01", "K", w).r.ok, false, `site ${site}`);
     }
-    assert.equal(verifyOn(x, "01").r.ok, true);
+    const verified = verifyOn(x, "01");
+    assert.equal(verified.r.ok, true);
+    // C contributes nine entries. E and S contribute ten each, with proof(e), proof(s) last.
+    // Both empty proof answers must come from the recipient, including S’s miss at position 27.
+    assert.deepEqual(answersOf(verified.log).slice(-4), [17, 27, 18, 28]);
   });
 });
