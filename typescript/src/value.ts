@@ -5458,10 +5458,6 @@ function runProgramValues(
 
 const checkedSummary = Symbol("checked summary");
 
-/** The known reducer tags a program stops on (docs/alg2/3-44-threshold.md). A program runs count,
- * collect (docs/alg2/3-47-two-tools.md), list and first (docs/alg2/3-50-ordered-choices.md). */
-const PROGRAM_DEFERRED_REDUCERS = ["sum", "mean"] as const;
-
 /** The reducer tags a summary checks and runs. */
 export type ReducerTag = "count" | "sum" | "mean" | "collect" | "list" | "first";
 /** The direction of one written order term (11 §3). */
@@ -5654,11 +5650,11 @@ export function checkSummary(
  * checkSummary for one summarize instruction of a program (docs/alg2/3-44-threshold.md, "Check the
  * whole program"). As for checkProgramOperation, the caller has replaced K and A by declared
  * relations of its own, the program's resolvers and whole namespace apply, and a binder must avoid
- * every local name. Count, collect (docs/alg2/3-47-two-tools.md), list and first
- * (docs/alg2/3-50-ordered-choices.md) run here: each V and order term is checked with A's row
- * current in program context, under the same literal and type resolvers and namespace. On reaching
- * the tag of sum or mean the check stops with Unimplemented before reading its operands, so before
- * the names are compared.
+ * every local name. All six reducers run here: count, collect (docs/alg2/3-47-two-tools.md), list
+ * and first (docs/alg2/3-50-ordered-choices.md), sum and mean (docs/alg2/3-51-program-means.md).
+ * Each V and order term is checked with A's row current in program context, under the same literal
+ * and type resolvers and namespace, in declaration order. A sum or mean checks its tag and arity,
+ * then room for the Option node, then V, which must have type Number exactly.
  */
 export function checkProgramSummary(
   item: unknown,
@@ -5730,7 +5726,7 @@ function checkSummaryIn(
     const root = compile(c, item[3], 1);
     if (!typeEqual(b.m, root.ty, key, c.visits)) throw new Invalid();
     const { names: reducers, tags, terms, orders, numeric, collects, ordinals, ordered, orderOrdinals } =
-      reducerEntries(c, typeNodes(decls.types[domainAt]!), item[4], context !== undefined);
+      reducerEntries(c, typeNodes(decls.types[domainAt]!), item[4]);
     const inputRow = (decls.types[inputAt] as { of: Ty }).of;
     const { names, keyAt, slots } = resultNames(c, reducers);
     const types: Ty[] = new Array(names.length);
@@ -5794,7 +5790,6 @@ function reducerEntries(
   c: Compile,
   domainNodes: number,
   input: unknown,
-  program: boolean,
 ): {
   names: readonly string[];
   tags: readonly ReducerTag[];
@@ -5833,11 +5828,8 @@ function reducerEntries(
     ordinals[i] = -1;
     orderOrdinals[i] = -1;
     orders[i] = undefined;
-    // A program runs count, collect, list and first (docs/alg2/3-44-threshold.md, 3-47-two-tools.md,
-    // 3-50-ordered-choices.md): stop at sum or mean before its operands.
-    if (program && typeof tag === "string" && (PROGRAM_DEFERRED_REDUCERS as readonly string[]).includes(tag)) {
-      throw new Unimplemented(`the ${tag} reducer is not implemented in a program`);
-    }
+    // A program runs all six reducers (docs/alg2/3-44-threshold.md, 3-47-two-tools.md,
+    // 3-50-ordered-choices.md and 3-51-program-means.md) under the same checks as a standalone summary.
     if (tag === "count") {
       if (length !== 1) throw new Invalid();
       terms[i] = undefined;
@@ -5987,6 +5979,8 @@ interface SummRan {
   readonly rowVisits: number;
   /** Comparisons of decorated rows across every ordered field of the run. */
   readonly comparisons: number;
+  /** Group rows visited by the sum and mean fields after grouping (docs/alg2/3-51-program-means.md). */
+  readonly numericVisits: number;
 }
 let makeSummaryRun: (ran: SummRan) => SummaryRun;
 
@@ -6151,6 +6145,13 @@ export class SummaryRun {
     for (const o of r.orderings) if (o !== undefined && o.positions !== null) positions += o.positions.length;
     return { descriptors: r.orderings.length, positions, rowVisits: r.rowVisits, comparisons: r.comparisons };
   }
+  /**
+   * The group rows visited by the sum and mean fields after grouping, every row the numeric loop
+   * reads counted once per field (docs/alg2/3-51-program-means.md, "Local work and stops"). With s
+   * participating rows and q numeric fields this is exactly s × q; an empty requested group and an
+   * unrequested row add nothing. Constant work.
+   */
+  numericVisits(): number { return this.#ran.numericVisits; }
   /** Counts of the retained requests and grouping index. */
   storage(): SummaryStorage {
     const r = this.#ran;
@@ -6221,6 +6222,19 @@ export function runSummary(
  * runSummary in a program: every evaluated expression counts against the run's occurrences and the
  * result against the run's shared result nodes of expand, join and summarize, checked at the same
  * points as the operation's own 65,536 nodes. The allowance is charged only on completion.
+ *
+ * Sum and mean (docs/alg2/3-51-program-means.md, "Local work and stops") run the same evaluator on
+ * supplied rows, in an authorized run and in the calculation of a Basis. Each summary takes one
+ * fresh arithmetic allowance of 1,048,576 units, shared by E, every V, the implicit additions and
+ * the mean divisions, and charged at the actual reduced widths; additions and divisions spend units
+ * only, never executed occurrences. Before grouping the minimum payload is checked, after grouping
+ * one Number per nonempty requested group per numeric field, before any reducer runs. With s
+ * participating rows, h nonempty requested groups and q numeric fields the fields evaluate s × q
+ * terms, perform (s − h) × q additions and h divisions per mean field, and visit exactly s × q group
+ * rows (numericVisits): an empty or unrequested group visits none, and no work is proportional to
+ * all groups times all rows. Outside the meters: one running accumulator per current field, one
+ * frozen Some per nonempty numeric field (its size cached), the visit counter, and the integers of
+ * each intermediate sum, whose octets the arithmetic charges bound. A stop keeps every charge made.
  */
 function runProgramSummary(
   summary: CheckedSummary,
@@ -6287,7 +6301,7 @@ function runProgramSummary(
   const o = summ.ordered;
   const orderings: (OrderLinks | undefined)[] = new Array(m * o).fill(undefined);
   const inputRow = (summ.decls.types[summ.inputAt] as { of: Ty }).of;
-  const work = { rowVisits: 0, comparisons: 0 };
+  const work = { rowVisits: 0, comparisons: 0, numericVisits: 0 };
   // One row per request, requests in K order and reducers in declaration order. No reducers: the
   // K row itself.
   const rows: P[] = new Array(m);
@@ -6346,10 +6360,13 @@ function runProgramSummary(
         nodes += 1;
         continue;
       }
-      // The first term is the running sum; each later term is added at once.
+      // The first term is the running sum; each later term is added at once. Every group row is
+      // visited once per numeric field, in ascending A position.
+      work.numericVisits += 1;
       const env = rowEnv(params, input[sorted[from]!]!, meter, budget);
       let acc = evaluate(env, term) as Num;
       for (let s = from + 1; s < to; s += 1) {
+        work.numericVisits += 1;
         const next = evaluate(rowEnv(params, input[sorted[s]!]!, meter, budget), term) as Num;
         acc = sum(env, acc, next, false);
       }
@@ -6392,7 +6409,7 @@ function runProgramSummary(
       requests: Object.freeze(requests),
       fields: Object.freeze(fields),
       orderings: Object.freeze(orderings),
-      rowVisits: work.rowVisits, comparisons: work.comparisons,
+      rowVisits: work.rowVisits, comparisons: work.comparisons, numericVisits: work.numericVisits,
     })),
   };
 }

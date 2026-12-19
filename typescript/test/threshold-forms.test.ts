@@ -794,31 +794,45 @@ describe("static faults at the declaration, even under an unused label", () => {
     assert.deepEqual(programInstruction(p, 0).reducers, ["", "n"]);
     assert.equal(check(withIns(SUM([]), ["o", set(KEY_TEXT), opd("x", "rows")])), "ok");
   });
-  test("deferred reducers stop locally before their operands and before the name checks", () => {
+  test("superseded stops, kept as controls: sum and mean check their operands and names in a program (3.51)", () => {
     // collect runs in a program from slice 3.47 (docs/alg2/3-47-two-tools.md), list and first from 3.50
-    // (docs/alg2/3-50-ordered-choices.md); test/connect-forms.test.ts and test/ordered-forms.test.ts check them.
+    // (docs/alg2/3-50-ordered-choices.md), sum and mean from 3.51 (docs/alg2/3-51-program-means.md). The
+    // former local stops are now faults at the instruction, in declaration order.
+    const ONE = lit(num, "820101");
     for (const tag of ["sum", "mean"]) {
-      assert.throws(() => checkProgram(unhex(withIns(SUM([["n", [tag, field(row, "k")]]])))), Unimplemented, tag);
-      // Even with a wrong arity, and even when its name repeats an earlier one.
-      assert.throws(() => checkProgram(unhex(withIns(SUM([["n", [tag]]])))), Unimplemented, tag);
-      assert.throws(() => checkProgram(unhex(withIns(SUM([count("n"), ["n", [tag, field(row, "k")]]])))), Unimplemented, tag);
-      // A bad entry before it is a fault.
-      assert.equal(check(withIns(SUM([["n", ["count", row]], ["m", [tag, field(row, "k")]]]))), AT0, tag);
+      // A Text term is not a Number.
+      assert.equal(check(withIns(SUM([["n", [tag, field(row, "k")]]]))), AT0, tag);
+      // A wrong arity, and a name that repeats an earlier one.
+      assert.equal(check(withIns(SUM([["n", [tag]]]))), AT0, tag);
+      assert.equal(check(withIns(SUM([count("n"), ["n", [tag, ONE]]]))), AT0, tag);
+      // A bad entry before it is a fault, as before.
+      assert.equal(check(withIns(SUM([["n", ["count", row]], ["m", [tag, ONE]]]))), AT0, tag);
+      // A Number term checks.
+      assert.equal(check(withIns(SUM([count("n"), ["m", [tag, ONE]]]))), "ok", tag);
     }
   });
   test("the earliest fault decides; a deferred form after a fault never stops", () => {
+    // From slice 3.51 a sum runs in a program, so the deferred form is a prefix expression inside its V.
+    const deferred = SUM([["n", ["sum", ["prefix", field(row, "k"), field(row, "k")]]]]);
     const p = prog({
       params: FAULT_PARAMS,
-      ins: [["x", EXPAND(opd("A"), field(row, "k"))], ["y", SUM([["n", ["sum", field(row, "k")]]])]],
+      ins: [["x", EXPAND(opd("A"), field(row, "k"))], ["y", deferred]],
       outs: [["kept", set(L_ROW), opd("A")]],
     });
     assert.equal(check(p), AT0);
     const q = prog({
       params: FAULT_PARAMS,
-      ins: [["y", SUM([["n", ["sum", field(row, "k")]]])], ["x", EXPAND(opd("A"), field(row, "k"))]],
+      ins: [["y", deferred], ["x", EXPAND(opd("A"), field(row, "k"))]],
       outs: [["kept", set(L_ROW), opd("A")]],
     });
     assert.throws(() => checkProgram(unhex(q)), Unimplemented);
+    // The superseded stop, kept as a control: the sum of a Text field is now the first fault itself.
+    const r = prog({
+      params: FAULT_PARAMS,
+      ins: [["y", SUM([["n", ["sum", field(row, "k")]]])], ["x", EXPAND(opd("A"), field(row, "k"))]],
+      outs: [["kept", set(L_ROW), opd("A")]],
+    });
+    assert.equal(check(r), AT0);
   });
   test("a fault in a nested import carries the import prefix", () => {
     const child = withIns(SUM([["n", ["median"]]]));
