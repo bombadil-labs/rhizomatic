@@ -8719,7 +8719,7 @@ of explicit ordering and the remaining Unit 3 work.
   [Unit 3](../../ALG2.md#unit-3) now lists the remaining
   program forms. Ordered choices come next.
 
-## 3.50 · Which ship came first? · agreed
+## 3.50 · Which ship came first? · landed
 
 - The [roadmap inventory](../../ALG2.md#unit-3) at `b9889dbb`
   compares chapter 11 with the program checker and shared
@@ -8793,3 +8793,32 @@ of explicit ordering and the remaining Unit 3 work.
   starts. Keep this choice visible in what the reader can
   check offline. Exact arithmetic also needs a case where
   rounding the input would change the evidence.
+
+## 3.51 · What did the mean count? · proposed
+
+- The [roadmap](../../ALG2.md#unit-3) at `d1ec0407` takes
+  [numeric summaries](3-51-program-means.md) next. At 05
+  the two ship mappings count separately under one rule.
+  The other rule projects away the mapping and author
+  before counting. The score belongs to the reader.
+- Astra wrote a separate Python encoder and exact rational
+  model for [Replay §§26–27](../../vectors/alg2/replay.md#26-what-did-the-mean-count).
+  It reproduced the six published Prefer items at mask 7
+  with K, then produced Tally, Weigh, all 96 Tally reports
+  and the level table. Weigh keeps Choose through 44. A
+  count-only control exposed a name collision with sources
+  at instruction 39. Both programs now name the summary
+  instructions byMapping and bySource.
+- In a private export of `d1ec0407` the existing readers
+  accepted all 96 reports and reproduced both results from
+  every Basis byte for byte on Node 24.0.0 and 24.14.0.
+  Both new programs still stop at sum. With only count
+  left in the two new summaries, the programs checked
+  and Weigh verified offline for all six holdings of §25’s
+  main table on both versions. The numeric runs and signed
+  edits remain to be built. The claims stay unchanged.
+- On Node 24.14.0, repeating the preferred-writer test
+  within one order on the empty offers control increased
+  sparse expression lookups from 37 to 41. Executed
+  occurrences stayed at seven. The earlier input check
+  masks a missing binding but the four visits are visible.

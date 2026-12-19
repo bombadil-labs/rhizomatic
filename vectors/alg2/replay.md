@@ -1743,3 +1743,173 @@ In a separate edit to 01 give E revision 04. Replace e’s
 author proof by L’s valid co-signature of e. Keep the other
 holdings, including L’s author proof of s. Neither proof
 authorizes e. Only n remains. This report can be reproduced.
+
+## 26. What did the mean count?
+
+In [§24](#24-which-ship-came-first) the two ship mappings m
+and p point to one Engineering assertion e. Support has
+one block mapping n, from s. Give ship one point and block
+minus one. Does the balance favor shipping? The answer
+depends on what the reader counts.
+
+### Tally on supplied offers
+
+[Tally](tally.cbor) occupies 1,092 octets, pin
+`1ede628952b771e5d12efafd30757ef3e705030064cd06d50cc4d2e28185227e`.
+Take requests, offers, t, (z,R) and the mask from §24. Keep
+the first two parameters in that order. The third parameter
+is credit, a Number value. Use §24’s direct pin convention,
+history, batch false, empty context, all grants and Replay
+unless varied. No stores or calls.
+
+| Instruction | Operation |
+|---|---|
+| 0 distinct | Project offers to {key, source, value}, copying each field |
+| 1 byMapping | Summarize offers on row.key for requests |
+| 2 bySource | Summarize distinct on row.key for requests |
+
+For both summaries take V to be
+`if(eq(row.value, literal Text "ship"), param credit, literal Number −1)`.
+Declare total = sum(V), n = count and avg = mean(V), in that
+order. Spell out V twice. Result fields in typed order are
+avg Option(Number), key T, n Number and total Option(Number).
+Declare these four outputs in order.
+
+| Output | Relation | Selection |
+|---|---|---|
+| mappings | byMapping.rows | Answer |
+| sources | bySource.rows | Answer |
+| eligible | offers | Candidates |
+| evidence | distinct.rows | Candidates |
+
+Here each source has one verdict per key. Projection keeps
+one term per (key, source, value). Two different verdicts
+from one source would remain separate. The reader makes no
+claim that different sources are independent.
+
+With {t}, mask 7 and credit 1, mappings gives
+(Some(1/3),t,3,Some(1)). Its group is [0,1,2], m,n,p.
+Sources gives (Some(0),t,2,Some(0)). Its group is [0,1],
+e then s in Ref order. The two positions in distinct have
+producers [0,2] and [1] in offers. At mask 3 both answers
+are the second row. The source terms stay fixed but e
+now has just one producer. At mask 6 the surviving ship
+comes from p. Masks 3 and 6 agree at Answer and differ
+at Candidates.
+
+| Item at t, mask 7 and credit 1 | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 221 | `c9e89de80296fb17b77829f8506458fa38ddb77e230b6c1c34ef96752964fd44` |
+| Candidates | 834 | `1d4038c3cfbf241097dfa024f144a7fac98475b15d4bf63833cc79a64410cb42` |
+| Invocation | 570 | `f5800e44e1a727aabf45198b61fa8a8f3a825348224bfec3e09be4846e02ab19` |
+| Evaluation | 76 | `a68df34732df3b91cbb7d3173174ccdf460714e8521e6d569c2da16a73f7405a` |
+| Basis | 1,351 | `c0b736d5953a778b10f26ae87924641ec7bcb01650d9486c41125ab8c0876d23` |
+| Replay | 98 | `b35236deac328b06b8ca9e3cc78af816f585e259986b004e9819b059f102e8f4` |
+
+Keep those inputs. Vary only the level. Keep the same Basis.
+
+| Level | Invocation digest | Replay digest |
+|---|---|---|
+| answer | `007a8147a6ba382bdc173dc7f36f473055fe8d5b330534e60e06a44df889e992` | `a2db2b5988094804816a3826bf6bb21b22fe0ded8b84564ed3035535a702f9f0` |
+| candidates | `7fa86d71768b82b9681ab3f7be0708b5595686045f56d90b6974927c48c00dcc` | `31546eacec5fc13656eae62e54dea77d7a3c1efca76d65d87f173aa08e1b022d` |
+| basis | `b2643d1b7fc9eb143abe43b880b4a1b6e1171d3c660db5d6bbe7185b43950c65` | `f18549afdc9c40c5068c5693a9c839cbf720e0aa46a7ff0bcba44c13559eaeb2` |
+| replay | `f5800e44e1a727aabf45198b61fa8a8f3a825348224bfec3e09be4846e02ab19` | `b35236deac328b06b8ca9e3cc78af816f585e259986b004e9819b059f102e8f4` |
+
+### All 96 reports
+
+Visit the empty request set, {t}, {(z,R)}, then {t,(z,R)}.
+Inside each visit masks 0 through 7, then inside each mask
+credits 1, 1/2, 1 + 2⁻⁶⁰. Use Replay. Concatenate complete
+items by column in run order, without separators.
+
+| Item | Distinct | Octets | SHA-256 |
+|---|---:|---:|---|
+| Answer | 30 | 20,600 | `a90bca22626eb6d58a5d7a05cc131a6120fb29cc1fed9889219dece9913ba315` |
+| Candidates | 56 | 58,544 | `dd01c243bd3130441acf5d9cc335160dd977273367c9e55357165341bb0f5ecf` |
+| Invocation | 96 | 37,760 | `0c5ef434dcf7085e081926c1484145f62096543c3da24ece4219c559056dd9f8` |
+| Evaluation | 96 | 7,296 | `91c2ea818cf10f78136aa477c5c196f9988b3352ee3db4b4ccb8f33dae110fe5` |
+| Basis | 96 | 91,216 | `0399f1713261f6106bd269034304d9a54ecc0910d4b8c5eccb635d85936cd9f2` |
+| Replay | 96 | 9,408 | `6397cba72b2f7c9d5f850f0213a6078598519bf06d24f8621284aa55878b751a` |
+
+Let u be the number of selected ship bits (0 and 2), b the
+block bit (1) and c the credit. At t, for mappings take
+a = u and for sources take a = min(u,1). Each group has
+n = a + b terms. For positive n the total is Some(a×c − b)
+and avg is Some((a×c − b)/n). At mask 7 the last credit
+gives a sources mean of exactly 1/2⁶¹. Rounding credit to
+binary64 would give a tie. Credit 1/2 makes mappings tie
+and gives sources a mean of −1/4.
+
+With zero terms, n is zero and both numeric options are
+None. Every requested (z,R) gives such a row. With both
+keys and any offers, (z,R) sorts first because avg comes
+first. With neither group populated, t sorts first by key.
+No requests gives two empty output sets. All three arguments
+remain in every Basis, even for mask 0 or no requests.
+
+### Which expressions are valid?
+
+Change just one reducer at byMapping. Require invalid-program
+at `instructions[1]` for each edit. Repeat on bySource at
+`instructions[2]`, even with both answer labels redirected
+to byMapping and no candidate designation.
+
+| Edit | Fault |
+|---|---|
+| Give sum no operand or mean two operands | Arity |
+| Use row.value for total or Some(credit) for avg | Text or Option instead of Number |
+| Use row.n in either expression | No reducer result on an input row |
+| Use param offers or param absent | Relation or unknown value parameter |
+| Wrap V in case(some(V), V, bySource, local bySource) | Binder collides with an instruction |
+| Rename avg to total or key | Duplicate or reserved field name |
+
+For a valid variant change only avg’s expression to
+`sub(literal Number 0, V)`. At {t}, mask 7, credit 1, mappings
+has total Some(1) and avg Some(−1/3). Sources still has both
+Some(0). As a separate selection on the original pin ask
+only for mappings. Eligible is a valid candidate. Adding
+evidence gives invalid-binding at the root because distinct
+is idle. With sources alone both candidates are available.
+
+## 27. Which source supplied the second ship?
+
+[Weigh](weigh.cbor) occupies 7,088 octets, pin
+`9b83245202d114a990d45fa9cbf4ecdf1e1c609d62c3d730d304cd1d825efd06`.
+Keep [Choose](#25-whose-verdict-counts-after-checking-the-author)
+through instruction 44. Replace preferred with credit.
+Append §26’s three instructions as 45–47 and use its four
+outputs. Use wanted.rows from 0 as requests and offers.rows
+from 44 as offers throughout. Keep the remaining inputs of
+§25. This includes the trust choices and the empty context.
+
+Use credit 1. Each row gives exactly §26’s Answer and
+Candidates for {t} and the indicated mask. The questions,
+uses, entries and authentications are unchanged from §25
+on the same holdings. The program pin and invocation change.
+
+| C | E revision | Mask | Mean per mapping | Mean per source |
+|---|---|---:|---|---|
+| 01 | 01 | 3 | Some(0) | Some(0) |
+| 02 | 01 | 1 | Some(1) | Some(1) |
+| 03 | 01 | 0 | None | None |
+| 05 | 01 | 7 | Some(1/3) | Some(0) |
+| 09 | 02 | 2 | Some(−1) | Some(−1) |
+| 09 | 03 | 2 | Some(−1) | Some(−1) |
+| 01 | 04, co-signature edit of §25 | 2 | Some(−1) | Some(−1) |
+
+At 05 the first source term at 47 leads through 45 to
+both offers 0 and 2. Follow them to m and p at 38. Both
+reach the same e at 40 and K’s proof at 41. The other
+term reaches n, s and L’s proof. Repeat with the last two
+credits of §26. No holding changed. At 09 the second
+revision of the case still asks both components about e.
+It finds no author proof for e. Compare the identical
+means and the different sets of questions.
+
+Apply both withheld deliveries of §25 separately at 01.
+Require incomplete at 11 and 41 respectively, even though
+the source total in the successful run was zero. Offline
+verification of that report fails without either delivery.
+Replacing Some(0) by None in the reported sources row also
+fails verification with all deliveries present, even under
+a new Replay address for the edited Basis.
