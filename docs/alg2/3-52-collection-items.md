@@ -1,6 +1,6 @@
 # 3.52 · Which side supplied the verdict?
 
-**Agreed build brief** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #364](https://github.com/bombadil-labs/rhizomatic/pull/364) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5.
 
 A pair of mappings says ship twice. Why is there one ship

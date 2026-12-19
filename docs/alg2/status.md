@@ -8929,3 +8929,42 @@ of explicit ordering and the remaining Unit 3 work.
   keeps direct inspection at the other producers open. The
   new first-item and declared-type edits distinguish a check
   against T from inference. All fixture bytes stay fixed.
+
+## 3.52 · Which side supplied the verdict? · landed
+
+- [PR #364](https://github.com/bombadil-labs/rhizomatic/pull/364)
+  landed as `932ae418` on `77b714a8`. The tree `329e61e3`
+  matches the reviewed `c63091a4`. Nineteen private TypeScript
+  source and test files changed. Opus 5.5 built `5733904a`.
+  Astra fixed the empty collection boundary and strengthened
+  inspection and signed row tests at `c63091a4`.
+- The [32 reports and seven holdings](../../vectors/alg2/replay.md#28-which-side-supplied-the-verdict)
+  reproduce. At 05, both ship expressions of m,p lead to one
+  Engineering assertion. In the mixed Set, block leads to n
+  on opposite sides of m,n and n,p. The transported Basis
+  preserves both paths back to Support's body and proof rows.
+- The type can occupy all 65,536 nodes before a single item
+  arrives. Even an empty collection needs a payload node.
+  Test the limit without entering the item loop. Deriving
+  links from a single bound input works even after the run
+  spends its last step. Use fresh allowances for inspection.
+  A skipped site has no links. A reached empty site has zero.
+- The builder caught 29 named faults, including a rewritten
+  idle fault. Reversing Set evaluation approximated sorting
+  before evaluation. The item-only demand fault stopped at
+  binding. Astra caught six further faults. A fresh Opus 5.5
+  reviewer recommended merge with no required findings and
+  caught eleven faults. Builder and reviewer share a model
+  family. The reviewer derived the positions stream separately
+  and used the committed tests for the signed evidence.
+- On Node 24.0.0 and 24.14.0 Astra ran 569 focused tests.
+  The independent review passed 5,434 tests on each. Typecheck
+  passed and all 101 claims matched the pin byte for byte.
+  [Hosted CI](https://github.com/bombadil-labs/rhizomatic/actions/runs/50470015252)
+  passed. Use NODE_OPTIONS for the heap limit. In the review
+  on 24.14.0 the command-line flag reached only the parent.
+- Next follow an item through grouped pairs. An input row can
+  help compute a grouping key without supplying a reducer value.
+  Keep the relation's inspection tied to its actual input.
+  Handle call arguments and correction rules separately because
+  their evaluation also depends on the call or judgment site.
