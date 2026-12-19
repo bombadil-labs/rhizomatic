@@ -14,6 +14,7 @@ import {
 } from "./sequence.ts";
 import { requireProgramKey } from "./program.ts";
 import { requireCallsKey } from "./calls.ts";
+import { requireListedKey } from "./listed.ts";
 import { requireSharedKey } from "./shared.ts";
 import { SequenceWork } from "./sequence-work.ts";
 import {
@@ -398,6 +399,26 @@ export function runJoint(
 export function runAcquisition(input: Acquisition, meter: DemandsWork) {
   const { names, snaps, totals } = prepare(input, meter);
   return { names, joint: runSnaps(snaps, meter, totals, null, null) };
+}
+
+/**
+ * The joint step for the listed coverage check of ./listed.ts alone, which holds the key
+ * (docs/alg2/4-19-replay-coverage.md): its own probe snapshots, already charged to these totals.
+ * On a pass it returns each position's decided coverage state, borrowed; otherwise no state.
+ */
+export function runListedJoint(key: unknown, snaps: readonly Snap[], meter: DemandsWork, totals: Totals): {
+  readonly outcome: "passed" | Failure; readonly states: readonly CoverageState[];
+} {
+  requireListedKey(key);
+  const joint = runSnaps(snaps, meter, totals, null, null);
+  if (joint.outcome !== "passed") return { outcome: joint.outcome, states: [] };
+  return {
+    outcome: "passed",
+    states: joint.positions.map((p) => {
+      if (!p.coverage.ok || p.coverage.coverage === null) throw new Error("a passed comparison lacks a coverage");
+      return openCoverage(p.coverage.coverage);
+    }),
+  };
 }
 
 /**
