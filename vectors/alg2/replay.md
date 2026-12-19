@@ -2983,6 +2983,13 @@ digests in Replay. Each report verifies offline.
 | use v2 | Basis | 9915 | `562991866a50aa4f311f977d339bb0337b9562319a962034f2d57998987fa530` |
 | use v2 | Replay | 98 | `bb153456a8f00a61c182a851ade40c49973b0cb34605317cc23e419007f2fec3` |
 
+Repeat "use" v1 at answer, candidates, basis and replay.
+Change only the level Text in Invocation. Its lengths are
+1,044, 1,048, 1,043 and 1,044 octets respectively. Put the
+new Invocation digest in Evaluation. In Replay use the new
+Evaluation digest and the unchanged Basis digest. Verify
+each report only at its own level with §35's permissions.
+
 - At a → f under "use", C hits (0,3), (0,4), (1,3)
   and (1,4). Both M and P hit positions 0 and 1.
   Under "quo", C hits (3,3) and (3,4), M hits member 2

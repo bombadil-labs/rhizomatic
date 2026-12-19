@@ -9232,7 +9232,7 @@ of explicit ordering and the remaining Unit 3 work.
   language forms with External and Text prefix. Keep the
   locator and its supporting versions separately observable.
 
-## 3.56 · Which versions support this locator? · proposal
+## 3.56 · Which versions support this locator? · agreed
 
 - Astra proposes [3.56](3-56-reference-prefixes.md) alone.
   All three External components give Text. A prefix test
@@ -9262,3 +9262,19 @@ of explicit ordering and the remaining Unit 3 work.
   programs still stop locally on External access and prefix.
   Execution, calculation, inspection and verification of
   the proposed programs await the build.
+- A fresh Opus 5.5 reviewer agreed at `8efca643` on both
+  the roadmap and the sole next build brief. They reproduced
+  every §36 figure independently. For §37 they confirmed
+  the program edits and pin, sizes, hits and work figures.
+  They did not independently reproduce the twelve report
+  digests or the first differing Basis octet.
+- Astra counted that octet from the header and five argument
+  entries. The brief now gives the arithmetic, uses separate
+  equal Lists before the empty prefix and checks comparison
+  charges even on empty Text. It specifies how to check
+  single reads. §37 gives the four-level derivation. Astra
+  owns the two older diagnostic and coordinate questions
+  during Unit 3 exit review.
+- Opus 5.5 builds only [3.56](3-56-reference-prefixes.md).
+  Require fresh independent review and green checks before
+  merge. Record the lessons before choosing the next slice.

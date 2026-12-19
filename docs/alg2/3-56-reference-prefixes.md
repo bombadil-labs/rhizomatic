@@ -1,6 +1,6 @@
 # 3.56 · Which versions support this locator?
 
-**Proposed** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5.
 
 The lab drops one version. Why can the same locator still
@@ -121,6 +121,11 @@ private controls and their derivations for the Rust export.
    over 14,448 octets. The first difference is the last
    character of the version, Basis octet 1,007 counting
    from one. Expect two comparisons and 15,455 octets.
+   Count 66 through the arguments array header, then
+   50, 30, 804, 38 and 19 for the five entries. For
+   grants take discovery §19's 830 octets, remove the
+   28-octet standalone prefix and add two octets for
+   the entry array header and ordinal.
    For use v1 also check all four levels as in §35 under
    the new question. Start at each decision on both paths.
    Check the C, M, P and X groups where applicable,
@@ -145,9 +150,12 @@ private controls and their derivations for the Rust export.
    including inspection on both paths. Include a sparse
    root with an unused parameter before stem. Check demand
    with no rows and with a stem used only on a skipped arm.
-   Check single reads. A Bool on the left and a deferred
-   occurrence on the right reach the local stop before the
-   final type check. A malformed left expression fails first.
+   Use getters that fail on a second read of a selector
+   or prefix operand within one appearance. Repeated
+   appearances of the same syntax each get their own read.
+   A Bool on the left and a deferred occurrence on the
+   right reach the local stop before the final type check.
+   A malformed left expression fails first.
    Check fresh process loads and meter reuse.
 4. Fit and stop one below each work figure on execution and
    calculation where the corresponding limit exists.
@@ -166,16 +174,19 @@ private controls and their derivations for the Rust export.
      separately takes 29, 19 and 19 steps respectively.
      Show a component crossing in a rule and fresh
      allowances on repeated inspections.
-   - On a supplied where over one row evaluate a true
-     condition of 64 equalities of a bound List of 16,383
-     Bools with itself, combined by and. Follow with prefix
-     on two Text values in the chosen arm. The equalities
-     spend 64 × 16,384 components. The prefix must stop
-     before its first component. Shorten the List by one
-     for the last equality alone using a second bound
-     parameter. The whole predicate now fits exactly.
-     Check the table on existing checked values. Bound
-     larger products on paper and report unmetered costs.
+   - On a supplied where over one row, bind two independently
+     built equal Lists of 16,383 Bools each. Combine 64
+     equalities of the two parameters with and. In the true
+     arm of an if use prefix with two empty Text operands.
+     The equalities spend 64 × 16,384 components. The prefix
+     must stop before its first component. For the last
+     equality alone use another independently built pair
+     of equal Lists, each one element shorter. The whole
+     predicate now fits exactly.
+     Check every scalar table row on already checked values.
+     Assert one comparison and one component per row along
+     with the octets. Bound larger products on paper and
+     report unmetered costs.
 5. Probe these single faults on disposable copies. Run
    each named test alone green, then red for the intended
    reason. Restore saved bytes and compare after each.
