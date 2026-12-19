@@ -1,6 +1,6 @@
 # 3.50 · Which ship came first?
 
-**Proposed build brief** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed build brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5.
 
 When two mappings say ship, which row wins? What can change
@@ -109,9 +109,10 @@ These are private execution choices. Keep the checks of
 [4.12](4-12-calculation.md) on their respective paths.
 
 - Check the minimum size before grouping. It includes the
-  whole result type, K payload and one payload node per
-  requested key and reducer, covering every empty List and
-  Option. Keep the supplied numeric check after grouping.
+  whole result type, the full payload of K (including the
+  Set and its row records) and one payload node per requested
+  key and reducer, covering every empty List and Option.
+  Keep the supplied numeric check after grouping.
   While visiting one group charge every V payload of list
   at full stored size immediately after evaluation, before
   that row’s order terms. For first add the winner’s full
@@ -189,9 +190,14 @@ derivations with the tests and describe them in the PR.
    5 operand rows and 69 executed occurrences. Each offer
    takes 2 for grouping, 6 for winner, 8 for verdicts,
    2 for mappings and 2 for values. Choice takes 9.
-   Board has 21 type nodes. The minimum is 31 combined,
-   then 39 after winner, 42 after verdicts, 45 after
-   mappings and 47 after values. Check exact fits and
+   At mask 1 check 29 executed occurrences on both paths.
+   A singleton still evaluates every order term and needs
+   zero comparisons between group members.
+   Board’s minimum of 31 nodes includes 21 for the type,
+   1 for the requests Set, 4 for its one row and 5 for
+   the reducer fields. At mask 7 the total reaches 39
+   after winner, 42 after verdicts, 45 after mappings
+   and 47 after values. Check exact fits and
    stops one below on both paths for operand rows,
    occurrences and result nodes. Check intermediate
    crossings by work done. Cross a shared allowance in
@@ -213,8 +219,9 @@ derivations with the tests and describe them in the PR.
    - Compare encoded Text. Ignore desc. Ignore the second
      term. Reverse the whole-row tie break after desc.
      Sort by V. Collapse equal values. Use a different
-     reducer’s order. Skip ordering a singleton. Evaluate
-     V on an unrequested group. Skip a later order term.
+     reducer’s order. Skip the order terms of a singleton
+     group. Evaluate V on an unrequested group. Skip a
+     later order term.
      Evaluate order expressions in the comparator.
    - Give a group offset as a producer. Return the winning
      list value instead of the row. Ignore the result

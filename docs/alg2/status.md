@@ -8719,7 +8719,7 @@ of explicit ordering and the remaining Unit 3 work.
   [Unit 3](../../ALG2.md#unit-3) now lists the remaining
   program forms. Ordered choices come next.
 
-## 3.50 · Which ship came first? · proposed
+## 3.50 · Which ship came first? · agreed
 
 - The [roadmap inventory](../../ALG2.md#unit-3) at `b9889dbb`
   compares chapter 11 with the program checker and shared
@@ -8744,3 +8744,18 @@ of explicit ordering and the remaining Unit 3 work.
   Withholding the two answers in turn gave incomplete at
   11 and 41. The ordered runs and their offline verification
   remain to be built.
+- Opus 5.5 reviewed `30b75d59` including `b9889dbb`
+  against `c497a8f3` in a fresh context and agreed with
+  both the roadmap and [the brief](3-50-ordered-choices.md).
+  The reviewer and planned builder share a model family.
+  Independent derivations confirmed both program pins,
+  the level table, all six concatenations, every producer
+  position in the 72 runs, the cost figures and Choose’s
+  request counts. The review did not verify signatures
+  or rebuild the signed coverage bytes.
+- A singleton needs zero ordering comparisons. Its terms
+  still run. The brief now fixes 29 occurrences at mask 1
+  and breaks down the 31-node minimum. The static edit
+  names a collision whether choice occurs earlier or later.
+  Keep the program pins and case set unchanged. Revisit
+  probe upgrades and batch inputs before exact export.

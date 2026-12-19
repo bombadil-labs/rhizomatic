@@ -1677,7 +1677,7 @@ after choice with the same fault gives `instructions[2]`.
 | Use param offers in the last term | Relation in value position |
 | Compare writer with literal Text K | Unequal types for eq |
 | Use local pick as a term | No enclosing binder |
-| Wrap a term E in case(some(E), E, choice, local choice) | Collision with a later instruction |
+| Wrap a term E in case(some(E), E, choice, local choice) | Collision with an instruction name |
 | Use row.verdict as the list value | No such field on offers |
 | Call mappings winner, or rename verdicts to key | Repeated or reserved name |
 
@@ -1712,7 +1712,8 @@ proofs of two tools §§1–3. Use the variant of 09 in §2 as
 the last row. Each key at 40 and 41 goes to both E and S,
 including the component that holds no such body. The totals
 include earlier instructions. Entries count distinct requests.
-With the given roster there are two authentications per entry.
+With one accepted issuer and its observer, each entry
+has two authentications.
 
 | C | E revision | Refs at 40 and 41 | Uses | Entries | §24 mask | Winner for K |
 |---|---|---|---:|---:|---:|---|
