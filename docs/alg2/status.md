@@ -9193,3 +9193,41 @@ of explicit ordering and the remaining Unit 3 work.
 - Opus 5.5 implements only the agreed [3.55 brief](3-55-rule-items.md).
   Require fresh independent review and green checks before
   merge. Record the lessons before choosing the next slice.
+
+## 3.55 · Which check failed? · landed
+
+- [PR #368](https://github.com/bombadil-labs/rhizomatic/pull/368)
+  landed as `389d2818` on `1eb5d192`. Its tree `4c7f3690`
+  matches the reviewed head `e6d9ab2f`. Twelve private TypeScript
+  source and test files changed. Opus 5.5 built `6d3e5862`.
+  Astra checked the first coordinate before reading the second
+  and strengthened the probes for scans of the retained tables.
+- A fresh Opus 5.5 reviewer from the builder's model family
+  recommended merge. Both Node 24.0.0 and 24.14.0 passed
+  typecheck and all 5,584 tests. All 101 claim rows matched
+  the base byte for byte across both versions.
+  [Hosted CI](https://github.com/bombadil-labs/rhizomatic/actions/runs/50490685089)
+  passed. The reviewer fetched the PR once despite the
+  offline brief. This updated the main checkout's transient
+  FETCH_HEAD. Its branch, tags and working files stayed unchanged.
+- All 30 builder trials went red after six assertions were
+  strengthened. Compacting sparse bindings failed inside
+  evaluation. Skipping test 1 predicates stood in for skipping
+  those in the unchosen arm. Astra saw 36 of 36 red at the
+  reviewed head, including early access to j and five more
+  scans. Three tripped in the guard controls. The reviewer
+  independently saw five of five red.
+- At c → b the false item names the target for one grant and
+  the signer for another. The Set alone hides that difference.
+  Reordering the checks moves those positions without changing
+  the decisions. Start at each decision and follow its pair.
+- Check each hop independently. The calculation helper supplied
+  expected site kinds itself and compared the grant count with
+  itself. Other assertions checked individual forms and positions.
+  Read the kinds and compare with an independent count when
+  reusing this case. Older calculation coordinates accept
+  negative zero for correction and pair. The step error still
+  names the global ceiling under a lower limit.
+- This completes collection inspection. Resume the remaining
+  language forms with External and Text prefix. Keep the
+  locator and its supporting versions separately observable.

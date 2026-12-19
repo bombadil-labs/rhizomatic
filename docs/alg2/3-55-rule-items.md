@@ -1,6 +1,6 @@
 # 3.55 · Which check failed?
 
-**Agreed** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #368](https://github.com/bombadil-labs/rhizomatic/pull/368) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5.
 
 Two grants for c both give {false,true} at c → b. Which
