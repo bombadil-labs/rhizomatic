@@ -1462,6 +1462,9 @@ Re-encode each edit separately with its own pin. Require
 `invalid-program` in the program and in its closure, even
 when the faulty instruction is idle. Use A, E and F as
 in [11 §4](../../spec/alg2/11-program-bytes.md#4-correction-rules).
+For both echo edits add the import ["echo", pin, interface]
+to Accord’s imports using the child of §20. Supply the
+child separately in the program table.
 
 | Edit to Accord | Site |
 |---|---|

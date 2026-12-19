@@ -1,6 +1,6 @@
 # 3.49 · Which pointer and grant count together?
 
-**Proposed** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed build brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5.
 
 Why does c → b dispute when a pointer names b and a grant
@@ -187,6 +187,10 @@ in tests and the PR. Use the published cases as anchors.
    respectively. Count five leaves, four steps per E,
    three per F and 8, 16, 22 or 27 per predicate according
    to the first failed comparison or completed membership.
+   The 3.38 index and lookups use 85 comparison components.
+   Predicates add 54 for uses and 50 for quotes, giving
+   139 and 135 at the existing charge points. These are
+   private work figures for this witness.
    Fit and cross by one on both paths where applicable.
    Cross a shared limit in a later child on each path,
    a comparison during indexing and a predicate after a

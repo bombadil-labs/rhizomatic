@@ -8646,7 +8646,7 @@ targets, and the same program with different grant arguments.
 Keep explicit ordering, the remaining program forms and probes
 ahead of exact export and the offline policy fork.
 
-## 3.49 · Which pointer and grant count together? · proposed
+## 3.49 · Which pointer and grant count together? · agreed
 
 The [next brief](3-49-program-correlate.md) connects the
 last supplied correction form to programs and offline
@@ -8665,3 +8665,16 @@ of explicit ordering and the remaining Unit 3 work.
   Both projections matched the model byte for byte.
   Running the program and verifying the reports still
   require this slice.
+- Opus 5.5 reviewed `3b9c870e` including `952e523d`
+  against `b7340e57` in a fresh context. The reviewer
+  and planned builder share a model family. The reviewer
+  agreed with both the roadmap and the brief. Independent
+  derivations reproduced Accord, the keys, environments,
+  decisions, rule steps, grid counts and item sizes.
+  The reviewer did not check signatures or independently
+  rebuild the report digests.
+- [Replay §22](../../vectors/alg2/replay.md#which-uses-of-an-earlier-row-are-invalid)
+  now makes the echo import explicit. The brief gives the
+  existing 3.38 comparison counts for both roles. At the
+  next roadmap update, inventory which preview.1 program
+  forms still stop locally before picking the next slice.
