@@ -9574,3 +9574,83 @@ The roster and proofs travel inside the evaluation context. In this
 exercise the reader also supplies independent copies of those three
 inputs. Check the premises before comparing context. Agreement on
 the bytes by itself cannot confer any authority.
+
+## 4.22 · Can I check the alert with the lab offline? · landed
+
+[PR #372](https://github.com/bombadil-labs/rhizomatic/pull/372)
+landed as `f653bc93` on `0e1d28c1`. Its tree `b407d1ee` equals
+the reviewed `e5aae7ec`. The [guide](../../typescript/trials/handoff/README.md)
+now runs with Node 24, one runtime dependency and five fixtures.
+It uses the public witness without test helpers. One verifies. The
+1,000 ms reading exceeds the 800 ms budget. Mapping a survives,
+and n withdraws b. The archive and M answer different questions
+even though the two response sets are empty and equal.
+
+Withhold the archive observation and the reader cannot verify One.
+Only a separately authorized execution identifies the missing input
+at instruction 24. On the complete file such an execution reproduces
+the Replay digest. The 21 observation pins still depend on stipulated
+holdings. A real reader would have to establish their authority.
+
+Opus 5.5 built `d6ece7a5`. All 21 named fault probes failed their
+target tests after two assertions were strengthened. Three used
+approximations recorded on the PR. Astra's `7f1e109f` corrected
+units, pointer ownership and the displayed digests and stopped a
+fresh run after rejecting the mapper on a verified report.
+
+A fresh Opus 5.5 reviewer found the remaining path. Deny repetition
+and grant a fresh execution under a different mapper. The check
+skipped the explanation that had enforced the mapper choice and
+the fresh run succeeded. The text also gave some actors fixed names.
+Astra reproduced both findings. In `e5aae7ec` the reader checks
+One's required mapper before either path, and labels follow the
+chosen keys and the evidence. K signed O1. E only names J as author.
+
+A second fresh Opus 5.5 reviewer approved the revision. The builder
+and reviewers shared a model family. Seven recheck faults were
+caught and five survived. Two dropped the column name when looking
+up a fresh answer. The fixed sources already distinguish the four
+columns. Two substituted equal keys for a signer or claimed author.
+One removed a redundant later check. A separate test catches
+conflation of two columns in the observation table. A binding
+refusal at the root can still print an empty site under changed
+permissions.
+
+The full suite passed 5,819 tests on both Node 24.0.0 and 24.14.0
+at `7f1e109f`. On the final revision Astra checked typecheck, all
+40 trial tests and 101 byte-identical claims on both versions. A
+runtime-only export gave equal stdout and statuses 0, 1, 1, 0 on
+both. The recheck confirmed the stripped installation on 24.14.0.
+Its separate 24.0.0 install retained development dependencies.
+[Hosted TypeScript CI](https://github.com/bombadil-labs/rhizomatic/actions/runs/50696574667/job/156435634137)
+passed on the reviewed head.
+
+Keep each execution's consent and required choices explicit. A
+reader may allow a new execution while declining repetition of a
+received report. Test that combination even with incomplete evidence.
+When two roles happen to share a key or source, change one at a
+time to see which choice the consumer actually used.
+
+### First reading of the rehearsal
+
+A fresh GPT-6 family reader, from a different family than the
+builder, tried only the guide and its links on a clean export of
+`f653bc93`. On Node 24.14.0 the reader added `--offline --no-audit
+--no-fund` to use the local npm cache. No other workaround was
+needed. All four commands ran. The reader checked the complete
+fresh Replay and refusal digests against the handoff tables.
+
+The reader identified a, the withdrawal of b and why the missing
+archive observation matters despite a being enough. They separated
+failure to verify from evidence of absence and from the refusal of
+a new run. They recognized that adopting T's 21 pins already
+assumes the response digests, and that E has no author proof here.
+They supplied no keys, account or hand-entered choices.
+
+Two phrases slowed the reader down. Call One the rule and O1 the
+measurement report. Describe two sources, the sender and the reader.
+Split the reader's contribution into choices and independently
+obtained bytes. Use that distinction when showing the additional
+inputs to a fork. The exercise tested instructions with prepared
+authority. It did not test how someone obtains that authority,
+authors a mapping or writes a policy unaided.
