@@ -15,57 +15,87 @@ in support observable even when the answer stays fixed. State what counts
 as support. Two mappings can share a single author and measurement.
 A reader cannot reconstruct an unobserved interval from two endpoints.
 
-**Now on `alg2` · Proposed route to a shareable preview.**
-[4.20](docs/alg2/4-20-verify-replay.md) proved that a recipient
-can repeat the lab and tool examples offline with prepared inputs.
-The next risk is what the recipient must know or construct to get
-from a file to that check. Bring the first handoff forward while
-keeping the full [preview test](#what-earns-a-preview).
-
-[3.57](docs/alg2/3-57-occurrences.md) lets a reader tell
-which of two identical citations supplied a result. Both
-give the same answer. Follow each witness to the authored
-position in each store. A reader can name a fifth position
-without a read. Establishing that it is empty in this scope
-and time mode requires both complete responses.
-
-The remaining expression work is Bytes. A reader needs to
-distinguish the media label, the octets in order and the
-positions of repeated octets. No new build brief is active.
+**Now on `alg2` · Put the handoff in a reader’s hands.**
+[4.20](docs/alg2/4-20-verify-replay.md) reproduced the lab and tool
+examples offline with prepared inputs. [3.57](docs/alg2/3-57-occurrences.md)
+showed which of two identical citations supplied an answer. We can now
+ask a more practical question. Given a file, what else does the recipient
+need to check it and change the rule?
 
 ## From a file to a decision
 
-1. **Rehearse the handoff early.** Use the existing synthetic
-   [withdrawal file](vectors/alg2/handoff.md) in a clean local
-   consumer outside the witness tests. Give it the expected
-   Replay digest and the recipient's choices independently.
-   Check One, show the surviving mapping and explain why
-   removing the archive observation leaves the report
-   unverifiable. Record every input and any step that still
-   depends on test setup. Use the real member readers and
-   verifier. Keep this path for Unit 4. A fixture-specific
-   decoder or a second verifier would hide the problem.
-2. **Finish the language and the exchange.** Finish Unit 3,
-   including the change from a probe to a strict read. Then
-   generate the exact export, carry the same members over AT
-   and repeat the handoff from both. Fork to Two under fresh
-   authority. Show why the same 21 responses suffice and why
-   a different fork of the two-tool example needs new evidence.
-3. **Rehearse recovery before the live pilot.** In Unit 5 use
-   local accounts first. Rebuild from retained inputs, lose a
-   source, resume and distinguish a deletion from a correction.
-   Identify candidate lab exports, a real correction and a
-   tempting false match early. Confirm clearance separately.
-   Keep live accounts and publication behind Myk's decisions.
-4. **Test independent use.** In Unit 6 a new reader installs
-   the packed package and authors a mapping we did not supply.
-   Measure the work on both sides. The rehearsal author and
-   the synthetic case cannot stand in for that trial.
+The first thing for Myk to try is a **synthetic, offline rehearsal**
+in a prepared checkout. It needs no live accounts, network or published
+package. Its instructions and findings will inform the [preview](#what-earns-a-preview).
+No build brief is active yet.
 
-Keep one agreed build slice active. Spend extra review time on
-boundaries where an apparent success could mislead a reader.
-After each landing name what a recipient can now do, what still
-requires a test helper and which obstacle should come next.
+1. **Receive and check One.** Connect every member kind with an existing
+   reader to [file intake](spec/alg2/16-files.md#2-members). Use only
+   public modules in the consumer, with no test helpers, internal imports
+   or special decoder for the example. Open the existing
+   [withdrawal file](vectors/alg2/handoff.md).
+   Verify One and trace the alert to the one surviving mapping.
+   Withhold the archive observation for the withdrawal. The old report
+   can no longer be verified. The verifier still returns only yes or no.
+   A separately authorized fresh run with that evidence stops at
+   instruction 24 with `incomplete`. Keep that diagnosis separate.
+2. **Change the rule in its own slice.** Restore the same file. Supply
+   [Two](vectors/alg2/handoff.md#5-try-to-get-the-wrong-answer) separately
+   and authorize a new invocation. One accepts one mapping. Two requires
+   two and returns no verdict. Reuse the same 21 responses without
+   transferring the publisher’s authority. To show the earlier loss of
+   support, supply the [Start candidates](vectors/alg2/handoff/start.cbor)
+   separately. The withdrawal file alone cannot establish that change.
+3. **Finish the language and exchange.** Use the lab inventory below to
+   order the remaining [Unit 3 forms](#unit-3). Then generate the exact
+   export, transport its members by file and AT, and repeat the handoff
+   and fork from both in [Unit 4](#unit-4). Also fork Connect to Loose
+   and show exactly which new evidence is missing.
+4. **Prove recovery and independent use.** Rehearse each lab’s recovery
+   locally before seeking approval for a three-account pilot. Then give a new
+   reader the packed package and public guide. Measure whether they can
+   create and withdraw an unseen mapping and fork a policy unaided.
+   Keep the independent Rust witness after the TypeScript preview.
+
+**Measure what the recipient brings.** Record the size, origin and work
+to obtain each input, including the expected Replay digest, authorized
+bindings, premises, issuers, observer keys and observation pins. The
+example derives the pins from independently stipulated holdings. An
+[authenticated prior record](spec/alg2/06-receipts.md#3-what-the-recipient-must-know)
+can supply pins if the reader independently accepts its authority.
+The file cannot confer that trust or permission to run or inspect it.
+
+Ask a fresh reader from another model family to try the instructions
+without coaching. Record workarounds and what they believe the result
+proves. This checks the rehearsal instructions only. If a test helper
+is indispensable, identify the missing public operation. If trust inputs
+are impractical to obtain or the contract would have to change, take the
+tradeoff to Myk before expanding scope.
+
+### Lab inputs and open decisions
+
+Start with the [pinned sources](docs/alg2/00-facts.md#sources) and
+[scope checks](docs/alg2/00-trial.md) on paper now. Each candidate
+still needs clearance for this use.
+
+| Lab | Candidate input | What to check |
+|---|---|---|
+| Engineering | Both SEAM reviews together with their target revisions | Separate successful replay of stored rows from the scope of the revised workload. |
+| MechInterp | Instrument ledger §3, with §1 as a control | Keep the three published negatives distinct from the later probe and from the §1 correction before publication. |
+| Research | ZIGCERT review and the conditions of its result | Reject the tempting transfer of a workload criticism through a citation alone. |
+
+Identify the native schemas, revisions, clearance owners and first
+defensible mapping. Check each form the mapping needs. If a real mapping
+requires an outstanding form, bring that dependency forward before the
+fork. The synthetic fork itself needs no new language form. The earlier
+[paper trial](docs/alg2/00-result.md) left the value question open.
+
+Two scope choices need Myk before committing to tools. For producers,
+decide who holds the keys, signs the roster and attests to coverage of
+actual holdings, and how much support belongs in the package. For readers,
+decide how they will author and sign a mapping and write a changed policy.
+Running a supplied fork does not test authoring. Agree who counts as the
+independent trial reader. Keep live setup, publication and release separate.
 
 ## Units and slices
 
@@ -81,7 +111,7 @@ and [decision record](docs/alg2/status.md) separate from this plan.
 | 1B · Exchange a signed claim · landed | [1B.1 Assertion bytes and Ref](docs/alg2/1b-1-assertion.md) → [1B.2 Signatures and authorship](docs/alg2/1b-2-proofs.md) → [1B.3 File exchange and evidence union](docs/alg2/1b-3-files.md) | Recover an exact signed claim after out-of-order delivery. Distinguish a co-signer, a missing body and a bad proof. |
 | [2 · Carry the claim over AT](docs/alg2/atproto.md#unit-2) · landed locally | [2.1 Fraction budget](docs/alg2/2-1-fractions.md) landed → [2.2 Binary records and blobs](docs/alg2/2-2-at-binary.md) landed → [2.3 AT JSON](docs/alg2/2-3-at-json.md) landed → [2.4 Bounded reply](docs/alg2/2-4-at-reply.md) landed → [2.5 Inline PDS trial](docs/alg2/2-5-local-pds.md) landed → [2.6 Signed claim with a blob](docs/alg2/2-6-signed-blob.md) landed → [2.7 Server size limits](docs/alg2/2-7-server-size.md) landed → [2.8 Media handling](docs/alg2/2-8-media.md) landed → [2.9 Inline reconciliation](docs/alg2/2-9-inline-retry.md) landed → [2.10 Blob repair](docs/alg2/2-10-blob-repair.md) landed | Recover the same file and signer evidence. Learn actual carrier limits early. |
 | 3 · Answer a bounded question · exit examples landed | [3.1 Typed keys and sets](docs/alg2/3-1-typed-keys.md) landed → [3.2 Typed bytes](docs/alg2/3-2-typed-bytes.md) landed → [3.3 Row keys and predicates](docs/alg2/3-3-row-keys.md) landed → [3.4 Target variants and options](docs/alg2/3-4-target-options.md) landed → [3.5 Filter and project supplied rows](docs/alg2/3-5-filter-project.md) landed → [3.6 Match supplied relations](docs/alg2/3-6-match.md) landed → [3.7 Join supplied relations](docs/alg2/3-7-join.md) landed → [3.8 Attach a unique match](docs/alg2/3-8-attach.md) landed → [3.9 Build rows from expressions](docs/alg2/3-9-values.md) landed → [3.10 Expand collections and options](docs/alg2/3-10-expand.md) landed → [3.11 Count requested groups](docs/alg2/3-11-count.md) landed → [3.12 Exact threshold product](docs/alg2/3-12-product.md) landed → [3.13 Sensor differences and ratios](docs/alg2/3-13-sensors.md) landed → [3.14 Sums and means](docs/alg2/3-14-means.md) landed → [3.15 Collect sets and trace elements](docs/alg2/3-15-collect.md) landed → [3.16 Exact requests](docs/alg2/3-16-requests.md) landed → [3.17 Receipt and observation bodies](docs/alg2/3-17-evidence.md) landed → [3.18 Coverage for one pinned question](docs/alg2/3-18-coverage.md) landed → [3.19 Individual response evidence](docs/alg2/3-19-response.md) landed → [3.20 Identity and inventory across demands](docs/alg2/3-20-demands.md) landed → [3.21 Implied rows](docs/alg2/3-21-implied.md) landed → [3.22 Probe rows](docs/alg2/3-22-probe.md) landed → [3.23 Strict read over compared demands](docs/alg2/3-23-strict.md) landed → [3.24 Acquire one fixed read or probe](docs/alg2/3-24-acquire.md) landed → [3.25 Reuse and consistency across fixed operations](docs/alg2/3-25-reuse.md) landed → [3.26 Whole citations](docs/alg2/3-26-whole.md) landed → [3.27 Citations of individual positions](docs/alg2/3-27-parts.md) landed → [3.28 Standing from decided pairs](docs/alg2/3-28-standing.md) landed → [3.29 Corrections under a constant rule](docs/alg2/3-29-constant.md) landed → [3.30 Test a supplied matching group](docs/alg2/3-30-matching.md) landed → [3.31 Follow corrections under a bound rule](docs/alg2/3-31-follow.md) landed → [3.32 Rules on supplied headers and signers](docs/alg2/3-32-endpoints.md) landed → [3.33 Endpoint evidence from strict reads](docs/alg2/3-33-endpoint-rows.md) landed → [3.34 Acquire fields during correction discovery](docs/alg2/3-34-acquire-endpoints.md) landed → [3.35 Test supplied source pointers](docs/alg2/3-35-source-pointers.md) landed → [3.36 Acquire source pointers](docs/alg2/3-36-acquire-pointers.md) landed → [3.37 Test supplied relations](docs/alg2/3-37-earlier-rows.md) landed → [3.38 Test a source pointer and grant together](docs/alg2/3-38-correlate.md) landed → [3.39 Run the pinned lab policy](docs/alg2/3-39-policy.md) landed → [3.40 Read computed keys](docs/alg2/3-40-computed-reads.md) landed → [3.41 Run pinned calls](docs/alg2/3-41-calls.md) landed → [3.42 Share stores across slots](docs/alg2/3-42-slots.md) landed → [3.43 Restrict calls and check disclosures](docs/alg2/3-43-restrictions.md) landed → [3.44 Measure and count with supplied mapping choices](docs/alg2/3-44-threshold.md) landed → [3.45 One comparison across reads and corrections](docs/alg2/3-45-shared-evidence.md) landed → [3.46 Run One and Two through the withdrawal](docs/alg2/3-46-handoff.md) landed → [3.47 Connect two tools and collect distinct values](docs/alg2/3-47-two-tools.md) landed → [3.48 Earlier rows in program rules](docs/alg2/3-48-program-grants.md) landed → [3.49 Pointers and grants together](docs/alg2/3-49-program-correlate.md) landed → [3.50 Ordered choices](docs/alg2/3-50-ordered-choices.md) landed → [3.51 Program sums and means](docs/alg2/3-51-program-means.md) landed → [3.52 List and Set items](docs/alg2/3-52-collection-items.md) landed → [3.53 Grouped verdicts](docs/alg2/3-53-panel-items.md) landed → [3.54 Collections in call arguments](docs/alg2/3-54-call-items.md) landed → [3.55 Collections in correction rules](docs/alg2/3-55-rule-items.md) landed → [3.56 Reference prefixes](docs/alg2/3-56-reference-prefixes.md) landed → [3.57 Occurrences](docs/alg2/3-57-occurrences.md) landed → Bytes components and remaining relations including program probes | Connect independent schemas, trace a correction across stores and refuse incomplete evidence. Count work against reached inputs. |
-| [4 · Explain, compare and replay](#unit-4) · agreed | [4.1 Answer and Candidates](docs/alg2/4-1-observed-outputs.md) landed → [4.2 Portable results](docs/alg2/4-2-result-bytes.md) landed → [4.3 Compare support in a declared unit](docs/alg2/4-3-support.md) landed → [4.4 Verify a report against the intended results](docs/alg2/4-4-verify-support.md) landed → [4.5 Read root and call identities](docs/alg2/4-5-invocation-items.md) landed → [4.6 Admit selected publications and check their import paths](docs/alg2/4-6-publications.md) landed → [4.7 Reconstruct the authorized root](docs/alg2/4-7-root.md) landed → [4.8 Identify calls as they run](docs/alg2/4-8-calls.md) landed → [4.9 Read a Basis and recover its results](docs/alg2/4-9-basis-reader.md) landed → [4.10 Produce Basis for strict reads and corrections](docs/alg2/4-10-produce-basis.md) landed → [4.11 Recover demand and check recorded inputs](docs/alg2/4-11-basis-inputs.md) landed → [4.12 Calculate through calls and strict reads](docs/alg2/4-12-calculation.md) landed → [4.13 Follow corrections from incoming rows](docs/alg2/4-13-incoming.md) landed → [4.14 Recover headers and signers](docs/alg2/4-14-endpoints.md) landed → [4.15 Test source pointers on the same table](docs/alg2/4-15-source-pointers.md) landed → [4.16 Read evaluation and Replay items](docs/alg2/4-16-replay-reader.md) landed → [4.17 Retain the inputs of one authorized success](docs/alg2/4-17-retain-replay.md) landed → [4.18 Match the recipient’s question](docs/alg2/4-18-replay-question.md) landed → [4.19 Check the signed coverage](docs/alg2/4-19-replay-coverage.md) landed → [4.20 Verify a Replay](docs/alg2/4-20-verify-replay.md) landed → file intake and first offline handoff → finish Unit 3 through all four observation levels → exact file and AT export → recipient’s policy fork | Reproduce the handoff, explain a stable verdict that lost support and expose evidence a new question needs. |
+| [4 · Explain, compare and replay](#unit-4) · agreed | [4.1 Answer and Candidates](docs/alg2/4-1-observed-outputs.md) landed → [4.2 Portable results](docs/alg2/4-2-result-bytes.md) landed → [4.3 Compare support in a declared unit](docs/alg2/4-3-support.md) landed → [4.4 Verify a report against the intended results](docs/alg2/4-4-verify-support.md) landed → [4.5 Read root and call identities](docs/alg2/4-5-invocation-items.md) landed → [4.6 Admit selected publications and check their import paths](docs/alg2/4-6-publications.md) landed → [4.7 Reconstruct the authorized root](docs/alg2/4-7-root.md) landed → [4.8 Identify calls as they run](docs/alg2/4-8-calls.md) landed → [4.9 Read a Basis and recover its results](docs/alg2/4-9-basis-reader.md) landed → [4.10 Produce Basis for strict reads and corrections](docs/alg2/4-10-produce-basis.md) landed → [4.11 Recover demand and check recorded inputs](docs/alg2/4-11-basis-inputs.md) landed → [4.12 Calculate through calls and strict reads](docs/alg2/4-12-calculation.md) landed → [4.13 Follow corrections from incoming rows](docs/alg2/4-13-incoming.md) landed → [4.14 Recover headers and signers](docs/alg2/4-14-endpoints.md) landed → [4.15 Test source pointers on the same table](docs/alg2/4-15-source-pointers.md) landed → [4.16 Read evaluation and Replay items](docs/alg2/4-16-replay-reader.md) landed → [4.17 Retain the inputs of one authorized success](docs/alg2/4-17-retain-replay.md) landed → [4.18 Match the recipient’s question](docs/alg2/4-18-replay-question.md) landed → [4.19 Check the signed coverage](docs/alg2/4-19-replay-coverage.md) landed → [4.20 Verify a Replay](docs/alg2/4-20-verify-replay.md) landed → file intake and first offline handoff → fork One to Two from the supplied file → finish Unit 3 through all four observation levels → exact file and AT export → repeat the fork and try Connect to Loose | Reproduce the handoff, explain a stable verdict that lost support and expose evidence a new question needs. |
 | 5 · Give each lab a store | Native references and path proofs → head selection and recovery → scoped lab authority → three-account pilot | Rebuild each lab's view and distinguish a correction, deletion, replacement and outage. |
 | 6 · Hand it to a stranger | Clean install and public guide → unaided trial → resolve failures → release decision | An independent reader meets the preview test below. |
 | 7 · Independent Rust witness | Isolated export → reproduce vectors → reconcile disagreements | Obtain byte agreement from the public contract alone. Then choose further work from observed demand. |
@@ -201,8 +231,9 @@ the positions and kinds read at each hop against a separate
 derivation. A skipped expression, an empty collection and
 a check that ran and failed give three different explanations.
 
-After the first file handoff, finish the remaining forms. Check
-each through Answer, Candidates, Basis and Replay.
+Finish the remaining forms after the early handoff and fork.
+Bring forward any dependency identified by the [lab inputs](#lab-inputs-and-open-decisions).
+Check each through Answer, Candidates, Basis and Replay.
 
 - Finish the components of Bytes. Keep repeated octets
   in order. Check the cost of forming the List even when
@@ -364,9 +395,10 @@ judgments change, and which new questions the evidence leaves open.
   verification from the outcome of a fresh run. When program
   probes land, test the upgrade from a commitment to rows
   when the same question also has a strict use.
-- First receive the existing withdrawal file. Reuse the
-  [member checks](spec/alg2/16-files.md#2-members) for file
-  and AT. Verifying a selected report from supplied members
+- Rehearse [the handoff and then the fork](#from-a-file-to-a-decision)
+  using the existing file before building the general exporter.
+  Reuse the [member checks](spec/alg2/16-files.md#2-members) for
+  file and AT. Verifying a selected report from supplied members
   and checking exact export membership are separate decisions.
   Leave general export until program probes and batch access
   have exercised the full request table.
@@ -417,7 +449,8 @@ Loam stays on its existing dependency until its own adoption decision.
 4. **After merge, before writing the next brief**, record what landed,
    what surprised us and what that changes. Update Now and the affected
    rows here. Keep, split, move or drop proposed work with a reason.
-   Retire the previous brief to history. Never hand the whole row to Opus.
+   Retire the previous brief to history. Name what the recipient can do
+   and what still needs test setup. Never hand the whole row to Opus.
 
 ## What earns a preview
 

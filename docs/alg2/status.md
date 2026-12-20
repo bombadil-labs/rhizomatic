@@ -9395,3 +9395,52 @@ of explicit ordering and the remaining Unit 3 work.
   an ordered evaluation. Check the first missing request and
   the work that never began. Carry these lessons into Bytes
   construction and into the recipient's checks of an export.
+
+## After 3.57 · Bring the recipient trial forward
+
+Myk asked Astra and Fable to revisit the route to a usable preview.
+Astra recorded [#370](https://github.com/bombadil-labs/rhizomatic/pull/370)
+at `3c373adc` and proposed an early file rehearsal at `ea805bab`.
+Fable 5.2 agreed with the vision, lessons and preview bar and required
+five changes to the sequence. The [revised route](../../ALG2.md#from-a-file-to-a-decision)
+adopts all five. Fable said adoption settles the order. This review
+covered the plan and module interfaces. It approves no build brief.
+
+- **Receive, then fork.** Put the fork to Two in its own slice directly
+  after verifying One from the supplied file. The example needs none of
+  the outstanding forms. Both rules use the same 21 responses. Keep
+  exact export after probes and batch access. Repeat the fork from
+  the generated export and keep Connect to Loose as the case that
+  needs more evidence.
+- **Account for trust.** Record the size and origin of every independent
+  input. Astra checked [06 §3](../../spec/alg2/06-receipts.md#3-what-the-recipient-must-know)
+  and [15 §4](../../spec/alg2/15-replay.md#4-what-a-recipient-checks).
+  The expected digest identifies the report. It cannot by itself
+  authorize the report’s issuers and observation pins. A separately
+  trusted record can supply those choices. In the example derive them
+  from the stipulated holdings outside the received file.
+- **Separate the two outcomes.** Keep the private Boolean from 4.20.
+  Losing the archive observation defeats verification. A new run under
+  separate authority can locate the refusal at instruction 24.
+- **Try a clean consumer.** Connect every available domain reader.
+  Use only public modules, without test helpers or internal imports.
+  Have a fresh reader try the instructions. Keep the independent
+  authoring trial for Unit 6.
+- **Start the lab inventory now.** The [candidate cases](../../ALG2.md#lab-inputs-and-open-decisions)
+  come from the earlier paper trial. They establish neither current
+  clearance nor utility. Let the first real mapping move its dependencies
+  forward. Keep support for producer operations and authoring open for
+  Myk’s scope decision. The existing assertion signing and receipt and
+  observation constructors leave key custody and the actual attestation
+  of a lab’s holdings to be settled. Running the supplied Two program
+  also leaves the work of authoring a new policy untested.
+
+Astra checked the immediate gap in clean exports of `845473a8` on Node
+24.14.0 with runtime dependencies only. The 41,847-byte withdrawal
+file matched the published digest. The envelope reader returned 54
+members. Whole-file inspection stopped at Replay. Inspecting members
+one at a time accepted 48 assertion bodies and stopped locally on
+two programs, the invocation, evaluation, Basis and Replay. The six
+each passed their own standalone reader separately. This checks
+availability of the readers only. The path from file and independent
+choices to verified evidence still needs to be built.
