@@ -128,6 +128,11 @@ export class Work {
     return typeof value === "object" && value !== null && #fractions in value;
   }
 
+  /** Only an unlinked Work can own an intake budget. Readers may use linked meters internally. */
+  static checkIntake(value: unknown): asserts value is Work {
+    if (!Work.isWork(value) || value.#outer !== null) throw new TypeError("expected an unlinked intake Work");
+  }
+
   /** Units spent before reduction, including pairs that prove unreduced. */
   get fractions() { return this.#fractions; }
   /** Octets and items examined by framing. */
@@ -172,9 +177,7 @@ export class Work {
    */
   static {
     memberWork = (outer) => {
-      if (outer !== null && (!Work.isWork(outer) || outer.#outer !== null)) {
-        throw new TypeError("expected an unlinked intake Work");
-      }
+      if (outer !== null) Work.checkIntake(outer);
       const work = new Work();
       work.#outer = outer;
       return work;

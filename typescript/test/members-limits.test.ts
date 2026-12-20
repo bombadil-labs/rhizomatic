@@ -30,7 +30,7 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { checkCarrier, COLLECTION, inspectDelivery, prepareRecord, type Delivery } from "../src/at.ts";
+import { checkCarrier, COLLECTION, inspectCarried, inspectDelivery, prepareRecord, type Delivery } from "../src/at.ts";
 import { checkJsonCarrier, inspectJsonDelivery, prepareJsonRecord } from "../src/at-json.ts";
 import { decodeAssertion } from "../src/assertion.ts";
 import { decodeBasis, BasisWork } from "../src/basis.ts";
@@ -277,6 +277,39 @@ describe("host inputs and storage", () => {
     assert.ok(receiveClaim([MIXED], ref).ok);
   });
 
+  test("direct AT inspection reads the true extent and returns the snapshot it inspected", () => {
+    const prepared = prepareRecord(CALL);
+    assert.ok(prepared.ok);
+    const { collection, key, record, cid } = prepared;
+    const carried = checkCarrier({ did: "did:plc:x", collection, key, record, cid });
+    assert.ok(carried.ok);
+    const shadow = () => assert.fail("read a shadowed property");
+    for (const key of ["length", "buffer", "byteOffset"]) {
+      Object.defineProperty(carried.candidate, key, { get: shadow });
+    }
+    const ordinary = new Work();
+    const first = inspectCarried(carried, ordinary);
+    assert.ok(first.ok && first.outcome.kind === "call");
+    assert.deepEqual(first.member, CALL);
+
+    const view = new Uint8Array(new SharedArrayBuffer(CALL.length + 2), 1, CALL.length);
+    view.set(CALL);
+    const shared = new Work();
+    const second = inspectCarried({ ...carried, candidate: view }, shared);
+    assert.ok(second.ok && second.outcome.kind === "call");
+    view.fill(0);
+    assert.deepEqual(second.member, CALL);
+    assert.equal(shared.copied - ordinary.copied, CALL.length);
+    assert.equal(shared.retained - ordinary.retained, CALL.length);
+    const refused = inspectCarried({ ...carried, candidate: view }, new Work());
+    assert.ok(!refused.ok && refused.stage === "member");
+    view.set(CALL);
+    assert.deepEqual(refused.candidate, new Uint8Array(CALL.length));
+    for (const bad of [new Uint8Array(), new Uint16Array(2), {}]) {
+      assert.throws(() => inspectCarried({ ...carried, candidate: bad as never }, new Work()), TypeError);
+    }
+  });
+
   test("a detached input and a non-byte input are TypeError", () => {
     const detached = new Uint8Array(CALL);
     structuredClone(detached.buffer, { transfer: [detached.buffer] });
@@ -318,8 +351,9 @@ describe("host inputs and storage", () => {
     assert.deepEqual([w.copied, w.retained], [32 + 2 * A.length, A.length]);
   });
 
-  test("a forged meter is a TypeError before any check, at every entry", () => {
-    const forged = [{}, Object.create(Work.prototype), new Proxy(new Work(), {})] as never[];
+  test("a forged or linked intake meter is a TypeError before any check, at every entry", () => {
+    const outer = new Work();
+    const forged = [{}, Object.create(Work.prototype), new Proxy(new Work(), {}), memberWork(outer)] as Work[];
     const record = h(`a2 64 64617461 58 50 ${hx(CALL)} 65 2474797065 78 18 7075622e7268697a6f6d617469632e6f626a656374327031`);
     const delivery: Delivery = { did: "did:plc:x", collection: COLLECTION, key: sha(CALL), record, cid: "b" };
     for (const meter of forged) {
@@ -336,7 +370,9 @@ describe("host inputs and storage", () => {
       assert.throws(() => inspectDelivery(delivery, meter), TypeError);
       assert.throws(() => checkJsonCarrier(delivery, meter), TypeError);
       assert.throws(() => inspectJsonDelivery(delivery, meter), TypeError);
+      assert.throws(() => inspectCarried({ ok: false, reason: "invalid-record" }, meter), TypeError);
     }
+    assert.deepEqual(outer.toJSON(), new Work().toJSON());
   });
 });
 

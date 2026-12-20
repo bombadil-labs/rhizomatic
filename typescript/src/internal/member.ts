@@ -147,7 +147,7 @@ const meters = new WeakMap<Work, MemberMeters>();
 
 /** The meters of one intake Work. A forged Work throws TypeError. */
 export function memberMeters(work: Work): MemberMeters {
-  if (!Work.isWork(work)) throw new TypeError("the meter must be a Work");
+  Work.checkIntake(work);
   let m = meters.get(work);
   if (m === undefined) meters.set(work, (m = new MemberMeters(sealed, work)));
   return m;

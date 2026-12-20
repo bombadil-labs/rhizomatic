@@ -122,7 +122,7 @@ export function encodeFile(
   members: readonly Uint8Array[],
   work: Work = new Work(),
 ): { readonly bytes: Uint8Array; readonly digest: Uint8Array } {
-  checkWork(work);
+  Work.checkIntake(work);
   if (!Array.isArray(members)) throw new TypeError("the members must be an array");
   const stable = snapshotList(members, work);
   if (stable.some((member) => member.length === 0)) throw new TypeError("a member must not be empty");
@@ -165,10 +165,6 @@ function snapshotList(items: readonly Uint8Array[], work: Work): Uint8Array[] {
   return copies;
 }
 
-function checkWork(work: unknown): asserts work is Work {
-  if (!Work.isWork(work)) throw new TypeError("the meter must be a Work");
-}
-
 /**
  * The true extent of a byte input, read through the intrinsic accessors, bounded before anything
  * is copied (02 §4), as a fresh plain view of exactly those octets. A detached input throws.
@@ -198,7 +194,7 @@ function stable(view: Uint8Array, work: Work): Uint8Array {
  * A pin must be exactly 32 octets.
  */
 export function readFile(bytes: Uint8Array, expectedDigest?: Uint8Array, work: Work = new Work()): ReadResult {
-  checkWork(work);
+  Work.checkIntake(work);
   const view = plainView(bytes, "the file");
   let pin: Uint8Array | undefined;
   if (expectedDigest !== undefined) {
@@ -253,7 +249,7 @@ function readStable(bytes: Uint8Array, expectedDigest: Uint8Array | undefined, w
  */
 export function inspectMember(bytes: Uint8Array, work: Work = new Work()): MemberOutcome {
   const view = plainView(bytes, "the member");
-  checkWork(work);
+  Work.checkIntake(work);
   return inspectOwned(stable(view, work), work).outcome;
 }
 
@@ -286,7 +282,7 @@ export function exportClaim(
   proofs: readonly Uint8Array[],
   work: Work = new Work(),
 ): ExportResult {
-  checkWork(work);
+  Work.checkIntake(work);
   const body = new Uint8Array(plainView(bodyBytes, "the body"));
   Work.copy(work, body.length);
   const head = readHead(body, work);
@@ -355,7 +351,7 @@ export class BodyIndex {
  * The caller keeps the deliveries.
  */
 export function receiveClaim(files: readonly Uint8Array[], ref: Uint8Array, work: Work = new Work()): ReceiveResult {
-  checkWork(work);
+  Work.checkIntake(work);
   const refView = plainView(ref, "the requested Ref");
   if (refView.length !== 32) throw new TypeError("the requested Ref must be 32 octets");
   const wanted = new Uint8Array(refView);

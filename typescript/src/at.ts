@@ -14,6 +14,7 @@
 // general map decoder. The AT JSON form (slice 2.3, at-json.ts) rebuilds this binary record from
 // its JSON value and then runs the same checks from the layout read onward.
 
+import { isUint8Array } from "node:util/types";
 import { sha256 } from "./assertion.ts";
 import type { MemberOutcome, MemberRefusal } from "./file.ts";
 import { inspectOwned, type MemberRefused } from "./internal/member.ts";
@@ -307,7 +308,7 @@ function refusedResult(outcome: MemberRefused): Extract<PrepareResult, { ok: fal
 
 /** Every operation here charges one genuine Work. A forged meter is a TypeError before any check. */
 export function checkWork(work: unknown): asserts work is Work {
-  if (!Work.isWork(work)) throw new TypeError("the meter must be a Work");
+  Work.checkIntake(work);
 }
 
 /** A successful preparation and the owned member bytes it describes. */
@@ -468,17 +469,29 @@ export function inspectDelivery(delivery: Delivery, work: Work = new Work()): De
   return inspectCarried(checkCarrier(delivery, work), work);
 }
 
-/** 16 §2 inspection after a carrier check of either representation. */
+/**
+ * Continue 16 §2 inspection on the unchanged result of checkCarrier or checkJsonCarrier.
+ * The caller supplies the carrier facts and transfers the candidate. This step does not
+ * repeat the carrier checks or authenticate those facts.
+ */
 export function inspectCarried(carried: CarrierResult, work: Work): DeliveryResult {
   checkWork(work);
   if (!carried.ok) return { ok: false, stage: "carrier", reason: carried.reason };
-  // The candidate is an owned copy of the hashed member bytes: inspect those octets themselves.
-  const outcome = inspectOwned(carried.candidate, work).outcome;
+  const { candidate: input, carrier } = carried;
+  if (!isUint8Array(input)) throw new TypeError("the candidate must be a Uint8Array");
+  const view = boundedView(input, 1, MAX_BLOB);
+  if (!view) throw new TypeError("the candidate is outside the carrier size range");
+  // A carrier check already owns its copy. A direct caller may have used shared storage.
+  const candidate = stableBytes(view);
+  if (candidate !== view) {
+    Work.copy(work, candidate.length);
+    Work.retain(work, candidate.length);
+  }
+  const outcome = inspectOwned(candidate, work).outcome;
   if (outcome.kind === "refused") {
-    const { candidate, carrier } = carried;
     return outcome.reason === "invalid-program"
       ? { ok: false, stage: "member", reason: outcome.reason, site: outcome.site, candidate, carrier }
       : { ok: false, stage: "member", reason: outcome.reason, candidate, carrier };
   }
-  return { ok: true, member: carried.candidate, outcome, carrier: carried.carrier };
+  return { ok: true, member: candidate, outcome, carrier };
 }
