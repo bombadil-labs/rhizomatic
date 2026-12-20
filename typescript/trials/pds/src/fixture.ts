@@ -321,9 +321,9 @@ export function checkSizeFixture(fx: Fixture): SizeFixture {
 // Slice 2.8 (docs/alg2/2-8-media.md): B and B-marked from vectors/alg2/at-records.md §§2 and 7,
 // beside Large and Marked of §5. All four have 32,769 octets. B is the literal §2 recipe: the 30
 // octets of a standalone Text value, the header 79 7fe0 and 32,736 ASCII x. B-marked replaces its
-// octets 128 through 131 with ASCII DICM. B and B-marked are upload probes only: this witness cannot
-// inspect standalone typed values, so their identifiers are checked here without it, against the
-// literals of §§2 and 7, and their records are never created. Their record bytes come from the
+// octets 128 through 131 with ASCII DICM. Both standalone Text values serve only as upload probes.
+// The trial checks their identifiers directly against the literals of §§2 and 7 and never
+// creates their records. Their record bytes come from the
 // fixture at/blob.cbor and, for B-marked, from replacing just the 32 digest octets in it.
 
 /** The 30 octets that open B, from §2. */

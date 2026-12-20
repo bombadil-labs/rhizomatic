@@ -29,6 +29,7 @@ import {
   receiveClaim,
   Work,
   type Delivery,
+  type DeliveryResult,
 } from "./witness.ts";
 
 const utf8 = new TextEncoder();
@@ -227,7 +228,7 @@ export type Read =
       readonly did: string;
       readonly key: string;
       readonly cid: string;
-      readonly kind: "body" | "proof";
+      readonly kind: Extract<DeliveryResult, { ok: true }>["outcome"]["kind"];
       /** Repository inclusion: never proven by a getRecord reply. */
       readonly inclusion: "unproven";
       /** The admitted member: owned bytes from this read alone. */
