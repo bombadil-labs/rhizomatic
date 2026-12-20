@@ -1,6 +1,6 @@
 # 4.22 · Can I check the alert with the lab offline?
 
-**Proposed next slice** for [Unit 4](../../ALG2.md#unit-4).
+**Agreed next slice** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5.
 
 Give Myk a short runnable rehearsal in a prepared checkout. Which
@@ -37,14 +37,26 @@ dependencies, run
    reduced evidence. Show the fresh refusal at instruction 24 apart
    from the verification result. No automatic retry.
 
-Give concise, deterministic text with a short guide in the same
+Give concise, deterministic stdout with a short guide in the same
 directory. Include setup in a clean checkout, input origins, how to
 read each result and what it cannot establish. Explain what happens
 if a local limit or deferred form interrupts inspection. Use status
 0 for a completed check that verifies, 1 for unverified and 2 for
 usage or a local interruption. Never report a local stop as a
-negative verification. Reject unknown or conflicting options before
+negative verification. Reject unknown or repeated options before
 reading evidence. Keep the experiment on these fixed local inputs.
+A Node type-stripping warning on stderr is outside the output check.
+
+For completed checks the exit status reports verification only.
+With `--run-again` also print the fresh outcome on a separate line.
+Show the Replay digest on success or the digest of the 66-octet
+refusal on the reduced file. Both reduced-file commands exit 1.
+On the complete file, the fourth command
+
+    node typescript/trials/handoff/one.ts --run-again
+
+must exit 0 and reproduce the full §4 Replay digest `ef150741…`.
+Test each fresh outcome line and its absence without authorization.
 
 Keep preparation separate from the consumer. The second and third
 commands can build the reduced file first using public file operations,
@@ -72,6 +84,14 @@ exercise only. Avoid a general policy language.
   The publication proof occupies 167 octets at
   `7b5c32a66748e3739ffab70be1ba1d93a0998ce0f915b604e0aa6feb70413c6a`.
   The terms occupy 367 ASCII octets. Compare the complete context.
+- Give each role a separate constant in T's configuration, using the
+  [public test keys](../../vectors/alg2/proofs.md). Choose K as the
+  sole coverage issuer and J as observer for every question. Separately
+  choose J as roster issuer, J as mapper and J as publisher. Record K
+  as the expected sole eligible member under edition 01. Check that
+  expectation against the authenticated roster. Never derive coverage
+  authority from roster membership or a delivered signature. Account
+  for each role separately in the guide.
 - Check the signed roster under 21 §2 for the intended use and
   construct g. Authenticate J's publication against the selected
   body from the file. Check authorship separately from admission.
@@ -93,8 +113,11 @@ exercise only. Avoid a general policy language.
   from q and supporting bytes. Distinguish stipulations, inputs that
   need actual bytes, and material available from the file that must
   still be checked. Explain how the example obtains the 21 pins
-  without receiving the report. Obtaining equivalent authority in
-  a real deployment is an open question.
+  without receiving the report. The pins already commit through
+  receipts to response digests for the stipulated holdings. A pass
+  confirms signatures, binding and repetition under those assumptions.
+  It cannot establish the original inventory independently. Obtaining
+  equivalent authority in a real deployment is an open question.
 
 ## What comes from the delivery
 
@@ -135,8 +158,10 @@ coverage or result files. No test dependency in the consumer.
 4. For a fresh run use the same local evidence with a new binding
    and decision walk. Resolve coverage by the fixed pins and Ref,
    proofs by their exact identity in the evaluation, strict answers
-   by component and full q. No held response for one question can
-   fill a gap in another. Use an existing authorized run entry.
+   by component column and full q. Rebuild q from T's binding and
+   the entry's index and key via `makeRequest`. An evaluation ordinal
+   alone cannot select a fresh answer. No held response for one
+   question can fill a gap in another. Use an existing authorized run entry.
    With file member 21 missing, keep its independent pin, the
    receipt and both proofs. Let the actual lookup fail during the
    run. Do not predict the site from an inventory check.
@@ -146,12 +171,17 @@ in all, inclusive. Bound the byte input before intake. Existing file
 framing bounds the possible member count. Use only the small fixed
 fixtures for the local authority inputs. Include all file deliveries
 in the limits, even duplicates. Use one intake Work across deliveries
-in a check. Keep replay and run
-limits unchanged. Index once per fixed snapshot by digest and exact
+in a check. Keep replay and run limits unchanged.
+Index once per fixed snapshot by digest and exact
 question, with work proportional to the input, sorting, lookups,
 candidate comparisons and actual evidence use. No pass over the whole
 delivery per question. State storage and costs outside meters.
-No new general quotas, wire limits or host service.
+Give the consumer its own work record. Count deliveries, file octets,
+members inspected, index entries built, digest lookups, candidates
+compared during lookup and question lookups. Separate construction
+work from lookup work. Count each candidate visited during a search
+even if no typed comparison is made. No new general quotas, wire
+limits or host service.
 
 ## Evidence for merge
 
@@ -159,8 +189,9 @@ No new general quotas, wire limits or host service.
    developer dependencies, with only the five named fixture files
    available. Check text, status and source of every reported value.
    Exercise usage and interruption separately. Typecheck the trial
-   with the witness, including the entry file. Ensure the normal
-   private suite tests the commands and the consumer.
+   with the witness, including the entry file. If extending the
+   compiler inputs, include only `trials/handoff` under `trials`.
+   Ensure the normal private suite tests the commands and the consumer.
 2. Match §§3–4's Answer and Candidates, all four item identities,
    and §6's observation positions. Test every §6 file edit, digests
    included, and the restorations in both orders. Remove each of
@@ -169,17 +200,24 @@ No new general quotas, wire limits or host service.
    refused unrelated member. Exercise an interrupted inspection
    separately. Prove unequal candidates survive the index with a
    symbolic collision at its insertion boundary in tests only.
+   The commands always use SHA-256. Add a separate file of unrelated
+   well-formed members alongside the original, such as `files/filter.cbor`.
+   Only intake and indexing costs may rise. Check unchanged digest
+   lookups, candidates compared and question lookups. Probe access
+   to the delivery after indexing so that a scan which omits counter
+   updates is also visible.
 3. Check 22 uses and the 21 distinct entries in Basis §11 first-use
-   order. Entry 7 serves uses 6 and 16, counting from zero. Recover
-   the Replay §11 concatenations and the §16 coverage positions.
+   order. Table entry 7 (run entry 6) serves uses 6 and 16, counting
+   from zero. Recover the Replay §11 concatenations and the §16
+   coverage positions.
    Check 4 and 12 through their own observation and receipt proofs.
    At 19 both pointers lead to member 50. Check the two mapping
    authors, standing and threshold, including n's suppressing link.
    A separately authorized complete run must reproduce One. With
    member 21 missing, check the absent lookup by Ref and the §3
    refusal bytes. Without fresh permission no second run begins.
-4. Hold the complete file fixed. Vary T's expected digest, issuer,
-   observer, revision, roster choice (edition 02 also lists K),
+4. Hold the complete file fixed. Vary T's expected digest, coverage
+   issuer, observer, revision, roster choice (edition 02 also lists K),
    intended use, publication proof, terms, disclosure permission
    and execution permission separately. None may verify. Exercise
    both §6 pin controls and a missing pin. Distinguish a failure
@@ -189,19 +227,20 @@ No new general quotas, wire limits or host service.
    the original edition and a different intended use, fail before
    using g. Show that an extra loose proof cannot stand in for a
    missing body or change the authentication list. Check the file
-   count and byte limits at equality and one beyond. Test the latter with the original plus
-   an envelope containing a single unrelated Bstr starting with
-   unsigned zero and padded with zeroes. Adjust its length to fit
-   or cross. Prove intake work accumulates through two files by
-   reading a file containing just 4.21's Number 1/1 twice. Expect
-   two attempts and two units even though the set has one member.
+   count and byte limits at equality and one beyond. For the byte
+   limit add a file containing one unrelated member filled with
+   220,263 zero bytes, then 220,264. Its 34 framing octets include
+   a five-octet Bstr header. Prove intake work accumulates across
+   files by reading a file containing just 4.21's Number 1/1 twice.
+   Expect two attempts and two units for one distinct member.
    No result from partial intake.
 5. Run single faults in disposable copies. Each named test must
    pass alone, fail for the intended reason, then pass on restored
    bytes. Compare saved bytes after each change. Report survivors,
    approximations and earlier stops.
    - Trust the file's Replay digest. Let the evaluation supply a
-     missing pin. Lookup by ordinal alone. Reuse M's observation
+     missing pin. Take the coverage issuer from the roster members.
+     Look up by ordinal alone. Reuse M's observation
      for A. Adopt the roster use from the offered body. Skip
      publication proof verification. Ignore denied disclosure.
    - Choose the first program. Extract One from the publication.
@@ -211,6 +250,7 @@ No new general quotas, wire limits or host service.
      instruction 24 without a lookup. Resolve the absent observation
      from the original file. Take the first mapping in Ref order.
      Skip the second use of entry 7. Reset intake work per file.
+     Scan the delivery on each lookup.
 
 Change only `typescript/trials/handoff`, `typescript/test` and, if
 needed to include the trial, `typescript/tsconfig.json`. No new

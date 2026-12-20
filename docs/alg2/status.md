@@ -9552,3 +9552,25 @@ then found every expected observation Ref in the supplied file
 and computed the six edited file digests. The published exercise
 can give the reader those pins. A live recipient would still need
 to establish their authority independently.
+
+## 4.22 · Can I check the alert with the lab offline? · agreed
+
+A fresh Opus 5.5 planning review of `a3fbd52f` and `b0ce324c`
+against `9a3a5f10` requested four changes and agreed on adoption
+without another round. The reviewer checked the #371 record, public
+operations, pin table, observation positions, request, observation,
+receipt and row-body concatenations and all six file edits. It ran
+no witness. The planned builder is from the same model family.
+
+Astra adopted all four changes. Ask an uncoached reader to try the
+guide and record the result before writing the fork brief. Give
+verification and fresh execution separate output lines and check
+both on complete and reduced inputs. Count consumer lookups and
+candidate visits apart from intake, then test the cost of unrelated
+members. Keep the coverage issuer and observer explicit alongside
+every other key role, even when the key bytes repeat.
+
+The roster and proofs travel inside the evaluation context. In this
+exercise the reader also supplies independent copies of those three
+inputs. Check the premises before comparing context. Agreement on
+the bytes by itself cannot confer any authority.
