@@ -193,8 +193,19 @@ to the independent Rust export.
      only after decoding the unreduced fraction. Convert a late
      host stop to a member refusal.
 
-Change only `typescript/src` and `typescript/test`. No file resolver,
-general Replay export, new carrier, trust selection, product code,
+Change only `typescript/src` and `typescript/test`, with one compatibility
+exception for the existing private trial under `typescript/trials/pds`.
+In its `src/xrpc.ts`, type the successful `Read.kind` as the `kind` of
+the successful `DeliveryResult` outcome, imported as a type through
+the existing `src/witness.ts` bridge. Leave the bridge unchanged.
+This keeps all twelve member kinds. In its `README.md` and the comments
+in `src/fixture.ts`, correct the description of B and B-marked. They
+remain upload probes only. Keep the trial's code paths, fixture bytes
+and historical reports unchanged. Typecheck the trial offline on Node
+24.14.0 with its existing locked install, without running a service.
+If that install is missing, stop and report. Do not install.
+
+No file resolver, general Replay export, new carrier, trust selection, product code,
 publication or network. Run typecheck, the full private suite and
 the 101 unchanged claims against the pin on Node 24.0.0 and 24.14.0.
 Compare stdout byte for byte. Use NODE_OPTIONS for worker heap limits
