@@ -9444,3 +9444,31 @@ two programs, the invocation, evaluation, Basis and Replay. The six
 each passed their own standalone reader separately. This checks
 availability of the readers only. The path from file and independent
 choices to verified evidence still needs to be built.
+
+## 4.21 · What arrived in the file? · proposed
+
+Astra proposed [member inspection](4-21-file-members.md) on
+`81f32c79`. Establish which bytes and checked items a public
+consumer can recover before coupling intake to the recipient’s
+independent choices. The AT record readers and claim lookup already
+depend on this operation. Exercise them at the same boundary.
+The next question is how to supply those items to 4.20 and what
+else a recipient needs to bring.
+
+Astra assembled [files §4](../../vectors/alg2/files.md#4-twelve-members-no-chosen-question)
+from the published octets using a small independent envelope reader
+and writer. It sorted the raw members and computed the lengths and
+digests, including the three edits. The same reader checked the
+withdrawal positions in §5. The twelve kinds can coexist without
+a common question. A missing parent, comparison side or import
+cannot prevent a standalone check.
+
+As a cross-check in a clean source export, each member of mixed,
+filter, read and withdrawal passed its own reader individually on
+Node 24.0.0 and 24.14.0. Both versions gave the expected twelve
+short-array refusals. On 24.14.0 the three edits gave three refusals
+and nine successes. Four independent replacements put a single
+full-budget fraction in a call, evaluation, Basis or invocation.
+Each still passed alone. The open work question is whether the
+reader sees the allowance already spent on earlier members. No
+file containing these replacements needs to exceed a few kilobytes.

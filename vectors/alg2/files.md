@@ -122,3 +122,96 @@ from chapter 11 under its recomputed pin. In a parent expecting that pin,
 the supplied malformed instruction gives invalid-program at
 imports[0]/instructions[0]. An implementation that silently drops the program
 would give the wrong site, imports[0].
+
+## 4. Twelve members, no chosen question
+
+A reader receives [mixed.cbor](files/mixed.cbor). Which items can be
+read on their own? Does a call require its parent here? Which program
+should run?
+
+Take the union of the two members of §1's claim.cbor and the five of
+§2's filter.cbor. Add the following five complete standalone items.
+
+- [Numeric set](typed-bytes.md#1-numeric-order)
+- [Request q](receipts.md#1-question)
+- [Call D](invocations.md#1-one-answer-three-bound-questions)
+- [Start candidates](handoff/start.cbor) and [loss report](handoff/loss.cbor)
+  from [the handoff](handoff.md#3-what-changed)
+
+Sort the twelve original byte strings. Begin with the common prefix
+above and 8c. Each row gives the Bstr header followed by the exact
+member. Domain names omit `rhizomatic.`. Positions start at zero.
+
+| Position | Header | Domain | Octets | SHA-256 of member |
+|---|---|---|---:|---|
+| 0 | 582a | value | 42 | `b8007a3f79cc6addde85f0b7b769cb482152355df605d9b0d092ad7ca4b75e2a` |
+| 1 | 5862 | replay | 98 | `a3cc347dff4b9f86b0289bf2c67057d922b26f29a9cf3ceb4cb7cff4d2fa0adf` |
+| 2 | 5850 | call | 80 | `1ff0b00160c825c52f21daba291b051b30a6540805a3399884f9860d43d50752` |
+| 3 | 590287 | result | 647 | `2e5459b585e270c8dcfe1b135c28e59dd019c26571c96ac37f6f74660056bec3` |
+| 4 | 59021c | support | 540 | `b3050856d6900d55ddd0802bdd98586a1990c57e80e320351e58536e0a3ec91f` |
+| 5 | 58a7 | signature | 167 | `a7a26f6c2598ada039677ab7a46f0a36f0f844d47a18fefc08f229c4d27592ff` |
+| 6 | 586e | program | 110 | `f8c0de9410e071966b4d0fb0fd937bc92b032d2be8bf9e081eecc229082050cd` |
+| 7 | 584e | assertion | 78 | `e37208280cc02adb1b4aa5bb87ed817ea8e0b5ca18a2f5e8f42c897c36502655` |
+| 8 | 584c | evaluation | 76 | `e0e057363a69753d41b88e1248139837a115cabc816311659890d77f887cb1a3` |
+| 9 | 5859 | request | 89 | `4e6767e0ea91b9af7d2432a95775035d1ea1ac1ab51c7ab62930bf0bc78fc57b` |
+| 10 | 5874 | basis | 116 | `f4da2457f342c000f00eae822415327214893bd2260e5f9654e5584ad18406ef` |
+| 11 | 5864 | invocation | 100 | `4ed94b9273d8640236a09d4a54f09d288f215a79c05bfd0678c1cb06110b9b2d` |
+
+There are 2,143 member octets and 55 framing octets. The 2,198-octet
+file has SHA-256
+`23beed0eb3c97b777df0463dde61e669b2ea13415bfe30bb7ce72ee622d0de28`.
+All twelve pass their standalone checks. D names C, absent here.
+The invocation at 11 requests Replay from direct P. It is no
+substitute for C. The support report can travel without its second
+side. The signature has passed only the shape check. No program runs.
+The file contains the filter export and differs from it.
+
+**Three independent faults together.** Change only these octets.
+Lengths and positions stay fixed.
+
+| Position | Change | Outcome |
+|---|---|---|
+| 0 | In the middle Number replace 82 01 02 by 82 02 04 | invalid-value |
+| 6 | Replace where by WHERE as in [chapter 11](program-bytes.md#publication-or-program) | invalid-program at instructions[0] |
+| 9 | Replace body by Body | invalid-request |
+
+The file digest becomes
+`502611ea7c6de09526c31710ac179d9d74c7a424714bacda3bc9efc1c283df58`.
+With the original expected file digest, stop at address-mismatch.
+With the new digest, return all twelve outcomes. The other nine pass,
+including the Replay and invocation. Keep all three refused members
+at their original positions. Re-encoding the received set reproduces
+the edited file. Applying §3's parent check to member 6 still fails at
+the instruction.
+
+**Check order.** For each of the twelve domains in turn, take just
+the array [domain, 2, "preview.1"] as a single member. In table order
+the outcomes are invalid-value, invalid-replay, invalid-invocation,
+invalid-result, invalid-comparison, invalid-proof, invalid-program
+at the root, invalid-body, invalid-evaluation, invalid-request,
+invalid-basis and invalid-invocation. With generation 3 each gives
+unsupported. Append a raw f6 to that wrong-generation item and each
+gives invalid-encoding.
+
+## 5. What arrives at Withdraw?
+
+Open [withdrawal.cbor](handoff/withdrawal.cbor) at the exact file
+digest in [handoff §4](handoff.md#4-what-must-travel). Its 41,674
+member octets and 173 framing octets give 41,847 octets. All 54
+pass independently. Read the four named items at their published
+digests and lengths.
+
+| Position | Member |
+|---|---|
+| 0 | Replay |
+| 1 | Imported program, 937 octets, pin `97116c2bcbc7016808448dcfc632ed418e0fcf3a2c613a8acd96c4eac8dbab18` |
+| 2 | One, 4,311 octets, pin `c60fb884bb5f2ec97133e89d4f7bf9b1b665a9c5c3ba3f491c05754b60e3cefa` |
+| 3–50 | 48 assertion bodies |
+| 51 | Evaluation |
+| 52 | Basis |
+| 53 | Root invocation |
+
+There are no standalone proofs. Removing member 1 and adjusting the
+array count leaves 53 acceptable members under a new file digest.
+One still passes the standalone program check. The recipient now
+lacks a program required for [checking the Replay](../../spec/alg2/16-files.md#4-export-one-successful-replay).
