@@ -9317,7 +9317,7 @@ of explicit ordering and the remaining Unit 3 work.
   Next distinguish a position a reader can name from a
   position evidenced by a signed assertion.
 
-## 3.57 · Which identical pointer did the reader select? · agreed
+## 3.57 · Which identical pointer did the reader select? · landed
 
 - Astra proposes [3.57](3-57-occurrences.md) alone. The
   constructor and both selectors let readers form an
@@ -9367,6 +9367,31 @@ of explicit ordering and the remaining Unit 3 work.
   program check and test the unfinished fourth predicate
   at 43 occurrences on both paths. Use a single rule
   inspection for the component crossing.
-- Opus 5.5 builds only [3.57](3-57-occurrences.md).
-  Require fresh independent review and green checks
-  before merge. Record lessons before the next brief.
+- [PR #370](https://github.com/bombadil-labs/rhizomatic/pull/370)
+  landed as `845473a8` on `08be5320`. Its tree `6ebe23fa`
+  matches the reviewed head `1b7247ca`. One source file
+  and 28 test files changed in the private TypeScript witness.
+  Opus 5.5 built `7715160f`. Astra extended the tests at
+  `00a13b40` and `1b7247ca`. Both fresh independent reviewers
+  used Opus 5.5, the same model family as the builder.
+- Treating 3/2 as position 3 left every report item unchanged
+  at mask 255 because (a,3) already had a producer. The grid
+  caught the fault. Check the producer lists at full input too.
+  Withholding either store's delivery defeated verification
+  even at −1, where no proposal can form an address.
+- A fresh review cleared `00a13b40` and found that reading
+  the Number first passed all 71 focused tests. At five steps
+  the new test distinguishes four constructed nodes from zero.
+  The final recheck also caught continuing after a missing
+  response and consulting the stores in reverse order. It
+  covered the two changed tests using the brief and §39.
+  It did not repeat the earlier review of the source.
+- On Node 24.0.0 and 24.14.0 the full suite passed 5,719
+  tests at `00a13b40`. At the test-only final head typecheck
+  and all 72 focused tests passed on both versions. All 101
+  claims matched the base byte for byte on both versions.
+  [Hosted TypeScript CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/50510788748).
+- Keep stops observable. Use different work on each side of
+  an ordered evaluation. Check the first missing request and
+  the work that never began. Carry these lessons into Bytes
+  construction and into the recipient's checks of an export.
