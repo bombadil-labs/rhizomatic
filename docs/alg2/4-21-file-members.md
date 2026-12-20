@@ -1,6 +1,6 @@
 # 4.21 · What arrived in the file?
 
-**Proposed next slice** for [Unit 4](../../ALG2.md#unit-4).
+**Agreed next slice** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5.
 
 Can I open the withdrawal file and identify the two programs?
@@ -30,9 +30,10 @@ for the limits of this step. Keep [17 §§1–3 and 5](../../spec/alg2/17-at-rec
    Missing, mistyped or different values give `unsupported`.
    Then use the existing standalone reader for that literal
    domain. Supply no expected type, address, invocation, program
-   table or other authority. Keep the reader's refusal, including
-   the site of an invalid program in the inspection. Preserve the
-   existing refusal interfaces of claim and carrier operations.
+   table or other authority. Keep the result shapes and stage order.
+   Widen member refusals to every standalone refusal of the twelve
+   readers. Carry the `invalid-program` site wherever a member
+   refusal is returned.
 3. Keep the body and proof outcomes. Widen the discriminated
    member result so a public consumer can distinguish all ten
    additional domains and use the checked Value, request,
@@ -97,7 +98,8 @@ for the limits of this step. Keep [17 §§1–3 and 5](../../spec/alg2/17-at-rec
 ## Evidence for merge
 
 Derive the answers, bytes, refusals and costs before witness runs.
-Record the derivations for the independent Rust export.
+Record the derivations in test comments for later transfer
+to the independent Rust export.
 
 1. Rebuild [mixed.cbor](../../vectors/alg2/files/mixed.cbor) from
    the two files and five standalone items in files §4.
@@ -108,9 +110,10 @@ Record the derivations for the independent Rust export.
    root. Reassemble the exact file. Repeat for the three simultaneous
    edits, including the old digest. Check files §4's twelve short
    arrays, missing and mistyped bindings, wrong generation plus
-   bad framing, and a deeper fault per new reader from its own
-   vectors. Exercise files §3's malformed program at its actual
-   pin through explicit parent resolution after inspection.
+   bad framing, both unrecognized domains at generation 3 and
+   a deeper fault per new reader from its own vectors. Exercise
+   files §3's malformed program at its actual pin through explicit
+   parent resolution after inspection.
 2. Read every member of filter, read and withdrawal at the
    published file digests. Use public modules alone for the
    withdrawal consumer test. Check the four named items, both
@@ -124,13 +127,16 @@ Record the derivations for the independent Rust export.
    claim.cbor. Check the first refusal on the three edits, also
    after a valid earlier delivery. Receive withdrawal alone for n.
    Require its body and no verified signer. Then remove n and
-   request it again. Require no body or pending proof even though
-   the Basis still carries its proof. Check a malformed
+   request it again. Even though the Basis still carries its
+   proof, require null for both `body` and `author` and empty
+   `verified`, `signers`, `pending` and `failed`. Check a malformed
    publication payload as an ordinary body. Exercise all twelve
    domains through the existing binary and JSON AT APIs locally.
    Check I and B at the inline and blob boundary, a bad carrier
    before a bad member and exact candidate recovery on member
-   refusal. Update superseded file, AT and runner tests. Keep a
+   refusal. With only the WHERE edit, check the instruction site
+   in claim receipt, AT preparation and AT delivery as well as in
+   inspection. Update superseded file, AT and runner tests. Keep a
    genuine deferred program form for the runner's late host stop
    with no rows. Check fresh process loads in different orders.
 4. Measure attempts and charges on mixed, its edits and an

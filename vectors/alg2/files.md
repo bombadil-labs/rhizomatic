@@ -184,6 +184,10 @@ at their original positions. Re-encoding the received set reproduces
 the edited file. Applying §3's parent check to member 6 still fails at
 the instruction.
 
+The edited file lacks P at the original pin. The filter Replay is
+unverified from this file. A separate delivery of the original P
+would supply it. Inspection alone settles neither outcome.
+
 **Check order.** For each of the twelve domains in turn, take just
 the array [domain, 2, "preview.1"] as a single member. In table order
 the outcomes are invalid-value, invalid-replay, invalid-invocation,
@@ -192,6 +196,11 @@ at the root, invalid-body, invalid-evaluation, invalid-request,
 invalid-basis and invalid-invocation. With generation 3 each gives
 unsupported. Append a raw f6 to that wrong-generation item and each
 gives invalid-encoding.
+
+As members, the array `["rhizomatic.values", 3, "preview.1"]` and
+claim.cbor with its generation changed to 3 each give invalid-encoding.
+Both domains are outside the member list, so neither reaches the
+generation check.
 
 ## 5. What arrives at Withdraw?
 

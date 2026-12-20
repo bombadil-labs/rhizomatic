@@ -9472,3 +9472,23 @@ full-budget fraction in a call, evaluation, Basis or invocation.
 Each still passed alone. The open work question is whether the
 reader sees the allowance already spent on earlier members. No
 file containing these replacements needs to exceed a few kilobytes.
+
+## 4.21 · What arrived in the file? · agreed
+
+Opus 5.5 in a fresh context agreed with the sequence on `ae959793`
+against `81f32c79` and required three edits to the slice. It said
+adoption settles all three without another round. The intended builder
+is from the same model family. The reviewer independently reproduced
+the mixed file and edited digest, the withdrawal layout, the short
+array outcomes and the sizes and order of the fraction controls.
+
+Astra adopted all three. Unknown domains at generation 3 exercise
+domain recognition before binding. The wider member refusals keep
+the invalid program’s instruction site through claim receipt and
+both AT representations. The edited file still contains a readable
+Replay but lacks the original P. Another delivery can supply P.
+
+Keep [16 §2](../../spec/alg2/16-files.md#2-members) resolution for
+the verification step. In the eventual rehearsal guide explain
+that a local stop on even one member interrupts the entire
+inspection. No partial list of positions is available then.
