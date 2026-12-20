@@ -54,6 +54,7 @@ export interface Reading {
   readonly role: string;
   readonly position: string;
   readonly value: string;
+  readonly milliseconds: bigint;
   readonly body: Located;
 }
 export interface Mapping {
@@ -194,8 +195,16 @@ export function explain(c: Choices, items: Items, graph: ProgramGraph, index: In
     const found = unionRows(k, readAt(k, instruction)).find(({ row }) => num(fieldOf(fieldOf(row, "value"), "position")) === position);
     if (found === undefined) throw new Error(`no reading at position ${position}`);
     const v = fieldOf(found.row, "value");
+    const role = (fieldOf(v, "role") as { value: string }).value;
+    const amount = fieldOf(v, "target");
+    if (!("kind" in amount) || amount.kind !== "number" || (role !== "elapsedMs" && role !== "limitSeconds")) {
+      throw new Error("expected One's two numeric readings");
+    }
+    // Both values in this rehearsal are exact whole milliseconds.
+    const scaled = amount.numerator * (role === "limitSeconds" ? 1000n : 1n);
+    if (scaled % amount.denominator !== 0n) throw new Error("fractional millisecond in One");
     return {
-      entry: found.entry, use: found.use, role: (fieldOf(v, "role") as { value: string }).value, position, value: target(fieldOf(v, "target")),
+      entry: found.entry, use: found.use, role, position, value: target(amount), milliseconds: scaled / amount.denominator,
       body: locate(refOf(fieldOf(v, "ref"))),
     };
   };

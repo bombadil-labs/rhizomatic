@@ -84,18 +84,18 @@ export function render(r: Report, c: Choices, prepared: Prepared | null, context
   out.push("Check One offline · synthetic rehearsal of vectors/alg2/handoff.md");
   if (prepared !== null) {
     out.push(`Prepared  withheld member ${prepared.position} (${short(ARCHIVE_OBSERVATION)}, archive A's observation of incoming negates at n)`);
-    out.push(`          and wrote a new file of ${prepared.members} members; only that file is checked`);
+    out.push(`          and checked only the resulting ${prepared.members}-member file`);
   }
   out.push("Inputs");
   for (const [k, d] of (r.intake?.deliveries ?? []).entries()) {
     out.push(`  file ${k}    ${grouped(d.octets)} octets, ${d.members} members, sha256 ${short(d.digest)}`);
   }
   out.push(`  T chose   Replay ${short(c.replay)}, One ${short(c.onePin)} importing ${short(c.importPin)}, publication ${short(c.publication)}`);
-  out.push(`            K for coverage, J as observer at ${grouped(context.pins.length)} octets of observation pins (sha256 ${short(sha256(context.pins))})`);
+  out.push(`            K for coverage, J as observer. T's observation table takes ${grouped(context.pins.length)} octets (sha256 ${short(sha256(context.pins))})`);
   out.push(`            J for the roster of use "${c.use.purpose}" at edition ${short(c.rosterEdition)}, J as mapper and as publisher`);
   if (r.premises !== null) {
     out.push("Premises");
-    out.push(`  roster    ${short(r.premises.roster.ref)} signed by its issuer J for T's use; members {K} as T expected`);
+    out.push(`  roster    ${short(r.premises.roster.ref)} signed by its issuer J for T's use. Its only member is K, as T expected`);
     out.push(`  program   publication ${short(r.premises.publication.ref)} admits One and is signed by its author J`);
   }
   out.push("Check");
@@ -124,23 +124,23 @@ export function render(r: Report, c: Choices, prepared: Prepared | null, context
     out.push(`  verdict   report O1 over budget E for T's use: ${v.verdict}`);
     out.push(`            O1 ${x.reading.role} at position ${x.reading.position} = ${x.reading.value} (entry ${x.reading.entry}, body ${where(x.reading.body, many)})`);
     out.push(`            E ${x.limit.role} at position ${x.limit.position} = ${x.limit.value} (entry ${x.limit.entry}, body ${where(x.limit.body, many)})`);
-    out.push(`            ${x.reading.value} ms > 1000 × ${x.limit.value} s: the pair ${x.over ? "passed" : "did not pass"} (instruction 11)`);
+    out.push(`            The budget is ${x.limit.value} s = ${x.limit.milliseconds} ms. ${x.reading.milliseconds} ms ${x.over ? ">" : "≤"} ${x.limit.milliseconds} ms (instruction 11).`);
     out.push(`  support   mapping a ${short(a.ref)}, ${x.count} surviving act, threshold ${x.enough ? "met" : "not met"}`);
-    out.push(`            measurement at O1 position ${a.measurement.position} (entry ${a.measurement.entry}), budget at E position ${a.budget.position} (entry ${a.budget.entry})`);
+    out.push(`            a's pointer ${a.measurement.position} names O1 (measurement, entry ${a.measurement.entry}). Its pointer ${a.budget.position} names E (budget, entry ${a.budget.entry}).`);
     out.push(`            author J (header entry ${a.header.entry}) with J's proof (entry ${a.proof.entry})`);
     out.push(`  withdrawn mapping b ${short(b.ref)}: same keys, author J (header entry ${b.header.entry}, proof entry ${b.proof.entry}), standing ${b.standing ? "kept" : "lost"}`);
     out.push(`            n ${short(w.source)} negates b (incoming entry ${w.incoming.entry}): ${w.disposition}, ${w.effective ? "effective" : "ineffective"}`);
     out.push(`            n's header ${fieldEntries("sourceHeader")}, n's proof ${fieldEntries("sourceSigners")}, b's header ${fieldEntries("targetHeader")}`);
     out.push("  why the archive's empty answer at n matters");
-    out.push("            n acts only while nothing withdraws n. Both maps M and archive A answered");
-    out.push("            \"no incoming negates at n\" with a complete, signed empty set:");
+    out.push("            A withdrawal of n could restore b. Both M and archive A reported zero withdrawals of n.");
+    out.push("            Each empty answer has its own signed receipt and observation.");
     for (const u of x.atN) {
       const e = x.entries[u.entry]!;
       const r0 = e.receipts[0]!;
       out.push(`            ${e.name} entry ${e.position}: J's observation ${short(e.observation.ref)} (${where(e.observation, many)}, proof ${e.observationProofs.join(",")})`);
       out.push(`              of K's receipt ${short(r0.body.ref)} (${where(r0.body, many)}, proof ${r0.proofs.join(",")})`);
     }
-    out.push("            Without A's answer nobody can say whether the archive withdrew n, which would let b stand again.");
+    out.push("            M covers only its own records. Ruling out a withdrawal in A requires A's evidence too.");
     out.push("References");
     out.push(`  O1  ${hexOf(v.report)}`);
     out.push(`  E   ${hexOf(v.budget)}`);
@@ -149,8 +149,8 @@ export function render(r: Report, c: Choices, prepared: Prepared | null, context
     out.push(`  n   ${hexOf(w.source)}`);
     out.push("Limits of this result");
     out.push("  It confirms signatures, bindings and a repetition of One under T's stipulated choices.");
-    out.push("  It is a verified prior decision, not a fact about the world: the measurement is synthetic,");
-    out.push("  and nothing here shows that the components held nothing else or that a lab published them.");
+    out.push("  The measurement is synthetic. This checks a prior decision.");
+    out.push("  It cannot establish a lab's actual inventory or whether the lab published these records.");
   }
   const f = r.fresh;
   switch (f.kind) {
@@ -164,18 +164,18 @@ export function render(r: Report, c: Choices, prepared: Prepared | null, context
       out.push(`Fresh run  granted, interrupted by a local ${f.stop === "limit" ? "limit" : "deferred form"}: ${f.message}`);
       break;
     case "success":
-      out.push(`Fresh run  granted, completed: Replay ${short(f.replay)}${hexOf(f.replay) === hexOf(c.replay) ? ", equal to the prior report" : ""}`);
+      out.push(`Fresh run  granted, completed: Replay ${hexOf(f.replay)}${hexOf(f.replay) === hexOf(c.replay) ? ", equal to the prior report" : ""}`);
       break;
     case "refused": {
       const site = f.site.map(([s, i]) => `${s}[${i}]`).join("/");
-      out.push(`Fresh run  granted, refused ${f.reason} at ${site}: ${f.bytes.length}-octet refusal, sha256 ${short(f.digest)}`);
+      out.push(`Fresh run  granted, refused ${f.reason} at ${site}: ${f.bytes.length}-octet refusal, sha256 ${hexOf(f.digest)}`);
       if (f.absent.length > 0) out.push(`           the run looked up ${f.absent.map((y) => short(y)).join(", ")} and the evidence lacks it`);
       out.push("           This is a new run's outcome. It does not explain the check above.");
       break;
     }
   }
   const w = r.work;
-  out.push(`Work  ${w.deliveries} delivery, ${grouped(w.fileOctets)} octets, ${w.membersInspected} members inspected, ${w.indexEntries} index entries;`);
+  out.push(`Work  ${w.deliveries} delivery, ${grouped(w.fileOctets)} octets, ${w.membersInspected} members inspected, ${w.indexEntries} index entries`);
   out.push(`      check ${w.check.digests} digest lookups (${w.check.candidates} candidates), ${w.check.questions} question lookups`);
   return out;
 }

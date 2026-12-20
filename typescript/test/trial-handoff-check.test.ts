@@ -326,8 +326,14 @@ describe("evidence 4: T's choices, premises and limits", () => {
   });
 
   test("the curator T accepted must author the supporting mapping", () => {
-    const r = check([WITHDRAWAL], varied({ mapper: T.coverageIssuer }));
-    assert.deepEqual([r.status, r.ended?.stage, r.explanation!.mapperAccepted], [1, "mapper", false]);
+    // Keep the signed record and the publisher intact, but accept K instead of J as curator.
+    // Even explicit permission to rerun One cannot override this rejected premise.
+    const other = varied({ mapper: T.coverageIssuer });
+    const granted = check([WITHDRAWAL], withFresh(other));
+    assert.deepEqual([granted.fresh.kind, granted.work.fresh.digests], ["not-started", 0]);
+    for (const r of [granted, check([WITHDRAWAL], other)]) {
+      assert.deepEqual([r.status, r.ended?.stage, r.explanation], [1, "mapper", null]);
+    }
   });
 
   test("the file count limit: four files verify, five stop before intake", () => {

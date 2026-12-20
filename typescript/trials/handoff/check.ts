@@ -505,6 +505,12 @@ export function checkOne(deliveries: readonly Uint8Array[], context: Context, c:
     ).ok;
     // 7. The explanation, only on success and only with T's permission to disclose.
     const explanation = ok && c.permissions.disclose ? explain(c, items.items, selectionGraph(selected.selection), index, work.explain) : null;
+    // The verified record identifies the supporting mapper. If T rejects that author,
+    // withhold the verdict and stop before using any fresh grant.
+    if (explanation !== null && !explanation.mapperAccepted) {
+      return end(1, "mapper", "the supporting mapping is not by the curator T accepted",
+        notStarted("T rejected the supporting mapper"));
+    }
     // 8. A fresh run, only with its own grant. Its outcome never changes the status.
     const fresh = c.permissions.fresh ? freshly(() => runFresh(c, idx, questions, items.items, premises!, work)) : { kind: "not-authorized" } as const;
     if (!ok) {
@@ -512,10 +518,6 @@ export function checkOne(deliveries: readonly Uint8Array[], context: Context, c:
         : !c.permissions.disclose ? "T has not permitted disclosure of this record"
           : "the prior Replay does not reproduce from this evidence under T's choices";
       return end(1, "verification", why, fresh);
-    }
-    // T accepted J as curator: the mapping that carries the verdict must be J's, by header and proof.
-    if (explanation !== null && !explanation.mapperAccepted) {
-      return { ...end(1, "mapper", "the Replay reproduces, but its supporting mapping is not by the curator T accepted", fresh), explanation };
     }
     return { status: 0, ended: null, interrupted: null, intake, premises, explanation, fresh, work, verifyWork, index };
   } catch (e) {

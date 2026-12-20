@@ -3,24 +3,29 @@
 A synthetic, offline rehearsal of the [handoff](../../../vectors/alg2/handoff.md).
 A reader T receives one file, the withdrawal export of a report called One.
 T checks it against choices T made independently of the file. Which mapping
-supports the alert? Why does the archive's signed empty answer matter? What
+supports the alert? Why does the archive's empty answer matter? What
 did T have to decide before opening the file?
 
-No network, account, service, signing key or published package is involved.
-All names, keys and measurements are synthetic test fixtures.
+Running the commands adopts T's choices for this exercise only. All names,
+keys and measurements are synthetic fixtures. Once set up, the rehearsal
+runs offline without an account, service or signing key.
 
 ## Setup
 
-You need Node 24 and a checkout of the `alg2` branch. From the repository root:
+Use Node 24 on the `alg2` branch. If the TypeScript dependencies are
+already installed, skip to the commands. In a clean checkout, run this
+once from the repository root. It replaces `typescript/node_modules`.
 
     npm --prefix "$PWD/typescript" ci --ignore-scripts --omit=dev
 
-This installs the one runtime dependency, `@noble/ed25519`. Development
-dependencies are not needed to run the commands.
+npm may need network access to install the one runtime dependency,
+`@noble/ed25519`. No development dependencies are needed.
 
 ## Four commands
 
-Run each from the repository root.
+Run these separately from the repository root. Commands 2 and 3
+intentionally exit with status 1. They make a smaller file in memory
+and leave the original unchanged.
 
     node typescript/trials/handoff/one.ts
     node typescript/trials/handoff/one.ts --without-archive-observation
@@ -99,7 +104,7 @@ coverage authority from roster membership or from a signature it receives.
 `typescript/src` and Node built-ins.
 
 1. It checks T's inspection permission and the limits: at most four files
-   and 262,144 file octets in all, before reading any file.
+   and 262,144 file octets in all, before opening the envelopes.
 2. It opens each file with the public file reader and indexes every member
    by the SHA-256 of its original bytes. Exact copies combine. Unequal
    members at one digest all stay.
@@ -108,20 +113,24 @@ coverage authority from roster membership or from a signature it receives.
 4. It finds the Replay at T's digest, then the evaluation, Basis and root it
    names. It resolves the program closure only at T's two pins.
 5. It calls `verifyReplay`. That answer is only yes or no.
-6. Only on yes, it calculates the received Basis and follows its links for
-   the explanation.
+6. Only on yes, it calculates the received Basis and follows its links.
+   T also checks the surviving mapping's author and proof against the
+   accepted curator. A mismatch withholds the verdict and stops any fresh run.
 7. Only with `--run-again`, it runs the same question again with
    `runReplay` on the same evidence: a new binding and a new decision walk.
 
 ## Reading the results
 
 **Command 1.** One verifies. The alert holds because the report O1 measured
-1000 ms against a budget E of 4/5 s, and mapping a connects them. Mapping b
-connects them too, but n withdraws b. The decision counts surviving mappings.
-One needs one, so the verdict stays. The archive A and the maps M each signed
-a complete empty answer to "incoming negates at n". That is why n still acts.
-Had the archive held a withdrawal of n, b could stand again. The output lists
-every entry, observation, receipt and proof position behind these steps.
+1000 ms against budget E of 4/5 s (800 ms). Mapping a links O1 to E
+through its pointers 0 and 1. Mapping b links them too, but n withdraws b.
+One needs one surviving mapping, so a alone supports the alert.
+
+A withdrawal of n could restore b. The maps M and archive A each report
+no incoming negation of n. K signed a separate receipt for each answer
+and J signed an observation of each receipt. Even though both answers
+contain the same empty set, each covers only its own component. The
+output names both entries and their proof positions. Positions start at 0.
 
 **Command 2.** The file lacks J's observation for the archive's answer at n.
 The prior Replay does not reproduce. The check gives no verdict, no claim
@@ -130,16 +139,17 @@ does not support the report.
 
 **Command 3.** T also grants a fresh run on the reduced file. That run asks
 for the archive's observation, finds no body for it and refuses `incomplete`
-at `instructions[24]`, the withdrawal. This is a new run's outcome. It is not
-the reason for the result of the check, which never names a reason.
+at `instructions[24]`, the withdrawal. Only the fresh run reports
+this site. Its line includes the SHA-256 digest of the 66-octet refusal.
 
 **Command 4.** The fresh run on the complete file reproduces the same Replay.
+Compare its full digest with the [handoff table in §4](../../../vectors/alg2/handoff.md).
 
 ## What it cannot establish
 
 A pass confirms signatures, bindings and one repetition of One under T's
-stipulated choices. It is a verified prior decision, not a fact about the
-world. The measurement is synthetic. It does not show that the components
+stipulated choices. This checks a prior decision about a synthetic
+measurement. It does not show that the components
 held nothing else, that any lab published these records, or that two
 mappings by one curator are independent.
 

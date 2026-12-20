@@ -32,7 +32,7 @@ import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
 import { type Fixture, main } from "../trials/handoff/one.ts";
 import { BATCH_PROGRAM, NUMBER_HEAVY, NUMBER_ONE } from "./members-fixture.ts";
-import { CONTEXT, fileOf, refAt, ROOT, WITHDRAWAL } from "./trial-handoff-fixture.ts";
+import { CONTEXT, fileOf, PUBLISHED, refAt, ROOT, WITHDRAWAL } from "./trial-handoff-fixture.ts";
 
 const ONE = fileURLToPath(new URL("../trials/handoff/one.ts", import.meta.url));
 const run = (...args: string[]) => spawnSync(process.execPath, [ONE, ...args], { cwd: fileURLToPath(ROOT), encoding: "utf8", timeout: 120_000 });
@@ -42,16 +42,16 @@ const HEAD = [
 ];
 const PREPARED = [
   "Prepared  withheld member 21 (af3f0549…, archive A's observation of incoming negates at n)",
-  "          and wrote a new file of 53 members; only that file is checked",
+  "          and checked only the resulting 53-member file",
 ];
 const inputs = (file: string) => [
   "Inputs",
   file,
   "  T chose   Replay ef150741…, One c60fb884… importing 97116c2b…, publication ff3e561d…",
-  "            K for coverage, J as observer at 5,910 octets of observation pins (sha256 1eb552c6…)",
+  "            K for coverage, J as observer. T's observation table takes 5,910 octets (sha256 1eb552c6…)",
   "            J for the roster of use \"report\" at edition 63b230fe…, J as mapper and as publisher",
   "Premises",
-  "  roster    63b230fe… signed by its issuer J for T's use; members {K} as T expected",
+  "  roster    63b230fe… signed by its issuer J for T's use. Its only member is K, as T expected",
   "  program   publication ff3e561d… admits One and is signed by its author J",
   "Check",
 ];
@@ -63,21 +63,21 @@ const VERIFIED = [
   "  verdict   report O1 over budget E for T's use: true",
   "            O1 elapsedMs at position 1 = 1000 (entry 19, body member 50)",
   "            E limitSeconds at position 0 = 4/5 (entry 6, body member 4)",
-  "            1000 ms > 1000 × 4/5 s: the pair passed (instruction 11)",
+  "            The budget is 4/5 s = 800 ms. 1000 ms > 800 ms (instruction 11).",
   "  support   mapping a d321507d…, 1 surviving act, threshold met",
-  "            measurement at O1 position 0 (entry 14), budget at E position 1 (entry 13)",
+  "            a's pointer 0 names O1 (measurement, entry 14). Its pointer 1 names E (budget, entry 13).",
   "            author J (header entry 8) with J's proof (entry 16)",
   "  withdrawn mapping b b6e17c10…: same keys, author J (header entry 7, proof entry 15), standing lost",
   "            n edbdbe4e… negates b (incoming entry 10): suppress, effective",
   "            n's header entries 9 (M), 1 (A), n's proof entries 17 (M), 5 (A), b's header entries 7 (M), 0 (A)",
   "  why the archive's empty answer at n matters",
-  "            n acts only while nothing withdraws n. Both maps M and archive A answered",
-  "            \"no incoming negates at n\" with a complete, signed empty set:",
+  "            A withdrawal of n could restore b. Both M and archive A reported zero withdrawals of n.",
+  "            Each empty answer has its own signed receipt and observation.",
   "            M entry 12: J's observation accc5048… (member 24, proof 13)",
   `              of K's receipt ${refAt(47).slice(0, 8)}… (member 47, proof 22)`,
   "            A entry 4: J's observation af3f0549… (member 21, proof 14)",
   "              of K's receipt f6b38162… (member 44, proof 40)",
-  "            Without A's answer nobody can say whether the archive withdrew n, which would let b stand again.",
+  "            M covers only its own records. Ruling out a withdrawal in A requires A's evidence too.",
   "References",
   "  O1  74bff5089cd6d08b85a44b033f031ecbc91aba072f0cb5ad15b854c1290d8827",
   "  E   e8a4e771cf5e92e5e825b8f85b22a120097713320e198f559994fcda8403bb49",
@@ -86,22 +86,22 @@ const VERIFIED = [
   "  n   edbdbe4e118c6f503a56dec796c7c5928df3d1d7fa90d86142e0f7aaf1cbcb7a",
   "Limits of this result",
   "  It confirms signatures, bindings and a repetition of One under T's stipulated choices.",
-  "  It is a verified prior decision, not a fact about the world: the measurement is synthetic,",
-  "  and nothing here shows that the components held nothing else or that a lab published them.",
+  "  The measurement is synthetic. This checks a prior decision.",
+  "  It cannot establish a lab's actual inventory or whether the lab published these records.",
 ];
 const UNVERIFIED = [
   "  NOT VERIFIED  the prior Replay does not reproduce from this evidence under T's choices.",
   "  This gives no verdict, no claim that anything is absent and no refusal site.",
 ];
 const NOT_GRANTED = "Fresh run  not granted (--run-again grants one on this evidence)";
-const FRESH_REPLAY = "Fresh run  granted, completed: Replay ef150741…, equal to the prior report";
+const FRESH_REPLAY = `Fresh run  granted, completed: Replay ${PUBLISHED.replay[1]}, equal to the prior report`;
 const FRESH_REFUSAL = [
-  "Fresh run  granted, refused incomplete at instructions[24]: 66-octet refusal, sha256 2f651451…",
+  `Fresh run  granted, refused incomplete at instructions[24]: 66-octet refusal, sha256 ${PUBLISHED.refusal[1]}`,
   "           the run looked up af3f0549… and the evidence lacks it",
   "           This is a new run's outcome. It does not explain the check above.",
 ];
 const work = (octets: string, members: number, lookups: number, candidates: number) => [
-  `Work  1 delivery, ${octets} octets, ${members} members inspected, ${members} index entries;`,
+  `Work  1 delivery, ${octets} octets, ${members} members inspected, ${members} index entries`,
   `      check ${lookups} digest lookups (${candidates} candidates), 21 question lookups`,
 ];
 const text = (...blocks: (string | readonly string[])[]) => `${blocks.flat().join("\n")}\n`;
