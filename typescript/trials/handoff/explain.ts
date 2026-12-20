@@ -55,6 +55,7 @@ export interface Reading {
   readonly position: string;
   readonly value: string;
   readonly milliseconds: bigint;
+  readonly claimedAuthor: Uint8Array;
   readonly body: Located;
 }
 export interface Mapping {
@@ -84,6 +85,7 @@ export interface Explanation {
   /** Every logical use in execution order: its kind and table entry. */
   readonly uses: readonly { readonly kind: string; readonly entry: number }[];
   readonly entries: readonly EntryEvidence[];
+  readonly reportProof: { readonly entry: number; readonly signer: Uint8Array };
   readonly reading: Reading;
   readonly limit: Reading;
   readonly over: boolean;
@@ -190,6 +192,16 @@ export function explain(c: Choices, items: Items, graph: ProgramGraph, index: In
     });
   }
 
+  // The policy reads the proof of the selected report from R. Its signer is observed
+  // in the verified row, independently of T's choice of eligible roster members.
+  const proof = entries.find((e) => e.name === "R" && e.index === "proof" && e.rows.some((r) => same(r.ref, c.report)));
+  if (!proof) throw new Error("missing report proof in verified One");
+  const response = basisRequest(items.basis, proof.position).response;
+  if (response.form !== "rows") throw new Error("expected report proof rows");
+  const authorProof = rows(response.rows).find((row) => same(refOf(fieldOf(fieldOf(row, "key"), "ref")), c.report));
+  if (!authorProof) throw new Error("expected O1 proof");
+  const reportProof = { entry: proof.position, signer: keyOf(fieldOf(fieldOf(authorProof, "value"), "signer")) };
+
   // The budget comparison: O1's reading at position 1 and E's limit at position 0.
   const reading = (instruction: number, position: string): Reading => {
     const found = unionRows(k, readAt(k, instruction)).find(({ row }) => num(fieldOf(fieldOf(row, "value"), "position")) === position);
@@ -203,9 +215,13 @@ export function explain(c: Choices, items: Items, graph: ProgramGraph, index: In
     // Both values in this rehearsal are exact whole milliseconds.
     const scaled = amount.numerator * (role === "limitSeconds" ? 1000n : 1n);
     if (scaled % amount.denominator !== 0n) throw new Error("fractional millisecond in One");
+    const ref = refOf(fieldOf(v, "ref"));
+    const candidates = index.lookup(ref, lookups);
+    const member = candidates[0]?.outcome;
+    if (candidates.length !== 1 || member?.kind !== "body") throw new Error("expected one verified reading body");
     return {
       entry: found.entry, use: found.use, role, position, value: target(amount), milliseconds: scaled / amount.denominator,
-      body: locate(refOf(fieldOf(v, "ref"))),
+      claimedAuthor: member.body.author, body: { ref, at: candidates[0]!.at },
     };
   };
   const over = calculationInstruction(k, 0, 11);
@@ -278,7 +294,7 @@ export function explain(c: Choices, items: Items, graph: ProgramGraph, index: In
   const countRows = counts.executed && "value" in counts ? rows(counts.value) : [];
   return {
     answer: resultBytes(answer), candidates: resultBytes(candidates), verdicts, support, uses, entries,
-    reading: reading(2, "1"), limit: reading(7, "0"),
+    reportProof, reading: reading(2, "1"), limit: reading(7, "0"),
     over: over.executed && "value" in over && rows(over.value).length > 0,
     mappings,
     withdrawal: {

@@ -30,9 +30,9 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
-import { type Fixture, main } from "../trials/handoff/one.ts";
+import { type Fixture, main, render } from "../trials/handoff/one.ts";
 import { BATCH_PROGRAM, NUMBER_HEAVY, NUMBER_ONE } from "./members-fixture.ts";
-import { CONTEXT, fileOf, PUBLISHED, refAt, ROOT, WITHDRAWAL } from "./trial-handoff-fixture.ts";
+import { check, CONTEXT, fileOf, PUBLISHED, refAt, ROOT, T, varied, WITHDRAWAL } from "./trial-handoff-fixture.ts";
 
 const ONE = fileURLToPath(new URL("../trials/handoff/one.ts", import.meta.url));
 const run = (...args: string[]) => spawnSync(process.execPath, [ONE, ...args], { cwd: fileURLToPath(ROOT), encoding: "utf8", timeout: 120_000 });
@@ -49,7 +49,7 @@ const inputs = (file: string) => [
   file,
   "  T chose   Replay ef150741…, One c60fb884… importing 97116c2b…, publication ff3e561d…",
   "            K for coverage, J as observer. T's observation table takes 5,910 octets (sha256 1eb552c6…)",
-  "            J for the roster of use \"report\" at edition 63b230fe…, J as mapper and as publisher",
+  "            J for the roster of use \"report\" at edition 63b230fe…, J as mapper, J as publisher",
   "Premises",
   "  roster    63b230fe… signed by its issuer J for T's use. Its only member is K, as T expected",
   "  program   publication ff3e561d… admits One and is signed by its author J",
@@ -63,6 +63,7 @@ const VERIFIED = [
   "  verdict   report O1 over budget E for T's use: true",
   "            O1 elapsedMs at position 1 = 1000 (entry 19, body member 50)",
   "            E limitSeconds at position 0 = 4/5 (entry 6, body member 4)",
+  "            K signed O1 (proof entry 20). E names J as author. T chose E by Ref without author proof.",
   "            The budget is 4/5 s = 800 ms. 1000 ms > 800 ms (instruction 11).",
   "  support   mapping a d321507d…, 1 surviving act, threshold met",
   "            a's pointer 0 names O1 (measurement, entry 14). Its pointer 1 names E (budget, entry 13).",
@@ -152,6 +153,37 @@ describe("usage and interruption", () => {
     };
     return { out, err, reads, io: { read: (f: Fixture) => (reads.push(f), all[f]), out: (l: string) => out.push(l), err: (l: string) => err.push(l) } };
   };
+
+  test("the output names the chosen keys and distinguishes a rejected premise from failed repetition", () => {
+    const x = io();
+    const c = varied({ mapper: T.coverageIssuer, observer: T.coverageIssuer, coverageIssuer: T.observer });
+    assert.equal(main(["--run-again"], x.io, c), 1);
+    const out = x.out.join("\n");
+    assert.match(out, /J for coverage, K as observer/);
+    assert.match(out, /K as mapper, J as publisher/);
+    assert.match(out, /PREMISE REJECTED.*mapper/);
+    assert.match(out, /Fresh run  granted, not started/);
+    assert.doesNotMatch(out, /NOT VERIFIED|  verdict   /);
+    const y = io();
+    const key = new Uint8Array(32);
+    assert.equal(main([], y.io, varied({ rosterIssuer: T.coverageIssuer, publisher: key })), 1);
+    assert.match(y.out.join("\n"), /K for the roster .*J as mapper, 0{64} as publisher/);
+  });
+
+  test("actor labels follow the report even when two roles no longer share a key", () => {
+    // Exercise only the renderer with substituted fields, never present this as verified evidence.
+    const report = check([WITHDRAWAL]);
+    const x = report.explanation!;
+    const k = T.coverageIssuer;
+    const mappings = x.mappings.map((m) => m.kept ? { ...m, proof: { ...m.proof, signer: k } }
+      : { ...m, header: { ...m.header, author: k } });
+    const explanation = { ...x, mappings, reportProof: { ...x.reportProof, signer: T.mapper },
+      limit: { ...x.limit, claimedAuthor: k } };
+    const out = render({ ...report, explanation }, T, null, CONTEXT).join("\n");
+    assert.match(out, /J signed O1 .*E names K as author/);
+    assert.match(out, /author J .*with K's proof/);
+    assert.match(out, /withdrawn mapping b .*author K/);
+  });
 
   test("an unknown or repeated option gives status 2 before any evidence is read", () => {
     for (const argv of [["--verbose"], ["--run-again", "--run-again"], ["--without-archive-observation", "--without-archive-observation"], ["run-again"], [""]]) {

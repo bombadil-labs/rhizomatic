@@ -51,7 +51,7 @@ import { verifyReplay, VerifyWork } from "../../src/reproduce.ts";
 import { encodeRequest, type Request } from "../../src/request.ts";
 import type { RootColumn } from "../../src/root.ts";
 import { compareValues, decodeValue, encodeValue, inspectValue, makeValue, type Value, type ValueInput, type ValueType } from "../../src/value.ts";
-import type { Choices } from "./choices.ts";
+import { type Choices, KEY_J } from "./choices.ts";
 import { explain, type Explanation } from "./explain.ts";
 import { runFresh, type Fresh } from "./fresh.ts";
 
@@ -221,7 +221,7 @@ export interface Premises {
   readonly context: Value;
 }
 
-type PremiseResult = { readonly ok: true; readonly premises: Premises } | { readonly ok: false; readonly stage: "roster" | "publication"; readonly reason: string };
+type PremiseResult = { readonly ok: true; readonly premises: Premises } | { readonly ok: false; readonly stage: "mapper" | "roster" | "publication"; readonly reason: string };
 
 /** Chapter 21 §2 for T's single choice, then g. Every failure is "unestablished": no empty roster stands in. */
 function checkRoster(c: Choices, roster: Uint8Array, proof: Uint8Array) {
@@ -254,6 +254,9 @@ function checkRoster(c: Choices, roster: Uint8Array, proof: Uint8Array) {
 }
 
 function checkPremises(c: Choices, index: Index, ctx: Context, lookups: Lookups): PremiseResult {
+  // Handoff §2, instructions 18–22 of the pinned One require J as mapping author.
+  // This is independent of the publisher and of whether T permits repetition.
+  if (hexOf(c.mapper) !== KEY_J) return { ok: false, stage: "mapper", reason: "T's mapper differs from the one required by One" };
   const roster = checkRoster(c, ctx.roster, ctx.rosterProof);
   if (!roster.ok) return { ok: false, stage: "roster", reason: roster.reason };
   // The publication T selected, resolved from the delivery by its Ref; admission, then authorship.

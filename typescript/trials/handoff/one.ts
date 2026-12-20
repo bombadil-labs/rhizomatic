@@ -9,7 +9,7 @@
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { type Choices, T } from "./choices.ts";
+import { type Choices, KEY_J, KEY_K, T } from "./choices.ts";
 import { checkOne, type Context, hexOf, type Report, sha256 } from "./check.ts";
 import type { Located } from "./explain.ts";
 import { ARCHIVE_OBSERVATION, type Prepared, withhold } from "./prepare.ts";
@@ -35,6 +35,11 @@ const USAGE = "usage: node typescript/trials/handoff/one.ts [--without-archive-o
 
 const grouped = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 const short = (b: Uint8Array | string): string => `${typeof b === "string" ? b.slice(0, 8) : hexOf(b).slice(0, 8)}…`;
+
+const actor = (key: Uint8Array): string => {
+  const hex = hexOf(key);
+  return hex === KEY_J ? "J" : hex === KEY_K ? "K" : hex;
+};
 
 /** Runs one command. Returns the exit status. */
 export function main(argv: readonly string[], io: Io, choices: Choices = T): 0 | 1 | 2 {
@@ -91,12 +96,12 @@ export function render(r: Report, c: Choices, prepared: Prepared | null, context
     out.push(`  file ${k}    ${grouped(d.octets)} octets, ${d.members} members, sha256 ${short(d.digest)}`);
   }
   out.push(`  T chose   Replay ${short(c.replay)}, One ${short(c.onePin)} importing ${short(c.importPin)}, publication ${short(c.publication)}`);
-  out.push(`            K for coverage, J as observer. T's observation table takes ${grouped(context.pins.length)} octets (sha256 ${short(sha256(context.pins))})`);
-  out.push(`            J for the roster of use "${c.use.purpose}" at edition ${short(c.rosterEdition)}, J as mapper and as publisher`);
+  out.push(`            ${actor(c.coverageIssuer)} for coverage, ${actor(c.observer)} as observer. T's observation table takes ${grouped(context.pins.length)} octets (sha256 ${short(sha256(context.pins))})`);
+  out.push(`            ${actor(c.rosterIssuer)} for the roster of use "${c.use.purpose}" at edition ${short(c.rosterEdition)}, ${actor(c.mapper)} as mapper, ${actor(c.publisher)} as publisher`);
   if (r.premises !== null) {
     out.push("Premises");
-    out.push(`  roster    ${short(r.premises.roster.ref)} signed by its issuer J for T's use. Its only member is K, as T expected`);
-    out.push(`  program   publication ${short(r.premises.publication.ref)} admits One and is signed by its author J`);
+    out.push(`  roster    ${short(r.premises.roster.ref)} signed by its issuer ${actor(r.premises.roster.signer)} for T's use. Its only member is ${actor(c.expectedMembers[0]!)}, as T expected`);
+    out.push(`  program   publication ${short(r.premises.publication.ref)} admits One and is signed by its author ${actor(r.premises.publication.signer)}`);
   }
   out.push("Check");
   if (r.interrupted !== null) {
@@ -106,6 +111,8 @@ export function render(r: Report, c: Choices, prepared: Prepared | null, context
     out.push(`  VERIFIED  the prior Replay ${short(c.replay)} reproduces from this evidence under T's choices.`);
   } else if (r.status === 2) {
     out.push(`  STOPPED   ${r.ended!.reason}. No verification result.`);
+  } else if (r.ended?.stage === "mapper" || r.ended?.stage === "roster" || r.ended?.stage === "publication") {
+    out.push(`  PREMISE REJECTED  ${r.ended.reason}. No verdict.`);
   } else {
     out.push(`  NOT VERIFIED  ${r.ended!.reason}.`);
     out.push("  This gives no verdict, no claim that anything is absent and no refusal site.");
@@ -124,11 +131,12 @@ export function render(r: Report, c: Choices, prepared: Prepared | null, context
     out.push(`  verdict   report O1 over budget E for T's use: ${v.verdict}`);
     out.push(`            O1 ${x.reading.role} at position ${x.reading.position} = ${x.reading.value} (entry ${x.reading.entry}, body ${where(x.reading.body, many)})`);
     out.push(`            E ${x.limit.role} at position ${x.limit.position} = ${x.limit.value} (entry ${x.limit.entry}, body ${where(x.limit.body, many)})`);
+    out.push(`            ${actor(x.reportProof.signer)} signed O1 (proof entry ${x.reportProof.entry}). E names ${actor(x.limit.claimedAuthor)} as author. T chose E by Ref without author proof.`);
     out.push(`            The budget is ${x.limit.value} s = ${x.limit.milliseconds} ms. ${x.reading.milliseconds} ms ${x.over ? ">" : "≤"} ${x.limit.milliseconds} ms (instruction 11).`);
     out.push(`  support   mapping a ${short(a.ref)}, ${x.count} surviving act, threshold ${x.enough ? "met" : "not met"}`);
     out.push(`            a's pointer ${a.measurement.position} names O1 (measurement, entry ${a.measurement.entry}). Its pointer ${a.budget.position} names E (budget, entry ${a.budget.entry}).`);
-    out.push(`            author J (header entry ${a.header.entry}) with J's proof (entry ${a.proof.entry})`);
-    out.push(`  withdrawn mapping b ${short(b.ref)}: same keys, author J (header entry ${b.header.entry}, proof entry ${b.proof.entry}), standing ${b.standing ? "kept" : "lost"}`);
+    out.push(`            author ${actor(a.header.author)} (header entry ${a.header.entry}) with ${actor(a.proof.signer)}'s proof (entry ${a.proof.entry})`);
+    out.push(`  withdrawn mapping b ${short(b.ref)}: same keys, author ${actor(b.header.author)} (header entry ${b.header.entry}, proof entry ${b.proof.entry}), standing ${b.standing ? "kept" : "lost"}`);
     out.push(`            n ${short(w.source)} negates b (incoming entry ${w.incoming.entry}): ${w.disposition}, ${w.effective ? "effective" : "ineffective"}`);
     out.push(`            n's header ${fieldEntries("sourceHeader")}, n's proof ${fieldEntries("sourceSigners")}, b's header ${fieldEntries("targetHeader")}`);
     out.push("  why the archive's empty answer at n matters");
@@ -137,8 +145,8 @@ export function render(r: Report, c: Choices, prepared: Prepared | null, context
     for (const u of x.atN) {
       const e = x.entries[u.entry]!;
       const r0 = e.receipts[0]!;
-      out.push(`            ${e.name} entry ${e.position}: J's observation ${short(e.observation.ref)} (${where(e.observation, many)}, proof ${e.observationProofs.join(",")})`);
-      out.push(`              of K's receipt ${short(r0.body.ref)} (${where(r0.body, many)}, proof ${r0.proofs.join(",")})`);
+      out.push(`            ${e.name} entry ${e.position}: ${actor(c.observer)}'s observation ${short(e.observation.ref)} (${where(e.observation, many)}, proof ${e.observationProofs.join(",")})`);
+      out.push(`              of ${actor(c.coverageIssuer)}'s receipt ${short(r0.body.ref)} (${where(r0.body, many)}, proof ${r0.proofs.join(",")})`);
     }
     out.push("            M covers only its own records. Ruling out a withdrawal in A requires A's evidence too.");
     out.push("References");

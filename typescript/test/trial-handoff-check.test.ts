@@ -26,7 +26,8 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { Lookups } from "../trials/handoff/check.ts";
+import { decodeRequest } from "../src/request.ts";
+import { CheckWork, Lookups, Questions } from "../trials/handoff/check.ts";
 import { author, hex, sha, unhex } from "./hand.ts";
 import { NUMBER_HEAVY, NUMBER_ONE } from "./members-fixture.ts";
 import {
@@ -325,15 +326,35 @@ describe("evidence 4: T's choices, premises and limits", () => {
     assert.deepEqual([repeated.status, repeated.ended?.stage], [1, "pins"]);
   });
 
-  test("the curator T accepted must author the supporting mapping", () => {
-    // Keep the signed record and the publisher intact, but accept K instead of J as curator.
-    // Even explicit permission to rerun One cannot override this rejected premise.
-    const other = varied({ mapper: T.coverageIssuer });
-    const granted = check([WITHDRAWAL], withFresh(other));
-    assert.deepEqual([granted.fresh.kind, granted.work.fresh.digests], ["not-started", 0]);
-    for (const r of [granted, check([WITHDRAWAL], other)]) {
-      assert.deepEqual([r.status, r.ended?.stage, r.explanation], [1, "mapper", null]);
+  test("the curator T accepted must match One before checking or starting a fresh run", () => {
+    // One's instructions 18–22 require J. Keep J as publisher but choose K for mappings.
+    for (const file of [WITHDRAWAL, without(21)]) {
+      for (const repeat of [false, true]) {
+        const other = { ...permitted({ repeat }), mapper: T.coverageIssuer };
+        for (const c of [withFresh(other), other]) {
+          const r = check([file], c);
+          assert.deepEqual([r.fresh.kind, r.work.fresh.digests], [c.permissions.fresh ? "not-started" : "not-authorized", 0]);
+          assert.deepEqual([r.status, r.ended?.stage, r.explanation, r.verifyWork], [1, "mapper", null, null]);
+        }
+      }
     }
+    // A denied repetition alone does not revoke a separately granted execution.
+    const separate = check([WITHDRAWAL], withFresh(permitted({ repeat: false })));
+    assert.deepEqual([separate.status, separate.ended?.stage, separate.fresh.kind], [1, "verification", "success"]);
+  });
+
+  test("an identical question in two named columns keeps the pins separate", () => {
+    // The fixture normally uses different sources. At the table boundary, give the same
+    // encoded request two distinct column names. A lookup by question alone cannot pick both.
+    const [, q, first] = PIN_ROWS[4]!;
+    const second = PIN_ROWS[12]![2];
+    const table = Questions.parse(pinsOf([["left", q, first], ["right", q, second]]), ["left", "right"], new CheckWork());
+    const decoded = decodeRequest(unhex(q));
+    assert.ok(table && decoded.ok);
+    const work = new Lookups();
+    assert.equal(hex(table.pin("left", decoded.request, work)!), first);
+    assert.equal(hex(table.pin("right", decoded.request, work)!), second);
+    assert.equal(table.pin("other", decoded.request, work), undefined);
   });
 
   test("the file count limit: four files verify, five stop before intake", () => {

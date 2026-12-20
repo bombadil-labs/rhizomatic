@@ -39,10 +39,12 @@ and leave the original unchanged.
 | 3 | As 2, and T grants a separate fresh run. That run refuses `incomplete` at `instructions[24]` | 1 |
 | 4 | As 1, and the fresh run reproduces the Replay `ef150741…` | 0 |
 
-Status 0 means the check completed and verified. Status 1 means the check
-completed and did not verify. Status 2 means a usage error or a local
-interruption. A status 2 is never a negative verification. The status
-reports the check only. The fresh run never changes it.
+Status 0 means One verified under T's choices. Status 1 means the check
+could not establish One. `PREMISE REJECTED` means a required choice
+or proof failed. `NOT VERIFIED` in commands 2 and 3 means the prior
+report failed verification. Status 2 means a usage error or a local
+interruption with no verification result. A fresh run never changes
+the status of the check.
 
 Options are checked before any evidence is read. An unknown or repeated
 option gives status 2. Node may print a type-stripping warning on stderr.
@@ -93,10 +95,16 @@ signatures, binding and repetition **under those assumptions**. It cannot
 establish what the components actually held. How a real reader obtains
 equivalent authority is an open question.
 
-**Roles.** J appears four times: roster issuer, mapper, publisher and
-observer. K appears twice: sole coverage issuer and the expected roster
-member. Each is a separate constant in `choices.ts`. The check never takes
-coverage authority from roster membership or from a signature it receives.
+**Roles.** T chooses J separately as roster issuer, mapper, publisher
+and observer. T chooses K as the sole coverage issuer and expects K to
+be the sole roster member. Each choice has its own field in `choices.ts`.
+Roster membership and signatures alone confer no coverage authority.
+
+**Who signed the inputs?** K signed O1. The lab policy checks that
+proof (Basis entry 20) and K's roster membership. The budget E names
+J as author, but no author proof for E is supplied. T accepts this
+exact budget directly by its Ref. The signatures on coverage evidence
+for E do not prove who wrote E.
 
 ## How the check works
 
@@ -108,8 +116,12 @@ coverage authority from roster membership or from a signature it receives.
 2. It opens each file with the public file reader and indexes every member
    by the SHA-256 of its original bytes. Exact copies combine. Unequal
    members at one digest all stay.
-3. It checks the roster under chapter 21 §2 for T's edition, issuer, use and
-   members, then builds g. It admits T's publication and verifies J's proof.
+3. One requires J as mapping author at instructions 18–22. The check
+   first confirms that T accepts that mapper, independently of who
+   published One. It checks the roster under chapter 21 §2 for T's edition,
+   issuer, use and members, then builds g. It admits T's publication
+   and verifies its author proof. A rejected premise blocks both
+   repetition and fresh execution.
 4. It finds the Replay at T's digest, then the evaluation, Basis and root it
    names. It resolves the program closure only at T's two pins.
 5. It calls `verifyReplay`. That answer is only yes or no.
@@ -125,12 +137,18 @@ coverage authority from roster membership or from a signature it receives.
 1000 ms against budget E of 4/5 s (800 ms). Mapping a links O1 to E
 through its pointers 0 and 1. Mapping b links them too, but n withdraws b.
 One needs one surviving mapping, so a alone supports the alert.
+Instruction 11 tests `1000 > 1000 × 4/5`. The display interprets
+`elapsedMs` as milliseconds and `limitSeconds` as seconds and shows
+both quantities in milliseconds.
 
 A withdrawal of n could restore b. The maps M and archive A each report
 no incoming negation of n. K signed a separate receipt for each answer
 and J signed an observation of each receipt. Even though both answers
 contain the same empty set, each covers only its own component. The
 output names both entries and their proof positions. Positions start at 0.
+An entry indexes the Basis request table. A member indexes the delivered
+file. A proof number beside an observation or receipt indexes the
+evaluation's authentication list.
 
 **Command 2.** The file lacks J's observation for the archive's answer at n.
 The prior Replay does not reproduce. The check gives no verdict, no claim
