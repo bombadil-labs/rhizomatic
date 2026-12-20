@@ -9492,3 +9492,44 @@ Keep [16 §2](../../spec/alg2/16-files.md#2-members) resolution for
 the verification step. In the eventual rehearsal guide explain
 that a local stop on even one member interrupts the entire
 inspection. No partial list of positions is available then.
+
+## 4.21 · What arrived in the file? · landed
+
+[PR #371](https://github.com/bombadil-labs/rhizomatic/pull/371)
+landed as `9a3a5f10` on `4cc91b59`. Its tree `0e2e422d` equals
+the reviewed `6cde19c6`. All twelve member kinds open. The 54
+withdrawal members include One at position 2 and its import at 1.
+Removing the import leaves 53 readable items. The missing program
+matters when the reader tries to reproduce the decision.
+
+Opus 5.5 built `3352f76c`. Astra fixed work accounting and a
+shadowable diagnostic getter in `b154aea5`. A fresh Opus 5.5
+review approved it. The reviewer instrumented the reduction loop
+because the counters alone could miss a check made too late.
+Astra addressed both optional findings in `6cde19c6`. Direct
+AT inspection bounds the real byte view and snapshots shared
+storage. The 14 intake entries reject a linked meter before charging.
+
+Astra also found four type errors in the local PDS trial outside CI.
+A separate Opus 5.5 design review agreed to a narrow exception on
+adoption of two edits. The amendment in `e356b860` and the fix in
+`001878d4` keep the trial's code paths and use the existing bridge.
+Check affected consumers when widening a public result. The trial
+typechecked offline on Node 24.14.0. No service ran.
+
+A fresh Opus 5.5 recheck approved the final head. The builder and
+reviewers shared a model family. Six targeted faults were caught.
+Typecheck and 5,782 tests passed on each of Node 24.0.0 and 24.14.0
+after a timeout and rerun on the latter. All 101 claims matched
+the base byte for byte across both versions.
+[Hosted TypeScript CI](https://github.com/bombadil-labs/rhizomatic/actions/runs/50684968966/job/156398851705)
+passed. Before packaging, review access to the internal meter
+constructor. A linked meter can still charge diagnostics in the
+reply reader, proof helpers or body index outside intake. The
+reported reply case spent no fraction units.
+
+For the rehearsal, make the reader's own inputs visible alongside
+the file. Test with a missing import and a missing observation.
+Show which question each check can answer. A successful inspection
+alone cannot establish that the recipient authorized the question
+or that every response is available.
