@@ -381,7 +381,7 @@ export function extent(x: unknown, what: string): { buffer: ArrayBufferLike; off
  * with the structural ceilings (invalid-evaluation or invalid-replay, or ExecutionLimit, the first
  * met in item order), the hash of the whole item, once, and the expected digest (address-mismatch).
  */
-export function decodeReplayWith(domain: unknown, bytes: unknown, expected: unknown, meter: unknown, requested: ReplayLimits): DecodeReplayItem {
+export function decodeReplayWith(domain: unknown, bytes: unknown, expected: unknown, meter: unknown, requested: ReplayLimits, outer: Work | null = null): DecodeReplayItem {
   const counts = countsOf(meter);
   const limits = requested === REPLAY_LIMITS ? requested : loweredReplay(requested);
   if (domain !== "evaluation" && domain !== "replay") throw new TypeError("the domain is \"evaluation\" or \"replay\"");
@@ -391,7 +391,8 @@ export function decodeReplayWith(domain: unknown, bytes: unknown, expected: unkn
   counts.items++;
   counts[domain === "evaluation" ? "evaluations" : "replays"]++;
   if (input.length > limits.octets) throw new ExecutionLimit(`a ${domain} item exceeds ${limits.octets} octets`);
-  const work = new Work();
+  // Fresh allowances per item. Under file intake the fraction checks also bind the intake Work.
+  const work = outer === null ? new Work() : Work.linkedTo(outer);
   const vm = new ValueWork(work);
   const local = counters();
   try {

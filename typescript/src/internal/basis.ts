@@ -471,7 +471,7 @@ function extent(x: unknown, what: string): { buffer: ArrayBufferLike; offset: nu
  * item, once, and the expected digest (address-mismatch). Only an accepted item has its strict
  * commitments derived, each once.
  */
-export function decodeBasisWith(bytes: unknown, expected: unknown, meter: unknown, requested: BasisLimits): DecodeBasis {
+export function decodeBasisWith(bytes: unknown, expected: unknown, meter: unknown, requested: BasisLimits, outer: Work | null = null): DecodeBasis {
   const counts = countsOf(meter);
   const limits = requested === BASIS_LIMITS ? requested : loweredBasis(requested);
   const input = extent(bytes, "the input");
@@ -479,7 +479,8 @@ export function decodeBasisWith(bytes: unknown, expected: unknown, meter: unknow
   if (want !== null && want.length !== 32) throw new TypeError("an expected digest has exactly 32 octets");
   counts.items++;
   if (input.length > limits.octets) throw new ExecutionLimit(`a Basis item exceeds ${limits.octets} octets`);
-  const work = new Work();
+  // Fresh allowances per item. Under file intake the fraction checks also bind the intake Work.
+  const work = outer === null ? new Work() : Work.linkedTo(outer);
   const vm = new ValueWork(work);
   const local = counters();
   try {

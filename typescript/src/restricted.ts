@@ -118,6 +118,8 @@ export class Work {
   #bodies = 0;
   #verifications = 0;
   #retained = 0;
+  /** A meter that every charge here also reaches, and whose fraction budget also binds. */
+  #outer: Work | null = null;
 
   static isWork(value: unknown): value is Work {
     return typeof value === "object" && value !== null && #fractions in value;
@@ -158,33 +160,62 @@ export class Work {
     };
   }
 
-  /** Each width is positive. Bound both factors before multiplying. */
+  /**
+   * A fresh meter bound to `outer` (docs/alg2/4-21-file-members.md, "Work and storage"). It has
+   * its own counters and its own fraction allowance. Every charge also reaches `outer`, and a
+   * fraction check must fit what remains on both. A reader that gives each item a fresh Work uses
+   * this when file intake inspects a member, so one intake Work pays for every reduction check of
+   * every member. An outer meter is never reset. Only this module reads or follows the link.
+   */
+  static linkedTo(outer: Work): Work {
+    if (!Work.isWork(outer)) throw new TypeError("the outer meter must be a Work");
+    const work = new Work();
+    work.#outer = outer;
+    return work;
+  }
+
+  /**
+   * Each width is positive. Bound both factors before multiplying. The pair is checked against
+   * this meter and every meter it is bound to before any of them is charged: on a crossing,
+   * earlier charges stay, this pair spends nothing anywhere and the check stops at once.
+   */
   static chargeFraction(work: Work, a: number, b: number): void {
     if (!Number.isSafeInteger(a) || a < 1 || !Number.isSafeInteger(b) || b < 1) {
       throw new TypeError("fraction widths must be positive safe integers");
     }
-    const remaining = FRACTION_BUDGET - work.#fractions;
-    if (a > remaining || b > remaining || a * b > remaining) {
-      throw new ExecutionLimit(`a fraction check exceeds the budget of ${FRACTION_BUDGET} units`);
+    for (let m: Work | null = work; m !== null; m = m.#outer) {
+      const remaining = FRACTION_BUDGET - m.#fractions;
+      if (a > remaining || b > remaining || a * b > remaining) {
+        throw new ExecutionLimit(`a fraction check exceeds the budget of ${FRACTION_BUDGET} units`);
+      }
     }
-    work.#fractions += a * b;
+    for (let m: Work | null = work; m !== null; m = m.#outer) m.#fractions += a * b;
   }
 
   static frame(work: Work, octets: number, items: number): void {
-    work.#framed += octets;
-    work.#items += items;
+    for (let m: Work | null = work; m !== null; m = m.#outer) {
+      m.#framed += octets;
+      m.#items += items;
+    }
   }
 
   static compare(work: Work, octets: number): void {
-    work.#comparisons++;
-    work.#compared += octets;
+    for (let m: Work | null = work; m !== null; m = m.#outer) {
+      m.#comparisons++;
+      m.#compared += octets;
+    }
   }
 
-  static copy(work: Work, octets: number): void { work.#copied += octets; }
-  static hash(work: Work, octets: number): void { work.#hashes++; work.#hashed += octets; }
-  static retain(work: Work, octets: number): void { work.#retained += octets; }
-  static decodeBody(work: Work): void { work.#bodies++; }
-  static verify(work: Work): void { work.#verifications++; }
+  static copy(work: Work, octets: number): void { for (let m: Work | null = work; m !== null; m = m.#outer) m.#copied += octets; }
+  static hash(work: Work, octets: number): void {
+    for (let m: Work | null = work; m !== null; m = m.#outer) {
+      m.#hashes++;
+      m.#hashed += octets;
+    }
+  }
+  static retain(work: Work, octets: number): void { for (let m: Work | null = work; m !== null; m = m.#outer) m.#retained += octets; }
+  static decodeBody(work: Work): void { for (let m: Work | null = work; m !== null; m = m.#outer) m.#bodies++; }
+  static verify(work: Work): void { for (let m: Work | null = work; m !== null; m = m.#outer) m.#verifications++; }
 }
 
 /**

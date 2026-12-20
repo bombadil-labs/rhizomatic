@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/assertion.ts";
-import { boundedView, checkCarrier, COLLECTION, inspectDelivery, prepareRecord, Unimplemented, type Delivery } from "../src/at.ts";
+import { boundedView, checkCarrier, COLLECTION, inspectDelivery, prepareRecord, type Delivery } from "../src/at.ts";
 import { checkJsonCarrier, inspectJsonDelivery, MAX_JSON, prepareJsonRecord } from "../src/at-json.ts";
 import { encodeFile, readFile, receiveClaim, Work } from "../src/file.ts";
 import { verifyProof } from "../src/proof.ts";
@@ -165,7 +165,9 @@ describe("the JSON fixtures (at-records.md §§1–2)", () => {
     });
   }
 
-  test("B: the descriptor passes the carrier and needs its blob; full inspection is deferred", () => {
+  // Superseded by slice 4.21 (docs/alg2/4-21-file-members.md): B is a standalone Text value and
+  // its inspection now accepts it.
+  test("B: the descriptor passes the carrier and needs its blob; inspection accepts a Text value", () => {
     assert.equal(recordCid(blobRecord(B_KEY, "19 8001")), B_CID);
     assert.equal(rawCid(B), B_RAW);
     assert.deepEqual(checkJsonCarrier(deliver(B_JSON, B_KEY, B_CID)), { ok: false, reason: "blob-unavailable" });
@@ -174,8 +176,11 @@ describe("the JSON fixtures (at-records.md §§1–2)", () => {
     assert.deepEqual(checked.candidate, B);
     assert.equal(checked.carrier.carriage, "blob");
     assert.equal(checked.carrier.blobCid, B_RAW);
-    assert.throws(() => inspectJsonDelivery(deliver(B_JSON, B_KEY, B_CID, { blob: B })), Unimplemented);
-    assert.throws(() => prepareJsonRecord(B), Unimplemented);
+    const inspected = inspectJsonDelivery(deliver(B_JSON, B_KEY, B_CID, { blob: B }));
+    assert.ok(inspected.ok && inspected.outcome.kind === "value");
+    assert.equal(hx(inspected.outcome.digest), B_KEY);
+    const prepared = prepareJsonRecord(B);
+    assert.ok(prepared.ok && prepared.outcome.kind === "value");
   });
 
   test("I: 32,768 octets inline is 43,692 padded base64 characters and passes the carrier", () => {

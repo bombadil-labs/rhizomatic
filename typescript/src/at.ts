@@ -3,16 +3,21 @@
 //
 // prepareRecord writes the record for one exact member. checkCarrier checks one supplied record
 // in the order of 17 §3 and stops just after the member digest check. inspectDelivery runs that
-// check, then the standalone member inspection of 16 §2. Each call has its own fraction budget
-// unless the caller passes a meter. A semantic refusal is a returned reason. A misuse of the API,
-// a host limit or an unimplemented member check throws and has no result. No I/O, no signing.
+// check, then the standalone member inspection of 16 §2 for all twelve domains
+// (docs/alg2/4-21-file-members.md). Each call has its own fraction budget unless the caller
+// passes a meter; a shared meter shares one budget with file intake. A semantic refusal is a
+// returned reason, and an invalid-program member refusal also gives its site. A misuse of the
+// API, a forged meter, a host limit or a local stop on a deferred program form throws and has no
+// result. No I/O, no signing.
 //
 // The binary record has one spelling per member. It is read by its fixed layout, never by a
 // general map decoder. The AT JSON form (slice 2.3, at-json.ts) rebuilds this binary record from
 // its JSON value and then runs the same checks from the layout read onward.
 
 import { sha256 } from "./assertion.ts";
-import { inspectMember, type MemberOutcome, type MemberRefusal } from "./file.ts";
+import type { MemberOutcome, MemberRefusal } from "./file.ts";
+import { inspectOwned, type MemberRefused } from "./internal/member.ts";
+import type { Site } from "./internal/program.ts";
 import { stableBytes, Work, Writer } from "./restricted.ts";
 
 export { Unimplemented } from "./file.ts";
@@ -46,10 +51,11 @@ export type PrepareResult =
       readonly cid: string;
       /** For a member above MAX_INLINE: its exact bytes and raw CID in Text. Otherwise null. */
       readonly blob: { readonly bytes: Uint8Array; readonly cid: string } | null;
-      /** The standalone outcome of the member: a body or a shaped proof. */
+      /** The standalone outcome of the member: any accepted kind of 16 §2. */
       readonly outcome: Exclude<MemberOutcome, { kind: "refused" }>;
     }
-  | { readonly ok: false; readonly reason: "unavailable" | MemberRefusal };
+  | { readonly ok: false; readonly reason: "unavailable" | Exclude<MemberRefusal, "invalid-program"> }
+  | { readonly ok: false; readonly reason: "invalid-program"; readonly site: Site };
 
 /** The inputs of one delivery. Every string and byte value is as the caller received it. */
 export interface Delivery {
@@ -103,8 +109,17 @@ export type DeliveryResult =
   | {
       readonly ok: false;
       readonly stage: "member";
-      readonly reason: MemberRefusal;
+      readonly reason: Exclude<MemberRefusal, "invalid-program">;
       /** Kept for pin resolution under 16 §2. Not admitted. */
+      readonly candidate: Uint8Array;
+      readonly carrier: CarrierFacts;
+    }
+  | {
+      readonly ok: false;
+      readonly stage: "member";
+      readonly reason: "invalid-program";
+      /** The declaration where the program's standalone check failed. */
+      readonly site: Site;
       readonly candidate: Uint8Array;
       readonly carrier: CarrierFacts;
     };
@@ -285,6 +300,16 @@ export function blobRecord(digest: Uint8Array, size: number): Uint8Array {
   return writer.text("$type").text(COLLECTION).finish();
 }
 
+/** A member refusal as a preparation refusal, its site kept. */
+function refusedResult(outcome: MemberRefused): Extract<PrepareResult, { ok: false }> {
+  return outcome.reason === "invalid-program" ? { ok: false, reason: outcome.reason, site: outcome.site } : { ok: false, reason: outcome.reason };
+}
+
+/** Every operation here charges one genuine Work. A forged meter is a TypeError before any check. */
+export function checkWork(work: unknown): asserts work is Work {
+  if (!Work.isWork(work)) throw new TypeError("the meter must be a Work");
+}
+
 /** A successful preparation and the owned member bytes it describes. */
 export type Prepared = Extract<PrepareResult, { ok: true }>;
 
@@ -294,13 +319,14 @@ export function prepareOwned(
   work: Work,
 ): { readonly result: PrepareResult; readonly bytes: Uint8Array | null } {
   if (!(member instanceof Uint8Array)) throw new TypeError("the member must be a Uint8Array");
+  checkWork(work);
   const view = boundedView(member, 1, MAX_BLOB);
   if (!view) return { result: { ok: false, reason: "unavailable" }, bytes: null };
   // One owned copy: inspection, hashing and the outputs all see these octets.
   const bytes = new Uint8Array(view);
   Work.copy(work, bytes.length);
-  const outcome = inspectMember(bytes, work);
-  if (outcome.kind === "refused") return { result: { ok: false, reason: outcome.reason }, bytes: null };
+  const outcome = inspectOwned(bytes, work).outcome;
+  if (outcome.kind === "refused") return { result: refusedResult(outcome), bytes: null };
   Work.hash(work, bytes.length);
   const digest = sha256(bytes);
   let blob: { bytes: Uint8Array; cid: string } | null = null;
@@ -365,6 +391,7 @@ export function validLocation(input: Required<Delivery>): boolean {
  * run: use inspectDelivery for that, or keep this candidate when inspection is unavailable.
  */
 export function checkCarrier(delivery: Delivery, work: Work = new Work()): CarrierResult {
+  checkWork(work);
   const input = takeDelivery(delivery);
   // Step 1: the location, before the record is parsed.
   if (!validLocation(input)) return { ok: false, reason: "invalid-location" };
@@ -437,15 +464,21 @@ export function checkRecord(input: Required<Delivery>, record: Uint8Array, work:
  * proof still needs its body and verification. ExecutionLimit and Unimplemented propagate.
  */
 export function inspectDelivery(delivery: Delivery, work: Work = new Work()): DeliveryResult {
+  checkWork(work);
   return inspectCarried(checkCarrier(delivery, work), work);
 }
 
 /** 16 §2 inspection after a carrier check of either representation. */
 export function inspectCarried(carried: CarrierResult, work: Work): DeliveryResult {
+  checkWork(work);
   if (!carried.ok) return { ok: false, stage: "carrier", reason: carried.reason };
-  const outcome = inspectMember(carried.candidate, work);
+  // The candidate is an owned copy of the hashed member bytes: inspect those octets themselves.
+  const outcome = inspectOwned(carried.candidate, work).outcome;
   if (outcome.kind === "refused") {
-    return { ok: false, stage: "member", reason: outcome.reason, candidate: carried.candidate, carrier: carried.carrier };
+    const { candidate, carrier } = carried;
+    return outcome.reason === "invalid-program"
+      ? { ok: false, stage: "member", reason: outcome.reason, site: outcome.site, candidate, carrier }
+      : { ok: false, stage: "member", reason: outcome.reason, candidate, carrier };
   }
   return { ok: true, member: carried.candidate, outcome, carrier: carried.carrier };
 }

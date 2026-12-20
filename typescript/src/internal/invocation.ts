@@ -382,7 +382,7 @@ function extent(x: unknown, what: string): { buffer: ArrayBufferLike; offset: nu
  * structural ceilings (invalid-invocation or ExecutionLimit, the first met in item order), then
  * the hash of the whole item, once, and the expected digest (address-mismatch).
  */
-export function decodeInvocationWith(domain: unknown, bytes: unknown, expected: unknown, meter: unknown, requested: InvocationLimits): DecodeInvocation {
+export function decodeInvocationWith(domain: unknown, bytes: unknown, expected: unknown, meter: unknown, requested: InvocationLimits, outer: Work | null = null): DecodeInvocation {
   const counts = meterOf(meter);
   const limits = requested === INVOCATION_LIMITS ? requested : loweredInvocation(requested);
   if (domain !== "root" && domain !== "call") throw new TypeError("the domain is \"root\" or \"call\"");
@@ -392,7 +392,8 @@ export function decodeInvocationWith(domain: unknown, bytes: unknown, expected: 
   counts.items++;
   counts[domain === "root" ? "roots" : "calls"]++;
   if (input.length > limits.octets) throw new ExecutionLimit(`an invocation item exceeds ${limits.octets} octets`);
-  const work = new Work();
+  // Fresh allowances per item. Under file intake the fraction checks also bind the intake Work.
+  const work = outer === null ? new Work() : Work.linkedTo(outer);
   const vm = new ValueWork(work);
   const local = counters();
   try {

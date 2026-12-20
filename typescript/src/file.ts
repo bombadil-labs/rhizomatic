@@ -5,13 +5,40 @@
 // checks one member under 16 §2, and inspectFile does so for every member of an accepted file.
 // exportClaim writes one signed claim under 16 §3. receiveClaim reads a batch of deliveries and
 // resolves one requested Ref. A semantic refusal is a returned reason. A misuse of the API, a
-// host limit, an unimplemented member check or a provider failure throws and has no result.
+// host limit, a local stop on a deferred form or a provider failure throws and has no result.
+//
+// Members (docs/alg2/4-21-file-members.md). All twelve literal domains of 16 §2 are read by one
+// dispatch, ./internal/member.ts: framing and a listed domain, the binding, then the existing
+// standalone reader of that domain with nothing expected. Each accepted kind carries that reader's
+// checked handle; a refused member carries its reason, and invalid-program also its site. A file
+// inspection returns one outcome per member in file order, refused members included, each with its
+// position and original octets. Nothing is resolved during inspection: a program is checked alone
+// and the programs it imports, even when present, are not consulted. ExecutionLimit and
+// Unimplemented from any member propagate and no inspection is reported from partial work.
+//
+// Host inputs. Byte inputs are read through the intrinsic Uint8Array accessors, so a subview is
+// read within its own extent and an own property that shadows length, buffer or byteOffset has no
+// effect. A detached input is a TypeError. The true extent is bounded before anything is copied.
+// Shared storage is copied once into a private snapshot; otherwise a fresh plain view of the same
+// octets is read, never retained. Each meter must be a genuine Work (TypeError otherwise).
+//
+// Work. Pass one Work to share it across calls: its fraction budget of 1,048,576 units then pays
+// for every reduction check of every member of every file and delivery inspected with it,
+// including checks inside invocation, call, Basis, evaluation and Replay members, whose readers
+// keep their own fresh per-item allowances as well. A crossing stops at once and keeps earlier
+// charges. The Work also shows the framing (the envelope, each member head, and each reader's own
+// second framing pass), the copies, the hashes, the bodies decoded and the proofs verified by
+// receiveClaim and exportClaim; inspection verifies nothing. memberMeters(work) gives the number of
+// member attempts and the specialized meters of the ten later readers for that Work. Retained
+// storage: the member copies a read returns and each checked handle, which owns its own snapshot
+// of the member as its reader documents. Temporary storage outside the counters: the reader of
+// one member at a time, never parser state or a copy of the file per member.
 
+import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
 import {
   acceptBody,
   ASSERTION_DOMAIN,
   bound,
-  checkSize,
   GENERATION,
   PROFILE,
   readHead,
@@ -19,39 +46,21 @@ import {
   type AssertionBody,
   type DecodeRefusal,
 } from "./assertion.ts";
-import { checkProof, checkShape, proofFields, SIGNATURE_DOMAIN, type ProofShapeOk } from "./proof.ts";
-import { compareBytes, equal, stableBytes, Unimplemented, Work, Writer } from "./restricted.ts";
+import { inspectOwned, type MemberOutcome, type MemberRefusal } from "./internal/member.ts";
+import type { Site } from "./internal/program.ts";
+import { checkProof, checkShape, type ProofShapeOk } from "./proof.ts";
+import { compareBytes, equal, ExecutionLimit, MAX_OCTETS, Work, Writer } from "./restricted.ts";
 
-export { Unimplemented, Work } from "./restricted.ts";
+export { ExecutionLimit, Unimplemented, Work } from "./restricted.ts";
+export { MEMBER_DOMAINS, MemberMeters, memberMeters, type MemberOutcome, type MemberRefusal, type MemberRefused } from "./internal/member.ts";
 
 export const FILE_DOMAIN = "rhizomatic.file";
 
-/** The domains of 16 §2 whose standalone checks belong to later chapters. */
-const UNIMPLEMENTED_DOMAINS: readonly string[] = [
-  "rhizomatic.value",
-  "rhizomatic.request",
-  "rhizomatic.program",
-  "rhizomatic.result",
-  "rhizomatic.support",
-  "rhizomatic.invocation",
-  "rhizomatic.call",
-  "rhizomatic.basis",
-  "rhizomatic.evaluation",
-  "rhizomatic.replay",
-];
-
 export type FileRefusal = "invalid-encoding" | "unsupported" | "invalid-file" | "address-mismatch";
-export type MemberRefusal = "invalid-encoding" | "unsupported" | "invalid-body" | "invalid-proof";
 
 export type ReadResult =
   | { readonly ok: true; readonly digest: Uint8Array; readonly members: readonly Uint8Array[] }
   | { readonly ok: false; readonly reason: FileRefusal };
-
-/** The standalone outcome of one member. A proof gives its shape and stated Ref only. */
-export type MemberOutcome =
-  | { readonly kind: "body"; readonly ref: Uint8Array; readonly body: AssertionBody }
-  | { readonly kind: "proof"; readonly ref: Uint8Array; readonly signer: Uint8Array }
-  | { readonly kind: "refused"; readonly reason: MemberRefusal };
 
 export interface InspectedMember {
   readonly position: number;
@@ -86,10 +95,18 @@ export type ReceiveResult =
     }
   | {
       readonly ok: false;
-      readonly reason: Exclude<FileRefusal, "address-mismatch"> | MemberRefusal;
+      readonly reason: Exclude<FileRefusal, "address-mismatch"> | Exclude<MemberRefusal, "invalid-program">;
       /** The delivery, and the member within it when a member was refused. */
       readonly file: number;
       readonly member: number | null;
+    }
+  | {
+      readonly ok: false;
+      readonly reason: "invalid-program";
+      readonly file: number;
+      readonly member: number;
+      /** The declaration of the refused program member where its standalone check failed. */
+      readonly site: Site;
     }
   | { readonly ok: false; readonly reason: "identity-conflict"; readonly file: null; readonly member: null };
 
@@ -105,6 +122,7 @@ export function encodeFile(
   members: readonly Uint8Array[],
   work: Work = new Work(),
 ): { readonly bytes: Uint8Array; readonly digest: Uint8Array } {
+  checkWork(work);
   if (!Array.isArray(members)) throw new TypeError("the members must be an array");
   const stable = snapshotList(members, work);
   if (stable.some((member) => member.length === 0)) throw new TypeError("a member must not be empty");
@@ -140,11 +158,38 @@ function snapshotList(items: readonly Uint8Array[], work: Work): Uint8Array[] {
   for (let i = 0; i < count; i++) {
     const item = items[i];
     if (!(item instanceof Uint8Array)) throw new TypeError("each entry must be a Uint8Array");
-    checkSize(item);
-    copies.push(new Uint8Array(item));
-    Work.copy(work, item.length);
+    const copy = new Uint8Array(plainView(item, "each entry"));
+    copies.push(copy);
+    Work.copy(work, copy.length);
   }
   return copies;
+}
+
+function checkWork(work: unknown): asserts work is Work {
+  if (!Work.isWork(work)) throw new TypeError("the meter must be a Work");
+}
+
+/**
+ * The true extent of a byte input, read through the intrinsic accessors, bounded before anything
+ * is copied (02 §4), as a fresh plain view of exactly those octets. A detached input throws.
+ */
+function plainView(x: unknown, what: string): Uint8Array {
+  if (!isUint8Array(x)) throw new TypeError(`${what} must be a Uint8Array`);
+  const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", x);
+  if (!isSharedArrayBuffer(buffer) && Reflect.get(ArrayBuffer.prototype, "detached", buffer) === true) {
+    throw new TypeError(`${what} is detached`);
+  }
+  const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", x);
+  const length: number = Reflect.get(Uint8Array.prototype, "length", x);
+  if (length >= MAX_OCTETS) throw new ExecutionLimit("the input reaches 2^61 octets");
+  return new Uint8Array(buffer, offset, length);
+}
+
+/** Octets that cannot change during a check: a private copy of shared storage, charged once. */
+function stable(view: Uint8Array, work: Work): Uint8Array {
+  if (!isSharedArrayBuffer(view.buffer)) return view;
+  Work.copy(work, view.length);
+  return new Uint8Array(view);
 }
 
 /**
@@ -153,14 +198,16 @@ function snapshotList(items: readonly Uint8Array[], work: Work): Uint8Array[] {
  * A pin must be exactly 32 octets.
  */
 export function readFile(bytes: Uint8Array, expectedDigest?: Uint8Array, work: Work = new Work()): ReadResult {
-  if (!(bytes instanceof Uint8Array)) throw new TypeError("the file must be a Uint8Array");
-  if (expectedDigest !== undefined && (!(expectedDigest instanceof Uint8Array) || expectedDigest.length !== 32)) {
-    throw new TypeError("an expected file digest must be 32 octets");
+  checkWork(work);
+  const view = plainView(bytes, "the file");
+  let pin: Uint8Array | undefined;
+  if (expectedDigest !== undefined) {
+    const want = plainView(expectedDigest, "an expected file digest");
+    if (want.length !== 32) throw new TypeError("an expected file digest must be 32 octets");
+    pin = new Uint8Array(want);
+    Work.copy(work, 32);
   }
-  checkSize(bytes);
-  bytes = stableBytes(bytes);
-  if (expectedDigest !== undefined) expectedDigest = stableBytes(expectedDigest);
-  return readStable(bytes, expectedDigest, work);
+  return readStable(stable(view, work), pin, work);
 }
 
 function readStable(bytes: Uint8Array, expectedDigest: Uint8Array | undefined, work: Work): ReadResult {
@@ -198,52 +245,31 @@ function readStable(bytes: Uint8Array, expectedDigest: Uint8Array | undefined, w
 // 16 §2: members
 
 /**
- * Checks one member on its own: framing and a recognized domain, then the binding, then the
- * domain's standalone check with no expected address. A signing input, a nested file or an
- * unknown domain is `invalid-encoding`. A recognized domain this witness cannot check throws
- * Unimplemented after its binding passes. Never looks inside an ordinary Bytes target.
+ * Checks one member on its own: framing and a listed domain, then the binding, then that
+ * domain's standalone check with nothing expected (see the module comment). A signing input, a
+ * nested file or an unknown domain is `invalid-encoding`, at any generation. Never looks inside an
+ * ordinary Bytes target. A local stop inside a program throws Unimplemented; a host limit throws
+ * ExecutionLimit. Either has no outcome.
  */
 export function inspectMember(bytes: Uint8Array, work: Work = new Work()): MemberOutcome {
-  if (!(bytes instanceof Uint8Array)) throw new TypeError("the member must be a Uint8Array");
-  checkSize(bytes);
-  return inspectStable(stableBytes(bytes), work).outcome;
-}
-
-/** The outcome, and the proof's shape for an accepted proof. The bytes are stable. */
-function inspectStable(bytes: Uint8Array, work: Work): { outcome: MemberOutcome; shape: ProofShapeOk | null } {
-  const refused = (reason: MemberRefusal) => ({ outcome: { kind: "refused", reason } as const, shape: null });
-  const head = readHead(bytes, work);
-  if (!head.ok) return refused("invalid-encoding");
-  const { domain, reader, count } = head;
-  const known = domain === ASSERTION_DOMAIN || domain === SIGNATURE_DOMAIN || UNIMPLEMENTED_DOMAINS.includes(domain);
-  if (!known) return refused("invalid-encoding");
-  if (!bound(reader, count)) return refused("unsupported");
-  if (domain === ASSERTION_DOMAIN) {
-    const body = acceptBody(bytes, reader, count, work);
-    return body.ok
-      ? { outcome: { kind: "body", ref: body.ref, body: body.body }, shape: null }
-      : refused("invalid-body");
-  }
-  if (domain === SIGNATURE_DOMAIN) {
-    const shape = proofFields(reader, count);
-    if (!shape.ok) return refused("invalid-proof");
-    return { outcome: { kind: "proof", ref: shape.ref, signer: shape.signer }, shape };
-  }
-  throw new Unimplemented(`the standalone check of a ${domain} member is not implemented`);
+  const view = plainView(bytes, "the member");
+  checkWork(work);
+  return inspectOwned(stable(view, work), work).outcome;
 }
 
 /**
- * Reads an envelope, then inspects every member independently, in file order, past ordinary
- * member refusals. An Unimplemented member stops the inspection with no result.
+ * Reads an envelope, expected digest included, then inspects every member independently, in file
+ * order, past ordinary member refusals. ExecutionLimit or Unimplemented from any member stops the
+ * inspection with no result.
  */
 export function inspectFile(bytes: Uint8Array, expectedDigest?: Uint8Array, work: Work = new Work()): InspectResult {
   const file = readFile(bytes, expectedDigest, work);
   if (!file.ok) return file;
-  const members = file.members.map((member, position) => ({
-    position,
-    bytes: member,
-    outcome: inspectStable(member, work).outcome,
-  }));
+  const members: InspectedMember[] = [];
+  for (let position = 0; position < file.members.length; position += 1) {
+    const member = file.members[position]!;
+    members.push({ position, bytes: member, outcome: inspectOwned(member, work).outcome });
+  }
   return { ok: true, digest: file.digest, members };
 }
 
@@ -260,9 +286,8 @@ export function exportClaim(
   proofs: readonly Uint8Array[],
   work: Work = new Work(),
 ): ExportResult {
-  if (!(bodyBytes instanceof Uint8Array)) throw new TypeError("the body must be a Uint8Array");
-  checkSize(bodyBytes);
-  const body = new Uint8Array(bodyBytes);
+  checkWork(work);
+  const body = new Uint8Array(plainView(bodyBytes, "the body"));
   Work.copy(work, body.length);
   const head = readHead(body, work);
   if (!head.ok || head.domain !== ASSERTION_DOMAIN) return { ok: false, reason: "invalid-encoding" };
@@ -320,14 +345,20 @@ export class BodyIndex {
 }
 
 /**
- * Receives a batch of deliveries and resolves one Ref. Each file is read, then its members are
- * inspected in file order. The first refusal stops the batch with its location and no answer.
- * The accepted members form one exact union. Only proofs naming the requested Ref are checked,
- * each distinct proof once, against the body found there. The caller keeps the deliveries.
+ * Receives a batch of deliveries and resolves one Ref. Each file is read, then each of its
+ * members is inspected in file order under 16 §2, all twelve domains. The first refusal stops the
+ * batch with its location and no answer; an invalid-program refusal also gives its site. The
+ * accepted members form one exact union. Only assertion bodies and detached proofs take part in
+ * the lookup: a published program is a body, and a proof carried inside an evaluation or a Basis
+ * supplies no detached proof. Only proofs naming the requested Ref are checked, each distinct
+ * proof once, against the body found there. Nothing else is verified, signed, run or admitted.
+ * The caller keeps the deliveries.
  */
 export function receiveClaim(files: readonly Uint8Array[], ref: Uint8Array, work: Work = new Work()): ReceiveResult {
-  if (!(ref instanceof Uint8Array) || ref.length !== 32) throw new TypeError("the requested Ref must be 32 octets");
-  const wanted = new Uint8Array(ref);
+  checkWork(work);
+  const refView = plainView(ref, "the requested Ref");
+  if (refView.length !== 32) throw new TypeError("the requested Ref must be 32 octets");
+  const wanted = new Uint8Array(refView);
   if (!Array.isArray(files)) throw new TypeError("the files must be an array");
 
   const bodies = new BodyIndex(work);
@@ -339,11 +370,15 @@ export function receiveClaim(files: readonly Uint8Array[], ref: Uint8Array, work
     }
     for (let j = 0; j < file.members.length; j += 1) {
       const member = file.members[j]!;
-      const { outcome, shape } = inspectStable(member, work);
-      if (outcome.kind === "refused") return { ok: false, reason: outcome.reason, file: i, member: j };
+      const { outcome, shape } = inspectOwned(member, work);
+      if (outcome.kind === "refused") {
+        return outcome.reason === "invalid-program"
+          ? { ok: false, reason: outcome.reason, file: i, member: j, site: outcome.site }
+          : { ok: false, reason: outcome.reason, file: i, member: j };
+      }
       if (outcome.kind === "body") {
         bodies.add(outcome.ref, member, outcome.body);
-      } else {
+      } else if (outcome.kind === "proof") {
         const key = hex(outcome.ref);
         let named = proofs.get(key);
         if (named === undefined) proofs.set(key, (named = new Map()));
