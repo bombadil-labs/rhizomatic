@@ -91,12 +91,15 @@ describe("check: arity, T and the items array", () => {
     assert.deepEqual(expressionType(checked(S(bool, []))), set(bool));
     assert.equal(makeValue(set(bool), [B(true), B(true)]).ok, true, "a supplied input is canonicalized by makeValue");
   });
-  test("first fault in order: arity, then T, then items left to right; a deferred form stops where it is reached", () => {
+  test("first fault in order: arity, then T, then items left to right; a deferred Bytes selection stops where it is reached", () => {
     // Superseded stop (docs/alg2/3-56-reference-prefixes.md, item 4): prefix is a checked Bool item
     // now, a type fault in a List(Text). The remaining deferred form keeps the stop order below.
     assert.ok(checkExpression(L(bool, [["prefix", text_("a"), text_("a")]]), undefined, []).ok);
     invalid(L(text, [["prefix", text_("a"), text_("a")]]), undefined, [], "a Bool item in List(Text)");
-    const deferred = ["occurrence", text_("a"), text_("a")];
+    // Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Texts is a type fault; the valid Bytes
+    // selection, of type Text, keeps the stop order below.
+    invalid(L(text, [["occurrence", text_("a"), text_("a")]]), undefined, [], "occurrence of Texts");
+    const deferred = field(lit(make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })), "media");
     assert.throws(() => checkExpression(L(text, [deferred]), undefined, []), Unimplemented);
     invalid(L({ kind: "nope" } as never, [deferred]), undefined, [], "T before the items");
     invalid(["list", text, [deferred], []], undefined, [], "arity before T and items");

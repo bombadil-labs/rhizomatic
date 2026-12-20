@@ -652,7 +652,8 @@ describe("relations.md §2: options, targets and nested collections", () => {
     invalidProgram(expandOf("A", ["prefix", field(row, "v"), field(row, "v")]), decls);
     // Slice 3.13 implements div (docs/alg2/3-13-sensors.md): its Option(Number) now expands.
     assert.ok(checkOperation(expandOf("A", ["div", field(row, "v"), field(row, "v")]), decls).ok);
-    assert.throws(() => checkOperation(expandOf("A", ["occurrence", field(row, "v"), field(row, "v")]), decls), Unimplemented);
+    // Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Numbers is a type fault.
+    invalidProgram(expandOf("A", ["occurrence", field(row, "v"), field(row, "v")]), decls);
     assert.throws(() => checkOperation(["expand", ["earlier", "rows"], someOf(row)], decls), Unimplemented);
     assert.throws(() => checkValues(["expand", ["A"], someOf(row)], decls), Unimplemented);
   });

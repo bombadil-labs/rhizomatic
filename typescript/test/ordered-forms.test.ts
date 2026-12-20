@@ -10,6 +10,7 @@ import { describe, test } from "node:test";
 import { checkProgram, programInstruction, resolveProgram } from "../src/program.ts";
 import { Unimplemented } from "../src/restricted.ts";
 import { refusal } from "./restrictions-helpers.ts";
+import { bs } from "./hand.ts";
 import { imp, iface, port } from "./calls-fixture.ts";
 import {
   ar, BOARD, BOARD_T, OFFERS_T, CHOICE_T, clean, COLLECT, COUNT, decl, fld, FIRST, hex, LIST, model, O, O_TERMS, PARAMS, PREF_EQ, prefer, PREFER,
@@ -168,7 +169,10 @@ describe("the plan", () => {
     const prefixed = ar(tx("prefix"), fld("value"), fld("value"));
     assert.equal(check(prefer({ board: boardWith(0, FIRST(orderOf([prefixed, "asc"]))) })), "ok");
     assert.equal(check(prefer({ board: boardWith(0, FIRST(orderOf([ar(tx("prefix"), fld("value"), fld("mapping")), "asc"]))) })), AT0, "a Ref operand");
-    const deferred = ar(tx("occurrence"), fld("value"), fld("value"));
+    // Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Texts is a type fault; the valid Bytes
+    // selection keeps the local stop.
+    assert.equal(check(prefer({ board: boardWith(0, FIRST(orderOf([ar(tx("occurrence"), fld("value"), fld("value")), "asc"]))) })), AT0, "occurrence of Texts");
+    const deferred = ar(tx("field"), ar(tx("literal"), ar("03", ar(tx("text/plain"), bs("")))), tx("media"));
     assert.throws(() => checkProgram(unhex(prefer({ board: boardWith(0, FIRST(orderOf([deferred, "asc"]))) }))), Unimplemented);
     // A Text sum after a malformed first, and before it: the first fault in declaration order either way.
     assert.equal(check(prefer({ board: BOARD([["winner", ar(tx("first"))], ["s", ar(tx("sum"), V_)]]) })), AT0);

@@ -809,13 +809,16 @@ describe("static refusals (brief, evidence 2; relations.md §8)", () => {
     assert.ok(checkSummary(item([["c", collectOf(["set", ref, [FINDING]])]]), AM).ok);
     invalidProgram(item([["c", collectOf(["set", entity, [FINDING]])]]), AM, "a Ref item in a Set of Entity");
     // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Refs is a
-    // type fault now; occurrence keeps these stops.
+    // type fault now. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Refs is a type fault; the
+    // valid Bytes selection keeps these stops.
     invalidProgram(item([["c", collectOf(["prefix", FINDING, FINDING])]]), AM, "prefix of Refs");
-    assert.throws(() => checkSummary(item([["c", collectOf(["occurrence", FINDING, FINDING])]]), AM), Unimplemented);
+    invalidProgram(item([["c", collectOf(["occurrence", FINDING, FINDING])]]), AM, "occurrence of Refs");
+    const MEDIA = ["field", ["literal", make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })], "media"];
+    assert.throws(() => checkSummary(item([["c", collectOf(MEDIA)]]), AM), Unimplemented);
     // The first failure in declaration order wins: invalid before deferred, and the reverse.
     invalidProgram(item([["z", collectOf(field(row, "missing"))], ["a", ["list", FINDING, []]]]), AM);
     invalidProgram(item([["z", ["list", FINDING, []]], ["a", collectOf(field(row, "missing"))]]), AM);
-    assert.throws(() => checkSummary(item([["z", ["list", FINDING, [[["occurrence", FINDING, FINDING], "asc"]]]], ["a", collectOf(field(row, "missing"))]]), AM), Unimplemented);
+    assert.throws(() => checkSummary(item([["z", ["list", FINDING, [[MEDIA, "asc"]]]], ["a", collectOf(field(row, "missing"))]]), AM), Unimplemented);
     // The superseded deferral (3.52): the malformed set constructor in an order is now the first fault.
     invalidProgram(item([["z", ["list", FINDING, [[["set", [FINDING]], "asc"]]]], ["a", collectOf(field(row, "missing"))]]), AM);
   });

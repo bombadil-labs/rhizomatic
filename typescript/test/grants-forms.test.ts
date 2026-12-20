@@ -11,6 +11,7 @@ import { checkProgram, programInstruction, resolveProgram } from "../src/program
 import { Unimplemented } from "../src/restricted.ts";
 import { checkProgramRule, ExpressionWork, makeProgramContext, ProgramType, ruleExists, ruleOperand, RuleWork, ValueWork, type ValueType } from "../src/value.ts";
 import { arg, call, iface, imp, port, table } from "./calls-fixture.ts";
+import { bs } from "./hand.ts";
 import { decl, opd, program, X } from "./policy-fixture.ts";
 import { refusal } from "./restrictions-helpers.ts";
 import {
@@ -192,16 +193,20 @@ describe("shapes, operands and nesting", () => {
   });
 });
 
-describe("stop order: syntax first, then typing; a deferred form stops; idle instructions are checked", () => {
+describe("stop order: syntax first, then typing; a deferred Bytes selection stops; idle instructions are checked", () => {
   // Superseded by slice 3.49 (docs/alg2/3-49-program-correlate.md): correlate is checked in a program
   // rule, so these controls use a deferred expression form, which still stops locally. The former
   // correlate stops are ordinary results: CORRELATE's E sees {p, pair} and F a grant, both Bool here,
   // so the form checks.
   const CORRELATE = ar(tx("correlate"), opd("grants"), TRUE, TRUE, TRUE);
   // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Texts is a
-  // checked Bool test now, so these controls keep their stop with occurrence, still deferred.
+  // checked Bool test now.
   const PREFIXED = X.bin("prefix", X.literal("02", tx("a")), X.literal("02", tx("b")));
-  const DEFERRED = X.bin("occurrence", X.literal("02", tx("a")), X.literal("02", tx("b")));
+  // Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): no expression tag is deferred,
+  // and occurrence of two Texts is a type fault. The remaining stop is the valid Bytes selection,
+  // which stops at typing, in tree order, after the whole syntax pass of the rule.
+  const OCCURRED = X.bin("occurrence", X.literal("02", tx("a")), X.literal("02", tx("b")));
+  const DEFERRED = X.field(X.literal("03", ar(tx("text/plain"), bs(""))), "media");
   test("a correlate form is checked now; a fault in an earlier test wins over a later stop; a stop wins over a later fault", () => {
     assert.equal(both(permit({ second: CORRELATE })), "ok");
     assert.equal(both(permit({ test0: PREFIXED, second: PREFIXED })), "ok", "the former stop checks");
@@ -210,9 +215,13 @@ describe("stop order: syntax first, then typing; a deferred form stops; idle ins
     assert.equal(both(permit({ test0: bad, second: CORRELATE })), at(1));
     assert.equal(both(permit({ test0: CORRELATE, second: HEADER_EXISTS({ A: opd("missing") }) })), at(1));
     assert.equal(both(permit({ test0: bad, second: DEFERRED })), at(1));
-    stops(permit({ test0: DEFERRED, second: HEADER_EXISTS({ A: opd("missing") }) }));
-    // A type error in test 0 is found only by typing: the later deferred stop comes first.
-    stops(permit({ test0: GRANT_EXISTS({ predicate: X.param("wanted") }), second: DEFERRED }));
+    assert.equal(both(permit({ test0: OCCURRED })), at(1), "occurrence of two Texts is a type fault");
+    // Superseded precedence (3.57): the syntax pass of the whole rule finds the bad A in the second
+    // test before typing reaches the stop in the first.
+    assert.equal(both(permit({ test0: DEFERRED, second: HEADER_EXISTS({ A: opd("missing") }) })), at(1));
+    stops(permit({ test0: DEFERRED, second: HEADER_EXISTS({ predicate: X.param("wanted") }) }));
+    // A type error in test 0 is found by typing before the stop in the later test.
+    assert.equal(both(permit({ test0: GRANT_EXISTS({ predicate: X.param("wanted") }), second: DEFERRED })), at(1));
     // Without a stop, typing finds it, with a later correlate too.
     assert.equal(both(permit({ test0: GRANT_EXISTS({ predicate: X.param("wanted") }), second: CORRELATE })), at(1));
   });
@@ -228,7 +237,7 @@ describe("stop order: syntax first, then typing; a deferred form stops; idle ins
     stops(permit({ before: [idleStop], test0: GRANT_EXISTS({ A: opd("missing") }) }));
   });
   test("an operand fault comes before E: a bad A with a deferred E is invalid, not a stop", () => {
-    const deferredE = X.bin("occurrence", X.literal("02", tx("a")), X.literal("02", tx("b")));
+    const deferredE = X.field(X.literal("03", ar(tx("text/plain"), bs(""))), "media");
     assert.equal(both(withRule(GRANT_EXISTS({ A: opd("missing"), E: deferredE }))), at(1));
     stops(withRule(GRANT_EXISTS({ E: deferredE })));
     assert.equal(both(withRule(ar(tx("correlate"), opd("missing"), deferredE, TRUE, TRUE))), at(1));
