@@ -27,6 +27,10 @@ The first thing for Myk to try is a **synthetic, offline rehearsal**
 in a prepared checkout. It needs no live accounts, network or published
 package. Its instructions and findings will inform the [preview](#what-earns-a-preview).
 
+**Proposed next slice · [4.22 Check One offline](docs/alg2/4-22-check-one.md).**
+Run the first check, remove one archive observation and try the
+question again with separate permission.
+
 1. **Check One from the supplied file.** Start with the public
    [file reader](spec/alg2/16-files.md#2-members) and independent
    choices. Use only public modules in the consumer, with no test

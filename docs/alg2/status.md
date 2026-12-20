@@ -9533,3 +9533,22 @@ the file. Test with a missing import and a missing observation.
 Show which question each check can answer. A successful inspection
 alone cannot establish that the recipient authorized the question
 or that every response is available.
+
+## 4.22 · Can I check the alert with the lab offline? · proposed
+
+Astra proposes [a private consumer and short guide](4-22-check-one.md)
+on `b0ce324c`. Check the supplied One report with explicit choices.
+Then remove the archive observation. Limit the fresh run to an
+explicit second authorization. Leave Two for the next slice.
+
+Astra assembled [T's table](../../vectors/alg2/handoff.md#6-check-one-with-the-readers-own-pins)
+in a small Python model from the stated source holdings, public
+keys and existing proof bytes. After consulting the existing
+hand derivations for the row layouts, the model wrote restricted
+CBOR directly. It used no witness, withdrawal file or signing
+key. It matched the four concatenations for q, observations,
+receipts and responses of Replay §11. A separate envelope walk
+then found every expected observation Ref in the supplied file
+and computed the six edited file digests. The published exercise
+can give the reader those pins. A live recipient would still need
+to establish their authority independently.

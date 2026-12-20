@@ -214,3 +214,75 @@ complete coverage unless this table explicitly withholds evidence.
 These checks distinguish the signed acts from the decisions a reader makes
 about them. They do not measure utility, independence, live service behavior
 or a witness's cost.
+
+## 6. Check One with the reader's own pins
+
+Give the reader the §1 choices, §2 Withdraw binding and §4 premises
+independently of any delivery. Keep the expected Replay digest of §4.
+For this exercise T accepts the following [observation choices](handoff/withdraw-pins.json)
+as derived from the stipulated holdings. These are synthetic inputs,
+with no authority outside the exercise. The JSON file is a transcription
+aid for this case. It defines no new exchange format.
+
+Each row gives the component name, complete q in hex and the Ref of J's
+observation in hex. Look up the name and the exact question together.
+K and J have the roles in §4 in every row. Number the rows from zero
+in [Basis order](basis.md#6-which-empty-answer-would-be-missing).
+Reordering this aid changes no choice. An unknown question has no
+established pin here.
+
+To reproduce the choices without opening withdrawal.cbor, use the
+following steps.
+
+1. Enumerate §4's requests on §2's revisions. For measurement and
+   budget include context None in the incoming key. For negates
+   omit the context field. Use [06 §1](../../spec/alg2/06-receipts.md#1-request-bytes)
+   for q. Build the exact typed Set of rows from the holdings.
+   Use the published O1 and its proof from [AT references §1](at-references.md#1-source-and-observer).
+   Take the other bodies and proofs from §1. Sort by typed order.
+2. For each response, hash the complete standalone typed value.
+   Build K's receipt with qualification 1, then J's observation with
+   token 01 and the one receipt Ref under [06 §2](../../spec/alg2/06-receipts.md#2-two-ordinary-assertions).
+   Hash the observation body. Computing these expected Refs needs
+   no signing key. Checking the delivered evidence still requires
+   each actual proof.
+3. Check the four concatenations of q, observations, receipts and
+   responses in [Replay §11](replay.md#11-which-receipt-backs-the-archive-miss).
+   Concatenating the 21 observation Refs gives 672 octets at
+   `b6b9dece6da4d8d7883929014842bd11844a24186efa7cbf0b5f5ddf9021eb3b`.
+   The table occupies 5,910 octets as written, including line feeds,
+   at `1eb552c671b7756e32ebba9828958af2cc586a30dfa8819333d4deec676078ad`.
+   The names, q and Refs before JSON and hex cost 21 + 2,103 + 672
+   octets without separators. This excludes the other required choices.
+
+With all 54 members the positions of the corresponding observation
+bodies are
+
+    6 7 19 20 21 12 17 8 9 10 22 23 24 25 26 13 14 15 11 18 16
+
+Entries 4 and 12 both answer incoming negates at n with a complete
+empty Set. Check the separate observation and receipt links in
+[Replay §11](replay.md#11-which-receipt-backs-the-archive-miss). Give
+the recipient entry 12's pin at 4. Verification fails even with the
+entire original file. Separately reverse the rows of the independent
+table while keeping each triple together. Verification succeeds.
+
+Change only the delivered set for each row below. Identify positions
+in the original file, re-encode under [16 §1](../../spec/alg2/16-files.md#1-one-file)
+and supply no expected file digest. The reader still chooses the
+original Replay. Each file has a different digest from the exact export.
+
+| Change | Octets | File SHA-256 | Prior Replay |
+|---|---:|---|---|
+| Remove import 1 | 40907 | `112cbf8f8ff1edc18f459605c3013ead716064590ed33bbc3da4257fec0fe80c` | Unverified |
+| Remove One at 2, leave its publication at 5 | 37533 | `a4f858bdfd52007d4bd328d75b5957dca4ce82c4b3d6f4d0e5165e72c2654ec9` | Unverified |
+| Remove archive observation 21 | 41542 | `16f1de7eba750a85f214a4ccfb139abe292c6cce58b7ec644dd4b1ca81f93c6e` | Unverified |
+| Remove archive receipt 44 | 41581 | `a387ccc620fc0f40d809ed809925cbad779dbc7d34ac6afc1eb3b11eba00f1d2` | Unverified |
+| Remove O1 at 50 | 41627 | `417adbf767f158709636df4139c5f0d09db843bd852736a882635be7df25ea7b` | Unverified |
+| Add just the assertion m from §1 | 41966 | `fa769e82356c495ba04cffd8a2503265b301fc9ad2478d45c29356dfa721076b` | Verified, still a alone |
+
+In each removal, give a second file with just the missing member.
+The original Replay verifies again, in either delivery order, even
+with repeated deliveries. For the missing observation alone, grant
+a separate fresh run on the reduced set. Its failure is the §3
+66-octet refusal. Verification alone never returns that diagnosis.
