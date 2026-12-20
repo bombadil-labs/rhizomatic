@@ -8,7 +8,7 @@
 
 import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
 import { sha256 } from "../assertion.ts";
-import { equal, ExecutionLimit, framed, Reader, Work } from "../restricted.ts";
+import { equal, ExecutionLimit, framed, memberWork, Reader, Work } from "../restricted.ts";
 import { INVOCATION_LIMITS } from "./limits.ts";
 import { readEmbeddedPair, ValueWork, type Value } from "../value.ts";
 
@@ -393,7 +393,7 @@ export function decodeInvocationWith(domain: unknown, bytes: unknown, expected: 
   counts[domain === "root" ? "roots" : "calls"]++;
   if (input.length > limits.octets) throw new ExecutionLimit(`an invocation item exceeds ${limits.octets} octets`);
   // Fresh allowances per item. Under file intake the fraction checks also bind the intake Work.
-  const work = outer === null ? new Work() : Work.linkedTo(outer);
+  const work = memberWork(outer);
   const vm = new ValueWork(work);
   const local = counters();
   try {

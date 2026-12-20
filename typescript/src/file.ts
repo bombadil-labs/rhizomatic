@@ -359,6 +359,7 @@ export function receiveClaim(files: readonly Uint8Array[], ref: Uint8Array, work
   const refView = plainView(ref, "the requested Ref");
   if (refView.length !== 32) throw new TypeError("the requested Ref must be 32 octets");
   const wanted = new Uint8Array(refView);
+  Work.copy(work, wanted.length);
   if (!Array.isArray(files)) throw new TypeError("the files must be an array");
 
   const bodies = new BodyIndex(work);
@@ -396,6 +397,7 @@ export function receiveClaim(files: readonly Uint8Array[], ref: Uint8Array, work
     compareBytes(a.bytes, b.bytes, work),
   );
   const keep = (bytes: Uint8Array): Uint8Array => {
+    Work.copy(work, bytes.length);
     Work.retain(work, bytes.length);
     return new Uint8Array(bytes);
   };

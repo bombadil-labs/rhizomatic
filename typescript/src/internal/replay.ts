@@ -11,7 +11,7 @@
 import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
 import { sha256 } from "../assertion.ts";
 import { isIndexName, keyResponseType, type IndexName } from "../request.ts";
-import { equal, ExecutionLimit, framed, Reader, Work } from "../restricted.ts";
+import { equal, ExecutionLimit, framed, memberWork, Reader, Work } from "../restricted.ts";
 import { readEmbeddedPair, ValueWork, type Value } from "../value.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -392,7 +392,7 @@ export function decodeReplayWith(domain: unknown, bytes: unknown, expected: unkn
   counts[domain === "evaluation" ? "evaluations" : "replays"]++;
   if (input.length > limits.octets) throw new ExecutionLimit(`a ${domain} item exceeds ${limits.octets} octets`);
   // Fresh allowances per item. Under file intake the fraction checks also bind the intake Work.
-  const work = outer === null ? new Work() : Work.linkedTo(outer);
+  const work = memberWork(outer);
   const vm = new ValueWork(work);
   const local = counters();
   try {

@@ -101,6 +101,9 @@ export function stableBytes(bytes: Uint8Array): Uint8Array {
 
 const strictUtf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
+/** Internal to standalone readers. One local meter can charge one intake meter. */
+export let memberWork: (outer: Work | null) => Work;
+
 /**
  * One meter per operation unless the caller shares a budget across calls.
  * Use private fields for updates. Reading or writing a caller-defined property
@@ -167,11 +170,15 @@ export class Work {
    * this when file intake inspects a member, so one intake Work pays for every reduction check of
    * every member. An outer meter is never reset. Only this module reads or follows the link.
    */
-  static linkedTo(outer: Work): Work {
-    if (!Work.isWork(outer)) throw new TypeError("the outer meter must be a Work");
-    const work = new Work();
-    work.#outer = outer;
-    return work;
+  static {
+    memberWork = (outer) => {
+      if (outer !== null && (!Work.isWork(outer) || outer.#outer !== null)) {
+        throw new TypeError("expected an unlinked intake Work");
+      }
+      const work = new Work();
+      work.#outer = outer;
+      return work;
+    };
   }
 
   /**

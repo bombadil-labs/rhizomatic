@@ -51,7 +51,7 @@ import { checkProgram, ProgramWork } from "../src/program.ts";
 import { decodeReplayItem, replayItemBytes, ReplayWork } from "../src/replay.ts";
 import { decodeRequest, RequestWork } from "../src/request.ts";
 import { decodeResult, resultBytes, ResultWork } from "../src/result.ts";
-import { framed } from "../src/restricted.ts";
+import { framed, memberWork } from "../src/restricted.ts";
 import { decodeSupport, SupportWork } from "../src/support.ts";
 import { decodeValue, ValueWork } from "../src/value.ts";
 import {
@@ -284,6 +284,38 @@ describe("host inputs and storage", () => {
     assert.throws(() => inspectFile(detached), TypeError);
     assert.throws(() => inspectMember(hx(CALL) as never), TypeError);
     assert.throws(() => inspectFile(MIXED, h(MIXED_SHA).subarray(1)), TypeError);
+  });
+
+  test("nested charges go one level and reject a longer meter chain", () => {
+    const outer = new Work();
+    const local = memberWork(outer);
+    assert.throws(() => memberWork(local), TypeError);
+    Work.chargeFraction(outer, 1, 1);
+    assert.throws(() => Work.chargeFraction(local, 1024, 1024), ExecutionLimit);
+    assert.deepEqual([local.fractions, outer.fractions], [0, 1]);
+    Work.chargeFraction(local, 1, 1);
+    assert.deepEqual([local.fractions, outer.fractions], [1, 2]);
+  });
+
+  test("a diagnostic getter cannot divert fraction charges to a fresh meter", () => {
+    const w = new Work();
+    assert.equal(inspectMember(NUMBER_ONE, w).kind, "value");
+    const meters = memberMeters(w);
+    let reads = 0;
+    const replaced = Reflect.defineProperty(meters, "value", {
+      get() { reads++; return new ValueWork(); },
+    });
+    // One unit spent leaves one too few for the second Number.
+    assert.throws(() => inspectMember(NUMBER_HEAVY, w), ExecutionLimit);
+    assert.deepEqual([replaced, reads, meters.attempts, w.fractions], [false, 0, 2, 1]);
+  });
+
+  test("a claim receipt counts its Ref snapshot and the copies it returns", () => {
+    const w = new Work();
+    const result = receiveClaim([fileOf(A)], h(A_REF), w);
+    assert.ok(result.ok);
+    // The requested Ref, one envelope member, then the returned body.
+    assert.deepEqual([w.copied, w.retained], [32 + 2 * A.length, A.length]);
   });
 
   test("a forged meter is a TypeError before any check, at every entry", () => {

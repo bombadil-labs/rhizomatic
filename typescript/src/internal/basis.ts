@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
 import { sha256 } from "../assertion.ts";
 import { isIndexName, keyResponseType, type IndexName } from "../request.ts";
-import { equal, ExecutionLimit, framed, Reader, Work, Writer } from "../restricted.ts";
+import { equal, ExecutionLimit, framed, memberWork, Reader, Work, Writer } from "../restricted.ts";
 import { hasType, labelOrder, readEmbeddedPair, readResultRecord, ValueWork, type RecordField, type Value } from "../value.ts";
 import {
   basisShape, counters as invocationCounters, fault, INVOCATION_LIMITS, Shape, type ComponentState, type Cutoff, type InvocationLimits,
@@ -480,7 +480,7 @@ export function decodeBasisWith(bytes: unknown, expected: unknown, meter: unknow
   counts.items++;
   if (input.length > limits.octets) throw new ExecutionLimit(`a Basis item exceeds ${limits.octets} octets`);
   // Fresh allowances per item. Under file intake the fraction checks also bind the intake Work.
-  const work = outer === null ? new Work() : Work.linkedTo(outer);
+  const work = memberWork(outer);
   const vm = new ValueWork(work);
   const local = counters();
   try {

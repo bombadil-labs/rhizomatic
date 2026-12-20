@@ -15,7 +15,7 @@
 // cost and holds the single fraction budget of the intake (2.1). The value, request, program,
 // result and comparison readers take a domain meter built on the intake Work. The invocation and
 // call, Basis, evaluation and Replay readers keep their fresh Work per item and fresh per-item
-// allowances, bound to the intake Work by Work.linkedTo: a pair must fit both allowances, and its
+// allowances, bound to the intake Work by memberWork: a pair must fit both allowances, and its
 // units land on both. Their direct public calls are unchanged. Specialized counts stay on the
 // domain meters that memberMeters gives for one intake Work, with the number of member attempts.
 // Nothing a caller reads or calls changes a check: the meters are private fields reached only
@@ -118,6 +118,9 @@ export class MemberMeters {
   constructor(token: typeof sealed, work: Work) {
     if (token !== sealed) throw new TypeError("use memberMeters to obtain the meters of a Work");
     this.#work = work;
+    // Dispatch reads the same getters as the caller. Never allow a shadow
+    // getter to run mid-inspection or substitute another domain budget.
+    Object.freeze(this);
   }
 
   /** Members whose inspection began: one per member, after the host inputs passed. */
@@ -137,6 +140,8 @@ export class MemberMeters {
 
   static attempt(m: MemberMeters): void { m.#attempts++; }
 }
+
+Object.freeze(MemberMeters.prototype);
 
 const meters = new WeakMap<Work, MemberMeters>();
 
