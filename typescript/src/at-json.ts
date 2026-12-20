@@ -19,6 +19,7 @@ import {
   blobRecord,
   boundedView,
   checkRecord,
+  checkWork,
   COLLECTION,
   dataRecord,
   inspectCarried,
@@ -99,6 +100,7 @@ export function prepareJsonRecord(member: Uint8Array, work: Work = new Work()): 
  * `invalid-record`. Steps 3–5 are the binary checks on that record.
  */
 export function checkJsonCarrier(delivery: JsonDelivery, work: Work = new Work()): CarrierResult {
+  checkWork(work);
   const input = takeDelivery(delivery);
   if (!validLocation(input)) return { ok: false, reason: "invalid-location" };
   const view = boundedView(input.record, 0, MAX_JSON);
@@ -117,6 +119,7 @@ export function checkJsonCarrier(delivery: JsonDelivery, work: Work = new Work()
 
 /** checkJsonCarrier once, then 16 §2 inspection, exactly as inspectDelivery. */
 export function inspectJsonDelivery(delivery: JsonDelivery, work: Work = new Work()): DeliveryResult {
+  checkWork(work);
   return inspectCarried(checkJsonCarrier(delivery, work), work);
 }
 

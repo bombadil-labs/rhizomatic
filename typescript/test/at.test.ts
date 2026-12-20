@@ -278,14 +278,26 @@ describe("chapter 16 files, one record per member (at-records.md §1)", () => {
     assert.deepEqual(encodeFile([...seven, a.candidate]).bytes, original);
   });
 
-  test("a program member passes the carrier check; its full inspection throws Unimplemented", () => {
+  // Superseded by slice 4.21 (docs/alg2/4-21-file-members.md): the program member is checked on
+  // its own and accepted; only a genuine deferred form still stops locally. BATCH_P is P of
+  // program-bytes.md §1 with the slot section 80 replaced by [["s","batch"]] (ten octets for one), 119 octets.
+  test("a program member passes the carrier check and its inspection; a deferred form still stops", () => {
     const read = readFile(vector("files/filter.cbor"));
     assert.ok(read.ok);
     const program = read.members.find((member) => member.length === 110)!;
     const delivery = deliver(inline(program), key(program), recordCid(inline(program)));
     assert.ok(checkCarrier(delivery).ok);
-    assert.throws(() => inspectDelivery(delivery), Unimplemented);
-    assert.throws(() => prepareRecord(program), Unimplemented);
+    const inspected = inspectDelivery(delivery);
+    assert.ok(inspected.ok && inspected.outcome.kind === "program");
+    assert.deepEqual(inspected.member, program);
+    const prepared = prepareRecord(program);
+    assert.ok(prepared.ok && prepared.outcome.kind === "program");
+    const batch = h(hx(program).replace("8182626f6b00808081", "8182626f6b0081826173656261746368" + "8081"));
+    assert.equal(batch.length, 119);
+    const stop = deliver(inline(batch), key(batch), recordCid(inline(batch)));
+    assert.ok(checkCarrier(stop).ok);
+    assert.throws(() => inspectDelivery(stop), Unimplemented);
+    assert.throws(() => prepareRecord(batch), Unimplemented);
   });
 });
 
@@ -295,7 +307,8 @@ describe("inline and blob boundaries (at-records.md §2)", () => {
     assert.deepEqual([key(I), key(B), key(M)], [I_KEY, B_KEY, M_KEY]);
   });
 
-  test("I is inline at 32,809 octets and passes the carrier check; inspection throws Unimplemented", () => {
+  // Superseded by slice 4.21: I and B are standalone Text values (05 §2, type 2) and are accepted.
+  test("I is inline at 32,809 octets and passes the carrier check and its inspection as a Text value", () => {
     assert.equal(I_RECORD.length, 32_809);
     assert.equal(recordCid(I_RECORD), I_CID);
     const delivery = deliver(I_RECORD, I_KEY, I_CID);
@@ -303,11 +316,15 @@ describe("inline and blob boundaries (at-records.md §2)", () => {
     assert.ok(checked.ok);
     assert.deepEqual(checked.candidate, I);
     assert.equal(checked.carrier.carriage, "data");
-    assert.throws(() => inspectDelivery(delivery), Unimplemented);
-    assert.throws(() => prepareRecord(I), Unimplemented);
+    const inspected = inspectDelivery(delivery);
+    assert.ok(inspected.ok && inspected.outcome.kind === "value");
+    assert.equal(hx(inspected.outcome.digest), I_KEY);
+    const prepared = prepareRecord(I);
+    assert.ok(prepared.ok && prepared.outcome.kind === "value" && prepared.blob === null);
+    assert.equal(prepared.key, I_KEY);
   });
 
-  test("B's fixture has the literal descriptor and passes with its blob; inspection throws Unimplemented", () => {
+  test("B's fixture has the literal descriptor and passes with its blob and its inspection as a Text value", () => {
     assert.equal(B_RECORD.length, 138);
     assert.deepEqual(B_RECORD, blobRecord(B_KEY, "19 8001"));
     const delivery = deliver(B_RECORD, B_KEY, B_CID, { blob: B });
@@ -316,7 +333,12 @@ describe("inline and blob boundaries (at-records.md §2)", () => {
     assert.deepEqual(checked.candidate, B);
     assert.equal(checked.carrier.carriage, "blob");
     assert.equal(checked.carrier.blobCid, B_RAW);
-    assert.throws(() => inspectDelivery(delivery), Unimplemented);
+    const inspected = inspectDelivery(delivery);
+    assert.ok(inspected.ok && inspected.outcome.kind === "value");
+    assert.equal(hx(inspected.outcome.digest), B_KEY);
+    const prepared = prepareRecord(B);
+    assert.ok(prepared.ok && prepared.outcome.kind === "value" && prepared.blob !== null);
+    assert.equal(prepared.blob.cid, B_RAW);
   });
 
   test("M differs from B only in digest and size: 140 octets, the maximum blob", () => {

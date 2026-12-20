@@ -118,8 +118,12 @@ after a host outage or access by a live lab. Both repositories are on
 one host. The identity directory is a local stand-in. Inclusion stays
 `unproven` in every delivery. The trial varies only the service's
 upload limit and, in 2.8, the media type of one pending upload at a
-fixed length. B and B-marked are standalone typed values that this
-witness cannot inspect yet.
+fixed length. B and B-marked are standalone Text values. The trial
+uses them only as upload probes and never creates their records.
+
+The reader can now identify all twelve file member kinds. Only
+bodies and detached proofs participate in claim lookup. The exact
+export check still compares the entire selection.
 
 Reconciliation in 2.9 reads one record at the selected DID,
 collection and key. It shows what that service returned at that

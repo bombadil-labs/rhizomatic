@@ -75,6 +75,19 @@ const head = (major: number, n: number): string =>
 const fileOf = (...members: Uint8Array[]): Uint8Array =>
   cat(PREFIX, head(4, members.length), ...members.flatMap((m) => [head(2, m.length), m]));
 
+/**
+ * Program P of program-bytes.md §1 with one batch slot ["s","batch"] in place of its empty slot
+ * section: 81 82 6173 65 6261746368 (ten octets) replaces 80, 110 + 9 = 119 octets. A batch slot is a deferred form of
+ * this witness (11 §1 lists the mode; ../src/program.ts stops locally with Unimplemented at the
+ * first such declaration). Superseded slice 4.21 checks every domain, so this is the genuine
+ * local stop that replaces the earlier unimplemented member checks below.
+ */
+const BATCH_P = h(`88 72 ${text("rhizomatic.program")} ${BINDING}
+  81 83 61 72 68 72656c6174696f6e 820d 820e 81 82 626f6b 00
+  81 82 6173 65 6261746368
+  80 81 82 6166 83 65 7768657265 81 6172 83 65 6669656c64 81 63 726f77 62 6f6b
+  81 83 64 6b656570 820d 820e 81 82 626f6b 00 82 6166 64 726f7773`);
+
 const EMPTY = fileOf();
 const BODY_ONLY = fileOf(A);
 const PROOF_ONLY = fileOf(P);
@@ -232,9 +245,21 @@ describe("the claim runner command with file, export and receive rows", () => {
     );
   });
 
-  test("an unimplemented member check in a file row fails the run with no rows", () => {
+  // Superseded by slice 4.21 (docs/alg2/4-21-file-members.md): every domain is checked, so the
+  // former unimplemented program member is now the ordinary refusal invalid-program at the root.
+  // The late host stop keeps a genuine deferred form: a program with a batch slot.
+  test("a deferred program form in a file row fails the run with no rows", () => {
+    assert.equal(BATCH_P.length, 119);
+    refused("program.json", changed("whole", (row) => (row[2] = [hx(fileOf(BATCH_P, A)), null])), /host error in whole/);
+  });
+
+  test("a short program member is an ordinary refusal row, a mismatch against the claim-1 expectation", () => {
     const program = h(`83 72 ${text("rhizomatic.program")} ${BINDING}`);
-    refused("program.json", changed("whole", (row) => (row[2] = [hx(fileOf(program, A)), null])), /host error in whole/);
+    const run = runner(write("short-program.json", suite(changed("whole", (row) => (row[2] = [hx(fileOf(program, A)), null])))));
+    assert.equal(run.status, 1, run.stderr);
+    assert.match(run.stderr, /^mismatch: whole$/m);
+    const actual = JSON.parse(run.stdout) as [string, unknown][];
+    assert.deepEqual(actual.find(([id]) => id === "whole")![1], ["ok", ["invalid-program", "body"]]);
   });
 
   test("removing one row runs in isolation but fails the distributed inventory", () => {
@@ -291,9 +316,8 @@ describe("the envelope of 16 §1", () => {
   test("an extra file field is invalid-file before member inspection", () => {
     const extra = cat("85", hx(CLAIM).slice(2), "f6");
     assert.equal(fileOutcome(extra), "invalid-file");
-    // Even when a member would be an unimplemented domain, nothing is inspected.
-    const program = h(`83 72 ${text("rhizomatic.program")} ${BINDING}`);
-    assert.equal(fileOutcome(cat("85", hx(fileOf(program)).slice(2), "f6")), "invalid-file");
+    // Even when a member would stop locally, nothing is inspected.
+    assert.equal(fileOutcome(cat("85", hx(fileOf(BATCH_P)).slice(2), "f6")), "invalid-file");
   });
 
   test("each edit of claim.cbor gives its first outcome (brief table)", () => {
@@ -383,7 +407,21 @@ describe("members under 16 §2", () => {
   const unimplemented = (domain: string, generation = "02") =>
     h(`83 ${hx(Uint8Array.of(0x60 + domain.length))} ${text(domain)} ${generation} 69 707265766965772e31`);
 
-  test("all ten recognized but unimplemented domains: a capability error, or unsupported with a wrong binding", () => {
+  // Superseded by slice 4.21: each of the ten later domains reaches its own standalone reader.
+  // files.md §4, "Check order", gives the short-item refusals in table order (vectors, not witness).
+  test("the ten later domains: a short item reaches its reader; a wrong or missing binding is unsupported", () => {
+    const shortRefusals: Record<string, string> = {
+      "rhizomatic.value": "invalid-value",
+      "rhizomatic.request": "invalid-request",
+      "rhizomatic.program": "invalid-program",
+      "rhizomatic.result": "invalid-result",
+      "rhizomatic.support": "invalid-comparison",
+      "rhizomatic.invocation": "invalid-invocation",
+      "rhizomatic.call": "invalid-invocation",
+      "rhizomatic.basis": "invalid-basis",
+      "rhizomatic.evaluation": "invalid-evaluation",
+      "rhizomatic.replay": "invalid-replay",
+    };
     for (const domain of [
       "rhizomatic.value",
       "rhizomatic.request",
@@ -396,7 +434,9 @@ describe("members under 16 §2", () => {
       "rhizomatic.evaluation",
       "rhizomatic.replay",
     ]) {
-      assert.throws(() => inspectMember(unimplemented(domain)), Unimplemented, domain);
+      const outcome = inspectMember(unimplemented(domain));
+      assert.equal(outcome.kind === "refused" && outcome.reason, shortRefusals[domain], domain);
+      if (domain === "rhizomatic.program") assert.deepEqual(outcome, { kind: "refused", reason: "invalid-program", site: [] });
       assert.deepEqual(inspectMember(unimplemented(domain, "03")), { kind: "refused", reason: "unsupported" }, domain);
       assert.deepEqual(
         inspectMember(h(`81 ${hx(Uint8Array.of(0x60 + domain.length))} ${text(domain)}`)),
@@ -446,12 +486,16 @@ describe("members under 16 §2", () => {
     );
   });
 
-  test("00 then a well-bound program: receive stops at the first member; inspection reaches the capability error", () => {
-    const file = fileOf(h("00"), unimplemented("rhizomatic.program"));
+  // Superseded by slice 4.21: the short program is an ordinary refusal, and BATCH_P is the stop.
+  test("00 then a deferred program form: receive stops at the first member; inspection reaches the local stop", () => {
+    const file = fileOf(h("00"), BATCH_P);
     assert.deepEqual(portable(receiveClaim([file], h(A_REF))), ["invalid-encoding", 0, 0]);
     assert.throws(() => inspectFile(file), Unimplemented);
-    // A program after accepted members is still a capability error for receive, with no result.
-    assert.throws(() => receiveClaim([CLAIM, fileOf(unimplemented("rhizomatic.program"))], h(A_REF)), Unimplemented);
+    // A deferred form after accepted members is still a local stop for receive, with no result.
+    assert.throws(() => receiveClaim([CLAIM, fileOf(BATCH_P)], h(A_REF)), Unimplemented);
+    // The short program after accepted members is the first refusal, with its site.
+    const short = receiveClaim([CLAIM, fileOf(unimplemented("rhizomatic.program"))], h(A_REF));
+    assert.deepEqual(short, { ok: false, reason: "invalid-program", file: 1, member: 0, site: [] });
   });
 
   test("a deep wrapper member is an invalid body, and truncated, an invalid encoding", () => {
