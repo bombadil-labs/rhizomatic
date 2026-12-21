@@ -98,22 +98,25 @@ describe("§26: which expressions are valid?", () => {
     assert.equal(check(tally({ outputs: REDIRECTED })), "ok");
   });
 
-  test("order of checks: tag and arity before V; declaration order across reducers; a deferred form inside V stops locally", () => {
+  test("order of checks: tag and arity before V; declaration order across reducers; a Bytes selection inside V is checked (3.58)", () => {
     // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Numbers
-    // is a type fault now. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): so is occurrence of two Numbers; the valid
-    // Bytes selection keeps these stops.
+    // is a type fault now. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): so is
+    // occurrence of two Numbers. Superseded by slice 3.58 (docs/alg2/3-58-bytes.md, item 4): the
+    // Bytes selection that kept these stops checks, so a sum of its Text is an ordinary type fault
+    // and the order controls compare faults with a pending instruction (union), which still stops.
     assert.equal(check(tally({ byMapping: BY_MAPPING(REDUCERS3(SUM(ar(tx("prefix"), fld("value"), fld("value"))))) })), AT(1));
     assert.equal(check(tally({ byMapping: BY_MAPPING(REDUCERS3(SUM(ar(tx("occurrence"), fld("value"), fld("value"))))) })), AT(1));
-    const deferred = ar(tx("field"), ar(tx("literal"), ar("03", ar(tx("text/plain"), bs("")))), tx("media"));
-    // Arity first: a wrong arity is a fault even when its V would stop.
-    assert.equal(check(tally({ byMapping: BY_MAPPING(REDUCERS3(ar(tx("sum"), deferred, V))) })), AT(1));
-    // With the right arity V is read and its deferred form stops locally.
-    assert.throws(() => checkProgram(unhex(tally({ byMapping: BY_MAPPING(REDUCERS3(SUM(deferred))) }))), Unimplemented);
-    // Declaration order: an invalid total before a deferred avg is a fault; the reverse stops.
-    assert.equal(check(tally({ byMapping: BY_MAPPING(REDUCERS3(SUM(fld("value")), MEAN(deferred))) })), AT(1));
-    assert.throws(() => checkProgram(unhex(tally({ byMapping: BY_MAPPING(REDUCERS3(SUM(deferred), MEAN(fld("value")))) }))), Unimplemented);
-    // An earlier instruction's fault decides before a later deferred form.
-    assert.equal(check(tally({ byMapping: BY_MAPPING(REDUCERS3(SUM(fld("value")))), bySource: BY_SOURCE(REDUCERS3(SUM(deferred))) })), AT(1));
+    const media = ar(tx("field"), ar(tx("literal"), ar("03", ar(tx("text/plain"), bs("")))), tx("media"));
+    const pending = decl.ins("pending", ar(tx("union"), opd("offers"), opd("offers")));
+    // Arity first, then V: a sum of a Text is a type fault.
+    assert.equal(check(tally({ byMapping: BY_MAPPING(REDUCERS3(ar(tx("sum"), media, V))) })), AT(1));
+    assert.equal(check(tally({ byMapping: BY_MAPPING(REDUCERS3(SUM(media))) })), AT(1));
+    assert.equal(check(tally({ byMapping: BY_MAPPING(REDUCERS3(SUM(fld("value")), MEAN(media))) })), AT(1));
+    // Declaration order across instructions: an earlier fault before a later pending instruction, and
+    // an earlier pending instruction before a later fault.
+    assert.equal(check(tally({ byMapping: BY_MAPPING(REDUCERS3(SUM(media))), after: [pending] })), AT(1));
+    assert.throws(() => checkProgram(unhex(tally({ before: [pending], byMapping: BY_MAPPING(REDUCERS3(SUM(media))) }))), Unimplemented);
+    assert.equal(check(tally({ bySource: BY_SOURCE(REDUCERS3(SUM(media))) })), AT(2));
   });
 
   test("through an import: the child's fault carries the import prefix; the unedited child resolves", () => {

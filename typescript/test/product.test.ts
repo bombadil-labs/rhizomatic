@@ -15,7 +15,6 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
-import { Unimplemented } from "../src/restricted.ts";
 import {
   CheckedExpression,
   checkExpression,
@@ -631,11 +630,15 @@ describe("refusals", () => {
     invalidProgram(mul(lit(TRUE), lit(TRUE)), undefined, []);
     // The first fault decides, left to right.
     // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of Numbers is a
-    // type fault now. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Numbers is a type fault too;
-    // the valid Bytes selection keeps the local stop.
-    const MEDIA = ["field", ["literal", make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })], "media"];
+    // type fault now. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Numbers is a type fault too.
+    // Superseded by slice 3.58 (docs/alg2/3-58-bytes.md, item 4): the Bytes selections check, so a
+    // Text or a List(Number) operand is an ordinary type fault on either side.
+    const BYTES = ["literal", make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array([1]) })];
+    const MEDIA = ["field", BYTES, "media"];
     invalidProgram(mul(["nope"], MEDIA), undefined, []);
-    assert.throws(() => checkExpression(mul(MEDIA, lit(TRUE)), undefined, []), Unimplemented);
+    invalidProgram(mul(MEDIA, lit(TRUE)), undefined, []);
+    invalidProgram(mul(MEDIA, ONE), undefined, [], "a Text on the left");
+    invalidProgram(mul(ONE, ["field", BYTES, "octets"]), undefined, [], "a List(Number) on the right");
     invalidProgram(mul(["occurrence", ONE, ONE], lit(TRUE)), undefined, []);
     invalidProgram(mul(["prefix", ONE, ONE], lit(TRUE)), undefined, []);
     // Slice 3.13 implements the other arithmetic (docs/alg2/3-13-sensors.md). add and sub of two
@@ -646,7 +649,7 @@ describe("refusals", () => {
     }
     invalidProgram(mul(ONE, ["div", ONE, ONE]), undefined, [], "a quotient under mul");
     invalidProgram(mul(ONE, ["occurrence", ONE, ONE]), undefined, [], "occurrence of Numbers under mul");
-    assert.throws(() => checkExpression(mul(ONE, MEDIA), undefined, []), Unimplemented, "a Bytes selection under mul");
+    invalidProgram(mul(ONE, MEDIA), undefined, [], "a Bytes selection under mul");
   });
 
   test("a bad dead arm and a bad empty projection refuse before any binding", () => {

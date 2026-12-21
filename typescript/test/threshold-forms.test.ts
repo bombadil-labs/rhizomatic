@@ -811,30 +811,36 @@ describe("static faults at the declaration, even under an unused label", () => {
       assert.equal(check(withIns(SUM([count("n"), ["m", [tag, ONE]]]))), "ok", tag);
     }
   });
-  test("the earliest fault decides; a deferred form after a fault never stops", () => {
-    // From slice 3.51 a sum runs in a program, so the deferred form is an expression inside its V.
-    // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix checks now.
-    // Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Texts is a
-    // type fault; the valid Bytes selection keeps the stop.
+  test("the earliest fault decides; a Bytes selection in V is checked (3.58); a pending instruction after a fault never stops", () => {
+    // From slice 3.51 a sum runs in a program. Superseded by slice 3.56
+    // (docs/alg2/3-56-reference-prefixes.md, item 4): prefix checks now. Superseded by slice 3.57
+    // (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Texts is a type fault. Superseded by
+    // slice 3.58 (docs/alg2/3-58-bytes.md, item 4): the Bytes selection that kept the stop checks, so
+    // its Text in a sum is the fault wherever it is; a pending union keeps the stop order.
     const occurred = prog({
       params: FAULT_PARAMS,
       ins: [["y", SUM([["n", ["sum", ["occurrence", field(row, "k"), field(row, "k")]]]])]],
       outs: [["kept", set(L_ROW), opd("A")]],
     });
     assert.equal(check(occurred), AT0);
-    const deferred = SUM([["n", ["sum", ["field", lit({ kind: "bytes" }, ar(tx("text/plain"), bs(""))), "media"]]]]);
+    const media = SUM([["n", ["sum", ["field", lit({ kind: "bytes" }, ar(tx("text/plain"), bs(""))), "media"]]]]);
+    const union = ["union", opd("A"), opd("A")];
     const p = prog({
       params: FAULT_PARAMS,
-      ins: [["x", EXPAND(opd("A"), field(row, "k"))], ["y", deferred]],
+      ins: [["x", EXPAND(opd("A"), field(row, "k"))], ["y", media]],
       outs: [["kept", set(L_ROW), opd("A")]],
     });
     assert.equal(check(p), AT0);
     const q = prog({
       params: FAULT_PARAMS,
-      ins: [["y", deferred], ["x", EXPAND(opd("A"), field(row, "k"))]],
+      ins: [["y", media], ["x", EXPAND(opd("A"), field(row, "k"))]],
       outs: [["kept", set(L_ROW), opd("A")]],
     });
-    assert.throws(() => checkProgram(unhex(q)), Unimplemented);
+    assert.equal(check(q), AT0, "the sum of the selected Text is the first fault");
+    const afterFault = prog({ params: FAULT_PARAMS, ins: [["x", EXPAND(opd("A"), field(row, "k"))], ["u", union]], outs: [["kept", set(L_ROW), opd("A")]] });
+    assert.equal(check(afterFault), AT0);
+    const beforeFault = prog({ params: FAULT_PARAMS, ins: [["u", union], ["x", EXPAND(opd("A"), field(row, "k"))]], outs: [["kept", set(L_ROW), opd("A")]] });
+    assert.throws(() => checkProgram(unhex(beforeFault)), Unimplemented);
     // The superseded stop, kept as a control: the sum of a Text field is now the first fault itself.
     const r = prog({
       params: FAULT_PARAMS,
@@ -843,6 +849,7 @@ describe("static faults at the declaration, even under an unused label", () => {
     });
     assert.equal(check(r), AT0);
   });
+
   test("a fault in a nested import carries the import prefix", () => {
     const child = withIns(SUM([["n", ["median"]]]));
     const parent = prog({

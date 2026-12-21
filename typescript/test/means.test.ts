@@ -14,7 +14,6 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
-import { Unimplemented } from "../src/restricted.ts";
 import {
   CheckedSummary,
   checkExpression,
@@ -689,18 +688,22 @@ describe("static refusals and failure order (brief, evidence 2; relations.md §8
 
   test("at check time the first failure in declaration order wins, even when its name sorts last", () => {
     const bad = sumOf(BY_ITEM);
-    // list checks from slice 3.50 (docs/alg2/3-50-ordered-choices.md); a deferred expression in its order is still deferred.
+    // list checks from slice 3.50 (docs/alg2/3-50-ordered-choices.md).
     // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Numbers
-    // is a type fault now. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): so is occurrence of two Numbers; the
-    // valid Bytes selection keeps these stops.
+    // is a type fault now. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): so is
+    // occurrence of two Numbers.
     invalidProgram(item([["z", ["list", AMOUNT, [[["prefix", AMOUNT, AMOUNT], "asc"]]]], ["a", bad]]), ITEM_DECLS, "prefix of Numbers");
     invalidProgram(item([["z", ["list", AMOUNT, [[["occurrence", AMOUNT, AMOUNT], "asc"]]]], ["a", bad]]), ITEM_DECLS, "occurrence of Numbers");
+    // Superseded by slice 3.58 (docs/alg2/3-58-bytes.md, item 4): the Bytes selection that kept these
+    // stops checks. An order entry on its Text is valid, so the later fault is reached and decides;
+    // a sum of its Text is an ordinary type fault in either position.
     const MEDIA = ["field", ["literal", make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })], "media"];
-    const deferred = ["list", AMOUNT, [[MEDIA, "asc"]]];
-    invalidProgram(item([["z", bad], ["a", deferred]]), ITEM_DECLS, "invalid before deferred");
-    assert.throws(() => checkSummary(item([["z", deferred], ["a", bad]]), ITEM_DECLS), Unimplemented);
-    // A deferred expression inside V is Unimplemented, after an earlier invalid V is not.
-    assert.throws(() => checkSummary(item([["z", sumOf(MEDIA)], ["a", bad]]), ITEM_DECLS), Unimplemented);
+    const ordered = ["list", AMOUNT, [[MEDIA, "asc"]]];
+    assert.ok(checkSummary(item([["z", ordered]]), ITEM_DECLS).ok);
+    invalidProgram(item([["z", bad], ["a", ordered]]), ITEM_DECLS, "invalid before a valid order");
+    invalidProgram(item([["z", ordered], ["a", bad]]), ITEM_DECLS, "a valid order, then the fault");
+    invalidProgram(item([["z", sumOf(MEDIA)]]), ITEM_DECLS, "a sum of Text");
+    invalidProgram(item([["z", sumOf(MEDIA)], ["a", bad]]), ITEM_DECLS);
     invalidProgram(item([["z", bad], ["a", sumOf(MEDIA)]]), ITEM_DECLS);
   });
 

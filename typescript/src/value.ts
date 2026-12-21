@@ -2705,8 +2705,22 @@ const BOOL: Ty = SCALARS[0]!;
 const NUMBER: Ty = SCALARS[1]!;
 const TEXT: Ty = SCALARS[2]!;
 const TIME: Ty = SCALARS[4]!;
+const BYTES: Ty = SCALARS[3]!;
 const REF: Ty = SCALARS[6]!;
 const OCCURRENCE: Ty = SCALARS[9]!;
+/** List(Number), the type of the octets component of Bytes: two expanded type nodes. */
+const OCTETS_TY: Ty = Object.freeze({ k: LIST, of: NUMBER });
+/** The 256 exact Numbers n/1 of an octet, both widths one, zero included. Immutable and shared by
+ * every selected List (docs/alg2/3-58-bytes.md, item 2). */
+const OCTET_NUMBERS: readonly Num[] = Object.freeze(Array.from({ length: 256 }, (_, i) => Object.freeze({ n: BigInt(i), d: 1n, wn: 1, wd: 1 })));
+/**
+ * Octets of conversion (docs/alg2/3-58-bytes.md, "Work and local limits"), inclusive: one
+ * allowance per program execution or Basis calculation, shared by every reached octets selection
+ * across rows, instructions, arguments, children and corrections. Outside programs, one per
+ * standalone expression, operation, values run, summary or rule budget (all pairs of that budget
+ * included), and one per inspection preparation. A TypeScript resource limit only.
+ */
+const MAX_CONVERSION_OCTETS = 1_048_576;
 
 // Node operations.
 const X_LITERAL = 0;
@@ -2748,6 +2762,11 @@ const X_OCCURRENCE = 27;
 /** A component of an Occurrence (docs/alg2/3-57-occurrences.md, item 2): at 0 its Ref, at 1 its
  * position as an exact Number. */
 const X_ADDRESS = 28;
+/** The media component of Bytes (docs/alg2/3-58-bytes.md, item 1): the checked Text itself. */
+const X_MEDIA = 29;
+/** The octets component of Bytes (docs/alg2/3-58-bytes.md, items 1 and 2): one exact Number per
+ * contents octet in order, as a List(Number). */
+const X_OCTETS = 30;
 /** Site kinds of a correction rule, in the flat site order of a plan. */
 const MATCHING_SITE = 0;
 const POINTER_SITE = 1;
@@ -2784,10 +2803,8 @@ interface Node {
 }
 
 const COMPARISONS = ["eq", "ne", "lt", "le", "gt", "ge"] as const;
-/** Scalar component selectors of 11 §2, by scalar code. Access to the two of Bytes remains deferred. */
-const COMPONENTS: Readonly<Partial<Record<ScalarKind, readonly string[]>>> = {
-  bytes: ["media", "octets"],
-};
+/** The two components of Bytes (01 §1, docs/alg2/3-58-bytes.md, item 1). */
+const BYTES_COMPONENTS: readonly string[] = Object.freeze(["media", "octets"]);
 /** The two components of Occurrence (01 §1, docs/alg2/3-57-occurrences.md, item 2), in payload
  * order: the selector's position is the component position. */
 const OCCURRENCE_COMPONENTS: readonly string[] = Object.freeze(["ref", "position"]);
@@ -2843,7 +2860,7 @@ function isRowType(ty: Ty): boolean {
 /**
  * Checks a row expression, including Target and Option forms, exact arithmetic and the List and Set
  * constructors (slices 3.3, 3.4, 3.12, 3.13 and 3.52), the External components and has prefix
- * (3.56), and Occurrence construction and components (3.57). checkSummary uses this compiler for each
+ * (3.56), Occurrence construction and components (3.57) and the Bytes components (3.58). checkSummary uses this compiler for each
  * reducer operand. A constructor checks its arity, then T as `none` reads its type, then the items
  * array, its length against the remaining occurrences before any entry is read, then each item left
  * to right against T by full type equality, then the inferred List(T) or Set(T) against the 3.1
@@ -2853,8 +2870,8 @@ function isRowType(ty: Ty): boolean {
  * that each type supplied to `none` also draws on. Then the tree is checked depth first, left
  * to right, each node after its operands. A case requires an Option operand before its arms are
  * checked, and checks its binder after its None arm and before its Some arm. The first fault
- * decides: invalid-program, ExecutionLimit at a local limit, or Unimplemented at a deferred scalar
- * component (of Bytes). Every arm and every declaration is checked. Each call has its own allowance of MAX_CHECK_VISITS structural
+ * decides: invalid-program or ExecutionLimit at a local limit. No scalar component is deferred
+ * (docs/alg2/3-58-bytes.md). Every arm and every declaration is checked. Each call has its own allowance of MAX_CHECK_VISITS structural
  * type visits, whatever the meter has already counted. Host errors propagate. A non-Value object
  * whose prototype chain includes Value.prototype is a forged handle (TypeError).
  */
@@ -3154,11 +3171,13 @@ function compile(c: Compile, syntax: unknown, level: number): Node {
         at = OCCURRENCE_COMPONENTS.indexOf(selector);
         fieldTy = at === 0 ? REF : NUMBER;
         op = X_ADDRESS;
+      } else if (ty.k === BYTES.k && typeof selector === "string" && BYTES_COMPONENTS.includes(selector)) {
+        // docs/alg2/3-58-bytes.md, item 1: a scalar tag check, no structural visit. media gives the
+        // checked Text with no inferred node. octets gives List(Number): its two inferred type nodes
+        // are counted here. A Target or an Option is not Bytes, and contents is no selector.
+        result = selector === "media" ? node(X_MEDIA, TEXT, [of]) : constructed(c, OCTETS_TY, [of], X_OCTETS);
+        break;
       } else {
-        const components = ty.k < TARGET ? COMPONENTS[KINDS[ty.k]!] : undefined;
-        if (typeof selector === "string" && components !== undefined && components.includes(selector)) {
-          throw new Unimplemented(`the ${selector} component of ${KINDS[ty.k]} is not implemented`);
-        }
         throw new Invalid();
       }
       result = node(op, fieldTy, [of], at);
@@ -3585,13 +3604,15 @@ interface ProgramOccurrences {
   remaining: number;
   readonly nodeLimit: number;
   nodes: number;
+  /** The conversion octets left in this run or calculation (MAX_CONVERSION_OCTETS). */
+  octets: number;
 }
 
 /** Keep the shared step count private. No caller-supplied object is read while evaluating a node. */
 export function programEvaluator(meter: ExpressionWork, limit: number, nodeLimit: number) {
   if (!Number.isSafeInteger(limit) || limit < 0) throw new TypeError("invalid program occurrence limit");
   if (!Number.isSafeInteger(nodeLimit) || nodeLimit < 0) throw new TypeError("invalid program result node limit");
-  const budget: ProgramOccurrences = { limit, remaining: limit, nodeLimit, nodes: nodeLimit };
+  const budget: ProgramOccurrences = { limit, remaining: limit, nodeLimit, nodes: nodeLimit, octets: MAX_CONVERSION_OCTETS };
   return {
     get remaining() { return budget.remaining; },
     /** The result nodes left for expand, join and summarize in this run. */
@@ -3630,7 +3651,7 @@ export function calculationEvaluator(key: unknown, meter: ExpressionWork, limit:
   requireCalculationKey(key);
   if (!Number.isSafeInteger(limit) || limit < 0) throw new TypeError("invalid program occurrence limit");
   if (!Number.isSafeInteger(nodeLimit) || nodeLimit < 0) throw new TypeError("invalid program result node limit");
-  const budget: ProgramOccurrences = { limit, remaining: limit, nodeLimit, nodes: nodeLimit };
+  const budget: ProgramOccurrences = { limit, remaining: limit, nodeLimit, nodes: nodeLimit, octets: MAX_CONVERSION_OCTETS };
   return {
     get remaining() { return budget.remaining; },
     get nodes() { return budget.nodes; },
@@ -3689,10 +3710,13 @@ function sizeLimit(total: number, ceiling: number, program: ProgramOccurrences |
 interface ArithmeticBudget {
   readonly program?: ProgramOccurrences | undefined;
   units: number;
+  /** The conversion octets of this allowance outside a program. In a program the run's own count
+   * is used instead. */
+  octets: number;
 }
 
 function freshArithmetic(program?: ProgramOccurrences): ArithmeticBudget {
-  return { program, units: MAX_ARITHMETIC_UNITS };
+  return { program, units: MAX_ARITHMETIC_UNITS, octets: MAX_CONVERSION_OCTETS };
 }
 
 /** The remaining comparison components of one allowance. `sets` marks the allowance that Set
@@ -3718,7 +3742,10 @@ interface RunBudget extends ArithmeticBudget, Comparisons {
 }
 
 function freshBudget(program?: ProgramOccurrences, ceiling = MAX_NODES): RunBudget {
-  return { program, steps: MAX_OPERATION_STEPS, components: MAX_OPERATION_COMPONENTS, units: MAX_ARITHMETIC_UNITS, ceiling };
+  return {
+    program, steps: MAX_OPERATION_STEPS, components: MAX_OPERATION_COMPONENTS, units: MAX_ARITHMETIC_UNITS, ceiling,
+    octets: MAX_CONVERSION_OCTETS,
+  };
 }
 
 interface Env {
@@ -3750,6 +3777,29 @@ function wrapped(env: Env, n: Node, operand: number): number {
   return total;
 }
 
+/**
+ * The octets of one reached Bytes appearance as a new List (docs/alg2/3-58-bytes.md, item 2 and
+ * "Work and local limits"). After the operand, n + 3 is checked against MAX_NODES, then n is
+ * reserved from the conversion allowance in one step; either excess throws before any element is
+ * read or anything of size n is allocated, and charges nothing. Then one shared Number per octet in
+ * order, repeats and zeros kept, and n + 3 constructed nodes. No reduction, comparison or arithmetic.
+ * Storage: one new array of n references to the 256 shared immutable Numbers.
+ */
+function octetList(env: Env, n: Node, b: Byt): readonly P[] {
+  const contents = b.contents;
+  const count = contents.length;
+  const total = checkedSize(n.size + 1 + count);
+  const room = env.arithmetic.program ?? env.arithmetic;
+  if (count > room.octets) throw new ExecutionLimit(`a run exceeds ${MAX_CONVERSION_OCTETS} octets of conversion`);
+  room.octets -= count;
+  const out: P[] = [];
+  for (let i = 0; i < count; i += 1) out.push(OCTET_NUMBERS[contents[i]!]!);
+  ExpressionWork.constructed(env.xm, total);
+  const payload = Object.freeze(out);
+  payloadCounts.set(payload, total - n.size);
+  return payload;
+}
+
 function evaluate(env: Env, n: Node): P {
   const budget = env.budget;
   if (budget !== undefined) {
@@ -3778,6 +3828,11 @@ function evaluate(env: Env, n: Node): P {
       if (n.at === 0) return o.address;
       return Object.freeze({ n: o.position.z, d: 1n, wn: o.position.w, wd: 1 });
     }
+    case X_MEDIA:
+      // docs/alg2/3-58-bytes.md, item 2: the checked media itself, even with empty contents.
+      return (evaluate(env, n.kids[0]!) as Byt).media;
+    case X_OCTETS:
+      return octetList(env, n, evaluate(env, n.kids[0]!) as Byt);
     case X_RECORD: {
       // Count the new type and payload before the result exists. Each operand's count is
       // already known, so a repeated subtree is counted per appearance without a walk.
@@ -4367,8 +4422,8 @@ export function operationType(operation: CheckedOperation): ValueType {
  * infers Set({left R, value T}) for the first two and Set({left R, position Number, value T}) for
  * a List, checked against 128 levels and 65,536 type nodes even when no row will ever exist, R and
  * T counted on each appearance. A fault gives invalid-program with no plan.
- * Another instruction tag, an earlier-instruction operand or a deferred expression form throws
- * Unimplemented. Local limits throw ExecutionLimit. Host errors propagate.
+ * Another instruction tag or an earlier-instruction operand throws Unimplemented. No expression
+ * form is deferred (docs/alg2/3-58-bytes.md). Local limits throw ExecutionLimit. Host errors propagate.
  */
 export function checkOperation(
   item: unknown,
@@ -5993,8 +6048,8 @@ export function valuesType(values: CheckedValues): ValueType {
  * visits are shared across all expressions, and each comparison of an expression type with R
  * draws on the same visits. A binder ends with its own Some arm, so no binder reaches another
  * expression. A fault gives invalid-program with no plan. Another instruction tag throws
- * Unimplemented, as do deferred expression forms. Local limits throw ExecutionLimit. Host errors
- * propagate.
+ * Unimplemented. No expression form is deferred (docs/alg2/3-58-bytes.md). Local limits throw
+ * ExecutionLimit. Host errors propagate.
  */
 export function checkValues(
   item: unknown,
@@ -6384,8 +6439,8 @@ export function summaryType(summary: CheckedSummary): ValueType {
  * "desc"] pairs, is read (docs/alg2/3-50-ordered-choices.md). The names are then sorted with a stable merge sort of charged Text comparisons, at
  * most r⌈log2 r⌉, a repeat is found among r − 1 neighbours and "key" by binary search, so
  * O(r log(r + 1)) comparisons, never a hash of caller Text. A fault gives invalid-program with no
- * plan. Another instruction tag, an earlier-instruction operand or a deferred expression form
- * throws Unimplemented, at the first one read. Local limits throw ExecutionLimit.
+ * plan. Another instruction tag or an earlier-instruction operand throws Unimplemented, at the
+ * first one read. No expression form is deferred (docs/alg2/3-58-bytes.md). Local limits throw ExecutionLimit.
  * Host errors propagate.
  */
 export function checkSummary(
@@ -8441,8 +8496,8 @@ function ruleDisposition(b: Build, x: unknown): RuleDisposition {
  * first, as for checkExpression. Then one resolution pass reads the rule once per appearance into a
  * private snapshot: each test [E, disposition] left to right, E before its disposition, then the
  * fallback. It inspects every test, arm and predicate, checks shapes, levels and occurrence counts,
- * reads and checks each type supplied to `none`, and throws Unimplemented at a deferred expression
- * form or at an earlier-instruction operand of exists or correlate. It collects every explicit
+ * reads and checks each type supplied to `none`, and throws Unimplemented at an earlier-instruction
+ * operand of exists or correlate; no expression form is deferred (docs/alg2/3-58-bytes.md). It collects every explicit
  * endpoint selection: field(row, name) in a test or in the key E of an exists form, and
  * field(field(row, "pair"), name) inside any predicate and in the key E of a correlate form. The key
  * F of either form selects none. Those fields join source and target in the pair type of the whole
@@ -9179,6 +9234,7 @@ function ruleBudget(limits: unknown): RunBudget {
     components: lowered(l.components, MAX_OPERATION_COMPONENTS),
     units: lowered(l.units, MAX_ARITHMETIC_UNITS),
     ceiling: MAX_NODES,
+    octets: MAX_CONVERSION_OCTETS,
   };
 }
 
@@ -9975,8 +10031,10 @@ function ruleInspectionBudget(meter: unknown, limits: unknown): { readonly meter
   return { meter, limits: ruleBudget(limits) };
 }
 
-/** A fresh copy of a checked allowance for one preparation. */
-const freshRuleBudget = (b: RunBudget): RunBudget => ({ steps: b.steps, components: b.components, units: b.units, ceiling: b.ceiling });
+/** A fresh copy of a checked allowance for one preparation, with fresh conversion octets. */
+const freshRuleBudget = (b: RunBudget): RunBudget => ({
+  steps: b.steps, components: b.components, units: b.units, ceiling: b.ceiling, octets: MAX_CONVERSION_OCTETS,
+});
 
 function ruleTestRoot(v: RuleView, test: unknown, meter: ExpressionWork, limits: RunBudget): ItemInspection<"rule"> {
   const plan = v.plan;

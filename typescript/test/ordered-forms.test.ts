@@ -8,7 +8,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { checkProgram, programInstruction, resolveProgram } from "../src/program.ts";
-import { Unimplemented } from "../src/restricted.ts";
 import { refusal } from "./restrictions-helpers.ts";
 import { bs } from "./hand.ts";
 import { imp, iface, port } from "./calls-fixture.ts";
@@ -155,7 +154,7 @@ describe("the plan", () => {
     assert.deepEqual(programInstruction(r2.plan, 0).parameters, [2]);
   });
 
-  test("local stops: the list constructor in an order; the superseded sum and mean stops are faults now (3.51)", () => {
+  test("former local stops: the list constructor and a Bytes selection in an order; the superseded sum and mean stops are faults now (3.51)", () => {
     // Slice 3.51 (docs/alg2/3-51-program-means.md) runs sum and mean: a wrong arity or field is a fault.
     for (const tag of ["sum", "mean"]) {
       assert.equal(check(prefer({ board: boardWith(4, ar(tx(tag))) })), AT0, tag);
@@ -169,11 +168,15 @@ describe("the plan", () => {
     const prefixed = ar(tx("prefix"), fld("value"), fld("value"));
     assert.equal(check(prefer({ board: boardWith(0, FIRST(orderOf([prefixed, "asc"]))) })), "ok");
     assert.equal(check(prefer({ board: boardWith(0, FIRST(orderOf([ar(tx("prefix"), fld("value"), fld("mapping")), "asc"]))) })), AT0, "a Ref operand");
-    // Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Texts is a type fault; the valid Bytes
-    // selection keeps the local stop.
+    // Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Texts is a type fault.
     assert.equal(check(prefer({ board: boardWith(0, FIRST(orderOf([ar(tx("occurrence"), fld("value"), fld("value")), "asc"]))) })), AT0, "occurrence of Texts");
-    const deferred = ar(tx("field"), ar(tx("literal"), ar("03", ar(tx("text/plain"), bs("")))), tx("media"));
-    assert.throws(() => checkProgram(unhex(prefer({ board: boardWith(0, FIRST(orderOf([deferred, "asc"]))) }))), Unimplemented);
+    // Superseded by slice 3.58 (docs/alg2/3-58-bytes.md, item 4): the Bytes selection that kept the
+    // last local stop orders now, by Text or by List(Number); a wrong selector is a fault.
+    const bytesLit = ar(tx("literal"), ar("03", ar(tx("text/plain"), bs("00ff"))));
+    for (const selector of ["media", "octets"]) {
+      assert.equal(check(prefer({ board: boardWith(0, FIRST(orderOf([ar(tx("field"), bytesLit, tx(selector)), "asc"]))) })), "ok", selector);
+    }
+    assert.equal(check(prefer({ board: boardWith(0, FIRST(orderOf([ar(tx("field"), bytesLit, tx("contents")), "asc"]))) })), AT0, "contents");
     // A Text sum after a malformed first, and before it: the first fault in declaration order either way.
     assert.equal(check(prefer({ board: BOARD([["winner", ar(tx("first"))], ["s", ar(tx("sum"), V_)]]) })), AT0);
     assert.equal(check(prefer({ board: BOARD([["s", ar(tx("sum"), V_)], ["winner", ar(tx("first"))]]) })), AT0);

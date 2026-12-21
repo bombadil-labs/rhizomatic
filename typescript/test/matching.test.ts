@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
-import { Unimplemented, Work } from "../src/restricted.ts";
+import { Work } from "../src/restricted.ts";
 import {
   bindRule,
   BoundRule,
@@ -528,14 +528,20 @@ describe("checking a rule", () => {
       invalid(one(M([tag, lit(TRUE)])));
       invalid(one(M(ifThen(lit(TRUE), lit(TRUE), [tag, lit(TRUE)]))), [], "even in an unused arm");
     }
-    // Deferred ordinary forms stay Unimplemented in a test and in a predicate. Superseded by slice
-    // 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix resolves and checks now, so Bool
-    // operands are a type fault. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence resolves and checks too;
-    // the valid Bytes selection keeps the stop, at typing.
+    // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix resolves and
+    // checks now, so Bool operands are a type fault. Superseded by slice 3.57
+    // (docs/alg2/3-57-occurrences.md, item 3): occurrence resolves and checks too. Superseded by slice
+    // 3.58 (docs/alg2/3-58-bytes.md, item 4): the Bytes selections check in a predicate; a wrong
+    // selector or a Text against a List(Number) is a fault.
     invalid(one(M(eq(["prefix", lit(TRUE), lit(TRUE)], lit(TRUE)))));
     invalid(one(M(eq(["occurrence", lit(TRUE), lit(TRUE)], lit(TRUE)))));
-    const MEDIA = ["field", ["literal", make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })], "media"];
-    assert.throws(() => checkRule(one(M(eq(MEDIA, MEDIA))), []), Unimplemented);
+    const BYTES = ["literal", make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })];
+    const MEDIA = ["field", BYTES, "media"];
+    const OCTETS = ["field", BYTES, "octets"];
+    assert.ok(checkRule(one(M(eq(MEDIA, MEDIA))), []).ok);
+    assert.ok(checkRule(one(M(eq(OCTETS, OCTETS))), []).ok);
+    invalid(one(M(eq(MEDIA, OCTETS))));
+    invalid(one(M(eq(["field", BYTES, "contents"], MEDIA))));
     // Superseded deferral (docs/alg2/3-52-collection-items.md): the List constructor checks now, so
     // this two-item spelling is an arity fault and a typed empty List is valid in a predicate.
     invalid(one(M(eq(["list", []], ["list", []]))));

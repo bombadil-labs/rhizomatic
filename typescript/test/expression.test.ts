@@ -9,7 +9,6 @@
 import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
-import { Unimplemented } from "../src/file.ts";
 import {
   CheckedExpression,
   checkExpression,
@@ -396,15 +395,18 @@ describe("forms", () => {
     assert.deepEqual(shown(run(checked(field(rec(["0", lit(TRUE)]), "0"), undefined, []), undefined, [])), B(true));
   });
 
-  test("no access through Option or Target; Bytes components stay Unimplemented; External gives Text (3.56); Occurrence gives ref and position (3.57)", () => {
+  test("no access through Option or Target; Bytes gives media and octets (3.58); External gives Text (3.56); Occurrence gives ref and position (3.57)", () => {
     invalidProgram(field(lit(make(option(record(["a", bool])), some([["a", B(true)]]))), "a"), undefined, []);
     invalidProgram(field(lit(make(target, T("x"))), "value"), undefined, []);
     invalidProgram(field(lit(make(text, T("x"))), "value"), undefined, []);
     const media = make(bytes, { kind: "bytes", media: "text/plain", contents: new Uint8Array() });
-    assert.throws(() => check(field(lit(media), "media"), undefined, []), Unimplemented);
-    assert.throws(() => check(field(lit(media), "octets"), undefined, []), Unimplemented);
-    invalidProgram(field(lit(media), "contents"), undefined, []);
-    invalidProgram(field(lit(media), 0), undefined, []);
+    // Superseded stop (docs/alg2/3-58-bytes.md, item 4): media gives the Text and octets the empty
+    // List(Number) of empty contents; contents, positions and other spellings stay invalid.
+    assert.deepEqual(shown(run(checked(field(lit(media), "media"), undefined, []), undefined, [])), T("text/plain"));
+    const octets = checked(field(lit(media), "octets"), undefined, []);
+    assert.deepEqual(expressionType(octets), list(num));
+    assert.deepEqual(shown(run(octets, undefined, [])), []);
+    for (const bad of ["contents", "Media", "kind", "", 0, 1]) invalidProgram(field(lit(media), bad), undefined, [], String(bad));
     const ext = make({ kind: "external" }, { kind: "external", scheme: "s", locator: "l", version: "v" });
     // Superseded stop (docs/alg2/3-56-reference-prefixes.md, item 4): each exact selector now gives
     // its own Text component; other spellings stay invalid.
@@ -438,7 +440,7 @@ describe("forms", () => {
     invalidProgram(bin("eq", lit(TRUE), ["nope"]), undefined, [], "a bad last operand");
   });
 
-  test("malformed trees, unknown and correction-only tags, and the deferred Bytes selections", () => {
+  test("malformed trees, unknown and correction-only tags, and the formerly deferred Bytes selections", () => {
     invalidProgram([], undefined, []);
     invalidProgram("row", undefined, []);
     invalidProgram(["row", 1], ticketRow, []);
@@ -465,17 +467,20 @@ describe("forms", () => {
     const formed = checked(["occurrence", lit(make({ kind: "ref" }, { kind: "ref", address: new Uint8Array(32) })), lit(make(num, N(2)))], undefined, []);
     assert.deepEqual(expressionType(formed), option({ kind: "occurrence" }));
     const media = lit(make(bytes, { kind: "bytes", media: "text/plain", contents: new Uint8Array() }));
-    const deferred: unknown[][] = [field(media, "media"), field(media, "octets")];
     // Superseded stop (docs/alg2/3-56-reference-prefixes.md, item 4): "ab" starts with "a"; Bool
-    // operands are now a type fault. The remaining deferred form keeps the stops below.
+    // operands are now a type fault.
     assert.deepEqual(shown(run(checked(["prefix", lit(make(text, T("ab"))), lit(make(text, T("a")))], undefined, []), undefined, [])), B(true));
     invalidProgram(["prefix", lit(TRUE), lit(TRUE)], undefined, [], "prefix of Bool operands");
     // Slice 3.12 implements mul (docs/alg2/3-12-product.md) and slice 3.13 add, sub and div
     // (docs/alg2/3-13-sensors.md). A Bool operand is now a type fault for all four.
     for (const tag of ["mul", "add", "sub", "div"]) invalidProgram([tag, lit(TRUE), lit(TRUE)], undefined, [], `${tag} of Bool operands`);
-    for (const e of deferred) assert.throws(() => check(e, undefined, []), Unimplemented, String(e[0]));
-    assert.throws(() => check(not(bin("eq", field(media, "media"), lit(make(text, T("t"))))), undefined, []), Unimplemented, "nested");
+    // Superseded stop (docs/alg2/3-58-bytes.md, item 4): no scalar component stays deferred either.
+    // The nested selection now runs: "text/plain" is not "t". The first fault still decides, and a
+    // Bytes selection compared with Bool is a type fault after both operands check.
+    assert.deepEqual(shown(run(checked(not(bin("eq", field(media, "media"), lit(make(text, T("t"))))), undefined, []), undefined, [])), B(true), "nested");
     invalidProgram(bin("and", ["nope"], bin("eq", field(media, "media"), lit(make(text, T("t"))))), undefined, [], "the first fault decides");
+    invalidProgram(bin("eq", field(media, "octets"), lit(TRUE)), undefined, [], "List(Number) against Bool");
+    invalidProgram(bin("eq", field(media, "media"), field(media, "nope")), undefined, [], "a later bad selector");
   });
 
   test("shared subexpressions are legal; cycles are invalid-program", () => {

@@ -9,7 +9,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/assertion.ts";
-import { Unimplemented } from "../src/file.ts";
 import {
   checkExpression, checkOperation, ExpressionWork, expressionType, inspectItems, inspectValue, makeValue, runExpression, runOperation, Value,
   type ParameterDeclaration, type ValueInput, type ValueType,
@@ -91,21 +90,26 @@ describe("check: arity, T and the items array", () => {
     assert.deepEqual(expressionType(checked(S(bool, []))), set(bool));
     assert.equal(makeValue(set(bool), [B(true), B(true)]).ok, true, "a supplied input is canonicalized by makeValue");
   });
-  test("first fault in order: arity, then T, then items left to right; a deferred Bytes selection stops where it is reached", () => {
+  test("first fault in order: arity, then T, then items left to right; a Bytes selection is an ordinary item (3.58)", () => {
     // Superseded stop (docs/alg2/3-56-reference-prefixes.md, item 4): prefix is a checked Bool item
-    // now, a type fault in a List(Text). The remaining deferred form keeps the stop order below.
+    // now, a type fault in a List(Text).
     assert.ok(checkExpression(L(bool, [["prefix", text_("a"), text_("a")]]), undefined, []).ok);
     invalid(L(text, [["prefix", text_("a"), text_("a")]]), undefined, [], "a Bool item in List(Text)");
-    // Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Texts is a type fault; the valid Bytes
-    // selection, of type Text, keeps the stop order below.
+    // Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Texts is a type fault.
     invalid(L(text, [["occurrence", text_("a"), text_("a")]]), undefined, [], "occurrence of Texts");
-    const deferred = field(lit(make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })), "media");
-    assert.throws(() => checkExpression(L(text, [deferred]), undefined, []), Unimplemented);
-    invalid(L({ kind: "nope" } as never, [deferred]), undefined, [], "T before the items");
-    invalid(["list", text, [deferred], []], undefined, [], "arity before T and items");
-    invalid(L(text, [["nope"], deferred]), undefined, [], "an earlier item's fault");
-    assert.throws(() => checkExpression(L(text, [deferred, ["nope"]]), undefined, []), Unimplemented);
-    invalid(L(text, [lit(TRUE), deferred]), undefined, [], "an earlier item's type fault before a later deferred item");
+    // Superseded stop (docs/alg2/3-58-bytes.md, item 4): the Bytes selection, of type Text, is a
+    // checked item now. The order holds with a valid item in place of the stop: arity, then T, then
+    // each item left to right, so a later item's fault is reached and decides.
+    const bytes = lit(make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array([0]) }));
+    const media = field(bytes, "media");
+    assert.deepEqual(expressionType(checked(L(text, [media]))), list(text));
+    invalid(L({ kind: "nope" } as never, [media]), undefined, [], "T before the items");
+    invalid(["list", text, [media], []], undefined, [], "arity before T and items");
+    invalid(L(text, [["nope"], media]), undefined, [], "an earlier item's fault");
+    invalid(L(text, [media, ["nope"]]), undefined, [], "a later item's fault after a valid selection");
+    invalid(L(text, [lit(TRUE), media]), undefined, [], "an earlier item's type fault");
+    invalid(L(text, [field(bytes, "octets")]), undefined, [], "a List(Number) item in List(Text)");
+    assert.deepEqual(expressionType(checked(L(list(num), [field(bytes, "octets")]))), list(list(num)));
   });
   test("one occurrence for the constructor and one per item, none for T or the items array", () => {
     const m = new ExpressionWork();

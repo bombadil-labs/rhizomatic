@@ -12,7 +12,6 @@ import { ruleCorrelate, ruleCorrelateOperand, rulePair } from "../src/value.ts";
 import { table } from "./calls-fixture.ts";
 import { X, decl, opd } from "./policy-fixture.ts";
 import { refusal } from "./restrictions-helpers.ts";
-import { Unimplemented } from "../src/restricted.ts";
 import { bs } from "./hand.ts";
 import {
   ACCORD, ACCORD_FORM, ACCORD_PREDICATE, ACCORD_RULE, accord, accordRun, ar, hex, CORRELATE, correctOf, ECHO, ECHO_IMPORT, echoCall, EXTRACT_E, sha, SOME_F, tx, unhex,
@@ -90,13 +89,16 @@ describe("shapes, operands and nesting", () => {
     assert.equal(both(withTest(ACCORD_FORM({ predicate: ACCORD_FORM() }))), at(0));
     // Syntax rejects the nested form before opening its arguments. Superseded by slice 3.57
     // (docs/alg2/3-57-occurrences.md, item 3): no expression tag stops in the syntax pass, and
-    // occurrence of two Texts is a type fault. The valid Bytes selection stops only at typing, which
-    // never opens a nested correlate either, so this control now holds in both passes.
+    // occurrence of two Texts is a type fault. Superseded by slice 3.58 (docs/alg2/3-58-bytes.md,
+    // item 4): the Bytes selection checks, so the same predicate alone is valid and only the nesting
+    // decides; a later bad selector in it is the fault.
     const occurred = X.bin("occurrence", X.literal("02", tx("a")), X.literal("02", tx("b")));
-    const deferred = X.bin("eq", X.field(X.literal("03", ar(tx("text/plain"), bs(""))), "media"), X.literal("02", tx("a")));
+    const bytesLit = X.literal("03", ar(tx("text/plain"), bs("")));
+    const selected = X.bin("eq", X.field(bytesLit, "media"), X.literal("02", tx("a")));
     assert.equal(both(withTest(ACCORD_FORM({ predicate: ACCORD_FORM({ predicate: occurred }) }))), at(0));
-    assert.equal(both(withTest(ACCORD_FORM({ predicate: ACCORD_FORM({ predicate: deferred }) }))), at(0));
-    assert.throws(() => checkProgram(unhex(withTest(ACCORD_FORM({ predicate: deferred })))), Unimplemented);
+    assert.equal(both(withTest(ACCORD_FORM({ predicate: ACCORD_FORM({ predicate: selected }) }))), at(0));
+    assert.equal(both(withTest(ACCORD_FORM({ predicate: selected }))), "ok");
+    assert.equal(both(withTest(ACCORD_FORM({ predicate: X.bin("eq", X.field(bytesLit, "media"), X.field(bytesLit, "contents")) }))), at(0));
     // Nested inside E or F: invalid too.
     assert.equal(both(withTest(ACCORD_FORM({ E: ar(tx("if"), ACCORD_FORM(), EXTRACT_E, EXTRACT_E) }))), at(0));
     assert.equal(both(withTest(ACCORD_FORM({ F: ar(tx("if"), NESTED, SOME_F, SOME_F) }))), at(0));
