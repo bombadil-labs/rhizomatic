@@ -71,9 +71,11 @@
 // or partial result; the meter still shows the work and decisions so far. No prefix is streamed and
 // the record never changes. A local ceiling throws ExecutionLimit with the earlier charges intact.
 //
-// Trust boundary. Retained storage is read through accessors that check a key only
-// ./internal/export.ts holds, on direct imports of those modules too, and none of it is handed out:
-// the policy receives strings and numbers, and the file is a new buffer. Each call has its own
+// Trust boundary. Run only trusted sender code, including the policy, in this JavaScript realm.
+// Code that replaces built-ins can intercept borrowed bytes and corrupt the record.
+// Only ./internal/export.ts holds the key to the retained storage accessors. Direct imports
+// require the same key. The returned file owns its bytes. Each policy call receives just
+// strings and numbers. Each export has its own
 // allowances and state, so a policy may call exportReplay again, with the same record and meter.
 //
 // Work and storage. Ceilings: 65,536 selection appearances, each checked before it is admitted, and

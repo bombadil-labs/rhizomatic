@@ -19,9 +19,9 @@ import { basisBorrowed } from "../src/internal/basis.ts";
 import { replayItemBorrowed } from "../src/internal/replay.ts";
 import { coverageBodies, responseBodies } from "../src/internal/decisions.ts";
 import { EXAMPLES, exportAll, FILE, oneInputs, POSITIONS, succeed, withdrawLab, type Example } from "./export-fixture.ts";
-import { ar, author, bodyHex, bs, clean, hex, J, K, lab as labQ, pointer, POINTER_T, REF_KEY_T, refKey, response, row, sha, tg, unhex } from "./hand.ts";
-import { retain } from "./retain-fixture.ts";
-import { rInputs } from "./retain-cases.ts";
+import { ar, author, bodyHex, bs, clean, hex, J, K, lab as labQ, pointer, POINTER_T, REF_KEY_T, refKey, response, row, sha, tg, tx, unhex } from "./hand.ts";
+import { retain, valueOf } from "./retain-fixture.ts";
+import { p1, rInputs } from "./retain-cases.ts";
 import { R_PROGRAM } from "./produce-fixture.ts";
 import { column, pinOf, store, stipulated, type Call } from "./policy-fixture.ts";
 import { declared } from "./threshold-fixture.ts";
@@ -200,6 +200,22 @@ describe("evidence 4: reentry from the policy with the same record and meter", (
   };
   const sum = (a: Record<string, number>, b: Record<string, number>) => Object.fromEntries(Object.keys(a).map((k) => [k, a[k]! + b[k]!]));
 
+  test("a different nested record cannot replace the outer member list", () => {
+    const m = new ExportWork();
+    const outer = exportReplay(RECORDS.withdraw, (d) => {
+      if (d.position === 7) {
+        const inner = exportReplay(RECORDS.filter, () => true, m);
+        assert.ok(inner.ok);
+        assert.equal(hex(inner.bytes), EXACT.filter);
+      }
+      return true;
+    }, m);
+    assert.ok(outer.ok);
+    assert.equal(hex(outer.bytes), EXACT.withdraw);
+    assert.deepEqual(outer.positions, POSITIONS.withdraw);
+    assert.equal(m.decisions, 54 + 5);
+  });
+
   for (const [label, inner] of [["to success", () => true], ["to a denial", (d: MemberDisclosure) => d.position < 30]] as const) {
     test(`re-enter ${label}: the outer success exact, both outputs and all counters equal to isolated calls`, () => {
       const outerAlone = isolated(() => true);
@@ -224,6 +240,33 @@ describe("evidence 4: reentry from the policy with the same record and meter", (
       }
       assert.equal(hex(r.bytes), EXACT.withdraw);
       assert.deepEqual(r.positions, POSITIONS.withdraw);
+    });
+  }
+});
+
+describe("evidence 4: byte accounting on the source-free filter", () => {
+  test("charge through the first unequal octet in sorting and merging", () => {
+    // Files §6 gives ranks 0,2,3,4,1. The three merge rounds compare (0,2) and
+    // (3,4), then (0,3) and (2,3), then (0,1) and (2,1). Add four neighbours.
+    // Only P and evaluation share a first octet (88 72 and 88 75). They meet twice.
+    const m = new ExportWork();
+    assert.ok(exportReplay(RECORDS.filter, () => true, m).ok);
+    assert.deepEqual([m.comparisons, m.compared], [10, 12]);
+  });
+
+  // Replay §1 has a 76-octet evaluation. One field ["p", Text] adds four octets
+  // to the empty record type, then its payload adds the Text head and ASCII bytes.
+  // The member follows 29 framing octets, Replay (2 + 98) and P (2 + 110).
+  for (const [length, header] of [[255, "58ff"], [256, "590100"], [65_535, "59ffff"], [65_536, "5a00010000"]] as const) {
+    test(`a ${length}-octet evaluation uses the shortest file header`, () => {
+      const pad = length - 76 - 4 - (length <= 256 ? 2 : 3);
+      const context = () => valueOf(pair(ar("0e", ar(ar(tx("p"), "02"))), ar(tx("x".repeat(pad)))));
+      const { record } = succeed({ ...p1(), context });
+      const { r, asked } = exportAll(record);
+      assert.ok(r.ok);
+      assert.equal(asked[2]!.octets, length);
+      assert.equal(hex(r.bytes.subarray(241, 241 + header.length / 2)), header);
+      assert.equal(r.bytes.length, 539 - 78 + header.length / 2 + length);
     });
   }
 });

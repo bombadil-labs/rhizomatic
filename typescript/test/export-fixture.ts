@@ -32,9 +32,8 @@ import { readFileSync } from "node:fs";
 import { decodeValue } from "../src/value.ts";
 import { exportReplay, ExportWork, type DisclosurePolicy, type ExportLimits, type MemberDisclosure } from "../src/export.ts";
 import type { ReplayRecord } from "../src/retain.ts";
-import { fresh } from "./computed-fixture.ts";
 import { bindOf, labOf, questionsOf, tableOf, type Component, type Lab } from "./handoff-fixture.ts";
-import { bs, hd, hex, sha, unhex } from "./hand.ts";
+import { ar, bs, hd, hex, K, sha, tx, unhex } from "./hand.ts";
 import { ONE_PUB } from "./invocation-fixture.ts";
 import { JONE, ONE, PIN, POLICY } from "./publication-fixture.ts";
 import { R_PROGRAM } from "./produce-fixture.ts";
@@ -151,7 +150,11 @@ export function hops(x: Example): string[] {
     const x = questions.get(k)!;
     const [name, q, observation] = pins[i]!;
     if (name !== x.component || q !== x.q) throw new Error(`T's table row ${i} is not question ${k}`);
-    out.push(observation, sha(fresh(x.q, x.resp).z), ...SIX[i]![2].map((p) => BY_POSITION[p]!));
+    // Derive the receipt separately from the store builder (06 §2 and 02 §1).
+    const commitment = ar(q, "01", bs(sha(x.resp)));
+    const pointer = ar(tx("rhizomatic.coverage"), ar("03", tx("application/cbor"), bs(commitment)), "f6");
+    const receipt = ar(tx("rhizomatic.assertion"), "02", tx("preview.1"), bs(K), "f6", "f6", "f6", ar(pointer));
+    out.push(observation, sha(receipt), ...SIX[i]![2].map((p) => BY_POSITION[p]!));
   });
   return out;
 }
