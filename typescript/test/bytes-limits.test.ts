@@ -566,6 +566,14 @@ describe("a supplied rule budget: a → f then b → f with 16 tests; the second
     assert.ok(b.ok);
     return b.rule;
   };
+  test("each rule test inspection gets fresh conversion room on a reused meter", () => {
+    const judged = startEndpointRule(bound(32_768)).judge(pairOf(B), GROUP_B, new RuleWork());
+    const m = new ExpressionWork();
+    // Test 15 takes the last parameter on b. After 32 selections a shared allowance would be empty.
+    for (let i = 0; i < 33; i++) assert.equal(judgmentTestItems(judged, 15, m, RULE_LIMITS).count, 0);
+    // if, eq, field, row, literal, lt, literal, field, param. Each List costs 32,768 + 3 nodes.
+    assert.deepEqual([m.executed, m.constructedNodes], [33 * 9, 33 * 32_771]);
+  });
   test("32,768 fits on the second pair with exactly 1,048,576 converted; 32,769 stops even with a new meter; the second pair alone fits", () => {
     for (const [last, stops] of [[32_768, false], [32_769, true]] as const) {
       const session = startEndpointRule(bound(last));

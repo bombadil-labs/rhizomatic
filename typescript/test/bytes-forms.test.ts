@@ -287,6 +287,23 @@ describe("octets as a call argument; a sparse caller; demand on a skipped arm an
       }
     }
   });
+  for (const path of ["execution", "calculation"]) {
+    test(`each call argument inspection gets fresh conversion room on ${path}`, () => {
+      const prog = PARENT();
+      const p = runParent(prog, [R1], "ff".repeat(32_768));
+      assert.ok(p.r.outcome.ok, refusal(p.r.outcome));
+      const run = p.r.outcome.run;
+      const calc = calculated(itemsOf(p).basis, graphOf(prog, [CHILD]));
+      // 32 selections consume exactly 1,048,576 octets. The 33rd must still run on the same meter.
+      const m = new ExpressionWork();
+      for (let i = 0; i < 33; i++) {
+        const inspection = path === "execution" ? runArgumentItems(run, 0, 0, 1, m) : calculationArgumentItems(calc, 0, 0, 1, m);
+        assert.equal(inspection?.count, 0);
+      }
+      // Each preparation evaluates field and param and builds a List of 32,768 + 3 nodes.
+      assert.deepEqual([m.executed, m.constructedNodes], [33 * 2, 33 * 32_771]);
+    });
+  }
   test("b needed only on a skipped arm, or with no rows, stays demanded and in the Basis", () => {
     const skipped = PARENT(X.if(X.literal("00", "f4"), OCTETS_B, EMPTY_LIST));
     assert.equal(both(skipped, [CHILD]), "ok");
