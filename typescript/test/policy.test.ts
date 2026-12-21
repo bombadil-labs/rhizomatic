@@ -721,7 +721,7 @@ describe("program bytes §5: refusals and order", () => {
     // Obsolete deferral (3.39): the keys of f's rows have the exact schema {ref Ref}.
     assert.equal(check(computed), "ok");
   });
-  test("other local stops: a batch slot, a second slot, probe and union; a later read, values (3.40) and a scalar component (3.58) now check", () => {
+  test("other local stops: a batch slot, a second slot, probe and walk; a later read, values (3.40), a scalar component (3.58) and union (3.59) now check", () => {
     const withSlots = (slots: string[]) => program({ params: P_PARAMS, slots, instructions: [decl.ins("f", I_.where(opd("r"), OK_FIELD))], outputs: [decl.out("keep", OK_T, opd("f", "rows"))] });
     assert.throws(() => checkProgram(unhex(withSlots([decl.slot("s", "batch")]))), Unimplemented);
     // Obsolete deferral (3.42): a second indexed slot.
@@ -736,9 +736,11 @@ describe("program bytes §5: refusals and order", () => {
     assert.equal(check(later), "ok");
     assert.throws(() => checkProgram(unhex(program({ params: [decl.param("q", "relation", I_T)], slots: [decl.slot("s")],
       instructions: [decl.ins("h", ar(tx("probe"), tx("s"), tx("body"), opd("q")))], outputs: [decl.out("o", I_T, opd("q"))] }))), Unimplemented);
-    // Obsolete deferral (3.39): values; union remains a deferred control.
+    // Obsolete deferral (3.39): values. Superseded stop (docs/alg2/3-59-union.md): union checks, and
+    // walk remains a deferred control.
     assert.equal(check(onR(ar(tx("values"), OK_R, "80"))), "ok");
-    assert.throws(() => checkProgram(unhex(onR(ar(tx("union"), opd("r"), opd("r"))))), Unimplemented);
+    assert.equal(check(onR(ar(tx("union"), opd("r"), opd("r")))), "ok");
+    assert.throws(() => checkProgram(unhex(onR(ar(tx("walk"), opd("r"), opd("r"))))), Unimplemented);
     // Superseded stop (docs/alg2/3-58-bytes.md, item 4): the scalar component of a row field checks.
     const bytesRow = ar("0d", rec(["b", "03"]));
     assert.equal(check(program({ params: [decl.param("r", "relation", bytesRow)],
@@ -755,15 +757,20 @@ describe("program bytes §5: refusals and order", () => {
       `invalid-program ${site("parameters", 0)}`);
     assert.equal(check(program({ params: P_PARAMS, instructions: [decl.ins("f", bad), decl.ins("g", bad)], outputs: [decl.out("o", OK_T, opd("r"))] })),
       `invalid-program ${site("instructions", 0)}`);
+    // Superseded stop (docs/alg2/3-59-union.md): walk is the deferred control now; union checks, so
+    // a later fault decides after it.
+    const walk = ar(tx("walk"), opd("r"), opd("r"));
     const union = ar(tx("union"), opd("r"), opd("r"));
-    assert.equal(check(program({ params: P_PARAMS, instructions: [decl.ins("f", bad), decl.ins("g", union)], outputs: [decl.out("o", OK_T, opd("r"))] })),
+    assert.equal(check(program({ params: P_PARAMS, instructions: [decl.ins("f", bad), decl.ins("g", walk)], outputs: [decl.out("o", OK_T, opd("r"))] })),
       `invalid-program ${site("instructions", 0)}`);
-    assert.throws(() => checkProgram(unhex(program({ params: P_PARAMS, instructions: [decl.ins("f", union), decl.ins("g", bad)], outputs: [decl.out("o", OK_T, opd("r"))] }))), Unimplemented);
+    assert.throws(() => checkProgram(unhex(program({ params: P_PARAMS, instructions: [decl.ins("f", walk), decl.ins("g", bad)], outputs: [decl.out("o", OK_T, opd("r"))] }))), Unimplemented);
+    assert.equal(check(program({ params: P_PARAMS, instructions: [decl.ins("f", union), decl.ins("g", bad)], outputs: [decl.out("o", OK_T, opd("r"))] })),
+      `invalid-program ${site("instructions", 1)}`);
     // Obsolete deferral (3.39): values now checks, so the later fault decides.
     assert.equal(check(program({ params: P_PARAMS, instructions: [decl.ins("f", ar(tx("values"), OK_R, "80")), decl.ins("g", bad)], outputs: [decl.out("o", OK_T, opd("r"))] })),
       `invalid-program ${site("instructions", 1)}`);
     // An empty output section is a root fault even before a deferred instruction.
-    assert.equal(check(program({ params: P_PARAMS, instructions: [decl.ins("f", union)], outputs: [] })), `invalid-program ${ROOT}`);
+    assert.equal(check(program({ params: P_PARAMS, instructions: [decl.ins("f", walk)], outputs: [] })), `invalid-program ${ROOT}`);
   });
 });
 
@@ -1196,8 +1203,11 @@ describe("work of one check", () => {
     const meter = new ProgramWork();
     checkProgram(unhex(PROGRAM_P + "f6"), meter);
     checkProgram(unhex(onR(ar(tx("WHERE"), opd("r"), OK_FIELD))), meter);
-    assert.throws(() => checkProgram(unhex(onR(ar(tx("union"), opd("r"), opd("r")))), meter), Unimplemented);
+    assert.throws(() => checkProgram(unhex(onR(ar(tx("walk"), opd("r"), opd("r")))), meter), Unimplemented);
     assert.deepEqual([meter.checks, meter.accepted, meter.checkRefusals], [3, 0, 2]);
+    // Superseded stop (docs/alg2/3-59-union.md): a union is accepted now.
+    checkProgram(unhex(onR(ar(tx("union"), opd("r"), opd("r")))), meter);
+    assert.deepEqual([meter.checks, meter.accepted, meter.checkRefusals], [4, 1, 2]);
   });
 });
 

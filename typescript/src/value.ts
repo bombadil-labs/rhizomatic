@@ -4237,13 +4237,34 @@ function elapsed(env: Env, x: Int, y: Int): Num {
 // position or explicit miss of every result row, and for expand what the expression returned for
 // each input row, its range of result rows and the input and list position of every result row.
 // Positions are zero-based in the retained ordered sets.
+//
+// Slice 3.59 (docs/alg2/3-59-union.md) adds `["union", [A], [B]]` to the same interface: arity three,
+// A then B as relation operands, then exact equality of the two row types by a full structural walk
+// under the check's visit allowance, names included, even when one declaration fills both roles. It
+// keeps A's Set type and has no expression, so it reads no value parameter and checks or executes no
+// occurrence. The run merges the two checked inputs in chapter 01 order: one whole-row comparison
+// of the two current rows, the earlier emitted, both advanced on equality, then the remaining tail
+// with no comparison; at most max(0, m + n − 1) comparisons under the run's component allowance.
+// Each distinct row is sized as it is admitted, tail included, against the union's own 65,536
+// nodes (type, Set payload and each emitted row's full payload), before the next comparison; a stop
+// throws ExecutionLimit with no partial run. Rows are shared, never copied or re-encoded. The run
+// keeps both bound inputs (input, rightInput, inputRow, rightRow) and, per result position, its left
+// and right input position or none: m + n links in two arrays of the result's length.
+// OperationRun.unionSources reads one position's two links in constant work; links() gives every
+// position under the bulk convention. A union has no expression root, so every item inspection and
+// every key, group, pair, attachment or expansion accessor refuses it with TypeError. In a program
+// it shares the operand rules of join (docs/alg2/3-7-join.md): both operands charged before the
+// merge, one operand in both roles bound once.
 
 /** Executed expression occurrences across all rows of one operation run, inclusive. */
 export { MAX_OPERATION_STEPS };
 /** Value components visited in comparisons across one operation run, inclusive. */
 export { MAX_OPERATION_COMPONENTS };
 
-export type OperationKind = "where" | "project" | "match" | "join" | "attach" | "expand";
+export type OperationKind = "where" | "project" | "match" | "join" | "attach" | "expand" | "union";
+/** One immediate contributor of a union row: the operand role and the zero-based position in that
+ * role's own bound input (docs/alg2/3-59-union.md, "Follow each role"). */
+export type UnionSource = [role: "left" | "right", position: number];
 /** What one expand opens: the constructor of the type its expression returns. */
 export type ExpansionKind = "option" | "set" | "list";
 /** Keep a left row with at least one matching right row, or with none. */
@@ -4275,6 +4296,9 @@ export type RunOperationResult =
  * produced, empty for None or an empty collection, and `sources[j]` holds the input position of
  * result position j and its zero-based position in that input's list, or null when the
  * expression returned an Option or a Set. Read each selection with `OperationRun.selection`.
+ * For union, `sources[j]` lists the immediate contributors of result position j, left before
+ * right: one entry for a row of one side, two for a row both sides supplied, even when one
+ * operand fills both roles. m + n entries in all.
  */
 export type OperationLinks =
   | { readonly kind: "where"; readonly decisions: boolean[]; readonly kept: number[] }
@@ -4301,7 +4325,8 @@ export type OperationLinks =
     readonly opens: ExpansionKind;
     readonly ranges: [start: number, end: number][];
     readonly sources: [input: number, position: number | null][];
-  };
+  }
+  | { readonly kind: "union"; readonly sources: UnionSource[][] };
 
 /** The retained key index and requests for match, join or attach. Pair links are counted
  * separately. */
@@ -4319,7 +4344,6 @@ export interface MatchStorage {
 /** Other instruction tags of 11 §3. Their checks are outside this interface. */
 const OTHER_INSTRUCTIONS = [
   "values",
-  "union",
   "summarize",
   "walk",
   "read",
@@ -4330,7 +4354,7 @@ const OTHER_INSTRUCTIONS = [
 ] as const;
 
 /** Every instruction tag of 11 §3, including those handled by a separate checker. */
-const INSTRUCTIONS: readonly string[] = ["where", "project", "match", "join", "attach", "expand", ...OTHER_INSTRUCTIONS];
+const INSTRUCTIONS: readonly string[] = ["where", "project", "match", "join", "attach", "expand", "union", ...OTHER_INSTRUCTIONS];
 
 const checkedOperation = Symbol("checked operation");
 /** The right side of a match, join or attach: the mode of a match, the relation operand and its
@@ -4348,16 +4372,23 @@ interface Op {
   readonly at: number;
   readonly input: Ty;
   /** The where predicate, the project row, the left key of a match, join or attach, or the
-   * expression whose Option, Set or List an expand opens. */
-  readonly root: Node;
+   * expression whose Option, Set or List an expand opens. A union has none. */
+  readonly root: Node | null;
   readonly decls: Declarations;
   readonly result: Ty;
   readonly right: Right | undefined;
+  /** A union's right operand: its declaration position and Set type. It has no expression. */
+  readonly second: { readonly at: number; readonly input: Ty } | undefined;
+}
+/** The expression of an operation kind that has one. */
+function rootOf(op: Op): Node {
+  if (op.root === null) throw new Error("a union has no expression");
+  return op.root;
 }
 let makeOperation: (op: Op) => CheckedOperation;
 let openOperation: (value: unknown) => Op;
 
-/** One checked where, project, match, join, attach or expand operation with its declarations.
+/** One checked where, project, match, join, attach, expand or union operation with its declarations.
  * Immutable. */
 export class CheckedOperation {
   readonly #op: Op;
@@ -4378,9 +4409,9 @@ export class CheckedOperation {
   get kind(): OperationKind { return this.#op.kind; }
   /** The relation parameter the operation reads: the left operand of a match, join or attach. */
   get operand(): string { return this.#op.decls.names[this.#op.at]!; }
-  /** The right relation parameter of a match, join or attach. It can be the left one. */
+  /** The right relation parameter of a match, join, attach or union. It can be the left one. */
   get rightOperand(): string | undefined {
-    const right = this.#op.right;
+    const right = this.#op.right ?? this.#op.second;
     return right === undefined ? undefined : this.#op.decls.names[right.at]!;
   }
   get mode(): MatchMode | undefined { return this.#op.right?.mode; }
@@ -4390,11 +4421,11 @@ export class CheckedOperation {
 
 function opens(op: Op): ExpansionKind | undefined {
   if (op.kind !== "expand") return undefined;
-  const k = op.root.ty.k;
+  const k = rootOf(op).ty.k;
   return k === OPTION ? "option" : k === SET ? "set" : "list";
 }
 
-/** A fresh copy of the inferred result type: the input Set type for where and match, Set(S) for
+/** A fresh copy of the inferred result type: the input Set type for where, match and union, Set(S) for
  * project, Set({left R, right S}) for join, Set({left R, right Option(S)}) for attach, and for
  * expand Set({left R, value T}) or, for a List, Set({left R, position Number, value T}). */
 export function operationType(operation: CheckedOperation): ValueType {
@@ -4421,7 +4452,9 @@ export function operationType(operation: CheckedOperation): ValueType {
  * expansion") checks E once with current row R of A and requires Option(T), Set(T) or List(T). It
  * infers Set({left R, value T}) for the first two and Set({left R, position Number, value T}) for
  * a List, checked against 128 levels and 65,536 type nodes even when no row will ever exist, R and
- * T counted on each appearance. A fault gives invalid-program with no plan.
+ * T counted on each appearance. `["union", [A], [B]]` (docs/alg2/3-59-union.md) checks arity
+ * three, A then B, then exact row type equality by a full structural walk, and keeps A's Set type.
+ * A fault gives invalid-program with no plan.
  * Another instruction tag or an earlier-instruction operand throws Unimplemented. No expression
  * form is deferred (docs/alg2/3-58-bytes.md). Local limits throw ExecutionLimit. Host errors propagate.
  */
@@ -4595,7 +4628,7 @@ export function readTypeItem(bytes: Uint8Array, meter: ValueWork): ValueType | n
 export function operationParameters(operation: CheckedOperation, meter: ExpressionWork): string[] {
   const op = openOperation(operation);
   const seen = new Uint8Array(op.decls.names.length);
-  const stack: Node[] = [op.root];
+  const stack: Node[] = op.root === null ? [] : [op.root];
   if (op.right !== undefined) stack.push(op.right.root);
   while (stack.length > 0) {
     const n = stack.pop()!;
@@ -4687,6 +4720,7 @@ function checkOperationIn(
     const length: number = item.length;
     if (!Number.isSafeInteger(length) || length < 1) throw new Invalid();
     const tag: unknown = item[0];
+    if (tag === "union") return { ok: true, operation: checkUnion(b, meter, decls, item) };
     if (tag !== "where" && tag !== "project" && tag !== "match" && tag !== "join" && tag !== "attach" && tag !== "expand") {
       if (tag === "values") throw new Unimplemented("checkOperation does not take values: use checkValues");
       if (tag === "summarize") throw new Unimplemented("checkOperation does not take summarize: use checkSummary");
@@ -4740,10 +4774,69 @@ function checkOperationIn(
     }
     if (typeLevels(result) > MAX_TYPE_LEVELS) throw new ExecutionLimit(`a result type exceeds ${MAX_TYPE_LEVELS} levels`);
     if (typeNodes(result) > MAX_NODES) throw new ExecutionLimit(`a result type exceeds ${MAX_NODES} expanded nodes`);
-    return { ok: true, operation: makeOperation(Object.freeze({ kind: tag, at, input, root, decls, result, right })) };
+    return { ok: true, operation: makeOperation(Object.freeze({ kind: tag, at, input, root, decls, result, right, second: undefined })) };
   } catch (error) {
     if (error instanceof Invalid) return { ok: false, reason: "invalid-program" };
     throw error;
+  }
+}
+
+/**
+ * `["union", [A], [B]]` (docs/alg2/3-59-union.md, "Combine two relations"), after the declarations:
+ * exact arity three, A then B resolved as relation operands, then exact equality of the two row
+ * types under one allowance of MAX_CHECK_VISITS structural visits. The walk compares the full
+ * structure, names included, even when both operands share one declaration or one checked tree. The
+ * result keeps A's Set type. No expression, key, binder or mode exists, so a union checks no
+ * occurrence and reads no value parameter.
+ */
+function checkUnion(b: Build, xm: ExpressionWork, decls: Declarations, item: unknown[]): CheckedOperation {
+  if (item.length !== 3) throw new Invalid();
+  const at = relationOperand(b, xm, decls, item[1]);
+  const secondAt = relationOperand(b, xm, decls, item[2]);
+  const input = decls.types[at]!;
+  const other = decls.types[secondAt]!;
+  const visits: Visits = { left: MAX_CHECK_VISITS };
+  if (!walkEqual(b.m, (input as { of: Ty }).of, (other as { of: Ty }).of, visits)) throw new Invalid();
+  return makeOperation(Object.freeze({
+    kind: "union", at, input, root: null, decls, result: input, right: undefined,
+    second: Object.freeze({ at: secondAt, input: other }),
+  }));
+}
+
+/**
+ * Exact type equality without the identity shortcut of typeEqual: every node of the shorter
+ * common structure is visited and charged as one type check, names compared, even when a and b
+ * are one tree. Under a check's allowance, stop before the visit that would exceed it.
+ */
+function walkEqual(m: ValueWork, a: Ty, b: Ty, visits: Visits): boolean {
+  if (visits.left === 0) throw new ExecutionLimit(`a check exceeds ${MAX_CHECK_VISITS} type-node visits`);
+  visits.left--;
+  ValueWork.typeCheck(m);
+  if (a.k !== b.k) return false;
+  switch (a.k) {
+    case OPTION:
+    case LIST:
+    case SET:
+      return walkEqual(m, (a as { of: Ty }).of, (b as { of: Ty }).of, visits);
+    case RECORD: {
+      const x = a as Extract<Ty, { k: typeof RECORD }>;
+      const y = b as Extract<Ty, { k: typeof RECORD }>;
+      if (x.names.length !== y.names.length) return false;
+      for (let i = 0; i < x.names.length; i += 1) {
+        if (compareText(m, x.names[i]!, y.names[i]!) !== 0) return false;
+        if (!walkEqual(m, x.types[i]!, y.types[i]!, visits)) return false;
+      }
+      return true;
+    }
+    case TUPLE: {
+      const x = (a as { types: readonly Ty[] }).types;
+      const y = (b as { types: readonly Ty[] }).types;
+      if (x.length !== y.length) return false;
+      for (let i = 0; i < x.length; i += 1) if (!walkEqual(m, x[i]!, y[i]!, visits)) return false;
+      return true;
+    }
+    default:
+      return true; // equal scalar or Target codes
   }
 }
 
@@ -4797,7 +4890,7 @@ interface Ran {
   /** project: the ascending input positions behind each result position. */
   readonly contributors: readonly (readonly number[])[];
   readonly resultNodes: number;
-  /** match, join and attach: the right input rows. */
+  /** match, join, attach and union: the right input rows. */
   readonly right: readonly P[];
   /** match, join and attach: the key of each left position. */
   readonly leftKeys: readonly P[];
@@ -4820,6 +4913,10 @@ interface Ran {
   readonly bounds: readonly number[];
   /** expand: the input position of each result position. */
   readonly origins: readonly number[];
+  /** union: the left and right input position behind each result position, or -1 for a side
+   * that did not supply it. */
+  readonly fromLeft: readonly number[];
+  readonly fromRight: readonly number[];
 }
 
 /** One successful run: the checked operation, its bound inputs, its result and its row links. */
@@ -4845,15 +4942,15 @@ export class OperationRun {
   get mode(): MatchMode | undefined { return this.#ran.op.right?.mode; }
   /** The checked result Set, usable unchanged as a relation argument of another run. */
   get result(): Value { return this.#ran.result; }
-  /** The bound relation operand: the left operand of a match, join or attach. */
+  /** The bound relation operand: the left operand of a match, join, attach or union. */
   get input(): Value { return this.#ran.values[this.#ran.op.at]!; }
-  /** The bound right operand of a match, join or attach. On a self operation it is the left operand. */
+  /** The bound right operand of a match, join, attach or union. On a self operation it is the left operand. */
   get rightInput(): Value | undefined {
-    const right = this.#ran.op.right;
+    const right = this.#ran.op.right ?? this.#ran.op.second;
     return right === undefined ? undefined : this.#ran.values[right.at]!;
   }
   get inputSize(): number { return this.#ran.input.length; }
-  /** Rows of the right operand of a match, join or attach, and zero otherwise. */
+  /** Rows of the right operand of a match, join, attach or union, and zero otherwise. */
   get rightSize(): number { return this.#ran.right.length; }
   get resultSize(): number { return this.#ran.output.length; }
   /** Expanded type and payload nodes of the result Set, each distinct row's contents per appearance. */
@@ -4868,10 +4965,12 @@ export class OperationRun {
     const { op, input } = this.#ran;
     return construct((op.input as { of: Ty }).of, at(input, position));
   }
-  /** The right row of a match, join or attach at a zero-based position of the bound right operand. */
+  /** The right row of a match, join, attach or union at a zero-based position of the bound right operand. */
   rightRow(position: number): Value {
-    const r = this.#matched();
-    return construct((r.op.right!.input as { of: Ty }).of, at(r.right, position));
+    const r = this.#ran;
+    const right = r.op.right ?? r.op.second;
+    if (right === undefined) throw new TypeError("not a match, join, attach or union run");
+    return construct((right.input as { of: Ty }).of, at(r.right, position));
   }
   /** The result row at a zero-based position of the result. */
   resultRow(position: number): Value {
@@ -4914,7 +5013,7 @@ export class OperationRun {
    * a List, None and empty collections included. The retained value, not a copy of its parts. */
   selection(position: number): Value {
     const r = this.#expanded();
-    return construct(r.op.root.ty, at(r.selected, position));
+    return construct(rootOf(r.op).ty, at(r.selected, position));
   }
   /** The half-open range [start, end) of result positions produced by this input. Empty for
    * None or an empty collection. Reads no other input's range. */
@@ -4928,7 +5027,18 @@ export class OperationRun {
   expansionSource(position: number): [input: number, position: number | null] {
     const r = this.#expanded();
     const input = at(r.origins, position);
-    return [input, r.op.root.ty.k === LIST ? position - r.bounds[input]! : null];
+    return [input, rootOf(r.op).ty.k === LIST ? position - r.bounds[input]! : null];
+  }
+  /**
+   * The immediate contributors of one union row, left before right, each with its role and its
+   * position in that role's own input: one or two entries, both even when one operand fills both
+   * roles. Reads no other row's link and scans neither input. A fresh array.
+   */
+  unionSources(position: number): UnionSource[] {
+    const r = this.#ran;
+    if (r.op.kind !== "union") throw new TypeError("not a union run");
+    at(r.output, position);
+    return unionSourcesAt(r, position);
   }
   /** Counts of the retained match, join or attach storage. */
   storage(): MatchStorage {
@@ -4942,7 +5052,7 @@ export class OperationRun {
     if (r.op.kind === "where") return { kind: "where", decisions: [...r.decisions], kept: [...r.kept] };
     if (r.op.kind === "project") return { kind: "project", contributors: r.contributors.map((group) => [...group]) };
     if (r.op.kind === "expand") {
-      const list = r.op.root.ty.k === LIST;
+      const list = rootOf(r.op).ty.k === LIST;
       return {
         kind: "expand",
         opens: opens(r.op)!,
@@ -4950,6 +5060,7 @@ export class OperationRun {
         sources: r.origins.map((i, j) => [i, list ? j - r.bounds[i]! : null]),
       };
     }
+    if (r.op.kind === "union") return { kind: "union", sources: r.output.map((_, j) => unionSourcesAt(r, j)) };
     const groups = r.requests.map((g) => (g < 0 ? null : g));
     if (r.op.kind === "join") {
       return { kind: "join", groups, pairs: r.pairLeft.map((i, j) => [i, r.pairRight[j]!] as [number, number]) };
@@ -4973,6 +5084,16 @@ export class OperationRun {
     if (this.#ran.op.kind !== "expand") throw new TypeError("not an expand run");
     return this.#ran;
   }
+}
+
+/** The one or two contributors of union row j from its two stored links: constant work. */
+function unionSourcesAt(r: Ran, j: number): UnionSource[] {
+  const out: UnionSource[] = [];
+  const left = r.fromLeft[j]!;
+  const right = r.fromRight[j]!;
+  if (left >= 0) out.push(["left", left]);
+  if (right >= 0) out.push(["right", right]);
+  return out;
 }
 // ---------------------------------------------------------------------------------------------
 // Follow the item: docs/alg2/3-52-collection-items.md, "Follow the item", extended to every root of
@@ -5231,7 +5352,7 @@ export function inspectItems(run: OperationRun, input: number, meter: Expression
   if (op.kind !== "project" && op.kind !== "expand") throw new TypeError("item inspection needs a project or expand run");
   inspectionMeter(meter);
   const row = at(r.input, input);
-  return prepareItems(op.kind, "expression", input, null, null, op.root, row, r.values, meter);
+  return prepareItems(op.kind, "expression", input, null, null, rootOf(op), row, r.values, meter);
 }
 
 /** The meter of an inspection: a TypeError for anything but an ExpressionWork. */
@@ -5334,7 +5455,7 @@ export function inspectPredicate(run: OperationRun, input: number, meter: Expres
   if (r.op.kind !== "where") throw new TypeError("predicate inspection needs a where run");
   inspectionMeter(meter);
   const row = at(r.input, input);
-  return prepareItems("where", "predicate", input, null, null, r.op.root, row, r.values, meter);
+  return prepareItems("where", "predicate", input, null, null, rootOf(r.op), row, r.values, meter);
 }
 
 /**
@@ -5354,7 +5475,7 @@ export function inspectKey(run: OperationRun, role: "left" | "right", position: 
   if (role !== "left" && role !== "right") throw new TypeError("the role must be left or right");
   inspectionMeter(meter);
   const row = at(role === "left" ? r.input : r.right, position);
-  return prepareItems(r.op.kind, role, position, null, null, role === "left" ? r.op.root : right.root, row, r.values, meter);
+  return prepareItems(r.op.kind, role, position, null, null, role === "left" ? rootOf(r.op) : right.root, row, r.values, meter);
 }
 
 /**
@@ -5420,7 +5541,7 @@ function at<T>(rows: readonly T[], position: unknown): T {
 }
 
 /**
- * Runs a checked where, project, match, join, attach or expand operation
+ * Runs a checked where, project, match, join, attach, expand or union operation
  * (docs/alg2/3-5-filter-project.md, 3-6-match.md, 3-7-join.md, 3-8-attach.md and 3-10-expand.md). Every
  * binding is read once and checked against its whole declared type before any row is
  * evaluated, exactly as for runExpression with no current row: a fault gives invalid-binding.
@@ -5437,7 +5558,8 @@ function at<T>(rows: readonly T[], position: unknown): T {
  * per left position, Some of the single right row or None. expand evaluates E once per input row,
  * retains each selection and adds its contribution to the result size before the next row runs;
  * only once the whole result fits does it form one row per Some, Set element or list position, in
- * input order and then Set order or ascending position. The run has three
+ * input order and then Set order or ascending position. union merges its two inputs as the module
+ * comment above checkOperation describes (docs/alg2/3-59-union.md). The run has three
  * fresh allowances, MAX_OPERATION_STEPS executed occurrences, MAX_OPERATION_COMPONENTS
  * comparison components and MAX_ARITHMETIC_UNITS arithmetic units, whatever the meter has
  * already counted, shared by both sides, every row and all grouping and lookup. Each constructed
@@ -5466,7 +5588,8 @@ function runProgramOperation(
   const supplied = readBindings(bindings, op.decls);
   if (supplied === undefined) return refused;
   const values: Value[] = new Array(op.decls.names.length);
-  const reads = !sparse ? undefined : op.right === undefined ? [op.root] : [op.root, op.right.root];
+  // A union has no expression: on a sparse binding it reads no value parameter.
+  const reads = !sparse ? undefined : op.root === null ? [] : op.right === undefined ? [op.root] : [op.root, op.right.root];
   const params = placeBindings(vm, meter, op.decls, supplied, values, reads);
   if (params === undefined) return refused;
   const input = params[op.at] as readonly P[];
@@ -5477,7 +5600,9 @@ function runProgramOperation(
   sizeLimit(typeNodes(op.result) + 1, ceiling, shared);
   const budget = freshBudget(program, ceiling);
   let ran: Produced;
-  if (op.right !== undefined) {
+  if (op.second !== undefined) {
+    ran = union(op, input, params[op.second.at] as readonly P[], meter, budget);
+  } else if (op.right !== undefined) {
     const execute = op.kind === "join" ? join : op.kind === "attach" ? attach : match;
     const right = params[op.right.at] as readonly P[];
     const result = execute(op, op.right, params, input, right, meter, budget);
@@ -5509,6 +5634,7 @@ const NO_MATCH = Object.freeze({
 });
 const NO_PAIRS = Object.freeze({ pairLeft: Object.freeze([]), pairRight: Object.freeze([]) });
 const NO_EXPANSION = Object.freeze({ selected: Object.freeze([]), bounds: Object.freeze([]), origins: Object.freeze([]) });
+const NO_UNION = Object.freeze({ fromLeft: Object.freeze([]), fromRight: Object.freeze([]) });
 
 function rowEnv(params: readonly P[], row: P, xm: ExpressionWork, budget: RunBudget): Env {
   return { row, params, locals: [], xm, budget, arithmetic: budget };
@@ -5525,7 +5651,7 @@ function where(op: Op, params: readonly P[], input: readonly P[], xm: Expression
   const output: P[] = [];
   let total = typeNodes(op.result) + 1;
   for (let i = 0; i < input.length; i += 1) {
-    const keep = evaluate(rowEnv(params, input[i]!, xm, budget), op.root) === true;
+    const keep = evaluate(rowEnv(params, input[i]!, xm, budget), rootOf(op)) === true;
     decisions.push(keep);
     if (!keep) continue;
     total += payloadNodes(rowTy, input[i]!);
@@ -5536,6 +5662,7 @@ function where(op: Op, params: readonly P[], input: readonly P[], xm: Expression
   return finish(op, output, total, {
     ...NO_MATCH,
     ...NO_EXPANSION,
+    ...NO_UNION,
     decisions: Object.freeze(decisions),
     kept: Object.freeze(kept),
     contributors: [],
@@ -5544,9 +5671,10 @@ function where(op: Op, params: readonly P[], input: readonly P[], xm: Expression
 
 function project(op: Op, params: readonly P[], input: readonly P[], xm: ExpressionWork, budget: RunBudget): Produced {
   const rows: P[] = [];
-  for (let i = 0; i < input.length; i += 1) rows.push(evaluate(rowEnv(params, input[i]!, xm, budget), op.root));
-  const { output, contributors, total } = coalesce(op.root.ty, op.result, rows, xm, budget);
-  return finish(op, output, total, { ...NO_MATCH, ...NO_EXPANSION, decisions: [], kept: [], contributors });
+  for (let i = 0; i < input.length; i += 1) rows.push(evaluate(rowEnv(params, input[i]!, xm, budget), rootOf(op)));
+  const { output, contributors, total } = coalesce(rootOf(op).ty, op.result, rows, xm, budget);
+  return finish(op, output, total, { ...NO_MATCH, ...NO_EXPANSION,
+    ...NO_UNION, decisions: [], kept: [], contributors });
 }
 
 /**
@@ -5611,7 +5739,7 @@ function keyed(
   const vm = ExpressionWork.valueMeter(xm);
   const keyTy = right.root.ty;
   const leftKeys: P[] = [];
-  for (let i = 0; i < left.length; i += 1) leftKeys.push(evaluate(rowEnv(params, left[i]!, xm, budget), op.root));
+  for (let i = 0; i < left.length; i += 1) leftKeys.push(evaluate(rowEnv(params, left[i]!, xm, budget), rootOf(op)));
   const rightKeys: P[] = [];
   for (let j = 0; j < rightRows.length; j += 1) {
     rightKeys.push(evaluate(rowEnv(params, rightRows[j]!, xm, budget), right.root));
@@ -5679,6 +5807,7 @@ function match(
     ...k,
     ...NO_PAIRS,
     ...NO_EXPANSION,
+    ...NO_UNION,
     requests: Object.freeze(requests),
     decisions: Object.freeze(decisions),
     kept: Object.freeze(kept),
@@ -5755,6 +5884,7 @@ function join(
   return finish(op, output, total, {
     ...k,
     ...NO_EXPANSION,
+    ...NO_UNION,
     requests: Object.freeze(requests),
     decisions: [],
     kept: [],
@@ -5829,6 +5959,7 @@ function attach(
     ...k,
     ...NO_PAIRS,
     ...NO_EXPANSION,
+    ...NO_UNION,
     requests: Object.freeze(requests),
     decisions: [],
     kept: [],
@@ -5855,7 +5986,7 @@ function attach(
  */
 function expand(op: Op, params: readonly P[], input: readonly P[], xm: ExpressionWork, budget: RunBudget): Produced {
   const rowTy = (op.input as { of: Ty }).of;
-  const selection = op.root.ty;
+  const selection = rootOf(op).ty;
   const k = selection.k;
   const of = (selection as { of: Ty }).of;
   const d = k === LIST ? 1 : 0;
@@ -5864,7 +5995,7 @@ function expand(op: Op, params: readonly P[], input: readonly P[], xm: Expressio
   let count = 0;
   let longest = 0;
   for (let i = 0; i < input.length; i += 1) {
-    const s = evaluate(rowEnv(params, input[i]!, xm, budget), op.root);
+    const s = evaluate(rowEnv(params, input[i]!, xm, budget), rootOf(op));
     selected.push(s);
     const c = k === OPTION ? (s === NONE ? 0 : 1) : (s as readonly P[]).length;
     if (c === 0) continue;
@@ -5909,6 +6040,61 @@ function expand(op: Op, params: readonly P[], input: readonly P[], xm: Expressio
     selected: Object.freeze(selected),
     bounds: Object.freeze(bounds),
     origins: Object.freeze(origins),
+    ...NO_UNION,
+  });
+}
+
+/**
+ * docs/alg2/3-59-union.md, "Combine two relations": one merge of the two checked inputs, each
+ * already in chapter 01 order. Compare the two current whole rows once, emit the earlier and
+ * advance that side; on equality emit the row once and advance both. Then append the remaining
+ * tail with no comparison. The same rule holds when one operand fills both roles. Each comparison
+ * is one whole-row comparison under the run's component allowance. Each distinct row is sized as
+ * it is admitted, tail included, before the next comparison, so an excess stops with no partial
+ * result: at most max(0, m + n − 1) comparisons and exactly m + n links. Rows are shared as they
+ * are, never copied or re-encoded.
+ */
+function union(op: Op, left: readonly P[], right: readonly P[], xm: ExpressionWork, budget: RunBudget): Produced {
+  const vm = ExpressionWork.valueMeter(xm);
+  const rowTy = (op.input as { of: Ty }).of;
+  const output: P[] = [];
+  const fromLeft: number[] = [];
+  const fromRight: number[] = [];
+  let total = typeNodes(op.result) + 1;
+  const admit = (row: P, l: number, r: number): void => {
+    total += payloadNodes(rowTy, row);
+    resultLimit(total);
+    output.push(row);
+    fromLeft.push(l);
+    fromRight.push(r);
+  };
+  let i = 0;
+  let j = 0;
+  while (i < left.length && j < right.length) {
+    const c = element(vm, rowTy, left[i]!, right[j]!, budget);
+    if (c < 0) {
+      admit(left[i]!, i, -1);
+      i += 1;
+    } else if (c > 0) {
+      admit(right[j]!, -1, j);
+      j += 1;
+    } else {
+      admit(left[i]!, i, j);
+      i += 1;
+      j += 1;
+    }
+  }
+  for (; i < left.length; i += 1) admit(left[i]!, i, -1);
+  for (; j < right.length; j += 1) admit(right[j]!, -1, j);
+  return finish(op, output, total, {
+    ...NO_MATCH,
+    ...NO_EXPANSION,
+    decisions: [],
+    kept: [],
+    contributors: [],
+    right,
+    fromLeft: Object.freeze(fromLeft),
+    fromRight: Object.freeze(fromRight),
   });
 }
 

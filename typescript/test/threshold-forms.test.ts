@@ -816,7 +816,8 @@ describe("static faults at the declaration, even under an unused label", () => {
     // (docs/alg2/3-56-reference-prefixes.md, item 4): prefix checks now. Superseded by slice 3.57
     // (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Texts is a type fault. Superseded by
     // slice 3.58 (docs/alg2/3-58-bytes.md, item 4): the Bytes selection that kept the stop checks, so
-    // its Text in a sum is the fault wherever it is; a pending union keeps the stop order.
+    // its Text in a sum is the fault wherever it is; a pending union keeps the stop order. Superseded
+    // by slice 3.59 (docs/alg2/3-59-union.md): union checks, so a pending walk keeps the stop order.
     const occurred = prog({
       params: FAULT_PARAMS,
       ins: [["y", SUM([["n", ["sum", ["occurrence", field(row, "k"), field(row, "k")]]]])]],
@@ -824,7 +825,7 @@ describe("static faults at the declaration, even under an unused label", () => {
     });
     assert.equal(check(occurred), AT0);
     const media = SUM([["n", ["sum", ["field", lit({ kind: "bytes" }, ar(tx("text/plain"), bs(""))), "media"]]]]);
-    const union = ["union", opd("A"), opd("A")];
+    const union = ["walk", opd("A"), opd("A")];
     const p = prog({
       params: FAULT_PARAMS,
       ins: [["x", EXPAND(opd("A"), field(row, "k"))], ["y", media]],
@@ -841,6 +842,9 @@ describe("static faults at the declaration, even under an unused label", () => {
     assert.equal(check(afterFault), AT0);
     const beforeFault = prog({ params: FAULT_PARAMS, ins: [["u", union], ["x", EXPAND(opd("A"), field(row, "k"))]], outs: [["kept", set(L_ROW), opd("A")]] });
     assert.throws(() => checkProgram(unhex(beforeFault)), Unimplemented);
+    // The former union stop checks: the later fault decides after it.
+    const unionFirst = prog({ params: FAULT_PARAMS, ins: [["u", ["union", opd("A"), opd("A")]], ["x", EXPAND(opd("A"), field(row, "k"))]], outs: [["kept", set(L_ROW), opd("A")]] });
+    assert.equal(check(unionFirst), 'invalid-program [["instructions",1]]');
     // The superseded stop, kept as a control: the sum of a Text field is now the first fault itself.
     const r = prog({
       params: FAULT_PARAMS,

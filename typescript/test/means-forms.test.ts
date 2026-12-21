@@ -103,11 +103,13 @@ describe("§26: which expressions are valid?", () => {
     // is a type fault now. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): so is
     // occurrence of two Numbers. Superseded by slice 3.58 (docs/alg2/3-58-bytes.md, item 4): the
     // Bytes selection that kept these stops checks, so a sum of its Text is an ordinary type fault
-    // and the order controls compare faults with a pending instruction (union), which still stops.
+    // and the order controls compare faults with a pending instruction, which still stops. Superseded
+    // by slice 3.59 (docs/alg2/3-59-union.md): union checks now, so the pending walk stops instead.
     assert.equal(check(tally({ byMapping: BY_MAPPING(REDUCERS3(SUM(ar(tx("prefix"), fld("value"), fld("value"))))) })), AT(1));
     assert.equal(check(tally({ byMapping: BY_MAPPING(REDUCERS3(SUM(ar(tx("occurrence"), fld("value"), fld("value"))))) })), AT(1));
     const media = ar(tx("field"), ar(tx("literal"), ar("03", ar(tx("text/plain"), bs("")))), tx("media"));
-    const pending = decl.ins("pending", ar(tx("union"), opd("offers"), opd("offers")));
+    const pending = decl.ins("pending", ar(tx("walk"), opd("offers"), opd("offers")));
+    const unioned = decl.ins("pending", ar(tx("union"), opd("offers"), opd("offers")));
     // Arity first, then V: a sum of a Text is a type fault.
     assert.equal(check(tally({ byMapping: BY_MAPPING(REDUCERS3(ar(tx("sum"), media, V))) })), AT(1));
     assert.equal(check(tally({ byMapping: BY_MAPPING(REDUCERS3(SUM(media))) })), AT(1));
@@ -116,6 +118,8 @@ describe("§26: which expressions are valid?", () => {
     // an earlier pending instruction before a later fault.
     assert.equal(check(tally({ byMapping: BY_MAPPING(REDUCERS3(SUM(media))), after: [pending] })), AT(1));
     assert.throws(() => checkProgram(unhex(tally({ before: [pending], byMapping: BY_MAPPING(REDUCERS3(SUM(media))) }))), Unimplemented);
+    // The former stop checks: an earlier union no longer hides the later fault.
+    assert.equal(check(tally({ before: [unioned], byMapping: BY_MAPPING(REDUCERS3(SUM(media))) })), AT(2));
     assert.equal(check(tally({ bySource: BY_SOURCE(REDUCERS3(SUM(media))) })), AT(2));
   });
 

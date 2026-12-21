@@ -11,10 +11,11 @@
 // section arrays and at least one output. Each declaration follows in order, unused ones included:
 // parameters, slots, imports, instructions and outputs. A structural or typing fault gives
 // invalid-program at its declaration. The supported part is zero to 64 indexed slots, imports
-// with their expected interfaces, and values, where, project, match, expand, join, summarize,
-// strict reads and calls in any order. Each operand of expand, join and summarize names a relation
-// parameter, an earlier result or a selected call port; one operand may fill both roles, and two
-// ports of one call stay distinct. A summarize checks K's row {key T}, E on A's row with type T and
+// with their expected interfaces, and values, where, project, match, expand, join, union,
+// summarize, strict reads and calls in any order. Each operand of expand, join, union and summarize
+// names a relation parameter, an earlier result or a selected call port; one operand may fill both
+// roles, and two ports of one call stay distinct. A union (docs/alg2/3-59-union.md) checks arity
+// three, A then B, and exact row type equality, idle or not; it has no expression, span or occurrence. A summarize checks K's row {key T}, E on A's row with type T and
 // zero or more distinct reducer names, empty Text allowed and "key" excluded, each with count,
 // ["collect", V] (docs/alg2/3-47-two-tools.md), ["list", V, order] or ["first", order]
 // (docs/alg2/3-50-ordered-choices.md), ["sum", V] or ["mean", V] (docs/alg2/3-51-program-means.md):
@@ -41,7 +42,7 @@
 // same landed runs: inspectValues, inspectPredicate, inspectKey, inspectGrouping, inspectReducer and
 // inspectOrder. Slice 3.54 (docs/alg2/3-54-call-items.md) adds runArgumentItems: the item links of
 // one value argument of one entered call, evaluated in its caller (see prepareArgumentItems of
-// ../value.ts). Program attach and the other deferred forms keep their stops. A value argument is one expression with no current row. A case
+// ../value.ts). Program attach, walk, probe and discover keep their stops. A value argument is one expression with no current row. A case
 // binder must avoid the whole local namespace, imports and later instructions included. Each
 // program has its own namespace. The program pin hashes exactly the accepted octets.
 //
@@ -133,8 +134,10 @@
 //
 // Expand, join and summarize run with the landed evaluators of slices 3.7, 3.10 and 3.11, once per
 // marked instruction in declaration order, every operand producer marked, both sides of a join and
-// both operands of a summary included. Operand rows are charged per role before each operation,
-// twice for one operand in both roles. Their results share one allowance per run of 4,194,304
+// both operands of a summary included. A union (docs/alg2/3-59-union.md) marks both operands and
+// runs the shared merge of ../value.ts, binding one operand in both roles once; it keeps its own
+// 65,536-node size check and does not draw on the shared result allowance. Operand rows are charged
+// per role before each operation, twice for one operand in both roles. Their results share one allowance per run of 4,194,304
 // expanded nodes over every instance (resultNodes in the limits): the remaining allowance tightens
 // each operation's own 65,536-node size checks, which run before any output row or link exists (a
 // join before any pair, an expand per selected input, a summary before E runs), and a completed
