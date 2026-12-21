@@ -291,10 +291,19 @@ export const ONE_UNIT_BODY = once(A, "82 00 f5", "83 01 01 01");
 
 /**
  * Program P with one batch slot ["s","batch"] in place of its empty slot section 80: the ten
- * octets 81 82 6173 65 6261746368, 110 + 9 = 119 octets. A batch slot is valid in preview.1 (11 §1)
- * and stops this witness locally with Unimplemented: a genuine deferred form.
+ * octets 81 82 6173 65 6261746368, 110 + 9 = 119 octets. A batch slot is valid in preview.1 (11 §1).
+ * It stopped this witness locally with Unimplemented until slice 3.65 (docs/alg2/3-65-census.md),
+ * which checks batch slots: it is now an accepted program member, and no program form is deferred.
  */
 export const BATCH_PROGRAM = once(PROGRAM, "8182626f6b00 80 80 81", "8182626f6b00 81826173656261746368 80 81");
+/**
+ * Program P with 65 indexed slots z0 … z64 in place of its empty slot section: valid in preview.1
+ * (11 §1) but beyond this witness's 64 slots of a program, so its check stops locally with
+ * ExecutionLimit. Slice 3.65 replaces the batch slot with this as the genuine local stop of a
+ * program member. The slot section is 98 41 followed by 65 entries [name, "indexed"].
+ */
+const SLOTS_65 = Array.from({ length: 65 }, (_, i) => `82 ${head(3, `z${i}`.length)}${text(`z${i}`)} 67 ${text("indexed")}`).join(" ");
+export const LIMIT_PROGRAM = once(PROGRAM, "8182626f6b00 80 80 81", `8182626f6b00 9841 ${SLOTS_65} 80 81`);
 
 /** One restricted array of hex items. */
 const ar = (...items: string[]): string => head(4, items.length) + items.map((i) => i.replace(/\s+/g, "")).join("");

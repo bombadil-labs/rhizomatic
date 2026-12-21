@@ -16,7 +16,6 @@ import {
   COLLECTION,
   inspectDelivery,
   prepareRecord,
-  Unimplemented,
   type Delivery,
 } from "../src/at.ts";
 import { encodeFile, readFile, receiveClaim, Work } from "../src/file.ts";
@@ -279,9 +278,10 @@ describe("chapter 16 files, one record per member (at-records.md §1)", () => {
   });
 
   // Superseded by slice 4.21 (docs/alg2/4-21-file-members.md): the program member is checked on
-  // its own and accepted; only a genuine deferred form still stops locally. BATCH_P is P of
-  // program-bytes.md §1 with the slot section 80 replaced by [["s","batch"]] (ten octets for one), 119 octets.
-  test("a program member passes the carrier check and its inspection; a deferred form still stops", () => {
+  // its own and accepted. BATCH_P is P of program-bytes.md §1 with the slot section 80 replaced by
+  // [["s","batch"]] (ten octets for one), 119 octets. Slice 3.65 (docs/alg2/3-65-census.md) removes
+  // its local stop: a batch slot is valid, so that member is now accepted too.
+  test("a program member passes the carrier check and its inspection; a batch slot no longer stops (3.65)", () => {
     const read = readFile(vector("files/filter.cbor"));
     assert.ok(read.ok);
     const program = read.members.find((member) => member.length === 110)!;
@@ -296,8 +296,11 @@ describe("chapter 16 files, one record per member (at-records.md §1)", () => {
     assert.equal(batch.length, 119);
     const stop = deliver(inline(batch), key(batch), recordCid(inline(batch)));
     assert.ok(checkCarrier(stop).ok);
-    assert.throws(() => inspectDelivery(stop), Unimplemented);
-    assert.throws(() => prepareRecord(batch), Unimplemented);
+    const batchInspected = inspectDelivery(stop);
+    assert.ok(batchInspected.ok && batchInspected.outcome.kind === "program");
+    assert.deepEqual(batchInspected.member, batch);
+    const batchPrepared = prepareRecord(batch);
+    assert.ok(batchPrepared.ok && batchPrepared.outcome.kind === "program");
   });
 });
 

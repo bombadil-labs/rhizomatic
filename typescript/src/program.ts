@@ -10,7 +10,7 @@
 // generation and profile (unsupported at the root), then the root: exactly eight items, five
 // section arrays and at least one output. Each declaration follows in order, unused ones included:
 // parameters, slots, imports, instructions and outputs. A structural or typing fault gives
-// invalid-program at its declaration. The supported part is zero to 64 indexed slots, imports
+// invalid-program at its declaration. The supported part is zero to 64 slots of either mode, imports
 // with their expected interfaces, and values, where, project, match, expand, join, attach, union,
 // walk, summarize, strict reads and calls in any order. Each operand of expand, join, attach, union,
 // walk and summarize names a relation parameter, an earlier result or a selected call port; one operand may
@@ -39,11 +39,11 @@
 // the child: it checks even an unused interface, and a call's arguments, slot mappings and
 // selection against it. A read
 // names a local slot, resolved to its ordinal, and takes its keys from a relation parameter or
-// from any earlier result, a call's selected port included, at any bounded index other than all.
-// A call maps every child slot by name in child declaration order to a declared caller slot; one
-// caller slot can supply several. Anything else valid in preview.1, a batch slot or an interface
-// with one included, stops locally with Unimplemented at the first such declaration,
-// after any fault in an earlier one; a stop makes no validity claim. Expressions use the landed
+// from any earlier result, a call's selected port included, at any bounded index; all only on a
+// batch slot (below). A call maps every child slot by name in child declaration order to a declared
+// caller slot; one caller slot can supply several. No form valid in preview.1 stops locally any
+// more (docs/alg2/3-65-census.md); a program beyond a local limit still throws ExecutionLimit, and a
+// stop makes no validity claim. Expressions use the landed
 // compiler of slices 3.3–3.9, with the List and Set constructors of slice 3.52
 // (docs/alg2/3-52-collection-items.md) wherever an expression is allowed, rule arguments
 // included; inspectItems of ./value.ts gives each project or expand input's item links on a run or
@@ -189,7 +189,7 @@
 // Corrections (docs/alg2/3-46-handoff.md). A program may declare ["correct", D, S, roles, H, P, rule]
 // (08 §§3–6, 11 §4). D and roles are relation operands of exactly Set({ref Ref}) and Set({role Text}):
 // a relation parameter, an earlier result or a selected call port. S, H and P each name a declared
-// indexed slot; any may coincide. The rule is checked in two passes under the program's value
+// slot of either mode (3.65); any may coincide. The rule is checked in two passes under the program's value
 // parameters, literal and type resolvers and whole namespace: the first pass reads every test and
 // arm once and fixes the pair type, rejecting a nested correction form. At exists or correlate it
 // checks the arity, resolves A once as a relation parameter or an earlier result (a selected call
@@ -236,7 +236,7 @@
 // Sequence and the older accessors, and runShared throws TypeError there.
 //
 // Discoveries (docs/alg2/3-62-echoes.md). A program may declare ["discover", S, K, roles, mode]
-// (08 §§1–2, 11 §3): exact arity, then S a declared indexed slot by name, then K and roles, relation
+// (08 §§1–2, 11 §3): exact arity, then S a declared slot of either mode by name, then K and roles, relation
 // operands of exactly Set({ref Ref}) and Set({role Text}) (a parameter, an earlier result or a
 // selected call port), then the mode: "whole" or "whole-and-parts" (docs/alg2/3-63-inside.md; the
 // local stop of 3.62 is gone, so a later declaration's fault is found); any other mode is
@@ -317,6 +317,25 @@
 // frozen list of designated ordinals and values, which
 // are borrowed from the run, never copied.
 //
+// Batch access (docs/alg2/3-65-census.md). A slot is ["name", "indexed"] or ["name", "batch"], in
+// declarations and in imported interfaces alike; the plan keeps each exact mode, programInterface and
+// programImport report it, and a resolution compares it with the child's actual interface. At each
+// call every mapping is checked after both slot names resolve and before the next mapping: an
+// indexed caller slot supplying a batch child slot is invalid-program at that call, idle or not; a
+// batch caller slot supplies either mode, and the child's own declaration governs from there on.
+// A read or probe may use the all index only on a batch slot (the mode is checked at the index,
+// before the key operand) and only on exactly Set({}), supplied or computed: no rows make no request
+// and one empty record one demand per effective component. Every indexed operation stays available
+// on a batch slot; all is never substituted for an indexed request. In binding, each root slot of
+// mode batch needs the caller's explicit grant: after the execution decision, the root faults and
+// the parameters, in declaration order, a root batch slot without it refuses invalid-binding at that
+// slot before its slot decision, used or not. Only the root entries of ./root.ts, ./calls.ts,
+// ./produce.ts, ./retain.ts, ./question.ts and ./reproduce.ts carry a batch Boolean; runProgram,
+// runProgramSlots, runProgramContext and runProgramObserved have none and refuse every batch root
+// slot there. The grant authorizes no flow by itself: every slot, key, probe, argument, correction
+// and discovery decision, and every restriction, is checked as before down the call tree. A Basis
+// calculation is conditional and asks for no grant.
+//
 // Authorized roots (docs/alg2/4-7-root.md). bindRoot of ./root.ts takes the caller's sealed
 // Selection and runs the same preflight and binding walk as runProgramObserved, with any of the
 // four requested levels; its execution decision also carries batch (the caller's Boolean) and
@@ -335,7 +354,7 @@
 //
 // Probes (docs/alg2/3-64-ready.md). A program may declare ["probe", S, index, K] anywhere: the
 // same exact arity, slot, index and key-schema checks as a read, idle or not, the all index on an
-// indexed slot invalid-program; batch slots and interfaces keep their local stops. Its one port is the
+// indexed slot invalid-program. Its one port is the
 // 3.22 report Set({component Text, disposition Text, key R, qualification Text}) at the exact key
 // schema R, even on empty keys and for all four incoming forms. Probes count with reads, discoveries
 // and corrections against the 16 declarations of a body and the 16 steps of a run. In a context run

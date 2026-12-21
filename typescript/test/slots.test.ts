@@ -831,11 +831,14 @@ describe("static slot faults", () => {
     assert.equal(check(q), "ok");
     assert.equal(refusal(resolveProgram(unhex(sha(q)), table([q, COMPARE]).lookup)), `invalid-program ${at("imports", 0)}`);
   });
-  test("a batch slot still stops locally; a batch slot in a second interface position stops after the comparison", () => {
-    assert.throws(() => checkProgram(unhex(compareWith({ slots: [decl.slot("look"), decl.slot("check", "batch")] }))), Unimplemented);
+  // Superseded by slice 3.65 (docs/alg2/3-65-census.md): batch slots and interfaces check. An indexed
+  // caller slot cannot supply the batch child slot: invalid-program at the call, standalone; in a
+  // resolution the actual child (indexed check) differs from the expected interface first.
+  test("a batch slot checks; a batch slot in a second interface position needs a batch caller slot, and the comparison comes first (3.65)", () => {
+    assert.equal(check(compareWith({ slots: [decl.slot("look"), decl.slot("check", "batch")] })), "ok");
     const batch = iface([Q_PARAM], [decl.slot("look"), decl.slot("check", "batch")], [port("seen", H_T), port("again", H_T)]);
     const p = parentWith({ iface: batch });
-    assert.throws(() => checkProgram(unhex(p)), Unimplemented);
+    assert.equal(check(p), `invalid-program ${at("instructions", 0)}`);
     assert.equal(refusal(resolveProgram(unhex(sha(p)), table([p, COMPARE]).lookup)), `invalid-program ${at("imports", 0)}`);
   });
 });

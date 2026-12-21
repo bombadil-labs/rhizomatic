@@ -28,7 +28,7 @@ import {
   memberMeters,
   readFile,
   receiveClaim,
-  Unimplemented,
+  ExecutionLimit,
   Work,
   type InspectResult,
   type MemberOutcome,
@@ -44,6 +44,7 @@ import {
   A_REF,
   BASIS_DIGEST,
   BATCH_PROGRAM,
+  LIMIT_PROGRAM,
   C_DIGEST,
   CLAIM,
   CLAIM_SHA,
@@ -302,12 +303,17 @@ describe("mixed.cbor rebuilt from the two files and five standalone items (files
     assert.deepEqual(kinds(inspectFile(fileOf(REPLAY))), ["replay"]);
   });
 
-  test("a deferred program form stops inspection with no result, in a member and in a file", () => {
+  // Superseded by slice 3.65 (docs/alg2/3-65-census.md): the batch program is an accepted member, and
+  // LIMIT_PROGRAM (65 slots, beyond the local limit of 64) is the genuine local stop.
+  test("a local stop stops inspection with no result, in a member and in a file; a batch program is accepted (3.65)", () => {
     assert.equal(BATCH_PROGRAM.length, 119);
-    assert.throws(() => inspectMember(BATCH_PROGRAM), Unimplemented);
-    assert.throws(() => inspectFile(fileOf(...sorted([A, BATCH_PROGRAM]))), Unimplemented);
+    assert.equal(kindOf(inspectMember(BATCH_PROGRAM)), "program");
+    const both = sorted([A, BATCH_PROGRAM]);
+    assert.deepEqual(kinds(inspectFile(fileOf(...both))), both.map((m) => (m === A ? "body" : "program")));
+    assert.throws(() => inspectMember(LIMIT_PROGRAM), ExecutionLimit);
+    assert.throws(() => inspectFile(fileOf(...sorted([A, LIMIT_PROGRAM]))), ExecutionLimit);
     // A file with its pin checked first: a wrong pin stops before any member.
-    assert.equal(kinds(inspectFile(fileOf(BATCH_PROGRAM), h(MIXED_SHA))), "address-mismatch");
+    assert.equal(kinds(inspectFile(fileOf(LIMIT_PROGRAM), h(MIXED_SHA))), "address-mismatch");
   });
 });
 
@@ -351,8 +357,11 @@ describe("claim receipt over all twelve domains (16 §§2–3)", () => {
     assert.deepEqual([result.body !== null && hx(result.body), result.verified.length, result.author], [hx(published), 0, false]);
   });
 
-  test("a deferred program form after an accepted claim is a local stop for receipt, with no answer", () => {
-    assert.throws(() => receiveClaim([CLAIM, fileOf(BATCH_PROGRAM)], h(A_REF)), Unimplemented);
+  // Superseded by slice 3.65: LIMIT_PROGRAM replaces the batch program as the local stop, and the
+  // batch program is one more accepted member that leaves the answer for A unchanged.
+  test("a local stop after an accepted claim is a local stop for receipt, with no answer; a batch program is accepted (3.65)", () => {
+    assert.throws(() => receiveClaim([CLAIM, fileOf(LIMIT_PROGRAM)], h(A_REF)), ExecutionLimit);
+    assert.deepEqual(portable(receiveClaim([CLAIM, fileOf(BATCH_PROGRAM)], h(A_REF))), portable(receiveClaim([CLAIM], h(A_REF))));
   });
 });
 
@@ -437,11 +446,18 @@ describe("all twelve domains through the binary and JSON AT APIs (17 §§1–3)"
     assert.deepEqual(inspectDelivery({ ...delivery, key: sha(PROGRAM).toUpperCase() }), { ok: false, stage: "carrier", reason: "invalid-location" });
   });
 
-  test("a deferred program form passes the carrier and then stops locally", () => {
-    const delivery = deliver(BATCH_PROGRAM);
+  // Superseded by slice 3.65: the batch program passes; LIMIT_PROGRAM is the local stop.
+  test("a program beyond a local limit passes the carrier and then stops locally; a batch program passes (3.65)", () => {
+    const delivery = deliver(LIMIT_PROGRAM);
     assert.ok(checkCarrier(delivery).ok);
-    assert.throws(() => inspectDelivery(delivery), Unimplemented);
-    assert.throws(() => prepareRecord(BATCH_PROGRAM), Unimplemented);
+    assert.throws(() => inspectDelivery(delivery), ExecutionLimit);
+    assert.throws(() => prepareRecord(LIMIT_PROGRAM), ExecutionLimit);
+    const batch = deliver(BATCH_PROGRAM);
+    assert.ok(checkCarrier(batch).ok);
+    const inspected = inspectDelivery(batch);
+    assert.ok(inspected.ok && inspected.outcome.kind === "program");
+    const prepared = prepareRecord(BATCH_PROGRAM);
+    assert.ok(prepared.ok && prepared.outcome.kind === "program");
   });
 
   test("reassembling the twelve candidates from AT gives mixed.cbor", () => {

@@ -19,7 +19,6 @@ import {
   inspectMember,
   readFile,
   receiveClaim,
-  Unimplemented,
   Work,
   type ReceiveResult,
 } from "../src/file.ts";
@@ -77,10 +76,11 @@ const fileOf = (...members: Uint8Array[]): Uint8Array =>
 
 /**
  * Program P of program-bytes.md §1 with one batch slot ["s","batch"] in place of its empty slot
- * section: 81 82 6173 65 6261746368 (ten octets) replaces 80, 110 + 9 = 119 octets. A batch slot is a deferred form of
- * this witness (11 §1 lists the mode; ../src/program.ts stops locally with Unimplemented at the
- * first such declaration). Superseded slice 4.21 checks every domain, so this is the genuine
- * local stop that replaces the earlier unimplemented member checks below.
+ * section: 81 82 6173 65 6261746368 (ten octets) replaces 80, 110 + 9 = 119 octets. A batch slot was the
+ * last deferred program form of this witness (11 §1 lists the mode); superseded slice 4.21 checked every
+ * domain, so it was the genuine local stop that replaced the earlier unimplemented member checks
+ * below. Slice 3.65 (docs/alg2/3-65-census.md) checks batch slots: this member is now an accepted
+ * program, and no program member of this witness stops locally.
  */
 const BATCH_P = h(`88 72 ${text("rhizomatic.program")} ${BINDING}
   81 83 61 72 68 72656c6174696f6e 820d 820e 81 82 626f6b 00
@@ -247,10 +247,16 @@ describe("the claim runner command with file, export and receive rows", () => {
 
   // Superseded by slice 4.21 (docs/alg2/4-21-file-members.md): every domain is checked, so the
   // former unimplemented program member is now the ordinary refusal invalid-program at the root.
-  // The late host stop keeps a genuine deferred form: a program with a batch slot.
-  test("a deferred program form in a file row fails the run with no rows", () => {
+  // The late host stop kept a genuine deferred form, a program with a batch slot, until slice 3.65
+  // (docs/alg2/3-65-census.md) checked batch slots. That member is now an accepted program, a row
+  // that differs from the claim-1 expectation; no program member reaches the late host stop.
+  test("a batch program member in a file row is an accepted program, a mismatch against the claim-1 expectation (3.65)", () => {
     assert.equal(BATCH_P.length, 119);
-    refused("program.json", changed("whole", (row) => (row[2] = [hx(fileOf(BATCH_P, A)), null])), /host error in whole/);
+    const run = runner(write("program.json", suite(changed("whole", (row) => (row[2] = [hx(fileOf(BATCH_P, A)), null])))));
+    assert.equal(run.status, 1, run.stderr);
+    assert.match(run.stderr, /^mismatch: whole$/m);
+    const actual = JSON.parse(run.stdout) as [string, unknown][];
+    assert.deepEqual(actual.find(([id]) => id === "whole")![1], ["ok", ["program", "body"]]);
   });
 
   test("a short program member is an ordinary refusal row, a mismatch against the claim-1 expectation", () => {
@@ -316,7 +322,7 @@ describe("the envelope of 16 §1", () => {
   test("an extra file field is invalid-file before member inspection", () => {
     const extra = cat("85", hx(CLAIM).slice(2), "f6");
     assert.equal(fileOutcome(extra), "invalid-file");
-    // Even when a member would stop locally, nothing is inspected.
+    // Even when a member would be inspected (formerly a local stop, 3.65 accepts it), nothing is inspected.
     assert.equal(fileOutcome(cat("85", hx(fileOf(BATCH_P)).slice(2), "f6")), "invalid-file");
   });
 
@@ -486,13 +492,16 @@ describe("members under 16 §2", () => {
     );
   });
 
-  // Superseded by slice 4.21: the short program is an ordinary refusal, and BATCH_P is the stop.
-  test("00 then a deferred program form: receive stops at the first member; inspection reaches the local stop", () => {
+  // Superseded by slice 4.21: the short program is an ordinary refusal, and BATCH_P was the stop.
+  // Slice 3.65 (docs/alg2/3-65-census.md) accepts BATCH_P as a program member.
+  test("00 then a batch program: receive stops at the first member; inspection accepts the program (3.65)", () => {
     const file = fileOf(h("00"), BATCH_P);
     assert.deepEqual(portable(receiveClaim([file], h(A_REF))), ["invalid-encoding", 0, 0]);
-    assert.throws(() => inspectFile(file), Unimplemented);
-    // A deferred form after accepted members is still a local stop for receive, with no result.
-    assert.throws(() => receiveClaim([CLAIM, fileOf(BATCH_P)], h(A_REF)), Unimplemented);
+    const inspected = inspectFile(file);
+    assert.ok(inspected.ok);
+    assert.deepEqual(inspected.members.map(({ outcome }) => (outcome.kind === "refused" ? outcome.reason : outcome.kind)), ["invalid-encoding", "program"]);
+    // After accepted members the batch program is one more accepted member: the answer for A is unchanged.
+    assert.deepEqual(portable(receiveClaim([CLAIM, fileOf(BATCH_P)], h(A_REF))), portable(receiveClaim([CLAIM], h(A_REF))));
     // The short program after accepted members is the first refusal, with its site.
     const short = receiveClaim([CLAIM, fileOf(unimplemented("rhizomatic.program"))], h(A_REF));
     assert.deepEqual(short, { ok: false, reason: "invalid-program", file: 1, member: 0, site: [] });

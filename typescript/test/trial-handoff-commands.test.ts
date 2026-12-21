@@ -31,7 +31,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
 import { type Fixture, main, render } from "../trials/handoff/one.ts";
-import { BATCH_PROGRAM, NUMBER_HEAVY, NUMBER_ONE } from "./members-fixture.ts";
+import { BATCH_PROGRAM, LIMIT_PROGRAM, NUMBER_HEAVY, NUMBER_ONE } from "./members-fixture.ts";
 import { check, CONTEXT, fileOf, PUBLISHED, refAt, ROOT, T, varied, WITHDRAWAL } from "./trial-handoff-fixture.ts";
 
 const ONE = fileURLToPath(new URL("../trials/handoff/one.ts", import.meta.url));
@@ -208,10 +208,19 @@ describe("usage and interruption", () => {
     assert.ok(!out.includes("NOT VERIFIED") && !out.includes("VERIFIED  "));
   });
 
-  test("a deferred program form during inspection: INTERRUPTED, status 2", () => {
+  // Superseded by slice 3.65 (docs/alg2/3-65-census.md): the batch program was this witness's last
+  // deferred program form. It is now an accepted member, so inspection completes and the check ends
+  // at its premises (the delivery lacks T's publication), status 1. No file input reaches the trial's
+  // deferred-form branch any more; a program beyond the 64-slot limit still interrupts as a local limit.
+  test("a batch program no longer interrupts inspection (3.65); a program beyond a local limit does, status 2", () => {
     const x = io({ file: fileOf([BATCH_PROGRAM, NUMBER_ONE]) });
-    assert.equal(main([], x.io), 2);
-    assert.match(x.out.join("\n"), /INTERRUPTED by a local deferred form/);
+    assert.equal(main([], x.io), 1);
+    const out = x.out.join("\n");
+    assert.ok(!out.includes("INTERRUPTED"));
+    assert.match(out, /PREMISE REJECTED {2}the delivery lacks T's publication\. No verdict\./);
+    const y = io({ file: fileOf([LIMIT_PROGRAM, NUMBER_ONE]) });
+    assert.equal(main([], y.io), 2);
+    assert.match(y.out.join("\n"), /INTERRUPTED by a local limit/);
   });
 
   test("a fixture that cannot be read stops locally with status 2, not as a negative verification", () => {

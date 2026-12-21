@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { demandAt } from "../src/demands.ts";
 import { encodeRequest } from "../src/request.ts";
-import { ExecutionLimit, Unimplemented } from "../src/restricted.ts";
+import { ExecutionLimit } from "../src/restricted.ts";
 import { sequenceEntry, sequenceStep, sequenceSteps } from "../src/sequence.ts";
 import { contributorsAt, inspectStrict, strictMisses } from "../src/strict.ts";
 import { decodeValue, encodeValue, type Value } from "../src/value.ts";
@@ -956,8 +956,10 @@ describe("one comparison through calls", () => {
     // A deferred form in a child is a static stop: the resolution throws before any data route.
     // Slice 3.59 checks union now, so the pending walk took its place; slice 3.61
     // (docs/alg2/3-61-reach.md) checks walk, so the pending probe kept the stop; slice 3.64
-    // (docs/alg2/3-64-ready.md) checks probe, so a batch slot of the child keeps it. The union child
-    // resolves, and the malformed probe that used to stop is now a fault at the child's instruction.
+    // (docs/alg2/3-64-ready.md) checks probe, so a batch slot of the child kept it; slice 3.65
+    // (docs/alg2/3-65-census.md) checks batch slots and imports, so no program form is deferred and
+    // that child now resolves. The union child resolves, and the malformed probe that used to stop
+    // is now a fault at the child's instruction.
     const childWith = (op: string, slots: readonly string[] = []) =>
       clean(program({ params: [decl.param("q", "relation", I_T)], slots, instructions: [decl.ins("u", op)], outputs: [decl.out("a", I_T, opd("q"))] }));
     const via = (child: string, slots: readonly string[] = []) => clean(program({
@@ -966,7 +968,7 @@ describe("one comparison through calls", () => {
     }));
     const batch = [decl.slot("b", "batch")];
     const deferred = childWith(ar(tx("union"), opd("q"), opd("q")), batch);
-    assert.throws(() => resolveIn(via(deferred, batch), [via(deferred, batch), deferred]), Unimplemented);
+    assert.equal(resolveIn(via(deferred, batch), [via(deferred, batch), deferred]).ok, true);
     const malformed = childWith(ar(tx("probe"), opd("q"), opd("q")));
     const faulted = resolveIn(via(malformed), [via(malformed), malformed]);
     assert.deepEqual(faulted.ok ? null : [faulted.reason, "site" in faulted ? faulted.site : null], ["invalid-program", [["imports", 0], ["instructions", 0]]]);
@@ -1087,7 +1089,9 @@ describe("call faults, each at the call", () => {
     const r2 = caller({ imports: [imp("C", sha(reuse), CI)] });
     assert.equal(refusal(resolveIn(r2, [r2, reuse])), "ok");
   });
-  test("an import with a batch slot stops locally after its interface is checked; in a resolution after the comparison", () => {
+  // Superseded by slice 3.65 (docs/alg2/3-65-census.md): an import with a batch slot checks; with no
+  // call it maps nothing, so only the resolution's comparison can fail.
+  test("an import with a batch slot checks (3.65); in a resolution the missing child fails the comparison", () => {
     const two = iface(CHILD_PARAMS, [decl.slot("cat"), decl.slot("dog")], [port("y", OK_T)]);
     const batch = iface(CHILD_PARAMS, [decl.slot("cat", "batch")], [port("y", OK_T)]);
     // Obsolete deferral (3.42): an import with two indexed slots checks.
@@ -1096,7 +1100,7 @@ describe("call faults, each at the call", () => {
     assert.equal(refusal(resolveIn(withTwo, [withTwo])), `invalid-program ${at("imports", 0)}`);
     for (const i of [batch]) {
       const root = clean(program({ params: P_PARAMS, imports: [imp("C", "22".repeat(32), i)], outputs: [decl.out("o", OK_T, opd("r"))] }));
-      assert.throws(() => checkProgram(unhex(root)), Unimplemented);
+      assert.equal(check(root), "ok");
       // Missing child: the comparison fails first.
       assert.equal(refusal(resolveIn(root, [root])), `invalid-program ${at("imports", 0)}`);
     }

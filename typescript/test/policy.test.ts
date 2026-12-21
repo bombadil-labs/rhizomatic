@@ -16,7 +16,7 @@ import { describe, test } from "node:test";
 import { demandAt } from "../src/demands.ts";
 import { encodeRequest } from "../src/request.ts";
 import { rowEvidence } from "../src/response.ts";
-import { ExecutionLimit, Unimplemented } from "../src/restricted.ts";
+import { ExecutionLimit } from "../src/restricted.ts";
 import { sequenceEntry, sequenceStep, sequenceSteps } from "../src/sequence.ts";
 import { contributorsAt, inspectStrict, strictMisses } from "../src/strict.ts";
 import {
@@ -721,9 +721,10 @@ describe("program bytes §5: refusals and order", () => {
     // Obsolete deferral (3.39): the keys of f's rows have the exact schema {ref Ref}.
     assert.equal(check(computed), "ok");
   });
-  test("other local stops: a batch slot, a second slot, probe and walk; a later read, values (3.40), a scalar component (3.58) and union (3.59) now check", () => {
+  test("former local stops: a batch slot (3.65), a second slot, probe and walk; a later read, values (3.40), a scalar component (3.58) and union (3.59) now check", () => {
     const withSlots = (slots: string[]) => program({ params: P_PARAMS, slots, instructions: [decl.ins("f", I_.where(opd("r"), OK_FIELD))], outputs: [decl.out("keep", OK_T, opd("f", "rows"))] });
-    assert.throws(() => checkProgram(unhex(withSlots([decl.slot("s", "batch")]))), Unimplemented);
+    // Superseded stop (docs/alg2/3-65-census.md): a batch slot checks.
+    assert.equal(check(withSlots([decl.slot("s", "batch")])), "ok");
     // Obsolete deferral (3.42): a second indexed slot.
     assert.equal(check(withSlots([decl.slot("s"), decl.slot("t")])), "ok");
     assert.equal(check(withSlots([decl.slot("s", "BATCH")])), `invalid-program ${site("slots", 0)}`);
@@ -754,7 +755,7 @@ describe("program bytes §5: refusals and order", () => {
       instructions: [decl.ins("f", I_.where(opd("r"), X.bin("eq", X.field(X.field(X.row, "b"), "contents"), X.literal("02", tx("x")))))],
       outputs: [decl.out("o", bytesRow, opd("f", "rows"))] })), `invalid-program [["instructions",0]]`);
   });
-  test("competing faults: the root first, then the earliest declaration; a deferred one stops after earlier faults", () => {
+  test("competing faults: the root first, then the earliest declaration; no program form is deferred after 3.65", () => {
     const bad = I_.where(opd("r"), ar(tx("tuple"), "80"));
     assert.equal(check(program({ params: [ar(tx("r"))], instructions: [decl.ins("f", bad)], outputs: [] })), `invalid-program ${ROOT}`);
     assert.equal(check(program({ params: [ar(tx("r"))], instructions: [decl.ins("f", bad)], outputs: [decl.out("o", OK_T, opd("r"))] })),
@@ -764,15 +765,17 @@ describe("program bytes §5: refusals and order", () => {
     // Superseded stop (docs/alg2/3-59-union.md): walk was the deferred control; union checks, so
     // a later fault decides after it. Superseded stop (docs/alg2/3-61-reach.md): walk checks, so
     // probe was the deferred control. Superseded stop (docs/alg2/3-64-ready.md): probe checks, so
-    // the malformed probe is a fault at its own position; only a batch slot still stops, and it is
-    // declared before every instruction.
+    // the malformed probe is a fault at its own position; only a batch slot still stopped, declared
+    // before every instruction. Superseded stop (docs/alg2/3-65-census.md): a batch slot checks, so
+    // the later fault decides.
     const walk = ar(tx("probe"), opd("r"), opd("r"));
     const union = ar(tx("union"), opd("r"), opd("r"));
     assert.equal(check(program({ params: P_PARAMS, instructions: [decl.ins("f", bad), decl.ins("g", walk)], outputs: [decl.out("o", OK_T, opd("r"))] })),
       `invalid-program ${site("instructions", 0)}`);
     assert.equal(check(program({ params: P_PARAMS, instructions: [decl.ins("f", walk), decl.ins("g", bad)], outputs: [decl.out("o", OK_T, opd("r"))] })),
       `invalid-program ${site("instructions", 0)}`);
-    assert.throws(() => checkProgram(unhex(program({ params: P_PARAMS, slots: [decl.slot("s", "batch")], instructions: [decl.ins("g", bad)], outputs: [decl.out("o", OK_T, opd("r"))] }))), Unimplemented);
+    assert.equal(check(program({ params: P_PARAMS, slots: [decl.slot("s", "batch")], instructions: [decl.ins("g", bad)], outputs: [decl.out("o", OK_T, opd("r"))] })),
+      `invalid-program ${site("instructions", 0)}`);
     assert.equal(check(program({ params: P_PARAMS, instructions: [decl.ins("f", union), decl.ins("g", bad)], outputs: [decl.out("o", OK_T, opd("r"))] })),
       `invalid-program ${site("instructions", 1)}`);
     // Obsolete deferral (3.39): values now checks, so the later fault decides.
@@ -1213,8 +1216,11 @@ describe("work of one check", () => {
     checkProgram(unhex(PROGRAM_P + "f6"), meter);
     checkProgram(unhex(onR(ar(tx("WHERE"), opd("r"), OK_FIELD))), meter);
     // Superseded stop (docs/alg2/3-61-reach.md): walk checks, so probe was the local stop here;
-    // superseded again (docs/alg2/3-64-ready.md): probe checks, so a batch slot is the local stop.
-    assert.throws(() => checkProgram(unhex(program({ params: P_PARAMS, slots: [decl.slot("s", "batch")], instructions: [], outputs: [decl.out("o", OK_T, opd("r"))] })), meter), Unimplemented);
+    // superseded again (docs/alg2/3-64-ready.md): probe checks, so a batch slot was the local stop;
+    // superseded again (docs/alg2/3-65-census.md): a batch slot checks, so the local stop here is a
+    // valid program beyond the local limit of 64 slots.
+    const slots = Array.from({ length: 65 }, (_, i) => decl.slot(`s${i}`));
+    assert.throws(() => checkProgram(unhex(program({ params: P_PARAMS, slots, instructions: [], outputs: [decl.out("o", OK_T, opd("r"))] })), meter), ExecutionLimit);
     assert.deepEqual([meter.checks, meter.accepted, meter.checkRefusals], [3, 0, 2]);
     // Superseded stop (docs/alg2/3-59-union.md): a union is accepted now.
     checkProgram(unhex(onR(ar(tx("union"), opd("r"), opd("r")))), meter);

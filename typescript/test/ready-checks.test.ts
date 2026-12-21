@@ -17,7 +17,6 @@ import {
 } from "../src/program.ts";
 import { sharedDemands, sharedEntry, sharedStep } from "../src/shared.ts";
 import { encodeValue } from "../src/value.ts";
-import { Unimplemented } from "../src/restricted.ts";
 import { ar, author, bs, clean, hex, INCOMING_T, J, K, observation, OBSERVATION, rec, sha, tg, tx, unhex, wrap, AUTHOR_KEY_T, LOCATION_KEY_T, REF_KEY_T, ALL_KEY_T } from "./hand.ts";
 import { encodeRequest, type Request } from "../src/request.ts";
 import { decl, opd, program } from "./policy-fixture.ts";
@@ -65,7 +64,7 @@ describe("the static check of probe", () => {
     assert.equal(standalone(probeOf("incoming", INCOMING_T.t, { out: reportT(INCOMING_T.ct) })), 'invalid-program [["outputs",0]]');
     assert.equal(standalone(probeOf("incoming", INCOMING_T.ct, { out: reportT(INCOMING_T.t) })), 'invalid-program [["outputs",0]]');
   });
-  test("faults at the instruction: arity, bad slot, unknown index, all, wrong key schema; idle ones too; a batch slot still stops", () => {
+  test("faults at the instruction: arity, bad slot, unknown index, all, wrong key schema; idle ones too; a batch slot checks (3.65)", () => {
     const base = (op: string, idle = false) => clean(program({
       params: [decl.param("k", "relation", ar("0d", REF_KEY_T))], slots: [decl.slot("s")],
       instructions: [decl.ins("p", op)], outputs: [idle ? decl.out("o", ar("0d", REF_KEY_T), opd("k")) : decl.out("o", reportT(REF_KEY_T), opd("p", "rows"))],
@@ -83,7 +82,8 @@ describe("the static check of probe", () => {
     }
     // all on an empty-record key relation is still invalid on an indexed slot.
     assert.equal(standalone(probeOf("all", ALL_KEY_T)), at(0));
-    assert.throws(() => checkProgram(unhex(clean(program({ params: READY_PARAMS, slots: [decl.slot("u", "batch")], instructions: [CHECK], outputs: [READY_OUTPUTS[1]!] })))), Unimplemented);
+    // Superseded stop (docs/alg2/3-65-census.md): a batch slot checks and keeps every indexed probe.
+    assert.equal(standalone(clean(program({ params: READY_PARAMS, slots: [decl.slot("u", "batch")], instructions: [CHECK], outputs: [READY_OUTPUTS[1]!] }))), "ok");
     // A probe counts with reads, discoveries and corrections against 16 declarations of a body.
     const many = (n: number) => clean(program({
       params: READY_PARAMS, slots: [decl.slot("u")],

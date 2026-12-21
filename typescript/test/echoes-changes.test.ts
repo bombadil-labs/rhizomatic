@@ -8,7 +8,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { CalculationWork, calculationDiscovery, calculationDiscoveryContributors, calculationUses } from "../src/calculation.ts";
 import { checkProgram, resolveProgram, runDiscovery, runInstruction, runShared, type ProgramRun } from "../src/program.ts";
-import { Unimplemented } from "../src/restricted.ts";
 import { sharedDiscoveryContributors, sharedDiscoveryDemand, sharedDiscoveryMisses, sharedEntryFields } from "../src/shared.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
@@ -299,9 +298,10 @@ describe("§48: static changes to Echoes, standalone, resolved and before any da
     assert.equal(both(echoes({ before: [decl.ins("early", discoverOp(tx("v")))], found: wp })), at(0));
     // Both modes in one program check.
     assert.equal(both(echoes({ after: [decl.ins("spare", wp.replace(clean(K), clean(opd("distinct", "rows"))))] })), "ok");
-    // Batch slots stay deferred. Slice 3.64 (docs/alg2/3-64-ready.md) checks probe: a short probe is a
-    // fault at its own declaration, after the discovery checks.
-    assert.throws(() => checkProgram(unhex(echoes({ slots: [decl.slot("u", "batch")] }))), (e: unknown) => e instanceof Unimplemented);
+    // Batch slots were deferred until slice 3.65 (docs/alg2/3-65-census.md): a discovery keeps every
+    // indexed operation on a batch slot, so the same program checks. Slice 3.64 (docs/alg2/3-64-ready.md)
+    // checks probe: a short probe is a fault at its own declaration, after the discovery checks.
+    assert.equal(both(echoes({ slots: [decl.slot("u", "batch")] })), "ok");
     assert.equal(both(echoes({ after: [decl.ins("p", ar(tx("probe"), tx("u")))] })), at(2));
   });
 
