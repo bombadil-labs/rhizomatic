@@ -15,7 +15,6 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
-import { Unimplemented } from "../src/restricted.ts";
 import {
   CheckedSummary,
   checkExpression,
@@ -800,7 +799,7 @@ describe("static refusals (brief, evidence 2; relations.md §8)", () => {
     invalidProgram(item([["c", collectOf(ifThen(lit(TRUE), FINDING, BY_METHOD))]]), AM, "unlike arm types");
     invalidProgram(item([["c", collectOf(field(row, "key"))]]), AM, "a field only in K");
     invalidProgram(item([["n", COUNT], ["c", collectOf(field(row, "n"))]]), AM, "a sibling field");
-    // list and first check from slice 3.50 (docs/alg2/3-50-ordered-choices.md); a deferred expression inside V stays deferred.
+    // list and first check from slice 3.50 (docs/alg2/3-50-ordered-choices.md).
     assert.ok(checkSummary(item([["l", ["list", FINDING, []]]]), AM).ok);
     assert.ok(checkSummary(item([["f", ["first", []]]]), AM).ok);
     // Slice 3.52 (docs/alg2/3-52-collection-items.md) checks the List and Set constructors: this two-item
@@ -809,16 +808,20 @@ describe("static refusals (brief, evidence 2; relations.md §8)", () => {
     assert.ok(checkSummary(item([["c", collectOf(["set", ref, [FINDING]])]]), AM).ok);
     invalidProgram(item([["c", collectOf(["set", entity, [FINDING]])]]), AM, "a Ref item in a Set of Entity");
     // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Refs is a
-    // type fault now. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Refs is a type fault; the
-    // valid Bytes selection keeps these stops.
+    // type fault now. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Refs is a type fault.
     invalidProgram(item([["c", collectOf(["prefix", FINDING, FINDING])]]), AM, "prefix of Refs");
     invalidProgram(item([["c", collectOf(["occurrence", FINDING, FINDING])]]), AM, "occurrence of Refs");
     const MEDIA = ["field", ["literal", make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })], "media"];
-    assert.throws(() => checkSummary(item([["c", collectOf(MEDIA)]]), AM), Unimplemented);
-    // The first failure in declaration order wins: invalid before deferred, and the reverse.
+    // Superseded by slice 3.58 (docs/alg2/3-58-bytes.md, item 4): collecting a Bytes selection
+    // checks, Text from media and List(Number) from octets.
+    assert.ok(checkSummary(item([["c", collectOf(MEDIA)]]), AM).ok);
+    assert.ok(checkSummary(item([["c", collectOf([MEDIA[0], MEDIA[1], "octets"])]]), AM).ok);
+    // The first failure in declaration order wins, whichever valid item precedes it.
     invalidProgram(item([["z", collectOf(field(row, "missing"))], ["a", ["list", FINDING, []]]]), AM);
     invalidProgram(item([["z", ["list", FINDING, []]], ["a", collectOf(field(row, "missing"))]]), AM);
-    assert.throws(() => checkSummary(item([["z", ["list", FINDING, [[MEDIA, "asc"]]]], ["a", collectOf(field(row, "missing"))]]), AM), Unimplemented);
+    // The order entry with the Bytes selection checks now, so the later fault at a decides.
+    invalidProgram(item([["z", ["list", FINDING, [[MEDIA, "asc"]]]], ["a", collectOf(field(row, "missing"))]]), AM, "a later fault after a selection");
+    assert.ok(checkSummary(item([["z", ["list", FINDING, [[MEDIA, "asc"]]]]]), AM).ok);
     // The superseded deferral (3.52): the malformed set constructor in an order is now the first fault.
     invalidProgram(item([["z", ["list", FINDING, [[["set", [FINDING]], "asc"]]]], ["a", collectOf(field(row, "missing"))]]), AM);
   });

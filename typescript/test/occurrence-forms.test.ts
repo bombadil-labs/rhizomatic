@@ -17,7 +17,6 @@ import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
 import { calculationArgument, calculationArgumentItems, calculationInstruction, calculationSiteItems, calculationDecision, calculationPair } from "../src/calculation.ts";
 import { checkProgram, resolveProgram, runArgumentItems, runCorrection, runInstruction } from "../src/program.ts";
-import { Unimplemented } from "../src/restricted.ts";
 import { correctionJudgment } from "../src/correct.ts";
 import {
   bindRule, checkExpression, checkOperation, checkRule, decodeValue, encodeValuePair, ExpressionWork, inspectJudgment, judgeRule, judgeWithSource,
@@ -463,12 +462,16 @@ describe("one read of each operand and selector per appearance; the local stop o
     assert.ok(checkRule([[[["matching", ["eq", ro.syntax, ["none", occ]]], "ignore"]], "dispute"], params).ok);
     assert.deepEqual([ro.reads.get(1), ro.reads.get(2)], [1, 1]);
   });
-  test("a malformed left fails before a deferred right; a Bool left and a deferred right reach the stop before the type fault", () => {
+  test("operands check before the tag test: a Bytes selection on the right is a checked Text (3.58), so the tag test decides", () => {
+    // Superseded stop (docs/alg2/3-58-bytes.md, item 4): the Bytes selection no longer stops, so a
+    // Bool or Ref left with a Text right reaches the tag test and is a type fault in an expression
+    // and in a rule; a malformed left is still the first fault.
     invalidX(occX(["nope"], MEDIA));
-    assert.throws(() => checkExpression(occX(TRUE, MEDIA), undefined, []), Unimplemented);
-    assert.throws(() => checkRule([[[["eq", occX(TRUE, MEDIA), ["none", occ]], "ignore"]], "dispute"], []), Unimplemented);
+    invalidX(occX(TRUE, MEDIA));
+    invalidX(occX(refL(A_REF), MEDIA));
+    assert.deepEqual(checkRule([[[["eq", occX(TRUE, MEDIA), ["none", occ]], "ignore"]], "dispute"], []), { ok: false, reason: "invalid-program" });
     assert.deepEqual(checkRule([[[["eq", occX(["not"], MEDIA), ["none", occ]], "ignore"]], "dispute"], []), { ok: false, reason: "invalid-program" });
-    // The type fault itself, with nothing deferred: a Bool left, a Number right.
+    // The type fault with a Number right: a Bool left, a Number right.
     invalidX(occX(TRUE, numL(0)));
     invalidX(occX(refL(A_REF), TRUE));
   });

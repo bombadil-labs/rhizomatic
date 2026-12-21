@@ -690,7 +690,7 @@ describe("program bytes §5: refusals and order", () => {
     assert.equal(check(program({ params: P_PARAMS, instructions: [decl.ins("f", I_.where(opd("r"), OK_FIELD))], outputs: [decl.out("keep", OK_T, opd("missing", "rows"))] })),
       `invalid-program ${site("outputs", 0)}`);
   });
-  test("local stops: a deferred expression; the parent of P (3.41) and a computed read (3.40) now check", () => {
+  test("former local stops: a Bytes selection (3.58), the parent of P (3.41) and a computed read (3.40) now check", () => {
     const parent = program({
       params: P_PARAMS,
       imports: [ar(tx("p"), bs(TABLE[0]![3]), ar(ar(...P_PARAMS), "80", ar(ar(tx("keep"), OK_T))))],
@@ -701,11 +701,15 @@ describe("program bytes §5: refusals and order", () => {
     // Obsolete deferral (3.39): a standalone check uses the declared interface and needs no child.
     assert.equal(check(parent), "ok");
     // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Bools is a
-    // type fault now. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): so is occurrence of two Bools; the valid
-    // Bytes selection keeps the local stop.
+    // type fault now. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): so is occurrence of two Bools.
     assert.equal(check(onR(I_.where(opd("r"), ar(tx("prefix"), OK_FIELD, OK_FIELD)))), `invalid-program [["instructions",0]]`);
     assert.equal(check(onR(I_.where(opd("r"), ar(tx("occurrence"), OK_FIELD, OK_FIELD)))), `invalid-program [["instructions",0]]`);
-    assert.throws(() => checkProgram(unhex(onR(I_.where(opd("r"), X.bin("eq", ar(tx("field"), ar(tx("literal"), ar("03", ar(tx("text/plain"), bs("")))), tx("media")), ar(tx("field"), ar(tx("literal"), ar("03", ar(tx("text/plain"), bs("")))), tx("media"))))))), Unimplemented);
+    // Superseded by slice 3.58 (docs/alg2/3-58-bytes.md, item 4): the Bytes selection checks, so the
+    // predicate comparing two media is valid, and comparing media with octets is a type fault.
+    const plain = ar(tx("literal"), ar("03", ar(tx("text/plain"), bs(""))));
+    assert.equal(check(onR(I_.where(opd("r"), X.bin("eq", ar(tx("field"), plain, tx("media")), ar(tx("field"), plain, tx("media")))))), "ok");
+    assert.equal(check(onR(I_.where(opd("r"), X.bin("eq", ar(tx("field"), plain, tx("media")), ar(tx("field"), plain, tx("octets")))))),
+      `invalid-program [["instructions",0]]`);
     // Superseded deferral (docs/alg2/3-52-collection-items.md): Set(Bool) checks now and is no predicate.
     assert.equal(check(onR(I_.where(opd("r"), ar(tx("set"), "00", ar(OK_FIELD))))), `invalid-program [["instructions",0]]`);
     assert.equal(check(onR(I_.where(opd("r"), X.bin("member", OK_FIELD, ar(tx("set"), "00", ar(OK_FIELD)))))), "ok");
@@ -717,7 +721,7 @@ describe("program bytes §5: refusals and order", () => {
     // Obsolete deferral (3.39): the keys of f's rows have the exact schema {ref Ref}.
     assert.equal(check(computed), "ok");
   });
-  test("other local stops: a batch slot, a second slot, probe, union and a scalar component; a later read and values now check (3.40)", () => {
+  test("other local stops: a batch slot, a second slot, probe and union; a later read, values (3.40) and a scalar component (3.58) now check", () => {
     const withSlots = (slots: string[]) => program({ params: P_PARAMS, slots, instructions: [decl.ins("f", I_.where(opd("r"), OK_FIELD))], outputs: [decl.out("keep", OK_T, opd("f", "rows"))] });
     assert.throws(() => checkProgram(unhex(withSlots([decl.slot("s", "batch")]))), Unimplemented);
     // Obsolete deferral (3.42): a second indexed slot.
@@ -735,10 +739,14 @@ describe("program bytes §5: refusals and order", () => {
     // Obsolete deferral (3.39): values; union remains a deferred control.
     assert.equal(check(onR(ar(tx("values"), OK_R, "80"))), "ok");
     assert.throws(() => checkProgram(unhex(onR(ar(tx("union"), opd("r"), opd("r"))))), Unimplemented);
+    // Superseded stop (docs/alg2/3-58-bytes.md, item 4): the scalar component of a row field checks.
     const bytesRow = ar("0d", rec(["b", "03"]));
-    assert.throws(() => checkProgram(unhex(program({ params: [decl.param("r", "relation", bytesRow)],
+    assert.equal(check(program({ params: [decl.param("r", "relation", bytesRow)],
       instructions: [decl.ins("f", I_.where(opd("r"), X.bin("eq", X.field(X.field(X.row, "b"), "media"), X.literal("02", tx("x")))))],
-      outputs: [decl.out("o", bytesRow, opd("f", "rows"))] }))), Unimplemented);
+      outputs: [decl.out("o", bytesRow, opd("f", "rows"))] })), "ok");
+    assert.equal(check(program({ params: [decl.param("r", "relation", bytesRow)],
+      instructions: [decl.ins("f", I_.where(opd("r"), X.bin("eq", X.field(X.field(X.row, "b"), "contents"), X.literal("02", tx("x")))))],
+      outputs: [decl.out("o", bytesRow, opd("f", "rows"))] })), `invalid-program [["instructions",0]]`);
   });
   test("competing faults: the root first, then the earliest declaration; a deferred one stops after earlier faults", () => {
     const bad = I_.where(opd("r"), ar(tx("tuple"), "80"));

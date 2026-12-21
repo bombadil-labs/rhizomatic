@@ -344,17 +344,20 @@ describe("static faults at the correction, even unused", () => {
   });
 });
 
-describe("deferred controls in a program rule", () => {
+describe("former deferred controls in a program rule", () => {
   const exists = ar(tx("exists"), opd("D"), RX.row, RX.row, RX.bool(true));
   const correlate = ar(tx("correlate"), opd("D"), RX.row, RX.row, RX.bool(true));
-  // A deferred scalar component still stops locally (11 §2). Superseded by slice 3.56
-  // (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Texts is a checked Bool test now.
-  // Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Texts is a
-  // type fault, and no expression tag stops in the syntax pass. The stop controls use the valid Bytes
-  // selection, which stops at typing.
+  // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Texts is a
+  // checked Bool test now. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3):
+  // occurrence of two Texts is a type fault. Superseded by slice 3.58 (docs/alg2/3-58-bytes.md, item
+  // 4): the Bytes selection that kept the last expression stop checks. media is its Text, a type
+  // fault as a test; selected compares it, a valid Bool test. No expression form stops in a rule,
+  // so the order controls compare faults, and a pending instruction (union) keeps the stop.
   const prefixed = RX.bin("prefix", RX.text("a"), RX.text("b"));
   const occurred = RX.bin("occurrence", RX.text("a"), RX.text("b"));
-  const deferred = RX.field(ar(tx("literal"), ar("03", ar(tx("text/plain"), bs("")))), "media");
+  const media = RX.field(ar(tx("literal"), ar("03", ar(tx("text/plain"), bs("")))), "media");
+  const selected = RX.bin("eq", media, RX.text("text/plain"));
+  const pending = decl.ins("pending", ar(tx("union"), opd("D"), opd("D")));
   const stops = (h: string) => assert.throws(() => checkProgram(unhex(h)), (e: unknown) => e instanceof Unimplemented);
   const withRule = (rule: string, o: { before?: string[]; after?: string[] } = {}) => clean(program({
     params: [D_PARAM, ROLES_PARAM],
@@ -366,7 +369,7 @@ describe("deferred controls in a program rule", () => {
   // exists and correlate are both checked in a program rule. Each former stop is now an ordinary
   // result. For exists E sees the pair {source, target} and F a row {ref Ref} of D; for correlate E
   // sees {p, pair}; so the keys differ in type. An unknown earlier operand and a short form are invalid.
-  test("exists and correlate in a test are checked against their operands; a deferred expression still stops", () => {
+  test("exists and correlate in a test are checked against their operands; a Bytes selection checks", () => {
     for (const form of [exists, correlate]) assert.equal(check(withRule(ruleOf([[form, "ignore"]], "dispute"))), AT0);
     for (const tag of ["exists", "correlate"]) {
       assert.equal(check(withRule(ruleOf([[ar(tx(tag), opd("nope", "rows"), RX.row, RX.row, RX.bool(true)), "ignore"]], "dispute"))), AT0, tag);
@@ -378,27 +381,30 @@ describe("deferred controls in a program rule", () => {
     // A well-typed correlate over D checks: E pair.source on {p, pair}, F row.ref.
     const okC = ar(tx("correlate"), opd("D"), RX.field(RX.field(RX.row, "pair"), "source"), RX.field(RX.row, "ref"), RX.bool(true));
     assert.equal(check(withRule(ruleOf([[okC, "ignore"]], "dispute"))), "ok");
-    stops(withRule(ruleOf([[deferred, "ignore"]], "dispute")));
+    assert.equal(check(withRule(ruleOf([[selected, "ignore"]], "dispute"))), "ok", "the former stop checks");
+    assert.equal(check(withRule(ruleOf([[media, "ignore"]], "dispute"))), AT0, "a Text test is a type fault");
     assert.equal(check(withRule(ruleOf([[prefixed, "ignore"]], "dispute"))), "ok", "the former stop checks");
     assert.equal(check(withRule(ruleOf([[occurred, "ignore"]], "dispute"))), AT0, "the later former stop is a type fault");
   });
-  test("order: a first-pass fault anywhere wins over a typing stop; typing goes in tree order", () => {
+  test("order: a first-pass fault anywhere wins; typing goes in tree order and reaches every test", () => {
     const badArity = ar(tx("not"), RX.bool(true), RX.bool(true));
-    assert.equal(check(withRule(ruleOf([[badArity, "ignore"], [deferred, "suppress"]], "dispute"))), AT0);
-    // Superseded precedence (3.57): the stop is now found by typing, so an earlier type error decides,
-    // and a later first-pass fault is found before typing starts.
-    assert.equal(check(withRule(ruleOf([[RX.num(1), "ignore"], [deferred, "suppress"]], "dispute"))), AT0);
-    assert.equal(check(withRule(ruleOf([[deferred, "ignore"], [badArity, "suppress"]], "dispute"))), AT0);
-    stops(withRule(ruleOf([[deferred, "ignore"], [RX.num(1), "suppress"]], "dispute")));
+    assert.equal(check(withRule(ruleOf([[badArity, "ignore"], [selected, "suppress"]], "dispute"))), AT0);
+    assert.equal(check(withRule(ruleOf([[RX.num(1), "ignore"], [selected, "suppress"]], "dispute"))), AT0);
+    assert.equal(check(withRule(ruleOf([[selected, "ignore"], [badArity, "suppress"]], "dispute"))), AT0);
+    // The former stop let a later type fault go unseen; it is reached now.
+    assert.equal(check(withRule(ruleOf([[selected, "ignore"], [RX.num(1), "suppress"]], "dispute"))), AT0);
+    assert.equal(check(withRule(ruleOf([[selected, "ignore"], [selected, "suppress"]], "dispute"))), "ok");
     // With a checked exists or correlate instead, typing runs and the non-Bool test is invalid.
     for (const form of [exists, correlate]) assert.equal(check(withRule(ruleOf([[RX.num(1), "ignore"], [form, "suppress"]], "dispute"))), AT0);
-    // A correlate form's fault in its first pass wins over a later deferred stop.
-    assert.equal(check(withRule(ruleOf([[ar(tx("correlate"), opd("nope")), "ignore"], [deferred, "suppress"]], "dispute"))), AT0);
+    assert.equal(check(withRule(ruleOf([[ar(tx("correlate"), opd("nope")), "ignore"], [selected, "suppress"]], "dispute"))), AT0);
   });
-  test("an earlier instruction's fault wins over a later local stop; a later fault never hides an earlier stop", () => {
+  test("an earlier instruction's fault wins over a later stop; a later fault never hides an earlier stop", () => {
     const fault = decl.ins("bad", I_.read("nope", "body", opd("D")));
-    assert.equal(check(withRule(ruleOf([[deferred, "ignore"]], "dispute"), { before: [fault] })), AT0);
-    stops(withRule(ruleOf([[deferred, "ignore"]], "dispute"), { after: [fault] }));
+    assert.equal(check(withRule(ruleOf([[selected, "ignore"]], "dispute"), { before: [fault] })), AT0);
+    assert.equal(check(withRule(ruleOf([[selected, "ignore"]], "dispute"), { after: [fault] })), 'invalid-program [["instructions",1]]');
+    assert.equal(check(withRule(ruleOf([[selected, "ignore"]], "dispute"), { before: [fault], after: [pending] })), AT0);
+    stops(withRule(ruleOf([[selected, "ignore"]], "dispute"), { before: [pending], after: [fault] }));
+    stops(withRule(ruleOf([[selected, "ignore"]], "dispute"), { after: [pending] }));
   });
 });
 

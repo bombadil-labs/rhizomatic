@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
-import { ExecutionLimit, Unimplemented } from "../src/restricted.ts";
+import { ExecutionLimit } from "../src/restricted.ts";
 import {
   checkSummary, compareValues, ExpressionWork, makeValue, runSummary, SummaryRun, summaryType, ValueWork,
   type Binding, type CheckedSummary, type ParameterDeclaration, type Value, type ValueType,
@@ -218,15 +218,17 @@ describe("static faults", () => {
     invalid(item([["f", firstOf([])], ["f", listOf(field(row, "amount"), [])]]), DECLS);
     invalid(item([["key", firstOf([])]]), DECLS);
     invalid(item([["f", firstOf([[field(row, "nosuch"), "asc"]])], ["g", ["list", field(row, "amount")]]]), DECLS);
-    // A deferred expression in an order is Unimplemented, after an earlier invalid entry is not.
     // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix reads its
     // operands now, and these are not expressions. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence
-    // reads its operands too; the valid Bytes selection keeps the stop.
+    // reads its operands too. Superseded by slice 3.58 (docs/alg2/3-58-bytes.md, item 4): the Bytes
+    // selection that kept the stop is a valid order term, so a later fault after it is reached.
     invalid(item([["f", firstOf([[["prefix", T("a"), T("a")], "asc"]])]]), DECLS);
     invalid(item([["f", firstOf([[["occurrence", T("a"), T("a")], "asc"]])]]), DECLS);
     const MEDIA = ["field", ["literal", make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })], "media"];
-    assert.throws(() => checkSummary(item([["f", firstOf([[MEDIA, "asc"]])]]), DECLS), Unimplemented);
+    assert.ok(checkSummary(item([["f", firstOf([[MEDIA, "asc"]])]]), DECLS).ok);
+    invalid(item([["f", firstOf([[MEDIA, "asc"]])], ["g", ["first"]]]), DECLS);
     invalid(item([["g", ["first"]], ["f", firstOf([[MEDIA, "asc"]])]]), DECLS);
+    invalid(item([["f", firstOf([[["field", MEDIA[1], "contents"], "asc"]])]]), DECLS);
   });
 
   test("controls: an empty order, a repeated pair and the whole row as a term check; a constant prefix leaves every winner", () => {

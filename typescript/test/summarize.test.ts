@@ -688,7 +688,7 @@ describe("static refusals (brief, evidence 2; relations.md §8)", () => {
     }
   });
 
-  test("earlier-instruction operands, deferred forms and other tags are Unimplemented", () => {
+  test("earlier-instruction operands and other tags are Unimplemented; the former deferred forms check", () => {
     // Slice 3.50 implements list and first (docs/alg2/3-50-ordered-choices.md): both check.
     for (const [tag, reducer] of [["list", ["list", BY_ITEM, []]], ["first", ["first", []]]] as const) {
       assert.ok(checkSummary(item(BY_ITEM, [["n", reducer]]), ITEM_DECLS).ok, tag);
@@ -704,12 +704,15 @@ describe("static refusals (brief, evidence 2; relations.md §8)", () => {
     // Slice 3.13 implements add (docs/alg2/3-13-sensors.md): a Number key for a Text domain is now
     // a type fault. Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix
     // checks now, and its Bool is no key for a Text domain. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of two
-    // Texts is a type fault; the valid Bytes selection keeps the stop.
+    // Texts is a type fault. Superseded by slice 3.58 (docs/alg2/3-58-bytes.md, item 4): the Bytes
+    // selection that kept the stop checks: its Text media is a key for the Text domain, and its
+    // List(Number) octets is not.
     invalidProgram(item(["add", field(row, "rank"), field(row, "rank")]), ITEM_DECLS, "Number sum key for a Text domain");
     invalidProgram(item(["prefix", BY_ITEM, BY_ITEM]), ITEM_DECLS, "Bool prefix key for a Text domain");
     invalidProgram(item(["occurrence", BY_ITEM, BY_ITEM]), ITEM_DECLS, "occurrence of Texts");
     const MEDIA = ["field", ["literal", make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })], "media"];
-    assert.throws(() => checkSummary(item(MEDIA), ITEM_DECLS), Unimplemented);
+    assert.ok(checkSummary(item(MEDIA), ITEM_DECLS).ok);
+    invalidProgram(item([MEDIA[0], MEDIA[1], "octets"]), ITEM_DECLS, "List(Number) key for a Text domain");
     for (const tag of ["where", "project", "expand", "values", "union", "walk", "read", "call"]) {
       assert.throws(() => checkSummary([tag, ["A"], BY_ITEM], ITEM_DECLS), Unimplemented, tag);
     }

@@ -14,7 +14,6 @@ import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
 import { calculationArgument, calculationArgumentItems, calculationInstruction } from "../src/calculation.ts";
 import { checkProgram, resolveProgram, runArgumentItems, runCandidate, runInstruction } from "../src/program.ts";
-import { Unimplemented } from "../src/restricted.ts";
 import {
   bindRule, checkExpression, checkOperation, checkRule, checkSummary, encodeValuePair, ExpressionWork, inspectJudgment, inspectOrder, inspectPredicate, judgeRule, makeValue, rulePair,
   runExpression, runSummary, ValueWork, type ParameterDeclaration, type Value, type ValueType,
@@ -216,15 +215,20 @@ describe("prefix on scalars", () => {
     invalidX(["eq", pre(txt("a"), txt("a")), txt("a")], [], undefined, "a Bool result");
     assert.equal(evaluate(["eq", pre(txt("a"), txt("a")), lit(make(bool, { kind: "bool", value: true }))]).value, "f5");
   });
-  test("a Bool on the left and a deferred Bytes selection on the right reach the local stop; a malformed left expression fails first", () => {
-    // Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of Texts is a type fault now. The valid Bytes
-    // selection keeps the stop. In a rule it stops at typing, after the syntax pass.
+  test("a Bool on the left and a Bytes selection on the right: both operands check, then the type fault; media is a prefix operand (3.58)", () => {
+    // Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of Texts is a type
+    // fault now. Superseded by slice 3.58 (docs/alg2/3-58-bytes.md, item 4): the Bytes selection is
+    // a checked Text, so the Bool left is a type fault in an expression and in a rule, a malformed
+    // left still fails first, and media itself compares as a prefix operand.
     invalidX(pre(lit(make(bool, { kind: "bool", value: true })), ["occurrence", txt("a"), txt("a")]));
     const media = ["field", lit(make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })), "media"];
-    assert.throws(() => checkExpression(pre(lit(make(bool, { kind: "bool", value: true })), media), undefined, []), Unimplemented);
+    invalidX(pre(lit(make(bool, { kind: "bool", value: true })), media));
     invalidX(pre(["nope"], media));
-    assert.throws(() => checkRule([[[pre(lit(make(bool, { kind: "bool", value: true })), media), "ignore"]], "dispute"], []), Unimplemented);
+    assert.deepEqual(checkRule([[[pre(lit(make(bool, { kind: "bool", value: true })), media), "ignore"]], "dispute"], []), { ok: false, reason: "invalid-program" });
     assert.deepEqual(checkRule([[[pre(["not"], media), "ignore"]], "dispute"], []), { ok: false, reason: "invalid-program" });
+    assert.ok(checkRule([[[pre(media, txt("text/")), "ignore"]], "dispute"], []).ok);
+    assert.equal(evaluate(pre(media, txt("text/"))).value, BOOL(true));
+    assert.equal(evaluate(pre(media, txt("text/plain+"))).value, BOOL(false));
   });
 });
 
