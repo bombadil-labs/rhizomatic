@@ -3295,3 +3295,209 @@ resulting 495 octets have pin
 `2ef527a667e0f5ece96a15a4f95e3d7c11253b51ae0ebbdc27d3d585ebde353a`.
 All nine pairs of Answer and Candidates stay fixed.
 The changed pin distinguishes every invocation and Basis.
+
+## 40. Where did each repeated octet come from?
+
+Two clips have the same alphabet. Can a reader tell whether
+they contain the same sequence? Can they tell which clips
+contributed nothing?
+
+[Alphabet](alphabet.cbor) has 341 octets and pin
+`a8f09fda78878ddc5f8ca2623bb16ace93d4f1ffbbef415e942bc9a07b3b35e2`.
+Its only parameter is the relation clips with fields data Bytes
+and id Text. No slots or imports. As in §38, each dot following
+row is one field expression.
+
+1. opened expands clips on row.data.octets.
+2. used projects opened.rows to the record with media from
+   row.left.data.media and value from row.value.
+
+Export alphabet from used.rows, then sites from opened.rows.
+Select alphabet and designate sites. Supply the program directly,
+authorize this use and take history, no batch, empty context and
+Replay with no sources, publications or restrictions.
+
+Run masks 0 through 31. Bit i from the low end includes row i.
+Renumber after masking. Media is literal Text. Contents are in hex.
+
+| Bit | Media | Contents | id | opened positions at 31 |
+|---:|---|---|---|---|
+| 0 | aa | empty | e | none |
+| 1 | aa | 00 ff 00 | a | 0,1,2 |
+| 2 | aa | 00 ff 00 | b | 3,4,5 |
+| 3 | aa | ff 00 ff | c | 6,7,8 |
+| 4 | z | 00 ff 00 | d | 9,10,11 |
+
+For each clip select a List of exact Numbers, even when empty.
+Each opened row has left equal to the input row, position the
+zero-based offset *in that clip* and value the unsigned integer.
+In each alphabet row the value is also a Number. At 31, the
+answer and the contributing positions in opened are
+
+| Media | Value | Contributors |
+|---|---:|---|
+| aa | 0 | 0,2,3,5,7 |
+| aa | 255 | 1,4,6,8 |
+| z | 0 | 9,11 |
+| z | 255 | 10 |
+
+Masks 2, 4 and 8 agree at Answer. The first two differ in id,
+the last reverses which value repeats. All differ at Candidates.
+Masks 30 and 31 agree through Candidates. Only 31 has a clip
+whose selected List is empty. No list position is an assertion
+address, and the input makes no authorship claim.
+
+For each run write one unsigned octet per count and position.
+
+1. Write the number of clips, then each expansion length in
+   input order, including zeros.
+2. Write the number of alphabet rows. In result order write
+   each row's number of contributors followed by one triple
+   per contributor in increasing opened position. Write
+   opened position, clips position and local List position.
+
+At mask 31 the stream in hex is
+
+```text
+05 00 03 03 03 03 04
+05 00 01 00 02 01 02 03 02 00 05 02 02 07 03 01
+04 01 01 01 04 02 01 06 03 00 08 03 02
+02 09 04 00 0b 04 02
+01 0a 04 01
+```
+
+### Alphabet bytes
+
+Take mask 31.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 102 | `f804a67d9ce9fa807f80070d701e9e5d2282abdaac134fe6a247980af36db649` |
+| Candidates | 382 | `a469db88e63a49fa35c910c472591ed7d82429cee925fd7aa63135b7bf8b2089` |
+| Invocation | 155 | `288ca95334183a9779e828d41268b4a61de3c4754cb9744530b0c16645cb6aa4` |
+| Evaluation | 76 | `326d3e5015316201a37e3c3723725fcfed7ca81c9954ad87056e207605a56e51` |
+| Basis | 482 | `06a4a42aacfdaa1015836e25fddf4f1c6042167f723fa893e4ef05697941d039` |
+| Replay | 98 | `b99b2859af8410f4fcefc36423162eae345f550c9185fa3bcc68b7400b88080e` |
+
+Concatenate each column without framing in run order. There
+are 192 opened rows across the runs, 16 empty selections and
+88 alphabet rows in total (28 masks have aa, 16 have z).
+
+| Column | Distinct | Octets | SHA-256 |
+|---|---:|---:|---|
+| Answer | 4 | 2996 | `28f6e11c48782be523e8407b165b2a7d2ccca1550b0b99ad0f982377f42d39b3` |
+| Candidates | 16 | 8468 | `5c801f3f0ff098872b38089c6b9796b510b8fd78ebd0c798764063ac804a48f0` |
+| Invocation | 32 | 4144 | `830b49527f1083f2ac4ede5908b3ef63f4fc810a2e2e43278a654422578acf07` |
+| Evaluation | 32 | 2432 | `c36208004da75bb9222bfbaf097017c031f6fabfb76f4ceb5c2d5c96676095e0` |
+| Basis | 32 | 10852 | `a1acbe08a67e9aaccc35bc1a6012010a9b39b9cb953dab4536c85b3c439c9a40` |
+| Replay | 32 | 3136 | `228ca24472cda8745639f66c85e7bc48dc9cbb88972865bec29e08d12efa33f1` |
+| Positions | 22 | 808 | `5c63561e6b8e9e56fefd67e3cadc00eb38a7a58ce144e439ba48c52e55555300` |
+
+Repeat mask 31 at each level with the same designation and
+Basis. Each claim verifies only under its own invocation.
+
+| Level | Invocation octets | Invocation SHA-256 | Replay SHA-256 |
+|---|---:|---|---|
+| answer | 155 | `f95a5fb6a6266e97f9e92131b37a2c03b2da7ed8e933e22fc5d88dd39b4aecc0` | `965ad657c0b8148212bbb2010ca1af3b196f040945f9734569019f778ac87415` |
+| candidates | 159 | `0268964fdaaa36489156fc03fa2032bd04106d3f483bbffd561407bd42c24a8c` | `7bdf8bd8adf67f6164e2061a19485f720cfcee5f80e50a75f13adcbe582181bb` |
+| basis | 154 | `f655beecd73cb02aa9c35be72c41a0d9c718c213fb0f06dcdc937a262f0589cd` | `0de32583e18c4eba7d789b9342e9b8d60a76d7e36513f1fe5af079a7716b18f3` |
+| replay | 155 | `288ca95334183a9779e828d41268b4a61de3c4754cb9744530b0c16645cb6aa4` | `b99b2859af8410f4fcefc36423162eae345f550c9185fa3bcc68b7400b88080e` |
+
+Keep the invocation and evaluation of 31. Substitute the Basis
+of 30 alone. With the new digest, Replay has SHA-256
+`76407389e70012c51e50f4ce8805a5af7a3049caf8932cf5cd3139368fcd1ef0`.
+Calculation has four clips and no empty selection.
+Verification under the original question fails.
+
+Separately edit just sites at 31. Remove position 2 of a,
+or change its value to 255. Keep canonical order and rebuild
+digests. Each defeats calculation and verification. At mask
+0 remove the clips argument from Basis. Calculation fails
+at the inputs. Selecting sites alone while designating
+alphabet gives invalid-binding at the root.
+
+### Selector edits
+
+Each row is a separate edit. Expect invalid-program at the
+instruction shown, including on empty input. For spare append
+a copy of the edited operation with that name, keeping the
+originals and outputs intact. The fault is then at 2.
+
+| Instruction | Edit |
+|---:|---|
+| 0 | Replace octets by contents, Octets, 0 or media |
+| 0 | Omit the selector or add a fourth item |
+| 0 | Select octets of row.id or of Some(row.data) |
+| 0 | Select octets directly on the Bytes injection into Target |
+| 1 | Replace media by type, Media or 0 |
+| 1 | Select media of row.value |
+
+As a separate control, select octets in place of media
+at 1. The instruction checks. Keeping the old declaration
+now fails at outputs[0]. Change the type of alphabet.media
+to List(Number) there as well. With this pin the run at
+31 succeeds. Values 0 and 255 each appear with each of
+the two sequences. The three clips a, b and d now supply
+the same sequence across two media.
+
+## 41. Which bytes came from the proof?
+
+A verifier can distinguish two proofs even when both use
+the same media type and start with the same encoding.
+Which proof supplied each list? Where can the reader
+check the signer and the assertion?
+
+[Unpack](unpack.cbor) has 7,259 octets and pin
+`5b670fd8b252ed18f4ec50dd4e95b07a8777c018d2ac5c7ed214dab7b0ed7ef2`.
+Keep [Choose](#25-whose-verdict-counts-after-checking-the-author)
+through instruction 46. Append instruction 47, unpacked.
+Project marks.rows from 41 to the following fields in order.
+Each dot is a field step as in §40. A proof lookup
+returns [key and value](../../spec/alg2/04-coverage.md#2-the-exact-question).
+
+| Field | Expression | Type |
+|---|---|---|
+| media | row.value.proof.media | Text |
+| octets | row.value.proof.octets | List(Number) |
+| ref | row.value.ref | Ref |
+| signer | row.value.signer | Key |
+
+Append output evidence from unpacked.rows after the three
+outputs of Choose. Use §25 at 05 with preferred K. Select
+choice and evidence, designate board and eligible. Authorize
+these outputs and this disclosure. The same 33 uses, 33
+entries and 66 authentications suffice. The choice and the
+two designated relations agree with §24 at mask 7.
+
+Each list contains the entire [detached proof](../../spec/alg2/03-proofs.md#1-the-evidence-record)
+in order. The media field is application/cbor in both rows.
+There is no enclosing Bytes pair or byte string head in the
+list. Take e from E, signed by K, and s from S, signed by L.
+Rebuild their bodies under [two tools §1](two-tools.md#1-who-published-what)
+and their proofs under chapters 02 and 03 with the same public
+test identities. The signer payload occupies positions 35–66,
+the Ref 69–100 and the signature 103–166, inclusive. Positions
+33, 67 and 101 all have value 88 (hex 58). In the list order
+K precedes L at position 35 (215 before 252). This gives the
+same row order as the Refs in marks. Compare actual bytes at
+each link.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Proof of e | 167 | `4942fbbbaa89d081e7ad3a39edded49f647710d5262aae8fbbbdf53398e54124` |
+| Proof of s | 167 | `477e08c37ae1c4b5d6af0e608545f1115b8b92dcee4cb7a85e963b1a5313ebca` |
+| evidence as a standalone typed Set | 1545 | `f203455b398a3cf57d3b2836f7ece8fae0575a1aeab019295985bc6ade18bbd1` |
+| Answer | 1641 | `6eb0b9704bea225cb84e34e2c39b376ae1c76d615d313ec9078c7d51080217a2` |
+| Candidates | 2521 | `bf8a23e07c32699d0b3ac327852b1b0b3a334ef74267317a69d501f3d12c5fb7` |
+
+Both ship offers reach the same proof of e. Block reaches
+the proof of s. The lists expose what each response contains.
+Reconstructing a sequence alone establishes neither signature
+validity nor completeness of a store's answer.
+
+In the Basis edit just the last number of e's result list
+by adding one modulo 256. Update the digests. The rows stay
+ordered. Calculation and verification fail. Separately withhold
+S's completed empty proof answer for e. A fresh run gives
+incomplete at instructions[41] and the original report no
+longer verifies. Supplying E's proof alone cannot fill the gap.

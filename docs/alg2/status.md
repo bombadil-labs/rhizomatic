@@ -9775,3 +9775,37 @@ custody or replaying Start and Restore.
 The lab inventory in ALG2 gives no earlier dependency for a first
 curated table. Finish Unit 3 before fixing the exporter. Keep the
 authoring and clearance decisions with Myk and the labs.
+
+## 3.58 · Which positions supplied the same octet? · proposed
+
+After recording the fork at `72106b06`, Astra worked from
+chapters 01–05, 07 and 09–15. The last scalar selections
+connect two different questions. Alphabet loses repetitions
+at projection. Unpack keeps each proof whole and shows where
+the signer's key and the assertion Ref entered the result.
+Unpack adds one projection to Choose, with no new requests.
+
+A private Python encoder reproduced all six §38 example
+items before encoding Alphabet. For each mask, enumerate
+each clip's positions, group by media and integer, then
+write contributors in expansion order. Four nonempty
+clips appear 16 times each at three positions apiece.
+The position column uses 64 framing octets, 80 lengths,
+88 group sizes and 576 octets of triples.
+
+For Unpack, Astra reproduced §24's example Answer and
+Candidates, rebuilt e and s with their published Refs
+and used the public RFC 8032 test identities 1 and 3
+with a separate Ed25519 library. The two 167-octet proofs
+first differ at offset 35. Replacing each contents octet
+n with [n,1] and retaining the media, Ref and signer gives
+the standalone evidence Set and both result pins of §41.
+Neither derivation ran the witness.
+
+One field selection can turn a scalar into 65,533 Numbers.
+Even a predicate with a constant-size result and no element
+comparisons could pay that cost on every row. Propose a
+shared TypeScript allowance on conversion alone. Test a
+crossing across calls as well as within an operation, with
+the first excess read observable. Keep the contract's total
+selection semantics and local interruptions distinct.
