@@ -1,6 +1,6 @@
 # 4.24 · Can I send the evidence behind the alert?
 
-**Proposed for [Unit 4](../../ALG2.md#unit-4).**
+**Agreed for [Unit 4](../../ALG2.md#unit-4).**
 One private TypeScript PR by Opus 5.5.
 
 The sender ran One at Withdraw. The stores have closed.
@@ -31,15 +31,17 @@ AT, a new command and a general recipient out of this PR.
    recipient, and optional work meter and lowered limits.
    Check the meter and limits first, then the handle and policy.
    Reject misuse with TypeError, including forged and proxied
-   records and meters and a supplied nonfunction policy other
-   than null. Null record (a refused run) or absent policy
-   (including null) gives unavailable without visiting a member.
+   records and meters. Only undefined and null mean an absent
+   policy. Any other nonfunction throws even for a null record.
+   After validation a null record (a refused run) or absent
+   policy gives unavailable without visiting a member.
    No entry from a decoded Replay, an execution grant, a bare
    success or a proposed dependency list.
 2. Use the exact retained bytes. In this order select the four
    items of [files §6](../../vectors/alg2/files.md#6-which-members-did-the-run-select),
-   each distinct standalone program in graph order, and each
-   selected publication body in selection link order. Include
+   each distinct standalone program in first-visit order
+   (graphPrograms and graphProgram), and each selected
+   publication body in selectionLinks order. Include
    unused imports and every selected path even through a shared
    body. Visit each entry once in Basis table order. For each
    issuer in Key order take its observation, then its receipt
@@ -59,7 +61,9 @@ AT, a new command and a general recipient out of this PR.
    verification, fresh reading of host inputs or store fallback.
    Missing required evidence makes the export unavailable.
    If a checked record rules out a missing link, document where
-   that is guaranteed. Do not add a way to forge incomplete records.
+   that is guaranteed. For each kind identify the earlier
+   checks or construction that ensure standalone acceptance
+   under 16 §2. Do not add a way to forge incomplete records.
 4. Before writing the file ask once per distinct member in
    file order. A trusted synchronous sender function closes
    over the intended recipient and purpose. Give it only the
@@ -77,40 +81,54 @@ AT, a new command and a general recipient out of this PR.
    positions, partial result or reusable grant. The sender's
    local work and decisions so far remain observable to it.
    Never stream a prefix to a sink or modify the record.
-   Document the API, trust boundary and cost in source.
+   Document the API, trust boundary and cost in source. Show
+   how to recover each entry’s starting offset by walking the
+   preceding counts in step 2.
 
 ## Work and local stops
 
-Use local ceilings of 65,536 selections, 67,108,864 standalone
-octets counting every selection and 67,108,864 encoded file
-octets including framing. These count different things. Check
-selection count then cumulative length before admitting each
-appearance or copying its bytes. Use checked lengths from the
-retained handles. Do not call a copying inspection of a whole
-response to find one row. Private access if needed must keep
-the same protections as the original handles. Do not expose
-borrowed storage, even through a direct module import.
+Use local ceilings of 65,536 selections and 67,108,864
+encoded file octets including framing. Check the count before
+admitting each appearance. Each appearance costs a count
+and a position write. Its length can contribute to the
+descriptive total in files §6 by addition alone. That total
+is neither work on bytes nor a ceiling.
 
-After sorting and merging, size the complete file before policy
-or allocation of its output buffer. A crossing throws ExecutionLimit
+Group s selections by retained storage in O(s) work before
+sorting. Rows of one response already index shared bodies.
+For d distinct stored items use O(d log(d+1)) byte comparisons,
+charging the inspected prefix each time. Compare exact bytes
+to merge equal copies in different storage. A digest alone
+cannot settle equality. Carry each resulting file position
+back to every selection. No copy, comparison or byte charge
+per row for a shared body. Use checked lengths and references
+from the retained handles. Do not call a copying inspection
+of a whole response to find one row. Private access must keep
+the original protections, including on direct module imports.
+Never expose borrowed storage.
+
+After merging, size the complete file before policy or
+allocation of its output buffer. A crossing throws ExecutionLimit
 with earlier charges intact and no result. Allow tests to lower
 each ceiling separately to a nonnegative integer including zero.
-A reused genuine meter accumulates work, never spent allowances.
-Account for selections and their octets, entry, issuer and row
-visits, distinct members and their octets, comparison counts and
-octets examined, position writes, policy calls, hashes and bytes
-hashed, copies and bytes written. Include the existing file
-writer's work if used. Count the final file hash once. No new
-admission or index for the receiver during export.
+Each call has fresh allowances and private state, including
+during a policy callback. A reused meter accumulates work.
 
-For s selections use O(s log(s+1)) byte comparisons, charging
-the inspected prefix each time. Require linear work in the selected
-links outside ordering, the charged octets and the caller’s
-own policy. No enumeration
-of import paths beyond the recorded links, no body copy per
-pointer to a shared body, no scan of earlier selections per
-row or of the file per grant. Document transient and retained
-storage. Bound large products on paper.
+Use the retained Replay digest for the association. Compute
+the member digest once just before asking about that member.
+Count the final file hash once on success. Account for
+selections, distinct stored items, entry, issuer and row
+visits, distinct file members and their octets, comparison
+counts and octets examined, position writes, policy calls,
+hashes and bytes hashed, copies and bytes written. Include
+the existing file writer's work if used. No new admission or
+index for the receiver during export.
+
+Require linear work in the selected links outside ordering,
+charged octets and the caller’s own policy. No enumeration
+of import paths beyond the recorded links, no scan of earlier
+selections per row or of the file per grant. Document transient
+and retained storage. Bound large products on paper.
 
 ## Evidence
 
@@ -164,14 +182,21 @@ storage. Bound large products on paper.
    refusal, false, undefined, a truthy object, a promise,
    a throw, different recipients, changed returned arrays,
    forged handles, direct imports and fresh module loads.
-   For Withdraw fit each limit at 65, 43,630 and 41,847 then
-   stop one below each. The first two crossings
-   admit 64 selections and 43,412 octets. The last 218 are
-   O1 again at entry 20. The file crossing admits all 65.
-   Require zero policy calls and writes on each crossing.
-   Use a small shared body with repeated rows
-   and a guard on accesses or copies independent of the meter
-   to expose a rescan or a body copy per row.
+   Retain the policy metadata and try to change it. Re-enter
+   the export from the policy, once to success and once to
+   a denial, with the same record and meter. Compare both
+   outputs and all counters against isolated calls. Keep the
+   outer success exact in both cases.
+   For Withdraw fit at 65 and 41,847, then stop one below
+   each. The selection crossing admits 64. The file crossing
+   admits all 65. Require zero policy calls and file writes
+   on each crossing. Check 54 member hashes of 41,674 octets
+   in total on success, before the final file hash.
+   Use a small shared body with repeated rows and a guard
+   on accesses or copies independent of the meter to expose
+   a rescan or a body copy per row. Show that adding references
+   to the same storage leaves only one representative of
+   that storage to sort. Include equal bytes in separate storage.
 5. Run single faults in disposable copies. Each named test
    passes alone first, then fails for the intended reason.
    Restore from saved bytes and compare each time. Report
@@ -187,14 +212,17 @@ storage. Bound large products on paper.
      selection ordinal as a file position. Copy the body per row.
    - Accept a truthy denial. Ask per appearance. Reuse the first
      recipient's grant. Continue after refusal. Write before the
-     final grant. Skip framing in sizing. Charge only distinct
-     octets. Reset a ceiling per request.
+     final grant. Skip framing in sizing. Compare or charge
+     a shared body once per row. Reset a ceiling per request.
+     Share write state across calls.
    - Reopen a route. Take the expected pin from the new observation
      in the recipient control. Treat the extra m as required.
 
-Only typescript/src and typescript/test may change. Keep independent
-derivations for Rust in test comments. Follow the branch machine
-rules. Run typecheck, the full private suite with the spec reporter
+Only typescript/src and typescript/test may change. Keep test
+derivations beside the tests. Report any new portable derivations
+separately for Astra to record before the isolated Rust export.
+Follow the branch machine rules. Run typecheck, the full private
+suite with the spec reporter
 and at most four workers, and the unchanged 101 claims on Node
 24.0.0 and 24.14.0. Compare stdout of the claims byte for byte
 with the agreed pin on both. Stop and report a shared contract

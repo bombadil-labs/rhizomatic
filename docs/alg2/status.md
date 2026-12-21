@@ -10706,7 +10706,7 @@ by AT and the Connect fork. No live use is authorized.
 
 ## 4.24 · From the sender's run to the recipient's fork
 
-[Proposed brief](4-24-export-replay.md) after the Unit 3 exit
+[Agreed brief](4-24-export-replay.md) after the Unit 3 exit
 decision at `75fc9c64`. Reuse the three independent files of
 [16](../../vectors/alg2/files.md). Start with One because the
 recipient already has a working check and fork. Separate
@@ -10732,3 +10732,24 @@ Keep the upgrade from probe to strict as a separate pressure
 test after this handoff. Seeing a body in the file cannot tell
 a reader which requests actually delivered rows. Leave AT and
 the Connect fork on the roadmap.
+
+### 4.24 design agreement
+
+Opus 5.5 reviewed `8bc5cc0a` in a fresh context, the same
+model family as the planned builder. They agreed to the exit
+record, roadmap and scope split. Their independent CBOR walk
+reproduced all three selection streams and member digest
+columns. Both required repairs to the brief settle on adoption.
+
+Astra adopted both. A response with p pointers to one body
+would have charged p times the body length. The body itself
+grows with p. Count each link and preserve its file position.
+Group shared storage before sorting and compare separate
+copies by bytes. The 43,630 figure describes appearances only.
+Limit selections and final file size. A disclosure decision can
+itself start an export. Exercise success and denial inside
+that decision with a shared meter and independent write state.
+Also pin policy validation, digest work and the order of links.
+Keep the portable derivation in files §6 available to the
+independent witness. No implementation or trial ran in this
+review.
