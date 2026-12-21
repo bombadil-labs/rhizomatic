@@ -10325,3 +10325,40 @@ decision separate from authorization to disclose positions.
 A conditional calculation needs exact integers even without
 body evidence. Challenge the point at which an impossible
 position prevents reconstruction of a required target.
+
+## 3.63 · Who exposed the position behind a citation? · agreed
+
+Opus 5.5 reviewed the roadmap at `5b57c2d8` and the
+proposal at `d3761be5` in a fresh context. The reviewer
+agreed with the vision, the order and scope of Units 3
+and 4, the lessons and the #378 record. Agreement on
+[3.63](3-63-inside.md) as the sole next build required
+two clarifications. Both are adopted as requested,
+which settles the review without another round.
+
+- Look up the visit's pointers batch, stopping at the
+  first absent use. Then check positions in use and row
+  order, reserve additional uses and generate incoming
+  keys. The tests combine an impossible position with
+  a missing reply and with a tight use allowance.
+- Check reached nodes before reserving uses for a new
+  Ref. At six nodes f fits. Echoes reserves four uses
+  and Inside six. Neither reserves anything for a.
+
+Also check who exposed the position separately in both
+Copy calls, and a claimed position that passes an earlier
+ordinary read but fails in discovery. Preserve exact
+integers. New inspection indices reject negative zero.
+The Unit 3 exit question about older accessors remains.
+
+The reviewer independently reproduced the pins, all 80
+Positions streams (33 distinct, 1,617 octets, SHA-256
+starting `8fe28a58`), and the totals of 110 reached Refs,
+613 demands, 108 exposing rows, 36 distinct citations
+summed across runs and 54 distinct component questions.
+They checked the use order, work figures and crossings.
+They did not rebuild the signed reports, item digests
+or level tables, or rerun #378. The reviewer and planned
+builder are both Opus 5.5. Astra rechecked the examples,
+columns and both call scopes with the independent model.
+The two program files are unchanged.

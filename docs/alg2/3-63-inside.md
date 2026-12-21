@@ -1,6 +1,7 @@
 # 3.63 · Who exposed the position behind a citation?
 
-Proposed next slice. One private TypeScript PR by Opus 5.5.
+**Agreed next slice** for [Unit 3](../../ALG2.md#unit-3).
+One private TypeScript PR by Opus 5.5.
 
 R has a citation of an inference in a. It lacks a itself.
 How did the reader know to ask R about that position?
@@ -83,15 +84,20 @@ ownership and evidence rules apply except as stated here.
   Several distinct claimed rows can name one position,
   even inside one response. Keep each link. Do not
   impose the limits of an authored body on the claim.
-  An exposed position must form an Occurrence under
-  chapter 01 §3. A negative or fractional position in
-  a generating pointers response defeats calculation
-  there, since chapter 08 requires the corresponding
-  target. Do not round or silently drop it. No such
-  conversion applies to the position field of a returned
-  incoming citation. Preserve 3.62's conditional case.
+  For each visit look up the entire pointers batch in
+  schedule order, stopping at the first absent use.
+  Then check positions in (use, row) order. A negative
+  or fractional position defeats calculation there.
+  Chapter 08 requires a target that cannot form an
+  Occurrence under chapter 01 §3. Only after all positions
+  pass, reserve the additional uses together and then
+  generate the incoming keys. Do not round or silently
+  drop a position. No such conversion applies to the
+  position field of a returned incoming citation.
+  Preserve 3.62's conditional case.
 - Use exact integers at all widths accepted by the
-  existing readers. Include two adjacent positions
+  existing readers. Expose authored positions as bigint
+  or checked Values on both paths. Include adjacent positions
   above binary64's exact range. Keep the target tag.
   No work or storage indexed by the position's magnitude.
   Leave implied rows and verification against bodies to
@@ -114,7 +120,9 @@ ownership and evidence rules apply except as stated here.
   demand then row order. Follow both chains to existing
   evidence links. No link from mere equality. Keep
   fresh copies, brand checks, TypeError on misuse and
-  RangeError on bad positions. Document API changes,
+  RangeError on bad positions. New inspection accessors
+  reject numeric −0 as a host index with RangeError.
+  Authored position 0n is valid. Document API changes,
   new counters and costs outside them. Check consumers.
 
 ## Work
@@ -126,11 +134,14 @@ ownership and evidence rules apply except as stated here.
   all seeds together in execution preflight when both
   operands are known, including unchanged forwarded
   arguments. Otherwise reserve at the instruction.
-  Calculation reserves at the instruction. Reserve each
-  new Ref before queueing. With zero roles reserve zero.
+  Calculation reserves at the instruction. Check the
+  reached-node limit before reserving uses for a new
+  Ref, then reserve before queueing it. With zero roles
+  reserve zero.
 - At a visit with p distinct exposed positions reserve
-  p × r × w additional uses together after pointers and
-  before generating incoming keys for that visit. Check
+  p × r × w additional uses together after the pointers
+  batch and before generating incoming keys. On
+  calculation finish the position checks first. Check
   products before allocation. Charge every use including
   hits. Keep one 1,024-use allowance. Preserve the
   separate execution q and calculation key octet limits,
@@ -193,9 +204,12 @@ from the standalone operation.
      position links on execution and calculation.
    - In a repinned program read pointers(a) before
      Inside on the same slot. Reuse both replies.
-     Repeat with the read last. Combine both discovery
-     modes in one run and check every shared incoming
-     use. Feed one computed operand from an earlier port.
+     With a negative position in the shared entry,
+     the ordinary read succeeds on calculation and the
+     discovery fails. Repeat the valid case with the
+     read last. Combine both discovery modes in one run
+     and check every shared incoming use. Feed one
+     computed operand from an earlier port.
    - At a, separately add a distinct claimed pointers
      row at the same position by changing its role.
      Preserve both links. Also use positions 2^53 and
@@ -204,6 +218,17 @@ from the standalone operation.
      and fractional generating positions. Keep the
      ordinary incoming control. Check conditional
      calculation separately from failed verification.
+   - In Inside's example add a copy of L's inference
+     with position −1 to entry 10 (use 6), in typed order.
+     Remove entry 23 too. After 4.11 passes, calculation
+     stops at missing use 7 with eight lookups and one
+     miss. Restore entry 23 and lower the use limit to
+     ten. The impossible position defeats calculation
+     after eight lookups and zero misses, without an
+     ExecutionLimit. Neither case asks incoming at a.
+     The unedited example at ten uses stops instead
+     with ExecutionLimit when reserving four more uses
+     for the two positions at a.
    - Replace the superseded stop tests. Check static
      faults at roots, idle sites and imports, including
      a later fault formerly hidden by the stop. Cover
@@ -232,13 +257,14 @@ from the standalone operation.
      In Copy two contributors per position at a still
      fit in 26 uses. Test shared limits inside a later
      call and preflight versus computed reservations.
-   - Carry the exact seed fit from #378 into Echoes
-     calculation at six reached nodes. Visit f, make
-     four lookups, reserve four uses and stop before
-     admitting a. Do the same for Inside at six nodes,
-     with six lookups and six reserved uses. Also stop
-     before seeding at five. Test the last Ref's exact
-     fit and one short. Use lowered internal limits.
+   - At six reached nodes the seed f fits exactly on
+     calculation. Echoes makes four lookups with the
+     seed's four uses reserved. Inside makes six lookups
+     with six uses reserved, four for f and two for f's
+     position. Both stop at the node check before a
+     reserves anything. Also stop before seeding at
+     five. Test the last Ref's exact fit and one short.
+     Use lowered internal limits.
    - Exercise the real initial and additional 1,024-use
      crossings on execution from 3.27 evidence 4. Use
      bounded inputs. Check a shared fraction allowance
@@ -261,7 +287,9 @@ from the standalone operation.
      row. Number only incoming demands. Return local
      demand as run use. Share exposures across calls.
      Reissue a hit. Follow the known citation at 9.
-   - Round a claimed position. Accept a missing
+   - Drop or clamp a negative or fractional generating
+     position on calculation. Reject it on the earlier
+     ordinary read. Round a claimed position. Accept a missing
      pointers miss. Reject a duplicate exposure. Trust
      an edited result. Skip the seed or later growth
      check. Reserve positions after incoming. Charge
@@ -272,6 +300,6 @@ Change only typescript/src and typescript/test. Run
 typecheck, the full private suite with the spec reporter
 and the unchanged 101 claims against the pin on Node
 24.0.0 and 24.14.0. Compare stdout byte for byte. Use
-NODE_OPTIONS to bound worker heaps, timeouts, at most
-four workers and one heavy job at a time. Stop and
-report any shared contract conflict.
+NODE_OPTIONS to bound worker heaps, core dumps off,
+timeouts, at most four workers and one heavy job at a
+time. Stop and report any shared contract conflict.

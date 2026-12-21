@@ -4821,3 +4821,7 @@ the last call.
   It makes seven uses. Wide still gives g and h. The
   ordinary read still gives g and j. All three steps
   together make 31 uses of 22 entries.
+  Follow Occurrence(a,1) in each call. Narrow lists
+  only R's pointers(a) row at local demand 0, row 0.
+  Wide lists L and R at local demands 0 and 1, row 0
+  in each response.
