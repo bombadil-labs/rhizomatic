@@ -22,11 +22,10 @@ import { exportWith } from "./reuse-fixture.ts";
 
 const BOTH: readonly Which[] = ["connect", "loose"];
 const HERE = new URL(".", import.meta.url);
-const BLOCKED = "[\\\\/]files[\\\\/](?:connect-01|loose-01|incoming-b-e|incoming-b-s)\\.cbor$";
 const child = (args: string[]) => spawnSync(process.execPath, args, {
-  cwd: fileURLToPath(HERE), encoding: "utf8", timeout: 120_000, maxBuffer: 8 << 20, env: { ...process.env, NODE_OPTIONS: "--max-old-space-size=1500", REUSE_BLOCKED: BLOCKED },
+  cwd: fileURLToPath(HERE), encoding: "utf8", timeout: 120_000, maxBuffer: 8 << 20, env: { ...process.env, NODE_OPTIONS: "--max-old-space-size=1500" },
 });
-const GUARD = fileURLToPath(new URL("reuse-guard.ts", HERE));
+const GUARD = new URL("reuse-guard.ts#loose", HERE).href;
 const sized = (b: Uint8Array) => [b.length, sha(b)];
 
 interface Told {

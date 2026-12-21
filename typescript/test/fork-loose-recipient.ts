@@ -161,13 +161,18 @@ export interface Arrival {
 export type Admission = { readonly ok: true; readonly arrivals: ReadonlyMap<string, Arrival> } | { readonly ok: false; readonly reason: string };
 
 export function admit(deliveries: readonly Delivery[], work: ForkWork, limits: ForkLimits = LIMITS): Admission {
+  const { files, octets } = limits;
+  if (!Number.isSafeInteger(files) || files < 0 || files > LIMITS.files ||
+      !Number.isSafeInteger(octets) || octets < 0 || octets > LIMITS.octets) {
+    return { ok: false, reason: "invalid intake limits" };
+  }
   const count = deliveries.length;
-  if (count > limits.files) return { ok: false, reason: `more than ${limits.files} files` };
+  if (count > files) return { ok: false, reason: `more than ${files} files` };
   const fixed: Delivery[] = [];
   for (let i = 0; i < count; i += 1) {
     const { handle, bytes } = deliveries[i]!; // one read of each
-    const view = boundedView(bytes, 0, limits.octets);
-    if (view === null) return { ok: false, reason: `more than ${limits.octets} octets in one file` };
+    const view = boundedView(bytes, 0, octets);
+    if (view === null) return { ok: false, reason: `more than ${octets} octets in one file` };
     if (fixed.some((d) => d.handle === handle)) return { ok: false, reason: "one handle for two deliveries" };
     fixed.push({ handle, bytes: view });
   }
@@ -176,7 +181,7 @@ export function admit(deliveries: readonly Delivery[], work: ForkWork, limits: F
     work.files += 1;
     work.octets += bytes.length;
     const roles: Roles = { requests: [], values: [], proofs: new Map() };
-    const r = receive(handle, bytes, work.base, limits.octets, (m) => assignRole(roles, m));
+    const r = receive(handle, bytes, work.base, octets, (m) => assignRole(roles, m));
     work.roleBuilds += 1;
     arrivals.set(handle, { handle, octets: bytes.length, refusal: r.ok ? null : r.reason, received: r.ok ? r.received : null, roles });
   }
@@ -220,7 +225,8 @@ const sameBinding = (a: RootColumn, b: RootColumn): boolean =>
   && a.cutoffs.length === 0 && b.cutoffs.length === 0 && sameBytes(a.trust.authority, b.trust.authority) && sameBytes(a.trust.choice, b.trust.choice);
 
 export function forkOffline(deliveries: readonly Delivery[], c: ForkChoice, work: ForkWork = new ForkWork(), limits: ForkLimits = LIMITS): Fork {
-  const admitted = admit(deliveries, work, limits);
+  const { files, octets } = limits;
+  const admitted = admit(deliveries, work, { files, octets });
   const arrivals = admitted.ok ? admitted.arrivals : new Map<string, Arrival>();
   let prior: Attempt | null = null;
   const end = (stage: Stage, reason: string): Fork => ({ stage, reason, arrivals, prior, run: null, record: null });
@@ -236,13 +242,13 @@ export function forkOffline(deliveries: readonly Delivery[], c: ForkChoice, work
   if (!sameBytes(c.grant.program, c.run.pins[0]!)) return end("grant", "another program is authorized");
   const routes = openRoutes(verified, arrivals, c, work);
   if (typeof routes === "string") return end("choices", routes);
-  const program = boundedView(c.program, 0, limits.octets);
+  const program = boundedView(c.program, 0, octets);
   const selected = selectPublications(c.run.pins[0]!, (pin) => (program !== null && sameBytes(pin, c.run.pins[0]!) ? [program] : []), []);
   if (!selected.ok) return end("selection", "the supplied program does not resolve at the recipient's pin");
   const meter = new RetainWork();
   const n = c.run;
   try {
-    const result = runReplay(selected.selection, n.args, n.answers, n.candidates, "replay", n.batch, null, routes.table, n.assignments as never, n.restrictions, n.decide, n.context, meter);
+    const result = runReplay(selected.selection, n.args, n.answers, n.candidates, "replay", n.batch, null, routes.table, n.assignments, n.restrictions, n.decide, n.context, meter);
     const run = { result, table: routes.table, log: routes.log, meter };
     const reason = result.outcome.ok ? "" : result.outcome.reason;
     return { stage: result.record === null ? "refused" : "success", reason, arrivals, prior, run, record: result.record };

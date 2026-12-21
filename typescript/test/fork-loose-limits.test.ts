@@ -78,6 +78,14 @@ describe("the intake bounds", () => {
     assert.deepEqual([low.stage, low.prior, low.run], ["intake", null, null]);
   });
 
+  test("test overrides can lower the two ceilings only, before any delivery is read", () => {
+    const unread = { get handle(): string { throw new Error("read delivery"); }, bytes: new Uint8Array(1) };
+    for (const limits of [
+      { ...LIMITS, files: LIMITS.files + 1 }, { ...LIMITS, octets: LIMITS.octets + 1 },
+      { ...LIMITS, files: NaN }, { ...LIMITS, octets: NaN },
+    ]) refused([unread], limits, /invalid intake limits/);
+  });
+
   test("a changing getter is read once, for the bytes and for the handle", () => {
     const reads = { bytes: 0, handle: 0 };
     const d: Delivery = {

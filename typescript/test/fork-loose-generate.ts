@@ -1,5 +1,5 @@
 // The child of ./fork-loose-files.test.ts (docs/alg2/4-27-loose.md, evidence 1). It runs with
-// ./reuse-guard.ts preloaded and REUSE_BLOCKED naming the four files of files §8, so none of them can
+// ./reuse-guard.ts#loose preloaded for the four files of files §8, so none of them can
 // be read at module load or later. It runs Connect, closes its routes and exports it; builds the two
 // additional files from the stipulated holdings and test proofs; hands copies to the recipient; and
 // exports Loose from the recipient's own new success. The parent compares.
