@@ -818,7 +818,8 @@ describe("static faults at the declaration, even under an unused label", () => {
     // slice 3.58 (docs/alg2/3-58-bytes.md, item 4): the Bytes selection that kept the stop checks, so
     // its Text in a sum is the fault wherever it is; a pending union keeps the stop order. Superseded
     // by slice 3.59 (docs/alg2/3-59-union.md): union checks, so a pending walk kept the stop order;
-    // by slice 3.61 (docs/alg2/3-61-reach.md) walk checks, so a pending probe keeps it.
+    // by slice 3.61 (docs/alg2/3-61-reach.md) walk checks, so a pending probe kept it; by slice 3.64
+    // (docs/alg2/3-64-ready.md) probe checks, so no pending instruction remains.
     const occurred = prog({
       params: FAULT_PARAMS,
       ins: [["y", SUM([["n", ["sum", ["occurrence", field(row, "k"), field(row, "k")]]]])]],
@@ -841,8 +842,9 @@ describe("static faults at the declaration, even under an unused label", () => {
     assert.equal(check(q), AT0, "the sum of the selected Text is the first fault");
     const afterFault = prog({ params: FAULT_PARAMS, ins: [["x", EXPAND(opd("A"), field(row, "k"))], ["u", union]], outs: [["kept", set(L_ROW), opd("A")]] });
     assert.equal(check(afterFault), AT0);
+    // Slice 3.64 (docs/alg2/3-64-ready.md) checks probe: the former pending probe first is a fault at its position.
     const beforeFault = prog({ params: FAULT_PARAMS, ins: [["u", union], ["x", EXPAND(opd("A"), field(row, "k"))]], outs: [["kept", set(L_ROW), opd("A")]] });
-    assert.throws(() => checkProgram(unhex(beforeFault)), Unimplemented);
+    assert.equal(check(beforeFault), AT0);
     // The former union stop checks: the later fault decides after it.
     const unionFirst = prog({ params: FAULT_PARAMS, ins: [["u", ["union", opd("A"), opd("A")]], ["x", EXPAND(opd("A"), field(row, "k"))]], outs: [["kept", set(L_ROW), opd("A")]] });
     assert.equal(check(unionFirst), 'invalid-program [["instructions",1]]');

@@ -354,7 +354,8 @@ describe("former deferred controls in a program rule", () => {
   // fault as a test; selected compares it, a valid Bool test. No expression form stops in a rule,
   // so the order controls compare faults, and a pending instruction keeps the stop. Superseded by
   // slice 3.59 (docs/alg2/3-59-union.md): union checks now, so the pending walk kept the stop; and by
-  // slice 3.61 (docs/alg2/3-61-reach.md): walk checks, so the pending probe keeps it.
+  // slice 3.61 (docs/alg2/3-61-reach.md): walk checks, so the pending probe kept it; and by slice 3.64
+  // (docs/alg2/3-64-ready.md): probe checks, so the former pending probe below is an ordinary fault.
   const prefixed = RX.bin("prefix", RX.text("a"), RX.text("b"));
   const occurred = RX.bin("occurrence", RX.text("a"), RX.text("b"));
   const media = RX.field(ar(tx("literal"), ar("03", ar(tx("text/plain"), bs("")))), "media");
@@ -406,8 +407,11 @@ describe("former deferred controls in a program rule", () => {
     assert.equal(check(withRule(ruleOf([[selected, "ignore"]], "dispute"), { before: [fault] })), AT0);
     assert.equal(check(withRule(ruleOf([[selected, "ignore"]], "dispute"), { after: [fault] })), 'invalid-program [["instructions",1]]');
     assert.equal(check(withRule(ruleOf([[selected, "ignore"]], "dispute"), { before: [fault], after: [pending] })), AT0);
-    stops(withRule(ruleOf([[selected, "ignore"]], "dispute"), { before: [pending], after: [fault] }));
-    stops(withRule(ruleOf([[selected, "ignore"]], "dispute"), { after: [pending] }));
+    // Slice 3.64 (docs/alg2/3-64-ready.md) checks probe: the former pending probe is a fault at its own
+    // position, before or after the correction. No instruction form stops any more.
+    assert.equal(check(withRule(ruleOf([[selected, "ignore"]], "dispute"), { before: [pending], after: [fault] })), AT0);
+    assert.equal(check(withRule(ruleOf([[selected, "ignore"]], "dispute"), { after: [pending] })), 'invalid-program [["instructions",1]]');
+    void stops;
     // The former stop checks now: an idle union after the correction is ordinary, and the later fault decides.
     assert.equal(check(withRule(ruleOf([[selected, "ignore"]], "dispute"), { after: [unioned] })), "ok");
     assert.equal(check(withRule(ruleOf([[selected, "ignore"]], "dispute"), { before: [unioned], after: [fault] })), 'invalid-program [["instructions",2]]');

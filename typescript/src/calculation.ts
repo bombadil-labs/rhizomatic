@@ -147,6 +147,19 @@
 // (in 4.13's typed Pointer order) and a pointer hit a union row of the pair's read. Inspection copies requested lists from stored
 // positions, without sorting, projecting or searching the table.
 //
+// Probes (docs/alg2/3-64-ready.md). With a demanded probe the 4.11 check admits all three response
+// forms (the pair, the digest or null) and still checks every supplied pair, even an unused one; with
+// strict demands only a digest or null fails there as before. A demanded probe charges its keys, takes
+// one of the 16 steps, its width and keys × width uses, charges each key pair per use and looks up
+// each (component, key) in key then slot order; a missing entry stops. Its disposition comes from the
+// form (a pair or a digest is complete, null unavailable) and its qualification from the entry; no
+// row reaches it. Every strict use, in a read, correction or discovery, requires the pair: a digest or
+// null stops the calculation at that use. After the run an entry never used, or a pair beside probe
+// uses alone, is refused. calculationUseKind gives "probe"; calculationProbes, calculationProbe,
+// calculationProbeReport (report → use) and calculationProbeUse (use → entry, its form and report)
+// follow both directions by direct lookup. Counters: probeSteps, probeUses, probeReports, probeNodes
+// and probeLinks; the names on `probe`.
+//
 // Discoveries (docs/alg2/3-62-echoes.md). A demanded discover charges K and roles, takes one of the 16
 // steps and the width of S, checks the reached Set's room and reserves |K| × |roles| × |S| uses at the
 // instruction; then, from the received rows alone, the queue of execution: at each reached Ref, in
@@ -265,6 +278,7 @@ export {
   calculationDiscoveryVisit, type CalculationDiscoveryFields, type CalculationDiscoveryUseFields,
   calculationPartsExposed, calculationPartsIncoming, calculationPartsPointers, calculationPartsTarget, calculationPartsUse, calculationPartsVisit,
   type CalculationPartsTargetFields, type CalculationPartsUseFields, type CalculationPartsVisitFields,
+  calculationProbes, calculationProbe, calculationProbeReport, calculationProbeUse, type CalculationProbeFields, type CalculationProbeUseFields,
 } from "./internal/calculation.ts";
 
 /** Calculates one Basis from its checked inputs (see the module comment). */

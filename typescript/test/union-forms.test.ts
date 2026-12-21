@@ -182,16 +182,22 @@ describe("§42: edits to the union of Pool, standalone and resolved", () => {
     assert.equal(closure(good, [POOL]), "ok");
   });
 
-  test("a pending instruction keeps its local stop, after the union and as its operand's consumer", () => {
-    // Superseded stop (docs/alg2/3-61-reach.md): walk checks, so the pending probe keeps the stop.
-    assert.throws(() => checkProgram(unhex(pool({ after: [decl.ins("pending", ar(tx("probe"), opd("clips", "rows"), opd("clips", "rows")))] }))), Unimplemented);
+  test("the former pending instruction is a fault now, after the union and as its operand's consumer", () => {
+    // Superseded stop (docs/alg2/3-61-reach.md): walk checks, so the pending probe kept the stop.
+    // Superseded again (docs/alg2/3-64-ready.md): probe checks, so this malformed probe is a fault at
+    // its own declaration, and a probe in clips' place is a fault there.
+    const after = checkProgram(unhex(pool({ after: [decl.ins("pending", ar(tx("probe"), opd("clips", "rows"), opd("clips", "rows")))] })));
+    assert.ok(!after.ok && after.reason === "invalid-program");
     // Superseded stop (docs/alg2/3-60-unique.md): attach checks now. Its Set({left, right Option})
     // reaches opened, whose expression reads row.data, so the consumer refuses it; the pending walk
     // kept the local stop at the same place; since slice 3.61 a pending probe does.
     const attached = checkProgram(unhex(pool({ clips: ar(tx("attach"), opd("west"), opd("east"), X.row, X.row) })));
     assert.ok(!attached.ok && attached.reason === "invalid-program");
     assert.deepEqual(attached.site, [["instructions", 1]]);
-    assert.throws(() => checkProgram(unhex(pool({ clips: ar(tx("probe"), opd("west"), opd("east")) }))), Unimplemented);
+    // The malformed probe in clips' place faults at its own position, before its consumer.
+    const probed = checkProgram(unhex(pool({ clips: ar(tx("probe"), opd("west"), opd("east")) })));
+    assert.ok(!probed.ok && probed.reason === "invalid-program");
+    assert.deepEqual(probed.site, [["instructions", 0]]);
   });
 });
 

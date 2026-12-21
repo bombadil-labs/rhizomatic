@@ -51,7 +51,7 @@
 // same landed runs: inspectValues, inspectPredicate, inspectKey, inspectGrouping, inspectReducer and
 // inspectOrder. Slice 3.54 (docs/alg2/3-54-call-items.md) adds runArgumentItems: the item links of
 // one value argument of one entered call, evaluated in its caller (see prepareArgumentItems of
-// ./value.ts). Program probe and discover keep their stops. A value argument is one
+// ./value.ts). Probes and discoveries are checked as described below. A value argument is one
 // expression with no current row. A case binder must avoid the whole local namespace, imports and
 // later instructions included. Each program has its own namespace. The program pin hashes exactly
 // the accepted octets.
@@ -333,6 +333,29 @@
 // request stays in runDecision(run, 0), which there also keeps batch, publications and
 // recordCalls. runProgramObserved still stops locally on "basis" and "replay".
 //
+// Probes (docs/alg2/3-64-ready.md). A program may declare ["probe", S, index, K] anywhere: the
+// same exact arity, slot, index and key-schema checks as a read, idle or not, the all index on an
+// indexed slot invalid-program; batch slots and interfaces keep their local stops. Its one port is the
+// 3.22 report Set({component Text, disposition Text, key R, qualification Text}) at the exact key
+// schema R, even on empty keys and for all four incoming forms. Probes count with reads, discoveries
+// and corrections against the 16 declarations of a body and the 16 steps of a run. In a context run
+// each declared probe asks a decision of kind "probe" with exactly the fields of a read's "key"
+// decision (call path, ordinal, local slot, effective columns), even idle, on empty keys or in a
+// skipped call; a denial refuses invalid-binding there with every call prefix before any data. The
+// older entries ask nothing and keep the caller's premise (meter: probeDecisions). A run with a
+// demanded probe uses the shared run of ../shared.ts (it has no Sequence): one step per probe in
+// key then slot order, pins and coverage at first use, no answer, response lookup, union or
+// implied-row pass; only columns of demanded strict operations are asked for their answer function,
+// even for zero keys, so a probe-only column is never asked. A later strict use of a probed entry,
+// in a read, a correction or a discovery, asks its answer once under the very pins of the probe;
+// the report stays a report. runStepKind gives "probe"; runProbe gives a probe step's index, keys,
+// slot, columns, names, Demands of probe entries, the report relation and each local demand's entry;
+// runInstanceInstruction gives its report Set with its step and a null read; runStepSlot,
+// runStepColumn, runStepPosition and runDemandSlot (kind "probe") address its demands i × c + j.
+// Basis production and Replay retention decide strictness over all uses of each entry: the full pair
+// for any strict use (a miss included), otherwise exactly the digest, or null for an unavailable
+// report; the evaluation's strict flag follows the same rule.
+//
 // Basis production (docs/alg2/4-10-produce-basis.md). runBasis of ./produce.ts runs the same
 // preflight, accepting only "basis" or "replay" at the level check, and one binding walk whose
 // execution decision is 4.7's (no recordCalls); it emits the 4.7 root at the same point and
@@ -365,7 +388,7 @@ export {
   runSlots, runSlot, runStepSlot, runStepColumn, runColumns, runEntries, runEntry,
   runDecisions, runDecision, runDeclaredInstances, runDeclared, runDeclaredChild, runDeclaredAt, runInstanceDeclared, runBinding,
   runComponent, runDerivation, runStepPosition, runRestrictions, runRestriction,
-  runShared, runStepKind, runStepSlots, runDemandSlot, runCorrection, runDiscovery, runObserved, runCandidate,
+  runShared, runStepKind, runStepSlots, runDemandSlot, runCorrection, runDiscovery, runProbe, runObserved, runCandidate,
   type ObservedResult,
   type DemandSlotFields, type CorrectionRunFields, type CorrectFieldsView, type DiscoveryRunFields,
   type SlotFields, type Union, type Assignment, type Clock, type Retained, type Restriction, type Decision,

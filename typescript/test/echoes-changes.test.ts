@@ -299,9 +299,10 @@ describe("§48: static changes to Echoes, standalone, resolved and before any da
     assert.equal(both(echoes({ before: [decl.ins("early", discoverOp(tx("v")))], found: wp })), at(0));
     // Both modes in one program check.
     assert.equal(both(echoes({ after: [decl.ins("spare", wp.replace(clean(K), clean(opd("distinct", "rows"))))] })), "ok");
-    // Batch slots and probe stay deferred.
+    // Batch slots stay deferred. Slice 3.64 (docs/alg2/3-64-ready.md) checks probe: a short probe is a
+    // fault at its own declaration, after the discovery checks.
     assert.throws(() => checkProgram(unhex(echoes({ slots: [decl.slot("u", "batch")] }))), (e: unknown) => e instanceof Unimplemented);
-    assert.throws(() => checkProgram(unhex(echoes({ after: [decl.ins("p", ar(tx("probe"), tx("u")))] }))), (e: unknown) => e instanceof Unimplemented);
+    assert.equal(both(echoes({ after: [decl.ins("p", ar(tx("probe"), tx("u")))] })), at(2));
   });
 
   test("edited programs are refused by the static check alone: the root pin is the only lookup and no route is touched", () => {

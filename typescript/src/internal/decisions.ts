@@ -732,7 +732,7 @@ class Stepper {
         const q = buildQuestion(prefixes[column]!, plan.binding, i, requests);
         const question = requestSuffix(q, requests);
         const number = this.#intern(column, question, entries.length);
-        this.#use("read", uses.length, number);
+        this.#use(plan.mode === "probe" ? "probe" : "read", uses.length, number);
         if (number < entries.length) {
           SequenceWork.hit(sw);
           uses.push(entries[number]!);
@@ -756,8 +756,12 @@ class Stepper {
       e.roster = askPins(routes[e.column]!.pins, e.request, work, totals);
     }
     if (plan.mode === "strict") {
-      for (const e of uses) {
-        if (e.supplied !== null) continue;
+      // The first strict uses of this step, once each in demand order: new entries and entries only
+      // probed so far (docs/alg2/3-64-ready.md, item 4). The 4.20 supply checks every one of them
+      // before the step's first delivery; then one answer each, under the pins already asked.
+      const firsts = firstStrict(uses);
+      for (const e of firsts) routes[e.column]!.gate?.(e.request);
+      for (const e of firsts) {
         const answer = routes[e.column]!.answer;
         if (answer === null) throw new Error("a column of a strict slot has an answer function");
         SequenceWork.answer(sw);
@@ -850,6 +854,10 @@ class Stepper {
     const uses: SequenceEntry[] = [];
     const fresh: SequenceEntry[] = [];
     const meters: DiscoverWork[] = [];
+    /** The first strict uses of this batch in demand order, new or only probed before, and their part meters. */
+    const firsts: SequenceEntry[] = [];
+    const firstMeters: DiscoverWork[] = [];
+    const upgraded = new Set<SequenceEntry>();
     for (const part of parts) {
       let d = part.first;
       for (let i = 0; i < part.keys; i += 1) {
@@ -865,7 +873,15 @@ class Stepper {
           this.#use(part.kind, d++, number);
           if (number < entries.length) {
             SequenceWork.hit(sw);
-            uses.push(entries[number]!);
+            const e = entries[number]!;
+            uses.push(e);
+            // An entry only probed so far is strict for the first time here (docs/alg2/3-64-ready.md,
+            // item 4): no new pin, one answer under its original coverage, once per batch.
+            if (e.position === null && e.supplied === null && !upgraded.has(e)) {
+              upgraded.add(e);
+              firsts.push(e);
+              firstMeters.push(part.dw);
+            }
             continue;
           }
           totals.demands(1);
@@ -878,37 +894,44 @@ class Stepper {
           uses.push(entry);
           fresh.push(entry);
           meters.push(part.dw);
+          upgraded.add(entry);
+          firsts.push(entry);
+          firstMeters.push(part.dw);
         }
       }
     }
 
-    // Pins, then answers, for the new entries only, in demand order.
+    // Pins for the new entries only, in demand order; then the 4.20 check of every first strict use
+    // of the batch; then one answer for each, in demand order.
     for (let x = 0; x < fresh.length; x += 1) {
       const e = fresh[x]!;
       SequenceWork.pin(sw);
       DiscoverWork.pin(meters[x]!);
       e.roster = askPins(routes[e.column]!.pins, e.request, work, totals);
     }
-    for (let x = 0; x < fresh.length; x += 1) {
-      const e = fresh[x]!;
+    for (const e of firsts) routes[e.column]!.gate?.(e.request);
+    for (let x = 0; x < firsts.length; x += 1) {
+      const e = firsts[x]!;
       const answer = routes[e.column]!.answer;
       if (answer === null) throw new Error("a column of a correction slot has an answer function");
       SequenceWork.answer(sw);
-      DiscoverWork.answer(meters[x]!);
+      DiscoverWork.answer(firstMeters[x]!);
       e.supplied = askAnswer(answer, e.request, work, rw, totals);
     }
-    // Coverage and the response check of each new entry, under its own coverage, in demand order.
+    // Coverage on first use and the response check on first strict use, under the entry's own
+    // original coverage, in demand order.
     const positions: Position[] = [];
     for (const e of uses) {
       if (e.position === null) {
-        if (e.coverage !== null) throw new Error("a run of reads and corrections has no probe entries");
-        const decided = decideAt(e.request, e.roster!, routes[e.column]!.lookup, cw, null, totals);
-        e.coverage = decided.coverage;
+        if (e.coverage === null) {
+          const decided = decideAt(e.request, e.roster!, routes[e.column]!.lookup, cw, null, totals);
+          e.coverage = decided.coverage;
+          comparison.encounter(decided.encountered);
+          comparison.inventory(e.request, decided.coverage);
+        }
         const checked = checkAt(e.request, e.coverage, e.supplied!, rw);
         e.response = checked.response;
-        comparison.encounter(decided.encountered);
         comparison.encounter(checked.accepted);
-        comparison.inventory(e.request, decided.coverage);
         this.#strict.push(e);
         this.#added = true;
         this.#strictPosition(e);
@@ -975,9 +998,22 @@ class Stepper {
 
 /**
  * The kind of one logical use: an ordinary read, an incoming, endpoint or source demand of a
- * correction, or an incoming demand of a discovery (docs/alg2/3-62-echoes.md).
+ * correction, an incoming demand of a discovery (docs/alg2/3-62-echoes.md) or a probe
+ * (docs/alg2/3-64-ready.md).
  */
-export type UseKind = "read" | "incoming" | "endpoint" | "source" | "discovery";
+export type UseKind = "read" | "incoming" | "endpoint" | "source" | "discovery" | "probe";
+
+/** The entries of one strict step without an answer yet, once each in demand order. */
+function firstStrict(uses: readonly SequenceEntry[]): SequenceEntry[] {
+  const out: SequenceEntry[] = [];
+  const seen = new Set<SequenceEntry>();
+  for (const e of uses) {
+    if (e.supplied !== null || seen.has(e)) continue;
+    seen.add(e);
+    out.push(e);
+  }
+  return out;
+}
 
 /** One part of a correction batch: its keys in key order, then its slot in slot order (3.45). */
 export interface BatchPart {

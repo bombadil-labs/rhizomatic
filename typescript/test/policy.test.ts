@@ -734,15 +734,17 @@ describe("program bytes §5: refusals and order", () => {
     });
     // Obsolete deferral (3.39): a read after another operation.
     assert.equal(check(later), "ok");
-    assert.throws(() => checkProgram(unhex(program({ params: [decl.param("q", "relation", I_T)], slots: [decl.slot("s")],
-      instructions: [decl.ins("h", ar(tx("probe"), tx("s"), tx("body"), opd("q")))], outputs: [decl.out("o", I_T, opd("q"))] }))), Unimplemented);
+    // Superseded stop (docs/alg2/3-64-ready.md): an idle probe of body keys {ref Ref} checks.
+    assert.equal(check(program({ params: [decl.param("q", "relation", I_T)], slots: [decl.slot("s")],
+      instructions: [decl.ins("h", ar(tx("probe"), tx("s"), tx("body"), opd("q")))], outputs: [decl.out("o", I_T, opd("q"))] })), "ok");
     // Obsolete deferral (3.39): values. Superseded stop (docs/alg2/3-59-union.md): union checks.
     // Superseded stop (docs/alg2/3-61-reach.md): walk checks, so a self walk of r is a schema fault
-    // (r's row is not {vertex T}), and probe remains a deferred control.
+    // (r's row is not {vertex T}). Superseded stop (docs/alg2/3-64-ready.md): probe checks, so a
+    // probe naming an operand where its slot belongs is a fault at its declaration.
     assert.equal(check(onR(ar(tx("values"), OK_R, "80"))), "ok");
     assert.equal(check(onR(ar(tx("union"), opd("r"), opd("r")))), "ok");
     assert.equal(check(onR(ar(tx("walk"), opd("r"), opd("r")))), `invalid-program ${site("instructions", 0)}`);
-    assert.throws(() => checkProgram(unhex(onR(ar(tx("probe"), opd("r"), opd("r"))))), Unimplemented);
+    assert.equal(check(onR(ar(tx("probe"), opd("r"), opd("r")))), `invalid-program ${site("instructions", 0)}`);
     // Superseded stop (docs/alg2/3-58-bytes.md, item 4): the scalar component of a row field checks.
     const bytesRow = ar("0d", rec(["b", "03"]));
     assert.equal(check(program({ params: [decl.param("r", "relation", bytesRow)],
@@ -761,12 +763,16 @@ describe("program bytes §5: refusals and order", () => {
       `invalid-program ${site("instructions", 0)}`);
     // Superseded stop (docs/alg2/3-59-union.md): walk was the deferred control; union checks, so
     // a later fault decides after it. Superseded stop (docs/alg2/3-61-reach.md): walk checks, so
-    // probe is the deferred control now.
+    // probe was the deferred control. Superseded stop (docs/alg2/3-64-ready.md): probe checks, so
+    // the malformed probe is a fault at its own position; only a batch slot still stops, and it is
+    // declared before every instruction.
     const walk = ar(tx("probe"), opd("r"), opd("r"));
     const union = ar(tx("union"), opd("r"), opd("r"));
     assert.equal(check(program({ params: P_PARAMS, instructions: [decl.ins("f", bad), decl.ins("g", walk)], outputs: [decl.out("o", OK_T, opd("r"))] })),
       `invalid-program ${site("instructions", 0)}`);
-    assert.throws(() => checkProgram(unhex(program({ params: P_PARAMS, instructions: [decl.ins("f", walk), decl.ins("g", bad)], outputs: [decl.out("o", OK_T, opd("r"))] }))), Unimplemented);
+    assert.equal(check(program({ params: P_PARAMS, instructions: [decl.ins("f", walk), decl.ins("g", bad)], outputs: [decl.out("o", OK_T, opd("r"))] })),
+      `invalid-program ${site("instructions", 0)}`);
+    assert.throws(() => checkProgram(unhex(program({ params: P_PARAMS, slots: [decl.slot("s", "batch")], instructions: [decl.ins("g", bad)], outputs: [decl.out("o", OK_T, opd("r"))] }))), Unimplemented);
     assert.equal(check(program({ params: P_PARAMS, instructions: [decl.ins("f", union), decl.ins("g", bad)], outputs: [decl.out("o", OK_T, opd("r"))] })),
       `invalid-program ${site("instructions", 1)}`);
     // Obsolete deferral (3.39): values now checks, so the later fault decides.
@@ -1206,8 +1212,9 @@ describe("work of one check", () => {
     const meter = new ProgramWork();
     checkProgram(unhex(PROGRAM_P + "f6"), meter);
     checkProgram(unhex(onR(ar(tx("WHERE"), opd("r"), OK_FIELD))), meter);
-    // Superseded stop (docs/alg2/3-61-reach.md): walk checks, so probe is the local stop here.
-    assert.throws(() => checkProgram(unhex(onR(ar(tx("probe"), opd("r"), opd("r")))), meter), Unimplemented);
+    // Superseded stop (docs/alg2/3-61-reach.md): walk checks, so probe was the local stop here;
+    // superseded again (docs/alg2/3-64-ready.md): probe checks, so a batch slot is the local stop.
+    assert.throws(() => checkProgram(unhex(program({ params: P_PARAMS, slots: [decl.slot("s", "batch")], instructions: [], outputs: [decl.out("o", OK_T, opd("r"))] })), meter), Unimplemented);
     assert.deepEqual([meter.checks, meter.accepted, meter.checkRefusals], [3, 0, 2]);
     // Superseded stop (docs/alg2/3-59-union.md): a union is accepted now.
     checkProgram(unhex(onR(ar(tx("union"), opd("r"), opd("r")))), meter);

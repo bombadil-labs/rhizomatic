@@ -14,7 +14,7 @@ import { demandsPerRef, indexParts, partitionMisses, type PartsRanges, type Part
 import { DiscoverWork } from "./discover-work.ts";
 import { ImpliedWork } from "./implied.ts";
 import {
-  buildPointerUnion, buildUnion, citingRefs, incomingTargetKeys, pointerPositions, reachedRefs, type BuiltPointers, calculationCorrelatePointer as calculationCorrelatePointer0, calculationCorrelateRow as calculationCorrelateRow0,
+  buildPointerUnion, buildReports, buildUnion, readTextNames, citingRefs, incomingTargetKeys, pointerPositions, reachedRefs, type BuiltPointers, calculationCorrelatePointer as calculationCorrelatePointer0, calculationCorrelateRow as calculationCorrelateRow0,
   calculationCorrelateSite, calculationEvaluator, calculationExistsRow as calculationExistsRow0, calculationExistsSite, encodeValuePair, endpointUnion, ExpressionWork, incomingRefKeys, makeValue, pairOctets, pointersKeys,
   projectCalculationRead, projectCalculationSource, reachedNodes, ruleEndpointMask, ruleNeeds, ruleSite, RuleWork, sameCanonical, seedRefs,
   setElement, setSize, sourceUnion, ValueWork,
@@ -25,6 +25,7 @@ import {
 } from "../value.ts";
 import { keyResponseType, keySetResponseType, type IndexName } from "../request.ts";
 import { StrictWork } from "./strict.ts";
+import { ProbeWork } from "./probe.ts";
 import { runStanding } from "./standing.ts";
 import { StandingWork } from "./standing-work.ts";
 import { basisArgument, basisAt, basisField, basisRequest, basisRequests, type Qualification } from "./basis.ts";
@@ -150,6 +151,7 @@ function counters() {
     pointerRuns: 0, pointerHits: 0, sourceLinks: 0,
     discoveries: 0, discoveryVisits: 0, discoveryReserved: 0, discoveryUses: 0, discoveryRows: 0, discoveryLinks: 0,
     discoveryPointers: 0, discoveryPointerRows: 0, discoveryPositions: 0, discoveryComparisons: 0,
+    probeSteps: 0, probeUses: 0, probeReports: 0, probeNodes: 0, probeLinks: 0,
   };
 }
 type Counters = ReturnType<typeof counters>;
@@ -157,6 +159,7 @@ let countsOf: (meter: unknown) => Counters;
 let metersOf: (meter: CalculationWork) => {
   readonly value: ValueWork; readonly expression: ExpressionWork; readonly strict: StrictWork; readonly rule: RuleWork; readonly standing: StandingWork;
   readonly discover: DiscoverWork;
+  readonly probe: ProbeWork;
 };
 
 /**
@@ -172,6 +175,7 @@ export class CalculationWork {
   readonly #rule = new RuleWork(this.#expression);
   readonly #standing = new StandingWork(this.#value);
   readonly #discover = new DiscoverWork(new ImpliedWork());
+  readonly #probe = new ProbeWork();
 
   static {
     countsOf = (meter) => {
@@ -180,6 +184,7 @@ export class CalculationWork {
     };
     metersOf = (meter) => ({
       value: meter.#value, expression: meter.#expression, strict: meter.#strict, rule: meter.#rule, standing: meter.#standing, discover: meter.#discover,
+      probe: meter.#probe,
     });
   }
 
@@ -216,6 +221,18 @@ export class CalculationWork {
   get discoveryPointerRows() { return this.#counts.discoveryPointerRows; }
   get discoveryPositions() { return this.#counts.discoveryPositions; }
   get discoveryComparisons() { return this.#counts.discoveryComparisons; }
+  /**
+   * Probes (docs/alg2/3-64-ready.md): probe steps reached (also counted in reads), probe uses looked up
+   * (each with its key octets in keyOctets), reports emitted, their result nodes and the result links
+   * retained (one demand per report and its inverse). A probe reads no rows of any entry.
+   */
+  get probeSteps() { return this.#counts.probeSteps; }
+  get probeUses() { return this.#counts.probeUses; }
+  get probeReports() { return this.#counts.probeReports; }
+  get probeNodes() { return this.#counts.probeNodes; }
+  get probeLinks() { return this.#counts.probeLinks; }
+  /** The component names of each probe (docs/alg2/3-64-ready.md): read, compared and sorted as in 3.22. */
+  get probe() { return this.#probe; }
   /** Calculations begun after the handles passed; descriptions sealed; negative answers; Unimplemented stops. */
   get calculations() { return this.#counts.calculations; }
   get described() { return this.#counts.described; }
@@ -335,6 +352,7 @@ export class CalculationWork {
 /** One executed instruction. A read names its read; a call its child, arguments and ports. */
 type Ran =
   | { readonly kind: "read"; readonly value: Value; readonly read: number }
+  | { readonly kind: "probe"; readonly value: Value; readonly probe: number }
   | { readonly kind: "values"; readonly value: Value; readonly run: ValuesRun }
   | { readonly kind: "where" | "project" | "match" | "expand" | "join" | "attach" | "union" | "walk"; readonly value: Value; readonly run: OperationRun }
   | { readonly kind: "summarize"; readonly value: Value; readonly run: SummaryRun }
@@ -508,8 +526,27 @@ interface ReadRun {
   readonly union: BuiltUnion;
 }
 
+/**
+ * One executed probe (docs/alg2/3-64-ready.md): use first + i × width + j is key i at slot position
+ * j; report u of the result came from local demand demands[u].
+ */
+interface ProbeRun {
+  readonly instance: number;
+  readonly instruction: number;
+  readonly slot: number;
+  readonly index: IndexName;
+  readonly keys: Value;
+  readonly members: readonly number[];
+  readonly first: number;
+  readonly value: Value;
+  readonly demands: Uint32Array;
+  /** The inverse: the report row of each local demand. */
+  readonly rowOf: Uint32Array;
+}
+
 interface CalculationState {
   readonly inputs: BasisInputs;
+  readonly probes: readonly ProbeRun[];
   readonly instances: readonly InstanceRun[];
   readonly reads: readonly ReadRun[];
   readonly corrections: readonly CorrectionRun[];
@@ -649,16 +686,27 @@ function calculate(
   // table in encoded key order, so a lookup is one group probe and a binary search inside it.
   const n = basisRequests(basis);
   const entryKeys: Uint8Array[] = new Array(n);
-  const entryRows: Value[] = new Array(n);
+  const entryRows: (Value | null)[] = new Array(n);
+  /** docs/alg2/3-64-ready.md: each entry's form (0 rows, 1 commitment, 2 unavailable), qualification and whether a strict use reached it. */
+  const entryForm = new Uint8Array(n);
+  const entryQualification = new Uint8Array(n);
+  const entryStrict = new Uint8Array(n);
   const groups = new Map<number, { readonly start: number; end: number }>();
   let current = -1;
   for (let e = 0; e < n; e += 1) {
     const q = basisRequest(basis, e);
     c.entries++;
     for (const i of q.issuers) c.copiedOctets += i.key.length;
-    if (q.response.form !== "rows") throw new Error("4.11 admits only rows here");
-    c.copiedOctets += q.response.commitment.length;
-    entryRows[e] = q.response.rows;
+    entryQualification[e] = q.qualification;
+    if (q.response.form === "rows") {
+      c.copiedOctets += q.response.commitment.length;
+      entryRows[e] = q.response.rows;
+    } else {
+      // Only a demanded probe admits a digest or null (4.11); a strict use of either stops below.
+      if (q.response.form === "commitment") c.copiedOctets += q.response.commitment.length;
+      entryForm[e] = q.response.form === "commitment" ? 1 : 2;
+      entryRows[e] = null;
+    }
     const bytes = encodeValuePair(q.key, vm).bytes;
     c.entryOctets += bytes.length;
     entryKeys[e] = bytes;
@@ -672,6 +720,11 @@ function calculate(
     c.groups++;
     current = g;
   }
+  /** A strict use needs the entry's pair: a digest or null stops the calculation at this use. */
+  const strictUse = (e: number): void => {
+    if (entryForm[e] !== 0) no();
+    entryStrict[e] = 1;
+  };
   const lookup = (component: number, index: IndexName, key: Uint8Array): number => {
     c.lookups++;
     const g = groups.get(component * 8 + INDEX_CODES[index]);
@@ -703,6 +756,7 @@ function calculate(
   let reserved = 0;
   let keyOctets = 0;
   const readRuns: ReadRun[] = [];
+  const probeRuns: ProbeRun[] = [];
   const correctionRuns: CorrectionRun[] = [];
   const discoveryRuns: DiscoveryRun[] = [];
   const useKind: number[] = [];
@@ -812,6 +866,7 @@ function calculate(
         if (entryCount[e] === 0) c.hits++;
         else c.reuses++;
         entryCount[e] = entryCount[e]! + 1;
+        strictUse(e);
         c.endpointUses++;
         useKind.push(2);
         useRead.push(correction);
@@ -884,6 +939,7 @@ function calculate(
         if (entryCount[e] === 0) c.hits++;
         else c.reuses++;
         entryCount[e] = entryCount[e]! + 1;
+        strictUse(e);
         c.sourceUses++;
         useKind.push(3);
         useRead.push(correction);
@@ -958,6 +1014,7 @@ function calculate(
           if (entryCount[e] === 0) c.hits++;
           else c.reuses++;
           entryCount[e] = entryCount[e]! + 1;
+        strictUse(e);
           useKind.push(1);
           useRead.push(correction);
           useKey.push(v);
@@ -1163,6 +1220,7 @@ function calculate(
         if (entryCount[e] === 0) c.hits++;
         else c.reuses++;
         entryCount[e] = entryCount[e]! + 1;
+        strictUse(e);
         c.discoveryUses++;
         if (index === "pointers") c.discoveryPointers++;
         useKind.push(4);
@@ -1381,6 +1439,7 @@ function calculate(
               if (entryCount[e] === 0) c.hits++;
               else c.reuses++;
               entryCount[e] = entryCount[e]! + 1;
+        strictUse(e);
               useKind.push(0);
               useRead.push(r);
               useKey.push(i);
@@ -1394,6 +1453,74 @@ function calculate(
           c.unions++;
           readRuns.push(Object.freeze({ instance: x, instruction: k, slot: ins.slot!, index, keys, members, first, union }));
           ran[k] = Object.freeze({ kind: "read", value: union.value, read: r });
+          break;
+        }
+        case "probe": {
+          // docs/alg2/3-64-ready.md, "Three response forms": the same reservations and key charges as
+          // a read, then one lookup per use in key then slot order; the disposition from the entry's
+          // form (a pair or a digest is complete, null unavailable), the qualification from the entry.
+          // No row of any entry reaches the probe.
+          const keys = valueOf(ins.operands[0]!);
+          const kc = setSize(keys);
+          chargeRows(kc);
+          const members = inst.slots[ins.slot!]!.list.components;
+          const w = members.length;
+          c.reads++;
+          c.probeSteps++;
+          if (reads + 1 > limits.reads) throw new ExecutionLimit(`a calculation exceeds ${limits.reads} reads and corrections`);
+          reads += 1;
+          c.widths += w;
+          if (w > limits.widths - widths) throw new ExecutionLimit(`a calculation exceeds ${limits.widths} slot positions`);
+          widths += w;
+          c.reserved += kc * w;
+          if (kc * w > limits.uses - reserved) throw new ExecutionLimit(`a calculation exceeds ${limits.uses} uses`);
+          reserved += kc * w;
+          const index = ins.index!;
+          const first = useRead.length;
+          const r = probeRuns.length;
+          const codes = new Uint8Array(kc * w);
+          for (let i = 0; i < kc; i += 1) {
+            const key = setElement(keys, i);
+            c.keys++;
+            const size = pairOctets(key, limits.keyOctets - keyOctets);
+            let bytes: Uint8Array | null = null;
+            for (let j = 0; j < w; j += 1) {
+              c.keyOctets += size;
+              if (size > limits.keyOctets - keyOctets) throw new ExecutionLimit(`a calculation exceeds ${limits.keyOctets} key octets`);
+              keyOctets += size;
+              if (bytes === null) {
+                bytes = encodeValuePair(key, vm).bytes;
+                c.encodedOctets += bytes.length;
+              }
+              const e = lookup(members[j]!, index, bytes);
+              if (e < 0) {
+                c.misses++;
+                no();
+              }
+              if (entryCount[e] === 0) c.hits++;
+              else c.reuses++;
+              entryCount[e] = entryCount[e]! + 1;
+              c.probeUses++;
+              useKind.push(5);
+              useRead.push(r);
+              useKey.push(i);
+              useRole.push(0);
+              useMember.push(j);
+              useEntry.push(e);
+              codes[i * w + j] = (entryForm[e] === 2 ? 4 : 0) + entryQualification[e]!;
+            }
+          }
+          const names = readTextNames(members.map((m) => state.components[m]!.name), vm, meters.probe);
+          const built = buildReports(keys, names, codes, vm);
+          c.probeReports += built.demands.length;
+          c.probeNodes += built.nodes;
+          const rowOf = new Uint32Array(built.demands.length);
+          for (let u = 0; u < built.demands.length; u += 1) rowOf[built.demands[u]!] = u;
+          c.probeLinks += 2 * built.demands.length;
+          probeRuns.push(Object.freeze({
+            instance: x, instruction: k, slot: ins.slot!, index, keys, members, first, value: built.value, demands: built.demands, rowOf,
+          }));
+          ran[k] = Object.freeze({ kind: "probe", value: built.value, probe: r });
           break;
         }
         case "call": {
@@ -1477,10 +1604,12 @@ function calculate(
   };
   run(0, Object.freeze(rootValues));
 
-  // 3. Every supplied entry answers some use.
+  // 3. Every supplied entry answers some use, and a pair only an entry with a strict use
+  // (docs/alg2/3-64-ready.md: a surplus pair beside probe uses alone is refused).
   for (let e = 0; e < n; e += 1) {
     c.visits++;
     if (entryCount[e] === 0) no();
+    if (entryForm[e] === 0 && entryStrict[e] === 0) no();
   }
 
   // 4. The actual outputs, then the candidates, each record in its Text order: full typed equality.
@@ -1515,12 +1644,13 @@ function calculate(
   const fill = entryStarts.slice(0, n);
   const entryUses = new Int32Array(useEntry.length);
   for (let u = 0; u < useEntry.length; u += 1) entryUses[fill[useEntry[u]!]!++] = u;
-  let links = 6 * useEntry.length + entryUses.length + readRuns.length + correctionRuns.length + discoveryRuns.length;
+  let links = 6 * useEntry.length + entryUses.length + readRuns.length + probeRuns.length + correctionRuns.length + discoveryRuns.length;
   for (const r of runs) links += r!.runs.length + r!.results.length;
   c.links += links;
 
   return Object.freeze({
     inputs,
+    probes: Object.freeze(probeRuns),
     instances: Object.freeze(runs as InstanceRun[]),
     reads: Object.freeze(readRuns),
     corrections: Object.freeze(correctionRuns),
@@ -1574,7 +1704,8 @@ export type CalculationInstructionFields =
   | { readonly executed: true; readonly operation: "summarize"; readonly value: Value; readonly run: SummaryRun }
   | { readonly executed: true; readonly operation: "call"; readonly child: number; readonly arguments: Value[]; readonly ports: Value[] }
   | { readonly executed: true; readonly operation: "correct"; readonly correction: number; readonly ports: Value[] }
-  | { readonly executed: true; readonly operation: "discover"; readonly value: Value; readonly discovery: number };
+  | { readonly executed: true; readonly operation: "discover"; readonly value: Value; readonly discovery: number }
+  | { readonly executed: true; readonly operation: "probe"; readonly value: Value; readonly probe: number };
 
 /**
  * Instruction k of instance x: not executed (an idle site), or its typed result with the landed
@@ -1588,6 +1719,7 @@ export function calculationInstruction(x: BasisCalculation, instance: number, k:
   if (r === null) return { executed: false };
   switch (r.kind) {
     case "read": return { executed: true, operation: "read", value: r.value, read: r.read };
+    case "probe": return { executed: true, operation: "probe", value: r.value, probe: r.probe };
     case "call": return { executed: true, operation: "call", child: r.child, arguments: r.arguments.slice(), ports: r.ports.slice() };
     case "correct": return { executed: true, operation: "correct", correction: r.correction, ports: r.ports.slice() };
     case "discover": return { executed: true, operation: "discover", value: r.value, discovery: r.discovery };
@@ -1708,7 +1840,9 @@ export function calculationUse(x: BasisCalculation, u: number): CalculationUseFi
   const s = stateOf(x);
   const at = position(u, s.useEntry.length);
   if (s.useKind[at] !== 0) {
-    throw new TypeError("a use of a correction or discovery: use calculationIncomingUse, calculationEndpointUse, calculationSourceUse or calculationDiscoveryUse");
+    throw new TypeError(
+      "a use of a correction, discovery or probe: use calculationIncomingUse, calculationEndpointUse, calculationSourceUse, calculationDiscoveryUse or calculationProbeUse",
+    );
   }
   const read = s.reads[s.useRead[at]!]!;
   const key = s.useKey[at]!;
@@ -1718,6 +1852,69 @@ export function calculationUse(x: BasisCalculation, u: number): CalculationUseFi
     rows: read.union.sizes[key * read.members.length + member]!,
   };
 }
+/** The probes in execution order (docs/alg2/3-64-ready.md). */
+export function calculationProbes(x: BasisCalculation): number { return stateOf(x).probes.length; }
+
+export interface CalculationProbeFields {
+  readonly instance: number;
+  readonly instruction: number;
+  /** The local slot of the instance and its projected components in slot order. */
+  readonly slot: number;
+  readonly components: number[];
+  readonly index: IndexName;
+  /** The actual typed key Set. */
+  readonly keys: Value;
+  /** Its logical uses: first .. first + keys × width, key-major in slot order. */
+  readonly first: number;
+  readonly uses: number;
+  /** The 3.22 report Set and its number of reports. */
+  readonly value: Value;
+  readonly reports: number;
+}
+/** Probe p of the calculation, its uses and its report Set. A bad position throws RangeError. */
+export function calculationProbe(x: BasisCalculation, p: number): CalculationProbeFields {
+  const s = stateOf(x).probes;
+  const r = s[position(p, s.length)]!;
+  return {
+    instance: r.instance, instruction: r.instruction, slot: r.slot, components: r.members.slice(), index: r.index, keys: r.keys, first: r.first,
+    uses: r.demands.length, value: r.value, reports: r.demands.length,
+  };
+}
+/** The use behind report `row` of probe p: its local demand i × width + j is use first + demand. */
+export function calculationProbeReport(x: BasisCalculation, p: number, row: number): { readonly use: number; readonly key: number; readonly member: number } {
+  const s = stateOf(x).probes;
+  const r = s[position(p, s.length)]!;
+  const d = r.demands[position(row, r.demands.length)]!;
+  const w = r.members.length;
+  return { use: r.first + d, key: Math.floor(d / w), member: d % w };
+}
+
+export interface CalculationProbeUseFields {
+  readonly probe: number;
+  /** The key's position in the typed key Set, the slot position and its projected component. */
+  readonly key: number;
+  readonly member: number;
+  readonly component: number;
+  /** The table position answering it and its form there: the pair, the digest or null. */
+  readonly entry: number;
+  readonly form: "rows" | "commitment" | "unavailable";
+  /** The report row it produced. */
+  readonly report: number;
+}
+/** A probe use (docs/alg2/3-64-ready.md). Any other use throws TypeError. A probe exposes no row link. */
+export function calculationProbeUse(x: BasisCalculation, u: number): CalculationProbeUseFields {
+  const s = stateOf(x);
+  const at = position(u, s.useEntry.length);
+  if (s.useKind[at] !== 5) throw new TypeError("not a probe use: use calculationUse or the use of its kind");
+  const r = s.probes[s.useRead[at]!]!;
+  const key = s.useKey[at]!;
+  const member = s.useMember[at]!;
+  const report = r.rowOf[key * r.members.length + member]!;
+  const e = s.useEntry[at]!;
+  const form = basisRequest(inputsStateFor(calculationKey, s.inputs).basis, e).response.form;
+  return { probe: s.useRead[at]!, key, member, component: r.members[member]!, entry: e, form, report };
+}
+
 /** Every use of table entry e, in execution order. */
 export function calculationEntryUses(x: BasisCalculation, e: number): number[] {
   const s = stateOf(x);
@@ -1765,12 +1962,12 @@ export function calculationQuestion(x: BasisCalculation, e: number): Calculation
 // ---------------------------------------------------------------------------------------------
 // Inspection of corrections (docs/alg2/4-13-incoming.md, "Links and work")
 
-const USE_KINDS = Object.freeze(["read", "incoming", "endpoint", "source", "discovery"] as const);
+const USE_KINDS = Object.freeze(["read", "incoming", "endpoint", "source", "discovery", "probe"] as const);
 /**
  * Whether use u belongs to an ordinary read, to a correction visit, to an endpoint or source read of
- * a correction, or to a discovery (docs/alg2/3-62-echoes.md).
+ * a correction, to a discovery (docs/alg2/3-62-echoes.md) or to a probe (docs/alg2/3-64-ready.md).
  */
-export function calculationUseKind(x: BasisCalculation, u: number): "read" | "incoming" | "endpoint" | "source" | "discovery" {
+export function calculationUseKind(x: BasisCalculation, u: number): "read" | "incoming" | "endpoint" | "source" | "discovery" | "probe" {
   const s = stateOf(x);
   return USE_KINDS[s.useKind[position(u, s.useEntry.length)]!]!;
 }

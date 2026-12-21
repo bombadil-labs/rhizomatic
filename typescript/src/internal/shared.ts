@@ -9,6 +9,7 @@ import { sharedSealer, type Demands } from "../demands.ts";
 import { bindKeys, isIndexName, type IndexName, type KeyBinding } from "../request.ts";
 import { ExecutionLimit } from "../restricted.ts";
 import { assembleStrict, type StrictRead } from "../strict.ts";
+import { assembleReports, type ProbeReports } from "../probe.ts";
 import {
   buildPointerUnion, hasType, isValue, makeValue, MAX_NODES, reachedRefs, RULE_LIMITS, requireBoundRule, setSize, startSharedRules, startSourceRule,
   type BoundRule, type Value, type ValueType,
@@ -251,6 +252,23 @@ export interface DiscoveryState {
   readonly byIndex: ReturnType<typeof partitionMisses>;
 }
 
+/**
+ * One passed probe of a program run (docs/alg2/3-64-ready.md): its operation, slot names and
+ * positions, local Demands of probe entries (request and coverage only, even after a strict use)
+ * and the assembled 3.22 report relation.
+ */
+export interface ProbeState {
+  readonly kind: "probe";
+  readonly index: IndexName;
+  readonly keys: Value;
+  readonly slot: readonly number[];
+  readonly names: readonly string[];
+  readonly demands: Demands;
+  readonly reports: ProbeReports;
+  /** The entry at each local demand. */
+  readonly entries: Uint32Array;
+}
+
 /** One distinct (column, q) entry of a passed run. */
 export interface EntryState {
   readonly column: number;
@@ -260,7 +278,8 @@ export interface EntryState {
 /** A passed run: steps in the original order, the column names, entries and every use in order. */
 export interface SharedState {
   readonly names: readonly string[];
-  readonly steps: readonly (ReadState | CorrectionState | DiscoveryState)[];
+  readonly steps: readonly (ReadState | CorrectionState | DiscoveryState | ProbeState)[];
+  /** Each entry's strict DemandEntry once it has a strict use, otherwise its probe DemandEntry. */
   readonly entries: readonly EntryState[];
   /** Use u was step useStep[u], kind useKind[u], local demand useDemand[u] and entry useEntry[u], in the order asked. */
   readonly useStep: Uint8Array;
@@ -272,7 +291,7 @@ export interface SharedState {
   readonly entryUses: Uint32Array;
 }
 
-export const KINDS: readonly UseKind[] = Object.freeze(["read", "incoming", "endpoint", "source", "discovery"]);
+export const KINDS: readonly UseKind[] = Object.freeze(["read", "incoming", "endpoint", "source", "discovery", "probe"]);
 
 export type SharedRun =
   | { readonly ok: true; readonly state: SharedState | null }
@@ -321,7 +340,7 @@ function stepExecutor(
 ) {
   const sealer = sharedSealer(sharedKey);
   const cw = DemandsWork.correctMeter(meter);
-  const done: (ReadState | CorrectionState | DiscoveryState)[] = [];
+  const done: (ReadState | CorrectionState | DiscoveryState | ProbeState)[] = [];
   return {
     read({ index, keys, binding, k, slot }: ReadPlan): ProgramStep<ReadState | null> {
       const stepped = stepper.step({ mode: "strict", index, keys, binding, k, slot });
@@ -333,6 +352,22 @@ function stepExecutor(
       if (!assembled.ok) return { ok: false, reason: assembled.reason, assembled: true };
       const state: ReadState = Object.freeze({
         kind: "read", index, keys, slot, names, demands: sealed.demands, read: assembled.read, entries: Uint32Array.from(sealed.entries),
+      });
+      done.push(state);
+      return { ok: true, value: state };
+    },
+    /**
+     * One probe (docs/alg2/3-64-ready.md): one step of the stepper in key then slot order, pins and
+     * coverage at first use, no answer and no implied-row pass, then the 3.22 report relation.
+     */
+    probe({ index, keys, binding, k, slot }: Omit<ReadPlan, "kind">): ProgramStep<ProbeState> {
+      const stepped = stepper.step({ mode: "probe", index, keys, binding, k, slot });
+      if (stepped.outcome !== "passed") return { ok: false, reason: stepped.outcome };
+      const names = Object.freeze(slot.map((j) => prepared.names[j]!));
+      const sealed = sealer.step({ mode: "probe", index, keys, names, uses: stepped.uses });
+      const reports = assembleReports(index, keys, names, sealed.demands, meter);
+      const state: ProbeState = Object.freeze({
+        kind: "probe", index, keys, slot, names, demands: sealed.demands, reports, entries: Uint32Array.from(sealed.entries),
       });
       done.push(state);
       return { ok: true, value: state };
@@ -515,7 +550,7 @@ function stepExecutor(
 /** Every use in the order asked, and the uses of each entry by one stable counting pass. */
 function sealState(
   stepper: SharedStepper, sealer: ReturnType<typeof sharedSealer>, names: readonly string[],
-  done: readonly (ReadState | CorrectionState | DiscoveryState)[],
+  done: readonly (ReadState | CorrectionState | DiscoveryState | ProbeState)[],
 ): SharedState {
   const log = stepper.log;
   const U = log.entry.length;
@@ -526,9 +561,11 @@ function sealState(
   const entryUses = new Uint32Array(U);
   const fill = entryStart.slice(0, E);
   for (let u = 0; u < U; u += 1) entryUses[fill[log.entry[u]!]!++] = u;
+  // A strict entry keeps its one strict DemandEntry; an entry only probed keeps the probe
+  // DemandEntry its probe steps share (docs/alg2/3-64-ready.md).
   const entries = stepper.table.map((e): EntryState => {
-    if (e.position === null) throw new Error("a passed run holds a checked Position for every entry");
-    return Object.freeze({ column: e.column, entry: sealer.entry(e.number, e.position) });
+    if (e.position !== null) return Object.freeze({ column: e.column, entry: sealer.entry(e.number, e.position) });
+    return Object.freeze({ column: e.column, entry: sealer.probed(e.number) });
   });
   return Object.freeze({
     names, steps: Object.freeze(done.slice()), entries: Object.freeze(entries),
@@ -600,6 +637,17 @@ export function beginProgramShared(
       if (!result.ok) return result;
       if (result.value === null) throw new Error("a program read must produce a result");
       return { ok: true, value: result.value };
+    },
+    /**
+     * One probe over a slot of global column positions (docs/alg2/3-64-ready.md), then its report
+     * relation. Uses on keys not known at the start are reserved here, before the first callback.
+     */
+    probe(index: IndexName, keys: Value, known: boolean, slot: readonly number[]): ProgramStep<ProbeState> {
+      const binding = bindKeys(index, keys, vw);
+      if (binding === null) throw new Error("checked keys have an exact key schema of the index");
+      const k = setSize(keys);
+      if (!known) stepper.reserve(k * slot.length);
+      return execute.probe({ index, keys, binding, k, slot });
     },
     /**
      * One correction step (3.45 "One step can take several batches"). Computed operands reserve

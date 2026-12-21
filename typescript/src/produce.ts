@@ -40,7 +40,9 @@
 // 13 §2 order, a child that makes no request included. Request table (14 §2): one entry per
 // distinct run entry of the successful comparison, ordinary reads and correction demands alike,
 // [name, index, key, issuers, qualification, response] with every accepted issuer in Key order and
-// whether it spoke, the common qualification and the whole typed response, even on a miss; sorted
+// whether it spoke, the common qualification and the whole typed response, even on a miss, for an
+// entry with any strict use; an entry used only by probes keeps exactly its digest, or null for an
+// unavailable report (docs/alg2/3-64-ready.md), never promoted because a delivery was available; sorted
 // by name and index in Text order, then by the complete encoded key pair. Never merged by digest
 // or response equality; two run entries with one triple are a defect and throw Error. Outputs and
 // candidates: the exact 4.2 record pairs, each in Text order.
@@ -60,7 +62,7 @@
 // on actual Set neighbours. A Value at several places is walked once and charged at every
 // appearance. A crossing throws ExecutionLimit. The bytes are then written once and checked by the
 // default reader with a fresh budget, which hashes them once and derives each strict commitment;
-// each commitment must equal the agreed coverage digest. A refusal or a different commitment is a
+// each entry must keep its form and each commitment must equal the agreed coverage digest. A refusal or a different commitment is a
 // defect and throws Error. Ordering is a balanced merge sort: at most N + B octets per round over
 // ceil(log2 N) rounds, each key pair prepared once.
 //
