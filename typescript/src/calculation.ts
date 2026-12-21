@@ -163,6 +163,22 @@
 // `discover`. Outside them: per discovery the queue of Refs and one mark per Ref, the key Set of each
 // visit, one borrowed response Value per use and the union's arrays.
 //
+// Whole-and-parts discoveries (docs/alg2/3-63-inside.md). The seeds reserve (1 + r) × |S| uses each
+// for r positive roles (none without roles). At each reached Ref the whole pointers batch is looked
+// up first, in S order, stopping at the first absent entry; then every claimed row's position is
+// checked in (use, row) order: a negative or fractional Number defeats the calculation there, since
+// it can form no Occurrence. Distinct exact positions (bigint, never rounded) are grouped with all
+// their (use, row) links, one merge sort per visit; then p × r × |S| more uses are reserved together
+// and only then the incoming keys built: Ref(t), then Occurrence(t, i) in increasing order, roles in
+// typed order and S at each role. Several claimed rows may name one position, even in one response.
+// Only incoming rows offer citing Refs. calculationDiscovery gives the mode and target count;
+// calculationPartsVisit, calculationPartsTarget, calculationPartsPointers, calculationPartsIncoming,
+// calculationPartsUse and calculationPartsExposed follow the visits, targets and uses by direct
+// lookup; calculationDiscoveryUse refuses these uses with TypeError, a bad or −0 position throws
+// RangeError. Counters: discoveryPointers, discoveryPointerRows, discoveryPositions,
+// discoveryComparisons, with discoveryLinks for the retained ranges. Outside them: per visit the
+// position map and its groups, per discovery one visit per demand and the per-row target array.
+//
 // Work and limits. CALCULATION_LIMITS, inclusive per calculation; tests may lower them. Program
 // budgets shared by every call: 67,108,864 executed expression occurrences (each rule step spends
 // one), 8,388,608 operand rows (read keys, relation arguments, D and roles, and every operand
@@ -245,6 +261,8 @@ export {
   type CalculationPairFields, type CalculationVertexFields,
   calculationDiscoveries, calculationDiscovery, calculationDiscoveryContributors, calculationDiscoveryMisses, calculationDiscoveryUse,
   calculationDiscoveryVisit, type CalculationDiscoveryFields, type CalculationDiscoveryUseFields,
+  calculationPartsExposed, calculationPartsIncoming, calculationPartsPointers, calculationPartsTarget, calculationPartsUse, calculationPartsVisit,
+  type CalculationPartsTargetFields, type CalculationPartsUseFields, type CalculationPartsVisitFields,
 } from "./internal/calculation.ts";
 
 /** Calculates one Basis from its checked inputs (see the module comment). */

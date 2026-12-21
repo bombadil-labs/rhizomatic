@@ -284,17 +284,21 @@ describe("§48: static changes to Echoes, standalone, resolved and before any da
     assert.equal(closure(parent(sha(ECHOES)), [ECHOES]), "ok");
   });
 
-  test("whole-and-parts is a valid mode: a local stop after arity, slot, K and roles; earlier faults win; it hides a later fault", () => {
-    const stops = (h: string) => assert.throws(() => checkProgram(unhex(h)), (e: unknown) => e instanceof Unimplemented);
+  test("whole-and-parts is a valid mode (3.63 replaces 3.62's local stop): it checks in full, so a later fault is no longer hidden", () => {
+    // docs/alg2/3-63-inside.md §1: the same arity, slot and operand checks; the exact mode is kept.
     const wp = discoverOp(tx("u"), K, RO, tx("whole-and-parts"));
-    stops(echoes({ found: wp }));
-    stops(echoes({ found: wp, after: [decl.ins("spare", discoverOp(tx("v")))] }));
+    assert.equal(both(echoes({ found: wp })), "ok");
+    // The fault in a later declaration, formerly behind the stop, is now found: instructions[2].
+    assert.equal(both(echoes({ found: wp, after: [decl.ins("spare", discoverOp(tx("v")))] })), at(2));
     for (const bad of [discoverOp(tx("v"), K, RO, tx("whole-and-parts")), discoverOp(tx("u"), RO, RO, tx("whole-and-parts")),
-      discoverOp(tx("u"), K, K, tx("whole-and-parts"))]) {
-      assert.equal(standalone(echoes({ found: bad })), at(0));
+      discoverOp(tx("u"), K, K, tx("whole-and-parts")), discoverOp(tx("u"), K, RO, tx("whole-and-parts"), [tx("whole")]),
+      discoverOp(tx("u"), K, RO, tx("Whole-and-parts")), discoverOp(tx("u"), K, RO, tx("whole-and-parts "))]) {
+      assert.equal(both(echoes({ found: bad })), at(0));
     }
-    // A later declaration's fault behind the stop, and an earlier one before it.
-    assert.equal(standalone(echoes({ before: [decl.ins("early", discoverOp(tx("v")))], found: wp })), at(0));
+    // An earlier fault still wins.
+    assert.equal(both(echoes({ before: [decl.ins("early", discoverOp(tx("v")))], found: wp })), at(0));
+    // Both modes in one program check.
+    assert.equal(both(echoes({ after: [decl.ins("spare", wp.replace(clean(K), clean(opd("distinct", "rows"))))] })), "ok");
     // Batch slots and probe stay deferred.
     assert.throws(() => checkProgram(unhex(echoes({ slots: [decl.slot("u", "batch")] }))), (e: unknown) => e instanceof Unimplemented);
     assert.throws(() => checkProgram(unhex(echoes({ after: [decl.ins("p", ar(tx("probe"), tx("u")))] }))), (e: unknown) => e instanceof Unimplemented);

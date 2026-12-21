@@ -13,7 +13,7 @@ import { ExecutionLimit, Unimplemented } from "../restricted.ts";
 import { DiscoverWork } from "./discover-work.ts";
 import { ImpliedWork } from "./implied.ts";
 import {
-  buildPointerUnion, buildUnion, citingRefs, reachedRefs, type BuiltPointers, calculationCorrelatePointer as calculationCorrelatePointer0, calculationCorrelateRow as calculationCorrelateRow0,
+  buildPointerUnion, buildUnion, citingRefs, incomingTargetKeys, pointerPositions, reachedRefs, type BuiltPointers, calculationCorrelatePointer as calculationCorrelatePointer0, calculationCorrelateRow as calculationCorrelateRow0,
   calculationCorrelateSite, calculationEvaluator, calculationExistsRow as calculationExistsRow0, calculationExistsSite, encodeValuePair, endpointUnion, ExpressionWork, incomingRefKeys, makeValue, pairOctets, pointersKeys,
   projectCalculationRead, projectCalculationSource, reachedNodes, ruleEndpointMask, ruleNeeds, ruleSite, RuleWork, sameCanonical, seedRefs,
   setElement, setSize, sourceUnion, ValueWork,
@@ -148,6 +148,7 @@ function counters() {
     sourcePairs: 0, sourceReads: 0, sourceReuses: 0, sourceReserved: 0, sourceUses: 0, sourceRows: 0, sourceUnions: 0, sourceNodes: 0,
     pointerRuns: 0, pointerHits: 0, sourceLinks: 0,
     discoveries: 0, discoveryVisits: 0, discoveryReserved: 0, discoveryUses: 0, discoveryRows: 0, discoveryLinks: 0,
+    discoveryPointers: 0, discoveryPointerRows: 0, discoveryPositions: 0, discoveryComparisons: 0,
   };
 }
 type Counters = ReturnType<typeof counters>;
@@ -205,6 +206,15 @@ export class CalculationWork {
   get discoveryUses() { return this.#counts.discoveryUses; }
   get discoveryRows() { return this.#counts.discoveryRows; }
   get discoveryLinks() { return this.#counts.discoveryLinks; }
+  /**
+   * Whole-and-parts discoveries (docs/alg2/3-63-inside.md): pointers uses looked up (also in
+   * discoveryUses), claimed pointers rows read for their positions, distinct positions per visit
+   * summed, and position comparisons in the one sort of each visit's distinct positions.
+   */
+  get discoveryPointers() { return this.#counts.discoveryPointers; }
+  get discoveryPointerRows() { return this.#counts.discoveryPointerRows; }
+  get discoveryPositions() { return this.#counts.discoveryPositions; }
+  get discoveryComparisons() { return this.#counts.discoveryComparisons; }
   /** Calculations begun after the handles passed; descriptions sealed; negative answers; Unimplemented stops. */
   get calculations() { return this.#counts.calculations; }
   get described() { return this.#counts.described; }
@@ -351,6 +361,32 @@ interface DiscoveryRun {
   readonly reached: Value;
   readonly union: BuiltPointers;
   readonly misses: readonly number[];
+  /** The response size at each local demand, both indexes. */
+  readonly sizes: Uint32Array;
+  /** The local demand of each result contributor pair (union.demands counts incoming responses only). */
+  readonly pairDemands: Uint32Array;
+  readonly mode: "whole" | "whole-and-parts";
+  /** The visits, targets and exposing rows of a whole-and-parts discovery (docs/alg2/3-63-inside.md); null for whole. */
+  readonly parts: CalculationParts | null;
+}
+
+/**
+ * The positions of a whole-and-parts calculation (docs/alg2/3-63-inside.md), as on execution: visit
+ * v's local demands visitStarts[v] .. visitStarts[v + 1], its targets targetStarts[v] ..
+ * targetStarts[v + 1] with positions[x] (null for the whole Ref), each target's exposing
+ * (local demand, local row) pairs exposeStarts[x] .. exposeStarts[x + 1], the target of row k of
+ * pointers demand visitStarts[v] + j at rowTargets[rowStarts[v × |S| + j] + k] and each demand's visit.
+ */
+interface CalculationParts {
+  readonly visitStarts: Uint32Array;
+  readonly targetStarts: Uint32Array;
+  readonly positions: readonly (bigint | null)[];
+  readonly exposeStarts: Uint32Array;
+  readonly exposeDemands: Uint32Array;
+  readonly exposeRows: Uint32Array;
+  readonly rowStarts: Uint32Array;
+  readonly rowTargets: Uint32Array;
+  readonly demandVisit: Uint32Array;
 }
 
 /** One judged pair of a correction, in encounter order. */
@@ -591,6 +627,29 @@ function compareOctets(a: Uint8Array, b: Uint8Array, c: Counters): number {
     if (d !== 0) return d;
   }
   return a.length - b.length;
+}
+
+/** The groups of distinct claimed positions in increasing numeric order, by one stable merge sort; each comparison counted. */
+function sortBig(items: number[], keys: readonly bigint[], c: Counters): number[] {
+  const scratch = new Array<number>(items.length);
+  const sort = (lo: number, hi: number): void => {
+    if (hi - lo < 2) return;
+    const mid = lo + ((hi - lo) >> 1);
+    sort(lo, mid);
+    sort(mid, hi);
+    let i = lo;
+    let j = mid;
+    let k = lo;
+    while (i < mid && j < hi) {
+      c.discoveryComparisons++;
+      scratch[k++] = keys[items[i]!]! < keys[items[j]!]! ? items[i++]! : items[j++]!;
+    }
+    while (i < mid) scratch[k++] = items[i++]!;
+    while (j < hi) scratch[k++] = items[j++]!;
+    for (k = lo; k < hi; k += 1) items[k] = scratch[k]!;
+  };
+  sort(0, items.length);
+  return items;
 }
 
 function calculate(
@@ -1068,6 +1127,7 @@ function calculate(
     const inst = state.instances[x]!;
     const ins = bodies[inst.body]!.state.instructions[k]!;
     const local = ins.discover!.S;
+    const mode = ins.discover!.mode;
     const s = setSize(K);
     const rc = setSize(roles);
     chargeRows(s + rc);
@@ -1079,13 +1139,16 @@ function calculate(
     c.widths += width;
     if (width > limits.widths - widths) throw new ExecutionLimit(`a calculation exceeds ${limits.widths} slot positions`);
     widths += width;
-    const perRef = rc * width;
-    const reserve = (refs: number): void => {
-      c.reserved += refs * perRef;
-      c.discoveryReserved += refs * perRef;
-      if (refs * perRef > limits.uses - reserved) throw new ExecutionLimit(`a calculation exceeds ${limits.uses} uses`);
-      reserved += refs * perRef;
+    // Whole: r × |S| per Ref. Whole-and-parts (docs/alg2/3-63-inside.md): (1 + r) × |S| per Ref with
+    // roles, zero without; then p × r × |S| more at a visit with p distinct positions.
+    const perRef = mode === "whole" ? rc * width : rc === 0 ? 0 : (1 + rc) * width;
+    const reserveUses = (n: number): void => {
+      c.reserved += n;
+      c.discoveryReserved += n;
+      if (n > limits.uses - reserved) throw new ExecutionLimit(`a calculation exceeds ${limits.uses} uses`);
+      reserved += n;
     };
+    const reserve = (refs: number): void => reserveUses(refs * perRef);
     if (reachedNodes(s) > limits.reached) throw new ExecutionLimit(`a reached set exceeds ${limits.reached} expanded nodes`);
     reserve(s);
     const order = seedRefs(K, vm);
@@ -1093,49 +1156,49 @@ function calculate(
     const marked = new Set<string>();
     for (const t of order) marked.add(refKey(t));
     const first = useKind.length;
-    const responses: Value[] = [];
+    // Every local demand's response; the incoming ones feed the result.
+    const all: Value[] = [];
+    const incoming: Value[] = [];
+    const incomingDemand: number[] = [];
     let visits = 0;
-    for (let v = 0; rc > 0 && v < order.length; v += 1) {
-      const t = order[v]!;
-      visits += 1;
-      c.discoveryVisits++;
-      const keys = incomingRefKeys(roles, t, vm);
-      const base = responses.length;
-      for (let i = 0; i < rc; i += 1) {
-        const key = setElement(keys, i);
-        c.keys++;
-        const size = pairOctets(key, limits.keyOctets - keyOctets);
-        let bytes: Uint8Array | null = null;
-        for (let j = 0; j < width; j += 1) {
-          c.keyOctets += size;
-          if (size > limits.keyOctets - keyOctets) throw new ExecutionLimit(`a calculation exceeds ${limits.keyOctets} key octets`);
-          keyOctets += size;
-          if (bytes === null) {
-            bytes = encodeValuePair(key, vm).bytes;
-            c.encodedOctets += bytes.length;
-          }
-          const e = lookup(S[j]!, "incoming", bytes);
-          if (e < 0) {
-            c.misses++;
-            no();
-          }
-          if (entryCount[e] === 0) c.hits++;
-          else c.reuses++;
-          entryCount[e] = entryCount[e]! + 1;
-          c.discoveryUses++;
-          useKind.push(4);
-          useRead.push(d);
-          useKey.push(v);
-          useRole.push(i);
-          useMember.push(j);
-          useEntry.push(e);
-          responses.push(entryRows[e]!);
+    // One charged lookup of one key at every component of S in slot order: the first absent entry is a negative.
+    const ask = (key: Value, index: IndexName, v: number, role: number): number[] => {
+      c.keys++;
+      const size = pairOctets(key, limits.keyOctets - keyOctets);
+      let bytes: Uint8Array | null = null;
+      const out: number[] = [];
+      for (let j = 0; j < width; j += 1) {
+        c.keyOctets += size;
+        if (size > limits.keyOctets - keyOctets) throw new ExecutionLimit(`a calculation exceeds ${limits.keyOctets} key octets`);
+        keyOctets += size;
+        if (bytes === null) {
+          bytes = encodeValuePair(key, vm).bytes;
+          c.encodedOctets += bytes.length;
         }
+        const e = lookup(S[j]!, index, bytes);
+        if (e < 0) {
+          c.misses++;
+          no();
+        }
+        if (entryCount[e] === 0) c.hits++;
+        else c.reuses++;
+        entryCount[e] = entryCount[e]! + 1;
+        c.discoveryUses++;
+        if (index === "pointers") c.discoveryPointers++;
+        useKind.push(4);
+        useRead.push(d);
+        useKey.push(v);
+        useRole.push(role);
+        useMember.push(j);
+        useEntry.push(e);
+        out.push(e);
       }
-      // Each response of the visit in demand order, each row in typed order: a new citing Ref is
-      // reserved, then queued.
-      for (let p = base; p < responses.length; p += 1) {
-        const refs = citingRefs(responses[p]!, vm);
+      return out;
+    };
+    // Each new citing Ref of the given responses in order: the reached Set's room, then its uses, then the queue.
+    const offer = (from: number): void => {
+      for (let p = from; p < incoming.length; p += 1) {
+        const refs = citingRefs(incoming[p]!, vm);
         c.discoveryRows += refs.length;
         for (const ref of refs) {
           const key = refKey(ref);
@@ -1147,17 +1210,133 @@ function calculate(
           c.reachedRefs++;
         }
       }
+    };
+    let parts: CalculationParts | null = null;
+    if (mode === "whole") {
+      for (let v = 0; rc > 0 && v < order.length; v += 1) {
+        const t = order[v]!;
+        visits += 1;
+        c.discoveryVisits++;
+        const keys = incomingRefKeys(roles, t, vm);
+        const base = incoming.length;
+        for (let i = 0; i < rc; i += 1) {
+          for (const e of ask(setElement(keys, i), "incoming", v, i)) {
+            incomingDemand.push(all.length);
+            all.push(entryRows[e]!);
+            incoming.push(entryRows[e]!);
+          }
+        }
+        offer(base);
+      }
+    } else {
+      const visitStarts: number[] = [];
+      const targetStarts: number[] = [];
+      const positions: (bigint | null)[] = [];
+      const exposeStarts: number[] = [0];
+      const exposeDemands: number[] = [];
+      const exposeRows: number[] = [];
+      const rowStarts: number[] = [];
+      const rowTargets: number[] = [];
+      for (let v = 0; rc > 0 && v < order.length; v += 1) {
+        const t = order[v]!;
+        visits += 1;
+        c.discoveryVisits++;
+        const firstDemand = all.length;
+        visitStarts.push(firstDemand);
+        targetStarts.push(positions.length);
+        // The whole pointers batch in slot order, stopping at the first absent use.
+        const pointers = ask(setElement(pointersKeys(t, vm), 0), "pointers", v, 0);
+        for (const e of pointers) all.push(entryRows[e]!);
+        // Then every claimed position in (use, row) order: a negative or fractional one defeats
+        // the calculation. Distinct positions by one map probe per row, then one merge sort.
+        const index = new Map<bigint, number>();
+        const found: bigint[] = [];
+        const groups: number[][] = [];
+        const rowGroup: number[][] = [];
+        for (let j = 0; j < width; j += 1) {
+          const at = pointerPositions(all[firstDemand + j]!, vm);
+          c.discoveryPointerRows += at.length;
+          const mine: number[] = [];
+          for (let row = 0; row < at.length; row += 1) {
+            const z = at[row]!;
+            if (z === null) no();
+            let g = index.get(z);
+            if (g === undefined) {
+              g = found.length;
+              index.set(z, g);
+              found.push(z);
+              groups.push([]);
+            }
+            groups[g]!.push(firstDemand + j, row);
+            mine.push(g);
+          }
+          rowGroup.push(mine);
+        }
+        const sorted = sortBig(found.map((_, g) => g), found, c);
+        c.discoveryPositions += sorted.length;
+        // p × r × |S| more uses, all together, before any incoming key is generated.
+        reserveUses(sorted.length * rc * width);
+        positions.push(null);
+        exposeStarts.push(exposeDemands.length);
+        const targetOfGroup = new Array<number>(found.length);
+        sorted.forEach((g, e) => {
+          targetOfGroup[g] = positions.length;
+          positions.push(found[g]!);
+          const links = groups[g]!;
+          for (let i = 0; i < links.length; i += 2) {
+            exposeDemands.push(links[i]!);
+            exposeRows.push(links[i + 1]!);
+          }
+          exposeStarts.push(exposeDemands.length);
+          void e;
+        });
+        for (const mine of rowGroup) {
+          rowStarts.push(rowTargets.length);
+          for (const g of mine) rowTargets.push(targetOfGroup[g]!);
+        }
+        // Incoming at Ref(t), then at Occurrence(t, i) for each position in increasing order; at
+        // each target every role in typed order, every component in slot order.
+        const base = incoming.length;
+        for (let x0 = -1; x0 < sorted.length; x0 += 1) {
+          const keys = incomingTargetKeys(roles, t, x0 < 0 ? null : found[sorted[x0]!]!, vm);
+          for (let i = 0; i < rc; i += 1) {
+            for (const e of ask(setElement(keys, i), "incoming", v, i)) {
+              incomingDemand.push(all.length);
+              all.push(entryRows[e]!);
+              incoming.push(entryRows[e]!);
+            }
+          }
+        }
+        offer(base);
+      }
+      visitStarts.push(all.length);
+      targetStarts.push(positions.length);
+      rowStarts.push(rowTargets.length);
+      const demandVisit = new Uint32Array(all.length);
+      for (let v = 0; v < visits; v += 1) demandVisit.fill(v, visitStarts[v]!, visitStarts[v + 1]!);
+      parts = Object.freeze({
+        visitStarts: Uint32Array.from(visitStarts), targetStarts: Uint32Array.from(targetStarts), positions: Object.freeze(positions),
+        exposeStarts: Uint32Array.from(exposeStarts), exposeDemands: Uint32Array.from(exposeDemands), exposeRows: Uint32Array.from(exposeRows),
+        rowStarts: Uint32Array.from(rowStarts), rowTargets: Uint32Array.from(rowTargets), demandVisit,
+      });
     }
     const empty = makeValue(DISCOVERY_T, [], vm);
     if (!empty.ok) throw new Error("Set(Pointer) is a legal type");
-    const union = buildPointerUnion(empty.value, responses, vm, meters.discover);
+    const union = buildPointerUnion(empty.value, incoming, vm, meters.discover);
     const reached = reachedRefs(K, order.slice(s), vm, meters.discover);
+    const sizes = new Uint32Array(all.length);
+    for (let p = 0; p < all.length; p += 1) sizes[p] = setSize(all[p]!);
     const misses: number[] = [];
-    for (let p = 0; p < responses.length; p += 1) if (union.sizes[p] === 0) misses.push(p);
-    c.discoveryLinks += order.length + 2 * union.demands.length + union.starts.length + misses.length + responses.length;
+    for (let p = 0; p < all.length; p += 1) if (sizes[p] === 0) misses.push(p);
+    const pairDemands = union.demands.map((u) => incomingDemand[u]!);
+    c.discoveryLinks += order.length + 2 * union.demands.length + union.starts.length + misses.length + all.length;
+    if (parts !== null) {
+      c.discoveryLinks += 2 * (visits + 1) + parts.positions.length + parts.exposeStarts.length + 2 * parts.exposeDemands.length
+        + parts.rowStarts.length + parts.rowTargets.length + all.length;
+    }
     discoveryRuns.push(Object.freeze({
       instance: x, instruction: k, operands: ins.operands, S: local, components: S, seeds: K, roles, roleCount: rc,
-      order: Object.freeze(order), seedCount: s, visits, first, reached, union, misses: Object.freeze(misses),
+      order: Object.freeze(order), seedCount: s, visits, first, reached, union, misses: Object.freeze(misses), sizes, pairDemands, mode, parts,
     }));
     return union.value;
   };
@@ -2232,6 +2411,9 @@ export interface CalculationDiscoveryFields {
   readonly demands: number;
   readonly rows: number;
   readonly contributions: number;
+  /** The pinned mode (docs/alg2/3-63-inside.md) and, for whole-and-parts, its targets over all visits. */
+  readonly mode: "whole" | "whole-and-parts";
+  readonly targets: number;
 }
 
 function discoveryOf(x: BasisCalculation, d: number): DiscoveryRun {
@@ -2244,7 +2426,8 @@ export function calculationDiscovery(x: BasisCalculation, d: number): Calculatio
   return {
     instance: k.instance, instruction: k.instruction, operands: k.operands.slice(), slot: k.S, components: k.components.slice(), seeds: k.seeds,
     roles: k.roles, reached: k.reached, value: k.union.value, visits: k.visits, roleCount: k.roleCount, first: k.first,
-    demands: k.union.sizes.length, rows: k.union.starts.length - 1, contributions: k.union.demands.length,
+    demands: k.sizes.length, rows: k.union.starts.length - 1, contributions: k.union.demands.length, mode: k.mode,
+    targets: k.parts === null ? k.visits : k.parts.positions.length,
   };
 }
 
@@ -2274,9 +2457,11 @@ export function calculationDiscoveryUse(x: BasisCalculation, u: number): Calcula
   const at = position(u, s.useEntry.length);
   if (s.useKind[at] !== 4) throw new TypeError("not a discovery use: use calculationUseKind first");
   const k = s.discoveries[s.useRead[at]!]!;
+  if (k.parts !== null) throw new TypeError("a use of a whole-and-parts discovery: use calculationPartsUse");
   const member = s.useMember[at]!;
   return {
     discovery: s.useRead[at]!, instance: k.instance, instruction: k.instruction, slot: k.S, demand: at - k.first, visit: s.useKey[at]!,
+    // A whole discovery's union holds every local demand's response in demand order.
     role: s.useRole[at]!, member, component: k.components[member]!, entry: s.useEntry[at]!, rows: k.union.sizes[at - k.first]!,
   };
 }
@@ -2286,7 +2471,7 @@ export function calculationDiscoveryContributors(x: BasisCalculation, d: number,
   const k = discoveryOf(x, d);
   const r = position(row, k.union.starts.length - 1);
   const out: { use: number; row: number }[] = [];
-  for (let p = k.union.starts[r]!; p < k.union.starts[r + 1]!; p += 1) out.push(Object.freeze({ use: k.first + k.union.demands[p]!, row: k.union.rows[p]! }));
+  for (let p = k.union.starts[r]!; p < k.union.starts[r + 1]!; p += 1) out.push(Object.freeze({ use: k.first + k.pairDemands[p]!, row: k.union.rows[p]! }));
   return out;
 }
 
@@ -2294,4 +2479,142 @@ export function calculationDiscoveryContributors(x: BasisCalculation, d: number,
 export function calculationDiscoveryMisses(x: BasisCalculation, d: number): number[] {
   const k = discoveryOf(x, d);
   return k.misses.map((p) => k.first + p);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Whole-and-parts discoveries (docs/alg2/3-63-inside.md). Local demand n of discovery d is use
+// first + n; both batches of each visit count in visit order. Direct lookups over the stored
+// ranges; fresh copies. A whole discovery throws TypeError; −0 or another position outside its
+// list RangeError.
+
+function strictAt(x: unknown, length: number): number {
+  if (typeof x !== "number" || !Number.isInteger(x) || Object.is(x, -0) || x < 0 || x >= length) {
+    throw new RangeError("a position must be an integer within the list");
+  }
+  return x;
+}
+
+function partsRun(x: BasisCalculation, d: number): { k: DiscoveryRun; p: CalculationParts } {
+  const s = stateOf(x);
+  const k = s.discoveries[strictAt(d, s.discoveries.length)]!;
+  if (k.parts === null) throw new TypeError("a whole discovery: use the calculationDiscovery accessors");
+  return { k, p: k.parts };
+}
+
+export interface CalculationPartsVisitFields {
+  readonly visit: number;
+  readonly ref: Uint8Array;
+  /** The use of its first pointers demand, its demand count and its target count. */
+  readonly first: number;
+  readonly demands: number;
+  readonly targets: number;
+}
+
+/** Visit v of whole-and-parts discovery d. */
+export function calculationPartsVisit(x: BasisCalculation, d: number, v: number): CalculationPartsVisitFields {
+  const { k, p } = partsRun(x, d);
+  const at = strictAt(v, k.visits);
+  return {
+    visit: at, ref: new Uint8Array(k.order[at]!), first: k.first + p.visitStarts[at]!, demands: p.visitStarts[at + 1]! - p.visitStarts[at]!,
+    targets: p.targetStarts[at + 1]! - p.targetStarts[at]!,
+  };
+}
+
+export interface CalculationPartsTargetFields {
+  readonly visit: number;
+  readonly target: number;
+  /** The claimed position, exact; null for the whole Ref. */
+  readonly position: bigint | null;
+  /** Every exposing (pointers use, local row), in slot then row order. */
+  readonly contributors: { readonly use: number; readonly row: number }[];
+  /** The use of its first role and first component. */
+  readonly first: number;
+}
+
+function partsTargetFields(k: DiscoveryRun, p: CalculationParts, v: number, t: number): CalculationPartsTargetFields {
+  const g = p.targetStarts[v]! + t;
+  const contributors: { use: number; row: number }[] = [];
+  for (let i = p.exposeStarts[g]!; i < p.exposeStarts[g + 1]!; i += 1) contributors.push(Object.freeze({ use: k.first + p.exposeDemands[i]!, row: p.exposeRows[i]! }));
+  const w = k.components.length;
+  return { visit: v, target: t, position: p.positions[g]!, contributors, first: k.first + p.visitStarts[v]! + w + t * k.roleCount * w };
+}
+
+/** Target t of visit v: 0 is the whole Ref, 1 + e the e-th distinct claimed position in increasing order. */
+export function calculationPartsTarget(x: BasisCalculation, d: number, v: number, t: number): CalculationPartsTargetFields {
+  const { k, p } = partsRun(x, d);
+  const at = strictAt(v, k.visits);
+  return partsTargetFields(k, p, at, strictAt(t, p.targetStarts[at + 1]! - p.targetStarts[at]!));
+}
+
+export interface CalculationPartsUseFields {
+  readonly discovery: number;
+  readonly use: number;
+  readonly demand: number;
+  readonly index: "pointers" | "incoming";
+  readonly visit: number;
+  /** For incoming: the visit's target and its position (null for the whole Ref) and the typed role position. Null for pointers. */
+  readonly target: number | null;
+  readonly position: bigint | null;
+  readonly role: number | null;
+  /** The slot position and projected component. */
+  readonly member: number;
+  readonly component: number;
+  /** The table position answering it and the size of that response. */
+  readonly entry: number;
+  readonly rows: number;
+}
+
+function partsUseFields(s: CalculationState, dIndex: number, k: DiscoveryRun, p: CalculationParts, n: number): CalculationPartsUseFields {
+  const w = k.components.length;
+  const v = p.demandVisit[n]!;
+  const offset = n - p.visitStarts[v]!;
+  const use = k.first + n;
+  const common = { discovery: dIndex, use, demand: n, visit: v, entry: s.useEntry[use]!, rows: k.sizes[n]! };
+  if (offset < w) return { ...common, index: "pointers", target: null, position: null, role: null, member: offset, component: k.components[offset]! };
+  const o = offset - w;
+  const member = o % w;
+  const tr = (o - member) / w;
+  const role = tr % k.roleCount;
+  const target = (tr - role) / k.roleCount;
+  return { ...common, index: "incoming", target, position: p.positions[p.targetStarts[v]! + target]!, role, member, component: k.components[member]! };
+}
+
+/** Use u of a whole-and-parts discovery. Any other use throws TypeError. */
+export function calculationPartsUse(x: BasisCalculation, u: number): CalculationPartsUseFields {
+  const s = stateOf(x);
+  const at = strictAt(u, s.useEntry.length);
+  if (s.useKind[at] !== 4) throw new TypeError("not a discovery use: use calculationUseKind first");
+  const dIndex = s.useRead[at]!;
+  const k = s.discoveries[dIndex]!;
+  if (k.parts === null) throw new TypeError("a use of a whole discovery: use calculationDiscoveryUse");
+  return partsUseFields(s, dIndex, k, k.parts, at - k.first);
+}
+
+/** The pointers use of visit v at slot position j. */
+export function calculationPartsPointers(x: BasisCalculation, d: number, v: number, j: number): CalculationPartsUseFields {
+  const { k, p } = partsRun(x, d);
+  const at = strictAt(v, k.visits);
+  const m = strictAt(j, k.components.length);
+  return partsUseFields(stateOf(x), d, k, p, p.visitStarts[at]! + m);
+}
+
+/** The incoming use of visit v, target t, typed role position i and slot position j. */
+export function calculationPartsIncoming(x: BasisCalculation, d: number, v: number, t: number, i: number, j: number): CalculationPartsUseFields {
+  const { k, p } = partsRun(x, d);
+  const at = strictAt(v, k.visits);
+  const tt = strictAt(t, p.targetStarts[at + 1]! - p.targetStarts[at]!);
+  const ii = strictAt(i, k.roleCount);
+  const w = k.components.length;
+  const m = strictAt(j, w);
+  return partsUseFields(stateOf(x), d, k, p, p.visitStarts[at]! + w + (tt * k.roleCount + ii) * w + m);
+}
+
+/** The target exposed by row `row` of a pointers use. An incoming use throws RangeError. */
+export function calculationPartsExposed(x: BasisCalculation, u: number, row: number): CalculationPartsTargetFields {
+  const f = calculationPartsUse(x, u);
+  if (f.index !== "pointers") throw new RangeError("an incoming use exposes no position");
+  const { k, p } = partsRun(x, f.discovery);
+  const kk = f.visit * k.components.length + f.member;
+  const r = strictAt(row, p.rowStarts[kk + 1]! - p.rowStarts[kk]!);
+  return partsTargetFields(k, p, f.visit, p.rowTargets[p.rowStarts[kk]! + r]! - p.targetStarts[f.visit]!);
 }

@@ -238,9 +238,9 @@
 // Discoveries (docs/alg2/3-62-echoes.md). A program may declare ["discover", S, K, roles, mode]
 // (08 §§1–2, 11 §3): exact arity, then S a declared indexed slot by name, then K and roles, relation
 // operands of exactly Set({ref Ref}) and Set({role Text}) (a parameter, an earlier result or a
-// selected call port), then the mode. "whole" runs; "whole-and-parts" stops locally with
-// Unimplemented after the four earlier checks, so an earlier fault wins and a later declaration is not
-// reached; any other mode is invalid-program at the instruction. The one port is rows, Set(Pointer);
+// selected call port), then the mode: "whole" or "whole-and-parts" (docs/alg2/3-63-inside.md; the
+// local stop of 3.62 is gone, so a later declaration's fault is found); any other mode is
+// invalid-program at the instruction. The plan and InstructionFields keep the exact mode. The one port is rows, Set(Pointer);
 // discoveries count with reads and corrections against the 16 declarations of a body and the 16
 // steps of a run. In a context run each declared discover asks one decision of kind "discovery" in
 // the binding walk, even in a skipped call or on empty inputs: its call path, ordinal, local slot S
@@ -264,6 +264,20 @@
 // counters: one frozen decision input per declared discover; per discovery the queue and mark set of
 // reached Refs, one Position per demand while walking, the result union's arrays and one entry number
 // per demand.
+//
+// Whole-and-parts (docs/alg2/3-63-inside.md). Each declared whole-and-parts discover asks a decision
+// of the separate kind "parts" (same fields), so a policy granting only "discovery" does not grant
+// the recursive disclosure of positions; a whole site keeps "discovery". Preflight reserves
+// (1 + |roles|) × |S| uses per known seed when roles is nonempty (zero otherwise); a computed operand
+// reserves that at the instruction. At each reached Ref two batches of the shared stepper: pointers
+// at {ref} in S order, then, after reserving p × |roles| × |S| uses for the p distinct exposed
+// positions, incoming at Ref(t) and at Occurrence(t, i) in increasing i, roles in typed order and
+// S at each role. Local demands count both batches; runDiscovery gives the mode; runDemandSlot is
+// unchanged (every block is S-aligned). The sharedParts accessors of ../shared.ts follow visits,
+// targets (positions as bigint), exposing rows and both kinds of demand. Work: partsDecisions; on
+// demands.discover also pointerRows, positions, positionComparisons and positionLinks. Outside the
+// counters: per visit one map of positions and its groups; per discovery one visit per demand, one
+// position per target and one target per pointers row.
 //
 // Work of corrections, besides the counts above: correctionDecisions; the rule meter `rules` for
 // checking and binding (its own expression counts, so ordinary and rule occurrences stay apart);
