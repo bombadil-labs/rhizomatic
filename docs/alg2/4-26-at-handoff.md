@@ -1,6 +1,6 @@
 # 4.26 · Can a repost restore the evidence behind the alert?
 
-**Proposed** for [Unit 4](../../ALG2.md#unit-4).
+**Agreed** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5. Only typescript/test
 may change.
 
@@ -29,11 +29,14 @@ Read [17](../../spec/alg2/17-at-records.md) with its Lexicon,
    separate approval of the exact selection for each DID and
    check all selected members before releasing any record.
    Grant X the whole file. For Y give the sender a separately
-   framed file of just 24 and 21 with its own grant. Never wrap the envelope itself.
+   framed file of just 24 and 21 with its own grant. Never wrap
+   the envelope itself.
    Treat these as trusted local steps. No external writes.
 2. Pass copies of only the individual record deliveries.
    X and Y are distinct synthetic DIDs. Stipulate the collection
-   and reported revision for each. Use inspectDelivery and
+   and reported revision for each. Permission to use a DID
+   in this trial tests a local policy on a supplied label.
+   It does not authenticate the label. Use inspectDelivery and
    inspectJsonDelivery on raw bytes with fresh Work per delivery.
    Preserve the position and result of each attempt including
    failures. Keep location, revision, key, CID, carriage and
@@ -120,19 +123,26 @@ witness runs. Keep the derivations for the Rust export.
    earlier successes and the later valid delivery. Test an
    unrelated extra key and a selected refused candidate
    (include the generation 3 key in a separate selection).
+   Check that this key is unresolved with its refusal and
+   that no file is encoded for the enlarged selection.
    Neither supplies 21. Probe a synthetic shared bucket of
    unequal bytes in both orders at the index boundary alone.
    Do not alter a digest check or claim a real collision.
 4. At 54 arrivals use the authorized subset. Check One’s
    failed verification and the separate fresh refusal of
-   handoff §6. At 55 and 56 recover the exact file. Check One
+   handoff §6. At 54 also run forkCheck on the subset with
+   Two granted. Expect One unverified, Two refused as in
+   handoff §7 row 5, no comparison and status 1.
+   At 55 and 56 recover the exact file. Check One
    and fork to Two with separate permission. Compare the 21
    entries and 22 uses, the answer and candidate digests and
    the One to Two comparison in handoff §7. Both keep a at
    the threshold. Check the first different result at 28.
    Trace entries 4 and 12 from both explanations to the
    actual observation and receipt members, their proof inputs
-   and the deliveries above. Trace O1 through entries 18–20.
+   and the deliveries above. Check the same signers at 55,
+   at 56 and on recovery from X alone, as in AT records §8.
+   Trace O1 through entries 18–20.
    Exchange the pin at 4 as in §8. Separately deny Two.
    Neither successful carriage nor verification authorizes it.
 5. Run single faults in disposable copies. Pass the named test

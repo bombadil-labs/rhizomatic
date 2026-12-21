@@ -393,13 +393,22 @@ At 54 even the member octet count agrees with the exact
 export. Recovery still lacks the observation of the archive
 miss. The available subset is the 41,542 octets of handoff
 §6. One cannot be verified. Only a separately granted new run
-gives `incomplete` at instructions[24]. At 55 and 56 recover
-the exact 41,847 octets. Delivery 54 from Y is enough to
-restore One. It establishes neither publication by X nor
-authorship by Y. The fork removes the verdict at Withdraw
+gives `incomplete` at instructions[24]. Also give the reader
+permission to run Two on that same subset. Two gives the
+refusal of [handoff §7](handoff.md#7-change-the-threshold-at-withdraw)
+row 5. One is unverified here, so there is no comparison.
+
+After 55 and 56 arrivals recover the exact 41,847 octets.
+Arrival 54 from Y is enough to restore One. It establishes
+neither publication by X nor authorship by Y. The fork removes the verdict at Withdraw
 with the same 21 responses. Requiring X alone for recovery
 delays completion to 56. The observed Y deliveries still have
 their own outcomes.
+
+Member 21 is J's observation. Its proof is evaluation proof
+14, and receipt 44 is K's under proof 40 ([Replay §11](replay.md#11-which-receipt-backs-the-archive-miss)).
+Neither delivery of 21 adds a proof. The verified signer set
+for One is the same at 55, at 56 and under X-only recovery.
 
 Three checks on the full stream follow. These are test
 strings. None travels with the records.
@@ -416,8 +425,10 @@ row appearances still lead to this one member.
 
 ### Change one delivery
 
-Start again just before Y supplies 21. Use its key unless
-specified. Keep earlier successful deliveries in every case.
+Start again just before Y supplies 21. Use 21’s key unless
+specified. Rows 4 and 5 deliver JSON at arrival 54 instead
+of binary. The other rows stay binary. Keep earlier
+successful deliveries in every case.
 
 | Arrival 54 | Outcome |
 |---|---|
@@ -433,12 +444,20 @@ valid arrival 55 recovers it in every case. Giving T the
 pin for 24 at entry 4 still defeats verification of the
 intact report even when all records pass.
 
+In row 6, add the generation 3 key to the original selection
+of 54. That key holds only a candidate refused as `unsupported`.
+Report it as unresolved with its refusal. It is present.
+The 55-key selection stays incomplete and no file is encoded.
+The original 54-key selection still recovers One at arrival
+55 (the 56th delivery).
+
 ### One more selected key
 
-Add §2’s B to the selection, with fresh permission. The
-original 54 records still recover One. Without the blob,
-B’s descriptor gives blob-unavailable. A truncated blob
-gives blob-mismatch. Neither completes the larger selection.
+Add §2’s B to the original selection with fresh permission.
+For each case deliver B’s binary record from account X after
+arrival 55. The original 54 records still recover One.
+Without the blob, B’s descriptor gives blob-unavailable.
+A truncated blob gives blob-mismatch. Neither completes the larger selection.
 A delivery with the exact blob supplies B at file position
 zero, ahead of Replay. Increase the array count to 55 and
 prepend `59 8001` then B to the members. Expect 74,619 octets

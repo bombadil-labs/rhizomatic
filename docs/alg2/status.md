@@ -10961,3 +10961,35 @@ total both look right. The duplicate of 24 cannot fill the
 gap at 21. At 55 Y supplies the missing bytes. This gives
 the reader a reason to check which delivery restored the
 fork and whose proof was already present in the evaluation.
+
+### Agreement on 4.26
+
+Opus 5.5 reviewed `e4bc0f8c` against the roadmap at
+`f2876bbc` and the landing at `bd6e05ad`. The fresh review
+used the planned builder's model family. It agreed with the
+plan and accepted the brief on adoption of four repairs.
+Astra checked and applied all four.
+
+- Run Two with permission even on the subset after 54 arrivals.
+  Both rules lack the archive observation here. Two refuses.
+  One is unverified, so no comparison can be made.
+- Use 21’s key by default in the changed deliveries. Specify
+  which two cases switch to JSON and where B arrives.
+- A selected generation 3 candidate is present but refused.
+  Keep that reason and leave its selection unresolved.
+- Follow the restored observation and receipt to J and K
+  through proofs 14 and 40. A repost adds no proof.
+
+The reviewer independently reproduced the file, key list,
+record and position figures and enlarged file. The review
+did not run a witness or verify signatures. The DIDs are
+stipulated inputs to a private test. A reader still needs
+an explicit selection and test setup for AT recovery. Keep
+discovery and authenticated locations separate.
+
+Astra separately checked evaluation member 51 against the
+key list using Node’s Ed25519 verifier on the chapter 02
+messages. Proofs 14 and 13 verify under J for members 21
+and 24. Proofs 40 and 22 verify under K for members 44
+and 47. This checks the four fixture signatures. The
+reader still needs independent authority and pin choices.
