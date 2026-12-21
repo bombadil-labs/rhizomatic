@@ -9901,3 +9901,40 @@ reuse the same two component questions unless restricted.
 The new pins and columns come from that model without running
 the witness. §43 uses the existing signed answers. It adds
 no new expected digest for the signed Evaluation or Basis.
+
+## 3.59 · Which inputs supplied the same row? · agreed
+
+A fresh Opus 5.5 reviewer agreed to the brief at `9d3223d8`
+and asked for one roadmap repair. The reviewer and intended
+builder share a model family. The reviewer reproduced both pins,
+the swapped pin, the entire Pool positions column, the counts
+and sizes, the seven Cite cases and the work figures. They
+checked result sizes by arithmetic. They did not independently
+encode the other columns.
+
+Astra took the first proposed repair, which settles the decision
+without a further round. Include the #374 rule-site predicate
+check in 3.59 and verify it at integration. Test the matching
+predicate itself. Repeating just the containing test exercises
+a separate path. The brief also gives the failed import site,
+the second call's occurrence crossing and the rule for reporting
+a broken consumer. Count the full payload of each emitted row.
+
+Following the review Astra extended the independent Python
+encoder with the two strict questions from §39, the four
+ordered pointers from discovery §8, and the coverage bodies
+and detached proofs of chapters 02, 03 and 06. Use the public
+RFC 8032 test identities 1 and 2 with a separate Ed25519
+library. The encoder reproduced the six Pointed example
+digests, all six columns over nine questions and the Invocation
+and Replay digests at all four levels. No witness ran.
+
+Cite keeps those two request entries even when each call sees
+only one component. The two restrictions add 14 octets to
+both Invocation and Basis. The Evaluation changes through its
+Invocation digest. §43 now gives the six columns, (0,1) and
+the restricted (0,0) case. By chapter 14 §3 a calculation
+follows the restrictions in the received Basis. By chapter
+15 §4 verification repeats the authorized invocation and
+compares the entire Basis. Exchanging the two Bases preserves
+the claim and witnesses but fails verification in both directions.

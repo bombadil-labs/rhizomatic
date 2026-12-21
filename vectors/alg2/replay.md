@@ -3636,7 +3636,7 @@ exactly. Designating only this new output as a candidate
 beside alphabet is invalid-binding at the root. Designating
 clips.rows through a new output instead succeeds.
 
-## 43. Did the readers choose the same citation?
+## 43. Did both calls select the same citation?
 
 [Cite](cite.cbor) has 810 octets and pin
 `1bb7a8bb11ccbe376366a9a49750432200fcf9b20d87c43381290647b26a11f0`.
@@ -3687,12 +3687,16 @@ the quotes row sorts last among witnesses by context but
 first among claims by role.
 
 At (0,0) both results equal §39's first example. At (0,1)
-only the Answer still agrees.
+only the Answer still agrees. Take (0,1) at Replay.
 
 | Item | Octets | SHA-256 |
 |---|---:|---|
 | Answer | 114 | `db6ed9d4088df1c703c117925c3d369348646db1132456d4da4f8f6ffd10ec87` |
 | Candidates | 441 | `6d5c96381c2a25de9c1e7b66d30334f094b0a25dd73af5d7dcfe92794e6fcc74` |
+| Invocation | 206 | `7c60d0b6b88f368f17c4af18d372eb488ae2f563295b825a01382414efb16c4d` |
+| Evaluation | 1086 | `d7207c485da0696cbe91fb4e8e52510609769c4c5f03a9344abec0efe780aed9` |
+| Basis | 1868 | `6798c14e70a0fbedea770e338ef0ed36ccb291206a99f7ea1b6f2b564d903e96` |
+| Replay | 98 | `c0e404d4fb66d270785cf5979602312a0d952b60a9a02332aaede7e2cdc4818b` |
 
 Concatenate the 25 runs without framing.
 
@@ -3700,19 +3704,42 @@ Concatenate the 25 runs without framing.
 |---|---:|---:|---|
 | Answer | 7 | 3255 | `6aac77f1e44154cc8037efa1a16748f10403cde8783a0b163c9d7189efd28220` |
 | Candidates | 11 | 9851 | `b0c716176c7e4fdf96d37c0843d568618e14347bffd1888106e471a0e88c4d2c` |
+| Invocation | 25 | 5150 | `1192e03a32289e0516e10517da16ff4a22db9461184e54b30b398dffe892d956` |
+| Evaluation | 25 | 27150 | `f41992a5af6aa2402adae6c458931d4ead56bef844a96a03cd0567c838225ee6` |
+| Basis | 25 | 45526 | `11ccd89da05a02d0fb9d438e69c0a0433cdcf57ed56892b7aa7f9b9abb424e80` |
+| Replay | 25 | 2450 | `7f20ca0e6f17533dd36b8fe87bbeacff2558f854ca70411a10ad4a12ff8703a0` |
 
 Substitute the (4,0) Basis under (0,4) as in §42. Both
 results agree. Calculation follows two instead of one.
-Verification fails. Separately at (0,1) keep both original arguments and
-drop the second candidate witness.
-Calculation and verification both fail.
+Verification fails. Separately at (0,1) keep both original
+arguments and drop the second candidate witness. Calculation
+and verification both fail.
 
 At (0,0), separately restrict slot 0 at call path [0] to
 component 0 and at [1] to component 1 in the same run.
 Keep their names and scopes. Two uses remain, one per
 entry. Each role now leads to one store, the first to L
 and the second to R. Both results still agree with (0,0).
-Withhold R's delivery. Verification fails and a new run
-is incomplete at instructions[1], instructions[0].
-Without either restriction, withholding R instead gives
-incomplete at instructions[0], instructions[0].
+The restrictions item in both Invocation and Basis is
+`[[[0],0,[[0]]],[[1],0,[[1]]]]`. At Replay the restricted
+run gives the following items in addition to the two results.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Invocation | 220 | `acfee07720c3e98a3b89a67f11f89d9707a2ebe5aa86c3fa594f348657c4bbb2` |
+| Evaluation | 1086 | `2e83b4eaad4914c75f0928bcb48b7118de5b8c69f1e9840e8b436e9d37406bbb` |
+| Basis | 1766 | `fafe623cbbd5e46938c4f100d86e9c63203811c9f9db327e447939c37d4fc433` |
+| Replay | 98 | `6f10e02b204997e95494e8fc888eab25c021b6e9c89471e2d3a5194c92c68c8c` |
+
+For (0,0) exchange the restricted and unrestricted Bases.
+Keep each original Invocation and Evaluation and recompute
+Replay. Calculation follows the received restrictions. It
+finds two uses with the restricted Basis and four without,
+using the same two request entries. Verification fails both
+ways. The recipient must independently authorize each run.
+
+Withhold R's delivery from the original restricted run.
+Verification fails and a new run is incomplete at
+instructions[1], instructions[0]. Without either restriction,
+withholding R instead gives incomplete at instructions[0],
+instructions[0].

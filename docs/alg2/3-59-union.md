@@ -1,11 +1,11 @@
 # 3.59 · Which inputs supplied the same row?
 
-**Proposed next slice** for [Unit 3](../../ALG2.md#unit-3).
-One private TypeScript PR by Opus 5.5 after agreement.
+**Agreed next slice** for [Unit 3](../../ALG2.md#unit-3).
+One private TypeScript PR by Opus 5.5.
 
-Two readers select the same claim. Did they cite the same
-position? Does the claim still have two citations if the second
-reader selects a missing position? Can someone check that
+Two calls return the same claim. Did they select the same
+authored position? What happens to the support if the second
+call asks for a missing position? Can someone check that
 distinction after both stores close?
 
 Start with [Replay §§42–43](../../vectors/alg2/replay.md#42-which-input-supplied-this-clip),
@@ -94,10 +94,10 @@ permissions, verification or public limits.
   additional time and space apart from typed comparisons,
   binding, checking and requested serialization.
 - Charge the full expanded union against 65,536 nodes including
-  its type, Set payload and one payload per emitted row.
-  Check room as each distinct row is admitted, including the
-  tail. Stop before the next comparison on excess. Do not
-  precharge duplicates. Keep the program's shared result
+  its type, Set payload and the full expanded payload of each
+  emitted row. Check room as each distinct row is admitted,
+  including the tail. Stop before the next comparison on
+  excess. Do not precharge duplicates. Keep the shared result
   allowance for expand, join and summarize. Union has at most
   the number of rows already charged as operands, and can
   reuse each row as is. Keep its own result size observable.
@@ -121,9 +121,9 @@ the witness. Keep private case derivations for the Rust export.
    twice. Compare real Answer and Candidates runs with the
    projections. Check each claim only under its own level
    and pin. Include both Basis edits with fresh digests.
-2. **Cite.** Rebuild the two programs and the 25 result
-   pairs. Run all questions through Replay, calculate and
-   verify after transport. For the table in §43 check both
+2. **Cite.** Rebuild the two programs, all six columns for
+   the 25 runs and the restricted case. Calculate and verify
+   after transport. For the examples in §43 check both
    paths from each claim through shown, both, each selected
    child port, kept row and seen row. Include all decisions
    on a miss. Follow both component uses to the actual entry,
@@ -133,18 +133,21 @@ the witness. Keep private case derivations for the Rust export.
    actual callbacks. At (0,0) run all four levels and check
    projections and verification. Check the substituted Basis
    and changed witness under new digests. Repeat (0,0) with
-   the two restrictions. Withhold R on each binding and
-   check both failures and their first sites on a fresh run.
+   the two restrictions. Swap the Bases as in §43.
+   Withhold R on each binding. Check verification failure
+   and the first refusal site on each fresh run.
 3. **Forms.** Check every edit in §42 standalone and resolved,
-   including the idle copies. Pass an invalid child through
-   an import and pin the prefix. In Cite change two's selected
-   output to claims, leaving both unchanged. Expect
-   invalid-program at instructions[2]. Deny the argument flow
-   at two in original Cite. Expect invalid-binding at
-   instructions[1] before any store access. Check §42's two
-   designations and self union demand, including the empty
-   case. Include an unused earlier value parameter on
-   calculation. Keep a local stop for pending instructions.
+   including the idle copies. Import Pool with a malformed
+   union at spare through import 0, updating the pin. Expect
+   invalid-program at imports[0], instructions[3]. In Cite
+   change two's selected output to claims, leaving the union
+   unchanged. Expect invalid-program at instructions[2].
+   Deny the argument flow at two in original Cite. Expect
+   invalid-binding at instructions[1] before any store access.
+   Check both designations and self union demand in §42,
+   including the empty case. Include an unused earlier value
+   parameter on calculation. Keep a local stop for pending
+   instructions.
    Revisit every superseded union stop without dropping its
    neighboring checks.
    - Use supplied rows for relations §2's final self union
@@ -174,8 +177,9 @@ the witness. Keep private case derivations for the Rust export.
      four rows filtered. Then count two operands of size
      one and one or two projection inputs. Each child costs
      two argument occurrences and 44 predicate occurrences.
-     Include shown for totals of 99 and 106. Cross in the
-     second call too.
+     Include shown for totals of 99 and 106. Also cross the
+     lowered occurrence limit inside the second call. At 91
+     the last predicate of its where lacks its final step.
    - Use one-field records containing a List(Bool). Combine
      one empty List row and one row of n true values. The
      result costs 4 type nodes, one Set, two records and
@@ -192,6 +196,15 @@ the witness. Keep private case derivations for the Rust export.
      scale. Test the comparison bound, the link count and a
      single-position query with unrelated rows guarded.
      Derive larger bounds on paper.
+   - Add the #374 reviewer's 33-preparation check at a rule
+     site's own predicate to the suite. On a supplied
+     judgment use a matching predicate comparing a literal
+     empty List(Number) by lt with a Bytes parameter's octets.
+     Give it 32,768 octets. Inspect the same predicate at one
+     member 33 times on one meter. Each preparation costs four
+     occurrences and 32,771 constructed nodes. Sharing the
+     conversion allowance per meter stops the 33rd. Probe
+     that fault separately from the rule test itself.
 5. **Single faults.** In disposable copies under time and
    memory limits run each named test alone green first, then
    red with one fault. Restore from saved bytes and compare.
@@ -213,7 +226,9 @@ the witness. Keep private case derivations for the Rust export.
      size. Skip sizing the tail. Compare after the size stop.
      Omit comparison work. Reset program work in the child.
 
-Change only `typescript/src` and `typescript/test`. Run
+Change only `typescript/src` and `typescript/test`. Report
+a type error in a trial caused by this change to Astra before
+widening scope. The main typecheck includes trials/handoff. Run
 typecheck, the full private suite with the spec reporter and
 all 101 unchanged claims against the pin on Node 24.0.0 and
 24.14.0. Compare stdout byte for byte. Use NODE_OPTIONS for
