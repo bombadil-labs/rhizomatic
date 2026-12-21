@@ -11039,3 +11039,30 @@ when their responses would both be empty. Make the first
 missing request and the work left undone observable. Hold
 the revision fixed before comparing equal answers obtained
 from different holdings.
+
+### Proposed 4.27 · Which question does the new rule add?
+
+After the roadmap decision at `65281c69`, Astra proposed
+[an offline fork](4-27-loose.md) from Connect to Loose.
+Keep all three revisions at 01. Dropping the value role
+from the join lets b through under m. The reader now needs
+each tool's answer about incoming corrections at b. Six
+earlier answers have the same empty rows. None covers b.
+
+For [files §8](../../vectors/alg2/files.md#8-which-two-empty-answers-does-a-change-of-rule-need)
+Astra used the existing TypeScript hand fixtures for the
+programs, arguments, questions, responses, bodies, proofs
+and result rows. A separate Python encoder built the
+invocations, Bases, evaluations and Replays, walked the
+selected members in §6 order and wrote the four files.
+This derivation shares fixture inputs with the witness.
+It used no execution outputs. The two subsequent witness
+exports matched byte for byte. Reading the files back
+reproduced all 29 size and digest rows.
+
+With independent pins, withholding neither, one or both
+additional answers in the fixture gave 92, 91 or 90
+callbacks. The proposed trial must repeat that experiment
+from the received files with the stores closed. Check the
+actual delivery and grant behind each lookup. The successful
+export alone cannot identify who supplied identical bytes.

@@ -492,3 +492,135 @@ that refuses each one.
 Each fresh run gives the same refusal as Survey alone.
 Check source selection before delivery. Response bytes alone
 cannot reveal which file supplied them.
+
+## 8. Which two empty answers does a change of rule need?
+
+A reader has [Connect](two-tools.md) at 01. The file includes
+b's body, both responses about its pointers and six empty
+responses about incoming corrections. Can the reader stop
+checking the value role at instruction 33 and still decide
+which records stand?
+
+Use [Loose](observations.md#8-same-answer-and-count-different-tool-records)
+at **01**. Remove just the named field `field` and its term
+from each join key at 33. Keep both tools and the catalog
+at revision 01. Use [these root choices](invocations.md#7-same-count-different-questions)
+for each program. Use the direct pins, no publications, history,
+no cutoffs, no batch permission, answer selected, contributors
+designated and Replay requested. The verification context is
+the empty record. Use [two tools §1](two-tools.md#1-who-published-what)
+for every question, with K as sole issuer and J as observer.
+Independently establish the exact observation pins, the expected
+Replay for each prior claim and permission for each operation.
+
+### Two exact exports
+
+Grant disclosure of all selected members. Generate
+[Connect 01](files/connect-01.cbor) and, after the successful
+fork below, [Loose 01](files/loose-01.cbor). The latter file
+is an expected result only. Hash the complete items. For keys
+concatenate the member digests in file order. For positions
+use the walk of §6. For pins concatenate the observation Refs
+in Basis table order. These three strings are checks only.
+
+| Connect 01 | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 131 | `5d01987bafab59aa1edbcc3c52d9c39faaba4065b2bda2fec3af399a1934d4aa` |
+| Candidates | 422 | `3bc135da3f374e6173c2d968c24be879b07108c5dd3615d244ec950412fef818` |
+| Invocation | 194 | `6bec089ca5870fda40e7b446922bcd7c60d2b507405c2b23703fd1e1a047545a` |
+| Basis | 6,827 | `3101311e6c12da2a21e8784b9e1a9765c12ac9dcd77eebe3fba20caea847950e` |
+| Evaluation | 10,642 | `e0a6251c621b55fdc4158432b0564822789f8d419e590ae1c3360e93adc10d2c` |
+| Replay | 98 | `53135ee1f145174a3b4738f5c2eb38c51e0d26317975b114af860c6cd3f9795a` |
+| File | 35,824 | `6af7773b68ee52f3d5297948b20f63110ebf36038242ac6db7727ee05359641c` |
+| Keys | 1,696 | `364b76628d95e4051adc5e0093f8c72f8639eb2b07db912e6b2ac8b09cbae37c` |
+| Positions | 71 | `a6a129f129bfc669804204a2db8d5e3b2124fb06869b47ff25f602a3405b1120` |
+| Pins | 672 | `668b5efc0e584d674a366c35335aaa02f6301f140a94b6facc950f784116f872` |
+
+| Loose 01 | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 131 | `bd891b6d247bd1e531a12883fa7fb683bc27b4dfae2fdebee2d7aa31c1510ee9` |
+| Candidates | 512 | `45bb166e600d672457a3981383c10b80a01d9114960590389e0378263828e043` |
+| Invocation | 194 | `52ae1ec7459891bce7c0ff5eb039fbe6dbfc57116ad2fbe901ff68fc7b9f684f` |
+| Basis | 7,319 | `74f323b845e8a939c6f3d8e9caf06ebaa07b3dc0f55d216f56b5358c7cc71438` |
+| Evaluation | 11,682 | `1f8410466ab2e54d11e804481918d7741c42c2257f8012fe40b73ec9488010fc` |
+| Replay | 98 | `3a028ba925adf194b84ef6e9fe7527d28abd36082de8c6053302546a26500d1b` |
+| File | 38,447 | `1732e4a17b7a0c6e9c3fd6e5c7993c9880862edbc64234a74f8027768cb57857` |
+| Keys | 1,824 | `486f7756884390b9fe88f3e0481c754f3305ef54d78e2349641a2deb8112daae` |
+| Positions | 75 | `b66f0f2a1dcdec54dd189eb894204a8ccf0836ae93518f12896eb8b7dfcb4300` |
+| Pins | 736 | `11845b4924b76de33952caf110241238c046b8f55d0c7af6d4516017ce4d43ef` |
+
+Both files begin with Replay then program. The last three
+members are evaluation, Basis and invocation. Between those
+groups come the assertions. There are 21 then 23 strict
+entries, with 42 then 46 coverage bodies. Each file has
+24 row appearances of six distinct bodies. Only those six
+and the original 42 coverage bodies are common to both files.
+
+| Body | n | m | e | b | r | s |
+|---|---:|---:|---:|---:|---:|---:|
+| Connect position | 23 | 24 | 46 | 47 | 48 | 49 |
+| Loose position | 25 | 26 | 50 | 51 | 52 | 53 |
+
+The 53 and 57 distinct members occupy 35,658 and 38,269
+octets. The rows alone select 3,265 octets counting copies,
+741 distinct. In first use order the entry positions are
+
+    Connect   4 0 1 7 8 2 3 5 6 9 15 12 18 13 19 14 20       10 16 11 17
+    Loose     4 0 1 7 8 2 3 5 6 9 16 13 20 14 21 15 22 10 17 11 18 12 19
+
+### Two extra questions
+
+Verify Connect with the stores closed. Separately authorize
+the new invocation with Loose's program and reuse of all 21
+verified responses under the same bindings, questions and
+pins. Supply the reader's pins for both new questions too.
+At 33, b has context build and filing role subject. Its
+value pointer says verdict where m asks for status. Loose
+now pairs b with m. At 37 it needs incoming negates at
+Ref(b), written I(b), from E and S. The export lacks both.
+Require [`incomplete` at `instructions[37]`](result-bytes.md#6-which-contributors-travel)
+even though the file verifies for Connect. Finish the failed
+correction's exploration, including I(e) and I(s). No partial
+result or Replay is available for Loose.
+
+Provide additional evidence in two ordinary chapter 16 files.
+Each is a separate delivery for a single strict request.
+Neither is a Replay. Their members in file order are the
+standalone response, J's proof, K's proof, J's observation,
+K's receipt and the full request. Only member 0 is common.
+
+| Additional input | Octets | SHA-256 |
+|---|---:|---|
+| [E file](files/incoming-b-e.cbor) | 1,187 | `77641e10a07572d428e847f1ec06a3fa5b2d8fc6e0102ba29d13523f059b06d1` |
+| E request | 119 | `d793e9c8dc93b77e80faec08bf4c8f537643159ccdefae08110cd703d974248f` |
+| E observation | 308 | `8eca72572340f9e825e4dea6ac788fcbe2a34625780b8038ed72fa321d7f5456` |
+| E receipt | 269 | `67a61e9a68e5df2ce13a96fe4035bbd68c8504f145200fd9c0b5c11b4d206d86` |
+| [S file](files/incoming-b-s.cbor) | 1,187 | `575a91b16bc8efc96b81d8607fe5f574eaff2a7847aacaaa4b104e3fe9cd2737` |
+| S request | 119 | `3ad8037e839ecd45e1739bc7f00655dd8395a6b0ca1ae6568f764ea1fa4a2275` |
+| S observation | 308 | `716ad6a1abc23e6905d5437f0cecdeb66b380be544917e0523e97a0ebf8f6d9f` |
+| S receipt | 269 | `02548cfba8e3cc8618a9f7326c0dad027b4320d0f26d3939d60d5d667853a844` |
+| Either response | 114 | `a102b480c0a226f29e03a4350af35a8be3ff1ed988e098a9b9ea3b3f3082b768` |
+
+Grant use separately by component and exact question. Either
+delivery alone leaves the same refusal. So does withholding
+either observation or receipt proof. Keep the coverage and
+withhold just one response from its authorized delivery.
+Give no permission to take that response from elsewhere.
+The strict read still fails. The identical 86-octet embedded
+pair at Connect entries 2, 3, 10, 11, 16 and 17 cannot show
+that either tool answered I(b).
+
+With both deliveries and grants, each request has an explicit
+empty answer. At Loose entry 10 (E), the observation and
+receipt travel at file positions 19 and 44 with evaluation
+proofs 11 and 35. At entry 17 (S), positions 22 and 47 have
+proofs 9 and 23. Do not add the standalone responses, proofs
+or requests as extra members of the Replay export. Removing
+these two entries from the request table of the new Basis leaves
+Connect's exact entries as in [Basis §12](basis.md#12-which-two-empty-answers-did-loose-need).
+
+There are still only two values, block and ship. The count
+rises from two to three. The new ship comes from b through m.
+[Connect at 05](observations.md#8-same-answer-and-count-different-tool-records)
+has the same Answer as Loose at 01. Its extra ship instead
+comes from e through p. Use Candidates to see the difference.
