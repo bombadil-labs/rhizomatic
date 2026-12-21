@@ -9875,3 +9875,29 @@ calls can point to one authored position and reuse the same
 two responses. Check both roles even when losing one changes
 no result bytes. A second position with identical text gives
 a control for what the reader counts.
+
+## 3.59 · Which inputs supplied the same row? · proposed
+
+After recording the Bytes result at `adf26f19`, Astra paired
+two selections from §40 and then two calls of §39. Merge the
+whole rows before asking for the alphabet or showing the
+claims. Even a perfect count of union contributors cannot
+tell a reader how many authors, people or stores were involved.
+
+A separate Python encoder reproduced all six Alphabet columns
+and the two Pointed example result digests. It generated Pool
+and Cite from their predecessor programs. For Pool enumerate
+the five bits by id in typed order, renumber each operand
+separately and group the opened positions by media and integer.
+The positions streams use 3 × 1,024 framing octets, 3,840
+counts and two octets for each of 5,120 links. Their total
+is 17,152. The same positions can describe different clips.
+
+For Cite enumerate authored positions in order 0,1,3,2 for
+the witnesses, then sort the distinct claims by role and
+target. The 25 runs give 11 witness sets (empty, four
+singletons and six pairs) and seven claim sets. Both calls
+reuse the same two component questions unless restricted.
+The new pins and columns come from that model without running
+the witness. §43 uses the existing signed answers. It adds
+no new expected digest for the signed Evaluation or Basis.

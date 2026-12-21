@@ -3504,3 +3504,215 @@ ordered. Calculation and verification fail. Separately withhold
 S's completed empty proof answer for e. A fresh run gives
 incomplete at instructions[41] and the original report no
 longer verifies. Supplying E's proof alone cannot fill the gap.
+
+## 42. Which input supplied this clip?
+
+A clip can appear on both lists. Keep it once, with both sources.
+Two different clips can also have identical contents. Keep both.
+
+[Pool](pool.cbor) has 403 octets and pin
+`f943246dce3a0f6618463a14e59abaefb72ef8df88edc3da50f8ac6b0783556e`.
+Start from [Alphabet](#40-where-did-each-repeated-octet-come-from).
+Replace clips by two relation parameters west and east in that
+order, each with the original type. Prepend the instruction
+clips with operation `["union",["west"],["east"]]`. Feed
+clips.rows to opened. Keep everything else, including the
+selections and invocation choices of §40.
+
+Run west masks 0 through 31, and within each east masks 0
+through 31. Each side uses §40's bits independently. Number
+each side in typed order after masking. A clip row is the
+whole record (data and id). The two inputs are supplied.
+A role here makes no statement of ownership or authorship.
+
+### West 11, east 22
+
+| clips position | id | west position | east position | opened range, end excluded |
+|---:|---|---:|---:|---|
+| 0 | e | 0 | — | [0,0) |
+| 1 | a | 1 | 0 | [0,3) |
+| 2 | b | — | 1 | [3,6) |
+| 3 | c | 2 | — | [6,9) |
+| 4 | d | — | 2 | [9,12) |
+
+The alphabet and sites equal §40 at 31. For aa and zero,
+opened positions 0 and 2 each lead through a to both sides.
+Positions 3 and 5 lead only to east via b. Position 7 leads
+only to west via c. Five occurrences give seven paths back
+to supplied rows. No element leads to e. Its empty expansion
+still leads to west position 0.
+
+For each run write three unsigned octets giving the sizes
+of west, east and clips. For each clips row in order write
+the number of contributing roles, then for each in operand
+order its ordinal (0 left, 1 right) and its position on that
+side. Each number takes one octet. At (11,22) this gives
+
+    03 03 05 01 00 00 02 00 01 01 00 01 01 01 01 00 02 01 01 02
+
+Positions alone cannot identify a clip. For example (1,0)
+and (2,0) have the same stream and different alphabets.
+Compare the values at each step too.
+
+### Pool bytes
+
+At (11,22) the Replay run gives
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 102 | `f804a67d9ce9fa807f80070d701e9e5d2282abdaac134fe6a247980af36db649` |
+| Candidates | 382 | `a469db88e63a49fa35c910c472591ed7d82429cee925fd7aa63135b7bf8b2089` |
+| Invocation | 185 | `e279ae5d6e812cb72b05a5707663569972db34f01f449b6adf7b38fcf4d2127e` |
+| Evaluation | 76 | `b3368b380444e36a8a0210734a007bd40b885c9ce8a9a190dd7ce1eb5e8522e4` |
+| Basis | 514 | `d31e5920cba485614ec8965947ce40ced814fc9bb27023209d387dc8935f2213` |
+| Replay | 98 | `9f8d4e85c837710cc2c1c5acad1eee8dd1fed455d8fdb9fb6a5bd5ca90991ce5` |
+
+Concatenate each column in run order without framing. For
+each bit, 768 runs retain it in clips and 256 of those have
+it on both sides. That gives 3,840 clips rows, 5,120 input
+links and 9,216 opened positions across the runs. Use §40
+at the bitwise OR of the masks for each result pair.
+
+| Item | Distinct | Octets | SHA-256 |
+|---|---:|---:|---|
+| Answer | 4 | 100880 | `5dc464774875a09fcb8bf6a496bb74ac3a91859aa20ef264f72a0140fac77a67` |
+| Candidates | 16 | 331792 | `f8f9d95bd59fb35618bd3b4b2a1a36da81d6756a4738faa187a8702bb0da9b47` |
+| Invocation | 1024 | 178176 | `edafdc992ba49cea801d7ab089f1ba726ffedc2ab9f7d7ba023a4b87a56a63b2` |
+| Evaluation | 1024 | 77824 | `7a303d769dafb6c48be9112aff80f39b1db6fea05126ec2a0adf74cbdc1b8bb7` |
+| Basis | 1024 | 455696 | `ededc9b82449769934396d2191a7c559e970f132a1b1368cb37967fb7192dd60` |
+| Replay | 1024 | 100352 | `4ce5f2e7de259e6a6f5c3b5162efa4f537eac5cce1c93d9ac9a7cc29d352654b` |
+| Positions | 364 | 17152 | `7d35eb277b5e1ec3ef7a25a99b56c76998630855b48a3c41e81f73e190585df2` |
+
+Repeat (11,22) at each level with the same designation
+and Basis. Verify each claim only under its own invocation.
+
+| Level | Invocation octets | Invocation SHA-256 | Replay SHA-256 |
+|---|---:|---|---|
+| answer | 185 | `9d9e522c3ba5dca8e76a16e9f7a1e2bb574520a106b958bbfc3d69ffce2ab9f9` | `8f123024c604459ddf83c8a6464aed0a88a7ddb64a3929114f589b32cfd48a14` |
+| candidates | 189 | `93a55666462a64c786127e695bfa21f44c1ba3f9cd56892ea090a93a2bc010a9` | `409b5cf38e2385cac01f8a10a0703448462dbb2ed1b6f8ee9d66b724c7afca59` |
+| basis | 184 | `5c08d95c74e8480ce26f7e37c87e2fb552be41100d270e94fc3740c111c3381e` | `a9f8c13db6b7f2244f0cbcf45dfbed6e002e9b1c2d3d051f33f98009e6dd161d` |
+| replay | 185 | `e279ae5d6e812cb72b05a5707663569972db34f01f449b6adf7b38fcf4d2127e` | `9f8d4e85c837710cc2c1c5acad1eee8dd1fed455d8fdb9fb6a5bd5ca90991ce5` |
+
+Change west from 11 to 9. Only east supplies a now. Keep
+the original Invocation and Evaluation and substitute just
+this other Basis. Recompute Replay as in §39. Calculation
+recovers the single role at a and verification fails.
+Under the original arguments instead remove b's three sites
+from the candidate result. The alphabet still agrees. Both
+calculation and verification fail with the edited Basis.
+
+### Edits to Pool
+
+Repin each program independently. At (11,22), reverse the two
+operands of clips. The new pin is
+`5a14224e38530d6629886f683ebd7cffddeb96b0474e7544578bfddf913dbe87`.
+Both result pairs stay fixed. The left contributor of a now
+has position 0 and the right one has position 1. Separately
+use west twice. Only west is demanded. The results equal §40
+at 11 and each clips row has both roles at the same position.
+East still belongs in the Invocation. Adding it to this
+Basis or dropping west defeats calculation. With both inputs
+empty the same demand holds.
+
+For each of the following replace only the operation of clips.
+Require invalid-program at instructions[0], even on empty
+inputs. Repeat as a new unused instruction spare appended
+to the original, with the failure now at instructions[3].
+
+- Omit the second operand, append a third, or write Union.
+- Replace the second operand by the Text "east", by [],
+  by ["east","rows"], by ["unknown"] or by ["spare"].
+- Instead change east's declaration and keep the two operand
+  names. Try a value parameter of the same Set type, then
+  relations with id of type Option(Text), id renamed name,
+  one extra field, or the positional record (Bytes,Text).
+  In the spare case keep the original declarations and add
+  a new parameter of the changed kind or type only for
+  spare's right operand.
+
+Keep the original and export a fourth instruction's result
+as an additional output. Let that instruction repeat clips
+exactly. Designating only this new output as a candidate
+beside alphabet is invalid-binding at the root. Designating
+clips.rows through a new output instead succeeds.
+
+## 43. Did the readers choose the same citation?
+
+[Cite](cite.cbor) has 810 octets and pin
+`1bb7a8bb11ccbe376366a9a49750432200fcf9b20d87c43381290647b26a11f0`.
+Use [Pointed](#39-which-identical-pointer-did-the-reader-select)
+as a supplied import named point with its exact interface.
+Declare keys, who and u as there. Replace at by x then y,
+both Number values. Write four instructions.
+
+1. one calls point. Pass keys by relation operand and who
+   and x by parameter expressions for who and at. Map u to u.
+   Select only witnesses.
+2. two repeats the call with y instead of x.
+3. both takes the union of one.witnesses and two.witnesses,
+   in that order.
+4. shown is Pointed's final projection on both.rows.
+
+Export claims and witnesses as in Pointed, taking witnesses
+from both.rows. Keep §39's selection, designation, keys,
+sources in L,R order, authorizations and evidence. Permit
+both calls and their argument flows. Set who to a.
+Run x from 0 through 4 and within each y from 0 through 4.
+
+Each child reads pointers(a) once in both stores. Its where
+evaluates all four pointers. Its own shown is idle. There are
+four component uses in all, two distinct requests and four
+authentications. The second call reuses both entries. The
+calls have distinct invocation digests even at x = y.
+The two choices are caller inputs. They establish no
+claim about how many people made them.
+
+| x,y | Positions on a in both.rows order | Contributors to each row, in order | Distinct claims |
+|---|---|---|---:|
+| 0,0 | 0 | one and two | 1 |
+| 0,1 | 0,1 | one then two | 1 |
+| 1,0 | 0,1 | two then one | 1 |
+| 0,4 | 0 | one | 1 |
+| 4,0 | 0 | two | 1 |
+| 2,3 | 3,2 | two then one | 2 |
+| 4,4 | empty | none | 0 |
+
+Each contributing port has exactly one row at position 0.
+For (0,0), both roles lead to authored position 0. Each
+has an L copy and an R copy of that pointer. Four paths,
+one citation. At (0,1), the same claim has two distinct
+citations. At (0,4), two paths remain to one citation.
+The other call still needed complete answers. At (2,3),
+the quotes row sorts last among witnesses by context but
+first among claims by role.
+
+At (0,0) both results equal §39's first example. At (0,1)
+only the Answer still agrees.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 114 | `db6ed9d4088df1c703c117925c3d369348646db1132456d4da4f8f6ffd10ec87` |
+| Candidates | 441 | `6d5c96381c2a25de9c1e7b66d30334f094b0a25dd73af5d7dcfe92794e6fcc74` |
+
+Concatenate the 25 runs without framing.
+
+| Item | Distinct | Octets | SHA-256 |
+|---|---:|---:|---|
+| Answer | 7 | 3255 | `6aac77f1e44154cc8037efa1a16748f10403cde8783a0b163c9d7189efd28220` |
+| Candidates | 11 | 9851 | `b0c716176c7e4fdf96d37c0843d568618e14347bffd1888106e471a0e88c4d2c` |
+
+Substitute the (4,0) Basis under (0,4) as in §42. Both
+results agree. Calculation follows two instead of one.
+Verification fails. Separately at (0,1) keep both original arguments and
+drop the second candidate witness.
+Calculation and verification both fail.
+
+At (0,0), separately restrict slot 0 at call path [0] to
+component 0 and at [1] to component 1 in the same run.
+Keep their names and scopes. Two uses remain, one per
+entry. Each role now leads to one store, the first to L
+and the second to R. Both results still agree with (0,0).
+Withhold R's delivery. Verification fails and a new run
+is incomplete at instructions[1], instructions[0].
+Without either restriction, withholding R instead gives
+incomplete at instructions[0], instructions[0].
