@@ -112,6 +112,17 @@ describe("evidence 1: separate grants per DID, checked before any release", () =
 });
 
 describe("evidence 2: other orders, other permissions, other keys", () => {
+  test("subset permission on a complete selection writes only the complete file", () => {
+    const r = receive(STREAM, { ...CHOICE, subset: true });
+    assert.ok(r.ok);
+    assert.equal(r.recovery!.subset === null, true);
+    assert.equal(r.work.file!.hashed, EXPECTED.octets);
+    assert.ok(r.work.orderings > 0);
+    // Each accepted delivery hashes at least its binary record for the CID.
+    assert.equal(new Set(r.work.meters).size, STREAM.length);
+    r.work.meters.forEach((meter, i) => assert.ok(meter.hashed >= handRecord(MEMBERS[PLAN[i]!.position]!).length));
+  });
+
   test("reversed key choices recover the same bytes and the same arrivals per member", () => {
     const a = receive(STREAM, CHOICE);
     const b = receive(STREAM, { ...CHOICE, keys: [...KEYS].reverse() });
@@ -242,6 +253,34 @@ describe("evidence 3: one more selected key, B, after arrival 55", () => {
   const sent = send(bFile, { did: X, collection: COLLECTION, revision: REVISION[X]! }, [{ did: X, file: fileDigest(bFile), keys: keysIn(bFile) }], new SenderWork());
   assert.ok(sent.ok);
   const bDelivery = deliveryOf(sent.records[0]!, sent, "binary");
+  test("intake measures and copies the same record and blob from a single read", () => {
+    // A second read would put the batch one octet over its limit. Try each field separately.
+    const limits = { deliveries: 1, keys: 1, octets: B.record + B.octets };
+    for (const field of ["record", "blob"] as const) {
+      let reads = 0;
+      const original = bDelivery[field]!;
+      const d = Object.defineProperty({ ...bDelivery }, field, {
+        get: () => ++reads === 1 ? original : new Uint8Array(original.length + 1),
+      });
+      const work = new ReaderWork();
+      const r = intake([d], work, limits);
+      assert.equal(reads, 1, field);
+      assert.ok(r.ok);
+      assert.deepEqual([work.attempts, work.accepted, work.octets], [1, 1, limits.octets]);
+    }
+  });
+
+  test("a shadowed byte length cannot hide a record or blob over the batch limit", () => {
+    const limits = { deliveries: 1, keys: 1, octets: B.record + B.octets - 1 };
+    for (const field of ["record", "blob"] as const) {
+      const bytes = new Uint8Array(bDelivery[field]!);
+      Object.defineProperty(bytes, "length", { value: bytes.length - 1 });
+      const work = new ReaderWork();
+      const r = intake([{ ...bDelivery, [field]: bytes }], work, limits);
+      assert.deepEqual([r.ok, work.attempts], [false, 0], field);
+    }
+  });
+
   test("blob octets count before the first intake attempt", () => {
     const choice = { ...CHOICE, keys: [B.key], expected: unhexOf(fileDigest(bFile)) };
     const limits = { deliveries: 1, keys: 1, octets: B.record + B.octets };
@@ -325,6 +364,31 @@ describe("bounds and the guard", () => {
     assert.deepEqual(index.lookup(K21), []);
     assert.throws(() => index.lookup(K21), /a second visit/);
     assert.deepEqual([work.lookups, work.visits], [1, 0]);
+  });
+
+  test("sealed lookups never enumerate the bucket map, even to compare keys alone", () => {
+    const work = new ReaderWork();
+    const r = intake(STREAM.slice(0, 3), work);
+    assert.ok(r.ok);
+    const keys = [KEYS[51]!, K21, KEYS[52]!, KEYS[53]!];
+    r.index.seal(keys);
+    // Trap the standard traversal paths only during synchronous lookups. This also
+    // sees a key scan that touches no candidates and updates no work counter.
+    const stop = (): never => { throw new GuardError("map traversal during lookup"); };
+    // Save the symbol descriptor too. Node 24's mock.restoreAll left its proxy installed.
+    const methods = [Symbol.iterator, "entries", "keys", "values", "forEach"];
+    const saved = methods.map((k) => [k, Object.getOwnPropertyDescriptor(Map.prototype, k)!] as const);
+    let counts: number[];
+    try {
+      for (const k of methods) Object.defineProperty(Map.prototype, k, { value: stop });
+      assert.throws(() => [...new Map()], GuardError);
+      counts = keys.map((k) => r.index.lookup(k).length);
+    } finally {
+      for (const [k, descriptor] of saved) Object.defineProperty(Map.prototype, k, descriptor);
+    }
+    for (const [k, descriptor] of saved) assert.equal(Reflect.get(Map.prototype, k), descriptor.value);
+    assert.deepEqual(counts, [1, 0, 1, 1]);
+    assert.deepEqual([work.lookups, work.visits], [4, 3]);
   });
 
   test("after indexing the delivery list is closed and only the selection's buckets can be visited", () => {

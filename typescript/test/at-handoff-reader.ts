@@ -18,8 +18,9 @@
 // location to the candidate already held; unequal bytes at one key are kept as another candidate,
 // with no first or last winner. After indexing the reader seals the index to its own selection:
 // sealed storage has only a point lookup by key, any other key throws, and a bucket's candidates
-// throw if read for a key outside the selection or read a second time. So a scan of every bucket
-// per key fails even when every bucket is selected. The guard is independent of the counters.
+// throw if read for a key outside the selection or read a second time. This guard sees candidate
+// reads only. A separate test traps Map traversal during lookup, including bare key scans.
+// Neither guard can see previously captured iterators or copies. Both are independent of counters.
 //
 // recover (step 3): the reader's key list (at most LIMITS.keys), its permitted DIDs and its expected
 // file digest, chosen apart from the arrivals. One bucket lookup per selected key. A key is
@@ -37,7 +38,7 @@
 // the hex key strings of the Map, the location records, and one copy of the bounded deliveries.
 // For equal lengths, comparedOctets charges the whole width even on an early mismatch.
 
-import { inspectDelivery } from "../src/at.ts";
+import { boundedView, inspectDelivery, takeDelivery } from "../src/at.ts";
 import { inspectJsonDelivery } from "../src/at-json.ts";
 import { encodeFile, Work } from "../src/file.ts";
 import { createHash } from "node:crypto";
@@ -52,8 +53,8 @@ export interface Delivery {
   readonly key: string;
   readonly cid: string;
   readonly record: Uint8Array;
-  readonly blob?: Uint8Array;
-  readonly revision?: string;
+  readonly blob?: Uint8Array | undefined;
+  readonly revision?: string | undefined;
 }
 export interface Location {
   readonly arrival: number;
@@ -231,11 +232,26 @@ const suppliedOctets = (d: Delivery): number => d.record.length + (d.blob?.lengt
 
 /** Step 2 (see the module comment). The delivery list is closed before this returns. */
 export function intake(list: readonly Delivery[], work: ReaderWork, limits: ReaderLimits = LIMITS): Intake {
-  if (list.length > limits.deliveries) return { ok: false, reason: `more than ${limits.deliveries} deliveries` };
-  let total = 0;
-  for (const d of list) total += suppliedOctets(d);
-  if (total > limits.octets) return { ok: false, reason: `more than ${limits.octets} supplied octets` };
-  const deliveries = new Deliveries(copies(list));
+  const count = list.length;
+  if (count > limits.deliveries) return { ok: false, reason: `more than ${limits.deliveries} deliveries` };
+  // Read each delivery once. Keep fixed, plain views until the entire batch fits.
+  // The caller may supply getters or shadow a typed array's length.
+  const views: Delivery[] = [];
+  let remaining = limits.octets;
+  for (let i = 0; i < count; i += 1) {
+    const d = list[i]!;
+    const representation = d.representation;
+    const input = takeDelivery(d);
+    const record = boundedView(input.record, 0, remaining);
+    const blob = input.blob === undefined ? undefined : boundedView(input.blob, 0, remaining);
+    if (record === null || blob === null || record.length + (blob?.length ?? 0) > remaining) {
+      return { ok: false, reason: `more than ${limits.octets} supplied octets` };
+    }
+    const view = { ...input, representation, record, blob };
+    remaining -= suppliedOctets(view);
+    views.push(view);
+  }
+  const deliveries = new Deliveries(copies(views));
   const index = new KeyIndex(work);
   const attempts: Attempt[] = [];
   deliveries.list.forEach((d, arrival) => {
@@ -357,7 +373,7 @@ export function recover(index: KeyIndex, choice: Choice, work: ReaderWork, limit
     const w = write(selected, work);
     file = { ...w, exact: Buffer.compare(w.digest, choice.expected) === 0 };
   }
-  const subset = choice.subset === true ? write(selected, work) : null;
+  const subset = !complete && choice.subset === true ? write(selected, work) : null;
   const ok = complete && file !== null && file.exact;
   const reason = !complete ? "the selection is incomplete" : ok ? "" : "the recovered file is not the expected file";
   return { ok, reason, selected, missing, unresolved, complete, file, subset };
