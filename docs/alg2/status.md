@@ -10515,3 +10515,33 @@ the expected bytes.
 Ask for two decisions. Do the vision, order, lessons and
 #380 record hold? Are these cases enough for one private
 TypeScript PR before the Unit 3 exit review?
+
+## 3.65 · Who asked for every header? · agreed
+
+Opus 5.5 reviewed the roadmap at `8e09c6cb` and proposal
+at `8a69bf09` in a fresh context. The reviewer agreed on
+the vision, Units 3 and 4, order, scope, lessons and #380
+record and on [3.65](3-65-census.md) as the sole next
+build. No required changes. The planned builder is from
+the same model family.
+
+The reviewer reproduced both fixtures, all five discovery
+Refs, the Census grid for Answer, Candidates, Invocation,
+Basis and Positions, the original and detail-restricted
+Survey results, bindings and call identities, the uses,
+work and refusal sites. They did not independently rebuild
+Evaluation or Replay or run the witness.
+
+We adopted the four clarifications. Separate conditional
+calculation from permission to run. Pin the two stops
+when the recipient changes the flag. Check denial of
+the flow of catalog keys to R. Treat indistinguishable
+static check order within an instruction as private.
+Astra confirmed Ready's changed digest and first differing
+octet from the independent model.
+
+For the Unit 3 exit review, consider what a reader can
+infer when they have a body and a probe commitment for
+its pointers. Chapter 04 compares implied rows only
+across strict responses. Check whether the existing
+limits suffice for an explicitly requested inventory.

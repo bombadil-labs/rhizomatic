@@ -5183,10 +5183,20 @@ them makes the strict use first and keeps both reports.
 
 For contrast, take Ready alone at §52's original inputs
 and change batch from false to true. The Invocation
-changes, as do Evaluation and Replay. The Basis, Answer,
+changes to digest
+`f0193a84f5328ed24f3875169f24d342e8029d6968a761709bc4bc5ae0215e22`.
+Evaluation and Replay change too. The Basis, Answer,
 Candidates and questions stay equal. This flag cannot
 give an indexed slot another index. An Invocation records
 a choice. It cannot establish the caller's authority.
+
+Keep each original Replay claim and change only the
+recipient's batch flag. Allow all other decisions. Digest
+and context checks pass. For Census and §55's Survey,
+false stops at binding at slots[0], before comparing
+Invocation bytes. For Ready, true passes binding. The
+196-octet Invocations first differ at octet 167 counting
+from one. Verification fails in all three cases.
 
 ## 55. Which child can ask for everything?
 
@@ -5245,6 +5255,18 @@ at instructions[0]/instructions[1] before detail enters.
 | candidates | 128 | `869cddd4a0ae113ee7c4c310d3462703aee3d00b6932051d17203b27f5c838ec` | `f78f0f1400cb1aba5da2253beddc11b51c4b5caa014db0bec574d88801cb3816` |
 | basis | 123 | `d2e3f01e39fb8649014beaba797b1d9d06c302a3afa110de0309a55506fdb1d1` | `2ac046203c02bc48939cb7a9586c6491b53d106f35a1cba0191b12d0ee05fa88` |
 | replay | 124 | `f297c181b88901626f4f3876b5c51e8b96955cd20f5ed63d2e083e6dee623607` | `b7d791929a24d05a146e217a33409b363c36d79a6e229526790517612f99e626` |
+
+### May detail disclose catalog keys to R?
+
+Keep the original inputs and allow batch evaluation.
+Deny sending detail's keys to R at either its probe or
+its read. Decide from the declared flow before computing
+the keys. With both denials, expect invalid-binding at
+instructions[1]/instructions[0] and no questions. Deny
+only the read and expect it at instructions[1]/instructions[3].
+With detail restricted to L as below, neither site sends
+keys to R. Both decisions now pass. Restricting scan
+alone still leaves R in detail's slot.
 
 ### Narrow one child at a time
 

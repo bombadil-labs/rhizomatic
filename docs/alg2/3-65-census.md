@@ -1,6 +1,6 @@
 # 3.65 · Who asked for every header?
 
-**Proposed slice** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed slice** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5.
 
 Who authorized the inventory? How can the reader have
@@ -41,7 +41,10 @@ order except as specified here.
    supplied every body. No new wire form or stop.
 3. Require explicit batch true for every batch root slot.
    At the 4.7 boundary use the caller's existing Boolean.
-   Entries with no such grant have no batch permission.
+   Run entries with no batch input now refuse a batch
+   root slot with invalid-binding at that slot, replacing
+   the old Unimplemented stop. Conditional calculation
+   (4.11–4.12) admits batch slots and all without a grant.
    Keep the execution decision, root faults and parameter
    checks first. In declaration order refuse a missing
    grant at that slot before asking its slot decision.
@@ -56,6 +59,10 @@ order except as specified here.
    denial. Keep standalone acquisition's own access
    checks and the indexed-only supplied shared interface.
    Keep trials/handoff and the 101 claims unchanged.
+
+The order within one static instruction in steps 1 and 2
+is private. Where reversing two checks gives the same fault
+at the same site, check the observable fault and site.
 
 ## From the question to the evidence
 
@@ -148,8 +155,11 @@ after transport throughout.
    through indexed read, probe, correction and discovery.
    Revisit superseded stops. Check poisoned routes,
    meter reuse, fresh copies and fresh module loads.
-   Flip only the permission flag in the expected Replay
-   question and show where checking stops.
+   Test §55’s denial of disclosure to R. Flip only the
+   recipient’s flag on valid claims as in §54. Check both
+   stops through the 4.18 meters and decision trace.
+   Check the binding refusal site separately at 4.7.
+   Verification still returns only a negative answer.
 5. Fit and cross shared row, width, use, occurrence and
    octet limits by one where applicable. For §54 expect
    seven operand rows, 20 occurrences, four slot positions,
