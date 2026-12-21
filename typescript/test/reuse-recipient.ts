@@ -384,6 +384,9 @@ export function narrowTable(survey: Verified, supplement: Verified | null, grant
       if (er.authorities.length !== 1 || !sameAuthority(er.authorities[0]!, grant.issuer, grant.observer, grant.observation)) {
         return refuse("the supplement's authority differs");
       }
+      // Independently require the recipient's choices even if the grant
+      // and the supplement agree with one another.
+      if (!sameAuthority(grant, n.issuer, n.observer, own)) return refuse("the grant differs from T's authority");
       if (!er.strict) return refuse("the supplement holds only a commitment");
       const e = entryAt(supplement.items.basis, s, work);
       if (e.response.form !== "rows") return refuse("the supplement holds only a commitment");

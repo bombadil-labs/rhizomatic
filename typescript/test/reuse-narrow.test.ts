@@ -21,13 +21,13 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisField, basisRequest } from "../src/basis.ts";
+import { basisBytes, basisField, basisRequest, decodeBasis } from "../src/basis.ts";
 import { calculateBasis, calculationProbeUse, calculationUse, calculationUseKind, calculationUses } from "../src/calculation.ts";
 import { runCalls, traceDigest, traceEntries } from "../src/calls.ts";
 import { checkBasisInputs } from "../src/inputs.ts";
 import { selectionGraph } from "../src/publication.ts";
 import { replayRecordBasis, replayRecordReplay } from "../src/retain.ts";
-import { evaluationRequest, replayItemDigest } from "../src/replay.ts";
+import { decodeReplayItem, evaluationRequest, replayItemBytes, replayItemDigest } from "../src/replay.ts";
 import { encodeValue, inspectValue, type ValueInput } from "../src/value.ts";
 import { fieldOf, Lookups } from "../trials/handoff/check.ts";
 import { membersOf } from "./export-fixture.ts";
@@ -116,6 +116,34 @@ describe("evidence 4: Survey alone and the three refused supplements", () => {
       const f = answers(r.log).filter((x) => x.q === Q("L", "f"));
       assert.deepEqual(f.map((x) => [x.source, x.refused]), [[null, why]], v.label);
       assert.ok(answers(r.log).every((x) => x.source !== "supplement"), "no response taken from any of the three");
+    }
+  });
+
+  test("a single wrong field in the Split grant stops reuse before any supplementary rows are taken", () => {
+    const survey = verified("survey", new ReuseWork());
+    const split = verified("split", new ReuseWork());
+    const grant = grantFor(split, "04");
+    // Keep the right binding and source throughout. In particular, changing
+    // only q leaves the correct observation of pointers(f) in the grant.
+    const cases = [
+      ["q", { q: qBytes("04", "L", "a") }, "the grant is for another question"],
+      ["observation", { observation: unhex(SUPPLEMENT.observation08[1]) }, "the grant's observation is not T's pin for this question"],
+      ["issuer", { issuer: unhex(J) }, "the supplement's authority differs"],
+      ["observer", { observer: unhex(K) }, "the supplement's authority differs"],
+    ] as const;
+    for (const [field, edit, reason] of cases) {
+      const work = new ReuseWork();
+      const r = runNarrow(survey, split, { ...grant, ...edit }, narrowChoice(), work);
+      assert.equal(r.kind, "refused", field);
+      assert.deepEqual([r.reason, r.site], ["incomplete", [["instructions", 1], ["instructions", 3]]], field);
+      const denied = answers(r.log).filter((a) => a.source === null);
+      assert.deepEqual(denied.map((a) => [a.q, a.refused, a.entry, a.octets, a.rows]),
+        [[Q("L", "f"), reason, null, 0, []]], field);
+      assert.deepEqual(work.selections, { survey: 6, supplement: 0, refused: 1, missing: 0 }, field);
+      // Seven Survey answers. Only the authority cases reach Split's
+      // evaluation, and none reads a response from Split's Basis.
+      assert.equal(work.requestLookups, field === "issuer" || field === "observer" ? 8 : 7, field);
+      assert.equal(work.entryReads, 7, field);
     }
   });
 
@@ -258,7 +286,15 @@ describe("evidence 4: Split's entry 1 under T's grant", () => {
     assert.equal(work.membersInspected, FILES.survey.members + FILES.split.members);
   });
 
-  test("request rows after indexing: direct reads cannot hide a scan from the work counters", (t) => {
+  // Identify the frozen tables made by the public decoders. The two guards
+  // below cover reads of the original arrays and construction of new ones.
+  function requestTable(v: unknown) {
+    const first = Array.isArray(v) ? v[0] : null;
+    if (!first || typeof first !== "object" || !("index" in first && "key" in first && "name" in first)) return null;
+    return "issuers" in first ? "basis" : "authorities" in first ? "evaluation" : null;
+  }
+
+  test("request rows after indexing: direct reads of the received tables", (t) => {
     // Watch the decoded tables themselves. This sees even a direct basisRequest
     // outside entryAt, or a scan of the parallel evaluation for the same keys.
     const reads = { survey: { basis: [] as number[], evaluation: [] as number[] },
@@ -268,10 +304,9 @@ describe("evidence 4: Split's entry 1 under T's grant", () => {
       const bytes = fileOf(x);
       const freeze = Object.freeze;
       const guard = t.mock.method(Object, "freeze", (v: unknown) => {
-        const first = Array.isArray(v) ? v[0] : null;
-        if (!first || typeof first !== "object" || !("index" in first && "key" in first && "name" in first)) return freeze(v);
-        const log = "issuers" in first ? reads[x].basis : "authorities" in first ? reads[x].evaluation : null;
-        if (!log) return freeze(v);
+        const kind = requestTable(v);
+        if (!kind) return freeze(v);
+        const log = reads[x][kind];
         return new Proxy(freeze(v as unknown[]), {
           get(target, key, receiver) {
             if (typeof key === "string" && /^\d+$/.test(key)) log.push(Number(key));
@@ -300,6 +335,36 @@ describe("evidence 4: Split's entry 1 under T's grant", () => {
     assert.deepEqual(reads.split.basis, [1], "only the authorized response");
     assert.deepEqual(reads.survey.evaluation, Array.from({ length: 12 }, (_, i) => i), "one authority pass");
     assert.deepEqual(reads.split.evaluation, [1], "only the matching authority");
+  });
+
+  test("request rows after indexing: no fresh decode of either source table during the narrower run", (t) => {
+    const work = new ReuseWork();
+    const survey = verified("survey", work);
+    const split = verified("split", work);
+    const grant = grantFor(split, "04");
+    const choice = narrowChoice();
+    // A second decode from the original member bytes would evade the read
+    // proxies. Watch construction too. Local's own tables have seven entries,
+    // distinct from both input sizes in this trial.
+    const built: [string, number][] = [];
+    const freeze = Object.freeze;
+    const guard = t.mock.method(Object, "freeze", (v: unknown) => {
+      const kind = requestTable(v);
+      if (kind && Array.isArray(v)) built.push([kind, v.length]);
+      return freeze(v);
+    });
+    try {
+      for (const { items } of [survey, split]) {
+        assert.ok(decodeBasis(basisBytes(items.basis)).ok);
+        assert.ok(decodeReplayItem("evaluation", replayItemBytes(items.evaluation)).ok);
+      }
+      assert.deepEqual(built, [["basis", 12], ["evaluation", 12], ["basis", 4], ["evaluation", 4]]);
+      built.length = 0;
+      assert.equal(runNarrow(survey, split, grant, choice, work).kind, "success");
+      assert.deepEqual(built.filter(([, size]) => size !== 7), [], "rebuilt a source request table");
+    } finally {
+      guard.mock.restore();
+    }
   });
 
   test("the input bounds: a file over 32,768 octets is refused before intake; a supplement cannot be Survey itself", () => {

@@ -18,13 +18,13 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisField, basisFields, basisRequest, decodeBasis, projectBasis } from "../src/basis.ts";
+import { basisField, basisFields, basisRequest, basisRestriction, decodeBasis, projectBasis } from "../src/basis.ts";
 import {
   calculateBasis, calculationField, calculationContributors, calculationProbeUse, calculationRead, calculationReads, calculationUse, calculationUseKind, calculationUses,
 } from "../src/calculation.ts";
 import { decodeEvidence } from "../src/evidence.ts";
 import { encodeFile } from "../src/file.ts";
-import { checkBasisInputs } from "../src/inputs.ts";
+import { checkBasisInputs, inputsChild, InputsWork } from "../src/inputs.ts";
 import { linkPosition } from "../src/produce.ts";
 import { runCandidate, runInstanceInstruction, runResult, runShared, runStepInstance, runStepInstruction } from "../src/program.ts";
 import { rowEvidence } from "../src/response.ts";
@@ -408,8 +408,27 @@ describe("evidence 3: the idle restriction copied into Wide's Basis (files §7's
     const wide = verifyCase("wide").verified!;
     const d = decodeBasis(edited().basis);
     assert.ok(d.ok);
-    assert.equal(checkBasisInputs(d.basis, selectionGraph(wide.selection)).ok, false);
-    assert.equal(checkBasisInputs(wide.items.basis, selectionGraph(wide.selection)).ok, true);
+    const graph = selectionGraph(wide.selection);
+    const check = (basis: typeof d.basis, expected: number[]) => {
+      const m = new InputsWork();
+      const result = checkBasisInputs(basis, graph, m);
+      assert.deepEqual([m.instances, m.restrictions, m.pathOrdinals, m.retained, m.negatives], expected);
+      return result;
+    };
+    // Path [1] exists. The identical restriction is legal in Split, where
+    // left runs. Wide instantiates the root and both, leaving left idle.
+    const split = verifyCase("split").verified!;
+    const restriction = basisRestriction(d.basis, 0);
+    assert.deepEqual(restriction, { callPath: [1n], slot: 0n, retained: [{ parent: 0n }] });
+    assert.deepEqual(restriction, basisRestriction(split.items.basis, 0));
+    const active = check(split.items.basis, [3, 1, 1, 1, 0]);
+    assert.ok(active.ok);
+    assert.equal(inputsChild(active.inputs, 0, 1), 2);
+    const idle = check(wide.items.basis, [2, 0, 0, 0, 0]);
+    assert.ok(idle.ok);
+    assert.equal(inputsChild(idle.inputs, 0, 1), -1);
+    // Placement stops on that path before visiting its retained component.
+    assert.equal(check(d.basis, [2, 1, 1, 0, 1]).ok, false);
   });
 
   test("with the rebuilt Replay expected: the evaluation compares equal, the comparison stops at the Basis", () => {
