@@ -310,7 +310,7 @@ export function narrowTable(survey: Verified, supplement: Verified | null, grant
   const ev = survey.items.evaluation;
   for (let p = 0; p < evaluationRequests(ev); p += 1) {
     const x = evaluationRequest(ev, p);
-    const q = questionOf(n.columns, x.name, x.index, x.key);
+    const q = questionOf(survey.choice.columns, x.name, x.index, x.key);
     if (q !== null) authority.set(Questions.key(x.name, hexOf(q)), x.authorities);
   }
   const proofs = new Map<string, Uint8Array[]>();
@@ -326,8 +326,10 @@ export function narrowTable(survey: Verified, supplement: Verified | null, grant
   const bodiesAt = (refs: readonly Uint8Array[]) => {
     const distinct = new Map<string, Uint8Array>();
     for (const ref of refs) distinct.set(hexOf(ref), ref);
-    const rows = refs.map((ref) => ({ ref: hexOf(ref), at: survey.received.index.lookup(ref, new Lookups()).flatMap((x) => x.at) }));
-    const candidates = [...distinct.values()].flatMap((ref) => survey.received.index.lookup(ref, work.lookups).map((x) => x.bytes));
+    // Log the positions of the very candidates returned to the runner.
+    const hits = new Map([...distinct].map(([key, ref]) => [key, survey.received.index.lookup(ref, work.lookups)]));
+    const rows = refs.map((ref) => ({ ref: hexOf(ref), at: hits.get(hexOf(ref))!.flatMap((x) => x.at) }));
+    const candidates = [...hits.values()].flatMap((hit) => hit.map((x) => x.bytes));
     return { rows, candidates };
   };
   return n.columns.map((col) => ({
@@ -356,8 +358,8 @@ export function narrowTable(survey: Verified, supplement: Verified | null, grant
         const e = entryAt(survey.items.basis, p, work);
         if (e.response.form === "rows") {
           work.selections.survey += 1;
-          const held = heldAt(survey.items.basis, p, survey.received.index, work.lookups);
-          return done("survey", p, null, held, bodiesAt(rowRefs(e.response.rows)).rows);
+          const b = bodiesAt(rowRefs(e.response.rows));
+          return done("survey", p, null, { response: encodeValue(e.response.rows).bytes, candidates: b.candidates }, b.rows);
         }
       }
       const refuse = (why: string) => {

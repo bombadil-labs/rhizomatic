@@ -18,23 +18,29 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisRequest, decodeBasis, projectBasis } from "../src/basis.ts";
+import { basisField, basisFields, basisRequest, decodeBasis, projectBasis } from "../src/basis.ts";
 import {
-  calculateBasis, calculationContributors, calculationProbeUse, calculationRead, calculationReads, calculationUse, calculationUseKind, calculationUses,
+  calculateBasis, calculationField, calculationContributors, calculationProbeUse, calculationRead, calculationReads, calculationUse, calculationUseKind, calculationUses,
 } from "../src/calculation.ts";
 import { decodeEvidence } from "../src/evidence.ts";
 import { encodeFile } from "../src/file.ts";
 import { checkBasisInputs } from "../src/inputs.ts";
+import { linkPosition } from "../src/produce.ts";
+import { runCandidate, runInstanceInstruction, runResult, runShared, runStepInstance, runStepInstruction } from "../src/program.ts";
+import { rowEvidence } from "../src/response.ts";
+import { sharedEntry, sharedEntryFields, sharedUse, sharedUseCount } from "../src/shared.ts";
+import { contributorsAt, strictValue } from "../src/strict.ts";
+import { encodeValue, inspectValue, setElement } from "../src/value.ts";
 import { selectionGraph } from "../src/publication.ts";
 import { evaluationAuthentication, evaluationAuthentications, evaluationRequest, evaluationRequests, replayItemBytes } from "../src/replay.ts";
 import { identityBytes as invocationBytes } from "../src/invocation.ts";
 import { basisBytes } from "../src/basis.ts";
 import { resultBytes } from "../src/result.ts";
-import { Lookups, rowRefs } from "../trials/handoff/check.ts";
+import { fieldOf, Lookups, rowRefs } from "../trials/handoff/check.ts";
 import { membersOf } from "./export-fixture.ts";
 import { ar, bs, hex, J, K, sha, tx, unhex } from "./hand.ts";
 import { W } from "./inside-fixture.ts";
-import { CASES, choiceOf, exportWith, FILES, handTable, ITEMS, rowLetters, succeed, WIDE_EDITED, type Case } from "./reuse-fixture.ts";
+import { CASES, choiceOf, exportWith, FILES, handTable, ITEMS, rowLetters, succeed, WIDE_EDITED, USE_SEQUENCES, type Case } from "./reuse-fixture.ts";
 import { type Attempt, receive, type Received, ReuseWork, verifyReceived, type Verified } from "./reuse-recipient.ts";
 
 /** The generated export of a case, from a closed run with every member granted. */
@@ -161,8 +167,7 @@ function calculated(v: Verified) {
   return c.calculation;
 }
 /** From read r's union row: each contributor's use, entry, component row, body member, observation and receipt. */
-function trace(v: Verified, r: number, row: number) {
-  const calc = calculated(v);
+function trace(v: Verified, r: number, row: number, calc = calculated(v)) {
   return calculationContributors(calc, r, row).map((c) => {
     const use = calculationUse(calc, c.use);
     const e = basisRequest(v.items.basis, use.entry);
@@ -181,6 +186,63 @@ const F = sha(W.body.f!);
 const A = sha(W.body.a!);
 
 describe("evidence 2: from outputs through actual contributors to the members", () => {
+  test("each exported read on the sender and after transport reaches the same component rows and file positions", () => {
+    for (const x of CASES) {
+      const { r, record } = succeed(x);
+      assert.ok(r.outcome.ok && r.links);
+      const run = r.outcome.run;
+      const shared = runShared(run);
+      const file = exportWith(record).r;
+      assert.ok(file.ok);
+      const v = verifyCase(x, file.bytes).verified!;
+      const calc = calculated(v);
+      const walk = walkOf(x);
+      assert.equal(sharedUseCount(shared), FILES[x].uses);
+      assert.equal(calculationUses(calc), FILES[x].uses);
+      const entries: number[] = [];
+      for (let u = 0; u < FILES[x].uses; u++) {
+        const use = sharedUse(shared, u);
+        const got = calculationUseKind(calc, u) === "probe" ? calculationProbeUse(calc, u) : calculationUse(calc, u);
+        entries.push(got.entry);
+        assert.deepEqual([use.kind, linkPosition(r.links, use.entry)], [calculationUseKind(calc, u), got.entry]);
+      }
+      assert.equal(entries.join(" "), USE_SEQUENCES[x]);
+      // Each child probes then reads. Survey exports scan's headers as a
+      // candidate and detail's pointers as found. Split exports both reads.
+      const survey = x === "survey" || x === "local" || x === "later";
+      const labels = survey ? ["headers", "found"] : x === "split" ? ["wide", "local"] : [x === "wide" ? "wide" : "found"];
+      assert.equal(calculationReads(calc), labels.length);
+      for (const [i, label] of labels.entries()) {
+        const step = 2 * i + 1;
+        const instance = runStepInstance(run, step);
+        const instruction = runStepInstruction(run, step);
+        const fetch = runInstanceInstruction(run, instance, instruction);
+        assert.ok(fetch.executed && fetch.read !== null);
+        const read = calculationRead(calc, i);
+        assert.deepEqual([read.instance, read.instruction], [instance, instruction]);
+        const output = label === "headers" ? runCandidate(run, 2) : runResult(run, survey ? 0 : i);
+        assert.equal(output.label, label);
+        assert.equal(output.value, strictValue(fetch.read));
+        const kind = label === "headers" ? "candidates" : "outputs";
+        const field = Array.from({ length: basisFields(v.items.basis, kind) }, (_, k) => basisField(v.items.basis, kind, k).label).indexOf(label);
+        assert.equal(calculationField(calc, kind, field), read.value);
+        assert.deepEqual(encodeValue(output.value).bytes, encodeValue(read.value).bytes);
+        for (let row = 0; row < read.rows; row++) {
+          const reached: (string | number)[][] = contributorsAt(fetch.read, row).map((c) => {
+            const entry = sharedEntry(shared, step, "read", c.demand);
+            const e = sharedEntryFields(shared, entry);
+            assert.ok(e.demand.mode === "strict");
+            const body = rowEvidence(e.demand.response, c.row);
+            const p = linkPosition(r.links!, entry);
+            assert.deepEqual(positionsOf(v.received, body.ref), [walk[p]!.rows[c.row]]);
+            return [p, c.row, hex(body.ref), walk[p]!.obs, walk[p]!.receipt];
+          });
+          assert.deepEqual(trace(v, i, row, calc).map((c) => [c.entry, c.row, c.ref, c.observation[0], c.receipt[0]]), reached, x);
+        }
+      }
+    }
+  });
+
   test("Wide: no contributor at f; entry 1 is L's commitment for pointers(f)", () => {
     const v = verifyCase("wide").verified!;
     const calc = calculated(v);
@@ -232,6 +294,10 @@ describe("evidence 2: from outputs through actual contributors to the members", 
     const calc = calculated(v);
     const detail = calculationRead(calc, 1);
     assert.equal(detail.rows, 4);
+    // At authored position 0, a's uses pointer names the Ref of the next row's finding.
+    const pointer = (i: number) => fieldOf(inspectValue(setElement(detail.value, i)).value, "value");
+    assert.deepEqual(fieldOf(pointer(1), "target"), fieldOf(pointer(2), "ref"));
+    assert.deepEqual(fieldOf(pointer(1), "role"), { kind: "text", value: "uses" });
     const traced = Array.from({ length: 4 }, (_, i) => trace(v, 1, i).map((c) => [c.ref === F ? "f" : c.ref === A ? "a" : "h", c.entry, c.row, c.body[0]]));
     assert.deepEqual(traced, [[["a", 2, 0, 22]], [["a", 2, 1, 22]], [["f", 3, 0, 14]], [["h", 5, 0, 11]]]);
   });

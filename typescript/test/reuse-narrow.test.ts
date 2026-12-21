@@ -27,7 +27,7 @@ import { runCalls, traceDigest, traceEntries } from "../src/calls.ts";
 import { checkBasisInputs } from "../src/inputs.ts";
 import { selectionGraph } from "../src/publication.ts";
 import { replayRecordBasis, replayRecordReplay } from "../src/retain.ts";
-import { replayItemDigest } from "../src/replay.ts";
+import { evaluationRequest, replayItemDigest } from "../src/replay.ts";
 import { encodeValue, inspectValue, type ValueInput } from "../src/value.ts";
 import { fieldOf, Lookups } from "../trials/handoff/check.ts";
 import { membersOf } from "./export-fixture.ts";
@@ -98,7 +98,8 @@ describe("evidence 4: Survey alone and the three refused supplements", () => {
     const first = a.find((x) => x.source === null)!;
     assert.deepEqual([first.q, first.refused], [Q("L", "f"), "no delivery in Survey and no supplement"]);
     assert.ok(!a.some((x) => x.source === null && x.q !== Q("L", "f")), "f is the only missing delivery");
-    assert.deepEqual(work.selections, { survey: a.filter((x) => x.source === "survey").length, supplement: 0, refused: 0, missing: 1 });
+    assert.deepEqual(a.map((x) => x.q), QUESTIONS);
+    assert.deepEqual(work.selections, { survey: 6, supplement: 0, refused: 0, missing: 1 });
   });
 
   test("with Wide, with Later, and with Split verified but reuse denied: the same refusal, each refused by its own check", () => {
@@ -171,12 +172,16 @@ describe("evidence 4: Split's entry 1 under T's grant", () => {
     assert.deepEqual(a.map((x) => [names(x), x.source, x.entry]),
       [["L·all", "survey", 0], ["R·all", "survey", 6], ["L·g", "survey", 1], ["L·a", "survey", 2], ["L·f", "supplement", 1], ["L·j", "survey", 4], ["L·h", "survey", 5]]);
     // Every row body from Survey's file: f at 19.
-    for (const x of a) for (const row of x.rows) assert.equal(row.at.length, 1, `${names(x)} ${row.ref}`);
+    assert.deepEqual(a.map((x) => x.rows.map((row) => row.at.map((loc) => loc.position))),
+      [[[32], [19], [16]], [[17], [18]], [], [[32], [32]], [[19]], [], [[16]]]);
     const f = a.find((x) => x.q === Q("L", "f"))!;
     assert.deepEqual(f.rows.map((x) => [x.ref, x.at[0]!.position]), [[F, 19]]);
     // Every coverage body from Survey: L's pointers(f) observation at 8 and its receipt at 25.
     const bodies = r.log.filter((l): l is Extract<Logged, { kind: "body" }> => l.kind === "body");
     assert.ok(bodies.every((b) => b.source === "survey" && b.at.length === 1));
+    // Survey entries 0,6,1,2,3,4,5 each contribute an observation and a receipt.
+    assert.deepEqual(bodies.map((b) => b.at[0]!.position).sort((a, b) => a - b),
+      [4, 5, 6, 7, 8, 9, 10, 20, 21, 23, 24, 25, 26, 27]);
     const at = (ref: string) => bodies.filter((b) => b.ref === ref).map((b) => b.at[0]!.position);
     assert.deepEqual([...new Set(at(SUPPLEMENT.observation04[1]))], [8]);
     const receipt = sha(membersOf(fileOf("survey"))[25]!);
@@ -251,6 +256,50 @@ describe("evidence 4: Split's entry 1 under T's grant", () => {
     assert.deepEqual(work.selections, { survey: 6, supplement: 1, refused: 0, missing: 0 });
     assert.equal(work.deliveries, 2);
     assert.equal(work.membersInspected, FILES.survey.members + FILES.split.members);
+  });
+
+  test("request rows after indexing: direct reads cannot hide a scan from the work counters", (t) => {
+    // Watch the decoded tables themselves. This sees even a direct basisRequest
+    // outside entryAt, or a scan of the parallel evaluation for the same keys.
+    const reads = { survey: { basis: [] as number[], evaluation: [] as number[] },
+      split: { basis: [] as number[], evaluation: [] as number[] } };
+    const work = new ReuseWork();
+    function watched(x: "survey" | "split") {
+      const bytes = fileOf(x);
+      const freeze = Object.freeze;
+      const guard = t.mock.method(Object, "freeze", (v: unknown) => {
+        const first = Array.isArray(v) ? v[0] : null;
+        if (!first || typeof first !== "object" || !("index" in first && "key" in first && "name" in first)) return freeze(v);
+        const log = "issuers" in first ? reads[x].basis : "authorities" in first ? reads[x].evaluation : null;
+        if (!log) return freeze(v);
+        return new Proxy(freeze(v as unknown[]), {
+          get(target, key, receiver) {
+            if (typeof key === "string" && /^\d+$/.test(key)) log.push(Number(key));
+            return Reflect.get(target, key, receiver);
+          },
+        });
+      });
+      const input = (() => {
+        try { return receive(x, bytes, work); }
+        finally { guard.mock.restore(); }
+      })();
+      assert.ok(input.ok);
+      const v = verifyReceived(input.received, choiceOf(x), work).verified!;
+      // Positive controls for both public paths before resetting the logs.
+      const { basis, evaluation } = reads[x];
+      basisRequest(v.items.basis, 0);
+      evaluationRequest(v.items.evaluation, 0);
+      assert.deepEqual([basis.at(-1), evaluation.at(-1)], [0, 0]);
+      basis.length = evaluation.length = 0;
+      return v;
+    }
+    const survey = watched("survey");
+    const split = watched("split");
+    assert.equal(runNarrow(survey, split, grantFor(split, "04"), narrowChoice(), work).kind, "success");
+    assert.deepEqual(reads.survey.basis, [0, 6, 1, 2, 3, 4, 5], "one Survey entry per answer");
+    assert.deepEqual(reads.split.basis, [1], "only the authorized response");
+    assert.deepEqual(reads.survey.evaluation, Array.from({ length: 12 }, (_, i) => i), "one authority pass");
+    assert.deepEqual(reads.split.evaluation, [1], "only the matching authority");
   });
 
   test("the input bounds: a file over 32,768 octets is refused before intake; a supplement cannot be Survey itself", () => {

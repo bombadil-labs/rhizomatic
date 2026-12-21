@@ -165,10 +165,11 @@ export const PIN = {
   census: "665138f7647d731e9b2fe80fea1e44ca59379012f13f5449b54df3b341eb4023",
   survey: "2a0e8d400c3844c99354f4afddbe4c3ae76a1e154cd15c19c04ddc4c92a23322",
 } as const;
-/** Use sequences printed in replay §§52, 53 and 55 (Later only by count). */
-export const USE_SEQUENCES: Partial<Record<Case, string>> = {
+/** Replay §§52, 53 and 55. At 08 all five keys get both probes and both deliveries. */
+export const USE_SEQUENCES: Record<Case, string> = {
   ready: "0 2 1 3 0 2", wide: "0 2 1 3 0 2", split: "0 2 1 3 0 2 0 1 0 1",
   survey: "0 6 0 6 1 7 2 8 3 9 4 10 5 11 1 7 2 8 4 10 5 11", local: "0 6 0 6 1 2 3 4 5 1 2 3 4 5",
+  later: "0 6 0 6 1 7 2 8 3 9 4 10 5 11 1 7 2 8 3 9 4 10 5 11",
 };
 /** replay §55: the two call items of Survey and of Local. */
 export const CALLS = {

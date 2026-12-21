@@ -53,7 +53,7 @@ describe("evidence 1: the expectations agree with the hand models before any exp
     };
     for (const x of CASES) {
       assert.equal(models[x].length, FILES[x].uses, x);
-      if (USE_SEQUENCES[x] !== undefined) assert.equal(models[x].join(" "), USE_SEQUENCES[x], x);
+      assert.equal(models[x].join(" "), USE_SEQUENCES[x], x);
     }
     assert.deepEqual(splitModel().deliveries, FILES.split.deliveries);
   });
