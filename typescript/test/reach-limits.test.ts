@@ -382,6 +382,59 @@ describe("a branching graph: index and traversal counted apart; table reads expo
     for (let k = 0; k < 10; k += 1) r.walkEdge(k % 9);
     assert.equal(r.walkStorage().reads, 57 + 20);
   });
+  test("single-position queries touch only the selected walk links, independently of the read counter", (t) => {
+    // Watch the retained tables at construction. A direct scan bypassing the counted
+    // helpers must still be visible. No query needs to reopen either bound relation.
+    const touched: string[] = [];
+    const watch = (name: string, table: object) => new Proxy(table, {
+      get(target, key) {
+        if (key === Symbol.iterator) throw new Error(`iterated ${name}`);
+        if (key !== "length") touched.push(`${name}[${String(key)}]`);
+        return Reflect.get(target, key);
+      },
+    });
+    const freeze = Object.freeze;
+    const guard = t.mock.method(Object, "freeze", (value: unknown) => {
+      if (typeof value !== "object" || value === null) return freeze(value);
+      if ("ids" in value && value.ids instanceof Int32Array && "incoming" in value) {
+        const tables = { ...value } as Record<string, object>;
+        for (const name of ["ids", "results", "seeds", "starts", "incoming"]) tables[name] = watch(name, tables[name]!);
+        return freeze(tables);
+      }
+      if ("walk" in value && "op" in value && "output" in value && Array.isArray(value.output)) {
+        const state = freeze({ ...value, output: watch("output", value.output) });
+        return new Proxy(state, {
+          get(target, key) {
+            if (key !== "op" && key !== "walk" && key !== "output") throw new Error(`reopened ${String(key)}`);
+            return Reflect.get(target, key);
+          },
+        });
+      }
+      return freeze(value);
+    });
+    let r: OperationRun;
+    try {
+      r = run();
+    } finally {
+      guard.mock.restore();
+    }
+    // c has incoming range [2,5), s has none. Repeating a query must read the
+    // same slice. The typed ids of s, a, c are 4, 0, 2.
+    for (const j of [2, 4, 2]) {
+      touched.length = 0;
+      r.walkSources(j);
+      const expected = [`output[${j}]`, `seeds[${j}]`, `starts[${j}]`, `starts[${j + 1}]`];
+      if (j === 2) expected.push("incoming[2]", "incoming[3]", "incoming[4]");
+      assert.deepEqual(new Set(touched), new Set(expected));
+      assert.ok(touched.length <= expected.length + 3);
+    }
+    touched.length = 0;
+    assert.equal(r.walkSeed(0), 4);
+    assert.deepEqual(touched, ["ids[0]", "results[4]"]);
+    touched.length = 0;
+    assert.deepEqual(r.walkEdge(0), [0, 2]);
+    assert.deepEqual(touched, ["ids[1]", "results[0]", "ids[2]", "results[2]"]);
+  });
   test("the same graph on a reused meter: the comparison allowance is fresh per walk", () => {
     const m = new ExpressionWork();
     run(m);

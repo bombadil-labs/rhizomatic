@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest } from "../src/basis.ts";
 import { evaluationAuthentication, evaluationAuthentications, evaluationRequest } from "../src/replay.ts";
-import { calculationContributors, calculationInstruction, calculationRead, calculationUse, calculationUses, type BasisCalculation } from "../src/calculation.ts";
+import { CalculationWork, calculationContributors, calculationInstruction, calculationRead, calculationUse, calculationUses, type BasisCalculation } from "../src/calculation.ts";
 import { runCalls, traceEntries, traceEntry } from "../src/calls.ts";
 import {
   runCall, runEntries, runEntry, runInstanceInstruction, runInstances, runResults, runSequence, type ProgramRun,
@@ -32,7 +32,7 @@ import { replayRecordEntry, replayRecordEvaluation, replayRecordProof } from "..
 import { encodeValuePair, type OperationRun, type Value } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
-import { arrayItems} from "./retain-fixture.ts";
+import { arrayItems } from "./retain-fixture.ts";
 import { storesOf } from "./accord-fixture.ts";
 import { author } from "./hand.ts";
 import { transport } from "./reproduce-fixture.ts";
@@ -528,10 +528,28 @@ describe("§47: call order, callbacks, substitutions, edits and withheld deliver
     assert.equal(r.items.answer, clean(answerHex(m.reach)));
     const ev = arrayItems(r.items.evaluation);
     assert.deepEqual([arrayItems(ev[6]!).length, arrayItems(ev[7]!).length], [2, 4], "both reads");
-    const path = runPath(r.run);
-    assert.equal(path.reach.closed.resultSize, 0);
-    assert.equal(path.reach.closed.rightSize, 6, "given reached the child");
-    assert.equal(streamHex(positionsOf(path, m)), streamHex(m.positions));
+    for (const path of [runPath(r.run), calculationPath(calculated(r.items.basis, GRAPH))]) {
+      assert.equal(path.reach.closed.resultSize, 0);
+      assert.equal(path.reach.closed.rightSize, 6, "given reached the child");
+      assert.equal(streamHex(positionsOf(path, m)), streamHex(m.positions));
+    }
+    const question = { x: 0, y: 1, seeds: [] };
+    assert.equal(verifyReachCite(claimOfItems(r.items), question).r.ok, true);
+    // Both Pointed calls ask L then R. Without either entry the first call must stop
+    // at that lookup, before building even one union or inspecting a pointer.
+    const top = arrayItems(r.items.basis);
+    const entries = arrayItems(top[9]!);
+    assert.equal(entries.length, 2);
+    for (const k of [0, 1]) {
+      top[9] = ar(entries[1 - k]!);
+      const edited = ar(...top);
+      const meter = new CalculationWork();
+      assert.equal(stage(edited, GRAPH, meter), "fail", `missing entry ${k}`);
+      assert.deepEqual([meter.reads, meter.lookups, meter.misses, meter.unions], [1, k + 1, 1, 0]);
+      // Three arguments to Cite and two to its first Pointed child.
+      assert.deepEqual([meter.expression.executed, meter.expression.vertexVisits, meter.expression.edgeVisits], [5, 0, 0]);
+      assert.equal(verifyReachCite(claimOf(r.items.evaluation, edited, r.items.invocation), question).r.ok, false);
+    }
     assert.equal(verifyReachCite(claimOfItems(r.items), { x: 0, y: 1, seeds: [], vary: withheldR }).r.ok, false);
     const fresh = reachCiteRun({ x: 0, y: 1, seeds: [], vary: withheldR });
     assert.equal(refusal(fresh.r.outcome), `incomplete [["instructions",0],["instructions",0],["instructions",0]]`);

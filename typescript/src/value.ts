@@ -4441,7 +4441,7 @@ interface Op {
   readonly at: number;
   readonly input: Ty;
   /** The where predicate, the project row, the left key of a match, join or attach, or the
-   * expression whose Option, Set or List an expand opens. A union has none. */
+   * expression whose Option, Set or List an expand opens. Neither union nor walk has an expression root. */
   readonly root: Node | null;
   readonly decls: Declarations;
   readonly result: Ty;
@@ -5004,7 +5004,7 @@ interface Ran {
   /** project: the ascending input positions behind each result position. */
   readonly contributors: readonly (readonly number[])[];
   readonly resultNodes: number;
-  /** match, join, attach and union: the right input rows. */
+  /** match, join, attach, union and walk: the right input rows. */
   readonly right: readonly P[];
   /** match, join and attach: the key of each left position. */
   readonly leftKeys: readonly P[];
@@ -5805,7 +5805,7 @@ function runProgramOperation(
   const supplied = readBindings(bindings, op.decls);
   if (supplied === undefined) return refused;
   const values: Value[] = new Array(op.decls.names.length);
-  // A union has no expression: on a sparse binding it reads no value parameter.
+  // Union and walk have no expression roots and read no value parameters.
   const reads = !sparse ? undefined : op.root === null ? [] : op.right === undefined ? [op.root] : [op.root, op.right.root];
   const params = placeBindings(vm, meter, op.decls, supplied, values, reads);
   if (params === undefined) return refused;
