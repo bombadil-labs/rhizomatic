@@ -172,6 +172,18 @@ describe("§49: two searches, one set of replies, two frontiers", () => {
     for (let d = 0; d < left.demands; d += 1) assert.equal(sharedDiscoveryDemand(shared, left.step, d).component, 0);
   });
 
+  test("each local demand leads to its own run use even when two calls share an entry", () => {
+    const shared = runShared(RUN);
+    // §49 numbers the read first (two uses), then the wide call (20), then the narrow call (six).
+    for (const [step, first, count] of [[1, 2, 20], [2, 22, 6]] as const) {
+      for (let demand = 0; demand < count; demand++) {
+        const dm = sharedDiscoveryDemand(shared, step, demand);
+        assert.equal(dm.use, first + demand, `step ${step} demand ${demand}`);
+        assert.deepEqual(sharedUse(shared, dm.use), { step, kind: "discovery", demand, entry: dm.entry });
+      }
+    }
+  });
+
   test("after transport: the same two frontiers, both call ports followed from the received Basis", () => {
     const calc = calculated(X.basis, GRAPH);
     assert.equal(calculationUses(calc), 28);

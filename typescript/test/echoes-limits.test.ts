@@ -94,6 +94,22 @@ describe("exact work: Echoes at f with both roles in L,R", () => {
     assert.equal(m.expression.executed, 21);
   });
 
+  test("calculation checks reached Set room before reserving the seed or each new citing Ref", () => {
+    // Four fixed nodes and two per Ref. Each visit reads four replies before following them.
+    // f adds a and b, a adds c, b finds c again and c adds d. Only new Refs reserve four uses.
+    for (const [next, reached, visits, admitted] of [
+      ["f", 5, 0, 0], ["a", 7, 1, 1], ["b", 9, 1, 2], ["c", 11, 2, 3], ["d", 13, 4, 4],
+    ] as const) {
+      const m = new CalculationWork();
+      assert.throws(() => calc(ECHO_BASIS, ECHO_GRAPH, { reached }, m), ExecutionLimit, next);
+      assert.deepEqual([m.discoveryVisits, m.lookups, m.discoveryReserved, m.seeds + m.reachedRefs],
+        [visits, 4 * visits, 4 * admitted, admitted], `before ${next}`);
+    }
+    const m = new CalculationWork();
+    assert.ok(calc(ECHO_BASIS, ECHO_GRAPH, { reached: 14 }, m).ok);
+    assert.deepEqual([m.discoveryVisits, m.lookups, m.discoveryReserved, m.seeds + m.reachedRefs], [5, 20, 20, 5]);
+  });
+
   test("operand rows, occurrences, uses and octets: fit at the total, stop one short, on both paths", () => {
     fits(go({}, { program: { operandRows: 10, occurrences: 21 }, sequence: { uses: 20, useOctets: 2220 } }));
     for (const l of [{ program: { operandRows: 9 } }, { program: { occurrences: 20 } }]) stops(() => go({}, l));
