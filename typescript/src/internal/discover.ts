@@ -259,3 +259,74 @@ export function prepareEndpoints(seeds: unknown, roles: unknown, at: unknown, co
   distinctNames(names);
   return { seeds: seeds as Value, roles: roles as Value, r, c, S, H, P, names: Object.freeze(names), prefixes, routes, requests, totals: t, dw };
 }
+
+/**
+ * The positions of a whole-and-parts discovery (docs/alg2/3-63-inside.md). Visit v asks local
+ * demands visitStarts[v] .. visitStarts[v + 1]: first pointers at its Ref in S order, then incoming
+ * at each of its targets targetStarts[v] .. targetStarts[v + 1] (the whole Ref first, then each
+ * exposed position in increasing order), each target's roles in typed order and S at each role.
+ * Target x exposes position positions[x] (null for the whole Ref) through the pointers
+ * (local demand, local row) pairs exposeStarts[x] .. exposeStarts[x + 1] of exposeDemands and
+ * exposeRows, in slot then row order. Row k of pointers demand visitStarts[v] + j exposes target
+ * rowTargets[rowStarts[v × |S| + j] + k]. The visit of each local demand is demandVisit.
+ */
+export interface PartsRanges {
+  readonly visitStarts: Uint32Array;
+  readonly targetStarts: Uint32Array;
+  readonly positions: readonly (bigint | null)[];
+  readonly exposeStarts: Uint32Array;
+  readonly exposeDemands: Uint32Array;
+  readonly exposeRows: Uint32Array;
+}
+
+export interface PartsState extends PartsRanges {
+  readonly rowStarts: Uint32Array;
+  readonly rowTargets: Uint32Array;
+  readonly demandVisit: Uint32Array;
+}
+
+/**
+ * Invert the exposing links once on either path. At visit v the first width demands
+ * are its pointers responses. Each of their rows appears exactly once as a contributor.
+ * The inverse therefore needs no position comparisons or second pass over responses.
+ */
+export function indexParts(r: PartsRanges, width: number, sizes: Uint32Array): PartsState {
+  const visits = r.visitStarts.length - 1;
+  const demandVisit = new Uint32Array(sizes.length);
+  const rowStarts = new Uint32Array(visits * width + 1);
+  const rowTargets = new Uint32Array(r.exposeRows.length);
+  let next = 0;
+  for (let v = 0; v < visits; v++) {
+    const first = r.visitStarts[v]!;
+    demandVisit.fill(v, first, r.visitStarts[v + 1]!);
+    for (let j = 0; j < width; j++) {
+      rowStarts[v * width + j] = next;
+      next += sizes[first + j]!;
+    }
+    for (let t = r.targetStarts[v]!; t < r.targetStarts[v + 1]!; t++) {
+      for (let i = r.exposeStarts[t]!; i < r.exposeStarts[t + 1]!; i++) {
+        const member = r.exposeDemands[i]! - first;
+        rowTargets[rowStarts[v * width + member]! + r.exposeRows[i]!] = t;
+      }
+    }
+  }
+  if (next !== rowTargets.length) throw new Error("every pointers row exposes one target");
+  rowStarts[visits * width] = next;
+  return Object.freeze({ ...r, demandVisit, rowStarts, rowTargets });
+}
+
+/**
+ * Each empty response adds one local demand number to its index on top of the full list.
+ * This lets either path enumerate just the requested misses without opening any other visit.
+ * A whole discovery already has its incoming list and never asks pointers.
+ */
+export function partitionMisses(parts: PartsState | null, width: number, misses: Uint32Array | readonly number[]) {
+  if (parts === null) return null;
+  const pointers: number[] = [];
+  const incoming: number[] = [];
+  for (const d of misses) {
+    const first = parts.visitStarts[parts.demandVisit[d]!]!;
+    (d - first < width ? pointers : incoming).push(d);
+  }
+  return Object.freeze({ pointers: Object.freeze(pointers), incoming: Object.freeze(incoming) });
+}

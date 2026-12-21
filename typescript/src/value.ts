@@ -8456,7 +8456,7 @@ export function incomingRefKeys(roles: Value, address: Uint8Array, meter: ValueW
 /**
  * The incoming keys at one target of a reached Ref (docs/alg2/3-27-parts.md): {role, target} for
  * each role of a checked Set({role Text}), in role order, with the tagged target Ref(address) for
- * a null position or Occurrence(address, position) for a position, a nonnegative safe integer.
+ * a null position or Occurrence(address, position) for a nonnegative safe integer or bigint.
  * The target is fixed, so role order is the key order and no sort or validation is needed.
  */
 export function incomingTargetKeys(roles: Value, address: Uint8Array, position: number | bigint | null, meter: ValueWork): Value {
@@ -8467,7 +8467,7 @@ export function incomingTargetKeys(roles: Value, address: Uint8Array, position: 
     throw new TypeError("a Ref address is 32 octets");
   }
   // A claimed position of a calculation (docs/alg2/3-63-inside.md) can be any nonnegative integer: a bigint.
-  if (position !== null && typeof position === "bigint" ? position < 0n
+  if (typeof position === "bigint" ? position < 0n
     : position !== null && (typeof position !== "number" || !Number.isSafeInteger(position) || position < 0)) {
     throw new TypeError("a position is a nonnegative safe integer or bigint");
   }
@@ -8495,14 +8495,18 @@ export function incomingTargetKeys(roles: Value, address: Uint8Array, position: 
  * as a bigint, or null for a negative or fractional Number, which can form no Occurrence (01 §3).
  * Nothing is rounded; nothing else in a row is read.
  */
-export function pointerPositions(response: Value, meter: ValueWork): (bigint | null)[] {
+export function pointerPositions(response: Value, meter: ValueWork): Iterable<bigint | null> {
   const s = open(response);
   if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
   if (!isPointersResponse(meter, s.type)) throw new TypeError("expected a Set of {key {ref Ref}, value Pointer}");
-  return (s.payload as readonly (readonly P[])[]).map((row) => {
-    const n = (row[1] as readonly P[])[1] as Num;
-    return n.d === 1n && n.n >= 0n ? n.n : null;
-  });
+  // Let calculation stop at the first impossible position without touching subsequent rows.
+  function* positions() {
+    for (const row of s.payload as readonly (readonly P[])[]) {
+      const n = (row[1] as readonly P[])[1] as Num;
+      yield n.d === 1n && n.n >= 0n ? n.n : null;
+    }
+  }
+  return positions();
 }
 
 function isPointersResponse(m: ValueWork, ty: Ty): boolean {

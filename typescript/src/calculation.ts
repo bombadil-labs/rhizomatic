@@ -178,6 +178,8 @@
 // RangeError. Counters: discoveryPointers, discoveryPointerRows, discoveryPositions,
 // discoveryComparisons, with discoveryLinks for the retained ranges. Outside them: per visit the
 // position map and its groups, per discovery one visit per demand and the per-row target array.
+// calculationDiscoveryMisses optionally takes "pointers" or "incoming". Each parts miss retains
+// one extra local demand number, so listing either index costs only the size of its own answer.
 //
 // Work and limits. CALCULATION_LIMITS, inclusive per calculation; tests may lower them. Program
 // budgets shared by every call: 67,108,864 executed expression occurrences (each rule step spends

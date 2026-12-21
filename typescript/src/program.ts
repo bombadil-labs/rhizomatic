@@ -242,7 +242,7 @@
 // local stop of 3.62 is gone, so a later declaration's fault is found); any other mode is
 // invalid-program at the instruction. The plan and InstructionFields keep the exact mode. The one port is rows, Set(Pointer);
 // discoveries count with reads and corrections against the 16 declarations of a body and the 16
-// steps of a run. In a context run each declared discover asks one decision of kind "discovery" in
+// steps of a run. In a context run each declared whole discover asks one decision of kind "discovery" in
 // the binding walk, even in a skipped call or on empty inputs: its call path, ordinal, local slot S
 // and frozen effective columns; a missing or negative reply refuses invalid-binding there before any
 // data. Marked once when rows are needed, both operands demanded. Preflight reserves the width of S

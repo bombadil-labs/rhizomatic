@@ -48,7 +48,8 @@
 // accessors sharedDiscoveryAt and sharedDiscoveryDemand refuse a whole-and-parts step with TypeError,
 // and the parts accessors a whole step; an inapplicable coordinate (a role at a pointers demand, a
 // pointers row out of range) throws RangeError, and so does −0 or any other position outside the
-// list. sharedDiscoveryMisses takes an optional index ("pointers" or "incoming"). Arrays, Refs and
+// list. sharedDiscoveryMisses takes an optional index ("pointers" or "incoming"). Each parts miss
+// retains one extra demand number for direct enumeration by index. Arrays, Refs and
 // records are fresh. Outside the counters: per discovery one visit per local demand, one position
 // per target, two bounds per visit, two entries per exposing pair and one target per pointers row.
 //
@@ -370,15 +371,9 @@ export function sharedDiscoveryMisses(run: SharedRun, step: number, index?: "poi
   const x = discoveryOf(run, step);
   if (index === undefined) return Array.from(x.misses);
   if (index !== "pointers" && index !== "incoming") throw new TypeError("the index is pointers or incoming");
-  const out: number[] = [];
-  for (const d of x.misses) if (indexAt(x, d) === index) out.push(d);
-  return out;
+  if (x.byIndex === null) return index === "incoming" ? Array.from(x.misses) : [];
+  return x.byIndex[index].slice();
 }
-
-const indexAt = (x: ReturnType<typeof discoveryOf>, d: number): "pointers" | "incoming" => {
-  if (x.parts === null) return "incoming";
-  return d - x.parts.visitStarts[x.parts.demandVisit[d]!]! < x.S.length ? "pointers" : "incoming";
-};
 
 /** The (demand, local row) contributors of result row `row`, in demand order. A fresh array. */
 export function sharedDiscoveryContributors(run: SharedRun, step: number, row: number): { readonly demand: number; readonly row: number }[] {

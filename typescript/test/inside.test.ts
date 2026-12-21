@@ -255,7 +255,13 @@ describe("§50: the example, the level table and the 80 runs", () => {
       assert.equal(r.items.basis, basisHexOf(m, o), label);
       const want = streamHex(m.positions);
       assert.equal(streamHex(runPartsPositions(r.run, r.p.r.links!, r.items.basis)), want, `run ${label}`);
-      assert.equal(streamHex(calculationPartsPositions(calculated(r.items.basis, GRAPH), 0, 1, r.items.basis)), want, `calculation ${label}`);
+      const calc = calculated(r.items.basis, GRAPH);
+      assert.equal(streamHex(calculationPartsPositions(calc, 0, 1, r.items.basis)), want, `calculation ${label}`);
+      for (const index of ["pointers", "incoming"] as const) {
+        const expected = m.misses.filter((i) => m.demands[i]!.index === index);
+        assert.deepEqual(sharedDiscoveryMisses(runShared(r.run), 0, index), expected, label);
+        assert.deepEqual(calculationDiscoveryMisses(calc, 0, index), expected, label);
+      }
       assert.equal(verifyInside(claimOfItems(r.items), o).r.ok, true, label);
       const d = runDiscovery(r.run, 0, 0);
       assert.ok(d.executed);
@@ -502,6 +508,8 @@ describe("§50: Copy and the absent seed body", () => {
     assert.equal(second.exposed.flat().length, 5);
   });
 
+  // Both holdings keep the outputs. Repetition on the original evidence rebuilds the
+  // same Evaluation. The next comparison stops at the different Basis length.
   test("each holding verifies on its own premises; substituted under the original Evaluation it calculates and fails verification", () => {
     const X = report().items;
     for (const o of [COPY, ABSENT]) {
@@ -511,7 +519,7 @@ describe("§50: Copy and the absent seed body", () => {
       assert.equal(enc(calculationDiscovery(calc, 0).value), enc(calculationDiscovery(calculated(X.basis, GRAPH), 0).value));
       const claim = { evaluation: X.evaluation, basis: x.basis, invocation: X.invocation, replay: replayHex(X.evaluation, x.basis) };
       assert.equal(sha(claim.replay) === sha(X.replay), false, "a recomputed Replay at a new address");
-      assert.equal(verifyInside(claim).r.ok, false);
+      checkBasisDifference(X, x.basis);
     }
   });
 });
@@ -534,13 +542,15 @@ describe("§50: change one premise", () => {
     // Seven present uses, three of them pointers (f in L and R, a in L); the eighth lookup is the miss.
     assert.deepEqual([meter.lookups, meter.misses, meter.discoveryUses, meter.discoveryPointers, meter.negatives], [8, 1, 7, 3, 1]);
     assert.equal(meter.discoveryPositions, 1, "only f's position: a's positions are never checked");
-    assert.equal(verifyInside({ ...claimOfItems(X), basis, replay: replayHex(X.evaluation, basis) }).r.ok, false);
+    checkBasisDifference(X, basis);
   });
 
   test("entry 19 removed instead: the first absent use is 13", () => {
     assert.equal(m.entryOf[13], 19);
     const meter = new CalculationWork();
-    assert.equal(stage(without((_, i) => i === 19), GRAPH, meter), "fail");
+    const basis = without((_, i) => i === 19);
+    assert.equal(stage(basis, GRAPH, meter), "fail");
+    checkBasisDifference(X, basis);
     assert.deepEqual([meter.lookups, meter.misses, meter.discoveryUses], [14, 1, 13]);
   });
 
@@ -550,7 +560,9 @@ describe("§50: change one premise", () => {
       (s) => withhold(s.R!, qIn(W, R9, "uses", { t: "a", at: 1n }), incomingResp(W, R9, "uses", { t: "a", at: 1n }), [BODY.g!]),
     ];
     for (const vary of vs) {
-      assert.equal(verifyInside(claimOfItems(X), { vary }).r.ok, false);
+      const v = verifyInside(claimOfItems(X), { vary });
+      assert.equal(v.r.ok, false);
+      assert.deepEqual([v.meter.executions, v.meter.assemblies, v.meter.comparisons], [1, 0, 0]);
       const p = insideRun({ vary });
       assert.equal(refusal(p.r.outcome), 'incomplete [["instructions",0]]');
       assert.equal(p.r.basis, null);
@@ -578,7 +590,7 @@ describe("§50: change one premise", () => {
     const meter = new CalculationWork();
     assert.equal(stage(basis, GRAPH, meter), "pass");
     assert.deepEqual([meter.lookups, meter.discoveryUses, meter.discoveryPositions], [12, 12, 2]);
-    assert.equal(verifyInside({ ...claimOfItems(X), basis, replay: replayHex(X.evaluation, basis) }).r.ok, false);
+    checkBasisDifference(X, basis);
   });
 
   test("a fresh run with a matching commitment to the partial pointers response: the implied-row check refuses incomplete", () => {
@@ -596,7 +608,7 @@ describe("§50: change one premise", () => {
     assert.equal(rows.length, 3);
     const basis = basisFrom(m.table, citingPayload(m), ar(...rows.filter((_, i) => i !== 1)));
     assert.equal(stage(basis, GRAPH), "fail");
-    assert.equal(verifyInside({ ...claimOfItems(X), basis, replay: replayHex(X.evaluation, basis) }).r.ok, false);
+    checkBasisDifference(X, basis);
   });
 
   test("citations alone with either operand empty: both operands stay demanded; nothing is asked", () => {
@@ -638,8 +650,22 @@ describe("§50: change one premise", () => {
     assert.ok(project.executed && "value" in project);
     assert.equal(enc(project.value), enc(runResults(report().run)[0]!.value), "the same citing Refs");
     assert.equal(calculationPartsTarget(calc, 0, 1, 2).position, big, "exact, above binary64's exact range");
-    assert.equal(verifyInside({ ...claimOfItems(X), basis, replay: replayHex(X.evaluation, basis) }).r.ok, false);
+    checkBasisDifference(X, basis);
     // Rounding the new position down by one only in the exposing row: the generated key is absent.
     assert.equal(stage(basisFrom(build(big - 1n), citingPayload(m), citations), GRAPH), "fail");
   });
 });
+
+// A different length ends the Basis comparison before its first octet. With equal
+// lengths the comparator counts through the first unequal octet, inclusive.
+function checkBasisDifference(x: Parameters<typeof claimOfItems>[0], basis: string) {
+  const v = verifyInside({ ...claimOfItems(x), basis, replay: replayHex(x.evaluation, basis) });
+  assert.equal(v.r.ok, false);
+  const a = unhex(x.basis);
+  const b = unhex(basis);
+  const compared = a.length === b.length ? a.findIndex((byte, i) => byte !== b[i]) + 1 : 0;
+  assert.notDeepEqual(a, b);
+  assert.deepEqual([v.meter.executions, v.meter.assemblies, v.meter.comparisons, v.meter.comparedOctets],
+    [1, 3, 2, 13404 + compared]);
+  assert.deepEqual([v.meter.bases.equalities, v.meter.bases.equalityOctets], [1, compared]);
+}

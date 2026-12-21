@@ -89,6 +89,17 @@ const CASES: readonly ConflictCase[] = [
   { name: "none", vary: () => () => {}, asked: [0n, 1n], real: "ok", symbolic: "identity-conflict" },
   { name: "withhold L's pointers(a), a alongside", vary: withholdPtrA, asked: [], real: "incomplete", symbolic: "incomplete" },
   { name: "commit to and deliver an empty pointers(a)", vary: committedMissPtrA, asked: [], real: "incomplete", symbolic: "incomplete" },
+  {
+    // L commits to a plausible row for position 1. Its author wrote "inference" there.
+    // The response fails the body check, so neither component may be asked at (a,1).
+    name: "wrong role in the delivered inference", asked: [], real: "incomplete", symbolic: "incomplete",
+    vary: (h) => (s) => {
+      const q = qPtr(W, h.L, "a");
+      const wrong = pointer(null, 1, REF.a!, "uses", tg.text("narrow"));
+      const resp = clean(response(REF_KEY_T, POINTER_T, [row(refKey(REF.a!), wrong)]));
+      offer(s.L!, q, stipulated(q, resp, "02"), resp, [W.body.a!]);
+    },
+  },
   { name: "just position 0", vary: onlyPosition(0), asked: [0n], real: "incomplete", symbolic: "incomplete" },
   { name: "just position 1", vary: onlyPosition(1), asked: [1n], real: "incomplete", symbolic: "identity-conflict" },
   {
@@ -426,7 +437,7 @@ describe("claimed positions after transport", () => {
     assert.equal(verifyInside({ ...claimOfItems(X), basis: conditional, replay: replayHex(X.evaluation, conditional) }).r.ok, false, "verification fails separately");
   });
 
-  test("§50's position −1 copy at entry 10 with entry 23 removed: stop at missing use 7 (eight lookups, one miss); restored at ten uses: no ExecutionLimit", () => {
+  test("§50's position −1 copy at entry 10 with entry 23 removed: stop at missing use 7 (eight lookups, one miss); restored at ten uses: no ExecutionLimit", (t) => {
     const negative = addRow(X.basis, isLPtrA, row(refKey(REF.a!), pointer(null, -1, REF.a!, "inference", tg.text("narrow"))), 0);
     const removed = editEntries(negative, (entries) => entries.filter((_, i) => i !== 23));
     const inputs1 = inputsOf(removed, GRAPH);
@@ -436,9 +447,33 @@ describe("claimed positions after transport", () => {
     assert.deepEqual([m1.lookups, m1.misses, m1.discoveryPositions], [8, 1, 1], "the batch first: the impossible position is never reached");
     // Entry 23 restored, the use limit lowered to ten: the position defeats the calculation first.
     const m2 = new CalculationWork();
-    const r2 = calculateLowered(inputsOf(negative, GRAPH), { uses: 10 }, m2);
-    assert.equal(r2.ok, false);
-    assert.deepEqual([m2.lookups, m2.misses, m2.discoveryReserved], [8, 0, 10], "eight lookups, zero misses; f 4 + 2, a 4 reserved");
+    // The only three-row pointers response is the edited one. Watch its payload directly
+    // after the input checks. An eager map over all three rows would hide the extra reads.
+    const rows: string[] = [];
+    let checking = false;
+    const freeze = Object.freeze;
+    const guard = t.mock.method(Object, "freeze", (x: unknown) => {
+      if (Array.isArray(x) && x.length === 3 && Array.isArray(x[0]) && x[0].length === 2 &&
+          Array.isArray(x[0][0]) && x[0][0].length === 1 && Array.isArray(x[0][1]) && x[0][1].length === 5) {
+        return new Proxy(freeze(x), {
+          get(target, key) {
+            if (checking && typeof key === "string" && /^\d+$/.test(key)) rows.push(key);
+            return Reflect.get(target, key);
+          },
+        });
+      }
+      return freeze(x);
+    });
+    try {
+      const inputs = inputsOf(negative, GRAPH);
+      checking = true;
+      assert.equal(calculateLowered(inputs, { uses: 10 }, m2).ok, false);
+      assert.deepEqual(rows, ["0"]);
+    } finally {
+      checking = false;
+      guard.mock.restore();
+    }
+    assert.deepEqual([m2.lookups, m2.misses, m2.discoveryReserved, m2.discoveryPointerRows], [8, 0, 10, 2], "eight lookups, zero misses; f 4 + 2, a 4 reserved");
     // Neither case asks incoming at a: the eight lookups are f's six and a's two pointers.
     // The unedited example at ten uses: ExecutionLimit reserving four more uses for a's two positions.
     const m3 = new CalculationWork();
@@ -550,7 +585,7 @@ describe("inspection: handles, positions, copies and refused accessors", () => {
   });
 
   test("each changed module loaded first in a fresh process", () => {
-    for (const mod of ["internal/decisions.ts", "internal/shared.ts", "internal/program.ts", "internal/program-work.ts", "internal/calculation.ts",
+    for (const mod of ["internal/discover.ts", "internal/decisions.ts", "internal/shared.ts", "internal/program.ts", "internal/program-work.ts", "internal/calculation.ts",
       "calculation.ts", "shared.ts", "program.ts", "value.ts"]) {
       const url = new URL(`../src/${mod}`, import.meta.url).href;
       const r = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(url)});`],
@@ -559,4 +594,3 @@ describe("inspection: handles, positions, copies and refused accessors", () => {
     }
   });
 });
-

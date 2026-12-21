@@ -17,11 +17,11 @@ import type { Position } from "./decisions.ts";
 import { arrayLength } from "./acquire.ts";
 import { CorrectWork } from "./correct-work.ts";
 import {
-  responseValue, sequenceBounds, startSharedStepper, traverseDiscovery, traverseDiscoveryParts, traverseEndpoints, responseRows, responsePositions, type Acquirer, type PartsVisitRun, type Failure, type SharedStepper, type UseKind,
+  responseValue, sequenceBounds, startSharedStepper, traverseDiscovery, traverseDiscoveryParts, traverseEndpoints, responseRows, type Acquirer, type PartsVisitRun, type Failure, type SharedStepper, type UseKind,
 } from "./decisions.ts";
 import { DemandsWork } from "./demands.ts";
 import { DiscoverWork } from "./discover-work.ts";
-import { demandsPerRef } from "./discover.ts";
+import { demandsPerRef, indexParts, partitionMisses, type PartsRanges, type PartsState } from "./discover.ts";
 import { ResponseWork } from "./response.ts";
 import {
   DEFAULT_SEQUENCE_LIMITS, MAX_SEQUENCE_COLUMNS, prepareCheckedStepwise, prepareStepwise, readColumns, type CheckedColumns, type SequenceLimits,
@@ -248,28 +248,7 @@ export interface DiscoveryState {
   readonly mode: "whole" | "whole-and-parts";
   /** The visits, targets and pointers links of a whole-and-parts discovery; null for whole. */
   readonly parts: PartsState | null;
-}
-
-/**
- * The positions of a whole-and-parts discovery (docs/alg2/3-63-inside.md). Visit v asks local
- * demands visitStarts[v] .. visitStarts[v + 1]: first pointers at its Ref in S order, then incoming
- * at each of its targets targetStarts[v] .. targetStarts[v + 1] (the whole Ref first, then each
- * exposed position in increasing order), each target's roles in typed order and S at each role.
- * Target x exposes position positions[x] (null for the whole Ref) through the pointers
- * (local demand, local row) pairs exposeStarts[x] .. exposeStarts[x + 1] of exposeDemands and
- * exposeRows, in slot then row order. Row k of pointers demand visitStarts[v] + j exposes target
- * rowTargets[rowStarts[v × |S| + j] + k]. The visit of each local demand is demandVisit.
- */
-export interface PartsState {
-  readonly visitStarts: Uint32Array;
-  readonly targetStarts: Uint32Array;
-  readonly positions: readonly (bigint | null)[];
-  readonly exposeStarts: Uint32Array;
-  readonly exposeDemands: Uint32Array;
-  readonly exposeRows: Uint32Array;
-  readonly rowStarts: Uint32Array;
-  readonly rowTargets: Uint32Array;
-  readonly demandVisit: Uint32Array;
+  readonly byIndex: ReturnType<typeof partitionMisses>;
 }
 
 /** One distinct (column, q) entry of a passed run. */
@@ -443,7 +422,7 @@ function stepExecutor(
       let all: Position[];
       let incoming: Position[];
       let incomingDemand: Uint32Array | null = null;
-      let parts: PartsState | null = null;
+      let ranges: PartsRanges | null = null;
       if (plan.mode === "whole") {
         all = (run.visits as readonly { readonly positions: readonly Position[] }[]).flatMap((v) => v.positions);
         incoming = all;
@@ -451,16 +430,13 @@ function stepExecutor(
         const pv = run.visits as readonly PartsVisitRun[];
         all = [];
         incoming = [];
-        const w = plan.S.length;
         const V = pv.length;
         const visitStarts = new Uint32Array(V + 1);
         const targetStarts = new Uint32Array(V + 1);
-        const rowStarts = new Uint32Array(V * w + 1);
         const positions: (bigint | null)[] = [];
         const exposeStarts: number[] = [0];
         const exposeDemands: number[] = [];
         const exposeRows: number[] = [];
-        const rowTargets: number[] = [];
         const inc: number[] = [];
         for (let v = 0; v < V; v += 1) {
           const x = pv[v]!;
@@ -470,7 +446,6 @@ function stepExecutor(
           // The whole target exposes nothing; each position lists its pointers contributors.
           positions.push(null);
           exposeStarts.push(exposeDemands.length);
-          const base = positions.length;
           for (let e = 0; e < x.exposed.length; e += 1) {
             positions.push(BigInt(x.exposed[e]!));
             const g = x.contributors[e]!;
@@ -479,15 +454,6 @@ function stepExecutor(
               exposeRows.push(g[i + 1]!);
             }
             exposeStarts.push(exposeDemands.length);
-          }
-          // Row k of each pointers response, in slot then row order, exposes one target.
-          const targetOf = new Map<number, number>();
-          x.exposed.forEach((at, e) => targetOf.set(at, base + e));
-          for (let j = 0; j < w; j += 1) {
-            rowStarts[v * w + j] = rowTargets.length;
-            const p = x.pointers[j]!;
-            if (p.response === null || !p.response.ok) throw new Error("a passed discovery holds checked responses");
-            for (const at of responsePositions(p)) rowTargets.push(targetOf.get(at)!);
           }
           for (const p of x.pointers) all.push(p);
           for (const p of x.incoming) {
@@ -498,16 +464,12 @@ function stepExecutor(
         }
         visitStarts[V] = all.length;
         targetStarts[V] = positions.length;
-        rowStarts[V * w] = rowTargets.length;
-        const demandVisit = new Uint32Array(all.length);
-        for (let v = 0; v < V; v += 1) demandVisit.fill(v, visitStarts[v]!, visitStarts[v + 1]!);
         incomingDemand = Uint32Array.from(inc);
         DiscoverWork.positionLinks(dw, exposeDemands.length);
-        parts = Object.freeze({
+        ranges = {
           visitStarts, targetStarts, positions: Object.freeze(positions), exposeStarts: Uint32Array.from(exposeStarts),
-          exposeDemands: Uint32Array.from(exposeDemands), exposeRows: Uint32Array.from(exposeRows), rowStarts,
-          rowTargets: Uint32Array.from(rowTargets), demandVisit,
-        });
+          exposeDemands: Uint32Array.from(exposeDemands), exposeRows: Uint32Array.from(exposeRows),
+        };
       }
       const responses = incoming.map((p) => {
         if (p.response === null || !p.response.ok) throw new Error("a passed discovery holds checked responses");
@@ -520,6 +482,7 @@ function stepExecutor(
       // Sizes and misses over every local demand, both indexes; contributors by local demand.
       const sizes = new Uint32Array(all.length);
       for (let d = 0; d < all.length; d += 1) sizes[d] = responseRows(all[d]!);
+      const parts = ranges === null ? null : indexParts(ranges, plan.S.length, sizes);
       let missCount = 0;
       for (let d = 0; d < all.length; d += 1) if (sizes[d] === 0) missCount += 1;
       const misses = new Uint32Array(missCount);
@@ -529,13 +492,14 @@ function stepExecutor(
       let retained = run.visits.length + plan.S.length + all.length + missCount + built.starts.length + 2 * built.demands.length;
       if (parts !== null) {
         retained += 2 * (run.visits.length + 1) + parts.positions.length + parts.exposeStarts.length + 2 * parts.exposeDemands.length
-          + parts.rowStarts.length + parts.rowTargets.length + all.length;
+          + parts.rowStarts.length + parts.rowTargets.length + all.length + missCount;
       }
       DiscoverWork.retain(dw, missCount, retained);
       const state: DiscoveryState = Object.freeze({
         kind: "discover", seeds: plan.seeds, roles: plan.roles, S: plan.S, names: Object.freeze(plan.S.map((j) => prepared.names[j]!)),
         reached, visits: Object.freeze(run.visits.map((v) => v.ref)), roleCount: plan.r, value: built.value, starts: built.starts,
         pairDemands, pairRows: built.rows, sizes, misses, discovery, firstUse, mode: plan.mode, parts,
+        byIndex: partitionMisses(parts, plan.S.length, misses),
       });
       done.push(state);
       stepper.close();

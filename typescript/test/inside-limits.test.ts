@@ -15,11 +15,12 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { CalculationWork } from "../src/calculation.ts";
+import { calculationDiscoveryMisses, calculationPartsUse, calculationPartsExposed, CalculationWork } from "../src/calculation.ts";
 import { calculateWith, CALCULATION_LIMITS, loweredCalculation, type CalculationLimits } from "../src/internal/calculation.ts";
 import { lowered, PROGRAM_LIMITS, runContextWith, type ProgramLimits } from "../src/internal/program.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
-import { ProgramWork, runDiscovery, type ProgramGraph, type RunProgramResult } from "../src/program.ts";
+import { ProgramWork, runDiscovery, runShared, type ProgramGraph, type RunProgramResult } from "../src/program.ts";
+import { sharedDiscoveryMisses, sharedPartsDemand, sharedPartsExposed } from "../src/shared.ts";
 import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
 import { encodeRequest, isRequest } from "../src/request.ts";
 import { encodeValuePair, readEmbeddedPair, ValueWork, type Value } from "../src/value.ts";
@@ -338,4 +339,139 @@ describe("the 1,024-use ceiling", () => {
     assert.equal(fit.m.demands.work.fractions, FRACTION_BUDGET, "one allowance across the pointers and incoming batches");
     stops(goWide(1024, 1024).r);
   });
+});
+
+test("parts reads each column field once across both batches and all visits", () => {
+  const seen = new Set<string>();
+  const run = go({ table(log) {
+    return tableOf(storesOf(), log).map((column, j) => {
+      const out = {};
+      for (const [name, value] of Object.entries(column)) {
+        Object.defineProperty(out, name, { enumerable: true, get() {
+          const key = j + "." + name;
+          assert.ok(!seen.has(key), key);
+          seen.add(key);
+          return value;
+        } });
+      }
+      return out;
+    });
+  } });
+  fits(run);
+  assert.ok(seen.size >= 16);
+});
+
+test("parts reads the frontier once and follows only the selected links on repeated queries", (t) => {
+  // Observe the row reads independently of DiscoverWork. Execution takes the position from
+  // each admitted KeptRow. Calculation iterates the pointers Set. Both map incoming rows to
+  // citing Refs. While inspecting, forbid reopening any of those responses.
+  let inspect = false;
+  const positions: number[] = [];
+  const incoming: number[] = [];
+  const pointers: number[] = [];
+  const slots = new Set<string>();
+  const push = Array.prototype.push;
+  const freeze = Object.freeze;
+  const track = (x: object, name: string) => new Proxy(x, {
+    get(target, key) {
+      if (inspect && key !== "length") slots.add(name + "[" + String(key) + "]");
+      return Reflect.get(target, key);
+    },
+  });
+  const guard = t.mock.method(Object, "freeze", (x: unknown) => {
+    if (Array.isArray(x)) {
+      const row = x[0];
+      if (Array.isArray(row) && Array.isArray(row[0]) && Array.isArray(row[1]) &&
+          row[1].length === 5 && row[1][2] instanceof Uint8Array) {
+        const ptr = row[0].length === 1;
+        return new Proxy(freeze(x), {
+          get(target, key) {
+            if (inspect) throw new Error("inspection reopened a response");
+            if (ptr && typeof key === "string" && /^\d+$/.test(key)) pointers.push(Number(key));
+            if (!ptr && key === "map") return (fn: Parameters<typeof target.map>[0], receiver?: unknown) => {
+              const result = target.map(fn, receiver);
+              if (result[0] instanceof Uint8Array) incoming.push(result.length);
+              return result;
+            };
+            return Reflect.get(target, key);
+          },
+        });
+      }
+    } else if (x !== null && typeof x === "object") {
+      if ("rowTargets" in x && "demandVisit" in x) {
+        return freeze(Object.fromEntries(Object.entries(x).map(([k, a]) => [k, track(a as object, k)])));
+      }
+      if ("byIndex" in x && "sizes" in x) {
+        const y = { ...x, sizes: track(x.sizes as object, "sizes") };
+        return freeze("discovery" in x ? { ...y, discovery: track(x.discovery as object, "entry") } : y);
+      }
+      if ("discoveries" in x && "useEntry" in x && x.useEntry instanceof Int32Array) {
+        return freeze({ ...x, useEntry: track(x.useEntry, "use") });
+      }
+    }
+    return freeze(x);
+  });
+  try {
+    // The admitted rows are private plain records, pushed into an unfrozen array.
+    Array.prototype.push = function(this: unknown[], ...items: unknown[]) {
+      const row = items[0];
+      if (items.length === 1 && row && typeof row === "object" && "body" in row && "proof" in row &&
+          "position" in row && typeof row.position === "number") {
+        const pos = row.position;
+        items[0] = { ...row, get position() {
+          if (inspect) throw new Error("inspection reopened a kept row");
+          push.call(positions, pos);
+          return pos;
+        } };
+      }
+      return push.apply(this, items);
+    };
+    const run = go();
+    Array.prototype.push = push;
+    assert.ok(run.ok);
+    const shared = runShared(run.run);
+    // f, a, g, h. Only a contributes two positions, in descending authored order.
+    assert.deepEqual(positions, [0, 1, 0, 0, 0]);
+    assert.deepEqual(incoming, [1, 1, 1]);
+    // Each nonempty pointers payload is read twice while admitting the evidence.
+    assert.deepEqual(pointers, [0, 0, 0, 1, 0, 1, 0, 0, 0, 0]);
+    incoming.length = pointers.length = 0;
+    const input = inputsOf(BASIS, GRAPH);
+    pointers.length = 0; // Exclude 4.11 decoding and checking, in table order.
+    const c = calculateWith(input, new CalculationWork(), CALCULATION_LIMITS);
+    assert.ok(c.ok);
+    assert.deepEqual(pointers, [0, 0, 1, 0, 0], "one read per pointers row in visit order");
+    assert.deepEqual(incoming, [1, 1, 1]);
+    inspect = true;
+    // Demand 25 is h's last miss. Demand 13 returns g. Demand 6 exposed the target.
+    for (const [d, v, target] of [[25, 3, 8], [13, 1, 4], [6, 1, null], [25, 3, 8], [13, 1, 4]] as const) {
+      slots.clear();
+      const a = sharedPartsDemand(shared, 0, d);
+      const b = calculationPartsUse(c.calculation, d);
+      assert.equal(a.rows, b.rows);
+      const expected = new Set([`demandVisit[${d}]`, `visitStarts[${v}]`, `sizes[${d}]`, `entry[${d}]`, `use[${d}]`]);
+      if (target !== null) {
+        expected.add(`targetStarts[${v}]`);
+        expected.add(`positions[${target}]`);
+      }
+      assert.deepEqual(slots, expected);
+    }
+    slots.clear();
+    assert.equal(sharedPartsExposed(shared, 0, 6, 0).position, 1n);
+    assert.equal(calculationPartsExposed(c.calculation, 6, 0).position, 1n);
+    assert.deepEqual(slots, new Set([
+      "demandVisit[6]", "visitStarts[1]", "rowStarts[2]", "rowStarts[3]", "rowTargets[1]",
+      "targetStarts[1]", "positions[4]", "exposeStarts[4]", "exposeStarts[5]",
+      "exposeDemands[2]", "exposeRows[2]", "use[6]", "sizes[6]",
+    ]));
+    slots.clear();
+    for (const index of ["pointers", "incoming"] as const) {
+      assert.deepEqual(sharedDiscoveryMisses(shared, 0, index), calculationDiscoveryMisses(c.calculation, 0, index));
+    }
+    assert.equal(slots.size, 0);
+  } finally {
+    Array.prototype.push = push;
+    inspect = false;
+    guard.mock.restore();
+  }
 });

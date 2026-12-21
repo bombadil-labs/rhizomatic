@@ -336,22 +336,13 @@ export function runResponse(
   return check(request, coverage, inspectCoverage(coverage), input, accepted, meter, label);
 }
 
-// The joint comparison over a fixed sequence of demands.
 /** The row count of a checked strict Position's response. */
 export function responseRows(p: Position): number {
   if (p.response === null || !p.response.ok) throw new Error("a checked strict Position");
   return openResponse(p.response.response).rows.length;
 }
 
-/** The verified authored position of each row of a checked strict pointers Position, in row order. */
-export function responsePositions(p: Position): number[] {
-  if (p.response === null || !p.response.ok) throw new Error("a checked strict Position");
-  return openResponse(p.response.response).rows.map((row) => {
-    if (row.position === null) throw new Error("a pointers row keeps its verified position");
-    return row.position;
-  });
-}
-
+// The joint comparison over a fixed sequence of demands.
 export type Failure = "identity-conflict" | "incomplete";
 
 /** The individual outcomes at one position. */
