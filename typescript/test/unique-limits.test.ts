@@ -13,7 +13,8 @@ import { ProgramWork, runCall, runInstanceInstruction, runInstruction, type Prog
 import { ExecutionLimit } from "../src/restricted.ts";
 import { calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
-import { arrayItems, valueOf } from "./retain-fixture.ts";
+import { arrayItems, retain } from "./retain-fixture.ts";
+import { selectionOf } from "./root-fixture.ts";
 import { itemsOf } from "./pointed-fixture.ts";
 import { decl, opd, program } from "./policy-fixture.ts";
 import { arg, call, imp } from "./calls-fixture.ts";
@@ -224,5 +225,25 @@ describe("Unique called twice on (31,13): one shared result allowance across ins
     assert.throws(() => go({ resultNodes: 169 }, m), ExecutionLimit);
     assert.deepEqual([m.expressions.executed, m.expressions.attachments, m.resultNodes], [351, 25, 425]);
   });
+
+  test("calculation shares 170 nodes across the two calls and stops before forming the second result at 169", () => {
+    const report = retain({
+      selection: () => selectionOf(TWICE, [UNIQUE]), args, answers: ["first", "second"], table: () => [],
+    });
+    const inputs = inputsOf(itemsOf(report).basis, graph);
+    const m = new CalculationWork();
+    const work = () => [m.operandRows, m.expression.executed, m.expression.attachments];
+    // Each child spends 85 nodes. Each call passes 8 rows, attaches over 8 and projects 5.
+    // The keys cost 46 occurrences per child and each completed projection adds 15.
+    assert.ok(calculateLowered(inputs, { resultNodes: 170 }, m).ok);
+    assert.deepEqual(work(), [42, 122, 10]);
+
+    // Both sets of keys ran in the second child. Its projection never saw the five rows.
+    assert.throws(() => calculateLowered(inputs, { resultNodes: 169 }, m), ExecutionLimit);
+    assert.deepEqual(work(), [42 + 37, 122 + 107, 10 + 5]);
+
+    // A stopped calculation leaves the counters on the meter and gets fresh room on retry.
+    assert.ok(calculateLowered(inputs, { resultNodes: 170 }, m).ok);
+    assert.deepEqual(work(), [42 + 37 + 42, 122 + 107 + 122, 10 + 5 + 10]);
+  });
 });
-void valueOf;

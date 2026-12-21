@@ -15,7 +15,8 @@ import { checkProgram, programInstruction, ProgramWork, runCall, runInstruction,
 import {
   checkOperation, encodeValue, encodeValuePair, ExpressionWork, inspectKey, makeValue, OperationRun, runOperation, type Value, type ValueType,
 } from "../src/value.ts";
-import { calculated } from "./calculation-fixture.ts";
+import { ExecutionLimit } from "../src/restricted.ts";
+import { calculated, calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, retain, valueOf } from "./retain-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
@@ -290,6 +291,29 @@ describe("operand roles: one declaration twice, two declarations, two ports of o
       assert.deepEqual(found.links().kind === "attach" && (found.links() as { attached: unknown }).attached, [[0, 0], [1, 1], [2, 2]]);
       const bindings = found.bindings().map(([n]) => n);
       assert.deepEqual(bindings, right === "asked" ? ["asked"] : ["again", "asked"], "a self attachment binds its declaration once");
+    }
+  });
+
+  test("calculation charges both attachment roles even when asked fills both", () => {
+    for (const right of ["asked", "again"]) {
+      const root = selfProgram(right);
+      const rows = askedHex(askedAt(25));
+      const report = retain({
+        selection: () => selectionOf(root, []),
+        args: () => [["asked", valueOf(rows)], ["again", valueOf(rows)]],
+        answers: ["details"], table: () => [],
+      });
+      const inputs = inputsOf(itemsOf(report).basis, graphOf(root, []));
+      // Mask 25 supplies a, d and e. Each side costs three rows and five key occurrences per row.
+      const m = new CalculationWork();
+      const r = calculateLowered(inputs, { operandRows: 6 }, m);
+      assert.ok(r.ok);
+      assert.deepEqual([m.operandRows, m.expression.executed, m.expression.attachments], [6, 30, 3], right);
+      assert.equal(calculationArgument(r.calculation, 0, 1).present, right === "again");
+
+      const stopped = new CalculationWork();
+      assert.throws(() => calculateLowered(inputs, { operandRows: 5 }, stopped), ExecutionLimit);
+      assert.deepEqual([stopped.operandRows, stopped.expression.executed, stopped.expression.attachments], [6, 0, 0], right);
     }
   });
 
