@@ -22,7 +22,7 @@ const COSTS = {
 const GRAPHS = {} as Record<Which, ProgramGraph>;
 const graph = (which: Which) => (GRAPHS[which] ??= graphOf(PROGRAMS[which], []));
 interface Limits { readonly operandRows?: number; readonly occurrences?: number }
-interface Spent { readonly ok: boolean; readonly rows: number; readonly visits: number; readonly constructed: number; readonly arithmetic: number; readonly charges: number[] | null }
+interface Spent { readonly ok: boolean; readonly rows: number; readonly visits: number; readonly comparisons: number; readonly constructed: number; readonly arithmetic: number; readonly charges: number[] | null }
 
 /** One execution, or one calculation of the hand-built Basis, under private limits. */
 const PATHS: Record<string, (o: Question, limits: Limits) => Spent> = {
@@ -38,13 +38,13 @@ const PATHS: Record<string, (o: Question, limits: Limits) => Spent> = {
         return x.occurrences;
       });
     });
-    return { ok, rows: w.operandRows, visits: w.expressions.executed, constructed: w.expressions.constructedNodes, arithmetic: w.expressions.arithmeticUnits, charges };
+    return { ok, rows: w.operandRows, visits: w.expressions.executed, comparisons: w.expressions.values.comparisons, constructed: w.expressions.constructedNodes, arithmetic: w.expressions.arithmeticUnits, charges };
   },
   calculation: (o, limits) => {
     const w = new CalculationWork();
     const inputs = inputsOf(itemsBy(o).basis, graph(o.which ?? "original"));
     const ok = fits(() => assert.ok(calculateLowered(inputs, limits, w).ok));
-    return { ok, rows: w.operandRows, visits: w.expression.executed, constructed: w.expression.constructedNodes, arithmetic: w.expression.arithmeticUnits, charges: null };
+    return { ok, rows: w.operandRows, visits: w.expression.executed, comparisons: w.expression.values.comparisons, constructed: w.expression.constructedNodes, arithmetic: w.expression.arithmeticUnits, charges: null };
   },
 };
 /** True when f finishes and false when it stops at a local limit; anything else throws. */
@@ -84,6 +84,10 @@ describe("§56: local costs", () => {
           // but the last {id, offset} record (three type and three payload nodes) is never built.
           const below = spend(o, { occurrences: total - 1 });
           assert.deepEqual([below.ok, below.rows, below.visits, below.arithmetic, full.constructed - below.constructed], [false, rows, total - 1, full.arithmetic, 6]);
+          // Compare two stops within shown, before the project sorts its output.
+          // Only the preceding rows have finished ne, one comparison each.
+          const start = spend(o, { occurrences: total - charges[5] });
+          assert.deepEqual([start.ok, start.rows, below.comparisons - start.comparisons], [false, rows, operands[5]! - 1]);
           // One row below, shown's operands do not fit: everything before it ran and none of its rows did.
           const short = spend(o, { operandRows: rows - 1 });
           assert.deepEqual([short.ok, short.visits], [false, total - charges[5]]);

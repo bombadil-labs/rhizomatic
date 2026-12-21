@@ -270,6 +270,7 @@ function failsBeforeExecution(v: Verified, what: string) {
   assert.equal(v.r.ok, false, what);
   const m = v.meter;
   assert.deepEqual([m.question.bindings, m.question.refusals, m.listings, m.executions, m.assemblies, m.comparisons], [1, 0, 0, 0, 0, 0], what);
+  assert.deepEqual([m.question.root.comparisons, m.question.root.matches, m.question.revisionComparisons], [1, 0, 0], what);
   assert.equal(m.retain.produce.root.program.executed, 0, what);
   assert.deepEqual(v.log, [], what);
 }
@@ -289,8 +290,6 @@ describe("§56 verified offline", () => {
       for (const other of questions) {
         const what = `${JSON.stringify(mine)} under ${JSON.stringify(other)}`;
         const differs = Number(mine.which !== other.which) + Number(mine.policy !== other.policy) + Number(mine.level !== other.level);
-        // Every single change of level, policy or pin, and the report's own question.
-        if (differs > 1) continue;
         const v = verifyTolerance(claim, other);
         if (differs === 0) passes(v, what);
         else failsBeforeExecution(v, what);
@@ -308,7 +307,15 @@ describe("§56 verified offline", () => {
     for (const k of Object.keys(CHANGED_ITEMS) as Retained4[]) assert.deepEqual(sized(y[k]), CHANGED_ITEMS[k], k);
     const claim = claimOf(y.evaluation, y.basis, y.invocation);
     passes(verifyTolerance(claim, own), "own question");
-    failsBeforeExecution(verifyTolerance(claim, original), "original question");
+    const mismatch = verifyTolerance(claim, original);
+    failsBeforeExecution(mismatch, "original question");
+    // The last raw row ends in i's one-octet Text. Only that octet differs.
+    const before = unhex(itemsBy(original).invocation);
+    const after = unhex(itemsBy(own).invocation);
+    const at = before.findIndex((b, j) => b !== after[j]);
+    assert.deepEqual([before[at], after[at]], [0x31, 0x32]);
+    assert.deepEqual(before.subarray(at + 1), after.subarray(at + 1));
+    assert.equal(mismatch.meter.question.root.comparedOctets, at + 1);
     // A recipient who expects the original Replay stops at step 1, before binding, whichever question they bind.
     for (const o of [own, original]) {
       const v = verifyTolerance({ ...claim, expected: sha(x.replay) }, o);
