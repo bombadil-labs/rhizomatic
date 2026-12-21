@@ -40,7 +40,7 @@ import { requireInputsKey } from "./inputs.ts";
 import { ProgramWork } from "./program-work.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "./sequence.ts";
 import { beginSequence } from "./session.ts";
-import { beginProgramShared } from "./shared.ts";
+import { beginProgramShared, type DiscoveryState } from "./shared.ts";
 import {
   checkedLevel, sealRefusal, sealSuccess, type Observation, type ObservationLevel,
 } from "./observation.ts";
@@ -189,7 +189,9 @@ type Link =
   | { readonly kind: "parameter"; readonly parameter: number }
   | { readonly kind: "instruction"; readonly instruction: number; readonly label: string; readonly port: number };
 
-export type Operation = "read" | "values" | "where" | "project" | "match" | "expand" | "join" | "attach" | "union" | "walk" | "summarize" | "call" | "correct";
+export type Operation =
+  | "read" | "values" | "where" | "project" | "match" | "expand" | "join" | "attach" | "union" | "walk" | "summarize" | "call" | "correct"
+  | "discover";
 
 /** One expression of an instruction: its array path from the operation item and its octets in the program. */
 export interface ExpressionSpan {
@@ -265,6 +267,15 @@ interface CorrectFields {
   readonly results: readonly ProgramType[];
 }
 
+/**
+ * A discover instruction (docs/alg2/3-62-echoes.md): the local slot ordinal of S and its mode, always
+ * "whole" here. Its operands are K then roles; its only port is rows, a Set(Pointer).
+ */
+interface DiscoverFields {
+  readonly S: number;
+  readonly mode: "whole";
+}
+
 interface Instruction {
   readonly name: string;
   readonly operation: Operation;
@@ -295,6 +306,8 @@ interface Instruction {
   readonly call: CallFields | null;
   /** A correction: its rule, slots and ports. Its operands are D then roles. */
   readonly correct: CorrectFields | null;
+  /** A discovery: its slot and mode. Its operands are K then roles. */
+  readonly discover: DiscoverFields | null;
 }
 
 interface Output {
@@ -378,6 +391,8 @@ interface InstructionRun {
   readonly read: StrictRead | null;
   /** A correction's genuine Correction. */
   readonly correction: Correction | null;
+  /** A discovery's sealed step of the shared run (docs/alg2/3-62-echoes.md). */
+  readonly discovery: DiscoveryState | null;
   readonly step: number | null;
   readonly operation: OperationRun | null;
   readonly values: ValuesRun | null;
@@ -560,13 +575,24 @@ const prefixed = (section: Section, ordinal: number, site: Site): Site =>
   Object.freeze([Object.freeze([section, ordinal] as const), ...site]);
 
 /** Known operation tags of 11 §3 that this slice stops on locally. */
-const DEFERRED = new Set(["probe", "discover"]);
+const DEFERRED = new Set(["probe"]);
 
 /** The three results of correct, in port order, and their exact types (08 §6). */
 const CORRECT_LABELS: readonly string[] = Object.freeze(["survivors", "causes", "decisions"]);
 const REF_T: ValueType = { kind: "ref" };
 const SEEDS_T: ValueType = { kind: "set", of: { kind: "record", fields: [["ref", REF_T]] } };
 const ROLES_T: ValueType = { kind: "set", of: { kind: "record", fields: [["role", { kind: "text" }]] } };
+/** The rows of discover: Set(Pointer) with the five fields of 04 §2 (docs/alg2/3-62-echoes.md). */
+const POINTERS_T: ValueType = {
+  kind: "set",
+  of: {
+    kind: "record",
+    fields: [
+      ["context", { kind: "option", of: { kind: "text" } }], ["position", { kind: "number" }], ["ref", REF_T], ["role", { kind: "text" }],
+      ["target", { kind: "target" }],
+    ],
+  },
+};
 const CORRECT_TYPES: readonly ValueType[] = Object.freeze([
   SEEDS_T,
   { kind: "set", of: { kind: "record", fields: [["disputes", { kind: "set", of: REF_T }], ["suppressors", { kind: "set", of: REF_T }], ["target", REF_T]] } },
@@ -870,11 +896,12 @@ function checkTree(
     if (!Array.isArray(op) || op.length === 0 || typeof op[0] !== "string") throw new Fault(site);
     const tag = op[0];
     let instruction: Instruction;
-    if (tag === "read" || tag === "correct") {
-      // Reads and corrections count together (docs/alg2/3-46-handoff.md, "Work").
+    if (tag === "read" || tag === "correct" || tag === "discover") {
+      // Reads, discoveries and corrections count together (docs/alg2/3-46-handoff.md, "Work", and
+      // docs/alg2/3-62-echoes.md, "Work and limits").
       reads += 1;
-      if (reads > limits.reads) throw new ExecutionLimit(`a program exceeds ${limits.reads} reads and corrections`);
-      instruction = tag === "read" ? checkRead(op, name, site) : checkCorrect(op, name, site);
+      if (reads > limits.reads) throw new ExecutionLimit(`a program exceeds ${limits.reads} reads, discoveries and corrections`);
+      instruction = tag === "read" ? checkRead(op, name, site) : tag === "correct" ? checkCorrect(op, name, site) : checkDiscover(op, name, site);
     } else if (tag === "values") {
       instruction = checkValuesItem(op, name, site);
     } else if (
@@ -898,8 +925,33 @@ function checkTree(
   function base(name: string, operation: Operation): Omit<Instruction, "operands" | "parameters" | "result" | "expressions" | "checked"> {
     return {
       name, operation, index: null, mode: null, slot: null, checkedOperation: null, bindingNames: Object.freeze([]), checkedValues: null,
-      checkedSummary: null, reducers: null, reducerTags: null, call: null, correct: null,
+      checkedSummary: null, reducers: null, reducerTags: null, call: null, correct: null, discover: null,
     };
+  }
+
+  /**
+   * ["discover", S, K, roles, mode] (docs/alg2/3-62-echoes.md, "One program instruction"): exact
+   * arity; S, a declared indexed slot by name; K, a relation operand of exactly Set({ref Ref}); roles,
+   * a relation operand of exactly Set({role Text}); then the mode. "whole" is checked here;
+   * "whole-and-parts" stops locally after the four earlier checks; any other mode is a fault. Every
+   * fault belongs to the instruction. Its one port is rows, Set(Pointer).
+   */
+  function checkDiscover(op: unknown[], name: string, site: Site): Instruction {
+    if (op.length !== 5) throw new Fault(site);
+    const S = typeof op[1] === "string" ? slotIndex.get(op[1]) : undefined;
+    if (S === undefined) throw new Fault(site);
+    const K = operand(op[2], site);
+    if (!linkType(K).matches(emptyOf(SEEDS_T), vm)) throw new Fault(site);
+    const roles = operand(op[3], site);
+    if (!linkType(roles).matches(emptyOf(ROLES_T), vm)) throw new Fault(site);
+    const mode = op[4];
+    if (mode === "whole-and-parts") throw new Unimplemented("whole-and-parts discovery in a program is not implemented");
+    if (mode !== "whole") throw new Fault(site);
+    return Object.freeze({
+      ...base(name, "discover"), operands: Object.freeze([K, roles]), parameters: Object.freeze([]),
+      result: ProgramType.ofValue(emptyOf(POINTERS_T)), expressions: Object.freeze([]), checked: 0,
+      discover: Object.freeze({ S, mode: "whole" as const }),
+    }) satisfies Instruction;
   }
 
   /**
@@ -1705,6 +1757,15 @@ export type Decision =
     readonly kind: "correction"; readonly path: readonly number[]; readonly ordinal: number;
     /** S, H and P in that order, all three even when they coincide: each local slot and its effective columns. */
     readonly slots: readonly { readonly slot: number; readonly columns: readonly number[] }[];
+  }
+  | {
+    /**
+     * A discover instruction (docs/alg2/3-62-echoes.md): the whole recursive flow of keys,
+     * combination and reuse of one discovery. Its effective slot S and its ordered columns; the mode
+     * is fixed by the pinned program.
+     */
+    readonly kind: "discovery"; readonly path: readonly number[]; readonly ordinal: number;
+    readonly slot: number; readonly columns: readonly number[];
   };
 
 export function runProgramWith(
@@ -2709,6 +2770,11 @@ function execute(
           const binding = (j: number) => Object.freeze({ slot: j, columns: rec.slots[j]!.columns });
           const slots = Object.freeze([binding(c.S), binding(c.H), binding(c.P)]);
           if (!ask(Object.freeze({ kind: "correction", path, ordinal: k, slots }))) return at("instructions", k);
+        } else if (ins.discover !== null) {
+          const local = ins.discover.S;
+          if (!ask(Object.freeze({ kind: "discovery", path, ordinal: k, slot: local, columns: rec.slots[local]!.columns }))) {
+            return at("instructions", k);
+          }
         } else if (ins.call !== null) {
           if (!ask(Object.freeze({ kind: "argument", path, ordinal: k }))) return at("instructions", k);
           const child = rec.children[k]!;
@@ -2816,6 +2882,7 @@ function execute(
   let widths = 0;
   let known = 0;
   let corrections = 0;
+  let discoveries = 0;
   const demandedSlots = new Set<readonly number[]>();
   const originOf = (p: Prepared, link: Link): number => (link.kind === "parameter" ? p.origins[link.parameter]! : -1);
   for (const p of prepared) {
@@ -2840,6 +2907,19 @@ function execute(
           const product = setSize(rootArgs[d]!) * setSize(rootArgs[r]!) * S.length;
           known += product;
         }
+        continue;
+      }
+      if (ins.operation === "discover") {
+        // docs/alg2/3-62-echoes.md, "Work and limits": one step and one width of S, even with no
+        // demands; when K and roles both forward root arguments unchanged, |K| × |roles| × |S| uses.
+        const S = p.slots[ins.discover!.S]!.columns;
+        demandedReads += 1;
+        discoveries += 1;
+        widths += S.length;
+        demandedSlots.add(S);
+        const kk = originOf(p, ins.operands[0]!);
+        const r = originOf(p, ins.operands[1]!);
+        if (kk >= 0 && r >= 0) known += setSize(rootArgs[kk]!) * setSize(rootArgs[r]!) * S.length;
         continue;
       }
       if (ins.operation !== "read") continue;
@@ -2871,10 +2951,10 @@ function execute(
   const evaluator = programEvaluator(ProgramWork.expressionMeter(meter), limits.occurrences, limits.resultNodes);
   // A run without a correction keeps the 3.40 session and its Sequence; a run with one takes the
   // 3.45 stepper and seals one shared run. Both share the stepper, preflight and counts.
-  const session = corrections === 0
+  const session = corrections === 0 && discoveries === 0
     ? beginSequence(programKey, at0, tableColumns, demandedReads, widths, answering, known, dm, label, sequenceLimits, checkedColumns)
     : null;
-  const mixed = corrections === 0
+  const mixed = corrections === 0 && discoveries === 0
     ? null
     : beginProgramShared(programKey, at0, tableColumns, demandedReads, widths, answering, known, dm, label, sequenceLimits, checkedColumns,
       evaluator.rules(ruleLimits));
@@ -2951,8 +3031,30 @@ function execute(
         }
         ProgramWork.execute(meter);
         runs[k] = Object.freeze({
-          value: strictValue(read), read, correction: null, step: t, operation: null, values: null, summary: null,
+          value: strictValue(read), read, correction: null, discovery: null, step: t, operation: null, values: null, summary: null,
           child: -1, arguments: null, ports: null, executed: 0,
+        });
+        continue;
+      }
+      if (ins.operation === "discover") {
+        // docs/alg2/3-62-echoes.md: both operand sizes first, then one step of the shared run over
+        // the effective S of this instance.
+        const seeds = valueOf(ins.operands[0]!);
+        const roles = valueOf(ins.operands[1]!);
+        chargeRows(setSize(seeds) + setSize(roles));
+        ProgramWork.steps(meter, 1);
+        const known = originOf(p, ins.operands[0]!) >= 0 && originOf(p, ins.operands[1]!) >= 0;
+        const stepped = mixed!.discover(seeds, roles, p.slots[ins.discover!.S]!.columns, known);
+        if (!stepped.ok) return { reason: stepped.reason, site: at("instructions", k) };
+        if (stepped.value === null) throw new Error("a program discovery must produce a result");
+        const t = steps.length;
+        steps.push(Object.freeze([id, k] as const));
+        stepKeys.push(-1);
+        const discovery = stepped.value;
+        ProgramWork.execute(meter);
+        runs[k] = Object.freeze({
+          value: discovery.value, read: null, correction: null, discovery, step: t, operation: null, values: null, summary: null, child: -1,
+          arguments: null, ports: null, executed: 0,
         });
         continue;
       }
@@ -2989,7 +3091,7 @@ function execute(
         const fields = inspectStanding(correctionStanding(correction));
         ProgramWork.execute(meter);
         runs[k] = Object.freeze({
-          value: null, read: null, correction, step: t, operation: null, values: null, summary: null, child: -1, arguments: null,
+          value: null, read: null, correction, discovery: null, step: t, operation: null, values: null, summary: null, child: -1, arguments: null,
           ports: Object.freeze([fields.survivors, fields.causes, fields.decisions]), executed: start - evaluator.remaining,
         });
         continue;
@@ -3025,7 +3127,7 @@ function execute(
         const results = instances[child]!.results;
         ProgramWork.execute(meter);
         runs[k] = Object.freeze({
-          value: null, read: null, correction: null, step: null, operation: null, values: null, summary: null,
+          value: null, read: null, correction: null, discovery: null, step: null, operation: null, values: null, summary: null,
           child, arguments: Object.freeze(bound), ports: Object.freeze(results.map((x) => x.value)), executed: spent,
         });
         continue;
@@ -3037,7 +3139,7 @@ function execute(
         const used = start - evaluator.remaining;
         ProgramWork.execute(meter);
         runs[k] = Object.freeze({
-          value: ran.run.result, read: null, correction: null, step: null, operation: null, values: ran.run, summary: null, child: -1, arguments: null, ports: null,
+          value: ran.run.result, read: null, correction: null, discovery: null, step: null, operation: null, values: ran.run, summary: null, child: -1, arguments: null, ports: null,
           executed: used,
         });
         continue;
@@ -3057,7 +3159,7 @@ function execute(
         ProgramWork.resultNodes(meter, ran.run.resultNodes);
         ProgramWork.execute(meter);
         runs[k] = Object.freeze({
-          value: ran.run.result, read: null, correction: null, step: null, operation: null, values: null, summary: ran.run, child: -1, arguments: null, ports: null,
+          value: ran.run.result, read: null, correction: null, discovery: null, step: null, operation: null, values: null, summary: ran.run, child: -1, arguments: null, ports: null,
           executed: used,
         });
         continue;
@@ -3072,7 +3174,7 @@ function execute(
       if (ins.operation === "expand" || ins.operation === "join" || ins.operation === "attach") ProgramWork.resultNodes(meter, ran.run.resultNodes);
       ProgramWork.execute(meter);
       runs[k] = Object.freeze({
-        value: ran.run.result, read: null, correction: null, step: null, operation: ran.run, values: null, summary: null, child: -1, arguments: null, ports: null,
+        value: ran.run.result, read: null, correction: null, discovery: null, step: null, operation: ran.run, values: null, summary: null, child: -1, arguments: null, ports: null,
         executed: used,
       });
     }
@@ -3111,7 +3213,9 @@ function execute(
   for (const u of entryUses) uses += u.length;
   if (shared !== null) {
     uses = 0;
-    for (let t = 0; t < steps.length; t += 1) for (const kind of ["read", "incoming", "endpoint", "source"] as const) uses += sharedDemands(shared, t, kind);
+    for (let t = 0; t < steps.length; t += 1) {
+      for (const kind of ["read", "incoming", "endpoint", "source", "discovery"] as const) uses += sharedDemands(shared, t, kind);
+    }
     ProgramWork.entryLinks(meter, sharedEntries(shared) + uses);
   } else {
     ProgramWork.entryLinks(meter, entryColumns.length + uses);
@@ -3301,6 +3405,8 @@ export interface InstructionFields {
    * types. Its operands are D then roles; its parameters are the value parameters the rule reads. Otherwise null.
    */
   readonly correct: CorrectFieldsView | null;
+  /** A discover instruction (docs/alg2/3-62-echoes.md): the local slot ordinal and name of S and the mode. Its operands are K then roles. Otherwise null. */
+  readonly discover: { readonly slot: number; readonly name: string; readonly mode: "whole" } | null;
 }
 
 export interface CorrectFieldsView {
@@ -3330,6 +3436,7 @@ export function programInstruction(plan: Plan, instruction: number): Instruction
     reducers: ins.reducers === null ? null : ins.reducers.slice(),
     reducerTags: ins.reducerTags === null ? null : ins.reducerTags.slice(),
     reducerDirections: ins.checkedSummary === null ? null : ins.checkedSummary.reducerDirections(),
+    discover: ins.discover === null ? null : { slot: ins.discover.S, name: s.slots[ins.discover.S]!.name, mode: ins.discover.mode },
     correct: ins.correct === null ? null : {
       rule: ins.correct.rule,
       slots: { S: ins.correct.S, H: ins.correct.H, P: ins.correct.P },
@@ -3530,6 +3637,42 @@ export function runCorrection(run: Run, instance: number, instruction: number): 
   };
 }
 
+export type DiscoveryRunFields = {
+  readonly executed: true;
+  /** Its zero-based step of the shared run: follow it with the sharedDiscovery accessors of ../shared.ts. */
+  readonly step: number;
+  /** The local slot ordinal of S, its name and its effective global columns in slot order. */
+  readonly slot: number;
+  readonly name: string;
+  readonly columns: number[];
+  readonly mode: "whole";
+  /** The seed and role inputs this instance gave it, the reached Set({ref Ref}) and the Set(Pointer) result. */
+  readonly seeds: Value;
+  readonly roles: Value;
+  readonly reached: Value;
+  readonly value: Value;
+  readonly visits: number;
+  readonly demands: number;
+};
+
+/**
+ * One discover instruction of an instance (docs/alg2/3-62-echoes.md): skipped, or its step, slot,
+ * inputs, reached Set and result. A different instruction throws RangeError.
+ */
+export function runDiscovery(run: Run, instance: number, instruction: number): { readonly executed: false } | DiscoveryRunFields {
+  const inst = instanceOf(openRun(run), instance);
+  const k = position(instruction, inst.instructions.length, "an instruction");
+  const d = inst.state.instructions[k]!.discover;
+  if (d === null) throw new RangeError("the instruction is not a discovery");
+  const x = inst.instructions[k];
+  if (x === null || x === undefined) return { executed: false };
+  const y = x.discovery!;
+  return {
+    executed: true, step: x.step!, slot: d.S, name: inst.state.slots[d.S]!.name, columns: inst.slots[d.S]!.columns.slice(), mode: d.mode,
+    seeds: y.seeds, roles: y.roles, reached: y.reached, value: y.value, visits: y.visits.length, demands: y.discovery.length,
+  };
+}
+
 /** One call instruction of an instance: skipped, or its child, bound arguments and selected results. */
 export function runCall(run: Run, instance: number, instruction: number): { readonly executed: false } | CallRunFields {
   const inst = instanceOf(openRun(run), instance);
@@ -3670,11 +3813,12 @@ export function runShared(run: Run): SharedRun {
   return r.shared;
 }
 
-/** The kind of a zero-based step: a strict read or a correction. */
-export function runStepKind(run: Run, step: number): "read" | "correct" {
+/** The kind of a zero-based step: a strict read, a correction or a discovery (docs/alg2/3-62-echoes.md). */
+export function runStepKind(run: Run, step: number): "read" | "correct" | "discover" {
   const r = openRun(run);
   const [instance, instruction] = r.steps[position(step, r.steps.length, "a step")]!;
-  return r.instances[instance]!.state.instructions[instruction]!.operation === "correct" ? "correct" : "read";
+  const op = r.instances[instance]!.state.instructions[instruction]!.operation;
+  return op === "correct" || op === "discover" ? op : "read";
 }
 
 /** The local slot ordinals of a correction step: S, H and P. A read step throws TypeError (use runStepSlot). */
@@ -3682,7 +3826,7 @@ export function runStepSlots(run: Run, step: number): { readonly S: number; read
   const r = openRun(run);
   const [instance, instruction] = r.steps[position(step, r.steps.length, "a step")]!;
   const c = r.instances[instance]!.state.instructions[instruction]!.correct;
-  if (c === null) throw new TypeError("a read step has one slot: use runStepSlot");
+  if (c === null) throw new TypeError("a read or discovery step has one slot: use runStepSlot or runDiscovery");
   return { S: c.S, H: c.H, P: c.P };
 }
 
@@ -3702,8 +3846,8 @@ export interface DemandSlotFields {
  */
 export function runDemandSlot(run: Run, step: number, kind: SharedKind, demand: number): DemandSlotFields {
   const r = openRun(run);
-  if (typeof kind !== "string" || !(["read", "incoming", "endpoint", "source"] as const).includes(kind)) {
-    throw new TypeError("the kind is read, incoming, endpoint or source");
+  if (typeof kind !== "string" || !(["read", "incoming", "endpoint", "source", "discovery"] as const).includes(kind)) {
+    throw new TypeError("the kind is read, incoming, endpoint, source or discovery");
   }
   const [instance, instruction] = r.steps[position(step, r.steps.length, "a step")]!;
   const inst = r.instances[instance]!;
@@ -3712,6 +3856,13 @@ export function runDemandSlot(run: Run, step: number, kind: SharedKind, demand: 
     const column = inst.slots[slot]!.columns[at]!;
     return { slot, position: at, column, name: r.names[column]! };
   };
+  if (ins.discover !== null) {
+    // docs/alg2/3-62-echoes.md: demand (visit × r + role) × |S| + j sits at position j of S.
+    if (kind !== "discovery") throw new RangeError("a discovery step has only discovery demands");
+    const x = inst.instructions[instruction]!.discovery!;
+    return fields(ins.discover.S, position(demand, x.discovery.length, "a demand") % x.S.length);
+  }
+  if (kind === "discovery") throw new RangeError("only a discovery step has discovery demands");
   if (ins.correct === null) {
     if (kind !== "read") throw new RangeError("a read step has only read demands");
     const width = inst.slots[ins.slot!]!.columns.length;
@@ -3847,9 +3998,11 @@ export function runSlot(run: Run, instance: number, slot: number): SlotFields {
 /** A correction step has three slots and kinds of demand: the single-slot accessors refuse it. */
 function readStep(r: RunState, step: unknown): readonly [number, number] {
   const at = r.steps[position(step, r.steps.length, "a step")]!;
-  if (r.instances[at[0]]!.state.instructions[at[1]]!.correct !== null) {
+  const ins = r.instances[at[0]]!.state.instructions[at[1]]!;
+  if (ins.correct !== null) {
     throw new TypeError("a correction step has slots S, H and P and kinds of demand: use runStepSlots and runDemandSlot");
   }
+  if (ins.discover !== null) throw new TypeError("a discovery step has discovery demands: use runDiscovery and runDemandSlot");
   return at;
 }
 
@@ -4011,6 +4164,7 @@ function copyDecision(d: Decision): Decision {
     case "argument": return { kind: d.kind, path: d.path.slice(), ordinal: d.ordinal };
     case "key": return { kind: d.kind, path: d.path.slice(), ordinal: d.ordinal, slot: d.slot, columns: d.columns.slice() };
     case "correction": return { kind: d.kind, path: d.path.slice(), ordinal: d.ordinal, slots: d.slots.map((b) => ({ slot: b.slot, columns: b.columns.slice() })) };
+    case "discovery": return { kind: d.kind, path: d.path.slice(), ordinal: d.ordinal, slot: d.slot, columns: d.columns.slice() };
   }
 }
 

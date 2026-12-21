@@ -968,8 +968,11 @@ class Stepper {
   }
 }
 
-/** The kind of one logical use: an ordinary read, or an incoming, endpoint or source demand of a correction. */
-export type UseKind = "read" | "incoming" | "endpoint" | "source";
+/**
+ * The kind of one logical use: an ordinary read, an incoming, endpoint or source demand of a
+ * correction, or an incoming demand of a discovery (docs/alg2/3-62-echoes.md).
+ */
+export type UseKind = "read" | "incoming" | "endpoint" | "source" | "discovery";
 
 /** One part of a correction batch: its keys in key order, then its slot in slot order (3.45). */
 export interface BatchPart {
@@ -2100,6 +2103,63 @@ export function traverseEndpoints(
       sources: Object.freeze({ positions: Object.freeze(sourcePositions), reads: Object.freeze(sources), uses: Int32Array.from(decidedSources) }),
     }),
   };
+}
+
+/** One discovery of a program run (docs/alg2/3-62-echoes.md): its checked operands and slot S of table positions. */
+export interface DiscoveryPlan {
+  readonly seeds: Value;
+  readonly roles: Value;
+  readonly r: number;
+  readonly S: readonly number[];
+  /** The traversal meter of this discovery. */
+  readonly dw: DiscoverWork;
+}
+
+/**
+ * Whole discovery as one step of a run of reads, discoveries and corrections
+ * (docs/alg2/3-62-echoes.md, "One program instruction" 3–5). The seeds are queued in typed order,
+ * marked on entry; their uses are the caller's, reserved before this call. With zero roles nothing
+ * is visited. At each reached t, in visit order, one batch of incoming questions in role order then
+ * S order, numbered from visit × r × |S|; each newly encountered citing Ref reserves r × |S| logical
+ * uses before it is queued. Each individually valid response in demand order and each of its rows
+ * in typed order can reach its citing Ref; a failed component adds nothing and never stops other
+ * branches. At the end of a batch a known identity conflict wins; otherwise the walk completes and
+ * then any failed request or inventory disagreement refuses incomplete. The implied-row check is
+ * the caller's.
+ */
+export function traverseDiscovery(
+  plan: DiscoveryPlan, acq: Acquirer,
+): { readonly outcome: "passed"; readonly found: readonly Uint8Array[]; readonly visits: readonly DiscoveryVisit[] } | { readonly outcome: Failure } {
+  const { r, S, dw } = plan;
+  const xs = acq.x;
+  const comparison = xs.comparison;
+  const vw = ResponseWork.valueMeter(xs.rw);
+  const perVisit = r * S.length;
+  const visits: DiscoveryVisit[] = [];
+  const frontier = new Frontier(r === 0 ? [] : seedRefs(plan.seeds, vw), () => {
+    acq.target(perVisit);
+    DiscoverWork.reserve(dw, perVisit);
+  }, dw);
+  let failed = false;
+  for (let t = frontier.next(); t !== null; t = frontier.next()) {
+    DiscoverWork.visit(dw);
+    const binding = bindKeys("incoming", incomingRefKeys(plan.roles, t, vw), vw);
+    if (binding === null) throw new Error("incoming keys of a Ref have an exact key schema");
+    const positions = acq.ask([{ kind: "discovery", first: visits.length * perVisit, binding, keys: r, slot: S, dw }]);
+    visits.push(Object.freeze({ ref: t, positions: Object.freeze(positions) }));
+    const outcome = comparison.outcome(positions);
+    if (outcome === "identity-conflict") {
+      DiscoverWork.refuse(dw);
+      return { outcome };
+    }
+    if (positions.some(failedAt)) failed = true;
+    explore(xs, positions, frontier);
+  }
+  if (failed || comparison.disagreement) {
+    DiscoverWork.refuse(dw);
+    return { outcome: "incomplete" };
+  }
+  return { outcome: "passed", found: frontier.found, visits: Object.freeze(visits) };
 }
 
 /** Whether one strict position failed individually: its coverage or its response. */

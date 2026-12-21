@@ -10,8 +10,10 @@
 // reaches no route, checks no signature or evidence and hashes nothing.
 
 import { ExecutionLimit, Unimplemented } from "../restricted.ts";
+import { DiscoverWork } from "./discover-work.ts";
+import { ImpliedWork } from "./implied.ts";
 import {
-  buildUnion, calculationCorrelatePointer as calculationCorrelatePointer0, calculationCorrelateRow as calculationCorrelateRow0,
+  buildPointerUnion, buildUnion, citingRefs, reachedRefs, type BuiltPointers, calculationCorrelatePointer as calculationCorrelatePointer0, calculationCorrelateRow as calculationCorrelateRow0,
   calculationCorrelateSite, calculationEvaluator, calculationExistsRow as calculationExistsRow0, calculationExistsSite, encodeValuePair, endpointUnion, ExpressionWork, incomingRefKeys, makeValue, pairOctets, pointersKeys,
   projectCalculationRead, projectCalculationSource, reachedNodes, ruleEndpointMask, ruleNeeds, ruleSite, RuleWork, sameCanonical, seedRefs,
   setElement, setSize, sourceUnion, ValueWork,
@@ -145,12 +147,14 @@ function counters() {
     projections: 0, elements: 0, signerComparisons: 0, pairNodes: 0, endpointLinks: 0,
     sourcePairs: 0, sourceReads: 0, sourceReuses: 0, sourceReserved: 0, sourceUses: 0, sourceRows: 0, sourceUnions: 0, sourceNodes: 0,
     pointerRuns: 0, pointerHits: 0, sourceLinks: 0,
+    discoveries: 0, discoveryVisits: 0, discoveryReserved: 0, discoveryUses: 0, discoveryRows: 0, discoveryLinks: 0,
   };
 }
 type Counters = ReturnType<typeof counters>;
 let countsOf: (meter: unknown) => Counters;
 let metersOf: (meter: CalculationWork) => {
   readonly value: ValueWork; readonly expression: ExpressionWork; readonly strict: StrictWork; readonly rule: RuleWork; readonly standing: StandingWork;
+  readonly discover: DiscoverWork;
 };
 
 /**
@@ -165,13 +169,16 @@ export class CalculationWork {
   readonly #strict = new StrictWork();
   readonly #rule = new RuleWork(this.#expression);
   readonly #standing = new StandingWork(this.#value);
+  readonly #discover = new DiscoverWork(new ImpliedWork());
 
   static {
     countsOf = (meter) => {
       if (typeof meter !== "object" || meter === null || !(#counts in meter)) throw new TypeError("the meter must be a CalculationWork");
       return (meter as CalculationWork).#counts;
     };
-    metersOf = (meter) => ({ value: meter.#value, expression: meter.#expression, strict: meter.#strict, rule: meter.#rule, standing: meter.#standing });
+    metersOf = (meter) => ({
+      value: meter.#value, expression: meter.#expression, strict: meter.#strict, rule: meter.#rule, standing: meter.#standing, discover: meter.#discover,
+    });
   }
 
   /** Typed work outside the expressions: response types, key sizing and encoding, result comparisons. */
@@ -185,6 +192,19 @@ export class CalculationWork {
   get rule() { return this.#rule; }
   /** The standing step of every correction: lookups, pairs, admissions, judgments, refusals and outputs. */
   get standing() { return this.#standing; }
+  /** The queue, result union and reached Set of every discovery (docs/alg2/3-62-echoes.md). */
+  get discover() { return this.#discover; }
+  /**
+   * Discoveries (docs/alg2/3-62-echoes.md): steps reserved, visits made, uses reserved (the seeds at
+   * the instruction, then |roles| × |S| per newly reached Ref), incoming uses looked up, rows
+   * received and links retained. Their lookups, key octets and seeds also reach the shared counts.
+   */
+  get discoveries() { return this.#counts.discoveries; }
+  get discoveryVisits() { return this.#counts.discoveryVisits; }
+  get discoveryReserved() { return this.#counts.discoveryReserved; }
+  get discoveryUses() { return this.#counts.discoveryUses; }
+  get discoveryRows() { return this.#counts.discoveryRows; }
+  get discoveryLinks() { return this.#counts.discoveryLinks; }
   /** Calculations begun after the handles passed; descriptions sealed; negative answers; Unimplemented stops. */
   get calculations() { return this.#counts.calculations; }
   get described() { return this.#counts.described; }
@@ -293,7 +313,7 @@ export class CalculationWork {
   toJSON() {
     return {
       ...this.#counts, value: this.#value.toJSON(), expression: this.#expression.toJSON(), strict: this.#strict.toJSON(),
-      rule: this.#rule.toJSON(), standing: this.#standing.toJSON(),
+      rule: this.#rule.toJSON(), standing: this.#standing.toJSON(), discover: this.#discover.toJSON(),
     };
   }
 }
@@ -308,7 +328,30 @@ type Ran =
   | { readonly kind: "where" | "project" | "match" | "expand" | "join" | "attach" | "union" | "walk"; readonly value: Value; readonly run: OperationRun }
   | { readonly kind: "summarize"; readonly value: Value; readonly run: SummaryRun }
   | { readonly kind: "call"; readonly child: number; readonly arguments: readonly Value[]; readonly ports: readonly Value[] }
-  | { readonly kind: "correct"; readonly correction: number; readonly ports: readonly Value[] };
+  | { readonly kind: "correct"; readonly correction: number; readonly ports: readonly Value[] }
+  | { readonly kind: "discover"; readonly value: Value; readonly discovery: number };
+
+/**
+ * One executed discovery (docs/alg2/3-62-echoes.md). Local demand (visit × r + role) × |S| + j is
+ * use first + demand. The reached Refs are in visit order, seeds first in typed order.
+ */
+interface DiscoveryRun {
+  readonly instance: number;
+  readonly instruction: number;
+  readonly operands: readonly CheckedLink[];
+  readonly S: number;
+  readonly components: readonly number[];
+  readonly seeds: Value;
+  readonly roles: Value;
+  readonly roleCount: number;
+  readonly order: readonly Uint8Array[];
+  readonly seedCount: number;
+  readonly visits: number;
+  readonly first: number;
+  readonly reached: Value;
+  readonly union: BuiltPointers;
+  readonly misses: readonly number[];
+}
 
 /** One judged pair of a correction, in encounter order. */
 interface PairRun {
@@ -451,6 +494,7 @@ interface CalculationState {
   readonly instances: readonly InstanceRun[];
   readonly reads: readonly ReadRun[];
   readonly corrections: readonly CorrectionRun[];
+  readonly discoveries: readonly DiscoveryRun[];
   /** Per logical use, in execution order: 0 for an ordinary read, 1 for an incoming use of a
    * correction, 2 for an endpoint use, 3 for a source use; its read or correction; its key, visit,
    * endpoint read or source read; its role row (0 otherwise). */
@@ -503,6 +547,18 @@ function no(): never {
 
 /** A fixed-width index key of a 32-octet Ref: one UTF-16 unit per octet. */
 const refKey = (ref: Uint8Array): string => Buffer.from(ref.buffer, ref.byteOffset, ref.length).toString("latin1");
+
+/** The rows of discover: Set(Pointer) of 04 §2. */
+const DISCOVERY_T: ValueType = {
+  kind: "set",
+  of: {
+    kind: "record",
+    fields: [
+      ["ref", { kind: "ref" }], ["position", { kind: "number" }], ["role", { kind: "text" }],
+      ["target", { kind: "target" }], ["context", { kind: "option", of: { kind: "text" } }],
+    ],
+  },
+};
 
 const INDEX_CODES: Readonly<Record<IndexName, number>> = Object.freeze({
   all: 0, author: 1, body: 2, incoming: 3, location: 4, pointers: 5, proof: 6,
@@ -606,6 +662,7 @@ function calculate(
   let keyOctets = 0;
   const readRuns: ReadRun[] = [];
   const correctionRuns: CorrectionRun[] = [];
+  const discoveryRuns: DiscoveryRun[] = [];
   const useKind: number[] = [];
   const useRead: number[] = [];
   const useKey: number[] = [];
@@ -998,6 +1055,113 @@ function calculate(
     return ports;
   };
 
+  /**
+   * One demanded discovery (docs/alg2/3-62-echoes.md, "After transport"): both operand sizes, one
+   * step, the width of S and every seed's uses, reserved at the instruction. Then the queue of the
+   * execution from the received rows alone: at each reached Ref, for every role in typed order and
+   * every component of S in slot order, one charged lookup of the incoming key {role, target =
+   * Ref(t)}; the first absent entry is a negative. Then every row of every response in demand order
+   * offers its citing Ref; a new one reserves |roles| × |S| uses before it is queued. Nothing indexes
+   * into a body, checks a signature or calls a store.
+   */
+  const discover = (x: number, k: number, d: number, K: Value, roles: Value): Value => {
+    const inst = state.instances[x]!;
+    const ins = bodies[inst.body]!.state.instructions[k]!;
+    const local = ins.discover!.S;
+    const s = setSize(K);
+    const rc = setSize(roles);
+    chargeRows(s + rc);
+    c.discoveries++;
+    if (reads + 1 > limits.reads) throw new ExecutionLimit(`a calculation exceeds ${limits.reads} reads, discoveries and corrections`);
+    reads += 1;
+    const S = inst.slots[local]!.list.components;
+    const width = S.length;
+    c.widths += width;
+    if (width > limits.widths - widths) throw new ExecutionLimit(`a calculation exceeds ${limits.widths} slot positions`);
+    widths += width;
+    const perRef = rc * width;
+    const reserve = (refs: number): void => {
+      c.reserved += refs * perRef;
+      c.discoveryReserved += refs * perRef;
+      if (refs * perRef > limits.uses - reserved) throw new ExecutionLimit(`a calculation exceeds ${limits.uses} uses`);
+      reserved += refs * perRef;
+    };
+    if (reachedNodes(s) > limits.reached) throw new ExecutionLimit(`a reached set exceeds ${limits.reached} expanded nodes`);
+    reserve(s);
+    const order = seedRefs(K, vm);
+    c.seeds += s;
+    const marked = new Set<string>();
+    for (const t of order) marked.add(refKey(t));
+    const first = useKind.length;
+    const responses: Value[] = [];
+    let visits = 0;
+    for (let v = 0; rc > 0 && v < order.length; v += 1) {
+      const t = order[v]!;
+      visits += 1;
+      c.discoveryVisits++;
+      const keys = incomingRefKeys(roles, t, vm);
+      const base = responses.length;
+      for (let i = 0; i < rc; i += 1) {
+        const key = setElement(keys, i);
+        c.keys++;
+        const size = pairOctets(key, limits.keyOctets - keyOctets);
+        let bytes: Uint8Array | null = null;
+        for (let j = 0; j < width; j += 1) {
+          c.keyOctets += size;
+          if (size > limits.keyOctets - keyOctets) throw new ExecutionLimit(`a calculation exceeds ${limits.keyOctets} key octets`);
+          keyOctets += size;
+          if (bytes === null) {
+            bytes = encodeValuePair(key, vm).bytes;
+            c.encodedOctets += bytes.length;
+          }
+          const e = lookup(S[j]!, "incoming", bytes);
+          if (e < 0) {
+            c.misses++;
+            no();
+          }
+          if (entryCount[e] === 0) c.hits++;
+          else c.reuses++;
+          entryCount[e] = entryCount[e]! + 1;
+          c.discoveryUses++;
+          useKind.push(4);
+          useRead.push(d);
+          useKey.push(v);
+          useRole.push(i);
+          useMember.push(j);
+          useEntry.push(e);
+          responses.push(entryRows[e]!);
+        }
+      }
+      // Each response of the visit in demand order, each row in typed order: a new citing Ref is
+      // reserved, then queued.
+      for (let p = base; p < responses.length; p += 1) {
+        const refs = citingRefs(responses[p]!, vm);
+        c.discoveryRows += refs.length;
+        for (const ref of refs) {
+          const key = refKey(ref);
+          if (marked.has(key)) continue;
+          if (reachedNodes(order.length + 1) > limits.reached) throw new ExecutionLimit(`a reached set exceeds ${limits.reached} expanded nodes`);
+          reserve(1);
+          marked.add(key);
+          order.push(ref);
+          c.reachedRefs++;
+        }
+      }
+    }
+    const empty = makeValue(DISCOVERY_T, [], vm);
+    if (!empty.ok) throw new Error("Set(Pointer) is a legal type");
+    const union = buildPointerUnion(empty.value, responses, vm, meters.discover);
+    const reached = reachedRefs(K, order.slice(s), vm, meters.discover);
+    const misses: number[] = [];
+    for (let p = 0; p < responses.length; p += 1) if (union.sizes[p] === 0) misses.push(p);
+    c.discoveryLinks += order.length + 2 * union.demands.length + union.starts.length + misses.length + responses.length;
+    discoveryRuns.push(Object.freeze({
+      instance: x, instruction: k, operands: ins.operands, S: local, components: S, seeds: K, roles, roleCount: rc,
+      order: Object.freeze(order), seedCount: s, visits, first, reached, union, misses: Object.freeze(misses),
+    }));
+    return union.value;
+  };
+
   const run = (x: number, values: readonly (Value | undefined)[]): void => {
     const inst = state.instances[x]!;
     const st = bodies[inst.body]!.state;
@@ -1121,6 +1285,12 @@ function calculate(
           ran[k] = Object.freeze({ kind: "values", value: r.run.result, run: r.run });
           break;
         }
+        case "discover": {
+          const discovery = discoveryRuns.length;
+          const value = discover(x, k, discovery, valueOf(ins.operands[0]!), valueOf(ins.operands[1]!));
+          ran[k] = Object.freeze({ kind: "discover", value, discovery });
+          break;
+        }
         case "correct": {
           const correction = correctionRuns.length;
           const relations: Value[] = [];
@@ -1202,7 +1372,7 @@ function calculate(
   const fill = entryStarts.slice(0, n);
   const entryUses = new Int32Array(useEntry.length);
   for (let u = 0; u < useEntry.length; u += 1) entryUses[fill[useEntry[u]!]!++] = u;
-  let links = 6 * useEntry.length + entryUses.length + readRuns.length + correctionRuns.length;
+  let links = 6 * useEntry.length + entryUses.length + readRuns.length + correctionRuns.length + discoveryRuns.length;
   for (const r of runs) links += r!.runs.length + r!.results.length;
   c.links += links;
 
@@ -1211,6 +1381,7 @@ function calculate(
     instances: Object.freeze(runs as InstanceRun[]),
     reads: Object.freeze(readRuns),
     corrections: Object.freeze(correctionRuns),
+    discoveries: Object.freeze(discoveryRuns),
     useKind: Uint8Array.from(useKind),
     useRead: Int32Array.from(useRead),
     useKey: Int32Array.from(useKey),
@@ -1259,7 +1430,8 @@ export type CalculationInstructionFields =
   | { readonly executed: true; readonly operation: "where" | "project" | "match" | "expand" | "join" | "attach" | "union" | "walk"; readonly value: Value; readonly run: OperationRun }
   | { readonly executed: true; readonly operation: "summarize"; readonly value: Value; readonly run: SummaryRun }
   | { readonly executed: true; readonly operation: "call"; readonly child: number; readonly arguments: Value[]; readonly ports: Value[] }
-  | { readonly executed: true; readonly operation: "correct"; readonly correction: number; readonly ports: Value[] };
+  | { readonly executed: true; readonly operation: "correct"; readonly correction: number; readonly ports: Value[] }
+  | { readonly executed: true; readonly operation: "discover"; readonly value: Value; readonly discovery: number };
 
 /**
  * Instruction k of instance x: not executed (an idle site), or its typed result with the landed
@@ -1275,6 +1447,7 @@ export function calculationInstruction(x: BasisCalculation, instance: number, k:
     case "read": return { executed: true, operation: "read", value: r.value, read: r.read };
     case "call": return { executed: true, operation: "call", child: r.child, arguments: r.arguments.slice(), ports: r.ports.slice() };
     case "correct": return { executed: true, operation: "correct", correction: r.correction, ports: r.ports.slice() };
+    case "discover": return { executed: true, operation: "discover", value: r.value, discovery: r.discovery };
     case "values": return { executed: true, operation: "values", value: r.value, run: r.run };
     case "summarize": return { executed: true, operation: "summarize", value: r.value, run: r.run };
     default: return { executed: true, operation: r.kind, value: r.value, run: r.run };
@@ -1391,7 +1564,9 @@ export interface CalculationUseFields {
 export function calculationUse(x: BasisCalculation, u: number): CalculationUseFields {
   const s = stateOf(x);
   const at = position(u, s.useEntry.length);
-  if (s.useKind[at] !== 0) throw new TypeError("a use of a correction: use calculationIncomingUse, calculationEndpointUse or calculationSourceUse");
+  if (s.useKind[at] !== 0) {
+    throw new TypeError("a use of a correction or discovery: use calculationIncomingUse, calculationEndpointUse, calculationSourceUse or calculationDiscoveryUse");
+  }
   const read = s.reads[s.useRead[at]!]!;
   const key = s.useKey[at]!;
   const member = s.useMember[at]!;
@@ -1447,9 +1622,12 @@ export function calculationQuestion(x: BasisCalculation, e: number): Calculation
 // ---------------------------------------------------------------------------------------------
 // Inspection of corrections (docs/alg2/4-13-incoming.md, "Links and work")
 
-const USE_KINDS = Object.freeze(["read", "incoming", "endpoint", "source"] as const);
-/** Whether use u belongs to an ordinary read, to a correction visit, or to an endpoint or source read of a correction. */
-export function calculationUseKind(x: BasisCalculation, u: number): "read" | "incoming" | "endpoint" | "source" {
+const USE_KINDS = Object.freeze(["read", "incoming", "endpoint", "source", "discovery"] as const);
+/**
+ * Whether use u belongs to an ordinary read, to a correction visit, to an endpoint or source read of
+ * a correction, or to a discovery (docs/alg2/3-62-echoes.md).
+ */
+export function calculationUseKind(x: BasisCalculation, u: number): "read" | "incoming" | "endpoint" | "source" | "discovery" {
   const s = stateOf(x);
   return USE_KINDS[s.useKind[position(u, s.useEntry.length)]!]!;
 }
@@ -2024,4 +2202,96 @@ export function calculationSourceContributor(x: BasisCalculation, u: number, row
   const read = s.useKey[at]!;
   const rows = s.corrections[correction]!.sourceReads[read]!.unionRows[s.useMember[at]!]!;
   return { correction, read, unionRow: rows[position(row, rows.length)]! };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Discoveries (docs/alg2/3-62-echoes.md). Discovery d's uses are first .. first + demands, local
+// demand (visit × r + role) × |S| + j at use first + demand. Direct lookups; fresh copies.
+
+/** The discoveries executed, in execution order. */
+export function calculationDiscoveries(x: BasisCalculation): number { return stateOf(x).discoveries.length; }
+
+export interface CalculationDiscoveryFields {
+  readonly instance: number;
+  readonly instruction: number;
+  /** K then roles. */
+  readonly operands: CheckedLink[];
+  /** The local slot S and its projected components in slot order. */
+  readonly slot: number;
+  readonly components: number[];
+  readonly seeds: Value;
+  readonly roles: Value;
+  /** Set({ref Ref}) of every Ref reached on the received rows, seeds included. */
+  readonly reached: Value;
+  /** The Set(Pointer) result. */
+  readonly value: Value;
+  readonly visits: number;
+  readonly roleCount: number;
+  /** Its uses are first .. first + demands. */
+  readonly first: number;
+  readonly demands: number;
+  readonly rows: number;
+  readonly contributions: number;
+}
+
+function discoveryOf(x: BasisCalculation, d: number): DiscoveryRun {
+  const s = stateOf(x);
+  return s.discoveries[position(d, s.discoveries.length)]!;
+}
+
+export function calculationDiscovery(x: BasisCalculation, d: number): CalculationDiscoveryFields {
+  const k = discoveryOf(x, d);
+  return {
+    instance: k.instance, instruction: k.instruction, operands: k.operands.slice(), slot: k.S, components: k.components.slice(), seeds: k.seeds,
+    roles: k.roles, reached: k.reached, value: k.union.value, visits: k.visits, roleCount: k.roleCount, first: k.first,
+    demands: k.union.sizes.length, rows: k.union.starts.length - 1, contributions: k.union.demands.length,
+  };
+}
+
+/** A fresh copy of the Ref of visit v, in visit order (seeds first, in typed order). */
+export function calculationDiscoveryVisit(x: BasisCalculation, d: number, v: number): Uint8Array {
+  const k = discoveryOf(x, d);
+  return new Uint8Array(k.order[position(v, k.visits)]!);
+}
+
+export interface CalculationDiscoveryUseFields {
+  readonly discovery: number;
+  readonly instance: number;
+  readonly instruction: number;
+  readonly slot: number;
+  /** Its local demand, visit, role row, slot position and projected component. */
+  readonly demand: number;
+  readonly visit: number;
+  readonly role: number;
+  readonly member: number;
+  readonly component: number;
+  /** The table position answering it and the size of that response. */
+  readonly entry: number;
+  readonly rows: number;
+}
+export function calculationDiscoveryUse(x: BasisCalculation, u: number): CalculationDiscoveryUseFields {
+  const s = stateOf(x);
+  const at = position(u, s.useEntry.length);
+  if (s.useKind[at] !== 4) throw new TypeError("not a discovery use: use calculationUseKind first");
+  const k = s.discoveries[s.useRead[at]!]!;
+  const member = s.useMember[at]!;
+  return {
+    discovery: s.useRead[at]!, instance: k.instance, instruction: k.instruction, slot: k.S, demand: at - k.first, visit: s.useKey[at]!,
+    role: s.useRole[at]!, member, component: k.components[member]!, entry: s.useEntry[at]!, rows: k.union.sizes[at - k.first]!,
+  };
+}
+
+/** The (use, local row) contributors of result row `row` of discovery d, in use order. */
+export function calculationDiscoveryContributors(x: BasisCalculation, d: number, row: number): { readonly use: number; readonly row: number }[] {
+  const k = discoveryOf(x, d);
+  const r = position(row, k.union.starts.length - 1);
+  const out: { use: number; row: number }[] = [];
+  for (let p = k.union.starts[r]!; p < k.union.starts[r + 1]!; p += 1) out.push(Object.freeze({ use: k.first + k.union.demands[p]!, row: k.union.rows[p]! }));
+  return out;
+}
+
+/** The completed misses of discovery d: every use with an empty response, ascending. */
+export function calculationDiscoveryMisses(x: BasisCalculation, d: number): number[] {
+  const k = discoveryOf(x, d);
+  return k.misses.map((p) => k.first + p);
 }

@@ -10,12 +10,13 @@ import { bindKeys, isIndexName, type IndexName, type KeyBinding } from "../reque
 import { ExecutionLimit } from "../restricted.ts";
 import { assembleStrict, type StrictRead } from "../strict.ts";
 import {
-  hasType, isValue, MAX_NODES, RULE_LIMITS, requireBoundRule, setSize, startSharedRules, startSourceRule, type BoundRule, type Value, type ValueType,
+  buildPointerUnion, hasType, isValue, makeValue, MAX_NODES, reachedRefs, RULE_LIMITS, requireBoundRule, setSize, startSharedRules, startSourceRule,
+  type BoundRule, type Value, type ValueType,
 } from "../value.ts";
 import { arrayLength } from "./acquire.ts";
 import { CorrectWork } from "./correct-work.ts";
 import {
-  sequenceBounds, startSharedStepper, traverseEndpoints, type Acquirer, type Failure, type SharedStepper, type UseKind,
+  responseValue, sequenceBounds, startSharedStepper, traverseDiscovery, traverseEndpoints, type Acquirer, type Failure, type SharedStepper, type UseKind,
 } from "./decisions.ts";
 import { DemandsWork } from "./demands.ts";
 import { DiscoverWork } from "./discover-work.ts";
@@ -64,6 +65,16 @@ export interface SharedLimits {
 export const DEFAULT_SHARED_LIMITS: SharedLimits = Object.freeze({ sequence: DEFAULT_SEQUENCE_LIMITS, rule: RULE_LIMITS, pairNodes: MAX_NODES });
 
 const SEEDS_T: ValueType = { kind: "set", of: { kind: "record", fields: [["ref", { kind: "ref" }]] } };
+const POINTER_SET: ValueType = {
+  kind: "set",
+  of: {
+    kind: "record",
+    fields: [
+      ["ref", { kind: "ref" }], ["position", { kind: "number" }], ["role", { kind: "text" }],
+      ["target", { kind: "target" }], ["context", { kind: "option", of: { kind: "text" } }],
+    ],
+  },
+};
 const ROLES_T: ValueType = { kind: "set", of: { kind: "record", fields: [["role", { kind: "text" }]] } };
 
 type ReadPlan = {
@@ -200,6 +211,39 @@ export interface CorrectionState {
   readonly source: Uint32Array;
 }
 
+/**
+ * One passed discovery of a program run (docs/alg2/3-62-echoes.md). Local demand
+ * (visit × r + role) × |S| + j asks visit's Ref at role (typed order) of component S[j]; it is use
+ * firstUse + demand of the run. Result row u's contributors are the (demand, local row) pairs
+ * starts[u] .. starts[u + 1], in demand order.
+ */
+export interface DiscoveryState {
+  readonly kind: "discover";
+  readonly seeds: Value;
+  readonly roles: Value;
+  readonly S: readonly number[];
+  /** The component names of S in slot order. */
+  readonly names: readonly string[];
+  /** Set({ref Ref}) of every reached Ref, seeds included, in typed order. */
+  readonly reached: Value;
+  /** The visited Refs in visit order: none with zero roles. */
+  readonly visits: readonly Uint8Array[];
+  readonly roleCount: number;
+  /** The checked Set(Pointer). */
+  readonly value: Value;
+  readonly starts: Uint32Array;
+  readonly pairDemands: Uint32Array;
+  readonly pairRows: Uint32Array;
+  /** The response size at each local demand. */
+  readonly sizes: Uint32Array;
+  /** The local demands with an empty response, ascending. */
+  readonly misses: Uint32Array;
+  /** The entry at each local demand. */
+  readonly discovery: Uint32Array;
+  /** The run's use number of local demand 0. */
+  readonly firstUse: number;
+}
+
 /** One distinct (column, q) entry of a passed run. */
 export interface EntryState {
   readonly column: number;
@@ -209,7 +253,7 @@ export interface EntryState {
 /** A passed run: steps in the original order, the column names, entries and every use in order. */
 export interface SharedState {
   readonly names: readonly string[];
-  readonly steps: readonly (ReadState | CorrectionState)[];
+  readonly steps: readonly (ReadState | CorrectionState | DiscoveryState)[];
   readonly entries: readonly EntryState[];
   /** Use u was step useStep[u], kind useKind[u], local demand useDemand[u] and entry useEntry[u], in the order asked. */
   readonly useStep: Uint8Array;
@@ -221,7 +265,7 @@ export interface SharedState {
   readonly entryUses: Uint32Array;
 }
 
-export const KINDS: readonly UseKind[] = Object.freeze(["read", "incoming", "endpoint", "source"]);
+export const KINDS: readonly UseKind[] = Object.freeze(["read", "incoming", "endpoint", "source", "discovery"]);
 
 export type SharedRun =
   | { readonly ok: true; readonly state: SharedState | null }
@@ -270,7 +314,7 @@ function stepExecutor(
 ) {
   const sealer = sharedSealer(sharedKey);
   const cw = DemandsWork.correctMeter(meter);
-  const done: (ReadState | CorrectionState)[] = [];
+  const done: (ReadState | CorrectionState | DiscoveryState)[] = [];
   return {
     read({ index, keys, binding, k, slot }: ReadPlan): ProgramStep<ReadState | null> {
       const stepped = stepper.step({ mode: "strict", index, keys, binding, k, slot });
@@ -331,6 +375,63 @@ function stepExecutor(
       stepper.close();
       return { ok: true, value: state };
     },
+    /**
+     * One discovery (docs/alg2/3-62-echoes.md): its own frontier and batches over the run's
+     * comparison, question index and allowances, then implied rows over every entry so far once it
+     * added one, then the typed result and its contributor links.
+     */
+    discover(plan: { readonly seeds: Value; readonly roles: Value; readonly r: number; readonly S: readonly number[] }): ProgramStep<DiscoveryState | null> {
+      const dw = DemandsWork.discoverMeter(meter);
+      DiscoverWork.call(dw);
+      stepper.open();
+      const firstUse = stepper.log.entry.length;
+      const acquirer: Acquirer = {
+        x: stepper.traverse(dw),
+        target: (n) => stepper.reserve(n),
+        read: () => {
+          throw new Error("a discovery makes no endpoint or source read");
+        },
+        ask: (parts) => stepper.ask(parts),
+      };
+      const run = traverseDiscovery({ seeds: plan.seeds, roles: plan.roles, r: plan.r, S: plan.S, dw }, acquirer);
+      if (run.outcome !== "passed") {
+        stepper.refuse();
+        return { ok: false, reason: run.outcome };
+      }
+      if (!stepper.rows()) {
+        DiscoverWork.refuse(dw);
+        stepper.refuse();
+        return { ok: false, reason: "incomplete" };
+      }
+      if (!materialize) {
+        stepper.close();
+        return { ok: true, value: null };
+      }
+      const vw = ResponseWork.valueMeter(DemandsWork.responseMeter(meter));
+      const positions = run.visits.flatMap((v) => v.positions);
+      const responses = positions.map((p) => {
+        if (p.response === null || !p.response.ok) throw new Error("a passed discovery holds checked responses");
+        return responseValue(p.response.response).value;
+      });
+      const empty = makeValue(POINTER_SET, [], vw);
+      if (!empty.ok) throw new Error("Set(Pointer) is a legal type");
+      const built = buildPointerUnion(empty.value, responses, vw, dw);
+      const reached = reachedRefs(plan.seeds, run.found, vw, dw);
+      let missCount = 0;
+      for (let d = 0; d < positions.length; d += 1) if (built.sizes[d] === 0) missCount += 1;
+      const misses = new Uint32Array(missCount);
+      for (let d = 0, t = 0; d < positions.length; d += 1) if (built.sizes[d] === 0) misses[t++] = d;
+      const discovery = Uint32Array.from(positions.map((p) => stepper.entryOf(p)));
+      DiscoverWork.retain(dw, missCount, run.visits.length + plan.S.length + positions.length + missCount + built.starts.length + 2 * built.demands.length);
+      const state: DiscoveryState = Object.freeze({
+        kind: "discover", seeds: plan.seeds, roles: plan.roles, S: plan.S, names: Object.freeze(plan.S.map((j) => prepared.names[j]!)),
+        reached, visits: Object.freeze(run.visits.map((v) => v.ref)), roleCount: plan.r, value: built.value, starts: built.starts,
+        pairDemands: built.demands, pairRows: built.rows, sizes: built.sizes, misses, discovery, firstUse,
+      });
+      done.push(state);
+      stepper.close();
+      return { ok: true, value: state };
+    },
     seal(count: number): SharedState {
       if (!materialize || done.length !== count) throw new Error("only a complete run seals");
       return sealState(stepper, sealer, prepared.names, done);
@@ -340,7 +441,8 @@ function stepExecutor(
 
 /** Every use in the order asked, and the uses of each entry by one stable counting pass. */
 function sealState(
-  stepper: SharedStepper, sealer: ReturnType<typeof sharedSealer>, names: readonly string[], done: readonly (ReadState | CorrectionState)[],
+  stepper: SharedStepper, sealer: ReturnType<typeof sharedSealer>, names: readonly string[],
+  done: readonly (ReadState | CorrectionState | DiscoveryState)[],
 ): SharedState {
   const log = stepper.log;
   const U = log.entry.length;
@@ -439,6 +541,16 @@ export function beginProgramShared(
       if (!result.ok) return result;
       if (result.value === null) throw new Error("a program correction must produce a result");
       return { ok: true, value: result.value };
+    },
+    /**
+     * One discovery step (docs/alg2/3-62-echoes.md). Computed operands reserve |K| × |roles| × |S|
+     * here, before the first callback of the step; known ones were reserved in preflight.
+     */
+    discover(seeds: Value, roles: Value, S: readonly number[], known: boolean): ProgramStep<DiscoveryState | null> {
+      const s = setSize(seeds);
+      const r = setSize(roles);
+      if (!known) stepper.reserve(s * r * S.length);
+      return execute.discover({ seeds, roles, r, S });
     },
     /** The passed run: every step in order. Only a complete nonsymbolic run seals. */
     seal(): SharedState {

@@ -147,6 +147,22 @@
 // (in 4.13's typed Pointer order) and a pointer hit a union row of the pair's read. Inspection copies requested lists from stored
 // positions, without sorting, projecting or searching the table.
 //
+// Discoveries (docs/alg2/3-62-echoes.md). A demanded discover charges K and roles, takes one of the 16
+// steps and the width of S, checks the reached Set's room and reserves |K| × |roles| × |S| uses at the
+// instruction; then, from the received rows alone, the queue of execution: at each reached Ref, in
+// role then slot order, one charged lookup of {role, target = Ref(t)}; the first absent entry is a
+// negative. Each row of each response, in use order, offers its citing Ref; a new one checks the
+// Set's room and reserves |roles| × |S| uses before it is queued; a row citing an already reached Ref
+// adds a contributor and no request. No body is indexed, no signature checked, no store called.
+// calculationUseKind gives "discovery" for its uses; calculationDiscoveries, calculationDiscovery,
+// calculationDiscoveryVisit, calculationDiscoveryUse (visit, role row, slot position, component,
+// entry, response size), calculationDiscoveryContributors (use, local row) and
+// calculationDiscoveryMisses follow it; calculationUse, calculationIncomingUse and the endpoint and
+// source accessors refuse its uses with TypeError. Counters: discoveries, discoveryVisits,
+// discoveryReserved, discoveryUses, discoveryRows, discoveryLinks, and the union and reached Set on
+// `discover`. Outside them: per discovery the queue of Refs and one mark per Ref, the key Set of each
+// visit, one borrowed response Value per use and the union's arrays.
+//
 // Work and limits. CALCULATION_LIMITS, inclusive per calculation; tests may lower them. Program
 // budgets shared by every call: 67,108,864 executed expression occurrences (each rule step spends
 // one), 8,388,608 operand rows (read keys, relation arguments, D and roles, and every operand
@@ -227,6 +243,8 @@ export {
   type CalculateBasis, type CalculationInstructionFields, type CalculationLimits, type CalculationQuestionFields, type CalculationReadFields,
   type CalculationUseFields, type CalculationCauseFields, type CalculationCorrectionFields, type CalculationIncomingUseFields,
   type CalculationPairFields, type CalculationVertexFields,
+  calculationDiscoveries, calculationDiscovery, calculationDiscoveryContributors, calculationDiscoveryMisses, calculationDiscoveryUse,
+  calculationDiscoveryVisit, type CalculationDiscoveryFields, type CalculationDiscoveryUseFields,
 } from "./internal/calculation.ts";
 
 /** Calculates one Basis from its checked inputs (see the module comment). */
