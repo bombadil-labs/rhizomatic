@@ -37,6 +37,22 @@
 // charged for every use. Misuse throws TypeError, a local limit ExecutionLimit with no result, and a
 // host exception propagates. No state survives the call.
 //
+// Whole-and-parts discoveries (docs/alg2/3-63-inside.md). Their local demands count both batches
+// of every visit in visit order: the pointers demands of a visit in S order, then its incoming
+// demands at each target (the whole Ref, then each exposed position in increasing order), roles in
+// typed order and S at each role. sharedPartsVisit, sharedPartsTarget (authored position as bigint,
+// null for the whole Ref, and every exposing (pointers demand, local row) in slot then row order),
+// sharedPartsPointers, sharedPartsIncoming, sharedPartsDemand (its index, visit, target, position,
+// role, component, size, entry and run use) and sharedPartsExposed (the target exposed by one
+// pointers row) follow them by direct lookup: constant work plus the returned list. The whole
+// accessors sharedDiscoveryAt and sharedDiscoveryDemand refuse a whole-and-parts step with TypeError,
+// and the parts accessors a whole step; an inapplicable coordinate (a role at a pointers demand, a
+// pointers row out of range) throws RangeError, and so does −0 or any other position outside the
+// list. sharedDiscoveryMisses takes an optional index ("pointers" or "incoming"). Each parts miss
+// retains one extra demand number for direct enumeration by index. Arrays, Refs and
+// records are fresh. Outside the counters: per discovery one visit per local demand, one position
+// per target, two bounds per visit, two entries per exposing pair and one target per pointers row.
+//
 // A program run (docs/alg2/3-62-echoes.md) may also hold discovery steps; this supplied entry takes
 // none. A discovery step has its own frontier over the same question index, comparison and
 // allowances; its demands have kind "discovery" and are numbered (visit × r + role) × |S| + j.
@@ -109,6 +125,10 @@ export type SharedStepFields =
     /** Distinct result Pointers and contributor pairs (every received row once). */
     readonly rows: number;
     readonly contributions: number;
+    /** The pinned mode (docs/alg2/3-63-inside.md), its local demands over both batches and, for whole-and-parts, its targets. */
+    readonly mode: "whole" | "whole-and-parts";
+    readonly demands: number;
+    readonly targets: number;
   };
 
 /** One distinct entry: its global column, component name, exact question and checked results. */
@@ -215,6 +235,7 @@ export function sharedStep(run: SharedRun, step: number): SharedStepFields {
     return {
       kind: "discover", seeds: x.seeds, roles: x.roles, S: x.S.slice(), names: x.names.slice(), reached: x.reached, value: x.value,
       visits: x.visits.length, roleCount: x.roleCount, rows: x.starts.length - 1, contributions: x.pairDemands.length,
+      mode: x.mode, demands: x.discovery.length, targets: x.parts === null ? x.visits.length : x.parts.positions.length,
     };
   }
   return { kind: "correct", correction: x.correction, S: x.S.slice(), H: x.H.slice(), P: x.P.slice() };
@@ -310,6 +331,13 @@ export interface SharedDiscoveryDemand {
   readonly use: number;
 }
 
+/** A whole discovery step; a whole-and-parts step throws TypeError. */
+function wholeOf(run: SharedRun, step: number) {
+  const x = discoveryOf(run, step);
+  if (x.parts !== null) throw new TypeError("a whole-and-parts discovery: use the sharedParts accessors");
+  return x;
+}
+
 function demandFields(x: ReturnType<typeof discoveryOf>, d: number): SharedDiscoveryDemand {
   const c = x.S.length;
   const component = d % c;
@@ -322,7 +350,7 @@ function demandFields(x: ReturnType<typeof discoveryOf>, d: number): SharedDisco
 
 /** The demand of visit, role and component by position. */
 export function sharedDiscoveryAt(run: SharedRun, step: number, visit: number, role: number, component: number): SharedDiscoveryDemand {
-  const x = discoveryOf(run, step);
+  const x = wholeOf(run, step);
   const v = position(visit, x.visits.length, "a visit");
   const i = position(role, x.roleCount, "a role position");
   const j = position(component, x.S.length, "a component position");
@@ -331,13 +359,20 @@ export function sharedDiscoveryAt(run: SharedRun, step: number, visit: number, r
 
 /** One local demand by number: its visit, role, component, size, entry and use. */
 export function sharedDiscoveryDemand(run: SharedRun, step: number, demand: number): SharedDiscoveryDemand {
-  const x = discoveryOf(run, step);
+  const x = wholeOf(run, step);
   return demandFields(x, position(demand, x.discovery.length, "a demand"));
 }
 
-/** The completed misses of a discovery: every local demand with an empty response, ascending. A fresh array. */
-export function sharedDiscoveryMisses(run: SharedRun, step: number): number[] {
-  return Array.from(discoveryOf(run, step).misses);
+/**
+ * The completed misses of a discovery: every local demand with an empty response, ascending, of
+ * both indexes or only of `index` ("pointers" or "incoming"). A fresh array.
+ */
+export function sharedDiscoveryMisses(run: SharedRun, step: number, index?: "pointers" | "incoming"): number[] {
+  const x = discoveryOf(run, step);
+  if (index === undefined) return Array.from(x.misses);
+  if (index !== "pointers" && index !== "incoming") throw new TypeError("the index is pointers or incoming");
+  if (x.byIndex === null) return index === "incoming" ? Array.from(x.misses) : [];
+  return x.byIndex[index].slice();
 }
 
 /** The (demand, local row) contributors of result row `row`, in demand order. A fresh array. */
@@ -347,4 +382,153 @@ export function sharedDiscoveryContributors(run: SharedRun, step: number, row: n
   const out: { demand: number; row: number }[] = [];
   for (let p = x.starts[r]!; p < x.starts[r + 1]!; p += 1) out.push(Object.freeze({ demand: x.pairDemands[p]!, row: x.pairRows[p]! }));
   return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Whole-and-parts discoveries (docs/alg2/3-63-inside.md). Direct lookups over the stored ranges.
+
+/** A position within a list: an integer, never −0. */
+function strict(x: unknown, length: number, what: string): number {
+  if (typeof x !== "number" || !Number.isInteger(x) || Object.is(x, -0) || x < 0 || x >= length) {
+    throw new RangeError(`${what} must be an integer within the run`);
+  }
+  return x;
+}
+
+function partsOf(run: SharedRun, step: number) {
+  const s = open(run);
+  const x = s.steps[strict(step, s.steps.length, "a step")]!;
+  if (x.kind !== "discover") throw new TypeError("the step is not a discovery");
+  if (x.parts === null) throw new TypeError("a whole discovery: use the sharedDiscovery accessors");
+  return { x, p: x.parts };
+}
+
+/** A tagged target: Ref(t) or Occurrence(t, position). */
+export type SharedPartsTargetTag =
+  | { readonly kind: "ref"; readonly ref: Uint8Array }
+  | { readonly kind: "occurrence"; readonly ref: Uint8Array; readonly position: bigint };
+
+/** One visit: its Ref, its first local demand, its demand count and its target count (the whole Ref and each exposed position). */
+export interface SharedPartsVisit {
+  readonly visit: number;
+  readonly ref: Uint8Array;
+  readonly first: number;
+  readonly demands: number;
+  readonly targets: number;
+}
+
+/** One visit of a whole-and-parts discovery by position. */
+export function sharedPartsVisit(run: SharedRun, step: number, visit: number): SharedPartsVisit {
+  const { x, p } = partsOf(run, step);
+  const v = strict(visit, x.visits.length, "a visit");
+  return Object.freeze({
+    visit: v, ref: new Uint8Array(x.visits[v]!), first: p.visitStarts[v]!, demands: p.visitStarts[v + 1]! - p.visitStarts[v]!,
+    targets: p.targetStarts[v + 1]! - p.targetStarts[v]!,
+  });
+}
+
+/** One target of a visit: 0 is the whole Ref, 1 + e the e-th exposed position in increasing order. */
+export interface SharedPartsTarget {
+  readonly visit: number;
+  readonly target: number;
+  /** The authored position, or null for the whole Ref. */
+  readonly position: bigint | null;
+  readonly tag: SharedPartsTargetTag;
+  /** Every exposing (pointers demand, local row), in slot then row order; none for the whole Ref. */
+  readonly contributors: { readonly demand: number; readonly row: number }[];
+  /** The incoming demand of its first role and first component. */
+  readonly first: number;
+}
+
+function targetFields(x: ReturnType<typeof partsOf>["x"], p: ReturnType<typeof partsOf>["p"], v: number, t: number): SharedPartsTarget {
+  const g = p.targetStarts[v]! + t;
+  const position = p.positions[g]!;
+  const ref = new Uint8Array(x.visits[v]!);
+  const contributors: { demand: number; row: number }[] = [];
+  for (let i = p.exposeStarts[g]!; i < p.exposeStarts[g + 1]!; i += 1) {
+    contributors.push(Object.freeze({ demand: p.exposeDemands[i]!, row: p.exposeRows[i]! }));
+  }
+  const w = x.S.length;
+  return Object.freeze({
+    visit: v, target: t, position,
+    tag: Object.freeze(position === null ? { kind: "ref" as const, ref } : { kind: "occurrence" as const, ref, position }),
+    contributors, first: p.visitStarts[v]! + w + t * x.roleCount * w,
+  });
+}
+
+/** Target `target` of visit `visit`. */
+export function sharedPartsTarget(run: SharedRun, step: number, visit: number, target: number): SharedPartsTarget {
+  const { x, p } = partsOf(run, step);
+  const v = strict(visit, x.visits.length, "a visit");
+  const t = strict(target, p.targetStarts[v + 1]! - p.targetStarts[v]!, "a target");
+  return targetFields(x, p, v, t);
+}
+
+/** One local demand of a whole-and-parts discovery. */
+export interface SharedPartsDemand {
+  readonly demand: number;
+  readonly index: "pointers" | "incoming";
+  readonly visit: number;
+  /** The visit's target of an incoming demand (0 for the whole Ref); null for pointers. */
+  readonly target: number | null;
+  /** The authored position of that target; null for the whole Ref or for pointers. */
+  readonly position: bigint | null;
+  /** The typed role position of an incoming demand; null for pointers. */
+  readonly role: number | null;
+  readonly component: number;
+  /** Rows of its own response; zero for a completed miss. */
+  readonly rows: number;
+  readonly entry: number;
+  readonly use: number;
+}
+
+function partsDemandFields(x: ReturnType<typeof partsOf>["x"], p: ReturnType<typeof partsOf>["p"], d: number): SharedPartsDemand {
+  const w = x.S.length;
+  const v = p.demandVisit[d]!;
+  const offset = d - p.visitStarts[v]!;
+  const common = { demand: d, visit: v, rows: x.sizes[d]!, entry: x.discovery[d]!, use: x.firstUse + d };
+  if (offset < w) return Object.freeze({ ...common, index: "pointers" as const, target: null, position: null, role: null, component: offset });
+  const o = offset - w;
+  const component = o % w;
+  const tr = (o - component) / w;
+  const role = tr % x.roleCount;
+  const target = (tr - role) / x.roleCount;
+  return Object.freeze({ ...common, index: "incoming" as const, target, position: p.positions[p.targetStarts[v]! + target]!, role, component });
+}
+
+/** One local demand by number, of either index. */
+export function sharedPartsDemand(run: SharedRun, step: number, demand: number): SharedPartsDemand {
+  const { x, p } = partsOf(run, step);
+  return partsDemandFields(x, p, strict(demand, x.discovery.length, "a demand"));
+}
+
+/** The pointers demand of a visit and component. */
+export function sharedPartsPointers(run: SharedRun, step: number, visit: number, component: number): SharedPartsDemand {
+  const { x, p } = partsOf(run, step);
+  const v = strict(visit, x.visits.length, "a visit");
+  const j = strict(component, x.S.length, "a component position");
+  return partsDemandFields(x, p, p.visitStarts[v]! + j);
+}
+
+/** The incoming demand of a visit, target, typed role position and component. */
+export function sharedPartsIncoming(run: SharedRun, step: number, visit: number, target: number, role: number, component: number): SharedPartsDemand {
+  const { x, p } = partsOf(run, step);
+  const v = strict(visit, x.visits.length, "a visit");
+  const t = strict(target, p.targetStarts[v + 1]! - p.targetStarts[v]!, "a target");
+  const i = strict(role, x.roleCount, "a role position");
+  const j = strict(component, x.S.length, "a component position");
+  const w = x.S.length;
+  return partsDemandFields(x, p, p.visitStarts[v]! + w + (t * x.roleCount + i) * w + j);
+}
+
+/** The visit's target exposed by row `row` of a pointers demand. An incoming demand throws RangeError. */
+export function sharedPartsExposed(run: SharedRun, step: number, demand: number, row: number): SharedPartsTarget {
+  const { x, p } = partsOf(run, step);
+  const d = strict(demand, x.discovery.length, "a demand");
+  const v = p.demandVisit[d]!;
+  const j = d - p.visitStarts[v]!;
+  if (j >= x.S.length) throw new RangeError("an incoming demand exposes no position");
+  const k = v * x.S.length + j;
+  const r = strict(row, p.rowStarts[k + 1]! - p.rowStarts[k]!, "a pointers row");
+  return targetFields(x, p, v, p.rowTargets[p.rowStarts[k]! + r]! - p.targetStarts[v]!);
 }

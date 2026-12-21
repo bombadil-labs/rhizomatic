@@ -41,6 +41,7 @@ import { ProgramWork } from "./program-work.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "./sequence.ts";
 import { beginSequence } from "./session.ts";
 import { beginProgramShared, type DiscoveryState } from "./shared.ts";
+import { demandsPerRef } from "./discover.ts";
 import {
   checkedLevel, sealRefusal, sealSuccess, type Observation, type ObservationLevel,
 } from "./observation.ts";
@@ -268,13 +269,16 @@ interface CorrectFields {
 }
 
 /**
- * A discover instruction (docs/alg2/3-62-echoes.md): the local slot ordinal of S and its mode, always
- * "whole" here. Its operands are K then roles; its only port is rows, a Set(Pointer).
+ * A discover instruction (docs/alg2/3-62-echoes.md, 3-63-inside.md): the local slot ordinal of S and
+ * its exact mode. Its operands are K then roles; its only port is rows, a Set(Pointer).
  */
 interface DiscoverFields {
   readonly S: number;
-  readonly mode: "whole";
+  readonly mode: DiscoverMode;
 }
+
+/** The two modes of 08 §2: whole (docs/alg2/3-62-echoes.md) and whole-and-parts (docs/alg2/3-63-inside.md). */
+export type DiscoverMode = "whole" | "whole-and-parts";
 
 interface Instruction {
   readonly name: string;
@@ -932,9 +936,9 @@ function checkTree(
   /**
    * ["discover", S, K, roles, mode] (docs/alg2/3-62-echoes.md, "One program instruction"): exact
    * arity; S, a declared indexed slot by name; K, a relation operand of exactly Set({ref Ref}); roles,
-   * a relation operand of exactly Set({role Text}); then the mode. "whole" is checked here;
-   * "whole-and-parts" stops locally after the four earlier checks; any other mode is a fault. Every
-   * fault belongs to the instruction. Its one port is rows, Set(Pointer).
+   * a relation operand of exactly Set({role Text}); then the mode, "whole" or "whole-and-parts"
+   * (docs/alg2/3-63-inside.md); any other mode is a fault. Every fault belongs to the instruction.
+   * Its one port is rows, Set(Pointer).
    */
   function checkDiscover(op: unknown[], name: string, site: Site): Instruction {
     if (op.length !== 5) throw new Fault(site);
@@ -945,12 +949,11 @@ function checkTree(
     const roles = operand(op[3], site);
     if (!linkType(roles).matches(emptyOf(ROLES_T), vm)) throw new Fault(site);
     const mode = op[4];
-    if (mode === "whole-and-parts") throw new Unimplemented("whole-and-parts discovery in a program is not implemented");
-    if (mode !== "whole") throw new Fault(site);
+    if (mode !== "whole" && mode !== "whole-and-parts") throw new Fault(site);
     return Object.freeze({
       ...base(name, "discover"), operands: Object.freeze([K, roles]), parameters: Object.freeze([]),
       result: ProgramType.ofValue(emptyOf(POINTERS_T)), expressions: Object.freeze([]), checked: 0,
-      discover: Object.freeze({ S, mode: "whole" as const }),
+      discover: Object.freeze({ S, mode: mode as DiscoverMode }),
     }) satisfies Instruction;
   }
 
@@ -1765,6 +1768,16 @@ export type Decision =
      * is fixed by the pinned program.
      */
     readonly kind: "discovery"; readonly path: readonly number[]; readonly ordinal: number;
+    readonly slot: number; readonly columns: readonly number[];
+  }
+  | {
+    /**
+     * A whole-and-parts discover instruction (docs/alg2/3-63-inside.md): the recursive flow of
+     * pointers reads, disclosed positions and incoming keys of one discovery to every component of
+     * its effective slot S. A separate kind, so that a policy granting whole discovery alone does
+     * not grant this flow. Its effective slot S and its ordered columns.
+     */
+    readonly kind: "parts"; readonly path: readonly number[]; readonly ordinal: number;
     readonly slot: number; readonly columns: readonly number[];
   };
 
@@ -2772,7 +2785,8 @@ function execute(
           if (!ask(Object.freeze({ kind: "correction", path, ordinal: k, slots }))) return at("instructions", k);
         } else if (ins.discover !== null) {
           const local = ins.discover.S;
-          if (!ask(Object.freeze({ kind: "discovery", path, ordinal: k, slot: local, columns: rec.slots[local]!.columns }))) {
+          const kind = ins.discover.mode === "whole" ? "discovery" as const : "parts" as const;
+          if (!ask(Object.freeze({ kind, path, ordinal: k, slot: local, columns: rec.slots[local]!.columns }))) {
             return at("instructions", k);
           }
         } else if (ins.call !== null) {
@@ -2919,7 +2933,8 @@ function execute(
         demandedSlots.add(S);
         const kk = originOf(p, ins.operands[0]!);
         const r = originOf(p, ins.operands[1]!);
-        if (kk >= 0 && r >= 0) known += setSize(rootArgs[kk]!) * setSize(rootArgs[r]!) * S.length;
+        // Whole-and-parts (docs/alg2/3-63-inside.md, "Work"): (1 + r) × |S| per seed for r positive roles, zero otherwise.
+        if (kk >= 0 && r >= 0) known += setSize(rootArgs[kk]!) * demandsPerRef(ins.discover!.mode, setSize(rootArgs[r]!), S.length);
         continue;
       }
       if (ins.operation !== "read") continue;
@@ -3044,7 +3059,7 @@ function execute(
         chargeRows(setSize(seeds) + setSize(roles));
         ProgramWork.steps(meter, 1);
         const known = originOf(p, ins.operands[0]!) >= 0 && originOf(p, ins.operands[1]!) >= 0;
-        const stepped = mixed!.discover(seeds, roles, p.slots[ins.discover!.S]!.columns, known);
+        const stepped = mixed!.discover(seeds, roles, p.slots[ins.discover!.S]!.columns, known, ins.discover!.mode);
         if (!stepped.ok) return { reason: stepped.reason, site: at("instructions", k) };
         if (stepped.value === null) throw new Error("a program discovery must produce a result");
         const t = steps.length;
@@ -3406,7 +3421,7 @@ export interface InstructionFields {
    */
   readonly correct: CorrectFieldsView | null;
   /** A discover instruction (docs/alg2/3-62-echoes.md): the local slot ordinal and name of S and the mode. Its operands are K then roles. Otherwise null. */
-  readonly discover: { readonly slot: number; readonly name: string; readonly mode: "whole" } | null;
+  readonly discover: { readonly slot: number; readonly name: string; readonly mode: DiscoverMode } | null;
 }
 
 export interface CorrectFieldsView {
@@ -3645,7 +3660,7 @@ export type DiscoveryRunFields = {
   readonly slot: number;
   readonly name: string;
   readonly columns: number[];
-  readonly mode: "whole";
+  readonly mode: DiscoverMode;
   /** The seed and role inputs this instance gave it, the reached Set({ref Ref}) and the Set(Pointer) result. */
   readonly seeds: Value;
   readonly roles: Value;
@@ -4165,6 +4180,7 @@ function copyDecision(d: Decision): Decision {
     case "key": return { kind: d.kind, path: d.path.slice(), ordinal: d.ordinal, slot: d.slot, columns: d.columns.slice() };
     case "correction": return { kind: d.kind, path: d.path.slice(), ordinal: d.ordinal, slots: d.slots.map((b) => ({ slot: b.slot, columns: b.columns.slice() })) };
     case "discovery": return { kind: d.kind, path: d.path.slice(), ordinal: d.ordinal, slot: d.slot, columns: d.columns.slice() };
+    case "parts": return { kind: d.kind, path: d.path.slice(), ordinal: d.ordinal, slot: d.slot, columns: d.columns.slice() };
   }
 }
 

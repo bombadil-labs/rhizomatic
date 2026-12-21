@@ -8456,18 +8456,20 @@ export function incomingRefKeys(roles: Value, address: Uint8Array, meter: ValueW
 /**
  * The incoming keys at one target of a reached Ref (docs/alg2/3-27-parts.md): {role, target} for
  * each role of a checked Set({role Text}), in role order, with the tagged target Ref(address) for
- * a null position or Occurrence(address, position) for a position, a nonnegative safe integer.
+ * a null position or Occurrence(address, position) for a nonnegative safe integer or bigint.
  * The target is fixed, so role order is the key order and no sort or validation is needed.
  */
-export function incomingTargetKeys(roles: Value, address: Uint8Array, position: number | null, meter: ValueWork): Value {
+export function incomingTargetKeys(roles: Value, address: Uint8Array, position: number | bigint | null, meter: ValueWork): Value {
   const s = open(roles);
   if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
   if (!setOf(meter, s, ROLE_TY)) throw new TypeError("the roles must be a Set({role Text})");
   if (!isUint8Array(address) || Reflect.get(Uint8Array.prototype, "length", address) !== 32) {
     throw new TypeError("a Ref address is 32 octets");
   }
-  if (position !== null && (typeof position !== "number" || !Number.isSafeInteger(position) || position < 0)) {
-    throw new TypeError("a position is a nonnegative safe integer");
+  // A claimed position of a calculation (docs/alg2/3-63-inside.md) can be any nonnegative integer: a bigint.
+  if (typeof position === "bigint" ? position < 0n
+    : position !== null && (typeof position !== "number" || !Number.isSafeInteger(position) || position < 0)) {
+    throw new TypeError("a position is a nonnegative safe integer or bigint");
   }
   const input = s.payload as readonly (readonly P[])[];
   // A direct call can exceed the Set limit even though discovery reserves at most 1,024 demands.
@@ -8485,6 +8487,35 @@ export function incomingTargetKeys(roles: Value, address: Uint8Array, position: 
   }
   const rows = input.map((row) => Object.freeze<P[]>([row[0]!, target]));
   return resultSet(KEYS_TY, rows, total).result;
+}
+
+/**
+ * The position of each row of a checked pointers response, a Set of {key {ref Ref}, value Pointer},
+ * in row order (docs/alg2/3-63-inside.md, "What an offline reader can recover"): the exact integer
+ * as a bigint, or null for a negative or fractional Number, which can form no Occurrence (01 §3).
+ * Nothing is rounded; nothing else in a row is read.
+ */
+export function pointerPositions(response: Value, meter: ValueWork): Iterable<bigint | null> {
+  const s = open(response);
+  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
+  if (!isPointersResponse(meter, s.type)) throw new TypeError("expected a Set of {key {ref Ref}, value Pointer}");
+  // Let calculation stop at the first impossible position without touching subsequent rows.
+  function* positions() {
+    for (const row of s.payload as readonly (readonly P[])[]) {
+      const n = (row[1] as readonly P[])[1] as Num;
+      yield n.d === 1n && n.n >= 0n ? n.n : null;
+    }
+  }
+  return positions();
+}
+
+function isPointersResponse(m: ValueWork, ty: Ty): boolean {
+  if (ty.k !== SET) return false;
+  const row = (ty as { of: Ty }).of;
+  if (row.k !== RECORD) return false;
+  const r = row as { readonly names: readonly string[]; readonly types: readonly Ty[] };
+  return r.names.length === 2 && r.names[0] === "key" && r.names[1] === "value"
+    && typeEqual(m, r.types[0]!, SEED_TY) && typeEqual(m, r.types[1]!, POINTER_TY);
 }
 
 /** The single key {ref = Ref(address)} of a pointers request, as a checked Set({ref Ref}). */

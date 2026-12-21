@@ -68,6 +68,7 @@ export class ProgramWork {
   #keyDecisions = 0;
   #correctionDecisions = 0;
   #discoveryDecisions = 0;
+  #partsDecisions = 0;
   #restrictions = 0;
   #pathOrdinals = 0;
   #retainedMembers = 0;
@@ -212,6 +213,8 @@ export class ProgramWork {
   get correctionDecisions() { return this.#correctionDecisions; }
   /** Discovery decisions asked (docs/alg2/3-62-echoes.md), one per declared discover. */
   get discoveryDecisions() { return this.#discoveryDecisions; }
+  /** Whole-and-parts discovery decisions asked (docs/alg2/3-63-inside.md), one per declared whole-and-parts discover. */
+  get partsDecisions() { return this.#partsDecisions; }
   /** Restriction entries read, call ordinals read over their paths and retained members read. */
   get restrictions() { return this.#restrictions; }
   get pathOrdinals() { return this.#pathOrdinals; }
@@ -292,6 +295,7 @@ export class ProgramWork {
       keyDecisions: this.#keyDecisions,
       correctionDecisions: this.#correctionDecisions,
       discoveryDecisions: this.#discoveryDecisions,
+      partsDecisions: this.#partsDecisions,
       restrictions: this.#restrictions,
       pathOrdinals: this.#pathOrdinals,
       retainedMembers: this.#retainedMembers,
@@ -357,12 +361,13 @@ export class ProgramWork {
   static widths(m: ProgramWork, n: number): void { m.#widths += n; }
   static entryLinks(m: ProgramWork, n: number): void { m.#entryLinks += n; }
   static bindingVisit(m: ProgramWork): void { m.#bindingVisits++; }
-  static decision(m: ProgramWork, kind: "execution" | "slot" | "argument" | "key" | "correction" | "discovery"): void {
+  static decision(m: ProgramWork, kind: "execution" | "slot" | "argument" | "key" | "correction" | "discovery" | "parts"): void {
     if (kind === "execution") m.#executionDecisions++;
     else if (kind === "slot") m.#slotDecisions++;
     else if (kind === "argument") m.#argumentDecisions++;
     else if (kind === "key") m.#keyDecisions++;
     else if (kind === "discovery") m.#discoveryDecisions++;
+    else if (kind === "parts") m.#partsDecisions++;
     else m.#correctionDecisions++;
   }
   static restriction(m: ProgramWork): void { m.#restrictions++; }
