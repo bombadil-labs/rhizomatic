@@ -235,8 +235,10 @@ describe("evidence 4: the comparisons of handoff §7", () => {
     const refusal = right.two.result;
     assert.deepEqual(sized(resultBytes(refusal)), FORK.refusal);
     const work = new CompareWork();
-    const k = compareRules(one(), two(unhex(FORK.two[1]), refusal), expectedOf(t, t.expect.one), { ...expectedOf(t, t.expect.two), observation: refusal },
-      new Results().add(ONE_RESULT), pinned(FORK.gap), work);
+    assert.ok(left.one.items);
+    const before = projectBasis(left.one.items.basis, "candidates");
+    const k = compareRules(one(invocationPin(left.one.items.invocation), before), two(unhex(sha(TWO_PROGRAM)), refusal),
+      expectedOf(t, t.expect.one), { ...expectedOf(t, t.expect.two), observation: refusal }, new Results().add(before), pinned(FORK.gap), work);
     assert.deepEqual([k.outcome, k.verification, k.checked, k.changes], ["status", "verified", true, []]);
     // Status inspects no successful row: zero row and pair comparisons in the calculation.
     assert.deepEqual([work.support.rows, work.support.pairComparisons, work.support.witnessComparisons], [0, 0, 0]);
@@ -364,8 +366,11 @@ describe("evidence 5: independent choices, grants and evidence", () => {
   test("only the observer changed: neither reaches success", () => {
     const r = fork([WITHDRAWAL], { c: varied({ observer: T.coverageIssuer }) });
     failing(r);
-    assert.equal(r.one.status, 1);
-    assert.equal(two(r).kind, "refused");
+    assert.deepEqual([r.one.status, r.one.ended?.stage], [1, "verification"]);
+    assert.ok(r.two.kind === "refused");
+    // The observer mismatch is visible on the first request in the imported policy.
+    assert.deepEqual([r.two.phase, r.two.reason, r.two.site, r.two.absent],
+      ["run", "incomplete", [["instructions", 1], ["instructions", 0]], []]);
   });
 
   test("only the roster issuer changed: neither reaches success", () => {

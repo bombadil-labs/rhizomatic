@@ -270,6 +270,12 @@ The count is 1 under both. The programs differ in one octet, 3633:
 instruction 28. So the first different result is at instruction 28:
 one row under One, none under Two.
 
+Compare the full Replay digest printed for Two with the
+[example in Replay §11](../../../vectors/alg2/replay.md#what-can-two-reuse).
+The command checks the comparison against T's expectations. It reports
+the digest of T's fresh run without requiring a previously known Replay.
+Changing T's terms can change that digest even when the verdicts agree.
+
 Two has no verdict and no support. This is a success with empty
 results, not a false verdict and not a refusal. Two still finds the run
 over budget and still keeps mapping a. The comparison One → Two has only
@@ -320,7 +326,15 @@ run and the comparisons apart. Two's run answers 21 pin and 21 answer
 questions, looks up 42 coverage bodies and 15 pairs of an entry and a
 row body, and makes 2 program lookups. Each lookup touches only its key
 and candidates. Building the answer table takes one pass over the
-recorded entries.
+recorded entries. A valid Basis has one entry per component, index
+and typed key under [chapter 14 §2](../../../spec/alg2/14-basis.md#2-the-request-table).
+The lookup rejects duplicate keys.
+
+The counters omit storage for the answer and proof indexes, the decoded
+items and their byte copies, the instruction results and the local table
+of result bytes used to check comparisons. The command also compares
+the two programs and their instruction results byte by byte outside
+these counts.
 
 ## What it cannot establish
 

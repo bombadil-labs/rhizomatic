@@ -114,6 +114,7 @@ const START_BLOCK = [
   "  changes   removedSupport = {(x, true, b)}",
   OTHERS,
   ...checked("540", FORK.loss[1]),
+  "  One keeps its alert after losing witness b.",
   "  Two       the same item stipulated separately as Two's result at Start, under Two's pin",
   "  changes   removedVerdicts = {(x, true)}",
   OTHERS,
@@ -262,6 +263,17 @@ describe("usage, missing inputs and interruption", () => {
     assert.match(lines, /DIFFERENT FROM/);
     assert.equal(lines.match(/removedVerdicts/g)?.length, 1);
     assert.doesNotMatch(lines, /Two's verdict disappeared/);
+  });
+
+  test("a failed Start comparison for One prevents success even when Two checks out", () => {
+    const x = io();
+    const reports = { ...TWO.expect.reports, loss: TWO.expect.reports.stop };
+    assert.equal(main(["--run-two", "--with-start"], x.io, T, { ...TWO, expect: { ...TWO.expect, reports } }), 1);
+    const out = x.out.join("\n");
+    assert.match(out, /DIFFERENT FROM/);
+    assert.doesNotMatch(out, /removedSupport|One keeps its alert/);
+    assert.match(out, /Two's verdict disappeared/);
+    assert.equal(out.match(/removedVerdicts/g)?.length, 2);
   });
 
   test("a denied execution decision at the root prints the root with no site label", () => {

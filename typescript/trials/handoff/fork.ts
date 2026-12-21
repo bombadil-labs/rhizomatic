@@ -346,6 +346,7 @@ export function render(r: ForkReport, c: Choices, t: TwoChoices, prepared: Prepa
     } else {
       out.push("  One       Start stipulated as One's result at Start, under One's pin");
       pushCompared(out, r.start.one, ox);
+      if (r.start.one.checked) out.push("  One keeps its alert after losing witness b.");
       out.push("  Two       the same item stipulated separately as Two's result at Start, under Two's pin");
       pushCompared(out, r.start.two, ox);
       if (r.start.two.checked) {
