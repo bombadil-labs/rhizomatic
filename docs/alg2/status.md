@@ -10753,3 +10753,60 @@ Also pin policy validation, digest work and the order of links.
 Keep the portable derivation in files §6 available to the
 independent witness. No implementation or trial ran in this
 review.
+
+## 4.24 · The generated file reaches the reader
+
+[PR #382](https://github.com/bombadil-labs/rhizomatic/pull/382)
+landed as `1a9e3083` on `3584f9cb`. Tree `facc246a` matches
+`cfc47540`. Opus 5.5 built `0d61979c`. Astra added `0874f5e8`
+and `cfc47540`. Only typescript/src and typescript/test
+changed, 19 files. Two fresh Opus 5.5 reviews, the same model
+family as the builder, recommended merge.
+
+The sender generated [all three files](../../vectors/alg2/files.md#6-which-members-did-the-run-select)
+without access to their expected envelopes. At Withdraw the
+archive and M each require their own observation and receipt
+even for an equal miss. Both pointer rows at entry 19 select
+O1. Denying any one member stops the export before writing.
+The existing reader and fork worked offline with their own
+choices. A report under a different observer failed with the
+old choices even given the new Replay digest. Only the sender
+still needs a test setup for this exercise.
+
+The first implementation read 20 row indices when one fit
+and the second crossed. Count actual reads at a stop. The
+first review found that a nested export of the same record
+could hide shared state. Vary the inner record too. The final
+tests also catch a wrong header width and an uncharged first
+unequal octet. The comparison counts depend on the private
+sort. Trusted JavaScript code can replace built-ins and
+intercept stored bytes. Keep that trust assumption explicit
+when revisiting the internal sender header. File size is
+checked after bounded sorting and before disclosure.
+
+The first review at `0874f5e8` passed typecheck and 6,483
+tests on Node 24.0.0 and 24.14.0. The 101 claim outputs
+matched the base byte for byte. The final change affected
+only tests and a comment. Both Astra and the second reviewer
+passed typecheck and 56 export tests on both versions.
+Astra also checked claim output. The reviewer caught five
+faults and reported two equivalent changes to temporary
+storage consumed before reentry. [TypeScript CI](https://github.com/bombadil-labs/rhizomatic/actions/runs/50852653098/job/156953477402)
+passed on that head.
+
+Keep the following private cross-checks for the later
+independent export. Walk Replay, evaluation, Basis, invocation,
+the closure, then each request's observation and receipt
+and its strict row bodies as in files §6. Replay §9 with
+z,aa, both issuers, X at z and X′ at aa gives 3,425 octets
+and positions `0 6 7 8 1 5 2 4 3 5 2 4 3`. The two names
+require the same silence, observation, receipt and A.
+Probe-only U in Replay §3 gives 1,792 octets and positions
+`0 4 5 6 1 2 3`. No row selects A. Ready at 04 gives 6,754
+octets. Follow that case across the call boundary next.
+
+A single complete probe can coexist with an unavailable
+one. Split lets a later call demand the rows. Survey can
+already hold the body for another reason. Test whether
+each file supports the original check and what changes
+when the reader restricts a child. Keep AT carriage next.

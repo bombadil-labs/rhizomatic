@@ -1,6 +1,6 @@
 # 4.24 · Can I send the evidence behind the alert?
 
-**Agreed for [Unit 4](../../ALG2.md#unit-4).**
+**Landed in [PR #382](https://github.com/bombadil-labs/rhizomatic/pull/382) · historical brief** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5.
 
 The sender ran One at Withdraw. The stores have closed.
