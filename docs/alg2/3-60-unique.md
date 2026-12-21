@@ -1,6 +1,6 @@
 # 3.60 · Does this claim have a unique supporting citation?
 
-**Proposed next slice** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed next slice** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5.
 
 A reader asks for one citation per claim. Can two requests
@@ -130,19 +130,28 @@ the isolated Rust export.
    with (31,0,4) and (31,2,3), including the misses. With
    (25,0,1) recover both unrequested rows. Check all §45
    changes, callbacks, first stops and idle selection.
+   Include the withheld R delivery at (31,4,4).
    Deny the second call's argument flow before any access.
 3. **Outcomes.** At both published success examples check
    actual Answer and Candidates against projections, the
    level table and verification only at the bound level.
-   At (31,15) and (31,0,1) exercise all four refusal paths,
-   including the exact chapter 12 bytes and absence of every
-   partial result. Compare refusals at different sites and
+   At (31,15) and (31,0,1) exercise plain entry, observed execution at all four levels, comparison, Basis production and Replay retention.
+   Check the same reason and full site throughout. Use
+   runProgramObserved at Answer and Candidates, runCalls
+   at all four levels, runBasis at Basis and Replay and
+   runReplay at Replay. Check the exact chapter 12 refusal
+   bytes (64 and 79 octets respectively) for each refusal
+   observation and the absence of every partial result.
+   Use comparison at its supported levels.
+   Compare refusals at different sites and
    a successful empty result. On the (31,0,1) refusal check
    the four entered calls through the call diagnostic alone.
    Make a separate root with two independent instructions,
    an ambiguous attachment and an incomplete read, both
    demanded. Run both instruction orders. The earlier one
-   decides. No later store callback after ambiguity.
+   decides. As a local work check, after ambiguity require
+   no request for evidence or delivery for the later read.
+   Count route preflight separately.
 4. **Other forms.** Exercise the §44 static edits, including
    the idle spare and imported fault. Run relations §14's table
    and both projections inside programs. Include a self
@@ -184,6 +193,11 @@ the isolated Rust export.
      by one. At (31,0,1) the second right key takes the
      total to 134. At 133 stop before ambiguity.
    - Call Unique twice and demand both results on (31,13).
+     Use a wrapper with no slots and only those two calls
+     to the same import. Forward its two relation parameters
+     as the same operands to each call. Each call selects
+     support and details. Export the two support ports
+     under distinct labels and select both.
      Fit at 170 nodes. At 169 finish the first attachment
      and its projection, then both sets of keys in the
      second, with only five attachments formed in all.

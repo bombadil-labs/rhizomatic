@@ -4016,6 +4016,10 @@ witnesses then fails at instructions[1].
   fails. A fresh run at (31,0,1) gives `incomplete` at
   instructions[0], instructions[0], instructions[0] before
   the attachment can run.
+- At (31,4,4) both selections miss. Withhold the delivery
+  from R. Verification fails. A fresh run gives `incomplete`
+  at instructions[0], instructions[0], instructions[0].
+  The delivery from L alone cannot establish five misses.
 - At (31,0,1) select only witnesses with no designation.
   Two rows, no ambiguity. The checked call is idle.
   Designating details with this selection gives

@@ -10010,3 +10010,27 @@ summarize. Keep the lookup order of 3.8 so an ambiguity
 later in left order can prevent any rows being formed.
 Pin the first work that would exceed the remaining room
 and the absence of a partial result.
+
+## 3.60 · Does this claim have a unique supporting citation? · agreed
+
+Fresh Opus 5.5 reviewed the roadmap at `ad6e9ef0` and the
+proposal at `a318fae9` against `99cbf167`. The reviewer and
+planned builder share a model family. The reviewer agreed
+on the vision, Units 3 and 4, the split and the #375 record.
+Agreement on 3.60 required naming the refusal paths in
+Evidence 3. Adopted the requested wording, which settles
+the finding without another round.
+
+The reviewer independently checked the programs, positions,
+Answer and Candidates, refusal bytes and work figures.
+The review did not independently reproduce the Invocation,
+Evaluation, Basis or Replay hashes or run the edited Bases.
+Record the derivations with the private controls for the
+later Rust export.
+
+Only a requested conflict refuses. Mask 25 omits both
+requests for the repeated key. At (31,4,4) the two calls
+supply no witnesses, but each still requires the complete
+read. Added that withholding control, specified the two-call
+wrapper for the shared limit and separated route preflight
+from evidence requested after an earlier failure.
