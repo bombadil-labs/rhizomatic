@@ -18,7 +18,7 @@
 //
 // Work (SenderWork): files and file octets read, members prepared, binary and JSON record octets,
 // octets compared between the two encodings, grants asked and matched, records released, and the
-// underlying Work meter of each preparation and carrier check (prepared[]). Outside the counters:
+// Work meters for the file, preparations and carrier checks (meters). Outside the counters:
 // the caller's copy of the file, the key strings and this module's result arrays.
 
 import { checkCarrier, MAX_INLINE, prepareRecord } from "../src/at.ts";
@@ -77,12 +77,14 @@ const same = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length &&
 export function send(file: Uint8Array, pub: Publication, grants: readonly Grant[], work: SenderWork, limits: SenderLimits = LIMITS): Sent {
   const refuse = (stage: "limits" | "file" | "member" | "encoding" | "grant", reason: string, position: number | null = null): Sent => ({ ok: false, stage, reason, position, records: [] });
   if (file.length > limits.octets) return refuse("limits", `more than ${limits.octets} file octets`);
-  const read = readFile(file);
+  const fileWork = new Work();
+  work.meters.push(fileWork);
+  const read = readFile(file, undefined, fileWork);
   work.files += 1;
   work.fileOctets += file.length;
   if (!read.ok) return refuse("file", read.reason);
   if (read.members.length > limits.members) return refuse("limits", `more than ${limits.members} members`);
-  const digest = createHash("sha256").update(file).digest("hex");
+  const digest = hex(read.digest);
 
   const ready: Released[] = [];
   for (let position = 0; position < read.members.length; position += 1) {
@@ -102,6 +104,7 @@ export function send(file: Uint8Array, pub: Publication, grants: readonly Grant[
     work.compared += b.record.length + j.record.length;
     if (b.key !== key || j.key !== key || b.cid !== j.cid || !same(b.record, j.record)) return refuse("encoding", "the two preparations disagree", position);
     if (b.blob !== null && (j.blob === null || b.blob.cid !== j.blob.cid || !same(b.blob.bytes, j.blob.bytes))) return refuse("encoding", "the two blobs disagree", position);
+    if (b.blob !== null) work.compared += 2 * b.blob.bytes.length;
     // Each representation back to the exact member, at this DID's location.
     const blob = b.blob === null ? undefined : b.blob.bytes;
     const cb = new Work();
@@ -120,7 +123,7 @@ export function send(file: Uint8Array, pub: Publication, grants: readonly Grant[
   // The separate grant for exactly this selection at this DID.
   work.asked += 1;
   const keys = ready.map((r) => r.key);
-  const grant = grants.find((g) => g.did === pub.did && g.file === digest && g.keys.length === keys.length && g.keys.every((k, i) => k === keys[i]));
+  const grant = grants.find((g) => g.did === pub.did && g.file === digest && g.keys.length === keys.length && keys.every((k, i) => k === g.keys[i]));
   if (grant === undefined) return refuse("grant", `no grant for this exact selection at ${pub.did}`);
   work.matched += 1;
   work.released += ready.length;

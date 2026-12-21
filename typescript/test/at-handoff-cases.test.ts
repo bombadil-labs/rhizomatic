@@ -62,6 +62,23 @@ describe("evidence 1: separate grants per DID, checked before any release", () =
     assert.deepEqual([relabelled.x.ok, relabelled.y.ok], [false, false]);
   });
 
+  test("one field of the grant changes while the other two and the key count stay fixed", () => {
+    const grant = grantsFor(ONE, yFileOf(ONE))[0]!;
+    const pub = { did: X, collection: COLLECTION, revision: REVISION[X]! };
+    for (const change of [
+      { did: Y },
+      { file: fileDigest(yFileOf(ONE)) },
+      { keys: [...grant.keys.slice(0, -1), grant.keys[0]!] },
+      { keys: [...grant.keys].reverse() },
+      { keys: new Array<string>(grant.keys.length) },
+    ]) {
+      const w = new SenderWork();
+      const s = send(ONE, pub, [{ ...grant, ...change }], w);
+      assert.deepEqual([s.ok, s.ok ? null : s.stage, s.records.length], [false, "grant", 0], Object.keys(change)[0]);
+      assert.deepEqual([w.prepared, w.asked, w.matched, w.released], [54, 1, 0, 0]);
+    }
+  });
+
   test("B in a separate selection: one 138-octet blob record with B's raw CID and descriptor", () => {
     const file = encodeFile([B_MEMBER]).bytes;
     const w = new SenderWork();
@@ -69,6 +86,7 @@ describe("evidence 1: separate grants per DID, checked before any release", () =
     assert.ok(s.ok);
     const r = s.records[0]!;
     assert.deepEqual([B_MEMBER.length, r.key, r.record.length, r.cid, r.carriage, r.blob!.cid, r.blob!.bytes.length], [B.octets, B.key, B.record, B.cid, "blob", B.raw, B.octets]);
+    assert.equal(w.compared, 2 * B.record + 2 * B.octets + 2 * B.octets);
     const h = hexOf(r.record);
     assert.ok(h.includes(B.link + "20" + B.key), "the link: d8 2a 58 25 00 01 55 12 20 and B's digest");
     assert.ok(h.includes(hexOf(new TextEncoder().encode("size")) + B.size), "size 19 8001");
@@ -224,6 +242,15 @@ describe("evidence 3: one more selected key, B, after arrival 55", () => {
   const sent = send(bFile, { did: X, collection: COLLECTION, revision: REVISION[X]! }, [{ did: X, file: fileDigest(bFile), keys: keysIn(bFile) }], new SenderWork());
   assert.ok(sent.ok);
   const bDelivery = deliveryOf(sent.records[0]!, sent, "binary");
+  test("blob octets count before the first intake attempt", () => {
+    const choice = { ...CHOICE, keys: [B.key], expected: unhexOf(fileDigest(bFile)) };
+    const limits = { deliveries: 1, keys: 1, octets: B.record + B.octets };
+    const fit = receive([bDelivery], choice, limits);
+    assert.deepEqual([fit.ok, fit.work.attempts, fit.work.octets], [true, 1, limits.octets]);
+    const stop = receive([bDelivery], choice, { ...limits, octets: limits.octets - 1 });
+    assert.deepEqual([stop.ok, stop.work.attempts, stop.recovery === null], [false, 0, true]);
+  });
+
   const enlarged = { ...CHOICE, keys: [...KEYS, B.key], expected: unhexOf(ENLARGED.digest) };
   const cases = [
     ["no blob", { ...bDelivery, blob: undefined }, "blob-unavailable"],
@@ -289,9 +316,15 @@ describe("bounds and the guard", () => {
     const k = receive(STREAM, CHOICE, { ...limits, keys: 53 });
     assert.deepEqual([k.ok, k.recovery!.file === null, k.recovery!.selected.length, k.work.lookups], [false, true, 0, 0]);
     assert.equal(receive(STREAM, CHOICE, { ...limits, keys: 54 }).ok, true);
-    // The blob counts toward the supplied octets.
-    const withBlob: Delivery = { ...STREAM[0]!, blob: new Uint8Array(3) };
-    assert.equal(receive([withBlob], CHOICE, { ...limits, octets: STREAM[0]!.record.length + 2 }).ok, false);
+  });
+
+  test("a requested key with no bucket also permits just one lookup", () => {
+    const work = new ReaderWork();
+    const index = new KeyIndex(work);
+    index.seal([K21]);
+    assert.deepEqual(index.lookup(K21), []);
+    assert.throws(() => index.lookup(K21), /a second visit/);
+    assert.deepEqual([work.lookups, work.visits], [1, 0]);
   });
 
   test("after indexing the delivery list is closed and only the selection's buckets can be visited", () => {

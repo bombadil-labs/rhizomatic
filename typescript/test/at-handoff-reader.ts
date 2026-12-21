@@ -34,7 +34,8 @@
 // delivery's own Work (meters); insertions, buckets, equal copies, unequal candidates, comparisons
 // and compared octets; lookups, candidates visited, positions returned and locations excluded by
 // permission; the ordering comparisons; and the encodeFile Work of the file. Outside the counters:
-// the hex key strings of the Map, the location records, and the caller's delivery copies.
+// the hex key strings of the Map, the location records, and one copy of the bounded deliveries.
+// For equal lengths, comparedOctets charges the whole width even on an early mismatch.
 
 import { inspectDelivery } from "../src/at.ts";
 import { inspectJsonDelivery } from "../src/at-json.ts";
@@ -124,10 +125,6 @@ class Bucket {
     this.#index.visit(this.#key);
     return this.#candidates;
   }
-  /** Insertion before sealing only. */
-  held(): Candidate[] {
-    return this.#candidates;
-  }
 }
 
 const same = (a: Uint8Array, b: Uint8Array, work: ReaderWork): boolean => {
@@ -158,7 +155,7 @@ export class KeyIndex {
       open.set(key, bucket);
       this.#work.buckets += 1;
     }
-    const held = bucket.held();
+    const held = bucket.candidates;
     for (const c of held) {
       if (same(c.bytes, bytes, this.#work)) {
         c.locations.push(location);
@@ -194,6 +191,7 @@ export class KeyIndex {
     const sealed = this.#sealed;
     if (sealed === null) throw new GuardError("lookups only after sealing");
     const bucket = sealed.get(key);
+    if (bucket === undefined) this.visit(key); // A missing key also consumes its one lookup.
     // Counted once the guard has let the visit through.
     const found = bucket === undefined ? [] : bucket.candidates;
     this.#work.lookups += 1;
@@ -227,6 +225,8 @@ export class Deliveries {
   }
 }
 
+const copies = (list: readonly Delivery[]): Delivery[] =>
+  list.map((d) => ({ ...d, record: new Uint8Array(d.record), ...(d.blob === undefined ? {} : { blob: new Uint8Array(d.blob) }) }));
 const suppliedOctets = (d: Delivery): number => d.record.length + (d.blob?.length ?? 0);
 
 /** Step 2 (see the module comment). The delivery list is closed before this returns. */
@@ -235,7 +235,7 @@ export function intake(list: readonly Delivery[], work: ReaderWork, limits: Read
   let total = 0;
   for (const d of list) total += suppliedOctets(d);
   if (total > limits.octets) return { ok: false, reason: `more than ${limits.octets} supplied octets` };
-  const deliveries = new Deliveries(list);
+  const deliveries = new Deliveries(copies(list));
   const index = new KeyIndex(work);
   const attempts: Attempt[] = [];
   deliveries.list.forEach((d, arrival) => {

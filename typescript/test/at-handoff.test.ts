@@ -147,7 +147,7 @@ describe("evidence 1: the sender, every member, key, CID and carrier fact", () =
       files: 1, fileOctets: 41_847, members: 54, prepared: 54, recordOctets: 43_869, jsonOctets: 58_698, compared: 2 * 43_869 + 2 * 41_674,
       asked: 1, matched: 1, released: 54, meters: undefined,
     });
-    assert.equal(w.x.meters, 4 * 54);
+    assert.equal(w.x.meters, 1 + 4 * 54); // File, then two preparations and two carrier checks per member.
     assert.deepEqual([w.y.members, w.y.recordOctets, w.y.jsonOctets, w.y.released], [2, 2 * 343, 2 * 461, 2]);
   });
 });
@@ -271,15 +271,22 @@ describe("evidence 4: One's check and the fork at each prefix", () => {
       assert.deepEqual(c.lookups, { digests: 64, candidates: 64, questions: 21 });
       const f = p.fork!;
       assert.deepEqual([f.status, f.one.status, f.two.kind], [0, 0, "success"]);
-      for (const x of [c.explanation!, f.one.explanation!, f.two.explanation!]) {
-        assert.equal(x.entries, 21);
+      for (const [x, passes] of [[c.explanation!, true], [f.one.explanation!, true], [f.two.explanation!, false]] as const) {
+        // Replay §11 pins the complete columns. Check each boundary across the fork too.
+        assert.equal(x.questions.length, 21);
+        assert.equal(x.responses.length, 21);
+        assert.deepEqual(x.questions, c.explanation!.questions);
+        assert.deepEqual(x.responses, c.explanation!.responses);
+        assert.deepEqual(sized(concat(x.questions.map(unhexOf))), [2_103, "4b947c7d84b3b1dd7615b5117062402cd91ae9df0c4c01fdc225b36799f0fca2"]);
+        assert.deepEqual(sized(concat(x.responses.map(unhexOf))), [5_032, "2b9588b4738e9fb6410f09c635c6eead1f0f59e445d742953c6cf5b07d15b610"]);
         assert.deepEqual(x.uses, USES);
         assert.equal(x.count, "1");
+        assert.equal(x.enough, passes);
         // Both keep a at 25 and the threshold; only One emits past 28.
         assert.deepEqual(x.results[25], [1]);
-        assert.deepEqual(x.kept.map(([, standing]) => standing).sort(), [false, true]);
+        // File positions 27 and 28 are mappings a and b. The last bit is membership at 29.
+        assert.deepEqual([...x.kept].sort(), [[KEYS[27], true, passes], [KEYS[28], false, false]].sort());
       }
-      assert.deepEqual([c.explanation!.enough, f.two.explanation!.enough], [true, false]);
       assert.deepEqual([c.explanation!.answer, c.explanation!.candidates], [[...RESULTS.oneAnswer], [...RESULTS.oneCandidates]]);
       assert.deepEqual([f.oneAnswer, f.oneCandidates, f.two.answer, f.two.result], [[...RESULTS.oneAnswer], [...RESULTS.oneCandidates], [...RESULTS.twoAnswer], [...RESULTS.twoCandidates]]);
       assert.deepEqual(f.comparison, {
@@ -293,15 +300,12 @@ describe("evidence 4: One's check and the fork at each prefix", () => {
       const p = generated().prefixes[n]!;
       const r = p.recovery;
       const arrivals = (pos: number) => r.file!.order[pos]!.arrivals;
-      for (const x of [p.check!.explanation!, p.fork!.two.explanation!]) {
-        for (const t of x.trace) {
-          const e = TRACE[t.entry]!;
-          assert.deepEqual(t.observation, [e.observation], `entry ${t.entry}`);
-          assert.deepEqual(t.receipts.map((y) => y.at), [[e.receipt]]);
-          assert.deepEqual(t.rows, e.rows.map((y) => [y]));
-          if (e.observationProof !== null) assert.deepEqual(t.observationProofs, [e.observationProof]);
-          if (e.receiptProof !== null) assert.deepEqual(t.receipts.map((y) => y.proofs), [[e.receiptProof]]);
-        }
+      for (const x of [p.check!.explanation!, p.fork!.one.explanation!, p.fork!.two.explanation!]) {
+        assert.deepEqual(x.trace, TRACE);
+        const positions = x.trace.flatMap((t) => [
+          ...t.observation, ...t.observationProofs, ...t.receipts[0]!.at, ...t.receipts[0]!.proofs,
+        ]);
+        assert.deepEqual(sized(Uint8Array.from(positions)), [84, "76489d78c275fe53d790c22a491751756fa1e101e099a1ae24f507ef6d6f1d83"]);
       }
       // The deliveries behind those members (by hand from the plan).
       assert.deepEqual(arrivals(21), arrivalsOf(PLAN, n)[21]);
@@ -309,6 +313,11 @@ describe("evidence 4: One's check and the fork at each prefix", () => {
       assert.deepEqual([arrivals(11), arrivals(18), arrivals(16), arrivals(34), arrivals(41), arrivals(39)], [[41], [34], [36], [19], [12], [14]]);
       // Proof inputs: the Ref each named evaluation proof covers and its signer.
       const auth = p.check!.signers!.authentications;
+      for (const t of TRACE) {
+        const receipt = t.receipts[0]!;
+        assert.deepEqual(auth[t.observationProofs[0]!], [KEYS[t.observation[0]!], KEY_J]);
+        assert.deepEqual(auth[receipt.proofs[0]!], [KEYS[receipt.at[0]!], KEY_K]);
+      }
       assert.deepEqual([auth[14], auth[40], auth[13], auth[22]], [[KEYS[21], KEY_J], [KEYS[44], KEY_K], [KEYS[24], KEY_J], [KEYS[47], KEY_K]]);
     });
   }

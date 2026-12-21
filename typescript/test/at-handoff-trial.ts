@@ -77,8 +77,6 @@ export function streamOf(p: Published, plan: readonly Step[], file: Uint8Array):
     return deliveryOf(r, y, s.representation);
   });
 }
-export const copies = (list: readonly Delivery[]): Delivery[] =>
-  list.map((d) => ({ ...d, record: new Uint8Array(d.record), ...(d.blob === undefined ? {} : { blob: new Uint8Array(d.blob) }) }));
 
 // ---------------------------------------------------------------------------------------------
 // Step 3
@@ -93,7 +91,7 @@ export interface Received {
 }
 export function receive(list: readonly Delivery[], choice: Choice, limits: ReaderLimits = READER_LIMITS): Received {
   const work = new ReaderWork();
-  const r = intake(copies(list), work, limits);
+  const r = intake(list, work, limits);
   if (!r.ok) return { ok: false, reason: r.reason, attempts: [], recovery: null, closed: true, work };
   const recovery = recover(r.index, choice, work, limits);
   return { ok: recovery.ok, reason: recovery.reason, attempts: r.attempts, recovery, closed: r.deliveries.closed, work };
@@ -122,7 +120,8 @@ export interface EntryTrace {
 }
 export interface ExplanationSummary {
   readonly uses: readonly number[];
-  readonly entries: number;
+  readonly questions: readonly string[];
+  readonly responses: readonly string[];
   readonly trace: readonly EntryTrace[];
   readonly count: string;
   readonly enough: boolean;
@@ -131,14 +130,13 @@ export interface ExplanationSummary {
   readonly answer: [number, string];
   readonly candidates: [number, string];
 }
-export const TRACED = [4, 12, 18, 19, 20];
 export function explanationSummary(x: Explanation): ExplanationSummary {
   const at = (l: { readonly at: readonly { readonly position: number }[] }) => l.at.map((y) => y.position);
   return {
     uses: x.uses.map((u) => u.entry),
-    entries: x.entries.length,
-    trace: TRACED.map((e) => {
-      const y = x.entries[e]!;
+    questions: x.entries.map((e) => hexOf(e.q)),
+    responses: x.entries.map((e) => hexOf(e.response)),
+    trace: x.entries.map((y, e) => {
       if (y.position !== e) throw new Error("entries are in table order");
       return { entry: e, observation: at(y.observation), observationProofs: y.observationProofs, receipts: y.receipts.map((r) => ({ at: at(r.body), proofs: r.proofs })), rows: y.rows.map(at) };
     }),

@@ -209,14 +209,16 @@ export const RESULTS = {
   refusal: [66, "2f65145175d0e8b13501f3d846de07ddbb86d96b55d8da0c9b1749f0e05cb3a9"],
 } as const;
 export const USES = [18, 20, 19, 6, 13, 14, 7, 8, 15, 16, 10, 2, 9, 1, 17, 5, 7, 0, 11, 3, 12, 4];
-/** D8: each traced entry's observation and receipt positions, their evaluation proof positions, and row bodies. */
-export const TRACE: Readonly<Record<number, { observation: number; observationProof: number | null; receipt: number; receiptProof: number | null; rows: readonly number[] }>> = {
-  4: { observation: 21, observationProof: 14, receipt: 44, receiptProof: 40, rows: [] },
-  12: { observation: 24, observationProof: 13, receipt: 47, receiptProof: 22, rows: [] },
-  18: { observation: 11, observationProof: null, receipt: 34, receiptProof: null, rows: [50] },
-  19: { observation: 18, observationProof: null, receipt: 41, receiptProof: null, rows: [50, 50] },
-  20: { observation: 16, observationProof: null, receipt: 39, receiptProof: null, rows: [50] },
-};
+// D8. In table order (files §6), receipt bodies repeat the observation order 23
+// positions later. Evaluation proofs sort by signer (J before K), then by Ref.
+const observations = [6, 7, 19, 20, 21, 12, 17, 8, 9, 10, 22, 23, 24, 25, 26, 13, 14, 15, 11, 18, 16];
+const proofs = [...KEYS.slice(6, 27).sort(), ...KEYS.slice(29, 50).sort()];
+const rows = [[], [], [], [], [], [], [4], [28], [27], [3], [3], [], [], [28, 27], [28, 27], [28], [27], [3], [50], [50, 50], [50]];
+export const TRACE = observations.map((body, entry) => ({
+  entry, observation: [body], observationProofs: [proofs.indexOf(KEYS[body]!)],
+  receipts: [{ at: [body + 23], proofs: [proofs.indexOf(KEYS[body + 23]!)] }],
+  rows: rows[entry]!.map((p) => [p]),
+}));
 /** The public test keys (proofs.md, handoff §4): J observes, K issues coverage and signed O1. */
 export const KEY_J = "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c";
 export const KEY_K = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
