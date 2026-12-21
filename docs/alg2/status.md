@@ -10488,3 +10488,30 @@ without rows. Asking about the entire authorized scope
 still needs permission, even if the reader receives no
 rows. Test the cost and the limits of that permission
 before the Unit 3 exit and general export.
+
+## 3.65 · Who asked for every header? · proposed
+
+After recording #380 at `8e09c6cb`, Astra proposed
+[3.65](3-65-census.md). In [Replay §§54–55](../../vectors/alg2/replay.md#54-who-asked-for-every-header)
+one child lists all scoped Headers. The next can ask only
+indexed questions. Limiting the latter to L recovers f's
+finding without changing the catalog it receives. Limiting
+the first instead changes the argument to the second.
+Follow both calls and every permission, use and response
+form through offline verification.
+
+A separate Python model rebuilt Ready and Split and
+reproduced their original item digests before reuse.
+It encoded Census and Survey, rebuilt the five discovery
+bodies, checked their Refs, signed and checked coverage
+and observation statements with the published test
+identities and derived the tables from chapters 01–15.
+The 32 Census runs give 48 uses of 24 entries and 42
+Header copies for 40 catalog rows. Survey at 04 spends
+192 + 18 × 93 request octets. With detail limited to L
+the second term becomes 10 × 93. No witness supplied
+the expected bytes.
+
+Ask for two decisions. Do the vision, order, lessons and
+#380 record hold? Are these cases enough for one private
+TypeScript PR before the Unit 3 exit review?

@@ -5058,3 +5058,245 @@ and three deliveries, including the empty one.
   digest. Both probes can still use it. Calculation
   fails at the second fetch. Separately flip just its
   Evaluation strict flag to false. Verification fails.
+
+## 54. Who asked for every header?
+
+Use [§52](#52-who-said-the-rows-were-available) at 04,
+including the holdings, signatures, qualification, lack
+of cutoffs and unavailable pointers(f) at R. Both stores
+report complete for all. Deliver the exact keyed Headers
+and supporting bodies on strict use. Authorize batch
+evaluation explicitly. Start with L,R, Replay and the
+singleton empty record in ask.
+
+[Census](census.cbor) has 405 octets and pin
+`665138f7647d731e9b2fe80fea1e44ca59379012f13f5449b54df3b341eb4023`. Give it one relation
+parameter ask of type Set({}), one batch slot u and no
+imports. Write the following instructions in order.
+
+| Name | Instruction |
+|---|---|
+| check | probe u all on ask |
+| fetch | read u all on ask |
+| refs | project fetch.rows to {ref: row.value.ref} |
+
+Export catalog from refs.rows, reports from check.rows
+and headers from fetch.rows, in order. Select catalog and
+reports and designate headers. Use chapter 04's exact
+types. The key of each report and each keyed Header
+is the empty record. This uses the [two relations](typed-bytes.md#2-two-relations-of-the-empty-record-type)
+example with an observable difference in demand.
+
+Both reports are complete with qualification none-observed.
+Catalog in Ref order is g,a,f,j,h. For a, the contributor
+is L's first Header. For f it is L's second. The presence
+of f in this catalog says nothing about the availability
+of a different request at R.
+
+Write these unsigned octets in order, with positions
+counted from zero.
+
+1. Report count, then the local probe demand for each
+   report in result order.
+2. The canonical Basis table position for every use in
+   execution order, first probes, then strict reads.
+   There are two uses per report.
+3. Catalog count. For each catalog row in result order
+   write its producer position in headers, the number of
+   copies of that Header, then each copy's local strict
+   demand and row within its response in demand order.
+
+The example gives `02 00 01 00 01 00 01 05 00 01 01 00 01 01 00 00 02 01 00 01 03 01 01 01 04 01 00 02`.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 357 | `61c9ad980e76406b0cee7eae67beb671c3dea68691e2a1510bfd6a44acf1e5ba` |
+| Candidates | 905 | `fb8a46c5d8fdcb15ec1e81c3d5c733253854b7edfbf19e6e0c79dd2310167bd7` |
+| Invocation | 121 | `0f02e9487b1d2ebfae9dcb846310ae9de90162339591dbc2709b28cac13074c0` |
+| Evaluation | 996 | `b0d4cae71b5e8cf35afc8290611769e2ea8a6c7640419dc656bf1077f7b3e397` |
+| Basis | 1,687 | `72bcf28c8cbcab2fe2edd772be6011f47690bc06f95a263208a80ac7910398f1` |
+| Replay | 98 | `8179b9b4669cae95bcfa771ab7ab43ffd2840eaad49b2039d819800c69049408` |
+| Positions | 28 | `3a2c2921e69b94d02e6dd345f095ebb132bc707cc10df2d89cfc4061195b1024` |
+
+Change only the level.
+
+| Level | Invocation octets | Invocation SHA-256 | Replay SHA-256 |
+|---|---:|---|---|
+| answer | 121 | `b091fd1f9e4a5c3246ce0beaa7677d60fe7d811adf6787298bc425d0ff5f31cb` | `20f997f59824b4111937b9250cfc0aeb5b0bfd1ea1175458e405c5dc2d1d6b10` |
+| candidates | 125 | `65798247ca3157f52f171b723aefce7edcfd0da0a743a534e705ad8443970dda` | `6c303ed540732a4b47cd6e56d69dbd40e4ca9a95290ce084f4322cb1136ded47` |
+| basis | 120 | `4dbaae15f0cff09fd7da37436d6172f4bdc87982cbdbac4e68f857c61de1f7f5` | `da750dbc9c7a330708104eebd8ade9f5636e702304c6208d70c003c0c9cbb5b8` |
+| replay | 121 | `0f02e9487b1d2ebfae9dcb846310ae9de90162339591dbc2709b28cac13074c0` | `8179b9b4669cae95bcfa771ab7ab43ffd2840eaad49b2039d819800c69049408` |
+
+### What changes when a store has no bodies?
+
+Use revisions 04, 08, 09, 0a hex at both stores. At 08
+add a to R's original holdings. At 09 keep L and empty
+R. At 0a empty both. After 04 all questions here are
+complete, including empty responses. Within each revision
+take slots L,R then R,L then L alone then R alone.
+Within each slot take ask empty then singleton. Concatenate
+each column in that order, at Replay, over 32 runs.
+
+| Column | Distinct | Octets | SHA-256 |
+|---|---:|---:|---|
+| Answer | 9 | 6,144 | `c607ea2d46eef1cda7da643d37a8d4ef1b6ccbfa6e53e5425a70dcd7f4cac289` |
+| Candidates | 9 | 13,240 | `ff4cb289f3915e8d744647c9d6db580dfb6cb1e9d73525176ed7b719da022406` |
+| Invocation | 8 | 3,648 | `1c6123890a1857f5a1d644c71b6d43aa5474005b16260cc44e7778f5661a86c0` |
+| Evaluation | 32 | 13,592 | `fb68f74f093d3b8f02636c3e24c147765aa7e71b6bc892222d9f5a46607ee5a9` |
+| Basis | 17 | 22,014 | `3372421e00a19dc086e5321dc6b60c556e014cfa5dd80633e052c4001f9dabbb` |
+| Replay | 32 | 3,136 | `84bc2b1cc7a3e8b91388b1b4dde4870a4b381551896e53bc637773d88bbcb31f` |
+| Positions | 12 | 300 | `9abfd3f75b11461b4302075b1e82cc37b5ed11522817b0aafa03b072181ee8b4` |
+
+There are 48 uses, 24 table entries, 40 catalog rows and
+42 Header copies. At 08 with R,L the two copies of a
+are (0,1) and (1,0). Their single catalog row survives
+removing either copy. At 0a with L,R the empty input gives
+Positions `00 00`. The singleton gives two reports, four
+uses, two typed empty responses and no catalog rows.
+Withholding either empty response defeats verification.
+A fresh strict run missing that delivery is incomplete
+at instructions[1].
+
+At 04 with L,R and singleton ask select only reports
+and designate nothing. The Invocation digest is
+`139217920047510394f96b9bf54f36e34702376f44bcab37e2c6c35dee7e4906`,
+Basis `978e0864734497b573bdb34b329539343f2f576e7c62665eda58fb376a09f7ae` and
+Replay `e6905074f66dbf4df4527a40455919b779cc2f41b3e4e4cc427d969db2f0d41b`.
+Keep commitments alone in the table. Verification needs
+no response deliveries. Designating headers here gives
+invalid-binding at the root. Separately at 0b keep 04's
+holdings but report unavailable at R for all. Probing
+alone gives one complete and one unavailable report.
+Both outputs selected as originally give incomplete at
+instructions[1]. Withhold R's observation instead and
+even the probe alone gives incomplete at instructions[0].
+
+### Who supplied permission?
+
+With batch false, even with ask empty or only reports
+selected, expect invalid-binding at slots[0] before any
+question. Change u to indexed instead and the program is
+invalid at instructions[0] even with batch true. Swap
+check and fetch in that edit to test read first. Keep
+their names and output operands. With both valid, swapping
+them makes the strict use first and keeps both reports.
+
+For contrast, take Ready alone at §52's original inputs
+and change batch from false to true. The Invocation
+changes, as do Evaluation and Replay. The Basis, Answer,
+Candidates and questions stay equal. This flag cannot
+give an indexed slot another index. An Invocation records
+a choice. It cannot establish the caller's authority.
+
+## 55. Which child can ask for everything?
+
+[Survey](survey.cbor) has 1,186 octets and pin
+`2a0e8d400c3844c99354f4afddbe4c3ae76a1e154cd15c19c04ddc4c92a23322`. Keep Census's parameter and
+batch slot. Import census then ready with their exact pins
+and full interfaces in §§54 and 52. Both calls map u to u.
+Use the following instruction names in order.
+
+1. scan calls census with ask as ask and selects catalog,
+   reports and headers.
+2. detail calls ready with scan.catalog as wanted and
+   selects found, reports and eligible.
+
+Export in order found from detail.found, catalog from
+scan.catalog, availability from scan.reports, headers
+from scan.headers, reports from detail.reports and
+eligible from detail.eligible. Select found and designate
+the other five. Even without designations each call
+demands every output selected at that call.
+
+Use §54's original inputs. Detail receives the five
+Refs but its slot is indexed. It asks only pointers.
+R's unavailable report excludes f. Eligible is g,a,j,h.
+The five result rows have keys g,a,a,j,h. For a, the
+inference at authored position 1 precedes uses at 0.
+The latter cites f, whose finding the output lacks.
+In order, the (strict demand within detail, component
+row) pairs are (1,0), (2,0), (2,1), (5,0), (6,0).
+
+The 22 uses name these twelve table entries in order.
+
+    0 6 0 6   1 7 2 8 3 9 4 10 5 11   1 7 2 8 4 10 5 11
+
+Only entries 3 and 9 stay probe-only. L's complete
+pointers(f) commitment requires no pointers delivery
+despite the f body already present for all. Removing
+that body defeats verification of all. Withhold the
+delivery for all at L and a fresh run gives incomplete
+at instructions[0]/instructions[1] before detail enters.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 686 | `a51ebfebf1face5154cd3bcdf80d023cc936b9ca84d29423494b8bffa85dae4d` |
+| Candidates | 2,400 | `43a0791d48f22b1ad4a275bb978b1b50d0d4fe6e7cc2111bc7c6ce7c4753d2af` |
+| Invocation | 124 | `f297c181b88901626f4f3876b5c51e8b96955cd20f5ed63d2e083e6dee623607` |
+| Evaluation | 5,997 | `9ff450768c841cbd1e1bb33ff8ac6c4fc60d939d1987827f60b52a8a1f4ee34d` |
+| Basis | 5,337 | `d2be05faec74853c805bb2ff7906c4e909fd178b3b78f564fae9c887fb4627b9` |
+| Replay | 98 | `b7d791929a24d05a146e217a33409b363c36d79a6e229526790517612f99e626` |
+| Call at 0 | 72 | `c2a81f0524f7ed632fdd3855ff9ee3534e252c4bb769f3fd57dfd37b43e964ac` |
+| Call at 1 | 252 | `1e19588300200d92bdf5c26a5e29e0a705566aa8bdaac8e0050634b8b2a75119` |
+
+| Level | Invocation octets | Invocation SHA-256 | Replay SHA-256 |
+|---|---:|---|---|
+| answer | 124 | `67b1da46914a66bf1e3af7ac03aa4e9dee3e71b18f36b09802df3dfa5f29ba06` | `10b673da42e5e68953d0bafd539a7d2fa76c5a32e79da473eef518963a30b88c` |
+| candidates | 128 | `869cddd4a0ae113ee7c4c310d3462703aee3d00b6932051d17203b27f5c838ec` | `f78f0f1400cb1aba5da2253beddc11b51c4b5caa014db0bec574d88801cb3816` |
+| basis | 123 | `d2e3f01e39fb8649014beaba797b1d9d06c302a3afa110de0309a55506fdb1d1` | `2ac046203c02bc48939cb7a9586c6491b53d106f35a1cba0191b12d0ee05fa88` |
+| replay | 124 | `f297c181b88901626f4f3876b5c51e8b96955cd20f5ed63d2e083e6dee623607` | `b7d791929a24d05a146e217a33409b363c36d79a6e229526790517612f99e626` |
+
+### Narrow one child at a time
+
+Restrict detail alone to L by retaining parent position
+0 at path [1], slot 0. The five rows in wanted
+still include g and j. L reports complete for both and
+delivers two typed empty responses. Now the keys of
+found are a,a,f,h, from (1,0), (1,1), (2,0), (4,0).
+Follow a's citation to f and its finding. All seven table
+entries are strict. The use sequence is
+`0 6 0 6 1 2 3 4 5 1 2 3 4 5`. No request for pointers
+goes to R. The root and both call identities change.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 544 | `de8e42eb0e50b1a0e426110d840abead85860cb88b125f704a9826485fefe9e9` |
+| Candidates | 1,985 | `008e9f5acd9b8b9d03d85ea2bd47e234d69d105187fc5dda6abc7c0d795dd61d` |
+| Invocation | 131 | `b14c29ea7a1d887f545731c73438b380458a6ba445f67b7919157f813594dbc6` |
+| Evaluation | 3,496 | `ea9679d5bec7e7092cc9c736c1d41245a5f2d10dd5ab472159535425c93a8c8e` |
+| Basis | 4,049 | `551845a870bff9592c42d4a7894d018205f8a8336802dff2d111ff31952e1c6a` |
+| Replay | 98 | `58334aeb407dae2c318e6eb13ab70a86dad55edd3342ec50626f27586439d086` |
+| Call at 0 | 72 | `8ed3084f0fd90ebe81326719a7ef0bb90e9ff39a2f39b997c8f484b0ab16f3f1` |
+| Call at 1 | 252 | `9ae82ef568d36831c68ce6e8e9422daca4c6f56b85e60feee88098c461b2ba22` |
+
+Instead restrict scan alone in the same way at path [0].
+Now wanted is a,f,h. Detail still asks both stores and
+skips f. The keys of found are a,a,h. The use sequence
+is `0 0 1 4 2 5 3 6 1 4 3 6`.
+Replay is `41e9d97192e1bdc1cab77ef9b82208271d35d0fe1e5c0780b31ddeac8c678f5b`.
+
+At 08 without restrictions the five catalog rows and
+both call identities are unchanged. Both stores contribute a's Header and each
+of its two pointers. Detail now includes f. Expect 24
+uses, twelve strict entries and six distinct pointers.
+Remove R's copy of a from its all response under the
+original question, leaving the other responses and
+results unchanged. The same catalog still supplies the
+detail call. Calculation passes on the edited table.
+Verification fails against the signed commitments.
+A fresh run with this omission under a matching new
+commitment gives incomplete at instructions[1]/instructions[3].
+R's pointers for a require its Header in R's earlier
+strict all response.
+
+Change Survey's slot to indexed. Even if only availability
+is wanted and permission is true, expect invalid-program
+at instructions[0] for mapping it to Census. Map a batch
+slot to Ready as originally and try to pass that indexed
+slot on to Census inside a changed Ready. Import Census
+at imports[0] in Ready. Append a values instruction
+making the singleton empty record and a call passing
+that relation as ask, mapping u to u and selecting
+catalog. Keep the exports. Repin the changed Ready in
+Survey. Even with that inner call unused, expect
+invalid-program at imports[1]/instructions[5]. See [programs §4](programs.md#4-authority-across-calls).
