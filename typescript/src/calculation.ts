@@ -151,7 +151,7 @@
 // budgets shared by every call: 67,108,864 executed expression occurrences (each rule step spends
 // one), 8,388,608 operand rows (read keys, relation arguments, D and roles, and every operand
 // position, both roles even when shared, charged before the instruction) and 4,194,304 result nodes
-// of expand, join and summarize; the landed operation, arithmetic, Number comparison, collect and
+// of expand, join, attach and summarize; the landed operation, arithmetic, Number comparison, collect and
 // Set limits stay. Each read when reached: one step against 16, then its width against 1,024 slot
 // positions in total, then key count times width against 1,024 uses in total, each checked before
 // the work it covers; empty reads count. Each correction when executed: one of the same 16 steps,

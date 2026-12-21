@@ -21,7 +21,7 @@ interface ObservedRecord {
 }
 
 export type ObservationForm = "answer" | "candidates" | "refusal";
-export type RefusalReason = "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete" | "cycle";
+export type RefusalReason = "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete" | "ambiguous" | "cycle";
 
 interface ObservationState {
   readonly form: ObservationForm;

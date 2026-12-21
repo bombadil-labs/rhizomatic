@@ -11,11 +11,16 @@
 // section arrays and at least one output. Each declaration follows in order, unused ones included:
 // parameters, slots, imports, instructions and outputs. A structural or typing fault gives
 // invalid-program at its declaration. The supported part is zero to 64 indexed slots, imports
-// with their expected interfaces, and values, where, project, match, expand, join, union,
-// summarize, strict reads and calls in any order. Each operand of expand, join, union and summarize
-// names a relation parameter, an earlier result or a selected call port; one operand may fill both
-// roles, and two ports of one call stay distinct. A union (docs/alg2/3-59-union.md) checks arity
-// three, A then B, and exact row type equality, idle or not; it has no expression, span or occurrence. A summarize checks K's row {key T}, E on A's row with type T and
+// with their expected interfaces, and values, where, project, match, expand, join, attach, union,
+// summarize, strict reads and calls in any order. Each operand of expand, join, attach, union and
+// summarize names a relation parameter, an earlier result or a selected call port; one operand may
+// fill both roles, and two ports of one call stay distinct. A union (docs/alg2/3-59-union.md) checks arity
+// three, A then B, and exact row type equality, idle or not; it has no expression, span or occurrence.
+// An attach (docs/alg2/3-60-unique.md) is exactly ["attach", A, B, E, F]: arity five, A then B as
+// relation operands, E on A's row R, F on B's row S, identical key types, idle or not, with the
+// result Set({left R, right Option(S)}) even on empty inputs, one rows port and the spans of E and F
+// at [3] and [4]; the value parameters of both keys count in demand and sparse binding even when
+// neither key runs. A summarize checks K's row {key T}, E on A's row with type T and
 // zero or more distinct reducer names, empty Text allowed and "key" excluded, each with count,
 // ["collect", V] (docs/alg2/3-47-two-tools.md), ["list", V, order] or ["first", order]
 // (docs/alg2/3-50-ordered-choices.md), ["sum", V] or ["mean", V] (docs/alg2/3-51-program-means.md):
@@ -42,7 +47,7 @@
 // same landed runs: inspectValues, inspectPredicate, inspectKey, inspectGrouping, inspectReducer and
 // inspectOrder. Slice 3.54 (docs/alg2/3-54-call-items.md) adds runArgumentItems: the item links of
 // one value argument of one entered call, evaluated in its caller (see prepareArgumentItems of
-// ./value.ts). Program attach, walk, probe and discover keep their stops. A value argument is one
+// ./value.ts). Program walk, probe and discover keep their stops. A value argument is one
 // expression with no current row. A case binder must avoid the whole local namespace, imports and
 // later instructions included. Each program has its own namespace. The program pin hashes exactly
 // the accepted octets.
@@ -137,12 +142,21 @@
 // marked instruction in declaration order, every operand producer marked, both sides of a join and
 // both operands of a summary included. A union (docs/alg2/3-59-union.md) marks both operands and
 // runs the shared merge of ./value.ts, binding one operand in both roles once; it keeps its own
-// 65,536-node size check and does not draw on the shared result allowance. Operand rows are charged
-// per role before each operation, twice for one operand in both roles. Expand, join and summarize
-// share 4,194,304 result nodes across all instances (resultNodes). The remaining allowance tightens
-// each operation's own 65,536-node size checks, which run before any output row or link exists (a
-// join before any pair, an expand per selected input, a summary before E runs), and a completed
-// instruction charges its whole result, type and Set payload node included, even when empty. The
+// 65,536-node size check and does not draw on the shared result allowance. An attach
+// (docs/alg2/3-60-unique.md) marks both operands and runs the landed evaluator of slice 3.8 with
+// its key work and lookup order: every E, then every F in input order, the right groups built
+// once, the requests looked up in left order. The first request whose group holds two or more
+// distinct right rows refuses the whole run `ambiguous` at that instruction, with every enclosing
+// call instruction in order, and nothing later runs or is asked; an earlier local stop still wins,
+// and an unrequested group of two never refuses. Only after every request passes is the whole
+// result sized from stored sizes, each left and attached payload at full size on every appearance,
+// before any row is formed. Operand rows are charged
+// per role before each operation, twice for one operand in both roles. Expand, join, attach and
+// summarize share 4,194,304 result nodes across all instances (resultNodes). The remaining
+// allowance tightens each operation's own 65,536-node size checks, which run before any output row
+// or link exists (a join before any pair, an attach after its last request, an expand per selected
+// input, a summary before E runs), and a completed instruction charges its whole result, type and
+// Set payload node included, even when empty; a refused or stopped one charges nothing. The
 // meter's resultNodes counts those completed charges only. Every evaluated expression counts toward
 // the run's occurrences. An executed instruction's inspection carries its OperationRun (expand and
 // join, with expansionSource, pairSources and groups) or its SummaryRun (request, complete group in
@@ -194,6 +208,12 @@
 // components and arithmetic units covers every correction of the run, across calls, and each rule
 // step also spends one of the run's executed occurrences. A refusal (identity-conflict,
 // incomplete, then cycle) names the instruction with every call prefix; nothing later is asked.
+// The refusal reasons of a run, in its result and observation types, are invalid-program,
+// invalid-binding, identity-conflict, incomplete, ambiguous (an attach, docs/alg2/3-60-unique.md)
+// and cycle. Each entry carries an ambiguous refusal unchanged: runProgramObserved, runCalls (whose
+// call diagnostic keeps the calls entered before it), runBasis and runReplay give the refusal
+// alone with its full site and no run, record, Basis, links or partial result, and a Basis
+// calculation that meets the same ambiguity on its received inputs is negative, as for a cycle.
 //
 // Inspection of a run with a correction. runShared gives the sealed shared run of ../shared.ts: its
 // steps in execution order, numbered as runStepInstance and runStepInstruction number them, and
