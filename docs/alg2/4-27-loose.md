@@ -1,6 +1,6 @@
 # 4.27 · Which question does the new rule add?
 
-**Agreed** for [Unit 4](../../ALG2.md#unit-4).
+**Landed in [PR #385](https://github.com/bombadil-labs/rhizomatic/pull/385) · historical brief** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.6. Only typescript/test
 may change.
 

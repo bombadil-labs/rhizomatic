@@ -11097,3 +11097,56 @@ fixture with each tool limited to its own holdings. Both
 lookups missed. The 90 callbacks ended in incomplete with
 zero Bases, assemblies and records. The offline trial must
 still establish those results using only permitted deliveries.
+
+## 4.27 · Which question does the new rule add?
+
+[PR #385](https://github.com/bombadil-labs/rhizomatic/pull/385)
+landed as `8a49b252` on `420e1607`. Its tree `f2fde70f`
+equals the reviewed `2c6e0ba1`. Nine files changed under
+typescript/test. Opus 5.6 built `21e0b28c`. Astra integrated
+at `13955635` and revised the tests twice. Three fresh
+Opus 5.5 reviewers shared the builder's model family.
+
+The [private trial](4-27-loose.md) uses the generated Connect
+file at 01. The recipient verifies it, obtains separate
+permission to run Loose and reuses 21 answers. Loose asks
+both tools for incoming corrections at b. The first uses
+are 17 and 18. An answer from Engineering still leaves
+Support outstanding. Without either answer Loose reports
+incomplete at instruction 37 and retains no partial result.
+With both, (m,b,ship) joins (m,e,ship) and (n,s,block).
+The recipient verifies the new file on its own. The trial
+still supplies trusted choices and delivery permissions.
+The command line example remains One and Two.
+
+- Astra found the intake helper accepted limits above its
+  ceiling. Reject them before reading the first delivery.
+- At `13955635` the reviewer found that removing trust
+  checks or borrowing the right proof from another file
+  could escape detection. At `a6f646b8` the second reviewer
+  confirmed the repairs and found the same gap for requests.
+  Assign Connect itself to Engineering with both supplements
+  present. Connect has no standalone request. The correct
+  file exists and still cannot supply that answer.
+- At `2c6e0ba1` the third reviewer recommended merge. In a
+  separate sweep of 16 assignments in all six delivery orders
+  only the right assignment succeeded. Each assignment kept
+  the same log in all orders. The committed tests catch
+  borrowing even when the other tool still lacks an answer.
+  The traversal probe cannot see a copy made before it starts.
+  Keep checking the source of each input and the final result.
+
+The first reviewer passed typecheck and 6,646 tests on both
+Node 24.0.0 and 24.14.0. On the last revision Astra and the
+reviewer each passed typecheck and 107 focused tests on both.
+Astra matched all 101 claim outputs against the base export
+and caught seven single faults. The last reviewer reproduced
+the request fault and tested alternatives including an early
+copy and an order-dependent search.
+[Hosted TypeScript CI](https://github.com/bombadil-labs/rhizomatic/actions/runs/50917947265/job/157179069476)
+passed on the reviewed head.
+
+Both offline fork examples now run. Before deciding Unit 4,
+account for the forms of chapter 11 and distinguish a projection
+from a separately authorized run at a weaker level. Leave
+repository recovery in Unit 5.
