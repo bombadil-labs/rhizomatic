@@ -10297,3 +10297,31 @@ justified issuing each new question. A reused reply alone
 cannot establish that a restricted call should have asked.
 Keep probes and batch access after positions, then the
 exact Unit 4 export.
+
+## 3.63 · Who exposed the position behind a citation? · proposed
+
+After recording #378 at `5b57c2d8`, Astra proposed
+[3.63](3-63-inside.md). In [Replay §§50–51](../../vectors/alg2/replay.md#50-who-exposed-the-position-behind-a-citation)
+a reader can ask R directly about positions 1 and 9 of a.
+An unrestricted search also asks about 1 because L exposed
+it. A search restricted to R generates neither question.
+The table holds both answers. Check each call's reasons
+for asking, including a later use of an earlier reply.
+
+A Python model built the programs, responses, signed
+receipts and observations, results, call items and reports
+from chapters 01–15 and discovery §9. It used the published
+test identities. It reproduced §9's questions, pins and
+responses for the example, reversed order, Copy, Absent
+seed body and Second role. A separate fixed point over the
+held bodies checked the two result items and counts for
+all 80 runs. The model checked both fixture files, the
+column digests, level tables and changed revisions.
+No witness output supplied expectations.
+
+Carry the six-node seed fit and direct checks of each
+demand's run use into this slice. Keep the existing whole
+decision separate from authorization to disclose positions.
+A conditional calculation needs exact integers even without
+body evidence. Challenge the point at which an impossible
+position prevents reconstruction of a required target.

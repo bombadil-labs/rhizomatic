@@ -4581,3 +4581,243 @@ selection still needs all 20 entries, with 26 uses.
 Select just narrow and designate localHits. Only the
 second call runs. It needs six entries and can verify
 without that delivery. Keep both root revisions.
+
+## 50. Who exposed the position behind a citation?
+
+Use [discovery §9](discovery.md#9-which-store-exposed-the-position-and-which-found-its-citation)
+through a program. Keep the five exact bodies, holdings,
+history, trust and evidence there. Use the invocation choices
+of [§48](#48-who-cited-this-finding-and-where-did-the-search-end),
+with components L,R in slot u. Supply program bodies
+directly. Authorize the recursive disclosure
+of positions and incoming keys to both components.
+
+[Inside](inside.cbor) has 319 octets and pin
+`1b0a8ed1d6f88c87f55d0ca943ad3a885e8af0ebf07f2231db9a529467e95e8a`.
+In Echoes change only the mode to "whole-and-parts".
+Keep the same parameters, slot, instructions and outputs
+otherwise. Select citing and designate citations. Seed f
+alone with role uses. Number demands as in discovery §9.
+All positions and table numbers start at zero.
+
+Follow g from citing row 0 through citations row 0 to
+incoming demand 13 in R. It names Occurrence(a,1). Go
+back to the question's origin. At a, pointers demand 6
+in L gave position 1 in local row 0. Its role was
+inference. Row 1 exposes position 0. Demand 7 in R
+returned no pointers. Each component has a complete
+answer to the pointers question. Only one of them told
+the reader to ask about that position. R supplied the
+citation, which in turn led to h. The whole discovery
+of Echoes with these inputs finds just a.
+
+### Positions
+
+Use this test column, one unsigned octet per number.
+Take the three parts of §48, inserting one part after
+the first. All demand numbers now count both indexes.
+
+1. Reached count and the typed reached position of each
+   visited Ref, in visit order. With zero roles keep the
+   count and omit visits.
+2. For each visit in order, give the count of distinct
+   positions exposed. For each in increasing numeric
+   order give its authored position, contributor count
+   and every (pointers demand, local row) in slot order.
+3. Demand count and distinct citation count. Then the
+   chapter 14 entry ordinal of each demand in order.
+4. For each distinct citation in Pointer order give
+   its citing output position, contributor count and
+   every (incoming demand, local row) in demand order.
+
+For the example the four parts are
+
+    04 02 01 00 03
+    01 00 01 00 00 02 00 01 06 01 01 01 06 00 01 00 01 0f 00 01 00 01 14 00
+    1a 03 0b 18 02 0f 07 14 0a 17 01 0e 05 12 06 13 09 16 00 0d 04 11 0c 19 03 10 08 15
+    00 01 0d 00 02 01 10 00 01 01 02 00
+
+### Items for f with uses in L,R
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 167 | `b1e1d581721db49d15726feb8470c56a67e36d09ae88a7e31d211531a7d0713e` |
+| Candidates | 481 | `3ec39bdac8ebfe5dc83cadf0f43d4f7e9a64b4d20d1be3f151eec01934c00843` |
+| Invocation | 180 | `8f12a54df3d37f6274b48b28f141f56466852ef3d5be9c960c8e9b92472ae243` |
+| Evaluation | 13,404 | `dd7f04a1a8bc264198a4c7eea81b59db65bd4d277b36852bf8557865829b8591` |
+| Basis | 6,451 | `4278eb3e847752816c4c10ff86a2e28c387a80b30a23dfdfcda5a7a580f522bb` |
+| Replay | 98 | `3899c76bfe256e8d22b4736512e8ea79779c6da6825869f00a8f057f2f476a5f` |
+| Positions | 69 | `609287059cda859576ef4f3afda5fd2bd4f5b73aabc3c47c2eb3a3e9528a4319` |
+
+| Level | Invocation octets | Invocation SHA-256 | Replay SHA-256 |
+|---|---:|---|---|
+| answer | 180 | `86f5833630e9ad5d4b92f7ab918a8a84ab63b1a6f1eef14a64ddfabc74ad5bb8` | `c5dddde78ca4b2fc97fca8ed75e1dd2b17f6206f3fb77b67de92ff15e62db432` |
+| candidates | 184 | `c2e25faa2525fe7dfd02880315ea26714ea0b1507d576208bb257e6e714177e4` | `aab41d4d35efdf9289b081e35d2e8a05086a5fab6c8979b3fb019db144e08db2` |
+| basis | 179 | `2ecba1e3c38af265b39106d62be486c2432b32b273cdaab64dccfa32a7e1199d` | `a14ac43759f2e7d8edc912f32fa5e7ce63d997326ec6557f2dd1729b5fdc7c4d` |
+| replay | 180 | `8f12a54df3d37f6274b48b28f141f56466852ef3d5be9c960c8e9b92472ae243` | `3899c76bfe256e8d22b4736512e8ea79779c6da6825869f00a8f057f2f476a5f` |
+
+### Vary the scope and the question
+
+Use the original revision. Take these loops from
+outermost to innermost, each in the written order.
+
+- u bound to L,R then R,L then L alone then R alone.
+- Seeds {}, {f}, {a}, {a,f}. Use typed Ref order.
+- Roles {}, {""}, {inference}, {uses}, {inference,uses}.
+
+With {""} ask pointers and incoming, including incoming
+for each exposed position. With {} ask neither. In R
+alone a seed a gives no positions. R has g and j but
+neither cites Ref(a). Reaching an assertion never makes
+its outgoing pointers into incoming results.
+
+Concatenate each column directly over all 80 runs.
+Count 110 reached Refs including seeds, 613 demands,
+108 contributing pointers rows, 36 distinct citations
+summed per run and 36 incoming contributors. There are
+54 distinct component questions across these runs.
+
+| Column | Distinct | Octets | SHA-256 |
+|---|---:|---:|---|
+| Answer | 4 | 6,220 | `e6e6308faa032b97437033037b2b8d9bb5e97499c758e3d181376312af09154b` |
+| Candidates | 4 | 14,816 | `270ad4677fd0f6a5df8dba49e5311db4b40f24096247a813eff8a2b4745415a0` |
+| Invocation | 80 | 13,976 | `9e17be1447360ccb81f2f5ef3dacd6cb95e685a89d3b7bd41e894621fc901845` |
+| Evaluation | 80 | 321,902 | `bcf1b751f64af5d73f3a9e706b5a75aa77f591bacb7954c032582f65ea3bc870` |
+| Basis | 80 | 157,909 | `43232cf5e15d7ee3ede62949b36892fdabde70050126188ef6f74bbb5796519b` |
+| Replay | 80 | 7,840 | `7c57b1b1da72f7e752460c391de09fdde2905edd2f5a73e17027f70ffc6e938f` |
+| Positions | 33 | 1,617 | `8fe28a585ed0aa0af3dae777ae0c6e55996df674ce445ff303f1aad61b157fcd` |
+
+Run Copy and Absent seed body separately as in discovery
+§9. Keep the same invocation as in the example, including
+the trust choice. Change revisions in the evidence and
+Evaluation. Both output items stay equal. In Copy, both
+stores expose both positions at a. The number of targets
+stays fixed. With the seed body absent, the reader no
+longer asks about Occurrence(f,0) and still asks about
+Ref(f). Compare each holding under its own independent
+premises before substituting the changed Basis under
+the original Evaluation. Recompute Replay and its address.
+Each substitution calculates and fails verification
+against the original evidence.
+
+| Holding | Item | Octets | SHA-256 |
+|---|---|---:|---|
+| Copy | Evaluation | 13,404 | `f594392889263e5b2b45aacf057a6db9480fc9cfbe877673cd4f6f9caddfb464` |
+| Copy | Basis | 6,788 | `60c5e830803162d1003180ae5a218a3a3b8f15a61e6260bf99fda34a2e489046` |
+| Copy | Replay | 98 | `3c3acfda822fc661ac3527220d37dd511ae161e701b6d6ead822e5b35f204e68` |
+| Copy | Positions | 75 | `48ffaf2ad971e4794bea4e26dbbc055c4da7307f313cf00ee71d03026e9d1edc` |
+| Absent seed body | Evaluation | 12,368 | `84a30afe481bc6adc03eee400c1db567fa58d23d136fab011e03add141ff2e01` |
+| Absent seed body | Basis | 5,961 | `fa9f3deaae8d53744c4f55de888446efe7c9cb79eab25777f60741ad38169c34` |
+| Absent seed body | Replay | 98 | `e84aa5adfa50afa51f130a42b7179358f66e9f8033cd068ffb4e8cd744955d7a` |
+| Absent seed body | Positions | 63 | `670eab030947d9fa7bd4e92d7f51d4f852b5960f8e67e27c6fd556ec97b811d7` |
+
+### Change one premise
+
+Start each change from the original example. Rebuild
+the table in canonical order and update dependent
+digests. Verify against the original evidence.
+
+- Remove entry 23, R's pointers(a) miss. Calculation
+  stops at demand 7. No incoming question at a runs.
+  Remove entry 19 instead. The first absent use is 13.
+  Withhold either response at the recipient and verification
+  fails. Deny that delivery on a fresh run and get
+  incomplete at instructions[0].
+- In L's pointers(a) keep just position 0. With the
+  old results and requests calculation fails. Also
+  remove the incoming requests at Occurrence(a,1) and
+  every request at g and h, retaining just a and its
+  citation at position 0 in the two outputs. This
+  twelve-entry Basis calculates. Verification fails.
+  On a fresh run with a matching commitment to the
+  partial pointers response, the implied-row check
+  refuses incomplete.
+- Move the exposed inference from 1 to 9007199254740993
+  in the claimed pointers row. Change both incoming keys
+  for that position and every attached copy of those
+  keys. Update the target of g's matching pointer in
+  all responses and in citations. Keep its own authored
+  position 0 and all Refs. This calculates with the same
+  citing Refs. Verification fails. Rounding the new
+  position down by one only in the exposing row defeats
+  calculation.
+
+## 51. Does a known address belong in both searches?
+
+Use the original holdings and evidence choices of §50.
+[Across](across.cbor) has 857 octets and pin
+`5d3c8a66f413c6677451fba4f3abc2f57864a42d1a6c563c9ee171fa972a1c83`.
+Keep the parameters and slot of Scopes (§49). Replace
+its sole import by Inside named inside with the same
+complete interface. Write these instructions and outputs,
+with I, P, Q and V as in §§48–49.
+
+    [["end",["read","u","incoming",["keys"]]],
+     ["both",C],
+     ["right",C]]
+
+    C = ["call","inside",
+          [["seeds","relation",["seeds"]],["roles","relation",["roles"]]],
+          [["u","u"]],["citing","citations"]]
+
+    [["direct",V,["end","rows"]],
+     ["wide",I,["both","citing"]],["narrow",I,["right","citing"]],
+     ["allHits",P,["both","citations"]],["localHits",P,["right","citations"]]]
+
+Bind u to L,R. Supply seeds {a}, roles {uses} and keys
+of type Q with (uses,Occurrence(a,1)) and
+(uses,Occurrence(a,9)). Select direct, wide and narrow.
+Designate allHits and localHits. Restrict only the right
+call, with restrictions [[[2],0,[[1]]]]. It keeps R.
+
+The ordinary read has four uses. Its two hits come
+from R. They name g and j. The wide call visits a,g,h
+and gives citing rows g,h and their two pointers.
+The narrow call visits just a and returns empty relations.
+R's miss at pointers(a) leaves no exposed positions
+there. Its complete incoming miss at Ref(a) ends that
+search. Even the read's matching reply for (a,1) adds
+no use to this call. No search asks at (a,9).
+
+Number uses by step then local demand. Here are all
+26 chapter 14 entry numbers in use order, by step.
+
+    5 16 6 17
+    9 20 1 12 4 15 5 16 8 19 0 11 3 14 10 21 2 13 7 18
+    20 12
+
+Entry 16 serves use 1 and use 11. The first question
+comes from keys. The second comes from position 1
+exposed in L at use 4. Keep 22 distinct entries and
+44 authentications. No fresh answer callback occurs in
+the last call.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 493 | `621c1ca28d22b62b4d9b768931ae37bdf159145029639bde04ec017f0bbf6b5b` |
+| Candidates | 785 | `3e785fc5340f124cd7a88acaf21ad2584c54c1211a3801d656e2aecae5ddacb3` |
+| Invocation | 299 | `7b5f3d5e13cef1c574277a34cb453a1490888f1442b36e89b870b0173810e134` |
+| Evaluation | 11,369 | `159f00e07177e67b10c3814afeca10e7d904f925ac68c54b9d68c83659cc3763` |
+| Basis | 6,042 | `8b79939866e3467513141a2fe7dbce09c50ceefd312e252c2e04eb1ccc8b6add` |
+| Replay | 98 | `b4888a9af5ba5a697f445f4d2aa086ff299dc709f4f5dc0efa9209a3fcc96e8f` |
+| Call 1 | 132 | `718e46a574bf3a828350bed841049e6cad41b8be3b41e4af9b15aca3995ff915` |
+| Call 2 | 132 | `033c5c3d61a79ff2a00be350feac7a5215c8d9f29c99987d4f1c081095d099cb` |
+
+| Level | Invocation octets | Invocation SHA-256 | Replay SHA-256 |
+|---|---:|---|---|
+| answer | 299 | `ae3ce60183b2e1d82e67cff9f9dad947c951ef640fbbeca3bc1d7ce22bcd1ece` | `31d88acfb40a9e2a5e2c4eb904efc09d970b701f2311fe0f10117e76e22446cc` |
+| candidates | 303 | `e420cc69dcb9f99a6ba4d9d5ec43e352e00e1060d082ef23a07a1283b05a7e9a` | `6b273a2fbd382e619dc5ba37238449462fa9ce41f171cd5a6b94805208a7627d` |
+| basis | 298 | `86ccea006c5664d5857ae843b3640cb0259715e368914a6f03246a0a9f2a2df0` | `0d94649f42907b462880da3af6b5b302c6cfa7a6d8a275dc2ae24d27c1f46e78` |
+| replay | 299 | `7b5f3d5e13cef1c574277a34cb453a1490888f1442b36e89b870b0173810e134` | `b4888a9af5ba5a697f445f4d2aa086ff299dc709f4f5dc0efa9209a3fcc96e8f` |
+
+- Select just narrow and designate localHits. Only
+  two entries remain. Keep both root revisions. A
+  designation of allHits here gives invalid-binding.
+- Withhold L's pointers(a) delivery. The full selection
+  gives incomplete at instructions[1], instructions[0].
+  The direct read alone succeeds. So does narrow alone.
+- In Copy, R also holds a. The narrow call now visits
+  a and g, returns g and asks no new component question.
+  It makes seven uses. Wide still gives g and h. The
+  ordinary read still gives g and j. All three steps
+  together make 31 uses of 22 entries.
