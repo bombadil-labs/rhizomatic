@@ -10993,3 +10993,49 @@ messages. Proofs 14 and 13 verify under J for members 21
 and 24. Proofs 40 and 22 verify under K for members 44
 and 47. This checks the four fixture signatures. The
 reader still needs independent authority and pin choices.
+
+### 4.26 · A repost restores the evidence
+
+[PR #384](https://github.com/bombadil-labs/rhizomatic/pull/384)
+landed as `a563a3bc` on `dbdc8328`. Its tree equals the reviewed
+`4317966d`. Only seven private TypeScript test files changed.
+Opus 5.5 built `e40fcf59`. Astra integrated at `d193bb1b` and
+fixed the review findings at `4317966d`. Two fresh Opus 5.5
+reviewers shared the builder's model family. Myk chose Opus
+5.6 for subsequent implementation. Reviews stay separate.
+
+After 54 deliveries the recipient has 41,674 member octets
+but two copies of 24 and none of 21. Both are 302 octets.
+The permitted subset fails verification of One. Fresh runs
+of One and Two lack evidence at instruction 24. No comparison
+is available. Y supplies 21 on delivery 55. A reader allowing
+only X needs delivery 56. The recovered 41,847 bytes are
+identical. Y adds no signature. The 21 entries and 22 uses
+still lead to the same proofs. Mapping a stands under both
+rules. The first different result is at instruction 28.
+
+Astra found that the right number of standing mappings could
+hide the wrong survivor. Compare identities and all entry
+links. A size test needs to show that intake never started.
+The first review found that a getter could substitute a larger
+record after sizing. The reader now copies the same fixed views
+it measured. A scan comparing only keys escaped the candidate
+guard. The new test traps Map traversal during lookup. The
+recheck caught four such scans. A method captured at module
+load or a copy taken at sealing can escape. No such scan is
+present. The directed probes do not establish a sandbox.
+
+The recheck recommended merge after typecheck, 59 handoff
+tests and all 6,592 tests on Node 24.0.0 and 24.14.0. The
+101 claims matched the base export byte for byte on both.
+[Hosted TypeScript CI](https://github.com/bombadil-labs/rhizomatic/actions/runs/50891476756/job/157088568796)
+passed. AT delivery still uses test setup and stipulated DIDs.
+Discovery and repository inclusion remain open.
+
+Keep the [inventory](inventory.md) question about partial
+transfer for Unit 5. First finish the Unit 4 fork where the
+new rule needs more evidence. Compare whole requests even
+when their responses would both be empty. Make the first
+missing request and the work left undone observable. Hold
+the revision fixed before comparing equal answers obtained
+from different holdings.

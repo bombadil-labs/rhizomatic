@@ -1,6 +1,6 @@
 # 4.26 · Can a repost restore the evidence behind the alert?
 
-**Agreed** for [Unit 4](../../ALG2.md#unit-4).
+**Landed in [PR #384](https://github.com/bombadil-labs/rhizomatic/pull/384) · historical brief** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5. Only typescript/test
 may change.
 
