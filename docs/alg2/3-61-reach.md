@@ -45,9 +45,10 @@ Read [01 §1](../../spec/alg2/01-values.md),
    an Occurrence. No read, standing test or correction
    takes place inside the operation.
 3. Expose the result as an ordinary checked Set usable
-   downstream. Document widened operation and link types,
-   check consumers and report a trial break before widening
-   scope. Keep discover, probe, batch and all deferred.
+   downstream. Document widened operation and link types
+   and new meter fields. Check consumers and report a trial
+   break before widening scope. Keep discover, probe,
+   batch and all deferred.
    No change to public limits, wire items, authority or claims.
 
 ## What a reader can follow
@@ -93,6 +94,11 @@ Choose names consistent with the other relation operations.
   under one fresh 1,048,576 component allowance per operation.
   Keep existing octet, width and Number guards. Never order
   by encoded bytes or rely on object identity.
+  Long common prefixes in compound vertices may exhaust
+  this allowance even on modest inputs. Record comparison
+  counts and crossings as local to the chosen algorithm.
+  Keep them separate from the expected rows, visits and
+  expanded sizes for the later Rust export.
 - One possible design assigns integer ids in typed order to
   seeds, sources and destinations together. Build outgoing
   ranges by source. Mark on enqueue and use an iterative
@@ -155,6 +161,8 @@ show which check decided.
    source access. Exercise the valid idle controls. Use
    relations §7 and the supplied graphs of discovery §2,
    including the cycle, with no discovery implementation.
+   The walk includes f. Compare the other vertices with
+   the dependents column after setting the seed aside.
    Include a self loop, two seeds reaching the same vertex,
    typed order against encoded order, distinct compound
    vertices sharing one field, None and Some, and a walk
@@ -184,9 +192,11 @@ show which check decided.
      arcs, 5 + 1 for given, then 7 each to and in Reach.
      Count 3 argument occurrences to Cite, 92 inside it
      and 2 × 8 for arcs (record, three for from, four
-     for to). Fit at 111. At 110 stop before the walk.
-     Check 36 versus 37 rows too. The idle Cite projection
-     costs nothing.
+     for to). Fit at 111. At 110 stop before the final
+     row expression occurrence in arcs on its second
+     witness. Neither given nor follow runs. At 36
+     operand rows stop in Reach before traversal. The
+     idle Cite projection costs nothing.
    - For T = List(Bool), seed the empty list and a list
      of 32,765 false values. Supply just the edge from
      empty to 32,760 true values. Count 4 type nodes,
@@ -197,9 +207,26 @@ show which check decided.
      with a hand-derived count for the chosen algorithm.
      A private lowered component cap for that check is
      fine. Keep the default and public API unchanged.
-   - Use a chain at least 4,096 edges deep, a branching
-     graph with repeated convergence and a disconnected
-     component. Count index and traversal work separately.
+   - Under the default Node stack use supplied Text
+     vertices v00000 through v21843 in a chain, from
+     each to its successor. Seed just v00000. Reach all
+     21,844 vertices and visit all 21,843 edges without
+     recursion. The edge Set takes 4 type nodes, one Set
+     node and 3 per edge, 65,534 in all. One more edge
+     would fail during input construction.
+   - Reuse that chain. Add 10,922 distinct isolated seeds
+     w00000 through w10921. Complete the traversal. The
+     result takes exactly 65,536 nodes (4 + 2 × 32,766).
+     Add w10922 as well. Visit 32,767 vertices and 21,843
+     edges, then stop with ExecutionLimit at output sizing.
+     Use the supplied operation for these large cases.
+     Check on paper that indexing fits. For example, at
+     most 54,610 scalar positions sorted by balanced merge
+     and grouped by adjacent comparison take at most
+     54,610 × 16 + 54,609 = 928,369 components.
+   - Include a branching graph with repeated convergence
+     and a disconnected component. Count index and
+     traversal work separately.
      Probe actual table accesses or loop visits so an
      extra scan without typed comparisons is visible.
      Include repeated single-position queries.
@@ -221,9 +248,12 @@ show which check decided.
      the first child's links or trust an edited reached
      output. Accept one missing component on empty seeds.
    - Omit edge operand charges separately on execution and
-     calculation. Reset row room at a call. Scan every edge
-     per reached vertex or per incoming query. Skip charging
-     index comparisons. Charge only the first vertex payload.
+     calculation. Reset row room at a call. Recurse along
+     the path. Run that fault on the long chain with the
+     default stack. Probe a scan of every edge per reached
+     vertex or per incoming query on a small graph.
+     Skip charging index comparisons. Charge only the
+     first vertex payload.
 
 Change only typescript/src and typescript/test. Use Node
 24.0.0 and 24.14.0 for typecheck, the full private suite with

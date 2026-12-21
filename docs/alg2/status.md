@@ -10109,3 +10109,29 @@ plus one result per distinct new destination. Apply the
 local node ceiling as for union. Exercise shared row
 charges across calls on both paths. Check actual visits
 in addition to metered comparisons.
+
+## 3.61 · Check the longest admissible chain · revised proposal
+
+A fresh Opus 5.5 reviewer of `84dca0ba` agreed on the
+roadmap, the split and the #376 record. The reviewer
+confirmed both pins, the position columns and the work
+figures. They did not rebuild the six item digests.
+The builder and reviewer share a model family.
+
+The reviewer found that recursive descent could pass
+4,096 edges. They asked for 32,764 and 100,000 edges.
+Those chains cannot reach walk through the supplied
+interface. [3.1](3-1-typed-keys.md) counts each operand
+before traversal. Even scalar edges cost 5 + 3n nodes,
+so a single edge relation admits at most 21,843 rows.
+A separate recursive descent at that depth overflowed
+the default stack on both Node 24.0.0 and 24.14.0.
+
+Use that maximum chain, then vary isolated seeds to
+reach and cross the output limit without changing the
+edges. A scalar result fits 32,766 vertices. The first
+extra vertex crosses by two nodes. The List(Bool)
+case still crosses by one. Require a recursion fault
+and a fresh review of this replacement. Clarified the
+arcs crossing, discovery example, meter fields and
+algorithm-specific comparison work.
