@@ -9809,3 +9809,30 @@ shared TypeScript allowance on conversion alone. Test a
 crossing across calls as well as within an operation, with
 the first excess read observable. Keep the contract's total
 selection semantics and local interruptions distinct.
+
+## 3.58 · Which positions supplied the same octet? · agreed
+
+A fresh Opus 5.5 reviewer agreed with the roadmap at
+`72106b06` and requested two changes to `9a5e0651`.
+Both settle on adoption without a further round. The
+reviewer and planned builder share a model family.
+The reviewer reproduced both program pins, the position
+stream, both result columns of Alphabet, the two proofs
+using Node's Ed25519, the evidence Set and both results
+of Unpack. They checked the construction costs. They
+did not rebuild the other four columns or the level table.
+
+Astra adopted both changes. A run that crosses cannot
+supply a Basis. Calculate two edits of the fitting one.
+A one-octet tail stops in the last argument. Lengthening
+the shared input stops in the second child while leaving
+every predicate true. Verify the original fit with a
+fresh execution as in 4.20. Cross from a where into an
+Accord test and between two pairs of one supplied rule
+session. Probe both reset faults. Chapter 08 requires
+later outcomes even after an earlier test wins.
+
+Astra rebuilt Alphabet before deriving the 344-octet
+control, clarified the two masks, recorded the local
+limits in Unit 3 and added a denied execution selection
+for Unpack. The caller still decides what to disclose.

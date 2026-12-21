@@ -1,6 +1,6 @@
 # 3.58 · Which positions supplied the same octet?
 
-**Proposed next slice** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed next slice** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5.
 
 Two inputs have the same alphabet. Which value repeats, at
@@ -77,7 +77,10 @@ comparisons, expression steps and retained result size.
 - Give one program execution **1,048,576 octets of conversion**
   inclusive, shared by all reached octets selections across
   rows, instructions, arguments, children and corrections.
-  A Basis calculation starts with the same fresh allowance.
+  Each execution and each Basis calculation starts with
+  its own fresh allowance, including during verification.
+  Keep [4.20](4-20-verify-replay.md)'s independent execution.
+  Verification does not require a conditional calculation.
   Outside programs give one such allowance per standalone
   expression, operation, values run, summary or rule budget
   (including all pairs using that budget). A single inspection
@@ -127,8 +130,11 @@ the tests for the independent Rust export.
    the corresponding detached proof octet. Follow both ship
    offers and the block via 43 and 42 back to the same matching
    proofs, including the author match. Check both paths.
-   Test the edit and withheld delivery. Keep conditional
-   calculation separate from verification.
+   Test the edit and withheld delivery. Separately deny root
+   execution when the selection includes evidence. Require
+   invalid-binding at the root before any store request.
+   Permission to disclose stays with the caller. Keep
+   conditional calculation separate from verification.
 3. **Forms.** All selector edits of §40, including spare,
    standalone and resolved, empty input and an imported fault
    with the import prefix. Test the output mismatch and valid
@@ -173,13 +179,45 @@ the tests for the independent Rust export.
      convert exactly 1,048,576 octets and construct 1,048,672
      nodes in the predicates. Pass the first two Bytes arguments
      by parameter copy. Give the third call no other argument.
+     Calculate the fit from transported Basis and verify it
+     offline. Set just the tail to length one in a copy of
+     that Basis and require the same stop in the argument
+     on calculation. In a second copy lengthen the shared
+     32,768-octet input by one, keeping the tail empty. Rebuild
+     digests. The predicates still hold and the results would
+     be identical. Calculation must throw ExecutionLimit in the
+     second child on row 15 (zero-based), with no result.
+     The first 31 conversions take 1,015,839 octets. A stopped
+     execution cannot supply this test's Basis.
      Check a fresh run after the stop and repeated inspection
      of one predicate 33 times on the same meter. Also cross
      within one supplied operation (32 full rows then a
      one-octet tail, choosing by row from two parameters).
-   - Use an independent bounded read probe on both conversion
-     stops. It must trip on a deliberate early access. Isolate
-     selection from binding and transport. Instrument a disposable
+   - Cross at a correction. In [Accord §22](../../vectors/alg2/replay.md#22-which-pointer-and-grant-count-together)
+     with role uses, prepend a demanded where, exporting and
+     selecting its rows too. Use the same comparison on 32
+     rows, selecting from Bytes parameters of lengths 32,768
+     on 31 rows and 32,767 on the last. This spends 1,048,575.
+     Append a rule test with disposition dispute (the fallback).
+     At a → f only, compare the empty List literal with the
+     octets of a third Bytes parameter as above. Else return
+     false. One octet fits, two stop at that test. Use the
+     fitting Basis with just that argument enlarged for the
+     calculation crossing. Check which test stopped and that
+     the excess selection built no List.
+   - Cross on the second pair of one supplied rule budget.
+     For example, judge a → f then b → f from discovery §8.
+     Use 16 tests, each comparing the empty List literal with
+     a selected List as above. Select 32,768 octets each time
+     except in the last test on b, where a separate parameter
+     has 32,768 or 32,769. The first pair spends 524,288.
+     Both fit in the first case. In the second, the final
+     selection stops even with a new meter for the second pair.
+     Check the second pair alone with a fresh budget too.
+   - Use an independent bounded read probe on the per-List
+     size stop and the shared conversion stop. It must trip
+     on a deliberate early access. Isolate selection from
+     binding and transport. Instrument a disposable
      copy if necessary. Explain what the guard cannot see.
      Never allocate a large product to demonstrate the bound.
 5. **Single faults.** In a disposable copy under time and
@@ -199,7 +237,8 @@ the tests for the independent Rust export.
    - Charge only the List wrapper. Skip the size check on
      an intermediate. Read before checking room. Charge one
      shared payload only once. Reset the conversion allowance
-     per row or at a call. Omit the charge on calculation.
+     per row, at a call, at a correction or per pair of one
+     rule budget. Omit the charge on calculation.
      Reuse an exhausted allowance across inspections.
 
 Change only `typescript/src` and `typescript/test`. Run

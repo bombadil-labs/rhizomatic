@@ -3343,9 +3343,10 @@ answer and the contributing positions in opened are
 
 Masks 2, 4 and 8 agree at Answer. The first two differ in id,
 the last reverses which value repeats. All differ at Candidates.
-Masks 30 and 31 agree through Candidates. Only 31 has a clip
-whose selected List is empty. No list position is an assertion
-address, and the input makes no authorship claim.
+Masks 30 and 31 agree through Candidates. Of these two,
+only 31 has a clip whose selected List is empty. No list
+position is an assertion address, and the input makes
+no authorship claim.
 
 For each run write one unsigned octet per count and position.
 
@@ -3435,8 +3436,10 @@ originals and outputs intact. The fault is then at 2.
 As a separate control, select octets in place of media
 at 1. The instruction checks. Keeping the old declaration
 now fails at outputs[0]. Change the type of alphabet.media
-to List(Number) there as well. With this pin the run at
-31 succeeds. Values 0 and 255 each appear with each of
+to List(Number) there as well. The revised program has
+344 octets and pin
+`0505f3abee8d6ab10f94877ce5c93ad2c17e5a1f83d7fedfdb2c6128efb2fb64`.
+At 31 it succeeds. Values 0 and 255 each appear with each of
 the two sequences. The three clips a, b and d now supply
 the same sequence across two media.
 
