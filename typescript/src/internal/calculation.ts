@@ -305,7 +305,7 @@ export class CalculationWork {
 type Ran =
   | { readonly kind: "read"; readonly value: Value; readonly read: number }
   | { readonly kind: "values"; readonly value: Value; readonly run: ValuesRun }
-  | { readonly kind: "where" | "project" | "match" | "expand" | "join" | "attach" | "union"; readonly value: Value; readonly run: OperationRun }
+  | { readonly kind: "where" | "project" | "match" | "expand" | "join" | "attach" | "union" | "walk"; readonly value: Value; readonly run: OperationRun }
   | { readonly kind: "summarize"; readonly value: Value; readonly run: SummaryRun }
   | { readonly kind: "call"; readonly child: number; readonly arguments: readonly Value[]; readonly ports: readonly Value[] }
   | { readonly kind: "correct"; readonly correction: number; readonly ports: readonly Value[] };
@@ -1152,7 +1152,7 @@ function calculate(
             no();
           }
           if (!r.ok) throw new Error("a checked operation refused its checked bindings");
-          const kind = ins.operation as "where" | "project" | "match" | "expand" | "join" | "attach" | "union";
+          const kind = ins.operation as "where" | "project" | "match" | "expand" | "join" | "attach" | "union" | "walk";
           ran[k] = Object.freeze({ kind, value: r.run.result, run: r.run });
         }
       }
@@ -1256,7 +1256,7 @@ export type CalculationInstructionFields =
   | { readonly executed: false }
   | { readonly executed: true; readonly operation: "read"; readonly value: Value; readonly read: number }
   | { readonly executed: true; readonly operation: "values"; readonly value: Value; readonly run: ValuesRun }
-  | { readonly executed: true; readonly operation: "where" | "project" | "match" | "expand" | "join" | "attach" | "union"; readonly value: Value; readonly run: OperationRun }
+  | { readonly executed: true; readonly operation: "where" | "project" | "match" | "expand" | "join" | "attach" | "union" | "walk"; readonly value: Value; readonly run: OperationRun }
   | { readonly executed: true; readonly operation: "summarize"; readonly value: Value; readonly run: SummaryRun }
   | { readonly executed: true; readonly operation: "call"; readonly child: number; readonly arguments: Value[]; readonly ports: Value[] }
   | { readonly executed: true; readonly operation: "correct"; readonly correction: number; readonly ports: Value[] };

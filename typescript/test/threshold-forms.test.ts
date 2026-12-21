@@ -817,7 +817,8 @@ describe("static faults at the declaration, even under an unused label", () => {
     // (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Texts is a type fault. Superseded by
     // slice 3.58 (docs/alg2/3-58-bytes.md, item 4): the Bytes selection that kept the stop checks, so
     // its Text in a sum is the fault wherever it is; a pending union keeps the stop order. Superseded
-    // by slice 3.59 (docs/alg2/3-59-union.md): union checks, so a pending walk keeps the stop order.
+    // by slice 3.59 (docs/alg2/3-59-union.md): union checks, so a pending walk kept the stop order;
+    // by slice 3.61 (docs/alg2/3-61-reach.md) walk checks, so a pending probe keeps it.
     const occurred = prog({
       params: FAULT_PARAMS,
       ins: [["y", SUM([["n", ["sum", ["occurrence", field(row, "k"), field(row, "k")]]]])]],
@@ -825,7 +826,7 @@ describe("static faults at the declaration, even under an unused label", () => {
     });
     assert.equal(check(occurred), AT0);
     const media = SUM([["n", ["sum", ["field", lit({ kind: "bytes" }, ar(tx("text/plain"), bs(""))), "media"]]]]);
-    const union = ["walk", opd("A"), opd("A")];
+    const union = ["probe", opd("A"), opd("A")];
     const p = prog({
       params: FAULT_PARAMS,
       ins: [["x", EXPAND(opd("A"), field(row, "k"))], ["y", media]],

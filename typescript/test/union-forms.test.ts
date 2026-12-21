@@ -183,14 +183,15 @@ describe("§42: edits to the union of Pool, standalone and resolved", () => {
   });
 
   test("a pending instruction keeps its local stop, after the union and as its operand's consumer", () => {
-    assert.throws(() => checkProgram(unhex(pool({ after: [decl.ins("pending", ar(tx("walk"), opd("clips", "rows"), opd("clips", "rows")))] }))), Unimplemented);
+    // Superseded stop (docs/alg2/3-61-reach.md): walk checks, so the pending probe keeps the stop.
+    assert.throws(() => checkProgram(unhex(pool({ after: [decl.ins("pending", ar(tx("probe"), opd("clips", "rows"), opd("clips", "rows")))] }))), Unimplemented);
     // Superseded stop (docs/alg2/3-60-unique.md): attach checks now. Its Set({left, right Option})
     // reaches opened, whose expression reads row.data, so the consumer refuses it; the pending walk
-    // keeps the local stop at the same place.
+    // kept the local stop at the same place; since slice 3.61 a pending probe does.
     const attached = checkProgram(unhex(pool({ clips: ar(tx("attach"), opd("west"), opd("east"), X.row, X.row) })));
     assert.ok(!attached.ok && attached.reason === "invalid-program");
     assert.deepEqual(attached.site, [["instructions", 1]]);
-    assert.throws(() => checkProgram(unhex(pool({ clips: ar(tx("walk"), opd("west"), opd("east")) }))), Unimplemented);
+    assert.throws(() => checkProgram(unhex(pool({ clips: ar(tx("probe"), opd("west"), opd("east")) }))), Unimplemented);
   });
 });
 

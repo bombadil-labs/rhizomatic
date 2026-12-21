@@ -826,8 +826,9 @@ describe("values in a program", () => {
     assert.equal(check(withValues(binder("later"), later, outB)), `invalid-program ${site("instructions", 0)}`);
     assert.equal(check(withValues(binder("other"), later, outB)), "ok");
     // A later deferred form cannot hide an earlier fault; a deferred form first stops. Slice 3.59
-    // checks union, so the pending walk is the stop now; a union first lets the later fault decide.
-    const walk = ar(tx("walk"), opd("q"), opd("q"));
+    // checks union, so the pending walk was the stop; slice 3.61 (docs/alg2/3-61-reach.md) checks walk,
+    // so a pending probe is the stop now; a union first lets the later fault decide.
+    const walk = ar(tx("probe"), opd("q"), opd("q"));
     const union = ar(tx("union"), opd("q"), opd("q"));
     assert.equal(check(withValues(valuesOf(REF_ROW, [X.row]), [decl.ins("u", walk)])), `invalid-program ${site("instructions", 0)}`);
     assert.throws(() => checkProgram(unhex(program({ params: [decl.param("q", "relation", I_T)], instructions: [decl.ins("u", walk), decl.ins("v", valuesOf(REF_ROW, [X.row]))], outputs: [decl.out("o", I_T, opd("q"))] }))), Unimplemented);
