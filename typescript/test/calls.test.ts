@@ -954,13 +954,14 @@ describe("one comparison through calls", () => {
     assert.deepEqual(out(run), [["o", H_O1]]);
     assert.deepEqual(l2, callsAt(Q0));
     // A deferred form in a child is a static stop: the resolution throws before any data route.
-    // Slice 3.59 checks union now, so the pending walk takes its place; the union child resolves.
+    // Slice 3.59 checks union now, so the pending walk took its place; slice 3.61
+    // (docs/alg2/3-61-reach.md) checks walk, so the pending probe keeps the stop. The union child resolves.
     const childWith = (op: string) => clean(program({ params: [decl.param("q", "relation", I_T)], instructions: [decl.ins("u", op)], outputs: [decl.out("a", I_T, opd("q"))] }));
     const via = (child: string) => clean(program({
       params: [decl.param("q", "relation", I_T)], imports: [imp("d", sha(child), iface([decl.param("q", "relation", I_T)], [], [port("a", I_T)]))],
       outputs: [decl.out("o", I_T, opd("q"))],
     }));
-    const deferred = childWith(ar(tx("walk"), opd("q"), opd("q")));
+    const deferred = childWith(ar(tx("probe"), opd("q"), opd("q")));
     assert.throws(() => resolveIn(via(deferred), [via(deferred), deferred]), Unimplemented);
     const unioned = childWith(ar(tx("union"), opd("q"), opd("q")));
     assert.equal(resolveIn(via(unioned), [via(unioned), unioned]).ok, true);

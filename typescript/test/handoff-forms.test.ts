@@ -353,12 +353,13 @@ describe("former deferred controls in a program rule", () => {
   // 4): the Bytes selection that kept the last expression stop checks. media is its Text, a type
   // fault as a test; selected compares it, a valid Bool test. No expression form stops in a rule,
   // so the order controls compare faults, and a pending instruction keeps the stop. Superseded by
-  // slice 3.59 (docs/alg2/3-59-union.md): union checks now, so the pending walk keeps the stop.
+  // slice 3.59 (docs/alg2/3-59-union.md): union checks now, so the pending walk kept the stop; and by
+  // slice 3.61 (docs/alg2/3-61-reach.md): walk checks, so the pending probe keeps it.
   const prefixed = RX.bin("prefix", RX.text("a"), RX.text("b"));
   const occurred = RX.bin("occurrence", RX.text("a"), RX.text("b"));
   const media = RX.field(ar(tx("literal"), ar("03", ar(tx("text/plain"), bs("")))), "media");
   const selected = RX.bin("eq", media, RX.text("text/plain"));
-  const pending = decl.ins("pending", ar(tx("walk"), opd("D"), opd("D")));
+  const pending = decl.ins("pending", ar(tx("probe"), opd("D"), opd("D")));
   const unioned = decl.ins("pending", ar(tx("union"), opd("D"), opd("D")));
   const stops = (h: string) => assert.throws(() => checkProgram(unhex(h)), (e: unknown) => e instanceof Unimplemented);
   const withRule = (rule: string, o: { before?: string[]; after?: string[] } = {}) => clean(program({

@@ -12,15 +12,19 @@
 // parameters, slots, imports, instructions and outputs. A structural or typing fault gives
 // invalid-program at its declaration. The supported part is zero to 64 indexed slots, imports
 // with their expected interfaces, and values, where, project, match, expand, join, attach, union,
-// summarize, strict reads and calls in any order. Each operand of expand, join, attach, union and
-// summarize names a relation parameter, an earlier result or a selected call port; one operand may
+// walk, summarize, strict reads and calls in any order. Each operand of expand, join, attach, union,
+// walk and summarize names a relation parameter, an earlier result or a selected call port; one operand may
 // fill both roles, and two ports of one call stay distinct. A union (docs/alg2/3-59-union.md) checks arity
 // three, A then B, and exact row type equality, idle or not; it has no expression, span or occurrence.
 // An attach (docs/alg2/3-60-unique.md) is exactly ["attach", A, B, E, F]: arity five, A then B as
 // relation operands, E on A's row R, F on B's row S, identical key types, idle or not, with the
 // result Set({left R, right Option(S)}) even on empty inputs, one rows port and the spans of E and F
 // at [3] and [4]; the value parameters of both keys count in demand and sparse binding even when
-// neither key runs. A summarize checks K's row {key T}, E on A's row with type T and
+// neither key runs. A walk (docs/alg2/3-61-reach.md) is exactly ["walk", K, A]: arity three, K
+// then A as relation operands, K's row exactly {vertex T} and A's exactly {from T, to T} for any
+// legal field type T, idle or not, even on empty inputs; the result keeps K's Set type in one rows
+// port, with no expression, span, key, mode or occurrence, and both operands are demanded even with
+// no seeds. A summarize checks K's row {key T}, E on A's row with type T and
 // zero or more distinct reducer names, empty Text allowed and "key" excluded, each with count,
 // ["collect", V] (docs/alg2/3-47-two-tools.md), ["list", V, order] or ["first", order]
 // (docs/alg2/3-50-ordered-choices.md), ["sum", V] or ["mean", V] (docs/alg2/3-51-program-means.md):
@@ -47,7 +51,7 @@
 // same landed runs: inspectValues, inspectPredicate, inspectKey, inspectGrouping, inspectReducer and
 // inspectOrder. Slice 3.54 (docs/alg2/3-54-call-items.md) adds runArgumentItems: the item links of
 // one value argument of one entered call, evaluated in its caller (see prepareArgumentItems of
-// ./value.ts). Program walk, probe and discover keep their stops. A value argument is one
+// ./value.ts). Program probe and discover keep their stops. A value argument is one
 // expression with no current row. A case binder must avoid the whole local namespace, imports and
 // later instructions included. Each program has its own namespace. The program pin hashes exactly
 // the accepted octets.
@@ -150,7 +154,12 @@
 // call instruction in order, and nothing later runs or is asked; an earlier local stop still wins,
 // and an unrequested group of two never refuses. Only after every request passes is the whole
 // result sized from stored sizes, each left and attached payload at full size on every appearance,
-// before any row is formed. Operand rows are charged
+// before any row is formed. A walk (docs/alg2/3-61-reach.md) marks both operands and runs the
+// shared evaluator of ./value.ts (index once, iterative traversal, output sized after traversal
+// against its own 65,536 nodes, no shared result allowance); its vertex and edge visits count on
+// the run's ExpressionWork (vertexVisits, edgeVisits) and its links are read with walkSeed,
+// walkSources, walkEdge and links() of the executed instruction's OperationRun, on a run and on a
+// Basis calculation alike. Operand rows are charged
 // per role before each operation, twice for one operand in both roles. Expand, join, attach and
 // summarize share 4,194,304 result nodes across all instances (resultNodes). The remaining
 // allowance tightens each operation's own 65,536-node size checks, which run before any output row

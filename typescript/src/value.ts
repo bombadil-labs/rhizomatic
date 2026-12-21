@@ -22,7 +22,7 @@ import { LIMITS as DEMAND_LIMITS } from "./internal/totals.ts";
 import { ExecutionLimit, framed, itemEnd, Unimplemented, Work } from "./restricted.ts";
 import {
   MAX_NODES, MAX_TYPE_LEVELS, MAX_ITEM_OCTETS, MAX_RESULT_FIELDS,
-  MAX_ARITHMETIC_UNITS, MAX_OPERATION_STEPS, MAX_OPERATION_COMPONENTS, RULE_LIMITS,
+  MAX_ARITHMETIC_UNITS, MAX_OPERATION_STEPS, MAX_OPERATION_COMPONENTS, RULE_LIMITS, LOWERED_WALK,
 } from "./internal/limits.ts";
 import { requireCalculationKey } from "./internal/calculation.ts";
 import { isProgramArgumentKey } from "./internal/program.ts";
@@ -2618,6 +2618,8 @@ export class ExpressionWork {
   #attachments = 0;
   #expansions = 0;
   #summaries = 0;
+  #vertexVisits = 0;
+  #edgeVisits = 0;
   #productUnits = 0;
   #arithmeticUnits = 0;
 
@@ -2658,6 +2660,13 @@ export class ExpressionWork {
   /** Summary rows placed in final order, one per request. Sizing, evaluation and ordering
    * must all finish before any row is counted. */
   get summaries() { return this.#summaries; }
+  /** Vertices a walk has visited, one per reached vertex as it leaves the queue
+   * (docs/alg2/3-61-reach.md, "Work and limits"). Indexing, sizing and link assembly add nothing.
+   * A walk that stops at output sizing has already counted every visit. */
+  get vertexVisits() { return this.#vertexVisits; }
+  /** Supplied edges a walk has visited, one per edge from a reached source, even when its
+   * destination was already reached. */
+  get edgeVisits() { return this.#edgeVisits; }
   /** Multiplication units reserved by products that went ahead, summed over every call that used
    * this meter. A product that does not fit adds nothing (docs/alg2/3-12-product.md). */
   get productUnits() { return this.#productUnits; }
@@ -2678,6 +2687,8 @@ export class ExpressionWork {
       attachments: this.#attachments,
       expansions: this.#expansions,
       summaries: this.#summaries,
+      vertexVisits: this.#vertexVisits,
+      edgeVisits: this.#edgeVisits,
       productUnits: this.#productUnits,
       arithmeticUnits: this.#arithmeticUnits,
       values: this.#values.toJSON(),
@@ -2697,6 +2708,8 @@ export class ExpressionWork {
   static attachment(m: ExpressionWork): void { m.#attachments++; }
   static expansion(m: ExpressionWork): void { m.#expansions++; }
   static summary(m: ExpressionWork): void { m.#summaries++; }
+  static vertexVisit(m: ExpressionWork): void { m.#vertexVisits++; }
+  static edgeVisit(m: ExpressionWork): void { m.#edgeVisits++; }
   static productUnits(m: ExpressionWork, n: number): void { m.#productUnits += n; }
   static arithmeticUnits(m: ExpressionWork, n: number): void { m.#arithmeticUnits += n; }
 }
@@ -4255,16 +4268,62 @@ function elapsed(env: Env, x: Int, y: Int): Num {
 // every key, group, pair, attachment or expansion accessor refuses it with TypeError. In a program
 // it shares the operand rules of join (docs/alg2/3-7-join.md): both operands charged before the
 // merge, one operand in both roles bound once.
+//
+// Slice 3.61 (docs/alg2/3-61-reach.md) adds `["walk", [K], [A]]` (07 §5): arity three, K then A as
+// relation operands. K's row is exactly the record {vertex T} and A's exactly {from T, to T}, names
+// compared as Text, then both endpoint types compared with T by a full structural walk under one
+// allowance of the check's visits, each endpoint walked even when it shares T's checked tree. T can
+// be any legal field type. The result keeps K's Set type. A walk has no expression, so it reads no
+// value parameter and checks or executes no occurrence; a self walk fails the schema check. The run
+// takes the m seed rows and n edge rows and indexes their N = m + 2n vertex positions once: a stable
+// merge sort of the positions by whole vertex comparison (01 §1), then one comparison of each
+// adjacent pair to group equal vertices, ids assigned in typed order: at most N⌈log2 N⌉ + N − 1
+// comparisons, every component under the run's fresh 1,048,576 component allowance. Outgoing ranges
+// by source id are filled in edge order. The traversal marks on enqueue, starts from the seeds in
+// seed order and uses an iterative queue: one vertex visit per reached vertex and one edge visit per
+// edge from a reached source (ExpressionWork.vertexVisits and edgeVisits), with no recursion, path
+// enumeration or pair matrix. Only once the traversal completes is the output sized from stored
+// sizes: the result type, the Set payload node and per reached vertex its record and full vertex
+// payload, against the walk's own 65,536 nodes (no shared result allowance). A stop throws
+// ExecutionLimit with every visit already counted and no partial run or links. The result rows
+// follow id order, which is typed order: a seed's own row, or a fresh record sharing the vertex
+// payload of the first position in its group. Links: each seed's result position; per result
+// position its seed position or none and every incoming edge whose source was reached, in
+// increasing edge position (a compact incoming table filled in edge order); per edge position its
+// source and destination result positions when its source was reached, otherwise no contribution.
+// OperationRun.walkSeed, walkSources and walkEdge read one position in constant work plus what they
+// return; links() gives the bulk convention. Storage outside the meters: N positions and ids, the
+// outgoing and incoming tables, one mark and one queue entry per vertex and one result position per
+// vertex, all typed integer arrays (OperationRun.walkStorage). Inside a program a walk shares the
+// operand rules of union: both operands charged before the operation, even with no seeds.
 
 /** Executed expression occurrences across all rows of one operation run, inclusive. */
 export { MAX_OPERATION_STEPS };
 /** Value components visited in comparisons across one operation run, inclusive. */
 export { MAX_OPERATION_COMPONENTS };
 
-export type OperationKind = "where" | "project" | "match" | "join" | "attach" | "expand" | "union";
+export type OperationKind = "where" | "project" | "match" | "join" | "attach" | "expand" | "union" | "walk";
 /** One immediate contributor of a union row: the operand role and the zero-based position in that
  * role's own bound input (docs/alg2/3-59-union.md, "Follow each role"). */
 export type UnionSource = [role: "left" | "right", position: number];
+/** What one reached vertex of a walk rests on (docs/alg2/3-61-reach.md, "What a reader can follow"):
+ * its seed position or null, and every supplied edge into it whose source was reached, in
+ * increasing edge position. Positions are local to the seed and edge relations. */
+export interface WalkSources { readonly seed: number | null; readonly edges: number[] }
+/** The storage a walk keeps beside its result, outside the meters. `reads` counts every read of the
+ * per-edge endpoint id table, while the walk ran and by later queries on this run. */
+export interface WalkStorage {
+  /** Indexed vertex positions: m + 2n. */
+  readonly positions: number;
+  /** Distinct vertices among them. */
+  readonly vertices: number;
+  /** Reached vertices: the result size. */
+  readonly reached: number;
+  /** Stored incoming links: the edges whose source was reached. */
+  readonly incoming: number;
+  /** Reads of an edge's source or destination id. */
+  readonly reads: number;
+}
 /** What one expand opens: the constructor of the type its expression returns. */
 export type ExpansionKind = "option" | "set" | "list";
 /** Keep a left row with at least one matching right row, or with none. */
@@ -4300,6 +4359,10 @@ export type RunOperationResult =
  * For union, `sources[j]` lists the immediate contributors of result position j, left before
  * right: one entry for a row of one side, two for a row both sides supplied, even when one
  * operand fills both roles. m + n entries in all.
+ * For walk, `seeds[i]` is the result position of seed position i, `sources[j]` the seed position
+ * of result position j or null and every incoming edge whose source was reached, in increasing
+ * edge position, and `edges[e]` the source and destination result positions of edge position e,
+ * or null when its source was not reached, even if its destination was.
  */
 export type OperationLinks =
   | { readonly kind: "where"; readonly decisions: boolean[]; readonly kept: number[] }
@@ -4327,7 +4390,13 @@ export type OperationLinks =
     readonly ranges: [start: number, end: number][];
     readonly sources: [input: number, position: number | null][];
   }
-  | { readonly kind: "union"; readonly sources: UnionSource[][] };
+  | { readonly kind: "union"; readonly sources: UnionSource[][] }
+  | {
+    readonly kind: "walk";
+    readonly seeds: number[];
+    readonly sources: { seed: number | null; edges: number[] }[];
+    readonly edges: ([source: number, destination: number] | null)[];
+  };
 
 /** The retained key index and requests for match, join or attach. Pair links are counted
  * separately. */
@@ -4346,7 +4415,6 @@ export interface MatchStorage {
 const OTHER_INSTRUCTIONS = [
   "values",
   "summarize",
-  "walk",
   "read",
   "probe",
   "discover",
@@ -4355,7 +4423,7 @@ const OTHER_INSTRUCTIONS = [
 ] as const;
 
 /** Every instruction tag of 11 §3, including those handled by a separate checker. */
-const INSTRUCTIONS: readonly string[] = ["where", "project", "match", "join", "attach", "expand", "union", ...OTHER_INSTRUCTIONS];
+const INSTRUCTIONS: readonly string[] = ["where", "project", "match", "join", "attach", "expand", "union", "walk", ...OTHER_INSTRUCTIONS];
 
 const checkedOperation = Symbol("checked operation");
 /** The right side of a match, join or attach: the mode of a match, the relation operand and its
@@ -4378,12 +4446,13 @@ interface Op {
   readonly decls: Declarations;
   readonly result: Ty;
   readonly right: Right | undefined;
-  /** A union's right operand: its declaration position and Set type. It has no expression. */
+  /** The right operand of a union, or the edge operand A of a walk: its declaration position and
+   * Set type. Neither has an expression. */
   readonly second: { readonly at: number; readonly input: Ty } | undefined;
 }
 /** The expression of an operation kind that has one. */
 function rootOf(op: Op): Node {
-  if (op.root === null) throw new Error("a union has no expression");
+  if (op.root === null) throw new Error("a union or walk has no expression");
   return op.root;
 }
 let makeOperation: (op: Op) => CheckedOperation;
@@ -4410,7 +4479,8 @@ export class CheckedOperation {
   get kind(): OperationKind { return this.#op.kind; }
   /** The relation parameter the operation reads: the left operand of a match, join or attach. */
   get operand(): string { return this.#op.decls.names[this.#op.at]!; }
-  /** The right relation parameter of a match, join, attach or union. It can be the left one. */
+  /** The right relation parameter of a match, join, attach or union, or a walk's edges. It can be
+   * the left one. */
   get rightOperand(): string | undefined {
     const right = this.#op.right ?? this.#op.second;
     return right === undefined ? undefined : this.#op.decls.names[right.at]!;
@@ -4426,7 +4496,7 @@ function opens(op: Op): ExpansionKind | undefined {
   return k === OPTION ? "option" : k === SET ? "set" : "list";
 }
 
-/** A fresh copy of the inferred result type: the input Set type for where, match and union, Set(S) for
+/** A fresh copy of the inferred result type: the input Set type for where, match, union and walk, Set(S) for
  * project, Set({left R, right S}) for join, Set({left R, right Option(S)}) for attach, and for
  * expand Set({left R, value T}) or, for a List, Set({left R, position Number, value T}). */
 export function operationType(operation: CheckedOperation): ValueType {
@@ -4455,6 +4525,8 @@ export function operationType(operation: CheckedOperation): ValueType {
  * a List, checked against 128 levels and 65,536 type nodes even when no row will ever exist, R and
  * T counted on each appearance. `["union", [A], [B]]` (docs/alg2/3-59-union.md) checks arity
  * three, A then B, then exact row type equality by a full structural walk, and keeps A's Set type.
+ * `["walk", [K], [A]]` (docs/alg2/3-61-reach.md) checks arity three, K then A, K's row exactly
+ * {vertex T}, A's exactly {from T, to T} with both endpoints walked against T, and keeps K's Set type.
  * A fault gives invalid-program with no plan.
  * Another instruction tag or an earlier-instruction operand throws Unimplemented. No expression
  * form is deferred (docs/alg2/3-58-bytes.md). Local limits throw ExecutionLimit. Host errors propagate.
@@ -4725,6 +4797,10 @@ function checkOperationIn(
       if (length !== 3) throw new Invalid();
       return { ok: true, operation: checkUnion(b, meter, decls, item) };
     }
+    if (tag === "walk") {
+      if (length !== 3) throw new Invalid();
+      return { ok: true, operation: checkWalk(b, meter, decls, item) };
+    }
     if (tag !== "where" && tag !== "project" && tag !== "match" && tag !== "join" && tag !== "attach" && tag !== "expand") {
       if (tag === "values") throw new Unimplemented("checkOperation does not take values: use checkValues");
       if (tag === "summarize") throw new Unimplemented("checkOperation does not take summarize: use checkSummary");
@@ -4805,6 +4881,41 @@ function checkUnion(b: Build, xm: ExpressionWork, decls: Declarations, item: unk
     second: Object.freeze({ at: secondAt, input: other }),
   }));
 }
+
+/**
+ * `["walk", [K], [A]]` (docs/alg2/3-61-reach.md, "Follow supplied edges", item 1), after the
+ * declarations: exact arity three, K then A resolved as relation operands. Then K's row must be a
+ * record whose only name is vertex, and A's a record whose only names are from and to, each name
+ * compared as Text; then from and to are each compared with vertex's type T by a full structural
+ * walk under one allowance of MAX_CHECK_VISITS, even when they share one checked tree. A tuple, an
+ * extra or renamed field, or any type difference is invalid-program. The result keeps K's Set type.
+ */
+function checkWalk(b: Build, xm: ExpressionWork, decls: Declarations, item: unknown[]): CheckedOperation {
+  const at = relationOperand(b, xm, decls, item[1]);
+  const edgesAt = relationOperand(b, xm, decls, item[2]);
+  const input = decls.types[at]!;
+  const edges = decls.types[edgesAt]!;
+  const seedRow = (input as { of: Ty }).of;
+  const edgeRow = (edges as { of: Ty }).of;
+  const named = (row: Ty, names: readonly string[]): readonly Ty[] => {
+    if (row.k !== RECORD) throw new Invalid();
+    const r = row as Extract<Ty, { k: typeof RECORD }>;
+    if (r.names.length !== names.length) throw new Invalid();
+    for (let i = 0; i < names.length; i += 1) if (compareText(b.m, r.names[i]!, names[i]!) !== 0) throw new Invalid();
+    return r.types;
+  };
+  const vertex = named(seedRow, WALK_SEED_NAMES)[0]!;
+  const ends = named(edgeRow, WALK_EDGE_NAMES);
+  const visits: Visits = { left: MAX_CHECK_VISITS };
+  if (!walkEqual(b.m, vertex, ends[0]!, visits)) throw new Invalid();
+  if (!walkEqual(b.m, vertex, ends[1]!, visits)) throw new Invalid();
+  return makeOperation(Object.freeze({
+    kind: "walk", at, input, root: null, decls, result: input, right: undefined,
+    second: Object.freeze({ at: edgesAt, input: edges }),
+  }));
+}
+const WALK_SEED_NAMES: readonly string[] = Object.freeze(["vertex"]);
+const WALK_EDGE_NAMES: readonly string[] = Object.freeze(["from", "to"]);
 
 /**
  * Exact type equality without the identity shortcut of typeEqual: every node of the shorter
@@ -4920,6 +5031,27 @@ interface Ran {
    * that did not supply it. */
   readonly fromLeft: readonly number[];
   readonly fromRight: readonly number[];
+  /** walk: its index and link tables. */
+  readonly walk?: WalkTables;
+}
+
+/** The retained tables of one walk (docs/alg2/3-61-reach.md). Ids number the distinct vertices in
+ * typed order. Position p < m is seed p's vertex; m + 2e and m + 2e + 1 are edge e's from and to. */
+interface WalkTables {
+  readonly m: number;
+  readonly n: number;
+  /** The id of each of the m + 2n vertex positions. */
+  readonly ids: Int32Array;
+  /** Per id its result position, or -1 when not reached. */
+  readonly results: Int32Array;
+  /** Per result position its seed position, or -1. */
+  readonly seeds: Int32Array;
+  /** Per result position j, its incoming edges are edges[starts[j]] up to edges[starts[j + 1]]. */
+  readonly starts: Int32Array;
+  readonly incoming: Int32Array;
+  readonly vertices: number;
+  /** Reads of the edge endpoint ids, by the run and by every later query. */
+  readonly reads: { n: number };
 }
 
 /** One successful run: the checked operation, its bound inputs, its result and its row links. */
@@ -5043,6 +5175,36 @@ export class OperationRun {
     at(r.output, position);
     return unionSourcesAt(r, position);
   }
+  /** The result position of one seed position: a seed is always reached. Constant work. */
+  walkSeed(position: number): number {
+    const w = this.#walked();
+    if (!Number.isSafeInteger(position) || position < 0 || position >= w.m) throw new RangeError("no such position");
+    return w.results[w.ids[position]!]!;
+  }
+  /**
+   * The seed position of one result position, or null, and every supplied edge into it whose
+   * source was reached, in increasing edge position. Constant work plus the incoming count, read
+   * from the stored incoming table: no edge is scanned. Fresh arrays.
+   */
+  walkSources(position: number): WalkSources {
+    const w = this.#walked();
+    at(this.#ran.output, position);
+    return walkSourcesAt(w, position);
+  }
+  /** The source and destination result positions of one edge position when its source was
+   * reached, or null otherwise, even when its destination was reached. Constant work. */
+  walkEdge(position: number): [source: number, destination: number] | null {
+    const w = this.#walked();
+    if (!Number.isSafeInteger(position) || position < 0 || position >= w.n) throw new RangeError("no such position");
+    return walkEdgeAt(w, position);
+  }
+  /** Counts of the storage a walk keeps beside its result. */
+  walkStorage(): WalkStorage {
+    const w = this.#walked();
+    return {
+      positions: w.ids.length, vertices: w.vertices, reached: this.#ran.output.length, incoming: w.incoming.length, reads: w.reads.n,
+    };
+  }
   /** Counts of the retained match, join or attach storage. */
   storage(): MatchStorage {
     const r = this.#matched();
@@ -5064,6 +5226,16 @@ export class OperationRun {
       };
     }
     if (r.op.kind === "union") return { kind: "union", sources: r.output.map((_, j) => unionSourcesAt(r, j)) };
+    if (r.op.kind === "walk") {
+      const w = r.walk!;
+      const seeds: number[] = [];
+      for (let i = 0; i < w.m; i += 1) seeds.push(w.results[w.ids[i]!]!);
+      const sources: { seed: number | null; edges: number[] }[] = [];
+      for (let j = 0; j < r.output.length; j += 1) sources.push(walkSourcesAt(w, j));
+      const edges: ([number, number] | null)[] = [];
+      for (let e = 0; e < w.n; e += 1) edges.push(walkEdgeAt(w, e));
+      return { kind: "walk", seeds, sources, edges };
+    }
     const groups = r.requests.map((g) => (g < 0 ? null : g));
     if (r.op.kind === "join") {
       return { kind: "join", groups, pairs: r.pairLeft.map((i, j) => [i, r.pairRight[j]!] as [number, number]) };
@@ -5087,6 +5259,26 @@ export class OperationRun {
     if (this.#ran.op.kind !== "expand") throw new TypeError("not an expand run");
     return this.#ran;
   }
+  #walked(): WalkTables {
+    if (this.#ran.op.kind !== "walk") throw new TypeError("not a walk run");
+    return this.#ran.walk!;
+  }
+}
+
+/** Result position j's seed and incoming edges, read from the stored tables. */
+function walkSourcesAt(w: WalkTables, j: number): WalkSources {
+  const s = w.seeds[j]!;
+  const edges: number[] = [];
+  for (let k = w.starts[j]!; k < w.starts[j + 1]!; k += 1) edges.push(w.incoming[k]!);
+  return { seed: s < 0 ? null : s, edges };
+}
+
+/** Edge e's two result positions when its source was reached: two reads of the endpoint ids. */
+function walkEdgeAt(w: WalkTables, e: number): [number, number] | null {
+  w.reads.n += 2;
+  const source = w.results[w.ids[w.m + 2 * e]!]!;
+  const destination = w.results[w.ids[w.m + 2 * e + 1]!]!;
+  return source < 0 ? null : [source, destination];
 }
 
 /** The one or two contributors of union row j from its two stored links: constant work. */
@@ -5577,12 +5769,34 @@ export function runOperation(
   return runProgramOperation(operation, bindings, meter, undefined);
 }
 
+/**
+ * runOperation for a walk with a lowered component allowance (docs/alg2/3-61-reach.md, "Work and
+ * limits": a private cap that lets a test cross the allowance during indexing on a small input).
+ * Only the holder of the private key in ./internal/limits.ts may call it; the allowance can only be
+ * lowered. Everything else is runOperation's.
+ */
+export function runLoweredWalk(
+  key: unknown,
+  operation: CheckedOperation,
+  bindings: readonly Binding[],
+  meter: ExpressionWork,
+  components: number,
+): RunOperationResult {
+  if (key !== LOWERED_WALK) throw new TypeError("a lowered walk is private");
+  if (openOperation(operation).kind !== "walk") throw new TypeError("not a walk");
+  if (!Number.isSafeInteger(components) || components < 0 || components > MAX_OPERATION_COMPONENTS) {
+    throw new TypeError("a private limit can only be lowered");
+  }
+  return runProgramOperation(operation, bindings, meter, undefined, false, components);
+}
+
 function runProgramOperation(
   operation: CheckedOperation,
   bindings: readonly Binding[],
   meter: ExpressionWork,
   program: ProgramOccurrences | undefined,
   sparse = false,
+  components?: number,
 ): RunOperationResult {
   const op = openOperation(operation);
   if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
@@ -5603,8 +5817,11 @@ function runProgramOperation(
   // The Set itself needs a payload node, even when there are no rows to add.
   sizeLimit(typeNodes(op.result) + 1, ceiling, shared);
   const budget = freshBudget(program, ceiling);
+  if (components !== undefined) budget.components = components;
   let ran: Produced;
-  if (op.second !== undefined) {
+  if (op.kind === "walk") {
+    ran = walk(op, input, params[op.second!.at] as readonly P[], meter, budget);
+  } else if (op.second !== undefined) {
     ran = union(op, input, params[op.second.at] as readonly P[], meter, budget);
   } else if (op.right !== undefined) {
     const execute = op.kind === "join" ? join : op.kind === "attach" ? attach : match;
@@ -6101,6 +6318,111 @@ function union(op: Op, left: readonly P[], right: readonly P[], xm: ExpressionWo
     right,
     fromLeft: Object.freeze(fromLeft),
     fromRight: Object.freeze(fromRight),
+  });
+}
+
+/**
+ * docs/alg2/3-61-reach.md, "Work and limits": the walk of 07 §5 over the checked seed and edge
+ * rows, each already a Set. See the module comment above checkOperation for the phases and bounds.
+ * Every typed comparison goes through element() under the run's component allowance; nothing
+ * compares encoded bytes or object identity. Every loop below is linear in N = m + 2n or in the
+ * vertices, except the merge sort.
+ */
+function walk(op: Op, seeds: readonly P[], edges: readonly P[], xm: ExpressionWork, budget: RunBudget): Produced {
+  const vm = ExpressionWork.valueMeter(xm);
+  const rowTy = (op.input as { of: Ty }).of;
+  const T = (rowTy as { types: readonly Ty[] }).types[0]!;
+  const m = seeds.length;
+  const n = edges.length;
+  const N = m + 2 * n;
+  const reads = { n: 0 };
+  const vertexAt = (p: number): P =>
+    p < m ? (seeds[p] as readonly P[])[0]! : (edges[(p - m) >> 1] as readonly P[])[(p - m) & 1]!;
+  // 1. Index: sort the positions by whole vertex, then group adjacent equal vertices.
+  const sorted: number[] = new Array<number>(N);
+  for (let p = 0; p < N; p += 1) sorted[p] = p;
+  mergeSort(sorted, (a, b) => element(vm, T, vertexAt(a), vertexAt(b), budget));
+  const ids = new Int32Array(N);
+  /** The first position of each id in sorted order: a seed whenever the vertex is one. */
+  const firsts: number[] = [];
+  for (let k = 0; k < N; k += 1) {
+    const p = sorted[k]!;
+    if (k === 0 || element(vm, T, vertexAt(sorted[k - 1]!), vertexAt(p), budget) !== 0) firsts.push(p);
+    ids[p] = firsts.length - 1;
+  }
+  const V = firsts.length;
+  const sourceId = (e: number): number => {
+    reads.n += 1;
+    return ids[m + 2 * e]!;
+  };
+  const destinationId = (e: number): number => {
+    reads.n += 1;
+    return ids[m + 2 * e + 1]!;
+  };
+  // 2. Outgoing ranges by source id, each filled in edge order.
+  const outStarts = new Int32Array(V + 1);
+  for (let e = 0; e < n; e += 1) outStarts[sourceId(e) + 1]! += 1;
+  for (let v = 0; v < V; v += 1) outStarts[v + 1]! += outStarts[v]!;
+  const outgoing = new Int32Array(n);
+  const fill = outStarts.slice(0, V);
+  for (let e = 0; e < n; e += 1) outgoing[fill[sourceId(e)]!++] = e;
+  // 3. Traverse: mark on enqueue, seeds in seed order, one iterative queue.
+  const marked = new Uint8Array(V);
+  const queue = new Int32Array(V);
+  let tail = 0;
+  for (let p = 0; p < m; p += 1) {
+    const v = ids[p]!;
+    if (marked[v] === 0) {
+      marked[v] = 1;
+      queue[tail++] = v;
+    }
+  }
+  for (let head = 0; head < tail; head += 1) {
+    const v = queue[head]!;
+    ExpressionWork.vertexVisit(xm);
+    for (let k = outStarts[v]!; k < outStarts[v + 1]!; k += 1) {
+      ExpressionWork.edgeVisit(xm);
+      const w = destinationId(outgoing[k]!);
+      if (marked[w] === 0) {
+        marked[w] = 1;
+        queue[tail++] = w;
+      }
+    }
+  }
+  // 4. Size the whole output from stored sizes before any row exists: the type, the Set payload
+  // node and per reached vertex its record and full vertex payload.
+  let total = typeNodes(op.result) + 1;
+  for (let v = 0; v < V; v += 1) {
+    if (marked[v] === 0) continue;
+    total += 1 + payloadNodes(T, vertexAt(firsts[v]!));
+    resultLimit(total);
+  }
+  // 5. Rows in id order, which is typed order, and the links.
+  const results = new Int32Array(V).fill(-1);
+  const seedOf = new Int32Array(tail);
+  const output: P[] = [];
+  for (let v = 0; v < V; v += 1) {
+    if (marked[v] === 0) continue;
+    const first = firsts[v]!;
+    results[v] = output.length;
+    seedOf[output.length] = first < m ? first : -1;
+    output.push(first < m ? seeds[first]! : Object.freeze([vertexAt(first)]) as readonly P[]);
+  }
+  const starts = new Int32Array(tail + 1);
+  for (let e = 0; e < n; e += 1) if (marked[sourceId(e)] === 1) starts[results[destinationId(e)]! + 1]! += 1;
+  for (let j = 0; j < tail; j += 1) starts[j + 1]! += starts[j]!;
+  const incoming = new Int32Array(starts[tail]!);
+  const next = starts.slice(0, tail);
+  for (let e = 0; e < n; e += 1) if (marked[sourceId(e)] === 1) incoming[next[results[destinationId(e)]!]!++] = e;
+  return finish(op, output, total, {
+    ...NO_MATCH,
+    ...NO_EXPANSION,
+    ...NO_UNION,
+    decisions: [],
+    kept: [],
+    contributors: [],
+    right: edges,
+    walk: Object.freeze({ m, n, ids, results, seeds: seedOf, starts, incoming, vertices: V, reads }),
   });
 }
 

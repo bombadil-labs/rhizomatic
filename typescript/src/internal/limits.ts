@@ -12,6 +12,8 @@ export const MAX_RESULT_FIELDS = 64;
 export const MAX_ARITHMETIC_UNITS = 1_048_576;
 export const MAX_OPERATION_STEPS = 1_048_576;
 export const MAX_OPERATION_COMPONENTS = 1_048_576;
+/** The private key of runLoweredWalk in ../value.ts (docs/alg2/3-61-reach.md, "Work and limits"). */
+export const LOWERED_WALK: unique symbol = Symbol("lowered walk");
 export const RULE_LIMITS: RuleLimits = Object.freeze({
   steps: MAX_OPERATION_STEPS,
   components: MAX_OPERATION_COMPONENTS,

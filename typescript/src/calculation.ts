@@ -152,7 +152,9 @@
 // one), 8,388,608 operand rows (read keys, relation arguments, D and roles, and every operand
 // position, both roles even when shared, charged before the instruction) and 4,194,304 result nodes
 // of expand, join, attach and summarize; the landed operation, arithmetic, Number comparison, collect and
-// Set limits stay. Each read when reached: one step against 16, then its width against 1,024 slot
+// Set limits stay. A walk (docs/alg2/3-61-reach.md) is calculated from its received operands with
+// the evaluator of execution: both operands charged first, even with no seeds, its own index
+// allowance and 65,536-node output check, and its visits on the calculation's ExpressionWork. Each read when reached: one step against 16, then its width against 1,024 slot
 // positions in total, then key count times width against 1,024 uses in total, each checked before
 // the work it covers; empty reads count. Each correction when executed: one of the same 16 steps,
 // then the widths of S, H and P in that order, then the reached Set's room (65,536 expanded nodes)

@@ -234,8 +234,9 @@ describe("stop order: syntax first, then typing; a Bytes selection checks (3.58)
     const idleSelected = decl.ins("spare", correctOf(permitRule({ test0: SELECTED })));
     const idleMedia = decl.ins("spare", correctOf(permitRule({ test0: MEDIA })));
     // A pending instruction still stops locally (docs/alg2/3-58-bytes.md, item 4). Slice 3.59 checks
-    // union, so the pending walk stops now; an idle union is checked like any other instruction.
-    const idleStop = decl.ins("pending", ar(tx("walk"), opd("grants"), opd("grants")));
+    // union, so the pending walk stopped; slice 3.61 (docs/alg2/3-61-reach.md) checks walk, so the
+    // pending probe stops now; an idle union is checked like any other instruction.
+    const idleStop = decl.ins("pending", ar(tx("probe"), opd("grants"), opd("grants")));
     assert.equal(both(permit({ after: [decl.ins("pending", ar(tx("union"), opd("grants"), opd("grants")))] })), "ok");
     assert.equal(both(permit({ after: [decl.ins("pending", ar(tx("union"), opd("grants"), opd("missing")))] })), at(2));
     assert.equal(both(permit({ after: [idleFault] })), at(2));
