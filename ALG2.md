@@ -540,7 +540,7 @@ Loam stays on its existing dependency until its own adoption decision.
    can give separate decisions. Reserve Fable 5.2 for particularly
    challenging reviews. Gemini 4 Neon remains an occasional fallback.
    Use a fresh context for each review, separate from the builder.
-2. Opus 5.5 implements that slice on a separate branch from the agreed
+2. Opus 5.6 implements that slice on a separate branch from the agreed
    `alg2` revision. Shared vectors precede or accompany code. A disagreement
    goes back to the contract. Never derive expectations from a witness.
 3. Astra checks the PR against the brief and tests its failure cases.

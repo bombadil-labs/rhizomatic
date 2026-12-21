@@ -8,7 +8,7 @@ focused reviews by Gemini 4 Neon when the chosen reviewer is unavailable.
 Use one reviewer per review round and record who reviewed the pinned revision.
 **Iterative build.** Myk authorized one slice at a time. Only the current brief linked from ALG2.md sets build scope.
 Start with [the specification index](spec/alg2/README.md). Keep the merged corrections witness provisional.
-Opus 5.5 implements only the next agreed slice. Require design agreement first, then fresh independent
+Opus 5.6 implements only the next agreed slice. Require design agreement first, then fresh independent
 review and green checks before merge. Record lessons and revise the roadmap before specifying another slice.
 Archive removal requires separate inventory and review.
 Build TypeScript first. Rust follows the shareable preview from an isolated spec and vector export.
