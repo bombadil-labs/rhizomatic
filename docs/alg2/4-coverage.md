@@ -64,7 +64,53 @@ exercise several forms.
 | [Ready §52](../../typescript/test/ready.test.ts) | probe pointers, match absent, read pointers | eq, literal |
 | [Census §54](../../typescript/test/census.test.ts) | probe all and read all | field, record |
 
-### What remains
+## Bound questions, evidence and refusals
+
+Check the [invocation](../../spec/alg2/13-invocations.md),
+[demanded inputs](../../spec/alg2/14-basis.md) and
+[verification inputs](../../spec/alg2/15-replay.md) separately.
+A case in the middle column exercises the stated choice at all
+four levels. An open cell means we still need to locate or add
+that check. A partial case in the last column gives a starting
+point. Seeing one choice at four levels does not establish
+that a change of choice was tested four times.
+
+| Choice or outcome | Evidence at four levels | What to compare or where to look |
+|---|---|---|
+| Program and import pins, entered calls | [Convene §32](../../typescript/test/convene.test.ts) | Equal arguments under different pins |
+| Publication on the root or an import, including an unused import | Open | [Relay](../../typescript/test/reproduce-lab.test.ts) keeps an unused selection at Replay |
+| Root arguments, including unused values | [Convene §32](../../typescript/test/convene.test.ts) | Full invocation versus sparse Basis |
+| Answer labels, candidate designations and requested level | [One §19](../../typescript/test/reproduce-disclosure.test.ts) | Same designations even at Answer |
+| History, batch denied | [One §19](../../typescript/test/reproduce-disclosure.test.ts) | History has no effective time |
+| Validity at an effective time | Open | [Relay root](../../typescript/test/root-grid.test.ts) compares time zero with history |
+| Batch permitted, batch and indexed slots | [Survey §55](../../typescript/test/survey.test.ts) | Check each child's mode and the parent's permission |
+| Ordered slot components, sources, boundaries, cutoffs and trust choices | [Survey §55](../../typescript/test/survey.test.ts) | L and R stay distinct |
+| Call restriction used by the run | Open | [Window](../../typescript/test/reproduce-lab.test.ts) reads the derived component twice |
+| Call restriction outside demand | Open | [Window and Relay](../../typescript/test/reproduce-lab.test.ts) retain the restriction without reading the component |
+| Revisions of used components | [One §19](../../typescript/test/reproduce-disclosure.test.ts) | Withdraw fixes the revisions |
+| Revisions outside demand | Open | [Relay](../../typescript/test/reproduce-lab.test.ts) keeps three revisions with no requests |
+| Additional context premises | Open | [Relay](../../typescript/test/reproduce-lab.test.ts) changes a premise and denies an idle flow separately |
+| Issuer roster, observation pins, receipts and author proofs | [Census §54](../../typescript/test/census.test.ts) | K's statements and J's observations |
+| Silent issuer | Open | [Two trust choices §15](../../typescript/test/reproduce-needed.test.ts) changes whether J is silent at z |
+| Qualification | [Census §54](../../typescript/test/census.test.ts) | Complete with none observed. Check the other qualification against [§14](../../vectors/alg2/replay.md) |
+| Probe-only commitment, probe-only unavailable and strict response | [Survey §55](../../typescript/test/survey.test.ts) | At f retain L's digest and R's null. Compare the strict entries for other keys |
+| `unsupported` | Open | [Publication paths](../../typescript/test/publication-paths.test.ts) reaches an unsupported nested import before binding |
+| `invalid-program` | Open | [Publication paths](../../typescript/test/publication-paths.test.ts) gives the full nested fault site before binding |
+| `invalid-binding` | [Twin](../../typescript/test/root-faults.test.ts) at binding | Root reason and site. Check separate result evidence where available |
+| `identity-conflict` | Open | [Handoff calls](../../typescript/test/handoff-calls.test.ts) uses a controlled collision |
+| `incomplete` | Open | [Loose](../../typescript/test/result-runs.test.ts) refuses at instruction 37 |
+| `ambiguous` | [Unique §§44–45](../../typescript/test/unique-outcomes.test.ts) | Same refusal bytes and full site |
+| `cycle` | Open | [Standing](../../typescript/test/standing.test.ts) exercises the standalone case |
+
+For the last seven rows use [10 §1](../../spec/alg2/10-observations.md)
+and [12 §1](../../spec/alg2/12-result-bytes.md). Compare the
+reason and full site. A refusal supplies no successful Replay.
+If a fault precedes level selection, document that ordering
+and test the common refusal where it occurs. A reader that
+accepts the [shape of the item](../../typescript/test/result-order.test.ts)
+alone cannot establish why the program refused.
+
+## What remains
 
 1. A tuple constructor leaves tuple **selection** untested.
    Likewise extracting a Target does not test `is`. Account
@@ -82,6 +128,10 @@ exercise several forms.
    a commitment. Revisit the inventory scan and strict all
    delivery limit from the [Unit 3 decision](status.md#unit-3-exit-decision)
    when testing source costs.
+3. Alongside that check, resolve the open cells above. Look
+   for existing evidence first. Split out any new cases that
+   require a different setup. Record what each check covers
+   before deciding whether Unit 4 can close.
 
 ## Two offline changes of rule
 

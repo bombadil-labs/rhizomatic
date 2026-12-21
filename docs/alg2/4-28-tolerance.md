@@ -1,6 +1,6 @@
 # 4.28 · Which readings are exactly at tolerance?
 
-**Proposed** for [Unit 4](../../ALG2.md#unit-4).
+**Agreed** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.6. Only typescript/test
 may change.
 
@@ -12,6 +12,7 @@ reading, even with identical Answer and Candidates?
 Use [Replay §56](../../vectors/alg2/replay.md#56-which-readings-are-exactly-at-tolerance)
 and [relations §19](../../vectors/alg2/relations.md#19-are-the-sensors-within-tolerance).
 Read [01 §1](../../spec/alg2/01-values.md),
+[02 §1](../../spec/alg2/02-assertion-bytes.md),
 [05 §§1–2](../../spec/alg2/05-typed-bytes.md),
 [07 §§1–2 and 6](../../spec/alg2/07-relations.md),
 [09 §§1–5](../../spec/alg2/09-programs.md),
@@ -36,7 +37,8 @@ changes to the 101 claims.
    row, including i's rejection and §19's four standalone digests
    for Input, Differences, Inclusive and Strict. Check the typed
    empty input under both settings. Omit raw instead and require
-   invalid-binding at the root.
+   invalid-binding at the root. Distinguish collapsing c when
+   forming the Set from refusing a duplicate in encoded bytes.
 2. With each policy on both programs run Answer and Candidates
    directly, produce Basis at Basis and retain Replay at Replay.
    Check the actual execution decision, output labels, rows,
@@ -44,7 +46,12 @@ changes to the 101 claims.
    exposes no candidate. The Basis produced at Basis equals
    the one retained at Replay. Use the independent bound
    questions of §56 to check the six items and the level table.
-   For the Set edit derive the new digests from its pin.
+   Check the Set edit's Replay table and derive the other
+   levels from its pin. Check the honest rerun with changed i
+   under its own and the original question, then mix its Basis
+   with the original Evaluation as in §56. Use the verification
+   counters to distinguish a failed invocation comparison before
+   execution from a failed Basis comparison after execution.
    As in [§19](../../vectors/alg2/replay.md#19-what-survives-a-change-in-disclosure),
    also check all four levels by offline verification with
    independent permission for the full evidence. Each claim
@@ -92,7 +99,9 @@ changes to the 101 claims.
    each. Report earlier stops, approximations and survivors.
    - Read the wrong tuple position. Accept the Text as numeric.
      Round the timestamps or the seconds through binary64.
-     Reverse each subtraction separately. Turn a zero
+     Reduce both timestamps modulo 2^64 and check the bound
+     inputs. Reverse each subtraction separately. Check D in
+     Candidates since the band is symmetric. Turn a zero
      denominator into Some(0). Drop a nonzero offset.
    - Open either inclusive boundary. Admit the zero baseline.
      Run the skipped upper test. Lose one repeated Set producer.
@@ -106,4 +115,5 @@ and timeouts. Run typecheck, the full suite with the spec reporter
 and at most four workers, and the unchanged claims on Node 24.0.0
 and 24.14.0. Compare claim stdout byte for byte with the agreed
 base on each. Stop and report any shared contract conflict or
-missing public capability.
+missing public capability. Report any disagreement with the
+local charges before changing expectations.

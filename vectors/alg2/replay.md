@@ -5338,7 +5338,8 @@ and strict as a Bool value, in that order. No slots or imports.
 Supply the rows a through h of §19. For each, put T = 2^64
 microseconds and supply (T, T + 1000 × ms, Number(seconds)).
 Add i with (T, T + 1000000, Text("1")). As in §19 an extra
-copy of c makes no new row.
+copy of c makes no new row when forming the Set. A duplicate
+in an encoded Set is invalid.
 
 Use the following operations in order. A dot is one field
 expression. The three tuple positions use integer selectors.
@@ -5408,14 +5409,36 @@ verifies only at its own level under its own question.
 
 ### Same results, different evidence
 
-Change just i's Text to "2" under Inclusive at Replay.
-Answer and Candidates stay equal. The 708-octet Basis now hashes
-to `42bffc66ba8007370192b0fc44ec272e92a4359baea632862fd14d85917cb5a4`.
-It calculates with i rejected. With the original Evaluation
-and a new Replay digest binding the substituted Basis, verification
-under the original question fails. In a separate edit to the
-original Basis change just f's ratio from None to Some(0) in
-the candidate result. Calculation and verification both fail.
+For Changed, run Inclusive again at Replay after changing
+only i's Text from "1" to "2". Answer and Candidates are
+byte-identical to the originals. All four items below change.
+
+| Policy | Item | Octets | SHA-256 |
+|---|---|---:|---|
+| Changed | Invocation | 430 | `bd936f1ecef316fc8b657d413779fdb1eb7ddb1a5b73e6667f43a2f2dcac0503` |
+| Changed | Evaluation | 76 | `383323ea767d73c6d778cf49c260d7335e7495390099d8fa890a46c72a7652ff` |
+| Changed | Basis | 708 | `42bffc66ba8007370192b0fc44ec272e92a4359baea632862fd14d85917cb5a4` |
+| Changed | Replay | 98 | `fb756dab65dc58ce09072edf4061a90b7f02c820e43be42721552d1003e3e7b3` |
+
+This report verifies under its own question. Keep its new
+Replay digest as the expected digest but independently bind
+the original question. The invocation comparison fails at
+[15 §4](../../spec/alg2/15-replay.md#4-what-a-recipient-checks)
+step 2. A recipient who expects the original Replay digest
+can reject the report already at step 1.
+
+Now keep the original Invocation and Evaluation. Substitute
+only the Changed Basis and use the resulting Replay digest
+`8a8b55ec9ff9480bb2e34c1c7506162fe5a754b473014e25d4ac1a626f8445a7` as
+the expected digest. Calculation sees Text("2") and rejects
+i. Verification under the original question reaches step 4.
+The repeated run succeeds, but the rebuilt Basis differs.
+
+Separately change just f's ratio from None to Some(0) in the
+original Basis candidate result. Calculation and verification
+both fail.
+
+### Two producers of one element
 
 Replace only the expansion expression with
 `["set",1,[V,V]]`, where V is the expression
@@ -5425,3 +5448,18 @@ The program is 1,322 octets, pin
 The same eight rows expand. Each sole element has items
 0 and 1 as producers. Both policies retain their original
 Answer and Candidates. Each Basis changes with the program pin.
+
+At Replay the Set edit gives these items. For the other
+levels change the level Text and recompute the dependent
+digests as above.
+
+| Policy | Item | Octets | SHA-256 |
+|---|---|---:|---|
+| Inclusive | Invocation | 430 | `358694fe2746b069d0af4ceef43f862dec0f58f49658f65fd5c46e1ba7cd5166` |
+| Inclusive | Evaluation | 76 | `3b12ed48d42f3d484ad4a175865195292155385017504e9e1f1d3b9d18995f0e` |
+| Inclusive | Basis | 708 | `a5ba650cb1e4c07f4cc2b1738c9a8e35d6a565595b9d090fba27a44b3c892988` |
+| Inclusive | Replay | 98 | `827706382a98cab1fc9dfeccc8b92527435c837293a30120d789f7dc5baaa836` |
+| Strict | Invocation | 430 | `00ffd58a332cb3522e2e6fb69b53b7b3a9169b21cfe4ecdaf6f5a04dba3b848c` |
+| Strict | Evaluation | 76 | `93e4394ae7bae1a029a9cf73a23a9f36a9f2725824be989b227307765a3c11dd` |
+| Strict | Basis | 696 | `5b1e186cb7ce97425f53d87d181d2989194e747e5c09c886e5daf89ecbb0040f` |
+| Strict | Replay | 98 | `ffe7a6e7999b978c331a28e1cd78e79eb2be088d36befdcb5c919dcb9094019b` |

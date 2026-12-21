@@ -11187,3 +11187,25 @@ matched byte for byte in each run. The original also matched
 on empty raw and on the changed Text under Inclusive.
 The proposed tests must still establish the separate level
 checks, transported links, failure cases and limit stops.
+
+### Agreement on 4.28
+
+Claude Opus 5.5 reviewed `5bf67e14` in a fresh context against
+the roadmap at `a7b2185d` and #385 at `8a49b252`. The planned
+builder, Opus 5.6, belongs to the same model family. The reviewer
+checked the landing record and independently reproduced the
+two program pins, four standalone digests, twelve original
+items, eight level rows and the counts of 581 and 555 visits
+plus 72 for the Set edit. This was a paper review.
+
+The reviewer asked for the [inventory](4-coverage.md) to cover
+question choices, evidence and all seven refusal reasons.
+Resolve open cells with the source index review. The second
+request was to distinguish an honest rerun from a substituted
+Basis and share both policies' Set edit digests. Astra used a
+separate CBOR encoder and exact fractions to check the four
+changed-input items and eight Set edit items. All agree.
+[Replay §56](../../vectors/alg2/replay.md#56-which-readings-are-exactly-at-tolerance)
+now records both comparisons and the tables. These changes
+satisfy the reviewer's conditions for agreement without another
+round. [4.28](4-28-tolerance.md) is the sole build brief.
