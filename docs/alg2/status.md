@@ -10402,3 +10402,27 @@ stored once. A probe can succeed when its strict counterpart
 cannot. Exercise indexed slots first so that this difference
 can be tested before adding permission to ask about all rows.
 Keep general export after both forms.
+
+## 3.64 · Who said the rows were available? · proposed
+
+After recording #379 at `aaa822df`, Astra proposed
+[3.64](3-64-ready.md). In [Replay §§52–53](../../vectors/alg2/replay.md#52-who-said-the-rows-were-available)
+two calls can agree on L's report for f. One skips f
+because R reports unavailability. The other asks L alone
+and needs the rows. Follow the exclusion and the finding
+through the same portable entry. Check the difference
+between the demands of each site and the strongest evidence
+needed over the entire evaluation.
+
+A separate Python model built the chapter 11 programs
+and all published items from chapters 01–15, discovery §9
+and the published test identities. It rebuilt the five
+bodies, compared their Refs with the vector and signed
+the coverage statements and observations. The 64 cases
+take 160 uses of 96 entries. Calculation can still succeed
+after changing a probe-only digest. Repetition must catch
+that change. No witness supplied the expected bytes.
+
+Ask for two decisions. Do the vision, unit order, lessons
+and #379 record hold? Is this enough for one private
+TypeScript PR before batch access and all?

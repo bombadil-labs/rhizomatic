@@ -4825,3 +4825,234 @@ the last call.
   only R's pointers(a) row at local demand 0, row 0.
   Wide lists L and R at local demands 0 and 1, row 0
   in each response.
+
+## 52. Who said the rows were available?
+
+Can a reader use a signed report of availability without
+taking delivery? What changes when that report leads to
+a strict read?
+
+Use the exact bodies and holdings in [discovery §9](discovery.md#9-which-store-exposed-the-position-and-which-found-its-citation).
+L holds f,a,h. R holds g,j. Keep the choices in
+[§50](#50-who-exposed-the-position-behind-a-citation) for
+sources, authority, trust, history and delivery except
+as follows. Use revision 04 hex at both stores. At R the
+issuer reports unavailable for pointers(f). Every other
+pointers question here gets a complete report with the
+chapter 05 digest. At either disposition use qualification
+1, a single receipt by K and observation by J as before.
+Authorize all uses. Start with L,R, no restriction, Replay
+and both a and f in wanted, in that Ref order.
+
+[Ready](ready.cbor) has 478 octets and pin
+`f7637cf777291e091094ca46cc72c2e5df08294ac762fbce6433f79eed49c0e2`.
+Let I be Set({ref Ref}), P the keyed pointers response
+and D the probe result from [04 §4](../../spec/alg2/04-coverage.md#probe)
+at that same key type. Write the last five sections as
+
+    [["wanted","relation",I]]
+    [["u","indexed"]]
+    []
+    [["check",["probe","u","pointers",["wanted"]]],
+     ["bad",["where",["check","rows"],
+       ["eq",["field",["row"],"disposition"],["literal",[2,"unavailable"]]]]],
+     ["ok",["match",["wanted"],["bad","rows"],["row"],["field",["row"],"key"],"absent"]],
+     ["fetch",["read","u","pointers",["ok","rows"]]]]
+    [["found",P,["fetch","rows"]],["reports",D,["check","rows"]],
+     ["eligible",I,["ok","rows"]]]
+
+Select found and designate reports and eligible. Use
+zero-based positions. For each operation take keys in
+value order and components in slot order within the key.
+Number table entries in chapter 14 order.
+
+| Report row | Component | Key | Disposition | Probe demand | Table | Strict demand | Retained response |
+|---:|---|---|---|---:|---:|---:|---|
+| 0 | L | a | complete | 0 | 0 | 0 | two rows |
+| 1 | L | f | complete | 2 | 1 | — | digest |
+| 2 | R | a | complete | 1 | 2 | 1 | typed empty set |
+| 3 | R | f | unavailable | 3 | 3 | — | null |
+
+Every qualification reads none-observed. Only report 3
+passes bad. Thus wanted row 0 has a completed miss in
+the match and reaches fetch. Row 1 matches bad row 0
+and stops there. The strict union has a's inference
+then uses, from L's local rows 0 then 1 at authored
+positions 1 then 0. Keep R's completed miss. There is no
+strict question about f. In particular L's commitment
+does not tell a reader how many pointers f has.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 336 | `7fe6678810dfcf8d7304219e53867fd238be8b8fbba57019fe1c6ccbcc78287e` |
+| Candidates | 720 | `3cc816644b49003cf22417a9f7801d0eb512f42d524a3be1486de8d83f74460c` |
+| Invocation | 196 | `a504f9c7f8174ba3dd1132ad79b9f0e56a56d045d59a51aff8f1d284c541332c` |
+| Evaluation | 2,086 | `8380930a8a53f08c1bccf06a60b7d8b32ee2305af96e368122b6288cbe55ac5b` |
+| Basis | 1,629 | `26a658641eea699fd06c0af5b57ef799afaee206949fb2876ab1dba34fdc3988` |
+| Replay | 98 | `e54498b31156fa251107e948c21cd5e7f0fb6eb3c166d8ca5a441aae84ac9ae3` |
+
+Vary just the level. Each Replay names the Evaluation
+at that level and the same Basis.
+
+| Level | Invocation octets | Invocation SHA-256 | Replay SHA-256 |
+|---|---:|---|---|
+| answer | 196 | `e97e043f0771c817c6d33788ee3d9c87c3a116732bf56b4e795374194221becd` | `b4e22d8262fa869cbf972add4821a62660fe5c1d7300e77a4ade794aad580d13` |
+| candidates | 200 | `76ec1ae6c3dea730cf03644131f4b6aff9ee9844210c5631d5737e96e42bc18d` | `be125d1f6ca13edbd265157ff79a92362c4d24bd9200af777a25a6bee64291dd` |
+| basis | 195 | `864c54e29e23e019302693198b22f1c8b53a84141037de5733d7d144d79f761d` | `f9d7221633905b8a0d9fffda78af22e15004542c828158c00813d446eb76e730` |
+| replay | 196 | `a504f9c7f8174ba3dd1132ad79b9f0e56a56d045d59a51aff8f1d284c541332c` | `e54498b31156fa251107e948c21cd5e7f0fb6eb3c166d8ca5a441aae84ac9ae3` |
+
+### Changing the selection
+
+Select reports alone with no candidates. Only check
+runs. Retain four entries, three digests and one null,
+the same observations and eight authentications.
+No response delivery is needed, even at L for a.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 360 | `fef8d9590f9985fbd47dac27d4de04deed2486284d59545d4c1302b2866d986a` |
+| Candidates | 369 | `8df7ad1893ab67e5ecc79fca4076f576137fa82a2d5bff45332b90a88fdc2f32` |
+| Invocation | 194 | `8e8e872f237892820a7f8e1bc965e5629378daeb89d98f03c7455e6d2ea54635` |
+| Evaluation | 2,086 | `f7c48fa7cd359157bcc41a3ca5aef4acd62be0b3a4d972df794dfb4faf60d87c` |
+| Basis | 982 | `a9c17257fcfad074e18aa9ccc06faeed54f59ec02761df515d6d8bc982c51c77` |
+| Replay | 98 | `7fe75856786b0e5abcd50ad67b36273b1089ff3fb348d7651a668babc9fe8567` |
+
+Selecting eligible alone with reports designated also
+needs no deliveries. Designating found alongside reports
+alone gives invalid-binding at the root. Changing the
+selection to found and keeping the same inputs requires
+both responses at a, even for someone who already
+verified reports. The earlier commitments can be checked
+against the deliveries.
+
+### A grid of holdings and questions
+
+Take revisions 04,05,06,07 outermost, then slots L,R
+together, R,L together, L alone, R alone, then masks
+0 through 3 innermost (bit 0 includes a and bit 1 f).
+Use the original selection. Keep the holdings fixed.
+For each revision start again with all reports complete
+and apply just the exceptions in this table.
+
+| Revision hex | Unavailable |
+|---|---|
+| 04 | R at f |
+| 05 | none |
+| 06 | L at a |
+| 07 | both at a |
+
+Change both revision octets wherever both stores occur.
+For example at 06 with L,R, L's report of completeness
+for f precedes its report of unavailability for a.
+At 07 with L,R, two bad rows exclude a. With R alone at
+05 both keys qualify but neither gives any strict rows.
+Keep every root revision even with no keys.
+
+Concatenate each column in loop order. Positions is
+a separate stream for checking links, one unsigned octet
+per number. For each run write the number of reports,
+then the probe demand of each in result order. Write the
+strict demand count, then the table number of every use
+in execution order, probes first. Finally write the found
+count and for each found row in result order the strict
+demand and component row. In these holdings each found
+row has just one contributor. The original stream is
+
+    04 00 02 01 03 02 00 02 01 03 00 02 02 00 00 00 01
+
+| Column | Distinct | Octets | SHA-256 |
+|---|---:|---:|---|
+| Answer | 4 | 12,320 | `9737de6a35e0b7cf312e3c538d6206c95f55cebcef37f87f1d469f5241c40159` |
+| Candidates | 22 | 26,316 | `e214ab79a0e42c0ec012713a91242772d6bdced441ed200d4ccaf38de988a261` |
+| Invocation | 16 | 9,888 | `7a2388b8af7ee9939882f957ffa3039ca77e6e7d42ca1cc879f19e188ac11d76` |
+| Evaluation | 64 | 53,344 | `e7805f1a6371fc74ecab31165dd3f6d6647cd48f275b0ae32f7f1a76c10f2074` |
+| Basis | 34 | 50,804 | `a0bf6618cdad63ceb7a734f2ed9f07cd0ee1af4f1c7aa21ed37ba348b2297bc1` |
+| Replay | 64 | 6,272 | `8c366a4e3a6980dde16276bf4de02b08fd23a91f61b4512a9f7818de1469e3cb` |
+| Positions | 24 | 536 | `0c2c6ac2b14d342691296c4dcf7e220cf1c3b7a942e2810606bbe1dfbda1a9d8` |
+
+Across the grid there are 160 uses of 96 entries, 64 of
+the entries strict, and 44 found rows.
+
+### What failed?
+
+Change one thing at a time in the original case. Rebuild
+dependent addresses for each changed claim.
+
+- Withhold R's observation at f. Even with L's report,
+  check is incomplete at instructions[0]. Withhold just
+  the delivery of R's typed empty set at a instead.
+  Reports alone still verifies. With found selected,
+  fetch is incomplete at instructions[3]. The original
+  Replay fails verification in each case.
+- In the Basis replace R's strict empty set by its
+  correct digest. The probe can use the entry. Calculation
+  fails at the strict use. Separately supply the full
+  response at L for f instead of its digest. The rows
+  are surplus to the demands. Both edits fail verification.
+- In the Basis replace just L's digest at f by 32 zero
+  octets. The report and both results are unchanged.
+  Calculation succeeds conditionally. Verification fails
+  against the signed commitment. Separately change only
+  R's unavailable report in Candidates to complete.
+  Calculation and verification both fail.
+
+## 53. When does the same report lead to delivery?
+
+[Split](split.cbor) has 914 octets and pin
+`0a1a2bff452c48c6fa63fa939ad101ed734f9d7a36302e00c7b1e1dd871a378a`.
+Keep Ready's parameter and slot. Import ready by the pin
+and full interface of §52. Make two calls named both
+and left, in that order. Each passes wanted as wanted,
+maps u to u and selects found, reports, eligible in
+declaration order. Export the following labels in order.
+
+| Label | Call | Output |
+|---|---|---|
+| wide | both | found |
+| local | left | found |
+| wideReports | both | reports |
+| localReports | left | reports |
+| wideKeys | both | eligible |
+| localKeys | left | eligible |
+
+Use §52's original case, restricting u at path [1]
+to parent component 0. Select wide and local, designate
+the other four. Number the call items below by root
+instruction. The ten uses reach table entries
+
+    0 2 1 3  0 2    0 1  0 1
+
+The first call gives the same result as in §52. The
+second probe uses L's report at a after delivery. Its
+report at f gives the same commitment as before. This
+time no unavailable report excludes f. The second read
+needs L's rows at f for the first time. Local row 2
+is the finding at authored position 0. It comes from
+strict demand 1 of left, component row 0, entry 1.
+The earlier probe in both has no such contributor.
+Entry 1 now retains the typed set. Only entry 3 remains
+probe-only. Keep four observations, eight authentications
+and three deliveries, including the empty one.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 721 | `7bb6fa18d5ddab369d820cd62a4bb1e1539234b55162a0f2d7b411bf2be59ba2` |
+| Candidates | 1,400 | `52e8c8095016e472343e29d21c561bd26975baeb2a67991a42ecc8dbab2c364a` |
+| Invocation | 206 | `0c83a3ccffbde04ba36671c6d713c09832d1dfc618ccaf956c29a92e3e7639bc` |
+| Evaluation | 2,086 | `0116d6cc3074bede23877ef1d7f8561164f50430e5407d27009dfa8a24be95c9` |
+| Basis | 2,450 | `efd731aaca3fdfccfd9da28fcc47a141ec534c377ed36f35862ea1ac595d7f70` |
+| Replay | 98 | `17d0e9f13f99845705f433b41ff6c57fedab4957b1455e20c755b1252dd79b30` |
+| Call 0 | 147 | `bb45ea7a1fb2a737a31a19a1ab2e9b0c91306f92f0abb5c470e8ed790f0ffd54` |
+| Call 1 | 147 | `d0336323790ca6cf4117aab894e6428cce19bffcedf3128497dc463ffa662753` |
+
+- Select wide alone with wideReports and wideKeys
+  designated. Keep the restriction. The call left
+  stays idle. Entry 1 is back to a digest.
+- In the full selection withhold L's delivery at f.
+  The first call succeeds. The second stops incomplete
+  at instructions[1], instructions[3]. The full claim
+  fails verification. The smaller selection still verifies.
+- In the full Basis restore just entry 1 to its correct
+  digest. Both probes can still use it. Calculation
+  fails at the second fetch. Separately flip just its
+  Evaluation strict flag to false. Verification fails.
