@@ -17,6 +17,8 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { basisRequest } from "../src/basis.ts";
+import { evaluationAuthentication, evaluationAuthentications, evaluationRequest } from "../src/replay.ts";
 import { CalculationWork, calculationContributors, calculationInstruction, calculationQuestion, calculationRead, calculationReads, calculationUse,
   calculationUses, type BasisCalculation } from "../src/calculation.ts";
 import { runCalls, traceBytes, traceDigest, traceEntries, traceEntry, traceInstance } from "../src/calls.ts";
@@ -30,13 +32,16 @@ import { contributorsAt } from "../src/strict.ts";
 import { demandAt } from "../src/demands.ts";
 import { sequenceStep } from "../src/sequence.ts";
 import { linkPosition } from "../src/produce.ts";
-import { replayRecordEntry, replayRecordProof } from "../src/retain.ts";
+import { replayRecordEntry, replayRecordEvaluation, replayRecordProof } from "../src/retain.ts";
 import { encodeValuePair, type OperationRun, type Value } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, valueOf } from "./retain-fixture.ts";
-import { claimOf } from "./question-fixture.ts";
-import { BODY, L0, pointersAt, qPtr, R0, withhold, type Vary } from "./rows-fixture.ts";
+import { storesOf } from "./accord-fixture.ts";
+import { author, J, K } from "./hand.ts";
+import { transport } from "./reproduce-fixture.ts";
+import { basisItem, claimOf, evaluationItem } from "./question-fixture.ts";
+import { BODY, L0, pointersAt, qPtr, R0, stipulated, withhold, type Vary } from "./rows-fixture.ts";
 import { callHex, restriction, valuePairHex } from "./invocation-fixture.ts";
 import { handReplay, itemsOf, pointedRun, column, sized, witnessRowHex, claimOfItems, type Items6 } from "./pointed-fixture.ts";
 import {
@@ -229,7 +234,8 @@ describe("§43: the example, the 25 runs and the four levels at (0,0)", () => {
   test("each run: results against the hand model, all four arguments demanded, two entries; calculation and offline verification under its own question only", () => {
     for (const [x, y] of PAIRS) {
       const m = citeModel(x, y);
-      const { items: i, run } = at(x, y);
+      const { items: i, run, p } = at(x, y);
+      assert.equal(evaluationAuthentications(replayRecordEvaluation(p.r.record!)), 4);
       const results = [...runResults(run).map((r) => [r.label, enc(r.value)]), ["witnesses", enc(runPath(run).both.result)]];
       assert.deepEqual(results, [["claims", claimsHex(m)], ["witnesses", witnessesHex(m)]], `(${x},${y})`);
       assert.equal(i.invocation, handInvocation({ x, y }));
@@ -319,10 +325,71 @@ describe("§43: from each claim to the citations, on execution and after transpo
           assert.equal(replayRecordEntry(p.r.record!, position).entry, entries[0]!);
           for (const role of ["observation", "receipt"] as const) {
             const auth = replayRecordProof(p.r.record!, position, 0, role, 0);
-            assert.ok(auth >= 0 && auth < 4);
+            const h = c.demand === 0 ? L0 : R0;
+            const { o, z } = stipulated(qPtr(h, a), pointersAt(h, "a").resp);
+            const body = role === "observation" ? o : z;
+            const proof = evaluationAuthentication(replayRecordEvaluation(p.r.record!), auth);
+            assert.equal(hex(proof.ref), sha(hex(body)), role);
+            assert.equal(hex(proof.proof), hex(author(body)), role);
           }
         }
       });
+    }
+  });
+
+  test("after transport each contributing copy reaches its own signed response, including under restrictions", () => {
+    for (const { items } of [...TABLE.map(([x, y]) => at(x, y)), report({ x: 0, y: 0, restrictions: RESTRICTIONS })]) {
+      const calc = calculated(items.basis, GRAPH);
+      const path = calculationPath(calc);
+      const basis = basisItem(items.basis);
+      const ev = evaluationItem(items.evaluation);
+      const { L, R } = storesOf();
+      const received = transport([L, R], ["L", "R"], items.evaluation);
+      assert.equal(evaluationAuthentications(ev), 4);
+      const proofs = new Map<string, string>();
+      for (let i = 0; i < 4; i++) {
+        const auth = evaluationAuthentication(ev, i);
+        proofs.set(hex(auth.ref), hex(auth.proof));
+      }
+      // Each strict response carries four rows, including those rejected by the child.
+      for (const [r, side] of path.sides.entries()) {
+        const read = calculationInstruction(calc, side.instance, 0);
+        assert.ok(read.executed && read.operation === "read");
+        assert.equal(read.read, r);
+        const where = side.kept.links();
+        assert.ok(where.kind === "where");
+        // On a miss still follow the complete responses in the selected scope.
+        const seen = where.kept[0] ?? 0;
+        const copies = calculationContributors(calc, read.read, seen);
+        assert.equal(copies.length, calculationRead(calc, read.read).width);
+        for (const c of copies) {
+          assert.equal(c.row, seen);
+          const use = calculationUse(calc, c.use);
+          assert.equal(use.read, r);
+          const q = basisRequest(basis, use.entry);
+          const request = evaluationRequest(ev, use.entry);
+          assert.ok(q.name === "L" || q.name === "R");
+          const h = q.name === "L" ? L0 : R0;
+          const ask = qPtr(h, a);
+          assert.equal(received.at[use.entry]!.q, ask);
+          assert.deepEqual([request.name, request.index, request.strict, enc(request.key)], [q.name, "pointers", true, enc(q.key)]);
+          const { resp } = pointersAt(h, "a");
+          const held = received.held(use.entry);
+          assert.equal(hex(held.response!), resp);
+          assert.deepEqual(held.candidates.map(hex), [hex(BODY.a!)]);
+          assert.ok(q.response.form === "rows");
+          assert.equal(hex(q.response.commitment), sha(resp));
+          assert.equal(enc(q.response.rows), enc(side.kept.input));
+          assert.equal(arrayItems(payloadOf(enc(q.response.rows)))[c.row], payloadOf(enc(side.kept.inputRow(seen))));
+          const { o, z } = stipulated(ask, resp);
+          assert.deepEqual(request.authorities.map(t => [hex(t.issuer), hex(t.observer), hex(t.observation)]), [[K, J, sha(hex(o))]]);
+          for (const body of [o, z]) {
+            const ref = sha(hex(body));
+            assert.deepEqual(received.bodies(ref)?.map(hex), [hex(body)]);
+            assert.equal(proofs.get(ref), hex(author(body)));
+          }
+        }
+      }
     }
   });
 
@@ -424,6 +491,8 @@ describe("§43: substitution, the changed witness, the restrictions, swapped Bas
       const meter = new CalculationWork();
       const calc = calculated(basis, GRAPH, meter);
       assert.equal(calculationUses(calc), uses);
+      const names = [0, 1].map(r => calculationContributors(calc, r, 0).map(c => calculationQuestion(calc, calculationUse(calc, c.use).entry).name));
+      assert.deepEqual(names, uses === 2 ? [["L"], ["R"]] : [["L", "R"], ["L", "R"]]);
       assert.equal(arrayItems(basis)[9], arrayItems(plain.basis)[9], "the same two request entries");
       const claim = claimOf(base.evaluation, basis, base.invocation);
       assert.equal(claim.replay, handReplay(base.evaluation, basis));

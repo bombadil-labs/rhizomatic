@@ -215,6 +215,20 @@ describe("the union's own 65,536 nodes on supplied rows", () => {
     }
   });
 
+  test("a reused meter counts every comparison but each union gets fresh room", () => {
+    // The record, List and 65,527 Bools cost 65,529 components per comparison.
+    // Sixteen fit in 1,048,576. A seventeenth crosses only if the runs share an allowance.
+    const u = unionOf(L);
+    const long = make(L, [rowOf(65_527)]);
+    const m = new ExpressionWork();
+    for (let i = 1; i <= 17; i++) {
+      const r = runOperation(u, [["A", long], ["B", long]], m);
+      assert.ok(r.ok);
+      assert.deepEqual([m.values.comparisons, m.values.components], [i, i * 65_529]);
+      assert.deepEqual(r.run.unionSources(0), [["left", 0], ["right", 0]]);
+    }
+  });
+
   test("(i, l) with 0 and 1 long: stop after comparisons 0/1 and 2/1; 2/3 is never compared", () => {
     const R = set(record(["i", num], ["l", list(bool)]));
     const row = (i: number, n: number) => [["i", N(i)], ["l", Array.from({ length: n }, () => B(true))]];
@@ -268,11 +282,24 @@ describe("comparisons, links and one query at modest scale", () => {
   });
 
   test("one position's contributors read only that position's two links", (t: TestContext) => {
-    // Wrap the frozen link arrays of this run only: integer arrays of the result's length.
+    // Guard both operands and the result at their origin, including the bound Values.
+    // Arm only for a single query. The result row can be read to check the position.
+    let selected: number | undefined;
     const freeze = Object.freeze;
     const touched: string[] = [];
     const guard = t.mock.method(Object, "freeze", (v: unknown) => {
-      if (!Array.isArray(v) || v.length !== 2 * n || !v.every((x) => typeof x === "number")) return freeze(v);
+      if (!Array.isArray(v) || (v.length !== n && v.length !== 2 * n)) return freeze(v);
+      if (Array.isArray(v[0])) {
+        return new Proxy(freeze(v), {
+          get(target, key) {
+            if (selected !== undefined && key !== "length" && (target.length === n || key !== String(selected))) {
+              throw new Error("read unrelated row " + String(key));
+            }
+            return Reflect.get(target, key);
+          },
+        });
+      }
+      if (v.length !== 2 * n || !v.every((x) => typeof x === "number")) return freeze(v);
       return new Proxy(freeze(v), {
         get(target, key) {
           if (typeof key === "string" && /^\d+$/.test(key)) touched.push(key);
@@ -290,10 +317,15 @@ describe("comparisons, links and one query at modest scale", () => {
     } finally {
       guard.mock.restore();
     }
+    selected = 1_234;
+    assert.throws(() => r.inputRow(0), /read unrelated row/);
+    assert.throws(() => r.rightRow(0), /read unrelated row/);
+    assert.throws(() => r.resultRow(0), /read unrelated row/);
     touched.length = 0;
     // Position 1,234 holds 2 × 617, the left row at 617.
     assert.deepEqual(r.unionSources(1_234), [["left", 617]]);
     assert.deepEqual(touched, ["1234", "1234"], "the left and the right link of 1,234 alone");
+    selected = undefined;
     touched.length = 0;
     r.links();
     assert.equal(touched.length, 2 * 2 * n, "the bulk convention reads every link");
@@ -331,4 +363,3 @@ describe("#374: one matching predicate of a supplied judgment inspected 33 times
     assert.ok(33 * 32_768 > 1_048_576 && 32 * 32_768 === 1_048_576);
   });
 });
-

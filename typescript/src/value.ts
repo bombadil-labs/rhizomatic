@@ -4720,7 +4720,10 @@ function checkOperationIn(
     const length: number = item.length;
     if (!Number.isSafeInteger(length) || length < 1) throw new Invalid();
     const tag: unknown = item[0];
-    if (tag === "union") return { ok: true, operation: checkUnion(b, meter, decls, item) };
+    if (tag === "union") {
+      if (length !== 3) throw new Invalid();
+      return { ok: true, operation: checkUnion(b, meter, decls, item) };
+    }
     if (tag !== "where" && tag !== "project" && tag !== "match" && tag !== "join" && tag !== "attach" && tag !== "expand") {
       if (tag === "values") throw new Unimplemented("checkOperation does not take values: use checkValues");
       if (tag === "summarize") throw new Unimplemented("checkOperation does not take summarize: use checkSummary");
@@ -4790,7 +4793,6 @@ function checkOperationIn(
  * occurrence and reads no value parameter.
  */
 function checkUnion(b: Build, xm: ExpressionWork, decls: Declarations, item: unknown[]): CheckedOperation {
-  if (item.length !== 3) throw new Invalid();
   const at = relationOperand(b, xm, decls, item[1]);
   const secondAt = relationOperand(b, xm, decls, item[2]);
   const input = decls.types[at]!;

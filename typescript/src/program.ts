@@ -37,14 +37,15 @@
 // after any fault in an earlier one; a stop makes no validity claim. Expressions use the landed
 // compiler of slices 3.3–3.9, with the List and Set constructors of slice 3.52
 // (docs/alg2/3-52-collection-items.md) wherever an expression is allowed, rule arguments
-// included; inspectItems of ../value.ts gives each project or expand input's item links on a run or
+// included; inspectItems of ./value.ts gives each project or expand input's item links on a run or
 // a calculation alike, and slice 3.53 (docs/alg2/3-53-panel-items.md) opens the other roots of the
 // same landed runs: inspectValues, inspectPredicate, inspectKey, inspectGrouping, inspectReducer and
 // inspectOrder. Slice 3.54 (docs/alg2/3-54-call-items.md) adds runArgumentItems: the item links of
 // one value argument of one entered call, evaluated in its caller (see prepareArgumentItems of
-// ../value.ts). Program attach, walk, probe and discover keep their stops. A value argument is one expression with no current row. A case
-// binder must avoid the whole local namespace, imports and later instructions included. Each
-// program has its own namespace. The program pin hashes exactly the accepted octets.
+// ./value.ts). Program attach, walk, probe and discover keep their stops. A value argument is one
+// expression with no current row. A case binder must avoid the whole local namespace, imports and
+// later instructions included. Each program has its own namespace. The program pin hashes exactly
+// the accepted octets.
 //
 // resolveProgram takes a 32-octet root pin and a synchronous lookup. It looks up each reached pin
 // once, on a fresh copy, copies every candidate view, collapses equal copies and recomputes the
@@ -135,10 +136,10 @@
 // Expand, join and summarize run with the landed evaluators of slices 3.7, 3.10 and 3.11, once per
 // marked instruction in declaration order, every operand producer marked, both sides of a join and
 // both operands of a summary included. A union (docs/alg2/3-59-union.md) marks both operands and
-// runs the shared merge of ../value.ts, binding one operand in both roles once; it keeps its own
+// runs the shared merge of ./value.ts, binding one operand in both roles once; it keeps its own
 // 65,536-node size check and does not draw on the shared result allowance. Operand rows are charged
-// per role before each operation, twice for one operand in both roles. Their results share one allowance per run of 4,194,304
-// expanded nodes over every instance (resultNodes in the limits): the remaining allowance tightens
+// per role before each operation, twice for one operand in both roles. Expand, join and summarize
+// share 4,194,304 result nodes across all instances (resultNodes). The remaining allowance tightens
 // each operation's own 65,536-node size checks, which run before any output row or link exists (a
 // join before any pair, an expand per selected input, a summary before E runs), and a completed
 // instruction charges its whole result, type and Set payload node included, even when empty. The

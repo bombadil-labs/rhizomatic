@@ -15,7 +15,7 @@ import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
 import { Unimplemented } from "../src/restricted.ts";
 import { calculationArgument, calculationInstruction } from "../src/calculation.ts";
-import { checkProgram, resolveProgram, runInstruction } from "../src/program.ts";
+import { checkProgram, ProgramWork, resolveProgram, runInstruction } from "../src/program.ts";
 import {
   CheckedOperation, checkOperation, checkValues, encodeValuePair, ExpressionWork, inspectItems, inspectKey, inspectPredicate, makeValue, operationType,
   runOperation, runValues, type Binding, type OperationRun, type ParameterDeclaration, type Value, type ValuesRun, type ValueType,
@@ -111,6 +111,23 @@ describe("§42: edits to the union of Pool, standalone and resolved", () => {
     // The unchanged spare checks.
     assert.equal(both(pool({ after: [SPARE_OUT] })), "ok");
     assert.equal(both(POOL), "ok");
+  });
+
+  test("union checks arity, then stops at the first value operand before resolving another", () => {
+    // The private declarations would also reject a duplicate value name later.
+    // Count the attempted operand resolutions so the first check is observable.
+    const params = [...POOL_PARAMS, decl.param("odd", "value", CLIPS_T)];
+    const odd = opd("odd");
+    const west = opd("west");
+    for (const [clips, count] of [
+      [ar(tx("union"), odd, west, west), 0],
+      [union(odd, west), 1],
+      [union(west, odd), 2],
+    ] as const) {
+      const m = new ProgramWork();
+      assert.equal(refusal(checkProgram(unhex(pool({ params, clips })), m)), at(0));
+      assert.equal(m.operands, count);
+    }
   });
 
   test("each changed declaration of east: invalid-program at instructions[0]; for spare, a new parameter alone fails at instructions[3]", () => {
@@ -406,13 +423,15 @@ describe("supplied rows: API misuse, bindings, reads and copies", () => {
   });
 
   test("each field of the item and each binding entry is read once per appearance", () => {
-    let reads = 0;
-    const item: unknown[] = [];
-    for (const [i, v] of (["union", ["A"], ["B"]] as unknown[]).entries()) {
-      Object.defineProperty(item, i, { get: () => { reads += 1; return v; }, enumerable: true });
-    }
+    const reads: PropertyKey[] = [];
+    const item = new Proxy(["union", ["A"], ["B"]], {
+      get(target, key) {
+        reads.push(key);
+        return Reflect.get(target, key);
+      },
+    });
     checked(item, D);
-    assert.equal(reads, 3);
+    assert.deepEqual(reads, ["length", "0", "1", "2"]);
     let entries = 0;
     const bindings: unknown[] = [];
     for (const [i, v] of ([["A", A], ["B", Bv]] as unknown[]).entries()) {
