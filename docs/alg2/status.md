@@ -10153,3 +10153,45 @@ values. Finish traversal before checking output size so
 a size stop reports every visit. Test the first edge that
 would exceed the input limit separately. The two fixtures
 and the figures in Replay §§46–47 are unchanged.
+
+## 3.61 · Which routes still reach the result? · landed
+
+[PR #377](https://github.com/bombadil-labs/rhizomatic/pull/377)
+landed at `ff7ae00f` on `77e8d76f`. Tree `2b015966` matches
+reviewed head `05ec68f2`. Five TypeScript source files and
+15 test or fixture files changed. Opus 5.5 built `8ab516ae`.
+The 512 supplied and 25 signed examples need the private
+fixtures. A reader can follow both routes to d, the edge
+back to F and the signed positions behind each selection
+after transport. Walking supplied edges makes no requests.
+
+Astra added checks at `f9927d4a` for the first missing
+component on empty seeds and for scans during single
+queries. A fresh Opus 5.5 reviewer reproduced all 512
+Positions streams but found that scanning all edges per
+vertex during traversal still passed. Direct index reads
+bypassed the counter. The implementation uses outgoing
+ranges. Astra added an independent check on the actual
+tables during construction at `05ec68f2`. The second fresh
+Opus 5.5 reviewer confirmed the original fault fails and
+recommended merge. Builder and reviewers shared one family.
+The check identifies arrays by size on one graph. Scanning
+a new copy of the ids or summing offsets per vertex escaped
+it. Neither loop is present. Check derived tables by eye too.
+
+Ordered inputs with long common prefixes reached exactly
+1,048,576 components through the public operation. One edit
+spent one more. Interleaving destinations moved the stop into
+sorting. This let us remove the private cap and test entry.
+Typecheck and all 6,149 tests passed on Node 24.0.0 and
+24.14.0. All 101 claims matched the pin byte for byte.
+[Hosted TypeScript](https://github.com/bombadil-labs/rhizomatic/actions/runs/50754280923/job/156618078926)
+passed. No other witness was run.
+
+Next separate the cost of finding the edges from the cost
+of walking them. Start with whole citations in programs.
+A reached leaf with no further citations still needs
+complete responses. Adding positions also needs the union
+of pointer lists to determine what to ask every component.
+Check that second source of questions separately. Keep
+probes and batch access before the exact Unit 4 export.
