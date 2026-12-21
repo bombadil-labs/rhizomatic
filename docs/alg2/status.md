@@ -10073,3 +10073,39 @@ Keep supplied reachability separate from discovery. A
 cycle can contribute support without adding a vertex.
 Test every reached edge, including alternatives. Apply
 the same checks to execution and offline calculation.
+
+## 3.61 · Which routes still reach the result? · proposed
+
+After recording #376 at `b2f37621`, Astra proposed supplied
+walk in one private TypeScript PR. The seed, edge and
+result positions must still be usable after transport.
+A later discovery instruction can supply edges under
+its own acquisition contract.
+
+For [Replay §§46–47](../../vectors/alg2/replay.md#46-which-routes-still-reach-the-result)
+Astra used a separate Python encoder from the contracts.
+First reproduced all six §43 columns with the public test
+identities. Reach takes the seed rows and masked edges.
+Close from the seeds, sort the vertices by Target and
+group all edges from reached sources by destination.
+A separate integer model closed the whole adjacency
+relation through each possible intermediate vertex before
+selecting the seed rows. The position streams agreed for
+all 512 masks and seed sets and all 25 signed runs.
+
+The four seed sets give 0, 332, 460 and 252 result rows
+and 0, 230, 230 and 130 reached edges. Three header octets
+per run and two per result and per reached edge give
+4,804 octets. For ReachCite add bit 4 to 47 when either
+selected position is in 0–2 and bit 6 when either is 3.
+The four possible graphs give four candidate observations
+and only two answers. Use the same two §43 requests,
+revision order, observations and receipts. Replace the
+root pin, arguments, outputs and candidate relation and
+recompute the dependent items. No witness supplied bytes.
+
+The walk's additional output is bounded by the seeds
+plus one result per distinct new destination. Apply the
+local node ceiling as for union. Exercise shared row
+charges across calls on both paths. Check actual visits
+in addition to metered comparisons.

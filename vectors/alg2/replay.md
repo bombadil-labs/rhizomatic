@@ -4027,3 +4027,284 @@ witnesses then fails at instructions[1].
   to checked with no designation gives `invalid-binding`
   at instructions[1] even though that call is idle.
   Both binding faults precede any read.
+
+## 46. Which routes still reach the result?
+
+A change at F can reach d through b or through A and c.
+Remove one route. The answer can stay the same. A reader
+must be able to find the lost edge, even when it was never
+needed to reach a new vertex.
+
+[Reach](reach.cbor) takes 194 octets and has pin
+`9d8b798967c49ec6d7296d7fd26dd83c7e8132cdc456357581e4d8da3c200169`. Use two relation
+parameters, seeds with the single field vertex Target,
+then edges with fields from Target and to Target. No slots
+or imports. The only instruction is closed with operation
+`["walk",["seeds"],["edges"]]`. Export reached from
+closed.rows and links directly from edges, in that order.
+Select reached and designate links. Use Replay with empty
+context, no time bound, no restrictions and no store.
+
+### Inputs
+
+Use the Refs f and a of [§39](#39-which-identical-pointer-did-the-reader-select).
+F and A mean the Ref variants of Target for f and a. O is
+the Occurrence variant for (f,0). Lowercase b, c, d and z
+are the corresponding one-character Text variants. These
+are vertices, with no implicit links or source reads.
+
+Use seed sets 0 through 3 in order, respectively empty,
+{F}, {z,F} and {O}. Within each use edge masks 0 through
+127. Keep the rows for the set bits, in this typed order,
+and renumber from zero. Call the inputs (seed set, mask).
+
+| Bit | From | To |
+|---:|---|---|
+| 0 | b | d |
+| 1 | c | d |
+| 2 | d | F |
+| 3 | F | b |
+| 4 | F | A |
+| 5 | A | c |
+| 6 | O | A |
+
+At (1,127) the result order is b, c, d, F, A.
+Keep these links. All positions are local to their relation.
+
+| Result | Seed position | Incoming edge positions | Source result positions |
+|---|---:|---|---|
+| b | — | 3 | 3 |
+| c | — | 5 | 4 |
+| d | — | 0, 1 | 0, 1 |
+| F | 0 | 2 | 2 |
+| A | — | 4 | 3 |
+
+Edge 6 also ends at A. Its source is outside the result,
+so it contributes nothing. Keep the whole input in links.
+The edge into F contributes even though F was a seed.
+At (2,127) z survives without an edge. At (3,127) O
+reaches A and eventually F. There is no reverse step
+from F to O. At (0,127) the cycles contribute nothing.
+
+For Positions write one octet each for seed count, input
+edge count and result count. For each result in typed order
+write the seed position plus one (zero if absent), then the
+incoming count. For every incoming edge in increasing input
+position write that position and its source result position.
+Use one octet per number throughout. Positions is a test
+column. It adds no field to the reported items.
+
+### Items at (1,127)
+
+    01 07 05 00 01 03 03 00 01 05 04 00 02 00 00 01 01 01 01 02 02 00 01 04 03
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 155 | `216335dc11bd72eab0f313d3852cc9ddae971fb4a7ac5277d192ab5b9d732375` |
+| Candidates | 477 | `51401bd0b20d5e1a1069e6983ddaf2c039d1243d53d506f091c69cb1df9186b5` |
+| Invocation | 445 | `9d648a0c360e1f99aada5494f76ce8856ac9460b078abf08c8eb928652a6ed3a` |
+| Evaluation | 76 | `ce67e2b3ac0adda844ad44c0507ff30473d667f751f4bea55ab02b877388b28f` |
+| Basis | 869 | `afbf8a3b6550b59ad7584f3f809c23aa96c95392812c0f17af36b35678c66912` |
+| Replay | 98 | `7b267b90034684c536841ba9552afb61e686c46d92ed18b52cccca03ecbb18ff` |
+| Positions | 25 | `74743558edde443e464d92dbf9d5c59930ab8982106b81b6f70aefbc1fea7293` |
+
+Keep these inputs. Change only the observation level,
+then recompute the dependent digests. The Basis stays fixed.
+
+| Level | Invocation octets | Invocation SHA-256 | Replay SHA-256 |
+|---|---:|---|---|
+| answer | 445 | `68596696cf68746a81006144de32727f64a85908a44db80da15961fb7549800d` | `4899157c1c2ee43f20f07b6253e4f5be4655815ed20b76cf5ca52726ac264db6` |
+| candidates | 449 | `38a90f0c64eda86bc267abcfa6e3c8d2d0c6fb9394aeb78f48a718265bc61dfa` | `ca4f505f6d182a40dc9d225d231b0571f6f62769f5eba0c9f00bf631ea1dec64` |
+| basis | 444 | `b2e21cea7e825646256ea523b80f13ed1f2b316a7f8b4ae2c9a2760879c22cbe` | `c15b15781070698f636ab59f22260f70c4f4710779479039b1735d086e4cd147` |
+| replay | 445 | `9d648a0c360e1f99aada5494f76ce8856ac9460b078abf08c8eb928652a6ed3a` | `7b267b90034684c536841ba9552afb61e686c46d92ed18b52cccca03ecbb18ff` |
+
+### All 512 runs
+
+Concatenate each column in run order, without framing.
+
+| Column | Distinct | Octets | SHA-256 |
+|---|---:|---:|---|
+| Answer | 27 | 57828 | `b94cd6bf05cfc6018583837ba9e9e65fc0dd72f212a14bb20a54194784b026ce` |
+| Candidates | 512 | 148964 | `40339bffcf3836a2e04f0fbee8e59907ca8ff610954657ce2e8df9f0e6277b8b` |
+| Invocation | 512 | 150144 | `7fb9547dd22c41e119ed5c64fd9d470b69200176af902d778944ce81628ab0d4` |
+| Evaluation | 512 | 38912 | `6978726e312fd9987f3b7bf4a74f2cdc493cf374763a1d8848bc43ba599d2197` |
+| Basis | 512 | 271972 | `c3491d15f669fb66b481e4d421a1bfe2db574db0920868722d8152fd93e4ac7e` |
+| Replay | 512 | 50176 | `f02a04ac8308f4a20d061770d81f71672ed92d8f348585c31c488d37978b9cd2` |
+| Positions | 189 | 4804 | `78268eef13702d383c0c89dd263c6082a38bd283cd9b24b27a2f8642e89f1167` |
+
+There are 1,044 result positions and 590 reached edges.
+Count a reached edge once even when many routes pass through it.
+
+### Changes under the original question
+
+- At (1,126) d loses its incoming edge from b and remains
+  reachable. At (1,125) d instead loses the edge from c.
+  The three Answers agree. Candidates distinguishes all
+  three. At (1,124) d disappears and the edge back to F
+  has no reached source.
+- At (1,63) only the unused edge disappears. Answer and
+  the contributing edges agree with (1,127). Candidates
+  still changes. Selecting only links with no designation
+  leaves closed idle. Designating reached then fails
+  `invalid-binding` at the root.
+- With edges 127, add b as a second seed beside F. Answer
+  and Candidates agree with (1,127). The reader can now
+  follow b both to a seed and to F. Replace just the
+  original Basis by this one. Calculation succeeds with
+  both links. Verification fails under the original
+  Invocation and Evaluation with a fresh Replay digest.
+- At (1,127) change just the edges argument of the Basis
+  to mask 126. Keeping the original links output defeats
+  calculation. Change that output too. Calculation now
+  shows one incoming edge to d. Both edits fail verification
+  under the original question with fresh Replay digests.
+  Removing d from the original reached output alone also
+  fails both checks.
+- At (0,127) both arguments remain demanded. Omit either
+  from the Basis. Calculation and verification fail.
+
+### Static edits to Reach
+
+Apply each edit independently. Expect `invalid-program`
+at instructions[0] even with no rows. Repeat at an idle
+copy named spare appended at instructions[1], expecting
+the fault there. For schema edits on spare append a new
+relation parameter of the edited type and use it only
+in the affected role of spare. Do likewise for kind edits.
+
+- Drop the edge operand, append a mode or spell the tag Walk.
+- Use a missing seed parameter, a reference to this
+  instruction's own rows or a forward reference. For the
+  last case append another valid walk named later and
+  use later.rows for seeds in the instruction under test.
+- Reverse the operands or use either relation twice.
+- Change either parameter kind to value.
+- Rename vertex to id, add a second seed field or
+  replace the seed row by a one-element tuple.
+- Rename from to origin, rename to to vertex, omit to
+  or add a label Text field. Keep fields in typed order.
+- Change just vertex, just from, just to or both endpoints
+  to Ref. Target and Ref differ even for Ref-only inputs.
+
+An unchanged idle copy is valid. As a separate valid edit
+supply closed.rows as its seed operand. Select only the
+original reached. Neither spare runs.
+
+## 47. Which signed citations supply an edge?
+
+[ReachCite](reach-cite.cbor) takes 977 octets and has pin
+`f9f40c6971bb89b24881fbe812a4580607981f8a2d4bcceed83659ccd53a8565`.
+Use [Cite](cite.cbor) and its Pointed import as in §43.
+Keep Cite's parameters keys, who, x and y in order. Append
+seeds and extra with Reach's seed and edge relation types.
+Use Cite's slot u. Import Cite as cite then Reach as reach
+with their exact pins and interfaces.
+
+1. picked calls cite with the four like-named parameters
+   and u mapped to u. Select only witnesses.
+2. arcs projects picked.witnesses to the record with
+   from = row.value.target and to = inject(6,row.value.ref).
+3. given takes the union of extra then arcs.rows.
+4. follow calls reach with seeds and given.rows for
+   seeds and edges. Select only reached.
+
+Export reached from follow.reached and links from given.rows
+in that order. Select reached and designate links. The
+policy counts every selected pointer, including quotes.
+It gives no judgment about standing. Only the pointer
+comes from the assertion. The caller supplies extra.
+
+Use §43's unrestricted signed inputs and permissions
+extended to both calls and all flows. Use seed set 1 and
+extra mask 47 from §46. Run x from 0 through 4, within
+each y from 0 through 4. The entered call paths are [0],
+[0,0], [0,1], [3]. Both Pointed reads demand both
+components. The four uses share two entries and four
+authentications. Walking asks no additional question.
+
+Each selected authored position among 0,1,2 contributes
+F → A (bit 4). Position 3 contributes O → A (bit 6).
+Position 4 misses. Add the resulting bits to mask 47
+and apply §46. Only bit 4 adds A and c to b, d and F.
+An edge from O cannot make A reachable from F.
+
+| x,y | Producers of F → A |
+|---|---|
+| 0,0 | One witness at 0 with both call roles |
+| 0,1 | Two witnesses at 0 and 1 with one role each |
+| 0,4 | One witness at 0 with only the first role |
+| 2,3 | The quotes witness at 2, after the witness at 3 in typed order |
+| 3,4 | None. The input contains O → A |
+| 4,4 | None. Only extra remains |
+
+The first three Answers and Candidates agree. Follow
+each role to the authored position in a through the
+component entries of §43.
+
+For Positions start with the entire §46 stream for the
+child inputs. Append one group per edge of given in order,
+including edges with unreached sources. Write 1 for an
+extra contribution and 0 otherwise. Then write the number
+of distinct contributing rows of picked.witnesses. For
+each in that relation's order write its authored position
+and a mask, bit 0 for Pointed call one, bit 1 for call two.
+Each number takes one octet. A second component copy adds
+no call role.
+
+### Items at (0,1)
+
+    01 06 05 00 01 03 03 00 01 05 04 00 02 00 00 01 01 01 01 02 02 00 01 04 03 01 00 01 00 01 00 01 00 00 02 00 01 01 02 01 00
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 155 | `216335dc11bd72eab0f313d3852cc9ddae971fb4a7ac5277d192ab5b9d732375` |
+| Candidates | 403 | `dfddca9997364ddcd50483e973e43cd3e0b50cc56b9530f64c77e152819b8ada` |
+| Invocation | 419 | `2f897583ee7b5a6740e72732bb4f50934024111a5b8c5b56b72778ee9cec7958` |
+| Evaluation | 1086 | `ad35ae9773df551d5b8744274cbad748ec4a0d8c9697e064a2a0f52ea354205d` |
+| Basis | 2047 | `6e8bb9c1e9b21fa80ab79f3952ddadf836fd3ae05a11b41dfffad9f27676c6f6` |
+| Replay | 98 | `5714cbe8d830333f13e0b93ea1c7f8b4e201e5259e89698f1a8c9178ace89060` |
+| Positions | 41 | `f9109e1661b43add5d154bd56d27a2fe8fc84ea667d3962d53a092ae9f60be26` |
+
+Keep these inputs. Change only the observation level,
+then recompute the dependent digests. The Basis stays fixed.
+
+| Level | Invocation octets | Invocation SHA-256 | Replay SHA-256 |
+|---|---:|---|---|
+| answer | 419 | `951b8d11773ec498b42e4b6b818fb6a233a603dd7be88f66559bb9860714e608` | `bd66d7e4a13323e5e3f77c7c93640aa623192bb737a5ad346c781b5ee7718712` |
+| candidates | 423 | `12e9b3dec0105ff7665f3cd8384550a4320baaa2695617caac84e56b4a865f79` | `743fda28f673b1dcab42b015b2ac76d61b9c220cdbd150dd821abd0a3cd82089` |
+| basis | 418 | `2a2cf168ebf9670f358a9b08e4c7bc005b95e93295b539bcb5a361e12d56d460` | `fee13171fe67d98f66b1ed37e506df8c62edce9ad5f8208a13b05d1bdafa4783` |
+| replay | 419 | `2f897583ee7b5a6740e72732bb4f50934024111a5b8c5b56b72778ee9cec7958` | `5714cbe8d830333f13e0b93ea1c7f8b4e201e5259e89698f1a8c9178ace89060` |
+
+### All 25 runs
+
+Concatenate each column in run order, without framing.
+
+| Column | Distinct | Octets | SHA-256 |
+|---|---:|---:|---|
+| Answer | 2 | 3707 | `91227de7be52f48a5357d1f4d80398b1c3c7e3e98807be81379bf2ec6b1c13e1` |
+| Candidates | 4 | 10281 | `43f3800f87872112a0a8aec9fc76417fa3c5191f39dae4e51c478885e11c4af4` |
+| Invocation | 25 | 10475 | `c956f63ccf08ed1173263264227eed65e0347978b9044393bf2455b5344f75dd` |
+| Evaluation | 25 | 27150 | `e1a033f3895445b772b8260a1c3167c62cf6563e189beb4c64dae80edc98aaed` |
+| Basis | 25 | 51381 | `bff58c9e970c4d12ad4e0f3438f072fd07ef3ce429495e8b988f3ce0284f8b92` |
+| Replay | 25 | 2450 | `b96c4aea9b4fbf661df7fe750b099bf0073b270208b18fe9d61bbec177847d14` |
+| Positions | 25 | 967 | `8fdeac65ce88bd229f122b07969b268e7bce4413c9b334058bc865f2cb2aea28` |
+
+### Change one source
+
+- Under (0,1) use just the Basis from (0,4). Calculation
+  gives the same results with only position 0 supplying
+  F → A. Verification fails with the original Invocation
+  and Evaluation and a fresh Replay digest.
+- Change just y in the original Basis to 3. Calculation
+  fails since links lacks O → A. Verification fails too.
+- In a separate run at (0,1) add F → A to extra. Keep
+  the same result and candidate bytes. The edge now
+  has both union roles. Only the arcs role leads to
+  the two signed positions.
+- Withhold R's delivery at (4,4). Verification fails.
+  A fresh run refuses `incomplete` at instructions[0],
+  instructions[0], instructions[0]. The caller's edges
+  alone would have given the same vertices.
+- Separately at (0,1) use empty seeds. The empty result
+  still needs given, including both reads. Withholding
+  R gives the same failure and refusal as at (4,4).
