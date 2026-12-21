@@ -4308,3 +4308,272 @@ Concatenate each column in run order, without framing.
 - Separately at (0,1) use empty seeds. The empty result
   still needs given, including both reads. Withholding
   R gives the same failure and refusal as at (4,4).
+
+## 48. Who cited this finding, and where did the search end?
+
+Start at f. The reader wants the citing assertions and
+each exact pointer that led to them. The reader also wants
+to check a claim that the search finished at d. Neither
+store holds f.
+
+Use [discovery §8, Two roles and two paths](discovery.md#two-roles-and-two-paths)
+throughout, starting with L,R and roles quotes and uses.
+Use the source choices, trust, proofs and history of
+[§22](#22-which-pointer-and-grant-count-together).
+Supply programs directly. Authorize all uses. No batch,
+publications, restrictions or additional context. Use
+Replay unless varying the level. Ask incoming with role
+and tagged Ref target, omitting context. Positions below
+use the schedule in discovery §8.
+
+[Echoes](echoes.cbor) has 309 octets and pin
+`b4af327b7e2797b53418021581cb261d131e13e3e4e9552b078dbd3e782339c5`.
+Let I be Set({ref Ref}), R be Set({role Text}) and
+P be Set(Pointer) with the five fields of [04 §2](../../spec/alg2/04-coverage.md#2-the-exact-question).
+Expand all three types in chapter 05 order. The five
+sections after the program profile are
+
+    [["seeds","relation",I],["roles","relation",R]]
+    [["u","indexed"]]
+    []
+    [["found",["discover","u",["seeds"],["roles"],"whole"]],
+     ["distinct",["project",["found","rows"],
+       ["record",[["ref",["field",["row"],"ref"]]]]]]]
+    [["citing",I,["distinct","rows"]],["citations",P,["found","rows"]]]
+
+Select citing and designate citations. The Answer lists
+b,d,a,c in Ref order. Reached also includes f. The seven
+citations are the discovery §8 result in Pointer order.
+The projection groups are [0], [1], [2,4,6] and [3,5].
+For c the two positions lead to different targets a and b.
+At a both 0 and 1 lead to f. Position 2 also leads to f
+and retains context Some("c"). Position 3 points to an
+Occurrence and adds nothing here.
+
+There are 20 strict entries with 40 authentications,
+10 contributing rows and 13 complete misses. This includes
+four misses at d, whose own citation came from R. Keep
+all four even though none supplied another Ref.
+
+### Positions
+
+This test column has one unsigned octet per number.
+Concatenate these parts without framing.
+
+1. Reached count. In visit order give each visited Ref's
+   position in the typed reached Set. Queue seeds in typed
+   order. With zero roles retain seeds but omit all visits.
+2. Demand count and citation count. In demand order give
+   each demand's entry position in the chapter 14 table.
+   Remember that quotes precedes uses in Text order while
+   the encoded key pairs put uses first.
+3. For each citation in result order give its citing output
+   position and its contributor count. Then for each copy
+   in demand order give the demand and local response row.
+
+For the example the three parts are
+
+    05 00 03 01 04 02
+    14 07 05 0f 00 0a 08 12 03 0d 06 10 01 0b 09 13 04 0e 07 11 02 0c
+    00 01 01 00 01 01 0f 00 02 02 02 00 03 00 03 01 06 00 02 02 02 01 03 01 03 01 0a 00 02 02 00 00 01 01
+
+### Items for f with both roles in L,R
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 202 | `5f9039152dd70b4e822aa5f7ef962adba257fc9c40ffa7b2a65e7cbd083c1958` |
+| Candidates | 839 | `39207962cafecdc2af870e58f433a98b0591c17b418db9a83577074ab17c0d6f` |
+| Invocation | 188 | `8cf6a60af0746cb068035b90b528fa7747c21359c2fa889a351d9c3bb96f6774` |
+| Evaluation | 10,447 | `3e7ef8026e33a8b203450bdf6d5f7f71090665d971a58f6f1f21f038c86f4615` |
+| Basis | 6,190 | `2a8dc9cbbd7aef3caa4040f85234dbd82cb477a3ca10811951da629d12699892` |
+| Replay | 98 | `c237263aedb3b5b5bafac081b1d213fb2364446e86424b8da63ce876ccecef01` |
+| Positions | 62 | `c2a71b5160cb43acf55d3a38db4fcbe0159fbd78635112c0a1593215353065d5` |
+
+| Level | Invocation octets | Invocation SHA-256 | Replay SHA-256 |
+|---|---:|---|---|
+| answer | 188 | `6e501af915d3af75136dc29509ee04aa7fd7914ca262a61310b5acaae175c904` | `81fa3dfd721966892791456a07f39f64f326b4fd9b7ccf61f78a9cd35fc250dd` |
+| candidates | 192 | `a6ba05d6dd455594071af44363092be3e27179336ece89782434e61b70e1f738` | `8de6fb73488c8b914107fb179aae171b8a2f7b7efa88147a2dd3368660b07ad2` |
+| basis | 187 | `72e7085acfcb13d5a5790ec17d2114e0c97724c5dce15c51aecad80f5339ab81` | `961df76c5a08c3aae6ea2dc8138d7b524d6795e1231f15582d73e71fd46867cf` |
+| replay | 188 | `8cf6a60af0746cb068035b90b528fa7747c21359c2fa889a351d9c3bb96f6774` | `c237263aedb3b5b5bafac081b1d213fb2364446e86424b8da63ce876ccecef01` |
+
+### All 60 runs
+
+Use this order from outermost to innermost.
+
+- Bind u to L,R then R,L then L alone.
+- Use seed sets {}, {f}, {c}, {f,a}.
+- Use role sets {}, {""}, {uses}, {quotes}, {quotes,uses}.
+
+Encode the role rows as Text, including the one empty
+string. With {""} ask each selected component once for
+that role at each seed. All miss. With {} ask nothing.
+With empty seeds reach nothing. Count 101 reached Refs
+including seeds across the runs, 210 uses, 96 returned
+copies and 72 distinct citations summed per run.
+Concatenate each column directly in run order.
+
+| Column | Distinct | Octets | SHA-256 |
+|---|---:|---:|---|
+| Answer | 7 | 5,470 | `badc3f4bd587c3ebb1c347ab333923ece4460a49305cf02b4e62a13fa14d2ab4` |
+| Candidates | 8 | 15,554 | `3fbdd1fac705f7aba248b7f6879809701e1b1076adca4bd1d7340ae9b3faa557` |
+| Invocation | 60 | 10,540 | `cfc087acb7e169804e87fdc8a5a20ea3cd3b0e0d2c47b8a4a628556a59a54760` |
+| Evaluation | 60 | 113,730 | `7812f26f670eea11d1ce6673326d64053dd4f24063886ce2eb871cd4f060956d` |
+| Basis | 60 | 76,050 | `aa65b26fffaa44c7efc954d5fc5d904c0d8614174f431a09e8154b89918b89aa` |
+| Replay | 60 | 5,880 | `3cb4acf1b215171aa0f524189e5e21069116e1044de0de65b6712775e71f00a3` |
+| Positions | 24 | 815 | `7a8859370e9f07f8337ca26e6539eec36e3067e4ebfdf19d2db7d304788f48a0` |
+
+In R,L the example visits f,b,a,c,d. The same two
+positions at c lead back to the same bodies. In L alone
+with both roles, visit f,a,c. The evidence for c mentions
+b but the reader never reaches b. There is no demand
+about d. Dropping quotes in L alone loses a's position
+2 while citing stays a,c.
+
+### Change the support
+
+- In a separate example remove a from R alone, keeping
+  b and d there. Use the original f, both roles and L,R.
+  Replace the affected receipts, observations, evidence
+  and independently held pins. The same query gives the
+  same Answer and Candidates. Each of the three positions
+  at a now has just its L copy. There are seven copies
+  and fifteen misses. Use these bytes.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 202 | `5f9039152dd70b4e822aa5f7ef962adba257fc9c40ffa7b2a65e7cbd083c1958` |
+| Candidates | 839 | `39207962cafecdc2af870e58f433a98b0591c17b418db9a83577074ab17c0d6f` |
+| Invocation | 188 | `8cf6a60af0746cb068035b90b528fa7747c21359c2fa889a351d9c3bb96f6774` |
+| Evaluation | 10,447 | `73c68aea6c560ad73eaafb590400198d6e4b7be819ebe1ab1629d500b6522788` |
+| Basis | 5,815 | `a0fa4f178220962d294630c97ec2afbc4335237c2b5bdefa7f0cade87b4ca27f` |
+| Replay | 98 | `ef944c11d466b174195339858aa957b7fdbac4138f46f29b9e32883062ee1e21` |
+| Positions | 56 | `8851de64fc23bb1f70bc13584b4d003de9b0ecca54857c26575978504367453d` |
+
+- Under the original Evaluation, substitute that second
+  Basis alone. Calculate the same results with the reduced
+  support. Verification against the original evidence fails
+  even after recomputing Replay.
+- In the original Basis omit just L's quotes miss at d
+  (entry 7). The argument and binding checks still pass.
+  Calculation lacks demand 16 and verification fails.
+  Separately withhold that delivery. A fresh execution is
+  incomplete at instructions[0]. No answer is available.
+- Remove one of a's repeated uses from the original
+  Candidates alone. Calculation and verification fail.
+- Select citations alone with no designation. This runs
+  discovery but leaves distinct idle. Designating citing
+  beside that selection is invalid-binding at the root.
+  Both operands of found stay demanded with either empty.
+
+### A conditional cycle
+
+In the original Basis alone change L's uses miss at d
+(entry 2) to one row with that exact key, citing Ref f,
+position −1/2, role uses, target Ref(d) and context None.
+This is a claim about inputs to a calculation. An authored
+pointer cannot have this position. Keep the original
+arguments and table identities. Add f first in citing and
+the new Pointer first in citations. The changed Basis
+calculates. The reader already reached f, so the row adds
+a contributor without adding a request or causing a cycle
+refusal. Verification against the original evidence fails.
+Without the changed results calculation fails too.
+
+### Static changes to Echoes
+
+Make one change at a time. Except where specified the
+first fault is invalid-program at instructions[0].
+
+- Omit the mode, add a sixth item, use a non-Text mode
+  or use "Whole", "parts" or "whole " instead of "whole".
+- Use ["u"] as the slot, an unknown slot or a parameter
+  name as the slot.
+- Replace either relation operand by its bare name, the
+  other operand, ["found","rows"], ["distinct","rows"]
+  or an undeclared parameter. In a separate edit change
+  its declaration to a value of the original type.
+- Change the seed field to target, its type to Target or
+  Option(Ref), or add one more field. Change the role
+  field to roles, its type to Option(Text), or supply
+  a one-field tuple instead of the named row.
+- Replace ["found","rows"] in distinct by ["found","reached"].
+  The site is instructions[1]. Instead declare the type
+  of citations as I. The site is outputs[1].
+
+With the original operands "whole-and-parts" is also a
+valid mode. It gives a different question.
+
+## 49. Can two searches share replies without sharing a frontier?
+
+[Scopes](scopes.cbor) has 852 octets and pin
+`a46dd5f8233fff1da28b0f271e92ff9501262186961d36fe82e9247f4fbb7a8b`.
+Use Echoes, f and both roles with L,R as in §48.
+Write I,R,P as there. Let Q be Set({role Text,target Target})
+and V be the exact strict response type for incoming
+with that schema, Set({key {role Text,target Target},value Pointer}).
+
+Keep Echoes' parameters and append keys, a relation of
+type Q with one row (quotes,Ref(d)). Keep its slot u.
+Import Echoes once as echoes with its complete interface.
+Write these three instructions, using the same call twice.
+
+    [["end",["read","u","incoming",["keys"]]],
+     ["both",C],
+     ["left",C]]
+
+    C = ["call","echoes",
+          [["seeds","relation",["seeds"]],["roles","relation",["roles"]]],
+          [["u","u"]],["citing","citations"]]
+
+    [["leaf",V,["end","rows"]],
+     ["wide",I,["both","citing"]],["narrow",I,["left","citing"]],
+     ["allHits",P,["both","citations"]],["localHits",P,["left","citations"]]]
+
+Select leaf, wide and narrow. Designate allHits and
+localHits. Include the single restriction [[2],0,[[0]]]
+inside the restrictions sequence. Thus both receives L,R
+and left receives L. Pass the original seed and role
+arguments to each. The two sites in the same parent
+give distinct call digests.
+
+The first read completes two misses. The wide search reuses
+both at d, despite discovering d only after c. The narrow
+search reuses all six answers it needs. It still visits
+just f,a,c. For a's three pointers it can use only L.
+The leaf is empty. The other four fields equal the citing
+and citations relations of the two §48 runs with those
+bindings. Trace each of the two call ports separately.
+
+There are 28 uses of the original 20 entries. Number uses
+by step, then demand. Uses 0 and 1, then 18 and 19, lead
+to entries 7 and 17 in that order each time. Uses 22–27
+lead to entries 5,0,8,3,9,4. Keep the same 40
+authentications as in §48.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 381 | `2ed42216d8793feb459739833c6a3845d748817a72a70a44cc7346302dc9b4dd` |
+| Candidates | 1,402 | `b8c0a3941ebd49f8c4a30d7bd8165f14916af8bab0ba4ac42c65d8bc6019b975` |
+| Invocation | 265 | `6d4abd5c92ba0c2f28a291e88b88692d8f5d2806dc6b7c8d62c41ae1373fad5d` |
+| Evaluation | 10,447 | `c13f9e26f352945d464499f51ac8d8b8d6073e1c76e6b92b612366ac4cb23071` |
+| Basis | 6,829 | `b712113f1721b278beb16f9d56ba4f21c51704dbb2567082b0434defc714826c` |
+| Replay | 98 | `3364ae16913c7dec6bf3586711262556d025afbdab15fa35006a46fc3ae88ca8` |
+| Call 1 | 140 | `9cd0ecf4496ac61bd8de25410684c129547d8f5ef7498593a674b8a175b77ff4` |
+| Call 2 | 140 | `26382808be427a75a720bbe9b8ae0e6cf02ed0fd2b99e1f26161c5acee00bdf9` |
+
+| Level | Invocation octets | Invocation SHA-256 | Replay SHA-256 |
+|---|---:|---|---|
+| answer | 265 | `08b9de85a778f93077b7b5079b374ade294d3de67e34467549a8b86d1001da3d` | `4176c048973fcf1dc3af39fc95fc3dec6a0235512fabbc380f2b7302bc31e512` |
+| candidates | 269 | `958d0351723f9752672089792408828d9c9160550cbfd7b51607cd7ecb8f274c` | `c1473e61ee2c969164058d2fb4859415dced2a304ab182835b9a829743c3f77b` |
+| basis | 264 | `b7e09bf010cabd5e967d47ca0cc4374a477cc85aa8c2195738f12deb041014f8` | `20a8a3652827cf97a770a71947be38c80bbfbc5597ecf84a40bca0b9c54bbca6` |
+| replay | 265 | `6d4abd5c92ba0c2f28a291e88b88692d8f5d2806dc6b7c8d62c41ae1373fad5d` | `3364ae16913c7dec6bf3586711262556d025afbdab15fa35006a46fc3ae88ca8` |
+
+Withhold L's quotes delivery at d. The first read refuses
+incomplete at instructions[0]. Deselect leaf without
+changing either call selection or designation. Now the
+same missing response refuses at instructions[1] followed
+by instructions[0]. With all deliveries this latter
+selection still needs all 20 entries, with 26 uses.
+Select just narrow and designate localHits. Only the
+second call runs. It needs six entries and can verify
+without that delivery. Keep both root revisions.

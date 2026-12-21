@@ -10195,3 +10195,34 @@ complete responses. Adding positions also needs the union
 of pointer lists to determine what to ask every component.
 Check that second source of questions separately. Keep
 probes and batch access before the exact Unit 4 export.
+
+## 3.62 · Where did the search end? · proposed
+
+After recording #377 at `ba368c3b`, Astra proposed
+[whole discovery in programs](3-62-echoes.md). The
+standalone caller in 3.26 already supplies the roots,
+roles and binding. Now programs must authorize the
+recursive flow before data access, share evidence across
+instructions and recover each search from a received
+Basis. Leave discovering uses of individual positions
+for the next review. It introduces another source of
+requests at every reached assertion.
+
+[Replay §§48–49](../../vectors/alg2/replay.md#48-who-cited-this-finding-and-where-did-the-search-end)
+uses the two paths of discovery §8. A Python model built
+the CBOR items from chapters 01–15 and signed the fixture
+receipts and observations with the published test identities.
+It recovered §8's five digests for questions, pins, responses,
+reached and result, and the six prior §39 example items
+with the earlier signing helper. A separate closure loop
+checked the two result items and counts over the 60 cases.
+No witness output supplied expectations.
+
+Echoes asks 20 questions including thirteen misses.
+Withholding a miss at d matters even after finding all
+seven pointers. Scopes asks about d before the wide search.
+The second search uses L alone. All six requests hit
+earlier entries, yet the result must come from that call's
+own inputs. Check the actual accesses in construction and
+later inspection separately, and locate the first lookup
+failure on the received table.
