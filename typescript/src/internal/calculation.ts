@@ -50,7 +50,7 @@ export interface CalculationLimits {
   readonly occurrences: number;
   /** Operand rows: read keys, relation arguments, D and roles, and every operand position of an operation. */
   readonly operandRows: number;
-  /** Expanded result nodes of expand, join and summarize over every instance. */
+  /** Expanded result nodes of expand, join, attach and summarize over every instance. */
   readonly resultNodes: number;
   /** Reads and corrections reached. */
   readonly reads: number;
@@ -140,7 +140,7 @@ function counters() {
     lookups: 0, probes: 0, comparedOctets: 0, hits: 0, reuses: 0, misses: 0,
     unions: 0, visits: 0, fields: 0, links: 0,
     corrections: 0, seeds: 0, reachedRefs: 0, correctionVisits: 0, incomingRows: 0, pairs: 0, members: 0, contributors: 0,
-    groupComparisons: 0, admissions: 0, cycles: 0, correctionLinks: 0,
+    groupComparisons: 0, admissions: 0, cycles: 0, correctionLinks: 0, ambiguities: 0,
     fieldUses: 0, endpointReads: 0, endpointReserved: 0, endpointUses: 0, endpointRows: 0, endpointUnions: 0, unionNodes: 0,
     projections: 0, elements: 0, signerComparisons: 0, pairNodes: 0, endpointLinks: 0,
     sourcePairs: 0, sourceReads: 0, sourceReuses: 0, sourceReserved: 0, sourceUses: 0, sourceRows: 0, sourceUnions: 0, sourceNodes: 0,
@@ -245,6 +245,9 @@ export class CalculationWork {
   get admissions() { return this.#counts.admissions; }
   get cycles() { return this.#counts.cycles; }
   get correctionLinks() { return this.#counts.correctionLinks; }
+  /** Attachments that met a requested key with two distinct right rows (docs/alg2/3-60-unique.md):
+   * each defeats its calculation, as an admitted cycle does. */
+  get ambiguities() { return this.#counts.ambiguities; }
   /**
    * Endpoint fields (docs/alg2/4-14-endpoints.md): field uses, one per selected field of every pair
    * (both on a self-pair); fresh reads by (index, Ref) within a correction; uses reserved for them
@@ -302,7 +305,7 @@ export class CalculationWork {
 type Ran =
   | { readonly kind: "read"; readonly value: Value; readonly read: number }
   | { readonly kind: "values"; readonly value: Value; readonly run: ValuesRun }
-  | { readonly kind: "where" | "project" | "match" | "expand" | "join" | "union"; readonly value: Value; readonly run: OperationRun }
+  | { readonly kind: "where" | "project" | "match" | "expand" | "join" | "attach" | "union"; readonly value: Value; readonly run: OperationRun }
   | { readonly kind: "summarize"; readonly value: Value; readonly run: SummaryRun }
   | { readonly kind: "call"; readonly child: number; readonly arguments: readonly Value[]; readonly ports: readonly Value[] }
   | { readonly kind: "correct"; readonly correction: number; readonly ports: readonly Value[] };
@@ -1142,8 +1145,14 @@ function calculate(
             break;
           }
           const r = evaluator.operation(ins.checkedOperation!, bindings, sparse);
+          // docs/alg2/3-60-unique.md: on these received inputs a requested key meets two distinct
+          // right rows. Like an admitted cycle, that defeats the calculation: no result, no links.
+          if (!r.ok && r.reason === "ambiguous") {
+            c.ambiguities++;
+            no();
+          }
           if (!r.ok) throw new Error("a checked operation refused its checked bindings");
-          const kind = ins.operation as "where" | "project" | "match" | "expand" | "join" | "union";
+          const kind = ins.operation as "where" | "project" | "match" | "expand" | "join" | "attach" | "union";
           ran[k] = Object.freeze({ kind, value: r.run.result, run: r.run });
         }
       }
@@ -1247,7 +1256,7 @@ export type CalculationInstructionFields =
   | { readonly executed: false }
   | { readonly executed: true; readonly operation: "read"; readonly value: Value; readonly read: number }
   | { readonly executed: true; readonly operation: "values"; readonly value: Value; readonly run: ValuesRun }
-  | { readonly executed: true; readonly operation: "where" | "project" | "match" | "expand" | "join" | "union"; readonly value: Value; readonly run: OperationRun }
+  | { readonly executed: true; readonly operation: "where" | "project" | "match" | "expand" | "join" | "attach" | "union"; readonly value: Value; readonly run: OperationRun }
   | { readonly executed: true; readonly operation: "summarize"; readonly value: Value; readonly run: SummaryRun }
   | { readonly executed: true; readonly operation: "call"; readonly child: number; readonly arguments: Value[]; readonly ports: Value[] }
   | { readonly executed: true; readonly operation: "correct"; readonly correction: number; readonly ports: Value[] };

@@ -108,7 +108,7 @@ export interface ProgramLimits {
   /** Octets charged before checking each narrowing: both full prefixes and all four trust strings, repeats included. */
   readonly comparisonOctets: number;
   /**
-   * Expanded result nodes of the completed expand, join and summarize instructions of one run, over
+   * Expanded result nodes of the completed expand, join, attach and summarize instructions of one run, over
    * every instance, each result's type and Set payload node included (docs/alg2/3-44-threshold.md).
    */
   readonly resultNodes: number;
@@ -177,7 +177,7 @@ export type ResolveProgramResult =
 
 export type RunProgramResult =
   | { readonly ok: true; readonly run: ProgramRun }
-  | { readonly ok: false; readonly reason: "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete" | "cycle"; readonly site: Site };
+  | { readonly ok: false; readonly reason: "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete" | "ambiguous" | "cycle"; readonly site: Site };
 
 /** A relation operand: a relation parameter, or one result of an earlier instruction ("rows" or a selected port of a call). */
 export type OperandLink =
@@ -189,7 +189,7 @@ type Link =
   | { readonly kind: "parameter"; readonly parameter: number }
   | { readonly kind: "instruction"; readonly instruction: number; readonly label: string; readonly port: number };
 
-export type Operation = "read" | "values" | "where" | "project" | "match" | "expand" | "join" | "union" | "summarize" | "call" | "correct";
+export type Operation = "read" | "values" | "where" | "project" | "match" | "expand" | "join" | "attach" | "union" | "summarize" | "call" | "correct";
 
 /** One expression of an instruction: its array path from the operation item and its octets in the program. */
 export interface ExpressionSpan {
@@ -281,7 +281,7 @@ interface Instruction {
   readonly expressions: readonly ExpressionSpan[];
   /** Expression occurrences the instruction checked. */
   readonly checked: number;
-  /** A where, project, match, expand or join: the checked operation. With a summarize, the private
+  /** A where, project, match, expand, join, attach or union: the checked operation. With a summarize, the private
    * binding name of each operand. */
   readonly checkedOperation: CheckedOperation | null;
   readonly bindingNames: readonly string[];
@@ -560,7 +560,7 @@ const prefixed = (section: Section, ordinal: number, site: Site): Site =>
   Object.freeze([Object.freeze([section, ordinal] as const), ...site]);
 
 /** Known operation tags of 11 §3 that this slice stops on locally. */
-const DEFERRED = new Set(["attach", "walk", "probe", "discover"]);
+const DEFERRED = new Set(["walk", "probe", "discover"]);
 
 /** The three results of correct, in port order, and their exact types (08 §6). */
 const CORRECT_LABELS: readonly string[] = Object.freeze(["survivors", "causes", "decisions"]);
@@ -877,7 +877,7 @@ function checkTree(
       instruction = tag === "read" ? checkRead(op, name, site) : checkCorrect(op, name, site);
     } else if (tag === "values") {
       instruction = checkValuesItem(op, name, site);
-    } else if (tag === "where" || tag === "project" || tag === "match" || tag === "expand" || tag === "join" || tag === "union") {
+    } else if (tag === "where" || tag === "project" || tag === "match" || tag === "expand" || tag === "join" || tag === "attach" || tag === "union") {
       instruction = checkPure(op, tag, name, site);
     } else if (tag === "summarize") {
       instruction = checkSummaryItem(op, name, site);
@@ -996,13 +996,16 @@ function checkTree(
   }
 
   /**
-   * where, project, match, expand, join and union. ["union", A, B] (docs/alg2/3-59-union.md): exact
+   * where, project, match, expand, join, attach and union. ["union", A, B] (docs/alg2/3-59-union.md): exact
    * arity three, A then B resolved as relation operands, then the shared check of exact row type
    * equality with both declared privately (once for one operand in both roles). A union has no
-   * expression, span, binder or mode and checks no occurrence.
+   * expression, span, binder or mode and checks no occurrence. ["attach", A, B, E, F]
+   * (docs/alg2/3-60-unique.md) checks as join does: exact arity five, A then B as relation operands,
+   * E on A's row, F on B's row, identical key types; it infers Set({left R, right Option(S)}) and
+   * keeps both expression spans, [3] and [4].
    */
-  function checkPure(op: unknown[], tag: "where" | "project" | "match" | "expand" | "join" | "union", name: string, site: Site): Instruction {
-    const paired = tag === "match" || tag === "join" || tag === "union";
+  function checkPure(op: unknown[], tag: "where" | "project" | "match" | "expand" | "join" | "attach" | "union", name: string, site: Site): Instruction {
+    const paired = tag === "match" || tag === "join" || tag === "attach" || tag === "union";
     if (op.length !== (tag === "match" ? 6 : tag === "union" ? 3 : paired ? 5 : 3)) throw new Fault(site);
     let mode: MatchMode | null = null;
     if (tag === "match") {
@@ -1731,7 +1734,7 @@ export function runSlotsWith(
 
 type SymbolicResult =
   | { readonly ok: true }
-  | { readonly ok: false; readonly reason: "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete" | "cycle"; readonly site: Site };
+  | { readonly ok: false; readonly reason: "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete" | "ambiguous" | "cycle"; readonly site: Site };
 
 /**
  * A collision experiment of the tests only: the label files bodies at a symbolic address in the
@@ -1775,7 +1778,7 @@ export function runContextWith(
 export type ObservedResult =
   | { readonly ok: true; readonly run: ProgramRun; readonly observation: Observation }
   | {
-    readonly ok: false; readonly reason: "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete" | "cycle"; readonly site: Site;
+    readonly ok: false; readonly reason: "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete" | "ambiguous" | "cycle"; readonly site: Site;
     readonly observation: Observation;
   };
 
@@ -2354,7 +2357,7 @@ function execute(
     ({ columns: meta, objects } = snapshotContextColumns(columns, width, at0, meter, limits, requests));
   }
 
-  const refuse = (reason: "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete" | "cycle", site: Site): RunProgramResult => {
+  const refuse = (reason: "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete" | "ambiguous" | "cycle", site: Site): RunProgramResult => {
     ProgramWork.runRefusal(meter);
     return { ok: false, reason, site };
   };
@@ -2879,7 +2882,7 @@ function execute(
   /** The global column and every (step, demand) use of each entry, by entry number. */
   const entryColumns: number[] = [];
   const entryUses: (readonly [number, number])[][] = [];
-  type Failure = { readonly reason: "identity-conflict" | "incomplete" | "cycle"; readonly site: Site };
+  type Failure = { readonly reason: "identity-conflict" | "incomplete" | "ambiguous" | "cycle"; readonly site: Site };
 
   /** Each marked instruction once, in declaration order, a call evaluated in place. */
   const run = (id: number, values: readonly Value[]): Failure | null => {
@@ -3052,10 +3055,13 @@ function execute(
         continue;
       }
       const ran = evaluator.operation(ins.checkedOperation!, bindings);
+      // docs/alg2/3-60-unique.md: a requested key with two distinct right rows refuses at this
+      // instruction, with every call prefix added on the way out; nothing later runs or is asked.
+      if (!ran.ok && ran.reason === "ambiguous") return { reason: "ambiguous", site: at("instructions", k) };
       if (!ran.ok) throw new Error("a checked operation refused its checked bindings");
       const used = start - evaluator.remaining;
-      // Only expand and join draw on the shared result nodes; the charge follows completion.
-      if (ins.operation === "expand" || ins.operation === "join") ProgramWork.resultNodes(meter, ran.run.resultNodes);
+      // Only expand, join and attach draw on the shared result nodes; the charge follows completion.
+      if (ins.operation === "expand" || ins.operation === "join" || ins.operation === "attach") ProgramWork.resultNodes(meter, ran.run.resultNodes);
       ProgramWork.execute(meter);
       runs[k] = Object.freeze({
         value: ran.run.result, read: null, correction: null, step: null, operation: ran.run, values: null, summary: null, child: -1, arguments: null, ports: null,
@@ -3435,7 +3441,7 @@ export type InstructionRunFields =
     /** A read's strict read and sequence step. */
     readonly read: StrictRead | null;
     readonly step: number | null;
-    /** A where, project, match, expand, join or union: its run with its row links. */
+    /** A where, project, match, expand, join, attach or union: its run with its row links. */
     readonly operation: OperationRun | null;
     /** A values item: its run with the expression positions behind each result row. */
     readonly values: ValuesRun | null;

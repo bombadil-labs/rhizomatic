@@ -4,7 +4,9 @@
 // runProgramObserved in ./program.ts returns a sealed Observation beside its local run. An
 // Observation is one of the three forms of 12 §1: an Answer (the selected root outputs), a
 // Candidates observation (those and a separate record of the designated outputs, possibly empty)
-// or a semantic refusal (its exact reason and full site, the same at every level). Each record
+// or a semantic refusal (its exact reason and full site, the same at every level; the reasons are
+// invalid-program, invalid-binding, identity-conflict, incomplete, ambiguous and cycle, ambiguous
+// coming from an attach, docs/alg2/3-60-unique.md). Each record
 // lists its fields in root declaration order; each field is the exact output label and its full
 // checked Value, type included, borrowed from the run. Nothing else is exposed: no output
 // ordinals, pins, arguments, decisions, omitted labels or way back to the local run. Exceptions,

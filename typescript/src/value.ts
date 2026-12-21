@@ -3595,7 +3595,7 @@ export const MAX_PRODUCT_UNITS = MAX_ARITHMETIC_UNITS;
 
 /**
  * A program owns these allowances separately from the meter, which can span nested runs: its
- * executed expression occurrences and, for expand, join and summarize together
+ * executed expression occurrences and, for expand, join, attach (docs/alg2/3-60-unique.md) and summarize together
  * (docs/alg2/3-44-threshold.md, "Work and storage"), the expanded result nodes of every completed
  * instruction across all instances.
  */
@@ -3615,7 +3615,7 @@ export function programEvaluator(meter: ExpressionWork, limit: number, nodeLimit
   const budget: ProgramOccurrences = { limit, remaining: limit, nodeLimit, nodes: nodeLimit, octets: MAX_CONVERSION_OCTETS };
   return {
     get remaining() { return budget.remaining; },
-    /** The result nodes left for expand, join and summarize in this run. */
+    /** The result nodes left for expand, join, attach and summarize in this run. */
     get nodes() { return budget.nodes; },
     argument: (x: CheckedExpression, bindings: readonly Binding[]) =>
       runProgramExpression(x, undefined, bindings, meter, budget),
@@ -3690,7 +3690,7 @@ export function pairOctets(value: Value, limit: number): number {
 }
 
 /**
- * The size ceiling of one expand, join or summarize in a program: the smaller of the operation's
+ * The size ceiling of one expand, join, attach or summarize in a program: the smaller of the operation's
  * own 65,536 nodes and what the run has left. Elsewhere the operation's own ceiling alone.
  */
 function nodeCeiling(program: ProgramOccurrences | undefined): number {
@@ -3701,7 +3701,7 @@ function nodeCeiling(program: ProgramOccurrences | undefined): number {
 function sizeLimit(total: number, ceiling: number, program: ProgramOccurrences | undefined): void {
   if (total <= ceiling) return;
   if (program !== undefined && ceiling < MAX_NODES) {
-    throw new ExecutionLimit(`a run exceeds ${program.nodeLimit} result nodes of expand, join and summarize`);
+    throw new ExecutionLimit(`a run exceeds ${program.nodeLimit} result nodes of expand, join, attach and summarize`);
   }
   throw new ExecutionLimit(`a result set exceeds ${MAX_NODES} expanded nodes`);
 }
@@ -3737,7 +3737,7 @@ export const MAX_SET_COMPONENTS = 1_048_576;
 /** Shared by every row and comparison of one operation. Meters only accumulate work. */
 interface RunBudget extends ArithmeticBudget, Comparisons {
   steps: number;
-  /** The result size ceiling of an expand, join or summarize: see nodeCeiling. */
+  /** The result size ceiling of an expand, join, attach or summarize: see nodeCeiling. */
   readonly ceiling: number;
 }
 
@@ -4273,8 +4273,9 @@ export type MatchMode = "present" | "absent";
 export type CheckOperationResult =
   | { readonly ok: true; readonly operation: CheckedOperation }
   | { readonly ok: false; readonly reason: "invalid-program" };
-/** `ambiguous` comes only from attach. It carries no run, rows, key or links: the enclosing
- * instruction supplies the site once programs exist. */
+/** `ambiguous` comes only from attach. It carries no run, rows, key or links: in a program the
+ * enclosing instruction supplies the site and every call prefix (docs/alg2/3-60-unique.md), and a
+ * Basis calculation that meets it is negative. */
 export type RunOperationResult =
   | { readonly ok: true; readonly run: OperationRun }
   | { readonly ok: false; readonly reason: "invalid-binding" }
@@ -5595,8 +5596,9 @@ function runProgramOperation(
   const params = placeBindings(vm, meter, op.decls, supplied, values, reads);
   if (params === undefined) return refused;
   const input = params[op.at] as readonly P[];
-  // Only join and expand of a program draw on the run's shared result allowance.
-  const shared = program !== undefined && (op.kind === "join" || op.kind === "expand") ? program : undefined;
+  // Only join, attach and expand of a program draw on the run's shared result allowance
+  // (docs/alg2/3-60-unique.md, "Work and stops").
+  const shared = program !== undefined && (op.kind === "join" || op.kind === "attach" || op.kind === "expand") ? program : undefined;
   const ceiling = nodeCeiling(shared);
   // The Set itself needs a payload node, even when there are no rows to add.
   sizeLimit(typeNodes(op.result) + 1, ceiling, shared);
@@ -5907,7 +5909,8 @@ const AMBIGUOUS = Symbol("ambiguous");
  * distinct rows. Unrequested groups are never checked. Only after the last request has passed is
  * the result sized, from stored sizes only: the result type, one Set node, and for a left row of
  * a payload nodes 2 + a for a miss or 2 + a + b for a hit on a right row of b. The run stops as
- * soon as the total exceeds MAX_NODES, before forming any row. Then one row per left position in
+ * soon as the total exceeds MAX_NODES, or in a program the smaller remaining shared result
+ * allowance of the run (docs/alg2/3-60-unique.md), before forming any row. Then one row per left position in
  * left order, which is the order of the result Set since the left rows are distinct and ascending.
  * No join is formed. After lookup the work is linear in the left row count.
  */
@@ -5936,7 +5939,8 @@ function attach(
     const position = attachedRight(k, requests[i]!);
     total += 2 + payloadNodes(leftTy, left[i]!);
     if (position !== null) total += payloadNodes(rightTy, rightRows[position]!);
-    resultLimit(total);
+    // In a program the smaller of 65,536 and the run's remaining shared result nodes.
+    sizeLimit(total, budget.ceiling, budget.program);
   }
   const output: P[] = new Array(left.length);
   for (let i = 0; i < left.length; i += 1) {
@@ -7229,7 +7233,7 @@ export function runSummary(
 
 /**
  * runSummary in a program: every evaluated expression counts against the run's occurrences and the
- * result against the run's shared result nodes of expand, join and summarize, checked at the same
+ * result against the run's shared result nodes of expand, join, attach and summarize, checked at the same
  * points as the operation's own 65,536 nodes. The allowance is charged only on completion.
  *
  * Sum and mean (docs/alg2/3-51-program-means.md, "Local work and stops") run the same evaluator on

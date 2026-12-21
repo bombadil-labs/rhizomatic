@@ -220,7 +220,7 @@ export class ProgramWork {
   /** Parent links stored for the retained members of changed slots. */
   get parentLinks() { return this.#parentLinks; }
   /**
-   * Expanded result nodes of each completed expand, join and summarize, each result's type and Set
+   * Expanded result nodes of each completed expand, join, attach and summarize, each result's type and Set
    * payload node included, every appearance of a reused row or field counted (docs/alg2/3-44-threshold.md).
    * An instruction stopped by a limit adds nothing.
    */
