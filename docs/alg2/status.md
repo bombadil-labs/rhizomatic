@@ -10226,3 +10226,32 @@ earlier entries, yet the result must come from that call's
 own inputs. Check the actual accesses in construction and
 later inspection separately, and locate the first lookup
 failure on the received table.
+
+## 3.62 · Where did the search end? · agreed
+
+Opus 5.5 reviewed the roadmap at `ba368c3b` and the
+proposal at `6677ab6c` in a fresh context. The reviewer
+agreed on the vision, Units 3 and 4, the #377 record
+and taking whole citations before citations of positions.
+Two required wording changes settled the brief on adoption
+without another round. The planned builder is also Opus 5.5.
+
+- Removing a from R leaves fourteen misses. R still has b
+  for quotes at f. Only demand 3 becomes empty.
+- Omitting entry 7 stops at use 16 (the seventeenth lookup).
+  It is L's empty reply for quotes at d.
+
+The reviewer independently reproduced the Positions column
+for all 60 runs (24 distinct, 815 octets, SHA-256 beginning
+`7a885937`), 101 reached Refs, 210 uses, 96 copies and 72
+citations. The review did not rebuild the signatures or the
+other report digests. Astra checked both corrections against
+the independent model. The fixture bytes and pins stand.
+
+The brief now spells out the static stop, authorization of
+idle calls, reservation only for demanded searches and a
+test at the full use limit. The grid needs 26 component
+questions. Follow each copy through the Basis. Chapter 10
+§4 requires Verdicts and Supports with question and verdict
+fields. Echoes returns citing Refs and Pointer rows, so that
+comparison does not apply to these outputs.

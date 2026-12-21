@@ -4407,6 +4407,9 @@ Use this order from outermost to innermost.
 Encode the role rows as Text, including the one empty
 string. With {""} ask each selected component once for
 that role at each seed. All miss. With {} ask nothing.
+Across these 60 runs there are 26 distinct component
+questions. Add six misses for the empty Text at f, a and
+c in L and R to the twenty in discovery §8.
 With empty seeds reach nothing. Count 101 reached Refs
 including seeds across the runs, 210 uses, 96 returned
 copies and 72 distinct citations summed per run.
@@ -4437,7 +4440,8 @@ about d. Dropping quotes in L alone loses a's position
   and independently held pins. The same query gives the
   same Answer and Candidates. Each of the three positions
   at a now has just its L copy. There are seven copies
-  and fifteen misses. Use these bytes.
+  and fourteen misses. At f, R still returns b for quotes.
+  Only its uses reply becomes empty. Use these bytes.
 
 | Item | Octets | SHA-256 |
 |---|---:|---|

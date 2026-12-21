@@ -1,6 +1,7 @@
 # 3.62 · Who cited this finding, and where did the search end?
 
-Proposed next slice. One private TypeScript PR by Opus 5.5.
+**Agreed next slice** for [Unit 3](../../ALG2.md#unit-3).
+One private TypeScript PR by Opus 5.5.
 
 How does a reader know the search reached a leaf? Can a
 second reader tell which store stopped supporting a citation
@@ -12,7 +13,7 @@ Start with [Replay §§48–49](../../vectors/alg2/replay.md#48-who-cited-this-f
 and [discovery §§7–8](../../vectors/alg2/discovery.md#7-where-exploration-stops-on-failure).
 Use [the index](../../spec/alg2/README.md), chapters 01–06,
 07 §§1–3, [08 §§1–2,5,7](../../spec/alg2/08-discovery.md),
-[09](../../spec/alg2/09-programs.md), 10 §§1–3, 11 §§1–3
+[09](../../spec/alg2/09-programs.md), 10 §§1–3, 11 §§1–3,6
 and 12–15. Keep the evidence, limits and ownership rules
 of [3.26](3-26-whole.md), [3.45](3-45-shared-evidence.md),
 [3.46](3-46-handoff.md) and [4.13](4-13-incoming.md)
@@ -28,7 +29,9 @@ except as stated here.
    For "whole" supply only rows, Set(Pointer). Preserve
    both operand appearances, the slot ordinal and the mode
    in the plan. Check idle sites too. Unknown mode is a
-   static fault. At "whole-and-parts" keep a local stop.
+   static fault. At "whole-and-parts" keep a local stop
+   after checking arity, slot, K and roles. Earlier faults
+   win. This stop can hide a fault in a later declaration.
    Keep batch slots, all and program probe deferred.
 2. As in [3.43](3-43-restrictions.md) and 3.46, ask for
    an explicit decision on this recursive flow of keys,
@@ -127,7 +130,8 @@ except as stated here.
   no demands. Preserve the width preflight of execution.
   Charge both input row counts before discovery. Charge
   repeated arguments and their uses as usual.
-- Share 1,024 logical uses. Reserve |K| × |roles| × width
+- Share 1,024 logical uses. Only demanded discoveries
+  reserve uses. Reserve |K| × |roles| × width
   together. On execution reserve during preflight when both
   inputs are known, including unchanged forwarded arguments.
   With a computed operand reserve at the instruction before
@@ -187,8 +191,8 @@ discovery result to generate expectations.
      substituting its Basis under the first Evaluation.
    - Exercise every change in §48. Use fresh digests
      for edits. Check the first failed stage. Omitting
-     entry 7 stops on lookup 17 with one missing entry
-     and no projection. Withholding a delivery also
+     entry 7 stops at use 16 (the seventeenth lookup)
+     with one missing entry and no projection. Withholding a delivery also
      defeats verification. The conditional cycle adds
      one row, one copy and no new use. Require the same
      twenty uses even though f is now in citing.
@@ -201,6 +205,9 @@ discovery result to generate expectations.
    has no new answer callback. It still needs its own
    frontier, links and six logical uses. Check that an
    idle child is checked and authorized but runs no step.
+   Select just narrow with localHits under a six-use limit.
+   Both paths fit. The idle read and wide call reserve
+   nothing.
    Reverse the order of read and searches in a repinned
    control. Keep the same entries and evidence. Require
    the ordinary read to reuse both completed misses.
@@ -258,6 +265,12 @@ discovery result to generate expectations.
      Calculation takes 128 + 1,260 + 378 = 1,766 key
      octets. Physical answers and evidence are the same
      as in the wide search alone.
+   - Exercise the full 1,024-use ceiling on execution.
+     Supply distinct seed Refs, one role and one component.
+     As in 3.26, use missing pins and null answers. At
+     1,024 seeds reach the first request. At 1,025 stop
+     in preflight before any data callback. With no roles
+     keep all 1,025 seeds reached and make no visits.
    - Fit and stop one short on both paths for operand
      rows, occurrences, uses and the respective octet
      limits. Check the last completed work and untouched
