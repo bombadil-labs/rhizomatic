@@ -326,8 +326,8 @@ interface PlanState {
   readonly bytes: Uint8Array;
   readonly pin: Uint8Array;
   readonly parameters: readonly Parameter[];
-  /** The indexed slots in declaration order. */
-  readonly slots: readonly { readonly name: string; readonly mode: "indexed" }[];
+  /** The slots in declaration order, each with its exact mode (docs/alg2/3-65-census.md, item 1). */
+  readonly slots: readonly { readonly name: string; readonly mode: "indexed" | "batch" }[];
   readonly imports: readonly ImportDecl[];
   readonly instructions: readonly Instruction[];
   readonly outputs: readonly Output[];
@@ -759,8 +759,8 @@ function checkTree(
   }
 
   // Every slot in declaration order, unused ones included. A read and a call resolve a slot name
-  // to its local ordinal.
-  const slotDecls: { readonly name: string; readonly mode: "indexed" }[] = [];
+  // to its local ordinal. Each keeps its exact mode (docs/alg2/3-65-census.md, item 1).
+  const slotDecls: { readonly name: string; readonly mode: "indexed" | "batch" }[] = [];
   const slotIndex = new Map<string, number>();
   for (let j = 0; j < slots!.length; j += 1) {
     const site = at("slots", j);
@@ -771,7 +771,6 @@ function checkTree(
     if (!isName(name)) throw new Fault(site);
     declare(name, site);
     if (mode !== "indexed" && mode !== "batch") throw new Fault(site);
-    if (mode === "batch") throw new Unimplemented("a batch slot is not implemented");
     slotIndex.set(name, j);
     slotDecls.push(Object.freeze({ name, mode }));
   }
@@ -841,9 +840,8 @@ function checkTree(
     if (!isPin(pin)) throw new Fault(site);
     const expected = checkInterface(iface, site);
     const decl: ImportDecl = Object.freeze({ name, pin: pin.slice(), iface: expected });
-    // Resolve and compare before any local stop on the interface, then stop, then descend.
+    // Resolve and compare the exact interface, slot modes included, then descend.
     const target = hook === null ? -1 : hook.resolve(k, decl);
-    if (expected.slots.some((s) => s.mode === "batch")) throw new Unimplemented("an import with a batch slot is not implemented");
     if (hook !== null) hook.descend(k, target);
     importDecls.push(decl);
     importIndex.set(name, k);
@@ -950,7 +948,7 @@ function checkTree(
 
   /**
    * ["discover", S, K, roles, mode] (docs/alg2/3-62-echoes.md, "One program instruction"): exact
-   * arity; S, a declared indexed slot by name; K, a relation operand of exactly Set({ref Ref}); roles,
+   * arity; S, a declared slot of either mode by name; K, a relation operand of exactly Set({ref Ref}); roles,
    * a relation operand of exactly Set({role Text}); then the mode, "whole" or "whole-and-parts"
    * (docs/alg2/3-63-inside.md); any other mode is a fault. Every fault belongs to the instruction.
    * Its one port is rows, Set(Pointer).
@@ -1038,8 +1036,9 @@ function checkTree(
     const ordinal = typeof source === "string" ? slotIndex.get(source) : undefined;
     if (ordinal === undefined) throw new Fault(site);
     if (!isIndexName(index)) throw new Fault(site);
-    // Only a batch slot can use the all index; batch slots stop above.
-    if (index === "all") throw new Fault(site);
+    // docs/alg2/3-65-census.md, item 2: only a batch slot can use the all index. The mode is
+    // checked at the index, before the key operand; every indexed operation stays available.
+    if (index === "all" && slotDecls[ordinal]!.mode !== "batch") throw new Fault(site);
     const link = operand(keys, site);
     // The exact key schema against the operand's checked type: a parameter's or an earlier
     // result's, shared and never expanded. Only the bounded index schemas are compared.
@@ -1242,9 +1241,11 @@ function checkTree(
       if (!Array.isArray(entry) || entry.length !== 2) throw new Fault(site);
       const childSlot = iface.slots[j]!;
       if (entry[0] !== childSlot.name) throw new Fault(site);
-      // An indexed caller slot supplies an indexed child slot; batch interfaces stopped at the import.
+      // docs/alg2/3-65-census.md, item 1: after resolving both names, before the next mapping. A
+      // batch caller slot supplies either mode; an indexed one supplies only an indexed child slot.
       const caller = typeof entry[1] === "string" ? slotIndex.get(entry[1]) : undefined;
       if (caller === undefined) throw new Fault(site);
+      if (childSlot.mode === "batch" && slotDecls[caller]!.mode !== "batch") throw new Fault(site);
       mapped.push(Object.freeze({ child: childSlot.name, caller }));
     }
     if (!Array.isArray(selected) || selected.length === 0) throw new Fault(site);
@@ -2777,6 +2778,9 @@ function execute(
           if (mine.length !== 1 || mine[0]!.invalid) return at("slots", j);
           const flat = mine[0]!.columns;
           for (const c of flat) if (meta[c]!.generation !== GENERATION || meta[c]!.profile !== PROFILE) return at("slots", j);
+          // docs/alg2/3-65-census.md, item 3: a batch root slot needs the caller's explicit grant,
+          // refused here before its slot decision, used or not. Only the root entries carry one.
+          if (st.slots[j]!.mode === "batch" && root?.batch !== true) return at("slots", j);
           b = Object.freeze({ caller: -1, root: j, columns: flat, parents: null, restriction: -1 });
         } else {
           const up = records[rec.parent]!;
@@ -2847,6 +2851,8 @@ function execute(
       if (mine.length !== 1 || mine[0]!.invalid) return refuse("invalid-binding", at("slots", j));
       flat = mine[0]!.columns;
     }
+    // docs/alg2/3-65-census.md, item 3: an entry with no batch input grants no batch root slot.
+    if (s.slots[j]!.mode === "batch") return refuse("invalid-binding", at("slots", j));
     rootSlots.push(Object.freeze({ caller: -1, root: j, columns: flat, parents: null, restriction: -1 }));
   }
 
@@ -3376,7 +3382,7 @@ export function programPin(plan: Plan): Uint8Array {
 
 export interface ProgramInterface {
   readonly parameters: { readonly name: string; readonly kind: ParameterKind; readonly type: ValueType }[];
-  readonly slots: { readonly name: string; readonly mode: "indexed" }[];
+  readonly slots: { readonly name: string; readonly mode: "indexed" | "batch" }[];
   readonly outputs: { readonly name: string; readonly type: ValueType }[];
 }
 

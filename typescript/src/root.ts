@@ -26,7 +26,9 @@
 // decision carries 4.1's fields (pin, both label lists in caller order, the level), the batch
 // flag and every selected publication in path order, each as { path: bigint ordinals, ref:
 // lowercase hex }; it is deeply frozen and holds no assertion contents. Every other decision and
-// reply is as before. False or absent permission denies. The first binding failure returns only
+// reply is as before. A root slot of mode batch needs that flag true (docs/alg2/3-65-census.md):
+// otherwise binding refuses invalid-binding at that slot, after the execution decision, root faults
+// and parameters, before the slot's own decision; the flag grants no flow by itself. False or absent permission denies. The first binding failure returns only
 // invalid-binding with its full site ([] for the root): no identity, observation or decision
 // prefix. Success stops at the end of binding (09 §4 phase 3): no reservation, route, operation
 // or call entry, no dry run and no second binding.

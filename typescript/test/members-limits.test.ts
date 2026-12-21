@@ -43,7 +43,6 @@ import {
   memberMeters,
   readFile,
   receiveClaim,
-  Unimplemented,
   Work,
 } from "../src/file.ts";
 import { decodeInvocation, identityBytes, InvocationWork } from "../src/invocation.ts";
@@ -57,7 +56,7 @@ import { decodeValue, ValueWork } from "../src/value.ts";
 import {
   A,
   A_REF,
-  BATCH_PROGRAM,
+  LIMIT_PROGRAM,
   CALL,
   EDITED,
   EDITED_SHA,
@@ -184,11 +183,13 @@ describe("attempts and charges", () => {
     assert.deepEqual(charges(w), { hashed: 8_170, hashes: 22, bodies: 2, verifications: 0, fractions: 6 });
   });
 
+  // Superseded by slice 3.65 (docs/alg2/3-65-census.md): LIMIT_PROGRAM replaces the batch program as
+  // the later local stop.
   test("a later local stop after an ordinary refusal: no result, the earlier charges and attempts kept", () => {
     const short = shortItem("rhizomatic.program");
-    const file = fileOf(...sorted([short, BATCH_PROGRAM]));
+    const file = fileOf(...sorted([short, LIMIT_PROGRAM]));
     const w = new Work();
-    assert.throws(() => inspectFile(file, undefined, w), Unimplemented);
+    assert.throws(() => inspectFile(file, undefined, w), ExecutionLimit);
     assert.equal(memberMeters(w).attempts, 2);
     assert.equal(memberMeters(w).program.checkRefusals, 1);
     // Inspection continues past a refusal to reach the stop; receipt stops at the refusal.
