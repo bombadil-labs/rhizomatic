@@ -18,6 +18,7 @@ import {
   type RestrictionState,
 } from "./invocation.ts";
 import { decodeResultWith, projectResultWith, RESULT_LIMITS, ResultWork, type PortableResult } from "./result.ts";
+import { requireExportKey } from "./export.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -279,6 +280,14 @@ export function isBasis(x: unknown): x is BasisItem {
 }
 /** A fresh copy of the exact item. */
 export function basisBytes(b: BasisItem): Uint8Array { return copy(stateOf(b).bytes); }
+/**
+ * The exact owned item, borrowed, never copied, for the Replay sender of ./export.ts alone, which
+ * holds the key (TypeError otherwise). A forged item throws TypeError.
+ */
+export function basisBorrowed(key: unknown, b: unknown): Uint8Array {
+  requireExportKey(key);
+  return stateOf(b).bytes;
+}
 export function basisLength(b: BasisItem): number { return stateOf(b).bytes.length; }
 /** A fresh copy of the 32 raw SHA-256 octets of the whole item. */
 export function basisDigest(b: BasisItem): Uint8Array { return copy(stateOf(b).digest); }

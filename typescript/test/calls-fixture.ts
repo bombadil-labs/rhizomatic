@@ -141,7 +141,11 @@ export function table(items: readonly string[], extra: readonly (readonly [strin
 export const R_COORDS: Coords = { source: "52", revision: "01", boundary: "01" };
 export const Q0 = clean(bodyQ("52", "01", o1));
 export const Q1 = clean(proofQ("52", "01", o1));
-export const FILE = withdrawalEvidence();
+// Read on first use, never at module load: a module that only imports this one reads no file.
+let withdrawalFile: ReturnType<typeof withdrawalEvidence> | undefined;
+const FILE = { get receipts() { return (withdrawalFile ??= withdrawalEvidence()).receipts; },
+  get observations() { return (withdrawalFile ??= withdrawalEvidence()).observations; },
+  get proofs() { return (withdrawalFile ??= withdrawalEvidence()).proofs; } };
 export const receiptOf = (ob: Uint8Array) => FILE.receipts.get(hex(ob.subarray(ob.length - 33, ob.length - 1)))!;
 export const H_O1 = clean(bodyResp([hr(o1, O1_SPEC)]));
 export const P_O1 = clean(proofResp([pr(o1, O1_PROOF, K)]));

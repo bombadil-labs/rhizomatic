@@ -138,7 +138,11 @@ export const RESPONSES = [LIMITS_V, REPORTS, headers([mb]), headers([ma]), proof
 /** Each answer carries one copy of each body its rows need, and no extras. */
 export const CANDIDATES: readonly (readonly Uint8Array[])[] = [[MA, MB], [MA, MB], [MB], [MA], [MB], [MA]];
 
-export const FILE = withdrawalEvidence();
+// Read on first use, never at module load: a module that only imports this one reads no file.
+let withdrawalFile: ReturnType<typeof withdrawalEvidence> | undefined;
+const FILE = { get receipts() { return (withdrawalFile ??= withdrawalEvidence()).receipts; },
+  get observations() { return (withdrawalFile ??= withdrawalEvidence()).observations; },
+  get proofs() { return (withdrawalFile ??= withdrawalEvidence()).proofs; } };
 export const receiptOf = (ob: Uint8Array) => FILE.receipts.get(hex(ob.subarray(ob.length - 33, ob.length - 1)))!;
 
 /** One question's coverage evidence: J's observation, K's receipt and their author proofs. */

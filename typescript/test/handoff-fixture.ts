@@ -205,14 +205,17 @@ export interface Lab {
  * The four stores at a snapshot, every reachable question listed with its evidence. Withhold an
  * answer by question number: the store then delivers no response and no candidates, with its
  * coverage evidence still listed. `skipEvidence` omits the observation of a question instead. `extra` adds unrelated holdings that no run of these programs asks.
+ * `stipulated` signs every question's coverage afresh (handoff §4) and reads no withdrawal file.
  */
-export function labOf(s: Snapshot, o: { withhold?: readonly number[]; skipEvidence?: readonly number[]; extra?: boolean } = {}): Lab {
+export function labOf(s: Snapshot, o: { withhold?: readonly number[]; skipEvidence?: readonly number[]; extra?: boolean; stipulated?: boolean } = {}): Lab {
   const stores: Record<Component, Store> = { R: store(), E: store(), M: store(), A: store() };
   const questions = questionsOf(s);
   const evidence = new Map<number, Evidence>();
   for (const x of questions.values()) {
     const target = stores[x.component];
-    const ev = evidenceOf(x.q, x.resp);
+    // stipulated: every observation and receipt freshly signed from the stipulated holdings (handoff
+    // §4), no evidence read from the withdrawal file.
+    const ev = o.stipulated === true ? fresh(x.q, x.resp) : evidenceOf(x.q, x.resp);
     evidence.set(x.number, ev);
     if (o.skipEvidence?.includes(x.number)) {
       // The observation is omitted: the store pins no observation for q.
