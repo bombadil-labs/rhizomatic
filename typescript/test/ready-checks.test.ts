@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { calculationProbe, calculationProbeUse, CalculationWork } from "../src/calculation.ts";
+import { calculationProbe, calculationProbeReport, calculationProbeUse, CalculationWork } from "../src/calculation.ts";
 import { inspectReports } from "../src/probe.ts";
 import {
   checkProgram, ProgramWork, runProbe, runProgramSlots, runShared, runStepColumn, runStepKind, runStepSlot, runDemandSlot, type ProgramRun,
@@ -305,6 +305,14 @@ describe("handles, positions, copies, meters and module loads", () => {
     assert.throws(() => sharedEntry(shared, 1, "probe", 0), RangeError);
     assert.throws(() => sharedEntry(shared, 0, "probe", 4), RangeError);
     const calc = calculated(itemsOf(p).basis, graphOf(READY, []));
+    assert.throws(() => runProbe(run, -0), RangeError);
+    for (const [step, demand] of [[-0, 0], [0, -0]] as const) {
+      assert.throws(() => runDemandSlot(run, step, "probe", demand), RangeError);
+      assert.throws(() => sharedEntry(shared, step, "probe", demand), RangeError);
+      assert.throws(() => calculationProbeReport(calc, step, demand), RangeError);
+    }
+    assert.throws(() => calculationProbe(calc, -0), RangeError);
+    assert.throws(() => calculationProbeUse(calc, -0), RangeError);
     assert.throws(() => calculationProbe(calc, 1), RangeError);
     assert.throws(() => calculationProbeUse(calc, 4), TypeError, "a read use");
     assert.throws(() => calculationProbeUse(calc, 6), RangeError);

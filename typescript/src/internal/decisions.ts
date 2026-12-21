@@ -641,7 +641,7 @@ class Stepper {
   /** Each strict entry's one Position, to its entry number. */
   readonly #positions = new Map<Position, number>();
   /** Every logical use in the order asked: step, kind, local demand and entry. */
-  readonly #log: { step: number[]; kind: UseKind[]; demand: number[]; entry: number[] } = { step: [], kind: [], demand: [], entry: [] };
+  readonly #log: { step: number[]; kind: UseKind[]; demand: number[]; entry: number[] } = Object.freeze({ step: [], kind: [], demand: [], entry: [] });
   #logical = 0;
   #uses: number;
   #steps = 0;

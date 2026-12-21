@@ -3905,6 +3905,7 @@ export function runProbe(run: Run, step: number): {
   readonly demands: import("../demands.ts").Demands; readonly reports: import("../probe.ts").ProbeReports; readonly entries: number[];
 } {
   const r = openRun(run);
+  if (Object.is(step, -0)) throw new RangeError("a probe step cannot be negative zero");
   const [instance, instruction] = r.steps[position(step, r.steps.length, "a step")]!;
   const inst = r.instances[instance]!;
   const ins = inst.state.instructions[instruction]!;
@@ -3935,9 +3936,9 @@ export interface DemandSlotFields {
 
 /**
  * One local demand of a step by kind (docs/alg2/3-46-handoff.md): a read's demand i × c + j, a
- * correction's incoming demand ((visit × r) + role) × |S| + j in S, its endpoint demand of a body read
- * in H or a proof read in P, or its source demand in S. A direct lookup; no search. A kind other than
- * the four throws TypeError; a kind the step lacks or a bad position throws RangeError.
+ * probe's demand in the same order, a discovery's demand or a correction's incoming, endpoint
+ * or source demand. An unknown kind throws TypeError. A kind the step lacks or a bad position
+ * throws RangeError.
  */
 export function runDemandSlot(run: Run, step: number, kind: SharedKind, demand: number): DemandSlotFields {
   const r = openRun(run);
@@ -3961,6 +3962,7 @@ export function runDemandSlot(run: Run, step: number, kind: SharedKind, demand: 
   if (ins.operation === "probe") {
     // docs/alg2/3-64-ready.md: probe demand i × c + j sits at position j of its slot.
     if (kind !== "probe") throw new RangeError("a probe step has only probe demands");
+    if (Object.is(step, -0) || Object.is(demand, -0)) throw new RangeError("a probe position cannot be negative zero");
     const width = inst.slots[ins.slot!]!.columns.length;
     return fields(ins.slot!, position(demand, r.stepKeys[step]! * width, "a demand") % width);
   }

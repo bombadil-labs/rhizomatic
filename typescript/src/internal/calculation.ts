@@ -1874,7 +1874,7 @@ export interface CalculationProbeFields {
 /** Probe p of the calculation, its uses and its report Set. A bad position throws RangeError. */
 export function calculationProbe(x: BasisCalculation, p: number): CalculationProbeFields {
   const s = stateOf(x).probes;
-  const r = s[position(p, s.length)]!;
+  const r = s[strictAt(p, s.length)]!;
   return {
     instance: r.instance, instruction: r.instruction, slot: r.slot, components: r.members.slice(), index: r.index, keys: r.keys, first: r.first,
     uses: r.demands.length, value: r.value, reports: r.demands.length,
@@ -1883,8 +1883,8 @@ export function calculationProbe(x: BasisCalculation, p: number): CalculationPro
 /** The use behind report `row` of probe p: its local demand i × width + j is use first + demand. */
 export function calculationProbeReport(x: BasisCalculation, p: number, row: number): { readonly use: number; readonly key: number; readonly member: number } {
   const s = stateOf(x).probes;
-  const r = s[position(p, s.length)]!;
-  const d = r.demands[position(row, r.demands.length)]!;
+  const r = s[strictAt(p, s.length)]!;
+  const d = r.demands[strictAt(row, r.demands.length)]!;
   const w = r.members.length;
   return { use: r.first + d, key: Math.floor(d / w), member: d % w };
 }
@@ -1904,7 +1904,7 @@ export interface CalculationProbeUseFields {
 /** A probe use (docs/alg2/3-64-ready.md). Any other use throws TypeError. A probe exposes no row link. */
 export function calculationProbeUse(x: BasisCalculation, u: number): CalculationProbeUseFields {
   const s = stateOf(x);
-  const at = position(u, s.useEntry.length);
+  const at = strictAt(u, s.useEntry.length);
   if (s.useKind[at] !== 5) throw new TypeError("not a probe use: use calculationUse or the use of its kind");
   const r = s.probes[s.useRead[at]!]!;
   const key = s.useKey[at]!;

@@ -7,7 +7,8 @@
 // The supply replaces every route of the recipient's table after the root: one frozen object per
 // column with a pin function, a lookup and an answer function. The pin function matches the
 // runner's actual q in its own column against the listed entries by complete bytes and returns
-// the roster the 4.19 check already compared; a miss or a false strict flag ends the check at once.
+// the roster the 4.19 check already compared. A miss ends the check at once. The first strict
+// uses of a group all require true flags before the first delivery.
 // The answer function asks the caller's function of the matched evaluation position alone. The
 // lookup delivers each body the 4.19 check reached, with its recorded author proofs on the
 // schedule of the brief. Nothing here reads a route, a Basis table or a claimed result.

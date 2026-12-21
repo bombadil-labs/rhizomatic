@@ -396,6 +396,44 @@ const INSIDE_FIRST = clean(program({
     decl.out("reports", ar("0d", rec(["component", "02"], ["disposition", "02"], ["key", REF_KEY_T], ["qualification", "02"])), opd("check", "rows"))],
 }));
 
+// The Stepper appends to four arrays while deciding which entries need a first delivery.
+// It can use lengths for offsets, but needs no earlier elements until sealing the run.
+// Stop at the first delivery so the legitimate scan to build the inverse links never runs.
+for (const [name, input, expected] of [
+  ["Ready", readyInputs(), [0, 1, 2, 3, 0, 1]],
+  ["Inside-first", insideInputs({ program: INSIDE_FIRST, answers: ["citing", "reports"] }), [0, 1, 0, 1]],
+] as const) {
+  test(name + ": no scan of earlier uses before the first strict delivery", (t) => {
+    const delivered = new Error("first delivery");
+    const freeze = Object.freeze;
+    const logs: number[][] = [];
+    const guard = t.mock.method(Object, "freeze", (value: unknown) => {
+      if (typeof value !== "object" || value === null || !("step" in value) || !("kind" in value) ||
+          !("demand" in value) || !("entry" in value) || !Array.isArray(value.entry) ||
+          !Array.isArray(value.step) || !Array.isArray(value.kind) || !Array.isArray(value.demand)) return freeze(value);
+      logs.push(value.entry);
+      const watch = (a: unknown[], name: string) => new Proxy(a, {
+        get(target, key) {
+          if (key !== "length" && key !== "push") throw new Error("read earlier use in " + name + " at " + String(key));
+          return Reflect.get(target, key);
+        },
+      });
+      return freeze({ ...value, step: watch(value.step, "step"), kind: watch(value.kind, "kind"),
+        demand: watch(value.demand, "demand"), entry: watch(value.entry, "entry") });
+    });
+    try {
+      assert.throws(() => retain({
+        ...input,
+        table: (log) => input.table(log).map((c) => ({ ...c as object, answer: () => { throw delivered; } })),
+      }), (e: unknown) => e === delivered);
+    } finally {
+      guard.mock.restore();
+    }
+    // Confirm the guard intercepted the actual arrays and all uses up to this delivery.
+    assert.deepEqual(logs, [expected]);
+  });
+}
+
 describe("a probe before Inside's pointers step, a probe after a correction, an unconditional read after unavailable", () => {
   test("Inside-first: f's pointers entries are pinned by the probe and delivered by the discovery's first batch, never pinned again", () => {
     // A designated output must be marked by the answer's demand, so reports is an answer here.

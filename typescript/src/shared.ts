@@ -274,7 +274,7 @@ export function sharedStep(run: SharedRun, step: number): SharedStepFields {
 }
 
 /**
- * The entry at one (step, kind, demand), by direct access. A kind that is not one of the four
+ * The entry at one (step, kind, demand), by direct access. An unknown kind
  * throws TypeError; a step, a kind the step lacks or a demand outside it throws RangeError.
  */
 export function sharedEntry(run: SharedRun, step: number, kind: SharedKind, demand: number): number {
@@ -287,7 +287,8 @@ export function sharedEntry(run: SharedRun, step: number, kind: SharedKind, dema
     entries = x.entries;
   } else if (x.kind === "probe") {
     if (kind !== "probe") throw new RangeError("a probe step has only probe demands");
-    entries = x.entries;
+    strict(step, s.steps.length, "a step");
+    return x.entries[strict(demand, x.entries.length, "a demand")]!;
   } else if (x.kind === "discover") {
     if (kind !== "discovery") throw new RangeError("a discovery step has only discovery demands");
     entries = x.discovery;
