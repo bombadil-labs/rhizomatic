@@ -1,6 +1,6 @@
 # 3.65 · Who asked for every header?
 
-**Agreed slice** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #381](https://github.com/bombadil-labs/rhizomatic/pull/381) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5.
 
 Who authorized the inventory? How can the reader have

@@ -10545,3 +10545,127 @@ infer when they have a body and a probe commitment for
 its pointers. Chapter 04 compares implied rows only
 across strict responses. Check whether the existing
 limits suffice for an explicitly requested inventory.
+
+## 3.65 · Who asked for every header? · landed
+
+[PR #381](https://github.com/bombadil-labs/rhizomatic/pull/381)
+landed at `a62eae3b` on `6972acf9`. Its tree matches
+`8e0dc950`. Opus 5.5 built `1c65e073`. Astra extended
+the checks for scans in `8e0dc950`. Only typescript/src
+and typescript/test changed. ProgramInterface now reports
+both slot modes. File inspection accepts the last deferred
+program form. A valid 65-slot program still stops at this
+witness's local limit.
+
+In [Survey](../../vectors/alg2/replay.md#55-which-child-can-ask-for-everything)
+the catalog needs explicit permission even on empty input.
+Detail can ask only indexed questions. Independently deny
+disclosure of its keys to R and binding stops before a store
+call. A recipient can calculate on the recorded inputs
+without that permission. Verification requires the recipient's
+own authority. At 08 a missing Header copy can leave every
+result unchanged. A later pointer from that component exposes
+the omission in a fresh run.
+
+The builder counted 30 probe runs. The catalog contains
+29 distinct faults. A walk of the entry log passed the
+original probe. Astra reran all 29 plus five more on the
+final files. All were caught. The Survey guard counted
+319 entry reads instead of 66 with that walk. The new
+Map guard also caught walks of the strict positions and
+both levels of the question index. One substitution to
+all stopped at key typing. A separate attempt after an
+unavailable report reached an unexpected request at L.
+
+A fresh Opus 5.5 reviewer recommended merge and checked
+a three-level call chain, restrictions and denials. The
+reviewer and builder share a model family. Typecheck and
+6,433 tests passed on both Node 24.0.0 and 24.14.0.
+The 101 claims matched the pin byte for byte.
+[Hosted TypeScript CI](https://github.com/bombadil-labs/rhizomatic/actions/runs/50831277381/job/156878862823)
+passed. The reviewer caught 16 faults, one at an earlier
+demand-count check. A separate inventory Map scan escaped.
+
+## Unit 3 exit review
+
+Astra proposes accepting [Unit 3](../../ALG2.md#unit-3)
+for the private TypeScript witness and returning to Unit 4.
+A reader can check the two examples from program bytes.
+The sender still needs fixtures to supply a complete file.
+The next question is whether a sender can recover exactly
+the evidence a recipient needs from an actual run.
+
+### What ran
+
+On `a62eae3b` Astra reran 325 tests on Node 24.14.0
+in two passes. All passed. The first 241 cover Connect,
+handoff, handoff limits and probes, Inside and its limits
+and adverse cases, Ready programs, batch limits and Reasons
+forms and limits. The other 84 cover handoff forms,
+observations, Basis, verification, the trial check and its
+commands. The independent full runs above cover both Nodes.
+
+| Run | Logical uses | Distinct entries | Ordinary steps | Rule steps |
+|---|---:|---:|---:|---:|
+| Connect 01 | 21 | 21 | 851 | 0 |
+| Connect 02 | 21 | 19 | 492 | 42 |
+| Connect 03 | 19 | 15 | 89 | 84 |
+| One and Two at Start, each | 14 | 14 | 312 | 0 |
+| One at Withdraw | 22 | 21 | 284 | 25 |
+| Two at Withdraw | 22 | 21 | 267 | 25 |
+| One and Two at Restore, each | 28 | 27 | 312 | 50 |
+
+- [Connect](3-47-two-tools.md) keeps (m,e,ship) and
+  (n,s,block) at 01. The other ship from b stays out.
+  At 02 only (m,e,ship) remains. Omitting the incoming
+  correction answer for n gives incomplete at 11.
+- [One and Two](3-46-handoff.md) both keep a,b at Start
+  and Restore. At Withdraw One keeps a and Two has no
+  verdict. Both need archive A's empty response about n
+  (entry 17). Withholding it gives incomplete at 24.
+  The tests remove every response in turn and check where
+  requests stop. Both examples check permutations and
+  extra unreachable holdings.
+- [Census and Survey](3-65-census.md) exercise explicit
+  inventory access. Limit inventory work by the supplied
+  evidence under the existing request, response and value
+  limits. No reason from this example to add a new budget.
+  Keep the distinction between a reader who could compute
+  a digest using a known body and a strict use. Under
+  [04 §4](../../spec/alg2/04-coverage.md#4-deciding-a-request)
+  a probe commitment supplies no rows for the implied check.
+
+### Inspection and cost decisions
+
+- [#368](https://github.com/bombadil-labs/rhizomatic/pull/368).
+  Keep the older zero-based accessors compatible. When
+  touching calculation inspection, normalize accepted −0
+  to 0 before returning a coordinate, following 3.42.
+  The correction and pair getters on rule item inspections
+  can currently expose −0. New strict indices reject −0.
+  For lowered budgets report the actual ceiling or omit
+  the number. The step error currently names the default
+  even under a lower limit. The stop and charges are correct.
+  Carry these two small repairs with the next change to
+  those helpers. Neither affects the wire or a judgment.
+- [#379](https://github.com/bombadil-labs/rhizomatic/pull/379).
+  In typescript/src/internal/decisions.ts, exposedPositions
+  and exposedOf group the same verified positions in the
+  same order. The first gets its meter from Traverse and
+  the second takes it directly. Use one helper taking the
+  meter before extending either collector. Export should
+  follow existing links without regrouping positions.
+- [#380](https://github.com/bombadil-labs/rhizomatic/pull/380)
+  and [#381](https://github.com/bombadil-labs/rhizomatic/pull/381).
+  The two maps now guarded support direct lookup. Comparison
+  uses get and set on a third Map, inventories. An injected
+  iteration there passed. Include it when next changing
+  coverage reuse. The cumulative implied-row check deliberately
+  visits earlier strict entries once per step adding strict
+  answers, metered and bounded by 16 source steps. Keep
+  that cost separate from a scan per question.
+
+Ask the independent reviewer whether either example,
+the remaining forms, costs or the inspection decisions
+leave a blocker for export. Check the roadmap and Unit 4
+order separately. No next build is authorized by this review.
