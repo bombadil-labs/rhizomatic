@@ -107,8 +107,11 @@ case. Do not substitute a private implementation.
    export. The probe supplies no delivery.
    Compare the invocation and Basis restrictions of Wide
    and Split. Run §7’s edited Wide with the idle restriction
-   copied into its Basis. Check that calculation fails and
-   verification fails even with the rebuilt Replay digest.
+   copied into its Basis. Check the edited file digest and
+   standalone Basis acceptance. Show that calculation fails
+   on the extra restriction. With the rebuilt Replay digest
+   expected, use the verification meter to show that the
+   evaluation matches and the comparison stops at the Basis.
 4. Run the narrower question afresh with its own permissions,
    clock, restriction and context. Keep Local and its expected
    results inaccessible to this helper. Log the seven questions,

@@ -410,14 +410,19 @@ positions above, counting repeated bodies each time.
 | 24 | Later | 0 6 1 7 2 8 3 9 4 10 5 11 | 22,061 |
 
 For a negative control copy Wide’s invocation restrictions
-into its Basis. This replaces `80` by `81 83 81 01 00 81 81 00`.
+into its Basis at field 8. At zero-based octet offset 169
+in that member replace `80` by `81 83 81 01 00 81 81 00`.
 The 1,639-octet Basis has digest
 `a9d800fc9370e678c135ec877e6cd634dbca8af5e77638dcc7a6e941d368f075`.
 Keep the evaluation and rebuild Replay with the changed Basis
 digest. Its digest is
 `5ecdee6929dd397c5d65d186b02a7e5bd11e8ce071d923801a3e6bf58415a243`.
-Even under this expected digest, calculation and verification
-both fail. The extra binding has no corresponding demand.
+The resulting 7,688-octet file has digest
+`5de7e82a0d2ac06d1d79a3775a9a5ce4555db545b679621d122f6b88235fd669`.
+The edited Basis passes standalone checks. Calculation fails
+because the extra binding has no corresponding demand. Even
+with the edited Replay digest as the expected one, verification
+fails when the rebuilt Basis differs from the supplied item.
 
 Wide and Split share eleven exact members. Entry 1 in Wide
 holds L's commitment for pointers(f). In Split this entry

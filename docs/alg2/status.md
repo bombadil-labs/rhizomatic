@@ -10876,3 +10876,13 @@ members 13 (Basis) and 0 (Replay) change. All positions
 stay fixed and the other five files reproduce byte for byte.
 Keep the previous projection as a negative control under its
 own digest. No change to the accepted chapters or runtime.
+
+A fresh Opus 5.5 review agreed on the correction at
+`3bed3cb7` against `c3952a5f`. The reviewer checked demand
+and restriction fields in all six cases, compared Wide to
+Ready, and reconstructed the earlier Basis and Replay.
+The review used the planned builder’s model family. It
+covered file bytes and the rules for demand. It did not
+execute the witness or check signatures. Astra confirmed
+the offset and file digest for the negative control and
+made the expected stopping checks explicit in the brief.
