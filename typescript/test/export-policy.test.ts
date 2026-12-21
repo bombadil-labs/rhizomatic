@@ -335,6 +335,38 @@ function copiesDuring(f: () => void): { constructed: number; octets: number } {
 }
 
 describe("evidence 4: a shared body with repeated rows", () => {
+  test("the selection limit stops the walk before later row indices are read", () => {
+    // Watch the retained rows as they are built, independent of ExportWork. Only the
+    // local record keeps these getters. A full traversal must hit all twenty.
+    const visits: number[] = [];
+    const push = Array.prototype.push;
+    let record: ReplayRecord;
+    try {
+      Array.prototype.push = function (this: unknown[], ...items: unknown[]) {
+        for (const item of items) {
+          if (item === null || typeof item !== "object" || !("body" in item) ||
+              typeof item.body !== "number" || !("position" in item) ||
+              typeof item.position !== "number" || !("proof" in item) || item.proof !== null) continue;
+          const { body, position } = item;
+          Object.defineProperty(item, "body", { get() { visits.push(position); return body; } });
+        }
+        return push.apply(this, items);
+      };
+      record = pointersCase(20).record;
+    } finally {
+      Array.prototype.push = push;
+    }
+    visits.length = 0;
+    assert.ok(exportReplay(record, () => true).ok);
+    assert.deepEqual(visits, [...Array(20).keys()]);
+    visits.length = 0;
+    // Seven earlier selections. Row zero fits and row one crosses.
+    const work = new ExportWork();
+    assert.throws(() => exportReplay(record, () => true, work, { ...EXPORT_LIMITS, selections: 8 }), ExecutionLimit);
+    assert.deepEqual([work.selections, work.decisions], [8, 0]);
+    assert.deepEqual(visits, [0, 1]);
+  });
+
   test("1, 2 and 20 rows on one body: one stored item for all rows; copies and comparisons independent of the row count", () => {
     const results = [1, 2, 20].map((k) => {
       const { record, X } = pointersCase(k);

@@ -269,10 +269,13 @@ export function selectionChoices(x: unknown): { readonly graph: ProgramGraph; re
  * never copied, for the Replay sender of ./export.ts alone, which holds the key (TypeError
  * otherwise). A forged selection throws TypeError.
  */
-export function selectionBorrowed(key: unknown, x: unknown): { readonly graph: ProgramGraph; readonly bodies: readonly Uint8Array[] } {
+export function selectionBorrowed(key: unknown, x: unknown): { readonly graph: ProgramGraph; readonly bodies: Iterable<Uint8Array> } {
   requireExportKey(key);
-  const s = selectionOf(x);
-  return { graph: s.graph, bodies: s.links.map((l) => publicationOf(l.publication).bytes) };
+  const { graph, links } = selectionOf(x);
+  function* publications() {
+    for (const link of links) yield publicationOf(link.publication).bytes;
+  }
+  return { graph, bodies: publications() };
 }
 
 /** Whether x is a genuine selection. Reads no caller-defined property. */

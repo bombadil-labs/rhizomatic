@@ -3556,9 +3556,13 @@ const graphState = (graph: unknown): GraphState => {
  * never copied, for the Replay sender of ./export.ts alone, which holds the key (TypeError
  * otherwise). A forged graph throws TypeError.
  */
-export function graphProgramBytes(key: unknown, graph: ProgramGraph): readonly Uint8Array[] {
+export function graphProgramBytes(key: unknown, graph: ProgramGraph): Iterable<Uint8Array> {
   requireExportKey(key);
-  return graphState(graph).bodies.map((b) => openPlan(b.plan).bytes);
+  const { bodies } = graphState(graph);
+  function* programs() {
+    for (const body of bodies) yield openPlan(body.plan).bytes;
+  }
+  return programs();
 }
 
 /** The number of distinct checked bodies, the root first. */

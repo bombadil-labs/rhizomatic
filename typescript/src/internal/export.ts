@@ -226,14 +226,14 @@ export function exportReplayWith(record: unknown, policy: unknown, meter: unknow
     c.entries++;
     for (const i of coverageBodies(exportKey, demand.coverage)) {
       c.issuers++;
-      admit(i.observation);
-      if (i.receipt !== null) admit(i.receipt);
+      admit(i.observation.bytes);
+      if (i.receipt !== null) admit(i.receipt.bytes);
     }
     if (demand.mode === "strict") {
       const r = responseBodies(exportKey, demand.response);
-      for (const b of r.rows) {
+      for (const row of r.rows) {
         c.rows++;
-        admit(r.bodies[b]!);
+        admit(r.bodies[row.body]!.bytes);
       }
     }
   }

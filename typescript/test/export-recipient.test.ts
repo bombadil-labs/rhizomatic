@@ -223,6 +223,8 @@ describe("evidence 2: a consistent report under another observer", () => {
     const x = exportAll(p.record);
     assert.ok(x.r.ok);
     const r = runFork(x.r.bytes, ["--run-two"]);
-    assert.notEqual(r.status, 0);
+    assert.equal(r.status, 1);
+    assert.deepEqual(r.err, []);
+    assert.match(r.out.join("\n"), /NOT VERIFIED/);
   });
 });

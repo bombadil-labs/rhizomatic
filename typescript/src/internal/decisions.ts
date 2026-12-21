@@ -161,9 +161,12 @@ export function coverageAuthorities(key: unknown, coverage: Coverage): readonly 
  * observation and its receipt, or null for silence. Borrowed, never copied. A forged handle throws
  * TypeError.
  */
-export function coverageBodies(key: unknown, coverage: unknown): readonly { readonly observation: Uint8Array; readonly receipt: Uint8Array | null }[] {
+export function coverageBodies(key: unknown, coverage: unknown): readonly {
+  readonly observation: { readonly bytes: Uint8Array };
+  readonly receipt: { readonly bytes: Uint8Array } | null;
+}[] {
   requireExportKey(key);
-  return openCoverage(coverage).issuers.map((i) => ({ observation: i.observation.bytes, receipt: i.receipt === null ? null : i.receipt.bytes }));
+  return openCoverage(coverage).issuers;
 }
 
 /** Fresh copies of every field. No returned array changes the result or a later inspection. */
@@ -326,10 +329,13 @@ export function rowEvidence(response: IndividualResponse, position: number): Row
  * by a row, and for each row in result (typed) order the index of its body there. Rows of one
  * response index one shared body. Borrowed, never copied. A forged handle throws TypeError.
  */
-export function responseBodies(key: unknown, response: unknown): { readonly bodies: readonly Uint8Array[]; readonly rows: readonly number[] } {
+export function responseBodies(key: unknown, response: unknown): {
+  readonly bodies: readonly { readonly bytes: Uint8Array }[];
+  readonly rows: readonly { readonly body: number }[];
+} {
   requireExportKey(key);
-  const s = openResponse(response);
-  return { bodies: s.bodies.map((b) => b.bytes), rows: s.rows.map((r) => r.body) };
+  const { bodies, rows } = openResponse(response);
+  return { bodies, rows };
 }
 
 /**
