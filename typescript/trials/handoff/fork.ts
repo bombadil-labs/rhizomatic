@@ -242,6 +242,11 @@ export function render(r: ForkReport, c: Choices, t: TwoChoices, prepared: Prepa
   out.push(`            ${actor(c.coverageIssuer)} for coverage, ${actor(c.observer)} as observer, T's ${grouped(context.pins.length)}-octet observation table`);
   out.push(`  grants    check One (repeat ${c.permissions.repeat ? "yes" : "no"}), run Two (${t.grant ? "yes, --run-two" : "no"}); no new run of One`);
 
+  if (r.interrupted !== null && one.interrupted === null) {
+    out.push(`INTERRUPTED by a local ${r.interrupted.kind === "limit" ? "limit" : "deferred form"}: ${r.interrupted.message}`);
+    out.push("No conclusion from this exercise.");
+    return out;
+  }
   out.push("Check One");
   if (one.interrupted !== null) {
     out.push(`  INTERRUPTED by a local ${one.interrupted.kind === "limit" ? "limit" : "deferred form"}: ${one.interrupted.message}`);
@@ -296,7 +301,7 @@ export function render(r: ForkReport, c: Choices, t: TwoChoices, prepared: Prepa
 
   const k = r.comparison;
   const ox = one.explanation;
-  if (k !== null && ox !== null && two.kind === "success") {
+  if (k?.checked && ox !== null && two.kind === "success") {
     const tx = two.explanation;
     const a = ox.mappings.find((m) => m.kept)!;
     const kept = (m: typeof tx.mappings) => m.filter((y) => y.standing).map((y) => `${letter(y.ref, ox)}`).join(",");
@@ -343,13 +348,15 @@ export function render(r: ForkReport, c: Choices, t: TwoChoices, prepared: Prepa
       pushCompared(out, r.start.one, ox);
       out.push("  Two       the same item stipulated separately as Two's result at Start, under Two's pin");
       pushCompared(out, r.start.two, ox);
-      out.push("  Two's verdict disappeared, so its change names no lost witness. Neither check reproduces Start or Restore.");
+      if (r.start.two.checked) {
+        out.push("  Two's verdict disappeared, so its change names no lost witness. Neither check reproduces Start or Restore.");
+      }
     }
   }
 
   out.push("Limits of this result");
   out.push("  T adopts these choices for this synthetic exercise only. The fork is supplied, so authoring is untested.");
-  out.push("  No comparison here infers why a set changed. The changed threshold is read from the programs.");
+  if (k?.checked) out.push("  No comparison here infers why a set changed. The changed threshold is read from the programs.");
   const w = r.work;
   out.push(`Work  intake once: ${w.intake.deliveries} delivery, ${grouped(w.intake.fileOctets)} octets, ${w.intake.membersInspected} members inspected, ${w.intake.indexEntries} index entries`);
   out.push(`      check One  ${w.intake.check.digests} digest lookups (${w.intake.check.candidates} candidates), ${w.intake.check.questions} question lookups`);
@@ -367,7 +374,7 @@ function letter(ref: Uint8Array, x: Explanation): string {
 }
 
 function pushCompared(out: string[], k: Compared, x: Explanation | null): void {
-  if (k.outcome === "changes") {
+  if (k.checked && k.outcome === "changes") {
     const nonempty = k.changes.filter((ch) => ch.rows.length > 0);
     for (const ch of nonempty) {
       const rows = ch.rows.map((row) => {
@@ -379,7 +386,7 @@ function pushCompared(out: string[], k: Compared, x: Explanation | null): void {
     }
     out.push(`            the other ${6 - nonempty.length} relations empty. Unit "mapping Ref", labels verdicts and support`);
   } else {
-    out.push(`  outcome   ${k.outcome}`);
+    out.push(k.outcome === "changes" ? "  The comparison failed its check. No change established." : `  outcome   ${k.outcome}`);
   }
   out.push(`  report    ${grouped(k.bytes.length)} octets, sha256 ${hexOf(k.digest)}`);
   const verdict = k.verification === "verified" ? "verified against T's expected sides" : `${k.verification.toUpperCase()} against T's expected sides`;

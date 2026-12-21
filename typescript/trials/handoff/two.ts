@@ -150,7 +150,7 @@ export function runTwo(admitted: Admitted, ctx: Context, c: Choices, t: TwoChoic
       return { kind: "refused", phase: "selection", reason: selected.reason, site, result: null, absent: [] };
     }
     const r = execute(c, index, questions, offered.items,
-      { selection: selected.selection, args: argsOf(c, roster.g), decide: decider(c, t.grant, t.decisions), context: twoContext(t, ctx) },
+      { selection: selected.selection, args: argsOf(c, roster.g), decide: decider(t.decisions, t.grant, t.disclose), context: twoContext(t, ctx) },
       work.lookups, work, work.route);
     if (r.kind === "refused") return { kind: "refused", phase: "run", reason: r.reason, site: r.site, result: r.result, absent: r.absent };
     const bytes = {

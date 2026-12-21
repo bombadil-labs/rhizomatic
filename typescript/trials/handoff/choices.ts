@@ -184,6 +184,8 @@ export interface TwoChoices {
   readonly decisions: readonly string[];
   /** T's separate grant to execute Two. A grant for One gives none for Two. */
   readonly grant: boolean;
+  /** T allows disclosure of Two's record and explanation independently of One's. */
+  readonly disclose: boolean;
   /** The earlier result T supplies only by request: Start Candidates (handoff §3). */
   readonly start: Pinned;
   /** What T expects, fixed before any run (handoff §§3 and 7). */
@@ -207,6 +209,7 @@ export const TWO: TwoChoices = Object.freeze({
   terms: ascii(TWO_TERMS),
   decisions: Object.freeze(TWO_DECISIONS),
   grant: false,
+  disclose: true,
   start: pinned(647, "2e5459b585e270c8dcfe1b135c28e59dd019c26571c96ac37f6f74660056bec3"),
   expect: Object.freeze({
     unit: "mapping Ref",

@@ -233,9 +233,12 @@ sender's file. T adds these, and nothing comes from One's publication.
 |---|---|---|---|---|
 | Two's program | 4,311 octets at `61af2921…` | [two.cbor](../../../vectors/alg2/handoff/two.cbor), handoff §1 | T chooses it directly by its pin | Supplied apart from the file. Checked for size and SHA-256 before use |
 | Two's terms | 351 ASCII octets | replay §11, "What can Two reuse?" | T | T writes the declaration |
-| Two's 15 decisions and the grant | constants, `--run-two` | Two's program and this exercise | T | T's own decision |
+| Two's 15 decisions, disclosure choice and grant | constants, `--run-two` | Two's program and this exercise | T | T's own decision |
 | Expected results and reports | 32 octets each, with sizes | handoff §§3 and 7 | T, before any run | A channel T trusts |
 | Start Candidates (only with `--with-start`) | 647 octets at `2e5459b5…` | [start.cbor](../../../vectors/alg2/handoff/start.cbor), handoff §3 | T supplies it and stipulates its origin | Supplied apart from the file |
+
+T permits disclosure of each rule's record separately. Withholding
+permission for one leaves the other choice intact.
 
 Two selects no publication. J's publication and its proof belong to One.
 They do not name Two, and they give Two no authority. Two still needs the
@@ -306,7 +309,9 @@ modules of `typescript/src` and Node built-ins.
    threshold, support and verdict. The root results are compared in
    instruction order, empty relations included.
 6. Only with a verified One and an outcome for Two, `compareSupport`
-   makes the report and `verifySupport` checks it.
+   makes the report and `verifySupport` checks it. The guide explains
+   a change only if the check passes and the report matches T's
+   independently chosen digest and size.
 
 ## Work
 

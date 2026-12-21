@@ -346,12 +346,12 @@ const canonical = (x: unknown): string => JSON.stringify(x, (_k, v: unknown) => 
   return v;
 });
 
-/** T's decision function: exactly the listed decisions (One's by default), and the execution only with its grant. */
-export function decider(c: Choices, execution: boolean, decisions: readonly string[] = c.decisions): (d: Decision) => boolean {
+/** T's decision function: exactly this rule's listed decisions, with its own execution and disclosure grants. */
+export function decider(decisions: readonly string[], execution: boolean, disclose: boolean): (d: Decision) => boolean {
   const granted = new Set(decisions.map((d) => canonical(JSON.parse(d))));
   return (d) => {
     if (!granted.has(canonical(d))) return false;
-    if (d.kind === "execution") return execution && c.permissions.disclose;
+    if (d.kind === "execution") return execution && disclose;
     return true;
   };
 }
@@ -544,7 +544,7 @@ export function checkAdmitted(admitted: Admitted, context: Context, c: Choices, 
     verifyWork = new VerifyWork();
     const ok = verifyReplay(
       c.replay, found.replay, found.evaluation, found.basis, found.invocation, selected.selection,
-      argsOf(c, premises.g), ["verdicts"], ["support"], "replay", false, null, table, assignmentsOf(c), [], decider(c, c.permissions.repeat),
+      argsOf(c, premises.g), ["verdicts"], ["support"], "replay", false, null, table, assignmentsOf(c), [], decider(c.decisions, c.permissions.repeat, c.permissions.disclose),
       premises.context,
       (column: number, q: Request) => {
         const pin = questions.pin(table[column]!.name, q, work.check);
@@ -582,7 +582,7 @@ export function checkAdmitted(admitted: Admitted, context: Context, c: Choices, 
 }
 
 /** A fresh run's own local stop is reported as its outcome, never as the check's. */
-export function freshly(run: () => Fresh): Fresh {
+function freshly(run: () => Fresh): Fresh {
   try {
     return run();
   } catch (e) {

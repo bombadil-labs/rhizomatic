@@ -23,6 +23,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
+import { ExecutionLimit } from "../src/restricted.ts";
+import { Results } from "../trials/handoff/compare.ts";
 import { T, TWO } from "../trials/handoff/choices.ts";
 import { type ForkFixture, type ForkIo, main } from "../trials/handoff/fork.ts";
 import { NUMBER_HEAVY, NUMBER_ONE } from "./members-fixture.ts";
@@ -137,7 +139,7 @@ const EXPECTED = {
     work("41,847", 54, "64 digest lookups (64 candidates)", 42, "62 digest lookups (62 candidates)", "1 report, 1 verification, 2 result lookups (2 views)")),
   start: text(HEAD, sender(FULL_FILE), reader(true), ONE_VERIFIED, TWO_DONE, RULES, COMPARISON, START_BLOCK, LIMITS,
     work("41,847", 54, "64 digest lookups (64 candidates)", 42, "62 digest lookups (62 candidates)", "3 reports, 3 verifications, 6 result lookups (6 views)")),
-  gap: text(HEAD, PREPARED, sender(REDUCED_FILE), reader(false), ONE_UNVERIFIED, TWO_REFUSED, NO_COMPARISON, LIMITS,
+  gap: text(HEAD, PREPARED, sender(REDUCED_FILE), reader(false), ONE_UNVERIFIED, TWO_REFUSED, NO_COMPARISON, LIMITS.slice(0, 2),
     work("41,542", 53, "48 digest lookups (47 candidates)", 41, "61 digest lookups (60 candidates)", "0 reports, 0 verifications, 0 result lookups (0 views)")),
 };
 
@@ -232,6 +234,34 @@ describe("usage, missing inputs and interruption", () => {
     assert.match(out, /This is not a negative verification\./);
     assert.match(out, /granted, not started: the delivery was not admitted\. No site\./);
     assert.ok(!out.includes("NOT VERIFIED") && !out.includes("report    "));
+  });
+
+  test("a local stop during comparison gives no verdict or comparison", (t) => {
+    const x = io();
+    t.mock.method(Results.prototype, "lookup", () => { throw new ExecutionLimit("comparison interrupted"); });
+    assert.equal(main(["--run-two"], x.io), 2);
+    const out = x.out.join("\n");
+    assert.match(out, /INTERRUPTED by a local limit: comparison interrupted/);
+    assert.doesNotMatch(out, /VERIFIED|completed|refused|standing|verdict|Comparison/);
+  });
+
+  test("a failed comparison gives no account of the change", () => {
+    const bad = { ...TWO.expect.two, candidates: TWO.expect.one.candidates };
+    const x = io();
+    assert.equal(main(["--run-two"], x.io, T, { ...TWO, expect: { ...TWO.expect, two: bad } }), 1);
+    const out = x.out.join("\n");
+    assert.match(out, /FAILED against T's expected sides/);
+    assert.doesNotMatch(out, /What each rule says|first changed result|removedVerdicts|changed threshold/);
+
+    // Only the expected Start → Two report is wrong. The other two checks still stand.
+    const y = io();
+    const reports = { ...TWO.expect.reports, stop: TWO.expect.reports.loss };
+    assert.equal(main(["--run-two", "--with-start"], y.io, T, { ...TWO, expect: { ...TWO.expect, reports } }), 1);
+    const lines = y.out.join("\n");
+    assert.match(lines, /removedSupport/);
+    assert.match(lines, /DIFFERENT FROM/);
+    assert.equal(lines.match(/removedVerdicts/g)?.length, 1);
+    assert.doesNotMatch(lines, /Two's verdict disappeared/);
   });
 
   test("a denied execution decision at the root prints the root with no site label", () => {

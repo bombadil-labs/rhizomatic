@@ -92,7 +92,7 @@ describe("evidence 2: Two's new items and the two programs", () => {
     assert.ok(roster.ok);
     const sel = selectTwo(GRANTED, a.admitted.index, TWO_PROGRAM, new TwoWork());
     assert.ok(sel.ok);
-    const two = { selection: sel.selection, args: argsOf(T, roster.g), decide: decider(T, true, GRANTED.decisions), context: twoContext(GRANTED, CONTEXT) };
+    const two = { selection: sel.selection, args: argsOf(T, roster.g), decide: decider(GRANTED.decisions, GRANTED.grant, GRANTED.disclose), context: twoContext(GRANTED, CONTEXT) };
     const items = TWO_RUN.items.items;
     const replay = unhex(FORK.twoReplay[1]);
     assert.equal(verifyItems(a.admitted, T, replay, items, two), true);
@@ -101,7 +101,7 @@ describe("evidence 2: Two's new items and the two programs", () => {
     // Under One's choices Two's items fail, and One's items fail under Two's choices.
     const oneSel = selectOne(T, a.admitted.index, ONE.premises!, new Lookups());
     assert.ok(oneSel.ok);
-    const one = { selection: oneSel.selection, args: argsOf(T, ONE.premises!.g), decide: decider(T, true), context: ONE.premises!.context };
+    const one = { selection: oneSel.selection, args: argsOf(T, ONE.premises!.g), decide: decider(T.decisions, T.permissions.repeat, T.permissions.disclose), context: ONE.premises!.context };
     assert.equal(verifyItems(a.admitted, T, replay, items, one), false);
     assert.equal(verifyItems(a.admitted, T, T.replay, ONE.items!, one), true);
     assert.equal(verifyItems(a.admitted, T, T.replay, ONE.items!, two), false);
@@ -334,6 +334,15 @@ describe("evidence 5: independent choices, grants and evidence", () => {
     assert.deepEqual([r.one.ended?.stage, two(r).kind, r.comparison], ["verification", "success", null]);
   });
 
+  test("each disclosure decision applies only to its own rule", () => {
+    const noOne = fork([WITHDRAWAL], { c: permitted({ disclose: false }) });
+    assert.deepEqual([noOne.status, noOne.one.status, noOne.two.kind, noOne.comparison], [1, 1, "success", null]);
+    const noTwo = fork([WITHDRAWAL], { t: { ...GRANTED, disclose: false } });
+    assert.deepEqual([noTwo.status, noTwo.one.status, noTwo.work.two.route.answers], [1, 0, 0]);
+    assert.ok(noTwo.two.kind === "refused");
+    assert.deepEqual([noTwo.two.reason, noTwo.two.site], ["invalid-binding", []]);
+  });
+
   test("a different mapper is rejected on both paths, with repetition denied or evidence missing", () => {
     for (const file of [WITHDRAWAL, without(21)]) {
       for (const repeat of [true, false]) {
@@ -472,6 +481,42 @@ describe("evidence 6: the work of the routes", () => {
     assert.equal(table.touched, 5);
     // A repeated (name, q) has no winner.
     assert.equal(Answers.of([["left", unhex(qa), 4], ["left", unhex(qa), 5]]), null);
+  });
+
+  test("answer lookups read only the requested key even if a scan skips the counter", () => {
+    const [, qa] = PIN_ROWS[4]!;
+    const q = decodeRequest(unhex(qa));
+    assert.ok(q.ok);
+    // Wrap only maps created while constructing this table. After construction,
+    // record actual gets and reject iteration, including keys(), spread and forEach.
+    const reads: string[] = [];
+    const Original = globalThis.Map;
+    let table: Answers | null;
+    let armed = false;
+    try {
+      globalThis.Map = new Proxy(Original, {
+        construct(target, args) {
+          const map = Reflect.construct(target, args) as Map<string, number>;
+          return new Proxy(map, {
+            get(m, prop) {
+              if (armed) {
+                if (prop !== "get") throw new Error(`unexpected answer table access ${String(prop)}`);
+                return (key: string) => { reads.push(key); return m.get(key); };
+              }
+              return Reflect.get(m, prop, m).bind(m);
+            },
+          });
+        },
+      });
+      table = Answers.of([["left", unhex(qa), 4], ["right", unhex(qa), 12]]);
+    } finally {
+      globalThis.Map = Original;
+    }
+    assert.ok(table);
+    armed = true;
+    assert.equal(table.at("missing", q.request), undefined);
+    assert.equal(table.at("right", q.request), 12);
+    assert.deepEqual(reads, [`missing\u0000${qa}`, `right\u0000${qa}`]);
   });
 
   test("an unrelated file alongside changes only intake and index work", () => {

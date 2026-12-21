@@ -34,7 +34,7 @@ import type { RootColumn } from "../../src/root.ts";
 import type { Value } from "../../src/value.ts";
 import type { Choices } from "./choices.ts";
 import {
-  argsOf, assignmentsOf, type CheckWork, decider, heldAt, hexOf, type Index, type Items, type Lookups, type Premises, Questions, rosterOf, rowRefs,
+  argsOf, assignmentsOf, type CheckWork, decider, heldAt, hexOf, type Index, type Items, type Lookups, type Premises, Questions, rosterOf,
   selectOne, tableOf,
 } from "./check.ts";
 
@@ -183,8 +183,9 @@ export function execute(
         route.unanswered += 1;
         return { response: null, candidates: [] };
       }
+      const prior = lookups.digests;
       const held = heldAt(items.basis, p, index, lookups);
-      route.rows += distinctRows(items.basis, p);
+      route.rows += lookups.digests - prior;
       return held;
     },
   }));
@@ -199,18 +200,12 @@ export function execute(
   };
 }
 
-/** The number of distinct row Refs of Basis entry p, as heldAt looks them up. */
-function distinctRows(basis: BasisItem, p: number): number {
-  const e = basisRequest(basis, p);
-  return e.response.form !== "rows" ? 0 : new Set(rowRefs(e.response.rows).map(hexOf)).size;
-}
-
 export function runFresh(c: Choices, index: Index, questions: Questions, items: Items, premises: Premises, work: CheckWork): Fresh {
   const lookups = work.fresh;
   const selected = selectOne(c, index, premises, lookups);
   if (!selected.ok) return { kind: "not-started", reason: "the program closure does not resolve" };
   const r = execute(c, index, questions, items,
-    { selection: selected.selection, args: argsOf(c, premises.g), decide: decider(c, c.permissions.fresh), context: premises.context }, lookups, work);
+    { selection: selected.selection, args: argsOf(c, premises.g), decide: decider(c.decisions, c.permissions.fresh, c.permissions.disclose), context: premises.context }, lookups, work);
   if (r.kind === "success") return { kind: "success", replay: r.replay, absent: r.absent };
   return { kind: "refused", reason: r.reason, site: r.site, bytes: r.bytes, digest: r.digest, absent: r.absent };
 }
