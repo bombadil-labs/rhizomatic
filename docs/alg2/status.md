@@ -10135,3 +10135,21 @@ case still crosses by one. Require a recursion fault
 and a fresh review of this replacement. Clarified the
 arcs crossing, discovery example, meter fields and
 algorithm-specific comparison work.
+
+## 3.61 · Which routes still reach the result? · agreed
+
+A second fresh Opus 5.5 reviewer agreed on the roadmap,
+the #376 landing record and the revised brief at `c19b1bbe`.
+Both reviewers and the planned builder share a model family.
+The recheck confirmed the input ceiling, both output sizes,
+the indexing bound and both program pins. In standalone
+probes the deepest recursion observed was about 12,500
+frames. The 21,843-edge recursive traversal overflowed on
+both Node versions. The recheck did not reproduce the
+item or column digests.
+
+Adopted the optional clarifications. Index whole vertex
+values. Finish traversal before checking output size so
+a size stop reports every visit. Test the first edge that
+would exceed the input limit separately. The two fixtures
+and the figures in Replay §§46–47 are unchanged.

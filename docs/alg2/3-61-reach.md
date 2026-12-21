@@ -1,6 +1,6 @@
 # 3.61 · Which routes still reach the result?
 
-**Proposed next slice** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed next slice** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5.
 
 A change can reach d by two routes. How does a reader
@@ -87,7 +87,8 @@ Choose names consistent with the other relation operations.
   executes zero expression occurrences. Charge the m seed
   rows and n edge rows before the operation on both paths,
   including empty results, repeated calls and sparse roots.
-- Build an index once. With N = m + 2n, use at most
+- Index the vertex values of type T once, taking them
+  from seeds and both endpoints. With N = m + 2n, use
   O(N log(N+1)) whole vertex comparisons and O(N) extra
   positions and references. Count every typed comparison
   including index construction, grouping and final ordering
@@ -117,9 +118,11 @@ Choose names consistent with the other relation operations.
   edge operand from the contributing subset.
 - Charge the full expanded output against 65,536 nodes,
   including schema, Set and a record and complete vertex
-  payload per result. Check stored sizes before forming
-  the result rows. Stop with ExecutionLimit and no partial
-  run or links. As for union, use no shared result nodes.
+  payload per result. Size the output only once traversal
+  completes. A stop then reports every visit. Check stored
+  sizes before forming the result rows. Stop with
+  ExecutionLimit and no partial run or links. As for
+  union, use no shared result nodes.
   Each result has a distinct seed or destination to pay
   for it and can share the vertex payload. There are at
   most m+n results. Keep the operand charges across calls.
@@ -212,8 +215,9 @@ show which check decided.
      each to its successor. Seed just v00000. Reach all
      21,844 vertices and visit all 21,843 edges without
      recursion. The edge Set takes 4 type nodes, one Set
-     node and 3 per edge, 65,534 in all. One more edge
-     would fail during input construction.
+     node and 3 per edge, 65,534 in all. Separately add
+     v21843 → v21844 and check that makeValue throws
+     ExecutionLimit during input construction.
    - Reuse that chain. Add 10,922 distinct isolated seeds
      w00000 through w10921. Complete the traversal. The
      result takes exactly 65,536 nodes (4 + 2 × 32,766).
