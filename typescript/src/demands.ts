@@ -151,6 +151,8 @@ export function programStepSealer(key: unknown): (step: StepRun) => SealedStep {
 export function sharedSealer(key: unknown) {
   requireSharedKey(key);
   const cache = new Map<number, DemandEntry>();
+  /** The probe DemandEntry of each entry with a probe use (docs/alg2/3-64-ready.md): request and coverage only. */
+  const probes = new Map<number, DemandEntry>();
   const entryOf = (number: number, p: Position): DemandEntry => {
     let e = cache.get(number);
     if (e === undefined) {
@@ -162,9 +164,23 @@ export function sharedSealer(key: unknown) {
   return {
     /** The one DemandEntry of an entry, from its checked Position on first sealing. */
     entry: entryOf,
-    /** One passed read step, its uses in local demand order. */
+    /** The probe DemandEntry of an entry that some probe step sealed. */
+    probed(number: number): DemandEntry {
+      const e = probes.get(number);
+      if (e === undefined) throw new Error("an entry without a strict use was probed");
+      return e;
+    },
+    /** One passed read or probe step, its uses in local demand order. A probe use carries only request and coverage. */
     step(step: StepRun): SealedStep {
       const demandEntries = step.uses.map((u) => {
+        if (step.mode === "probe") {
+          let e = probes.get(u.entry);
+          if (e === undefined) {
+            e = Object.freeze({ mode: "probe", request: u.request, coverage: u.coverage });
+            probes.set(u.entry, e);
+          }
+          return e;
+        }
         let e = cache.get(u.entry);
         if (e === undefined) {
           if (u.response === null) throw new Error("a strict use holds a response");

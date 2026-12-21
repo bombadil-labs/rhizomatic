@@ -1,8 +1,8 @@
 // Whether the recipient can reproduce a prior report: spec/alg2/15-replay.md §4 for the programs
 // this witness runs, under the local policy of docs/alg2/4-20-verify-replay.md. Starting from the
 // recipient's independent choices it repeats the invocation once on fixed local evidence and
-// compares all four items. The program checker and its stops are the current ones; every actual
-// use is strict. Program probes, transport, export and the policy fork are later slices.
+// compares all four items. The program checker and its stops are the current ones; program probes
+// (docs/alg2/3-64-ready.md) are repeated too. Transport, export and the policy fork are later slices.
 //
 // verifyReplay is the single local entry for a trusted caller. It takes, together:
 // - The 4.18 inputs (./question.ts): the independently supplied expected Replay digest, the four
@@ -47,13 +47,17 @@
 //    computed keys, corrections, cycles, reuse and order of acquisition. Only the evidence supply
 //    changes. Nothing is taken from the claimed Basis.
 // 4. In the runner's pin pass for a new entry, its original recipient column and its entire actual
-//    q must match a listed entry by exact bytes, and that entry must be strict true. A miss or a
-//    false flag ends the check at once, before that group's answers. No roster call fills a gap.
-// 5. In the answer pass the answer function is asked once for each new strict position, in
-//    execution order, through 3.24's single reads, real view extents, copies and bounds. Every
-//    later use in that column reuses the entry. All of 04 §4 applies, as in any run; a refusal ends
-//    the repetition.
-// 6. Success is required, and every listed position used (extras fail before assembly). From this
+//    q must match a listed entry by exact bytes; a miss ends the check at once. Either strict flag
+//    serves a probe (docs/alg2/3-64-ready.md). Before the answer pass of each step or batch, every
+//    first strict use of the group (its new entries and the entries only probed so far) must have
+//    strict true; a false flag ends the check before the group's first delivery. No roster call
+//    fills a gap and no entry is pinned twice.
+// 5. In the answer pass the answer function is asked once for each first strict position, in
+//    execution order, through 3.24's single reads, real view extents, copies and bounds. A probe asks
+//    no answer. Every later use in that column reuses the entry. All of 04 §4 applies, as in any
+//    run; a refusal ends the repetition.
+// 6. Success is required, every listed position used and every strict flag equal to the run's own
+//    use of that entry (extras and a surplus true fail before assembly). From this
 //    run the Basis (4.10), then the evaluation and Replay (4.17) are rebuilt with the emitted root,
 //    the actual entries and issuer decisions, the recipient's context and the full accepted proof
 //    set, both result records even at Answer (the designated values stay private). The evaluation,

@@ -7,12 +7,14 @@
 // The supply replaces every route of the recipient's table after the root: one frozen object per
 // column with a pin function, a lookup and an answer function. The pin function matches the
 // runner's actual q in its own column against the listed entries by complete bytes and returns
-// the roster the 4.19 check already compared; a miss or a false strict flag ends the check at once.
+// the roster the 4.19 check already compared. A miss ends the check at once. The first strict
+// uses of a group all require true flags before the first delivery.
 // The answer function asks the caller's function of the matched evaluation position alone. The
 // lookup delivers each body the 4.19 check reached, with its recorded author proofs on the
 // schedule of the brief. Nothing here reads a route, a Basis table or a claimed result.
 
 import { encodeRequest, RequestWork, type Request } from "../request.ts";
+import { registerGate } from "./acquire.ts";
 import { BasisWork } from "./basis.ts";
 import { requireCallsKey } from "./calls.ts";
 import type { Candidates } from "./coverage.ts";
@@ -89,7 +91,7 @@ function counters() {
     questions: 0, listings: 0, executions: 0, assemblies: 0,
     comparisons: 0, comparedOctets: 0,
     indexed: 0, indexOctets: 0, keyOctets: 0,
-    pins: 0, matched: 0, misses: 0, answers: 0,
+    pins: 0, matched: 0, misses: 0, answers: 0, gates: 0, flagChecks: 0,
     lookups: 0, absent: 0, bodyDeliveries: 0, proofDeliveries: 0,
   };
 }
@@ -164,12 +166,18 @@ export class VerifyWork {
   get indexed() { return this.#counts.indexed; }
   get indexOctets() { return this.#counts.indexOctets; }
   get keyOctets() { return this.#counts.keyOctets; }
-  /** Pin calls of the runner, distinct listed positions matched, and misses (no entry or strict false). */
+  /** Pin calls of the runner, distinct listed positions matched, and misses (no entry, or strict false at a strict use). */
   get pins() { return this.#counts.pins; }
   get matched() { return this.#counts.matched; }
   get misses() { return this.#counts.misses; }
   /** Calls of the caller's answer function. */
   get answers() { return this.#counts.answers; }
+  /**
+   * docs/alg2/3-64-ready.md: first strict uses checked before their group's first answer, and strict
+   * flags compared with the run's actual uses after success (both counted until the first difference).
+   */
+  get gates() { return this.#counts.gates; }
+  get flagChecks() { return this.#counts.flagChecks; }
   /** Internal lookups by Ref, those of an unreached Ref, and the bodies and proofs delivered. */
   get lookups() { return this.#counts.lookups; }
   get absent() { return this.#counts.absent; }
@@ -207,8 +215,11 @@ const latin1 = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.length).
 /**
  * The supply of one check (docs/alg2/4-20-verify-replay.md, steps 4–5 and "How to supply the
  * proofs"). Index the listed entries once by recipient column and complete q; each later pin keys
- * its actual q once. Strict true is required at the matched position. The roster is the one 4.19
- * compared. The answer function is asked once for each new strict position with that position only.
+ * its actual q once. Either flag serves a probe; strict true is required at each first strict use,
+ * a hit on a probed entry included, checked for the whole group before its first answer
+ * (docs/alg2/3-64-ready.md). The roster is the one 4.19 compared. The answer function is asked once
+ * for each first strict position, in execution order, with that position only. After success every
+ * position must be used and every flag must equal the run's use.
  * Each body Ref with d listed occurrences and k checked author proofs is delivered with the first
  * max(1, k − d + 1) proofs on its first lookup and the next unused proof (or its first) on each later
  * one, counted across the whole execution. A miss throws the caller's stop object.
@@ -254,6 +265,8 @@ export function prepareSupply(
 
   const matched = new Uint8Array(m);
   const answered = new Uint8Array(m);
+  /** docs/alg2/3-64-ready.md: positions the run used strictly, through the gate before any answer of their group. */
+  const stricted = new Uint8Array(m);
   const pinned = new Map<Request, number>();
   let used = 0;
 
@@ -302,7 +315,8 @@ export function prepareSupply(
       const bytes = encodeRequest(q, parts.request);
       c.keyOctets += bytes.length;
       const p = at === undefined ? undefined : at.get(latin1(bytes));
-      if (p === undefined || strict[p] !== 1) {
+      // docs/alg2/3-64-ready.md: a probe may use an entry with either flag; the gate checks a strict use.
+      if (p === undefined) {
         c.misses++;
         throw stop;
       }
@@ -314,16 +328,41 @@ export function prepareSupply(
       pinned.set(q, p);
       return roster(p);
     };
+    // The first strict use of a matched position, new or probed before: strict true or the check
+    // stops, before the runner asks for any delivery of the group (docs/alg2/3-64-ready.md).
+    const gate = (q: Request) => {
+      c.gates++;
+      const p = pinned.get(q);
+      if (p === undefined) throw new Error("a strict use follows its pins");
+      if (stricted[p] === 1) throw new Error("an entry has one first strict use");
+      if (strict[p] !== 1) {
+        c.misses++;
+        throw stop;
+      }
+      stricted[p] = 1;
+    };
     const ask = (q: Request) => {
       const p = pinned.get(q);
       if (p === undefined) throw new Error("an answer follows its pins");
+      if (stricted[p] !== 1) throw new Error("an answer follows its gate");
       if (answered[p] === 1) throw new Error("an entry is answered once");
       answered[p] = 1;
       c.answers++;
       const f = answer;
       return f(p);
     };
-    objects.push(Object.freeze({ pins, lookup, answer: ask }));
+    const object = Object.freeze({ pins, lookup, answer: ask });
+    registerGate(key, object, gate);
+    objects.push(object);
   }
-  return Object.freeze({ objects: Object.freeze(objects), complete: () => used === m });
+  // After success: every listed position used, and each flag exactly as the run used it.
+  const complete = () => {
+    if (used !== m) return false;
+    for (let p = 0; p < m; p += 1) {
+      c.flagChecks++;
+      if (strict[p] !== stricted[p]) return false;
+    }
+    return true;
+  };
+  return Object.freeze({ objects: Object.freeze(objects), complete });
 }

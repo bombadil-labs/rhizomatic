@@ -6,7 +6,8 @@
 // The assembly takes the parts of one successful run that the Basis keeps, already selected by the
 // driver: the root pin, every selected publication, the clock, the demanded arguments, the root
 // slots, the changed bindings at demanded calls, the distinct run entries with their strict
-// DemandEntry and the two result records of the Candidates observation. It orders the entries,
+// DemandEntry (a probe DemandEntry for an entry used only by probes, docs/alg2/3-64-ready.md) and the
+// two result records of the Candidates observation. It orders the entries,
 // bounds and sizes the whole item before allocating it, writes it once and hands the bytes to the
 // default Basis reader, which checks them, hashes them once and seals the item.
 
@@ -109,7 +110,7 @@ export class ProduceWork {
   /** Octets measured (up to a crossing) and written. */
   get sizedOctets() { return this.#counts.sizedOctets; }
   get writtenOctets() { return this.#counts.writtenOctets; }
-  /** Strict commitments compared with the agreed coverage digest. */
+  /** Entry forms and commitments compared with the agreed coverage after the final read, one per entry. */
   get commitmentChecks() { return this.#counts.commitmentChecks; }
 
   /** An independent snapshot of this meter's own counts; root, value and basis give theirs. */
@@ -205,7 +206,7 @@ export interface BasisParts {
     readonly slot: number;
     readonly retained: readonly (readonly [parent: number, column: number, narrowed: boolean])[];
   }[];
-  /** The distinct run entries by number: the table column and the strict DemandEntry. */
+  /** The distinct run entries by number: the table column and the strict DemandEntry, or the probe one of a probe-only entry. */
   readonly entries: number;
   readonly entry: (e: number) => { readonly column: number; readonly demand: DemandEntry };
   /** The answer and designated fields of the Candidates observation, in any order. */
@@ -226,8 +227,13 @@ export interface Prepared {
   readonly key: Value;
   readonly issuers: readonly { readonly key: Uint8Array; readonly spoke: boolean }[];
   readonly qualification: number;
-  readonly digest: Uint8Array;
-  readonly response: Value;
+  /** The agreed commitment, null for an unavailable report (only a probe-only entry can have one). */
+  readonly digest: Uint8Array | null;
+  /**
+   * The response pair of an entry with any strict use; null for an entry used only by probes, which
+   * retains exactly its digest or null (docs/alg2/3-64-ready.md, "Three response forms").
+   */
+  readonly response: Value | null;
 }
 
 /** Unsigned octet order of two byte strings, a proper prefix first. Charges the octets examined. */
@@ -297,14 +303,15 @@ export function assembleBasis(key: unknown, parts: BasisParts, limits: ProduceLi
   const prepared: Prepared[] = [];
   for (let e = 0; e < n; e += 1) {
     const { column, demand } = parts.entry(e);
-    if (demand.mode !== "strict") throw new Error("every reached request of a program run is strict");
+    // docs/alg2/3-64-ready.md: an entry with any strict use is strict, even after a probe; one used
+    // only by probes keeps its probe DemandEntry. A delivery never promotes a probe.
     c.entries++;
     const cov = coverageIssuers(demand.coverage);
     if (cov.issuers.length > limits.issuers) throw new ExecutionLimit(`a Basis entry exceeds ${limits.issuers} issuers`);
     if (cov.issuers.length > limits.issuerAppearances - appearances) throw new ExecutionLimit(`a Basis exceeds ${limits.issuerAppearances} issuer appearances`);
     appearances += cov.issuers.length;
     c.issuers += cov.issuers.length;
-    if (cov.digest === null) throw new Error("a strict use has complete coverage");
+    if (demand.mode === "strict" && cov.digest === null) throw new Error("a strict use has complete coverage");
     const q = requestQuestion(demand.request);
     const keyBytes = encodeValuePair(q.key, vm).bytes;
     c.keyOctets += keyBytes.length;
@@ -316,7 +323,8 @@ export function assembleBasis(key: unknown, parts: BasisParts, limits: ProduceLi
     }
     prepared.push(Object.freeze({
       entry: e, name, index: utf8.encode(q.index), keyBytes, key: q.key,
-      issuers: cov.issuers, qualification: cov.qualification, digest: cov.digest, response: responseValue(demand.response).value,
+      issuers: cov.issuers, qualification: cov.qualification, digest: cov.digest,
+      response: demand.mode === "strict" ? responseValue(demand.response).value : null,
     }));
   }
   const ordered = order(prepared, c);
@@ -396,7 +404,10 @@ export function assembleBasis(key: unknown, parts: BasisParts, limits: ProduceLi
     w.head(4, q.issuers.length);
     for (const x of q.issuers) w.head(4, 2).stableBstr(x.key).simple(x.spoke ? 0xf5 : 0xf4);
     w.head(0, q.qualification);
-    typed({ pair: q.response, aggregate: 1 });
+    // 14 §2: the full pair for a strict use, a miss included; otherwise exactly the digest or null.
+    if (q.response !== null) typed({ pair: q.response, aggregate: 1 });
+    else if (q.digest !== null) w.stableBstr(q.digest);
+    else w.simple(0xf6);
   }
   const sort = (fields: readonly RecordField[]) => {
     const out = fields.slice();
@@ -426,7 +437,9 @@ export function assembleBasis(key: unknown, parts: BasisParts, limits: ProduceLi
   ordered.forEach((q, i) => {
     c.commitmentChecks++;
     const r = basisRequest(read.basis, i).response;
-    if (r.form !== "rows" || !sameDigest(r.commitment, q.digest)) throw new Error("a strict response does not restore the agreed commitment");
+    const form = q.response !== null ? "rows" : q.digest !== null ? "commitment" : "unavailable";
+    if (r.form !== form) throw new Error("a request entry does not keep its form");
+    if (r.form !== "unavailable" && !sameDigest(r.commitment, q.digest!)) throw new Error("a response does not restore the agreed commitment");
   });
   const entryAt = new Int32Array(n);
   const positionOf = new Int32Array(n);

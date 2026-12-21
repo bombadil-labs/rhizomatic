@@ -440,6 +440,8 @@ function recover(
   for (let o = 0; o < answer.length; o += 1) if (answer[o] === 1) requestedRoot.push(o);
 
   const instances: InstanceState[] = [];
+  /** Whether any demanded instance marks a probe (docs/alg2/3-64-ready.md, "Three response forms"). */
+  let probed = false;
   const expand = (body: number, parent: number, call: number, path: readonly number[], requested: readonly number[]): number => {
     const id = instances.length;
     const st = bodies[body]!.state;
@@ -460,6 +462,7 @@ function recover(
       if (marked[k] !== 1) continue;
       c.marks++;
       const ins = st.instructions[k]!;
+      if (ins.operation === "probe") probed = true;
       for (const link of ins.operands) touch(link);
       for (const p of ins.parameters) use(p);
     }
@@ -649,8 +652,9 @@ function recover(
   }
   for (const inst of instances) Object.freeze(inst.slots);
 
-  // 6. The table in order: each name among the components, rows for every entry, each row's
-  // attached key and its index match, and one complete Header per Ref across the table.
+  // 6. The table in order: each name among the components, rows for every entry (or, with a
+  // demanded probe, any of the three forms), each row's attached key and its index match, and one
+  // complete Header per Ref across the table.
   const refs = new Trie<Value>();
   const refSteps: Steps = { branches: 0, compared: 0 };
   const entries: number[] = [];
@@ -662,7 +666,13 @@ function recover(
     const node = locateName(utf8.encode(q.name), false);
     if (node === null || node.value === undefined) no();
     entries.push(node.value);
-    if (q.response.form !== "rows") no();
+    // docs/alg2/3-64-ready.md: when a probe is demanded, all three forms are admitted here and the
+    // calculation decides each entry's form against its uses; when every demand is strict, a digest
+    // or null still fails here. Every supplied pair is checked below, even an unused one.
+    if (q.response.form !== "rows") {
+      if (!probed) no();
+      continue;
+    }
     const rows = q.response.rows;
     const index: IndexName = q.index;
     const key = q.key;

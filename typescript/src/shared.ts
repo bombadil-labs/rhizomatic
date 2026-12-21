@@ -53,6 +53,15 @@
 // records are fresh. Outside the counters: per discovery one visit per local demand, one position
 // per target, two bounds per visit, two entries per exposing pair and one target per pointers row.
 //
+// Probes of a program run (docs/alg2/3-64-ready.md). A probe step has kind "probe" in sharedStep and
+// in every use; its local demand i × c + j is key i at slot position j. Its Demands carry probe
+// entries (request and Coverage only), even for an entry that some other use reads strictly, so
+// the original report stays available after delivery. sharedEntryFields gives the strict DemandEntry
+// of an entry with any strict use and the probe DemandEntry of an entry used only by probes. A later
+// strict use of a probed entry, in a read, a correction batch or a discovery batch, asks its answer
+// once, under the entry's original pins and coverage, never pins again. This supplied entry takes
+// no probe step.
+//
 // A program run (docs/alg2/3-62-echoes.md) may also hold discovery steps; this supplied entry takes
 // none. A discovery step has its own frontier over the same question index, comparison and
 // allowances; its demands have kind "discovery" and are numbered (visit × r + role) × |S| + j.
@@ -74,6 +83,7 @@ import { requireProgramKey } from "./internal/program.ts";
 import { KINDS, runShared, type SharedState, type SharedStep } from "./internal/shared.ts";
 import type { IndexName, Request } from "./request.ts";
 import type { StrictRead } from "./strict.ts";
+import type { ProbeReports } from "./probe.ts";
 import type { Value } from "./value.ts";
 
 export type { SharedCorrection, SharedRead, SharedStep } from "./internal/shared.ts";
@@ -84,9 +94,10 @@ export type SharedResult =
 
 /**
  * The kind of one local demand: an ordinary read, the incoming, endpoint or source demand of a
- * correction, or the incoming demand of a program discovery (docs/alg2/3-62-echoes.md).
+ * correction, the incoming demand of a program discovery (docs/alg2/3-62-echoes.md) or a program
+ * probe (docs/alg2/3-64-ready.md).
  */
-export type SharedKind = "read" | "incoming" | "endpoint" | "source" | "discovery";
+export type SharedKind = "read" | "incoming" | "endpoint" | "source" | "discovery" | "probe";
 
 /** One passed step. Arrays are fresh copies; handles are immutable. */
 export type SharedStepFields =
@@ -107,6 +118,20 @@ export type SharedStepFields =
     readonly S: number[];
     readonly H: number[];
     readonly P: number[];
+  }
+  | {
+    /**
+     * A probe of a program run (docs/alg2/3-64-ready.md): its local demands carry probe entries
+     * (request and coverage only, even after a strict use); follow a report with reportAt of
+     * ../probe.ts to its local demand and sharedEntry(run, step, "probe", demand) to its entry.
+     */
+    readonly kind: "probe";
+    readonly index: IndexName;
+    readonly keys: Value;
+    readonly slot: number[];
+    readonly names: string[];
+    readonly demands: Demands;
+    readonly reports: ProbeReports;
   }
   | {
     /** A discovery of a program run (docs/alg2/3-62-echoes.md); inspect it with the sharedDiscovery accessors. */
@@ -136,7 +161,11 @@ export interface SharedEntryFields {
   readonly column: number;
   readonly name: string;
   readonly request: Request;
-  /** The strict DemandEntry: request, Coverage and IndividualResponse, shared by all its uses. */
+  /**
+   * The strict DemandEntry (request, Coverage and IndividualResponse) of an entry with any strict
+   * use, shared by all its strict uses; an entry used only by probes keeps its probe DemandEntry
+   * (request and Coverage, docs/alg2/3-64-ready.md).
+   */
   readonly demand: DemandEntry;
 }
 
@@ -231,6 +260,9 @@ export function sharedStep(run: SharedRun, step: number): SharedStepFields {
   if (x.kind === "read") {
     return { kind: "read", index: x.index, keys: x.keys, slot: x.slot.slice(), names: x.names.slice(), demands: x.demands, read: x.read };
   }
+  if (x.kind === "probe") {
+    return { kind: "probe", index: x.index, keys: x.keys, slot: x.slot.slice(), names: x.names.slice(), demands: x.demands, reports: x.reports };
+  }
   if (x.kind === "discover") {
     return {
       kind: "discover", seeds: x.seeds, roles: x.roles, S: x.S.slice(), names: x.names.slice(), reached: x.reached, value: x.value,
@@ -242,23 +274,26 @@ export function sharedStep(run: SharedRun, step: number): SharedStepFields {
 }
 
 /**
- * The entry at one (step, kind, demand), by direct access. A kind that is not one of the four
+ * The entry at one (step, kind, demand), by direct access. An unknown kind
  * throws TypeError; a step, a kind the step lacks or a demand outside it throws RangeError.
  */
 export function sharedEntry(run: SharedRun, step: number, kind: SharedKind, demand: number): number {
   const s = open(run);
-  if (typeof kind !== "string" || !KINDS.includes(kind)) throw new TypeError("the kind is read, incoming, endpoint, source or discovery");
+  if (typeof kind !== "string" || !KINDS.includes(kind)) throw new TypeError("the kind is read, incoming, endpoint, source, discovery or probe");
   const x = s.steps[position(step, s.steps.length, "a step")]!;
   let entries: Uint32Array;
   if (x.kind === "read") {
     if (kind !== "read") throw new RangeError("a read step has only read demands");
     entries = x.entries;
+  } else if (x.kind === "probe") {
+    if (kind !== "probe") throw new RangeError("a probe step has only probe demands");
+    strict(step, s.steps.length, "a step");
+    return x.entries[strict(demand, x.entries.length, "a demand")]!;
   } else if (x.kind === "discover") {
     if (kind !== "discovery") throw new RangeError("a discovery step has only discovery demands");
     entries = x.discovery;
   } else {
-    if (kind === "discovery") throw new RangeError("a correction has incoming, endpoint and source demands");
-    if (kind === "read") throw new RangeError("a correction has incoming, endpoint and source demands");
+    if (kind === "discovery" || kind === "read" || kind === "probe") throw new RangeError("a correction has incoming, endpoint and source demands");
     entries = x[kind];
   }
   return entries[position(demand, entries.length, "a demand")]!;
@@ -267,11 +302,12 @@ export function sharedEntry(run: SharedRun, step: number, kind: SharedKind, dema
 /** The local demand count of one (step, kind), zero for a kind the step lacks. */
 export function sharedDemands(run: SharedRun, step: number, kind: SharedKind): number {
   const s = open(run);
-  if (typeof kind !== "string" || !KINDS.includes(kind)) throw new TypeError("the kind is read, incoming, endpoint, source or discovery");
+  if (typeof kind !== "string" || !KINDS.includes(kind)) throw new TypeError("the kind is read, incoming, endpoint, source, discovery or probe");
   const x = s.steps[position(step, s.steps.length, "a step")]!;
   if (x.kind === "read") return kind === "read" ? x.entries.length : 0;
+  if (x.kind === "probe") return kind === "probe" ? x.entries.length : 0;
   if (x.kind === "discover") return kind === "discovery" ? x.discovery.length : 0;
-  return kind === "read" || kind === "discovery" ? 0 : x[kind].length;
+  return kind === "read" || kind === "discovery" || kind === "probe" ? 0 : x[kind].length;
 }
 
 /** One entry's column, name, question and checked results. A bad entry throws RangeError. */

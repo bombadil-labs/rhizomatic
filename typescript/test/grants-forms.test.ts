@@ -233,9 +233,11 @@ describe("stop order: syntax first, then typing; a Bytes selection checks (3.58)
     const idleCorrelateFault = decl.ins("spare", correctOf(permitRule({ test0: ar(tx("correlate"), opd("missing"), TRUE, TRUE, TRUE) })));
     const idleSelected = decl.ins("spare", correctOf(permitRule({ test0: SELECTED })));
     const idleMedia = decl.ins("spare", correctOf(permitRule({ test0: MEDIA })));
-    // A pending instruction still stops locally (docs/alg2/3-58-bytes.md, item 4). Slice 3.59 checks
+    // A pending instruction stopped locally (docs/alg2/3-58-bytes.md, item 4). Slice 3.59 checks
     // union, so the pending walk stopped; slice 3.61 (docs/alg2/3-61-reach.md) checks walk, so the
-    // pending probe stops now; an idle union is checked like any other instruction.
+    // pending probe stopped; slice 3.64 (docs/alg2/3-64-ready.md) checks probe, so this malformed idle
+    // probe is a fault at its own position and no instruction form stops any more. An idle union is
+    // checked like any other instruction.
     const idleStop = decl.ins("pending", ar(tx("probe"), opd("grants"), opd("grants")));
     assert.equal(both(permit({ after: [decl.ins("pending", ar(tx("union"), opd("grants"), opd("grants")))] })), "ok");
     assert.equal(both(permit({ after: [decl.ins("pending", ar(tx("union"), opd("grants"), opd("missing")))] })), at(2));
@@ -243,10 +245,12 @@ describe("stop order: syntax first, then typing; a Bytes selection checks (3.58)
     assert.equal(both(permit({ after: [idleCorrelateFault] })), at(2));
     assert.equal(both(permit({ after: [idleSelected] })), "ok");
     assert.equal(both(permit({ after: [idleMedia] })), at(2));
-    stops(permit({ after: [idleStop] }));
-    // An earlier fault wins over a later idle stop; an earlier idle stop wins over a later fault.
+    assert.equal(both(permit({ after: [idleStop] })), at(2));
+    // An earlier fault wins over the later idle probe's fault; the earlier idle probe's fault (at 1,
+    // after headers) wins over the correction's later fault.
     assert.equal(both(permit({ test0: GRANT_EXISTS({ A: opd("missing") }), after: [idleStop] })), at(1));
-    stops(permit({ before: [idleStop], test0: GRANT_EXISTS({ A: opd("missing") }) }));
+    assert.equal(both(permit({ before: [idleStop], test0: GRANT_EXISTS({ A: opd("missing") }) })), at(1));
+    assert.equal(both(permit({ before: [idleStop] })), at(1));
   });
   test("an operand fault comes before E: a bad A with a Bytes selection in E is invalid; with a good A the keys decide", () => {
     assert.equal(both(withRule(GRANT_EXISTS({ A: opd("missing"), E: MEDIA }))), at(1));

@@ -40,7 +40,8 @@ import { requireInputsKey } from "./inputs.ts";
 import { ProgramWork } from "./program-work.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "./sequence.ts";
 import { beginSequence } from "./session.ts";
-import { beginProgramShared, type DiscoveryState } from "./shared.ts";
+import { beginProgramShared, type DiscoveryState, type ProbeState } from "./shared.ts";
+import { reportsValue } from "../probe.ts";
 import { demandsPerRef } from "./discover.ts";
 import {
   checkedLevel, sealRefusal, sealSuccess, type Observation, type ObservationLevel,
@@ -191,7 +192,7 @@ type Link =
   | { readonly kind: "instruction"; readonly instruction: number; readonly label: string; readonly port: number };
 
 export type Operation =
-  | "read" | "values" | "where" | "project" | "match" | "expand" | "join" | "attach" | "union" | "walk" | "summarize" | "call" | "correct"
+  | "read" | "probe" | "values" | "where" | "project" | "match" | "expand" | "join" | "attach" | "union" | "walk" | "summarize" | "call" | "correct"
   | "discover";
 
 /** One expression of an instruction: its array path from the operation item and its octets in the program. */
@@ -397,6 +398,8 @@ interface InstructionRun {
   readonly correction: Correction | null;
   /** A discovery's sealed step of the shared run (docs/alg2/3-62-echoes.md). */
   readonly discovery: DiscoveryState | null;
+  /** A probe's sealed step of the shared run (docs/alg2/3-64-ready.md); absent on every other instruction. */
+  readonly probe?: ProbeState;
   readonly step: number | null;
   readonly operation: OperationRun | null;
   readonly values: ValuesRun | null;
@@ -578,8 +581,8 @@ const at = (section: Section, ordinal: number): Site => Object.freeze([Object.fr
 const prefixed = (section: Section, ordinal: number, site: Site): Site =>
   Object.freeze([Object.freeze([section, ordinal] as const), ...site]);
 
-/** Known operation tags of 11 §3 that this slice stops on locally. */
-const DEFERRED = new Set(["probe"]);
+/** Known operation tags of 11 §3 that this slice stops on locally: none since docs/alg2/3-64-ready.md. */
+const DEFERRED = new Set<string>();
 
 /** The three results of correct, in port order, and their exact types (08 §6). */
 const CORRECT_LABELS: readonly string[] = Object.freeze(["survivors", "causes", "decisions"]);
@@ -602,6 +605,17 @@ const CORRECT_TYPES: readonly ValueType[] = Object.freeze([
   { kind: "set", of: { kind: "record", fields: [["disputes", { kind: "set", of: REF_T }], ["suppressors", { kind: "set", of: REF_T }], ["target", REF_T]] } },
   { kind: "set", of: { kind: "record", fields: [["disposition", { kind: "text" }], ["effective", { kind: "bool" }], ["source", REF_T], ["target", REF_T]] } },
 ]);
+
+/**
+ * The rows of a probe (04 §4, docs/alg2/3-22-probe.md): one record per demand with exactly the fields
+ * component, disposition, key and qualification, the key at the exact key schema R of the index
+ * response Set({key R, value V}).
+ */
+function reportsType(response: ValueType): ValueType {
+  if (response.kind !== "set" || response.of.kind !== "record" || response.of.fields[0]![0] !== "key") throw new Error("an index response type");
+  const text: ValueType = { kind: "text" };
+  return { kind: "set", of: { kind: "record", fields: [["component", text], ["disposition", text], ["key", response.of.fields[0]![1]], ["qualification", text]] } };
+}
 
 const isName = (x: unknown): x is string => typeof x === "string" && x !== "";
 const isPin = (x: unknown): x is Uint8Array => x instanceof Uint8Array && x.length === 32;
@@ -900,12 +914,13 @@ function checkTree(
     if (!Array.isArray(op) || op.length === 0 || typeof op[0] !== "string") throw new Fault(site);
     const tag = op[0];
     let instruction: Instruction;
-    if (tag === "read" || tag === "correct" || tag === "discover") {
-      // Reads, discoveries and corrections count together (docs/alg2/3-46-handoff.md, "Work", and
-      // docs/alg2/3-62-echoes.md, "Work and limits").
+    if (tag === "read" || tag === "probe" || tag === "correct" || tag === "discover") {
+      // Reads, probes, discoveries and corrections count together (docs/alg2/3-46-handoff.md, "Work",
+      // docs/alg2/3-62-echoes.md, "Work and limits", and docs/alg2/3-64-ready.md, "Work").
       reads += 1;
       if (reads > limits.reads) throw new ExecutionLimit(`a program exceeds ${limits.reads} reads, discoveries and corrections`);
-      instruction = tag === "read" ? checkRead(op, name, site) : tag === "correct" ? checkCorrect(op, name, site) : checkDiscover(op, name, site);
+      instruction = tag === "read" || tag === "probe" ? checkRead(op, tag, name, site)
+        : tag === "correct" ? checkCorrect(op, name, site) : checkDiscover(op, name, site);
     } else if (tag === "values") {
       instruction = checkValuesItem(op, name, site);
     } else if (
@@ -1012,7 +1027,12 @@ function checkTree(
     }) satisfies Instruction;
   }
 
-  function checkRead(op: unknown[], name: string, site: Site): Instruction {
+  /**
+   * ["read", S, index, K] and ["probe", S, index, K] (docs/alg2/3-64-ready.md, item 1): the same
+   * checks in the same order, idle or not. A probe's one port is the report Set of 04 §4 (3.22):
+   * Set({component Text, disposition Text, key R, qualification Text}) for the exact key schema R.
+   */
+  function checkRead(op: unknown[], tag: "read" | "probe", name: string, site: Site): Instruction {
     if (op.length !== 4) throw new Fault(site);
     const [, source, index, keys] = op;
     const ordinal = typeof source === "string" ? slotIndex.get(source) : undefined;
@@ -1027,9 +1047,10 @@ function checkTree(
     if (keyType === null) throw new Error("a relation operand has a Set type");
     const result = keySetResponseType(index, keyType, vm);
     if (result === null) throw new Fault(site);
+    const rows = tag === "read" ? result : reportsType(result);
     return Object.freeze({
-      ...base(name, "read"), index, slot: ordinal, operands: Object.freeze([link]), parameters: Object.freeze([]),
-      result: ProgramType.ofValue(emptyOf(result)), expressions: Object.freeze([]), checked: 0,
+      ...base(name, tag), index, slot: ordinal, operands: Object.freeze([link]), parameters: Object.freeze([]),
+      result: ProgramType.ofValue(emptyOf(rows)), expressions: Object.freeze([]), checked: 0,
     }) satisfies Instruction;
   }
 
@@ -1753,7 +1774,11 @@ export type Decision =
   }
   | { readonly kind: "argument"; readonly path: readonly number[]; readonly ordinal: number }
   | {
-    readonly kind: "key"; readonly path: readonly number[]; readonly ordinal: number;
+    /**
+     * A strict read ("key") or a probe ("probe", docs/alg2/3-64-ready.md): the same fields in the same
+     * order, its effective local slot and ordered columns.
+     */
+    readonly kind: "key" | "probe"; readonly path: readonly number[]; readonly ordinal: number;
     readonly slot: number; readonly columns: readonly number[];
   }
   | {
@@ -2775,9 +2800,12 @@ function execute(
       for (let k = 0; k < st.instructions.length; k += 1) {
         ProgramWork.bindingVisit(pm);
         const ins = st.instructions[k]!;
-        if (ins.operation === "read") {
+        if (ins.operation === "read" || ins.operation === "probe") {
+          // docs/alg2/3-64-ready.md, item 2: a probe asks the same fields as a strict read, its kind
+          // "probe" in place of "key", even idle or on empty keys.
           const local = ins.slot!;
-          if (!ask(Object.freeze({ kind: "key", path, ordinal: k, slot: local, columns: rec.slots[local]!.columns }))) return at("instructions", k);
+          const kind = ins.operation === "read" ? "key" as const : "probe" as const;
+          if (!ask(Object.freeze({ kind, path, ordinal: k, slot: local, columns: rec.slots[local]!.columns }))) return at("instructions", k);
         } else if (ins.correct !== null) {
           const c = ins.correct;
           const binding = (j: number) => Object.freeze({ slot: j, columns: rec.slots[j]!.columns });
@@ -2897,6 +2925,7 @@ function execute(
   let known = 0;
   let corrections = 0;
   let discoveries = 0;
+  let probes = 0;
   const demandedSlots = new Set<readonly number[]>();
   const originOf = (p: Prepared, link: Link): number => (link.kind === "parameter" ? p.origins[link.parameter]! : -1);
   for (const p of prepared) {
@@ -2937,11 +2966,14 @@ function execute(
         if (kk >= 0 && r >= 0) known += setSize(rootArgs[kk]!) * demandsPerRef(ins.discover!.mode, setSize(rootArgs[r]!), S.length);
         continue;
       }
-      if (ins.operation !== "read") continue;
+      if (ins.operation !== "read" && ins.operation !== "probe") continue;
       demandedReads += 1;
       const slot = p.slots[ins.slot!]!.columns;
       widths += slot.length;
-      demandedSlots.add(slot);
+      // docs/alg2/3-64-ready.md, item 3: only a column of a demanded strict operation needs the answer
+      // route, even for zero keys; a probe-only column is never asked for it.
+      if (ins.operation === "read") demandedSlots.add(slot);
+      else probes += 1;
       const link = ins.operands[0]!;
       if (link.kind === "parameter" && p.origins[link.parameter]! >= 0) known += setSize(rootArgs[p.origins[link.parameter]!]!) * slot.length;
     }
@@ -2964,12 +2996,14 @@ function execute(
   // Run-wide totals, local to this run even on a shared meter.
   let rows = 0;
   const evaluator = programEvaluator(ProgramWork.expressionMeter(meter), limits.occurrences, limits.resultNodes);
-  // Reads alone use the 3.40 session and Sequence. A correction or discovery selects the
-  // 3.45 stepper and seals one shared run. Both share the stepper, preflight and counts.
-  const session = corrections === 0 && discoveries === 0
+  // Reads alone use the 3.40 session and Sequence. A correction, discovery or probe
+  // (docs/alg2/3-64-ready.md) selects the 3.45 stepper and seals one shared run. Both share the
+  // stepper, preflight and counts.
+  const ordinary = corrections === 0 && discoveries === 0 && probes === 0;
+  const session = ordinary
     ? beginSequence(programKey, at0, tableColumns, demandedReads, widths, answering, known, dm, label, sequenceLimits, checkedColumns)
     : null;
-  const mixed = corrections === 0 && discoveries === 0
+  const mixed = ordinary
     ? null
     : beginProgramShared(programKey, at0, tableColumns, demandedReads, widths, answering, known, dm, label, sequenceLimits, checkedColumns,
       evaluator.rules(ruleLimits));
@@ -3048,6 +3082,27 @@ function execute(
         runs[k] = Object.freeze({
           value: strictValue(read), read, correction: null, discovery: null, step: t, operation: null, values: null, summary: null,
           child: -1, arguments: null, ports: null, executed: 0,
+        });
+        continue;
+      }
+      if (ins.operation === "probe") {
+        // docs/alg2/3-64-ready.md, items 3–5: the key operand's rows, one step of the shared run over
+        // this instance's effective slot, then the 3.22 report relation. Never an answer route.
+        const link = ins.operands[0]!;
+        const keys = valueOf(link);
+        chargeRows(setSize(keys));
+        ProgramWork.steps(meter, 1);
+        const forwarded = link.kind === "parameter" && p.origins[link.parameter]! >= 0;
+        const slot = p.slots[ins.slot!]!.columns;
+        const stepped = mixed!.probe(ins.index!, keys, forwarded, slot);
+        if (!stepped.ok) return { reason: stepped.reason, site: at("instructions", k) };
+        const t = steps.length;
+        steps.push(Object.freeze([id, k] as const));
+        stepKeys.push(setSize(keys));
+        ProgramWork.execute(meter);
+        runs[k] = Object.freeze({
+          value: reportsValue(stepped.value.reports), read: null, correction: null, discovery: null, probe: stepped.value, step: t, operation: null,
+          values: null, summary: null, child: -1, arguments: null, ports: null, executed: 0,
         });
         continue;
       }
@@ -3229,7 +3284,7 @@ function execute(
   if (shared !== null) {
     uses = 0;
     for (let t = 0; t < steps.length; t += 1) {
-      for (const kind of ["read", "incoming", "endpoint", "source", "discovery"] as const) uses += sharedDemands(shared, t, kind);
+      for (const kind of ["read", "incoming", "endpoint", "source", "discovery", "probe"] as const) uses += sharedDemands(shared, t, kind);
     }
     ProgramWork.entryLinks(meter, sharedEntries(shared) + uses);
   } else {
@@ -3812,7 +3867,7 @@ export function runCorrelateOperand(
  */
 export function runSequence(run: Run): Sequence {
   const r = openRun(run);
-  if (r.sequence === null) throw new TypeError("a run with a correction or discovery has a shared run: use runShared");
+  if (r.sequence === null) throw new TypeError("a run with a correction, discovery or probe has a shared run: use runShared");
   return r.sequence;
 }
 
@@ -3824,16 +3879,42 @@ export function runSequence(run: Run): Sequence {
  */
 export function runShared(run: Run): SharedRun {
   const r = openRun(run);
-  if (r.shared === null) throw new TypeError("a run without a correction or discovery has a Sequence: use runSequence");
+  if (r.shared === null) throw new TypeError("a run without a correction, discovery or probe has a Sequence: use runSequence");
   return r.shared;
 }
 
-/** The kind of a zero-based step: a strict read, a correction or a discovery (docs/alg2/3-62-echoes.md). */
-export function runStepKind(run: Run, step: number): "read" | "correct" | "discover" {
+/**
+ * The kind of a zero-based step: a strict read, a correction, a discovery (docs/alg2/3-62-echoes.md)
+ * or a probe (docs/alg2/3-64-ready.md).
+ */
+export function runStepKind(run: Run, step: number): "read" | "correct" | "discover" | "probe" {
   const r = openRun(run);
   const [instance, instruction] = r.steps[position(step, r.steps.length, "a step")]!;
   const op = r.instances[instance]!.state.instructions[instruction]!.operation;
-  return op === "correct" || op === "discover" ? op : "read";
+  return op === "correct" || op === "discover" || op === "probe" ? op : "read";
+}
+
+/**
+ * An executed probe (docs/alg2/3-64-ready.md) at a zero-based step: its index, keys, effective slot
+ * (local ordinal and global columns), component names, local Demands of probe entries, the 3.22
+ * report relation and the entry of each local demand (direct lookups through ../shared.ts). Any
+ * other step throws TypeError; a bad step RangeError.
+ */
+export function runProbe(run: Run, step: number): {
+  readonly index: IndexName; readonly keys: Value; readonly slot: number; readonly columns: number[]; readonly names: string[];
+  readonly demands: import("../demands.ts").Demands; readonly reports: import("../probe.ts").ProbeReports; readonly entries: number[];
+} {
+  const r = openRun(run);
+  if (Object.is(step, -0)) throw new RangeError("a probe step cannot be negative zero");
+  const [instance, instruction] = r.steps[position(step, r.steps.length, "a step")]!;
+  const inst = r.instances[instance]!;
+  const ins = inst.state.instructions[instruction]!;
+  if (ins.operation !== "probe") throw new TypeError("the step is not a probe");
+  const x = inst.instructions[instruction]!.probe!;
+  return {
+    index: x.index, keys: x.keys, slot: ins.slot!, columns: x.slot.slice(), names: x.names.slice(), demands: x.demands, reports: x.reports,
+    entries: Array.from(x.entries),
+  };
 }
 
 /** The local slot ordinals of a correction step: S, H and P. A read step throws TypeError (use runStepSlot). */
@@ -3855,14 +3936,14 @@ export interface DemandSlotFields {
 
 /**
  * One local demand of a step by kind (docs/alg2/3-46-handoff.md): a read's demand i × c + j, a
- * correction's incoming demand ((visit × r) + role) × |S| + j in S, its endpoint demand of a body read
- * in H or a proof read in P, or its source demand in S. A direct lookup; no search. A kind other than
- * the four throws TypeError; a kind the step lacks or a bad position throws RangeError.
+ * probe's demand in the same order, a discovery's demand or a correction's incoming, endpoint
+ * or source demand. An unknown kind throws TypeError. A kind the step lacks or a bad position
+ * throws RangeError.
  */
 export function runDemandSlot(run: Run, step: number, kind: SharedKind, demand: number): DemandSlotFields {
   const r = openRun(run);
-  if (typeof kind !== "string" || !(["read", "incoming", "endpoint", "source", "discovery"] as const).includes(kind)) {
-    throw new TypeError("the kind is read, incoming, endpoint, source or discovery");
+  if (typeof kind !== "string" || !(["read", "incoming", "endpoint", "source", "discovery", "probe"] as const).includes(kind)) {
+    throw new TypeError("the kind is read, incoming, endpoint, source, discovery or probe");
   }
   const [instance, instruction] = r.steps[position(step, r.steps.length, "a step")]!;
   const inst = r.instances[instance]!;
@@ -3878,6 +3959,14 @@ export function runDemandSlot(run: Run, step: number, kind: SharedKind, demand: 
     return fields(ins.discover.S, position(demand, x.discovery.length, "a demand") % x.S.length);
   }
   if (kind === "discovery") throw new RangeError("only a discovery step has discovery demands");
+  if (ins.operation === "probe") {
+    // docs/alg2/3-64-ready.md: probe demand i × c + j sits at position j of its slot.
+    if (kind !== "probe") throw new RangeError("a probe step has only probe demands");
+    if (Object.is(step, -0) || Object.is(demand, -0)) throw new RangeError("a probe position cannot be negative zero");
+    const width = inst.slots[ins.slot!]!.columns.length;
+    return fields(ins.slot!, position(demand, r.stepKeys[step]! * width, "a demand") % width);
+  }
+  if (kind === "probe") throw new RangeError("only a probe step has probe demands");
   if (ins.correct === null) {
     if (kind !== "read") throw new RangeError("a read step has only read demands");
     const width = inst.slots[ins.slot!]!.columns.length;
@@ -4177,7 +4266,8 @@ function copyDecision(d: Decision): Decision {
     }
     case "slot": return { kind: d.kind, path: d.path.slice(), ordinal: d.ordinal, columns: d.columns.slice(), parents: d.parents === null ? null : d.parents.slice() };
     case "argument": return { kind: d.kind, path: d.path.slice(), ordinal: d.ordinal };
-    case "key": return { kind: d.kind, path: d.path.slice(), ordinal: d.ordinal, slot: d.slot, columns: d.columns.slice() };
+    case "key":
+    case "probe": return { kind: d.kind, path: d.path.slice(), ordinal: d.ordinal, slot: d.slot, columns: d.columns.slice() };
     case "correction": return { kind: d.kind, path: d.path.slice(), ordinal: d.ordinal, slots: d.slots.map((b) => ({ slot: b.slot, columns: b.columns.slice() })) };
     case "discovery": return { kind: d.kind, path: d.path.slice(), ordinal: d.ordinal, slot: d.slot, columns: d.columns.slice() };
     case "parts": return { kind: d.kind, path: d.path.slice(), ordinal: d.ordinal, slot: d.slot, columns: d.columns.slice() };

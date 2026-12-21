@@ -56,10 +56,10 @@ describe("§1 P at Basis: both input rows recovered, the direct item and the ite
 // §2 R: a strict read with J established silent beside K's complete receipt
 
 describe("§2 S: one strict covered miss with an established silence", () => {
-  test("R and U by hand: the published pins; a program probe still stops locally with Unimplemented", () => {
+  test("R and U by hand: the published pins; a program probe checks (docs/alg2/3-64-ready.md supersedes the stop)", () => {
     assert.deepEqual([unhex(R_PROGRAM).length, sha(R_PROGRAM)], [134, R_PIN]);
     assert.deepEqual([unhex(U_PROGRAM).length, sha(U_PROGRAM)], [135, U_PIN]);
-    assert.throws(() => checkProgram(unhex(U_PROGRAM)), Unimplemented);
+    assert.equal(checkProgram(unhex(U_PROGRAM)).ok, true);
   });
   test("S: 376 octets, the published block; the whole typed miss travels with J silent and K speaking at qualification 2", () => {
     const o = rInputs();

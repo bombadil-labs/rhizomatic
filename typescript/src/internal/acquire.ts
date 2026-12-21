@@ -12,6 +12,7 @@ import { snapshotRoster, type Lookup, type RosterEntry } from "./coverage.ts";
 import { DemandsWork, type Snap } from "./demands.ts";
 import { ResponseWork, snapshotResponse, type Supplied } from "./response.ts";
 import { LIMITS, type Totals } from "./totals.ts";
+import { requireCallsKey } from "./calls.ts";
 
 /** The local ceilings of one acquisition, inclusive. A private execution policy, not a wire rule. */
 export const MAX_COLUMNS = LIMITS.demands;
@@ -46,6 +47,23 @@ export interface Route {
   readonly pins: (q: Request) => unknown;
   readonly lookup: Lookup;
   readonly answer: ((q: Request) => unknown) | null;
+  /**
+   * The private check of the 4.20 evidence supply (docs/alg2/3-64-ready.md, "Three response forms",
+   * third item): called with each first strict q of a group, after its pins and before the group's
+   * first answer. Null on every other route: no caller column can supply one.
+   */
+  readonly gate?: ((q: Request) => void) | null;
+}
+
+/**
+ * The gates of 4.20 supply objects, by object identity. Only ./reproduce.ts registers one, for each
+ * frozen route object it creates; readRoutes looks the object up without reading any property of a
+ * host column, so a caller's proxy observes nothing new.
+ */
+const gates = new WeakMap<object, (q: Request) => void>();
+export function registerGate(key: unknown, object: object, gate: (q: Request) => void): void {
+  requireCallsKey(key);
+  gates.set(object, gate);
 }
 
 const isWellFormed = String.prototype.isWellFormed;
@@ -93,7 +111,7 @@ export function readRoutes(object: object, answers: boolean): Route {
   const pins = fn(column.pins, "pin function");
   const lookup = fn(column.lookup, "lookup") as unknown as Lookup;
   const answer = answers ? fn(column.answer, "answer function") : null;
-  return Object.freeze({ pins, lookup, answer });
+  return Object.freeze({ pins, lookup, answer, gate: gates.get(object) ?? null });
 }
 
 /** Equality on a sorted copy. The original order determines the routes. */

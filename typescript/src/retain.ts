@@ -54,7 +54,8 @@
 // replayRecordReplay give the shared sealed handles of the four items and the links; each item's
 // own functions give its exact bytes and digest. replayRecordEntry(record, p) gives, for evaluation
 // request position p, the run entry and the original strict DemandEntry with its q, coverage and
-// response; inspectCoverage, inspectResponse and rowEvidence of ./demands.ts recover every pinned
+// response (for an entry used only by probes, docs/alg2/3-64-ready.md, the probe DemandEntry with its
+// q and coverage, and the evaluation's strict flag false); inspectCoverage, inspectResponse and rowEvidence of ./demands.ts recover every pinned
 // observation and receipt body with this entry's own accepted proofs, or the observation of
 // silence, the standalone response, even an empty one, and each row's supporting body, position or
 // proof. The component and every logical use follow through the Basis links and the run.

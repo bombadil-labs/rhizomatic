@@ -7,7 +7,7 @@
 // The assembly takes what the run already established, selected by the driver after the Basis:
 // the genuine root binding and its digest, the table columns with their checked prefixes, the root
 // slots and every changed binding of the root, the caller's context Value, the Basis entries in
-// table order with their strict DemandEntry, the Basis and its links. It bounds and sizes the
+// table order with their strict (or probe-only, docs/alg2/3-64-ready.md) DemandEntry, the Basis and its links. It bounds and sizes the
 // evaluation before allocating it, writes it once and hands it to the default 4.16 reader, which
 // checks, hashes and seals it; then the same for the Replay item. Nothing is asked of a route, a
 // decision or a callback, and no signature, row, coverage or consistency check is repeated.
@@ -146,7 +146,7 @@ interface RecordState {
   readonly links: BasisLinks;
   readonly evaluation: ReplayItem;
   readonly replay: ReplayItem;
-  /** By evaluation request position: the run entry and its strict DemandEntry. */
+  /** By evaluation request position: the run entry and its strict DemandEntry, or the probe one of an entry used only by probes (docs/alg2/3-64-ready.md). */
   readonly entries: readonly { readonly entry: number; readonly demand: DemandEntry }[];
   /** The first global issuer of each request position, n + 1 values. */
   readonly issuerStart: Int32Array;
@@ -210,8 +210,9 @@ export function replayRecordReplay(x: ReplayRecord): ReplayItem { return recordO
 
 /**
  * The original strict use behind evaluation request position p: the run entry, numbered by first use,
- * and a fresh DemandEntry record of its shared sealed request, coverage and response handles. One
- * position examined.
+ * and a fresh DemandEntry record of its shared sealed request, coverage and response handles; for an
+ * entry used only by probes (docs/alg2/3-64-ready.md), its probe record of request and coverage.
+ * One position examined.
  */
 export function replayRecordEntry(x: ReplayRecord, p: number, meter: RetainWork = new RetainWork()): { readonly entry: number; readonly demand: DemandEntry } {
   const c = countsOf(meter);
@@ -220,7 +221,8 @@ export function replayRecordEntry(x: ReplayRecord, p: number, meter: RetainWork 
   c.lookups++;
   c.positions++;
   const d = e.demand;
-  if (d.mode !== "strict") throw new Error("every retained use is strict");
+  // An entry used only by probes keeps its probe DemandEntry (docs/alg2/3-64-ready.md).
+  if (d.mode !== "strict") return { entry: e.entry, demand: { mode: d.mode, request: d.request, coverage: d.coverage } };
   return { entry: e.entry, demand: { mode: d.mode, request: d.request, coverage: d.coverage, response: d.response } };
 }
 
@@ -435,7 +437,7 @@ export function assembleReplay(key: unknown, parts: ReplayParts, limits: RetainL
   for (let p = 0; p < n; p += 1) {
     const e = parts.order[p]!.entry;
     const { demand } = parts.entry(e);
-    if (demand.mode !== "strict") throw new Error("every reached request of a program run is strict");
+    // docs/alg2/3-64-ready.md: the strict flag is true exactly when some use of the entry is strict.
     c.entries++;
     const list = coverageAuthorities(key, demand.coverage);
     if (list.length > limits.authorities) throw new ExecutionLimit(`an evaluation request exceeds ${limits.authorities} authorities`);
@@ -530,7 +532,7 @@ export function assembleReplay(key: unknown, parts: ReplayParts, limits: RetainL
     w.head(3, q.index.length);
     append(q.index);
     append({ pair: q.key, aggregate: 1 });
-    w.simple(0xf5);
+    w.simple(entries[p]!.demand.mode === "strict" ? 0xf5 : 0xf4);
     const list = authorities[p]!;
     w.head(4, list.length);
     for (const a of list) w.head(4, 3).stableBstr(a.issuer).stableBstr(a.observer).stableBstr(a.observation);

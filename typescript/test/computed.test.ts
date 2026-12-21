@@ -827,11 +827,16 @@ describe("values in a program", () => {
     assert.equal(check(withValues(binder("other"), later, outB)), "ok");
     // A later deferred form cannot hide an earlier fault; a deferred form first stops. Slice 3.59
     // checks union, so the pending walk was the stop; slice 3.61 (docs/alg2/3-61-reach.md) checks walk,
-    // so a pending probe is the stop now; a union first lets the later fault decide.
+    // so a pending probe was the stop; slice 3.64 (docs/alg2/3-64-ready.md) checks probe, so no
+    // instruction stops now: the malformed probe first is a fault at its own position, and only a
+    // batch slot, declared before every instruction, still stops first. A union first lets the later
+    // fault decide.
     const walk = ar(tx("probe"), opd("q"), opd("q"));
     const union = ar(tx("union"), opd("q"), opd("q"));
     assert.equal(check(withValues(valuesOf(REF_ROW, [X.row]), [decl.ins("u", walk)])), `invalid-program ${site("instructions", 0)}`);
-    assert.throws(() => checkProgram(unhex(program({ params: [decl.param("q", "relation", I_T)], instructions: [decl.ins("u", walk), decl.ins("v", valuesOf(REF_ROW, [X.row]))], outputs: [decl.out("o", I_T, opd("q"))] }))), Unimplemented);
+    assert.equal(refusal(checkProgram(unhex(program({ params: [decl.param("q", "relation", I_T)], instructions: [decl.ins("u", walk), decl.ins("v", valuesOf(REF_ROW, [X.row]))], outputs: [decl.out("o", I_T, opd("q"))] })))),
+      `invalid-program ${site("instructions", 0)}`);
+    assert.throws(() => checkProgram(unhex(program({ params: [decl.param("q", "relation", I_T)], slots: [decl.slot("b", "batch")], instructions: [decl.ins("v", valuesOf(REF_ROW, [X.row]))], outputs: [decl.out("o", I_T, opd("q"))] }))), Unimplemented);
     assert.equal(check(withValues(valuesOf(REF_ROW, [X.row]), [decl.ins("u", union)])), `invalid-program ${site("instructions", 0)}`);
     assert.equal(refusal(checkProgram(unhex(program({ params: [decl.param("q", "relation", I_T)], instructions: [decl.ins("u", union), decl.ins("v", valuesOf(REF_ROW, [X.row]))], outputs: [decl.out("o", I_T, opd("q"))] })))),
       `invalid-program ${site("instructions", 1)}`);

@@ -40,7 +40,9 @@
 // truth of a narrowing follows from its fields.
 //
 // Rows. Each entry's name is one of these components and its response carries rows, even for a
-// miss. Each row's attached key equals the entry's whole key, then its value matches that key under
+// miss. When any demanded instance marks a probe (docs/alg2/3-64-ready.md), a response may instead
+// be the digest or null; the calculation then decides each entry's form against its uses, and
+// every supplied pair is still checked here, even an unused one. Each row's attached key equals the entry's whole key, then its value matches that key under
 // the index: body, pointers and proof by the Header's, containing assertion's or Proof's Ref;
 // incoming by the exact Target (variant included) and each role and context the key supplies, an
 // omitted field allowing any value and None only None; location by an External target with exact

@@ -105,7 +105,8 @@ describe("§26: which expressions are valid?", () => {
     // Bytes selection that kept these stops checks, so a sum of its Text is an ordinary type fault
     // and the order controls compare faults with a pending instruction, which still stops. Superseded
     // by slice 3.59 (docs/alg2/3-59-union.md): union checks now, so the pending walk stopped instead;
-    // by slice 3.61 (docs/alg2/3-61-reach.md) walk checks too, so the pending probe stops.
+    // by slice 3.61 (docs/alg2/3-61-reach.md) walk checks too, so the pending probe stopped; by slice
+    // 3.64 (docs/alg2/3-64-ready.md) probe checks, so no instruction form stops.
     assert.equal(check(tally({ byMapping: BY_MAPPING(REDUCERS3(SUM(ar(tx("prefix"), fld("value"), fld("value"))))) })), AT(1));
     assert.equal(check(tally({ byMapping: BY_MAPPING(REDUCERS3(SUM(ar(tx("occurrence"), fld("value"), fld("value"))))) })), AT(1));
     const media = ar(tx("field"), ar(tx("literal"), ar("03", ar(tx("text/plain"), bs("")))), tx("media"));
@@ -118,7 +119,8 @@ describe("§26: which expressions are valid?", () => {
     // Declaration order across instructions: an earlier fault before a later pending instruction, and
     // an earlier pending instruction before a later fault.
     assert.equal(check(tally({ byMapping: BY_MAPPING(REDUCERS3(SUM(media))), after: [pending] })), AT(1));
-    assert.throws(() => checkProgram(unhex(tally({ before: [pending], byMapping: BY_MAPPING(REDUCERS3(SUM(media))) }))), Unimplemented);
+    // Slice 3.64 (docs/alg2/3-64-ready.md) checks probe: the former pending probe is a fault at its own position.
+    assert.equal(check(tally({ before: [pending], byMapping: BY_MAPPING(REDUCERS3(SUM(media))) })), AT(0));
     // The former stop checks: an earlier union no longer hides the later fault.
     assert.equal(check(tally({ before: [unioned], byMapping: BY_MAPPING(REDUCERS3(SUM(media))) })), AT(2));
     assert.equal(check(tally({ bySource: BY_SOURCE(REDUCERS3(SUM(media))) })), AT(2));
