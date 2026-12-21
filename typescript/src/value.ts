@@ -22,7 +22,7 @@ import { LIMITS as DEMAND_LIMITS } from "./internal/totals.ts";
 import { ExecutionLimit, framed, itemEnd, Unimplemented, Work } from "./restricted.ts";
 import {
   MAX_NODES, MAX_TYPE_LEVELS, MAX_ITEM_OCTETS, MAX_RESULT_FIELDS,
-  MAX_ARITHMETIC_UNITS, MAX_OPERATION_STEPS, MAX_OPERATION_COMPONENTS, RULE_LIMITS, LOWERED_WALK,
+  MAX_ARITHMETIC_UNITS, MAX_OPERATION_STEPS, MAX_OPERATION_COMPONENTS, RULE_LIMITS,
 } from "./internal/limits.ts";
 import { requireCalculationKey } from "./internal/calculation.ts";
 import { isProgramArgumentKey } from "./internal/program.ts";
@@ -5769,34 +5769,12 @@ export function runOperation(
   return runProgramOperation(operation, bindings, meter, undefined);
 }
 
-/**
- * runOperation for a walk with a lowered component allowance (docs/alg2/3-61-reach.md, "Work and
- * limits": a private cap that lets a test cross the allowance during indexing on a small input).
- * Only the holder of the private key in ./internal/limits.ts may call it; the allowance can only be
- * lowered. Everything else is runOperation's.
- */
-export function runLoweredWalk(
-  key: unknown,
-  operation: CheckedOperation,
-  bindings: readonly Binding[],
-  meter: ExpressionWork,
-  components: number,
-): RunOperationResult {
-  if (key !== LOWERED_WALK) throw new TypeError("a lowered walk is private");
-  if (openOperation(operation).kind !== "walk") throw new TypeError("not a walk");
-  if (!Number.isSafeInteger(components) || components < 0 || components > MAX_OPERATION_COMPONENTS) {
-    throw new TypeError("a private limit can only be lowered");
-  }
-  return runProgramOperation(operation, bindings, meter, undefined, false, components);
-}
-
 function runProgramOperation(
   operation: CheckedOperation,
   bindings: readonly Binding[],
   meter: ExpressionWork,
   program: ProgramOccurrences | undefined,
   sparse = false,
-  components?: number,
 ): RunOperationResult {
   const op = openOperation(operation);
   if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
@@ -5817,7 +5795,6 @@ function runProgramOperation(
   // The Set itself needs a payload node, even when there are no rows to add.
   sizeLimit(typeNodes(op.result) + 1, ceiling, shared);
   const budget = freshBudget(program, ceiling);
-  if (components !== undefined) budget.components = components;
   let ran: Produced;
   if (op.kind === "walk") {
     ran = walk(op, input, params[op.second!.at] as readonly P[], meter, budget);

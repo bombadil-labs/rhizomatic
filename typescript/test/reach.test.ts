@@ -14,12 +14,11 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { CalculationWork, calculateBasis, calculationInstruction, type BasisCalculation } from "../src/calculation.ts";
+import { calculationInstruction, type BasisCalculation } from "../src/calculation.ts";
 import { runInstruction, runResults, type ProgramRun } from "../src/program.ts";
 import { encodeValuePair, inspectValue, makeValue, type OperationRun, type Value } from "../src/value.ts";
 import { decidedByBasis, positionsOf, type Path } from "./reach-paths.ts";
-import { checkBasisInputs } from "../src/inputs.ts";
-import { calculated, fresh, stage } from "./calculation-fixture.ts";
+import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, retain, valueOf } from "./retain-fixture.ts";
 import { claimOf } from "./question-fixture.ts";
@@ -119,12 +118,6 @@ const withLinks = (basis: string, edges: readonly Edge[]) => {
   top[11] = ar(ar("0e", ar(ar(tx("links"), EDGES_T))), ar(payloadOf(edgesHex(edges))));
   return ar(...top);
 };
-/** The 4.11 prerequisites hold and the calculation fails. */
-function failsCalculation(basis: string): void {
-  const r = checkBasisInputs(fresh(basis), GRAPH);
-  if (!r.ok) return; // refused before the calculation: also no calculation
-  assert.equal(calculateBasis(r.inputs, new CalculationWork()).ok, false);
-}
 
 // ---------------------------------------------------------------------------------------------
 
@@ -330,8 +323,7 @@ describe("§46: changes under the original question", () => {
     assert.equal(stage(x.basis, GRAPH), "pass");
     for (const ordinal of [0, 1]) {
       const edited = withArgument(x.basis, ordinal, null);
-      assert.notEqual(stage(edited, GRAPH), "pass", `without argument ${ordinal}`);
-      failsCalculation(edited);
+      assert.equal(stage(edited, GRAPH), "inputs", `without argument ${ordinal}`);
       assert.equal(verifyReach(claimOf(x.evaluation, edited, x.invocation), { at: [0, 127] }).r.ok, false);
     }
   });

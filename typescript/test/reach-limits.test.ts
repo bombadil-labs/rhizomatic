@@ -1,8 +1,8 @@
 // Slice 3.61 (docs/alg2/3-61-reach.md), evidence 4: work. Exact fits and one below on execution and on
 // calculation from the received Basis, with the last completed work checked at each stop: Reach at
 // (1,127) and (0,127); Reach called twice; ReachCite at (0,1). Then supplied walks: the List(Bool)
-// output that fits exactly and one true more; a comparison crossing in indexing under a private
-// lowered component cap with a hand-derived count; the 21,844-vertex chain under the default Node stack
+// output that fits exactly and one true more; a comparison crossing in indexing under the default
+// component cap with a hand-derived count; the 21,844-vertex chain under the default Node stack
 // and the edge Set that cannot be built one edge longer; 10,922 isolated seeds that fit exactly and one
 // more that stops at output sizing after every visit; a branching graph with repeated convergence and a
 // disconnected component, index work and traversal counted apart; table reads that expose an extra
@@ -17,10 +17,9 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { CalculationWork } from "../src/calculation.ts";
 import { lowered, PROGRAM_LIMITS, runContextWith } from "../src/internal/program.ts";
-import { LOWERED_WALK } from "../src/internal/limits.ts";
 import { ProgramWork, runCall, runInstanceInstruction, type ProgramRun } from "../src/program.ts";
 import {
-  checkOperation, ExpressionWork, makeValue, MAX_OPERATION_COMPONENTS, runLoweredWalk, runOperation, type CheckedOperation, type OperationRun, type Value,
+  checkOperation, ExpressionWork, makeValue, MAX_OPERATION_COMPONENTS, runOperation, type CheckedOperation, type OperationRun, type Value,
   type ValueType,
 } from "../src/value.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
@@ -252,38 +251,64 @@ describe("output sizing on supplied rows (contract)", () => {
   });
 });
 
-describe("a comparison crossing in indexing under a private lowered cap (algorithm-local)", () => {
-  // Seeds {1}, edges {1 → 2}: positions 0 (seed 1), 1 (from 1), 2 (to 2). The stable top-down merge
-  // sort of [0, 1, 2] sorts [0] and [1, 2]: merging [1] and [2] compares 1 with 2 (one); merging [0]
-  // with [1, 2] compares seed 1 with from 1, equal, takes the left, and appends the tail (two). The
-  // grouping compares positions 0/1 (equal) and 1/2 (three, four). A Number comparison is one
-  // component, so four components fit and three stop at the fourth comparison; one stops at the
-  // second, inside the sort.
-  const K = () => seedsOf(num, [N(1)]);
-  const E = () => edgesOf(num, [[N(1), N(2)]]);
-  test("four comparisons and four components fit; a cap of 3 stops in grouping and 1 in the sort, before any visit", () => {
+describe("indexing at the default component limit (algorithm-local)", () => {
+  // Vertices are List(Number) with twelve leading zeros. Their first distinguishing
+  // number normally costs component 14, including the List. Seeds are in two
+  // ranges around the endpoints. All edges go from i to i + 2048. No seed has
+  // outgoing edges. Input and result sizes stay within 65,536 nodes:
+  // K and output 5 + 4096 × 15 + 4, edges 7 + 2048 × 29.
+  //
+  // The 8192 positions split exactly into seeds and endpoints at the top merge.
+  // Sorted seeds take 2048 comparisons at each of 12 levels. The endpoint pairs
+  // take 2048 at the bottom. At each of 11 higher levels, merging two runs
+  // consumes all 2048 sources and the left halves' 1024 destinations.
+  // The final merge consumes 2195 low seeds then 4096 endpoints. Grouping
+  // compares all adjacent positions. Total comparisons:
+  // 12 × 2048 + 2048 + 11 × 3072 + 2195 + 4096 + 8191 = 74,898.
+  //
+  // The four largest seeds add one final number each. With penultimate
+  // numbers [a,a,b,b], the bottom merges and grouping each use that final
+  // number twice. 74,898 × 14 + 4 = 1,048,576. With [a,a,a,b] the bottom
+  // merges use it once, merging those pairs uses it twice and grouping uses
+  // it twice. The last adjacency now exceeds the limit by one component.
+  const vertex = (i: number) => [...Array.from({ length: 12 }, () => N(0)), N(i)];
+  const type = list(num);
+  for (const cross of [false, true]) {
+    test(cross ? "one more component stops on the final adjacent pair" : "the exact fit completes traversal", () => {
+      const lastFour = cross ? [9000, 9000, 9000, 9001] : [9000, 9000, 9001, 9001];
+      const seeds = Array.from({ length: 4096 }, (_, i) => {
+        if (i < 2195) return vertex(i - 2195);
+        if (i < 4092) return vertex(i + 4096);
+        return [...vertex(lastFour[i - 4092]!), N(i)];
+      });
+      const edges = Array.from({ length: 2048 }, (_, i) => [vertex(i), vertex(i + 2048)] as const);
+      const bindings = [["K", seedsOf(type, seeds)], ["E", edgesOf(type, edges)]] as const;
+      const m = new ExpressionWork();
+      const walk = () => runOperation(op(type), bindings, m);
+      if (cross) assert.throws(walk, /an operation run exceeds 1048576 component visits/);
+      else assert.ok(walk().ok);
+      assert.deepEqual([m.values.comparisons, m.values.components], [74_898, MAX_OPERATION_COMPONENTS]);
+      assert.deepEqual([m.vertexVisits, m.edgeVisits], [cross ? 0 : 4096, 0]);
+    });
+  }
+  test("interleaved destinations cross the limit inside the final merge", () => {
+    // Reverse the eleven bits of each destination offset. At every merge
+    // above the pairs the left and right destinations now alternate, so
+    // only one element per merge is appended without a comparison.
+    // 12 × 2048 + 2048 + 11 × 4096 − 2047 = 69,633 comparisons before
+    // the last merge. It needs 6291 more, all at 14 components each.
+    // Comparison 74,899 stops after its fourth component, before grouping.
+    const reverse = (i: number) => {
+      let r = 0;
+      for (let bit = 0; bit < 11; bit++) r = (r << 1) | ((i >> bit) & 1);
+      return r;
+    };
+    const seeds = Array.from({ length: 4096 }, (_, i) => vertex(i < 2195 ? i - 2195 : i + 4096));
+    const edges = Array.from({ length: 2048 }, (_, i) => [vertex(i), vertex(2048 + reverse(i))] as const);
+    const bindings = [["K", seedsOf(type, seeds)], ["E", edgesOf(type, edges)]] as const;
     const m = new ExpressionWork();
-    const r = runLoweredWalk(LOWERED_WALK, op(num), [["K", K()], ["E", E()]], m, 4);
-    assert.ok(r.ok);
-    // Both 1 and 2 are reached: two vertex visits and one edge visit.
-    assert.deepEqual([m.values.comparisons, m.values.components, m.vertexVisits, m.edgeVisits], [4, 4, 2, 1]);
-    for (const [cap, comparisons] of [[3, 4], [1, 2]] as const) {
-      const s = new ExpressionWork();
-      assert.throws(() => runLoweredWalk(LOWERED_WALK, op(num), [["K", K()], ["E", E()]], s, cap), ExecutionLimit);
-      assert.deepEqual([s.values.comparisons, s.values.components, s.vertexVisits], [comparisons, cap, 0], `cap ${cap}`);
-    }
-    // The default allowance gives the same count through the public entry.
-    const d = new ExpressionWork();
-    assert.ok(runOperation(op(num), [["K", K()], ["E", E()]], d).ok);
-    assert.deepEqual([d.values.comparisons, d.values.components], [4, 4]);
-  });
-  test("the private entry: only with the key, only for a walk, and only lowered", () => {
-    assert.throws(() => runLoweredWalk(Symbol("lowered walk"), op(num), [], new ExpressionWork(), 4), TypeError);
-    const u = checkOperation(["union", ["K"], ["K"]], [["K", "relation", kOf(num)]]);
-    assert.ok(u.ok);
-    assert.throws(() => runLoweredWalk(LOWERED_WALK, u.operation, [], new ExpressionWork(), 4), TypeError);
-    assert.throws(() => runLoweredWalk(LOWERED_WALK, op(num), [], new ExpressionWork(), MAX_OPERATION_COMPONENTS + 1), TypeError);
-    assert.throws(() => runLoweredWalk(LOWERED_WALK, op(num), [], new ExpressionWork(), -1), TypeError);
+    assert.throws(() => runOperation(op(type), bindings, m), /an operation run exceeds 1048576 component visits/);
+    assert.deepEqual([m.values.comparisons, m.values.components, m.vertexVisits, m.edgeVisits], [74_899, MAX_OPERATION_COMPONENTS, 0, 0]);
   });
 });
 
@@ -381,6 +406,55 @@ describe("a branching graph: index and traversal counted apart; table reads expo
     assert.equal(r.walkStorage().reads, 57, "a result query reads the stored incoming table only");
     for (let k = 0; k < 10; k += 1) r.walkEdge(k % 9);
     assert.equal(r.walkStorage().reads, 57 + 20);
+  });
+  test("traversal reads each reached outgoing slot once, including direct accesses outside the counters", (t) => {
+    // Only ids (1 seed + 18 endpoints) and outgoing (9 edges) have these lengths.
+    // Observe their actual subscripts from construction onward. Also watch the raw
+    // edge rows once the outgoing index starts, after sorting and grouping.
+    const ids = Array<number>(19).fill(0);
+    const outgoing = Array<number>(9).fill(0);
+    let indexed = false;
+    let rows = 0;
+    const freeze = Object.freeze;
+    const guard = t.mock.method(Object, "freeze", (value: unknown) => {
+      if (!Array.isArray(value) || value.length !== E.length || !Array.isArray(value[0])) return freeze(value);
+      return new Proxy(freeze(value), {
+        get(target, key) {
+          if (indexed && key !== "length") rows++;
+          return Reflect.get(target, key);
+        },
+      });
+    });
+    const original = globalThis.Int32Array;
+    try {
+      globalThis.Int32Array = new Proxy(original, {
+        construct(target, args) {
+          const table = Reflect.construct(target, args) as Int32Array;
+          const counts = table.length === ids.length ? ids : table.length === outgoing.length ? outgoing : null;
+          if (!counts) return table;
+          return new Proxy(table, {
+            get(array, key) {
+              if (key !== "length") {
+                assert.match(String(key), /^\d+$/, "walk index access");
+                indexed = true;
+                counts[Number(key)]!++;
+              }
+              return Reflect.get(array, key);
+            },
+          });
+        },
+      });
+      run();
+    } finally {
+      globalThis.Int32Array = original;
+      guard.mock.restore();
+    }
+    // Count and fill both adjacency tables (4 source reads per edge). Only
+    // reached edges have a traversal and two incoming passes (3 destination
+    // reads). The seed is enqueued once. The x,y cycle is never dequeued.
+    assert.deepEqual(outgoing, [1, 1, 1, 1, 1, 1, 1, 0, 0]);
+    assert.deepEqual(ids, [1, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 0, 4, 0]);
+    assert.equal(rows, 8, "only sizing and emitting the four non-seed vertices need their input rows");
   });
   test("single-position queries touch only the selected walk links, independently of the read counter", (t) => {
     // Watch the retained tables at construction. A direct scan bypassing the counted
