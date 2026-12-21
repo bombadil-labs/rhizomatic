@@ -1,6 +1,6 @@
 # 3.64 · Who said the rows were available?
 
-**Agreed next slice** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #380](https://github.com/bombadil-labs/rhizomatic/pull/380) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5.
 
 L says it can answer for f. Why did the reader skip f?

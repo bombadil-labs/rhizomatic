@@ -10449,3 +10449,42 @@ before delivery. A smaller selection gets its own claim.
 Keep position collection out of scope and record the
 expected uses, entries, callbacks and refusals for the
 private examples.
+
+## 3.64 · Who said the rows were available? · landed
+
+[PR #380](https://github.com/bombadil-labs/rhizomatic/pull/380)
+landed at `d9167a05` on `d291c90d`. Its tree is the tree
+of `62cab8fb`. Opus 5.5 built `19704c15`. Astra added
+`6a3faaeb` and `62cab8fb`. Only the private TypeScript
+source and tests changed. Both independent reviewers
+were fresh Opus 5.5 contexts, the builder's model family.
+
+Ready and Split match [Replay §§52–53](../../vectors/alg2/replay.md#52-who-said-the-rows-were-available).
+A recipient can follow f's exclusion in one call and its
+finding in the next. Each probe keeps the original report.
+The later delivery is checked under the original pins.
+A separate smaller selection verifies without that delivery.
+
+One injected scan survived the builder's tests. Astra's
+first check stopped at delivery. The reviewer placed the
+scan after delivery and also searched the strict table.
+Both escaped. Follow each use through sealing, with a
+second call and a second seed. The new check counts reads
+of four logs and both entry tables independently. New
+probe accessors reject negative zero. General accessors
+retain the earlier convention.
+
+The recheck recommended merge. Ten scans were caught.
+Iterating the separate positions Map survived. The code
+uses set and get there. Revisit the Map and question
+index during the Unit 3 exit review. Typecheck and 6,351
+tests passed on each of Node 24.0.0 and 24.14.0. All
+101 claims matched the pin byte for byte.
+[Hosted TypeScript CI](https://github.com/bombadil-labs/rhizomatic/actions/runs/50809520096/job/156803757393)
+passed.
+
+Keep batch access next. A report can already be checked
+without rows. Asking about the entire authorized scope
+still needs permission, even if the reader receives no
+rows. Test the cost and the limits of that permission
+before the Unit 3 exit and general export.
