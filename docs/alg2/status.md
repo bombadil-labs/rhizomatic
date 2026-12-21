@@ -10886,3 +10886,52 @@ covered file bytes and the rules for demand. It did not
 execute the witness or check signatures. Astra confirmed
 the offset and file digest for the negative control and
 made the expected stopping checks explicit in the brief.
+
+### 4.25 · Reuse one response offline
+
+[PR #383](https://github.com/bombadil-labs/rhizomatic/pull/383)
+landed at `bd6e05ad` on `40abb40d`. Its tree `7d097787` matches
+`d0397a11`. Opus 5.5 built `e588175c`. Astra added `8683c78b`
+and `d0397a11`. Seven private TypeScript test files exercise
+the sender, recipient and new run. No runtime change.
+
+The reader recovered the exact Local file. Survey supplied
+six deliveries, plus f’s body, observation and receipt at
+members 19, 8 and 25. Split’s entry 1 supplied the missing
+196-octet answer at L under a separate grant. Local uses it
+at entry 3. Wide offers only a commitment. Later has equal
+response bytes for a different request. Each leaves the
+narrower question incomplete. The new file verifies without
+the source files. Their contribution is visible in the trial
+log alone.
+
+Two fresh Opus 5.5 reviews used the builder’s model family.
+The first requested changes at `8683c78b`. A prior refusal
+hid three missing checks in fault probes. Change one grant
+field at a time and check the first reason and the rows left
+untouched. A restriction on Wide’s idle call fails at placement.
+Split demonstrates that the same call path and slot are valid.
+An out-of-range ordinal would give identical work counts.
+
+The recheck recommended merge at `d0397a11` after typecheck
+and 44 focused tests on both Node versions. Astra ran typecheck
+and all 6,533 tests with the spec reporter on Node 24.0.0 and
+24.14.0. All 101 claims matched the base export byte for byte
+on each. [Hosted TypeScript CI](https://github.com/bombadil-labs/rhizomatic/actions/runs/50870994643/job/157017475877)
+passed. Fourteen focused faults failed their tests after repair.
+
+Two limits remain. The guards detect scans of decoded tables
+and rebuilding those tables at the two source sizes. A raw
+scan of the retained 2,450 Basis octets via a separate meter
+escaped. Removing the direct comparison of grant authority
+with T’s also escaped. No verified fixture reaches it with a
+matching grant and observation but a different authority.
+The strict flag and row form repeat a check. Candidate labels
+sort before comparison. Changing either alone can be invisible.
+
+Keep the source of each delivery visible when trying AT.
+An authorized repost can fill a gap without adding a signer.
+Use the existing record readers and the existing fork together
+so a recovered digest alone cannot stand in for the decision.
+[Inventory](inventory.md) keeps partial transfer and rejection
+in scope. No journal, live account or server is needed here.
