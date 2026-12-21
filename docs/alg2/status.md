@@ -10034,3 +10034,42 @@ supply no witnesses, but each still requires the complete
 read. Added that withholding control, specified the two-call
 wrapper for the shared limit and separated route preflight
 from evidence requested after an earlier failure.
+
+## 3.60 · Does this claim have a unique supporting citation? · landed
+
+[PR #376](https://github.com/bombadil-labs/rhizomatic/pull/376)
+merged at `72ded55f` on `eee22689`. Tree `4afb3ba1` matches
+reviewed head `942fc748`. Eight TypeScript source files and
+seven test or fixture files changed. Opus 5.5 built
+`f1d35e04`. The 512 supplied and 50 signed cases distinguish
+shared support, a miss, ambiguity and unavailable evidence.
+All still need the private fixtures.
+
+Astra added `e21dee53`. Skipping the comparison of Basis
+bytes had survived because the later Replay comparison
+still failed. The tests now locate the first difference
+at the length check or octet 167. A fresh Opus 5.5 reviewer
+confirmed this, then found that refunding the attachment
+charge during calculation survived. So did charging the
+same operand only once during a self attachment. Execution
+had controls for both. A single calculated attachment
+could check available room without using any of it.
+
+Astra added both calculation controls at `942fc748`.
+A second fresh Opus 5.5 reviewer recommended merge there.
+Each separate fault failed just its new test among 187.
+The two calls fit at 170 nodes. At 169 the second finishes
+its keys but forms no rows. The self attachment stops at
+five operand rows before evaluating either key. Builder
+and reviewers shared one model family.
+
+Typecheck and 6,071 tests passed at `e21dee53` on Node
+24.0.0 and 24.14.0. At the final test-only revision
+typecheck and 187 targeted tests passed on both. The 101
+claims still gave identical bytes. [Hosted TypeScript](https://github.com/bombadil-labs/rhizomatic/actions/runs/50740576509/job/156574572681)
+passed at that head. No claim about other witnesses.
+
+Keep supplied reachability separate from discovery. A
+cycle can contribute support without adding a vertex.
+Test every reached edge, including alternatives. Apply
+the same checks to execution and offline calculation.

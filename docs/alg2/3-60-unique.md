@@ -1,6 +1,6 @@
 # 3.60 · Does this claim have a unique supporting citation?
 
-**Agreed next slice** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #376](https://github.com/bombadil-labs/rhizomatic/pull/376) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5.
 
 A reader asks for one citation per claim. Can two requests
