@@ -10362,3 +10362,43 @@ or level tables, or rerun #378. The reviewer and planned
 builder are both Opus 5.5. Astra rechecked the examples,
 columns and both call scopes with the independent model.
 The two program files are unchanged.
+
+## 3.63 · Who exposed the position behind a citation? · landed
+
+[PR #379](https://github.com/bombadil-labs/rhizomatic/pull/379)
+landed as `a530e005` on `ab5b62b8`. Its tree `d8686d9c`
+equals reviewed head `ae567f83`. Ten TypeScript source and
+seven test or fixture files changed. Inside and Across in
+[Replay §§50–51](../../vectors/alg2/replay.md#50-who-exposed-the-position-behind-a-citation)
+show why the reader asked R about position 1 of a. L supplied
+the inference. R found the citation. The narrower call can
+reuse the reply only if its own inputs generate that question.
+Copy supplies that reason. The holdings remain test inputs.
+
+Opus 5.5 built `8591f4a5`. Astra integrated the inverse
+links, direct miss lists, first impossible position stop
+and additional checks at `ae567f83`. One extra demand number
+per parts miss avoids scanning the other index. The probes
+observe actual row reads during construction, at the stop and
+during later queries. Astra ran 45 distinct faults in disposable
+copies. All were caught. Some lost contributors tripped the
+inverse link invariant first. A failed reply carries no rows
+to follow. The approximation admitted a row whose role
+contradicts the body and exposed a question that never belonged.
+
+A fresh Opus 5.5 reviewer recommended merge with no required
+changes. Builder and reviewer share a model family. The
+reviewer passed typecheck and 6,291 tests on Node 24.0.0
+and 24.14.0. All 101 claims matched the pin byte for byte.
+[Hosted TypeScript CI](https://github.com/bombadil-labs/rhizomatic/actions/runs/50789851557/job/156737041462)
+passed. The reviewer caught 13 faults and tested R alone
+exposing an extra claimed position. They reported eight
+source files where git lists ten and did not independently
+rebuild every digest. The standalone and program collectors
+duplicate grouping logic. Revisit that at Unit 3 exit.
+
+Next keep the reason for each use separate from the evidence
+stored once. A probe can succeed when its strict counterpart
+cannot. Exercise indexed slots first so that this difference
+can be tested before adding permission to ask about all rows.
+Keep general export after both forms.
