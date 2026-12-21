@@ -265,3 +265,47 @@ describe("a scan probe independent of the counters", () => {
     assert.equal(small.count, big.count);
   });
 });
+
+test("Survey uses direct lookups in the question index and strict position map", () => {
+  // A scan with no typed comparisons is invisible to the work counters. Identify the
+  // stepper's maps by their writes, including each fork of the question index. During
+  // this synchronous run, forbid iteration once a map holds its first entry.
+  const watched = new WeakMap<object, string>();
+  const questions = new Set<number>();
+  const positions = new Set<number>();
+  const proto = Map.prototype;
+  const set = proto.set;
+  const saved = new Map<string | symbol, PropertyDescriptor>();
+  try {
+    proto.set = function (key: unknown, value: unknown) {
+      if (typeof value === "number" && key && typeof key === "object" &&
+          "mode" in key && key.mode === "strict" && "request" in key && "coverage" in key && "response" in key) {
+        watched.set(this, "strict positions");
+        positions.add(value);
+      }
+      if (typeof key === "number" && value && typeof value === "object" &&
+          "sample" in value && "next" in value && "end" in value && "entry" in value && typeof value.entry === "number") {
+        watched.set(this, "question index");
+        if (value.entry >= 0) questions.add(value.entry);
+      }
+      return set.call(this, key, value);
+    };
+    for (const k of ["entries", "keys", "values", "forEach", Symbol.iterator]) {
+      const d = Object.getOwnPropertyDescriptor(proto, k)!;
+      saved.set(k, d);
+      Object.defineProperty(proto, k, { ...d, value: function (this: object, ...args: unknown[]) {
+        const name = watched.get(this);
+        if (name) assert.fail("scan of " + name);
+        return Reflect.apply(d.value, this, args);
+      } });
+    }
+    assert.ok(surveyRun().r.outcome.ok);
+  } finally {
+    proto.set = set;
+    for (const [k, d] of saved) Object.defineProperty(proto, k, d);
+  }
+  // Twelve entries by first use. R reports f unavailable, so neither store delivers
+  // pointers(f). Its two probes follow the all entries and the probes for g and a.
+  assert.deepEqual(questions, new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]));
+  assert.deepEqual(positions, new Set([0, 1, 2, 3, 4, 5, 8, 9, 10, 11]));
+});

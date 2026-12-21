@@ -50,6 +50,8 @@ import { checkItem, E_RESP, produce, QD, R_PROGRAM, U_PROGRAM, type Inputs } fro
 import { PUBLISHED, Q_ARG, S_PUBLISHED, T_PUBLISHED, V_PUBLISHED } from "./basis-fixture.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
+import { censusInputs } from "./census-fixture.ts";
+import { surveyInputs } from "./survey-fixture.ts";
 import { arrayItems, retain, valueOf, type RetainInputs } from "./retain-fixture.ts";
 import { claimOfItems, itemsOf } from "./accord-fixture.ts";
 import { answersOf, verifyClaim } from "./reproduce-fixture.ts";
@@ -404,6 +406,10 @@ const INSIDE_FIRST = clean(program({
 // both a and f adds two probes, with the same four visits and five exposed positions.
 // The second seed's upgrade now has earlier strict entries it could mistakenly scan.
 for (const [name, input, uses, implied] of [
+  // Census upgrades both all entries. Survey then adds eight strict pointers entries
+  // and checks them together with those two. Its two remaining probes never upgrade.
+  ["Census", censusInputs(), 4, 2],
+  ["Survey", surveyInputs(), 22, 2 + 10],
   ["Ready", readyInputs(), 6, 2],
   ["Split", splitInputs(), 10, 2 + 3],
   ["Inside-first", insideInputs({ program: INSIDE_FIRST, answers: ["citing", "reports"] }), 2 + 26, 26],
