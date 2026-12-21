@@ -286,3 +286,73 @@ The original Replay verifies again, in either delivery order, even
 with repeated deliveries. For the missing observation alone, grant
 a separate fresh run on the reduced set. Its failure is the §3
 66-octet refusal. Verification alone never returns that diagnosis.
+
+## 7. Change the threshold at Withdraw
+
+One and Two name rules. O1 names the measurement report. Use the
+[§6](#6-check-one-with-the-readers-own-pins) file and independent
+inputs for One. Supply [Two](handoff/two.cbor) separately. T chooses
+its §1 pin directly, permits this new execution and its disclosures,
+and keeps the same use, roster, mapper, report, budget, revisions,
+slots, clock and coverage choices. The byte change at 3633 in §2
+does not authorize the new question.
+
+Keep the policy import from the file. Select no publication for
+Two. Give [Replay §11's three-field context](replay.md#what-can-two-reuse).
+The terms alone occupy 351 ASCII octets without a newline, SHA-256
+`4d400d8119d4b9804e49fef309033df75bb2c9603981011ad5cd7bb90c50f08c`.
+Check the [root and child](invocations.md#6-which-lab-question-survived-the-withdrawal),
+[Basis](basis.md#11-what-returned-with-the-second-mapping),
+context, evaluation and Replay there. The child pin and arguments
+stay fixed. Its parent digest changes. No signature on One names Two.
+
+For both rules [the steps at Withdraw](program-bytes.md#13-which-withdrawal-changed-the-alert)
+use 21 entries 22 times. Compare the question bytes, responses,
+revisions and authentications exactly. Follow a through standing
+and the group of size one before looking at emitted witnesses.
+The first difference in instruction **results** is at 28, with one
+row for One and zero for Two. Both rules agree the run exceeded
+the budget. Only One emits a verdict. Neither the empty support
+output of Two nor the comparison implies that a was withdrawn.
+
+Use [§3](#3-what-changed)'s alignment on both sides. In the first
+row below, take One's Candidates from its verified Basis. Take
+Two's from the new execution. Each side has its own actual and
+expected pin. In row 2 exchange the **entire** sides. Rows 3 and
+4 disclose just the Answer on each side. In row 5 keep the original
+verified One side, but for Two remove observation 21 as in §6
+before the new run. Supply Two's actual pin and its §3 refusal
+directly. That row uses two different evidence sets.
+
+| Before → after | Outcome under chapter 12 §3 | Octets | SHA-256 |
+|---|---|---:|---|
+| One → Two | Only removedVerdicts = {(x,true)} | 506 | `ceabf842b023fe0dcfccfbdfdbe07495d3ab107347562505bdb2df3e42b747a3` |
+| Two → One | Only addedVerdicts = {(x,true)} | 506 | `0926e6126c54a9a2f99db7de9309fcafc1e84123049a93113e3599aeb2e44d5e` |
+| One → Two, Answer | insufficient-observation | 338 | `100daaa50a162d47d36790fa6f1ae1223917eeb29c756955d4877f8e65119024` |
+| One at Start → One, Answer | insufficient-observation | 338 | `ade65f0e2ecacb75856d2236198007306ceda6aba699df81dc21e22d6587f6c7` |
+| One → Two, archive gap on the right | status | 318 | `f0f3f124ad16d8cd20134c70b1809f91e18dcac93d616d4ef3ed60a87a2da448` |
+
+To derive row 1, take [stop](handoff/stop.cbor). Keep the after
+side and the entire changes item. On the before side replace
+both copies of Two's pin with One's, and replace the digest of
+Start Candidates with that of Candidates a only. Re-encode.
+The two comparisons have the same change, direction of removal
+and length. Substituting one report for the other fails [12 §4](../../spec/alg2/12-result-bytes.md#4-decode-and-check)
+even if both result lookups are available. Separately clear
+removedVerdicts in row 1 and keep all six empty relations. The
+399-octet item at `1439370970e79a4bd84713c73fb23c58017a2608304c9976c3b9ab2917cafaf3`
+decodes but fails recomputation.
+
+For the earlier snapshot supply [Start Candidates](handoff/start.cbor)
+independently. For this comparison alone stipulate that the same
+item is the disclosed result of each rule at Start, with each
+corresponding pin. Use the two new sides at Withdraw to reproduce
+both §3 comparisons with Start. Check [loss](handoff/loss.cbor)
+and [stop](handoff/stop.cbor) against these observations. Without
+the Start item both checks lack a required success. Neither these
+checks nor row 4 establish a Start Replay.
+
+Finally remove observation 21 **before both sides**. One's prior
+report is unverified. A separate grant to run Two still gives
+the refusal of row 5. With only these inputs a reader cannot use
+One as a verified success for row 5 or report a verdict change.

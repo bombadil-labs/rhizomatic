@@ -9654,3 +9654,39 @@ obtained bytes. Use that distinction when showing the additional
 inputs to a fork. The exercise tested instructions with prepared
 authority. It did not test how someone obtains that authority,
 authors a mapping or writes a policy unaided.
+
+## 4.23 · Can I change the rule with the same evidence? · proposed
+
+Astra proposes [4.23](4-23-fork-two.md) on the roadmap at
+`d24b6b1a`. Keep the first reader's four commands and add a second
+exercise. J published One. T chooses Two directly. The same 21
+answers can support a fresh run if T grants it. One mapping still
+stands and the measurement still exceeds the budget. Two emits
+no verdict because the threshold rose. The comparison at Withdraw
+takes no earlier snapshot. To show how One lost a witness over
+time, the reader must supply an earlier result separately.
+
+For [handoff §7](../../vectors/alg2/handoff.md#7-change-the-threshold-at-withdraw)
+Astra used a private Python encoder from chapters 05 and 12.
+Form the question from the budget Ref, O1 and the stipulated use.
+Give Start witnesses b and a in typed order, One just a at Withdraw
+and Two no verdict or witness. Encode each result, each side's
+declaration and the six directed relations independently. The
+result bytes agree with the supplied Start and Two files and the
+existing pins for One and both Answers. The two changes over time
+reproduce the loss and stop files byte for byte.
+
+At Withdraw the direct and reversed reports give `ceabf842` and
+`0926e612`. Answer projections give `100daaa5` and `ade65f0e`.
+Keeping One verified and removing the archive observation only
+for Two gives `f0f3f124`. Clearing the real removal gives a
+decodable false report at `14393709`. The three-field context
+rebuilt from the roster, its proof and Replay §11's terms matches
+the published 892 octets. Comparing the complete programs locates
+their only difference at octet 3633.
+
+The guide's gap removes the observation for both readers. That
+leaves no verified success on the left. Keep this case separate
+from the status comparison above. The exercise still supplies
+synthetic authority and a ready-made fork. It tests neither
+authoring a policy nor generating the export.
