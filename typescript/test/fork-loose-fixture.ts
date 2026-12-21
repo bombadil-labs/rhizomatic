@@ -266,8 +266,8 @@ export { BODIES, hex, J, K, keyOfUse, LOOSE, NAME_OF, PIN_CONNECT, PIN_LOOSE, RE
 export type Supply =
   /** Nothing: the reason logged. */
   | { readonly refused: string }
-  /** Its delivery's members by handle, one member left out of the file or none. */
-  | { readonly handle: string; readonly without: number | null }
+  /** Members by handle, allowing one omission or a foreign member inserted in file order. */
+  | { readonly handle: string; readonly without: number | null; readonly inserted?: Uint8Array }
   /** A complete permitted delivery under a pin it does not hold. */
   | { readonly handle: string; readonly pin: string };
 /**
@@ -322,7 +322,13 @@ export function expectedLog(supply: Record<Tool, Supply>): Logged[] {
       else if ("pin" in s) out.push(line("lookup", u, s.pin, { missing: ["body", "proof"] }));
       else {
         const gone = s.without;
-        const held = (m: number) => (gone === m ? [] : [gone !== null && gone < m ? m - 1 : m]);
+        // A foreign proof or body shifts later members in file order (16 §1). It cannot serve this q.
+        const members = [unhex(e.resp), e.ev.po, e.ev.pz, e.ev.o, e.ev.z, unhex(e.q)];
+        const held = (m: number) => {
+          if (gone === m) return [];
+          const earlier = s.inserted !== undefined && Buffer.compare(s.inserted, members[m]!) < 0;
+          return [m - Number(gone !== null && gone < m) + Number(earlier)];
+        };
         const both = (body: number, proof: number): Partial<Logged> =>
           ({ bodies: held(body), proofs: held(proof), missing: [...(gone === body ? ["body" as const] : []), ...(gone === proof ? ["proof" as const] : [])] });
         out.push(line("lookup", u, o, both(3, 1)));

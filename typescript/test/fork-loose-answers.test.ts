@@ -3,7 +3,7 @@
 // one at a time. The whole callback log of each run is written by hand first
 // (./fork-loose-fixture.ts expectedLog).
 //
-// Callbacks (brief, evidence 2): 23 pins and 23 answers in every started run, since exploration at 37
+// Callbacks (brief, evidence 2): 23 pins and 23 answers in every run reaching 37, since exploration
 // finishes at e and s. The 21 reused questions take 42 lookups. An additional question takes two
 // when its observation is established and one otherwise: 90 with neither, 91 with one, 92 with both.
 
@@ -18,9 +18,9 @@ import { encodeValue, encodeValuePair } from "../src/value.ts";
 import { questionParts } from "./retain-fixture.ts";
 import {
   type Changes, choices, claimOf, connectRun, deliver, EMPTY_RESPONSE, EXTRA, expectedLog, extraFile, extraMembers, extraUse, FILES, grantFor, GRANTS, handTable, hex,
-  permissions, pinRows, positionIn, REFUSAL, REFUSAL_PUBLISHED, sha, SHARED_EMPTY, type Supply, type Tool, TOOLS, unhex,
+  columns, J, K, permissions, pinRows, positionIn, REFUSAL, REFUSAL_PUBLISHED, sha, SHARED_EMPTY, type Supply, type Tool, TOOLS, unhex,
 } from "./fork-loose-fixture.ts";
-import { type Delivery, type Fork, forkOffline, ForkWork } from "./fork-loose-recipient.ts";
+import { type Delivery, type Fork, forkOffline, ForkWork, type Logged } from "./fork-loose-recipient.ts";
 import { exportWith } from "./reuse-fixture.ts";
 import { ReuseWork, verifyReceived } from "./reuse-recipient.ts";
 
@@ -48,15 +48,22 @@ const missed = (f: Fork) => {
 
 /** The whole refusal of §8: its bytes and site, nothing retained, and Connect still verifiable. */
 function refused(f: Fork, supply: Record<Tool, Supply>, lookups: number, first: readonly Tool[]) {
-  assert.deepEqual([f.stage, f.reason], ["refused", "incomplete"]);
-  assert.deepEqual(f.run!.log, expectedLog(supply));
+  checkStop(f, 37, expectedLog(supply));
   assert.deepEqual(totals(f), [23, 23, lookups]);
   assert.deepEqual(missed(f), first);
+}
+
+function checkStop(f: Fork, site: 3 | 27 | 37, expected: Logged[]) {
+  assert.equal(f.prior!.stage, "verified");
+  assert.deepEqual([f.stage, f.reason], ["refused", "incomplete"]);
+  assert.deepEqual(f.run!.log, expected);
   const { result, meter } = f.run!;
   assert.ok(!result.outcome.ok);
-  assert.deepEqual(result.outcome.site, [["instructions", 37]]);
-  const bytes = resultBytes(encodeObservation(result.outcome.observation));
-  assert.deepEqual([hex(bytes), bytes.length, sha(bytes)], [REFUSAL, ...REFUSAL_PUBLISHED]);
+  assert.deepEqual(result.outcome.site, [["instructions", site]]);
+  if (site === 37) {
+    const bytes = resultBytes(encodeObservation(result.outcome.observation));
+    assert.deepEqual([hex(bytes), bytes.length, sha(bytes)], [REFUSAL, ...REFUSAL_PUBLISHED]);
+  }
   assert.deepEqual([result.basis, result.links, result.record, f.record], [null, null, null, null]);
   assert.deepEqual([meter.produce.bases, meter.assemblies, meter.records], [0, 0, 0]);
   const again = verifyReceived(f.prior!.verified!.received, claimOf("connect"), new ReuseWork());
@@ -144,6 +151,43 @@ describe("evidence 2: six empty answers in Connect are six other questions", () 
   });
 });
 
+describe("reuse under the new reader's own choices", () => {
+  // A rejected source gives no rows, body or proof. The pin stays the reader's, so its observation
+  // is looked up once. No receipt lookup follows. The exact request is unchanged (04 §2).
+  function rejected(entry: number, reason: string, pin?: string): Logged[] {
+    const { comp, q, ev } = handTable("connect")[entry]!;
+    return (["pins", "answer", "lookup"] as const).map((kind) => ({
+      kind, component: comp, q, arg: kind === "lookup" ? pin ?? sha(ev.o) : q,
+      source: null, refused: reason, entry: null, response: null, bodies: [], proofs: [], missing: [],
+    }));
+  }
+
+  test("another binding: changing only E's trust choice stops reuse at 27, while S still answers", () => {
+    const changed = columns().map((c) => c.name === "E" ? { ...c, trust: { ...c.trust, choice: Uint8Array.of(2) } } : c);
+    const { fork } = attempt([E, S], { run: { columns: changed } });
+    // Nine C requests take 36 callbacks. At 27 the batch asks E and S for incoming at R
+    // (entries 9 and 15), pins first, then answers, then lookups. Only S supplies a receipt.
+    const complete = expectedLog({ E: full("E"), S: full("S") });
+    const [pin, answer, lookup] = rejected(9, "another binding");
+    const support = complete.filter((x) => x.entry === 15);
+    checkStop(fork, 27, [...complete.slice(0, 36), pin!, support[0]!, answer!, support[1]!, lookup!, ...support.slice(2)]);
+    assert.deepEqual(totals(fork), [11, 11, 21]);
+  });
+
+  test("another authority: changing just the issuer or observer stops the first catalog read", () => {
+    for (const run of [{ issuer: unhex(J) }, { observer: unhex(K) }]) {
+      checkStop(attempt([E, S], { run }).fork, 3, rejected(4, "another authority"));
+    }
+  });
+
+  test("another observation: change only the new reader's pin for the catalog destination", () => {
+    const rows = pinRows("loose");
+    assert.equal(rows[0]![1], handTable("connect")[4]!.q);
+    rows[0]![2] = EXTRA.E.observation;
+    checkStop(attempt([E, S], { pins: rows }).fork, 3, rejected(4, "another observation", EXTRA.E.observation));
+  });
+});
+
 describe("evidence 2: each grant names one delivery, one component and one question", () => {
   test("a second E delivery under its own handle, assigned to S: wrong q for S alone; E's own delivery still serves E", () => {
     const { fork, work } = attempt([E, ["from-E-again", E[1]]], { supplements: [grantFor("E", "from-E"), grantFor("S", "from-E-again")] });
@@ -161,6 +205,16 @@ describe("evidence 2: each grant names one delivery, one component and one quest
   test("both correct deliveries, one grant denied: denied for that tool alone", () => {
     refused(attempt([E, S], { supplements: [grantFor("E", "from-E", false), grantFor("S", "from-S")] }).fork, { E: { refused: "denied" }, S: full("S") }, 45, ["E"]);
     refused(attempt([E, S], { supplements: [grantFor("E", "from-E"), grantFor("S", "from-S", false)] }).fork, { E: full("E"), S: { refused: "denied" } }, 45, ["S"]);
+  });
+
+  test("a denied grant is checked before looking for its absent delivery", () => {
+    const { fork } = attempt([S], { supplements: [grantFor("E", "absent", false), grantFor("S", "from-S")] });
+    refused(fork, { E: { refused: "denied" }, S: full("S") }, 45, ["E"]);
+  });
+
+  test("the assigned file must name just one request even if the right one is present", () => {
+    const extra = encodeFile([...extraMembers("E"), extraMembers("S")[5]!]).bytes;
+    refused(attempt([["from-E", extra], S]).fork, { E: { refused: "several requests" }, S: full("S") }, 45, ["E"]);
   });
 
   test("the new run denied: verified Connect, no route opened and no callback, whether by the fork grant or by the execution permission", () => {
@@ -198,6 +252,22 @@ describe("evidence 2: the recipient's pins, and what a partial delivery leaves",
   const LOST: readonly (readonly [member: string, lookups: number])[] =
     [["the response", 46], ["J's proof", 45], ["K's proof", 46], ["J's observation", 45], ["K's receipt", 46], ["the request", 45]];
   for (const tool of TOOLS) {
+    test(`${tool} cannot borrow the exact proof or body from the other tool's delivery`, () => {
+      const other = tool === "E" ? "S" : "E";
+      for (const m of [1, 2, 3, 4]) {
+        const members = extraMembers(tool);
+        const moved = members[m]!;
+        const cut = encodeFile(members.filter((_, i) => i !== m)).bytes;
+        const enlarged = encodeFile([...extraMembers(other), moved]).bytes;
+        const { fork } = attempt([[`from-${tool}`, cut], [`from-${other}`, enlarged]]);
+        const missing = { handle: `from-${tool}`, without: m };
+        const intact = { handle: `from-${other}`, without: null, inserted: moved };
+        const supply = tool === "E" ? { E: missing, S: intact } : { E: intact, S: missing };
+        refused(fork, supply, LOST[m]![1], [tool]);
+        assert.equal(fork.arrivals.get(intact.handle)!.received!.members, 7);
+      }
+    });
+
     test(`${tool}'s file without each of its members in turn, the other tool intact: what was supplied, and the refusal`, () => {
       LOST.forEach(([name, lookups], m) => {
         const cut = encodeFile(extraMembers(tool).filter((_, i) => i !== m)).bytes;

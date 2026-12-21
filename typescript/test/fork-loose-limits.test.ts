@@ -13,7 +13,7 @@
 //   and 1 in S: 15. In all 61, each with one candidate. Without the additional inputs, 57.
 //
 // Probes, installed when the run asks its first permission and removed in finally:
-// - Map traversal: every way to iterate a Map whose keys are digests or questions, keys alone included.
+// - Map traversal: iteration of Maps keyed by digests, questions or trial delivery handles, keys alone included.
 // - The decoded request, evaluation and authentication tables of Connect: each indexed read, each `in`
 //   test, each own-key listing and each iterator, through a proxy placed when the decoder froze them.
 // - A second decode of a table of Connect's size.
@@ -174,7 +174,7 @@ describe("the work of one attempt", () => {
     }
   });
 
-  test("without the additional inputs: the same indexes, no permission reached past a missing file, 57 digest lookups", () => {
+  test("without the additional inputs: the same indexes, both grants consulted despite missing files, 57 digest lookups", () => {
     const work = new ForkWork();
     let before = 0;
     const f = hooked([], work, () => { before = work.base.lookups.digests; });
@@ -184,8 +184,8 @@ describe("the work of one attempt", () => {
     assert.equal(work.base.lookups.digests - before, 57);
   });
 
-  /** A Map keyed by digests or by (component, question), the kinds the recipient indexes by. */
-  const INDEXED = /^(?:[CES]\0)?(?:[0-9a-f]{2}){32,}$/;
+  /** Recognize the trial handles as well as digests and (component, question) keys. */
+  const INDEXED = /^(?:connect|from-[ES])$|^(?:[CES]\0)?(?:[0-9a-f]{2}){32,}$/;
   const METHODS = [Symbol.iterator, "entries", "keys", "values", "forEach"] as const;
   /** Runs `body` with a switch that logs and forbids traversal of such Maps; restores in finally. */
   function guardedMaps<X>(body: (arm: () => void) => X): X {
@@ -212,7 +212,7 @@ describe("the work of one attempt", () => {
     const digest = "ab".repeat(32);
     guardedMaps((arm) => {
       arm();
-      for (const key of [digest, `E\0${digest}ff`]) {
+      for (const key of ["connect", "from-E", "from-S", digest, `E\0${digest}ff`]) {
         const m = new Map([[key, 0]]);
         for (const scan of [() => [...m], () => m.keys(), () => m.values(), () => m.entries(), () => m.forEach(() => {})]) assert.throws(scan, /traversal of an index/);
         assert.deepEqual([m.get(key), m.has(key), m.size], [0, true, 1]);

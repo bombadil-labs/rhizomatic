@@ -29,9 +29,10 @@
 //   and observation must equal the recipient's choices for the new run. The response is restored
 //   from the Basis's embedded pair, row bodies and coverage bodies come from Connect's members, and
 //   the proofs from its evaluation.
-// - Otherwise the one supplement grant for this question, checked in this order: "no source" (no
-//   grant, or no such delivery), "denied", "not a file", "no supplied request", "several requests",
-//   "wrong q". A failure supplies nothing. Past all six, the delivery supplies what it holds: its
+// - Otherwise check the grant for this question before consulting its delivery: "no source" if
+//   no grant, then "denied" if permission is absent. For a permitted grant check "no source" if
+//   no such delivery, then "not a file", "no supplied request", "several requests", "wrong q".
+//   A failure supplies nothing. After those checks the delivery supplies what it holds: its
 //   sole standalone value as the response, its bodies by Ref and its detached proofs for that Ref.
 //   Another delivery is never consulted. A supplement here can only answer with an empty Set: no
 //   row bodies are looked for, so a response with rows would fail the strict check.
