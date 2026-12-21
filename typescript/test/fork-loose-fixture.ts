@@ -233,6 +233,24 @@ export const permissions = (w: Which): Decision[] => {
 export const grantFor = (tool: Tool, handle: string, allow = true): SupplementGrant => ({ handle, component: tool, q: unhex(qOf(C01, extraUse(tool).ask)), allow });
 /** The usual handles and grants: E's answer from "from-E", S's from "from-S". */
 export const GRANTS = (): SupplementGrant[] => [grantFor("E", "from-E"), grantFor("S", "from-S")];
+
+/** The right file is always present. None of these assignments permits its use for this tool.
+ * A broken or ambiguous file takes the last delivery slot, so the other tool has no file then. */
+export function* unassigned(tool: Tool) {
+  const other = tool === "E" ? "S" : "E";
+  const own = [`from-${tool}`, extraFile(tool)] as const;
+  const rest = grantFor(other, `from-${other}`);
+  const extras = [own, [rest.handle, extraFile(other)]] as const;
+  yield { extras, supplements: [grantFor(tool, "connect"), rest], reason: "no supplied request", bothMissing: false };
+  yield { extras, supplements: [grantFor(tool, "absent"), rest], reason: "no source", bothMissing: false };
+  yield { extras, supplements: [rest], reason: "no source", bothMissing: false };
+  yield { extras, supplements: [grantFor(tool, rest.handle), rest], reason: "wrong q", bothMissing: false };
+  const ambiguous = fileOf([...extraMembers(other), extraMembers(tool)[5]!]);
+  for (const [bytes, reason] of [[Uint8Array.of(0), "not a file"], [ambiguous, "several requests"]] as const) {
+    yield { extras: [own, ["assigned", bytes]] as const, supplements: [grantFor(tool, "assigned"), rest], reason, bothMissing: true };
+  }
+}
+
 export interface Changes {
   readonly claim?: Partial<ClaimChoice>;
   readonly run?: Partial<NewRun>;

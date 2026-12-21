@@ -18,7 +18,7 @@ import { encodeValue, encodeValuePair } from "../src/value.ts";
 import { questionParts } from "./retain-fixture.ts";
 import {
   type Changes, choices, claimOf, connectRun, deliver, EMPTY_RESPONSE, EXTRA, expectedLog, extraFile, extraMembers, extraUse, FILES, grantFor, GRANTS, handTable, hex,
-  columns, J, K, permissions, pinRows, positionIn, REFUSAL, REFUSAL_PUBLISHED, sha, SHARED_EMPTY, type Supply, type Tool, TOOLS, unhex,
+  columns, J, K, permissions, pinRows, positionIn, REFUSAL, REFUSAL_PUBLISHED, sha, SHARED_EMPTY, type Supply, type Tool, TOOLS, unassigned, unhex,
 } from "./fork-loose-fixture.ts";
 import { type Delivery, type Fork, forkOffline, ForkWork, type Logged } from "./fork-loose-recipient.ts";
 import { exportWith } from "./reuse-fixture.ts";
@@ -202,6 +202,19 @@ describe("evidence 2: each grant names one delivery, one component and one quest
     refused(fork, { E: { refused: "wrong q" }, S: { refused: "wrong q" } }, 44, ["E", "S"]);
   });
 
+  for (const tool of TOOLS) {
+    test(`${tool} cannot take a matching request from an unassigned delivery`, () => {
+      const other = tool === "E" ? "S" : "E";
+      for (const { extras, supplements, reason, bothMissing } of unassigned(tool)) {
+        const { fork } = attempt(extras, { supplements });
+        const denied = { refused: reason };
+        const second = bothMissing ? { refused: "no source" } : full(other);
+        const supply = tool === "E" ? { E: denied, S: second } : { E: second, S: denied };
+        refused(fork, supply, bothMissing ? 44 : 45, bothMissing ? ["E", "S"] : [tool]);
+      }
+    });
+  }
+
   test("both correct deliveries, one grant denied: denied for that tool alone", () => {
     refused(attempt([E, S], { supplements: [grantFor("E", "from-E", false), grantFor("S", "from-S")] }).fork, { E: { refused: "denied" }, S: full("S") }, 45, ["E"]);
     refused(attempt([E, S], { supplements: [grantFor("E", "from-E"), grantFor("S", "from-S", false)] }).fork, { E: full("E"), S: { refused: "denied" } }, 45, ["S"]);
@@ -257,6 +270,7 @@ describe("evidence 2: the recipient's pins, and what a partial delivery leaves",
       for (const m of [1, 2, 3, 4]) {
         const members = extraMembers(tool);
         const moved = members[m]!;
+        assert.ok(Buffer.compare(extraMembers(other)[0]!, moved) < 0, "the other response stays at member zero");
         const cut = encodeFile(members.filter((_, i) => i !== m)).bytes;
         const enlarged = encodeFile([...extraMembers(other), moved]).bytes;
         const { fork } = attempt([[`from-${tool}`, cut], [`from-${other}`, enlarged]]);

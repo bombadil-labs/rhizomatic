@@ -29,7 +29,7 @@ import { describe, test } from "node:test";
 import { basisRequest } from "../src/basis.ts";
 import { evaluationRequest } from "../src/replay.ts";
 import {
-  choices, claimOf, connectRun, deliver, EXTRA, extraFile, FILES, grantFor, GRANTS, LOOSE, pinRows, unhex,
+  choices, claimOf, connectRun, deliver, EXTRA, extraFile, FILES, grantFor, GRANTS, LOOSE, pinRows, TOOLS, unassigned, unhex,
 } from "./fork-loose-fixture.ts";
 import { admit, type Delivery, forkOffline, ForkWork, LIMITS } from "./fork-loose-recipient.ts";
 import { exportWith } from "./reuse-fixture.ts";
@@ -141,9 +141,9 @@ describe("the intake bounds", () => {
 
 describe("the work of one attempt", () => {
   /** An attempt with a hook at the run's first permission: every index is built and no callback has run. */
-  function hooked(extras: Parameters<typeof deliver>[1], work: ForkWork, start: () => void) {
+  function hooked(extras: Parameters<typeof deliver>[1], work: ForkWork, start: () => void, supplements = GRANTS()) {
     let begun = false;
-    const base = choices();
+    const base = choices({ supplements });
     const decide: typeof base.run.decide = (d) => {
       if (!begun) { begun = true; start(); }
       return base.run.decide(d);
@@ -184,20 +184,21 @@ describe("the work of one attempt", () => {
     assert.equal(work.base.lookups.digests - before, 57);
   });
 
-  /** Recognize the trial handles as well as digests and (component, question) keys. */
-  const INDEXED = /^(?:connect|from-[ES])$|^(?:[CES]\0)?(?:[0-9a-f]{2}){32,}$/;
+  /** Recognize digests and (component, question) keys. Identify deliveries by the value under any handle. */
+  const INDEXED = /^(?:[CES]\0)?(?:[0-9a-f]{2}){32,}$/;
   const METHODS = [Symbol.iterator, "entries", "keys", "values", "forEach"] as const;
   /** Runs `body` with a switch that logs and forbids traversal of such Maps; restores in finally. */
   function guardedMaps<X>(body: (arm: () => void) => X): X {
     const saved = METHODS.map((k) => [k, Object.getOwnPropertyDescriptor(Map.prototype, k)!] as const);
-    const keysOf = saved.find(([k]) => k === "keys")![1].value as (this: Map<unknown, unknown>) => Iterator<unknown>;
+    const entriesOf = Map.prototype.entries;
     try {
       return body(() => {
         for (const [k, d] of saved) {
           Object.defineProperty(Map.prototype, k, {
             ...d, value: function (this: Map<unknown, unknown>, ...a: unknown[]) {
-              const head = keysOf.call(this).next().value;
-              if (typeof head === "string" && INDEXED.test(head)) throw new Error(`traversal of an index by ${String(k)}`);
+              const [head, value] = entriesOf.call(this).next().value ?? [];
+              const arrival = value !== null && typeof value === "object" && "roles" in value && "received" in value && value.handle === head;
+              if (arrival || (typeof head === "string" && INDEXED.test(head))) throw new Error(`traversal of an index by ${String(k)}`);
               return Reflect.apply(d.value as (...x: unknown[]) => unknown, this, a);
             },
           });
@@ -212,10 +213,11 @@ describe("the work of one attempt", () => {
     const digest = "ab".repeat(32);
     guardedMaps((arm) => {
       arm();
-      for (const key of ["connect", "from-E", "from-S", digest, `E\0${digest}ff`]) {
-        const m = new Map([[key, 0]]);
+      const handle = "from-E-again";
+      for (const [key, value] of [[handle, { handle, roles: {}, received: null }], [digest, 0], [`E\0${digest}ff`, 0]] as const) {
+        const m = new Map([[key, value]]);
         for (const scan of [() => [...m], () => m.keys(), () => m.values(), () => m.entries(), () => m.forEach(() => {})]) assert.throws(scan, /traversal of an index/);
-        assert.deepEqual([m.get(key), m.has(key), m.size], [0, true, 1]);
+        assert.deepEqual([m.get(key), m.has(key), m.size], [value, true, 1]);
       }
       assert.equal([...new Map([["other", 1]])].length, 1);
     });
@@ -223,6 +225,11 @@ describe("the work of one attempt", () => {
       let armed = false;
       const f = guardedMaps((arm) => hooked(extras, new ForkWork(), () => { armed = true; arm(); }));
       assert.deepEqual([armed, f.stage], [true, extras === undefined ? "success" : "refused"]);
+    }
+    for (const tool of TOOLS) for (const { extras, supplements } of unassigned(tool)) {
+      let armed = false;
+      const f = guardedMaps((arm) => hooked(extras, new ForkWork(), () => { armed = true; arm(); }, supplements));
+      assert.deepEqual([armed, f.stage], [true, "refused"]);
     }
     for (const k of METHODS) assert.ok(!/Reflect\.apply/.test(String(Reflect.get(Map.prototype, k))), "restored");
   });
