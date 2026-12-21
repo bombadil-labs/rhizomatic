@@ -14,6 +14,7 @@ import {
 } from "./sequence.ts";
 import { requireProgramKey } from "./program.ts";
 import { requireCallsKey } from "./calls.ts";
+import { requireExportKey } from "./export.ts";
 import { requireListedKey } from "./listed.ts";
 import { requireSharedKey } from "./shared.ts";
 import { SequenceWork } from "./sequence-work.ts";
@@ -152,6 +153,20 @@ export function coverageAuthorities(key: unknown, coverage: Coverage): readonly 
     issuer: i.issuer, observer: i.observer, observation: i.observation.ref,
     observationProofs: i.observation.proofs, receiptProofs: i.receipt === null ? null : i.receipt.proofs,
   }));
+}
+
+/**
+ * The exact accepted bodies of a decided probe for the Replay sender of ./export.ts alone, which
+ * holds the key (TypeError otherwise): for each accepted issuer in unsigned Key order its pinned
+ * observation and its receipt, or null for silence. Borrowed, never copied. A forged handle throws
+ * TypeError.
+ */
+export function coverageBodies(key: unknown, coverage: unknown): readonly {
+  readonly observation: { readonly bytes: Uint8Array };
+  readonly receipt: { readonly bytes: Uint8Array } | null;
+}[] {
+  requireExportKey(key);
+  return openCoverage(coverage).issuers;
 }
 
 /** Fresh copies of every field. No returned array changes the result or a later inspection. */
@@ -306,6 +321,21 @@ export function rowEvidence(response: IndividualResponse, position: number): Row
     position: row.position,
     proof: row.proof === null ? null : new Uint8Array(row.proof),
   };
+}
+
+/**
+ * The supporting bodies of an individually valid response for the Replay sender of ./export.ts
+ * alone, which holds the key (TypeError otherwise): the distinct kept bodies, in order of first use
+ * by a row, and for each row in result (typed) order the index of its body there. Rows of one
+ * response index one shared body. Borrowed, never copied. A forged handle throws TypeError.
+ */
+export function responseBodies(key: unknown, response: unknown): {
+  readonly bodies: readonly { readonly bytes: Uint8Array }[];
+  readonly rows: readonly { readonly body: number }[];
+} {
+  requireExportKey(key);
+  const { bodies, rows } = openResponse(response);
+  return { bodies, rows };
 }
 
 /**

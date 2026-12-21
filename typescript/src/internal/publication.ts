@@ -15,6 +15,7 @@ import {
   type ProgramGraph, type ResolveProgramResult, type Site,
 } from "./program.ts";
 import { ProgramWork } from "./program-work.ts";
+import { requireExportKey } from "./export.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -260,6 +261,21 @@ export function publicationPin(p: Publication): Uint8Array { return copy(publica
 export function selectionChoices(x: unknown): { readonly graph: ProgramGraph; readonly links: readonly { readonly path: readonly bigint[]; readonly ref: Uint8Array }[] } {
   const s = selectionOf(x);
   return { graph: s.graph, links: s.links.map((l) => ({ path: l.path, ref: publicationRef(l.publication) })) };
+}
+
+/**
+ * The resolved graph of a genuine selection and the exact owned assertion bytes of each link's
+ * publication in link order, a body shared by several links appearing once per link: borrowed,
+ * never copied, for the Replay sender of ./export.ts alone, which holds the key (TypeError
+ * otherwise). A forged selection throws TypeError.
+ */
+export function selectionBorrowed(key: unknown, x: unknown): { readonly graph: ProgramGraph; readonly bodies: Iterable<Uint8Array> } {
+  requireExportKey(key);
+  const { graph, links } = selectionOf(x);
+  function* publications() {
+    for (const link of links) yield publicationOf(link.publication).bytes;
+  }
+  return { graph, bodies: publications() };
 }
 
 /** Whether x is a genuine selection. Reads no caller-defined property. */

@@ -36,6 +36,7 @@ import { DemandsWork } from "./demands.ts";
 import { ResponseWork } from "./response.ts";
 import { SequenceWork } from "./sequence-work.ts";
 import { requireCallsKey } from "./calls.ts";
+import { requireExportKey } from "./export.ts";
 import { requireInputsKey } from "./inputs.ts";
 import { ProgramWork } from "./program-work.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "./sequence.ts";
@@ -3549,6 +3550,20 @@ const graphState = (graph: unknown): GraphState => {
   if (g === null) throw new TypeError("expected a ProgramGraph from resolveProgram");
   return g;
 };
+
+/**
+ * The exact owned bytes of every checked body in order of first visit, the root first: borrowed,
+ * never copied, for the Replay sender of ./export.ts alone, which holds the key (TypeError
+ * otherwise). A forged graph throws TypeError.
+ */
+export function graphProgramBytes(key: unknown, graph: ProgramGraph): Iterable<Uint8Array> {
+  requireExportKey(key);
+  const { bodies } = graphState(graph);
+  function* programs() {
+    for (const body of bodies) yield openPlan(body.plan).bytes;
+  }
+  return programs();
+}
 
 /** The number of distinct checked bodies, the root first. */
 export function graphPrograms(graph: ProgramGraph): number {

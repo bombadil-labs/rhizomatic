@@ -15,6 +15,7 @@ import {
   bindRootWith, lowered, PROGRAM_LIMITS, type BoundRoot, type ProgramGraph, type ProgramLimits, type RootHook, type RootLevel, type Site,
 } from "./program.ts";
 import { requireCallsKey } from "./calls.ts";
+import { requireExportKey } from "./export.ts";
 import { ProgramWork } from "./program-work.ts";
 import { selectionChoices, type Selection } from "./publication.ts";
 import { headSize, ordinalSize } from "./result.ts";
@@ -195,6 +196,17 @@ function bindingOf(x: unknown): BindingState {
   const s = openBinding(x);
   if (s === null) throw new TypeError("expected a RootBinding");
   return s;
+}
+
+/**
+ * The exact owned root item and the selection of a genuine binding: borrowed, never copied, for the
+ * Replay sender of ./export.ts alone, which holds the key (TypeError otherwise). A forged binding
+ * throws TypeError.
+ */
+export function rootBorrowed(key: unknown, b: unknown): { readonly bytes: Uint8Array; readonly selection: Selection } {
+  requireExportKey(key);
+  const s = bindingOf(b);
+  return { bytes: s.bytes, selection: s.selection };
 }
 
 /** Whether x is a genuine binding. Reads no caller-defined property. */

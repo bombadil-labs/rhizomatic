@@ -13,6 +13,7 @@ import { sha256 } from "../assertion.ts";
 import { isIndexName, keyResponseType, type IndexName } from "../request.ts";
 import { equal, ExecutionLimit, framed, memberWork, Reader, Work } from "../restricted.ts";
 import { readEmbeddedPair, ValueWork, type Value } from "../value.ts";
+import { requireExportKey } from "./export.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -272,6 +273,15 @@ export function replayItemKind(x: ReplayItem): ReplayKind { return stateOf(x).ki
 /** A fresh copy of the exact item. */
 export function replayItemBytes(x: ReplayItem): Uint8Array { return copy(stateOf(x).bytes); }
 export function replayItemLength(x: ReplayItem): number { return stateOf(x).bytes.length; }
+/**
+ * The exact owned item and its retained digest, borrowed, never copied, for the Replay sender of
+ * ./export.ts alone, which holds the key (TypeError otherwise). A forged item throws TypeError.
+ */
+export function replayItemBorrowed(key: unknown, x: unknown): { readonly bytes: Uint8Array; readonly digest: Uint8Array } {
+  requireExportKey(key);
+  const s = stateOf(x);
+  return { bytes: s.bytes, digest: s.digest };
+}
 /** A fresh copy of the 32 raw SHA-256 octets of the whole item. */
 export function replayItemDigest(x: ReplayItem): Uint8Array { return copy(stateOf(x).digest); }
 
