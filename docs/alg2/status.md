@@ -9836,3 +9836,42 @@ Astra rebuilt Alphabet before deriving the 344-octet
 control, clarified the two masks, recorded the local
 limits in Unit 3 and added a denied execution selection
 for Unpack. The caller still decides what to disclose.
+
+## 3.58 · Which positions supplied the same octet? · landed
+
+[PR #374](https://github.com/bombadil-labs/rhizomatic/pull/374)
+landed at `7d419519` on `a00e9880`. Tree `1accd415` matches
+`b07e713f`. Only value.ts and 26 test and fixture files changed.
+Opus 5.5 built `a660122e`. Astra corrected two derivation notes,
+guarded the first contents read at both stops and checked the
+signed empty responses as well as the rows in `967855c7`.
+
+A fresh Opus 5.5 reviewer approved that head. All 5,942 tests
+passed on Node 24.0.0 and 24.14.0. Two faults survived. Rule
+tests and call arguments could each keep one allowance across
+preparations without failing the existing predicate test.
+Astra added three checks at `b07e713f`. A fresh Opus 5.5
+reviewer approved that head. Each fault now stops at inspection
+33 with 32,768 octets per inspection, whether shared globally
+or per meter. The builder and reviewers share a model family.
+Typecheck and 70 focused tests passed on both versions. Astra
+compared all 101 claims with the pin byte for byte on each.
+[Hosted TypeScript CI](https://github.com/bombadil-labs/rhizomatic/actions/runs/50718669655/job/156505618074)
+passed. The reviewer also found a gap at a rule site's own
+predicate. A disposable matching test caught that fault with
+the same 33 preparations. That check remains outside the suite.
+
+At full input, zero in media aa has five contributors.
+Clips a and b supply positions 0 and 2 each and c supplies
+position 1. The empty clip has a range of length zero.
+In Unpack, two offers share one proof. Rebuilding every
+octet still leaves a separate obligation to check the other
+store's empty response. These examples require private test
+setup. The recipient's file exercise remains One and Two.
+
+Keep union separate from attach and walk. First account for
+each operand of a merged row and the evidence behind it. Two
+calls can point to one authored position and reuse the same
+two responses. Check both roles even when losing one changes
+no result bytes. A second position with identical text gives
+a control for what the reader counts.

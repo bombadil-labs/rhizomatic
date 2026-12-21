@@ -1,6 +1,6 @@
 # 3.58 · Which positions supplied the same octet?
 
-**Agreed next slice** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #374](https://github.com/bombadil-labs/rhizomatic/pull/374) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5.
 
 Two inputs have the same alphabet. Which value repeats, at
