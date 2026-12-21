@@ -9938,3 +9938,46 @@ follows the restrictions in the received Basis. By chapter
 15 §4 verification repeats the authorized invocation and
 compares the entire Basis. Exchanging the two Bases preserves
 the claim and witnesses but fails verification in both directions.
+
+## 3.59 · Which inputs supplied the same row? · landed
+
+[PR #375](https://github.com/bombadil-labs/rhizomatic/pull/375)
+merged at `99cbf167` on `db5780ce`. Its tree matches
+`2539a313`. Only four TypeScript source and fourteen test
+or fixture files changed. Opus 5.5 built `3a159ea8`.
+Astra fixed a second read of the operation length and
+strengthened the evidence at `b6bb54ac`. A later check had
+hidden an invalid first operand. Counting attempts caught
+the extra resolution. The matching predicate regression
+from #374 now stops on preparation 33 under a shared
+allowance fault. Astra verified that fault at integration.
+
+A fresh Opus 5.5 reviewer requested a test change. Skipping
+the row type walk on a self union survived 6,009 tests.
+Astra added two checks at `2539a313`. A second fresh Opus
+5.5 reviewer approved that revision. Both tests caught all
+seven faults tried. A two-field clip row takes three type
+checks either way. The declarations cost four nodes for west
+twice and eight for west and east. The builder and reviewers
+share a model family.
+
+On Node 24.0.0 and 24.14.0 the first reviewer ran typecheck,
+the full suite and the 101 claims on `b6bb54ac`. All passed.
+Claim output matched the base byte for byte. Only the two
+tests changed after that. Typecheck and the 66 focused tests
+passed on both versions at the final head, as did
+[hosted TypeScript CI](https://github.com/bombadil-labs/rhizomatic/actions/runs/50730320548/job/156542464875).
+
+Pool shows where each repeated octet came from across 1,024
+pairs of inputs. Cite shows why a count of paths cannot
+establish a count of citations. At (0,0) four paths reach
+one position. At (0,1) four reach two. At (0,4) one selection
+misses but both calls still need the complete responses.
+These are private exercises. The recipient can still run the
+One and Two file exercise without test setup.
+
+Keep the remaining order. A reader asking for unique support
+must count distinct rows at the chosen step. Put that question
+in a program before adding recursive work. Exercise what the
+caller sees when a child refuses and what a recipient can
+establish from an edited Basis.

@@ -1,6 +1,6 @@
 # 3.59 · Which inputs supplied the same row?
 
-**Agreed next slice** for [Unit 3](../../ALG2.md#unit-3).
+**Landed in [PR #375](https://github.com/bombadil-labs/rhizomatic/pull/375) · historical brief** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5.
 
 Two calls return the same claim. Did they select the same
