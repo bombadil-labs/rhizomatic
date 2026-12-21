@@ -11150,3 +11150,40 @@ Both offline fork examples now run. Before deciding Unit 4,
 account for the forms of chapter 11 and distinguish a projection
 from a separately authorized run at a weaker level. Leave
 repository recovery in Unit 5.
+
+## Unit 4 coverage review in progress
+
+The [inventory](4-coverage.md) links the 15 instruction tags,
+all six reducers and the four special rule forms to tests of
+four separately bound questions. The search used temporary
+instrumentation in a private export. Its results point
+to the cases. The shared vectors remain the conformance oracle. The 1,353 focused
+tests passed on Node 24.14.0 with at most four workers and
+one job at a time. The unmodified reviewed tree and CI record
+are above.
+
+Keep Unit 4 open. The existing standalone tolerance checks
+exercise exact arithmetic. Supplying their result as a
+relation bypasses the computation whose inputs the recipient
+needs to see. Put it inside one program. Keep the remaining
+index choices for a separate check. They need coverage
+evidence, while arithmetic on supplied timestamps needs none.
+Both offline changes of rule remain exit tests.
+
+### Proposed 4.28
+
+Astra used the specification and relations §19 to derive
+[Replay §56](../../vectors/alg2/replay.md#56-which-readings-are-exactly-at-tolerance)
+in a private Python encoder using exact fractions. The
+readings, differences and both filtered relations match
+the existing standalone examples. Replacing only i's Text
+changes the input to the first rejection. The relative
+difference for f stays absent in both cases.
+
+After deriving the pins, tables and charges, Astra checked
+the two original and two edited program runs at Replay
+against the unchanged witness at `8a49b252`. All six items
+matched byte for byte in each run. The original also matched
+on empty raw and on the changed Text under Inclusive.
+The proposed tests must still establish the separate level
+checks, transported links, failure cases and limit stops.

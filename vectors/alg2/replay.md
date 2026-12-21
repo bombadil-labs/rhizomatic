@@ -5322,3 +5322,106 @@ that relation as ask, mapping u to u and selecting
 catalog. Keep the exports. Repin the changed Ready in
 Survey. Even with that inner call unused, expect
 invalid-program at imports[1]/instructions[5]. See [programs §4](programs.md#4-authority-across-calls).
+
+## 56. Which readings are exactly at tolerance?
+
+[Relations §19](relations.md#19-are-the-sensors-within-tolerance)
+compares a measured duration with a second sensor. This time
+start from the timestamps and the sensor's tagged report.
+Which readings change when the lab excludes the boundary?
+Does a zero difference always give a zero relative difference?
+
+[Tolerance](tolerance.cbor) is 1,216 octets, pin
+`fc4e672222af5fce34baa10d1793ee13da4f3968e21ab39567ac90b281e6a7dc`.
+Declare raw as a relation of {id Text, sample (Time, Time, Target)}
+and strict as a Bool value, in that order. No slots or imports.
+Supply the rows a through h of §19. For each, put T = 2^64
+microseconds and supply (T, T + 1000 × ms, Number(seconds)).
+Add i with (T, T + 1000000, Text("1")). As in §19 an extra
+copy of c makes no new row.
+
+Use the following operations in order. A dot is one field
+expression. The three tuple positions use integer selectors.
+Every number constant is a reduced Number literal. Write out
+each abbreviation at every use. Each operand after raw is the
+preceding instruction's rows.
+
+    numeric   where    is(1,row.sample.2)
+    opened    expand   extract(1,row.sample.2)
+    readings  project  {id: row.left.id,
+                        ms: mul(sub(row.left.sample.1,row.left.sample.0),1/1000),
+                        seconds: row.value}
+    diff      project  {delta: D, id: row.id, margin: mul(B,1/50), relative: div(D,B)}
+    kept      where    and(gt(M,0),if(param strict,
+                         and(gt(add(X,M),0),lt(X,M)),
+                         and(ge(add(X,M),0),le(X,M))))
+    shown     project  {id: row.id, offset: ne(row.delta,0)}
+
+Here B = mul(row.ms,1/1000), D = sub(row.seconds,B),
+M = row.margin and X = row.delta. Export within from shown.rows,
+then differences from diff.rows. Select within and designate
+differences. History, no batch, no publications, empty record
+context. Use strict false for Inclusive and true for Strict.
+Give independent permission to run and retain the evidence
+for each question as in [§19](#19-what-survives-a-change-in-disclosure).
+
+The first filter drops i. There are eight Some selections.
+The standalone values of readings, diff and kept equal §19
+of relations, including types and order. In differences order
+e,a,b,f,c,d,h,g, only f and g have no ratio. For b the ratio
+is Some(0). The lab can see d and e are outside by 2^−60.
+The Answer in id order is (a,true), (b,false), (c,true),
+(h,true) under Inclusive. Only (b,false) remains under Strict.
+Follow h from Answer position 3 through kept position 3 to
+differences position 6, then readings, opened, numeric and raw
+all at position 7. Under Strict it is still a candidate.
+
+At Replay use the following six items. The next table changes
+only the requested level and its dependent digests. Each claim
+verifies only at its own level under its own question.
+
+| Policy | Item | Octets | SHA-256 |
+|---|---|---:|---|
+| Inclusive | Answer | 86 | `81790240e2e53b62420c6200582bc2e71e13d625577d82b0d2a26c55f1d5c726` |
+| Inclusive | Candidates | 331 | `ded52ec4e8480890644bd3612ab7a68055c9dd807e1118346d249c378d7e1011` |
+| Inclusive | Invocation | 430 | `450db940f6a054edde1d43191ffeba2372f3f39ffc5cb89786d1a3f4e1508a08` |
+| Inclusive | Evaluation | 76 | `4a3dcf5807c10a33b3bb5c9c7cdf3435e11e83e6259e09aa8c9d524db9d3a31c` |
+| Inclusive | Basis | 708 | `ccbe2d4a3cb4adcbfaf609925174ab428b18476db219f4fb0adefeba49764314` |
+| Inclusive | Replay | 98 | `fae5a52c55a8d71e9532b0c29d6c862582be07a266efd0371c947f927dcc7031` |
+| Strict | Answer | 74 | `4f4aaebb8c67021a29ddbdf3a5f79eec9fb20d224b49cbe2a35fd51b41d8b333` |
+| Strict | Candidates | 319 | `db2683266c5236b20d647512ec1d03eeb305af10ce9a18a80a4ecd7dd1bca6e6` |
+| Strict | Invocation | 430 | `35dbf57f962b58df3d47fab037732c70a9b61c9bad605412ba63fed8dc2d86cf` |
+| Strict | Evaluation | 76 | `f02c2bf54bce811ce2fc78d7055f8d15010665ab71a49344abb3e5aa51286b9f` |
+| Strict | Basis | 696 | `d979294b75f997c6bbdb013bec0a1862bcc7a36922a9a5d3ef631135dd7d003a` |
+| Strict | Replay | 98 | `6ae2630728d777e9e5e5a9c60b6299ecfa9d1490dab34cfd756c0c8e6d45a01b` |
+
+| Policy | Level | Invocation octets | Invocation SHA-256 | Replay SHA-256 |
+|---|---|---:|---|---|
+| Inclusive | answer | 430 | `b4fff6a9084c1eb22fe0e6a9ce24a6e8e0433f182c4d61452a990ed9113a4183` | `40daace2c2dd836551aed178e163dc679b39aa3d739ce8287cb04a39f5168022` |
+| Inclusive | candidates | 434 | `5b735865922e7b497b558ff24ee8bc114c1dae18f85c44c935add6417f4cb82b` | `dc3e7b748061f30c376cddea825edce8ba1805fa4f112c013a7d78581ed31bf6` |
+| Inclusive | basis | 429 | `3612579a13161ebcbd04a705e3b1326fbfb34e65841ba60ba3c24f145be532b0` | `fd332171fce05be0fab0e786986632273a05a84d17f7947dbb867cec4b9d8745` |
+| Inclusive | replay | 430 | `450db940f6a054edde1d43191ffeba2372f3f39ffc5cb89786d1a3f4e1508a08` | `fae5a52c55a8d71e9532b0c29d6c862582be07a266efd0371c947f927dcc7031` |
+| Strict | answer | 430 | `5f61966813b7d8ef9c1ccf1c320ea4fc4094639fd0495d2acb3772a5005b663d` | `68b9c00149af7ab7a1f0f9075531dc4c78d84ccabd7a35c6a6f6d348445332a2` |
+| Strict | candidates | 434 | `d8053dee947e4e33a4423c0df5e2e9a9da4c95c60b31779cc5de9f65f03b410e` | `6df7d2a9c0e2797b849652a9e12e071b6023c1217b4ac2af74c154c782439166` |
+| Strict | basis | 429 | `f55bb1fc2057054abea2a3f378030d68755cc1d4f73374f9796f1073576db334` | `89cc9856a46fcbbecc1b2b6b4cf346cadd2345208880021c7be92595cae8b9d0` |
+| Strict | replay | 430 | `35dbf57f962b58df3d47fab037732c70a9b61c9bad605412ba63fed8dc2d86cf` | `6ae2630728d777e9e5e5a9c60b6299ecfa9d1490dab34cfd756c0c8e6d45a01b` |
+
+### Same results, different evidence
+
+Change just i's Text to "2" under Inclusive at Replay.
+Answer and Candidates stay equal. The 708-octet Basis now hashes
+to `42bffc66ba8007370192b0fc44ec272e92a4359baea632862fd14d85917cb5a4`.
+It calculates with i rejected. With the original Evaluation
+and a new Replay digest binding the substituted Basis, verification
+under the original question fails. In a separate edit to the
+original Basis change just f's ratio from None to Some(0) in
+the candidate result. Calculation and verification both fail.
+
+Replace only the expansion expression with
+`["set",1,[V,V]]`, where V is the expression
+`["case",["extract",1,["field",["field",["row"],"sample"],2]],["literal",[1,[0,1]]],"v",["local","v"]]`.
+The program is 1,322 octets, pin
+`5b4f4b3d2957fc2168eda4ee0c656a5115d3c84afc1d55fca39ef791666bd3fe`.
+The same eight rows expand. Each sole element has items
+0 and 1 as producers. Both policies retain their original
+Answer and Candidates. Each Basis changes with the program pin.
