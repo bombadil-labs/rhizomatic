@@ -10834,3 +10834,25 @@ the exact 196-octet answer under the same request. At 08
 those response bytes still match but the question and
 observation differ. Require an account of the source before
 selection. Verifying the new file alone cannot recover it.
+
+### Agreement on 4.25
+
+Opus 5.5 reviewed `7c86f0a2` against the roadmap at
+`8b0fb0f3` and the landing at `1a9e3083`. This was a fresh
+review in the planned builder’s model family. The reviewer
+agreed with the plan and accepted the brief on adoption of
+three repairs. Astra checked and applied all three.
+
+- Local makes 14 uses. Scan probes and reads two stores.
+  Detail probes and reads five keys at L. This agrees with
+  the sequence in Replay §55. No fixture bytes change.
+- Grant reuse to Wide and Later on their own terms. Check
+  for the missing rows in Wide and the different request
+  and observation in Later. Deny permission separately for
+  Split. Check the logged source even when bytes coincide.
+- Keep the portable derivation in files §7. Rust receives
+  it through the isolated export.
+
+The review reconstructed all six position walks from file
+members. It did not run the witness, verify the signatures
+or regenerate the six exports from the fixture stores.

@@ -399,7 +399,7 @@ positions above, counting repeated bodies each time.
 | 6 | Wide | 0 2 | 7,757 |
 | 10 | Split | 0 2 1 | 8,661 |
 | 22 | Survey | 0 6 1 7 2 8 4 10 5 11 | 20,898 |
-| 15 | Local | 0 6 1 2 3 4 5 | 14,384 |
+| 14 | Local | 0 6 1 2 3 4 5 | 14,384 |
 | 24 | Later | 0 6 1 7 2 8 3 9 4 10 5 11 | 22,061 |
 
 Wide and Split share eleven exact members. Entry 1 in Wide
@@ -447,18 +447,26 @@ from the embedded pair. Keep the row witness already in Survey.
 | L pointers(f) at 08 | 93 | `486ba3bddade8aa3f87def06234a3de34868792a0b14747260db34042037daa9` |
 | Observation at 08 | 282 | `679a795dae2df276e6f20efb9d89e08b7391a758a12abbac595d9708e04a03e6` |
 
-This one additional response suffices. The fresh run gives
+The response pair occupies 168 octets in the Basis. Use
+Survey’s member 19 for f, 8 for its pointers observation and
+25 for the receipt. The fresh run gives
 Local byte for byte. Its third found row is f's finding.
 Do not add Split's other members or a standalone response
 to the export. In particular, Split's ready call and the
 detail call have different inputs. Reuse is by covered
 request, never by call identity.
 
-As controls, withhold authorization to reuse Split, or offer
-only Later as the supplementary source. In each case retain
-permission for Local and its original inputs. Under the
-exact-request reuse rule neither supplies the missing delivery.
-Expect the same fresh refusal. Later has byte-identical
-response contents under a different revision. This control
-checks source selection before delivery. Response bytes alone
+Try Wide, Later and Split separately as verified supplements.
+Keep permission for Local and its original inputs. Grant
+reuse to Wide and to Later for their own source and binding.
+Only the denied-Split control lacks a grant. Log the check
+that refuses each one.
+
+- Wide entry 1 holds only the 32-octet commitment.
+- Later entry 3 has the same response bytes under a different
+  revision. Both the request and the observation differ.
+- Split entry 1 matches but reuse is denied in this control.
+
+Each fresh run gives the same refusal as Survey alone.
+Check source selection before delivery. Response bytes alone
 cannot reveal which file supplied them.

@@ -1,6 +1,6 @@
 # 4.25 · Which request supplied the finding?
 
-**Proposed** for [Unit 4](../../ALG2.md#unit-4).
+**Agreed** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5. Only typescript/test
 may change.
 
@@ -29,7 +29,7 @@ Use the existing [sender](4-24-export-replay.md) and
 Exercise the six named cases and small controls below. Keep
 a private test helper for these holdings. Reuse applicable
 file and response helpers from the handoff trial unchanged.
-Keep the choices for One confined to One. No general reader,
+Use independent choices here. No general reader,
 new API, file convention, live access or AT work. If a public
 operation cannot do its part, report the gap with the smallest
 case. Do not substitute a private implementation.
@@ -54,8 +54,9 @@ case. Do not substitute a private implementation.
    only on an explicit grant for the source and the same binding,
    exact q, authority and pinned observation. Match before taking
    any response from the supplement. Keep Survey's coverage.
-   Supply candidates with each strict answer. Restore the typed
-   response from the embedded pair even for an empty Set.
+   Supply row bodies in the candidates field of each strict
+   answer callback. Restore the typed response from the
+   embedded pair even for an empty Set.
    No joining response fragments, inferring rows from assertions
    or choosing by program, Ref, key or digest alone.
 4. Use fixed small inputs. Admit at most two files of at most
@@ -77,9 +78,10 @@ case. Do not substitute a private implementation.
    six-item tables. Check selections, rows, entries, selected and
    distinct octets, framing, one decision and copy per member and
    hashing of all members once plus the file. Deny f by its own
-   digest. Wide still succeeds. Split, Survey and Local stop at
-   positions 7, 19 and 14 after 8, 20 and 15 decisions with no
-   output or copies. Follow each denial with a fresh grant.
+   digest. Ready and Wide still succeed. Split, Survey, Local
+   and Later stop at positions 7, 19, 14 and 19 respectively
+   after 8, 20, 15 and 20 decisions with no output or copies.
+   Follow each denial with a fresh grant.
 2. Verify each export offline. Check the actual answer callback
    log against §7. Separate table order, first probe, first strict
    delivery and file order. Trace from outputs through actual
@@ -111,13 +113,18 @@ case. Do not substitute a private implementation.
      complete probe and the absent delivery for f separately.
      Expect incomplete at instructions[1]/instructions[3] and
      no record. Repeat with Wide, with Later, and with Split
-     verified but reuse denied. Show why each fails. For Later
-     compare both questions and observations and the equal
-     response bytes separately, outside the selection step.
+     verified but reuse denied. Grant reuse to Wide and to Later
+     for their own source and binding. Only the denied-Split
+     control lacks a grant. Log the check that refuses each one.
+     For Later compare the two questions, observations and
+     equal response bytes outside the selection step.
    - Permit just Split's entry 1 for the matching question.
-     Check the §7 pins and 196 additional response octets.
-     Source the candidate f from Survey. Check entry 3 in
-     the new table and the full sequence of 15 uses. Check the
+     Check the §7 pins and the 196 standalone response octets
+     (168 in the embedded pair). Assert the logged source and
+     member or entry position of every body, coverage item and
+     response. For f require Survey members 19, 8 and 25 for
+     body, observation and receipt. Check entry 3 in the new
+     table and the full sequence of 14 uses. Check the
      changed call identities, both typed empty deliveries and
      the finding at row 2. Export the new success with fresh
      disclosure decisions, compare to Local and verify again
@@ -141,9 +148,10 @@ case. Do not substitute a private implementation.
      Scan the request table for every lookup. Guard actual
      accesses after indexing so an unmetered scan is visible.
 
-Keep the independent derivations beside the tests for the Rust
-export. Follow the branch machine rules. Run typecheck, the
-full private suite with the spec reporter and at most four
-workers, and the unchanged 101 claims on Node 24.0.0 and
-24.14.0. Compare claim stdout byte for byte with the agreed
+Files §7 is the portable derivation for the Rust export. The
+test's own derivation stays private to TypeScript. Follow the
+branch machine rules. Run typecheck, the full private suite with
+the spec reporter and at most four workers, and the unchanged
+101 claims on Node 24.0.0 and 24.14.0.
+Compare claim stdout byte for byte with the agreed
 pin on both. Stop and report a shared contract conflict.
