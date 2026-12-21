@@ -9712,3 +9712,66 @@ new items against the existing evidence without creating a new
 file. Print a comparison only with One verified and an outcome
 for Two. The test of a verified One against Two's refusal takes
 two separate intakes. The gap command takes just one.
+
+## 4.23 · Can I change the rule with the same evidence? · landed
+
+[PR #373](https://github.com/bombadil-labs/rhizomatic/pull/373) landed
+as `8b349db1` on `aeb1c68f`. Its tree `f32428bc` matches reviewed
+`6f184003`. Eleven trial and test files changed. The witness,
+dependencies and shared contracts stayed fixed.
+
+Opus 5.5 built `0861de29`. Separate intake from execution. Index
+answers by name and question. Run Two with its own grant, without
+publishing it. Typecheck, 5,870 tests and 101 unchanged claim rows
+passed on Node 24.0.0 and 24.14.0. The builder reported 25 faults
+caught. Some were approximations. The scan counted itself, one
+wrong lookup failed in setup and a lost verdict affected only text.
+
+At `6beb95da` Astra separated disclosure permissions and moved
+explanations after the report check, including at a local stop.
+A read guard catches scans independently of counters. Typecheck,
+111 tests and claims passed on both Nodes, five targeted faults
+failed and the seven commands agreed in a runtime-only export.
+A fresh Opus 5.5 reviewer approved and ran typecheck, 5,874 tests
+and claims on both. Ignoring One's Start check could still pass.
+
+At `6f184003` Astra tested each Start check separately, pinned
+observer refusals at instructions 1 and 0 with all bodies present,
+used the actual sides for the fifth comparison and clarified the
+continuing alert and unmetered costs. Astra and a fresh Opus 5.5
+recheck ran typecheck and 53 fork tests on both Nodes. Each caught
+both skipped comparisons on 24.14.0. The reviewer also ran the three
+commands and changed just the terms. Replay changed and the three
+comparisons held. Both reviewers share the builder's model family.
+The last local full suite and claims were at `6beb95da`.
+[CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/50705720848/job/156464653614)
+at the approved head. Astra repeated the Start command after merge.
+
+### First reading of the fork
+
+A fresh Codex reader from another model family used the guide and
+its links alone in a clean export of the merge with Node 24.14.0
+and one offline runtime dependency. No workaround. The seven exits
+were 0, 1, 1, 0, 0, 0, 1. Omitting permission for Two gave 2.
+They checked both Replay digests, three comparison digests and the
+66-octet refusal against the tables.
+
+The reader distinguished the unchanged overrun, surviving a,
+withdrawal of b by n and Two's threshold of two. A withdrawal of
+n in either store could restore b. M's empty answer cannot speak
+for A. Without J's observation of A's answer, One is unverified.
+Only separately authorized fresh runs located the gap at instruction
+24. No comparison was possible in that exercise.
+
+The reader had to look up x (the question about O1, E and this use),
+consult the snapshot table and distinguish One the rule from a
+report of a run of One. Put those distinctions beside the comparison
+when repeating this with generated exports. Retain separate tests
+for each permission and each checked report. This tried supplied
+programs, Start candidates, trust choices and observation pins.
+It did not test writing a fork, obtaining independent trust, key
+custody or replaying Start and Restore.
+
+The lab inventory in ALG2 gives no earlier dependency for a first
+curated table. Finish Unit 3 before fixing the exporter. Keep the
+authoring and clearance decisions with Myk and the labs.

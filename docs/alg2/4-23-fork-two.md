@@ -1,6 +1,6 @@
 # 4.23 · Can I change the rule with the same evidence?
 
-**Agreed next slice** for [Unit 4](../../ALG2.md#unit-4).
+**Landed in [PR #373](https://github.com/bombadil-labs/rhizomatic/pull/373) · historical brief** for [Unit 4](../../ALG2.md#unit-4).
 One private TypeScript PR by Opus 5.5.
 
 Keep the alert in view. Did the measurement change? Did the
