@@ -10703,3 +10703,32 @@ trusted inputs and permission to disclose evidence
 separate. Test a probe with and without strict delivery
 before claiming general coverage. Follow with carriage
 by AT and the Connect fork. No live use is authorized.
+
+## 4.24 · From the sender's run to the recipient's fork
+
+[Proposed brief](4-24-export-replay.md) after the Unit 3 exit
+decision at `75fc9c64`. Reuse the three independent files of
+[16](../../vectors/alg2/files.md). Start with One because the
+recipient already has a working check and fork. Separate
+permission to run, permission to keep, permission to send
+and the reader's decision to trust. The existing 4.17 test
+walk checks the set but draws some signatures from the expected
+file. Require the new sender to work without that file.
+
+Astra derived [files §6](../../vectors/alg2/files.md#6-which-members-did-the-run-select)
+with a private restricted CBOR reader and SHA-256, without a
+witness run. Re-encode each envelope and each standalone member.
+Match the invocation and publication pins, the observer's
+assertion at each evaluation pin and its receipt membership
+against the member bytes. Read value.ref at its named position
+in each strict row. The archive and M entries at 4 and 12
+each add two assertions and no row. O1 contributes four
+times across 18–20. The 16 row positions require five bodies.
+This yields 65 selections for 54 positions with 1,956 repeated
+octets. Check the membership and ordering independently of
+the final file digest. The positions are local accounting only.
+
+Keep the upgrade from probe to strict as a separate pressure
+test after this handoff. Seeing a body in the file cannot tell
+a reader which requests actually delivered rows. Leave AT and
+the Connect fork on the roadmap.

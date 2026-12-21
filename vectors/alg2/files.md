@@ -224,3 +224,82 @@ There are no standalone proofs. Removing member 1 and adjusting the
 array count leaves 53 acceptable members under a new file digest.
 One still passes the standalone program check. The recipient now
 lacks a program required for [checking the Replay](../../spec/alg2/16-files.md#4-export-one-successful-replay).
+
+## 6. Which members did the run select?
+
+Begin with the three successful runs in §§2 and 5. Close the stores.
+Grant disclosure of the entire respective Replay to one recipient.
+Generate each file from the recorded run under
+[16 §4](../../spec/alg2/16-files.md#4-export-one-successful-replay).
+The files already supplied are the expected bytes. The following
+positions let a second implementer check the selection separately.
+
+Number members from zero in final file order. Write one octet
+per appearance in the following walk of these examples. This is
+a test stream only. Do not add it to the file.
+
+1. Replay, evaluation, Basis, root invocation.
+2. Root program, then its imported program if present, then
+   the selected publication body if present.
+3. In Basis request table order, take the observation of the
+   sole issuer and the receipt in its membership. Then take
+   the assertion at each response row's value.ref in row order.
+   Repeat a position for each use by a row. A repeated use of
+   the same table entry does not add a second table entry.
+
+The filter gives `0 2 3 4 1` in decimal. The covered read gives
+`0 5 6 7 1 2 4 3`. One at Withdraw starts with
+`0 51 52 53 2 1 5`. Append the last three columns below in row
+order, skipping the dashes. Keep the two misses at n separate
+even though their standalone responses agree.
+
+| Entry | Source | Index | Observation | Receipt | Row bodies |
+|---|---|---|---|---|---|
+| 0 | A | body | 6 | 29 | — |
+| 1 | A | body | 7 | 30 | — |
+| 2 | A | incoming | 19 | 42 | — |
+| 3 | A | incoming | 20 | 43 | — |
+| 4 | A | incoming | 21 | 44 | — |
+| 5 | A | proof | 12 | 35 | — |
+| 6 | E | pointers | 17 | 40 | 4 |
+| 7 | M | body | 8 | 31 | 28 |
+| 8 | M | body | 9 | 32 | 27 |
+| 9 | M | body | 10 | 33 | 3 |
+| 10 | M | incoming | 22 | 45 | 3 |
+| 11 | M | incoming | 23 | 46 | — |
+| 12 | M | incoming | 24 | 47 | — |
+| 13 | M | incoming | 25 | 48 | 28 27 |
+| 14 | M | incoming | 26 | 49 | 28 27 |
+| 15 | M | proof | 13 | 36 | 28 |
+| 16 | M | proof | 14 | 37 | 27 |
+| 17 | M | proof | 15 | 38 | 3 |
+| 18 | R | body | 11 | 34 | 50 |
+| 19 | R | pointers | 18 | 41 | 50 50 |
+| 20 | R | proof | 16 | 39 | 50 |
+
+The 16 row appearances select E, b, a, n and O1 at 4, 28,
+27, 3 and 50 respectively. Both pointers of O1 require O1.
+They do not by themselves require either target. The 65 positions
+cover all 54 members. They account for 43,630 standalone octets
+before merging copies and 41,674 afterwards. SHA-256 of the
+65 position octets is
+`8590ce020cbe8d71171f353a774f6c1cbe1ba35c9f511ad4f9d2d0d85f2b8f3f`.
+
+For each file concatenate the 32-octet SHA-256 digests of its
+distinct standalone members in file order. Hash this string once.
+
+| File | Octets in string | SHA-256 |
+|---|---|---|
+| filter | 160 | `2fd77025b5a8397a21bbcfe87a5f9f6096d7bf2ad6fb3f547af13244122a2a80` |
+| read | 256 | `154cb6b76ba0d4b3ef3dca64a87a0bccea328185da2718797c9933700829e7a8` |
+| withdrawal | 1,728 | `17d1663542a1f4e584296f7fea4fb59f02ba02cba10530617c65aedf4f470719` |
+
+Repeat each example withholding permission for just one member
+in turn. In every case the exact export is unavailable. For
+example withholding 21 at Withdraw prevents export even if 24
+may be sent. Contrast a recipient who already received a subset
+lacking 21. They can verify the prior Replay if they separately
+obtain 21 and have the independent inputs of
+[handoff §6](handoff.md#6-check-one-with-the-readers-own-pins).
+Adding m instead leaves that subset insufficient. Adding m to the
+full file preserves verification and changes the file digest.
