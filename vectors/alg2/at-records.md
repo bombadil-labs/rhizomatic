@@ -328,3 +328,120 @@ as part of a candidate record, this change gives `invalid-record`
 at chapter 17 §3 step 2. The original member remains valid. Another
 host returning the exact descriptor permits the normal create step.
 A matching upload reply alone establishes no record or signer.
+
+## 8. Can a repost restore the evidence behind the alert?
+
+Use [One at Withdraw](files.md#5-what-arrives-at-withdraw).
+The reader expects its exact file and chooses the 54 keys
+in [withdraw-keys.bin](at/withdraw-keys.bin) independently
+of arrivals. This aid is the 1,728 octets of [files §6](files.md#6-which-members-did-the-run-select),
+in file order, one digest per 32 octets. Use lowercase hex
+for each key. Its order has no force. A file digest alone
+cannot enumerate these keys. Use [T’s separate choices](handoff.md#6-check-one-with-the-readers-own-pins)
+for the check and [§7](handoff.md#7-change-the-threshold-at-withdraw)
+for the fork. These keys grant no permission.
+
+For each member encode one record by §1. The largest member
+is evaluation 51 at 11,856 octets. All 54 use data. The map,
+data key and $type entry add 38 octets per member. The byte
+string headers add two each for 19 members and three each for
+35. For this example only, spell JSON as follows, replacing
+M with padded base64. Use no spaces or final LF.
+
+    {"$type":"pub.rhizomatic.object2p1","data":{"$bytes":"M"}}
+
+Each such value adds 57 octets to the base64 length. The
+following strings concatenate values in file order without
+separators. CIDs here are the 36 binary octets from chapter
+17 §2, without link tags or padding. Hash binary records
+to derive them, even on JSON delivery.
+
+| String | Octets | SHA-256 |
+|---|---:|---|
+| Binary records | 43,869 | `4320136c4f3b240b4c40739aa86b9d77bd5472232da341c122b6af7758026b9e` |
+| Record CIDs | 1,944 | `7c7423999805609f33db7d504e8503679d5e0b03fde381a1d5497b9421cd6fff` |
+| JSON records as above | 58,698 | `441073796016d55a8e415d0587e3cc32cc5a169a04fb2d5654bf60a2238b8a3a` |
+
+Two observations of complete empty responses matter here.
+Each body takes 302 octets, its binary record 343 and JSON
+461. The observer is J in both. The archive and mapping
+store have different questions at n.
+
+| File position | Basis entry | Record CID |
+|---|---:|---|
+| 21 | 4 | `bafyreidvyvxiup3ry5ux74iz23dfb7wulvezedwc4wwexq22sm5spvlypu` |
+| 24 | 12 | `bafyreighwr4tb6ac5zf63ir6cb7x3ycmkb6bqcb6tidvdlwg4m53jydgpm` |
+
+### Two locations
+
+Let X and Y be two distinct stipulated repository DIDs. Allow
+both locations for this recovery. Grant each publication
+separately. Count from zero. Deliver from X in reverse file
+order, omitting 21. Next Y delivers 24, then 21. Finally X
+delivers 21. Use binary records at even arrival positions,
+JSON at odd ones. Each line below is a prefix of one stream.
+Lengths exclude paths and other transport metadata.
+
+| Arrivals | Record octets | Member octets with copies | Distinct | Missing |
+|---:|---:|---:|---:|---|
+| 53 | 50,233 | 41,372 | 53 | 21 |
+| 54 | 50,694 | 41,674 | 53 | 21 |
+| 55 | 51,037 | 41,976 | 54 | None |
+| 56 | 51,498 | 42,278 | 54 | None |
+
+At 54 even the member octet count agrees with the exact
+export. Recovery still lacks the observation of the archive
+miss. The available subset is the 41,542 octets of handoff
+§6. One cannot be verified. Only a separately granted new run
+gives `incomplete` at instructions[24]. At 55 and 56 recover
+the exact 41,847 octets. Delivery 54 from Y is enough to
+restore One. It establishes neither publication by X nor
+authorship by Y. The fork removes the verdict at Withdraw
+with the same 21 responses. Requiring X alone for recovery
+delays completion to 56. The observed Y deliveries still have
+their own outcomes.
+
+Three checks on the full stream follow. These are test
+strings. None travels with the records.
+
+| String | Octets | SHA-256 |
+|---|---:|---|
+| Record bytes as delivered in arrival order | 51,498 | `59a0197402846ee26e4941c4ed51bf14f4a706c84a514ce4436a6e1d6b239354` |
+| Original file position per arrival, one octet each | 56 | `5a7fc02814e84a37d15cc2c84226a7fa8ee2d5a15fe2657907911437d02fec3b` |
+| Per recovered member in file order, one count then its arrival positions in ascending order, one octet each | 110 | `1279fc339de11d75f81e09b858f210ae6cf3b3d0c338caacdfaa4b7451a96bb8` |
+
+The last string includes `02 36 37` at 21 and `02 1d 35`
+at 24, in hex. Member 50 (O1) arrives once at 3. Its four
+row appearances still lead to this one member.
+
+### Change one delivery
+
+Start again just before Y supplies 21. Use its key unless
+specified. Keep earlier successful deliveries in every case.
+
+| Arrival 54 | Outcome |
+|---|---|
+| 24 with 21’s advertised CID | record-mismatch |
+| 24 with 24’s CID | member-mismatch |
+| 24 with its own key and CID | Another accepted copy of 24 |
+| 21 with reversed JSON field order and the original CID | Recover 21 |
+| 21 with a second data field in JSON | invalid-record |
+| 21 with generation 3, key and record CID recomputed | Member refusal unsupported at the new key. Keep the candidate. |
+
+Only the equivalent JSON recovers 21 here. The subsequent
+valid arrival 55 recovers it in every case. Giving T the
+pin for 24 at entry 4 still defeats verification of the
+intact report even when all records pass.
+
+### One more selected key
+
+Add §2’s B to the selection, with fresh permission. The
+original 54 records still recover One. Without the blob,
+B’s descriptor gives blob-unavailable. A truncated blob
+gives blob-mismatch. Neither completes the larger selection.
+A delivery with the exact blob supplies B at file position
+zero, ahead of Replay. Increase the array count to 55 and
+prepend `59 8001` then B to the members. Expect 74,619 octets
+at `20a58247229b4590be1e82aafcc46e6164d5aebabf9e3182a7ea571b7499136c`.
+This is an enlarged set. The exact export of One still has
+54 members.

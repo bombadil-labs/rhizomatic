@@ -10935,3 +10935,29 @@ Use the existing record readers and the existing fork together
 so a recovered digest alone cannot stand in for the decision.
 [Inventory](inventory.md) keeps partial transfer and rejection
 in scope. No journal, live account or server is needed here.
+
+### Proposed 4.26 · Can a repost restore the evidence behind the alert?
+
+After the roadmap decision at `f2876bbc`, Astra proposed
+[one offline exchange](4-26-at-handoff.md) through the existing
+AT readers and the fork. [AT records §8](../../vectors/alg2/at-records.md#8-can-a-repost-restore-the-evidence-behind-the-alert)
+gives the reader an explicit selection of 54 keys. It costs
+1,728 octets in addition to the choices of handoff §§6–7.
+This trial stipulates that list. Discovering a selection and
+proving repository inclusion remain separate work.
+
+Astra split the original file at its byte string headers with
+a private Python reader. Hash each payload to recover files
+§6’s digest list. Use the literal AT map layout of chapter 17,
+then hash the maps and prefix each digest with 01 71 12 20.
+The same model reproduces the §1 record totals for claim,
+filter and read. A second calculation using Node built-ins
+retained the original byte string headers and checked every
+key, both observation CIDs and all seven new digests, including
+the enlarged set with B. Neither derivation ran the witness.
+
+At 54 arrivals the member count with copies and the octet
+total both look right. The duplicate of 24 cannot fill the
+gap at 21. At 55 Y supplies the missing bytes. This gives
+the reader a reason to check which delivery restored the
+fork and whose proof was already present in the evaluation.
