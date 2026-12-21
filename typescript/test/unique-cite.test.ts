@@ -533,7 +533,18 @@ describe("§45: import and call sites, changed choices, withheld deliveries and 
     assert.deepEqual(followDetail(calculationPath(calculated(x00.basis, GRAPH)), 1), [[0, 0], [1, 0]]);
     const claim = claimOf(x00.evaluation, b04, x00.invocation);
     assert.equal(claim.replay, handReplay(x00.evaluation, b04));
-    assert.equal(verifyUniqueCite(claim, { left: 31, x: 0, y: 0 }).r.ok, false);
+    const { r, meter } = verifyUniqueCite(claim, { left: 31, x: 0, y: 0 });
+    assert.equal(r.ok, false);
+    // The two Bases have equal length. The first difference is y's numerator, after
+    // 66 octets through the arguments header, keys (50), who (38), x (7) and five
+    // octets for the entry header, ordinal, pair header, Number tag and fraction header.
+    const beforeY = 66 + 50 + 38 + 7 + 5;
+    const original = unhex(x00.basis), changed = unhex(b04);
+    assert.equal(original.length, changed.length);
+    assert.equal(original.findIndex((v, i) => v !== changed[i]), beforeY);
+    assert.deepEqual([original[beforeY], changed[beforeY]], [0, 4]);
+    assert.deepEqual([meter.bases.equalities, meter.bases.equalityOctets], [1, beforeY + 1]);
+    assert.deepEqual([meter.comparisons, meter.comparedOctets], [2, 1086 + beforeY + 1]);
   });
 
   test("only y changed to 1 in (31,0,0)'s Basis: the received inputs reach the second call and meet ambiguity; no result; verification fails", () => {
@@ -593,4 +604,3 @@ const runPath0 = (run: ProgramRun): Value => {
   assert.ok(c.executed);
   return c.ports[0]!.value;
 };
-
