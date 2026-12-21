@@ -42,7 +42,7 @@
 import { basisRequest, basisRequests, type BasisItem } from "../src/basis.ts";
 import type { StrictAnswer } from "../src/acquire.ts";
 import type { Candidates, RosterEntry } from "../src/coverage.ts";
-import { inspectFile, Work } from "../src/file.ts";
+import { inspectFile, type InspectedMember, Work } from "../src/file.ts";
 import type { InvocationIdentity } from "../src/invocation.ts";
 import type { ContextColumn, Decision, Restriction } from "../src/program.ts";
 import { selectPublications, type Selection } from "../src/publication.ts";
@@ -58,7 +58,8 @@ import { CheckWork, heldAt, hexOf, Index, type Location, Lookups, Questions, row
 import { Answers } from "../trials/handoff/fresh.ts";
 import type { ClaimChoice } from "./reuse-fixture.ts";
 
-/** Test bounds only: two files of at most 32,768 octets each in a new evaluation. */
+/** Test bounds only: two files of at most 32,768 octets each in a new evaluation. A later trial with its own
+ * intake (./fork-loose-recipient.ts) passes receive its own octet bound and a visitor of each inspected member. */
 export const LIMITS = Object.freeze({ files: 2, octets: 32_768 });
 
 export class ReuseWork {
@@ -86,8 +87,8 @@ export interface Received {
 }
 export type Receipt = { readonly ok: true; readonly received: Received } | { readonly ok: false; readonly reason: string };
 
-export function receive(label: string, bytes: Uint8Array, work: ReuseWork): Receipt {
-  if (bytes.length > LIMITS.octets) return { ok: false, reason: `more than ${LIMITS.octets} octets` };
+export function receive(label: string, bytes: Uint8Array, work: ReuseWork, octets: number = LIMITS.octets, visit?: (m: InspectedMember) => void): Receipt {
+  if (bytes.length > octets) return { ok: false, reason: `more than ${octets} octets` };
   const copy = new Uint8Array(bytes);
   const intake = new Work();
   const r = inspectFile(copy, undefined, intake);
@@ -97,7 +98,10 @@ export function receive(label: string, bytes: Uint8Array, work: ReuseWork): Rece
   work.membersInspected += r.members.length;
   const build = new CheckWork();
   const index = new Index(sha256, build);
-  for (const m of r.members) index.add(m.bytes, m.outcome, { delivery: 0, position: m.position });
+  for (const m of r.members) {
+    index.add(m.bytes, m.outcome, { delivery: 0, position: m.position });
+    visit?.(m);
+  }
   copy.fill(0); // any later read of the delivery sees zeros
   return { ok: true, received: { label, octets: bytes.length, digest: r.digest, members: r.members.length, index, build } };
 }
