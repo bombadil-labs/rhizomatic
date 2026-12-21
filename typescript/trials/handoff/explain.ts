@@ -19,7 +19,7 @@ import {
 } from "../../src/calculation.ts";
 import { decodeEvidence } from "../../src/evidence.ts";
 import { checkBasisInputs } from "../../src/inputs.ts";
-import type { ProgramGraph } from "../../src/program.ts";
+import { graphProgram, programBytes, programCounts, type ProgramGraph } from "../../src/program.ts";
 import { evaluationAuthentication, evaluationAuthentications, evaluationRequest } from "../../src/replay.ts";
 import { encodeRequest, makeRequest } from "../../src/request.ts";
 import { resultBytes, resultField, resultFields } from "../../src/result.ts";
@@ -77,7 +77,21 @@ export interface Withdrawal {
   /** Each endpoint field the rule read, with its uses and entries in slot order (M, then A). */
   readonly fields: readonly { readonly field: string; readonly index: string; readonly ref: Uint8Array; readonly entries: readonly number[]; readonly empty: readonly number[] }[];
 }
+/** One root instruction's actual result: its relation, or a call's or correction's selected ports. */
+export interface InstructionResult {
+  readonly instruction: number;
+  readonly executed: boolean;
+  readonly operation: string | null;
+  /** The typed bytes of each result relation (one value, or each port in port order). */
+  readonly values: readonly Uint8Array[];
+  /** Rows of each of those relations. */
+  readonly rows: readonly number[];
+}
 export interface Explanation {
+  /** The root program's exact bytes, from the verified closure. */
+  readonly program: Uint8Array;
+  /** Every root instruction's actual result, in root instruction order, empty relations included. */
+  readonly results: readonly InstructionResult[];
   readonly answer: Uint8Array;
   readonly candidates: Uint8Array;
   readonly verdicts: readonly { readonly report: Uint8Array; readonly budget: Uint8Array; readonly verdict: boolean }[];
@@ -292,7 +306,18 @@ export function explain(c: Choices, items: Items, graph: ProgramGraph, index: In
   const counts = calculationInstruction(k, 0, 27);
   const enough = calculationInstruction(k, 0, 28);
   const countRows = counts.executed && "value" in counts ? rows(counts.value) : [];
+  const root = graphProgram(graph, 0);
+  const results: InstructionResult[] = [];
+  for (let i = 0; i < programCounts(root).instructions; i += 1) {
+    const x = calculationInstruction(k, 0, i);
+    const values = !x.executed ? [] : "value" in x ? [x.value] : x.ports;
+    results.push({
+      instruction: i, executed: x.executed, operation: x.executed ? x.operation : null,
+      values: values.map((v) => encodeValue(v).bytes), rows: values.map((v) => rows(v).length),
+    });
+  }
   return {
+    program: programBytes(root), results,
     answer: resultBytes(answer), candidates: resultBytes(candidates), verdicts, support, uses, entries,
     reportProof, reading: reading(2, "1"), limit: reading(7, "0"),
     over: over.executed && "value" in over && rows(over.value).length > 0,
