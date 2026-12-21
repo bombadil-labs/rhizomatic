@@ -94,9 +94,12 @@ describe("§48: change the support", () => {
     const v = verifyEcho(claim);
     assert.equal(v.r.ok, false, "even after recomputing Replay");
     // Where the first difference is detected: one execution and all three assemblies, then the final
-    // comparisons stop at the second, the Replay, whose Basis digest differs; the evaluation compared equal.
+    // comparisons stop at the second, the Basis. The lengths differ (6,190 vs 5,815), so no Basis
+    // octet is examined. All 10,447 examined octets belong to the equal evaluation.
     assert.deepEqual([v.meter.executions, v.meter.assemblies, v.meter.comparisons, v.meter.comparedOctets], [1, 3, 2, 10447]);
+    assert.deepEqual([v.meter.bases.equalities, v.meter.bases.equalityOctets], [1, 0]);
     const own = verifyEcho(claimOfItems(X));
+    assert.deepEqual([own.meter.bases.equalities, own.meter.bases.equalityOctets], [1, 6190]);
     assert.deepEqual([own.r.ok, own.meter.comparisons], [true, 3], "a success compares all three items");
     assert.equal(verifyEcho(claim, { vary: withoutA }).r.ok, false, "nor against the second holding's evidence");
   });

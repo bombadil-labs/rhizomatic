@@ -375,4 +375,3 @@ describe("inspection: handles, positions, copies and refused accessors", () => {
     }
   });
 });
-

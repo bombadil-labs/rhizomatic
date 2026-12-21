@@ -432,9 +432,9 @@ interface RunState {
   readonly plan: ProgramPlan;
   readonly graph: ProgramGraph | null;
   readonly instances: readonly InstanceState[];
-  /** The passed sequence of a run without a correction, or null. */
+  /** The passed sequence of a run without a correction or discovery, or null. */
   readonly sequence: Sequence | null;
-  /** The sealed shared run of a run with a correction (docs/alg2/3-46-handoff.md), or null. */
+  /** The sealed shared run of a run with a correction or discovery (docs/alg2/3-46-handoff.md), or null. */
   readonly shared: SharedRun | null;
   /** The instance and instruction of each step. */
   readonly steps: readonly (readonly [instance: number, instruction: number])[];
@@ -2949,7 +2949,7 @@ function execute(
   // Run-wide totals, local to this run even on a shared meter.
   let rows = 0;
   const evaluator = programEvaluator(ProgramWork.expressionMeter(meter), limits.occurrences, limits.resultNodes);
-  // A run without a correction keeps the 3.40 session and its Sequence; a run with one takes the
+  // Reads alone use the 3.40 session and Sequence. A correction or discovery selects the
   // 3.45 stepper and seals one shared run. Both share the stepper, preflight and counts.
   const session = corrections === 0 && discoveries === 0
     ? beginSequence(programKey, at0, tableColumns, demandedReads, widths, answering, known, dm, label, sequenceLimits, checkedColumns)
@@ -3792,24 +3792,24 @@ export function runCorrelateOperand(
 }
 
 /**
- * The passed sequence of strict steps, possibly empty. A run with a correction has no Sequence: its
- * steps are reads and corrections of one shared run, so this throws TypeError (use runShared).
+ * The passed sequence of strict steps, possibly empty. A run with a correction or discovery has no Sequence: its
+ * steps belong to one shared run, so this throws TypeError (use runShared).
  */
 export function runSequence(run: Run): Sequence {
   const r = openRun(run);
-  if (r.sequence === null) throw new TypeError("a run with a correction has a shared run of reads and corrections: use runShared");
+  if (r.sequence === null) throw new TypeError("a run with a correction or discovery has a shared run: use runShared");
   return r.sequence;
 }
 
 /**
- * The sealed shared run of a run with a correction (docs/alg2/3-46-handoff.md, "Follow one result
+ * The sealed shared run of a run with a correction or discovery (docs/alg2/3-46-handoff.md, "Follow one result
  * back to the stores"): its steps in execution order, the same numbering as runStepInstance, and
- * every entry and use in both directions through ../shared.ts. A run without a correction throws
+ * every entry and use in both directions through ../shared.ts. A run without a correction or discovery throws
  * TypeError (use runSequence).
  */
 export function runShared(run: Run): SharedRun {
   const r = openRun(run);
-  if (r.shared === null) throw new TypeError("a run without a correction has a Sequence: use runSequence");
+  if (r.shared === null) throw new TypeError("a run without a correction or discovery has a Sequence: use runSequence");
   return r.shared;
 }
 
@@ -4036,12 +4036,12 @@ export function runEntries(run: Run): number {
 
 /**
  * One entry: its global table column and every (step, demand) use in order. Fresh copies. A run
- * with a correction qualifies each use by kind: this throws TypeError there (use runShared with
+ * with a correction or discovery qualifies each use by kind: this throws TypeError there (use runShared with
  * sharedEntryFields and sharedUses).
  */
 export function runEntry(run: Run, entry: number): { readonly column: number; readonly name: string; readonly uses: [step: number, demand: number][] } {
   const r = openRun(run);
-  if (r.shared !== null) throw new TypeError("a run with a correction qualifies each use by kind: use runShared");
+  if (r.shared !== null) throw new TypeError("a run with a correction or discovery qualifies each use by kind: use runShared");
   const e = r.entries[position(entry, r.entries.length, "an entry")]!;
   return { column: e.column, name: r.names[e.column]!, uses: e.uses.map(([t, d]) => [t, d]) };
 }
@@ -4070,7 +4070,7 @@ export interface BasisInputs {
 }
 
 // Only the producer borrows the original relation marks and the first demand of each
-// ordinary entry. A run with a correction already keeps its own shared entry index.
+// ordinary entry. A run with a correction or discovery already keeps its own shared entry index.
 interface BasisCapture {
   relations: Uint8Array | null;
   readonly demands: DemandEntry[];
