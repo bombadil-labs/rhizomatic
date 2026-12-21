@@ -10856,3 +10856,23 @@ three repairs. Astra checked and applied all three.
 The review reconstructed all six position walks from file
 members. It did not run the witness, verify the signatures
 or regenerate the six exports from the fixture stores.
+
+### 4.25 vector correction · An idle restriction
+
+Opus 5.5 stopped before implementation at `c3952a5f`.
+Astra’s Wide model copied the restriction on left into
+both the invocation and the Basis. The first design review
+checked member walks from the supplied files and missed
+the extra binding. [13 §2](../../spec/alg2/13-invocations.md#restrictions-at-calls)
+keeps the restriction in the invocation even when left is
+idle. [14 §§1 and 3](../../spec/alg2/14-basis.md) omit it
+from the Basis and require exact demand. Replay §53 and
+the existing idle-call cases in the Basis vectors agree.
+
+Astra rebuilt [Wide](../../vectors/alg2/files.md#7-which-question-supplied-the-finding)
+from the independent Ready model, retaining its empty Basis
+restriction list. The Basis shrinks by seven octets. Only
+members 13 (Basis) and 0 (Replay) change. All positions
+stay fixed and the other five files reproduce byte for byte.
+Keep the previous projection as a negative control under its
+own digest. No change to the accepted chapters or runtime.

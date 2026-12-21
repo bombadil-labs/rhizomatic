@@ -313,8 +313,8 @@ Require separate permission to export, to inspect and verify each
 report, and to run and disclose the narrower one.
 
 - **Ready** uses both wanted Refs. **Wide** is the smaller
-  selection of Split in §53. Keep the restriction on the idle
-  second call. Select wide and designate wideReports and wideKeys.
+  selection of Split in §53. Restrict the second call as in
+  Split. Select wide and designate wideReports and wideKeys.
   **Split** selects both sides as in the main §53 example.
 - **Survey** uses §55's original selection. **Local** restricts
   detail alone to L. **Later** uses §55 at revision 08 on both
@@ -322,9 +322,16 @@ report, and to run and disclose the narrower one.
 
 For Wide keep Ready's three output relations under the new labels.
 In the Candidates record put wideKeys before wideReports.
-Use output positions [0] and [2,4] in the invocation. Retain
-the same four requests and strict flags as Ready. Later keeps
-Survey's invocation. Rebuild coverage at 08, with a also at R
+Use output positions [0] and [2,4] in the invocation. Keep
+the same four requests and strict flags as Ready. The
+[invocation](../../spec/alg2/13-invocations.md#restrictions-at-calls)
+retains the restriction sequence `[[[1],0,[[0]]]]`. Wide
+demands only the first call, `both`. Since `left` is idle,
+the [Basis](../../spec/alg2/14-basis.md#1-one-observation)
+has `[]` at position 8. Split demands both calls, so its
+invocation and Basis carry the same restriction.
+
+Later keeps Survey's invocation. Rebuild coverage at 08, with a also at R
 and complete pointers at f on both sides. These are the two
 sets of item digests added here.
 
@@ -334,8 +341,8 @@ sets of item digests added here.
 | Wide Candidates | 723 | `c3e5c1069b80be22c27e5a05e2cb3afe44247ea13cb82d79f01d03c859caa645` |
 | Wide Invocation | 203 | `045d36685cc16e84ce391fa09a00bf4cb8e29e5f7d2fc6a0a1eb758dec58cdec` |
 | Wide Evaluation | 2,086 | `edc8e205daecf8662494647fcdcd561773ce648269bca296fec8b3bc1c72279a` |
-| Wide Basis | 1,639 | `a9d800fc9370e678c135ec877e6cd634dbca8af5e77638dcc7a6e941d368f075` |
-| Wide Replay | 98 | `5ecdee6929dd397c5d65d186b02a7e5bd11e8ce071d923801a3e6bf58415a243` |
+| Wide Basis | 1,632 | `d146b8c586993faa4d808b1a4dc58fb8ca3ab65a424c42145a3d7bafca0f30da` |
+| Wide Replay | 98 | `ed5b7dfc4dae817f66de2b8d1ce99f7fd12c7cb7a40ce8e25d1aa588085c979d` |
 | Later Answer | 778 | `d57e827f9b0e9c57480286b745bf11ac0aede36670b9e096f6a033df4a044533` |
 | Later Candidates | 2,524 | `a2aab875404525096589210c110b30640bf6db234f7a868a3e28ec0dc651df0e` |
 | Later Invocation | 124 | `f297c181b88901626f4f3876b5c51e8b96955cd20f5ed63d2e083e6dee623607` |
@@ -356,7 +363,7 @@ merging. Member octets count distinct standalone members only.
 | File | Appearances | Members | Member octets | File octets | File SHA-256 |
 |---|---:|---:|---:|---:|---|
 | [Ready](files/ready-04.cbor) | 15 | 14 | 6,690 | 6,754 | `021f41a208cca620fa78554d81ff49c1abb42451ab064ae88ba752fca0643af6` |
-| [Wide](files/split-wide.cbor) | 16 | 15 | 7,621 | 7,688 | `5de7e82a0d2ac06d1d79a3775a9a5ce4555db545b679621d122f6b88235fd669` |
+| [Wide](files/split-wide.cbor) | 16 | 15 | 7,614 | 7,681 | `1d0df79ee0f3bd9269215b779705f59800005a68f645cc999d98c9cfdf77c76c` |
 | [Split](files/split.cbor) | 17 | 16 | 8,525 | 8,594 | `c5377e9fef20e8398424c11fa8375102c3dc58066a2c705d8a0b6e1015f8400d` |
 | [Survey](files/survey-04.cbor) | 41 | 36 | 20,282 | 20,399 | `d3856bd74bd0f3cdcc354cccf77c65d7fa73af7440f35915b076717e1c5bfe43` |
 | [Local](files/survey-local.cbor) | 30 | 26 | 13,908 | 14,000 | `11bbe5a75de202f0a0491f7fe75d8d718825dd1f97ddddee43fee50e27e776cb` |
@@ -396,11 +403,21 @@ positions above, counting repeated bodies each time.
 | Uses | File | Deliveries | Appearance octets |
 |---:|---|---|---:|
 | 6 | Ready | 0 2 | 6,826 |
-| 6 | Wide | 0 2 | 7,757 |
+| 6 | Wide | 0 2 | 7,750 |
 | 10 | Split | 0 2 1 | 8,661 |
 | 22 | Survey | 0 6 1 7 2 8 4 10 5 11 | 20,898 |
 | 14 | Local | 0 6 1 2 3 4 5 | 14,384 |
 | 24 | Later | 0 6 1 7 2 8 3 9 4 10 5 11 | 22,061 |
+
+For a negative control copy Wide’s invocation restrictions
+into its Basis. This replaces `80` by `81 83 81 01 00 81 81 00`.
+The 1,639-octet Basis has digest
+`a9d800fc9370e678c135ec877e6cd634dbca8af5e77638dcc7a6e941d368f075`.
+Keep the evaluation and rebuild Replay with the changed Basis
+digest. Its digest is
+`5ecdee6929dd397c5d65d186b02a7e5bd11e8ce071d923801a3e6bf58415a243`.
+Even under this expected digest, calculation and verification
+both fail. The extra binding has no corresponding demand.
 
 Wide and Split share eleven exact members. Entry 1 in Wide
 holds L's commitment for pointers(f). In Split this entry

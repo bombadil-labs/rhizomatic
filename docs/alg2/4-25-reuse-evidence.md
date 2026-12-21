@@ -105,6 +105,10 @@ case. Do not substitute a private implementation.
    answer is requested. Add the valid f body to Wide. The prior
    claim still verifies and the file no longer equals the exact
    export. The probe supplies no delivery.
+   Compare the invocation and Basis restrictions of Wide
+   and Split. Run §7’s edited Wide with the idle restriction
+   copied into its Basis. Check that calculation fails and
+   verification fails even with the rebuilt Replay digest.
 4. Run the narrower question afresh with its own permissions,
    clock, restriction and context. Keep Local and its expected
    results inaccessible to this helper. Log the seven questions,
