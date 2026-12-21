@@ -9981,3 +9981,32 @@ must count distinct rows at the chosen step. Put that question
 in a program before adding recursive work. Exercise what the
 caller sees when a child refuses and what a recipient can
 establish from an edited Basis.
+
+## 3.60 · Does this claim have a unique supporting citation? · proposed
+
+After recording #375 at `ad6e9ef0`, Astra kept the two calls
+as they were. Cite supplies its witnesses directly. The
+caller now asks for a unique match on role and target.
+At (0,0) two selections and two store copies provide only
+one distinct match. Changing y to 1 makes that claim
+ambiguous. Removing the two requests for the claim restores
+success with both citations still present.
+
+A separate Python encoder rebuilt Cite, its (0,1) items and
+all six columns of §43 before generating Unique, UniqueCite
+and the two grids. Keep the existing signed responses and
+the public test identities of §43. Filter the authored
+positions in order 0,1,3,2. Match by the entire role and
+Target, keep left order and project the distinct Options in
+typed order. For each success the positions cost three
+octets plus two per request. That gives 3,264 octets for
+416 supplied successes and 524 for 48 signed ones. Each
+refusal has just its reason and site. The child prefix
+adds 15 octets. No witness supplied the expectations.
+
+A wide right payload may recur once per left row. Share
+the existing program result limit with expand, join and
+summarize. Keep the lookup order of 3.8 so an ambiguity
+later in left order can prevent any rows being formed.
+Pin the first work that would exceed the remaining room
+and the absence of a partial result.

@@ -3743,3 +3743,283 @@ Verification fails and a new run is incomplete at
 instructions[1], instructions[0]. Without either restriction,
 withholding R instead gives incomplete at instructions[0],
 instructions[0].
+
+## 44. Does each request have a unique citation?
+
+Two requests for the same key can use one citation. Two distinct
+citations can make either request ambiguous. Count whole rows
+in the right relation before projecting any fields away.
+
+[Unique](unique.cbor) takes 655 octets and has pin
+`bec406b33c8249037795e77d81f3c7f40efbbfd29021bcc4924f14aa7bbd3900`.
+Use the Ref values a and f and the four seen rows of
+[§39](#39-which-identical-pointer-did-the-reader-select).
+This time both inputs are supplied relations. No slot, import,
+publication or store. The first parameter asked has fields
+id Text, role Text and target Target in that order. The
+second, available, has Pointed's witnesses type.
+
+1. found attaches available to asked. The left key is
+   the record with role from row.role and target from
+   row.target. The right key is Pointed's projection
+   expression, the same two fields from row.value.
+2. shown projects found.rows to the one-field record
+   with right from row.right.
+
+Export support from shown.rows, then details from found.rows.
+Select support and designate details. Use history, batch false,
+an empty context record and Replay unless stated otherwise.
+
+| Bit | id | role | target |
+|---:|---|---|---|
+| 0 | a | quotes | Ref(a) |
+| 1 | b | uses | Ref(f) |
+| 2 | c | uses | Ref(f) |
+| 3 | d | quotes | Ref(f) |
+| 4 | e | uses | Occurrence(f,0) |
+
+The id values are Text. For asked masks 0 through 31, in
+each case run available masks 0 through 15. Bit i on the
+right selects authored position i. Filter the ordered rows
+0,1,3,2 and number the survivors from zero. Use this local
+number for links.
+
+At (31,13) the right rows name positions 0,3,2. In details
+order the rows contribute as follows.
+
+| id | right input position | authored position | support row |
+|---|---:|---:|---:|
+| a | – | – | 0 |
+| b | 0 | 0 | 1 |
+| c | 0 | 0 | 1 |
+| d | 2 | 2 | 3 |
+| e | 1 | 3 | 2 |
+
+Support is None followed by Some of each whole witness in
+typed order. For each successful run write three octets,
+the counts of asked, available and support. Then for each
+details row write two octets, 0 for None or 1 plus the
+right input position for Some, then the zero-based support
+row. This Positions stream for (31,13) is
+
+    05 03 04  00 00  01 01  01 01  03 03  02 02
+
+At (31,14) the same positions lead to a different citation
+for b and c. Both results change. At (31,15) b encounters
+positions 0 and 1. The instruction refuses `ambiguous` at
+instructions[0]. Even the earlier miss for a gives no
+output. At (25,15) neither b nor c asks. The duplicate
+key remains on the right and the instruction succeeds.
+At (31,0) five misses give a single support row. At
+(0,15) support and details are both empty.
+
+Exactly 24 left masks request the repeated key and four
+right masks have both witnesses. Each of the 96 refusals
+has the same 64 octets at every level, SHA-256
+`f3500239ddeefecf27d968bf3ba588220ca75e079672478b2a83118ed6bdc0fd`.
+Across successes there are 1,008 attachments, 464 with
+Some. Each successful explanation stops at the supplied
+relations. None cannot establish that a store lacks a row.
+
+### Items at (31,13)
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 499 | `46bec986f986c5a2f4d79ade7317a126161bb5ce2b04cc843c7645be7cdfc544` |
+| Candidates | 1338 | `dddb5bd53801eb26ed886882091f06a45eb5d6822e26f0f0d5904ffe236299fa` |
+| Invocation | 767 | `d378dd08ef1f163ad35abb57e3c1bfe3c5fa5eadcc92e949912ef4672378b869` |
+| Evaluation | 76 | `a346cc91aa54f8b219306170bcf268079a6820ab24b08d707d209fbeacf623f5` |
+| Basis | 2052 | `6ef63965451641e2bc0413e41be3c82f404c1e83e02236a6f380a7817d9f4431` |
+| Replay | 98 | `fadfe50d19b2b71433f9f3e961fd74852f982db80f867d64913e4d1d12df3fdc` |
+| Positions | 13 | `3588445b054ba8e3a9a86a75946e88d48eb7d4063456dfcc0ef8f76faa8d9d2f` |
+
+Keep these example inputs. Change the level in the Invocation,
+update its digest in the Evaluation and recompute Replay over
+that Evaluation and the unchanged Basis.
+
+| Level | Invocation octets | Invocation SHA-256 | Replay SHA-256 |
+|---|---:|---|---|
+| answer | 767 | `620d28c53bb93314c5ac8b8e114ff8e90d51e0557c106184787dafd980744e45` | `25555d001da6ad782f5279870da1d1a65e300a83b732a9cf529434d00c86c867` |
+| candidates | 771 | `f33558695d51f6db5e92f18f27c955a796bb26ca66ebdcedb44724b79b1de22a` | `5d734fe28bb4862cc36935f25c1cc3f66b9db81e10c5cb6af854268e22576dfa` |
+| basis | 766 | `df7b3222feabadf6e3e23829aee9e29ad9b1a0b04a4c482b7b6f409cc15c866a` | `616c11b624a56c534ada84efeb04560e0e3c752cbc22682e7cac19f2be3e7f4c` |
+| replay | 767 | `d378dd08ef1f163ad35abb57e3c1bfe3c5fa5eadcc92e949912ef4672378b869` | `fadfe50d19b2b71433f9f3e961fd74852f982db80f867d64913e4d1d12df3fdc` |
+
+Concatenate each column without framing over the 416
+successes in run order. For the last line alone use every
+run, substituting the chapter 12 refusal for Answer on failure.
+
+| Column | Distinct | Octets | SHA-256 |
+|---|---:|---:|---|
+| Answer | 24 | 105780 | `3392bbba11e5df89dbdfa013dd4681489f0a81a36248a4921c0a96fed95f23b4` |
+| Candidates | 180 | 263692 | `924ca477ec43d4044544514cf107d847db4d9371602218f75556937acb45200a` |
+| Invocation | 416 | 210432 | `98d9eee0e217e1424386b4b8a860c0f453fe0114ca190a4a04474daffd325e15` |
+| Evaluation | 416 | 31616 | `202fd300d1e8edbe452c8b641e20d5f8dcc2e405d97ec1912077099c3783ff5d` |
+| Basis | 416 | 452076 | `2fd93f5bfce96791467dbc32a5d74b5adb6f0dbba43a938721060de380eb32d2` |
+| Replay | 416 | 40768 | `1ccf6c17e2beebf82242b450f356eb590b2795d649a2f88eff8e3dd6076c2dfa` |
+| Positions | 100 | 3264 | `cff9e833917cb8db358b1e967457632414b248d895c499d2250671f524b2ae48` |
+| Answer or refusal | 25 | 111924 | `d7b5f146197ac81c416be4659c413ed14b3afe93fb3f30dceb1cb96c41774ddb` |
+
+### Controls
+
+- With (31,13) change only the available argument of the
+  Basis to mask 15. It is still a well-typed input. The
+  calculation encounters ambiguity and fails. Verification
+  fails even after updating the Replay digest.
+- For (25,15) substitute the whole Basis from (25,12).
+  The two unrequested witnesses disappear. Both results
+  agree. Calculation succeeds with the received right
+  relation and its new positions. Verification against
+  the original question fails.
+- Duplicate an available row before forming the Set.
+  Nothing changes. Separately, at (31,15) first project
+  available to the right key and attach to that relation
+  on the whole projected row. Both b and c now receive
+  Some of one key with two producers. Change the output
+  types accordingly. This asks for a unique key.
+
+### Static edits to Unique
+
+Apply each edit separately to found. E and F are its left
+and right keys. Also apply each edit only to an appended
+copy named spare, leaving the original instructions and
+outputs untouched. Expect `invalid-program` at instructions[0]
+for found and instructions[2] for spare, even on empty inputs.
+
+- Drop F, append a mode or spell the tag Attach.
+- Replace asked by `["missing"]` or available by `["found","rows"]`
+  at found. For spare use `["spare","rows"]` for the latter edit.
+- Use F on both sides, or E on both sides.
+- Keep E and replace F with just row.value.role.
+- Rename only the role field of F to kind, keeping its
+  expression. The two record types then have different names.
+
+Changing only available to a value parameter of the same
+type also fails at found. For the spare version add such a
+parameter named extra and use it only in spare's right role.
+For a valid control, add the original spare unchanged.
+Another valid control uses `["available"]` twice with F on
+both sides at spare. Either unused instruction leaves both
+results unchanged, even if executing it would refuse.
+
+## 45. Did both selections name one citation?
+
+[UniqueCite](unique-cite.cbor) takes 1,351 octets and has pin
+`75e08abc36fb49e89474417892d04e556d3d3bf69833b8a98b89e0c8f29b560c`.
+Import [Cite](#43-did-both-calls-select-the-same-citation)
+as cite, then Unique as unique, with their exact interfaces.
+Supply Pointed through Cite. Take the parameters and slot
+of Cite, appending Unique's asked parameter after y.
+
+1. picked calls cite. Forward all four of Cite's parameters
+   by name, the relation by operand and the three values by
+   parameter expressions. Map u to u. Select only witnesses.
+2. checked calls unique. Supply asked and picked.witnesses
+   for asked and available. Select support and details.
+
+Export support and details from checked in that order, then
+witnesses from picked. Use §43's inputs and signed evidence,
+unrestricted, authorizing the new calls and flows. Select
+support and designate details. First use asked mask 31,
+then 25. Within each run x from 0 through 4 and within x
+run y from 0 through 4. For each pair apply §44 with the
+available mask given by positions in {x,y} below 4.
+
+Cite's shown is idle. The calls enter in order [0], [0,0],
+[0,1], [1]. There are four uses of two requests, two
+responses per child read and four authentications in all.
+The left requests are supplied by the caller. Each available
+row refers to a pointer in the same signed assertion a.
+
+| asked | x,y | What the reader can establish |
+|---:|---|---|
+| 31 | 0,0 | b and c share one row. Both selections name position 0. Each selection reaches both store copies. |
+| 31 | 0,4 | Same results. Only the first selection supplies position 0. The second looked and missed. |
+| 31 | 0,1 | Two distinct positions support the same role and target. The child refuses. |
+| 25 | 0,1 | The two positions remain. No request names their key. Three misses project to one None. |
+| 31 | 2,3 | d and e succeed. The quotes row is second on the right. |
+| 31 | 4,4 | All five requests miss. Both reads were demanded. |
+
+None means that the **selection** supplied no matching row.
+In the last run a still has all four pointers. In the first
+run the selection is unique even though a also contains
+the same claim at position 1.
+
+Only (31,0,1) and (31,1,0) refuse. Both give `ambiguous`
+at instructions[1], instructions[0] and no partial answer
+at any level. The refusal takes 79 octets, SHA-256
+`1b13ec444447ec5c7fe3fcafd5bcadb4a948e56dcfca549305a8b35ed917dc4f`.
+Across successes there are 190 attachments, 64 with Some.
+
+### Items at (31,0,0)
+
+Use the same Positions convention as §44, at the input of
+Unique. The example gives
+
+    05 01 02  00 00  01 01  01 01  00 00  00 00
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 258 | `a6b04dd56d8a794727b3cc25f5252fb74b2a05356a1275d8577567ca98445327` |
+| Candidates | 860 | `c3f2f76166bdfa2afb01fd72915f980a3631a01ea80a2c91c07de63b9be772bf` |
+| Invocation | 459 | `9a064c192d6d9d4ae4dcea9654bae97edf90bfccde4fde2fd161bc0e9027f4a9` |
+| Evaluation | 1086 | `902a50750c857aab1dacb8421c06196f496403803025d8302ed1b8b5a5d7ada2` |
+| Basis | 2542 | `2824bbc21a114027c04d12a35e7b8b17117b5aaf653cb3fd043ea1bfe1df7e08` |
+| Replay | 98 | `4bab23fe4c617f9c82ee34edca6750dcc60836db1e06dd687bf0d897c6a96436` |
+| Positions | 13 | `b6145bc794ca9b9d09566c2c47761af5e3acbba852ed8993206c680c3eed4b90` |
+
+Keep these example inputs. Change the level in the Invocation,
+update its digest in the Evaluation and recompute Replay over
+that Evaluation and the unchanged Basis.
+
+| Level | Invocation octets | Invocation SHA-256 | Replay SHA-256 |
+|---|---:|---|---|
+| answer | 459 | `c5590c8961c964501f893021c6e211c4d098709e2115733960c34d6bb26e32ae` | `b5eb051fe845aa896d941464814d3596ab1200ffefb32053a1a2c6d2320c406a` |
+| candidates | 463 | `e79a82671573ce48cea5492e74f7dc851d0109c76dace711a044c0c92147f6f0` | `34269a96f4b9cbfba67d36021375abf36a198a3a0ec9ab8c9eed3e3ee5c2ca4c` |
+| basis | 458 | `70a1960530de6dc20b5a5a74631b14b82b7899f6a864c6d62a878f09be5744df` | `a627f28942a2d26483959612b532d40444690028c398054454dcdfbd53ec4471` |
+| replay | 459 | `9a064c192d6d9d4ae4dcea9654bae97edf90bfccde4fde2fd161bc0e9027f4a9` | `4bab23fe4c617f9c82ee34edca6750dcc60836db1e06dd687bf0d897c6a96436` |
+
+Concatenate each column without framing over the 48
+successes in run order. For the last line alone use every
+run, substituting the chapter 12 refusal for Answer on failure.
+
+| Column | Distinct | Octets | SHA-256 |
+|---|---:|---:|---|
+| Answer | 10 | 12710 | `c8ea0a6d856398265632db9592bafc062b53d8f7704cb75fe4b01ceffbcde3e3` |
+| Candidates | 14 | 35684 | `5cfe8bfa1cb1e449d1e9b3758578aaca932a527276394ea0c144117433ae0186` |
+| Invocation | 48 | 19832 | `4019e541d08b43f3bf2749b91c7c0a4e317266cd3e0569c4a95142c3a5ad7b29` |
+| Evaluation | 48 | 52128 | `708eaea972b6c9d5d0a163009cb865666711a7b29b2d678534eb6b372fd07e88` |
+| Basis | 48 | 114220 | `102601b1f77001bd4c399813df6b2f2a93b16044698efe81ca932c40ee1e2c72` |
+| Replay | 48 | 4704 | `33d23d22feadc04c5a669626fda6720bae17fab8f1cc17a4123b781358700fd9` |
+| Positions | 15 | 524 | `755a40ae38bd1b64fa455049737213cd56dbb24017bc5ca385e36cd119148372` |
+| Answer or refusal | 11 | 12868 | `c9a35802673f2f813314595bfea35f3dd2981bb468802e91e153f374c7792eed` |
+
+### Import and call sites
+
+Append spare to Unique as in §44 and omit F in spare.
+Update the pin in the unique import. Keep its interface.
+The resolved root fails with `invalid-program` at imports[1],
+instructions[2]. Separately, on the original graph change
+picked to select only claims. The reference to its
+witnesses then fails at instructions[1].
+
+### Change one choice
+
+- Under (31,0,0) substitute the Basis from (31,0,4).
+  Calculation follows only the first selection to the row.
+  Verification fails under the original Invocation and
+  Evaluation with a fresh Replay digest.
+- Instead change only argument y in that original Basis
+  to 1. The received inputs reach the second call and
+  encounter ambiguity. Calculation fails without a result.
+  Verification fails too.
+- Withhold the delivery from R. Verification of (31,0,0)
+  fails. A fresh run at (31,0,1) gives `incomplete` at
+  instructions[0], instructions[0], instructions[0] before
+  the attachment can run.
+- At (31,0,1) select only witnesses with no designation.
+  Two rows, no ambiguity. The checked call is idle.
+  Designating details with this selection gives
+  `invalid-binding` at the root. Denying argument flow
+  to checked with no designation gives `invalid-binding`
+  at instructions[1] even though that call is idle.
+  Both binding faults precede any read.
