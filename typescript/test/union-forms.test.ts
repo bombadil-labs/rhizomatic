@@ -141,6 +141,22 @@ describe("§42: edits to the union of Pool, standalone and resolved", () => {
     }
   });
 
+  test("an idle union checks the whole clip row even when west fills both roles", () => {
+    const cost = (after: string[]) => {
+      const m = new ProgramWork();
+      assert.ok(checkProgram(unhex(pool({ after })), m).ok);
+      return m.expressions;
+    };
+    const base = cost([]);
+    for (const right of ["west", "east"]) {
+      const m = cost([decl.ins("spare", union(opd("west"), opd(right)))]);
+      // Each distinct operand declares Set(record(data Bytes, id Text)) once.
+      // Equality visits just the record, Bytes and Text, even for west against itself.
+      assert.equal(m.declarationNodes - base.declarationNodes, right === "west" ? 4 : 8);
+      assert.equal(m.values.typeChecks - base.values.typeChecks, 3, right);
+    }
+  });
+
   test("on empty inputs the edited program is refused before any run; the original runs on empty inputs", () => {
     assert.equal(standalone(pool({ clips: OPERAND_EDITS[0]![1] })), at(0));
     const p = poolRun({ west: 0, east: 0 });
@@ -393,6 +409,18 @@ describe("supplied rows: API misuse, bindings, reads and copies", () => {
     const c = op();
     assert.deepEqual([c.kind, c.operand, c.rightOperand, c.mode, c.opens], ["union", "A", "B", undefined, undefined]);
     assert.deepEqual(operationType(c), n);
+  });
+
+  test("a supplied union checks the full row type even for one declaration in both roles", () => {
+    const rows = set(record(["v", num], ["w", text]));
+    const decls: ParameterDeclaration[] = [["A", "relation", rows], ["B", "relation", rows]];
+    for (const right of ["A", "B"]) {
+      const m = new ExpressionWork();
+      checked(["union", ["A"], [right]], right === "A" ? decls.slice(0, 1) : decls, m);
+      // The Set counts in each declaration. The row comparison starts at the record.
+      assert.equal(m.declarationNodes, right === "A" ? 4 : 8);
+      assert.equal(m.values.typeChecks, 3, right);
+    }
   });
 
   test("forged handles and wrong kinds throw TypeError; bad positions throw RangeError; a union has no expression root", () => {
