@@ -13,7 +13,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest } from "../src/basis.ts";
-import { calculationContributors, calculationInstruction, calculationUse, type BasisCalculation } from "../src/calculation.ts";
+import { calculationContributors, calculationInstruction, calculationRead, calculationUse, type BasisCalculation } from "../src/calculation.ts";
 import { runCalls } from "../src/calls.ts";
 import { inspectCoverage } from "../src/coverage.ts";
 import { demandAt } from "../src/demands.ts";
@@ -21,19 +21,20 @@ import { runInstruction, runShared, type Decision, type ProgramGraph, type Progr
 import { encodeRequest } from "../src/request.ts";
 import { inspectResponse, rowEvidence } from "../src/response.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
-import { evaluationAuthentication, evaluationAuthentications } from "../src/replay.ts";
+import { evaluationAuthentication, evaluationAuthentications, evaluationRequest } from "../src/replay.ts";
 import { replayRecordEntry, replayRecordEvaluation, replayRecordProof, type ReplayRecord } from "../src/retain.ts";
 import { sharedEntries, sharedUseCount } from "../src/shared.ts";
 import { contributorsAt, inspectStrict, strictDemand, strictValue } from "../src/strict.ts";
 import { encodeValuePair, type OperationRun, type Value } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { answerOf, bindOf, KEYS, REFS } from "./connect-fixture.ts";
-import { at, F, SNAPSHOT, withheldKey, offersOf } from "./choose-fixture.ts";
+import { fresh } from "./computed-fixture.ts";
+import { at, F, qOf, SNAPSHOT, withheldKey, offersOf } from "./choose-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, retain } from "./retain-fixture.ts";
 import { transport, verifyClaim } from "./reproduce-fixture.ts";
 import { tableOf } from "./loose-fixture.ts";
-import { basisItem, claimOf } from "./question-fixture.ts";
+import { basisItem, claimOf, evaluationItem } from "./question-fixture.ts";
 import { answerItem, candidatesItem, field } from "./result-fixture.ts";
 import { ar, claimOfItems, hex, itemsOf, model, offersHex, tx, type Items6, type Pref } from "./prefer-fixture.ts";
 import {
@@ -160,8 +161,8 @@ describe("§41: the run at 05 with preferred K", () => {
 // Evidence rows to their sources
 
 /** The evaluation request position whose run entry is a given demand's request. */
-function requestPosition(rec: ReplayRecord, request: unknown): number {
-  const want = hex(encodeRequest(request as never));
+function requestPosition(rec: ReplayRecord, request: Parameters<typeof encodeRequest>[0]): number {
+  const want = hex(encodeRequest(request));
   const n = 33;
   for (let p = 0; p < n; p += 1) if (hex(encodeRequest(replayRecordEntry(rec, p).demand.request)) === want) return p;
   assert.fail("no evaluation request carries this demand");
@@ -304,28 +305,68 @@ describe("§41: both ship offers and the block reach the matching proofs via 43 
     assert.deepEqual(mappings, [REFS.m, REFS.n, REFS.p]);
   });
 
-  test("after transport each evidence row's marks row reads back to the Basis entry of its component's proof answer", () => {
+  test("after transport each evidence row leads to both signed answers, including the empty one", () => {
     const { x } = ok();
     const calc = calculated(x.basis, GRAPH());
     const marks = calculationInstruction(calc, 0, 41);
-    const unpacked = calculationInstruction(calc, 0, 47);
-    assert.ok(marks.executed && marks.operation === "read" && unpacked.executed && "run" in unpacked);
-    const ul = (unpacked.run as OperationRun).links();
-    assert.ok(ul.kind === "project");
-    for (const [j, [comp, y, proof]] of ([["E", "e", PROOF_E], ["S", "s", PROOF_S]] as const).entries()) {
-      const [k] = ul.contributors[j]!;
-      const [c] = calculationContributors(calc, marks.read, k!);
-      const use = calculationUse(calc, c!.use);
-      const q = basisRequest(basisItem(x.basis), use.entry);
-      assert.deepEqual([q.name, q.index], [comp, "proof"]);
-      assert.ok(q.response.form === "rows");
-      const rows = enc(q.response.rows);
-      const committed = arrayItems(answerOf(SNAPSHOT["05"], at(comp, F("proof", y))).resp);
-      assert.equal(rows, ar(committed[3]!, committed[4]!), "the committed typed response of that component");
-      const [only] = arrayItems(payloadOf(rows));
-      const got = proofOfRow(arrayItems(only!)[1]!);
-      assert.equal(got.proof, proof);
-      sameOctets(payloadOf(enc((unpacked.run as OperationRun).resultRow(j))), got.proof);
+    assert.ok(marks.executed && marks.operation === "read");
+    const read = calculationRead(calc, marks.read);
+    assert.deepEqual([read.width, read.uses, read.rows, read.contributions], [2, 4, 2, 2]);
+    const unpacked = calculationHops(calc).unpacked;
+    const links = unpacked.links();
+    assert.ok(links.kind === "project");
+    const basis = basisItem(x.basis);
+    const ev = evaluationItem(x.evaluation);
+    const { lab } = unpackInputs();
+    const received = transport([lab.C, lab.E, lab.S], ["C", "E", "S"], x.evaluation);
+    const proofs = new Map<string, string>();
+    for (let i = 0; i < evaluationAuthentications(ev); i++) {
+      const auth = evaluationAuthentication(ev, i);
+      proofs.set(hex(auth.ref), hex(auth.proof));
+    }
+    for (const [j, [holder, y, proof]] of ([["E", "e", PROOF_E], ["S", "s", PROOF_S]] as const).entries()) {
+      assert.deepEqual(links.contributors[j], [j], "both relations order e before s");
+      const k: number = links.contributors[j]![0]!;
+      const producers = calculationContributors(calc, marks.read, k);
+      assert.equal(producers.length, 1);
+      const producer = producers[0]!;
+      const key = calculationUse(calc, producer.use).key;
+      assert.equal(key, j);
+      for (const [member, comp] of (["E", "S"] as const).entries()) {
+        const position = read.first + key * read.width + member;
+        const use = calculationUse(calc, position);
+        const count = comp === holder ? 1 : 0;
+        assert.deepEqual([use.read, use.key, use.member, use.rows], [marks.read, key, member, count], comp + " asks about " + y);
+        const q = basisRequest(basis, use.entry);
+        const request = evaluationRequest(ev, use.entry);
+        const ask = at(comp, F("proof", y));
+        const expectedQ = qOf(SNAPSHOT["05"], ask);
+        assert.equal(received.at[use.entry]!.q, expectedQ);
+        assert.deepEqual([q.name, q.index, enc(q.key)], [comp, "proof", arrayItems(expectedQ)[9]]);
+        assert.deepEqual([request.name, request.index, enc(request.key), request.strict], [comp, "proof", enc(q.key), true]);
+        const { resp } = answerOf(SNAPSHOT["05"], ask);
+        const committed = arrayItems(resp);
+        assert.ok(q.response.form === "rows");
+        const rows = enc(q.response.rows);
+        assert.equal(rows, ar(committed[3]!, committed[4]!));
+        assert.equal(hex(q.response.commitment), sha(resp));
+        // Each crossed request has its own receipt and observation, even on identical empty rows.
+        const { z, o, pz, po } = fresh(expectedQ, resp);
+        assert.deepEqual(request.authorities.map(a => [hex(a.issuer), hex(a.observer), hex(a.observation)]),
+          [[KEYS.K, KEYS.J, sha(o)]]);
+        for (const [body, signature] of [[z, pz], [o, po]] as const) {
+          assert.deepEqual(received.bodies(sha(body))?.map(hex), [hex(body)]);
+          assert.equal(proofs.get(sha(body)), hex(signature));
+        }
+        if (!count) continue;
+        assert.deepEqual(producer, { use: position, row: 0 });
+        const row = arrayItems(payloadOf(rows))[producer.row]!;
+        assert.equal(payloadOf(enc(unpacked.inputRow(k))), row);
+        const got = proofOfRow(arrayItems(row)[1]!);
+        assert.equal(got.proof, proof);
+        const output = sameOctets(payloadOf(enc(unpacked.resultRow(j))), got.proof);
+        assert.deepEqual(output, { ref: got.ref, signer: got.signer });
+      }
     }
   });
 });

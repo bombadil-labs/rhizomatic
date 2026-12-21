@@ -348,6 +348,38 @@ describe("one supplied operation: 32 full rows then a one-octet tail, choosing b
   const choose = ["if", ["lt", ["field", ["row"], "i"], ["literal", valueOf(ar("01", ar("18" + (32).toString(16), "01")))]], ["param", "full"], ["param", "tail"]];
   const where = ["where", ["A"], ["lt", ["literal", valueOf(ar(ar("0c", "01"), ar()))], ["field", choose, "octets"]]];
   const rows = (n: number) => valueOf(rowsHex(n));
+  test("both limits stop before the first contents read, independently of the construction counter", (t) => {
+    // Wrap only the checked Bytes made here, after input copying. Permit length for sizing.
+    // This sees early element access, iteration or a view of the buffer, not array allocation.
+    const freeze = Object.freeze;
+    const guard = t.mock.method(Object, "freeze", (v: unknown) => {
+      if (typeof v !== "object" || v === null || !("media" in v) || !("contents" in v) ||
+          !(v.contents instanceof Uint8Array)) return freeze(v);
+      const contents = new Proxy(v.contents, {
+        get(target, key) {
+          if (key === "length") return target.length;
+          throw new Error(`accessed contents[${String(key)}]`);
+        },
+      });
+      return freeze({ ...v, contents });
+    });
+    let big: Value, tail: Value;
+    try {
+      big = bytesValue(65_534);
+      tail = bytesValue(1);
+    } finally {
+      guard.mock.restore();
+    }
+    const c = checkOperation(where, params);
+    assert.ok(c.ok);
+    const run = (size: number, full: Value, last: Value) =>
+      runOperation(c.operation, [["A", rows(size)], ["full", full], ["tail", last]]);
+    const chunk = bytesValue(32_768);
+    assert.throws(() => run(1, big, tail), SIZE);
+    assert.throws(() => run(33, chunk, tail), CONVERSION);
+    // Same tail, room to read it. A disconnected guard must fail this control.
+    assert.throws(() => run(33, bytesValue(1), tail), /accessed contents/);
+  });
   test("32 rows fit exactly; a 33rd row with a one-octet tail stops; an empty tail fits", () => {
     const c = checkOperation(where, params);
     assert.ok(c.ok);

@@ -2640,11 +2640,11 @@ export class ExpressionWork {
    * allowance. */
   get declarationNodes() { return this.#declarationNodes; }
   /** Expanded type nodes summed over record, tuple, `inject`, `none`, `some`, `extract`, `div`,
-   * `list` and `set` occurrences, including the Option, List or Set wrapper where present. */
+   * `list`, `set` and Bytes `octets` occurrences, including the Option, List or Set wrapper where present. */
   get inferredNodes() { return this.#inferredNodes; }
   /** Expanded type and payload nodes of each constructed result, summed: records, tuples,
    * injected Targets, Some and None, Lists with every item and Sets with each distinct element.
-   * This includes Options returned by division. */
+   * This includes Options returned by division and Lists selected from Bytes. */
   get constructedNodes() { return this.#constructedNodes; }
   /** Pairs a join has formed, each counted as it is built, including in a run that then stops.
    * A join that stops at its size bound forms none. */

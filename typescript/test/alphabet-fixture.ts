@@ -17,7 +17,7 @@
 //   (z,0) ← 9,11; (z,255) ← 10. Text "aa" < "z", then 0 < 255.
 // - Positions stream at 31: 05 | 00 03 03 03 03 | 04 | 05 (00 01 00)(02 01 02)(03 02 00)(05 02 02)
 //   (07 03 01) | 04 (01 01 01)(04 02 01)(06 03 00)(08 03 02) | 02 (09 04 00)(0b 04 02) | 01 (0a 04 01).
-//   §40 prints the same 42 octets.
+//   §40 prints 47 octets (two counts, five lengths, four group sizes and twelve triples).
 // - Across the 32 masks: each of bits 1–4 is set in 16 masks and contributes 3 opened rows, so
 //   192 opened rows; bit 0 is set in 16 masks and gives the 16 empty selections. aa has alphabet
 //   rows exactly when one of bits 1–3 is set: 32 − 4 = 28 masks (all but 0, 1, 16 and 17; the empty

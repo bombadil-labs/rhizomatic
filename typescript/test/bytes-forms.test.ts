@@ -162,6 +162,18 @@ describe("§40: octets in place of media at 1, the output mismatch and the revis
 describe("values: all 256 octets, zeros and repeats, media kept exactly, empty contents and literal Bytes", () => {
   const params: ParameterDeclaration[] = [["b", "value", bytes]];
   const run = (media: string, contents: number[], e: "octets" | "media") => evaluate(fld(["param", "b"], e), params, [["b", make(bytes, B(media, contents))]]);
+  test("only octets infers two nodes, even in a skipped arm. Neither selector walks the operand type", () => {
+    for (const [name, nodes] of [["media", 0], ["octets", 2]] as const) {
+      const m = new ExpressionWork();
+      assert.ok(checkExpression(fld(["param", "b"], name), undefined, params, m).ok);
+      assert.deepEqual([m.checked, m.inferredNodes, m.values.typeChecks], [2, nodes, 0]);
+    }
+    const m = new ExpressionWork();
+    const pick = fld(["param", "b"], "octets");
+    const c = checkExpression(["if", lit(make(bool, { kind: "bool", value: false })), pick, pick], undefined, params, m);
+    assert.ok(c.ok);
+    assert.equal(m.inferredNodes, 4, "each written appearance contributes a List and Number");
+  });
   test("00 through ff: one exact n/1 per octet in order, both widths one; the List type is List(Number)", () => {
     const all = Array.from({ length: 256 }, (_, i) => i);
     const c = checkExpression(fld(["param", "b"], "octets"), undefined, params);

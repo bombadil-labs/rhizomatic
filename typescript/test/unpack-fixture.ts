@@ -11,16 +11,17 @@
 //   58 20 r | 58 40 sig: 1 + 21 + 1 + 10 + 34 + 34 + 66 = 167 octets. The three byte string heads
 //   58 sit at positions 33, 67 and 101 (value 88); the signer occupies 35–66, the Ref 69–100 and the
 //   signature 103–166. Positions 0–34 are equal in every proof of this profile, so two proofs first
-//   differ at 35 when their signers differ: K begins d7 (215), L begins fc (252).
+//   differ at 35 here because K begins d7 (215) and L begins fc (252).
 // - marks (41) at 05 holds two proof rows: E's proof of e by K and S's proof of s by L. unpacked
 //   projects each to {media, octets, ref, signer}: media application/cbor, octets the 167 Numbers,
 //   ref and signer the row's own. The Set orders by media (equal), then octets as a sequence of
 //   Numbers (first difference at 35: 215 < 252), so e's row precedes s's, the order of the Refs in
 //   marks (e c9… < s f3…). Each evidence row has exactly one contributor, its marks row.
 // - evidence is Set({media Text, octets List(Number), ref Ref, signer Key}). As a standalone value:
-//   the 15-octet head, the type (Set 1, record 1, four names and types: "media" Text, "octets"
-//   List(Number), "ref" Ref, "signer" Key) and the payload. Each Number 0–23 takes 2 octets (82 nn 01),
-//   24–255 takes 3 (82 18 nn 01). The witness's figure is compared with §41's 1,545 octets.
+//   29 octets through the profile, 39 for the type and 1 for the Set payload head. Each row adds
+//   88 before counting its Numbers (record 1, media 17, List head 2, Ref and Key 34 each).
+//   Numbers 0–23 take 3 octets (82 nn 01), others 4 (82 18 nn 01). The proofs of e and s contain
+//   16 and 20 short values. Hence 29 + 39 + 1 + 2 × 88 + 334 × 4 − 36 = 1,545 octets.
 // - Work (evidence 4): unpacked runs per marks row record, then for media field, field, field, row
 //   (4), octets the same (4), ref field, field, row (3), signer (3): 1 + 4 + 4 + 3 + 3 = 15
 //   occurrences per proof, 30 in all, over 2 operand rows. The octets List takes 167 + 3 = 170
