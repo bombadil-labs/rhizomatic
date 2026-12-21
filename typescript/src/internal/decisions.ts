@@ -634,8 +634,8 @@ class Stepper {
   readonly #totals: Totals;
   readonly #comparison: Comparison;
   readonly #intern: ReturnType<typeof questionIndex>;
-  readonly #entries: SequenceEntry[] = [];
-  readonly #strict: SequenceEntry[] = []; // in order of first strict use
+  /** Each entry occurs once in the first table, and once in the second if it needs delivery. */
+  readonly #tables = Object.freeze({ byFirstUse: [] as SequenceEntry[], byFirstStrictUse: [] as SequenceEntry[] });
   readonly #useOctets: number;
   readonly #maxUses: number;
   /** Each strict entry's one Position, to its entry number. */
@@ -671,7 +671,7 @@ class Stepper {
   }
 
   /** The distinct (column, q) entries so far. */
-  get entries(): number { return this.#entries.length; }
+  get entries(): number { return this.#tables.byFirstUse.length; }
 
   /**
    * Reserve the logical uses of a step whose keys only became known now, before any callback
@@ -713,7 +713,7 @@ class Stepper {
     const { prefixes, routes, requests } = this.#columns;
     const sw = this.#sw;
     const totals = this.#totals;
-    const entries = this.#entries;
+    const entries = this.#tables.byFirstUse;
     const comparison = this.#comparison;
     const cw = DemandsWork.coverageMeter(this.#meter);
     const rw = DemandsWork.responseMeter(this.#meter);
@@ -783,7 +783,7 @@ class Stepper {
         e.response = checked.response;
         this.#strictPosition(e);
         comparison.encounter(checked.accepted);
-        this.#strict.push(e);
+        this.#tables.byFirstStrictUse.push(e);
         added = true;
       }
     }
@@ -796,8 +796,8 @@ class Stepper {
     }
     // 3.21 over every distinct strict entry so far, once per step that adds a strict answer.
     if (added) {
-      SequenceWork.rowCheck(sw, this.#strict.length);
-      const answers = this.#strict.map((e) => {
+      SequenceWork.rowCheck(sw, this.#tables.byFirstStrictUse.length);
+      const answers = this.#tables.byFirstStrictUse.map((e) => {
         if (e.response === null || !e.response.ok) throw new Error("a passed step holds checked responses");
         return { request: e.request, response: e.response.response };
       });
@@ -845,7 +845,7 @@ class Stepper {
     const { prefixes, routes, requests } = this.#columns;
     const sw = this.#sw;
     const totals = this.#totals;
-    const entries = this.#entries;
+    const entries = this.#tables.byFirstUse;
     const comparison = this.#comparison;
     const cw = DemandsWork.coverageMeter(this.#meter);
     const rw = DemandsWork.responseMeter(this.#meter);
@@ -932,7 +932,7 @@ class Stepper {
         const checked = checkAt(e.request, e.coverage, e.supplied!, rw);
         e.response = checked.response;
         comparison.encounter(checked.accepted);
-        this.#strict.push(e);
+        this.#tables.byFirstStrictUse.push(e);
         this.#added = true;
         this.#strictPosition(e);
       }
@@ -959,8 +959,8 @@ class Stepper {
     if (!this.#inStep) throw new Error("rows are checked inside an open correction");
     if (!this.#added) return true;
     const sw = this.#sw;
-    SequenceWork.rowCheck(sw, this.#strict.length);
-    const answers = this.#strict.map((e) => {
+    SequenceWork.rowCheck(sw, this.#tables.byFirstStrictUse.length);
+    const answers = this.#tables.byFirstStrictUse.map((e) => {
       if (e.response === null || !e.response.ok) throw new Error("a passed step holds checked responses");
       return { request: e.request, response: e.response.response };
     });
@@ -988,7 +988,7 @@ class Stepper {
   }
 
   /** The entries so far, each with its column, request and checked results. Private to the run. */
-  get table(): readonly SequenceEntry[] { return this.#entries; }
+  get table(): readonly SequenceEntry[] { return this.#tables.byFirstUse; }
 
   /** Every logical use in order. Private to the run. */
   get log(): { readonly step: readonly number[]; readonly kind: readonly UseKind[]; readonly demand: readonly number[]; readonly entry: readonly number[] } {

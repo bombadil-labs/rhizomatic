@@ -55,7 +55,7 @@ import { claimOfItems, itemsOf } from "./accord-fixture.ts";
 import { answersOf, verifyClaim } from "./reproduce-fixture.ts";
 import { rColumn, rInputs } from "./retain-cases.ts";
 import { offer as rowsOffer, stipulated as rowsStipulated, type Call, type Store } from "./rows-fixture.ts";
-import { holdAt, qPtr, pointersResp, readyInputs, storesAt, tableOf as readyTable, wantedHex, D_T, I_T as READY_I_T, P_T as READY_P_T } from "./ready-fixture.ts";
+import { holdAt, qPtr, pointersResp, readyInputs, splitInputs, storesAt, tableOf as readyTable, wantedHex, D_T, I_T as READY_I_T, P_T as READY_P_T } from "./ready-fixture.ts";
 import { columnsOf as insideColumns, INSIDE_OP, insideInputs, storesOf as insideStores, tableOf as insideTable, W, qPtr as insidePtr, L9, R9 } from "./inside-fixture.ts";
 import { echoes, ECHOES_PARAMS, I_T, P_T } from "./echoes-fixture.ts";
 import { ACCORD_RULE, accordInputs, correctOf, OUTPUTS as ACCORD_OUTPUTS, PARAMS as ACCORD_PARAMS } from "./accord-fixture.ts";
@@ -396,41 +396,53 @@ const INSIDE_FIRST = clean(program({
     decl.out("reports", ar("0d", rec(["component", "02"], ["disposition", "02"], ["key", REF_KEY_T], ["qualification", "02"])), opd("check", "rows"))],
 }));
 
-// The Stepper appends to four arrays while deciding which entries need a first delivery.
-// It can use lengths for offsets, but needs no earlier elements until sealing the run.
-// Stop at the first delivery so the legitimate scan to build the inverse links never runs.
-for (const [name, input, expected] of [
-  ["Ready", readyInputs(), [0, 1, 2, 3, 0, 1]],
-  ["Inside-first", insideInputs({ program: INSIDE_FIRST, answers: ["citing", "reports"] }), [0, 1, 0, 1]],
+// Independent of work counters, count actual indexed reads through the end of each run.
+// For U uses of E entries the stepper reads one entry per hit (U − E) and sealState
+// reads all E. Sealing also reads the entry log three times (counts, inverse links,
+// copy) and the other logs once. The strict table is read once per implied-row check.
+// Split checks 2 entries then 3. Inside adds 26 strict uses to the two probes. Seeding
+// both a and f adds two probes, with the same four visits and five exposed positions.
+// The second seed's upgrade now has earlier strict entries it could mistakenly scan.
+for (const [name, input, uses, implied] of [
+  ["Ready", readyInputs(), 6, 2],
+  ["Split", splitInputs(), 10, 2 + 3],
+  ["Inside-first", insideInputs({ program: INSIDE_FIRST, answers: ["citing", "reports"] }), 2 + 26, 26],
+  ["Inside-both", insideInputs({ program: INSIDE_FIRST, answers: ["citing", "reports"], seeds: ["a", "f"] }), 4 + 26, 26],
 ] as const) {
-  test(name + ": no scan of earlier uses before the first strict delivery", (t) => {
-    const delivered = new Error("first delivery");
+  test(name + ": no scan of earlier uses through delivery and sealing", (t) => {
+    const reads = { step: 0, kind: 0, demand: 0, entry: 0, byFirstUse: 0, byFirstStrictUse: 0 };
+    const watch = (a: unknown[], name: keyof typeof reads) => new Proxy(a, {
+      get(target, key, receiver) {
+        if (typeof key === "string" && /^\d+$/.test(key)) reads[name]++;
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    // Wrap only the two Stepper records at creation. Positive counts for every array
+    // below check that a change of layout cannot silently disable the guard.
     const freeze = Object.freeze;
-    const logs: number[][] = [];
     const guard = t.mock.method(Object, "freeze", (value: unknown) => {
-      if (typeof value !== "object" || value === null || !("step" in value) || !("kind" in value) ||
-          !("demand" in value) || !("entry" in value) || !Array.isArray(value.entry) ||
-          !Array.isArray(value.step) || !Array.isArray(value.kind) || !Array.isArray(value.demand)) return freeze(value);
-      logs.push(value.entry);
-      const watch = (a: unknown[], name: string) => new Proxy(a, {
-        get(target, key) {
-          if (key !== "length" && key !== "push") throw new Error("read earlier use in " + name + " at " + String(key));
-          return Reflect.get(target, key);
-        },
-      });
+      if (typeof value !== "object" || value === null) return freeze(value);
+      if ("byFirstUse" in value && "byFirstStrictUse" in value &&
+          Array.isArray(value.byFirstUse) && Array.isArray(value.byFirstStrictUse)) {
+        return freeze({ ...value, byFirstUse: watch(value.byFirstUse, "byFirstUse"),
+          byFirstStrictUse: watch(value.byFirstStrictUse, "byFirstStrictUse") });
+      }
+      if (!("step" in value) || !("kind" in value) || !("demand" in value) || !("entry" in value) ||
+          !Array.isArray(value.step) || !Array.isArray(value.kind) ||
+          !Array.isArray(value.demand) || !Array.isArray(value.entry)) return freeze(value);
       return freeze({ ...value, step: watch(value.step, "step"), kind: watch(value.kind, "kind"),
         demand: watch(value.demand, "demand"), entry: watch(value.entry, "entry") });
     });
     try {
-      assert.throws(() => retain({
-        ...input,
-        table: (log) => input.table(log).map((c) => ({ ...c as object, answer: () => { throw delivered; } })),
-      }), (e: unknown) => e === delivered);
+      const p = retain(input);
+      assert.ok(p.r.outcome.ok, refusal(p.r.outcome));
+      assert.equal(sharedUseCount(runShared(p.r.outcome.run)), uses);
     } finally {
       guard.mock.restore();
     }
-    // Confirm the guard intercepted the actual arrays and all uses up to this delivery.
-    assert.deepEqual(logs, [expected]);
+    assert.deepEqual(reads, {
+      step: uses, kind: uses, demand: uses, entry: 3 * uses, byFirstUse: uses, byFirstStrictUse: implied,
+    });
   });
 }
 

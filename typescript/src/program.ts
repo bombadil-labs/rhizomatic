@@ -352,6 +352,9 @@
 // slot, columns, names, Demands of probe entries, the report relation and each local demand's entry;
 // runInstanceInstruction gives its report Set with its step and a null read; runStepSlot,
 // runStepColumn, runStepPosition and runDemandSlot (kind "probe") address its demands i × c + j.
+// runProbe, the probe demands of runDemandSlot and sharedEntry, and the new calculationProbe
+// accessors reject negative zero as a position. Older general step and slot accessors continue
+// to accept either spelling of zero, including on a probe step.
 // Basis production and Replay retention decide strictness over all uses of each entry: the full pair
 // for any strict use (a miss included), otherwise exactly the digest, or null for an unavailable
 // report; the evaluation's strict flag follows the same rule.
