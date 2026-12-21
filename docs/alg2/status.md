@@ -10810,3 +10810,27 @@ one. Split lets a later call demand the rows. Survey can
 already hold the body for another reason. Test whether
 each file supports the original check and what changes
 when the reader restricts a child. Keep AT carriage next.
+
+### Proposed 4.25 · Which request supplied the finding?
+
+After the roadmap decision at `8b0fb0f3`, Astra proposed
+[one private trial](4-25-reuse-evidence.md) with the existing
+sender and verifier. The [six exports](../../vectors/alg2/files.md#7-which-question-supplied-the-finding)
+come from the independent models for Replay §§52–55 and the
+discovery assertions. Rebuild the signed coverage inputs
+with the fixture keys. For Wide change the selection, labels
+and pin from Ready and keep Split’s restriction. For Later
+use Survey’s invocation with the revision 08 holdings. Walk
+the actual table order on paper, select the body at each
+strict row’s value.ref and merge by exact standalone bytes.
+Sort by unsigned octets and look up each appearance again.
+The six named items for each of Ready, Split, Survey and
+Local reproduce the earlier tables. No witness run supplied
+the expected exports.
+
+Of Local’s 26 members, 22 already travel in Survey. The
+missing rows arrive inside a new Basis. Split supplies
+the exact 196-octet answer under the same request. At 08
+those response bytes still match but the question and
+observation differ. Require an account of the source before
+selection. Verifying the new file alone cannot recover it.

@@ -303,3 +303,162 @@ obtain 21 and have the independent inputs of
 [handoff §6](handoff.md#6-check-one-with-the-readers-own-pins).
 Adding m instead leaves that subset insufficient. Adding m to the
 full file preserves verification and changes the file digest.
+
+## 7. Which question supplied the finding?
+
+At revision 04, L has the finding f. Can a recipient recover
+it by asking just L for the details? Use the inputs and independent
+choices of [Replay §§52–55](replay.md#52-who-said-the-rows-were-available).
+Require separate permission to export, to inspect and verify each
+report, and to run and disclose the narrower one.
+
+- **Ready** uses both wanted Refs. **Wide** is the smaller
+  selection of Split in §53. Keep the restriction on the idle
+  second call. Select wide and designate wideReports and wideKeys.
+  **Split** selects both sides as in the main §53 example.
+- **Survey** uses §55's original selection. **Local** restricts
+  detail alone to L. **Later** uses §55 at revision 08 on both
+  stores without restrictions.
+
+For Wide keep Ready's three output relations under the new labels.
+In the Candidates record put wideKeys before wideReports.
+Use output positions [0] and [2,4] in the invocation. Retain
+the same four requests and strict flags as Ready. Later keeps
+Survey's invocation. Rebuild coverage at 08, with a also at R
+and complete pointers at f on both sides. These are the two
+sets of item digests added here.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Wide Answer | 335 | `2df229dd5d1ff609936193efd70946f3450c3ab69c20410c4579a3886239894b` |
+| Wide Candidates | 723 | `c3e5c1069b80be22c27e5a05e2cb3afe44247ea13cb82d79f01d03c859caa645` |
+| Wide Invocation | 203 | `045d36685cc16e84ce391fa09a00bf4cb8e29e5f7d2fc6a0a1eb758dec58cdec` |
+| Wide Evaluation | 2,086 | `edc8e205daecf8662494647fcdcd561773ce648269bca296fec8b3bc1c72279a` |
+| Wide Basis | 1,639 | `a9d800fc9370e678c135ec877e6cd634dbca8af5e77638dcc7a6e941d368f075` |
+| Wide Replay | 98 | `5ecdee6929dd397c5d65d186b02a7e5bd11e8ce071d923801a3e6bf58415a243` |
+| Later Answer | 778 | `d57e827f9b0e9c57480286b745bf11ac0aede36670b9e096f6a033df4a044533` |
+| Later Candidates | 2,524 | `a2aab875404525096589210c110b30640bf6db234f7a868a3e28ec0dc651df0e` |
+| Later Invocation | 124 | `f297c181b88901626f4f3876b5c51e8b96955cd20f5ed63d2e083e6dee623607` |
+| Later Evaluation | 5,997 | `baba5043250896dc8f8264af5917bec05dbd8cd1f7e38ad7ef22fe81d505c63d` |
+| Later Basis | 5,969 | `7a13d30a6496b8240647dbb7f86f51a28cda2880e4b99d25da4d80b4290fe794` |
+| Later Replay | 98 | `2d3e0fbf4b928a5874543a734f2616eb7dabe4d2ccbe3f7c9c459cfb965dab3a` |
+
+### Exact exports
+
+Start with the four named items in §6 order. Visit the root
+program, then Ready for Split, or Census then Ready for Survey.
+There are no publications. Apply §6 step 3 to each table entry.
+Keep both coverage bodies even for an unavailable probe.
+Only strict entries add row selections. A delivered empty
+Set adds none. In the table, count all appearances before
+merging. Member octets count distinct standalone members only.
+
+| File | Appearances | Members | Member octets | File octets | File SHA-256 |
+|---|---:|---:|---:|---:|---|
+| [Ready](files/ready-04.cbor) | 15 | 14 | 6,690 | 6,754 | `021f41a208cca620fa78554d81ff49c1abb42451ab064ae88ba752fca0643af6` |
+| [Wide](files/split-wide.cbor) | 16 | 15 | 7,621 | 7,688 | `5de7e82a0d2ac06d1d79a3775a9a5ce4555db545b679621d122f6b88235fd669` |
+| [Split](files/split.cbor) | 17 | 16 | 8,525 | 8,594 | `c5377e9fef20e8398424c11fa8375102c3dc58066a2c705d8a0b6e1015f8400d` |
+| [Survey](files/survey-04.cbor) | 41 | 36 | 20,282 | 20,399 | `d3856bd74bd0f3cdcc354cccf77c65d7fa73af7440f35915b076717e1c5bfe43` |
+| [Local](files/survey-local.cbor) | 30 | 26 | 13,908 | 14,000 | `11bbe5a75de202f0a0491f7fe75d8d718825dd1f97ddddee43fee50e27e776cb` |
+| [Later](files/survey-08.cbor) | 45 | 36 | 20,947 | 21,064 | `67cfdae19cd1d517e18a7e348820d228828315171fd858328eea644f3e0d4815` |
+
+The last column below names the supporting body at each row
+appearance, in table order and typed row order within an entry.
+For example, Survey begins with L’s three headers a,f,h.
+Its two a pointers and one h pointer precede R’s headers g,j.
+The final g and j come from R's pointers.
+
+| File | Table entries | Probe only | Strict entries | Row bodies |
+|---|---:|---|---:|---|
+| Ready | 4 | 1,3 | 2 | aa |
+| Wide | 4 | 1,3 | 2 | aa |
+| Split | 4 | 3 | 3 | aaf |
+| Survey | 12 | 3,9 | 10 | afhaahgjgj |
+| Local | 7 | none | 7 | afhaafhgj |
+| Later | 12 | none | 12 | afhaafhgajgaaj |
+
+Write the file position at each appearance as in §6.
+Decimal positions follow.
+
+    Ready   0 11 12 13 1 2 7 10 10 3 8 4 9 5 6
+    Wide    0 12 13 14 2 1 3 8 11 11 4 9 5 10 6 7
+    Split   0 13 14 15 2 1 3 9 12 12 4 10 7 5 11 6 8
+    Survey  0 33 34 35 2 1 3 4 20 32 19 16 6 23 7 24 32 32 8 25 9 26 10 27 16 5 21 17 18 11 28 17 12 29 13 22 14 30 18 15 31
+    Local   0 23 24 25 2 1 3 4 15 22 14 11 6 17 7 18 22 22 8 19 14 9 20 10 21 11 5 16 12 13
+    Later   0 33 34 35 2 1 3 4 20 32 19 16 6 22 7 23 32 32 8 24 19 9 25 10 26 16 5 21 17 32 18 11 27 17 12 28 32 32 13 29 14 30 18 15 31
+
+For the first strict deliveries, write the table positions
+in execution order. Visit each entry once on its first
+strict use. The left column counts all uses including probes.
+The final column sums the lengths of members at the appearance
+positions above, counting repeated bodies each time.
+
+| Uses | File | Deliveries | Appearance octets |
+|---:|---|---|---:|
+| 6 | Ready | 0 2 | 6,826 |
+| 6 | Wide | 0 2 | 7,757 |
+| 10 | Split | 0 2 1 | 8,661 |
+| 22 | Survey | 0 6 1 7 2 8 4 10 5 11 | 20,898 |
+| 15 | Local | 0 6 1 2 3 4 5 | 14,384 |
+| 24 | Later | 0 6 1 7 2 8 3 9 4 10 5 11 | 22,061 |
+
+Wide and Split share eleven exact members. Entry 1 in Wide
+holds L's commitment for pointers(f). In Split this entry
+serves both calls. The local read upgrades it to strict.
+Its one row selects member 7. Only the second call has
+a contributor for that finding. Withholding disclosure of f
+blocks Split. Wide has no f member to withhold.
+
+Survey and Local share 22 members. Every Local member except
+its four named items already appears in Survey. Survey includes
+f at member 19 for L's all alone. Local selects f at member 14
+twice, for all and pointers. Removing 19 defeats Survey's check
+even though neither probe of pointers(f) needs a delivery.
+Later selects f twice at 19 and a six times at 32. Its two
+stores contribute the same a at different row positions.
+
+### A new invocation
+
+Use [15 §4](../../spec/alg2/15-replay.md#4-what-a-recipient-checks).
+Check Survey first. Independently authorize the restriction
+for Local, using only Survey's recorded questions and actual
+deliveries. The two all responses establish the catalog.
+Detail probes five keys at L. All five reports are complete.
+Six of Local's seven strict responses are present, including
+the two explicit empty pointer responses at g and j. The
+missing one is L's pointers(f), entry 3. The fresh run gives
+`incomplete` at instructions[1]/instructions[3]. Survey still
+verifies. Neither another copy of f nor a complete probe
+in Wide supplies this response. Never construct a delivery
+implicitly from all or from a body.
+
+Now independently check Split. Permit reuse of its strict
+response at entry 1 for this exact request. Match the binding,
+full question, authority and observation independently before
+reuse. The observation commits through K's receipt to the
+digest of the typed response. Restore its chapter 05 prefix
+from the embedded pair. Keep the row witness already in Survey.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| L pointers(f) at 04 | 93 | `e202c6458029dac73f653266f5960eceab9dd90f1379398eac810a0229a69b5e` |
+| Observation at 04 | 282 | `e047d6b1671b8bc707fc09204b9f258c6753382c852027bc4f4787831cbbb86d` |
+| Standalone response | 196 | `aabde2d0e02601307075743667fda1b05faae6e330131abb8cba6ca0e7f702c0` |
+| L pointers(f) at 08 | 93 | `486ba3bddade8aa3f87def06234a3de34868792a0b14747260db34042037daa9` |
+| Observation at 08 | 282 | `679a795dae2df276e6f20efb9d89e08b7391a758a12abbac595d9708e04a03e6` |
+
+This one additional response suffices. The fresh run gives
+Local byte for byte. Its third found row is f's finding.
+Do not add Split's other members or a standalone response
+to the export. In particular, Split's ready call and the
+detail call have different inputs. Reuse is by covered
+request, never by call identity.
+
+As controls, withhold authorization to reuse Split, or offer
+only Later as the supplementary source. In each case retain
+permission for Local and its original inputs. Under the
+exact-request reuse rule neither supplies the missing delivery.
+Expect the same fresh refusal. Later has byte-identical
+response contents under a different revision. This control
+checks source selection before delivery. Response bytes alone
+cannot reveal which file supplied them.
