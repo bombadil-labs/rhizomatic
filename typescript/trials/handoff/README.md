@@ -1,4 +1,8 @@
-# Check One offline
+# Check One offline, then fork it to Two
+
+One and Two are rules. O1 is the measurement report. The first exercise
+checks One. The [second exercise](#fork-one-to-two) runs the fork Two on
+the same evidence and compares the two rules.
 
 A synthetic, offline rehearsal of the [handoff](../../../vectors/alg2/handoff.md).
 A reader T receives one file, the withdrawal export of a report called One.
@@ -19,7 +23,9 @@ once from the repository root. It replaces `typescript/node_modules`.
     npm --prefix "$PWD/typescript" ci --ignore-scripts --omit=dev
 
 npm may need network access to install the one runtime dependency,
-`@noble/ed25519`. No development dependencies are needed.
+`@noble/ed25519`. No development dependencies are needed. With a
+populated npm cache you can add `--offline --no-audit --no-fund`
+to the setup command.
 
 ## Four commands
 
@@ -184,3 +190,136 @@ The last two lines count the consumer's own work: files and octets read,
 members inspected, index entries built, and the digest and question lookups
 of the check with the candidates they visited. Building the index is counted
 apart from lookups. An unrelated extra file raises only the first group.
+
+# Fork One to Two
+
+Can T change the rule and keep the same evidence? One raises the alert
+when at least one mapping survives. Two is a fork of One that needs two.
+At Withdraw the curator J has withdrawn mapping b, so only a survives.
+This exercise checks One, runs Two under a new grant and compares them.
+
+## Three commands
+
+Run these separately from the repository root, after the setup above.
+
+    node typescript/trials/handoff/fork.ts --run-two
+    node typescript/trials/handoff/fork.ts --run-two --with-start
+    node typescript/trials/handoff/fork.ts --run-two --without-archive-observation
+
+| Command | What happens | Status |
+|---|---|---:|
+| 1 | One verifies. Two completes with Replay `90bb631c…`. The comparison One → Two is checked | 0 |
+| 2 | As 1, and T also supplies Start. Both comparisons from Start to Withdraw are checked | 0 |
+| 3 | One file is reduced once for both readers. One does not verify. Two refuses `incomplete` at `instructions[24]`. No comparison | 1 |
+
+Status 0 needs all of these: a verified One, a successful Two, a checked
+comparison and, with `--with-start`, both Start comparisons checked.
+Status 1 means at least one of them could not be established. Status 2
+means a usage error, a missing fixture or a local stop. A local stop
+gives no conclusion about either rule.
+
+`--run-two` is required. It is T's grant to execute Two. A grant for
+One gives none for Two, and no run of One takes place here. The other
+two options cannot be combined. Options can come in either order. An
+unknown, repeated or missing option gives status 2 before any input is
+read. The command reads `start.cbor` only with `--with-start`.
+
+## The added inputs
+
+The fork keeps all the inputs of the first exercise, including the
+sender's file. T adds these, and nothing comes from One's publication.
+
+| Input | Size | Origin | Who decides | How T gets it |
+|---|---|---|---|---|
+| Two's program | 4,311 octets at `61af2921…` | [two.cbor](../../../vectors/alg2/handoff/two.cbor), handoff §1 | T chooses it directly by its pin | Supplied apart from the file. Checked for size and SHA-256 before use |
+| Two's terms | 351 ASCII octets | replay §11, "What can Two reuse?" | T | T writes the declaration |
+| Two's 15 decisions and the grant | constants, `--run-two` | Two's program and this exercise | T | T's own decision |
+| Expected results and reports | 32 octets each, with sizes | handoff §§3 and 7 | T, before any run | A channel T trusts |
+| Start Candidates (only with `--with-start`) | 647 octets at `2e5459b5…` | [start.cbor](../../../vectors/alg2/handoff/start.cbor), handoff §3 | T supplies it and stipulates its origin | Supplied apart from the file |
+
+Two selects no publication. J's publication and its proof belong to One.
+They do not name Two, and they give Two no authority. Two still needs the
+lab policy that One imports. T takes it from the file at the same pin.
+Two's context has three fields: the roster, its proof and the new terms.
+
+**What is reused, and whose it is.** Two uses the same report O1,
+budget E, use, roster, mapper, revisions, slots, clock and coverage
+choices as One. Its run reads the file's recorded questions, answers,
+coverage bodies and author proofs. Those are the sender's evidence.
+T's 21 observation pins decide which observation backs each answer.
+Two's run uses none of One's recorded outputs, its verified decision or
+its verdict. Each question is matched by component name and the whole
+question. The result is T's run of Two on that evidence. It is not a
+report from J or from the sender.
+
+**Start.** Start is a supplied result. For this exercise T stipulates
+that it is One's result at Start, and separately that it is Two's.
+The command does not reproduce Start or Restore.
+
+## Reading the results
+
+**Command 1.** One verifies, as in the first exercise. Two completes
+and gives four new items: the root, the Basis, the evaluation and the
+Replay. No new file is made. Under both rules O1 measures 1000 ms
+against a budget of 800 ms, and mapping a survives while n withdraws b.
+The count is 1 under both. The programs differ in one octet, 3633:
+01 in One and 02 in Two. Handoff §2 reads it as the threshold at
+instruction 28. So the first different result is at instruction 28:
+one row under One, none under Two.
+
+Two has no verdict and no support. This is a success with empty
+results, not a false verdict and not a refusal. Two still finds the run
+over budget and still keeps mapping a. The comparison One → Two has only
+`removedVerdicts = {(x, true)}`, unit "mapping Ref", in 506 octets at
+`ceabf842…`. T checks it with `verifySupport` against T's own expected
+sides and against the report T expected. The comparison states what
+changed. It does not say why.
+
+**Command 2.** From Start to Withdraw One loses witness b and keeps
+its verdict: `removedSupport = {(x, true, b)}`, 540 octets at
+`b3050856…`. The Answer alone hides this change. Two loses its verdict:
+`removedVerdicts = {(x, true)}`, 506 octets at `906af38d…`. A verdict
+that disappears has no lost witness to report, even though a still
+stands in Two's Basis.
+
+**Command 3.** The file without the archive observation is prepared
+once and given to both readers. One does not verify, so no successful
+One side exists and no comparison is printed. T's separate grant runs
+Two on the reduced file. It refuses `incomplete` at `instructions[24]`
+with the 66-octet refusal `2f651451…`. The output gives no change, no
+verdict, no claim that anything is absent and no account of standing.
+
+## How the fork works
+
+[fork.ts](fork.ts) is the command. [two.ts](two.ts) runs Two and
+[compare.ts](compare.ts) compares the rules. Both use only the public
+modules of `typescript/src` and Node built-ins.
+
+1. Intake happens once. One's check and Two's run share the index of the
+   file and T's observation table.
+2. One's check is the first exercise's check, unchanged, without a new run.
+3. Two checks its own premises: T's grant, the mapper J, the roster and
+   Two's program bytes. A failed premise stops Two with no site.
+4. Two resolves its closure: Two from its own bytes and the policy from
+   the file. Then `runReplay` runs Two with its own binding and decisions.
+5. The new Basis is calculated and followed through standing, count,
+   threshold, support and verdict. The root results are compared in
+   instruction order, empty relations included.
+6. Only with a verified One and an outcome for Two, `compareSupport`
+   makes the report and `verifySupport` checks it.
+
+## Work
+
+The work lines count the shared intake once, then One's check, Two's
+run and the comparisons apart. Two's run answers 21 pin and 21 answer
+questions, looks up 42 coverage bodies and 15 pairs of an entry and a
+row body, and makes 2 program lookups. Each lookup touches only its key
+and candidates. Building the answer table takes one pass over the
+recorded entries.
+
+## What it cannot establish
+
+The fork is supplied ready-made, so this exercise does not test writing
+a rule or a mapping. Two's result holds only under T's stipulated
+choices. Two mappings by one curator that rely on one measurement are
+not two independent lines of support. The count does not show that.

@@ -92,9 +92,7 @@ const PUBLICATION = "ff3e561dabd266a26127ab77636188c5c91cafee07be9186030f165b1ab
  * keys in maps), 18 and 19 (headers and proofs in maps); and the negates correction at 24 with
  * S, H and P all the union (M, A). Anything else is denied.
  */
-const DECISIONS = [
-  { kind: "execution", path: [], pin: ONE_PIN, selection: ["verdicts"], level: "replay", candidates: ["support"], batch: false,
-    publications: [{ path: [], ref: PUBLICATION }] },
+const SHARED_DECISIONS = [
   { kind: "slot", path: [], ordinal: 0, columns: [0], parents: null },
   { kind: "slot", path: [], ordinal: 1, columns: [1], parents: null },
   { kind: "slot", path: [], ordinal: 2, columns: [2], parents: null },
@@ -109,6 +107,11 @@ const DECISIONS = [
   { kind: "key", path: [], ordinal: 18, slot: 2, columns: [2] },
   { kind: "key", path: [], ordinal: 19, slot: 2, columns: [2] },
   { kind: "correction", path: [], ordinal: 24, slots: [{ slot: 3, columns: [2, 3] }, { slot: 3, columns: [2, 3] }, { slot: 3, columns: [2, 3] }] },
+];
+const DECISIONS = [
+  { kind: "execution", path: [], pin: ONE_PIN, selection: ["verdicts"], level: "replay", candidates: ["support"], batch: false,
+    publications: [{ path: [], ref: PUBLICATION }] },
+  ...SHARED_DECISIONS,
 ].map((d) => JSON.stringify(d));
 
 /** T's choices for this exercise. The commands use exactly these, with fresh set by --run-again. */
@@ -133,4 +136,88 @@ export const T: Choices = Object.freeze({
   terms: ascii(TERMS),
   decisions: Object.freeze(DECISIONS),
   permissions: Object.freeze({ inspect: true, disclose: true, repeat: true, fresh: false }),
+});
+
+// ---------------------------------------------------------------------------------------------
+// The fork (docs/alg2/4-23-fork-two.md). T's additional choices for running Two and comparing the
+// two rules at Withdraw. Sources: vectors/alg2/handoff.md §§1, 3 and 7, replay §11 ("What can Two
+// reuse?") and invocations §6. T keeps every choice above (use, roster, mapper, report, budget,
+// revisions, slots, clock and coverage) and adds only these. None of them comes from One's
+// publication, from J's signature or from a result.
+
+const TWO_PIN = "61af292106c2bd28f6a5911703acb7680fa35efbb6b389e7286beb4d2e42a5c8";
+
+const TWO_TERMS = "terms declares these three fields. At Time(0) reader T directly accepted the experiment report use in g, " +
+  "J as its roster issuer and exactly the edition in roster under rosterProof. Reader T chose O1 as the report, E by Ref as " +
+  "its budget and J as mapper. Reader T chose Two directly. roster is the roster body. rosterProof is the selected author proof.";
+
+/**
+ * Two's execution decision differs from One's in two fields only: Two's pin, and no publication
+ * at all (T supplies Two directly and clears the root selection). The other fourteen decisions
+ * follow from Two's program bytes, which equal One's except at octet 3633 (handoff §2).
+ */
+const TWO_DECISIONS = [
+  { kind: "execution", path: [], pin: TWO_PIN, selection: ["verdicts"], level: "replay", candidates: ["support"], batch: false, publications: [] },
+  ...SHARED_DECISIONS,
+].map((d) => JSON.stringify(d));
+
+/** A pinned standalone input: its exact size and SHA-256, checked before use. */
+export interface Pinned {
+  readonly octets: number;
+  readonly digest: Uint8Array;
+}
+
+/** One side of T's expected comparison: a program pin and the Candidates result T expects from it. */
+export interface ExpectedRule {
+  readonly pin: Uint8Array;
+  readonly candidates: Pinned;
+}
+
+export interface TwoChoices {
+  /** Two's program, chosen by T directly by its pin and size (handoff §1). */
+  readonly program: Pinned;
+  /** The pin of Two's single direct import, the same lab policy One imports. */
+  readonly importPin: Uint8Array;
+  /** The declaration of Two's three-field context: 351 ASCII octets, no newline (replay §11). */
+  readonly terms: Uint8Array;
+  /** Every binding decision T grants for Two, as JSON of the decision record. */
+  readonly decisions: readonly string[];
+  /** T's separate grant to execute Two. A grant for One gives none for Two. */
+  readonly grant: boolean;
+  /** The earlier result T supplies only by request: Start Candidates (handoff §3). */
+  readonly start: Pinned;
+  /** What T expects, fixed before any run (handoff §§3 and 7). */
+  readonly expect: {
+    readonly unit: string;
+    readonly verdictLabel: string;
+    readonly supportLabel: string;
+    readonly one: ExpectedRule;
+    readonly two: ExpectedRule;
+    /** The comparison reports: One to Two at Withdraw, and Start to Withdraw for each rule. */
+    readonly reports: { readonly oneToTwo: Pinned; readonly loss: Pinned; readonly stop: Pinned };
+  };
+}
+
+const pinned = (octets: number, digest: string): Pinned => Object.freeze({ octets, digest: bytes(digest) });
+
+/** T's choices for the fork. The commands use exactly these, with grant set by --run-two. */
+export const TWO: TwoChoices = Object.freeze({
+  program: pinned(4_311, TWO_PIN),
+  importPin: bytes("97116c2bcbc7016808448dcfc632ed418e0fcf3a2c613a8acd96c4eac8dbab18"),
+  terms: ascii(TWO_TERMS),
+  decisions: Object.freeze(TWO_DECISIONS),
+  grant: false,
+  start: pinned(647, "2e5459b585e270c8dcfe1b135c28e59dd019c26571c96ac37f6f74660056bec3"),
+  expect: Object.freeze({
+    unit: "mapping Ref",
+    verdictLabel: "verdicts",
+    supportLabel: "support",
+    one: Object.freeze({ pin: bytes(ONE_PIN), candidates: pinned(506, "87e298d27c35abee9d30d74a4ddca229a5b75f19eedfbbaaac8459fc3cbaeffa") }),
+    two: Object.freeze({ pin: bytes(TWO_PIN), candidates: pinned(258, "b3c9a9d2522b2101d0d3226ab7b1f6e3f6930d48c68eb9d16cf997e0282d10a4") }),
+    reports: Object.freeze({
+      oneToTwo: pinned(506, "ceabf842b023fe0dcfccfbdfdbe07495d3ab107347562505bdb2df3e42b747a3"),
+      loss: pinned(540, "b3050856d6900d55ddd0802bdd98586a1990c57e80e320351e58536e0a3ec91f"),
+      stop: pinned(506, "906af38dbff87800ad24c466009a43ea1a72cf29bf4a26227bd540386c62b306"),
+    }),
+  }),
 });
