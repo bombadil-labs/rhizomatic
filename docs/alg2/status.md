@@ -10255,3 +10255,45 @@ questions. Follow each copy through the Basis. Chapter 10
 §4 requires Verdicts and Supports with question and verdict
 fields. Echoes returns citing Refs and Pointer rows, so that
 comparison does not apply to these outputs.
+
+## 3.62 · Where did the search end? · landed
+
+[PR #378](https://github.com/bombadil-labs/rhizomatic/pull/378)
+landed at `de4e8c76` on `49cbad74`. Tree `843dce9f` matches
+reviewed head `e327bfc5`. Nine TypeScript source files and
+seven test or fixture files changed. Opus 5.5 built
+`214fd58d`. Astra added checks at `cdea3b2a` and `e327bfc5`.
+
+Echoes retains the four empty replies at d. Removing a from
+R preserves both outputs but leaves only L's copies of
+three citations. Verification stops at the unequal Basis
+lengths after comparing all 10,447 Evaluation octets.
+Scopes makes 28 uses of 20 entries. The restricted call
+uses six existing replies and follows its own frontier.
+
+Two fresh Opus 5.5 reviewers recommended merge. Both
+share the builder's model family. At `cdea3b2a` the first
+reviewer passed typecheck and all 6,210 tests on Node
+24.0.0 and 24.14.0. The 101 claims matched the base
+byte for byte. The reviewer identified two gaps. Dropping
+the step offset from a use and removing the reached Set
+growth check both escaped the suite.
+
+The final revision changed only two tests. Astra and the
+second reviewer passed typecheck and all 63 focused tests
+on both Node versions. Astra compared claim stdout to the
+pin exports on both. [TypeScript CI](https://github.com/bombadil-labs/rhizomatic/actions/runs/50774994079/job/156686762283)
+passed. The recheck caught both faults. Rejecting a seed
+at an exact fit still escaped. In a disposable export on
+both versions Astra tested six nodes. The seed fits, four
+replies arrive and the first new Ref stops before reserving
+any uses. The faulty check stopped before the first visit.
+Carry that exact fit into the next committed controls.
+
+Check both directions between each demand and its use
+after earlier steps. The wide and narrow calls start at
+uses 2 and 22. For positions, also ask which copies
+justified issuing each new question. A reused reply alone
+cannot establish that a restricted call should have asked.
+Keep probes and batch access after positions, then the
+exact Unit 4 export.
