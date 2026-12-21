@@ -1,6 +1,6 @@
 # 3.64 · Who said the rows were available?
 
-**Proposed next slice** for [Unit 3](../../ALG2.md#unit-3).
+**Agreed next slice** for [Unit 3](../../ALG2.md#unit-3).
 One private TypeScript PR by Opus 5.5.
 
 L says it can answer for f. Why did the reader skip f?
@@ -17,6 +17,8 @@ and [3.25](3-25-reuse.md) with [3.40](3-40-computed-reads.md),
 [3.43](3-43-restrictions.md), [3.63](3-63-inside.md)
 and their references. Keep the existing local limits,
 order, trust boundary and ownership except as stated here.
+Leave both 3.63 position collectors unchanged in scope.
+Probe links follow the uses of a question.
 
 ## A question before a read
 
@@ -32,6 +34,10 @@ order, trust boundary and ownership except as stated here.
    component, including combination and reuse. In the
    3.43 decision walk distinguish probe from strict read
    at the call path, instruction, slot and ordered columns.
+   Keep the strict read decision record unchanged, including
+   field order. Give a probe the same fields with kind
+   "probe" in place of "key". Leave trials/handoff and
+   its tests unchanged.
    Denial gives invalid-binding there with call prefixes,
    including on idle and empty sites, before data access.
    Preserve the explicit permission premise of earlier
@@ -91,8 +97,10 @@ order, trust boundary and ownership except as stated here.
   new entry by column and complete q. Permit either flag
   for a probe. Require true for each first strict use,
   including a hit on a probe entry. Check the entire
-  current pin group before its answer pass, including
-  those upgrades. Fail on a missing entry or false flag
+  current pin group before its answer pass. For each
+  existing batch the group includes the new pins and
+  the first strict uses of previously probed entries.
+  Fail on a missing entry or a false flag for a strict use
   there before requesting **any** delivery of the group.
   Request only first strict positions in execution order.
   After success require exact use and strict flags before
@@ -157,6 +165,9 @@ and calculation from transported bytes throughout.
    Exercise a probe before the pointers step of Inside
    and one after a correction's strict use. Include an
    unavailable probe followed by an unconditional read.
+   For each private program derive the uses, distinct
+   entries, callback order and any refusal site before
+   running it. Record these derivations for export.
 4. Check every indexed schema, omitted constraints versus
    None, empty keys, sparse arguments, equal coordinates,
    silence, qualification disagreement and other profiles.

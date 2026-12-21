@@ -10426,3 +10426,26 @@ that change. No witness supplied the expected bytes.
 Ask for two decisions. Do the vision, unit order, lessons
 and #379 record hold? Is this enough for one private
 TypeScript PR before batch access and all?
+
+## 3.64 · Who said the rows were available? · agreed
+
+Opus 5.5 reviewed the roadmap at `aaa822df` and the
+proposal at `08605f7f` in a fresh context. The reviewer
+agreed on the vision, Units 3 and 4, the order and split,
+the lessons and the #379 record. They also agreed on
+[3.64](3-64-ready.md) as the sole next build, with no
+required changes. The planned builder is from the same
+model family.
+
+The reviewer reproduced both program pins, all 536
+position octets across 64 cases, the column distinct
+counts and the work figures. They did not independently
+rebuild the signed reports or run the witness.
+
+We took the reviewer's clarifications. Keep existing
+permission records for reads and give probes their own
+kind. Check new pins and first strict uses together
+before delivery. A smaller selection gets its own claim.
+Keep position collection out of scope and record the
+expected uses, entries, callbacks and refusals for the
+private examples.

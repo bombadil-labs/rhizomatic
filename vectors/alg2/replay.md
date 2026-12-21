@@ -5047,7 +5047,9 @@ and three deliveries, including the empty one.
 
 - Select wide alone with wideReports and wideKeys
   designated. Keep the restriction. The call left
-  stays idle. Entry 1 is back to a digest.
+  stays idle. Entry 1 is back to a digest. This smaller
+  selection has its own Invocation and Replay. Verification
+  of the full Replay still requires both calls.
 - In the full selection withhold L's delivery at f.
   The first call succeeds. The second stops incomplete
   at instructions[1], instructions[3]. The full claim
