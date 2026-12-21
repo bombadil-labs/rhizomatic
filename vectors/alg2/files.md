@@ -601,8 +601,13 @@ K's receipt and the full request. Only member 0 is common.
 | S receipt | 269 | `02548cfba8e3cc8618a9f7326c0dad027b4320d0f26d3939d60d5d667853a844` |
 | Either response | 114 | `a102b480c0a226f29e03a4350af35a8be3ff1ed988e098a9b9ea3b3f3082b768` |
 
-Grant use separately by component and exact question. Either
-delivery alone leaves the same refusal. So does withholding
+For this trial each permission names one delivery by its
+local intake handle, the component and the exact question.
+A missing or different standalone request makes the entire
+delivery ineligible. Assigning the files to the opposite
+grants leaves both questions unanswered. Reversing arrival
+order with the assignments preserved changes nothing.
+Either delivery alone leaves the same refusal. So does withholding
 either observation or receipt proof. Keep the coverage and
 withhold just one response from its authorized delivery.
 Give no permission to take that response from elsewhere.

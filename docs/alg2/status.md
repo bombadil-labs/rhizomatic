@@ -11008,9 +11008,10 @@ After 54 deliveries the recipient has 41,674 member octets
 but two copies of 24 and none of 21. Both are 302 octets.
 The permitted subset fails verification of One. Fresh runs
 of One and Two lack evidence at instruction 24. No comparison
-is available. Y supplies 21 on delivery 55. A reader allowing
-only X needs delivery 56. The recovered 41,847 bytes are
-identical. Y adds no signature. The 21 entries and 22 uses
+is available. Counting deliveries from one, Y supplies 21
+on delivery 55. A reader allowing only X needs delivery 56.
+The recovered 41,847 bytes are identical.
+Y adds no signature. The 21 entries and 22 uses
 still lead to the same proofs. Mapping a stands under both
 rules. The first different result is at instruction 28.
 
@@ -11066,3 +11067,33 @@ callbacks. The proposed trial must repeat that experiment
 from the received files with the stores closed. Check the
 actual delivery and grant behind each lookup. The successful
 export alone cannot identify who supplied identical bytes.
+
+### Agreement on 4.27
+
+Opus 5.5 reviewed `3ad33748` against the roadmap at
+`65281c69` and the landing at `a563a3bc`. This fresh review
+shares the planned Opus 5.6 builder's model family. It agreed
+with the plan and accepted the brief on adoption of four
+repairs. Astra checked and applied all four.
+
+- Tie each grant to a delivery handle as well as component
+  and request. Swapping assignments defeats both questions.
+  Reversing arrival order preserves both assignments.
+- Swap only the reader's two new pins. Separately change a
+  pin needed to verify Connect before trying Loose.
+- Record the actual missing requests at first uses 17 and
+  18, including their bytes even when neither file arrives.
+- Remove the standalone request from an otherwise complete
+  delivery. The grant now admits none of its members. This
+  is a local trial condition.
+
+The reviewer decoded the four files and checked the member
+walks, requests, positions and proofs by index. The paper
+review did not verify signatures or run the witness.
+The fixture's 92 callbacks come from 23 pin calls, 23 answers
+and 46 lookups. Each absent observation saves one receipt
+lookup. Astra also tried the two swapped pins on the witness
+fixture with each tool limited to its own holdings. Both
+lookups missed. The 90 callbacks ended in incomplete with
+zero Bases, assemblies and records. The offline trial must
+still establish those results using only permitted deliveries.
