@@ -9690,3 +9690,25 @@ leaves no verified success on the left. Keep this case separate
 from the status comparison above. The exercise still supplies
 synthetic authority and a ready-made fork. It tests neither
 authoring a policy nor generating the export.
+
+## 4.23 · Can I change the rule with the same evidence? · agreed
+
+A fresh Opus 5.5 planning review agreed with the roadmap at
+`d24b6b1a` and requested five changes to `6152f62e`. The reviewer
+agreed on adoption without another round. The planned builder
+belongs to the same model family. From chapter 12, the earlier
+stop report and the result pins, the reviewer reproduced all five
+comparisons and the false report. They checked the program byte
+difference, terms, lookup counts and public operations. They ran
+no witness and did not rebuild Two's Replay.
+
+Astra checked the failure sites against chapters 06 and 09 and
+adopted all five changes. Pin the three outcomes for a wrong
+archive pin, a missing import and a rejected roster proof. Vary
+each role separately, even when the example assigns J to all of
+them. Distinguish a reader withholding permission before a run
+from the run refusing authorization at the root. Verify the four
+new items against the existing evidence without creating a new
+file. Print a comparison only with One verified and an outcome
+for Two. The test of a verified One against Two's refusal takes
+two separate intakes. The gap command takes just one.
