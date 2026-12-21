@@ -825,10 +825,15 @@ describe("values in a program", () => {
     const outB = [decl.out("o", ar("0d", ar("0e", ar(ar(tx("b"), "00")))), opd("v", "rows"))];
     assert.equal(check(withValues(binder("later"), later, outB)), `invalid-program ${site("instructions", 0)}`);
     assert.equal(check(withValues(binder("other"), later, outB)), "ok");
-    // A later deferred form cannot hide an earlier fault; a deferred form first stops.
+    // A later deferred form cannot hide an earlier fault; a deferred form first stops. Slice 3.59
+    // checks union, so the pending walk is the stop now; a union first lets the later fault decide.
+    const walk = ar(tx("walk"), opd("q"), opd("q"));
     const union = ar(tx("union"), opd("q"), opd("q"));
+    assert.equal(check(withValues(valuesOf(REF_ROW, [X.row]), [decl.ins("u", walk)])), `invalid-program ${site("instructions", 0)}`);
+    assert.throws(() => checkProgram(unhex(program({ params: [decl.param("q", "relation", I_T)], instructions: [decl.ins("u", walk), decl.ins("v", valuesOf(REF_ROW, [X.row]))], outputs: [decl.out("o", I_T, opd("q"))] }))), Unimplemented);
     assert.equal(check(withValues(valuesOf(REF_ROW, [X.row]), [decl.ins("u", union)])), `invalid-program ${site("instructions", 0)}`);
-    assert.throws(() => checkProgram(unhex(program({ params: [decl.param("q", "relation", I_T)], instructions: [decl.ins("u", union), decl.ins("v", valuesOf(REF_ROW, [X.row]))], outputs: [decl.out("o", I_T, opd("q"))] }))), Unimplemented);
+    assert.equal(refusal(checkProgram(unhex(program({ params: [decl.param("q", "relation", I_T)], instructions: [decl.ins("u", union), decl.ins("v", valuesOf(REF_ROW, [X.row]))], outputs: [decl.out("o", I_T, opd("q"))] })))),
+      `invalid-program ${site("instructions", 1)}`);
   });
 
   test("a read's exact key schema: a body result used directly fails even unused and with no data; its projected Ref passes", () => {

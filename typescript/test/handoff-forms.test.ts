@@ -352,12 +352,14 @@ describe("former deferred controls in a program rule", () => {
   // occurrence of two Texts is a type fault. Superseded by slice 3.58 (docs/alg2/3-58-bytes.md, item
   // 4): the Bytes selection that kept the last expression stop checks. media is its Text, a type
   // fault as a test; selected compares it, a valid Bool test. No expression form stops in a rule,
-  // so the order controls compare faults, and a pending instruction (union) keeps the stop.
+  // so the order controls compare faults, and a pending instruction keeps the stop. Superseded by
+  // slice 3.59 (docs/alg2/3-59-union.md): union checks now, so the pending walk keeps the stop.
   const prefixed = RX.bin("prefix", RX.text("a"), RX.text("b"));
   const occurred = RX.bin("occurrence", RX.text("a"), RX.text("b"));
   const media = RX.field(ar(tx("literal"), ar("03", ar(tx("text/plain"), bs("")))), "media");
   const selected = RX.bin("eq", media, RX.text("text/plain"));
-  const pending = decl.ins("pending", ar(tx("union"), opd("D"), opd("D")));
+  const pending = decl.ins("pending", ar(tx("walk"), opd("D"), opd("D")));
+  const unioned = decl.ins("pending", ar(tx("union"), opd("D"), opd("D")));
   const stops = (h: string) => assert.throws(() => checkProgram(unhex(h)), (e: unknown) => e instanceof Unimplemented);
   const withRule = (rule: string, o: { before?: string[]; after?: string[] } = {}) => clean(program({
     params: [D_PARAM, ROLES_PARAM],
@@ -405,6 +407,9 @@ describe("former deferred controls in a program rule", () => {
     assert.equal(check(withRule(ruleOf([[selected, "ignore"]], "dispute"), { before: [fault], after: [pending] })), AT0);
     stops(withRule(ruleOf([[selected, "ignore"]], "dispute"), { before: [pending], after: [fault] }));
     stops(withRule(ruleOf([[selected, "ignore"]], "dispute"), { after: [pending] }));
+    // The former stop checks now: an idle union after the correction is ordinary, and the later fault decides.
+    assert.equal(check(withRule(ruleOf([[selected, "ignore"]], "dispute"), { after: [unioned] })), "ok");
+    assert.equal(check(withRule(ruleOf([[selected, "ignore"]], "dispute"), { before: [unioned], after: [fault] })), 'invalid-program [["instructions",2]]');
   });
 });
 

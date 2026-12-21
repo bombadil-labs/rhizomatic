@@ -189,7 +189,7 @@ type Link =
   | { readonly kind: "parameter"; readonly parameter: number }
   | { readonly kind: "instruction"; readonly instruction: number; readonly label: string; readonly port: number };
 
-export type Operation = "read" | "values" | "where" | "project" | "match" | "expand" | "join" | "summarize" | "call" | "correct";
+export type Operation = "read" | "values" | "where" | "project" | "match" | "expand" | "join" | "union" | "summarize" | "call" | "correct";
 
 /** One expression of an instruction: its array path from the operation item and its octets in the program. */
 export interface ExpressionSpan {
@@ -560,7 +560,7 @@ const prefixed = (section: Section, ordinal: number, site: Site): Site =>
   Object.freeze([Object.freeze([section, ordinal] as const), ...site]);
 
 /** Known operation tags of 11 §3 that this slice stops on locally. */
-const DEFERRED = new Set(["union", "attach", "walk", "probe", "discover"]);
+const DEFERRED = new Set(["attach", "walk", "probe", "discover"]);
 
 /** The three results of correct, in port order, and their exact types (08 §6). */
 const CORRECT_LABELS: readonly string[] = Object.freeze(["survivors", "causes", "decisions"]);
@@ -877,7 +877,7 @@ function checkTree(
       instruction = tag === "read" ? checkRead(op, name, site) : checkCorrect(op, name, site);
     } else if (tag === "values") {
       instruction = checkValuesItem(op, name, site);
-    } else if (tag === "where" || tag === "project" || tag === "match" || tag === "expand" || tag === "join") {
+    } else if (tag === "where" || tag === "project" || tag === "match" || tag === "expand" || tag === "join" || tag === "union") {
       instruction = checkPure(op, tag, name, site);
     } else if (tag === "summarize") {
       instruction = checkSummaryItem(op, name, site);
@@ -995,9 +995,15 @@ function checkTree(
     }) satisfies Instruction;
   }
 
-  function checkPure(op: unknown[], tag: "where" | "project" | "match" | "expand" | "join", name: string, site: Site): Instruction {
-    const paired = tag === "match" || tag === "join";
-    if (op.length !== (tag === "match" ? 6 : paired ? 5 : 3)) throw new Fault(site);
+  /**
+   * where, project, match, expand, join and union. ["union", A, B] (docs/alg2/3-59-union.md): exact
+   * arity three, A then B resolved as relation operands, then the shared check of exact row type
+   * equality with both declared privately (once for one operand in both roles). A union has no
+   * expression, span, binder or mode and checks no occurrence.
+   */
+  function checkPure(op: unknown[], tag: "where" | "project" | "match" | "expand" | "join" | "union", name: string, site: Site): Instruction {
+    const paired = tag === "match" || tag === "join" || tag === "union";
+    if (op.length !== (tag === "match" ? 6 : tag === "union" ? 3 : paired ? 5 : 3)) throw new Fault(site);
     let mode: MatchMode | null = null;
     if (tag === "match") {
       if (op[5] !== "present" && op[5] !== "absent") throw new Fault(site);
@@ -1007,6 +1013,7 @@ function checkTree(
     if (paired) links.push(operand(op[2], site));
     const { decls, names } = privateDeclarations(links, name);
     const item = tag === "match" ? [tag, [names[0]], [names[1]], op[3], op[4], op[5]]
+      : tag === "union" ? [tag, [names[0]], [names[1]]]
       : paired ? [tag, [names[0]], [names[1]], op[3], op[4]] : [tag, [names[0]], op[2]];
     const start = ExpressionWork.checkedCount(xm);
     const result = checkProgramOperation(item, decls, context, xm);
@@ -1014,7 +1021,7 @@ function checkTree(
     const used = operationParameters(result.operation, xm);
     ProgramWork.references(meter, used.length);
     const positions = used.map((n) => parameterIndex.get(n)!).sort((x, y) => x - y);
-    const paths = paired ? [3, 4] : [2];
+    const paths = tag === "union" ? [] : paired ? [3, 4] : [2];
     return Object.freeze({
       ...base(name, tag), mode, operands: Object.freeze(links), parameters: Object.freeze(positions),
       result: ProgramType.ofOperation(result.operation),
@@ -3428,7 +3435,7 @@ export type InstructionRunFields =
     /** A read's strict read and sequence step. */
     readonly read: StrictRead | null;
     readonly step: number | null;
-    /** A where, project, match, expand or join: its run with its row links. */
+    /** A where, project, match, expand, join or union: its run with its row links. */
     readonly operation: OperationRun | null;
     /** A values item: its run with the expression positions behind each result row. */
     readonly values: ValuesRun | null;
