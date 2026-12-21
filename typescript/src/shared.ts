@@ -37,6 +37,14 @@
 // charged for every use. Misuse throws TypeError, a local limit ExecutionLimit with no result, and a
 // host exception propagates. No state survives the call.
 //
+// A program run (docs/alg2/3-62-echoes.md) may also hold discovery steps; this supplied entry takes
+// none. A discovery step has its own frontier over the same question index, comparison and
+// allowances; its demands have kind "discovery" and are numbered (visit × r + role) × |S| + j.
+// sharedStep describes it (inputs, S, reached Set, result, counts); sharedDiscoveryVisit,
+// sharedDiscoveryAt, sharedDiscoveryDemand (visit, role, component, response size, entry and run use),
+// sharedDiscoveryMisses and sharedDiscoveryContributors follow it by direct lookup. They refuse
+// another step kind with TypeError and a bad position with RangeError; arrays and Refs are fresh.
+//
 // Work outside the counters: per use one entry of four logged arrays; per entry one Position and
 // one DemandEntry shared by all its uses; per correction step the incoming, endpoint and source
 // entry arrays and the temporary lists of positions given to its traversal and sealing; and, while
@@ -58,8 +66,11 @@ export type SharedResult =
   | { readonly ok: true; readonly run: SharedRun }
   | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete" | "cycle"; readonly step: number };
 
-/** The kind of one local demand: an ordinary read, or the incoming, endpoint or source demand of a correction. */
-export type SharedKind = "read" | "incoming" | "endpoint" | "source";
+/**
+ * The kind of one local demand: an ordinary read, the incoming, endpoint or source demand of a
+ * correction, or the incoming demand of a program discovery (docs/alg2/3-62-echoes.md).
+ */
+export type SharedKind = "read" | "incoming" | "endpoint" | "source" | "discovery";
 
 /** One passed step. Arrays are fresh copies; handles are immutable. */
 export type SharedStepFields =
@@ -80,6 +91,24 @@ export type SharedStepFields =
     readonly S: number[];
     readonly H: number[];
     readonly P: number[];
+  }
+  | {
+    /** A discovery of a program run (docs/alg2/3-62-echoes.md); inspect it with the sharedDiscovery accessors. */
+    readonly kind: "discover";
+    readonly seeds: Value;
+    readonly roles: Value;
+    /** S's global table positions and component names in slot order. */
+    readonly S: number[];
+    readonly names: string[];
+    /** Set({ref Ref}) of every reached Ref, seeds included. */
+    readonly reached: Value;
+    /** The checked Set(Pointer). */
+    readonly value: Value;
+    readonly visits: number;
+    readonly roleCount: number;
+    /** Distinct result Pointers and contributor pairs (every received row once). */
+    readonly rows: number;
+    readonly contributions: number;
   };
 
 /** One distinct entry: its global column, component name, exact question and checked results. */
@@ -182,6 +211,12 @@ export function sharedStep(run: SharedRun, step: number): SharedStepFields {
   if (x.kind === "read") {
     return { kind: "read", index: x.index, keys: x.keys, slot: x.slot.slice(), names: x.names.slice(), demands: x.demands, read: x.read };
   }
+  if (x.kind === "discover") {
+    return {
+      kind: "discover", seeds: x.seeds, roles: x.roles, S: x.S.slice(), names: x.names.slice(), reached: x.reached, value: x.value,
+      visits: x.visits.length, roleCount: x.roleCount, rows: x.starts.length - 1, contributions: x.pairDemands.length,
+    };
+  }
   return { kind: "correct", correction: x.correction, S: x.S.slice(), H: x.H.slice(), P: x.P.slice() };
 }
 
@@ -191,13 +226,17 @@ export function sharedStep(run: SharedRun, step: number): SharedStepFields {
  */
 export function sharedEntry(run: SharedRun, step: number, kind: SharedKind, demand: number): number {
   const s = open(run);
-  if (typeof kind !== "string" || !KINDS.includes(kind)) throw new TypeError("the kind is read, incoming, endpoint or source");
+  if (typeof kind !== "string" || !KINDS.includes(kind)) throw new TypeError("the kind is read, incoming, endpoint, source or discovery");
   const x = s.steps[position(step, s.steps.length, "a step")]!;
   let entries: Uint32Array;
   if (x.kind === "read") {
     if (kind !== "read") throw new RangeError("a read step has only read demands");
     entries = x.entries;
+  } else if (x.kind === "discover") {
+    if (kind !== "discovery") throw new RangeError("a discovery step has only discovery demands");
+    entries = x.discovery;
   } else {
+    if (kind === "discovery") throw new RangeError("a correction has incoming, endpoint and source demands");
     if (kind === "read") throw new RangeError("a correction has incoming, endpoint and source demands");
     entries = x[kind];
   }
@@ -207,10 +246,11 @@ export function sharedEntry(run: SharedRun, step: number, kind: SharedKind, dema
 /** The local demand count of one (step, kind), zero for a kind the step lacks. */
 export function sharedDemands(run: SharedRun, step: number, kind: SharedKind): number {
   const s = open(run);
-  if (typeof kind !== "string" || !KINDS.includes(kind)) throw new TypeError("the kind is read, incoming, endpoint or source");
+  if (typeof kind !== "string" || !KINDS.includes(kind)) throw new TypeError("the kind is read, incoming, endpoint, source or discovery");
   const x = s.steps[position(step, s.steps.length, "a step")]!;
   if (x.kind === "read") return kind === "read" ? x.entries.length : 0;
-  return kind === "read" ? 0 : x[kind].length;
+  if (x.kind === "discover") return kind === "discovery" ? x.discovery.length : 0;
+  return kind === "read" || kind === "discovery" ? 0 : x[kind].length;
 }
 
 /** One entry's column, name, question and checked results. A bad entry throws RangeError. */
@@ -237,4 +277,74 @@ export function sharedUse(run: SharedRun, use: number): SharedUse & { readonly e
   const s = open(run);
   const u = position(use, s.useEntry.length, "a use");
   return { step: s.useStep[u]!, kind: KINDS[s.useKind[u]!]!, demand: s.useDemand[u]!, entry: s.useEntry[u]! };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Discoveries of a program run (docs/alg2/3-62-echoes.md). Local demand (visit × r + role) × |S| + j
+// of a discovery step asks the visit's Ref at the role of typed position role, of component S[j].
+// Every accessor is a direct lookup or a copy proportional to the requested list. A step that is
+// not a discovery throws TypeError; a bad position RangeError.
+
+function discoveryOf(run: SharedRun, step: number) {
+  const s = open(run);
+  const x = s.steps[position(step, s.steps.length, "a step")]!;
+  if (x.kind !== "discover") throw new TypeError("the step is not a discovery");
+  return x;
+}
+
+/** A fresh copy of the Ref of visit `visit`, in visit order. */
+export function sharedDiscoveryVisit(run: SharedRun, step: number, visit: number): Uint8Array {
+  const x = discoveryOf(run, step);
+  return new Uint8Array(x.visits[position(visit, x.visits.length, "a visit")]!);
+}
+
+/** One local demand of a discovery: its visit, role position, slot position, response size, entry and run use. */
+export interface SharedDiscoveryDemand {
+  readonly demand: number;
+  readonly visit: number;
+  readonly role: number;
+  readonly component: number;
+  /** Rows of its own response; zero for a completed miss. */
+  readonly rows: number;
+  readonly entry: number;
+  readonly use: number;
+}
+
+function demandFields(x: ReturnType<typeof discoveryOf>, d: number): SharedDiscoveryDemand {
+  const c = x.S.length;
+  const component = d % c;
+  const vr = (d - component) / c;
+  const role = vr % x.roleCount;
+  return Object.freeze({
+    demand: d, visit: (vr - role) / x.roleCount, role, component, rows: x.sizes[d]!, entry: x.discovery[d]!, use: x.firstUse + d,
+  });
+}
+
+/** The demand of visit, role and component by position. */
+export function sharedDiscoveryAt(run: SharedRun, step: number, visit: number, role: number, component: number): SharedDiscoveryDemand {
+  const x = discoveryOf(run, step);
+  const v = position(visit, x.visits.length, "a visit");
+  const i = position(role, x.roleCount, "a role position");
+  const j = position(component, x.S.length, "a component position");
+  return demandFields(x, (v * x.roleCount + i) * x.S.length + j);
+}
+
+/** One local demand by number: its visit, role, component, size, entry and use. */
+export function sharedDiscoveryDemand(run: SharedRun, step: number, demand: number): SharedDiscoveryDemand {
+  const x = discoveryOf(run, step);
+  return demandFields(x, position(demand, x.discovery.length, "a demand"));
+}
+
+/** The completed misses of a discovery: every local demand with an empty response, ascending. A fresh array. */
+export function sharedDiscoveryMisses(run: SharedRun, step: number): number[] {
+  return Array.from(discoveryOf(run, step).misses);
+}
+
+/** The (demand, local row) contributors of result row `row`, in demand order. A fresh array. */
+export function sharedDiscoveryContributors(run: SharedRun, step: number, row: number): { readonly demand: number; readonly row: number }[] {
+  const x = discoveryOf(run, step);
+  const r = position(row, x.starts.length - 1, "a result position");
+  const out: { demand: number; row: number }[] = [];
+  for (let p = x.starts[r]!; p < x.starts[r + 1]!; p += 1) out.push(Object.freeze({ demand: x.pairDemands[p]!, row: x.pairRows[p]! }));
+  return out;
 }

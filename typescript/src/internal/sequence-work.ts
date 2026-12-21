@@ -27,6 +27,7 @@ export class SequenceWork {
   #incomingUses = 0;
   #endpointUses = 0;
   #sourceUses = 0;
+  #discoveryUses = 0;
 
   /** Sequence calls with a genuine meter. */
   get calls() { return this.#calls; }
@@ -71,6 +72,8 @@ export class SequenceWork {
   get incomingUses() { return this.#incomingUses; }
   get endpointUses() { return this.#endpointUses; }
   get sourceUses() { return this.#sourceUses; }
+  /** The incoming demands of program discoveries (docs/alg2/3-62-echoes.md), hits and misses included. */
+  get discoveryUses() { return this.#discoveryUses; }
   /** The 3.21 counts of the cumulative checks only. assembleStrict counts on DemandsWork.implied. */
   get implied() { return this.#implied; }
 
@@ -98,6 +101,7 @@ export class SequenceWork {
       incomingUses: this.#incomingUses,
       endpointUses: this.#endpointUses,
       sourceUses: this.#sourceUses,
+      discoveryUses: this.#discoveryUses,
       implied: this.#implied.toJSON(),
     };
   }
@@ -130,10 +134,11 @@ export class SequenceWork {
   }
   static refuse(m: SequenceWork): void { m.#refusals++; }
   static widths(m: SequenceWork, n: number): void { m.#widths += n; }
-  static kind(m: SequenceWork, kind: "read" | "incoming" | "endpoint" | "source"): void {
+  static kind(m: SequenceWork, kind: "read" | "incoming" | "endpoint" | "source" | "discovery"): void {
     if (kind === "read") m.#readUses++;
     else if (kind === "incoming") m.#incomingUses++;
     else if (kind === "endpoint") m.#endpointUses++;
+    else if (kind === "discovery") m.#discoveryUses++;
     else m.#sourceUses++;
   }
 }

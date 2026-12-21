@@ -67,6 +67,7 @@ export class ProgramWork {
   #argumentDecisions = 0;
   #keyDecisions = 0;
   #correctionDecisions = 0;
+  #discoveryDecisions = 0;
   #restrictions = 0;
   #pathOrdinals = 0;
   #retainedMembers = 0;
@@ -209,6 +210,8 @@ export class ProgramWork {
   get keyDecisions() { return this.#keyDecisions; }
   /** One per declared correct instruction: its whole recursive key flow (docs/alg2/3-46-handoff.md). */
   get correctionDecisions() { return this.#correctionDecisions; }
+  /** Discovery decisions asked (docs/alg2/3-62-echoes.md), one per declared discover. */
+  get discoveryDecisions() { return this.#discoveryDecisions; }
   /** Restriction entries read, call ordinals read over their paths and retained members read. */
   get restrictions() { return this.#restrictions; }
   get pathOrdinals() { return this.#pathOrdinals; }
@@ -288,6 +291,7 @@ export class ProgramWork {
       argumentDecisions: this.#argumentDecisions,
       keyDecisions: this.#keyDecisions,
       correctionDecisions: this.#correctionDecisions,
+      discoveryDecisions: this.#discoveryDecisions,
       restrictions: this.#restrictions,
       pathOrdinals: this.#pathOrdinals,
       retainedMembers: this.#retainedMembers,
@@ -353,11 +357,12 @@ export class ProgramWork {
   static widths(m: ProgramWork, n: number): void { m.#widths += n; }
   static entryLinks(m: ProgramWork, n: number): void { m.#entryLinks += n; }
   static bindingVisit(m: ProgramWork): void { m.#bindingVisits++; }
-  static decision(m: ProgramWork, kind: "execution" | "slot" | "argument" | "key" | "correction"): void {
+  static decision(m: ProgramWork, kind: "execution" | "slot" | "argument" | "key" | "correction" | "discovery"): void {
     if (kind === "execution") m.#executionDecisions++;
     else if (kind === "slot") m.#slotDecisions++;
     else if (kind === "argument") m.#argumentDecisions++;
     else if (kind === "key") m.#keyDecisions++;
+    else if (kind === "discovery") m.#discoveryDecisions++;
     else m.#correctionDecisions++;
   }
   static restriction(m: ProgramWork): void { m.#restrictions++; }

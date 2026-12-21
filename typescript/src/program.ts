@@ -235,6 +235,36 @@
 // runInstanceInstruction on a correction throws RangeError. A run without a correction keeps its
 // Sequence and the older accessors, and runShared throws TypeError there.
 //
+// Discoveries (docs/alg2/3-62-echoes.md). A program may declare ["discover", S, K, roles, mode]
+// (08 §§1–2, 11 §3): exact arity, then S a declared indexed slot by name, then K and roles, relation
+// operands of exactly Set({ref Ref}) and Set({role Text}) (a parameter, an earlier result or a
+// selected call port), then the mode. "whole" runs; "whole-and-parts" stops locally with
+// Unimplemented after the four earlier checks, so an earlier fault wins and a later declaration is not
+// reached; any other mode is invalid-program at the instruction. The one port is rows, Set(Pointer);
+// discoveries count with reads and corrections against the 16 declarations of a body and the 16
+// steps of a run. In a context run each declared discover asks one decision of kind "discovery" in
+// the binding walk, even in a skipped call or on empty inputs: its call path, ordinal, local slot S
+// and frozen effective columns; a missing or negative reply refuses invalid-binding there before any
+// data. Marked once when rows are needed, both operands demanded. Preflight reserves the width of S
+// and, when K and roles both forward root arguments unchanged, |K| × |roles| × |S| uses; otherwise
+// the discovery reserves that product before its first callback. The discovery is one step of the
+// shared run of 3.45 and 3.46 (a run with a discovery has no Sequence): its own frontier, one batch
+// of incoming questions per reached Ref (role order, then S order, no context), the run's question
+// index, comparison and allowances, each new citing Ref reserving |roles| × |S| uses before it is
+// queued; at a batch end a known identity conflict wins, otherwise the walk completes, then a failed
+// request or disagreement refuses incomplete, then implied rows over every entry so far. Uses are of
+// kind "discovery": runStepKind gives "discover", runDiscovery an executed discovery's step, slot,
+// columns, inputs, reached Set and result, runDemandSlot its demand's slot position, and the
+// sharedDiscovery accessors of ../shared.ts its visits, demands, misses and contributor links.
+// runInstanceInstruction returns its rows with its step and a null read. runStepSlot, runStepColumn
+// and runStepPosition refuse a discovery step with TypeError; runSequence and runEntry refuse the run.
+// Work: discoveryDecisions; the step, width, operand rows and executed instruction; the traversal on
+// demands.discover (seeds, visits, marks, enqueued, received, reserved, result rows, nodes and
+// contributors, retained links) and the uses on demands.sequence (discoveryUses). Outside the
+// counters: one frozen decision input per declared discover; per discovery the queue and mark set of
+// reached Refs, one Position per demand while walking, the result union's arrays and one entry number
+// per demand.
+//
 // Work of corrections, besides the counts above: correctionDecisions; the rule meter `rules` for
 // checking and binding (its own expression counts, so ordinary and rule occurrences stay apart);
 // executed rule steps on demands.correct.rules; the traversal, judgments, reads and standing on
@@ -321,9 +351,9 @@ export {
   runSlots, runSlot, runStepSlot, runStepColumn, runColumns, runEntries, runEntry,
   runDecisions, runDecision, runDeclaredInstances, runDeclared, runDeclaredChild, runDeclaredAt, runInstanceDeclared, runBinding,
   runComponent, runDerivation, runStepPosition, runRestrictions, runRestriction,
-  runShared, runStepKind, runStepSlots, runDemandSlot, runCorrection, runObserved, runCandidate,
+  runShared, runStepKind, runStepSlots, runDemandSlot, runCorrection, runDiscovery, runObserved, runCandidate,
   type ObservedResult,
-  type DemandSlotFields, type CorrectionRunFields, type CorrectFieldsView,
+  type DemandSlotFields, type CorrectionRunFields, type CorrectFieldsView, type DiscoveryRunFields,
   type SlotFields, type Union, type Assignment, type Clock, type Retained, type Restriction, type Decision,
   type DeclaredFields, type BindingFields, type ComponentFields,
   type ProgramInterface, type ImportFields, type InstructionFields, type CallFieldsView, type RunResult, type InstructionRunFields,
