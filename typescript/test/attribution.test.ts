@@ -268,14 +268,14 @@ describe("§57 verified offline", () => {
     }
     assert.equal(passed, 24);
   });
-  test("history and 0 give equal results from different questions, and the evidence for one cannot answer the other", () => {
+  test("history and 0 give equal results but require different pin lookups", () => {
     for (const s of BOTH) {
       const [history, zero, one] = TIMES.map((at) => itemsBy(ask(s, at))) as [HandItems, HandItems, HandItems];
       assert.deepEqual([history.answer, history.candidates], [zero.answer, zero.candidates]);
       assert.notEqual(history.evaluation, zero.evaluation);
       assert.equal(one.answer === zero.answer, s === "Reports", "Reports discloses no change at 1");
       assert.notEqual(one.basis, zero.basis);
-      // Even with the claim's own root for 0, evidence gathered for history leaves nothing to accept.
+      // This store lists history only. Check the lookup key here and signed substitutions in attribution-changes.
       const p = inputsBy(ask(s, 0n));
       const history0 = storeAt(null);
       const log: Call[] = [];

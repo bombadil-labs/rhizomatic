@@ -23,19 +23,21 @@ import { inspectCoverage } from "../src/coverage.ts";
 import { demandAt } from "../src/demands.ts";
 import { runInstruction, runProbe } from "../src/program.ts";
 import { encodeRequest } from "../src/request.ts";
-import { rowEvidence } from "../src/response.ts";
+import { checkResponse, rowEvidence } from "../src/response.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 import { inspectStrict, strictMisses } from "../src/strict.ts";
 import { itemsOf } from "./accord-fixture.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
-import { author, proofRow } from "./hand.ts";
+import {
+  author, bodyHex, header, O1_SPEC, OBSERVATION, observation, pointer, proofRow, response, row, tg, unhex, wrap, type BodySpec,
+} from "./hand.ts";
 import { claimOf, type Claim } from "./question-fixture.ts";
 import { answersOf, type Verified } from "./reproduce-fixture.ts";
 import { refusalItem } from "./result-fixture.ts";
 import type { Retained } from "./retain-fixture.ts";
 import { enc, graphOf, refusal } from "./restrictions-helpers.ts";
 import {
-  ask, ATTRIBUTION, attributionRun, BODY, callsBy, deliver, entriesAt, evidenceOf, EXPIRED, hex, itemsBy, K, loseSilence, OMISSION, outputHex, P_OUTS,
+  ask, ATTRIBUTION, attributionRun, BODY, C1, callsBy, deliver, entriesAt, evidenceOf, EXPIRED, hex, itemsBy, J, K, KEYS, L, loseSilence, OMISSION, outputHex, P_OUTS, PASS,
   positionsOf, REF, rowsAt, sha, verifyAttribution, visible, withhold, type Call, type Question, type Row, type Vary,
 } from "./attribution-fixture.ts";
 
@@ -282,4 +284,85 @@ test("an incoming row belongs to its exact key: a wider answer under its own rec
     // Control: the exact rows under an equally new receipt pass.
     assert.ok(attributionRun(wider(use, pass, rowsAt(pass, 0, 0n))).r.outcome.ok, why);
   }
+});
+
+// 06 §4. The first probe asks for location. Its rows and their digest agree across the two clocks.
+// Give the requested q a roster and real signed bodies. Change only the evidence behind its pins.
+describe("§57: history and zero cannot borrow each other's signed evidence", () => {
+  for (const selection of ["Reports", "Full"] as const) {
+    for (const [at, other] of [[null, 0n], [0n, null]] as const) {
+      const o = ask(selection, at);
+      const here = entriesAt(at)[0]!;
+      const there = entriesAt(other)[0]!;
+      const foreign = there.evidence;
+      const local = here.evidence;
+      // A new observation for the correct q lists a genuine receipt for the other q.
+      const receiptOnly = {
+        ...local, receipt: foreign.receipt,
+        ofK: wrap(J, OBSERVATION, observation(here.q, K, "5d", [sha(foreign.receipt)])),
+      };
+      for (const [which, evidence, follow] of [
+        ["both observations", foreign, false],
+        ["silence alone", { ...local, ofJ: foreign.ofJ }, true],
+        ["receipt alone", receiptOnly, true],
+      ] as const) {
+        test(`${selection} at ${at ?? "history"} refuses ${which} from ${other ?? "history"}`, () => {
+          assert.notEqual(here.q, there.q);
+          assert.equal(here.response, there.response);
+          const changed = { ...o, change: { use: 0, evidence } };
+          const p = attributionRun(changed);
+          refused(p, 0);
+          // Inspect both observations. Follow K's receipt only if J's observation of K names this q,
+          // even when K's observation of J's silence failed. No answer or later pin may be requested.
+          const bodies = [evidence.ofJ, evidence.ofK, ...(follow ? [evidence.receipt] : [])];
+          assert.deepEqual(p.log, [
+            { route: "S", kind: "pins", arg: here.q },
+            ...bodies.map((b) => ({ route: "S", kind: "lookup", arg: sha(b) })),
+          ]);
+          // Bind the correct invocation and carry the changed pins and proofs into the evaluation.
+          // A wrong root or a stale evaluation address would fail before the coverage check.
+          const claim = claimBy(changed);
+          assert.equal(claim.basis, itemsBy(o).basis);
+          const v = verifyAttribution(claim, changed);
+          fails(v, "coverage");
+          const refs = [evidence.ofJ, evidence.ofK, evidence.receipt].map((b) => sha(b));
+          const lookups = v.log.filter((c) => c[0] === "resolve" && refs.includes(c[1]));
+          assert.deepEqual(lookups, bodies.map((b) => ["resolve", sha(b)]));
+          assert.deepEqual(answersOf(v.log), []);
+        });
+      }
+    }
+  }
+});
+
+// Additional controls for the individual row check, before any cross-index implications (04 §4).
+// A valid signature and matching digest do not make a row eligible for the key, or its Header true.
+test("location and author check each signed response against the exact key and body", () => {
+  function check(j: 0 | 1, spec: BodySpec, value: string, token: string) {
+    const body = unhex(bodyHex(spec));
+    const pass = PASS[j]!;
+    const bytes = unhex(response(pass.keyT, pass.valueT, [row(KEYS[pass.param]![0]!, value)]));
+    const e = entriesAt(0n)[j]!;
+    const change = { use: j, evidence: evidenceOf(e.q, sha(bytes), token) };
+    const p = attributionRun({ ...REPORTS, change });
+    assert.ok(p.r.outcome.ok);
+    const d = demandAt(runProbe(p.r.outcome.run, j).demands, 0);
+    assert.equal(hex(inspectCoverage(d.coverage).digest!), sha(bytes));
+    return checkResponse(d.request, d.coverage, bytes, [body]);
+  }
+  const bad = { ok: false, reason: "incomplete" };
+  for (const scheme of ["at", "AT"]) {
+    const target = tg.ext(scheme, L, C1);
+    const spec: BodySpec = { pointers: [["observed", target, null]] };
+    const value = pointer(null, 0, sha(bodyHex(spec)), "observed", target);
+    const result = check(0, spec, value, scheme === "at" ? "60" : "61");
+    if (scheme === "at") assert.ok(result.ok);
+    else assert.deepEqual(result, bad);
+  }
+  const k = O1_SPEC;
+  const j = { ...k, author: J };
+  const ref = sha(bodyHex(k));
+  assert.ok(check(1, k, header(ref, k), "62").ok);
+  assert.deepEqual(check(1, j, header(sha(bodyHex(j)), j), "63"), bad);
+  assert.deepEqual(check(1, k, header(ref, { ...k, authored: 0n }), "64"), bad);
 });

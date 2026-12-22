@@ -208,8 +208,10 @@ export const evidenceOf = (q: string, digest: string, token = "57"): Evidence =>
   return { receipt: z, ofK: wrap(J, OBSERVATION, observation(q, K, token, [sha(z)])), ofJ: wrap(K, OBSERVATION, observation(q, J, "58", [])) };
 };
 
-/** A replaced response, committed by a new receipt under a fresh token. */
-export interface Change { readonly use: number; readonly rows: readonly Row[]; readonly token: string }
+/** Replace a response under a fresh receipt, or supply specific signed evidence for one request. */
+export type Change =
+  | { readonly use: number; readonly rows: readonly Row[]; readonly token: string }
+  | { readonly use: number; readonly evidence: Evidence };
 /** §57: O2.0 omitted from the location response at 0, and the crt response from 0 delivered at 1. */
 export const OMISSION: Change = { use: 0, rows: rowsAt(0, 0, 0n).filter((r) => r.name !== "O2"), token: "59" };
 export const EXPIRED: Change = { use: 11, rows: rowsAt(7, 0, 0n), token: "5a" };
@@ -229,7 +231,7 @@ export interface Entry {
   readonly evidence: Evidence;
 }
 const memo = new Map<string, readonly Entry[]>();
-/** The twelve questions of one pass in use order at a time, with one response possibly replaced. */
+/** The twelve questions of one pass in use order at a time, with one response or its evidence possibly replaced. */
 export function entriesAt(at: At, change: Change | null = null): readonly Entry[] {
   const k = JSON.stringify([String(at), change]);
   const prior = memo.get(k);
@@ -238,12 +240,13 @@ export function entriesAt(at: At, change: Change | null = null): readonly Entry[
   const out = PASS.flatMap((p, j) => KEYS[p.param]!.map((key, i): Entry => {
     const n = use;
     use += 1;
-    const rows = change?.use === n ? change.rows : rowsAt(j, i, at);
+    const edit = change?.use === n ? change : null;
+    const rows = edit && "rows" in edit ? edit.rows : rowsAt(j, i, at);
     const q = clean(qHex(SOURCE, REVISION, BOUNDARY, at, p.index, p.keyT, key));
     const resp = clean(response(p.keyT, p.valueT, rows.map((r) => row(key, r.value))));
     return {
       use: n, pass: j, key: i, index: p.index, keyPair: clean(ar(p.keyT, key)), q, rows, response: resp, digest: sha(resp),
-      evidence: evidenceOf(q, sha(resp), change?.use === n ? change.token : undefined),
+      evidence: edit && "evidence" in edit ? edit.evidence : evidenceOf(q, sha(resp), edit?.token),
     };
   }));
   memo.set(k, out);
