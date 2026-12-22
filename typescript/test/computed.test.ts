@@ -16,8 +16,9 @@ import { ExecutionLimit, FRACTION_BUDGET, Unimplemented, Work } from "../src/res
 import { sequenceEntries, sequenceEntry, sequenceStep, sequenceSteps } from "../src/sequence.ts";
 import { contributorsAt, inspectStrict, strictDemand, strictMisses, strictRange } from "../src/strict.ts";
 import { demandAt } from "../src/demands.ts";
-import { checkValues, encodeValue, makeValue, ProgramType, type Value, type ValueType } from "../src/value.ts";
-import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
+import { checkValues, encodeValue, makeValue, type Value, type ValueType } from "../src/value.ts";
+import { ProgramType } from "../src/internal/value/plan.ts";
+import { type SequenceLimits } from "../src/internal/sequence.ts";
 import {
   ar, bodyHex, bs, clean, file, hex, int as intHex, J, K, MA, MB, MA_SPEC, MB_SPEC, O1, O1_SPEC, E, E_SPEC, sha, tg, tx, unhex, e, ma, mb, o1,
   type BodySpec, REF_KEY_T, refKey, response, row, pointer, POINTER_T, PROOF_T as PROOF_T_, qHex, HEADER_T,
@@ -1284,22 +1285,6 @@ describe("small named faults", () => {
     Work.chargeFraction(m.work, FRACTION_BUDGET - m0.work.fractions + 1, 1);
     assert.throws(() => runProgram(two, args(), ["one", "two"], null, slotFor(), m), ExecutionLimit);
   });
-});
-
-test("a caller cannot seal invented steps or open an unfinished program comparison", async () => {
-  const sessions = await import("../src/internal/session.ts");
-  const decisions = await import("../src/internal/decisions.ts");
-  const demands = await import("../src/demands.ts");
-  const sequences = await import("../src/sequence.ts");
-  assert.equal("SequenceSession" in sessions || "Stepper" in decisions, false);
-  assert.equal("provideDemands" in sessions || "provideSequence" in sessions, false);
-  const impostor = Symbol("program execution");
-  const meter = new ProgramWork().demands;
-  assert.throws(() => sequences.sealProgramSequence(impostor, { entries: 73, steps: [] }), TypeError);
-  assert.throws(() => demands.programStepSealer(impostor), TypeError);
-  assert.throws(() => sessions.beginSequence(impostor, null, [], 0, 0, new Set(), 0, meter, null, DEFAULT_SEQUENCE_LIMITS), TypeError);
-  const trap = new Proxy([], { get() { assert.fail("read columns"); } });
-  assert.throws(() => decisions.startSequence(impostor, null, trap, 0, 0, new Set(), 0, meter, null, DEFAULT_SEQUENCE_LIMITS), TypeError);
 });
 
 test("a checked values type may need one more node for the empty key Set", () => {

@@ -2,15 +2,17 @@
 // spec/alg2/08-discovery.md §§3–6.
 
 import {
+  type CheckedRule, ExpressionWork, type ItemInspection, RULE_LIMITS, type RuleDisposition,
+  type RuleLimits, type RuleRoot, ruleSite, type SiteKind, type Value,
+} from "../../value.ts";
+import {
   calculationCorrelatePointer as calculationCorrelatePointer0,
   calculationCorrelateRow as calculationCorrelateRow0, calculationCorrelateSite,
-  calculationExistsRow as calculationExistsRow0, calculationExistsSite, calculationRuleBudget,
-  calculationRuleSite, calculationRuleTest, type CheckedRule, ExpressionWork, type ItemInspection,
-  RULE_LIMITS, type RuleDisposition, type RuleLimits, type RuleRoot, ruleSite, type SiteKind,
-  type Value,
-} from "../../value.ts";
+  calculationExistsRow as calculationExistsRow0, calculationExistsSite, calculationRuleSite,
+  calculationRuleTest,
+} from "../value/basis-rule.ts";
+import { ruleInspectionBudget } from "../value/rule-item.ts";
 import type { CheckedLink } from "../program.ts";
-import { calculationKey } from "../keys.ts";
 import {
   type BasisCalculation, copy, type CorrectionRun, type EndpointReadRun, position,
   type SourceReadRun, stateOf,
@@ -269,11 +271,11 @@ export function calculationTestItems(
   x: BasisCalculation, c: number, p: number, test: number, meter: ExpressionWork = new ExpressionWork(), limits: RuleLimits = RULE_LIMITS,
 ): ItemInspection<"rule"> {
   const cs = stateOf(x).corrections;
-  const budget = calculationRuleBudget(calculationKey, meter, limits);
+  const budget = ruleInspectionBudget(meter, limits);
   const ci = position(c, cs.length);
   const k = cs[ci]!;
   const at = position(p, k.pairs.length);
-  return calculationRuleTest(calculationKey, k.rule, k.pairs[at]!.judged, { correction: ci, pair: at, instance: k.instance, instruction: k.instruction }, budget, test);
+  return calculationRuleTest(k.rule, k.pairs[at]!.judged, { correction: ci, pair: at, instance: k.instance, instruction: k.instruction }, budget, test);
 }
 
 /**
@@ -289,12 +291,12 @@ export function calculationSiteItems(
   meter: ExpressionWork = new ExpressionWork(), limits: RuleLimits = RULE_LIMITS,
 ): ItemInspection<"rule"> | null {
   const cs = stateOf(x).corrections;
-  const budget = calculationRuleBudget(calculationKey, meter, limits);
+  const budget = ruleInspectionBudget(meter, limits);
   const ci = position(c, cs.length);
   const k = cs[ci]!;
   const at = position(p, k.pairs.length);
   return calculationRuleSite(
-    calculationKey, k.rule, k.pairs[at]!.judged, { correction: ci, pair: at, instance: k.instance, instruction: k.instruction }, budget,
+    k.rule, k.pairs[at]!.judged, { correction: ci, pair: at, instance: k.instance, instruction: k.instruction }, budget,
     test, site, root, coordinates,
   );
 }

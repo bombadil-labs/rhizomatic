@@ -33,10 +33,11 @@ import { describe, test } from "node:test";
 import { calculationInstruction } from "../src/calculation.ts";
 import { runChild, runInstanceInstruction, runInstruction, runResults } from "../src/program.ts";
 import {
-  checkOperation, checkSummary, ExpressionWork, inspectGrouping, inspectItems, inspectKey, inspectOrder, inspectPredicate,
-  inspectReducer, inspectValues, ItemInspection, makeValue, recordField, runOperation, runSummary, ValueWork, type OperationRun,
-  type ParameterDeclaration, type SummaryRun, type Value,
+  checkOperation, checkSummary, ExpressionWork, inspectGrouping, inspectItems, inspectKey, inspectOrder, inspectPredicate, inspectReducer,
+  inspectValues, ItemInspection, makeValue, runOperation, runSummary, ValueWork, type OperationRun, type ParameterDeclaration, type SummaryRun,
+  type Value,
 } from "../src/value.ts";
+import { recordField } from "../src/internal/value/row-match.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf, refusal, value } from "./restrictions-helpers.ts";
 import { retain } from "./retain-fixture.ts";

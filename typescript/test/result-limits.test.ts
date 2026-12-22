@@ -6,7 +6,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit, FRACTION_BUDGET, Work } from "../src/restricted.ts";
-import { encodeValuePair, readResultRecord, ValueWork, writeResultRecords, type Value } from "../src/value.ts";
+import { encodeValuePair, ValueWork, type Value } from "../src/value.ts";
+import { readResultRecord, writeResultRecords } from "../src/internal/value/bytes.ts";
 import { runProgramObserved, type ProgramGraph } from "../src/program.ts";
 import { compareObservations, observationFields, type Observation } from "../src/observation.ts";
 import {

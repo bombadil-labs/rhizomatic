@@ -1,6 +1,5 @@
-// Only these entry points and those in ./decisions/ convert private traversal results into trusted
-// handles. A caller cannot supply decoded state, a candidate index or a constructor. The standalone and
-// joint checks share the same lower-level rules. Symbolic experiments never return handles.
+// These entry points and those in ./decisions/ check from bytes. The standalone and joint checks
+// share the same lower-level rules. Symbolic experiments never return handles.
 // The continuing comparison and every entry point that starts one are here.
 
 import { type Acquisition, askAnswer, askPins, prepare, type Route } from "./acquire.ts";
@@ -15,12 +14,10 @@ import {
   MAX_USES, type Plan, prepareCheckedStepwise, prepareSequence, prepareStepwise, questionIndex,
   type SequenceColumns, type SequenceEntry, type SequenceLimits, type SequenceRun, type Use,
 } from "./sequence.ts";
-import { requireListedKey, requireProgramKey, requireSharedKey } from "./keys.ts";
 import { SequenceWork } from "./sequence-work.ts";
-import {
-  incomingTargetKeys, MAX_NODES, pointersKeys, RULE_LIMITS, seedRefs, startRule, startSourceRule,
-  ValueWork,
-} from "../value.ts";
+import { MAX_NODES, RULE_LIMITS, ValueWork } from "../value.ts";
+import { incomingTargetKeys, pointersKeys, seedRefs } from "./value/discovery.ts";
+import { startRule, startSourceRule } from "./value/rule-session.ts";
 import { demandsPerRef, Frontier, prepareDiscovery, prepareEndpoints } from "./discover.ts";
 import { DiscoverWork } from "./discover-work.ts";
 import { CorrectWork } from "./correct-work.ts";
@@ -109,14 +106,13 @@ export function runAcquisition(input: Acquisition, meter: DemandsWork) {
 }
 
 /**
- * The joint step for the listed coverage check of ./listed.ts alone, which holds the key
- * (docs/alg2/4-19-replay-coverage.md): its own probe snapshots, already charged to these totals.
+ * The joint step for the listed coverage check of ./listed.ts (spec/alg2/15-replay.md §4): its own
+ * probe snapshots, already charged to these totals.
  * On a pass it returns each position's decided coverage state, borrowed; otherwise no state.
  */
-export function runListedJoint(key: unknown, snaps: readonly Snap[], meter: DemandsWork, totals: Totals): {
+export function runListedJoint(snaps: readonly Snap[], meter: DemandsWork, totals: Totals): {
   readonly outcome: "passed" | Failure; readonly states: readonly CoverageState[];
 } {
-  requireListedKey(key);
   const joint = runSnaps(snaps, meter, totals, null, null);
   if (joint.outcome !== "passed") return { outcome: joint.outcome, states: [] };
   return {
@@ -688,21 +684,18 @@ export interface SharedStepper extends CorrectionStepper {
 
 /**
  * Start the stepper of one run of supplied reads and corrections (docs/alg2/3-45-shared-evidence.md)
- * over columns already read and checked, with the fixed uses already reserved. Only that runner
- * holds the key; it never lets the stepper escape.
+ * over columns already read and checked, with the fixed uses already reserved.
  */
-export function startSharedStepper(key: unknown, columns: SequenceColumns, meter: DemandsWork, label: ((ref: Uint8Array) => Uint8Array) | null,
+export function startSharedStepper(columns: SequenceColumns, meter: DemandsWork, label: ((ref: Uint8Array) => Uint8Array) | null,
   bounds: ReturnType<typeof sequenceBounds>, reserved: number): SharedStepper {
-  requireSharedKey(key);
   return Stepper.start(columns, meter, label, bounds, reserved);
 }
 
 /**
- * Snapshot the limits and the whole slot before the first program request. Only the program
- * runner may continue a comparison across steps. It discards all handles on symbolic runs.
+ * Snapshot the limits and the whole slot before the first program request. The program runner
+ * discards all handles on symbolic runs.
  */
 export function startSequence(
-  key: unknown,
   at: bigint | null,
   columns: readonly unknown[],
   count: number,
@@ -714,7 +707,6 @@ export function startSequence(
   limits: SequenceLimits,
   checked: CheckedColumns | null = null,
 ) {
-  requireProgramKey(key);
   const bounds = sequenceBounds(limits);
   const prepared = checked === null
     ? prepareStepwise(at, columns, count, widths, answering, reserved, meter, bounds)

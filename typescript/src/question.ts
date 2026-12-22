@@ -62,7 +62,7 @@
 // constant work and returns fresh records around shared sealed handles, with no scan, decoding,
 // hashing, binding or callback. A forged, proxied or wrong-kind handle or meter throws TypeError; a
 // bad position throws RangeError. The emitter, the binding snapshot and every constructor stay
-// private, also against direct imports of the internal modules.
+// private.
 //
 // Work and limits. Every earlier limit stays: the reader limits already bound the items (1,024
 // requests per evaluation), and binding and the root keep the 4.7 ceilings. One fresh aggregate

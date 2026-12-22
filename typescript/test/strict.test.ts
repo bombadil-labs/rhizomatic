@@ -24,9 +24,9 @@ import {
   strictValue, type StrictResult,
 } from "../src/strict.ts";
 import {
-  buildUnion, checkOperation, decodeValue, inspectValue, makeValue, runOperation, type Value, ValueWork, type ValueInput,
-  type ValueType,
+  checkOperation, decodeValue, inspectValue, makeValue, runOperation, type Value, ValueWork, type ValueInput, type ValueType,
 } from "../src/value.ts";
+import { buildUnion } from "../src/internal/value/strict-union.ts";
 import {
   A, A_SPEC, ALL_KEY, ALL_KEY_T, ar, author, AUTHOR_KEY_T, authorKey, B, B_SPEC, bodyHex, bs, C, C1, C2, clean, COVERAGE, ctxP,
   header, HEADER_T, hex, INCOMING_T, incomingKey, J, K, L, lab, LOCATION_KEY_T, locationKey, M, m, ma, mb, N, n, O1, O1_SPEC, o1,

@@ -2,14 +2,12 @@
 // policies of docs/alg2/4-12-calculation.md and, for a demanded correction whose rule needs the
 // pair, value parameters, matching incoming Pointers, endpoint fields and source pointers,
 // docs/alg2/4-13-incoming.md, docs/alg2/4-14-endpoints.md and docs/alg2/4-15-source-pointers.md.
-// ../calculation.ts holds the public exports and documents the entry, and ./calculation/ the code. The
-// sealed description, its constructor and the calculation key never leave src/internal/.
+// ../calculation.ts holds the public exports and documents the entry, and ./calculation/ the code.
 //
 // The calculation reads a sealed 4.11 BasisInputs, its BasisItem through the 4.9 accessors and the
 // checked bodies of its graph in place. It resolves, marks, binds and decodes nothing again,
 // reaches no route, checks no signature or evidence and hashes nothing.
 
-export { requireCalculationKey } from "./keys.ts";
 export {
   CALCULATION_LIMITS, type CalculationLimits, CalculationWork, loweredCalculation,
 } from "./calculation/work.ts";

@@ -6,8 +6,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
-import { assembleReplay, loweredRetain, retainMeter } from "../src/internal/retain.ts";
-import { coverageAuthorities } from "../src/internal/decisions.ts";
+import { loweredRetain } from "../src/internal/retain.ts";
 import { REPLAY_LIMITS } from "../src/internal/replay.ts";
 import { ROOT_LIMITS } from "../src/internal/root.ts";
 import { decodeReplayItem, replayItemBytes, ReplayWork } from "../src/replay.ts";
@@ -297,14 +296,7 @@ describe("host boundaries", () => {
     assert.deepEqual([m.lookups, m.positions], [2, 5]);
   });
 
-  test("direct helper imports confer nothing: no key, no constructor, no raised ceiling", () => {
-    const p = retain(two());
-    const untouched = new Proxy({}, { get() { throw new Error("private parts read without the key"); } });
-    const meter = new RetainWork();
-    assert.throws(() => assembleReplay(Symbol("calls"), untouched as never, REPLAY_LIMITS, meter), TypeError);
-    assert.equal(meter.assemblies, 0);
-    assert.throws(() => retainMeter(undefined, new RetainWork()), TypeError);
-    assert.throws(() => coverageAuthorities(undefined, replayRecordEntry(p.r.record!, 0).demand.coverage), TypeError);
+  test("no caller constructs a record or raises a ceiling", () => {
     assert.throws(() => new (ReplayRecord as unknown as new (t: symbol, s: unknown) => unknown)(Symbol("replay record"), {}), TypeError);
     assert.throws(() => loweredRetain({ ...REPLAY_LIMITS, octets: REPLAY_LIMITS.octets + 1 }), TypeError);
     assert.throws(() => drive(two(), { ...REPLAY_LIMITS, requests: 2048 }), TypeError);

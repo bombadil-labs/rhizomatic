@@ -6,8 +6,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit, FRACTION_BUDGET, Work } from "../src/restricted.ts";
-import * as values from "../src/value.ts";
-import { ValueWork } from "../src/value.ts";
+import * as support from "../src/internal/value/support.ts";
+import { encodeValuePair, makeValue, ValueWork } from "../src/value.ts";
 import { PortableResult, resultField, ResultWork } from "../src/result.ts";
 import {
   compareSupport, decodeSupport, isSupportReport, supportBytes, supportChange, supportDigest, supportLength, supportOutcome, SupportReport,
@@ -432,17 +432,16 @@ describe("checked changes across module boundaries", () => {
   test("only a calculation can write changes, even with a received delta in hand", () => {
     const meter = new ValueWork();
     const alleged = outcome.changes("02", "00", "02", ["80", "80", "80", ar(Krow), "80", "80"]);
-    const claim = values.readSupportChanges(unhex(alleged), 0, meter);
+    const claim = support.readSupportChanges(unhex(alleged), 0, meter);
     assert.ok(claim);
     assert.equal("write" in claim, false);
     assert.equal("write" in claim.delta, false);
-    assert.equal("writeSupportChanges" in values, false);
 
     const pair = (h: string) => {
       const r = received(h);
       return [resultField(r, "answer", 0).value, resultField(r, "candidates", 0).value] as const;
     };
-    const calc = values.computeSupportDelta(...pair(ITEM.before), ...pair(ITEM.after), meter);
+    const calc = support.computeSupportDelta(...pair(ITEM.before), ...pair(ITEM.after), meter);
     assert.ok(calc);
     const actual = outcome.changes("02", "00", "02", SETS);
     const n = unhex(actual).length;
@@ -456,13 +455,13 @@ describe("checked changes across module boundaries", () => {
   });
 
   test("a forged typed meter fails before an early return on a mismatched schema", () => {
-    const scalar = values.makeValue({ kind: "bool" }, { kind: "bool", value: false });
+    const scalar = makeValue({ kind: "bool" }, { kind: "bool", value: false });
     assert.ok(scalar.ok);
     const v = scalar.value;
-    assert.equal(values.computeSupportDelta(v, v, v, v, new ValueWork()), null);
+    assert.equal(support.computeSupportDelta(v, v, v, v, new ValueWork()), null);
     for (const fake of [Object.create(ValueWork.prototype), new Proxy(new ValueWork(), {}), new ValueWork(Object.create(Work.prototype))]) {
-      assert.throws(() => values.computeSupportDelta(v, v, v, v, fake), TypeError);
-      assert.throws(() => values.readSupportChanges(new Uint8Array(), 0, fake), TypeError);
+      assert.throws(() => support.computeSupportDelta(v, v, v, v, fake), TypeError);
+      assert.throws(() => support.readSupportChanges(new Uint8Array(), 0, fake), TypeError);
     }
   });
 
@@ -471,16 +470,16 @@ describe("checked changes across module boundaries", () => {
     const h = outcome.changes("02", "00", "06", ["80", "80", ar(row), "80", "80", "80"]);
     const pool = Buffer.from("ff" + h + "ff", "hex");
     const m = new ValueWork();
-    const read = values.readSupportChanges(pool, 1, m);
+    const read = support.readSupportChanges(pool, 1, m);
     assert.ok(read);
     assert.equal(read.end, pool.length - 1);
     pool.fill(0);
-    const set = values.supportDeltaSet(read.delta, 2);
+    const set = support.supportDeltaSet(read.delta, 2);
     const ty = ar("0d", rec(["question", "02"], ["verdict", "00"], ["witness", "06"]));
-    assert.equal(hex(values.encodeValuePair(set).bytes), ar(ty, ar(row)));
-    assert.equal(values.readSupportChanges(unhex("980a" + h.slice(2)), 0, m), null);
-    assert.throws(() => values.supportDeltaSet(new Proxy(read.delta, {}), 0), TypeError);
-    assert.throws(() => values.supportDeltaSet(read.delta, 6), RangeError);
+    assert.equal(hex(encodeValuePair(set).bytes), ar(ty, ar(row)));
+    assert.equal(support.readSupportChanges(unhex("980a" + h.slice(2)), 0, m), null);
+    assert.throws(() => support.supportDeltaSet(new Proxy(read.delta, {}), 0), TypeError);
+    assert.throws(() => support.supportDeltaSet(read.delta, 6), RangeError);
   });
 
   test("a missing pin settles availability without inspecting any result fields", () => {

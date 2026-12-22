@@ -1,6 +1,5 @@
 // Links from one collection result to the items that made it: spec/alg2/07-relations.md §§2 and 4.
 
-import { isProgramArgumentKey, requireCalculationKey } from "../keys.ts";
 import { construct, NONE, open, type P, RECORD, type Value } from "./rep.ts";
 import { ExpressionWork } from "./work.ts";
 import { freshArithmetic, freshBudget, MAX_SET_COMPONENTS } from "./budget.ts";
@@ -316,7 +315,7 @@ export function inspectionOf<K extends InspectedKind>(
 
 /**
  * One value argument of one entered call (docs/alg2/3-54-call-items.md, "One argument in its
- * caller"), for ./internal/program.ts and ./internal/calculation.ts alone: its checked expression,
+ * caller"), for ../program.ts and ../calculation.ts: its checked expression,
  * evaluated once with no current row on the caller's own bound value parameters, by name, under the
  * call argument rules: no operation allowance, fresh arithmetic and one fresh allowance of
  * MAX_SET_COMPONENTS comparison components shared by every Set constructor of this argument.
@@ -326,10 +325,9 @@ export function inspectionOf<K extends InspectedKind>(
  * or undefined for a hole.
  */
 export function prepareArgumentItems(
-  key: unknown, expression: CheckedExpression, bound: (name: string) => Value | undefined, meter: ExpressionWork,
+  expression: CheckedExpression, bound: (name: string) => Value | undefined, meter: ExpressionWork,
   call: { readonly instance: number; readonly instruction: number; readonly argument: number; readonly name: string },
 ): ItemInspection<"call"> {
-  if (!isProgramArgumentKey(key)) requireCalculationKey(key);
   const { root, decls } = openExpression(expression);
   // The checked declarations are the caller's value parameters in name order.
   const params: P[] = new Array(decls.names.length);

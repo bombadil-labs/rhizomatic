@@ -30,9 +30,10 @@ import { inspectResponse, rowEvidence } from "../src/response.ts";
 import { ExecutionLimit, FRACTION_BUDGET, Unimplemented } from "../src/restricted.ts";
 import { inspectStanding } from "../src/standing.ts";
 import {
-  inspectJudgment, inspectSource, inspectValue, judgmentPair, judgmentSite, judgmentSiteKind, judgmentSource, RULE_LIMITS,
-  sourcePointer, startEndpointRule, startSourceRule, type BoundRule, type Value,
+  inspectJudgment, inspectSource, inspectValue, judgmentPair, judgmentSite, judgmentSiteKind, judgmentSource, RULE_LIMITS, sourcePointer,
+  type BoundRule, type Value,
 } from "../src/value.ts";
+import { startEndpointRule, startSourceRule } from "../src/internal/value/rule-session.ts";
 import { bodyHex, clean, hex, J, K, pointer, POINTER_T, REF_KEY_T, refKey, response, row, sha, tg, unhex } from "./hand.ts";
 import { answersAsked, askedAny, noRetry, pinsAsked, stipulated, type Call } from "./helpers/columns.ts";
 import { delivered, OUT_W, OUT_W0, pairName, positionOf, strictAt, symbolic } from "./helpers/endpoints.ts";

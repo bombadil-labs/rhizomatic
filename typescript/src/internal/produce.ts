@@ -1,7 +1,6 @@
 // A Basis produced from one authorized success (spec/alg2/14-basis.md §§1–2) under the local
 // policy of docs/alg2/4-10-produce-basis.md. ../produce.ts holds the public exports; the driver
-// that binds and executes lives in ./calls.ts, which alone holds the key this module checks. The
-// sealed links, their constructor, the assembly and the limits a test lowers never leave here.
+// that binds and executes lives in ./calls.ts.
 //
 // The assembly takes the parts of one successful run that the Basis keeps, already selected by the
 // driver: the root pin, every selected publication, the clock, the demanded arguments, the root
@@ -14,8 +13,8 @@
 import type { DemandEntry } from "../demands.ts";
 import { requestQuestion, prefixItems, type ColumnPrefix } from "../request.ts";
 import { equal, ExecutionLimit, Writer } from "../restricted.ts";
-import { encodeValuePair, labelOrder, MAX_NODES, MAX_TYPE_LEVELS, sizeSegments, ValueWork, type RecordField, type Segment, type Value } from "../value.ts";
-import { requireCallsKey } from "./keys.ts";
+import { encodeValuePair, MAX_NODES, MAX_TYPE_LEVELS, ValueWork, type Value } from "../value.ts";
+import { labelOrder, sizeSegments, type RecordField, type Segment } from "./value/bytes.ts";
 import { BasisWork, basisRequest, decodeBasisWith, loweredBasis, type BasisItem, type BasisLimits } from "./basis.ts";
 import { coverageIssuers, responseValue } from "./decisions.ts";
 import { RootWork } from "./root.ts";
@@ -107,9 +106,8 @@ export class ProduceWork {
   }
 }
 
-/** The meter's parts, for the driver alone: its counts are private to this module and ./calls.ts. */
-export function produceMeter(key: unknown, meter: unknown): { readonly counts: Counters; readonly root: RootWork; readonly value: ValueWork; readonly basis: BasisWork } {
-  requireCallsKey(key);
+/** The meter's parts, for the driver. */
+export function produceMeter(meter: unknown): { readonly counts: Counters; readonly root: RootWork; readonly value: ValueWork; readonly basis: BasisWork } {
   const counts = countsOf(meter);
   const m = meter as ProduceWork;
   return { counts, root: rootOfMeter(m), value: valueOfMeter(m), basis: basisOfMeter(m) };
@@ -270,13 +268,12 @@ function order(xs: Prepared[], c: Counters): Prepared[] {
  * with its own fresh budget. A refusal of those bytes, or a strict commitment that differs from
  * the agreed coverage digest, is a defect of this witness and throws Error.
  */
-export function assembleBasis(key: unknown, parts: BasisParts, limits: ProduceLimits, meter: unknown): {
+export function assembleBasis(parts: BasisParts, limits: ProduceLimits, meter: unknown): {
   readonly basis: BasisItem; readonly links: BasisLinks;
-  /** The prepared entries in table order, for the Replay producer of ./retain.ts behind the same key. */
+  /** The prepared entries in table order, for the Replay producer of ./retain.ts. */
   readonly order: readonly Prepared[];
 } {
-  requireCallsKey(key);
-  const { counts: c, value: vm, basis: bm } = produceMeter(key, meter);
+  const { counts: c, value: vm, basis: bm } = produceMeter(meter);
   const n = parts.entries;
   if (n > limits.requests) throw new ExecutionLimit(`a Basis exceeds ${limits.requests} request entries`);
   let appearances = 0;

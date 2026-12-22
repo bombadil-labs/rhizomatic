@@ -5,7 +5,8 @@
 
 import { bound, readHead, sha256 } from "../assertion.ts";
 import { equal, Work, type Reader } from "../restricted.ts";
-import { readEmbeddedPair, ValueWork, type Value } from "../value.ts";
+import { ValueWork, type Value } from "../value.ts";
+import { readEmbeddedPair } from "./value/bytes.ts";
 import { compareOctets, suppliedView } from "./octets.ts";
 
 /** One item and the 32-octet digest it is expected to have, or null. */

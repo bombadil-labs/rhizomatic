@@ -18,27 +18,11 @@ import { DemandsWork } from "../src/demands.ts";
 import { runFollow } from "../src/internal/decisions.ts";
 import { Unimplemented } from "../src/restricted.ts";
 import {
-  bindRule,
-  checkExpression,
-  checkRule,
-  CheckedRule,
-  encodeValue,
-  inspectJudgment,
-  inspectRule,
-  judgeRule,
-  judgmentEntry,
-  judgmentPair,
-  judgmentRule,
-  judgmentSite,
-  MAX_EXPRESSION_OCCURRENCES,
-  RULE_LIMITS,
-  rulePair,
-  RuleWork,
-  startRule,
-  Value,
-  type ParameterDeclaration,
-  type RuleDisposition,
+  bindRule, checkExpression, checkRule, CheckedRule, encodeValue, inspectJudgment, inspectRule,
+  judgeRule, judgmentEntry, judgmentPair, judgmentRule, judgmentSite, MAX_EXPRESSION_OCCURRENCES,
+  RULE_LIMITS, rulePair, RuleWork, Value, type ParameterDeclaration, type RuleDisposition,
 } from "../src/value.ts";
+import { startRule } from "../src/internal/value/rule-session.ts";
 import { ar, bodyHex, bs, HEADER_T, int, J, K, opt, POINTER_T, rec, tg, tx } from "./hand.ts";
 import { caseOf, countedReads, lit, local, not, param, someOf } from "./helpers/expressions.ts";
 import { bindTo, invalidRule, rulePlan, SH, SS, TH, TS } from "./helpers/rules.ts";

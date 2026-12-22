@@ -3,9 +3,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  bindRule, checkOperation, checkProgramRule, checkRule, checkSummary, checkValues, ExpressionWork, makeProgramContext, ProgramType, RuleWork,
-  runOperation, runSummary, runValues, ValueWork, type Binding,
+  bindRule, checkOperation, checkRule, checkSummary, checkValues, ExpressionWork, RuleWork, runOperation, runSummary, runValues, ValueWork,
+  type Binding,
 } from "../src/value.ts";
+import { makeProgramContext, ProgramType } from "../src/internal/value/plan.ts";
+import { checkProgramRule } from "../src/internal/value/rule.ts";
 import { record, ref, set } from "./helpers/types.ts";
 import { TRUE } from "./helpers/values.ts";
 

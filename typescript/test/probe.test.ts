@@ -18,9 +18,10 @@ import {
 import { encodeRequest, type IndexName } from "../src/request.ts";
 import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
 import {
-  buildReports, readTextNames, checkExpression, checkOperation, ExpressionWork, inspectValue, makeValue, runExpression, runOperation,
-  type Value, ValueWork, type ValueInput, type ValueType,
+  checkExpression, checkOperation, ExpressionWork, inspectValue, makeValue, runExpression, runOperation, type Value, ValueWork, type ValueInput,
+  type ValueType,
 } from "../src/value.ts";
+import { buildReports, readTextNames } from "../src/internal/value/probe-report.ts";
 import {
   a, A_SPEC, ALL_KEY, ALL_KEY_T, ar, author, AUTHOR_KEY_T, authorKey, clean, COVERAGE, ctxP, header,
   HEADER_T, hex, INCOMING_T, J, K, lab, LOCATION_KEY_T, locationKey, ma, mb, n, OBSERVATION, observation,

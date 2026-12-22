@@ -13,7 +13,8 @@ import {
   calculationIncomingRow, calculationIncomingUse, calculationInstruction, calculationMember, calculationPair, calculationPairField,
   calculationUse, calculationUses, calculationVertex, CalculationWork, type BasisCalculation,
 } from "../src/calculation.ts";
-import { projectCalculationRead, projectEndpoints, EndpointWork, decodeValue, setSize, ValueWork } from "../src/value.ts";
+import { EndpointWork, decodeValue, setSize } from "../src/value.ts";
+import { projectEndpoints } from "../src/internal/value/endpoint.ts";
 import { ar, bs, header, HEADER_T, hex, J, K, PROOF_T, proofRow, REF_KEY_T, refKey, response, sha, tx, unhex } from "./hand.ts";
 import { calculated, fresh, inputsOf } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
@@ -177,13 +178,12 @@ describe("discovery §§14–16 controls in the calculation", () => {
     const r = calculateBasis(inputsOf(worldClaim(w, CHECK), graphOf(CHECK, [])), meter2);
     assert.deepEqual([r.ok, meter2.cycles, meter2.fieldUses, meter2.endpointReads, meter2.misses], [false, 1, 4, 2, 0]);
   });
-  test("the verified path keeps its signer check on direct calls; the calculation projection is keyed", () => {
+  test("the verified path keeps its signer check on direct calls", () => {
     const rowB = (contents: string, signer: string) => ar(refKey(B), proofRow(contents, B, signer));
     const union = decodeValue(unhex(response(REF_KEY_T, PROOF_T, [rowB("00", K), rowB("01", J)])));
     assert.ok(union.ok);
     // K then J within one key: the 3.33 fast path refuses an order that verified inputs cannot have.
     assert.throws(() => projectEndpoints("proof", union.value, [0, 2], new EndpointWork()), TypeError);
-    assert.throws(() => projectCalculationRead(Symbol("basis calculation"), "proof", union.value, new ValueWork(), { elements: 0, signerComparisons: 0 }), TypeError);
   });
 });
 

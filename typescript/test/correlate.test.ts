@@ -31,11 +31,12 @@ import { ExecutionLimit, Unimplemented } from "../src/restricted.ts";
 import { standingDecision } from "../src/standing.ts";
 import {
   checkExpression, checkOperation, checkRule, inspectJudgment, inspectRule, inspectSource, inspectValue, judgeRule, judgeWithSource,
-  judgmentCorrelate, judgmentCorrelatePointer, judgmentCorrelateRow, judgmentEntry, judgmentExists, judgmentPair, judgmentSite,
-  judgmentSiteKind, judgmentSource, prepareSource, ruleCorrelate, ruleExists, ruleNeeds, rulePair, ruleSite, RULE_LIMITS, RuleWork,
-  sourcePointer, startEndpointRule, startRule, startSourceRule, type BoundRule, type CheckedRule, type ParameterDeclaration,
-  type RuleJudgment, type RuleLimits, type SourcePointers, type Value,
+  judgmentCorrelate, judgmentCorrelatePointer, judgmentCorrelateRow, judgmentEntry, judgmentExists, judgmentPair, judgmentSite, judgmentSiteKind,
+  judgmentSource, prepareSource, ruleCorrelate, ruleExists, rulePair, ruleSite, RULE_LIMITS, RuleWork, sourcePointer, type BoundRule,
+  type CheckedRule, type ParameterDeclaration, type RuleJudgment, type RuleLimits, type SourcePointers, type Value,
 } from "../src/value.ts";
+import { startEndpointRule, startRule, startSourceRule } from "../src/internal/value/rule-session.ts";
+import { ruleNeeds } from "../src/internal/value/rule.ts";
 import {
   ar, bodyHex, bs, clean, header, HEADER_T, hex, J, K, pointer, POINTER_T, PROOF_T, proofRow, rec, REF_KEY_T, refKey, response, row,
   SEED_K, sha, signBy, tg, unhex, type BodySpec,

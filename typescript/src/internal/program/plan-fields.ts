@@ -2,8 +2,6 @@
 
 import type { IndexName } from "../../request.ts";
 import type { CheckedRule, MatchMode, ParameterKind, ValueType } from "../../value.ts";
-import { requireExportKey } from "../export.ts";
-import { requireInputsKey } from "../keys.ts";
 import {
   type Body, type DiscoverMode, type ExpressionSpan, type GraphState, type Link, openGraph,
   openPlan, type OperandLink, type Operation, type ProgramGraph, type ProgramPlan, type ProgramRun,
@@ -220,12 +218,10 @@ const graphState = (graph: unknown): GraphState => {
 };
 
 /**
- * The exact owned bytes of every checked body in order of first visit, the root first: borrowed,
- * never copied, for the Replay sender of ../export.ts alone, which holds the key (TypeError
- * otherwise). A forged graph throws TypeError.
+ * The exact owned bytes of every checked body in order of first visit, the root first, borrowed for
+ * the Replay sender of ../export.ts.
  */
-export function graphProgramBytes(key: unknown, graph: ProgramGraph): Iterable<Uint8Array> {
-  requireExportKey(key);
+export function graphProgramBytes(graph: ProgramGraph): Iterable<Uint8Array> {
   const { bodies } = graphState(graph);
   function* programs() {
     for (const body of bodies) yield openPlan(body.plan).bytes;
@@ -251,12 +247,7 @@ export function graphImport(graph: ProgramGraph, body: number, k: number): numbe
   return b.targets[position(k, b.targets.length, "an import")]!;
 }
 
-/**
- * The checked bodies of a resolved graph, the root first, for the Basis input check of
- * docs/alg2/4-11-basis-inputs.md only: it reads the checked declarations and import targets in
- * place and copies nothing. Any other caller throws TypeError, as does a forged graph.
- */
-export function graphBodies(graph: unknown, key: unknown): readonly Body[] {
-  requireInputsKey(key);
+/** The checked bodies of a resolved graph, the root first, read in place by ../inputs.ts. */
+export function graphBodies(graph: unknown): readonly Body[] {
   return graphState(graph).bodies;
 }

@@ -12,7 +12,7 @@ const STANDING = at("../src/standing.ts");
 /** [importer, imported, forwarding module] */
 const EDGES = [
   [at("../src/internal/decisions.ts"), IDENTITY, at("./symbolic-encounters.ts")],
-  [at("../src/correct.ts"), STANDING, at("./symbolic-standing.ts")],
+  [at("../src/internal/correct.ts"), STANDING, at("./symbolic-standing.ts")],
 ] as const;
 
 const redirected: string[] = [];

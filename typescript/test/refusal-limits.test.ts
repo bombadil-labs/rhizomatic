@@ -13,8 +13,6 @@ import {
   decodeResult, encodeObservation, encodeSelectionRefusal, resultBytes, resultDigest, resultLength, resultRefusal, ResultWork, type PortableResult,
 } from "../src/result.ts";
 import * as publicationInternals from "../src/internal/publication.ts";
-import * as resultInternals from "../src/internal/result.ts";
-import * as publicationPublic from "../src/publication.ts";
 import { encodeObservationWith, encodeSelectionRefusalWith, loweredResult, RESULT_LIMITS } from "../src/internal/result.ts";
 import { ValueWork } from "../src/value.ts";
 import { INSPECT, x } from "./calls-fixture.ts";
@@ -166,11 +164,7 @@ describe("ownership: only the selection's own refusal", () => {
     assert.throws(() => encodeSelectionRefusalWith(f, real, { ...RESULT_LIMITS, steps: 1_025 }), TypeError, "no raised ceiling");
     assert.deepEqual(work(real), NONE);
   });
-  test("the internal modules export the membership test and no way to register, and a second instance issues nothing here", async () => {
-    const added = Object.keys(publicationInternals).filter((k) => /refus|issue|regist/i.test(k));
-    assert.deepEqual(added, ["isSelectionRefusal"]);
-    assert.deepEqual(Object.keys(publicationPublic).filter((k) => /refus|issue|regist/i.test(k)), []);
-    assert.deepEqual(Object.keys(resultInternals).filter((k) => /refus/i.test(k)).sort(), ["encodeSelectionRefusalWith", "readRefusal", "resultRefusal"]);
+  test("no entry accepts a caller's refusal, and a second instance issues nothing here", async () => {
     // No exported function of the module accepts a caller's refusal on request.
     const copy = Object.freeze({ ...run(5) });
     for (const f of Object.values(publicationInternals)) {

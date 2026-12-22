@@ -5,7 +5,8 @@ import {
   bindKeys, buildQuestion, type KeyBinding, MAX_REQUEST_OCTETS, questionOctets, type Request,
 } from "../../request.ts";
 import { ExecutionLimit } from "../../restricted.ts";
-import { citingRefs, incomingRefKeys, seedRefs, type Value } from "../../value.ts";
+import { type Value } from "../../value.ts";
+import { citingRefs, incomingRefKeys, seedRefs } from "../value/discovery.ts";
 import { Frontier, type prepareDiscovery, sortPositions } from "../discover.ts";
 import { DiscoverWork } from "../discover-work.ts";
 import type { Entry } from "../coverage.ts";

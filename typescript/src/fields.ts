@@ -32,9 +32,8 @@
 
 import type { IndexName } from "./request.ts";
 import { inspectStrict, isStrictRead, type StrictRead, strictRange, strictValue } from "./strict.ts";
-import {
-  type CheckedRule, endpointPair, EndpointWork, projectEndpoints, ruleEndpointMask, setSize, type Value,
-} from "./value.ts";
+import { type CheckedRule, EndpointWork, setSize, type Value } from "./value.ts";
+import { endpointPair, projectEndpoints, ruleEndpointMask } from "./internal/value/endpoint.ts";
 import { namedPosition } from "./internal/host.ts";
 
 export { EndpointWork } from "./value.ts";

@@ -26,11 +26,12 @@ import { rowEvidence } from "../src/response.ts";
 import { ExecutionLimit, Unimplemented } from "../src/restricted.ts";
 import { standingDecision } from "../src/standing.ts";
 import {
-  bindRule, checkExpression, checkOperation, checkRule, inspectJudgment, inspectRule, inspectValue, judgeRule, judgeWithSource,
-  judgmentEntry, judgmentExists, judgmentExistsRow, judgmentPair, judgmentSite, judgmentSiteKind, ruleExists, ruleNeeds, rulePair,
-  ruleSite, RULE_LIMITS, RuleWork, startEndpointRule, startRule, startSourceRule, type BoundRule, type CheckedRule,
-  type ParameterDeclaration, type RuleJudgment, type RuleLimits, type Value, type ValueType,
+  bindRule, checkExpression, checkOperation, checkRule, inspectJudgment, inspectRule, inspectValue, judgeRule, judgeWithSource, judgmentEntry,
+  judgmentExists, judgmentExistsRow, judgmentPair, judgmentSite, judgmentSiteKind, ruleExists, rulePair, ruleSite, RULE_LIMITS, RuleWork,
+  type BoundRule, type CheckedRule, type ParameterDeclaration, type RuleJudgment, type RuleLimits, type Value, type ValueType,
 } from "../src/value.ts";
+import { startEndpointRule, startRule, startSourceRule } from "../src/internal/value/rule-session.ts";
+import { ruleNeeds } from "../src/internal/value/rule.ts";
 import {
   ar, bodyHex, bs, clean, hex, J, K, pointer, POINTER_T, PROOF_T, proofRow, qHex, rec, REF_KEY_T, refKey, response, row, SEED_K, sha,
   signBy, tg, tx, unhex,

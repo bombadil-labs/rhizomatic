@@ -15,11 +15,12 @@ import { ExecutionLimit } from "../src/restricted.ts";
 import { makeValue, type Value } from "../src/value.ts";
 import { isBasisLinks, linkCount, linkEntry, linkPosition, ProduceWork, runBasis } from "../src/produce.ts";
 import { runBasisFor, runCallsFor, CALL_LIMITS, CallWork, loweredCalls } from "../src/internal/calls.ts";
-import { assembleBasis, BasisLinks, produceMeter } from "../src/internal/produce.ts";
-import { produceRootWith, PROGRAM_LIMITS } from "../src/internal/program.ts";
+import { BasisLinks } from "../src/internal/produce.ts";
+import { PROGRAM_LIMITS } from "../src/internal/program.ts";
 import { ROOT_LIMITS, loweredRoot } from "../src/internal/root.ts";
 import { BASIS_LIMITS, loweredBasis } from "../src/internal/basis.ts";
-import { sizeSegments, ValueWork } from "../src/value.ts";
+import { ValueWork } from "../src/value.ts";
+import { sizeSegments } from "../src/internal/value/bytes.ts";
 import { ar, clean, hex, sha, tx, unhex } from "./hand.ts";
 import { decl, I_, opd, program, X } from "./policy-fixture.ts";
 import { pairValue, selectionOf } from "./root-fixture.ts";
@@ -335,13 +336,9 @@ describe("host boundaries", () => {
     assert.throws(() => sizeSegments([raw], { octets: 6, levels: 128, pairNodes: 65_536, aggregates: [0, 0] },
       new ValueWork(), { pair() {}, measured() {} }), ExecutionLimit);
   });
-  test("direct helper imports confer nothing: no key, no hook, no raised ceiling, no forged links", () => {
+  test("direct helper calls raise no ceiling", () => {
     const o = pairCase(1, 1);
     const p = produce(o);
-    assert.throws(() => assembleBasis(Symbol("calls"), {} as never, BASIS_LIMITS, new ProduceWork()), TypeError);
-    assert.throws(() => produceMeter(Symbol("calls"), new ProduceWork()), TypeError);
-    assert.throws(() => produceRootWith(selectionGraph(o.selection()), [], [], [], "basis", null, [], [], [], () => true,
-      { batch: false, publications: [], emit: () => null }, undefined as never, PROGRAM_LIMITS, Symbol("calls")), TypeError);
     assert.throws(() => sizeSegments([], { octets: 16_777_217, levels: 128, pairNodes: 65_536, aggregates: [0, 0] }, new ValueWork(),
       { pair: () => {}, measured: () => {} }), TypeError);
     assert.throws(() => sizeSegments([], { octets: 1, levels: 129, pairNodes: 65_536, aggregates: [0, 0] }, new ValueWork(),

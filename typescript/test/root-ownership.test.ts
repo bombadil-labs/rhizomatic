@@ -6,7 +6,8 @@ import { bindRootWith, graphProgram, programPin, PROGRAM_LIMITS } from "../src/i
 import { ProgramWork } from "../src/internal/program-work.ts";
 import { selectionChoices } from "../src/internal/publication.ts";
 import { makePrefix, prefixItems, PrefixBudget, RequestWork } from "../src/request.ts";
-import { sizeArgumentPairs, ValueWork } from "../src/value.ts";
+import { ValueWork } from "../src/value.ts";
+import { sizeArgumentPairs } from "../src/internal/value/bytes.ts";
 import { R_ARG } from "./invocation-fixture.ts";
 import { choiceOf, col, FILTER, FILTER_PIN, hex, K_FILTER, K_FILTER_REF, pairValue, selectionOf } from "./root-fixture.ts";
 

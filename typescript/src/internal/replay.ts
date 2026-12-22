@@ -11,7 +11,6 @@
 import { isIndexName, keyResponseType, type IndexName } from "../request.ts";
 import { ExecutionLimit, memberWork, Reader, Work } from "../restricted.ts";
 import { ValueWork, type Value } from "../value.ts";
-import { requireExportKey } from "./export.ts";
 import {
   checkedDigest, compareSpans, fault, itemInput, openDomain, readPair, readShape, readText, refusals, settleItem, snapshotItem, type Span,
 } from "./items.ts";
@@ -227,12 +226,8 @@ export function replayItemKind(x: ReplayItem): ReplayKind { return stateOf(x).ki
 /** A fresh copy of the exact item. */
 export function replayItemBytes(x: ReplayItem): Uint8Array { return copy(stateOf(x).bytes); }
 export function replayItemLength(x: ReplayItem): number { return stateOf(x).bytes.length; }
-/**
- * The exact owned item and its retained digest, borrowed, never copied, for the Replay sender of
- * ./export.ts alone, which holds the key (TypeError otherwise). A forged item throws TypeError.
- */
-export function replayItemBorrowed(key: unknown, x: unknown): { readonly bytes: Uint8Array; readonly digest: Uint8Array } {
-  requireExportKey(key);
+/** The exact owned item and its retained digest, borrowed for the Replay sender of ./export.ts. */
+export function replayItemBorrowed(x: unknown): { readonly bytes: Uint8Array; readonly digest: Uint8Array } {
   const s = stateOf(x);
   return { bytes: s.bytes, digest: s.digest };
 }

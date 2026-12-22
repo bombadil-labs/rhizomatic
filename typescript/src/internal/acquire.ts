@@ -12,7 +12,6 @@ import { snapshotRoster, type Lookup, type RosterEntry } from "./coverage.ts";
 import { DemandsWork, type Snap } from "./demands.ts";
 import { ResponseWork, snapshotResponse, type Supplied } from "./response.ts";
 import { LIMITS, type Totals } from "./totals.ts";
-import { requireCallsKey } from "./keys.ts";
 import { arrayLength } from "./host.ts";
 
 /** The local ceilings of one acquisition, inclusive. A private execution policy, not a wire rule. */
@@ -62,8 +61,7 @@ export interface Route {
  * host column, so a caller's proxy observes nothing new.
  */
 const gates = new WeakMap<object, (q: Request) => void>();
-export function registerGate(key: unknown, object: object, gate: (q: Request) => void): void {
-  requireCallsKey(key);
+export function registerGate(object: object, gate: (q: Request) => void): void {
   gates.set(object, gate);
 }
 

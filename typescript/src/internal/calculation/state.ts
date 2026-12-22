@@ -3,9 +3,13 @@
 
 import type { partitionMisses, PartsState } from "../discover.ts";
 import type {
-  Binding, BuiltPointers, BuiltUnion, CalculationPair, CalculationProjection, CalculationSource,
-  CheckedRule, OperationRun, SummaryRun, Value, ValuesRun,
+  Binding, CheckedRule, OperationRun, SummaryRun, Value, ValuesRun,
 } from "../../value.ts";
+import type { CalculationProjection } from "../value/basis-rule.ts";
+import type { BuiltPointers } from "../value/discovery.ts";
+import type { CalculationPair } from "../value/judgment.ts";
+import type { CalculationSource } from "../value/source.ts";
+import type { BuiltUnion } from "../value/strict-union.ts";
 import type { IndexName } from "../../request.ts";
 import type { BasisInputs } from "../inputs.ts";
 import type { CheckedLink } from "../program.ts";

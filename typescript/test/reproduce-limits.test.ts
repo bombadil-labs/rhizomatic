@@ -22,9 +22,8 @@ import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot } from "..
 import { rootBindingBytes } from "../src/root.ts";
 import { VerifyWork, verifyReplay } from "../src/reproduce.ts";
 import { verifyReplayFor } from "../src/internal/calls.ts";
-import { listedEvidence, LISTED_LIMITS } from "../src/internal/listed.ts";
-import { prepareSupply, verifyMeter } from "../src/internal/reproduce.ts";
-import { PROGRAM_LIMITS, produceRootWith } from "../src/internal/program.ts";
+import { LISTED_LIMITS } from "../src/internal/listed.ts";
+import { PROGRAM_LIMITS } from "../src/internal/program.ts";
 import { ROOT_LIMITS } from "../src/internal/root.ts";
 import { BASIS_LIMITS } from "../src/internal/basis.ts";
 import { REPLAY_LIMITS } from "../src/internal/replay.ts";
@@ -279,15 +278,6 @@ describe("host boundaries", () => {
     // The public entry with a forged meter.
     assert.throws(() => verifyReplay(items.expected, items.replay, items.evaluation, items.basis, items.invocation, r.selection(), [], [], [], "replay",
       false, null, [], [], [], () => true, undefined as never, f as never, f as never, f as never, Object.create(VerifyWork.prototype)), TypeError);
-  });
-
-  test("direct imports: no private transition without the key", () => {
-    const key = Symbol("calls");
-    assert.throws(() => verifyMeter(key, new VerifyWork()), TypeError);
-    assert.throws(() => listedEvidence(key, {}), TypeError);
-    assert.throws(() => prepareSupply(key, {} as never, {} as never, {}, 0, () => null, {}), TypeError);
-    assert.throws(() => produceRootWith({} as never, [], [], [], "answer", null, [], [], [], () => true, {} as never, {} as never, PROGRAM_LIMITS, key,
-      false, DEFAULT_SEQUENCE_LIMITS, { objects: [] }), TypeError);
   });
 
   test("each changed module loads first in a fresh process and the entry still runs", () => {

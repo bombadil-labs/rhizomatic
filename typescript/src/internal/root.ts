@@ -1,6 +1,6 @@
 // The authorized root of one bound question (spec/alg2/13-invocations.md §§1–2 and 4, 09 §4)
 // under the local policy of docs/alg2/4-7-root.md. ../root.ts holds the public exports. The
-// sealed binding, its constructor and the limits a test lowers never leave this module.
+// sealed binding and its constructor never leave this module.
 //
 // A RootBinding is what one successful binding walk established: the caller's own selection, the
 // canonical root item of 13 §1 reconstructed from that walk's snapshot, and its SHA-256. It grants
@@ -9,13 +9,12 @@
 import { sha256 } from "../assertion.ts";
 import { prefixItems } from "../request.ts";
 import { ExecutionLimit } from "../restricted.ts";
-import { MAX_NODES, MAX_TYPE_LEVELS, sizeArgumentPairs, ValueWork, type SizedArguments } from "../value.ts";
+import { MAX_NODES, MAX_TYPE_LEVELS, ValueWork } from "../value.ts";
+import { sizeArgumentPairs, type SizedArguments } from "./value/bytes.ts";
 import { INVOCATION_LIMITS, compareRootBytes } from "./invocation.ts";
 import {
   bindRootWith, lowered, PROGRAM_LIMITS, type BoundRoot, type ProgramGraph, type ProgramLimits, type RootHook, type RootLevel, type Site,
 } from "./program.ts";
-import { requireCallsKey } from "./keys.ts";
-import { requireExportKey } from "./export.ts";
 import { ProgramWork } from "./program-work.ts";
 import { selectionChoices, type Selection } from "./publication.ts";
 import { envelope, headSize, integerSize, ItemWriter, stringSize } from "./wire.ts";
@@ -172,13 +171,8 @@ function bindingOf(x: unknown): BindingState {
   return s;
 }
 
-/**
- * The exact owned root item and the selection of a genuine binding: borrowed, never copied, for the
- * Replay sender of ./export.ts alone, which holds the key (TypeError otherwise). A forged binding
- * throws TypeError.
- */
-export function rootBorrowed(key: unknown, b: unknown): { readonly bytes: Uint8Array; readonly selection: Selection } {
-  requireExportKey(key);
+/** The exact owned root item and the selection, borrowed for the Replay sender of ./export.ts. */
+export function rootBorrowed(b: unknown): { readonly bytes: Uint8Array; readonly selection: Selection } {
   const s = bindingOf(b);
   return { bytes: s.bytes, selection: s.selection };
 }
@@ -212,7 +206,7 @@ export function bindRootFor(
   table: unknown, assignments: unknown, restrictions: unknown, decide: unknown, meter: unknown,
   requested: RootLimits, programLimits: ProgramLimits = PROGRAM_LIMITS,
 ): BindRootResult {
-  const begun = startRoot(selection, batch, meter, requested);
+  const begun = beginRoot(selection, batch, meter, requested);
   const r = bindRootWith(begun.graph, args, answers, candidates, level, clock, table, assignments, restrictions, decide, begun.hook,
     begun.program, programLimits === PROGRAM_LIMITS ? programLimits : lowered(programLimits));
   if (!r.ok) {
@@ -220,12 +214,6 @@ export function bindRootFor(
     return r;
   }
   return Object.freeze({ ok: true, binding: r.bound as RootBinding });
-}
-
-/** The emitter seals its input as a binding. Keep it private to the two trusted entry points. */
-export function beginRoot(selection: unknown, batch: unknown, meter: unknown, requested: RootLimits, key: unknown): BegunRoot {
-  requireCallsKey(key);
-  return startRoot(selection, batch, meter, requested);
 }
 
 /** The start one authorized binding shares between the 4.7 and 4.8 entries. */
@@ -248,7 +236,7 @@ export interface BegunRoot {
  * publication, and whose emitter builds the root from the binding walk's snapshot
  * (docs/alg2/4-7-root.md). Nothing is read from the selection beyond its sealed choices.
  */
-function startRoot(selection: unknown, batch: unknown, meter: unknown, requested: RootLimits): BegunRoot {
+export function beginRoot(selection: unknown, batch: unknown, meter: unknown, requested: RootLimits): BegunRoot {
   const c = countsOf(meter);
   const limits = loweredRoot(requested);
   const chosen = selectionChoices(selection);

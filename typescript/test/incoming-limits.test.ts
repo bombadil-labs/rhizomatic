@@ -20,7 +20,6 @@ import { calculateBasis, calculationCorrection, calculationPair, CalculationWork
 import { ExecutionLimit } from "../src/restricted.ts";
 import { calculateLowered, calculated, inputsOf } from "./calculation-fixture.ts";
 import { graphOf, lazyValue } from "./restrictions-helpers.ts";
-import { calculationEvaluator, ExpressionWork } from "../src/value.ts";
 import { RX, ruleOf } from "./handoff-fixture.ts";
 import { A, AA, B, BOTH, bothClaim, gridCase, incomingEntry, REVIEW, reviewClaim, reviewModel, reviewProgram, tableOrder, Z, type Ptr, type ReviewCase } from "./incoming-fixture.ts";
 
@@ -227,10 +226,7 @@ describe("orders of failure, reuse and growth", () => {
   });
 });
 
-describe("direct imports and first loads", () => {
-  test("the rule factory is reached only through the keyed evaluator", () => {
-    assert.throws(() => calculationEvaluator(Symbol("basis calculation"), new ExpressionWork(), 1, 1), TypeError);
-  });
+describe("first loads", () => {
   test("the standing and rule modules load first in a fresh process and the calculation still runs", () => {
     for (const first of ["internal/standing", "standing", "internal/standing-work", "value", "internal/calculation", "calculation"]) {
       const probe = spawnSync(process.execPath, ["--input-type=module", "-e", `

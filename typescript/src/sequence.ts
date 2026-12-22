@@ -29,16 +29,19 @@
 // 3.20 joint ceilings across the call. A semantic refusal returns only its reason and step.
 // Exceptions from getters and callbacks propagate unchanged; a host stop has no semantic result.
 
-import { compareSequence, type Demands, DemandsWork } from "./demands.ts";
+import { type Demands, DemandsWork } from "./demands.ts";
 import type { Column } from "./internal/acquire.ts";
-import { requireProgramKey } from "./internal/keys.ts";
-import type { SequenceStep } from "./internal/sequence.ts";
+import { compareSequence } from "./internal/comparison.ts";
+import {
+  openSequence, sealSequence, type Sequence, type SequenceState, type SequenceStep,
+} from "./internal/sequence.ts";
 import type { IndexName } from "./request.ts";
 import type { Value } from "./value.ts";
 
 export { SequenceWork } from "./internal/sequence-work.ts";
 export {
-  MAX_SEQUENCE_COLUMNS, MAX_SLOT_ENTRIES, MAX_STEPS, MAX_USE_OCTETS, MAX_USES, type SequenceStep,
+  MAX_SEQUENCE_COLUMNS, MAX_SLOT_ENTRIES, MAX_STEPS, MAX_USE_OCTETS, MAX_USES, Sequence,
+  type SequenceStep,
 } from "./internal/sequence.ts";
 
 /** One step of a passed sequence. Handles are immutable; names is a fresh copy. */
@@ -56,50 +59,9 @@ export type SequenceResult =
   | { readonly ok: true; readonly sequence: Sequence }
   | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete"; readonly step: number };
 
-interface State {
-  readonly entries: number;
-  readonly steps: readonly {
-    readonly mode: "probe" | "strict";
-    readonly index: IndexName;
-    readonly keys: Value;
-    readonly names: readonly string[];
-    readonly demands: Demands;
-    readonly entries: readonly number[];
-  }[];
-}
-
-const sealed = Symbol("acquired sequence");
-let construct: (state: State) => Sequence;
-let open: (sequence: unknown) => State;
-
-/** A passed sequence: each step's checked demands and the shared entry at each use. */
-export class Sequence {
-  readonly #state: State;
-  private constructor(token: typeof sealed, state: State) {
-    if (token !== sealed) throw new TypeError("only acquireSequence produces a Sequence");
-    this.#state = state;
-    Object.freeze(this);
-  }
-  static {
-    construct = (state) => new Sequence(sealed, state);
-    open = (sequence) => {
-      if (typeof sequence !== "object" || sequence === null || !(#state in sequence)) {
-        throw new TypeError("expected a Sequence from acquireSequence");
-      }
-      return (sequence as Sequence).#state;
-    };
-  }
-}
-
-/** A program reaches this point only after every demanded instruction has passed. */
-export function sealProgramSequence(key: unknown, state: State): Sequence {
-  requireProgramKey(key);
-  return construct(state);
-}
-
 export function isSequence(x: unknown): x is Sequence {
   try {
-    open(x);
+    openSequence(x);
     return true;
   } catch {
     return false;
@@ -118,20 +80,20 @@ export function acquireSequence(
 ): SequenceResult {
   const run = compareSequence(at, columns, steps, meter);
   if (!run.ok) return run;
-  return { ok: true, sequence: construct(Object.freeze({ entries: run.entries, steps: run.steps })) };
+  return { ok: true, sequence: sealSequence(Object.freeze({ entries: run.entries, steps: run.steps })) };
 }
 
 /** The number of steps, empty steps included. */
 export function sequenceSteps(sequence: Sequence): number {
-  return open(sequence).steps.length;
+  return openSequence(sequence).steps.length;
 }
 
 /** The number of distinct (column, q) entries. */
 export function sequenceEntries(sequence: Sequence): number {
-  return open(sequence).entries;
+  return openSequence(sequence).entries;
 }
 
-function stepOf(state: State, step: number) {
+function stepOf(state: SequenceState, step: number) {
   if (typeof step !== "number" || !Number.isInteger(step) || step < 0 || step >= state.steps.length) {
     throw new RangeError("a step must be an integer within the sequence");
   }
@@ -140,7 +102,7 @@ function stepOf(state: State, step: number) {
 
 /** The fields of one zero-based step by direct access. A bad step throws RangeError. */
 export function sequenceStep(sequence: Sequence, step: number): StepFields {
-  const s = stepOf(open(sequence), step);
+  const s = stepOf(openSequence(sequence), step);
   return { mode: s.mode, index: s.index, keys: s.keys, names: s.names.slice(), demands: s.demands };
 }
 
@@ -149,7 +111,7 @@ export function sequenceStep(sequence: Sequence, step: number): StepFields {
  * A step or demand outside the sequence throws RangeError.
  */
 export function sequenceEntry(sequence: Sequence, step: number, demand: number): number {
-  const s = stepOf(open(sequence), step);
+  const s = stepOf(openSequence(sequence), step);
   if (typeof demand !== "number" || !Number.isInteger(demand) || demand < 0 || demand >= s.entries.length) {
     throw new RangeError("a demand must be an integer within the step");
   }

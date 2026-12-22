@@ -13,9 +13,7 @@ import {
   authenticationBody, authenticationOccurrence, authenticationOccurrences, bodyAuthentication, bodyOccurrence, checkListedCoverage, isListedCoverage,
   ListedCoverage, listedBody, listedEntry, listedIssuer, listedOccurrence, listedQuestion, ListedWork, LISTED_LIMITS as LISTED,
 } from "../src/listed.ts";
-import { checkListedFor, requireListedKey } from "../src/internal/listed.ts";
-import { runListedJoint } from "../src/internal/decisions.ts";
-import { DemandsWork } from "../src/demands.ts";
+import { checkListedFor } from "../src/internal/listed.ts";
 import { LIMITS } from "../src/internal/totals.ts";
 import { isRequest } from "../src/request.ts";
 import { A as A_BODY } from "./hand.ts";
@@ -233,14 +231,6 @@ describe("sealed handles, positions, copies and direct imports", () => {
     assert.notEqual(hex(listedEntry(desc, 0).digest!), "00".repeat(32));
     assert.deepEqual([hex(listedIssuer(desc, 0, 0).issuer), hex(listedIssuer(desc, 0, 0).observer)], [K, J]);
     assert.deepEqual([m.inspections, m.positions], [3, 3]);
-  });
-
-  test("direct imports: the key, the keyed joint step and the private constructor stay closed", () => {
-    assert.throws(() => requireListedKey(Symbol("listed coverage")), TypeError);
-    const dm = new DemandsWork();
-    for (const key of [Symbol("listed coverage"), undefined]) {
-      assert.throws(() => runListedJoint(key, [], dm, DemandsWork.totals(dm, LIMITS)), TypeError);
-    }
   });
 
   test("every changed module loads first in a fresh process", () => {

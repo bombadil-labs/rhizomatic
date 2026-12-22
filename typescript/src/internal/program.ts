@@ -2,8 +2,7 @@
 // §§1–4 and 6) under the local policies of docs/alg2/3-39-policy.md, 3-40-computed-reads.md,
 // 3-41-calls.md, 3-42-slots.md, 3-43-restrictions.md, 3-44-threshold.md, 3-46-handoff.md and
 // 4-1-observed-outputs.md, with the root binding of 4-7-root.md, the recorded entries of 4-8-calls.md, the
-// Basis inputs of 4-10-produce-basis.md and the private evidence supply of 4-20-verify-replay.md; graphBodies
-// opens the checked bodies for 4-11-basis-inputs.md only.
+// Basis inputs of 4-10-produce-basis.md and the private evidence supply of 4-20-verify-replay.md.
 // ../program.ts holds the public entry points. Execution and its entry points are here; the check, the
 // resolution, the sealed state and its inspection are in ./program/. No inspection function there
 // exposes a plan's mutable bytes or indexes. Only tests lower the limits or run a symbolic
@@ -13,21 +12,20 @@ import { comparePrefixes, prefixOctets, RequestWork } from "../request.ts";
 import { compareBytes, ExecutionLimit, Unimplemented } from "../restricted.ts";
 import { MAX_SEQUENCE_COLUMNS } from "../sequence.ts";
 import { assembleStrict, type StrictRead, strictValue } from "../strict.ts";
-import {
-  bindProgramRule, isValue, programEvaluator, RULE_LIMITS, setSize, type Value,
-} from "../value.ts";
+import { isValue, RULE_LIMITS, setSize, type Value } from "../value.ts";
+import { programEvaluator } from "./value/evaluator.ts";
+import { bindProgramRule } from "./value/rule.ts";
 import { correctionStanding } from "../correct.ts";
-import { sealProgramShared, sharedDemands, sharedEntries } from "../shared.ts";
+import { sharedDemands, sharedEntries } from "../shared.ts";
 import { demandAt } from "../demands.ts";
 import { inspectStanding } from "../standing.ts";
 import type { Column } from "./acquire.ts";
 import { DemandsWork } from "./demands.ts";
 import { ResponseWork } from "./response.ts";
-import { programKey, requireCallsKey } from "./keys.ts";
 import { ProgramWork } from "./program-work.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "./sequence.ts";
 import { beginSequence } from "./session.ts";
-import { beginProgramShared } from "./shared.ts";
+import { beginProgramShared, sealSharedRun } from "./shared.ts";
 import { reportsValue } from "../probe.ts";
 import { demandsPerRef } from "./discover.ts";
 import {
@@ -50,7 +48,6 @@ import {
   type BasisCapture, type BasisInputs, runBasisInputs, type VerifySupply,
 } from "./program/basis-inputs.ts";
 
-export { isProgramArgumentKey, requireProgramKey } from "./keys.ts";
 export { lowered, PROGRAM_LIMITS, type ProgramLimits } from "./program/limits.ts";
 export {
   type Body as CheckedBody, boundByName, type CheckProgramResult, type DiscoverMode,
@@ -201,7 +198,7 @@ export function runObservedWith(
 
 /** Seal the 4.1 outcome of an observed execution: the run and its observation, or a refusal alone. */
 function observedOutcome(r: RunProgramResult | { readonly ok: true; readonly run: null; readonly bound?: unknown }, meter: unknown): ObservedResult {
-  if (!r.ok) return Object.freeze({ ok: false, reason: r.reason, site: r.site, observation: sealRefusal(programKey, r.reason, r.site) });
+  if (!r.ok) return Object.freeze({ ok: false, reason: r.reason, site: r.site, observation: sealRefusal(r.reason, r.site) });
   if (r.run === null) throw new Error("a run without a label returns its run");
   const local = openRun(r.run);
   const o = local.observed!;
@@ -211,7 +208,7 @@ function observedOutcome(r: RunProgramResult | { readonly ok: true; readonly run
     ? o.candidates.map((c, i) => ({ label: top.state.outputs[c]!.name, value: o.values[i]! }))
     : null;
   ProgramWork.exposedFields(meter as ProgramWork, answer.length + (designated?.length ?? 0));
-  return Object.freeze({ ok: true, run: r.run, observation: sealSuccess(programKey, answer, designated) });
+  return Object.freeze({ ok: true, run: r.run, observation: sealSuccess(answer, designated) });
 }
 
 /**
@@ -266,9 +263,7 @@ export function runRootWith(
   hook: RootHook & { readonly calls: CallHook },
   meter: ProgramWork,
   limits: ProgramLimits,
-  key: unknown,
 ): ObservedResult {
-  requireCallsKey(key);
   if (openGraph(graph) === null) throw new TypeError("expected a resolved graph");
   const r = execute(graph, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: { candidates, level }, root: hook },
     meter, limits, DEFAULT_SEQUENCE_LIMITS, null, RULE_LIMITS, hook.calls);
@@ -296,14 +291,12 @@ export function produceRootWith(
   hook: RootHook,
   meter: ProgramWork,
   limits: ProgramLimits,
-  key: unknown,
   // docs/alg2/4-17-retain-replay.md: the same path, with the level fixed at "replay".
   replay = false,
   // docs/alg2/4-20-verify-replay.md: any original level, private sequence lowerings and the evidence supply.
   sequenceLimits: SequenceLimits = DEFAULT_SEQUENCE_LIMITS,
   verify: VerifySupply | null = null,
 ): { outcome: ObservedResult; inputs: BasisInputs | null } {
-  requireCallsKey(key);
   if (openGraph(graph) === null) throw new TypeError("expected a resolved graph");
   if (verify !== null && replay === true) throw new Error("a verification keeps the original level");
   const capture: BasisCapture = { relations: null, demands: [], replay: replay === true, verify };
@@ -983,11 +976,11 @@ function execute(
   // stepper, preflight and counts.
   const ordinary = corrections === 0 && discoveries === 0 && probes === 0;
   const session = ordinary
-    ? beginSequence(programKey, at0, tableColumns, demandedReads, widths, answering, known, dm, label, sequenceLimits, checkedColumns)
+    ? beginSequence(at0, tableColumns, demandedReads, widths, answering, known, dm, label, sequenceLimits, checkedColumns)
     : null;
   const mixed = ordinary
     ? null
-    : beginProgramShared(programKey, at0, tableColumns, demandedReads, widths, answering, known, dm, label, sequenceLimits, checkedColumns,
+    : beginProgramShared(at0, tableColumns, demandedReads, widths, answering, known, dm, label, sequenceLimits, checkedColumns,
       evaluator.rules(ruleLimits));
   const names = session !== null ? session.names : mixed!.names;
   const chargeRows = (n: number) => {
@@ -1244,7 +1237,7 @@ function execute(
   // Never return a handle from a symbolic experiment.
   if (label !== null) return { ok: true, run: null };
   const sequence = session !== null ? session.seal() : null;
-  const shared = mixed !== null ? sealProgramShared(programKey, mixed.seal()) : null;
+  const shared = mixed !== null ? sealSharedRun(mixed.seal()) : null;
 
   const sealed = instances as InstanceState[];
   for (const x of sealed[0]!.results) ProgramWork.result(meter, setSize(x.value));

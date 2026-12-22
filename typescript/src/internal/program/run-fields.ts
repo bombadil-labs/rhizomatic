@@ -5,14 +5,14 @@ import type { IndexName } from "../../request.ts";
 import type { Sequence } from "../../sequence.ts";
 import type { StrictRead } from "../../strict.ts";
 import {
-  ExpressionWork, type ItemInspection, type OperationRun, prepareArgumentItems,
-  ruleCorrelateOperand, ruleOperand, type SummaryRun, type Value, type ValuesRun,
+  ExpressionWork, type ItemInspection, type OperationRun, ruleCorrelateOperand, ruleOperand,
+  type SummaryRun, type Value, type ValuesRun,
 } from "../../value.ts";
+import { prepareArgumentItems } from "../value/item.ts";
 import {
   type Correction, correctionDemandOf, correctionRead, correctionReadOf, correctionSourceReadOf,
 } from "../../correct.ts";
 import { sharedEntries, type SharedKind, type SharedRun } from "../../shared.ts";
-import { argumentKey } from "../keys.ts";
 import {
   boundByName, type DiscoverMode, type InstanceState, type InstructionRun, openRun,
   type OperandLink, type ProgramGraph, type ProgramPlan, type RunState,
@@ -228,7 +228,7 @@ export function runArgumentItems(
   const a = c.arguments[position(argument, c.arguments.length, "an argument")]!;
   if (a.expression === null) throw new TypeError("a relation argument has an operand link, not an expression");
   if (inst.instructions[k] === null || inst.instructions[k] === undefined) return null;
-  return prepareArgumentItems(argumentKey, a.expression, boundByName(inst.state, inst.arguments), meter, {
+  return prepareArgumentItems(a.expression, boundByName(inst.state, inst.arguments), meter, {
     instance: instance as number, instruction: k, argument: argument as number, name: a.name,
   });
 }
