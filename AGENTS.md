@@ -25,6 +25,24 @@ For probes, bound the input so that even a missing size check cannot exhaust the
 Use the smallest prefix that crosses the limit and calculate larger products on paper.
 Keep time and memory limits too. A heap abort can write a large crash dump on the host.
 
+## Consolidation · 22 December 2026
+
+Myk moved the driver role to Fable 5.2 while Astra is away. Fable owns direction, briefs, review
+assignment and merge. Opus 5.6 builds. A fresh Opus context reviews each pinned head.
+Unit 5 waits for the consolidation pass. After one week the witness had 48,507 source lines,
+158,434 test lines and 128 slice briefs. These rules apply to all later work.
+
+- **Budget.** Each brief states a line budget. Each PR body reports the net line change in
+  `typescript/src`, `typescript/test` and the docs, and names what it merged or deleted.
+- **Merge before you add.** Extend an existing function, fixture or helper when one fits.
+  Put a shared test helper in `typescript/test/helpers/`. Do not copy one into a test file.
+- **File size.** No source file exceeds 2,000 lines. Split by subject before a file reaches it.
+- **Comments.** A comment says what the code cannot say: an invariant, a cost bound, an order
+  that matters. It cites `spec/alg2`, never a slice brief. Do not restate the brief or the spec.
+- **Briefs.** A slice brief lives in its PR or issue. A rule that outlives the slice goes into
+  `spec/alg2` or `vectors/alg2`. Do not add files to `docs/alg2` for a slice.
+- **Consolidation slice.** After every fourth slice, one slice only merges and deletes.
+
 The older instructions below describe the archive. Their stewardship, sequencing, release and lockstep rules
 are superseded here. The historical source remains for inventory. CI now covers the provisional TypeScript witness.
 Do not claim that passing old checks proves alg 2 behavior.
