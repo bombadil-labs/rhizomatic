@@ -1,8 +1,7 @@
 // The sender of one exact Replay export (spec/alg2/16-files.md §§1, 4 and 5) under the local policy of
-// docs/alg2/4-24-export-replay.md. ../export.ts holds the public entry and documents it. This module
-// alone holds the key that the borrowed accessors of ./retain.ts, ./root.ts, ./publication.ts,
-// ./program.ts, ./basis.ts, ./replay.ts and ./decisions.ts check, so retained storage is read in
-// place and never reaches a caller: the policy sees strings and numbers, and the file is a fresh buffer.
+// docs/alg2/4-24-export-replay.md. ../export.ts holds the public entry and documents it. Retained
+// storage is read in place and never reaches a caller: the policy sees strings and numbers, and the
+// file is a fresh buffer.
 
 import { sha256 } from "../assertion.ts";
 import { ExecutionLimit } from "../restricted.ts";
@@ -17,12 +16,6 @@ import { envelope, headSize, ItemWriter, stringSize } from "./wire.ts";
 import { compareOctets, hexOf, orderOctets } from "./octets.ts";
 import { exposeCounts } from "./counts.ts";
 import { lowerLimits } from "./host.ts";
-
-const exportKey = Symbol("export");
-/** Throws TypeError unless key is this module's own. */
-export function requireExportKey(key: unknown): void {
-  if (key !== exportKey) throw new TypeError("only the Replay sender reads retained storage");
-}
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -130,7 +123,7 @@ const PREFIX = envelope(4, "rhizomatic.file");
 export function exportReplayWith(record: unknown, policy: unknown, meter: unknown, limits: unknown): ExportReplayResult {
   const c = countsOf(meter);
   const lim = limits === undefined ? EXPORT_LIMITS : loweredExport(limits);
-  const parts = record === null ? null : recordBorrowed(exportKey, record);
+  const parts = record === null ? null : recordBorrowed(record);
   if (policy !== undefined && policy !== null && typeof policy !== "function") throw new TypeError("a policy is a function, null or undefined");
   c.exports++;
   if (parts === null || policy === undefined || policy === null) {
@@ -160,29 +153,29 @@ export function exportReplayWith(record: unknown, policy: unknown, meter: unknow
   };
 
   // The four items: Replay, evaluation, Basis, root invocation.
-  const replay = replayItemBorrowed(exportKey, parts.replay);
-  const root = rootBorrowed(exportKey, parts.root);
+  const replay = replayItemBorrowed(parts.replay);
+  const root = rootBorrowed(parts.root);
   admit(replay.bytes);
-  admit(replayItemBorrowed(exportKey, parts.evaluation).bytes);
-  admit(basisBorrowed(exportKey, parts.basis));
+  admit(replayItemBorrowed(parts.evaluation).bytes);
+  admit(basisBorrowed(parts.basis));
   admit(root.bytes);
   // Every standalone program of the closure in first-visit order, idle imports included; then the
   // body of every selected publication in link order, once per link even when links share a body.
-  const selection = selectionBorrowed(exportKey, root.selection);
-  for (const program of graphProgramBytes(exportKey, selection.graph)) admit(program);
+  const selection = selectionBorrowed(root.selection);
+  for (const program of graphProgramBytes(selection.graph)) admit(program);
   for (const body of selection.bodies) admit(body);
   // Each table entry once, in Basis table order: for each accepted issuer in Key order its
   // observation (silence included), then its receipt when present; then, for an entry with a strict
   // use, the supporting body of each row in typed order. A probe-only entry gives coverage alone.
   for (const { demand } of parts.entries) {
     c.entries++;
-    for (const i of coverageBodies(exportKey, demand.coverage)) {
+    for (const i of coverageBodies(demand.coverage)) {
       c.issuers++;
       admit(i.observation.bytes);
       if (i.receipt !== null) admit(i.receipt.bytes);
     }
     if (demand.mode === "strict") {
-      const r = responseBodies(exportKey, demand.response);
+      const r = responseBodies(demand.response);
       for (const row of r.rows) {
         c.rows++;
         admit(r.bodies[row.body]!.bytes);

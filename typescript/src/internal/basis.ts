@@ -16,7 +16,6 @@ import {
   type ScopeCopy, scopeCopy, componentAt, type RestrictionCopy, restrictionAt,
 } from "./invocation.ts";
 import { decodeResultWith, projectResultWith, RESULT_LIMITS, ResultWork, type PortableResult } from "./result.ts";
-import { requireExportKey } from "./export.ts";
 import { envelope } from "./wire.ts";
 import { compareOctets, copy, sameOctets } from "./octets.ts";
 import {
@@ -199,12 +198,8 @@ export function isBasis(x: unknown): x is BasisItem {
 }
 /** A fresh copy of the exact item. */
 export function basisBytes(b: BasisItem): Uint8Array { return copy(stateOf(b).bytes); }
-/**
- * The exact owned item, borrowed, never copied, for the Replay sender of ./export.ts alone, which
- * holds the key (TypeError otherwise). A forged item throws TypeError.
- */
-export function basisBorrowed(key: unknown, b: unknown): Uint8Array {
-  requireExportKey(key);
+/** The exact owned item, borrowed for the Replay sender of ./export.ts. */
+export function basisBorrowed(b: unknown): Uint8Array {
   return stateOf(b).bytes;
 }
 export function basisLength(b: BasisItem): number { return stateOf(b).bytes.length; }

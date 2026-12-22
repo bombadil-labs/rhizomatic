@@ -18,7 +18,6 @@ import { ExecutionLimit, Writer } from "../restricted.ts";
 import { MAX_AGGREGATE_NODES, MAX_NODES, MAX_TYPE_LEVELS, sizeSegments, ValueWork, type Segment, type Value } from "../value.ts";
 import { basisDigest, type BasisItem } from "./basis.ts";
 import { requireCallsKey } from "./keys.ts";
-import { requireExportKey } from "./export.ts";
 import { coverageAuthorities } from "./decisions.ts";
 import { ProduceWork, type BasisLinks, type Prepared } from "./produce.ts";
 import { decodeReplayWith, loweredReplay, replayItemDigest, ReplayWork, type ReplayItem, type ReplayLimits } from "./replay.ts";
@@ -182,16 +181,14 @@ function recordOf(x: unknown): RecordState {
 }
 
 /**
- * The retained parts of a genuine record for the Replay sender of ./export.ts alone, which holds
- * the key (TypeError otherwise): the root binding, the four items and, by evaluation request
- * position (Basis table order), the strict DemandEntry of each run entry, or the probe one of an
- * entry used only by probes. Borrowed shared handles. A forged or proxied record throws TypeError.
+ * The retained parts of a genuine record, borrowed for the Replay sender of ./export.ts: the root
+ * binding, the four items and, by evaluation request position (Basis table order), the strict
+ * DemandEntry of each run entry, or the probe one of an entry used only by probes.
  */
-export function recordBorrowed(key: unknown, x: unknown): {
+export function recordBorrowed(x: unknown): {
   readonly root: RootBinding; readonly basis: BasisItem; readonly evaluation: ReplayItem; readonly replay: ReplayItem;
   readonly entries: readonly { readonly entry: number; readonly demand: DemandEntry }[];
 } {
-  requireExportKey(key);
   const s = recordOf(x);
   return { root: s.root, basis: s.basis, evaluation: s.evaluation, replay: s.replay, entries: s.entries };
 }

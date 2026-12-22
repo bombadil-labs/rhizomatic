@@ -2,7 +2,6 @@
 // and 06-receipts.md §4.
 
 import { isRequest, type Request } from "../../request.ts";
-import { requireExportKey } from "../export.ts";
 import { type Value, ValueWork } from "../../value.ts";
 import { type Answer, implied, type ImpliedWork } from "../implied.ts";
 import {
@@ -127,16 +126,14 @@ export function rowEvidence(response: IndividualResponse, position: number): Row
 }
 
 /**
- * The supporting bodies of an individually valid response for the Replay sender of ../export.ts
- * alone, which holds the key (TypeError otherwise): the distinct kept bodies, in order of first use
- * by a row, and for each row in result (typed) order the index of its body there. Rows of one
- * response index one shared body. Borrowed, never copied. A forged handle throws TypeError.
+ * The supporting bodies of an individually valid response, borrowed for the Replay sender of
+ * ../export.ts: the distinct kept bodies, in order of first use by a row, and for each row in
+ * result (typed) order the index of its body there. Rows of one response index one shared body.
  */
-export function responseBodies(key: unknown, response: unknown): {
+export function responseBodies(response: unknown): {
   readonly bodies: readonly { readonly bytes: Uint8Array }[];
   readonly rows: readonly { readonly body: number }[];
 } {
-  requireExportKey(key);
   const { bodies, rows } = openResponse(response);
   return { bodies, rows };
 }

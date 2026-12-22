@@ -10,14 +10,6 @@ import { describe, test } from "node:test";
 import { EXPORT_LIMITS, exportReplay, ExportWork, type DisclosurePolicy, type MemberDisclosure } from "../src/export.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { RetainWork, ReplayRecord, replayRecordBasis } from "../src/retain.ts";
-import { requireExportKey } from "../src/internal/export.ts";
-import { recordBorrowed } from "../src/internal/retain.ts";
-import { rootBorrowed } from "../src/internal/root.ts";
-import { selectionBorrowed } from "../src/internal/publication.ts";
-import { graphProgramBytes } from "../src/internal/program.ts";
-import { basisBorrowed } from "../src/internal/basis.ts";
-import { replayItemBorrowed } from "../src/internal/replay.ts";
-import { coverageBodies, responseBodies } from "../src/internal/decisions.ts";
 import { EXAMPLES, exportAll, FILE, oneInputs, POSITIONS, succeed, withdrawLab, type Example } from "./export-fixture.ts";
 import { ar, author, bodyHex, bs, clean, hex, J, K, lab as labQ, pointer, POINTER_T, REF_KEY_T, refKey, response, row, sha, tg, tx, unhex } from "./hand.ts";
 import { retain, valueOf } from "./retain-fixture.ts";
@@ -163,16 +155,6 @@ describe("evidence 4: misuse", () => {
     assert.ok(exportReplay(RECORDS.filter, () => true, new ExportWork(), { ...EXPORT_LIMITS }).ok);
     assert.throws(() => exportReplay(RECORDS.filter, () => true, new ExportWork(), { selections: 0, octets: EXPORT_LIMITS.octets }), ExecutionLimit);
     assert.throws(() => exportReplay(RECORDS.filter, () => true, new ExportWork(), { selections: EXPORT_LIMITS.selections, octets: 0 }), ExecutionLimit);
-  });
-
-  test("direct imports: every borrowed accessor refuses another key before reading anything", () => {
-    const rec = RECORDS.read;
-    const fake = Symbol("export");
-    assert.throws(() => requireExportKey(fake), TypeError);
-    for (const f of [recordBorrowed, rootBorrowed, selectionBorrowed, graphProgramBytes, basisBorrowed, replayItemBorrowed, coverageBodies, responseBodies]) {
-      assert.throws(() => (f as (k: unknown, x: unknown) => unknown)(fake, rec), /only the Replay sender reads retained storage/);
-      assert.throws(() => (f as (k: unknown, x: unknown) => unknown)(undefined, rec), TypeError);
-    }
   });
 
   test("fresh module loads: each changed source module loaded first, then a complete export", () => {

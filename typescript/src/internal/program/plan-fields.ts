@@ -2,7 +2,6 @@
 
 import type { IndexName } from "../../request.ts";
 import type { CheckedRule, MatchMode, ParameterKind, ValueType } from "../../value.ts";
-import { requireExportKey } from "../export.ts";
 import { requireInputsKey } from "../keys.ts";
 import {
   type Body, type DiscoverMode, type ExpressionSpan, type GraphState, type Link, openGraph,
@@ -220,12 +219,10 @@ const graphState = (graph: unknown): GraphState => {
 };
 
 /**
- * The exact owned bytes of every checked body in order of first visit, the root first: borrowed,
- * never copied, for the Replay sender of ../export.ts alone, which holds the key (TypeError
- * otherwise). A forged graph throws TypeError.
+ * The exact owned bytes of every checked body in order of first visit, the root first, borrowed for
+ * the Replay sender of ../export.ts.
  */
-export function graphProgramBytes(key: unknown, graph: ProgramGraph): Iterable<Uint8Array> {
-  requireExportKey(key);
+export function graphProgramBytes(graph: ProgramGraph): Iterable<Uint8Array> {
   const { bodies } = graphState(graph);
   function* programs() {
     for (const body of bodies) yield openPlan(body.plan).bytes;

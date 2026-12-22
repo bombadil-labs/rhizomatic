@@ -3,7 +3,6 @@
 import type { Qualification } from "../../evidence.ts";
 import type { Request } from "../../request.ts";
 import { requireCallsKey } from "../keys.ts";
-import { requireExportKey } from "../export.ts";
 import {
   CoverageWork, type Disposition, type Kept, type Lookup, type RosterEntry, run as runCoverage,
   type State as CoverageState,
@@ -126,16 +125,14 @@ export function coverageAuthorities(key: unknown, coverage: Coverage): readonly 
 }
 
 /**
- * The exact accepted bodies of a decided probe for the Replay sender of ../export.ts alone, which
- * holds the key (TypeError otherwise): for each accepted issuer in unsigned Key order its pinned
- * observation and its receipt, or null for silence. Borrowed, never copied. A forged handle throws
- * TypeError.
+ * The exact accepted bodies of a decided probe, borrowed for the Replay sender of ../export.ts: for
+ * each accepted issuer in unsigned Key order its pinned observation and its receipt, or null for
+ * silence.
  */
-export function coverageBodies(key: unknown, coverage: unknown): readonly {
+export function coverageBodies(coverage: unknown): readonly {
   readonly observation: { readonly bytes: Uint8Array };
   readonly receipt: { readonly bytes: Uint8Array } | null;
 }[] {
-  requireExportKey(key);
   return openCoverage(coverage).issuers;
 }
 
