@@ -18,7 +18,8 @@ import { compareRootWith, loweredRoot, RootWork, type RootBinding, type RootLimi
 import { lowered, PROGRAM_LIMITS, type BoundRoot, type ProgramLimits } from "./program.ts";
 import { prefixRevision, RequestWork, sizeKeyQuestion, type Request } from "../request.ts";
 import { ExecutionLimit } from "../restricted.ts";
-import { isRecordValue, isValue, sameCanonical, ValueWork, type Value } from "../value.ts";
+import { isRecordValue, isValue, ValueWork, type Value } from "../value.ts";
+import { sameCanonical } from "./value/row-match.ts";
 import { compareOctets, sameOctets, suppliedView } from "./octets.ts";
 import { exposeCounts } from "./counts.ts";
 import { lowerLimits, position } from "./host.ts";

@@ -18,7 +18,8 @@ import {
   acquireShared, sharedEntries, sharedEntry, sharedEntryFields, sharedNames, sharedStep, sharedSteps, sharedUse, sharedUses,
   type SharedResult, type SharedRun, type SharedStep,
 } from "../src/shared.ts";
-import { bindRule, checkRule, encodeValue, makeValue, RULE_LIMITS, startSourceRule, ValueWork } from "../src/value.ts";
+import { bindRule, checkRule, encodeValue, makeValue, RULE_LIMITS, ValueWork } from "../src/value.ts";
+import { startSourceRule } from "../src/internal/value/rule-session.ts";
 import { strictValue } from "../src/strict.ts";
 import { ar, bodyHex, hex, INCOMING_T, pointer, POINTER_T, REF_KEY_T, refKey, response, row, tg, tx } from "./hand.ts";
 import {

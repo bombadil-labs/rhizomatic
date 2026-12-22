@@ -19,9 +19,9 @@ import { rowEvidence } from "../src/response.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { sequenceEntry, sequenceStep, sequenceSteps } from "../src/sequence.ts";
 import { contributorsAt, inspectStrict, strictMisses } from "../src/strict.ts";
-import {
-  checkProgramOperation, decodeValue, encodeValue, ExpressionWork, makeProgramContext, makeValue, ProgramType, Value, type ValueType,
-} from "../src/value.ts";
+import { decodeValue, encodeValue, ExpressionWork, makeValue, Value, type ValueType } from "../src/value.ts";
+import { checkProgramOperation } from "../src/internal/value/operation.ts";
+import { makeProgramContext, ProgramType } from "../src/internal/value/plan.ts";
 import {
   checkProgram, programBytes, programCounts, programInstruction, programInterface, programOutput, programPin, ProgramPlan, ProgramWork,
   runArgument, runInstruction, runOperand, runPlan, runProgram, runResult, runResults, runSelection, runSequence, runStepInstruction,

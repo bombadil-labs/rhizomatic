@@ -29,9 +29,9 @@ import { inspectResponse, rowEvidence } from "../src/response.ts";
 import { ExecutionLimit, FRACTION_BUDGET, Unimplemented } from "../src/restricted.ts";
 import { inspectStanding, standingDecision } from "../src/standing.ts";
 import {
-  inspectJudgment, inspectValue, judgmentEntry, judgmentPair, judgmentSite, RULE_LIMITS, endpointUnion, EndpointWork,
-  startEndpointRule, type BoundRule, type Value, type ValueInput,
+  inspectJudgment, inspectValue, judgmentEntry, judgmentPair, judgmentSite, RULE_LIMITS, EndpointWork, type BoundRule, type Value, type ValueInput,
 } from "../src/value.ts";
+import { endpointUnion, startEndpointRule } from "../src/internal/value/rule-session.ts";
 import {
   ar, bodyHex, bs, clean, header, HEADER_T, hex, J, K, opt, optP, pointer, POINTER_T, rec, REF_KEY_T, refKey, response, row, sha, tg,
   unhex, type BodySpec,

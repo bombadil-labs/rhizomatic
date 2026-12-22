@@ -2,9 +2,10 @@
 // (spec/alg2/14-basis.md §3).
 
 import {
-  ExpressionWork, type ItemInspection, type OperationRun, prepareArgumentItems, type SummaryRun,
-  type Value, type ValuesRun, type ValueType,
+  ExpressionWork, type ItemInspection, type OperationRun, type SummaryRun, type Value,
+  type ValuesRun, type ValueType,
 } from "../../value.ts";
+import { prepareArgumentItems } from "../value/item.ts";
 import { type IndexName, keyResponseType } from "../../request.ts";
 import { basisAt, basisRequest, type Qualification } from "../basis.ts";
 import { type BasisInputs, inputsState } from "../inputs.ts";

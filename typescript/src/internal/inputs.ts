@@ -7,9 +7,8 @@
 // signature, assembles no result and decodes or hashes nothing of the item.
 
 import { ExecutionLimit } from "../restricted.ts";
-import {
-  hasField, matchesLocation, recordField, sameCanonical, scalarOctets, setElement, setSize, ValueWork, type Value,
-} from "../value.ts";
+import { setElement, setSize, ValueWork, type Value } from "../value.ts";
+import { hasField, matchesLocation, recordField, sameCanonical, scalarOctets } from "./value/row-match.ts";
 import type { IndexName } from "../request.ts";
 import {
   basisArgument, basisArguments, basisComponent, basisComponents, basisField, basisFields, basisPin, basisPublication, basisPublications,

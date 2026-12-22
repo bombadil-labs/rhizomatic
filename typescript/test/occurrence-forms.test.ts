@@ -19,10 +19,11 @@ import { calculationArgument, calculationArgumentItems, calculationInstruction, 
 import { checkProgram, resolveProgram, runArgumentItems, runCorrection, runInstruction } from "../src/program.ts";
 import { correctionJudgment } from "../src/correct.ts";
 import {
-  bindRule, checkExpression, checkOperation, checkRule, decodeValue, encodeValuePair, ExpressionWork, inspectJudgment, judgeRule,
-  judgeWithSource, judgmentPair, judgmentSite, judgmentSiteItems, prepareSource, recordField, rulePair, setElement, runExpression,
-  ValueWork, type ItemInspection, type ParameterDeclaration, type RuleJudgment, type Value,
+  bindRule, checkExpression, checkOperation, checkRule, decodeValue, encodeValuePair, ExpressionWork, inspectJudgment, judgeRule, judgeWithSource,
+  judgmentPair, judgmentSite, judgmentSiteItems, prepareSource, rulePair, setElement, runExpression, ValueWork, type ItemInspection,
+  type ParameterDeclaration, type RuleJudgment, type Value,
 } from "../src/value.ts";
+import { recordField } from "../src/internal/value/row-match.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { arg, call, iface, imp, port } from "./calls-fixture.ts";
 import { decl, opd, program, X } from "./policy-fixture.ts";

@@ -20,10 +20,8 @@ import {
 } from "../src/discover.ts";
 import { encodeRequest, isRequest } from "../src/request.ts";
 import { rowEvidence } from "../src/response.ts";
-import {
-  buildPointerUnion, citingRefs, decodeValue, incomingRefKeys, reachedRefs, setSize, checkOperation, inspectValue, makeValue,
-  runOperation, type Value, ValueWork,
-} from "../src/value.ts";
+import { decodeValue, setSize, checkOperation, inspectValue, makeValue, runOperation, type Value, ValueWork } from "../src/value.ts";
+import { buildPointerUnion, citingRefs, incomingRefKeys, reachedRefs } from "../src/internal/value/discovery.ts";
 import {
   ar, author, bodyHex, bs, clean, hex, INCOMING_T, J, K, M, m, ma, mb, N, n, pointer, POINTER_T, qHex, rec, response, row, sha, tg,
   unhex, type BodySpec,

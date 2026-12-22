@@ -17,10 +17,9 @@ import {
 } from "./sequence.ts";
 import { requireProgramKey, requireSharedKey } from "./keys.ts";
 import { SequenceWork } from "./sequence-work.ts";
-import {
-  incomingTargetKeys, MAX_NODES, pointersKeys, RULE_LIMITS, seedRefs, startRule, startSourceRule,
-  ValueWork,
-} from "../value.ts";
+import { MAX_NODES, RULE_LIMITS, ValueWork } from "../value.ts";
+import { incomingTargetKeys, pointersKeys, seedRefs } from "./value/discovery.ts";
+import { startRule, startSourceRule } from "./value/rule-session.ts";
 import { demandsPerRef, Frontier, prepareDiscovery, prepareEndpoints } from "./discover.ts";
 import { DiscoverWork } from "./discover-work.ts";
 import { CorrectWork } from "./correct-work.ts";

@@ -5,12 +5,17 @@ import { sha256 } from "../../assertion.ts";
 import { isIndexName, keySetResponseType } from "../../request.ts";
 import { ExecutionLimit, framed, Unimplemented, Work } from "../../restricted.ts";
 import {
-  checkProgramExpression, checkProgramOperation, checkProgramRule, checkProgramSummary,
-  checkProgramValues, decodeValuePair, expressionHasType, expressionParameters, ExpressionWork,
-  makeProgramContext, makeValue, type MatchMode, operationParameters, type ProgramDeclaration,
-  ProgramType, readTypeItem, ruleParameters, RuleWork, summaryParameters, summaryProgramType,
-  type Value, valuesParameters, type ValueType,
+  decodeValuePair, ExpressionWork, makeValue, type MatchMode, RuleWork, type Value, type ValueType,
 } from "../../value.ts";
+import { readTypeItem } from "../value/bytes.ts";
+import {
+  checkProgramExpression, expressionHasType, expressionParameters,
+} from "../value/expression.ts";
+import { checkProgramOperation, operationParameters } from "../value/operation.ts";
+import { makeProgramContext, type ProgramDeclaration, ProgramType } from "../value/plan.ts";
+import { checkProgramValues, valuesParameters } from "../value/relation.ts";
+import { checkProgramRule, ruleParameters } from "../value/rule.ts";
+import { checkProgramSummary, summaryParameters, summaryProgramType } from "../value/summary.ts";
 import { ProgramWork } from "../program-work.ts";
 import { lowered, PROGRAM_LIMITS, type ProgramLimits } from "./limits.ts";
 import {

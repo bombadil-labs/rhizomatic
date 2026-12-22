@@ -4,11 +4,13 @@ import {
   bindKeys, buildQuestion, type KeyBinding, MAX_REQUEST_OCTETS, questionOctets,
 } from "../../request.ts";
 import { ExecutionLimit } from "../../restricted.ts";
-import {
-  type BuiltUnion, type EndpointProjection, endpointUnion, incomingPointer, incomingRefKeys,
-  judgmentDisposition, pointersKeys, prepareSourceRead, projectEndpoints, type RuleJudgment,
-  seedRefs, type SourcePointers, sourceUnion, type startSourceRule, type Value,
-} from "../../value.ts";
+import { type RuleJudgment, type SourcePointers, type Value } from "../../value.ts";
+import { prepareSourceRead, sourceUnion } from "../value/basis-rule.ts";
+import { incomingRefKeys, pointersKeys, seedRefs } from "../value/discovery.ts";
+import { type EndpointProjection, projectEndpoints } from "../value/endpoint.ts";
+import { judgmentDisposition } from "../value/judgment.ts";
+import { endpointUnion, incomingPointer, type startSourceRule } from "../value/rule-session.ts";
+import type { BuiltUnion } from "../value/strict-union.ts";
 import { Frontier } from "../discover.ts";
 import { DiscoverWork } from "../discover-work.ts";
 import { CorrectWork } from "../correct-work.ts";

@@ -1,9 +1,8 @@
 // The pairs of a correction and their judgment under a rule: spec/alg2/08-discovery.md §§3–5.
 
-import {
-  type BoundRule, incomingPointer, judgmentDisposition, type RuleJudgment, type startRule,
-  type Value,
-} from "../../value.ts";
+import { type BoundRule, type RuleJudgment, type Value } from "../../value.ts";
+import { judgmentDisposition } from "../value/judgment.ts";
+import { incomingPointer, type startRule } from "../value/rule-session.ts";
 import { type Frontier, sortPositions } from "../discover.ts";
 import { DiscoverWork } from "../discover-work.ts";
 import { CorrectWork } from "../correct-work.ts";

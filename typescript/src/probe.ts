@@ -25,7 +25,8 @@ import { coverageReport } from "./internal/decisions.ts";
 import { ProbeWork } from "./internal/probe.ts";
 import { checkSlot } from "./internal/slot.ts";
 import type { IndexName } from "./request.ts";
-import { buildReports, textNames, type TextNames, type Value } from "./value.ts";
+import { type Value } from "./value.ts";
+import { buildReports, textNames, type TextNames } from "./internal/value/probe-report.ts";
 
 export { MAX_REPORTS, ProbeWork } from "./internal/probe.ts";
 

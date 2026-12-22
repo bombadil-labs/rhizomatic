@@ -9,7 +9,8 @@
 import { sha256 } from "../assertion.ts";
 import { prefixItems } from "../request.ts";
 import { ExecutionLimit } from "../restricted.ts";
-import { MAX_NODES, MAX_TYPE_LEVELS, sizeArgumentPairs, ValueWork, type SizedArguments } from "../value.ts";
+import { MAX_NODES, MAX_TYPE_LEVELS, ValueWork } from "../value.ts";
+import { sizeArgumentPairs, type SizedArguments } from "./value/bytes.ts";
 import { INVOCATION_LIMITS, compareRootBytes } from "./invocation.ts";
 import {
   bindRootWith, lowered, PROGRAM_LIMITS, type BoundRoot, type ProgramGraph, type ProgramLimits, type RootHook, type RootLevel, type Site,

@@ -13,7 +13,8 @@
 import type { DemandEntry } from "../demands.ts";
 import { requestQuestion, prefixItems, type ColumnPrefix } from "../request.ts";
 import { equal, ExecutionLimit, Writer } from "../restricted.ts";
-import { encodeValuePair, labelOrder, MAX_NODES, MAX_TYPE_LEVELS, sizeSegments, ValueWork, type RecordField, type Segment, type Value } from "../value.ts";
+import { encodeValuePair, MAX_NODES, MAX_TYPE_LEVELS, ValueWork, type Value } from "../value.ts";
+import { labelOrder, sizeSegments, type RecordField, type Segment } from "./value/bytes.ts";
 import { BasisWork, basisRequest, decodeBasisWith, loweredBasis, type BasisItem, type BasisLimits } from "./basis.ts";
 import { coverageIssuers, responseValue } from "./decisions.ts";
 import { RootWork } from "./root.ts";

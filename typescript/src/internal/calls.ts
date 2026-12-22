@@ -15,7 +15,8 @@
 
 import { sha256 } from "../assertion.ts";
 import { ExecutionLimit } from "../restricted.ts";
-import { isRecordValue, isValue, MAX_NODES, MAX_TYPE_LEVELS, sizeArgumentPairs, ValueWork, type SizedArguments, type Value } from "../value.ts";
+import { isRecordValue, isValue, MAX_NODES, MAX_TYPE_LEVELS, ValueWork, type Value } from "../value.ts";
+import { sizeArgumentPairs, type SizedArguments, type RecordField } from "./value/bytes.ts";
 import { compareCallBytes, identityKind, INVOCATION_LIMITS, type InvocationIdentity } from "./invocation.ts";
 import {
   bindRootWith, lowered, produceRootWith, PROGRAM_LIMITS, runCandidate, runInstances, runObserved, runRootWith, type BasisInputs, type BoundRoot,
@@ -29,7 +30,6 @@ import { REPLAY_LIMITS } from "./replay.ts";
 import { selectionChoices } from "./publication.ts";
 import { observationField, observationFields } from "./observation.ts";
 import { BASIS_LIMITS, type BasisItem } from "./basis.ts";
-import type { RecordField } from "../value.ts";
 import { beginRoot, ROOT_LIMITS, RootWork, rootBindingDigest, type RootBinding, type RootLimits } from "./root.ts";
 import { beginQuestion, finishQuestion, NEGATIVE, QUESTION_LIMITS, type MatchQuestionResult, type QuestionLimits } from "./question.ts";
 import { checkListedFor } from "./listed.ts";

@@ -13,7 +13,8 @@ import {
   calculationIncomingRow, calculationIncomingUse, calculationInstruction, calculationMember, calculationPair, calculationPairField,
   calculationUse, calculationUses, calculationVertex, CalculationWork, type BasisCalculation,
 } from "../src/calculation.ts";
-import { projectEndpoints, EndpointWork, decodeValue, setSize } from "../src/value.ts";
+import { EndpointWork, decodeValue, setSize } from "../src/value.ts";
+import { projectEndpoints } from "../src/internal/value/endpoint.ts";
 import { ar, bs, header, HEADER_T, hex, J, K, PROOF_T, proofRow, REF_KEY_T, refKey, response, sha, tx, unhex } from "./hand.ts";
 import { calculated, fresh, inputsOf } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";

@@ -24,96 +24,59 @@ export {
   type MemberResult, type Ordering, sameType,
 } from "./internal/value/inspect.ts";
 export {
-  type ArgumentBounds, type DecodePairResult, decodeValue, decodeValuePair, type DecodeValueResult,
-  type EncodedPair, type EncodedValue, encodeValue, encodeValuePair, labelOrder,
-  MAX_AGGREGATE_NODES, MAX_ITEM_OCTETS, MAX_RESULT_FIELDS, type PairDecodeRefusal, pairOctets,
-  readEmbeddedPair, readResultRecord, readTypeItem, type RecordField, type RecordRead, type Segment,
-  type SegmentBounds, sizeArgumentPairs, type SizedArguments, type SizedSegments, sizeSegments,
-  type ValueDecodeRefusal, writeResultRecords,
+  type DecodePairResult, decodeValue, decodeValuePair, type DecodeValueResult, type EncodedPair,
+  type EncodedValue, encodeValue, encodeValuePair, MAX_ITEM_OCTETS, type PairDecodeRefusal,
+  type ValueDecodeRefusal,
 } from "./internal/value/bytes.ts";
 export {
-  computeSupportDelta, readSupportChanges, type SupportComputed, SupportDelta, supportDeltaSet,
-  supportDeltaTypes,
-} from "./internal/value/support.ts";
-export {
   type Binding, CheckedExpression, CheckedOperation, CheckedSummary, CheckedValues,
-  type ExpansionKind, makeProgramContext, type MatchMode, type OperationKind, type OrderDirection,
-  type ParameterDeclaration, type ParameterKind, ProgramContext, type ProgramDeclaration,
-  ProgramType, type ReducerTag, type SiteKind,
+  type ExpansionKind, type MatchMode, type OperationKind, type OrderDirection,
+  type ParameterDeclaration, type ParameterKind, type ReducerTag, type SiteKind,
 } from "./internal/value/plan.ts";
 export {
-  checkExpression, type CheckExpressionResult, checkProgramExpression, expressionHasType,
-  expressionParameters, expressionType, MAX_DECLARATION_NODES, MAX_EXPRESSION_LEVELS,
-  MAX_EXPRESSION_OCCURRENCES, type RunExpressionResult,
+  checkExpression, type CheckExpressionResult, expressionType, MAX_DECLARATION_NODES,
+  MAX_EXPRESSION_LEVELS, MAX_EXPRESSION_OCCURRENCES, type RunExpressionResult,
 } from "./internal/value/expression.ts";
 export {
   MAX_ARITHMETIC_UNITS, MAX_PRODUCT_UNITS, runExpression,
 } from "./internal/value/evaluate.ts";
 export {
-  checkOperation, type CheckOperationResult, checkProgramOperation, MAX_OPERATION_COMPONENTS,
-  MAX_OPERATION_STEPS, operationParameters, operationType,
+  checkOperation, type CheckOperationResult, MAX_OPERATION_COMPONENTS, MAX_OPERATION_STEPS,
+  operationType,
 } from "./internal/value/operation.ts";
 export {
   type MatchStorage, type OperationLinks, OperationRun, runOperation, type RunOperationResult,
   type UnionSource, type WalkSources, type WalkStorage,
 } from "./internal/value/operation-run.ts";
 export {
-  checkProgramValues, checkValues, type CheckValuesResult, runValues, type RunValuesResult,
-  type ValuesLinks, valuesParameters, ValuesRun, valuesType,
+  checkValues, type CheckValuesResult, runValues, type RunValuesResult, type ValuesLinks, ValuesRun,
+  valuesType,
 } from "./internal/value/relation.ts";
 export {
-  checkProgramSummary, checkSummary, type CheckSummaryResult, type ElementStorage,
-  type OrderStorage, runSummary, type RunSummaryResult, type SummaryLinks, summaryParameters,
-  summaryProgramType, SummaryRun, type SummaryStorage, summaryType,
+  checkSummary, type CheckSummaryResult, type ElementStorage, type OrderStorage, runSummary,
+  type RunSummaryResult, type SummaryLinks, SummaryRun, type SummaryStorage, summaryType,
 } from "./internal/value/summary.ts";
 export {
   type InspectedKind, inspectGrouping, inspectItems, inspectKey, inspectOrder, inspectPredicate,
   inspectReducer, inspectValues, ItemInspection, type ItemRoot, type ItemSiteFields,
-  prepareArgumentItems,
 } from "./internal/value/item.ts";
+export { setElement, setSize } from "./internal/value/probe-report.ts";
 export {
-  buildReports, readTextNames, sameElement, setElement, setSize, TextNames, textNames,
-} from "./internal/value/probe-report.ts";
-export {
-  hasField, matchesLocation, recordField, sameCanonical, scalarOctets,
-} from "./internal/value/row-match.ts";
-export { buildUnion, type BuiltUnion } from "./internal/value/strict-union.ts";
-export {
-  buildPointerUnion, type BuiltPointers, citingRefs, incomingRefKeys, incomingTargetKeys,
-  pointerPositions, pointersKeys, reachedNodes, reachedRefs, seedRefs,
-} from "./internal/value/discovery.ts";
-export {
-  bindProgramRule, bindRule, type BindRuleResult, BoundRule, CheckedRule, checkProgramRule,
-  checkRule, type CheckRuleResult, type ExistsSiteFields, inspectRule, MAX_GROUP_ENTRIES,
-  MAX_GROUP_POSITION, MAX_RULE_TESTS, RULE_LIMITS, ruleCorrelate, ruleCorrelateOperand,
-  type RuleDisposition, ruleExists, type RuleFields, type RuleLimits, type RuleNeeds, ruleNeeds,
-  ruleOperand, ruleOperands, rulePair, type RulePairFields, ruleParameter, ruleParameters, ruleSite,
-  ruleTest, RuleWork,
+  bindRule, type BindRuleResult, BoundRule, CheckedRule, checkRule, type CheckRuleResult,
+  type ExistsSiteFields, inspectRule, MAX_GROUP_ENTRIES, MAX_GROUP_POSITION, MAX_RULE_TESTS,
+  RULE_LIMITS, ruleCorrelate, ruleCorrelateOperand, type RuleDisposition, ruleExists,
+  type RuleFields, type RuleLimits, ruleOperand, ruleOperands, rulePair, type RulePairFields,
+  ruleParameter, ruleSite, ruleTest, RuleWork,
 } from "./internal/value/rule.ts";
 export {
-  type CalculationSource, inspectSource, isSourcePointers, prepareSource, type SourceFields,
-  sourcePointer, SourcePointers, sourceRow, SourceWork,
+  inspectSource, isSourcePointers, prepareSource, type SourceFields, sourcePointer, SourcePointers,
+  sourceRow, SourceWork,
 } from "./internal/value/source.ts";
 export {
-  type CalculationPair, type CalculationVisitHooks, type CorrelateFields,
-  type CorrelatePointerFields, type ExistsFields, inspectJudgment, judgeRule, judgeWithSource,
-  judgmentCorrelate, judgmentCorrelatePointer, judgmentCorrelateRow, judgmentDisposition,
-  judgmentEntry, judgmentExists, judgmentExistsRow, type JudgmentFields, judgmentPair, judgmentRule,
-  judgmentSite, judgmentSiteKind, judgmentSource, judgmentTest, RuleJudgment, type SiteFields,
+  type CorrelateFields, type CorrelatePointerFields, type ExistsFields, inspectJudgment, judgeRule,
+  judgeWithSource, judgmentCorrelate, judgmentCorrelatePointer, judgmentCorrelateRow, judgmentEntry,
+  judgmentExists, judgmentExistsRow, type JudgmentFields, judgmentPair, judgmentRule, judgmentSite,
+  judgmentSiteKind, judgmentSource, judgmentTest, RuleJudgment, type SiteFields,
 } from "./internal/value/judgment.ts";
-export {
-  type EndpointInputs, endpointPair, type EndpointProjection, EndpointWork, projectEndpoints,
-  ruleEndpointMask,
-} from "./internal/value/endpoint.ts";
-export {
-  endpointUnion, incomingPointer, requireBoundRule, startEndpointRule, startRule, startSharedRules,
-  startSourceRule,
-} from "./internal/value/rule-session.ts";
+export { EndpointWork } from "./internal/value/endpoint.ts";
 export { judgmentSiteItems, judgmentTestItems, type RuleRoot } from "./internal/value/rule-item.ts";
-export {
-  calculationCorrelatePointer, calculationCorrelateRow, calculationCorrelateSite,
-  calculationExistsRow, calculationExistsSite, type CalculationProjection,
-  type CalculationRulePlace, calculationRuleSite, calculationRuleTest, type CalculationVisit,
-  prepareSourceRead, projectCalculationRead, projectCalculationSource, sourceUnion,
-} from "./internal/value/basis-rule.ts";
-export { calculationEvaluator, programEvaluator } from "./internal/value/evaluator.ts";

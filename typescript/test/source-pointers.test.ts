@@ -17,38 +17,14 @@ import { compareEndpoints, compareFollow, DemandsWork } from "../src/demands.ts"
 import { runEndpoints, runFollow } from "../src/internal/decisions.ts";
 import { Unimplemented } from "../src/restricted.ts";
 import {
-  BoundRule,
-  checkRule,
-  encodeValue,
-  inspectJudgment,
-  inspectRule,
-  inspectSource,
-  isSourcePointers,
-  judgeRule,
-  judgeWithSource,
-  judgmentEntry,
-  judgmentPair,
-  judgmentRule,
-  judgmentSite,
-  judgmentSiteKind,
-  judgmentSource,
-  prepareSource,
-  RULE_LIMITS,
-  RuleJudgment,
-  ruleNeeds,
-  rulePair,
-  ruleSite,
-  RuleWork,
-  SourcePointers,
-  sourcePointer,
-  sourceRow,
-  SourceWork,
-  startEndpointRule,
-  startRule,
-  Value,
-  ValueWork,
+  BoundRule, checkRule, encodeValue, inspectJudgment, inspectRule, inspectSource, isSourcePointers,
+  judgeRule, judgeWithSource, judgmentEntry, judgmentPair, judgmentRule, judgmentSite,
+  judgmentSiteKind, judgmentSource, prepareSource, RULE_LIMITS, RuleJudgment, rulePair, ruleSite,
+  RuleWork, SourcePointers, sourcePointer, sourceRow, SourceWork, Value, ValueWork,
   type RuleDisposition,
 } from "../src/value.ts";
+import { startEndpointRule, startRule } from "../src/internal/value/rule-session.ts";
+import { ruleNeeds } from "../src/internal/value/rule.ts";
 import { ar, bs, HEADER_T, int, J, K, opt, pointer, POINTER_T, rec, REF_KEY_T, refKey, response, row as rowHex, tg, tx } from "./hand.ts";
 import { caseOf, lit, local, not, param, row, type X } from "./helpers/expressions.ts";
 import { bindTo, invalidRule, rulePlan, SH, SS, TH, TS } from "./helpers/rules.ts";

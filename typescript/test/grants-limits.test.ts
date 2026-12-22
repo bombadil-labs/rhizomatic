@@ -22,7 +22,8 @@ import { ProgramWork, type ProgramGraph, type RunProgramResult } from "../src/pr
 import { lowered, PROGRAM_LIMITS, runContextWith, type ProgramLimits } from "../src/internal/program.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
 import { LIMITS } from "../src/internal/totals.ts";
-import { RULE_LIMITS, bindProgramRule, bindRule, RuleWork, ruleOperands, type Value } from "../src/value.ts";
+import { RULE_LIMITS, bindRule, RuleWork, ruleOperands, type Value } from "../src/value.ts";
+import { bindProgramRule } from "../src/internal/value/rule.ts";
 import { VerifyWork } from "../src/reproduce.ts";
 import { calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
@@ -272,7 +273,8 @@ describe("handles, copies and boundaries", () => {
         await load(${JSON.stringify(first)});
         const { checkProgram, runExistsOperand } = await load("program");
         const { calculationExists, calculationExistsRow } = await load("calculation");
-        const { bindProgramRule, ruleOperand } = await load("value");
+        const { ruleOperand } = await load("value");
+        const { bindProgramRule } = await load("internal/value/rule");
         for (const f of [runExistsOperand, calculationExists, calculationExistsRow, ruleOperand]) assert.throws(() => f({}, 0, 0, 0, 0), TypeError);
         assert.throws(() => bindProgramRule({}, [], [], undefined), TypeError);
         const bytes = Uint8Array.from(Buffer.from(${JSON.stringify(PERMIT)}, "hex"));

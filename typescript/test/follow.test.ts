@@ -27,10 +27,11 @@ import { inspectResponse, rowEvidence } from "../src/response.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { inspectStanding, standingDecision, standingTarget } from "../src/standing.ts";
 import {
-  incomingPointer, RuleWork, startRule, bindRule, checkOperation, inspectJudgment, inspectRule, inspectValue, judgmentEntry,
-  judgmentPair, judgmentRule, judgmentSite, ruleParameter, RULE_LIMITS, runOperation, ValueWork, type BoundRule, type CheckedRule,
-  type ParameterDeclaration, type RuleJudgment, type RuleLimits, type Value, type ValueInput, type ValueType,
+  RuleWork, bindRule, checkOperation, inspectJudgment, inspectRule, inspectValue, judgmentEntry, judgmentPair, judgmentRule, judgmentSite,
+  ruleParameter, RULE_LIMITS, runOperation, ValueWork, type BoundRule, type CheckedRule, type ParameterDeclaration, type RuleJudgment,
+  type RuleLimits, type Value, type ValueInput, type ValueType,
 } from "../src/value.ts";
+import { incomingPointer, startRule } from "../src/internal/value/rule-session.ts";
 import {
   ar, author, bodyHex, bs, clean, hex, J, M, m, ma, mb, N, n, pointer, POINTER_T, qHex, response, row, sha, tg, tx, unhex,
   type BodySpec,

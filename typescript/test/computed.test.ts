@@ -16,7 +16,8 @@ import { ExecutionLimit, FRACTION_BUDGET, Unimplemented, Work } from "../src/res
 import { sequenceEntries, sequenceEntry, sequenceStep, sequenceSteps } from "../src/sequence.ts";
 import { contributorsAt, inspectStrict, strictDemand, strictMisses, strictRange } from "../src/strict.ts";
 import { demandAt } from "../src/demands.ts";
-import { checkValues, encodeValue, makeValue, ProgramType, type Value, type ValueType } from "../src/value.ts";
+import { checkValues, encodeValue, makeValue, type Value, type ValueType } from "../src/value.ts";
+import { ProgramType } from "../src/internal/value/plan.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
 import {
   ar, bodyHex, bs, clean, file, hex, int as intHex, J, K, MA, MB, MA_SPEC, MB_SPEC, O1, O1_SPEC, E, E_SPEC, sha, tg, tx, unhex, e, ma, mb, o1,

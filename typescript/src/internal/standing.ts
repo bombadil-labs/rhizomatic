@@ -3,9 +3,8 @@
 // can pass smaller private limits to exercise the same checks.
 import { isUint8Array } from "node:util/types";
 import { ExecutionLimit } from "../restricted.ts";
-import {
-  inspectValue, makeValue, MAX_NODES, seedRefs, type Value, type ValueInput, type ValueType, ValueWork,
-} from "../value.ts";
+import { inspectValue, makeValue, MAX_NODES, type Value, type ValueInput, type ValueType, ValueWork } from "../value.ts";
+import { seedRefs } from "./value/discovery.ts";
 import { StandingWork } from "./standing-work.ts";
 import { realLength, realView } from "./octets.ts";
 

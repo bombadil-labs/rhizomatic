@@ -12,7 +12,8 @@ import {
 } from "../src/calculation.ts";
 import { calculateWith, loweredCalculation } from "../src/internal/calculation.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
-import { checkOperation, ExpressionWork, makeValue, programEvaluator, runOperation } from "../src/value.ts";
+import { checkOperation, ExpressionWork, makeValue, runOperation } from "../src/value.ts";
+import { programEvaluator } from "../src/internal/value/evaluator.ts";
 import { entry, inspectedSpec, pair, S_SPEC, withdrawalMember, type Component4, type Entry } from "./basis-fixture.ts";
 import { a as A_REF, A_SPEC as BODY_A, ar, header, hex, int, K, mb, n as N_REF, POINTER_T, pointer, rec, REF_KEY_T, refKey, sha, tg, tx } from "./hand.ts";
 import { item, record } from "./inputs-fixture.ts";

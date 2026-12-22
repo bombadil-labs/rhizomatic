@@ -10,7 +10,8 @@
 import { createHash } from "node:crypto";
 import { isIndexName, keyResponseType, type IndexName } from "../request.ts";
 import { ExecutionLimit, memberWork, Reader, Work } from "../restricted.ts";
-import { hasType, labelOrder, readResultRecord, ValueWork, type RecordField, type Value } from "../value.ts";
+import { hasType, ValueWork, type Value } from "../value.ts";
+import { labelOrder, readResultRecord, type RecordField } from "./value/bytes.ts";
 import {
   basisShape, counters as invocationCounters, INVOCATION_LIMITS, type ComponentState, type InvocationLimits, type RestrictionState, publicationAt,
   type ScopeCopy, scopeCopy, componentAt, type RestrictionCopy, restrictionAt,

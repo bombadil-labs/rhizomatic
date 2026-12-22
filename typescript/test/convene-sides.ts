@@ -11,7 +11,10 @@ import {
   checkProgram, programInstruction, programOutput, runArgumentItems, runCall, runInstance, runInstanceAt, runInstanceInstruction, type ProgramPlan,
   type ProgramRun,
 } from "../src/program.ts";
-import { ExpressionWork, inspectValues, recordField, setElement, setSize, ValueWork, type ItemInspection, type OperationRun, type SummaryRun, type Value, type ValuesRun } from "../src/value.ts";
+import {
+  ExpressionWork, inspectValues, setElement, setSize, ValueWork, type ItemInspection, type OperationRun, type SummaryRun, type Value, type ValuesRun,
+} from "../src/value.ts";
+import { recordField } from "../src/internal/value/row-match.ts";
 import { arrayItems } from "./retain-fixture.ts";
 import { enc } from "./prefer-fixture.ts";
 import { CARD, CONVENE, DESK, keyListHex, keySetHex, tx, ar, type ConveneModel, type DeskModel } from "./convene-fixture.ts";

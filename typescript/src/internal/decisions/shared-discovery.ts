@@ -2,9 +2,8 @@
 // 09-programs.md §5.
 
 import { bindKeys } from "../../request.ts";
-import {
-  incomingRefKeys, incomingTargetKeys, pointersKeys, seedRefs, type Value,
-} from "../../value.ts";
+import { type Value } from "../../value.ts";
+import { incomingRefKeys, incomingTargetKeys, pointersKeys, seedRefs } from "../value/discovery.ts";
 import { demandsPerRef, Frontier, sortPositions } from "../discover.ts";
 import { DiscoverWork } from "../discover-work.ts";
 import { ResponseWork } from "../response.ts";

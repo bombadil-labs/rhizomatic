@@ -6,8 +6,9 @@ import type { Sequence } from "../../sequence.ts";
 import type { StrictRead } from "../../strict.ts";
 import type {
   CheckedExpression, CheckedOperation, CheckedRule, CheckedSummary, CheckedValues, MatchMode,
-  OperationRun, ParameterKind, ProgramType, SummaryRun, Value, ValuesRun, ValueType,
+  OperationRun, ParameterKind, SummaryRun, Value, ValuesRun, ValueType,
 } from "../../value.ts";
+import type { ProgramType } from "../value/plan.ts";
 import type { Correction } from "../../correct.ts";
 import type { SharedRun } from "../../shared.ts";
 import type { DiscoveryState, ProbeState } from "../shared.ts";

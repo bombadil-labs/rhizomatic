@@ -12,9 +12,9 @@ import { comparePrefixes, prefixOctets, RequestWork } from "../request.ts";
 import { compareBytes, ExecutionLimit, Unimplemented } from "../restricted.ts";
 import { MAX_SEQUENCE_COLUMNS } from "../sequence.ts";
 import { assembleStrict, type StrictRead, strictValue } from "../strict.ts";
-import {
-  bindProgramRule, isValue, programEvaluator, RULE_LIMITS, setSize, type Value,
-} from "../value.ts";
+import { isValue, RULE_LIMITS, setSize, type Value } from "../value.ts";
+import { programEvaluator } from "./value/evaluator.ts";
+import { bindProgramRule } from "./value/rule.ts";
 import { correctionStanding } from "../correct.ts";
 import { sealProgramShared, sharedDemands, sharedEntries } from "../shared.ts";
 import { demandAt } from "../demands.ts";

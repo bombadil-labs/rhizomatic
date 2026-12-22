@@ -3,7 +3,8 @@
 // ./decisions.ts can turn the visits into checked handles.
 import { PrefixBudget, prefixOctets, RequestWork, type ColumnPrefix } from "../request.ts";
 import { ExecutionLimit } from "../restricted.ts";
-import { hasType, isValue, MAX_NODES, reachedNodes, setSize, type Value, type ValueType } from "../value.ts";
+import { hasType, isValue, MAX_NODES, setSize, type Value, type ValueType } from "../value.ts";
+import { reachedNodes } from "./value/discovery.ts";
 import { distinctNames, readColumn, type Route } from "./acquire.ts";
 import { DemandsWork } from "./demands.ts";
 import { DiscoverWork } from "./discover-work.ts";

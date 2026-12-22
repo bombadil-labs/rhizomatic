@@ -36,10 +36,10 @@ import { ProgramWork, runInstanceInstruction, runInstruction, runShared, type Pr
 import { lowered, PROGRAM_LIMITS, runContextWith } from "../src/internal/program.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import {
-  bindRule, checkExpression, checkOperation, checkRule, ExpressionWork, inspectItems, inspectPredicate, judgmentTestItems, makeValue,
-  RULE_LIMITS, RuleWork, runExpression, runOperation, startEndpointRule, ValueWork, inspectJudgment, type OperationRun,
-  type ParameterDeclaration, type Value,
+  bindRule, checkExpression, checkOperation, checkRule, ExpressionWork, inspectItems, inspectPredicate, judgmentTestItems, makeValue, RULE_LIMITS,
+  RuleWork, runExpression, runOperation, ValueWork, inspectJudgment, type OperationRun, type ParameterDeclaration, type Value,
 } from "../src/value.ts";
+import { startEndpointRule } from "../src/internal/value/rule-session.ts";
 import { calculated, calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { arg, call, iface, imp, port } from "./calls-fixture.ts";
 import { decl, opd, program, X } from "./policy-fixture.ts";

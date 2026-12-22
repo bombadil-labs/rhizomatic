@@ -10,10 +10,9 @@ import { bindKeys, isIndexName, type IndexName, type KeyBinding } from "../reque
 import { ExecutionLimit } from "../restricted.ts";
 import { assembleStrict, type StrictRead } from "../strict.ts";
 import { assembleReports, type ProbeReports } from "../probe.ts";
-import {
-  buildPointerUnion, hasType, isValue, makeValue, MAX_NODES, reachedRefs, RULE_LIMITS, requireBoundRule, setSize, startSharedRules, startSourceRule,
-  type BoundRule, type Value,
-} from "../value.ts";
+import { hasType, isValue, makeValue, MAX_NODES, RULE_LIMITS, setSize, type BoundRule, type Value } from "../value.ts";
+import { buildPointerUnion, reachedRefs } from "./value/discovery.ts";
+import { requireBoundRule, startSharedRules, startSourceRule } from "./value/rule-session.ts";
 import type { Position } from "./decisions.ts";
 import { CorrectWork } from "./correct-work.ts";
 import {

@@ -26,10 +26,11 @@ import {
   assembleStrict, contributorsAt, inspectStrict, type StrictRead, strictDemand, strictMisses, strictRange, strictValue,
 } from "../src/strict.ts";
 import {
-  bindRule, checkValues, compareValues, decodeValue, endpointPair, inspectJudgment, judgeRule, judgmentEntry, judgmentPair,
-  judgmentSite, makeValue, projectEndpoints, rulePair, runValues, setSize, startRule, Value, ValueWork, type CheckedRule,
-  type ParameterDeclaration, type ValueInput, type ValueType,
+  bindRule, checkValues, compareValues, decodeValue, inspectJudgment, judgeRule, judgmentEntry, judgmentPair, judgmentSite, makeValue, rulePair,
+  runValues, setSize, Value, ValueWork, type CheckedRule, type ParameterDeclaration, type ValueInput, type ValueType,
 } from "../src/value.ts";
+import { endpointPair, projectEndpoints } from "../src/internal/value/endpoint.ts";
+import { startRule } from "../src/internal/value/rule-session.ts";
 import { Unimplemented } from "../src/restricted.ts";
 import {
   a, A, A_SPEC, ALL_KEY, ALL_KEY_T, ar, author, AUTHOR_KEY_T, authorKey, b, B, B_SPEC, bodyHex, bs, C, clean, COVERAGE, hex, header,

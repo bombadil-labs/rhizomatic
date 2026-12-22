@@ -5,7 +5,8 @@
 import { demandAt, demandCount, DemandsWork, isDemands, type DemandEntry, type Demands } from "../demands.ts";
 import { ExecutionLimit } from "../restricted.ts";
 import { keySetResponseType, requestQuestion, RequestWork, sameScope, type IndexName, type Request } from "../request.ts";
-import { isValue, readTextNames, sameElement, setSize, type TextNames, type Value, type ValueType, ValueWork } from "../value.ts";
+import { isValue, setSize, type Value, type ValueType, ValueWork } from "../value.ts";
+import { readTextNames, sameElement, type TextNames } from "./value/probe-report.ts";
 import { MAX_REPORTS, ProbeWork } from "./probe.ts";
 import { ResponseWork } from "./response.ts";
 import { StrictWork } from "./strict.ts";

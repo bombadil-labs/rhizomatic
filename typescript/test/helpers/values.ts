@@ -2,9 +2,9 @@
 
 import assert from "node:assert/strict";
 import {
-  checkExpression, compareValues, decodeValue, encodeValue, encodeValuePair, ExpressionWork, makeValue, readEmbeddedPair, runExpression, Value,
-  ValueWork,
+  checkExpression, compareValues, decodeValue, encodeValue, encodeValuePair, ExpressionWork, makeValue, runExpression, Value, ValueWork,
 } from "../../src/value.ts";
+import { readEmbeddedPair } from "../../src/internal/value/bytes.ts";
 import { hex, sha, unhex } from "../hand.ts";
 import { B, bool, key, type Ty } from "./types.ts";
 

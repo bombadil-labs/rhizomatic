@@ -3,12 +3,24 @@
 import { ExecutionLimit, Unimplemented } from "../../restricted.ts";
 import { demandsPerRef, indexParts, partitionMisses, type PartsRanges } from "../discover.ts";
 import {
-  type Binding, buildPointerUnion, buildReports, buildUnion, type BuiltUnion, calculationEvaluator,
-  citingRefs, encodeValuePair, endpointUnion, incomingRefKeys, incomingTargetKeys, makeValue,
-  pairOctets, pointerPositions, pointersKeys, projectCalculationRead, projectCalculationSource,
-  reachedNodes, reachedRefs, readTextNames, type RuleDisposition, ruleEndpointMask, ruleNeeds,
-  sameCanonical, seedRefs, setElement, setSize, sourceUnion, type Value, type ValueType,
+  type Binding, encodeValuePair, makeValue, type RuleDisposition, setElement, setSize, type Value,
+  type ValueType,
 } from "../../value.ts";
+import {
+  projectCalculationRead, projectCalculationSource, sourceUnion,
+} from "../value/basis-rule.ts";
+import { pairOctets } from "../value/bytes.ts";
+import {
+  buildPointerUnion, citingRefs, incomingRefKeys, incomingTargetKeys, pointerPositions,
+  pointersKeys, reachedNodes, reachedRefs, seedRefs,
+} from "../value/discovery.ts";
+import { ruleEndpointMask } from "../value/endpoint.ts";
+import { calculationEvaluator } from "../value/evaluator.ts";
+import { buildReports, readTextNames } from "../value/probe-report.ts";
+import { sameCanonical } from "../value/row-match.ts";
+import { endpointUnion } from "../value/rule-session.ts";
+import { ruleNeeds } from "../value/rule.ts";
+import { buildUnion, type BuiltUnion } from "../value/strict-union.ts";
 import { type IndexName, keySetResponseType } from "../../request.ts";
 import { runStanding } from "../standing.ts";
 import { basisArgument, basisField, basisRequest, basisRequests } from "../basis.ts";

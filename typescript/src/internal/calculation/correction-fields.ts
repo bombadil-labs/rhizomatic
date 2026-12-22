@@ -2,13 +2,15 @@
 // spec/alg2/08-discovery.md §§3–6.
 
 import {
+  type CheckedRule, ExpressionWork, type ItemInspection, RULE_LIMITS, type RuleDisposition,
+  type RuleLimits, type RuleRoot, ruleSite, type SiteKind, type Value,
+} from "../../value.ts";
+import {
   calculationCorrelatePointer as calculationCorrelatePointer0,
   calculationCorrelateRow as calculationCorrelateRow0, calculationCorrelateSite,
-  calculationExistsRow as calculationExistsRow0, calculationExistsSite,
-  calculationRuleSite, calculationRuleTest, type CheckedRule, ExpressionWork, type ItemInspection,
-  RULE_LIMITS, type RuleDisposition, type RuleLimits, type RuleRoot, ruleSite, type SiteKind,
-  type Value,
-} from "../../value.ts";
+  calculationExistsRow as calculationExistsRow0, calculationExistsSite, calculationRuleSite,
+  calculationRuleTest,
+} from "../value/basis-rule.ts";
 import { ruleInspectionBudget } from "../value/rule-item.ts";
 import type { CheckedLink } from "../program.ts";
 import {

@@ -36,7 +36,9 @@ import { responseValue } from "./internal/decisions.ts";
 import { checkSlot } from "./internal/slot.ts";
 import { StrictWork } from "./internal/strict.ts";
 import type { IndexName } from "./request.ts";
-import { buildUnion, makeValue, textNames, type TextNames, type Value } from "./value.ts";
+import { makeValue, type Value } from "./value.ts";
+import { textNames, type TextNames } from "./internal/value/probe-report.ts";
+import { buildUnion } from "./internal/value/strict-union.ts";
 import { namedPosition } from "./internal/host.ts";
 import { type Contribution, contributionsOf } from "./internal/links.ts";
 

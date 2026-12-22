@@ -26,9 +26,8 @@ import {
 import { encodeRequest, isRequest } from "../src/request.ts";
 import { inspectResponse, rowEvidence } from "../src/response.ts";
 import { strictValue } from "../src/strict.ts";
-import {
-  checkOperation, incomingTargetKeys, inspectValue, makeValue, pointersKeys, runOperation, setSize, type Value, ValueWork,
-} from "../src/value.ts";
+import { checkOperation, inspectValue, makeValue, runOperation, setSize, type Value, ValueWork } from "../src/value.ts";
+import { incomingTargetKeys, pointersKeys } from "../src/internal/value/discovery.ts";
 import { runDiscoverParts } from "../src/internal/decisions.ts";
 import { LIMITS } from "../src/internal/totals.ts";
 import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";

@@ -5,9 +5,10 @@ import type { IndexName } from "../../request.ts";
 import type { Sequence } from "../../sequence.ts";
 import type { StrictRead } from "../../strict.ts";
 import {
-  ExpressionWork, type ItemInspection, type OperationRun, prepareArgumentItems,
-  ruleCorrelateOperand, ruleOperand, type SummaryRun, type Value, type ValuesRun,
+  ExpressionWork, type ItemInspection, type OperationRun, ruleCorrelateOperand, ruleOperand,
+  type SummaryRun, type Value, type ValuesRun,
 } from "../../value.ts";
+import { prepareArgumentItems } from "../value/item.ts";
 import {
   type Correction, correctionDemandOf, correctionRead, correctionReadOf, correctionSourceReadOf,
 } from "../../correct.ts";

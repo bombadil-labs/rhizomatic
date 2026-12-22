@@ -27,7 +27,8 @@ import { lowered, PROGRAM_LIMITS, runContextWith, type ProgramLimits } from "../
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
 import { LIMITS } from "../src/internal/totals.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
-import { bindProgramRule, bindRule, RULE_LIMITS, RuleWork, ruleOperands, type Value } from "../src/value.ts";
+import { bindRule, RULE_LIMITS, RuleWork, ruleOperands, type Value } from "../src/value.ts";
+import { bindProgramRule } from "../src/internal/value/rule.ts";
 import { CalculationWork, calculationCorrelate, calculationPair } from "../src/calculation.ts";
 import { calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
@@ -277,7 +278,8 @@ describe("handles, copies and boundaries", () => {
         await load(${JSON.stringify(first)});
         const { checkProgram, programInstruction, runCorrelateOperand } = await load("program");
         const { calculationCorrelate, calculationCorrelatePointer, calculationCorrelateRow } = await load("calculation");
-        const { ruleCorrelateOperand, judgmentCorrelate, calculationCorrelateSite } = await load("value");
+        const { ruleCorrelateOperand, judgmentCorrelate } = await load("value");
+        const { calculationCorrelateSite } = await load("internal/value/basis-rule");
         for (const g of [runCorrelateOperand, calculationCorrelate, ruleCorrelateOperand, judgmentCorrelate]) assert.throws(() => g({}, 0, 0, 0, 0), TypeError);
         for (const g of [calculationCorrelatePointer, calculationCorrelateRow]) assert.throws(() => g({}, 0, 0, 0, 0, 0), TypeError);
         assert.throws(() => calculationCorrelateSite({}, {}, 0, 0), TypeError);

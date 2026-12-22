@@ -10,7 +10,8 @@
 
 import { sha256 } from "../assertion.ts";
 import { ExecutionLimit, Reader, Work, Writer } from "../restricted.ts";
-import { labelOrder, MAX_RESULT_FIELDS, readResultRecord, ValueWork, writeResultRecords, type RecordField, type Value } from "../value.ts";
+import { ValueWork, type Value } from "../value.ts";
+import { labelOrder, MAX_RESULT_FIELDS, readResultRecord, writeResultRecords, type RecordField } from "./value/bytes.ts";
 import { isObservation, observationField, observationFields, observationForm, observationRefusal, type Observation } from "./observation.ts";
 import type { Section, Site } from "./program.ts";
 import { isSelectionRefusal } from "./publication.ts";

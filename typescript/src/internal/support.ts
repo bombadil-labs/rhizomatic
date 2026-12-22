@@ -11,10 +11,11 @@
 
 import { sha256 } from "../assertion.ts";
 import { equal, ExecutionLimit, Reader, Work } from "../restricted.ts";
+import { setSize, ValueWork, type Value, type ValueType } from "../value.ts";
+import { labelOrder } from "./value/bytes.ts";
 import {
-  computeSupportDelta, labelOrder, readSupportChanges, setSize, supportDeltaSet, supportDeltaTypes, ValueWork,
-  type SupportComputed, type SupportDelta, type Value, type ValueType,
-} from "../value.ts";
+  computeSupportDelta, readSupportChanges, supportDeltaSet, supportDeltaTypes, type SupportComputed, type SupportDelta,
+} from "./value/support.ts";
 import {
   readRefusal, siteFits, isPortableResult, resultDigest, resultField, resultFields, resultForm, resultRefusal, type PortableResult, type ResultReason,
   type ResultSite,

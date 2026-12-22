@@ -128,9 +128,9 @@ import { requireSharedKey } from "./internal/keys.ts";
 import type { Fallback } from "./internal/decisions.ts";
 import { responseValue } from "./internal/decisions.ts";
 import { standingDecision, standing, inspectStanding, type DecidedPair, type Standing } from "./standing.ts";
-import {
-  setSize, type BoundRule, type BuiltUnion, type EndpointProjection, type RuleJudgment, type SourcePointers, type Value,
-} from "./value.ts";
+import { setSize, type BoundRule, type RuleJudgment, type SourcePointers, type Value } from "./value.ts";
+import type { EndpointProjection } from "./internal/value/endpoint.ts";
+import type { BuiltUnion } from "./internal/value/strict-union.ts";
 import type { Contribution } from "./discover.ts";
 import { latin1 } from "./internal/octets.ts";
 import { namedPosition } from "./internal/host.ts";
