@@ -221,28 +221,29 @@ export interface Visits { left: number }
 
 /**
  * Exact type equality. Each visited node, the root included even on identity, is one type check.
- * Under a check's allowance, stop before the visit that would exceed it.
+ * Under a check's allowance, stop before the visit that would exceed it. With `full`, as a union
+ * or a walk checks its operands (07 §§1 and 5), one shared tree is still visited node by node.
  */
-export function typeEqual(m: ValueWork, a: Ty, b: Ty, visits?: Visits): boolean {
+export function typeEqual(m: ValueWork, a: Ty, b: Ty, visits?: Visits, full = false): boolean {
   if (visits !== undefined) {
     if (visits.left === 0) throw new ExecutionLimit(`a check exceeds ${MAX_CHECK_VISITS} type-node visits`);
     visits.left--;
   }
   ValueWork.typeCheck(m);
-  if (a === b) return true;
+  if (a === b && !full) return true;
   if (a.k !== b.k) return false;
   switch (a.k) {
     case OPTION:
     case LIST:
     case SET:
-      return typeEqual(m, (a as { of: Ty }).of, (b as { of: Ty }).of, visits);
+      return typeEqual(m, (a as { of: Ty }).of, (b as { of: Ty }).of, visits, full);
     case RECORD: {
       const x = a as Extract<Ty, { k: typeof RECORD }>;
       const y = b as Extract<Ty, { k: typeof RECORD }>;
       if (x.names.length !== y.names.length) return false;
       for (let i = 0; i < x.names.length; i += 1) {
         if (compareText(m, x.names[i]!, y.names[i]!) !== 0) return false;
-        if (!typeEqual(m, x.types[i]!, y.types[i]!, visits)) return false;
+        if (!typeEqual(m, x.types[i]!, y.types[i]!, visits, full)) return false;
       }
       return true;
     }
@@ -250,7 +251,7 @@ export function typeEqual(m: ValueWork, a: Ty, b: Ty, visits?: Visits): boolean 
       const x = (a as { types: readonly Ty[] }).types;
       const y = (b as { types: readonly Ty[] }).types;
       if (x.length !== y.length) return false;
-      for (let i = 0; i < x.length; i += 1) if (!typeEqual(m, x[i]!, y[i]!, visits)) return false;
+      for (let i = 0; i < x.length; i += 1) if (!typeEqual(m, x[i]!, y[i]!, visits, full)) return false;
       return true;
     }
     default:

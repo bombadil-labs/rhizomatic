@@ -5,9 +5,9 @@ import {
   MAX_NODES, MAX_OPERATION_COMPONENTS, MAX_OPERATION_STEPS, MAX_TYPE_LEVELS,
 } from "../limits.ts";
 import {
-  LIST, OPTION, RECORD, SET, TUPLE, type Ty, typeLevels, typeNodes, type ValueType,
+  LIST, OPTION, RECORD, SET, type Ty, typeLevels, typeNodes, type ValueType,
 } from "./rep.ts";
-import { ExpressionWork, ValueWork } from "./work.ts";
+import { ExpressionWork } from "./work.ts";
 import { MAX_CHECK_VISITS } from "./budget.ts";
 import { compareText, typeEqual, type Visits } from "./order.ts";
 import { Build, Invalid } from "./construct.ts";
@@ -277,7 +277,7 @@ function checkUnion(b: Build, xm: ExpressionWork, decls: Declarations, item: unk
   const input = decls.types[at]!;
   const other = decls.types[secondAt]!;
   const visits: Visits = { left: MAX_CHECK_VISITS };
-  if (!walkEqual(b.m, (input as { of: Ty }).of, (other as { of: Ty }).of, visits)) throw new Invalid();
+  if (!typeEqual(b.m, (input as { of: Ty }).of, (other as { of: Ty }).of, visits, true)) throw new Invalid();
   return makeOperation(Object.freeze({
     kind: "union", at, input, root: null, decls, result: input, right: undefined,
     second: Object.freeze({ at: secondAt, input: other }),
@@ -309,8 +309,8 @@ function checkWalk(b: Build, xm: ExpressionWork, decls: Declarations, item: unkn
   const vertex = named(seedRow, WALK_SEED_NAMES)[0]!;
   const ends = named(edgeRow, WALK_EDGE_NAMES);
   const visits: Visits = { left: MAX_CHECK_VISITS };
-  if (!walkEqual(b.m, vertex, ends[0]!, visits)) throw new Invalid();
-  if (!walkEqual(b.m, vertex, ends[1]!, visits)) throw new Invalid();
+  if (!typeEqual(b.m, vertex, ends[0]!, visits, true)) throw new Invalid();
+  if (!typeEqual(b.m, vertex, ends[1]!, visits, true)) throw new Invalid();
   return makeOperation(Object.freeze({
     kind: "walk", at, input, root: null, decls, result: input, right: undefined,
     second: Object.freeze({ at: edgesAt, input: edges }),
@@ -318,43 +318,6 @@ function checkWalk(b: Build, xm: ExpressionWork, decls: Declarations, item: unkn
 }
 const WALK_SEED_NAMES: readonly string[] = Object.freeze(["vertex"]);
 const WALK_EDGE_NAMES: readonly string[] = Object.freeze(["from", "to"]);
-
-/**
- * Exact type equality without the identity shortcut of typeEqual: every node of the shorter
- * common structure is visited and charged as one type check, names compared, even when a and b
- * are one tree. Under a check's allowance, stop before the visit that would exceed it.
- */
-function walkEqual(m: ValueWork, a: Ty, b: Ty, visits: Visits): boolean {
-  if (visits.left === 0) throw new ExecutionLimit(`a check exceeds ${MAX_CHECK_VISITS} type-node visits`);
-  visits.left--;
-  ValueWork.typeCheck(m);
-  if (a.k !== b.k) return false;
-  switch (a.k) {
-    case OPTION:
-    case LIST:
-    case SET:
-      return walkEqual(m, (a as { of: Ty }).of, (b as { of: Ty }).of, visits);
-    case RECORD: {
-      const x = a as Extract<Ty, { k: typeof RECORD }>;
-      const y = b as Extract<Ty, { k: typeof RECORD }>;
-      if (x.names.length !== y.names.length) return false;
-      for (let i = 0; i < x.names.length; i += 1) {
-        if (compareText(m, x.names[i]!, y.names[i]!) !== 0) return false;
-        if (!walkEqual(m, x.types[i]!, y.types[i]!, visits)) return false;
-      }
-      return true;
-    }
-    case TUPLE: {
-      const x = (a as { types: readonly Ty[] }).types;
-      const y = (b as { types: readonly Ty[] }).types;
-      if (x.length !== y.length) return false;
-      for (let i = 0; i < x.length; i += 1) if (!walkEqual(m, x[i]!, y[i]!, visits)) return false;
-      return true;
-    }
-    default:
-      return true; // equal scalar or Target codes
-  }
-}
 
 /**
  * The result type of expand for row type R and the type of its expression: Set({left R, value T})
