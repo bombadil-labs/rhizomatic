@@ -538,12 +538,22 @@ export function judgmentTest(judgment: RuleJudgment, test: number): boolean {
  * satisfying combination, once in ascending order (judgmentCorrelate lists every combination).
  */
 export function judgmentSite(judgment: RuleJudgment, test: number, site: number): SiteFields {
+  const { hits } = judgedSite(judgment, test, site);
+  return { matched: hits.length > 0, witnesses: [...hits] };
+}
+
+/** One site with what the judgment kept there, read by direct index. Bad positions throw RangeError. */
+function judgedSite(judgment: RuleJudgment, test: number, site: number) {
   const j = openJudgment(judgment);
   const plan = j.bound.plan;
-  const own = at(plan.sites, test);
-  at(own, site);
-  const found = j.hits[plan.base[test]! + site]!;
-  return { matched: found.length > 0, witnesses: [...found] };
+  const x = at(at(plan.sites, test), site);
+  const flat = plan.base[test]! + site;
+  return { j, plan, x, found: j.exists[flat]!, hits: j.hits[flat]! };
+}
+
+/** The positions in G of one complete equal group, ascending. A miss, -1, has none. */
+function groupRows(index: ExistsIndex, group: number): number[] {
+  return group < 0 ? [] : index.sorted.slice(index.starts[group]!, index.starts[group + 1]!);
 }
 
 /** What one exists site of a judgment found. Fresh on every call: the lists are copies. */
@@ -569,21 +579,17 @@ export interface ExistsFields {
  * throw RangeError and a forged judgment TypeError.
  */
 export function judgmentExists(judgment: RuleJudgment, test: number, site: number): ExistsFields | null {
-  const j = openJudgment(judgment);
-  const plan = j.bound.plan;
-  const x = at(at(plan.sites, test), site);
+  const { j, plan, x, found, hits } = judgedSite(judgment, test, site);
   if (x.kind !== EXISTS_SITE) return null;
-  const flat = plan.base[test]! + site;
-  const found = j.exists[flat] as ExistsFound;
-  const { index, group } = found;
+  const { index, key, group } = found as ExistsFound;
   const g = siteRelation(plan, x.relation);
   return {
     relation: g.name,
     position: g.position,
     rows: boundRelation(j.bound, x.relation),
-    key: construct(x.left!.ty, found.key),
-    group: group < 0 ? [] : index.sorted.slice(index.starts[group]!, index.starts[group + 1]!),
-    hits: [...j.hits[flat]!],
+    key: construct(x.left!.ty, key),
+    group: groupRows(index, group),
+    hits: [...hits],
   };
 }
 
@@ -601,11 +607,9 @@ export function judgmentExistsRow(
 function relationRow(
   judgment: RuleJudgment, test: number, site: number, position: number, kind: number,
 ): { readonly row: Value; readonly key: Value } {
-  const j = openJudgment(judgment);
-  const plan = j.bound.plan;
-  const x = at(at(plan.sites, test), site);
+  const { plan, x, found } = judgedSite(judgment, test, site);
   if (x.kind !== kind) throw new TypeError(`that site is not ${kind === EXISTS_SITE ? "an exists" : "a correlate"} site`);
-  const index = j.exists[plan.base[test]! + site]!.index;
+  const { index } = found;
   const row = at(index.rows, position);
   const rowTy = siteRelation(plan, x.relation).row;
   return { row: construct(rowTy, row), key: construct(x.left!.ty, index.keys[position]!) };
@@ -636,15 +640,12 @@ export interface CorrelateFields {
  * throw RangeError and a forged judgment TypeError.
  */
 export function judgmentCorrelate(judgment: RuleJudgment, test: number, site: number): CorrelateFields | null {
-  const j = openJudgment(judgment);
-  const plan = j.bound.plan;
-  const x = at(at(plan.sites, test), site);
+  const { j, plan, x, found: kept, hits } = judgedSite(judgment, test, site);
   if (x.kind !== CORRELATE_SITE) return null;
-  const flat = plan.base[test]! + site;
-  const found = j.exists[flat] as CorrelateFound;
+  const found = kept as CorrelateFound;
   const combinations: [number, number][] = [];
   // The stored witnesses skip every miss and every group with no hits.
-  for (const i of j.hits[flat]!) {
+  for (const i of hits) {
     for (let y = found.starts[i]!; y < found.starts[i + 1]!; y += 1) combinations.push([i, found.positions[y]!]);
   }
   const g = siteRelation(plan, x.relation);
@@ -675,17 +676,13 @@ export interface CorrelatePointerFields {
  * throws RangeError; a site of another kind TypeError.
  */
 export function judgmentCorrelatePointer(judgment: RuleJudgment, test: number, site: number, index: number): CorrelatePointerFields {
-  const j = openJudgment(judgment);
-  const plan = j.bound.plan;
-  const x = at(at(plan.sites, test), site);
+  const { x, found: kept } = judgedSite(judgment, test, site);
   if (x.kind !== CORRELATE_SITE) throw new TypeError("that site is not a correlate site");
-  const found = j.exists[plan.base[test]! + site] as CorrelateFound;
+  const found = kept as CorrelateFound;
   const key = at(found.keys, index);
-  const group = found.groups[index]!;
-  const ix = found.index;
   return {
     key: construct(x.left!.ty, key),
-    group: group < 0 ? [] : ix.sorted.slice(ix.starts[group]!, ix.starts[group + 1]!),
+    group: groupRows(found.index, found.groups[index]!),
     hits: Array.from(found.positions.subarray(found.starts[index]!, found.starts[index + 1]!)),
   };
 }

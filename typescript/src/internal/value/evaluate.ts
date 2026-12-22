@@ -136,6 +136,19 @@ export function placeBindings(
   return params as readonly P[];
 }
 
+/** Both steps for a run: the payloads and the caller's Values, each by declaration position. */
+export function bindParameters(
+  bindings: unknown, decls: Declarations, xm: ExpressionWork, reads?: readonly Node[],
+): { readonly params: readonly P[]; readonly values: readonly Value[] } | undefined {
+  // A forged meter throws here, before any binding is read.
+  const vm = ExpressionWork.valueMeter(xm);
+  const supplied = readBindings(bindings, decls);
+  if (supplied === undefined) return undefined;
+  const values: Value[] = new Array(decls.names.length);
+  const params = placeBindings(vm, xm, decls, supplied, values, reads);
+  return params === undefined ? undefined : { params, values: Object.freeze(values) };
+}
+
 /** The bound entries of a run in name order, skipping a declaration a sparse binding left unbound. */
 export function presentBindings(names: readonly string[], values: readonly Value[]): [string, Value][] {
   const out: [string, Value][] = [];

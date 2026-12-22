@@ -15,7 +15,7 @@ import {
 import {
   checkSyntax, Compile, compile, declarations, instruction, isRowType, parametersRead,
 } from "./expression.ts";
-import { type Env, evaluate, placeBindings, presentBindings, readBindings } from "./evaluate.ts";
+import { bindParameters, type Env, evaluate, presentBindings } from "./evaluate.ts";
 import { resultSet } from "./group.ts";
 import { INSTRUCTIONS } from "./operation.ts";
 import { coalesce } from "./operation-run.ts";
@@ -233,13 +233,9 @@ export function runProgramValues(
 ): RunValuesResult {
   const vals = openValues(values);
   if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
-  const vm = ExpressionWork.valueMeter(meter);
-  const refused = { ok: false, reason: "invalid-binding" } as const;
-  const supplied = readBindings(bindings, vals.decls);
-  if (supplied === undefined) return refused;
-  const bound: Value[] = new Array(vals.decls.names.length);
-  const params = placeBindings(vm, meter, vals.decls, supplied, bound, sparse ? vals.roots : undefined);
-  if (params === undefined) return refused;
+  const bound = bindParameters(bindings, vals.decls, meter, sparse ? vals.roots : undefined);
+  if (bound === undefined) return { ok: false, reason: "invalid-binding" };
+  const { params } = bound;
   resultLimit(typeNodes(vals.result) + 1);
   const budget = freshBudget(program);
   // No current row. Each Some arm pops its own binding, so one environment serves every expression.
@@ -253,7 +249,7 @@ export function runProgramValues(
     run: makeValuesRun(Object.freeze({
       vals,
       values,
-      bound: Object.freeze(bound),
+      bound: bound.values,
       result,
       output: payload,
       contributors,

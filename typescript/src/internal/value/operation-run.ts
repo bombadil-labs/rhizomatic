@@ -15,7 +15,7 @@ import {
   type Binding, type CheckedOperation, type ExpansionKind, type MatchMode, type Node, type Op,
   openOperation, opens, type OperationKind, operationNodes, type Right, rootOf,
 } from "./plan.ts";
-import { evaluate, placeBindings, presentBindings, readBindings, rowEnv } from "./evaluate.ts";
+import { bindParameters, evaluate, presentBindings, rowEnv } from "./evaluate.ts";
 import { findGroup, groupPositions, type KeyGroups, mergeSort, resultSet } from "./group.ts";
 
 /** One immediate contributor of a union row: the operand role and the zero-based position in that
@@ -471,14 +471,9 @@ export function runProgramOperation(
 ): RunOperationResult {
   const op = openOperation(operation);
   if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
-  const vm = ExpressionWork.valueMeter(meter);
-  const refused = { ok: false, reason: "invalid-binding" } as const;
-  const supplied = readBindings(bindings, op.decls);
-  if (supplied === undefined) return refused;
-  const values: Value[] = new Array(op.decls.names.length);
-  // Union and walk have no expression roots and read no value parameters.
-  const params = placeBindings(vm, meter, op.decls, supplied, values, sparse ? operationNodes(op) : undefined);
-  if (params === undefined) return refused;
+  const bound = bindParameters(bindings, op.decls, meter, sparse ? operationNodes(op) : undefined);
+  if (bound === undefined) return { ok: false, reason: "invalid-binding" };
+  const { params, values } = bound;
   const input = params[op.at] as readonly P[];
   // Only join, attach and expand of a program draw on the run's shared result allowance
   // (docs/alg2/3-60-unique.md, "Work and stops").
@@ -506,7 +501,7 @@ export function runProgramOperation(
   if (shared !== undefined) shared.nodes -= ran.resultNodes;
   return {
     ok: true,
-    run: makeRun(Object.freeze({ ...ran, op, operation, values: Object.freeze(values), input })),
+    run: makeRun(Object.freeze({ ...ran, op, operation, values, input })),
   };
 }
 

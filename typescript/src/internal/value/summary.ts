@@ -25,7 +25,7 @@ import {
   relationOperand,
 } from "./expression.ts";
 import {
-  type Env, evaluate, placeBindings, presentBindings, quotient, readBindings, rowEnv, sum,
+  bindParameters, type Env, evaluate, presentBindings, quotient, rowEnv, sum,
 } from "./evaluate.ts";
 import { groupPositions, mergeSort, resultSet } from "./group.ts";
 import { INSTRUCTIONS } from "./operation.ts";
@@ -733,12 +733,9 @@ export function runProgramSummary(
   const summ = openSummary(summary);
   if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
   const vm = ExpressionWork.valueMeter(meter);
-  const refused = { ok: false, reason: "invalid-binding" } as const;
-  const supplied = readBindings(bindings, summ.decls);
-  if (supplied === undefined) return refused;
-  const bound: Value[] = new Array(summ.decls.names.length);
-  const params = placeBindings(vm, meter, summ.decls, supplied, bound, sparse ? summaryNodes(summ) : undefined);
-  if (params === undefined) return refused;
+  const bound = bindParameters(bindings, summ.decls, meter, sparse ? summaryNodes(summ) : undefined);
+  if (bound === undefined) return { ok: false, reason: "invalid-binding" };
+  const { params } = bound;
   const domainTy = summ.decls.types[summ.domainAt]!;
   const domain = params[summ.domainAt] as readonly P[];
   const input = params[summ.inputAt] as readonly P[];
@@ -887,7 +884,7 @@ export function runProgramSummary(
     run: makeSummaryRun(Object.freeze({
       summ,
       summary,
-      bound: Object.freeze(bound),
+      bound: bound.values,
       domain,
       input,
       result,

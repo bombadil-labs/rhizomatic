@@ -22,7 +22,7 @@ import {
   CheckedTypeInput, checkSyntax, Compile, compile, declared, ENDPOINTS, isRowType,
   MAX_EXPRESSION_OCCURRENCES, operandPair, parametersRead, relationName, type Snap, SyntaxReader,
 } from "./expression.ts";
-import { placeBindings, readBindings } from "./evaluate.ts";
+import { bindParameters } from "./evaluate.ts";
 import { lowerLimits } from "../host.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -772,15 +772,9 @@ export function bindRule(plan: CheckedRule, bindings: readonly Binding[], meter:
   const p = openRule(plan);
   if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
   const xm = RuleWork.expressionMeter(meter);
-  const refused = { ok: false, reason: "invalid-binding" } as const;
   // A program rule's relation operands have no name: only bindProgramRule supplies them.
-  if (p.operands.length > 0) return refused;
-  const supplied = readBindings(bindings, p.decls);
-  if (supplied === undefined) return refused;
-  const values: Value[] = new Array(p.decls.names.length);
-  const params = placeBindings(ExpressionWork.valueMeter(xm), xm, p.decls, supplied, values);
-  if (params === undefined) return refused;
-  return { ok: true, rule: makeBound(Object.freeze({ plan: p, handle: plan, params, values: Object.freeze(values), relations: Object.freeze([]) })) };
+  if (p.operands.length > 0) return { ok: false, reason: "invalid-binding" };
+  return bindRuleTo(p, plan, bindings, [], xm);
 }
 
 /**
@@ -795,22 +789,18 @@ export function bindProgramRule(
   const p = openRule(plan);
   if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
   if (!Array.isArray(relations)) throw new TypeError("the relations must be an array of Values");
-  const xm = RuleWork.expressionMeter(meter);
-  const vm = ExpressionWork.valueMeter(xm);
-  const refused = { ok: false, reason: "invalid-binding" } as const;
-  const supplied = readBindings(bindings, p.decls);
-  if (supplied === undefined) return refused;
-  const values: Value[] = new Array(p.decls.names.length);
-  const params = placeBindings(vm, xm, p.decls, supplied, values);
-  if (params === undefined) return refused;
-  const own = relationPayloads(vm, p, relations);
-  if (own === undefined) return refused;
-  return {
-    ok: true,
-    rule: makeBound(Object.freeze({
-      plan: p, handle: plan, params: Object.freeze([...params, ...own.payloads]), values: Object.freeze(values), relations: own.values,
-    })),
-  };
+  return bindRuleTo(p, plan, bindings, relations, RuleWork.expressionMeter(meter));
+}
+
+/** The value parameters first, then the relations. */
+function bindRuleTo(
+  p: RulePlan, plan: CheckedRule, bindings: readonly Binding[], relations: readonly Value[], xm: ExpressionWork,
+): BindRuleResult {
+  const own = bindParameters(bindings, p.decls, xm);
+  const operands = own && relationPayloads(ExpressionWork.valueMeter(xm), p, relations);
+  if (own === undefined || operands === undefined) return { ok: false, reason: "invalid-binding" };
+  const params = Object.freeze([...own.params, ...operands.payloads]);
+  return { ok: true, rule: makeBound(Object.freeze({ plan: p, handle: plan, params, values: own.values, relations: operands.values })) };
 }
 
 /** Each supplied relation operand of a program rule, read once and checked against its Set type. */
