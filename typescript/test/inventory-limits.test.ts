@@ -48,9 +48,25 @@ function guarded(name: string, bodies: readonly Uint8Array[], reads: Reads): Uin
   assert.equal(out.length, bodies.length);
   return out;
 }
-const guardAnswers = (stores: Record<string, Store>, reads: Reads) => {
+// Joint totals omit a charge that did not fit. Check the independent copy meter from
+// R's answer callback until the stop, before any decoding. Only R can copy here.
+// At the three stops that permits 0, 298, or 298 + 115 octets respectively.
+function watchCopies(meter: DemandsWork) {
+  let beforeR: number | undefined;
+  return {
+    begin() { beforeR = meter.work.copied; },
+    check(charged: number) {
+      assert.ok(beforeR !== undefined, "R supplied its answer");
+      assert.equal(meter.work.copied - beforeR, charged - AFTER_L, "only the fitting bytes of R were copied");
+    },
+  };
+}
+const guardAnswers = (stores: Record<string, Store>, reads: Reads, beginR?: () => void) => {
   for (const c of COMPS) {
-    stores[c]!.answers.set(Q_ALL[c], () => ({ response: unhex(allResp(HOLD[c])), candidates: guarded(c, allBodies(HOLD[c]), reads) }));
+    stores[c]!.answers.set(Q_ALL[c], () => {
+      if (c === "R") beginR?.();
+      return { response: unhex(allResp(HOLD[c])), candidates: guarded(c, allBodies(HOLD[c]), reads) };
+    });
   }
 };
 interface Row { readonly lower: Lower; readonly octets: number; readonly candidates: number; readonly bodies: number; readonly decoded: number; readonly reads: Reads }
@@ -85,11 +101,12 @@ describe("§58: the costs on paper", () => {
 function sequence(steps: readonly ("probe" | "strict")[], lower: Lower) {
   const reads: Reads = [];
   const log: Call[] = [];
-  const stores = storesAt("04", unavailableAt("04"), (s) => (vary(s), guardAnswers(s, reads)));
+  const meter = new DemandsWork();
+  const copies = watchCopies(meter);
+  const stores = storesAt("04", unavailableAt("04"), (s) => (vary(s), guardAnswers(s, reads, copies.begin)));
   const columns = COMPS.map((c) => column(c, HOLD[c], stores[c], log, { on: false }));
   const keys = valueOf(askHex(true));
   const plan: SequenceStep[] = steps.map((mode) => ({ mode, access: "batch", index: "all", keys, slot: [0, 1] }));
-  const meter = new DemandsWork();
   let stopped = false;
   let outcome: string | null = null;
   try {
@@ -98,7 +115,7 @@ function sequence(steps: readonly ("probe" | "strict")[], lower: Lower) {
     assert.ok(error instanceof ExecutionLimit, String(error));
     stopped = true;
   }
-  return { meter, reads, log, stopped, outcome };
+  return { meter, reads, log, stopped, outcome, copies };
 }
 const PINS_AND_LOOKUPS = [
   ...COMPS.map((c) => ({ route: c, kind: "pins", arg: Q_ALL[c] })),
@@ -119,6 +136,7 @@ describe("§58: Census's two steps on the lowered sequence runner", () => {
       const p = sequence(["probe", "strict"], row.lower);
       assert.equal(p.stopped, true);
       assert.deepEqual(workOf(p.meter), rowOf(row));
+      p.copies.check(row.octets);
       assert.deepEqual([p.log, p.reads], [[...PINS_AND_LOOKUPS, ...ANSWERS], row.reads]);
       assert.deepEqual([p.meter.sequence.pins, p.meter.lookups, p.meter.sequence.answers], [2, 4, 2]);
     });
@@ -153,13 +171,15 @@ describe("§58: the same costs for the program", () => {
     const reads: Reads = [];
     const answered: number[] = [];
     const meter = new VerifyWork();
+    const copies = watchCopies(meter.retain.produce.root.program.demands);
     const held = (p: number) => {
       answered.push(p);
       const c = COMPS[p]!;
+      if (c === "R") copies.begin();
       return { response: unhex(allResp(HOLD[c])), candidates: guarded(c, allBodies(HOLD[c]), reads) };
     };
     const go = () => offline(claim, { ...censusInputs(), level: "replay" }, { vary, meter, held, limits: { sequence: lowered(lower) } });
-    return { meter, reads, answered, go };
+    return { meter, reads, answered, go, copies };
   }
   const separate = (meter: VerifyWork) => {
     const listed = meter.listed.demands;
@@ -173,6 +193,7 @@ describe("§58: the same costs for the program", () => {
       const p = repeat(row.lower);
       assert.throws(p.go, ExecutionLimit);
       assert.deepEqual(workOf(separate(p.meter)), rowOf(row));
+      p.copies.check(row.octets);
       assert.deepEqual([p.answered, p.reads, p.meter.verified], [[0, 1], row.reads, 0]);
     });
   }
