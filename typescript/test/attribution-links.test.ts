@@ -18,6 +18,7 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { decodeAssertion } from "../src/assertion.ts";
 import { basisRequest } from "../src/basis.ts";
 import {
   calculationContributors, calculationEntryUses, calculationInstruction, calculationProbe, calculationProbeReport, calculationProbes, calculationProbeUse, calculationQuestion,
@@ -27,6 +28,7 @@ import { inspectCoverage } from "../src/coverage.ts";
 import { demandAt } from "../src/demands.ts";
 import { inspectReports, reportAt } from "../src/probe.ts";
 import { linkCount, linkEntry, linkPosition } from "../src/produce.ts";
+import { verifyProof } from "../src/proof.ts";
 import { runInstruction, runProbe, runShared, runStepKind } from "../src/program.ts";
 import { evaluationAuthentication, evaluationAuthentications, evaluationRequest, evaluationRequests } from "../src/replay.ts";
 import { inspectResponse, rowEvidence } from "../src/response.ts";
@@ -36,8 +38,9 @@ import { sharedEntries, sharedEntry, sharedEntryFields, sharedUseCount, sharedUs
 import { contributorsAt, inspectStrict, strictDemand, strictMisses, strictRange } from "../src/strict.ts";
 import { encodeValuePair } from "../src/value.ts";
 import { calculated } from "./calculation-fixture.ts";
-import { proofOf } from "./hand.ts";
+import { proofOf, refKey, unhex } from "./hand.ts";
 import { basisItem, evaluationItem } from "./question-fixture.ts";
+import { transport, type Held } from "./reproduce-fixture.ts";
 import { arrayItems } from "./retain-fixture.ts";
 import { enc, graphOf, refusal } from "./restrictions-helpers.ts";
 import {
@@ -145,6 +148,44 @@ describe("§57 followed on execution", () => {
   }
 });
 
+function checkDelivery(
+  calc: ReturnType<typeof calculated>, index: string, row: string, want: Entry["rows"][number],
+  delivery: Held, authenticated: ReadonlyMap<string, ReturnType<typeof evaluationAuthentication>>,
+) {
+  // Reader's join 3: use the declared Ref field and only this entry's delivered bodies.
+  const v = arrayItems(arrayItems(row)[1]!);
+  const header = index === "author" || index === "body";
+  const ref = v[header ? 5 : index === "proof" ? 1 : 2]!.slice(4);
+  const body = delivery.candidates.find((b) => sha(b) === ref);
+  assert.ok(body, "missing body in this delivery");
+  assert.equal(hex(body), hex(BODY[want.name]));
+  if (header) {
+    // Reader's join 4: find this Header's Ref among the actual proof keys, even on a miss.
+    const proofsRead = calculationRead(calc, 3);
+    const key = rowsOf(enc(proofsRead.keys)).indexOf(refKey(ref));
+    assert.ok(key >= 0);
+    const range = calculationRange(calc, 3, key);
+    const matches = rowsOf(enc(proofsRead.value)).slice(range.start, range.end);
+    assert.equal(matches.length, want.name === "O1" ? 1 : 0);
+    if (matches.length) assert.equal(arrayItems(matches[0]!)[0], refKey(ref));
+  } else if (index === "proof") {
+    // The 167-octet proof has a two-octet byte string head.
+    const proof = arrayItems(v[0]!)[1]!.slice(4);
+    assert.equal(proof, O1_PROOF);
+    const signed = verifyProof(body, unhex(proof));
+    assert.ok(signed.ok && signed.supportsAuthor);
+    assert.deepEqual([bs(hex(signed.signer)), hex(signed.ref)], [v[2], ref]);
+    assert.ok(!authenticated.has(ref));
+  } else {
+    // These five authored positions all have a one-octet numerator.
+    const position = Number.parseInt(arrayItems(v[1]!)[0]!, 16);
+    assert.equal(position, want.position);
+    const pointers = arrayItems(arrayItems(hex(body))[7]!);
+    const [role, target, context] = arrayItems(pointers[position]!);
+    assert.deepEqual([role, target, context === "f6" ? "80" : ar(context!)], [v[3], v[4], v[0]]);
+  }
+}
+
 describe("§57 followed on a calculation after transport", () => {
   for (const c of cases) {
     test(`${title(c)}: every report, row and key through its use and table entry, then to the evidence`, () => {
@@ -158,8 +199,24 @@ describe("§57 followed on a calculation after transport", () => {
       assert.deepEqual([calculationProbes(calc), calculationReads(calc), calculationUses(calc)], [8, full ? 8 : 0, full ? 24 : 12]);
       const evaluation = evaluationItem(x.evaluation);
       assert.equal(evaluationRequests(evaluation), 12);
-      // The recipient's own collection of coverage bodies, by Ref alone.
-      const held = storeAt(o.at).held;
+      const received = transport([storeAt(o.at)], ["S"], x.evaluation);
+      const proofs = Array.from({ length: evaluationAuthentications(evaluation) }, (_, a) => evaluationAuthentication(evaluation, a));
+      const authenticated = new Map(proofs.map((a) => [hex(a.ref), a]));
+      assert.deepEqual([proofs.length, authenticated.size], [36, 36]);
+      // Open the observation or receipt named by this Ref with its own transported proof.
+      const statement = (ref: string, signer: string) => {
+        const body = received.bodies(ref)?.[0];
+        assert.ok(body && sha(body) === ref);
+        const auth = authenticated.get(ref);
+        assert.ok(auth && hex(auth.signer) === signer);
+        const signed = verifyProof(body, auth.proof);
+        assert.ok(signed.ok && signed.supportsAuthor);
+        const decoded = decodeAssertion(body);
+        assert.ok(decoded.ok);
+        const payload = decoded.body.pointers[0]!.target;
+        assert.ok(payload.kind === "bytes");
+        return arrayItems(hex(payload.contents));
+      };
       es.forEach((e) => {
         const t = at[e.use]!;
         assert.deepEqual(calculationEntryUses(calc, t), full ? [e.use, e.use + 12] : [e.use]);
@@ -167,6 +224,8 @@ describe("§57 followed on a calculation after transport", () => {
         const r = basisRequest(basis, t);
         const q = calculationQuestion(calc, t);
         assert.deepEqual([r.name, r.index, hex(encodeValuePair(r.key).bytes), q.component, q.name, q.index, q.at, q.qualification], ["S", e.index, e.keyPair, 0, "S", e.index, o.at, 2]);
+        assert.deepEqual([hex(encodeValuePair(q.key).bytes), hex(q.source), hex(q.boundary), q.cutoffs, q.profile],
+          [e.keyPair, "53", "50", [], "preview.1"]);
         assert.deepEqual(q.issuers.map((i) => [hex(i.key), i.spoke]), [[J, false], [K, true]]);
         if (full) assert.ok(r.response.form === "rows" && hex(encodeValuePair(r.response.rows).bytes) === embedded(e.response) && hex(r.response.commitment) === e.digest);
         else assert.ok(r.response.form === "commitment" && hex(r.response.commitment) === e.digest);
@@ -174,11 +233,11 @@ describe("§57 followed on a calculation after transport", () => {
         const w = evaluationRequest(evaluation, t);
         assert.deepEqual([w.name, w.index, hex(encodeValuePair(w.key).bytes), w.strict], ["S", e.index, e.keyPair, full]);
         assert.deepEqual(w.authorities.map((a) => [hex(a.issuer), hex(a.observer), hex(a.observation)]), [[J, K, sha(e.evidence.ofJ)], [K, J, sha(e.evidence.ofK)]]);
-        const [silent, spoke] = w.authorities.map((a) => hex(held.get(hex(a.observation))!().bodies[0]!)) as [string, string];
-        const z = hex(held.get(sha(e.evidence.receipt))!().bodies[0]!);
-        assert.ok(silent.includes(e.q + bs(J) + "4158" + "80"), "K records J's silence: no members");
-        assert.ok(spoke.includes(e.q + bs(K) + "4157" + "81" + bs(sha(z))), "J records exactly K's one receipt");
-        assert.ok(z.includes(e.q + "02" + bs(e.digest)), "the receipt: unknown and the full response's digest");
+        const [silent, spoke] = w.authorities.map((a) => statement(hex(a.observation), hex(a.observer)));
+        assert.deepEqual(silent, [e.q, bs(J), "4158", "80"]);
+        const members = arrayItems(spoke![3]!);
+        assert.deepEqual(spoke, [e.q, bs(K), "4157", ar(bs(sha(e.evidence.receipt)))]);
+        assert.deepEqual(statement(members[0]!.slice(4), K), [e.q, "02", bs(e.digest)]);
       });
       PASS.forEach((pass, j) => {
         const mine = es.filter((e) => e.pass === j);
@@ -204,17 +263,21 @@ describe("§57 followed on a calculation after transport", () => {
         mine.forEach((e, i) => {
           assert.deepEqual(calculationRange(calc, j, i), { start, end: start + e.rows.length });
           assert.equal(calculationUseKind(calc, 12 + e.use), "read");
-          assert.deepEqual(calculationUse(calc, 12 + e.use), { read: j, key: i, member: 0, component: 0, entry: at[e.use], rows: e.rows.length });
-          const form = basisRequest(basis, at[e.use]!).response;
+          const use = calculationUse(calc, 12 + e.use);
+          assert.deepEqual(use, { read: j, key: i, member: 0, component: 0, entry: at[e.use], rows: e.rows.length });
+          const { entry } = use;
+          const form = basisRequest(basis, entry).response;
           assert.ok(form.form === "rows");
           const own = rowsOf(enc(form.rows));
+          const delivery = received.held(entry);
+          assert.ok(delivery.response && hex(delivery.response) === e.response);
           assert.equal(own.length, e.rows.length, "a miss is a present, typed empty response");
           e.rows.forEach((want, l) => {
-            assert.deepEqual(calculationContributors(calc, j, start + l), [{ use: 12 + e.use, row: l }]);
-            assert.deepEqual([own[l], rows[start + l]], [ar(keyRow(e), want.value), ar(keyRow(e), want.value)]);
-            // Reader's join 3: the row's own Ref names the body. No Basis link supplies that body.
-            const ref = arrayItems(arrayItems(own[l]!)[1]!).find((f) => f.startsWith("5820") && [R1, R2, R3].includes(f.slice(4)))!.slice(4);
-            assert.deepEqual([nameOf(ref), sha(BODY[nameOf(ref)])], [want.name, ref]);
+            const producers = calculationContributors(calc, j, start + l);
+            assert.deepEqual(producers, [{ use: 12 + e.use, row: l }]);
+            const row = own[producers[0]!.row]!;
+            assert.deepEqual([row, rows[start + l]], [ar(keyRow(e), want.value), ar(keyRow(e), want.value)]);
+            checkDelivery(calc, rd.index, row, want, delivery, authenticated);
           });
           start += e.rows.length;
         });
