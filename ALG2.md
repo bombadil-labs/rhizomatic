@@ -134,7 +134,8 @@ lab before tackling live transport. No implementation brief is open.
 4. **Get a lab using a local store.** Try the [paired review](docs/alg2/5-dogfood.md)
    across two sessions, then carry the evidence to a second container.
    Bring enough of the command-line and authoring work forward to make
-   the exercise possible outside the test tree.
+   the exercise possible outside the test tree. Keep these tools private
+   and unpublished. Leave package naming to the Unit 6 decision.
 5. **Prove recovery and independent use.** Rehearse each lab’s recovery
    locally before seeking approval for a three-account pilot. Then give a new
    reader the packed package and public guide. Measure whether they can

@@ -60,8 +60,8 @@ successful session without test helpers.
   authoritative material to rebuild the indexes. Demonstrate recovery
   without trusting a partially written index. Record what backup must
   retain separately. Keep keys outside the store and exported files.
-  Test compatibility with both supported Node versions before committing
-  to a driver. Leave the file layout private.
+  Opening a store must never rebuild an index. Require explicit batch
+  permission for recovery and rebuilding. Leave the file layout private.
 
 ## Order by what becomes usable
 
@@ -69,21 +69,37 @@ successful session without test helpers.
 |---|---|
 | **5A · Reopen one container** | Import a signed selection twice, close, reopen and find the same assertion once. Add a correction at a later revision. Ask for incoming corrections at both revisions. Interrupt a write and recover a whole revision. |
 | **5B · Produce a report** | Feed the existing evaluator from those indexes. Generate coverage evidence for actual holdings. Run the paired example with an editable link and a fixed policy. Withdraw the link, refresh explicitly, compare both revisions and reopen the earlier report. |
-| **First lab use** | A curator repeats 5B on one cleared export and a subsequent real change in their normal workflow. Observe where they fall back to hand work. Fix that path before adding transport. |
+| **First lab use** | Once Myk approves the curator, cleared export and audience, repeat 5B on that export and a subsequent real change in the curator's normal workflow. Observe where they fall back to hand work. Fix that path before adding transport. |
 | **5C · Hand it to another container** | Exchange two files between separately configured containers. The recipient checks the exact gathering behind each report, swaps the decision rule offline, then imports the update twice. Remove a required response and show what cannot be established. |
 | **5D · Recover over AT** | Complete the [local AT work](atproto.md) and rehearse recovery independently for each lab. Compare with file delivery. Seek separate approval for the three-account pilot. |
 | **6 and 7** | Run the independent unaided authoring and preview trial, then the isolated Rust witness. |
 
-**First slice to specify after agreement.** Take just the incoming lookups
-in 5A. Pin a small signed body, a later signed withdrawal and an unrelated
-body. After reopening, the same incoming key has a complete empty response
-at the first revision and one occurrence at the second. Repeat the first
-read. An unavailable revision or interrupted import can never certify an
-empty answer. Check against hand-derived [coverage cases](../../vectors/alg2/coverage.md)
-and measure rows visited with unrelated data present, including on open
-and on a miss. Start by fixing what commits a revision, how the importer
-knows the selection is complete and what the store may attest. Leave
-judging the withdrawal to the existing evaluator in 5B.
+## Where to start after agreement
+
+Specify just the incoming lookups in 5A. Fix the private interface and
+hand-derived [coverage cases](../../vectors/alg2/coverage.md) first.
+Define what commits a complete selection and what the importer must
+check. Before choosing a driver, check it on Node 24.0.0 and 24.14.0.
+
+The local source authority assigns each immutable snapshot its own
+revision and answers only for that scope. In 5A name the disposable
+coverage key that signs for the snapshot and a separately accepted
+observer key for its receipt set. Keep both private keys outside the
+store. Pin the [observations](../../spec/alg2/06-receipts.md)
+independently. In 5D bind AT commits separately under
+[chapter 20](../../spec/alg2/20-at-sync.md).
+
+1. Commit a signed body and an unrelated body. Close and reopen. The
+   incoming key for withdrawals of the first body has a complete empty
+   response at revision 1.
+2. Interrupt the next import after writing the withdrawal body but
+   before committing revision 2. Reopen. Revision 1 still answers.
+   A strict read demanding revision 2 stops with `incomplete`. It can
+   never establish absence.
+3. Finish the import and reopen. The same key has one occurrence at
+   revision 2. Repeat the revision 1 read and recover the original empty
+   response. Count rows visited on open, hits and misses with unrelated
+   data present. Leave judging the withdrawal to the evaluator in 5B.
 
 ## Preserve the guarantees while starting small
 
@@ -92,6 +108,14 @@ judging the withdrawal to the existing evaluator in 5B.
   Keep author, coverage issuer, observer and reader choices separate.
   A file cannot appoint its own authority. Exercise the two remaining
   [coverage checks](4-coverage.md#limits-of-the-evidence) in 5B.
+- Compare the store with the existing supplied-response path. At
+  identical logical inputs, including the same authority and observation
+  pins, require byte agreement on canonical responses and coverage
+  evidence in 5A, then on the results at each promised level in 5B.
+- Use disposable keys for rehearsals and personal or disposable keys
+  for the first approved trial. A curator signs only for themselves.
+  Lab eligibility under [chapter 21](../../spec/alg2/21-lab-authority.md)
+  waits for 5D.
 - Use [the vision](containers.md) to constrain 5C. A cited gathering
   can supply a resolver's exact rows. A new store of selected members
   needs its own coverage. Start with a signed publication and adoption
@@ -116,8 +140,8 @@ reader actually reused. Compare against the lab's usual process.
 system. Count a return visit for a real question as the first useful
 signal. If nobody comes back, revisit the question with the lab.
 
-For local work, confirm the first curator, the recurring question, which
-export may be used and who may see it. Before relying on lab signatures,
+Synthetic 5A work can proceed through normal design review while the lab
+decides on real inputs. Before relying on lab signatures,
 agree who controls keys, scope, coverage and recovery. Before a second
 container receives anything, agree the allowed disclosures and independent
 trust inputs. Keep the preview's real correction, false match, distinct

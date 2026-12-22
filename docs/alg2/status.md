@@ -11902,3 +11902,22 @@ The proposed first trial uses two offline handoffs. A reader checks
 which gathering fed a decision and who adopted its successor, then
 changes only the decision rule. The vision leaves the contracts,
 store design and Unit 5 brief open.
+
+## Proposed Unit 5 order · First local lab use
+
+At Myk's request, Astra proposed [a store a curator can reopen](5-dogfood.md)
+before live federation. The first lab can use it after 5B. The vision's
+two handoffs follow in 5C. The three-account pilot, unaided trial and
+independent Rust witness remain in the plan.
+
+Opus 5.5 reviewed `999dfe17` against `04672c79` and agreed on the order
+and first experiment with repairs. Astra adopted the requested changes
+on local revisions, keys, interruption, bounded opening, driver checks,
+byte agreement and the limits of the private trial. This settles the
+plan review. Myk decides the curator, cleared export and audience before
+first lab use.
+
+**Resume here.** Confirm the proposed order with Myk. Prepare only
+the 5A incoming lookup brief and shared cases. Check chapters 04–06
+and the store questions in the [inventory](inventory.md). Obtain design
+agreement before assigning implementation. No build is underway.
