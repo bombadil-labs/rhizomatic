@@ -21,7 +21,8 @@ import {
   correctionReadOf, correctionReadRow, correctionReadUses, correctionRow, correctionRowElement, correctionVisit, inspectCorrection,
   type Correction, type CorrectionResult,
 } from "../src/correct.ts";
-import { compareEndpoints, demandAt, demandCount, DemandsWork, type Demands } from "../src/demands.ts";
+import { demandAt, demandCount, DemandsWork, type Demands } from "../src/demands.ts";
+import { compareEndpoints } from "../src/internal/comparison.ts";
 import { runEndpoints, runFollow, type EndpointLimits } from "../src/internal/decisions.ts";
 import { LIMITS } from "../src/internal/totals.ts";
 import { encodeRequest, isRequest } from "../src/request.ts";

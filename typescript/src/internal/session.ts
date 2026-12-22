@@ -4,26 +4,23 @@
 // stepper (./decisions.ts) and the same step sealing, so one comparison, one question index, one
 // set of joint totals and one use and octet allowance continue across every step of a call.
 
-import { programStepSealer, type SealedStep } from "../demands.ts";
 import { bindKeys, type IndexName } from "../request.ts";
-import { sealProgramSequence, type Sequence } from "../sequence.ts";
 import { setSize, type Value } from "../value.ts";
+import { type SealedStep, stepSealer } from "./comparison.ts";
 import { startSequence } from "./decisions.ts";
 import { DemandsWork } from "./demands.ts";
-import { requireProgramKey } from "./keys.ts";
 import { ResponseWork } from "./response.ts";
-import type { CheckedColumns, SequenceLimits } from "./sequence.ts";
+import { type CheckedColumns, sealSequence, type Sequence, type SequenceLimits } from "./sequence.ts";
 
 type SessionStep =
   | { readonly ok: true; readonly step: SealedStep }
   | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete" };
 
 /**
- * Only the program runner has the key. It keeps this closure local, so the caller can never
- * supply a stepper, observe a partial sequence or continue after a refusal or exception.
+ * The program runner keeps this closure local, so its caller can never supply a stepper, observe a
+ * partial sequence or continue after a refusal or exception.
  */
 export function beginSequence(
-  key: unknown,
   at: bigint | null,
   columns: readonly unknown[],
   count: number,
@@ -35,9 +32,8 @@ export function beginSequence(
   limits: SequenceLimits,
   checked: CheckedColumns | null = null,
 ) {
-  requireProgramKey(key);
-  const { names, stepper } = startSequence(key, at, columns, count, widths, answering, reserved, meter, label, limits, checked);
-  const sealStep = programStepSealer(key);
+  const { names, stepper } = startSequence(at, columns, count, widths, answering, reserved, meter, label, limits, checked);
+  const sealStep = stepSealer();
   const steps: SealedStep[] = [];
   const vw = ResponseWork.valueMeter(DemandsWork.responseMeter(meter));
   return {
@@ -60,7 +56,7 @@ export function beginSequence(
     },
     seal(): Sequence {
       if (label !== null || steps.length !== count) throw new Error("only a complete nonsymbolic run seals");
-      return sealProgramSequence(key, Object.freeze({ entries: stepper.entries, steps: Object.freeze(steps) }));
+      return sealSequence(Object.freeze({ entries: stepper.entries, steps: Object.freeze(steps) }));
     },
   };
 }

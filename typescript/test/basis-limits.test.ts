@@ -7,7 +7,6 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import * as invocation from "../src/internal/invocation.ts";
 import * as internal from "../src/internal/basis.ts";
 import { BASIS_LIMITS, decodeBasisWith, loweredBasis, type BasisLimits } from "../src/internal/basis.ts";
 import {
@@ -170,18 +169,13 @@ describe("host arguments, ownership and handles", () => {
     assert.ok(decodeResult(resultBytes(p1)).ok);
   });
 
-  test("direct imports of the internal module offer no constructor, no lowered bypass and no handle from fields", () => {
-    const exported = Object.keys(internal).sort();
-    assert.deepEqual(exported.filter((k) => /construct|open|seal|state|make|from/i.test(k)), []);
+  test("no limit can be raised and the class constructor refuses a caller", () => {
     // The only producer of a BasisItem is decoding; its limits can be lowered, never raised.
     for (const k of Object.keys(BASIS_LIMITS) as (keyof BasisLimits)[]) {
       assert.throws(() => internal.decodeBasisWith(unhex(S), undefined, new BasisWork(), { ...BASIS_LIMITS, [k]: BASIS_LIMITS[k] + 1 }), TypeError, k);
     }
     const viaInternal = internal.decodeBasisWith(unhex(S), undefined, new BasisWork(), BASIS_LIMITS);
     assert.ok(viaInternal.ok && isBasis(viaInternal.basis));
-    // Keep the parser prototype private. Replacing ref() there could disclose a mutable
-    // view of the pin in the owned snapshot during a subsequent public decode.
-    assert.equal("ShapeReader" in invocation, false);
     assert.equal("selections" in BASIS_LIMITS, false);
     assert.equal(typeof internal.BasisItem, "function");
     assert.throws(() => Object.getOwnPropertyDescriptor(internal.BasisItem.prototype, "constructor")!.value({}), TypeError);

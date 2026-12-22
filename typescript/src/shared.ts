@@ -79,8 +79,7 @@ import type { Correction } from "./correct.ts";
 import type { DemandEntry, Demands, DemandsWork } from "./demands.ts";
 import { DemandsWork as Meter } from "./demands.ts";
 import type { Column } from "./internal/acquire.ts";
-import { requireProgramKey } from "./internal/keys.ts";
-import { KINDS, runShared, type SharedState, type SharedStep } from "./internal/shared.ts";
+import { KINDS, openSharedRun, runShared, sealSharedRun, type SharedRun, type SharedStep } from "./internal/shared.ts";
 import type { IndexName, Request } from "./request.ts";
 import type { StrictRead } from "./strict.ts";
 import type { ProbeReports } from "./probe.ts";
@@ -88,7 +87,7 @@ import type { Value } from "./value.ts";
 import { namedPosition } from "./internal/host.ts";
 import { type Contribution, contributionsOf } from "./internal/links.ts";
 
-export type { SharedCorrection, SharedRead, SharedStep } from "./internal/shared.ts";
+export { type SharedCorrection, type SharedRead, SharedRun, type SharedStep } from "./internal/shared.ts";
 
 export type SharedResult =
   | { readonly ok: true; readonly run: SharedRun }
@@ -178,39 +177,9 @@ export interface SharedUse {
   readonly demand: number;
 }
 
-const sealed = Symbol("shared run");
-let construct: (state: SharedState) => SharedRun;
-let open: (run: unknown) => SharedState;
-
-/** A passed run of supplied reads and corrections. */
-export class SharedRun {
-  readonly #state: SharedState;
-  private constructor(token: typeof sealed, state: SharedState) {
-    if (token !== sealed) throw new TypeError("only acquireShared produces a SharedRun");
-    this.#state = state;
-    Object.freeze(this);
-  }
-  static {
-    construct = (state) => new SharedRun(sealed, state);
-    open = (run) => {
-      if (typeof run !== "object" || run === null || !(#state in run)) throw new TypeError("expected a SharedRun from acquireShared");
-      return (run as SharedRun).#state;
-    };
-  }
-}
-
-/**
- * A program run with a correction (docs/alg2/3-46-handoff.md) seals its steps here, once every
- * demanded instruction has passed. Only the program runner holds the key.
- */
-export function sealProgramShared(key: unknown, state: SharedState): SharedRun {
-  requireProgramKey(key);
-  return construct(state);
-}
-
 export function isSharedRun(x: unknown): x is SharedRun {
   try {
-    open(x);
+    openSharedRun(x);
     return true;
   } catch {
     return false;
@@ -227,7 +196,7 @@ export function acquireShared(
   const r = runShared(at, columns, steps, meter);
   if (!r.ok) return { ok: false, reason: r.reason, step: r.step };
   if (r.state === null) throw new Error("a run without a label returns its state");
-  return { ok: true, run: construct(r.state) };
+  return { ok: true, run: sealSharedRun(r.state) };
 }
 
 /** Adding zero gives the position 0 for the integer -0. */
@@ -235,27 +204,27 @@ const position = (x: unknown, length: number, what: string): number => namedPosi
 
 /** The number of steps. */
 export function sharedSteps(run: SharedRun): number {
-  return open(run).steps.length;
+  return openSharedRun(run).steps.length;
 }
 
 /** The number of distinct (column, q) entries. */
 export function sharedEntries(run: SharedRun): number {
-  return open(run).entries.length;
+  return openSharedRun(run).entries.length;
 }
 
 /** The number of logical uses. */
 export function sharedUseCount(run: SharedRun): number {
-  return open(run).useEntry.length;
+  return openSharedRun(run).useEntry.length;
 }
 
 /** Every column name in table order. */
 export function sharedNames(run: SharedRun): string[] {
-  return open(run).names.slice();
+  return openSharedRun(run).names.slice();
 }
 
 /** One step by direct access. A bad step throws RangeError. */
 export function sharedStep(run: SharedRun, step: number): SharedStepFields {
-  const s = open(run);
+  const s = openSharedRun(run);
   const x = s.steps[position(step, s.steps.length, "a step")]!;
   if (x.kind === "read") {
     return { kind: "read", index: x.index, keys: x.keys, slot: x.slot.slice(), names: x.names.slice(), demands: x.demands, read: x.read };
@@ -278,7 +247,7 @@ export function sharedStep(run: SharedRun, step: number): SharedStepFields {
  * throws TypeError; a step, a kind the step lacks or a demand outside it throws RangeError.
  */
 export function sharedEntry(run: SharedRun, step: number, kind: SharedKind, demand: number): number {
-  const s = open(run);
+  const s = openSharedRun(run);
   if (typeof kind !== "string" || !KINDS.includes(kind)) throw new TypeError("the kind is read, incoming, endpoint, source, discovery or probe");
   const x = s.steps[position(step, s.steps.length, "a step")]!;
   let entries: Uint32Array;
@@ -301,7 +270,7 @@ export function sharedEntry(run: SharedRun, step: number, kind: SharedKind, dema
 
 /** The local demand count of one (step, kind), zero for a kind the step lacks. */
 export function sharedDemands(run: SharedRun, step: number, kind: SharedKind): number {
-  const s = open(run);
+  const s = openSharedRun(run);
   if (typeof kind !== "string" || !KINDS.includes(kind)) throw new TypeError("the kind is read, incoming, endpoint, source, discovery or probe");
   const x = s.steps[position(step, s.steps.length, "a step")]!;
   if (x.kind === "read") return kind === "read" ? x.entries.length : 0;
@@ -312,14 +281,14 @@ export function sharedDemands(run: SharedRun, step: number, kind: SharedKind): n
 
 /** One entry's column, name, question and checked results. A bad entry throws RangeError. */
 export function sharedEntryFields(run: SharedRun, entry: number): SharedEntryFields {
-  const s = open(run);
+  const s = openSharedRun(run);
   const e = s.entries[position(entry, s.entries.length, "an entry")]!;
   return { column: e.column, name: s.names[e.column]!, request: e.entry.request, demand: e.entry };
 }
 
 /** Every use of one entry in the order asked: batch order across the run. A fresh array. */
 export function sharedUses(run: SharedRun, entry: number): SharedUse[] {
-  const s = open(run);
+  const s = openSharedRun(run);
   const e = position(entry, s.entries.length, "an entry");
   const out: SharedUse[] = [];
   for (let x = s.entryStart[e]!; x < s.entryStart[e + 1]!; x += 1) {
@@ -331,7 +300,7 @@ export function sharedUses(run: SharedRun, entry: number): SharedUse[] {
 
 /** Use u of the run in the order asked, with its entry. A bad position throws RangeError. */
 export function sharedUse(run: SharedRun, use: number): SharedUse & { readonly entry: number } {
-  const s = open(run);
+  const s = openSharedRun(run);
   const u = position(use, s.useEntry.length, "a use");
   return { step: s.useStep[u]!, kind: KINDS[s.useKind[u]!]!, demand: s.useDemand[u]!, entry: s.useEntry[u]! };
 }
@@ -343,7 +312,7 @@ export function sharedUse(run: SharedRun, use: number): SharedUse & { readonly e
 // not a discovery throws TypeError; a bad position RangeError.
 
 function discoveryOf(run: SharedRun, step: number) {
-  const s = open(run);
+  const s = openSharedRun(run);
   const x = s.steps[position(step, s.steps.length, "a step")]!;
   if (x.kind !== "discover") throw new TypeError("the step is not a discovery");
   return x;
@@ -430,7 +399,7 @@ function strict(x: unknown, length: number, what: string): number {
 }
 
 function partsOf(run: SharedRun, step: number) {
-  const s = open(run);
+  const s = openSharedRun(run);
   const x = s.steps[strict(step, s.steps.length, "a step")]!;
   if (x.kind !== "discover") throw new TypeError("the step is not a discovery");
   if (x.parts === null) throw new TypeError("a whole discovery: use the sharedDiscovery accessors");

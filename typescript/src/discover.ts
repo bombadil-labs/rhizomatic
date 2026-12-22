@@ -37,7 +37,8 @@
 // or reached Set above 65,536 nodes. A semantic refusal returns only its reason. Exceptions from
 // getters and callbacks propagate unchanged; a host stop has no semantic result.
 
-import { compareDiscovery, compareDiscoveryParts, DemandsWork, type Demands, demandAt, demandCount } from "./demands.ts";
+import { DemandsWork, type Demands, demandAt, demandCount } from "./demands.ts";
+import { compareDiscovery, compareDiscoveryParts } from "./internal/comparison.ts";
 import type { Column } from "./internal/acquire.ts";
 import { responseValue } from "./internal/decisions.ts";
 import { DiscoverWork } from "./internal/discover-work.ts";

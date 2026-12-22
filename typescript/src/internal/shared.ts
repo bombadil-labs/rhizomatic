@@ -1,11 +1,7 @@
 // One comparison across supplied reads and corrections (docs/alg2/3-45-shared-evidence.md), the
-// runner behind ../shared.ts. Only this module holds the key that starts its stepper, seals its
-// steps and finishes its corrections. The stepper, the question index, the identity and inventory
+// runner behind ../shared.ts. The stepper, the question index, the identity and inventory
 // comparison, the joint totals and the logical allowances are those of 3.25 and 3.40
 // (./decisions.ts); a correction reuses the traversal of correctEndpoints (traverseEndpoints).
-import type { Correction } from "../correct.ts";
-import { finishShared } from "../correct.ts";
-import { sharedSealer, type Demands } from "../demands.ts";
 import { bindKeys, isIndexName, type IndexName, type KeyBinding } from "../request.ts";
 import { ExecutionLimit } from "../restricted.ts";
 import { assembleStrict, type StrictRead } from "../strict.ts";
@@ -13,6 +9,8 @@ import { assembleReports, type ProbeReports } from "../probe.ts";
 import { hasType, isValue, makeValue, MAX_NODES, RULE_LIMITS, setSize, type BoundRule, type Value } from "../value.ts";
 import { buildPointerUnion, reachedRefs } from "./value/discovery.ts";
 import { requireBoundRule, startSharedRules, startSourceRule } from "./value/rule-session.ts";
+import { type Correction, finishCorrection } from "./correct.ts";
+import { type DemandEntry, type Demands, sharedSealer } from "./comparison.ts";
 import type { Position } from "./decisions.ts";
 import { CorrectWork } from "./correct-work.ts";
 import {
@@ -26,7 +24,6 @@ import {
   DEFAULT_SEQUENCE_LIMITS, MAX_SEQUENCE_COLUMNS, prepareCheckedStepwise, prepareStepwise, readColumns, type CheckedColumns, type SequenceLimits,
 } from "./sequence.ts";
 import { SequenceWork } from "./sequence-work.ts";
-import { requireProgramKey, sharedKey } from "./keys.ts";
 import { arrayLength } from "./host.ts";
 
 /** An indexed strict read: its index, checked key Set and slot of distinct table positions. */
@@ -253,7 +250,7 @@ export interface ProbeState {
 /** One distinct (column, q) entry of a passed run. */
 export interface EntryState {
   readonly column: number;
-  readonly entry: import("../demands.ts").DemandEntry;
+  readonly entry: DemandEntry;
 }
 
 /** A passed run: steps in the original order, the column names, entries and every use in order. */
@@ -272,9 +269,30 @@ export interface SharedState {
   readonly entryUses: Uint32Array;
 }
 
+const sealed = Symbol("shared run");
+export let sealSharedRun: (state: SharedState) => SharedRun;
+export let openSharedRun: (run: unknown) => SharedState;
+
+/** A passed run of supplied reads and corrections. */
+export class SharedRun {
+  readonly #state: SharedState;
+  private constructor(token: typeof sealed, state: SharedState) {
+    if (token !== sealed) throw new TypeError("only acquireShared produces a SharedRun");
+    this.#state = state;
+    Object.freeze(this);
+  }
+  static {
+    sealSharedRun = (state) => new SharedRun(sealed, state);
+    openSharedRun = (run) => {
+      if (typeof run !== "object" || run === null || !(#state in run)) throw new TypeError("expected a SharedRun from acquireShared");
+      return (run as SharedRun).#state;
+    };
+  }
+}
+
 export const KINDS: readonly UseKind[] = Object.freeze(["read", "incoming", "endpoint", "source", "discovery", "probe"]);
 
-export type SharedRun =
+export type SharedOutcome =
   | { readonly ok: true; readonly state: SharedState | null }
   | { readonly ok: false; readonly reason: Failure | "cycle"; readonly step: number };
 
@@ -290,14 +308,14 @@ export function runShared(
   meter: DemandsWork,
   label: ((ref: Uint8Array) => Uint8Array) | null = null,
   limits: SharedLimits = DEFAULT_SHARED_LIMITS,
-): SharedRun {
+): SharedOutcome {
   DemandsWork.sequenceMeter(meter);
   const bounds = sequenceBounds(limits.sequence);
   const pairNodes = limits.pairNodes;
   if (!Number.isSafeInteger(pairNodes) || pairNodes < 0 || pairNodes > MAX_NODES) throw new TypeError("a private limit can only be lowered");
   const startRule = startSharedRules(limits.rule);
   const prepared = prepare(at, columns, steps, meter, bounds);
-  const stepper = startSharedStepper(sharedKey, prepared, meter, label, bounds, prepared.reserved);
+  const stepper = startSharedStepper(prepared, meter, label, bounds, prepared.reserved);
   const execute = stepExecutor(stepper, prepared, meter, startRule, pairNodes, label === null);
   for (let step = 0; step < prepared.plans.length; step += 1) {
     const plan = prepared.plans[step]!;
@@ -319,7 +337,7 @@ function stepExecutor(
   stepper: SharedStepper, prepared: { readonly names: readonly string[] }, meter: DemandsWork,
   rules: (rule: BoundRule) => ReturnType<typeof startSourceRule>, pairNodes: number, materialize: boolean,
 ) {
-  const sealer = sharedSealer(sharedKey);
+  const sealer = sharedSealer();
   const cw = DemandsWork.correctMeter(meter);
   const done: (ReadState | CorrectionState | DiscoveryState | ProbeState)[] = [];
   return {
@@ -383,7 +401,7 @@ function stepExecutor(
         return { ok: true, value: null };
       }
       const numberOf = (p: Parameters<typeof stepper.entryOf>[0]) => stepper.entryOf(p);
-      const finished = finishShared(sharedKey, sealer.correction(run, numberOf), meter);
+      const finished = finishCorrection(sealer.correction(run, numberOf), meter);
       if (!finished.ok) {
         stepper.refuse();
         return { ok: false, reason: finished.reason };
@@ -573,7 +591,7 @@ export type ProgramStep<T> =
 
 /**
  * The stepper of one program run with at least one demanded correction (docs/alg2/3-46-handoff.md,
- * "Authorize, mark and run"). Only the program runner has the key. It is the 3.45 run with its
+ * "Authorize, mark and run"). It is the 3.45 run with its
  * operands arriving one step at a time: the same preflight of the program path (3.40, 3.42 and
  * 3.43), the same question index, comparison, joint totals and logical allowances, one read per
  * strict step and one correction per correction step. The rule sessions come from the caller, so
@@ -581,7 +599,6 @@ export type ProgramStep<T> =
  * exception the stepper takes no further step; nothing here can resume.
  */
 export function beginProgramShared(
-  key: unknown,
   at: bigint | null,
   columns: readonly unknown[],
   count: number,
@@ -595,12 +612,11 @@ export function beginProgramShared(
   rules: (rule: BoundRule) => ReturnType<typeof startSourceRule>,
   pairNodes: number = MAX_NODES,
 ) {
-  requireProgramKey(key);
   const bounds = sequenceBounds(limits);
   const prepared = checked === null
     ? prepareStepwise(at, columns, count, widths, answering, reserved, meter, bounds)
     : prepareCheckedStepwise(checked, count, widths, answering, reserved, meter, bounds);
-  const stepper = startSharedStepper(sharedKey, prepared, meter, label, bounds, reserved);
+  const stepper = startSharedStepper(prepared, meter, label, bounds, reserved);
   const execute = stepExecutor(stepper, prepared, meter, rules, pairNodes, true);
   const vw = ResponseWork.valueMeter(DemandsWork.responseMeter(meter));
   return {

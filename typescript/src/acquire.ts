@@ -24,7 +24,8 @@
 // semantic refusal returns only its reason. Exceptions from getters and callbacks propagate
 // unchanged; a host stop has no semantic result.
 
-import { compareAcquisition, DemandsWork } from "./demands.ts";
+import { DemandsWork } from "./demands.ts";
+import { compareAcquisition } from "./internal/comparison.ts";
 import { AcquireWork } from "./internal/acquire-work.ts";
 import type { Access, Column } from "./internal/acquire.ts";
 import { assembleReports, type ProbeReports } from "./probe.ts";

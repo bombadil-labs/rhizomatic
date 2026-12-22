@@ -16,17 +16,16 @@ import { isValue, RULE_LIMITS, setSize, type Value } from "../value.ts";
 import { programEvaluator } from "./value/evaluator.ts";
 import { bindProgramRule } from "./value/rule.ts";
 import { correctionStanding } from "../correct.ts";
-import { sealProgramShared, sharedDemands, sharedEntries } from "../shared.ts";
+import { sharedDemands, sharedEntries } from "../shared.ts";
 import { demandAt } from "../demands.ts";
 import { inspectStanding } from "../standing.ts";
 import type { Column } from "./acquire.ts";
 import { DemandsWork } from "./demands.ts";
 import { ResponseWork } from "./response.ts";
-import { programKey } from "./keys.ts";
 import { ProgramWork } from "./program-work.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "./sequence.ts";
 import { beginSequence } from "./session.ts";
-import { beginProgramShared } from "./shared.ts";
+import { beginProgramShared, sealSharedRun } from "./shared.ts";
 import { reportsValue } from "../probe.ts";
 import { demandsPerRef } from "./discover.ts";
 import {
@@ -199,7 +198,7 @@ export function runObservedWith(
 
 /** Seal the 4.1 outcome of an observed execution: the run and its observation, or a refusal alone. */
 function observedOutcome(r: RunProgramResult | { readonly ok: true; readonly run: null; readonly bound?: unknown }, meter: unknown): ObservedResult {
-  if (!r.ok) return Object.freeze({ ok: false, reason: r.reason, site: r.site, observation: sealRefusal(programKey, r.reason, r.site) });
+  if (!r.ok) return Object.freeze({ ok: false, reason: r.reason, site: r.site, observation: sealRefusal(r.reason, r.site) });
   if (r.run === null) throw new Error("a run without a label returns its run");
   const local = openRun(r.run);
   const o = local.observed!;
@@ -209,7 +208,7 @@ function observedOutcome(r: RunProgramResult | { readonly ok: true; readonly run
     ? o.candidates.map((c, i) => ({ label: top.state.outputs[c]!.name, value: o.values[i]! }))
     : null;
   ProgramWork.exposedFields(meter as ProgramWork, answer.length + (designated?.length ?? 0));
-  return Object.freeze({ ok: true, run: r.run, observation: sealSuccess(programKey, answer, designated) });
+  return Object.freeze({ ok: true, run: r.run, observation: sealSuccess(answer, designated) });
 }
 
 /**
@@ -977,11 +976,11 @@ function execute(
   // stepper, preflight and counts.
   const ordinary = corrections === 0 && discoveries === 0 && probes === 0;
   const session = ordinary
-    ? beginSequence(programKey, at0, tableColumns, demandedReads, widths, answering, known, dm, label, sequenceLimits, checkedColumns)
+    ? beginSequence(at0, tableColumns, demandedReads, widths, answering, known, dm, label, sequenceLimits, checkedColumns)
     : null;
   const mixed = ordinary
     ? null
-    : beginProgramShared(programKey, at0, tableColumns, demandedReads, widths, answering, known, dm, label, sequenceLimits, checkedColumns,
+    : beginProgramShared(at0, tableColumns, demandedReads, widths, answering, known, dm, label, sequenceLimits, checkedColumns,
       evaluator.rules(ruleLimits));
   const names = session !== null ? session.names : mixed!.names;
   const chargeRows = (n: number) => {
@@ -1238,7 +1237,7 @@ function execute(
   // Never return a handle from a symbolic experiment.
   if (label !== null) return { ok: true, run: null };
   const sequence = session !== null ? session.seal() : null;
-  const shared = mixed !== null ? sealProgramShared(programKey, mixed.seal()) : null;
+  const shared = mixed !== null ? sealSharedRun(mixed.seal()) : null;
 
   const sealed = instances as InstanceState[];
   for (const x of sealed[0]!.results) ProgramWork.result(meter, setSize(x.value));

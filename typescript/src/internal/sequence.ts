@@ -9,6 +9,7 @@ import { ExecutionLimit } from "../restricted.ts";
 import { setSize, type Value } from "../value.ts";
 import { distinctNames, readColumn, readRoutes, type Access, type Route } from "./acquire.ts";
 import type { Entry as RosterEntry } from "./coverage.ts";
+import type { Demands } from "./comparison.ts";
 import type { Coverage, Failure, IndividualResponse, Position } from "./decisions.ts";
 import { DemandsWork } from "./demands.ts";
 import { ResponseWork, type Supplied } from "./response.ts";
@@ -285,3 +286,39 @@ export interface StepRun {
 export type SequenceRun =
   | { readonly outcome: "passed"; readonly entries: number; readonly steps: readonly StepRun[] }
   | { readonly outcome: Failure; readonly step: number };
+
+/** What a passed sequence holds. */
+export interface SequenceState {
+  readonly entries: number;
+  readonly steps: readonly {
+    readonly mode: "probe" | "strict";
+    readonly index: IndexName;
+    readonly keys: Value;
+    readonly names: readonly string[];
+    readonly demands: Demands;
+    readonly entries: readonly number[];
+  }[];
+}
+
+const sealed = Symbol("acquired sequence");
+export let sealSequence: (state: SequenceState) => Sequence;
+export let openSequence: (sequence: unknown) => SequenceState;
+
+/** A passed sequence: each step's checked demands and the shared entry at each use. */
+export class Sequence {
+  readonly #state: SequenceState;
+  private constructor(token: typeof sealed, state: SequenceState) {
+    if (token !== sealed) throw new TypeError("only acquireSequence produces a Sequence");
+    this.#state = state;
+    Object.freeze(this);
+  }
+  static {
+    sealSequence = (state) => new Sequence(sealed, state);
+    openSequence = (sequence) => {
+      if (typeof sequence !== "object" || sequence === null || !(#state in sequence)) {
+        throw new TypeError("expected a Sequence from acquireSequence");
+      }
+      return (sequence as Sequence).#state;
+    };
+  }
+}

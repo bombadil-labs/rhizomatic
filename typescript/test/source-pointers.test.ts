@@ -13,7 +13,8 @@ import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
 import { correctByRule, correctEndpoints } from "../src/correct.ts";
-import { compareEndpoints, compareFollow, DemandsWork } from "../src/demands.ts";
+import { DemandsWork } from "../src/demands.ts";
+import { compareEndpoints, compareFollow } from "../src/internal/comparison.ts";
 import { runEndpoints, runFollow } from "../src/internal/decisions.ts";
 import { Unimplemented } from "../src/restricted.ts";
 import {

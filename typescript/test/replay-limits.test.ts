@@ -203,9 +203,7 @@ describe("host arguments, ownership and handles", () => {
     assert.deepEqual([m.equalities, m.hashes], [4, 0]);
   });
 
-  test("direct imports of the internal module: no constructor, no raised limit, no handle from fields", () => {
-    const exported = Object.keys(internal).sort();
-    assert.deepEqual(exported.filter((k) => /construct|open|seal|state|make|from|Shape|Reader/i.test(k)), []);
+  test("no limit can be raised and the class constructor refuses a caller", () => {
     for (const k of Object.keys(REPLAY_LIMITS) as (keyof ReplayLimits)[]) {
       assert.throws(() => internal.decodeReplayWith("evaluation", unhex(E2), undefined, new ReplayWork(), { ...REPLAY_LIMITS, [k]: REPLAY_LIMITS[k] + 1 }), TypeError, k);
     }

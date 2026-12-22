@@ -15,7 +15,6 @@ import {
   MAX_USES, type Plan, prepareCheckedStepwise, prepareSequence, prepareStepwise, questionIndex,
   type SequenceColumns, type SequenceEntry, type SequenceLimits, type SequenceRun, type Use,
 } from "./sequence.ts";
-import { requireProgramKey, requireSharedKey } from "./keys.ts";
 import { SequenceWork } from "./sequence-work.ts";
 import { MAX_NODES, RULE_LIMITS, ValueWork } from "../value.ts";
 import { incomingTargetKeys, pointersKeys, seedRefs } from "./value/discovery.ts";
@@ -686,21 +685,18 @@ export interface SharedStepper extends CorrectionStepper {
 
 /**
  * Start the stepper of one run of supplied reads and corrections (docs/alg2/3-45-shared-evidence.md)
- * over columns already read and checked, with the fixed uses already reserved. Only that runner
- * holds the key; it never lets the stepper escape.
+ * over columns already read and checked, with the fixed uses already reserved.
  */
-export function startSharedStepper(key: unknown, columns: SequenceColumns, meter: DemandsWork, label: ((ref: Uint8Array) => Uint8Array) | null,
+export function startSharedStepper(columns: SequenceColumns, meter: DemandsWork, label: ((ref: Uint8Array) => Uint8Array) | null,
   bounds: ReturnType<typeof sequenceBounds>, reserved: number): SharedStepper {
-  requireSharedKey(key);
   return Stepper.start(columns, meter, label, bounds, reserved);
 }
 
 /**
- * Snapshot the limits and the whole slot before the first program request. Only the program
- * runner may continue a comparison across steps. It discards all handles on symbolic runs.
+ * Snapshot the limits and the whole slot before the first program request. The program runner
+ * discards all handles on symbolic runs.
  */
 export function startSequence(
-  key: unknown,
   at: bigint | null,
   columns: readonly unknown[],
   count: number,
@@ -712,7 +708,6 @@ export function startSequence(
   limits: SequenceLimits,
   checked: CheckedColumns | null = null,
 ) {
-  requireProgramKey(key);
   const bounds = sequenceBounds(limits);
   const prepared = checked === null
     ? prepareStepwise(at, columns, count, widths, answering, reserved, meter, bounds)

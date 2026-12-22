@@ -27,7 +27,6 @@ import {
   runArgument, runInstruction, runOperand, runPlan, runProgram, runResult, runResults, runSelection, runSequence, runStepInstruction,
   type CheckProgramResult, type RunProgramResult,
 } from "../src/program.ts";
-import * as internalProgram from "../src/internal/program.ts";
 import { checkProgramWith, lowered, PROGRAM_LIMITS } from "../src/internal/program.ts";
 import {
   a, A, A_SPEC, ar, b, B, B_SPEC, bs, C, clean, hex, J, K, O1, o1, O1_PROOF, O1_SPEC, P as PROOF_P, P2, PROOF_T, Q as PROOF_Q,
@@ -1224,11 +1223,6 @@ describe("work of one check", () => {
 });
 
 describe("program ownership at module and host boundaries", () => {
-  test("even the internal entry points keep plan and run state private", () => {
-    // A live plan would expose its pin, bytes and mutable name indexes.
-    assert.equal("openPlan" in internalProgram, false);
-    assert.equal("openRun" in internalProgram, false);
-  });
 
   test("the private check validates the actual limits supplied to it", () => {
     const raised = { ...PROGRAM_LIMITS, items: PROGRAM_LIMITS.items + 1 };

@@ -1,12 +1,10 @@
 // The sealed observation of one observed run (docs/alg2/4-1-observed-outputs.md, 10 §1, 12 §§1–2):
 // the first two levels, Answer and Candidates, and a semantic refusal. ../observation.ts holds the
 // public exports. The state and its mutable Map indexes never leave this module.
-// Each seal checks the private program key at run time, so a caller cannot construct one, and an
-// imitation of a result object is never accepted where an observation is expected.
+// An imitation of a result object is never accepted where an observation is expected.
 
 import { ExecutionLimit, Unimplemented, Work } from "../restricted.ts";
 import { compareValues, ValueWork, type Value } from "../value.ts";
-import { requireProgramKey } from "./keys.ts";
 import type { Site } from "./program.ts";
 
 /** One exposed field: an exact root output label and its full checked value, type included. Borrowed, never copied. */
@@ -76,18 +74,16 @@ function observedRecord(fields: readonly ObservedField[]): ObservedRecord {
   return Object.freeze({ fields: Object.freeze(fields.map((f) => Object.freeze({ label: f.label, value: f.value }))), index });
 }
 
-/** Seal a success at Answer or Candidates. Program execution only. */
-export function sealSuccess(key: unknown, answer: readonly ObservedField[], candidates: readonly ObservedField[] | null): Observation {
-  requireProgramKey(key);
+/** Seal a success at Answer or Candidates. */
+export function sealSuccess(answer: readonly ObservedField[], candidates: readonly ObservedField[] | null): Observation {
   return constructObservation(Object.freeze({
     form: candidates === null ? "answer" : "candidates", answer: observedRecord(answer),
     candidates: candidates === null ? null : observedRecord(candidates), reason: null, site: null,
   }));
 }
 
-/** Seal a semantic refusal with its exact reason and an owned copy of its full site. Program execution only. */
-export function sealRefusal(key: unknown, reason: RefusalReason, site: Site): Observation {
-  requireProgramKey(key);
+/** Seal a semantic refusal with its exact reason and an owned copy of its full site. */
+export function sealRefusal(reason: RefusalReason, site: Site): Observation {
   return constructObservation(Object.freeze({
     form: "refusal", answer: null, candidates: null, reason, site: copySite(site),
   }));
