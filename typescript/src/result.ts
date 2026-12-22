@@ -1,12 +1,14 @@
 // Portable results: the bytes of an Answer, a Candidates observation or a refusal that a recipient
 // actually receives (spec/alg2/12-result-bytes.md §§1, 2 and 4) under the local policy of
-// docs/alg2/4-2-result-bytes.md.
+// docs/alg2/4-2-result-bytes.md and docs/alg2/4-32-selection-refusals.md.
 //
 // encodeObservation turns a sealed Observation of ./observation.ts into a PortableResult at the
-// observation's own level. decodeResult checks one supplied item, with an optional expected
-// SHA-256, and returns a PortableResult or exactly one decoder error. projectResult turns a
-// Candidates result into its Answer. These are the only ways to obtain a PortableResult: there is
-// no constructor from host records and no path back to a local run or an Observation.
+// observation's own level. encodeSelectionRefusal does so for a failure that precedes any run: the
+// refusal with a site that selectPublications of ./publication.ts returned. decodeResult checks one
+// supplied item, with an optional expected SHA-256, and returns a PortableResult or exactly one
+// decoder error. projectResult turns a Candidates result into its Answer. These are the only ways
+// to obtain a PortableResult: there is no constructor from host records and no path back to a
+// local run or an Observation.
 //
 // A PortableResult is one of the three forms of 12 §1. A success carries its outputs record and,
 // at Candidates, its candidate record, possibly empty. Each record lists its fields in the strict
@@ -28,6 +30,15 @@
 // appearance; then it writes each record once. A refusal checks its site against the table; a
 // violation is a defect of this witness and throws Error with no bytes. The observation stays
 // usable when its encoding stops.
+//
+// A selection refusal takes the same writer: unsupported or invalid-program from resolving the
+// programs, or invalid-binding at the root from checking a publication path. The argument is the
+// returned value itself, recognized by identity after the meter and before any property is read or
+// anything is charged. Any other value throws TypeError: a copy, a proxy, a reason and path of the
+// caller's own, the failure of another check, a successful selection, or an admission or framing
+// refusal, which has no site and no result item. A refusal has the same bytes at all four levels.
+// They identify no program, publication or run, and no Observation, Invocation, Basis, Evaluation or
+// Replay comes with them. To check the diagnosis, repeat the selection from independent inputs.
 //
 // Decoding: the meter, the input and the expected digest are checked first (TypeError for a
 // forged meter, a non-Uint8Array, a detached buffer or a digest of any length but 32), then the
@@ -55,6 +66,12 @@
 // appearance even for a shared field. If widths could exceed the comparison guard, it also checks
 // adjacent Set elements in typed order on ValueWork. Sizing spends no caller fraction budget.
 //
+// Encoding a selection refusal repeats no admission, resolution, lookup, signature check or
+// execution. It costs one encoding, one visit per site step, the output once and one hash of those
+// octets, with time and temporary space linear in the site and the output. Past the step ceiling no
+// step is visited, and past the octet ceiling nothing is written or hashed. The refusal can be
+// encoded again after any stop. The result keeps its own bytes, digest and site.
+//
 // Work: a ResultWork counts encodings, decodings and projections, the input and output octets,
 // fields, site steps and label comparisons; its ValueWork counts the typed decoding and writing,
 // and that ValueWork's Work the octets framed, copied (the input snapshot, the expected digest,
@@ -65,8 +82,11 @@
 // output buffer; on decode the snapshot, the frozen field lists and the site; inspection copies.
 // Nothing here calls a host route, checks a permission, consults a store or executes a program.
 
-import { decodeResultWith, encodeObservationWith, projectResultWith, RESULT_LIMITS, ResultWork, type DecodeResult, type PortableResult } from "./internal/result.ts";
+import {
+  decodeResultWith, encodeObservationWith, encodeSelectionRefusalWith, projectResultWith, RESULT_LIMITS, ResultWork, type DecodeResult, type PortableResult,
+} from "./internal/result.ts";
 import type { Observation } from "./observation.ts";
+import type { SelectionRefusal } from "./publication.ts";
 
 export {
   isPortableResult, PortableResult, resultBytes, resultDigest, resultField, resultFields, resultForm, resultLabels, resultLength, resultRefusal,
@@ -77,6 +97,11 @@ export {
 /** Encodes a sealed observation at its own level (see the module comment). */
 export function encodeObservation(observation: Observation, meter: ResultWork = new ResultWork()): PortableResult {
   return encodeObservationWith(observation, meter, RESULT_LIMITS);
+}
+
+/** Encodes the refusal with a site that selectPublications itself returned (see the module comment). */
+export function encodeSelectionRefusal(failure: SelectionRefusal, meter: ResultWork = new ResultWork()): PortableResult {
+  return encodeSelectionRefusalWith(failure, meter, RESULT_LIMITS);
 }
 
 /** Decodes one supplied item, with an optional expected 32-octet SHA-256 (see the module comment). */
