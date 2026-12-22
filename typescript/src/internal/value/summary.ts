@@ -1,18 +1,18 @@
 // Checks and runs summaries over requested groups: spec/alg2/07-relations.md §§1, 4 and 6.
 
 import { width } from "../../assertion.ts";
-import { ExecutionLimit, Unimplemented } from "../../restricted.ts";
-import { MAX_NODES, MAX_TYPE_LEVELS } from "../limits.ts";
+import { Unimplemented } from "../../restricted.ts";
 import {
   construct, LIST, NONE, type Num, type P, payloadNodes, RECORD, SET, sized, type Ty, typeLevels,
   typeNodes, type Value, type ValueType,
 } from "./rep.ts";
 import { ExpressionWork, type ValueWork } from "./work.ts";
 import {
-  freshBudget, grow, nodeCeiling, type ProgramOccurrences, type RunBudget, sizeLimit,
+  freshBudget, grow, nodeCeiling, type ProgramOccurrences, type RunBudget, sizeLimit, typeFits,
+  typeLevelsFit, typeNodesFit,
 } from "./budget.ts";
 import { compareText, element, typeEqual } from "./order.ts";
-import { Build, Invalid } from "./construct.ts";
+import { Invalid } from "./construct.ts";
 import { at, isPosition, showType } from "./inspect.ts";
 import { EMPTY_LIST, EMPTY_SET, NUMBER, optionOf } from "./types.ts";
 import {
@@ -20,7 +20,10 @@ import {
   type OrderTerm, type ParameterDeclaration, type ProgramContext, type ProgramDeclaration,
   type ProgramState, ProgramType, type ReducerTag, type Summ,
 } from "./plan.ts";
-import { Compile, compile, declarations, parametersRead, relationOperand } from "./expression.ts";
+import {
+  checkSyntax, Compile, compile, declared, instruction, operandPair, parametersRead,
+  relationOperand,
+} from "./expression.ts";
 import {
   type Env, evaluate, placeBindings, presentBindings, quotient, readBindings, rowEnv, sum,
 } from "./evaluate.ts";
@@ -185,19 +188,14 @@ function summaryNodes(summ: Summ): Node[] {
 }
 
 function checkSummaryIn(
-  item: unknown,
+  syntax: unknown,
   parameters: readonly (ParameterDeclaration | ProgramDeclaration)[],
   meter: ExpressionWork,
   context: ProgramState | undefined,
 ): CheckSummaryResult {
-  const b = new Build(ExpressionWork.valueMeter(meter));
-  try {
-    const decls = declarations(b, meter, parameters, context !== undefined);
-    ExpressionWork.declarationNodes(meter, MAX_NODES - b.remaining);
-    if (!Array.isArray(item)) throw new Invalid();
-    const length: number = item.length;
-    if (!Number.isSafeInteger(length) || length < 1) throw new Invalid();
-    const tag: unknown = item[0];
+  return checkSyntax<CheckSummaryResult>(meter, (b) => {
+    const decls = declared(b, meter, parameters, context !== undefined);
+    const { item, tag, length } = instruction(syntax);
     if (tag !== "summarize") {
       if (typeof tag === "string" && INSTRUCTIONS.includes(tag)) {
         throw new Unimplemented(`checkSummary does not take ${tag}`);
@@ -215,8 +213,7 @@ function checkSummaryIn(
     ExpressionWork.lookup(meter);
     if (compareText(b.m, kr.names[0]!, "key") !== 0) throw new Invalid();
     const key = kr.types[0]!;
-    const c = new Compile(b, meter, (decls.types[inputAt] as { of: Ty }).of, decls);
-    c.context = context;
+    const c = new Compile(b, meter, (decls.types[inputAt] as { of: Ty }).of, decls, context);
     const root = compile(c, item[3], 1);
     if (!typeEqual(b.m, root.ty, key, c.visits)) throw new Invalid();
     const { names: reducers, tags, terms, orders, numeric, collects, ordinals, ordered, orderOrdinals } =
@@ -241,8 +238,7 @@ function checkSummaryIn(
       k: SET,
       of: Object.freeze({ k: RECORD, names: Object.freeze(names), types: Object.freeze(types) }),
     });
-    if (typeLevels(result) > MAX_TYPE_LEVELS) throw new ExecutionLimit(`a result type exceeds ${MAX_TYPE_LEVELS} levels`);
-    if (typeNodes(result) > MAX_NODES) throw new ExecutionLimit(`a result type exceeds ${MAX_NODES} expanded nodes`);
+    typeFits(result);
     return {
       ok: true,
       summary: makeSummary(Object.freeze({
@@ -250,10 +246,7 @@ function checkSummaryIn(
         keyAt, result,
       })),
     };
-  } catch (error) {
-    if (error instanceof Invalid) return { ok: false, reason: "invalid-program" };
-    throw error;
-  }
+  });
 }
 
 /** The type of a sum or mean field. */
@@ -300,7 +293,7 @@ function reducerEntries(
   if (!Number.isSafeInteger(count) || count < 0) throw new Invalid();
   // The result type is K's type with at least one node per reducer.
   let nodes = domainNodes + count;
-  if (nodes > MAX_NODES) throw new ExecutionLimit(`a result type exceeds ${MAX_NODES} expanded nodes`);
+  typeNodesFit(nodes);
   const names: string[] = new Array(count);
   const tags: ReducerTag[] = new Array(count);
   const terms: (Node | undefined)[] = new Array(count);
@@ -311,14 +304,9 @@ function reducerEntries(
   let collects = 0;
   let ordered = 0;
   for (let i = 0; i < count; i += 1) {
-    const entry: unknown = input[i];
-    if (!Array.isArray(entry) || entry.length !== 2) throw new Invalid();
+    const entry = operandPair(input[i]);
     const name = c.b.text(entry[0]);
-    const reducer: unknown = entry[1];
-    if (!Array.isArray(reducer)) throw new Invalid();
-    const length: number = reducer.length;
-    if (!Number.isSafeInteger(length) || length < 1) throw new Invalid();
-    const tag: unknown = reducer[0];
+    const { item: reducer, tag, length } = instruction(entry[1]);
     ordinals[i] = -1;
     orderOrdinals[i] = -1;
     orders[i] = undefined;
@@ -332,11 +320,9 @@ function reducerEntries(
       // The Set node is already reserved. Then the full type of V, per appearance.
       const term = compile(c, reducer[1], 1);
       nodes += typeNodes(term.ty);
-      if (nodes > MAX_NODES) throw new ExecutionLimit(`a result type exceeds ${MAX_NODES} expanded nodes`);
+      typeNodesFit(nodes);
       // The outer Set, the record and this field's Set above U.
-      if (3 + typeLevels(term.ty) > MAX_TYPE_LEVELS) {
-        throw new ExecutionLimit(`a result type exceeds ${MAX_TYPE_LEVELS} levels`);
-      }
+      typeLevelsFit(3 + typeLevels(term.ty));
       terms[i] = term;
       ordinals[i] = collects;
       collects += 1;
@@ -344,7 +330,7 @@ function reducerEntries(
       if (length !== 2) throw new Invalid();
       // The Option around the Number, before V is read.
       nodes += 1;
-      if (nodes > MAX_NODES) throw new ExecutionLimit(`a result type exceeds ${MAX_NODES} expanded nodes`);
+      typeNodesFit(nodes);
       const term = compile(c, reducer[1], 1);
       if (term.ty.k !== NUMBER.k) throw new Invalid();
       terms[i] = term;
@@ -356,11 +342,9 @@ function reducerEntries(
       const term = tag === "list" ? compile(c, reducer[1], 1) : undefined;
       const of = term === undefined ? c.row! : term.ty;
       nodes += typeNodes(of);
-      if (nodes > MAX_NODES) throw new ExecutionLimit(`a result type exceeds ${MAX_NODES} expanded nodes`);
+      typeNodesFit(nodes);
       // The outer Set, the record and this field's List or Option above U or R.
-      if (3 + typeLevels(of) > MAX_TYPE_LEVELS) {
-        throw new ExecutionLimit(`a result type exceeds ${MAX_TYPE_LEVELS} levels`);
-      }
+      typeLevelsFit(3 + typeLevels(of));
       orders[i] = orderTerms(c, reducer[tag === "list" ? 2 : 1]);
       terms[i] = term;
       orderOrdinals[i] = ordered;
@@ -394,19 +378,13 @@ function reducerEntries(
  * during evaluation.
  */
 function orderTerms(c: Compile, input: unknown): readonly OrderTerm[] {
-  if (!Array.isArray(input)) throw new Invalid();
-  const count: number = input.length;
-  c.requireOccurrences(count);
-  const out: OrderTerm[] = [];
-  for (let j = 0; j < count; j += 1) {
-    const pair: unknown = input[j];
-    if (!Array.isArray(pair) || pair.length !== 2) throw new Invalid();
+  return Object.freeze(c.items(input, (x) => {
+    const pair = operandPair(x);
     const node = compile(c, pair[0], 1);
     const direction: unknown = pair[1];
     if (direction !== "asc" && direction !== "desc") throw new Invalid();
-    out.push(Object.freeze({ node, desc: direction === "desc" }));
-  }
-  return Object.freeze(out);
+    return Object.freeze({ node, desc: direction === "desc" });
+  }));
 }
 
 /** The result field names in name order, "key" included, the position of "key" among them and the

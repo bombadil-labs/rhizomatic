@@ -97,22 +97,41 @@ export function checkExpression(
   meter: ExpressionWork = new ExpressionWork(),
 ): CheckExpressionResult {
   if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
+  return checkSyntax(meter, (b) => {
+    const rowTy = row === undefined ? undefined : checkType(b, row, 1);
+    if (rowTy !== undefined && !isRowType(rowTy)) throw new Invalid();
+    const decls = declared(b, meter, parameters, false);
+    const root = compile(new Compile(b, meter, rowTy, decls), syntax, 1);
+    return { ok: true, expression: makeExpression(root, rowTy, decls) };
+  });
+}
+
+export type InvalidProgram = { readonly ok: false; readonly reason: "invalid-program" };
+
+/** One check under one allowance of type nodes. The first fault is invalid-program; limits and host errors propagate. */
+export function checkSyntax<T>(meter: ExpressionWork, check: (b: Build) => T): T | InvalidProgram {
   const b = new Build(ExpressionWork.valueMeter(meter));
   try {
-    let rowTy: Ty | undefined;
-    if (row !== undefined) {
-      rowTy = checkType(b, row, 1);
-      if (!isRowType(rowTy)) throw new Invalid();
-    }
-    const decls = declarations(b, meter, parameters);
-    ExpressionWork.declarationNodes(meter, MAX_NODES - b.remaining);
-    const c = new Compile(b, meter, rowTy, decls);
-    const root = compile(c, syntax, 1);
-    return { ok: true, expression: makeExpression(root, rowTy, decls) };
+    return check(b);
   } catch (error) {
     if (error instanceof Invalid) return { ok: false, reason: "invalid-program" };
     throw error;
   }
+}
+
+/** The declarations, then the charge for every type node this check has read so far. */
+export function declared(b: Build, meter: ExpressionWork, parameters: unknown, program: boolean): Declarations {
+  const decls = declarations(b, meter, parameters, program);
+  ExpressionWork.declarationNodes(meter, MAX_NODES - b.remaining);
+  return decls;
+}
+
+/** The tag and length of an instruction, whose operands are still unread. */
+export function instruction(item: unknown): { readonly item: readonly unknown[]; readonly tag: unknown; readonly length: number } {
+  if (!Array.isArray(item)) throw new Invalid();
+  const length: number = item.length;
+  if (!Number.isSafeInteger(length) || length < 1) throw new Invalid();
+  return { item, tag: item[0], length };
 }
 
 /** Read each declaration once, check it, then sort by name and refuse a repeated name. */
@@ -158,15 +177,93 @@ export function declarations(b: Build, xm: ExpressionWork, input: unknown, progr
   });
 }
 
-/** State of one check: the remaining occurrences and visits, the arrays on the current path and
- * the names bound by the enclosing Some arms, outermost first. */
-export class Compile {
+/**
+ * One reading of expression syntax: the occurrences left and the arrays on the current path. Two
+ * readers share it. Compile types an expression. Resolve first copies the syntax of a whole rule,
+ * so that a rule stops at the same place as an expression would.
+ */
+export abstract class SyntaxReader {
   remaining = MAX_EXPRESSION_OCCURRENCES;
+  readonly path = new Set<object>();
+  readonly b: Build;
+  readonly xm: ExpressionWork;
+  /** In a program instruction, the resolvers of embedded literal pairs and type items and the
+   * program's whole local namespace. */
+  readonly context: ProgramState | undefined;
+  constructor(b: Build, xm: ExpressionWork, context: ProgramState | undefined) {
+    this.b = b;
+    this.xm = xm;
+    this.context = context;
+  }
+  /** Charges one occurrence to this reader's own counter. */
+  protected abstract count(): void;
+
+  /** A supplied count of operands, each at least one occurrence, checked before any is read. */
+  requireOccurrences(count: number): void {
+    if (!Number.isSafeInteger(count) || count < 0) throw new Invalid();
+    if (count > this.remaining) throw new ExecutionLimit(`an expression exceeds ${MAX_EXPRESSION_OCCURRENCES} occurrences`);
+  }
+
+  /** Begins one occurrence: level, shape, no cycle, room, tag. The caller checks the arity first and ends with path.delete. */
+  enter(syntax: unknown, level: number): { readonly form: readonly unknown[]; readonly tag: unknown; readonly length: number } {
+    if (level > MAX_EXPRESSION_LEVELS) throw new ExecutionLimit(`an expression exceeds ${MAX_EXPRESSION_LEVELS} levels`);
+    if (!Array.isArray(syntax)) throw new Invalid();
+    if (this.path.has(syntax)) throw new Invalid(); // a cycle
+    this.requireOccurrences(1);
+    this.remaining--;
+    this.count();
+    this.path.add(syntax);
+    const { tag, length } = instruction(syntax);
+    return { form: syntax, tag, length };
+  }
+
+  /** A program supplies the embedded [type, payload] item, decoded only when reached. */
+  literal(x: unknown): Value {
+    const literal = this.context !== undefined && Array.isArray(x) ? this.context.literal(x) : x;
+    if (typeof literal !== "object" || literal === null) throw new Invalid();
+    if (!isChecked(literal)) {
+      if (literal instanceof Value) throw new TypeError("expected a checked Value from makeValue");
+      throw new Invalid();
+    }
+    return literal as Value;
+  }
+
+  /** A type inside an expression shares the allowance of the declarations. A program supplies the
+   * type item itself, read under the strict wire rules when reached. */
+  type(x: unknown): Ty {
+    const input = this.context === undefined ? x : this.context.type(x);
+    if (this.context !== undefined && input === null) throw new Invalid();
+    const before = this.b.remaining;
+    const ty = checkType(this.b, input, 1);
+    ExpressionWork.declarationNodes(this.xm, before - this.b.remaining);
+    return ty;
+  }
+
+  /** A sequence of operands, with room for all before any is read, each read once in order. */
+  items<T>(x: unknown, read: (item: unknown) => T): T[] {
+    if (!Array.isArray(x)) throw new Invalid();
+    const count: number = x.length;
+    this.requireOccurrences(count);
+    const out: T[] = [];
+    for (let i = 0; i < count; i += 1) out.push(read(x[i]));
+    return out;
+  }
+}
+
+/** A pair of a sequence, such as the [name, operand] of a record field, with both items unread. */
+export function operandPair(x: unknown): readonly unknown[] {
+  if (!Array.isArray(x) || x.length !== 2) throw new Invalid();
+  return x;
+}
+
+/** State of one check: the remaining visits and the names bound by the enclosing Some arms,
+ * outermost first. */
+export class Compile extends SyntaxReader {
   readonly visits: Visits = { left: MAX_CHECK_VISITS };
   binders: string[] = [];
   binderTypes: Ty[] = [];
-  /** In a correction rule (docs/alg2/3-30-matching.md), the current test's matching, pointer, exists
-   * and correlate sites in tree order. Undefined outside a rule. */
+  /** In a correction rule (11 §4), the current test's matching, pointer, exists and correlate sites
+   * in tree order. Undefined outside a rule. */
   sites: Site[] | undefined = undefined;
   /** Site kinds across all tests in order, indexed by the plan's offsets. */
   readonly kinds: number[] = [];
@@ -174,37 +271,50 @@ export class Compile {
   inPredicate = false;
   /** The option binders active outside the current predicate: not readable there, and reserved. */
   reserved: readonly string[] = [];
-  /** Matching and pointer predicates and the correlate key E see {p Pointer, pair}
-   * with the rule's resolved pair type (docs/alg2/3-32-endpoints.md). */
+  /** Matching and pointer predicates and the correlate key E see {p Pointer, pair} with the rule's
+   * resolved pair type. */
   env: Ty | undefined = undefined;
   /** In a correction rule, the resolved pair type: the current row of an exists site's key E. */
   pair: Ty | undefined = undefined;
-  /** In a program instruction (docs/alg2/3-39-policy.md), the resolvers of embedded literal pairs
-   * and type items and the program's whole local namespace. Undefined elsewhere. */
-  context: ProgramState | undefined = undefined;
-  /** In a program rule (docs/alg2/3-48-program-grants.md, 3-49-program-correlate.md), the Set type of
-   * each resolved exists or correlate operand in appearance order. Undefined elsewhere. */
+  /** In a program rule, the Set type of each resolved exists or correlate operand in appearance
+   * order. Undefined elsewhere. */
   operands: readonly Ty[] | undefined = undefined;
-  readonly path = new Set<object>();
-  readonly b: Build;
-  readonly xm: ExpressionWork;
   readonly decls: Declarations;
   /** The current record type. A match checks its right key after its left key under the same
    * allowances, with the right row type in place of the left. */
   row: Ty | undefined;
-  constructor(b: Build, xm: ExpressionWork, row: Ty | undefined, decls: Declarations) {
-    this.b = b;
-    this.xm = xm;
+  constructor(b: Build, xm: ExpressionWork, row: Ty | undefined, decls: Declarations, context?: ProgramState) {
+    super(b, xm, context);
     this.row = row;
     this.decls = decls;
   }
+  protected override count(): void { ExpressionWork.checked(this.xm); }
 
-  /** A supplied count of operands, each at least one occurrence, checked before any is read. */
-  requireOccurrences(count: number): void {
-    if (!Number.isSafeInteger(count) || count < 0) throw new Invalid();
-    if (count > this.remaining) {
-      throw new ExecutionLimit(`an expression exceeds ${MAX_EXPRESSION_OCCURRENCES} occurrences`);
-    }
+  /**
+   * Begins the arguments of one correction form. The outer binders stay reserved but unreadable
+   * inside all of them (11 §4). Returns what endArguments restores.
+   */
+  beginArguments(): Pick<Compile, "row" | "binders" | "binderTypes"> {
+    const outer = { row: this.row, binders: this.binders, binderTypes: this.binderTypes };
+    this.inPredicate = true;
+    this.reserved = this.binders;
+    return outer;
+  }
+
+  /** One argument, with its own row, the value parameters and no locals. */
+  argument(row: Ty | undefined, x: unknown, level: number): Node {
+    this.row = row;
+    this.binders = [];
+    this.binderTypes = [];
+    return compile(this, x, level);
+  }
+
+  endArguments(outer: Pick<Compile, "row" | "binders" | "binderTypes">): void {
+    this.inPredicate = false;
+    this.reserved = [];
+    this.row = outer.row;
+    this.binders = outer.binders;
+    this.binderTypes = outer.binderTypes;
   }
 }
 
@@ -270,33 +380,18 @@ export class CheckedTypeInput {
   }
 }
 
+/** Types one occurrence after its operands, left to right. The first fault or local limit decides. */
 export function compile(c: Compile, syntax: unknown, level: number): Node {
-  if (level > MAX_EXPRESSION_LEVELS) throw new ExecutionLimit(`an expression exceeds ${MAX_EXPRESSION_LEVELS} levels`);
-  if (!Array.isArray(syntax)) throw new Invalid();
-  if (c.path.has(syntax)) throw new Invalid(); // a cycle
-  c.requireOccurrences(1);
-  c.remaining--;
-  ExpressionWork.checked(c.xm);
-  c.path.add(syntax);
-  const length: number = syntax.length;
-  if (!Number.isSafeInteger(length) || length < 1) throw new Invalid();
-  const tag: unknown = syntax[0];
+  const { form, tag, length } = c.enter(syntax, level);
   const arity = (n: number) => {
     if (length !== n) throw new Invalid();
   };
+  const operand = (i: number) => compile(c, form[i], level + 1);
   let result: Node;
   switch (tag) {
     case "literal": {
       arity(2);
-      let literal: unknown = syntax[1];
-      // A program supplies the embedded [type, payload] item, decoded only when reached.
-      if (c.context !== undefined && Array.isArray(literal)) literal = c.context.literal(literal);
-      if (typeof literal !== "object" || literal === null) throw new Invalid();
-      if (!isChecked(literal)) {
-        if (literal instanceof Value) throw new TypeError("expected a checked Value from makeValue");
-        throw new Invalid();
-      }
-      const { type, payload } = open(literal);
+      const { type, payload } = open(c.literal(form[1]));
       result = node(X_LITERAL, type, [], 0, payload);
       break;
     }
@@ -308,7 +403,7 @@ export function compile(c: Compile, syntax: unknown, level: number): Node {
     }
     case "param": {
       arity(2);
-      const name: unknown = syntax[1];
+      const name: unknown = form[1];
       if (typeof name !== "string") throw new Invalid();
       const at = findName(c.b.m, c.decls.names, name, c.xm);
       if (at < 0 || c.decls.kinds[at] !== "value") throw new Invalid();
@@ -317,24 +412,18 @@ export function compile(c: Compile, syntax: unknown, level: number): Node {
     }
     case "record": {
       arity(2);
-      const fields: unknown = syntax[1];
-      if (!Array.isArray(fields)) throw new Invalid();
-      const count: number = fields.length;
-      c.requireOccurrences(count);
       const names: string[] = [];
-      const kids: Node[] = [];
-      for (let i = 0; i < count; i += 1) {
-        const pair: unknown = fields[i];
-        if (!Array.isArray(pair) || pair.length !== 2) throw new Invalid();
+      const kids = c.items(form[1], (field) => {
+        const pair = operandPair(field);
         const name = c.b.text(pair[0]);
-        if (i > 0) {
+        if (names.length > 0) {
           ExpressionWork.lookup(c.xm);
-          if (compareText(c.b.m, names[i - 1]!, name) >= 0) throw new Invalid();
+          if (compareText(c.b.m, names.at(-1)!, name) >= 0) throw new Invalid();
         }
         names.push(name);
-        kids.push(compile(c, pair[1], level + 1));
-      }
-      const ty: Ty = count === 0
+        return compile(c, pair[1], level + 1);
+      });
+      const ty: Ty = kids.length === 0
         ? emptyRecord()
         : Object.freeze({ k: RECORD, names: Object.freeze(names), types: Object.freeze(kids.map((k) => k.ty)) });
       result = constructed(c, ty, kids);
@@ -342,56 +431,15 @@ export function compile(c: Compile, syntax: unknown, level: number): Node {
     }
     case "tuple": {
       arity(2);
-      const items: unknown = syntax[1];
-      if (!Array.isArray(items)) throw new Invalid();
-      const count: number = items.length;
-      if (count === 0) throw new Invalid();
-      c.requireOccurrences(count);
-      const kids: Node[] = [];
-      for (let i = 0; i < count; i += 1) kids.push(compile(c, items[i], level + 1));
+      const kids = c.items(form[1], (item) => compile(c, item, level + 1));
+      if (kids.length === 0) throw new Invalid();
       result = constructed(c, Object.freeze({ k: TUPLE, types: Object.freeze(kids.map((k) => k.ty)) }), kids);
       break;
     }
     case "field": {
       arity(3);
-      const of = compile(c, syntax[1], level + 1);
-      const selector: unknown = syntax[2];
-      // In a rule an endpoint selection on the pair was resolved before typing (11 §4).
-      const ty = of.ty;
-      let at: number;
-      let fieldTy: Ty;
-      let op = X_FIELD;
-      if (ty.k === RECORD && typeof selector === "string") {
-        const r = ty as Extract<Ty, { k: typeof RECORD }>;
-        at = findName(c.b.m, r.names, selector, c.xm);
-        if (at < 0) throw new Invalid();
-        fieldTy = r.types[at]!;
-      } else if (ty.k === TUPLE && isPosition(selector)) {
-        const types = (ty as { types: readonly Ty[] }).types;
-        if (selector >= types.length) throw new Invalid();
-        at = selector;
-        fieldTy = types[at]!;
-      } else if (KINDS[ty.k] === "external" && typeof selector === "string" && EXTERNAL_COMPONENTS.includes(selector)) {
-        // docs/alg2/3-56-reference-prefixes.md, item 1: the exact selector on an External operand
-        // gives that Text component. A Target, an Option or any other type is not External.
-        at = EXTERNAL_COMPONENTS.indexOf(selector);
-        fieldTy = TEXT;
-      } else if (ty.k === OCCURRENCE.k && typeof selector === "string" && OCCURRENCE_COMPONENTS.includes(selector)) {
-        // docs/alg2/3-57-occurrences.md, item 2: ref gives the Ref and position the exact Number. A
-        // Target or an Option is not an Occurrence, and the host spelling address is no selector.
-        at = OCCURRENCE_COMPONENTS.indexOf(selector);
-        fieldTy = at === 0 ? REF : NUMBER;
-        op = X_ADDRESS;
-      } else if (ty.k === BYTES.k && typeof selector === "string" && BYTES_COMPONENTS.includes(selector)) {
-        // docs/alg2/3-58-bytes.md, item 1: a scalar tag check, no structural visit. media gives the
-        // checked Text with no inferred node. octets gives List(Number): its two inferred type nodes
-        // are counted here. A Target or an Option is not Bytes, and contents is no selector.
-        result = selector === "media" ? node(X_MEDIA, TEXT, [of]) : constructed(c, OCTETS_TY, [of], X_OCTETS);
-        break;
-      } else {
-        throw new Invalid();
-      }
-      result = node(op, fieldTy, [of], at);
+      const of = operand(1);
+      result = selected(c, of, form[2]);
       break;
     }
     case "eq":
@@ -401,70 +449,58 @@ export function compile(c: Compile, syntax: unknown, level: number): Node {
     case "gt":
     case "ge": {
       arity(3);
-      const left = compile(c, syntax[1], level + 1);
-      const right = compile(c, syntax[2], level + 1);
+      const [left, right] = [operand(1), operand(2)];
       if (!typeEqual(c.b.m, left.ty, right.ty, c.visits)) throw new Invalid();
       result = node(X_COMPARE, BOOL, [left, right], COMPARISONS.indexOf(tag));
       break;
     }
     case "prefix": {
-      // docs/alg2/3-56-reference-prefixes.md, item 2: arity, then E and F as for a comparison, then
-      // both must be Text. A local stop inside either operand precedes this type check.
       arity(3);
-      const left = compile(c, syntax[1], level + 1);
-      const right = compile(c, syntax[2], level + 1);
+      const [left, right] = [operand(1), operand(2)];
       if (left.ty.k !== TEXT.k || right.ty.k !== TEXT.k) throw new Invalid();
       result = node(X_PREFIX, BOOL, [left, right]);
       break;
     }
     case "occurrence": {
-      // docs/alg2/3-57-occurrences.md, item 1: arity, then E and F, then a Ref and a Number. A local
-      // stop inside either operand precedes these tag checks, which visit no type structure. The
-      // inferred Option(Occurrence) takes two nodes.
       arity(3);
-      const left = compile(c, syntax[1], level + 1);
-      const right = compile(c, syntax[2], level + 1);
+      const [left, right] = [operand(1), operand(2)];
       if (left.ty.k !== REF.k || right.ty.k !== NUMBER.k) throw new Invalid();
       result = constructed(c, optionOf(OCCURRENCE), [left, right], X_OCCURRENCE);
       break;
     }
     case "member": {
       arity(3);
-      const left = compile(c, syntax[1], level + 1);
-      const right = compile(c, syntax[2], level + 1);
+      const [left, right] = [operand(1), operand(2)];
       if (right.ty.k !== SET || !typeEqual(c.b.m, left.ty, (right.ty as { of: Ty }).of, c.visits)) throw new Invalid();
       result = node(X_MEMBER, BOOL, [left, right]);
       break;
     }
     case "not": {
       arity(2);
-      const operand = compile(c, syntax[1], level + 1);
-      if (operand.ty.k !== BOOL.k) throw new Invalid();
-      result = node(X_NOT, BOOL, [operand]);
+      const of = operand(1);
+      if (of.ty.k !== BOOL.k) throw new Invalid();
+      result = node(X_NOT, BOOL, [of]);
       break;
     }
     case "and":
     case "or": {
       arity(3);
-      const left = compile(c, syntax[1], level + 1);
-      const right = compile(c, syntax[2], level + 1);
+      const [left, right] = [operand(1), operand(2)];
       if (left.ty.k !== BOOL.k || right.ty.k !== BOOL.k) throw new Invalid();
       result = node(tag === "and" ? X_AND : X_OR, BOOL, [left, right]);
       break;
     }
     case "if": {
       arity(4);
-      const condition = compile(c, syntax[1], level + 1);
-      const then = compile(c, syntax[2], level + 1);
-      const otherwise = compile(c, syntax[3], level + 1);
+      const [condition, then, otherwise] = [operand(1), operand(2), operand(3)];
       if (condition.ty.k !== BOOL.k || !typeEqual(c.b.m, then.ty, otherwise.ty, c.visits)) throw new Invalid();
       result = node(X_IF, then.ty, [condition, then, otherwise]);
       break;
     }
     case "inject": {
       arity(3);
-      const v = variantCode(syntax[1]);
-      const payload = compile(c, syntax[2], level + 1);
+      const v = variantCode(form[1]);
+      const payload = operand(2);
       if (payload.ty.k !== v) throw new Invalid();
       result = constructed(c, SCALARS[TARGET]!, [payload], X_INJECT, v);
       break;
@@ -472,40 +508,33 @@ export function compile(c: Compile, syntax: unknown, level: number): Node {
     case "is":
     case "extract": {
       arity(3);
-      const v = variantCode(syntax[1]);
-      const of = compile(c, syntax[2], level + 1);
+      const v = variantCode(form[1]);
+      const of = operand(2);
       if (of.ty.k !== TARGET) throw new Invalid();
       result = tag === "is" ? node(X_IS, BOOL, [of], v) : constructed(c, optionOf(SCALARS[v]!), [of], X_EXTRACT, v);
       break;
     }
     case "none": {
       arity(2);
-      result = constructed(c, optionOf(suppliedType(c, syntax[1])), [], X_NONE);
+      result = constructed(c, optionOf(suppliedType(c, form[1])), [], X_NONE);
       break;
     }
     case "some": {
       arity(2);
-      const of = compile(c, syntax[1], level + 1);
+      const of = operand(1);
       result = constructed(c, optionOf(of.ty), [of], X_SOME);
       break;
     }
     case "list":
     case "set": {
-      // docs/alg2/3-52-collection-items.md, items 1 and 2: arity, then T as `none` reads its type,
-      // then the items array. Room for its length comes before any entry is read. Each entry is
-      // checked against T by full type equality as soon as it is checked, so the first fault wins.
       arity(3);
-      const of = suppliedType(c, syntax[1]);
-      const items: unknown = syntax[2];
-      if (!Array.isArray(items)) throw new Invalid();
-      const count: number = items.length;
-      c.requireOccurrences(count);
-      const kids: Node[] = [];
-      for (let i = 0; i < count; i += 1) {
-        const item = compile(c, items[i], level + 1);
+      // Each item is compared with T as soon as it is checked, so the first fault wins.
+      const of = suppliedType(c, form[1]);
+      const kids = c.items(form[2], (x) => {
+        const item = compile(c, x, level + 1);
         if (!typeEqual(c.b.m, item.ty, of, c.visits)) throw new Invalid();
-        kids.push(item);
-      }
+        return item;
+      });
       // The inferred collection type, its wrapper included, even with no items.
       const list = tag === "list";
       result = constructed(c, Object.freeze({ k: list ? LIST : SET, of }), kids, list ? X_LIST : X_SET);
@@ -513,10 +542,10 @@ export function compile(c: Compile, syntax: unknown, level: number): Node {
     }
     case "case": {
       arity(5);
-      const option = compile(c, syntax[1], level + 1);
+      const option = operand(1);
       if (option.ty.k !== OPTION) throw new Invalid();
-      const absent = compile(c, syntax[2], level + 1);
-      const name = localName(c, syntax[3]);
+      const absent = operand(2);
+      const name = localName(c, form[3]);
       // A binder never shadows a parameter, used or not and of either kind, an active binder or,
       // inside a rule predicate, a binder outside it.
       if (findName(c.b.m, c.decls.names, name, c.xm) >= 0 || findBinder(c, name) >= 0 || isReserved(c, name)) {
@@ -527,7 +556,7 @@ export function compile(c: Compile, syntax: unknown, level: number): Node {
       if (c.context !== undefined && findName(c.b.m, c.context.names, name, c.xm) >= 0) throw new Invalid();
       c.binders.push(name);
       c.binderTypes.push((option.ty as { of: Ty }).of);
-      const present = compile(c, syntax[4], level + 1);
+      const present = operand(4);
       c.binders.pop();
       c.binderTypes.pop();
       if (!typeEqual(c.b.m, absent.ty, present.ty, c.visits)) throw new Invalid();
@@ -536,7 +565,7 @@ export function compile(c: Compile, syntax: unknown, level: number): Node {
     }
     case "local": {
       arity(2);
-      const at = findBinder(c, localName(c, syntax[1]));
+      const at = findBinder(c, localName(c, form[1]));
       if (at < 0) throw new Invalid();
       result = node(X_LOCAL, c.binderTypes[at]!, [], at);
       break;
@@ -545,10 +574,9 @@ export function compile(c: Compile, syntax: unknown, level: number): Node {
     case "add":
     case "sub":
     case "div": {
-      // Only subtraction accepts two Times. Division wraps the result in Option(Number).
       arity(3);
-      const left = compile(c, syntax[1], level + 1);
-      const right = compile(c, syntax[2], level + 1);
+      // Only subtraction accepts two Times. Division wraps the result in Option(Number).
+      const [left, right] = [operand(1), operand(2)];
       if (tag === "sub" && left.ty.k === TIME.k && right.ty.k === TIME.k) {
         result = node(X_ELAPSED, NUMBER, [left, right]);
         break;
@@ -565,106 +593,97 @@ export function compile(c: Compile, syntax: unknown, level: number): Node {
     }
     case "matching":
     case "pointer": {
-      // Only in a test of a rule, never inside a predicate (11 §4, docs/alg2/3-30-matching.md and
-      // docs/alg2/3-35-source-pointers.md). Both see the same record {p Pointer, pair}.
+      // Only in a test of a rule, never inside a predicate (11 §4). Both see the record {p Pointer, pair}.
       if (c.sites === undefined || c.inPredicate) throw new Invalid();
       arity(2);
-      // The predicate sees the record {p, pair} and the value parameters. The outer binders stay
-      // reserved but unreadable, so a local inside starts a fresh stack.
-      const outer = { row: c.row, binders: c.binders, types: c.binderTypes };
-      c.inPredicate = true;
-      c.reserved = outer.binders;
-      c.row = c.env;
-      c.binders = [];
-      c.binderTypes = [];
-      const predicate = compile(c, syntax[1], level + 1);
-      c.inPredicate = false;
-      c.reserved = [];
-      c.row = outer.row;
-      c.binders = outer.binders;
-      c.binderTypes = outer.types;
-      if (predicate.ty.k !== BOOL.k) throw new Invalid();
-      const kind = tag === "pointer" ? POINTER_SITE : MATCHING_SITE;
-      result = node(X_RULE_SITE, BOOL, [], c.sites.length);
-      c.sites.push(Object.freeze({ kind, predicate, relation: -1, left: null, right: null }));
-      c.kinds.push(kind);
+      const outer = c.beginArguments();
+      const predicate = c.argument(c.env, form[1], level + 1);
+      c.endArguments(outer);
+      result = siteNode(c, { kind: tag === "pointer" ? POINTER_SITE : MATCHING_SITE, predicate, relation: -1, left: null, right: null });
       break;
     }
     case "exists":
     case "correlate": {
-      // Only in a test of a rule, never inside an argument of a correction form (11 §4,
-      // docs/alg2/3-37-earlier-rows.md and docs/alg2/3-38-correlate.md). A is [name] for a declared
-      // relation; a value parameter of the same type never supplies it. For exists E sees the pair,
-      // for correlate the record {p, pair}. F sees one row of G. The predicate sees {g, pair} for
-      // exists and {g, p, pair} for correlate. Each starts with the value parameters and a fresh
-      // stack of locals. The outer binders stay reserved but unreadable inside all three.
+      // Only in a test of a rule, never inside an argument of a correction form (11 §4). A is [name]
+      // for a declared relation; a value parameter of the same type never supplies it. For exists E
+      // sees the pair, for correlate the record {p, pair}. F sees one row of G. The predicate sees
+      // {g, pair} for exists and {g, p, pair} for correlate.
       if (c.sites === undefined || c.inPredicate) throw new Invalid();
       arity(5);
       const correlate = tag === "correlate";
       let relation: number;
       let gRow: Ty;
       if (c.operands !== undefined) {
-        // A program rule (docs/alg2/3-48-program-grants.md): the resolution pass resolved A and kept
-        // its appearance number; it is bound after the declarations and has no name.
-        const j = (syntax[1] as Snap)[0] as number;
+        // In a program rule the resolution pass resolved A and kept its appearance number; it is
+        // bound after the declarations and has no name.
+        const j = (form[1] as Snap)[0] as number;
         relation = c.decls.names.length + j;
         gRow = (c.operands[j] as { of: Ty }).of;
       } else {
-        relation = relationOperand(c.b, c.xm, c.decls, syntax[1]);
+        relation = relationOperand(c.b, c.xm, c.decls, form[1]);
         gRow = (c.decls.types[relation] as { of: Ty }).of;
       }
-      const outer = { row: c.row, binders: c.binders, types: c.binderTypes };
-      c.inPredicate = true;
-      c.reserved = outer.binders;
-      const argument = (row: Ty, x: unknown): Node => {
-        c.row = row;
-        c.binders = [];
-        c.binderTypes = [];
-        return compile(c, x, level + 1);
-      };
-      const left = argument(correlate ? c.env! : c.pair!, syntax[2]);
-      const right = argument(gRow, syntax[3]);
+      const outer = c.beginArguments();
+      const left = c.argument(correlate ? c.env : c.pair, form[2], level + 1);
+      const right = c.argument(gRow, form[3], level + 1);
       // The two keys have exactly the same type, under the rule's shared visit allowance.
       if (!typeEqual(c.b.m, left.ty, right.ty, c.visits)) throw new Invalid();
       const env = correlate ? recordTy(["g", "p", "pair"], [gRow, POINTER_TY, c.pair!]) : recordTy(["g", "pair"], [gRow, c.pair!]);
-      const predicate = argument(env, syntax[4]);
-      c.inPredicate = false;
-      c.reserved = [];
-      c.row = outer.row;
-      c.binders = outer.binders;
-      c.binderTypes = outer.types;
-      if (predicate.ty.k !== BOOL.k) throw new Invalid();
-      const kind = correlate ? CORRELATE_SITE : EXISTS_SITE;
-      result = node(X_RULE_SITE, BOOL, [], c.sites.length);
-      c.sites.push(Object.freeze({ kind, predicate, relation, left, right }));
-      c.kinds.push(kind);
+      const predicate = c.argument(env, form[4], level + 1);
+      c.endArguments(outer);
+      result = siteNode(c, { kind: correlate ? CORRELATE_SITE : EXISTS_SITE, predicate, relation, left, right });
       break;
     }
     default:
       // Instruction tags and anything else are not row expressions.
       throw new Invalid();
   }
-  c.path.delete(syntax);
+  c.path.delete(form);
   return result;
 }
 
-/**
- * The type supplied to `none`, `list` or `set`. It shares the allowance of the row type and the
- * declarations. A rule's resolution pass has already read, checked and charged it.
- */
-function suppliedType(c: Compile, supplied: unknown): Ty {
-  let input = supplied;
-  let of = CheckedTypeInput.of(input);
-  if (of !== undefined) return of;
-  if (c.context !== undefined) {
-    // A program supplies the type item itself, read under the strict wire rules when reached.
-    input = c.context.type(input);
-    if (input === null) throw new Invalid();
+/** The part of a record, tuple, External, Occurrence or Bytes that a selector names. No other type has parts. */
+function selected(c: Compile, of: Node, selector: unknown): Node {
+  const ty = of.ty;
+  if (ty.k === TUPLE && isPosition(selector)) {
+    const types = (ty as { types: readonly Ty[] }).types;
+    if (selector >= types.length) throw new Invalid();
+    return node(X_FIELD, types[selector]!, [of], selector);
   }
-  const before = c.b.remaining;
-  of = checkType(c.b, input, 1);
-  ExpressionWork.declarationNodes(c.xm, before - c.b.remaining);
-  return of;
+  if (typeof selector !== "string") throw new Invalid();
+  if (ty.k === RECORD) {
+    const r = ty as Extract<Ty, { k: typeof RECORD }>;
+    const at = findName(c.b.m, r.names, selector, c.xm);
+    if (at < 0) throw new Invalid();
+    return node(X_FIELD, r.types[at]!, [of], at);
+  }
+  // The scalar tag alone decides, with no structural visit.
+  if (KINDS[ty.k] === "external" && EXTERNAL_COMPONENTS.includes(selector)) {
+    return node(X_FIELD, TEXT, [of], EXTERNAL_COMPONENTS.indexOf(selector));
+  }
+  if (ty.k === OCCURRENCE.k && OCCURRENCE_COMPONENTS.includes(selector)) {
+    const at = OCCURRENCE_COMPONENTS.indexOf(selector);
+    return node(X_ADDRESS, at === 0 ? REF : NUMBER, [of], at);
+  }
+  if (ty.k === BYTES.k && BYTES_COMPONENTS.includes(selector)) {
+    // octets gives List(Number): its two inferred type nodes are counted here.
+    return selector === "media" ? node(X_MEDIA, TEXT, [of]) : constructed(c, OCTETS_TY, [of], X_OCTETS);
+  }
+  throw new Invalid();
+}
+
+/** One correction form, whose predicate must be Bool, as the next site of the current test. */
+function siteNode(c: Compile, site: Site): Node {
+  if (site.predicate.ty.k !== BOOL.k) throw new Invalid();
+  const result = node(X_RULE_SITE, BOOL, [], c.sites!.length);
+  c.sites!.push(Object.freeze(site));
+  c.kinds.push(site.kind);
+  return result;
+}
+
+/** The type supplied to `none`, `list` or `set`. In a rule the resolution pass has already read and charged it. */
+function suppliedType(c: Compile, supplied: unknown): Ty {
+  return CheckedTypeInput.of(supplied) ?? c.type(supplied);
 }
 
 /**
@@ -681,18 +700,11 @@ export function checkProgramExpression(
 ): CheckExpressionResult {
   if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
   const state = openContext(context);
-  const b = new Build(ExpressionWork.valueMeter(meter));
-  try {
-    const decls = declarations(b, meter, parameters, true);
-    ExpressionWork.declarationNodes(meter, MAX_NODES - b.remaining);
-    const c = new Compile(b, meter, undefined, decls);
-    c.context = state;
-    const root = compile(c, syntax, 1);
+  return checkSyntax(meter, (b) => {
+    const decls = declared(b, meter, parameters, true);
+    const root = compile(new Compile(b, meter, undefined, decls, state), syntax, 1);
     return { ok: true, expression: makeExpression(root, undefined, decls) };
-  } catch (error) {
-    if (error instanceof Invalid) return { ok: false, reason: "invalid-program" };
-    throw error;
-  }
+  });
 }
 
 /** Whether a checked expression has exactly a checked program type, sharing both trees. */
@@ -719,8 +731,8 @@ export function parametersRead(decls: Declarations, roots: readonly Node[], mete
   return decls.names.filter((_, i) => seen[i] === 1);
 }
 
-/** `[parameterName]` naming a relation parameter. `[instructionName, resultLabel]` is deferred. */
-export function relationOperand(b: Build, xm: ExpressionWork, decls: Declarations, operand: unknown): number {
+/** The unread name of `[parameterName]`. `[instructionName, resultLabel]` is deferred. */
+export function relationName(b: Build, operand: unknown): unknown {
   if (!Array.isArray(operand)) throw new Invalid();
   const length: number = operand.length;
   if (length === 2) {
@@ -728,7 +740,12 @@ export function relationOperand(b: Build, xm: ExpressionWork, decls: Declaration
     throw new Unimplemented("an earlier-instruction operand is not implemented");
   }
   if (length !== 1) throw new Invalid();
-  const name = b.text(operand[0]);
+  return operand[0];
+}
+
+/** The position of the relation parameter that an operand names. */
+export function relationOperand(b: Build, xm: ExpressionWork, decls: Declarations, operand: unknown): number {
+  const name = b.text(relationName(b, operand));
   if (name === "") throw new Invalid();
   const at = findName(b.m, decls.names, name, xm);
   // A value parameter never supplies a relation operand, even when its type is Set(R).

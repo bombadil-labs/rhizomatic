@@ -1,14 +1,10 @@
 // Checks relation operations: spec/alg2/07-relations.md §§1–6.
 
-import { ExecutionLimit, Unimplemented } from "../../restricted.ts";
-import {
-  MAX_NODES, MAX_OPERATION_COMPONENTS, MAX_OPERATION_STEPS, MAX_TYPE_LEVELS,
-} from "../limits.ts";
-import {
-  LIST, OPTION, RECORD, SET, type Ty, typeLevels, typeNodes, type ValueType,
-} from "./rep.ts";
+import { Unimplemented } from "../../restricted.ts";
+import { MAX_OPERATION_COMPONENTS, MAX_OPERATION_STEPS } from "../limits.ts";
+import { LIST, OPTION, RECORD, SET, type Ty, type ValueType } from "./rep.ts";
 import { ExpressionWork } from "./work.ts";
-import { MAX_CHECK_VISITS } from "./budget.ts";
+import { MAX_CHECK_VISITS, typeFits } from "./budget.ts";
 import { compareText, typeEqual, type Visits } from "./order.ts";
 import { Build, Invalid } from "./construct.ts";
 import { showType } from "./inspect.ts";
@@ -19,7 +15,7 @@ import {
   type ProgramDeclaration, type ProgramState, type Right,
 } from "./plan.ts";
 import {
-  Compile, compile, declarations, isRowType, parametersRead, relationOperand,
+  checkSyntax, Compile, compile, declared, instruction, isRowType, parametersRead, relationOperand,
 } from "./expression.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -182,19 +178,14 @@ export function operationParameters(operation: CheckedOperation, meter: Expressi
 }
 
 function checkOperationIn(
-  item: unknown,
+  syntax: unknown,
   parameters: readonly (ParameterDeclaration | ProgramDeclaration)[],
   meter: ExpressionWork,
   context: ProgramState | undefined,
 ): CheckOperationResult {
-  const b = new Build(ExpressionWork.valueMeter(meter));
-  try {
-    const decls = declarations(b, meter, parameters, context !== undefined);
-    ExpressionWork.declarationNodes(meter, MAX_NODES - b.remaining);
-    if (!Array.isArray(item)) throw new Invalid();
-    const length: number = item.length;
-    if (!Number.isSafeInteger(length) || length < 1) throw new Invalid();
-    const tag: unknown = item[0];
+  return checkSyntax<CheckOperationResult>(meter, (b) => {
+    const decls = declared(b, meter, parameters, context !== undefined);
+    const { item, tag, length } = instruction(syntax);
     if (tag === "union") {
       if (length !== 3) throw new Invalid();
       return { ok: true, operation: checkUnion(b, meter, decls, item) };
@@ -222,8 +213,7 @@ function checkOperationIn(
     const at = relationOperand(b, meter, decls, item[1]);
     const rightAt = paired ? relationOperand(b, meter, decls, item[2]) : -1;
     const input = decls.types[at]!;
-    const c = new Compile(b, meter, (input as { of: Ty }).of, decls);
-    c.context = context;
+    const c = new Compile(b, meter, (input as { of: Ty }).of, decls, context);
     const root = compile(c, item[paired ? 3 : 2], 1);
     let result: Ty;
     let right: Right | undefined;
@@ -254,13 +244,9 @@ function checkOperationIn(
       if (!isRowType(root.ty)) throw new Invalid();
       result = Object.freeze({ k: SET, of: root.ty });
     }
-    if (typeLevels(result) > MAX_TYPE_LEVELS) throw new ExecutionLimit(`a result type exceeds ${MAX_TYPE_LEVELS} levels`);
-    if (typeNodes(result) > MAX_NODES) throw new ExecutionLimit(`a result type exceeds ${MAX_NODES} expanded nodes`);
+    typeFits(result);
     return { ok: true, operation: makeOperation(Object.freeze({ kind: tag, at, input, root, decls, result, right, second: undefined })) };
-  } catch (error) {
-    if (error instanceof Invalid) return { ok: false, reason: "invalid-program" };
-    throw error;
-  }
+  });
 }
 
 /**
@@ -271,7 +257,7 @@ function checkOperationIn(
  * result keeps A's Set type. No expression, key, binder or mode exists, so a union checks no
  * occurrence and reads no value parameter.
  */
-function checkUnion(b: Build, xm: ExpressionWork, decls: Declarations, item: unknown[]): CheckedOperation {
+function checkUnion(b: Build, xm: ExpressionWork, decls: Declarations, item: readonly unknown[]): CheckedOperation {
   const at = relationOperand(b, xm, decls, item[1]);
   const secondAt = relationOperand(b, xm, decls, item[2]);
   const input = decls.types[at]!;
@@ -292,7 +278,7 @@ function checkUnion(b: Build, xm: ExpressionWork, decls: Declarations, item: unk
  * walk under one allowance of MAX_CHECK_VISITS, even when they share one checked tree. A tuple, an
  * extra or renamed field, or any type difference is invalid-program. The result keeps K's Set type.
  */
-function checkWalk(b: Build, xm: ExpressionWork, decls: Declarations, item: unknown[]): CheckedOperation {
+function checkWalk(b: Build, xm: ExpressionWork, decls: Declarations, item: readonly unknown[]): CheckedOperation {
   const at = relationOperand(b, xm, decls, item[1]);
   const edgesAt = relationOperand(b, xm, decls, item[2]);
   const input = decls.types[at]!;

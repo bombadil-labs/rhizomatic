@@ -1,21 +1,20 @@
 // Checks and runs values items: spec/alg2/07-relations.md §§1–2 and 6.
 
-import { ExecutionLimit, Unimplemented } from "../../restricted.ts";
-import { MAX_NODES, MAX_TYPE_LEVELS } from "../limits.ts";
-import {
-  construct, type P, SET, type Ty, typeLevels, typeNodes, type Value, type ValueType,
-} from "./rep.ts";
+import { Unimplemented } from "../../restricted.ts";
+import { MAX_NODES } from "../limits.ts";
+import { construct, type P, SET, type Ty, typeNodes, type Value, type ValueType } from "./rep.ts";
 import { ExpressionWork } from "./work.ts";
-import { freshBudget, type ProgramOccurrences, resultLimit } from "./budget.ts";
+import { freshBudget, type ProgramOccurrences, resultLimit, typeFits } from "./budget.ts";
 import { typeEqual } from "./order.ts";
-import { Build, checkType, Invalid } from "./construct.ts";
+import { checkType, Invalid } from "./construct.ts";
 import { at, showType } from "./inspect.ts";
 import {
-  type Binding, type CheckedValues, makeValues, type Node, openContext, openValues,
-  type ParameterDeclaration, type ProgramContext, type ProgramDeclaration, type ProgramState,
-  type Vals,
+  type Binding, type CheckedValues, makeValues, openContext, openValues, type ParameterDeclaration,
+  type ProgramContext, type ProgramDeclaration, type ProgramState, type Vals,
 } from "./plan.ts";
-import { Compile, compile, declarations, isRowType, parametersRead } from "./expression.ts";
+import {
+  checkSyntax, Compile, compile, declarations, instruction, isRowType, parametersRead,
+} from "./expression.ts";
 import { type Env, evaluate, placeBindings, presentBindings, readBindings } from "./evaluate.ts";
 import { resultSet } from "./group.ts";
 import { INSTRUCTIONS } from "./operation.ts";
@@ -104,18 +103,14 @@ export function checkProgramValues(
 }
 
 function checkValuesIn(
-  item: unknown,
+  syntax: unknown,
   parameters: readonly (ParameterDeclaration | ProgramDeclaration)[],
   meter: ExpressionWork,
   context: ProgramState | undefined,
 ): CheckValuesResult {
-  const b = new Build(ExpressionWork.valueMeter(meter));
-  try {
+  return checkSyntax<CheckValuesResult>(meter, (b) => {
     const decls = declarations(b, meter, parameters, context !== undefined);
-    if (!Array.isArray(item)) throw new Invalid();
-    const length: number = item.length;
-    if (!Number.isSafeInteger(length) || length < 1) throw new Invalid();
-    const tag: unknown = item[0];
+    const { item, tag, length } = instruction(syntax);
     if (tag !== "values") {
       if (typeof tag === "string" && INSTRUCTIONS.includes(tag)) {
         throw new Unimplemented(`checkValues does not take ${tag}`);
@@ -130,29 +125,20 @@ function checkValuesIn(
       if (rowInput === null) throw new Invalid();
     }
     const row = checkType(b, rowInput, 1);
+    // R joins the declarations in one charge, so a refusal of R leaves all of them uncharged.
     ExpressionWork.declarationNodes(meter, MAX_NODES - b.remaining);
     if (!isRowType(row)) throw new Invalid();
     const result: Ty = Object.freeze({ k: SET, of: row });
-    if (typeLevels(result) > MAX_TYPE_LEVELS) throw new ExecutionLimit(`a result type exceeds ${MAX_TYPE_LEVELS} levels`);
-    if (typeNodes(result) > MAX_NODES) throw new ExecutionLimit(`a result type exceeds ${MAX_NODES} expanded nodes`);
-    const rows: unknown = item[2];
-    if (!Array.isArray(rows)) throw new Invalid();
-    const count: number = rows.length;
+    typeFits(result);
     // One allowance of occurrences, visits and supplied type nodes for the whole sequence.
-    const c = new Compile(b, meter, undefined, decls);
-    c.context = context;
-    c.requireOccurrences(count);
-    const roots: Node[] = [];
-    for (let i = 0; i < count; i += 1) {
-      const root = compile(c, rows[i], 1);
+    const c = new Compile(b, meter, undefined, decls, context);
+    const roots = c.items(item[2], (x) => {
+      const root = compile(c, x, 1);
       if (!typeEqual(b.m, row, root.ty, c.visits)) throw new Invalid();
-      roots.push(root);
-    }
+      return root;
+    });
     return { ok: true, values: makeValues(Object.freeze({ decls, row, result, roots: Object.freeze(roots) })) };
-  } catch (error) {
-    if (error instanceof Invalid) return { ok: false, reason: "invalid-program" };
-    throw error;
-  }
+  });
 }
 
 const valuesRun = Symbol("values run");

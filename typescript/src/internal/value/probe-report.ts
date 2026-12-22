@@ -3,13 +3,12 @@
 import { MAX_REPORTS, ProbeWork } from "../probe.ts";
 import { StrictWork } from "../strict.ts";
 import { ExecutionLimit } from "../../restricted.ts";
-import { MAX_TYPE_LEVELS } from "../limits.ts";
 import {
   construct, open, type P, payloadNodes, RECORD, SCALARS, SET, type Ty, typeLevels, typeNodes,
   type Value,
 } from "./rep.ts";
 import { ValueWork } from "./work.ts";
-import { resultLimit } from "./budget.ts";
+import { resultLimit, typeLevelsFit } from "./budget.ts";
 import { compareText, element, typeEqual } from "./order.ts";
 import { Build, Invalid } from "./construct.ts";
 import { mergeSort } from "./group.ts";
@@ -185,7 +184,7 @@ export function buildReports(
     if ((codes[d]! & 3) > 2 || codes[d]! > 6) throw new TypeError("an invalid report code");
   }
   const ty = reportType(keyTy);
-  if (typeLevels(ty) > MAX_TYPE_LEVELS) throw new ExecutionLimit(`a result type exceeds ${MAX_TYPE_LEVELS} levels`);
+  typeLevelsFit(typeLevels(ty));
   let perComponent = 0;
   for (const key of items) perComponent += 4 + payloadNodes(keyTy, key);
   const nodes = typeNodes(ty) + 1 + c * perComponent;
