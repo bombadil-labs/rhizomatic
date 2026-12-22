@@ -86,6 +86,7 @@ import type { StrictRead } from "./strict.ts";
 import type { ProbeReports } from "./probe.ts";
 import type { Value } from "./value.ts";
 import { namedPosition } from "./internal/host.ts";
+import { type Contribution, contributionsOf } from "./internal/links.ts";
 
 export type { SharedCorrection, SharedRead, SharedStep } from "./internal/shared.ts";
 
@@ -411,12 +412,10 @@ export function sharedDiscoveryMisses(run: SharedRun, step: number, index?: "poi
 }
 
 /** The (demand, local row) contributors of result row `row`, in demand order. A fresh array. */
-export function sharedDiscoveryContributors(run: SharedRun, step: number, row: number): { readonly demand: number; readonly row: number }[] {
+export function sharedDiscoveryContributors(run: SharedRun, step: number, row: number): Contribution[] {
   const x = discoveryOf(run, step);
   const r = position(row, x.starts.length - 1, "a result position");
-  const out: { demand: number; row: number }[] = [];
-  for (let p = x.starts[r]!; p < x.starts[r + 1]!; p += 1) out.push(Object.freeze({ demand: x.pairDemands[p]!, row: x.pairRows[p]! }));
-  return out;
+  return contributionsOf(x.starts, x.pairDemands, x.pairRows, r);
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -38,6 +38,7 @@ import { StrictWork } from "./internal/strict.ts";
 import type { IndexName } from "./request.ts";
 import { buildUnion, makeValue, textNames, type TextNames, type Value } from "./value.ts";
 import { namedPosition } from "./internal/host.ts";
+import { type Contribution, contributionsOf } from "./internal/links.ts";
 
 export { StrictWork } from "./internal/strict.ts";
 
@@ -89,11 +90,7 @@ export interface StrictDemandLink {
   readonly rows: number;
 }
 
-/** One contribution: a demand position and a row position within that demand's own response. */
-export interface Contribution {
-  readonly demand: number;
-  readonly row: number;
-}
+export type { Contribution } from "./internal/links.ts";
 
 export type StrictResult =
   | { readonly ok: true; readonly read: StrictRead }
@@ -236,9 +233,5 @@ export function strictMisses(read: StrictRead): number[] {
 export function contributorsAt(read: StrictRead, row: number): Contribution[] {
   const s = open(read);
   const r = namedPosition(row, s.starts.length - 1, "a result position");
-  const out: Contribution[] = [];
-  for (let p = s.starts[r]!; p < s.starts[r + 1]!; p += 1) {
-    out.push(Object.freeze({ demand: s.pairDemands[p]!, row: s.pairRows[p]! }));
-  }
-  return out;
+  return contributionsOf(s.starts, s.pairDemands, s.pairRows, r);
 }

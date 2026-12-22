@@ -134,6 +134,7 @@ import {
 import type { Contribution } from "./discover.ts";
 import { latin1 } from "./internal/octets.ts";
 import { namedPosition } from "./internal/host.ts";
+import { contributionsOf } from "./internal/links.ts";
 
 export { CorrectWork } from "./internal/correct-work.ts";
 export type { Fallback } from "./internal/decisions.ts";
@@ -794,9 +795,7 @@ export function correctionReadContributors(run: Correction, read: number, row: n
   const i = position(read, e.refs.length, "a read");
   const u = e.unions[i]!;
   const r = position(row, u.starts.length - 1, "a union row");
-  const out: Contribution[] = [];
-  for (let x = u.starts[r]!; x < u.starts[r + 1]!; x += 1) out.push(Object.freeze({ demand: e.first[i]! + u.demands[x]!, row: u.rows[x]! }));
-  return out;
+  return contributionsOf(u.starts, u.demands, u.rows, r, e.first[i]!);
 }
 
 /** The union rows behind one element of a read's field, in increasing order. */
@@ -933,9 +932,7 @@ export function correctionSourceContributors(run: Correction, read: number, row:
   const i = position(read, x.refs.length, "a source read");
   const u = x.unions[i]!;
   const r = position(row, u.starts.length - 1, "a union row");
-  const out: Contribution[] = [];
-  for (let y = u.starts[r]!; y < u.starts[r + 1]!; y += 1) out.push(Object.freeze({ demand: x.first[i]! + u.demands[y]!, row: u.rows[y]! }));
-  return out;
+  return contributionsOf(u.starts, u.demands, u.rows, r, x.first[i]!);
 }
 
 /** Where the received row at a local position of a source demand leads: its read and union row. */

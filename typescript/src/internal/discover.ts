@@ -16,8 +16,18 @@ import { arrayLength } from "./host.ts";
 /** The local ceiling on slot columns, inclusive. A private execution policy, not a wire rule. */
 export const MAX_DISCOVERY_COLUMNS = 1_024;
 
-const SEEDS_T: ValueType = { kind: "set", of: { kind: "record", fields: [["ref", { kind: "ref" }]] } };
-const ROLES_T: ValueType = { kind: "set", of: { kind: "record", fields: [["role", { kind: "text" }]] } };
+export const SEEDS_T: ValueType = { kind: "set", of: { kind: "record", fields: [["ref", { kind: "ref" }]] } };
+export const ROLES_T: ValueType = { kind: "set", of: { kind: "record", fields: [["role", { kind: "text" }]] } };
+export const POINTER_SET: ValueType = {
+  kind: "set",
+  of: {
+    kind: "record",
+    fields: [
+      ["ref", { kind: "ref" }], ["position", { kind: "number" }], ["role", { kind: "text" }],
+      ["target", { kind: "target" }], ["context", { kind: "option", of: { kind: "text" } }],
+    ],
+  },
+};
 
 /** The discovery modes of 08 §2. */
 export type DiscoveryMode = "whole" | "whole-and-parts";
