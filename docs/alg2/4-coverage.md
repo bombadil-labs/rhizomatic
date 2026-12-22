@@ -1,8 +1,8 @@
 # Unit 4 · What can a reader check?
 
-**Working inventory at [#385](https://github.com/bombadil-labs/rhizomatic/pull/385).**
+**Working inventory at [#386](https://github.com/bombadil-labs/rhizomatic/pull/386).**
 The private TypeScript witness exercises all 15 instruction
-tags. Keep Unit 4 open. Some expressions and source choices
+tags. Keep Unit 4 open. Some source and binding choices
 still need evidence.
 
 ## Reading the table
@@ -63,6 +63,7 @@ exercise several forms.
 | [Echoes §48](../../typescript/test/echoes.test.ts) and [Inside §50](../../typescript/test/inside.test.ts) | discover whole and whole-and-parts respectively | field, record |
 | [Ready §52](../../typescript/test/ready.test.ts) | probe pointers, match absent, read pointers | eq, literal |
 | [Census §54](../../typescript/test/census.test.ts) | probe all and read all | field, record |
+| [Tolerance §56](../../typescript/test/tolerance.test.ts) | where, expand Option and Set, project | tuple selection, is, extract, ne, le, add, Number and Time sub, div |
 
 ## Bound questions, evidence and refusals
 
@@ -112,21 +113,14 @@ alone cannot establish why the program refused.
 
 ## What remains
 
-1. A tuple constructor leaves tuple **selection** untested.
-   Likewise extracting a Target does not test `is`. Account
-   for these, `ne`, `le`, `add`, both Number and Time `sub`,
-   and `div` together. [Relations §19](../../vectors/alg2/relations.md#19-are-the-sensors-within-tolerance)
-   already gives exact results. Include Set expansion beside
-   Option expansion in [4.28](4-28-tolerance.md). The mean of supplied expanded
-   rows cannot test the division that should have produced them.
-2. Check source index choices explicitly. [Calculation](../../typescript/test/calculation-reads.test.ts)
+1. Check source index choices explicitly. [Calculation](../../typescript/test/calculation-reads.test.ts)
    includes author and location reads. [Other probes](../../typescript/test/ready-programs.test.ts)
    include body and incoming. Find or add four-level cases for
    read author and location, and probe body, incoming, author,
-   location and proof. Include both incoming key shapes where
-   relevant. Check that a strict answer cannot be inferred from
-   a commitment. Revisit the inventory scan and strict all
-   delivery limit from the [Unit 3 decision](status.md#unit-3-exit-decision)
+   location and proof. Check incoming with and without each
+   of role and context. Check that a strict answer cannot be inferred from
+   a commitment.
+2. Revisit the inventory scan and strict all delivery limit from the [Unit 3 decision](status.md#unit-3-exit-decision)
    when testing source costs.
 3. Alongside that check, resolve the open cells above. Look
    for existing evidence first. Split out any new cases that

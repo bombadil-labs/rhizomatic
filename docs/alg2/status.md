@@ -11209,3 +11209,45 @@ changed-input items and eight Set edit items. All agree.
 now records both comparisons and the tables. These changes
 satisfy the reviewer's conditions for agreement without another
 round. [4.28](4-28-tolerance.md) is the sole build brief.
+
+## 4.28 · Which readings are exactly at tolerance?
+
+[PR #386](https://github.com/bombadil-labs/rhizomatic/pull/386)
+landed as `acf78982` on `f5325787`. The tree `b8c0c84f`
+matches the reviewed `cd5a295b`. Five files added under
+typescript/test. Opus 5.6 built `3b7dffd0`. Astra checked
+all 256 report and question pairings and added checks for the
+first differing invocation octet and the unfinished comparison.
+The fresh Opus 5.5 reviewer recommended merge. Builder and
+reviewer share a model family.
+
+Inclusive admits a at the lower boundary and c and h at the
+upper one. Strict keeps only b. Of the two zero differences,
+only b has a ratio. Changing rejected reading i changes the
+invocation at octet 412. A report mixing the original evaluation
+with the new Basis instead runs all six instructions and fails
+when the recipient checks the rebuilt Basis. Missing raw belongs
+to root parameter 0 under chapter 09 §4. The empty site applies
+when execution permission is denied.
+
+The builder and reviewer each passed typecheck, 6,707 tests
+and the unchanged 101 claims on Node 24.0.0 and 24.14.0 at
+their respective heads. Astra passed typecheck, all 52 focused
+tests and the claims comparison on both. [TypeScript CI](https://github.com/bombadil-labs/rhizomatic/actions/runs/50929053768/job/157216469656)
+passed at the reviewed head. The builder caught 21 faults.
+Astra caught two more and the reviewer caught 23 of 25 trials.
+One probe touched a different verifier entry. Reducing both
+timestamps modulo 2^64 inside subtraction preserves these
+durations. The input check catches that change at decoding.
+Choose inputs that cross the relevant boundary when testing
+an operation itself. Strict has no earlier completed comparison
+in the final projection. Inclusive supplies three.
+
+The [inventory](4-coverage.md) now accounts for the expression
+forms. Next connect indexed questions about one collection
+of records. The location index groups versions. An author
+index includes unsigned claims. A separate proof question
+can tell these apart. Exercise the optional incoming fields
+independently and include a validity boundary. Keep batch
+costs, additional authorization cases and the refusal review
+visible before deciding Unit 4.
