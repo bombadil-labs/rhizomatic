@@ -14,3 +14,8 @@ export const argumentKey = Symbol("call argument inspection");
 export function isProgramArgumentKey(key: unknown): boolean {
   return key === argumentKey;
 }
+
+export const calculationKey = Symbol("basis calculation");
+export function requireCalculationKey(key: unknown): void {
+  if (key !== calculationKey) throw new TypeError("only the Basis calculation can use this entry");
+}
