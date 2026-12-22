@@ -1,6 +1,6 @@
 # 4.32 · Which failure can I send?
 
-**Agreed** for [Unit 4](../../ALG2.md#unit-4). One private
+**Landed in [PR #390](https://github.com/bombadil-labs/rhizomatic/pull/390) · historical brief** for [Unit 4](../../ALG2.md#unit-4). One private
 TypeScript PR by Opus 5.6. Change only typescript/src and
 typescript/test.
 

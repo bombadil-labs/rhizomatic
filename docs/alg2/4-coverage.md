@@ -79,8 +79,8 @@ Check the [invocation](../../spec/alg2/13-invocations.md),
 [demanded inputs](../../spec/alg2/14-basis.md) and
 [verification inputs](../../spec/alg2/15-replay.md) separately.
 The middle column covers all four levels or identifies
-a check common to them before level selection. An open cell means we still need to locate or add
-that check. A partial case in the last column gives a starting
+a check common to them before level selection. An open
+cell means we still need to locate or add that check. A partial case in the last column gives a starting
 point. Seeing one choice at four levels does not establish
 that a change of choice was tested four times.
 

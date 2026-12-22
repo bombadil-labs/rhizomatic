@@ -11633,3 +11633,32 @@ The separate ownership test caught that change. Check the
 reason for a stop and the work left untouched. Keep the
 fresh module loads when changing publication and result
 imports. They now depend on each other through calls.
+
+### Proposal for 4.33 · Which failure was reached?
+
+The [nested call](../../typescript/test/handoff-calls.test.ts)
+shows a conflict at the correction under a symbolic label.
+It returns no observation. The [conditional calculation](../../typescript/test/incoming.test.ts)
+catches a reached cycle but gives no refusal item. Neither
+alone shows what the program would send at all four levels.
+
+[4.33](4-33-symbolic-refusals.md) proposes two test inputs
+at the continuing comparison and the standing lookup.
+Keep both inside an isolated process. The actual signed
+handoff remains the control. Keep the Unit 4 exit decision
+and the discussion with Myk separate.
+
+Astra derived [Result bytes §17](../../vectors/alg2/result-bytes.md#17-which-failure-was-reached)
+from the order in Program bytes §13 and a small independent
+Python encoder. At each level six runs stop in the policy,
+six at the link read and six on encountering n. Six finish
+the 21 requests. Of those six, four lack a delivery and
+only two reach standing. The five refusal shapes account
+for 6 × (80 + 72 + 73) + 4 × 66 + 61 = 1,675 octets.
+
+A disposable experiment at `f68aa481` redirected only the
+two imports in a fresh Node process. On both 24.0.0 and
+24.14.0 all four levels gave the expected column digest,
+246 answer callbacks per level and the predicted standing
+visits. The experiment checked feasibility. The independent
+tests and fault probes remain to be built.
