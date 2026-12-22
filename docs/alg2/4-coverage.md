@@ -1,8 +1,8 @@
 # Unit 4 · What can a reader check?
 
-**Working inventory at [#389](https://github.com/bombadil-labs/rhizomatic/pull/389).**
+**Working inventory at [#390](https://github.com/bombadil-labs/rhizomatic/pull/390).**
 The private TypeScript witness exercises all 15 instruction
-tags. Keep Unit 4 open. Four refusals still need
+tags. Keep Unit 4 open. Two refusals still need
 an account of where they can arise.
 
 ## Reading the table
@@ -78,13 +78,13 @@ the location rows and the contradictory body.
 Check the [invocation](../../spec/alg2/13-invocations.md),
 [demanded inputs](../../spec/alg2/14-basis.md) and
 [verification inputs](../../spec/alg2/15-replay.md) separately.
-A case in the middle column exercises the stated choice at all
-four levels. An open cell means we still need to locate or add
+The middle column covers all four levels or identifies
+a check common to them before level selection. An open cell means we still need to locate or add
 that check. A partial case in the last column gives a starting
 point. Seeing one choice at four levels does not establish
 that a change of choice was tested four times.
 
-| Choice or outcome | Evidence at four levels | What to compare or where to look |
+| Choice or outcome | Evidence at four levels or before level selection | What to compare or where to look |
 |---|---|---|
 | Program and import pins, entered calls | [Convene §32](../../typescript/test/convene.test.ts) | Equal arguments under different pins |
 | Root publication | [One §19](../../typescript/test/reproduce-disclosure.test.ts#L99) | [The recipient](../../typescript/test/listed-fixture.ts#L159) selects J's publication at the empty path |
@@ -104,8 +104,8 @@ that a change of choice was tested four times.
 | Silent issuer | [Attribution §57](../../typescript/test/attribution.test.ts) | K observes J’s silence. Withholding this observation defeats the probe |
 | Qualification | [Census §54](../../typescript/test/census.test.ts) | None observed. [Attribution](../../typescript/test/attribution.test.ts) gives unknown. [Census §58](../../typescript/test/inventory.test.ts) gives other-profiles-observed |
 | Probe-only commitment, probe-only unavailable and strict response | [Survey §55](../../typescript/test/survey.test.ts) | At f retain L's digest and R's null. Compare the strict entries for other keys |
-| `unsupported` | Open | [Publication paths](../../typescript/test/publication-paths.test.ts) reaches an unsupported nested import before binding |
-| `invalid-program` | Open | [Publication paths](../../typescript/test/publication-paths.test.ts) gives the full nested fault site before binding |
+| `unsupported` | Before level selection, [P3](../../typescript/test/refusal.test.ts) | Program at the root or under an unused import. Failed publication admission gives no item |
+| `invalid-program` | Before level selection, [unused branch](../../typescript/test/refusal.test.ts) | Missing import, malformed declaration, faulty output or instruction. Check every step in the result |
 | `invalid-binding` | [Twin](../../typescript/test/root-faults.test.ts) at binding and [Survey §58](../../typescript/test/inventory-refusals.test.ts#L114) | Deny the probe flow at detail. Full refusal bytes and no source callbacks |
 | `identity-conflict` | Open | [Handoff calls](../../typescript/test/handoff-calls.test.ts) uses a controlled collision |
 | `incomplete` | [Survey §58](../../typescript/test/inventory-refusals.test.ts#L87) | Same site as the denied probe flow. Two all deliveries and ten pointers probes precede the refusal |
@@ -130,8 +130,9 @@ check both the charge and the actual metered copies.
 
 [4.31](4-31-bindings.md) checked the binding changes in
 [Relay and Window](../../vectors/alg2/replay.md#59-who-authorized-the-unused-call).
-Account for the common validation path and the two
-execution cases that use symbolic inputs. Keep evidence
+[4.32](4-32-selection-refusals.md) covered selection before
+any level, including invalid binding at the root. Only
+the two execution cases with symbolic inputs remain. Keep evidence
 for abstract conflicts and cycles separate from what
 a recipient can reproduce with signed bodies.
 

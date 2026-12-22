@@ -11601,3 +11601,35 @@ the root with 25 imports for Q. Different imports can
 give identical refusals. The table now identifies the
 binding case, the publication module owns registration
 and the reuse test must interleave different result bytes.
+
+### 4.32 landed · Which failure can I send?
+
+[PR #390](https://github.com/bombadil-labs/rhizomatic/pull/390)
+landed at `4fd48690` on `de539d12`. Its tree matches
+`6ce662c8`. Opus 5.6 built it. A fresh Opus 5.5 in the
+same model family recommended merge. Four source files and
+three tests or fixtures changed in the TypeScript witness.
+
+Of 48 selections, three succeeded and six failed framing.
+The remaining 39 gave 14 distinct results. A colleague can
+send the reason and full site, including import 24 when
+only import 0 is called. The bytes alone cannot tell the
+recipient which inputs failed. Repeat selection to check
+that. A second module instance must receive the bytes.
+Only the issuing instance recognizes the local failure.
+
+Builder and reviewer both passed typecheck and 6,886 tests
+on Node 24.0.0 and 24.14.0. The 101 claims matched the base
+byte for byte. [TypeScript CI](https://github.com/bombadil-labs/rhizomatic/actions/runs/50972282284/job/157360340566)
+passed. Astra repeated 147 tests and checked nested selection
+inside lookup, revoked proxies and long sites on both versions.
+
+The builder detected 30 faults and the reviewer 22, with
+overlap. Some probes approximated the operation by moving
+a charge. One skipped import caused an early RangeError.
+Registering a framing failure still produced TypeError in
+the grid because the writer tried to read a missing site.
+The separate ownership test caught that change. Check the
+reason for a stop and the work left untouched. Keep the
+fresh module loads when changing publication and result
+imports. They now depend on each other through calls.
