@@ -32,6 +32,13 @@ assignment and merge. Opus 5.6 builds. A fresh Opus context reviews each pinned 
 Unit 5 waits for the consolidation pass. After one week the witness had 48,507 source lines,
 158,434 test lines and 128 slice briefs. These rules apply to all later work.
 
+- **What stays.** Code, a test or a review check stays only when it protects one of four things
+  (Myk, 22 December): (1) the answer is right, deterministic and explainable from the evidence;
+  (2) a run on hostile or huge input stops and does not harm the machine; (3) a stranger can
+  rebuild the witness from the spec and the vectors; (4) a lab can use it and comes back.
+  An exact work count, the identity of a refusal object and the order of two refusals protect
+  none of these. Do not add or pin them. A reviewer checks results, bytes, refusal reasons and
+  safe stops.
 - **Budget.** Each brief states a line budget. Each PR body reports the net line change in
   `typescript/src`, `typescript/test` and the docs, and names what it merged or deleted.
 - **Merge before you add.** Extend an existing function, fixture or helper when one fits.
