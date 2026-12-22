@@ -617,3 +617,87 @@ in the comparison.
 Both calculations are exact. A reader that stops at a local
 arithmetic limit gives no decision about the claim. The limit
 does not change the contents of a set or of either report.
+
+## 16. Which failure can I send?
+
+A colleague cannot open a program. Did the publication fail
+admission, or did it name a program this reader cannot run?
+Admission failure alone gives no program refusal to send.
+
+Use [P](program-bytes.md#1-a-filter-and-its-fork) and
+[K's simple publication](invocations.md#11-what-did-the-author-sign).
+P3 changes just P's generation to 3. In each row supply P3
+as root at its own pin. Select its simple publication at []
+with the expected pin of P3 and the actual Ref of the supplied
+assertion. Start again for each change.
+
+- Set the assertion generation to 3 too. Admission fails
+  `unsupported` before program lookup. No site, no result.
+- Keep the assertion at generation 2. Admission succeeds.
+  The program refuses `unsupported` at []. This is a
+  preview.1 result. Changing the **result** generation to 3
+  gives the decoder error `unsupported`, with no result.
+- Separately supply P3's pin but no program table entry.
+  The valid publication cannot supply the missing program.
+  Refuse `invalid-program` at [].
+
+| Refusal at [] | Octets | SHA-256 |
+|---|---:|---|
+| unsupported | 51 | `99d0efc5cb8e007c38d6f0cb33360fee270390cc5659fe0293d608c6b12a89f7` |
+| invalid-program | 55 | `16fe49a5658e04028db9fb458248a1d7e6ed0c429e02286c319fe2ebd817789c` |
+| invalid-binding | 55 | `bf5a84e4a7d78a343af1c7cbe5c3fa7335c13374297d0c559dfd31070dc50251` |
+
+### An unused branch
+
+Vary [Branches](invocations.md#12-two-paths-to-p). Keep
+H as import p at 0. At positions 1 through j−1 import H
+again as copy1, copy2 and so on in decimal. At j name
+the import other. Its program is H with just P's pin
+replaced by the pin of X. Keep the original expected
+interfaces. Recompute every enclosing pin. The only call
+still uses p. Supply each program once at its own pin
+unless omitted below. Select no publication except in
+the second row.
+
+Take j = 1, 23, 24 in order. For each take P present,
+then P missing. For each take these eight rows in order.
+I, O and T abbreviate imports, outputs and instructions.
+
+| X and change | P present | P missing |
+|---|---|---|
+| Q | Selection succeeds | invalid-program I0/I0 |
+| Q, select KP at [j,0] with P's pin | invalid-binding [] | invalid-program I0/I0 |
+| Q, omit Q | invalid-program Ij/I0 | invalid-program I0/I0 |
+| P with a fourth item null in its output declaration | invalid-program Ij/I0 | invalid-program I0/I0 |
+| P with output operand ["missing","rows"] | invalid-program Ij/I0/O0 | invalid-program I0/I0 |
+| W | invalid-program Ij/I0/T0 | invalid-program I0/I0 |
+| P3 | unsupported Ij/I0 | unsupported Ij/I0 |
+| S | invalid-encoding, no result | invalid-encoding, no result |
+
+Use [Q, W, S and KP](invocations.md#11-what-did-the-author-sign).
+S lacks the last octet. Framing precedes profile checks,
+which precede structure. The child with a malformed output
+declaration lacks an interface. The child whose output
+names a missing operand has the expected interface.
+[Program bytes §6](program-bytes.md#import-or-child)
+explains the different sites. Only after successful
+resolution can the selection of KP for Q fail at binding.
+
+At j = 24 the first ordinal of Ij/I0 takes two octets,
+`18 18`. Compare these results with P present.
+
+| Refusal | Octets | SHA-256 |
+|---|---:|---|
+| invalid-program I24/I0 | 76 | `a7955a80a43baf1f8013ac699173cd58cbadceeb3ce9722e9306e57d1564ef93` |
+| invalid-program I24/I0/O0 | 86 | `8ce996d6012a4e49d73e9d39bfde0d291e8d2ef02a5ab074f19a8ea322a98456` |
+| invalid-program I24/I0/T0 | 91 | `3d0c97123a0212614abac101bcef87fb7bfaaddf4380cc649c17f48ffe699964` |
+| unsupported I24/I0 | 72 | `82df08b48e589b92d734dc779d00f0bc0e108c11f3d9d31dd51afb00e85fe9a5` |
+
+Of the 48 selections, three succeed and six fail framing.
+Concatenate only the 39 refusal items, keeping repeats,
+without framing. There are 14 distinct items. The 2,922
+octets have SHA-256
+`b6b498d649ff533c204b90d8d3e9fb33e0b3601ec9ac40c1c27d8e417af1b258`.
+No execution is requested. These bytes identify neither
+the program nor the publication. To check the diagnosis,
+repeat selection from the independently supplied inputs.

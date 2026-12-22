@@ -1,6 +1,6 @@
 # 4.31 · Who authorized the unused call?
 
-**Agreed** for [Unit 4](../../ALG2.md#unit-4). One private
+**Landed in [PR #389](https://github.com/bombadil-labs/rhizomatic/pull/389) · historical brief** for [Unit 4](../../ALG2.md#unit-4). One private
 TypeScript PR by Opus 5.6. Only typescript/test may change.
 
 If the result needs no store, can a recipient ignore the

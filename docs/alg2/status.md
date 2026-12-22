@@ -11554,3 +11554,34 @@ The [inventory](4-coverage.md) now separates the remaining
 four refusals from the completed binding checks. Locate
 each failure in the actual decision order before asking
 for evidence at a level that might never be reached.
+
+### Proposed 4.32 · Which failure can I send?
+
+The [remaining cases](4-coverage.md#what-remains) divide
+at selection. The program resolver gives unsupported and
+invalid-program their full sites. Selection also detects
+a bad publication path at the root. All three failures
+precede the choice of observation level in this witness.
+Today the writer requires an Observation from a run.
+A reader could construct bytes by hand and ask the
+decoder to check their shape, losing the connection to
+the actual selection.
+
+[4.32](4-32-selection-refusals.md) proposes to preserve
+that connection through the existing writer. Keep
+identity-conflict and cycle separate. The former has
+a symbolic program experiment. The latter has both a
+supplied standing check and the [conditional Basis
+cases](../../vectors/alg2/basis.md#22-which-cycles-are-reached).
+A failed calculation alone supplies no refusal to encode.
+
+Astra derived [Result bytes §16](../../vectors/alg2/result-bytes.md#16-which-failure-can-i-send)
+with a small independent Python CBOR encoder. A site starts with
+one array head. An imports step adds ten octets through ordinal
+23 and eleven at 24. Each of the three groups gives six
+refusals with P and seven without. The 39 items occupy
+2,922 octets. Only after deriving the digests did Astra
+exercise the selection and decoder on `10c677a5`, with
+a test encoder between them. Both Node 24.0.0 and 24.14.0
+matched the column. The five lookups include two through
+an unused import. No runtime implementation yet.
