@@ -11300,3 +11300,51 @@ clock when forming q. At the row filter history and zero admit
 the same bodies in this example. This adopts the required
 repair and settles agreement without another review round.
 [4.29](4-29-attribution.md) is the sole build brief.
+
+## 4.29 · Which versions have evidence of authorship?
+
+[PR #387](https://github.com/bombadil-labs/rhizomatic/pull/387)
+landed as `b9842389` on `b07d657e`. The tree `09c50302`
+matches the reviewed `a8249356`. Five new private TypeScript
+test files. Opus 5.6 built `84dcdb7a`. Astra followed the
+received bodies and signatures in `ab1f8f4b`. Two fresh
+Opus 5.5 reviewers checked the PR in separate rounds. Both
+share the builder's model family.
+
+Only O1 carries K's proof. It covers an observation of C1.
+It cannot establish who published the native record. The
+36 coverage proofs answer separate questions. At time 1
+all four citations of O1 disappear because O3 expires.
+The target remains valid. A location receipt can commit to
+a list missing O2.0. Checking the recorded rows conditionally
+succeeds. Repeating the Full question fails on the author
+read at instruction 9. The body delivered there contradicts
+the earlier location answer.
+
+The first reviewer found that the store fixture stopped on
+a missing pin before any observation could be checked. Astra
+gave both clocks the requested pin lookup and supplied real
+signatures for the other question. Check silence and receipt
+separately in each direction. When two gates can refuse at
+the same site, show which records were opened and which
+stayed closed. The second reviewer recommended merge.
+
+Typecheck, 6,759 tests and the 101 unchanged claims passed
+on Node 24.0.0 and 24.14.0 at the builder's and first
+reviewer's heads. On both versions Astra and the second
+reviewer passed typecheck and all 65 focused tests on the
+revision. Astra checked the claim output hashes again.
+[TypeScript CI](https://github.com/bombadil-labs/rhizomatic/actions/runs/50944919084/job/157269910472)
+passed on that head. Of 55 builder trials, 54 turned red.
+Moving a limit check after lookup had no effect while sizing
+still enforced it. Astra caught five faults then seven more.
+The second reviewer caught eight. Dropping just the author
+comparison inside the Header check passed the subset and
+failed [the existing response test](../../typescript/test/response.test.ts#L522).
+
+The [inventory](4-coverage.md) now has four-level evidence
+for every indexed read and probe, including all incoming
+key shapes. Return to the two outstanding batch cost checks.
+Check the remaining inventory qualification alongside them
+because the same evidence can exercise agreement across
+requests. Keep the binding choices and refusals separate.

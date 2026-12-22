@@ -1,9 +1,9 @@
 # Unit 4 · What can a reader check?
 
-**Working inventory at [#386](https://github.com/bombadil-labs/rhizomatic/pull/386).**
+**Working inventory at [#387](https://github.com/bombadil-labs/rhizomatic/pull/387).**
 The private TypeScript witness exercises all 15 instruction
-tags. Keep Unit 4 open. Some source and binding choices
-still need evidence.
+tags. Keep Unit 4 open. Batch costs, some binding choices
+and refusals still need evidence.
 
 ## Reading the table
 
@@ -64,6 +64,14 @@ exercise several forms.
 | [Ready §52](../../typescript/test/ready.test.ts) | probe pointers, match absent, read pointers | eq, literal |
 | [Census §54](../../typescript/test/census.test.ts) | probe all and read all | field, record |
 | [Tolerance §56](../../typescript/test/tolerance.test.ts) | where, expand Option and Set, project | tuple selection, is, extract, ne, le, add, Number and Time sub, div |
+| [Attribution §57](../../typescript/test/attribution.test.ts) | read and probe location, author, body, proof and all four incoming key shapes | No expression needed |
+
+Together these cover a read and a probe at each of the
+seven indexes. [Attribution links](../../typescript/test/attribution-links.test.ts)
+separate the delivered rows from the commitment. The
+[shortened location answer](../../typescript/test/attribution-changes.test.ts)
+exposes an omission only when the recipient has both
+the location rows and the contradictory body.
 
 ## Bound questions, evidence and refusals
 
@@ -83,7 +91,7 @@ that a change of choice was tested four times.
 | Root arguments, including unused values | [Convene §32](../../typescript/test/convene.test.ts) | Full invocation versus sparse Basis |
 | Answer labels, candidate designations and requested level | [One §19](../../typescript/test/reproduce-disclosure.test.ts) | Same designations even at Answer |
 | History, batch denied | [One §19](../../typescript/test/reproduce-disclosure.test.ts) | History has no effective time |
-| Validity at an effective time | Open | [Relay root](../../typescript/test/root-grid.test.ts) compares time zero with history |
+| Validity at an effective time | [Attribution §57](../../typescript/test/attribution.test.ts) | [Wrong clock and expired row](../../typescript/test/attribution-changes.test.ts) at Replay |
 | Batch permitted, batch and indexed slots | [Survey §55](../../typescript/test/survey.test.ts) | Check each child's mode and the parent's permission |
 | Ordered slot components, sources, boundaries, cutoffs and trust choices | [Survey §55](../../typescript/test/survey.test.ts) | L and R stay distinct |
 | Call restriction used by the run | Open | [Window](../../typescript/test/reproduce-lab.test.ts) reads the derived component twice |
@@ -92,8 +100,8 @@ that a change of choice was tested four times.
 | Revisions outside demand | Open | [Relay](../../typescript/test/reproduce-lab.test.ts) keeps three revisions with no requests |
 | Additional context premises | Open | [Relay](../../typescript/test/reproduce-lab.test.ts) changes a premise and denies an idle flow separately |
 | Issuer roster, observation pins, receipts and author proofs | [Census §54](../../typescript/test/census.test.ts) | K's statements and J's observations |
-| Silent issuer | Open | [Two trust choices §15](../../typescript/test/reproduce-needed.test.ts) changes whether J is silent at z |
-| Qualification | [Census §54](../../typescript/test/census.test.ts) | Complete with none observed. Check the other qualification against [§14](../../vectors/alg2/replay.md) |
+| Silent issuer | [Attribution §57](../../typescript/test/attribution.test.ts) | K observes J’s silence. Withholding this observation defeats the probe |
+| Qualification | [Census §54](../../typescript/test/census.test.ts) | None observed. [Attribution](../../typescript/test/attribution.test.ts) gives unknown. Check other-profiles-observed |
 | Probe-only commitment, probe-only unavailable and strict response | [Survey §55](../../typescript/test/survey.test.ts) | At f retain L's digest and R's null. Compare the strict entries for other keys |
 | `unsupported` | Open | [Publication paths](../../typescript/test/publication-paths.test.ts) reaches an unsupported nested import before binding |
 | `invalid-program` | Open | [Publication paths](../../typescript/test/publication-paths.test.ts) gives the full nested fault site before binding |
@@ -113,16 +121,10 @@ alone cannot establish why the program refused.
 
 ## What remains
 
-1. Check source index choices explicitly. [Calculation](../../typescript/test/calculation-reads.test.ts)
-   includes author and location reads. [Other probes](../../typescript/test/ready-programs.test.ts)
-   include body and incoming. Find or add four-level cases for
-   read author and location, and probe body, incoming, author,
-   location and proof. Check incoming with and without each
-   of role and context. Check that a strict answer cannot be inferred from
-   a commitment.
-2. Revisit the inventory scan and strict all delivery limit from the [Unit 3 decision](status.md#unit-3-exit-decision)
-   when testing source costs.
-3. Alongside that check, resolve the open cells above. Look
+1. Revisit the inventory scan and strict all delivery limit from the [Unit 3 decision](status.md#unit-3-exit-decision).
+   Include the remaining qualification. Check that a change
+   in the inventory report alone cannot add rows.
+2. Resolve the open binding and refusal cells above. Look
    for existing evidence first. Split out any new cases that
    require a different setup. Record what each check covers
    before deciding whether Unit 4 can close.
