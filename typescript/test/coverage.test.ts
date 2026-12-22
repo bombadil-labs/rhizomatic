@@ -1,13 +1,3 @@
-// Slice 3.18 (docs/alg2/3-18-coverage.md): coverage for one pinned question
-// (spec/alg2/06-receipts.md §§2–4, 04 §§3–4, 01 §4, 02 §4, 03 §§3–5, 05 §3).
-//
-// Expected bodies, Refs and proofs come from vectors/alg2/receipts.md §§1–6, coverage.md §1 and
-// the withdrawal file of handoff.md §4, or are assembled here by a hand encoder written from
-// 02 §1 and 06 §§1–2 and a hand signer written from 02 §3 and 03 §§1–2 over node:crypto. Neither
-// shares code with the witness. Every published length, Ref and proof hash is checked against the
-// hand bytes before the witness sees them. Each decision below was derived by hand from 06 §4 and
-// 04 §§3–4 before running the witness; the derivation is in the comment or the table beside it.
-
 import assert from "node:assert/strict";
 import { createHash, createPublicKey, sign, verify } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -37,14 +27,6 @@ import {
 } from "./hand.ts";
 import { A_REF } from "./helpers/cbor.ts";
 
-// ---------------------------------------------------------------------------------------------
-/**
- * A private test seam for symbolic collisions (docs/alg2/3-18-coverage.md, evidence 3), like the
- * file index. It runs the same resolution and traversal, but each accepted candidate is filed at
- * label(its recomputed Ref) instead of being checked against the demanded Ref. SHA-256 still
- * computes every Ref and every proof is still checked against the real Ref. It returns only the
- * name of the outcome: no Coverage, no evidence and nothing a caller could present as checked.
- */
 function symbolicOutcome(
   request: Request,
   roster: readonly RosterEntry[],
@@ -71,9 +53,6 @@ function wrap(author: string, role: string, inner: string, extra?: string): Uint
       extra === undefined ? ar(pointer) : ar(pointer, extra)),
   );
 }
-
-// ---------------------------------------------------------------------------------------------
-// A hand signer (02 §3, 03 §§1–2) over node:crypto Ed25519.
 
 /** The RFC 8032 §7.1 test seeds: test 1 is K, test 2 is J. Published test identities only. */
 const SEED_K = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60";
@@ -117,9 +96,6 @@ function altSignK(body: Uint8Array, nonce: bigint): Uint8Array {
   assert.ok(verify(null, M, publicKey(K), unhex(signature)), "the hand signature verifies");
   return proofOf(K, ref, signature);
 }
-
-// ---------------------------------------------------------------------------------------------
-// Fixtures: receipts §§1–2 and §§5–6
 
 const N_REF = "edbdbe4e118c6f503a56dec796c7c5928df3d1d7fa90d86142e0f7aaf1cbcb7a";
 const qHand = (source: string, revision: string, boundary: string, at: string, index: string, key: string) =>
@@ -172,9 +148,6 @@ const PROOF_Z2 = proofOf(K, z, clean(`75d4482b07d0e57f3e3aa2727a8e1be995ab0947b0
 
 /** Every body above with its own author proof, by Ref. */
 const ALL = [Z, W, P, T, S2, BOTH, SELF, ZM, P_M, ZJ, WJ, QJ, DJ, SJ, PJ, TJ, UJ, VJ, OJ16];
-
-// ---------------------------------------------------------------------------------------------
-// Holdings, lookups and rosters
 
 interface Held { bodies: Uint8Array[]; proofs: Uint8Array[] }
 
@@ -252,9 +225,6 @@ function decide(roster: RosterEntry[], held: Map<string, Held>, q: Request = qa,
   return { result, calls: rec.calls };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 1: §6 derived independently
-
 describe("receipts §6 bodies and proofs", () => {
   test("every new length and Ref as published", () => {
     const rows: [string, Uint8Array, number, string][] = [
@@ -305,9 +275,6 @@ describe("receipts §6 bodies and proofs", () => {
     assert.ok(cv.ok && !cv.supportsAuthor);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 1: the §6 decision table
 
 describe("receipts §6 who agreed that the archive answered", () => {
   // Hand derivation (06 §4, 04 §4). J sorts before K. Each pin names (observer, observation).
@@ -500,9 +467,6 @@ describe("receipts §6 whose silence and whose signature", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 1: the probe column of receipts §3 and the coverage §1 distinctions
-
 describe("receipts §3 probe column", () => {
   // Hand derivation: K issues C (complete H, qual 2) for Q1; J observes exactly C under O.
   // The probe needs O, C and their author proofs; it never needs H or A.
@@ -686,9 +650,6 @@ describe("coverage §1 one-question distinctions, probe column", () => {
     assert.equal(probe([CH], "unpinned", [CH]), "incomplete");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 2: wrong inputs, sharing and host behavior
 
 describe("wrong observer, issuer, author, q and pins", () => {
   const roster = [entry(K, [J, P])];
@@ -934,7 +895,6 @@ describe("order, repetition, ownership and reentry", () => {
     ]) {
       assert.throws(() => decideCoverage(qa, bad as never, never), TypeError);
     }
-    // The meter brand is checked before any roster field is read.
     const trap = [{ get issuer() { return assert.fail("read before the meter check"); }, pin: null }];
     assert.throws(() => decideCoverage(qa, trap as never, never, {} as CoverageWork), TypeError);
     assert.ok(!isCoverage({}));
@@ -957,9 +917,6 @@ describe("order, repetition, ownership and reentry", () => {
     assert.throws(() => decideCoverage(qa, ok, later), (e) => e === failure);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 3: symbolic collisions through the actual resolution and traversal
 
 describe("symbolic collisions and the reached addresses", () => {
   /** Files each listed body at the symbolic address given beside it. Every other Ref is real. */
@@ -1042,9 +999,6 @@ describe("symbolic collisions and the reached addresses", () => {
     assert.deepEqual(run([entry(K, [J, P_M])], deliver([P_M, ZM]), []), { outcome: "incomplete", calls: [sha(P_M), sha(ZM)] });
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 4: work
 
 describe("work", () => {
   test("body hashes exclude malformed and repeated bytes but include wrong addresses", () => {
@@ -1223,9 +1177,6 @@ describe("work", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 5: local ceilings, exactly and one over
-
 describe("local ceilings", () => {
   test("roster: 1,024 entries fit; 1,025 stop before any entry is read", () => {
     assert.equal(MAX_ROSTER, 1_024);
@@ -1322,9 +1273,6 @@ describe("local ceilings", () => {
     assert.deepEqual(calls, [sha(obs), sha(rcpt)]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 6: named faults. Each test catches one named mutant and passes alone on the original.
 
 describe("named faults", () => {
   test("fault: treating a missing pin as silence", () => {

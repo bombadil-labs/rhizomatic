@@ -1,25 +1,3 @@
-// Slice 3.56 (docs/alg2/3-56-reference-prefixes.md), evidence 4: work on Series and RoleSeries, fit
-// and stop one below each figure on execution and calculation, the inspection charges, a component
-// crossing in a rule with fresh allowances on repeated inspections, and a prefix that must stop
-// before its first component once 64 List equalities have spent a whole operation allowance.
-//
-// Hand figures (derived in ./series-fixture.ts and ./role-series-fixture.ts):
-// - Series at mask 3 and "é/A": 18 operand rows (8 + 8 + 2) and 152 executed occurrences, parts 80,
-//   kept 66 and names 6; results 38, 14 and 6 nodes; no join, expand or summarize node is spent.
-//   The eight predicates in parts order execute 6, 9, 9, 9, 9, 6, 9, 9 occurrences, compare 1, 2, 2,
-//   2, 2, 1, 2, 2 times and charge 0, 6, 9, 14, 14, 2, 17, 12 octets: 66, 14, 74 (38 scheme: 6 × 6 +
-//   2; 36 locator: 0 + 3 + 8 + 8 + 11 + 6).
-// - RoleSeries: 17 operand rows and 1,195 rule steps (1,158 + 20 + 7 + 10); C opens at 29 steps, M and
-//   P at 19.
-// - C's predicate evaluates not, member, no, the Set, then sourceOK (eq + 2 × 3 = 7), targetOK (7) and
-//   the role prefix (prefix + field, field, row + field, param = 6) before signerOK: with a component
-//   allowance of 2 it stops at the prefix after 24 occurrences, 3 comparisons and 2 components.
-// - The where probe. Each equality of two List(Bool) of 16,383 visits the List and its 16,383 items:
-//   16,384 components; 64 of them spend 1,048,576 = MAX_OPERATION_COMPONENTS, so the prefix stops
-//   before its one component. With the last pair one shorter the equalities spend 1,048,575 and the
-//   prefix takes the last component. Unmetered costs, bounded on paper: building the four Lists
-//   (65,530 Bools in all), binding them (four type checks of two nodes) and one result row.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationInstruction, CalculationWork, calculationSiteItems } from "../src/calculation.ts";
@@ -93,9 +71,6 @@ describe("Series: three instructions, 18 operand rows, 152 executed occurrences"
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// RoleSeries
 
 function runRole(stem: string, o: { operandRows?: number; occurrences?: number; steps?: number }, meter = new ProgramWork()) {
   const hexes = roleArgHexes({ stem, version: "v1" });
@@ -176,14 +151,10 @@ describe("RoleSeries: 17 operand rows and 1,195 rule steps", () => {
       assert.ok(open(all, RULE_LIMITS));
       assert.ok(open(n, { ...RULE_LIMITS, components: all.values.components }), "fits at its own count");
       assert.throws(() => open(new ExpressionWork(), { ...RULE_LIMITS, components: all.values.components - 1 }), ExecutionLimit);
-      // Fresh allowances: the same lowered limit fits again on the same meter.
       for (let k = 0; k < 3; k += 1) assert.ok(open(n, { ...RULE_LIMITS, components: all.values.components }));
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// The where probe
 
 describe("a prefix after 64 List equalities on a supplied where over one row", () => {
   const boolT: ValueType = { kind: "bool" };
@@ -211,7 +182,6 @@ describe("a prefix after 64 List equalities on a supplied where over one row", (
   const no = makeValue(boolT, { kind: "bool", value: false }, new ValueWork());
   assert.ok(no.ok);
   test("prefix checks two Text tags without a structural type comparison", () => {
-    // As in 3.4, a fixed scalar kind needs no type walk. Equality compares the two inferred types.
     const t = ["literal", text("abc")];
     for (const [tag, visits] of [["prefix", 0], ["eq", 1]] as const) {
       const meter = new ExpressionWork();
@@ -232,7 +202,6 @@ describe("a prefix after 64 List equalities on a supplied where over one row", (
     const go = () => runOperation(op.operation, [["A", oneRow()], ["x", list(16383)], ["y", list(16383)], ["u", list(last)], ["v", list(last)]], meter);
     return { go, meter };
   };
-  /** The octets of binding alone: the same bindings under the predicate false. Name lookups charge Text octets. */
   const bindingOctets = () => {
     const base = checkOperation(["where", ["A"], ["literal", no.value]], params as never);
     assert.ok(base.ok);

@@ -1,21 +1,3 @@
-// Slice 4.25 (docs/alg2/4-25-reuse-evidence.md), evidences 2 and 3: each generated export verified
-// offline by the recipient of ./reuse-recipient.ts from that file alone and T's independent choices
-// (./reuse-fixture.ts choiceOf), then traced from outputs to the members; then single removals,
-// recipient controls, an extra f in Wide and files §7's negative control of an idle restriction.
-//
-// Sources of the expectations (derivations recorded for the later Rust export):
-// - The answer callback asks once per first strict use, in execution order: files §7's Deliveries.
-// - The member of each coverage body and row body: the §7 stream read with the hand model's table
-//   (walkOf: four items, the programs, then per entry its observation, its receipt and, when strict,
-//   one body per row).
-// - Survey's four orders (files §7, replay §55): table 0–11; first probe 0 6 1 7 2 8 3 9 4 10 5 11
-//   (scan's probe, then detail's in key then slot order); first strict delivery 0 6 1 7 2 8 4 10 5 11;
-//   file order of the observations, from the stream.
-// - Removals (files §7): f at Survey 19, L's observation of pointers(f) at 8, R's receipt of its
-//   unavailability at 22, Ready at 3. Wide plus Survey's f body: verified, another file.
-// - The negative control (files §7): Basis 1,639 octets at a9d800fc…, Replay 5ecdee69…, file 7,688
-//   at 5de7e82a…; the evaluation compares equal (2,086 octets), the Basis differs in length.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisField, basisFields, basisRequest, basisRestriction, decodeBasis, projectBasis } from "../src/basis.ts";
@@ -318,9 +300,6 @@ describe("evidence 2: from outputs through actual contributors to the members", 
     for (const t of aRows) assert.deepEqual(t.map((c) => [c.entry, c.body[0]]), [[2, 32], [8, 32]]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 3
 
 const without = (bytes: Uint8Array, position: number) => encodeFile(membersOf(bytes).filter((_, i) => i !== position)).bytes;
 

@@ -1,34 +1,3 @@
-// Slice 3.64 (docs/alg2/3-64-ready.md), evidence 3: U and R of vectors/alg2/basis.md §2 run as programs
-// and calculated from the published S, T and V; the Basis §3 probe-then-read; the probe-only fork of
-// replay §3; coverage §12's five Withdraw steps as one program selecting every result; a probe before
-// the pointers step of Inside; a probe after a correction's strict use; and an unavailable probe
-// followed by an unconditional read. Each expectation is derived from the vectors before the witness
-// runs; the derivations follow.
-//
-// Derivations recorded for the isolated Rust export:
-//
-// - U = R with "probe" for "read" (135 octets, eded0cae…). Its probe row for L with the key of q,
-//   unknown qualification, projected to {} gives o = {()}, whatever the disposition: T (unavailable,
-//   response null) and V (complete, digest of E) both give {()}; S (R, a covered miss) gives o = ∅.
-// - Again (coverage §12 as one program): parameters k0 = {b, n}, k1 = {b, a}, k2 = {n, b}, k3 = {n, a},
-//   k4 = {n} of the incoming key {role "negates", target Ref}; slots MA, AM, A bound to (M, A), (A, M),
-//   (A); s0 = probe(MA, k0), s1 = read(AM, k1), s2 = read(MA, k2), s3 = probe(A, k3), s4 = read(A, k4).
-//   By Ref the keys sort b, a, n, so the uses ask §6 questions 13,16,14,17 | 16,13,15,12 | 13,16,14,17 |
-//   15,17 | 17: fifteen uses of six entries. First uses (pins) 13,16,14,17,15,12; first strict uses
-//   (answers) 16,13,15,12,14,17. Pin calls per step 4,2,0,0,0; answer calls 0,4,2,0,0. First-use numbers
-//   13→0, 16→1, 14→2, 17→3, 15→4, 12→5; the canonical table (name A before M, keys b, a, n) puts
-//   16,15,17,13,12,14 at positions 0–5, so first-use entry e sits at table position [3,0,5,2,1,4][e].
-//   Step 0 reports A at b, n then M at b, n: local demands 1,3,0,2 (385 octets, cae7c8dc…); step 3
-//   reports A at a, n (243 octets, 7108ed22…); steps 1 and 2 give N, step 4 the empty set.
-// - Withhold the response at 17: step 0 keeps its commitment; refuse incomplete at instructions[2].
-//   Withhold the observation proof at 13 instead: refuse at instructions[0].
-// - Inside-first (Inside with check = probe(u, pointers, seeds) before found): f's pointers entries at L
-//   and R are pinned by the probe and delivered by the discovery's first batch: no second pin.
-// - After a correction (Accord with a later probe of incoming {uses, Ref(f)} at u): the probe hits the
-//   correction's strict entries; no callback; strict stays true.
-// - Unconditional read after an unavailable probe (Ready's stores, revision 04): read(u, pointers,
-//   wanted) of a and f refuses incomplete at instructions[1], even with rows supplied at R·f.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest, basisRequests } from "../src/basis.ts";
@@ -65,9 +34,6 @@ import { L0, qIn as rowsQIn, REF as ROWS_REF } from "./rows-fixture.ts";
 
 const UNKNOWN = "02";
 const bytesOf = (v: Parameters<typeof encodeValue>[0]) => hex(encodeValue(v).bytes);
-
-// ---------------------------------------------------------------------------------------------
-// Basis §2: U and R
 
 /** One L column for U or R at q: K's receipt (unavailable for T), J established silent, unknown qualification. */
 function uColumn(form: "T" | "V") {
@@ -131,13 +97,9 @@ describe("Basis §2: U from bytes, T and V by production and calculation", () =>
     };
     assert.equal(stage(swap(V_PUBLISHED, field(S_PUBLISHED)), U), "fail", "the probe alone cannot justify the rows");
     assert.equal(stage(swap(S_PUBLISHED, field(V_PUBLISHED)), R), "inputs", "a strict-only program admits no digest at 4.11");
-    // With the program of S changed to R but T's response kept, 4.11 refuses as before.
     assert.equal(stage(swap(S_PUBLISHED, "f6"), R), "inputs");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Basis §3: probe first, then a strict read of the same input
 
 const PR_PROGRAM = (select: "both" | "probe") => clean(program({
   params: [decl.param("r", "relation", ar("0d", ar("0e", ar(ar(tx("ref"), "06")))))],
@@ -192,9 +154,6 @@ describe("Basis §3: probe then strict read of the same input", () => {
 import { basisBytes as encodeBasisBytes } from "../src/basis.ts";
 const encodeBasis = encodeBasisBytes;
 
-// ---------------------------------------------------------------------------------------------
-// Replay §3: the probe-only fork
-
 const U_INPUTS = (table: RetainInputs["table"]): RetainInputs => ({ ...rInputs(table), selection: () => selectionOf(U_PROGRAM, []) });
 
 describe("Replay §3: U in place of R, strict false and the digest retained", () => {
@@ -233,9 +192,6 @@ function rColumnWithout() {
 }
 void Y;
 void X;
-
-// ---------------------------------------------------------------------------------------------
-// Coverage §12: the five Withdraw steps as one program
 
 const ROW_D = row(neg(n), pointer(null, 0, ROWS_M(), "negates", tg.ref(n)));
 function ROWS_M() { return MREF; }
@@ -379,10 +335,6 @@ function transportAgain(evaluation: string) {
   return { rosters: t.rosters, bodies: t.bodies, held: t.held };
 }
 
-// ---------------------------------------------------------------------------------------------
-// A probe before the pointers step of Inside; a probe after a correction's strict use;
-// an unavailable probe followed by an unconditional read
-
 const INSIDE_FIRST = clean(program({
   params: ECHOES_PARAMS, slots: [decl.slot("u")],
   instructions: [decl.ins("check", ar(tx("probe"), tx("u"), tx("pointers"), opd("seeds"))), decl.ins("found", INSIDE_OP),
@@ -391,13 +343,6 @@ const INSIDE_FIRST = clean(program({
     decl.out("reports", ar("0d", rec(["component", "02"], ["disposition", "02"], ["key", REF_KEY_T], ["qualification", "02"])), opd("check", "rows"))],
 }));
 
-// Independent of work counters, count actual indexed reads through the end of each run.
-// For U uses of E entries the stepper reads one entry per hit (U − E) and sealState
-// reads all E. Sealing also reads the entry log three times (counts, inverse links,
-// copy) and the other logs once. The strict table is read once per implied-row check.
-// Split checks 2 entries then 3. Inside adds 26 strict uses to the two probes. Seeding
-// both a and f adds two probes, with the same four visits and five exposed positions.
-// The second seed's upgrade now has earlier strict entries it could mistakenly scan.
 for (const [name, input, uses, implied] of [
   // Census upgrades both all entries. Survey then adds eight strict pointers entries
   // and checks them together with those two. Its two remaining probes never upgrade.

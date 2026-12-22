@@ -1,10 +1,3 @@
-// Slice 4.12 (docs/alg2/4-12-calculation.md), evidence 2: the controls of vectors/alg2/basis.md
-// §§1–5, the Relay, Header and incoming grids of §§13 and 15, the Pair successes of §10, extra
-// entries, and the local stop for a demanded correction. Published items are rebuilt by the hand
-// encoder and checked against their lengths and digests; each expected outcome is written down
-// from the program text before the witness runs. Produced items come from the 4.10 producer; the
-// calculation takes no table, and after production every route is armed to throw.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes as basisBytesOf, basisRequests } from "../src/basis.ts";
@@ -36,12 +29,6 @@ import { calculated, concatenation, fresh, inputsOf, produce, stage } from "./ca
 import { pairHex } from "./helpers/claims.ts";
 import { TRUE_ROW } from "./invocation-fixture.ts";
 
-/**
- * The calculation against the 4.10 run that produced its item: the same demanded instances by
- * path, the same value at every executed instruction, the same arguments at every call, and for
- * each table position the run entry's uses in order (step instance path, instruction, demand
- * position i × width + j) against the calculation's uses of that position.
- */
 function againstRun(c: BasisCalculation, run: ProgramRun, links: Parameters<typeof linkEntry>[0]): void {
   const inputs = calculationInputs(c);
   for (let x = 0; x < inputsInstances(inputs); x += 1) {
@@ -88,9 +75,6 @@ function producedAndCalculated(o: Inputs, octets: number | null = null, digest: 
   againstRun(c, runOf(p.r), p.r.links!);
   return { b, c, run: runOf(p.r), graph };
 }
-
-// ---------------------------------------------------------------------------------------------
-// §§1–5 by hand
 
 const P_GRAPH = lazyValue(() => graphOf(hex(P_BYTES), []));
 const DIRECT_GRAPH = lazyValue(() => graphOf(DIRECT_PROGRAM, []));
@@ -171,9 +155,6 @@ describe("§§1–5: published controls", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// §13 Relay: the 140 items that passed the prerequisites all calculate
-
 const RELAY_GRAPH = lazyValue(() => graphOf(RELAY, [FILTER]));
 const A_C: Component4 = ["A", "53", "01", []];
 const B_C: Component4 = ["B", "53", "02", []];
@@ -195,7 +176,6 @@ function relayClaim(d: readonly number[], args: number, restriction: number, pat
     outputs: relayRecord(d, 1), candidates: relayRecord(d, 2),
   });
 }
-/** By hand (4.11, inputs-grids §13): only r alone at path [0]; an idle call takes no restriction, an active one any but the whole list. */
 function relayPasses(d: readonly number[], args: number, restriction: number, path: number): boolean {
   const active = d[2] === 1 || d[3] === 1;
   if ((d[2] === 2 || d[3] === 2) && !active) return false;
@@ -230,9 +210,6 @@ describe("§13 Relay: every item that passed the prerequisites calculates", () =
     assert.deepEqual(concatenation(passing), [30_834, "db0d00a7a29b652cb83e83e7533117308d597d0410a514571a5457cc8e8e62a4"]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §15: the seven Header items and the generation-3 control pass; the 48 incoming items fail at R's first read
 
 const RESPONSES = [
   E_PAIR,
@@ -297,9 +274,6 @@ describe("§15 under the calculation", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// §10 Pair: all 68 successes
-
 describe("§10 Pair: did both calls need an answer?", () => {
   test("all 68 successes calculate as they ran: 14 distinct items, 76 entries serving 88 uses; each entered Echo's second argument is Scan's projection", () => {
     let n = 0;
@@ -353,9 +327,6 @@ describe("§10 Pair: did both calls need an answer?", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// A demanded correction stops locally; an idle one does not
 
 const FIX_PARAMS = [decl.param("D", "relation", I_T), decl.param("roles", "relation", ROLES_T), decl.param("act", "value", "00")];
 const FIX_SLOTS = [decl.slot("sources"), decl.slot("headers"), decl.slot("proofs")];
@@ -420,9 +391,6 @@ describe("a demanded correction with endpoint fields now runs (4.14); these were
     assert.deepEqual([short.stops, short.lookups, short.misses], [0, 22, 1]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §9 Window: the three produced items calculate as they ran
 
 describe("§9 Window: the produced items after transport", () => {
   test("both, limited alone and original alone: every value, argument, port and use as in the run that produced it", () => {

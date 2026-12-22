@@ -1,11 +1,3 @@
-// Hand-assembled members for slice 4.21 (docs/alg2/4-21-file-members.md): the twelve members of
-// vectors/alg2/files.md §4, their edits and the fraction cases of the brief's evidence item 4.
-//
-// Every member below is transcribed from the hex of its own vector or read from a distributed
-// fixture file, and every file is assembled here by its literal headers (files.md §§1–4). No
-// witness call produces an input or an expectation. The derivations are written next to each
-// constant for transfer to the independent Rust export.
-
 import { createHash } from "node:crypto";
 import { hex, K } from "./hand.ts";
 import { A_REF, cat, h, PROFILE, vector } from "./helpers/cbor.ts";
@@ -30,9 +22,6 @@ export function once(bytes: Uint8Array, from: string, to: string): Uint8Array {
   if (at < 0 || at % 2 !== 0 || all.indexOf(f, at + 1) >= 0) throw new Error(`edit ${f.slice(0, 24)} is not unique`);
   return h(all.slice(0, at) + to.replace(/\s+/g, "") + all.slice(at + f.length));
 }
-
-// ---------------------------------------------------------------------------------------------
-// Files (files.md §§1–4): the 28-octet prefix, then the items array, each member in a Bstr.
 
 export const PREFIX = "84 6f 7268697a6f6d617469632e66696c65 02 69 707265766965772e31";
 /** A file of these members in exactly the order given. Nothing is sorted. */
@@ -71,9 +60,6 @@ export function splitFile(file: Uint8Array): Uint8Array[] {
   if (at !== file.length) throw new Error("trailing octets");
   return out;
 }
-
-// ---------------------------------------------------------------------------------------------
-// The twelve members of files.md §4
 
 export const KEY_K = K;
 /** Assertion A, assertion-bytes.md: 78 octets. */
@@ -165,9 +151,6 @@ export const TWELVE = TABLE.map((row) => row[4]);
 /** mixed.cbor by hand: the prefix, 8c, then each row's header and member. */
 export const MIXED_BY_HAND = cat(PREFIX, "8c", ...TABLE.flatMap(([, header, , , member]) => [header, member]));
 
-// ---------------------------------------------------------------------------------------------
-// Three independent faults together (files.md §4). Lengths and positions stay fixed.
-
 /** Position 0: the middle Number 82 01 02 becomes 82 02 04, an unreduced 2/4. */
 export const NUMBERS_BAD = once(NUMBERS, "82 01 02 82 02 01", "82 02 04 82 02 01");
 /** Position 6: where becomes WHERE (program-bytes.md, Publication or program). */
@@ -177,13 +160,9 @@ export const REQUEST_BAD = once(REQUEST, tx("body"), tx("Body"));
 export const EDITED = cat(PREFIX, "8c", ...TABLE.flatMap(([, header, , , member], i) =>
   [header, i === 0 ? NUMBERS_BAD : i === 6 ? PROGRAM_BAD : i === 9 ? REQUEST_BAD : member]));
 export const EDITED_SHA = "502611ea7c6de09526c31710ac179d9d74c7a424714bacda3bc9efc1c283df58";
-/** Only the WHERE edit, for the instruction site at every entry (brief, evidence item 3). */
 export const WHERE_ONLY = cat(PREFIX, "8c", ...TABLE.flatMap(([, header, , , member], i) => [header, i === 6 ? PROGRAM_BAD : member]));
 /** instructions[0], the site of WHERE in P (files.md §§3–4). */
 export const WHERE_SITE = [["instructions", 0]];
-
-// ---------------------------------------------------------------------------------------------
-// Short items, bindings and domains (files.md §4, "Check order")
 
 /** [domain, generation, "preview.1"] as one restricted array. */
 export const shortItem = (domain: string, generation = "02"): Uint8Array => h(`83 ${tx(domain)} ${generation} ${PROFILE}`);
@@ -233,20 +212,11 @@ export const DEEPER: readonly (readonly [name: string, member: Uint8Array, refus
   ["replay", once(REPLAY, `5820 ${BASIS_DIGEST}`, `581f ${BASIS_DIGEST.slice(0, 62)}`), "invalid-replay"],
 ];
 
-// ---------------------------------------------------------------------------------------------
-// The shared fraction budget (brief, evidence item 4)
-
 /** x = 2^8184: 1,024 magnitude octets, 01 then 1,023 zero octets. */
 const X = "01" + "00".repeat(1023);
 const X1 = "01" + "00".repeat(1022) + "01";
 const X2 = "01" + "00".repeat(1022) + "02";
-/** A positive bignum in the 2.1 spelling: c2 59, two length octets, the magnitude. */
 const big = (magnitude: string) => `c2 59 0400 ${magnitude}`;
-/**
- * The embedded pair [1,[x,x+1]]: 82 01 82 and two 1,028-octet bignums, 3 + 2 × 1,028 = 2,059
- * octets. Its reduction check costs width(x) × width(x+1) = 1,024 × 1,024 = 1,048,576 units,
- * exactly the whole allowance. With x+2 the pair is unreduced (gcd 2) at the same cost.
- */
 export const HEAVY_PAIR = h(`82 01 82 ${big(X)} ${big(X1)}`);
 export const UNREDUCED_PAIR = h(`82 01 82 ${big(X)} ${big(X2)}`);
 /**
@@ -278,35 +248,15 @@ export function heavy(unreduced = false): readonly (readonly [kind: string, memb
 }
 /** The standalone Number 1/1: type 1, payload [1,1], array head 85. One unit. */
 export const NUMBER_ONE = h(`85 70 7268697a6f6d617469632e76616c7565 02 ${PROFILE} 01 82 01 01`);
-/** The standalone Number x/(x+1): one heavy pair, the whole allowance. */
 export const NUMBER_HEAVY = h(`85 70 7268697a6f6d617469632e76616c7565 02 ${PROFILE} 01 82 ${big(X)} ${big(X1)}`);
-/** 2.1's one-unit assertion: A with its Bool target replaced by Number 1/1 ([1,1,1]). */
 export const ONE_UNIT_BODY = once(A, "82 00 f5", "83 01 01 01");
 
-/**
- * Program P with one batch slot ["s","batch"] in place of its empty slot section 80: the ten
- * octets 81 82 6173 65 6261746368, 110 + 9 = 119 octets. A batch slot is valid in preview.1 (11 §1).
- * It stopped this witness locally with Unimplemented until slice 3.65 (docs/alg2/3-65-census.md),
- * which checks batch slots: it is now an accepted program member, and no program form is deferred.
- */
 export const BATCH_PROGRAM = once(PROGRAM, "8182626f6b00 80 80 81", "8182626f6b00 81826173656261746368 80 81");
-/**
- * Program P with 65 indexed slots z0 … z64 in place of its empty slot section: valid in preview.1
- * (11 §1) but beyond this witness's 64 slots of a program, so its check stops locally with
- * ExecutionLimit. Slice 3.65 replaces the batch slot with this as the genuine local stop of a
- * program member. The slot section is 98 41 followed by 65 entries [name, "indexed"].
- */
 const SLOTS_65 = Array.from({ length: 65 }, (_, i) => `82 ${head(3, `z${i}`.length)}${text(`z${i}`)} 67 ${text("indexed")}`).join(" ");
 export const LIMIT_PROGRAM = once(PROGRAM, "8182626f6b00 80 80 81", `8182626f6b00 9841 ${SLOTS_65} 80 81`);
 
 /** One restricted array of hex items. */
 const ar = (...items: string[]): string => head(4, items.length) + items.map((i) => i.replace(/\s+/g, "")).join("");
-/**
- * Result bytes §15, "Number witnesses, before": a Candidates item with verdict label v
- * (Set({question Text, verdict Bool}), one row ("a", true)) and candidate label s
- * (Set({question Text, verdict Bool, witness Number}), one row ("a", true, x/(x+1))). One fraction
- * with 1,024-octet numerator and denominator: the whole allowance. 2,186 octets, SHA-256 edcbd0be….
- */
 export const HEAVY_RESULT = h(
   head(4, 6) + tx("rhizomatic.result") + "02" + tx("preview.1") + tx("candidates") +
   ar(ar("0e", ar(ar(tx("v"), ar("0d", ar("0e", ar(ar(tx("question"), "02"), ar(tx("verdict"), "00"))))))), ar(ar(ar(tx("a"), "f5")))) +

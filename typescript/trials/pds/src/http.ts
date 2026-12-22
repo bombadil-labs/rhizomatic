@@ -1,35 +1,4 @@
-// The bounded XRPC transport of the trial: docs/alg2/2-5-local-pds.md, "HTTP boundary".
-//
-// One request to a fixed loopback address. A 10-second absolute deadline runs from the start of
-// the request to the last octet. Response headers are limited to 16 KiB. A redirect is never
-// followed. Identity encoding is requested and any other content encoding fails. Every body,
-// including an error body, is bounded to MAX_BODY octets inclusive: an excess declared length
-// fails before the body is read, and each chunk is counted before it is retained. Success is
-// HTTP 200 with application/json, optionally with a UTF-8 charset, and a complete body. The body
-// octets are returned as received, concatenated once, never parsed or reserialized here.
-//
-// Slice 2.6 (docs/alg2/2-6-signed-blob.md) adds one other response kind for com.atproto.sync.getBlob:
-// success is HTTP 200 with exactly application/octet-stream and no parameter, and every body,
-// including an error body, is bounded to the request's own ceiling (2.7 below). A request may also send
-// raw octets as application/octet-stream (uploadBlob). The head, deadline and coding rules are
-// the same for both kinds.
-//
-// Slice 2.7 (docs/alg2/2-7-server-size.md): a getBlob request names its own inclusive body
-// ceiling, the selected member's exact length, at most MAX_BLOB_BODY. The ceiling never comes from
-// a reply. Every request is recorded once in requestLog: method, operation, member, status,
-// outcome and octet counts. No query, token, password or body is recorded.
-//
-// A server may answer before it has read the whole request body. A complete response decides the
-// outcome even if the request body could not be finished. A request-side failure before a
-// response head is a connection failure: no status, no body. `sent` is the request body length
-// this client offered. It is not evidence of how many octets a server read: a server that refuses
-// at the head can stop reading at any point, and this client cannot observe that. `received`
-// counts response body octets only. It stays null if the head is absent or rejected.
-//
-// Slice 2.8 (docs/alg2/2-8-media.md): each log entry also names the account's safe label and the
-// request body's media type. One request body type is new: STAGED_PDF, which only the pending
-// upload of the 2.8 trial sends. Every record write and every carrier upload still sends JSON or
-// application/octet-stream.
+// Bounded single-request loopback XRPC transport with a 10-second absolute deadline.
 
 import http from "node:http";
 
@@ -45,13 +14,11 @@ export const DEADLINE_MS = 10_000;
 export const MAX_BLOB_BODY = 8_388_608;
 /** The only media type of a blob request body and a blob response, without parameters. */
 export const OCTET_STREAM = "application/octet-stream";
-/** The request body type of the one pending upload of slice 2.8, outside the carrier. Never a record field. */
 export const STAGED_PDF = "application/pdf";
 
 /** What a response must be: a JSON reply (1 MiB), or blob octets (the request's own ceiling). */
 export type Expect = "json" | "blob";
 
-/** Response metadata kept for the report. No body, no secret. */
 export interface Meta {
   readonly contentType: readonly string[];
   readonly contentLength: string | null;

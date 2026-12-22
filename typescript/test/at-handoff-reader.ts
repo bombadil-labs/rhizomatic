@@ -1,43 +1,3 @@
-// The reader of slice 4.26 (docs/alg2/4-26-at-handoff.md, exchange steps 2–3): a private test helper
-// for this exchange, not a general reader. It imports only public modules of ../src and Node
-// built-ins: no sender, fixture, signing key, route, store or expected file. The caller hands it
-// copies of the individual record deliveries and the reader's own choices.
-//
-// intake (step 2): the private bounds first, before any delivery is inspected: at most
-// LIMITS.deliveries deliveries and LIMITS.octets supplied record and blob octets, copies counted. An
-// excess is refused with no attempt. Then each delivery, in arrival order, through inspectDelivery
-// (binary) or inspectJsonDelivery (JSON) on its raw bytes with a fresh Work. Every attempt keeps its
-// arrival, its supplied location and its result: the first refusal and its stage, or the carrier
-// facts (DID, collection, key, reported revision, record CID, carriage, blob CID, inclusion
-// "unproven") kept apart from the member and its outcome. A carrier refusal supplies no candidate.
-// A member refusal keeps its candidate for 16 §2 resolution, refused. Inspection never depends on
-// permission to use a location. Each attempt with a candidate is inserted once into the KeyIndex by
-// its exact verified record key; then the delivery list is closed.
-//
-// KeyIndex: one bucket per key. An equal copy (same length, then every octet compared) adds its
-// location to the candidate already held; unequal bytes at one key are kept as another candidate,
-// with no first or last winner. After indexing the reader seals the index to its own selection:
-// sealed storage has only a point lookup by key, any other key throws, and a bucket's candidates
-// throw if read for a key outside the selection or read a second time. This guard sees candidate
-// reads only. A separate test traps Map traversal during lookup, including bare key scans.
-// Neither guard can see previously captured iterators or copies. Both are independent of counters.
-//
-// recover (step 3): the reader's key list (at most LIMITS.keys), its permitted DIDs and its expected
-// file digest, chosen apart from the arrivals. One bucket lookup per selected key. A key is
-// selected when exactly one admitted candidate has a permitted location; its positions are those
-// permitted arrivals, ascending. Otherwise it is missing (no candidate at a permitted location) or
-// unresolved (unequal candidates, or a refused candidate, with its refusal). Only a complete
-// selection is ordered and written with encodeFile, and its digest compared with the expected one.
-// A separately authorized subset control writes just the available members and is never labelled
-// complete.
-//
-// Work (ReaderWork): attempts, supplied octets, accepted, carrier and member refusals, and each
-// delivery's own Work (meters); insertions, buckets, equal copies, unequal candidates, comparisons
-// and compared octets; lookups, candidates visited, positions returned and locations excluded by
-// permission; the ordering comparisons; and the encodeFile Work of the file. Outside the counters:
-// the hex key strings of the Map, the location records, and one copy of the bounded deliveries.
-// For equal lengths, comparedOctets charges the whole width even on an early mismatch.
-
 import { boundedView, inspectDelivery, takeDelivery } from "../src/at.ts";
 import { inspectJsonDelivery } from "../src/at-json.ts";
 import { encodeFile, Work } from "../src/file.ts";
@@ -135,7 +95,6 @@ const same = (a: Uint8Array, b: Uint8Array, work: ReaderWork): boolean => {
   return Buffer.compare(a, b) === 0;
 };
 
-/** Candidates by exact record key (see the module comment). */
 export class KeyIndex {
   #open: Map<string, Bucket> | null = new Map();
   #sealed: { readonly get: (key: string) => Bucket | undefined } | null = null;
@@ -230,12 +189,9 @@ const copies = (list: readonly Delivery[]): Delivery[] =>
   list.map((d) => ({ ...d, record: new Uint8Array(d.record), ...(d.blob === undefined ? {} : { blob: new Uint8Array(d.blob) }) }));
 const suppliedOctets = (d: Delivery): number => d.record.length + (d.blob?.length ?? 0);
 
-/** Step 2 (see the module comment). The delivery list is closed before this returns. */
 export function intake(list: readonly Delivery[], work: ReaderWork, limits: ReaderLimits = LIMITS): Intake {
   const count = list.length;
   if (count > limits.deliveries) return { ok: false, reason: `more than ${limits.deliveries} deliveries` };
-  // Read each delivery once. Keep fixed, plain views until the entire batch fits.
-  // The caller may supply getters or shadow a typed array's length.
   const views: Delivery[] = [];
   let remaining = limits.octets;
   for (let i = 0; i < count; i += 1) {
@@ -340,7 +296,6 @@ function write(selected: readonly Selected[], work: ReaderWork): Written {
   return { bytes: f.bytes, digest: f.digest, order: sorted.map((s) => ({ key: s.key, arrivals: s.arrivals })) };
 }
 
-/** Step 3 (see the module comment). */
 export function recover(index: KeyIndex, choice: Choice, work: ReaderWork, limits: ReaderLimits = LIMITS): Recovery {
   const none = { selected: [], missing: [], unresolved: [], complete: false, file: null, subset: null };
   if (choice.keys.length > limits.keys) return { ok: false, reason: `more than ${limits.keys} keys`, ...none };

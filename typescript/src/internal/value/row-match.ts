@@ -1,4 +1,4 @@
-// Reads and matches the fields of checked rows before a calculation: spec/alg2/14-basis.md.
+// Reading and matching checked row fields before a calculation: spec/alg2/14-basis.md.
 
 import {
   construct, KINDS, LIST, NONE, type Num, open, OPTION, type P, RECORD, SET, type Some, TARGET,
@@ -7,14 +7,6 @@ import {
 import { ValueWork } from "./work.ts";
 import { compareText, scalarOrder, typeEqual } from "./order.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Row matching before calculation (docs/alg2/4-11-basis-inputs.md)
-
-/**
- * The field of a checked record by exact name, as an immutable checked Value sharing the record's
- * contents: no copy or validation. Records have at most a few fields here, compared by name in
- * order. Anything but a checked record, or an absent name, throws TypeError.
- */
 export function recordField(record: Value, name: string, meter: ValueWork): Value {
   const r = open(record);
   if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
@@ -37,12 +29,7 @@ export function hasField(record: Value, name: string, meter: ValueWork): boolean
   return false;
 }
 
-/**
- * Canonical equality: exact type equality, then the payloads component by component. Numbers are
- * stored reduced with a positive denominator, so two are equal exactly when their numerators and
- * denominators are: no cross product, whatever their widths. Stops at the first difference.
- * Charges type checks, components, Text and byte octets and integer widths as comparisons do.
- */
+/** Numbers are stored reduced with a positive denominator, so equality compares numerators and denominators directly with no cross-product. */
 export function sameCanonical(a: Value, b: Value, meter: ValueWork): boolean {
   const x = open(a);
   const y = open(b);

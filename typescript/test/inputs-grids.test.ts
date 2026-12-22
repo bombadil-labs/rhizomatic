@@ -1,14 +1,3 @@
-// Slice 4.11 (docs/alg2/4-11-basis-inputs.md), evidence 1: the four grids of vectors/alg2/basis.md
-// §§13–15 and Gate. Each claim is assembled by the hand encoder of ./basis-fixture.ts and decoded
-// afresh at its own digest. Each decision is derived below from the text of the cases, before the
-// witness runs; both published concatenations of every grid are checked on the hand-built claims
-// first, then every individual decision of the witness is compared with the derivation.
-//
-// Why can a claim that no run could produce still decode? The 4.9 reader checks shape alone: Relay
-// with K's Filter at import path [1], an extra argument or a restriction on an idle call is a
-// well-formed item. Only the program closure shows that Relay has one import, that z is never
-// mentioned and that the call is not demanded.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { inputsComponent, inputsInstance, inputsInstances, inputsMember, inputsSlot } from "../src/inputs.ts";
@@ -27,9 +16,6 @@ import { windowPasses } from "./helpers/calculations.ts";
 import { concatenation } from "./helpers/cbor.ts";
 
 const RELAY_GRAPH = lazyValue(() => graphOf(RELAY, [FILTER]));
-
-// ---------------------------------------------------------------------------------------------
-// §13 Gate
 
 const GATE_GRAPH = lazyValue(() => graphOf(GATE, []));
 const GATE_PIN = sha(GATE);
@@ -88,9 +74,6 @@ describe("§13 Gate: which arguments can belong to this selection?", () => {
     assert.equal(verdict(wrong, GATE_GRAPH()), "fail");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §13 Relay: 2,080 claims
 
 const RELAY_PIN = sha(RELAY);
 const A_C: Component4 = ["A", "53", "01", []];
@@ -194,9 +177,6 @@ describe("§13 Relay: 2,080 claims, 140 pass", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// §14 Window: 189 claims
-
 const D_SCOPE = (parent: number, boundary: string) => [parent, "D", boundary, []] as const;
 /** Choices 1–3 of §14, each with null for an absent restriction. */
 const MAPS = [null, [[[2], 2, [[0]]]], [[[2], 2, [[1]]]]] as const;
@@ -273,9 +253,6 @@ describe("§14 Window: where did D come from?", () => {
     assert.equal(verdict(item({ ...spec, restrictions: [changes!, repaired] as never }), WINDOW_GRAPH()), "pass");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §15 Header and incoming grids
 
 const H_ROW = (key: string, value: string) => ar(key, value);
 const RESPONSES = [

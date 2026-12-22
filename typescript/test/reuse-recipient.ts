@@ -1,44 +1,3 @@
-// The recipient of slice 4.25 (docs/alg2/4-25-reuse-evidence.md, trial steps 2–4): a private test
-// helper for these holdings, not a general reader. It uses only public modules of ../src and the
-// file and response helpers of the handoff trial unchanged (Index, Lookups, CheckWork, Questions,
-// heldAt and rowRefs of ../trials/handoff/check.ts, Answers of ../trials/handoff/fresh.ts). It never
-// reads a file, a sender record, signing material, a fixture route or an expected result: the
-// caller hands it the delivered bytes and T's independent choices (./reuse-fixture.ts ClaimChoice).
-//
-// receive: one delivery of at most 32,768 octets, copied, inspected with inspectFile and indexed
-// once by the SHA-256 of each member's original bytes (unequal candidates kept, refused members
-// included, copies combined). The helper's own copy of the delivery is then zeroed, so any later
-// read of the file bytes would see zeros (the guard of trial step 4).
-//
-// verifyReceived: the claim resolved from its own file alone. The four items by T's expected Replay
-// digest (exactly one candidate of the required kind at each digest), the program closure through
-// T's pins only, then verifyReplay with T's columns, issuer and observer at T's observation pins,
-// the coverage bodies by Ref from this file and each evaluation position answered from the Basis's
-// own embedded pair (heldAt) with this file's candidates at each distinct row Ref. Every resolver
-// call, answer call and decision is logged; a Ref or row body the file lacks is recorded as absent,
-// so a missing input is told apart from a verification that ran and failed. On success the request
-// index is built once from the Basis: (name, exact q rebuilt from T's columns) → entry position.
-//
-// runNarrow: a new evaluation of T's narrower question through runReplay, from a verified Survey and
-// at most one independently verified supplement (so at most two files). Its routes, by component:
-// - pins: Survey's recorded authority for that exact (name, q), accepted only for T's issuer and
-//   observer; a question Survey never recorded gets T's issuer with no pin (incomplete).
-// - lookup: bodies from Survey's file alone and the author proofs Survey's evaluation records for
-//   that Ref.
-// - answer (strict delivery only; a probe never asks): Survey's own entry when it holds rows.
-//   Otherwise the supplement, only under T's explicit grant naming that supplement's Replay, the
-//   same component and binding, the exact q and T's authority and pinned observation, checked in
-//   that order before any response is taken: the supplement's entry must be strict, carry exactly
-//   that one authority and hold rows. The typed response is restored from its embedded pair (an
-//   empty Set included). Row bodies always come from Survey's file. Nothing is joined, inferred from
-//   a body, or chosen by program, Ref, key or digest alone. Every decision is logged with its
-//   source and entry position, and every refusal names the check that refused it.
-//
-// Work (ReuseWork): deliveries, octets, members inspected, member-index entries; request indexes
-// built and their rows; Basis entries read (entryReads, every access after indexing goes through
-// entryAt); digest lookups and candidates visited (Lookups); request lookups, one map key each;
-// response selections by source. Linear in input and visited candidate bytes; no scan per question.
-
 import { basisRequest, basisRequests, type BasisItem } from "../src/basis.ts";
 import type { StrictAnswer } from "../src/acquire.ts";
 import type { Candidates, RosterEntry } from "../src/coverage.ts";
@@ -74,9 +33,6 @@ export class ReuseWork {
   readonly lookups = new Lookups();
 }
 
-// ---------------------------------------------------------------------------------------------
-// Intake
-
 export interface Received {
   readonly label: string;
   readonly octets: number;
@@ -105,9 +61,6 @@ export function receive(label: string, bytes: Uint8Array, work: ReuseWork, octet
   copy.fill(0); // any later read of the delivery sees zeros
   return { ok: true, received: { label, octets: bytes.length, digest: r.digest, members: r.members.length, index, build } };
 }
-
-// ---------------------------------------------------------------------------------------------
-// Verification of one claim from its own file
 
 export interface Items {
   readonly replay: ReplayItem;
@@ -214,7 +167,6 @@ export interface VerifyOptions {
   readonly context?: Value;
 }
 
-/** Verifies T's claim from this file alone (see the module comment). */
 export function verifyReceived(r: Received, c: ClaimChoice, work: ReuseWork, o: VerifyOptions = {}): Attempt {
   const absent: string[] = [];
   const resolved: { ref: string; at: Location[] }[] = [];
@@ -263,9 +215,6 @@ export function verifyReceived(r: Received, c: ClaimChoice, work: ReuseWork, o: 
   return { ok: true, stage: "verified", reason: "", absent, resolved, answers, decisions, meter, verified };
 }
 
-// ---------------------------------------------------------------------------------------------
-// The new evaluation
-
 /** T's explicit grant to reuse one strict response of a verified supplement. */
 export interface Grant {
   /** The supplement's Replay digest: the source T verified. */
@@ -307,7 +256,6 @@ export type Narrow =
 const sameAuthority = (a: { issuer: Uint8Array; observer: Uint8Array; observation: Uint8Array }, issuer: Uint8Array, observer: Uint8Array, observation: Uint8Array) =>
   sameBytes(a.issuer, issuer) && sameBytes(a.observer, observer) && sameBytes(a.observation, observation);
 
-/** The routes of the new evaluation (see the module comment); exported for the call identities. */
 export function narrowTable(survey: Verified, supplement: Verified | null, grant: Grant | null, n: NarrowChoice, work: ReuseWork, log: Logged[]): (RootColumn & ContextColumn)[] {
   // Survey's recorded authorities by (name, exact q), and its recorded author proofs by Ref: one pass each.
   const authority = new Map<string, { issuer: Uint8Array; observer: Uint8Array; observation: Uint8Array }[]>();
@@ -401,7 +349,6 @@ export function narrowTable(survey: Verified, supplement: Verified | null, grant
   }));
 }
 
-/** T's narrower question afresh (see the module comment). */
 export function runNarrow(survey: Verified, supplement: Verified | null, grant: Grant | null, n: NarrowChoice, work: ReuseWork): Narrow {
   const log: Logged[] = [];
   if (supplement !== null && supplement === survey) throw new Error("two inputs at most, and distinct");

@@ -1,5 +1,4 @@
-// The sealed plan, graph and run of a program, with the types they hold: spec/alg2/09-programs.md
-// and 11-program-bytes.md. Only src/internal/ may import the open and construct functions.
+// Sealed plan, graph and run state: spec/alg2/09-programs.md and 11-program-bytes.md.
 
 import type { IndexName } from "../../request.ts";
 import type { Sequence } from "../../sequence.ts";
@@ -14,9 +13,6 @@ import type { SharedRun } from "../../shared.ts";
 import type { DiscoveryState, ProbeState } from "../shared.ts";
 import type { ObservationLevel } from "../observation.ts";
 import type { ContextColumn, Decision, Restricted } from "./binding.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Results
 
 export type Section = "parameters" | "slots" | "imports" | "instructions" | "outputs";
 /** Section and zero-based ordinal pairs. The program root is the empty path. */
@@ -111,10 +107,6 @@ interface CallFields {
   readonly results: readonly ProgramType[];
 }
 
-/**
- * A correct instruction (docs/alg2/3-46-handoff.md): its checked rule, the local slot ordinals of
- * S, H and P, and its three result ports survivors, causes and decisions with their 08 §6 types.
- */
 interface CorrectFields {
   readonly rule: CheckedRule;
   readonly S: number;
@@ -124,16 +116,11 @@ interface CorrectFields {
   readonly results: readonly ProgramType[];
 }
 
-/**
- * A discover instruction (docs/alg2/3-62-echoes.md, 3-63-inside.md): the local slot ordinal of S and
- * its exact mode. Its operands are K then roles; its only port is rows, a Set(Pointer).
- */
 interface DiscoverFields {
   readonly S: number;
   readonly mode: DiscoverMode;
 }
 
-/** The two modes of 08 §2: whole (docs/alg2/3-62-echoes.md) and whole-and-parts (docs/alg2/3-63-inside.md). */
 export type DiscoverMode = "whole" | "whole-and-parts";
 
 export interface Instruction {
@@ -181,7 +168,6 @@ export interface PlanState {
   readonly bytes: Uint8Array;
   readonly pin: Uint8Array;
   readonly parameters: readonly Parameter[];
-  /** The slots in declaration order, each with its exact mode (docs/alg2/3-65-census.md, item 1). */
   readonly slots: readonly { readonly name: string; readonly mode: "indexed" | "batch" }[];
   readonly imports: readonly ImportDecl[];
   readonly instructions: readonly Instruction[];
@@ -251,9 +237,7 @@ export interface InstructionRun {
   readonly read: StrictRead | null;
   /** A correction's genuine Correction. */
   readonly correction: Correction | null;
-  /** A discovery's sealed step of the shared run (docs/alg2/3-62-echoes.md). */
   readonly discovery: DiscoveryState | null;
-  /** A probe's sealed step of the shared run (docs/alg2/3-64-ready.md); absent on every other instruction. */
   readonly probe?: ProbeState;
   readonly step: number | null;
   readonly operation: OperationRun | null;
@@ -296,7 +280,6 @@ export interface RunState {
   readonly instances: readonly InstanceState[];
   /** The passed sequence of a run without a correction or discovery, or null. */
   readonly sequence: Sequence | null;
-  /** The sealed shared run of a run with a correction or discovery (docs/alg2/3-46-handoff.md), or null. */
   readonly shared: SharedRun | null;
   /** The instance and instruction of each step. */
   readonly steps: readonly (readonly [instance: number, instruction: number])[];
@@ -308,7 +291,6 @@ export interface RunState {
   readonly entries: readonly { readonly column: number; readonly uses: readonly (readonly [step: number, demand: number])[] }[];
   /** A context run's declared instances, decisions, column metadata and restrictions; null otherwise. */
   readonly context: ContextState | null;
-  /** An observed run's level, selections and designated values (docs/alg2/4-1-observed-outputs.md); null otherwise. */
   readonly observed: ObservedState | null;
 }
 
@@ -326,7 +308,6 @@ const sealedRun = Symbol("program run");
 export let constructRun: (state: RunState) => ProgramRun;
 export let openRun: (run: unknown) => RunState;
 
-/** One successful run, sealed. */
 export class ProgramRun {
   readonly #state: RunState;
   private constructor(token: typeof sealedRun, state: RunState) {
@@ -343,19 +324,12 @@ export class ProgramRun {
   }
 }
 
-/**
- * The flattened binding of one local slot of an instance: the caller slot ordinal it was mapped
- * from (-1 at the root), the root slot it derives from and its global column positions in slot
- * order. A mapping passes the caller's frozen column list itself, never a copy.
- */
+/** Flattened local slot binding (-1 parent at root); mappings share the caller's frozen column list. */
 export interface SlotBinding {
   readonly caller: number;
   readonly root: number;
   readonly columns: readonly number[];
-  /**
-   * The immediate parent position of each component of a slot changed by a restriction, one link
-   * per retained member; null for a root slot and for an unchanged slot, where position i is i.
-   */
+  /** Parent slot positions for a restricted slot; null for root or unchanged slots where position i maps to i. */
   readonly parents: readonly number[] | null;
   /** The host position of the restriction that changed this slot, or -1. */
   readonly restriction: number;
@@ -370,7 +344,7 @@ export interface DeclaredState {
   readonly parent: number;
   readonly call: number;
   readonly path: readonly number[];
-  /** The child record of each call instruction, or -1. Private: never handed out. */
+  /** Child record index of each call instruction, or -1. */
   readonly children: Int32Array;
   /** The effective binding of each local slot. */
   readonly slots: readonly SlotBinding[];
@@ -407,11 +381,6 @@ export interface Prepared {
   readonly declared: number;
 }
 
-/**
- * The caller's bound value of each value parameter, by name, for one call argument inspection
- * (docs/alg2/3-54-call-items.md): one Map entry per value declaration of the caller, built per
- * preparation outside the counters. A hole (an unbound sparse root parameter) gives undefined.
- */
 export function boundByName(state: PlanState, values: readonly (Value | undefined)[]): (name: string) => Value | undefined {
   const byName = new Map<string, Value | undefined>();
   for (const i of state.valueParameters) byName.set(state.parameters[i]!.name, values[i]);

@@ -1,16 +1,3 @@
-// Slice 3.58 (docs/alg2/3-58-bytes.md), evidence 3: every selector edit of vectors/alg2/replay.md §40,
-// standalone, resolved, as a spare copy and on empty input, with one faulty import's prefixed site;
-// the output mismatch and its valid control; the controls of the brief: all 256 values in one List,
-// zeros and repeats, non-ASCII media, empty contents, literal Bytes, homonymous record fields, a
-// Target case with a local and a wrong arm; a child argument through execution, calculation and
-// inspection with a sparse caller; demand on a skipped arm and on no rows; one read per appearance;
-// a nested real List constructor beside a selection with zero sites; a comparison with a literal
-// List of all 256 Numbers; returned copies, repeated preparations, reused meters and fresh loads.
-//
-// Expected results are derived from the text: 01 §1 exposes media as Text and octets as a
-// List(Number) of the integers 0 through 255 in order, repeats kept; 11 §2 admits exactly the
-// selectors media and octets on Bytes.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
@@ -36,9 +23,6 @@ import { both } from "./helpers/programs.ts";
 import { bool, list, num, record, target, text, type Ty } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Shared helpers
-
 const bytes: Ty = { kind: "bytes" };
 const B = (media: string, contents: Uint8Array | number[]): Target => ({ kind: "bytes", media, contents: Uint8Array.from(contents) });
 const fld = (e: unknown, s: unknown) => ["field", e, s];
@@ -54,9 +38,6 @@ function evaluate(syntax: unknown, params: readonly ParameterDeclaration[] = [],
   return { value: shown(r.value), pair: pairHex(r.value), meter, result: r.value };
 }
 const at = (k: number) => `invalid-program [["instructions",${k}]]`;
-
-// ---------------------------------------------------------------------------------------------
-// §40 selector edits
 
 const OPEN = (e: string) => alphabet({ opened: expand(opd("clips"), e) });
 const DATA = f1("data");
@@ -140,9 +121,6 @@ describe("§40: octets in place of media at 1, the output mismatch and the revis
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// The controls of the brief
-
 describe("values: all 256 octets, zeros and repeats, media kept exactly, empty contents and literal Bytes", () => {
   const params: ParameterDeclaration[] = [["b", "value", bytes]];
   const run = (media: string, contents: number[], e: "octets" | "media") => evaluate(fld(["param", "b"], e), params, [["b", make(bytes, B(media, contents))]]);
@@ -215,9 +193,6 @@ describe("types: homonymous record fields, Target and Option", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// A child argument, a sparse caller, skipped arms and empty input
-
 describe("octets as a call argument; a sparse caller; demand on a skipped arm and on no rows", () => {
   const ROWS_T = ar("0d", ar("0e", ar(ar(tx("ref"), "06"))));
   const LIST_T = ar("0c", "01");
@@ -278,7 +253,6 @@ describe("octets as a call argument; a sparse caller; demand on a skipped arm an
       assert.ok(p.r.outcome.ok, refusal(p.r.outcome));
       const run = p.r.outcome.run;
       const calc = calculated(itemsOf(p).basis, graphOf(prog, [CHILD]));
-      // 32 selections consume exactly 1,048,576 octets. The 33rd must still run on the same meter.
       const m = new ExpressionWork();
       for (let i = 0; i < 33; i++) {
         const inspection = path === "execution" ? runArgumentItems(run, 0, 0, 1, m) : calculationArgumentItems(calc, 0, 0, 1, m);
@@ -311,9 +285,6 @@ describe("octets as a call argument; a sparse caller; demand on a skipped arm an
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Reads, sites and comparisons
 
 describe("one read per appearance; a nested List constructor beside a selection; a comparison with 256 Numbers", () => {
   const params: ParameterDeclaration[] = [["b", "value", bytes]];
@@ -364,9 +335,6 @@ describe("one read per appearance; a nested List constructor beside a selection;
     assert.deepEqual([m.executed, m.constructedNodes], [4, 259]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Copies, preparations, meters and fresh loads
 
 describe("returned copies, repeated preparations, reused meters and fresh process loads", () => {
   const params: ParameterDeclaration[] = [["b", "value", bytes]];

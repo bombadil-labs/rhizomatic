@@ -1,31 +1,3 @@
-// Slice 4.22 (docs/alg2/4-22-check-one.md): the four documented commands of
-// typescript/trials/handoff/one.ts, their exact text and status, usage errors before any evidence
-// and local interruptions. The expected text is written here from the vectors, line by line, with
-// the source of every value beside it; it is not a capture of the trial's output.
-//
-// Sources of the values (derivations recorded for the later Rust export):
-// - file: 41,847 octets and fe562ead… (handoff §4); the reduced file: member 21 removed, 41,542
-//   octets and 16f1de7e… (handoff §6), so 53 members.
-// - T's choices: Replay ef150741… (handoff §4), One c60fb884… (handoff §1), its import 97116c2b…
-//   (lab-authority §1, the policy pin), the publication ff3e561d… (handoff §1), the edition 01 Ref
-//   63b230fe… (lab-authority §1), the pins file of 5,910 octets at 1eb552c6… (handoff §6).
-// - The budget comparison: O1's elapsedMs 1000 at position 1 and E's limitSeconds 4/5 at position
-//   0 (handoff §§1–2). O1 is member 50 (handoff §6), E member 4 (replay §11). Entry numbers are
-//   Basis order (see ./trial-handoff-fixture.ts): 19 R pointers O1, 6 E pointers E.
-// - a's pointers: measurement O1 at 0, budget E at 1 (handoff §1), answered by entries 14 and 13;
-//   a's header entry 8 and proof entry 16; b's 7 and 15. n negates b: M's incoming at b, entry 10.
-//   The endpoint reads of the pair n → b go through the union (M, A) in slot order: n's header 9
-//   (M), 1 (A); n's proof 17 (M), 5 (A); b's header 7 (M), 0 (A) (handoff §4: the header of b in M
-//   was already read at instruction 18).
-// - The two empty answers at n: entries 12 (M) and 4 (A) in the order the correction visits its
-//   slot (M, then A). Observations, receipts and proof positions: replay §§5 and 11 (A: 21, 14,
-//   44, 40; M: 24, 13, 47, 22). A's receipt is receipts §5's Z, f6b38162…; M's receipt Ref is the
-//   SHA-256 of member 47.
-// - Work: 4 items + 1 publication + 2 program pins + 42 coverage bodies + 15 (request, row body)
-//   pairs = 64 digest lookups, one candidate each, and 21 roster questions. On the reduced file
-//   the 4.19 check resolves every reachable coverage body: 42 less A's unreachable receipt = 41
-//   lookups, of which 40 find a body; with the 7 before it, 48 lookups and 47 candidates.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -199,7 +171,6 @@ describe("usage and interruption", () => {
   });
 
   test("a local limit during inspection: INTERRUPTED, status 2, no verification result", () => {
-    // 4.21: Number 1/1 spends one unit, the heavy pair needs the whole allowance: ExecutionLimit.
     const x = io({ file: fileOf([NUMBER_ONE, NUMBER_HEAVY]) });
     assert.equal(main([], x.io), 2);
     const out = x.out.join("\n");
@@ -208,10 +179,6 @@ describe("usage and interruption", () => {
     assert.ok(!out.includes("NOT VERIFIED") && !out.includes("VERIFIED  "));
   });
 
-  // Superseded by slice 3.65 (docs/alg2/3-65-census.md): the batch program was this witness's last
-  // deferred program form. It is now an accepted member, so inspection completes and the check ends
-  // at its premises (the delivery lacks T's publication), status 1. No file input reaches the trial's
-  // deferred-form branch any more; a program beyond the 64-slot limit still interrupts as a local limit.
   test("a batch program no longer interrupts inspection (3.65); a program beyond a local limit does, status 2", () => {
     const x = io({ file: fileOf([BATCH_PROGRAM, NUMBER_ONE]) });
     assert.equal(main([], x.io), 1);

@@ -1,28 +1,3 @@
-// Slice 3.51 (docs/alg2/3-51-program-means.md), evidence 5: work and stops for sum and mean on the run
-// path and on the calculation of a Basis, with private lowerings; crossings by one; a later child
-// crossing; an interrupted nonempty reducer; 3.14's arithmetic fit, division crossing, accumulation
-// order and shared allowance through a program; declared type costs; modest growth with numeric row
-// visits.
-//
-// Hand figures for Tally at {t}, mask 7, credit 1.
-//   Operand rows: distinct reads offers (3); byMapping requests (1) and offers (3); bySource requests
-//   (1) and distinct (2): 10.
-//   Executed occurrences: distinct's record of three (field, row) pairs, 7 per offer: 21. Each summary
-//   row runs E (field, row: 2) and V twice (if, eq, field, row, literal, then param or literal: 6
-//   each): 14. byMapping 3 × 14 = 42, bySource 2 × 14 = 28: 91.
-//   Shared result nodes, summaries only: type 10 (Set, record, avg Option and Number, key record and two
-//   Entities, n, total Option and Number), K's payload 5 (Set, row, key record, two Entities), one node
-//   per field 3 and one Number per Some 2: 20 each, 40.
-//   Crossings: at 37 byMapping has taken 20, leaving 17; bySource's minimum 10 + 5 + 3 = 18 stops before
-//   grouping, after 21 + 42 = 63 occurrences. At 39 the minimum fits, grouping runs (2 × 2 = 4), and the
-//   two Some Numbers make 20 > 19 before V: 67.
-//   Arithmetic (docs/alg2/3-13-sensors.md table): adding 1/1 and −1/1 (or 0/1 and 1/1) has a = b = c = d
-//   = 1, W = 3: 1 + 1 + 1 + 3 + 3 × 2 = 12. Dividing 1/1 or 0/1 by n/1 is 1 + 1 + 2 × 2 = 6. byMapping:
-//   total 2 × 12, avg 2 × 12 + 6: 54. bySource: 12 and 12 + 6: 30. At both crossings only 54.
-//   An interrupted reducer: byMapping's grouping ends at 27; total's three V end at 45 with 24 units;
-//   avg's first V ends at 51 and its second at 57, then one addition (36). Limits 51 and 57 stop on the
-//   next occurrence with 24 and 36 units kept.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
@@ -129,9 +104,6 @@ describe("Tally at t, mask 7, credit 1: exact fits and one below on both paths",
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// A later child crossing
-
 const TALLY_IFACE = iface(PARAMS, [], [port("mappings", MEAN_T), port("sources", MEAN_T), port("eligible", OFFERS_T), port("evidence", DISTINCT_T)]);
 const tallyCall = (credit: string) => call("tally", [arg("requests", "relation", opd("requests")), arg("offers", "relation", opd("offers")),
   arg("credit", "value", credit)], [], ["mappings", "sources"]);
@@ -140,10 +112,6 @@ const TWICE = clean(program({
   instructions: [decl.ins("a", tallyCall(X.literal("01", numP(q(1))))), decl.ins("b", tallyCall(X.literal("01", numP(q(1, 2)))))],
   outputs: [decl.out("am", MEAN_T, opd("a", "mappings")), decl.out("bs", MEAN_T, opd("b", "sources"))],
 }));
-// Each call: its literal credit (1) and Tally's 91: 92, so 184. Result nodes 2 × 40 = 80. At 79 the second
-// call's bySource fits its minimum (60 + 18 = 78), groups (4) and stops before V: 92 + 1 + 21 + 42 + 4 =
-// 160. Arithmetic: credit 1/2 adds 1/2 and −1 (a, b, c, d = 1, 1, 1, 1): 12 like 1 + −1, so each call
-// spends 84; at the crossing the second call's byMapping has spent 54: 138.
 describe("a later child crossing", () => {
   const args = () => argsOf(FINAL).slice(0, 2);
   const TG = () => graphOf(TWICE, [TALLY]);
@@ -166,20 +134,13 @@ describe("a later child crossing", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// 3.14 evidence 4 through a program: the exact fit, a division crossing, accumulation order, sharing
-
 const N = (n: bigint, d: bigint = 1n): Target => ({ kind: "number", numerator: n, denominator: d });
 type R = [bigint, bigint];
-/** X(w) = 256^(w−1). F and G are 3.13's fitting add operands; G′ widens G's numerator by one octet. */
 const W = (w: number) => 256n ** BigInt(w - 1);
 const DENOM = W(256) + 1n;
 const F: R = [W(1023), DENOM];
 const G: R = [W(252), DENOM];
 const negR = ([n, d]: R): R => [-n, d];
-// F + G costs exactly 1,048,576 (docs/alg2/3-14-means.md, evidence 4; derived in test/means.test.ts):
-// a, b, c, d = 1023, 256, 252, 256; W = 1280; 261,888 + 64,512 + 65,536 + 1,280 + 655,360. G + (−G) is
-// 455,677 and 0 + F 265,985: [G, −G, F] costs 721,662 and sums to F.
 const MAX = 1_048_576;
 const VROW_T = ar("0d", rec(["id", "01"], ["v", "01"]));
 const KB_T = ar("0d", rec(["key", "00"]));
@@ -251,16 +212,8 @@ describe("3.14 evidence 4 through a program", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Declared type costs and modest growth
-
 describe("declared type costs", () => {
   test("a compact program distinguishes the last Option from the empty Set payload at 65,536 nodes", () => {
-    // A's row costs 808 nodes: the record, g, v and a tuple of 804 Bools. Each first adds
-    // Option(A row). K costs 3 nodes. With a final sum or mean: 3 + 81 × 809 + 2 = 65,534.
-    // One count leaves room for the Set payload. Two leave room just for the type. At three,
-    // even the Option crosses, before a well-shaped reducer's expression can be checked.
-    // Keep the summary idle and export K, so the expanded result type never appears on the wire.
     const k = ar("0d", rec(["key", "01"]));
     const pad = ar("0f", ar(...Array<string>(804).fill("00")));
     const a = ar("0d", rec(["g", "01"], ["pad", pad], ["v", "01"]));

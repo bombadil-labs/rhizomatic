@@ -1,15 +1,3 @@
-// Slice 3.49 (docs/alg2/3-49-program-correlate.md), evidence 2: vectors/alg2/discovery.md §20 run as a
-// pinned program with the three slots S, H and P of §16 and the source reads of §18. The relation
-// operand ["grants"] is a relation parameter. Every expected key, group, hit and output comes from the
-// hand model of ./accord-fixture.ts (restated from §20's tables) and is checked against §20's published
-// digests: the four concatenations and the quotes outputs. The variations and the failure table run
-// with real addresses; symbolic identity collisions stay with the supplied path of slice 3.38
-// (./correlate.test.ts), as in 3.48.
-//
-// Approximation: §20's "local judgment before consistency checking" for the pointers(a) omissions is
-// not observable on a program run, which refuses incomplete before any result; it stays with the
-// supplied path of 3.38. Here the program run checks the refusal and the hand model the local hits.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { correctionJudgment, correctionSourceRead, correctionSources, inspectCorrection } from "../src/correct.ts";
@@ -31,9 +19,6 @@ import { pointer, POINTER_T, REF_KEY_T, refKey, response, row } from "./hand.ts"
 import { FALSE_LITERAL } from "./helpers/programs.ts";
 import { refT, T_SET } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
-
-// ---------------------------------------------------------------------------------------------
-// The program: D, roles, grants, K and role; slots S, H and P; one correction; its three ports.
 
 const RULE20 = ruleOf([[ACCORD_FORM(), "suppress"]], "dispute");
 const programOf = (rule: string) => clean(program({

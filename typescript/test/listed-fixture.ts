@@ -1,11 +1,3 @@
-// Hand fixtures for slice 4.19 (docs/alg2/4-19-replay-coverage.md): the signed coverage of listed
-// entries under vectors/alg2/replay.md §§14–16. Every body, proof, evaluation, invocation and Replay
-// here is assembled by the hand encoders of ./hand.ts, ./replay-fixture.ts and ./invocation-fixture.ts
-// from the fields receipts §§5–6 and replay §§9, 11 and 14–16 state, or read from the committed
-// withdrawal file, and checked against the published lengths and digests before any witness check.
-// The recipient's rosters are written from those same choices, never from the evaluation, and every
-// expected decision is derived in the test beside it from 06 §4, 04 §4 and the brief.
-
 import assert from "node:assert/strict";
 import { isReplayQuestion, type ReplayQuestion } from "../src/question.ts";
 import { encodeRequest, type Request } from "../src/request.ts";
@@ -39,9 +31,6 @@ export const sized = (h: string): [number, string] => [unhex(h).length, sha(h)];
 /** The other key's valid signature on a body: a co-signature, never its author's proof. */
 export const cosign = (body: Uint8Array) => unhex(signBy(ownerOf(body) === K ? SEED_J : SEED_K, body));
 
-// ---------------------------------------------------------------------------------------------
-// The withdrawal file and One at Withdraw
-
 export const FILE = fileMembers(handoffFile("withdrawal.cbor")).map((x) => x.member);
 export const fileHex = (i: number) => hex(FILE[i]!);
 /** The file position of each member by its SHA-256, for §16's position octets. */
@@ -54,9 +43,6 @@ export const Q4 = clean(WITHDRAW_LAB.questions.get(17)!.q);
 export const NEG_EMPTY = clean(WITHDRAW_LAB.questions.get(17)!.resp);
 export const D = sha(NEG_EMPTY);
 export const ZERO32 = "00".repeat(32);
-
-// ---------------------------------------------------------------------------------------------
-// Receipts §§5–6 at Q4
 
 const recBy = (by: string, qual: string, answer: string | null) => wrap(by, COVERAGE, receipt(Q4, qual, answer));
 const obsBy = (by: string, issuer: string, token: string, members: Uint8Array[]) => wrap(by, OBSERVATION, observation(Q4, issuer, token, members.map(sha)));
@@ -108,9 +94,6 @@ export const Z2 = (() => {
   return unhex(out);
 })();
 
-// ---------------------------------------------------------------------------------------------
-// The changed invocation of §14: A's trust (T,01) becomes (T,02)
-
 const A_COMPONENT = (choice: string) => ar(tx("A"), bs("41"), bs("01"), "80", ar(bs("54"), bs(choice)));
 export const CHANGED_ROOT = (() => {
   const original = member("invocation");
@@ -121,9 +104,6 @@ export const CHANGED_ROOT = (() => {
   assert.deepEqual(sized(out), [461, "02f69d02f146f4c7e721ae0f3a17edf62863cefb159b2a83bfbeeb8c0b96a18d"]);
   return out;
 })();
-
-// ---------------------------------------------------------------------------------------------
-// Evaluations around One at Withdraw
 
 export const EVALUATION_ITEMS = arrayItems(member("evaluation"));
 export const ORIGINAL_REQUESTS = arrayItems(EVALUATION_ITEMS[6]!);
@@ -153,9 +133,6 @@ export const triplesOf = (k: (typeof K_CHOICES)[number], j: (typeof J_CHOICES)[n
 export const proofsOf = (k: (typeof K_CHOICES)[number], j: (typeof J_CHOICES)[number]) =>
   [k[1], ...k[2], j[1], ...j[2]].map((b) => hex(author(b)));
 
-// ---------------------------------------------------------------------------------------------
-// The recipient: One at Withdraw with A's trust as chosen
-
 const ONE_CONTEXT = withdrawalContext(PUBLICATION_PROOF);
 const ONE_SELECTION = () => selectionOf(hex(ONE_BYTES), [hex(POLICY)], [choiceOf([], JONE, PIN.ONE, ONE_PUB)]);
 /** One's recipient at Withdraw; A's trust choice as given (table R, E, M, A). */
@@ -171,7 +148,6 @@ export const oneRecipient = (aChoice = "02"): Recipient => ({
 export const twoRecipient = (): Recipient => ({
   ...oneRecipient("01"), selection: () => selectionOf(hex(TWO_BYTES), [hex(POLICY)]), context: () => valueOf(TWO_CONTEXT),
 });
-/** A 4.18 match of a claim under One's recipient. */
 export function matchOf(claim: Claim, recipient: Recipient = oneRecipient()): ReplayQuestion {
   const a = ask(itemsOf(claim), recipient);
   assert.ok(a.r.ok, "the bound question matches");
@@ -181,9 +157,6 @@ export function matchOf(claim: Claim, recipient: Recipient = oneRecipient()): Re
 
 /** The stipulated handoff pin of each of the 21 q at Withdraw: K observed by J under the file's observation. */
 export const WITHDRAW_PINS = new Map([...WITHDRAW_LAB.evidence].map(([k, ev]) => [clean(WITHDRAW_LAB.questions.get(k)!.q), sha(ev.o)] as const));
-
-// ---------------------------------------------------------------------------------------------
-// Callbacks and one check
 
 export const pin = (issuer: string, observer: string, observation: string): RosterEntry =>
   ({ issuer: unhex(issuer), pin: { observer: unhex(observer), observation: unhex(observation) } });
@@ -238,9 +211,6 @@ export function check(d: ReplayQuestion, rosters: (column: number, q: string) =>
   return { r, log, meter };
 }
 export { ListedWork, LISTED_LIMITS };
-
-// ---------------------------------------------------------------------------------------------
-// Tracing a description both ways against a hand expectation
 
 /** One issuer as the hand expects it: Keys, the pinned observation's Ref and its receipt's, or null for silence. */
 export interface IssuerExpectation {

@@ -1,8 +1,3 @@
-// Slice 4.3 (docs/alg2/4-3-support.md), evidence 5: host inputs, ownership, handles and meters,
-// every reachable ceiling fitted and crossed in both directions, and the linear comparison bound.
-// Each node, level, octet, step and fraction count below is worked out by hand in the comments
-// before any witness call; every item is assembled by the hand encoder.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit, FRACTION_BUDGET, Work } from "../src/restricted.ts";
@@ -35,9 +30,6 @@ const SETS = ["80", "80", "80", ar(Jrow), "80", "80"];
 const REPORT = reportHex(B, A, outcome.changes("02", "00", "02", SETS));
 const lim = (o: Partial<typeof SUPPORT_LIMITS>) => loweredSupport({ ...SUPPORT_LIMITS, ...o });
 const inputs = () => [sideInput(B, received(ITEM.before)), sideInput(A, received(ITEM.after))] as const;
-
-// ---------------------------------------------------------------------------------------------
-// Host inputs and ownership
 
 describe("calculation: host reads, pins and handles", () => {
   test("each property is read once per side, in order; a reused side object is read once for each side", () => {
@@ -205,9 +197,6 @@ describe("decoding: host arguments and ownership", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Ceilings
-
 describe("the octet ceiling in both directions (lowered privately)", () => {
   test("the 305-octet changes report fits at 305 and stops at 304 when computing and receiving", () => {
     const [b, a] = inputs();
@@ -353,7 +342,6 @@ describe("type levels, nodes and fractions on receipt (each implied relation sep
     assert.throws(() => decodeSupport(unhex(q(126))), ExecutionLimit);
   });
   test("fractions: one budget split across two sets, and with any earlier use of the Work", () => {
-    // Q Number. 2^4088 has 512 octets and 2^8184 + 1 has 1,024: 524,288 units each, together the budget exactly.
     const d = 2n ** 8184n + 1n;
     const row = (n: bigint) => ar(ar(int(n), int(d)), "f5");
     assert.equal(512 * 1024 * 2, FRACTION_BUDGET);
@@ -362,15 +350,11 @@ describe("type levels, nodes and fractions on receipt (each implied relation sep
     const m = new SupportWork();
     assert.ok(decodeSupport(unhex(report(2n ** 4088n)), undefined, m).ok);
     assert.equal(m.value.work.fractions, FRACTION_BUDGET);
-    // A reused Work keeps its landed behaviour: the budget is already spent.
     const small = reportHex(B, A, outcome.changes("01", "00", "00", [ar(ar(ar(int(1), int(3)), "f5")), "80", "80", "80", "80", "80"]));
     assert.throws(() => decodeSupport(unhex(small), undefined, m), ExecutionLimit);
     assert.ok(decodeSupport(unhex(small), undefined, new SupportWork()).ok);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// The linear comparison bound
 
 describe("the comparison bound: many witnesses per pair, either side large", () => {
   const w = (i: number) => `w${String(i).padStart(5, "0")}`;

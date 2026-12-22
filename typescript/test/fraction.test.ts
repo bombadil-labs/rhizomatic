@@ -1,10 +1,3 @@
-// Slice 2.1 (docs/alg2/2-1-fractions.md): the local budget for fraction checks.
-//
-// Every input is assertion A of vectors/alg2/assertion-bytes.md with its Bool target replaced by
-// [1, n, d] in the chapter 02 encoding, assembled here by hand. A large positive integer is
-// spelled c2 59, two big-endian length octets and the unsigned magnitude. Charges, lengths and
-// the Ref are transcribed from the brief, never computed by the witness.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
@@ -208,7 +201,6 @@ describe("one meter across pointers, members, files and calls", () => {
     assert.equal(encoding.fractions, 1_048_576);
   });
 
-  // The (1,1) body with role "y" sorts after the exact-budget body; with role "x" it sorts first.
   const UNIT_Y = bodyOf(pointer(Y, "01", "01"));
   const UNIT_X = one("01", "01");
 

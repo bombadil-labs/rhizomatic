@@ -1,11 +1,3 @@
-// Hand fixtures for slice 3.46 (docs/alg2/3-46-handoff.md): the original One and Two of program
-// bytes §13 at Start, Withdraw and Restore. Each snapshot's questions follow coverage §6's numbering
-// (0–20) and §13's additions at Restore (21–26); each coordinate, response and candidate set is
-// written from handoff §§1–2 and coverage §6 with the hand encoder of ./hand.ts. Coverage evidence
-// is the withdrawal file's where the file holds the question, otherwise freshly signed as in
-// handoff §4 (K's receipt with qualification 1, J's observation with token 01, deterministic
-// signatures). No witness code builds an expected value.
-
 import assert from "node:assert/strict";
 import { bodyQ as mBodyQ, fileEvidence, fresh, headers, incomingQ, KEY_T, LIMITS_V, proofs, REPORTS, type Evidence } from "./computed-fixture.ts";
 import {
@@ -22,10 +14,6 @@ export { e, E, J, K, m, ma, mb, n, o1, O1, MA, MB, N, M_BODY, hex, sha, unhex, c
 
 export type Snapshot = "start" | "withdraw" | "restore";
 export const SNAPSHOTS: readonly Snapshot[] = ["start", "withdraw", "restore"];
-
-// ---------------------------------------------------------------------------------------------
-// Coordinates (handoff §§2 and 4): R and E stay at 01. M is 01 at Start and 02 after. A is 01
-// until Restore, then 02.
 
 export const R_AT: Coords = { source: "52", revision: "01", boundary: "01" };
 export const E_AT: Coords = { source: "45", revision: "01", boundary: "01" };
@@ -65,7 +53,6 @@ export function questionsOf(s: Snapshot): ReadonlyMap<number, Question> {
     { number: 1, component: "R", q: qOf(R_AT, "proof", REF_KEY_T, refKey(o1)), resp: P_O1, candidates: [O1] },
     { number: 2, component: "R", q: qOf(R_AT, "pointers", REF_KEY_T, refKey(o1)), resp: R_POINTERS, candidates: [O1] },
     { number: 3, component: "E", q: qOf(E_AT, "pointers", REF_KEY_T, refKey(e)), resp: E_POINTERS, candidates: [E] },
-    // 4: measurement at O1 (b at 0, a at 0); 5: budget at E (b at 1, a at 1). M holds both acts at every snapshot.
     { number: 4, component: "M", q: incomingQ(M_REV[s], 0), resp: clean(REPORTS), candidates: [MA, MB] },
     { number: 5, component: "M", q: incomingQ(M_REV[s], 1), resp: clean(LIMITS_V), candidates: [MA, MB] },
     { number: 6, component: "M", q: mBodyQ(M_REV[s], ma), resp: clean(headers([ma])), candidates: [MA] },
@@ -96,9 +83,6 @@ export function questionsOf(s: Snapshot): ReadonlyMap<number, Question> {
   ];
   return new Map(list.map((x) => [x.number, x]));
 }
-
-// ---------------------------------------------------------------------------------------------
-// §13's batch table: every use in order, by question number, and the step and kind of each batch.
 
 export interface Batch {
   readonly site: string;
@@ -171,9 +155,6 @@ export const CONCATENATIONS: Record<Snapshot, { uses: [number, string]; entries:
     responses: [6_226, "c3f157f044eaddf183c4c1c7290fe423fc9a00f386a23512d2e15b755a116399"],
   },
 };
-
-// ---------------------------------------------------------------------------------------------
-// Evidence and stores
 
 const FILE_QS = new Set<string>();
 /** The file's evidence where it holds q, else freshly signed for the committed response (handoff §4). */
@@ -295,9 +276,6 @@ export function deliveredOf(lab: Lab, k: number): number {
 export const fromFile = (q: string) => FILE_QS.has(q);
 
 assert.equal(sha(M_BODY), m);
-
-// ---------------------------------------------------------------------------------------------
-// Program syntax for small correction programs (11 §§3–4), by hand
 
 /** Expression and rule syntax as hex. */
 export const RX = {

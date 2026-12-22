@@ -1,4 +1,4 @@
-// Internal traversal for 3.18. Only ./decisions.ts can seal a successful decision.
+// Coverage traversal for one pinned question: spec/alg2/06-receipts.md §§2–4.
 import { decodeEvidence, EvidenceWork, type DecodeEvidenceResult, type Qualification } from "../evidence.ts";
 import { checkProof } from "../proof.ts";
 import { isRequest, sameRequest, type Request } from "../request.ts";
@@ -7,7 +7,6 @@ import type { Totals } from "./totals.ts";
 import { extent, latin1, owned } from "./octets.ts";
 import { arrayLength } from "./host.ts";
 
-/** Local ceilings of one call, inclusive. A private execution policy, not a wire rule. */
 export const MAX_ROSTER = 1_024;
 export const MAX_FOLLOWED = 65_536;
 export const MAX_CANDIDATES = 4_096;
@@ -37,17 +36,10 @@ export interface Candidates {
   readonly proofs: readonly Uint8Array[];
 }
 
-/** A synchronous lookup by Ref over a fixed authorized snapshot. null is a missing result. */
 export type Lookup = (ref: Uint8Array) => Candidates | null;
 
 export type Disposition = "complete" | "unavailable";
 
-/**
- * Counts for one or more coverage calls. Body framing, copies, hashing, comparisons,
- * verifications and the fraction budget stay on Work; evidence recognition on EvidenceWork.
- * The meter only accumulates counts. Per-call limits and caches never live here, so a callback
- * that holds the meter cannot change a running call.
- */
 export class CoverageWork {
   readonly #evidence: EvidenceWork;
   #issuers = 0;
@@ -62,33 +54,22 @@ export class CoverageWork {
   #retained = 0;
 
   constructor(evidence: EvidenceWork = new EvidenceWork()) {
-    EvidenceWork.requestMeter(evidence); // TypeError for anything but an EvidenceWork.
+    EvidenceWork.requestMeter(evidence);
     this.#evidence = evidence;
   }
 
   get evidence() { return this.#evidence; }
   get work() { return EvidenceWork.budget(this.#evidence); }
-  /** Roster entries visited in Key order. */
   get issuers() { return this.#issuers; }
-  /** Distinct addresses given to the lookup, misses included. */
   get lookups() { return this.#lookups; }
-  /** Lookups that returned a missing result. */
   get misses() { return this.#misses; }
-  /** Member references followed from eligible lists. */
   get members() { return this.#members; }
-  /** Body and proof candidates delivered, repeats and refused inputs included. */
   get candidates() { return this.#candidates; }
-  /** Octets of those candidates. */
   get octets() { return this.#octets; }
-  /** SHA-256 calls on the shared Work meter. During coverage only accepted assertions are hashed. */
   get hashes() { return Work.hashCount(EvidenceWork.budget(this.#evidence)); }
-  /** Candidate bodies equal to the representative at their address, never hashed. */
   get repeats() { return this.#repeats; }
-  /** Candidate bodies refused or at another address. */
   get ignored() { return this.#ignored; }
-  /** Distinct 167-octet proof candidates examined for authorship. */
   get proofs() { return this.#proofs; }
-  /** Octets of body Refs, bytes and author proofs kept in a decided result. */
   get retained() { return this.#retained; }
 
   toJSON() {
@@ -109,7 +90,6 @@ export class CoverageWork {
     };
   }
 
-  // Private fields throughout: a caller can shadow the public getters.
   static evidenceMeter(m: CoverageWork): EvidenceWork { return m.#evidence; }
   static issuer(m: CoverageWork): void { m.#issuers++; }
   static lookup(m: CoverageWork): void { m.#lookups++; }
@@ -122,9 +102,6 @@ export class CoverageWork {
   static proof(m: CoverageWork): void { m.#proofs++; }
   static retain(m: CoverageWork, n: number): void { m.#retained += n; }
 }
-
-// ---------------------------------------------------------------------------------------------
-// The decided result
 
 export interface Kept {
   readonly ref: Uint8Array;
@@ -145,9 +122,6 @@ export interface State {
   readonly issuers: readonly KeptIssuer[];
 }
 
-// ---------------------------------------------------------------------------------------------
-// Host inputs
-
 function key32(work: Work, value: unknown, what: string): Uint8Array {
   if (extent(value) !== 32) throw new TypeError(`${what} must be a 32-octet Uint8Array`);
   return owned(work, value, 32);
@@ -158,11 +132,6 @@ export interface Entry {
   readonly pin: { readonly observer: Uint8Array; readonly observation: Uint8Array } | null;
 }
 
-/**
- * Snapshot the entire roster before any lookup: bound the count before reading entries, read
- * each field once, copy each Key and Ref, then order by unsigned Key and refuse duplicates.
- * A comparison over several demands also charges the count to its joint total.
- */
 export function snapshotRoster(work: Work, roster: unknown, totals: Totals | null): Entry[] {
   if (!Array.isArray(roster)) throw new TypeError("the roster must be an array");
   const count = arrayLength(roster);
@@ -192,9 +161,6 @@ export function snapshotRoster(work: Work, roster: unknown, totals: Totals | nul
   return entries;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Resolution by address
-
 type Accepted = DecodeEvidenceResult & { readonly ok: true };
 
 interface Found {
@@ -212,7 +178,6 @@ type Bucket = { readonly kind: "absent" } | { readonly kind: "conflict" } | Foun
 const ABSENT = Object.freeze({ kind: "absent" } as const);
 const CONFLICT = Object.freeze({ kind: "conflict" } as const);
 
-/** Per-call state: fresh for every call, never on the meter and never shared with a nested call. */
 class Call {
   readonly #m: CoverageWork;
   readonly #ev: EvidenceWork;
@@ -246,7 +211,6 @@ class Call {
 
   get work(): Work { return this.#work; }
 
-  /** Charge a list of member references before following any of them. */
   follow(count: number): void {
     this.#followed += count;
     if (this.#followed > MAX_FOLLOWED) throw new ExecutionLimit(`a call follows more than ${MAX_FOLLOWED} members`);
@@ -328,7 +292,6 @@ class Call {
     return found;
   }
 
-  /** Read one candidate's real extent and charge its octets before copying it. */
   #charge(entry: unknown): number {
     const length = extent(entry);
     if (length === null) throw new TypeError("each candidate must be a Uint8Array");
@@ -351,13 +314,7 @@ class Call {
     return b.sameQ;
   }
 
-  /**
-   * All distinct valid author proofs of the body, in increasing whole-byte order. Each distinct
-   * candidate is examined once per call. Only a proof whose signer slot is the claimed author and
-   * whose Ref slot is this body's Ref reaches the Ed25519 predicate: a co-signature or a proof of
-   * another body can never authenticate authorship, so it is not verified. The body is never
-   * decoded or hashed again per proof.
-   */
+  /** Distinct valid author proofs in increasing byte order; only proofs matching claimed author and body Ref reach Ed25519. */
   authors(b: Found): Uint8Array[] {
     if (b.authors !== undefined) return b.authors;
     const d = b.decoded;
@@ -382,19 +339,12 @@ function slot(proof: Uint8Array, at: number, expected: Uint8Array): boolean {
   return true;
 }
 
-// ---------------------------------------------------------------------------------------------
-// The decision
-
 /** An accepted body at a demanded address: its checked Ref and exact bytes. */
 export interface Encountered {
   readonly ref: Uint8Array;
   readonly bytes: Uint8Array;
 }
 
-/**
- * The decision with, on every semantic outcome, the accepted bodies the traversal reached at
- * demanded addresses (eligible or not). Only the joint comparison of 3.20 reads them.
- */
 export type Outcome = (
   | { readonly kind: "decided"; readonly state: State; readonly retained: number }
   | { readonly kind: "identity-conflict" }
@@ -409,17 +359,13 @@ export function run(
   meter: CoverageWork,
   label: ((ref: Uint8Array) => Uint8Array) | null,
 ): Outcome {
-  CoverageWork.evidenceMeter(meter); // the private brand before reading caller fields
+  CoverageWork.evidenceMeter(meter);
   if (!isRequest(request)) throw new TypeError("the request must be a checked Request");
   if (typeof lookup !== "function") throw new TypeError("the lookup must be a function");
   const entries = snapshotRoster(EvidenceWork.budget(CoverageWork.evidenceMeter(meter)), roster, null);
   return traverse(request, entries, lookup, meter, label, null);
 }
 
-/**
- * The traversal over an already snapshotted roster. A comparison over several demands gives
- * every position its own call with the joint totals of the comparison.
- */
 export function traverse(
   request: Request,
   entries: readonly Entry[],

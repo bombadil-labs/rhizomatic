@@ -1,13 +1,3 @@
-// Slice 3.65 (docs/alg2/3-65-census.md), evidences 3 and 4: what a slot permits, who grants batch access
-// and which omissions strict evidence exposes. The static edits of items 1–2 (modes at imports and
-// calls, all on indexed slots, key schemas, skipped calls, prefixes); the grant of item 3 at every
-// entry (4.7, 4.8, 4.10, 4.17, 4.18, 4.20, the older entries and conditional calculation) with its
-// place after execution, root and parameter checks and before the slot decision; denied flows,
-// restrictions, poisoned routes, meter reuse and module loads (item 4); the recipient's own flag on
-// valid claims of Census, Survey and Ready; and the implied-row comparison across steps and calls in
-// both directions, with an alias, a narrower scope and probe-only commitments. Expectations come from
-// the brief, chapters 04, 09, 13 and 15 and replay §§52–55, derived before the witness runs.
-
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -43,9 +33,6 @@ import { standalone } from "./helpers/programs.ts";
 const resolved = (h: string, items: readonly string[]) => refusal(resolveProgram(unhex(sha(h)), table([h, ...items]).lookup));
 const at = (...steps: (readonly [string, number])[]) => `invalid-program ${JSON.stringify(steps)}`;
 const kinds = (log: readonly unknown[]) => log.map((x) => (x as Call).kind);
-
-// ---------------------------------------------------------------------------------------------
-// Items 1 and 2: what a slot permits
 
 describe("item 1: batch in declarations and interfaces, each mapping checked at its call", () => {
   test("a batch slot and a batch interface slot check; plan and interface inspection keep each exact mode", () => {
@@ -145,9 +132,6 @@ describe("item 2: all on batch slots only, at the exact key schema Set({})", () 
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Item 3: explicit permission
 
 describe("item 3: the grant at every entry", () => {
   test("4.7 bindRoot: batch false refuses at slots[0] before the slot decision; true binds and records the flag", () => {
@@ -353,9 +337,6 @@ function retainInvocation(batch: boolean): string {
   return itemsOf(retain({ ...readyInputs(), batch })).invocation;
 }
 
-// ---------------------------------------------------------------------------------------------
-// A batch slot through every indexed operation
-
 describe("item 2: every indexed operation on a batch slot", () => {
   const toBatch = (h: string) => {
     const from = clean(decl.slot("u"));
@@ -385,9 +366,6 @@ describe("item 2: every indexed operation on a batch slot", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 3: implied rows in both directions
 
 describe("evidence 3: implied rows across steps and calls, both directions", () => {
   test("Survey at 04: L's pointers for a omit one implied pointer under a matching commitment: incomplete at detail's fetch", () => {

@@ -1,17 +1,4 @@
-// The trial's XRPC calls and its explicit recovery: docs/alg2/2-5-local-pds.md, "One signed
-// selection". Every call goes through the bounded transport of http.ts. No retry anywhere.
-//
-// Slice 2.7 (docs/alg2/2-7-server-size.md) adds: the exact-export guard in recover, the one
-// selection writer (prepare every member, then write), the classification of a failed upload, the
-// effective upload limit from describeServer, and a getBlob ceiling equal to the selected
-// member's exact length.
-//
-// Slice 2.8 (docs/alg2/2-8-media.md) adds: a safe account label on each session and request, the
-// service message of a refused create, the exact upload reply kept beside its decision for an
-// independent check, and `delivered`, which counts only acknowledged creates.
-//
-// Tokens and passwords live only in memory. Nothing here prints a token, a password, a raw
-// account response or a private key. Reports carry DIDs, keys, CIDs, octet counts and digests.
+// Trial XRPC calls and explicit recovery over the bounded transport in http.ts (no retries).
 
 import { createHash, randomBytes } from "node:crypto";
 import { OCTET_STREAM, request, type Meta, type Transport, type TransportFailure } from "./http.ts";
@@ -77,10 +64,6 @@ const post = (port: number, nsid: string, body: unknown, account: string): Promi
 
 type Transfer = { sent: number; received: number };
 
-/**
- * Creates one disposable account with a fresh random password. The handle is under the service's
- * own handle domain. Throws with the status and error code only: the response is never printed.
- */
 export async function createAccount(port: number, name: string, account: string): Promise<Session & Transfer> {
   const handle = `${name}.pds.test`;
   const password = randomBytes(24).toString("base64url");
@@ -102,9 +85,6 @@ export async function createAccount(port: number, name: string, account: string)
   return { account, handle, did, token, sent: result.sent, received: result.body.length };
 }
 
-// ---------------------------------------------------------------------------------------------
-// createRecord
-
 export type Ack =
   | {
       readonly status: "acknowledged";
@@ -124,7 +104,6 @@ export type Ack =
       readonly failure: TransportFailure | null;
       readonly httpStatus: number | null;
       readonly error: string | null;
-      /** The bounded service message of a refused write, kept for the report and the 2.8 check. */
       readonly message: string | null;
       readonly sent: number;
       readonly received: number | null;
@@ -139,10 +118,6 @@ function createBody(did: string, member: Member, validate: boolean | undefined):
   return utf8.encode(`${head}${flag}"record":${strictUtf8.decode(member.json)}}`);
 }
 
-/**
- * One create-only write at the explicit key with validation omitted. The acknowledgment counts
- * only when the returned URI and CID are exactly the expected ones. Never retried.
- */
 export async function createRecord(port: number, session: Session, member: Member): Promise<Ack> {
   const body = createBody(session.did, member, undefined);
   const requestSha256 = sha256(body);
@@ -219,9 +194,6 @@ export async function strictCreate(
   return { ...counts, httpStatus: result.status, failure: result.failure, ...xrpcError(result.body) };
 }
 
-// ---------------------------------------------------------------------------------------------
-// getRecord
-
 export type Read =
   | {
       readonly ok: true;
@@ -244,25 +216,15 @@ export type Read =
       readonly ok: false;
       readonly did: string;
       readonly key: string;
-      /**
-       * transport, reply, record and member as in 2.5. For a blob member also: `selection` (the
-       * record is not the selected record CID, so no download), `download` (the getBlob transport
-       * failed) and `blob` (a completed body failed the recheck).
-       */
       readonly stage: "transport" | "reply" | "record" | "member" | "selection" | "download" | "blob" | ReconcileStage;
       readonly reason: string;
       readonly replyOctets: number | null;
       /** True when a getBlob request was sent for this read. */
       readonly downloaded?: boolean;
-      /** Slice 2.9: the HTTP status and bounded XRPC error name of a failed read, when available. Neither decides vacancy. */
       readonly httpStatus?: number | null;
       readonly error?: string | null;
     };
 
-/**
- * Slice 2.9 stages of a reconciliation read that supplies nothing: no service binding (no request),
- * a local limit (the read is unfinished), another occupant, or a stipulated attempt (no request).
- */
 export type ReconcileStage = "service" | "limit" | "conflict" | "stipulated";
 
 /** Where an admitted blob came from: the getBlob query and the octets it returned. */
@@ -276,10 +238,6 @@ export interface BlobSource {
 /** Every read of this process, in order, for the report. Recovery never consults it. */
 export const readLog: Read[] = [];
 
-/**
- * One unauthenticated getRecord by DID, collection and key, without a version. The original
- * body goes to the 2.4 reply check, its delivery to the 2.3 record check and 16 §2 inspection.
- */
 export async function readRecord(port: number, did: string, key: string, work: Work = new Work(), name?: string): Promise<Read> {
   const query = `repo=${encodeURIComponent(did)}&collection=${COLLECTION}&rkey=${key}`;
   const result = await request({
@@ -326,9 +284,6 @@ export async function readRecord(port: number, did: string, key: string, work: W
   });
 }
 
-// ---------------------------------------------------------------------------------------------
-// Recovery from one explicit selection
-
 /** Why an exact signed export of the selection is or is not available. */
 export type ExportStatus =
   /** The export holds exactly the distinct admitted members, every read succeeded and K verified. */
@@ -364,15 +319,6 @@ export interface Recovery {
   readonly file: Uint8Array | null;
 }
 
-/**
- * Recovers the claim at `ref` from the admitted members of exactly these reads. A failed read
- * supplies nothing. No other bytes enter: not the fixture, not an acknowledgment and not any
- * earlier read. The verified signers, the author flag and the sources are reported whether or not
- * an exact export is available. An exact export needs every read admitted (no gap), the author's
- * verified proof, and an export under 16 §3 that is exactly the file of the distinct admitted
- * members: a member that the export would drop (a failed proof, a proof or body for another Ref)
- * leaves the selection without a signed export.
- */
 export function recover(selection: readonly Read[], ref: string, work: Work = new Work()): Recovery {
   const members: Uint8Array[] = [];
   const sources: { did: string; key: string; cid: string; blob: { did: string; cid: string } | null }[] = [];
@@ -421,9 +367,6 @@ export function recover(selection: readonly Read[], ref: string, work: Work = ne
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Slice 2.6: one member carried as a blob (docs/alg2/2-6-signed-blob.md)
-
 export type Upload =
   | {
       /** The reply's descriptor matched the prepared record exactly: one create may follow. */
@@ -447,10 +390,6 @@ export type Upload =
       readonly reply: Uint8Array;
     }
   | {
-      /**
-       * A complete HTTP 413 response: the server refused the upload. Only this outcome is a server
-       * size refusal. No create. `sent` is the request body length offered, not what the server read.
-       */
       readonly status: "size-refused";
       readonly httpStatus: 413;
       readonly error: string | null;
@@ -459,10 +398,6 @@ export type Upload =
       readonly received: number;
     }
   | {
-      /**
-       * No complete response arrived: the connection failed before a head, or the response was
-       * cut off or ran out of time. Never a size refusal, even if a refusal was on its way. No create.
-       */
       readonly status: "interrupted";
       readonly failure: TransportFailure;
       readonly httpStatus: number | null;
@@ -489,11 +424,7 @@ export const uploadLog: Upload[] = [];
 
 const RECORD_TYPE = utf8.encode(`"$type":"${COLLECTION}",`);
 
-/**
- * The reply body with the collection $type inserted just inside its outer object, so the 2.3
- * reader can judge `{"blob": descriptor}` as the record it describes. Duplicate names, number
- * spelling and every other octet stay as received. Null when the body does not open an object.
- */
+/** Inserts the collection $type just inside the outer JSON object so the record reader can validate {"blob": descriptor} without altering duplicate names or numeric spellings. */
 function asRecord(body: Uint8Array): Uint8Array | null {
   let at = 0;
   while (at < body.length && (body[at] === 0x20 || body[at] === 0x09 || body[at] === 0x0a || body[at] === 0x0d)) at += 1;
@@ -501,12 +432,6 @@ function asRecord(body: Uint8Array): Uint8Array | null {
   return new Uint8Array(Buffer.concat([body.subarray(0, at + 1), RECORD_TYPE, body.subarray(at + 1)]));
 }
 
-/**
- * Uploads the exact member octets as application/octet-stream in the account's session, then
- * checks the reply. The reply must be one JSON object holding just blob, whose descriptor, read
- * as the record for this key, has exactly the prepared record CID and describes the uploaded
- * octets. The candidate from that check is discarded. Never retried.
- */
 export async function uploadBlob(port: number, session: Session, member: BlobMember, work: Work = new Work()): Promise<Upload> {
   const result = await request({
     port,
@@ -587,10 +512,6 @@ export type Download =
 /** Every getBlob of this process, in order, for the report. Recovery never consults it. */
 export const downloadLog: Download[] = [];
 
-/**
- * One unauthenticated getBlob by DID and raw CID. The inclusive body ceiling is the selected
- * member's exact length, which the caller takes from its own selection, never from a reply.
- */
 export async function getBlob(port: number, did: string, cid: string, ceiling: number, name?: string): Promise<Download> {
   const query = `did=${encodeURIComponent(did)}&cid=${cid}`;
   const result = await request({
@@ -642,12 +563,6 @@ export interface Selected {
 /** The selection for a prepared blob member. */
 export const selectBlob = (member: BlobMember): Selected => ({ name: member.name, cid: member.cid, size: member.bytes.length });
 
-/**
- * Step 3 of the brief: one unauthenticated getRecord of a blob member at `key` in the repository
- * `did`, through the 2.4 reply check and the 2.3 record check without blob bytes. Only a record
- * that checks to `blob-unavailable` (17 §3 through step 4, the link against the key included) and
- * advertises the selected record CID is described. Anything else is a failed read.
- */
 export async function describeBlob(port: number, did: string, key: string, selected: Selected, work: Work = new Work()): Promise<Described> {
   const query = `repo=${encodeURIComponent(did)}&collection=${COLLECTION}&rkey=${key}`;
   const result = await request({ port, method: "GET", path: `/xrpc/com.atproto.repo.getRecord?${query}`, member: selected.name });
@@ -677,11 +592,6 @@ export async function describeBlob(port: number, did: string, key: string, selec
   return { ok: true, read, delivery: reply.delivery, selected, replyOctets: body.length, replySha256: sha256(body) };
 }
 
-/**
- * Step 4 of the brief: one unauthenticated getBlob with the described DID and the raw CID that
- * the key fixes, then the original extracted record rechecked with only the returned octets
- * through 17 §3 and member inspection. No retry and no other source of bytes.
- */
 export async function fetchBlob(port: number, described: Extract<Described, { ok: true }>, work: Work = new Work()): Promise<Read> {
   const { did, key } = described.delivery;
   const replyOctets = described.replyOctets;
@@ -720,9 +630,6 @@ export async function readBlobRecord(port: number, did: string, key: string, sel
   return described.ok ? fetchBlob(port, described, work) : described.read;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Slice 2.7: one selection writer and the effective upload limit (docs/alg2/2-7-server-size.md)
-
 /** A member the writer prepared: inline, or a blob with its raw CID. */
 export type Planned = Member | BlobMember;
 
@@ -745,13 +652,6 @@ export type SelectionWrite =
       readonly writes: readonly Written[];
     };
 
-/**
- * The one selection writer. It prepares every member of the selection before any request: one
- * member that the carrier cannot prepare (for example above 8,388,608 octets) makes the whole
- * selection unavailable with zero writes. Then it writes the members in order: an inline member
- * with one create, a blob member with one upload, its descriptor check and then one create. It
- * stops at the first write that does not succeed. Never retried.
- */
 export async function writeSelection(
   port: number,
   session: Session,
@@ -787,10 +687,6 @@ export async function writeSelection(
   return { status: "written", planned, writes };
 }
 
-/**
- * The members a selection write delivered, in order: only those with an acknowledged create at the
- * expected URI and CID. A matched upload whose create was refused delivers nothing.
- */
 export function delivered(writes: readonly Written[]): string[] {
   return writes
     .filter((w) => (w.kind === "inline" ? w.ack : w.delivery.ack)?.status === "acknowledged") // MUTATION:upload-is-write

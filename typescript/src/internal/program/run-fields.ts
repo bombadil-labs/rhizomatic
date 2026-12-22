@@ -1,5 +1,4 @@
-// Inspection of a run: instances, instructions, operands, slots, steps and entries
-// (spec/alg2/09-programs.md).
+// Inspection of a run's instances, instructions, slots, steps and entries: spec/alg2/09-programs.md.
 
 import type { IndexName } from "../../request.ts";
 import type { Sequence } from "../../sequence.ts";
@@ -19,9 +18,6 @@ import {
 } from "./state.ts";
 import { arrayLength } from "./binding.ts";
 import { copyLink, type Plan, position, type Run } from "./plan-fields.ts";
-
-// ---------------------------------------------------------------------------------------------
-// The run
 
 /** The plan the run used: the root program. */
 export function runPlan(run: Run): Plan {
@@ -106,10 +102,6 @@ function rowsFields(x: InstructionRun): InstructionRunFields {
   };
 }
 
-/**
- * A skipped root instruction returns { executed: false }. An executed call throws RangeError: use
- * runCall for its ports. An executed correction throws RangeError: use runCorrection.
- */
 export function runInstruction(run: Run, instruction: number): InstructionRunFields {
   return runInstanceInstruction(run, 0, instruction);
 }
@@ -172,10 +164,6 @@ export type DiscoveryRunFields = {
   readonly demands: number;
 };
 
-/**
- * One discover instruction of an instance (docs/alg2/3-62-echoes.md): skipped, or its step, slot,
- * inputs, reached Set and result. A different instruction throws RangeError.
- */
 export function runDiscovery(run: Run, instance: number, instruction: number): { readonly executed: false } | DiscoveryRunFields {
   const inst = instanceOf(openRun(run), instance);
   const k = position(instruction, inst.instructions.length, "an instruction");
@@ -207,15 +195,6 @@ export function runCall(run: Run, instance: number, instruction: number): { read
   };
 }
 
-/**
- * The List and Set item links of value argument `argument` of call instruction `instruction` of an
- * executed instance (docs/alg2/3-54-call-items.md). Checked in order: the run, then the meter
- * (TypeError); the instance, the instruction, that it is a call and the argument's position in the
- * imported parameter sequence (RangeError); a relation argument (TypeError: it has an operand
- * link). A skipped call then gives null with no evaluation and no charge. Otherwise one evaluation
- * of the written expression at [2, argument, 2] of the call operation, in the caller, with the
- * caller's own bound value parameters and no current row (see prepareArgumentItems of ../../value.ts).
- */
 export function runArgumentItems(
   run: Run, instance: number, instruction: number, argument: number, meter: ExpressionWork = new ExpressionWork(),
 ): ItemInspection<"call"> | null {
@@ -250,12 +229,6 @@ export function runInstanceOperand(run: Run, instance: number, instruction: numb
   return r.ports === null ? r.value! : r.ports[link.port]!;
 }
 
-/**
- * The operand of exists site `site` of test `test` of a correct instruction of an instance
- * (docs/alg2/3-48-program-grants.md, item 4): its operand position (2 + appearance), its link and the
- * Value it received in this instance, or null for a site of another kind. The instruction need not
- * have run for the link; the Value needs it. Bad positions throw RangeError. Constant work.
- */
 export function runExistsOperand(
   run: Run, instance: number, instruction: number, test: number, site: number,
 ): { readonly operand: number; readonly link: OperandLink; readonly value: Value | null } | null {
@@ -270,13 +243,6 @@ export function runExistsOperand(
   return { operand, link: copyLink(ins.operands[operand]!), value };
 }
 
-/**
- * The operand of correlate site `site` of test `test` of a correct instruction of an instance
- * (docs/alg2/3-49-program-correlate.md, item 3): its operand position (2 + appearance, numbered with
- * the exists operands), its link and the Value it received in this instance, or null for a site of
- * another kind. The instruction need not have run for the link; the Value needs it. Bad positions
- * throw RangeError. Constant work.
- */
 export function runCorrelateOperand(
   run: Run, instance: number, instruction: number, test: number, site: number,
 ): { readonly operand: number; readonly link: OperandLink; readonly value: Value | null } | null {
@@ -291,32 +257,18 @@ export function runCorrelateOperand(
   return { operand, link: copyLink(ins.operands[operand]!), value };
 }
 
-/**
- * The passed sequence of strict steps, possibly empty. A run with a correction or discovery has no Sequence: its
- * steps belong to one shared run, so this throws TypeError (use runShared).
- */
 export function runSequence(run: Run): Sequence {
   const r = openRun(run);
   if (r.sequence === null) throw new TypeError("a run with a correction, discovery or probe has a shared run: use runShared");
   return r.sequence;
 }
 
-/**
- * The sealed shared run of a run with a correction or discovery (docs/alg2/3-46-handoff.md, "Follow one result
- * back to the stores"): its steps in execution order, the same numbering as runStepInstance, and
- * every entry and use in both directions through ../../shared.ts. A run without a correction or discovery throws
- * TypeError (use runSequence).
- */
 export function runShared(run: Run): SharedRun {
   const r = openRun(run);
   if (r.shared === null) throw new TypeError("a run without a correction, discovery or probe has a Sequence: use runSequence");
   return r.shared;
 }
 
-/**
- * The kind of a zero-based step: a strict read, a correction, a discovery (docs/alg2/3-62-echoes.md)
- * or a probe (docs/alg2/3-64-ready.md).
- */
 export function runStepKind(run: Run, step: number): "read" | "correct" | "discover" | "probe" {
   const r = openRun(run);
   const [instance, instruction] = r.steps[position(step, r.steps.length, "a step")]!;
@@ -324,12 +276,6 @@ export function runStepKind(run: Run, step: number): "read" | "correct" | "disco
   return op === "correct" || op === "discover" || op === "probe" ? op : "read";
 }
 
-/**
- * An executed probe (docs/alg2/3-64-ready.md) at a zero-based step: its index, keys, effective slot
- * (local ordinal and global columns), component names, local Demands of probe entries, the 3.22
- * report relation and the entry of each local demand (direct lookups through ../../shared.ts). Any
- * other step throws TypeError; a bad step RangeError.
- */
 export function runProbe(run: Run, step: number): {
   readonly index: IndexName; readonly keys: Value; readonly slot: number; readonly columns: number[]; readonly names: string[];
   readonly demands: import("../../demands.ts").Demands; readonly reports: import("../../probe.ts").ProbeReports; readonly entries: number[];
@@ -364,12 +310,6 @@ export interface DemandSlotFields {
   readonly name: string;
 }
 
-/**
- * One local demand of a step by kind (docs/alg2/3-46-handoff.md): a read's demand i × c + j, a
- * probe's demand in the same order, a discovery's demand or a correction's incoming, endpoint
- * or source demand. An unknown kind throws TypeError. A kind the step lacks or a bad position
- * throws RangeError.
- */
 export function runDemandSlot(run: Run, step: number, kind: SharedKind, demand: number): DemandSlotFields {
   const r = openRun(run);
   if (typeof kind !== "string" || !(["read", "incoming", "endpoint", "source", "discovery", "probe"] as const).includes(kind)) {
@@ -383,14 +323,12 @@ export function runDemandSlot(run: Run, step: number, kind: SharedKind, demand: 
     return { slot, position: at, column, name: r.names[column]! };
   };
   if (ins.discover !== null) {
-    // docs/alg2/3-62-echoes.md: demand (visit × r + role) × |S| + j sits at position j of S.
     if (kind !== "discovery") throw new RangeError("a discovery step has only discovery demands");
     const x = inst.instructions[instruction]!.discovery!;
     return fields(ins.discover.S, position(demand, x.discovery.length, "a demand") % x.S.length);
   }
   if (kind === "discovery") throw new RangeError("only a discovery step has discovery demands");
   if (ins.operation === "probe") {
-    // docs/alg2/3-64-ready.md: probe demand i × c + j sits at position j of its slot.
     if (kind !== "probe") throw new RangeError("a probe step has only probe demands");
     if (Object.is(step, -0) || Object.is(demand, -0)) throw new RangeError("a probe position cannot be negative zero");
     const width = inst.slots[ins.slot!]!.columns.length;
@@ -492,9 +430,6 @@ export function runInstanceAt(run: Run, path: readonly number[]): number {
   return id;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Slots, steps and entries (docs/alg2/3-42-slots.md). Each answer is a direct lookup by position.
-
 /** The number of local slots of an executed instance, unused ones included. */
 export function runSlots(run: Run, instance: number): number {
   return instanceOf(openRun(run), instance).slots.length;
@@ -568,11 +503,6 @@ export function runEntries(run: Run): number {
   return r.shared === null ? r.entries.length : sharedEntries(r.shared);
 }
 
-/**
- * One entry: its global table column and every (step, demand) use in order. Fresh copies. A run
- * with a correction or discovery qualifies each use by kind: this throws TypeError there (use runShared with
- * sharedEntryFields and sharedUses).
- */
 export function runEntry(run: Run, entry: number): { readonly column: number; readonly name: string; readonly uses: [step: number, demand: number][] } {
   const r = openRun(run);
   if (r.shared !== null) throw new TypeError("a run with a correction or discovery qualifies each use by kind: use runShared");

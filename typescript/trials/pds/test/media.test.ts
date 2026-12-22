@@ -1,19 +1,3 @@
-// The controls of docs/alg2/2-8-media.md through the trial's own media paths (mediaFirst,
-// mediaSecond, probeUpload, the selection writer, delivered and mimeConflict) against the local
-// control server of control.ts. Run on Node 24.14.0 with at most four workers, in a fresh network
-// namespace (test/controls.sh). Two separate dummy sessions stand for the two accounts.
-//
-// 1. First account: B and B-marked are probes only. Marked through the writer creates only after
-//    its exact descriptor, in any field order. The predicted application/dicom reply gives no
-//    create. A wrong link with the same type fails the experiment's expected-reply check.
-// 2. Second account: the staged application/pdf upload, the matching upload and the one create.
-//    Only InvalidMimeType naming the stored application/pdf and the supplied
-//    application/octet-stream is the observed conflict. A changed second descriptor prevents even
-//    the create. No delivered member in any case.
-// 3. Slice 2.9 (docs/alg2/2-9-inline-retry.md): the report row of the second account's create, as
-//    the run builds it, for a changed second descriptor, an acknowledged create, a local upload-reply
-//    limit and the real conflict.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { checkIsolation } from "../src/isolation.ts";
@@ -82,8 +66,6 @@ async function withControl<T>(respond: Responder, run: (port: number, seen: Seen
 
 /** What the server saw: method, path, dummy session, request type and the exact member bytes. */
 const shape = (seen: Seen[]) => seen.map((s) => [s.method, s.path, s.session, s.contentType]);
-
-// ---------------------------------------------------------------------------------------------
 
 describe("upload replies", () => {
   test("the expected reply is the observed 2.6 order and the fields are read without the witness", () => {
@@ -188,8 +170,6 @@ describe("first account", () => {
     });
   });
 });
-
-// ---------------------------------------------------------------------------------------------
 
 describe("second account", () => {
   const staged = predicted(bx.Large.rawCid, STAGED_PDF);
@@ -296,8 +276,6 @@ describe("second account", () => {
     });
   });
 });
-
-// ---------------------------------------------------------------------------------------------
 
 describe("the second account's report", () => {
   const staged = predicted(bx.Large.rawCid, STAGED_PDF);

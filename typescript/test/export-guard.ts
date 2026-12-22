@@ -1,8 +1,3 @@
-// A preload for ./export-generate.ts (docs/alg2/4-24-export-replay.md, evidence 1): from before the
-// first module loads, every fs entry point that could open withdrawal.cbor, filter.cbor or read.cbor
-// throws, through the CommonJS object and the ESM named exports alike. Every attempt is counted on
-// globalThis.blockedReads so the child can report it.
-
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 

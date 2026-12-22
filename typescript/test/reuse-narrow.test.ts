@@ -1,24 +1,3 @@
-// Slice 4.25 (docs/alg2/4-25-reuse-evidence.md), evidence 4: T's narrower question afresh, from a
-// verified Survey and at most one independently verified supplement (./reuse-recipient.ts runNarrow).
-// T supplies its own permissions, clock (none), restriction of detail to L, context (the empty
-// record), issuer and observer. The helper never sees Local's file or expected results: this test
-// compares them afterwards.
-//
-// Sources of the expectations (derivations recorded for the later Rust export):
-// - The seven questions of the narrower run (replay §55, "Narrow one child at a time"): L all and
-//   R all for scan; pointers at g, a, f, j, h at L alone for detail. Survey holds six strict
-//   responses among them; L's pointers(f) at 04 is only L's commitment there (entry 3).
-// - Without a usable supplement: incomplete at instructions[1]/instructions[3] (files §7).
-// - The refusing check of each supplement: Wide holds only the commitment at entry 1; Later's grant
-//   names its own binding at 08; Split without a grant. With T's grant for Split's entry 1: the q of
-//   93 octets at e202c6…, J's observation of 282 at e047d6…, the standalone response of 196 at
-//   aabde2… (168 in the embedded pair); f's body, observation and receipt from Survey members 19, 8
-//   and 25; the new table's entry 3; 14 uses 0 6 0 6 1 2 3 4 5 1 2 3 4 5; the call items 8ed3084f…
-//   and 9ae82ef5…; found a, a, f, h with the finding at row 2; the export equal to Local's file.
-// - Work (counted on paper): two member indexes; two request indexes of 12 and 4 rows; seven
-//   answer calls, eight request lookups (Survey seven, Split one); eight Basis entries read by the
-//   answers; six selections from Survey, one from Split.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes, basisField, basisRequest, decodeBasis } from "../src/basis.ts";

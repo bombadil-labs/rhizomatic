@@ -1,4 +1,4 @@
-// Internal check for 3.19. Only ./decisions.ts can seal an individually valid response.
+// Individual response check: spec/alg2/04-coverage.md §4.
 import { decodeAssertion, GENERATION, PROFILE, type AssertionBody, type Target } from "../assertion.ts";
 import type { Coverage, CoverageFields } from "./decisions.ts";
 import { checkProof } from "../proof.ts";
@@ -10,19 +10,12 @@ import type { Totals } from "./totals.ts";
 import { extent, latin1, owned } from "./octets.ts";
 import { arrayLength } from "./host.ts";
 
-/** Local ceilings of one call, inclusive. A private execution policy, not a wire rule. */
 export const MAX_RESPONSE_CANDIDATES = 4_096;
 export const MAX_RESPONSE_CANDIDATE_OCTETS = 16_777_216;
-/** The largest standalone response this witness reads: the 3.2 item ceiling. */
 export const MAX_RESPONSE_OCTETS = MAX_ITEM_OCTETS;
 
 const PROOF_MEDIA = "application/cbor";
 
-/**
- * Counts for one or more response checks. Framing, copies, hashing, comparisons, body decodes,
- * verifications and the fraction budget stay on the shared Work; typed nodes on ValueWork.
- * The meter only accumulates counts. Per-call limits and indexes never live here.
- */
 export class ResponseWork {
   readonly #value: ValueWork;
   #candidates = 0;
@@ -44,59 +37,30 @@ export class ResponseWork {
   #pointersRetained = 0;
 
   constructor(value: ValueWork = new ValueWork()) {
-    ValueWork.budget(value); // TypeError for anything but a ValueWork.
+    ValueWork.budget(value);
     this.#value = value;
   }
 
   get value() { return this.#value; }
   get work() { return ValueWork.budget(this.#value); }
-  /** Body candidates delivered, repeats and refused inputs included. */
   get candidates() { return this.#candidates; }
-  /** Octets of those candidates. */
   get octets() { return this.#octets; }
-  /** Candidate decodes under chapter 02, one per delivery, refused ones included. */
   get decodes() { return this.#decodes; }
-  /** Typed response decode attempts, including invalid encodings. */
   get responseDecodes() { return this.#responseDecodes; }
-  /** Candidates refused under chapter 02. They supply nothing. */
   get refused() { return this.#refused; }
-  /** Accepted deliveries equal to the representative at their address. */
   get repeats() { return this.#repeats; }
-  /** Distinct addresses of accepted candidates. */
   get addresses() { return this.#addresses; }
-  /** Pinned observation and receipt bodies compared by their checked Refs, never decoded. */
   get encountered() { return this.#encountered; }
-  /** Octets of decoded responses whose rows were read. */
   get inspected() { return this.#inspected; }
-  /** Cutoff entries reduced, once per call. */
   get cutoffs() { return this.#cutoffs; }
-  /** Supporting bodies whose time was checked, once per body. */
   get times() { return this.#times; }
-  /** Rows checked. */
   get rows() { return this.#rows; }
-  /** Direct pointer position checks. */
   get positions() { return this.#positions; }
-  /** Proof rows given to the chapter 03 check. */
   get proofs() { return this.#proofs; }
-  /** Distinct supporting bodies kept in individually valid results. */
   get retained() { return this.#retained; }
-  /**
-   * Octets kept in those results: body Refs and bytes, response bytes and digests. Excludes the
-   * copy of the proof contents kept for each Proof row: at most one per row, each no longer than
-   * the response bytes that already hold it.
-   */
   get octetsRetained() { return this.#octetsRetained; }
-  /**
-   * Pointers held in the decoded form of those supporting bodies. Each kept supporting body also
-   * keeps the decoded body that the chapter 02 check of its candidate already built, so the
-   * implied-row test (3.21) can read its checked fields without decoding again. The decoded form
-   * is linear in the body's octets and is kept only for bodies that support a row. Not counted
-   * in octetsRetained.
-   */
   get pointersRetained() { return this.#pointersRetained; }
-  /** Assertion bodies accepted on the shared Work, by any operation that shares it. */
   get accepted() { return ValueWork.budget(this.#value).bodies; }
-  /** SHA-256 calls on the shared Work. */
   get hashes() { return Work.hashCount(ValueWork.budget(this.#value)); }
 
   toJSON() {
@@ -125,7 +89,6 @@ export class ResponseWork {
     };
   }
 
-  // Private fields throughout: a caller can shadow the public getters.
   static valueMeter(m: ResponseWork): ValueWork { return m.#value; }
   static candidate(m: ResponseWork, octets: number): void { m.#candidates++; m.#octets += octets; }
   static decode(m: ResponseWork): void { m.#decodes++; }
@@ -147,13 +110,10 @@ export class ResponseWork {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// The checked result
-
 export interface KeptBody {
   readonly ref: Uint8Array;
   readonly bytes: Uint8Array;
-  /** The decoded form already checked under chapter 02 for this candidate. Never handed out. */
+  /** Decoded chapter 02 body for this candidate. */
   readonly body: AssertionBody;
 }
 export interface KeptRow {
@@ -175,12 +135,6 @@ export interface State {
   /** One entry per result row, in result order. */
   readonly rows: readonly KeptRow[];
 }
-
-// ---------------------------------------------------------------------------------------------
-// Host inputs
-
-// ---------------------------------------------------------------------------------------------
-// Accepted bodies
 
 /** One accepted candidate body at its real Ref. */
 interface Held {
@@ -234,9 +188,7 @@ function admits(w: Window, body: AssertionBody): boolean {
   return (w.lo === null || t >= w.lo) && (w.hi === null || t <= w.hi);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Field comparison on inspected rows. The response was decoded at its exact result type, so each
-// record is a sequence of [name, input] pairs in canonical name order and every field is present.
+// Rows are decoded at their exact result type, so record fields are in canonical name order and always present.
 
 type Fields = readonly (readonly [string, ValueInput])[];
 const fieldsOf = (x: ValueInput) => x as unknown as Fields;
@@ -298,9 +250,6 @@ function sameOption(x: ValueInput, body: bigint | string | null): boolean {
   return v.kind === "time" ? v.microseconds === body : v.value === body;
 }
 
-// ---------------------------------------------------------------------------------------------
-// The check
-
 export type Outcome =
   | { readonly kind: "checked"; readonly state: State; readonly retained: number; readonly pointers: number }
   | { readonly kind: "identity-conflict" }
@@ -315,11 +264,6 @@ export interface Supplied {
   readonly copies: readonly Uint8Array[];
 }
 
-/**
- * The response size and one private copy before any candidate is read; then the candidate count
- * before any entry, and one stable copy of each entry as read. A comparison over several demands
- * also charges its joint totals.
- */
 export function snapshotResponse(
   work: Work,
   response: unknown,
@@ -382,10 +326,6 @@ export function decodeCandidates(copies: readonly Uint8Array[], meter: ResponseW
   return accepted;
 }
 
-/**
- * The individual check over already decoded candidates: encountered identity, coverage agreement,
- * the typed response and its digest, then every row.
- */
 export function check(
   request: Request,
   coverage: Coverage,

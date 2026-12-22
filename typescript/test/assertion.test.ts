@@ -1,10 +1,3 @@
-// Slice 1B.1 (docs/alg2/1b-1-assertion.md): one unsigned assertion, its bytes and its Ref.
-//
-// The corpus check projects the 47 body rows of vectors/alg2/claim.json and runs the command on
-// them. file.test.ts runs the full suite of 101.
-// Expected octets and Refs below are transcribed from vectors/alg2/assertion-bytes.md and the
-// brief, never computed by the witness.
-
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, test } from "node:test";

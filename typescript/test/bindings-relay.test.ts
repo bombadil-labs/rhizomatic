@@ -1,19 +1,3 @@
-// Slice 4.31 (docs/alg2/4-31-bindings.md), evidence 1 and 2: Relay of vectors/alg2/replay.md §59 run
-// through the interface of each level, verified offline, then under one changed recipient choice at
-// a time. Every expected item comes from the hand model of ./bindings-fixture.ts (./bindings.test.ts
-// checks it against §59 with no run).
-//
-// Derivation, for the Rust export, of where each single change stops (15 §4, 4.18):
-//   context    compared before binding: no binding, no decision.
-//   digits     outputs and candidates together gain or lose two ordinals: lengths differ, 0 octets.
-//   level      the four Texts have 6, 10, 5 and 6 letters. Only Replay under a recipient who wants
-//              Answer keeps the length; it stops at the first letter.
-//   published  37 octets longer or shorter: 0 octets.
-//   parent     one octet, 0 or 1. The components' revisions are absent from the root, so the root
-//              differs only there, even when C's revision changes too.
-//   b          the root matches. With parent 0 only B's revision differs. With parent 1 C's does too,
-//              but B is first: count, A, 11, B, then its revision is comparison five.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { observationField, observationForm, observationLabels } from "../src/observation.ts";
@@ -51,9 +35,6 @@ function stops(v: Verified, at: { readonly bindings: number; readonly roots: num
   assert.equal(q.root.comparedOctets, at.octets, what);
   assert.deepEqual([v.meter.listings, v.meter.executions, v.meter.assemblies, v.meter.comparisons, v.log], [0, 0, 0, 0, []], what);
 }
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 1
 
 describe("§59: every report through its own level", () => {
   for (const digits of RELAY_AXES.digits) {
@@ -125,9 +106,6 @@ describe("§59: every report through its own level", () => {
     assert.equal(verified, 192);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 2
 
 describe("§59: one recipient choice changed", () => {
   for (const axis of Object.keys(RELAY_AXES) as (keyof RelayRow)[]) {

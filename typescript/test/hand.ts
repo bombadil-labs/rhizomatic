@@ -1,8 +1,3 @@
-// Shared fixtures for individual responses (3.19) and implied rows (3.21).
-// Assemble bodies, requests, typed responses, receipts and observations from chapters 02, 05
-// and 06. Sign proofs from 02 §3 and 03 §§1–2 over node:crypto. The only witness call turns
-// hand bytes into a checked Request handle.
-
 import assert from "node:assert/strict";
 import { createHash, createPrivateKey, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -207,12 +202,6 @@ export const request = (h: string): Request => {
   return r.request;
 };
 
-/**
- * The withdrawal file transcribed by hand, as in 3.20–3.22: split the file (16 §1), recognize
- * each observation by J and receipt by K by prefix, and take the 42 author proofs from the tail
- * of the evaluation body. Observations are keyed by the hex of their q, receipts and proofs by
- * the hex of the Ref they belong to.
- */
 export function withdrawalEvidence() {
   const bytes = new Uint8Array(readFileSync(new URL("handoff/withdrawal.cbor", VECTORS)));
   const lead = unhex("84" + tx("rhizomatic.file") + "02" + tx("preview.1"));

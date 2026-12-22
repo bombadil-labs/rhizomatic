@@ -1,14 +1,3 @@
-// Slice 3.56 (docs/alg2/3-56-reference-prefixes.md), evidence 2: RoleSeries of vectors/alg2/replay.md
-// §37 through execution, retention, transport, offline verification and calculation. Every expected
-// figure is derived before the witness runs: the program by the hand encoder of
-// ./role-series-fixture.ts, every evaluation inside the rule by Reasons' hand model with the prefix role
-// condition, the invocation and evaluation by the hand encoders, and the Basis by substituting the
-// root pin and the role argument entry in §22's published Basis of the base case.
-//
-// Which signed pointers match the new stem, and who supplied the selector? Under "use" exactly the
-// uses pointers match, under "quo" the quotes pointers. The caller supplies the External; no signer
-// attests to it. It reaches the rule as parameter 4 of the received Basis.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
@@ -121,9 +110,6 @@ describe("§37: the three reports against the published figures", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Positions on both paths
-
 describe("§37: every root of every pair on both paths, by the hand model", () => {
   for (const o of [CASES["use v1"], CASES["quo v1"], { stem: "", version: "v1" }, { stem: "Use", version: "v1" }] as RoleRun[]) {
     test(`stem ${JSON.stringify(o.stem)}: the run and the calculated Basis agree with the model; every predicate item and reject`, () => {
@@ -137,9 +123,6 @@ describe("§37: every root of every pair on both paths, by the hand model", () =
     });
   }
 });
-
-// ---------------------------------------------------------------------------------------------
-// a → f, both roles
 
 function paths(o: RoleRun) {
   const { run, items } = report(o);
@@ -263,9 +246,6 @@ describe("§37: a → f under use and quo", () => {
     assert.equal(pair(runArgument(x.run, 4)), roleHex("use", "v1"));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Substitutions, controls and withheld deliveries
 
 describe("§37: substituted Bases", () => {
   test("the v2 Basis under the use v1 question: every result calculates; verification fails at Basis octet 1,007 after 14,448 equal evaluation octets", () => {

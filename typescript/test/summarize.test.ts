@@ -1,18 +1,3 @@
-// Slice 3.11 (docs/alg2/3-11-count.md): count the supplied rows of A for each requested key of K.
-// Every request gives exactly one row, a zero count and an empty group included. Each result row
-// keeps the position of its request in K and its complete group of A positions, after the result
-// is ordered by the whole output row.
-//
-// Expected rows, orders, positions, groups, octet counts and digests come from
-// vectors/alg2/relations.md §§5, 8, 15 and 17, vectors/alg2/handoff.md §§1–2,
-// spec/alg2/07-relations.md §§1, 4 and 6, spec/alg2/11-program-bytes.md §3, spec/alg2/21 §3 and
-// spec/alg2/05-typed-bytes.md. Instructions 26–29 of One are translated by hand from the
-// program text of handoff.md §2, with relation parameters in place of earlier results. Row
-// orders follow the value order of spec/alg2/01-values.md §1 and are derived by hand next to each
-// assertion. Octet counts are rederived from the encoding rules of chapter 05 beside each digest.
-// Node counts follow the counting rules of docs/alg2/3-1-typed-keys.md and the formula of the
-// brief, never read back from the witness.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
@@ -49,9 +34,6 @@ import {
   B, B_HEX, bool, En, entity, key, Ky, list, N, num, O_HEX, record, ref, refT, set, T, text, time, Tm, tuple, typeNodeCount, type Ty,
 } from "./helpers/types.ts";
 import { expectDigest, json, make, same, TRUE } from "./helpers/values.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Helpers
 
 const ifThen = (c: unknown, a: unknown, b: unknown): X => ["if", c, a, b];
 const COUNT = ["count"];
@@ -101,9 +83,6 @@ function keyOf(v: Value): Value {
   assert.ok(type.kind === "record" && type.fields.length === 1 && type.fields[0]![0] === "key");
   return make(type.fields[0]![1], (value as [string, unknown][])[0]![1]);
 }
-
-// ---------------------------------------------------------------------------------------------
-// relations.md §17: count the acts in the handoff
 
 const K_HEX = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
 const ROSTER_01 = "63b230fe3afca759d655f9119245e0001ced22a1a809be9317b02b24bdb9269a";
@@ -289,7 +268,6 @@ describe("relations.md §17: count the acts in the handoff", () => {
     const s = checkedSummary(COUNTS, DECLS);
     const first = summaryRan(s, args(DOMAIN, acts(A_HEX, BB_HEX)));
     const second = summaryRan(s, args(DOMAIN, acts(A_HEX)));
-    // A changed budget changes every act's question, so the request matches nothing.
     const third = summaryRan(s, [["domain", DOMAIN], ["acts", acts(A_HEX, BB_HEX)], ["report", O], ["budget", O], ["g", G]]);
     assert.deepEqual(third.links().groups, [[]]);
     same(third.resultRow(0), make(COUNTS_TY, [["key", X_IN], ["total", N(0)]]));
@@ -318,9 +296,6 @@ describe("relations.md §17: count the acts in the handoff", () => {
     expectDigest(first.result, 220, DIGEST.handoff2);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// relations.md §17: when a field name changes result order (the rows of §5)
 
 const ITEM_TY = record(["amount", num], ["item", text], ["rank", num], ["tag", text]);
 const itemRow = (item: string, tag: string, rank: number, amount: Target) => [["item", T(item)], ["tag", T(tag)], ["rank", N(rank)], ["amount", amount]];
@@ -451,9 +426,6 @@ function field0(v: Value, name: string): Value {
   const i = type.fields.findIndex(([n]) => n === name);
   return make(type.fields[i]![1], (value as [string, unknown][])[i]![1]);
 }
-
-// ---------------------------------------------------------------------------------------------
-// Brief, evidence 2: §5 and §8 in scope
 
 describe("ties, tuples, self summaries, empty input and nested keys (brief, evidence 2)", () => {
   test("tied counts are ordered by key; a tuple A groups by position", () => {
@@ -590,24 +562,15 @@ describe("static refusals (brief, evidence 2; relations.md §8)", () => {
   });
 
   test("earlier-instruction operands and other tags are Unimplemented; the former deferred forms check", () => {
-    // Slice 3.50 implements list and first (docs/alg2/3-50-ordered-choices.md): both check.
     for (const [tag, reducer] of [["list", ["list", BY_ITEM, []]], ["first", ["first", []]]] as const) {
       assert.ok(checkSummary(item(BY_ITEM, [["n", reducer]]), ITEM_DECLS).ok, tag);
     }
-    // Slice 3.14 implements sum and mean (docs/alg2/3-14-means.md): a Text operand is a type fault.
     for (const tag of ["sum", "mean"]) invalidSummary(item(BY_ITEM, [["n", [tag, BY_ITEM]]]), ITEM_DECLS, tag);
-    // Slice 3.15 implements collect (docs/alg2/3-15-collect.md): a Text operand checks.
     assert.ok(checkSummary(item(BY_ITEM, [["n", ["collect", BY_ITEM]]]), ITEM_DECLS).ok);
     // A repeated name after a list is a fault, found after every entry is read.
     invalidSummary(item(BY_ITEM, [["n", ["list", BY_ITEM, []]], ["m", COUNT], ["m", COUNT]]), ITEM_DECLS);
     assert.throws(() => checkSummary(["summarize", ["domain", "rows"], ["A"], BY_ITEM, []], ITEM_DECLS), Unimplemented);
     assert.throws(() => checkSummary(["summarize", ["K"], ["acts", "rows"], BY_ITEM, []], ITEM_DECLS), Unimplemented);
-    // Slice 3.13 implements add (docs/alg2/3-13-sensors.md): a Number key for a Text domain is now
-    // a type fault. Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix
-    // checks now, and its Bool is no key for a Text domain. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of two
-    // Texts is a type fault. Superseded by slice 3.58 (docs/alg2/3-58-bytes.md, item 4): the Bytes
-    // selection that kept the stop checks: its Text media is a key for the Text domain, and its
-    // List(Number) octets is not.
     invalidSummary(item(["add", field(row, "rank"), field(row, "rank")]), ITEM_DECLS, "Number sum key for a Text domain");
     invalidSummary(item(["prefix", BY_ITEM, BY_ITEM]), ITEM_DECLS, "Bool prefix key for a Text domain");
     invalidSummary(item(["occurrence", BY_ITEM, BY_ITEM]), ITEM_DECLS, "occurrence of Texts");
@@ -651,9 +614,6 @@ describe("static refusals (brief, evidence 2; relations.md §8)", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Brief, evidence 3: sizes at the limit, widths and reuse
 
 const KEY_BOOL = record(["key", bool]);
 const SELF_DECLS: ParameterDeclaration[] = [["K", "relation", set(KEY_BOOL)]];
@@ -752,9 +712,6 @@ describe("sizes at the limit (brief, evidence 3)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Brief, evidence 4: 4,096 requests and rows
-
 describe("4,096 requests and 4,096 rows (brief, evidence 4)", () => {
   const n = 4_096;
   const KEY_TIME = record(["key", time]);
@@ -796,9 +753,6 @@ describe("4,096 requests and 4,096 rows (brief, evidence 4)", () => {
     reportSummary(t, "4,096 constant", m, r);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Brief, evidence 5: the two run allowances
 
 describe("the run allowances span evaluation, grouping and ordering (brief, evidence 5)", () => {
   const ID = record(["t", time]);
@@ -864,7 +818,6 @@ describe("the run allowances span evaluation, grouping and ordering (brief, evid
     const r = summaryRan(s, [["K", TRUE_KEY], ["A", ids(1)], ["p", P], ["q", Q]], one);
     assert.equal(one.values.components, 512 * 1_024 + 1);
     assert.deepEqual(r.group(0), [0]);
-    // Two rows spend the whole allowance in E. The sort of their two keys needs one more visit.
     const m = new ExpressionWork();
     assert.throws(() => runSummary(s, [["K", TRUE_KEY], ["A", ids(2)], ["p", P], ["q", Q]], m), ExecutionLimit);
     assert.equal(m.values.components, MAX_OPERATION_COMPONENTS);
@@ -873,9 +826,6 @@ describe("the run allowances span evaluation, grouping and ordering (brief, evid
     reportSummary(t, "components", m);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Brief, evidence 6: named failures. Each test below fails under the mutation it names.
 
 describe("named failures (brief, evidence 6)", () => {
   const COUNT_PLAN = () => checkedSummary(summarize("K", "A", BY_ITEM, counts("count")), ITEM_DECLS);

@@ -1,8 +1,3 @@
-// Slice 3.46 (docs/alg2/3-46-handoff.md), evidence item 5: fit and stop one short on Restore for
-// every run allowance, the known and computed reservations, rule allowances across calls, a nested
-// run on one meter and stops before later independent reads. Each ceiling comes from the brief's
-// work table, the §13 concatenations or the derivations in the comments; only tests lower limits.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { RULE_LIMITS, type Value } from "../src/value.ts";
@@ -89,23 +84,14 @@ describe("Restore: fit at the total and stop one short", () => {
     fits(restore({ program: { operandRows: 65, occurrences: 362 }, rule: { steps: 50 } }));
     stops(() => restore({ program: { operandRows: 64 } }));
     stops(() => restore({ rule: { steps: 49 } }));
-    // The run's allowance counts rule steps too: 361 stops even though ordinary steps are only 312.
     stops(() => restore({ program: { occurrences: 361 } }));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Known and computed reservations against a later fixed read
 
 const ROLES_PARAM = decl.param("roles", "relation", ROLES_T);
 const SLOTS = [decl.slot("changes"), decl.slot("maps")];
 const BIND: [string, number[]][] = [["changes", [0, 1]], ["maps", [0]]];
 const ROLES_V = clean(standalone(ROLES_T, ar(ar(tx("negates")))));
-/**
- * r0 reads maps.body at D; x corrects D (known: both operands are root arguments) or r0's projection
- * (computed); r2 reads maps.body at D again. Uses on {b, a}: r0 2, x 2 × 1 × 2 = 4 plus 2 when n is
- * queued, r2 2: ten. Known reservations in preflight: r0 2 + x 4 + r2 2 = 8; computed: 2 + 2 = 4.
- */
 const K = (computed: boolean, rule = ruleOf([], "suppress")) => clean(program({
   params: [D_PARAM, ROLES_PARAM],
   slots: SLOTS,
@@ -153,9 +139,6 @@ describe("known and computed reservations", () => {
     fits(goK(K(false, ONE_RULE), { rule: { steps: 25 } }));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// One rule allowance across calls, and a nested run on one meter
 
 const ACT_RULE = ruleOf([[TEST0, "ignore"], [RX.bin("and", RX.param("act"), TEST1), "suppress"]], "dispute");
 const FIX_PARAMS = [D_PARAM, ROLES_PARAM, decl.param("act", "value", "00")];
@@ -206,7 +189,6 @@ describe("a nested run from a correction callback on the same meter", () => {
     const outer = restore({ sequence: { useOctets: 2_776 }, rule: { steps: 50 } }, [], m, lab);
     fits(outer);
     assert.ok(nested !== null && (nested as RunProgramResult).ok);
-    // The meter holds both runs: 27 + 14 entries, one correction decision each, rule steps 50 + 0.
     assert.deepEqual([m.demands.sequence.entries, m.correctionDecisions, m.demands.correct.rules.expressions.executed], [27 + 14, 2, 50]);
     assert.ok(outer.ok);
     assert.deepEqual(runResults(outer.run).map((x) => x.label), ["verdicts", "support"]);

@@ -1,8 +1,3 @@
-// Slice 4.2 (docs/alg2/4-2-result-bytes.md), evidence 5: ownership, handles, meters and the
-// private ceilings in both directions. Every item is assembled by the hand encoder of
-// ./result-fixture.ts; each node, level, field, step, octet and fraction count below is worked out
-// by hand in the comments before any witness call.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit, FRACTION_BUDGET, Work } from "../src/restricted.ts";
@@ -46,9 +41,6 @@ const BEFORE = candidatesItem([["v", V_T, V_ROWS]], [["s", W_T, W_ROWS]]);
 const SYNTH = exposer([["v", V_T], ["s", W_T]]);
 const before = () => observed(observe(SYNTH, [["p0", value(standalone(V_T, V_ROWS))], ["p1", value(standalone(W_T, W_ROWS))]], ["v"], ["s"]));
 
-// ---------------------------------------------------------------------------------------------
-// Ownership and handles
-
 describe("host arguments, ownership and handles", () => {
   test("an offset Buffer, a shadowed view, shared storage and a digest sharing the input's buffer: the result owns its snapshot", () => {
     const item = unhex(BEFORE);
@@ -59,7 +51,6 @@ describe("host arguments, ownership and handles", () => {
     const r1 = decoded(slab.subarray(50, 50 + item.length));
     slab.fill(0);
     assert.equal(itemOf(r1), clean(BEFORE));
-    // Shadowed length, offset and buffer: the intrinsic extent decides.
     const shadow = unhex(BEFORE);
     Object.defineProperty(shadow, "length", { value: 3 });
     Object.defineProperty(shadow, "byteOffset", { value: 7 });
@@ -214,7 +205,6 @@ describe("host arguments, ownership and handles", () => {
     const refusalItemHex = refusalItem("incomplete", [["instructions", 0], ["instructions", 2]]);
     decoded(refusalItemHex, undefined, m);
     assert.deepEqual([m.decodings, m.siteSteps, m.inputOctets], [2, 2, 137 + 80]);
-    // Typed work is on the ValueWork: the payload nodes of both received records, then of the written ones.
     assert.ok(m.value.valueNodes > 0 && m.value.typeNodes > 0);
   });
   test("sorting labels: at most f·⌈log₂(f+1)⌉ comparisons plus one per neighbouring pair and the merge", () => {
@@ -232,9 +222,6 @@ describe("host arguments, ownership and handles", () => {
     assert.ok(d.labelComparisons >= 62 && d.labelComparisons <= 62 + 63, `${d.labelComparisons}`);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Ceilings
 
 /** Set(Tuple(List(Bool))) with one row holding a list of n Bools. Type nodes 4, payload nodes 3 + n. */
 const LIST_T = ar("0d", ar("0f", ar(ar("0c", "00"))));
@@ -294,7 +281,6 @@ describe("ceilings when decoding", () => {
     const both = candidatesItem(fit, [["c", LIST_T, listRows(32_760)], ["d", LIST_T, listRows(32_760)]]);
     assert.ok(decodeResult(unhex(both)).ok, "each pair gets 65,536");
     assert.throws(() => decodeResult(unhex(candidatesItem(fit, [["c", LIST_T, listRows(32_760)], ["d", LIST_T, listRows(32_761)]]))), ExecutionLimit);
-    // The same field once in each record: one allowance per pair, nothing shared.
     assert.ok(decodeResult(unhex(candidatesItem([["a", LIST_T, listRows(32_760)]], [["c", LIST_T, listRows(32_760)]]))).ok);
   });
   test("fractions: one budget across both records and with any earlier use of the Work", () => {
@@ -309,7 +295,6 @@ describe("ceilings when decoding", () => {
     assert.ok(decodeResult(unhex(fits), undefined, m).ok);
     assert.equal(m.value.work.fractions, FRACTION_BUDGET);
     assert.throws(() => decodeResult(unhex(over)), ExecutionLimit, "513 × 1,024 in the second record crosses");
-    // A reused Work keeps its landed behaviour: the budget is already spent.
     assert.throws(() => decodeResult(unhex(answerItem([["a", N_T, row(3n)]])), undefined, m), ExecutionLimit);
     assert.ok(decodeResult(unhex(answerItem([["a", N_T, row(3n)]])), undefined, new ResultWork()).ok);
   });

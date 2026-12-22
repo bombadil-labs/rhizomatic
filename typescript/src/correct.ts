@@ -1,122 +1,4 @@
-// Which occurrences led to one correction decision? One authorized correct with no tests and a
-// constant fallback (spec/alg2/08-discovery.md §§1 and 3–7, with 04, 05 and 06), under the local
-// policy of docs/alg2/3-29-constant.md.
-//
-// correct takes a checked D Set({ref Ref}), a checked role relation Set({role Text}), the fallback,
-// one common clock, one ordered flattened slot S of 3.24 strict columns and an optional DemandsWork.
-// The caller has checked the instruction and every binding, H and P included, and authorized the
-// recursive disclosure of keys. Only S supplies requests: a constant rule needs no header, proof or
-// pointers request. No rule callback exists. The fallback is exactly the primitive Text ignore,
-// dispute or suppress; anything else, allow included, throws TypeError before the slot is read.
-// Then the preflight of discover: handles, meter, exact schemas, clock, column count, the seed
-// reservation and every column once, even for an empty operand.
-//
-// The traversal is discover's whole queue. D is queued in typed order. At each reached Ref t, in
-// role order then slot order, the reader strictly asks incoming at {role, target = Ref(t)}, context
-// omitted, with the three 3.24 passes per visit. The rows of each individually valid response, in
-// demand order then local row order, witness ordered pairs (n, t) for the citing Ref n. Each pair
-// is decided once, across all roles, positions and components, by the fallback, at every depth.
-// Ignore records the pair and follows nothing. Dispute and suppress offer n to the queue at the
-// first encounter of the pair; n is queued unless already queued or visited. A pair to a reached
-// Ref is kept. No failed answer, unused candidate or other pointer of a body is expanded.
-//
-// One 3.20 comparison runs across all visits. A known identity conflict refuses at the end of its
-// visit. Otherwise exploration finishes; any failed demand or inventory disagreement gives
-// incomplete; then 3.21 runs once across all demands, skipped for none. Only then the standing step
-// of 3.28 runs once over D with one local group per reached target, empty at leaves, and makes no
-// store call. It can refuse cycle. A refusal returns only its reason: identity-conflict, then
-// incomplete, then cycle. A local limit throws ExecutionLimit with no result.
-//
-// A passed run retains D, the roles, the fallback, the names in slot order, the visits by Ref in
-// encounter order, the checked strict Demands, each response size, the completed misses and the
-// Standing with its three relations and links. Demand (i × r + j) × c + k belongs to visit i, role
-// j and component k, and leads back by direct access. Each decisions row, ignored and ineffective
-// ones included, leads to its matching occurrences in increasing authored position, each with all
-// its (demand, local row) links in demand order. Each received row leads back to its decisions row
-// and to its occurrence within that group. Follow a link with demandAt and rowEvidence to q, the
-// receipt evidence, the containing body and the authored position. Every lookup is by index.
-//
-// correctByRule (docs/alg2/3-31-follow.md) takes a bound 3.30 rule in place of the fallback and
-// checks that handle before the slot. Same queue, demands, reservations, passes and refusals. At
-// each target t, after the identity check of the visit, the rows of the individually valid
-// responses form one group per source n in first encounter order: one borrowed Pointer per
-// distinct authored position, every (demand, local row) kept. If any test of the rule has a
-// matching form, one failed request at t blocks the visit: no grouping, sort, judgment or edge,
-// and the run later refuses. A rule without one judges every witnessed pair despite a failed
-// sibling. Every group is sorted once, then each pair is judged once in encounter order by the
-// 3.30 evaluator, the same rule at every depth; dispute and suppress offer n to the queue. Standing
-// uses each selected disposition. The run also keeps the rule and, by decisions row, the exact
-// judgment: its group index x is occurrence x of that row. A constant call keeps null for both.
-// One allowance of 1,048,576 steps, comparison components and arithmetic units covers every
-// judgment of one call. Nested calls get fresh allowances. Group validation counts on ValueWork
-// outside the expression allowance. Both paths use temporary position maps, open link lists and
-// sort arrays. Each judgment keeps a checked pair and one Pointer wrapper per distinct position.
-// The wrappers share payloads with the checked responses.
-//
-// Work: the traversal and its checks are discover's, counted on a separate DiscoverWork; pairs,
-// occurrences, links, the join to the decisions rows and retained positions on the CorrectWork;
-// standing on its own StandingWork over the shared ValueWork. Apart from those checks and standing,
-// work and storage are linear in the inputs, reached Refs, demands and received rows with expected
-// constant-time keyed lookups, plus one counted merge sort of the p distinct positions of each
-// pair. Temporary copies outside the counters: one 32-octet source per pair, the fixed-width keys
-// of the per-visit pair index and of the join, the groups supplied to standing and the two Refs
-// that standingDecision copies for each decisions row during the join.
-//
-// correctEndpoints (docs/alg2/3-34-acquire-endpoints.md) takes D, the roles, any bound rule, the
-// clock, an array of 3.24 columns and three slots S, H and P of column positions, and asks for the
-// selected endpoint fields of every witnessed pair during exploration. The incoming queue,
-// numbering, grouping and refusals are 3.31's, except that the rows of a visit blocked by matching
-// are still grouped. For each witnessed pair in encounter order, each selected field in name order
-// finds or reserves the one strict read of its exact (index, Ref): body in H, proof in P. Reads are
-// numbered on first use; read i owns its slot width of endpoint demands, numbered separately from
-// the incoming ones and concatenated read by read. Each visit asks one further batch of only its
-// new reads, built and charged before its first callback, after its incoming batch. A read is
-// complete when every component response passed individually; its one-key union (buildUnion) and
-// projection (projectEndpoints) are formed once. A failed read stays failed for every later use,
-// never retried. A pair is judged on its exact resolved pair unless one of its reads failed or,
-// under a rule with matching, an incoming request at its target failed. Neither an inventory
-// disagreement nor a provable omission blocks a pair; one comparison across S, H, P and all visits
-// refuses them at the end, then one implied-row check runs over every incoming, endpoint and source demand
-// together, then standing. A passed run also keeps, by read, its index, Ref, demand range, union
-// and projection; by endpoint demand its read, size and the union row of each received row; the
-// completed endpoint misses; by decisions row the read of each selected field; and by read every
-// use as (decisions row, field) in encounter then field order.
-//
-// Work of correctEndpoints, beyond 3.31's: the endpoint batches on CorrectWork.endpoints, the
-// unions on CorrectWork.unions, projections and resolved pairs on CorrectWork.fields, and reads,
-// uses, reuse, failed reads and blocked pairs on CorrectWork. Outside the counters: one fixed-width
-// 33-character key per use for the read index; one Int32Array of four entries per witnessed pair;
-// per new read a temporary slice of its positions and an array of its response Values; one
-// boundary array of two entries per projection; the temporary list of all positions handed to the
-// implied-row check; per pair a four-entry field array, two 32-octet Ref copies and field type checks;
-// and, while sealing, linear passes over reads, endpoint demands, received rows and uses. Retained
-// beyond 3.31: per read its index, Ref, union and projection, R + 1 demand bounds, per endpoint
-// demand its read, size and row bound, the misses, one union row per received endpoint row, four
-// entries per pair, R + 1 use bounds and two entries per use, and the column names and slots.
-//
-// correctEndpoints also takes rules with pointer or correlate sites (docs/alg2/3-36-acquire-pointers.md,
-// 3-38-correlate.md). Even for a hidden site, every witnessed pair (n, t) finds or reserves the strict
-// pointers(n) read in S of its exact source n, one use per pair whatever its sites, roles or
-// prospects, after its endpoint fields. Source reads are numbered on first use; read i owns |S|
-// source demands, numbered separately from zero, concatenated read by read. The new source demands
-// of a visit follow its new endpoint demands in the same further batch. A complete source read is
-// merged once as a one-key union (sourceUnion) and prepared once (prepareSourceRead), the empty Set
-// included; a failed one blocks every pair using it and is never retried. Its judgment takes the
-// prepared input exactly as kept here. A passed run also keeps, by source read, its Ref, prepared
-// input, union and demand range; by source demand its read, size and the union row of each received
-// row; the completed source misses; by decisions row its source read or null; and by source read
-// every use as a decisions row in pair encounter order. Earlier calls and rules with neither
-// pointer nor correlate have no source reads or uses.
-//
-// Work of source reads, beyond 3.34's: the source batches on CorrectWork.sources, the unions on
-// CorrectWork.sourceUnions, preparations on CorrectWork.preparations, and source demands, reads,
-// uses, reuse and failed reads on CorrectWork. Outside the counters: one 32-character key per use
-// for the source index; per new read a temporary slice of its positions, an array of its response
-// Values and a 32-octet Ref copy for its prepared input; and, while sealing, linear passes over
-// source reads, source demands, received rows and uses. Retained beyond 3.34: per source read its
-// Ref, union and prepared input, R' + 1 demand bounds, per source demand its read, size and row
-// bound, the source misses, one union row per received source row, one entry per pair with a source read, R' + 1 use
-// bounds and one entry per use.
+// Authorized correction traversal and decision links: spec/alg2/08-discovery.md §§1 and 3–7.
 
 import { type Demands, DemandsWork } from "./demands.ts";
 import type { Contribution } from "./discover.ts";
@@ -190,7 +72,6 @@ export function isCorrection(x: unknown): x is Correction {
   }
 }
 
-/** Corrects D under a constant fallback (see the module comment). */
 export function correct(
   candidates: Value,
   roles: Value,
@@ -202,19 +83,6 @@ export function correct(
   return finishCorrection(compareCorrection(candidates, roles, fallback, at, slot, meter), meter);
 }
 
-/**
- * Corrects D under a bound 3.30 rule (docs/alg2/3-31-follow.md): the same arguments as correct with
- * the rule in place of the fallback. The handle is checked before the slot is read, even with empty
- * D or roles. The same queue, demands, checks and passes as correct. At each target the rows of the
- * individually valid responses form one group per source in first encounter order, one Pointer per
- * distinct authored position in numeric order. If any test has a matching form, a single failed
- * request at the target blocks the visit: no judgment and no new edge there, and the run refuses
- * later. Otherwise each pair is judged once, in encounter order, with the same rule at every depth;
- * dispute and suppress offer the source to the queue. Standing uses each selected disposition. One
- * allowance of steps, comparison components and arithmetic units covers every judgment of the call.
- * A passed run also keeps the rule and, by decisions row, the exact judgment, whose group index is
- * the occurrence index of correctionOccurrences and correctionRow.
- */
 export function correctByRule(
   candidates: Value,
   roles: Value,
@@ -226,18 +94,6 @@ export function correctByRule(
   return finishCorrection(compareFollow(candidates, roles, rule, at, slot, meter), meter);
 }
 
-/**
- * Corrects D under a bound rule with explicit S, H and P (docs/alg2/3-34-acquire-endpoints.md): the
- * candidates, roles, rule, the common clock, an array of 3.24 columns, the three slots as arrays of
- * distinct zero-based column positions, and an optional DemandsWork. The rule handle is checked
- * first, then the inputs as in correctByRule, then the column count, the slots S, H and P in order,
- * the seed reservation and every column in array order, its answer function only when referenced,
- * then distinct names. Every check finishes before any callback. Each witnessed pair asks for the
- * selected fields of its rule through one strict read per distinct (index, Ref), shared across uses
- * and visits, never retried. A pair is judged unless one of its reads failed or, under a rule with
- * matching, an incoming request at its target failed. Inspect the endpoint reads, demands, unions,
- * fields and uses with the correctionRead family below.
- */
 export function correctEndpoints(
   candidates: Value,
   roles: Value,
@@ -311,10 +167,6 @@ export function correctionMisses(run: Correction): number[] {
   return Array.from(openCorrection(run).misses);
 }
 
-/**
- * The matching occurrences of a decisions row in increasing authored position, each with all its
- * (demand, local row) links in demand order. Copying is proportional to the group.
- */
 export function correctionOccurrences(run: Correction, decision: number): CorrectionOccurrence[] {
   const s = openCorrection(run);
   const e = s.rowPair[position(decision, s.rowPair.length, "a decisions row")]!;
@@ -337,20 +189,11 @@ export function correctionRow(run: Correction, demand: number, row: number): Cor
   return Object.freeze({ decision: s.pairRow[e]!, occurrence: o - s.occStart[e]!, position: s.occPos[o]! });
 }
 
-/**
- * The retained 3.30 judgment of a decisions row under a bound rule, with its pair, group, test
- * Bools, winner and witnesses: inspect it with ./value.ts. Group index x is occurrence x of the
- * same row. Null at every valid row of a constant call. A bad position throws RangeError.
- */
 export function correctionJudgment(run: Correction, decision: number): RuleJudgment | null {
   const s = openCorrection(run);
   const e = s.rowPair[position(decision, s.rowPair.length, "a decisions row")]!;
   return s.judgments === null ? null : s.judgments[e]!;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Endpoint reads of correctEndpoints (docs/alg2/3-34-acquire-endpoints.md). Every lookup is by
-// index into the retained arrays: no graph search, evaluation, sort or verification.
 
 const FIELD_NAMES = Object.freeze(["sourceHeader", "sourceSigners", "targetHeader", "targetSigners"] as const);
 export type EndpointFieldName = (typeof FIELD_NAMES)[number];
@@ -513,10 +356,6 @@ export function correctionReadUses(run: Correction, read: number): CorrectionRea
   return out;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Source reads of correctEndpoints (docs/alg2/3-36-acquire-pointers.md). Every lookup is by index
-// into the retained arrays: no graph search, callback, judgment, decoding or verification.
-
 /** The source inputs of a correctEndpoints run. */
 export interface CorrectionSourceFields {
   /** The source demands, numbered separately from the incoming and endpoint ones: follow one with demandAt. */
@@ -616,10 +455,6 @@ export function correctionSourceUses(run: Correction, read: number): number[] {
   return Array.from(x.useDecision.subarray(x.useStart[i]!, x.useStart[i + 1]!));
 }
 
-/**
- * The source read of a decisions row, or null if no site needs source rows.
- * Its judgment retains that read's prepared input.
- */
 export function correctionSource(run: Correction, decision: number): number | null {
   const s = openCorrection(run);
   const p = s.rowPair[position(decision, s.rowPair.length, "a decisions row")]!;

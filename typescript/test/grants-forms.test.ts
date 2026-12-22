@@ -1,10 +1,3 @@
-// Slice 3.48 (docs/alg2/3-48-program-grants.md), evidence 4: the static rules of an exists form in a
-// program rule. Every row of vectors/alg2/replay.md §20 "Which rules fail before any read?" is built
-// from Permit by the hand encoder, re-encoded with its own pin and checked both standalone and as a
-// resolved closure, with the stated site, and each stated valid control. Then shapes, operand scope,
-// binder scope and shadowing, nested forms, the stop order with a deferred form (correlate is checked since 3.49) and
-// idle instructions, and names that resemble internal labels.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { checkProgram, programInstruction } from "../src/program.ts";
@@ -24,9 +17,6 @@ import { both } from "./helpers/programs.ts";
 const at = (k: number) => `invalid-program [["instructions",${k}]]`;
 const stops = (h: string) => assert.throws(() => checkProgram(unhex(h)), Unimplemented);
 const rowField = (n: string) => X.field(X.row, n);
-
-// ---------------------------------------------------------------------------------------------
-// §20's table
 
 /** The child echo: one relation parameter p of type G and two outputs left and right, both p. */
 const ECHO = program({
@@ -79,9 +69,6 @@ describe("§20: which rules fail before any read?", () => {
     assert.equal(both(withEcho(["left"]), [ECHO]), at(2));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Shapes, scope, nesting and order
 
 const withRule = (test0: string, o: { before?: string[]; after?: string[] } = {}) => permit({ test0, ...o });
 
@@ -188,19 +175,8 @@ describe("shapes, operands and nesting", () => {
 });
 
 describe("stop order: syntax first, then typing; a Bytes selection checks (3.58); idle instructions are checked", () => {
-  // Superseded by slice 3.49 (docs/alg2/3-49-program-correlate.md): correlate is checked in a program
-  // rule. The former correlate stops are ordinary results: CORRELATE's E sees {p, pair} and F a
-  // grant, both Bool here, so the form checks.
   const CORRELATE = ar(tx("correlate"), opd("grants"), TRUE_LITERAL, TRUE_LITERAL, TRUE_LITERAL);
-  // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Texts is a
-  // checked Bool test now.
   const PREFIXED = X.bin("prefix", X.literal("02", tx("a")), X.literal("02", tx("b")));
-  // Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Texts is a
-  // type fault. Superseded by slice 3.58 (docs/alg2/3-58-bytes.md, item 4): the Bytes selection
-  // that kept the last expression stop checks now. MEDIA is its Text, a type fault as a test, and
-  // SELECTED a valid Bool test built from it. No expression form stops in a rule any more, so the
-  // precedence controls compare faults in order, and an idle pending instruction (union) keeps the
-  // stop against a fault.
   const OCCURRED = X.bin("occurrence", X.literal("02", tx("a")), X.literal("02", tx("b")));
   const MEDIA = X.field(X.literal("03", ar(tx("text/plain"), bs(""))), "media");
   const SELECTED = X.bin("eq", MEDIA, X.literal("02", tx("text/plain")));
@@ -227,11 +203,6 @@ describe("stop order: syntax first, then typing; a Bytes selection checks (3.58)
     const idleCorrelateFault = decl.ins("spare", correctOf(permitRule({ test0: ar(tx("correlate"), opd("missing"), TRUE_LITERAL, TRUE_LITERAL, TRUE_LITERAL) })));
     const idleSelected = decl.ins("spare", correctOf(permitRule({ test0: SELECTED })));
     const idleMedia = decl.ins("spare", correctOf(permitRule({ test0: MEDIA })));
-    // A pending instruction stopped locally (docs/alg2/3-58-bytes.md, item 4). Slice 3.59 checks
-    // union, so the pending walk stopped; slice 3.61 (docs/alg2/3-61-reach.md) checks walk, so the
-    // pending probe stopped; slice 3.64 (docs/alg2/3-64-ready.md) checks probe, so this malformed idle
-    // probe is a fault at its own position and no instruction form stops any more. An idle union is
-    // checked like any other instruction.
     const idleStop = decl.ins("pending", ar(tx("probe"), opd("grants"), opd("grants")));
     assert.equal(both(permit({ after: [decl.ins("pending", ar(tx("union"), opd("grants"), opd("grants")))] })), "ok");
     assert.equal(both(permit({ after: [decl.ins("pending", ar(tx("union"), opd("grants"), opd("missing")))] })), at(2));

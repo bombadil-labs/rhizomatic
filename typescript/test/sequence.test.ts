@@ -1,15 +1,3 @@
-// Slice 3.25 (docs/alg2/3-25-reuse.md): when can a reader reuse an answer? A fixed sequence of
-// already authorized operations, acquired and compared up to assembly (coverage §12, spec/alg2/04
-// §§3–5, 06 §3, 14 §2).
-//
-// Every request, body, typed response, receipt, observation, proof and report relation below is
-// assembled by the hand encoder and signer of ./hand.ts, or transcribed from the withdrawal file
-// by hand. Each published length and hash of coverage §12 is checked against hand bytes before the
-// witness sees anything. The entry numbers, call counts, delivered octets and union results are
-// derived from the §12 table and the earlier sections by hand, in the comments beside each check.
-// Each callback is keyed: it accepts exactly the listed inputs, throws on anything else, records
-// its route and exact argument, and checks that it is called as a plain function with one argument.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { acquire, type Column } from "../src/acquire.ts";
@@ -40,9 +28,6 @@ import { HEAD, NEG_EMPTY, RT } from "./helpers/standing.ts";
 import { keys, neg, negK, ONLY_N, OPT_TEXT, recT, refK, ROW_N, SIX, summary, TARGET, TEXT } from "./helpers/strict.ts";
 import { bytesOf } from "./helpers/values.ts";
 import { FILE } from "./helpers/withdrawal.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Hand encodings (05 §§1–3)
 
 const REPORT_T = (keyT: string) => ar("0d", rec(["component", "02"], ["disposition", "02"], ["key", keyT], ["qualification", "02"]));
 const QUAL = ["other-profiles-observed", "none-observed", "unknown"] as const;
@@ -101,9 +86,6 @@ describe("coverage §12 lengths and hashes, by hand", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Keyed routes
-
 /** Question i at Withdraw: stipulated pin, the file's bodies and proofs, the §6 answer. */
 function offerFile(s: Store, i: number, o: { withholdObservationProof?: boolean; response?: string | null } = {}) {
   const q = qSix(i);
@@ -148,9 +130,6 @@ function readOf(s: Sequence, t: number, meter = new DemandsWork()): StrictRead {
   assert.ok(r.ok, "assembled strict read");
   return r.read;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 1: ask about the withdrawal again
 
 /** Columns 0 = M and 1 = A at Withdraw, over fresh stores and one log. */
 function withdraw(vary: (s: { M: Store; A: Store }) => void = () => {}) {
@@ -350,9 +329,6 @@ describe("coverage §12 ask about the withdrawal again", () => {
     assert.deepEqual([hex(rowEvidence(d.response, 0).ref), rowEvidence(d.response, 0).position], [m, 0]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 2: an omission revealed later; which conflict wins
 
 // D (receipts §1, §2, §7): body at a, source 53, revision 01, boundary 50, history.
 const QD = lab("body", REF_KEY_T, refKey(a));
@@ -607,9 +583,6 @@ describe("inventory qualifications across steps", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 3: one binding, two names, distinct indexes and key types; batch all; empty steps; long keys
-
 describe("reuse under one binding, distinct names, indexes and key types", () => {
   /** Mirror's E commitment with K's report and J silent under an independently pinned empty list. */
   const silent = () => {
@@ -757,9 +730,6 @@ describe("reuse under one binding, distinct names, indexes and key types", () =>
     assert.equal(meter.sequence.useOctets, 12 * q);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 4: preflight, ownership, nested calls and errors
 
 describe("checks before any call out, ownership and errors", () => {
   const quiet = (name: string, extra: Partial<Column> = {}): Column => ({
@@ -945,9 +915,6 @@ describe("checks before any call out, ownership and errors", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 5: limits
-
 describe("local limits: steps, slot entries, uses, the wide key and the shared 3.20 totals", () => {
   const quiet = (name: string): Column => ({
     name, ...D_COORDS,
@@ -1060,9 +1027,6 @@ describe("local limits: steps, slot entries, uses, the wide key and the shared 3
     assert.equal(acquireSequence.length, 3);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 6: small named guards, one per fault. Each runs alone in well under a second.
 
 describe("small named faults", () => {
   /** Mirror's E commitment with J silent beside K, one binding. */

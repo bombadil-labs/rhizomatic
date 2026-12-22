@@ -1,9 +1,3 @@
-// Slice 3.63 (docs/alg2/3-63-inside.md): the Positions stream of §50 rebuilt from real links, on
-// execution (runDiscovery, the shared run and the Basis links) and after transport (the calculation
-// of the received Basis). Nothing here builds an expected value: compare with insideModel. Each hop
-// is checked as it is read, not only the concatenation: every demand's index, target and key against
-// its canonical table position, and every exposing row against the target it names.
-
 import assert from "node:assert/strict";
 import { basisRequest } from "../src/basis.ts";
 import {

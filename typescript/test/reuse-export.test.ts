@@ -1,8 +1,3 @@
-// Slice 4.25 (docs/alg2/4-25-reuse-evidence.md), evidence 1: the six exact Replay exports of files
-// §7 generated from genuine successes after the routes closed, by a child process that cannot read
-// any of the six committed files (./reuse-guard.ts). Every expectation is written in
-// ./reuse-fixture.ts from the vectors and the hand models before any export runs.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";

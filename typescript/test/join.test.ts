@@ -1,12 +1,3 @@
-// Slice 3.7 (docs/alg2/3-7-join.md): join two supplied relations, keep every pair with both of
-// its input positions, and bound the size of the result before any pair is formed.
-//
-// Expected pairs, positions, keys, groups, projections, sizes and digests come from
-// vectors/alg2/relations.md §§3, 4 and 13 and the brief. Row orders follow the value order of
-// spec/alg2/01-values.md §1 and are derived by hand next to each assertion. Every size is
-// derived from the node counting rules of docs/alg2/3-1-typed-keys.md and the formula of the
-// brief, not read back from the witness.
-
 import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
@@ -36,10 +27,6 @@ import {
 } from "./helpers/types.ts";
 import { expectDigest, json, make, same, TRUE } from "./helpers/values.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Helpers
-
-/** The result type of a join of rows R and S, as the brief names it. */
 const pairOf = (r: Ty, s: Ty): Ty => set(record(["left", r], ["right", s]));
 
 const R = (octet: number): Target => ({ kind: "ref", address: new Uint8Array(32).fill(octet) });
@@ -64,9 +51,6 @@ function links(r: OperationRun): JoinLinks {
 function groupsOf(r: OperationRun): number[][] {
   return links(r).groups.map((g) => (g === null ? [] : r.group(g)));
 }
-
-// ---------------------------------------------------------------------------------------------
-// relations.md §§12–13: the seven tools and four mappings
 
 const mappingKey = record(["context", option(text)], ["filing", text], ["role", text]);
 // id precedes mapping.
@@ -356,9 +340,6 @@ describe("relations.md §13: which pairs produced the same answer", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// relations.md §13, "Two tools on supplied rows"
-
 describe("relations.md §13: two tools on supplied rows", () => {
   // Fields in name order: result, source, ticket.
   const twoRow = record(["result", tuple(text, text)], ["source", text], ["ticket", record(["area", option(text)], ["kind", text])]);
@@ -416,9 +397,6 @@ describe("relations.md §13: two tools on supplied rows", () => {
     });
   }
 });
-
-// ---------------------------------------------------------------------------------------------
-// relations.md §§3 and 4
 
 describe("relations.md §§3 and 4: pairs, projections and constant keys", () => {
   test("§3: join on (filing, context, role) gives (e,m), (s,n), (t,p); b keeps an empty group", () => {
@@ -492,9 +470,6 @@ describe("relations.md §§3 and 4: pairs, projections and constant keys", () =>
     assert.equal(j.resultNodes, 114);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Static refusals, bindings and key shapes
 
 describe("static refusals, bindings and key shapes", () => {
   const numRow = record(["v", num]);
@@ -587,9 +562,6 @@ describe("static refusals, bindings and key shapes", () => {
     assert.deepEqual(groupsOf(j), [[], [1], []]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// The size bound: docs/alg2/3-7-join.md, "Bound the output before forming any pair"
 
 const flagRow = record(["flags", list(bool)]);
 const flagList = (n: number) => Array.from({ length: n }, () => B(true));
@@ -713,9 +685,6 @@ describe("the size bound", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evaluation order and the shared run allowances
-
 describe("evaluation order and shared allowances", () => {
   const AB: ParameterDeclaration[] = [["A", "relation", set(idRow)], ["B", "relation", set(idRow)]];
   // y/1 against 1/y for y = 2^8192: 1,025 × 1,025 width units exceed the Number guard.
@@ -763,7 +732,6 @@ describe("evaluation order and shared allowances", () => {
       assert.equal(stop.pairs, 0);
       assert.equal(stop.executed, MAX_OPERATION_STEPS, `${left} + ${right} stops with the allowance spent`);
     }
-    // A shared meter keeps counting; each run has fresh allowances.
     assert.equal(opRan(op, args, m).resultSize, 512);
     assert.equal(m.executed, 2 * MAX_OPERATION_STEPS);
   });
@@ -779,7 +747,6 @@ describe("evaluation order and shared allowances", () => {
     assert.equal(m.executed, 16);
     assert.equal(m.values.components, MAX_OPERATION_COMPONENTS);
     assert.equal(m.values.comparisons, 33);
-    // Equalities in both keys draw on the same allowance: 512 per key of 1,024 components.
     const eqDecls: ParameterDeclaration[] = [...AB, ["p", "value", list(bool)], ["q", "value", list(bool)]];
     const eqKey = doubled(bin("eq", param("p"), param("q")), 9);
     const eqOp = checkedOp(joinOf("A", "B", eqKey, eqKey), eqDecls);

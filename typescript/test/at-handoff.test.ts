@@ -1,25 +1,3 @@
-// Slice 4.26 (docs/alg2/4-26-at-handoff.md): can a repost restore the evidence behind the alert?
-// The exchange runs in a fresh child (./at-handoff-generate.ts) with ./export-guard.ts preloaded, so
-// withdrawal.cbor is unreadable from module load on. Every expectation was derived from the vectors
-// before any witness run (./at-handoff-fixture.ts, D1–D10). Only after the child's output has been
-// checked against those expectations is the recovered file compared with the committed one.
-//
-// The opening questions.
-// Why can't the reader verify One at 54 arrivals although it counts 54 records and the expected
-//   41,674 member octets? Two of the 54 arrivals are copies of 24 (X at 29, Y at 53), and 21, J's
-//   observation of archive A's empty answer at n, has not arrived. The member octets agree only
-//   because 21 and 24 have the same length (302). The reader's own key list names 21, so the
-//   selection is incomplete; the available 53 give handoff §6's 41,542-octet subset, which cannot
-//   verify One. A separately granted fresh run refuses incomplete at instructions[24].
-// Which delivery supplied the missing body, and who signed it? Arrival 54, Y's binary record of 21,
-//   at Y's stipulated location. The record carries only the member. Its signer is J, through
-//   evaluation proof 14 inside One's own evaluation (member 51, delivered by X at arrival 2); its
-//   receipt 44 (X, arrival 9) is K's under proof 40. Y signed nothing: the carrier proves neither
-//   publication by X nor authorship by Y, and Y adds no proof.
-// Can the reader change the rule without asking either account again? Yes. From the recovered
-//   bytes, T's own pins and a separate grant for Two, the fork runs offline: One → Two gives only
-//   removedVerdicts, first different result at instruction 28. Without the grant Two never runs.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -183,8 +161,6 @@ describe("evidence 2: the four prefixes from the actual deliveries", () => {
       } else {
         assert.deepEqual([r.ok, r.complete, r.file?.exact, r.file?.digest, r.subset === null], [true, true, true, EXPECTED.digest, true]);
         assert.equal(unhexOf(r.file!.hex).length, EXPECTED.octets);
-        // Ordering is counted apart (orderings); encodeFile's own meter copies each member once and the
-        // written file once, and hashes the file once.
         assert.deepEqual([r.work.file!.copied, r.work.file!.hashed], [EXPECTED.memberOctets + EXPECTED.octets, EXPECTED.octets]);
       }
     });

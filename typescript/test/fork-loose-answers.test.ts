@@ -1,12 +1,3 @@
-// Slice 4.27 (docs/alg2/4-27-loose.md), evidence 2: Loose offline from verified Connect with neither,
-// either and both additional inputs, their arrival, assignment, permission, pins and members varied
-// one at a time. The whole callback log of each run is written by hand first
-// (./fork-loose-fixture.ts expectedLog).
-//
-// Callbacks (brief, evidence 2): 23 pins and 23 answers in every run reaching 37, since exploration
-// finishes at e and s. The 21 reused questions take 42 lookups. An additional question takes two
-// when its observation is established and one otherwise: 90 with neither, 91 with one, 92 with both.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest, basisRequests } from "../src/basis.ts";
@@ -34,7 +25,6 @@ const S = ["from-S", extraFile("S")] as const;
 const FULL: Supply = { handle: "", without: null };
 const full = (tool: Tool): Supply => ({ ...FULL, handle: `from-${tool}` });
 
-/** One attempt and its work. */
 function attempt(extras: Parameters<typeof deliver>[1], x: Changes = {}, order: (d: Delivery[]) => Delivery[] = (d) => d) {
   const work = new ForkWork();
   return { fork: forkOffline(order(deliver(CONNECT_FILE, extras)), choices(x), work), work };

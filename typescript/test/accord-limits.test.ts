@@ -1,24 +1,3 @@
-// Slice 3.49 (docs/alg2/3-49-program-correlate.md), evidence 5: work on the full Accord of Replay §22 on
-// both the run path and the calculation of its Basis, with private lowerings; a shared rule allowance
-// crossed in a later child, a comparison crossed while indexing and a predicate crossed after a hit;
-// growth on modest shared groups, all hits and all misses; handles, copies, direct imports, meter reuse
-// and the module load order.
-//
-// Hand figures (the brief's work table, derived again here). One correction: one step. S, H and P are
-// all u = (L,R): six slot positions. Uses: 20 incoming (two roles at five Refs in two stores) and 8
-// source (pointers(a..d) in two stores): 28. Embedded key octets: an incoming key pair {role, target
-// Ref} is 64 octets for quotes and 62 for uses, and a {ref Ref} key pair 45: 10 × (64 + 62) + 8 × 45 =
-// 1,620. Operand rows: D 1, roles 2, grants 7: 10.
-// Rule steps: one outer leaf per pair (5), four per E (field, field, row, extract) on ten source rows
-// (40), three per F (some, field, row) on seven grants (21), and per predicate run 8, 16, 22 or 27 by
-// the first failed comparison or a completed membership. Under uses, a → f: rows 0 and 1 give 8 + 3 ×
-// 27 each and row 3 (quotes) 8 + 3 × 22: 252; b → f: 22 + 3 × 8 = 46; c → a: 27 + 16 = 43; c → b: 16 +
-// 27 = 43; d → c: nothing. 384 in all, 450 with the rest. Under quotes: 74 + 74 + 89 = 237, 27 + 24 =
-// 51, 22 + 16 = 38, 16 + 22 = 38: 364, so 430. Predicate comparison components: one per equality
-// reached and one for the membership of K in a one- or two-key set: uses 6 × 1 + 2 × 2 + 4 × 3 + 8 × 4
-// = 54; quotes 6 + 4 + 8 × 3 + 4 × 4 = 50. The 3.38 index and lookups add 85 (the brief's private
-// figure for this witness; not rederived by hand here): 139 and 135.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
@@ -133,9 +112,6 @@ describe("full Accord: fit at the hand totals and cross by one", () => {
   });
 
   test("a predicate crosses after a hit: at 113 steps the fourth run at a → f crosses after the hit at grant 3; at 86 the third crosses before it", () => {
-    // a → f row 0: E (4), the index (21), j = 1 (b's grant, 8), j = 2 ((a,{J},f): reaches membership, 27, no K: no hit),
-    // j = 3 ((a,{J,K},f), 27, a hit) ends at 87; j = 4 would end at 114. At 86 run 3 crosses with no hit yet; at 113 run 4
-    // crosses after the first hit.
     const m = new ProgramWork();
     stops(() => run({ rule: { steps: 113 } }, m));
     assert.deepEqual([m.demands.correct.rules.predicateRuns, m.demands.correct.rules.hits], [4, 1]);
@@ -147,9 +123,6 @@ describe("full Accord: fit at the hand totals and cross by one", () => {
     assert.deepEqual([meter.rule.predicateRuns, meter.rule.hits], [4, 1]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// A shared allowance crossed in a later child, on both paths
 
 const JUDGE = program({
   params: PARAMS(), slots: [decl.slot("v")],
@@ -196,9 +169,6 @@ describe("a later child crosses the shared rule allowance", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Growth: modest shared groups, all hits and all misses
-
 /** A Key of 32 octets for synthetic grants: byte i at the end. */
 const keyN = (i: number) => "00".repeat(31) + i.toString(16).padStart(2, "0");
 /** n grants (a, {K, keyN(i)}, f): distinct rows, all with target f and ref a, all listing K. */
@@ -233,9 +203,6 @@ describe("growth on modest shared groups, all hits and all misses", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Handles, copies, meter reuse, imports and load order
-
 describe("handles, copies and boundaries", () => {
   test("a program correlate rule binds only through bindProgramRule; wrong relations refuse; forged handles throw", () => {
     const r = checkProgram(unhex(ACCORD));
@@ -261,7 +228,6 @@ describe("handles, copies and boundaries", () => {
     fits(second);
     const twice = m.demands.correct.rules.toJSON() as Record<string, unknown>;
     for (const k of ["visits", "keys", "lookups", "predicateRuns", "hits", "indexes"]) assert.equal(twice[k], 2 * (once[k] as number), k);
-    // A lowered allowance on a reused meter is per run: the second run fits 450 steps again.
     fits(run({ rule: { steps: 450 } }, m));
     const meter = new CalculationWork();
     const inputs = inputsOf(items().basis, ACCORD_GRAPH());

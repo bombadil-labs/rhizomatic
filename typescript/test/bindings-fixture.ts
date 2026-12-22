@@ -1,51 +1,3 @@
-// Hand fixtures for slice 4.31 (docs/alg2/4-31-bindings.md): the 192 Relay reports of
-// vectors/alg2/replay.md §59 and the 16 Window reports of §60, built by the hand encoders of
-// ./hand.ts, ./invocation-fixture.ts, ./basis-fixture.ts, ./replay-fixture.ts and ./result-fixture.ts
-// from the choices those sections state. No witness output reaches an expected value.
-//
-// Derivation, for the Rust export.
-//
-// Relay. Parameters z Bool, r Set({ok Bool}); slot s; import p at path [0] is Filter. Instruction 0
-// keeps r's true row; instruction 1 calls Filter on it, passing s. zulu and alpha export r, so both
-// rows; late and early export the call's keep, so the true row. Digit 1 selects, 2 designates:
-//   1200  outputs [0] = zulu, candidates [1] = alpha. Neither demands instruction 1.
-//   2121  outputs [1, 3] = alpha, early, candidates [0, 2] = zulu, late. early demands instruction 1.
-//         Records sort labels by Text: alpha, early and late, zulu.
-//   Invocation. Everything bound travels: z, both slot components with trust, the publication, the
-//         restriction [[1], 0, [[parent, C, 03, [[1, −1, false]]]]] whether or not the call runs.
-//         1200 at Replay with K is 184 octets. "answer" and "replay" have six letters, "candidates"
-//         four more, "basis" one fewer. K's entry 82 81 00 58 20 and 32 octets costs 37. 2121 lists
-//         two more ordinals. Per (digits, publication) the four levels sum to 4n + 3, twelve rows each:
-//         12 × (739 + 591 + 747 + 599) = 32,112. Revisions and context are absent, so the
-//         B and context axes repeat it six times: 192 / 6 = 32 distinct.
-//   Basis. r alone (instruction 0 or an export reaches it; nothing mentions z), slots without trust,
-//         K's publication when selected, and the restriction only at 2121. Level is absent. So
-//         2 at 1200 (194 or 157 octets) and 2 × 2 at 2121 (249 or 212): 48 × 812 = 38,976.
-//   Evaluation. The invocation's digest, revisions A 11, B, C = the parent's, the context, two empty
-//         lists: 91, 153 or 143 octets (the changed declaration is 22 octets under a one-octet
-//         head, the original 31 under a two-octet head). 64 × 387 = 24,768. C is always listed: the
-//         invocation's restriction binds the name. All 192 differ: the digest gives digits, level,
-//         publication and parent, the revision list gives B and the context distinguishes the remaining three.
-//   Replay. 98 octets around two digests: 192 distinct.
-//
-// Window. Root h reads catalog = (A, M) at q = {b, n}; ids are the row keys {b, n}; ask calls Parent
-// at 2, which calls Compare at 0 (out) and 1 (back). limited is back's again: the read v of check.
-//   The restrictions give maps = [M from 1], changes = [D from 1], and at [2,1] check = [D from 0 of
-//   maps]. Without the last, check = [M] unchanged. look at [2,1] is changes = [D] either way.
-//   A holds nothing. M holds b and n. D holds n alone. Table order is A b, A n, D b, D n, M b, M n:
-//   entries 0…5, or A b, A n, M b, M n without D when only original is selected.
-//   Uses are key by key, component by component:
-//     0       {b, n} × (A, M)   A b, M b, A n, M n   0,4,1,5   rows b from M, n from M
-//     2/0/0   {b, n} × (M)      M b, M n             4,5       rows b, n
-//     2/0/2   {b, n} × (D)      D b, D n             2,3       rows n; b a miss
-//     2/1/0   {b, n} × (D)      D b, D n             2,3       rows n; b a miss; ids become {n}
-//     2/1/2   {n} × (D) or (M)  D n or M n           3 or 5    row n
-//   First uses, hence deliveries: 0, 4, 1, 5, 2, 3. Original alone: 0, 2, 1, 3 over its own table.
-//   Everything else is common to the two restriction choices within a selection: same distinct
-//   questions, evidence and rows. The restriction costs 83 82 02 01 01 81 84 00 61 44 41 03 80, 13
-//   octets, in the Invocation at both selections, and in the Basis only when Parent runs.
-//   Level changes the Invocation's Text alone: 4 × 254 + 3, 4 × 241 + 3, 4 × 255 + 3, 4 × 242 + 3 = 3,980.
-
 import { runCalls, traceEntries, traceRoot } from "../src/calls.ts";
 import type { CallTrace } from "../src/calls.ts";
 import { basisBytes, type BasisItem } from "../src/basis.ts";
@@ -87,9 +39,6 @@ export function firstDifference(x: string, y: string): number {
   for (let i = 0; i < x.length; i += 2) if (x.slice(i, i + 2) !== y.slice(i, i + 2)) return i / 2 + 1;
   throw new Error("the items are equal");
 }
-
-// ---------------------------------------------------------------------------------------------
-// §59 Relay
 
 export type Digits = "1200" | "2121";
 export type Context = "empty" | "reviewed" | "changed";
@@ -189,9 +138,6 @@ export function relayDecisions(r: RelayRow, recordCalls: boolean): Decision[] {
   ];
 }
 
-// ---------------------------------------------------------------------------------------------
-// §60 Window
-
 export type Selection = "original" | "both";
 export type Scope = "all" | "without";
 export interface WindowRow { readonly selection: Selection; readonly scope: Scope; readonly level: Level }
@@ -268,9 +214,6 @@ export function verifyWindow(claim: Claim, r: WindowRow, o: WindowOptions = {}):
   const t = transport([f.R, f.E, f.A, f.M, f.D], ["R", "E", "A", "M", "D"], claim.evaluation);
   return verifyClaim(claim, windowInputs(r, { ...o, f }), t);
 }
-
-// ---------------------------------------------------------------------------------------------
-// One run through the interface of its own level
 
 export interface Ran {
   readonly text: string;

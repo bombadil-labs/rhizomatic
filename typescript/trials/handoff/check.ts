@@ -1,44 +1,5 @@
-// The consumer of 4.22 (docs/alg2/4-22-check-one.md): check One offline from supplied file bytes
-// and reader T's independent choices. It uses only the public top-level modules of ../../src and
-// Node built-ins: no internal module, test helper, signing, private key, direct CBOR handling or
-// fixture offset. It never reads a file itself. The caller hands it the deliveries and the four
-// small context inputs: T's observation table and the roster, roster proof and publication proof.
-//
-// In order:
-// 1. T's inspection permission, then the exercise limits: at most four deliveries and 262,144 file
-//    octets in all, inclusive, duplicates counted, before any intake.
-// 2. Intake. Every delivery goes through inspectFile with one intake Work. A refused envelope ends
-//    the check; a local stop propagates and leaves no partial result. Then one index by SHA-256 of
-//    each member's original bytes: exact copies across deliveries combine, unequal candidates at
-//    one address all stay, with no first or last winner, refused members included. The deliveries
-//    are not read again after this point.
-// 3. T's observation table, indexed once by (component name, exact q octets). A repeated question
-//    is an ambiguous choice and ends the check.
-// 4. The premises of chapter 21 §2 and of the publication, before anything from the delivery is
-//    trusted: the roster at T's edition Ref by T's issuer, for exactly T's use and with exactly
-//    T's expected members, then its proof; g from that roster; the publication at T's Ref admitted
-//    for One's pin, then J's proof of it. A failed premise gives no verified claim and no fresh run.
-// 5. The four items by digest from T's expected Replay digest: the Replay, the evaluation and Basis
-//    it names and the root it names. The program closure through selectPublications, resolving
-//    only T's two pins. No scan for a likely root and no program taken from a publication.
-// 6. verifyReplay itself, with T's choices: K as sole issuer and J as observer at T's pins, the
-//    coverage bodies by Ref, and each evaluation position answered from the Basis's own embedded
-//    pair with the file candidates at each distinct row Ref. Its private result stays Boolean.
-// 7. Only on success, and only with T's permission to disclose, the explanation of ./explain.ts.
-// 8. Only with T's separate fresh grant, a new run of the same bound question on the same local
-//    evidence through runReplay, with a new binding and decision walk (./fresh.ts).
-//
-// Steps 1–3 are admit, steps 4–8 checkAdmitted; checkOne is the two in order. The fork of 4.23
-// (./fork.ts) admits a snapshot once and gives the same Admitted to One's check and to Two's run
-// (./two.ts). Nothing in Admitted is specific to One.
-//
-// Work. CheckWork counts deliveries, file octets, members inspected and the intake Work's fraction
-// units; index entries built, exact copies combined and the candidate comparisons made while
-// building; questions indexed; and, separately for the check, the explanation and the fresh run,
-// digest lookups, candidates visited by those lookups and question lookups. Outside the counters:
-// the index Map with one hex key per distinct address, the member copies inspectFile returns, the
-// question Map with one key per table row, the decoded context inputs and the witness's own
-// meters and storage, documented in each public module.
+// Offline verification of One from supplied file bytes and reader T's independent choices.
+// Uses only public top-level modules of ../../src and Node built-ins; never reads files directly.
 
 import { createHash } from "node:crypto";
 import { decodeAssertion } from "../../src/assertion.ts";
@@ -61,16 +22,12 @@ import { runFresh, type Fresh } from "./fresh.ts";
 
 export const LIMITS = Object.freeze({ files: 4, octets: 262_144, context: 65_536 });
 
-// ---------------------------------------------------------------------------------------------
-// Work
-
 export class Lookups {
   digests = 0;
   candidates = 0;
   questions = 0;
 }
 
-/** The consumer's own work record. Construction first, then lookups by phase. */
 export class CheckWork {
   deliveries = 0;
   fileOctets = 0;
@@ -86,9 +43,6 @@ export class CheckWork {
   readonly explain = new Lookups();
   readonly fresh = new Lookups();
 }
-
-// ---------------------------------------------------------------------------------------------
-// The index
 
 export const hexOf = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.length).toString("hex");
 export const sha256 = (b: Uint8Array): Uint8Array => new Uint8Array(createHash("sha256").update(b).digest());
@@ -143,9 +97,6 @@ export class Index {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// T's observation table
-
 /** One accepted observation pin: the component's question and the Ref of J's observation. */
 export class Questions {
   readonly #map = new Map<string, Uint8Array>();
@@ -187,9 +138,6 @@ export class Questions {
     return this.#map.get(Questions.key(name, hexOf(encodeRequest(q))));
   }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Values T builds from its own choices
 
 const U_TYPE: ValueType = { kind: "record", fields: [["account", { kind: "text" }], ["lab", { kind: "entity" }], ["purpose", { kind: "text" }], ["scope", { kind: "entity" }]] };
 const R_TYPE: ValueType = { kind: "record", fields: [["edition", { kind: "entity" }], ["members", { kind: "set", of: { kind: "key" } }], ["use", U_TYPE]] };
@@ -293,9 +241,6 @@ function checkPremises(c: Choices, index: Index, ctx: Context, lookups: Lookups)
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// The four items and the closure
-
 export interface Items {
   readonly replay: ReplayItem;
   readonly evaluation: ReplayItem;
@@ -335,9 +280,6 @@ export function selectOne(c: Choices, index: Index, premises: Premises, lookups:
   return selectPublications(c.onePin, lookup, [[[], c.publication, c.onePin, premises.publicationBytes]]);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Decisions
-
 const canonical = (x: unknown): string => JSON.stringify(x, (_k, v: unknown) => {
   if (typeof v === "bigint") return `${v}n`;
   if (v !== null && typeof v === "object" && !Array.isArray(v)) {
@@ -355,9 +297,6 @@ export function decider(decisions: readonly string[], execution: boolean, disclo
     return true;
   };
 }
-
-// ---------------------------------------------------------------------------------------------
-// The answers of the recorded evidence
 
 /** The row Refs of one strict response, in typed row order, copies kept. */
 export function rowRefs(rows: Value): Uint8Array[] {
@@ -381,9 +320,6 @@ export const argsOf = (c: Choices, g: Value): [string, Value][] => [["report", r
 export const assignmentsOf = (c: Choices) => c.slots.map(([slot, columns]) => [slot, [...columns]] as [string, number[]]);
 export const rosterOf = (c: Choices, pin: Uint8Array | undefined): RosterEntry[] =>
   [{ issuer: c.coverageIssuer, pin: pin === undefined ? null : { observer: c.observer, observation: pin } }];
-
-// ---------------------------------------------------------------------------------------------
-// The check
 
 export interface Context {
   /** T's observation table, as JSON bytes. */
@@ -439,11 +375,6 @@ type Admission = { readonly ok: true; readonly admitted: Admitted } | { readonly
 
 const notStartedFor = (c: Choices, reason: string): Fresh => (c.permissions.fresh ? { kind: "not-started", reason } : { kind: "not-authorized" });
 
-/**
- * Steps 1–3 of the module comment: T's inspection permission, the limits, intake with one Work, one
- * index and T's question table. Shared by every check and run of one snapshot; nothing here is
- * specific to One. A refusal or local stop is returned as a finished report.
- */
 export function admit(deliveries: readonly Uint8Array[], context: Context, c: Choices, work: CheckWork, o: Options = {}): Admission {
   let intake: Intake | null = null;
   let index: Index | null = null;
@@ -464,7 +395,6 @@ export function admit(deliveries: readonly Uint8Array[], context: Context, c: Ch
     if (v.length > LIMITS.context) return end(2, "limits", `the context input ${k} exceeds ${LIMITS.context} octets`);
   }
   try {
-    // 2. Intake with one Work, then one index.
     const intakeWork = new Work();
     const inspected = [];
     for (const d of deliveries) {
@@ -506,14 +436,12 @@ export function admit(deliveries: readonly Uint8Array[], context: Context, c: Ch
   }
 }
 
-/** Checks One from these deliveries under T's choices (see the module comment). */
 export function checkOne(deliveries: readonly Uint8Array[], context: Context, c: Choices, o: Options = {}): Report {
   const work = new CheckWork();
   const a = admit(deliveries, context, c, work, o);
   return a.ok ? checkAdmitted(a.admitted, context, c, work) : a.report;
 }
 
-/** Steps 4–8 of the module comment on an admitted snapshot. */
 export function checkAdmitted(admitted: Admitted, context: Context, c: Choices, work: CheckWork): Report {
   const { intake, index, questions } = admitted;
   let premises: Premises | null = null;

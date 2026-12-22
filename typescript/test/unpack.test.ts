@@ -1,15 +1,3 @@
-// Slice 3.58 (docs/alg2/3-58-bytes.md), evidence 2: Unpack of vectors/alg2/replay.md §41. The program
-// and all five §41 items are rebuilt by hand (./unpack-fixture.ts) before any witness call: the two
-// proofs by the hand signer, the evidence Set and the Answer and Candidates from Prefer's model at
-// mask 7 with that Set. The run at 05 with preferred K is retained at Replay, its Basis calculated
-// after transport and verified offline on the recipient's own holdings.
-//
-// Which proof supplied each list? Each evidence row is followed to its marks row, to the component
-// request that returned it and to the one that completed empty, naming the response, the
-// observation and the receipt; every Number is compared with the detached proof octet in that
-// response. Where can the reader check the signer and the assertion? Both ship offers and the block
-// are followed through 43 and 42 to the matching proofs, and the author match is checked there.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest } from "../src/basis.ts";
@@ -156,9 +144,6 @@ describe("§41: the run at 05 with preferred K", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence rows to their sources
-
 /** The evaluation request position whose run entry is a given demand's request. */
 function requestPosition(rec: ReplayRecord, request: Parameters<typeof encodeRequest>[0]): number {
   const want = hex(encodeRequest(request));
@@ -230,9 +215,6 @@ describe("§41: evidence rows to the proofs, on execution", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Offers to proofs
 
 interface Hops {
   readonly name: string;

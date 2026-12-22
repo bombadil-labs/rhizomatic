@@ -1,11 +1,3 @@
-// Slice 3.3 (docs/alg2/3-3-row-keys.md): check a row expression against a schema before any row
-// exists, then run it on different rows and different sets of mapping keys.
-//
-// Expected decisions come from vectors/alg2/relations.md §§8–9 and the brief. The keys are the
-// 127 and 63 octets transcribed from vectors/alg2/typed-bytes.md §7. Rows, types and every
-// expected count are written by hand from the brief and chapters 07 §1 and 11 §2. Nothing is
-// read back from the witness and then asserted.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
@@ -19,9 +11,6 @@ import {
 import { unhex } from "./hand.ts";
 import { B, bool, key, list, N, none, num, option, record, set, some, T, target, text, time, tuple, type Ty } from "./helpers/types.ts";
 import { same } from "./helpers/values.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Helpers
 
 const bytes: Ty = { kind: "bytes" };
 
@@ -47,9 +36,6 @@ function checked(syntax: unknown, rowType: Ty | undefined, params: readonly Para
 }
 const invalidBinding = { ok: false, reason: "invalid-binding" } as const;
 const shown = (v: Value) => inspectValue(v).value;
-
-// ---------------------------------------------------------------------------------------------
-// relations.md §9: the reader's key test
 
 const EMPTY = unhex(`${PREFIX} ${MAPPING_SCHEMA} 80`);
 
@@ -209,9 +195,6 @@ describe("relations.md §9: build a mapping key from a different schema", () => 
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// relations.md §8: same data, different parameter declarations
-
 describe("relations.md §8: roster as a value and as a relation", () => {
   const signer = record(["signer", key]);
   const roster = make(set(signer), [[["signer", K(0x4b)]]]);
@@ -231,9 +214,6 @@ describe("relations.md §8: roster as a value and as a relation", () => {
     invalidExpression(filter, authorRow, [["roster", "relation", set(signer)]]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Each form
 
 describe("forms", () => {
   const two: ParameterDeclaration[] = [["a", "value", num], ["b", "value", num]];
@@ -322,22 +302,16 @@ describe("forms", () => {
     invalidExpression(field(lit(make(target, T("x"))), "value"), undefined, []);
     invalidExpression(field(lit(make(text, T("x"))), "value"), undefined, []);
     const media = make(bytes, { kind: "bytes", media: "text/plain", contents: new Uint8Array() });
-    // Superseded stop (docs/alg2/3-58-bytes.md, item 4): media gives the Text and octets the empty
-    // List(Number) of empty contents; contents, positions and other spellings stay invalid.
     assert.deepEqual(shown(run(checked(field(lit(media), "media"), undefined, []), undefined, [])), T("text/plain"));
     const octets = checked(field(lit(media), "octets"), undefined, []);
     assert.deepEqual(expressionType(octets), list(num));
     assert.deepEqual(shown(run(octets, undefined, [])), []);
     for (const bad of ["contents", "Media", "kind", "", 0, 1]) invalidExpression(field(lit(media), bad), undefined, [], String(bad));
     const ext = make({ kind: "external" }, { kind: "external", scheme: "s", locator: "l", version: "v" });
-    // Superseded stop (docs/alg2/3-56-reference-prefixes.md, item 4): each exact selector now gives
-    // its own Text component; other spellings stay invalid.
     for (const [name, want] of [["scheme", "s"], ["locator", "l"], ["version", "v"]] as const) {
       assert.deepEqual(shown(run(checked(field(lit(ext), name), undefined, []), undefined, [])), T(want), name);
     }
     for (const bad of ["Version", "media", "position", "", 2]) invalidExpression(field(lit(ext), bad), undefined, [], String(bad));
-    // Superseded stop (docs/alg2/3-57-occurrences.md, item 3): ref gives the Ref and position the
-    // exact Number; the host spelling address and other spellings stay invalid.
     const occ = make({ kind: "occurrence" }, { kind: "occurrence", address: new Uint8Array(32), position: 0n });
     assert.deepEqual(shown(run(checked(field(lit(occ), "position"), undefined, []), undefined, [])), N(0));
     assert.deepEqual(shown(run(checked(field(lit(occ), "ref"), undefined, []), undefined, [])), { kind: "ref", address: new Uint8Array(32) });
@@ -380,25 +354,15 @@ describe("forms", () => {
     invalidExpression(["local", "x"], undefined, [["x", "value", bool]], "no enclosing option case");
     for (const tag of ["matching", "pointer"]) invalidExpression([tag, lit(TRUE)], ticketRow, [], tag);
     for (const tag of ["exists", "correlate"]) invalidExpression([tag, "a", row, row, lit(TRUE)], ticketRow, [], tag);
-    // Slice 3.52 (docs/alg2/3-52-collection-items.md) checks the List and Set constructors.
     assert.ok(checkExpression(["list", bool, []], undefined, []).ok);
     assert.ok(checkExpression(["set", bool, []], undefined, []).ok);
-    // Superseded stop (docs/alg2/3-57-occurrences.md, item 3): no expression tag stays deferred. Bool
-    // operands of occurrence are a type fault; a Ref and a Number form an Option(Occurrence).
     invalidExpression(["occurrence", lit(TRUE), lit(TRUE)], undefined, [], "occurrence of Bool operands");
     const formed = checked(["occurrence", lit(make({ kind: "ref" }, { kind: "ref", address: new Uint8Array(32) })), lit(make(num, N(2)))], undefined, []);
     assert.deepEqual(expressionType(formed), option({ kind: "occurrence" }));
     const media = lit(make(bytes, { kind: "bytes", media: "text/plain", contents: new Uint8Array() }));
-    // Superseded stop (docs/alg2/3-56-reference-prefixes.md, item 4): "ab" starts with "a"; Bool
-    // operands are now a type fault.
     assert.deepEqual(shown(run(checked(["prefix", lit(make(text, T("ab"))), lit(make(text, T("a")))], undefined, []), undefined, [])), B(true));
     invalidExpression(["prefix", lit(TRUE), lit(TRUE)], undefined, [], "prefix of Bool operands");
-    // Slice 3.12 implements mul (docs/alg2/3-12-product.md) and slice 3.13 add, sub and div
-    // (docs/alg2/3-13-sensors.md). A Bool operand is now a type fault for all four.
     for (const tag of ["mul", "add", "sub", "div"]) invalidExpression([tag, lit(TRUE), lit(TRUE)], undefined, [], `${tag} of Bool operands`);
-    // Superseded stop (docs/alg2/3-58-bytes.md, item 4): no scalar component stays deferred either.
-    // The nested selection now runs: "text/plain" is not "t". The first fault still decides, and a
-    // Bytes selection compared with Bool is a type fault after both operands check.
     assert.deepEqual(shown(run(checked(not(bin("eq", field(media, "media"), lit(make(text, T("t"))))), undefined, []), undefined, [])), B(true), "nested");
     invalidExpression(bin("and", ["nope"], bin("eq", field(media, "media"), lit(make(text, T("t"))))), undefined, [], "the first fault decides");
     invalidExpression(bin("eq", field(media, "octets"), lit(TRUE)), undefined, [], "List(Number) against Bool");
@@ -421,9 +385,6 @@ describe("forms", () => {
     invalidExpression(lit(TRUE), undefined, [["x", "value", loop as Ty]], "a cyclic parameter type");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Declarations and bindings
 
 describe("declarations and bindings", () => {
   test("declarations: distinct nonempty names, kinds, relation types and the row type", () => {
@@ -583,9 +544,6 @@ describe("declarations and bindings", () => {
     assert.equal((inspectValue(result).value as unknown[]).length, 2);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evaluation order, stops and work
 
 describe("evaluation order, stops and bounded work", () => {
   const y = 1n << 8192n;

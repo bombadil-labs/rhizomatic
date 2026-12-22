@@ -1,21 +1,4 @@
-// Slice 2.8 (docs/alg2/2-8-media.md): six further uploads and creates at a fixed length of 32,769
-// octets. Every request goes through the bounded transport of http.ts. No retry, no read, no
-// alternate descriptor and no metadata repair anywhere.
-//
-// First account: B and B-marked are upload probes only. They never reach the selection writer, no
-// record is ever created for them and they are never admitted evidence. Marked goes through the one
-// selection writer, whose strict check of the original upload reply decides whether its create may
-// follow.
-//
-// Second account: Large is uploaded once as application/pdf outside the carrier, which leaves a
-// pending blob without a record. Then the selection writer delivers the identical Large as
-// application/octet-stream: one upload and, only after the exact descriptor, its one create.
-//
-// Beside each decision this module records what came back and checks it independently of the
-// witness: the request's media type, the HTTP status and Content-Type, the body length and digest,
-// the four descriptor fields read with JSON.parse, and the complete reply compared with the bytes
-// that this pinned service sent in 2.6, rebuilt from the fixed raw CID and the predicted type.
-// That comparison checks the experiment only. Chapter 17 accepts other field orders.
+// Fixed-length (32,769-octet) media upload and record-creation checks over http.ts.
 
 import { createHash } from "node:crypto";
 import { OCTET_STREAM, request, STAGED_PDF, type TransportFailure } from "./http.ts";
@@ -32,7 +15,6 @@ const utf8 = new TextEncoder();
 const strictUtf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 
-/** The complete upload reply in the order this pinned service sent in 2.6: blob, then $type, ref, mimeType, size. */
 export function expectedUploadReply(raw: string, mimeType: string, size: number): Uint8Array {
   return utf8.encode(`{"blob":{"$type":"blob","ref":{"$link":"${raw}"},"mimeType":"${mimeType}","size":${size}}}`);
 }
@@ -48,10 +30,6 @@ export interface ReplyFields {
 const keys = (value: object): string => Object.keys(value).sort().join(",");
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/**
- * The descriptor fields of a reply that is one JSON object holding only `blob`, whose value holds
- * exactly $type, ref, mimeType and size, with ref holding only $link. Null otherwise.
- */
 export function replyFields(body: Uint8Array | null): ReplyFields | null {
   if (body === null) return null;
   let value: unknown;
@@ -77,10 +55,6 @@ export interface UploadObservation {
   /** The request body's media type. */
   readonly requestType: string;
   readonly httpStatus: number | null;
-  /**
-   * ok, the transport failure, or `local-limit` when a complete 200 reply exceeded this reader's
-   * own ceiling (slice 2.9): a local stop, never an HTTP refusal.
-   */
   readonly outcome: "ok" | TransportFailure | "local-limit";
   /** The response's HTTP Content-Type fields, apart from the media type inside the JSON. */
   readonly responseType: readonly string[];
@@ -122,10 +96,6 @@ function observe(
   };
 }
 
-/**
- * One authenticated upload outside the carrier: the exact octets with the given request type, and
- * no descriptor check, no create and no read. Its reply is a JSON reply under the 1 MiB limit.
- */
 export async function probeUpload(
   port: number,
   session: Session,
@@ -186,21 +156,11 @@ export function observeWriter(session: Session, member: BlobMember, upload: Uplo
 export const mimeMessage = (stored: string, supplied: string): string =>
   `Referenced Mimetype does not match stored blob. Expected: ${stored}, Got: ${supplied}`;
 
-/**
- * True only for the observed conflict: a complete HTTP 400 with the error InvalidMimeType and a
- * message naming exactly this stored type and this supplied type. A generic 400 or another pair of
- * types is not this observation.
- */
 export function mimeConflict(ack: Ack | null, stored: string, supplied: string): boolean {
   if (ack === null || ack.status !== "unresolved" || ack.reason !== "transport" || ack.failure !== "status" || ack.httpStatus !== 400) return false;
   return ack.error === "InvalidMimeType" && ack.message === mimeMessage(stored, supplied); // MUTATION:generic-400
 }
 
-/**
- * The report row of the second account's create (slice 2.9 fixes the 2.8 summary). An unsent
- * create has no request type, HTTP status or outcome. An acknowledged create is never called
- * unresolved. A refused create keeps its status, error, message and the two named types.
- */
 export function createRow(large: SecondMedia["large"]): Record<string, unknown> {
   const ack = large?.ack ?? null;
   const refused = ack?.status === "unresolved" ? ack : null;
@@ -252,10 +212,6 @@ export interface FirstMedia {
   readonly stopped: string | null;
 }
 
-/**
- * The first account's three requests in order: the B probe, the B-marked probe, then Marked through
- * the selection writer. Stops at the first probe that is not the predicted reply.
- */
 export async function mediaFirst(port: number, first: Session, mx: MediaFixture, marked: BlobMember, work: Work): Promise<FirstMedia> {
   const plain = snapshot(mx.B, work);
   const changed = snapshot(mx.BMarked, work);
@@ -282,11 +238,6 @@ export interface SecondMedia {
   readonly stopped: string | null;
 }
 
-/**
- * The second account's three requests in order, all in its own session: Large staged once as
- * application/pdf, then the identical Large through the selection writer. Stops if the staged
- * upload is not the predicted reply.
- */
 export async function mediaSecond(port: number, second: Session, large: BlobMember, work: Work): Promise<SecondMedia> {
   const body = snapshot(large, work);
   const staged = await probeUpload(port, second, body, STAGED_PDF, STAGED_PDF);

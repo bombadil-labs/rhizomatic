@@ -1,10 +1,3 @@
-// Slice 4.7 (docs/alg2/4-7-root.md), evidence 2: every case of invocation cases §14 and the full
-// grid of §15. Each expected root is assembled by the hand encoder of ./invocation-fixture.ts from
-// the fields §14 states and checked against the published lengths and digests before any witness
-// call; the grid's outcomes, refusal count and concatenation are derived by the hand model below
-// (only late or early as an answer demands the call) and its concatenation checked against the
-// published digest first. The decisions per case are listed by hand from Relay's declared sites.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { createHash } from "node:crypto";
@@ -15,9 +8,6 @@ import {
   bound, choiceOf, claim, clean, col, FILTER, FILTER_PIN, go, hex, K_FILTER, K_FILTER_REF, outcome, pairValue, recorder, RELAY, RELAY_LABELS,
   RELAY_PIN, selectionOf, sha, sites, unhex, type Armed, type Go,
 } from "./root-fixture.ts";
-
-// ---------------------------------------------------------------------------------------------
-// §14 by hand
 
 const A: Component = ["A", "53", "01", [], ["54", "07"]];
 const B: Component = ["B", "53", "02", [], ["54", "07"]];
@@ -40,9 +30,6 @@ const FOURTEEN: readonly (readonly [string, RootSpec, number, string])[] = [
   ["Give A the cutoff list [[1,0,true]], keep C as given", { ...BASE, slots: [[["A", "53", "01", [[1, 0, true]], ["54", "07"]], B]] }, 188, "6fd0cf1d60f4dd514cc927bef0863db4dabbecab7c68a1fc5ffd978ed4094a06"],
   ["Select early and alpha, designate late and zulu", { ...BASE, outputs: [1, 3], candidates: [0, 2] }, 186, "bad054b2d154de1eafc0787879a506d663ca3ed9236d75d3e051fcc371f41205"],
 ];
-
-// ---------------------------------------------------------------------------------------------
-// The witness side: table A, B, C at positions 0–2 unless permuted
 
 interface Relay {
   readonly z?: boolean;
@@ -189,9 +176,6 @@ describe("invocations §14: which parent authorized the same scope?", () => {
     assert.equal(outcome(relay({ restrictions: (p) => [[[0], 0, [[0, p.C]]]] })), rootSite);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §15 What may Relay designate?
 
 const LEVELS = ["answer", "candidates", "basis", "replay"] as const;
 interface Case {

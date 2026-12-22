@@ -1,8 +1,3 @@
-// Slice 3.47 (docs/alg2/3-47-two-tools.md), vectors/alg2/two-tools.md: Connect from its pinned
-// bytes. Every expected value, digest, question, callback, decision, count and position below is
-// derived by hand in ./connect-fixture.ts or in the comments here and checked against the published
-// vectors before any witness call; the witness is never consulted for an expected value.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
@@ -30,9 +25,6 @@ import {
 } from "./connect-fixture.ts";
 import { op } from "./helpers/programs.ts";
 import { enc } from "./helpers/values.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Helpers
 
 const GRAPH = lazyValue((): ProgramGraph => graphOf(CONNECT, []));
 const PIN = "80b14c1fd2a8dd55e2aefae4e33acc070e456c4079ff59a9d0097a384a547a34";
@@ -94,20 +86,6 @@ const DECISIONS = (labels: readonly string[] = BOTH, order: readonly Component[]
   ];
 };
 
-// The brief's table (Evidence 1) for 01–03 with both outputs, each derived in the comments below.
-//
-// Uses / entries: §3's table lists the logical uses per site: 01 has 1 + 2 + 2 + 2 + 2 + 2 + 6 + 4
-// = 21, all distinct; 02 has 1 + 2 + 2 + 7 + 1 + 2 + 4 + 2 = 21 with body n and proof n reused
-// at 11 (19 entries); 03 has 1 + 2 + 2 + 12 + 2 = 19 with body m, proof m, body n and proof n
-// reused (15 entries). Entry links are entries plus uses. The logical question octets sum the
-// request octets of every use, and the candidates are the two evidence bodies and two proofs of
-// each entry plus one body per distinct row Ref; both are summed in the fixture from the hand
-// bytes (deliveredOf). Cumulative checks: one per step that adds a strict answer (eight steps at
-// 01 and 02; at 03 the reads at 12 and 30 and the correction at 37 add none: five). Entries across
-// them: the strict entries known at each check, summed. Lookups are two per entry; verifications
-// two per entry plus each verified author proof row. Ordinary and rule steps, operand rows and
-// result nodes are the brief's, and are checked against the witness below without being
-// recomputed there.
 const WORK: Record<"01" | "02" | "03", {
   ordinary: number; rule: number; rows: number; nodes: number; uses: number; entries: number; links: number; octets: number;
   checks: number; across: number; lookups: number; verifications: number; candidates: number; delivered: number;
@@ -116,9 +94,6 @@ const WORK: Record<"01" | "02" | "03", {
   "02": { ordinary: 492, rule: 42, rows: 101, nodes: 526, uses: 21, entries: 19, links: 40, octets: 2095, checks: 8, across: 79, lookups: 38, verifications: 41, candidates: 92, delivered: 25_176 },
   "03": { ordinary: 89, rule: 84, rows: 27, nodes: 235, uses: 19, entries: 15, links: 34, octets: 1863, checks: 5, across: 37, lookups: 30, verifications: 34, candidates: 76, delivered: 20_573 },
 };
-
-// ---------------------------------------------------------------------------------------------
-// By hand, before any witness call
 
 describe("two tools, by hand", () => {
   test("Connect: 5,779 octets, the published pin, 40 instructions with the §2 shapes", () => {
@@ -225,9 +200,6 @@ describe("two tools, by hand", () => {
 });
 const ar3 = (...xs: string[]) => (0x80 + xs.length).toString(16) + xs.join("");
 
-// ---------------------------------------------------------------------------------------------
-// The full runs
-
 describe("two tools: every case on one checked graph", () => {
   test("checking Connect: 241 ordinary and 92 rule occurrences; 39's names, tags and spans", () => {
     const m = new ProgramWork();
@@ -321,9 +293,6 @@ describe("two tools: every case on one checked graph", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Selections, orders and permutations
-
 describe("two tools: selections, orders and the same judgments under permutation", () => {
   const executed = (run: ProgramRun) => Array.from({ length: 40 }, (_, k) => k).filter((k) => {
     if (k === 11 || k === 37) return runCorrection(run, 0, k).executed;
@@ -401,9 +370,6 @@ describe("two tools: selections, orders and the same judgments under permutation
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Withhold each first answer of 01–03 alone: 21 + 19 + 15 = 55 runs.
-
 describe("two tools: withhold each distinct answer alone", () => {
   for (const name of ["01", "02", "03"] as const) {
     test(`${name}: the first refusing site, the exact requests, no partial output and nothing later`, () => {
@@ -446,9 +412,6 @@ describe("two tools: withhold each distinct answer alone", () => {
     void DEST;
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Follow each value back to the stores, every callback armed after success
 
 function inspected(name: CaseName, o: { tools?: Tools } = {}): { run: ProgramRun; lab: Lab } {
   let armed = false;

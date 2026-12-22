@@ -1,7 +1,3 @@
-// Slice 3.62 (docs/alg2/3-62-echoes.md): the Positions stream of §48 rebuilt from real links, on
-// execution (runDiscovery, the shared run and the Basis links) and after transport (the calculation
-// of the received Basis). Nothing here builds an expected value: compare with echoModel.
-
 import assert from "node:assert/strict";
 import { basisRequest } from "../src/basis.ts";
 import {

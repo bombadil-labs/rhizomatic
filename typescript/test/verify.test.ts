@@ -1,8 +1,3 @@
-// Slice 4.4 (docs/alg2/4-4-verify-support.md), evidence 1, 2 and 4: result bytes §13 outside the
-// handoff, the symbolic identity conflict and §14's 1,216 decisions. Every report, digest, request
-// log and answer is derived by hand first, in "by hand" tests that make no witness call; then the
-// witness verifies each report against expectations built from the same hand intents.
-
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
@@ -180,9 +175,6 @@ describe("the identity conflict, symbolically, through the same resolution", () 
     assert.deepEqual(go({ JK: [ITEM.JK, ITEM.JK, ITEM.V], K: [ITEM.K] }), ["identity-conflict", ["JK", "K"], 4, 2]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §14: which of the reports can be verified?
 
 type Choice = { name: string; obs: (before: boolean) => IntentObservation; success: boolean; item?: (before: boolean) => string };
 const CHOICES: Choice[] = [

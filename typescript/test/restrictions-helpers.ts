@@ -1,7 +1,3 @@
-// Shared helpers of the 3.43 tests (docs/alg2/3-43-restrictions.md): outcomes, sites, the run
-// views and the exact decision lookups. The twenty decisions of program bytes §11 are written out
-// by hand below; nothing here derives an expected value from the witness.
-
 import assert from "node:assert/strict";
 import { demandAt } from "../src/demands.ts";
 import { encodeRequest } from "../src/request.ts";
@@ -21,9 +17,6 @@ export { enc, value } from "./helpers/values.ts";
 
 /** The question bytes of demand d of step t. */
 export const askedAt = (run: ProgramRun, t: number, d: number) => hex(encodeRequest(demandAt(sequenceStep(runSequence(run), t).demands, d).request));
-
-// ---------------------------------------------------------------------------------------------
-// Helpers
 
 export const path = (...steps: (readonly [string, number])[]) => JSON.stringify(steps);
 export const ins = (...ks: number[]) => path(...ks.map((k) => ["instructions", k] as const));

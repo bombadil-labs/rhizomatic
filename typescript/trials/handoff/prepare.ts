@@ -1,15 +1,9 @@
-// Preparation of the reduced evidence for the second and third commands. This is not part of the
-// consumer: it builds a new file, and only that file reaches the check. It uses the public file
-// operations alone: read the envelope, find the one member whose original bytes have the given
-// SHA-256, and write the remaining set with encodeFile.
+// Builds reduced evidence files from the fixture using public file operations only.
 
 import { createHash } from "node:crypto";
 import { encodeFile, readFile } from "../../src/file.ts";
 
-/**
- * J's observation of K's receipt for archive A's question "incoming negates at n" at Withdraw:
- * handoff §6 entry 4, file member 21, replay §5 request 4.
- */
+/** J's observation of K's receipt for archive A's "incoming negates at n" at Withdraw. */
 export const ARCHIVE_OBSERVATION = "af3f0549e28d73d1d8e59f0837a2f53e964de880fcafce18e3269b3f1be5ced5";
 
 export interface Prepared {

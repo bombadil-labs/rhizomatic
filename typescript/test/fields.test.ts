@@ -1,14 +1,3 @@
-// Slice 3.33 (docs/alg2/3-33-endpoint-rows.md): which rows gave the rule its inputs? Endpoint
-// fields from strict body and proof reads (spec/alg2/08-discovery.md §4, 03 §4, 04 §4).
-//
-// Every body, proof, request, typed response, receipt and observation below is assembled by the
-// hand encoder and signer of ./hand.ts. Each published length and digest of discovery §15 and the
-// §14 values it reuses is reproduced from hand bytes before any witness call. Every range, miss,
-// contribution, key position, element, node count, lookup bound and retained count is derived by
-// hand from the §15 tables and the brief, in the comment beside its assertion. The reads come from
-// genuine 3.25 sequences whose routes are keyed: each accepts exactly the listed inputs and throws
-// on anything else, and an armed route throws on any call.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { inspectCoverage, type Lookup, type RosterEntry } from "../src/coverage.ts";
@@ -43,9 +32,6 @@ import { headerTy, pairTy, rulePlan, SH, SS, textValue, TH, TS } from "./helpers
 import { HEAD } from "./helpers/standing.ts";
 import { key, option, recordT, refT, T_SET, type Ty } from "./helpers/types.ts";
 import { bytesOf, FALSE, keyValue, make, TRUE } from "./helpers/values.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Hand encodings (05 §§1–3)
 
 const SET_K = ar("0d", "07");
 const OPT_H = opt(HEADER_T);
@@ -129,9 +115,6 @@ describe("discovery §15 lengths and hashes, by hand", () => {
     ] as const) assert.deepEqual([unhex(h).length, sha(h)], [octets, digest]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Keyed components
 
 /** One answer: the standalone response (null to withhold) and the candidate bodies. */
 interface Ans { readonly resp: string | null; readonly cands: readonly Uint8Array[] }
@@ -271,9 +254,6 @@ function bodyAt(run: StrictRead, d: number, r: number) {
   return { ref: hex(ev.ref), body: hex(ev.body) };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Rule syntax (11 §4) and plans
-
 const NAMES = [SH, SS, TH, TS] as const;
 const namesOf = (mask: number) => NAMES.filter((_, e) => (mask & (1 << e)) !== 0);
 const narrow = (s: string, t: string) => make(pairTy(0), [["source", refT(s)], ["target", refT(t)]]);
@@ -309,15 +289,11 @@ const GROUP = [ptr(0, "uses", null), ptr(1, "uses", null), ptr(2, "quotes", "c")
 
 const pairBytes = (x: EndpointPair) => bytesOf(resolvedPair(x));
 const usesOf = (x: EndpointPair) => inspectPair(x).uses.map((u) => [u.name, inspectField(u.field).index, u.key]);
-/** Expanded nodes of one assembly, read as the change in a fresh meter. */
 function assembled(p: CheckedRule, n: Value, h: EndpointField | null, pf: EndpointField | null) {
   const m = new EndpointWork();
   const x = assemblePair(p, n, h, pf, m);
   return { x, nodes: m.pairNodes, m };
 }
-
-// ---------------------------------------------------------------------------------------------
-// Three keys in two slots
 
 describe("discovery §15 three keys in two slots", () => {
   test("H and P as two strict steps: unions, ranges, misses and every (demand, local row) of the table", () => {
@@ -469,9 +445,6 @@ describe("discovery §15 three keys in two slots", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Lose a copy, a proof or a signer
-
 describe("discovery §15 lose a copy, a proof or a signer", () => {
   test("1. Zed loses P at revision 02: the union stays; (6,0) supplied P and now supplies P2", () => {
     const before = both();
@@ -533,9 +506,6 @@ describe("discovery §15 lose a copy, a proof or a signer", () => {
     assert.deepEqual(elementRows(p, 2, 1), [2, 3]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// a → f with signed responses
 
 const KEYS_FA = () => refKeys(f, af);
 const ALL_H = (rev = "01"): Comp[] => [
@@ -680,9 +650,6 @@ describe("discovery §15 a field used only behind a true disjunction", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// A shared component: a proof row implies the body
-
 describe("discovery §15 a proof row and an empty body answer in one scope", () => {
   const shared = (bodySource?: string): Comp[] => [
     { name: "Both", body: { [a]: BODY_MISS }, proof: { [a]: proofs(a, A, [PA]) } },
@@ -698,9 +665,6 @@ describe("discovery §15 a proof row and an empty body answer in one scope", () 
     assert.equal(pairBytes(x), clean(pairHex(a, a, { sh: null, ss: [K], th: null, ts: [K] })));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Refusals, ownership and work
 
 /** One strict read of any index from one column answering an empty response at one key. */
 function emptyRead(index: IndexName, keyT: string, keyP: string, keyType: Ty, keyInput: ValueInput, valueT: string, access: "indexed" | "batch" = "indexed"): StrictRead {
@@ -774,7 +738,6 @@ describe("3.33 refusals and ownership", () => {
     assert.throws(() => inspectPair(Object.create(EndpointPair.prototype)), TypeError);
     assert.ok(isEndpointField(h) && !isEndpointField(proxy(h)) && !isEndpointField(H));
     assert.ok(isEndpointPair(assemblePair(four, n, h, p)) && !isEndpointPair(h));
-    // A rule that needs endpoints still stops at the 3.31 traversal.
     const bound = bindRule(four, []);
     assert.ok(bound.ok);
     assert.throws(() => startRule(bound.rule), Unimplemented);
@@ -961,9 +924,6 @@ describe("3.33 refusals and ownership", () => {
     assert.equal(m.pairCalls, 3, "a slot fault is found before any work");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// k = 32 ordered proof keys
 
 describe("3.33 thirty-two proof keys", () => {
   test("prepare once, then A → A 128 times: three rows once, two signers, 256 uses, at most six comparisons per lookup", () => {

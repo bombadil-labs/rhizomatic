@@ -18,9 +18,6 @@ export type MemberResult =
   | { readonly ok: true; readonly member: boolean }
   | { readonly ok: false; readonly reason: "ill-typed" };
 
-// ---------------------------------------------------------------------------------------------
-// Operations on checked values
-
 const ORDER: readonly Ordering[] = ["less", "equal", "greater"];
 
 /** Exact type equality, inspecting the full types even of empty sets and None. */
@@ -28,25 +25,14 @@ export function sameType(a: Value, b: Value, meter: ValueWork = new ValueWork())
   return typeEqual(meter, open(a).type, open(b).type);
 }
 
-/** Whether x is a checked Value from this module. Reads no caller-defined property. */
 export function isValue(x: unknown): x is Value {
   return typeof x === "object" && x !== null && isChecked(x);
 }
 
-/**
- * Whether a checked Value is a named record, empty or not: its type constructor only, with no
- * copy, walk or comparison (docs/alg2/4-17-retain-replay.md). A forged value throws TypeError.
- */
 export function isRecordValue(value: Value): boolean {
   return open(value).type.k === RECORD;
 }
 
-/**
- * Exact type equality between a checked value and a fully expanded type (docs/alg2/3-16-requests.md).
- * A forged value throws TypeError first. The expected type is then checked and built once, under
- * the 3.1 limits and charging its nodes; an invalid one throws TypeError. The comparison stops at
- * the first difference, so its work is bounded by the expected type.
- */
 export function hasType(value: Value, type: ValueType, meter: ValueWork = new ValueWork()): boolean {
   const x = open(value);
   if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
@@ -63,10 +49,6 @@ export function compareValues(a: Value, b: Value, meter: ValueWork = new ValueWo
   return { ok: true, order: ORDER[element(meter, x.type, x.payload, y.payload) + 1]! };
 }
 
-/**
- * Whether x of T belongs to s of Set(T): one type check, then a binary search of the checked set
- * in at most ⌈log2(n+1)⌉ element comparisons. Any other type combination is ill-typed.
- */
 export function memberOf(x: Value, s: Value, meter: ValueWork = new ValueWork()): MemberResult {
   const e = open(x);
   const set = open(s);
@@ -90,11 +72,6 @@ export function contains(meter: ValueWork, of: Ty, needle: P, items: readonly P[
   return false;
 }
 
-/**
- * A fresh copy of the full checked type and its contents in input shape: record fields in name
- * order and set elements in value order. Repeated byte arrays share one copy within this
- * inspection. No copy aliases the checked value or another inspection.
- */
 export function inspectValue(value: Value): { readonly type: ValueType; readonly value: ValueInput } {
   const { type, payload } = open(value);
   const copies = new Map<Uint8Array, Uint8Array>();

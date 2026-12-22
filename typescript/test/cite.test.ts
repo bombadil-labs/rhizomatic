@@ -1,20 +1,3 @@
-// Slice 3.59 (docs/alg2/3-59-union.md), evidence 2: Cite of vectors/alg2/replay.md §43 on the two
-// stores of §22, rebuilt byte for byte with Pointed as its supplied import; all six columns of the 25
-// runs and the restricted run; calculation and offline verification after transport; for §43's
-// examples both paths from each claim through shown, both, the selected child port, the kept row and
-// the seen row, to each component use, its entry, response, receipt, observation and a's body at the
-// authored position, on execution and after transport; every decision on a miss; parent and child
-// call identities, use order, reuse, authentication counts and actual callbacks; (0,0) at all four
-// levels; the substituted Basis and the changed witness; (0,0) under the two restrictions, the swapped
-// Bases and R withheld on each binding. Every expected figure is derived before the witness runs: the
-// programs by the hand encoder of ./cite-fixture.ts, every kept row, union row and claim by its hand
-// model, the invocation and evaluation by hand, each call item by the hand call encoder, and the
-// remaining items from §43's published digests.
-//
-// Did both calls select the same citation? At (0,0) both roles lead to authored position 0: four
-// paths, one citation. At (0,1) the same claim has two distinct citations. A role is an operand of the
-// union, a call is an entered instance and an authored position is a citation: each counts apart.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest } from "../src/basis.ts";
@@ -100,9 +83,6 @@ function report(o: CiteRun = {}) {
 const at = (x: number, y: number) => report({ x, y });
 const GRAPH = graphOf(CITE, [POINTED]);
 
-// ---------------------------------------------------------------------------------------------
-// One path: one, two, both and shown, on execution or after transport
-
 /** The child's kept witness row on one side: its instance, the kept run and its read's seen rows. */
 interface Side { readonly instance: number; readonly kept: OperationRun; readonly port: Value }
 interface Path { readonly name: string; readonly both: OperationRun; readonly shown: OperationRun; readonly sides: readonly [Side, Side] }
@@ -183,8 +163,6 @@ function followClaims(p: Path, m: CiteModel): [ordinal: 0 | 1, seen: number][][]
     return out;
   });
 }
-
-// ---------------------------------------------------------------------------------------------
 
 describe("§43: Cite and its import by hand", () => {
   test("810 octets at the published pin, byte for byte the vector file; Pointed at §39's pin", () => {

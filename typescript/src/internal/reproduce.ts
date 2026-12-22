@@ -1,15 +1,4 @@
-// Whether the recipient can reproduce a prior report (spec/alg2/15-replay.md §4) under the local
-// policy of docs/alg2/4-20-verify-replay.md. ../reproduce.ts holds the public export and documents
-// the entry; the driver that binds, checks and executes lives in ./calls.ts.
-//
-// The supply replaces every route of the recipient's table after the root: one frozen object per
-// column with a pin function, a lookup and an answer function. The pin function matches the
-// runner's actual q in its own column against the listed entries by complete bytes and returns
-// the roster the 4.19 check already compared. A miss ends the check at once. The first strict
-// uses of a group all require true flags before the first delivery.
-// The answer function asks the caller's function of the matched evaluation position alone. The
-// lookup delivers each body the 4.19 check reached, with its recorded author proofs on the
-// schedule of the brief. Nothing here reads a route, a Basis table or a claimed result.
+// Reproducing a prior report from recipient choices: spec/alg2/15-replay.md §4.
 
 import { encodeRequest, RequestWork, type Request } from "../request.ts";
 import { registerGate } from "./acquire.ts";
@@ -28,14 +17,6 @@ import { sequenceBounds } from "./decisions.ts";
 import { latin1 } from "./octets.ts";
 import { exposeCounts } from "./counts.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Limits
-
-/**
- * The private limits of one verification, one per stage, each inclusive and each only lowerable:
- * the 4.18 question allowance, the 4.19 check, the root and program of the one binding and run,
- * the run's sequence and joint totals, the Basis and the two retained items. They add no wire rule.
- */
 export interface VerifyLimits {
   readonly question: QuestionLimits;
   readonly listed: ListedLimits;
@@ -81,29 +62,15 @@ export function loweredVerify(limits: unknown): VerifyLimits {
   return Object.freeze({ question, listed, root, program, sequence, basis, retained });
 }
 
-// ---------------------------------------------------------------------------------------------
-// Work
-
 function counters() {
   return {
-    /** Checks begun after every host argument of this entry passed; verified; unverified. */
     checks: 0, verified: 0, unverified: 0,
-    /** Stage starts: the 4.18 check, the 4.19 check, the one execution and each item assembly (Basis, evaluation, Replay). */
     questions: 0, listings: 0, executions: 0, assemblies: 0,
-    /** Final item comparisons begun and the octets they examined, through the first difference. */
     comparisons: 0, comparedOctets: 0,
-    /** Listed entries indexed by column and q, the q octets keyed, and the octets of each pinned q keyed. */
     indexed: 0, indexOctets: 0, keyOctets: 0,
-    /** Pin calls of the runner, distinct listed positions matched, and misses (no entry, or strict false at a strict use). */
     pins: 0, matched: 0, misses: 0,
-    /** Calls of the caller's answer function. */
     answers: 0,
-    /**
-     * docs/alg2/3-64-ready.md: first strict uses checked before their group's first answer, and strict
-     * flags compared with the run's actual uses after success (both counted until the first difference).
-     */
     gates: 0, flagChecks: 0,
-    /** Internal lookups by Ref, those of an unreached Ref, and the bodies and proofs delivered. */
     lookups: 0, absent: 0, bodyDeliveries: 0, proofDeliveries: 0,
   };
 }
@@ -112,7 +79,6 @@ export interface VerifyWork extends Readonly<Counters> {}
 let countsOf: (meter: unknown) => Counters;
 let partsOf: (meter: VerifyWork) => VerifyParts;
 
-/** The meter's private parts, for the driver alone. */
 export interface VerifyParts {
   readonly counts: Counters;
   readonly question: QuestionWork;
@@ -123,15 +89,6 @@ export interface VerifyParts {
   readonly request: RequestWork;
 }
 
-/**
- * Counts of verifications. It only accumulates; every allowance, index and schedule belongs to one
- * check, nested ones on the same meter included. The 4.18 checks count on question exactly as a
- * 4.18 meter would (its root counts the root comparison); the 4.19 check on listed; the one binding
- * and run, the Basis and both retained items on retain exactly as 4.17 counts them (binding, root,
- * execution with every logical use, reuse, both comparisons' candidates and octets, hashes and
- * signatures on retain.produce.root.program); the final comparisons on items and bases. Nothing a
- * caller reads changes a check.
- */
 export class VerifyWork {
   readonly #counts = counters();
   readonly #question = new QuestionWork();
@@ -153,34 +110,23 @@ export class VerifyWork {
     });
   }
 
-  /** The 4.18 checks: addresses, context, the root comparison, revisions and every listed q. */
   get question() { return this.#question; }
-  /** The 4.19 check: rosters, the proof index, the probe comparison and the additional proofs. */
   get listed() { return this.#listed; }
-  /** The binding and run (retain.produce.root and its program), the Basis (retain.produce) and both retained items. */
   get retain() { return this.#retain; }
-  /** The final byte comparisons of the evaluation and Replay items, and of the Basis. */
   get items() { return this.#items; }
   get bases() { return this.#bases; }
-  /** The canonical q bytes read to key the listed entries and each pinned q. */
   get request() { return this.#request; }
 
-  /** An independent snapshot of this meter's own counts; each stage meter gives its own. */
   toJSON() {
     return { ...this.#counts };
   }
 }
 
-/** The parts of a genuine meter. */
 export function verifyMeter(meter: unknown): VerifyParts {
   countsOf(meter);
   return partsOf(meter as VerifyWork);
 }
 
-// ---------------------------------------------------------------------------------------------
-// The evidence supply
-
-/** A free function of one zero-based evaluation position: a 3.24 strict answer. */
 export type Answer = (position: number) => unknown;
 
 /** The private supply of one check: one frozen route object per table column, and the final count. */
@@ -190,18 +136,8 @@ export interface Supply {
   readonly complete: () => boolean;
 }
 
-/**
- * The supply of one check (docs/alg2/4-20-verify-replay.md, steps 4–5 and "How to supply the
- * proofs"). Index the listed entries once by recipient column and complete q; each later pin keys
- * its actual q once. Either flag serves a probe; strict true is required at each first strict use,
- * a hit on a probed entry included, checked for the whole group before its first answer
- * (docs/alg2/3-64-ready.md). The roster is the one 4.19 compared. The answer function is asked once
- * for each first strict position, in execution order, with that position only. After success every
- * position must be used and every flag must equal the run's use.
- * Each body Ref with d listed occurrences and k checked author proofs is delivered with the first
- * max(1, k − d + 1) proofs on its first lookup and the next unused proof (or its first) on each later
- * one, counted across the whole execution. A miss throws the caller's stop object.
- */
+/** Indexes listed entries by (column, q) and distributes each body's k author proofs across d occurrences:
+ * max(1, k - d + 1) on first lookup, then one unused proof per later lookup. */
 export function prepareSupply(
   parts: VerifyParts, description: ReplayQuestion, listed: unknown, width: number, answer: Answer, stop: object,
 ): Supply {
@@ -225,7 +161,6 @@ export function prepareSupply(
       index[column] = at;
     }
     const k = latin1(bytes);
-    // The 4.16 reader rejects a repeated triple; one name, one column.
     if (at.has(k)) throw new Error("a complete q identifies one listed entry in its column");
     at.set(k, p);
     strict[p] = evaluationRequest(ev, p).strict ? 1 : 0;
@@ -242,7 +177,6 @@ export function prepareSupply(
 
   const matched = new Uint8Array(m);
   const answered = new Uint8Array(m);
-  /** docs/alg2/3-64-ready.md: positions the run used strictly, through the gate before any answer of their group. */
   const stricted = new Uint8Array(m);
   const pinned = new Map<Request, number>();
   let used = 0;
@@ -292,7 +226,6 @@ export function prepareSupply(
       const bytes = encodeRequest(q, parts.request);
       c.keyOctets += bytes.length;
       const p = at === undefined ? undefined : at.get(latin1(bytes));
-      // docs/alg2/3-64-ready.md: a probe may use an entry with either flag; the gate checks a strict use.
       if (p === undefined) {
         c.misses++;
         throw stop;
@@ -305,8 +238,6 @@ export function prepareSupply(
       pinned.set(q, p);
       return roster(p);
     };
-    // The first strict use of a matched position, new or probed before: strict true or the check
-    // stops, before the runner asks for any delivery of the group (docs/alg2/3-64-ready.md).
     const gate = (q: Request) => {
       c.gates++;
       const p = pinned.get(q);

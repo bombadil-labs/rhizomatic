@@ -1,5 +1,4 @@
-// The sealed Correction: links, standing and endpoint reads of a passed traversal
-// (spec/alg2/08-discovery.md §§3–7). ../correct.ts holds the public entries and documents the counts.
+// Sealed Correction state: spec/alg2/08-discovery.md §§3–7.
 
 import { demandAt, demandCount } from "../demands.ts";
 import { type DecidedPair, inspectStanding, type Standing, standing, standingDecision } from "../standing.ts";
@@ -19,9 +18,7 @@ export interface CorrectionState {
   readonly candidates: Value;
   readonly roles: Value;
   readonly fallback: Fallback;
-  /** The bound rule of a 3.31 call, null for a constant call. */
   readonly rule: BoundRule | null;
-  /** By pair, the retained 3.30 judgment of a 3.31 call; null for a constant call. */
   readonly judgments: readonly RuleJudgment[] | null;
   readonly names: readonly string[];
   readonly visits: readonly Uint8Array[];
@@ -113,7 +110,6 @@ export class Correction {
   }
 }
 
-/** Links, standing and the sealed run of a passed traversal, for every entry point. */
 export function finishCorrection(compared: CorrectionComparison, meter: DemandsWork): CorrectionResult {
   if (!compared.ok) return compared;
   const k = compared.correction;
@@ -212,10 +208,6 @@ export function finishCorrection(compared: CorrectionComparison, meter: DemandsW
   const ends = k.endpoints === null ? null : endpointState(k, pairRow, cw);
 
   const v = k.visits.length;
-  // Per visit a Ref; per component a name reference; per demand a size; misses; row bounds; per pair its row,
-  // its bounds and per row its pair; per occurrence its position, pair and bounds; two per link and
-  // one occurrence per received row.
-  // Under a bound rule also the rule and one judgment per pair.
   const ruled = k.rule === null ? 0 : 1 + P;
   CorrectWork.retain(cw, v + c + count + missCount + (count + 1) + P + (P + 1) + P + O + O + (O + 1) + 2 * L + L + ruled);
   return {
@@ -229,11 +221,6 @@ export function finishCorrection(compared: CorrectionComparison, meter: DemandsW
   };
 }
 
-/**
- * Both kinds of strict read keep the same demand bounds, reverse row links and misses.
- * Uses are grouped by read in a stable counting pass. Each field use also identifies
- * its field. Source pointers have a single use per pair regardless of the site count.
- */
 function readLinks(
   e: SealedEndpoints | SealedSources, reads: Int32Array, stride: 1 | 4, pairRow: Uint32Array, cw: CorrectWork,
 ) {

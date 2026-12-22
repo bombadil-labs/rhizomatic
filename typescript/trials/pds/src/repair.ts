@@ -1,31 +1,4 @@
-// Slice 2.10 (docs/alg2/2-10-blob-repair.md): can a reader fetch the blob again?
-//
-// A record still names Large, but the download fails. One authorized publisher may upload the
-// identical bytes once, with the record in place. No create, update, delete, listing, inline retry
-// gate or vacancy premise.
-//
-// The publisher fixes the intended delivery before anything else: DID, collection, key, record
-// CID, raw CID, size and an owned copy of the exact bytes (intendBlob). One fresh read
-// (readBlobOnce) is one unauthenticated getRecord at the intended path without a CID query, then at
-// most one unauthenticated getBlob, only when the record passes 17 §3 through step 4 as
-// `blob-unavailable` at the intended record CID. The getBlob body, an error body included, is
-// bounded by the intended size. One decision turns what the read observed into:
-//
-// - satisfied: the intended record CID and a download whose recheck admits a member byte-equal to
-//   the intended bytes. Only this read goes to recovery.
-// - conflict: the record passed 17 §3 steps 1–3 and its CID differs from the intended CID,
-//   whatever a later step reports (kept as `later`). No getBlob at that read.
-// - unresolved: anything else. `missing` names one of the two exact missing-blob responses that
-//   offer a repair in this trial: a complete HTTP 400 with JSON error `InvalidRequest` and message
-//   exactly `Blob not found`, or a complete HTTP 400 with error `BlobNotFound`. No response proves
-//   deletion or grants permission.
-//
-// repairBlob runs one sequence: a read, and only on an offered missing blob the dispatch check
-// (continuing permission for this exact delivery, the bound service and the account's session,
-// read at dispatch), one uploadBlob of the exact snapshot with the strict descriptor check of 2.6,
-// and after a matching upload one more fresh read that alone decides. No second repair, no record
-// write, no saved failure that can authorize a later send. The attempt that comes back is deeply
-// frozen. This module never touches the filesystem.
+// Blob repair sequence, fresh read and dispatch check.
 
 import { createHash } from "node:crypto";
 import { jsonMedia, request, type Meta, type TransportFailure } from "./http.ts";
@@ -58,9 +31,6 @@ export function freeze<T>(value: T): T {
   return Object.freeze(value);
 }
 
-// ---------------------------------------------------------------------------------------------
-// The intended delivery, fixed before anything else
-
 export interface IntendedBlob {
   readonly name: string;
   readonly did: string;
@@ -77,10 +47,6 @@ export interface IntendedBlob {
   readonly json: Uint8Array;
 }
 
-/**
- * Snapshots a blob member: an owned copy of the bytes, prepared again, whose key, record CID and
- * raw CID must be the member's. A caller that later reuses its buffer changes nothing here.
- */
 export function intendBlob(did: string, member: BlobMember, work: Work = new Work()): IntendedBlob {
   const bytes = new Uint8Array(member.bytes);
   Work.copy(work, bytes.length);
@@ -105,9 +71,6 @@ export function intendBlob(did: string, member: BlobMember, work: Work = new Wor
 function asMember(intended: IntendedBlob): BlobMember {
   return { name: intended.name, bytes: intended.bytes, key: intended.key, cid: intended.cid, record: intended.record, json: intended.json, rawCid: intended.rawCid };
 }
-
-// ---------------------------------------------------------------------------------------------
-// One fresh read: what it observed, and one decision
 
 export type MissingKind = "InvalidRequest" | "BlobNotFound";
 
@@ -222,11 +185,6 @@ function errorFields(body: Uint8Array | null): { error: string | null; message: 
   }
 }
 
-/**
- * The two exact missing-blob responses of this trial: a complete HTTP 400 with one JSON media type
- * whose error is BlobNotFound, or whose error is InvalidRequest with message exactly
- * `Blob not found`. Anything else, a redirect, reset, truncated or unrelated 400 included, is null.
- */
 export function missingKind(observation: DownloadObservation): MissingKind | null {
   if (observation.kind !== "transport" || observation.failure !== "status" || observation.httpStatus !== 400 || observation.body === null) return null;
   const types = observation.meta?.contentType ?? [];
@@ -419,18 +377,11 @@ async function observe(resolve: Binding, intended: IntendedBlob, work: Work): Pr
   return { settled, fetched: { delivery: judged.fetch, evidence: judged.evidence } };
 }
 
-/**
- * One fresh read through the service that the binding names for the DID: one getRecord, then at
- * most one getBlob. No permission, no write. The result is frozen.
- */
 export async function readBlobOnce(resolve: Binding, intended: IntendedBlob, work: Work = new Work()): Promise<BlobRead> {
   const { settled } = await observe(resolve, intended, work);
   blobReadLog.push(freeze(settled));
   return settled;
 }
-
-// ---------------------------------------------------------------------------------------------
-// The repair: one sequence
 
 /** The state of the publisher's intent, read at dispatch and never earlier. */
 export interface IntentState {
@@ -516,12 +467,6 @@ export interface RepairAttempt {
 /** The exact reply octets of the one upload, kept outside the frozen attempt for an independent check. */
 export const uploadReplies = new WeakMap<RepairAttempt, Uint8Array>();
 
-/**
- * One repair sequence. A fresh read decides. Only an offered missing blob leads to the dispatch
- * check, and only an admitted dispatch to one upload of the exact snapshot. After a matching
- * upload, one more fresh read decides alone. Satisfied there says that read recovered the
- * delivery, not that the upload restored it.
- */
 export async function repairBlob(
   resolve: Binding,
   session: Session,

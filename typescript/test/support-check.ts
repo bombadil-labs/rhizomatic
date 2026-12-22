@@ -1,6 +1,3 @@
-// Shared checks for the 4.3 tests: build witness inputs from hand sides and check a computed or
-// received report against its hand item, field by field, after receipt.
-
 import assert from "node:assert/strict";
 import { inspectValue } from "../src/value.ts";
 import { decodeResult, type PortableResult } from "../src/result.ts";

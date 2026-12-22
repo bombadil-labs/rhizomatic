@@ -1,16 +1,3 @@
-// Slice 3.23 (docs/alg2/3-23-strict.md): who supplied each row of a strict read? The union of one
-// strict read (spec/alg2/04-coverage.md §4) over already compared demands, after the implied-row
-// test of 3.21, with every contribution and every completed miss kept.
-//
-// Every request, body, typed response, receipt, observation and proof below is assembled by the
-// hand encoder and signer of ./hand.ts (02 §1, 03 §§1–2, 05 §§1–3, 06 §§1–2), or transcribed from
-// the withdrawal file by hand. Each of the 11 published lengths and hashes of coverage §10 is
-// checked against hand bytes before the witness sees anything. Each expected union is
-// hand-encoded with its rows already in chapter 01 order, and each expected range, group, miss,
-// node count and comparison bound is derived by hand in the comment beside it. Every case first
-// passes the 3.20 comparison through genuine handles with real author proofs and the landed
-// proof checker.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { inspectCoverage, type RosterEntry } from "../src/coverage.ts";
@@ -40,9 +27,6 @@ import {
 import { refT, T_SET } from "./helpers/types.ts";
 import { bytesOf, wrapped } from "./helpers/values.ts";
 import { FILE } from "./helpers/withdrawal.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Hand encodings (05 §§1–3)
 
 /** A standalone Set(R) of keys already in order. */
 const keySet = (keyT: string, keys: readonly string[]) => HEAD + ar("0d", keyT) + ar(...keys);
@@ -111,9 +95,6 @@ describe("coverage §10 lengths and hashes, by hand", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Witness helpers
-
 function strictOk(result: StrictResult): StrictRead {
   assert.ok(result.ok, "expected a strict read");
   return result.read;
@@ -167,9 +148,6 @@ function projectWith(v: Value, expression: unknown) {
 }
 const toKeys = (v: Value) => projectWith(v, ["field", ["row"], "key"]);
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 1 and 2: one withdrawal, two copies
-
 /** Questions 12–17 of coverage §6 at revision rev of M (source 4d) or A (source 41). */
 const qH = (c: "M" | "A", target: string, rev: string) => qHex(c === "M" ? "4d" : "41", rev, "01", null, "incoming", RT, neg(target));
 /** The file's question i (M at revision 02, A at 01) with its observation and receipt. */
@@ -210,10 +188,6 @@ const slotAM = (mm: { b: Demand; a: Demand; n: Demand }, aa: { b: Demand; a: Dem
 
 describe("coverage §10 one withdrawal, two copies", () => {
   test("Withdraw: 12 lookups, 12 verifications, six responses, 7,002 octets, fixed during assembly; 23 nodes", () => {
-    // By hand: each demand looks up its observation and receipt (12) and verifies their author
-    // proofs (12). Octets: the 6,072 of the six probes in 3.22, five empty responses of 114, 13's
-    // 243 and n's 117 as its candidate: 6,072 + 570 + 243 + 117 = 7,002. Six responses decoded:
-    // 813 octets read, one row checked, one candidate decoded.
     assert.equal(6_072 + 5 * 114 + 243 + N.length, 7_002);
     const meter = new DemandsWork();
     const hs = ORDER_MA.map((i) => fileStrict(i));
@@ -405,9 +379,6 @@ describe("coverage §10 one withdrawal, two copies", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Two signatures by one key
-
 const KEYS_BA = () => keys(SCHEMA.ref, [refK(a), refK(b)]);
 const atB = (name: string, rev = "01") => named(name, "proof", REF_KEY_T, refKey(b), rev);
 const atA = (name: string, rev = "01") => named(name, "proof", REF_KEY_T, refKey(a), rev);
@@ -498,9 +469,6 @@ describe("coverage §10 two signatures by one key", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// A union can hide a missing pointer
-
 const KEYS_NR = () => keys(SCHEMA.t, [[["target", refT(a)]], [["target", { kind: "entity", name: unhex(a) }]]]);
 const atNR = (name: string, key: string, resp: string, candidates: Uint8Array[]) => strict(named(name, "incoming", INCOMING_T.t, key), resp, candidates);
 /** Left and Right at N then R; Left's two answers vary. */
@@ -548,9 +516,6 @@ describe("coverage §10 a union can hide a missing pointer", () => {
     });
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 3: indexes, shapes, splits across sources and reuse
 
 const HDR_A = row(authorKey(K), header(a, A_SPEC));
 const HDR_B = row(authorKey(K), header(b, B_SPEC));
@@ -693,9 +658,6 @@ describe("indexes, shapes and splits", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 4: misuse and failure order
-
 const Q_BODY_A = lab("body", REF_KEY_T, refKey(a));
 const BODY_A = response(REF_KEY_T, HEADER_T, [row(refKey(a), header(a, A_SPEC))]);
 const KA = () => keys(SCHEMA.ref, [refK(a)]);
@@ -820,7 +782,6 @@ describe("misuse", () => {
   test("the 3.19 body read at widths 1,023 and 1,025: assembly succeeds on the meter the body and Header spent", () => {
     const q = lab("body", REF_KEY_T, refKey(wide));
     const resp = response(REF_KEY_T, HEADER_T, [row(refKey(wide), header(wide, WIDE_SPEC))]);
-    // One name: a second delivery of the body would spend another 1,048,575 units in 3.20 itself.
     for (const names of [["L"]]) {
       const meter = new DemandsWork();
       const d = passed(names.map(() => strict(q, resp, [WIDE])), meter);
@@ -919,9 +880,6 @@ function decodeValueFrom(h: string): Value {
   assert.ok(r.ok, "fixture response");
   return r.value;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 5 and 6: limits and work
 
 const E41 = tg.entity("41");
 const K_E = incomingKey({ target: E41 });
@@ -1035,9 +993,6 @@ describe("limits and work", () => {
     assert.equal(summary(run).bytes, clean(entityResponse(body)));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 7: named faults. Each test is small and runs alone.
 
 describe("named faults", () => {
   const atL = (name: string, resp: string, candidates: Uint8Array[]) => strict(named(name, "body", REF_KEY_T, refKey(a)), resp, candidates);

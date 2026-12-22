@@ -1,10 +1,3 @@
-// Hand fixtures for slice 4.7 (docs/alg2/4-7-root.md): the slotted filter and parent of invocation
-// cases §2, Relay and Filter's publication of §14, the grandchild variant of §2, metadata-only
-// table columns, recorded decisions and the root entry with its selection. Programs and bodies are
-// assembled by the hand encoder of ./hand.ts and ./policy-fixture.ts and checked against the
-// published lengths and pins; every expected root is built by the independent encoder of
-// ./invocation-fixture.ts from the fields the cases state, never from the witness.
-
 import assert from "node:assert/strict";
 import { decodeValuePair, type Value } from "../src/value.ts";
 import { selectPublications, type PublicationChoice, type Selection } from "../src/publication.ts";
@@ -20,9 +13,6 @@ import { R_ARG } from "./invocation-fixture.ts";
 import { publish } from "./publication-fixture.ts";
 
 export { ar, bs, clean, hex, K, sha, tx, unhex };
-
-// ---------------------------------------------------------------------------------------------
-// Invocation cases §2: P and its parent with one indexed slot s each
 
 const PARAM_R = decl.param("r", "relation", OK_T);
 const SLOT_S = decl.slot("s");
@@ -60,9 +50,6 @@ export const MID = clean(program({
 }));
 export const GRAND_PARENT = slottedParent(sha(MID));
 
-// ---------------------------------------------------------------------------------------------
-// Invocation cases §14: Relay and K's publication of Filter
-
 export const RELAY = clean(program({
   params: [decl.param("z", "value", "00"), PARAM_R],
   slots: [SLOT_S],
@@ -80,9 +67,6 @@ export const RELAY_PIN = "58d6263c4406c1cc5eb01b0cfaa455b779fcd4f93bcfc5cb1ab9f6
 export const RELAY_LABELS = ["zulu", "alpha", "late", "early"] as const;
 export const K_FILTER = publish(K, unhex(FILTER));
 export const K_FILTER_REF = "d1edd8c8fc87ab9311200c7a43e0f9f93f83abf81f7fdbd218e3ecb740128058";
-
-// ---------------------------------------------------------------------------------------------
-// Values, columns, decisions
 
 /** A checked Value from one embedded pair in hex. */
 export function pairValue(h: string): Value {
@@ -139,9 +123,6 @@ export function recorder(deny: (d: Decision) => boolean = () => false) {
 }
 /** [kind, path, ordinal or null] of each decision, for compact comparison. */
 export const sites = (ds: readonly Decision[]) => ds.map((d) => [d.kind, d.path.map(Number), "ordinal" in d ? d.ordinal : null] as const);
-
-// ---------------------------------------------------------------------------------------------
-// Selection and binding
 
 /** A lookup over the given program items (hex), logging each pin and throwing once armed. */
 export function lookupOf(items: readonly string[], log: string[] = [], armed: { throws: boolean } = { throws: false }) {
@@ -200,14 +181,12 @@ export const bound = (r: BindRootResult) => {
   assert.ok(r.ok, `binds: ${outcome(r)}`);
   return r.binding;
 };
-/** Decode an expected root with the 4.5 reader. */
 export function claim(h: string, expected?: string): InvocationIdentity {
   const d = decodeInvocation("root", unhex(h), expected === undefined ? undefined : unhex(expected));
   assert.ok(d.ok, `the claim decodes: ${JSON.stringify(d)}`);
   return d.identity;
 }
 
-/** Site strings as 3.43 writes them. */
 export const at = (...steps: (readonly [string, number])[]) => JSON.stringify(steps);
 export const insAt = (...ks: number[]) => ks.map((k) => ["instructions", k] as const);
 /** A metadata column whose routes must never be called: Relay and Filter make no request. */

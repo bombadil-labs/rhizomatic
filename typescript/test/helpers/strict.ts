@@ -62,7 +62,6 @@ export const SIX: Record<number, { readonly c: "M" | "A"; readonly t: string }> 
   15: { c: "A", t: ma }, 16: { c: "A", t: mb }, 17: { c: "A", t: n },
 };
 
-/** A checked key Set, each built separately on its own meter: equal keys are never shared handles. */
 export function keys(schema: ValueType, input: readonly ValueInput[], meter = new ValueWork()): Value {
   const r = makeValue(T_SET(schema), input, meter);
   assert.ok(r.ok, "fixture keys");

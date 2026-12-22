@@ -1,7 +1,3 @@
-// Slice 4.8 (docs/alg2/4-8-calls.md), evidence 6: one small named test per fault of the brief, so
-// that each disposable mutant can be run against its own test alone. Each expectation is the hand
-// model of ./entered-fixture.ts or the hand encoder of ./invocation-fixture.ts.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { decodeInvocation } from "../src/invocation.ts";

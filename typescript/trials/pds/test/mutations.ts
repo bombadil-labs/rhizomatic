@@ -1,13 +1,4 @@
-// The four named mutations of docs/alg2/2-5-local-pds.md, "Evidence for merge", the three of
-// docs/alg2/2-6-signed-blob.md, the six of docs/alg2/2-7-server-size.md, the two of
-// docs/alg2/2-8-media.md, the four of docs/alg2/2-9-inline-retry.md and the four of
-// docs/alg2/2-10-blob-repair.md. Each runs in a
-// disposable copy of src/ and test/ outside the repository: the copy's witness.ts points at this
-// checkout's witness by absolute URL, one exact text in the copy is replaced, and its named control runs
-// under a timeout, a bounded heap and at most four test workers. The checkout is never edited;
-// its sources are hashed before and after to show that. A baseline copy runs all controls first and must pass.
-//
-//   node test/mutations.ts      exit 0 when the baseline passes and every mutant fails as named
+// Named mutations applied to a disposable copy of the witness for trial fault-injection checks.
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";

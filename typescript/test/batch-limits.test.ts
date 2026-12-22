@@ -1,25 +1,3 @@
-// Slice 3.65 (docs/alg2/3-65-census.md), evidence 5: exact work of Census and Survey on execution, on a
-// calculation of the received Basis and on the offline repetition; each shared limit fitted at the
-// total and crossed one short, with the last completed work and the first untouched callback or
-// union shown; one key counted at zero fields; preflight reservation for known keys and reservation
-// at the step for computed ones; and a scan probe independent of the counters. Internal lowered
-// limits only. Batch entries take the caller's grant, so execution limits go through the 4.17 entry
-// (program limits) and the 4.20 repetition (sequence limits); the older context entry refuses a
-// batch root slot (item 3).
-//
-// Derivations on paper (see ./census-fixture.ts and ./survey-fixture.ts, "Work"):
-// - Census, §54: operand rows 1 + 1 + 5 = 7; occurrences 4 × 5 = 20 (record, field, field, row per
-//   Header); slot positions 2 + 2 = 4; uses 2 (probe) + 2 (read) = 4, all reserved in preflight because
-//   ask is a root argument; two entries; q 4 × 48 = 192 octets; key pairs 4 × 5 = 20 octets on a
-//   calculation. The report Set: Set, record, component Text, disposition Text, key {} and
-//   qualification Text are six type nodes, one payload node, five nodes per report: 7 + 2 × 5 = 17.
-// - Survey, §55: nine executed instructions (two calls, three in Census, four in Ready); operand rows
-//   1 + 5 + 7 + 25 = 38; occurrences 20 + 40 + 5 + 2 = 67; slot positions 8; uses 4 + 10 + 8 = 22;
-//   q 4 × 48 + 18 × 93 = 1,866; key pairs 4 × 5 + 18 × 45 = 830. Detail restricted to L: uses 4 + 5 +
-//   5 = 14, q 192 + 10 × 93 = 1,122, key pairs 20 + 10 × 45 = 470. Only scan's four uses are known
-//   in preflight (ask forwarded through the call); detail's probe reserves 10 and its read 8 at their
-//   steps (wanted is scan's catalog, a computed port).
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { CalculationWork } from "../src/calculation.ts";
@@ -53,14 +31,12 @@ const CENSUS_GRAPH = graphOf(CENSUS, []);
 const SURVEY_GRAPH = graphOf(SURVEY, [CENSUS, READY]);
 const kinds = (log: readonly unknown[], kind: string) => log.filter((c) => (c as Call).kind === kind).length;
 
-/** One 4.17 execution under lowered program limits, with its own log and meter. */
 function execute(i: RetainInputs, program: Partial<ProgramLimits> = {}, meter = new RetainWork()) {
   const log: unknown[] = [];
   const r = runReplayFor(i.selection(), i.args(), i.answers, i.candidates ?? [], "replay", i.batch ?? false, null, i.table(log), i.assignments ?? [],
     i.restrictions ?? [], () => true, emptyContext(), meter, undefined, undefined, undefined, lowered({ ...PROGRAM_LIMITS, ...program }));
   return { r, log, meter };
 }
-/** One 4.20 repetition of a retained claim under lowered sequence limits. */
 function repeat(claim: ReturnType<typeof claimOfItems>, i: RetainInputs, rev: string, sequence: Partial<SequenceLimits> = {}, answered: number[] = []) {
   const stores = storesAt(rev, unavailableAt(rev));
   const t = transport([stores.L, stores.R], ["L", "R"], claim.evaluation);
@@ -105,8 +81,6 @@ describe("exact work of Census (§54)", () => {
     assert.deepEqual([k.lookups, k.unions], [3, 0], "the fourth key pair is not charged: no union");
     const u = new CalculationWork();
     assert.throws(() => calc(CENSUS_ITEMS.basis, CENSUS_GRAPH, { uses: 3 }, u), ExecutionLimit);
-    // A calculation has no callbacks and reserves at each step (as for Ready in 3.64): the probe's two
-    // lookups complete, then the read's two uses cannot be held, before any lookup or union.
     assert.deepEqual([u.lookups, u.unions, u.probeUses], [2, 0, 2], "the probe completed; the read reserved nothing it could not hold");
     for (const l of [{ operandRows: 6 }, { occurrences: 19 }, { widths: 3 }] as Partial<CalculationLimits>[]) {
       assert.throws(() => calc(CENSUS_ITEMS.basis, CENSUS_GRAPH, l), ExecutionLimit, JSON.stringify(l));
@@ -182,7 +156,6 @@ describe("exact work of Survey (§55): one shared allowance across both calls", 
 
   test("execution: operand rows and occurrences fit at 38 and 67; one short stops at the last executed instruction", () => {
     assert.ok(execute(surveyInputs(), { operandRows: 38, occurrences: 67 }).r.outcome.ok);
-    // 37 rows: the last charge is detail's fetch (four eligible keys) after its probe: no answer for detail.
     const rowsLog: unknown[] = [];
     assert.throws(() => {
       const i = surveyInputs();
@@ -205,8 +178,6 @@ describe("exact work of Survey (§55): one shared allowance across both calls", 
     const i = surveyInputs();
     const fit = repeat(claim, i, "04", { uses: 22, useOctets: 1866 });
     assert.equal(fit.r.ok, true);
-    // Census's two deliveries are the last completed work; detail's read reserves 8 uses at its step
-    // (21 cannot hold them), or its last q crosses 1,865 octets, before any of its answers.
     for (const l of [{ uses: 21 }, { useOctets: 1865 }] as Partial<SequenceLimits>[]) {
       const answered: number[] = [];
       assert.throws(() => repeat(claim, i, "04", l, answered), ExecutionLimit, JSON.stringify(l));
@@ -229,9 +200,6 @@ describe("the older context entry has no batch input", () => {
 });
 
 describe("a scan probe independent of the counters", () => {
-  // Count every iteration of a retained Map or Set during one run. A probe-only Census at 04 and at a
-  // store whose inventory holds all five bodies at both components must iterate the same number of
-  // times: a probe reads no rows, so the inventory size must not reach any loop.
   function iterations<T>(f: () => T): { value: T; count: number } {
     const protos = [Map.prototype, Set.prototype] as const;
     const saved: [object, string | symbol, PropertyDescriptor][] = [];
@@ -266,23 +234,6 @@ describe("a scan probe independent of the counters", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Direct lookups (docs/alg2/4-30-inventory.md, evidence 5)
-//
-// A scan with no typed comparisons is invisible to the work counters. Identify the stepper's maps by
-// their writes: the question index with each of its forks, the strict positions and the inventories of
-// 04 §4. During one synchronous run, forbid iteration once a map holds its first entry.
-//
-// An inventory key is recognized by hand: q through its boundary (06 §1, items 0 to 5 under the ten-item
-// array head), one character per octet. Each path decides twelve questions on L,R: six for each
-// inventory. So each path writes two inventories and looks up twelve. Scan and detail ask key by key at L
-// then R. The listed check follows the table, L's six then R's six.
-//
-// What this can miss: a walk through a function taken before the hooks, or an iterator made before a
-// map's first entry; a copy that uses no iteration method, such as structuredClone; a walk of a
-// second structure beside the map (an array of inventories, say) or of a map under other keys; the size
-// property; and work before the first write or after the hooks are gone. Reads of earlier strict rows
-// (3.65's implied-row checks) are bounded by their own counters and stay allowed.
 const ROUTES = ["entries", "keys", "values", "forEach", Symbol.iterator] as const;
 type Path = "execution" | "listed" | "repetition";
 interface Watched {

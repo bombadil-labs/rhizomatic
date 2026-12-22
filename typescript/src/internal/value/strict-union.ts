@@ -1,4 +1,4 @@
-// The union of strict responses: spec/alg2/04-coverage.md §4 "Strict read".
+// Union of strict responses: spec/alg2/04-coverage.md §4.
 
 import { MAX_REPORTS } from "../probe.ts";
 import { StrictWork } from "../strict.ts";
@@ -12,13 +12,6 @@ import { resultLimit } from "./budget.ts";
 import { element, typeEqual } from "./order.ts";
 import { resultSet } from "./group.ts";
 import { receivedRows } from "./union.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Strict unions (spec/alg2/04-coverage.md §4 "Strict read", docs/alg2/3-23-strict.md)
-//
-// buildUnion forms the union of the responses of one strict read from checked Sets alone. It is
-// callable on its own, so it checks every Value invariant it relies on and every limit itself:
-// the result is a valid Set of its type whatever checked inputs a caller supplies.
 
 /** The checked union and its links. Every array is fresh and owned by the caller. */
 export interface BuiltUnion {
@@ -37,22 +30,6 @@ export interface BuiltUnion {
   readonly nodes: number;
 }
 
-/**
- * The union of k × c checked responses for a checked key Set of k keys and c components. The
- * response at position i × c + j belongs to key i and component j. `empty` is a checked empty Set
- * whose element type is a record {key, value} with exactly the key Set's element type for key;
- * every response must have exactly that type.
- *
- * Checks in order: the handles and meters, `empty` and its key type, c, then k × c against
- * MAX_REPORTS (ExecutionLimit) before reading `responses`, then its length once and each entry
- * once. For each key, a balanced merge of adjacent runs in slot order compares whole rows by
- * chapter 01 and links equal rows as it goes, so each group lists its contributors in ascending
- * demand position. The last row of the previous nonempty range must precede the first row of the
- * next one (one boundary comparison each; TypeError otherwise). Each distinct row is sized once,
- * a shared key per emitted appearance, and the result must stay within MAX_NODES before each row
- * is admitted (ExecutionLimit). Row payloads are used as they are: nothing is copied, decoded or
- * revalidated.
- */
 export function buildUnion(
   keys: Value,
   empty: Value,
@@ -100,9 +77,7 @@ export function buildUnion(
     sets[d] = rows;
     sizes[d] = rows.length;
     s += rows.length;
-    // Each real response row contains at least its 34-octet Ref. Direct callers can
-    // repeat a checked Set without going through the joint input budget. Bound the
-    // contributor arrays by the same necessary condition before allocating them.
+    // Each real response row carries at least a 34-octet Ref; bound contributor arrays by that lower bound before allocation.
     if (s * 34 > DEMAND_LIMITS.octets) throw new ExecutionLimit("too many received rows for a strict read");
   }
   StrictWork.receive(work, s);

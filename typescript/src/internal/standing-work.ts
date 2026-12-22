@@ -1,7 +1,3 @@
-// Counts for the standing step over decided pairs (docs/alg2/3-28-standing.md). The traversal
-// and judgment are in ./standing.ts, the three output Sets use makeValue and the run in
-// ../standing.ts. Only those write these counts; no decision reads them. Construction work of
-// the output Values (comparisons, components and type checks) stays on the ValueWork.
 import { ValueWork } from "../value.ts";
 
 export class StandingWork {
@@ -25,57 +21,29 @@ export class StandingWork {
   #sourceLinks = 0;
   #retained = 0;
 
-  /** The ValueWork receives the schema check of D and the construction of the three outputs. */
   constructor(values: ValueWork = new ValueWork()) {
-    ValueWork.budget(values); // reject lookalikes and proxies before keeping the meter
+    ValueWork.budget(values);
     this.#values = values;
   }
 
-  /** The ValueWork of the output construction and of the schema check of D. */
   get values() { return this.#values; }
-  /** Calls with a genuine D, lookup and meter. */
   get calls() { return this.#calls; }
-  /** Candidate Refs of D entered into the reached set, without a lookup. */
   get candidates() { return this.#candidates; }
-  /** Calls of the caller's lookup: one per reached Ref, leaves included. */
   get lookups() { return this.#lookups; }
-  /** Reserved group entries, including any left unread after a missing decision. */
   get pairs() { return this.#pairs; }
-  /** Pairs with dispute or suppress: the admitted edges. */
   get admitted() { return this.#admitted; }
-  /** Refs reached by an admitted edge and not already reached, each once. */
   get reached() { return this.#reached; }
-  /** Vertices judged, each once, on complete input. */
   get judged() { return this.#judged; }
-  /**
-   * Admitted edges visited during judgment: once when its target reads the standing of its
-   * source, and once when its source releases its target. At most two per admitted edge.
-   */
   get edgeVisits() { return this.#edgeVisits; }
-  /** Effective pairs: admitted with a standing source. */
   get effective() { return this.#effective; }
-  /** Calls that returned incomplete or cycle. */
   get refusals() { return this.#refusals; }
-  /** Element comparisons ordering and deduplicating the three outputs and nested cause sets. */
   get sortComparisons() { return this.#sortComparisons; }
-  /** Expanded nodes of the survivors Set: 4 + 2S. */
   get survivorNodes() { return this.#survivorNodes; }
-  /** Expanded nodes of the causes Set: 8 + 4V + E. */
   get causeNodes() { return this.#causeNodes; }
-  /** Expanded nodes of the decisions Set: 7 + 5P. */
   get decisionNodes() { return this.#decisionNodes; }
-  /** Links from cause elements to decisions rows: one per effective pair. */
   get causeLinks() { return this.#causeLinks; }
-  /** Entries of the per-target decision lists: one per pair. */
   get decisionLinks() { return this.#decisionLinks; }
-  /** Source causes rows by decision, nulls included: one per pair. */
   get sourceLinks() { return this.#sourceLinks; }
-  /**
-   * Positions retained by successful runs beside the three Values: per reached target its Ref,
-   * standing flag, cause split and causes row (4V); two arrays of V + 1 bounds; one link per
-   * effective pair (E); per pair a list entry, a target row, a source Ref, a disposition, an
-   * effective flag and a source row (6P).
-   */
   get retained() { return this.#retained; }
 
   toJSON() {
@@ -101,8 +69,6 @@ export class StandingWork {
     };
   }
 
-  // Private fields throughout: a caller can shadow the public getters. Each static method throws
-  // TypeError for anything but a StandingWork.
   static check(m: StandingWork): void { void m.#calls; }
   static valueMeter(m: StandingWork): ValueWork { return m.#values; }
   static call(m: StandingWork): void { m.#calls++; }

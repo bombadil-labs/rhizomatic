@@ -1,7 +1,3 @@
-// Slice 4.15 (docs/alg2/4-15-source-pointers.md), evidence 4: controls. Programs and claims come from
-// the hand encoders of ./pointers-fixture.ts and its neighbours; every expected use, read, union,
-// pair, hit, decision and standing comes from the hand model pModel, never from the witness.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
@@ -56,9 +52,6 @@ function checked(w: PWorld, act: boolean, prog = SPLIT): { c: BasisCalculation; 
 }
 const split = (o: Partial<PWorld> & { act?: boolean }): PWorld => ({ ...splitWorld(o.act ?? true, "35"), decide: splitDecide(o.act ?? true), ...o });
 
-// ---------------------------------------------------------------------------------------------
-// Shapes
-
 describe("several sources in one visit, unequal slots, a self-pair, a dispute cycle and a later winning test", () => {
   test("two sources at one visit read in encounter order; S has two components, H one and P two", () => {
     // At A, z gives B (position 0) and C (position 1); aa gives C again. Each source has its own read.
@@ -75,10 +68,6 @@ describe("several sources in one visit, unequal slots, a self-pair, a dispute cy
     assert.deepEqual([calculationSourceRead(c, 0, 0).misses.length, calculationSourceRead(c, 0, 1).rows], [1, 2]);
     // The pair from B has signers {K}: test 2's pointer site finds no row.
     assert.deepEqual(calculationSite(c, 0, 0, 2, 0).hits, []);
-    // Carried from the 4.15 review (docs/alg2/4-16-replay-reader.md, evidence 5): each source
-    // contributor goes back to its own read and union row, never read 0's. By the model, use 8 is
-    // z's pointers of C, the first member of C's read (read 1). z's only row there is C_ROWS[2]; in
-    // C's union, C_ROWS[1] (position 1) is row 0 and C_ROWS[2] (position 2) row 1, shared with aa's row 1.
     assert.deepEqual(m.questions[8], ["source", "z", "pointers", C]);
     assert.deepEqual(m.sourceReads[1]!.union.map((u) => u.from), [[[9, 0]], [[8, 0], [9, 1]]]);
     const back = calculationSourceContributor(c, 8, 0);
@@ -185,7 +174,6 @@ describe("a sparse parameter used only in a skipped pointer predicate; a rule wi
     // Union order: 1 (d), 2 (x), 0 (s, Some): the d row is union row 0.
     assert.deepEqual([calculationPair(c, 0, 0).winner, calculationSite(c, 0, 0, 1, 0)], [0, { kind: "pointer", hits: m.pairs[0]!.hits[0] }]);
     assert.deepEqual(m.pairs[0]!.hits[0], [0]);
-    // The parameter is demanded: a Basis without it fails the 4.11 input check before any calculation.
     const without = item({
       pin: sha(prog), publications: [], at: 5, args: [[0, pair(SEEDS_T, ar(ar(bs(A))))], [2, pair(ROLES_T, ar(ar(tx("s"))))]],
       slots: [[Z], [Z], [Z]], restrictions: [], requests: pEntries(w, m), outputs: record([["survivors", SEEDS_T, pPorts(m)[0]]]), candidates: record([]),
@@ -215,9 +203,6 @@ describe("empty seeds, empty roles, an idle correction", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// One pointers entry shared by an ordinary read, two corrections and a restricted child
 
 describe("a pointers entry shared by an ordinary read, a second correction and a restricted child", () => {
   test("every use takes its own number; the child's slot position 0 projects component 1; offsets both ways", () => {
@@ -283,9 +268,6 @@ describe("a pointers entry shared by an ordinary read, a second correction and a
     assert.deepEqual([meter.reads, meter.corrections, meter.sourceReads, meter.hits, meter.reuses], [1, 3, 3, 15, 2 + 15 + 15 + 6 - 15]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Handles, copies, positions and direct imports
 
 describe("handles, positions, copies and direct imports", () => {
   test("RangeError for bad positions, TypeError for forged handles and wrong use kinds; copies fresh; sealed Values shared", () => {

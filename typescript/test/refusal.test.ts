@@ -1,8 +1,3 @@
-// Slice 4.32 (docs/alg2/4-32-selection-refusals.md), evidence 1 and 2: result bytes §16. Which
-// failure can a colleague send? ./refusal-fixture.ts holds the derivation of every item, site,
-// order and lookup. Each selection's own reason and whole site is compared with the hand answer
-// before anything is encoded.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { graphPrograms, graphProgram, programPin } from "../src/program.ts";

@@ -1,18 +1,3 @@
-// Slice 4.13 (docs/alg2/4-13-incoming.md), "Links and work" and evidence 4: each new allowance is
-// fitted and crossed by one under a small private lowering, with every figure derived by hand from
-// the claim beside it. Counts persist through negatives and stops; allowances reset per calculation.
-//
-// True 2020 by hand (Review, act true, roles d and s, one component z):
-// - operand rows: |D| + |roles| = 1 + 2 = 3; one step; widths S, H, P = 1 each: 3 slot positions.
-// - uses: A, then B (through B → A), then C (through C → B): 3 × |roles| × |S| = 6; seeds reserve 2.
-// - key octets: each {role, target} pair is 1 + 19 (type) + 39 (payload) = 59; six uses: 354.
-// - rule steps: a pair with one member evaluates test 0's site predicate eq(field(field(row, p), role),
-//   literal) (5), test 0 and(param act, site) (3), test 1's site predicate (5) and test 1 (1): 14.
-//   Two pairs: 28. Each step also spends a program occurrence; the program has no other expression.
-// - comparison components: one Text comparison per site run: 2 sites × 2 pairs = 4.
-// - pairs 2; members 1 per group; reached Set of 3 Refs: 4 + 2 × 3 = 10 nodes.
-// - outputs: survivors 4 + 2 × 1 = 6, causes 8 + 4 × 3 + 1 = 21, decisions 7 + 5 × 2 = 17 nodes.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
@@ -94,8 +79,6 @@ describe("each new allowance fits and crosses by one", () => {
   });
 
   test("matching squares the two positions on one arithmetic allowance across visits", () => {
-    // On true 2020 both s positions (1 and 5) have positive squares. Each multiplication
-    // charges 1×1 + 1×1 + (1+1)×(1+1) = 6 units before reduction (3.12).
     const position = RX.field(RX.field(RX.row, "p"), "position");
     const positive = RX.matching(RX.bin("gt", RX.bin("mul", position, position), RX.num(0)));
     const rule = ruleOf([[RX.bin("and", RX.param("act"), positive), "suppress"]], "ignore");
@@ -152,9 +135,6 @@ describe("each new allowance fits and crosses by one", () => {
 });
 
 describe("allowances shared across corrections and reads", () => {
-  // Both (./incoming-fixture.ts) on B → A with one d Pointer. fix1 (Review): one pair, 14 steps; fix2
-  // (one test matching d): its site predicate (5) and the test (1), 6 steps. Uses: r0 1, fix1 4,
-  // fix2 4, r1 1: 10 uses of 59-octet key pairs, 590 octets, repeats included.
   const both = lazyValue(() => inputsOf(bothClaim(), graphOf(BOTH, [])));
   test("rule steps: 20 fit; at 19 the sibling correction crosses after the first has finished", () => {
     assert.equal(calculateLowered(both(), { ruleSteps: 20 }).ok, true);
@@ -194,7 +174,6 @@ describe("orders of failure, reuse and growth", () => {
     assert.deepEqual([meter.misses, meter.cycles], [1, 0]);
     assert.equal(calculateBasis(inputsOf(reviewClaim(c), GRAPH()), meter).ok, false);
     assert.deepEqual([meter.misses, meter.cycles, meter.negatives], [1, 1, 2]);
-    // The same meter, a third time: allowances are fresh, counts accumulate.
     throwsLimit(() => calculateLowered(T2020(), { ruleSteps: 27 }, meter), /occurrences/);
     const r = calculateBasis(T2020(), meter);
     assert.equal(r.ok, true);

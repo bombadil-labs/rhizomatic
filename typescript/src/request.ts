@@ -1,15 +1,4 @@
-// Exact standalone requests: spec/alg2/06-receipts.md §§1 and 4 with the index schemas of
-// spec/alg2/04-coverage.md §2, under the local policy of docs/alg2/3-16-requests.md.
-//
-// makeRequest checks explicit fields and a checked key Value and builds the canonical ten-item
-// array once. decodeRequest checks standalone bytes in the order of 06 §4 and keeps them. Both
-// give the same kind of immutable checked Request. Its identity is its canonical bytes: compare
-// two with sameRequest. inspectRequest returns fresh copies of every field. responseType derives
-// the full typed result Set of {key, value} from the index and the exact key schema alone, with
-// or without any response. Nothing here reads, authorizes, checks receipts or validates rows.
-//
-// A semantic refusal is a returned reason. A forged handle or meter is a TypeError. A local limit
-// throws ExecutionLimit with no partial result. Unrelated host errors propagate.
+// Exact standalone requests: spec/alg2/06-receipts.md §§1, 4 and spec/alg2/04-coverage.md §2.
 
 import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
 import { width } from "./assertion.ts";
@@ -30,13 +19,8 @@ import { extent, owned, realLength, realView } from "./internal/octets.ts";
 
 export const REQUEST_DOMAIN = "rhizomatic.request";
 
-/**
- * The local ceiling on one whole request q, inclusive, on input and on construction. It includes
- * every header and the embedded key pair. A private execution policy, not a wire rule.
- */
 export const MAX_REQUEST_OCTETS = MAX_ITEM_OCTETS;
 
-/** The local ceiling on the cutoff count of one request, inclusive. Not a wire rule. */
 export const MAX_CUTOFFS = 65_536;
 
 const GENERATION = 2;
@@ -82,11 +66,6 @@ export type DecodeRequestResult =
   | { readonly ok: true; readonly request: Request }
   | { readonly ok: false; readonly reason: "invalid-encoding" | "unsupported" | "invalid-request" };
 
-/**
- * Counts for requests. Framing, copying, comparison of whole requests and the fraction budget stay
- * on Work, and key construction, schema checks and key decoding on ValueWork. Pass one meter to
- * share a budget across operations.
- */
 export class RequestWork {
   readonly #value: ValueWork;
   #supplied = 0;
@@ -100,18 +79,12 @@ export class RequestWork {
     this.#value = value;
   }
 
-  /** The key meter and the meter that holds framing, copies and the fraction budget. */
   get value() { return this.#value; }
   get work() { return ValueWork.budget(this.#value); }
-  /** Octets accepted for processing: a whole decoded input, or each supplied coordinate. */
   get supplied() { return this.#supplied; }
-  /** Octets of request bytes produced: the construction output and each encoded copy. */
   get emitted() { return this.#emitted; }
-  /** Cutoff entries visited. */
   get entries() { return this.#entries; }
-  /** Adjacent cutoff comparisons. */
   get comparisons() { return this.#comparisons; }
-  /** Magnitude octets of the CBOR argument for each cutoff time and effective time. */
   get widths() { return this.#widths; }
 
   toJSON() {
@@ -126,8 +99,6 @@ export class RequestWork {
     };
   }
 
-  // Use private fields throughout validation. Public getters can be shadowed by caller code
-  // that changes the input between framing, checking the key and retaining the request.
   static valueMeter(m: RequestWork): ValueWork { return m.#value; }
   static budget(m: RequestWork): Work { return ValueWork.budget(m.#value); }
   static supply(m: RequestWork, n: number): void { m.#supplied += n; }
@@ -136,9 +107,6 @@ export class RequestWork {
   static comparison(m: RequestWork): void { m.#comparisons++; }
   static widths(m: RequestWork, n: number): void { m.#widths += n; }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Schemas (04 §2). Kept private and frozen; responseType hands out fresh copies.
 
 type Row = "header" | "pointer" | "proof";
 
@@ -222,13 +190,9 @@ function copyType(t: ValueType): ValueType {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// The checked request
-
 interface Span { readonly start: number; readonly end: number }
 interface Cut { readonly op: number; readonly time: bigint; readonly untimed: boolean }
 interface State {
-  /** The canonical bytes, owned and never handed out. */
   readonly bytes: Uint8Array;
   readonly source: Span;
   readonly revision: Span;
@@ -278,7 +242,7 @@ export function isRequest(x: unknown): x is Request {
 }
 
 function meterOf(meter: RequestWork): RequestWork {
-  RequestWork.valueMeter(meter); // Check the private brand before reading caller fields.
+  RequestWork.valueMeter(meter);
   return meter;
 }
 
@@ -290,7 +254,6 @@ export function encodeRequest(request: Request, meter: RequestWork = new Request
   return new Uint8Array(s.bytes);
 }
 
-/** Request identity: equality of the entire canonical bytes. Charges the octets compared. */
 export function sameRequest(a: Request, b: Request, meter: RequestWork = new RequestWork()): boolean {
   const x = open(a).bytes;
   const y = open(b).bytes;
@@ -303,12 +266,7 @@ export function requestOctets(request: Request): number {
   return open(request).bytes.length;
 }
 
-/**
- * The inventory of q (04 §4, 06 §1): its canonical prefix through the boundary, as a Latin-1
- * string. It holds the domain, generation, profile, source, revision and boundary in that order,
- * each item self-delimiting, so two inventories are equal exactly when every coordinate is.
- * Cutoffs, effective time, index and key are excluded. Charges the octets read.
- */
+/** Canonical prefix through boundary as a Latin-1 string (self-delimiting items); excludes cutoffs, effective time, index and key. */
 export function requestInventory(request: Request, meter: RequestWork = new RequestWork()): string {
   const s = open(request);
   const m = meterOf(meter);
@@ -316,14 +274,7 @@ export function requestInventory(request: Request, meter: RequestWork = new Requ
   return Buffer.from(s.bytes.buffer, s.bytes.byteOffset, s.boundary.end).toString("latin1");
 }
 
-/**
- * The scope of q and its question within that scope, for the implied-row test (04 §4,
- * docs/alg2/3-21-implied.md). The scope is the canonical prefix through the effective time: the
- * domain, generation, profile, source, revision, boundary, the exact cutoff array and the time
- * mode with any effective time, each item self-delimiting. The question is the rest: the index
- * and the key pair. Both are Latin-1 strings; q is exactly their concatenation, so two requests
- * are equal exactly when both parts are. Charges the octets read.
- */
+/** Splits canonical q into self-delimiting Latin-1 prefix (through effective time) and suffix (index and key pair) so q === scope + question. */
 export function requestScope(request: Request, meter: RequestWork = new RequestWork()): { readonly scope: string; readonly question: string } {
   const s = open(request);
   const m = meterOf(meter);
@@ -340,19 +291,11 @@ export function requestSuffix(request: Request, meter: RequestWork): string {
   return Buffer.from(s.bytes.buffer, s.bytes.byteOffset + s.scope, length).toString("latin1");
 }
 
-/**
- * The index and the checked key of q, read without copying any coordinate (docs/alg2/3-22-probe.md).
- * The key is an immutable checked Value.
- */
 export function requestQuestion(request: Request): { readonly index: IndexName; readonly key: Value } {
   const s = open(request);
   return { index: s.index, key: s.key };
 }
 
-/**
- * Whether a and b have the same scope: equal canonical prefixes through the effective time, as in
- * requestScope, compared in place with no copy. Charges the octets compared.
- */
 export function sameScope(a: Request, b: Request, meter: RequestWork = new RequestWork()): boolean {
   const x = open(a);
   const y = open(b);
@@ -361,19 +304,11 @@ export function sameScope(a: Request, b: Request, meter: RequestWork = new Reque
     && compareBytes(x.bytes.subarray(0, x.scope), y.bytes.subarray(0, y.scope), RequestWork.budget(m)) === 0;
 }
 
-/**
- * Whether the checked keys have type Set(R) for an exact key schema R of the index, with or
- * without any key. An unknown index throws TypeError. A Set of bare Refs is not a Set of body keys.
- */
+/** Checks whether keys is Set(R) for an exact index key schema R (e.g. a Set of bare Refs is not a body-key Set). */
 export function hasKeySetType(index: unknown, keys: Value, meter: ValueWork = new ValueWork()): boolean {
   return keySetResponseType(index, keys, meter) !== null;
 }
 
-/**
- * The response type Set({key: R, value: V}) of the index for the exact key schema R of the
- * checked key Set, or null when the keys have no such type (docs/alg2/3-23-strict.md). The same
- * checks and work as hasKeySetType. An unknown index throws TypeError. A fresh type each call.
- */
 export function keySetResponseType(index: unknown, keys: Value, meter: ValueWork = new ValueWork()): ValueType | null {
   if (!isIndexName(index)) throw new TypeError("expected one of the seven index names");
   const { keys: schemas, row } = INDEXES.get(index)!;
@@ -385,12 +320,6 @@ export function keySetResponseType(index: unknown, keys: Value, meter: ValueWork
   return null;
 }
 
-/**
- * The response type Set({key: R, value: V}) of the index for the exact key schema R of one checked
- * key, or null when the key has none of the index's schemas (docs/alg2/4-9-basis-reader.md). The
- * same schema checks as a request, without a request, revision or store. An unknown index throws
- * TypeError. A fresh type each call.
- */
 export function keyResponseType(index: unknown, key: Value, meter: ValueWork = new ValueWork()): ValueType | null {
   if (!isIndexName(index)) throw new TypeError("expected one of the seven index names");
   if (!isValue(key)) throw new TypeError("expected a checked Value");
@@ -416,11 +345,6 @@ export function inspectRequest(request: Request): RequestFields {
   };
 }
 
-/**
- * The full result type of q: Set of the record {key, value} with the exact key schema and the
- * Header, Pointer or Proof row of the index. A fresh type on each call. It describes a possible
- * response; it never stands for one.
- */
 export function responseType(request: Request): ValueType {
   const s = open(request);
   return {
@@ -434,9 +358,6 @@ export function responseType(request: Request): ValueType {
     },
   };
 }
-
-// ---------------------------------------------------------------------------------------------
-// Sizes and writing
 
 /** ["rhizomatic.request", 2, "preview.1": the array head and three fixed items. */
 const PREFIX = envelope(10, REQUEST_DOMAIN);
@@ -473,16 +394,9 @@ function compareCuts(m: RequestWork, a: Cut, b: Cut): number {
   return Number(a.untimed) - Number(b.untimed);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Construction
-
 const INVALID = Object.freeze({ ok: false, reason: "invalid-request" } as const);
 const UNSUPPORTED = Object.freeze({ ok: false, reason: "unsupported" } as const);
 
-/**
- * A private copy of one nonempty coordinate, taken from the real view extent. Its size is added
- * before it is copied, so an oversized coordinate stops without a copy. null for a bad shape.
- */
 function coordinate(m: RequestWork, size: Size, value: unknown): Uint8Array | null {
   const length = extent(value);
   if (length === null || length === 0) return null;
@@ -557,13 +471,6 @@ function writeScope(out: ItemWriter, { source, revision, boundary, cuts, at }: N
   return spans;
 }
 
-/**
- * Checks explicit fields and builds q (docs/alg2/3-16-requests.md). Each caller field is read
- * once. A forged meter or key throws TypeError before anything else is read. Then the binding
- * (unsupported) and each remaining field in wire order (invalid-request). For each cutoff: its
- * shape, then its size, then its order against the previous one. The count limit applies before
- * any entry is read. The running size stops at the local ceiling before the next field expands.
- */
 export function makeRequest(input: RequestInput, meter: RequestWork = new RequestWork()): MakeRequestResult {
   const m = meterOf(meter);
   if (typeof input !== "object" || input === null) throw new TypeError("makeRequest needs an object of fields");
@@ -614,20 +521,8 @@ export function makeRequest(input: RequestInput, meter: RequestWork = new Reques
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Decoding
-
 const NOT_ENCODED = Object.freeze({ ok: false, reason: "invalid-encoding" } as const);
 
-/**
- * Decodes one standalone request in the order of 06 §4. The real input extent is bounded first,
- * and shared storage is copied once. Then one complete restricted item with the literal domain
- * first (invalid-encoding), the generation and profile (unsupported), the arity and each field in
- * wire order (invalid-request). The cutoff count is checked after framing and before any entry is
- * read. The key is the last item, so it spans the rest of the input; it is decoded as an isolated
- * pair with a second framing pass, then checked against the index schemas. On success the request
- * keeps a private copy of the input, which is already canonical.
- */
 export function decodeRequest(bytes: Uint8Array, meter: RequestWork = new RequestWork()): DecodeRequestResult {
   const m = meterOf(meter);
   if (!isUint8Array(bytes)) throw new TypeError("the input must be a Uint8Array");
@@ -690,8 +585,6 @@ export function decodeRequest(bytes: Uint8Array, meter: RequestWork = new Reques
   const index = r.textOrNull();
   if (index === null || !INDEXES.has(index)) return INVALID;
 
-  // The key codec can run caller code through a meter prototype check. Decode the key
-  // from the same private snapshot we retain, even when the supplied bytes are unshared.
   if (!shared) {
     Work.copy(RequestWork.budget(m), length);
     input = new Uint8Array(input);
@@ -721,16 +614,6 @@ export function decodeRequest(bytes: Uint8Array, meter: RequestWork = new Reques
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Questions for one fixed read or probe (docs/alg2/3-24-acquire.md)
-//
-// A column prefix is the canonical prefix of q through the common clock: the array head and the
-// fixed binding, then source, revision, boundary, the cutoff array and the clock. A key binding is
-// the index with the exact key schema of one checked key Set. Each q at one key and one column is
-// the prefix, the index and the key pair, built by the same writer as makeRequest. Both handles
-// are opaque: only these functions build them, after their checks.
-
-/** The local ceilings across the input columns of one acquisition, inclusive. Not a wire rule. */
 export const MAX_PREFIX_OCTETS = 16_777_216;
 export const MAX_PREFIX_CUTOFFS = 65_536;
 
@@ -738,9 +621,7 @@ export const MAX_PREFIX_CUTOFFS = 65_536;
 export class PrefixBudget {
   #octets = 0;
   #cutoffs = 0;
-  /** Prefix octets charged so far, each column once. */
   get octets() { return this.#octets; }
-  /** Cutoff triples charged so far, each column's count once, before its entries. */
   get cutoffs() { return this.#cutoffs; }
   static charge(b: PrefixBudget, n: number): void {
     if (!Number.isSafeInteger(n) || n < 0) throw new TypeError("invalid prefix size");
@@ -757,7 +638,6 @@ export class PrefixBudget {
 }
 
 interface PrefixState {
-  /** The canonical prefix through the clock, owned and never handed out. */
   readonly bytes: Uint8Array;
   readonly source: Span;
   readonly revision: Span;
@@ -792,13 +672,7 @@ export function prefixOctets(prefix: ColumnPrefix): number {
   return openPrefix(prefix).bytes.length;
 }
 
-/**
- * Field equality of two checked prefixes under one common clock (docs/alg2/3-43-restrictions.md):
- * the source, the revision, and the scope, which is the boundary with the complete cutoff list.
- * Each is an exact comparison of canonical bytes, charged to the meter's budget. The clock item
- * ends both prefixes and is equal by construction, so the scope compares from the boundary head
- * to the end.
- */
+/** Exact canonical-byte field equality under a shared clock; since the trailing clock item matches by construction, scope compares from the boundary head to the end. */
 export function comparePrefixes(a: ColumnPrefix, b: ColumnPrefix, meter: RequestWork): {
   readonly source: boolean; readonly revision: boolean; readonly scope: boolean;
 } {
@@ -813,11 +687,6 @@ export function comparePrefixes(a: ColumnPrefix, b: ColumnPrefix, meter: Request
   };
 }
 
-/**
- * The component fields of a checked prefix as encoded items (13 §2, docs/alg2/4-7-root.md): the
- * source Bstr item, and the boundary Bstr item followed by the cutoff array, exactly as they
- * appear in q. Copy just these items so the checked prefix and revision stay private.
- */
 export function prefixItems(prefix: ColumnPrefix): { readonly source: Uint8Array; readonly scope: Uint8Array; readonly cutoffs: number } {
   const p = openPrefix(prefix);
   const clock = p.at === null ? 1 : integerSize(p.at);
@@ -830,7 +699,6 @@ export function prefixItems(prefix: ColumnPrefix): { readonly source: Uint8Array
   };
 }
 
-/** A fresh copy of the revision octets of a checked prefix alone (docs/alg2/4-17-retain-replay.md). */
 export function prefixRevision(prefix: ColumnPrefix): Uint8Array {
   const p = openPrefix(prefix);
   return p.bytes.slice(p.revision.start, p.revision.end);
@@ -849,15 +717,6 @@ export function inspectPrefix(prefix: ColumnPrefix): {
   };
 }
 
-/**
- * Checks one column's coordinates and cutoffs under the rules of makeRequest and builds its
- * canonical prefix through the common clock (docs/alg2/3-24-acquire.md). Generation 2 and
- * preview.1 are fixed. Reads column.source, column.revision, column.boundary and column.cutoffs
- * once each, in that order, and each cutoff entry and its three items once. The running size
- * includes the array head and fixed binding; each coordinate is charged before it is copied, the
- * cutoff count before any entry and the clock last. A local limit throws ExecutionLimit and any
- * invalid field throws TypeError. The clock was checked by the caller.
- */
 export function makePrefix(column: Record<string, unknown>, at: bigint | null, budget: PrefixBudget, meter: RequestWork): ColumnPrefix {
   const m = meterOf(meter);
   if (!(budget instanceof PrefixBudget)) throw new TypeError("expected a PrefixBudget");
@@ -909,10 +768,6 @@ export function isIndexName(index: unknown): index is IndexName {
   return typeof index === "string" && INDEXES.has(index);
 }
 
-/**
- * The index with the exact key schema of the checked key Set, found once, or null when the keys
- * have no such type: the same checks as keySetResponseType. An unknown index throws TypeError.
- */
 export function bindKeys(index: unknown, keys: Value, meter: ValueWork): KeyBinding | null {
   if (!isIndexName(index)) throw new TypeError("expected one of the seven index names");
   if (!isValue(keys)) throw new TypeError("the keys must be a checked Value");
@@ -941,11 +796,6 @@ export function questionOctets(prefix: ColumnPrefix, binding: KeyBinding, i: num
   return p.bytes.length + 1 + s.index.length + keyAt(s, i, m).pair.length;
 }
 
-/**
- * The checked q for key i of the binding under a column prefix: the prefix, the index and the key
- * pair, with the key taken from the Set itself. A whole q above MAX_REQUEST_OCTETS throws
- * ExecutionLimit before it is built.
- */
 export function buildQuestion(prefix: ColumnPrefix, binding: KeyBinding, i: number, meter: RequestWork): Request {
   const p = openPrefix(prefix);
   const s = openBinding(binding);
@@ -954,10 +804,6 @@ export function buildQuestion(prefix: ColumnPrefix, binding: KeyBinding, i: numb
   return writeQuestion(p, s.index, s.schema, s.row, key, pair, m);
 }
 
-/**
- * The one writer of a q under a column prefix: the prefix, the index and the key pair. A whole q
- * above MAX_REQUEST_OCTETS throws ExecutionLimit before it is built.
- */
 function writeQuestion(p: PrefixState, index: IndexName, schema: ValueType, row: Row, key: Value, pair: Uint8Array, m: RequestWork): Request {
   const total = p.bytes.length + 1 + index.length + pair.length;
   if (total > MAX_REQUEST_OCTETS) throw new ExecutionLimit(`a request exceeds ${MAX_REQUEST_OCTETS} octets`);
@@ -984,7 +830,6 @@ function writeQuestion(p: PrefixState, index: IndexName, schema: ValueType, row:
   }));
 }
 
-/** One sized q of a single typed key, ready to be written (docs/alg2/4-18-replay-question.md). */
 export interface KeyQuestion {
   /** The exact length of q. */
   readonly octets: number;
@@ -992,13 +837,6 @@ export interface KeyQuestion {
   readonly build: () => Request;
 }
 
-/**
- * The q of one checked key under a checked column prefix (docs/alg2/4-18-replay-question.md): the
- * key's exact schema among the index's own, found once as in keyResponseType, then the key pair
- * encoded once (temporary) and the exact length of q. Nothing is allocated for q until build is
- * called, so a caller can fit the whole q against its own allowance first. Null when the key has
- * none of the index's schemas. An unknown index, a forged prefix, key or meter throws TypeError.
- */
 export function sizeKeyQuestion(prefix: ColumnPrefix, index: unknown, key: Value, meter: RequestWork): KeyQuestion | null {
   const p = openPrefix(prefix);
   const m = meterOf(meter);

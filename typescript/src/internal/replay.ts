@@ -1,12 +1,4 @@
-// Standalone evaluation and Replay items (spec/alg2/15-replay.md §§1–3 and 5) under the local
-// policy of docs/alg2/4-16-replay-reader.md. ../replay.ts holds the public exports and documents
-// the entry. The sealed state, its constructor and the limits a test lowers never leave this module.
-//
-// A ReplayItem is one checked item of either domain: its kind, its exact bytes, their SHA-256 and
-// every field in received order. It is a claim about a successful run. Nothing here requests
-// anything from a store, checks a signature, searches for a proof, executes, produces, decides an
-// authority, interprets a premise, grants or verifies, resolves a named object or compares the
-// item with bindings, demands or any other item.
+// Standalone evaluation and Replay items: spec/alg2/15-replay.md §§1–3 and 5.
 
 import { isIndexName, keyResponseType, type IndexName } from "../request.ts";
 import { ExecutionLimit, memberWork, Reader, Work } from "../restricted.ts";
@@ -18,24 +10,13 @@ import { compareOctets, copy, sameOctets } from "./octets.ts";
 import { exposeCounts } from "./counts.ts";
 import { lowerLimits, position } from "./host.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Limits
-
-/** The private ceilings of one item, inclusive. They bound work here and add no wire rule. */
 export interface ReplayLimits {
-  /** Octets of the whole item, envelope included. */
   readonly octets: number;
-  /** Revision entries of an evaluation. */
   readonly revisions: number;
-  /** Request entries of an evaluation. */
   readonly requests: number;
-  /** Authorities of one request. */
   readonly authorities: number;
-  /** Authority appearances across all requests. */
   readonly authorityAppearances: number;
-  /** Authentication entries. */
   readonly authentications: number;
-  /** Expanded type plus payload nodes across every request key. */
   readonly keyNodes: number;
 }
 
@@ -54,48 +35,23 @@ export function loweredReplay(limits: unknown): ReplayLimits {
   return lowerLimits(REPLAY_LIMITS, limits);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Work
-
 function counters() {
   return {
-    /** Items begun, after the host arguments passed, and how many of each domain were asked for. */
     items: 0, evaluations: 0, replays: 0,
-    /** The true extent of each input within the octet ceiling. */
     inputOctets: 0,
-    /** Octets copied: each input snapshot, each expected digest and the byte strings inside checked
-     * Values. Other byte fields are views into the owned snapshot. */
     copiedOctets: 0,
-    /** Octets and items examined by framing: the whole item, each embedded pair again and each proof
-     * Bstr's contents again. */
     framedOctets: 0, framedItems: 0,
-    /** The extra framing scans of embedded pairs (context and keys) inside framedOctets. */
     pairScans: 0, pairScanOctets: 0,
-    /** The extra framing scans of proof contents inside framedOctets. */
     proofScans: 0, proofScanOctets: 0,
-    /** SHA-256 calls and octets: the whole item, once, after shape. */
     hashes: 0, hashedOctets: 0,
-    /** Typed work of every embedded pair (ValueWork): nodes, type checks, element comparisons and
-     * components, Text and byte octets, integer widths and fraction units. */
     typeNodes: 0, valueNodes: 0, typeChecks: 0, valueComparisons: 0, valueComponents: 0, valueOctets: 0, valueWidths: 0, fractions: 0,
-    /** Sequence heads read (revisions, requests, each authority list, authentications), including
-     * empty and over-limit lists, and the 32-octet digest fields read. */
     sequences: 0, digests: 0,
-    /** Entries read by kind: revisions, context pairs, requests, keys and their nodes added to the
-     * aggregate, authority appearances and authentications. */
     revisions: 0, contexts: 0, requests: 0, keys: 0, keyNodes: 0, authorities: 0, authentications: 0,
-    /** Adjacent revision name comparisons and the octets they examined. */
     revisionComparisons: 0, revisionOctets: 0,
-    /** Name matching: comparisons of a request name with revision names in the forward pass or the
-     * one bounded search for an earlier name, the searches begun, and the octets examined. */
     nameSteps: 0, nameSearches: 0, nameOctets: 0,
-    /** Adjacent request triple comparisons and the name, index and key octets they examined. */
     tripleComparisons: 0, tripleOctets: 0,
-    /** Adjacent issuer comparisons within one request and the key octets they examined. */
     issuerComparisons: 0, issuerOctets: 0,
-    /** Proof contents opened for the shape check, adjacent proof comparisons and their octets. */
     proofShapes: 0, proofComparisons: 0, proofOctets: 0,
-    /** Item comparisons and the octets examined, through the first difference inclusive. */
     equalities: 0, equalityOctets: 0,
   };
 }
@@ -103,12 +59,6 @@ type Counters = ReturnType<typeof counters>;
 export interface ReplayWork extends Readonly<Counters> {}
 let countsOf: (meter: unknown) => Counters;
 
-/**
- * Counts of reading evaluation and Replay items and comparing them. It only accumulates. Each item
- * gets its own Work and ValueWork, hence a fresh fraction budget and fresh allowances, and their
- * counts are added here when the item ends, even when it stops at a fault or a limit. Nothing a
- * caller reads changes a check.
- */
 export class ReplayWork {
   readonly #counts = counters();
 
@@ -125,9 +75,6 @@ export class ReplayWork {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// The sealed item
-
 export type ReplayKind = "evaluation" | "replay";
 export type ReplayRefusal = "invalid-encoding" | "unsupported" | "invalid-evaluation" | "invalid-replay" | "address-mismatch";
 export type DecodeReplayItem =
@@ -136,7 +83,6 @@ export type DecodeReplayItem =
 
 interface RevisionState {
   readonly name: string;
-  /** The span of the name's UTF-8 contents in the snapshot. */
   readonly span: Span;
   readonly revision: Uint8Array;
 }
@@ -155,7 +101,6 @@ interface RequestState {
   readonly authorities: readonly AuthorityState[];
 }
 interface AuthenticationState {
-  /** The 167 proof octets inside the Bstr, then its three fields, all views into the snapshot. */
   readonly proof: Uint8Array;
   readonly signer: Uint8Array;
   readonly ref: Uint8Array;
@@ -174,7 +119,6 @@ interface ReplayFields {
 }
 interface ItemState {
   readonly kind: ReplayKind;
-  /** The owned snapshot, never handed out. Every byte field below is a view into it. */
   readonly bytes: Uint8Array;
   readonly digest: Uint8Array;
   readonly evaluation: EvaluationFields | null;
@@ -185,10 +129,6 @@ const sealedItem = Symbol("replay item");
 let constructItem: (state: ItemState) => ReplayItem;
 let openItem: (x: unknown) => ItemState | null;
 
-/**
- * One checked evaluation or Replay item (15 §§1–3): exact bytes, digest and decoded fields. A claim
- * about a successful run: it carries no verification, resolution, authority or evidence. Immutable.
- */
 export class ReplayItem {
   readonly #state: ItemState;
   private constructor(token: typeof sealedItem, state: ItemState) {
@@ -218,7 +158,6 @@ function replayOf(x: unknown): ReplayFields {
   return s.replay;
 }
 
-/** Whether x is a genuine item of either kind. Reads no caller-defined property. */
 export function isReplayItem(x: unknown): x is ReplayItem {
   return openItem(x) !== null;
 }
@@ -250,10 +189,6 @@ export function evaluationRevision(x: ReplayItem, i: number): { readonly name: s
 /** The context record as a checked Value. */
 export function evaluationContext(x: ReplayItem): Value { return evaluationOf(x).context; }
 export function evaluationRequests(x: ReplayItem): number { return evaluationOf(x).requests.length; }
-/**
- * Request entry i in wire order: its name, the position of that exact name in the revision list,
- * the index, the checked key, the strict flag and every authority triple, all fresh.
- */
 export function evaluationRequest(x: ReplayItem, i: number): {
   readonly name: string; readonly revision: number; readonly index: IndexName; readonly key: Value; readonly strict: boolean;
   readonly authorities: { readonly issuer: Uint8Array; readonly observer: Uint8Array; readonly observation: Uint8Array }[];
@@ -265,10 +200,6 @@ export function evaluationRequest(x: ReplayItem, i: number): {
     authorities: q.authorities.map((a) => ({ issuer: copy(a.issuer), observer: copy(a.observer), observation: copy(a.observation) })),
   };
 }
-/**
- * The question fields of request entry i alone (docs/alg2/4-18-replay-question.md): the position of
- * its exact name in the revision list, the index and the shared checked key. No copy, no authority.
- */
 export function evaluationQuestion(x: ReplayItem, i: number): { readonly revision: number; readonly index: IndexName; readonly key: Value } {
   const qs = evaluationOf(x).requests;
   const q = qs[position(i, qs.length)]!;
@@ -284,16 +215,10 @@ export function evaluationAuthentication(x: ReplayItem, i: number): {
   return { proof: copy(a.proof), signer: copy(a.signer), ref: copy(a.ref), signature: copy(a.signature) };
 }
 
-/** For the verifier's comparison counters. Read the actual work even if a caller shadows the getter. */
 export function replayEqualityOctets(meter: ReplayWork): number {
   return countsOf(meter).equalityOctets;
 }
 
-/**
- * Whether two items of the same kind are equal: lengths first, then actual octets through the
- * first difference inclusive, or to the end. No digest shortcut. Items of different kinds throw
- * TypeError. Counts the octets examined.
- */
 export function sameReplayItemWith(a: unknown, b: unknown, meter: unknown): boolean {
   const counts = countsOf(meter);
   const sa = stateOf(a);
@@ -307,24 +232,12 @@ export function sameReplayItemWith(a: unknown, b: unknown, meter: unknown): bool
   return same;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Decoding
-
 const DOMAINS: Readonly<Record<ReplayKind, string>> = Object.freeze({ evaluation: "rhizomatic.evaluation", replay: "rhizomatic.replay" });
 const EVALUATION = refusals("invalid-evaluation");
 const REFUSED = { evaluation: EVALUATION, replay: { ...EVALUATION, invalid: refusals("invalid-replay").invalid } };
 const SIGNATURE_DOMAIN = "rhizomatic.signature";
 const PROOF_OCTETS = 167;
 
-/**
- * Checks one item of the expected domain with an optional expected SHA-256 (15 §5). Host
- * arguments first (TypeError): the meter, the domain, the input and a 32-octet digest. Then the
- * input's true extent against the octet ceiling (ExecutionLimit) before both are copied once. The
- * snapshot is framed, read, hashed and retained. Then in order: one restricted array with the
- * expected domain first (invalid-encoding), generation and profile (unsupported), the exact shape
- * with the structural ceilings (invalid-evaluation or invalid-replay, or ExecutionLimit, the first
- * met in item order), the hash of the whole item, once, and the expected digest (address-mismatch).
- */
 export function decodeReplayWith(domain: unknown, bytes: unknown, expected: unknown, meter: unknown, requested: ReplayLimits, outer: Work | null = null): DecodeReplayItem {
   const counts = countsOf(meter);
   const limits = loweredReplay(requested);
@@ -333,7 +246,6 @@ export function decodeReplayWith(domain: unknown, bytes: unknown, expected: unkn
   counts.items++;
   counts[domain === "evaluation" ? "evaluations" : "replays"]++;
   if (input.item.length > limits.octets) throw new ExecutionLimit(`a ${domain} item exceeds ${limits.octets} octets`);
-  // Fresh allowances per item. Under file intake the fraction checks also bind the intake Work.
   const work = memberWork(outer);
   const vm = new ValueWork(work);
   const local = counters();
@@ -355,12 +267,6 @@ export function decodeReplayWith(domain: unknown, bytes: unknown, expected: unkn
 }
 
 type Fields = Pick<ItemState, "evaluation" | "replay">;
-/**
- * The 03 §3 steps 2–3 shape of one proof inside an authentication Bstr, without the Ref comparison
- * or the signature: one complete restricted item filling the 167 octets, the signature domain,
- * generation 2, the profile, exactly six fields and byte strings of 32, 32 and 64 octets. Null on
- * any fault, an unsupported inner generation or profile included. The fields are views.
- */
 function proofShape(view: Uint8Array, work: Work): { signer: Uint8Array; ref: Uint8Array; signature: Uint8Array } | null {
   const opened = openDomain(view, SIGNATURE_DOMAIN, work, EVALUATION);
   if (!opened.ok || opened.count !== 6) return null;
@@ -374,10 +280,6 @@ function proofShape(view: Uint8Array, work: Work): { signer: Uint8Array; ref: Ui
   return { signer, ref, signature };
 }
 
-/**
- * The shape check after the profile (15 §5 step 3), in item order. The first fault (Shape) or
- * crossing (ExecutionLimit) decides. Byte fields are views into the snapshot.
- */
 class ShapeReader {
   readonly #item: Uint8Array;
   readonly #r: Reader;
@@ -450,11 +352,7 @@ class ShapeReader {
     return Object.freeze(out);
   }
 
-  /**
-   * One complete canonical embedded pair, read whole before its type must be a named record. The
-   * pair is checked, so a record type is exactly the head 82 0e after the pair's own head. Bytes
-   * contents stay uninterpreted. Its nodes join no aggregate; its fraction work shares the item's budget.
-   */
+  /** Canonical embedded pair whose type must be a named record (head 82 0e after the pair head). */
   #context(): Value {
     const start = this.#r.position;
     const pair = readPair(this.#item, this.#r, this.#vm, this.#c);
@@ -472,15 +370,7 @@ class ShapeReader {
     return order;
   }
 
-  /**
-   * [name, index, key, strict, authorities] entries. Each name's membership is decided exactly as
-   * soon as it is read: a forward pass over the sorted revisions for a name not before the
-   * previous request's name, or one bounded search below the pass for an earlier name (whose
-   * entry then fails the order check, so at most one search runs per item). Then the index, the
-   * complete key pair and its schema, the triple order against the previous entry, and only then
-   * the key's nodes join the aggregate. The strict flag is Boolean, the authorities nonempty with
-   * strictly increasing issuers.
-   */
+  /** Checks name membership via a forward pass over sorted revisions (at most one fallback search on out-of-order names, which then fails). */
   #requests(revisions: readonly RevisionState[]): readonly RequestState[] {
     const n = this.#sequence(this.#limits.requests, "requests");
     const out: RequestState[] = [];
@@ -490,7 +380,7 @@ class ShapeReader {
       this.#c.requests++;
       if (this.#r.arrayHead() !== 5) fault();
       const name = readText(this.#item, this.#r);
-      // The name's place relative to the previous request's name, kept for the order check below.
+      // Relative order against the previous request's name, used by the monotonicity check below.
       let nameOrder = 1;
       if (prev !== null) {
         this.#c.tripleComparisons++;

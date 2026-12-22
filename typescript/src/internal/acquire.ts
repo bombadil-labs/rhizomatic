@@ -1,5 +1,4 @@
-// Preflight and the first two acquisition passes (docs/alg2/3-24-acquire.md).
-// Only the joint step in decisions.ts can turn these snapshots into checked results.
+// Preflight and initial passes for fixed read/probe acquisition.
 
 import {
   bindKeys, buildQuestion, makePrefix, MAX_REQUEST_OCTETS, PrefixBudget, prefixOctets, questionOctets, RequestWork,
@@ -14,7 +13,6 @@ import { ResponseWork, snapshotResponse, type Supplied } from "./response.ts";
 import { LIMITS, type Totals } from "./totals.ts";
 import { arrayLength } from "./host.ts";
 
-/** The local ceilings of one acquisition, inclusive. A private execution policy, not a wire rule. */
 export const MAX_COLUMNS = LIMITS.demands;
 export const MAX_POSITIONS = LIMITS.demands;
 
@@ -34,9 +32,7 @@ export interface Column {
   readonly revision: Uint8Array;
   readonly boundary: Uint8Array;
   readonly cutoffs: readonly Cutoff[];
-  /** The caller's 3.18 roster and pins for this binding and q. */
   readonly pins: (q: Request) => readonly RosterEntry[];
-  /** The evidence lookup by Ref: one 3.18 reply or null. */
   readonly lookup: Lookup;
   /** Strict only: the reply for q. A probe never reads this property. */
   readonly answer?: (q: Request) => StrictAnswer;
@@ -47,19 +43,10 @@ export interface Route {
   readonly pins: (q: Request) => unknown;
   readonly lookup: Lookup;
   readonly answer: ((q: Request) => unknown) | null;
-  /**
-   * The private check of the 4.20 evidence supply (docs/alg2/3-64-ready.md, "Three response forms",
-   * third item): called with each first strict q of a group, after its pins and before the group's
-   * first answer. Null on every other route: no caller column can supply one.
-   */
+  /** Verification gate called with each first strict q of a group, after pins and before the group's first answer. */
   readonly gate?: ((q: Request) => void) | null;
 }
 
-/**
- * The gates of 4.20 supply objects, by object identity. Only ./reproduce.ts registers one, for each
- * frozen route object it creates; readRoutes looks the object up without reading any property of a
- * host column, so a caller's proxy observes nothing new.
- */
 const gates = new WeakMap<object, (q: Request) => void>();
 export function registerGate(object: object, gate: (q: Request) => void): void {
   gates.set(object, gate);
@@ -72,11 +59,6 @@ function fn(value: unknown, what: string): (q: Request) => unknown {
   return value as (q: Request) => unknown;
 }
 
-/**
- * One own column entry, read once, in the order of 3.24: the name as Text, the coordinates,
- * cutoffs and clock through makePrefix, then the pin function, the lookup and, only when the
- * column must answer, the answer function. A column that never answers is never asked for it.
- */
 export function readColumn(columns: readonly unknown[], j: number, at: bigint | null, budget: PrefixBudget, requests: RequestWork,
   answers: boolean): { readonly name: string; readonly prefix: ColumnPrefix; readonly route: Route } {
   if (!Object.hasOwn(columns, j)) throw new TypeError("a column is missing");
@@ -92,12 +74,6 @@ export function readColumn(columns: readonly unknown[], j: number, at: bigint | 
   return { name, prefix, route: Object.freeze({ pins, lookup, answer }) };
 }
 
-/**
- * The route fields of a column object whose name and coordinates were already read and owned
- * (docs/alg2/3-43-restrictions.md): the pin function, the lookup and, only when the column must
- * answer, the answer function, each read once in that order. The object is the one snapshotted
- * from the table; nothing is fetched from the table again.
- */
 export function readRoutes(object: object, answers: boolean): Route {
   const column = object as Record<string, unknown>;
   const pins = fn(column.pins, "pin function");
@@ -114,16 +90,11 @@ export function distinctNames(names: readonly string[]): void {
   }
 }
 
-/** One pin call as a plain function with exactly q. The roster is owned and charged at once. */
 export function askPins(pins: (q: Request) => unknown, q: Request, work: Work, totals: Totals) {
   const roster: unknown = pins(q);
   return snapshotRoster(work, roster, totals);
 }
 
-/**
- * One answer call as a plain function with exactly q. The response is copied before the
- * candidates are read; the whole reply is owned before the next call. Nothing else is read.
- */
 export function askAnswer(answer: (q: Request) => unknown, q: Request, work: Work, rw: ResponseWork, totals: Totals): Supplied {
   const reply: unknown = answer(q);
   if (typeof reply !== "object" || reply === null) throw new TypeError("a strict answer is an object with response and candidates");
@@ -140,9 +111,7 @@ export interface Acquisition {
   readonly slot: readonly Column[];
 }
 
-/** Make all questions locally and charge them before the first callback. */
 export function prepare({ mode, index, keys, access, at, slot }: Acquisition, meter: DemandsWork) {
-  // Handles first: the checked key Set and the meter's private brand.
   if (!isValue(keys)) throw new TypeError("the keys must be a checked Value");
   const aw = DemandsWork.acquireMeter(meter);
   AcquireWork.call(aw);
@@ -182,7 +151,6 @@ export function prepare({ mode, index, keys, access, at, slot }: Acquisition, me
   }
   distinctNames(names);
 
-  // Every q before any call out, at i × c + j. Each length is checked, then charged once.
   const questions: Request[] = [];
   for (let i = 0; i < k; i += 1) {
     for (let j = 0; j < c; j += 1) {
@@ -197,13 +165,6 @@ export function prepare({ mode, index, keys, access, at, slot }: Acquisition, me
   return { names: Object.freeze(names), snaps: gather(mode, questions, routes, meter, totals), totals };
 }
 
-/**
- * The pin pass, then for strict the answer pass, each in demand order. Position d uses the route
- * of column d mod c. Each function is called as a plain function with exactly the checked q and no
- * receiver. A roster is snapshotted and charged to the totals as soon as it returns; a strict
- * reply's response is copied before its candidates are read, and the whole reply is owned before
- * the next call. Nothing is read from a reply but these fields. Host exceptions propagate.
- */
 function gather(
   mode: "probe" | "strict",
   requests: readonly Request[],

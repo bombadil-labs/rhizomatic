@@ -1,24 +1,4 @@
-// The implied-row test of spec/alg2/04-coverage.md §4 ("Consistency and refusal") over the
-// individually valid strict responses of one passed 3.20 comparison, under the local policy of
-// docs/alg2/3-21-implied.md. Only ./decisions.ts calls it, with the private states of sealed
-// IndividualResponse handles. It returns a bare decision and never produces a handle.
-//
-// For one strict position let S be its checked set of rows and I the set of rows implied at its
-// exact key by every witness of every strict answer in its scope: each body supporting a row and
-// each verified proof of a Proof row. Every row of S passed 3.19 against its own supporting body
-// and proof, which are witnesses of the same scope, so S ⊆ I. Both are finite, so S = I exactly
-// when |S| = |I|. The test therefore counts I and never builds it.
-//
-// Scope: equal canonical request prefixes through the effective time (source, revision,
-// boundary, exact cutoff array, time mode and effective time, generation and profile). Equal
-// scopes share one view under 04 §4: one window for time and one authorized inventory, so every
-// witness of the scope is admitted for every question in it. A component name, an alias or a
-// trust choice never separates two scopes, and different cutoffs always do.
-//
-// No body or value is decoded or validated again, no fraction is reduced, nothing is hashed or
-// verified and nothing is looked up. The test reads already checked fields of the decoded bodies
-// that 3.19 kept for supporting bodies, the Refs and proof octets it kept per row, and the checked
-// requests.
+// Implied-row consistency test across strict responses: spec/alg2/04-coverage.md §4.
 
 import type { Target } from "../assertion.ts";
 import { inspectRequest, requestScope, RequestWork, type Request } from "../request.ts";
@@ -26,10 +6,6 @@ import { inspectValue, type ValueInput } from "../value.ts";
 import type { KeptBody, State } from "./response.ts";
 import { latin1 } from "./octets.ts";
 
-/**
- * Counts for the implied-row test, accumulated across calls. Only the test writes them. A reused
- * meter keeps its counts; no decision reads them.
- */
 export class ImpliedWork {
   #checks = 0;
   #positions = 0;
@@ -44,29 +20,17 @@ export class ImpliedWork {
   #increments = 0;
   #keyOctets = 0;
 
-  /** Calls of the test. */
   get checks() { return this.#checks; }
-  /** Strict positions examined, repeated questions included. */
   get positions() { return this.#positions; }
-  /** Distinct scopes among the strict positions of each call. */
   get scopes() { return this.#scopes; }
-  /** Distinct questions within each scope. */
   get questions() { return this.#questions; }
-  /** Supporting body uses: one per distinct supporting body of each strict response. */
   get uses() { return this.#uses; }
-  /** Distinct supporting bodies per scope, by Ref. */
   get bodies() { return this.#bodies; }
-  /** Proof rows read across strict responses. */
   get proofRows() { return this.#proofRows; }
-  /** Distinct verified proofs per scope, by Ref and exact proof octets. */
   get proofs() { return this.#proofs; }
-  /** Pointer positions visited: each distinct body at most once per scope, only when asked. */
   get visits() { return this.#visits; }
-  /** Pointer-derived key lookups among the demanded incoming and location keys. */
   get lookups() { return this.#lookups; }
-  /** Matches: one per matching position per distinct question. */
   get increments() { return this.#increments; }
-  /** Characters of scope and question strings taken from the checked requests. */
   get keyOctets() { return this.#keyOctets; }
 
   toJSON() {
@@ -86,7 +50,6 @@ export class ImpliedWork {
     };
   }
 
-  // Private fields throughout: a caller can shadow the public getters.
   static check(m: ImpliedWork): void { m.#checks++; }
   static position(m: ImpliedWork, keyOctets: number): void { m.#positions++; m.#keyOctets += keyOctets; }
   static scope(m: ImpliedWork): void { m.#scopes++; }
@@ -101,12 +64,8 @@ export class ImpliedWork {
   static brand(m: ImpliedWork): ImpliedWork { m.#checks; return m; }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Exact private keys. Every field carries its kind or its length, so two keys are equal exactly
-// when the typed values are: no delimiter collision, no normalization and no lossy number.
-// Integers are written in hexadecimal (linear in their width), octets as Latin-1 characters and
-// Text as the exact decoded string, U+FEFF included. Strings are compared by code unit, which is
-// a total order; nothing relies on hashing them.
+// Exact private keys: each field carries its kind or length (hex ints, Latin-1 octets, raw UTF-16 Text)
+// so code-unit comparison is a total order with no delimiter collision or normalization.
 
 const field = (s: string) => `${s.length}:${s}`;
 const hexInt = (z: bigint) => field(z.toString(16));
@@ -162,9 +121,6 @@ class Keys {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Questions
-
 type Fields = readonly (readonly [string, ValueInput])[];
 const named = (r: Fields, name: string): ValueInput | undefined => {
   for (const [n, v] of r) if (n === name) return v;
@@ -195,15 +151,11 @@ export interface Answer {
   readonly state: State | null;
 }
 
-/**
- * Whether every strict answer of the comparison holds every row implied in its scope. Positions
- * come in input order. A shortfall at any position is an omission. An excess cannot occur
- * (S ⊆ I) and would be an internal error.
- */
+/** Checks S ⊇ I in each scope; an excess (S ⊄ I) cannot occur and indicates an internal bug. */
 export function implied(answers: readonly Answer[], meter: ImpliedWork): boolean {
   const m = ImpliedWork.brand(meter);
   ImpliedWork.check(m);
-  const scratch = new RequestWork(); // charges only its own Work, never the comparison's
+  const scratch = new RequestWork();
 
   const uses: Use[] = [];
   for (const { request, state } of answers) {

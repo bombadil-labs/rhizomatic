@@ -1,25 +1,4 @@
-// A fresh run of the same bound question on the same local evidence (docs/alg2/4-22-check-one.md,
-// "What comes from the delivery" item 4). It needs T's separate grant and never follows from a
-// failed check. It uses the existing authorized run entry, runReplay, with a new selection, a new
-// binding and a new decision walk. Nothing from the check's run is reused.
-//
-// The routes answer only from fixed local evidence:
-// - pins: T's own observation table by (component, exact q); K as sole issuer and J as observer. A
-//   question T never pinned gets K with no pin, so its coverage is incomplete.
-// - lookup: the delivered bodies at that Ref, all candidates, and the author proofs the evaluation
-//   records for that Ref, by their exact bytes. A Ref with neither is a missing result.
-// - answer: the Basis entry with this component and this exact q. Each q is rebuilt once from T's
-//   binding and the entry's index and key via makeRequest. A position alone never selects it, and
-//   one question's held response never fills another's gap.
-// The outcome is the run's own: a Replay digest, or the refusal with its 66-octet encoding. A Ref
-// asked for whose body the delivery lacks is recorded, so a missing observation is seen failing
-// at its actual lookup and not predicted from an inventory.
-//
-// execute is the shared runner: runFresh gives it One's selection, arguments, decisions and
-// context; ./two.ts gives it Two's own. Answers is the recorded answer table: one pass over the
-// recorded entries builds it, and each lookup touches one (component, q) key. RouteWork counts
-// each route apart (program, pin, answer, coverage and row lookups) and logs the coverage Refs
-// actually read. Outside the counters: the answer and proof maps, one key per entry or Ref.
+// Fresh run of the same bound question on the same local evidence under a separate grant.
 
 import type { StrictAnswer } from "../../src/acquire.ts";
 import { type BasisItem, basisRequest, basisRequests } from "../../src/basis.ts";
@@ -48,7 +27,6 @@ export type Fresh =
     readonly bytes: Uint8Array; readonly digest: Uint8Array; readonly absent: readonly string[];
   };
 
-/** Counts of one fresh execution's routes, apart from the shared Lookups (4.23 work). */
 export class RouteWork {
   /** Program lookups: pins resolved for the closure, wherever the bytes came from. */
   programs = 0;
@@ -72,11 +50,6 @@ export class RouteWork {
   readonly reads: string[] = [];
 }
 
-/**
- * The recorded strict answers by (component name, exact q). One pass over the recorded entries
- * builds it; each lookup touches one key. A q is rebuilt from T's binding of that name and the
- * entry's index and key, so a position alone never selects an answer.
- */
 export class Answers {
   readonly #map: Map<string, number>;
   /** Keys touched by lookups: one per lookup. */
@@ -133,10 +106,6 @@ export type Executed =
     readonly result: PortableResult; readonly bytes: Uint8Array; readonly digest: Uint8Array; readonly absent: readonly string[];
   };
 
-/**
- * One fresh execution through runReplay on fixed local evidence: T's pins, the delivered bodies,
- * the recorded author proofs and the recorded strict answers, by component and exact q.
- */
 export function execute(
   c: Choices, index: Index, questions: Questions, items: Items, run: Execution, lookups: Lookups, counts: { answersIndexed: number; proofsIndexed: number },
   route: RouteWork = new RouteWork(),

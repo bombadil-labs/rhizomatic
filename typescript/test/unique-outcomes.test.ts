@@ -1,13 +1,3 @@
-// Slice 3.60 (docs/alg2/3-60-unique.md), evidence 3: outcomes. At both published successes the actual
-// Answer and Candidates runs against the projections of the hand items; at (31,15) of §44 and
-// (31,0,1) of §45 the same reason and full site through the plain entry, observed execution at all
-// four levels, Basis production and Replay retention, with the exact chapter 12 refusal bytes (64 and
-// 79 octets) and no partial result anywhere; the four entered calls of (31,0,1) through the call
-// diagnostic alone; comparisons of refusals at different sites and of a successful empty result; and
-// a separate root with an ambiguous attachment and an incomplete read in both orders, where the
-// earlier decides and, after ambiguity, the later read asks for nothing. Every expected item is built
-// by the hand result encoder before the witness runs.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { runCalls, traceEntries, traceEntry } from "../src/calls.ts";
@@ -86,7 +76,6 @@ describe("refusals: one reason and full site through every entry, with no partia
       const i = c.inputs;
       const plain = runProgramContext(c.graph, i.args(), ["support"], null, i.table([]) as never, i.assignments as never, [], () => true);
       assert.equal(refusal(plain), `ambiguous ${c.site}`, "plain");
-      // The older entries without a context: named assignments, and for a root with no slot the shorthand.
       const slots = runProgramSlots(c.graph, i.args(), ["support"], null, i.table([]) as never, i.assignments as never);
       assert.equal(refusal(slots), `ambiguous ${c.site}`, "runProgramSlots");
       if (i.assignments!.length === 0) assert.equal(refusal(runProgram(c.graph, i.args(), ["support"], null, [])), `ambiguous ${c.site}`, "runProgram");
@@ -176,9 +165,6 @@ describe("refusals: one reason and full site through every entry, with no partia
     assert.equal(new Set([clean(AMBIGUOUS_44), clean(AMBIGUOUS_45), clean(incomplete)]).size, 3, "a different site or reason is a different item");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Two independent demanded instructions: an ambiguous attachment and an incomplete read
 
 const withheldR: Vary = (s) => {
   const answer = pointersAt(R0, "a");

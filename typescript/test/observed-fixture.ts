@@ -1,16 +1,8 @@
-// Hand fixtures for slice 4.1 (docs/alg2/4-1-observed-outputs.md): Twin of observation cases §9,
-// the parents of §10, the filter pair of result bytes §1 and the hand model of static demand used
-// to derive every expected designation outcome. Everything is assembled with the hand encoder of
-// ./hand.ts and ./policy-fixture.ts; no witness code builds an expected value.
-
 import { ar, clean, hex, sha, tx, unhex } from "./hand.ts";
 import { decl, I_, OK_FIELD, OK_T, opd, program, standalone, X } from "./policy-fixture.ts";
 export { value } from "./helpers/values.ts";
 
 export { ar, clean, hex, sha, tx, unhex };
-
-// ---------------------------------------------------------------------------------------------
-// §9 Twin: T of program bytes §1, two parameters, three instructions, six or seven outputs.
 
 export const T = OK_T;
 const WHERE = I_.where(opd("r"), OK_FIELD);

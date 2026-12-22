@@ -1,10 +1,3 @@
-// Slice 3.62 (docs/alg2/3-62-echoes.md), evidence 2: Scopes of vectors/alg2/replay.md §49. Two calls of
-// Echoes share replies but not a frontier: the bytes and pin, the level table, both call items and the
-// six root items; each call port followed on execution and after transport; selections, the
-// restriction, every use and callback, both refusal paths and the narrower success; the idle child;
-// six uses for the narrow selection alone; and a repinned control with the read last. Expected figures
-// come from §49's text, the hand model of ./echoes-fixture.ts and the hand encoders.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { CalculationWork, calculationDiscovery, calculationDiscoveryUse, calculationUses } from "../src/calculation.ts";

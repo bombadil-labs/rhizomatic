@@ -1,16 +1,3 @@
-// Slice 3.34 (docs/alg2/3-34-acquire-endpoints.md): which endpoint reads can change the next
-// question? One authorized correct with explicit S, H and P (spec/alg2/08-discovery.md §§1 and 3–7,
-// 04 §§1–4, 06, 10 §2, 11 §4, 14 §2; discovery §16 with §§7–8 and 11–15).
-//
-// Every request, body, header, proof, typed response, receipt, observation, resolved pair and output
-// Set below is assembled by the hand encoder and signer of ./hand.ts. Each published §16 length and
-// digest, and the §11 and §13 relations reused, is reproduced from hand bytes before any witness
-// call. Visit orders, incoming and endpoint demand numbers, reads, uses, misses, contributions,
-// decisions rows, test results and every count of the evidence table are derived by hand in the
-// comments beside each check, from the §§8, 11, 13, 14 and 16 tables and chapter 08 §§3–6. Each
-// route is keyed: it accepts exactly the listed inputs, throws on anything else, records its route
-// and argument, and stops a faulty traversal by a finite guard.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Column, StrictAnswer } from "../src/acquire.ts";
@@ -51,9 +38,6 @@ import {
   E0, L0, offer, offerFresh, pairValue, proofAt, qBody, qIn, qProof, R0, withhold, type Holdings, type Lab,
 } from "./shared-pointers-fixture.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Hand encodings (05 §§1–3)
-
 const SET_K = setT("07");
 const OPT_H = opt(HEADER_T);
 const signersP = (...ks: string[]) => ar(...ks.map(bs));
@@ -69,9 +53,6 @@ function pairHex(s: string, t: string, e: { sh?: string | null; ss?: string[]; t
   if (e.ts !== undefined) { types.push(["targetSigners", SET_K]); items.push(signersP(...e.ts)); }
   return clean(HEAD + rec(...types) + ar(...items));
 }
-
-// ---------------------------------------------------------------------------------------------
-// §8's two roles and two paths: five bodies by K with absent times.
 
 const HDR: Record<string, string> = Object.fromEntries(Object.entries(SPEC).map(([k, v]) => [k, header(REF[k]!, v)]));
 
@@ -96,9 +77,6 @@ function bodyAt(h: Holdings, letter: string) {
     ? { resp: response(REF_KEY_T, HEADER_T, [row(refKey(r), HDR[letter]!)]), bodies: [BODY[letter]!] }
     : { resp: BODY_MISS, bodies: [] as Uint8Array[] };
 }
-
-// ---------------------------------------------------------------------------------------------
-// Keyed routes
 
 const GUARD = 600;
 
@@ -182,13 +160,9 @@ function lab(o: {
   return { log, armed, stores, hold, columns, S: o.S ?? [0, 1], H: o.H ?? [2, 0], P: o.P ?? [1, 0], at: o.at ?? null };
 }
 
-/** Run the §16 binding under a rule and D, on a fresh or given meter. */
 function run16(x: Lab, rule: BoundRule, D: Value = dOf(f), meter = new DemandsWork(), roles = ROLES2()) {
   return correctEndpoints(D, roles, rule, x.at, x.columns, x.S, x.H, x.P, meter);
 }
-
-// ---------------------------------------------------------------------------------------------
-// Rules (11 §4 syntax as checked by 3.30 and 3.32)
 
 const FIELD_NAMES = [SH, SS, TH, TS] as const;
 const field = (e: unknown, s: string) => ["field", e, s];
@@ -208,9 +182,6 @@ const W = pairValue(15, "a", "f", { sh: "a", ss: [J, K], th: "f", ts: [J] });
 const W0 = pairValue(15, "a", "f", { sh: "a", ss: [J, K], th: "f", ts: [] });
 const RULE_EXPECT_W = bindTo(PLAN_W, [["expected", W]]);
 const RULE_EXPECT_W0 = bindTo(PLAN_W, [["expected", W0]]);
-
-// ---------------------------------------------------------------------------------------------
-// Hand derivations of §16
 
 /** The §16 resolved pairs in encounter order, as standalone hex. */
 const PAIR_HEX = {
@@ -281,7 +252,6 @@ describe("§16 bytes by hand, before any witness call", () => {
     // Endpoint misses by hand: E misses a, c; L misses f, b, d; R's proofs miss f and c; L's proofs miss f, b, d.
     assert.deepEqual(ENDPOINT20.map((x, i) => (x.resp === BODY_MISS || x.resp === PROOF_MISS ? i : -1)).filter((i) => i >= 0),
       [0, 5, 6, 7, 9, 11, 12, 14, 17, 19]);
-    // Delivered octets: 25,178 incoming as in 3.31, 24,912 endpoint; 50,090 and, with sixteen incoming, 45,330.
     const inc = INCOMING20.reduce((s, x) => s + delivered(x.q, x.resp, x.bodies), 0);
     const end = ENDPOINT20.reduce((s, x) => s + delivered(x.q, x.resp, x.bodies), 0);
     const inc16 = INCOMING16.reduce((s, x) => s + delivered(x.q, x.resp, x.bodies), 0);
@@ -291,9 +261,6 @@ describe("§16 bytes by hand, before any witness call", () => {
     assert.deepEqual([40 * 4 + strict(INCOMING20) + strict(ENDPOINT20), 36 * 4 + strict(INCOMING16) + strict(ENDPOINT20)], [178, 161]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Inspection by direct access
 
 /** Every read: index, letter, demand range, union rows, elements and value bytes; its uses; and each union row's contributors. */
 function readsOf(run: Correction) {
@@ -389,9 +356,6 @@ function checkEndpointLinks(run: Correction): number {
   }
   return links;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 1: §16 ten reads behind twenty field uses
 
 const OCC_W = {
   af: [[0, [[2, 0], [3, 0]]], [1, [[2, 1], [3, 1]]], [2, [[0, 0], [1, 1]]]],
@@ -572,9 +536,6 @@ describe("§16 slot orders and the proof added on f", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 2: where a missing answer stops exploration
-
 /** R's quotes request about d supplies both notes as unused candidates beside its committed empty answer. */
 const notesAtRD = (s: Record<string, Store>) => offer(s.R!, qIn(R0, "quotes", d), stipulated(qIn(R0, "quotes", d), NEG_EMPTY), NEG_EMPTY, [NOTE1, NOTE2]);
 const notesAtRA = (s: Record<string, Store>) => offer(s.R!, qIn(R0, "quotes", a), stipulated(qIn(R0, "quotes", a), NEG_EMPTY), NEG_EMPTY, [NOTE1, NOTE2]);
@@ -732,9 +693,6 @@ describe("§16 where a missing answer stops exploration", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 3: selections, widths, shared components, clocks and the endpoint-free rule
-
 /** R with f and J's proof on f, and without b: only a cites f, and a → f is W. */
 const R_ONLY_A: Holdings = { source: "52", rev: "02", boundary: "01", holds: ["a", "f"], signs: { a: ["J", "K"], f: ["J"] } };
 const namesOf = (mask: number) => FIELD_NAMES.filter((_, e) => (mask & (1 << e)) !== 0);
@@ -851,16 +809,11 @@ describe("all sixteen selections on a → f, the two-test policy and slot shapes
         assert.deepEqual(outputsOf(two.run), outputsOf(one.run));
         assert.deepEqual(correctionFields(two.run, 0), []);
       } else {
-        // 3.31 skips the blocked visit's rows; this call groups them to ask for endpoints: R's quotes answer (b, a)
-        // and both uses answers (a twice each), six rows.
         assert.deepEqual([m1.correct.blocked, m2.correct.blocked, m1.correct.traversal.received, m2.correct.traversal.received], [1, 1, 0, 6]);
       }
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 4: operands, handles, slots, hostile inputs, inspection and limits
 
 const boom = new Error("boom");
 const untouchable = () => new Proxy([], { get: () => { throw boom; }, has: () => { throw boom; }, getOwnPropertyDescriptor: () => { throw boom; } });
@@ -876,7 +829,6 @@ describe("operands, handles and slots before any callback", () => {
       isType(() => correctEndpoints(untouchable() as unknown as Value, untouchable() as unknown as Value, bad as unknown as BoundRule, null,
         untouchable() as unknown as Column[], untouchable() as unknown as number[], untouchable() as unknown as number[], untouchable() as unknown as number[]), what);
     }
-    // 3.31 keeps its stop on a rule needing H or P, before the slot.
     assert.throws(() => correctByRule(dOf(f), ROLES2(), RULE_EXPECT_W, null, untouchable() as unknown as Column[]), Unimplemented);
   });
 
@@ -900,7 +852,6 @@ describe("operands, handles and slots before any callback", () => {
     inherited.length = 2;
     isType(() => call(x, { S: inherited }), "an inherited entry");
     assert.throws(() => call(x, { S: new Array(1_025), H: untouchable() }), ExecutionLimit);
-    // A length is checked before any entry: a long proxy with throwing entries stops at the limit.
     const long = new Proxy(new Array(1_025), { get: (t, k) => (k === "length" ? 1_025 : (() => { throw boom; })()), getOwnPropertyDescriptor: () => { throw boom; } });
     assert.throws(() => call(x, { P: long }), ExecutionLimit);
     assert.equal(x.log.length, 0, "no callback ran");
@@ -970,7 +921,6 @@ describe("empty operands, the empty role and inspection", () => {
       [() => correctionElementRows(run, 3, 0), "no element"], [() => correctionRowElement(run, 3, 0), "no union row"],
       [() => correctionFields(run, 5), "decisions row"], [() => correctionReadUses(run, 10), "read"], [() => correctionRead(run, "0" as unknown as number), "text"],
     ] as const) assert.throws(fn, RangeError, what);
-    // A 3.31 run has no endpoint state.
     const old = ok(correctByRule(dOf(f), ROLES2(), TWO_TESTS_FREE, null, lab().columns.slice(0, 2)));
     assert.equal(correctionEndpoints(old), null);
     assert.deepEqual(correctionFields(old, 0), []);
@@ -1012,7 +962,6 @@ describe("empty operands, the empty role and inspection", () => {
     assert.deepEqual(outputsOf(ok(inner!)), OUT_W0);
     // Cumulative counts: 10 + 10 reads, 20 + 16 uses, 5 + 4 judgments; each call its own 40 and 36 demands within 1,024.
     assert.deepEqual([meter.correct.reads, meter.correct.uses, meter.correct.judgments, meter.demands, meter.correct.endpointCalls], [20, 36, 9, 76, 2]);
-    // Two runs that each fit a lowered step allowance of 192 on one meter.
     const lim: EndpointLimits = { joint: LIMITS, rule: { ...RULE_LIMITS, steps: 192 }, pairNodes: 65_536 };
     const m2 = new DemandsWork();
     for (let i = 0; i < 2; i += 1) {
@@ -1023,7 +972,6 @@ describe("empty operands, the empty role and inspection", () => {
   });
 });
 
-/** The endpoint-free 3.31 rule used for the old entry point above. */
 const TWO_TESTS_FREE = bindTo(rulePlan([[[eq(sel("source"), sel("target")), "ignore"]], "suppress"]));
 
 describe("limits: the evidence-table totals fit and one less stops", () => {
@@ -1120,9 +1068,6 @@ describe("limits: the evidence-table totals fit and one less stops", () => {
     assert.equal(runWith(t, SH).out, "limit");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 5: one small named case per probed fault (each also guards the behavior in the suite)
 
 const withheldLQ = (s: Record<string, Store>) => withhold(s.L!, qIn(L0, "quotes", f), incomingAt(L0, "quotes", f).resp, incomingAt(L0, "quotes", f).bodies);
 const realCounts = (vary: Vary, rule: BoundRule = RULE_EXPECT_W, D = dOf(f)) => {

@@ -1,15 +1,3 @@
-// Slice 3.61 (docs/alg2/3-61-reach.md), evidence 3: forms. Every static edit of replay §46 at
-// instructions[0] and at an idle spare at instructions[1], standalone and resolved, through an import
-// with its prefix and before any source access; the valid idle controls. Then supplied relations with
-// no store and no discovery implementation: relations §7 (Key and Entity vertices, the scoped question
-// and the projection error), discovery §2's three suppression rows and its cycle, discovery §8's two
-// roles and two paths and its uses-only control; a self loop, two seeds reaching one vertex, typed
-// order against encoded order, compound vertices sharing one field, None and Some, a walk feeding a
-// second walk; one child called twice with different seeds and queried alternately, an unused value
-// parameter and two ports from one call; empty inputs, copies, wrong kinds, forged handles, position
-// errors, refused inspections and fresh processes loading each changed module first. Every expected
-// row and link is derived by hand next to its assertion.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
@@ -38,9 +26,6 @@ import { both, closure, standalone } from "./helpers/programs.ts";
 import { num, option, record, ref, set, T, text, type Ty } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Helpers for supplied rows
-
 const N = (n: number): Target => ({ kind: "number", numerator: BigInt(n), denominator: 1n });
 const R = (h: string): Target => ({ kind: "ref", address: unhex(h) });
 const kOf = (t: Ty) => set(record(["vertex", t]));
@@ -62,9 +47,6 @@ function walked(t: Ty, seeds: readonly unknown[], edges: readonly (readonly [unk
 /** The reached vertices of a run as encoded vertex payloads, and the vertex of one input. */
 const vertexPayload = (t: Ty, v: unknown) => clean(hex(encodeValuePair(make(record(["vertex", t]), [["vertex", v]])).bytes));
 const reachedOf = (r: OperationRun) => Array.from({ length: r.resultSize }, (_, j) => pairHex(r.resultRow(j)));
-
-// ---------------------------------------------------------------------------------------------
-// §46's static edits
 
 const at = (...ks: number[]) => `invalid-program ${JSON.stringify(ks.map((k) => ["instructions", k]))}`;
 const SPARE = (o: string) => decl.ins("spare", o);
@@ -184,9 +166,6 @@ describe("§46: edits to Reach, standalone and resolved, at closed and at an idl
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Relations §7 and discovery §§2 and 8 on supplied edges
-
 describe("relations §7: walk only the given edges", () => {
   const VT = record(["principal", { kind: "key" }], ["run", { kind: "entity" }]);
   const key = (name: string) => ({ kind: "key", key: unhex(sha(clean(tx(name)))) });
@@ -273,9 +252,6 @@ function hexOf(row: Value, field: number): string {
   return refs[field]!;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Shapes of supplied walks
-
 describe("supplied walks: loops, convergence, order, compound and optional vertices, chains", () => {
   test("a self loop closes normally and contributes its edge", () => {
     const r = walked(text, [T("x")], [[T("x"), T("x")]]);
@@ -333,9 +309,6 @@ describe("supplied walks: loops, convergence, order, compound and optional verti
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// One child called twice
-
 describe("one child called twice with different seeds", () => {
   const run = (h: string, extra: [string, Value][] = []) => {
     const p = retain({
@@ -392,9 +365,6 @@ describe("one child called twice with different seeds", () => {
     return h.includes(clean(tx("note"))) ? run(h, [["note", make(text, T("unused"))]]) : run(h);
   }
 });
-
-// ---------------------------------------------------------------------------------------------
-// API misuse
 
 describe("API misuse and copies", () => {
   const K = make(kOf(text), [[["vertex", T("a")]]]);

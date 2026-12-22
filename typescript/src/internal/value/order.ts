@@ -1,4 +1,4 @@
-// The one value order and type equality: spec/alg2/01-values.md §1.
+// Total value order and type equality: spec/alg2/01-values.md §1.
 
 import { ExecutionLimit } from "../../restricted.ts";
 import { MAX_OPERATION_COMPONENTS } from "../limits.ts";
@@ -17,7 +17,7 @@ export function utf8Width(cp: number): number {
   return cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
 }
 
-/** Search the checked schema in the same order used to sort its fields. */
+/** Binary-searches the checked schema using the same comparator that sorted its fields. */
 export function findName(m: ValueWork, names: readonly string[], name: string, xm?: ExpressionWork): number {
   let lo = 0;
   let hi = names.length;
@@ -31,9 +31,6 @@ export function findName(m: ValueWork, names: readonly string[], name: string, x
   }
   return -1;
 }
-
-// ---------------------------------------------------------------------------------------------
-// The one order
 
 export function element(m: ValueWork, ty: Ty, a: P, b: P, budget?: Comparisons): number {
   ValueWork.comparison(m);
@@ -101,13 +98,6 @@ export function spendComponent(m: ValueWork, budget?: Comparisons): void {
   ValueWork.component(m);
 }
 
-/**
- * Whether f's scalar sequence is an initial segment of e's (07 §1), equality and the empty f
- * included. No normalization or case folding. The walk stops at the first unequal pair of scalars,
- * charging both UTF-8 widths through it, or where either side ends, charging twice the common
- * width. Equal scalars occupy the same UTF-16 units, so both strings advance together. Constant
- * additional space; no encoding, slicing or early length test.
- */
 export function hasPrefix(m: ValueWork, e: string, f: string): boolean {
   const end = Math.min(e.length, f.length);
   let common = 0;
@@ -185,10 +175,7 @@ function crossWidth(p: number, q: number): number {
   return p * q;
 }
 
-/**
- * UTF-8 preserves Unicode scalar order. Equal scalars occupy the same number of
- * UTF-16 units, so both strings advance together until the first difference.
- */
+/** UTF-8 preserves Unicode scalar order, and equal scalars use equal UTF-16 widths, so both strings advance in lockstep until the first difference. */
 export function compareText(m: ValueWork, a: string, b: string): number {
   const end = Math.min(a.length, b.length);
   let prefix = 0;
@@ -216,14 +203,9 @@ function compareOctets(m: ValueWork, a: Uint8Array, b: Uint8Array): number {
   return sign(a.length - b.length);
 }
 
-/** The remaining structural visits of one check (docs/alg2/3-4-target-options.md, "Bound checking"). */
 export interface Visits { left: number }
 
-/**
- * Exact type equality. Each visited node, the root included even on identity, is one type check.
- * Under a check's allowance, stop before the visit that would exceed it. With `full`, as a union
- * or a walk checks its operands (07 §§1 and 5), one shared tree is still visited node by node.
- */
+/** Exact type equality; with full = true, shared subtrees are still walked node by node. */
 export function typeEqual(m: ValueWork, a: Ty, b: Ty, visits?: Visits, full = false): boolean {
   if (visits !== undefined) {
     if (visits.left === 0) throw new ExecutionLimit(`a check exceeds ${MAX_CHECK_VISITS} type-node visits`);

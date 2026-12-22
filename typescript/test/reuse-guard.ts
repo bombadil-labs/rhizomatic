@@ -1,9 +1,3 @@
-// A preload for ./reuse-generate.ts (docs/alg2/4-25-reuse-evidence.md, evidence 1): from before the
-// first module loads, every fs entry point that could open one of the six files of files §7
-// throws, through the CommonJS object and the ESM named exports alike. Every attempt is counted on
-// globalThis.blockedReads so the child can report it. The #loose preload selects the four files
-// of files §8 instead, without changing the default guard for §7.
-
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 

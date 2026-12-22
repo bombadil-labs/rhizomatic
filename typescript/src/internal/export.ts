@@ -1,7 +1,4 @@
-// The sender of one exact Replay export (spec/alg2/16-files.md §§1, 4 and 5) under the local policy of
-// docs/alg2/4-24-export-replay.md. ../export.ts holds the public entry and documents it. Retained
-// storage is read in place and never reaches a caller: the policy sees strings and numbers, and the
-// file is a fresh buffer.
+// Exact Replay file export: spec/alg2/16-files.md §§1, 4 and 5.
 
 import { sha256 } from "../assertion.ts";
 import { ExecutionLimit } from "../restricted.ts";
@@ -17,13 +14,8 @@ import { compareOctets, hexOf, orderOctets } from "./octets.ts";
 import { exposeCounts } from "./counts.ts";
 import { lowerLimits } from "./host.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Limits
-
 export interface ExportLimits {
-  /** Selection appearances admitted, each checked before it is admitted. */
   readonly selections: number;
-  /** Encoded octets of the complete file, framing included. */
   readonly octets: number;
 }
 export const EXPORT_LIMITS: ExportLimits = Object.freeze({ selections: 65_536, octets: 67_108_864 });
@@ -33,32 +25,18 @@ export function loweredExport(limits: unknown): ExportLimits {
   return lowerLimits(EXPORT_LIMITS, limits, "a limit");
 }
 
-// ---------------------------------------------------------------------------------------------
-// Work
-
 function counters() {
   return {
-    /** Calls that passed validation; of those, files returned and unavailable outcomes. */
     exports: 0, available: 0, unavailable: 0,
-    /** Selection appearances admitted, and their standalone octets added up (files §6's descriptive total). */
     selections: 0, selectedOctets: 0,
-    /** Storage lookups, one per appearance, and distinct retained storage found by them. */
     lookups: 0, stored: 0,
-    /** Basis table entries visited, accepted issuers visited and response rows visited. */
     entries: 0, issuers: 0, rows: 0,
-    /** Distinct file members after merging equal bytes, and their standalone octets. */
     members: 0, memberOctets: 0,
-    /** Byte comparisons while ordering and merging stored items, and the octets they examined. */
     comparisons: 0, compared: 0,
-    /** File positions written, one per appearance. */
     positions: 0,
-    /** Encoded file octets measured before any policy call or buffer. */
     sizedOctets: 0,
-    /** Policy calls. */
     decisions: 0,
-    /** SHA-256 computations (one per member asked about, one per file returned) and the octets hashed. */
     hashes: 0, hashedOctets: 0,
-    /** Member copies into a file buffer and the file octets written. */
     copies: 0, writtenOctets: 0,
   };
 }
@@ -66,11 +44,6 @@ type Counters = ReturnType<typeof counters>;
 export interface ExportWork extends Readonly<Counters> {}
 let countsOf: (meter: unknown) => Counters;
 
-/**
- * The sender's counts. It only accumulates: every allowance belongs to one call, so a meter reused
- * across calls, nested ones in a policy included, sums their work. Nothing a caller reads changes a
- * check. A proxy or another object is not a meter (TypeError).
- */
 export class ExportWork {
   readonly #counts = counters();
   static {
@@ -80,12 +53,8 @@ export class ExportWork {
       return (meter as ExportWork).#counts;
     };
   }
-  /** An independent snapshot of the counts. */
   toJSON() { return { ...this.#counts }; }
 }
-
-// ---------------------------------------------------------------------------------------------
-// The export
 
 /** What the policy learns about one distinct member. Frozen; digests are lowercase hex. */
 export interface MemberDisclosure {
@@ -113,13 +82,6 @@ const apply = Reflect.apply;
 /** The 28 octets of [ "rhizomatic.file", 2, "preview.1", before the items array head. */
 const PREFIX = envelope(4, "rhizomatic.file");
 
-/**
- * The export (see ../export.ts). Validation in order: meter, limits, record, policy. Then a null
- * record or an absent policy is unavailable with no member visited. Otherwise: walk and admit every
- * appearance, grouping by retained storage; order the stored items by their bytes; merge equal
- * neighbours into members; carry each member position back to every appearance; size the file; ask
- * the policy once per member in file order; then write and hash the file once.
- */
 export function exportReplayWith(record: unknown, policy: unknown, meter: unknown, limits: unknown): ExportReplayResult {
   const c = countsOf(meter);
   const lim = limits === undefined ? EXPORT_LIMITS : loweredExport(limits);

@@ -1,8 +1,3 @@
-// Slice 4.5 (docs/alg2/4-5-invocation-items.md), evidence 5: ownership, handles, accessors and
-// meters, then each private ceiling fitted and crossed. Items come from the hand encoder of
-// ./invocation-fixture.ts. Each node, fraction and count below is worked out in the comment
-// beside its assertion before any witness call.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
@@ -47,9 +42,6 @@ const identity = (domain: Domain, h: string | Uint8Array, expected?: Uint8Array,
   return d.identity;
 };
 const E = clean(E_PUBLISHED);
-
-// ---------------------------------------------------------------------------------------------
-// Ownership and host arguments
 
 describe("host arguments and ownership", () => {
   test("offset, shadowed, subclassed and shared views: the identity owns one snapshot", () => {
@@ -200,9 +192,6 @@ describe("host arguments and ownership", () => {
     const meter = new InvocationWork();
     identity("root", A_PUBLISHED, unhex(A_DIGEST), meter);
     const first = meter.toJSON();
-    // A: 100 octets copied plus the 32-octet digest, one hash of 100 octets, one argument of
-    // Set(Record{ok Bool}) with two rows: type nodes Set, Record, Bool = 3; value nodes Set, two
-    // records and two Bools = 5; 8 nodes in all. One output, no candidate.
     assert.deepEqual(
       [first.items, first.roots, first.inputOctets, first.copiedOctets, first.hashes, first.hashedOctets, first.arguments, first.argumentNodes, first.selected, first.designated],
       [1, 1, 100, 132, 1, 100, 1, 8, 1, 0],
@@ -211,14 +200,10 @@ describe("host arguments and ownership", () => {
     identity("call", D_PUBLISHED, unhex(D_DIGEST), meter);
     const second = meter.toJSON();
     assert.deepEqual([second.items, second.roots, second.calls, second.hashes, second.hashedOctets, second.arguments], [2, 1, 1, 2, 180, 2]);
-    // A refusal still counts its work, and never a hash before the digest phase.
     assert.equal(decodeInvocation("root", unhex(D_PUBLISHED), undefined, meter).ok, false);
     assert.deepEqual([meter.items, meter.hashes], [3, 2]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Ceilings
 
 const BASE: RootSpec = { pin: "00".repeat(32), publications: [], args: [], outputs: [0], candidates: [], level: "answer", at: null, batch: false, slots: [], restrictions: [] };
 const comp = (name: string, cutoffs: Component[3] = []): Component => [name, "53", "01", cutoffs, ["54", "01"]];
@@ -263,8 +248,6 @@ describe("each private ceiling, fitted and crossed", () => {
   });
 
   test("a crossing count stops before any entry is read, even a malformed one", () => {
-    // 1 + 1 publication paths of 3 ordinals each against an allowance of 5: the second path's count
-    // crosses, and its ordinals (here negative) are never read.
     const h = rootHex({ ...BASE, publications: [[[0, 0, 0], refOf(1)], [[0, 0, -1], refOf(2)]] });
     const meter = new InvocationWork();
     assert.equal(outcome("root", h, lim({ pathOrdinals: 5 }), meter), "limit");
@@ -276,7 +259,6 @@ describe("each private ceiling, fitted and crossed", () => {
   });
 
   test("an excess sequence count wins over a malformed first entry", () => {
-    // Each sequence starts with null. At allowance zero the head alone decides.
     const malformed = ar("f6");
     const cases: [keyof InvocationLimits, number, string][] = [
       ["publications", 4, malformed],
@@ -363,12 +345,10 @@ describe("each private ceiling, fitted and crossed", () => {
     assert.equal(outcome("call", callHex(C_DIGEST, 0, [heavy]), INVOCATION_LIMITS, one), "decodes");
     assert.equal(outcome("root", rootHex({ ...BASE, args: [heavy] }), INVOCATION_LIMITS, one), "decodes");
     assert.equal(one.fractions, 2 * FRACTION_BUDGET);
-    // A refused item does not spend the next item's budget either.
     assert.equal(outcome("call", callHex(C_DIGEST, 0, [heavy]), INVOCATION_LIMITS, meter), "decodes");
   });
 
   test("component appearances count each repeat; cutoffs and path ordinals aggregate across lists", () => {
-    // Two appearances of A count twice against the component allowance.
     const twice = rootHex({ ...BASE, slots: [[comp("A")], [comp("A")]] });
     assert.equal(outcome("root", twice, lim({ components: 2 })), "decodes");
     assert.equal(outcome("root", twice, lim({ components: 1 })), "limit");
@@ -380,9 +360,6 @@ describe("each private ceiling, fitted and crossed", () => {
     assert.equal(outcome("root", h, lim({ cutoffs: 3 })), "limit");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Scaling by counters
 
 describe("work grows with the input", () => {
   test("adjacent comparisons, the ordered pass, one name check per occurrence, one comparison per repeat", () => {

@@ -1,15 +1,5 @@
-// Fork One to Two offline: the 4.23 rehearsal (docs/alg2/4-23-fork-two.md). See ./README.md.
-//
+// CLI to fork One to Two offline:
 //   node typescript/trials/handoff/fork.ts --run-two [--with-start | --without-archive-observation]
-//
-// Status 0: One verified, Two completed under its own grant, the comparison at Withdraw was checked
-// against T's expectations, and so were both Start comparisons when --with-start asked for them.
-// Status 1: at least one of these could not be established. Status 2: a usage error, a missing
-// fixture or a local stop; no semantic conclusion.
-//
-// Intake happens once. One's check and Two's run share the admitted index and T's observation
-// table, and nothing else: each has its own premises, decisions and outcome. A comparison is
-// printed only when One verified and Two has a portable outcome.
 
 import { closeSync, openSync, readSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -26,7 +16,6 @@ import { FIXTURES as ONE_FIXTURES } from "./one.ts";
 import { ARCHIVE_OBSERVATION, type Prepared, withhold } from "./prepare.ts";
 import { type TwoOutcome, TwoWork, runTwo } from "./two.ts";
 
-/** The five fixtures of 4.22 and the two standalone inputs of the fork, by their paths from the repository root. */
 export const FIXTURES = Object.freeze({
   ...ONE_FIXTURES,
   two: "vectors/alg2/handoff/two.cbor",
@@ -43,9 +32,6 @@ export interface ForkIo {
 
 const OPTIONS = ["--run-two", "--with-start", "--without-archive-observation"] as const;
 const USAGE = "usage: node typescript/trials/handoff/fork.ts --run-two [--with-start | --without-archive-observation]";
-
-// ---------------------------------------------------------------------------------------------
-// The fork
 
 export interface ForkWork {
   readonly intake: CheckWork;
@@ -125,11 +111,6 @@ export function forkCheck(deliveries: readonly Uint8Array[], context: Context, i
   }
 }
 
-/**
- * Start Candidates, supplied separately, compared with each rule's actual result at Withdraw. That
- * the item is the disclosed result of One at Start, and also of Two at Start, are two separate
- * stipulations, each with its own pin. Nothing here reproduces a Start run.
- */
 function startComparisons(start: Uint8Array, t: TwoChoices, one: ReturnType<typeof sideOf>, two: ReturnType<typeof sideOf>, results: Results, work: CompareWork): StartComparisons | string {
   if (start.length !== t.start.octets || !sameBytes(sha256(start), t.start.digest)) return "the supplied Start is not the item T chose";
   const decoded = decodeResult(start, t.start.digest);
@@ -161,9 +142,6 @@ export function programDifferences(a: Uint8Array, b: Uint8Array): (readonly [num
   for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) out.push([i, a[i]!, b[i]!]);
   return out;
 }
-
-// ---------------------------------------------------------------------------------------------
-// The command
 
 const grouped = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 const short = (b: Uint8Array | string): string => `${typeof b === "string" ? b.slice(0, 8) : hexOf(b).slice(0, 8)}…`;

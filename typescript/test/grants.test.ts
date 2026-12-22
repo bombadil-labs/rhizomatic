@@ -1,16 +1,3 @@
-// Slice 3.48 (docs/alg2/3-48-program-grants.md), evidence 1 and 2: vectors/alg2/replay.md §20 run
-// as a pinned program through retention, calculation and offline verification. Every expected
-// figure is derived before the witness runs: Permit's bytes by the hand encoder of
-// ./grants-fixture.ts, groups, hits and decisions by its hand model, the evaluation from the
-// committed withdrawal file (§20's correspondence table), the invocation by the hand root encoder,
-// and the remaining items from §20's published lengths and digests. Every original route is closed
-// or armed during inspection and verification.
-//
-// Why do grants 1 and 4 together fail to authorize n? Grant 1 names n → b but lists only J; grant 4
-// lists K but targets a. The predicate needs one row to meet both conjuncts, so the group [0, 1]
-// has no hit and the withdrawal is ignored. Which answer does an empty seed set still require?
-// The read: fix demands headers whatever D holds, so both body answers at n stay in the Basis.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationContributors, calculationRead, calculationUse, calculationCorrection, calculationCorrections, calculationExists, calculationExistsRow, calculationPair } from "../src/calculation.ts";
@@ -34,9 +21,6 @@ import {
   permitInputs, refsHex, sha, sized, tx, unhex, verifyOn, type Items6, type PermitRun,
 } from "./grants-fixture.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Published figures (§20)
-
 const PUBLISHED = {
   answer: [60, "d49ca0ad5d81ac3a5d4f8e89dff6cc8419fc37dc3f1a2c5f908659507cef37c6"],
   candidates: [437, "cfbeae8889c1c89e58892482b07b3364630befa017659d084d860d52c16b78c0"],
@@ -51,9 +35,6 @@ const VARIANTS = {
   emptyD: { basis: [1672, "216a8c905ac5be1f55d8336eae57bc2fbe2b062317346099feae8c9617a37598"], replay: "8052b80181556e775b4f1b06e92590a8d7866a9088e52a9b49fdeb8c14a7649e" },
   emptyNoSeen: { basis: [1444, "b1607779a1abde4ef88e6989b802a2f2798fc5f198f2f047b31f8ab51fab1d70"] },
 } as const;
-
-// ---------------------------------------------------------------------------------------------
-// Independent derivations
 
 /**
  * The evaluation of the full case from the committed withdrawal file (member 51): §20's table maps
@@ -221,9 +202,6 @@ describe("§20: Permit and the full case", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// The edits of §20
-
 describe("§20: removing grants and emptying D", () => {
   test("remove grant 2: the second hit stays at its new position 2; both results fixed; the published Basis and Replay", () => {
     const o: PermitRun = { grants: [0, 1, 3, 4] };
@@ -293,9 +271,6 @@ describe("§20: removing grants and emptying D", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Basis edits, withheld responses and extras on the full case
-
 /** The Basis with item k replaced. */
 const editBasis = (basis: string, k: number, f: (item: string) => string) => {
   const items = arrayItems(basis);
@@ -335,9 +310,6 @@ describe("§20 evidence 2: the demanded arguments, the table and the results", (
     assert.ok(response.includes(J));
     const rowOnly = editBasis(x.basis, TABLE, () => ar(...table.map((e, i) => (i === 3 ? ar(...mBody.slice(0, 5), response.replace(J, K)) : e))));
     assert.equal(stage(rowOnly, graph), "fail");
-    // With seen edited alike, the hidden test 1 loses its hit while test 0 still wins: a changed Basis
-    // whose results are correct for its own table passes the calculation, at another digest. It is
-    // still no evidence: the changed response no longer matches the signed coverage.
     const candidates = arrayItems(x.basis)[OUTPUTS + 1]!;
     assert.ok(candidates.includes(J));
     const changed = editBasis(rowOnly, OUTPUTS + 1, () => candidates.replace(J, K));

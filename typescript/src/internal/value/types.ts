@@ -1,4 +1,4 @@
-// The fixed types of rows and responses that several subjects share: spec/alg2/04-coverage.md §2.
+// Shared fixed types of rows and responses: spec/alg2/04-coverage.md §2.
 
 import { LIST, OPTION, type P, RECORD, SCALARS, SET, TARGET, type Ty } from "./rep.ts";
 

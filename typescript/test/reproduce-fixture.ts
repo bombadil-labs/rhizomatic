@@ -1,9 +1,3 @@
-// Helpers for slice 4.20 (docs/alg2/4-20-verify-replay.md): run one verification on the recipient's
-// own inputs with every original route armed to throw, an independent roster by (column, q), a local
-// collection of coverage bodies and an answer function of the evaluation position alone. Every
-// callback is logged and checked to be a free call with exactly its arguments. Expected decisions
-// and logs come from each test's own derivation, never from a witness output.
-
 import assert from "node:assert/strict";
 import { encodeRequest, type Request } from "../src/request.ts";
 import { verifyReplay, VerifyWork, type VerifyResult } from "../src/reproduce.ts";
@@ -126,9 +120,6 @@ export const heldOf = (response: string | null, candidates: readonly Uint8Array[
 export const nothing: Held = Object.freeze({ response: null, candidates: [] });
 /** The answers the log shows, in order. */
 export const answersOf = (log: readonly Logged[]) => log.filter((x) => x[0] === "answer").map((x) => x[1] as number);
-
-// ---------------------------------------------------------------------------------------------
-// Transport: the recipient's own holdings for a claim, from the stores in table order
 
 import { arrayItems, textOf } from "./retain-fixture.ts";
 import type { Store } from "./policy-fixture.ts";

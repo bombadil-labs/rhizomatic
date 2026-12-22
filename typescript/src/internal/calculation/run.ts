@@ -1,4 +1,4 @@
-// The calculation of a Basis: spec/alg2/14-basis.md §3 steps 2–4.
+// Basis calculation driver: spec/alg2/14-basis.md §3 steps 2–4.
 
 import { ExecutionLimit, Unimplemented } from "../../restricted.ts";
 import { demandsPerRef, indexParts, partitionMisses, type PartsRanges } from "../discover.ts";
@@ -52,9 +52,6 @@ function indexUnion(union: BuiltUnion, first: number) {
 
 export type CalculateBasis = { readonly ok: true; readonly calculation: BasisCalculation } | { readonly ok: false };
 const NEGATIVE: CalculateBasis = Object.freeze({ ok: false });
-
-// ---------------------------------------------------------------------------------------------
-// The calculation
 
 /** A negative answer at the point the calculation stops. Never seen by a caller. */
 class Negative {}
@@ -148,7 +145,7 @@ function calculate(
   const n = basisRequests(basis);
   const entryKeys: Uint8Array[] = new Array(n);
   const entryRows: (Value | null)[] = new Array(n);
-  /** docs/alg2/3-64-ready.md: each entry's form (0 rows, 1 commitment, 2 unavailable), qualification and whether a strict use reached it. */
+  /** Per-entry form (0 = rows, 1 = commitment, 2 = unavailable), qualification, and whether a strict use reached it. */
   const entryForm = new Uint8Array(n);
   const entryQualification = new Uint8Array(n);
   const entryStrict = new Uint8Array(n);
@@ -163,7 +160,7 @@ function calculate(
       c.copiedOctets += q.response.commitment.length;
       entryRows[e] = q.response.rows;
     } else {
-      // Only a demanded probe admits a digest or null (4.11); a strict use of either stops below.
+      // Only a demanded probe admits a commitment or null; a strict use of either stops below.
       if (q.response.form === "commitment") c.copiedOctets += q.response.commitment.length;
       entryForm[e] = q.response.form === "commitment" ? 1 : 2;
       entryRows[e] = null;
@@ -233,14 +230,6 @@ function calculate(
   const rootValues: (Value | undefined)[] = new Array(rootState.parameters.length).fill(undefined);
   for (let k = 0; k < state.args.length; k += 1) rootValues[state.args[k]!] = basisArgument(basis, k).value;
 
-  /**
-   * One demanded correction (docs/alg2/4-13-incoming.md): its operand rows, one step, the widths of
-   * S, H and P and every seed's uses, then the rule bound once in this instance, then the queue:
-   * at each reached Ref, for every role in typed order and every component of S in slot order, one
-   * charged lookup of the incoming key {role, target = Ref(t)}; then one group per source in first
-   * encounter order, each pair judged once and an admitted source offered at once. Then standing
-   * over the complete reached graph. Returns survivors, causes and decisions.
-   */
   const correct = (
     x: number, k: number, correction: number, D: Value, roles: Value, relations: readonly Value[], bindings: readonly Binding[],
     sparse: boolean,
@@ -250,8 +239,6 @@ function calculate(
     const ins = bodies[inst.body]!.state.instructions[k]!;
     const s = setSize(D);
     const rc = setSize(roles);
-    // D, roles and every exists or correlate operand at each appearance (docs/alg2/3-48-program-grants.md,
-    // 3-49-program-correlate.md).
     let operandRows = s + rc;
     for (const g of relations) operandRows += setSize(g);
     chargeRows(operandRows);
@@ -281,9 +268,6 @@ function calculate(
     const bound = rules.bind(cf.rule, bindings, sparse, meters.rule, relations);
     if (bound === null) throw new Error("a checked rule refused its checked bindings");
 
-    // Endpoint reads (docs/alg2/4-14-endpoints.md): one per (index, Ref) within this correction,
-    // numbered on first use. A fresh read reserves its whole width, then charges and looks up each
-    // component in slot order; a field using an existing read spends nothing again.
     const mask = ruleEndpointMask(cf.rule);
     const readOf = new Map<string, number>();
     const endpointReads: { run: Omit<EndpointReadRun, "answers">; answers: number[] }[] = [];
@@ -357,9 +341,6 @@ function calculate(
       return at;
     };
 
-    // Source reads (docs/alg2/4-15-source-pointers.md): one pointers(n) in S per distinct source n
-    // of this correction, numbered on first need. A fresh read reserves the whole |S|, then charges
-    // and looks up each component in slot order; a later pair using the read spends nothing again.
     const pointers = ruleNeeds(cf.rule).pointers;
     const sourceOf = new Map<string, number>();
     const sourceReads: { run: Omit<SourceReadRun, "pairs">; pairs: number[] }[] = [];
@@ -615,12 +596,6 @@ function calculate(
     return ports;
   };
 
-  /**
-   * One discovery from the received rows alone (3.62 and 3.63). Reserve the step, slot width
-   * and seeds at the instruction. In parts mode first look up pointers across the entire slot
-   * and form targets from the exposed positions. In either mode only incoming rows can add Refs
-   * to the queue. Check room and reserve each new Ref before queueing it.
-   */
   const discover = (x: number, k: number, d: number, K: Value, roles: Value): Value => {
     const inst = state.instances[x]!;
     const ins = bodies[inst.body]!.state.instructions[k]!;
@@ -637,8 +612,6 @@ function calculate(
     c.widths += width;
     if (width > limits.widths - widths) throw new ExecutionLimit(`a calculation exceeds ${limits.widths} slot positions`);
     widths += width;
-    // Whole: r × |S| per Ref. Whole-and-parts (docs/alg2/3-63-inside.md): (1 + r) × |S| per Ref with
-    // roles, zero without; then p × r × |S| more at a visit with p distinct positions.
     const perRef = demandsPerRef(mode, rc, width);
     const reserveUses = (n: number): void => {
       c.reserved += n;
@@ -659,7 +632,6 @@ function calculate(
     const incoming: Value[] = [];
     const incomingDemand: number[] = [];
     let visits = 0;
-    // One charged lookup of one key at every component of S in slot order: the first absent entry is a negative.
     const ask = (key: Value, index: IndexName, v: number, role: number): number[] => {
       c.keys++;
       const size = pairOctets(key, limits.keyOctets - keyOctets);
@@ -860,7 +832,6 @@ function calculate(
           chargeRows(kc);
           const members = inst.slots[ins.slot!]!.list.components;
           const w = members.length;
-          // Reservations when reached, each before the work it covers.
           c.reads++;
           if (reads + 1 > limits.reads) throw new ExecutionLimit(`a calculation exceeds ${limits.reads} reads and corrections`);
           reads += 1;
@@ -881,7 +852,6 @@ function calculate(
           for (let i = 0; i < kc; i += 1) {
             const key = setElement(keys, i);
             c.keys++;
-            // Sized within what is left before anything is written; charged per use before its lookup.
             const size = pairOctets(key, limits.keyOctets - keyOctets);
             let bytes: Uint8Array | null = null;
             for (let j = 0; j < w; j += 1) {
@@ -917,10 +887,6 @@ function calculate(
           break;
         }
         case "probe": {
-          // docs/alg2/3-64-ready.md, "Three response forms": the same reservations and key charges as
-          // a read, then one lookup per use in key then slot order; the disposition from the entry's
-          // form (a pair or a digest is complete, null unavailable), the qualification from the entry.
-          // No row of any entry reaches the probe.
           const keys = valueOf(ins.operands[0]!);
           const kc = setSize(keys);
           chargeRows(kc);
@@ -1046,8 +1012,7 @@ function calculate(
             break;
           }
           const r = evaluator.operation(ins.checkedOperation!, bindings, sparse);
-          // docs/alg2/3-60-unique.md: on these received inputs a requested key meets two distinct
-          // right rows. Like an admitted cycle, that defeats the calculation: no result, no links.
+          // A requested key meeting two distinct right rows defeats the calculation (no result, no links).
           if (!r.ok && r.reason === "ambiguous") {
             c.ambiguities++;
             no();
@@ -1065,8 +1030,7 @@ function calculate(
   };
   run(0, Object.freeze(rootValues));
 
-  // 3. Every supplied entry answers some use, and a pair only an entry with a strict use
-  // (docs/alg2/3-64-ready.md: a surplus pair beside probe uses alone is refused).
+  // Every supplied entry must answer some use, and a rows pair only an entry with a strict use.
   for (let e = 0; e < n; e += 1) {
     c.visits++;
     if (entryCount[e] === 0) no();

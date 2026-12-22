@@ -1,10 +1,3 @@
-// Slice 4.3 (docs/alg2/4-3-support.md), evidence 2 and 3: result bytes §§3–4 and 9–12 through
-// calculation and receipt. Every expected item, set, length and digest is assembled first by the
-// hand encoders of ./support-fixture.ts and ./result-fixture.ts and checked against the published
-// octets and digests in "by hand" tests that make no witness call. The witness then computes each
-// report from portable results decoded from the hand result items, and each report is decoded
-// again and inspected field by field.
-
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
@@ -17,9 +10,6 @@ import {
 } from "./support-fixture.ts";
 import { check, received, sideInput, type Expect } from "./support-check.ts";
 import { ITEM10, P1, T3 } from "./verify-fixture.ts";
-
-// ---------------------------------------------------------------------------------------------
-// §3: same answer, one fewer witness
 
 const z = { key: "z", hex: tx("z") };
 const TRUE = { key: "1", hex: "f5" };
@@ -77,8 +67,6 @@ describe("result bytes §3: the 305-octet report computed, received and inspecte
     check(r, { item: REPORT3, before: B3, after: A3, outcome: "changes", types: ["02", "00", "02"], sets: sixSets(V3, S3, V3, T3rows) });
     const d = decodeSupport(supportBytes(r));
     assert.ok(d.ok);
-    // Work: four labels found; rows 1 + 2 + 1 + 1; pair comparisons: before split 2, after split 1, merge 1;
-    // witness comparisons in the one continuing pair: J against K (J removed), then K against K.
     assert.deepEqual([m.comparisons, m.rows, m.pairComparisons, m.witnessComparisons, m.outputRows], [1, 5, 4, 2, [0, 0, 0, 1, 0, 0]]);
     assert.equal(m.outputOctets, 305);
     assert.equal(m.value.work.hashed, 305);
@@ -139,9 +127,6 @@ describe("result bytes §4: direction, disclosure and status", () => {
     check(go(B3, before(), n, received(ITEM3.none)), { item: reportHex(B3, n, outcome.insufficient()), before: B3, after: n, outcome: "insufficient-observation" });
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §9: where did the witness go?
 
 const ref = (o: string): Part => ({ key: o.repeat(32), hex: bs(o.repeat(32)) });
 const text = (s: string): Part => ({ key: s, hex: tx(s) });
@@ -238,9 +223,6 @@ describe("result bytes §9 computed: where did the witness go?", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// §10: witness order inside a continuing verdict
-
 const P3 = pinOf("03");
 const third = { key: "a", hex: ar(int(1), int(3)) };
 const half = { key: "b", hex: ar(int(1), int(2)) };
@@ -285,9 +267,6 @@ describe("result bytes §10", () => {
       { item: REPORT10, before: B10, after: A10, outcome: "changes", types: ["01", ar("0b", "02"), ar("0d", "02")], sets: SETS10 });
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §11: two verdicts for one question, all 4,096 directions
 
 const ROWS11 = [
   verdictRow(text("x"), FALSE), verdictRow(text("x"), TRUE),
@@ -347,9 +326,6 @@ describe("result bytes §11", () => {
     assert.ok(m.pairComparisons + m.witnessComparisons <= 2 * m.rows, `${m.pairComparisons} + ${m.witnessComparisons}`);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §12: what can the recipient reject before recomputing?
 
 describe("result bytes §12: 576 reports, 152 decode", () => {
   type Choice = { name: string; obs: (beforeSide: boolean) => string; success: boolean };

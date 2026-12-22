@@ -1,60 +1,3 @@
-// Hand derivation for slice 4.33 (docs/alg2/4-33-symbolic-refusals.md): the 32 cases of
-// vectors/alg2/result-bytes.md §17, their outcomes, items and the callbacks of this witness's plan.
-// This module imports nothing from the witness or from a fixture that does, so the child of
-// ./symbolic.test.ts can load it before any module hook. A separate Python encoder gave the same
-// five items, column and entry total before the witness ran any case.
-//
-// The derivation, for the Rust export. Sections 1 to 4 are portable. Section 5 is this witness's
-// own schedule (09 §6): another witness may issue any prefix from the exposing response through the
-// full closure and must agree only on the outcome.
-//
-// 1. The order of use. One at Withdraw runs, in declaration order and with calls in place, the
-//    instructions below. The numbers are the questions of coverage §6.
-//      1/0  body O1 in R              0        1/1  proof O1 in R             1
-//      2    pointers O1 in R          2        7    pointers E in E           3
-//      13   incoming at E, at O1 in M 5,4      18   bodies b,a in M           8,6
-//      19   proofs b,a in M           9,7
-//      24   the correction over (M,A), in visit order
-//             b incoming              13,16
-//             n → b fields            10,19 body n · 11,20 proof n · 8,18 body b
-//             a incoming              12,15
-//             n incoming              14,17
-//    Refs order as b < a < n (b6…, d3…, ed…), so D = {b,a} is visited b first. Question 8 was
-//    already asked at 18: 22 uses, 21 distinct questions.
-// 2. Which bodies arrive where. At 13 both answers carry a and b. At 18 come b and a, at 19 again
-//    b and a. At 24 question 13 carries n, and 10 and 11 carry n again. Every archive answer is
-//    empty. b's header is reused from 8, and no answer at 24 carries a.
-//    - a with b: the first instruction holding both is 13. identity-conflict at T13.
-//    - n with b, n with a: b and a are known since 13, n first arrives at 24 with question 13.
-//      identity-conflict at T24. The second pair needs the comparison across instructions, since
-//      a's body never arrives at 24.
-//    A conflict outranks incomplete inside one instruction (08 §5), so a missing 16 or 17 at 24
-//    changes nothing. Neither is asked before 24, so a conflict at 13 never meets them.
-// 3. The other outcomes. Question 1 is asked by instruction 1 of the policy, called at 1:
-//    withholding it gives incomplete at T1/T1 before a or b arrives. With 16 or 17 withheld and
-//    distinct addresses, 24 completes its closure and gives incomplete. The rule has no matching
-//    form, so a missing 16 does not stop M's answer 13 from deciding n → b.
-//    The graph. J claims n and b and proves n, so test 1 selects suppress: n → b. The original groups are
-//    b: {n suppress}, a: {}, n: {}. That graph is acyclic: n and a stand, b falls, and One
-//    alerts on a alone. With b → n added as a dispute both pairs are admitted (08 §3). Neither
-//    b nor n has all its sources judged, whatever the dispositions: cycle at T24. The extra pair
-//    exists only once standing asks for n's group, so any earlier failure hides it.
-// 4. The bytes. A refusal item is (12 §1)
-//      86 · 71 "rhizomatic.result" · 02 · 69 "preview.1" · 67 "refusal"    1+18+1+10+8 = 38
-//      the reason: 65 "cycle" 6 · 6a "incomplete" 11 · 71 "identity-conflict" 18
-//      the site: one array head, then 82 6c "instructions" and the ordinal, 1+13+1 = 15 each
-//        (1, 13 and 24: only 24 needs 18 18, so its step takes 16).
-//    incomplete T1/T1 38+11+1+30 = 80 · identity-conflict T13 38+18+1+15 = 72 and T24 73 ·
-//    incomplete T24 38+11+1+16 = 66 · cycle T24 38+6+1+16 = 61.
-//    One level: 8 × 80 + 6 × 72 + 12 × 73 + 4 × 66 + 61 = 640+432+876+264+61 = 2,273 octets in
-//    31 items. The 32nd case is the success.
-// 5. This witness's plan. It finishes a batch and then stops at a known conflict: after the six
-//    questions through 13, or after the twelve through 13,16 at 24. An ordinary failure waits for
-//    the closure: all 21. A missing 1 stops after two. One level uses
-//      own addresses 3 × (21+21) + 2+2 = 130 · n with b 3 × (12+12) + 4 = 76 · n with a 76 ·
-//      a with b 3 × (6+6) + 4 = 40, in all 322 entries.
-//    Each new question costs one pins, one answer and two evidence lookups (observation, receipt).
-
 import { createHash } from "node:crypto";
 
 export const LEVELS = ["answer", "candidates", "basis", "replay"] as const;
@@ -79,9 +22,6 @@ const CONFLICT_24: Refusal = { reason: "identity-conflict", site: T(24) };
 const INCOMPLETE_24: Refusal = { reason: "incomplete", site: T(24) };
 const CYCLE_24: Refusal = { reason: "cycle", site: T(24) };
 
-// ---------------------------------------------------------------------------------------------
-// Bytes
-
 export const digestOf = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const head = (major: number, n: number) => (n < 24 ? [(major << 5) | n] : [(major << 5) | 24, n]);
 const text = (s: string) => [...head(3, s.length), ...Buffer.from(s, "ascii")];
@@ -101,9 +41,6 @@ export const PINNED: readonly (readonly [Refusal, number, string])[] = [
 ];
 export const COLUMN = { items: 31, octets: 2_273, digest: "a327f2536f6a809f3f62d3ec97cf2640f60e9e7ba1ecf96aec499a6f23c52e74" } as const;
 
-// ---------------------------------------------------------------------------------------------
-// The success: handoff §§3 and 4, replay §19
-
 export const ANSWER = [248, "cbfc9fc92e67435f90911152e6fcb60461e849d7bc55b18aca59efcd5234de19"] as const;
 export const CANDIDATES = [506, "87e298d27c35abee9d30d74a4ddca229a5b75f19eedfbbaaac8459fc3cbaeffa"] as const;
 export const BASIS = [7_480, "d66c6bf844da72f835527bc95cbf15ed9cebacb84142199be622d578108b20ca"] as const;
@@ -115,9 +52,6 @@ export const INVOCATION: Record<Exclude<Level, "basis">, readonly [number, strin
   candidates: [465, "80adfc6a9be641b1ee23a3f1208f110925e7a88e9632809524b0064dd98ff2c9"],
   replay: [461, "b8d1b6e7edc8b936e49c29302e7a00c622a76001afe8c3ad8f2d111ab266e05c"],
 };
-
-// ---------------------------------------------------------------------------------------------
-// The grid of §17, in enumeration order
 
 export type Comparison = "own" | "n with b" | "n with a" | "a with b";
 export type Withheld = null | 16 | 17 | 1;

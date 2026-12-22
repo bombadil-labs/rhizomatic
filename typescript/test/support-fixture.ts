@@ -1,18 +1,9 @@
-// Hand fixtures for slice 4.3 (docs/alg2/4-3-support.md): a hand encoder of chapter 12 §3 support
-// reports and a hand model of the six relations of chapter 10 §4. Every expected item is assembled
-// here from chapter 12, the hand result items of ./result-fixture.ts and the published rows; no
-// witness code builds an expected value or set. The model works on rows the test spells out, each a
-// list of hand payload hex strings with an explicit sort key that the test derives from chapter 01.
-
 import assert from "node:assert/strict";
 import { ar, bs, clean, hd, hex, int, sha, tx, unhex } from "./result-fixture.ts";
 import { NULL } from "./hand.ts";
 export { NULL } from "./hand.ts";
 
 export { ar, bs, clean, hd, hex, int, sha, tx, unhex };
-
-// ---------------------------------------------------------------------------------------------
-// Chapter 12 §3 by hand
 
 export const pinOf = (octet: string) => octet.repeat(32);
 
@@ -55,9 +46,6 @@ export const reportHex = (before: HandSide, after: HandSide, out: string) =>
 
 /** Octets and SHA-256 of a hex item. */
 export const measure = (h: string): [number, string] => [unhex(h).length, sha(h)];
-
-// ---------------------------------------------------------------------------------------------
-// The six relations by hand (10 §4)
 
 /** A row: its payload hex and a sort key whose plain string order the test derives from chapter 01. */
 export interface HandRow {

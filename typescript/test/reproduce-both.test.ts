@@ -1,14 +1,3 @@
-// Slice 4.20 (docs/alg2/4-20-verify-replay.md), evidence 2: vectors/alg2/replay.md §18 and §§1–3, 8.
-// The bodies at aa (its q, K's receipt with E's digest, J's observation under token 0a and both
-// deterministic author proofs) are built by the hand signer and accepted only through the published
-// digests. The expected evaluations come from the hand encoder; the Basis and the rev 02 evaluation
-// from the 4.17 producer, accepted only at their published lengths and digests.
-//
-// When can a hit and a miss for the same key coexist? Only on different snapshots. At revision 01
-// the two names are aliases for the row test of 04 §4: z's body implies the Header missing from aa,
-// so the repetition refuses and the report stays unverified even though each response checks alone.
-// At 02 the snapshots differ and the completed miss at aa and the hit at z coexist.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/basis.ts";
@@ -27,9 +16,6 @@ import { REPLAY_LIMITS } from "../src/internal/replay.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { answersOf, collection, heldOf, nothing, verifyClaim, type Held } from "./reproduce-fixture.ts";
 
-
-// ---------------------------------------------------------------------------------------------
-// §18 by hand: ./reproduce-eighteen.ts
 
 import {
   aaColumn, E, E_HELD, eighteen, eighteenEvaluation, eighteenRoot, H_A, heldAt, observationAa, proofsAa, qAa, receiptAa, rosters, bodiesOf,
@@ -113,9 +99,6 @@ describe("§18: can both answers be right?", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §§1–3 and 8
 
 const BODIES2 = collection([O_BODY, C_BODY], (b) => sha(hex(b)));
 const K_ROSTER = () => [pin(K, J, O_REF)];

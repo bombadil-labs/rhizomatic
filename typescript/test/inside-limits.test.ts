@@ -1,18 +1,3 @@
-// Slice 3.63 (docs/alg2/3-63-inside.md), evidence 4: exact work. Every figure is derived on paper here
-// and in the header of ./inside-fixture.ts from §§50–51's text: Inside and Across counted on both
-// paths; each limit fitted and crossed one short on execution and on calculation, with the last
-// completed work and untouched callbacks; the shared limits of a later call; preflight and computed
-// reservations; the reached Set's room before seeding and before each new Ref; the real initial and
-// additional 1,024-use crossings with bounded inputs; and one fraction allowance across batches.
-// Internal lowered limits only.
-//
-// Derivations (Inside, f, uses, L,R): seed f reserves (1 + 1) × 2 = 4 uses in preflight. f: pointers
-// 2 uses, one position → +2 (6), incoming 4 uses (Ref(f), Occ(f,0)) find a → +4 (10). a: pointers 2,
-// two positions → +4 (14), incoming 6 find g → +4 (18). g: pointers 2, one position → +2 (20),
-// incoming 4 find h → +4 (24). h: pointers 2, one position → +2 (26), incoming 4. Total 26 uses: 8
-// pointers, 18 incoming. Key pairs: pointers {ref} = 45 octets, whole {role "uses", Ref} = 62,
-// {role "uses", Occurrence(t, i < 24)} = 63: 8 × 45 + 8 × 62 + 10 × 63 = 360 + 496 + 630 = 1,486.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationDiscoveryMisses, calculationPartsUse, calculationPartsExposed, CalculationWork } from "../src/calculation.ts";
@@ -113,7 +98,6 @@ describe("exact work: Inside at f with uses in L,R", () => {
     stops(() => go({}, { sequence: { useOctets: 2733 } }, logO));
     assert.deepEqual([kinds(logO, "pins"), kinds(logO, "answer")], [22, 22]);
     for (const [name, ok, short, lookups] of [
-      // Operand rows: the discovery charges 2 (seed, role) and runs; distinct's 3 found rows then cross 4.
       ["operandRows", 5, 4, 26], ["occurrences", 9, 8, 26], ["uses", 26, 25, 22], ["keyOctets", 1486, 1485, 25],
     ] as const) {
       assert.ok(calc(BASIS, GRAPH, { [name]: ok }).ok, name);
@@ -222,9 +206,6 @@ describe("the reached Set's room on calculation", () => {
     assert.deepEqual([m.lookups, m.discoveryReserved], [20, 20], "after g's incoming batch, before h is reserved");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// The real 1,024-use crossings on execution (3.27 evidence 4), bounded inputs
 
 /** A column that answers only listed questions; every other question has missing pins and a null answer. */
 function bareColumn(name: string, h: Holdings, s: Store, log: Call[]): unknown {
@@ -346,9 +327,6 @@ test("parts reads each column field once across both batches and all visits", ()
 });
 
 test("parts reads the frontier once and follows only the selected links on repeated queries", (t) => {
-  // Observe the row reads independently of DiscoverWork. Execution takes the position from
-  // each admitted KeptRow. Calculation iterates the pointers Set. Both map incoming rows to
-  // citing Refs. While inspecting, forbid reopening any of those responses.
   let inspect = false;
   const positions: number[] = [];
   const incoming: number[] = [];
@@ -421,7 +399,7 @@ test("parts reads the frontier once and follows only the selected links on repea
     assert.deepEqual(pointers, [0, 0, 0, 1, 0, 1, 0, 0, 0, 0]);
     incoming.length = pointers.length = 0;
     const input = inputsOf(BASIS, GRAPH);
-    pointers.length = 0; // Exclude 4.11 decoding and checking, in table order.
+    pointers.length = 0;
     const c = calculateWith(input, new CalculationWork(), CALCULATION_LIMITS);
     assert.ok(c.ok);
     assert.deepEqual(pointers, [0, 0, 1, 0, 0], "one read per pointers row in visit order");

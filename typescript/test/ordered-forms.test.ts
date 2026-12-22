@@ -1,10 +1,3 @@
-// Slice 3.50 (docs/alg2/3-50-ordered-choices.md), evidence 4 on program bytes: every static edit of
-// replay.md §24 ("Which orders are valid?") standalone, resolved and imported, with and without an
-// unused copy named spare; the positive controls; the plan's names, tags, directions and expression
-// spans; and the remaining local stops. Each edit is assembled by the hand encoder from §24's
-// notation; each expected site follows from 11 §§3 and 6 (the first faulty declaration decides) and
-// each span from the octet position of the hand-encoded expression in the hand-encoded program.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { checkProgram, programInstruction, resolveProgram } from "../src/program.ts";
@@ -155,23 +148,16 @@ describe("the plan", () => {
   });
 
   test("former local stops: the list constructor and a Bytes selection in an order; the superseded sum and mean stops are faults now (3.51)", () => {
-    // Slice 3.51 (docs/alg2/3-51-program-means.md) runs sum and mean: a wrong arity or field is a fault.
     for (const tag of ["sum", "mean"]) {
       assert.equal(check(prefer({ board: boardWith(4, ar(tx(tag))) })), AT0, tag);
       assert.equal(check(prefer({ board: boardWith(4, ar(tx(tag), fld("nosuch"))) })), AT0, tag);
     }
     const listCtor = ar(tx("list"), "02", ar());
-    // Superseded deferral (docs/alg2/3-52-collection-items.md): the typed empty List orders now.
-    // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): row.value is Text, so
-    // prefix of it with itself is a checked Bool order term now; occurrence stays a local stop.
     assert.equal(check(prefer({ board: boardWith(0, FIRST(orderOf([listCtor, "asc"]))) })), "ok");
     const prefixed = ar(tx("prefix"), fld("value"), fld("value"));
     assert.equal(check(prefer({ board: boardWith(0, FIRST(orderOf([prefixed, "asc"]))) })), "ok");
     assert.equal(check(prefer({ board: boardWith(0, FIRST(orderOf([ar(tx("prefix"), fld("value"), fld("mapping")), "asc"]))) })), AT0, "a Ref operand");
-    // Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Texts is a type fault.
     assert.equal(check(prefer({ board: boardWith(0, FIRST(orderOf([ar(tx("occurrence"), fld("value"), fld("value")), "asc"]))) })), AT0, "occurrence of Texts");
-    // Superseded by slice 3.58 (docs/alg2/3-58-bytes.md, item 4): the Bytes selection that kept the
-    // last local stop orders now, by Text or by List(Number); a wrong selector is a fault.
     const bytesLit = ar(tx("literal"), ar("03", ar(tx("text/plain"), bs("00ff"))));
     for (const selector of ["media", "octets"]) {
       assert.equal(check(prefer({ board: boardWith(0, FIRST(orderOf([ar(tx("field"), bytesLit, tx(selector)), "asc"]))) })), "ok", selector);

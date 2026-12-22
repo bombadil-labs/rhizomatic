@@ -1,18 +1,3 @@
-// Slice 3.49 (docs/alg2/3-49-program-correlate.md), evidence 1 and 2: vectors/alg2/replay.md §22, Accord
-// run as a pinned program through retention, calculation and offline verification, under both roles
-// and both slot orders, and the two copy edits of "What changes when a copy disappears?". Every
-// expected figure is derived before the witness runs: Accord's bytes by the hand encoder of
-// ./accord-fixture.ts, every key, group, hit, copy, decision and output by its hand model, the
-// invocation by the hand root encoder, the evaluation from the 28 stipulated entries of the (L,R)
-// stores, and the remaining items from §22's published lengths and digests.
-//
-// Why does c → b dispute? The pointers of c name a and b. Row 1 (target b) finds grant 5, which names
-// c → b but lists only J; row 0 (target a) finds grant 6, which lists K but names c → a. The predicate
-// must hold for one (pointer, grant) combination, so the same read gives c → a one hit and c → b none.
-// Why can two hits remove f where four did not? Under uses, a's four hits suppress f, but c suppresses
-// a, so they do not act. Under quotes only row 3 (the quotes pointer) has the role; its two hits
-// suppress f, and c's two disputes leave a standing.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
@@ -39,9 +24,6 @@ import {
   handEvaluation, handInvocation, hex, itemsOf, K, letterOf, model, REF, sha, sized, tx, unhex, verifyAccord, type AccordRun, type Items6, type Model,
 } from "./accord-fixture.ts";
 import { OPT_REF } from "./helpers/claims.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Published figures (§22)
 
 const PUBLISHED = {
   uses: {
@@ -89,8 +71,6 @@ const standalone = (v: Value) => hex(encodeValue(v).bytes);
 const keyPair = (l: string | null) => ar(OPT_REF, l === null ? "80" : ar(bs(REF[l]!)));
 const letterAt = (hexRef: string) => letterOf(hexRef);
 
-// ---------------------------------------------------------------------------------------------
-
 describe("§22: Accord by hand and the twelve published items", () => {
   test("Accord: 710 octets at the published pin; operands D, roles and grants; the correlate site follows grants", () => {
     assert.deepEqual([unhex(ACCORD).length, sha(ACCORD)], [ACCORD_OCTETS, ACCORD_PIN]);
@@ -137,9 +117,6 @@ describe("§22: Accord by hand and the twelve published items", () => {
     assert.deepEqual(arrayItems(arrayItems(u.evaluation)[7]!), arrayItems(arrayItems(q.evaluation)[7]!));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// The run: every pair, site, key, group, hit, copy, decision and output against the hand model
 
 /** Check one run against the hand model: outputs, visits, reads, pairs and every row of every site. */
 function checkRun(run: ProgramRun, m: Model, o: AccordRun): void {
@@ -251,9 +228,6 @@ describe("§22: the original runs, both roles and both slot orders", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// The calculation on each Basis
-
 /** Check a calculated Basis against the hand model: every pair's site, rows, copies and stores. */
 function checkCalculation(basis: string, m: Model, o: AccordRun, program = ACCORD): void {
   const calc = calculated(basis, graphOf(program, []));
@@ -305,9 +279,6 @@ describe("§22: the calculated Basis of each role traces every hit to its operan
     });
   }
 });
-
-// ---------------------------------------------------------------------------------------------
-// What changes when a copy disappears?
 
 /** Delete the first row of the response of Basis table entries `ks`. */
 function dropFirstRow(basis: string, ks: readonly number[]): string {
@@ -395,7 +366,6 @@ describe("§22: Basis edits and stale results", () => {
     for (const k of [10, 11, 12, 13, 24, 25, 26, 27]) {
       assert.equal(stage(edit(x.basis, TABLE, () => ar(...table.filter((_, i) => i !== k))), graph), "fail", `drop entry ${k}`);
     }
-    // Omit each of the five demanded arguments: 4.11 refuses.
     for (let i = 0; i < 5; i += 1) {
       assert.equal(stage(edit(x.basis, ARGS, (args) => ar(...arrayItems(args).filter((_, j) => j !== i))), graph), "inputs", `omit ${i}`);
     }

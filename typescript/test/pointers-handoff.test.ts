@@ -1,12 +1,3 @@
-// Slice 4.15 (docs/alg2/4-15-source-pointers.md), evidence 3: the graph of vectors/alg2/discovery.md
-// §18 with W and W0, produced by 4.10 from signed deliveries (the stores of 3.36, transcribed in
-// ./shared-pointers-fixture.ts), transported as bytes and calculated with every route closed. The run
-// is an independent witness of the same contract. Expected decisions rows, reads, unions, positions,
-// contributors, misses and hits come from §18's tables, by hand. The producer batches endpoint reads
-// before source reads within a visit and orders a matching group by authored position; the recipient
-// takes each pair's fields and source read in turn and keeps 4.13's typed Pointer order. Neither
-// order enters Basis equality, so the two are compared by site, request and row.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes, basisRequest } from "../src/basis.ts";
@@ -43,9 +34,6 @@ import { PAIR15_T } from "./helpers/relay.ts";
 import { SH, SS, TH, TS } from "./helpers/rules.ts";
 import { RT } from "./helpers/standing.ts";
 import { enc } from "./helpers/values.ts";
-
-// ---------------------------------------------------------------------------------------------
-// The §18 rule as program bytes (11 §4), by hand from §§14, 16 and 18
 
 const sel = (n: string) => RX.field(RX.row, n);
 const T0_16 = RX.kase(sel(SH), RX.bool(true), "s", RX.kase(sel(TH), RX.bool(true), "t", RX.not(RX.bin("member", RX.field(RX.local("s"), "author"), sel(SS)))));
@@ -261,9 +249,6 @@ describe("§18 one source read behind two judgments, produced by 4.10 and calcul
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// A separate control: Some context on an earlier authored occurrence, None on a later one
 
 const G_SPEC: BodySpec = { pointers: [["finding", tg.text("x"), null]] };
 const g = sha(unhex(bodyHex(G_SPEC)));

@@ -1,12 +1,3 @@
-// Slice 3.30 (docs/alg2/3-30-matching.md): check one correction rule once, bind it, then judge one
-// ordered pair on a supplied matching group, keeping every test Bool and every site's witnesses.
-//
-// Expected values come from vectors/alg2/discovery.md §§5, 8 and 12, vectors/alg2/program-bytes.md
-// "Binder scope", spec/alg2/08-discovery.md §§3–4, 11 §4 and 05. Byte strings are written by hand
-// with the encoder of ./hand.ts and must reproduce the §12 octet counts and digests. Every count of
-// checked and executed occurrences, predicate runs, components and arithmetic units is derived by
-// hand beside its assertion. Nothing is read back from the witness.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
@@ -49,9 +40,6 @@ import { bindTo, invalidRule, rulePlan } from "./helpers/rules.ts";
 import { bool, none, num, option, record, ref, set, some, T, target, text } from "./helpers/types.ts";
 import { FALSE, make } from "./helpers/values.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Values
-
 const pairTy = record(["source", ref], ["target", ref]);
 const pointerTy = record(["context", option(text)], ["position", num], ["ref", ref], ["role", text], ["target", target]);
 const envTy = record(["p", pointerTy], ["pair", pairTy]);
@@ -92,9 +80,6 @@ const TRUE = make(bool, { kind: "bool", value: true });
 const txt = (s: string) => make(text, T(s));
 const n = (z: number) => make(num, NumT(z));
 
-// ---------------------------------------------------------------------------------------------
-// Syntax
-
 const field = (e: unknown, s: string | number): X => ["field", e, s];
 const eq = (e: unknown, f: unknown): X => ["eq", e, f];
 const and = (e: unknown, f: unknown): X => ["and", e, f];
@@ -132,9 +117,6 @@ const sites = (j: RuleJudgment, test: number, count: number) =>
 
 const PLAN12 = rulePlan(RULE12, [WANTED]);
 const bound = (wanted: string) => bindTo(PLAN12, [["wanted", txt(wanted)]]);
-
-// ---------------------------------------------------------------------------------------------
-// §12 by hand
 
 describe("discovery §12: must the same occurrence satisfy both conditions?", () => {
   test("the pair and the three environments have the §12 bytes and digests", () => {
@@ -267,9 +249,6 @@ describe("discovery §12: must the same occurrence satisfy both conditions?", ()
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Named faults, each a small test
-
 describe("ordered tests and sites", () => {
   test("the first true test wins, not the last", () => {
     const j = judgeRule(bound("uses"), AF, groupAF);
@@ -374,7 +353,6 @@ describe("the pair inside and outside predicates", () => {
     assert.deepEqual(inspectJudgment(judgeRule(bindTo(rulePlan(one(constructed))), BF, groupBF)).tests, [true]);
     assert.deepEqual(rulePair(rulePlan(one(constructed))).endpoints, []);
     for (const name of ["sourceHeader", "targetHeader", "sourceSigners", "targetSigners"]) {
-      // docs/alg2/3-32-endpoints.md replaces 3.30's deferral: each shape adds exactly its field.
       assert.deepEqual(rulePair(rulePlan(one(eq(field(row, name), field(row, name))))).endpoints, [name]);
       assert.deepEqual(rulePair(rulePlan(one(M(eq(field(PAIR, name), field(PAIR, name)))))).endpoints, [name]);
       // A pointer field, a parameter of the pair type and a constructed record add no endpoint.
@@ -453,9 +431,6 @@ describe("gaps, scope and skipped branches (§§5 and 12)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Checking
-
 describe("checking a rule", () => {
   test("wrong rows, non-Bool tests and predicates, arities and dispositions are invalid-program", () => {
     invalidRule(one(eq(field(row, "p"), field(row, "p"))), [], "the pair has no p");
@@ -482,19 +457,11 @@ describe("checking a rule", () => {
     invalidRule(one(M(and(lit(TRUE), M(lit(TRUE))))));
   });
   test("the other three correction forms are invalid inside a predicate; malformed exists and correlate are invalid in a test", () => {
-    // docs/alg2/3-35-source-pointers.md implements pointer in a test; it stays invalid inside one.
     for (const tag of ["pointer", "exists", "correlate"]) {
-      // docs/alg2/3-37-earlier-rows.md implements exists and docs/alg2/3-38-correlate.md correlate: this
-      // malformed spelling is invalid in a test.
       if (tag !== "pointer") invalidRule(one([tag, lit(TRUE)]));
       invalidRule(one(M([tag, lit(TRUE)])));
       invalidRule(one(M(ifThen(lit(TRUE), lit(TRUE), [tag, lit(TRUE)]))), [], "even in an unused arm");
     }
-    // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix resolves and
-    // checks now, so Bool operands are a type fault. Superseded by slice 3.57
-    // (docs/alg2/3-57-occurrences.md, item 3): occurrence resolves and checks too. Superseded by slice
-    // 3.58 (docs/alg2/3-58-bytes.md, item 4): the Bytes selections check in a predicate; a wrong
-    // selector or a Text against a List(Number) is a fault.
     invalidRule(one(M(eq(["prefix", lit(TRUE), lit(TRUE)], lit(TRUE)))));
     invalidRule(one(M(eq(["occurrence", lit(TRUE), lit(TRUE)], lit(TRUE)))));
     const BYTES = ["literal", make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })];
@@ -504,8 +471,6 @@ describe("checking a rule", () => {
     assert.ok(checkRule(one(M(eq(OCTETS, OCTETS))), []).ok);
     invalidRule(one(M(eq(MEDIA, OCTETS))));
     invalidRule(one(M(eq(["field", BYTES, "contents"], MEDIA))));
-    // Superseded deferral (docs/alg2/3-52-collection-items.md): the List constructor checks now, so
-    // this two-item spelling is an arity fault and a typed empty List is valid in a predicate.
     invalidRule(one(M(eq(["list", []], ["list", []]))));
     assert.ok(checkRule(one(M(eq(["list", { kind: "bool" }, []], ["list", { kind: "bool" }, []]))), []).ok);
   });
@@ -575,9 +540,6 @@ describe("binding a rule", () => {
     assert.throws(() => ruleParameter(r, 2), RangeError);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// The supplied group
 
 describe("the supplied group", () => {
   const r = bindTo(rulePlan(one(M(lit(TRUE)))));
@@ -690,9 +652,6 @@ describe("the supplied group", () => {
     assert.equal(judgmentTest(j, 4), true);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Work and bounds
 
 describe("work and bounds", () => {
   const nest = (k: number, inner: unknown): unknown => (k === 0 ? inner : not(nest(k - 1, inner)));

@@ -1,9 +1,3 @@
-// Hand fixtures for slice 3.48 (docs/alg2/3-48-program-grants.md), evidence 3: discovery §19 as a
-// pinned program. The bodies, holdings, stores and keyed routes are the hand fixtures of
-// ./earlier-rows.test.ts (slice 3.37), copied here so that the program tests can share them: §8's
-// two roles and two paths, §16's L, R and E and handoff §4's stipulated evidence. No witness code
-// builds an expected value.
-
 import assert from "node:assert/strict";
 import type { Column, StrictAnswer } from "../src/acquire.ts";
 import type { Lookup, RosterEntry } from "../src/coverage.ts";
@@ -100,9 +94,6 @@ export function pointersAt(h: Holdings, letter: string) {
     .map((x) => row(refKey(r), pointer(x.ctx, x.pos, r, x.role, x.tgt)));
   return { resp: response(REF_KEY_T, POINTER_T, rows), bodies: [BODY[letter]!] };
 }
-
-// ---------------------------------------------------------------------------------------------
-// Keyed routes
 
 export const GUARD = 700;
 export type Held = { readonly bodies: readonly Uint8Array[]; readonly proofs: readonly Uint8Array[] };

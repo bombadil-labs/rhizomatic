@@ -1,8 +1,3 @@
-// Slice 4.24 (docs/alg2/4-24-export-replay.md), evidence 4: the disclosure decisions, misuse, reentry,
-// the two ceilings and the work on shared storage. Expectations come from files §§5–6 and the counts
-// derived in ./export-fixture.ts: Withdraw selects 65 appearances of 54 members, 41,674 member octets
-// in a file of 41,847; filter 5 members and read 8.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -147,7 +142,6 @@ describe("evidence 4: misuse", () => {
       assert.throws(() => exportReplay(record as never, 5 as never), /expected a ReplayRecord/);
     }
     for (const policy of [true, 0, "x", {}, []]) assert.throws(() => exportReplay(rec, policy as never), /a policy is a function/);
-    // A proxy around a function is still a function the sender trusts.
     assert.ok(exportReplay(rec, new Proxy(yes, {})).ok);
   });
 
@@ -294,9 +288,6 @@ describe("evidence 4: the two ceilings at Withdraw", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// A small shared body with repeated rows
-
 /** X with k pointers, each a Boolean under its own role; read by its pointers, k rows on one body. */
 function pointersCase(k: number) {
   const roles = Array.from({ length: k }, (_, i) => `p${String(i).padStart(2, "0")}`);
@@ -324,7 +315,6 @@ function pointersCase(k: number) {
 /** r: Set({ref Ref}) with the one Ref, as basis-fixture's Q_ARG. */
 const valueOfRef = (r: string) => pairValue(pair(R_ROWS_T, ar(ar(bs(r)))));
 
-/** Copies made while f runs, counted outside the meter: constructions from existing bytes, and set/slice octets. */
 function copiesDuring(f: () => void): { constructed: number; octets: number } {
   const seen = { constructed: 0, octets: 0 };
   const Original = globalThis.Uint8Array;
@@ -413,8 +403,6 @@ describe("evidence 4: a shared body with repeated rows", () => {
       assert.equal(x.m.stored, one!.m.stored);
       assert.equal(x.m.lookups, x.m.selections);
     }
-    // Outside the meter: the only copies are each 32-octet digest (one per hash) and the one write of
-    // each member into the file. A copy of X per row would add k times its length.
     for (const x of results) {
       assert.equal(x.m.stored, 8);
       assert.equal(x.copies.constructed, x.m.hashes);

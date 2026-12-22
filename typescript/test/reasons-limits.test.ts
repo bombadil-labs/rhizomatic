@@ -1,14 +1,3 @@
-// Slice 3.55 (docs/alg2/3-55-rule-items.md), evidence 4: work on the full Reasons case, the per-root
-// charges of every inspection, fresh allowances and a row guard that is independent of the counters.
-//
-// Hand figures (the brief's table, derived in ./reasons-fixture.ts). Operand rows: D 1, roles 2 and
-// the grants once per appearance (C and X): 1 + 2 + 7 + 7 = 17. Rule steps per evaluation: test 0
-// and test 1 5 each (five pairs), C E 5 (ten source rows), C F 4 (seven grants), X E 3 (five pairs),
-// X F 3 (seven grants), C predicate 28 (20 combinations), M and P 18 (7 members, 10 rows) and X 16
-// (8 group members): 25 + 25 + 50 + 28 + 15 + 21 + 560 + 126 + 180 + 128 = 1,158. Two indexes, 14 F
-// keys, 15 lookups (10 for C, 5 for X) and 20 + 7 + 10 + 8 = 45 predicate runs. No form
-// short-circuits, so either role and either order of conditions gives the same figures.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { CalculationWork, calculationSiteItems, calculationTestItems, type BasisCalculation } from "../src/calculation.ts";
@@ -50,8 +39,6 @@ const judgmentAt = (r: ProgramRun, row: number): RuleJudgment => {
   return correctionJudgment(step.correction, row)!;
 };
 
-/** Every root once on one side, each charged to the reused meter: test 0 and 1, every E, F once per
- * indexed row and site, every predicate in its domain. Returns the charges by root kind. */
 function inspectAll(side: PairSide[], meter: ExpressionWork): Record<string, number[]> {
   const out: Record<string, number[]> = { test0: [], test1: [], CE: [], CF: [], XE: [], XF: [], C: [], M: [], P: [], X: [] };
   const charge = (k: string, f: () => unknown) => {
@@ -135,9 +122,6 @@ describe("every root once: each charge by the table and 1,158 in all on a reused
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Fresh allowances
-
 describe("fresh rule allowances for each preparation", () => {
   const judgment = (): RuleJudgment => {
     const p = accordRun({ program: REASONS });
@@ -168,7 +152,6 @@ describe("fresh rule allowances for each preparation", () => {
     judgmentSiteItems(j, 0, 0, "predicate", [1, 3], probe);
     const each = probe.values.components;
     assert.ok(Number.isSafeInteger(each) && each > 0);
-    // On paper: ceil(1,048,576 / each) + 1 preparations exceed one allowance in total.
     const n = Math.ceil(MAX_OPERATION_COMPONENTS / each) + 1;
     const meter = new ExpressionWork();
     for (let k = 0; k < n; k += 1) judgmentSiteItems(j, 0, 0, "predicate", [1, 3], meter);
@@ -177,18 +160,8 @@ describe("fresh rule allowances for each preparation", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// The row guard
-
 describe("the row guard: only the selected member, source row and grant are read", () => {
   test("hits and nonmembers on both paths; aliases through bound Values, retained groups and hits trip the guard", (t) => {
-    // While the run and the calculation are built, every frozen array whose first element is an
-    // array (relation, source and key payloads, hit lists) or a Value (retained groups and member
-    // lists) is wrapped, and so is every frozen number array of five or more entries (the sorted G
-    // positions of each index). Armed, a read of any index outside `allowed` throws. The guard sees the
-    // tables themselves and aliases through a Value or judgment accessor. At the index and
-    // correlate records also guard the group numbers by coordinate and block access to offsets
-    // and lists of satisfying combinations. Site lists and preparation-local arrays are outside it.
     let allowed: Set<string> | null = null;
     const freeze = Object.freeze;
     // At most one group number per selected source or grant. No hit or offset is needed.

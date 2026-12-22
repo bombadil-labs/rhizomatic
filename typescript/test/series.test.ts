@@ -1,16 +1,3 @@
-// Slice 3.56 (docs/alg2/3-56-reference-prefixes.md), evidence 1: Series of vectors/alg2/replay.md §36,
-// rebuilt byte for byte, its 40 reports and seven concatenations, the example and level table, offline
-// verification at each level, the edited Bases and selections, and the positions recovered from the
-// real links on execution and on calculation. Every expected figure is derived before the witness
-// runs: the program by the hand encoder of ./series-fixture.ts, every row, decision and position by
-// its hand model (which reproduces §36's published position digest on its own), the invocation,
-// evaluation and Replay by hand, and the remaining items from §36's published digests.
-//
-// Why can the same locator still appear when the lab drops one version? At masks 1 and 2 only one of
-// v1 and v2 is supplied, yet stem "é/A" keeps the one locator "é/A" in both, and the Answer equals
-// mask 3's. Only the positions distinguish the contributors: v1 at mask 1 (refs 3), v2 at mask 2
-// (refs 3 after renumbering), both at mask 3 (refs 3 and 4).
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationInstruction, type BasisCalculation } from "../src/calculation.ts";
@@ -73,9 +60,6 @@ const GRAPH = graphOf(SERIES, []);
 const namesHex = (locators: readonly string[]) => ar(NAMES_T, ar(...locators.map((l) => ar(tx(l)))));
 const partsHex = (rows: readonly { locator: string; scheme: string; version: string }[]) =>
   ar(PARTS_T, ar(...rows.map((r) => ar(tx(r.locator), tx(r.scheme), tx(r.version)))));
-
-// ---------------------------------------------------------------------------------------------
-// Links on one path
 
 /** The three operation runs of a path: parts, kept and names. */
 interface Path { readonly name: string; readonly parts: OperationRun; readonly kept: OperationRun; readonly names: OperationRun }
@@ -141,8 +125,6 @@ function positionsOf(p: Path, m: ReturnType<typeof seriesModel>): number[] {
   });
   return out;
 }
-
-// ---------------------------------------------------------------------------------------------
 
 describe("§36: Series by hand", () => {
   test("508 octets at the published pin; byte for byte the vector file", () => {

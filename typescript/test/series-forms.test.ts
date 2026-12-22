@@ -1,13 +1,3 @@
-// Slice 3.56 (docs/alg2/3-56-reference-prefixes.md), evidence 3: every static edit and valid control
-// of vectors/alg2/replay.md §§36–37, standalone and as a resolved root and import; the scalar cases;
-// homonymous record fields, Target extraction with case and a local, the empty triple; a supplied rule
-// and a program rule reading a header's profile; prefix in an order term and as a call argument with
-// inspection on both paths; a sparse root; demand with no rows and on a skipped arm; one read of each
-// selector and operand per appearance; the local stop order; fresh process loads and meter reuse.
-//
-// Every expected result is derived from the text: Text compares as scalar sequences with no
-// normalization or case folding (01 §1, 07 §1), and the second operand must begin the first.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
@@ -31,9 +21,6 @@ import {
 import { checkClaim, checkProgram as checkOf, CHECK_RULE } from "./headers-fixture.ts";
 import { RX } from "./handoff-fixture.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Shared helpers
-
 const ext: Ty = { kind: "external" };
 const E = (scheme: string, locator: string, version: string): Target => ({ kind: "external", scheme, locator, version });
 const txt = (s: string) => lit(make(text, T(s)));
@@ -42,7 +29,6 @@ const fld = (e: unknown, s: unknown) => ["field", e, s];
 const pairHex = (v: Value) => hex(encodeValuePair(v).bytes);
 const shown = (v: Value) => arrayItems(pairHex(v))[1]!;
 const BOOL = (b: boolean) => (b ? "f5" : "f4");
-/** Run a checked standalone expression on bindings and return its payload hex and meter. */
 function evaluate(syntax: unknown, params: readonly ParameterDeclaration[] = [], bindings: readonly [string, Value][] = [], row?: [Ty, Value]) {
   const c = checkExpression(syntax, row?.[0], params);
   assert.ok(c.ok, "checks");
@@ -59,9 +45,6 @@ function both(h: string): string {
   assert.equal(refusal(resolveProgram(unhex(sha(h)), table([h]).lookup)), s, "the resolved root agrees");
   return s;
 }
-
-// ---------------------------------------------------------------------------------------------
-// §36 static checks
 
 const NUMBER0 = X.literal("01", ar("00", "01"));
 /** §36's static table: [edit, program, instruction]. */
@@ -127,10 +110,6 @@ describe("§36: static checks, before execution, standalone and as a resolved ro
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Scalar cases
-
-/** The brief's table: [E, F, result, octets]. */
 const SCALARS: readonly (readonly [string, string, boolean, number])[] = [
   ["", "", true, 0], ["", "a", false, 0], ["éclair", "", true, 0], ["éclair", "e", false, 3], ["éclair", "é", true, 4],
   ["é/A", "é/AB", false, 8], ["é/🧪", "é/A", false, 11], ["🧪", "🧫", false, 8], ["🧪", "🧪", true, 8],
@@ -139,7 +118,6 @@ const SCALARS: readonly (readonly [string, string, boolean, number])[] = [
 describe("prefix on scalars", () => {
   test("the table on already checked values: the result, one comparison, one component and the comparison octets alone", () => {
     for (const [e, f, want, octets] of SCALARS) {
-      // Literal operands are checked Values: no binding lookup, validation or copy is charged.
       const { value, meter } = evaluate(pre(txt(e), txt(f)));
       assert.equal(value, BOOL(want), `${e} ${f}`);
       const v = meter.values;
@@ -200,10 +178,6 @@ describe("prefix on scalars", () => {
     assert.equal(evaluate(["eq", pre(txt("a"), txt("a")), lit(make(bool, { kind: "bool", value: true }))]).value, "f5");
   });
   test("a Bool on the left and a Bytes selection on the right: both operands check, then the type fault; media is a prefix operand (3.58)", () => {
-    // Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of Texts is a type
-    // fault now. Superseded by slice 3.58 (docs/alg2/3-58-bytes.md, item 4): the Bytes selection is
-    // a checked Text, so the Bool left is a type fault in an expression and in a rule, a malformed
-    // left still fails first, and media itself compares as a prefix operand.
     invalidExpression(pre(lit(make(bool, { kind: "bool", value: true })), ["occurrence", txt("a"), txt("a")]));
     const media = ["field", lit(make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })), "media"];
     invalidExpression(pre(lit(make(bool, { kind: "bool", value: true })), media));
@@ -215,9 +189,6 @@ describe("prefix on scalars", () => {
     assert.equal(evaluate(pre(media, txt("text/plain+"))).value, BOOL(false));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Components
 
 describe("External components", () => {
   const ROW = record(["locator", num], ["scheme", bool], ["source", ext], ["version", text]);
@@ -255,9 +226,6 @@ describe("External components", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// One read per appearance
-
 describe("one read of each selector and operand per appearance", () => {
   test("checkExpression, a where predicate and a rule: each appearance reads its operands and selector once", () => {
     const params: ParameterDeclaration[] = [["x", "value", ext], ["stem", "value", text]];
@@ -281,9 +249,6 @@ describe("one read of each selector and operand per appearance", () => {
     assert.deepEqual([rp.reads.get(1), rp.reads.get(2)], [1, 1]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Rules
 
 describe("prefix in a supplied rule and a program rule, reading a header's profile", () => {
   const headerTy = record(["author", { kind: "key" }], ["authored", { kind: "option", of: { kind: "time" } }], ["generation", num],
@@ -338,9 +303,6 @@ describe("prefix in a supplied rule and a program rule, reading a header's profi
     assert.equal(both(wrong), at(0));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// An order term and a call argument
 
 describe("prefix in an order term and as a call argument", () => {
   test("a list reducer ordered by prefix(tag, stem) desc: true rows first, ties in row order", () => {
@@ -438,9 +400,6 @@ import { guarded, invalidExpression, lit } from "./helpers/expressions.ts";
 import { bool, num, record, set, T, target, text, type Ty } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Demand and sparse roots
-
 describe("demand: no rows, a skipped arm and a sparse root", () => {
   const argsEntries = (basis: string) => arrayItems(arrayItems(basis)[6]!);
   test("stem used only on a skipped arm stays demanded and belongs in the Basis; with no rows too", () => {
@@ -476,9 +435,6 @@ describe("demand: no rows, a skipped arm and a sparse root", () => {
     assert.equal(x.answer, itemsOf(seriesRun()).answer);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Fresh loads and meter reuse
 
 describe("fresh process loads and meter reuse", () => {
   test("in a fresh process, whichever module loads first, a prefix and a component check and run alike", () => {

@@ -1,42 +1,3 @@
-// Hand fixtures for slice 4.28 (docs/alg2/4-28-tolerance.md): Tolerance of vectors/alg2/replay.md §56
-// and its Set edit, rebuilt from the notation that §56 prints by the hand encoders of ./hand.ts and
-// ./policy-fixture.ts, and an independent exact model of every intermediate row, decision, position
-// and retained item. The model reads only §19's table of relations.md and §56's prose. It computes
-// with BigInt fractions, orders by chapter 01 by hand (Text by UTF-8 octets, Number by value, None
-// before Some) and never calls the witness.
-//
-// Derivation, for the Rust export. u = 1/50, ε = 2⁻⁶⁰, T = 2⁶⁴ µs.
-//   raw      id order a…i at 0…8. a–h: (T, T + 1000·ms, Number(seconds)); i: (T, T + 10⁶, Text "1").
-//            Time is an exact integer, so T is the bignum c2 49 01 00…00 and end − start is 1000·ms.
-//   numeric  is(Number) holds at 0…7 and fails at 8. Kept [0…7]: i never reaches an extract.
-//   opened   extract gives Some at all eight, one row each: ranges [j, j+1].
-//   readings (end − start)/1000 = ms. §19's Input, one row from each opened row in id order.
-//   diff     B = ms/1000 is 1 for a–e, 0 for f and g, 2 for h. D = seconds − B: a −u, b 0, c u, d u+ε,
-//            e −u−ε, f 0, g 1, h 2u (51/25 − 2 = 1/25). margin = B/50: u, 0 or 2u. relative = D/B:
-//            None exactly when B = 0 (f and g); b Some(0); h Some(u).
-//            Order by delta, then id: e, a, b, f, c, d, h, g from readings [4, 0, 1, 5, 2, 3, 7, 6].
-//   kept     Inclusive 0 < M, −M ≤ D ≤ M: a, b, c, h at diff [1, 2, 4, 6]. Strict 0 < M, −M < D < M: b at [2].
-//            f fails the first gate in both although D = 0, since M = 0. a, c and h are the boundary.
-//   shown    by id: (a, true), (b, false), (c, true), (h, true), or (b, false). In kept order those are
-//            already the id orders, so shown j comes from kept j.
-//   Set edit every V is the reading's own Number, so Set(Number, [V, V]) has one element from items 0
-//            and 1 and the expansion has the same eight rows; the 0/1 arm of V is never chosen.
-//
-// Occurrences per input row, counting every visited node:
-//   numeric  is, field 2, field sample, row: 4.
-//   opened   extract, field 2, field sample, row: 4. Set edit: set 1 + 2 × (case 1 + those 4 + local 1) = 13.
-//   readings record 1; id field field row 3; ms: mul, sub, 2 × (field, field, field, row), literal 11;
-//            seconds field row 2: 17.
-//   diff     B is mul, field, row, literal: 4. D is sub, field, row, B: 7. record 1, delta 7, id 2,
-//            margin mul, B, literal 6, relative div, D, B 12: 28.
-//   kept     and, gt, field, row, literal: 5 on every row. With M > 0 (six rows): if, param, and, the
-//            comparison, add, 2 × (field, row), literal: 10. When the lower bound holds: comparison,
-//            2 × (field, row): 5.
-//            Inclusive a, b, c, d, h pass the lower bound: 8·5 + 6·10 + 5·5 = 125. Strict drops a: 120.
-//   shown    record 1, id field row 2, ne, field, row, literal 4: 7.
-// Totals Inclusive 9·4 + 8·4 + 8·17 + 8·28 + 125 + 4·7 = 581; Strict … + 120 + 1·7 = 555. The Set edit adds
-// 8 × 9 = 72. Operand rows 9 + 8 + 8 + 8 + 8 + (4 or 1) = 45 or 42.
-
 import { readFileSync } from "node:fs";
 import type { Value } from "../src/value.ts";
 import { ar, clean, hex, int, opt, rec, sha, tg, tx, unhex } from "./hand.ts";
@@ -55,9 +16,6 @@ import { numP, q, qadd, qcmp, type Q } from "./tally-fixture.ts";
 export const TOLERANCE_FILE = hex(new Uint8Array(readFileSync(new URL("../../vectors/alg2/tolerance.cbor", import.meta.url))));
 export const TOLERANCE_PIN = "fc4e672222af5fce34baa10d1793ee13da4f3968e21ab39567ac90b281e6a7dc";
 export const EDIT_PIN = "5b4f4b3d2957fc2168eda4ee0c656a5115d3c84afc1d55fca39ef791666bd3fe";
-
-// ---------------------------------------------------------------------------------------------
-// Types and program syntax (05 §2, 11 §§1–3)
 
 const set = (t: string) => ar("0d", t);
 /** {id Text, sample (Time, Time, Target)} */
@@ -109,9 +67,6 @@ export const POLICIES = { Inclusive: false, Strict: true } as const;
 export type Policy = keyof typeof POLICIES;
 export const LEVELS = ["answer", "candidates", "basis", "replay"] as const;
 
-// ---------------------------------------------------------------------------------------------
-// Supplied readings
-
 export interface Raw {
   readonly id: string;
   readonly start: bigint;
@@ -132,9 +87,6 @@ export const iWith = (report: Q | string): Raw => ({ id: "i", start: T64, end: T
 export const SUPPLIED: readonly Raw[] = [...READINGS, iWith("1")];
 /** §56's Changed: only i's Text. */
 export const CHANGED: readonly Raw[] = [...READINGS, iWith("2")];
-
-// ---------------------------------------------------------------------------------------------
-// The model
 
 const qmul = (x: Q, y: Q): Q => q(x.n * y.n, x.d * y.d);
 const qneg = (x: Q): Q => q(-x.n, x.d);
@@ -199,9 +151,6 @@ export function model(supplied: readonly Raw[], policy: Policy, which: Which = "
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// The retained items of one question, by hand (12 §1, 13 §1, 14 §1, 15 §§1 and 3)
-
 export interface Question {
   readonly which?: Which;
   readonly policy: Policy;
@@ -228,9 +177,6 @@ export function itemsBy(o: Question): HandItems {
   }));
   return { answer: answerItem(within), candidates: candidatesItem(within, differences), invocation, evaluation, basis, replay: replayHex(sha(evaluation), sha(basis)) };
 }
-
-// ---------------------------------------------------------------------------------------------
-// Runs
 
 export const argsOf = (o: Question): [string, Value][] => [
   ["raw", value(model(o.supplied ?? SUPPLIED, o.policy).raw.hex)], ["strict", value(clean(standalone("00", POLICIES[o.policy] ? "f5" : "f4")))],

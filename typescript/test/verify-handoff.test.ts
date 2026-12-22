@@ -1,16 +1,3 @@
-// Slice 4.4 (docs/alg2/4-4-verify-support.md), evidence 1: handoff §3 and result bytes §13 "Which
-// mapping disappeared?". Someone sends a report saying One lost a. The recipient chooses the pins,
-// labels, unit and direction from the exercise, independently of the report, and supplies result
-// items separately. Every expected item and digest is assembled by hand from the published rows and
-// the committed files; the witness runs One and Two at all three snapshots only to obtain the items
-// it transports, with every route armed to throw after each run.
-//
-// The opening questions. A colleague can show the wrong mapping was named: the substituted report
-// keeps both side records, so only the two results and a recomputation expose it, and without Start
-// it stays unverified. A change of direction is rejected without Start: the side records already
-// differ from the intended ones, so the check fails before any request. A refusal report still
-// needs a success from the other side, because the status side record names that success's digest.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { runProgramObserved, type Decision, type ObservedResult } from "../src/program.ts";

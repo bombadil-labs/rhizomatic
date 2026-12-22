@@ -1,4 +1,4 @@
-// Grouping of rows by key and the ordered result set: spec/alg2/07-relations.md §§3–4.
+// Row grouping by key and ordered result sets: spec/alg2/07-relations.md §§3–4.
 
 import { construct, type P, sized, type Ty, typeNodes, type Value } from "./rep.ts";
 import type { ValueWork } from "./work.ts";
@@ -58,11 +58,7 @@ export function resultSet(ty: Ty, output: P[], total: number): { payload: readon
   return { payload, result: construct(ty, payload) };
 }
 
-/**
- * A stable top-down merge sort of positions: at most n⌈log2 n⌉ − 2^⌈log2 n⌉ + 1 comparisons.
- * Equal elements keep their input order, so each coalesced group lists its contributors in
- * ascending input position.
- */
+/** Stable top-down merge sort (<= n⌈log2 n⌉ - 2^⌈log2 n⌉ + 1 comparisons) preserving ascending contributor order. */
 export function mergeSort(items: number[], compare: (a: number, b: number) => number): number[] {
   const scratch = new Array<number>(items.length);
   const sort = (lo: number, hi: number): void => {

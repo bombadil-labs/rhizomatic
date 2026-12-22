@@ -1,79 +1,4 @@
-// One comparison across supplied reads and corrections (spec/alg2/04-coverage.md §§1–5, 05 §§2–3,
-// 06 §§1–4, 08 §§3–7, 09 §§4–5, 10 §2, 11 §4 and 14 §2), under the local policy of
-// docs/alg2/3-45-shared-evidence.md.
-//
-// acquireShared takes one common clock, an ordered table of 3.24 columns, an ordered array of steps
-// and an optional DemandsWork. The caller has authorized every use, including recursive key
-// disclosure, combination and reuse. A step is either an indexed strict read { kind "read", index,
-// keys, slot } or a correction { kind "correct", candidates, roles, rule, S, H, P } with a genuine
-// bound rule of the 3.38 set. Each slot is a nonempty array of distinct table positions; slots may
-// overlap, differ in width or repeat in full. Every operand is supplied: no step depends on an
-// earlier output.
-//
-// Preflight follows 3.25: the meter, the clock, the column and step array lengths, then every step
-// in order (the index and exact keys, all refused on an indexed read; or the rule handle and the
-// exact D and role types; then each slot, S then H then P), then each column once in table order,
-// its answer function exactly when some slot names it, then distinct names. Every check precedes
-// the first callback. Before any column entry the run reserves each read's key count times its
-// width and each correction's seed count times role count times |S|; a correction later reserves
-// r × |S| per newly queued target and the width of each new local endpoint or source read.
-//
-// One question index numbers every (global column, complete q) by first use across all steps, so
-// equal coordinates under distinct names stay separate entries. A read is one batch in key then
-// slot order, then strict assembly (3.23). A correction is one step of several batches in the order
-// of 3.34 and 3.36; it starts its own frontier, endpoint and source read indexes and rule session.
-// Each batch is sized, charged and built before its first pin. Only new entries ask pins, then
-// answers, then check evidence in demand order; a hit reuses the original checked response and
-// coverage, a miss included, with no further callback. One identity and inventory comparison
-// continues across the run. At the end of a batch a known identity conflict wins; otherwise the step
-// finishes its exploration, then refuses incomplete for any failed request or inventory
-// disagreement. A step that added entries then checks implied rows over every distinct entry so
-// far. A correction then judges standing, refusing a cycle. The first refusing step ends the run:
-// only its reason and zero-based step return, and no later question is built or asked.
-//
-// One allowance of 1,048,576 executed rule steps, comparison components and arithmetic units covers
-// every correction of the run. Delivered octets, candidates, rosters, members and demands are the
-// 3.20 totals of the run, charged only for new entries; logical uses and logical q octets are
-// charged for every use. Misuse throws TypeError, a local limit ExecutionLimit with no result, and a
-// host exception propagates. No state survives the call.
-//
-// Whole-and-parts discoveries (docs/alg2/3-63-inside.md). Their local demands count both batches
-// of every visit in visit order: the pointers demands of a visit in S order, then its incoming
-// demands at each target (the whole Ref, then each exposed position in increasing order), roles in
-// typed order and S at each role. sharedPartsVisit, sharedPartsTarget (authored position as bigint,
-// null for the whole Ref, and every exposing (pointers demand, local row) in slot then row order),
-// sharedPartsPointers, sharedPartsIncoming, sharedPartsDemand (its index, visit, target, position,
-// role, component, size, entry and run use) and sharedPartsExposed (the target exposed by one
-// pointers row) follow them by direct lookup: constant work plus the returned list. The whole
-// accessors sharedDiscoveryAt and sharedDiscoveryDemand refuse a whole-and-parts step with TypeError,
-// and the parts accessors a whole step; an inapplicable coordinate (a role at a pointers demand, a
-// pointers row out of range) throws RangeError, and so does −0 or any other position outside the
-// list. sharedDiscoveryMisses takes an optional index ("pointers" or "incoming"). Each parts miss
-// retains one extra demand number for direct enumeration by index. Arrays, Refs and
-// records are fresh. Outside the counters: per discovery one visit per local demand, one position
-// per target, two bounds per visit, two entries per exposing pair and one target per pointers row.
-//
-// Probes of a program run (docs/alg2/3-64-ready.md). A probe step has kind "probe" in sharedStep and
-// in every use; its local demand i × c + j is key i at slot position j. Its Demands carry probe
-// entries (request and Coverage only), even for an entry that some other use reads strictly, so
-// the original report stays available after delivery. sharedEntryFields gives the strict DemandEntry
-// of an entry with any strict use and the probe DemandEntry of an entry used only by probes. A later
-// strict use of a probed entry, in a read, a correction batch or a discovery batch, asks its answer
-// once, under the entry's original pins and coverage, never pins again. This supplied entry takes
-// no probe step.
-//
-// A program run (docs/alg2/3-62-echoes.md) may also hold discovery steps; this supplied entry takes
-// none. A discovery step has its own frontier over the same question index, comparison and
-// allowances; its demands have kind "discovery" and are numbered (visit × r + role) × |S| + j.
-// sharedStep describes it (inputs, S, reached Set, result, counts); sharedDiscoveryVisit,
-// sharedDiscoveryAt, sharedDiscoveryDemand (visit, role, component, response size, entry and run use),
-// sharedDiscoveryMisses and sharedDiscoveryContributors follow it by direct lookup. They refuse
-// another step kind with TypeError and a bad position with RangeError; arrays and Refs are fresh.
-//
-// Work outside the counters: per use one entry of four logged arrays; per entry one Position and
-// one DemandEntry shared by all its uses; per correction step the incoming, endpoint and source
-// entry arrays and the temporary lists of positions given to its traversal and sealing; and, while
-// sealing, one counting pass over the uses. Payloads are borrowed from the checked responses.
+// Shared comparison across supplied reads, discoveries, probes and corrections: spec/alg2/04-coverage.md and 08-discovery.md.
 
 import type { Correction } from "./correct.ts";
 import type { DemandEntry, Demands, DemandsWork } from "./demands.ts";
@@ -93,11 +18,6 @@ export type SharedResult =
   | { readonly ok: true; readonly run: SharedRun }
   | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete" | "cycle"; readonly step: number };
 
-/**
- * The kind of one local demand: an ordinary read, the incoming, endpoint or source demand of a
- * correction, the incoming demand of a program discovery (docs/alg2/3-62-echoes.md) or a program
- * probe (docs/alg2/3-64-ready.md).
- */
 export type SharedKind = "read" | "incoming" | "endpoint" | "source" | "discovery" | "probe";
 
 /** One passed step. Arrays are fresh copies; handles are immutable. */
@@ -121,11 +41,6 @@ export type SharedStepFields =
     readonly P: number[];
   }
   | {
-    /**
-     * A probe of a program run (docs/alg2/3-64-ready.md): its local demands carry probe entries
-     * (request and coverage only, even after a strict use); follow a report with reportAt of
-     * ../probe.ts to its local demand and sharedEntry(run, step, "probe", demand) to its entry.
-     */
     readonly kind: "probe";
     readonly index: IndexName;
     readonly keys: Value;
@@ -135,7 +50,6 @@ export type SharedStepFields =
     readonly reports: ProbeReports;
   }
   | {
-    /** A discovery of a program run (docs/alg2/3-62-echoes.md); inspect it with the sharedDiscovery accessors. */
     readonly kind: "discover";
     readonly seeds: Value;
     readonly roles: Value;
@@ -151,7 +65,6 @@ export type SharedStepFields =
     /** Distinct result Pointers and contributor pairs (every received row once). */
     readonly rows: number;
     readonly contributions: number;
-    /** The pinned mode (docs/alg2/3-63-inside.md), its local demands over both batches and, for whole-and-parts, its targets. */
     readonly mode: "whole" | "whole-and-parts";
     readonly demands: number;
     readonly targets: number;
@@ -162,11 +75,6 @@ export interface SharedEntryFields {
   readonly column: number;
   readonly name: string;
   readonly request: Request;
-  /**
-   * The strict DemandEntry (request, Coverage and IndividualResponse) of an entry with any strict
-   * use, shared by all its strict uses; an entry used only by probes keeps its probe DemandEntry
-   * (request and Coverage, docs/alg2/3-64-ready.md).
-   */
   readonly demand: DemandEntry;
 }
 
@@ -186,7 +94,6 @@ export function isSharedRun(x: unknown): x is SharedRun {
   }
 }
 
-/** Runs the steps in order over one comparison (see the module comment). */
 export function acquireShared(
   at: bigint | null,
   columns: readonly Column[],
@@ -242,10 +149,6 @@ export function sharedStep(run: SharedRun, step: number): SharedStepFields {
   return { kind: "correct", correction: x.correction, S: x.S.slice(), H: x.H.slice(), P: x.P.slice() };
 }
 
-/**
- * The entry at one (step, kind, demand), by direct access. An unknown kind
- * throws TypeError; a step, a kind the step lacks or a demand outside it throws RangeError.
- */
 export function sharedEntry(run: SharedRun, step: number, kind: SharedKind, demand: number): number {
   const s = openSharedRun(run);
   if (typeof kind !== "string" || !KINDS.includes(kind)) throw new TypeError("the kind is read, incoming, endpoint, source, discovery or probe");
@@ -305,12 +208,6 @@ export function sharedUse(run: SharedRun, use: number): SharedUse & { readonly e
   return { step: s.useStep[u]!, kind: KINDS[s.useKind[u]!]!, demand: s.useDemand[u]!, entry: s.useEntry[u]! };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Discoveries of a program run (docs/alg2/3-62-echoes.md). Local demand (visit × r + role) × |S| + j
-// of a discovery step asks the visit's Ref at the role of typed position role, of component S[j].
-// Every accessor is a direct lookup or a copy proportional to the requested list. A step that is
-// not a discovery throws TypeError; a bad position RangeError.
-
 function discoveryOf(run: SharedRun, step: number) {
   const s = openSharedRun(run);
   const x = s.steps[position(step, s.steps.length, "a step")]!;
@@ -368,10 +265,6 @@ export function sharedDiscoveryDemand(run: SharedRun, step: number, demand: numb
   return demandFields(x, position(demand, x.discovery.length, "a demand"));
 }
 
-/**
- * The completed misses of a discovery: every local demand with an empty response, ascending, of
- * both indexes or only of `index` ("pointers" or "incoming"). A fresh array.
- */
 export function sharedDiscoveryMisses(run: SharedRun, step: number, index?: "pointers" | "incoming"): number[] {
   const x = discoveryOf(run, step);
   if (index === undefined) return Array.from(x.misses);
@@ -386,9 +279,6 @@ export function sharedDiscoveryContributors(run: SharedRun, step: number, row: n
   const r = position(row, x.starts.length - 1, "a result position");
   return contributionsOf(x.starts, x.pairDemands, x.pairRows, r);
 }
-
-// ---------------------------------------------------------------------------------------------
-// Whole-and-parts discoveries (docs/alg2/3-63-inside.md). Direct lookups over the stored ranges.
 
 /** A position within a list: an integer, never −0. */
 function strict(x: unknown, length: number, what: string): number {

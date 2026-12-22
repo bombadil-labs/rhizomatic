@@ -15,7 +15,6 @@ export function trace(c: BasisCalculation): [string, number][] {
   });
 }
 
-/** By hand, the 4.11 decision of inputs-grids §14, repeated: catalog (A, M), A at 41 and M at 4d, both at 01. */
 export function windowPasses(original: boolean, m: number, c: number, k: number): boolean {
   if (original) return m === 0 && c === 0 && k === 0;
   const scope = { A: { src: "41", b: "01" }, M: { src: "4d", b: "01" } } as const;

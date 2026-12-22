@@ -1,9 +1,3 @@
-// Slice 4.8 (docs/alg2/4-8-calls.md), evidence 4: faults in binding, sizing, execution and route
-// access; changing getters, mutation during decisions, deep freezing, holes, host throws, nested
-// executions on one meter and every inspection boundary; and the byte comparison of a call claim:
-// lengths, first and last octet differences, a wrong parent, site, type and argument, and a
-// different entry carrying the same values. Expected items are the hand encoder's.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { decodeInvocation, type InvocationIdentity } from "../src/invocation.ts";
@@ -31,7 +25,6 @@ const items = (t: CallTrace) => Array.from({ length: traceEntries(t) }, (_, i) =
 const both = () => runPairCase({ level: "answer", bind: "CD", sel: [0, 1], c: 2, d: 2 });
 const WANT = derive({ level: "answer", bind: "CD", sel: [0, 1], c: 2, d: 2 });
 
-/** A Pair execution with a custom table, decision function or meter. */
 function pairWith(o: { table?: (log: Logged[], a: ReturnType<typeof arm>) => unknown[]; decide?: (d: Decision) => boolean | undefined; meter?: CallWork;
   args?: unknown; answers?: unknown } = {}) {
   const log: Logged[] = [];
@@ -43,8 +36,6 @@ function pairWith(o: { table?: (log: Logged[], a: ReturnType<typeof arm>) => unk
     log,
   };
 }
-
-// ---------------------------------------------------------------------------------------------
 
 describe("comparing a call claim by bytes", () => {
   test("equal entries match exactly; lengths first, then the first difference, inclusive; every count is exact", () => {
@@ -263,7 +254,6 @@ describe("host faults and ordering", () => {
     assert.deepEqual(items(i.r.diagnostic!), items(outer.r.diagnostic!));
     assert.notEqual(i.r.diagnostic, outer.r.diagnostic);
     assert.deepEqual([meter.executions, meter.items, meter.diagnostics, meter.writtenOctets], [2, 8, 2, 2 * 544]);
-    // With an aggregate of exactly 544 both fit: each execution has its own allowance.
     const m2 = new CallWork();
     let nested = false;
     runCallsFor(directSelection(PAIR, [SCAN, ECHO16]), [["keys", KEYS()]], ["left", "right"], [], "answer", false, null,

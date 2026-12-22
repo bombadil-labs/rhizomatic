@@ -1,44 +1,3 @@
-// Inputs and independent expectations for slice 4.27 (docs/alg2/4-27-loose.md), Connect forked to Loose
-// at revision 01.
-//
-// Nothing here reads connect-01.cbor, loose-01.cbor or the two incoming-b files at module load or
-// later: ./fork-loose-generate.ts runs this module with those paths blocked. The parent test alone
-// reads them, through committed().
-//
-// Derivations, written before any run (recorded for the isolated Rust export):
-// - The questions of Connect at 01 (two tools §3): destination in C; body m,n; proof m,n; I(m),I(n);
-//   pointers m,n; incoming at R in E,S; pointers b,e,s each in E,S; I(e),I(s) each in E,S: 21. Loose
-//   (observations §8) asks I(b) in E then S before I(e) at 37: 23. Callbacks go in batches (one per
-//   read, one per incoming key): every pin, every answer, then each observation and its receipt.
-// - The evidence of each question (two tools §1): K's receipt with qualification 1, J's observation
-//   of it with token 01, both signed with the public RFC 8032 test keys, over the typed response of a
-//   hand model of the holdings C m,n; E e,b,t,r; S s (./connect-fixture.ts answerOf).
-// - Table order (14 §2): component name, index Text, then the octets of the key pair. For Connect
-//     C body m n 0 1, incoming m n destination 2 3 4, pointers m n 5 6, proof m n 7 8
-//     E incoming R e s 9 10 11, pointers b e s 12 13 14; S the same at 15 to 20.
-//   b's Ref sorts before e's and s's, so Loose puts I(b) at E 10 and S 17 and shifts what follows.
-// - The walk of files §6: Replay, evaluation, Basis, invocation, program, then per entry its
-//   observation, its receipt and the body behind each response row. Row bodies per entry: body and
-//   proof one each, destination m and n (one pointer each), pointers m and n four each, incoming at R
-//   in E b,r,e and in S s, pointers b and e two each in E, pointers s two in S. In all
-//   2 + 2 + 2 + 8 + 4 + 4 + 2 = 24 rows of the six bodies n, m, e, b, r, s.
-//   By body: m and n 7 rows each (body, destination, four pointers, proof) of 157 octets; b 3 of 107,
-//   e 3 of 106, s 3 of 107 and r 1 of 107. 14 × 157 + 3 × 107 + 3 × 106 + 3 × 107 + 107 = 3,265
-//   octets with copies; the six distinct bodies 2 × 157 + 106 + 3 × 107 = 741.
-//   Appearances 5 + 42 + 24 = 71 and 5 + 46 + 24 = 75; members 5 + 42 + 6 = 53 and 5 + 46 + 6 = 57.
-//   Appearance octets: 35,658 − 741 + 3,265 = 38,182 and 38,269 − 741 + 3,265 = 40,793.
-// - File positions: members sort by their octets. The four items and the program have fixed places
-//   (files §8: Replay 0, program 1, evaluation, Basis and invocation last); the assertions between
-//   them are sorted here from the hand bytes. No position is read from a generated file.
-// - Framing (16 §1): 28 octets, a two-octet array head (24 to 255 members), then a Bstr head per
-//   member of one, two or three octets by its length. Every member here has at least 98 octets, so
-//   two octets below 256 and three from there on.
-// - A supplement (files §8): the standalone empty response, J's and K's proofs, J's observation, K's
-//   receipt and the request: 114 + 167 + 167 + 308 + 269 + 119 = 1,144 octets of members, plus 28 + 1
-//   + 2 × 4 + 3 × 2 = 43 of framing: 1,187.
-// - The refusal (12 §1): ["rhizomatic.result", 2, "preview.1", "refusal", "incomplete",
-//   [["instructions", 37]]], 66 octets.
-
 import { readFileSync } from "node:fs";
 import type { Decision } from "../src/program.ts";
 import type { RootColumn } from "../src/root.ts";
@@ -60,9 +19,6 @@ export type Tool = "E" | "S";
 export const TOOLS: readonly Tool[] = ["E", "S"];
 export const C01 = CASE["01"];
 export const usesFor = (w: Which): Use[] => (w === "loose" ? looseUses(C01) : usesOf(C01));
-
-// ---------------------------------------------------------------------------------------------
-// files §8 and the vectors it names, as written
 
 export interface Published {
   readonly path: string; readonly octets: number; readonly digest: string; readonly members: number; readonly memberOctets: number;
@@ -115,9 +71,6 @@ export const SHARED_EMPTY: Record<Which, readonly number[]> = { connect: [2, 3, 
 
 /** A committed file, read only by a parent test for the byte comparison. */
 export const committed = (path: string): Uint8Array => new Uint8Array(readFileSync(new URL(`../../vectors/alg2/${path}`, import.meta.url)));
-
-// ---------------------------------------------------------------------------------------------
-// The hand table and walk
 
 export interface HandEntry {
   readonly use: Use;
@@ -184,9 +137,6 @@ export function walkOf(w: Which): { readonly observation: number; readonly recei
 /** The evaluation's authentications by hand: every coverage proof, in octet order. */
 export const proofsOf = (w: Which): string[] => handTable(w).flatMap((e) => [hex(e.ev.po), hex(e.ev.pz)]).sort(order);
 
-// ---------------------------------------------------------------------------------------------
-// The sender (trusted) and the two small files
-
 export const senderInputs = (w: Which): RetainInputs => ({
   selection: () => selectionOf(w === "loose" ? LOOSE : CONNECT, []), args: argsOf, answers: ["answer"], candidates: ["contributors"],
   table: (log) => tableOf(labFor(C01, usesFor(w)), log as Call[]), assignments: bindOf(),
@@ -203,9 +153,6 @@ export function extraMembers(tool: Tool): Uint8Array[] {
   return [unhex(e.resp), e.ev.po, e.ev.pz, e.ev.o, e.ev.z, unhex(e.q)];
 }
 export const extraFile = (tool: Tool): Uint8Array => fileOf(extraMembers(tool));
-
-// ---------------------------------------------------------------------------------------------
-// The recipient's own choices
 
 export const argsOf = () => [["entity", value(ENTITY_ARG)], ["dest", value(DEST_ARG)], ["curator", value(CURATOR_ARG)]] as ClaimChoice["args"] as [string, ReturnType<typeof value>][];
 /** The recipient's binding: C, E and S at 01, trust (54, 01) (invocations §7). */
@@ -276,9 +223,6 @@ export function deliver(connect: Uint8Array, extras: readonly (readonly [handle:
 }
 
 export { BODIES, hex, J, K, keyOfUse, LOOSE, NAME_OF, PIN_CONNECT, PIN_LOOSE, REFS, sha, unhex };
-
-// ---------------------------------------------------------------------------------------------
-// The expected callbacks of Loose's run
 
 /** What one additional input can do in an attempt. */
 export type Supply =

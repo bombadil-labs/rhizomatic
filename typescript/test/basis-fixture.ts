@@ -1,9 +1,3 @@
-// Hand-built Basis items for slice 4.9 (docs/alg2/4-9-basis-reader.md) under
-// spec/alg2/14-basis.md §§1–2. Every item here is assembled by the hand encoder of ./hand.ts and
-// ./invocation-fixture.ts from the fields that vectors/alg2/basis.md states, never by the witness.
-// The tests compare these bytes with the published hex, lengths and digests, then with what the
-// witness reads, and rebuild each accepted item from the witness's inspection with this encoder.
-
 import assert from "node:assert/strict";
 import {
   a as A_REF, A_SPEC as BODY_A, b as B_REF, header, ALL_KEY, ALL_KEY_T, ar, AUTHOR_KEY_T, authorKey, bs, clean, file, HEADER_T, hd, hex, INCOMING_T, incomingKey, int, J, K,
@@ -16,9 +10,6 @@ import {
 } from "../src/basis.ts";
 
 export { A_REF, B_REF, ar, bs, clean, file, hd, hex, int, J, K, K_PUB, NULL, P_PIN, R_ARG, R_T, rec, sha, tg, tx, unhex, withdrawalMember };
-
-// ---------------------------------------------------------------------------------------------
-// The encoder of 14 §§1–2. Integers are bigint so that 2^53 and 2^64 stay exact.
 
 /** [name, source hex, boundary hex, cutoffs]: a root component projected for Basis, no trust. */
 export type Component4 = readonly [name: string, source: string, boundary: string, cutoffs: readonly Cutoff[]];
@@ -82,9 +73,6 @@ export const standalone = (pairHex: string) => {
 export const responseT = (keyT: string, valueT: string) => ar("0d", rec(["key", keyT], ["value", valueT]));
 export const emptyResponse = (keyT: string, valueT: string) => pair(responseT(keyT, valueT), "80");
 
-// ---------------------------------------------------------------------------------------------
-// §1: P
-
 /** {keep: Set({ok Bool})} with the true row only, and the empty candidate record. */
 export const KEEP_TRUE = pair(rec(["keep", R_T]), ar(ar(ar("f5"))));
 export const KEEP_BOTH = pair(rec(["keep", R_T]), ar(ar(ar("f4"), ar("f5"))));
@@ -105,9 +93,6 @@ c0de9410e071966b4d0fb0fd937bc92b032d2be8bf9e081eecc229082050cd81
 82805820fa632fb79094fad8c6436d994048c21dca35f08f304bba58a346f046
 072e8681f681820082820d820e8182626f6b008281f481f580808082820e8182
 646b656570820d820e8182626f6b00818181f582820e8080`;
-
-// ---------------------------------------------------------------------------------------------
-// §2: R, U and the three items S, T and V
 
 export const R_PIN = "eb11bb99e8e663d7656dedd8ce996173d9b239b820cfc9fd2d694afc5b4a83b1";
 export const U_PIN = "eded0cae1908ef1dd3cc936a989ef17034b39aaf8a7141fb4bc1ff185b39be81";
@@ -168,7 +153,6 @@ bb87ed817ea8e0b5ca18a2f5e8f42c897c36502655828258203d4017c3e84389
 20aef49b8e9abead844a3a0d56130c2a92154724c3bfd865b05cb1bb20f3cb19
 4882820e8182616f820d820e8081818082820e8080`;
 
-/** Published lengths and digests of §§1, 2, 5 and the 4.9 brief. */
 export const PUBLISHED = {
   p: { octets: 116, digest: "f4da2457f342c000f00eae822415327214893bd2260e5f9654e5584ad18406ef" },
   pk: { octets: 152, digest: "455f0de7a8dfd30e833178810e365eff691a3cc275de6a76ed1cde1a40b3340a" },
@@ -183,9 +167,6 @@ export const PUBLISHED = {
   directBare: { octets: 100, digest: "bd89dd6d00e25def6a1915589a64d4c017c659dc39c6b234ce628746334e441b" },
 } as const;
 
-// ---------------------------------------------------------------------------------------------
-// §5: F and the direct export
-
 /** H's row (typed-bytes §3) with only the attached key changed to the Ref of body B. */
 export const F_PAIR = pair(BODY_T, ar(ar(refKey(B_REF), header(A_REF, BODY_A))));
 export const F_SPEC: BasisSpec = { ...S_SPEC, requests: [entry({ response: F_PAIR })], outputs: O_ONE };
@@ -193,9 +174,6 @@ export const F_SPEC: BasisSpec = { ...S_SPEC, requests: [entry({ response: F_PAI
 export const DIRECT_PROGRAM = ar(tx("rhizomatic.program"), "02", tx("preview.1"),
   ar(ar(tx("r"), tx("relation"), R_T)), ar(), ar(), ar(), ar(ar(tx("keep"), R_T, ar(tx("r")))));
 export const DIRECT_SPEC: BasisSpec = { ...P_SPEC, pin: PUBLISHED.directProgram.pin, outputs: KEEP_BOTH };
-
-// ---------------------------------------------------------------------------------------------
-// §7: Mixed and Wide
 
 /** Literal strings inside a Target are the Text variant. */
 const tt = (s: string) => tg.text(s);
@@ -240,16 +218,10 @@ export const WIDE_SPEC: BasisSpec = {
 };
 export const WIDE = { octets: 3110, digest: "1e3c0a5eef8fd9201e38dd488fa2c3743ded21708fe2848610329f5f28ad2cd6" } as const;
 
-// ---------------------------------------------------------------------------------------------
-// §8: two entries
-
 /** Z: the empty response at §7 position 3, and its standalone digest D. */
 export const Z_PAIR = emptyResponse(INCOMING_T.t, POINTER_T);
 export const D = "7e5349b80f754488ebb19392de999191b6b47de06bf561f6667465688e69aeff";
 export const EIGHT = { accepted: 540, octets: 208_440, digest: "e1ef648afd26031cde8e2af3599d7704612d01b716620cc8f15cd89781dc9358" } as const;
-
-// ---------------------------------------------------------------------------------------------
-// §6: member 52 of the withdrawal file
 
 export const MEMBER_52 = { octets: 7480, digest: "d66c6bf844da72f835527bc95cbf15ed9cebacb84142199be622d578108b20ca" } as const;
 export const SIX = {
@@ -265,15 +237,9 @@ export const SIX = {
   answer: "cbfc9fc92e67435f90911152e6fcb60461e849d7bc55b18aca59efcd5234de19",
 } as const;
 
-// ---------------------------------------------------------------------------------------------
-// The result items a Basis projects to, by hand (12 §1)
-
 const resultEnvelope = (items: number, form: string) => hd(4, items) + tx("rhizomatic.result") + "02" + tx("preview.1") + tx(form);
 export const candidatesOf = (s: Pick<BasisSpec, "outputs" | "candidates">) => resultEnvelope(6, "candidates") + clean(s.outputs) + clean(s.candidates);
 export const answerOf = (s: Pick<BasisSpec, "outputs">) => resultEnvelope(5, "answer") + clean(s.outputs);
-
-// ---------------------------------------------------------------------------------------------
-// Decoding helpers and an independent re-encoder from inspection
 
 export const outcome = (h: string | Uint8Array, expected?: string): string => {
   const d = decodeBasis(typeof h === "string" ? unhex(h) : h, expected === undefined ? undefined : unhex(expected));

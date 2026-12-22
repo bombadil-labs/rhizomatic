@@ -1,15 +1,3 @@
-// Slice 3.24 (docs/alg2/3-24-acquire.md): which questions leave the reader? One fixed probe or
-// strict read acquired through synchronous keyed callbacks (coverage §11, spec/alg2/04 §§1–5, 06).
-//
-// Every request, body, typed response, receipt, observation, proof and report relation below is
-// assembled by the hand encoder and signer of ./hand.ts (02 §1, 03 §§1–2, 05 §§1–3, 06 §§1–2),
-// or transcribed from the withdrawal file by hand. Each published length and hash of coverage §11
-// is checked against hand bytes before the witness sees anything. Each pin is derived
-// independently from the stipulated holdings of handoff §4 (token 01, one receipt, qualification
-// 1) and only then compared with the file. Each callback is keyed: it accepts exactly the listed
-// inputs and throws on anything else, records its route and exact argument, and checks that it
-// is called as a plain function with one argument.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { acquire, type Column, MAX_COLUMNS, MAX_POSITIONS, type StrictAnswer } from "../src/acquire.ts";
@@ -33,9 +21,6 @@ import { HEAD, NEG_EMPTY, RT } from "./helpers/standing.ts";
 import { keys, neg, negK, ONLY_N, refK, ROW_N, SCHEMA, SIX, summary } from "./helpers/strict.ts";
 import { bytesOf } from "./helpers/values.ts";
 import { FILE } from "./helpers/withdrawal.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Hand encodings (05 §§1–3)
 
 const REPORT_T = (keyT: string) => ar("0d", rec(["component", "02"], ["disposition", "02"], ["key", keyT], ["qualification", "02"]));
 const QUAL = ["other-profiles-observed", "none-observed", "unknown"] as const;
@@ -113,9 +98,6 @@ describe("coverage §11 lengths and hashes, by hand", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Keyed routes
-
 /** Question i at Withdraw: stipulated pin, the file's bodies and proofs, the §6 answer. */
 function offerFile(s: Store, i: number, o: { withholdObservationProof?: boolean; response?: string | null } = {}) {
   const q = qSix(i);
@@ -150,9 +132,6 @@ function withdraw(order: "MA" | "AM", vary: (s: { M: Store; A: Store }) => void 
   const cols = { M: column("M", coords("4d", "02"), S.M, log), A: column("A", coords("41", "01"), S.A, log) };
   return { log, S, slot: order === "MA" ? [cols.M, cols.A] : [cols.A, cols.M] };
 }
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 1: ask the two stores at Withdraw
 
 describe("coverage §11 ask the two stores", () => {
   for (const order of ["MA", "AM"] as const) {
@@ -308,9 +287,6 @@ describe("coverage §11 ask the two stores", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 2: one clock, two views; routes; rosters by key; hidden omissions; a dropped pin
-
 describe("coverage §11 one clock, two views of the same act", () => {
   const KB = () => keys(SCHEMA.rt, [negK(mb)]);
   function views(flag: boolean, o: { keepOldResponse?: boolean; historyPin?: boolean } = {}) {
@@ -441,7 +417,6 @@ describe("rosters by key, hidden omissions and a dropped pin", () => {
     assert.equal(summary(run).bytes, clean(published("§10 Withdraw")));
   });
 
-  // T from coverage §8 (as in 3.23): six pointers, read under Left and Right.
   const R_T = tg.ref(a);
   const N_T = tg.entity(a);
   const T_POINTERS: [string, string, string | null][] =
@@ -504,9 +479,6 @@ describe("rosters by key, hidden omissions and a dropped pin", () => {
     assert.deepEqual(calls(w.log, "lookup").map((c) => c.route), ["A", "A", "M", "M", "A", "A", "M", "M", "A", "A"]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 3: every index and key shape; clock; empty K; batch; the wide fraction
 
 /** A probe with an empty roster at every position: it records each q and refuses incomplete. */
 function questionsOf(index: IndexName, k: Value, slot: { name: string; c: Coords }[], at: bigint | null = null, access: "indexed" | "batch" = "indexed") {
@@ -654,9 +626,6 @@ describe("every index, incoming shape and coordinate", () => {
     assert.equal(bytesOf(reportsValue(run)), clean(relation(INCOMING_T.t, [["L", "unavailable", ar(tg.num(nm, dn)), 2]])));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 4: checks before callbacks, host shapes, ownership and the three passes
 
 describe("checks before any call out, host shapes and ownership", () => {
   const quiet = (name: string, c: Coords = D_COORDS): Column => ({
@@ -828,9 +797,6 @@ describe("checks before any call out, host shapes and ownership", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 5: ceilings, exactly and one step over
-
 describe("ceilings at the limit and one step over", () => {
   const empty = (name: string, c: Coords = D_COORDS): Column => ({
     name, ...c, pins: () => [], lookup: () => { throw new Error("no lookup"); }, answer: () => ({ response: null, candidates: [] }),
@@ -957,9 +923,6 @@ describe("ceilings at the limit and one step over", () => {
     assert.equal(over.wasRead(), false);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 6: named faults. Each test is small and runs alone.
 
 describe("named faults", () => {
   const mirrorL = () => {

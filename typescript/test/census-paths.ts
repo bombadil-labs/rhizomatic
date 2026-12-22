@@ -1,10 +1,3 @@
-// The Positions stream of replay §54 from actual links, on execution and on a Basis calculation
-// (docs/alg2/3-65-census.md, evidence 1). Each number is read from a link of the witness and then
-// followed back the other way: a report to its demand and the demand's entry, a use to its table
-// position and back to the run entry, a catalog row to its producer in headers through the project's
-// contributors, and each Header copy to its strict demand and the row of that demand's response.
-// Nothing here derives an expectation; the tests compare these streams with the hand model.
-
 import assert from "node:assert/strict";
 import { demandAt } from "../src/demands.ts";
 import { inspectReports, reportAt } from "../src/probe.ts";

@@ -1,15 +1,3 @@
-// Slice 4.12 (docs/alg2/4-12-calculation.md), evidence 4: reads through the calculation. Programs
-// and claims are written by the hand encoders of ./policy-fixture.ts, ./calls-fixture.ts,
-// ./hand.ts and ./basis-fixture.ts. The table of each claim is sorted here by name and index and
-// then by the lowercase hex of the complete encoded key pair, which orders exactly as unsigned
-// octets with a proper prefix first (14 §2). Each expected outcome is derived beside the case.
-//
-// Reads: one slot s, seven reads over the six supported indexes, incoming with two key schemas.
-//   0 rb read s body refs        1 rp read s pointers refs     2 rf read s proof refs
-//   3 ra read s author authors   4 rl read s location locs
-//   5 i1 read s incoming t1 ({target})     6 i2 read s incoming t2 ({context, target})
-// Each output is its read's rows. A second root slot u (component M) is bound but never read.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
@@ -187,9 +175,6 @@ describe("reads on the six supported indexes", () => {
     assert.equal(stage(r("proof", PROOF_T), graphOf(R, [])), "fail");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Keys from a returned port, repeated uses, keys that differ only at their last scalar, long prefixes
 
 const REFS_T = set(REF_KEY_T);
 const ECHO = program({ params: [decl.param("k", "relation", REFS_T)], outputs: [decl.out("same", REFS_T, opd("k"))] });

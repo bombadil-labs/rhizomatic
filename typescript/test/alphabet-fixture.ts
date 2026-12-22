@@ -1,38 +1,3 @@
-// Hand fixtures for slice 3.58 (docs/alg2/3-58-bytes.md), evidence 1: Alphabet of
-// vectors/alg2/replay.md §40, its 32 masked runs and an independent hand model of every row, link
-// and position. Every program item is assembled here by the hand encoders of ./hand.ts and
-// ./policy-fixture.ts from the notation that §40 prints. The model orders clips by media (UTF-8
-// octets), then contents (octet sequences, shorter prefix first), then id, with Buffer.compare, and
-// never calls witness code.
-//
-// Derivations recorded for the Rust export (private controls of this slice):
-//
-// - clips is Set({data Bytes, id Text}). Bytes compares media first ("aa" < "z"), then contents
-//   (empty < 00ff00 < ff00ff), then the record compares id. The §40 table is therefore already in
-//   typed order: e, a, b, c, d.
-// - opened = expand clips on row.data.octets: one row {left, position, value} per octet of each
-//   clip, in clip order then position. At 31 the clips have 0, 3, 3, 3, 3 octets, so opened has 12
-//   rows: a at 0–2, b at 3–5, c at 6–8, d at 9–11. e opens to an empty range at opened position 0.
-// - used projects {media, value}. Grouping at 31: (aa,0) ← 0,2,3,5,7; (aa,255) ← 1,4,6,8;
-//   (z,0) ← 9,11; (z,255) ← 10. Text "aa" < "z", then 0 < 255.
-// - Positions stream at 31: 05 | 00 03 03 03 03 | 04 | 05 (00 01 00)(02 01 02)(03 02 00)(05 02 02)
-//   (07 03 01) | 04 (01 01 01)(04 02 01)(06 03 00)(08 03 02) | 02 (09 04 00)(0b 04 02) | 01 (0a 04 01).
-//   §40 prints 47 octets (two counts, five lengths, four group sizes and twelve triples).
-// - Across the 32 masks: each of bits 1–4 is set in 16 masks and contributes 3 opened rows, so
-//   192 opened rows; bit 0 is set in 16 masks and gives the 16 empty selections. aa has alphabet
-//   rows exactly when one of bits 1–3 is set: 32 − 4 = 28 masks (all but 0, 1, 16 and 17; the empty
-//   clip e alone gives none). z has rows in the 16 masks with bit 4. Every nonempty sequence holds
-//   both 0 and 255, so each gives two rows: 28 × 2 + 16 × 2 = 88 alphabet rows.
-// - Masks 2, 4 and 8 keep a, b and c alone. a and b differ only in id; c reverses which value
-//   repeats. Each answer is {(aa,0),(aa,255)}: the same Answer. Candidates differ.
-// - Masks 30 and 31 differ only in e, whose empty selection adds no opened row: the same results
-//   through Candidates. Only the Basis and later items differ.
-// - Work at 31 (evidence 4). expand runs field(field(row, data), octets): 3 occurrences per clip,
-//   15; project runs record, field media, field data, field left, row, field value, row: 7 per
-//   opened row, 84; 99 in all over 5 + 12 = 17 operand rows. opened is 7 type nodes + 1 + 12 × 6 = 80
-//   result nodes (left record, data, id, position, value and the row record); used 4 + 1 + 4 × 3 = 17.
-//   The Lists charge n + 3 each: 3 + 4 × 6 = 27 constructed nodes; the 12 records 6 each, 72.
-
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ar, bs, clean, hex, int, sha, tx, unhex } from "./hand.ts";
@@ -46,9 +11,6 @@ import { claimOfItems, column, handReplay, itemsOf, sized, type Items6 } from ".
 import { verifyAlone } from "./reproduce-fixture.ts";
 
 export { ar, bs, clean, hex, int, sha, tx, unhex, valueOf, emptyContext, claimOfItems, column, handReplay, itemsOf, sized, type Items6 };
-
-// ---------------------------------------------------------------------------------------------
-// Alphabet (§40)
 
 export const BYTES_T = "03";
 export const TEXT_T = "02";
@@ -85,9 +47,6 @@ export const ALPHABET = alphabet();
 export const ALPHABET_PIN = [341, "a8f09fda78878ddc5f8ca2623bb16ace93d4f1ffbbef415e942bc9a07b3b35e2"] as const;
 export const ALPHABET_FILE = readFileSync(new URL("../../vectors/alg2/alphabet.cbor", import.meta.url)).toString("hex");
 
-// ---------------------------------------------------------------------------------------------
-// Clips and masks
-
 export interface Clip { readonly media: string; readonly contents: string; readonly id: string }
 /** §40's table in bit order. */
 export const CLIPS: readonly Clip[] = [
@@ -115,9 +74,6 @@ export function clipsHex(rows: readonly Clip[]): string {
   assert.deepEqual(sorted, rows, "the table order is the typed order");
   return ar(CLIPS_T, ar(...rows.map(clipP)));
 }
-
-// ---------------------------------------------------------------------------------------------
-// The hand model of one run
 
 export interface OpenedRow { readonly clip: number; readonly position: number; readonly value: number }
 export interface AlphaRow { readonly media: string; readonly value: number; readonly contributors: number[] }
@@ -167,9 +123,6 @@ export const alphabetOutHex = (m: AlphabetModel) => ar(ALPHA_T, ar(...m.alphabet
 export const sitesOutHex = (m: AlphabetModel) => ar(SITES_T, ar(...m.opened.map((_, k) => openedRowP(m, k))));
 /** The selected List of one clip, as an embedded List(Number) pair. */
 export const listHex = (c: Clip) => ar(ar("0c", NUMBER_T), ar(...octetsOf(c).map(numP)));
-
-// ---------------------------------------------------------------------------------------------
-// Running, retaining and verifying
 
 export interface AlphabetRun {
   readonly mask?: number;

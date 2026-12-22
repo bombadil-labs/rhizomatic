@@ -1,10 +1,4 @@
-// The inputs a Basis needs before any calculation (spec/alg2/14-basis.md §3 step 1) under the
-// local policy of docs/alg2/4-11-basis-inputs.md. ../inputs.ts holds the public exports and
-// documents the entry.
-//
-// The check reads a sealed BasisItem through the 4.9 accessors and the checked bodies of a
-// resolved ProgramGraph in place. It evaluates no expression, reaches no route, checks no
-// signature, assembles no result and decodes or hashes nothing of the item.
+// Input preparation for a received Basis: spec/alg2/14-basis.md §3 step 1.
 
 import { ExecutionLimit } from "../restricted.ts";
 import { setElement, setSize, ValueWork, type Value } from "../value.ts";
@@ -19,13 +13,6 @@ import { copy, sameOctets } from "./octets.ts";
 import { exposeCounts } from "./counts.ts";
 import { lowerLimits, position } from "./host.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Limits
-
-/**
- * The private ceiling of one check, inclusive: the program runner's declared call instances, the
- * root and idle sites included (PROGRAM_LIMITS.instances). The graph and reader keep their own.
- */
 export interface InputsLimits {
   readonly instances: number;
 }
@@ -37,40 +24,20 @@ export function loweredInputs(limits: unknown): InputsLimits {
   return lowerLimits(INPUTS_LIMITS, limits);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Work
-
 function counters() {
   return {
-    /** Checks begun after the handles passed; descriptions sealed; negative answers. */
     checks: 0, described: 0, negatives: 0,
-    /** Pin octets compared, through the first difference inclusive. */
     pinOctets: 0,
-    /** Publication paths walked and import steps attempted, the failing step included. */
     publications: 0, pathSteps: 0,
-    /** Expansion bound: bodies sized once each and call edges followed while sizing. */
     bodiesSized: 0, sizeEdges: 0,
-    /** Result fields, UTF-8 label octets on each side and work indexing and matching the labels. */
     fields: 0, labelOctets: 0, declaredLabelOctets: 0, labelBranches: 0, labelComparedOctets: 0,
-    /** Demanded instances, marked instructions, operand edges and distinct parameter uses. */
     instances: 0, marks: 0, edges: 0, parameterUses: 0,
-    /** Argument entries matched. */
     arguments: 0,
-    /** Root slots matched, root component appearances, restrictions placed, their call ordinals,
-     * retained positions, narrowings, effective slots recovered and those shared unchanged. */
     slots: 0, components: 0, restrictions: 0, pathOrdinals: 0, retained: 0, narrowings: 0, effectiveSlots: 0, sharedSlots: 0,
-    /** Name index operations, the UTF-8 octets encoded for them, branch lookups and edge octets compared. */
     names: 0, nameOctets: 0, nameBranches: 0, nameComparedOctets: 0,
-    /** Source index branch lookups and edge octets: once per distinct root name, never per narrowing. */
     sourceBranches: 0, sourceComparedOctets: 0,
-    /** Narrowings compared with the representative of their name (sources by index number), and the
-     * name, boundary and cutoff entries compared in those and in the change test against the parent. */
     componentComparisons: 0, comparedOctets: 0, cutoffComparisons: 0,
-    /** Table entries checked, rows checked, Header rows indexed, their Ref branch lookups and edge
-     * octets, and Headers compared with the representative of their Ref. */
     entries: 0, rows: 0, headers: 0, headerBranches: 0, headerComparedOctets: 0, headerComparisons: 0,
-    /** Octets copied in preparation through the 4.9 accessors: the pin, paths' Refs, component and
-     * narrowing scopes, issuer keys and response commitments, and each Header Ref. */
     copiedOctets: 0,
   };
 }
@@ -79,12 +46,6 @@ export interface InputsWork extends Readonly<Counters> {}
 let countsOf: (meter: unknown) => Counters;
 let valueOf: (meter: InputsWork) => ValueWork;
 
-/**
- * Counts of Basis input checks. It only accumulates: every allowance belongs to one check, so a
- * reused meter carries counts and never a limit. Counts are kept through negative answers, local
- * stops and exceptions. Typed work (output and parameter type checks, canonical comparisons of
- * keys, fields and Headers) counts on `value`. Nothing a caller reads changes a check.
- */
 export class InputsWork {
   readonly #counts = counters();
   readonly #value = new ValueWork();
@@ -98,7 +59,6 @@ export class InputsWork {
     valueOf = (meter) => meter.#value;
   }
 
-  /** Typed work: type checks, canonical comparisons and their components, octets and widths. */
   get value() { return this.#value; }
 
   toJSON() {
@@ -106,16 +66,9 @@ export class InputsWork {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Exact byte indexes
-
 interface Steps { branches: number; compared: number }
 
-/**
- * A compressed radix tree over exact octets. Each node labels its incoming edge with [start, end)
- * of its own key array; a branch has at most 256 keys. Each input octet costs at most one branch
- * lookup or one edge comparison, and an insertion adds at most two nodes. No host string hash.
- */
+/** Compressed radix tree over exact octets (max 256 branches per node) to avoid host string-map hash collisions. */
 class TrieNode<T> {
   key: Uint8Array;
   start: number;
@@ -174,9 +127,6 @@ class Trie<T> {
 }
 
 const utf8 = new TextEncoder();
-
-// ---------------------------------------------------------------------------------------------
-// The sealed description
 
 type Cutoff = readonly [op: bigint, time: bigint, includeUntimed: boolean];
 
@@ -243,10 +193,6 @@ const sealedInputs = Symbol("basis inputs");
 let constructInputs: (state: InputsState) => BasisInputs;
 let openInputs: (x: unknown) => InputsState | null;
 
-/**
- * The recovered inputs of one Basis under one resolved graph, before calculation. A private
- * description: no verified flag, run, read, entered call or permission. Immutable.
- */
 export class BasisInputs {
   readonly #state: InputsState;
   private constructor(token: typeof sealedInputs, state: InputsState) {
@@ -262,9 +208,6 @@ export class BasisInputs {
 
 export type CheckInputs = { readonly ok: true; readonly inputs: BasisInputs } | { readonly ok: false };
 const NEGATIVE: CheckInputs = Object.freeze({ ok: false });
-
-// ---------------------------------------------------------------------------------------------
-// The check
 
 /** A negative answer at the point the check stops. Never seen by a caller. */
 class Negative {}
@@ -387,7 +330,6 @@ function recover(
   for (let o = 0; o < answer.length; o += 1) if (answer[o] === 1) requestedRoot.push(o);
 
   const instances: InstanceState[] = [];
-  /** Whether any demanded instance marks a probe (docs/alg2/3-64-ready.md, "Three response forms"). */
   let probed = false;
   const expand = (body: number, parent: number, call: number, path: readonly number[], requested: readonly number[]): number => {
     const id = instances.length;
@@ -480,7 +422,6 @@ function recover(
       c.copiedOctets += x.source.length + x.boundary.length;
       const nameBytes = utf8.encode(x.name);
       const node = locateName(nameBytes, true)!;
-      // The 4.9 reader already requires one projected component per root name.
       if (node.value === undefined) {
         // Index the source octets once per distinct root name, so that a narrowing never compares
         // inherited source bytes again.
@@ -613,9 +554,7 @@ function recover(
     const node = locateName(utf8.encode(q.name), false);
     if (node === null || node.value === undefined) no();
     entries.push(node.value);
-    // docs/alg2/3-64-ready.md: when a probe is demanded, all three forms are admitted here and the
-    // calculation decides each entry's form against its uses; when every demand is strict, a digest
-    // or null still fails here. Every supplied pair is checked below, even an unused one.
+    // With a demanded probe all three response forms are admitted here and checked against uses during calculation; otherwise commitment or null fails here.
     if (q.response.form !== "rows") {
       if (!probed) no();
       continue;
@@ -682,10 +621,6 @@ function recover(
   });
 }
 
-// ---------------------------------------------------------------------------------------------
-// Inspection: direct positional access, fresh copies, sealed handles shared
-
-/** The sealed state of a genuine description and its checked bodies. */
 export function inputsState(x: unknown): InputsState {
   const s = openInputs(x);
   if (s === null) throw new TypeError("expected BasisInputs from checkBasisInputs");

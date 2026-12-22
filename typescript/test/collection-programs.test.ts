@@ -1,18 +1,3 @@
-// Slice 3.52 (docs/alg2/3-52-collection-items.md), evidence 4: collections in a values row, a summary
-// term, a correction rule and a call; a direct endpoint selection in a skipped item arm against a
-// homonym; two rule sites in the items; a collection passed through a child twice with different
-// inputs, expanded beside an equal unrelated input; sparse checking with an absent spare argument
-// and a repeated item; inspection misuse, fresh copies, meter reuse and fresh process loads. Every
-// expected value, link and count is derived by hand below before any witness call.
-//
-// Twice (hand). Echo takes xs Set(Text), a Text and one Set({}) and projects its one row to
-// {given = xs, made = Set(Text, [a, a])}. Twice calls it as c1 with xs = Set(Text, [p, p, q]) and
-// a = "x", then as c2 with xs = Set(Text, [q]) and a = "y". With p = ship and q = block, c1's xs is
-// {block, ship}: items 0 and 1 (ship) reach element 1, item 2 (block) element 0. c1's row is
-// ({block, ship}, {x}), c2's ({block}, {y}); each made Set has one element from items 0 and 1. open
-// expands c1's rows on given: (row, block), (row, ship). other supplies the same row, so openOther gives
-// the same two rows, with no producer behind them.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
@@ -200,9 +185,6 @@ function compareRunProgram(orderedX: string): string {
     ar(decl.out("ordered", ar("0d", ar("0e", ar(ar(tx("key"), KEY_T), ar(tx("verdicts"), ar("0c", "02"))))), opd("ordered", "rows")))));
 }
 
-// ---------------------------------------------------------------------------------------------
-// Rules
-
 describe("collections in a correction rule", () => {
   type Ty = ValueType;
   const ref: Ty = { kind: "ref" };
@@ -275,9 +257,6 @@ describe("collections in a correction rule", () => {
     assert.deepEqual(rulePair(c.plan).endpoints, ["targetSigners"]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Inspection misuse and costs
 
 describe("inspection: misuse, copies, meters and module loads", () => {
   const decls: ParameterDeclaration[] = [["A", "relation", { kind: "set", of: { kind: "record", fields: [["v", { kind: "text" }]] } }]];

@@ -1,4 +1,4 @@
-// The individual decision and response check at one position: spec/alg2/04-coverage.md §4.
+// Individual decision and response check at one position: spec/alg2/04-coverage.md §4.
 
 import type { Qualification } from "../../evidence.ts";
 import type { Request } from "../../request.ts";
@@ -18,25 +18,15 @@ export type Failure = "identity-conflict" | "incomplete";
 export interface Position {
   readonly mode: "probe" | "strict";
   readonly request: Request;
-  /** The 3.18 decision. The handle is null only at a position traversed under a symbolic label. */
   readonly coverage:
     | { readonly ok: true; readonly disposition: Disposition; readonly qualification: Qualification; readonly coverage: Coverage | null }
     | { readonly ok: false; readonly reason: Failure };
-  /**
-   * The 3.19 check of a strict position, otherwise null. Without successful unlabelled coverage
-   * the individual check cannot run and the response fails as incomplete; the strict candidates
-   * still enter the joint comparison.
-   */
   readonly response:
     | { readonly ok: true; readonly response: IndividualResponse }
     | { readonly ok: false; readonly reason: Failure }
     | null;
 }
 
-/**
- * The 3.18 decision at one position over an already snapshotted roster, with the bodies the
- * traversal reached. A decision under a symbolic traversal label is never sealed.
- */
 export function decideAt(
   request: Request,
   entries: readonly Entry[],
@@ -56,11 +46,7 @@ export function decideAt(
   return { coverage: { ok: true, disposition, qualification, coverage: handle }, encountered: decision.encountered };
 }
 
-/**
- * The 3.19 check of one strict position: every supplied candidate is decoded once under chapter
- * 02, whatever happened to coverage; the response is checked only with sealed coverage, and is
- * otherwise incomplete. The accepted candidates enter the joint comparison either way.
- */
+/** Decode every strict candidate under chapter 02 regardless of coverage; accepted candidates enter the joint comparison either way. */
 export function checkAt(
   request: Request,
   coverage: Position["coverage"],

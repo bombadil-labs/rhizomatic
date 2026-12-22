@@ -1,12 +1,3 @@
-// Slice 3.54 (docs/alg2/3-54-call-items.md), evidence 1: Card, Desk and Convene of
-// vectors/alg2/replay.md §32. Every argument value, constructor, item link, reached arm, trail
-// producer, root parameter and positions octet comes from the hand model of ./convene-fixture.ts,
-// written from §32 before any witness call (its header records the derivation); Answer and
-// Candidates come from 3.53's hand model of Panel. The item digests, the level and change tables,
-// the eight concatenations and the substituted Replay are the published figures. Each run is walked
-// hop by hop on execution and again on the calculation of its own Basis after the items travel as
-// bytes (./convene-sides.ts), and each report verifies offline at its own program and level only.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { runCalls, traceBytes, traceDigest, traceEntries, traceEntry, traceInstance, traceRoot, type CallTrace } from "../src/calls.ts";

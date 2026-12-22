@@ -1,6 +1,4 @@
-// The traversal and judgment of the standing step (docs/alg2/3-28-standing.md, spec/alg2/08-discovery.md
-// §§3, 5 and 6). ../standing.ts wraps runStanding in the public run with the fixed LIMITS. Tests
-// can pass smaller private limits to exercise the same checks.
+// Standing traversal and judgment over decided pairs: spec/alg2/08-discovery.md §§3, 5 and 6.
 import { isUint8Array } from "node:util/types";
 import { ExecutionLimit } from "../restricted.ts";
 import { inspectValue, makeValue, MAX_NODES, type Value, type ValueInput, type ValueType, ValueWork } from "../value.ts";
@@ -8,11 +6,8 @@ import { seedRefs } from "./value/discovery.ts";
 import { StandingWork } from "./standing-work.ts";
 import { realLength, realView } from "./octets.ts";
 
-/** Inclusive limits of one call. A private execution policy of this witness, not a wire rule. */
 export interface StandingLimits {
-  /** Supplied pairs over all groups of one call, ignores included. */
   readonly pairs: number;
-  /** Expanded nodes of each output Value, its type included. */
   readonly nodes: number;
 }
 
@@ -68,12 +63,6 @@ function copyRef(x: unknown): Uint8Array {
   return new Uint8Array(realView(x, 32));
 }
 
-/**
- * Judges D against the decided groups returned by lookup (see ../standing.ts). Checks the meter,
- * D's handle and exact schema and the callable before any lookup. Returns incomplete at the first
- * known missing group or decision, then cycle for an admitted cycle anywhere reached, then checks
- * the output sizes and builds them.
- */
 export function runStanding(candidates: Value, lookup: GroupLookup, meter: StandingWork, limits: StandingLimits): RunStandingResult {
   StandingWork.check(meter);
   const vw = StandingWork.valueMeter(meter);

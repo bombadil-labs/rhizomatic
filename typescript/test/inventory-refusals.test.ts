@@ -1,21 +1,3 @@
-// Slice 4.30 (docs/alg2/4-30-inventory.md), evidence 3: Survey of vectors/alg2/replay.md §55 under each
-// change of §58. Agreement about one inventory is a check across requests and calls. The evidence and
-// models are those of ./inventory-fixture.ts and every expectation is derived from them.
-//
-// Derivation, for the Rust export:
-//   refusal     Scan's two all questions agree with nothing yet and each delivers. Detail probes g, a, f,
-//               j, h at L then R. Change 1: R said 0 at all and says 1 at pointers(g). Change 2: R said 1
-//               and says 0 at pointers(f), an unavailable statement. Either way the probe is instruction
-//               0 inside call 1. All ten probes acquire coverage before the step decides: 12 pin calls
-//               and 24 lookups with scan's, 2 deliveries and none for pointers.
-//   entries     Table order (14 §2) is name, index, key: L all 0, L pointers 1 to 5, R all 6, R pointers
-//               g 7, a 8, f 9, j 10, h 11.
-//   conditional The Basis holds both statements. Calculation checks each report against its own entry and
-//               passes. The listed check compares all twelve decisions (15 §3 with 04 §4) and fails after
-//               its 24 lookups, before any execution or answer.
-//   L only      Detail asks L alone, so R is asked once and L and R are different inventories.
-//   R and R2    items 0 to 5 of every q sent to either name are equal. Only the names differ.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes, basisRequest } from "../src/basis.ts";
@@ -130,9 +112,6 @@ function restateAtR(s: Parameters<Vary>[0], t: (typeof ORDER)[number]) {
   offer(s.R!, q, stipulated(q, f ? null : pointersResp(HOLD.R, t), "62", "00"), f ? null : pointersResp(HOLD.R, t), answer.candidates);
 }
 
-// ---------------------------------------------------------------------------------------------
-// The conditional claims
-
 const claimBy = (m: SurveyModel, o: SurveyRun = {}): Claim => {
   const invocation = surveyInvocationHex(o);
   return claimOf(surveyEvaluationOf(invocation, m, o), surveyBasisOf(m, o), invocation);
@@ -197,9 +176,6 @@ describe("§58: the two conditional claims", () => {
   }
 });
 
-// ---------------------------------------------------------------------------------------------
-// Detail restricted to L
-
 describe("§58: detail restricted to L", () => {
   const o: SurveyRun = { restrictions: [DETAIL_L] };
   /** R offers its all question alone: a pointers question at R throws at every route. */
@@ -262,9 +238,6 @@ describe("§58: detail restricted to L", () => {
     assert.notEqual(INVENTORY.L, INVENTORY.R);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// R and R2
 
 describe("§58: two names for R", () => {
   const run = (original: boolean) => {

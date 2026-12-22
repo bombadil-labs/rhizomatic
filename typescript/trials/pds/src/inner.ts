@@ -1,42 +1,4 @@
-// One run of the trial inside the isolated namespace. outer.ts starts it as
-//   unshare -Urn --fork --pid --kill-child sh -c '<ip> link set lo up && exec node inner.ts <dir> <setting>'
-// with an empty environment. Run directly on the host, the network check fails and it exits 3
-// before starting any service.
-//
-// The setting is `default` or `raised` (docs/alg2/2-7-server-size.md). The two differ only in
-// blobUploadLimit, which the raised setting gives to envToCfg as 8,388,608.
-//
-// Default order: the network check, the fixture checks, fresh secrets, the identity directory
-// stand-in, the PDS, the effective upload limit, two accounts, the selection of
-// docs/alg2/2-5-local-pds.md steps 2–5, the blob selection of docs/alg2/2-6-signed-blob.md steps
-// 1–4 in the first account, then the 2.7 selections: [Inline, Maximum, Over] refused before any
-// write, and [Inline, Maximum] with Maximum refused by the server's size limit.
-//
-// Slice 2.8 (docs/alg2/2-8-media.md) appends six requests to the default order after the size
-// checks: in the first account the B and B-marked upload probes and Marked through the writer, in
-// the second account Large staged as application/pdf, the identical Large through the writer and
-// that writer's one create. Then two recoveries from reads already made, with no request.
-//
-// Raised order: the same checks before any write, one account, [Inline, Maximum, Over] refused
-// before any write, then [Maximum] written, its record read and one blob download.
-//
-// Slice 2.9 (docs/alg2/2-9-inline-retry.md) appends six requests to the raised order, in the same
-// repository, which holds neither A nor P: create and read P; create A with the acknowledgment
-// withheld from the publisher, then its fresh read; the second publisher's delayed create of A at
-// the occupied key, then its own fresh read. The default order is unchanged.
-//
-// Slice 2.10 (docs/alg2/2-10-blob-repair.md) appends seven requests to the default order after
-// 2.8, all for the first account's Large. The harness moves aside the one permanent Large file of
-// this run's own disk store into a private directory inside the run (src/disk.ts). One repair
-// sequence (src/repair.ts) then reads the record and gets the missing-blob response, uploads the
-// identical Large once with continuing permission, and reads again: still missing, unresolved.
-// Only after that outcome is recorded does a separate operator intervention restore the held
-// file without overwriting anything. A new read with no upload permission then recovers Large,
-// and the earlier repair attempt stays unresolved. The raised order is unchanged.
-//
-// Each run prints one line `REPORT <json>` with no secret in it and exits 0 only when every
-// expected check of its setting ran and passed and the logged requests after startup are exactly
-// the expected ones.
+// Runs one trial pass inside an isolated user/network/PID namespace started by outer.ts.
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
@@ -97,7 +59,6 @@ const EXPECTED_413 = "PayloadTooLarge";
 
 export type Setting = "default" | "raised";
 
-/** Every check a passing default run must contain, in order: the 30 of 2.5 and 2.6, and 2.7's. */
 export const DEFAULT_CHECKS = [
   "isolation",
   "fixture",
@@ -145,7 +106,6 @@ export const DEFAULT_CHECKS = [
   "create Large second",
   "Proof without a second body",
   "first selection unchanged",
-  // Slice 2.10 (docs/alg2/2-10-blob-repair.md): seven more requests for the first account's Large.
   "repair fixture",
   "hold Large",
   "missing Large",
@@ -179,7 +139,6 @@ export const RAISED_CHECKS = [
   "download Maximum",
   "recover Maximum",
   "directory",
-  // Slice 2.9 (docs/alg2/2-9-inline-retry.md): six more requests in the same repository.
   "retry fixture",
   "gate second attempt",
   "create P",
@@ -214,13 +173,9 @@ const report: {
   recoveries: unknown[];
   strict: unknown;
   checks: { name: CheckName; ok: boolean; detail?: string }[];
-  /** The four outcomes of docs/alg2/2-7-server-size.md step 3, kept apart. */
   outcomes: unknown[];
-  /** The six requests of docs/alg2/2-8-media.md as observed, apart from format requirements. */
   media: unknown[];
-  /** The 2.9 attempts, reads and gate decisions, apart from the checks. */
   retry: unknown[];
-  /** The 2.10 intent, disk fault, repair attempt, operator restoration and later read, apart from the checks. */
   repair: unknown[];
   /** The run root claimed at the start, without its path. */
   runRoot: unknown;
@@ -429,11 +384,6 @@ async function scenario(fx: Fixture, alpha: Session, beta: Session, work: Work):
   return { p1, a1, a2 };
 }
 
-/**
- * docs/alg2/2-6-signed-blob.md steps 1–4, in the first account: Proof first, then the upload of
- * Large, its check, one create, the record without bytes and one download. Every recovery uses
- * only admitted reads: never the upload, the prepared data, an earlier download or the expected file.
- */
 async function blobScenario(bx: BlobFixture, alpha: Session, work: Work): Promise<{ proof: Read; large: Read }> {
   const exact = (r: Recovery): boolean =>
     same(r.file, bx.file) && r.signers.length === 1 && r.signers[0] === K && r.author === true;
@@ -513,13 +463,6 @@ async function blobScenario(bx: BlobFixture, alpha: Session, work: Work): Promis
 }
 
 
-// ---------------------------------------------------------------------------------------------
-// Slice 2.7 (docs/alg2/2-7-server-size.md)
-
-/**
- * One expected request after startup: method, operation, member, account label, authenticated,
- * request body type, response body ceiling, status and outcome.
- */
 type Expected = readonly [Logged["method"], string, string | null, string | null, boolean, string | null, number, number, Logged["outcome"]];
 
 const REPO = "com.atproto.repo.";
@@ -539,7 +482,6 @@ export const DEFAULT_REQUESTS: readonly Expected[] = [
   req("GET", "com.atproto.server.describeServer", null, null, false),
   req("POST", "com.atproto.server.createAccount", null, "first", false),
   req("POST", "com.atproto.server.createAccount", null, "second", false),
-  // 2.5
   req("POST", `${REPO}createRecord`, "P", "first", true),
   req("GET", `${REPO}getRecord`, "P", null, false),
   req("POST", `${REPO}createRecord`, "A", "first", true),
@@ -547,26 +489,21 @@ export const DEFAULT_REQUESTS: readonly Expected[] = [
   req("POST", `${REPO}createRecord`, "A", "second", true),
   req("GET", `${REPO}getRecord`, "A", null, false),
   req("POST", `${REPO}createRecord`, "P", "second", true, { status: 400, outcome: "status" }),
-  // 2.6
   req("POST", `${REPO}createRecord`, "Proof", "first", true),
   req("GET", `${REPO}getRecord`, "Proof", null, false),
   req("POST", `${REPO}uploadBlob`, "Large", "first", true, { type: OCTET_STREAM }),
   req("POST", `${REPO}createRecord`, "Large", "first", true),
   req("GET", `${REPO}getRecord`, "Large", null, false),
   req("GET", "com.atproto.sync.getBlob", "Large", null, false, { ceiling: 32_769 }),
-  // 2.7: [Inline, Maximum, Over] sends nothing. [Inline, Maximum]: create, refused upload, no create.
   req("POST", `${REPO}createRecord`, "Inline", "first", true),
   req("POST", `${REPO}uploadBlob`, "Maximum", "first", true, { type: OCTET_STREAM, status: 413, outcome: "status" }),
   req("GET", `${REPO}getRecord`, "Inline", null, false),
-  // 2.8: exactly one request per row of the brief's table, then no request for the recoveries.
   req("POST", `${REPO}uploadBlob`, "B", "first", true, { type: OCTET_STREAM }),
   req("POST", `${REPO}uploadBlob`, "B-marked", "first", true, { type: OCTET_STREAM }),
   req("POST", `${REPO}uploadBlob`, "Marked", "first", true, { type: OCTET_STREAM }),
   req("POST", `${REPO}uploadBlob`, "Large", "second", true, { type: STAGED_PDF }),
   req("POST", `${REPO}uploadBlob`, "Large", "second", true, { type: OCTET_STREAM }),
   req("POST", `${REPO}createRecord`, "Large", "second", true, { status: 400, outcome: "status" }),
-  // 2.10: the first account's Large after its permanent file was moved aside. A read, one upload of
-  // the identical bytes, a read that still fails, then after the operator's restoration a new read.
   req("GET", `${REPO}getRecord`, "Large", null, false),
   req("GET", "com.atproto.sync.getBlob", "Large", null, false, { ceiling: 32_769, status: 400, outcome: "status" }),
   req("POST", `${REPO}uploadBlob`, "Large", "first", true, { type: OCTET_STREAM }),
@@ -584,8 +521,6 @@ export const RAISED_REQUESTS: readonly Expected[] = [
   req("POST", `${REPO}createRecord`, "Maximum", "first", true),
   req("GET", `${REPO}getRecord`, "Maximum", null, false),
   req("GET", "com.atproto.sync.getBlob", "Maximum", null, false, { ceiling: 8_388_608 }),
-  // 2.9: P, then A with its acknowledgment withheld, then the delayed retry of the second attempt at
-  // the occupied key. Each create of A is settled by its own fresh read.
   req("POST", `${REPO}createRecord`, "P", "first", true),
   req("GET", `${REPO}getRecord`, "P", null, false),
   req("POST", `${REPO}createRecord`, "A", "first", true),
@@ -613,11 +548,6 @@ async function planOver(sx: SizeFixture, alpha: Session, work: Work): Promise<vo
   }
 }
 
-/**
- * The default setting: the exact-export guard on the service's own reads, the plan with Over, then
- * [Inline, Maximum] through the same writer. Maximum must meet a complete HTTP 413 at the upload:
- * no create and no read. A connection failure in its place fails the run; nothing is retried.
- */
 async function sizeDefault(
   fx: Fixture,
   sx: SizeFixture,
@@ -745,18 +675,11 @@ async function sizeRaised(sx: SizeFixture, alpha: Session, limit: number | null,
   );
 }
 
-// ---------------------------------------------------------------------------------------------
-// Slice 2.8 (docs/alg2/2-8-media.md)
-
 /** The observation for the report: no token and no reply octets, only their length and digest. */
 function mediaReport(row: string, observation: UploadObservation | null, decision: Record<string, unknown>): void {
   report.media.push({ row, ...(observation ?? { observation: null }), ...decision });
 }
 
-/**
- * The six further requests, appended after the size checks. Each row is one request. A discrepancy
- * stops the run: no later row is sent. Then two recoveries from reads already made, with no request.
- */
 async function mediaDefault(bx: BlobFixture, mx: MediaFixture, reads: { proof: Read; large: Read }, alpha: Session, beta: Session, work: Work): Promise<void> {
   if (!report.checks.every((c) => c.ok)) throw new Error("an earlier check failed: no 2.8 request");
   const firstAccount = (o: UploadObservation | null): boolean => o !== null && o.account === "first" && o.sent === 32_769;
@@ -838,12 +761,7 @@ async function mediaDefault(bx: BlobFixture, mx: MediaFixture, reads: { proof: R
 const detail = (o: UploadObservation | null): string =>
   o === null ? "not sent" : `${o.account} ${o.requestType} ${o.httpStatus} ${o.outcome} ${o.fields?.mimeType ?? "-"} exact ${o.exact}`;
 
-// ---------------------------------------------------------------------------------------------
-// Slice 2.9 (docs/alg2/2-9-inline-retry.md)
-
-/** The create body octets for a 32-character DID, from the brief: P and A. */
 const CREATE_OCTETS = { P: 448, A: 328 } as const;
-/** The observed compact getRecord spelling without padding, from the brief: reported, not required. */
 const READ_OCTETS = { P: 494, A: 375 } as const;
 /** The locked service's predicted answer to a create at an occupied key. */
 const OCCUPIED = { status: 500, error: "InternalServerError" } as const;
@@ -880,11 +798,6 @@ function settlementReport(step: string, settlement: Settlement | null, work: Rec
   });
 }
 
-/**
- * Six requests in the raised setting's repository, which holds neither A nor P after the size
- * trial. The second publisher's attempt for A passes the retry gate on fixture premises before
- * the first publisher creates A, and its create is delayed until the first publisher has settled.
- */
 async function retryRaised(fx: Fixture, alpha: Session, startup: number, work: Work): Promise<void> {
   if (!report.checks.every((c) => c.ok)) throw new Error("an earlier check failed: no 2.9 request");
   const before = requestLog.length;
@@ -913,9 +826,6 @@ async function retryRaised(fx: Fixture, alpha: Session, startup: number, work: W
     permission: "continuing",
   });
 
-  // The second publisher: an earlier unresolved dispatch, then a vacancy established after it, both
-  // fixture premises, all before the first publisher creates A. The gate decides now; the create
-  // waits until the first publisher has settled.
   const stipulated = stipulate(secondA, clock);
   const vacancy = { did: alpha.did, collection: secondA.collection, key: secondA.key, at: clock.tick() };
   const premises = { permission: "continuing", removal: "none", vacancy } as const;
@@ -1013,9 +923,6 @@ async function retryRaised(fx: Fixture, alpha: Session, startup: number, work: W
   );
 }
 
-// ---------------------------------------------------------------------------------------------
-// Slice 2.10 (docs/alg2/2-10-blob-repair.md)
-
 /** A fresh read for the report: no member octets. */
 function blobReadReport(read: BlobRead): Record<string, unknown> {
   const { read: admitted, ...rest } = read;
@@ -1048,10 +955,6 @@ const exactMissing = (read: BlobRead | null): boolean =>
   read.download !== null && read.download.httpStatus === 400 && read.download.error === "InvalidRequest" && read.download.message === BLOB_NOT_FOUND &&
   read.download.ceiling === 32_769;
 
-/**
- * Seven requests for the first account's Large, after 2.8. The disk fault, the repair attempt, the
- * operator's restoration and a new read, in that order. A discrepancy stops the run.
- */
 async function repairDefault(bx: BlobFixture, reads: { proof: Read; large: Read }, alpha: Session, root: RunRoot, work: Work): Promise<void> {
   if (!report.checks.every((c) => c.ok)) throw new Error("an earlier check failed: no 2.10 request");
   const before = requestLog.length;
@@ -1212,7 +1115,6 @@ async function main(): Promise<number> {
   let child: ChildProcess | null = null;
   let directory: Directory | null = null;
   try {
-    // Slice 2.10: claim the fresh private run root before anything is written into it.
     const rootCost = newCost();
     const root = claimRunRoot(dir, rootCost);
     report.runRoot = { claimed: true, mode: "0700", fresh: true, cost: rootCost };
@@ -1222,7 +1124,6 @@ async function main(): Promise<number> {
     check("blob fixture", true);
     const sx = checkSizeFixture(fx);
     check("size fixture", true);
-    // Slice 2.8: all four 32,769-octet inputs before any write. The raised setting is unchanged.
     const mx = setting === "default" ? checkMediaFixture(bx) : null;
     if (mx !== null) check("media fixture", true);
     directory = await startDirectory(DIRECTORY_PORT);

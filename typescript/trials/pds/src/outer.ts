@@ -1,24 +1,4 @@
-// The trial command: `npm run trial -- [--runs N] [--report <file>] [--timeout-ms N] [--hang]`.
-//
-// Each run carries both settings of docs/alg2/2-7-server-size.md, default and then raised, each
-// from clean state in its own namespace and directory. The command passes only when every run
-// carried both settings and each passed. With --hang only the default setting starts.
-//
-// For each setting of each run, on the host: create a private temporary directory (mode 0700), start
-//   unshare -Urn --fork --pid --kill-child /bin/sh -c '<ip> link set lo up && exec <node> inner.ts <dir> <setting>'
-// with an empty environment, and enforce the run limit from outside the namespace: SIGTERM to
-// unshare at the deadline, SIGKILL five seconds later. --kill-child makes the kernel kill the
-// namespace's first process when unshare dies, and with it every process of the PID namespace.
-// After unshare exits, for any reason, remove the directory and look for any process whose
-// command line still names it. The namespace isolates the network only: these processes can still
-// read and write the owner's files.
-//
-// Prints a sanitized summary per run. Exits 0 only when every run passed and cleaned up.
-//
-// Output is part of the run. A failed write to stdout (a reader that went away: EPIPE) cancels
-// like a signal: the live run's unshare is killed, its directory is removed, no further run
-// starts and the exit code is 1. Each summary write completes, or fails, before the next run
-// starts and before the exit code is chosen.
+// Trial runner: npm run trial -- [--runs N] [--report <file>] [--timeout-ms N] [--hang].
 
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -91,7 +71,6 @@ interface RunResult {
   ok: boolean;
 }
 
-/** Cancellation from a signal or an output failure. Kept for the whole command. */
 const stopper = new AbortController();
 let outputFailed = false;
 
@@ -169,7 +148,6 @@ async function run(index: number, setting: Setting, opts: Options, stop: AbortSi
     await new Promise((resolve) => setTimeout(resolve, 250));
     remaining = leftovers(dir);
   }
-  // Slice 2.10's held disk file lives inside this directory: this removal covers it.
   const removed = removeRunDir(dir);
 
   const line = stdout.split("\n").find((l) => l.startsWith("REPORT "));

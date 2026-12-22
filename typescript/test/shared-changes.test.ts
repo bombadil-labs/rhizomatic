@@ -1,11 +1,3 @@
-// Slice 3.45 (docs/alg2/3-45-shared-evidence.md), evidence items 1 and 2: every step order against a
-// separate first-use model, every §21 change, each answer withheld alone, the note conflict across
-// steps, a qualification that only a correction contradicts, a matching-dependent block, a changed
-// boundary and an equal-coordinate alias with a contradictory miss.
-//
-// Expected traces are written by hand from the §21 tables and chapter 08 §§3–6, or computed by the
-// model below from the §21 batch table alone; no expectation is read from the witness.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { inspectCorrection, type Correction } from "../src/correct.ts";
@@ -36,9 +28,6 @@ const outputsOf = (c: Correction) => {
 /** The questions asked at pins, by number, in order. */
 const asked = (log: Call[]) => log.filter((c) => c.kind === "pins").map((c) => NUMBER.get(c.arg) ?? c.arg);
 const NUMBER = new Map(Object.values(QUESTION).map((x) => [x.q, x.number]));
-
-// ---------------------------------------------------------------------------------------------
-// A separate first-use model over the §21 batch table
 
 /** Each original step's batches, in its own order: a step's traversal does not depend on its position. */
 const STEP_BATCHES = [0, 1, 2, 3].map((s) => BATCHES.filter((b) => b.step === s));
@@ -118,9 +107,6 @@ describe("all 24 step orders against the first-use model, under three table orde
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Withholding each answer alone, and the §21 change table
-
 /** The full question sequence of each step in the original order, new questions only. */
 const FULL = model([0, 1, 2, 3]).news;
 const STEP0 = [8, 6];
@@ -194,9 +180,6 @@ describe("the §21 change table", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// The note conflict across steps: one note at 6, the other only at 17
-
 const collide = (ref: Uint8Array) => (hex(ref) === sha(NOTE2) ? unhex(sha(NOTE1)) : ref);
 function notes(lab: Lab, withheld17 = false) {
   lab.M.answers.set(QUESTION[6]!.q, () => ({ response: unhex(QUESTION[6]!.resp), candidates: [...QUESTION[6]!.candidates, NOTE1] }));
@@ -240,9 +223,6 @@ describe("the note conflict across steps, with real and symbolic addresses", () 
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// A qualification that contradicts an earlier read only when a correction runs
-
 describe("question 6 alone at step 0 with qualification unknown, then the original step 1", () => {
   const vary = (l: Lab) => { fresh(l.M, QUESTION[6]!.q, QUESTION[6]!.resp, { delivered: QUESTION[6]!.resp, candidates: QUESTION[6]!.candidates }, "02"); };
   const read6: SharedStep = { kind: "read", index: "body", keys: keysOf([ma]), slot: [0] };
@@ -255,9 +235,6 @@ describe("question 6 alone at step 0 with qualification unknown, then the origin
     assert.deepEqual(asked(log), [6, 13, 16, 10, 19, 11, 20, 8, 18, 12, 15, 14, 17]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// A matching-dependent block, a changed boundary and an equal-coordinate alias
 
 describe("matching, boundaries and aliases", () => {
   test("with a matching test, a failed incoming answer at b blocks the visit: n is never asked", () => {

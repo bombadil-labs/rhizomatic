@@ -1,8 +1,3 @@
-// Slice 3.46 (docs/alg2/3-46-handoff.md), evidence item 4: small correction programs, static faults,
-// deferred controls, binding order, hostile host inputs, copies, forged handles and bad positions.
-// Each expected question, result and site is derived by hand in the comments; the witness is never
-// consulted for an expected value.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
@@ -26,9 +21,6 @@ import {
 import { bodyResp, column, hr, pr, proofResp, store, type Coords, type Store } from "./policy-fixture.ts";
 import { declared } from "./threshold-fixture.ts";
 import { bodyHex, bs, file, J, MA, MB, MB_SPEC, N_SPEC, pointer, POINTER_T, REF_KEY_T, refKey, response, row, tg } from "./hand.ts";
-
-// ---------------------------------------------------------------------------------------------
-// One correct instruction at the root
 
 const ROLES_PARAM = decl.param("roles", "relation", ROLES_T);
 const SLOTS = [decl.slot("changes"), decl.slot("maps"), decl.slot("archive")];
@@ -251,9 +243,6 @@ describe("small correction programs", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Static faults, deferred controls and binding
-
 /** An unused correction x: the output reads D directly, so x never runs. */
 const unused = (op: string, o: { params?: string[]; slots?: string[]; after?: string[]; outs?: string[] } = {}) => clean(program({
   params: o.params ?? [D_PARAM, ROLES_PARAM],
@@ -341,15 +330,6 @@ describe("static faults at the correction, even unused", () => {
 describe("former deferred controls in a program rule", () => {
   const exists = ar(tx("exists"), opd("D"), RX.row, RX.row, RX.bool(true));
   const correlate = ar(tx("correlate"), opd("D"), RX.row, RX.row, RX.bool(true));
-  // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Texts is a
-  // checked Bool test now. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3):
-  // occurrence of two Texts is a type fault. Superseded by slice 3.58 (docs/alg2/3-58-bytes.md, item
-  // 4): the Bytes selection that kept the last expression stop checks. media is its Text, a type
-  // fault as a test; selected compares it, a valid Bool test. No expression form stops in a rule,
-  // so the order controls compare faults, and a pending instruction keeps the stop. Superseded by
-  // slice 3.59 (docs/alg2/3-59-union.md): union checks now, so the pending walk kept the stop; and by
-  // slice 3.61 (docs/alg2/3-61-reach.md): walk checks, so the pending probe kept it; and by slice 3.64
-  // (docs/alg2/3-64-ready.md): probe checks, so the former pending probe below is an ordinary fault.
   const prefixed = RX.bin("prefix", RX.text("a"), RX.text("b"));
   const occurred = RX.bin("occurrence", RX.text("a"), RX.text("b"));
   const media = RX.field(ar(tx("literal"), ar("03", ar(tx("text/plain"), bs("")))), "media");
@@ -363,10 +343,6 @@ describe("former deferred controls in a program rule", () => {
     instructions: [...(o.before ?? []), decl.ins("x", correctOp(opd("D"), "changes", opd("roles"), "changes", "changes", rule)), ...(o.after ?? [])],
     outputs: [decl.out("o", I_T, opd("D"))],
   }));
-  // Superseded by slices 3.48 and 3.49 (docs/alg2/3-48-program-grants.md, 3-49-program-correlate.md):
-  // exists and correlate are both checked in a program rule. Each former stop is now an ordinary
-  // result. For exists E sees the pair {source, target} and F a row {ref Ref} of D; for correlate E
-  // sees {p, pair}; so the keys differ in type. An unknown earlier operand and a short form are invalid.
   test("exists and correlate in a test are checked against their operands; a Bytes selection checks", () => {
     for (const form of [exists, correlate]) assert.equal(check(withRule(ruleOf([[form, "ignore"]], "dispute"))), AT0);
     for (const tag of ["exists", "correlate"]) {
@@ -401,8 +377,6 @@ describe("former deferred controls in a program rule", () => {
     assert.equal(check(withRule(ruleOf([[selected, "ignore"]], "dispute"), { before: [fault] })), AT0);
     assert.equal(check(withRule(ruleOf([[selected, "ignore"]], "dispute"), { after: [fault] })), 'invalid-program [["instructions",1]]');
     assert.equal(check(withRule(ruleOf([[selected, "ignore"]], "dispute"), { before: [fault], after: [pending] })), AT0);
-    // Slice 3.64 (docs/alg2/3-64-ready.md) checks probe: the former pending probe is a fault at its own
-    // position, before or after the correction. No instruction form stops any more.
     assert.equal(check(withRule(ruleOf([[selected, "ignore"]], "dispute"), { before: [pending], after: [fault] })), AT0);
     assert.equal(check(withRule(ruleOf([[selected, "ignore"]], "dispute"), { after: [pending] })), 'invalid-program [["instructions",1]]');
     void stops;
@@ -472,9 +446,6 @@ describe("binding, host inputs and inspection", () => {
     assert.throws(() => runDemandSlot(run, 1.5, "incoming", 0), RangeError);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Local fixtures
 
 import { INCOMING_T, qHex } from "./hand.ts";
 import { aAt, mAt } from "./handoff-fixture.ts";

@@ -1,4 +1,4 @@
-// Support changes and their bytes: spec/alg2/10-observations.md §4 and 12-result-bytes.md §3.
+// Support changes and their encoding: spec/alg2/10-observations.md §4 and 12-result-bytes.md §3.
 
 import { itemEnd, Work } from "../../restricted.ts";
 import { MAX_ITEM_OCTETS, MAX_NODES } from "../limits.ts";
@@ -10,15 +10,6 @@ import { compareText, order, typeEqual } from "./order.ts";
 import { Build, Invalid } from "./construct.ts";
 import { showType } from "./inspect.ts";
 import { Cursor, Out, PortableSizer, readPayload, readType, snapshot, TypedItem } from "./bytes.ts";
-
-// ---- Support changes (spec/alg2/10-observations.md §4, 12-result-bytes.md §3, docs/alg2/4-3-support.md)
-//
-// ./internal/support.ts frames the report, its sides and the outcome tag and owns the sealed
-// report. The helpers below handle the typed part of a "changes" outcome because they
-// need the private checked representation: computing the six relations from four checked
-// relations, reserving room for the sides, and reading them from received bytes. A
-// SupportDelta holds the checked Q, V and W types and the six sets. Only a calculation supplies a writer.
-// Decoding changes for inspection grants no way to reissue that claim under new side records.
 
 const SUPPORT_CHANGES = "changes";
 const VERDICT_NAMES: readonly string[] = Object.freeze(["question", "verdict"]);
@@ -89,7 +80,6 @@ function supportRelation(q: Ty, v: Ty, w?: Ty): Ty {
   return Object.freeze({ k: SET, of: Object.freeze({ k: RECORD, names, types }) });
 }
 
-/** The work of one calculation, beside the typed work on the meter. */
 export interface SupportComputed {
   /** Allocate the measured report and fill its outcome. The caller fills the reserved prefix. */
   readonly write: (prefixOctets: number, maxOctets: number) => Uint8Array;
@@ -102,17 +92,6 @@ export interface SupportComputed {
   readonly witnessComparisons: number;
 }
 
-/**
- * The six relations of 10 §4 from the before and after verdict and support relations, or null
- * when the schemas fail: each verdict relation exactly Set(Record{question Q, verdict V}), each
- * support relation exactly Set(Record{question Q, verdict V, witness W}), Q and V equal within each
- * side and Q, V and W equal across sides, empty relations included. The schemas are compared once,
- * before any row. Then two ordered passes, each linear in the rows: each side's support is split
- * against its own verdicts into retained groups and unmatched triples, and the two verdict sets are
- * merged by the full pair, walking the two retained witness groups together only for a continuing
- * pair. Every row keeps its checked payload and the output sets come out in strict typed order.
- * A forged Value or meter throws TypeError.
- */
 export function computeSupportDelta(beforeVerdicts: Value, beforeSupport: Value, afterVerdicts: Value, afterSupport: Value, meter: ValueWork): SupportComputed | null {
   if (!Work.isWork(ValueWork.budget(meter))) throw new TypeError("the meter must be a ValueWork");
   const m = meter;
@@ -223,11 +202,6 @@ export function computeSupportDelta(beforeVerdicts: Value, beforeSupport: Value,
   return Object.freeze({ delta, write, rows: A.length + S.length + B.length + T.length, pairComparisons: pairs, witnessComparisons: witnesses });
 }
 
-/**
- * Reserve space for the measured prefix, then write the changes computed above.
- * The caller must fill exactly that prefix with the envelope and both sides.
- * No output storage is allocated until the whole item fits.
- */
 function writeSupportChanges(prefixOctets: number, delta: SupportDelta, maxOctets: number, meter: ValueWork): Uint8Array {
   const d = deltaOf(delta);
   if (!Number.isSafeInteger(prefixOctets) || prefixOctets < 0) throw new TypeError("invalid report prefix size");
@@ -249,17 +223,6 @@ function writeSupportChanges(prefixOctets: number, delta: SupportDelta, maxOctet
   return out.to.bytes;
 }
 
-/**
- * Reads one changes outcome item at offset `at` of `bytes`: ["changes", Q, V, W, six Set payloads].
- * Returns null on any violation (framing of the item at `at`, arity, tag, a type item, a payload
- * outside its type, a repeated or descending row at any depth). Each implied relation has its own
- * construction allowance: the Set and the named row record count one type node each and one payload
- * node per appearance, Q, V and W start at level three, and every shared subtree counts per
- * appearance. Q, V and W are read once, under one allowance bounding the support relation's type.
- * A crossing throws ExecutionLimit. The fraction budget is the meter's Work, shared across the six
- * sets and with any other use of that Work. Nothing is sorted or repaired. Callable on its own: it
- * frames the outcome item again and charges that scan.
- */
 export function readSupportChanges(bytes: Uint8Array, at: number, meter: ValueWork): { readonly delta: SupportDelta; readonly end: number } | null {
   if (!Work.isWork(ValueWork.budget(meter))) throw new TypeError("the meter must be a ValueWork");
   if (!Number.isSafeInteger(at) || at < 0) throw new TypeError("invalid offset");

@@ -1,12 +1,3 @@
-// Slice 3.60 (docs/alg2/3-60-unique.md), evidence 4: other forms. §44's static edits on found and on
-// an appended spare, the value-parameter operand, the two valid idle controls; relations §14's table
-// and both projections inside a program; a self attachment against two distinct declarations; two
-// operand roles from different ports of one call with None keys; a collection constructor in each
-// key, with an unused right row and an empty left side, on execution and calculation; a value
-// parameter used only in F beside an unused earlier one, with an empty right side, on calculation;
-// copies, wrong kinds, positions, forged handles, meter reuse and each changed module loaded first in
-// a fresh process. Every expected value, site and count is derived by hand next to its assertion.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
@@ -34,11 +25,7 @@ import {
 const site = (r: { ok: boolean }) => refusal(r as never);
 const checked = (h: string) => checkProgram(unhex(h));
 
-// ---------------------------------------------------------------------------------------------
-// §44's static edits
-
 const F_KIND = X.record(["kind", v2("role")], ["target", v2("target")]);
-/** Each §44 edit of found's operation, and its spare version where the brief names another. */
 const EDITS: readonly (readonly [string, string, string?])[] = [
   ["drop F", ar(tx("attach"), opd("asked"), opd("available"), E)],
   ["append a mode", ar(tx("attach"), opd("asked"), opd("available"), E, F, tx("present"))],
@@ -124,9 +111,6 @@ import { MAPS } from "./helpers/operations.ts";
 import { B, none, option, record, set, some, T, text } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
 const typeOf = (v: Value) => inspectValue(v).type;
-
-// ---------------------------------------------------------------------------------------------
-// relations §14 inside a program
 
 const mappingKeyTy = record(["context", option(text)], ["filing", text], ["role", text]);
 const ticketTy = record(["result", { kind: "tuple", items: [text, { kind: "target" }] }], ["ticket", record(["area", option(text)], ["kind", text])]);
@@ -246,9 +230,6 @@ describe("relations §14 inside a program", () => {
     assert.deepEqual(runInstruction(k.run, 0), { executed: false });
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Self, two declarations, two ports of one call, None keys, constructors and sparse parameters
 
 describe("operand roles: one declaration twice, two declarations, two ports of one call and None keys", () => {
   const SELF_E = X.record(["role", X.field(X.row, "role")], ["target", X.field(X.row, "target")]);
@@ -399,9 +380,6 @@ describe("constructors in keys, a parameter used only in F, an empty right side 
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Copies, wrong kinds, positions, forged handles, meters and fresh loads
 
 describe("copies, misuse, meters and fresh process loads", () => {
   const run = () => {

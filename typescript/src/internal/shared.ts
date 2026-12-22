@@ -1,7 +1,4 @@
-// One comparison across supplied reads and corrections (docs/alg2/3-45-shared-evidence.md), the
-// runner behind ../shared.ts. The stepper, the question index, the identity and inventory
-// comparison, the joint totals and the logical allowances are those of 3.25 and 3.40
-// (./decisions.ts); a correction reuses the traversal of correctEndpoints (traverseEndpoints).
+// Shared comparison across supplied reads, discoveries, probes and corrections.
 import { bindKeys, isIndexName, type IndexName, type KeyBinding } from "../request.ts";
 import { ExecutionLimit } from "../restricted.ts";
 import { assembleStrict, type StrictRead } from "../strict.ts";
@@ -47,12 +44,9 @@ export interface SharedCorrection {
 
 export type SharedStep = SharedRead | SharedCorrection;
 
-/** The private limits of one run. Only tests lower them; none can be raised. */
 export interface SharedLimits {
   readonly sequence: SequenceLimits;
-  /** One allowance of rule steps, comparison components and arithmetic units across corrections. */
   readonly rule: unknown;
-  /** Expanded nodes of one resolved pair, MAX_NODES at most. */
   readonly pairNodes: number;
 }
 
@@ -78,10 +72,6 @@ type CorrectionPlan = {
   readonly P: readonly number[];
 };
 
-/**
- * One slot of a step: the length, then the summed widths, then (through `uses`) the logical uses it
- * fixes, before its entries; nonempty, distinct table positions, each own entry read once.
- */
 function readSlot(slot: unknown, c: number, what: string, total: { widths: number; uses: number }, bounds: { widths: number; uses: number },
   uses: (w: number) => number): readonly number[] {
   if (!Array.isArray(slot)) throw new TypeError(`${what} must be an array of column positions`);
@@ -104,14 +94,8 @@ function readSlot(slot: unknown, c: number, what: string, total: { widths: numbe
   return Object.freeze(out);
 }
 
-/**
- * The whole input before any column entry (3.45 "Supplied operations" 2 and 3): the meter, the
- * clock, the column and step array lengths, then each step in order, then each column once in
- * table order, its answer function exactly when some slot names it, then distinct names. Every
- * field, length and own entry is read once per appearance and owned here.
- */
 function prepare(at: unknown, columns: unknown, steps: unknown, meter: DemandsWork, bounds: ReturnType<typeof sequenceBounds>) {
-  const sw = DemandsWork.sequenceMeter(meter); // the private brand before reading caller fields
+  const sw = DemandsWork.sequenceMeter(meter);
   SequenceWork.call(sw);
   const vw = ResponseWork.valueMeter(DemandsWork.responseMeter(meter));
   if (at !== null && typeof at !== "bigint") throw new TypeError("the clock is null or a bigint Time");
@@ -192,12 +176,6 @@ export interface CorrectionState {
   readonly source: Uint32Array;
 }
 
-/**
- * One passed discovery of a program run (docs/alg2/3-62-echoes.md). Local demand
- * (visit × r + role) × |S| + j asks visit's Ref at role (typed order) of component S[j]; it is use
- * firstUse + demand of the run. Result row u's contributors are the (demand, local row) pairs
- * starts[u] .. starts[u + 1], in demand order.
- */
 export interface DiscoveryState {
   readonly kind: "discover";
   readonly seeds: Value;
@@ -223,18 +201,12 @@ export interface DiscoveryState {
   readonly discovery: Uint32Array;
   /** The run's use number of local demand 0. */
   readonly firstUse: number;
-  /** The mode of the pinned instruction (docs/alg2/3-63-inside.md). */
   readonly mode: "whole" | "whole-and-parts";
   /** The visits, targets and pointers links of a whole-and-parts discovery; null for whole. */
   readonly parts: PartsState | null;
   readonly byIndex: ReturnType<typeof partitionMisses>;
 }
 
-/**
- * One passed probe of a program run (docs/alg2/3-64-ready.md): its operation, slot names and
- * positions, local Demands of probe entries (request and coverage only, even after a strict use)
- * and the assembled 3.22 report relation.
- */
 export interface ProbeState {
   readonly kind: "probe";
   readonly index: IndexName;
@@ -296,11 +268,6 @@ export type SharedOutcome =
   | { readonly ok: true; readonly state: SharedState | null }
   | { readonly ok: false; readonly reason: Failure | "cycle"; readonly step: number };
 
-/**
- * The run. Only the collision tests supply a label, which files encountered bodies at a symbolic
- * address in the continuing identity comparison only; such a run assembles nothing, judges no
- * standing and returns only its outcome and site. Only the limit tests supply lower limits.
- */
 export function runShared(
   at: unknown,
   columns: unknown,
@@ -328,11 +295,6 @@ export function runShared(
   return { ok: true, state: execute.seal(prepared.plans.length) };
 }
 
-/**
- * Supplied plans and computed operands join the same run after reservation. Only a standalone
- * symbolic probe can stop at comparison. A program needs each result for later instructions,
- * even in a collision test. Neither symbolic path exposes handles to the caller.
- */
 function stepExecutor(
   stepper: SharedStepper, prepared: { readonly names: readonly string[] }, meter: DemandsWork,
   rules: (rule: BoundRule) => ReturnType<typeof startSourceRule>, pairNodes: number, materialize: boolean,
@@ -355,10 +317,6 @@ function stepExecutor(
       done.push(state);
       return { ok: true, value: state };
     },
-    /**
-     * One probe (docs/alg2/3-64-ready.md): one step of the stepper in key then slot order, pins and
-     * coverage at first use, no answer and no implied-row pass, then the 3.22 report relation.
-     */
     probe({ index, keys, binding, k, slot }: Omit<ReadPlan, "kind">): ProgramStep<ProbeState> {
       const stepped = stepper.step({ mode: "probe", index, keys, binding, k, slot });
       if (stepped.outcome !== "passed") return { ok: false, reason: stepped.outcome };
@@ -416,11 +374,6 @@ function stepExecutor(
       stepper.close();
       return { ok: true, value: state };
     },
-    /**
-     * One discovery (docs/alg2/3-62-echoes.md): its own frontier and batches over the run's
-     * comparison, question index and allowances, then implied rows over every entry so far once it
-     * added one, then the typed result and its contributor links.
-     */
     discover(plan: {
       readonly seeds: Value; readonly roles: Value; readonly r: number; readonly S: readonly number[]; readonly mode: "whole" | "whole-and-parts";
     }): ProgramStep<DiscoveryState | null> {
@@ -560,8 +513,6 @@ function sealState(
   const entryUses = new Uint32Array(U);
   const fill = entryStart.slice(0, E);
   for (let u = 0; u < U; u += 1) entryUses[fill[log.entry[u]!]!++] = u;
-  // A strict entry keeps its one strict DemandEntry; an entry only probed keeps the probe
-  // DemandEntry its probe steps share (docs/alg2/3-64-ready.md).
   const entries = stepper.table.map((e): EntryState => {
     if (e.position !== null) return Object.freeze({ column: e.column, entry: sealer.entry(e.number, e.position) });
     return Object.freeze({ column: e.column, entry: sealer.probed(e.number) });
@@ -573,7 +524,6 @@ function sealState(
   });
 }
 
-/** One correction of a program (docs/alg2/3-46-handoff.md): its checked operands, bound rule and global slots. */
 export interface ProgramCorrection {
   readonly seeds: Value;
   readonly roles: Value;
@@ -589,15 +539,6 @@ export type ProgramStep<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly reason: Failure | "cycle"; readonly assembled?: true };
 
-/**
- * The stepper of one program run with at least one demanded correction (docs/alg2/3-46-handoff.md,
- * "Authorize, mark and run"). It is the 3.45 run with its
- * operands arriving one step at a time: the same preflight of the program path (3.40, 3.42 and
- * 3.43), the same question index, comparison, joint totals and logical allowances, one read per
- * strict step and one correction per correction step. The rule sessions come from the caller, so
- * one private rule allowance covers the whole program. After a refusal, a local stop or a host
- * exception the stepper takes no further step; nothing here can resume.
- */
 export function beginProgramShared(
   at: bigint | null,
   columns: readonly unknown[],
@@ -621,10 +562,6 @@ export function beginProgramShared(
   const vw = ResponseWork.valueMeter(DemandsWork.responseMeter(meter));
   return {
     names: prepared.names,
-    /**
-     * One strict read over a slot of global column positions, then strict assembly. Uses on keys
-     * not known at the start are reserved here, before the first callback of this step.
-     */
     read(index: IndexName, keys: Value, known: boolean, slot: readonly number[]): ProgramStep<ReadState> {
       const binding = bindKeys(index, keys, vw);
       if (binding === null) throw new Error("checked keys have an exact key schema of the index");
@@ -635,10 +572,6 @@ export function beginProgramShared(
       if (result.value === null) throw new Error("a program read must produce a result");
       return { ok: true, value: result.value };
     },
-    /**
-     * One probe over a slot of global column positions (docs/alg2/3-64-ready.md), then its report
-     * relation. Uses on keys not known at the start are reserved here, before the first callback.
-     */
     probe(index: IndexName, keys: Value, known: boolean, slot: readonly number[]): ProgramStep<ProbeState> {
       const binding = bindKeys(index, keys, vw);
       if (binding === null) throw new Error("checked keys have an exact key schema of the index");
@@ -646,11 +579,6 @@ export function beginProgramShared(
       if (!known) stepper.reserve(k * slot.length);
       return execute.probe({ index, keys, binding, k, slot });
     },
-    /**
-     * One correction step (3.45 "One step can take several batches"). Computed operands reserve
-     * |D| × |roles| × |S| here, before the first pin. Standing runs before the next step. A symbolic
-     * run still judges standing so that its real rows can drive later steps; it never seals.
-     */
     correct(plan: ProgramCorrection): ProgramStep<CorrectionState> {
       const s = setSize(plan.seeds);
       const r = setSize(plan.roles);
@@ -660,15 +588,9 @@ export function beginProgramShared(
       if (result.value === null) throw new Error("a program correction must produce a result");
       return { ok: true, value: result.value };
     },
-    /**
-     * One discovery step (docs/alg2/3-62-echoes.md). Computed operands reserve |K| × |roles| × |S|
-     * here, before the first callback of the step; known ones were reserved in preflight.
-     */
     discover(seeds: Value, roles: Value, S: readonly number[], known: boolean, mode: "whole" | "whole-and-parts" = "whole"): ProgramStep<DiscoveryState | null> {
       const s = setSize(seeds);
       const r = setSize(roles);
-      // Whole: r × |S| per seed. Whole-and-parts (docs/alg2/3-63-inside.md): (1 + r) × |S| per seed
-      // with roles, zero without.
       if (!known) stepper.reserve(s * demandsPerRef(mode, r, S.length));
       return execute.discover({ seeds, roles, r, S, mode });
     },

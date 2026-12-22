@@ -1,29 +1,3 @@
-// Slice 4.33 (docs/alg2/4-33-symbolic-refusals.md): vectors/alg2/result-bytes.md §17. Which failure
-// was reached? ./symbolic-fixture.ts holds the whole hand derivation. One at Withdraw runs from the
-// committed evidence with two symbolic inputs: where the continuing comparison files a body, and
-// one extra dispute in the graph given to standing. Both live in ./symbolic-child.ts, a bounded
-// process that exits with its modified imports and prints counts alone.
-//
-// The three questions of the brief.
-// Did the correction get far enough to check standing? Only with every answer present and each body
-//   at its own address. A cycle at instruction 24 therefore implies a completed closure. An
-//   incomplete at 24 gives no such assurance.
-// Did two readers with the same failure at the same instruction miss the same evidence? No. A
-//   missing 16 and a missing 17 give one 66-octet item, and either colliding pair another.
-// What could either reader show someone with the signed file? Nothing about it from these runs. The
-//   collision and the cycle are symbolic: no signed file here contains either.
-//
-// What the neighbouring controls establish, and what they do not.
-// - ./standing.test.ts judges supplied decided graphs, disputed and mixed cycles included. It shows that the
-//   real algorithm finds a cycle, without a program, a site or a result.
-// - ./handoff-calls.test.ts files n at b's address through the runner's own symbolic entry, which
-//   returns no handle even when it passes. It compares across a read and a correction inside a
-//   call. §17's grid makes no further claim about calls.
-// - Basis §22 in ./incoming.test.ts calculates 512 claimed graphs and declines 183. Declining is a
-//   check of a claim on its own terms. No program ran, so there is no reason or site to encode.
-// - ./retain-handoff.test.ts and ./reproduce-lab.test.ts still reproduce and verify the original
-//   signed file. Nothing here changes it or says anything new about its contents.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";

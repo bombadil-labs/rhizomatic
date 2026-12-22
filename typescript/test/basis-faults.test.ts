@@ -1,8 +1,3 @@
-// Slice 4.9 (docs/alg2/4-9-basis-reader.md), evidence 4: orders of paths, ordinals, times, names
-// and cutoffs at their boundaries; the two 4.5 shorter-name cases; UTF-8 against UTF-16 name
-// order; malformed arities and fields; every truncation of S; and adjacent phases in conflict. All
-// items come from the hand encoder of ./basis-fixture.ts. Hash work is pinned by the meter.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisComponent, basisRequest, basisRestriction, BasisWork, decodeBasis } from "../src/basis.ts";

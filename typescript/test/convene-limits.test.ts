@@ -1,38 +1,3 @@
-// Slice 3.54 (docs/alg2/3-54-call-items.md), evidence 4: work and stops of §32's full example on the
-// run path and on the calculation of its Basis, the inspection cost of every value argument, the row
-// guard and the comparison controls.
-//
-// Hand figures for the full example (mask 7, x = K, y = L, flip false, idle = z = J).
-//   Instances: the root, a's Desk, its Card, b's Desk, its Card: 5. Executed instructions: a, b,
-//   cross, pairs and board at the root, emit in each Desk, panel and log in each Card: 11. Calls 4.
-//   Relation arguments: offers in each of the four calls: 4. Value arguments: five in each root
-//   call and three in each emit: 16.
-//   Operand rows: each call charges its relation arguments, 3 offers each: 12. cross reads a.eligible
-//   and b.eligible (3 + 3), pairs reads cross (9), board reads a.panels (1) and pairs (3): 6 + 9 + 4.
-//   31 in all. Card's values instructions read no relation.
-//   Shared result nodes: the join 172 as in Panel (3.53). board's type 11 and payload: the one
-//   {K,L} row 1 + 1 + 3 + 7 + 4 = 16, with the Set node 1: 28. 200 in all.
-//   Executed occurrences, value arguments: a is team Set[x,y,x] 4, flip 1, x 1, y 1, z 1: 8; b the
-//   same with not(flip) 2: 9; each emit is team 1, trail if(flip, List, List) 1 + 1 + 4 = 6 and
-//   reserve Set[z,z] 3: 10. Card's two values rows record{key: team} 2 and record{line: trail} 2: 4
-//   each. cross 24 and pairs 90 as in Panel. board: the grouping key 7 on each of the three pairs
-//   (21), and unique's value, line's value and its order term 7 each on the two pairs of the one
-//   requested panel {K,L} (42): 63.
-//   8 + 9 + 10 + 10 + 4 + 4 + 24 + 90 + 63 = 222.
-//   Inspection of every value argument repeats the argument occurrences: 8 + 9 + 10 + 10 = 37.
-//
-// The comparison control. p and q are separately supplied equal Lists of 16,383 Bools. One
-// ordinary equality of the two visits 16,384 components (the List and each item). The argument
-// if(and-tree of 64 eq(p, q), Set(Bool, [true, false]), Set(Bool, [])) executes 64 × 3 + 63 + 1 + 3
-// = 259 occurrences and visits 64 × 16,384 = 1,048,576 ordinary components, then the one merge of
-// the Set compares two Bools: 1 more, drawn on the fresh Set allowance. An operation's shared
-// comparison allowance of 1,048,576 would stop at that last visit.
-//
-// The Set controls. A List of 1,023 Bools has 1,024 components. Set(List(Bool), [p × 1,025]) merges
-// 1,024 equal pairs: 1,024 × 1,024 = 1,048,576 components, exactly the allowance; 1,026 copies need
-// 1,025 merges and stop. A record of two Sets of 513 copies needs 2 × 512 merges: 1,048,576 shared;
-// 514 copies in the second stop.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { CalculationWork } from "../src/calculation.ts";
@@ -89,7 +54,6 @@ describe("§32's full example: exact fits and one below, on both paths", () => {
   });
 });
 
-/** Every value argument once on one meter, each preparation measured separately. */
 function visit(s: Side, m: ExpressionWork): number[][] {
   return ARGS.map(({ path, positions }) => {
     const x = path.length === 1 ? 0 : s.instance([path[0]!]);
@@ -114,7 +78,6 @@ describe("the inspection cost of every value argument", () => {
       const m = new ExpressionWork();
       assert.deepEqual(visit(s, m), ARGS.map((a) => a.occurrences), s.name);
       assert.equal(m.executed, 37, s.name);
-      // park: valid coordinates, no preparation and no charge.
       const before = JSON.stringify(m.toJSON());
       for (const j of [0, 2, 3, 4, 5]) assert.equal(s.items(0, 1, j, m), null);
       assert.equal(JSON.stringify(m.toJSON()), before, s.name);
@@ -123,9 +86,6 @@ describe("the inspection cost of every value argument", () => {
   });
 
   test("row guard: no preparation reads a relation row, through the origin or a bound Value alias; the guard trips on an intentional read; alternating parents", (t) => {
-    // Guard every frozen array of arrays at its origin: relation payloads (offers, panels, notes
-    // and every computed relation) and record payloads whose first field is an array. Value
-    // arguments here are Keys, Bools and Sets or Lists of Keys: none of them is guarded.
     let armed = false;
     const freeze = Object.freeze;
     const guard = t.mock.method(Object, "freeze", (v: unknown) => {
@@ -169,9 +129,6 @@ describe("the inspection cost of every value argument", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Comparison controls
 
 const BOOLS_T = ar("0c", "00");
 const CHILD_RELATION = decl.param("r", "relation", OK_T);

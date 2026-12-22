@@ -1,24 +1,3 @@
-// Slice 3.54 (docs/alg2/3-54-call-items.md), evidence 3: §32's other selections, static faults and
-// empty arm, and the forms around one call argument: a child called twice, an omitted earlier value
-// parameter, the intervening relation argument, a parameter used only for an ignored argument,
-// nested constructors with a local case binder and equal siblings, a literal Set argument, bad
-// coordinates and handles on both paths, the validation order on a skipped call, returned copies,
-// direct imports and each changed module loaded first in a fresh process.
-//
-// Hand derivations (recorded for the later Rust export).
-//   The empty arm. Desk's false arm becomes List(Key, []). At [0,0] flip is false: that arm is
-//   reached with no items and no elements; the List at [2] stays unreached. At [2,0] flip is true:
-//   the List at [2] gives [L,K,L] and the empty List at [3] is skipped, so it has no elements.
-//   Nested reserve. Set[if(member(x, Set[x,y]), z, x), if(member(x, Set[x,y]), z, x),
-//   case(some(z), x, v, local v)] with x = K, y = L, z = J: each inner Set[x,y] is {K,L} with items
-//   [0,1]; x is a member, so both ifs give z = J; the case binds v to J and returns it. The outer Set
-//   is {J} from items 0, 1 and 2. Sites in tree order: [] (outer), [2,0,1,2] and [2,1,1,2] (each
-//   inner Set: item j at [2,j], the if's condition at [1], member's right operand at [2]). The root
-//   argument z also holds J, an equal value that is no item of this Set.
-//   Literal reserve. A literal Set(Key) {J} has zero constructor sites.
-//   Trail alone. trail is b.notes: b and its descendants run, a and park stay idle.
-//   Absent alone. absent is park.panels: park and its Card run, with team Set[idle] = {J} from item 0.
-
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { describe, test } from "node:test";
@@ -196,7 +175,6 @@ describe("one call argument in its caller", () => {
       ["calculation", calculationArgumentItems as never, calc, run],
     ];
     for (const [what, f, h, other] of entries) {
-      // Handles: forged, proxied and the other kind, even with bad coordinates.
       for (const bad of [{}, null, 7, other, what === "run" ? proxyRun : proxyCalc, Object.create(h as object)]) {
         assert.throws(() => f(bad, 99, 99, 99), TypeError, `${what} handle`);
       }

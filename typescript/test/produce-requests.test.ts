@@ -1,10 +1,3 @@
-// Slice 4.10 (docs/alg2/4-10-produce-basis.md), evidence 3: the request table of produced items.
-// P and P under K's publication (basis §1), S and K alone (§2), the direct export (§5), issuers
-// supplied out of order, an established silence and a qualification changed one at a time, z and
-// aa as request names, U+E000 and U+10000 as names, a correction inside a child and a program
-// probe. Each expected item is the published one or the hand encoder's (./basis-fixture.ts); each
-// store is signed by the hand signer of ./hand.ts.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes, basisRequest, basisRequests } from "../src/basis.ts";
@@ -29,9 +22,6 @@ import { CAUSES_T, correctOp, DECISIONS_T, ROLES_T, ruleOf, RX, TEST0, TEST1, la
 import { value } from "./restrictions-helpers.ts";
 import { againstRunner, checkItem, E_RESP, lColumn, produce, R_PROGRAM, rInputs, QD, entriesOf, runOf, U_PROGRAM, type Inputs } from "./produce-fixture.ts";
 
-// ---------------------------------------------------------------------------------------------
-// §1 P
-
 describe("§1 P at Basis: both input rows recovered, the direct item and the item under K's publication", () => {
   const p = (selection: () => ReturnType<typeof selectionOf>): Inputs => ({
     selection, args: () => [["r", pairValue(R_ARG)]], answers: ["keep"], level: "basis", table: () => [],
@@ -51,9 +41,6 @@ describe("§1 P at Basis: both input rows recovered, the direct item and the ite
     checkItem(d.r, PUBLISHED.direct.octets, PUBLISHED.direct.digest);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §2 R: a strict read with J established silent beside K's complete receipt
 
 describe("§2 S: one strict covered miss with an established silence", () => {
   test("R and U by hand: the published pins; a program probe checks (docs/alg2/3-64-ready.md supersedes the stop)", () => {
@@ -127,9 +114,6 @@ describe("§2 S: one strict covered miss with an established silence", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// A correction inside a child
-
 describe("a correction inside a child called twice: one table for the run, both derivations through the child", () => {
   test("Basis and Replay: the same run as the runner; every entry once; each item reads back and rebuilds", () => {
     const ACT_RULE = ruleOf([[TEST0, "ignore"], [RX.bin("and", RX.param("act"), TEST1), "suppress"]], "dispute");
@@ -175,9 +159,6 @@ describe("a correction inside a child called twice: one table for the run, both 
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Replay §2: one covered hit under K alone
-
 describe("replay §2: the covered hit H under K alone, with J observing C", () => {
   test("462 octets with the published digest; the commitment of H; o = {()}", () => {
     const H = clean(response(REF_KEY_T, HEADER_T, [handRow(refKey(a), header(a, A_SPEC))]));
@@ -200,9 +181,6 @@ describe("replay §2: the covered hit H under K alone, with J observing C", () =
     assert.equal(hex(r.commitment), sha(H));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Reversed tool order in Loose: the slot order changes, the request table does not
 
 import { CASE, bindOf as connectBindOf } from "./connect-fixture.ts";
 import { argsOf as looseArgs, labFor, LOOSE, looseUses, tableOf as looseTable } from "./loose-fixture.ts";

@@ -1,21 +1,3 @@
-// Slice 4.29 (docs/alg2/4-29-attribution.md), evidence 3: every output row and every key of §57 followed to
-// its instruction, use, key, component and table position, on execution and on a calculation of the
-// transported Basis, with the value compared at each hop. The expected hops are those of the model in
-// ./attribution-fixture.ts.
-//
-// What the witness links, and what the reader joins:
-//   execution    a report to its demand, coverage, issuers and receipt. A read row to its contributor's
-//                demand, entry, response row, supporting body and authored position or proof.
-//   calculation  a report or a read row to its use, table entry and, for a read, the row of that entry.
-//                A Basis holds typed rows and digests. It holds no body, position evidence or issuer Ref.
-//   the reader   joins, after transport,
-//                1. table position p of the Basis to request p of the evaluation (one order, 15 §2),
-//                2. each authority's observation Ref to an observation body, and the receipt Refs in that
-//                   body to receipts,
-//                3. a row's own Ref field to the assertion body that has that address, and
-//                4. a Header's Ref to the separate proof question at that Ref. Attribution declares no
-//                   match between r1 and r3, so no link of the program relates them.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { decodeAssertion } from "../src/assertion.ts";

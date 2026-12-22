@@ -1,15 +1,3 @@
-// Slice 4.19 (docs/alg2/4-19-replay-coverage.md), evidence 3: vectors/alg2/replay.md §16. One at
-// Withdraw from the committed file, the independent handoff pins of handoff §4 (as the handoff
-// fixture stipulates them, K observed by J for every q, never read from member 51), the coverage
-// bodies alone, the §16 edits, the §5 edits under their own addresses, and Two with its own inputs.
-//
-// Derived before running: every entry lists K alone with J as observer, one observation and one
-// receipt each, so 42 bodies, 42 occurrences and 42 authentications each linked once; every entry is
-// complete with qualification 1, eight committing to typed empty sets (A's incoming negates at a, b
-// and n, A's body of b and n, A's proof of n, and M's incoming negates at a and n). The second proof
-// of Z adds one authentication at 41 that also supports member 44. Without proof 40, Z has no
-// recorded proof and the entry fails, whatever lies beside the report.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/basis.ts";
@@ -46,7 +34,6 @@ const stipulated = (over: ReadonlyMap<string, string> = new Map()) => (column: n
   return [pin(K, J, over.get(q) ?? WITHDRAW_PINS.get(q)!)];
 };
 const ORIGINAL = (): Claim => ({ replay: member("replay"), evaluation: member("evaluation"), basis: member("basis"), invocation: member("invocation") });
-/** The 21 q in evaluation order, from the evaluation's own request keys only through 4.18's description. */
 const entriesFor = (qs: readonly string[]): EntryExpectation[] => qs.map((q) => {
   const ev = EVIDENCE.get(q)!;
   return {
@@ -158,7 +145,6 @@ describe("§16: does the receipt still have an author?", () => {
       // The pin edit stops at entry 4's roster; the others reach the comparison.
       assert.deepEqual([c.meter.rosterCalls, c.meter.indexed > 0], k === "pin12" ? [5, false] : [21, true], k);
     }
-    // The changed publication premise already lost the 4.18 match.
     const ff = original.replace(bs(publicationProof), bs("ff"));
     assert.equal(sha(ff), FIVE.edits.ff.evaluation);
     assert.equal(ask(itemsOf(claimOf(ff, member("basis"), member("invocation"))), oneRecipient("01")).r.ok, false);

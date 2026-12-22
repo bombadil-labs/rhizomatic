@@ -1,14 +1,3 @@
-// Slice 3.28 (docs/alg2/3-28-standing.md): which corrections still act? The standing step of
-// spec/alg2/08-discovery.md §§3, 5 and 6 over an already decided graph.
-//
-// Every expected relation below is written by hand in its published row order and encoded by the
-// hand encoder of ./hand.ts. Each published length and SHA-256 of discovery §10 is checked against
-// those hand bytes before the witness is compared. Rows, links, decision lists and source rows are
-// transcribed from discovery §10 and derived by hand from 08 §6 for the other cases, in the
-// comments beside each check. A separate Python model and encoder reproduced all of them first.
-// Each lookup is keyed: it accepts only the listed targets, throws on anything else and stops a
-// faulty traversal by a finite guard.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { evaluateCorrections, indexIncoming } from "../src/corrections.ts";
@@ -23,9 +12,6 @@ import { CORRECTIONS_SUITE, encode, loadSuite, run as provisional, type ExampleI
 import { ar, bs, clean, hex, sha, tx, unhex } from "./hand.ts";
 import { causesHex, DECISIONS_T, HEAD, survivorsHex } from "./helpers/standing.ts";
 import { bytesOf, wrapped } from "./helpers/values.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Hand encodings (05 §§1–2). Record fields in name order; rows supplied in their published order.
 
 type Disp = "ignore" | "dispute" | "suppress";
 /** [source, target, disposition, effective] in row order. */
@@ -60,9 +46,6 @@ function published(name: string, h: string): string {
   assert.equal(sha(h), digest, `${name}: published digest`);
   return h;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Refs, D and keyed lookups
 
 /** discovery §10: 31 zero octets followed by the letter's ASCII octet. Labels differ only at the last octet. */
 const lab = (c: string) => "00".repeat(31) + Buffer.from(c, "ascii").toString("hex");
@@ -128,9 +111,6 @@ function rows(run: Standing, name: (h: string) => string = (h) => h) {
 
 const letterName = (h: string) => (h.startsWith("00".repeat(31)) ? Buffer.from(h.slice(62), "hex").toString("ascii") : h);
 const handoffName = (h: string) => Object.entries(HANDOFF).find(([, v]) => v === h)?.[0] ?? h;
-
-// ---------------------------------------------------------------------------------------------
-// discovery §10: a withdrawal loses its effect
 
 describe("§10 a withdrawal loses its effect", () => {
   // Handoff §§1–2, D = {a, b}. In value order b (b6…) precedes a (d3…); m (0d…) precedes them and n (ed…) follows.
@@ -201,9 +181,6 @@ describe("§10 a withdrawal loses its effect", () => {
     for (const k of ["survivors", "causes", "decisions"] as const) assert.equal(bytesOf(e[k]), bytesOf(w[k]));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// discovery §10: a disputed correction can still act (Fork and Changed)
 
 const FORK = {
   d: [["x", "suppress"], ["y", "suppress"], ["k", "dispute"], ["n", "dispute"], ["q", "ignore"]],
@@ -288,9 +265,6 @@ describe("§10 a disputed correction can still act", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Empty and all-empty inputs, refusals and alternatives
-
 describe("§10 empty inputs, refusals and alternatives", () => {
   test("empty D: three empty relations of different schemas, no lookup, the lookup still checked", () => {
     const k = keyed({}, 0);
@@ -354,9 +328,6 @@ describe("§10 empty inputs, refusals and alternatives", () => {
     assert.deepEqual(standing(dOf(L("a")), keyed(g).lookup), { ok: false, reason: "cycle" });
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// discovery §§3–5 after the decisions (no rule or proof is simulated: each pair arrives decided)
 
 describe("§§3–5 after decisions", () => {
   test("§3: two retracts occurrences make one pair; m suppresses n and d stands", () => {
@@ -423,9 +394,6 @@ describe("§§3–5 after decisions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// §7 cycle cases after conflict checking; a landed relational operation; the three schemas
-
 describe("§7 cycles after conflict checking and reuse of the outputs", () => {
   test("a dispute cycle from a refuses cycle; an omitted group at another seed refuses incomplete in either seed order", () => {
     const cyc = { [L("a")]: [[L("b"), "dispute"]], [L("b")]: [[L("a"), "dispute"]] } as Groups;
@@ -479,9 +447,6 @@ describe("§7 cycles after conflict checking and reuse of the outputs", () => {
     for (const v of [f.survivors, f.causes, f.decisions]) assert.equal(setSize(v), 0);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// The provisional fixtures through a test adapter (spec/alg2/08-discovery.md §6 restriction)
 
 /** Distinct symbols get distinct 32-octet labels: the ASCII id right-aligned after zero octets. */
 const symLabel = (id: string) => {
@@ -551,9 +516,6 @@ describe("the provisional fixtures through the adapter", () => {
     assert.equal(asFixture(standing(d, keyed(groups).lookup)), encode(provisional(input)));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Single reads, callback arguments, ownership and malformed input
 
 describe("reads and ownership", () => {
   test("the lookup gets one fresh 32-octet copy and no receiver; mutating it changes nothing", () => {
@@ -779,9 +741,6 @@ describe("reads and ownership", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Work and bounds
-
 /** A 32-octet label holding i big-endian in its last four octets, after a one-octet tag. */
 const num = (tag: number, i: number) => {
   const b = new Uint8Array(32);
@@ -899,9 +858,6 @@ describe("work and bounds", () => {
     assert.equal(values.typeNodes + values.valueNodes, 6 + 47 + 62);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Named faults. Each test is small, guarded and fails alone on its mutant.
 
 const small = (D: string[], spec: Record<string, readonly (readonly [string, Disp | null])[] | null>, guard = 16) => {
   const k = keyed(letters(spec), guard);

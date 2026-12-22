@@ -1,9 +1,3 @@
-// The §18 case of vectors/alg2/replay.md as test inputs for slice 4.20
-// (docs/alg2/4-20-verify-replay.md): z as §2 at trust (54,07), aa at trust (54,08) with revision 01
-// or 02 answering E, K's receipt for aa's q with E's digest and J's observation of it under token 0a,
-// both deterministic author proofs. Every item is built by the hand signer and encoders; the tests
-// accept them only at their published digests.
-
 import { a as A_REF, A as A_BODY, ar, author, rec, COVERAGE, hex, J, K, OBSERVATION, observation, qHex, receipt, REF_KEY_T, refKey, sha, unhex, wrap } from "./hand.ts";
 import { readBasis } from "./reproduce-cases.ts";
 import { basisHex, entry, E_DIGEST, E_PAIR, O_T, pair, Q_ARG, R_ROWS_T, S_SPEC, standalone } from "./basis-fixture.ts";

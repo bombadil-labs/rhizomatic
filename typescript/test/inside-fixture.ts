@@ -1,35 +1,3 @@
-// Hand fixtures for slice 3.63 (docs/alg2/3-63-inside.md): Inside of vectors/alg2/replay.md §50 and
-// Across of §51 on the five bodies and two stores of discovery §9, with an independent hand model of
-// every visit, pointers demand, exposed position, target, incoming demand, response row, result
-// Pointer, contributor, table position and Positions stream. Every program item is assembled by the
-// hand encoders of ./hand.ts, ./policy-fixture.ts and ./calls-fixture.ts from the notation that
-// §§50–51 print. The model reads only fixture data (the bodies and holdings below) and never calls
-// witness code.
-//
-// Derivations recorded for the isolated Rust export (the model below computes each from the bodies):
-//
-// - Bodies of discovery §9, each by K with absent times: f (finding, Text "result"); a (uses, Ref(f),
-//   context "c"), (inference, Text "narrow"); g (uses, Occurrence(a,1)); h (uses, Ref(g)); j (uses,
-//   Occurrence(a,9)). L holds f,a,h; R holds g,j. Sources ASCII L and R, revision and boundary 01.
-// - Ref order (octets): g = 0417… < a = 12de… < f = 2106… < j = 7bd0… < h = 9655…
-// - Inside = Echoes with mode "whole-and-parts": 319 octets.
-// - Schedule (08 §2 mode whole-and-parts, 3.27 §§2–4, 3.63 §3): at each reached t in visit order,
-//   pointers(t) at each component in slot order; then incoming at Ref(t), then at Occurrence(t, i)
-//   for each distinct position i returned by an individually valid pointers response, in increasing
-//   order; at each target every role in Text order, then every component in slot order. Only
-//   incoming rows reach their citing Ref, queued on first encounter.
-// - pointers(t) in a store holding t lists every authored pointer of t in Pointer order (context
-//   None first, then Text, then position); otherwise a complete miss. incoming {role, target} lists
-//   every pointer of a held body with exactly that role and tagged target, in Pointer order.
-// - f, uses, L,R: visits f, a, g, h. f exposes 0 (L at (0,0)); a exposes 1 (L (6,0)) and 0 (L (6,1));
-//   g exposes 0 (R (15,0)); h exposes 0 (L (20,0)). 26 demands: 4 visits × (2 pointers + 2 at the
-//   Ref) + 5 positions × 2 = 26. Hits: 0, 2 (a at 0 via L), 6, 13 (g via R at Occurrence(a,1)), 15,
-//   16 (h via L at Ref(g)), 20. Nineteen misses.
-// - Table (14 §2): L then R; within each, incoming before pointers (index codes incoming 3 < pointers
-//   5); within an index, by the encoded key pair.
-// - Work: 26 uses, 5 positions, 9 targets, 12 reached nodes (4 + 2 × 4), 28 result nodes (9 + 6 × 3
-//   + 1 context), 10 distinct nodes (4 + 2 × 3).
-
 import { readFileSync } from "node:fs";
 import {
   ar, bodyHex, bs, clean, hex, int, J, K, pointer, POINTER_T, qHex, rec, REF_KEY_T, refKey, response, row, sha, tg, tx, unhex,
@@ -59,9 +27,6 @@ export { columnTotals, sized, streamHex } from "./helpers/cbor.ts";
 
 export { ar, bs, clean, hex, int, sha, tx, unhex, tg, I_T, P_T, Q_T, V_T, R_T, K, J };
 export type { Holdings };
-
-// ---------------------------------------------------------------------------------------------
-// Discovery §9's bodies
 
 export type Letter = "f" | "a" | "g" | "h" | "j";
 export const LETTERS: readonly Letter[] = ["f", "a", "g", "h", "j"];
@@ -95,9 +60,6 @@ export const BODY = W.body;
 export const L9: Holdings = { source: "4c", rev: "01", boundary: "01", holds: ["f", "a", "h"], signs: {} };
 export const R9: Holdings = { source: "52", rev: "01", boundary: "01", holds: ["g", "j"], signs: {} };
 export const HOLD: Readonly<Record<Comp, Holdings>> = { L: L9, R: R9 };
-
-// ---------------------------------------------------------------------------------------------
-// Chapter 04 §2 by hand
 
 /** A target: the whole Ref of t or Occurrence(t, i). */
 export type Target = { readonly t: Letter; readonly at: bigint | null };
@@ -178,9 +140,6 @@ export function storesOf(o: { world?: World | undefined; hold?: Partial<Record<C
   return s as Record<Comp, Store>;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Programs
-
 /** Inside (§50): Echoes with mode "whole-and-parts". */
 export const INSIDE_OP = discoverOp(tx("u"), opd("seeds"), opd("roles"), tx("whole-and-parts"));
 export const inside = (o: Parameters<typeof echoes>[0] = {}) => echoes({ found: INSIDE_OP, ...o });
@@ -211,9 +170,6 @@ export const ACROSS_FILE = readFileSync(new URL("../../vectors/alg2/across.cbor"
 /** §51's restriction: only the right call (instructions[2]) keeps R, position 1 of u. */
 export const RIGHT_ONLY: Restriction = [[2], 0, [[1]]] as unknown as Restriction;
 export { DISTINCT, ECHOES_OUTPUTS, ECHOES_PARAMS, discoverOp, echoes };
-
-// ---------------------------------------------------------------------------------------------
-// Arguments and the run harness
 
 export const typedSeeds = (w: World, xs: readonly Letter[]): Letter[] => [...new Set(xs)].sort(refCmpOf(w));
 export const typedRoles = (xs: readonly string[]): string[] => [...new Set(xs)].sort(utf8Order);
@@ -274,9 +230,6 @@ export function verifyInside(claim: Claim, o: InsideRun = {}, recipient?: Recipi
   const r = recipient ?? { ...insideInputs(o), ...(o.level === undefined ? {} : { level: o.level }) };
   return verifyClaim(claim, r as Recipient, { rosters: t.rosters, bodies: t.bodies, held: t.held });
 }
-
-// ---------------------------------------------------------------------------------------------
-// The hand model of one whole-and-parts discovery (discovery §9, replay §50)
 
 export interface Demand {
   readonly visit: number;
@@ -409,9 +362,6 @@ export function insideModel(seedList: readonly Letter[], roleList: readonly stri
   }
   return { world: w, seeds, roles, S, visits, exposed: exposedAll, reached, demands, citations, citing, table, entryOf, misses, positions };
 }
-
-// ---------------------------------------------------------------------------------------------
-// Items by hand
 
 export const citingPayload = (m: InsideModel) => ar(...m.citing.map((l) => ar(bs(m.world.ref[l]!))));
 export const citationsPayload = (m: InsideModel) => ar(...m.citations.map((c) => pointerHex(m.world, c.hit)));

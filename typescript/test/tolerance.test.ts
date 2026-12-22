@@ -1,7 +1,3 @@
-// Slice 4.28 (docs/alg2/4-28-tolerance.md), evidence 1 and 2: Tolerance of vectors/alg2/replay.md §56 and
-// its Set edit. Every row, decision and retained item comes from the exact hand model of
-// ./tolerance-fixture.ts, which reproduces every published pin below before any witness call.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { runCalls, traceEntries, traceRoot } from "../src/calls.ts";
@@ -91,9 +87,6 @@ const claimBy = (o: Question) => {
   const x = itemsBy(o);
   return claimOf(x.evaluation, x.basis, x.invocation);
 };
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 1
 
 describe("§56 rebuilt by hand, before any run", () => {
   test("the notation encodes to exactly tolerance.cbor and to the Set edit's pin", () => {
@@ -186,9 +179,6 @@ describe("§56's inputs", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 2: what each interface runs and discloses
-
 const executionOf = (o: Question, level: string, calls: boolean) => ({
   kind: "execution", path: [], pin: sha(PROGRAMS[o.which ?? "original"]), selection: ["within"], level, candidates: ["differences"], batch: false, publications: [],
   ...(calls ? { recordCalls: true } : {}),
@@ -261,9 +251,6 @@ describe("§56 through each interface", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 2: offline verification
 
 /** The received root differs from the bound question: one comparison after binding, and nothing executes. */
 function failsBeforeExecution(v: Verified, what: string) {

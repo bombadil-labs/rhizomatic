@@ -1,4 +1,4 @@
-// Inspection of a checked plan and a resolved graph: spec/alg2/11-program-bytes.md. Copies only.
+// Inspection of checked plans and resolved graphs: spec/alg2/11-program-bytes.md.
 
 import type { IndexName } from "../../request.ts";
 import type { CheckedRule, MatchMode, ParameterKind, ValueType } from "../../value.ts";
@@ -6,9 +6,6 @@ import {
   type Body, type DiscoverMode, type ExpressionSpan, type GraphState, type Link, openGraph,
   openPlan, type OperandLink, type Operation, type ProgramGraph, type ProgramPlan, type ProgramRun,
 } from "./state.ts";
-
-// ---------------------------------------------------------------------------------------------
-// The plan
 
 export type Plan = ProgramPlan;
 export type Run = ProgramRun;
@@ -142,13 +139,7 @@ export interface InstructionFields {
   /** A summarize's written order directions per reducer in the same declaration order, null for a
    * reducer with no order, an empty array for an empty order; otherwise null. */
   readonly reducerDirections: (string[] | null)[] | null;
-  /**
-   * A correct instruction (docs/alg2/3-46-handoff.md): the checked rule (immutable, reusable across
-   * bindings), the local slot ordinals and names of S, H and P, and the three ports with their exact
-   * types. Its operands are D then roles; its parameters are the value parameters the rule reads. Otherwise null.
-   */
   readonly correct: CorrectFieldsView | null;
-  /** A discover instruction (docs/alg2/3-62-echoes.md): the local slot ordinal and name of S and the mode. Its operands are K then roles. Otherwise null. */
   readonly discover: { readonly slot: number; readonly name: string; readonly mode: DiscoverMode } | null;
 }
 
@@ -208,19 +199,12 @@ export function programOutput(plan: Plan, output: number): { readonly name: stri
   return { name: o.name, type: copyType(o.type), operand: copyLink(o.operand) };
 }
 
-// ---------------------------------------------------------------------------------------------
-// The graph
-
 const graphState = (graph: unknown): GraphState => {
   const g = openGraph(graph);
   if (g === null) throw new TypeError("expected a ProgramGraph from resolveProgram");
   return g;
 };
 
-/**
- * The exact owned bytes of every checked body in order of first visit, the root first, borrowed for
- * the Replay sender of ../export.ts.
- */
 export function graphProgramBytes(graph: ProgramGraph): Iterable<Uint8Array> {
   const { bodies } = graphState(graph);
   function* programs() {

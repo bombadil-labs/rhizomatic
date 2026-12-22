@@ -1,13 +1,4 @@
-// Portable comparisons of declared support (spec/alg2/10-observations.md §4, 12-result-bytes.md
-// §§3–4) under the local policy of docs/alg2/4-3-support.md. ../support.ts holds the public
-// exports. The sealed state, its constructor and the private limits never leave this module,
-// except the limits a test lowers.
-//
-// A SupportReport is one checked §3 item: its exact canonical bytes and their SHA-256, the two
-// side records in direction order and the outcome, with the six checked relations of a changes
-// outcome. Only two paths make one: computing a report from two supplied sides, and decoding
-// supplied bytes. A decoded report states a claim; neither path verifies a run, an alignment or
-// the authorship of evidence.
+// Portable comparisons of declared support: spec/alg2/10-observations.md §4 and 12-result-bytes.md §§3–4.
 
 import { sha256 } from "../assertion.ts";
 import { equal, ExecutionLimit, Reader, Work } from "../restricted.ts";
@@ -25,17 +16,8 @@ import { sameOctets, suppliedView } from "./octets.ts";
 import { checkedDigest, itemInput, openDomain, refusals, snapshotItem } from "./items.ts";
 import { lowerLimits } from "./host.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Limits
-
-/**
- * The private ceilings of one calculation or decoding, inclusive. Type levels (128) and expanded
- * nodes (65,536) per implied relation are the construction limits of ../value.ts.
- */
 export interface SupportLimits {
-  /** Octets of the whole report, in either direction. */
   readonly octets: number;
-  /** Steps of one refusal site. */
   readonly steps: number;
 }
 
@@ -46,21 +28,12 @@ export function loweredSupport(limits: unknown): SupportLimits {
   return lowerLimits(SUPPORT_LIMITS, limits);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Work
-
 /** The six change relations in wire order. */
 export const SUPPORT_CHANGES = Object.freeze([
   "addedVerdicts", "removedVerdicts", "addedSupport", "removedSupport", "unmatchedBefore", "unmatchedAfter",
 ] as const);
 export type SupportChange = (typeof SUPPORT_CHANGES)[number];
 
-/**
- * Counts of computing and decoding support reports. Framing, copies and hashing are on the Work of
- * the ValueWork; typed reading, writing, type checks and row comparisons on the ValueWork. The
- * meter only accumulates. Decoding shares the fraction budget of a reused Work. Calculation
- * separately checks that the emitted numbers fit one fresh reader's budget.
- */
 export class SupportWork {
   readonly #value: ValueWork;
   #comparisons = 0;
@@ -83,27 +56,16 @@ export class SupportWork {
     return typeof x === "object" && x !== null && #pairs in x;
   }
 
-  /** Typed work, and through its Work the octets framed, copied and hashed. */
   get value() { return this.#value; }
-  /** Side pairs compared, each counted once begun, whatever the outcome. */
   get comparisons() { return this.#comparisons; }
-  /** Inputs decoded, each counted once begun. */
   get decodings() { return this.#decodings; }
-  /** Result fields examined while looking up the four requested labels. */
   get fields() { return this.#fields; }
-  /** Supplied rows read by a calculation, each row once even when a pass visits it twice. */
   get rows() { return this.#rows; }
-  /** Comparisons of two (question, verdict) pairs. */
   get pairComparisons() { return this.#pairs; }
-  /** Comparisons of two witnesses within one continuing pair. */
   get witnessComparisons() { return this.#witnesses; }
-  /** Rows in each of the six relations computed or received, in wire order. */
   get outputRows(): number[] { return this.#outputs.slice(); }
-  /** Refusal site steps read or written. */
   get siteSteps() { return this.#siteSteps; }
-  /** The true extent of each decoded input within the octet ceiling. */
   get inputOctets() { return this.#input; }
-  /** Octets of each report produced. */
   get outputOctets() { return this.#output; }
 
   toJSON() {
@@ -143,9 +105,6 @@ function meterOf(meter: unknown): SupportWork {
   return meter;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Sides and the sealed report
-
 export type SideStatus = "missing" | "withheld" | "interrupted";
 const STATUSES: readonly SideStatus[] = ["missing", "withheld", "interrupted"];
 
@@ -159,7 +118,6 @@ export interface SupportSideInput {
   readonly unit: string;
   /** The 32-octet root pin that accompanies the observation, or null if unavailable. Never inferred. */
   readonly actualPin: Uint8Array | null;
-  /** A portable result of 4.2, or the absence of a semantic outcome. */
   readonly observation: PortableResult | SideStatus;
 }
 
@@ -186,7 +144,6 @@ export type DecodeSupport =
   | { readonly ok: false; readonly reason: SupportDecodeRefusal };
 
 interface ReportState {
-  /** The owned canonical item, never handed out. */
   readonly bytes: Uint8Array;
   readonly digest: Uint8Array;
   readonly before: SupportSide;
@@ -199,10 +156,6 @@ const sealedReport = Symbol("support report");
 let constructReport: (state: ReportState) => SupportReport;
 let openReport: (x: unknown) => ReportState | null;
 
-/**
- * One checked support report (12 §3): the exact item, its digest, both side records and the
- * outcome. It holds no input result, observation, route, authority or run. Immutable.
- */
 export class SupportReport {
   readonly #state: ReportState;
   private constructor(token: typeof sealedReport, state: ReportState) {
@@ -222,7 +175,6 @@ function stateOf(x: unknown): ReportState {
   return s;
 }
 
-/** Whether x is a genuine support report. Reads no caller-defined property. */
 export function isSupportReport(x: unknown): x is SupportReport {
   return openReport(x) !== null;
 }
@@ -282,13 +234,8 @@ export function supportChange(report: SupportReport, name: SupportChange): Value
   return supportDeltaSet(delta, i);
 }
 
-// ---------------------------------------------------------------------------------------------
-// The envelope
-
 const DOMAIN = "rhizomatic.support";
 const PROFILE = "preview.1";
-// ---------------------------------------------------------------------------------------------
-// Reading one side
 
 /** An owned copy of a 32-octet pin, taken when read. */
 function pinOf(x: unknown, what: string, work: Work): Uint8Array {
@@ -358,9 +305,6 @@ function sideOf(input: unknown, what: string, m: SupportWork, limits: SupportLim
   return { record, result, octets: [nv, ns, nu] };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Computing a report
-
 /** Field label of one result, searched by Text order in the outputs record and, at Candidates, the candidates. */
 function lookup(result: PortableResult, label: string, m: SupportWork): Value | null {
   const vm = SupportWork.valueMeter(m);
@@ -381,11 +325,6 @@ function lookup(result: PortableResult, label: string, m: SupportWork): Value | 
   return null;
 }
 
-/**
- * One report in the stated direction (12 §3): validate and own both sides, then status,
- * insufficient-observation, incompatible-comparison or changes, in that order, then the canonical
- * item, sized before its output is allocated and hashed once.
- */
 export function compareSupportWith(before: unknown, after: unknown, meter: unknown, requested: SupportLimits): SupportReport {
   const m = meterOf(meter);
   const limits = loweredSupport(requested);
@@ -492,18 +431,6 @@ function seal(m: SupportWork, bytes: Uint8Array, before: SupportSide, after: Sup
   return constructReport(Object.freeze({ bytes, digest: sha256(bytes), before, after, outcome, delta }));
 }
 
-// ---------------------------------------------------------------------------------------------
-// Decoding
-
-/**
- * Decodes one supplied item with an optional expected SHA-256 (12 §4). Host arguments first, then
- * the input's true extent against the octet ceiling before it and the digest are copied once. The
- * snapshot is framed, read, hashed and retained. In order: one restricted item with the support
- * domain (invalid-encoding), generation and profile (unsupported), the exact sides, the outcome
- * form against the side records and then any set payloads (invalid-comparison, with the step,
- * level and node ceilings applied only here), and the expected digest (address-mismatch). The item
- * is hashed once, only after its representation has passed.
- */
 export function decodeSupportWith(bytes: unknown, expected: unknown, meter: unknown, requested: SupportLimits): DecodeSupport {
   const m = meterOf(meter);
   const limits = loweredSupport(requested);
@@ -610,17 +537,6 @@ function readReport(item: Uint8Array, m: SupportWork, vm: ValueWork, limits: Sup
   return { ok: true, before, after, outcome, delta };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Checks for report verification (docs/alg2/4-4-verify-support.md). Neither hands out the
-// report's private state; both read only owned, frozen records and bytes.
-
-/**
- * Whether one side record of a sealed report equals an owned expected record, field by field in
- * the order of 12 §3 up to the first difference: the expected pin's octets, the three Texts by
- * every code unit, the actual pin's presence then octets, then the observation's tag and either
- * its digest's octets or the refusal's reason and every step. `field` is called once per field
- * examined, `step` once per refusal step compared.
- */
 export function sideEquals(report: unknown, which: "before" | "after", expected: SupportSide, field: () => void, step: () => void): boolean {
   const s = stateOf(report);
   const r = which === "before" ? s.before : s.after;
@@ -656,11 +572,6 @@ export function sideEquals(report: unknown, which: "before" | "after", expected:
   return true;
 }
 
-/**
- * Whether two sealed reports have the same canonical bytes: the lengths, then every octet in order
- * up to the first difference. `compared` receives the octets compared: none on unequal lengths,
- * the position of the first difference plus one, or the whole length on equality.
- */
 export function sameReportBytes(a: unknown, b: unknown, compared: (n: number) => void): boolean {
   const x = stateOf(a).bytes;
   const y = stateOf(b).bytes;

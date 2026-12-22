@@ -1,25 +1,3 @@
-// Slice 3.57 (docs/alg2/3-57-occurrences.md), evidence 4: work on Addresses and Pointed, fit and stop
-// one below each figure on execution and calculation; the predicate inspections of Pointed on fresh
-// meters; the comparison component and step limits inside a supplied judgment; and a constructed
-// record whose Option(Occurrence) field decides whether 65,527 Bools fit.
-//
-// Hand figures (derived in ./addresses-fixture.ts and ./pointed-fixture.ts):
-// - Addresses at mask 255: 27 operand rows (8 + 7 + 6 + 6) and 122 executed occurrences (48 + 14 + 42
-//   + 18); results of 25, 37, 23 and 8 nodes. Only opened's 37 are expanded result nodes on the
-//   shared allowance of expand, join and summarize; there are no join or summary nodes.
-// - Pointed at (a,0): operand rows 1 (the key Set) + 4 + 1 = 6; two slot positions and two uses, each
-//   key pair {ref a} 45 octets (pair head 1, type 9, payload 35): 90 key octets. Predicates 44
-//   occurrences, shown 7. At (a,4) and (a,−1) only the 44. At 43 the last predicate stops at its
-//   right Number parameter after its left Some: 28 constructed nodes; at 44, 32.
-// - A supplied test eq(occurrence(who, at), occurrence(other, at)) with who = a and at = U: steps eq,
-//   occurrence, who, at (the left Some), occurrence, other, at. The comparison spends one component
-//   on the Options, then one on the Occurrences, which compares the Refs (32 equal octets, or one
-//   when the first octet differs) and then the integers (width max(9, 9) = 9 units).
-// - Record{blob List(Bool), maybe Option(Occurrence)}: 5 type nodes. Constructed nodes 5 + 1 (record)
-//   + (1 + n) (the List) + 2 (Some, Occurrence) = n + 9, so n = 65,527 fits at 65,536; with None the
-//   last field takes 1 node and n = 65,528 fits. Larger products are bounded on paper: each further
-//   Bool costs one node, so no larger list fits once 65,536 is reached.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationInstruction, CalculationWork } from "../src/calculation.ts";
@@ -38,9 +16,6 @@ import { ADDRESSES, addressesRun, argsOf as addressesArgs, itemsOf as addressesI
 import { argHexes, itemsOf as pointedItems, PARAM_NAMES, POINTED, pointedRun, QUESTIONS, label, type Question } from "./pointed-fixture.ts";
 
 const fits = (r: { ok: boolean }) => assert.ok(r.ok, `fits: ${refusal(r as never)}`);
-
-// ---------------------------------------------------------------------------------------------
-// Addresses
 
 const ADDRESSES_GRAPH = graphOf(ADDRESSES, []);
 function runAddresses(o: { operandRows?: number; occurrences?: number; resultNodes?: number }, meter = new ProgramWork()) {
@@ -101,9 +76,6 @@ describe("Addresses at mask 255: four instructions, 27 operand rows, 122 execute
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Pointed
 
 const POINTED_GRAPH = graphOf(POINTED, []);
 const pointedArgs = (x: Question) => {
@@ -188,9 +160,6 @@ describe("Pointed: three instructions, six operand rows, two uses and 90 key oct
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// A supplied judgment: the comparison of two separately formed Some(a,U)
-
 describe("a supplied judgment comparing two separately formed Some(a,U)", () => {
   const ref: ValueType = { kind: "ref" };
   const num: ValueType = { kind: "number" };
@@ -247,14 +216,10 @@ describe("a supplied judgment comparing two separately formed Some(a,U)", () => 
     const seven = new ExpressionWork();
     assert.ok(judgmentTestItems(same, 0, seven, { ...RULE_LIMITS, steps: 7 }));
     assert.deepEqual([seven.executed, seven.constructedNodes, seven.values.comparisons], [7, 8, 1]);
-    // Fresh limits on each inspection, even on the same meter.
     for (let k = 0; k < 3; k += 1) assert.ok(judgmentTestItems(same, 0, seven, { ...RULE_LIMITS, steps: 7 }));
     assert.equal(seven.executed, 28);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// A constructed record with a List(Bool) and an Option(Occurrence)
 
 describe("a record {blob List(Bool), maybe Option(Occurrence)} at the node limit", () => {
   const bool: ValueType = { kind: "bool" };

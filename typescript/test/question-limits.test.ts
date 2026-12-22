@@ -1,9 +1,3 @@
-// Slice 4.18 (docs/alg2/4-18-replay-question.md), evidence 5: which stop comes first. An address or
-// context mismatch before a throwing argument getter, a denial before a root crossing, an invocation
-// or revision mismatch before an empty question allowance; the new allowance fitted and crossed in a
-// later entry; growth with long common prefixes and repeated revisions under small lowerings, with
-// the large expansions calculated on paper.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/basis.ts";
@@ -90,9 +84,6 @@ describe("the first stop", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Growth: long common prefixes and repeated revisions
-
 /** Names n0 … n{k-1}, all at one long scope and one long revision; each asks several keys. */
 function growth(k: number, keys: number, revisionOctets: number, boundaryOctets: number) {
   const revision = "5a".repeat(revisionOctets);
@@ -152,7 +143,6 @@ describe("growth", () => {
   });
 
   test("on paper: 1,024 entries of 16,384-octet q exceed the default allowance only beyond 1,024 · 16,384 = 16,777,216", () => {
-    // The evaluation holds at most 1,024 requests (4.16); each q is at most MAX_REQUEST_OCTETS alone.
     assert.equal(1024 * 16_384, QUESTION_LIMITS.questions);
     assert.equal(MAX_REQUEST_OCTETS, 16_777_216);
     // A small lowering of the same shape: 4 entries of one q length fit in 4 · length and cross at 4 · length − 1.

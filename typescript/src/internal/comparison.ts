@@ -1,6 +1,4 @@
-// Passed comparisons become checked handles here: one Demands for a set, a step, a discovery or a
-// correction (spec/alg2/04-coverage.md §§3–5, 08-discovery.md). ../demands.ts holds the public
-// entry and the accessors.
+// Checked demand handles built from passed comparisons: spec/alg2/04-coverage.md §§3–5.
 
 import type { Coverage } from "./decisions.ts";
 import type { IndexName, Request } from "../request.ts";
@@ -50,7 +48,6 @@ export class Demands {
 export function sealJoint(joint: Joint): DemandsResult {
   if (joint.outcome !== "passed") return { ok: false, reason: joint.outcome };
   const entries = joint.positions.map((p): DemandEntry => {
-    // A passed unlabelled comparison holds a sealed handle for every individual result.
     if (!p.coverage.ok || p.coverage.coverage === null) throw new Error("a passed comparison lacks a coverage");
     if (p.mode === "probe") return Object.freeze({ mode: "probe", request: p.request, coverage: p.coverage.coverage });
     if (p.response === null || !p.response.ok) throw new Error("a passed comparison lacks a response");
@@ -76,11 +73,6 @@ export interface SealedStep {
   readonly entries: readonly number[];
 }
 
-/**
- * Seals passed steps of one call into genuine Demands. A probe use carries only the request and
- * coverage of its entry, even after a strict use; a strict use also its response. Entries used
- * again share one DemandEntry across steps.
- */
 export function stepSealer(): (step: StepRun) => SealedStep {
   const probes = new Map<number, DemandEntry>();
   const stricts = new Map<number, DemandEntry>();
@@ -103,13 +95,8 @@ export function stepSealer(): (step: StepRun) => SealedStep {
   };
 }
 
-/**
- * The sealer of one run of supplied reads and corrections (spec/alg2/04-coverage.md §§3–5). Each
- * distinct entry gets one DemandEntry, shared by every read and correction demand that uses it.
- */
 export function sharedSealer() {
   const cache = new Map<number, DemandEntry>();
-  /** The probe DemandEntry of each entry with a probe use (docs/alg2/3-64-ready.md): request and coverage only. */
   const probes = new Map<number, DemandEntry>();
   const entryOf = (number: number, p: Position): DemandEntry => {
     let e = cache.get(number);
@@ -120,9 +107,7 @@ export function sharedSealer() {
     return e;
   };
   return {
-    /** The one DemandEntry of an entry, from its checked Position on first sealing. */
     entry: entryOf,
-    /** The probe DemandEntry of an entry that some probe step sealed. */
     probed(number: number): DemandEntry {
       const e = probes.get(number);
       if (e === undefined) throw new Error("an entry without a strict use was probed");
@@ -163,11 +148,6 @@ export type SequenceComparison =
   | { readonly ok: true; readonly entries: number; readonly steps: readonly SealedStep[] }
   | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete"; readonly step: number };
 
-/**
- * Acquire and compare a fixed sequence under one set of limits (docs/alg2/3-25-reuse.md). Each
- * passed step becomes a genuine Demands in its own demand order. A probe use carries only the
- * request and coverage of its entry, even after a strict use; a strict use also its response.
- */
 export function compareSequence(at: bigint | null, columns: unknown, steps: unknown, meter: DemandsWork): SequenceComparison {
   const run = runSequence(at, columns, steps, meter);
   if (run.outcome !== "passed") return { ok: false, reason: run.outcome, step: run.step };
@@ -192,10 +172,6 @@ export type DiscoveryComparison =
   | { readonly ok: true; readonly discovery: SealedDiscovery }
   | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete" };
 
-/**
- * Acquire and compare one whole discovery under one set of limits (docs/alg2/3-26-whole.md).
- * Only a passed closure becomes a genuine Demands, every position a strict demand.
- */
 export function compareDiscovery(seeds: unknown, roles: unknown, at: unknown, slot: unknown, meter: DemandsWork): DiscoveryComparison {
   const run = runDiscover(seeds, roles, at, slot, meter);
   if (run.outcome !== "passed") return { ok: false, reason: run.outcome };
@@ -220,11 +196,6 @@ export interface SealedPartsDiscovery {
   readonly names: readonly string[];
   /** The Refs reached beyond the seeds, in order of first encounter. */
   readonly found: readonly Uint8Array[];
-  /**
-   * Each visit in visit order: its Ref, its first demand, its demand count, its exposed positions
-   * in increasing order and the pointers contributors of each, as (demand, local row) pairs
-   * flattened, numbered among all demands of the run.
-   */
   readonly visits: readonly {
     readonly ref: Uint8Array;
     readonly first: number;
@@ -240,11 +211,6 @@ export type PartsComparison =
   | { readonly ok: true; readonly discovery: SealedPartsDiscovery }
   | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete" };
 
-/**
- * Acquire and compare one whole-and-parts discovery under one set of limits
- * (docs/alg2/3-27-parts.md). Only a passed closure becomes a genuine Demands, every position a
- * strict demand, the pointers and incoming batches of each visit in that order.
- */
 export function compareDiscoveryParts(seeds: unknown, roles: unknown, at: unknown, slot: unknown, meter: DemandsWork): PartsComparison {
   const run = runDiscoverParts(seeds, roles, at, slot, meter);
   if (run.outcome !== "passed") return { ok: false, reason: run.outcome };
@@ -284,11 +250,9 @@ export interface SealedCorrection {
   readonly rule: BoundRule | null;
   readonly judgments: readonly RuleJudgment[] | null;
   readonly dispositions: readonly Fallback[] | null;
-  /** Under H and P routes (3.34): the endpoint Demands, reads and field reads by pair; otherwise null. */
   readonly endpoints: SealedEndpoints | null;
 }
 
-/** The endpoint part of a passed correction with endpoints (docs/alg2/3-34-acquire-endpoints.md). */
 export interface SealedEndpoints {
   /** Every column name in array order, and the column positions of each slot. */
   readonly columns: readonly string[];
@@ -298,11 +262,9 @@ export interface SealedEndpoints {
   readonly reads: readonly EndpointRead[];
   /** By decided pair in encounter order, four entries: each field's read in name order, or -1. */
   readonly fields: Int32Array;
-  /** The pointers(n) reads in S of 3.36, empty unless a pointer or correlate site requires it. */
   readonly sources: SealedSources;
 }
 
-/** The source part of a passed correction with endpoints (docs/alg2/3-36-acquire-pointers.md). */
 export interface SealedSources {
   /** The source demands in source demand order: read i owns first_i..first_i + width_i. */
   readonly demands: Demands;
@@ -315,31 +277,15 @@ export type CorrectionComparison =
   | { readonly ok: true; readonly correction: SealedCorrection }
   | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete" };
 
-/**
- * Acquire, decide and compare the traversal of one correction under a constant rule
- * (docs/alg2/3-29-constant.md). Only a passed closure becomes a genuine Demands, every position a
- * strict demand. Standing is judged by the caller.
- */
 export function compareCorrection(seeds: unknown, roles: unknown, fallback: unknown, at: unknown, slot: unknown, meter: DemandsWork): CorrectionComparison {
   return sealCorrection(runCorrect(seeds, roles, fallback, at, slot, meter));
 }
 
-/**
- * The same under a bound 3.30 rule (docs/alg2/3-31-follow.md). The fallback field is the rule's
- * declared fallback; each pair carries its retained judgment and selected disposition.
- */
 export function compareFollow(seeds: unknown, roles: unknown, rule: unknown, at: unknown, slot: unknown, meter: DemandsWork): CorrectionComparison {
   const run = runFollow(seeds, roles, rule, at, slot, meter); // TypeError first for anything but a BoundRule
   return sealCorrection(run);
 }
 
-/**
- * The same with explicit columns and the slots S, H and P (docs/alg2/3-34-acquire-endpoints.md).
- * The rule handle first; then the endpoint reads and, under a rule with a pointer or correlate site, the
- * pointers(n) reads in S of every witnessed pair (docs/alg2/3-36-acquire-pointers.md) share one
- * comparison with the incoming demands. Only a passed run seals its three Demands, incoming,
- * endpoint and source.
- */
 export function compareEndpoints(
   seeds: unknown, roles: unknown, rule: unknown, at: unknown, columns: unknown, S: unknown, H: unknown, P: unknown, meter: DemandsWork,
 ): CorrectionComparison {

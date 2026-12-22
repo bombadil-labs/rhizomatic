@@ -1,19 +1,3 @@
-// Slice 3.38 (docs/alg2/3-38-correlate.md): which pointer and grant work together? A correction rule
-// tests a source pointer and a supplied grant on one combination through
-// ["correlate", A, E, F, predicate] (spec/alg2/08-discovery.md §§3–7, 11 §§2–4, 01 §§1–2, 04 §§2 and
-// 4, 05 §2, 07 §1, 10 §2; discovery §20 with §§6, 8 and 16–19; program bytes, "binder scope";
-// pressure test 11).
-//
-// Every request, body, header, proof, typed response, union, receipt, observation and expected Set
-// below is built by the hand encoder and signer of ./hand.ts. Each published §20 length and digest,
-// and the §§18–19 values reused, is reproduced from hand bytes before any witness call. Visit orders,
-// source reads and demands, keys, groups, combinations, hits, decisions rows, causes rows, links and
-// every count of the evidence table (steps, comparison components, predicate runs, hits, lookups,
-// F evaluations, delivered octets and candidates) are derived by hand in the comments beside each
-// check, from the §§8, 16, 18, 19 and 20 tables and chapter 08 §§3–6. Each route is keyed: it
-// accepts exactly the listed inputs, throws on anything else, records its route and argument, and
-// stops a faulty traversal by a finite guard.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { inspectCoverage } from "../src/coverage.ts";
@@ -59,19 +43,9 @@ import {
   withholdPtr, type Holdings, type Lab,
 } from "./shared-pointers-fixture.ts";
 
-// ---------------------------------------------------------------------------------------------
-// §8's two roles and two paths: five bodies by K with absent times.
-
-// ---------------------------------------------------------------------------------------------
-// Keyed routes
-
-/** Run the §16 binding on the 3.36 route under a rule and D, on a fresh or given meter. */
 function run20(x: Lab, rule: BoundRule, D: Value = dOf(f), meter = new DemandsWork(), roles = ROLES2()) {
   return correctEndpoints(D, roles, rule, x.at, x.columns, x.S, x.H, x.P, meter);
 }
-
-// ---------------------------------------------------------------------------------------------
-// Rules (11 §4 syntax)
 
 const refTy: Ty = { kind: "ref" };
 const textTy: Ty = { kind: "text" };
@@ -117,9 +91,6 @@ const PLAN20 = plan(RULE20);
 const bind20 = (role = "uses", g = G, k = K, p = PLAN20) => bindTo(p, [["K", keyValue(k)], ["grants", g], ["role", textValue(role)]]);
 const RULE_USES = bind20("uses");
 const RULE_QUOTES = bind20("quotes");
-
-// ---------------------------------------------------------------------------------------------
-// Hand derivations of §20
 
 const PAIRS = [["a", "f"], ["b", "f"], ["c", "a"], ["c", "b"], ["d", "c"]] as const;
 /** Each source read's union in typed row order as authored positions: context None first, then position (§18). */
@@ -186,7 +157,6 @@ function model(role: string, rows: readonly [string, string[], string][] = G_ROW
   return { rows: out, runs, hits, steps, predicateComponents, sources };
 }
 
-/** The stable top-down merge sort of 3.6 on F keys, counting comparisons, then grouping and binary lookups. */
 function keyWork(fKeys: readonly (string | null)[], requests: readonly (string | null)[]) {
   // None before Some; Some by Ref octets. Some–Some costs two components, a comparison with None one.
   const cmp = (x: string | null, y: string | null) => (x === y ? 0 : x === null ? -1 : y === null ? 1 : x < y ? -1 : 1);
@@ -345,9 +315,6 @@ describe("§20 bytes, groups, hits and counts by hand, before any witness call",
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Inspection by direct access
-
 const visitsOf = (run: Correction) => Array.from({ length: inspectCorrection(run).visits }, (_, i) => nameOf(hex(correctionVisit(run, i))));
 const rowOf = (run: Correction, pair: string) => {
   for (let k = 0; k < inspectCorrection(run).pairs; k += 1) if (pairName(run, k) === pair) return k;
@@ -444,9 +411,6 @@ function callsFor(batches: string[][]): Call[] {
   }
   return trace;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 1: §20 on the 3.36 route, both bindings and both S orders
 
 const READS20 = [
   { read: "a", positions: [0, 1, 3, 2], contributors: [0, 1, 2, 3].map((i) => [[0, i], [1, i]]) },
@@ -552,9 +516,6 @@ describe("§20 which pointer and grant work together", () => {
     }
   }
 });
-
-// ---------------------------------------------------------------------------------------------
-// One grant, one pointer or one copy fewer
 
 const withheldLQ: Vary = (s) => withhold(s.L!, qIn(L0, "quotes", f), incomingAt(L0, "quotes", f).resp, incomingAt(L0, "quotes", f).bodies);
 /** R's incoming quotes request about c supplies both notes as unused candidates beside its committed empty answer. */
@@ -662,9 +623,6 @@ describe("§20 one grant, one pointer or one copy fewer", () => {
   }
 });
 
-// ---------------------------------------------------------------------------------------------
-// Which failure hides the conflict?
-
 const ruleMatchOf = () => bindTo(plan([[[CORR20, "suppress"], [matchingOf(lit(FALSE)), "ignore"]], "dispute"]),
   [["K", keyValue(K)], ["grants", G], ["role", textValue("uses")]]);
 const qualLPc: Vary = (s) => offerFresh(s.L!, qPtr(L0, c), pointersAt(L0, "c").resp, pointersAt(L0, "c").bodies, "02", "02");
@@ -734,9 +692,6 @@ describe("§20 which failure hides the conflict?", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Standalone judgments against the acquired ones
-
 describe("§20 standalone judgments", () => {
   test("each pair alone on its prepared read: the same sites; a fresh session each, so 35 F evaluations and 534 steps", () => {
     const m = new RuleWork();
@@ -789,9 +744,6 @@ describe("§20 standalone judgments", () => {
     assert.equal(m.expressions.executed, 22 + 16 + 252 + 1);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 2: the delegated withdrawal of §6 and pressure test 11
 
 describe("§6 a grant must fit one withdrawal", () => {
   const U = "75", V = "76";
@@ -909,9 +861,6 @@ describe("§6 a grant must fit one withdrawal", () => {
     assert.equal(reason(acquire6(m, GU)), "incomplete");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 3: checking, endpoint selection and all four kinds in one test
 
 /** §19 test 0 as an exists form, over the same grants. */
 const EX19 = EX(sel("source"), sel("ref"), and(eq(gSel("target"), pairSel("target")), member(param("K"), gSel(SS))));
@@ -1071,9 +1020,6 @@ describe("checking the correlate form", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 4: reads, handles, positions, copies, host errors and meters
-
 describe("misuse and inspection", () => {
   test("each field of correlate and its operand is read once per appearance; later mutation changes nothing", () => {
     const { reads, watch } = countedReads();
@@ -1145,14 +1091,12 @@ describe("misuse and inspection", () => {
     assert.deepEqual(judgmentCorrelate(judgeWithSource(withJ, af.pair, af.group, sourceOf("a")), 0, 0)!.combinations, [[0, 2], [0, 3], [1, 2], [1, 3]]);
     assert.deepEqual(judgmentCorrelate(judgeWithSource(withJ, bf.pair, bf.group, sourceOf("b")), 0, 0)!.combinations, []);
     assert.deepEqual(judgmentCorrelate(judgeWithSource(bind20("quotes", G, J), bf.pair, bf.group, sourceOf("b")), 0, 0)!.combinations, [[0, 1]]);
-    // a → f alone takes 290 steps: twice on one meter under an allowance of 290 each; 289 stops.
     const m = new RuleWork();
     const lim: RuleLimits = { ...RULE_LIMITS, steps: 290 };
     judgeWithSource(RULE_USES, af.pair, af.group, sourceOf("a"), m, lim);
     judgeWithSource(RULE_USES, af.pair, af.group, sourceOf("a"), m, lim);
     assert.deepEqual([m.expressions.executed, m.indexes, m.keys, m.lookups], [580, 2, 14, 8]);
     assert.throws(() => judgeWithSource(RULE_USES, af.pair, af.group, sourceOf("a"), m, { ...RULE_LIMITS, steps: 289 }), ExecutionLimit);
-    // A judgment nested inside the group read of another, on one meter.
     const n = new RuleWork();
     let inner: RuleJudgment | null = null;
     const group = new Proxy([...af.group], {
@@ -1166,9 +1110,6 @@ describe("misuse and inspection", () => {
     assert.equal(n.expressions.executed, 290 + 72);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 5: work and limits
 
 describe("work and limits", () => {
   const at20 = (role: "uses" | "quotes", rule: Partial<RuleLimits>) => {

@@ -1,11 +1,3 @@
-// Slice 4.16 (docs/alg2/4-16-replay-reader.md), evidence 4: host arguments, ownership, sealed
-// handles and meters, direct imports, then each private ceiling fitted and crossed by one, the
-// competing faults at a crossing, one fraction budget across the context and the keys, the Number
-// guard and linear counts. Items come from the hand encoder of ./replay-fixture.ts. Each node and
-// fraction figure is worked out beside its assertion before the witness runs: a pair costs its type
-// nodes plus its payload nodes, each container and scalar one node; a Number of widths w1 × w2
-// costs w1 · w2 fraction units.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
@@ -52,8 +44,6 @@ const names = (n: number) => range(n).map((i) => `e${i.toString().padStart(5, "0
 const bodyKey = (i: number) => pair(rec(["ref", "06"]), ar(bs(key32(i))));
 const spec = (o: Partial<EvaluationSpec>): EvaluationSpec => ({ ...TWO_SPEC, ...o });
 const issuers = (n: number, from = 1) => range(n).map((i) => [key32(i + from), J, O_REF] as Authority);
-
-// ---------------------------------------------------------------------------------------------
 
 describe("host arguments, ownership and handles", () => {
   test("offset, shadowed, subclassed, overlapping and shared views: the item owns one snapshot", () => {
@@ -123,7 +113,6 @@ describe("host arguments, ownership and handles", () => {
     // 16,777,216 zero octets fit the ceiling and are refused by framing.
     assert.equal(run(new Uint8Array(16_777_216), REPLAY_LIMITS, m), "invalid-encoding");
     assert.equal(m.inputOctets, 16_777_216);
-    // A shadowed length cannot hide the true extent.
     const big = new Uint8Array(16_777_217);
     Object.defineProperty(big, "length", { value: 98 });
     assert.throws(() => decodeReplayItem("replay", big), ExecutionLimit);
@@ -231,8 +220,6 @@ describe("host arguments, ownership and handles", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-
 describe("every ceiling fitted and crossed by one", () => {
   const words: Record<keyof ReplayLimits, string> = {
     octets: "octets", revisions: "allowance of revisions", requests: "allowance of requests", authorities: "allowance of authorities",
@@ -323,8 +310,6 @@ describe("every ceiling fitted and crossed by one", () => {
   });
 
   test("authority appearances accumulate across three requests", () => {
-    // Lists of 1, 1 and 2 under an allowance of 3: the third list crosses (1 + 1 + 2 = 4), although
-    // no single list and no two adjacent lists exceed it. Lists of 1, 1 and 1 fit exactly.
     const three = (last: readonly Authority[]) => evaluationHex(spec({
       revisions: [["L", "01"], ["M", "01"], ["N", "01"]],
       requests: [{ ...TWO_REQUEST, authorities: [G] }, { ...TWO_REQUEST, name: "M", authorities: [G] }, { ...TWO_REQUEST, name: "N", authorities: last }],
@@ -345,7 +330,6 @@ describe("every ceiling fitted and crossed by one", () => {
     const items = evaluationItems(spec({ requests: [{ ...TWO_REQUEST, authorities: two }] }));
     assert.equal(run(ar(items[0]!, "02", tx("preview.2"), ...items.slice(3)), one), "unsupported");
     assert.equal(run(ar(...items).slice(0, -2), one), "invalid-encoding");
-    // The appearance allowance spans requests: a bad later key refuses before its list is read.
     const later = (q: Partial<Request>) => evaluationHex(spec({
       revisions: [["L", "01"], ["M", "01"]],
       requests: [{ ...TWO_REQUEST, authorities: [[J, J, O_REF], G] }, { ...TWO_REQUEST, name: "M", ...q }],
@@ -355,8 +339,6 @@ describe("every ceiling fitted and crossed by one", () => {
     assert.equal(run(later({ authorities: [G] }), lim({ authorityAppearances: 3 })), "decodes");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
 
 /** 2^(8(w−1)): the smallest integer of w octets. With d = n + 1 the fraction is reduced. */
 const wide = (w: number) => 1n << BigInt(8 * (w - 1));
@@ -402,12 +384,10 @@ describe("per pair: nodes and type levels; one fraction budget across the contex
     }));
     const m = new ReplayWork();
     assert.equal(run(two(), REPLAY_LIMITS, m), "decodes");
-    // One more unit in the context (1/2, widths 1 × 1): the last key crosses.
     const over = new ReplayWork();
     assert.equal(run(two([1, 1]), REPLAY_LIMITS, over), "limit");
     assert.equal(m.fractions, FRACTION_BUDGET);
     assert.deepEqual([over.contexts, over.keys, over.fractions], [1, 1, FRACTION_BUDGET + 1 - 512 * 512]);
-    // A fresh budget for each item on one meter: the same item decodes again.
     assert.equal(run(two(), REPLAY_LIMITS, m), "decodes");
     assert.equal(m.fractions, 2 * FRACTION_BUDGET);
   });
@@ -455,8 +435,6 @@ describe("per pair: nodes and type levels; one fraction budget across the contex
     assert.equal(run(evaluationHex(spec({ context: setCtx(1n << 8192n, (1n << 8192n) + 1n) }))), "limit");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
 
 describe("repeated calls after stops, and linear counts", () => {
   test("a meter reused across a stop, a refusal and a success: fresh allowances, accumulated counts", () => {

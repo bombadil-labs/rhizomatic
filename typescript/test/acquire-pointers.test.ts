@@ -1,17 +1,3 @@
-// Slice 3.36 (docs/alg2/3-36-acquire-pointers.md): which decisions depend on this source read? One
-// authorized correctEndpoints whose rule has pointer sites asks one strict pointers(n) read in S per
-// distinct source n during exploration (spec/alg2/08-discovery.md §§3–7, 04 §§1–4, 06, 10 §2, 11 §4,
-// 14 §2; discovery §18 with §§8, 16 and 17).
-//
-// Every request, body, header, proof, typed response, union, receipt and observation below is
-// assembled by the hand encoder and signer of ./hand.ts. Each published §18 length and digest, and
-// the §16 and §17 values reused, is reproduced from hand bytes before any witness call. Visit orders,
-// incoming, endpoint and source demand numbers, reads, uses, misses, contributors, decisions rows,
-// test results, witness lists and every count of the evidence table are derived by hand in the
-// comments beside each check, from the §§8, 16, 17 and 18 tables and chapter 08 §§3–6. Each route
-// is keyed: it accepts exactly the listed inputs, throws on anything else, records its route and
-// argument, and stops a faulty traversal by a finite guard.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { acquire, type Column } from "../src/acquire.ts";
@@ -50,12 +36,6 @@ import {
   qProof, qPtr, R0, run18, withhold, withholdPtr, type Holdings,
 } from "./shared-pointers-fixture.ts";
 
-// ---------------------------------------------------------------------------------------------
-// §8's two roles and two paths: five bodies by K with absent times.
-
-// ---------------------------------------------------------------------------------------------
-// Rules (11 §4 syntax as checked by 3.30, 3.32 and 3.35)
-
 const field = (e: unknown, s: string) => ["field", e, s];
 const sel = (name: string) => field(rowS, name);
 const pairSel = (name: string) => field(field(rowS, "pair"), name);
@@ -88,9 +68,6 @@ const RULE_W0 = bindTo(PLAN18, [["expected", W0]]);
 const RULE16_W = bindTo(PLAN16, [["expected", W]]);
 /** Only suppress if P(X), fallback ignore: no matching, no endpoint field. */
 const ONLY_PX = bindTo(rulePlan([[[pointerOf(X), "suppress"]], "ignore"]));
-
-// ---------------------------------------------------------------------------------------------
-// Hand derivations of §18
 
 /** The eight source demands: read i at 2i (L) and 2i + 1 (R), reads a, b, c, d in first encounter order under W. */
 const SOURCE8 = ["a", "b", "c", "d"].flatMap((letter) => [L0, R0].map((h) => ({ q: qPtr(h, REF[letter]!), ...pointersAt(h, letter), letter })));
@@ -167,9 +144,6 @@ describe("§18 bytes by hand, before any witness call", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Inspection by direct access
-
 /** Every source read: letter, demand range, union rows as authored positions, contributors and uses. */
 function sourcesOf(run: Correction) {
   const s = correctionSources(run)!;
@@ -245,9 +219,6 @@ function checkSourceLinks(run: Correction): number {
   assert.equal(rows, links);
   return links;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 1: §18 one source read behind two judgments
 
 const READS_W = [
   { read: "a", first: 0, count: 2, positions: [0, 1, 3, 2], contributors: [0, 1, 2, 3].map((i) => [[0, i], [1, i]]), uses: [4] },
@@ -443,9 +414,6 @@ describe("§18 keep the read, change the target", () => {
     assert.deepEqual([af.PO, af.MC, af.PX], [[2], [0], [0, 1, 3]]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 2: what survives a failed source request?
 
 /** R's incoming quotes request about a letter supplies both notes as unused candidates beside its committed empty answer. */
 const notesAtRQ = (letter: string) => (s: Record<string, Store>) =>
@@ -651,9 +619,6 @@ function judgedOfAny(run: Correction) {
   });
 }
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 3: rule shapes, widths, names, clocks, operands, misuse and repeated calls
-
 describe("rule shapes: a hidden site, a selection only inside pointer, no endpoint field, no source read", () => {
   test("a pointer site only behind a true disjunction still needs one source read per pair", () => {
     const rule = bindTo(rulePlan([[[or(lit(TRUE), pointerOf(U)), "suppress"]], "ignore"]));
@@ -816,7 +781,6 @@ describe("misuse, inspection copies, host errors, changed replies and repeated c
       [() => correctionSourceRow(run, 2, 0), "a miss has no row"], [() => correctionSourceUses(run, 4), "read"], [() => correctionSource(run, 5), "decisions row"],
       [() => correctionSourceRead(run, "0" as unknown as number), "text"],
     ] as const) assert.throws(fn, RangeError, what);
-    // A 3.31 run has no source state.
     const free = bindTo(rulePlan([[[eq(sel("source"), sel("target")), "ignore"]], "suppress"]));
     const old = ok(correctByRule(dOf(f), ROLES2(), free, null, lab().columns.slice(0, 2)));
     assert.equal(correctionSources(old), null);
@@ -862,7 +826,6 @@ describe("misuse, inspection copies, host errors, changed replies and repeated c
     const cw = meter.correct;
     assert.deepEqual([cw.sourceReads, cw.sourceUses, cw.sourceReuses, cw.judgments, meter.demands, cw.endpointCalls], [8, 9, 1, 9, 92, 2]);
     assert.deepEqual([cw.preparations.preparations, cw.sourceUnions.contributors], [8, 24]);
-    // Two runs that each fit a lowered step allowance of 406 on one meter.
     const lim: EndpointLimits = { joint: LIMITS, rule: { ...RULE_LIMITS, steps: 406 }, pairNodes: 65_536 };
     const m2 = new DemandsWork();
     for (let i = 0; i < 2; i += 1) {
@@ -872,9 +835,6 @@ describe("misuse, inspection copies, host errors, changed replies and repeated c
     assert.equal(m2.correct.rules.expressions.executed, 812);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 4: the evidence-table totals fit and one less stops
 
 describe("limits", () => {
   const go = (lim: { joint?: Partial<typeof LIMITS>; rule?: unknown }, rule = RULE_W) => {
@@ -940,9 +900,6 @@ describe("limits", () => {
     assert.throws(() => correctEndpoints(dOf(tt), rolesOf("uses"), anyPointer, null, columns, [0], [0], [0]), ExecutionLimit);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 5: one small named case per probed fault (each also guards the behavior in the suite)
 
 const counts = (vary: Vary, rule: BoundRule = RULE_W, D = dOf(f)) => {
   const x = lab({ vary });

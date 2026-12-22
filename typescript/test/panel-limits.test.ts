@@ -1,45 +1,3 @@
-// Slice 3.53 (docs/alg2/3-53-panel-items.md), evidence 4: work and stops for Panel at mask 7 on the
-// run path and on the calculation of a Basis, the inspection cost of one complete visit, the large
-// summary case, fresh allowances on repeated preparations and membership without a scan.
-//
-// Hand figures for Panel variant 0 at mask 7.
-//   Operand rows: cross reads offers in both roles (3 + 3), pairs reads cross (9), panels reads no
-//   relation (0), board reads panels (3) and pairs (3): 6 + 9 + 0 + 6 = 21.
-//   Shared result nodes: the join's type is Set, {left, right} and two offer rows of eight
-//   (record, key record, two Entities, mapping, source, value, writer): 18; the Set's payload
-//   node 1; nine pairs of 1 + 2 × 8: 153. 172 in all. board's type is Set, record, count, Set(Key)
-//   (2), List(Set(Text)) (3) and Set(Set(Text)) (3): 11; its payload the Set node 1, {L}
-//   1 + 1 + 2 + 1 + 1 = 6, {K} 1 + 1 + 2 + 3 + 3 = 10, {K,L} 1 + 1 + 3 + 7 + 4 = 16 (both D in line):
-//   33. 44 in all. 216 shared. panels does not draw on it: its result has type 4 (Set, record,
-//   Set, Key) and payload 1 + 3 + 4 + 3 = 11: 15.
-//   Executed occurrences: the left key Set(T, [row.key, row.key]) is 1 + 2 × 2 = 5 on three rows,
-//   the right key 1 + 2 = 3 on three rows: 24. The predicate member(true, Set(Bool, [lt(f(f(row)),
-//   f(f(row)))])) is 1 + 1 + 1 + 1 + 3 + 3 = 10 on nine rows: 90. panels 4 + 4 + 4 + 3 = 15. The
-//   grouping key Set(Key, [U, V]) is 7 on three pairs: 21. unique's value, line's value and line's
-//   order term are 7 each on the three requested pairs: 63. 213 in all. Variant 1 keeps [K,K] and
-//   [L]: panels 7, and only pair 1 is requested: 21 for the reducers, so 24 + 90 + 7 + 21 + 21 =
-//   163. Variant 2 keeps [L,K]: 4, and pairs 0 and 2: 42, so 181. Variant 3: 24 + 90 + 21 = 135.
-//   Inspection repeats each root once per preparation on the same figures: 213 in one complete
-//   visit of variant 0, with no run or calculation charge.
-//
-// The large case. A holds one row, key true; E = row.key (2 occurrences). collect takes
-// List(List(Bool), [p, p]) with p a List(Bool) of 32,768. The type is 3 nodes; each copy of p
-// 32,769; with the List node the whole is 3 + 1 + 2 × 32,769 = 65,542 > 65,536. An empty domain
-// requests nothing: the run evaluates E alone, 2 occurrences. Requesting true runs E (2), then the
-// List (1), p (1) and p again (1): the second item's payload crosses, after five occurrences.
-//
-// Fresh allowances. A where predicate member(p, Set(List(Bool), [p, p])) on a 32,768-element p:
-// the Set's one merge compares p with p, 1 + 32,768 components; member compares p with the single
-// element, 32,769 more: 65,538 per row. Fifteen rows spend 983,070 of the run's 1,048,576.
-// Twenty preparations on one meter spend 20 × 65,538 = 1,310,760, more than one allowance.
-//
-// Bounds on paper (brief, "Work and storage"). A preparation costs the declarations once (one
-// parameter slot each), the selected tree once (one site record per constructor, a path step per
-// node) and its own evaluation, which the fresh allowances bound at 1,048,576 occurrences, as many
-// components and as many arithmetic units, with each constructed value at 65,536 nodes. The
-// membership marks cost |A| octets and at most |A| visits once per run; for |A| = 1,048,576 that is
-// one MiB and one pass. A query after preparation reads one mark and returns its data.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/restricted.ts";
@@ -108,10 +66,6 @@ describe("Panel at mask 7: exact fits and one below on both paths", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// The inspection cost of one complete visit
-
-/** Every root of every position once, on one meter: the brief's table, in its order. */
 function visit(s: Sites, m: ExpressionWork): number[] {
   const per: number[] = [];
   const step = (f: () => unknown) => {
@@ -147,7 +101,6 @@ describe("the inspection cost: the brief's table on a reused meter, independent 
       const m = new ExpressionWork();
       assert.deepEqual(visit(s, m), TABLE, label);
       assert.equal(m.executed, 213, label);
-      // A second visit on the same meter doubles it exactly: each preparation is fresh and independent.
       visit(s, m);
       assert.equal(m.executed, 426, label);
     }
@@ -173,9 +126,6 @@ describe("the inspection cost: the brief's table on a reused meter, independent 
     assert.equal(m.executed, 14);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// The large case
 
 const rel = (...fields: [string, Ty][]): Ty => ({ kind: "set", of: { kind: "record", fields } });
 const N = (n: number) => ({ kind: "number", numerator: BigInt(n), denominator: 1n });
@@ -216,9 +166,6 @@ describe("the large case: a List of two copies of a 32,768-element List(Bool)", 
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Fresh allowances on repeated preparations
-
 describe("fresh allowances on repeated preparations after a full operation", () => {
   test("15 rows spend 983,070 components in the run; 20 preparations on one meter spend 1,310,760 and each succeeds", () => {
     const decls: ParameterDeclaration[] = [["A", "relation", rel(["i", num])], ["p", "value", list(bool)]];
@@ -236,13 +183,9 @@ describe("fresh allowances on repeated preparations after a full operation", () 
     }
     assert.equal(i.values.components, 20 * 65_538);
     assert.ok(i.values.components > 1_048_576);
-    // Sixteen rows cross the run's own allowance.
     stops(() => runOperation(c.operation, [["A", make(decls[0]![2], Array.from({ length: 16 }, (_, k) => [["i", N(k)]]))], ["p", bools(32_768)]]));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Membership: one mark per position of A, built once; a large group and many small groups
 
 describe("summary membership during construction and inspection", () => {
   const n = 4096;

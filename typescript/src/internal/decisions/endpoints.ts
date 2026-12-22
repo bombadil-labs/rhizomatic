@@ -1,4 +1,4 @@
-// The traversal of a correction with endpoint and source reads: spec/alg2/08-discovery.md §§3–5.
+// Correction traversal with endpoint and source reads: spec/alg2/08-discovery.md §§3–5.
 
 import {
   bindKeys, buildQuestion, type KeyBinding, MAX_REQUEST_OCTETS, questionOctets,
@@ -28,17 +28,9 @@ import type { Acquirer, BatchPart } from "../decisions.ts";
 
 type Traverse = Acquirer["x"];
 
-// Correction with endpoint reads (3.34): one rule, explicit S, H and P, the queue of 3.31 and one
-// further batch of new endpoint reads per visit.
-
 /** The endpoint fields in name order: 0 sourceHeader, 1 sourceSigners, 2 targetHeader, 3 targetSigners. */
 const FIELD_INDEX: readonly ("body" | "proof")[] = Object.freeze(["body", "proof", "body", "proof"]);
 
-/**
- * One distinct endpoint read: its index and Ref, its component demands first..first + width in
- * endpoint demand order, and once its batch has finished either its union and projection or a
- * failure. Two reads never share a demand, even at equal q in two columns.
- */
 export interface EndpointRead {
   readonly index: "body" | "proof";
   readonly ref: Uint8Array;
@@ -50,12 +42,6 @@ export interface EndpointRead {
   projection: EndpointProjection | null;
 }
 
-/**
- * One distinct pointers(n) read of 3.36 in S: its Ref, its component demands first..first + width in
- * source demand order, and once its batch has finished either its one-key union and its prepared
- * input, or a failure. Indexed by the exact Ref n alone: the slot, columns, prefixes and clock are
- * fixed for the call.
- */
 export interface SourceRead {
   readonly ref: Uint8Array;
   readonly first: number;
@@ -66,7 +52,6 @@ export interface SourceRead {
   prepared: SourcePointers | null;
 }
 
-/** The source state of a passed correction with endpoints (3.36): empty unless a pointer or correlate site requires it. */
 export interface SourceRun {
   /** Every source demand in source demand order. */
   readonly positions: readonly Position[];
@@ -97,11 +82,9 @@ interface WitnessedPair {
   readonly source: number;
 }
 
-/** Private limits of the endpoint run, for tests that lower them. */
 export interface EndpointLimits {
   readonly joint: Limits;
   readonly rule: unknown;
-  /** Expanded nodes of one resolved pair, MAX_NODES at most. */
   readonly pairNodes: number;
 }
 
@@ -115,35 +98,9 @@ export interface EndpointPlan {
   readonly P: readonly number[];
   /** Every column name in table order. */
   readonly names: readonly string[];
-  /** The traversal meter of this correction. */
   readonly dw: DiscoverWork;
 }
 
-/**
- * The traversal of correct(D, S, roles, H, P, rule) (3.34 §§1–6 with 3.36), shared by the
- * standalone call and by a correction step of a run. At each reached t, in visit order:
- *
- * 1. the incoming batch in S (role order, then S order), three passes; a known identity
- *    conflict refuses here;
- * 2. the rows of every individually valid response grouped by source in first encounter order,
- *    even when a failed sibling blocks matching;
- * 3. for each witnessed pair, each selected field in name order finds or reserves the read of its
- *    exact (index, Ref), reserving the slot width once per new read; then, under a rule with a
- *    pointer or correlate site, the pair finds or reserves the one pointers(n) read in S of its exact source n,
- *    one use per pair whatever its sites, roles or prospects;
- * 4. one batch of the new endpoint reads' demands, in first use then slot order, followed by the
- *    new source reads' demands, in first pair encounter then S order, all built and charged before
- *    its first callback, three passes; a known identity conflict refuses here;
- * 5. each new endpoint read with every component response individually valid gets its one-key
- *    union and projection once, each such source read its one-key union and prepared input once;
- *    any failed component fails the read for good;
- * 6. each pair in encounter order is judged on its exact resolved pair, sorted group and prepared
- *    source input unless a read it uses failed or, under a rule with matching, an incoming request
- *    at t failed.
- *
- * Then any failed demand or inventory disagreement refuses incomplete. The implied-row check and
- * standing are the caller's.
- */
 export function traverseEndpoints(
   plan: EndpointPlan,
   session: ReturnType<typeof startSourceRule>,
@@ -255,8 +212,6 @@ export function traverseEndpoints(
       witnessed.push({ open, reads: used, source });
     }
 
-    // 4. One batch of the new reads: endpoint reads in first use then slot order, then source reads
-    // in first pair encounter then S order, built and charged before its first callback.
     if (fresh.length > 0 || freshSources.length > 0) {
       const parts: BatchPart[] = [];
       for (const k of fresh) {
@@ -369,7 +324,6 @@ export function traverseEndpoints(
   };
 }
 
-/** Size, charge and build q for every key, then every slot column in slot order, with global column positions. */
 export function slotBatch(x: Traverse, binding: KeyBinding, keys: number, slot: readonly number[], dw: DiscoverWork, out: Batch): void {
   for (let j = 0; j < keys; j += 1) {
     for (const k of slot) {

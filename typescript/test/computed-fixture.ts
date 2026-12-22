@@ -1,9 +1,3 @@
-// Hand fixtures for slice 3.40 (docs/alg2/3-40-computed-reads.md): the §8 program of program bytes,
-// its typed arguments, results, questions and responses (05 §§1–3, 06 §1), and keyed routes for
-// the maps slot bound to M. Everything here is assembled by the hand encoder and signer of
-// ./hand.ts and ./policy-fixture.ts or read from committed vector files; no witness code builds
-// an expected value.
-
 import assert from "node:assert/strict";
 import {
   ar, author, bs, clean, COVERAGE, file, hd, hex, INCOMING_T, incomingKey, J, K, MA, MA_SPEC, MB, MB_SPEC, OBSERVATION, observation,
@@ -13,9 +7,6 @@ import {
   bodyResp, column, decl, H_T, hr, I_, I_T, offer, opd, pinOf, pr, program, proofResp, qValue, standalone, store, X,
   type Call, type Coords, type Store,
 } from "./policy-fixture.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Program bytes §8: the common middle of One and Two
 
 const V = X.field(X.row, "value");
 export const REF = X.field(V, "ref");
@@ -94,15 +85,11 @@ export function middle(name: string): string[] {
   return ins.items.slice(12, 23).map(([a, b]) => hex(bytes.subarray(a, b)));
 }
 
-// ---------------------------------------------------------------------------------------------
-// Values (05 §§1–3)
-
 export const ref = (r: string) => standalone("06", bs(r));
 /** The key payload of role at the Ref target. */
 export const key = (role: string, target: string) => incomingKey({ context: null, role, target: tg.ref(target) });
 export const KEYS = standalone(KEYS_T, ar(key("budget", e), key("measurement", o1)));
 const HIT_T = ar("0d", ar("0e", ar(ar(tx("key"), KEY_T), ar(tx("value"), POINTER_T))));
-/** The incoming row of mapping m at position p: role measurement at O1 for 0, budget at E for 1. */
 export const hit = (m: string, p: 0 | 1) =>
   row(key(p === 0 ? "measurement" : "budget", p === 0 ? o1 : e), pointer(null, p, m, p === 0 ? "measurement" : "budget", tg.ref(p === 0 ? o1 : e)));
 /** Rows of one key in Ref order: b precedes a. */
@@ -120,16 +107,12 @@ export const proofs = (refs: readonly string[]) => proofResp(refs.map((r) => pr(
 export const HEADERS = headers([ma, mb]);
 export const PROOFS = proofs([ma, mb]);
 
-// ---------------------------------------------------------------------------------------------
-// Questions (receipts §4) and evidence at Withdraw (coverage §6)
-
 export const M_AT = (revision: string): Coords => ({ source: "4d", revision, boundary: "01" });
 export const incomingQ = (revision: string, p: 0 | 1) =>
   clean(qHex("4d", revision, "01", null, "incoming", KEY_T, key(p === 0 ? "measurement" : "budget", p === 0 ? o1 : e)));
 export const bodyQ = (revision: string, r: string) => clean(qHex("4d", revision, "01", null, "body", REF_KEY_T, refKey(r)));
 export const proofQ = (revision: string, r: string) => clean(qHex("4d", revision, "01", null, "proof", REF_KEY_T, refKey(r)));
 
-/** Request numbers 0–5 at a revision: budget at E, measurement at O1, body b, body a, proof b, proof a. */
 export const questions = (revision: string) =>
   [incomingQ(revision, 1), incomingQ(revision, 0), bodyQ(revision, mb), bodyQ(revision, ma), proofQ(revision, mb), proofQ(revision, ma)];
 export const Q = questions("02");

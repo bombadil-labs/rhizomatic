@@ -1,24 +1,4 @@
-// Probe report relations: the result of one probe (spec/alg2/04-coverage.md §4) over already
-// compared demands, under the local policy of docs/alg2/3-22-probe.md.
-//
-// assembleReports takes the fixed index, the original key relation K as a checked Value, the
-// distinct component names of one already flattened slot in declaration order and one genuine
-// passed 3.20 comparison for exactly this operation. Demand position i × c + j must be a probe at
-// that index for exactly key i (in chapter 01 order) and component j. The result is a checked Set
-// of records {component, disposition, key, qualification}, one per demand, in whole-row order.
-//
-// The caller's responsibilities. It has established authorization, binding, the observation pins,
-// the common clock across columns and any batch permission, and it assigns each demand to its
-// name: the positional association of names to demands is the caller's, as in 3.20. Nothing here
-// infers a name, a trust choice or a pin from q. Each column must keep one scope (the canonical
-// prefix of q through the effective time), but two columns at equal coordinates are
-// indistinguishable here: a swap of reports between them, even for one key, can go undetected.
-// This helper does no program checking, acquisition, decoding, hashing, verification or lookup.
-//
-// Misuse throws TypeError: forged handles or meter first, then the index and key schema, then the
-// names, then the product limit, the count and the positions, in that order. More than 1,024
-// names, or more than 1,024 demands in k × c, throws ExecutionLimit with no run. A bad result
-// position throws RangeError. Host exceptions propagate unchanged.
+// Probe report relations over compared demands: spec/alg2/04-coverage.md §4.
 
 import { DemandsWork, type Demands } from "./demands.ts";
 import { coverageReport } from "./internal/decisions.ts";
@@ -48,7 +28,6 @@ export interface ReportsFields {
   readonly keys: Value;
   /** The component names in slot order. */
   readonly names: string[];
-  /** The passed 3.20 comparison: follow a demand position with demandAt. */
   readonly demands: Demands;
   /** The checked report Set, usable by relational operations as it is. */
   readonly value: Value;
@@ -97,14 +76,6 @@ export function isProbeReports(x: unknown): x is ProbeReports {
 
 const CODES = { complete: 0, unavailable: 4 } as const;
 
-/**
- * Assembles the reports of one probe (see the module comment). Each caller name is read once, in
- * sequence, after its length; the names are checked as Text, sorted once and proven distinct.
- * Then k × c is bounded and must equal the number of demands. Then each position in order: a
- * probe at the index, its key equal to key i in type and value, and in each column the scope of
- * the first key. Then the result: for each name in Text order, complete keys then unavailable
- * keys in key order.
- */
 export function assembleReports(
   index: IndexName,
   keys: Value,
@@ -112,8 +83,6 @@ export function assembleReports(
   demands: Demands,
   meter: DemandsWork = new DemandsWork(),
 ): ProbeReports {
-  // The checks shared with the strict read: handles and meter, the index and exact key schema,
-  // the names, the product and count, then each position (./internal/slot.ts).
   const { names: slot, keys: k, components: c, entries, value: vw } =
     checkSlot("probe", index, keys, names, demands, meter);
   const pw = DemandsWork.probeMeter(meter);
@@ -148,12 +117,6 @@ export function inspectReports(reports: ProbeReports): ReportsFields {
   };
 }
 
-/**
- * The positions behind the report at a zero-based result position, by direct access: the input
- * key position, the component position in slot order and the demand position i × c + j. Follow
- * the demand with demandAt on the retained comparison. A position that is not an integer within
- * the result throws RangeError.
- */
 export function reportAt(reports: ProbeReports, position: number): ReportLinks {
   const s = open(reports);
   if (typeof position !== "number" || !Number.isInteger(position) || position < 0 || position >= s.links.length) {

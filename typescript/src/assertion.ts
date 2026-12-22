@@ -1,8 +1,4 @@
-// One unsigned assertion: spec/alg2/01-values.md §§1–2 and spec/alg2/02-assertion-bytes.md.
-//
-// encodeAssertion checks a typed body and yields its canonical bytes and Ref. decodeAssertion
-// checks bytes in the order of 02 §4 and yields the typed body and Ref. A semantic refusal is a
-// returned reason. A host limit or a misuse of the API throws and has no semantic result.
+// Unsigned assertion encoding and decoding: spec/alg2/01-values.md §§1–2 and spec/alg2/02-assertion-bytes.md.
 
 import { createHash } from "node:crypto";
 import {
@@ -22,11 +18,6 @@ export { ExecutionLimit, FRACTION_BUDGET } from "./restricted.ts";
 export const GENERATION = 2;
 export const PROFILE = "preview.1";
 
-/**
- * The local ceiling on the pointers of one body: docs/alg2/2-4-at-reply.md, "Work and expansion".
- * A private limit of this witness, not a wire limit. It leaves every inline body and the largest
- * single-Text blob in range. Above it encoding and decoding throw ExecutionLimit with no result.
- */
 export const MAX_POINTERS = 65_536;
 
 /** Target variants (01 §1), in ascending variant order. */
@@ -105,16 +96,9 @@ const TARGET_FIELDS: Readonly<Record<Target["kind"], readonly string[]>> = {
   occurrence: ["address", "kind", "position"],
 };
 
-// ---------------------------------------------------------------------------------------------
-// Encoding
-
 /** Thrown inside the encoder for an invalid body; caught at the API boundary. */
 class Invalid {}
 
-/**
- * Checks a body (01 §2, 02 §2) and yields its canonical bytes and Ref. Never repairs input.
- * Fraction checks charge the meter and throw ExecutionLimit past its budget.
- */
 export function encodeAssertion(body: AssertionBody, work: Work = new Work()): EncodeResult {
   const value: unknown = body;
   if (!isObject(value) || value.generation !== GENERATION || value.profile !== PROFILE) {
@@ -261,22 +245,12 @@ function contextual(kind: Target["kind"]): boolean {
   return kind === "entity" || kind === "ref" || kind === "occurrence";
 }
 
-/**
- * A positive denominator and gcd(|n|, d) = 1. Zero is therefore (0, 1).
- *
- * After the sign check and before the first remainder, charges width(n) × width(d) to the meter
- * (docs/alg2/2-1-fractions.md). A charge beyond the remaining budget throws ExecutionLimit and
- * spends nothing. An accepted charge stays spent whatever the reduction finds.
- */
+/** Positive denominator and gcd(|n|, d) = 1; zero is (0, 1). */
 function reduced(n: bigint, d: bigint, work: Work): boolean {
   if (d <= 0n) return false;
   return reducedWithWidths(n, d, width(n), width(d), work);
 }
 
-/**
- * The same check for a caller that already measured both widths: the typed values of
- * docs/alg2/3-1-typed-keys.md keep them for comparison. The denominator must be positive.
- */
 export function reducedWithWidths(n: bigint, d: bigint, widthN: number, widthD: number, work: Work): boolean {
   if (d <= 0n) return false;
   Work.chargeFraction(work, widthN, widthD);
@@ -293,16 +267,6 @@ export function width(z: bigint): number {
   return Math.ceil(digits / 2);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Decoding
-
-/**
- * Checks bytes in the order of 02 §4 and yields the typed body and its Ref.
- *
- * The first failure decides: framing and domain, binding, layout and values, then the pin.
- * The decoded body shares no memory with the input. A pin must be exactly 32 octets.
- * Fraction checks charge the meter and throw ExecutionLimit past its budget.
- */
 export function decodeAssertion(bytes: Uint8Array, expectedRef?: Uint8Array, work: Work = new Work()): DecodeResult {
   if (!(bytes instanceof Uint8Array)) throw new TypeError("the input must be a Uint8Array");
   if (expectedRef !== undefined && (!(expectedRef instanceof Uint8Array) || expectedRef.length !== 32)) {
@@ -332,11 +296,6 @@ export type Head =
   | { readonly ok: true; readonly domain: string; readonly count: number; readonly reader: Reader }
   | { readonly ok: false };
 
-/**
- * The first step shared by every domain: one well-framed item that is a nonempty array with a
- * Text first. The reader is left just after the domain. Which domains are recognized is the
- * caller's decision.
- */
 export function readHead(bytes: Uint8Array, work: Work = new Work()): Head {
   if (!framed(bytes, work)) return { ok: false };
   // The input is one well-framed item, so the reader below never runs past it.
@@ -351,10 +310,6 @@ export function bound(r: Reader, count: number): boolean {
   return count >= 3 && r.smallUint() === GENERATION && r.textOrNull() === PROFILE;
 }
 
-/**
- * The third and fourth steps for a framed assertion whose head and binding the reader has
- * passed: the layout and values, then the Ref of the complete input. No expected Ref.
- */
 export function acceptBody(bytes: Uint8Array, r: Reader, count: number, work: Work = new Work()): DecodeResult {
   Work.decodeBody(work);
   const body = count === 8 ? readBody(r, work) : null;

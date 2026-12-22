@@ -1,11 +1,5 @@
-// Check One offline: the 4.22 rehearsal (docs/alg2/4-22-check-one.md). See ./README.md.
-//
+// CLI to verify One offline:
 //   node typescript/trials/handoff/one.ts [--without-archive-observation] [--run-again]
-//
-// Status 0: the check completed and the prior Replay verified. Status 1: the check completed and it
-// did not verify. Status 2: a usage error or a local interruption; no verification result.
-// With --run-again a separately granted fresh run also takes place; its outcome is printed on its
-// own line and never changes the status.
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

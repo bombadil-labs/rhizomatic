@@ -1,10 +1,3 @@
-// Slice 3.49 (docs/alg2/3-49-program-correlate.md), evidence 3: the static rules of a correlate form in
-// a program rule. Every row of vectors/alg2/replay.md §22 "Which uses of an earlier row are invalid?" is
-// built from Accord by the hand encoder of ./accord-fixture.ts, re-encoded with its own pin and checked
-// both standalone and as a resolved closure, with the stated site, and each stated valid control. Then
-// arity and operand shapes, the pair's endpoint selections in E, F and the predicate (hidden arms
-// included), homonyms on g and in F, the ban on nested forms and captured binders.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { checkProgram, programInstruction } from "../src/program.ts";
@@ -77,11 +70,6 @@ describe("shapes, operands and nesting", () => {
     const B_ROW_E = X.some(X.field(rowField("key"), "ref"));
     assert.equal(both(withTest(CORRELATE(opd("earlier", "rows"), EXTRACT_E, B_ROW_E, TRUE_LITERAL), { before: [decl.ins("earlier", ar(tx("read"), tx("u"), tx("body"), opd("D")))] })), "ok");
     assert.equal(both(withTest(ACCORD_FORM({ predicate: ACCORD_FORM() }))), at(0));
-    // Syntax rejects the nested form before opening its arguments. Superseded by slice 3.57
-    // (docs/alg2/3-57-occurrences.md, item 3): no expression tag stops in the syntax pass, and
-    // occurrence of two Texts is a type fault. Superseded by slice 3.58 (docs/alg2/3-58-bytes.md,
-    // item 4): the Bytes selection checks, so the same predicate alone is valid and only the nesting
-    // decides; a later bad selector in it is the fault.
     const occurred = X.bin("occurrence", X.literal("02", tx("a")), X.literal("02", tx("b")));
     const bytesLit = X.literal("03", ar(tx("text/plain"), bs("")));
     const selected = X.bin("eq", X.field(bytesLit, "media"), X.literal("02", tx("a")));

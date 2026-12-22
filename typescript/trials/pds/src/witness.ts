@@ -1,5 +1,4 @@
-// The only module of the trial that names the witness or the shared vectors by path. A disposable
-// copy for a mutation run rewrites WITNESS_ROOT and nothing else.
+// Sole trial module referencing witness and vector paths; mutation runs rewrite WITNESS_ROOT only.
 
 import { readFileSync } from "node:fs";
 

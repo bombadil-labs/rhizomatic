@@ -1,46 +1,3 @@
-// Hand fixtures for slice 4.32 (docs/alg2/4-32-selection-refusals.md): the programs, publications,
-// 48 cases and refusal items of vectors/alg2/result-bytes.md §16. Everything is assembled by the
-// hand encoder of ./hand.ts from the committed hex of P and its parent H. No witness code builds
-// an input or an expected value. A separate Python encoder, reading only that hex, gave the same
-// octets and digests before the witness saw any of them.
-//
-// The derivation, for the Rust export.
-//
-// 1. A refusal item is an array of six (12 §1).
-//      86                         one head                                 1 octet
-//      71 "rhizomatic.result"     17 letters after one head                18
-//      02                         the generation                           1
-//      69 "preview.1"             9 letters after one head                 10
-//      67 "refusal"               7 letters after one head                 8
-//      the reason                 6b "unsupported"                         12
-//                                 6f "invalid-program", "invalid-binding"  16
-//      the site                   one array head, 80 through 97            1, then its steps
-//    So at the root unsupported takes 38 + 12 + 1 = 51 octets and either invalid reason
-//    38 + 16 + 1 = 55.
-// 2. A step is 82, the section and the ordinal. Through ordinal 23 the ordinal is one octet, so
-//    imports (67) and outputs (67) take 1 + 8 + 1 = 10 and instructions (6c) 1 + 13 + 1 = 15. At
-//    24 the ordinal is 18 18, one octet more. With j = 24, Ij/I0 adds 11 + 10 = 21 octets: 76 for
-//    invalid-program and 72 for unsupported. An O0 step makes 86 and a T0 step 91.
-// 3. The order (09 §4, 11 §6). Framing of every reachable matching item, then profiles, then
-//    structure in declaration order, then the selected paths. Import p at 0 and each copy name H,
-//    whose own import 0 is P. The import other at j names H′, whose import 0 is X.
-//    - S fails framing before anything else, with or without P: no site and no item.
-//    - P3 fails the profile pass, which skips a missing P: unsupported at Ij/I0 both times.
-//    - Otherwise a missing P fails structure at I0/I0, before the import at j is visited.
-//    - With P present the first fault is at j. A missing Q or a child without an interface (a
-//      fourth output item) fails at the import that names it, Ij/I0. A child with the expected
-//      interface fails at its own declaration: the output operand at Ij/I0/O0, the unknown
-//      operation tag of W at Ij/I0/T0.
-//    - Only a valid closure lets KP at [j,0] be compared with Q: invalid-binding at [].
-// 4. One group (one j) with e = 0 through j = 23 and 1 at 24. With P present its six items take
-//    55, 75 + e, 75 + e, 85 + e, 90 + e and 71 + e octets, 451 + 5e in all. With P missing its
-//    seven take six times 75 and 71 + e, 521 + e in all. The three groups take
-//    3 × 972 + 6 = 2,922 octets in 3 × 13 = 39 items.
-// 5. Distinct items: invalid-program I0/I0 and invalid-binding [] once each, and four per j
-//    (Ij/I0, Ij/I0/O0, Ij/I0/T0 and unsupported Ij/I0): 2 + 12 = 14.
-// 6. Lookups go by first visit, depth first in import order: root, H, P, H′, X. The copies name H
-//    again and look up nothing.
-
 import { ar, clean, hex, int, K, sha, tx, unhex } from "./hand.ts";
 import { choice, dropLast, generation3, H, P, PIN, publish, Q, S, T, W, withImports, type Choice } from "./publication-fixture.ts";
 
@@ -53,9 +10,6 @@ function once(b: Uint8Array, from: string, to: string): Uint8Array {
   if (parts.length !== 2) throw new Error("the item appears once");
   return unhex(parts.join(clean(to)));
 }
-
-// ---------------------------------------------------------------------------------------------
-// Programs and publications
 
 /** P at generation 3: the octet after the domain. */
 export const P3 = once(P, tx("rhizomatic.program") + "02", tx("rhizomatic.program") + "03");
@@ -75,9 +29,6 @@ export const rootOf = (j: number, x: Uint8Array) => withImports([
 export const KP3 = publish(K, P3);
 export const KP3_G3 = generation3(KP3);
 export const KP3_CUT = dropLast(KP3);
-
-// ---------------------------------------------------------------------------------------------
-// Refusal items
 
 export type Step = readonly [section: string, ordinal: number];
 export interface Refusal { readonly reason: string; readonly site: readonly Step[] }
@@ -107,9 +58,6 @@ export const PINNED: readonly (readonly [what: string, refusal: Refusal, octets:
   ["unsupported I24/I0", no("unsupported", I(24), I(0)), 72, "82df08b48e589b92d734dc779d00f0bc0e108c11f3d9d31dd51afb00e85fe9a5"],
 ];
 export const COLUMN = { items: 39, distinct: 14, octets: 2_922, digest: "b6b498d649ff533c204b90d8d3e9fb33e0b3601ec9ac40c1c27d8e417af1b258" } as const;
-
-// ---------------------------------------------------------------------------------------------
-// The 48 cases in order
 
 /** A row's child X, whether X is supplied, its selection and its outcome with P and without. */
 interface Row {

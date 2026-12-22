@@ -1,8 +1,3 @@
-// Slice 3.46 (docs/alg2/3-46-handoff.md), evidence item 3: a correction inside a child called
-// twice. The child Fix runs one correct instruction under One's rule with a Bool value parameter
-// act guarding test 1. Every expected question, entry, decision and result is derived by hand from
-// the Withdraw stores of coverage §6 in the comments below; the witness is never consulted.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { encodeRequest } from "../src/request.ts";
@@ -24,9 +19,6 @@ import {
 import { fresh } from "./computed-fixture.ts";
 import { MB_SPEC, MA_SPEC, J, K } from "./hand.ts";
 import { enc } from "./helpers/values.ts";
-
-// ---------------------------------------------------------------------------------------------
-// The child Fix and its parent
 
 /** Test 1 only when act holds: act = true is One's rule, act = false leaves n → b to the dispute fallback. */
 const ACT_RULE = ruleOf([[TEST0, "ignore"], [RX.bin("and", RX.param("act"), TEST1), "suppress"]], "dispute");
@@ -105,15 +97,6 @@ const usedQuestions = (run: ProgramRun, lab: Lab): number[] => {
   return Array.from({ length: sharedUseCount(s) }, (_, u) => byQ.get(hex(encodeRequest(sharedEntryFields(s, sharedUse(s, u).entry).request)))!);
 };
 
-// ---------------------------------------------------------------------------------------------
-// By hand, at Withdraw (coverage §6 numbers):
-// step 0, before: body b, a in M: 8, 6.
-// step 1, first (act = true, D = {b, a}): b incoming 13, 16; n → b fields 10, 19, 11, 20, 8 (hit), 18;
-//   a incoming 12, 15; n incoming 14, 17. Test 1 holds: suppress. Survivors {a}.
-// step 2, second (act = false, D = {b}): b incoming 13, 16 (hits); n → b fields, all hits; the
-//   fallback disputes n → b, so n is still visited: 14, 17 (hits). Survivors {b}; b disputed by n.
-// step 3, after: body b in M: 8 (hit).
-// Entries: 8, 6, 13, 16, 10, 19, 11, 20, 18, 12, 15, 14, 17: thirteen. Uses: 2 + 12 + 10 + 1 = 25.
 const USES = [8, 6, 13, 16, 10, 19, 11, 20, 8, 18, 12, 15, 14, 17, 13, 16, 10, 19, 11, 20, 8, 18, 14, 17, 8];
 const NEW = [[8, 6], [13, 16], [10, 19, 11, 20, 18], [12, 15], [14, 17]];
 const RESULTS = {
@@ -258,9 +241,6 @@ describe("a correction inside a child called twice", () => {
     assert.deepEqual(log, NEW.flatMap((qs) => callsOf(lab, qs)));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Comparisons across a read and a correction
 
 describe("one comparison across a read and a correction", () => {
   test("a collision across a read and the correction: a label filing n and b at one address refuses identity-conflict at the correction", () => {

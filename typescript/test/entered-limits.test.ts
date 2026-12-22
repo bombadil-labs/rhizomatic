@@ -1,12 +1,3 @@
-// Slice 4.8 (docs/alg2/4-8-calls.md), evidence 5: the per-item and aggregate call allowances fitted
-// and crossed, stops in a first child, a grandchild and a later sibling with the exact prefix of
-// work and callbacks, repeated Values, shared types, fraction work across two arguments and across
-// siblings, a filtered Set with newly adjacent Numbers, and growth with repetitions. Every size
-// is worked out by hand from 13 §3 and 05 §1: a call item is 28 envelope octets, 34 for the parent,
-// the instruction head, the argument array head and its pairs; [T, {(x)}] is 48 octets and [T, ∅]
-// 13, so Scan's item is 112 and Echo's 125 or 160. Expanded nodes: T is 3 (Set, record, Ref);
-// {(x)} adds 3 (Set, row, Ref) and ∅ adds 1.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/restricted.ts";
@@ -131,14 +122,7 @@ describe("Pair: 509 call octets at (2,1) and 544 at (2,2), fitted and crossed", 
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Repeated Values, shared types, fractions and the Number guard
-
 const NUM = "01";
-/**
- * 2^8176 / (2^8184 + 1): numerator and denominator of 1,023 and 1,024 octets, 1,047,552 fraction
- * units of the 1,048,576 a fresh item allows; 1/1 costs one more. One appearance fits, two cross.
- */
 const HEAVY = ar(int(1n << 8176n), int((1n << 8184n) + 1n));
 const LIGHT = ar("01", "01");
 const HEAVY_UNITS = 1023 * 1024;
@@ -173,11 +157,9 @@ describe("fractions, repeated Values and shared types", () => {
     const want = clean(callHex(sha(rootBindingBytes(traceRoot(one.diagnostic!))), 0, [pair(NUM, HEAVY), pair(NUM, LIGHT), PAIR_X]));
     assert.equal(hex(traceBytes(one.diagnostic!, 0)), want);
     assert.ok(decodeInvocation("call", traceBytes(one.diagnostic!, 0)).ok, "a fresh reader accepts it");
-    // The same Value at two positions is charged twice and crosses the item's budget, though the root fits.
     const two = new CallWork();
     assert.throws(() => callerRun([["h", "h"]], two), /fraction/);
     assert.deepEqual([two.root.roots, two.attempts, two.items, two.hashes, two.writtenOctets], [1, 1, 0, 0, 0]);
-    // The crossing charge is refused before it is spent: only the first appearance is in the meter.
     assert.equal(two.fractions, HEAVY_UNITS);
     const siblings = new CallWork();
     const s = callerRun([["h", "1"], ["h", "1"]], siblings);

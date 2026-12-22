@@ -1,9 +1,3 @@
-// Slice 3.46 (docs/alg2/3-46-handoff.md), program bytes §13: the original One and Two through
-// instruction 24 at Start, Withdraw and Restore. Every expected value, length, digest, question,
-// batch, entry, link and count below is derived by hand in ./handoff-fixture.ts or in the comments
-// here, and checked against the published vectors before any witness call; the witness is never
-// consulted for an expected value.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
@@ -29,9 +23,6 @@ import {
   allCallsOf, ar, batchesOf, bindOf, CONCATENATIONS, entriesOf, file, fromFile, hex, labOf, ma, mb, m, n, positionsOf, PUBLISHED_ENTRIES,
   questionsOf, sha, SNAPSHOTS, tableOf, tx, unhex, usesOf, deliveredOf, callsOf, type Call, type Component, type Lab, type Snapshot,
 } from "./handoff-fixture.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Helpers
 
 const ROOT: Record<Name, string> = { One: ONE, Two: TWO };
 const argsOf = (): [string, Value][] => [["report", value(REPORT)], ["budget", value(BUDGET)], ["g", value(G[1])]];
@@ -125,27 +116,6 @@ const NINE_PUBLISHED: Record<Snapshot, Record<"survivors" | "causes" | "decision
   },
 };
 
-// The brief's work table (docs/alg2/3-46-handoff.md, "Evidence for merge" 1), derived below.
-//
-// Ordinary expression steps: 3.44 measured 315 for At1 at Withdraw with instruction 24 a match of
-// d (2 rows) against allow (3 rows): 5 steps, and 25 matching 2 rows with over (1): 3. The original
-// runs 23 (a record with one literal: 2) and 24 (no ordinary step). With s survivors and c
-// counted acts kept, 25 costs s + 1, 27 costs 6s, 28 costs 4, 29 costs 6s + 2c', 30 costs 10k and
-// 31 costs 5k for k kept acts. Start and Restore (s = 2, k = 2): 315 + 2 − 5 = 312. Withdraw One
-// (s = 1, k = 1): 312 − 1 − 6 − 6 − 10 − 5 + 0 = 284 (25: 2, 27: 6, 29: 6 + 2, 30: 10, 31: 5).
-// Two at Withdraw rejects the count of 1: 29 costs 6, 30 and 31 nothing: 284 − 2 − 10 − 5 = 267.
-// Rule steps: one judgment costs 14 for test 0 (or, not, case, field, row, member, field, local,
-// field, row; case, field, row, literal) and 11 for test 1 (case, field, row; case, field, row;
-// eq, field, local, field, local): 25. Start judges no pair, Withdraw one, Restore two.
-// Operand rows: 3.44 charged 67; 24 now charges |D| + |roles| = 2 + 1 = 3 for 2 + 3, so 65 at
-// Start and Restore; Withdraw One charges one row less at 25, 27, 29, 30 and 31: 60; Two one more
-// less at each of 29, 30 and 31: 57.
-// Uses / entries: ten for the reads; b and a incoming give 4 more (14 / 14); n → b fields 6 (one
-// repeat of 8) and n incoming 2 give 22 / 21; m → n fields 4 and m incoming 2 give 28 / 27.
-// Cumulative checks: seven reads plus one correction; entries across them 34 + 14, 21, 27.
-// Lookups: two per entry. Verifications: two per entry plus each verified proof row (O1, a, b,
-// then n, then m): 31, 46, 59. Candidates: four evidence bodies per entry plus the bodies behind
-// the rows (12 from the reads; n twice at Withdraw; n twice and m three times at Restore).
 const WORK: Record<Snapshot, {
   ordinary: Record<Name, number>; rule: number; rows: Record<Name, number>; visits: number; judgments: number; uses: number; entries: number;
   checks: number; across: number; lookups: number; verifications: number; candidates: number; octets: number;
@@ -179,9 +149,6 @@ const TRACE = (() => {
   return h.slice(0, h.length - outputs.length) + "86" + outputs.slice(2) + extra.join("");
 })();
 const TRACE_GRAPH = lazyValue(() => graphOf(TRACE, [POLICY]));
-
-// ---------------------------------------------------------------------------------------------
-// By hand, before any witness call
 
 describe("program bytes §13, by hand", () => {
   test("One and Two: 4,311 octets, the handoff pins, one different octet at 3633 (1 then 2, the threshold at 28)", () => {
@@ -250,9 +217,6 @@ describe("program bytes §13, by hand", () => {
     assert.equal(n2, 21);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// The full runs
 
 const DECISIONS = (selection: readonly string[], name: Name = "One", order?: readonly Component[]): Decision[] => {
   const p = positionsOf(order);
@@ -328,7 +292,6 @@ describe("program bytes §13: One and Two at every snapshot", () => {
       const m = new ProgramWork();
       const plan = checkProgram(unhex(ROOT[name]), m);
       assert.ok(plan.ok);
-      // The standalone check of the root: 164 ordinary root occurrences (3.44's 166 less the match at 24) and the rule's 29.
       assert.deepEqual([m.rules.expressions.checked], [29]);
       const f = programInstruction(plan.plan, 24);
       assert.equal(f.operation, "correct");
@@ -345,9 +308,6 @@ describe("program bytes §13: One and Two at every snapshot", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Following both decisions at Restore (§13 "At Restore follow both decisions in both directions")
 
 describe("§13: follow each decision to the store rows and back, with every route armed after success", () => {
   test("Restore: n → b and m → n, their incoming rows, signers, misses, the shared header read and the entries behind each", () => {
@@ -472,9 +432,6 @@ describe("§13: follow each decision to the store rows and back, with every rout
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Permutations: labels, input orders, table positions, reversed changes and the fixed-slot path
-
 describe("the same judgments under every permutation", () => {
   const ORDERS: readonly (readonly Component[])[] = [["R", "E", "M", "A"], ["A", "M", "E", "R"], ["M", "R", "A", "E"]];
   const SELECTIONS: readonly (readonly string[])[] = [["verdicts"], ["support"], ["verdicts", "support"], ["support", "verdicts"]];
@@ -543,9 +500,6 @@ describe("the same judgments under every permutation", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Trace: select an explanation (§13)
-
 describe("§13 Trace: which instructions each selection runs", () => {
   test("signed alone runs 12–22 and leaves the call idle; any one correction output runs 12–24; every decision is still asked", () => {
     for (const labels of [["signed"], ["survivors"], ["causes"], ["decisions"]]) {
@@ -587,9 +541,6 @@ describe("§13 Trace: which instructions each selection runs", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Withholding (§13 and the brief's evidence item 2)
 
 /** The batches a Withdraw run reaches with question k withheld, and the site it refuses at, derived from 08 §5. */
 function withheldAt(k: number): { batches: number[][]; site: (readonly [string, number])[] } {
@@ -659,9 +610,6 @@ describe("withhold each of the 21 Withdraw responses alone", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// What a reader can explain from the runs alone (docs/alg2/3-46-handoff.md, opening questions)
 
 describe("explaining the three questions of the brief", () => {
   test("why One and Two disagree at Withdraw: the same correction and count, only the threshold at 28 differs", () => {

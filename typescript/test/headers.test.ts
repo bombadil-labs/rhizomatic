@@ -1,22 +1,3 @@
-// Slice 4.14 (docs/alg2/4-14-endpoints.md), evidence 1: vectors/alg2/basis.md §§25–27. Every
-// program, claim, length, digest, count and concatenation below is assembled by the hand encoders
-// of ./headers-fixture.ts and compared with the published figures before any calculation; every
-// expected field, read, lookup sequence, decision and standing comes from the hand model there or,
-// for member 52, from the item's own table and the order rules of the brief.
-//
-// The opening questions of the brief.
-// Why can the archive supply the only proof row for n even when it reports no body for n? Body and
-//   proof are separate strict questions, one per component of their own slot; the calculation reads
-//   each (index, Ref) on its own and never infers or requires a body behind a proof. Moving M's row
-//   at n to entry 5 leaves A's body miss at n in place, and the calculation still passes (§25).
-// Which change makes both incoming questions at n disappear? Changing only the signer at 17 from J to
-//   K: sourceSigners becomes {K}, n's Header is J's, so the first test (ignore) passes; n → b is no
-//   longer admitted, n is never visited and both incoming questions at n (entries 4 and 12) are
-//   extra. Its header and proof questions stay: the ignored pair still needs them.
-// When one signer has two proofs and one proof has two copies, which rows explain the decision? In
-//   §26 read 1 (proof at B) has union rows 00 K, 01 J, 02 K: element K is explained by rows 0 and 2
-//   (two proofs), row 0 by both copies (use 3 row 0 and use 4 row 0), element J by row 1 alone.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
@@ -62,9 +43,6 @@ describe("Check: program bytes", () => {
     GRAPH();
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §26
 
 describe("§26 which proofs support one signer", () => {
   const H777 = lazyValue(() => checkClaim({ act: true, digits: "777" }));
@@ -190,9 +168,6 @@ describe("§26 which proofs support one signer", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// §27
-
 describe("§27 which tables ask too much", () => {
   test("all 1,024 claims: the input check passes; stops, successes, patterns and counts; every lookup sequence against the model", () => {
     const all: string[] = [];
@@ -292,9 +267,6 @@ describe("§27 which tables ask too much", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// §25
-
 const SPEC = lazyValue(() => inspectedSpec(fresh(hex(withdrawalMember(52)))));
 /** The table position of (name, index, Ref) in member 52, by its key's trailing Ref. */
 const at52 = (name: string, index: string, ref: string) => {
@@ -347,8 +319,6 @@ const PUBLISHED_25: Record<Exclude<keyof ReturnType<typeof edits25>, "original">
 
 describe("§25 which change makes the archive question disappear", () => {
   test("member 52 traced: after ten ordinary uses, instruction 24 at the published positions; entry 7 serves uses 6 and 16; entry 4 has the last use", () => {
-    // By the brief's order: incoming at b in (M, A), then n → b's sourceHeader, sourceSigners and
-    // targetHeader, each in (M, A), then incoming at a and at n. The positions come from the table itself.
     const expected: [string, number][] = [
       ["incoming", at52("M", "incoming", mb)], ["incoming", at52("A", "incoming", mb)],
       ["endpoint", at52("M", "body", N_REF)], ["endpoint", at52("A", "body", N_REF)],

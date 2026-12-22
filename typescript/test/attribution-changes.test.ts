@@ -1,22 +1,3 @@
-// Slice 4.29 (docs/alg2/4-29-attribution.md), evidence 4: what a missing answer hides in vectors/alg2/replay.md
-// §57. Each case is one change to the source of ./attribution-fixture.ts, on a fresh run and on an offline
-// verification of a claim. The sites below follow from the program: the probe of pass use j is instruction
-// j and its read is instruction 8 + j. Each refused run is also bounded by its callbacks: what was asked
-// before the refusal shows which check failed.
-//
-// Derivation, for the Rust export.
-//   O2's proof       use 5 (r3, key R2). Its probe needs coverage alone, so only instruction 11 refuses.
-//   silence          K's observation of J is required for a commitment too (04 §3), so p3 refuses first.
-//   crt at 1         use 11 (r7). The other three empty responses have three other types and digests.
-//   expired pointer  K's receipt commits to the one-row response from 0 and J observed that receipt. The
-//                    row matches O3's body and the key. O3 ends at 1, so it is outside every index at 1.
-//                    r7 is the only strict read: no earlier response can imply or contradict the row.
-//                    Two controls isolate validity. The same row and body with the same kind of evidence
-//                    pass at 0. The empty response passes at 1 with otherwise equal evidence.
-//   omission         K's receipt commits to O1.0 and O3.4. Each has its body, so r0 alone is valid. r1's
-//                    Header for O2 supplies O2's body, whose pointer 0 is External(at, L, C2) and must be
-//                    in the location response. That response is earlier, and r1 exposes the fault: 9.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { inspectCoverage } from "../src/coverage.ts";
@@ -185,7 +166,6 @@ describe("§57: O2.0 omitted from the location response", () => {
     assert.deepEqual({ ...itemsOf(p) }, { ...itemsBy(o) });
     assert.equal(itemsBy(o).answer, itemsBy(REPORTS).answer, "the reports show no change");
     verifies(verifyAttribution(claim, o), []);
-    // The original claim names the original observation, which these pins no longer accept.
     fails(verifyAttribution(claimBy(REPORTS), o), "coverage");
   });
   test("the location read passes; the author read exposes the missing pointer at instructions[9]", () => {

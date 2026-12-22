@@ -1,16 +1,3 @@
-// Slice 3.12 (docs/alg2/3-12-product.md): exact Number multiplication and its local allowance.
-// `mul` checks both operands as Number, evaluates each once, left then right, and returns the exact
-// reduced product. Before any integer product, cancellation or reduction it reserves
-// a·c + b·d + (a + c)·(b + d) units of one allowance of 1,048,576 per public run.
-//
-// Expected products, decisions, rows, links, octet counts and digests come from
-// vectors/alg2/relations.md §§15–18, vectors/alg2/handoff.md §2, spec/alg2/01-values.md §1,
-// spec/alg2/07-relations.md §§1–4 and 6 and spec/alg2/05-typed-bytes.md. Instructions 10–11 and
-// 25–29 of One and Two are translated by hand from handoff.md §2 and relations.md §18, with
-// relation parameters in place of earlier results. Every product is reduced by hand beside its
-// assertion, and every charge is computed by hand from the brief's formula and the stored widths:
-// the shortest unsigned magnitude in octets, zero taking one. Nothing is read back from the witness.
-
 import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
@@ -42,9 +29,6 @@ import {
 } from "./helpers/types.ts";
 import { expectDigest, json, make, same, TRUE } from "./helpers/values.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Helpers
-
 const Num = (n: bigint | number, d: bigint | number = 1n): Value => make(num, N(n, d));
 
 type X = unknown[];
@@ -59,7 +43,6 @@ const FALSE = make(bool, B(false));
 function invalidProgram(e: unknown, rowTy: Ty | undefined, params: readonly ParameterDeclaration[], message?: string) {
   assert.deepEqual(checkExpression(e, rowTy, params), { ok: false, reason: "invalid-program" }, message);
 }
-/** Check and run a closed expression on a fresh or given run meter. */
 function evaluate(e: unknown, m?: ExpressionWork): Value {
   return run(checkedExpression(e, undefined, []), undefined, [], m);
 }
@@ -70,9 +53,6 @@ const range = (n: number, from = 0) => Array.from({ length: n }, (_, i) => from 
 
 /** X(w) = 256^(w−1): the smallest magnitude of width w. */
 const X = (w: number): bigint => 256n ** BigInt(w - 1);
-
-// ---------------------------------------------------------------------------------------------
-// relations.md §18: the strict threshold in the handoff
 
 // spec/alg2/04-coverage.md §2: Pointer and the pointers result row. relations.md §16: an expanded
 // reading keeps the whole input row in left and the selected Number in value.
@@ -138,8 +118,6 @@ interface Threshold {
   joinWork: ExpressionWork;
   whereWork: ExpressionWork;
 }
-/** Instructions 4, 9, 10 and 11, each run on its own fresh meter. `elapsed` undefined supplies no
- * elapsed row. Instruction 5 is stipulated to keep all of ms as trusted. */
 function threshold(elapsed: Target | undefined, seconds: Target): Threshold {
   const ms = opRan(READ, [["pointers", make(READINGS, elapsed === undefined ? [] : [elapsedRow(elapsed)])]]);
   const cap = opRan(READ, [["pointers", make(READINGS, [secondsRow(seconds)])]]);
@@ -168,8 +146,6 @@ describe("relations.md §18: did the measurement exceed the budget?", () => {
     report(t, "check predicate", cm);
   });
 
-  // Charges: 1000 is 03e8, width 2, over 1 (width 1). 4/5 is 1,1; 1 is 1,1:
-  // 2·1 + 1·1 + 3·2 = 9. D ± 1 and D are 55 or 54 bits, seven octets: 2·7 + 1·7 + 9·8 = 93.
   const rows = [
     { name: "original", order: "greater", elapsed: N(1000), seconds: N(4, 5), product: Num(800), decisions: [true], units: 9, octets: 420, digest: DIGEST.over },
     { name: "equality", order: "equal", elapsed: N(1000), seconds: N(1), product: Num(1000), decisions: [false], units: 9, octets: 226, digest: DIGEST.emptyOver },
@@ -367,9 +343,6 @@ describe("relations.md §18: did the measurement exceed the budget?", () => {
   }
 });
 
-// ---------------------------------------------------------------------------------------------
-// relations.md §18 standalone results and the arithmetic of the brief, evidence 2
-
 describe("standalone products", () => {
   const A = A53;
   const cases = [
@@ -429,7 +402,6 @@ describe("standalone products", () => {
     }
     // A zero result from a negative factor is 0/1, never −0 or 0/n.
     expectDigest(evaluate(mul(lit(Num(-5, 3)), lit(Num(0)))), 33, DIGEST.zero);
-    // Nesting executes 7 occurrences and spends three charges of 6 units each.
     const m = new ExpressionWork();
     evaluate(mul(mul(lit(Num(2, 3)), lit(Num(3, 4))), mul(lit(Num(4, 5)), lit(Num(5, 6)))), m);
     assert.equal(m.executed, 7);
@@ -551,13 +523,7 @@ describe("refusals", () => {
       invalidProgram(mul(e, ONE), undefined, [], `${name} on the left`);
       invalidProgram(mul(ONE, e), undefined, [], `${name} on the right`);
     }
-    // mul of Bool replaces the old deferred test: a type fault, not Unimplemented.
     invalidProgram(mul(lit(TRUE), lit(TRUE)), undefined, []);
-    // The first fault decides, left to right.
-    // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of Numbers is a
-    // type fault now. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Numbers is a type fault too.
-    // Superseded by slice 3.58 (docs/alg2/3-58-bytes.md, item 4): the Bytes selections check, so a
-    // Text or a List(Number) operand is an ordinary type fault on either side.
     const BYTES = ["literal", make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array([1]) })];
     const MEDIA = ["field", BYTES, "media"];
     invalidProgram(mul(["nope"], MEDIA), undefined, []);
@@ -566,8 +532,6 @@ describe("refusals", () => {
     invalidProgram(mul(ONE, ["field", BYTES, "octets"]), undefined, [], "a List(Number) on the right");
     invalidProgram(mul(["occurrence", ONE, ONE], lit(TRUE)), undefined, []);
     invalidProgram(mul(["prefix", ONE, ONE], lit(TRUE)), undefined, []);
-    // Slice 3.13 implements the other arithmetic (docs/alg2/3-13-sensors.md). add and sub of two
-    // Numbers are Number and may be multiplied. A quotient is Option(Number) and may not.
     for (const tag of ["add", "sub"]) {
       assert.ok(checkExpression([tag, ONE, ONE], undefined, []).ok, tag);
       assert.ok(checkExpression(mul(ONE, [tag, ONE, ONE]), undefined, []).ok, `${tag} under mul`);
@@ -587,9 +551,6 @@ describe("refusals", () => {
     assert.deepEqual(checkOperation(where, [["r", "relation", set(flagRow)]]), { ok: false, reason: "invalid-program" });
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// The local allowance, evidence 3 and 4
 
 // L(s) = X(8s)/(X(8s)+1) and R(s) = X(22s)/(X(16s)+1). A power of 256 over an odd number is
 // reduced. Widths 8s, 8s, 22s and 16s: 176s² + 128s² + 30s·24s = 1,024s².
@@ -732,9 +693,6 @@ describe("one product against the allowance", () => {
     assert.equal(once.productUnits, 393_216);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Many small products share one allowance, evidence 5
 
 // Each L(1) × R(1) costs 1,024, so 1,024 products fit exactly and the 1,025th stops.
 const SMALL = mul(lit(L(1)), lit(R(1)));

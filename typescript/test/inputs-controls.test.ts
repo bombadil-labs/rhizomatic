@@ -1,25 +1,3 @@
-// Slice 4.11 (docs/alg2/4-11-basis-inputs.md), evidence 2: the controls of vectors/alg2/basis.md
-// §§1–5, the produced successes of §§9–12 and every change of §16. Published items are rebuilt by
-// the hand encoder of ./basis-fixture.ts and checked against their lengths and digests first. Each
-// produced item comes from the 4.10 producer on signed deliveries; after production every route is
-// armed to fail, and the recovered declarations and bindings are compared with that very run.
-//
-// The opening questions of the brief.
-// Why can a recipient spot an omitted limit before testing any rows, while an omitted archive
-//   answer escapes this check? Gate's kept demands f, and f's predicate mentions limit in an arm,
-//   so the static rule of 09 §5 and 14 §1 requires argument 2 from the program text alone
-//   (./inputs-grids.test.ts). Whether One asks A's incoming negates at n depends on the rows the
-//   correction reaches at 24; the table never says which keys were asked. Removing entry 4 leaves
-//   every supplied entry well-formed and matched, so only the calculation finds the gap (below).
-// How can changing one restriction make the same name D refer to two sources? In Window the check
-//   slot at 2/1 is mapped from maps before its own narrowing. With maps restricted to (M) its
-//   position 0 is M; without that restriction position 0 is A. The same narrowing then gives D
-//   A's source while changes gives D M's, and one name cannot carry two sources
-//   (./inputs-grids.test.ts, "remove just maps").
-// Which changes to a proof row can a recipient reject without reading a signature? A changed row
-//   Ref, or an attached key that differs from the entry's key: both break the row's own match.
-//   Changed Bytes, a one-octet Proof or another signer still match their Ref (below, §16).
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest, basisRequests, projectBasis } from "../src/basis.ts";
@@ -54,9 +32,6 @@ import { cases, directSelection, ECHO16, PAIR, pairInputs, SCAN } from "./entere
 import type { Call } from "./policy-fixture.ts";
 import { decl, OK_T, opd, program } from "./policy-fixture.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Comparing a description with the run that produced the item
 
 /** Whether instruction k of a run instance executed (a call or a correction answers by throwing RangeError). */
 function executed(run: ProgramRun, x: number, k: number): boolean {
@@ -105,9 +80,6 @@ function producedAndChecked(o: Inputs, graph: ProgramGraph, octets: number | nul
   assert.deepEqual(spec.args.map((_, k) => inputsArgument(i, k)), spec.args.map(([ord]) => Number(ord)));
   return { b, i, run: runOf(p.r) };
 }
-
-// ---------------------------------------------------------------------------------------------
-// §§1–5 by hand
 
 const P_GRAPH = lazyValue(() => graphOf(hex(P_BYTES), []));
 const DIRECT_GRAPH = lazyValue(() => graphOf(DIRECT_PROGRAM, []));
@@ -184,9 +156,6 @@ describe("§§1–5: published controls by hand", () => {
     assert.equal(verdict(item({ ...unused, restrictions: [] }), g2), "pass");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §§9–12: every produced success passes, against the run that produced it
 
 const RELAY_SEL = () => selectionOf(RELAY, [FILTER], [choiceOf([0n], K_FILTER, FILTER_PIN, K_FILTER_REF)]);
 const relayInputs = (digits: readonly number[], level: "basis" | "replay", batch: boolean, z: boolean, position: 0 | 1): Inputs => ({
@@ -266,9 +235,6 @@ describe("§§9–12: every produced success passes and agrees with its run", ()
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §16: which change needs the calculation?
 
 const MEMBER = () => withdrawalMember(52);
 const ONE_GRAPH = lazyValue(() => graphOf(hex(ONE_BYTES), [hex(POLICY)]));

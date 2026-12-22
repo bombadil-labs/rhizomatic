@@ -1,6 +1,4 @@
-// The signed coverage of the entries a prior report lists (spec/alg2/15-replay.md §4 with 06 §§1–4)
-// under the local policy of docs/alg2/4-19-replay-coverage.md. ../listed.ts holds the public export
-// and documents the entry.
+// Signed coverage verification for listed replay entries: spec/alg2/15-replay.md §4 and 06-receipts.md §§1–4.
 
 import { evaluationAuthentication, evaluationAuthentications, evaluationRequest, evaluationRequests, type ReplayItem } from "./replay.ts";
 import { isReplayQuestion, questionEvaluation, questionRequest, QuestionWork, type ReplayQuestion } from "./question.ts";
@@ -18,22 +16,12 @@ import { copy, latin1, sameOctets } from "./octets.ts";
 import { exposeCounts } from "./counts.ts";
 import { lowerLimits, position } from "./host.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Limits
-
-/** The private ceilings of one check, inclusive. They bound work here and add no wire rule. */
 export interface ListedLimits {
-  /** Listed entries, fitted before the first roster call. */
   readonly entries: number;
-  /** Roster entries across all rosters, fitted as each roster arrives before its entries are read. */
   readonly rosters: number;
-  /** Member references followed across eligible lists in the comparison. */
   readonly members: number;
-  /** Body and proof candidates delivered to the comparison, first proofs and rejected bodies included. */
   readonly candidates: number;
-  /** Octets of every q (each charged once in full, repeats included) and every delivered candidate. */
   readonly octets: number;
-  /** Distinct recorded authentications, fitted before the proof index is built. */
   readonly authentications: number;
 }
 
@@ -51,24 +39,14 @@ export function loweredListed(limits: unknown): ListedLimits {
   return lowerLimits(LISTED_LIMITS, limits);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Work
-
 function counters() {
   return {
-    /** Checks begun after every host argument passed; passes; negative answers. */
     checks: 0, passes: 0, negatives: 0,
-    /** Roster callbacks begun; rosters snapshotted; roster comparisons begun, triples compared and octets examined. */
     rosterCalls: 0, rosters: 0, rosterComparisons: 0, triples: 0, rosterOctets: 0,
-    /** Recorded authentications indexed and the distinct Refs among them. */
     indexed: 0, groups: 0,
-    /** Resolver calls and those answered with null. */
     lookups: 0, absent: 0,
-    /** Additional proofs checked once each under chapter 03, and those supporting the claimed author. */
     additional: 0, supported: 0,
-    /** Distinct reached bodies, their occurrences and the links sealed into a description. */
     bodies: 0, occurrences: 0, links: 0,
-    /** Inspections by position and the positions they examined. */
     inspections: 0, positions: 0,
   };
 }
@@ -77,13 +55,6 @@ export interface ListedWork extends Readonly<Counters> {}
 let countsOf: (meter: unknown) => Counters;
 let demandsOfMeter: (meter: ListedWork) => DemandsWork;
 
-/**
- * Counts of checks of the signed coverage of listed entries. It only accumulates; every allowance
- * and index belongs to one check, nested ones on the same meter included. The 3.20 comparison
- * (roster appearances, q and candidate octets, lookups, deliveries, members, body hashes, the
- * identity and inventory work and every Ed25519 verification, the additional proofs included)
- * counts on demands exactly as a 3.20 meter would.
- */
 export class ListedWork {
   readonly #counts = counters();
   readonly #demands = new DemandsWork();
@@ -97,17 +68,12 @@ export class ListedWork {
     demandsOfMeter = (meter) => meter.#demands;
   }
 
-  /** The 3.20 comparison: totals, coverage lookups, deliveries, hashes and verifications. */
   get demands() { return this.#demands; }
 
-  /** An independent snapshot of this meter's own counts; demands gives the comparison's. */
   toJSON() {
     return { ...this.#counts };
   }
 }
-
-// ---------------------------------------------------------------------------------------------
-// The sealed description
 
 type Role = "observation" | "receipt";
 
@@ -148,12 +114,6 @@ const sealedDescription = Symbol("listed coverage");
 let constructDescription: (state: DescriptionState) => ListedCoverage;
 let openDescription: (x: unknown) => DescriptionState | null;
 
-/**
- * The authenticated statements behind each listed entry of one matched report
- * (docs/alg2/4-19-replay-coverage.md). It establishes no execution: the program may never demand an
- * entry, and rows, actual demand, strictness from use and the prior claim stay unchecked. No
- * verified flag, permission or wire form. Immutable.
- */
 export class ListedCoverage {
   readonly #state: DescriptionState;
   private constructor(token: typeof sealedDescription, state: DescriptionState) {
@@ -173,7 +133,6 @@ function descriptionOf(x: unknown): DescriptionState {
   return s;
 }
 
-/** What a verification reads of one passing check (docs/alg2/4-20-verify-replay.md), borrowed and never handed out. */
 export interface ListedEvidence {
   readonly entries: readonly { readonly first: number; readonly count: number }[];
   readonly issuers: readonly { readonly issuer: Uint8Array; readonly observer: Uint8Array; readonly observation: number; readonly receipt: number }[];
@@ -185,9 +144,7 @@ export function listedEvidence(x: unknown): ListedEvidence {
 }
 const ROLES: readonly Role[] = Object.freeze(["observation", "receipt"]);
 
-/** Whether x is a genuine description. Reads no caller-defined property. */
 export function isListedCoverage(x: unknown): x is ListedCoverage { return openDescription(x) !== null; }
-/** The original 4.18 match, a shared sealed handle. */
 export function listedQuestion(x: ListedCoverage): ReplayQuestion { return descriptionOf(x).question; }
 /** Counts: entries (the evaluation's requests), distinct reached bodies and authentications (the evaluation's). */
 export function listedEntries(x: ListedCoverage): number { return descriptionOf(x).entries.length; }
@@ -211,10 +168,6 @@ function issuerAt(s: DescriptionState, p: unknown, i: unknown): IssuerState {
   return s.issuers[e.first + position(i, e.count, "description")]!;
 }
 
-/**
- * Issuer i of entry p, in evaluation order: fresh copies of its Key and pinned observer, its
- * observation's body position and its receipt's, or null for established silence.
- */
 export function listedIssuer(x: ListedCoverage, p: number, i: number, meter: ListedWork = new ListedWork()): {
   readonly issuer: Uint8Array; readonly observer: Uint8Array; readonly observation: number; readonly receipt: number | null;
 } {
@@ -314,16 +267,12 @@ export function authenticationOccurrence(x: ListedCoverage, a: number, k: number
   return o;
 }
 
-// ---------------------------------------------------------------------------------------------
-// The check
-
 export type ListedResult =
   | { readonly ok: true; readonly description: ListedCoverage }
   | { readonly ok: false };
 
 export const NEGATIVE: ListedResult = Object.freeze({ ok: false });
 
-/** A free function of (recipient column position, q): the accepted 3.18 roster, or null for none. */
 export type Roster = (column: number, question: Request) => readonly RosterEntry[] | null;
 /** A free function of one copied Ref: candidate body views, or null for absence. */
 export type Resolve = (ref: Uint8Array) => readonly Uint8Array[] | null;
@@ -334,11 +283,6 @@ interface Group {
   readonly proofs: Uint8Array[];
 }
 
-/**
- * One check (docs/alg2/4-19-replay-coverage.md, "One check"). Host misuse throws TypeError: the
- * meter, the private limits, the description, then the roster and resolver functions. A local stop
- * throws ExecutionLimit and a host exception propagates, each with no result.
- */
 export function checkListedFor(description: unknown, roster: unknown, resolve: unknown, meter: unknown, requested: unknown = LISTED_LIMITS): ListedResult {
   // Step 1: preflight.
   const c = countsOf(meter);
@@ -412,8 +356,6 @@ export function checkListedFor(description: unknown, roster: unknown, resolve: u
     g.proofs.push(proof);
   }
 
-  // Step 4: one 3.20 comparison of the entries as probes. Each lookup selects only the first
-  // recorded proof for its Ref, by the address 3.18 gave, before the resolver sees a copy.
   for (const question of questions) totals.octets(requestOctets(question)); // repeats included
   const lookup: Lookup = (ref) => {
     const g = index.get(latin1(ref));
@@ -478,8 +420,7 @@ export function checkListedFor(description: unknown, roster: unknown, resolve: u
       // An additional proof: once, under chapter 03, with the established Ref and claimed author.
       c.additional++;
       const proof = proofs[a]!;
-      // As in 3.18, a proof whose signer slot is not the claimed author never reaches the Ed25519
-      // predicate: a co-signature cannot support authorship, valid or not.
+      // A proof whose signer slot differs from the claimed author never reaches Ed25519: a co-signature cannot support authorship.
       if (!slot(proof, SIGNER_AT, body.author)) return negative();
       const r = checkProof(body.ref, body.author, proof, work);
       if (!r.ok || !r.supportsAuthor) return negative();
@@ -491,7 +432,7 @@ export function checkListedFor(description: unknown, roster: unknown, resolve: u
   // Seal: each body's two lists, shared by its occurrences and its proofs.
   const sealed: BodyState[] = bodies.map((body) => {
     const g = index.get(latin1(body.ref));
-    // A reached body without any recorded proof would have failed its 3.18 decision.
+    // Invariant: a reached body without a recorded proof would already have failed coverage.
     if (g === undefined) throw new Error("a reached body has a recorded proof");
     return Object.freeze({
       ref: body.ref, bytes: body.bytes, author: body.author, authentications: Int32Array.from(g.positions), occurrences: Int32Array.from(body.occurrences),

@@ -1,10 +1,3 @@
-// Hand fixtures for slice 4.2 (docs/alg2/4-2-result-bytes.md): a hand encoder of chapter 12 §1
-// result items, a hand re-encoder of inspected typed values (05 §2) and Inspect's catalog column
-// of programs §2. Every expected item is assembled here from chapter 12, the typed bytes of the
-// earlier fixtures and the published rows; no witness code builds an expected value. The only
-// witness calls are inspectValue (to read back what a recipient was given) and the fixtures'
-// run plumbing.
-
 import assert from "node:assert/strict";
 import { inspectValue, type Value, type ValueInput, type ValueType } from "../src/value.ts";
 import type { Target } from "../src/assertion.ts";
@@ -19,9 +12,6 @@ import { utf8Order } from "./helpers/cbor.ts";
 export { utf8Order } from "./helpers/cbor.ts";
 
 export { ar, bs, clean, hd, hex, int, sha, tx, unhex };
-
-// ---------------------------------------------------------------------------------------------
-// Chapter 12 §1 by hand
 
 /** The envelope of a result item up to and including the form. */
 export const envelope = (items: number, form: string) => hd(4, items) + tx("rhizomatic.result") + "02" + tx("preview.1") + tx(form);
@@ -49,9 +39,6 @@ export const refusalItem = (reason: string, site: readonly (readonly [string, bi
 
 /** Octets and SHA-256 of a hex item. */
 export const measure = (h: string): [number, string] => [unhex(h).length, sha(h)];
-
-// ---------------------------------------------------------------------------------------------
-// Independent re-encoding of what a recipient inspects (05 §2)
 
 const SCALAR: Record<string, number> = { bool: 0, number: 1, text: 2, bytes: 3, time: 4, entity: 5, ref: 6, key: 7, external: 8, occurrence: 9 };
 export function typeHex(t: ValueType): string {
@@ -109,9 +96,6 @@ export const rebuilt = (label: string, value: Value): HandField => {
   return [label, typeHex(type), payloadHex(type, v)];
 };
 
-// ---------------------------------------------------------------------------------------------
-// Programs §2 Inspect's catalog column (as in ./observed.test.ts)
-
 export const C1: Cat = { source: "43", revision: "01" };
 /** Inspect's catalog column: body(x) as given, pointers(x) as given, each with fresh stipulated evidence. */
 export function catalog(log: Call[], o: { body?: "supply" | "withhold" | "miss"; pointers?: "supply" | "withhold" } = {}, guard: () => void = () => {}) {
@@ -126,11 +110,6 @@ export function catalog(log: Call[], o: { body?: "supply" | "withhold" | "miss";
   const wrap = <F extends (...a: never[]) => unknown>(f: F) => ((...a: never[]) => { guard(); return f(...a); }) as unknown as F;
   return declared({ ...c, pins: wrap(c.pins), lookup: wrap(c.lookup), answer: wrap(c.answer!) });
 }
-
-// ---------------------------------------------------------------------------------------------
-// Exposer: one relation parameter per label, each exported directly, except that the first label
-// passes through a call that takes every parameter. Selecting the first label demands every
-// parameter (09 §5), so any other label qualifies as a candidate (10 §1).
 
 /** Parameter i is p<i>; label i exports it (label 0 through the call). `shared` maps a label to the parameter of another. */
 export function exposer(fields: readonly (readonly [label: string, type: string])[], shared: Readonly<Record<number, number>> = {}): ProgramGraph {
@@ -147,10 +126,6 @@ export function exposer(fields: readonly (readonly [label: string, type: string]
   }));
   return graphOf(parent, [child]);
 }
-
-// ---------------------------------------------------------------------------------------------
-// Programs §10's parent of Inspect requesting both outputs, and the twinned parent of result
-// bytes §8 whose identical second call exports its present port as again.
 
 export const PIN_INSPECT = sha(INSPECT);
 export const inspectParent = (o: { twin?: boolean } = {}) => clean(program({

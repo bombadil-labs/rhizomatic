@@ -1,4 +1,4 @@
-// Runs checked relation operations and keeps their row links: spec/alg2/07-relations.md §§1–6.
+// Relation operation execution and row links: spec/alg2/07-relations.md §§1–6.
 
 import { width } from "../../assertion.ts";
 import {
@@ -18,59 +18,20 @@ import {
 import { bindParameters, evaluate, presentBindings, rowEnv } from "./evaluate.ts";
 import { findGroup, groupPositions, type KeyGroups, mergeSort, resultSet } from "./group.ts";
 
-/** One immediate contributor of a union row: the operand role and the zero-based position in that
- * role's own bound input (docs/alg2/3-59-union.md, "Follow each role"). */
 export type UnionSource = [role: "left" | "right", position: number];
-/** What one reached vertex of a walk rests on (docs/alg2/3-61-reach.md, "What a reader can follow"):
- * its seed position or null, and every supplied edge into it whose source was reached, in
- * increasing edge position. Positions are local to the seed and edge relations. */
 export interface WalkSources { readonly seed: number | null; readonly edges: number[] }
-/** The storage a walk keeps beside its result, outside the meters. `reads` counts every read of the
- * per-edge endpoint id table, while the walk ran and by later queries on this run. */
 export interface WalkStorage {
-  /** Indexed vertex positions: m + 2n. */
   readonly positions: number;
-  /** Distinct vertices among them. */
   readonly vertices: number;
-  /** Reached vertices: the result size. */
   readonly reached: number;
-  /** Stored incoming links: the edges whose source was reached. */
   readonly incoming: number;
-  /** Reads of an edge's source or destination id. */
   readonly reads: number;
 }
-/** `ambiguous` comes only from attach. It carries no run, rows, key or links: in a program the
- * enclosing instruction supplies the site and every call prefix (docs/alg2/3-60-unique.md), and a
- * Basis calculation that meets it is negative. */
 export type RunOperationResult =
   | { readonly ok: true; readonly run: OperationRun }
   | { readonly ok: false; readonly reason: "invalid-binding" }
   | { readonly ok: false; readonly reason: "ambiguous" };
 
-/**
- * The immediate row links of one run, fresh on every call. For where, `decisions[i]` is the
- * outcome at input position i and `kept[j]` the input position of result position j. For
- * project, `contributors[j]` lists the input positions that produced result position j in
- * ascending order. For match, `groups[i]` names the group of right rows that left position i
- * requested, or is null when no right row has its key. A group is shared by every left row with
- * the same key: read its right positions with `OperationRun.group`. `decisions` and `kept` are
- * as for where, so a left row's decision is false whenever the mode drops it. For join, `groups`
- * is as for match and `pairs[j]` holds the left and right input positions of result position j.
- * For attach, `groups` is as for match and `attached[j]` holds the left input position of result
- * position j, which is j, and the right input position of its single matching row, or null for
- * a miss. A right position is a position of the bound right operand, never a group id.
- * For expand, `ranges[i]` holds the start and end of the result positions that input position i
- * produced, empty for None or an empty collection, and `sources[j]` holds the input position of
- * result position j and its zero-based position in that input's list, or null when the
- * expression returned an Option or a Set. Read each selection with `OperationRun.selection`.
- * For union, `sources[j]` lists the immediate contributors of result position j, left before
- * right: one entry for a row of one side, two for a row both sides supplied, even when one
- * operand fills both roles. m + n entries in all.
- * For walk, `seeds[i]` is the result position of seed position i, `sources[j]` the seed position
- * of result position j or null and every incoming edge whose source was reached, in increasing
- * edge position, and `edges[e]` the source and destination result positions of edge position e,
- * or null when its source was not reached, even if its destination was.
- */
 export type OperationLinks =
   | { readonly kind: "where"; readonly decisions: boolean[]; readonly kept: number[] }
   | { readonly kind: "project"; readonly contributors: number[][] }
@@ -105,16 +66,10 @@ export type OperationLinks =
     readonly edges: ([source: number, destination: number] | null)[];
   };
 
-/** The retained key index and requests for match, join or attach. Pair links are counted
- * separately. */
 export interface MatchStorage {
-  /** Left rows, one request each, hit or miss. */
   readonly requests: number;
-  /** Requests that name a group: the left rows with at least one matching right row. */
   readonly references: number;
-  /** Distinct right keys, requested or not. */
   readonly groups: number;
-  /** Right positions stored across every group, requested or not: one per right row. */
   readonly positions: number;
 }
 
@@ -142,8 +97,7 @@ interface Ran {
   readonly leftKeys: readonly P[];
   /** match, join and attach: the key of each group, ascending. */
   readonly groupKeys: readonly P[];
-  /** match, join and attach: every right position, ordered by key, then by position. Group g is
-   * the slice from starts[g] to starts[g + 1]. */
+  /** Right positions sorted by key then position; group g is starts[g]..starts[g + 1]. */
   readonly sorted: readonly number[];
   readonly starts: readonly number[];
   /** match, join and attach: the group each left position requested, or -1 for a miss. For
@@ -167,8 +121,7 @@ interface Ran {
   readonly walk?: WalkTables;
 }
 
-/** The retained tables of one walk (docs/alg2/3-61-reach.md). Ids number the distinct vertices in
- * typed order. Position p < m is seed p's vertex; m + 2e and m + 2e + 1 are edge e's from and to. */
+/** Vertex ids are assigned in typed order. Position p < m is seed p; m + 2e and m + 2e + 1 are edge e's from and to. */
 interface WalkTables {
   readonly m: number;
   readonly n: number;
@@ -196,7 +149,6 @@ export class OperationRun {
   }
   static {
     makeRun = (ran) => new OperationRun(operationRun, ran);
-    // A brand check reads no caller-defined property, and a Proxy never carries the brand.
     openRun = (value) => {
       if (typeof value !== "object" || value === null || !(#ran in value)) {
         throw new TypeError("expected an OperationRun from runOperation");
@@ -296,35 +248,22 @@ export class OperationRun {
     const input = at(r.origins, position);
     return [input, rootOf(r.op).ty.k === LIST ? position - r.bounds[input]! : null];
   }
-  /**
-   * The immediate contributors of one union row, left before right, each with its role and its
-   * position in that role's own input: one or two entries, both even when one operand fills both
-   * roles. Reads no other row's link and scans neither input. A fresh array.
-   */
   unionSources(position: number): UnionSource[] {
     const r = this.#ran;
     if (r.op.kind !== "union") throw new TypeError("not a union run");
     at(r.output, position);
     return unionSourcesAt(r, position);
   }
-  /** The result position of one seed position: a seed is always reached. Constant work. */
   walkSeed(position: number): number {
     const w = this.#walked();
     if (!Number.isSafeInteger(position) || position < 0 || position >= w.m) throw new RangeError("no such position");
     return w.results[w.ids[position]!]!;
   }
-  /**
-   * The seed position of one result position, or null, and every supplied edge into it whose
-   * source was reached, in increasing edge position. Constant work plus the incoming count, read
-   * from the stored incoming table: no edge is scanned. Fresh arrays.
-   */
   walkSources(position: number): WalkSources {
     const w = this.#walked();
     at(this.#ran.output, position);
     return walkSourcesAt(w, position);
   }
-  /** The source and destination result positions of one edge position when its source was
-   * reached, or null otherwise, even when its destination was reached. Constant work. */
   walkEdge(position: number): [source: number, destination: number] | null {
     const w = this.#walked();
     if (!Number.isSafeInteger(position) || position < 0 || position >= w.n) throw new RangeError("no such position");
@@ -413,7 +352,6 @@ function walkEdgeAt(w: WalkTables, e: number): [number, number] | null {
   return source < 0 ? null : [source, destination];
 }
 
-/** The one or two contributors of union row j from its two stored links: constant work. */
 function unionSourcesAt(r: Ran, j: number): UnionSource[] {
   const out: UnionSource[] = [];
   const left = r.fromLeft[j]!;
@@ -428,32 +366,6 @@ function attachedRight(index: Keyed, group: number): number | null {
   return group < 0 ? null : index.sorted[index.starts[group]!]!;
 }
 
-/**
- * Runs a checked where, project, match, join, attach, expand or union operation
- * (docs/alg2/3-5-filter-project.md, 3-6-match.md, 3-7-join.md, 3-8-attach.md and 3-10-expand.md). Every
- * binding is read once and checked against its whole declared type before any row is
- * evaluated, exactly as for runExpression with no current row: a fault gives invalid-binding.
- * Each expression runs once per distinct row of its operand in the value order. where keeps
- * each true row. project orders the results by the entire record with a stable merge sort and
- * coalesces equal rows, keeping every contributor. match evaluates E on every left row, then F on
- * every right row, even when the other side is empty. It sorts the right positions by key with
- * the same merge sort, groups equal keys and finds each left key's group by binary search. It
- * keeps a left row when its group is nonempty for present, or empty for absent. join groups and
- * finds each group as match does, bounds the size of the whole result from the stored sizes of
- * the left rows and groups before it forms any pair, then emits every pair once. attach looks up
- * each left key in left order and refuses `ambiguous` at the first requested group of two or more
- * right rows; only after every request has passed does it size the whole result and form one row
- * per left position, Some of the single right row or None. expand evaluates E once per input row,
- * retains each selection and adds its contribution to the result size before the next row runs;
- * only once the whole result fits does it form one row per Some, Set element or list position, in
- * input order and then Set order or ascending position. union merges its two inputs as the module
- * comment above checkOperation describes (docs/alg2/3-59-union.md). The run has three
- * fresh allowances, MAX_OPERATION_STEPS executed occurrences, MAX_OPERATION_COMPONENTS
- * comparison components and MAX_ARITHMETIC_UNITS arithmetic units, whatever the meter has
- * already counted, shared by both sides, every row and all grouping and lookup. Each constructed
- * row and the result Set keep the combined 65,536-node limit. A stop throws ExecutionLimit with
- * no partial answer or links. Host errors propagate.
- */
 export function runOperation(
   operation: CheckedOperation,
   bindings: readonly Binding[],
@@ -475,8 +387,6 @@ export function runProgramOperation(
   if (bound === undefined) return { ok: false, reason: "invalid-binding" };
   const { params, values } = bound;
   const input = params[op.at] as readonly P[];
-  // Only join, attach and expand of a program draw on the run's shared result allowance
-  // (docs/alg2/3-60-unique.md, "Work and stops").
   const shared = program !== undefined && (op.kind === "join" || op.kind === "attach" || op.kind === "expand") ? program : undefined;
   const ceiling = nodeCeiling(shared);
   // The Set itself needs a payload node, even when there are no rows to add.
@@ -497,7 +407,6 @@ export function runProgramOperation(
     const execute = op.kind === "where" ? where : op.kind === "expand" ? expand : project;
     ran = execute(op, params, input, meter, budget);
   }
-  // Charged only once the instruction completes; a stop above leaves the allowance unchanged.
   if (shared !== undefined) shared.nodes -= ran.resultNodes;
   return {
     ok: true,
@@ -517,10 +426,7 @@ const NO_LINKS: Links = Object.freeze({
   fromLeft: NONE_KEPT, fromRight: NONE_KEPT,
 });
 
-/**
- * The rows a decision keeps, for where and match. Each row is decided, then sized, before the next
- * decision, so a stop at the node limit leaves the later rows undecided (07 §6).
- */
+/** Sizes each kept row before deciding the next so a node-limit stop leaves later rows undecided (spec/alg2/07-relations.md §6). */
 function keepRows(op: Op, rows: readonly P[], budget: RunBudget, decide: (i: number) => boolean) {
   const rowTy = (op.input as { of: Ty }).of;
   const decisions: boolean[] = [];
@@ -556,13 +462,6 @@ function project(op: Op, params: readonly P[], input: readonly P[], xm: Expressi
   return finish(op, output, total, { contributors });
 }
 
-/**
- * Order evaluated rows by the whole row with a stable merge sort and coalesce equal rows, keeping
- * every contributing position in ascending order: at most m⌈log2 m⌉ comparisons to sort and
- * m − 1 to coalesce. The result total counts the result type, one Set node and each distinct row
- * once per appearance in the Set. A row equal to an earlier one adds a contributor and no nodes.
- * project and values share it.
- */
 export function coalesce(
   rowTy: Ty,
   result: Ty,
@@ -602,12 +501,6 @@ interface Sides {
   readonly find: (i: number) => number;
 }
 
-/**
- * docs/alg2/3-6-match.md, "Check and run". With m left and n right rows: m + n key evaluations,
- * every left key before any right key; at most n⌈log2 n⌉ comparisons to sort the right keys and
- * n − 1 to group them. Then the caller finds each left key's group, at most ⌈log2(g + 1)⌉
- * comparisons among g. One reference per left row and one stored position per right row.
- */
 function keyed(
   op: Op,
   { root, input }: Right,
@@ -627,7 +520,6 @@ function keyed(
   };
 }
 
-/** docs/alg2/3-6-match.md: keep each left row by its group and the mode. */
 function match(op: Op, { left, right, index, find }: Sides, budget: RunBudget): Produced {
   const present = op.right!.mode === "present";
   const requests: number[] = [];
@@ -639,17 +531,7 @@ function match(op: Op, { left, right, index, find }: Sides, budget: RunBudget): 
   return finish(op, output, total, { ...index, ...links, right, requests: Object.freeze(requests) });
 }
 
-/**
- * docs/alg2/3-7-join.md. Keys, groups and requests as for match. Then the size of the whole
- * result, from stored sizes only: the result type, one Set node, and for a left row of a payload
- * nodes requesting a group of g rows whose payloads sum to w, g × (1 + a) + w. Each group's g and
- * w are derived once, so sizing is O(m + n) after indexing. A shared row counts on every
- * appearance. The run stops as soon as the total exceeds MAX_NODES, before allocating pairs
- * or their links. Only then are the p pairs formed, in ascending left order and, within a
- * group, in right input order: the order of the result Set, since a pair compares by left, then
- * right. Distinct position pairs differ in a whole field, so no sort or coalescing pass follows.
- * O(p) work and space for the output and its links.
- */
+/** Emits pairs in ascending left then right input order, which is already Set order so no sort or deduplication follows. */
 function join(op: Op, { left, right, leftTy, rightTy, index: k, find }: Sides, budget: RunBudget, xm: ExpressionWork): Produced {
   const requests = left.map((_, i) => find(i));
   // The payload nodes of each group, summed over every row of the group.
@@ -694,19 +576,7 @@ function join(op: Op, { left, right, leftTy, rightTy, index: k, find }: Sides, b
 
 const AMBIGUOUS = Symbol("ambiguous");
 
-/**
- * docs/alg2/3-8-attach.md, "Decide uniqueness, then form rows". Keys and groups as for match.
- * Then each left key in left order finds its group and, before the next lookup, the group is
- * checked: two or more right rows refuse the whole operation `ambiguous`, with nothing formed.
- * Right rows are distinct, since the input is a Set, so a group's position count is its count of
- * distinct rows. Unrequested groups are never checked. Only after the last request has passed is
- * the result sized, from stored sizes only: the result type, one Set node, and for a left row of
- * a payload nodes 2 + a for a miss or 2 + a + b for a hit on a right row of b. The run stops as
- * soon as the total exceeds MAX_NODES, or in a program the smaller remaining shared result
- * allowance of the run (docs/alg2/3-60-unique.md), before forming any row. Then one row per left position in
- * left order, which is the order of the result Set since the left rows are distinct and ascending.
- * No join is formed. After lookup the work is linear in the left row count.
- */
+/** Right rows are distinct (Set), so a group of size >= 2 is ambiguous. Emits in left order, which is already Set order. */
 function attach(
   op: Op,
   { left, right, leftTy, rightTy, index: k, find }: Sides,
@@ -740,22 +610,7 @@ function attach(
   return finish(op, output, total, { ...k, right, requests: Object.freeze(requests) });
 }
 
-/**
- * docs/alg2/3-10-expand.md, "Check and run one expansion". The expression runs once per input
- * row in input order, and each selection is retained before the next row runs. A row of a
- * payload nodes that selects c elements adds c × (1 + a + d) + (s − 1) nodes to the result,
- * where s is the stored count of the selection with its outer Option, Set or List node and d is
- * one for a List: each emitted row is one record node, the whole input row, a position node for a
- * List and its element. None and an empty collection add nothing. The total starts at the result
- * type and one Set node, and the run stops at the first input that takes it past MAX_NODES,
- * before the next row runs and before any row exists. Only then does it allocate for the output
- * count and form the rows: in input order, then in Set order or ascending list position. That is
- * the order of the result Set, since a row compares by left first, the input rows are distinct
- * and ascending, and within one input the positions, or the Set elements, ascend and differ.
- * No comparison, sort or coalescing follows. Elements and input rows are reused, not copied.
- * One position Number per list position is built once per run and shared across inputs.
- * O(m) sizing work beyond the expression and O(m + p) rows, links and work to emit.
- */
+/** Emits in input order then Set order or ascending list position, which is already Set order so no sort or coalescing follows. */
 function expand(op: Op, params: readonly P[], input: readonly P[], xm: ExpressionWork, budget: RunBudget): Produced {
   const rowTy = (op.input as { of: Ty }).of;
   const selection = rootOf(op).ty;
@@ -806,16 +661,6 @@ function expand(op: Op, params: readonly P[], input: readonly P[], xm: Expressio
   });
 }
 
-/**
- * docs/alg2/3-59-union.md, "Combine two relations": one merge of the two checked inputs, each
- * already in chapter 01 order. Compare the two current whole rows once, emit the earlier and
- * advance that side; on equality emit the row once and advance both. Then append the remaining
- * tail with no comparison. The same rule holds when one operand fills both roles. Each comparison
- * is one whole-row comparison under the run's component allowance. Each distinct row is sized as
- * it is admitted, tail included, before the next comparison, so an excess stops with no partial
- * result: at most max(0, m + n − 1) comparisons and exactly m + n links. Rows are shared as they
- * are, never copied or re-encoded.
- */
 function union(op: Op, left: readonly P[], right: readonly P[], xm: ExpressionWork, budget: RunBudget): Produced {
   const vm = ExpressionWork.valueMeter(xm);
   const rowTy = (op.input as { of: Ty }).of;
@@ -850,13 +695,6 @@ function union(op: Op, left: readonly P[], right: readonly P[], xm: ExpressionWo
   return finish(op, output, total, { right, fromLeft: Object.freeze(fromLeft), fromRight: Object.freeze(fromRight) });
 }
 
-/**
- * docs/alg2/3-61-reach.md, "Work and limits": the walk of 07 §5 over the checked seed and edge
- * rows, each already a Set. See the module comment above checkOperation for the phases and bounds.
- * Every typed comparison goes through element() under the run's component allowance; nothing
- * compares encoded bytes or object identity. Every loop below is linear in N = m + 2n or in the
- * vertices, except the merge sort.
- */
 function walk(op: Op, seeds: readonly P[], edges: readonly P[], xm: ExpressionWork, budget: RunBudget): Produced {
   const vm = ExpressionWork.valueMeter(xm);
   const rowTy = (op.input as { of: Ty }).of;

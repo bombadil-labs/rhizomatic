@@ -1,37 +1,3 @@
-// Inputs and independent expectations for slice 4.25 (docs/alg2/4-25-reuse-evidence.md).
-//
-// The sender's trusted inputs. The six successes of files §7 come from genuine runs through the
-// public entry runReplay (./retain-fixture.ts closes every route and the decision function when the
-// run ends), on the stipulated holdings of discovery §9 under replay §§52–55:
-// - Ready: replay §52's original case (./ready-fixture.ts readyInputs).
-// - Wide: Split of §53 selecting wide, designating wideReports and wideKeys, the restriction of left
-//   kept (it stays idle, so the Basis carries [] at position 8; files §7).
-// - Split: §53's main case.
-// - Survey: §55's original selection (./survey-fixture.ts surveyInputs).
-// - Local: §55 with detail restricted to L ([[1],0,[[0]]]).
-// - Later: §55 at revision 08 on both stores, no restriction.
-// Nothing here reads the six committed files at module load or later: ./reuse-generate.ts runs
-// this module with those paths blocked (./reuse-guard.ts). The parent test alone reads them.
-//
-// The expectations, each written from the vectors before any export ran (derivations recorded for
-// the later Rust export, which follows files §7 as written):
-// - FILES: files §7's tables (appearances, members, member and file octets, file digest, table
-//   entries, probe-only entries, strict entries, row bodies, uses, first strict deliveries,
-//   appearance octets) and the literal position streams.
-// - ITEMS: the six item digests of each case from replay §52 (Ready), §53 (Split), §55 (Survey and
-//   Local, "Narrow one child at a time") and files §7 (Wide and Later).
-// - The walk of each file by hand (hopsOf): the four items at their published digests; the programs
-//   at their pins (Ready f7637cf7…, Split 0a1a2bff…, Survey 2a0e8d40…, Census 665138f7…) in visit
-//   order (root, then Ready for Split, or Census then Ready for Survey); then for each entry of the
-//   hand model's table (./ready-fixture.ts readyModel and splitModel, ./survey-fixture.ts
-//   surveyModel, which order entries by component name, index Text and encoded key pair) the Ref of
-//   J's observation and of K's receipt built by rows-fixture's stipulated from q and the response
-//   (null where §52 reports R unavailable at f), then for a strict entry the body of each response
-//   row: for all, the held letters in Ref order; for pointers(t), t once per pointer of t held there.
-// - The recipient's observation pins (pinsAt): the same stipulated observation for every all and
-//   pointers question of both stores at a revision. They are T's independent choice for these
-//   holdings, never read from a delivery.
-
 import { readFileSync } from "node:fs";
 import { exportReplay, ExportWork, type DisclosurePolicy, type MemberDisclosure } from "../src/export.ts";
 import type { ReplayRecord } from "../src/retain.ts";
@@ -49,9 +15,6 @@ import { allResp, askHex, columnMeta, heldInOrder, holdAt, LETTERS, pointersResp
 
 export type Case = "ready" | "wide" | "split" | "survey" | "local" | "later";
 export const CASES: readonly Case[] = ["ready", "wide", "split", "survey", "local", "later"];
-
-// ---------------------------------------------------------------------------------------------
-// The six senders
 
 const WIDE = { selected: ["wide"], designated: ["wideReports", "wideKeys"] } as const;
 export function senderInputs(x: Case): RetainInputs {
@@ -81,9 +44,6 @@ export function exportWith(record: ReplayRecord, grant?: (m: MemberDisclosure) =
   const r = exportReplay(record, p.policy, meter);
   return { r, asked: p.asked, meter };
 }
-
-// ---------------------------------------------------------------------------------------------
-// files §7 and replay §§52–55, as written
 
 export interface FileRow {
   readonly path: string;
@@ -177,9 +137,6 @@ export const CALLS = {
   local: ["8ed3084f0fd90ebe81326719a7ef0bb90e9ff39a2f39b997c8f484b0ab16f3f1", "9ae82ef568d36831c68ce6e8e9422daca4c6f56b85e60feee88098c461b2ba22"],
 } as const;
 
-// ---------------------------------------------------------------------------------------------
-// The walk by hand
-
 export const revOfCase = (x: Case) => (x === "later" ? "08" : "04");
 /** One hand table entry, common to the Ready and Survey models. */
 export interface HandEntry {
@@ -219,9 +176,6 @@ export function hopsOf(x: Case): string[] {
   }
   return out;
 }
-
-// ---------------------------------------------------------------------------------------------
-// The recipient's own choices (T)
 
 /** T's columns at a revision: the L and R names, sources, boundary 01 and trust coordinates of the holdings. */
 export const columnsAt = (rev: string): RootColumn[] => columnMeta(rev).map((c) => ({

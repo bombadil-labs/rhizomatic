@@ -1,11 +1,3 @@
-// Slice 3.64 (docs/alg2/3-64-ready.md), evidence 4: the static check of ["probe", S, index, K] for every
-// indexed key schema, empty keys and the four incoming forms (omitted constraints versus None); faults
-// standalone and in a child (arity, slot, index, all, wrong key, wrong output, idle); probe decisions
-// in context runs, skipped calls and the explicit premise of earlier entries; equal coordinates under
-// two names, silence and qualification; answer properties a probe-only column never reads; handles,
-// positions, fresh copies, meters; and fresh module loads. Expected values come from chapters 04, 09,
-// 11 and 13 and the 3.22 report type, written by hand before the witness runs.
-
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { describe, test } from "node:test";
@@ -41,7 +33,6 @@ const reportT = (keyT: string) => ar("0d", rec(["component", "02"], ["dispositio
 const at = (...ks: number[]) => `invalid-program ${JSON.stringify(ks.map((k) => ["instructions", k]))}`;
 const closure = (h: string, items: readonly string[]) => refusal(resolveProgram(unhex(sha(h)), table([h, ...items]).lookup));
 
-/** A one-probe program over keys of type Set(keyT) at index; outputs reports with the 3.22 type. */
 const probeOf = (index: string, keyT: string, o: { out?: string; idle?: boolean; slot?: string } = {}) => clean(program({
   params: [decl.param("k", "relation", ar("0d", keyT))], slots: [decl.slot("s")],
   instructions: [decl.ins("p", ar(tx("probe"), tx(o.slot ?? "s"), tx(index), opd("k")))],
@@ -82,7 +73,6 @@ describe("the static check of probe", () => {
     }
     // all on an empty-record key relation is still invalid on an indexed slot.
     assert.equal(standalone(probeOf("all", ALL_KEY_T)), at(0));
-    // Superseded stop (docs/alg2/3-65-census.md): a batch slot checks and keeps every indexed probe.
     assert.equal(standalone(clean(program({ params: READY_PARAMS, slots: [decl.slot("u", "batch")], instructions: [CHECK], outputs: [READY_OUTPUTS[1]!] }))), "ok");
     // A probe counts with reads, discoveries and corrections against 16 declarations of a body.
     const many = (n: number) => clean(program({

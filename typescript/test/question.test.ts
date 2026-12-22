@@ -1,14 +1,3 @@
-// Slice 4.18 (docs/alg2/4-18-replay-question.md), evidence 1: vectors/alg2/replay.md §12. Every
-// claim (root, evaluation, Replay) is built by the hand encoders before any check, and every one of
-// the 2,304 decisions is predicted by hand from the five choices alone: a context mismatch first,
-// then the parent, then the revision list. The witness must agree decision by decision and stop at
-// the predicted step, which the counters show.
-//
-// Which revision does C inherit when Filter stays idle? Its chosen parent's: the root's changed list
-// narrows the parent at position 0 or 1 to C whether or not the call runs, so binding checks C
-// against that parent and the evaluation must list C at the parent's revision. A recipient who
-// gives C the other revision fails binding at instructions[1]/slots[0].
-
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
@@ -19,9 +8,6 @@ import { RELAY } from "./root-fixture.ts";
 import {
   ask, checkMatch, claimOf, EMPTY, itemsOf, relayBasis, relayRecipient, relayRoot, reviewed, type Claim, type Recipient,
 } from "./question-fixture.ts";
-
-// ---------------------------------------------------------------------------------------------
-// By hand
 
 const TWELVE = {
   rows: {

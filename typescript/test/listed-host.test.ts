@@ -1,8 +1,3 @@
-// Slice 4.19 (docs/alg2/4-19-replay-coverage.md), evidence 4: host inputs, hostile callbacks, sealed
-// handles, positions, copies, direct imports and a fresh process per changed module. The claims are
-// replay §2 (one entry, K observed by J at O, C under X) and One at Withdraw with a permuted table;
-// every expectation is derived from the brief in the comment beside it.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";

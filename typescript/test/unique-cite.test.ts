@@ -1,20 +1,3 @@
-// Slice 3.60 (docs/alg2/3-60-unique.md), evidence 2: UniqueCite of vectors/alg2/replay.md §45 on the
-// two stores of §22, rebuilt byte for byte with the exact supplied imports Cite (§43) and Unique
-// (§44); all eight columns of the 50 runs and both refusals; every success verified after transport;
-// at (31,0,0) both b and c followed separately from Some through the actual calls, ports, union roles,
-// decisions, both component uses of each read, the reused entries, signed responses, observations and
-// receipts to a's body at the authored position, on execution and after transport, and again at
-// (31,0,4) and (31,2,3) with their misses; both unrequested rows at (25,0,1); the call entries and
-// callbacks; the import and call-site faults; the changed choices, the withheld R deliveries, the
-// idle selection and the two binding faults before any read. Every expected figure is derived before
-// the witness runs: the programs by the hand encoder of ./unique-fixture.ts, every attachment by its
-// hand model over §43's model of the union, the Answer and Candidates by the hand result encoder, the
-// invocation and evaluation by hand, each call item by the hand call encoder, and the remaining items
-// from §45's published digests.
-//
-// Did both selections name one citation? None means the selection supplied no matching row, never
-// that a store lacks one.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest } from "../src/basis.ts";
@@ -111,9 +94,6 @@ const at = (left: number, x: number, y: number) => {
   assert.ok(r.ok, `(${left},${x},${y}) succeeds`);
   return r;
 };
-
-// ---------------------------------------------------------------------------------------------
-// Paths through the four entered instances, on execution or after transport
 
 /** Unique's found and shown, Cite's both and each Pointed child's kept with its seen rows. */
 interface Side { readonly instance: number; readonly kept: OperationRun; readonly port: Value }
@@ -226,8 +206,6 @@ function followDetail(p: Path, i: number): [number, number][] {
   }
   return out;
 }
-
-// ---------------------------------------------------------------------------------------------
 
 describe("§45: UniqueCite by hand and its model", () => {
   test("1,351 octets at the published pin, byte for byte the vector file; Cite and Unique at their pins", () => {
@@ -352,8 +330,6 @@ describe("§45: the example, the level table and the 50 runs", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
 
 describe("§45: from Some to a's body, on execution and after transport", () => {
   test("(31,0,0): b and c separately from Some to the same witness; both selections reach both store copies of authored position 0", () => {
@@ -505,8 +481,6 @@ describe("§45: from Some to a's body, on execution and after transport", () => 
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
 
 const withheldR: Vary = (s) => {
   const answer = pointersAt(R0, "a");

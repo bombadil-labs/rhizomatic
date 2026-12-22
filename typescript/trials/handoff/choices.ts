@@ -1,10 +1,4 @@
-// Reader T's exercise configuration for 4.22 (docs/alg2/4-22-check-one.md). Everything here is a
-// synthetic choice that a person running these commands adopts for this exercise only. None of it
-// comes from the delivered file, and no value here is learned from an evaluation. Sources:
-// vectors/alg2/handoff.md §§1, 2, 4 and 6, vectors/alg2/lab-authority.md §1 and the public test keys
-// of vectors/alg2/proofs.md. Each role is a separate constant, even where two roles name one key.
-//
-// This is not a policy language. It is one fixed set of answers to the questions the check asks.
+// Reader T's independent exercise configuration; none of these values come from the delivered files.
 
 const bytes = (hex: string): Uint8Array => {
   if (!/^(?:[0-9a-f]{2})*$/.test(hex)) throw new Error(`not lowercase hex: ${hex}`);
@@ -66,7 +60,6 @@ export interface Choices {
   readonly slots: readonly (readonly [slot: string, columns: readonly number[]])[];
   /** The premises' declaration: one ASCII line of 367 octets with no newline (handoff §4). */
   readonly terms: Uint8Array;
-  /** Every binding decision T grants, as JSON of the deeply frozen decision record. */
   readonly decisions: readonly string[];
   readonly permissions: Permissions;
 }
@@ -82,16 +75,6 @@ const TERMS = "terms declares these four fields. At Time(0) reader T directly ac
 const ONE_PIN = "c60fb884bb5f2ec97133e89d4f7bf9b1b665a9c5c3ba3f491c05754b60e3cefa";
 const PUBLICATION = "ff3e561dabd266a26127ab77636188c5c91cafee07be9186030f165b1ab16b7b";
 
-/**
- * The binding decisions T grants, each written as the decision record's JSON (bigints as strings).
- * They follow from One's program bytes and handoff §2 alone: the execution of One at Replay with
- * verdicts selected, support designated, no batch and the root publication at path []; the four
- * root slots lab, engineering, maps and changes; sending the second argument (g) into the policy
- * call at instruction 1 and that call's evidence slot s = lab; the policy's two reads h and p
- * (local ordinals 0 and 1); One's reads at 2 (pointers of O1), 7 (pointers of E), 13 (incoming
- * keys in maps), 18 and 19 (headers and proofs in maps); and the negates correction at 24 with
- * S, H and P all the union (M, A). Anything else is denied.
- */
 const SHARED_DECISIONS = [
   { kind: "slot", path: [], ordinal: 0, columns: [0], parents: null },
   { kind: "slot", path: [], ordinal: 1, columns: [1], parents: null },
@@ -138,24 +121,13 @@ export const T: Choices = Object.freeze({
   permissions: Object.freeze({ inspect: true, disclose: true, repeat: true, fresh: false }),
 });
 
-// ---------------------------------------------------------------------------------------------
-// The fork (docs/alg2/4-23-fork-two.md). T's additional choices for running Two and comparing the
-// two rules at Withdraw. Sources: vectors/alg2/handoff.md §§1, 3 and 7, replay §11 ("What can Two
-// reuse?") and invocations §6. T keeps every choice above (use, roster, mapper, report, budget,
-// revisions, slots, clock and coverage) and adds only these. None of them comes from One's
-// publication, from J's signature or from a result.
-
 const TWO_PIN = "61af292106c2bd28f6a5911703acb7680fa35efbb6b389e7286beb4d2e42a5c8";
 
 const TWO_TERMS = "terms declares these three fields. At Time(0) reader T directly accepted the experiment report use in g, " +
   "J as its roster issuer and exactly the edition in roster under rosterProof. Reader T chose O1 as the report, E by Ref as " +
   "its budget and J as mapper. Reader T chose Two directly. roster is the roster body. rosterProof is the selected author proof.";
 
-/**
- * Two's execution decision differs from One's in two fields only: Two's pin, and no publication
- * at all (T supplies Two directly and clears the root selection). The other fourteen decisions
- * follow from Two's program bytes, which equal One's except at octet 3633 (handoff §2).
- */
+/** Two's execution decision differs from One's only in Two's pin and empty publication list; Two's program bytes differ from One's only at octet 3633. */
 const TWO_DECISIONS = [
   { kind: "execution", path: [], pin: TWO_PIN, selection: ["verdicts"], level: "replay", candidates: ["support"], batch: false, publications: [] },
   ...SHARED_DECISIONS,
@@ -180,7 +152,6 @@ export interface TwoChoices {
   readonly importPin: Uint8Array;
   /** The declaration of Two's three-field context: 351 ASCII octets, no newline (replay §11). */
   readonly terms: Uint8Array;
-  /** Every binding decision T grants for Two, as JSON of the decision record. */
   readonly decisions: readonly string[];
   /** T's separate grant to execute Two. A grant for One gives none for Two. */
   readonly grant: boolean;

@@ -1,15 +1,3 @@
-// Slice 3.50 (docs/alg2/3-50-ordered-choices.md), evidence 3 and 4 on supplied rows: list and first
-// beside count, collect, sum and mean in relations §5, order variants, repeated and reversed
-// delivery, typed orders where CBOR order disagrees, Options, tuples and compound values, static
-// faults, inspection and misuse.
-//
-// Derivation of relations §5. A's fields in name order are amount, item, rank, tag, so whole-row
-// order compares amount first: positions 0 (−1,x,3,b), 1 (0,y,0,d), 2 (1/2,x,1,c), 3 (1/2,x,3,a),
-// 4 (5,w,9,e); c precedes a by rank 1 < 3. K = {x,y,z} at 0, 1, 2. x's group is [0,2,3], y's [1],
-// z's empty; w is unrequested. Rank descending ties b and a at 3; the whole row puts b (0) first:
-// [0,3,2], list(amount) = [−1,1/2,1/2], first = b. The empty order keeps [0,2,3]: b,c,a. Rank desc
-// then tag asc: [3,0,2]: a,b,c. Result rows order by count first: z (0), y (1), x (3).
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
@@ -42,9 +30,6 @@ const ran = (s: CheckedSummary, b: readonly Binding[], m?: ExpressionWork): Summ
   assert.ok(r.ok, "the run succeeds");
   return r.run;
 };
-
-// ---------------------------------------------------------------------------------------------
-// relations §5
 
 const ROW = record(["amount", num], ["item", text], ["rank", num], ["tag", text]);
 const KT = record(["key", text]);
@@ -129,9 +114,6 @@ describe("relations §5 with all six reducers supplied", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Typed orders, Options, tuples, compound values
-
 const V = record(["n", num], ["t", text], ["o", option(num)]);
 const VDECLS: ParameterDeclaration[] = [["K", "relation", set(record(["key", bool]))], ["A", "relation", set(V)]];
 const KTRUE = make(set(record(["key", bool])), [[["key", B(true)]]]);
@@ -176,9 +158,6 @@ describe("typed orders, where CBOR order disagrees", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Static faults and controls
-
 describe("static faults", () => {
   const item = (reducers: unknown) => summarize("K", "A", BY_ITEM, reducers);
   test("missing order, extra operand, non-array order, wrong pair length, bad direction, bad field, type fault, leaked binder", () => {
@@ -198,10 +177,6 @@ describe("static faults", () => {
     invalid(item([["f", firstOf([])], ["f", listOf(field(row, "amount"), [])]]), DECLS);
     invalid(item([["key", firstOf([])]]), DECLS);
     invalid(item([["f", firstOf([[field(row, "nosuch"), "asc"]])], ["g", ["list", field(row, "amount")]]]), DECLS);
-    // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix reads its
-    // operands now, and these are not expressions. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence
-    // reads its operands too. Superseded by slice 3.58 (docs/alg2/3-58-bytes.md, item 4): the Bytes
-    // selection that kept the stop is a valid order term, so a later fault after it is reached.
     invalid(item([["f", firstOf([[["prefix", T("a"), T("a")], "asc"]])]]), DECLS);
     invalid(item([["f", firstOf([[["occurrence", T("a"), T("a")], "asc"]])]]), DECLS);
     const MEDIA = ["field", ["literal", make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })], "media"];
@@ -272,15 +247,11 @@ describe("static faults", () => {
     const decls = (f: number) => [["K", "relation", set(record(["key", bool]))], ["A", "relation", set(wide(f))]] as ParameterDeclaration[];
     const two = [["a", firstOf([])], ["b", firstOf([])]];
     assert.ok(checkSummary(summarize("K", "A", LIT_TRUE, two), decls(32764)).ok);
-    // The second appearance is charged before its order is read: a poisoned order is never touched.
     const poison = new Proxy([], { get() { throw new Error("the order was read"); } });
     assert.throws(() => checkSummary(summarize("K", "A", LIT_TRUE, [["a", firstOf([])], ["b", firstOf(poison)]]), decls(32765)), ExecutionLimit);
     assert.ok(checkSummary(summarize("K", "A", LIT_TRUE, [["a", firstOf([])]]), decls(32765)).ok);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Inspection and misuse
 
 describe("inspection and misuse", () => {
   const s = checkedSummary(summarize("K", "A", BY_ITEM, SIX), DECLS);

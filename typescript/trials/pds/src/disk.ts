@@ -1,25 +1,4 @@
-// Slice 2.10 (docs/alg2/2-10-blob-repair.md, "Seven more requests at the default setting"): the
-// harness's simulated disk loss and the separate operator restoration. Only inner.ts and the disk
-// tests import this module. The publisher and the reader (repair.ts, xrpc.ts) never touch the
-// filesystem.
-//
-// The fault moves aside exactly one file: the first account's permanent Large file of this run's
-// own disk store. Its path is derived, never supplied: <run>/pds/blobs/<fresh first DID>/<fixed raw
-// CID>. Before moving anything the harness requires:
-//
-// - the run's private root, claimed when the run started: absolute, no symlink in its path, a
-//   real directory of mode 0700 owned by this user, empty at the claim, its device and inode fixed;
-// - safe single path components: a did:plc identifier and the raw CID that the expected bytes fix;
-// - each directory a real directory (lstat, no symlink) on the root's device, whose real path is
-//   its own path;
-// - the source a regular file, not a symlink, with one link, the exact length and the exact bytes,
-//   read through O_NOFOLLOW from the same inode.
-//
-// The hold is a new private directory at the root of the run, outside the blob store. The move is
-// an exclusive hard link into it, then the removal of the original name. Restoration checks the
-// same conditions, refuses when the original path has reappeared, links the held file back
-// exclusively (never overwriting) and only then removes the held name and the holding directory.
-// Both paths stay inside the run, so the outer cleanup removes them on any failure.
+// Simulated disk loss and operator restoration for the local PDS blob-repair trial.
 
 import { closeSync, constants, fstatSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, rmdirSync, unlinkSync, type Stats } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
@@ -37,7 +16,6 @@ const refuse = (reason: string): never => {
   throw new DiskRefusal(reason);
 };
 
-/** The disk work of the harness, kept apart from the reader's work. */
 export interface DiskCost {
   lstat: number;
   realpath: number;
@@ -78,10 +56,6 @@ function real(path: string, cost: DiskCost): string {
 
 const uid = (): number => process.getuid?.() ?? refuse("no user id on this platform");
 
-/**
- * Claims a fresh private run root: an absolute path with no symlink in it, a real directory of mode
- * 0700 owned by this user, named by outer.ts's prefix, and empty. Throws DiskRefusal otherwise.
- */
 export function claimRunRoot(dir: string, cost: DiskCost = newCost()): RunRoot {
   if (!isAbsolute(dir)) refuse("the run root is not absolute");
   if (!basename(dir).startsWith(RUN_PREFIX)) refuse("the run root is not a trial run directory");
@@ -167,12 +141,6 @@ export interface Held {
   readonly sha256: string;
 }
 
-/**
- * Moves aside exactly the first account's permanent file for `expected`, whose raw CID must be
- * `fixedRaw`, in this run's own disk
- * store, into a new private directory at the root of the run. Throws DiskRefusal before moving
- * anything on any mismatch.
- */
 export function holdBlob(root: RunRoot, did: string, fixedRaw: string, expected: Uint8Array, cost: DiskCost = newCost()): Held {
   const started = performance.now();
   try {
@@ -213,11 +181,6 @@ export function holdBlob(root: RunRoot, did: string, fixedRaw: string, expected:
   }
 }
 
-/**
- * The separate operator intervention: puts the held file back at its original path without
- * overwriting anything. Refuses when that path has reappeared. Then removes the held name and the
- * empty holding directory.
- */
 export function restoreBlob(held: Held, expected: Uint8Array, cost: DiskCost = newCost()): void {
   const started = performance.now();
   try {

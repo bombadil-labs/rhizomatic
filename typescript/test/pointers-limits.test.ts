@@ -1,30 +1,3 @@
-// Slice 4.15 (docs/alg2/4-15-source-pointers.md), "Work" and evidence 5: each allowance is fitted and
-// crossed by one under a small private lowering, with every figure derived by hand.
-//
-// True 35 of vectors/alg2/basis.md §28 by hand (Split, act true, roles d and s, D = {A, B},
-// u = (z, aa), h = (aa), p = (z)):
-// - one step; widths S, H, P = 2 + 1 + 1 = 4 slot positions.
-// - uses, reserved in order: both seeds 2 × 2 × 2 = 8; C → A's proof(C) read 1 (9); its pointers(C)
-//   read |S| = 2 (11); C reached 2 × 2 = 4 (15). C → B reuses both reads. Fifteen.
-// - key octets: {role, target Ref(t)} is 59 octets, {ref Ref} 45. A's four incoming uses 236, proof 45
-//   (281), pointers in z 45 (326) and aa 45 (371), B's four 236 (607), C's four 236 (843).
-// - union nodes: the keyed source union of three rows. Type: Set 1 + row record 1 + key {ref} 2 +
-//   Pointer 7 (record, Option(Text) 2, Number, Ref, Text, Target) = 11. Payload: Set 1 + per row record 1,
-//   key 2, Pointer 6 (None) or 7 (Some): 9 + 9 + 10 = 28, so 29. Total 40. The empty proof union is
-//   8 + 1 = 9. Each is checked alone: 40 fits although 9 + 40 = 49.
-// - pair nodes: {source, sourceSigners, target} type 5 + payload 4 (record, Ref, empty Set, Ref) = 9.
-// - rule steps per pair, one per executed expression occurrence: test 0 is and, param, pointer = 3,
-//   its site eq, extract, field, field, row, some, field, field, row = 9 per row (27 on three rows);
-//   test 1 is and, matching, then pointer only when the matching form holds (3 at C → A, 2 at C → B),
-//   its matching site eq, field, field, row, some, literal = 6 on one member, its pointer site is,
-//   field, field, row = 4 per row (12); test 2 is or, literal = 2 (the right arm is skipped), its site
-//   eq, field, field, row, literal = 5 per row (15). C → A 68, C → B 67: 135.
-//
-// Retained hit lists, on paper: every hit is one integer kept for one satisfying predicate run, and
-// every predicate run executes at least one expression occurrence charged to the one rule allowance
-// shared by all pairs and corrections of a calculation. So a calculation keeps at most 1,048,576 hit
-// integers in all, whatever the number of pairs sharing a source read.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculateBasis, calculationCorrection, calculationSourceRead, CalculationWork } from "../src/calculation.ts";
@@ -159,9 +132,6 @@ describe("a missing source entry against the neighbouring stops", () => {
 
 describe("a later pair, a sibling correction and a child share the allowances", () => {
   const H = lazyValue(() => inputsOf(hostClaim().claim, graphOf(HOST, [KID])));
-  // HOST by hand: the read's 2 uses and 90 key octets; fix1 and fix2 15 uses, 843 octets and 135 steps
-  // each; the child (u = (aa)) 4 incoming uses, proof 1 and pointers 1 (6 uses, 2 × 118 + 45 + 45 =
-  // 326 octets) and on aa's rows {2, 0} at C → B: 3 + 18 + 2 + 6 + 8 + 2 + 10 = 49 steps.
   test("uses 38, key octets 2,102 and rule steps 319 fit; one less crosses in the child", () => {
     const m = new CalculationWork();
     assert.equal(calculateLowered(H(), { uses: 38, keyOctets: 2102, ruleSteps: 319 }, m).ok, true);

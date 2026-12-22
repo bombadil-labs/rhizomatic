@@ -1,18 +1,4 @@
-// One member in one AT JSON record value: spec/alg2/17-at-records.md §§1–3 and 5, slice 2.3
-// (docs/alg2/2-3-at-json.md). The binary operations of at.ts stay as they are.
-//
-// prepareJsonRecord returns everything prepareRecord does, plus the record as UTF-8 JSON.
-// checkJsonCarrier takes the raw JSON bytes of one record value where checkCarrier takes the
-// binary record. At step 2 it reads the JSON, then rebuilds the exact binary record, and from
-// there runs the binary checks unchanged: the layout read, the record CID, the descriptor and
-// blob, and the member digest. Any fault in the JSON is `invalid-record`. The JSON is never
-// hashed. inspectJsonDelivery adds 16 §2 member inspection, as inspectDelivery does.
-//
-// The reader is fixed to the shape of this one record. It reads each expected name and value
-// in one pass, keeps every decoded name of every object to refuse a repeat, and refuses an
-// unknown name before reading its value. So no generic value tree, no recursion over arbitrary
-// nesting and no whole-object JSON.parse, which would keep only the last of two equal names and
-// read 32769.0 as 32769.
+// AT JSON record carriage for one member: spec/alg2/17-at-records.md §§1–3 and 5.
 
 import { ExecutionLimit, stableBytes, Work } from "./restricted.ts";
 import {
@@ -36,11 +22,6 @@ import {
   type Prepared,
 } from "./at.ts";
 
-/**
- * The local ceiling on the raw JSON octets of one record value: docs/alg2/2-3-at-json.md,
- * "Bounds". A private limit of this witness, not a wire limit. Above it the check throws
- * ExecutionLimit and has no outcome.
- */
 export const MAX_JSON = 524_288;
 /** The longest padded base64 of an inline member: 4 × ceil(MAX_INLINE / 3). */
 const MAX_BASE64 = 43_692;
@@ -64,13 +45,6 @@ const table = (alphabet: string): Int8Array => {
 const BASE64_VALUES = table(BASE64);
 const BASE32_VALUES = table(BASE32);
 
-// ---------------------------------------------------------------------------------------------
-// Operation 1: prepare
-
-/**
- * The record for one exact member, as prepareRecord gives it, and the same record value as
- * UTF-8 JSON with padded standard base64. The blob, when there is one, stays separate.
- */
 export function prepareJsonRecord(member: Uint8Array, work: Work = new Work()): JsonPrepareResult {
   const { result, bytes } = prepareOwned(member, work);
   if (!result.ok) return result;
@@ -90,15 +64,6 @@ export function prepareJsonRecord(member: Uint8Array, work: Work = new Work()): 
   return { ...result, json };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Operation 2: check the carrier bytes
-
-/**
- * 17 §3 for an AT JSON record value, in the order and with the results of checkCarrier.
- * Step 1 checks the location. Then a record above MAX_JSON octets throws ExecutionLimit, before
- * any snapshot or parse. Step 2 reads the JSON and rebuilds the binary record; any fault is
- * `invalid-record`. Steps 3–5 are the binary checks on that record.
- */
 export function checkJsonCarrier(delivery: JsonDelivery, work: Work = new Work()): CarrierResult {
   checkWork(work);
   const input = takeDelivery(delivery);
@@ -114,17 +79,11 @@ export function checkJsonCarrier(delivery: JsonDelivery, work: Work = new Work()
   return checkRecord(input, record, work);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Operation 3: inspect a delivery
-
 /** checkJsonCarrier once, then 16 §2 inspection, exactly as inspectDelivery. */
 export function inspectJsonDelivery(delivery: JsonDelivery, work: Work = new Work()): DeliveryResult {
   checkWork(work);
   return inspectCarried(checkJsonCarrier(delivery, work), work);
 }
-
-// ---------------------------------------------------------------------------------------------
-// 17 §2: the JSON record value
 
 /** Any fault in the JSON value. Caught once, at the top. */
 class Invalid {}
@@ -136,14 +95,7 @@ interface Fields {
   blob: { digest: Uint8Array; size: number } | null;
 }
 
-/**
- * The binary record for one JSON record value, or null. The bytes are stable for the call.
- * Passes: one strict UTF-8 decode, one scan of the text, one base64 or base32 decode of the
- * payload string, and the rebuilt record.
- */
 function recordFromJson(json: Uint8Array, work: Work): Uint8Array | null {
-  // The supplied octets are charged once, before decoding, so malformed UTF-8 is charged too
-  // (docs/alg2/2-4-at-reply.md, "Work and expansion"). Items are added after the scan.
   Work.frame(work, json.length, 0);
   let text: string;
   try {
@@ -244,10 +196,6 @@ class JsonReader {
     return { digest, size };
   }
 
-  /**
-   * One object. `field` reads the value of each name and throws on a name it does not expect.
-   * A repeated decoded name, a trailing comma or a missing separator is invalid.
-   */
   #object(field: (name: string) => void): void {
     this.#expect(0x7b);
     this.items += 1;
@@ -342,10 +290,7 @@ class JsonReader {
     return value;
   }
 
-  /**
-   * The size: a JSON number token in ordinary decimal with no sign, fraction, exponent or
-   * leading zero, from MAX_INLINE + 1 through MAX_BLOB. Bounded to seven digits before use.
-   */
+  /** Decimal integer with no sign, fraction, exponent or leading zero, in (MAX_INLINE, MAX_BLOB], bounded to 7 digits. */
   #size(): number {
     const text = this.#text;
     const first = text.charCodeAt(this.#at);
@@ -387,10 +332,7 @@ class JsonReader {
   }
 }
 
-/**
- * Standard RFC 4648 §4 base64 of 1 through MAX_INLINE octets, padded or with the final padding
- * omitted entirely. Unused bits are zero. The length is bounded before allocation.
- */
+/** Standard RFC 4648 §4 base64 (1..MAX_INLINE octets), with padding present or completely omitted; unused bits must be zero. */
 function base64(text: string): Uint8Array {
   if (text.length > MAX_BASE64) throw INVALID;
   let n = text.length;
@@ -421,10 +363,7 @@ function base64(text: string): Uint8Array {
   return out;
 }
 
-/**
- * The raw CID link of 17 §2: lowercase b, then 58 lowercase base32 digits of 36 octets with zero
- * unused bits, the octets 01 55 12 20 and a SHA-256 digest. Returns the digest.
- */
+/** Raw CID link (spec/alg2/17-at-records.md §2): 'b' + 58 lowercase base32 chars decoding to 01 55 12 20 + SHA-256, zero unused bits. */
 function rawLink(text: string): Uint8Array {
   if (text.length !== 59 || text.charCodeAt(0) !== 0x62) throw INVALID;
   const out = new Uint8Array(36);

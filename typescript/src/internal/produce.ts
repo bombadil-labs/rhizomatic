@@ -1,14 +1,4 @@
-// A Basis produced from one authorized success (spec/alg2/14-basis.md §§1–2) under the local
-// policy of docs/alg2/4-10-produce-basis.md. ../produce.ts holds the public exports; the driver
-// that binds and executes lives in ./calls.ts.
-//
-// The assembly takes the parts of one successful run that the Basis keeps, already selected by the
-// driver: the root pin, every selected publication, the clock, the demanded arguments, the root
-// slots, the changed bindings at demanded calls, the distinct run entries with their strict
-// DemandEntry (a probe DemandEntry for an entry used only by probes, docs/alg2/3-64-ready.md) and the
-// two result records of the Candidates observation. It orders the entries,
-// bounds and sizes the whole item before allocating it, writes it once and hands the bytes to the
-// default Basis reader, which checks them, hashes them once and seals the item.
+// Producing a Basis from one authorized success: spec/alg2/14-basis.md §§1–2.
 
 import type { DemandEntry } from "../demands.ts";
 import { requestQuestion, prefixItems, type ColumnPrefix } from "../request.ts";
@@ -22,43 +12,23 @@ import { envelope } from "./wire.ts";
 import { compareOctets } from "./octets.ts";
 import { exposeCounts } from "./counts.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Limits
-
-/**
- * The private ceilings of a produced item: exactly the 4.9 reader's (BASIS_LIMITS), which checks
- * it last. Read at call time: this module and ./basis.ts are in one import cycle.
- */
 export type ProduceLimits = BasisLimits;
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
 export function loweredProduce(limits: unknown): ProduceLimits {
   return loweredBasis(limits);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Work
-
 function counters() {
   return {
-    /** Executions begun after the meter, selection and batch flag passed; items sealed. */
     executions: 0, bases: 0,
-    /** Root parameters and static value dependencies examined, then arguments kept. */
     parameters: 0, arguments: 0,
-    /** Selection of restrictions: changed bindings examined and those kept at demanded calls. */
     changed: 0, restrictions: 0,
-    /** Distinct entries, issuer appearances and the octets of the key pairs prepared once for ordering. */
     entries: 0, issuers: 0,
-    /** UTF-8 octets prepared for distinct requested columns. */
     nameOctets: 0, keyOctets: 0,
-    /** Comparisons of two triples while ordering and the name, index and key octets they examined. */
     tripleComparisons: 0, tripleOctets: 0,
-    /** Link entries sealed (two per entry), position lookups and positions examined by them. */
     links: 0, lookups: 0, positions: 0,
-    /** Embedded pairs sized, their expanded nodes and the fraction units a fresh reader spends. */
     pairs: 0, pairNodes: 0, fractions: 0,
-    /** Octets measured (up to a crossing) and written. */
     sizedOctets: 0, writtenOctets: 0,
-    /** Entry forms and commitments compared with the agreed coverage after the final read, one per entry. */
     commitmentChecks: 0,
   };
 }
@@ -69,13 +39,6 @@ let rootOfMeter: (meter: ProduceWork) => RootWork;
 let valueOfMeter: (meter: ProduceWork) => ValueWork;
 let basisOfMeter: (meter: ProduceWork) => BasisWork;
 
-/**
- * Counts of executions that produce a Basis. It only accumulates; every allowance belongs to one
- * execution. The binding, the root and the whole execution count on root (its program holds every
- * execution count of ./program.ts); key encoding and the sizing of the item on value; the final
- * check of each item by the default reader, its one whole-item hash and its commitments included,
- * on basis. Nothing a caller reads changes a check.
- */
 export class ProduceWork {
   readonly #counts = counters();
   readonly #root = new RootWork();
@@ -93,28 +56,20 @@ export class ProduceWork {
     basisOfMeter = (meter) => meter.#basis;
   }
 
-  /** The root binding and, on its program, the binding walk and the execution. */
   get root() { return this.#root; }
-  /** Typed work of encoding keys for ordering and of sizing and writing the item. */
   get value() { return this.#value; }
-  /** The default reader's check of each assembled item, and the projections it performs. */
   get basis() { return this.#basis; }
 
-  /** An independent snapshot of this meter's own counts; root, value and basis give theirs. */
   toJSON() {
     return { ...this.#counts };
   }
 }
 
-/** The meter's parts, for the driver. */
 export function produceMeter(meter: unknown): { readonly counts: Counters; readonly root: RootWork; readonly value: ValueWork; readonly basis: BasisWork } {
   const counts = countsOf(meter);
   const m = meter as ProduceWork;
   return { counts, root: rootOfMeter(m), value: valueOfMeter(m), basis: basisOfMeter(m) };
 }
-
-// ---------------------------------------------------------------------------------------------
-// The links
 
 interface LinkState {
   /** The run entry at each table position, and the table position of each run entry. */
@@ -126,12 +81,6 @@ const sealedLinks = Symbol("basis links");
 let constructLinks: (state: LinkState) => BasisLinks;
 let openLinks: (x: unknown) => LinkState | null;
 
-/**
- * The local links of one produced Basis (docs/alg2/4-10-produce-basis.md): a permutation between
- * zero-based table positions and the distinct entries of the run, numbered by first use, and its
- * inverse. They belong to the local caller beside the run. Neither the Basis, the observation nor
- * a portable result refers to them. Immutable.
- */
 export class BasisLinks {
   readonly #state: LinkState;
   private constructor(token: typeof sealedLinks, state: LinkState) {
@@ -160,7 +109,6 @@ function lookup(links: unknown, i: unknown, meter: unknown, table: "entryAt" | "
   return a[i]!;
 }
 
-/** Whether x is a genuine link handle. Reads no caller-defined property. */
 export function isBasisLinks(x: unknown): x is BasisLinks { return openLinks(x) !== null; }
 /** The number of table positions, equal to the number of distinct run entries. */
 export function linkCount(links: BasisLinks): number { return linksOf(links).entryAt.length; }
@@ -172,9 +120,6 @@ export function linkEntry(links: BasisLinks, p: number, meter: ProduceWork = new
 export function linkPosition(links: BasisLinks, e: number, meter: ProduceWork = new ProduceWork()): number {
   return lookup(links, e, meter, "positionOf");
 }
-
-// ---------------------------------------------------------------------------------------------
-// The assembly
 
 /** The parts of one successful run that a Basis keeps, selected by the driver. */
 export interface BasisParts {
@@ -215,10 +160,7 @@ export interface Prepared {
   readonly qualification: number;
   /** The agreed commitment, null for an unavailable report (only a probe-only entry can have one). */
   readonly digest: Uint8Array | null;
-  /**
-   * The response pair of an entry with any strict use; null for an entry used only by probes, which
-   * retains exactly its digest or null (docs/alg2/3-64-ready.md, "Three response forms").
-   */
+  /** Response pair for entries with any strict use; null for probe-only entries. */
   readonly response: Value | null;
 }
 
@@ -233,11 +175,7 @@ function compareTriples(a: Prepared, b: Prepared, c: Counters): number {
   return 0;
 }
 
-/**
- * A bottom-up balanced merge sort of the prepared entries. Each comparison is charged to the entry
- * taken, so one round examines at most N + B octets, B the total triple octets, and there are
- * ceil(log2 N) rounds. Two equal triples at distinct run entries are a defect of this witness.
- */
+/** Balanced merge sort of prepared entries; two equal triples at distinct run entries indicate an internal invariant violation. */
 function order(xs: Prepared[], c: Counters): Prepared[] {
   let a = xs;
   let b: Prepared[] = new Array(xs.length);
@@ -261,13 +199,6 @@ function order(xs: Prepared[], c: Counters): Prepared[] {
   return a;
 }
 
-/**
- * Prepare, order, bound, write and check one Basis (14 §§1–2). Request counts are checked before
- * any entry is prepared, issuer counts before each list; the whole item is sized against the
- * remaining ceilings before its buffer exists; the default reader then checks and seals the bytes
- * with its own fresh budget. A refusal of those bytes, or a strict commitment that differs from
- * the agreed coverage digest, is a defect of this witness and throws Error.
- */
 export function assembleBasis(parts: BasisParts, limits: ProduceLimits, meter: unknown): {
   readonly basis: BasisItem; readonly links: BasisLinks;
   /** The prepared entries in table order, for the Replay producer of ./retain.ts. */
@@ -283,8 +214,6 @@ export function assembleBasis(parts: BasisParts, limits: ProduceLimits, meter: u
   const prepared: Prepared[] = [];
   for (let e = 0; e < n; e += 1) {
     const { column, demand } = parts.entry(e);
-    // docs/alg2/3-64-ready.md: an entry with any strict use is strict, even after a probe; one used
-    // only by probes keeps its probe DemandEntry. A delivery never promotes a probe.
     c.entries++;
     const cov = coverageIssuers(demand.coverage);
     if (cov.issuers.length > limits.issuers) throw new ExecutionLimit(`a Basis entry exceeds ${limits.issuers} issuers`);

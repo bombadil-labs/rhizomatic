@@ -1,5 +1,4 @@
-// Discovery as one step of a run of reads and corrections: spec/alg2/08-discovery.md §2 and
-// 09-programs.md §5.
+// Discovery step inside a shared run: spec/alg2/08-discovery.md §2 and 09-programs.md §5.
 
 import { bindKeys } from "../../request.ts";
 import { type Value } from "../../value.ts";
@@ -12,28 +11,14 @@ import { failedAt, type Failure, type Position } from "./position.ts";
 import { type DiscoveryVisit, explore } from "./discovery.ts";
 import type { Acquirer, BatchPart } from "../decisions.ts";
 
-/** One discovery of a program run (docs/alg2/3-62-echoes.md): its checked operands and slot S of table positions. */
 export interface DiscoveryPlan {
   readonly seeds: Value;
   readonly roles: Value;
   readonly r: number;
   readonly S: readonly number[];
-  /** The traversal meter of this discovery. */
   readonly dw: DiscoverWork;
 }
 
-/**
- * Whole discovery as one step of a run of reads, discoveries and corrections
- * (docs/alg2/3-62-echoes.md, "One program instruction" 3–5). The seeds are queued in typed order,
- * marked on entry; their uses are the caller's, reserved before this call. With zero roles nothing
- * is visited. At each reached t, in visit order, one batch of incoming questions in role order then
- * S order, numbered from visit × r × |S|; each newly encountered citing Ref reserves r × |S| logical
- * uses before it is queued. Each individually valid response in demand order and each of its rows
- * in typed order can reach its citing Ref; a failed component adds nothing and never stops other
- * branches. At the end of a batch a known identity conflict wins; otherwise the walk completes and
- * then any failed request or inventory disagreement refuses incomplete. The implied-row check is
- * the caller's.
- */
 export function traverseDiscovery(
   plan: DiscoveryPlan, acq: Acquirer,
 ): { readonly outcome: "passed"; readonly found: readonly Uint8Array[]; readonly visits: readonly DiscoveryVisit[] } | { readonly outcome: Failure } {
@@ -69,12 +54,6 @@ export function traverseDiscovery(
   return { outcome: "passed", found: frontier.found, visits: Object.freeze(visits) };
 }
 
-/**
- * One visit of a whole-and-parts discovery of a program run (docs/alg2/3-63-inside.md): the
- * reached Ref; its |S| pointers positions in slot order; the distinct exposed positions in
- * increasing numeric order, each with its (slot position, local row) contributors in slot then
- * row order; then its (1 + p) × r × |S| incoming positions in (target, role, component) order.
- */
 export interface PartsVisitRun {
   readonly ref: Uint8Array;
   /** The local demand of this visit's first pointers question. */
@@ -86,19 +65,6 @@ export interface PartsVisitRun {
   readonly incoming: readonly Position[];
 }
 
-/**
- * Whole-and-parts discovery as one step of a run of reads, discoveries and corrections
- * (docs/alg2/3-63-inside.md, "A second source of questions" 3–6, with 3.27 §§2–6). The seeds are
- * queued in typed order; their (1 + r) × |S| uses each are the caller's, reserved before this call.
- * With zero roles nothing is visited. At each reached t two batches: strict pointers at {ref = t}
- * in S order, then, after reserving p × r × |S| more uses for the p distinct exposed positions,
- * strict incoming at Ref(t) and at Occurrence(t, i) for each exposed i in increasing order, every
- * role in typed order and every component of S at each target. Local demands count both batches
- * from zero in visit order. Only incoming rows of individually valid responses reach their citing
- * Refs; each new one reserves (1 + r) × |S| uses before it is queued. A known identity conflict at
- * the end of either batch wins; otherwise the walk completes and then any failed request or
- * inventory disagreement refuses incomplete. The implied-row check is the caller's.
- */
 export function traverseDiscoveryParts(
   plan: DiscoveryPlan, acq: Acquirer,
 ): { readonly outcome: "passed"; readonly found: readonly Uint8Array[]; readonly visits: readonly PartsVisitRun[] } | { readonly outcome: Failure } {
@@ -160,12 +126,6 @@ export function traverseDiscoveryParts(
   return { outcome: "passed", found: frontier.found, visits: Object.freeze(visits) };
 }
 
-/**
- * The distinct positions of the individually valid pointers responses of one visit, each with its
- * (slot position, local row) contributors in slot then row order (3.27 §3). Only the verified
- * position of each kept 3.19 row is read: one map probe per received row, then one merge sort of
- * the distinct positions.
- */
 function exposedOf(dw: DiscoverWork, pointers: readonly Position[]): { exposed: number[]; contributors: number[][] } {
   const index = new Map<number, number>();
   const found: number[] = [];

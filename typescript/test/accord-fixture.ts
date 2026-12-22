@@ -1,11 +1,3 @@
-// Hand fixtures for slice 3.49 (docs/alg2/3-49-program-correlate.md): Accord of vectors/alg2/replay.md
-// §22, its variations, the (L,R) stores of discovery §§8, 16 and 18 and an independent hand model of
-// §§22–23 and discovery §20. Every program item is assembled here by the hand encoders of ./hand.ts and
-// ./policy-fixture.ts from the notation that §22 prints. The stores are those of ./rows-fixture.ts:
-// each body, holding, question, response and signed answer is written there from the discovery text.
-// The hand model below reads only the fixture data (bodies, holdings, grant rows) and the published
-// rule; no witness code builds an expected value.
-
 import type { ContextColumn } from "../src/program.ts";
 import { ar, bs, clean, hex, J, K, sha, tg, tx, unhex } from "./hand.ts";
 import { arg, call, iface, imp, port } from "./calls-fixture.ts";
@@ -28,9 +20,6 @@ export { claimOfItems, itemsOf, type Items6 } from "./helpers/claims.ts";
 export { sized } from "./helpers/cbor.ts";
 
 export { ar, bs, clean, hex, J, K, sha, tx, unhex, REF, G_ROWS, CAUSES_T, G_T, I_T, R_T, T_T };
-
-// ---------------------------------------------------------------------------------------------
-// Accord (§22): five parameters, one slot u, one correction, three outputs.
 
 const rowField = (n: string) => X.field(X.row, n);
 const pField = (n: string) => X.field(rowField("p"), n);
@@ -80,9 +69,6 @@ export const ECHO = clean(program({ params: [decl.param("p", "relation", G_T)], 
 export const ECHO_IFACE = iface([decl.param("p", "relation", G_T)], [], [port("left", G_T), port("right", G_T)]);
 export const ECHO_IMPORT = imp("echo", sha(ECHO), ECHO_IFACE);
 export const echoCall = (selected: readonly string[]) => decl.ins("copy", call("echo", [arg("p", "relation", opd("grants"))], [], selected));
-
-// ---------------------------------------------------------------------------------------------
-// Arguments (§22): seed f, roles quotes and uses, the seven grants of discovery §19, K and role.
 
 const { f, a, b, c, d } = REF as Record<"f" | "a" | "b" | "c" | "d", string>;
 export { f, a, b, c, d };
@@ -163,9 +149,6 @@ export const COLUMNS = (["L", "R"] as const).map((name) => ({
 export const handInvocation = (o: AccordRun = {}) => handRoot({
   program: o.program ?? ACCORD, args: argHexes(o).map(valueOf), outputs: [0], candidates: [1, 2], at: null, columns: COLUMNS, slots: [slotOf(o.S)],
 });
-
-// ---------------------------------------------------------------------------------------------
-// The hand model (discovery §§8, 16, 18 and 20; replay §§22–23), from the fixture data alone
 
 const letterOf = (h: string) => LETTERS.find((l) => REF[l] === h)!;
 const refOrder = (x: string, y: string) => Buffer.compare(unhex(x), unhex(y));
@@ -288,9 +271,6 @@ export function decisionRows(m: Model): number[] {
   return rows.map((r) => sorted.indexOf(r));
 }
 export { letterOf };
-
-// ---------------------------------------------------------------------------------------------
-// The evaluation by hand (15 §§1–2): the 28 strict entries of the full lab
 
 /** Every entry the full Accord run demands: both incoming roles at all five Refs in L and R, and pointers(a..d) in L and R. */
 export function accordUses(): Use[] {

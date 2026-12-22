@@ -1,6 +1,3 @@
-// The isolation boundary: the inner command refuses to start on the host, and the outer command's
-// forced timeout still removes the run directory and leaves no process behind.
-
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
@@ -103,11 +100,6 @@ function naming(path: string): number[] {
   return found;
 }
 
-/**
- * Runs the outer Node process directly, in its own process group, with a private TMPDIR parent
- * and a report file outside it. `close` decides when to close the read end of its stdout.
- * Bounded: the group is killed in every case, and the parent is checked, then removed.
- */
 async function brokenPipe(
   args: readonly string[],
   close: (output: string) => boolean,

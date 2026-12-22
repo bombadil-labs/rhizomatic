@@ -1,32 +1,3 @@
-// Slice 3.53 (docs/alg2/3-53-panel-items.md), evidence 3: the other roots of item links in
-// vectors/alg2/replay.md §30, "Other roots of item links", and the brief's controls. Every expected
-// collection, path, link and null below is derived by hand beside the assertion, before any witness
-// call, from chapter 01 order and the written syntax.
-//
-// Match and attach (hand). Left rows x = a, b; right rows x = a, c, d. The left key
-// Set(Text, [row.x, row.x]) gives {a} and {b}, both items to element 0, the miss at b included. The
-// right key Set(Text, [row.x]) gives {a}, {c}, {d}, one item each, even with the left relation empty.
-// present keeps a (left 0); absent keeps b (left 1). attach gives Some(right 0) at a and None at b.
-//
-// The summary control (hand, §30). board gains pick = first by W desc, then List(Text, [B, A]) asc;
-// ships = sum of if(W, 1, 0); share = mean of the same, with W = member(ship, Set(Text, [A, B])).
-// Declaration order: unique 0, line 1, count 2, pick 3, ships 4, share 5; field order count, key,
-// line, pick, share, ships, unique. Mixed group {K,L}: both W are true; pair 0 has [B, A] =
-// [block, ship], pair 2 [ship, block], so pair 0 wins and pair 2 is the losing alternative, ships
-// Some(2), share Some(1). W's Set is {block, ship}: ship (element 1) from item 0 at pair 0 (A ship)
-// and item 1 at pair 2 (B ship). {K}: pair 1 alone, W's Set {ship} from both items, Some(1) twice.
-// {L}: None three times. With variant 1 only pair 1 is requested: pairs 0 and 2 keep grouping links
-// and give null for every pick term and numeric term.
-//
-// Forms (hand). A summary over A = {x: a}, {x: b} groups by a record with fields in name order:
-// c = if(eq(row.x, "a"), Set(Text, [row.x]), Set(Text, [row.x, row.x])); d = case(some(row.x),
-// Set(Text, []), b, Set(Text, [local b, local b])); e = Set(Text, []); f and g = the same host
-// array Set(Text, [row.x]); h = param s, an equal Set(Text) {a} with no constructor. Sites in
-// preorder: c's then [1,0,1,2], c's else [1,0,1,3], d's None arm [1,1,1,2], d's Some arm
-// [1,1,1,4], e [1,2,1], f [1,3,1], g [1,4,1]. Row a: then {a}, else unreached, None arm
-// unreached, Some arm {a} from items 0 and 1, e reached and empty, f and g {a} each. Row b: then
-// unreached, else {b} from both items.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
@@ -163,9 +134,6 @@ function verifyClaimOf(x: ReturnType<typeof itemsOf>, program: string, never: ()
     { rosters: never, bodies: never, held: never }).r.ok;
 }
 
-// ---------------------------------------------------------------------------------------------
-// The summary control
-
 const W = (a: string, b: string) => X.bin("member", X.literal("02", tx("ship")), ctor("set", "02", [a, b]));
 const ONE_OR_ZERO = X.if(W(A_, B_), X.literal("01", num(1)), X.literal("01", num(0)));
 const PAIR_ROW = ar("0e", ar(ar(tx("left"), OFFER_ROW), ar(tx("right"), OFFER_ROW)));
@@ -269,9 +237,6 @@ describe("§30: the summary control", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Forms: arms, binders, empty sites, shared syntax and equal unrelated values
-
 describe("forms on a supplied summary: chosen and skipped arms, a local binder, an evaluated empty site, shared syntax, an equal unrelated value", () => {
   const KEY_FIELDS: [string, Ty][] = ["c", "d", "e", "f", "g", "h"].map((n) => [n, { kind: "set", of: text }]);
   const KEY: Ty = { kind: "record", fields: KEY_FIELDS };
@@ -334,9 +299,6 @@ describe("forms on a supplied summary: chosen and skipped arms, a local binder, 
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Sparse bindings
-
 describe("sparse bindings: an absent earlier parameter and a later one read only inside a constructor", () => {
   // Names in order: offers, spare, tag. spare is never read; tag only inside the predicate's Set.
   const P = clean(ar(tx("rhizomatic.program"), "02", tx("preview.1"),
@@ -363,9 +325,6 @@ describe("sparse bindings: an absent earlier parameter and a later one read only
     assert.equal(runResults(p.r.outcome.run)[0]!.value === undefined, false);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// A child on two inputs
 
 describe("a child twice on different inputs", () => {
   const XS_T = ar("0d", ar("0e", ar(ar(tx("x"), "02"))));
@@ -416,9 +375,6 @@ describe("a child twice on different inputs", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Handles, coordinates, copies and module loads
 
 describe("handles, coordinates, copies and module loads", () => {
   const p = panelRun();

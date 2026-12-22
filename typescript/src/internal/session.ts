@@ -1,8 +1,4 @@
-// A 3.25 sequence whose later keys become known one step at a time (docs/alg2/3-40-computed-reads.md),
-// each step over its own slot of table columns (docs/alg2/3-42-slots.md).
-// Only ./program.ts runs one. The fixed sequence of ../sequence.ts and this session share the same
-// stepper (./decisions.ts) and the same step sealing, so one comparison, one question index, one
-// set of joint totals and one use and octet allowance continue across every step of a call.
+// Step-by-step read session for program execution across per-step slots.
 
 import { bindKeys, type IndexName } from "../request.ts";
 import { setSize, type Value } from "../value.ts";
@@ -16,10 +12,6 @@ type SessionStep =
   | { readonly ok: true; readonly step: SealedStep }
   | { readonly ok: false; readonly reason: "identity-conflict" | "incomplete" };
 
-/**
- * The program runner keeps this closure local, so its caller can never supply a stepper, observe a
- * partial sequence or continue after a refusal or exception.
- */
 export function beginSequence(
   at: bigint | null,
   columns: readonly unknown[],
@@ -39,10 +31,6 @@ export function beginSequence(
   return {
     /** The table's column names, in table order. */
     names,
-    /**
-     * One strict step over a slot: its flattened global column positions in slot order. Uses on
-     * keys not known at the start are reserved here, before the first callback of this step.
-     */
     step(index: IndexName, keys: Value, known: boolean, slot: readonly number[]): SessionStep {
       const binding = bindKeys(index, keys, vw);
       if (binding === null) throw new Error("checked keys have an exact key schema of the index");

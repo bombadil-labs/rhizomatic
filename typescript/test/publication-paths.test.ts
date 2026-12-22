@@ -1,6 +1,3 @@
-// Slice 4.6: selected import paths, invocations §§12–13. Expected bytes, counts and orders come
-// from the vector tables and from the separate model below, written from the table in §13.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ar, bs, hex, int, K, sha, unhex } from "./hand.ts";
@@ -200,9 +197,6 @@ describe("invocations §12: two paths to P", () => {
     assert.equal(outcome(selectPublications(u(PIN.BR), table(THREE), [choice([], BODY.JH, PIN.H)])), "invalid-binding at []");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §13: an independent model of the first outcome and the work in each case
 
 const FAULT = ["", "", "", "address-mismatch", "invalid-publication", "unsupported", "invalid-body", "invalid-encoding"] as const;
 

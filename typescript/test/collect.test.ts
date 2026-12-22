@@ -1,16 +1,3 @@
-// Slice 3.15 (docs/alg2/3-15-collect.md): collect reducers beside count, sum and mean in one
-// summary. A collect field is the Set of distinct term values of a requested group, empty on an
-// empty group. For each element the run keeps every group row whose term produced it, and a reader
-// looks one element up by result position, reducer position and element position.
-//
-// Expected rows, orders, positions, producers, acts, octet counts and digests come from
-// vectors/alg2/relations.md §§1, 5, 6, 8 and 21, spec/alg2/07-relations.md §§4 and 6,
-// spec/alg2/10-observations.md §2, spec/alg2/01-values.md §1 and spec/alg2/05-typed-bytes.md §2.
-// Positions are derived beside each assertion from whole-row order, never read back from the
-// witness. Octet counts are rederived from the encoding rules of chapter 05 beside each digest.
-// Node counts follow docs/alg2/3-1-typed-keys.md and the formulas of the brief. Arithmetic charges
-// use the table of docs/alg2/3-13-sensors.md over widths measured here.
-
 import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
@@ -40,9 +27,6 @@ import {
   B, bool, entity, list, N, none, num, option, record, ref, set, some, T, text, time, Tm, typeNodeCount, type Ty,
 } from "./helpers/types.ts";
 import { expectDigest, json, make, same, TRUE } from "./helpers/values.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Helpers
 
 const keyTy: Ty = { kind: "key" };
 const tuple = (n: number): Ty => ({ kind: "tuple", items: new Array<Ty>(n).fill(bool) });
@@ -85,9 +69,6 @@ function producersOf(r: SummaryRun, position: number, reducer: number, name: str
 
 /** X(w) = 256^(w−1): the smallest magnitude of width w. */
 const X = (w: number): bigint => 256n ** BigInt(w - 1);
-
-// ---------------------------------------------------------------------------------------------
-// relations.md §21: which acts support each collected finding?
 
 // Entities m, n, o, p are 6d through 70 hex. e1 to e7 repeat 01 to 07; f1 and f2 repeat 11 and 22.
 const [EM, EN, EO, EP] = [0x6d, 0x6e, 0x6f, 0x70];
@@ -164,11 +145,6 @@ const DIGEST21 = {
 //   ({},o,{}) 83 80 41 6f 80 (5), m 83, 69, 2 and {e1,e3,e4} 83 + 3 × 34 (103): 175, n 83, 69, 2 and
 //   {e5,e6} 69: 141. Total 29 + 36 + 1 + 5 + 175 + 141 = 387.
 //   A empty: 83 and three rows of 4: 13. Total 29 + 24 + 13 = 66. K empty: 29 + 24 + 1 = 54.
-
-// Sizes (docs/alg2/3-1-typed-keys.md). The findings type is Set, record, Set, Ref and Entity: 5.
-// Payload: the Set node, ({},o) 1 + 1 + 1 and two rows of 1 + (1 + 2) + 1: 1 + 3 + 5 + 5 = 14.
-// Together 19. By the brief: K's type 3 plus r = 1 and the Ref inside Set(Ref) gives 5; K's
-// payload 1 + 3 × 2 = 7; m × r = 3; each distinct element one node: 4. 5 + 7 + 3 + 4 = 19.
 
 describe("relations.md §21: same rows, different support", () => {
   test("the plan checks four occurrences and infers Set({findings Set(Ref), key Entity})", () => {
@@ -494,9 +470,6 @@ describe("relations.md §21: follow both copies", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Brief, evidence 2: relations.md §§1, 5 and 8 in scope, values at their own types and refusals
-
 describe("relations.md §1 step 4: collect authors over a published result", () => {
   // R(findings Set(Ref), method Entity) = {(m,{a,b}), (n,{b}), (o,{})}. a and b repeat 0a and 0b.
   // The headers (author Key, ref Ref) are {(K,a), (J,b)}, with J and K repeating 4a and 4b.
@@ -694,21 +667,14 @@ describe("static refusals (brief, evidence 2; relations.md §8)", () => {
     invalidSummary(item([["c", collectOf(ifThen(lit(TRUE), FINDING, BY_METHOD))]]), AM, "unlike arm types");
     invalidSummary(item([["c", collectOf(field(row, "key"))]]), AM, "a field only in K");
     invalidSummary(item([["n", COUNT], ["c", collectOf(field(row, "n"))]]), AM, "a sibling field");
-    // list and first check from slice 3.50 (docs/alg2/3-50-ordered-choices.md).
     assert.ok(checkSummary(item([["l", ["list", FINDING, []]]]), AM).ok);
     assert.ok(checkSummary(item([["f", ["first", []]]]), AM).ok);
-    // Slice 3.52 (docs/alg2/3-52-collection-items.md) checks the List and Set constructors: this two-item
-    // set is now an arity fault, a well-formed one checks, and prefix stays deferred.
     invalidSummary(item([["c", collectOf(["set", [FINDING]])]]), AM, "a set constructor with two items");
     assert.ok(checkSummary(item([["c", collectOf(["set", ref, [FINDING]])]]), AM).ok);
     invalidSummary(item([["c", collectOf(["set", entity, [FINDING]])]]), AM, "a Ref item in a Set of Entity");
-    // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Refs is a
-    // type fault now. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Refs is a type fault.
     invalidSummary(item([["c", collectOf(["prefix", FINDING, FINDING])]]), AM, "prefix of Refs");
     invalidSummary(item([["c", collectOf(["occurrence", FINDING, FINDING])]]), AM, "occurrence of Refs");
     const MEDIA = ["field", ["literal", make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })], "media"];
-    // Superseded by slice 3.58 (docs/alg2/3-58-bytes.md, item 4): collecting a Bytes selection
-    // checks, Text from media and List(Number) from octets.
     assert.ok(checkSummary(item([["c", collectOf(MEDIA)]]), AM).ok);
     assert.ok(checkSummary(item([["c", collectOf([MEDIA[0], MEDIA[1], "octets"])]]), AM).ok);
     // The first failure in declaration order wins, whichever valid item precedes it.
@@ -717,12 +683,10 @@ describe("static refusals (brief, evidence 2; relations.md §8)", () => {
     // The order entry with the Bytes selection checks now, so the later fault at a decides.
     invalidSummary(item([["z", ["list", FINDING, [[MEDIA, "asc"]]]], ["a", collectOf(field(row, "missing"))]]), AM, "a later fault after a selection");
     assert.ok(checkSummary(item([["z", ["list", FINDING, [[MEDIA, "asc"]]]]]), AM).ok);
-    // The superseded deferral (3.52): the malformed set constructor in an order is now the first fault.
     invalidSummary(item([["z", ["list", FINDING, [[["set", [FINDING]], "asc"]]]], ["a", collectOf(field(row, "missing"))]]), AM);
   });
 
   test("a stopping term only on an unrequested row never runs", () => {
-    // p's row squares a 1,023-octet Number: 1023 · 1023 + 1 + 2046 · 2 units, above the allowance.
     const BIG = record(["k", entity], ["v", num]);
     const decls: ParameterDeclaration[] = [["A", "relation", set(BIG)], ["K", "relation", set(KEY_E)]];
     const v = field(row, "v");
@@ -742,9 +706,6 @@ describe("static refusals (brief, evidence 2; relations.md §8)", () => {
 function links0(r: SummaryRun, k: number): number {
   return r.links().requests.indexOf(k);
 }
-
-// ---------------------------------------------------------------------------------------------
-// Brief, evidence 3: sizes at the limit, each distinct element charged per field and request
 
 const KB = record(["key", bool]);
 const ID_K = record(["id", num], ["k", bool]);
@@ -810,9 +771,6 @@ describe("sizes at the limit (brief, evidence 3)", () => {
     assert.equal(m.executed, 3);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Brief, evidence 4: levels and type nodes at check time
 
 describe("levels and type nodes at check time (brief, evidence 4)", () => {
   const nested = (d: number): Ty => {
@@ -898,9 +856,6 @@ describe("levels and type nodes at check time (brief, evidence 4)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Brief, evidence 5: comparisons and the shared component allowance
-
 describe("comparisons and component visits (brief, evidence 5)", () => {
   test("4,096 IDs under true collecting Time(37i mod 64): 64 elements, every position, 73 nodes", (t) => {
     const n = 4_096;
@@ -961,9 +916,6 @@ describe("comparisons and component visits (brief, evidence 5)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Brief, evidence 6: the 3.14 review case and one arithmetic allowance
-
 describe("one run's arithmetic and occurrences in declaration order (brief, evidence 6)", () => {
   const KV = record(["k", bool], ["v", num]);
   const decls: ParameterDeclaration[] = [["A", "relation", set(KV)], ["K", "relation", set(KB)]];
@@ -980,7 +932,6 @@ describe("one run's arithmetic and occurrences in declaration order (brief, evid
       const s = checkedSummary(summarize("K", "A", field(row, "k"), [["s", wrap(square)], ["t", wrap(unit)]]), decls);
       const m = new ExpressionWork();
       assert.throws(() => runSummary(s, [["K", kb(false, true)], ["A", A]], m), ExecutionLimit);
-      // false: s (6) and t (6); true: s stops with nothing charged.
       assert.equal(m.arithmeticUnits, 2 * SMALL);
       // E (2) on two rows, false's s (5) and t (3), true's s (5). s for both keys first would stop
       // after 4 + 5 + 5 = 14 with 6 units.
@@ -1019,9 +970,6 @@ describe("one run's arithmetic and occurrences in declaration order (brief, evid
     assert.equal(m.executed, 1 + 3 + 1);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Brief, evidence 7: named failures. Each guard is small and runs alone.
 
 describe("named failures (brief, evidence 7)", () => {
   const onAdd = () => summaryRan(FINDINGS, [["K", KMNO], ["A", STATES.add]]);

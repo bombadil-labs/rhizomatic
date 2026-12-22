@@ -1,13 +1,3 @@
-// Slice 3.13 (docs/alg2/3-13-sensors.md): exact Number addition, subtraction and division, Time
-// minus Time, and one arithmetic allowance of 1,048,576 units per public run shared by all four tags.
-//
-// Expected rows, decisions, selections, groups, links, octet counts and digests come from
-// vectors/alg2/relations.md §§2 and 19, vectors/alg2/values.md "Comparison", spec/alg2/01-values.md
-// §1, spec/alg2/07-relations.md §§1–2 and 6 and spec/alg2/05-typed-bytes.md. Every sum, difference
-// and quotient is reduced by hand beside its assertion. Every charge is computed by hand from the
-// brief's table and the stored widths: the shortest unsigned magnitude in octets, zero taking one.
-// Nothing is read back from the witness.
-
 import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
@@ -36,9 +26,6 @@ import { checkedOp, opRan } from "./helpers/operations.ts";
 import { B, bool, N, none, num, option, record, set, some, T, text, time, Tm, type Ty } from "./helpers/types.ts";
 import { expectDigest, gcd, json, make, same, TRUE } from "./helpers/values.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Helpers
-
 const Num = (n: bigint | number, d: bigint | number = 1n): Value => make(num, N(n, d));
 const Time = (z: bigint | number): Value => make(time, Tm(z));
 
@@ -56,7 +43,6 @@ const FALSE = make(bool, B(false));
 function invalidProgram(e: unknown, rowTy: Ty | undefined, params: readonly ParameterDeclaration[], message?: string) {
   assert.deepEqual(checkExpression(e, rowTy, params), { ok: false, reason: "invalid-program" }, message);
 }
-/** Check and run a closed expression on a fresh or given run meter. */
 function evaluate(e: unknown, m?: ExpressionWork): Value {
   return run(checkedExpression(e, undefined, []), undefined, [], m);
 }
@@ -94,13 +80,9 @@ function units(e: unknown): number {
   evaluate(e, m);
   return m.arithmeticUnits;
 }
-/** The widths of a Number, read through the charge of × 1: a + b + (a + 1)(b + 1). */
 function widthCharge(a: number, b: number): number {
   return a + b + (a + 1) * (b + 1);
 }
-
-// ---------------------------------------------------------------------------------------------
-// relations.md §19: are the sensors within tolerance?
 
 // u = 1/50 and ε = 1/2^60. 25·2^60 is the common denominator of u, ε and every seconds value
 // below that involves ε: 1/50 = 2^59/(25·2^60) and ε = 25/(25·2^60).
@@ -203,17 +185,6 @@ const DIFF_ROWS = [
 // Input positions count from zero in the distinct input set, which sorts by id: a = 0 … h = 7.
 const DIFF_SOURCES = [4, 0, 1, 5, 2, 3, 7, 6];
 
-// Arithmetic per input row, from the brief's table. 1/1000 has widths 1 and 2, u has 1 and 1.
-// B = ms × 1/1000: 1000 and 2000 are two octets, so 2·1 + 1·2 + 3·3 = 13; 0 is one: 1 + 2 + 2·3 = 9.
-// Every B is n/1 with a one-octet n. margin = B × u: 1 + 1 + 2·2 = 6.
-// Each row has four B and one margin product: 4·13 + 6 = 58 for a–e and h, 4·9 + 6 = 42 for f, g.
-// mul units: 6·58 + 2·42 = 432.
-// Δ = seconds − B. For one-octet seconds and B: W = max(2,2) + 1 = 3, 1 + 1 + 1 + 3 + 3·2 = 12.
-// For d and e the seconds are 9 and 9 octets (51·2^59 and 49·2^59 exceed 2^64, 25·2^60 too):
-// W = max(10,10) + 1 = 11, 9 + 9 + 9 + 11 + 11·10 = 148. Two Δ per row: 2·(6·12 + 2·148) = 736.
-// relative = Δ / B. For one-octet Δ and B ≠ 0: 1 + 1 + 2·2 = 6 (a, b, c, h). For d and e,
-// Δ = ±(2^59 + 25)/(25·2^60), widths 8 and 9 over 1/1: 8 + 9 + 9·10 = 107. B = 0: 1 (f, g).
-// div units: 4·6 + 2·107 + 2 = 240. Total 432 + 736 + 240 = 1,408.
 const MUL_UNITS = 432;
 const TOTAL_UNITS = 1408;
 
@@ -400,9 +371,6 @@ describe("relations.md §19: are the sensors within tolerance?", () => {
     assert.equal(m.executed, 0);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Signed and optional results: relations.md §§2 and 19, values.md "Comparison", evidence 2
 
 // Octets. The standalone prefix is 29 (array head, "rhizomatic.value", 2, "preview.1").
 // None of Number: type 82 0b 01 (3) and payload 80 (1): 33. Some(0): payload 81 82 00 01 (4): 36.
@@ -627,11 +595,6 @@ describe("refusals before binding and execution", () => {
     assert.deepEqual(checkOperation(where, [["r", "relation", set(flagRow)]]), { ok: false, reason: "invalid-program" });
     const summary = ["summarize", ["k"], ["r"], sub(field(row, "flag"), ONE), [["n", ["count"]]]];
     assert.deepEqual(checkSummary(summary, [["k", "relation", set(record(["key", num]))], ["r", "relation", set(flagRow)]]), { ok: false, reason: "invalid-program" });
-    // The first fault decides, left to right. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md,
-    // item 3): occurrence of two Numbers is a type fault. Superseded by slice 3.56
-    // (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of Numbers is a type fault of its own.
-    // Superseded by slice 3.58 (docs/alg2/3-58-bytes.md, item 4): the Bytes selection checks, so its
-    // Text or List(Number) is an ordinary type fault for all four tags.
     const BYTES = ["literal", make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })];
     const MEDIA = ["field", BYTES, "media"];
     invalidProgram(add(["occurrence", ONE, ONE], ONE), undefined, []);
@@ -677,9 +640,6 @@ describe("refusals before binding and execution", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// The shared allowance, evidence 3 and 4
 
 // Evidence 3. F = X(1023)/(X(256)+1) and G(w) = X(w)/(X(256)+1). Powers of 256 over an odd
 // number are reduced. For F ± G(252): a = 1023, b = 256, c = 252, d = 256, W = max(1279, 508) + 1
@@ -799,7 +759,6 @@ describe("one arithmetic allowance for all four tags", () => {
     stops(div(lit(Num(0)), OVERSIZED_ADD()), right);
     assert.equal(right.executed, 5);
     assert.equal(right.arithmeticUnits, 0);
-    // A fitting left operand keeps its charge when the right one stops.
     const kept = new ExpressionWork();
     stops(add(add(lit(Num(1)), lit(Num(1))), OVERSIZED_ADD()), kept);
     assert.equal(kept.arithmeticUnits, 12);
@@ -890,7 +849,6 @@ describe("many operations share one allowance", () => {
     const bindings: unknown[] = [];
     Object.defineProperty(bindings, 0, {
       get() {
-        // A full fit inside binding, on the same meter.
         run(full, undefined, [], m);
         nested += 1;
         return ["p", Num(0)];
@@ -898,12 +856,9 @@ describe("many operations share one allowance", () => {
       enumerable: true,
     });
     const outer = checkedExpression(add(add(lit(F()), lit(G(252))), param("p")), undefined, [["p", "value", num]]);
-    // The outer call still has its whole allowance after the nested fit, so its fit succeeds and
-    // the extra + p stops, with the nested and outer charges counted on the shared meter.
     assert.throws(() => runExpression(outer, undefined, bindings as Binding[], m), ExecutionLimit);
     assert.equal(nested, 1);
     assert.equal(m.arithmeticUnits, 2 * 1_048_576);
-    // The same through an operation: the nested run spends a full allowance, the outer one too.
     const op = checkedOp(["project", ["r"], rec(["s", add(lit(Num(X(254))), lit(Num(1)))])], [["r", "relation", I_ROWS]]);
     const o = new ExpressionWork();
     const opBindings: unknown[] = [];

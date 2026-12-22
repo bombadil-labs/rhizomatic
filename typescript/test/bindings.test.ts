@@ -1,7 +1,3 @@
-// Slice 4.31 (docs/alg2/4-31-bindings.md), evidence 1 and 4: every published item, column and
-// individual pin of vectors/alg2/replay.md §§59–60 from the hand model of ./bindings-fixture.ts alone.
-// This file calls no entry point of the witness. The runs are in the other bindings tests.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { concatenation } from "./calculation-fixture.ts";

@@ -1,19 +1,3 @@
-// Slice 3.59 (docs/alg2/3-59-union.md), evidence 1: Pool of vectors/alg2/replay.md §42, rebuilt byte
-// for byte; both pins, the example, the level table and all seven columns over the 1,024 runs; every
-// run checked offline with no store; the positions rebuilt from the hand model and twice from the
-// real links, on execution and on calculation from the transported Basis, with the input and result
-// values at every position, empty ranges included; at (11,22) every alphabet row followed through
-// every contributor to the exact operand, clip and local offset, then again with reversed operands,
-// at (9,22) and with west twice; real Answer and Candidates runs against the projections; both Basis
-// edits with fresh digests. Every expected figure is derived before the witness runs: the programs
-// by the hand encoder of ./pool-fixture.ts, every clips row and role by its hand merge, every opened
-// and alphabet row by §40's hand model at the bitwise OR, the invocation, evaluation and Replay by
-// hand, and the remaining items from §42's published digests.
-//
-// Which input supplied this clip? The union keeps a clip once with both sources, left before right,
-// and keeps two clips with identical contents apart. A role names an operand of this run, not an
-// owner or an author.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationInstruction, type BasisCalculation } from "../src/calculation.ts";
@@ -83,9 +67,6 @@ const pair = (west: number, east: number) => report({ west, east });
 const GRAPH = graphOf(POOL, []);
 const REVERSED_GRAPH = graphOf(REVERSED, []);
 const TWICE_GRAPH = graphOf(WEST_TWICE, []);
-
-// ---------------------------------------------------------------------------------------------
-// One path: clips, opened and used
 
 interface Path { readonly name: string; readonly clips: OperationRun; readonly opened: OperationRun; readonly used: OperationRun }
 function runPath(run: ProgramRun): Path {
@@ -193,8 +174,6 @@ function bstr(item: string): string {
   const n = b[0]! & 31;
   return hex(n < 24 ? b.subarray(1) : b.subarray(2));
 }
-
-// ---------------------------------------------------------------------------------------------
 
 describe("§42: Pool by hand", () => {
   test("403 octets at the published pin, byte for byte the vector file; the reversed program at its own pin", () => {

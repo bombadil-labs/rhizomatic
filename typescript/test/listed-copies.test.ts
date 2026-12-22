@@ -1,13 +1,3 @@
-// Slice 4.19 (docs/alg2/4-19-replay-coverage.md), evidence 2: vectors/alg2/replay.md §15, the 36
-// successes of §9 against independent holdings, §§1–3 and 8, and the proof orders the brief names.
-// The bodies O, C, A and K's observation of J's silence, the proofs Y, X, X′, Z, Y8 and J's
-// co-signature on C come from the hand signer; each evaluation from the hand encoder nineSpec. The
-// expected decisions and links are derived below from the brief before the witness runs.
-//
-// Which proof supports just one entry after z changes its trust choice? Under (54,08) z accepts only
-// K observed by J at O, so the observation of J's silence is reached only at aa. Its single proof,
-// position 1 (Z), now links to aa alone; Y, X′ and X still support both entries.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/basis.ts";
@@ -33,9 +23,6 @@ const CO = signBy(SEED_J, C_BODY);
 const BODIES = new Map([SILENCE, O_BODY, C_BODY, A_BODY].map((b) => [sha(b), b] as const));
 const sorted = (xs: readonly string[]) => [...xs].map(clean).sort((a, b) => Buffer.compare(unhex(a), unhex(b)));
 
-// ---------------------------------------------------------------------------------------------
-// §9's Basis and root, and its recipient
-
 const nineBasis = (order: "z,aa" | "aa,z", both: boolean, z: readonly string[], aa: readonly string[]) => {
   const p = retain(nineInputs(order, both, z, aa));
   assert.ok(p.r.basis !== undefined, "the producer succeeds");
@@ -43,7 +30,6 @@ const nineBasis = (order: "z,aa" | "aa,z", both: boolean, z: readonly string[], 
 };
 const FOUR = nineBasis("z,aa", true, [X], [X2]);
 assert.deepEqual(sized(FOUR.basis), [858, "2863f28a6f791962ea45eff23ecbbc0b31776b83e2ec5fbe553122169b6df0b6"]);
-/** The recipient of §9 for 4.18: the table [z, aa]; the routes are closed by the check helper. */
 const nineRecipient = (order: "z,aa" | "aa,z" = "z,aa", zChoice = "07"): Recipient => {
   const r = nineInputs(order, true, [X], [X2]);
   return {
@@ -68,9 +54,6 @@ const fourEntries = (zBoth = true): EntryExpectation[] => {
   const e = (issuers: EntryExpectation["issuers"]): EntryExpectation => ({ disposition: "complete", qualification: 2, digest: TWO_H_DIGEST, issuers });
   return [e([j, k]), e(zBoth ? [j, k] : [k])];
 };
-
-// ---------------------------------------------------------------------------------------------
-// §15
 
 /** Bits low to high: Y, Z, X′, X, Y8 and J's co-signature on C. */
 const MASK_PROOFS = [Y, ZS, X2, X, Y8, CO].map(clean);
@@ -181,9 +164,6 @@ describe("§15: which copies can a recipient distinguish?", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// §9: the 36 successes against independent holdings
-
 describe("§9: every success against independent holdings, support against the producer's route contributions", () => {
   test("36 successes pass with all three bodies held; each C proof supports both entries though one route may have delivered it", () => {
     let n = 0;
@@ -233,9 +213,6 @@ describe("§9: every success against independent holdings, support against the p
     assert.ok(wider > 0);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §§1–3 and 8, and the named proof orders
 
 const twoClaim = (proofs: readonly string[]) => {
   const p = retain(two());

@@ -1,17 +1,3 @@
-// Slice 3.31 (docs/alg2/3-31-follow.md): which answers let the reader follow a correction? One
-// authorized correct with a bound 3.30 rule at every depth (spec/alg2/08-discovery.md §§3–7, 04 §4,
-// 10 §2, 11 §4; discovery §§5, 7–8 and 10–13, coverage §§6–12, handoff §§1–4).
-//
-// Every request, body, typed response, receipt, observation, proof and expected Set below is built
-// by the hand encoder and signer of ./hand.ts, or transcribed from the withdrawal file by hand. Each
-// published §13 length and hash is checked against hand bytes before any witness call. Visit
-// orders, demand numbers, links, misses, winners, witness lists, decisions rows, causes rows and
-// every count of tests, sites, predicate runs, hits, executed occurrences, comparison components and
-// arithmetic units are derived by hand in the comments beside each check, from the §12 and §13
-// tables and chapter 08 §§3–6. Each callback is keyed: it accepts exactly the listed inputs, throws
-// on anything else, records its route and exact argument, and stops any faulty traversal by a
-// finite guard.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Column } from "../src/acquire.ts";
@@ -47,9 +33,6 @@ import { text } from "./helpers/types.ts";
 import { bytesOf, FALSE, make, TRUE } from "./helpers/values.ts";
 import { offerFile } from "./helpers/withdrawal.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Hand encodings (05 §§1–3)
-
 /** [source, target, disposition, effective] in row order. */
 const decisionsHex = (rows: [string, string, Fallback, boolean][]) =>
   clean(HEAD + DECISIONS_T + ar(...rows.map(([s, t, d, e]) => ar(tx(d), e ? "f5" : "f4", bs(s), bs(t)))));
@@ -72,9 +55,6 @@ const published = publishedIn(PUBLISHED);
 
 const neg = (t: string) => roleKey("negates", t);
 
-// ---------------------------------------------------------------------------------------------
-// Keyed routes
-
 const coords = (source: string, revision: string): Coords =>
   ({ source: unhex(source), revision: unhex(revision), boundary: unhex("01"), cutoffs: [] });
 
@@ -86,9 +66,6 @@ const delivered = (q: string, resp: string, candidates: readonly Uint8Array[] = 
 };
 
 const askedAt = (log: Call[], ...qs: string[]) => log.some((x) => qs.map(clean).includes(x.arg));
-
-// ---------------------------------------------------------------------------------------------
-// Rules (11 §4 syntax as checked by 3.30)
 
 const ROW: X = ["row"];
 const field = (e: unknown, s: string): X => ["field", e, s];
@@ -115,9 +92,6 @@ function bind(p: CheckedRule, wanted: string | null = null): BoundRule {
 }
 /** A rule with no parameters, bound at once. */
 const rule0 = (tests: [unknown, Fallback][], fallback: Fallback) => bind(rulePlan([tests, fallback]));
-
-// ---------------------------------------------------------------------------------------------
-// §8's two roles and two paths, D = {f}
 
 type Graph = ReturnType<typeof twoBodies>;
 const ORIGINAL = twoBodies(false);
@@ -302,9 +276,6 @@ const responsesOf = (run: Correction) => {
   });
 };
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 1: §13 "The same loss with different evidence", derived by hand
-
 // The occurrences of §11 in §8's numbering. Under "quotes" the visit at a is gone, so c → b and
 // d → c move to (6,0) and (11,0): visit b holds demands 4–7 (L uses is 6), visit c 8–11 (R uses is 11).
 const OCC = {
@@ -406,18 +377,14 @@ describe("§13 the same loss with different evidence", () => {
     assert.equal(responsesOf(run).join(""), published("Responses", responsesOf(run).join("")));
     assert.deepEqual([meter.octets, meter.demands], [25_178, 20]);
     const cw = meter.correct;
-    // Tests 5 × 5; sites 7 × 5; predicate runs 7 × 3 + 7 × 4 = 49; hits 10 + 1 + 4 × 3 = 23.
-    // Steps: a → f 132 (3.30); b → f 50; each uses pair with one entry 12 + 13 + 7 + 11 + 12 = 55. 132 + 50 + 165 = 347.
     assert.deepEqual([cw.judgments, cw.blocked, cw.ruleCalls, cw.rules.entries, cw.rules.tests, cw.rules.sites, cw.rules.predicateRuns, cw.rules.hits, cw.rules.expressions.executed],
       [5, 0, 1, 7, 25, 35, 49, 23, 347]);
     assert.deepEqual([cw.traversal.visits, cw.traversal.received, cw.pairs, cw.followed, cw.occurrences, cw.links, cw.joined], [5, 10, 5, 5, 7, 10, 5]);
     assert.deepEqual([cw.standing.calls, cw.traversal.rowChecks], [1, 1]);
-    // No checking work during a call: the plan was checked once.
     assert.equal(cw.rules.expressions.checked, 0);
     assert.equal(checkLinks(run), 10);
     assert.equal(inspectCorrection(run).rule, USES);
     assert.equal(inspectCorrection(run).fallback, "dispute");
-    // Retained: 3.29's counts plus the rule and five judgments.
     assert.equal(cw.retained, 5 + 2 + 20 + 13 + 21 + 16 + 22 + 30 + 1 + 5);
   });
 
@@ -485,9 +452,6 @@ describe("§13 the same loss with different evidence", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 2: every §13 loss and conflict, real and symbolic, in both slot orders
-
 const sourceIs = (h: string) => eq(field(ROW, "source"), lit(refV(h)));
 
 // The four rules of §13 with fallback ignore and wanted = "uses".
@@ -538,7 +502,6 @@ const VISITS_A: Record<string, Record<RuleName, boolean>> = {
   "instead change only L's qualification for quotes": { P: true, H: true, S: true, T: false },
 };
 
-/** A symbolic run under a lowered or default allowance: only its outcome, or "limit". */
 function symbolic(rule: BoundRule, seeds: Value, slot: Column[], meter = new DemandsWork(), label: ((r: Uint8Array) => Uint8Array) | null = notesCollide) {
   const r = runFollow(seeds, ROLES2(), rule, null, slot, meter, label);
   if (label !== null) assert.deepEqual(Object.keys(r), ["outcome"], "a symbolic run returns only its outcome");
@@ -672,9 +635,6 @@ describe("§13 one failed visit cannot close another path", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// §7 and §11 at Withdraw under a rule with a matching form
-
 const ONLY_N = response(RT, POINTER_T, [row(neg(mb), pointer(null, 0, n, "negates", tg.ref(mb)))]);
 const ONLY_D = response(RT, POINTER_T, [row(neg(n), pointer(null, 0, m, "negates", tg.ref(n)))]);
 const HANDOFF: Record<string, string> = { a: ma, b: mb, n, m };
@@ -749,7 +709,6 @@ describe("§7 and §11 under a rule with a matching form", () => {
       assert.deepEqual([lm.correct.blocked, lm.correct.judgments], [1, 0]);
       const restored = section7((s) => offerFresh(s.B, qAB("B", d7), NEG_EMPTY));
       assert.equal(symNeg(NONE_RULE, dOf(d7), restored[order]), "identity-conflict");
-      // The constant 3.29 suppress follows the pair witnessed in A to the same conflict.
       assert.equal(symNeg(rule0([], "suppress"), dOf(d7), section7()[order]), "identity-conflict");
     });
   }
@@ -777,9 +736,6 @@ describe("§7 and §11 under a rule with a matching form", () => {
     });
   }
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 3: dispositions, §5, a rebuilt graph, Copy and the three empty rules
 
 describe("dispositions and witnesses across stores", () => {
   // §5: D = {d,e,f}; n negates Ref(d) with context draft, Ref(e) without, cites Ref(f), negates Text("f")
@@ -879,7 +835,6 @@ describe("dispositions and witnesses across stores", () => {
         assert.deepEqual(inspectJudgment(correctionJudgment(ruled, i)!), { disposition: fb, winner: null, tests: [], entries: 1 });
         assert.equal(correctionJudgment(constant, i), null);
       }
-      // The same traversal, demand and standing work; the rule adds only its own judgments.
       assert.deepEqual([rm.correct.traversal.toJSON(), rm.correct.standing.toJSON(), rm.octets, rm.demands],
         [cm.correct.traversal.toJSON(), cm.correct.standing.toJSON(), cm.octets, cm.demands], fb);
       assert.deepEqual([rm.correct.judgments, rm.correct.rules.tests, rm.correct.rules.predicateRuns, cm.correct.judgments], [y.rows.length, 0, 0, 0]);
@@ -899,9 +854,6 @@ describe("dispositions and witnesses across stores", () => {
     assert.deepEqual(inspectJudgment(correctionJudgment(empty, 2)!).tests, []);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 4: checks before any call out, host shapes, ownership and inspection
 
 describe("checks, host shapes and ownership", () => {
   const boom = new Error("touched");
@@ -1062,7 +1014,6 @@ describe("checks, host shapes and ownership", () => {
   test("thrown errors propagate; nested and repeated calls on one meter keep their own state and allowances", () => {
     const failing = twoPaths(ORIGINAL, "LR", (s) => s.R.answers.set(clean(qLR("R", "uses", a)), () => { throw boom; }));
     assert.throws(() => correctByRule(dOf(f), ROLES2(), USES, null, failing.slot), (e) => e === boom);
-    // Each call fits 347 steps exactly. A nested call on the same meter gets its own allowance.
     const meter = new DemandsWork();
     const tight = { ...RULE_LIMITS, steps: 347 };
     let inner: string | null = null;
@@ -1076,14 +1027,10 @@ describe("checks, host shapes and ownership", () => {
     assert.equal(runFollow(dOf(f), ROLES2(), USES, null, outer.slot, meter, null, LIMITS, tight).outcome, "passed");
     assert.equal(inner, "passed");
     assert.deepEqual([meter.correct.ruleCalls, meter.correct.judgments, meter.correct.rules.expressions.executed, meter.demands], [2, 10, 694, 40]);
-    // A reused meter keeps its charges and the next call still fits.
     assert.equal(reason(correctByRule(dOf(f), ROLES2(), QUOTES, null, twoPaths().slot, meter)), "passed");
     assert.deepEqual([meter.correct.ruleCalls, meter.correct.rules.expressions.executed], [3, 976]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 5: allowances at the limit and one short
 
 const lowered = (rule: BoundRule, lim: Partial<RuleLimits>, limits: Partial<typeof LIMITS> = {}) => {
   const meter = new DemandsWork();
@@ -1140,9 +1087,6 @@ describe("one allowance per call across every pair", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 5: 3.29 item 6 under a matching literal true
-
 describe("result size under a matching rule", () => {
   const SEED = sha(unhex(bodyHex({ pointers: [["finding", tg.text("result"), null]] })));
   const copies = (k: number, withContext: number): BodySpec =>
@@ -1192,10 +1136,6 @@ describe("result size under a matching rule", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 6: named small faults. Each test is small and runs alone on unchanged source first,
-// then alone on a disposable mutant. The keyed callbacks bound every faulty traversal.
 
 describe("named faults", () => {
   const uses = () => ok(correctByRule(dOf(f), ROLES2(), USES, null, twoPaths().slot));

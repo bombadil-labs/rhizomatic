@@ -1,25 +1,3 @@
-// Slice 4.24 (docs/alg2/4-24-export-replay.md), evidence 2: the generated Withdraw file goes to the
-// recipient as the only file input. The two existing trial main functions (4.22 one.ts and 4.23
-// fork.ts) run unchanged with injected local reads: the file is the generated one, and the reader's
-// own inputs (T's observation table, the roster, its proof and the publication proof, Two and Start)
-// are read separately from the vectors, as in handoff §§6–7. Nothing about trust is learned from the
-// delivery.
-//
-// Sources of the expectations (derivations recorded for the later Rust export):
-// - The four commands: status 0 when the prior Replay verifies, 1 when it does not; the same text
-//   as for the committed file, whose every line ./trial-handoff-commands.test.ts and
-//   ./trial-fork-commands.test.ts already derive from the vectors.
-// - The reduced file without member 21 (handoff §6): 41,542 octets at 16f1de7e…; member 21 alone in
-//   a second file restores verification. Adding m: 41,966 octets at fa769e82…, verified, still a
-//   alone (handoff §6).
-// - Intake of the file with m: 55 members inspected and indexed, 41,966 octets; the check's own
-//   lookups stay at 64 digests and 21 questions (4.22's counts on the exact file).
-// - The other observer V is RFC 8032 §7.1 test 3 (public key fc51cd8e…). V signs an observation of
-//   each of the 21 receipts with token 01, exactly as J does in handoff §4. T′ = T with observer V,
-//   the expected Replay derived by the hand encoder of ./retain-fixture.ts and T′'s own table of the
-//   21 (name, q, observation Ref) rows from the fixture terms. The Basis keeps issuers only
-//   (14 §2), so it stays at d66c6bf8…; the evaluation and Replay change.
-
 import assert from "node:assert/strict";
 import { createPrivateKey, createPublicKey, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -140,9 +118,6 @@ describe("evidence 2: the recipient's own controls", () => {
     assert.equal(checkOne([GENERATED.bytes], { ...CONTEXT, pins: new Uint8Array(Buffer.from(JSON.stringify(rows))) }, T).status, 0);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Another observer for all 21 requests
 
 /** RFC 8032 §7.1 test 3. */
 const SEED_V = "c5aa8df43f9f837bedb7442f31dcb7b166d38535076f094b85ce3a2e0b4458f7";

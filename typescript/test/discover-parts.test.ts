@@ -1,19 +1,3 @@
-// Slice 3.27 (docs/alg2/3-27-parts.md): who cited this inference? One authorized whole-and-parts
-// discovery (spec/alg2/08-discovery.md §§1–2, 5 and 7; discovery §§1, 7–9; coverage §§6–12).
-//
-// Every request, body, typed response, receipt, observation, proof and expected Set below is
-// assembled by the hand encoder and signer of ./hand.ts. Each published length, Ref and hash of
-// discovery §9 is checked against hand bytes before the witness sees anything. The demand
-// schedule of each case is written out by hand from the §9 tables and 3.27 §§2–4 (visits, exposed
-// positions, then pointers in slot order, then each target in increasing position order with
-// roles in Text order and components in slot order). The response at each scheduled question is
-// derived by hand from chapter 04 §2: pointers(t) lists every authored pointer of t if the store
-// holds t; incoming {role, target} lists every pointer of a held body with exactly that role and
-// tagged target; rows in Pointer order (context None first, then Text, position, Ref). Counts,
-// links, misses and delivered octets are derived from those hand tables, in the comments beside
-// each check. Each callback is keyed: it accepts exactly the listed inputs, throws on anything
-// else, records its route and exact argument, and stops any faulty traversal by a finite guard.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { acquire, type Column, type StrictAnswer } from "../src/acquire.ts";
@@ -39,17 +23,11 @@ import { calls, GUARD, offer, offerFresh, pinOf, plain, stipulated, store, type 
 import { HEAD, NOTE1, NOTE2, notesCollide, rolesOf, RT, dOf } from "./helpers/standing.ts";
 import { bytesOf, wrapped } from "./helpers/values.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Hand encodings (05 §§1–3)
-
 /** A standalone Set(Pointer) with its rows already in Pointer order. */
 const pointerSet = (rows: readonly string[]) => HEAD + ar("0d", POINTER_T) + ar(...rows);
 /** A standalone Set({ref Ref}) with its Refs already in value order. */
 const refSet = (refs: readonly string[]) => HEAD + ar("0d", rec(["ref", "06"])) + ar(...refs.map((r) => ar(bs(r))));
 const EMPTY_RESULT = pointerSet([]);
-
-// ---------------------------------------------------------------------------------------------
-// Keyed routes
 
 interface Coords { readonly source: Uint8Array; readonly revision: Uint8Array; readonly boundary: Uint8Array; readonly cutoffs: readonly [] }
 const coords = (source: string, revision: string): Coords => ({ source: unhex(source), revision: unhex(revision), boundary: unhex("01"), cutoffs: [] });
@@ -134,9 +112,6 @@ const questionsOf = (run: PartsDiscovery) => {
   return Array.from({ length: demandCount(d) }, (_, p) => hex(encodeRequest(demandAt(d, p).request)));
 };
 
-// ---------------------------------------------------------------------------------------------
-// Bodies and the hand model of chapter 04 §2
-
 interface Body { readonly spec: BodySpec; readonly bytes: Uint8Array; readonly ref: string }
 const body = (spec: BodySpec): Body => {
   const bytes = unhex(bodyHex(spec));
@@ -185,11 +160,6 @@ const qIncoming = (c: Comp, role: string, target: string) => qHex(c.src, c.rev, 
 
 /** One scheduled demand: its component, q and hand-derived answer. */
 interface Planned { readonly comp: Comp; readonly q: string; readonly resp: string; readonly bodies: Uint8Array[]; readonly rows: number }
-/**
- * The demand schedule of 3.27 by hand: at each visit (a Ref and its exposed positions, given by the
- * case) pointers on every component, then incoming at Ref(t) and at Occurrence(t, i) for each
- * listed i, roles in the given (Text) order, components in slot order.
- */
 function schedule(comps: readonly Comp[], roles: readonly string[], visits: readonly (readonly [string, readonly number[]])[]): Planned[] {
   const out: Planned[] = [];
   for (const [t, exposed] of visits) {
@@ -218,9 +188,6 @@ function stores(comps: readonly Comp[], plan: readonly Planned[], vary: (s: Reco
   const cols = comps.map((c) => column(c.name, coords(c.src, c.rev), S[c.name]!, log, guardAt));
   return { log, S, slot: cols, reversed: cols.slice().reverse() };
 }
-
-// ---------------------------------------------------------------------------------------------
-// §9: which store exposed the position and which found its citation?
 
 const f9 = body({ pointers: [["finding", tg.text("result"), null]] });
 const a9 = body({ pointers: [["uses", tg.ref(f9.ref), "c"], ["inference", tg.text("narrow"), null]] });
@@ -512,9 +479,6 @@ describe("discovery §9 who exposed the position and who found its citation", ()
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// §9 Can the reader still reach a conflict at g? Symbolic notes, real controls, both slot and note orders.
-
 const EMPTY_POINTERS = response(REF_KEY_T, POINTER_T, []);
 const A9_ROW0 = row(refKey(a9.ref), pointer("c", 0, a9.ref, "uses", tg.ref(f9.ref)));
 const A9_ROW1 = row(refKey(a9.ref), pointer(null, 1, a9.ref, "inference", tg.text("narrow")));
@@ -639,9 +603,6 @@ describe("discovery §9 can the reader still reach a conflict at g?", () => {
     assert.deepEqual(summary(run), { bytes: clean(EMPTY_RESULT), reached: bytesOf(dOf(f9.ref)), visits: [f9.ref], groups: [], misses: [1, 2] });
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §1 and §7 mixed cases, whole controls and variants
 
 const f1 = body({ pointers: [["finding", tg.text("result"), null]] });
 const a1 = body({ pointers: [["uses", tg.ref(f1.ref), null], ["inference", tg.text("narrow"), null]] });
@@ -811,9 +772,6 @@ function askedAtAOf(log: Call[], comps: readonly Comp[], a: string) {
   return [0, 1].filter((i) => log.some((x) => x.kind === "answer" && comps.some((c) => x.arg === clean(qIncoming(c, "uses", tg.occ(a, i))))));
 }
 
-// ---------------------------------------------------------------------------------------------
-// Checks before any call out, host shapes, ownership and errors
-
 describe("whole-and-parts checks, host shapes and ownership", () => {
   const boom = new Error("touched");
   const untouchable = () => new Proxy([], { get: () => { throw boom; }, has: () => { throw boom; }, getOwnPropertyDescriptor: () => { throw boom; } });
@@ -933,7 +891,6 @@ describe("whole-and-parts checks, host shapes and ownership", () => {
     });
     assert.equal(outcome(runDiscoverParts(dOf(f9.ref), rolesOf("uses"), null, nest.slot, lowered, null, { ...LIMITS, demands: 26 })), "passed");
     assert.equal(lowered.demands, 52);
-    // A repeated call on the spent meter keeps its charges and makes the same answer.
     assert.equal(summary(ok(discoverParts(dOf(f9.ref), rolesOf("uses"), null, nine().slot, meter))).bytes, published9("Result"));
     assert.equal(meter.discover.calls, 3);
     // A thrown host error propagates unchanged, from either batch.
@@ -964,9 +921,6 @@ describe("whole-and-parts checks, host shapes and ownership", () => {
     assert.throws(() => partsContributors(run, 3), RangeError);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Ceilings at the limit and one step over
 
 /** A column with plain counting functions: a missing pin for every q and a null answer. */
 function blind(name: string, counts: { pins: number; answers: number; lookups: number }): Column {
@@ -1064,7 +1018,6 @@ describe("whole-and-parts ceilings", () => {
       assert.equal(at9({ [k]: n }).r, "passed", k);
       assert.equal(at9({ [k]: n - 1 }).r, "limit", k);
     }
-    // Copy: position 1 of a and position 0 exposed by both L and R are charged once each.
     assert.equal(at9({ demands: 26 }, PLAN9C, [L9c, R9c]).r, "passed");
     assert.equal(at9({ demands: 25 }, PLAN9C, [L9c, R9c]).r, "limit");
   });
@@ -1115,9 +1068,6 @@ describe("whole-and-parts costs", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Named small faults. Each test runs alone on unchanged source first, then alone on a disposable mutant.
 
 describe("whole-and-parts named faults", () => {
   const go = (w: { slot: Column[] }, roles = rolesOf("uses"), meter = new DemandsWork()) => discoverParts(dOf(f9.ref), roles, null, w.slot, meter);

@@ -1,12 +1,4 @@
-// The fail-closed network check that inner.ts runs before it starts any service.
-//
-// It reads the process's own network namespace: /proc/self/net/dev lists every interface, up or
-// down; os.networkInterfaces lists those that are up with an address; /proc/self/net/route and
-// /proc/self/net/ipv6_route list the routes. /sys/class/net is not used: without a new mount
-// namespace it shows the host's interfaces. The check passes only when loopback is the sole
-// interface, it is up with 127.0.0.1, no IPv4 route exists outside the local table and every IPv6
-// route uses loopback. Only then does it try one TCP connection to 192.0.2.1 (TEST-NET-1, never
-// routed) and require ENETUNREACH. Any read error or other answer fails the check.
+// Fail-closed network namespace check via /proc/self/net/dev before starting the PDS.
 
 import { readFileSync } from "node:fs";
 import net from "node:net";

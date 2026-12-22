@@ -1,8 +1,3 @@
-// Slice 4.13 (docs/alg2/4-13-incoming.md), evidence 2–4: controls within scope. Programs and claims
-// come from the hand encoders of ./incoming-fixture.ts, ./policy-fixture.ts, ./calls-fixture.ts and
-// ./handoff-fixture.ts. Expected reached sets, pairs, decisions and standing come from the hand
-// model or from the published figures of vectors/alg2/discovery.md §10, never from the witness.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
@@ -30,9 +25,6 @@ import { enc } from "./helpers/values.ts";
 
 const GRAPH = lazyValue(() => graphOf(REVIEW, []));
 const p = (source: string, target: string, role: string, over: Partial<Ptr> = {}): Ptr => ({ source, target, role, n: 0n, d: 1n, context: null, ...over });
-
-// ---------------------------------------------------------------------------------------------
-// discovery §10 Fork through Review: s suppresses, d disputes, i is ignored
 
 const letter = (c: string) => "00".repeat(31) + c.charCodeAt(0).toString(16);
 const [d, e, f, k, n, q, w, x, y] = ["d", "e", "f", "k", "n", "q", "w", "x", "y"].map(letter) as [string, string, string, string, string, string, string, string, string];
@@ -89,9 +81,6 @@ describe("discovery §10 Fork and Changed, through supplied rows", () => {
     assert.deepEqual([meter.misses, meter.cycles], [1, 0]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Grouping controls
 
 describe("grouping, roles and contexts", () => {
   test("a missed role is never asked: its Pointer is not seen and asks no question", () => {
@@ -205,9 +194,6 @@ describe("grouping, roles and contexts", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Two corrections, reads before and after, an idle sibling and downstream consumers
-
 describe("two corrections share one answer; ordinary reads of the same key before and after", () => {
   test("every use of the shared entry in execution order; separate judgments; the idle sibling never runs", () => {
     const graph = graphOf(BOTH, []);
@@ -247,9 +233,6 @@ describe("two corrections share one answer; ordinary reads of the same key befor
     assert.deepEqual([meter.hits, meter.reuses, meter.corrections, meter.reads], [4, 6, 2, 2]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// A correction in a child: computed seeds, roles from a port, a restriction and a shared name
 
 const KID_PARAMS = [decl.param("D", "relation", SEEDS_T), decl.param("act", "value", "00"), decl.param("roles", "relation", ROLES_T)];
 const KID_PORTS = [port("survivors", SEEDS_T), port("causes", CAUSES_T), port("decisions", DECISIONS_T)];
@@ -330,9 +313,6 @@ describe("a correction in a child", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Handles, copies and positions
 
 describe("handles, copies and positions", () => {
   test("RangeError for bad positions, TypeError for forged or proxied handles; copies are fresh", () => {

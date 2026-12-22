@@ -1,15 +1,4 @@
-// Receipt and observation bodies: spec/alg2/06-receipts.md §2, under the local policy of
-// docs/alg2/3-17-evidence.md.
-//
-// makeReceipt and makeObservation build the two ordinary assertions of 06 §2 from a checked
-// Request and explicit fields, with the chapter 02 encoder, and return the exact body bytes and
-// Ref. decodeEvidence checks supplied bytes as a chapter 02 assertion first, then recognizes the
-// structure of either form. Recognition is not authority: nothing here checks a proof, a pin,
-// an observer's standing, a member Ref, the truth of a response or any coverage decision. A body
-// that fails the additional rules stays an ordinary assertion with its identity.
-//
-// A semantic refusal is a returned reason. A forged handle or meter is a TypeError. A local limit
-// throws ExecutionLimit with no partial result. Unrelated host errors propagate.
+// Receipt and observation bodies: spec/alg2/06-receipts.md §2.
 
 import { decodeAssertion, encodeAssertion, GENERATION, PROFILE, type AssertionBody, type DecodeRefusal } from "./assertion.ts";
 import { decodeRequest, encodeRequest, isRequest, type Request, RequestWork } from "./request.ts";
@@ -21,13 +10,8 @@ export const RECEIPT_ROLE = "rhizomatic.coverage";
 export const OBSERVATION_ROLE = "rhizomatic.observation";
 export const EVIDENCE_MEDIA = "application/cbor";
 
-/**
- * The local ceiling on one whole receipt or observation body, inclusive, on input and on
- * construction. A private execution policy, not a wire rule. Chapter 02 and 3.16 keep theirs.
- */
 export const MAX_EVIDENCE_OCTETS = 16_777_216;
 
-/** The local ceiling on the members of one observation, inclusive. Not a wire rule. */
 export const MAX_MEMBERS = 65_536;
 
 /** 0 other-profiles-observed, 1 none-observed, 2 unknown. */
@@ -74,10 +58,6 @@ export interface Observation {
   readonly members: Uint8Array[];
 }
 
-/**
- * What one accepted body claims to be. Every array is a fresh copy: none shares storage with
- * the input, another field or a later call. An ordinary assertion carries no coverage fields.
- */
 export type DecodeEvidenceResult =
   | { readonly ok: true; readonly kind: "receipt"; readonly bytes: Uint8Array; readonly ref: Uint8Array; readonly receipt: Receipt }
   | {
@@ -90,11 +70,6 @@ export type DecodeEvidenceResult =
   | { readonly ok: true; readonly kind: "assertion"; readonly bytes: Uint8Array; readonly ref: Uint8Array }
   | { readonly ok: false; readonly reason: DecodeRefusal };
 
-/**
- * Counts for receipt and observation bodies. Framing, copies, hashing, octet comparison and the
- * fraction budget stay on Work; request counts on RequestWork; key work on ValueWork. One meter
- * shares one budget across the assertion, the embedded request and its key.
- */
 export class EvidenceWork {
   readonly #request: RequestWork;
   #supplied = 0;
@@ -103,19 +78,15 @@ export class EvidenceWork {
   #comparisons = 0;
 
   constructor(request: RequestWork = new RequestWork()) {
-    RequestWork.valueMeter(request); // TypeError for anything but a RequestWork.
+    RequestWork.valueMeter(request);
     this.#request = request;
   }
 
   get request() { return this.#request; }
   get work() { return RequestWork.budget(this.#request); }
-  /** Octets accepted for processing: a whole decoded input, or each supplied caller field. */
   get supplied() { return this.#supplied; }
-  /** Octets of evidence produced on construction: the inner array and the whole body. */
   get emitted() { return this.#emitted; }
-  /** Member entries visited. */
   get members() { return this.#members; }
-  /** Adjacent member comparisons. */
   get comparisons() { return this.#comparisons; }
 
   toJSON() {
@@ -128,7 +99,6 @@ export class EvidenceWork {
     };
   }
 
-  // Private fields throughout: a caller can shadow the public getters.
   static requestMeter(m: EvidenceWork): RequestWork { return m.#request; }
   static budget(m: EvidenceWork): Work { return RequestWork.budget(m.#request); }
   static supply(m: EvidenceWork, n: number): void { m.#supplied += n; }
@@ -138,18 +108,10 @@ export class EvidenceWork {
 }
 
 function meterOf(meter: EvidenceWork): EvidenceWork {
-  EvidenceWork.requestMeter(meter); // Check the private brand before reading caller fields.
+  EvidenceWork.requestMeter(meter);
   return meter;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Sizes
-
-/**
- * Everything in the body but the contents byte string and its head: the array head, domain,
- * binding, 32-octet author, three absent times, the one-pointer list, the pointer head, its role,
- * the Bytes target head, variant and media, and the absent context.
- */
 function fixedOuter(role: string): number {
   return 1 + textSize("rhizomatic.assertion") + 1 + textSize(PROFILE) + 34 + 3 + 1 + 1 + textSize(role) + 1 + 1 + textSize(EVIDENCE_MEDIA) + 1;
 }
@@ -172,12 +134,8 @@ class Size {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Construction
-
 const INVALID = Object.freeze({ ok: false, reason: "invalid-fields" } as const);
 
-/** A private copy of exactly length octets from the real view, charged as supplied and copied. */
 function own(m: EvidenceWork, value: unknown, length: number): Uint8Array {
   EvidenceWork.supply(m, length);
   return owned(EvidenceWork.budget(m), value, length);
@@ -188,7 +146,6 @@ function fixed32(m: EvidenceWork, value: unknown): Uint8Array | null {
   return extent(value) === 32 ? own(m, value, 32) : null;
 }
 
-/** Handles first: the meter, the input object, then the checked Request. */
 function begin(input: unknown, meter: EvidenceWork, what: string): { m: EvidenceWork; fields: Record<string, unknown>; request: Request } {
   const m = meterOf(meter);
   if (typeof input !== "object" || input === null) throw new TypeError(`${what} needs an object of fields`);
@@ -229,12 +186,7 @@ function finish(m: EvidenceWork, size: Size, author: Uint8Array, role: string, i
   return { ok: true, bytes: encoded.bytes, ref: encoded.ref };
 }
 
-/**
- * Builds the receipt [q, qualification, answer] claimed by issuer K (06 §2). Each caller field is
- * read once. A forged meter or request throws TypeError before the author is read.
- * Invalid author, qualification or answer fields give `invalid-fields`. Even 32 zero octets claim a
- * complete response; null reports unavailability. No receipt encodes silence.
- */
+/** Builds a receipt (spec/alg2/06-receipts.md §2). Even 32 zero octets claim a complete response; null reports unavailability; no receipt encodes silence. */
 export function makeReceipt(input: ReceiptInput, meter: EvidenceWork = new EvidenceWork()): MakeEvidenceResult {
   const { m, fields, request } = begin(input, meter, "makeReceipt");
   const author = fixed32(m, fields.author);
@@ -264,14 +216,6 @@ export function makeReceipt(input: ReceiptInput, meter: EvidenceWork = new Evide
   return finish(m, size, author, RECEIPT_ROLE, out.bytes);
 }
 
-/**
- * Builds the observation [q, K, token, members] claimed by observer J (06 §2). Each caller field
- * and member entry is read once. Handles first, then the author, issuer, token and members in
- * wire order. The token size counts before it is copied. The member count is bounded, and room
- * for every fixed member encoding counted, before any entry is visited. Adjacent members are
- * compared once each, stopping at the first that is not strictly greater. Nothing is sorted,
- * deduplicated, generated or looked up. An empty list claims silence.
- */
 export function makeObservation(input: ObservationInput, meter: EvidenceWork = new EvidenceWork()): MakeEvidenceResult {
   const { m, fields, request } = begin(input, meter, "makeObservation");
   const author = fixed32(m, fields.author);
@@ -320,22 +264,6 @@ export function makeObservation(input: ObservationInput, meter: EvidenceWork = n
   return finish(m, size, author, OBSERVATION_ROLE, out.bytes);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Decoding
-
-/**
- * Checks supplied bytes as a chapter 02 assertion, then recognizes a receipt or observation.
- *
- * The real input extent is bounded before any copy or framing, then copied once to a private
- * snapshot; everything after reads, hashes and returns from that snapshot. 02 §4 runs through the
- * address check, so its refusals return with no body or address. For an accepted body: every
- * outer requirement of 06 §2 (no times, one pointer, a known role, a Bytes target with media
- * application/cbor, no context), then one fully framed restricted item consuming the contents,
- * the exact inner arity, q isolated by its item framing and checked by the 3.16 decoder, and the
- * remaining fields in wire order. The member count is bounded after full framing and before any
- * entry is read. A failure of any of these additional rules leaves an ordinary assertion. A host
- * stop throws ExecutionLimit with no result.
- */
 export function decodeEvidence(
   bytes: Uint8Array,
   expectedRef?: Uint8Array,
@@ -347,7 +275,6 @@ export function decodeEvidence(
   if (expectedRef !== undefined && extent(expectedRef) !== 32) throw new TypeError("an expected Ref must be 32 octets");
   if (length > MAX_EVIDENCE_OCTETS) throw new ExecutionLimit(`an evidence body exceeds ${MAX_EVIDENCE_OCTETS} octets`);
   const work = EvidenceWork.budget(m);
-  // One private snapshot, shared storage or not: everything below reads, hashes and returns it.
   const snapshot = own(m, bytes, length);
   const pin = expectedRef === undefined ? undefined : owned(work, expectedRef, 32);
 
@@ -366,7 +293,6 @@ export function decodeEvidence(
   const target = pointer.target;
   if (target.kind !== "bytes" || target.media !== EVIDENCE_MEDIA) return ordinary;
 
-  // The contents are the decoder's private copy of a span of the snapshot.
   const contents = target.contents;
   if (!framed(contents, work)) return ordinary;
   const r = new Reader(contents);

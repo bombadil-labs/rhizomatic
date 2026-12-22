@@ -1,9 +1,3 @@
-// Hand fixtures for slice 3.41 (docs/alg2/3-41-calls.md): program items with imports and calls
-// (11 §§1 and 3), the parents of program bytes §§2 and 9, the children of programs §§2–3 and §9's
-// contradiction, a keyed lookup table of pins, and R at Withdraw. Everything here is assembled by
-// the hand encoder and signer of ./hand.ts and ./policy-fixture.ts or sliced from committed vector
-// files by CBOR heads alone; no witness code builds an expected value.
-
 import { arrayItems } from "./computed-fixture.ts";
 import {
   ar, bs, clean, file, hex, J, K, O1, o1, sha, tx, unhex, withdrawalEvidence, REF_KEY_T, PROOF_T, response, row, refKey, pointer, POINTER_T,
@@ -19,9 +13,6 @@ import { O1_SPEC, O1_PROOF } from "./hand.ts";
 
 export { ar, bs, clean, hex, sha, tx, unhex };
 
-// ---------------------------------------------------------------------------------------------
-// Syntax of 11 §§1 and 3 for imports and calls
-
 export const port = (name: string, type: string) => ar(tx(name), type);
 export const iface = (params: readonly string[], slots: readonly string[], ports: readonly string[]) =>
   ar(ar(...params), ar(...slots), ar(...ports));
@@ -31,9 +22,6 @@ export const arg = (name: string, kind: string, x: string) => ar(tx(name), tx(ki
 export const src = (child: string, caller: string) => ar(tx(child), tx(caller));
 export const call = (importName: string, args: readonly string[], sources: readonly string[], selected: readonly string[]) =>
   ar(tx("call"), tx(importName), ar(...args), ar(...sources), ar(...selected.map(tx)));
-
-// ---------------------------------------------------------------------------------------------
-// Program bytes §2: the parents of P and Q
 
 export const P_PARAMS = [decl.param("r", "relation", OK_T)];
 export const P_IFACE = iface(P_PARAMS, [], [port("keep", OK_T)]);
@@ -47,9 +35,6 @@ export const PIN_P = sha(PROGRAM_P);
 export const PIN_Q = sha(PROGRAM_Q);
 export const PARENT_P = parentOf(PIN_P);
 export const PARENT_Q = parentOf(PIN_Q);
-
-// ---------------------------------------------------------------------------------------------
-// Program bytes §9: Gate, Twice and Outer, sliced from One by CBOR heads and assembled by hand
 
 /** The hex of each entry of one section of a handoff program: 3 parameters, 4 slots, 5 imports, 6 instructions. */
 export function section(name: string, index: number): string[] {
@@ -106,9 +91,6 @@ export const GATE_FORK = clean(gate(PIN_FORK));
 export const TWICE_FORK = clean(twice(PIN_FORK));
 export const OUTER_FORK = clean(outer(sha(TWICE_FORK)));
 
-// ---------------------------------------------------------------------------------------------
-// R at Withdraw, as in test/policy.test.ts
-
 export const R_COORDS: Coords = { source: "52", revision: "01", boundary: "01" };
 export const Q0 = clean(bodyQ("52", "01", o1));
 export const Q1 = clean(proofQ("52", "01", o1));
@@ -148,9 +130,6 @@ export function callsAt(q: string): Call[] {
   ];
 }
 
-// ---------------------------------------------------------------------------------------------
-// §9's contradiction across a call: Body and Proof declare the policy's q and s alone
-
 export const Q_PARAM = decl.param("q", "relation", I_T);
 export const BODY_PROGRAM = clean(program({
   params: [Q_PARAM], slots: [decl.slot("s")],
@@ -164,9 +143,6 @@ export const PROOF_PROGRAM = clean(program({
 }));
 export const BODY_IFACE = iface([Q_PARAM], [decl.slot("s")], [port("result", H_T)]);
 export const PROOF_IFACE = iface([Q_PARAM], [decl.slot("s")], [port("result", PROOF_SET_T)]);
-
-// ---------------------------------------------------------------------------------------------
-// Programs §2 Inspect and §3 Echo
 
 const V_ = X.field(X.row, "value");
 export const X_SPEC: BodySpec = { pointers: [["published", tg.bool(true), null]] };

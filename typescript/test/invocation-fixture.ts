@@ -1,9 +1,3 @@
-// Hand-built invocation and call items for slice 4.5 (docs/alg2/4-5-invocation-items.md) under
-// spec/alg2/13-invocations.md §§1–3. Every item here is assembled by the hand encoder of ./hand.ts
-// from the fields that vectors/alg2/invocations.md states, never from the witness and never from
-// the delivered handoff file. The tests compare these bytes with the published lengths and
-// digests, then with what the witness reads.
-
 import { readFileSync } from "node:fs";
 import { ar, bs, clean, hd, hex, int, J, K, NULL, o1, e as eRef, rec, sha, tx, unhex, VECTORS } from "./hand.ts";
 import { inspectValue, type Value, type ValueInput, type ValueType } from "../src/value.ts";
@@ -16,9 +10,6 @@ import {
 } from "../src/invocation.ts";
 
 export { ar, bs, clean, hd, hex, int, sha, tx, unhex };
-
-// ---------------------------------------------------------------------------------------------
-// The encoder of 13 §§1–3. Integers are bigint so that 2^53 and 2^64 stay exact.
 
 export type Cutoff = readonly [op: bigint | number, time: bigint | number, includeUntimed: boolean];
 /** [name, source hex, boundary hex, cutoffs, [authority hex, choice hex]] */
@@ -83,9 +74,6 @@ export const callHex = (parent: string, instruction: bigint | number, args: read
 /** An embedded pair [type, payload]. */
 export const pair = (type: string, payload: string) => ar(type, payload);
 
-// ---------------------------------------------------------------------------------------------
-// §1 and §2 of the invocation cases
-
 /** P's pin and its parent's pin, from program-bytes.md, and K's publication Ref of P. */
 export const P_PIN = "f8c0de9410e071966b4d0fb0fd937bc92b032d2be8bf9e081eecc229082050cd";
 export const P_PARENT_PIN = "5432a29d711a223ad5b8909f4edbab9d2e93f10f686970f4b65f5cbe8ecf0ab4";
@@ -139,9 +127,6 @@ export const E_SPEC: RootSpec = {
   pin: E_PIN, publications: [], args: [R_ARG], outputs: [0], candidates: [], level: "replay", at: 0, batch: false,
   slots: [[COMP_A, COMP_B]], restrictions: [E_RESTRICTION],
 };
-
-// ---------------------------------------------------------------------------------------------
-// §6 One and Two (handoff.md, lab-authority.md, at-references.md)
 
 export const ONE_PIN = "c60fb884bb5f2ec97133e89d4f7bf9b1b665a9c5c3ba3f491c05754b60e3cefa";
 export const TWO_PIN = "61af292106c2bd28f6a5911703acb7680fa35efbb6b389e7286beb4d2e42a5c8";
@@ -224,9 +209,6 @@ function memberOf(f: Uint8Array, index: number): Uint8Array {
   throw new Error("no such member");
 }
 
-// ---------------------------------------------------------------------------------------------
-// §7 Connect and Loose (two-tools.md, observations.md §8)
-
 export const CONNECT_PIN = sha(new Uint8Array(readFileSync(new URL("connect.cbor", VECTORS))));
 export const LOOSE_PIN = "7e58d33a9f03a14566dc882e57583590f1f7016f77c912c55b476af71b43511a";
 const utf8 = (s: string) => Buffer.from(s, "utf8").toString("hex");
@@ -255,9 +237,6 @@ export const SEVEN = {
   basis: { octets: 193, digest: "90a76c77a0a41de8310056419d4585a99ca5665febb478f66245ca47af5915f3" },
   trustS: { octets: 194, digest: "77805b88811a5b69b989d9b6a88d097277e5eab6f849695b44ef9290929ccf9e" },
 } as const;
-
-// ---------------------------------------------------------------------------------------------
-// §8 Window (program-bytes.md §§10–11)
 
 export const WINDOW_PIN = "c390d557fd84853b3ba22ab81fa6b917f770c69f6cb19a60f1a07941f4694006";
 /** b and n from the handoff, in Ref order. */
@@ -290,9 +269,6 @@ export const EIGHT_SPECS = {
     restrictions: [WINDOW_RESTRICTIONS[0]!, WINDOW_RESTRICTIONS[1]!, [[2, 1], 1, [[1, "D", "03", []]]]],
   },
 } as const satisfies Record<string, RootSpec>;
-
-// ---------------------------------------------------------------------------------------------
-// §9 Sparse paths and large ordinals
 
 export const T = 1n << 53n;
 export const B64 = 1n << 64n;
@@ -328,9 +304,6 @@ export const NINE = {
   large: { octets: 723, digest: "1b65cef92378ab42edccab4b5112c47d770dd1d69b07eca02c3be4d3062e4d2f" },
 } as const;
 
-// ---------------------------------------------------------------------------------------------
-// §10 Repeated names: 4,096 items
-
 export const COMP_A_PRIME: Component = ["A", "53", "01", [], ["54", "09"]];
 export const COMP_C: Component = ["C", "53", "01", [], ["54", "07"]];
 export const TEN_COMPONENTS: readonly Component[] = [COMP_A, COMP_A_PRIME, COMP_B, COMP_C];
@@ -341,11 +314,6 @@ export const tenSpec = (c: readonly [number, number, number, number], m: number,
   restrictions: [[[0], 0, [[0, TEN_NAMES[m]!, "03", []], [1, TEN_NAMES[n]!, "04", []]]]],
 });
 export const TEN = { accepted: 816, refused: 3280, octets: 141_984, digest: "408d2a116a32ad8c45bc94c4b73977eccf351c01e8a8fd000143afe56f4b06b1" } as const;
-
-// ---------------------------------------------------------------------------------------------
-// An independent re-encoder: rebuild an item from what the witness inspected, with the hand
-// encoder above and a hand encoding of each inspected argument (05 §§1–2). Reading back the
-// retained bytes alone would miss a misread field.
 
 const SCALAR_CODES = ["bool", "number", "text", "bytes", "time", "entity", "ref", "key", "external", "occurrence"];
 

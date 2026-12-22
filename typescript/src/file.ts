@@ -1,38 +1,4 @@
-// One file of exact members, and one signed claim exchanged in files: spec/alg2/16-files.md
-// §§1–3 and 5, with 01 §4 for conflicting bodies and 03 for proofs.
-//
-// encodeFile writes a set. readFile checks an envelope in the order of 16 §1. inspectMember
-// checks one member under 16 §2, and inspectFile does so for every member of an accepted file.
-// exportClaim writes one signed claim under 16 §3. receiveClaim reads a batch of deliveries and
-// resolves one requested Ref. A semantic refusal is a returned reason. A misuse of the API, a
-// host limit, a local stop on a deferred form or a provider failure throws and has no result.
-//
-// Members (docs/alg2/4-21-file-members.md). All twelve literal domains of 16 §2 are read by one
-// dispatch, ./internal/member.ts: framing and a listed domain, the binding, then the existing
-// standalone reader of that domain with nothing expected. Each accepted kind carries that reader's
-// checked handle; a refused member carries its reason, and invalid-program also its site. A file
-// inspection returns one outcome per member in file order, refused members included, each with its
-// position and original octets. Nothing is resolved during inspection: a program is checked alone
-// and the programs it imports, even when present, are not consulted. ExecutionLimit and
-// Unimplemented from any member propagate and no inspection is reported from partial work.
-//
-// Host inputs. Byte inputs are read through the intrinsic Uint8Array accessors, so a subview is
-// read within its own extent and an own property that shadows length, buffer or byteOffset has no
-// effect. A detached input is a TypeError. The true extent is bounded before anything is copied.
-// Shared storage is copied once into a private snapshot; otherwise a fresh plain view of the same
-// octets is read, never retained. Each meter must be a genuine Work (TypeError otherwise).
-//
-// Work. Pass one Work to share it across calls: its fraction budget of 1,048,576 units then pays
-// for every reduction check of every member of every file and delivery inspected with it,
-// including checks inside invocation, call, Basis, evaluation and Replay members, whose readers
-// keep their own fresh per-item allowances as well. A crossing stops at once and keeps earlier
-// charges. The Work also shows the framing (the envelope, each member head, and each reader's own
-// second framing pass), the copies, the hashes, the bodies decoded and the proofs verified by
-// receiveClaim and exportClaim; inspection verifies nothing. memberMeters(work) gives the number of
-// member attempts and the specialized meters of the ten later readers for that Work. Retained
-// storage: the member copies a read returns and each checked handle, which owns its own snapshot
-// of the member as its reader documents. Temporary storage outside the counters: the reader of
-// one member at a time, never parser state or a copy of the file per member.
+// Member file packaging and inspection: spec/alg2/16-files.md §§1–3 and 5.
 
 import { isSharedArrayBuffer } from "node:util/types";
 import {
@@ -103,14 +69,6 @@ export type ReceiveResult =
     }
   | { readonly ok: false; readonly reason: "identity-conflict"; readonly file: null; readonly member: null };
 
-// ---------------------------------------------------------------------------------------------
-// 16 §1: the envelope
-
-/**
- * Writes a finite set of nonempty members: exact duplicates collapse, members sort by unsigned
- * octets, proper prefix first. The empty list is a valid set. A writer, not an export: it
- * reproduces whatever members it is given.
- */
 export function encodeFile(
   members: readonly Uint8Array[],
   work: Work = new Work(),
@@ -158,28 +116,18 @@ function snapshotList(items: readonly Uint8Array[], work: Work): Uint8Array[] {
   return copies;
 }
 
-/**
- * The true extent of a byte input, read through the intrinsic accessors, bounded before anything
- * is copied (02 §4), as a fresh plain view of exactly those octets. A detached input throws.
- */
 function plainView(x: unknown, what: string): Uint8Array {
   const view = suppliedView(x, what);
   checkSize(view);
   return view;
 }
 
-/** Octets that cannot change during a check: a private copy of shared storage, charged once. */
 function stable(view: Uint8Array, work: Work): Uint8Array {
   if (!isSharedArrayBuffer(view.buffer)) return view;
   Work.copy(work, view.length);
   return new Uint8Array(view);
 }
 
-/**
- * Checks an envelope in the order of 16 §1 and returns its digest and members in file order.
- * Members are opaque here: never sorted, deduplicated or inspected. No partial set on failure.
- * A pin must be exactly 32 octets.
- */
 export function readFile(bytes: Uint8Array, expectedDigest?: Uint8Array, work: Work = new Work()): ReadResult {
   Work.checkIntake(work);
   const view = plainView(bytes, "the file");
@@ -224,27 +172,12 @@ function readStable(bytes: Uint8Array, expectedDigest: Uint8Array | undefined, w
   return { ok: true, digest, members };
 }
 
-// ---------------------------------------------------------------------------------------------
-// 16 §2: members
-
-/**
- * Checks one member on its own: framing and a listed domain, then the binding, then that
- * domain's standalone check with nothing expected (see the module comment). A signing input, a
- * nested file or an unknown domain is `invalid-encoding`, at any generation. Never looks inside an
- * ordinary Bytes target. A local stop inside a program throws Unimplemented; a host limit throws
- * ExecutionLimit. Either has no outcome.
- */
 export function inspectMember(bytes: Uint8Array, work: Work = new Work()): MemberOutcome {
   const view = plainView(bytes, "the member");
   Work.checkIntake(work);
   return inspectOwned(stable(view, work), work).outcome;
 }
 
-/**
- * Reads an envelope, expected digest included, then inspects every member independently, in file
- * order, past ordinary member refusals. ExecutionLimit or Unimplemented from any member stops the
- * inspection with no result.
- */
 export function inspectFile(bytes: Uint8Array, expectedDigest?: Uint8Array, work: Work = new Work()): InspectResult {
   const file = readFile(bytes, expectedDigest, work);
   if (!file.ok) return file;
@@ -256,14 +189,6 @@ export function inspectFile(bytes: Uint8Array, expectedDigest?: Uint8Array, work
   return { ok: true, digest: file.digest, members };
 }
 
-// ---------------------------------------------------------------------------------------------
-// 16 §3: one signed claim
-
-/**
- * Exports the body with exactly the selected proofs. A body refusal comes first. Every distinct
- * selected proof must verify against this body, and one must support authorship; otherwise the
- * export is `unavailable` and no file is written. Signs nothing.
- */
 export function exportClaim(
   bodyBytes: Uint8Array,
   proofs: readonly Uint8Array[],
@@ -293,10 +218,7 @@ export function exportClaim(
   return { ok: true, bytes, digest: sha256(bytes) };
 }
 
-/**
- * Bodies by Ref, for 01 §4. Exact copies count once. Unequal bodies at one Ref are all kept,
- * and only a lookup of that Ref refuses. Arrival order never chooses.
- */
+/** Bodies indexed by Ref (spec/alg2/01-values.md §4): unequal bodies at one Ref are all kept and only a lookup refuses; arrival order never chooses. */
 export class BodyIndex {
   private readonly buckets = new Map<string, { bytes: Uint8Array; body: AssertionBody }[]>();
   private readonly work: Work;
@@ -327,16 +249,6 @@ export class BodyIndex {
   }
 }
 
-/**
- * Receives a batch of deliveries and resolves one Ref. Each file is read, then each of its
- * members is inspected in file order under 16 §2, all twelve domains. The first refusal stops the
- * batch with its location and no answer; an invalid-program refusal also gives its site. The
- * accepted members form one exact union. Only assertion bodies and detached proofs take part in
- * the lookup: a published program is a body, and a proof carried inside an evaluation or a Basis
- * supplies no detached proof. Only proofs naming the requested Ref are checked, each distinct
- * proof once, against the body found there. Nothing else is verified, signed, run or admitted.
- * The caller keeps the deliveries.
- */
 export function receiveClaim(files: readonly Uint8Array[], ref: Uint8Array, work: Work = new Work()): ReceiveResult {
   Work.checkIntake(work);
   const refView = plainView(ref, "the requested Ref");

@@ -1,11 +1,3 @@
-// Slice 2.3 (docs/alg2/2-3-at-json.md): one member per AT JSON record value, spec/alg2/17-at-records.md.
-//
-// JSON values are written here by hand from 17 §2 and vectors/alg2/at-records.md §§3 and 6, with
-// node's Buffer for base64 and this file's own base32. Keys, record CIDs, raw CIDs, octet counts
-// and file digests are transcribed from the vectors. Where a vector gives a recipe instead of an
-// identifier, this file derives it with node:crypto from hand-assembled binary records, never
-// with the witness. The JSON is never hashed: every CID below is of a binary record.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/assertion.ts";
@@ -132,8 +124,6 @@ describe("the JSON fixtures (at-records.md §§1–2)", () => {
     });
   }
 
-  // Superseded by slice 4.21 (docs/alg2/4-21-file-members.md): B is a standalone Text value and
-  // its inspection now accepts it.
   test("B: the descriptor passes the carrier and needs its blob; inspection accepts a Text value", () => {
     assert.equal(recordCid(blobRecord(B_KEY, "19 8001")), B_CID);
     assert.equal(rawCid(B), B_RAW);

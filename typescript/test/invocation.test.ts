@@ -1,9 +1,3 @@
-// Slice 4.5 (docs/alg2/4-5-invocation-items.md), evidence 1 and 2: the invocation cases §§1–4 and
-// §§6–8 of vectors/alg2/invocations.md. Every expected item is assembled by the hand encoder of
-// ./invocation-fixture.ts from the stated fields, and its length and digest were checked against
-// the published tables before the witness was written. Each positive item is decoded with and
-// without its digest, inspected, and rebuilt from the inspected fields by an independent encoder.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { inspectValue } from "../src/value.ts";
@@ -48,9 +42,6 @@ function positive(domain: Domain, h: string, octets: number, digest: string): In
 }
 
 const ordinals = (xs: bigint[]) => xs.map(String);
-
-// ---------------------------------------------------------------------------------------------
-// §1 and §2
 
 describe("§1 one answer, three bound questions", () => {
   test("A, B and C are the published hex blocks, their digests and their fields", () => {
@@ -188,9 +179,6 @@ function skip(b: Uint8Array, at: number): number {
   return p;
 }
 
-// ---------------------------------------------------------------------------------------------
-// §3 When a child identity exists
-
 describe("§3 call items", () => {
   const X = "78".repeat(32);
   const PARENT = "11".repeat(32);
@@ -219,9 +207,6 @@ describe("§3 call items", () => {
     assert.equal(Object.isFrozen(at2), true);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §4 Decoding and checking
 
 describe("§4 every standalone row", () => {
   const A = clean(A_PUBLISHED);
@@ -264,9 +249,6 @@ describe("§4 every standalone row", () => {
     assert.ok(A.endsWith("80"));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §6 Which lab question survived the withdrawal?
 
 describe("§6 One and Two", () => {
   const items = Object.fromEntries(Object.entries(SIX_SPECS).map(([k, s]) => [k, rootHex(s)])) as Record<keyof typeof SIX_SPECS, string>;
@@ -367,9 +349,6 @@ describe("§6 One and Two", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// §7 Same count, different questions
-
 describe("§7 Connect and Loose", () => {
   test("every row, decoded, inspected and rebuilt; both tool orders; trust alone changes the item", () => {
     for (const [k, s] of Object.entries(SEVEN_SPECS)) positive("root", rootHex(s), SEVEN[k as keyof typeof SEVEN].octets, SEVEN[k as keyof typeof SEVEN].digest);
@@ -393,9 +372,6 @@ describe("§7 Connect and Loose", () => {
     );
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §8 Whose parent authorized D?
 
 describe("§8 Window", () => {
   const window = rootHex(EIGHT_SPECS.window);

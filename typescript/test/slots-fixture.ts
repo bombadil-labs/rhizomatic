@@ -1,9 +1,3 @@
-// Hand fixtures for slice 3.42 (docs/alg2/3-42-slots.md): Compare and its parent from program
-// bytes §10, One's four slot declarations, the four Withdraw columns R, E, M and A, and the
-// signed answers of coverage §6 at questions 8, 10, 18 and 19. Everything here is assembled by the
-// hand encoder and signer of ./hand.ts, ./policy-fixture.ts and ./calls-fixture.ts, or sliced from
-// committed vector files by CBOR heads alone; no witness code builds an expected value.
-
 import {
   ar, author, clean, COVERAGE, hex, J, K, MB, MB_SPEC, mb, N, n, N_SPEC, OBSERVATION, observation, qHex, receipt, REF_KEY_T, refKey,
   sha, tx, unhex, wrap,
@@ -15,9 +9,6 @@ export { section } from "./calls-fixture.ts";
 export { FILE } from "./helpers/withdrawal.ts";
 
 export { ar, clean, hex, sha, tx, unhex };
-
-// ---------------------------------------------------------------------------------------------
-// Program bytes §10
 
 /** One's slot section, in order lab, engineering, maps, changes. */
 export const ONE_SLOTS = section("one.cbor", 4);
@@ -53,9 +44,6 @@ export const PARENT = clean(program({
   outputs: PARENT_OUTPUTS,
 }));
 export const PARENT_LABELS = ["viaMaps", "viaChanges", "allChanges"] as const;
-
-// ---------------------------------------------------------------------------------------------
-// Values and questions (receipts §4, coverage §6)
 
 /** q = {b, n}: b precedes n by Ref. */
 export const Q_BN = qValue([mb, n]);

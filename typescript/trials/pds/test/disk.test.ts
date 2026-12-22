@@ -1,8 +1,3 @@
-// The disk guard of docs/alg2/2-10-blob-repair.md, "Seven more requests at the default setting",
-// in disposable directories only. Each test builds its own run root under a fresh private parent
-// in the system temporary directory, with the same layout as a run's disk store, and removes it.
-// No test touches the trial's own run directories, the checkout or any other path.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";

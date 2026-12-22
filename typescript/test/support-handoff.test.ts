@@ -1,10 +1,3 @@
-// Slice 4.3 (docs/alg2/4-3-support.md), evidence 1: handoff §3. One and Two at Start, Withdraw and
-// Restore from signed evidence; all 36 ordered pairs of the six Candidates successes; the loss and
-// stop files and their reversals; the endpoints; One to Two at Withdraw; the refusal at 24; and the
-// Answer projections. Every expected report is assembled first by the hand encoder from the
-// published result items (checked against handoff §3's octets and digests and the committed files)
-// and the hand model of the six relations. Every route and decision is armed to throw after each run.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { runProgramObserved, type Decision, type ObservedResult } from "../src/program.ts";

@@ -1,8 +1,3 @@
-// The covered-read cases of vectors/alg2/replay.md §§2, 8 and 9 as test inputs for slice 4.17
-// (docs/alg2/4-17-retain-replay.md): R at L's coordinates with C, O and A signed by the hand signer,
-// J's established silence, X′ and the two names z and aa. Each expected root and evaluation is built
-// by the hand encoders of ./invocation-fixture.ts and ./replay-fixture.ts.
-
 import { A as A_BODY, author, hex, J, K, OBSERVATION, observation, proofOf, sha, unhex, wrap } from "./hand.ts";
 import { column, pinOf, store, type Call } from "./policy-fixture.ts";
 import { declared } from "./threshold-fixture.ts";
@@ -94,9 +89,6 @@ export const nineSpec = (order: "z,aa" | "aa,z", both: boolean, z: readonly stri
   };
 };
 export const HA_SILENCE = [J, K, SILENCE_REF] as const;
-
-// ---------------------------------------------------------------------------------------------
-// Driving the entry with private limits, and the fraction case
 
 export const lowered = (over: Partial<ReplayLimits>): ReplayLimits => ({ ...REPLAY_LIMITS, ...over });
 

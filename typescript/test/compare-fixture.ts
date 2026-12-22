@@ -1,21 +1,3 @@
-// Hand fixtures for slice 3.52 (docs/alg2/3-52-collection-items.md), evidence 1 and 2: Compare and
-// CompareSigned of vectors/alg2/replay.md §§28–29, rebuilt from the notation that §28 prints by the
-// hand encoders of ./hand.ts and ./policy-fixture.ts, with §24's offers and masks
-// (./prefer-fixture.ts) and an independent hand model of every pair, List, Set and position. The model
-// reads only §24's offers table and the Refs of two tools §1; it orders by chapter 01 by hand (Entity
-// and Ref by octets, Text by UTF-8 octets, a List or a Set element by element, a shorter prefix first)
-// and never calls the witness.
-//
-// Derivation (§28). The self join on row.key pairs every offer with every offer at t. Its rows order
-// by the whole record, left then right, so with n offers the pair (i, j) sits at i×n + j. The where
-// keeps left.mapping < right.mapping by Ref octets (m 42… < n b5… < p c3…), which is offer order, so
-// it keeps exactly i < j in cross order. ordered projects {key, List(Text, items)}, distinct
-// {key, Set(Text, items)}, items L = left.value and R = right.value as each variant writes them. At
-// mask 7 the pairs are (m,n), (m,p), (n,p): Lists [ship,block], [ship,ship], [block,ship], which sort
-// [block,ship] < [ship,block] < [ship,ship], so the ordered rows of the three pairs are 1, 2, 0. The
-// Sets are {block,ship}, {ship}, {block,ship}: two distinct rows, {block,ship} < {ship} at its first
-// element, so the distinct rows are 0, 1, 0. In {block,ship} ship is element 1 and block element 0.
-
 import { readFileSync } from "node:fs";
 import type { Value } from "../src/value.ts";
 import { ar, bs, clean, hex, rec, sha, tx, unhex } from "./hand.ts";
@@ -39,16 +21,10 @@ export const SIGNED_FILE = hex(SIGNED_BYTES);
 export const SIGNED_OCTETS = 6854;
 export const SIGNED_PIN = "34b15d1941155c05581c0289bb7dc5cb8f4c8dc21e359613024c4eda1b080619";
 
-// ---------------------------------------------------------------------------------------------
-// Types (05 §2): Text 02, List 0c, Set 0d, record 0e.
-
 export const ORDERED_ROW = rec(["key", KEY_T], ["verdicts", ar("0c", "02")]);
 export const ORDERED_T = ar("0d", ORDERED_ROW);
 export const DISTINCT_ROW = rec(["key", KEY_T], ["verdicts", ar("0d", "02")]);
 export const DISTINCT_T = ar("0d", DISTINCT_ROW);
-
-// ---------------------------------------------------------------------------------------------
-// Program syntax (11 §§1–3)
 
 export const side = (s: "left" | "right", n: string) => X.field(X.field(X.row, s), n);
 export const L_ = side("left", "value");
@@ -108,9 +84,6 @@ export function compareSigned(o: CompareOptions = {}): string {
     ar(...(o.outputs ?? outputs))));
 }
 export const SIGNED = compareSigned();
-
-// ---------------------------------------------------------------------------------------------
-// The hand model
 
 const octets = (a: string, b: string) => Buffer.compare(unhex(a), unhex(b));
 const text = (a: string, b: string) => octets(utf8(a), utf8(b));
@@ -203,9 +176,6 @@ export function model(mask: number, variant: Variant = 0, offersIn?: readonly Of
     positions,
   };
 }
-
-// ---------------------------------------------------------------------------------------------
-// Runs
 
 export const argsOf = (mask: number, offers?: readonly Offer[]): [string, Value][] => [["offers", value(offersHex(offers ?? maskOffers(mask)))]];
 export interface CompareInputs {

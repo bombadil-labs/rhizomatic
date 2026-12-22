@@ -1,8 +1,3 @@
-// Slice 4.23 (docs/alg2/4-23-fork-two.md): the fork consumer of typescript/trials/handoff against
-// the vectors, evidence items 2–6. Every expectation is written from the vectors before any run
-// (see ./trial-fork-fixture.ts for the derivations). Reduced files are made by the hand encoder of
-// ./trial-handoff-fixture.ts and accepted only at their published lengths and digests.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { projectBasis } from "../src/basis.ts";
@@ -457,7 +452,6 @@ describe("evidence 6: the work of the routes", () => {
     assert.deepEqual([w.answersIndexed, w.proofsIndexed, w.route.answerKeys], [21, 42, 21]);
     // 4 offered items + the policy + 42 coverage + 15 row pairs; questions 21 pins + 21 answers.
     assert.deepEqual({ ...w.lookups }, { digests: 62, candidates: 62, questions: 42 });
-    // One's check is 4.22's, unchanged.
     assert.deepEqual({ ...FULL.work.intake.check }, { digests: 64, candidates: 64, questions: 21 });
     assert.equal(new Set(w.route.reads).size, 42);
   });

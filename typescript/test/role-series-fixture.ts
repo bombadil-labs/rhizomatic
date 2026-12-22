@@ -1,28 +1,3 @@
-// Hand fixtures for slice 3.56 (docs/alg2/3-56-reference-prefixes.md): RoleSeries of
-// vectors/alg2/replay.md §37. Reasons (§34) with parameter 4, role, of type External and the role
-// comparison of C, M and P replaced by prefix(p.role, role.locator). Assembled by the hand encoders of
-// ./hand.ts, ./policy-fixture.ts and ./reasons-fixture.ts from the notation that §37 prints. The hand
-// model is reasonsModel of ./reasons-fixture.ts with the role condition replaced by a scalar prefix
-// test on the stem; it reads only the fixture data.
-//
-// Derivations recorded for the Rust export (private controls of this slice):
-//
-// - The only pointer roles are "uses" and "quotes". With stem "use" prefix(role, "use") holds exactly
-//   for uses, with "quo" exactly for quotes, so every predicate item equals §34's exact comparison
-//   under role uses or quotes respectively. With "" both hold; with "Use" neither (no case folding).
-// - The question binds the whole External ("policy", stem, version), so a v2 Basis under the v1
-//   question differs only in the last octet of the role argument: Basis octets 1 + 65 (items 0–5 and
-//   the arguments header, 66 in all), then the five [ordinal, pair] entries D 50, roles 30, grants 804
-//   (discovery §19's 830-octet standalone grants less the 28-octet standalone prefix, plus the array
-//   header and the ordinal), K 38 and role 19: 1,007. The evaluation agrees over all 14,448 octets.
-// - Sizes. The role entry [4, 82 08 83 66 "policy" 63 "use" 62 "v1"] has 2 + 17 = 19 octets and
-//   replaces [4, 82 02 64 "uses"] of 9 (uses) or [4, 82 02 66 "quotes"] of 11 (quotes); the pin keeps
-//   its length. §22's 9,905-octet Basis of either role becomes 9,915 under "use" and 9,913 under
-//   "quo", as §37 publishes. The invocation carries the same role pair, so it also grows by 10 or 8.
-// - Work (evidence 4). The role item gains one field step (field(param role, locator)) at each of 20
-//   C, 7 M and 10 P predicate evaluations: 1,158 + 37 = 1,195 rule steps. Each predicate opens alone
-//   at 28 + 1, 18 + 1 and 18 + 1 steps.
-
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { decl, opd, X } from "./policy-fixture.ts";
@@ -57,9 +32,6 @@ export const roleSeries = (selector = "locator") => accord({ rule: RULE(ROLE_PRE
 export const ROLE_SERIES = roleSeries();
 export const ROLE_SERIES_PIN = [1458, "d4a99c7dbd07ebf75028897abd82c6d915f4e34ba989d4c99f142c49772959aa"] as const;
 export const ROLE_SERIES_FILE = readFileSync(new URL("../../vectors/alg2/role-series.cbor", import.meta.url)).toString("hex");
-
-// ---------------------------------------------------------------------------------------------
-// Runs
 
 export interface RoleRun extends Omit<AccordRun, "role" | "program"> {
   /** The locator of the role External: "use", "quo", "" or "Use". */

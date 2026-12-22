@@ -1,10 +1,3 @@
-// Slice 3.59 (docs/alg2/3-59-union.md), evidence 4: work. Exact fits and one below on execution and
-// calculation with the existing lowered limits, and the prefix completed before each stop: Pool at
-// (11,22), west 31 twice, Cite at (0,0) and (0,1) with the occurrence limit crossed inside the second
-// call; the union's own size limit on supplied rows; the comparison bound, the link count and a
-// single-position query with unrelated rows guarded; and the #374 reviewer's 33 preparations at a
-// rule site's own predicate. Every figure is derived on paper next to its assertion.
-
 import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
 import { CalculationWork } from "../src/calculation.ts";
@@ -33,9 +26,6 @@ const unionOf = (type: Ty) => {
 };
 const fits = (r: { ok: boolean }) => assert.ok(r.ok, refusal(r as never));
 
-// ---------------------------------------------------------------------------------------------
-// Pool
-
 const POOL_GRAPH = graphOf(POOL, []);
 const TWICE_GRAPH = graphOf(WEST_TWICE, []);
 type Lower = { operandRows?: number; occurrences?: number; resultNodes?: number };
@@ -62,7 +52,6 @@ describe("Pool at (11,22): 23 operand rows, 99 occurrences, 80 shared result nod
     // The union: 4 type nodes (Set, record, Bytes, Text), the Set payload and 5 rows of 3 nodes.
     assert.deepEqual([0, 1, 2].map((k) => op(run, k).resultNodes), [4 + 1 + 5 * 3, 80, 17]);
     assert.deepEqual([op(run, 0).inputSize, op(run, 0).rightSize, op(run, 0).resultSize], [3, 3, 5]);
-    // One below: operand rows stop at project (17 charged before), occurrences inside project, result nodes at expand.
     for (const [lower, executed, nodes] of [[{ operandRows: 22 }, 15, 80], [{ occurrences: 98 }, 98, 80], [{ resultNodes: 79 }, 15, 0]] as const) {
       const s = new ProgramWork();
       assert.throws(() => runPool(lower, s), ExecutionLimit, JSON.stringify(lower));
@@ -101,7 +90,6 @@ describe("Pool at (11,22): 23 operand rows, 99 occurrences, 80 shared result nod
     const links = u.links();
     assert.ok(links.kind === "union");
     assert.equal(links.sources.flat().length, 10);
-    // Nine rows of room: the repeated operand is charged twice, before the merge compares anything.
     const before = new ProgramWork();
     assert.throws(() => runPool({ operandRows: 9 }, before, TWICE_GRAPH, 31, 0), ExecutionLimit);
     assert.deepEqual([before.expressions.values.comparisons, before.expressions.executed, before.operandRows], [0, 0, 10]);
@@ -125,9 +113,6 @@ describe("Pool at (11,22): 23 operand rows, 99 occurrences, 80 shared result nod
 });
 const CLIPS_TY: Ty = set(record(["data", { kind: "bytes" }], ["id", { kind: "text" }]));
 
-// ---------------------------------------------------------------------------------------------
-// Cite
-
 const CITE_GRAPH = graphOf(CITE, [POINTED]);
 function runCite(x: number, y: number, o: Lower, meter = new ProgramWork()) {
   const i = citeInputs({ x, y });
@@ -136,10 +121,6 @@ function runCite(x: number, y: number, o: Lower, meter = new ProgramWork()) {
 }
 
 describe("Cite: 15 and 16 operand rows, 99 and 106 occurrences; the occurrence limit crossed inside the second call", () => {
-  // Per child: one relation argument row (keys), one key row read and four seen rows filtered: 6; two
-  // children 12. Then the union's two operands of size one each (2) and shown's input: one row at
-  // (0,0), two at (0,1). Occurrences: per child two argument occurrences (param who, param x or y)
-  // and 4 × 11 predicate occurrences; shown 7 per row.
   const FIGURES = [[0, 0, 15, 99], [0, 1, 16, 106]] as const;
   test("execution and calculation: exact fits and one below", () => {
     for (const [x, y, rows, occ] of FIGURES) {
@@ -175,9 +156,6 @@ describe("Cite: 15 and 16 operand rows, 99 and 106 occurrences; the occurrence l
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// The union's own result size
-
 describe("the union's own 65,536 nodes on supplied rows", () => {
   const L = set(record(["l", list(bool)]));
   const rowOf = (n: number) => [["l", Array.from({ length: n }, () => B(true))]];
@@ -206,8 +184,6 @@ describe("the union's own 65,536 nodes on supplied rows", () => {
   });
 
   test("a reused meter counts every comparison but each union gets fresh room", () => {
-    // The record, List and 65,527 Bools cost 65,529 components per comparison.
-    // Sixteen fit in 1,048,576. A seventeenth crosses only if the runs share an allowance.
     const u = unionOf(L);
     const long = make(L, [rowOf(65_527)]);
     const m = new ExpressionWork();
@@ -237,9 +213,6 @@ describe("the union's own 65,536 nodes on supplied rows", () => {
     assert.equal(fm.values.comparisons, 3);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// The comparison bound, the link count and one guarded query
 
 describe("comparisons, links and one query at modest scale", () => {
   const R = set(record(["i", num]));
@@ -321,9 +294,6 @@ describe("comparisons, links and one query at modest scale", () => {
     assert.equal(touched.length, 2 * 2 * n, "the bulk convention reads every link");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// #374: a rule site's own predicate, prepared 33 times on one meter
 
 describe("#374: one matching predicate of a supplied judgment inspected 33 times on one meter", () => {
   test("each preparation: four occurrences and 32,771 constructed nodes, under its own conversion allowance", () => {

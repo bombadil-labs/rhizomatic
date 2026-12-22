@@ -1,6 +1,3 @@
-// Shared by the slice 3.61 tests (docs/alg2/3-61-reach.md): §46's Positions of one walk, rebuilt from
-// its links alone with the values compared at each hop against the hand model of ./reach-fixture.ts.
-
 import assert from "node:assert/strict";
 import type { OperationRun, Value } from "../src/value.ts";
 import { arrayItems } from "./retain-fixture.ts";

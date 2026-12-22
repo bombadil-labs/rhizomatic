@@ -1,15 +1,4 @@
-// The explanation of a verified One at Withdraw (docs/alg2/4-22-check-one.md, "What comes from the
-// delivery" item 3). It runs only after verifyReplay has returned true, and only with T's
-// permission to disclose. It reads the received Basis through the public calculation of ./src
-// (checkBasisInputs, then calculateBasis) and follows the stored links: union rows to their uses,
-// uses to table entries, entries to the evaluation's pins, pins to the delivered observation and
-// receipt bodies and to the recorded author proofs. Nothing here is a second check, and nothing
-// here can change the verification result. It makes no claim about Start or Restore.
-//
-// The instruction numbers are One's, from handoff §2: 2 reads O1's pointers, 7 reads E's, 11 keeps
-// a pair over budget, 13 reads the incoming mapping keys, 18 and 19 read the mapping headers and
-// proofs, 24 is the negates correction, 25 keeps the surviving acts, 27 counts them and 28 keeps a
-// count that meets the threshold.
+// Explanation of a verified One run at Withdraw; runs only after verifyReplay succeeds and disclosure is permitted.
 
 import { basisRequest, basisRequests, projectBasis } from "../../src/basis.ts";
 import {

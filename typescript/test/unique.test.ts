@@ -1,18 +1,3 @@
-// Slice 3.60 (docs/alg2/3-60-unique.md), evidence 1: Unique of vectors/alg2/replay.md §44 on supplied
-// relations, rebuilt byte for byte; the example, the level table and all eight columns over the 512
-// runs; every refusal; the Positions of every success rebuilt from the hand model, from the actual
-// links on execution and again from the Basis after transport, with the values compared at each
-// hop, every left position checked even with equal keys; every success verified offline with no
-// store; §44's controls and edited Bases under fresh digests, including the conditional success of
-// (25,12)'s Basis under (25,15). Every expected figure is derived before the witness runs: the
-// program by the hand encoder of ./unique-fixture.ts, every attachment and support row by its hand
-// model, the Answer and Candidates by the hand result encoder, the invocation, evaluation and Replay
-// by hand, and the Basis from §44's published digests.
-//
-// Does each request have a unique citation? Two requests for one key can share one citation; two
-// distinct citations make a request ambiguous, and the whole instruction refuses. A miss says only
-// that the selected rows held no match.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { CalculationWork, calculateBasis, calculationInstruction, type BasisCalculation } from "../src/calculation.ts";
@@ -95,9 +80,6 @@ const success = (left: number, right: number) => {
   return r;
 };
 
-// ---------------------------------------------------------------------------------------------
-// Paths: found and shown, on execution or calculation
-
 interface Path { readonly name: string; readonly found: OperationRun; readonly shown: OperationRun }
 function runPath(run: ProgramRun): Path {
   const op = (k: number) => {
@@ -179,8 +161,6 @@ function inspectKeyValue(u: OperationRun, role: "left" | "right", j: number): Va
   assert.equal(holding.length, 1, "each right position is in exactly one group");
   return u.groupKey(holding[0]!);
 }
-
-// ---------------------------------------------------------------------------------------------
 
 describe("§44: Unique by hand and its model", () => {
   test("655 octets at the published pin, byte for byte the vector file", () => {
@@ -383,9 +363,6 @@ describe("§44: from support to the exact rows, and §44's named runs", () => {
     assert.equal(arrayItems(arrayItems(miss.items.basis)[9]!).length, 0, "no request entry");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Controls and edited Bases
 
 /** Replace the available argument of a Basis (argument ordinal 1) with another pair. */
 function withAvailable(basis: string, pair: string): string {

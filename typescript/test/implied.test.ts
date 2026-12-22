@@ -1,15 +1,3 @@
-// Slice 3.21 (docs/alg2/3-21-implied.md): which missing rows can a reader prove? The row test of
-// spec/alg2/04-coverage.md §4 ("Consistency and refusal") over the fixed demands of 3.20.
-//
-// Every body, request, typed response, receipt, observation and proof comes from the hand encoder
-// and signer in ./hand.ts (02 §1, 02 §3, 03 §§1–2, 05 §§1–3, 06 §§1–2), which share no code with
-// the witness. Each published length and hash of coverage §8 is checked against the hand bytes
-// first. Each expected decision was derived by hand from 04 §4 and the brief before running the
-// witness: for one strict answer S at key k in scope g, the implied set I is every row at k that
-// a body supporting a row of a strict answer in g, or a verified proof of a Proof row there,
-// establishes. The answer fails when S lacks a member of I. The derivation is beside each case.
-// Every case first passes the 3.20 comparison through genuine handles with real author proofs.
-
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
@@ -29,9 +17,6 @@ import {
   row, sha, tg, tx, unhex, wrap, type BodySpec,
 } from "./hand.ts";
 import { members } from "./helpers/cbor.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Demands with fresh coverage. Each call is its own binding: a fresh token, pin and receipt.
 
 let tokens = 0x2100;
 const token = () => (++tokens).toString(16).padStart(4, "0");
@@ -80,7 +65,6 @@ const probe = (q: string, answer: string | null, o: Opts = {}): Demand =>
   ({ mode: "probe", request: request(q), ...coverage(q, o.qual ?? "02", answer === null ? null : sha(answer), o.issuer) });
 
 type Decision = "passed" | "incomplete";
-/** 3.20 must pass first. Then the row test; success must hand back the same handle. */
 function decide(demands: Demand[], meter = new DemandsWork()): Decision {
   const r = compareDemands(demands, meter);
   assert.ok(r.ok, `the 3.20 comparison must pass first, got ${r.ok ? "" : r.reason}`);
@@ -102,12 +86,6 @@ function passed(demands: Demand[], meter = new DemandsWork()): Demands {
   assert.ok(r.ok);
   return r.demands;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Canonical row order by hand (01 §1, 05 §2): records compare field values in ascending name
-// order. Pointer: context (None first, then Text by UTF-8 octets), position, ref, role, target.
-// Header: author, authored, generation, lower, profile, ref, upper. Proof: proof Bytes (media,
-// then contents), ref, signer.
 
 const utf8 = (s: string) => Buffer.from(s, "utf8");
 const octets = (h: string) => Buffer.from(h, "hex");
@@ -136,9 +114,6 @@ const headers = (keyT: string, key: string, rows: Hdr[]) =>
 const proofs = (ref: string, rows: [proof: string, signer: string][]) =>
   response(REF_KEY_T, PROOF_T, [...rows].sort((x, y) => Buffer.compare(octets(x[0]), octets(y[0])))
     .map(([p, s]) => row(refKey(ref), proofRow(p, ref, s))));
-
-// ---------------------------------------------------------------------------------------------
-// Coverage §8 fixtures
 
 // T claims K, no times. R = Ref(a), N = Entity with the same 32 octets.
 const R = tg.ref(a);
@@ -227,9 +202,6 @@ describe("coverage §8: all fifteen lengths and hashes by hand", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 1: two positions with the same pointer
-
 describe("coverage §8: two positions with the same pointer", () => {
   test("all nine agree in both orders: 22 rows, eight uses of T, one T, six positions visited", () => {
     // By hand: each of the nine answers is exactly the rows T implies at its key. Uses: eight
@@ -290,9 +262,6 @@ describe("coverage §8: two positions with the same pointer", () => {
     both([...NAMES.map((k) => nine(k)), bodyA], "passed");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Equal counts, different evidence
 
 const Q_ALL = lab("all", ALL_KEY_T, ALL_KEY);
 const Q_AUTHOR = lab("author", AUTHOR_KEY_T, authorKey(K));
@@ -414,9 +383,6 @@ describe("coverage §8: equal counts, different evidence", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 2: coverage §4 in scope, the seven indexes and the edges of the input
-
 describe("coverage §4: an answer changing under inspection", () => {
   const bodyA = () => strict(Q_BODY_A, BODY_A, [A]);
   const bodyO1 = () => strict(lab("body", REF_KEY_T, refKey(o1)), headers(REF_KEY_T, refKey(o1), [{ ref: o1, spec: O1_SPEC }]), [O1]);
@@ -513,7 +479,6 @@ describe("coverage §4: an answer changing under inspection", () => {
   });
 
   test("a joint refusal already decides: it yields no Demands, so the row test never runs", () => {
-    // 3.20 refuses a strict answer that was never delivered; there is no Demands to give this step.
     const bad: Demand = { ...(strict(Q_PTRS_A, PTRS_A, [A]) as Extract<Demand, { mode: "strict" }>), response: null };
     const r = compareDemands([bodyA(), bad]);
     assert.deepEqual(r, { ok: false, reason: "incomplete" });
@@ -533,12 +498,7 @@ describe("validity at one Time: B at 0 and at 10", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 3: the 21 Withdraw questions and the archive variations
-
 describe("the 21 Withdraw questions together", () => {
-  // Transcription by hand, as in 3.20: split the file (16 §1), recognize each observation and
-  // receipt by prefix and take the 42 author proofs from the evaluation's tail.
   const withdrawal = readFileSync(new URL("handoff/withdrawal.cbor", new URL("../../vectors/alg2/", import.meta.url)));
   const prefix = (who: string, role: string) =>
     clean(ar(tx("rhizomatic.assertion"), "02", tx("preview.1"), bs(who), NULL, NULL, NULL, "81") + "83" + tx(role) + "83" + "03" + tx(CBOR));
@@ -668,7 +628,6 @@ describe("the 21 Withdraw questions together", () => {
     both(with17(q17([[3, 1, true]]), bodyM({ cutoffs: [[3, 0, true]] })), "passed");
     both(with17(q17([[3, 0, false]]), bodyM({ cutoffs: [[3, 0, true]] })), "passed");
     both(with17(q17([[4, 0, true]]), bodyM({ cutoffs: [[3, 0, true]] })), "passed"); // the op alone
-    // A qualification change still fails earlier at 3.20, whatever the cutoffs.
     const r = compareDemands(with17(null, strict(BODY_M_Q("01", [[3, 0, true]]), BODY_M, [M], { qual: "02" })));
     assert.deepEqual(r, { ok: false, reason: "incomplete" });
   });
@@ -679,9 +638,6 @@ describe("the 21 Withdraw questions together", () => {
     both([bodyM({ revision: "02" }), q17([], NEG_EMPTY, [], "02")], "incomplete");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 4: target variants, exact keys, ownership and handles
 
 describe("all ten Target variants in incoming, one field at a time", () => {
   const TWO60 = 1n << 60n;
@@ -831,11 +787,7 @@ describe("ownership, handles and repeated use", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 5: bounded work
-
 describe("work", () => {
-  // 4,096 copies of A's pointer (3.19): one body and its full pointers answer.
   const Z_SPEC: BodySpec = { pointers: Array.from({ length: 4_096 }, () => ["x", tg.bool(true), null] as const) };
   const Z = unhex(bodyHex(Z_SPEC));
   const z = sha(Z);
@@ -910,9 +862,6 @@ describe("work", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 6: named faults. Each test is small, runs alone and catches one named mutant.
 
 describe("named faults", () => {
   const bodyA = () => strict(Q_BODY_A, BODY_A, [A]);

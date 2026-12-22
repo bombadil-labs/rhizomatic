@@ -1,10 +1,3 @@
-// Slice 3.51 (docs/alg2/3-51-program-means.md), evidence 1: Tally of vectors/alg2/replay.md §26. Every
-// summary row, group, term, total and mean below comes from the exact hand model of ./tally-fixture.ts,
-// written from §26 and §24's table before any witness call; the six item digests, the level table and
-// the six concatenations are the published figures. Each run is inspected on execution and again on
-// the calculation of its own Basis after the items travel as bytes, and each report verifies offline
-// with no store at all.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { runCalls } from "../src/calls.ts";

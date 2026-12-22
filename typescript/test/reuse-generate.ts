@@ -1,9 +1,3 @@
-// The child of ./reuse-export.test.ts (docs/alg2/4-25-reuse-evidence.md, evidence 1). Run with
-// ./reuse-guard.ts preloaded, so none of the six files of files §7 can be read at module load or
-// later. It produces the six successes from ./reuse-fixture.ts, closes their routes, exports each
-// with a granting policy and prints the files, positions, transcripts and counters as one JSON line.
-// The parent compares them with the committed files and the expectations.
-
 import { CASES, exportWith, succeed } from "./reuse-fixture.ts";
 import { hex } from "./hand.ts";
 

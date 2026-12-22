@@ -1,18 +1,3 @@
-// Slice 3.57 (docs/alg2/3-57-occurrences.md), evidence 2: Pointed of vectors/alg2/replay.md §39 and
-// its conjunction control on the two stores of §22, rebuilt byte for byte; the nine questions, their
-// six columns, the example and level table; offline verification with both stores closed; every
-// witness followed to its exact seen position, both component entries, their observations and the
-// body evidence, on execution and after transport; each predicate decision and both operands derived
-// from the linked Pointer and the arguments; the substitution, the candidate change, the missing
-// demands and withheld deliveries; and the reversed slot. Every expected figure is derived before the
-// witness runs: the programs by the hand encoder of ./pointed-fixture.ts, every row and decision by
-// its hand model, the invocation, evaluation and Replay by hand, and the remaining items from §39's
-// published digests.
-//
-// Positions 0 and 1 of a carry the same role, target and context. Which one did the reader select?
-// The witness says: the kept seen row carries its authored position, and both stores' copies lead to
-// the same body at that position. The claim alone, (uses, Ref(f)), is the same for both.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
@@ -77,9 +62,6 @@ function report(o: PointedRun = {}) {
 const GRAPH = graphOf(POINTED, []);
 const CONJUNCTION_GRAPH = graphOf(CONJUNCTION_PROGRAM, []);
 
-// ---------------------------------------------------------------------------------------------
-// One path: seen, kept and shown
-
 interface Path { readonly name: string; readonly kept: OperationRun; readonly shown: OperationRun }
 function runPath(run: ProgramRun): Path {
   const op = (k: number) => {
@@ -143,8 +125,6 @@ function decisionsOf(p: Path, x: Question, args: readonly [Value, Value]): boole
   assert.deepEqual(out, m.decisions);
   return out;
 }
-
-// ---------------------------------------------------------------------------------------------
 
 describe("§39: Pointed and its conjunction control by hand", () => {
   test("510 octets at the published pin, byte for byte the vector file; the control has 495 octets at its pin", () => {

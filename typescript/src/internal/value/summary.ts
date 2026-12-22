@@ -1,4 +1,4 @@
-// Checks and runs summaries over requested groups: spec/alg2/07-relations.md §§1, 4 and 6.
+// Summaries over requested groups: spec/alg2/07-relations.md §§1, 4 and 6.
 
 import { width } from "../../assertion.ts";
 import { Unimplemented } from "../../restricted.ts";
@@ -31,19 +31,6 @@ import { groupPositions, mergeSort, resultSet } from "./group.ts";
 import { INSTRUCTIONS } from "./operation.ts";
 import { evaluateRows } from "./operation-run.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Count, sum, mean, collect, list and first over requested groups (spec/alg2/07-relations.md §§1, 4
-// and 6, docs/alg2/3-11-count.md, 3-14-means.md, 3-15-collect.md and 3-50-ordered-choices.md).
-//
-// K supplies the requested keys. Only A supplies the current row for the grouping expression
-// and reducer operands. The run retains the checked item, bindings, K, A and the result.
-// After ordering the result by whole row, each row still points back to its request in K
-// and the complete group of positions in A, including an empty group. For each collect field
-// of a nonempty request it also retains, per distinct element in Set order, the ascending
-// positions in A of every group row whose term produced that element (07 §6, 10 §2). For each list
-// or first field of a nonempty request with a written order it retains the ordered A positions; an
-// empty order already has the group's own order, ascending A position, which is whole-row order.
-
 export type CheckSummaryResult =
   | { readonly ok: true; readonly summary: CheckedSummary }
   | { readonly ok: false; readonly reason: "invalid-program" };
@@ -51,12 +38,6 @@ export type RunSummaryResult =
   | { readonly ok: true; readonly run: SummaryRun }
   | { readonly ok: false; readonly reason: "invalid-binding" };
 
-/**
- * The links of one summarize run, fresh on every call, indexed by result position.
- * `requests[j]` is the position in K of the request behind result row j. `groups[j]` lists, in
- * ascending order, the positions in A of every row whose key equals that request, empty when none
- * does. One group serves every reducer of its row. `reducers` holds the names in declaration order.
- */
 export interface SummaryLinks {
   readonly kind: "summarize";
   readonly reducers: string[];
@@ -64,42 +45,23 @@ export interface SummaryLinks {
   readonly groups: number[][];
 }
 
-/** The retained element links of the collect fields of one summarize run (docs/alg2/3-15-collect.md,
- * "Work and local limits"). */
 export interface ElementStorage {
-  /** Producer positions in A: one per participating row per collect reducer, c × s for c collect
-   * reducers and s rows in requested groups, however few elements survive. */
   readonly producers: number;
-  /** Element boundaries: one per distinct element plus one per collect field of a nonempty request. */
   readonly boundaries: number;
-  /** Entries of the index into each field: one per request per collect reducer, m × c. */
   readonly fields: number;
 }
 
-/** The retained requests and grouping index of one summarize run. */
 export interface SummaryStorage {
-  /** Requested keys: one per row of K and per result row. */
   readonly requests: number;
-  /** Requests whose group is nonempty. */
   readonly references: number;
-  /** Distinct keys among the rows of A, requested or not. */
   readonly groups: number;
-  /** A positions stored across every group, requested or not: one per row of A. */
   readonly positions: number;
 }
 
-/** The retained order links and order work of the list and first fields of one summarize run
- * (docs/alg2/3-50-ordered-choices.md, "Work and stops"). */
 export interface OrderStorage {
-  /** Descriptors: one per request per list or first reducer, m × o. */
   readonly descriptors: number;
-  /** Ordered A positions retained: one per participating row per list or first field with a written
-   * nonempty order. An empty order retains none, since the group already has its order. */
   readonly positions: number;
-  /** Group rows visited to evaluate a list value or written order terms, once per row and field. */
   readonly rowVisits: number;
-  /** Comparisons of decorated rows across all ordered fields of the run: at most g⌈log₂ g⌉ for each
-   * nonempty written order over a group of g rows, none for an empty order or a singleton. */
   readonly comparisons: number;
 }
 
@@ -110,34 +72,6 @@ export function summaryType(summary: CheckedSummary): ValueType {
   return showType(openSummary(summary).result);
 }
 
-/**
- * Checks `["summarize", [K], [A], E, reducers]` (docs/alg2/3-11-count.md, "Check one summary").
- * Every declaration is checked first, under the shared allowance of expanded type nodes. Then the
- * tag and exact arity, K and A in order, each a relation parameter, then K's row: a named record
- * of exactly one field, key, compared by charged Text comparison. E is checked once with A's
- * declared row, under the allowances of checkOperation, and its type is compared with T under the
- * same structural visits. For r reducers the result type costs at least K's type plus r nodes,
- * checked against MAX_NODES before any entry is read or any array of that length exists. Each
- * entry is `[name, ["count"]]`, `[name, ["sum", V]]`, `[name, ["mean", V]]` or
- * `[name, ["collect", V]]`, name any Text, empty included, read in declaration order: its shape,
- * name, tag and arity first, then for sum or mean one more type node for the Option, checked
- * against MAX_NODES, and only then V, checked with A's row current under the same compiler, so the
- * occurrences, supplied type nodes and structural visits of E and every V share one allowance each
- * (docs/alg2/3-14-means.md, "Extend the checked summary"). A sum or mean V must have type Number:
- * its tag alone decides, with no structural visit. A collect V may have any type U; its node
- * reserved with the others is the Set, and once V is checked the full type of U is added, per
- * appearance, and the result type checked against MAX_NODES and MAX_TYPE_LEVELS, including the
- * outer Set and record, before the next entry is read (docs/alg2/3-15-collect.md, "Check one
- * summary"). `[name, ["list", V, order]]` and `[name, ["first", order]]` reserve the List or Option
- * the same way: list checks V after its arity, then the full type of U, or for first of A's row R,
- * is added per appearance and both limits checked before the order, an array of [E, "asc" or
- * "desc"] pairs, is read (docs/alg2/3-50-ordered-choices.md). The names are then sorted with a stable merge sort of charged Text comparisons, at
- * most r⌈log2 r⌉, a repeat is found among r − 1 neighbours and "key" by binary search, so
- * O(r log(r + 1)) comparisons, never a hash of caller Text. A fault gives invalid-program with no
- * plan. Another instruction tag or an earlier-instruction operand throws Unimplemented, at the
- * first one read. No expression form is deferred (docs/alg2/3-58-bytes.md). Local limits throw ExecutionLimit.
- * Host errors propagate.
- */
 export function checkSummary(
   item: unknown,
   parameters: readonly ParameterDeclaration[],
@@ -147,16 +81,6 @@ export function checkSummary(
   return checkSummaryIn(item, parameters, meter, undefined);
 }
 
-/**
- * checkSummary for one summarize instruction of a program (docs/alg2/3-44-threshold.md, "Check the
- * whole program"). As for checkProgramOperation, the caller has replaced K and A by declared
- * relations of its own, the program's resolvers and whole namespace apply, and a binder must avoid
- * every local name. All six reducers run here: count, collect (docs/alg2/3-47-two-tools.md), list
- * and first (docs/alg2/3-50-ordered-choices.md), sum and mean (docs/alg2/3-51-program-means.md).
- * Each V and order term is checked with A's row current in program context, under the same literal
- * and type resolvers and namespace, in declaration order. A sum or mean checks its tag and arity,
- * then room for the Option node, then V, which must have type Number exactly.
- */
 export function checkProgramSummary(
   item: unknown,
   parameters: readonly ProgramDeclaration[],
@@ -252,27 +176,6 @@ function checkSummaryIn(
 /** The type of a sum or mean field. */
 const OPTION_NUMBER: Ty = optionOf(NUMBER);
 
-/**
- * Read the reducer sequence: its length first, against the room left in the result type, then
- * each entry once in declaration order (docs/alg2/3-14-means.md, "Execution and local cost", and
- * docs/alg2/3-15-collect.md, "Check one summary"). The result type costs K's type plus r + q
- * nodes, one per reducer and one more for the Option of each sum or mean, plus the full type of
- * each collect's V. Room for r is checked before any entry is read. Each entry's shape, name, tag
- * and arity come first; for sum or mean the Option node is then added and checked against
- * MAX_NODES before V is read. For collect, V is checked after its arity, then its type is added
- * and the result type checked against MAX_NODES and MAX_TYPE_LEVELS before the next entry. The
- * result's levels are the outer Set and record, the field's Set and U's own levels; the key and
- * the Option(Number) fields always fit, since K's type holds the key at the same depth. V gets a
- * fresh local scope: no binder of E or of an earlier V is active. Returns the names, tags and
- * checked terms in declaration order, the counts q and c, and each reducer's collect ordinal.
- *
- * list and first (docs/alg2/3-50-ordered-choices.md, "Two ordered reducers"): after shape, name,
- * tag and exact arity, list checks V; then the full type of U (list) or of A's row R (first) is
- * added per appearance, the wrapper node being the List or Option already reserved, and the result
- * type is checked against MAX_NODES and MAX_TYPE_LEVELS, including the outer Set and record, before
- * the order is read. The order is then read by orderTerms. Each order term, like V, gets its own
- * fresh local scope.
- */
 function reducerEntries(
   c: Compile,
   domainNodes: number,
@@ -310,8 +213,6 @@ function reducerEntries(
     ordinals[i] = -1;
     orderOrdinals[i] = -1;
     orders[i] = undefined;
-    // A program runs all six reducers (docs/alg2/3-44-threshold.md, 3-47-two-tools.md,
-    // 3-50-ordered-choices.md and 3-51-program-means.md) under the same checks as a standalone summary.
     if (tag === "count") {
       if (length !== 1) throw new Invalid();
       terms[i] = undefined;
@@ -368,15 +269,6 @@ function reducerEntries(
   };
 }
 
-/**
- * One written order (11 §3, docs/alg2/3-50-ordered-choices.md, "Two ordered reducers", step 3): an
- * array of zero or more [E, direction] pairs. Room for one occurrence per pair is checked against the
- * remaining occurrences before anything is allocated by the length or any entry is read. Each pair
- * then in order: its shape, exactly two items; E, checked with A's row current in a fresh local
- * scope under the shared allowances; then the direction, exactly the Text "asc" or "desc". E may have
- * any supported type. No implicit term is added: chapter 07's whole-row comparison happens only
- * during evaluation.
- */
 function orderTerms(c: Compile, input: unknown): readonly OrderTerm[] {
   return Object.freeze(c.items(input, (x) => {
     const pair = operandPair(x);
@@ -434,8 +326,7 @@ interface SummRan {
   readonly resultNodes: number;
   /** The grouping key of each A position. */
   readonly inputKeys: readonly P[];
-  /** Every A position, ordered by key, then by position. Group g is the slice from starts[g] to
-   * starts[g + 1]. */
+  /** Positions in A sorted by key then position; group g is starts[g]..starts[g + 1]. */
   readonly sorted: readonly number[];
   readonly starts: readonly number[];
   /** The group each K position requested, or -1 for an empty group. */
@@ -454,7 +345,6 @@ interface SummRan {
   readonly rowVisits: number;
   /** Comparisons of decorated rows across every ordered field of the run. */
   readonly comparisons: number;
-  /** Group rows visited by the sum and mean fields after grouping (docs/alg2/3-51-program-means.md). */
   readonly numericVisits: number;
 }
 let makeSummaryRun: (ran: SummRan) => SummaryRun;
@@ -484,7 +374,6 @@ export class SummaryRun {
   }
   static {
     makeSummaryRun = (ran) => new SummaryRun(summaryRun, ran);
-    // A brand check reads no caller-defined property, and a Proxy never carries the brand.
     openSummaryRun = (value) => {
       if (typeof value !== "object" || value === null || !(#ran in value)) {
         throw new TypeError("expected a SummaryRun from runSummary");
@@ -559,13 +448,6 @@ export class SummaryRun {
       groups: r.requests.map((k) => groupOf(r, r.requested[k]!)),
     };
   }
-  /**
-   * The positions in A, ascending, of every row of one result row's group whose collect term
-   * produced one element (docs/alg2/3-15-collect.md, "Run and follow each element"), in a fresh
-   * array. The result position is checked first, then the reducer position in declaration order
-   * and its tag, then the element position in Set order. A bad position throws RangeError and a
-   * reducer other than collect TypeError. Reads no other group or field and runs no term.
-   */
   producers(position: number, reducer: number, element: number): number[] {
     const r = this.#ran;
     if (!isPosition(position) || position >= r.requests.length) throw new RangeError("no result row at that position");
@@ -578,15 +460,6 @@ export class SummaryRun {
     }
     return field.producers.slice(field.starts[element]!, field.starts[element + 1]!);
   }
-  /**
-   * The positions in A of one result row's group in the order of one list or first field
-   * (docs/alg2/3-50-ordered-choices.md, "Run and explain each choice"), in a fresh array: the written
-   * order, every remaining tie broken by the entire A row ascending. Position i of a list came from
-   * the i-th of them; the first is the winner of a first and the rest are the alternatives that lost.
-   * Empty for an empty group. The result position is checked first, then the reducer position in
-   * declaration order, then its tag. A bad position throws RangeError and a reducer other than list
-   * or first TypeError. Costs the group's length; reads no other group or field and runs no term.
-   */
   ordering(position: number, reducer: number): number[] {
     const r = this.#ran;
     const { k, links } = orderedField(r, position, reducer, "list", "first");
@@ -594,11 +467,6 @@ export class SummaryRun {
     if (links.positions !== null) return links.positions.slice();
     return groupOf(r, r.requested[k]!);
   }
-  /**
-   * The position in A of the winning row of one first field, or null when the group is empty. The
-   * result position is checked first, then the reducer position, then its tag: a bad position
-   * throws RangeError and a reducer other than first TypeError. Constant work.
-   */
   winner(position: number, reducer: number): number | null {
     const r = this.#ran;
     const { k, links } = orderedField(r, position, reducer, "first", "first");
@@ -606,12 +474,6 @@ export class SummaryRun {
     if (links.positions !== null) return links.positions[0]!;
     return r.sorted[r.starts[r.requested[k]!]!]!;
   }
-  /**
-   * The single position in A whose V produced one position of a list field, by the result position,
-   * the reducer position in declaration order and the list position. Checked in that order: a bad
-   * position throws RangeError, a reducer other than list TypeError. Constant work: no group scan,
-   * no other field and no term runs.
-   */
   listProducer(position: number, reducer: number, index: number): number {
     const r = this.#ran;
     const { k, links } = orderedField(r, position, reducer, "list", "list");
@@ -621,19 +483,12 @@ export class SummaryRun {
     if (links!.positions !== null) return links!.positions[index]!;
     return r.sorted[r.starts[g]! + index]!;
   }
-  /** Counts of the retained order links and the order work of the list and first fields. */
   orderStorage(): OrderStorage {
     const r = this.#ran;
     let positions = 0;
     for (const o of r.orderings) if (o !== undefined && o.positions !== null) positions += o.positions.length;
     return { descriptors: r.orderings.length, positions, rowVisits: r.rowVisits, comparisons: r.comparisons };
   }
-  /**
-   * The group rows visited by the sum and mean fields after grouping, every row the numeric loop
-   * reads counted once per field (docs/alg2/3-51-program-means.md, "Local work and stops"). With s
-   * participating rows and q numeric fields this is exactly s × q; an empty requested group and an
-   * unrequested row add nothing. Constant work.
-   */
   numericVisits(): number { return this.#ran.numericVisits; }
   /** Counts of the retained requests and grouping index. */
   storage(): SummaryStorage {
@@ -674,29 +529,7 @@ function groupOf(r: SummRan, g: number): number[] {
   return g < 0 ? [] : r.sorted.slice(r.starts[g]!, r.starts[g + 1]!);
 }
 
-/**
- * Runs a checked summary. See docs/alg2/3-11-count.md, 3-14-means.md and 3-15-collect.md.
- *
- * Check every binding once, including unused arguments. A fault gives invalid-binding.
- * Before grouping, reserve the result type, K's payload and one payload node per field
- * added to each request. After grouping, add one Number per sum or mean of a nonempty
- * group. Charge distinct collected elements as each field admits them.
- *
- * Evaluate E on every row of A in input order, even with no requests or reducers. A stable
- * sort and scan group the n positions in at most n⌈log₂ n⌉ + n − 1 comparisons for n > 0.
- * One merge walk matches m requests to g groups in at most m + g comparisons.
- *
- * Visit requests in K order and reducers in declaration order. Count gives the exact group
- * size. Each other reducer evaluates its own term once per group row in ascending A position.
- * Seed sums with the first term and add each later term immediately. Divide means by the
- * group size even for a singleton. Empty groups give None for both and an empty Set for
- * collect. With no reducers the rows are K's own rows.
- *
- * When key is the first field, K already gives the result order. Otherwise sort whole rows
- * in at most m⌈log₂ m⌉ comparisons, carrying their request positions along. All stages
- * share fresh step, component and arithmetic allowances. A stop keeps earlier charges
- * on the meter and throws ExecutionLimit without returning rows or links.
- */
+/** Runs a checked summary. When "key" is the first field in name order, K order already matches result order; otherwise whole rows are sorted. */
 export function runSummary(
   summary: CheckedSummary,
   bindings: readonly Binding[],
@@ -705,24 +538,6 @@ export function runSummary(
   return runProgramSummary(summary, bindings, meter, undefined);
 }
 
-/**
- * runSummary in a program: every evaluated expression counts against the run's occurrences and the
- * result against the run's shared result nodes of expand, join, attach and summarize, checked at the same
- * points as the operation's own 65,536 nodes. The allowance is charged only on completion.
- *
- * Sum and mean (docs/alg2/3-51-program-means.md, "Local work and stops") run the same evaluator on
- * supplied rows, in an authorized run and in the calculation of a Basis. Each summary takes one
- * fresh arithmetic allowance of 1,048,576 units, shared by E, every V, the implicit additions and
- * the mean divisions, and charged at the actual reduced widths; additions and divisions spend units
- * only, never executed occurrences. Before grouping the minimum payload is checked, after grouping
- * one Number per nonempty requested group per numeric field, before any reducer runs. With s
- * participating rows, h nonempty requested groups and q numeric fields the fields evaluate s × q
- * terms, perform (s − h) × q additions and h divisions per mean field, and visit exactly s × q group
- * rows (numericVisits): an empty or unrequested group visits none, and no work is proportional to
- * all groups times all rows. Outside the meters: one running accumulator per current field, one
- * frozen Some per nonempty numeric field (its size cached), the visit counter, and the integers of
- * each intermediate sum, whose octets the arithmetic charges bound. A stop keeps every charge made.
- */
 export function runProgramSummary(
   summary: CheckedSummary,
   bindings: readonly Binding[],
@@ -911,29 +726,7 @@ interface Group {
   readonly env: (s: number) => Env;
 }
 
-/**
- * One list or first field of a nonempty group (docs/alg2/3-50-ordered-choices.md, "Run and explain
- * each choice" and "Work and stops"). The group's rows are visited in
- * ascending A position unless first has no terms. On each row a list evaluates V and charges its
- * full stored size before the order terms. Then every written order
- * term runs left to right, once per appearance, even on a singleton or where it never breaks a tie.
- * The keys are saved as they are evaluated, g × t for t terms, with no unchecked reservation.
- *
- * A nonempty order sorts the g decorated rows with at most g⌈log₂ g⌉ comparisons by merge sort,
- * comparing saved keys in written order by chapter 01, reversing only a descending term, and then
- * the entire A rows ascending. Every comparison charges its component visits. An empty order needs
- * no sort: ascending A position is whole-row order. A list keeps every value in its own position,
- * equal ones included. A first takes the least row whole and adds its full stored size after the
- * ordering. Sizes are cached on the payloads. Returns the payload, its size, the order links and the
- * new total.
- *
- * Costs outside the meters (docs/alg2/3-50-ordered-choices.md, "Work and stops"): per field the
- * saved values (g, list only) and keys (g × t), the offsets, merge scratch and ordered positions (g
- * each, only for a nonempty order), the list payload (g) and one frozen descriptor; the descriptor
- * index of the run is m × o. A nonempty order retains its g ordered positions; an empty order
- * retains none and reads the group's own slice. Inspection: winner and listProducer are constant
- * work, ordering costs the group's length; serialization charges the result's expanded bytes.
- */
+/** Orders a nonempty group for list/first; an empty written order skips sorting since ascending A position is already whole-row order. */
 function choose(
   vm: ValueWork,
   input: readonly P[],
@@ -989,16 +782,6 @@ function choose(
   return { payload: sized({ some: winner }, size), size, links, total };
 }
 
-/**
- * One collect field of a nonempty group (docs/alg2/3-15-collect.md, "Run and follow each
- * element"). V runs once per group row in ascending A position.
- * A stable merge sort orders those g values by chapter 01 in at most g⌈log2 g⌉ comparisons and at
- * most g − 1 more merge equal neighbours, so each element keeps its producers in ascending A
- * position. Each distinct element adds its stored expanded size to the running result total,
- * checked as it is admitted: an equal element adds nothing here, while the same element in another
- * field or request is charged there again. Scratch beyond the values is linear in g. Returns the
- * Set payload and its size, also cached, the element links and the new total.
- */
 function collect(
   vm: ValueWork,
   { size: g, position, env }: Group,

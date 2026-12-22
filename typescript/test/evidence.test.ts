@@ -1,12 +1,3 @@
-// Slice 3.17 (docs/alg2/3-17-evidence.md): receipt and observation bodies
-// (spec/alg2/06-receipts.md §2 with chapters 01–03 and 05 §3).
-//
-// Expected octets come from vectors/alg2/receipts.md §§2 and 5, proofs.md and the withdrawal
-// file of handoff.md §4, or are assembled here by a small hand encoder written from 02 §1 and
-// 06 §§1–2. That encoder shares no code with the witness. Every published length and Ref is
-// checked against the hand bytes first; only then is the witness compared with them. Work counts
-// are derived by hand from the layouts in the comments.
-
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
@@ -38,9 +29,6 @@ import { FRACTION_BUDGET, itemEnd, Work } from "../src/restricted.ts";
 import { encodeValue, makeValue, ValueWork } from "../src/value.ts";
 import { ar, bs, CBOR, clean, COVERAGE, hd, hex, int, J, K, NULL, OBSERVATION, sha, tx, unhex } from "./hand.ts";
 import { A_REF } from "./helpers/cbor.ts";
-
-// ---------------------------------------------------------------------------------------------
-// A hand encoder (02 §1). Hex strings in, hex strings out.
 
 const concat = (...parts: Uint8Array[]): Uint8Array => {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
@@ -77,9 +65,6 @@ function wrap(author: string, role: string, inner: Uint8Array, o: Outer = {}): U
 const receiptInner = (q: string, qual: string, answer: string | null) => unhex(ar(q, qual, answer === null ? NULL : bs(answer)));
 const observationInner = (q: string, k: string, token: string, members: string[]) =>
   unhex(ar(q, bs(k), bs(token), ar(...members.map(bs))));
-
-// ---------------------------------------------------------------------------------------------
-// Fixtures
 
 /** The RFC 8032 §7.1 test seeds: test 1 is K, test 2 is J. Published test identities only. */
 const SEED_K = unhex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60");
@@ -174,16 +159,12 @@ function decoded(bytes: Uint8Array, kind: Kind, meter?: EvidenceWork, pin?: Uint
 const refused = (bytes: Uint8Array, reason: string, pin?: Uint8Array) =>
   assert.deepEqual(decodeEvidence(bytes, pin), { ok: false, reason });
 
-/** Reconstruct from the decoded fields, on the same meter if given, and require the same bytes. */
 function rebuild(r: DecodeEvidenceResult, meter?: EvidenceWork): Uint8Array {
   assert.ok(r.ok);
   if (r.kind === "receipt") return built(makeReceipt(r.receipt, meter));
   if (r.kind === "observation") return built(makeObservation(r.observation, meter));
   assert.fail("an ordinary assertion has no evidence fields");
 }
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 1: the published bodies
 
 describe("receipts §2 evidence bodies", () => {
   const C = wrap(K, COVERAGE, receiptInner(Q1, "02", H_DIGEST));
@@ -416,9 +397,6 @@ describe("receipts §5 did the archive report zero rows", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 2: when only the assertion survives, and 02 refusals
-
 describe("ordinary assertions and refusals", () => {
   const ZWRAP = wrap(K, COVERAGE, unhex(ar(bs(QA), "01", bs(D))));
   const ZZ = wrap(J, OBSERVATION, observationInner(QA, K, "06", [z, z]));
@@ -527,9 +505,6 @@ describe("ordinary assertions and refusals", () => {
     decoded(bytes, "assertion");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 3: ownership, single reads and snapshots
 
 describe("ownership, shared storage, offsets and single reads", () => {
   test("mutating supplied fields after construction changes nothing", () => {
@@ -677,8 +652,6 @@ describe("ownership, shared storage, offsets and single reads", () => {
     assert.throws(() => makeObservation(failing), (e) => e === boom);
   });
 
-  // A prototype lookup during the key decoder's meter check can run caller code. Changing the
-  // clock octet of q from null to 0 in the caller's copy would still give a valid request.
   test("a key meter prototype trap changing the caller's clock octet during decode", () => {
     const input = new Uint8Array(Z);
     const clock = hex(Z).indexOf(QA) / 2 + 38;
@@ -703,9 +676,6 @@ describe("ownership, shared storage, offsets and single reads", () => {
     assert.equal(hex(rebuild(r)), hex(Z));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 4 and 5: limits and work
 
 describe("limits and work", () => {
   test("Z and P costs on each path, counted by hand", () => {
@@ -926,9 +896,6 @@ function q1Key() {
   return inspectRequest(q1).key;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 6: named faults. Each test catches one named mutant and passes alone on the original.
-
 describe("named faults", () => {
   test("fault: accepting wrapped q", () => {
     decoded(wrap(K, COVERAGE, unhex(ar(bs(QA), "01", bs(D)))), "assertion");
@@ -978,7 +945,6 @@ describe("named faults", () => {
   });
 
   test("fault: resetting the fraction allowance inside q", () => {
-    // A q whose key holds Number 1/3: one unit of fraction work, on a meter with none left.
     const q = ar(
       tx("rhizomatic.request"), "02", tx("preview.1"), bs("53"), bs("01"), bs("50"), "80", NULL, tx("incoming"),
       ar(ar("0e", ar(ar(tx("target"), "0a"))), ar(ar("01", "01", "03"))),

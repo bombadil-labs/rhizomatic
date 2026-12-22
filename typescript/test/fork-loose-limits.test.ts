@@ -1,28 +1,3 @@
-// Slice 4.27 (docs/alg2/4-27-loose.md), "Bounds and work" and "One offline fork" 2, 4 and 5: the intake
-// bounds, the work of one attempt, probes for scans that no counter would see, and the modules the
-// recipient can reach at all.
-//
-// Work of a success, counted on paper before any run:
-// - Three files of 35,824 + 2 × 1,187 = 38,198 octets, each indexed once: 53 + 6 + 6 = 65 members.
-// - One request index of Connect's 21 rows; one grant index of 2 rows; one index of 42 proofs.
-// - Basis entries of Connect read: 21 for the index, 21 while verifying, 21 for the reused answers.
-// - 23 pins, each with one pin lookup, one request lookup and one match: 21 against Connect's authority,
-//   2 on the exact q of a grant, each with one permission.
-// - Digest lookups while Loose runs: 46 for coverage bodies, and one per distinct Ref in each reused
-//   answer: body 1 + 1, proof 1 + 1, destination 2, pointers m, n, b, e, s 1 each, incoming at R 3 in E
-//   and 1 in S: 15. In all 61, each with one candidate. Without the additional inputs, 57.
-//
-// Probes, installed when the run asks its first permission and removed in finally:
-// - Map traversal: iteration of Maps keyed by digests, questions or trial delivery handles, keys alone included.
-// - The decoded request, evaluation and authentication tables of Connect: each indexed read, each `in`
-//   test, each own-key listing and each iterator, through a proxy placed when the decoder froze them.
-// - A second decode of a table of Connect's size.
-// Blind spots: an iterator or copy taken before the run and used in it, a scan of the octets or strings
-// themselves, state inside a closure that is not one of these Maps or arrays, and an iteration method
-// saved before the patch. Unmetered: hex and key strings, one JSON parse of the pins for the table and
-// one for the ambiguity check, a copy of each file, the callback log, and the decode of each observation
-// body a lookup returns (counted, not metered by octet).
-
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
@@ -136,8 +111,6 @@ describe("the intake bounds", () => {
     assert.deepEqual([pinned.stage, pinned.reason, pinned.run], ["choices", "one observation pinned for two questions of a component", null]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
 
 describe("the work of one attempt", () => {
   /** An attempt with a hook at the run's first permission: every index is built and no callback has run. */

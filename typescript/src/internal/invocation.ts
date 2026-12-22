@@ -1,10 +1,4 @@
-// Standalone invocation and call identities (spec/alg2/13-invocations.md §§1–4) under the local
-// policy of docs/alg2/4-5-invocation-items.md. ../invocation.ts holds the public exports. The
-// sealed state, its constructor and the limits a test lowers never leave this module.
-//
-// An InvocationIdentity is one checked item of either domain: its kind, its exact bytes, their
-// SHA-256 and every decoded field. It is a claim about a run. Nothing here reconstructs, admits,
-// authorizes or executes anything, and nothing makes an identity from host records.
+// Standalone invocation and call identities: spec/alg2/13-invocations.md §§1–4.
 
 import { ExecutionLimit, memberWork, Reader, Work } from "../restricted.ts";
 import { INVOCATION_LIMITS } from "./limits.ts";
@@ -14,30 +8,17 @@ import { exposeCounts } from "./counts.ts";
 import { lowerLimits, position } from "./host.ts";
 import { copy, sameOctets } from "./octets.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Limits
-
-/** The private ceilings of one item, inclusive. They bound work here and add no wire rule. */
 export interface InvocationLimits {
-  /** Octets of the whole item, envelope included. */
   readonly octets: number;
-  /** Arguments of one item. */
   readonly arguments: number;
-  /** Expanded type plus payload nodes across all arguments of one item. */
   readonly argumentNodes: number;
-  /** Outputs and candidates together. */
   readonly selections: number;
   readonly publications: number;
-  /** Root slots. */
   readonly slots: number;
-  /** Component appearances across all root slots. */
   readonly components: number;
   readonly restrictions: number;
-  /** Ordinals across every publication path and restriction path. */
   readonly pathOrdinals: number;
-  /** Retained entries across all restrictions. */
   readonly retained: number;
-  /** Cutoff triples across every component and narrowing. */
   readonly cutoffs: number;
 }
 
@@ -48,46 +29,24 @@ export function loweredInvocation(limits: unknown): InvocationLimits {
   return lowerLimits(INVOCATION_LIMITS, limits);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Work
-
 export function counters() {
   return {
-    /** Items begun, after the host arguments passed, and how many of each domain were asked for. */
     items: 0, roots: 0, calls: 0,
-    /** The true extent of each input within the octet ceiling. */
     inputOctets: 0,
-    /** Octets copied: each input snapshot, each expected digest and the byte strings inside checked
-     * argument Values. Other byte fields are views into the owned snapshot. */
     copiedOctets: 0,
-    /** Octets and items examined by framing, the whole item and each argument pair again. */
     framedOctets: 0, framedItems: 0,
-    /** The extra framing scans of argument pairs, and their octets, inside framedOctets. */
     pairScans: 0, pairScanOctets: 0,
-    /** SHA-256 calls and octets hashed. */
     hashes: 0, hashedOctets: 0,
-    /** Argument pairs checked and their expanded nodes added to the aggregate. */
     arguments: 0, argumentNodes: 0,
-    /** Typed work of the pairs (ValueWork): nodes, type checks, element comparisons and components,
-     * Text and byte octets, integer widths and fraction units. */
     typeNodes: 0, valueNodes: 0, typeChecks: 0, valueComparisons: 0, valueComponents: 0, valueOctets: 0, valueWidths: 0, fractions: 0,
-    /** Publication entries, and the ordinals of each kind of path read. */
     publications: 0, importOrdinals: 0, callOrdinals: 0,
-    /** Output and candidate ordinals read. */
     selected: 0, designated: 0,
-    /** Slots, component appearances, restrictions, retained entries, narrowings and cutoff triples read. */
     slots: 0, components: 0, restrictions: 0, retained: 0, narrowings: 0, cutoffs: 0,
-    /** Encoded octets of every integer read: ordinals, instruction, time, ops and cutoff times. */
     integerOctets: 0,
-    /** Integer comparisons for strict order: ordinals, path elements, slots and cutoff fields. */
     orderComparisons: 0,
-    /** Steps of the ordered pass that keeps candidates out of the outputs. */
     disjointSteps: 0,
-    /** Name index operations, one per name occurrence, and the UTF-8 octets of those names. */
     nameChecks: 0, nameOctets: 0,
-    /** Branch lookups by one octet, then octets compared within compressed edges. */
     nameBranches: 0, nameComparedOctets: 0,
-    /** Repeated root components compared with their representative, and the octets compared. */
     componentComparisons: 0, comparedOctets: 0,
   };
 }
@@ -95,11 +54,6 @@ type Counters = ReturnType<typeof counters>;
 export interface InvocationWork extends Readonly<Counters> {}
 let countsOf: (meter: unknown) => Counters;
 
-/**
- * Counts of reading identities. It only accumulates. Each item gets its own Work and ValueWork,
- * hence a fresh fraction budget and fresh allowances, and their counts are added here when the
- * item ends, even when it stops at a fault or a limit. Nothing a caller reads changes a check.
- */
 export class InvocationWork {
   readonly #counts = counters();
 
@@ -119,9 +73,6 @@ export class InvocationWork {
 function meterOf(meter: unknown): Counters {
   return countsOf(meter);
 }
-
-// ---------------------------------------------------------------------------------------------
-// The sealed identity
 
 export type IdentityKind = "root" | "call";
 export type InvocationLevel = "answer" | "candidates" | "basis" | "replay";
@@ -169,7 +120,6 @@ interface CallState {
 }
 interface IdentityState {
   readonly kind: IdentityKind;
-  /** The owned snapshot, never handed out. Every byte field below is a view into it. */
   readonly bytes: Uint8Array;
   readonly digest: Uint8Array;
   readonly args: readonly Value[];
@@ -181,10 +131,6 @@ const sealedIdentity = Symbol("invocation identity");
 let constructIdentity: (state: IdentityState) => InvocationIdentity;
 let openIdentity: (x: unknown) => IdentityState | null;
 
-/**
- * One checked root or call item (13 §§1–3): exact bytes, digest and decoded fields. A claim about
- * a run: it carries no verification, admission, authorization or run. Immutable.
- */
 export class InvocationIdentity {
   readonly #state: IdentityState;
   private constructor(token: typeof sealedIdentity, state: IdentityState) {
@@ -258,7 +204,6 @@ export function compareCallBytes(x: unknown, expected: Uint8Array): { equal: boo
   return compareIdentity(s, expected);
 }
 
-/** Whether x is a genuine identity. Reads no caller-defined property. */
 export function isInvocationIdentity(x: unknown): x is InvocationIdentity {
   return openIdentity(x) !== null;
 }
@@ -311,22 +256,10 @@ export function invocationRestriction(id: InvocationIdentity, i: number): Restri
 export function callParent(id: InvocationIdentity): Uint8Array { return copy(callOf(id).parent); }
 export function callInstruction(id: InvocationIdentity): bigint { return callOf(id).instruction; }
 
-// ---------------------------------------------------------------------------------------------
-// Decoding
-
 const DOMAINS: Readonly<Record<IdentityKind, string>> = Object.freeze({ root: "rhizomatic.invocation", call: "rhizomatic.call" });
 const REFUSED = refusals("invalid-invocation");
 const LEVELS: readonly string[] = ["answer", "candidates", "basis", "replay"];
 
-/**
- * Checks one item of the expected domain with an optional expected SHA-256 (13 §4). Host
- * arguments first (TypeError): the meter, the domain, the input and a 32-octet digest. Then the
- * input's true extent against the octet ceiling (ExecutionLimit) before both are copied once.
- * The snapshot is framed, read, hashed and retained. Then in order: one restricted array with the
- * domain first (invalid-encoding), generation and profile (unsupported), the exact shape with the
- * structural ceilings (invalid-invocation or ExecutionLimit, the first met in item order), then
- * the hash of the whole item, once, and the expected digest (address-mismatch).
- */
 export function decodeInvocationWith(domain: unknown, bytes: unknown, expected: unknown, meter: unknown, requested: InvocationLimits, outer: Work | null = null): DecodeInvocation {
   const counts = meterOf(meter);
   const limits = loweredInvocation(requested);
@@ -335,7 +268,6 @@ export function decodeInvocationWith(domain: unknown, bytes: unknown, expected: 
   counts.items++;
   counts[domain === "root" ? "roots" : "calls"]++;
   if (input.item.length > limits.octets) throw new ExecutionLimit(`an invocation item exceeds ${limits.octets} octets`);
-  // Fresh allowances per item. Under file intake the fraction checks also bind the intake Work.
   const work = memberWork(outer);
   const vm = new ValueWork(work);
   const local = counters();
@@ -364,12 +296,7 @@ interface Representative {
   readonly spans: readonly Span[];
 }
 
-/**
- * Compressed radix tree over the exact UTF-8 in the framed snapshot. Long strings of
- * equal length can collide in a host string map. Here each branch has at most 256 keys.
- * A non-root node labels its incoming edge with bytes [start, end). A value marks the
- * end of a name, including the empty name at the root. Insertion adds at most two nodes.
- */
+/** Compressed radix tree over exact UTF-8 bytes (max 256 branches per node) to avoid host string-map hash collisions. */
 class NameNode<T> {
   start: number;
   readonly end: number;
@@ -420,15 +347,6 @@ class NameNode<T> {
   }
 }
 
-/**
- * The shape check of one item after the profile (13 §4 step 3). It visits the fields in item
- * order and the entries of each sequence in order. On reaching a sequence it checks the count
- * against the remaining allowance before reading any entry. The first fault (Shape) or crossing
- * (ExecutionLimit) decides. Byte fields are views into the owned snapshot.
- *
- * The Basis reader of ./basis.ts reuses the publications, slots and restrictions here unchanged,
- * with components of four fields and no trust (spec/alg2/14-basis.md §1). It builds no identity.
- */
 class ShapeReader {
   readonly #item: Uint8Array;
   readonly #r: Reader;
@@ -508,7 +426,6 @@ class ShapeReader {
     return z!;
   }
 
-  /** A nonnegative integer of any size, charged to its role. */
   ordinal(role: "import" | "call" | "selected" | "designated" | "instruction" | "slot" | "parent" | "parameter"): bigint {
     const z = this.integer();
     if (z < 0n) fault();
@@ -635,7 +552,6 @@ class ShapeReader {
     return !a[2] && b[2];
   }
 
-  /** A Text name, its UTF-8 octets charged once per occurrence. */
   #name<T>(index: NameNode<T>): { name: string; node: NameNode<T> } {
     const { text, span: [start, end] } = readText(this.#item, this.#r);
     this.#c.nameChecks++;
@@ -739,10 +655,6 @@ class ShapeReader {
   }
 }
 
-/**
- * Read the retained chapter 13 fields of a Basis. Lend only operations bound to this
- * input. The parser prototype and the methods for whole invocations stay private.
- */
 export function basisShape(
   item: Uint8Array, r: Reader, vm: ValueWork, c: Counters & { sequences: number }, limits: Omit<InvocationLimits, "selections">,
 ) {

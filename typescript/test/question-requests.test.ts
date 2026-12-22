@@ -1,16 +1,3 @@
-// Slice 4.18 (docs/alg2/4-18-replay-question.md), evidence 2: vectors/alg2/replay.md §13, the two
-// equal q of §9 under both slot orders, and One at Withdraw from the committed file with §11's 21 q,
-// both questions at n and every §5 edit, crossed with Two's own selection and premises. Every
-// expected q is written by the hand encoder qHex of ./hand.ts or taken from the handoff fixture's
-// own question list, and checked against the published lengths and digests before the witness runs.
-//
-// How can all three recorded questions be recovered exactly even though Relay never asks one? Each
-// request names its revision position; that position's matched column has a checked prefix (source,
-// revision, boundary, the whole scope after narrowing and the clock), and the entry carries its index
-// and whole typed key. That is all of q: nothing depends on demand, strictness or the authority.
-// Which two octets distinguish the archive's question at n from the mapper's? Offsets 32 (the source
-// 41 versus 4d) and 34 (the revision 01 versus 02), counting from zero, in requests 4 and 12.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/basis.ts";
@@ -35,9 +22,6 @@ import { ask, checkMatch, claimOf, itemsOf, QuestionWork, questionsOf, relayBasi
 import { utf8Order } from "./helpers/cbor.ts";
 import { ONE, TWO } from "./helpers/snapshots.ts";
 import { PUBLICATION_PROOF, TWO_CONTEXT } from "./helpers/relay.ts";
-
-// ---------------------------------------------------------------------------------------------
-// §13 by hand
 
 const KEY = refKey(A_REF);
 const qOf = (revision: string, boundary: string, cutoffs: readonly (readonly [number, bigint, boolean])[] = []) =>
@@ -125,10 +109,6 @@ describe("§13: which questions do the recorded entries describe?", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// §9: two names for one question
-
-/** §9's Basis for one slot order from the 4.17 producer; the (z, aa) one at its published digest. */
 const nineBasis = (order: "z,aa" | "aa,z") => {
   const p = retain(nineInputs(order, true, [X], [X2]));
   const b = hex(basisBytes(p.r.basis!));
@@ -165,9 +145,6 @@ describe("§9: the same 89 octets under two names", () => {
     assert.deepEqual([meter.built, meter.questions, meter.questionOctets], [1, 2, 89]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// One at Withdraw from the committed file, and Two
 
 /** The recipient's context from the files of handoff §1 and the terms line of §4, never from member 51. */
 const ONE_CONTEXT = withdrawalContext(PUBLICATION_PROOF);
@@ -283,7 +260,6 @@ describe("One at Withdraw: the file's four items under the stipulated choices", 
   });
 
   test("Two's own selection and premises, crossed with One's", () => {
-    // Two at Withdraw (§11): its root and Basis from the 4.17 producer at the published digests; the evaluation by hand.
     const p = retain({ ...labRecipient("Two", "Two"), context: () => valueOf(TWO_CONTEXT) });
     const twoRoot = hex(rootBindingBytes(replayRecordRoot(p.r.record!)));
     const twoBasis = hex(basisBytes(p.r.basis!));

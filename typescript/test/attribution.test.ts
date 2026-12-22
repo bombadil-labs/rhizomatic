@@ -1,8 +1,3 @@
-// Slice 4.29 (docs/alg2/4-29-attribution.md), evidence 1 and 2: Attribution of vectors/alg2/replay.md §57
-// rebuilt by hand, then run for both selections in history, at 0 and at 1 through all four levels, and
-// verified offline. Every expectation comes from the model of ./attribution-fixture.ts, which reproduces
-// every published pin in the first group below before any run.
-
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
@@ -72,9 +67,6 @@ const OVER_24 = {
 } as const satisfies Partial<Record<keyof HandItems, Column>>;
 const columnOf = (xs: readonly string[]): Column => [xs.length, new Set(xs).size, ...concatenation(xs)] as const;
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 1
-
 describe("§57 rebuilt by hand, before any run", () => {
   test("the three bodies, their Refs and order, and the one proof", () => {
     assert.deepEqual([BODY.O1.length, BODY.O2.length, BODY.O3.length], [218, 218, 384]);
@@ -130,9 +122,6 @@ describe("§57 rebuilt by hand, before any run", () => {
     for (const k of Object.keys(OVER_24) as (keyof typeof OVER_24)[]) assert.deepEqual(columnOf(all.map((x) => x[k])), OVER_24[k], `${k} over 24`);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 2: what each level runs and discloses
 
 /** 09 §4: execution, then the slot, then every declared key flow in instruction order, demanded or not. */
 const decisionsOf = (o: Question, calls: boolean): unknown[] => [
@@ -218,9 +207,6 @@ describe("§57 through each interface", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 2: offline
 
 /** The received root differs from the recipient's: one comparison after binding, then nothing. */
 function failsBeforeExecution(v: Verified, what: string) {

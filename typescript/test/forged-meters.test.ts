@@ -1,5 +1,3 @@
-// A meter is consumer input: a run or a binding checks its private fields before it reads a binding.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {

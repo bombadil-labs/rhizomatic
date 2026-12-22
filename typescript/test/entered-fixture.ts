@@ -1,11 +1,3 @@
-// Hand fixtures for slice 4.8 (docs/alg2/4-8-calls.md): Echo, Scan, Inspect, Queue and Pair of
-// invocation cases §§16–18, assembled by the hand encoder of ./hand.ts and ./policy-fixture.ts and
-// checked against the published lengths and pins; catalog columns C and D in the three delivery
-// states with signed coverage; columns and decisions that can be armed after a run; and a hand
-// model of entry under 09 §§4–5 and 13 §3 that derives, from the cases alone, every decision,
-// request, entry, item and outcome the tests then require of the witness. Expected bytes come from
-// the independent encoders of ./invocation-fixture.ts and ./result-fixture.ts, never the witness.
-
 import assert from "node:assert/strict";
 import { encodeRequest, isRequest } from "../src/request.ts";
 import { selectPublications, type Selection } from "../src/publication.ts";
@@ -26,9 +18,6 @@ import { value } from "./helpers/values.ts";
 export { value } from "./helpers/values.ts";
 
 export { ar, bs, clean, hex, sha, tx, unhex, x, XB };
-
-// ---------------------------------------------------------------------------------------------
-// The five programs of §§16–17, from their diagrams
 
 export const T = I_T;
 const KP = decl.param("keys", "relation", T);
@@ -80,23 +69,16 @@ export const PAIR = clean(program({
   ],
   outputs: [decl.out("left", T, opd("l", "repeated")), decl.out("right", T, opd("r", "repeated"))],
 }));
-/** The landed 3.41 fixtures agree with these diagrams. */
 export const SAME_AS_LANDED = () => {
   assert.equal(ECHO16, clean(ECHO));
   assert.equal(INSPECT16, clean(INSPECT));
 };
-
-// ---------------------------------------------------------------------------------------------
-// Arguments and their pairs
 
 /** keys = {(x)} as a checked Value, freshly decoded each time. */
 export const KEYS = () => value(qValue([x]));
 /** Embedded pairs of 13 §1: [T, {(x)}] and [T, ∅]. */
 export const PAIR_X = pair(T, ar(ar(bs(x))));
 export const PAIR_EMPTY = pair(T, ar());
-
-// ---------------------------------------------------------------------------------------------
-// Columns C and D, the three delivery states, and arming
 
 export type State = 0 | 1 | 2;
 /** The revision of each state: 0 → 02, 1 → 01, 2 → 02. */
@@ -223,9 +205,6 @@ export function exec(o: Exec): RunCallsResult {
     o.limits ?? CALL_LIMITS, o.rootLimits ?? ROOT_LIMITS, o.programLimits ?? PROGRAM_LIMITS);
 }
 
-// ---------------------------------------------------------------------------------------------
-// The hand model of one Pair execution (§§17–18), derived from 09 §§4–5 and 13 §§1–3 alone
-
 export type Bind = "CD" | "CC";
 export interface PairCase { readonly level: Level; readonly bind: Bind; readonly sel: readonly (0 | 1)[]; readonly c: State; readonly d: State }
 export const LEVELS: readonly Level[] = ["answer", "candidates", "basis", "replay"];
@@ -253,14 +232,6 @@ export interface Expected {
   readonly outcome: { readonly ok: true; readonly left?: "x"; readonly right?: "x" } | { readonly ok: false; readonly site: string };
 }
 
-/**
- * Derive one case by hand. Binding asks execution, slots a and b, then at each site in declaration
- * order the argument flow to Scan, Scan's slot, its body key flow and its argument flow to Echo
- * (09 §4, every declared site even when unused). Execution runs demanded sites in declaration
- * order; each Scan reads body(x) at its column, refusing incomplete at i/0 when the response is
- * withheld; otherwise it enters Echo with keys and the projected rows. A repeated q reuses the
- * first answer (3.25), so only its first use is a physical request.
- */
 export function derive(k: PairCase): Expected {
   const cols: [Name, Name] = ["C", k.bind === "CD" ? "D" : "C"];
   const stateOf = (n: Name): State => (n === "C" ? k.c : k.d);

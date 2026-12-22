@@ -1,8 +1,3 @@
-// Slice 3.44 (docs/alg2/3-44-threshold.md), program bytes §12: At1 and At2 over the Withdraw
-// stores. Every expected value, length, digest, question, response and count below is derived by
-// hand in ./threshold-fixture.ts or in the comments here, and checked against the published
-// vectors before any witness call; the witness is never consulted for an expected value.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { demandAt } from "../src/demands.ts";
@@ -25,9 +20,6 @@ import {
   VALUE_TABLE, withSigned, type Call, type Stores,
 } from "./threshold-fixture.ts";
 import { enc } from "./helpers/values.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Helpers
 
 type Edition = 1 | 2 | 3;
 const GRAPHS = {
@@ -96,9 +88,6 @@ const op = (run: ProgramRun, k: number, instance = 0) => {
   return f;
 };
 
-// ---------------------------------------------------------------------------------------------
-// By hand, before any witness call
-
 describe("program bytes §12, by hand", () => {
   test("At1 and At2: 3,984 octets each, the published pins, one different octet at 3306 (1 then 2)", () => {
     const a = unhex(AT1);
@@ -127,15 +116,11 @@ describe("program bytes §12, by hand", () => {
     for (const c of CANDS) for (const body of c) bodies += body.length;
     // O1 three times, E once, both mappings twice for the incoming answers and once each for body and proof.
     assert.equal(CANDS.reduce((s, c) => s + c.length, 0), 12);
-    // The counter takes each expected q, each strict response and every candidate (3.20 DemandsWork.octets).
     assert.equal(978 + 3_252 + evidence + bodies, 15_084);
     // Candidates: 12 bodies plus two bodies and two proofs from each of 10 coverage lookups.
     assert.equal(12 + 10 * 4, 52);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// The full run
 
 describe("program bytes §12: the full run on either root", () => {
   for (const at of [1, 2] as const) {
@@ -274,9 +259,6 @@ describe("program bytes §12: the full run on either root", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Trace
-
 // Forbid both data and permission callbacks while following the retained links.
 function runForInspection(): ProgramRun {
   let armed = false;
@@ -345,10 +327,8 @@ describe("program bytes §12: from the verdict back to the pointers", () => {
     const both = op(run, 16).operation!;
     assert.deepEqual(both.links(), { kind: "match", mode: "present", decisions: [true, true], kept: [0, 1], groups: [0, 1] });
     assert.deepEqual([both.group(0), both.group(1)], [[0], [1]]);
-    // 14 reports keeps hits 2 and 3 (measurement at 0); 15 limits keeps hits 0 and 1 (budget at 1).
     assert.deepEqual(op(run, 14).operation!.links(), { kind: "where", decisions: [false, false, true, true], kept: [2, 3] });
     assert.deepEqual(op(run, 15).operation!.links(), { kind: "where", decisions: [true, true, false, false], kept: [0, 1] });
-    // 13 hits: budget at E then measurement at O1, two occurrences each, b before a.
     const hits = op(run, 13).read!;
     assert.deepEqual(range(0, 4).map((r) => contributorsAt(hits, r)), [
       [{ demand: 0, row: 0 }], [{ demand: 0, row: 1 }], [{ demand: 1, row: 0 }], [{ demand: 1, row: 1 }],
@@ -435,9 +415,6 @@ describe("program bytes §12: from the verdict back to the pointers", () => {
 function clean2(h: string) {
   return h.replace(/\s+/g, "");
 }
-
-// ---------------------------------------------------------------------------------------------
-// Changes
 
 describe("program bytes §12: changes, each with the full allow input", () => {
   test("validity at Time(7) through runProgramContext: fresh signed coverage for the ten changed questions, same results", () => {
@@ -541,9 +518,6 @@ describe("program bytes §12: changes, each with the full allow input", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Bounds on the full run
 
 describe("program bytes §12: the full run fits its totals exactly and stops one short", () => {
   const limited = (o: Partial<Record<keyof typeof PROGRAM_LIMITS, number>>, meter = new ProgramWork(), log: Call[] = []) => runContextWith(

@@ -1,10 +1,3 @@
-// Slice 3.47 (docs/alg2/3-47-two-tools.md), evidence items 4 and 5: collect in small programs
-// (relations.md §21 and the supported forms), the plan's names, tags, paths and spans, static
-// faults and deferred controls, inspection misuse, and the result-node allowance around collect,
-// including Connect at 01 and the two reservation gaps left by 3.46. Program bytes come from a
-// small hand encoder below. Expected values are relations.md §21's rows, values built with
-// makeValue from those rows, or counts derived in the comments; the witness supplies none.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
@@ -26,9 +19,6 @@ import { cb, H, prog, type S, type Spec } from "./helpers/notation.ts";
 import { planOf, ran, refusal } from "./helpers/programs.ts";
 import { bool, entity, num, option, record, ref, set, text } from "./helpers/types.ts";
 import { enc } from "./helpers/values.ts";
-
-// ---------------------------------------------------------------------------------------------
-// A hand encoder for program syntax (11 §§1–3) and type items (05 §2), as in threshold-forms
 
 const T = (v: string): Target => ({ kind: "text", value: v });
 const B = (v: boolean): Target => ({ kind: "bool", value: v });
@@ -71,9 +61,6 @@ const graphOf = (root: string, children: readonly string[]): ProgramGraph => {
   return r.graph;
 };
 const lowerTo = (o: Partial<Record<keyof typeof PROGRAM_LIMITS, number>>) => lowered({ ...PROGRAM_LIMITS, ...o });
-
-// ---------------------------------------------------------------------------------------------
-// relations.md §21 (07 §6): Entities m–p are 6d–70; e1–e7 and f1, f2 repeat 01–07, 11 and 22.
 
 const rep = (o: string) => o.repeat(32);
 const E_ = (i: number) => rep(`0${i}`);
@@ -233,9 +220,6 @@ describe("relations §21 in a program: which acts support each collected finding
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Checking: the plan's names, tags, paths and spans; parameters used only in V; faults
-
 const VP_ROW = record(["finding", ref], ["tag", text]);
 const CHILD = prog({
   params: [...PARAMS!, ["tag", "value", text]],
@@ -312,8 +296,6 @@ describe("checking collect in a program", () => {
   });
 
   test("superseded stops, kept as controls: sum and mean now check beside collect like any reducer (3.51)", () => {
-    // Slice 3.51 (docs/alg2/3-51-program-means.md) runs sum and mean in programs. Each former stop is now
-    // a fault at the instruction or a plan, decided in declaration order; nothing is Unimplemented.
     const one = (reducers: readonly S[]) => prog({ params: PARAMS, ins: [["s", SUMM(reducers)]], outs: [["k", set(K_ROW), opd("K")]] });
     const AT_0 = `invalid-program ${at(["instructions", 0])}`;
     const ONE = lit(num, "820101");
@@ -334,9 +316,6 @@ describe("checking collect in a program", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Inspection and misuse
-
 describe("inspecting a collect in a program", () => {
   test("forged handles, bad positions, caller mutation, repeated and nested runs on one meter", () => {
     const p = planOf(S21);
@@ -355,13 +334,11 @@ describe("inspecting a collect in a program", () => {
     for (const [pos, red, el] of [[-1, 0, 0], [3, 0, 0], [1, 1, 0], [1, 0, 2], [1.5, 0, 0]] as const) {
       assert.throws(() => s.producers(pos, red, el), RangeError, `${pos} ${red} ${el}`);
     }
-    // A second run on the same meter keeps its own allowance: each fits 19 nodes alone.
     const low = lowerTo({ resultNodes: 19 });
     const m2 = new ProgramWork();
     ran(runProgramWith(p, args(), ["s"], null, [], m2, low));
     ran(runProgramWith(p, args(), ["s"], null, [], m2, low));
     assert.equal(m2.resultNodes, 38);
-    // A nested run from a decision callback on the same meter keeps a separate allowance too.
     const m3 = new ProgramWork();
     let nested: RunProgramResult | null = null;
     const outer = runContextWith(p, args(), ["s"], null, [], [], [], () => {
@@ -370,16 +347,12 @@ describe("inspecting a collect in a program", () => {
     }, m3, low);
     assert.ok(outer.ok && nested !== null && (nested as RunProgramResult).ok);
     assert.equal(m3.resultNodes, 38);
-    // Inspection reruns nothing: one more call leaves the meter as it was.
     const before = JSON.stringify(m);
     void s.producers(2, 0, 0);
     void s.group(2);
     assert.equal(JSON.stringify(m), before);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// The result-node allowance and the run's occurrences around collect
 
 describe("collect against the run allowance", () => {
   const connectRun = (o: Partial<Record<keyof typeof PROGRAM_LIMITS, number>>, meter: ProgramWork) =>
@@ -410,9 +383,6 @@ describe("collect against the run allowance", () => {
     assert.deepEqual([b.resultNodes, b.expressions.executed], [759, 851]);
   });
 
-  // K = {true}; A rows (k true, v a, w 1), (true, a, 1), (true, b, 1). Type: Set, record, Bool, two
-  // Sets and their Text and Number: 7. Minimum 7 + K's payload 3 + 2 fields = 12. vs admits a (13),
-  // its duplicate (no charge) and b (14); later admits 1 (15). E and each V cost 2 per row.
   const KB = record(["key", bool]);
   const AB = record(["k", bool], ["v", text], ["w", num]);
   const TWO = prog({
@@ -452,7 +422,6 @@ describe("collect against the run allowance", () => {
     const short = new ProgramWork();
     assert.throws(() => runProgramWith(planOf(FOLLOW), args(), ["e"], null, [], short, lowerTo({ resultNodes: 54 })), ExecutionLimit);
     assert.equal(short.resultNodes, 19);
-    // The summary in a child, the expand in the parent: the allowance continues across the call.
     const child = prog({ params: PARAMS, ins: [["s", SUMM()]], outs: [["s", set(S_ROW), opd("s", "rows")]] });
     const parent = prog({
       params: PARAMS,
@@ -466,8 +435,6 @@ describe("collect against the run allowance", () => {
     const cshort = new ProgramWork();
     assert.throws(() => runProgramWith(g, args(), ["e"], null, [], cshort, lowerTo({ resultNodes: 54 })), ExecutionLimit);
     assert.deepEqual([cfit.resultNodes, cshort.resultNodes], [55, 19]);
-    // The summary in the parent, the expand in a child that receives its rows: the child continues
-    // the parent's remaining allowance of 35 at cap 54, so its expand of 36 stops there.
     const expander = prog({
       params: [["S", "relation", set(S_ROW)]],
       ins: [["e", EXPAND(opd("S"), field(row, "findings"))]],
@@ -524,8 +491,6 @@ describe("collect against the run allowance", () => {
       ["U", make(set(KB2), [[["key", B(true)]]])]];
     const m = new ProgramWork();
     run(planOf(chain(1)), args(), ["o"], m);
-    // Joins: Σ 34 · 2^k for k = 1..10. The summary: 3 + 17,408 type, 3 K payload, 1 field, one element 17,407.
-    // The final projection to {key}: Set, record, Bool type and 1 + 2 payload (no new-form charge).
     assert.equal(m.resultNodes, 34 * 2_046 + 3 + 17_408 + 3 + 1 + 17_407);
     // Twice: the type fits (34,819) but the second element passes 65,536.
     const twice = new ProgramWork();
@@ -534,9 +499,6 @@ describe("collect against the run allowance", () => {
     assert.throws(() => checkProgram(unhex(chain(4))), ExecutionLimit);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Two reservation gaps from 3.46
 
 describe("reservations left open by 3.46", () => {
   const SEEDS = record(["ref", ref]);

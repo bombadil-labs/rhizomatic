@@ -1,7 +1,3 @@
-// Slice 3.45 (docs/alg2/3-45-shared-evidence.md), evidence item 5: one small named test per probed
-// fault. Each also guards the behavior in the suite. Expectations are the hand derivations of
-// ./shared.test.ts and ./shared-changes.test.ts.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { DemandsWork } from "../src/demands.ts";

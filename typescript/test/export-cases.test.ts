@@ -1,31 +1,3 @@
-// Slice 4.24 (docs/alg2/4-24-export-replay.md), evidence 3: which members each retained success
-// selects. For every case the walk is written by hand from the fixture's own bodies and programs in
-// the order of the brief's step 2 (the four items, the closure's programs in first-visit order, the
-// selected publications in link order, then each table entry's observations, receipts and row
-// bodies), and the expected file and positions are computed from that walk by the hand encoder of
-// ./export-fixture.ts. The four items themselves come from the record's public accessors, already
-// checked against the vectors by the 4.17 tests; they are compared with published digests where a
-// vector prints one.
-//
-// Derivations recorded for the later Rust export:
-// - Relay at 1200 (replay §10, invocations §14): programs Relay then Filter (first visit), the one
-//   selected publication K_FILTER at [0]; no entry. Root 184 at 60ea568c…, Basis 194 at 9968e5dd….
-//   7 appearances, 7 members.
-// - Branches (invocations §12): Branches imports H at [0] and [1]; H imports P. Programs Branches,
-//   H, P; publications KB [], JH [0], KP [0,0], DP [1,0]. With KP at both leaves, KP twice, one
-//   member. With [1,0] omitted, DP is absent. An unused program in the lookup table never enters.
-// - §9 with both issuers, slot (z, aa), X at z and X′ at aa (replay §9): entries aa then z, each with
-//   J's silence (K's observation, no receipt) then K's observation O and receipt C, then row A.
-//   13 appearances, 9 members: Replay 3731fefb…, evaluation 290b6f14…, Basis 2863f28a…, invocation
-//   3ac7e05a…, R, the silence observation b2210216…, O, C and A.
-// - Ready (replay §52, docs/alg2/3-64-ready.md): table L·a (strict, two rows of a), L·f (probe-only
-//   commitment), R·a (strict complete miss), R·f (probe-only, unavailable). a's first pointer names
-//   f; f's body never enters. Each entry has K's receipt and J's observation.
-// - A proof read alone (RP, program R with index proof): K's proof of A is a Proof row; A enters only
-//   as that row's supporting body.
-// - Probe only (replay §3): U is R with operation probe. The entry keeps its coverage: O and C enter,
-//   and neither the response H nor its supporting body A.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/basis.ts";
@@ -63,9 +35,6 @@ function expectWalk(rec: ReplayRecord, walk: readonly Uint8Array[]) {
   assert.equal(x.meter.members, new Set(walk.map(hex)).size);
   return x;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Relay: an idle call and a selected publication (replay §10)
 
 const relay = (items: readonly string[] = [FILTER]): RetainInputs => ({
   selection: () => selectionOf(RELAY, items, [choiceOf([0n], K_FILTER, FILTER_PIN, K_FILTER_REF)]),

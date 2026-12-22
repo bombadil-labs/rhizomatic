@@ -1,8 +1,3 @@
-// The Loose program of observation §8 and the shared run helpers of slice 4.1's two-tool tests,
-// moved unchanged from ./observed-tools.test.ts so that slice 4.2 can run the same cases. Every
-// expected value is derived by hand from vectors/alg2/two-tools.md, observations.md §8 and
-// ./connect-fixture.ts; the witness is never consulted for an expected value.
-
 import assert from "node:assert/strict";
 import { correctionMisses, correctionStanding } from "../src/correct.ts";
 import { inspectStanding } from "../src/standing.ts";
@@ -34,9 +29,6 @@ import {
 import { enc } from "./helpers/values.ts";
 export { opd } from "./policy-fixture.ts";
 export { enc } from "./helpers/values.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Loose, by hand
 
 export const LEFT = (f: string) => X.field(X.field(X.field(X.row, "left"), "value"), f);
 export const RIGHT = (f: string) => X.field(X.field(X.field(X.row, "right"), "value"), f);

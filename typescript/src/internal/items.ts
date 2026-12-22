@@ -1,7 +1,4 @@
-// The steps shared by the readers of standalone items: results and support reports (12 §4),
-// invocations and calls (13 §4), Basis items (14 §4), evaluations and Replays (15 §5). The order
-// is part of the contract: host arguments, the octet ceiling (each reader's own), one owned
-// snapshot, the domain, the binding, the shape, one hash of the whole item, the expected digest.
+// Shared standalone item decoding steps; order is normative: host checks, framing, domain, binding, payload, digest.
 
 import { bound, readHead, sha256 } from "../assertion.ts";
 import { equal, Work, type Reader } from "../restricted.ts";
@@ -23,7 +20,6 @@ export function itemInput(bytes: unknown, expected: unknown): ItemInput {
   return { item, expected: want };
 }
 
-/** Owned copies: everything after this reads, hashes and retains the snapshot. */
 export function snapshotItem(input: ItemInput, work: Work): ItemInput {
   const item = new Uint8Array(input.item);
   Work.copy(work, item.length);
@@ -124,7 +120,6 @@ type ItemCounts = Record<
   | "copiedOctets" | "framedOctets" | "framedItems" | "hashes" | "hashedOctets" | "typeNodes" | "valueNodes" | "typeChecks"
   | "valueComparisons" | "valueComponents" | "valueOctets" | "valueWidths" | "fractions", number>;
 
-/** Adds one item's own counts, and its Work and ValueWork, to a reader's meter. */
 export function settleItem(into: ItemCounts, local: ItemCounts, work: Work, vm: ValueWork): void {
   const w = work.toJSON();
   const v = vm.toJSON();

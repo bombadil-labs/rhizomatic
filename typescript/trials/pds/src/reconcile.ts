@@ -1,32 +1,4 @@
-// Slice 2.9 (docs/alg2/2-9-inline-retry.md): did the inline write reach the repository?
-//
-// A publisher fixes the intended member before dispatch: DID, collection, key, record CID and an
-// owned copy of the exact bytes. The writer's acknowledgment, the result of reconciliation and the
-// reader's evidence are separate facts.
-//
-// After an uncertain create or an occupied key, the publisher makes one fresh unauthenticated
-// getRecord at the selected DID, collection and key, without a CID query, through the service that
-// an independent binding names for that DID. No binding means no request and an unresolved
-// attempt. The read goes through the existing bounded reply, JSON carrier and member checks
-// (chapter 17 §3), and one decision (decide) turns what it observed into one of three outcomes:
-//
-// - satisfied: the selected location, the exact canonical record CID and an admitted member
-//   byte-equal to the intended one. Bytes are compared even after digest equality. Only this read
-//   goes to recovery.
-// - conflict: the record passed steps 1–3 and its CID differs from the intended CID, whatever a
-//   later step reports (kept as `later`); or unequal member bytes at a shared digest. No blob
-//   request is ever sent here.
-// - unresolved: anything else, including transport and wrapper failures, invalid records,
-//   unverified CIDs, a local limit and a missing binding. It admits nothing, proves no vacancy and
-//   authorizes no write. The HTTP status and bounded XRPC error name are kept when available;
-//   neither decides vacancy.
-//
-// The read never writes. A caller may separately authorize one create-only retry of the identical
-// bytes (gate, retry): an unresolved attempt, continuing permission, no known removal, and a
-// vacancy at that same path established after the attempt's last dispatch. The premises are
-// explicit inputs. Nothing here derives one from a server reply. A retry sends the attempt's own
-// snapshot, and when it does not receive a matching acknowledgment it reads once and stops: no
-// overwrite, delete or retry loop.
+// Publisher reconciliation check for inline record writes.
 
 import { createHash } from "node:crypto";
 import { request, type TransportFailure } from "./http.ts";
@@ -62,10 +34,6 @@ export interface Intended extends Member {
   readonly octets: number;
 }
 
-/**
- * Snapshots the member before dispatch: an owned copy of the exact bytes, prepared again, whose key
- * and record CID must be the member's. A caller that later reuses its buffer changes nothing here.
- */
 export function intend(did: string, member: Member, work: Work = new Work()): Intended {
   const bytes = new Uint8Array(member.bytes);
   Work.copy(work, bytes.length);
@@ -84,9 +52,6 @@ export function intend(did: string, member: Member, work: Work = new Work()): In
     get json() { return copy(prepared.json); },
   });
 }
-
-// ---------------------------------------------------------------------------------------------
-// One dispatch and the publisher's view of it
 
 /** What the publisher saw of its create. A withheld reply reaches only the experiment's log. */
 export type View =
@@ -109,11 +74,6 @@ export interface Attempt {
   readonly view: View;
 }
 
-/**
- * One create-only write of the intended snapshot with the existing writer. With `withhold`, the
- * reply is kept in the experiment's log and the publisher sees an uncertain write: the simulated
- * loss of a create response.
- */
 async function dispatch(port: number, session: Session, intended: Intended, clock: Clock, options: { withhold?: boolean } = {}): Promise<Attempt> {
   if (session.did !== intended.did) throw new TypeError("a publisher writes only to its own repository");
   const lastDispatch = clock.tick();
@@ -153,9 +113,6 @@ export function stipulate(intended: Intended, clock: Clock): { attempt: Attempt;
   pending.set(attempt, { settlement, clock });
   return { attempt, settlement };
 }
-
-// ---------------------------------------------------------------------------------------------
-// Reconciliation: one fresh read, one decision
 
 /** The independent binding of a DID to a service. Null: no binding, so no request. */
 export type Binding = (did: string) => number | null;
@@ -204,10 +161,6 @@ export interface Settlement {
   readonly later: string | null;
   readonly replyOctets: number | null;
   readonly replySha256: string | null;
-  /**
-   * What recovery receives. The admitted read only when satisfied. Otherwise a failed read that
-   * supplies nothing: a conflict or an unresolved attempt admits no evidence.
-   */
   readonly read: Read;
 }
 
@@ -216,10 +169,6 @@ const STEPS_1_TO_3: readonly string[] = ["invalid-location", "invalid-record", "
 
 const same = (a: Uint8Array, b: Uint8Array): boolean => Buffer.from(a).equals(b);
 
-/**
- * The one decision for an observation at the intended location. The real read and the symbolic
- * controls both come through here.
- */
 export function decide(intended: Intended, observation: Observation, work: Work = new Work()): Settlement {
   const base = { did: intended.did, collection: intended.collection, key: intended.key, cid: null, later: null };
   const unresolved = (
@@ -316,11 +265,6 @@ function settle(settlement: Settlement): Settlement {
   return settlement;
 }
 
-/**
- * One fresh unauthenticated getRecord at the intended DID, collection and key, with no CID query,
- * through the service that the binding names for that DID. Never writes, lists, follows a redirect
- * or reads another repository. The result is decided by `decide` alone.
- */
 export async function reconcile(resolve: Binding, intended: Intended, work: Work = new Work()): Promise<Settlement> {
   const port = resolve(intended.did);
   if (port === null) return settle(decide(intended, { kind: "no-service" }, work));
@@ -349,9 +293,6 @@ export async function reconcile(resolve: Binding, intended: Intended, work: Work
   return settle(decide(intended, observation, work)); // MUTATION:reuse-earlier-a
 }
 
-// ---------------------------------------------------------------------------------------------
-// Publication: one create, then one read unless a matching acknowledgment reached the publisher
-
 // Only an unresolved original dispatch can authorize a retry. Keep its own observation
 // and clock together, even when two publishers use exactly the same path.
 const pending = new WeakMap<Attempt, { settlement: Settlement; clock: Clock }>();
@@ -362,10 +303,6 @@ export interface Published {
   readonly settlement: Settlement | null;
 }
 
-/**
- * One create-only write of the intended snapshot. Unless the publisher sees a matching
- * acknowledgment, one fresh read settles it. A failed create stays visible beside its settlement.
- */
 export async function publish(
   port: number,
   resolve: Binding,
@@ -392,9 +329,6 @@ async function sendOnce(
   const settlement = await reconcile(resolve, intended, work); // MUTATION:occupied-is-success
   return { attempt, settlement };
 }
-
-// ---------------------------------------------------------------------------------------------
-// The retry gate
 
 /** A vacancy at one path, established independently at a tick. Never derived from a server reply here. */
 export interface Vacancy {
@@ -426,11 +360,6 @@ export type GateRefusal =
 
 export type Gate = { readonly allowed: true } | { readonly allowed: false; readonly reason: GateRefusal };
 
-/**
- * Whether one create-only retry of `bytes` may follow this attempt. Requires an unresolved
- * settlement of this attempt, continuing permission, no known removal, the identical bytes, and a
- * vacancy at this same path established after the attempt's last dispatch. Sends nothing.
- */
 export function gate(attempt: Attempt, settlement: Settlement, premises: Premises, bytes: Uint8Array, work: Work = new Work()): Gate {
   const path = attempt.intended;
   if (settlement.did !== path.did || settlement.collection !== path.collection || settlement.key !== path.key) {

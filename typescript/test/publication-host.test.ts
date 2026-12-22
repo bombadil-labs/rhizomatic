@@ -1,5 +1,3 @@
-// Slice 4.6: host inputs, ownership, meters and handles.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { hex, sha, unhex } from "./hand.ts";
@@ -49,7 +47,6 @@ describe("byte views", () => {
     // The Ref read from inside the assertion itself: an overlapping view of the wrong 32 octets.
     const self = kp.slice();
     assert.equal(admitPublication(self, self.subarray(0, 32), u(PIN.P)).ok, false);
-    // SharedArrayBuffer views.
     const shared = new Uint8Array(new SharedArrayBuffer(kp.length));
     shared.set(kp);
     const s = admitPublication(shared, u(REF.KP), u(PIN.P));

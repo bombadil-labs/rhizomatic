@@ -1,37 +1,3 @@
-// Hand fixtures for slice 3.57 (docs/alg2/3-57-occurrences.md): Pointed of vectors/alg2/replay.md §39
-// and its conjunction control, run on the two stores of §22 (./accord-fixture.ts and
-// ./rows-fixture.ts), with an independent hand model of the nine questions. Every program item is
-// assembled here by the hand encoders of ./hand.ts and ./policy-fixture.ts from the notation that §39
-// prints. The model reads only the fixture data (a's four pointers of discovery §8) and never calls
-// witness code.
-//
-// Derivations recorded for the Rust export (private controls of this slice):
-//
-// - pointers(a) at L and at R each answer all four pointers of a. The rows {key {ref a}, value
-//   Pointer} compare by key (equal), then the Pointer by context, position, ref, role and target, so
-//   the three context-None pointers come first by position (0, 1, 3), then the quotes pointer with
-//   Some("c") at position 2: seen positions 0, 1, 2, 3 hold authored positions 0, 1, 3, 2. Each union
-//   row has two copies, L then R.
-// - kept keeps row i iff Some((a, i's position)) = occurrence(who, at). For who = a and at = 0, 1, 2,
-//   3 exactly the seen row 0, 1, 3, 2 is kept; at = 4 and U form Some(a,4) and Some(a,U), equal to no
-//   row; −1 and 3/2 form None, which never equals the always-present left Some; who = f forms
-//   Some(f,0), and every left Ref is a, so no row is kept and nothing about f is asked.
-// - shown projects to {role, target}: (uses, Ref(f)) for authored 0 and 1, (quotes, Ref(f)) for 2,
-//   (uses, Occurrence(f,0)) for 3. Answers: four distinct (the two uses Ref rows agree, and none).
-// - The conjunction control compares row.value.ref = who and then row.value.position = at with `and`.
-//   For a Ref other than a the left eq is false and the right is skipped. Both predicates keep exactly
-//   the same rows for every one of the nine questions, so Answer and Candidates are unchanged.
-// - Work (evidence 4). Each predicate run executes eq, occurrence, field, field, row, field, field,
-//   row, occurrence, param, param: 11; four rows 44. shown executes record + 2 × (field, field, row) =
-//   7 per kept row. The left Some is 4 constructed nodes (two type nodes, Some, Occurrence); the right
-//   is Some (4) or None (3): 32 at at = 0 or 4, 28 at −1. Each eq compares once. Option against Option:
-//   one component, and when both are Some one more for the Occurrence, which compares 32 Ref octets
-//   (equal Refs, every position) and charges width max(1, 1) = 1: at 0 and 4, 8 components, 128
-//   octets and 4 width units; at −1, 4 components and nothing else.
-// - Allowance of 43 at (a,4): rows 0–2 spend 33; row 3 spends eq, occurrence and the six of the left
-//   operand (41), constructs its left Some (28 nodes in all), then occurrence (42) and param who (43);
-//   param at is the 44th occurrence and stops. At 44 the right Some forms: 32 nodes.
-
 import { readFileSync } from "node:fs";
 import { ar, author, bs, clean, hex, int, J, K, sha, tg, tx, unhex } from "./hand.ts";
 import { decl, I_, opd, program, v2, X } from "./policy-fixture.ts";
@@ -50,9 +16,6 @@ export { ar, bs, clean, hex, int, sha, tg, tx, unhex, REF, POINTER_T, REF_KEY_T 
 export const a = REF.a!;
 export const f = REF.f!;
 export const U = (1n << 64n) + 1n;
-
-// ---------------------------------------------------------------------------------------------
-// Pointed (§39)
 
 export const KEYS_T = ar("0d", REF_KEY_T);
 export const CLAIMS_T = ar("0d", ar("0e", ar(ar(tx("role"), "02"), ar(tx("target"), "0a"))));
@@ -81,9 +44,6 @@ export const POINTED_FILE = readFileSync(new URL("../../vectors/alg2/pointed.cbo
 export const CONJUNCTION_PROGRAM = pointed({ predicate: CONJUNCTION });
 export const CONJUNCTION_PIN = [495, "2ef527a667e0f5ece96a15a4f95e3d7c11253b51ae0ebbdc27d3d585ebde353a"] as const;
 
-// ---------------------------------------------------------------------------------------------
-// The nine questions
-
 export interface Rat { readonly n: bigint; readonly d: bigint }
 export interface Question { readonly who: "a" | "f"; readonly at: Rat }
 const q = (who: "a" | "f", n: bigint | number, d: bigint | number = 1): Question => ({ who, at: { n: BigInt(n), d: BigInt(d) } });
@@ -96,9 +56,6 @@ export const whoHex = (who: "a" | "f") => ar("06", bs(REF[who]!));
 export const atHex = (at: Rat) => ar("01", ar(int(at.n), int(at.d)));
 export const argHexes = (x: Question) => [keysHex(), whoHex(x.who), atHex(x.at)];
 export const PARAM_NAMES = ["keys", "who", "at"] as const;
-
-// ---------------------------------------------------------------------------------------------
-// The hand model
 
 /** One row of pointers(a)'s union in seen order: authored position, role, target (hex) and context. */
 export interface SeenRow { readonly position: number; readonly role: string; readonly target: string; readonly ctx: string | null }
@@ -137,9 +94,6 @@ export const witnessRowHex = (r: SeenRow) =>
   ar(ar(bs(a)), ar(r.ctx === null ? ar() : ar(tx(r.ctx)), ar(int(r.position), "01"), bs(a), tx(r.role), r.target));
 export const claimsHex = (m: PointedModel) => ar(CLAIMS_T, ar(...m.claims.map((c) => ar(tx(c.role), c.target))));
 export const witnessesHex = (m: PointedModel) => ar(WITNESSES_T, ar(...m.kept.map((i) => witnessRowHex(m.seen[i]!))));
-
-// ---------------------------------------------------------------------------------------------
-// Running, retaining and verifying
 
 export interface PointedRun {
   readonly question?: Question;

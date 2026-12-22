@@ -1,9 +1,3 @@
-// Hand fixtures for slice 3.43 (docs/alg2/3-43-restrictions.md): Window of program bytes §11 over
-// Compare and Parent of §10, the narrowed component D, its fresh signed evidence, the five-column
-// Withdraw table with trust (54,08) and the three restrictions. Everything here is assembled by the
-// hand encoder and signer of ./hand.ts, ./policy-fixture.ts, ./calls-fixture.ts and
-// ./slots-fixture.ts; no witness code builds an expected value.
-
 import type { ContextColumn } from "../src/program.ts";
 import type { Column } from "../src/acquire.ts";
 import { arg, call, imp, iface, port, src } from "./calls-fixture.ts";
@@ -12,9 +6,6 @@ import {
   sha, store, unhex, withdraw, type Call, type Coords, type Evidence, type Store, type Withdraw,
 } from "./slots-fixture.ts";
 import { mb, n, N } from "./slots-fixture.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Program bytes §11: Window
 
 export const PIN_PARENT = sha(PARENT);
 /** F: Parent's exact interface, ports viaMaps, viaChanges and allChanges. */
@@ -34,9 +25,6 @@ export const WINDOW = clean(program({
   outputs: [decl.out("original", H_T, opd("h", "rows")), decl.out("limited", H_T, opd("ask", "viaChanges"))],
 }));
 export { COMPARE, PARENT };
-
-// ---------------------------------------------------------------------------------------------
-// D: M narrowed to boundary 03, its two questions and fresh complete evidence
 
 export const D_AT: Coords = { source: "4d", revision: "02", boundary: "03" };
 export const QDB = bodyAt(D_AT, mb);
@@ -67,7 +55,6 @@ export interface Meta {
   readonly authority?: string;
   readonly choice?: string;
 }
-/** A 3.24 column with its declaration: generation 2, preview.1 and trust (54,08) unless varied. */
 export const declared = (c: Column, m: Meta = {}): ContextColumn => ({
   ...c,
   generation: m.generation ?? 2,

@@ -1,20 +1,3 @@
-// Hand fixtures for slice 3.50 (docs/alg2/3-50-ordered-choices.md): Prefer of vectors/alg2/replay.md
-// §24, rebuilt from the notation that §24 prints by the hand encoders of ./hand.ts and
-// ./policy-fixture.ts, the typed arguments of its runs and an independent hand model of every board
-// and choice. The model reads only the offers table of §24 and the Refs and keys of two tools §1
-// (./connect-fixture.ts); it orders by chapter 01 by hand (Bool false before true, Text by UTF-8
-// octets, Entity and Ref by octets) and never calls the witness.
-//
-// Derivation of the ordered choice (07 §4). O compares eq(row.writer, param preferred) descending,
-// so rows written by the preferred key come first, then row.value ascending ("block" < "ship" by
-// octets), then the entire offer row ascending. The rows of one group share the key, so the whole
-// row compares mapping Refs: m (42…) < n (b5…) < p (c3…), which is also input position order. With
-// K: m and p are K's ships, so [m, p] then n's block: positions [0, 2, 1], winner m. With L: n first,
-// then the ships in row order: [1, 0, 2]. With J no row matches, the first term ties everywhere and
-// the second puts block first: [1, 0, 2] again, a different Basis for the same Candidates. Removing
-// m (mask 6) leaves [p, n] for K, p at input position 1. The empty order of mappings keeps input
-// order. Values is a Set with producers per element.
-
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Value } from "../src/value.ts";
@@ -37,9 +20,6 @@ export const PREFER_FILE = hex(PREFER_BYTES);
 export const PREFER_OCTETS = 989;
 export const PREFER_PIN = "f5c7d3f6f924a1d88d4dcab3b05c96dd7eec996dda2abb919bebdbe2323be81f";
 
-// ---------------------------------------------------------------------------------------------
-// Types (05 §2): Entity 05, Ref 06, Text 02, Key 07, Number 01, Option 0b, List 0c, Set 0d.
-
 export const KEY_T = rec(["destination", "05"], ["root", "05"]);
 export const REQ_ROW = rec(["key", KEY_T]);
 export const REQ_T = ar("0d", REQ_ROW);
@@ -49,9 +29,6 @@ export const BOARD_ROW = rec(["count", "01"], ["key", KEY_T], ["mappings", ar("0
   ["winner", ar("0b", OFFER_ROW)]);
 export const BOARD_T = ar("0d", BOARD_ROW);
 export const CHOICE_T = ar("0d", rec(["key", KEY_T], ["verdict", ar("0b", "02")]));
-
-// ---------------------------------------------------------------------------------------------
-// Program syntax (11 §§1–3)
 
 export const row = X.row;
 export const fld = (n: string) => X.field(X.row, n);
@@ -93,9 +70,6 @@ export const prefer = (o: PreferOptions = {}) => clean(program({
 }));
 export const PREFER = prefer();
 
-// ---------------------------------------------------------------------------------------------
-// Arguments (§24): requests, offers by mask, preferred
-
 export type Pref = "K" | "L" | "J";
 export const KEYS: Record<Pref, string> = { K, L, J };
 export type Req = "t" | "z";
@@ -128,9 +102,6 @@ export const requestsHex = (keys: readonly Req[]) => standalone(REQ_T, ar(...[..
 export const offersHex = (xs: readonly Offer[]) => standalone(OFFERS_T, ar(...typedOffers(xs).map(offerP)));
 export const preferredHex = (p: Pref) => standalone("07", bs(KEYS[p]));
 export const num = (n: number) => ar(hd(0, n), "01");
-
-// ---------------------------------------------------------------------------------------------
-// The hand model
 
 export interface BoardRow {
   /** The request's position in the requests Set. */
@@ -196,9 +167,6 @@ export function model(o: PreferRun = {}): Model {
     stream,
   };
 }
-
-// ---------------------------------------------------------------------------------------------
-// Runs
 
 export const NAMES = ["requests", "offers", "preferred"] as const;
 export const argsOf = (o: PreferRun = {}): [string, Value][] => [

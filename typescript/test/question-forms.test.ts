@@ -1,8 +1,3 @@
-// Slice 4.18 (docs/alg2/4-18-replay-question.md), evidence 3: vectors/alg2/replay.md §§1–3 and 8,
-// each address changed alone, the context compared exactly, all ten key schemas with both strict
-// flags, and the names that order differently in UTF-8 and UTF-16. Every claim is built by the hand
-// encoders before the check; every q by qHex of ./hand.ts.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/basis.ts";
@@ -29,7 +24,6 @@ import { ask, checkMatch, claimOf, itemsOf, reviewed, valueOf, type Claim, type 
 const sized = (h: string) => [unhex(h).length, sha(h)];
 const Q = clean(qHex("53", "01", "50", null, "body", REF_KEY_T, refKey(A_REF)));
 
-/** §1's root and Basis, §2's Basis, from the 4.17 producer at their published lengths and digests. */
 const ONE_ITEMS = (() => {
   const p = retain(p1());
   const root = hex(rootBindingBytes(replayRecordRoot(p.r.record!)));
@@ -109,9 +103,6 @@ describe("§§1–2: the published reports under the recipient's own choices", (
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// The context
-
 const field = (name: string, type: string, payload: string) => ar(ar("0e", ar(ar(tx(name), type))), ar(payload));
 const declaration = (media: string, text: string) => ar(ar(tx(media), bs(Buffer.from(text, "utf8").toString("hex"))), "f5");
 const REVIEWED_T = ar("0f", ar("03", "00"));
@@ -156,13 +147,9 @@ describe("the context: full type and canonical payload", () => {
     const c = contextClaim(opaque("ff"));
     const a = ask(itemsOf(c), rRecipient({ context: opaque("ff") }));
     assert.ok(a.r.ok);
-    // The value meter saw the octets of the field name, media, document and the declaration, and no decoding.
     assert.ok(a.meter.value.toJSON().octets >= 1);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// All ten key schemas, both strict flags
 
 const TARGET = tg.entity("41");
 const KEYS: readonly (readonly [index: string, keyT: string, key: string])[] = [
@@ -219,9 +206,6 @@ describe("all ten key schemas", () => {
     assert.equal(m.emitted, 89);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Names: a proper prefix, empty Text, U+FEFF, UTF-8 against UTF-16 and canonically equivalent spellings
 
 const NAMES = ["\u{10000}", "é", "", "﻿", "ab", "é", "\u{e000}", "a"] as const;
 const BY_UTF8 = [...NAMES].sort((x, y) => Buffer.compare(Buffer.from(x, "utf8"), Buffer.from(y, "utf8")));

@@ -1,8 +1,3 @@
-// Slice 4.8 (docs/alg2/4-8-calls.md), evidence 1: invocation cases §§16–18 from signed
-// deliveries. Every program, item, request, decision, entry and outcome below is first derived
-// by hand (./entered-fixture.ts, ./invocation-fixture.ts, ./result-fixture.ts) and checked against
-// the published lengths and digests before any witness call; the witness must then reproduce it.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { decodeInvocation, identityDigest } from "../src/invocation.ts";
@@ -21,9 +16,6 @@ import {
 import { callHex, rootHex, type RootSpec } from "./invocation-fixture.ts";
 import { answerItem, candidatesItem, field, measure, refusalItem } from "./result-fixture.ts";
 import { qValue } from "./policy-fixture.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Published values, by hand, before any witness call
 
 const PUBLISHED: [string, string, number, string][] = [
   ["Assertion of x", hex(XB), 86, "5b5e06856d72930334cb15cb350769c43eceb1fbd0caf3cedae6b3e13c790ddc"],
@@ -119,9 +111,6 @@ describe("§§16–18 by hand, before any witness call", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Helpers over the witness
-
 const sitesOf = (ds: readonly { kind: string; path: readonly number[] }[]) =>
   ds.map((d) => [d.kind, [...d.path], "ordinal" in d ? (d as { ordinal: number }).ordinal : null] as const);
 /** Every entry of a trace: path, parent, instruction and the exact item, read back with its digest. */
@@ -134,7 +123,6 @@ function entriesOf(r: RunCallsResult) {
     assert.equal(traceLength(t, i), bytes.length);
     assert.equal(e.length, bytes.length);
     assert.equal(hex(traceDigest(t, i)), sha(bytes));
-    // Each emitted item passes the default 4.5 reader with its digest, and compares equal.
     const d = decodeInvocation("call", bytes, traceDigest(t, i));
     assert.ok(d.ok, "a call item reads back");
     assert.equal(compareCall(t, i, d.identity), true);
@@ -153,9 +141,6 @@ const outcomeOf = (r: RunCallsResult) => {
   return res;
 };
 const answers = (log: readonly Logged[]) => log.filter((c) => c.kind === "answer").map((c) => [c.route, c.arg] as const);
-
-// ---------------------------------------------------------------------------------------------
-// §18 in full
 
 describe("§18: which calls did the reader enter?", () => {
   test("each of the 216 cases: decisions, logical uses, physical requests, entries, paths, arguments, outcome, observation and root", () => {
@@ -213,7 +198,6 @@ describe("§18: which calls did the reader enter?", () => {
     }
     assert.deepEqual(measure(roots.join("")), [34794, "ca7b139316e05107f08492305da5ea8849d3ae25e9d0ed44062dc930d7a15604"]);
     assert.deepEqual(measure(calls.join("")), [55788, "b4e7259cdded2347e026d382ff065bd4ba03dc0a0ac5c96e463a181f79690be2"]);
-    // 432 executions, 896 items, 2 × 2,376 decisions on one meter.
     assert.deepEqual([meter.executions, meter.diagnostics, meter.items, meter.attempts], [432, 432, 896, 896]);
     assert.equal(meter.writtenOctets, 2 * 55_788);
     const p = meter.root.program;
@@ -251,9 +235,6 @@ describe("§18: which calls did the reader enter?", () => {
     assert.deepEqual([denied.r.diagnostic, denied.log.length, denied.seen.length], [null, 0, 1]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §16: Scan and Queue
 
 function scanRun(selected: string, s: State, level: "answer" | "candidates" | "basis" | "replay" = "answer", meter = new CallWork()) {
   const log: Logged[] = [];
@@ -343,9 +324,6 @@ describe("§16: did Echo receive an empty argument?", () => {
     assert.deepEqual([denied.r.diagnostic, denied.log], [null, []]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §17: whose Echo was it?
 
 describe("§17: whose Echo was it?", () => {
   test("both supplied: [0], [0,2], [1], [1,2]; the Scan digests are the Echo parents; only the parent differs between grandchildren", () => {

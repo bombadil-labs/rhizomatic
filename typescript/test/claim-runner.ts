@@ -1,13 +1,3 @@
-// The claim-1 runner of vectors/alg2/claim.md, "Run the suite": all six operations, in any order.
-//
-//     node test/claim-runner.ts <suite-path>
-//
-// Stdout: one JSON array of [id, actual] rows in file order. Stderr: diagnostics.
-// Exit 0 on complete agreement, 1 on a mismatch, 2 on a malformed suite, a violated precondition
-// (a sign or export input without an acceptable body, a receive input with a refused delivery),
-// an unimplemented member check, or a host error. Those exit-2 cases emit no rows. An ordinary
-// member refusal in a file row is data.
-
 import { readFileSync } from "node:fs";
 import { decodeAssertion, encodeAssertion, type AssertionBody, type Target } from "../src/assertion.ts";
 import { encodeFile, exportClaim, inspectFile, receiveClaim } from "../src/file.ts";
@@ -238,9 +228,6 @@ function targetJson(t: Target): Json {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Shape of an expected body result
-
 function bodyExpected(value: unknown, id: string): Json {
   if (typeof value === "string") {
     if (!BODY_REFUSALS.has(value)) throw new SuiteError(`${id}: unknown result ${JSON.stringify(value)}`);
@@ -376,8 +363,6 @@ function fail(where: string): never {
 function toHex(bytes: Uint8Array): string {
   return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length).toString("hex");
 }
-
-// ---------------------------------------------------------------------------------------------
 
 const CHECK_NAMES: Readonly<Record<Case["operation"], string>> = {
   body: "round trip",

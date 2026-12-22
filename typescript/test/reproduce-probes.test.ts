@@ -1,8 +1,3 @@
-// Slice 4.20 (docs/alg2/4-20-verify-replay.md), evidence 6: one named test per single fault of the
-// brief. Each passes on the witness as written and fails for the intended reason when its fault is
-// applied alone in a disposable copy. Expected decisions, counts and logs come from the cases of the
-// other evidence files, derived there by hand.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/basis.ts";
@@ -99,7 +94,6 @@ describe("probes: the question, binding and coverage", () => {
     const claim = seventeen("z,aa", true, 2, 2);
     const v = run17(claim, "z,aa", true);
     assert.equal(v.r.ok, true);
-    // The decisions of exactly one 4.7 walk: the same as a 4.18 match of the same inputs.
     const seen: unknown[] = [];
     const r = recipient17("z,aa", true);
     const items = itemsOf(claim);

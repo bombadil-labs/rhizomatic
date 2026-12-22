@@ -10,7 +10,6 @@ import { bytesOf } from "./values.ts";
 
 export const ROLES_T: ValueType = T_SET({ kind: "record", fields: [["role", { kind: "text" }]] });
 
-/** A checked Set({role Text}), built on its own meter. */
 export function rolesOf(...roles: string[]): Value {
   const r = makeValue(ROLES_T, roles.map((x): ValueInput => [["role", { kind: "text", value: x }]]), new ValueWork());
   assert.ok(r.ok, "fixture roles");
@@ -24,7 +23,6 @@ export function ok(r: CorrectionResult): Correction {
 }
 export const SEEDS_T: ValueType = T_SET({ kind: "record", fields: [["ref", { kind: "ref" }]] });
 
-/** A checked Set({ref Ref}), built on its own meter. */
 export function dOf(...refs: string[]): Value {
   const r = makeValue(SEEDS_T, refs.map((h): ValueInput => [["ref", { kind: "ref", address: unhex(h) }]]), new ValueWork());
   assert.ok(r.ok, "fixture D");

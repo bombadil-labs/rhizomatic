@@ -1,5 +1,4 @@
-// What a caller supplies to a run, and one bounded snapshot of it: assignments, restrictions,
-// context columns, levels and hooks (spec/alg2/09-programs.md §§3–5).
+// Caller run inputs, assignments, restrictions and hooks: spec/alg2/09-programs.md §§3–5.
 
 import { isUint8Array } from "node:util/types";
 import {
@@ -45,23 +44,13 @@ export type Binding =
     readonly assignments: unknown;
     readonly restrictions: unknown;
     readonly decide: unknown;
-    /** An observed run (docs/alg2/4-1-observed-outputs.md): the candidate designations and the level, unread. */
     readonly observe: { readonly candidates: unknown; readonly level: unknown } | null;
-    /**
-     * An authorized root (docs/alg2/4-7-root.md): bind once and stop before execution. Present only
-     * with observe. Its level may be any of the four requested levels.
-     */
     readonly root?: RootHook;
   };
 
 /** The requested level of an authorized root (13 §1). */
 export type RootLevel = "answer" | "candidates" | "basis" | "replay";
 
-/**
- * The bound question of one successful binding (docs/alg2/4-7-root.md), handed to the root hook
- * from the very snapshot the binding walk checked. Everything is owned and frozen or private to
- * execute and the hook; the hook copies what it emits and retains nothing.
- */
 export interface BoundRoot {
   /** An independent copy of the root pin. */
   readonly pin: Uint8Array;
@@ -76,10 +65,6 @@ export interface BoundRoot {
   readonly columns: readonly { readonly name: string; readonly trust: { readonly authority: Uint8Array; readonly choice: Uint8Array }; readonly prefix: ColumnPrefix }[];
   /** Each root slot's flattened column positions, in declaration order. */
   readonly slots: readonly (readonly number[])[];
-  /**
-   * Each changed binding in lexicographic call path order, proper prefix first, then child slot
-   * order: the call path, the child slot and each retained member [parent, column, narrowed].
-   */
   readonly changed: readonly {
     readonly path: readonly number[];
     readonly slot: number;
@@ -92,18 +77,9 @@ export interface RootHook {
   readonly batch: boolean;
   /** The selected publications in path order: exact bigint ordinals and lowercase hex Refs, deeply frozen. */
   readonly publications: readonly { readonly path: readonly bigint[]; readonly ref: string }[];
-  /** Called once, after the last binding decision, with the snapshot that binding checked. */
   readonly emit: (bound: BoundRoot) => unknown;
 }
 
-/**
- * The recording side of one authorized execution (docs/alg2/4-8-calls.md). enter is called once
- * per demanded call, in execution order, after all its arguments are produced and charged and
- * before the child's first instruction, even for a child with no instructions. It receives the
- * caller's and the child's instance numbers, the call instruction's ordinal in the caller, the
- * child's full call path (frozen, shared) and the actual arguments in child parameter order
- * (borrowed checked Values). It may throw ExecutionLimit; the child then never runs.
- */
 export interface CallHook {
   readonly enter: (caller: number, instruction: number, child: number, path: readonly number[], args: readonly Value[]) => void;
 }
@@ -114,35 +90,15 @@ export type Clock = bigint | null | "missing";
 /** A retained member: [i] keeps immediate parent position i; [i, j] narrows it to table column j. */
 export type Retained = readonly [parent: number] | readonly [parent: number, column: number];
 
-/**
- * One host restriction: a path of call instruction ordinals from the root, a child slot ordinal
- * and its retained list. A fourth item reports an attempted time override (null for history or a
- * bigint effective time). It is refused at the child slot and never applied.
- */
 export type Restriction =
   | readonly [path: readonly number[], slot: number, retained: readonly Retained[]]
   | readonly [path: readonly number[], slot: number, retained: readonly Retained[], override: bigint | null];
 
-/**
- * One decision asked of the trusted caller, deeply frozen. Path is the call path of the current
- * program and ordinal its local declaration ordinal. A slot decision names the effective table
- * columns in slot order and, for a changed slot, the immediate parent position of each; parents
- * is null for a root slot and for an unchanged child slot, where position i derives from i.
- * A key decision names the read's effective local slot and its columns. A correction decision
- * (docs/alg2/3-46-handoff.md) covers the whole recursive key flow, combination and reuse of one
- * correct instruction: S, H and P in that order, each with its local slot and effective columns.
- */
 export type Decision =
   | {
     readonly kind: "execution"; readonly path: readonly number[]; readonly pin: string; readonly selection: readonly string[];
-    /** An observed run only (docs/alg2/4-1-observed-outputs.md): the requested level and the candidate list in caller order. */
     readonly level?: RootLevel; readonly candidates?: readonly string[];
-    /**
-     * An authorized root only (docs/alg2/4-7-root.md): the batch permission and every selected
-     * publication in path order, each import path as bigint ordinals and its Ref as lowercase hex.
-     */
     readonly batch?: boolean; readonly publications?: readonly { readonly path: readonly bigint[]; readonly ref: string }[];
-    /** An authorized execution that records its entered calls only (docs/alg2/4-8-calls.md): always true there. */
     readonly recordCalls?: boolean;
   }
   | {
@@ -151,10 +107,6 @@ export type Decision =
   }
   | { readonly kind: "argument"; readonly path: readonly number[]; readonly ordinal: number }
   | {
-    /**
-     * A strict read ("key") or a probe ("probe", docs/alg2/3-64-ready.md): the same fields in the same
-     * order, its effective local slot and ordered columns.
-     */
     readonly kind: "key" | "probe"; readonly path: readonly number[]; readonly ordinal: number;
     readonly slot: number; readonly columns: readonly number[];
   }
@@ -164,21 +116,11 @@ export type Decision =
     readonly slots: readonly { readonly slot: number; readonly columns: readonly number[] }[];
   }
   | {
-    /**
-     * A discover instruction (docs/alg2/3-62-echoes.md): the whole recursive flow of keys,
-     * combination and reuse of one discovery. Its effective slot S and its ordered columns; the mode
-     * is fixed by the pinned program.
-     */
     readonly kind: "discovery"; readonly path: readonly number[]; readonly ordinal: number;
     readonly slot: number; readonly columns: readonly number[];
   }
   | {
-    /**
-     * A whole-and-parts discover instruction (docs/alg2/3-63-inside.md): the recursive flow of
-     * pointers reads, disclosed positions and incoming keys of one discovery to every component of
-     * its effective slot S. A separate kind, so that a policy granting whole discovery alone does
-     * not grant this flow. Its effective slot S and its ordered columns.
-     */
+    /** Separate from "discovery" so a policy granting whole discovery alone does not grant whole-and-parts disclosure. */
     readonly kind: "parts"; readonly path: readonly number[]; readonly ordinal: number;
     readonly slot: number; readonly columns: readonly number[];
   };
@@ -189,36 +131,22 @@ export function rootLevel(level: unknown): RootLevel {
   throw new TypeError("a level is \"answer\", \"candidates\", \"basis\" or \"replay\"");
 }
 
-/** A Basis production (docs/alg2/4-10-produce-basis.md) accepts only "basis" and "replay"; anything else throws TypeError. */
 export function basisLevel(level: unknown): RootLevel {
   if (level === "basis" || level === "replay") return level;
   throw new TypeError("a Basis is produced for a \"basis\" or \"replay\" request");
 }
 
-/** A retained Replay (docs/alg2/4-17-retain-replay.md) accepts only "replay"; anything else throws TypeError. */
 export function replayLevel(level: unknown): RootLevel {
   if (level === "replay") return level;
   throw new TypeError("a Replay is retained for a \"replay\" request only");
 }
 
-/** One snapshotted root assignment: its name and, unless invalid, its flattened columns. */
 export interface Assigned {
   readonly name: string;
   readonly invalid: boolean;
   readonly columns: readonly number[];
 }
 
-/**
- * Snapshot and shape-check every assignment before any binding fault is decided. Each length
- * and own entry is read once per appearance; a shared subarray is walked again at each appearance.
- * Counts are bounded before entries are read: the assignments, then each array's raw members
- * against the run total, then its depth. A union keeps the first occurrence of each column within
- * its own slot, walking left to right depth first, and still visits every branch. An active cycle
- * (an array on its own path, found at the back edge without descending), an empty array at any
- * depth or a safe integer outside the table marks the assignment invalid. A malformed shape,
- * a hole, an inherited entry or a leaf other than a safe integer throws TypeError. Negative zero
- * is position 0.
- */
 export function snapshotAssignments(assignments: unknown, width: number, meter: ProgramWork, limits: ProgramLimits): Assigned[] {
   if (!Array.isArray(assignments)) throw new TypeError("the assignments must be an array");
   const n = arrayLength(assignments);
@@ -290,7 +218,6 @@ export interface ContextColumn {
   readonly prefix: ColumnPrefix;
 }
 
-/** One snapshotted restriction: its host position, call path, child slot, retained members and any override. */
 export interface Restricted {
   readonly index: number;
   readonly path: readonly number[];
@@ -316,13 +243,6 @@ function ownList(array: readonly unknown[], n: number, what: string): unknown[] 
   return out;
 }
 
-/**
- * Snapshot and shape-check every restriction (docs/alg2/3-43-restrictions.md, "One supplied
- * context"). The entry count is bounded before any entry is read, each path's length against the
- * run's call ordinals before its entries, and each retained list's length against the run's
- * retained members before its entries. Each length and own entry is read once. Malformed shapes,
- * holes, inherited entries and positions other than safe integers throw TypeError.
- */
 export function snapshotRestrictions(input: unknown, meter: ProgramWork, limits: ProgramLimits): Restricted[] {
   if (!Array.isArray(input)) throw new TypeError("the restrictions must be an array");
   const n = arrayLength(input);
@@ -367,13 +287,6 @@ export function snapshotRestrictions(input: unknown, meter: ProgramWork, limits:
 
 const isWellFormed = String.prototype.isWellFormed;
 
-/**
- * Read every column of a context table once, in table order, before binding: the own entry, the
- * name, the generation, the profile, the trust pair (charge and copy each field
- * before reading the next), then the coordinates and cutoffs
- * through the 3.24 prefix check under one prefix budget. The names must be distinct. The kept
- * objects supply the routes after binding; the table is never read again.
- */
 export function snapshotContextColumns(
   columns: readonly unknown[], width: number, clock: bigint | null, meter: ProgramWork, limits: ProgramLimits, requests: RequestWork,
 ): { readonly columns: readonly ContextColumn[]; readonly objects: readonly object[] } {

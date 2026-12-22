@@ -1,12 +1,3 @@
-// Slice 3.53 (docs/alg2/3-53-panel-items.md), evidence 1: Panel of vectors/alg2/replay.md §30.
-// Every pair, panel, grouping key, board row, List position, collected element and local item link
-// below comes from the hand model of ./panel-fixture.ts, written from §30 and §24's table before any
-// witness call (its header records the derivation). The six item digests, the level table, the
-// seven concatenations and the two edits' digests are the published figures. Each run is inspected
-// on execution and again on the calculation of its own Basis after the items travel as bytes, at
-// every root of every instruction in both link directions, and each report verifies offline with no
-// store at all, at its own level and pin only.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { runCalls } from "../src/calls.ts";
@@ -411,7 +402,6 @@ describe("§30: edited reports fail", () => {
   });
 });
 
-// The old 3.52 entry point keeps its refusal of every other kind, on every Panel instruction.
 describe("§30: the 3.52 entry point is unchanged", () => {
   test("inspectItems refuses the join, the where and the values and summarize runs with TypeError", () => {
     const p = panelRun();

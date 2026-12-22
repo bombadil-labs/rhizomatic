@@ -1,18 +1,9 @@
-// Hand fixtures for slice 4.13 (docs/alg2/4-13-incoming.md): the Review program of
-// vectors/alg2/basis.md §21 and its claims, assembled by the hand encoders of ./hand.ts,
-// ./policy-fixture.ts, ./handoff-fixture.ts and ./basis-fixture.ts, and a small hand model of the
-// correction (08 §§3–6) that derives every expected reached set, pair, decision, standing, cycle
-// and table from the text of the cases. Nothing here calls the witness to derive an expectation.
-
 import { ar, bs, INCOMING_T, incomingKey, int, K, POINTER_T, pointer, rec, sha, tg, tx } from "./hand.ts";
 import { pair, type Component4, type Entry } from "./basis-fixture.ts";
 import { item, record } from "./inputs-fixture.ts";
 import { decl, I_, opd, program, X } from "./policy-fixture.ts";
 import { CAUSES_T, correctOp, DECISIONS_T, ROLES_T, RX, ruleOf, SEEDS_T } from "./handoff-fixture.ts";
 import { RT } from "./helpers/standing.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Review (§21) and its §24 variant
 
 export const roleTest = (role: string) => RX.matching(RX.bin("eq", RX.field(RX.field(RX.row, "p"), "role"), RX.text(role)));
 export const REVIEW_RULE = (suppressRole = "s") =>
@@ -36,11 +27,6 @@ export const B = "0b".repeat(32);
 export const C = "0c".repeat(32);
 export const Z: Component4 = ["z", "4d", "01", []];
 export const AA: Component4 = ["aa", "4d", "01", []];
-
-// ---------------------------------------------------------------------------------------------
-// A small typed order for the values used here (01 §1): Text and Ref by octets, Bool false first,
-// Number by value, Option None first, a Set as its ascending sequence (a proper prefix first), a
-// record by its fields in name order.
 
 export type HV =
   | { readonly k: "text"; readonly v: string } | { readonly k: "ref"; readonly v: string } | { readonly k: "bool"; readonly v: boolean }
@@ -83,9 +69,6 @@ export const hText = (v: string): HV => ({ k: "text", v });
 export const hRef = (v: string): HV => ({ k: "ref", v });
 export const hSet = (xs: readonly HV[]): HV => ({ k: "seq", v: xs.slice().sort(cmp) });
 
-// ---------------------------------------------------------------------------------------------
-// The incoming rows supplied for one Pointer, and entries of one component
-
 /** One supplied Pointer: its citing Ref, role, target, position n/d and context (null for None). */
 export interface Ptr {
   readonly source: string;
@@ -117,9 +100,6 @@ export function incomingEntry(name: string, role: string, target: string, pointe
 /** Table order: name, index, then the encoded key pair (lowercase hex orders as unsigned octets, a prefix first). */
 export const tableOrder = (es: readonly Entry[]) => es.slice().sort((x, y) =>
   x.name !== y.name ? (Buffer.compare(Buffer.from(x.name), Buffer.from(y.name))) : x.index !== y.index ? (x.index < y.index ? -1 : 1) : x.key < y.key ? -1 : x.key > y.key ? 1 : 0);
-
-// ---------------------------------------------------------------------------------------------
-// A hand model of correct (08 §§3–6) for a matching-only rule on supplied rows
 
 export type Disposition = "ignore" | "dispute" | "suppress";
 export interface ModelPair {
@@ -216,9 +196,6 @@ export function ports(m: Model): readonly [string, string, string] {
   return [ar(...survivors), ar(...causes), ar(...decisions)];
 }
 
-// ---------------------------------------------------------------------------------------------
-// §§21–23: one Review claim
-
 export interface ReviewCase {
   readonly act: boolean;
   readonly D: readonly string[];
@@ -271,9 +248,6 @@ export function gridPointers(digits: string): Ptr[] {
 }
 export const gridCase = (act: boolean, digits: string): ReviewCase => ({ act, D: [A], roles: ["d", "s"], components: [gridPointers(digits)] });
 export const gridDigits = (): string[] => Array.from({ length: 256 }, (_, x) => x.toString(4).padStart(4, "0"));
-
-// ---------------------------------------------------------------------------------------------
-// Both: reads before and after two corrections on one answer, an idle sibling and a consumer
 
 export const KEYS_T = ar("0d", INCOMING_T.rt);
 export const RULE_B = ruleOf([[roleTest("d"), "suppress"]], "dispute");

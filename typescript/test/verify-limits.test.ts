@@ -1,7 +1,3 @@
-// Slice 4.4 (docs/alg2/4-4-verify-support.md), evidence 4, 5 and 6: the remaining retrieval cases,
-// host inputs, the new limits and result bytes §15. Each lowered limit is fitted and crossed with a
-// small input. Every expected item, digest and count is derived by hand before the witness runs.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/restricted.ts";
@@ -25,9 +21,6 @@ const withLimits = (limits: ReturnType<typeof lowered>, r: SupportReport, b: Int
 const OK_T = ar("0d", rec(["ok", "00"]));
 const WIDE = answerItem(Array.from({ length: 65 }, (_, i) => [`f${String(i).padStart(2, "0")}`, OK_T, "80"] as const));
 const OTHER_PROFILE = ITEM.K.replace(Buffer.from("preview.1").toString("hex"), Buffer.from("preview.2").toString("hex"));
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 4: retrieval
 
 describe("retrieval: unusable matches, absence and the order of uses", () => {
   test("a refusal, another profile or a 65-field item at one digest while the other is absent: unverified, no decode, no ExecutionLimit", () => {
@@ -76,9 +69,6 @@ describe("retrieval: unusable matches, absence and the order of uses", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 5: host inputs
 
 describe("host inputs", () => {
   const exp = () => [expectation(JK), expectation(K)] as const;
@@ -202,15 +192,11 @@ describe("host inputs", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 5: the new limits, fitted and crossed
-
 describe("the new limits", () => {
   // The six Texts of JK and K: v, s, label twice: 1 + 1 + 5, twice.
   test("Texts: 14 octets fit, 13 cross; the UTF-16 length is checked before well-formedness", () => {
     assert.equal(withLimits(lowered({ texts: 14 }), report(REPORT3), JK, K, table([ITEM.JK, ITEM.K]).lookup), "verified");
     assert.throws(() => withLimits(lowered({ texts: 13 }), report(REPORT3), JK, K, table([ITEM.JK, ITEM.K]).lookup), ExecutionLimit);
-    // A lone surrogate longer than the remaining allowance stops on its length; a short one is malformed.
     assert.throws(() => verifySupportWith(report(REPORT3), { ...expectation(JK), unit: "\ud800".repeat(9) }, expectation(K), () => [], new VerifyWork(), lowered({ texts: 8 })), ExecutionLimit);
     assert.throws(() => verifySupportWith(report(REPORT3), { ...expectation(JK), unit: "\ud800" }, expectation(K), () => [], new VerifyWork(), lowered({ texts: 8 })), TypeError);
     // Multibyte: "é" is one UTF-16 unit and two UTF-8 octets.
@@ -275,15 +261,11 @@ describe("the new limits", () => {
     assert.deepEqual([m.checks, m.textOctets, m.copiedOctets, m.sideFields, m.lookups, m.views, m.suppliedOctets, m.hashes, m.hashedOctets, m.decodes, m.recomputations, m.comparedOctets],
       // pins 4 × 32, digests 2 × 32, request copies 2 × 32, snapshots 137 + 131
       [1, 14, 32 * 8 + 268, 12, 2, 2, 268, 2, 268, 2, 1, 305]);
-    // The readers' own work: each item copied and hashed once more; the recomputation hashes its 305 octets.
     const work = (c: unknown) => (c as { work: { copied: number; hashed: number } }).work;
     assert.deepEqual([m.results.decodings, m.results.inputOctets, work(m.results).hashed], [2, 268, 268]);
     assert.deepEqual([m.support.comparisons, m.support.outputOctets, work(m.support).hashed], [1, 305, 305]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 6: result bytes §15
 
 const NUM_T = { v: ar("0d", rec(["question", "01"], ["verdict", "00"])), s: ar("0d", rec(["question", "01"], ["verdict", "00"], ["witness", "02"])) };
 const WIT_T = { v: ar("0d", rec(["question", "02"], ["verdict", "00"])), s: ar("0d", rec(["question", "02"], ["verdict", "00"], ["witness", "01"])) };

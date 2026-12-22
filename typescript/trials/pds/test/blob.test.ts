@@ -1,10 +1,3 @@
-// The control table of docs/alg2/2-6-signed-blob.md, "Transfer limits and controls", through the
-// trial's own client paths (deliverBlob, describeBlob, fetchBlob, readBlobRecord) against the
-// local control server of control.ts. Run on Node 24.14.0 with at most four workers, in a fresh
-// network namespace (test/controls.sh).
-//
-// Every failed read keeps the earlier Proof pending: no body, no signer, author null, no file.
-
 import assert from "node:assert/strict";
 import { gzipSync } from "node:zlib";
 import { describe, test } from "node:test";
@@ -28,9 +21,6 @@ const OCTETS = { "Content-Type": "application/octet-stream" };
 const UPLOAD = "/xrpc/com.atproto.repo.uploadBlob";
 const CREATE = "/xrpc/com.atproto.repo.createRecord";
 const GET_BLOB = `/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(FIRST)}&cid=${LARGE_RAW}`;
-
-// ---------------------------------------------------------------------------------------------
-// Scripted replies
 
 /** The four descriptor fields as raw JSON members, in the order given. */
 const FIELDS = {
@@ -113,8 +103,6 @@ function failedAt(read: Read, stage: string, reason: string): void {
   assert.deepEqual([read.stage, read.reason], [stage, reason]);
   assert.equal("member" in read, false);
 }
-
-// ---------------------------------------------------------------------------------------------
 
 test("failed record writes and reads keep the measured error body length", async () => {
   const body = '{"error":"NotFound"}';

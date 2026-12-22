@@ -1,14 +1,3 @@
-// Slice 4.17 (docs/alg2/4-17-retain-replay.md), evidence 2: vectors/alg2/replay.md §10 over Relay
-// and the four digits of invocations §15, and the revision list's other rules. Every expected
-// root is built by the hand encoder of ./invocation-fixture.ts and checked against the published
-// §14 row before any run; every expected evaluation by the encoder of ./replay-fixture.ts from the
-// column coordinates the test supplies.
-//
-// Why keep C's revision when Relay never calls Filter? C is a bound name: the root's changed list
-// narrows the parent at position 0 or 1 to C whether or not the call runs, so binding gives C a
-// revision and the evaluation commits to it. At 1200 the call is idle; advancing all three
-// revisions to 12 changes the evaluation and leaves both the invocation and the Basis fixed.
-
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
@@ -26,9 +15,6 @@ import { R_ARG, rootHex, type Component, type RootSpec } from "./invocation-fixt
 import { pairValue } from "./root-fixture.ts";
 import { evaluationHex, replayHex, type EvaluationSpec } from "./replay-fixture.ts";
 import { checkRecord, EMPTY_RECORD, retain, valueOf, type RetainInputs } from "./retain-fixture.ts";
-
-// ---------------------------------------------------------------------------------------------
-// By hand: the reviewed context, Relay's root and the §10 rows
 
 /** The single field reviewed of replay §3: type [15,[3,0]], payload (text/plain "verified publication authorship", true). */
 const declaration = (text: string) => Buffer.from(text, "ascii").toString("hex");
@@ -224,9 +210,6 @@ describe("§10: what changes when Relay reads nothing?", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Window: D derived twice, with and without the call
-
 import { Q8, Q10, Q18, Q19 } from "./slots-fixture.ts";
 import { COMPARE, PARENT, QDB, QDN, WINDOW, tableOf as fiveTable, five } from "./restrictions-fixture.ts";
 import { ARGS as WINDOW_ARGS, BIND as WINDOW_BIND, RESTRICT } from "./restrictions-helpers.ts";
@@ -264,9 +247,6 @@ describe("Window: D's two derivations give one name with or without the call", (
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Names: z and aa, the empty name, a proper prefix, U+E000 and U+10000
 
 import { J, K, A as A_BODY } from "./hand.ts";
 import { column, pinOf, store } from "./policy-fixture.ts";

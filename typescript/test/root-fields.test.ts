@@ -1,9 +1,3 @@
-// Slice 4.7 (docs/alg2/4-7-root.md), evidence 4: fields varied one at a time, the exact comparison,
-// inspection copies, caller mutation during decisions, omissions, holes, malformed replies, nested
-// and successive use of one meter, and forged or proxied handles and meters. Every expected root
-// is the hand encoder's item for the stated fields (./invocation-fixture.ts); the compared-octet
-// counts are worked out by hand from the layout of 13 §1.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Decision } from "../src/program.ts";
@@ -88,9 +82,6 @@ describe("fields varied one at a time", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// The comparison
-
 describe("compareRoot: exact bytes, lengths first", () => {
   const e = () => bound(eWith(A_SPEC_COL, B_SPEC_COL, C_SPEC_COL).result);
   test("equal: every octet compared; a last-octet difference: all compared; a first pin octet: 37; different lengths: none", () => {
@@ -138,9 +129,6 @@ describe("compareRoot: exact bytes, lengths first", () => {
     assert.throws(() => compareRoot(b, id, new Proxy(new RootWork(), {})), TypeError);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Inspection, ownership and host misuse
 
 describe("inspection, ownership and host misuse", () => {
   test("inspection returns fresh copies; the selection is the caller's own handle", () => {

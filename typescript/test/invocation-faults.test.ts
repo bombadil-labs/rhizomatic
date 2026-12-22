@@ -1,9 +1,3 @@
-// Slice 4.5 (docs/alg2/4-5-invocation-items.md), evidence 4: malformed items of both domains and
-// the order of the four phases of 13 §4. Each case edits one hand-built item of
-// ./invocation-fixture.ts and states the outcome that 13 §4 gives it, worked out before the
-// witness ran. Hash counts come from the meter: zero through any refusal before the digest
-// phase, exactly one on a digest mismatch.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { decodeInvocation, InvocationWork } from "../src/invocation.ts";

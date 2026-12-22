@@ -1,8 +1,3 @@
-// Slice 4.28 (docs/alg2/4-28-tolerance.md), evidence 4: the local charges of Tolerance on execution and on
-// calculation of its Basis. The six charges per run, their totals and the operand rows are derived in
-// ./tolerance-fixture.ts from the expressions alone. A run stops at the first occurrence past its
-// limit, so a limit at the end of step k leaves step k + 1 with its operands charged and no visit made.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { CalculationWork } from "../src/calculation.ts";
@@ -80,8 +75,6 @@ describe("§56: local costs", () => {
           const full = spend(o, { operandRows: rows, occurrences: total });
           assert.deepEqual([full.ok, full.rows, full.visits], [true, rows, total]);
           if (full.charges !== null) assert.deepEqual(full.charges, charges);
-          // The last visit is the zero literal of ne: every operand is charged and all arithmetic done,
-          // but the last {id, offset} record (three type and three payload nodes) is never built.
           const below = spend(o, { occurrences: total - 1 });
           assert.deepEqual([below.ok, below.rows, below.visits, below.arithmetic, full.constructed - below.constructed], [false, rows, total - 1, full.arithmetic, 6]);
           // Compare two stops within shown, before the project sorts its output.

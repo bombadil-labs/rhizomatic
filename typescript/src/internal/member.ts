@@ -1,25 +1,4 @@
-// One member under spec/alg2/16-files.md §2, for every literal domain of its table, under the
-// local policy of docs/alg2/4-21-file-members.md. ../file.ts and ../at.ts hold the public calls.
-//
-// inspectOwned takes bytes that cannot change during the check and the intake Work. It frames the
-// whole member once (invalid-encoding unless it is one restricted array with a Text first naming a
-// domain of the table), then reads the binding (unsupported unless integer 2 then "preview.1"),
-// then gives the same bytes to the existing standalone reader of that literal domain with no
-// expected type, address, invocation, program table or authority. The reader frames the item a
-// second time and keeps its own refusal order and result shape. Nothing is resolved, verified,
-// signed, executed, admitted or inspected recursively. A program is checked alone even when the
-// programs it imports are present. ExecutionLimit and Unimplemented propagate with no outcome.
-//
-// Work. Every reader charges framing, copies and hashes, and every reduction check, to a Work that
-// is either the intake Work itself or bound to it, so the intake Work shows the whole cumulative
-// cost and holds the single fraction budget of the intake (2.1). The value, request, program,
-// result and comparison readers take a domain meter built on the intake Work. The invocation and
-// call, Basis, evaluation and Replay readers keep their fresh Work per item and fresh per-item
-// allowances, bound to the intake Work by memberWork: a pair must fit both allowances, and its
-// units land on both. Their direct public calls are unchanged. Specialized counts stay on the
-// domain meters that memberMeters gives for one intake Work, with the number of member attempts.
-// Nothing a caller reads or calls changes a check: the meters are private fields reached only
-// through static functions, and the intake Work is checked by its brand before any member.
+// Standalone member inspection across all domains: spec/alg2/16-files.md §2.
 
 import { acceptBody, ASSERTION_DOMAIN, bound, readHead, type AssertionBody } from "../assertion.ts";
 import { proofFields, SIGNATURE_DOMAIN, type ProofShapeOk } from "../proof.ts";
@@ -71,12 +50,6 @@ export type MemberRefused =
   | { readonly kind: "refused"; readonly reason: Exclude<MemberRefusal, "invalid-program"> }
   | { readonly kind: "refused"; readonly reason: "invalid-program"; readonly site: Site };
 
-/**
- * The standalone outcome of one member. A body and a proof keep their earlier shapes; a proof
- * gives its shape and stated Ref only. Each other kind names its literal domain without the
- * `rhizomatic.` prefix and carries the checked handle of its own reader: a root invocation is
- * "invocation", an entered call is "call".
- */
 export type MemberOutcome =
   | { readonly kind: "body"; readonly ref: Uint8Array; readonly body: AssertionBody }
   | { readonly kind: "proof"; readonly ref: Uint8Array; readonly signer: Uint8Array }
@@ -92,17 +65,8 @@ export type MemberOutcome =
   | { readonly kind: "replay"; readonly item: ReplayItem }
   | MemberRefused;
 
-// ---------------------------------------------------------------------------------------------
-// Meters
-
 const sealed = Symbol("member meters");
 
-/**
- * The member attempts and the domain meters of one intake Work, created on first use. Framing,
- * copies, hashes and fraction units of every reader are on the intake Work itself; these meters
- * add each reader's specialized counts across every member, file and delivery inspected with
- * that Work. Bodies decoded and proofs verified stay on the intake Work as before.
- */
 export class MemberMeters {
   readonly #work: Work;
   #attempts = 0;
@@ -118,12 +82,9 @@ export class MemberMeters {
   constructor(token: typeof sealed, work: Work) {
     if (token !== sealed) throw new TypeError("use memberMeters to obtain the meters of a Work");
     this.#work = work;
-    // Dispatch reads the same getters as the caller. Never allow a shadow
-    // getter to run mid-inspection or substitute another domain budget.
     Object.freeze(this);
   }
 
-  /** Members whose inspection began: one per member, after the host inputs passed. */
   get attempts() { return this.#attempts; }
   /** Typed values: their ValueWork. */
   get value() { return (this.#value ??= new ValueWork(this.#work)); }
@@ -132,10 +93,8 @@ export class MemberMeters {
   get result() { return (this.#result ??= new ResultWork(new ValueWork(this.#work))); }
   /** Comparison reports (rhizomatic.support). */
   get support() { return (this.#support ??= new SupportWork(new ValueWork(this.#work))); }
-  /** Root invocations and entered calls together. */
   get invocation() { return this.#invocation; }
   get basis() { return this.#basis; }
-  /** Evaluation and Replay items together. */
   get replay() { return this.#replay; }
 
   static attempt(m: MemberMeters): void { m.#attempts++; }
@@ -145,16 +104,12 @@ Object.freeze(MemberMeters.prototype);
 
 const meters = new WeakMap<Work, MemberMeters>();
 
-/** The meters of one intake Work. A forged Work throws TypeError. */
 export function memberMeters(work: Work): MemberMeters {
   Work.checkIntake(work);
   let m = meters.get(work);
   if (m === undefined) meters.set(work, (m = new MemberMeters(sealed, work)));
   return m;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Dispatch
 
 export interface Inspected {
   readonly outcome: MemberOutcome;
@@ -171,10 +126,6 @@ function narrow<R extends MemberRefusal>(reason: string, allowed: readonly R[]):
   return reason as R;
 }
 
-/**
- * 16 §2 for one member whose bytes cannot change during the check (see the module comment).
- * The caller has bounded the extent and owns or borrows a stable plain view.
- */
 export function inspectOwned(bytes: Uint8Array, work: Work): Inspected {
   const m = memberMeters(work);
   MemberMeters.attempt(m);

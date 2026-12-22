@@ -1,7 +1,4 @@
-// Restricted CBOR byte handling shared by assertions, proofs and files: spec/alg2/02-assertion-bytes.md §1.
-//
-// framed() checks that the whole input is one item in the restricted vocabulary. Reader then
-// reads a framed item by a fixed layout. Neither builds a general value tree.
+// Restricted CBOR framing and layout reading shared by assertions, proofs and files: spec/alg2/02-assertion-bytes.md §1.
 
 import { isUtf8 } from "node:buffer";
 import { isSharedArrayBuffer } from "node:util/types";
@@ -16,10 +13,6 @@ export class ExecutionLimit extends Error {
   override name = "ExecutionLimit";
 }
 
-/**
- * The local fraction budget of one meter: docs/alg2/2-1-fractions.md. A private execution policy
- * of this witness, not a wire limit. Each reduction check of (n, d) costs width(n) × width(d).
- */
 export const FRACTION_BUDGET = 1_048_576;
 
 /** 02 §4: an encoding of at least 2^61 octets lies outside the SHA-256 message domain. */
@@ -101,14 +94,8 @@ export function stableBytes(bytes: Uint8Array): Uint8Array {
 
 const strictUtf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
-/** Internal to standalone readers. One local meter can charge one intake meter. */
 export let memberWork: (outer: Work | null) => Work;
 
-/**
- * One meter per operation unless the caller shares a budget across calls.
- * Use private fields for updates. Reading or writing a caller-defined property
- * here could run code between checking bytes and hashing or retaining them.
- */
 export class Work {
   #fractions = 0;
   #framed = 0;
@@ -121,38 +108,29 @@ export class Work {
   #bodies = 0;
   #verifications = 0;
   #retained = 0;
-  /** A meter that every charge here also reaches, and whose fraction budget also binds. */
   #outer: Work | null = null;
 
   static isWork(value: unknown): value is Work {
     return typeof value === "object" && value !== null && #fractions in value;
   }
 
-  /** Only an unlinked Work can own an intake budget. Readers may use linked meters internally. */
   static checkIntake(value: unknown): asserts value is Work {
     if (!Work.isWork(value) || value.#outer !== null) throw new TypeError("expected an unlinked intake Work");
   }
 
-  /** Units spent before reduction, including pairs that prove unreduced. */
   get fractions() { return this.#fractions; }
-  /** Octets and items examined by framing. */
   get framed() { return this.#framed; }
   get items() { return this.#items; }
   static itemCount(work: Work): number { return work.#items; }
-  /** Member comparisons and octets examined. */
   get comparisons() { return this.#comparisons; }
   get compared() { return this.#compared; }
-  /** Octets copied, hashed with SHA-256 or retained in a result. */
   get copied() { return this.#copied; }
   get hashed() { return this.#hashed; }
-  /** SHA-256 calls, independent of the number of octets hashed. */
   static hashCount(work: Work): number { return work.#hashes; }
   get retained() { return this.#retained; }
-  /** Assertion bodies decoded and proofs given to the Ed25519 predicate. */
   get bodies() { return this.#bodies; }
   get verifications() { return this.#verifications; }
 
-  /** Snapshot the counters for diagnostics without invoking caller-defined getters. */
   toJSON() {
     return {
       framed: this.#framed,
@@ -168,13 +146,6 @@ export class Work {
     };
   }
 
-  /**
-   * A fresh meter bound to `outer` (docs/alg2/4-21-file-members.md, "Work and storage"). It has
-   * its own counters and its own fraction allowance. Every charge also reaches `outer`, and a
-   * fraction check must fit what remains on both. A reader that gives each item a fresh Work uses
-   * this when file intake inspects a member, so one intake Work pays for every reduction check of
-   * every member. An outer meter is never reset. Only this module reads or follows the link.
-   */
   static {
     memberWork = (outer) => {
       if (outer !== null) Work.checkIntake(outer);
@@ -184,11 +155,6 @@ export class Work {
     };
   }
 
-  /**
-   * Each width is positive. Bound both factors before multiplying. The pair is checked against
-   * this meter and every meter it is bound to before any of them is charged: on a crossing,
-   * earlier charges stay, this pair spends nothing anywhere and the check stops at once.
-   */
   static chargeFraction(work: Work, a: number, b: number): void {
     if (!Number.isSafeInteger(a) || a < 1 || !Number.isSafeInteger(b) || b < 1) {
       throw new TypeError("fraction widths must be positive safe integers");
@@ -228,26 +194,12 @@ export class Work {
   static verify(work: Work): void { for (let m: Work | null = work; m !== null; m = m.#outer) m.#verifications++; }
 }
 
-/**
- * 02 §1 framing of the whole input: one item in the restricted vocabulary, nothing after it.
- *
- * One count of outstanding items, starting at one. Each item consumes one. A definite array adds
- * its child count, and a bignum tag adds one for its magnitude. Every outstanding item needs at
- * least one octet, so each count and length is checked against the remaining octets before it is
- * used. The count reaches zero exactly at the end of a well-framed input. Parent boundaries are
- * not needed here: the layout readers check them. Work is linear in the input size, plus the
- * strict UTF-8 check of each text, at any nesting depth.
- */
+/** 02 §1 framing: tracks outstanding items starting at 1; every outstanding item requires >= 1 octet so counts are bounded against remaining bytes. O(n) at any nesting depth. */
 export function framed(bytes: Uint8Array, work: Work = new Work()): boolean {
   return itemEnd(bytes, 0, work) === bytes.length;
 }
 
-/**
- * The same iterative scan from offset start: the offset just after the first complete restricted
- * item there, or null when no such item begins there. Octets after that item are not examined, so
- * one item can be isolated inside a framed sequence (docs/alg2/3-17-evidence.md). Charges the
- * octets and items it examined.
- */
+/** Offset just after the first complete restricted item at start, without scanning trailing octets, or null if invalid. */
 export function itemEnd(bytes: Uint8Array, start: number, work: Work = new Work()): number | null {
   if (!Number.isSafeInteger(start) || start < 0 || start >= bytes.length) return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -311,7 +263,7 @@ export function itemEnd(bytes: Uint8Array, start: number, work: Work = new Work(
   }
 }
 
-/** Unsigned octet order, proper prefix first. Charges the octets examined. */
+/** Unsigned octet order, proper prefix first. */
 export function compareBytes(a: Uint8Array, b: Uint8Array, work: Work = new Work()): number {
   const n = Math.min(a.length, b.length);
   let i = 0;
@@ -321,11 +273,6 @@ export function compareBytes(a: Uint8Array, b: Uint8Array, work: Work = new Work
   return a.length - b.length;
 }
 
-/**
- * Reads a framed item by the fixed layout. Each method consumes one item when it returns a value.
- * A null or undefined result means a layout or value violation; the caller stops at once.
- * Every returned octet sequence is a fresh copy.
- */
 export class Reader {
   private readonly bytes: Uint8Array;
   private at = 0;

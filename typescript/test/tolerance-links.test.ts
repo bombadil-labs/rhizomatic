@@ -1,7 +1,3 @@
-// Slice 4.28 (docs/alg2/4-28-tolerance.md), evidence 3: the links behind each Answer row and each
-// designated difference of vectors/alg2/replay.md §56, on execution and on the calculation of the
-// Basis after its bytes travel, then the Set edit's two producers and the two changed Bases.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationArgument } from "../src/calculation.ts";

@@ -1,15 +1,3 @@
-// The control table of docs/alg2/2-7-server-size.md through the trial's own client paths (recover,
-// writeSelection, deliverBlob, readBlobRecord) against the local control server of control.ts.
-// Run on Node 24.14.0 with at most four workers, in a fresh network namespace (test/controls.sh).
-//
-// 1. Keep the selection intact: four selections. Each keeps the verified K and the true author
-//    flag. Only the repost of A exports, and it exports exactly the 278 octets.
-// 2. One selection writer: [Inline, Maximum, Over] sends nothing; [Inline, Maximum] sends exactly
-//    create, upload, create. Counted at the server.
-// 3. Upload outcomes: only a complete HTTP 413 is a size refusal. A reset, or a 413 cut short, is an
-//    interrupted upload. None allows a create.
-// 4. Maximum downloads: the ceiling is the selected member's exact length, 8,388,608 octets.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { checkIsolation } from "../src/isolation.ts";
@@ -58,9 +46,6 @@ const FLIPPED: Member = {
   json: preparedFlip.json,
 };
 assert.notEqual(FLIPPED.key, fx.P.key);
-
-// ---------------------------------------------------------------------------------------------
-// Scripted replies
 
 const reply = (did: string, m: { key: string; cid: string; json: Uint8Array }): string =>
   `{"uri":"at://${did}/${COLLECTION}/${m.key}","cid":"${m.cid}","value":${text(m.json)}}`;
@@ -129,8 +114,6 @@ const evidence = (r: Recovery) => ({
   exportStatus: r.exportStatus,
   file: r.file === null ? null : r.file.length,
 });
-
-// ---------------------------------------------------------------------------------------------
 
 describe("keep the selection intact", () => {
   test("A, P and P with its last bit flipped: K verified, author true, no signed export", async () => {
@@ -202,8 +185,6 @@ describe("keep the selection intact", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-
 describe("one selection writer", () => {
   test("the transport counts a request as soon as it starts", async () => {
     await withControl(routes({}), async (port) => {
@@ -256,8 +237,6 @@ describe("one selection writer", () => {
     });
   });
 });
-
-// ---------------------------------------------------------------------------------------------
 
 describe("upload outcomes", () => {
   const early: ControlOptions = { early: (_, path) => path === UPLOAD };
@@ -333,8 +312,6 @@ describe("upload outcomes", () => {
     console.log(`# 413 then reset: ${JSON.stringify(tally)}`);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
 
 describe("Maximum downloads", () => {
   const records = recordAt(FIRST, sx.Maximum);

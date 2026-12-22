@@ -1,8 +1,3 @@
-// Slice 4.16 (docs/alg2/4-16-replay-reader.md), evidence 3: vectors/alg2/replay.md §§6–7, the
-// orders, names, keys and proof shapes of an evaluation, and adjacent phases. Every item is built
-// by the hand encoder of ./replay-fixture.ts and every expected outcome, count and concatenation is
-// derived from the text before the witness reads anything.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { decodeReplayItem, evaluationAuthentication, evaluationRequest, ReplayWork } from "../src/replay.ts";

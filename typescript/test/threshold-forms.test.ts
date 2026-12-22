@@ -1,9 +1,3 @@
-// Slice 3.44 (docs/alg2/3-44-threshold.md): expand, join and summarize as program instructions on
-// supplied relations. relations.md §§13 and 16–18 in small programs, the three forms through
-// calls, every static fault, inspection and misuse, and the shared bound on new result nodes.
-// Program bytes are written by a small hand encoder below; every expected value is a published
-// digest or a value built independently with makeValue from the rows the vectors list.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
@@ -22,9 +16,6 @@ import { planOf, ran, refusal } from "./helpers/programs.ts";
 import { mapInput, toolInput } from "./helpers/operations.ts";
 import { B, bool, entity, list, none, num, option, record, ref, set, some, T, target, text, tuple } from "./helpers/types.ts";
 import { enc } from "./helpers/values.ts";
-
-// ---------------------------------------------------------------------------------------------
-// A hand encoder for program syntax (11 §§1–3) and type items (05 §2)
 
 const N = (n: bigint | number, d: bigint | number = 1n): Target => ({ kind: "number", numerator: BigInt(n), denominator: BigInt(d) });
 const Rf = (h: string): Target => ({ kind: "ref", address: unhex(h) });
@@ -72,9 +63,6 @@ const graphOf = (root: string, children: readonly string[], meter?: ProgramWork)
   return r.graph;
 };
 const lowerTo = (o: Partial<Record<keyof typeof PROGRAM_LIMITS, number>>) => lowered({ ...PROGRAM_LIMITS, ...o });
-
-// ---------------------------------------------------------------------------------------------
-// relations.md §16 in a program: what did the reader open?
 
 /** A pointers row {key {ref}, value Pointer} with context None. */
 const POINTER = record(["context", option(text)], ["position", num], ["ref", ref], ["role", text], ["target", target]);
@@ -185,9 +173,6 @@ describe("relations.md §16 in a program: findings by method", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// relations.md §13 in a program: which pairs produced the same answer?
-
 const MAPPING_KEY = record(["context", option(text)], ["filing", text], ["role", text]);
 const TICKET_ROW = record(["result", tuple(text, target)], ["ticket", record(["area", option(text)], ["kind", text])]);
 const MAPPING_ROW = record(["id", text], ["mapping", MAPPING_KEY]);
@@ -252,9 +237,6 @@ describe("relations.md §13 in a program: joined pairs", () => {
     assert.deepEqual(operation(x, 0).operation!.pairSources(1), [1, 1]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// relations.md §18 in a program: did the measurement exceed the budget?
 
 const D = 2n ** 54n;
 const MEASURE = prog({
@@ -355,9 +337,6 @@ describe("relations.md §18 in a program: which acts reach the count?", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// relations.md §17 in a program: what does the count include?
 
 const ITEM_TY = record(["amount", num], ["item", text], ["rank", num], ["tag", text]);
 const itemRow = (item: string, tag: string, rank: number, amount: Target) => [["item", T(item)], ["tag", T(tag)], ["rank", N(rank)], ["amount", amount]];
@@ -474,9 +453,6 @@ describe("relations.md §17 in a program: count the acts in the handoff", () => 
     assert.deepEqual(digest(operation(x, 0).value), [111, "36ed627afec12e2969aaa7e351a0c30ee274b70d255cd2b584b37ef706a9ff48"]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Operands: producers, one operand twice, two ports of one call, a child twice
 
 const K_ROW = record(["k", text]);
 const KS = (...ks: string[]) => make(set(K_ROW), ks.map((k) => [["k", T(k)]]));
@@ -641,9 +617,6 @@ describe("operands in a program: producers, roles and call ports", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Static faults and local stops
-
 const FAULT_PARAMS: Spec["params"] = [
   ["A", "relation", set(L_ROW)], ["K", "relation", set(KEY_TEXT)], ["p", "value", text], ["Kt", "relation", set(tuple(text))],
 ];
@@ -709,9 +682,6 @@ describe("static faults at the declaration, even under an unused label", () => {
     assert.equal(check(withIns(SUM([]), ["o", set(KEY_TEXT), opd("x", "rows")])), "ok");
   });
   test("superseded stops, kept as controls: sum and mean check their operands and names in a program (3.51)", () => {
-    // collect runs in a program from slice 3.47 (docs/alg2/3-47-two-tools.md), list and first from 3.50
-    // (docs/alg2/3-50-ordered-choices.md), sum and mean from 3.51 (docs/alg2/3-51-program-means.md). The
-    // former local stops are now faults at the instruction, in declaration order.
     const ONE = lit(num, "820101");
     for (const tag of ["sum", "mean"]) {
       // A Text term is not a Number.
@@ -726,14 +696,6 @@ describe("static faults at the declaration, even under an unused label", () => {
     }
   });
   test("the earliest fault decides; a Bytes selection in V is checked (3.58); a pending instruction after a fault never stops", () => {
-    // From slice 3.51 a sum runs in a program. Superseded by slice 3.56
-    // (docs/alg2/3-56-reference-prefixes.md, item 4): prefix checks now. Superseded by slice 3.57
-    // (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Texts is a type fault. Superseded by
-    // slice 3.58 (docs/alg2/3-58-bytes.md, item 4): the Bytes selection that kept the stop checks, so
-    // its Text in a sum is the fault wherever it is; a pending union keeps the stop order. Superseded
-    // by slice 3.59 (docs/alg2/3-59-union.md): union checks, so a pending walk kept the stop order;
-    // by slice 3.61 (docs/alg2/3-61-reach.md) walk checks, so a pending probe kept it; by slice 3.64
-    // (docs/alg2/3-64-ready.md) probe checks, so no pending instruction remains.
     const occurred = prog({
       params: FAULT_PARAMS,
       ins: [["y", SUM([["n", ["sum", ["occurrence", field(row, "k"), field(row, "k")]]]])]],
@@ -756,13 +718,11 @@ describe("static faults at the declaration, even under an unused label", () => {
     assert.equal(check(q), AT0, "the sum of the selected Text is the first fault");
     const afterFault = prog({ params: FAULT_PARAMS, ins: [["x", EXPAND(opd("A"), field(row, "k"))], ["u", union]], outs: [["kept", set(L_ROW), opd("A")]] });
     assert.equal(check(afterFault), AT0);
-    // Slice 3.64 (docs/alg2/3-64-ready.md) checks probe: the former pending probe first is a fault at its position.
     const beforeFault = prog({ params: FAULT_PARAMS, ins: [["u", union], ["x", EXPAND(opd("A"), field(row, "k"))]], outs: [["kept", set(L_ROW), opd("A")]] });
     assert.equal(check(beforeFault), AT0);
     // The former union stop checks: the later fault decides after it.
     const unionFirst = prog({ params: FAULT_PARAMS, ins: [["u", ["union", opd("A"), opd("A")]], ["x", EXPAND(opd("A"), field(row, "k"))]], outs: [["kept", set(L_ROW), opd("A")]] });
     assert.equal(check(unionFirst), 'invalid-program [["instructions",1]]');
-    // The superseded stop, kept as a control: the sum of a Text field is now the first fault itself.
     const r = prog({
       params: FAULT_PARAMS,
       ins: [["y", SUM([["n", ["sum", field(row, "k")]]])], ["x", EXPAND(opd("A"), field(row, "k"))]],
@@ -795,9 +755,6 @@ describe("static faults at the declaration, even under an unused label", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Inspection and misuse
 
 const THREE = prog({
   params: [["L", "relation", set(L_ROW)], ["K", "relation", set(KEY_TEXT)], ["q", "relation", I_T]],
@@ -886,9 +843,6 @@ describe("inspection: sealed handles, fresh copies, positions, skipped producers
     assert.deepEqual([meter.resultNodes, meter.expressions.executed], [54, 8]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// The shared bound on new result nodes (docs/alg2/3-44-threshold.md, "Work and storage")
 
 /** join(X, X, true, true) over {a, b}: type Set, record, left {k Text} and right {k Text} = 6 nodes;
  * payload: the Set node and four pairs of 1 + 2 + 2 = 21. In all 27. */
@@ -997,7 +951,6 @@ describe("result nodes of expand, join and summarize: one allowance per run", ()
     assert.ok(unhex(chain(11)).length < 1_024);
     const m = new ProgramWork();
     run(planOf(chain(10)), [["X", one]], ["o"], m);
-    // Join k charges 17 · 2^k type nodes and 17 · 2^k payload nodes: Σ 34 · 2^k for k = 1..10 = 34 · 2,046.
     assert.equal(m.resultNodes, 34 * 2_046);
     // Eleven levels check; one row then needs 2 × 34,816 nodes at the last join, past its own 65,536.
     const eleven = planOf(chain(11));

@@ -1,24 +1,3 @@
-// Slice 3.48 (docs/alg2/3-48-program-grants.md), evidence 4: the four positive private execution
-// controls and the demand cases. Each control is a program by hand on the lab at Withdraw with u
-// bound to (M, A). Its expected groups, hits, decisions and survivors are derived in the comment
-// before each test from handoff §1, §20's grants and chapter 08 §§4–6, never from the witness. The
-// four controls are recorded for shared vectors before the Rust export:
-//
-// 1. An earlier correction port. first suppresses n → b under Permit's test 0 (hits [2,3]); its
-//    decisions hold one row (suppress, true, n, b). second's exists reads first.decisions with
-//    E = F = source and predicate g.effective: group [0], hit [0], so second disputes n → b. n has no
-//    incoming negation, so the dispute is effective; a dispute removes no seed: survivors {b}.
-// 2. Two selected ports of one call. split keeps toA = grants with target a ([n,{K},a]) and toB =
-//    those with target b (rows 0–3 in typed order). With wanted K, test 0 over toB has group [1,2,3]
-//    and hits [2,3] and wins; test 1 over toA has group [0] and hit [0] but loses to test 0.
-// 3. Two calls to one program with different grants. The child judges n → b under Permit's test 0
-//    alone. With all five grants it suppresses: survivors {}. With grants 1 and 4 (§20) the group is
-//    [0,1] with no hit: ignored, survivors {b}.
-// 4. A restricted slot. The table is (A, M) and u = (A, M). The call narrows the child's slot v to
-//    parent position 1, M alone. The child reads body n in v and judges n → b in v: M's one Header
-//    row is the group [0] and hits when its author J is inspect. The hit's read row has one
-//    contributor, demand 0, component 0 of v, which is table column 1: M, not A.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { correctionJudgment } from "../src/correct.ts";
@@ -82,9 +61,6 @@ function offline(root: string, children: string[], args: readonly (readonly [str
   return calculated(claim.basis, graphOf(root, children));
 }
 
-// ---------------------------------------------------------------------------------------------
-// 1. An earlier correction port
-
 const CHAIN = program({
   params: [decl.param("D", "relation", I_T), decl.param("roles", "relation", R_T), decl.param("grants", "relation", G_T), decl.param("wanted", "value", "07")],
   slots: [decl.slot("u")],
@@ -121,9 +97,6 @@ describe("private control 1: an exists operand is an earlier correction's port",
     assert.deepEqual([e.group, e.hits], [[0], [0]]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// 2. Two selected ports of one call
 
 const SPLIT = program({
   params: [decl.param("p", "relation", G_T)],
@@ -174,9 +147,6 @@ describe("private control 2: two selected ports of one call", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// 3. Two calls to one program with different grants
-
 describe("private control 3: two calls to one program with different grants", () => {
   test("each child judges its own grants: suppress with all five, ignore with grants 1 and 4", () => {
     const run = ran(go(graphOf(TWICE, [JUDGE]),
@@ -193,9 +163,6 @@ describe("private control 3: two calls to one program with different grants", ()
     assert.notEqual(enc(e1.rows), enc(e2.rows));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// 4. A restricted slot
 
 const READER = program({
   params: [decl.param("keys", "relation", I_T), decl.param("D", "relation", I_T), decl.param("roles", "relation", R_T), decl.param("inspect", "value", "07")],
@@ -255,9 +222,6 @@ function runInstanceInstructionOf(run: ProgramRun, instance: number, instruction
   return x.read;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Equal siblings: two ports of one call that carry the same Value are still two operands
-
 const ECHO = program({
   params: [decl.param("p", "relation", G_T)],
   outputs: [decl.out("left", G_T, opd("p")), decl.out("right", G_T, opd("p"))],
@@ -284,9 +248,6 @@ describe("equal siblings: a site follows its own producer port, not an equal Val
     assert.deepEqual([judgmentExists(j, 0, 0)!.hits, judgmentExists(j, 1, 0)!.hits], [[2, 3], [2, 3]]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Demand cases (Permit and its variants)
 
 const permitArgs = (o: { D?: string[]; roles?: boolean; grants?: number[] } = {}): [string, string][] => [
   ["D", refsHex(...(o.D ?? [b]))], ["roles", o.roles === false ? ar(R_T, ar()) : ROLES_HEX], ["keys", refsHex(n)], ["grants", grantsHex(o.grants)],

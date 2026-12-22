@@ -1,65 +1,31 @@
-// The local ceilings of one program check, resolution or run: a private execution policy
-// (spec/alg2/09-programs.md §6).
-
-// ---------------------------------------------------------------------------------------------
-// Limits
-
-/** The local ceilings of one check, resolution or run, inclusive. A private execution policy, not a wire rule. */
+// Local limits for program checking, resolution and execution: spec/alg2/09-programs.md §6.
 export interface ProgramLimits {
-  /** Program octets, checked on the real extent before copying. */
   readonly octets: number;
-  /** Framed items of one body, checked before the syntax tree is built. */
   readonly items: number;
-  /** Parameters of a body, and of an expected interface. */
   readonly parameters: number;
   readonly instructions: number;
-  /** Outputs of a body, and ports of an expected interface. */
   readonly outputs: number;
-  /** Read declarations, unused ones included. */
   readonly reads: number;
-  /** Argument entries and selected labels of one run, each. */
   readonly arguments: number;
   readonly selection: number;
-  /** Candidate designation entries of one observed run (docs/alg2/4-1-observed-outputs.md), apart from the selection. */
   readonly candidates: number;
-  /** Import declarations of one body. */
   readonly imports: number;
-  /** Distinct pins looked up by one resolution, the root included. */
   readonly lookups: number;
-  /** Candidate views returned to one resolution, summed over its lookups. */
   readonly views: number;
-  /** Supplied octets copied by one resolution, every candidate copy counted. */
   readonly supplied: number;
-  /** Framed program items summed over the distinct matching bodies of one resolution. */
   readonly framed: number;
-  /** Declared call instances of one run, the root and unused call sites included. */
   readonly instances: number;
-  /** Executed expression occurrences of one run, over every instance, value arguments included. */
   readonly occurrences: number;
-  /** Operand rows of one run: every relation operand position of every marked instruction. */
   readonly operandRows: number;
-  /** Slot declarations of a body, and of an expected interface. */
   readonly slots: number;
-  /** Named root assignments of one run. */
   readonly assignments: number;
-  /** Raw members of every union array of one run, each nested array one member of its parent, counted per appearance. */
   readonly members: number;
-  /** Nesting levels of one union, the root array at level one. */
   readonly depth: number;
-  /** Restriction entries of one context run (docs/alg2/3-43-restrictions.md). */
   readonly restrictions: number;
-  /** Call ordinals summed over the paths of the supplied restrictions. */
   readonly pathOrdinals: number;
-  /** Retained members summed over the supplied restrictions. */
   readonly retained: number;
-  /** Authority and choice octets summed over the table's trust pairs. */
   readonly trustOctets: number;
-  /** Octets charged before checking each narrowing: both full prefixes and all four trust strings, repeats included. */
   readonly comparisonOctets: number;
-  /**
-   * Expanded result nodes of the completed expand, join, attach and summarize instructions of one run, over
-   * every instance, each result's type and Set payload node included (docs/alg2/3-44-threshold.md).
-   */
   readonly resultNodes: number;
 }
 

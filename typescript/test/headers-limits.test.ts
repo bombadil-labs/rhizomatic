@@ -1,21 +1,3 @@
-// Slice 4.14 (docs/alg2/4-14-endpoints.md), "Limits and costs" and evidence 5: each allowance is
-// fitted and crossed by one under a small private lowering, with every figure derived by hand.
-//
-// True 777 of vectors/alg2/basis.md §26 by hand (Check, act true, role s, u = (z), h = (aa, z), p = (z, aa)):
-// - one step; widths S, H, P = 1 + 2 + 2 = 5 slot positions.
-// - uses: A's incoming 1, then B → A's four reads of width 2 (8), B's incoming 1, C → B's two new reads (4),
-//   C's incoming 1: 15. The order of reservations is 1, 8 (two per read), 1, 4, 1.
-// - key octets: {role s, target Ref(t)} is 59 octets, {ref Ref} 45 (1 pair head + 9 type + 35 payload):
-//   3 × 59 + 12 × 45 = 717.
-// - union nodes: a body union of one Header row: Set type 15 (Set, row record, key record 2, Header 11) +
-//   1 + row 11 (record, key 2, Header payload 8) = 27; a proof union of three rows: type 8 + 1 + 3 × 7 = 30.
-// - pair nodes: the type of all four fields 31 (record, source, Option(Header) 12, Set(Key) 2, target,
-//   12, 2) + payload 27 (record, source, Some(Header) 9, {J,K} 3, target, 9, 3) = 58, a shared field
-//   counted at each appearance, so a self-pair is 58 too.
-// - rule steps per pair: test 0 and, param, case, field, row, member, field, local, field, row = 10 (the
-//   None arm's literal never runs); test 1's site predicate case, field, field, row, member, field,
-//   local, field, field, row = 10 on its one member, and the test itself 1: 21. Two pairs: 42.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculateBasis, calculationCorrection, CalculationWork } from "../src/calculation.ts";
@@ -116,7 +98,6 @@ describe("an absent component against later crossings", () => {
     const m = new CalculationWork();
     assert.equal(calculateLowered(without(1), { keyOctets: 104 }, m).ok, false);
     assert.deepEqual([m.misses, m.lookups], [1, 2]);
-    // Entry 7 is z's body at B, component 1 of read 0: its charge crosses before the lookup that would miss.
     const r = new CalculationWork();
     throwsLimit(() => calculateLowered(without(7), { keyOctets: 104 }, r), /104 key octets/);
     assert.deepEqual([r.misses, r.lookups], [0, 2]);
@@ -217,7 +198,6 @@ describe("the meter after a negative and after a stop", () => {
     const pointerRule = checkProgram(ruleOf([[RX.pointer(RX.bool(true)), "dispute"]], "ignore"));
     const w: World = { D: [A], act: true, slots: SLOTS, pointers: { z: [] }, bodies: { aa: [], z: [] }, proofs: { z: {}, aa: {} }, mask: 0,
       decide: () => ({ tests: [false], disposition: "ignore" }) };
-    // Formerly a local stop: the pointer rule now runs, one empty incoming use at A, no pair, no source read.
     assert.equal(calculateBasis(inputsOf(worldClaim(w, pointerRule, { actArg: false }), graphOf(pointerRule, [])), m).ok, true);
     assert.equal(calculateBasis(T777(), m).ok, true);
     // The negative began read 0 before its first lookup missed: 1 + 6 + 6 fresh reads.

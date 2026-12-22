@@ -1,4 +1,4 @@
-// Judges one pair by a bound correction rule: spec/alg2/08-discovery.md §§3–4.
+// Pair judgment under a bound correction rule: spec/alg2/08-discovery.md §§3–4.
 
 import { isUint8Array } from "node:util/types";
 import { ExecutionLimit, Unimplemented } from "../../restricted.ts";
@@ -42,22 +42,12 @@ export interface Judged {
   readonly exists: readonly (ExistsFound | CorrelateFound | null)[];
 }
 
-/**
- * The index of one exists or correlate site in one rule session
- * (docs/alg2/3-37-earlier-rows.md, "Run and explain", items 2 and 3) holds the borrowed rows of its bound relation G in typed order, the key F of
- * each row in the same order, and the stable grouping of 3.6 over those keys. Group i holds the G
- * positions sorted[starts[i]..starts[i + 1]) in ascending order. Built once, on the site's first
- * visit in the session, and shared by every later pair and visit of that session. A standalone
- * judgment and each new correction start a fresh session.
- */
 interface ExistsIndex {
   readonly rows: readonly P[];
   readonly keys: readonly P[];
   readonly groupKeys: readonly P[];
   readonly sorted: readonly number[];
   readonly starts: readonly number[];
-  /** The group of each G position, recorded once while the index is built (docs/alg2/3-55-rule-items.md,
-   * "Work and storage"): a rule inspection decides membership in one read. One integer per row. */
   readonly groupOf: Int32Array;
 }
 
@@ -69,13 +59,6 @@ export interface ExistsFound {
   readonly group: number;
 }
 
-/**
- * What one judgment found at one correlate site (docs/alg2/3-38-correlate.md): the shared index and,
- * for each source row i of the judgment's prepared input in typed order, its typed key E and its
- * equal group, or -1 for a miss. The hits of row i are the G positions
- * positions[starts[i]..starts[i + 1]), ascending. One record per site and judgment, q keys and
- * groups, q + 1 starts and one position per hit: O(q + h) beyond the shared index.
- */
 export interface CorrelateFound {
   readonly index: ExistsIndex;
   readonly keys: readonly P[];
@@ -84,8 +67,6 @@ export interface CorrelateFound {
   readonly positions: Int32Array;
 }
 
-/** One rule session: one slot per site in the plan's flat order for the index of an exists or
- * correlate site. Keyed by session and site alone, never by plan, meter or syntax object. */
 interface RuleSession {
   readonly indexes: (ExistsIndex | undefined)[];
 }
@@ -128,35 +109,11 @@ export interface JudgmentFields {
   readonly entries: number;
 }
 
-/** One site of one test: its Bool and its satisfying indices in input order, group entries for a
- * matching site, typed source rows for a pointer site, zero-based positions in G for an exists site
- * and source rows with a satisfying combination for a correlate site (judgmentSiteKind tells which;
- * judgmentExists and judgmentCorrelate add the keys, complete groups and combinations). */
 export interface SiteFields {
   readonly matched: boolean;
   readonly witnesses: number[];
 }
 
-/**
- * Judges one ordered pair under a bound rule (docs/alg2/3-30-matching.md, items 5 and 6, and
- * docs/alg2/3-32-endpoints.md, "Judge a supplied pair"). The pair must be a checked Value of exactly
- * the rule's resolved pair type, even for fields no test evaluates. Each present header's ref must
- * be its own endpoint; source and target are never compared with each other. None and an empty
- * signer set are ordinary values. The caller supplies complete, verified evidence: no body or
- * proof is checked here. The group is a nonempty array of checked Pointer
- * Values, one per matching authored position across all stores, in strictly increasing position
- * order. Each entry's ref is the source, its target is Ref(target), its role is nonempty, its
- * context is None or nonempty Text, and its position is an integer from 0 to MAX_GROUP_POSITION.
- * More than MAX_GROUP_ENTRIES entries stop before any is read. The whole group is checked before
- * anything runs; a fault throws TypeError. Then for each test in order, each matching predicate
- * runs once on every entry and each exists site runs as existsSite describes, in tree order, then E
- * runs once. Every test runs. The first true test selects its disposition, or the fallback acts.
- * Each call is a fresh rule session: an exists index is built on the site's first visit and kept
- * only by this judgment (docs/alg2/3-37-earlier-rows.md). One fresh allowance per call of steps,
- * comparison components and arithmetic units, shared by every key, sort, lookup, predicate run and
- * every E. A stop throws ExecutionLimit with no judgment. Host errors propagate. A rule with a
- * pointer or correlate form throws Unimplemented right after the handle check: use judgeWithSource.
- */
 export function judgeRule(
   rule: BoundRule,
   pair: Value,
@@ -165,41 +122,18 @@ export function judgeRule(
   limits: RuleLimits = RULE_LIMITS,
 ): RuleJudgment {
   const bound = openBound(rule);
-  // This call has no source input. A rule with a pointer or correlate site stops before the meter, the limits,
-  // the pair or the group is read (docs/alg2/3-35-source-pointers.md).
   refusePointers(bound);
   if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
   return judgeResolved(bound, rule, pair, group, meter, ruleBudget(limits), null, newSession(bound.plan));
 }
 
-/** The older entry points have no source input: a rule needing one stops with Unimplemented. */
+/** Entries without a source input stop with Unimplemented if the rule requires one. */
 export function refusePointers(bound: Bound): void {
   if (bound.plan.pointers) {
     throw new Unimplemented("a rule with a pointer or correlate form needs a prepared source input: use judgeWithSource");
   }
 }
 
-/**
- * Judges one ordered pair as judgeRule does, with a prepared pointers(source) input
- * (docs/alg2/3-35-source-pointers.md, items 4 to 6). Pass the input exactly when the rule has a
- * pointer or correlate site, hidden ones included, and null otherwise: a missing or extra input is
- * TypeError.
- * Checks, in order: the rule handle, the meter, the limits, the input handle, the pair with its
- * headers, the input's Ref against pair.source (even for an empty input), then the whole nonempty
- * incoming group in increasing authored position order, even with no matching site. Nothing runs
- * before every check passes. Neither input is filled from the other or compared with it.
- *
- * Then for each test in order, every site of the four kinds runs in tree order. A matching site runs
- * its predicate on {p, pair} for every group entry, a pointer site for every source row in typed row
- * order, p bound to the row's Pointer. An exists site runs as existsSite describes. A correlate site
- * runs as correlateSite describes: for every source row its key E on {p, pair}, a lookup in the
- * site's index of G, and its predicate on {g, p, pair} for every member of the equal group. Every
- * satisfying index or combination is kept. An empty input or relation gives false and no hits. Then
- * E runs, reading only whether each site has a hit. Every test runs. Each call is a fresh rule
- * session. One fresh allowance per call of steps, comparison components and arithmetic units covers
- * every key, sort, lookup, predicate run of every kind and every E. A stop throws ExecutionLimit with
- * no judgment. Host errors propagate.
- */
 export function judgeWithSource(
   rule: BoundRule,
   pair: Value,
@@ -244,8 +178,6 @@ export function judgeResolved(
   return judgeGroup(bound, rule, pair, group, meter, budget, session, source, s);
 }
 
-// An incoming group determines its own pair. Standalone callers supply a pair to check against.
-// Both paths check every entry before running a test. Validation never spends the expression budget.
 export function judgeGroup(
   bound: Bound, rule: BoundRule, supplied: Value | null, group: unknown, meter: RuleWork, budget: RunBudget,
   session: RuleSession, source: SourcePointers | null = null, s: SourceState | null = null,
@@ -315,11 +247,6 @@ function readGroup(
   return { pair: pair!, values: Object.freeze(values), payloads };
 }
 
-/**
- * The tests of one judgment under the caller's allowances. Each environment borrows the entry's
- * and the pair's checked payloads. Only actual hits are stored. A later instruction can pass its
- * own shared budget here, and its session, whose relation indexes outlive this judgment.
- */
 export function judge(
   plan: RulePlan,
   params: readonly P[],
@@ -335,11 +262,6 @@ export function judge(
   exists: readonly (ExistsFound | CorrelateFound | null)[];
 } {
   const xm = RuleWork.expressionMeter(meter);
-  // One environment per group entry and one per source row, each built once per judgment and
-  // shared by every site of its kind. A pointer site never sees the group, nor a matching site
-  // the source rows. An exists site builds its own environment for each member of its group. A
-  // correlate site evaluates E on the shared source row environments and builds one {g, p, pair}
-  // for each combination it tests.
   const envs: P[] = entries.map((p): P => Object.freeze<P[]>([p, pair]));
   const rows: P[] | null = sources === null ? null : sources.map((p): P => Object.freeze<P[]>([p, pair]));
   const outcomes: boolean[] = [];
@@ -396,14 +318,6 @@ export function judge(
   return { outcomes: Object.freeze(outcomes), winner, hits: Object.freeze(hits), exists: Object.freeze(exists) };
 }
 
-/**
- * One visit of one exists site (docs/alg2/3-37-earlier-rows.md, "Run and explain", items 2 and 3).
- * E runs once on the pair. On the site's first visit in this session F runs once on every row of G
- * in typed order and the rows are grouped by key with the stable merge sort and grouping of 3.6.
- * Then E's key is looked up by binary search under full typed equality. The predicate runs once on
- * every member of the equal group in G order, after a hit too, and on no other row, each on a fresh
- * record {g, pair}. Every expression, sort, grouping and lookup draws on the caller's allowances.
- */
 function existsSite(
   site: Site, k: number, params: readonly P[], pair: P, meter: RuleWork, budget: RunBudget, session: RuleSession,
 ): { hits: readonly number[]; found: ExistsFound } {
@@ -432,11 +346,6 @@ function existsSite(
   return { hits: Object.freeze(hits), found: Object.freeze({ index, key, group }) };
 }
 
-/**
- * The index of one exists or correlate site, built once per session: F runs once on every row of G
- * in typed order, then the stable merge sort and grouping of 3.6 order the keys. Every expression
- * and comparison draws on the caller's allowances. An empty G gives an empty index with no work.
- */
 function buildIndex(site: Site, k: number, params: readonly P[], meter: RuleWork, budget: RunBudget, session: RuleSession): ExistsIndex {
   const xm = RuleWork.expressionMeter(meter);
   const vm = ExpressionWork.valueMeter(xm);
@@ -447,7 +356,6 @@ function buildIndex(site: Site, k: number, params: readonly P[], meter: RuleWork
     keys.push(evaluate({ row: rows[i]!, params, locals: [], xm, budget, arithmetic: budget }, site.right!));
   }
   const groups = groupPositions(vm, site.left!.ty, keys, budget, () => RuleWork.keyComparison(meter));
-  // One write per row, outside the counters: the group number of each G position.
   const groupOf = new Int32Array(rows.length);
   for (let g = 0; g + 1 < groups.starts.length; g += 1) {
     for (let s = groups.starts[g]!; s < groups.starts[g + 1]!; s += 1) groupOf[groups.sorted[s]!] = g;
@@ -458,17 +366,6 @@ function buildIndex(site: Site, k: number, params: readonly P[], meter: RuleWork
   return index;
 }
 
-/**
- * One visit of one correlate site (docs/alg2/3-38-correlate.md, "One decision over all
- * combinations", items 2 and 3). For each source row i in the prepared input's typed order, E runs
- * once on {p, pair}. If the session has no index for this site yet, it is built right after the
- * first E, or after the loop when the input is empty. Then E's key is looked up by binary search
- * under full typed equality, and the predicate runs on {g, p, pair} for every member j of the equal
- * group in G order, after a hit too, and on no other combination. Each three-field environment is
- * built for one test and dropped. Storage grows only with charged work: one key, one group and one
- * start per source row and one position per hit. Every expression, sort, grouping and lookup draws
- * on the caller's allowances.
- */
 function correlateSite(
   site: Site, k: number, params: readonly P[], pair: P, sources: readonly P[], meter: RuleWork, budget: RunBudget,
   session: RuleSession,
@@ -531,12 +428,6 @@ export function judgmentTest(judgment: RuleJudgment, test: number): boolean {
   return at(openJudgment(judgment).outcomes, test);
 }
 
-/**
- * One site's Bool and witnesses, by test and zero-based site of any of the four kinds in tree order:
- * satisfying group entries for a matching site, satisfying source rows for a pointer site, satisfying
- * G positions for an exists site and, for a correlate site, each source row with at least one
- * satisfying combination, once in ascending order (judgmentCorrelate lists every combination).
- */
 export function judgmentSite(judgment: RuleJudgment, test: number, site: number): SiteFields {
   const { hits } = judgedSite(judgment, test, site);
   return { matched: hits.length > 0, witnesses: [...hits] };
@@ -572,12 +463,6 @@ export interface ExistsFields {
   readonly hits: number[];
 }
 
-/**
- * One exists site of a judgment by test and zero-based site of any kind in tree order
- * (docs/alg2/3-37-earlier-rows.md, "Run and explain", item 4), or null for a site of another kind.
- * Reads what the judgment retained by direct index: no rescan, evaluation or callback. Bad positions
- * throw RangeError and a forged judgment TypeError.
- */
 export function judgmentExists(judgment: RuleJudgment, test: number, site: number): ExistsFields | null {
   const { j, plan, x, found, hits } = judgedSite(judgment, test, site);
   if (x.kind !== EXISTS_SITE) return null;
@@ -593,11 +478,6 @@ export function judgmentExists(judgment: RuleJudgment, test: number, site: numbe
   };
 }
 
-/**
- * One row of an exists site's relation by zero-based position in G, hit, miss or never requested:
- * the original row and its typed key F as this judgment's session computed it. A position outside G
- * throws RangeError; a site of another kind TypeError.
- */
 export function judgmentExistsRow(
   judgment: RuleJudgment, test: number, site: number, position: number,
 ): { readonly row: Value; readonly key: Value } {
@@ -633,12 +513,6 @@ export interface CorrelateFields {
   readonly combinations: [number, number][];
 }
 
-/**
- * One correlate site of a judgment by test and zero-based site of any kind in tree order
- * (docs/alg2/3-38-correlate.md, "Evidence a reader can inspect"), or null for a site of another kind.
- * Reads what the judgment retained by direct index: no rescan, evaluation or callback. Bad positions
- * throw RangeError and a forged judgment TypeError.
- */
 export function judgmentCorrelate(judgment: RuleJudgment, test: number, site: number): CorrelateFields | null {
   const { j, plan, x, found: kept, hits } = judgedSite(judgment, test, site);
   if (x.kind !== CORRELATE_SITE) return null;
@@ -670,11 +544,6 @@ export interface CorrelatePointerFields {
   readonly hits: number[];
 }
 
-/**
- * One source row i of one correlate site of a judgment, by zero-based typed row index of the
- * judgment's prepared input, hit or miss. Copies only this row's lists. A row outside the input
- * throws RangeError; a site of another kind TypeError.
- */
 export function judgmentCorrelatePointer(judgment: RuleJudgment, test: number, site: number, index: number): CorrelatePointerFields {
   const { x, found: kept } = judgedSite(judgment, test, site);
   if (x.kind !== CORRELATE_SITE) throw new TypeError("that site is not a correlate site");
@@ -687,11 +556,6 @@ export function judgmentCorrelatePointer(judgment: RuleJudgment, test: number, s
   };
 }
 
-/**
- * One row of a correlate site's relation by zero-based position in G, hit, miss or never requested:
- * the original row and its typed key F as this judgment's session computed it. A position outside G
- * throws RangeError; a site of another kind TypeError.
- */
 export function judgmentCorrelateRow(
   judgment: RuleJudgment, test: number, site: number, position: number,
 ): { readonly row: Value; readonly key: Value } {
@@ -755,8 +619,6 @@ export interface CalculationPair {
 
 /** What a calculation visit asks of its caller while grouping and judging. */
 export interface CalculationVisitHooks {
-  /** Charge grouping as it happens, even when insertion or a later judgment stops; pairNodes sums
-   * the expanded nodes of every assembled pair, a shared field counted at each appearance. */
   readonly counts: {
     members: number; contributors: number; groupComparisons: number; pairNodes: number;
     pointerRuns: number; pointerHits: number;
@@ -767,17 +629,7 @@ export interface CalculationVisitHooks {
   readonly pairNodes: number;
   /** Called before each new pair is inserted, in first source encounter order. */
   pair(): void;
-  /**
-   * Called once per pair in encounter order, before its assembly, only for a rule selecting an
-   * endpoint field (docs/alg2/4-14-endpoints.md): one Value per selected field in field order
-   * (sourceHeader, sourceSigners, targetHeader, targetSigners), null for an unselected one.
-   */
   fields(index: number, source: Uint8Array): readonly (Value | null)[];
-  /**
-   * Called once per pair in encounter order, after its assembly and size check and before its
-   * judgment, for a rule with a pointer or correlate site. Returns the rows of the caller's
-   * one pointers(source) read, from projectCalculationSource.
-   */
   source(index: number, source: Uint8Array): CalculationSource;
   /** Called after each judgment, in encounter order, before the next pair is judged. */
   decided(pair: CalculationPair, index: number): void;

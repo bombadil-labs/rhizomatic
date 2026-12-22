@@ -1,9 +1,3 @@
-// Helpers for slice 4.18 (docs/alg2/4-18-replay-question.md): decode the four claimed items with
-// their own readers, run the check on the recipient's own inputs with every route closed, and
-// compare a match with an expectation derived by hand. The expected roots, evaluations, Replay items
-// and every q come from the hand encoders of ./invocation-fixture.ts, ./replay-fixture.ts and
-// ./hand.ts (qHex), from the coordinates each test supplies, never from the witness.
-
 import assert from "node:assert/strict";
 import { decodeBasis, type BasisItem } from "../src/basis.ts";
 import { decodeInvocation, type InvocationIdentity } from "../src/invocation.ts";
@@ -30,9 +24,6 @@ import { rootHex, R_ARG, type Component, type RootSpec } from "./invocation-fixt
 import { choiceOf, col, FILTER, FILTER_PIN, K_FILTER, K_FILTER_REF, pairValue, RELAY, RELAY_LABELS, RELAY_PIN, selectionOf } from "./root-fixture.ts";
 
 export { valueOf };
-
-// ---------------------------------------------------------------------------------------------
-// The claimed items
 
 export interface Items {
   readonly expected: Uint8Array;
@@ -72,9 +63,6 @@ export function itemsOf(c: Claim): Items {
     basis: basisItem(c.basis), invocation: rootItem(c.invocation),
   };
 }
-
-// ---------------------------------------------------------------------------------------------
-// The recipient's inputs and one check
 
 export interface Recipient extends Omit<RetainInputs, "level"> {
   readonly level?: "answer" | "candidates" | "basis" | "replay";
@@ -148,9 +136,6 @@ export function checkMatch(a: Asked, items: Items, claim: Claim, x: Expectation)
 /** The q hex of every request of a match, in wire order. */
 export const questionsOf = (d: ReplayQuestion) => Array.from({ length: questionRequests(d) }, (_, p) => hex(encodeRequest(questionRequest(d, p).question)));
 
-// ---------------------------------------------------------------------------------------------
-// Relay (invocations §§14–15, replay §§10 and 12–13) by hand
-
 /** The reviewed field of replay §3: type [15,[3,0]], payload (text/plain declaration, true). */
 export const reviewed = (text = "verified publication authorship") =>
   ar(ar("0e", ar(ar(tx("reviewed"), ar("0f", ar("03", "00"))))), ar(ar(ar(tx("text/plain"), bs(Buffer.from(text, "ascii").toString("hex"))), "f5")));
@@ -210,10 +195,6 @@ export function relayRecipient(c: RelayChoice & {
 }
 export { EMPTY_RECORD as EMPTY };
 
-/**
- * The 194-octet Relay Basis of Basis §9 (the call idle), from the 4.17 producer, accepted only at its
- * published length and digest. It serves every Relay claim: the check never inspects it beyond its identity.
- */
 export const relayBasis = (): string => once("relayBasis", () => {
   const never = () => {
     throw new Error("Relay makes no request");

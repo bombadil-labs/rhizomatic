@@ -1,11 +1,3 @@
-// Slice 3.64 (docs/alg2/3-64-ready.md), evidence 2: Split of vectors/alg2/replay.md §53, rebuilt byte for
-// byte with both call items; from local's finding and wide's exclusion through every hop of §53 on
-// execution and on a calculation of the transported Basis; the first strict delivery order 0,2,1;
-// both edits of the full Basis and Evaluation; the smaller selection; the withheld delivery at f;
-// and the two strict-flag flips of Ready's claim. Every expected figure comes from the hand model of
-// ./ready-fixture.ts and §53's published digests before the witness runs; every edited claim gets
-// fresh addresses.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest } from "../src/basis.ts";
@@ -73,7 +65,6 @@ describe("§53: Split, its items and both calls", () => {
     assert.deepEqual(m.left.found.map((f) => [f.hit.ref, f.hit.role, f.hit.position, f.copies]),
       [["a", "inference", 1, [[0, 0]]], ["a", "uses", 0, [[0, 1]]], ["f", "finding", 0, [[1, 0]]]]);
     assert.deepEqual(m.left.ok, ["a", "f"], "no unavailable report excludes f in left");
-    // §53's work: ten uses, 930 q octets and 450 key octets.
     assert.equal(m.uses.length * unhex(qPtr(holdAt("04").L, "a")).length, 930);
   });
 

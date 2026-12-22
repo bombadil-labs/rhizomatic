@@ -1,21 +1,3 @@
-// Slice 4.16 (docs/alg2/4-16-replay-reader.md), evidence 1: vectors/alg2/replay.md §§1–4 and
-// files §2. Every expected item is assembled by the hand encoder of ./replay-fixture.ts from the
-// text's fields and compared with the published hex, lengths and digests before the witness reads
-// it. Each accepted item is rebuilt from the witness's inspection by the same hand encoder.
-//
-// The opening questions of the brief, answered from the text and the committed fixtures:
-// - Which of 42 proofs names the archive observation at n? Request 4 of the withdrawal evaluation
-//   asks A's incoming negates at n. Its sole authority pins J's observation af3f05…; the proof whose
-//   signer is J and whose Ref is that pin is authentication 14 (./replay-handoff.test.ts). Request
-//   12 asks M the same key; its pin is matched at 13. The matches come in the opposite order.
-// - Can two proofs that share their first 166 octets both travel? Yes. Y and Y8 differ only in
-//   the last signature octet. [Y, Y8, X] decodes: the last octet decides their order and neither is
-//   merged with the other. Whether either signature holds is not decided here (./replay-orders.test.ts).
-// - If the reported Basis changes but both results and the evaluation stay fixed, which bytes tell
-//   the recipient? Only the Replay item's last field, the Basis digest at offsets 66–97. The two
-//   Replay items first differ at offset 66; the evaluation is the same item and both Basis items
-//   project to the same Candidates and Answer (./replay-handoff.test.ts).
-
 import assert from "node:assert/strict";
 import { createPublicKey, verify } from "node:crypto";
 import { describe, test } from "node:test";

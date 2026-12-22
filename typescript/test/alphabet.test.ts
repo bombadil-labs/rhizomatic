@@ -1,17 +1,3 @@
-// Slice 3.58 (docs/alg2/3-58-bytes.md), evidence 1: Alphabet of vectors/alg2/replay.md §40, rebuilt
-// byte for byte, its 32 reports and seven concatenations, the example and level table, offline
-// verification at each level, actual Answer and Candidates runs, the substituted Basis, both edits
-// of sites, the omitted argument and the bad designation, and the positions recovered twice from
-// the real links, on execution and after transport. Every expected figure is derived before the
-// witness runs: the program by the hand encoder of ./alphabet-fixture.ts, every row, contributor and
-// position by its hand model (which reproduces §40's published position digest on its own), the
-// invocation, evaluation and Replay by hand, and the remaining items from §40's published digests.
-//
-// Which positions supplied the same octet? Each alphabet row is followed to its opened rows, each to
-// its clip and local List position, and that octet is compared with the clip's actual contents.
-// What distinguishes an empty clip from a missing one? e opens to an empty range at its own clips
-// position; at mask 30 e is absent and every later position moves.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationInstruction, type BasisCalculation } from "../src/calculation.ts";
@@ -96,9 +82,6 @@ function opAt(run: ProgramRun, k: number): OperationRun {
   return x.operation;
 }
 
-// ---------------------------------------------------------------------------------------------
-// The selected List of one actual input row, by a separate standalone selection
-
 const SELECT = (() => {
   const r = checkExpression(["field", ["field", ["row"], "data"], "octets"], { kind: "record", fields: [["data", { kind: "bytes" }], ["id", { kind: "text" }]] }, []);
   assert.ok(r.ok);
@@ -109,9 +92,6 @@ function selectedOf(row: Value): string {
   assert.ok(r.ok);
   return pairHex(r.value);
 }
-
-// ---------------------------------------------------------------------------------------------
-// Links on one path
 
 interface Path { readonly name: string; readonly opened: OperationRun; readonly used: OperationRun }
 function runPath(run: ProgramRun): Path {
@@ -190,8 +170,6 @@ function positionsOf(p: Path, m: AlphabetModel): number[] {
   }
   return out;
 }
-
-// ---------------------------------------------------------------------------------------------
 
 describe("§40: Alphabet by hand", () => {
   test("341 octets at the published pin; byte for byte the vector file", () => {

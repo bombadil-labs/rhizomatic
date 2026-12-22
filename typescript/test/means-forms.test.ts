@@ -1,24 +1,3 @@
-// Slice 3.51 (docs/alg2/3-51-program-means.md), evidence 4: §26's edits and controls standalone and in
-// a resolved graph, the plan of a numeric summary (spans, tags, directions, parameters), binder scope,
-// misuse of inspection, meter reuse, fresh process loads and the two #362 controls.
-//
-// Spans (hand). byMapping's item is ["summarize", K, A, E, [[total, [sum, V]], [n, [count]], [avg,
-// [mean, V]]]]: E at [3], total's V at [4, 0, 1, 1] and avg's V at [4, 2, 1, 1]. V is spelled out
-// twice, so the two spans hold equal octets at different offsets; count has no span. Every direction is
-// null. credit is read only inside V's then-arm, so the plan's parameters are [2] for both summaries
-// and [] for distinct.
-//
-// The valid variant (hand). avg = mean(sub(0, V)) negates each term: at t, mask 7, credit 1 mappings has
-// terms 1, −1, 1, total Some(1) and avg Some(−(1 − 1 + 1)/3) = Some(−1/3); sources has terms 1, −1,
-// total Some(0) and avg Some(0).
-//
-// #362, the sparse walk (hand). Prefer with spare (Key) appended and winner's order replaced by the
-// preferred-writer test alone, once or twice, at mask 0 and {t}: spare is never read, so the Basis omits
-// it and the calculation binds the root sparsely. The summary's reads are E (field, row: 2), winner's
-// order terms (eq, field, row, param: 4 each), verdicts' V (field, row: 2) and O (6 + 2 = 8), mappings'
-// V (2) and values' V (2). The second copy adds exactly 4 lookups. No offer exists, so no term runs:
-// the executed occurrences are equal.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
@@ -99,14 +78,6 @@ describe("§26: which expressions are valid?", () => {
   });
 
   test("order of checks: tag and arity before V; declaration order across reducers; a Bytes selection inside V is checked (3.58)", () => {
-    // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Numbers
-    // is a type fault now. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): so is
-    // occurrence of two Numbers. Superseded by slice 3.58 (docs/alg2/3-58-bytes.md, item 4): the
-    // Bytes selection that kept these stops checks, so a sum of its Text is an ordinary type fault
-    // and the order controls compare faults with a pending instruction, which still stops. Superseded
-    // by slice 3.59 (docs/alg2/3-59-union.md): union checks now, so the pending walk stopped instead;
-    // by slice 3.61 (docs/alg2/3-61-reach.md) walk checks too, so the pending probe stopped; by slice
-    // 3.64 (docs/alg2/3-64-ready.md) probe checks, so no instruction form stops.
     assert.equal(check(tally({ byMapping: BY_MAPPING(REDUCERS3(SUM(ar(tx("prefix"), fld("value"), fld("value"))))) })), AT(1));
     assert.equal(check(tally({ byMapping: BY_MAPPING(REDUCERS3(SUM(ar(tx("occurrence"), fld("value"), fld("value"))))) })), AT(1));
     const media = ar(tx("field"), ar(tx("literal"), ar("03", ar(tx("text/plain"), bs("")))), tx("media"));
@@ -119,9 +90,7 @@ describe("§26: which expressions are valid?", () => {
     // Declaration order across instructions: an earlier fault before a later pending instruction, and
     // an earlier pending instruction before a later fault.
     assert.equal(check(tally({ byMapping: BY_MAPPING(REDUCERS3(SUM(media))), after: [pending] })), AT(1));
-    // Slice 3.64 (docs/alg2/3-64-ready.md) checks probe: the former pending probe is a fault at its own position.
     assert.equal(check(tally({ before: [pending], byMapping: BY_MAPPING(REDUCERS3(SUM(media))) })), AT(0));
-    // The former stop checks: an earlier union no longer hides the later fault.
     assert.equal(check(tally({ before: [unioned], byMapping: BY_MAPPING(REDUCERS3(SUM(media))) })), AT(2));
     assert.equal(check(tally({ bySource: BY_SOURCE(REDUCERS3(SUM(media))) })), AT(2));
   });
@@ -179,9 +148,6 @@ describe("§26: which expressions are valid?", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// The plan
 
 describe("the plan of a numeric summary", () => {
   const SPAN = (h: string, path: readonly number[], at: string) => {
@@ -265,7 +231,6 @@ describe("the plan of a numeric summary", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
 test("sparse calculation checks both numeric terms in each summary when spare is absent", () => {
   const credit = X.param("credit");
   const lookups = (total: string, avg: string) => {
@@ -289,8 +254,6 @@ test("sparse calculation checks both numeric terms in each summary when spare is
   assert.equal(lookups(credit, V) - base, 12);
   assert.equal(lookups(V, V) - base, 24);
 });
-
-// #362: the sparse walk over order terms
 
 describe("#362: a Basis that omits an undemanded root value parameter", () => {
   const SPARE_PARAMS = [...PREFER_PARAMS, decl.param("spare", "value", "07")];
@@ -316,9 +279,6 @@ describe("#362: a Basis that omits an undemanded root value parameter", () => {
     assert.equal(meters[1]!.expression.executed, meters[0]!.expression.executed);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Inspection and misuse
 
 describe("inspecting a numeric summary", () => {
   test("forged handles and wrong tags throw; inspection arrays are fresh; old runs keep their figures after a rerun on one meter", () => {
@@ -346,7 +306,6 @@ describe("inspecting a numeric summary", () => {
     (ins.expressions as unknown as unknown[]).length = 0;
     (ins.reducerTags as string[])[0] = "first";
     assert.deepEqual([programInstruction(plan.plan, 1).expressions.length, programInstruction(plan.plan, 1).reducerTags], [3, ["sum", "count", "mean"]]);
-    // Two runs on one meter: the meter accumulates 91 occurrences and 84 units each; each run keeps its own figures.
     const meter = new ProgramWork();
     const runs = CREDITS.slice(0, 2).map((credit) => {
       const r = runContextWith(graphOf(TALLY, []), argsOf({ credit }), ["mappings", "sources"], null, [], [], [], () => true, meter, lowered(PROGRAM_LIMITS));

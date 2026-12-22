@@ -1,8 +1,3 @@
-// Slice 4.11 (docs/alg2/4-11-basis-inputs.md), evidence 5: the instance bound on a shared graph,
-// fitted and crossed, alone and against earlier faults; repeated meters; long names and an
-// inherited long source; many equal Headers; a wide Number; handles, positions, copies and direct
-// imports; and the 4.10 regression tests. Every bound and count is worked out beside its test.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { decodeBasis } from "../src/basis.ts";
@@ -31,9 +26,6 @@ import { selectionOf } from "./root-fixture.ts";
 import { refusalItem } from "./result-fixture.ts";
 import { CASE, bindOf as connectBind, keyOfUse, at as askAt, I as incomingOf } from "./connect-fixture.ts";
 import { argsOf as looseArgs, labFor, LOOSE, looseUses, tableOf as looseTable } from "./loose-fixture.ts";
-
-// ---------------------------------------------------------------------------------------------
-// A shared graph: Root calls Mid at 15 sites, Mid calls Leaf at 16. 1 + 15 + 15 × 16 = 256.
 
 const R_PARAM = decl.param("r", "relation", OK_T);
 const LEAF = clean(program({ params: [R_PARAM], outputs: [decl.out("o", OK_T, opd("r"))] }));
@@ -99,9 +91,6 @@ describe("the bound on declared instances", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Names, sources and Headers: linear work
-
 describe("work grows with the supplied data", () => {
   test("count copied commitments on hits, misses and stops", () => {
     for (const [spec, outcome, copies] of [
@@ -166,7 +155,6 @@ describe("work grows with the supplied data", () => {
     const i = described(claim, graphOf(TWO, [CHILD]), m);
     assert.equal(inputsMember(i, 1, 0, 0).component, inputsMember(i, 2, 0, 0).component);
     assert.equal(inputsComponent(i, 1).source.length, 65_536);
-    // Indexed once: 65,536 octets of branch and edge work at most; the narrowings compare names and boundaries only.
     assert.ok(m.sourceBranches + m.sourceComparedOctets <= 65_536);
     assert.ok(m.comparedOctets <= 16, `${m.comparedOctets}`);
     assert.deepEqual([m.narrowings, m.componentComparisons], [2, 3]);
@@ -187,7 +175,6 @@ describe("work grows with the supplied data", () => {
     const H = pair(responseT(REF_KEY_T, HEADER_T), ar(ar(refKey(A_REF), header(A_REF, BODY_A, { generation: wide }))));
     const m = new InputsWork();
     assert.equal(verdict(item({ ...S_SPEC, slots: [[L, ["M", "53", "50", []]]], requests: [entry({ response: H }), entry({ name: "M", response: H })] }), R_GRAPH(), m), "pass");
-    // A cross product would charge 512 × 1,024 width units; equality charges the two widths once.
     assert.ok(m.value.widths <= 2 * (512 + 1024), `${m.value.widths}`);
     assert.equal(m.value.work.fractions, 0);
   });
@@ -204,9 +191,6 @@ describe("work grows with the supplied data", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Handles, positions, copies and direct imports
-
 describe("host boundaries", () => {
   test("misuse throws TypeError first: a forged or proxied meter, item or graph, the arguments reversed", () => {
     const s = fresh(item(S_SPEC));
@@ -219,7 +203,6 @@ describe("host boundaries", () => {
     }
     // Misuse is decided before any count.
     assert.deepEqual([m.checks, m.pinOctets], [0, 0]);
-    // The handles still work afterwards.
     assert.ok(checkBasisInputs(s, g, m).ok);
   });
   test("forged descriptions, bad positions and wrong records; inspection copies", () => {
@@ -289,9 +272,6 @@ describe("host boundaries", () => {
     assert.deepEqual(pin(m5), [32, 0, 1, 1, 1, 1, 1]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// 4.10 regression tests
 
 describe("4.10 regressions", () => {
   for (const tool of ["E", "S"] as const) test(`Loose withholding I(b) in ${tool}: the exact refusal bytes, no Basis`, () => {

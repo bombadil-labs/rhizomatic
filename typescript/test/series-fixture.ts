@@ -1,33 +1,3 @@
-// Hand fixtures for slice 3.56 (docs/alg2/3-56-reference-prefixes.md): Series of vectors/alg2/replay.md
-// §36, its static edits and valid controls, the 40 runs over masks 0–3 and ten stems, and an
-// independent hand model of every row, position and decision. Every program item is assembled here by
-// the hand encoders of ./hand.ts and ./policy-fixture.ts from the notation that §36 prints. The model
-// orders Text by its own UTF-8 octets (Buffer.compare), tests prefixes on scalar arrays
-// (Array.from), and never calls witness code.
-//
-// Derivations recorded for the Rust export (private controls of this slice):
-//
-// - refs is Set({asset External}) and External orders by scheme, locator, then version (01 §1). The
-//   eight inputs of the §36 table are already in that order: "" < "lab" < "other", and under lab the
-//   locators "" < "é/A" (65 cc 81) < "é/A" (c3 a9) < "é/🧪" (c3 a9 2f f0) < "🧪/A" (f0 9f).
-// - parts projects to {locator, scheme, version}, ordered by locator first. At mask 3 the eight rows
-//   are distinct and come from refs positions 0,1,2,3,4,7,5,6 ("é/A" under other sorts after the two
-//   lab rows of é/A and before "é/🧪").
-// - kept keeps a row iff scheme = "lab" and prefix(locator, stem). names projects to {locator}, so
-//   equal locators coalesce: with stem "é/A" at mask 3 the kept rows are parts 3 (v1) and 4 (v2), one
-//   locator with two contributors, positions 01 02 00 03 03 01 04 04.
-// - Stems "e" and "é" select only the decomposed spelling (its first scalar is U+0065); "é" and
-//   "é/" select the three é/… rows; "É", "🧫" and "é/AB" none; "🧪" the one 🧪/A row; "" every lab
-//   row, the empty locator included.
-// - Work (evidence 4). parts runs record + 3 × (field, field, row) = 10 occurrences per row; kept 9
-//   per lab row (if, eq, field, row, literal, prefix, field, row, param) and 6 per other row (if, the
-//   four of eq, literal); names 3 per kept row. Mask 3, stem "é/A": 8 × 10 + 6 × 9 + 2 × 6 + 2 × 3 =
-//   152. Operand rows 8 + 8 + 2 = 18. Result nodes: Set(Record{3 Text}) has 5 type nodes, each row 4
-//   payload nodes and the Set one more: parts 5 + 1 + 32 = 38, kept 5 + 1 + 8 = 14, names 3 + 1 + 2 =
-//   6 (one coalesced row). Octets of the eight predicates: scheme "" 0, "lab" 6 × 6, "other" vs "lab"
-//   o/l 1 + 1 = 38; locator against "é/A": "" 0, "é/A" e/é 1 + 2 = 3, "é/A" 2 × 4 twice, "é/🧪"
-//   2 × 3 + 4 + 1 = 11, "🧪/A" 4 + 2 = 6: 36. 74 in all, 14 comparisons (8 eq, 6 prefix).
-
 import assert from "node:assert/strict";
 import { ar, bs, clean, hex, sha, tx, unhex } from "./hand.ts";
 import { decl, opd, program, X, I_ } from "./policy-fixture.ts";
@@ -43,9 +13,6 @@ export { claimOfItems, handReplay, itemsOf, type Items6 } from "./helpers/claims
 export { sized } from "./helpers/cbor.ts";
 
 export { ar, bs, clean, hex, sha, tx, unhex, valueOf, emptyContext };
-
-// ---------------------------------------------------------------------------------------------
-// Series (§36)
 
 export const EXT_T = "08";
 export const REFS_T = ar("0d", ar("0e", ar(ar(tx("asset"), EXT_T))));
@@ -88,9 +55,6 @@ export function series(o: SeriesOptions = {}): string {
 }
 export const SERIES = series();
 export const SERIES_PIN = [508, "5b95fa3a085a36fd50536e98d81fa33c693f5978e5726422a753f5e6a108b2a3"] as const;
-
-// ---------------------------------------------------------------------------------------------
-// Inputs, masks and stems
 
 export const E_ACUTE = "é";
 export const DECOMPOSED = "é";
@@ -138,9 +102,6 @@ export const refsHex = (rows: readonly Asset[]) => {
 };
 export const stemHex = (stem: string) => ar(TEXT_T, tx(stem));
 
-// ---------------------------------------------------------------------------------------------
-// The hand model of one run
-
 export interface PartsRow { readonly locator: string; readonly scheme: string; readonly version: string; readonly refs: number }
 export interface SeriesModel {
   readonly refs: Asset[];
@@ -181,9 +142,6 @@ export function seriesModel(mask: number, stem: string, o: { reversed?: boolean 
 
 /** The 40 runs: masks 0–3 outermost, stems in order. */
 export const RUNS: readonly (readonly [number, string])[] = [0, 1, 2, 3].flatMap((mask) => STEMS.map((stem) => [mask, stem] as const));
-
-// ---------------------------------------------------------------------------------------------
-// Running, retaining and verifying
 
 export interface SeriesRun {
   readonly mask?: number;

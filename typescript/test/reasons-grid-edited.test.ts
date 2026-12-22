@@ -1,7 +1,3 @@
-// Slice 3.55 (docs/alg2/3-55-rule-items.md), evidence 1: §35's 64 runs of the edited program
-// (vectors/alg2/replay.md §§34–35). See ./reasons-grid.ts; the expected figures come from the
-// hand model of ./reasons-fixture.ts and §§23 and 35's published tables.
-
 import { describe, test } from "node:test";
 import { checkGrid } from "./reasons-grid.ts";
 

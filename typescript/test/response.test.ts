@@ -1,13 +1,3 @@
-// Slice 3.19 (docs/alg2/3-19-response.md): the individual check of one supplied strict response
-// (spec/alg2/04-coverage.md §§1–4, 01 §§1–4, 02, 03 §§3–4, 05, 06 §§1, 3–4).
-//
-// Every body, request, typed response, receipt and observation below is assembled by a hand
-// encoder written from 02 §1, 05 §§1–3 and 06 §§1–2, and every proof by a hand signer written
-// from 02 §3 and 03 §§1–2 over node:crypto. Neither shares code with the witness. Each published
-// length, Ref and digest is checked against the hand bytes before the witness sees them. Coverage
-// comes from the landed 3.18 decision over real signed evidence. Each expected decision was
-// derived by hand from 04 §§2–4 before running the witness; the reasoning is beside each case.
-
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
@@ -74,9 +64,6 @@ function passed(q: string, cov: Coverage, resp: string, candidates: (Uint8Array 
 const fresh = (q: string, resp: string, candidates: (Uint8Array | string)[], meter?: ResponseWork) =>
   outcome(q, covering(q, resp), resp, candidates, meter);
 
-/** The test seam for symbolic collisions (docs/alg2/3-19-response.md, evidence 4), as in 3.18. Each
- * accepted candidate and each pinned coverage body is compared at label(its Ref). Support is still
- * filed at the real recomputed Ref. It returns only the name of the outcome, never a result. */
 function symbolic(q: string, cov: Coverage, resp: string | null, candidates: Uint8Array[], label: (ref: string) => string): Outcome {
   const out = check(request(q), cov, resp === null ? null : unhex(resp), candidates, new ResponseWork(), (ref) => unhex(label(hex(ref))));
   return out.kind === "checked" ? "ok" : out.kind;
@@ -113,12 +100,8 @@ describe("hand bytes agree with the published fixtures", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 1: coverage §6, the 21 responses at Withdraw
-
 describe("coverage §6: what backs each response at Withdraw", () => {
   const withdrawal = readFileSync(new URL("handoff/withdrawal.cbor", VECTORS));
-  // Transcription by hand, as in 3.18: split the file (16 §1) and recognize each body by prefix.
   const prefix = (who: string, role: string) =>
     clean(ar(tx("rhizomatic.assertion"), "02", tx("preview.1"), bs(who), NULL, NULL, NULL, "81") + "83" + tx(role) + "83" + "03" + tx(CBOR));
   const all = members(withdrawal);
@@ -352,9 +335,6 @@ describe("coverage §6: what backs each response at Withdraw", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 2: the digest can agree with a bad row
-
 const PTR_B0 = row(refKey(b), pointer(null, 0, b, "x", tg.num(-3, 5)));
 const PTR_B1 = row(refKey(b), pointer("c", 1, b, "to", tg.entity("41")));
 const Q_PTR_B = lab("pointers", REF_KEY_T, refKey(b));
@@ -479,9 +459,6 @@ describe("coverage §6: the digest can agree with a bad row", () => {
     assert.equal(hex(rowEvidence(r, 0).body), hex(S7));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 2: every field, position, variant, key shape and proof
 
 describe("each Header field, each position and each Target variant", () => {
   test("wrong authored, lower and upper (absent, present or changed), generation, profile and author", () => {
@@ -636,9 +613,6 @@ describe("each Header field, each position and each Target variant", () => {
     assert.deepEqual(inspectResponse(r).bodies.map((x) => hex(x.bytes)), [hex(A)]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 3: coverage §§1, 3 and 5, cutoffs, order and ownership
 
 describe("coverage §1: the strict-read column for one request", () => {
   const H = response(REF_KEY_T, HEADER_T, [row(refKey(a), header(a, A_SPEC))]);
@@ -812,7 +786,6 @@ describe("order, repetition, ownership and handles", () => {
     });
     Object.defineProperty(cands, "length", { value: 2 });
     assert.ok(checkResponse(request(Q_AUTHOR_K), covering(Q_AUTHOR_K, AUTH), resp, cands, meter).ok);
-    // The Number in B and the two Header generations all charge the original meter.
     assert.equal(work.fractions, 3);
   });
 
@@ -881,9 +854,6 @@ describe("order, repetition, ownership and handles", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 4: symbolic collisions through the real comparison
-
 describe("symbolic collisions", () => {
   // X is an unrelated accepted body. The label files it at another body's address.
   const X = unhex(bodyHex({ pointers: [["y", tg.bool(false), null]] }));
@@ -921,9 +891,6 @@ describe("symbolic collisions", () => {
     assert.equal(symbolic(Q_BODY_A, cov, H, [X, X], at(sha(X), a)), "incomplete");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 5: local ceilings, exactly and one over
 
 describe("local ceilings", () => {
   const H = response(REF_KEY_T, HEADER_T, [row(refKey(a), header(a, A_SPEC))]);
@@ -972,7 +939,6 @@ describe("local ceilings", () => {
     const meter = new ResponseWork();
     passed(q, covering(q, resp), resp, [fits.body], meter);
     assert.equal(meter.work.fractions, FRACTION_BUDGET);
-    // A caller reusing the meter keeps its charges: the same body now stops.
     assert.throws(() => checkResponse(request(q), covering(q, resp), unhex(resp), [fits.body], meter), ExecutionLimit);
 
     const stops = wide(1_024, 1_024);
@@ -1006,9 +972,6 @@ describe("local ceilings", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 6: counted work
-
 describe("work", () => {
   test("4,096 copies of A's pointer: one decode, one retained body and 4,096 direct position checks", () => {
     const spec: BodySpec = { pointers: Array.from({ length: 4_096 }, () => ["x", tg.bool(true), null] as const) };
@@ -1039,8 +1002,6 @@ describe("work", () => {
   });
 
   test("on paper: the node limit bounds Proof verifications per response at 9,361", () => {
-    // A Proof response decodes under one 65,536-node allowance for its type and payload together.
-    // Measure the nodes of 0, 1 and 2 rows: the type and Set cost a fixed amount, each row a fixed step.
     const nodes = (rows: string[]) => {
       const vw = new ValueWork();
       const resp = response(REF_KEY_T, PROOF_T, rows);
@@ -1054,7 +1015,6 @@ describe("work", () => {
     const n2 = nodes([row(refKey(a), proofRow(P, a, K)), row(refKey(a), proofRow(P2, a, K))]);
     const step = n2 - n1;
     assert.equal(n1 - n0, step);
-    // The expected type is also built once from q (8 type nodes), outside the decode allowance.
     const typeNodes = 8;
     const fixedInDecode = n0 - typeNodes;
     assert.deepEqual([step, fixedInDecode], [7, 9]);
@@ -1065,9 +1025,6 @@ describe("work", () => {
     assert.equal(unhex(row(refKey(a), proofRow(P, a, K))).length, 292);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 7: named faults. Each test catches one named mutant and passes alone on the original.
 
 describe("named faults", () => {
   const H = response(REF_KEY_T, HEADER_T, [row(refKey(a), header(a, A_SPEC))]);

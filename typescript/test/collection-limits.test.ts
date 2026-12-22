@@ -1,30 +1,3 @@
-// Slice 3.52 (docs/alg2/3-52-collection-items.md), evidence 5: work and stops for the List and Set
-// constructors on the run path and on the calculation of a Basis, with private lowerings; crossings
-// by one; a later call crossing; a comparison crossing inside a Set; an arithmetic crossing on a
-// repeated item; a List size stop before a later expensive item; the exact List and Set size fits;
-// the Set allowance where no other comparison allowance exists; a wide shared payload; modest growth.
-//
-// Hand figures for Compare variant 0 at mask 7.
-//   Operand rows: the join reads offers in both roles (3 + 3), the where reads cross (9), each
-//   projection reads pairs (3): 6 + 9 + 3 + 3 = 21.
-//   Shared result nodes, the join only: its type is Set, {left, right} and two offer rows of eight
-//   (record, key record, two Entities, mapping, source, value, writer): 18; the Set's payload node 1;
-//   nine pairs of 1 + 2 × 8 = 17: 172.
-//   Executed occurrences: join keys field(row, key) on three left and three right rows: 12; the where's
-//   lt over two field(field(row)) on nine rows: 7 × 9 = 63; each projection's record, key (3), the
-//   constructor and L and R (3 each), 11 per pair: 33 each. 141 in all. Variant 3 adds a third item
-//   (3) on three pairs: 9.
-//   Combined nodes of the two projections' results (not shared): ordered's type 7 (Set, record, key
-//   record, two Entities, List, Text) and payload 1 + 3 × 7 = 22: 29. distinct's type 7 and payload
-//   1 + 7 + 6 = 14: 21.
-//
-// The comparison crossing (brief, evidence 5). One values row, one field: if(C, Set(Bool, [true,
-// false]), Set(Bool, [])). C conjoins 1,024 equalities in a balanced tree. Each of the first 1,023
-// compares two equal List(Bool) of 1,023: one List component and 1,023 Bools, 1,024 components. The
-// last compares two equal Lists of 1,022: 1,023. C spends 1,023 × 1,024 + 1,023 = 1,048,575; the Set's
-// one Bool comparison takes the last component. With the last Lists one longer C spends 1,048,576
-// and the Set stops before its first component.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/restricted.ts";
@@ -79,7 +52,6 @@ describe("Compare at mask 7: exact fits and one below on both paths", () => {
       return x.operation.resultNodes;
     });
     assert.deepEqual(nodes, [29, 21]);
-    // The projections' own sizes do not draw on the shared result allowance: 172 is the join alone.
   });
   test("calculation: the same figures from the Basis alone, constructor work included", () => {
     const inputs = inputsFor(COMPARE);
@@ -100,9 +72,6 @@ describe("Compare at mask 7: exact fits and one below on both paths", () => {
     stops(() => calculateLowered(inputsFor(v3), { ...BASE, occurrences: 149 }));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// A later call crossing
 
 const P = [decl.param("offers", "relation", OFFERS_T)];
 const COMPARE_IFACE = iface(P, [], [port("ordered", ORDERED_T), port("distinct", DISTINCT_T), port("eligible", OFFERS_T)]);
@@ -132,9 +101,6 @@ describe("a later call crossing", () => {
     assert.equal(c2.expression.executed, 281);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Standalone figures
 
 const bools = (n: number, v = true) => make(list(bool), Array.from({ length: n }, () => B(v)));
 const TRUE = ["literal", make(bool, B(true))];
@@ -209,7 +175,6 @@ describe("arithmetic and comparison crossings", () => {
       assert.ok(c.ok);
       stops(() => runExpression(c.expression, undefined, binding, m));
       assert.equal(m.arithmeticUnits, charge(724), tag);
-      // Items run left to right: x first keeps x's charge, y first keeps y's.
       for (const [items, kept] of [[[xx, yy], charge(724)], [[yy, xx], charge(800)]] as const) {
         const k = new ExpressionWork();
         const d = checkExpression([tag, num, items], undefined, params);
@@ -259,14 +224,11 @@ describe("arithmetic and comparison crossings", () => {
     const k = new ExpressionWork();
     stops(() => runExpression(c.expression, undefined, binding, k), /Set construction exceeds 1048576/);
     assert.equal(k.values.components, MAX_SET_COMPONENTS);
-    // Two Sets in one evaluation share the allowance: 16 + 16 merges fit; 16 + 17 do not. The equality
-    // between them is not Set construction and has no allowance here.
     const pair = (a: number, b: number) => ["eq", copies(a), copies(b)];
     runOf(pair(17, 17), params, binding);
     const d = checkExpression(pair(17, 18), undefined, params);
     assert.ok(d.ok);
     stops(() => runExpression(d.expression, undefined, binding), /Set construction exceeds/);
-    // Each runExpression call starts afresh on the same meter.
     const same = new ExpressionWork();
     runOf(copies(33), params, binding, same);
     runOf(copies(33), params, binding, same);
@@ -290,11 +252,9 @@ describe("arithmetic and comparison crossings", () => {
     const args = (): [string, Value][] => [["l", value(standalone(LB, ar(...Array.from({ length: 32_767 }, () => "f5"))))], ["one", value(standalone(ONE_T, ar(ar())))]];
     const go = (h: string, m = new ProgramWork()) =>
       runContextWith(graphOf(h, [CHILD]), args(), ["rows"], null, [], [], [], () => true, m, lowered(PROGRAM_LIMITS));
-    // 33 copies in each of the two arguments: each fits on its own allowance.
     const m = new ProgramWork();
     fits(go(parent(33, 33), m));
     assert.equal(m.expressions.values.components, 2 * MAX_SET_COMPONENTS);
-    // 34 copies in the second argument cross after the first has spent its whole allowance.
     const k = new ProgramWork();
     stops(() => go(parent(33, 34), k), /Set construction exceeds/);
     assert.equal(k.expressions.values.components, 2 * MAX_SET_COMPONENTS);
@@ -302,7 +262,6 @@ describe("arithmetic and comparison crossings", () => {
 });
 
 describe("modest growth", () => {
-  // The brief's merge (hand): split ⌊n/2⌋ and ⌈n/2⌉, merge with equal heads combined, counting comparisons.
   function comparisons(xs: readonly number[]): number {
     let count = 0;
     const merge = (lo: number, hi: number): number[] => {

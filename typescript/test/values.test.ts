@@ -1,16 +1,3 @@
-// Slice 3.9 (docs/alg2/3-9-values.md): build a relation from row expressions with no current row.
-// The caller declares the row type R, even for zero expressions. Each expression is checked once
-// with type R exactly, runs once in sequence order, and every result row keeps the zero-based
-// expression positions that produced it.
-//
-// Expected rows, groups, sizes and digests come from vectors/alg2/relations.md §§2 and 15,
-// vectors/alg2/typed-bytes.md §2, vectors/alg2/program-bytes.md §4, vectors/alg2/handoff.md,
-// vectors/alg2/at-references.md §1, vectors/alg2/lab-authority.md §1 and spec/alg2/21 §3. Row
-// orders follow the value order of spec/alg2/01-values.md §1 and are derived by hand next to each
-// assertion. Octet counts are rederived from the encoding rules of spec/alg2/05 beside each digest.
-// Every node count is derived from the counting rules of docs/alg2/3-1-typed-keys.md and the brief,
-// not read back from the witness.
-
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test, type TestContext } from "node:test";
@@ -38,9 +25,6 @@ import {
   tuple, type Ty,
 } from "./helpers/types.ts";
 import { expectDigest, json, make, same, TRUE } from "./helpers/values.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Helpers
 
 const bools = (n: number): Ty => tuple(...Array.from({ length: n }, () => bool));
 
@@ -83,13 +67,10 @@ function report(t: TestContext, name: string, m: ExpressionWork, r?: ValuesRun) 
   t.diagnostic(`${name}:${sizes} ${json(m.toJSON())}`);
 }
 
-// ---------------------------------------------------------------------------------------------
-// The handoff arguments: report, budget and g
-
 const K_HEX = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
 const ROSTER_01 = "63b230fe3afca759d655f9119245e0001ced22a1a809be9317b02b24bdb9269a";
 
-// spec/alg2/21 §3, fields in the stated order, which is name order.
+// spec/alg2/21-lab-authority.md §3: fields in name order.
 const U_TY = record(["account", text], ["lab", entity], ["purpose", text], ["scope", entity]);
 const R_TY = record(["edition", entity], ["members", set(key)], ["use", U_TY]);
 const G_TY = record(["revision", ref], ["roster", R_TY]);
@@ -145,9 +126,6 @@ describe("the handoff arguments are the published ones", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// relations.md §15
-
 describe("relations.md §15: build the handoff rows", () => {
   // Standalone octets: the 29-octet prefix, the type and the payload. A Ref payload is 58 20 and
   // 32 octets, a Target 82 06 and that Ref, None 80 and a short Text one head octet.
@@ -162,9 +140,6 @@ describe("relations.md §15: build the handoff rows", () => {
     // Type 73 with U at 37. Payload 81 81 83, two Refs and U at 36: 107. 29 + 73 + 107 = 209.
     ["domain", DOMAIN, DOMAIN_TY, 7, 209, DIGEST.domain, [[0]]],
   ];
-  // keys, in full: type 82 0d | 82 0e 83 | 82 67 "context" 82 0b 02 (12) | 82 64 "role" 02 (7) |
-  // 82 66 "target" 0a (9) = 2 + 3 + 28 = 33. Payload 82 | 83 80 66 "budget" 82 06 58 20 … (1 + 1 + 7
-  // + 36 = 45) | 83 80 6b "measurement" 82 06 58 20 … (1 + 1 + 12 + 36 = 50) = 96. 29 + 33 + 96 = 158.
 
   for (const [name, item, rowTy, occurrences, octets, digest, expected] of cases) {
     test(`${name}: ${occurrences} occurrences checked and executed, ${octets} octets, contributors ${json(expected)}`, (t) => {
@@ -189,7 +164,6 @@ describe("relations.md §15: build the handoff rows", () => {
     const obs = ran(checked(OBS, HANDOFF_DECLS), HANDOFF_ARGS);
     same(obs.result, make(set(OBS_TY), [[["ref", refT(O_HEX)]]]));
     const keys = ran(checked(KEYS, HANDOFF_DECLS), HANDOFF_ARGS);
-    // Both contexts are None. "budget" precedes "measurement", so expression 1 leads.
     const keyRow = (role: string, h: string) => [["context", none], ["role", T(role)], ["target", refT(h)]];
     same(keys.resultRow(0), make(KEYS_TY, keyRow("budget", B_HEX)));
     same(keys.resultRow(1), make(KEYS_TY, keyRow("measurement", O_HEX)));
@@ -328,9 +302,6 @@ describe("relations.md §15: empty and repeated rows", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// program-bytes.md §4 and static refusals
-
 describe("program-bytes.md §4 fragments and static refusals", () => {
   test("the three values fragments and the empty tuple", () => {
     const empty = ran(checked(values(record(), [])));
@@ -375,12 +346,7 @@ describe("program-bytes.md §4 fragments and static refusals", () => {
     assert.throws(() => checkValues(["union", ["A"], ["A"]], []), Unimplemented);
     assert.throws(() => checkOperation(values(record(), []), []), Unimplemented, "checkOperation directs values to checkValues");
     invalidProgram(["value", record(), []], [], "an unknown tag");
-    // Superseded deferral (docs/alg2/3-52-collection-items.md): a typed empty List row checks now.
     assert.ok(checkValues(values(record(["l", list(num)]), [rec(["l", ["list", num, []]])]), []).ok);
-    // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of Bools is a type
-    // fault now. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): so is occurrence of Bools.
-    // Superseded by slice 3.58 (docs/alg2/3-58-bytes.md, item 4): the Bytes selection checks; its
-    // Text is a type fault in a Bool field and fits Text and List(Number) fields.
     invalidProgram(values(record(["l", bool]), [rec(["l", ["prefix", lit(TRUE), lit(TRUE)]])]), [], "prefix of Bools");
     invalidProgram(values(record(["l", bool]), [rec(["l", ["occurrence", lit(TRUE), lit(TRUE)]])]), [], "occurrence of Bools");
     const MEDIA = ["field", ["literal", make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })], "media"];
@@ -502,9 +468,6 @@ describe("program-bytes.md §4 fragments and static refusals", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Bounds at check time
-
 describe("check-time allowances shared across row expressions", () => {
   test("with zero expressions a row of depth 127 fits and 128 stops", () => {
     const fits = checked(values(nested(127), []));
@@ -602,9 +565,6 @@ describe("check-time allowances shared across row expressions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Bounds at run time
-
 describe("run-time allowances: sizes and comparisons across expressions and ordering", () => {
   const fTy = record(["flags", list(bool)]);
   const flags = (n: number) => make(fTy, [["flags", new Array(n).fill(B(true))]]);
@@ -618,7 +578,6 @@ describe("run-time allowances: sizes and comparisons across expressions and orde
     assert.equal(r.resultNodes, 4 + 1 + 2 + 65_529);
     assert.equal(r.resultNodes, 65_536);
     same(r.resultRow(0), flags(65_529));
-    // The Set already fills the allowance. An outer record adds a type and a payload node.
     const fSet = set(fTy);
     const wrap = checked(values(record(["inner", fSet]), [rec(["inner", param("s")])]), [["s", "value", fSet]]);
     const stopped = new ExpressionWork();
@@ -665,7 +624,6 @@ describe("run-time allowances: sizes and comparisons across expressions and orde
     });
     assert.deepEqual(groups(r), expected);
     for (let value = 0; value < 64; value += 1) same(r.resultRow(value), make(tTy, [["t", Tm(value)]]));
-    // Binding work is the same for one expression as for 4,096: nothing repeats per position.
     const small = new ExpressionWork();
     ran(checked(values(tTy, rows.slice(0, 1)), decls), [["unused", TRUE]], small);
     assert.equal(m.lookups, small.lookups);

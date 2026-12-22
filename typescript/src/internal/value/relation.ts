@@ -1,4 +1,4 @@
-// Checks and runs values items: spec/alg2/07-relations.md §§1–2 and 6.
+// Values item checking and execution: spec/alg2/07-relations.md §§1–2 and 6.
 
 import { Unimplemented } from "../../restricted.ts";
 import { MAX_NODES } from "../limits.ts";
@@ -26,20 +26,6 @@ export function valuesParameters(values: CheckedValues, meter: ExpressionWork): 
   return parametersRead(vals.decls, vals.roots, meter);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Construct a relation from row expressions: spec/alg2/07-relations.md §§1–2 and 6, 01 §1, 09
-// §§1–2 and 4 and 11 §§1–3 under docs/alg2/3-9-values.md.
-//
-// checkValues checks one `["values", R, rows]` item against parameter declarations, before any
-// argument exists. R is a named record or tuple type, the empty record included. Each row
-// expression is checked with no current row and must have type R exactly. runValues binds every
-// parameter once, evaluates each expression once in sequence order, orders the results by the
-// whole row and coalesces equal rows. The run keeps the checked item, the bound arguments, the
-// result, the expression count and, for each result row, every contributing zero-based position
-// in the expression sequence. A position names an expression of this item. There is no input
-// relation, operand or input row, so the handle and the run are separate from CheckedOperation
-// and OperationRun.
-
 export type CheckValuesResult =
   | { readonly ok: true; readonly values: CheckedValues }
   | { readonly ok: false; readonly reason: "invalid-program" };
@@ -47,11 +33,6 @@ export type RunValuesResult =
   | { readonly ok: true; readonly run: ValuesRun }
   | { readonly ok: false; readonly reason: "invalid-binding" };
 
-/**
- * The links of one values run, fresh on every call. `contributors[j]` lists, in ascending order,
- * the zero-based expression positions whose results equal result row j. Every position from 0 to
- * `expressions − 1` appears in exactly one group.
- */
 export interface ValuesLinks {
   readonly kind: "values";
   readonly expressions: number;
@@ -63,20 +44,6 @@ export function valuesType(values: CheckedValues): ValueType {
   return showType(openValues(values).result);
 }
 
-/**
- * Checks `["values", R, rows]` (docs/alg2/3-9-values.md, "Check, bind and run"). Every
- * declaration is checked first, then the tag and exact arity, then R, all under one shared
- * allowance of MAX_DECLARATION_NODES expanded type nodes that each type supplied to `none` in any
- * row also draws on. R counts once. R must be a named record or a tuple, the empty record
- * included. Set(R) is checked against MAX_TYPE_LEVELS and MAX_NODES before any row expression is
- * read. Then the row count is checked against the occurrences left, before any entry is read,
- * and each expression in sequence order with no current row: occurrences and structural type
- * visits are shared across all expressions, and each comparison of an expression type with R
- * draws on the same visits. A binder ends with its own Some arm, so no binder reaches another
- * expression. A fault gives invalid-program with no plan. Another instruction tag throws
- * Unimplemented. No expression form is deferred (docs/alg2/3-58-bytes.md). Local limits throw
- * ExecutionLimit. Host errors propagate.
- */
 export function checkValues(
   item: unknown,
   parameters: readonly ParameterDeclaration[],
@@ -86,12 +53,6 @@ export function checkValues(
   return checkValuesIn(item, parameters, meter, undefined);
 }
 
-/**
- * checkValues for one values instruction of a program (docs/alg2/3-40-computed-reads.md). Only
- * value parameters are declared: no relation operand supplies a row. The row type R and every
- * embedded literal and type item stay in the decoded tree until the checker reaches them, and
- * a binder must also avoid the whole local namespace, as for checkProgramOperation.
- */
 export function checkProgramValues(
   item: unknown,
   parameters: readonly ProgramDeclaration[],
@@ -125,7 +86,6 @@ function checkValuesIn(
       if (rowInput === null) throw new Invalid();
     }
     const row = checkType(b, rowInput, 1);
-    // R joins the declarations in one charge, so a refusal of R leaves all of them uncharged.
     ExpressionWork.declarationNodes(meter, MAX_NODES - b.remaining);
     if (!isRowType(row)) throw new Invalid();
     const result: Ty = Object.freeze({ k: SET, of: row });
@@ -167,7 +127,6 @@ export class ValuesRun {
   }
   static {
     makeValuesRun = (ran) => new ValuesRun(valuesRun, ran);
-    // A brand check reads no caller-defined property, and a Proxy never carries the brand.
     openValuesRun = (value) => {
       if (typeof value !== "object" || value === null || !(#ran in value)) {
         throw new TypeError("expected a ValuesRun from runValues");
@@ -204,18 +163,6 @@ export class ValuesRun {
   }
 }
 
-/**
- * Runs a checked values item (docs/alg2/3-9-values.md, "Check, bind and run"). Every binding is
- * read once and checked against its whole declared type, unused relations included, before any
- * expression runs: a fault gives invalid-binding. Then room for the result type and the Set
- * payload node is checked. Each expression runs once, in sequence order, with no current row,
- * under three fresh run allowances shared by every expression and by ordering and coalescing:
- * MAX_OPERATION_STEPS executed occurrences, MAX_OPERATION_COMPONENTS comparison components and
- * MAX_ARITHMETIC_UNITS arithmetic units.
- * Each constructed value keeps the combined MAX_NODES limit, and so does the Set of distinct
- * results, which counts each distinct row once. A stop throws ExecutionLimit with no partial
- * answer or links. Host errors propagate.
- */
 export function runValues(
   values: CheckedValues,
   bindings: readonly Binding[],

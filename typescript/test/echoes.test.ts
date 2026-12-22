@@ -1,16 +1,3 @@
-// Slice 3.62 (docs/alg2/3-62-echoes.md), evidence 1: Echoes of vectors/alg2/replay.md §48 on the two
-// stores of §22 (discovery §8, "Two roles and two paths"), rebuilt byte for byte; the four levels, the
-// example and all seven columns over the 60 runs; the Positions of every run from the hand model, from
-// execution and from the transported Basis; at c both paths back to f and at a every position, both
-// store copies and their exact body positions, each entry followed to its observation, receipt and
-// author proofs; the four completed misses at d; the reversed binding; and every callback against
-// discovery §8's schedule. Every expected figure is derived before the witness runs: the program by
-// the hand encoders of ./echoes-fixture.ts, every visit, demand, row, citation, copy and table position
-// by its hand model, the six items by hand, and the columns from §48's published digests.
-//
-// Who cited this finding, and where did the search end? The search reached d and asked there: four
-// completed misses, each a signed empty answer, are the evidence that it ended.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest } from "../src/basis.ts";

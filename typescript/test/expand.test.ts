@@ -1,15 +1,3 @@
-// Slice 3.10 (docs/alg2/3-10-expand.md): expand one Option, Set or List per input row. Each output
-// row keeps the whole input row in left, a List adds its local zero-based position, and the run
-// keeps what the expression returned for every input row, None and empty collections included.
-//
-// Expected rows, selections, ranges, links, schemas, octet counts and digests come from
-// vectors/alg2/relations.md §§1, 2, 8 and 16, spec/alg2/07-relations.md §§2 and 6,
-// spec/alg2/04-coverage.md §2 and spec/alg2/05-typed-bytes.md. Row orders follow the value order
-// of spec/alg2/01-values.md §1 and are derived by hand next to each assertion. Octet counts are
-// rederived from the encoding rules of chapter 05 beside each digest. Every node count is derived
-// from the counting rules of docs/alg2/3-1-typed-keys.md and the formula of the brief, not read
-// back from the witness.
-
 import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
@@ -43,9 +31,6 @@ import {
   tuple, typeNodeCount, type Ty,
 } from "./helpers/types.ts";
 import { expectDigest, json, make, same, TRUE } from "./helpers/values.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Helpers
 
 const bools = (n: number): Ty => tuple(...Array.from({ length: n }, () => bool));
 
@@ -85,9 +70,6 @@ function links(r: OperationRun): ExpandLinks {
   assert.equal(next, r.resultSize);
   return l;
 }
-
-// ---------------------------------------------------------------------------------------------
-// relations.md §16: readings in the handoff
 
 // spec/alg2/04-coverage.md §2: Pointer and the pointers result row (key {ref Ref}, value Pointer).
 const POINTER = record(["context", option(text)], ["position", num], ["ref", ref], ["role", text], ["target", target]);
@@ -202,9 +184,6 @@ describe("relations.md §16: readings in the handoff", () => {
     same(r.selection(1), make(option(num), none));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// relations.md §16: findings by method
 
 const [M, Nm, Om] = [En("6d"), En("6e"), En("6f")];
 const SET_ROW = record(["findings", set(ref)], ["method", entity]);
@@ -401,9 +380,6 @@ describe("relations.md §16: findings by method", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// relations.md §1: a published result as input
-
 describe("relations.md §1: expand findings, join the headers, project", () => {
   const [a, b] = [refT(fill(0x0a)), refT(fill(0x0b))];
   const [J, K] = [Ky(fill(0x4a)), Ky(fill(0x4b))];
@@ -456,9 +432,6 @@ describe("relations.md §1: expand findings, join the headers, project", () => {
     assert.equal(three.resultSize, 3);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// relations.md §2: options, targets and empty rows
 
 describe("relations.md §2: options, targets and nested collections", () => {
   const optRow = (of: Ty) => record(["id", time], ["o", option(of)]);
@@ -546,22 +519,14 @@ describe("relations.md §2: options, targets and nested collections", () => {
 
   test("deferred forms and an earlier-instruction operand stay Unimplemented", () => {
     const decls: ParameterDeclaration[] = [["A", "relation", set(record(["v", num]))]];
-    // Superseded deferral (docs/alg2/3-52-collection-items.md): a List constructor now expands.
     assert.ok(checkOperation(expandOf("A", ["list", num, [field(row, "v")]]), decls).ok);
-    // Superseded deferral (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Numbers is a
-    // type fault now, and its Bool result is not a collection either.
     invalidOperation(expandOf("A", ["prefix", field(row, "v"), field(row, "v")]), decls);
-    // Slice 3.13 implements div (docs/alg2/3-13-sensors.md): its Option(Number) now expands.
     assert.ok(checkOperation(expandOf("A", ["div", field(row, "v"), field(row, "v")]), decls).ok);
-    // Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Numbers is a type fault.
     invalidOperation(expandOf("A", ["occurrence", field(row, "v"), field(row, "v")]), decls);
     assert.throws(() => checkOperation(["expand", ["earlier", "rows"], someOf(row)], decls), Unimplemented);
     assert.throws(() => checkValues(["expand", ["A"], someOf(row)], decls), Unimplemented);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// relations.md §8: the roster declared as a value, and static refusals
 
 describe("relations.md §8: a roster value through values, expand, project and match", () => {
   const SIGNER = record(["signer", key]);
@@ -621,9 +586,6 @@ describe("relations.md §8: a roster value through values, expand, project and m
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Bindings and stops
-
 describe("bindings and stops", () => {
   test("a bad unused binding wins over a later Number stop; a stop at a later input exposes nothing", () => {
     // y/1 against 1/y needs 1,025 × 1,025 octet width units in each cross product: a stop.
@@ -668,9 +630,6 @@ describe("bindings and stops", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Brief, evidence 3: type limits at check time
-
 describe("type limits (brief, evidence 3)", () => {
   test("some(row): R of depth 126 fits at 128 levels; 127 stops while checking", () => {
     const fits = (d: number) => {
@@ -700,9 +659,6 @@ describe("type limits (brief, evidence 3)", () => {
     report(t, "32,766 Bools", m);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Brief, evidence 4: the size formula on nested and optional selections
 
 describe("result sizes (brief, evidence 4)", () => {
   const ID = record(["id", time]);
@@ -764,9 +720,6 @@ describe("result sizes (brief, evidence 4)", () => {
     assert.equal(r.resultNodes, 18 + 3);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Brief, evidence 5: quadratic rows, repeated parameters and positions
 
 describe("repeated rows and positions (brief, evidence 5)", () => {
   const FLAGS_ROW = record(["flags", list(bool)]);
@@ -840,9 +793,6 @@ describe("repeated rows and positions (brief, evidence 5)", () => {
     assert.deepEqual(encodeValue(r.resultRow(256)).bytes, encodeValue(make(record(["left", ID], ["position", num], ["value", bool]), [["left", [["id", Tm(0)]]], ["position", N(256)], ["value", B(false)]])).bytes);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Brief, evidence 6: the two run allowances
 
 describe("run allowances (brief, evidence 6)", () => {
   const ID = record(["id", time]);

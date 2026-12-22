@@ -1,5 +1,4 @@
-// Preflight and exact question lookup for a fixed sequence of already authorized operations.
-// ./decisions.ts runs the steps, and the sealed Sequence of a finished run is here.
+// Preflight and question lookup for a fixed sequence of operations.
 import { MAX_USE_OCTETS, DEFAULT_SEQUENCE_LIMITS } from "./limits.ts";
 import {
   bindKeys, isIndexName, PrefixBudget, prefixOctets, RequestWork,
@@ -17,7 +16,6 @@ import { SequenceWork } from "./sequence-work.ts";
 import type { Limits } from "./totals.ts";
 import { arrayLength } from "./host.ts";
 
-/** The local ceilings of one sequence, inclusive. A private execution policy, not a wire rule. */
 export const MAX_STEPS = 16;
 export const MAX_SEQUENCE_COLUMNS = 1_024;
 /** Slot entries summed over steps. */
@@ -37,15 +35,11 @@ export interface SequenceStep {
   readonly slot: readonly number[];
 }
 
-/** The private limits of one run. Only tests lower them; none can be raised. */
 export interface SequenceLimits {
   readonly joint: Limits;
   readonly useOctets: number;
-  /** Logical uses summed over steps; MAX_USES when absent. */
   readonly uses?: number;
-  /** Strict steps of a program run; MAX_STEPS when absent. */
   readonly steps?: number;
-  /** Actual slot widths summed over the steps of a program run; MAX_SLOT_ENTRIES when absent. */
   readonly widths?: number;
 }
 
@@ -60,13 +54,8 @@ export interface Plan {
   readonly slot: readonly number[];
 }
 
-/**
- * The whole input before any call out (3.25 §2): the meter, the clock, the column and step array
- * lengths, each step in order, then each column in array order and the distinct names. Every
- * field, length and own entry is read once and snapshotted, future steps included.
- */
 export function prepareSequence(at: unknown, columns: unknown, steps: unknown, meter: DemandsWork, maxUses = MAX_USES) {
-  const sw = DemandsWork.sequenceMeter(meter); // the private brand before reading caller fields
+  const sw = DemandsWork.sequenceMeter(meter);
   SequenceWork.call(sw);
   const vw = ResponseWork.valueMeter(DemandsWork.responseMeter(meter));
   if (at !== null && typeof at !== "bigint") throw new TypeError("the clock is null or a bigint Time");
@@ -125,14 +114,6 @@ export function prepareSequence(at: unknown, columns: unknown, steps: unknown, m
   return { plans, ...readColumns(at as bigint | null, columns, c, answering, meter) };
 }
 
-/**
- * A stepwise sequence whose later keys are not yet known (docs/alg2/3-40-computed-reads.md and
- * 3-42-slots.md): the number of strict steps the caller will run, the sum of their actual slot
- * widths, the column positions some step's slot uses and the logical uses already known. The
- * steps, widths and known uses are reserved here, before any column is read or route called.
- * Every column is read and checked in array order; only a column in `answering` is asked for its
- * answer function. With no step this is the preflight of an empty sequence.
- */
 export function prepareStepwise(at: unknown, columns: unknown, steps: number, widths: number, answering: ReadonlySet<number>,
   reserved: number, meter: DemandsWork, bounds: { readonly steps: number; readonly widths: number; readonly uses: number }): SequenceColumns {
   const sw = DemandsWork.sequenceMeter(meter);
@@ -148,11 +129,6 @@ export function prepareStepwise(at: unknown, columns: unknown, steps: number, wi
   return readColumns(at as bigint | null, columns, c, answering, meter);
 }
 
-/**
- * Columns whose names and prefixes the program runner already read, checked and owned before
- * binding (docs/alg2/3-43-restrictions.md), with the column objects it kept and the request meter
- * that built the prefixes. Only the routes remain to be read.
- */
 export interface CheckedColumns {
   readonly names: readonly string[];
   readonly prefixes: readonly ColumnPrefix[];
@@ -160,10 +136,6 @@ export interface CheckedColumns {
   readonly requests: RequestWork;
 }
 
-/**
- * As prepareStepwise, over columns checked before binding: the same reservations, then the routes
- * of each kept column object once, in table order. The table is never read again.
- */
 export function prepareCheckedStepwise(checked: CheckedColumns, steps: number, widths: number, answering: ReadonlySet<number>,
   reserved: number, meter: DemandsWork, bounds: { readonly steps: number; readonly widths: number; readonly uses: number }): SequenceColumns {
   const sw = DemandsWork.sequenceMeter(meter);
@@ -178,7 +150,6 @@ export function prepareCheckedStepwise(checked: CheckedColumns, steps: number, w
   return { names: checked.names, prefixes: checked.prefixes, routes, requests: checked.requests };
 }
 
-/** The checked columns of one sequence: names, canonical prefixes and snapshotted routes. */
 export interface SequenceColumns {
   readonly names: readonly string[];
   readonly prefixes: readonly ColumnPrefix[];
@@ -186,10 +157,6 @@ export interface SequenceColumns {
   readonly requests: RequestWork;
 }
 
-/**
- * Every column in array order as in 3.24, each length, field and own entry read once. Only a
- * column in `answering` is asked for its answer function. Then the names must be distinct.
- */
 export function readColumns(at: bigint | null, columns: readonly unknown[], c: number, answering: ReadonlySet<number>, meter: DemandsWork): SequenceColumns {
   const sw = DemandsWork.sequenceMeter(meter);
   const vw = ResponseWork.valueMeter(DemandsWork.responseMeter(meter));

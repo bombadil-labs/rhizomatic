@@ -1,10 +1,3 @@
-// Hand fixtures for slice 4.14 (docs/alg2/4-14-endpoints.md): the Check program of
-// vectors/alg2/basis.md §26, its claims for every act and digit triple of §27, and a small hand
-// model of the correction with endpoint fields (08 §§3–6, 11 §4) that derives every expected field,
-// read, lookup sequence, decision, standing and table from the text of the cases. The encoders
-// come from ./hand.ts, ./basis-fixture.ts, ./policy-fixture.ts, ./handoff-fixture.ts and
-// ./incoming-fixture.ts. Nothing here calls the witness to derive an expectation.
-
 import { ar, bs, header, HEADER_T, J, K, o1, O1_PROOF, PROOF_T, proofRow, REF_KEY_T, refKey, sha, tx } from "./hand.ts";
 import { pair, responseT, type BasisSpec, type Component4, type Entry } from "./basis-fixture.ts";
 import { item, record } from "./inputs-fixture.ts";
@@ -14,9 +7,6 @@ import { CAUSES_T, correctOp, DECISIONS_T, ROLES_T, RX, ruleOf, SEEDS_T } from "
 import { A, AA, B, C, incomingEntry, ports, tableOrder, Z, type Model, type Ptr } from "./incoming-fixture.ts";
 
 export { A, AA, B, C, Z, J, K };
-
-// ---------------------------------------------------------------------------------------------
-// Check (§26)
 
 const sourceTest = RX.bin("and", RX.param("act"),
   RX.kase(RX.field(RX.row, "sourceHeader"), RX.bool(false), "x", RX.bin("member", RX.field(RX.local("x"), "author"), RX.field(RX.row, "sourceSigners"))));
@@ -36,9 +26,6 @@ export const checkProgram = (rule = CHECK_RULE, slots: readonly [string, string,
 });
 export const CHECK = checkProgram();
 export const CHECK_PIN = "95d6ea4f50577bf4b4a5b437ac10b6d3f0437cf0f8e32b0eb706f7e0e28c51fa";
-
-// ---------------------------------------------------------------------------------------------
-// The supplied rows of §26 for one digit triple
 
 export const REFS = [A, B, C] as const;
 export const BODY_RESP_T = responseT(REF_KEY_T, HEADER_T);
@@ -82,9 +69,6 @@ export function fifteen(digits: string): Entry[] {
   });
   return tableOrder(out);
 }
-
-// ---------------------------------------------------------------------------------------------
-// The hand model: fields, reads, lookups, decisions and standing
 
 export type Disposition = "ignore" | "dispute" | "suppress";
 /** One component question: (component name, index, Ref). */
@@ -177,9 +161,6 @@ export const checkPorts = (m: CheckModel) => ports({
   pairs: m.pairs.map((p) => ({ source: p.source, target: p.target, members: [], disposition: p.disposition, effective: p.effective })),
 } as Model);
 
-// ---------------------------------------------------------------------------------------------
-// One claim
-
 export interface CheckCase {
   readonly act: boolean;
   readonly digits: string;
@@ -224,9 +205,6 @@ export function usedEntries(digits: string, m: CheckModel): Entry[] {
 
 /** The digit triples 000 .. 777 in base eight, C fastest. */
 export const OCTAL = (): string[] => Array.from({ length: 512 }, (_, x) => x.toString(8).padStart(3, "0"));
-
-// ---------------------------------------------------------------------------------------------
-// §25: member 52 under One and the edits of M's proof response at n (entry 17)
 
 /** Skip one CBOR item from `at` in a hex string; returns the hex offset after it. Definite lengths only. */
 export function skipItem(h: string, at: number): number {
@@ -294,10 +272,6 @@ export const SIXTEEN_PUBLISHED = {
   context10: [7481, "cb085c67905f9cf19938d34e92eb1dab95efca43ed6ce6d67a304cb58b9456e2"],
   remove4: [7279, "24741c7646620f66047b9dcd74a14811bb81afa91e3ed2ef08780bef8844f78f"],
 } as const;
-
-// ---------------------------------------------------------------------------------------------
-// A general hand world for controls: any pointers, bodies and proofs per component, any slots, a
-// selection mask and a hand decision on the resolved fields. Roles are just s.
 
 /** The resolved fields of one pair, by hand: a Header (its hex) or null, and sorted signer hex lists. */
 export interface HandFields {
@@ -443,8 +417,6 @@ export function pairHex(mask: number, source: string, target: string, f: HandFie
   return "85" + tx("rhizomatic.value") + "02" + tx("preview.1") + ar("0e", ar(...names.map(([n, t]) => ar(tx(n), t)))) + ar(...payload);
 }
 
-// ---------------------------------------------------------------------------------------------
-// A child running Check, called after a root correction of its own: two corrections in two instances.
 export const KID_SLOTS = [decl.slot("u"), decl.slot("h"), decl.slot("p")];
 export const KID_PORTS = [port("survivors", SEEDS_T), port("causes", CAUSES_T), port("decisions", DECISIONS_T)];
 export const KID = program({

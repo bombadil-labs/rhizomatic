@@ -1,19 +1,3 @@
-// Slice 4.10 (docs/alg2/4-10-produce-basis.md), evidence 1: vectors/alg2/basis.md §§11–12 from
-// signed deliveries. Every expected length, digest, permutation, count and concatenation below is
-// the published one, copied from the vectors before any witness call; member 52 is cut from the
-// committed withdrawal file by the 4.9 walker; each produced item is rebuilt from inspection by the
-// hand encoder of ./basis-fixture.ts and both projections are compared with the local results.
-//
-// The opening questions of the brief.
-// Why does changing a limit that nobody tested change one explanation and leave another alone?
-//   Gate (./produce-arguments.test.ts): with on false or A empty the comparison never runs, yet the
-//   static rule demands limit, so kept's Basis carries it and changes; input exports a directly and
-//   no demanded instruction mentions limit, so input's Basis omits it and stays fixed.
-// Which two uses lead to table position 7 at Withdraw? Run entry 6: the strict read of b in M at
-//   instruction 18 and the correction's target lookup at instruction 24 (below).
-// If a recipient has Connect's 21 responses at 01, which two empty answers does Loose still need?
-//   I(b) in E and in S, at Loose's table positions 10 and 17 (below). Neither follows from the other.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes, basisRequest, basisRequests, BasisWork, decodeBasis, projectBasis } from "../src/basis.ts";
@@ -34,9 +18,6 @@ import { CASE, keyOfUse, at as askAt, I as incomingOf } from "./connect-fixture.
 import { entryHex, inspectedSpec, MEMBER_52, withdrawalMember } from "./basis-fixture.ts";
 import type { Call } from "./policy-fixture.ts";
 import { againstRunner, checkItem, entriesOf, produce, runOf, site, type Inputs } from "./produce-fixture.ts";
-
-// ---------------------------------------------------------------------------------------------
-// §11 by hand: the published table
 
 const ENTRIES: Record<Snapshot, readonly [entries: number, rows: number, empty: number, octets: number, digest: string]> = {
   start: [14, 13, 4, 4774, "01f74884b2c612b5e57c2cd6bddcf4dc4d9e4846efbb8bb5caa5c2c3d4b38d69"],
@@ -231,9 +212,6 @@ describe("§11: One and Two at Start, Withdraw and Restore", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// §12 Connect and Loose
-
 const TWELVE = {
   connect01: [6827, "3101311e6c12da2a21e8784b9e1a9765c12ac9dcd77eebe3fba20caea847950e", 21, 24, 9],
   connect05: [8505, "830dfa76a8f8cd0052c60ec53919ba5a8a73e05f5ba7f44686118ec8a9ed7df1", 25, 31, 10],
@@ -304,9 +282,6 @@ describe("§12: which two empty answers did Loose need?", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Restore: both decisions of the correction at 24, traced through the table and the run
 
 import { runCorrection } from "../src/program.ts";
 import { inspectValue } from "../src/value.ts";

@@ -1,11 +1,3 @@
-// Slice 4.17 (docs/alg2/4-17-retain-replay.md), evidence 3: One at Withdraw byte for byte against
-// the committed withdrawal file, replay §11 and the unchanged spans of §5, the 54 members of
-// 16 §4 recovered from the success alone, the other five lab runs, Two at Withdraw as published,
-// the three tool runs of Basis §12 and W of signed discovery §18. Every expected evaluation is
-// derived before the run: the published member or digest where one exists, and otherwise by the
-// hand encoder from the fixture's own stores: the roster each store lists for each asked q and the
-// author proofs it holds for each pinned body. Every route is closed before inspection.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/basis.ts";
@@ -30,9 +22,6 @@ import type { Call } from "./policy-fixture.ts";
 import { evaluationHex, fileMembers, FIVE, handoffFile, replayHex, WITHDRAW, withdrawalContext } from "./replay-fixture.ts";
 import { checkRecord, coveredUse, expectedSpec, handRoot, retain, valueOf, type ColumnLike, type RetainInputs } from "./retain-fixture.ts";
 import { againstRunner, produce, site } from "./produce-fixture.ts";
-
-// ---------------------------------------------------------------------------------------------
-// One and Two at each snapshot
 
 const ONE_CONTEXT = withdrawalContext(PUBLICATION_PROOF);
 const ROOTS = {
@@ -264,7 +253,6 @@ describe("the other five lab runs and Two at Withdraw as published", () => {
         const p = retain(o);
         const rec = checkRecord(p, { evaluation, basis: BASES[name][s] });
         assert.deepEqual([rootBindingBytes(replayRecordRoot(rec)).length, sha(hex(rootBindingBytes(replayRecordRoot(rec))))], ROOTS[name], `${name} ${s}`);
-        // The same decisions, callbacks, program work, entries and Basis as 4.10 under the same inputs.
         const q = produce({ ...o, level: "replay", table: (log) => labTableOf(labOf(s), log as Call[]) });
         assert.deepEqual(p.log, q.log);
         assert.deepEqual(p.seen, q.seen);
@@ -276,9 +264,6 @@ describe("the other five lab runs and Two at Withdraw as published", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// The tool runs of Basis §12
 
 const TWELVE = {
   connect01: [6827, "3101311e6c12da2a21e8784b9e1a9765c12ac9dcd77eebe3fba20caea847950e"],
@@ -324,9 +309,6 @@ describe("the three tool runs of Basis §12, authorized directly with empty cont
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// W of signed discovery §18: one source read behind two targets
 
 import { bs as bsH, J as JK, tg } from "./hand.ts";
 import { decl, opd, program } from "./policy-fixture.ts";
@@ -391,7 +373,6 @@ describe("W of signed discovery §18: a source read shared across targets", () =
     const p = retain(o);
     L.armed.on = true;
     const rec = checkRecord(p, { evaluation, invocation: root });
-    // Against 4.10 on a fresh lab: the same callbacks, decisions, program work and Basis.
     const again = run();
     const q = produce({ ...again.o, level: "replay" });
     assert.deepEqual(L.log, again.L.log);

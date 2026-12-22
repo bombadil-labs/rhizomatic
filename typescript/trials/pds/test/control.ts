@@ -1,15 +1,4 @@
-// A local control server on 127.0.0.1 that answers the trial's own XRPC paths with scripted raw
-// HTTP/1.1 responses. It stands in for nothing in the run: it exists only to supply the transport
-// and reply cases of the brief's control table through the same client code. Every request is
-// counted, so a test can show that no follow-up request was made.
-//
-// Slice 2.7: a route can be answered as soon as its request head arrives, before the body is read
-// (`early`). The server counts the body octets it actually read for each request, apart from the
-// length the request declared.
-//
-// Slice 2.8: the controls use separate dummy sessions. The server keeps which dummy session a
-// request carried: only a known dummy label for the corresponding Bearer header,
-// else the label <other>. No real credential reaches this server.
+// Scripted loopback HTTP/1.1 control server for XRPC transport and reply tests.
 
 import net from "node:net";
 

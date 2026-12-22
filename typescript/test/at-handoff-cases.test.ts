@@ -1,9 +1,3 @@
-// Slice 4.26 (docs/alg2/4-26-at-handoff.md), evidence 1–4 variations in process. One is generated
-// afresh from the 4.24 fixture with every disclosure granted (as in ./export-recipient.test.ts); the
-// committed withdrawal.cbor is never an input here. Each case starts again from the plan of
-// at-records §8 and changes one thing. Every expected outcome is in ./at-handoff-fixture.ts (D1–D10)
-// or derived inline from the vectors; none is taken from a witness run.
-
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
@@ -372,10 +366,7 @@ describe("bounds and the guard", () => {
     assert.ok(r.ok);
     const keys = [KEYS[51]!, K21, KEYS[52]!, KEYS[53]!];
     r.index.seal(keys);
-    // Trap the standard traversal paths only during synchronous lookups. This also
-    // sees a key scan that touches no candidates and updates no work counter.
     const stop = (): never => { throw new GuardError("map traversal during lookup"); };
-    // Save the symbol descriptor too. Node 24's mock.restoreAll left its proxy installed.
     const methods = [Symbol.iterator, "entries", "keys", "values", "forEach"];
     const saved = methods.map((k) => [k, Object.getOwnPropertyDescriptor(Map.prototype, k)!] as const);
     let counts: number[];

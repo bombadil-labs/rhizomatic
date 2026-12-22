@@ -1,10 +1,3 @@
-// Slice 4.15 (docs/alg2/4-15-source-pointers.md), evidence 2: vectors/alg2/discovery.md §17 through
-// received Basis items. The graph is a → f of §8 with the incoming group of §12, both roles, L and R
-// each supplying all four rows of pointers(a). Claims carry exactly the requests and results of the
-// chosen graph (f, a and b only; nothing cites a), assembled by the hand encoders and model of
-// ./pointers-fixture.ts. The union and environment bytes are checked against the published digests
-// before any calculation. Every expected hit and decision is derived by hand from §17's text.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculateBasis, calculationPair, calculationSite, calculationSourceRead, calculationSourceRow, CalculationWork, type BasisCalculation } from "../src/calculation.ts";
@@ -25,9 +18,6 @@ import { enc } from "./helpers/values.ts";
 const digestOf = (h: string) => [h.length / 2, sha(h)] as const;
 const STANDALONE = "85" + tx("rhizomatic.value") + "02" + tx("preview.1");
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
-
-// ---------------------------------------------------------------------------------------------
-// §8's a → f: the pointers of a, the incoming rows of §12 and b's one quotes citation
 
 const ROW: readonly SrcRow[] = [
   { pos: 0n, role: "uses", target: tRef(f), ctx: null },
@@ -214,7 +204,6 @@ describe("§17 one index, two witnesses, through a received item", () => {
     // Union order: None rows at positions 0, 1, 3, 4, then Some("c") at 2 and 5.
     assert.deepEqual(pw.union!.map((u) => Number(u.row.pos)), [0, 1, 3, 4, 2, 5]);
     assert.deepEqual([pw.union!.length, pw.hits[5], pw.hits[6]], [6, [0, 1, 2, 5], [4, 5]]);
-    // The prepared input path of 3.35 still rejects each fault on the same union.
     const ref = makeValue({ kind: "ref" }, { kind: "ref", address: unhex(a) }, new ValueWork());
     assert.ok(ref.ok);
     const unionOf = (x: { c: BasisCalculation; m: ReturnType<typeof pModel> }) => calculationSourceRead(x.c, 0, calculationPair(x.c, 0, af(x.m)).sourceRead!).union;
