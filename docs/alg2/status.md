@@ -11417,3 +11417,45 @@ The [roadmap](../../ALG2.md#scope-and-resolution-after-unit-4)
 places this discussion before Unit 5. Bring the evidence
 from the Unit 4 exit review. Leave the choice of abstractions
 open. The agreed 4.30 build at `31ec178a` continues unchanged.
+
+### 4.30 · One inventory across calls
+
+[PR #388](https://github.com/bombadil-labs/rhizomatic/pull/388)
+landed at `83f58f59` on `4bab6ffa`. Its tree matches
+`e266a2b8`. Opus 5.6 built `0b32ea18` on `31ec178a`.
+Astra included the intervening roadmap and strengthened
+the copy checks. Only seven TypeScript test files changed.
+Opus 5.5 in a fresh context recommended merge on the final
+head. Reviewer and builder share a model family.
+
+R's report changes. The same five catalog rows and their
+contributors remain. Two reports about the same inventory
+have to agree across calls even when the second key is
+unavailable or the store has a different name. Calculation
+can accept the conditional answer. Verification rejects
+the listed evidence before asking for strict rows. Denying
+permission at that same site stops before any source call.
+
+The 52 builder probes went red. Two further faults passed.
+Astra moved each copy before its byte check separately.
+The joint totals still looked right. Measuring the copied
+bytes from R's callback caught both faults on the lowered
+runner and offline repetition. At the three stops R may
+copy 0, 298 or 413 octets respectively. Test the work
+performed as well as the charges. Inventory map guards
+still miss functions captured before installation and
+untracked copies. The reviewer caught 14 faults, including
+a disagreement ignored only in the listed check.
+
+On the reviewed head typecheck, 6,815 tests and the 101
+unchanged claims passed on Node 24.0.0 and 24.14.0.
+Astra ran the full suite on the former and the reviewer
+on the latter. Claim stdout matched the agreed pin.
+[TypeScript CI](https://github.com/bombadil-labs/rhizomatic/actions/runs/50954849114/job/157302906498)
+passed. No runtime or shared contract change.
+
+The [coverage table](4-coverage.md) now separates One's
+root publication and additional premises from a change to
+those choices. Check what survives an idle call first.
+Leave validation faults and symbolic execution cases for
+a separate decision because they require different evidence.

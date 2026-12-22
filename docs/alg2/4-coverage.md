@@ -1,9 +1,9 @@
 # Unit 4 · What can a reader check?
 
-**Working inventory at [#387](https://github.com/bombadil-labs/rhizomatic/pull/387).**
+**Working inventory at [#388](https://github.com/bombadil-labs/rhizomatic/pull/388).**
 The private TypeScript witness exercises all 15 instruction
-tags. Keep Unit 4 open. Batch costs, some binding choices
-and refusals still need evidence.
+tags. Keep Unit 4 open. Some binding choices and
+refusals still need evidence.
 
 ## Reading the table
 
@@ -87,7 +87,8 @@ that a change of choice was tested four times.
 | Choice or outcome | Evidence at four levels | What to compare or where to look |
 |---|---|---|
 | Program and import pins, entered calls | [Convene §32](../../typescript/test/convene.test.ts) | Equal arguments under different pins |
-| Publication on the root or an import, including an unused import | Open | [Relay](../../typescript/test/reproduce-lab.test.ts) keeps an unused selection at Replay |
+| Root publication | [One §19](../../typescript/test/reproduce-disclosure.test.ts#L99) | [The recipient](../../typescript/test/listed-fixture.ts#L159) selects J's publication at the empty path |
+| Publication on an import, including an unused import | Open | [Relay](../../typescript/test/reproduce-lab.test.ts) keeps an unused selection at Replay |
 | Root arguments, including unused values | [Convene §32](../../typescript/test/convene.test.ts) | Full invocation versus sparse Basis |
 | Answer labels, candidate designations and requested level | [One §19](../../typescript/test/reproduce-disclosure.test.ts) | Same designations even at Answer |
 | History, batch denied | [One §19](../../typescript/test/reproduce-disclosure.test.ts) | History has no effective time |
@@ -98,16 +99,16 @@ that a change of choice was tested four times.
 | Call restriction outside demand | Open | [Window and Relay](../../typescript/test/reproduce-lab.test.ts) retain the restriction without reading the component |
 | Revisions of used components | [One §19](../../typescript/test/reproduce-disclosure.test.ts) | Withdraw fixes the revisions |
 | Revisions outside demand | Open | [Relay](../../typescript/test/reproduce-lab.test.ts) keeps three revisions with no requests |
-| Additional context premises | Open | [Relay](../../typescript/test/reproduce-lab.test.ts) changes a premise and denies an idle flow separately |
+| Additional context premises | [One §19](../../typescript/test/reproduce-disclosure.test.ts#L99) with [the Withdraw context](../../typescript/test/listed-fixture.ts#L158) | Check a change of premise at each level. [Relay](../../typescript/test/reproduce-lab.test.ts) changes a premise and denies an idle flow separately |
 | Issuer roster, observation pins, receipts and author proofs | [Census §54](../../typescript/test/census.test.ts) | K's statements and J's observations |
 | Silent issuer | [Attribution §57](../../typescript/test/attribution.test.ts) | K observes J’s silence. Withholding this observation defeats the probe |
-| Qualification | [Census §54](../../typescript/test/census.test.ts) | None observed. [Attribution](../../typescript/test/attribution.test.ts) gives unknown. Check other-profiles-observed |
+| Qualification | [Census §54](../../typescript/test/census.test.ts) | None observed. [Attribution](../../typescript/test/attribution.test.ts) gives unknown. [Census §58](../../typescript/test/inventory.test.ts) gives other-profiles-observed |
 | Probe-only commitment, probe-only unavailable and strict response | [Survey §55](../../typescript/test/survey.test.ts) | At f retain L's digest and R's null. Compare the strict entries for other keys |
 | `unsupported` | Open | [Publication paths](../../typescript/test/publication-paths.test.ts) reaches an unsupported nested import before binding |
 | `invalid-program` | Open | [Publication paths](../../typescript/test/publication-paths.test.ts) gives the full nested fault site before binding |
-| `invalid-binding` | [Twin](../../typescript/test/root-faults.test.ts) at binding | Root reason and site. Check separate result evidence where available |
+| `invalid-binding` | [Twin](../../typescript/test/root-faults.test.ts) at binding and [Survey §58](../../typescript/test/inventory-refusals.test.ts#L114) | Deny the probe flow at detail. Full refusal bytes and no source callbacks |
 | `identity-conflict` | Open | [Handoff calls](../../typescript/test/handoff-calls.test.ts) uses a controlled collision |
-| `incomplete` | Open | [Loose](../../typescript/test/result-runs.test.ts) refuses at instruction 37 |
+| `incomplete` | [Survey §58](../../typescript/test/inventory-refusals.test.ts#L87) | Same site as the denied probe flow. Two all deliveries and ten pointers probes precede the refusal |
 | `ambiguous` | [Unique §§44–45](../../typescript/test/unique-outcomes.test.ts) | Same refusal bytes and full site |
 | `cycle` | Open | [Standing](../../typescript/test/standing.test.ts) exercises the standalone case |
 
@@ -121,13 +122,20 @@ alone cannot establish why the program refused.
 
 ## What remains
 
-1. Revisit the inventory scan and strict all delivery limit from the [Unit 3 decision](status.md#unit-3-exit-decision).
-   Include the remaining qualification. Check that a change
-   in the inventory report alone cannot add rows.
-2. Resolve the open binding and refusal cells above. Look
-   for existing evidence first. Split out any new cases that
-   require a different setup. Record what each check covers
-   before deciding whether Unit 4 can close.
+[4.30](4-30-inventory.md) closed the [Unit 3 cost findings](status.md#unit-3-exit-decision).
+[Guarded lookups](../../typescript/test/batch-limits.test.ts#L380)
+cover execution, listed evidence and repetition.
+[Delivery limits](../../typescript/test/inventory-limits.test.ts)
+check both the charge and the actual metered copies.
+
+1. Check changed bindings on the same result. Relay can
+   keep an import publication, restriction, revisions and
+   a premise while issuing no requests. Window lets a reader
+   check what happens when the restricted call does run.
+2. Account for the common validation path and the two
+   execution cases that use symbolic inputs. Keep evidence
+   for abstract conflicts and cycles separate from what
+   a recipient can reproduce with signed bodies.
 
 ## Two offline changes of rule
 
