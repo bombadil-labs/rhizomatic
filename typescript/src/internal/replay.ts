@@ -8,12 +8,14 @@
 // authority, interprets a premise, grants or verifies, resolves a named object or compares the
 // item with bindings, demands or any other item.
 
-import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
-import { sha256 } from "../assertion.ts";
 import { isIndexName, keyResponseType, type IndexName } from "../request.ts";
-import { equal, ExecutionLimit, framed, memberWork, Reader, Work } from "../restricted.ts";
-import { readEmbeddedPair, ValueWork, type Value } from "../value.ts";
+import { ExecutionLimit, memberWork, Reader, Work } from "../restricted.ts";
+import { ValueWork, type Value } from "../value.ts";
 import { requireExportKey } from "./export.ts";
+import {
+  checkedDigest, compareSpans, fault, itemInput, openDomain, readPair, readShape, readText, refusals, settleItem, snapshotItem, type Span,
+} from "./items.ts";
+import { compareOctets, sameOctets } from "./octets.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -179,7 +181,7 @@ export type DecodeReplayItem =
 interface RevisionState {
   readonly name: string;
   /** The span of the name's UTF-8 contents in the snapshot. */
-  readonly span: readonly [number, number];
+  readonly span: Span;
   readonly revision: Uint8Array;
 }
 interface AuthorityState {
@@ -353,34 +355,19 @@ export function sameReplayItemWith(a: unknown, b: unknown, meter: unknown): bool
   const x = sa.bytes;
   const y = sb.bytes;
   counts.equalities++;
-  if (x.length !== y.length) return false;
-  for (let i = 0; i < x.length; i += 1) {
-    if (x[i] !== y[i]) {
-      counts.equalityOctets += i + 1;
-      return false;
-    }
-  }
-  counts.equalityOctets += x.length;
-  return true;
+  const [same, examined] = sameOctets(x, y);
+  counts.equalityOctets += examined;
+  return same;
 }
 
 // ---------------------------------------------------------------------------------------------
 // Decoding
 
 const DOMAINS: Readonly<Record<ReplayKind, string>> = Object.freeze({ evaluation: "rhizomatic.evaluation", replay: "rhizomatic.replay" });
-const PROFILE = "preview.1";
+const EVALUATION = refusals("invalid-evaluation");
+const REFUSED = { evaluation: EVALUATION, replay: { ...EVALUATION, invalid: refusals("invalid-replay").invalid } };
 const SIGNATURE_DOMAIN = "rhizomatic.signature";
 const PROOF_OCTETS = 167;
-
-/** The true extent of a Uint8Array or Buffer, read through the intrinsic accessors. */
-export function extent(x: unknown, what: string): { buffer: ArrayBufferLike; offset: number; length: number } {
-  if (!isUint8Array(x)) throw new TypeError(`${what} must be a Uint8Array`);
-  const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", x);
-  if (!isSharedArrayBuffer(buffer) && Reflect.get(ArrayBuffer.prototype, "detached", buffer) === true) throw new TypeError(`${what} is detached`);
-  const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", x);
-  const length: number = Reflect.get(Uint8Array.prototype, "length", x);
-  return { buffer, offset, length };
-}
 
 /**
  * Checks one item of the expected domain with an optional expected SHA-256 (15 §5). Host
@@ -395,94 +382,32 @@ export function decodeReplayWith(domain: unknown, bytes: unknown, expected: unkn
   const counts = countsOf(meter);
   const limits = requested === REPLAY_LIMITS ? requested : loweredReplay(requested);
   if (domain !== "evaluation" && domain !== "replay") throw new TypeError("the domain is \"evaluation\" or \"replay\"");
-  const input = extent(bytes, "the input");
-  const want = expected === undefined ? null : extent(expected, "an expected digest");
-  if (want !== null && want.length !== 32) throw new TypeError("an expected digest has exactly 32 octets");
+  const input = itemInput(bytes, expected);
   counts.items++;
   counts[domain === "evaluation" ? "evaluations" : "replays"]++;
-  if (input.length > limits.octets) throw new ExecutionLimit(`a ${domain} item exceeds ${limits.octets} octets`);
+  if (input.item.length > limits.octets) throw new ExecutionLimit(`a ${domain} item exceeds ${limits.octets} octets`);
   // Fresh allowances per item. Under file intake the fraction checks also bind the intake Work.
   const work = memberWork(outer);
   const vm = new ValueWork(work);
   const local = counters();
   try {
-    const item = new Uint8Array(new Uint8Array(input.buffer, input.offset, input.length));
-    Work.copy(work, item.length);
+    const owned = snapshotItem(input, work);
+    const item = owned.item;
     local.inputOctets += item.length;
-    const digestWanted = want === null ? null : new Uint8Array(new Uint8Array(want.buffer, want.offset, 32));
-    if (digestWanted !== null) Work.copy(work, 32);
-    const read = readItem(domain, item, vm, local, limits);
+    const read = readShape(item, DOMAINS[domain], vm, REFUSED[domain], (r, count): Fields => {
+      const shape = new ShapeReader(item, r, vm, local, limits);
+      return domain === "evaluation" ? { evaluation: shape.evaluation(count), replay: null } : { evaluation: null, replay: shape.replay(count) };
+    });
     if (read.ok === false) return read;
-    Work.hash(work, item.length);
-    const digest = sha256(item);
-    if (digestWanted !== null && !equal(digest, digestWanted)) return { ok: false, reason: "address-mismatch" };
+    const digest = checkedDigest(owned, work);
+    if (digest === null) return { ok: false, reason: "address-mismatch" };
     return { ok: true, item: constructItem(Object.freeze({ kind: domain, bytes: item, digest, ...read.fields })) };
   } finally {
-    settle(counts, local, work, vm);
-  }
-}
-
-/** Adds one item's counts, and its Work and ValueWork, to the meter. */
-function settle(into: Counters, local: Counters, work: Work, vm: ValueWork): void {
-  const w = work.toJSON();
-  const v = vm.toJSON();
-  local.copiedOctets += w.copied;
-  local.framedOctets += w.framed;
-  local.framedItems += w.items;
-  local.hashes += Work.hashCount(work);
-  local.hashedOctets += w.hashed;
-  local.typeNodes += v.typeNodes;
-  local.valueNodes += v.valueNodes;
-  local.typeChecks += v.typeChecks;
-  local.valueComparisons += v.comparisons;
-  local.valueComponents += v.components;
-  local.valueOctets += v.octets;
-  local.valueWidths += v.widths;
-  local.fractions += w.fractions;
-  for (const k of Object.keys(local) as (keyof Counters)[]) {
-    if (k === "items" || k === "evaluations" || k === "replays") continue;
-    into[k] += local[k];
+    settleItem(counts, local, work, vm);
   }
 }
 
 type Fields = Pick<ItemState, "evaluation" | "replay">;
-type Read =
-  | { readonly ok: true; readonly fields: Fields }
-  | { readonly ok: false; readonly reason: Exclude<ReplayRefusal, "address-mismatch"> };
-
-const ENCODING: Read = Object.freeze({ ok: false, reason: "invalid-encoding" });
-const UNSUPPORTED: Read = Object.freeze({ ok: false, reason: "unsupported" });
-const INVALID: Readonly<Record<ReplayKind, Read>> = Object.freeze({
-  evaluation: Object.freeze({ ok: false, reason: "invalid-evaluation" }),
-  replay: Object.freeze({ ok: false, reason: "invalid-replay" }),
-});
-
-/** A shape fault, thrown inside the shape check and caught at its boundary. */
-class Shape {}
-function fault(): never {
-  throw new Shape();
-}
-
-function readItem(domain: ReplayKind, item: Uint8Array, vm: ValueWork, c: Counters, limits: ReplayLimits): Read {
-  if (item.length === 0 || !framed(item, ValueWork.budget(vm))) return ENCODING;
-  const r = new Reader(item);
-  const count = r.arrayHead();
-  if (count === null || count === 0 || r.textOrNull() !== DOMAINS[domain]) return ENCODING;
-  if (count < 2 || r.smallUint() !== 2) return UNSUPPORTED;
-  if (count < 3 || r.textOrNull() !== PROFILE) return UNSUPPORTED;
-  try {
-    const shape = new ShapeReader(item, r, vm, c, limits);
-    const fields: Fields = domain === "evaluation"
-      ? { evaluation: shape.evaluation(count), replay: null }
-      : { evaluation: null, replay: shape.replay(count) };
-    if (r.position !== item.length) throw new Error("a framed item was not fully consumed");
-    return { ok: true, fields };
-  } catch (error) {
-    if (error instanceof Shape) return INVALID[domain];
-    throw error;
-  }
-}
-
 /**
  * The 03 §3 steps 2–3 shape of one proof inside an authentication Bstr, without the Ref comparison
  * or the signature: one complete restricted item filling the 167 octets, the signature domain,
@@ -490,13 +415,9 @@ function readItem(domain: ReplayKind, item: Uint8Array, vm: ValueWork, c: Counte
  * any fault, an unsupported inner generation or profile included. The fields are views.
  */
 function proofShape(view: Uint8Array, work: Work): { signer: Uint8Array; ref: Uint8Array; signature: Uint8Array } | null {
-  if (!framed(view, work)) return null;
-  const r = new Reader(view);
-  const count = r.arrayHead();
-  if (count === null || count === 0 || r.textOrNull() !== SIGNATURE_DOMAIN) return null;
-  if (count < 2 || r.smallUint() !== 2) return null;
-  if (count < 3 || r.textOrNull() !== PROFILE) return null;
-  if (count !== 6) return null;
+  const opened = openDomain(view, SIGNATURE_DOMAIN, work, EVALUATION);
+  if (!opened.ok || opened.count !== 6) return null;
+  const r = opened.reader;
   const signer = r.bstrView();
   if (signer === null || signer.length !== 32) return null;
   const ref = r.bstrView();
@@ -561,41 +482,6 @@ class ShapeReader {
     return n!;
   }
 
-  /** A Text item: its decoded string and the span of its UTF-8 contents. */
-  #text(): { readonly text: string; readonly span: readonly [number, number] } {
-    const start = this.#r.position;
-    const s = this.#r.textOrNull();
-    if (s === null) fault();
-    const info = this.#item[start]! & 31;
-    const head = info < 24 ? 1 : 1 + (1 << (info - 24));
-    return { text: s!, span: [start + head, this.#r.position] };
-  }
-
-  /** Unsigned octet order of two spans of the item, a proper prefix first, and the octets examined. */
-  #compare(a: readonly [number, number], b: readonly [number, number]): { readonly order: number; readonly octets: number } {
-    const item = this.#item;
-    const la = a[1] - a[0];
-    const lb = b[1] - b[0];
-    const n = Math.min(la, lb);
-    let i = 0;
-    while (i < n && item[a[0] + i] === item[b[0] + i]) i += 1;
-    const octets = i < n ? i + 1 : i;
-    return { order: i < n ? item[a[0] + i]! - item[b[0] + i]! : la - lb, octets };
-  }
-
-  /** One embedded pair at the current position, its extra framing scan counted. Null on a fault. */
-  #pair(): { readonly value: Value; readonly end: number; readonly nodes: number } | null {
-    const work = ValueWork.budget(this.#vm);
-    const before = work.framed;
-    try {
-      return readEmbeddedPair(this.#item, this.#r.position, this.#vm);
-    } finally {
-      // The scan completes even if a type, node or fraction limit stops construction.
-      this.#c.pairScans++;
-      this.#c.pairScanOctets += work.framed - before;
-    }
-  }
-
   /** [Text name, nonempty Bstr] in strictly increasing name order (unsigned UTF-8, a proper prefix first). */
   #revisions(): readonly RevisionState[] {
     const n = this.#sequence(this.#limits.revisions, "revisions");
@@ -603,14 +489,14 @@ class ShapeReader {
     for (let i = 0; i < n; i += 1) {
       this.#c.revisions++;
       if (this.#r.arrayHead() !== 2) fault();
-      const name = this.#text();
+      const name = readText(this.#item, this.#r);
       const revision = this.#r.bstrView();
       if (revision === null || revision.length === 0) fault();
       if (i > 0) {
         this.#c.revisionComparisons++;
-        const s = this.#compare(out[i - 1]!.span, name.span);
-        this.#c.revisionOctets += s.octets;
-        if (s.order >= 0) fault();
+        const [order, examined] = compareSpans(this.#item, out[i - 1]!.span, name.span);
+        this.#c.revisionOctets += examined;
+        if (order >= 0) fault();
       }
       out.push(Object.freeze({ name: name.text, span: name.span, revision: revision! }));
     }
@@ -624,20 +510,19 @@ class ShapeReader {
    */
   #context(): Value {
     const start = this.#r.position;
-    const pair = this.#pair();
-    if (pair === null) fault();
+    const pair = readPair(this.#item, this.#r, this.#vm, this.#c);
     this.#c.contexts++;
     if (this.#item[start + 1] !== 0x82 || this.#item[start + 2] !== 0x0e) fault();
-    this.#r.seek(pair!.end);
-    return pair!.value;
+    this.#r.seek(pair.end);
+    return pair.value;
   }
 
   /** One request name compared with one revision name: the order and the octets examined. */
-  #nameStep(revision: RevisionState, name: readonly [number, number]): number {
+  #nameStep(revision: RevisionState, name: Span): number {
     this.#c.nameSteps++;
-    const s = this.#compare(revision.span, name);
-    this.#c.nameOctets += s.octets;
-    return s.order;
+    const [order, examined] = compareSpans(this.#item, revision.span, name);
+    this.#c.nameOctets += examined;
+    return order;
   }
 
   /**
@@ -652,19 +537,19 @@ class ShapeReader {
   #requests(revisions: readonly RevisionState[]): readonly RequestState[] {
     const n = this.#sequence(this.#limits.requests, "requests");
     const out: RequestState[] = [];
-    let prev: { readonly name: readonly [number, number]; readonly index: readonly [number, number]; readonly key: readonly [number, number] } | null = null;
+    let prev: { readonly name: Span; readonly index: Span; readonly key: Span } | null = null;
     let cursor = 0;
     for (let i = 0; i < n; i += 1) {
       this.#c.requests++;
       if (this.#r.arrayHead() !== 5) fault();
-      const name = this.#text();
+      const name = readText(this.#item, this.#r);
       // The name's place relative to the previous request's name, kept for the order check below.
       let nameOrder = 1;
       if (prev !== null) {
         this.#c.tripleComparisons++;
-        const s = this.#compare(prev.name, name.span);
-        this.#c.tripleOctets += s.octets;
-        nameOrder = -s.order;
+        const [order, examined] = compareSpans(this.#item, prev.name, name.span);
+        this.#c.tripleOctets += examined;
+        nameOrder = -order;
       }
       let revision = -1;
       if (nameOrder >= 0) {
@@ -690,41 +575,40 @@ class ShapeReader {
         }
       }
       if (revision < 0) fault();
-      const index = this.#text();
+      const index = readText(this.#item, this.#r);
       if (!isIndexName(index.text)) fault();
       // The key: a complete canonical pair with one of the index's key schemas.
       const keyStart = this.#r.position;
-      const key = this.#pair();
-      if (key === null) fault();
+      const key = readPair(this.#item, this.#r, this.#vm, this.#c);
       this.#c.keys++;
-      if (keyResponseType(index.text, key!.value, this.#vm) === null) fault();
-      const triple = { name: name.span, index: index.span, key: [keyStart, key!.end] as const };
+      if (keyResponseType(index.text, key.value, this.#vm) === null) fault();
+      const triple = { name: name.span, index: index.span, key: [keyStart, key.end] as const };
       // Order before the key's nodes join the aggregate: a repeat at the crossing key is a fault.
       if (prev !== null) {
         if (nameOrder < 0) fault();
         if (nameOrder === 0) {
-          const x = this.#compare(prev.index, triple.index);
-          this.#c.tripleOctets += x.octets;
-          if (x.order > 0) fault();
-          if (x.order === 0) {
-            const k = this.#compare(prev.key, triple.key);
-            this.#c.tripleOctets += k.octets;
-            if (k.order >= 0) fault();
+          const [byIndex, examined] = compareSpans(this.#item, prev.index, triple.index);
+          this.#c.tripleOctets += examined;
+          if (byIndex > 0) fault();
+          if (byIndex === 0) {
+            const [byKey, keyExamined] = compareSpans(this.#item, prev.key, triple.key);
+            this.#c.tripleOctets += keyExamined;
+            if (byKey >= 0) fault();
           }
         }
       }
       prev = triple;
-      if (key!.nodes > this.#limits.keyNodes - this.#keyNodes) {
+      if (key.nodes > this.#limits.keyNodes - this.#keyNodes) {
         throw new ExecutionLimit(`request keys exceed ${this.#limits.keyNodes} expanded nodes`);
       }
-      this.#keyNodes += key!.nodes;
-      this.#c.keyNodes += key!.nodes;
-      this.#r.seek(key!.end);
+      this.#keyNodes += key.nodes;
+      this.#c.keyNodes += key.nodes;
+      this.#r.seek(key.end);
       const strict = this.#r.bool();
       if (strict === null) fault();
       const authorities = this.#authorityList();
       out.push(Object.freeze({
-        name: name.text, revision, index: index.text as IndexName, key: key!.value, strict: strict!, authorities,
+        name: name.text, revision, index: index.text as IndexName, key: key.value, strict: strict!, authorities,
       }));
     }
     return Object.freeze(out);
@@ -747,11 +631,9 @@ class ShapeReader {
       const observation = this.#digest();
       if (j > 0) {
         this.#c.issuerComparisons++;
-        const a = out[j - 1]!.issuer;
-        let k = 0;
-        while (k < 32 && a[k] === issuer[k]) k += 1;
-        this.#c.issuerOctets += k < 32 ? k + 1 : k;
-        if (k === 32 || a[k]! > issuer[k]!) fault();
+        const [order, examined] = compareOctets(out[j - 1]!.issuer, issuer);
+        this.#c.issuerOctets += examined;
+        if (order >= 0) fault();
       }
       out.push(Object.freeze({ issuer, observer, observation }));
     }
@@ -776,11 +658,9 @@ class ShapeReader {
       if (shape === null) fault();
       if (i > 0) {
         this.#c.proofComparisons++;
-        const a = out[i - 1]!.proof;
-        let k = 0;
-        while (k < PROOF_OCTETS && a[k] === proof![k]) k += 1;
-        this.#c.proofOctets += k < PROOF_OCTETS ? k + 1 : k;
-        if (k === PROOF_OCTETS || a[k]! > proof![k]!) fault();
+        const [order, examined] = compareOctets(out[i - 1]!.proof, proof!);
+        this.#c.proofOctets += examined;
+        if (order >= 0) fault();
       }
       out.push(Object.freeze({ proof: proof!, ...shape! }));
     }

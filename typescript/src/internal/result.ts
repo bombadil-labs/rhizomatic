@@ -8,14 +8,14 @@
 // that a selection returned (docs/alg2/4-32-selection-refusals.md), decoding supplied bytes, and
 // projecting a Candidates result to Answer. Nothing leads back to a local run or an Observation.
 
-import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
 import { sha256 } from "../assertion.ts";
-import { equal, ExecutionLimit, framed, Reader, Work, Writer } from "../restricted.ts";
+import { ExecutionLimit, Reader, Work, Writer } from "../restricted.ts";
 import { labelOrder, MAX_RESULT_FIELDS, readResultRecord, ValueWork, writeResultRecords, type RecordField, type Value } from "../value.ts";
 import { isObservation, observationField, observationFields, observationForm, observationRefusal, type Observation } from "./observation.ts";
 import type { Section, Site } from "./program.ts";
 import { isSelectionRefusal } from "./publication.ts";
 import { envelope, headSize, integerSize, textSize } from "./wire.ts";
+import { checkedDigest, itemInput, openDomain, refusals, snapshotItem } from "./items.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -420,18 +420,6 @@ export function projectResultWith(result: unknown, meter: unknown): PortableResu
 // ---------------------------------------------------------------------------------------------
 // Decoding
 
-/** The true extent of a Uint8Array or Buffer, read through the intrinsic accessors. */
-export function extent(x: unknown, what: string): { buffer: ArrayBufferLike; offset: number; length: number } {
-  if (!isUint8Array(x)) throw new TypeError(`${what} must be a Uint8Array`);
-  const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", x);
-  if (!isSharedArrayBuffer(buffer) && Reflect.get(ArrayBuffer.prototype, "detached", buffer) === true) {
-    throw new TypeError(`${what} is detached`);
-  }
-  const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", x);
-  const length: number = Reflect.get(Uint8Array.prototype, "length", x);
-  return { buffer, offset, length };
-}
-
 /**
  * Decodes one supplied item with an optional expected SHA-256 (12 §4). Host arguments first: the
  * meter, the input and a 32-octet expected digest (TypeError), then the input's true extent
@@ -445,23 +433,18 @@ export function extent(x: unknown, what: string): { buffer: ArrayBufferLike; off
 export function decodeResultWith(bytes: unknown, expected: unknown, meter: unknown, requested: ResultLimits): DecodeResult {
   const m = meterOf(meter);
   const limits = requested === RESULT_LIMITS ? requested : loweredResult(requested);
-  const input = extent(bytes, "the input");
-  const want = expected === undefined ? null : extent(expected, "an expected digest");
-  if (want !== null && want.length !== 32) throw new TypeError("an expected digest has exactly 32 octets");
+  const input = itemInput(bytes, expected);
   ResultWork.decoding(m);
-  if (input.length > limits.octets) throw new ExecutionLimit(`a result exceeds ${limits.octets} octets`);
+  if (input.item.length > limits.octets) throw new ExecutionLimit(`a result exceeds ${limits.octets} octets`);
   const vm = ResultWork.valueMeter(m);
   const work = ValueWork.budget(vm);
-  const item = new Uint8Array(new Uint8Array(input.buffer, input.offset, input.length));
-  Work.copy(work, item.length);
+  const owned = snapshotItem(input, work);
+  const item = owned.item;
   ResultWork.input(m, item.length);
-  const digestWanted = want === null ? null : new Uint8Array(new Uint8Array(want.buffer, want.offset, 32));
-  if (digestWanted !== null) Work.copy(work, 32);
   const read = readItem(item, m, vm, limits);
   if (read.ok === false) return read;
-  Work.hash(work, item.length);
-  const digest = sha256(item);
-  if (digestWanted !== null && !equal(digest, digestWanted)) return { ok: false, reason: "address-mismatch" };
+  const digest = checkedDigest(owned, work);
+  if (digest === null) return { ok: false, reason: "address-mismatch" };
   return { ok: true, result: constructResult(Object.freeze({ ...read.state, bytes: item, digest })) };
 }
 
@@ -469,16 +452,13 @@ type Read =
   | { readonly ok: true; readonly state: Omit<ResultState, "bytes" | "digest"> }
   | { readonly ok: false; readonly reason: Exclude<ResultDecodeRefusal, "address-mismatch"> };
 
-const ENCODING: Read = Object.freeze({ ok: false, reason: "invalid-encoding" });
-const UNSUPPORTED: Read = Object.freeze({ ok: false, reason: "unsupported" });
-const INVALID: Read = Object.freeze({ ok: false, reason: "invalid-result" });
+const REFUSED = refusals("invalid-result");
+const INVALID = REFUSED.invalid;
 
 function readItem(item: Uint8Array, m: ResultWork, vm: ValueWork, limits: ResultLimits): Read {
-  if (item.length === 0 || !framed(item, ValueWork.budget(vm))) return ENCODING;
-  const r = new Reader(item);
-  const count = r.arrayHead();
-  if (count === null || count === 0 || r.textOrNull() !== DOMAIN) return ENCODING;
-  if (count < 3 || r.smallUint() !== 2 || r.textOrNull() !== PROFILE) return UNSUPPORTED;
+  const opened = openDomain(item, DOMAIN, ValueWork.budget(vm), REFUSED);
+  if (!opened.ok) return opened;
+  const { count, reader: r } = opened;
   if (count < 4) return INVALID;
   const form = r.textOrNull();
   if (form === "answer" || form === "candidates") {

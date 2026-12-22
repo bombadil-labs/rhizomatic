@@ -6,11 +6,10 @@
 // SHA-256 and every decoded field. It is a claim about a run. Nothing here reconstructs, admits,
 // authorizes or executes anything, and nothing makes an identity from host records.
 
-import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
-import { sha256 } from "../assertion.ts";
-import { equal, ExecutionLimit, framed, memberWork, Reader, Work } from "../restricted.ts";
+import { ExecutionLimit, memberWork, Reader, Work } from "../restricted.ts";
 import { INVOCATION_LIMITS } from "./limits.ts";
-import { readEmbeddedPair, ValueWork, type Value } from "../value.ts";
+import { ValueWork, type Value } from "../value.ts";
+import { checkedDigest, compareSpans, fault, itemInput, readPair, readShape, readText, refusals, settleItem, snapshotItem, type Span } from "./items.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -360,18 +359,8 @@ export function callInstruction(id: InvocationIdentity): bigint { return callOf(
 // Decoding
 
 const DOMAINS: Readonly<Record<IdentityKind, string>> = Object.freeze({ root: "rhizomatic.invocation", call: "rhizomatic.call" });
-const PROFILE = "preview.1";
+const REFUSED = refusals("invalid-invocation");
 const LEVELS: readonly string[] = ["answer", "candidates", "basis", "replay"];
-
-/** The true extent of a Uint8Array or Buffer, read through the intrinsic accessors. */
-function extent(x: unknown, what: string): { buffer: ArrayBufferLike; offset: number; length: number } {
-  if (!isUint8Array(x)) throw new TypeError(`${what} must be a Uint8Array`);
-  const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", x);
-  if (!isSharedArrayBuffer(buffer) && Reflect.get(ArrayBuffer.prototype, "detached", buffer) === true) throw new TypeError(`${what} is detached`);
-  const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", x);
-  const length: number = Reflect.get(Uint8Array.prototype, "length", x);
-  return { buffer, offset, length };
-}
 
 /**
  * Checks one item of the expected domain with an optional expected SHA-256 (13 §4). Host
@@ -386,91 +375,32 @@ export function decodeInvocationWith(domain: unknown, bytes: unknown, expected: 
   const counts = meterOf(meter);
   const limits = requested === INVOCATION_LIMITS ? requested : loweredInvocation(requested);
   if (domain !== "root" && domain !== "call") throw new TypeError("the domain is \"root\" or \"call\"");
-  const input = extent(bytes, "the input");
-  const want = expected === undefined ? null : extent(expected, "an expected digest");
-  if (want !== null && want.length !== 32) throw new TypeError("an expected digest has exactly 32 octets");
+  const input = itemInput(bytes, expected);
   counts.items++;
   counts[domain === "root" ? "roots" : "calls"]++;
-  if (input.length > limits.octets) throw new ExecutionLimit(`an invocation item exceeds ${limits.octets} octets`);
+  if (input.item.length > limits.octets) throw new ExecutionLimit(`an invocation item exceeds ${limits.octets} octets`);
   // Fresh allowances per item. Under file intake the fraction checks also bind the intake Work.
   const work = memberWork(outer);
   const vm = new ValueWork(work);
   const local = counters();
   try {
-    const item = new Uint8Array(new Uint8Array(input.buffer, input.offset, input.length));
-    Work.copy(work, item.length);
+    const owned = snapshotItem(input, work);
+    const item = owned.item;
     local.inputOctets += item.length;
-    const digestWanted = want === null ? null : new Uint8Array(new Uint8Array(want.buffer, want.offset, 32));
-    if (digestWanted !== null) Work.copy(work, 32);
-    const read = readItem(domain, item, vm, local, limits);
+    const read = readShape(item, DOMAINS[domain], vm, REFUSED, (r, count) => {
+      const shape = new ShapeReader(item, r, vm, local, limits);
+      return domain === "root" ? shape.root(count) : shape.call(count);
+    });
     if (read.ok === false) return read;
-    Work.hash(work, item.length);
-    const digest = sha256(item);
-    if (digestWanted !== null && !equal(digest, digestWanted)) return { ok: false, reason: "address-mismatch" };
+    const digest = checkedDigest(owned, work);
+    if (digest === null) return { ok: false, reason: "address-mismatch" };
     return { ok: true, identity: constructIdentity(Object.freeze({ kind: domain, bytes: item, digest, ...read.fields })) };
   } finally {
-    settle(counts, local, work, vm);
-  }
-}
-
-/** Adds one item's counts, and its Work and ValueWork, to the meter. */
-function settle(into: Counters, local: Counters, work: Work, vm: ValueWork): void {
-  const w = work.toJSON();
-  const v = vm.toJSON();
-  local.copiedOctets += w.copied;
-  local.framedOctets += w.framed;
-  local.framedItems += w.items;
-  local.hashes += Work.hashCount(work);
-  local.hashedOctets += w.hashed;
-  local.typeNodes += v.typeNodes;
-  local.valueNodes += v.valueNodes;
-  local.typeChecks += v.typeChecks;
-  local.valueComparisons += v.comparisons;
-  local.valueComponents += v.components;
-  local.valueOctets += v.octets;
-  local.valueWidths += v.widths;
-  local.fractions += w.fractions;
-  for (const k of Object.keys(local) as (keyof Counters)[]) {
-    if (k === "items" || k === "roots" || k === "calls") continue;
-    into[k] += local[k];
+    settleItem(counts, local, work, vm);
   }
 }
 
 type Fields = Pick<IdentityState, "args" | "root" | "call">;
-type Read =
-  | { readonly ok: true; readonly fields: Fields }
-  | { readonly ok: false; readonly reason: Exclude<InvocationRefusal, "address-mismatch"> };
-
-const ENCODING: Read = Object.freeze({ ok: false, reason: "invalid-encoding" });
-const UNSUPPORTED: Read = Object.freeze({ ok: false, reason: "unsupported" });
-const INVALID: Read = Object.freeze({ ok: false, reason: "invalid-invocation" });
-
-/** A shape fault, thrown inside the shape check and caught at its boundary. */
-export class Shape {}
-export function fault(): never {
-  throw new Shape();
-}
-
-function readItem(domain: IdentityKind, item: Uint8Array, vm: ValueWork, c: Counters, limits: InvocationLimits): Read {
-  if (item.length === 0 || !framed(item, ValueWork.budget(vm))) return ENCODING;
-  const r = new Reader(item);
-  const count = r.arrayHead();
-  if (count === null || count === 0 || r.textOrNull() !== DOMAINS[domain]) return ENCODING;
-  if (count < 2 || r.smallUint() !== 2) return UNSUPPORTED;
-  if (count < 3 || r.textOrNull() !== PROFILE) return UNSUPPORTED;
-  try {
-    const shape = new ShapeReader(item, r, vm, c, limits);
-    const fields = domain === "root" ? shape.root(count) : shape.call(count);
-    if (r.position !== item.length) throw new Error("a framed invocation item was not fully consumed");
-    return { ok: true, fields };
-  } catch (error) {
-    if (error instanceof Shape) return INVALID;
-    throw error;
-  }
-}
-
-/** A field's span in the owned item, for comparing a repeated component with its representative. */
-type Span = readonly [start: number, end: number];
 interface Representative {
   /** The last root slot holding this name. */
   slot: number;
@@ -678,24 +608,13 @@ class ShapeReader {
     const out: Value[] = [];
     let nodes = 0;
     for (let i = 0; i < n; i += 1) {
-      const at = this.#r.position;
-      const work = ValueWork.budget(this.#vm);
-      const framedBefore = work.framed;
-      let pair;
-      try {
-        pair = readEmbeddedPair(this.#item, at, this.#vm);
-      } finally {
-        // The scan completes even if a type, node or fraction limit stops construction.
-        this.#c.pairScans++;
-        this.#c.pairScanOctets += work.framed - framedBefore;
-      }
-      if (pair === null) fault();
+      const pair = readPair(this.#item, this.#r, this.#vm, this.#c);
       this.#c.arguments++;
-      if (pair!.nodes > this.#limits.argumentNodes - nodes) throw new ExecutionLimit(`invocation arguments exceed ${this.#limits.argumentNodes} expanded nodes`);
-      nodes += pair!.nodes;
-      this.#c.argumentNodes += pair!.nodes;
-      out.push(pair!.value);
-      this.#r.seek(pair!.end);
+      if (pair.nodes > this.#limits.argumentNodes - nodes) throw new ExecutionLimit(`invocation arguments exceed ${this.#limits.argumentNodes} expanded nodes`);
+      nodes += pair.nodes;
+      this.#c.argumentNodes += pair.nodes;
+      out.push(pair.value);
+      this.#r.seek(pair.end);
     }
     return Object.freeze(out);
   }
@@ -762,28 +681,18 @@ class ShapeReader {
 
   /** A Text name, its UTF-8 octets charged once per occurrence. */
   #name<T>(index: NameNode<T>): { name: string; node: NameNode<T> } {
-    const start = this.#r.position;
-    const s = this.#r.textOrNull();
-    if (s === null) fault();
+    const { text, span: [start, end] } = readText(this.#item, this.#r);
     this.#c.nameChecks++;
-    // Exclude the CBOR head without re-encoding the name.
-    const info = this.#item[start]! & 31;
-    const head = info < 24 ? 1 : 1 + (1 << (info - 24));
-    this.#c.nameOctets += this.#r.position - start - head;
-    return { name: s!, node: index.locate(this.#item, start + head, this.#r.position, this.#c) };
+    this.#c.nameOctets += end - start;
+    return { name: text, node: index.locate(this.#item, start, end, this.#c) };
   }
 
   /** Field k of a repeated component against its representative, by exact bytes. */
   #same(rep: Representative | undefined, k: number, start: number): void {
     if (rep === undefined) return;
-    const [a, b] = rep.spans[k]!;
-    const end = this.#r.position;
-    const n = end - start;
-    let i = 0;
-    const limit = Math.min(n, b - a);
-    while (i < limit && this.#item[a + i] === this.#item[start + i]) i += 1;
-    this.#c.comparedOctets += i < limit ? i + 1 : i;
-    if (i < limit || n !== b - a) fault();
+    const [order, examined] = compareSpans(this.#item, rep.spans[k]!, [start, this.#r.position]);
+    this.#c.comparedOctets += examined;
+    if (order !== 0) fault();
   }
 
   slots(): RootState["slots"] {

@@ -8,18 +8,20 @@
 // item from host records.
 
 import { createHash } from "node:crypto";
-import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
-import { sha256 } from "../assertion.ts";
 import { isIndexName, keyResponseType, type IndexName } from "../request.ts";
-import { equal, ExecutionLimit, framed, memberWork, Reader, Work } from "../restricted.ts";
-import { hasType, labelOrder, readEmbeddedPair, readResultRecord, ValueWork, type RecordField, type Value } from "../value.ts";
+import { ExecutionLimit, memberWork, Reader, Work } from "../restricted.ts";
+import { hasType, labelOrder, readResultRecord, ValueWork, type RecordField, type Value } from "../value.ts";
 import {
-  basisShape, counters as invocationCounters, fault, INVOCATION_LIMITS, Shape, type ComponentState, type Cutoff, type InvocationLimits,
+  basisShape, counters as invocationCounters, INVOCATION_LIMITS, type ComponentState, type Cutoff, type InvocationLimits,
   type RestrictionState,
 } from "./invocation.ts";
 import { decodeResultWith, projectResultWith, RESULT_LIMITS, ResultWork, type PortableResult } from "./result.ts";
 import { requireExportKey } from "./export.ts";
 import { envelope } from "./wire.ts";
+import { compareOctets, sameOctets } from "./octets.ts";
+import {
+  checkedDigest, compareSpans, countScan, fault, itemInput, readPair, readShape, readText, refusals, settleItem, snapshotItem, type Span,
+} from "./items.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -395,15 +397,9 @@ export function sameBasisWith(a: unknown, b: unknown, meter: unknown): boolean {
   const x = stateOf(a).bytes;
   const y = stateOf(b).bytes;
   counts.equalities++;
-  if (x.length !== y.length) return false;
-  for (let i = 0; i < x.length; i += 1) {
-    if (x[i] !== y[i]) {
-      counts.equalityOctets += i + 1;
-      return false;
-    }
-  }
-  counts.equalityOctets += x.length;
-  return true;
+  const [same, examined] = sameOctets(x, y);
+  counts.equalityOctets += examined;
+  return same;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -457,19 +453,9 @@ export function projectBasisWith(b: unknown, level: unknown, meter: unknown): Po
 // Decoding
 
 const DOMAIN = "rhizomatic.basis";
-const PROFILE = "preview.1";
+const REFUSED = refusals("invalid-basis");
 /** ["rhizomatic.value", 2, "preview.1" before a standalone type and payload (05 §1): 29 octets. */
 const VALUE_PREFIX = envelope(5, "rhizomatic.value");
-
-/** The true extent of a Uint8Array or Buffer, read through the intrinsic accessors. */
-function extent(x: unknown, what: string): { buffer: ArrayBufferLike; offset: number; length: number } {
-  if (!isUint8Array(x)) throw new TypeError(`${what} must be a Uint8Array`);
-  const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", x);
-  if (!isSharedArrayBuffer(buffer) && Reflect.get(ArrayBuffer.prototype, "detached", buffer) === true) throw new TypeError(`${what} is detached`);
-  const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", x);
-  const length: number = Reflect.get(Uint8Array.prototype, "length", x);
-  return { buffer, offset, length };
-}
 
 /**
  * Checks one supplied item with an optional expected SHA-256 (14 §4). Host arguments first
@@ -484,30 +470,25 @@ function extent(x: unknown, what: string): { buffer: ArrayBufferLike; offset: nu
 export function decodeBasisWith(bytes: unknown, expected: unknown, meter: unknown, requested: BasisLimits, outer: Work | null = null): DecodeBasis {
   const counts = countsOf(meter);
   const limits = requested === BASIS_LIMITS ? requested : loweredBasis(requested);
-  const input = extent(bytes, "the input");
-  const want = expected === undefined ? null : extent(expected, "an expected digest");
-  if (want !== null && want.length !== 32) throw new TypeError("an expected digest has exactly 32 octets");
+  const input = itemInput(bytes, expected);
   counts.items++;
-  if (input.length > limits.octets) throw new ExecutionLimit(`a Basis item exceeds ${limits.octets} octets`);
+  if (input.item.length > limits.octets) throw new ExecutionLimit(`a Basis item exceeds ${limits.octets} octets`);
   // Fresh allowances per item. Under file intake the fraction checks also bind the intake Work.
   const work = memberWork(outer);
   const vm = new ValueWork(work);
   const local = counters();
   try {
-    const item = new Uint8Array(new Uint8Array(input.buffer, input.offset, input.length));
-    Work.copy(work, item.length);
+    const owned = snapshotItem(input, work);
+    const item = owned.item;
     local.inputOctets += item.length;
-    const digestWanted = want === null ? null : new Uint8Array(new Uint8Array(want.buffer, want.offset, 32));
-    if (digestWanted !== null) Work.copy(work, 32);
-    const read = readItem(item, vm, local, limits);
+    const read = readShape(item, DOMAIN, vm, REFUSED, (r, count) => new BasisReader(item, r, vm, local, limits).read(count));
     if (read.ok === false) return read;
-    Work.hash(work, item.length);
-    const digest = sha256(item);
-    if (digestWanted !== null && !equal(digest, digestWanted)) return { ok: false, reason: "address-mismatch" };
+    const digest = checkedDigest(owned, work);
+    if (digest === null) return { ok: false, reason: "address-mismatch" };
     const commitments = read.fields.requests.map((q) => (q.response.form === "rows" ? commitment(item, q.response.span, work, local) : null));
     return { ok: true, basis: constructBasis(Object.freeze({ ...read.fields, bytes: item, digest, commitments: Object.freeze(commitments) })) };
   } finally {
-    settle(counts, local, work, vm);
+    settleItem(counts, local, work, vm);
   }
 }
 
@@ -522,72 +503,12 @@ function commitment(item: Uint8Array, [start, end]: readonly [number, number], w
   return new Uint8Array(createHash("sha256").update(VALUE_PREFIX).update(body).digest());
 }
 
-/** Adds one item's counts, and its Work and ValueWork, to the meter. */
-function settle(into: Counters, local: Counters, work: Work, vm: ValueWork): void {
-  const w = work.toJSON();
-  const v = vm.toJSON();
-  local.copiedOctets += w.copied;
-  local.framedOctets += w.framed;
-  local.framedItems += w.items;
-  local.hashes += Work.hashCount(work);
-  local.hashedOctets += w.hashed;
-  local.typeNodes += v.typeNodes;
-  local.valueNodes += v.valueNodes;
-  local.typeChecks += v.typeChecks;
-  local.valueComparisons += v.comparisons;
-  local.valueComponents += v.components;
-  local.valueOctets += v.octets;
-  local.valueWidths += v.widths;
-  local.fractions += w.fractions;
-  for (const k of Object.keys(local) as (keyof Counters)[]) {
-    if (k === "items") continue;
-    into[k] += local[k];
-  }
-}
-
 type Fields = Omit<BasisState, "bytes" | "digest" | "commitments">;
-type Read =
-  | { readonly ok: true; readonly fields: Fields }
-  | { readonly ok: false; readonly reason: Exclude<BasisRefusal, "address-mismatch"> };
-
-const ENCODING: Read = Object.freeze({ ok: false, reason: "invalid-encoding" });
-const UNSUPPORTED: Read = Object.freeze({ ok: false, reason: "unsupported" });
-const INVALID: Read = Object.freeze({ ok: false, reason: "invalid-basis" });
-
-function readItem(item: Uint8Array, vm: ValueWork, c: Counters, limits: BasisLimits): Read {
-  if (item.length === 0 || !framed(item, ValueWork.budget(vm))) return ENCODING;
-  const r = new Reader(item);
-  const count = r.arrayHead();
-  if (count === null || count === 0 || r.textOrNull() !== DOMAIN) return ENCODING;
-  if (count < 2 || r.smallUint() !== 2) return UNSUPPORTED;
-  if (count < 3 || r.textOrNull() !== PROFILE) return UNSUPPORTED;
-  try {
-    const fields = new BasisReader(item, r, vm, c, limits).read(count);
-    if (r.position !== item.length) throw new Error("a framed Basis item was not fully consumed");
-    return { ok: true, fields };
-  } catch (error) {
-    if (error instanceof Shape) return INVALID;
-    throw error;
-  }
-}
-
-/** Unsigned octet order of two spans of the item, a proper prefix first. Charges the octets examined. */
-function compareSpans(item: Uint8Array, a: readonly [number, number], b: readonly [number, number], c: Counters): number {
-  const la = a[1] - a[0];
-  const lb = b[1] - b[0];
-  const n = Math.min(la, lb);
-  let i = 0;
-  while (i < n && item[a[0] + i] === item[b[0] + i]) i += 1;
-  c.tripleOctets += i < n ? i + 1 : i;
-  if (i < n) return item[a[0] + i]! - item[b[0] + i]!;
-  return la - lb;
-}
-
 /** The spans of one triple: the UTF-8 of the name and the index, and the complete key pair. */
 interface Triple {
-  readonly name: readonly [number, number];
-  readonly index: readonly [number, number];
-  readonly key: readonly [number, number];
+  readonly name: Span;
+  readonly index: Span;
+  readonly key: Span;
 }
 
 /**
@@ -629,19 +550,6 @@ class BasisReader {
     return { pin, publications, at, args, slots, restrictions, requests, outputs, candidates, records };
   }
 
-  /** One embedded pair at the current position, its extra framing scan counted. Null on a fault. */
-  #pair(): { readonly value: Value; readonly end: number; readonly nodes: number } | null {
-    const work = ValueWork.budget(this.#vm);
-    const before = work.framed;
-    try {
-      return readEmbeddedPair(this.#item, this.#r.position, this.#vm);
-    } finally {
-      // The scan completes even if a type, node or fraction limit stops construction.
-      this.#c.pairScans++;
-      this.#c.pairScanOctets += work.framed - before;
-    }
-  }
-
   /** [ordinal, pair] entries in strictly increasing parameter order, each pair complete before its nodes join the aggregate. */
   #arguments(): Fields["args"] {
     const n = this.#shape.sequence(this.#limits.arguments, "arguments");
@@ -652,14 +560,13 @@ class BasisReader {
       const ordinal = this.#shape.ordinal("parameter");
       this.#c.parameterOrdinals++;
       if (i > 0 && !this.#shape.less(out[i - 1]!.ordinal, ordinal)) fault();
-      const pair = this.#pair();
-      if (pair === null) fault();
+      const pair = readPair(this.#item, this.#r, this.#vm, this.#c);
       this.#c.arguments++;
-      if (pair!.nodes > this.#limits.argumentNodes - nodes) throw new ExecutionLimit(`Basis arguments exceed ${this.#limits.argumentNodes} expanded nodes`);
-      nodes += pair!.nodes;
-      this.#c.argumentNodes += pair!.nodes;
-      out.push(Object.freeze({ ordinal, value: pair!.value }));
-      this.#r.seek(pair!.end);
+      if (pair.nodes > this.#limits.argumentNodes - nodes) throw new ExecutionLimit(`Basis arguments exceed ${this.#limits.argumentNodes} expanded nodes`);
+      nodes += pair.nodes;
+      this.#c.argumentNodes += pair.nodes;
+      out.push(Object.freeze({ ordinal, value: pair.value }));
+      this.#r.seek(pair.end);
     }
     return Object.freeze(out);
   }
@@ -673,25 +580,15 @@ class BasisReader {
     this.#c.requestNodes += nodes;
   }
 
-  /** A Text item: its decoded string and the span of its UTF-8 contents. */
-  #text(): { readonly text: string; readonly span: readonly [number, number] } {
-    const start = this.#r.position;
-    const s = this.#r.textOrNull();
-    if (s === null) fault();
-    const info = this.#item[start]! & 31;
-    const head = info < 24 ? 1 : 1 + (1 << (info - 24));
-    return { text: s!, span: [start + head, this.#r.position] };
-  }
-
   /** Strict order by name, then index (Text order), then the complete encoded key pair (unsigned octets). */
   #after(prev: Triple, next: Triple): boolean {
     this.#c.tripleComparisons++;
-    const item = this.#item;
-    const name = compareSpans(item, prev.name, next.name, this.#c);
-    if (name !== 0) return name < 0;
-    const index = compareSpans(item, prev.index, next.index, this.#c);
-    if (index !== 0) return index < 0;
-    return compareSpans(item, prev.key, next.key, this.#c) < 0;
+    for (const field of ["name", "index", "key"] as const) {
+      const [order, examined] = compareSpans(this.#item, prev[field], next[field]);
+      this.#c.tripleOctets += examined;
+      if (order !== 0) return order < 0;
+    }
+    return false;
   }
 
   #requests(): Fields["requests"] {
@@ -701,22 +598,21 @@ class BasisReader {
     for (let i = 0; i < n; i += 1) {
       this.#c.requests++;
       if (this.#r.arrayHead() !== 6) fault();
-      const name = this.#text();
-      const index = this.#text();
+      const name = readText(this.#item, this.#r);
+      const index = readText(this.#item, this.#r);
       if (!isIndexName(index.text)) fault();
       // The key: a complete canonical pair with one of the index's key schemas, even on a probe.
       const keyStart = this.#r.position;
-      const key = this.#pair();
-      if (key === null) fault();
+      const key = readPair(this.#item, this.#r, this.#vm, this.#c);
       this.#c.keys++;
-      const type = keyResponseType(index.text, key!.value, this.#vm);
+      const type = keyResponseType(index.text, key.value, this.#vm);
       if (type === null) fault();
-      const triple: Triple = { name: name.span, index: index.span, key: [keyStart, key!.end] };
+      const triple: Triple = { name: name.span, index: index.span, key: [keyStart, key.end] };
       // Order before the key's nodes join the aggregate: a repeat at the crossing key is a fault.
       if (prev !== null && !this.#after(prev, triple)) fault();
       prev = triple;
-      this.#requestCharge(key!.nodes);
-      this.#r.seek(key!.end);
+      this.#requestCharge(key.nodes);
+      this.#r.seek(key.end);
       const issuers = this.#issuerList();
       const qualificationStart = this.#r.position;
       const qualification = this.#r.smallUint();
@@ -724,7 +620,7 @@ class BasisReader {
       if (qualification === null || qualification > 2) fault();
       const response = this.#response(type!);
       out.push(Object.freeze({
-        name: name.text, index: index.text as IndexName, key: key!.value, issuers, qualification: qualification as Qualification, response,
+        name: name.text, index: index.text as IndexName, key: key.value, issuers, qualification: qualification as Qualification, response,
       }));
     }
     return Object.freeze(out);
@@ -744,11 +640,9 @@ class BasisReader {
       if (key === null || key.length !== 32) fault();
       if (j > 0) {
         this.#c.issuerComparisons++;
-        const a = out[j - 1]!.key;
-        let k = 0;
-        while (k < 32 && a[k] === key![k]) k += 1;
-        this.#c.issuerOctets += k < 32 ? k + 1 : k;
-        if (k === 32 || a[k]! > key![k]!) fault();
+        const [order, examined] = compareOctets(out[j - 1]!.key, key!);
+        this.#c.issuerOctets += examined;
+        if (order >= 0) fault();
       }
       const flag = this.#r.bool();
       if (flag === null) fault();
@@ -774,26 +668,18 @@ class BasisReader {
     }
     if (head !== 4) fault();
     const start = this.#r.position;
-    const pair = this.#pair();
-    if (pair === null || !hasType(pair.value, type, this.#vm)) fault();
-    this.#requestCharge(pair!.nodes);
+    const pair = readPair(this.#item, this.#r, this.#vm, this.#c);
+    if (!hasType(pair.value, type, this.#vm)) fault();
+    this.#requestCharge(pair.nodes);
     this.#c.rows++;
-    this.#r.seek(pair!.end);
-    return Object.freeze({ form: "rows", rows: pair!.value, span: Object.freeze([start, pair!.end] as const) });
+    this.#r.seek(pair.end);
+    return Object.freeze({ form: "rows", rows: pair.value, span: Object.freeze([start, pair.end] as const) });
   }
 
   /** The outputs and candidates record pairs under the result reader's rules, with disjoint labels. */
   #records(): { outputs: readonly RecordField[]; candidates: readonly RecordField[] } {
-    const read = (allowance: number, minimum: 0 | 1) => {
-      const work = ValueWork.budget(this.#vm);
-      const before = work.framed;
-      try {
-        return readResultRecord(this.#item, this.#r.position, allowance, minimum, this.#vm, (n) => { this.#c.labelComparisons += n; });
-      } finally {
-        this.#c.pairScans++;
-        this.#c.pairScanOctets += work.framed - before;
-      }
-    };
+    const read = (allowance: number, minimum: 0 | 1) => countScan(this.#vm, this.#c, () =>
+      readResultRecord(this.#item, this.#r.position, allowance, minimum, this.#vm, (n) => { this.#c.labelComparisons += n; }));
     const outputs = read(this.#limits.fields, 1);
     if (outputs === null) fault();
     this.#c.fields += outputs!.fields.length;

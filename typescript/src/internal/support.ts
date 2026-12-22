@@ -10,17 +10,18 @@
 // the authorship of evidence.
 
 import { sha256 } from "../assertion.ts";
-import { equal, ExecutionLimit, framed, Reader, Work } from "../restricted.ts";
+import { equal, ExecutionLimit, Reader, Work } from "../restricted.ts";
 import {
   computeSupportDelta, labelOrder, readSupportChanges, setSize, supportDeltaSet, supportDeltaTypes, ValueWork,
   type SupportComputed, type SupportDelta, type Value, type ValueType,
 } from "../value.ts";
 import {
-  extent, readRefusal, siteFits,
-  isPortableResult, resultDigest, resultField, resultFields, resultForm, resultRefusal,
-  type PortableResult, type ResultReason, type ResultSite,
+  readRefusal, siteFits, isPortableResult, resultDigest, resultField, resultFields, resultForm, resultRefusal, type PortableResult, type ResultReason,
+  type ResultSite,
 } from "./result.ts";
 import { headSize, integerSize, ItemWriter, stringSize } from "./wire.ts";
+import { sameOctets, suppliedView } from "./octets.ts";
+import { checkedDigest, itemInput, openDomain, refusals, snapshotItem } from "./items.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -298,9 +299,9 @@ const PROFILE = "preview.1";
 
 /** An owned copy of a 32-octet pin, taken when read. */
 function pinOf(x: unknown, what: string, work: Work): Uint8Array {
-  const e = extent(x, what);
+  const e = suppliedView(x, what);
   if (e.length !== 32) throw new TypeError(`${what} has exactly 32 octets`);
-  const pin = new Uint8Array(new Uint8Array(e.buffer, e.offset, 32));
+  const pin = new Uint8Array(e);
   Work.copy(work, 32);
   return pin;
 }
@@ -513,23 +514,18 @@ function seal(m: SupportWork, bytes: Uint8Array, before: SupportSide, after: Sup
 export function decodeSupportWith(bytes: unknown, expected: unknown, meter: unknown, requested: SupportLimits): DecodeSupport {
   const m = meterOf(meter);
   const limits = requested === SUPPORT_LIMITS ? requested : loweredSupport(requested);
-  const input = extent(bytes, "the input");
-  const want = expected === undefined ? null : extent(expected, "an expected digest");
-  if (want !== null && want.length !== 32) throw new TypeError("an expected digest has exactly 32 octets");
+  const input = itemInput(bytes, expected);
   SupportWork.decoding(m);
-  if (input.length > limits.octets) throw new ExecutionLimit(`a support report exceeds ${limits.octets} octets`);
+  if (input.item.length > limits.octets) throw new ExecutionLimit(`a support report exceeds ${limits.octets} octets`);
   const vm = SupportWork.valueMeter(m);
   const work = ValueWork.budget(vm);
-  const item = new Uint8Array(new Uint8Array(input.buffer, input.offset, input.length));
-  Work.copy(work, item.length);
+  const owned = snapshotItem(input, work);
+  const item = owned.item;
   SupportWork.input(m, item.length);
-  const digestWanted = want === null ? null : new Uint8Array(new Uint8Array(want.buffer, want.offset, 32));
-  if (digestWanted !== null) Work.copy(work, 32);
   const read = readReport(item, m, vm, limits);
   if (read.ok === false) return read;
-  Work.hash(work, item.length);
-  const digest = sha256(item);
-  if (digestWanted !== null && !equal(digest, digestWanted)) return { ok: false, reason: "address-mismatch" };
+  const digest = checkedDigest(owned, work);
+  if (digest === null) return { ok: false, reason: "address-mismatch" };
   if (read.delta !== null) SupportWork.outputs(m, read.delta);
   return { ok: true, report: constructReport(Object.freeze({ bytes: item, digest, before: read.before, after: read.after, outcome: read.outcome, delta: read.delta })) };
 }
@@ -538,9 +534,8 @@ type Read =
   | { readonly ok: true; readonly before: SupportSide; readonly after: SupportSide; readonly outcome: SupportOutcome; readonly delta: SupportDelta | null }
   | { readonly ok: false; readonly reason: Exclude<SupportDecodeRefusal, "address-mismatch"> };
 
-const ENCODING: Read = Object.freeze({ ok: false, reason: "invalid-encoding" });
-const UNSUPPORTED: Read = Object.freeze({ ok: false, reason: "unsupported" });
-const INVALID: Read = Object.freeze({ ok: false, reason: "invalid-comparison" });
+const REFUSED = refusals("invalid-comparison");
+const INVALID = REFUSED.invalid;
 
 /** One side record, or null on any violation of 12 §3. Each pin and digest read is a 32-octet copy. */
 function readSide(r: Reader, m: SupportWork, limits: SupportLimits, work: Work): SupportSide | null {
@@ -589,11 +584,9 @@ function readSide(r: Reader, m: SupportWork, limits: SupportLimits, work: Work):
 const success = (s: SupportSide) => s.observation.form === "answer" || s.observation.form === "candidates";
 
 function readReport(item: Uint8Array, m: SupportWork, vm: ValueWork, limits: SupportLimits): Read {
-  if (item.length === 0 || !framed(item, ValueWork.budget(vm))) return ENCODING;
-  const r = new Reader(item);
-  const count = r.arrayHead();
-  if (count === null || count === 0 || r.textOrNull() !== DOMAIN) return ENCODING;
-  if (count < 3 || r.smallUint() !== 2 || r.textOrNull() !== PROFILE) return UNSUPPORTED;
+  const opened = openDomain(item, DOMAIN, ValueWork.budget(vm), REFUSED);
+  if (!opened.ok) return opened;
+  const { count, reader: r } = opened;
   if (count !== 6) return INVALID;
   const before = readSide(r, m, limits, ValueWork.budget(vm));
   if (before === null) return INVALID;
@@ -678,12 +671,7 @@ export function sideEquals(report: unknown, which: "before" | "after", expected:
 export function sameReportBytes(a: unknown, b: unknown, compared: (n: number) => void): boolean {
   const x = stateOf(a).bytes;
   const y = stateOf(b).bytes;
-  if (x.length !== y.length) {
-    compared(0);
-    return false;
-  }
-  let i = 0;
-  while (i < x.length && x[i] === y[i]) i += 1;
-  compared(i === x.length ? i : i + 1);
-  return i === x.length;
+  const [same, examined] = sameOctets(x, y);
+  compared(examined);
+  return same;
 }
