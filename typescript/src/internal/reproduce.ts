@@ -16,7 +16,7 @@
 import { encodeRequest, RequestWork, type Request } from "../request.ts";
 import { registerGate } from "./acquire.ts";
 import { BasisWork } from "./basis.ts";
-import { requireCallsKey } from "./calls.ts";
+import { requireCallsKey } from "./keys.ts";
 import type { Candidates } from "./coverage.ts";
 import { LISTED_LIMITS, listedEvidence, ListedWork, loweredListed, type ListedLimits } from "./listed.ts";
 import { lowered, PROGRAM_LIMITS, type ProgramLimits } from "./program.ts";

@@ -2,7 +2,7 @@
 // spec/alg2/07-relations.md and 14-basis.md.
 
 import { RULE_LIMITS } from "../limits.ts";
-import { requireCalculationKey } from "../calculation.ts";
+import { requireCalculationKey } from "../keys.ts";
 import type { ExpressionWork } from "./work.ts";
 import { MAX_CONVERSION_OCTETS, type ProgramOccurrences, type RunBudget } from "./budget.ts";
 import type {

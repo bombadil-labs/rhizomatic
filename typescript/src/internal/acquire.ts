@@ -12,7 +12,7 @@ import { snapshotRoster, type Lookup, type RosterEntry } from "./coverage.ts";
 import { DemandsWork, type Snap } from "./demands.ts";
 import { ResponseWork, snapshotResponse, type Supplied } from "./response.ts";
 import { LIMITS, type Totals } from "./totals.ts";
-import { requireCallsKey } from "./calls.ts";
+import { requireCallsKey } from "./keys.ts";
 
 /** The local ceilings of one acquisition, inclusive. A private execution policy, not a wire rule. */
 export const MAX_COLUMNS = LIMITS.demands;

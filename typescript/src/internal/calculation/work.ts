@@ -17,7 +17,7 @@ import { StandingWork } from "../standing-work.ts";
  * sixteen; key octets bound the embedded key pairs charged per logical use. The rule allowances
  * are one each for every pair and correction of the calculation (docs/alg2/3-45-shared-evidence.md);
  * the reached Set, group, pair and output ceilings hold per correction. The 4.11 instance ceiling
- * has already bounded the expansion. Written out: this module and ../../value.ts import each other.
+ * has already bounded the expansion. Written out, not read from ../program.ts or ../../value.ts.
  */
 export interface CalculationLimits {
   /** Executed expression occurrences over every instance, value arguments and rule steps included. */

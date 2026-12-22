@@ -2,7 +2,7 @@
 
 import type { StrictWork } from "../strict.ts";
 import { ExecutionLimit } from "../../restricted.ts";
-import { requireCalculationKey } from "../calculation.ts";
+import { requireCalculationKey } from "../keys.ts";
 import {
   construct, NONE, open, type P, payloadNodes, SCALARS, typeNodes, type Value,
 } from "./rep.ts";

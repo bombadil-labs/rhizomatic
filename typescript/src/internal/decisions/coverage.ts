@@ -2,7 +2,7 @@
 
 import type { Qualification } from "../../evidence.ts";
 import type { Request } from "../../request.ts";
-import { requireCallsKey } from "../calls.ts";
+import { requireCallsKey } from "../keys.ts";
 import { requireExportKey } from "../export.ts";
 import {
   CoverageWork, type Disposition, type Kept, type Lookup, type RosterEntry, run as runCoverage,

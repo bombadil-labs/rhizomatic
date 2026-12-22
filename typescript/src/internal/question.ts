@@ -10,7 +10,7 @@
 // up an issuer, checks a proof, executes or verifies.
 
 import { basisDigest, isBasis, type BasisItem } from "./basis.ts";
-import { requireCallsKey } from "./calls.ts";
+import { requireCallsKey } from "./keys.ts";
 import { identityDigest, identityKind, isInvocationIdentity, type InvocationIdentity } from "./invocation.ts";
 import {
   evaluationContext, evaluationInvocation, evaluationQuestion, evaluationRequests, evaluationRevision, evaluationRevisions, extent, isReplayItem,

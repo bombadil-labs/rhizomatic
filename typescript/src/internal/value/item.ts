@@ -1,7 +1,6 @@
 // Links from one collection result to the items that made it: spec/alg2/07-relations.md §§2 and 4.
 
-import { requireCalculationKey } from "../calculation.ts";
-import { isProgramArgumentKey } from "../program.ts";
+import { isProgramArgumentKey, requireCalculationKey } from "../keys.ts";
 import { construct, NONE, open, type P, RECORD, type Value } from "./rep.ts";
 import { ExpressionWork } from "./work.ts";
 import { freshArithmetic, freshBudget, MAX_SET_COMPONENTS } from "./budget.ts";

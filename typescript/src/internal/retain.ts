@@ -17,7 +17,7 @@ import { prefixRevision, type ColumnPrefix } from "../request.ts";
 import { ExecutionLimit, Writer } from "../restricted.ts";
 import { MAX_AGGREGATE_NODES, MAX_NODES, MAX_TYPE_LEVELS, sizeSegments, ValueWork, type Segment, type Value } from "../value.ts";
 import { basisDigest, type BasisItem } from "./basis.ts";
-import { requireCallsKey } from "./calls.ts";
+import { requireCallsKey } from "./keys.ts";
 import { requireExportKey } from "./export.ts";
 import { coverageAuthorities } from "./decisions.ts";
 import { ProduceWork, type BasisLinks, type Prepared } from "./produce.ts";

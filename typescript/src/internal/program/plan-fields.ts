@@ -3,7 +3,7 @@
 import type { IndexName } from "../../request.ts";
 import type { CheckedRule, MatchMode, ParameterKind, ValueType } from "../../value.ts";
 import { requireExportKey } from "../export.ts";
-import { requireInputsKey } from "../inputs.ts";
+import { requireInputsKey } from "../keys.ts";
 import {
   type Body, type DiscoverMode, type ExpressionSpan, type GraphState, type Link, openGraph,
   openPlan, type OperandLink, type Operation, type ProgramGraph, type ProgramPlan, type ProgramRun,

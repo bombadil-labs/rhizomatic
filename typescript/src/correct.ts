@@ -124,7 +124,7 @@ import {
 } from "./demands.ts";
 import type { Column } from "./internal/acquire.ts";
 import { CorrectWork } from "./internal/correct-work.ts";
-import { requireSharedKey } from "./internal/shared.ts";
+import { requireSharedKey } from "./internal/keys.ts";
 import type { Fallback } from "./internal/decisions.ts";
 import { responseValue } from "./internal/decisions.ts";
 import { standingDecision, standing, inspectStanding, type DecidedPair, type Standing } from "./standing.ts";

@@ -28,12 +28,7 @@ import {
   DEFAULT_SEQUENCE_LIMITS, MAX_SEQUENCE_COLUMNS, prepareCheckedStepwise, prepareStepwise, readColumns, type CheckedColumns, type SequenceLimits,
 } from "./sequence.ts";
 import { SequenceWork } from "./sequence-work.ts";
-import { requireProgramKey } from "./program.ts";
-
-const sharedKey = Symbol("shared reads and corrections");
-export function requireSharedKey(key: unknown): void {
-  if (key !== sharedKey) throw new TypeError("only a run of supplied reads and corrections can use this step");
-}
+import { requireProgramKey, sharedKey } from "./keys.ts";
 
 /** An indexed strict read: its index, checked key Set and slot of distinct table positions. */
 export interface SharedRead {

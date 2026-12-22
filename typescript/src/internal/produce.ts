@@ -16,7 +16,7 @@ import { requestQuestion, prefixItems, type ColumnPrefix } from "../request.ts";
 import { ExecutionLimit, Writer } from "../restricted.ts";
 import { encodeValuePair, labelOrder, MAX_NODES, MAX_TYPE_LEVELS, sizeSegments, ValueWork, type RecordField, type Segment, type Value } from "../value.ts";
 import { BASIS_LIMITS, BasisWork, basisRequest, decodeBasisWith, loweredBasis, type BasisItem, type BasisLimits } from "./basis.ts";
-import { requireCallsKey } from "./calls.ts";
+import { requireCallsKey } from "./keys.ts";
 import { coverageIssuers, responseValue } from "./decisions.ts";
 import { RootWork } from "./root.ts";
 

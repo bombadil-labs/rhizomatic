@@ -23,7 +23,7 @@ import { inspectStanding } from "../standing.ts";
 import type { Column } from "./acquire.ts";
 import { DemandsWork } from "./demands.ts";
 import { ResponseWork } from "./response.ts";
-import { requireCallsKey } from "./calls.ts";
+import { programKey, requireCallsKey } from "./keys.ts";
 import { ProgramWork } from "./program-work.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "./sequence.ts";
 import { beginSequence } from "./session.ts";
@@ -33,7 +33,6 @@ import { demandsPerRef } from "./discover.ts";
 import {
   checkedLevel, type Observation, type ObservationLevel, sealRefusal, sealSuccess,
 } from "./observation.ts";
-import { programKey } from "./keys.ts";
 import { lowered, PROGRAM_LIMITS, type ProgramLimits } from "./program/limits.ts";
 import {
   type Body, constructRun, type DeclaredState, type InstanceState, type InstructionRun, type Link,

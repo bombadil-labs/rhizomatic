@@ -15,9 +15,7 @@ import {
   MAX_USES, type Plan, prepareCheckedStepwise, prepareSequence, prepareStepwise, questionIndex,
   type SequenceColumns, type SequenceEntry, type SequenceLimits, type SequenceRun, type Use,
 } from "./sequence.ts";
-import { requireProgramKey } from "./program.ts";
-import { requireListedKey } from "./listed.ts";
-import { requireSharedKey } from "./shared.ts";
+import { requireListedKey, requireProgramKey, requireSharedKey } from "./keys.ts";
 import { SequenceWork } from "./sequence-work.ts";
 import {
   incomingTargetKeys, MAX_NODES, pointersKeys, RULE_LIMITS, seedRefs, startRule, startSourceRule,
