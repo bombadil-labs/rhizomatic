@@ -703,17 +703,20 @@ export function expressionHasType(expression: CheckedExpression, type: ProgramTy
 /** The distinct value parameter names a checked expression reads, in Text order. */
 export function expressionParameters(expression: CheckedExpression, meter: ExpressionWork): string[] {
   const x = openExpression(expression);
-  const seen = new Uint8Array(x.decls.names.length);
-  const stack: Node[] = [x.root];
+  return parametersRead(x.decls, [x.root], meter);
+}
+
+/** The distinct value parameter names the given trees read, in Text order. One lookup per node visited. */
+export function parametersRead(decls: Declarations, roots: readonly Node[], meter: ExpressionWork): string[] {
+  const seen = new Uint8Array(decls.names.length);
+  const stack: Node[] = [...roots];
   while (stack.length > 0) {
     const n = stack.pop()!;
     ExpressionWork.lookup(meter);
     if (n.op === X_PARAM) seen[n.at] = 1;
     for (const k of n.kids) stack.push(k);
   }
-  const out: string[] = [];
-  for (let i = 0; i < seen.length; i += 1) if (seen[i] === 1) out.push(x.decls.names[i]!);
-  return out;
+  return decls.names.filter((_, i) => seen[i] === 1);
 }
 
 /** `[parameterName]` naming a relation parameter. `[instructionName, resultLabel]` is deferred. */

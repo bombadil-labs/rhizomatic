@@ -13,7 +13,7 @@ import { element } from "./order.ts";
 import { at } from "./inspect.ts";
 import {
   type Binding, type CheckedOperation, type ExpansionKind, type MatchMode, type Op, openOperation,
-  opens, type OperationKind, type Right, rootOf,
+  opens, type OperationKind, operationNodes, type Right, rootOf,
 } from "./plan.ts";
 import { evaluate, placeBindings, presentBindings, readBindings, rowEnv } from "./evaluate.ts";
 import { findGroup, groupPositions, type KeyGroups, mergeSort, resultSet } from "./group.ts";
@@ -477,8 +477,7 @@ export function runProgramOperation(
   if (supplied === undefined) return refused;
   const values: Value[] = new Array(op.decls.names.length);
   // Union and walk have no expression roots and read no value parameters.
-  const reads = !sparse ? undefined : op.root === null ? [] : op.right === undefined ? [op.root] : [op.root, op.right.root];
-  const params = placeBindings(vm, meter, op.decls, supplied, values, reads);
+  const params = placeBindings(vm, meter, op.decls, supplied, values, sparse ? operationNodes(op) : undefined);
   if (params === undefined) return refused;
   const input = params[op.at] as readonly P[];
   // Only join, attach and expand of a program draw on the run's shared result allowance

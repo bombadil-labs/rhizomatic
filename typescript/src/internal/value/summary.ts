@@ -18,9 +18,9 @@ import { EMPTY_LIST, EMPTY_SET, NUMBER, optionOf } from "./types.ts";
 import {
   type Binding, type CheckedSummary, makeSummary, type Node, openContext, openSummary,
   type OrderTerm, type ParameterDeclaration, type ProgramContext, type ProgramDeclaration,
-  type ProgramState, ProgramType, type ReducerTag, type Summ, X_PARAM,
+  type ProgramState, ProgramType, type ReducerTag, type Summ,
 } from "./plan.ts";
-import { Compile, compile, declarations, relationOperand } from "./expression.ts";
+import { Compile, compile, declarations, parametersRead, relationOperand } from "./expression.ts";
 import {
   evaluate, placeBindings, presentBindings, quotient, readBindings, rowEnv, sum,
 } from "./evaluate.ts";
@@ -172,19 +172,15 @@ export function summaryProgramType(summary: CheckedSummary): ProgramType {
  * each order term's, even one in a later term that may never break a tie. */
 export function summaryParameters(summary: CheckedSummary, meter: ExpressionWork): string[] {
   const summ = openSummary(summary);
-  const seen = new Uint8Array(summ.decls.names.length);
-  const stack: Node[] = [summ.root];
-  for (const t of summ.terms) if (t !== undefined) stack.push(t);
-  for (const o of summ.orders) if (o !== undefined) for (const t of o) stack.push(t.node);
-  while (stack.length > 0) {
-    const n = stack.pop()!;
-    ExpressionWork.lookup(meter);
-    if (n.op === X_PARAM) seen[n.at] = 1;
-    for (const k of n.kids) stack.push(k);
-  }
-  const out: string[] = [];
-  for (let i = 0; i < seen.length; i += 1) if (seen[i] === 1) out.push(summ.decls.names[i]!);
-  return out;
+  return parametersRead(summ.decls, summaryNodes(summ), meter);
+}
+
+/** Every checked tree of a summary: E, each term, then each order term. */
+function summaryNodes(summ: Summ): Node[] {
+  const nodes = [summ.root];
+  for (const t of summ.terms) if (t !== undefined) nodes.push(t);
+  for (const o of summ.orders) if (o !== undefined) for (const t of o) nodes.push(t.node);
+  return nodes;
 }
 
 function checkSummaryIn(
@@ -762,12 +758,7 @@ export function runProgramSummary(
   const supplied = readBindings(bindings, summ.decls);
   if (supplied === undefined) return refused;
   const bound: Value[] = new Array(summ.decls.names.length);
-  const reads: Node[] | undefined = sparse ? [summ.root] : undefined;
-  if (reads !== undefined) {
-    for (const t of summ.terms) if (t !== undefined) reads.push(t);
-    for (const o of summ.orders) if (o !== undefined) for (const t of o) reads.push(t.node);
-  }
-  const params = placeBindings(vm, meter, summ.decls, supplied, bound, reads);
+  const params = placeBindings(vm, meter, summ.decls, supplied, bound, sparse ? summaryNodes(summ) : undefined);
   if (params === undefined) return refused;
   const domainTy = summ.decls.types[summ.domainAt]!;
   const domain = params[summ.domainAt] as readonly P[];

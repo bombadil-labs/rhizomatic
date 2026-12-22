@@ -18,11 +18,11 @@ import {
   type Binding, CORRELATE_SITE, type Declarations, EXISTS_SITE, MATCHING_SITE, type Node,
   openContext, openProgramType, type ParameterDeclaration, POINTER_SITE, type ProgramContext,
   type ProgramDeclaration, type ProgramState, type ProgramType, type Site, SITE_KINDS,
-  type SiteKind, X_PARAM,
+  type SiteKind,
 } from "./plan.ts";
 import {
   CheckedTypeInput, Compile, compile, declarations, ENDPOINTS, isRowType, MAX_EXPRESSION_LEVELS,
-  MAX_EXPRESSION_OCCURRENCES, type Snap,
+  MAX_EXPRESSION_OCCURRENCES, parametersRead, type Snap,
 } from "./expression.ts";
 import { placeBindings, readBindings } from "./evaluate.ts";
 
@@ -756,24 +756,13 @@ export function inspectRule(plan: CheckedRule): RuleFields {
 export function ruleParameters(plan: CheckedRule, meter: ExpressionWork): string[] {
   if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
   const p = openRule(plan);
-  const seen = new Uint8Array(p.decls.names.length);
-  const stack: Node[] = [...p.roots];
-  for (const test of p.sites) {
-    for (const site of test) {
-      stack.push(site.predicate);
-      if (site.left !== null) stack.push(site.left);
-      if (site.right !== null) stack.push(site.right);
-    }
+  const nodes: Node[] = [...p.roots];
+  for (const site of p.sites.flat()) {
+    nodes.push(site.predicate);
+    if (site.left !== null) nodes.push(site.left);
+    if (site.right !== null) nodes.push(site.right);
   }
-  while (stack.length > 0) {
-    const n = stack.pop()!;
-    ExpressionWork.lookup(meter);
-    if (n.op === X_PARAM) seen[n.at] = 1;
-    for (const k of n.kids) stack.push(k);
-  }
-  const out: string[] = [];
-  for (let i = 0; i < seen.length; i += 1) if (seen[i] === 1) out.push(p.decls.names[i]!);
-  return out;
+  return parametersRead(p.decls, nodes, meter);
 }
 
 /** The two independent inputs a checked rule needs beyond its pair. Fresh on every call. */

@@ -14,11 +14,13 @@ import { Build, Invalid } from "./construct.ts";
 import { showType } from "./inspect.ts";
 import { BOOL, NUMBER, optionOf } from "./types.ts";
 import {
-  type CheckedOperation, type Declarations, makeOperation, type MatchMode, type Node, openContext,
-  openOperation, type ParameterDeclaration, type ProgramContext, type ProgramDeclaration,
-  type ProgramState, type Right, X_PARAM,
+  type CheckedOperation, type Declarations, makeOperation, type MatchMode, openContext,
+  openOperation, operationNodes, type ParameterDeclaration, type ProgramContext,
+  type ProgramDeclaration, type ProgramState, type Right,
 } from "./plan.ts";
-import { Compile, compile, declarations, isRowType, relationOperand } from "./expression.ts";
+import {
+  Compile, compile, declarations, isRowType, parametersRead, relationOperand,
+} from "./expression.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Filter and project a supplied relation: spec/alg2/07-relations.md §§1–2 and 6, 09 §§1–2 and
@@ -176,18 +178,7 @@ export function checkProgramOperation(
 /** The distinct value parameter names a checked operation reads, in Text order. */
 export function operationParameters(operation: CheckedOperation, meter: ExpressionWork): string[] {
   const op = openOperation(operation);
-  const seen = new Uint8Array(op.decls.names.length);
-  const stack: Node[] = op.root === null ? [] : [op.root];
-  if (op.right !== undefined) stack.push(op.right.root);
-  while (stack.length > 0) {
-    const n = stack.pop()!;
-    ExpressionWork.lookup(meter);
-    if (n.op === X_PARAM) seen[n.at] = 1;
-    for (const k of n.kids) stack.push(k);
-  }
-  const out: string[] = [];
-  for (let i = 0; i < seen.length; i += 1) if (seen[i] === 1) out.push(op.decls.names[i]!);
-  return out;
+  return parametersRead(op.decls, operationNodes(op), meter);
 }
 
 function checkOperationIn(

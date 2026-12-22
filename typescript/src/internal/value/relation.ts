@@ -13,9 +13,9 @@ import { at, showType } from "./inspect.ts";
 import {
   type Binding, type CheckedValues, makeValues, type Node, openContext, openValues,
   type ParameterDeclaration, type ProgramContext, type ProgramDeclaration, type ProgramState,
-  type Vals, X_PARAM,
+  type Vals,
 } from "./plan.ts";
-import { Compile, compile, declarations, isRowType } from "./expression.ts";
+import { Compile, compile, declarations, isRowType, parametersRead } from "./expression.ts";
 import { type Env, evaluate, placeBindings, presentBindings, readBindings } from "./evaluate.ts";
 import { resultSet } from "./group.ts";
 import { INSTRUCTIONS } from "./operation.ts";
@@ -24,17 +24,7 @@ import { coalesce } from "./operation-run.ts";
 /** The distinct value parameter names a checked values item reads, in Text order. */
 export function valuesParameters(values: CheckedValues, meter: ExpressionWork): string[] {
   const vals = openValues(values);
-  const seen = new Uint8Array(vals.decls.names.length);
-  const stack: Node[] = [...vals.roots];
-  while (stack.length > 0) {
-    const n = stack.pop()!;
-    ExpressionWork.lookup(meter);
-    if (n.op === X_PARAM) seen[n.at] = 1;
-    for (const k of n.kids) stack.push(k);
-  }
-  const out: string[] = [];
-  for (let i = 0; i < seen.length; i += 1) if (seen[i] === 1) out.push(vals.decls.names[i]!);
-  return out;
+  return parametersRead(vals.decls, vals.roots, meter);
 }
 
 // ---------------------------------------------------------------------------------------------
