@@ -10,6 +10,7 @@ import {
 } from "./rep.ts";
 import { ValueWork } from "./work.ts";
 import { compareText, element, findName, utf8Width } from "./order.ts";
+import { realLength, realView } from "../octets.ts";
 
 /** The local limits of one construction (docs/alg2/3-1-typed-keys.md, "One order and bounded work"). */
 export { MAX_TYPE_LEVELS };
@@ -82,11 +83,9 @@ export class Build {
       return seen;
     }
     // Use the real extent, fixed before copying even if the backing store can grow.
-    const length = Reflect.get(Uint8Array.prototype, "length", value);
+    const length = realLength(value);
     if (required !== undefined && length !== required) throw new Invalid();
-    const buffer = Reflect.get(Uint8Array.prototype, "buffer", value);
-    const offset = Reflect.get(Uint8Array.prototype, "byteOffset", value);
-    const copy = new Uint8Array(new Uint8Array(buffer, offset, length));
+    const copy = new Uint8Array(realView(value, length));
     ValueWork.octets(this.m, copy.length);
     this.buffers.set(value, copy);
     return copy;

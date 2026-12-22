@@ -14,6 +14,8 @@ import { ValueWork } from "./work.ts";
 import { compareText, element, MAX_COMPARISON_WIDTH, typeEqual } from "./order.ts";
 import { Build, expectedType, Invalid } from "./construct.ts";
 import { showType } from "./inspect.ts";
+import { argumentOf, envelope, headSize, ItemWriter, TWO_64 } from "../wire.ts";
+import { realLength, realView } from "../octets.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Canonical typed bytes (spec/alg2/05-typed-bytes.md, docs/alg2/3-2-typed-bytes.md)
@@ -45,20 +47,18 @@ export type DecodePairResult =
 const VALUE_DOMAIN = "rhizomatic.value";
 const VALUE_GENERATION = 2n;
 const VALUE_PROFILE = "preview.1";
-const utf8 = new TextEncoder();
 const strictUtf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 /** ["rhizomatic.value", 2, "preview.1", followed by the type and payload: 29 octets. */
-const PREFIX: Uint8Array = (() => {
-  const domain = utf8.encode(VALUE_DOMAIN);
-  const profile = utf8.encode(VALUE_PROFILE);
-  return Uint8Array.of(0x85, 0x60 | domain.length, ...domain, 0x02, 0x60 | profile.length, ...profile);
-})();
+const PREFIX = envelope(5, VALUE_DOMAIN);
 const PAIR_HEAD = 0x82;
+
+/** A checked Value opened once, so no caller-defined method runs while its private payload is in hand. */
+interface Opened { readonly value: Value; readonly ty: Ty; readonly p: P }
+interface OpenedField extends Opened { readonly label: string }
 
 /** Scalar components on the wire, by variant. One component is written bare, more as an array. */
 const FIELD_COUNT = [1, 2, 1, 2, 1, 1, 1, 1, 3, 2] as const;
-const TWO_64 = 1n << 64n;
 
 // ---- Encoding ------------------------------------------------------------------------------
 
@@ -87,78 +87,40 @@ function emit(m: ValueWork, prefix: Uint8Array, ty: Ty, p: P): Uint8Array {
   sizer.type(ty);
   sizer.payload(ty, p);
   const out = new Out(m, new Uint8Array(sizer.total));
-  out.raw(prefix);
+  out.to.raw(prefix);
   out.type(ty);
   out.payload(ty, p);
-  if (out.at !== out.bytes.length) throw new Error("typed value size disagrees with its encoding");
-  return out.bytes;
-}
-
-function headSize(argument: number | bigint): number {
-  return argument < 24 ? 1 : argument < 0x100 ? 2 : argument < 0x10000 ? 3 : argument < 0x100000000 ? 5 : 9;
-}
-
-/** The CBOR argument of an integer: z itself, or −1−z for a negative z. */
-function argumentOf(z: bigint): bigint {
-  return z < 0n ? -1n - z : z;
-}
-
-/** Octets of the shortest big-endian magnitude, for a bignum argument of at least 2^64. */
-function magnitudeLength(a: bigint): number {
-  return Math.ceil(a.toString(16).length / 2);
+  if (out.to.at !== sizer.total) throw new Error("typed value size disagrees with its encoding");
+  return out.to.bytes;
 }
 
 /**
- * Adds the exact encoded size without writing, and stops as soon as the item would exceed the
- * local ceiling. Repeated appearances of one string or byte array are counted per appearance.
+ * The one traversal of a type item and a payload item (05 §§2–3), which a Sizer measures and an Out
+ * writes. Both visit the same parts in the same order, so the measured size is the written size.
  */
-class Sizer {
-  total: number;
-  readonly limit: number;
-  readonly what: string;
-  constructor(start: number, limit: number = MAX_ITEM_OCTETS, what = "a typed value item") {
-    this.total = start;
-    this.limit = limit;
-    this.what = what;
-    if (start > limit) throw new ExecutionLimit(`${what} exceeds ${limit} octets`);
-  }
-
-  add(octets: number): void {
-    this.total += octets;
-    if (this.total > this.limit) {
-      throw new ExecutionLimit(`${this.what} exceeds ${this.limit} octets`);
-    }
-  }
-  head(argument: number | bigint): void { this.add(headSize(argument)); }
-  text(s: string): void {
-    const n = Buffer.byteLength(s, "utf8");
-    this.head(n);
-    this.add(n);
-  }
-  bstr(b: Uint8Array): void {
-    this.head(b.length);
-    this.add(b.length);
-  }
-  integer(z: bigint): void {
-    const a = argumentOf(z);
-    if (a < TWO_64) return this.head(a);
-    const n = magnitudeLength(a);
-    this.add(1);
-    this.head(n);
-    this.add(n);
-  }
+export abstract class TypedItem {
+  /** One type node or one payload node, before its octets. */
+  abstract node(type: 0 | 1, payload: 0 | 1): void;
+  /** Items of one octet each. A Sizer adds them in one step, and a stop reports that total. */
+  abstract octets(...items: number[]): void;
+  abstract head(major: number, argument: number): void;
+  abstract text(s: string): void;
+  abstract bstr(b: Uint8Array): void;
+  /** An integer and the stored width of its magnitude. */
+  abstract integer(z: bigint, w: number): void;
 
   type(ty: Ty): void {
+    this.node(1, 0);
     const k = ty.k;
-    if (k <= TARGET) return this.head(k);
-    this.add(2); // a two-item array head and the constructor code, both below 24
+    if (k <= TARGET) return this.octets(k);
+    this.octets(PAIR_HEAD, k);
     if (k === OPTION || k === LIST || k === SET) return this.type((ty as { of: Ty }).of);
     const types = (ty as { types: readonly Ty[] }).types;
-    this.head(types.length);
+    this.head(4, types.length);
     if (k === RECORD) {
       const names = (ty as { names: readonly string[] }).names;
       for (let i = 0; i < types.length; i += 1) {
-        this.add(1);
+        this.octets(PAIR_HEAD);
         this.text(names[i]!);
         this.type(types[i]!);
       }
@@ -168,27 +130,28 @@ class Sizer {
   }
 
   payload(ty: Ty, p: P): void {
+    this.node(0, 1);
     const k = ty.k;
     if (k < TARGET) return this.scalar(k, p, false);
     switch (k) {
       case TARGET:
         return this.scalar((p as Tgt).v, (p as Tgt).p, true);
       case OPTION:
-        this.add(1);
+        this.head(4, p === NONE ? 0 : 1);
         if (p !== NONE) this.payload((ty as { of: Ty }).of, (p as Some).some);
         return;
       case LIST:
       case SET: {
         const of = (ty as { of: Ty }).of;
         const items = p as readonly P[];
-        this.head(items.length);
+        this.head(4, items.length);
         for (const e of items) this.payload(of, e);
         return;
       }
       default: {
         const types = (ty as { types: readonly Ty[] }).types;
         const items = p as readonly P[];
-        this.head(items.length);
+        this.head(4, items.length);
         for (let i = 0; i < types.length; i += 1) this.payload(types[i]!, items[i]!);
       }
     }
@@ -197,186 +160,11 @@ class Sizer {
   /** Under Target the array also holds the variant code. */
   scalar(v: number, p: P, tagged: boolean): void {
     const fields = FIELD_COUNT[v]!;
-    if (tagged) this.add(2); // array head of at most four items and a code below 24
-    else if (fields > 1) this.add(1);
+    if (tagged) this.octets(0x81 + fields, v);
+    else if (fields > 1) this.octets(0x80 + fields);
     switch (KINDS[v]) {
       case "bool":
-        return this.add(1);
-      case "number":
-        this.integer((p as Num).n);
-        return this.integer((p as Num).d);
-      case "text":
-        return this.text(p as string);
-      case "bytes":
-        this.text((p as Byt).media);
-        return this.bstr((p as Byt).contents);
-      case "time":
-        return this.integer((p as Int).z);
-      case "entity":
-      case "ref":
-      case "key":
-        return this.bstr(p as Uint8Array);
-      case "external":
-        for (const s of p as readonly string[]) this.text(s);
-        return;
-      case "occurrence":
-        this.bstr((p as Occ).address);
-        return this.integer((p as Occ).position.z);
-      default:
-        throw new Error("unreachable scalar code");
-    }
-  }
-}
-
-/**
- * A result or report can combine numbers from independently checked inputs. Predict the work
- * of one fresh reader while sizing, without repeating gcd checks or spending the sender's Work.
- * Filtering a Set can also make formerly separated rows neighbours. Only when the largest widths
- * could cross the guard do we need to check which Numbers the reader will actually compare.
- */
-export class PortableSizer extends Sizer {
-  readonly receipt = new Work();
-  readonly meter: ValueWork;
-  private maxNumerator = 0;
-  private maxDenominator = 0;
-
-  constructor(start: number, limit: number, what: string, meter: ValueWork) {
-    super(start, limit, what);
-    this.meter = meter;
-  }
-
-  override scalar(v: number, p: P, tagged: boolean): void {
-    if (KINDS[v] === "number") {
-      const { wn, wd } = p as Num;
-      Work.chargeFraction(this.receipt, wn, wd);
-      this.maxNumerator = Math.max(this.maxNumerator, wn);
-      this.maxDenominator = Math.max(this.maxDenominator, wd);
-    }
-    super.scalar(v, p, tagged);
-  }
-
-  override payload(ty: Ty, p: P): void {
-    super.payload(ty, p);
-    if (ty.k !== SET || this.maxNumerator * this.maxDenominator <= MAX_COMPARISON_WIDTH) return;
-    const of = (ty as { of: Ty }).of;
-    const items = p as readonly P[];
-    for (let i = 1; i < items.length; i++) {
-      if (element(this.meter, of, items[i - 1]!, items[i]!) >= 0) throw new Error("a checked Set is out of order");
-    }
-  }
-}
-
-/** Writes into storage of the exact size the Sizer measured. */
-export class Out {
-  at = 0;
-  readonly m: ValueWork;
-  readonly bytes: Uint8Array;
-  constructor(m: ValueWork, bytes: Uint8Array) {
-    this.m = m;
-    this.bytes = bytes;
-  }
-
-  raw(b: Uint8Array): void {
-    this.bytes.set(b, this.at);
-    this.at += b.length;
-  }
-  head(major: number, argument: number | bigint): void {
-    const top = major << 5;
-    if (argument < 24) {
-      this.bytes[this.at++] = top | Number(argument);
-      return;
-    }
-    const w = argument < 0x100 ? 1 : argument < 0x10000 ? 2 : argument < 0x100000000 ? 4 : 8;
-    this.bytes[this.at++] = top | (24 + Math.log2(w));
-    let a = BigInt(argument);
-    for (let i = w - 1; i >= 0; i -= 1, a >>= 8n) this.bytes[this.at + i] = Number(a & 0xffn);
-    this.at += w;
-  }
-  text(s: string): void {
-    const n = Buffer.byteLength(s, "utf8");
-    this.head(3, n);
-    const { written } = utf8.encodeInto(s, this.bytes.subarray(this.at, this.at + n));
-    if (written !== n) throw new Error("text encoding disagrees with its measured size");
-    this.at += n;
-    ValueWork.octets(this.m, n);
-  }
-  bstr(b: Uint8Array): void {
-    this.head(2, b.length);
-    this.raw(b);
-    ValueWork.octets(this.m, b.length);
-  }
-  integer(z: bigint, w: number): void {
-    ValueWork.widths(this.m, w);
-    const a = argumentOf(z);
-    if (a < TWO_64) return this.head(z < 0n ? 1 : 0, a);
-    this.bytes[this.at++] = z < 0n ? 0xc3 : 0xc2;
-    let hex = a.toString(16);
-    if (hex.length % 2 === 1) hex = `0${hex}`;
-    this.head(2, hex.length / 2);
-    this.at += Buffer.from(this.bytes.buffer, this.bytes.byteOffset + this.at, hex.length / 2).write(hex, "hex");
-  }
-
-  type(ty: Ty): void {
-    ValueWork.nodes(this.m, 1, 0);
-    const k = ty.k;
-    if (k <= TARGET) return this.head(0, k);
-    this.head(4, 2);
-    this.head(0, k);
-    if (k === OPTION || k === LIST || k === SET) return this.type((ty as { of: Ty }).of);
-    const types = (ty as { types: readonly Ty[] }).types;
-    this.head(4, types.length);
-    if (k === RECORD) {
-      const names = (ty as { names: readonly string[] }).names;
-      for (let i = 0; i < types.length; i += 1) {
-        this.head(4, 2);
-        this.text(names[i]!);
-        this.type(types[i]!);
-      }
-    } else {
-      for (const t of types) this.type(t);
-    }
-  }
-
-  payload(ty: Ty, p: P): void {
-    ValueWork.nodes(this.m, 0, 1);
-    const k = ty.k;
-    if (k < TARGET) return this.scalar(k, p, false);
-    switch (k) {
-      case TARGET:
-        return this.scalar((p as Tgt).v, (p as Tgt).p, true);
-      case OPTION:
-        if (p === NONE) return this.head(4, 0);
-        this.head(4, 1);
-        return this.payload((ty as { of: Ty }).of, (p as Some).some);
-      case LIST:
-      case SET: {
-        const of = (ty as { of: Ty }).of;
-        const items = p as readonly P[];
-        this.head(4, items.length);
-        for (const e of items) this.payload(of, e);
-        return;
-      }
-      default: {
-        const types = (ty as { types: readonly Ty[] }).types;
-        const items = p as readonly P[];
-        this.head(4, items.length);
-        for (let i = 0; i < types.length; i += 1) this.payload(types[i]!, items[i]!);
-      }
-    }
-  }
-
-  scalar(v: number, p: P, tagged: boolean): void {
-    const fields = FIELD_COUNT[v]!;
-    if (tagged) {
-      this.head(4, 1 + fields);
-      this.head(0, v);
-    } else if (fields > 1) {
-      this.head(4, fields);
-    }
-    switch (KINDS[v]) {
-      case "bool":
-        this.bytes[this.at++] = p === true ? 0xf5 : 0xf4;
-        return;
+        return this.octets(p === true ? 0xf5 : 0xf4);
       case "number":
         this.integer((p as Num).n, (p as Num).wn);
         return this.integer((p as Num).d, (p as Num).wd);
@@ -400,6 +188,160 @@ export class Out {
       default:
         throw new Error("unreachable scalar code");
     }
+  }
+}
+
+/**
+ * Adds the exact encoded size without writing, and stops as soon as the item would exceed the
+ * local ceiling. Repeated appearances of one string or byte array are counted per appearance.
+ */
+class Sizer extends TypedItem {
+  total: number;
+  readonly limit: number;
+  readonly what: string;
+  constructor(start: number, limit: number = MAX_ITEM_OCTETS, what = "a typed value item") {
+    super();
+    this.total = start;
+    this.limit = limit;
+    this.what = what;
+    if (start > limit) throw new ExecutionLimit(`${what} exceeds ${limit} octets`);
+  }
+
+  add(octets: number): void {
+    this.total += octets;
+    if (this.total > this.limit) {
+      throw new ExecutionLimit(`${this.what} exceeds ${this.limit} octets`);
+    }
+  }
+  node(): void {}
+  octets(...items: number[]): void { this.add(items.length); }
+  head(_major: number, argument: number | bigint): void { this.add(headSize(argument)); }
+  text(s: string): void { this.string(Buffer.byteLength(s, "utf8")); }
+  bstr(b: Uint8Array): void { this.string(b.length); }
+  integer(z: bigint): void {
+    const a = argumentOf(z);
+    if (a < TWO_64) return this.head(0, a);
+    this.add(1);
+    this.string(width(a));
+  }
+  private string(n: number): void {
+    this.add(headSize(n));
+    this.add(n);
+  }
+}
+
+/**
+ * A result or report can combine numbers from independently checked inputs. Predict the work
+ * of one fresh reader while sizing, without repeating gcd checks or spending the sender's Work.
+ * Filtering a Set can also make formerly separated rows neighbours. Only when the largest widths
+ * could cross the guard do we need to check which Numbers the reader will actually compare.
+ */
+export class PortableSizer extends Sizer {
+  readonly receipt = new Work();
+  readonly meter: ValueWork;
+  private maxNumerator = 0;
+  private maxDenominator = 0;
+  private readonly measured = new Map<Value, { octets: number; fractions: number }>();
+
+  constructor(start: number, limit: number, what: string, meter: ValueWork) {
+    super(start, limit, what);
+    this.meter = meter;
+  }
+
+  /** The type and payload of one Value: walked at its first appearance, then charged whole per appearance. */
+  value({ value, ty, p }: Opened): void {
+    const prior = this.measured.get(value);
+    if (prior === undefined) {
+      const before = this.total;
+      const spent = this.receipt.fractions;
+      this.type(ty);
+      this.payload(ty, p);
+      this.measured.set(value, { octets: this.total - before, fractions: this.receipt.fractions - spent });
+    } else {
+      this.add(prior.octets);
+      if (prior.fractions > 0) Work.chargeFraction(this.receipt, prior.fractions, 1);
+    }
+  }
+
+  /** One record pair [[14, fields], payloads], a field at a time. */
+  record(fields: readonly OpenedField[]): void {
+    this.octets(PAIR_HEAD, PAIR_HEAD, RECORD);
+    this.head(4, fields.length);
+    for (const f of fields) {
+      this.octets(PAIR_HEAD);
+      this.text(f.label);
+      this.value(f);
+    }
+    this.head(4, fields.length);
+  }
+
+  override scalar(v: number, p: P, tagged: boolean): void {
+    if (KINDS[v] === "number") {
+      const { wn, wd } = p as Num;
+      Work.chargeFraction(this.receipt, wn, wd);
+      this.maxNumerator = Math.max(this.maxNumerator, wn);
+      this.maxDenominator = Math.max(this.maxDenominator, wd);
+    }
+    super.scalar(v, p, tagged);
+  }
+
+  override payload(ty: Ty, p: P): void {
+    super.payload(ty, p);
+    if (ty.k !== SET || this.maxNumerator * this.maxDenominator <= MAX_COMPARISON_WIDTH) return;
+    const of = (ty as { of: Ty }).of;
+    const items = p as readonly P[];
+    for (let i = 1; i < items.length; i++) {
+      if (element(this.meter, of, items[i - 1]!, items[i]!) >= 0) throw new Error("a checked Set is out of order");
+    }
+  }
+}
+
+/** Writes into storage of the exact size the Sizer measured, charging nodes, contents and widths. */
+export class Out extends TypedItem {
+  readonly m: ValueWork;
+  readonly to: ItemWriter;
+  constructor(m: ValueWork, bytes: Uint8Array) {
+    super();
+    this.m = m;
+    this.to = new ItemWriter(bytes);
+  }
+
+  node(type: 0 | 1, payload: 0 | 1): void { ValueWork.nodes(this.m, type, payload); }
+  octets(...items: number[]): void { for (const x of items) this.to.bytes[this.to.at++] = x; }
+  head(major: number, argument: number): void { this.to.head(major, argument); }
+  text(s: string): void {
+    const n = Buffer.byteLength(s, "utf8");
+    this.to.text(s, n);
+    ValueWork.octets(this.m, n);
+  }
+  bstr(b: Uint8Array): void {
+    this.to.bstr(b);
+    ValueWork.octets(this.m, b.length);
+  }
+  integer(z: bigint, w: number): void {
+    ValueWork.widths(this.m, w);
+    this.to.integer(z);
+  }
+
+  /** One embedded [type, payload] pair. */
+  pair({ ty, p }: Opened): void {
+    this.octets(PAIR_HEAD);
+    this.type(ty);
+    this.payload(ty, p);
+  }
+
+  /** One record pair: every field type, then every payload. */
+  record(fields: readonly OpenedField[]): void {
+    ValueWork.nodes(this.m, 1, 1);
+    this.octets(PAIR_HEAD, PAIR_HEAD, RECORD);
+    this.head(4, fields.length);
+    for (const f of fields) {
+      this.octets(PAIR_HEAD);
+      this.text(f.label);
+      this.type(f.ty);
+    }
+    this.head(4, fields.length);
+    for (const f of fields) this.payload(f.ty, f.p);
   }
 }
 
@@ -450,12 +392,10 @@ export function decodeValuePair(bytes: Uint8Array, expected?: ValueType, meter: 
 /** The real extent of a Uint8Array or Buffer, bounded first. Shared storage is copied once. */
 export function snapshot(m: ValueWork, bytes: unknown): Uint8Array {
   if (!isUint8Array(bytes)) throw new TypeError("the input must be a Uint8Array");
-  const length: number = Reflect.get(Uint8Array.prototype, "length", bytes);
+  const length = realLength(bytes);
   if (length > MAX_ITEM_OCTETS) throw new ExecutionLimit(`a typed value item exceeds ${MAX_ITEM_OCTETS} octets`);
-  const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", bytes);
-  const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", bytes);
-  const view = new Uint8Array(buffer, offset, length);
-  if (!isSharedArrayBuffer(buffer)) return view;
+  const view = realView(bytes, length);
+  if (!isSharedArrayBuffer(view.buffer)) return view;
   Work.copy(ValueWork.budget(m), length);
   return new Uint8Array(view);
 }
@@ -752,6 +692,30 @@ function relationTy(ty: Ty): boolean {
   return of === RECORD || of === TUPLE;
 }
 
+function openPair(value: Value): Opened {
+  const { type, payload } = open(value);
+  return { value, ty: type, p: payload };
+}
+
+function openField({ label, value }: RecordField): OpenedField {
+  if (typeof label !== "string") throw new TypeError("expected a result label");
+  const field = { label, ...openPair(value) };
+  if (!relationTy(field.ty)) throw new Error("a result field must be a relation");
+  return field;
+}
+
+/** One result record against its type levels, then its expanded nodes: the outer record counts one level, one type node and one payload node. */
+function boundRecord(fields: readonly OpenedField[], levels: number, maxNodes: number): void {
+  let deepest = 0;
+  let nodes = 2;
+  for (const f of fields) {
+    deepest = Math.max(deepest, typeLevels(f.ty));
+    nodes += typeNodes(f.ty) + payloadNodes(f.ty, f.p);
+  }
+  if (1 + deepest > levels) throw new ExecutionLimit(`a result record exceeds ${levels} type levels`);
+  if (nodes > maxNodes) throw new ExecutionLimit(`a result record exceeds ${maxNodes} expanded nodes`);
+}
+
 /** The chapter 01 Text order of two labels: unsigned UTF-8, a proper prefix first. Charges the octets compared. */
 export function labelOrder(a: string, b: string, meter: ValueWork): number {
   return compareText(meter, a, b);
@@ -885,76 +849,32 @@ export function writeResultRecords(
   // No caller-provided array method may see the private type or payload.
   if (!Number.isSafeInteger(maxOctets) || maxOctets < 0 || maxOctets > MAX_ITEM_OCTETS) throw new TypeError("invalid result size limit");
   const prefix = snapshot(meter, head);
-  type Opened = { label: string; value: Value; ty: Ty; p: P };
-  const opened: Opened[][] = [];
+  const opened: OpenedField[][] = [];
   let count = 0;
   for (const fields of records) {
     if (opened.length === 2) throw new TypeError("a result has at most two records");
-    const row: Opened[] = [];
+    const row: OpenedField[] = [];
     for (const { label, value } of fields) {
       if (++count > MAX_RESULT_FIELDS) throw new ExecutionLimit(`a result exceeds ${MAX_RESULT_FIELDS} fields`);
-      if (typeof label !== "string") throw new TypeError("expected a result label");
-      const { type, payload } = open(value);
-      if (!relationTy(type)) throw new Error("a result field must be a relation");
-      row.push({ label, value, ty: type, p: payload });
+      row.push(openField({ label, value }));
     }
     opened.push(row);
   }
-  for (const fields of opened) {
-    let levels = 0;
-    let nodes = 2;
-    for (const f of fields) {
-      levels = Math.max(levels, typeLevels(f.ty));
-      nodes += typeNodes(f.ty) + payloadNodes(f.ty, f.p);
-    }
-    if (1 + levels > MAX_TYPE_LEVELS) throw new ExecutionLimit(`a result record exceeds ${MAX_TYPE_LEVELS} type levels`);
-    if (nodes > MAX_NODES) throw new ExecutionLimit(`a result record exceeds ${MAX_NODES} expanded nodes`);
-  }
+  for (const fields of opened) boundRecord(fields, MAX_TYPE_LEVELS, MAX_NODES);
   // Exact size first, each distinct value measured once in this call.
-  const measured = new Map<Value, { octets: number; fractions: number }>();
   const sizer = new PortableSizer(prefix.length, maxOctets, "a result", meter);
-  for (const fields of opened) {
-    sizer.add(3); // the pair head, the record type's array head and code 14
-    sizer.head(fields.length);
-    for (const f of fields) {
-      sizer.add(1);
-      sizer.text(f.label);
-      const prior = measured.get(f.value);
-      if (prior === undefined) {
-        const start = sizer.total;
-        const spent = sizer.receipt.fractions;
-        sizer.type(f.ty);
-        sizer.payload(f.ty, f.p);
-        measured.set(f.value, { octets: sizer.total - start, fractions: sizer.receipt.fractions - spent });
-      } else {
-        sizer.add(prior.octets);
-        // Repeat the field's whole charge once, without walking it again.
-        if (prior.fractions > 0) Work.chargeFraction(sizer.receipt, prior.fractions, 1);
-      }
-    }
-    sizer.head(fields.length);
-  }
+  for (const fields of opened) sizer.record(fields);
   const out = new Out(meter, new Uint8Array(sizer.total));
-  out.raw(prefix);
+  const { to } = out;
+  to.raw(prefix);
   const spans: (readonly [number, number])[] = [];
   for (const fields of opened) {
-    const start = out.at;
-    ValueWork.nodes(meter, 1, 1);
-    out.head(4, 2);
-    out.head(4, 2);
-    out.head(0, RECORD);
-    out.head(4, fields.length);
-    for (const f of fields) {
-      out.head(4, 2);
-      out.text(f.label);
-      out.type(f.ty);
-    }
-    out.head(4, fields.length);
-    for (const f of fields) out.payload(f.ty, f.p);
-    spans.push(Object.freeze([start, out.at] as const));
+    const start = to.at;
+    out.record(fields);
+    spans.push(Object.freeze([start, to.at] as const));
   }
-  if (out.at !== out.bytes.length) throw new Error("a result's size disagrees with its encoding");
-  return Object.freeze({ bytes: out.bytes, spans: Object.freeze(spans) });
+  if (to.at !== sizer.total) throw new Error("a result's size disagrees with its encoding");
+  return Object.freeze({ bytes: to.bytes, spans: Object.freeze(spans) });
 }
 
 // ---- Invocation arguments (spec/alg2/13-invocations.md §1, docs/alg2/4-7-root.md) ------------
@@ -1000,8 +920,8 @@ export function sizeArgumentPairs(
 ): SizedArguments {
   if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
   // Keep opened payloads inside this module, including for caller-defined array methods.
-  const opened = [];
-  for (const value of values) opened.push({ value, ...open(value) });
+  const opened: Opened[] = [];
+  for (const value of values) opened.push(openPair(value));
   const sizer = new PortableSizer(start, bounds.octets, "an invocation item", meter);
   try {
     return sizePairs(opened, sizer, bounds, meter, charge.pair);
@@ -1012,31 +932,19 @@ export function sizeArgumentPairs(
 }
 
 function sizePairs(
-  opened: readonly { readonly value: Value; readonly type: Ty; readonly payload: P }[], sizer: PortableSizer, bounds: ArgumentBounds,
+  opened: readonly Opened[], sizer: PortableSizer, bounds: ArgumentBounds,
   meter: ValueWork, onPair: (nodes: number) => void,
 ): SizedArguments {
-  const measured = new Map<Value, { octets: number; fractions: number }>();
   let nodes = 0;
-  for (const { value, type, payload } of opened) {
-    if (typeLevels(type) > bounds.levels) throw new ExecutionLimit(`an argument exceeds ${bounds.levels} type levels`);
-    const n = typeNodes(type) + payloadNodes(type, payload);
+  for (const x of opened) {
+    if (typeLevels(x.ty) > bounds.levels) throw new ExecutionLimit(`an argument exceeds ${bounds.levels} type levels`);
+    const n = typeNodes(x.ty) + payloadNodes(x.ty, x.p);
     if (n > bounds.pairNodes) throw new ExecutionLimit(`an argument exceeds ${bounds.pairNodes} expanded nodes`);
     if (n > bounds.nodes - nodes) throw new ExecutionLimit(`the arguments exceed ${bounds.nodes} expanded nodes`);
     nodes += n;
     onPair(n);
-    sizer.add(1); // the pair head
-    const prior = measured.get(value);
-    if (prior === undefined) {
-      const before = sizer.total;
-      const spent = sizer.receipt.fractions;
-      sizer.type(type);
-      sizer.payload(type, payload);
-      measured.set(value, { octets: sizer.total - before, fractions: sizer.receipt.fractions - spent });
-    } else {
-      sizer.add(prior.octets);
-      // Charge the whole repeated field once more, without walking it again.
-      if (prior.fractions > 0) Work.chargeFraction(sizer.receipt, prior.fractions, 1);
-    }
+    sizer.octets(PAIR_HEAD);
+    sizer.value(x);
   }
   return Object.freeze({
     total: sizer.total,
@@ -1046,17 +954,11 @@ function sizePairs(
       // Write through an ordinary view. A caller-supplied subarray or set could retain
       // the private payload passed to Out.raw.
       if (!isUint8Array(bytes)) throw new TypeError("the destination must be a Uint8Array");
-      const length: number = Reflect.get(Uint8Array.prototype, "length", bytes);
-      const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", bytes);
-      const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", bytes);
+      const length = realLength(bytes);
       if (!Number.isSafeInteger(at) || at < 0 || at > length) throw new RangeError("invalid argument offset");
-      const out = new Out(meter, new Uint8Array(buffer, offset + at, length - at));
-      for (const { type, payload } of opened) {
-        out.head(4, 2);
-        out.type(type);
-        out.payload(type, payload);
-      }
-      return at + out.at;
+      const out = new Out(meter, realView(bytes, length).subarray(at));
+      for (const x of opened) out.pair(x);
+      return at + out.to.at;
     },
   });
 }
@@ -1125,29 +1027,19 @@ export function sizeSegments(
     throw new TypeError("a ceiling can only be lowered");
   }
   // Open every piece first, so no caller-defined method sees a private payload later.
-  type Opened =
+  const opened: (
     | { readonly kind: 0; readonly raw: Uint8Array }
-    | { readonly kind: 1; readonly value: Value; readonly ty: Ty; readonly p: P; readonly aggregate: 0 | 1 }
-    | { readonly kind: 2; readonly fields: readonly { readonly label: string; readonly value: Value; readonly ty: Ty; readonly p: P }[] };
-  const opened: Opened[] = [];
+    | { readonly kind: 1; readonly pair: Opened; readonly aggregate: 0 | 1 }
+    | { readonly kind: 2; readonly fields: readonly OpenedField[] }
+  )[] = [];
   for (const segment of segments) {
     if (isUint8Array(segment)) {
-      const length: number = Reflect.get(Uint8Array.prototype, "length", segment);
-      const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", segment);
-      const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", segment);
-      opened.push({ kind: 0, raw: new Uint8Array(buffer, offset, length) });
+      opened.push({ kind: 0, raw: realView(segment) });
     } else if ("pair" in segment) {
-      const value = segment.pair;
-      const { type, payload } = open(value);
-      opened.push({ kind: 1, value, ty: type, p: payload as P, aggregate: segment.aggregate === 1 ? 1 : 0 });
+      opened.push({ kind: 1, pair: openPair(segment.pair), aggregate: segment.aggregate === 1 ? 1 : 0 });
     } else {
-      const fields: { readonly label: string; readonly value: Value; readonly ty: Ty; readonly p: P }[] = [];
-      for (const { label, value } of segment.record) {
-        if (typeof label !== "string") throw new TypeError("expected a result label");
-        const { type, payload } = open(value);
-        if (!relationTy(type)) throw new Error("a result field must be a relation");
-        fields.push({ label, value, ty: type, p: payload as P });
-      }
+      const fields: OpenedField[] = [];
+      for (const field of segment.record) fields.push(openField(field));
       if (fields.length > MAX_RESULT_FIELDS) throw new ExecutionLimit(`a result exceeds ${MAX_RESULT_FIELDS} fields`);
       opened.push({ kind: 2, fields });
     }
@@ -1155,23 +1047,7 @@ export function sizeSegments(
   const item = kind === "evaluation" ? "an evaluation" : "a Basis item";
   const aggregate = kind === "evaluation" ? "the evaluation key aggregate" : "a Basis aggregate";
   const sizer = new PortableSizer(0, octets, item, meter);
-  const measured = new Map<Value, { octets: number; fractions: number }>();
   const used = [0, 0];
-  /** The type and payload of one Value, walked at its first appearance only. */
-  const body = (value: Value, ty: Ty, p: P): void => {
-    const prior = measured.get(value);
-    if (prior === undefined) {
-      const before = sizer.total;
-      const spent = sizer.receipt.fractions;
-      sizer.type(ty);
-      sizer.payload(ty, p);
-      measured.set(value, { octets: sizer.total - before, fractions: sizer.receipt.fractions - spent });
-    } else {
-      sizer.add(prior.octets);
-      // The whole repeated charge once more, without walking it again.
-      if (prior.fractions > 0) Work.chargeFraction(sizer.receipt, prior.fractions, 1);
-    }
-  };
   try {
     for (const x of opened) {
       if (x.kind === 0) {
@@ -1179,32 +1055,19 @@ export function sizeSegments(
         continue;
       }
       if (x.kind === 1) {
-        if (typeLevels(x.ty) > levels) throw new ExecutionLimit(`an embedded pair exceeds ${levels} type levels`);
-        const n = typeNodes(x.ty) + payloadNodes(x.ty, x.p);
+        const { ty, p } = x.pair;
+        if (typeLevels(ty) > levels) throw new ExecutionLimit(`an embedded pair exceeds ${levels} type levels`);
+        const n = typeNodes(ty) + payloadNodes(ty, p);
         if (n > pairNodes) throw new ExecutionLimit(`an embedded pair exceeds ${pairNodes} expanded nodes`);
         if (n > aggregates[x.aggregate] - used[x.aggregate]!) throw new ExecutionLimit(`${aggregate} exceeds ${aggregates[x.aggregate]} expanded nodes`);
         used[x.aggregate]! += n;
         charge.pair(n, x.aggregate);
-        sizer.add(1);
-        body(x.value, x.ty, x.p);
+        sizer.octets(PAIR_HEAD);
+        sizer.value(x.pair);
         continue;
       }
-      let deepest = 0;
-      let nodes = 2;
-      for (const f of x.fields) {
-        deepest = Math.max(deepest, typeLevels(f.ty));
-        nodes += typeNodes(f.ty) + payloadNodes(f.ty, f.p);
-      }
-      if (1 + deepest > levels) throw new ExecutionLimit(`a result record exceeds ${levels} type levels`);
-      if (nodes > pairNodes) throw new ExecutionLimit(`a result record exceeds ${pairNodes} expanded nodes`);
-      sizer.add(3); // the pair head, the record type's array head and code 14
-      sizer.head(x.fields.length);
-      for (const f of x.fields) {
-        sizer.add(1);
-        sizer.text(f.label);
-        body(f.value, f.ty, f.p);
-      }
-      sizer.head(x.fields.length);
+      boundRecord(x.fields, levels, pairNodes);
+      sizer.record(x.fields);
     }
   } finally {
     // Work spent before a crossing still counts.
@@ -1216,31 +1079,16 @@ export function sizeSegments(
     fractions: sizer.receipt.fractions,
     write(): Uint8Array {
       const out = new Out(meter, new Uint8Array(total));
+      const { to } = out;
       for (const x of opened) {
         if (x.kind === 0) {
-          if (out.at + x.raw.length > total) throw new Error(`${item}'s size disagrees with its encoding`);
-          out.raw(x.raw);
-        } else if (x.kind === 1) {
-          out.head(4, 2);
-          out.type(x.ty);
-          out.payload(x.ty, x.p);
-        } else {
-          ValueWork.nodes(meter, 1, 1);
-          out.head(4, 2);
-          out.head(4, 2);
-          out.head(0, RECORD);
-          out.head(4, x.fields.length);
-          for (const f of x.fields) {
-            out.head(4, 2);
-            out.text(f.label);
-            out.type(f.ty);
-          }
-          out.head(4, x.fields.length);
-          for (const f of x.fields) out.payload(f.ty, f.p);
-        }
+          if (to.at + x.raw.length > total) throw new Error(`${item}'s size disagrees with its encoding`);
+          to.raw(x.raw);
+        } else if (x.kind === 1) out.pair(x.pair);
+        else out.record(x.fields);
       }
-      if (out.at !== total) throw new Error(`${item}'s size disagrees with its encoding`);
-      return out.bytes;
+      if (to.at !== total) throw new Error(`${item}'s size disagrees with its encoding`);
+      return to.bytes;
     },
   });
 }
@@ -1255,7 +1103,7 @@ export function pairOctets(value: Value, limit: number): number {
   const { type, payload } = open(value);
   if (!Number.isSafeInteger(limit) || limit < 0) throw new TypeError("invalid octet limit");
   const sizer = new Sizer(0, limit, "a key pair");
-  sizer.add(1);
+  sizer.octets(PAIR_HEAD);
   sizer.type(type);
   sizer.payload(type, payload);
   return sizer.total;

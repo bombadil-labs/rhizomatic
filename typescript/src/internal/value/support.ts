@@ -9,7 +9,7 @@ import { ValueWork } from "./work.ts";
 import { compareText, order, typeEqual } from "./order.ts";
 import { Build, Invalid } from "./construct.ts";
 import { showType } from "./inspect.ts";
-import { Cursor, Out, PortableSizer, readPayload, readType, snapshot } from "./bytes.ts";
+import { Cursor, Out, PortableSizer, readPayload, readType, snapshot, TypedItem } from "./bytes.ts";
 
 // ---- Support changes (spec/alg2/10-observations.md §4, 12-result-bytes.md §3, docs/alg2/4-3-support.md)
 //
@@ -233,22 +233,20 @@ function writeSupportChanges(prefixOctets: number, delta: SupportDelta, maxOctet
   if (!Number.isSafeInteger(prefixOctets) || prefixOctets < 0) throw new TypeError("invalid report prefix size");
   if (!Number.isSafeInteger(maxOctets) || maxOctets < 0 || maxOctets > MAX_ITEM_OCTETS) throw new TypeError("invalid report size limit");
   const sizer = new PortableSizer(prefixOctets, maxOctets, "a support report", meter);
-  sizer.add(1);
-  sizer.text(SUPPORT_CHANGES);
-  sizer.type(d.q);
-  sizer.type(d.v);
-  sizer.type(d.w);
-  d.sets.forEach((x, i) => sizer.payload(i < 2 ? d.verdictTy : d.supportTy, open(x).payload));
+  const visit = (to: TypedItem): void => {
+    to.head(4, 10);
+    to.text(SUPPORT_CHANGES);
+    to.type(d.q);
+    to.type(d.v);
+    to.type(d.w);
+    d.sets.forEach((x, i) => to.payload(i < 2 ? d.verdictTy : d.supportTy, open(x).payload));
+  };
+  visit(sizer);
   const out = new Out(meter, new Uint8Array(sizer.total));
-  out.at = prefixOctets;
-  out.head(4, 10);
-  out.text(SUPPORT_CHANGES);
-  out.type(d.q);
-  out.type(d.v);
-  out.type(d.w);
-  d.sets.forEach((x, i) => out.payload(i < 2 ? d.verdictTy : d.supportTy, open(x).payload));
-  if (out.at !== out.bytes.length) throw new Error("a support report's size disagrees with its encoding");
-  return out.bytes;
+  out.to.at = prefixOctets;
+  visit(out);
+  if (out.to.at !== sizer.total) throw new Error("a support report's size disagrees with its encoding");
+  return out.to.bytes;
 }
 
 /**
