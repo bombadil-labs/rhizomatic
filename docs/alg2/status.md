@@ -11585,3 +11585,19 @@ exercise the selection and decoder on `10c677a5`, with
 a test encoder between them. Both Node 24.0.0 and 24.14.0
 matched the column. The five lookups include two through
 an unused import. No runtime implementation yet.
+
+### Agreement on 4.32
+
+Opus 5.5 in a fresh context agreed on the roadmap at
+`10c677a5` and on [4.32](4-32-selection-refusals.md)
+at `4692a9f8` as the sole next build brief for Opus 5.6.
+Both are in the Claude family. The reviewer independently
+derived the sites and reproduced all 39 refusal items and
+their combined digest without running the witness.
+
+Astra adopted the four suggestions. An independent CBOR
+rebuild from the program vectors pins P3, H′ for Q and
+the root with 25 imports for Q. Different imports can
+give identical refusals. The table now identifies the
+binding case, the publication module owns registration
+and the reuse test must interleave different result bytes.

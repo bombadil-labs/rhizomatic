@@ -1,6 +1,6 @@
 # 4.32 · Which failure can I send?
 
-**Proposed** for [Unit 4](../../ALG2.md#unit-4). One private
+**Agreed** for [Unit 4](../../ALG2.md#unit-4). One private
 TypeScript PR by Opus 5.6. Change only typescript/src and
 typescript/test.
 
@@ -43,9 +43,10 @@ with or without selected publications.
   no site and cannot use this entry.
 - Check the meter first. Reject misuse with TypeError
   before charging anything. Check origin by identity,
-  including through internal imports. A private WeakSet
-  of issued, deeply frozen refusals would suffice. Do
-  not read properties of an unrecognized value. Register
+  including through internal imports. Keep a private WeakSet
+  of issued, deeply frozen refusals in `internal/publication.ts`.
+  Export only a membership test for this set. Do not
+  read properties of an unrecognized value. Register
   only actual failures with sites. No exported registration,
   general constructor, acceptance of a caller's reason and
   path, or conversion to a local Observation. Keep the
@@ -91,8 +92,9 @@ with or without selected publications.
    Cross a bad path with a bad publication and separately
    with a faulty import. Require the earlier check to win.
 3. Close the table and change caller buffers after selection.
-   Interleave two failures. Re-encode each twice on a
-   reused meter. Mutate returned bytes, digests and sites.
+   Interleave two failures with different result bytes.
+   Re-encode each twice on a reused meter. Mutate returned
+   bytes, digests and sites.
    The next inspection and encoding still agree. Try a
    spread copy, inherited object, hostile proxy, standalone
    check and resolution failures, successful selection,

@@ -645,7 +645,7 @@ assertion. Start again for each change.
 |---|---:|---|
 | unsupported | 51 | `99d0efc5cb8e007c38d6f0cb33360fee270390cc5659fe0293d608c6b12a89f7` |
 | invalid-program | 55 | `16fe49a5658e04028db9fb458248a1d7e6ed0c429e02286c319fe2ebd817789c` |
-| invalid-binding | 55 | `bf5a84e4a7d78a343af1c7cbe5c3fa7335c13374297d0c559dfd31070dc50251` |
+| invalid-binding (grid row 2) | 55 | `bf5a84e4a7d78a343af1c7cbe5c3fa7335c13374297d0c559dfd31070dc50251` |
 
 ### An unused branch
 
@@ -658,6 +658,15 @@ interfaces. Recompute every enclosing pin. The only call
 still uses p. Supply each program once at its own pin
 unless omitted below. Select no publication except in
 the second row.
+
+Check these program inputs before comparing refusals.
+H′ is the program imported as other.
+
+| Program | Octets | SHA-256 |
+|---|---:|---|
+| P3 | 110 | `8c936e8188f56ed7a8d736ac3c5c644016f7a5663e6fc96717ea511b1d296b11` |
+| H′ with X = Q | 195 | `a14d68708f8412153401cb89c5cb0995ed442ffe9e5a32487401fd9179985a84` |
+| Root with j = 24 and X = Q | 2,202 | `e5f49cea77fddc03960720cbe6471aa0d8cdfb8f58963841655f090fac48fdc3` |
 
 Take j = 1, 23, 24 in order. For each take P present,
 then P missing. For each take these eight rows in order.
