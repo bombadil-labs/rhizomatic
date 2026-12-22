@@ -41,6 +41,10 @@ Unit 5 waits for the consolidation pass. After one week the witness had 48,507 s
   that matters. It cites `spec/alg2`, never a slice brief. Do not restate the brief or the spec.
 - **Briefs.** A slice brief lives in its PR or issue. A rule that outlives the slice goes into
   `spec/alg2` or `vectors/alg2`. Do not add files to `docs/alg2` for a slice.
+- **Trust boundary.** The package surface is the trust boundary (Myk, 22 December). The `exports`
+  map of `typescript/package.json` lists the public modules. Do not defend one internal module
+  against another: no capability keys, no guards on internal callers, no tests that an internal
+  name stays private. Keep the checks on what a consumer passes in.
 - **Consolidation slice.** After every fourth slice, one slice only merges and deletes.
 
 The older instructions below describe the archive. Their stewardship, sequencing, release and lockstep rules
