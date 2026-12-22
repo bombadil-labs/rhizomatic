@@ -7,7 +7,6 @@ import {
   type Byt, construct, type Int, NONE, type Num, type Occ, open, type P, payloadNodes, sized,
   type Some, type Tgt, type Ty, type Value,
 } from "./rep.ts";
-import { ExpressionWork, ValueWork } from "./work.ts";
 import {
   type ArithmeticBudget, checkedSize, type Comparisons, freshArithmetic, MAX_COMPARISON_OCTETS,
   MAX_CONVERSION_OCTETS, MAX_SET_COMPONENTS, type ProgramOccurrences, type RunBudget,
@@ -26,33 +25,29 @@ export function runExpression(
   expression: CheckedExpression,
   row: Value | undefined,
   bindings: readonly Binding[],
-  meter: ExpressionWork = new ExpressionWork(),
 ): RunExpressionResult {
-  return runProgramExpression(expression, row, bindings, meter, undefined);
+  return runProgramExpression(expression, row, bindings, undefined);
 }
 
 export function runProgramExpression(
   expression: CheckedExpression,
   row: Value | undefined,
   bindings: readonly Binding[],
-  meter: ExpressionWork,
   program: ProgramOccurrences | undefined,
   sparse = false,
 ): RunExpressionResult {
   const { root, row: rowTy, decls } = openExpression(expression);
-  if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
-  const vm = ExpressionWork.valueMeter(meter);
   const current = row === undefined ? undefined : open(row);
   const refused = { ok: false, reason: "invalid-binding" } as const;
   const supplied = readBindings(bindings, decls);
   if (supplied === undefined) return refused;
   if ((rowTy === undefined) !== (current === undefined)) return refused;
-  if (rowTy !== undefined && !typeEqual(vm, rowTy, current!.type)) return refused;
-  const params = placeBindings(vm, meter, decls, supplied, undefined, sparse ? [root] : undefined);
+  if (rowTy !== undefined && !typeEqual(rowTy, current!.type)) return refused;
+  const params = placeBindings(decls, supplied, undefined, sparse ? [root] : undefined);
   if (params === undefined) return refused;
   // A root expression has separate allowances for arithmetic, comparisons and Set construction.
   const env: Env = {
-    row: current?.payload, params, locals: [], xm: meter, budget: undefined, arithmetic: freshArithmetic(program),
+    row: current?.payload, params, locals: [], budget: undefined, arithmetic: freshArithmetic(program),
     compare: { comparisonOctets: MAX_COMPARISON_OCTETS },
     sets: { components: MAX_SET_COMPONENTS, comparisonOctets: MAX_COMPARISON_OCTETS, sets: true },
   };
@@ -85,8 +80,6 @@ export function readBindings(bindings: unknown, decls: Declarations): readonly S
 
 /** Places bindings by declaration position; with `reads` (sparse root calculation), unreferenced declarations stay unbound as holes. */
 export function placeBindings(
-  vm: ValueWork,
-  xm: ExpressionWork,
   decls: Declarations,
   supplied: readonly Supplied[],
   values?: Value[],
@@ -95,9 +88,9 @@ export function placeBindings(
   const params: (P | undefined)[] = new Array(decls.names.length).fill(undefined);
   const placed = new Uint8Array(decls.names.length);
   for (const s of supplied) {
-    const at = findName(vm, decls.names, s.name, xm);
+    const at = findName(decls.names, s.name);
     if (at < 0 || placed[at] === 1) return undefined;
-    if (!typeEqual(vm, decls.types[at]!, s.type)) return undefined;
+    if (!typeEqual(decls.types[at]!, s.type)) return undefined;
     params[at] = s.payload;
     placed[at] = 1;
     if (values !== undefined) values[at] = s.value;
@@ -108,7 +101,6 @@ export function placeBindings(
   const stack: Node[] = [...reads];
   while (stack.length > 0) {
     const n = stack.pop()!;
-    ExpressionWork.lookup(xm);
     if (n.op === X_PARAM && placed[n.at] !== 1) return undefined;
     for (const k of n.kids) stack.push(k);
   }
@@ -117,13 +109,12 @@ export function placeBindings(
 
 /** Both steps for a run: the payloads and the caller's Values, each by declaration position. */
 export function bindParameters(
-  bindings: unknown, decls: Declarations, xm: ExpressionWork, reads?: readonly Node[],
+  bindings: unknown, decls: Declarations, reads?: readonly Node[],
 ): { readonly params: readonly P[]; readonly values: readonly Value[] } | undefined {
-  const vm = ExpressionWork.valueMeter(xm);
   const supplied = readBindings(bindings, decls);
   if (supplied === undefined) return undefined;
   const values: Value[] = new Array(decls.names.length);
-  const params = placeBindings(vm, xm, decls, supplied, values, reads);
+  const params = placeBindings(decls, supplied, values, reads);
   return params === undefined ? undefined : { params, values: Object.freeze(values) };
 }
 
@@ -142,7 +133,6 @@ export interface Env {
   readonly params: readonly P[];
   /** Payloads bound by the enclosing Some arms of this run, outermost first. */
   readonly locals: P[];
-  readonly xm: ExpressionWork;
   readonly budget: RunBudget | undefined;
   readonly arithmetic: ArithmeticBudget;
   /** In a test of a correction rule, whether each of its sites has a witness. */
@@ -153,21 +143,18 @@ export interface Env {
 }
 
 /** Count a new wrapper's type and payload nodes before it exists. Its operand's count is known. */
-function wrapped(env: Env, n: Node, operand: number): number {
-  const total = checkedSize(n.size + 1 + operand);
-  ExpressionWork.constructed(env.xm, total);
-  return total;
+function wrapped(n: Node, operand: number): number {
+  return checkedSize(n.size + 1 + operand);
 }
 
 /** Some over a payload whose count is known, counted by wrapped before it exists. */
-function someOf(env: Env, n: Node, some: P, operand: number): Some {
-  const total = wrapped(env, n, operand);
+function someOf(n: Node, some: P, operand: number): Some {
+  const total = wrapped(n, operand);
   return sized({ some }, total - n.size);
 }
 
 /** A new container of `total` counted nodes, its type nodes included. */
-function built(env: Env, n: Node, payload: P[], total: number): readonly P[] {
-  ExpressionWork.constructed(env.xm, total);
+function built(n: Node, payload: P[], total: number): readonly P[] {
   return sized(payload, total - n.size);
 }
 
@@ -180,7 +167,7 @@ function octetList(env: Env, n: Node, b: Byt): readonly P[] {
   room.octets -= count;
   const out: P[] = [];
   for (let i = 0; i < count; i += 1) out.push(OCTET_NUMBERS[contents[i]!]!);
-  return built(env, n, out, total);
+  return built(n, out, total);
 }
 
 export function evaluate(env: Env, n: Node): P {
@@ -194,7 +181,6 @@ export function evaluate(env: Env, n: Node): P {
     if (program.remaining === 0) throw new ExecutionLimit(`a run exceeds ${program.limit} executed expression occurrences`);
     program.remaining--;
   }
-  ExpressionWork.executed(env.xm);
   switch (n.op) {
     case X_LITERAL:
       return n.p;
@@ -223,13 +209,13 @@ export function evaluate(env: Env, n: Node): P {
         total = checkedSize(total + payloadNodes(kid.ty, p));
         out.push(p);
       }
-      return built(env, n, out, total);
+      return built(n, out, total);
     }
     case X_COMPARE: {
       const [left, right] = n.kids as [Node, Node];
       const a = evaluate(env, left);
       const b = evaluate(env, right);
-      const c = element(ExpressionWork.valueMeter(env.xm), left.ty, a, b, budget ?? env.compare);
+      const c = element(left.ty, a, b, budget ?? env.compare);
       switch (n.at) {
         case 0: return c === 0;
         case 1: return c !== 0;
@@ -243,25 +229,23 @@ export function evaluate(env: Env, n: Node): P {
       const [left, right] = n.kids as [Node, Node];
       const x = evaluate(env, left);
       const items = evaluate(env, right) as readonly P[];
-      return contains(ExpressionWork.valueMeter(env.xm), left.ty, x, items, budget ?? env.compare);
+      return contains(left.ty, x, items, budget ?? env.compare);
     }
     case X_PREFIX: {
       const e = evaluate(env, n.kids[0]!) as string;
       const f = evaluate(env, n.kids[1]!) as string;
-      const m = ExpressionWork.valueMeter(env.xm);
-      ValueWork.comparison(m);
       const cmp = budget ?? env.compare;
-      spendComponent(m, cmp);
-      return hasPrefix(m, e, f, cmp);
+      spendComponent(cmp);
+      return hasPrefix(e, f, cmp);
     }
     case X_OCCURRENCE: {
       const r = evaluate(env, n.kids[0]!) as Uint8Array;
       const x = evaluate(env, n.kids[1]!) as Num;
       if (x.d !== 1n || x.n < 0n) {
-        wrapped(env, n, 0);
+        wrapped(n, 0);
         return NONE;
       }
-      const total = wrapped(env, n, 1);
+      const total = wrapped(n, 1);
       return sized({ some: Object.freeze({ address: r, position: Object.freeze({ z: x.n, w: x.wn }) }) }, total - n.size);
     }
     case X_NOT:
@@ -275,7 +259,7 @@ export function evaluate(env: Env, n: Node): P {
     case X_INJECT: {
       // Reuse the checked scalar payload. Neither a copy nor a Number reduction is needed.
       const p = evaluate(env, n.kids[0]!);
-      wrapped(env, n, 0);
+      wrapped(n, 0);
       return Object.freeze({ v: n.at, p });
     }
     case X_IS:
@@ -283,18 +267,18 @@ export function evaluate(env: Env, n: Node): P {
     case X_EXTRACT: {
       const t = evaluate(env, n.kids[0]!) as Tgt;
       if (t.v !== n.at) {
-        wrapped(env, n, 0);
+        wrapped(n, 0);
         return NONE;
       }
-      return someOf(env, n, t.p, 1);
+      return someOf(n, t.p, 1);
     }
     case X_NONE:
-      wrapped(env, n, 0);
+      wrapped(n, 0);
       return NONE;
     case X_SOME: {
       const kid = n.kids[0]!;
       const p = evaluate(env, kid);
-      return someOf(env, n, p, payloadNodes(kid.ty, p));
+      return someOf(n, p, payloadNodes(kid.ty, p));
     }
     case X_CASE: {
       // Evaluate the option once. None is the one absent payload: Some(false) and Some("") are present.
@@ -325,10 +309,10 @@ export function evaluate(env: Env, n: Node): P {
       const b = evaluate(env, n.kids[1]!) as Num;
       const q = quotient(env, a, b);
       if (q === undefined) {
-        wrapped(env, n, 0);
+        wrapped(n, 0);
         return NONE;
       }
-      return someOf(env, n, q, 1);
+      return someOf(n, q, 1);
     }
     case X_ELAPSED: {
       const a = evaluate(env, n.kids[0]!) as Int;
@@ -349,7 +333,7 @@ export function evaluate(env: Env, n: Node): P {
         total = checkedSize(total + payloadNodes(of, p));
         out.push(p);
       }
-      const payload = built(env, n, out, total);
+      const payload = built(n, out, total);
       if (env.trace !== undefined) env.trace.set(n, listLinks(payload, out.length));
       return payload;
     }
@@ -359,12 +343,12 @@ export function evaluate(env: Env, n: Node): P {
       const of = (n.ty as { of: Ty }).of;
       const items: P[] = [];
       for (const kid of n.kids) items.push(evaluate(env, kid));
-      const merged = mergeItems(ExpressionWork.valueMeter(env.xm), of, items, (env.budget ?? env.sets)!);
+      const merged = mergeItems(of, items, (env.budget ?? env.sets)!);
       let total = checkedSize(n.size + 1);
       for (const e of merged.elements) {
         total = checkedSize(total + payloadNodes(of, e));
       }
-      const payload = built(env, n, merged.elements, total);
+      const payload = built(n, merged.elements, total);
       if (env.trace !== undefined) env.trace.set(n, setLinks(payload, merged));
       return payload;
     }
@@ -389,7 +373,7 @@ interface MergedItems {
 }
 
 /** Top-down merge combining equal heads with left positions before right, preserving written item order in at most n⌈log₂ n⌉ - 2^h + 1 comparisons. */
-function mergeItems(m: ValueWork, of: Ty, items: readonly P[], budget: Comparisons): MergedItems {
+function mergeItems(of: Ty, items: readonly P[], budget: Comparisons): MergedItems {
   const next = new Int32Array(items.length).fill(-1);
   const merge = (lo: number, hi: number): ItemGroup[] => {
     if (hi - lo === 0) return [];
@@ -403,7 +387,7 @@ function mergeItems(m: ValueWork, of: Ty, items: readonly P[], budget: Compariso
     while (i < left.length && j < right.length) {
       const x = left[i]!;
       const y = right[j]!;
-      const c = element(m, of, x.p, y.p, budget);
+      const c = element(of, x.p, y.p, budget);
       if (c < 0) {
         out.push(x);
         i += 1;
@@ -469,7 +453,6 @@ function reserve(env: Env, charge: number): void {
     throw new ExecutionLimit(`a run exceeds ${MAX_ARITHMETIC_UNITS} arithmetic units`);
   }
   allowance.units -= charge;
-  ExpressionWork.arithmeticUnits(env.xm, charge);
 }
 
 /** n/d reduced, with d positive and nonzero on entry: zero becomes 0/1. Stores actual widths. */
@@ -490,7 +473,6 @@ function product(env: Env, x: Num, y: Num): Num {
   const d = y.wd;
   const charge = a * c + b * d + (a + c) * (b + d);
   reserve(env, charge);
-  ExpressionWork.productUnits(env.xm, charge);
   return reduced(x.n * y.n, x.d * y.d);
 }
 
@@ -532,6 +514,6 @@ function elapsed(env: Env, x: Int, y: Int): Num {
   return Object.freeze({ n, d: 1n, wn: width(n), wd: 1 });
 }
 
-export function rowEnv(params: readonly P[], row: P, xm: ExpressionWork, budget: RunBudget): Env {
-  return { row, params, locals: [], xm, budget, arithmetic: budget };
+export function rowEnv(params: readonly P[], row: P, budget: RunBudget): Env {
+  return { row, params, locals: [], budget, arithmetic: budget };
 }

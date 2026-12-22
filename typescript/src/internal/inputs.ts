@@ -1,7 +1,7 @@
 // Input preparation for a received Basis: spec/alg2/14-basis.md §3 step 1.
 
 import { ExecutionLimit } from "../restricted.ts";
-import { setElement, setSize, ValueWork, type Value } from "../value.ts";
+import { setElement, setSize, type Value } from "../value.ts";
 import { hasField, matchesLocation, recordField, sameCanonical, scalarOctets } from "./value/row-match.ts";
 import type { IndexName } from "../request.ts";
 import {
@@ -10,7 +10,6 @@ import {
 } from "./basis.ts";
 import { graphBodies, type CheckedBody, type CheckedLink, type ProgramGraph } from "./program.ts";
 import { copy, sameOctets } from "./octets.ts";
-import { exposeCounts } from "./counts.ts";
 import { lowerLimits, position } from "./host.ts";
 
 export interface InputsLimits {
@@ -23,50 +22,6 @@ export const INPUTS_LIMITS: InputsLimits = Object.freeze({ instances: 256 });
 export function loweredInputs(limits: unknown): InputsLimits {
   return lowerLimits(INPUTS_LIMITS, limits);
 }
-
-function counters() {
-  return {
-    checks: 0, described: 0, negatives: 0,
-    pinOctets: 0,
-    publications: 0, pathSteps: 0,
-    bodiesSized: 0, sizeEdges: 0,
-    fields: 0, labelOctets: 0, declaredLabelOctets: 0, labelBranches: 0, labelComparedOctets: 0,
-    instances: 0, marks: 0, edges: 0, parameterUses: 0,
-    arguments: 0,
-    slots: 0, components: 0, restrictions: 0, pathOrdinals: 0, retained: 0, narrowings: 0, effectiveSlots: 0, sharedSlots: 0,
-    names: 0, nameOctets: 0, nameBranches: 0, nameComparedOctets: 0,
-    sourceBranches: 0, sourceComparedOctets: 0,
-    componentComparisons: 0, comparedOctets: 0, cutoffComparisons: 0,
-    entries: 0, rows: 0, headers: 0, headerBranches: 0, headerComparedOctets: 0, headerComparisons: 0,
-    copiedOctets: 0,
-  };
-}
-type Counters = ReturnType<typeof counters>;
-export interface InputsWork extends Readonly<Counters> {}
-let countsOf: (meter: unknown) => Counters;
-let valueOf: (meter: InputsWork) => ValueWork;
-
-export class InputsWork {
-  readonly #counts = counters();
-  readonly #value = new ValueWork();
-
-  static {
-    exposeCounts(InputsWork, counters(), (m: InputsWork) => m.#counts);
-    countsOf = (meter) => {
-      if (typeof meter !== "object" || meter === null || !(#counts in meter)) throw new TypeError("the meter must be an InputsWork");
-      return (meter as InputsWork).#counts;
-    };
-    valueOf = (meter) => meter.#value;
-  }
-
-  get value() { return this.#value; }
-
-  toJSON() {
-    return { ...this.#counts, value: this.#value.toJSON() };
-  }
-}
-
-interface Steps { branches: number; compared: number }
 
 /** Compressed radix tree over exact octets (max 256 branches per node) to avoid host string-map hash collisions. */
 class TrieNode<T> {
@@ -85,13 +40,12 @@ const NO_OCTETS = new Uint8Array(0);
 class Trie<T> {
   readonly #root = new TrieNode<T>(NO_OCTETS, 0, 0);
   /** The terminal node of the exact octets, inserted when absent if `insert`, otherwise null. */
-  locate(bytes: Uint8Array, insert: boolean, steps: Steps): TrieNode<T> | null {
+  locate(bytes: Uint8Array, insert: boolean): TrieNode<T> | null {
     let node = this.#root;
     let at = 0;
     const end = bytes.length;
     while (at < end) {
       const b = bytes[at]!;
-      steps.branches++;
       const child = node.children.get(b);
       if (child === undefined) {
         if (!insert) return null;
@@ -102,7 +56,6 @@ class Trie<T> {
       let pos = child.start + 1;
       at++;
       while (pos < child.end && at < end) {
-        steps.compared++;
         if (child.key[pos] !== bytes[at]) break;
         pos++;
         at++;
@@ -215,16 +168,9 @@ function no(): never {
   throw new Negative();
 }
 
-function sameBytes(a: Uint8Array, b: Uint8Array, c: Counters): boolean {
-  const [same, examined] = sameOctets(a, b);
-  c.comparedOctets += examined;
-  return same;
-}
-
-function sameCutoffs(a: readonly Cutoff[], b: readonly Cutoff[], c: Counters): boolean {
+function sameCutoffs(a: readonly Cutoff[], b: readonly Cutoff[]): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i += 1) {
-    c.cutoffComparisons++;
     const x = a[i]!;
     const y = b[i]!;
     if (x[0] !== y[0] || x[1] !== y[1] || x[2] !== y[2]) return false;
@@ -232,44 +178,34 @@ function sameCutoffs(a: readonly Cutoff[], b: readonly Cutoff[], c: Counters): b
   return true;
 }
 
-export function checkInputsWith(basis: unknown, graph: unknown, meter: unknown, requested: InputsLimits): CheckInputs {
-  const c = countsOf(meter);
+export function checkInputsWith(basis: unknown, graph: unknown, requested: InputsLimits): CheckInputs {
   if (!isBasis(basis)) throw new TypeError("expected a BasisItem from decodeBasis");
   const bodies = graphBodies(graph);
   const limits = loweredInputs(requested);
-  const vm = valueOf(meter as InputsWork);
-  c.checks++;
   try {
-    const state = recover(basis, graph as ProgramGraph, bodies, c, vm, limits);
-    c.described++;
+    const state = recover(basis, graph as ProgramGraph, bodies, limits);
     return Object.freeze({ ok: true, inputs: constructInputs(state) });
   } catch (e) {
     if (!(e instanceof Negative)) throw e;
-    c.negatives++;
     return NEGATIVE;
   }
 }
 
 function recover(
-  basis: BasisItem, graph: ProgramGraph, bodies: readonly CheckedBody[], c: Counters, vm: ValueWork, limits: InputsLimits,
+  basis: BasisItem, graph: ProgramGraph, bodies: readonly CheckedBody[], limits: InputsLimits,
 ): InputsState {
   const root = bodies[0]!.state;
 
   // 1. The root pin, then every publication path from the root by import ordinal.
   const pin = basisPin(basis);
-  c.copiedOctets += pin.length;
   for (let i = 0; i < 32; i += 1) {
-    c.pinOctets++;
     if (pin[i] !== root.pin[i]) no();
   }
   const publications: number[] = [];
   for (let k = 0; k < basisPublications(basis); k += 1) {
     const p = basisPublication(basis, k);
-    c.publications++;
-    c.copiedOctets += p.ref.length;
     let body = 0;
     for (const o of p.importPath) {
-      c.pathSteps++;
       const b = bodies[body]!;
       if (o >= BigInt(b.state.imports.length)) no();
       body = b.targets[Number(o)]!;
@@ -284,12 +220,10 @@ function recover(
   const size = (b: number): number => {
     const known = sizes[b]!;
     if (known >= 0) return known;
-    c.bodiesSized++;
     const body = bodies[b]!;
     let n = 1;
     for (const ins of body.state.instructions) {
       if (ins.call === null) continue;
-      c.sizeEdges++;
       n = Math.min(ceiling + 1, n + size(body.targets[ins.call.import]!));
     }
     sizes[b] = n;
@@ -299,25 +233,15 @@ function recover(
 
   // 3. Both selections by exact label and declared type, then demand from the answers alone.
   const labels = new Trie<number>();
-  const indexLabel = (label: string, insert: boolean) => {
-    const bytes = utf8.encode(label);
-    if (insert) c.declaredLabelOctets += bytes.length;
-    else c.labelOctets += bytes.length;
-    const steps = { branches: 0, compared: 0 };
-    const node = labels.locate(bytes, insert, steps);
-    c.labelBranches += steps.branches;
-    c.labelComparedOctets += steps.compared;
-    return node;
-  };
+  const indexLabel = (label: string, insert: boolean) => labels.locate(utf8.encode(label), insert);
   root.outputs.forEach((output, i) => { indexLabel(output.name, true)!.value = i; });
   const select = (record: "outputs" | "candidates"): number[] => {
     const out: number[] = [];
     for (let k = 0; k < basisFields(basis, record); k += 1) {
       const f = basisField(basis, record, k);
-      c.fields++;
       const o = indexLabel(f.label, false)?.value;
       if (o === undefined) no();
-      if (!root.outputs[o]!.checked.matches(f.value, vm)) no();
+      if (!root.outputs[o]!.checked.matches(f.value)) no();
       out.push(o);
     }
     return out;
@@ -337,19 +261,15 @@ function recover(
     const marked = new Uint8Array(st.instructions.length);
     const uses = new Uint8Array(st.parameters.length);
     const use = (p: number): void => {
-      if (uses[p] === 1) return;
       uses[p] = 1;
-      c.parameterUses++;
     };
     const touch = (link: CheckedLink): void => {
-      c.edges++;
       if (link.kind === "instruction") marked[link.instruction] = 1;
       else use(link.parameter);
     };
     for (const o of requested) touch(st.outputs[o]!.operand);
     for (let k = marked.length - 1; k >= 0; k -= 1) {
       if (marked[k] !== 1) continue;
-      c.marks++;
       const ins = st.instructions[k]!;
       if (ins.operation === "probe") probed = true;
       for (const link of ins.operands) touch(link);
@@ -357,7 +277,6 @@ function recover(
     }
     const children = new Int32Array(st.instructions.length).fill(-1);
     instances.push({ body, parent, call, path, requested, marked, children, uses, slots: [] });
-    c.instances++;
     for (let k = 0; k < marked.length; k += 1) {
       const ins = st.instructions[k]!;
       if (marked[k] !== 1 || ins.call === null) continue;
@@ -379,12 +298,11 @@ function recover(
     const n = basisArguments(basis);
     for (let k = 0; k < n; k += 1) {
       const a = basisArgument(basis, k);
-      c.arguments++;
       if (a.ordinal >= BigInt(root.parameters.length)) no();
       const p = Number(a.ordinal);
       while (next < p && top.uses[next] !== 1) next += 1;
       if (next !== p || top.uses[p] !== 1) no();
-      if (!root.parameters[p]!.checked.matches(a.value, vm)) no();
+      if (!root.parameters[p]!.checked.matches(a.value)) no();
       args.push(p);
       next = p + 1;
     }
@@ -394,19 +312,8 @@ function recover(
   // 5. Every root slot in order, then each restriction at a demanded call, then the effective
   // slots of every demanded instance in preorder, each ancestor before its children.
   const names = new Trie<number>();
-  const nameSteps: Steps = { branches: 0, compared: 0 };
-  const locateName = (bytes: Uint8Array, insert: boolean): TrieNode<number> | null => {
-    c.names++;
-    c.nameOctets += bytes.length;
-    const before = [nameSteps.branches, nameSteps.compared] as const;
-    const node = names.locate(bytes, insert, nameSteps);
-    c.nameBranches += nameSteps.branches - before[0];
-    c.nameComparedOctets += nameSteps.compared - before[1];
-    return node;
-  };
   const components: ComponentState[] = [];
   const sources = new Trie<number>();
-  const sourceSteps: Steps = { branches: 0, compared: 0 };
   let sourceCount = 0;
   const seen: number[] = [];
   let stamp = 0;
@@ -414,21 +321,15 @@ function recover(
   const slotCount = basisSlots(basis);
   if (slotCount !== root.slots.length) no();
   for (let j = 0; j < slotCount; j += 1) {
-    c.slots++;
     const list: number[] = [];
     for (let p = 0; p < basisComponents(basis, j); p += 1) {
       const x = basisComponent(basis, j, p);
-      c.components++;
-      c.copiedOctets += x.source.length + x.boundary.length;
       const nameBytes = utf8.encode(x.name);
-      const node = locateName(nameBytes, true)!;
+      const node = names.locate(nameBytes, true)!;
       if (node.value === undefined) {
         // Index the source octets once per distinct root name, so that a narrowing never compares
         // inherited source bytes again.
-        const before = [sourceSteps.branches, sourceSteps.compared] as const;
-        const at = sources.locate(x.source, true, sourceSteps)!;
-        c.sourceBranches += sourceSteps.branches - before[0];
-        c.sourceComparedOctets += sourceSteps.compared - before[1];
+        const at = sources.locate(x.source, true)!;
         if (at.value === undefined) at.value = sourceCount++;
         node.value = components.length;
         components.push(Object.freeze({
@@ -438,7 +339,6 @@ function recover(
       }
       list.push(node.value);
     }
-    c.effectiveSlots++;
     top.slots.push(Object.freeze({ list: Object.freeze({ components: Object.freeze(list), parents: null }), caller: -1, restriction: -1 }));
   }
 
@@ -447,12 +347,9 @@ function recover(
   const retainedOf: ReturnType<typeof basisRestriction>[] = [];
   for (let r = 0; r < basisRestrictions(basis); r += 1) {
     const x = basisRestriction(basis, r);
-    for (const e of x.retained) if ("name" in e) c.copiedOctets += e.boundary.length;
     retainedOf.push(x);
-    c.restrictions++;
     let inst = 0;
     for (const o of x.callPath) {
-      c.pathOrdinals++;
       const here = instances[inst]!;
       const st = bodies[here.body]!.state;
       if (o >= BigInt(st.instructions.length)) no();
@@ -480,22 +377,19 @@ function recover(
     let previous = -1n;
     for (let i = 0; i < retained.length; i += 1) {
       const e = retained[i]!;
-      c.retained++;
       if (e.parent <= previous || e.parent >= BigInt(n)) no();
       previous = e.parent;
       const p = Number(e.parent);
       const from = parent.components[p]!;
       let id = from;
       if ("name" in e) {
-        c.narrowings++;
         unchanged = false;
         const f = components[from]!;
         const bytes = utf8.encode(e.name);
-        const node = locateName(bytes, true)!;
+        const node = names.locate(bytes, true)!;
         // A narrowing changes the name and the boundary or the cutoffs; it inherits the source.
-        c.componentComparisons++;
-        if (sameBytes(bytes, f.nameBytes, c)) no();
-        if (sameBytes(e.boundary, f.boundary, c) && sameCutoffs(e.cutoffs, f.cutoffs, c)) no();
+        if (sameOctets(bytes, f.nameBytes)) no();
+        if (sameOctets(e.boundary, f.boundary) && sameCutoffs(e.cutoffs, f.cutoffs)) no();
         if (node.value === undefined) {
           node.value = components.length;
           components.push(Object.freeze({
@@ -505,8 +399,7 @@ function recover(
         } else {
           // Every occurrence of a name agrees on source, boundary and cutoffs.
           const rep = components[node.value]!;
-          c.componentComparisons++;
-          if (f.sourceId !== rep.sourceId || !sameBytes(e.boundary, rep.boundary, c) || !sameCutoffs(e.cutoffs, rep.cutoffs, c)) no();
+          if (f.sourceId !== rep.sourceId || !sameOctets(e.boundary, rep.boundary) || !sameCutoffs(e.cutoffs, rep.cutoffs)) no();
         }
         id = node.value;
       }
@@ -529,9 +422,7 @@ function recover(
       const caller = sources[j]!.caller;
       const from = up.slots[caller]!;
       const r = at === undefined ? -1 : at[j]!;
-      c.effectiveSlots++;
       if (r < 0) {
-        c.sharedSlots++;
         inst.slots.push(Object.freeze({ list: from.list, caller, restriction: -1 }));
       } else {
         inst.slots.push(Object.freeze({ list: narrow(from.list, r), caller, restriction: r }));
@@ -544,14 +435,10 @@ function recover(
   // demanded probe, any of the three forms), each row's attached key and its index match, and one
   // complete Header per Ref across the table.
   const refs = new Trie<Value>();
-  const refSteps: Steps = { branches: 0, compared: 0 };
   const entries: number[] = [];
   for (let e = 0; e < basisRequests(basis); e += 1) {
     const q = basisRequest(basis, e);
-    c.entries++;
-    for (const i of q.issuers) c.copiedOctets += i.key.length;
-    if (q.response.form !== "unavailable") c.copiedOctets += q.response.commitment.length;
-    const node = locateName(utf8.encode(q.name), false);
+    const node = names.locate(utf8.encode(q.name), false);
     if (node === null || node.value === undefined) no();
     entries.push(node.value);
     // With a demanded probe all three response forms are admitted here and checked against uses during calculation; otherwise commitment or null fails here.
@@ -562,47 +449,40 @@ function recover(
     const rows = q.response.rows;
     const index: IndexName = q.index;
     const key = q.key;
-    const want = (name: string) => recordField(key, name, vm);
+    const want = (name: string) => recordField(key, name);
     const n = setSize(rows);
     for (let i = 0; i < n; i += 1) {
       const row = setElement(rows, i);
-      c.rows++;
-      if (!sameCanonical(recordField(row, "key", vm), key, vm)) no();
-      const value = recordField(row, "value", vm);
-      const got = (name: string) => recordField(value, name, vm);
+      if (!sameCanonical(recordField(row, "key"), key)) no();
+      const value = recordField(row, "value");
+      const got = (name: string) => recordField(value, name);
       switch (index) {
         case "body":
         case "pointers":
         case "proof":
-          if (!sameCanonical(got("ref"), want("ref"), vm)) no();
+          if (!sameCanonical(got("ref"), want("ref"))) no();
           break;
         case "incoming":
-          if (!sameCanonical(got("target"), want("target"), vm)) no();
-          if (hasField(key, "role", vm) && !sameCanonical(got("role"), want("role"), vm)) no();
-          if (hasField(key, "context", vm) && !sameCanonical(got("context"), want("context"), vm)) no();
+          if (!sameCanonical(got("target"), want("target"))) no();
+          if (hasField(key, "role") && !sameCanonical(got("role"), want("role"))) no();
+          if (hasField(key, "context") && !sameCanonical(got("context"), want("context"))) no();
           break;
         case "location":
-          if (!matchesLocation(got("target"), want("scheme"), want("locator"), vm)) no();
+          if (!matchesLocation(got("target"), want("scheme"), want("locator"))) no();
           break;
         case "author":
-          if (!sameCanonical(got("author"), want("author"), vm)) no();
+          if (!sameCanonical(got("author"), want("author"))) no();
           break;
         case "all":
           break;
       }
       if (index === "body" || index === "author" || index === "all") {
         const ref = scalarOctets(got("ref"));
-        c.copiedOctets += ref.length;
-        c.headers++;
-        const before = [refSteps.branches, refSteps.compared] as const;
-        const at = refs.locate(ref, true, refSteps)!;
-        c.headerBranches += refSteps.branches - before[0];
-        c.headerComparedOctets += refSteps.compared - before[1];
+        const at = refs.locate(ref, true)!;
         if (at.value === undefined) {
           at.value = value;
         } else {
-          c.headerComparisons++;
-          if (!sameCanonical(value, at.value, vm)) no();
+          if (!sameCanonical(value, at.value)) no();
         }
       }
     }

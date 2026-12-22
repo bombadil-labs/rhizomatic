@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { graphPrograms, graphProgram, programPin } from "../src/program.ts";
-import { PublicationWork, selectionGraph, selectionLinks, selectPublications, type SelectionRefusal, type SelectResult } from "../src/publication.ts";
+import { selectionGraph, selectionLinks, selectPublications, type SelectionRefusal, type SelectResult } from "../src/publication.ts";
 import {
   decodeResult, encodeSelectionRefusal, projectResult, resultBytes, resultDigest, resultField, resultFields, resultForm, resultLabels, resultLength,
   resultRefusal, type PortableResult,
@@ -50,8 +50,7 @@ function sent(r: SelectResult, n: Refusal): string {
 }
 const go = (root: string, items: readonly Uint8Array[], choices: readonly Choice[]) => {
   const log: string[] = [];
-  const m = new PublicationWork();
-  return { r: selectPublications(u(root), table(items, log), choices, m), log, m };
+  return { r: selectPublications(u(root), table(items, log), choices), log };
 };
 
 describe("result bytes §16 by hand", () => {
@@ -95,21 +94,21 @@ describe("result bytes §16: a publication or a program", () => {
   const select = (body: Uint8Array): Choice[] => [choice([], body, pin)];
 
   test("an assertion of generation 3 fails admission: no lookup, no site, no result", () => {
-    const { r, log, m } = go(pin, [P3], select(KP3_G3));
+    const { r, log } = go(pin, [P3], select(KP3_G3));
     assert.deepEqual(r, { ok: false, reason: "unsupported" });
-    assert.deepEqual([log, m.lookups, m.resolutions, m.admitted], [[], 0, 0, 0]);
+    assert.deepEqual(log, []);
     assert.throws(() => encodeSelectionRefusal(r as SelectionRefusal), TypeError);
   });
   test("a supported assertion that names P3: one lookup, unsupported at [], 51 octets", () => {
-    const { r, log, m } = go(pin, [P3], select(KP3));
-    assert.deepEqual([log, m.lookups, m.admitted, m.pathSteps, m.destinationChecks], [[pin], 1, 1, 0, 0]);
+    const { r, log } = go(pin, [P3], select(KP3));
+    assert.deepEqual(log, [pin]);
     assert.equal(sha(sent(r, { reason: "unsupported", site: [] })), PINNED[0]![3]);
     // The same bytes without any publication: they identify neither the program nor its publication.
     assert.equal(sent(go(pin, [P3], []).r, { reason: "unsupported", site: [] }), itemOf(PINNED[0]![1]));
   });
   test("P3 absent from the table: one lookup, invalid-program at [], not filled from the publication", () => {
-    const { r, log, m } = go(pin, [], select(KP3));
-    assert.deepEqual([log, m.lookups, m.views, m.admitted], [[pin], 1, 0, 1]);
+    const { r, log } = go(pin, [], select(KP3));
+    assert.deepEqual(log, [pin]);
     assert.equal(sha(sent(r, { reason: "invalid-program", site: [] })), PINNED[1]![3]);
   });
   test("unsupported three ways: an assertion, a program and a result", () => {
@@ -132,10 +131,9 @@ describe("result bytes §16: an unused branch", () => {
     let successes = 0;
     let framing = 0;
     for (const c of GRID) {
-      const { r, log, m } = go(sha(c.root), c.items, c.choices);
+      const { r, log } = go(sha(c.root), c.items, c.choices);
       assert.deepEqual(log, c.lookups, c.name);
       assert.equal(new Set(log).size, 5, c.name);
-      assert.deepEqual([m.lookups, m.pathSteps, m.destinationChecks, m.admitted], [5, ...c.walked, c.choices.length], c.name);
       if (c.expected === "ok") {
         assert.ok(r.ok, c.name);
         successes++;
@@ -189,10 +187,9 @@ describe("invocations §12: a bad path in the two paths to P", () => {
 
   test("a missing edge and an unequal destination at the unused import give the same root refusal", () => {
     const seen = new Set<string>();
-    for (const [choices, steps, checks] of [[missing, 5, 3], [deeper, 6, 3], [unequal, 5, 4]] as const) {
-      const { r, log, m } = go(PIN.BR, THREE, choices);
+    for (const [choices] of [[missing, 5, 3], [deeper, 6, 3], [unequal, 5, 4]] as const) {
+      const { r, log } = go(PIN.BR, THREE, choices);
       assert.deepEqual(log, [PIN.BR, PIN.H, PIN.P]);
-      assert.deepEqual([m.admitted, m.pathSteps, m.destinationChecks, m.links], [4, steps, checks, 0]);
       seen.add(sent(r, BOUND));
     }
     assert.deepEqual([...seen].map((h) => sha(h)), [PINNED[2]![3]]);
@@ -205,23 +202,21 @@ describe("invocations §12: a bad path in the two paths to P", () => {
       [last(choice([1n, 1n], KP3_CUT, sha(P3))), "invalid-encoding"],
       [last(choice([1n, 1n], KP3_G3, sha(P3))), "unsupported"],
     ] as const) {
-      const { r, log, m } = go(PIN.BR, THREE, choices);
+      const { r, log } = go(PIN.BR, THREE, choices);
       assert.deepEqual(r, { ok: false, reason });
-      assert.deepEqual([log, m.pathSteps], [[], 0]);
+      assert.deepEqual(log, []);
       assert.throws(() => encodeSelectionRefusal(r as SelectionRefusal), TypeError);
     }
   });
   test("a faulty import wins over the bad path, before any step", () => {
     for (const choices of [missing, deeper, unequal]) {
-      const { r, m } = go(PIN.BR, [BR, H], choices);
-      assert.equal(m.pathSteps, 0);
+      const { r } = go(PIN.BR, [BR, H], choices);
       sent(r, { reason: "invalid-program", site: [at.I(0), at.I(0)] });
     }
     // In the unused import too, at every j of the grid: KP at an edge that does not exist.
     for (const j of [1, 23, 24]) {
       const root = rootOf(j, W);
-      const { r, m } = go(sha(root), [root, H, P, parentOf(W), W], [choice([BigInt(j), 1n], KP, PIN.P)]);
-      assert.equal(m.pathSteps, 0);
+      const { r } = go(sha(root), [root, H, P, parentOf(W), W], [choice([BigInt(j), 1n], KP, PIN.P)]);
       sent(r, { reason: "invalid-program", site: [at.I(j), at.I(0), at.T(0)] });
     }
   });

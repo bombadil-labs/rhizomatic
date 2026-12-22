@@ -4,12 +4,11 @@ import { compareObservations, observationForm } from "../src/observation.ts";
 import { decodeInvocation, identityArgument, identityArguments } from "../src/invocation.ts";
 import { selectionGraph } from "../src/publication.ts";
 import {
-  ProgramWork, runCall, runDecision, runDecisions, runInstance, runInstances, runProgramObserved, runResults,
-  type ContextColumn, type Decision, type ObservedResult, type Restriction, type Assignment,
+  runCall, runDecision, runDecisions, runInstance, runInstances, runProgramObserved, runResults, type ContextColumn, type Decision, type ObservedResult, type Restriction, type Assignment,
 } from "../src/program.ts";
-import { bindRoot, rootBindingBytes, RootWork, type RootColumn } from "../src/root.ts";
+import { bindRoot, rootBindingBytes, type RootColumn } from "../src/root.ts";
 import {
-  CallWork, compareCall, instanceEntry, traceBytes, traceDigest, traceEntries, traceEntry, traceInstance, traceRoot, type RunCallsResult,
+  compareCall, instanceEntry, traceBytes, traceDigest, traceEntries, traceEntry, traceInstance, traceRoot, type RunCallsResult,
 } from "../src/calls.ts";
 import { runCallsFor } from "../src/internal/calls.ts";
 import type { Value } from "../src/value.ts";
@@ -88,13 +87,11 @@ function againstRunner(o: Both): { r: RunCallsResult; old: ObservedResult } {
   const newLog: Call[] = [];
   const oldSeen: Decision[] = [];
   const newSeen: Decision[] = [];
-  const pm = new ProgramWork();
   const sel = o.selection();
   const old = runProgramObserved(selectionGraph(sel), o.args(), o.answers, lowLevel, o.clock ?? null, o.table(oldLog) as ContextColumn[], (o.assignments ?? []) as Assignment[],
-    (o.restrictions ?? []) as Restriction[], (d) => (oldSeen.push(d), true), o.candidates ?? [], pm);
-  const meter = new CallWork();
+    (o.restrictions ?? []) as Restriction[], (d) => (oldSeen.push(d), true), o.candidates ?? []);
   const r = runCallsFor(o.selection(), o.args(), o.answers, o.candidates ?? [], o.level, o.batch ?? false, o.clock ?? null, o.table(newLog),
-    o.assignments ?? [], o.restrictions ?? [], (d: Decision) => (newSeen.push(d), true), meter);
+    o.assignments ?? [], o.restrictions ?? [], (d: Decision) => (newSeen.push(d), true));
   assert.equal(siteOf(r.outcome as never), siteOf(old as never));
   assert.deepEqual(newLog, oldLog, "request order");
   assert.equal(newSeen.length, oldSeen.length);
@@ -104,7 +101,6 @@ function againstRunner(o: Both): { r: RunCallsResult; old: ObservedResult } {
   const { recordCalls: _r, batch: _b, publications: _p, level: newLevel, ...rest } = e0 as Decision & { kind: "execution" };
   const { level: oldLevel, ...oldRest } = oldSeen[0] as Decision & { kind: "execution" };
   assert.deepEqual([rest, newLevel, oldLevel], [oldRest, o.level, lowLevel]);
-  assert.deepEqual(JSON.stringify(meter.root.program), JSON.stringify(pm), "the same program work");
   assert.equal(compareObservations(r.outcome.observation, old.observation, lowLevel), "equal");
   assert.equal(observationForm(r.outcome.observation), observationForm(old.observation));
   if (r.outcome.ok && old.ok) {
@@ -214,7 +210,7 @@ describe("invocations §8: Window, restrictions as given and reversed, under bot
   const reversed = RESTRICT.slice().reverse();
   const run = (answers: string[], restrictions: Restriction[], seen: Decision[]) => runCallsFor(
     selectionOf(WINDOW, [PARENT, COMPARE]), ARGS(), answers, [], "replay", false, null, fiveTable(five(), []), WINDOW_BIND,
-    restrictions, (d: Decision) => (seen.push(d), true), new CallWork());
+    restrictions, (d: Decision) => (seen.push(d), true));
   test("identical decisions and bytes for each permutation; entries [2], [2,0], [2,1] or none", () => {
     for (const answers of [["original", "limited"], ["original"]]) {
       const a: Decision[] = [];
@@ -236,7 +232,7 @@ describe("invocations §8: Window, restrictions as given and reversed, under bot
       const c: Decision[] = [];
       const d: Decision[] = [];
       const bind = (rs: Restriction[], seen: Decision[]) => bindRoot(selectionOf(WINDOW, [PARENT, COMPARE]), ARGS(), answers, [], "replay", false,
-        null, fiveTable(five(), []), WINDOW_BIND, rs, (x) => (seen.push(x), true), new RootWork());
+        null, fiveTable(five(), []), WINDOW_BIND, rs, (x) => (seen.push(x), true));
       const bc = bind(RESTRICT, c);
       const bd = bind(reversed, d);
       assert.ok(bc.ok && bd.ok);
@@ -456,7 +452,7 @@ describe("designations, projections and the execution decision", () => {
     const a = arm();
     const { decide, seen } = decider(a, o.deny);
     const r = runCallsFor(selectionOf(SCAN, [ECHO16]), [["keys", KEYS()]], o.answers ?? ["repeated"], o.candidates ?? ["original"], o.level ?? "answer",
-      o.batch ?? false, null, [ctxColumn("C", 2, catalogStore("C", 2), log, a)], [["catalog", [0]]], [], decide, new CallWork());
+      o.batch ?? false, null, [ctxColumn("C", 2, catalogStore("C", 2), log, a)], [["catalog", [0]]], [], decide);
     a.on = true;
     return { r, log, seen };
   };
@@ -507,7 +503,7 @@ describe("designations, projections and the execution decision", () => {
     // A publication: C with K's publication of P at [0], then the same graph supplied directly.
     const withPub = () => selectionOf(hex(H), [hex(P)], [choiceOf([0n], BODY.KP, PIN.P)]);
     const run = (sel: ReturnType<typeof selectionOf>, deny: (d: Decision) => boolean) => runCallsFor(sel, [["r", pairValue(R_ARG)]], ["keep"], [], "answer",
-      false, null, [], [], [], (d: Decision) => !deny(d), new CallWork());
+      false, null, [], [], [], (d: Decision) => !deny(d));
     const pub = run(withPub(), () => false);
     const direct = run(selectionOf(hex(H), [hex(P)]), () => false);
     assert.notEqual(rootOf(pub), rootOf(direct));

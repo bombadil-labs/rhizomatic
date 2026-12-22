@@ -3,11 +3,11 @@ import { describe, test } from "node:test";
 import {
   BasisCalculation, calculateBasis, CALCULATION_LIMITS, calculationArgument, calculationContributors, calculationEntryUses, calculationField,
   calculationInputs, calculationInstruction, calculationQuestion, calculationRange, calculationRead, calculationReads, calculationResult,
-  calculationUse, calculationUses, CalculationWork, isBasisCalculation,
+  calculationUse, calculationUses, isBasisCalculation,
 } from "../src/calculation.ts";
 import { calculateWith, loweredCalculation } from "../src/internal/calculation.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
-import { checkOperation, ExpressionWork, makeValue, runOperation } from "../src/value.ts";
+import { checkOperation, makeValue, runOperation } from "../src/value.ts";
 import { programEvaluator } from "../src/internal/value/evaluator.ts";
 import { entry, inspectedSpec, pair, S_SPEC, withdrawalMember, type Component4, type Entry } from "./basis-fixture.ts";
 import { a as A_REF, A_SPEC as BODY_A, ar, header, hex, int, K, mb, n as N_REF, POINTER_T, pointer, rec, REF_KEY_T, refKey, sha, tg, tx } from "./hand.ts";
@@ -49,30 +49,23 @@ const seventeen = (labels: readonly string[], entries: readonly Entry[] = [empty
 });
 
 describe("reads, slot positions, uses and key octets when reached", () => {
-  test("16 reads fit; the 17th crosses in the second child, at the default; the meter keeps counting and the next calculation starts afresh", () => {
-    const meter = new CalculationWork();
-    const fits = calculated(seventeen(["y1", "y2"]), SEVENTEEN_GRAPH(), meter);
+  test("16 reads fit; the 17th crosses in the second child, at the default; the next calculation starts afresh", () => {
+    const fits = calculated(seventeen(["y1", "y2"]), SEVENTEEN_GRAPH());
     assert.deepEqual([calculationReads(fits), calculationUses(fits), calculationEntryUses(fits, 0).length], [16, 16, 16]);
     const all = inputsOf(seventeen(["x", "y1", "y2"]), SEVENTEEN_GRAPH());
-    throwsLimit(() => calculateBasis(all, meter), /16 reads/);
-    // The crossing read was reached and counted; its lookups were not.
-    assert.deepEqual([meter.reads, meter.lookups, meter.described], [16 + 17, 16 + 16, 1]);
-    assert.equal(calculateBasis(inputsOf(seventeen(["y1", "y2"]), SEVENTEEN_GRAPH()), meter).ok, true);
+    throwsLimit(() => calculateBasis(all), /16 reads/);
+    assert.equal(calculateBasis(inputsOf(seventeen(["y1", "y2"]), SEVENTEEN_GRAPH())).ok, true);
   });
   test("an earlier missing triple decides before a later crossing; an earlier crossing decides before a later missing triple", () => {
     // x then y1, y2: with no entry, r's lookup misses first, before c2 could cross.
-    const meter = new CalculationWork();
-    assert.equal(calculateBasis(inputsOf(seventeen(["x", "y1", "y2"], []), SEVENTEEN_GRAPH()), meter).ok, false);
-    assert.deepEqual([meter.reads, meter.lookups, meter.misses], [1, 1, 1]);
+    assert.equal(calculateBasis(inputsOf(seventeen(["x", "y1", "y2"], []), SEVENTEEN_GRAPH())).ok, false);
     // Reads lowered to 0: the first read crosses before its lookup could miss.
     throwsLimit(() => calculateLowered(inputsOf(seventeen(["x"], []), SEVENTEEN_GRAPH()), { reads: 0 }), /0 reads/);
   });
   test("uses accumulate across instances: one per read here, 16 fit and the 16th crosses 15 in the second child", () => {
     const two = inputsOf(seventeen(["y1", "y2"]), SEVENTEEN_GRAPH());
     assert.equal(calculateLowered(two, { uses: 16 }).ok, true);
-    const meter = new CalculationWork();
-    throwsLimit(() => calculateLowered(two, { uses: 15 }, meter), /15 uses/);
-    assert.deepEqual([meter.reads, meter.reserved, meter.lookups], [16, 16, 15]);
+    throwsLimit(() => calculateLowered(two, { uses: 15 }), /15 uses/);
   });
   test("slot positions: an empty read counts its width; 1,024 fit and 1,025 cross at the default", () => {
     const BIG = Array.from({ length: 512 }, (_, i): Component4 => [`c${String(i).padStart(3, "0")}`, "53", "01", []]);
@@ -86,9 +79,7 @@ describe("reads, slot positions, uses and key octets when reached", () => {
       outputs: record(labels.map((l) => [l, H_T, "80"] as const)), candidates: record([]),
     });
     const graph = graphOf(WIDE, []);
-    const meter = new CalculationWork();
-    calculated(claim(["o1", "o2"]), graph, meter);
-    assert.deepEqual([meter.widths, meter.reserved, meter.lookups], [1024, 0, 0]);
+    calculated(claim(["o1", "o2"]), graph);
     throwsLimit(() => calculateBasis(inputsOf(claim(["o1", "o2", "o3"]), graph)), /1024 slot positions/);
     // Lowered: an empty read of width 1 still crosses a ceiling it alone exceeds.
     throwsLimit(() => calculateLowered(inputsOf(claim(["o3"]), graph), { widths: 0 }), /0 slot positions/);
@@ -101,12 +92,9 @@ describe("reads, slot positions, uses and key octets when reached", () => {
       ...S_SPEC, args: [[0, pair(REFS_T, ar(...refs(k).map(refKey)))]], slots: [[["L", "53", "50", []]]],
       requests: entries ? refs(k).map((r) => entry({ key: pair(REF_KEY_T, refKey(r)), response: pair(H_T, "80") })) : [],
     });
-    const meter = new CalculationWork();
-    const c = calculated(claim(1024, true), R, meter);
-    assert.deepEqual([calculationUses(c), meter.reserved, meter.lookups], [1024, 1024, 1024]);
-    const m2 = new CalculationWork();
-    throwsLimit(() => calculateBasis(inputsOf(claim(1025, false), R), m2), /1024 uses/);
-    assert.deepEqual([m2.reserved, m2.lookups, m2.keys], [1025, 0, 0]);
+    const c = calculated(claim(1024, true), R);
+    assert.equal(calculationUses(c), 1024);
+    throwsLimit(() => calculateBasis(inputsOf(claim(1025, false), R)), /1024 uses/);
   });
   test("key octets per logical use, repeats included: 212021 needs six 45-octet key pairs", () => {
     // Compare at 212021: uses b, b, n, n at 0 and b, b at 2. Each embedded pair is the array head (1),
@@ -116,17 +104,10 @@ describe("reads, slot positions, uses and key octets when reached", () => {
     assert.equal(pairOctets, pair(REF_KEY_T, refKey(N_REF)).length / 2);
     const spec = compareSpec();
     const inputs = inputsOf(item(spec), graphOf(COMPARE, []));
-    const fit = new CalculationWork();
-    assert.equal(calculateLowered(inputs, { keyOctets: 6 * pairOctets }, fit).ok, true);
-    assert.deepEqual([fit.keyOctets, fit.keys, fit.encodedOctets], [6 * pairOctets, 3, 3 * pairOctets]);
-    const cross = new CalculationWork();
-    throwsLimit(() => calculateLowered(inputs, { keyOctets: 6 * pairOctets - 1 }, cross), /key octets/);
-    // The sixth use crossed before its lookup.
-    assert.deepEqual([cross.lookups, cross.keyOctets], [5, 6 * pairOctets]);
+    assert.equal(calculateLowered(inputs, { keyOctets: 6 * pairOctets }).ok, true);
+    throwsLimit(() => calculateLowered(inputs, { keyOctets: 6 * pairOctets - 1 }), /key octets/);
     // A key larger than what is left stops while it is sized, before its octets are written.
-    const early = new CalculationWork();
-    throwsLimit(() => calculateLowered(inputs, { keyOctets: pairOctets - 1 }, early), /octets/);
-    assert.deepEqual([early.lookups, early.encodedOctets], [0, 0]);
+    throwsLimit(() => calculateLowered(inputs, { keyOctets: pairOctets - 1 }), /octets/);
   });
 });
 
@@ -173,9 +154,7 @@ describe("program budgets shared by every call", () => {
     assert.equal(calculateLowered(two, { operandRows: 18 }).ok, true);
     throwsLimit(() => calculateLowered(two, { operandRows: 17 }), /17 operand rows/);
     const three = inputsOf(seventeen(["x", "y1", "y2"]), SEVENTEEN_GRAPH());
-    const meter = new CalculationWork();
-    throwsLimit(() => calculateLowered(three, { operandRows: 18 }, meter), /18 operand rows/);
-    assert.deepEqual([meter.reads, meter.lookups], [16, 16]);
+    throwsLimit(() => calculateLowered(three, { operandRows: 18 }), /18 operand rows/);
   });
   test("occurrences: six per row with on true, three with on false; fit and cross by one", () => {
     const graph = graphOf(GATE, []);
@@ -230,9 +209,7 @@ describe("program budgets shared by every call", () => {
   test("result nodes: the root's join (22) then the child's expand (14) share one allowance; fit at 36, cross at 35 in the child", () => {
     const inputs = inputsOf(formsClaim(), FORMS_GRAPH());
     assert.equal(calculateLowered(inputs, { resultNodes: 36 }).ok, true);
-    const meter = new CalculationWork();
-    throwsLimit(() => calculateLowered(inputs, { resultNodes: 35 }, meter), /35 result nodes/);
-    assert.equal(meter.calls, 1);
+    throwsLimit(() => calculateLowered(inputs, { resultNodes: 35 }), /35 result nodes/);
     throwsLimit(() => calculateLowered(inputs, { resultNodes: 21 }), /21 result nodes/);
   });
   test("the typed union keeps its 65,536-node bound: two components of 4,000 distinct Pointers each at one key stop", () => {
@@ -250,9 +227,7 @@ describe("program budgets shared by every call", () => {
       pin: sha(PTRS), publications: [], at: null, args: [[0, pair(REFS_T, ar(refKey(A_REF)))]], slots: [[["aa", "53", "01", []], ["z", "53", "01", []]]],
       restrictions: [], requests: [e("aa", 0), e("z", 4000)], outputs: record([["o", ar("0d", rec()), ar("80")]]), candidates: record([]),
     });
-    const meter = new CalculationWork();
-    throwsLimit(() => calculateBasis(inputsOf(h, graphOf(PTRS, [])), meter), /65536 expanded nodes/);
-    assert.deepEqual([meter.lookups, meter.unions], [2, 0]);
+    throwsLimit(() => calculateBasis(inputsOf(h, graphOf(PTRS, []))), /65536 expanded nodes/);
   });
 });
 
@@ -285,21 +260,19 @@ function formsClaim(): string {
 }
 
 describe("orders, handles, copies and positions", () => {
-  test("an unused entry is found before a result mismatch: no field is compared", () => {
+  test("an unused entry fails with the exact negative shape", () => {
     const R = graphOf(R_PROGRAM, []);
     const extra = entry({ key: pair(REF_KEY_T, refKey("ff".repeat(32))), response: pair(H_T, "80") });
-    const meter = new CalculationWork();
     // o claims one empty record (wrong) and an extra entry for L is supplied.
     const h = item({ ...S_SPEC, requests: [entry(), extra], outputs: record([["o", ar("0d", rec()), ar("80")]]) });
-    assert.equal(stage(h, R, meter), "fail");
-    assert.deepEqual([meter.visits, meter.fields, meter.negatives], [2, 0, 1]);
+    assert.equal(stage(h, R), "fail");
     // A negative answer is exactly { ok: false }: no calculation, reason or site.
     const r = calculateBasis(inputsOf(h, R));
     assert.deepEqual(r, { ok: false });
     assert.deepEqual(Object.keys(r), ["ok"]);
     assert.ok(Object.isFrozen(r));
   });
-  test("misuse throws TypeError: forged, proxied or wrong handles and meters, raised limits; bad positions throw RangeError", () => {
+  test("misuse throws TypeError: forged, proxied or wrong handles, raised limits; bad positions throw RangeError", () => {
     const c = calculated(item(S_SPEC), graphOf(R_PROGRAM, []));
     const inputs = calculationInputs(c);
     const forged = Object.create(BasisCalculation.prototype) as BasisCalculation;
@@ -309,9 +282,7 @@ describe("orders, handles, copies and positions", () => {
     }
     assert.throws(() => calculateBasis(new Proxy(inputs, {}) as never), TypeError);
     assert.throws(() => calculateBasis(c as never), TypeError);
-    assert.throws(() => calculateBasis(inputs, {} as never), TypeError);
-    assert.throws(() => calculateBasis(inputs, new Proxy(new CalculationWork(), {})), TypeError);
-    assert.throws(() => calculateWith(inputs, new CalculationWork(), { ...CALCULATION_LIMITS, reads: 17 }), TypeError);
+    assert.throws(() => calculateWith(inputs, { ...CALCULATION_LIMITS, reads: 17 }), TypeError);
     assert.throws(() => loweredCalculation({ ...CALCULATION_LIMITS, uses: 1.5 }), TypeError);
     assert.equal(isBasisCalculation(c), true);
     for (const bad of [-1, 1, 0.5, NaN, "0"]) {
@@ -354,10 +325,10 @@ describe("orders, handles, copies and positions", () => {
     const decls = [["r", "relation", { kind: "set", of: { kind: "record", fields: [["n", { kind: "number" }]] } }], ["lim", "value", { kind: "number" }]] as const;
     const op = checkOperation(["where", ["r"], ["gt", ["field", ["row"], "n"], ["param", "lim"]]], decls as never);
     assert.ok(op.ok);
-    const r = makeValue({ kind: "set", of: { kind: "record", fields: [["n", { kind: "number" }]] } }, [], undefined);
+    const r = makeValue({ kind: "set", of: { kind: "record", fields: [["n", { kind: "number" }]] } }, []);
     assert.ok(r.ok);
     assert.deepEqual(runOperation(op.operation, [["r", r.value]]), { ok: false, reason: "invalid-binding" });
-    const ev = programEvaluator(new ExpressionWork(), 100, 100);
+    const ev = programEvaluator(100, 100);
     assert.deepEqual(ev.operation(op.operation, [["r", r.value]]), { ok: false, reason: "invalid-binding" });
   });
 });

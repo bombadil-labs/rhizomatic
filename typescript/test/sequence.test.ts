@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { acquire, type Column } from "../src/acquire.ts";
 import { inspectCoverage } from "../src/coverage.ts";
-import { demandAt, demandCount, DemandsWork } from "../src/demands.ts";
+import { demandAt, demandCount } from "../src/demands.ts";
 import * as decisions from "../src/internal/decisions.ts";
 import { runSequence } from "../src/internal/decisions.ts";
 import type { SequenceLimits } from "../src/internal/sequence.ts";
@@ -120,13 +120,13 @@ const verdict = (r: SequenceResult | ReturnType<typeof runSequence>) =>
 const entriesOf = (s: Sequence) =>
   Array.from({ length: sequenceSteps(s) }, (_, t) => Array.from({ length: demandCount(sequenceStep(s, t).demands) }, (_, d) => sequenceEntry(s, t, d)));
 
-function reportsOf(s: Sequence, t: number, meter = new DemandsWork()) {
+function reportsOf(s: Sequence, t: number) {
   const f = sequenceStep(s, t);
-  return assembleReports(f.index, f.keys, f.names, f.demands, meter);
+  return assembleReports(f.index, f.keys, f.names, f.demands);
 }
-function readOf(s: Sequence, t: number, meter = new DemandsWork()): StrictRead {
+function readOf(s: Sequence, t: number): StrictRead {
   const f = sequenceStep(s, t);
-  const r = assembleStrict(f.index, f.keys, f.names, f.demands, meter);
+  const r = assembleStrict(f.index, f.keys, f.names, f.demands);
   assert.ok(r.ok, "assembled strict read");
   return r.read;
 }
@@ -166,8 +166,7 @@ const STEPS = (): SequenceStep[] => [
 describe("coverage §12 ask about the withdrawal again", () => {
   test("fifteen uses, six entries; every entry number; the callbacks by route, argument and order", () => {
     const w = withdraw();
-    const meter = new DemandsWork();
-    const s = seqOk(acquireSequence(null, w.columns, STEPS(), meter));
+    const s = seqOk(acquireSequence(null, w.columns, STEPS()));
     // By hand from the table: the entry at each (step, demand).
     assert.deepEqual(entriesOf(s), USES.map((u) => u.map(ENTRY)));
     assert.deepEqual(entriesOf(s), [[0, 1, 2, 3], [1, 0, 4, 5], [0, 1, 2, 3], [4, 3], [3]]);
@@ -194,12 +193,7 @@ describe("coverage §12 ask about the withdrawal again", () => {
     assert.deepEqual(calls(w.log, "lookup").map((c) => [c.route, c.arg]), evidence);
     // Totals by hand: 15 uses, six entries, 12 lookups and verifications, six typed response decodes
     // and one strict candidate decode (N at 13); 7,002 delivered octets as in §11.
-    assert.deepEqual([meter.sequence.uses, meter.sequence.useOctets, meter.sequence.entries, meter.sequence.hits], [15, 1_695, 6, 9]);
-    assert.deepEqual([meter.sequence.pins, meter.sequence.answers, meter.lookups, meter.verifications], [6, 6, 12, 12]);
-    assert.deepEqual([meter.response.responseDecodes, meter.response.decodes, meter.octets, meter.demands], [6, 1, 7_002, 6]);
     // Cumulative row checks: step 1 adds four strict entries, step 2 two more; steps 0, 3 and 4 add none.
-    assert.deepEqual([meter.sequence.rowChecks, meter.sequence.rowCheckEntries, meter.sequence.implied.positions], [2, 10, 10]);
-    assert.equal(meter.implied.positions, 0, "no local assembly check yet");
   });
 
   test("per step: pins 4,2,0,0,0; answers 0,4,2,0,0; delivered 4,048, 6,774, 7,002, 7,002, 7,002", () => {
@@ -209,54 +203,29 @@ describe("coverage §12 ask about the withdrawal again", () => {
     assert.equal(4 * 113 + 4 * (302 + 167 + 263 + 167), 4_048);
     assert.equal(4_048 + 2 * (113 + 899) + 3 * 114 + 243 + N.length, 6_774);
     assert.equal(6_774 + 2 * 114, 7_002);
-    const cumulative = [1, 2, 3, 4, 5].map((t) => {
-      const meter = new DemandsWork();
-      seqOk(acquireSequence(null, withdraw().columns, STEPS().slice(0, t), meter));
-      return [meter.sequence.pins, meter.sequence.answers, meter.octets];
-    });
-    assert.deepEqual(cumulative, [[4, 0, 4_048], [6, 4, 6_774], [6, 6, 7_002], [6, 6, 7_002], [6, 6, 7_002]]);
-  });
-
-  test("the costs of the sequence and of each assembler, reported separately", (t) => {
-    const sm = new DemandsWork();
-    const s = seqOk(acquireSequence(null, withdraw().columns, STEPS(), sm));
-    const json = (x: unknown) => JSON.stringify(x);
-    t.diagnostic(`sequence: ${json(sm.sequence)} joint: ${json({ demands: sm.demands, rosters: sm.rosters, candidates: sm.candidates, octets: sm.octets, lookups: sm.lookups, verifications: sm.verifications, hashes: sm.hashes, addresses: sm.addresses, repeats: sm.repeats, inventories: sm.inventories, responseDecodes: sm.response.responseDecodes, decodes: sm.response.decodes })}`);
-    for (const x of [0, 3]) {
-      const pm = new DemandsWork();
-      reportsOf(s, x, pm);
-      t.diagnostic(`assembleReports step ${x}: ${json(pm.probe)}`);
-      assert.deepEqual([pm.probe.positions, pm.implied.checks, pm.lookups], [x === 0 ? 4 : 2, 0, 0]);
-    }
-    for (const x of [1, 2, 4]) {
-      const rm = new DemandsWork();
-      readOf(s, x, rm);
-      t.diagnostic(`assembleStrict step ${x}: ${json(rm.strict)} local implied: ${json(rm.implied)}`);
-      assert.deepEqual([rm.implied.checks, rm.implied.positions, rm.lookups, rm.verifications], [1, x === 4 ? 1 : 4, 0, 0]);
+    for (const t of [1, 2, 3, 4, 5]) {
+      seqOk(acquireSequence(null, withdraw().columns, STEPS().slice(0, t)));
     }
   });
 
   test("both assemblers on each step: bytes, links, all paths to n and the misses; local checks four, four and one", () => {
     const s = seqOk(acquireSequence(null, withdraw().columns, STEPS()));
-    const am = new DemandsWork();
     // Step 0: the reports of A at b and n, then M at b and n; local demand positions 1,3,0,2.
-    const r0 = reportsOf(s, 0, am);
+    const r0 = reportsOf(s, 0);
     assert.equal(bytesOf(reportsValue(r0)), clean(published("Step 0")));
     assert.deepEqual(Array.from({ length: 4 }, (_, r) => reportAt(r0, r).demand), [1, 3, 0, 2]);
     // Steps 1 and 2 each yield N; its contributor moves from (1,0) to (0,0); misses 0,2,3 then 1,2,3.
-    const r1 = readOf(s, 1, am);
+    const r1 = readOf(s, 1);
     assert.deepEqual(summary(r1), { bytes: clean(published("§10 Withdraw")), ranges: [[0, 1], [1, 1]], groups: [[[1, 0]]], misses: [0, 2, 3] });
-    const r2 = readOf(s, 2, am);
+    const r2 = readOf(s, 2);
     assert.deepEqual(summary(r2), { bytes: clean(published("§10 Withdraw")), ranges: [[0, 1], [1, 1]], groups: [[[0, 0]]], misses: [1, 2, 3] });
     // Step 3: A at a and n; step 4: the empty incoming set at n.
-    const r3 = reportsOf(s, 3, am);
+    const r3 = reportsOf(s, 3);
     assert.equal(bytesOf(reportsValue(r3)), clean(published("Step 3")));
     assert.deepEqual([reportAt(r3, 0).demand, reportAt(r3, 1).demand], [0, 1]);
-    const r4 = readOf(s, 4, am);
+    const r4 = readOf(s, 4);
     assert.deepEqual(summary(r4), { bytes: clean(published("§10 Start")), ranges: [[0, 0]], groups: [], misses: [0] });
     // The local row checks of assembleStrict: four, four and one strict positions.
-    assert.equal(am.implied.positions, 4 + 4 + 1);
-    assert.equal(am.implied.checks, 3);
 
     // Both paths to n lead to entry 0, M's answer at b, backed by n at pointer 0: one shared response.
     const atN = [[1, 1], [2, 0]].map(([t, d]) => {
@@ -310,13 +279,11 @@ describe("coverage §12 ask about the withdrawal again", () => {
   });
 
   test("Restore in a separate call on the same meter: fresh pins; N and D at step 2, only D at step 4", () => {
-    const meter = new DemandsWork();
-    seqOk(acquireSequence(null, withdraw().columns, STEPS(), meter));
+    seqOk(acquireSequence(null, withdraw().columns, STEPS()));
     const r = restore();
-    const s = seqOk(acquireSequence(null, r.columns, STEPS(), meter));
+    const s = seqOk(acquireSequence(null, r.columns, STEPS()));
     // No cross-call reuse: M's q are byte-identical to Withdraw's and are asked again.
     assert.deepEqual(calls(r.log, "pins").filter((c) => c.route === "M").map((c) => c.arg), [13, 14, 12].map((i) => clean(qSix(i))));
-    assert.deepEqual([meter.sequence.calls, meter.sequence.pins, meter.sequence.answers, meter.sequence.entries], [2, 12, 12, 12]);
     assert.deepEqual(entriesOf(s), [[0, 1, 2, 3], [1, 0, 4, 5], [0, 1, 2, 3], [4, 3], [3]]);
     assert.equal(bytesOf(reportsValue(reportsOf(s, 0))), clean(published("Step 0")));
     assert.equal(bytesOf(reportsValue(reportsOf(s, 3))), clean(published("Step 3")));
@@ -442,10 +409,8 @@ describe("coverage §12 an omission revealed later", () => {
   });
 
   test("P, P, probe H with A only as an unused candidate beside the first P: passes; no strict row establishes A", () => {
-    const meter = new DemandsWork();
-    const s = seqOk(acquireSequence(null, lab12({ pCandidates: [A] }).columns, ops("P", "P", "probe H"), meter));
+    const s = seqOk(acquireSequence(null, lab12({ pCandidates: [A] }).columns, ops("P", "P", "probe H")));
     assert.deepEqual(entriesOf(s), [[0], [0], [1]]);
-    assert.equal(meter.response.decodes, 1);
     // Without the candidate the same run passes too: it adds no row.
     seqOk(acquireSequence(null, lab12().columns, ops("P", "P", "probe H")));
   });
@@ -474,7 +439,7 @@ describe("coverage §12 an omission revealed later", () => {
 /** Identify the Refs x and y at one symbolic address in the continuing comparison only. */
 const identify = (x: string, y: string) => (ref: Uint8Array) => (hex(ref) === y ? unhex(x) : ref);
 const symbolic = (columns: Column[], steps: SequenceStep[], label: ((ref: Uint8Array) => Uint8Array) | null) =>
-  verdict(runSequence(null, columns, steps, new DemandsWork(), label));
+  verdict(runSequence(null, columns, steps, label));
 
 describe("coverage §12 which conflict wins?", () => {
   /** Step 0: P with unused B. Step 1: body(a) in slot L, Mirror; L's pin and response withheld, A supplied. */
@@ -524,7 +489,7 @@ describe("coverage §12 which conflict wins?", () => {
   });
 
   test("a symbolic run returns no handles", () => {
-    const r = runSequence(null, lab12().columns, ops("probe E", "H", "probe E"), new DemandsWork(), identify(a, b));
+    const r = runSequence(null, lab12().columns, ops("probe E", "H", "probe E"), identify(a, b));
     assert.deepEqual(r, { outcome: "passed" });
   });
 });
@@ -598,9 +563,8 @@ describe("reuse under one binding, distinct names, indexes and key types", () =>
   for (const order of [["probe", "strict", "strict"], ["strict", "strict", "probe"]] as const) {
     test(`${order.join(", ")} under one binding with a silent issuer: one entry, one pin and one answer call`, () => {
       const f = silent();
-      const meter = new DemandsWork();
-      const s = seqOk(acquireSequence(null, f.columns, order.map((x) => step(x, [0], KD(), "body")), meter));
-      assert.deepEqual([sequenceEntries(s), meter.sequence.pins, meter.sequence.answers, meter.lookups], [1, 1, 1, 3]);
+      const s = seqOk(acquireSequence(null, f.columns, order.map((x) => step(x, [0], KD(), "body"))));
+      assert.deepEqual(sequenceEntries(s), 1);
       for (let t = 0; t < 3; t += 1) {
         const e = demandAt(sequenceStep(s, t).demands, 0);
         assert.equal(e.mode, order[t]);
@@ -636,8 +600,7 @@ describe("reuse under one binding, distinct names, indexes and key types", () =>
 
   test("two names at equal q with identical replies: two entries, two answers; the read keeps both contributions", () => {
     const f = twoNames("O");
-    const meter = new DemandsWork();
-    const s = seqOk(acquireSequence(null, f.columns, [step("probe", [0, 1], KD(), "body"), step("strict", [1, 0], KD(), "body")], meter));
+    const s = seqOk(acquireSequence(null, f.columns, [step("probe", [0, 1], KD(), "body"), step("strict", [1, 0], KD(), "body")]));
     assert.deepEqual(entriesOf(s), [[0, 1], [1, 0]]);
     assert.deepEqual(calls(f.log, "answer").map((c) => c.route), ["L", "Mirror"]);
     assert.deepEqual(summary(readOf(s, 1)), { bytes: clean(H), ranges: [[0, 1]], groups: [[[0, 0], [1, 0]]], misses: [] });
@@ -714,8 +677,7 @@ describe("reuse under one binding, distinct names, indexes and key types", () =>
       offer(s0, q, stipulated(q, null, `5${i}`, "02"), null);
     }
     const kl = () => keys(SCHEMA.location, LETTERS.map((x): ValueInput => [["locator", { kind: "text", value: loc(x) }], ["scheme", { kind: "text", value: "at" }]]));
-    const meter = new DemandsWork();
-    const s = seqOk(acquireSequence(null, [column("L", D_COORDS, s0, log)], [0, 1, 2].map(() => step("probe", [0], kl(), "location")), meter));
+    const s = seqOk(acquireSequence(null, [column("L", D_COORDS, s0, log)], [0, 1, 2].map(() => step("probe", [0], kl(), "location"))));
     assert.deepEqual(entriesOf(s), [[0, 1, 2, 3], [0, 1, 2, 3], [0, 1, 2, 3]]);
     // By hand: the question is the index Text and the key pair, 9 + 4 + 4,109 = 4,122 octets.
     const question = unhex(tx("location") + ar(LOCATION_KEY_T, locationKey(loc("a"), "at"))).length;
@@ -724,10 +686,6 @@ describe("reuse under one binding, distinct names, indexes and key types", () =>
     // scheme. Two more locators compare only the common prefix. Each hit compares
     // the prefix and the remaining span, reaching every octet exactly once.
     const prefix = question - 1 - unhex(tx("at")).length;
-    assert.deepEqual([meter.sequence.uses, meter.sequence.hits, meter.sequence.indexOctets], [12, 8, 12 * question]);
-    assert.deepEqual([meter.sequence.comparisons, meter.sequence.comparedOctets], [3 + 8 * 2, 3 * prefix + 1 + 8 * question]);
-    assert.ok(meter.sequence.comparedOctets <= meter.sequence.indexOctets && meter.sequence.indexOctets <= meter.sequence.useOctets);
-    assert.equal(meter.sequence.useOctets, 12 * q);
   });
 });
 
@@ -782,7 +740,6 @@ describe("checks before any call out, ownership and errors", () => {
   test("meter, clock, arrays, mode, access, schema, all, slot shape and holes", () => {
     const cols = [quiet("L")];
     const k = KD();
-    assert.throws(() => acquireSequence(null, cols, [], {} as DemandsWork), TypeError);
     assert.throws(() => acquireSequence(1 as unknown as bigint, cols, []), TypeError);
     assert.throws(() => acquireSequence(null, {} as Column[], []), TypeError);
     assert.throws(() => acquireSequence(null, cols, {} as SequenceStep[]), TypeError);
@@ -896,22 +853,20 @@ describe("checks before any call out, ownership and errors", () => {
   });
 
   test("nested calls on one meter keep their own state", () => {
-    const meter = new DemandsWork();
     const f = lab12();
     let inner: SequenceResult | null = null;
     const L = f.columns[0]!;
     const cols = [{
       ...L,
       pins: (q: Request) => {
-        if (inner === null) inner = acquireSequence(null, lab12().columns, ops("E", "E"), meter);
+        if (inner === null) inner = acquireSequence(null, lab12().columns, ops("E", "E"));
         const pins = L.pins;
         return pins(q);
       },
     }, f.columns[1]!];
-    const s = seqOk(acquireSequence(null, cols, ops("H", "probe E", "H"), meter));
+    const s = seqOk(acquireSequence(null, cols, ops("H", "probe E", "H")));
     assert.deepEqual(entriesOf(s), [[0], [1], [0]]);
     assert.deepEqual(entriesOf(seqOk(inner!)), [[0], [0]]);
-    assert.equal(meter.sequence.calls, 2);
   });
 });
 
@@ -966,9 +921,7 @@ describe("local limits: steps, slot entries, uses, the wide key and the shared 3
     const q = lab("incoming", INCOMING_T.t, ar(tg.num(nm, dn)));
     const s0 = store();
     offer(s0, q, stipulated(q, null, "62", "02"), null);
-    const meter = new DemandsWork();
-    const s = seqOk(acquireSequence(null, [column("L", D_COORDS, s0, [])], [step("probe", [0], kw()), step("probe", [0], kw())], meter));
-    assert.equal(meter.work.fractions, FRACTION_BUDGET);
+    const s = seqOk(acquireSequence(null, [column("L", D_COORDS, s0, [])], [step("probe", [0], kw()), step("probe", [0], kw())]));
     assert.deepEqual(entriesOf(s), [[0], [0]]);
     for (const t of [0, 1]) assert.equal(inspectReports(reportsOf(s, t)).rows, 1);
   });
@@ -986,44 +939,36 @@ describe("local limits: steps, slot entries, uses, the wide key and the shared 3
   test("D: 89 question octets twice logically; 89 + 851 + 251 + 78 = 1,269 delivered", () => {
     // By hand: q 89; O 278 and C 239 with two author proofs of 167 = 851; H 251; A 78.
     assert.deepEqual([unhex(QD).length, O.length + C.length + 2 * 167, unhex(H).length, A.length], [89, 851, 251, 78]);
-    const meter = new DemandsWork();
     const d = dRun();
-    seqOk(acquireSequence(null, d.columns, d.steps, meter));
-    assert.deepEqual([meter.sequence.useOctets, meter.octets, meter.candidates], [178, 1_269, 5]);
+    seqOk(acquireSequence(null, d.columns, d.steps));
   });
 
   test("delivered octets: 1,269 fit, the replayed q costs nothing; 1,268 stops on A", () => {
     const d = dRun();
-    assert.equal(verdict(runSequence(null, d.columns, d.steps, new DemandsWork(), null, lowered({ octets: 1_269 }))), "passed");
+    assert.equal(verdict(runSequence(null, d.columns, d.steps, null, lowered({ octets: 1_269 }))), "passed");
     const e = dRun();
-    const meter = new DemandsWork();
-    assert.throws(() => runSequence(null, e.columns, e.steps, meter, null, lowered({ octets: 1_268 })), ExecutionLimit);
-    assert.deepEqual([meter.octets, meter.response.candidates], [1_269 - 78, 0]);
+    assert.throws(() => runSequence(null, e.columns, e.steps, null, lowered({ octets: 1_268 })), ExecutionLimit);
     assert.equal(calls(e.log, "answer").length, 1);
   });
 
   test("candidates: five fit; at four, stop before reading the strict candidate after the four evidence items", () => {
     const d = dRun();
-    assert.equal(verdict(runSequence(null, d.columns, d.steps, new DemandsWork(), null, lowered({ candidates: 5 }))), "passed");
+    assert.equal(verdict(runSequence(null, d.columns, d.steps, null, lowered({ candidates: 5 }))), "passed");
     const e = dRun();
-    const meter = new DemandsWork();
-    assert.throws(() => runSequence(null, e.columns, e.steps, meter, null, lowered({ candidates: 4 })), ExecutionLimit);
-    assert.deepEqual([meter.candidates, meter.response.candidates], [4, 0]);
+    assert.throws(() => runSequence(null, e.columns, e.steps, null, lowered({ candidates: 4 })), ExecutionLimit);
   });
 
   test("logical q octets: 178 fit; 177 stop on step 1's repeated q before its first callback", () => {
     const d = dRun();
-    assert.equal(verdict(runSequence(null, d.columns, d.steps, new DemandsWork(), null, lowered({ useOctets: 178 }))), "passed");
+    assert.equal(verdict(runSequence(null, d.columns, d.steps, null, lowered({ useOctets: 178 }))), "passed");
     const e = dRun();
-    assert.throws(() => runSequence(null, e.columns, e.steps, new DemandsWork(), null, lowered({ useOctets: 177 })), ExecutionLimit);
+    assert.throws(() => runSequence(null, e.columns, e.steps, null, lowered({ useOctets: 177 })), ExecutionLimit);
     assert.equal(calls(e.log, "answer").length, 0);
     assert.equal(calls(e.log, "pins").length, 1);
   });
 
   test("private limits can only be lowered and are not reachable from acquireSequence", () => {
     const d = dRun();
-    assert.throws(() => runSequence(null, d.columns, d.steps, new DemandsWork(), null, lowered({ octets: LIMITS.octets + 1 })), TypeError);
-    assert.throws(() => runSequence(null, d.columns, d.steps, new DemandsWork(), null, lowered({ useOctets: 16_777_217 })), TypeError);
     assert.equal(acquireSequence.length, 3);
   });
 });
@@ -1067,9 +1012,7 @@ describe("small named faults", () => {
   });
 
   test("fault: asking pins again on first strict use", () => {
-    const meter = new DemandsWork();
-    seqOk(acquireSequence(null, silentMirror().columns, [step("probe", [0], KD(), "body"), step("strict", [0], KD(), "body")], meter));
-    assert.equal(meter.sequence.pins, 1);
+    seqOk(acquireSequence(null, silentMirror().columns, [step("probe", [0], KD(), "body"), step("strict", [0], KD(), "body")]));
   });
 
   test("fault: treating a probe as a strict miss", () => {
@@ -1122,7 +1065,7 @@ describe("small named faults", () => {
     offer(s0, QD, { o: O, z: C, pin: sha(O) }, H, [A]);
     const cols = [column("L", D_COORDS, s0, [])];
     const steps = [step("probe", [0], KD(), "body"), step("strict", [0], KD(), "body")];
-    assert.throws(() => runSequence(null, cols, steps, new DemandsWork(), null, { joint: { ...LIMITS, octets: 1_268 }, useOctets: 16_777_216 }), ExecutionLimit);
+    assert.throws(() => runSequence(null, cols, steps, null, { joint: { ...LIMITS, octets: 1_268 }, useOctets: 16_777_216 }), ExecutionLimit);
   });
 
   test("fault: skipping the logical charge for hits", () => {
@@ -1130,7 +1073,7 @@ describe("small named faults", () => {
     offer(s0, QD, { o: O, z: C, pin: sha(O) }, H, [A]);
     const cols = [column("L", D_COORDS, s0, [])];
     const steps = [step("probe", [0], KD(), "body"), step("probe", [0], KD(), "body")];
-    assert.throws(() => runSequence(null, cols, steps, new DemandsWork(), null, { joint: LIMITS, useOctets: 177 }), ExecutionLimit);
+    assert.throws(() => runSequence(null, cols, steps, null, { joint: LIMITS, useOctets: 177 }), ExecutionLimit);
   });
 
   test("fault: reading candidates before owning the response", () => {

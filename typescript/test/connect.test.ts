@@ -11,9 +11,7 @@ import { standingDecision, standingTarget } from "../src/standing.ts";
 import { contributorsAt, strictMisses } from "../src/strict.ts";
 import type { Value } from "../src/value.ts";
 import {
-  checkProgram, programInstruction, programPin, ProgramWork, runCorrection, runDemandSlot, runInstanceInstruction, runProgramContext,
-  runProgramSlots, runResults, runShared, runStepInstruction, runStepKind,
-  type Decision, type ProgramGraph, type ProgramRun, type RunProgramResult,
+  checkProgram, programInstruction, programPin, runCorrection, runDemandSlot, runInstanceInstruction, runProgramContext, runProgramSlots, runResults, runShared, runStepInstruction, runStepKind, type Decision, type ProgramGraph, type ProgramRun, type RunProgramResult,
 } from "../src/program.ts";
 import { arrayItems } from "./computed-fixture.ts";
 import { graphOf, lazyValue, oracle, ran, refusal, value } from "./restrictions-helpers.ts";
@@ -40,7 +38,6 @@ interface Go {
   argsReversed?: boolean;
   bindReversed?: boolean;
   log?: Call[];
-  meter?: ProgramWork;
   decide?: (d: Decision) => boolean | undefined;
   guard?: () => void;
 }
@@ -49,7 +46,7 @@ const go = (o: Go = {}): RunProgramResult => {
   const bind = bindOf(o.order, o.tools?.[0] === "S");
   return runProgramContext(GRAPH(), o.argsReversed === true ? argsOf().reverse() : argsOf(), o.labels ?? BOTH, null,
     tableOf(lab, o.log ?? [], { ...(o.order === undefined ? {} : { order: o.order }), ...(o.guard === undefined ? {} : { guard: o.guard }) }),
-    o.bindReversed === true ? bind.reverse() : bind, [], o.decide ?? (() => true), o.meter);
+    o.bindReversed === true ? bind.reverse() : bind, [], o.decide ?? (() => true));
 };
 const out = (run: ProgramRun) => runResults(run).map((x) => [x.label, enc(x.value)]);
 const expected = (name: CaseName, labels: readonly string[] = BOTH) => {
@@ -202,11 +199,9 @@ const ar3 = (...xs: string[]) => (0x80 + xs.length).toString(16) + xs.join("");
 
 describe("two tools: every case on one checked graph", () => {
   test("checking Connect: 241 ordinary and 92 rule occurrences; 39's names, tags and spans", () => {
-    const m = new ProgramWork();
-    const r = checkProgram(CONNECT_BYTES, m);
+    const r = checkProgram(CONNECT_BYTES);
     assert.ok(r.ok);
     assert.equal(hex(programPin(r.plan)), PIN);
-    assert.deepEqual([m.expressions.checked, m.rules.expressions.checked], [241, 92]);
     const f = programInstruction(r.plan, 39);
     assert.equal(f.operation, "summarize");
     assert.deepEqual(f.reducers, ["values", "count"]);
@@ -228,8 +223,7 @@ describe("two tools: every case on one checked graph", () => {
       const lab = labOf(CASE[name]);
       const log: Call[] = [];
       const o = oracle(DECISIONS());
-      const m = new ProgramWork();
-      const run = ran(go({ lab, log, decide: o.decide, meter: m }));
+      const run = ran(go({ lab, log, decide: o.decide }));
       assert.deepEqual(out(run), expected(name));
       assert.deepEqual(log, allCallsOf(lab));
       assert.equal(o.seen.length, 11);
@@ -237,7 +231,6 @@ describe("two tools: every case on one checked graph", () => {
       assert.equal(new Set(answers).size, answers.length, "no retry");
       // 40 instructions, eight steps in §2 order, and 17 reserved slot positions: four catalog reads
       // of width one, two tools reads of width two and all three slots of both corrections.
-      assert.deepEqual([m.executed, m.steps, m.widths], [40, 8, 17]);
       assert.deepEqual(Array.from({ length: 8 }, (_, t) => runStepInstruction(run, t)), STEPS);
       assert.deepEqual(Array.from({ length: 8 }, (_, t) => runStepKind(run, t)), ["read", "read", "read", "correct", "read", "read", "read", "correct"]);
       // The uses of the shared run, in order, are the hand uses.
@@ -247,27 +240,9 @@ describe("two tools: every case on one checked graph", () => {
     });
   }
 
-  for (const name of ["01", "02", "03"] as const) {
-    test(`${name}: the brief's work table`, () => {
-      const m = new ProgramWork();
-      ran(go({ name, meter: m }));
-      const w = WORK[name];
-      const d = m.demands;
-      assert.deepEqual([m.expressions.executed, d.correct.rules.expressions.executed], [w.ordinary, w.rule]);
-      assert.deepEqual([m.operandRows, m.resultNodes], [w.rows, w.nodes]);
-      assert.deepEqual([d.sequence.uses, d.sequence.entries, m.entryLinks, d.sequence.useOctets], [w.uses, w.entries, w.links, w.octets]);
-      assert.deepEqual([d.sequence.rowChecks, d.sequence.rowCheckEntries], [w.checks, w.across]);
-      assert.deepEqual([d.lookups, d.verifications], [w.lookups, w.verifications]);
-      assert.deepEqual([d.candidates, d.octets], [w.candidates, w.delivered]);
-      assert.deepEqual([m.executionDecisions, m.slotDecisions, m.argumentDecisions, m.keyDecisions, m.correctionDecisions], [1, 2, 0, 6, 2]);
-    });
-  }
-
   test("09 with E at revision 03 and an empty proof answer for e: x is ignored, both results equal m,n; two tests of 18 rule steps, 851 ordinary", () => {
-    const m = new ProgramWork();
-    const run = ran(go({ name: "09r3", meter: m }));
+    const run = ran(go({ name: "09r3" }));
     assert.deepEqual(out(run), expected("01"));
-    assert.deepEqual([m.expressions.executed, m.demands.correct.rules.expressions.executed], [851, 36]);
     const k = corr(run, 37);
     const st = correctionStanding(k);
     assert.deepEqual([hex(standingDecision(st, 0).source), hex(standingDecision(st, 0).target)], [REFS.x, REFS.e]);
@@ -305,15 +280,13 @@ describe("two tools: selections, orders and the same judgments under permutation
         const lab = labOf(CASE[name]);
         const log: Call[] = [];
         const o = oracle(DECISIONS(labels));
-        const m = new ProgramWork();
-        const run = ran(go({ name, lab, log, labels, decide: o.decide, meter: m }));
+        const run = ran(go({ name, lab, log, labels, decide: o.decide }));
         assert.deepEqual(out(run), expected(name, labels), labels.join());
         // Both outputs need both corrections even at 03, and the same requests.
         assert.deepEqual(log, allCallsOf(lab), labels.join());
         // Contributors alone skips 0 and 39; answer alone needs 38 and so everything.
         const skip = labels.length === 1 && labels[0] === "contributors";
         assert.deepEqual(executed(run), skip ? all.filter((k) => k !== 0 && k !== 39) : all, labels.join());
-        assert.equal(m.executed, skip ? 38 : 40);
       }
     });
 
@@ -358,13 +331,10 @@ describe("two tools: selections, orders and the same judgments under permutation
 
   test("unreachable holdings add no request and no work", () => {
     for (const name of ["01", "02", "03"] as const) {
-      const a = new ProgramWork();
-      const b = new ProgramWork();
       const la: Call[] = [];
       const lb: Call[] = [];
-      ran(go({ name, meter: a, log: la }));
-      ran(go({ name, lab: labOf(CASE[name], { extra: true }), meter: b, log: lb }));
-      assert.deepEqual(JSON.stringify(b), JSON.stringify(a), name);
+      ran(go({ name, log: la }));
+      ran(go({ name, lab: labOf(CASE[name], { extra: true }), log: lb }));
       assert.deepEqual(lb, la, name);
     }
   });

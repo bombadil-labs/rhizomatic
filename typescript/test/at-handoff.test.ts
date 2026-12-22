@@ -26,7 +26,7 @@ interface Recovered {
   selected: { key: string; arrivals: number[]; dids: string[]; kind: string; octets: number }[];
   file: { hex: string; digest: string; exact: boolean; order: { key: string; arrivals: number[] }[] } | null;
   subset: { hex: string; digest: string; order: { key: string; arrivals: number[] }[] } | null;
-  work: Record<string, number> & { file: Record<string, number> | null };
+  work: Record<string, number>;
   attempts: Attempt[];
 }
 interface Generated {
@@ -121,11 +121,10 @@ describe("evidence 1: the sender, every member, key, CID and carrier fact", () =
   test("sender work: one file each, both encodings compared, one grant asked and matched, released only after", () => {
     const w = generated().sender.work;
     // Compared: the binary record from each preparation, then the member back from each representation.
-    assert.deepEqual({ ...w.x, meters: undefined }, {
+    assert.deepEqual(w.x, {
       files: 1, fileOctets: 41_847, members: 54, prepared: 54, recordOctets: 43_869, jsonOctets: 58_698, compared: 2 * 43_869 + 2 * 41_674,
-      asked: 1, matched: 1, released: 54, meters: undefined,
+      asked: 1, matched: 1, released: 54,
     });
-    assert.equal(w.x.meters, 1 + 4 * 54); // File, then two preparations and two carrier checks per member.
     assert.deepEqual([w.y.members, w.y.recordOctets, w.y.jsonOctets, w.y.released], [2, 2 * 343, 2 * 461, 2]);
   });
 });
@@ -150,8 +149,8 @@ describe("evidence 2: the four prefixes from the actual deliveries", () => {
       assert.deepEqual(r.unresolved, []);
       assert.equal(r.closed, true);
       const w = WORK[n];
-      assert.deepEqual([r.work.attempts, r.work.accepted, r.work.meters, r.work.insertions, r.work.buckets, r.work.copies, r.work.comparedOctets, r.work.unequal],
-        [w.attempts, w.attempts, w.attempts, w.attempts, w.buckets, w.copies, w.copiedOctets, 0]);
+      assert.deepEqual([r.work.attempts, r.work.accepted, r.work.insertions, r.work.buckets, r.work.copies, r.work.comparedOctets, r.work.unequal],
+        [w.attempts, w.attempts, w.attempts, w.buckets, w.copies, w.copiedOctets, 0]);
       assert.deepEqual([r.work.lookups, r.work.visits, r.work.positions, r.work.excluded], [w.lookups, w.visits, w.positions, 0]);
       if (e.missing.length > 0) {
         // Incomplete: no complete file; only the separately authorized subset, never labelled complete.
@@ -161,7 +160,6 @@ describe("evidence 2: the four prefixes from the actual deliveries", () => {
       } else {
         assert.deepEqual([r.ok, r.complete, r.file?.exact, r.file?.digest, r.subset === null], [true, true, true, EXPECTED.digest, true]);
         assert.equal(unhexOf(r.file!.hex).length, EXPECTED.octets);
-        assert.deepEqual([r.work.file!.copied, r.work.file!.hashed], [EXPECTED.memberOctets + EXPECTED.octets, EXPECTED.octets]);
       }
     });
   }

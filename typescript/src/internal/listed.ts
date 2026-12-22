@@ -1,19 +1,17 @@
 // Signed coverage verification for listed replay entries: spec/alg2/15-replay.md §4 and 06-receipts.md §§1–4.
 
 import { evaluationAuthentication, evaluationAuthentications, evaluationRequest, evaluationRequests, type ReplayItem } from "./replay.ts";
-import { isReplayQuestion, questionEvaluation, questionRequest, QuestionWork, type ReplayQuestion } from "./question.ts";
+import { isReplayQuestion, questionEvaluation, questionRequest, type ReplayQuestion } from "./question.ts";
 import { snapshotRoster, type Candidates, type Disposition, type Entry, type Kept, type Lookup, type RosterEntry } from "./coverage.ts";
-import { ResponseWork } from "./response.ts";
 import { runListedJoint } from "./decisions.ts";
-import { DemandsWork, type Snap } from "./demands.ts";
-import { LIMITS as JOINT_LIMITS, type Limits as JointLimits } from "./totals.ts";
+import type { Snap } from "./demands.ts";
+import { LIMITS as JOINT_LIMITS, Totals, type Limits as JointLimits } from "./totals.ts";
 import type { Qualification } from "../evidence.ts";
 import { checkProof } from "../proof.ts";
 import { requestOctets, type Request } from "../request.ts";
-import { equal, ExecutionLimit, type Work } from "../restricted.ts";
-import { ValueWork } from "../value.ts";
+import { equal, ExecutionLimit } from "../restricted.ts";
+import { freshFractionBudget, type FractionBudget } from "./fractions.ts";
 import { copy, latin1, sameOctets } from "./octets.ts";
-import { exposeCounts } from "./counts.ts";
 import { lowerLimits, position } from "./host.ts";
 
 export interface ListedLimits {
@@ -37,42 +35,6 @@ export const LISTED_LIMITS: ListedLimits = Object.freeze({
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
 export function loweredListed(limits: unknown): ListedLimits {
   return lowerLimits(LISTED_LIMITS, limits);
-}
-
-function counters() {
-  return {
-    checks: 0, passes: 0, negatives: 0,
-    rosterCalls: 0, rosters: 0, rosterComparisons: 0, triples: 0, rosterOctets: 0,
-    indexed: 0, groups: 0,
-    lookups: 0, absent: 0,
-    additional: 0, supported: 0,
-    bodies: 0, occurrences: 0, links: 0,
-    inspections: 0, positions: 0,
-  };
-}
-type Counters = ReturnType<typeof counters>;
-export interface ListedWork extends Readonly<Counters> {}
-let countsOf: (meter: unknown) => Counters;
-let demandsOfMeter: (meter: ListedWork) => DemandsWork;
-
-export class ListedWork {
-  readonly #counts = counters();
-  readonly #demands = new DemandsWork();
-
-  static {
-    exposeCounts(ListedWork, counters(), (m: ListedWork) => m.#counts);
-    countsOf = (meter) => {
-      if (typeof meter !== "object" || meter === null || !(#counts in meter)) throw new TypeError("the meter must be a ListedWork");
-      return (meter as ListedWork).#counts;
-    };
-    demandsOfMeter = (meter) => meter.#demands;
-  }
-
-  get demands() { return this.#demands; }
-
-  toJSON() {
-    return { ...this.#counts };
-  }
 }
 
 type Role = "observation" | "receipt";
@@ -152,14 +114,11 @@ export function listedBodies(x: ListedCoverage): number { return descriptionOf(x
 export function listedAuthentications(x: ListedCoverage): number { return descriptionOf(x).authentications.length; }
 
 /** Entry p: its disposition, qualification, a fresh copy of its digest or null, and its issuer count. */
-export function listedEntry(x: ListedCoverage, p: number, meter: ListedWork = new ListedWork()): {
+export function listedEntry(x: ListedCoverage, p: number): {
   readonly disposition: Disposition; readonly qualification: Qualification; readonly digest: Uint8Array | null; readonly issuers: number;
 } {
-  const c = countsOf(meter);
   const s = descriptionOf(x);
   const e = s.entries[position(p, s.entries.length, "description")]!;
-  c.inspections++;
-  c.positions++;
   return { disposition: e.disposition, qualification: e.qualification, digest: e.digest === null ? null : copy(e.digest), issuers: e.count };
 }
 
@@ -168,38 +127,29 @@ function issuerAt(s: DescriptionState, p: unknown, i: unknown): IssuerState {
   return s.issuers[e.first + position(i, e.count, "description")]!;
 }
 
-export function listedIssuer(x: ListedCoverage, p: number, i: number, meter: ListedWork = new ListedWork()): {
+export function listedIssuer(x: ListedCoverage, p: number, i: number): {
   readonly issuer: Uint8Array; readonly observer: Uint8Array; readonly observation: number; readonly receipt: number | null;
 } {
-  const c = countsOf(meter);
   const r = issuerAt(descriptionOf(x), p, i);
-  c.inspections++;
-  c.positions++;
   return { issuer: copy(r.issuer), observer: copy(r.observer), observation: r.observation, receipt: r.receipt < 0 ? null : r.receipt };
 }
 
 /** The body position behind issuer i of entry p in one role. A receipt on silence throws RangeError. */
-export function listedOccurrence(x: ListedCoverage, p: number, i: number, role: Role, meter: ListedWork = new ListedWork()): number {
-  const c = countsOf(meter);
+export function listedOccurrence(x: ListedCoverage, p: number, i: number, role: Role): number {
   const s = descriptionOf(x);
   if (role !== "observation" && role !== "receipt") throw new TypeError("a role is observation or receipt");
   const r = issuerAt(s, p, i);
   const b = role === "observation" ? r.observation : r.receipt;
   if (b < 0) throw new RangeError("a silent issuer has no receipt");
-  c.inspections++;
-  c.positions++;
   return b;
 }
 
 /** Body b: fresh copies of its Ref, its exact bytes and its claimed author, and the counts of its two lists. */
-export function listedBody(x: ListedCoverage, b: number, meter: ListedWork = new ListedWork()): {
+export function listedBody(x: ListedCoverage, b: number): {
   readonly ref: Uint8Array; readonly bytes: Uint8Array; readonly author: Uint8Array; readonly authentications: number; readonly occurrences: number;
 } {
-  const c = countsOf(meter);
   const s = descriptionOf(x);
   const body = s.bodies[position(b, s.bodies.length, "description")]!;
-  c.inspections++;
-  c.positions++;
   return {
     ref: copy(body.ref), bytes: copy(body.bytes), author: copy(body.author),
     authentications: body.authentications.length, occurrences: body.occurrences.length / 3,
@@ -207,14 +157,10 @@ export function listedBody(x: ListedCoverage, b: number, meter: ListedWork = new
 }
 
 /** The k-th authentication position of body b, in wire order. */
-export function bodyAuthentication(x: ListedCoverage, b: number, k: number, meter: ListedWork = new ListedWork()): number {
-  const c = countsOf(meter);
+export function bodyAuthentication(x: ListedCoverage, b: number, k: number): number {
   const s = descriptionOf(x);
   const list = s.bodies[position(b, s.bodies.length, "description")]!.authentications;
-  const a = list[position(k, list.length, "description")]!;
-  c.inspections++;
-  c.positions++;
-  return a;
+  return list[position(k, list.length, "description")]!;
 }
 
 function occurrenceOf(list: Int32Array, k: unknown): { readonly entry: number; readonly issuer: number; readonly role: Role } {
@@ -223,48 +169,33 @@ function occurrenceOf(list: Int32Array, k: unknown): { readonly entry: number; r
 }
 
 /** The k-th occurrence of body b: its (entry, issuer, role), entry then issuer order. */
-export function bodyOccurrence(x: ListedCoverage, b: number, k: number, meter: ListedWork = new ListedWork()): {
+export function bodyOccurrence(x: ListedCoverage, b: number, k: number): {
   readonly entry: number; readonly issuer: number; readonly role: Role;
 } {
-  const c = countsOf(meter);
   const s = descriptionOf(x);
-  const o = occurrenceOf(s.bodies[position(b, s.bodies.length, "description")]!.occurrences, k);
-  c.inspections++;
-  c.positions++;
-  return o;
+  return occurrenceOf(s.bodies[position(b, s.bodies.length, "description")]!.occurrences, k);
 }
 
 /** The body position behind authentication a. The proof itself stays in the evaluation. */
-export function authenticationBody(x: ListedCoverage, a: number, meter: ListedWork = new ListedWork()): number {
-  const c = countsOf(meter);
+export function authenticationBody(x: ListedCoverage, a: number): number {
   const s = descriptionOf(x);
-  const b = s.authentications[position(a, s.authentications.length, "description")]!;
-  c.inspections++;
-  c.positions++;
-  return b;
+  return s.authentications[position(a, s.authentications.length, "description")]!;
 }
 
 /** The number of occurrences authentication a supports: those of its body. */
-export function authenticationOccurrences(x: ListedCoverage, a: number, meter: ListedWork = new ListedWork()): number {
-  const c = countsOf(meter);
+export function authenticationOccurrences(x: ListedCoverage, a: number): number {
   const s = descriptionOf(x);
   const b = s.authentications[position(a, s.authentications.length, "description")]!;
-  c.inspections++;
-  c.positions++;
   return s.bodies[b]!.occurrences.length / 3;
 }
 
 /** The k-th (entry, issuer, role) that authentication a supports, through its body's shared list. */
-export function authenticationOccurrence(x: ListedCoverage, a: number, k: number, meter: ListedWork = new ListedWork()): {
+export function authenticationOccurrence(x: ListedCoverage, a: number, k: number): {
   readonly entry: number; readonly issuer: number; readonly role: Role;
 } {
-  const c = countsOf(meter);
   const s = descriptionOf(x);
   const b = s.authentications[position(a, s.authentications.length, "description")]!;
-  const o = occurrenceOf(s.bodies[b]!.occurrences, k);
-  c.inspections++;
-  c.positions++;
-  return o;
+  return occurrenceOf(s.bodies[b]!.occurrences, k);
 }
 
 export type ListedResult =
@@ -283,26 +214,23 @@ interface Group {
   readonly proofs: Uint8Array[];
 }
 
-export function checkListedFor(description: unknown, roster: unknown, resolve: unknown, meter: unknown, requested: unknown = LISTED_LIMITS): ListedResult {
+export function checkListedFor(
+  description: unknown,
+  roster: unknown,
+  resolve: unknown,
+  requested: unknown = LISTED_LIMITS,
+  fractions: FractionBudget = freshFractionBudget(),
+): ListedResult {
   // Step 1: preflight.
-  const c = countsOf(meter);
   const limits = loweredListed(requested);
   if (!isReplayQuestion(description)) throw new TypeError("expected a ReplayQuestion from matchReplayQuestion");
   if (typeof roster !== "function") throw new TypeError("the roster must be a function");
   if (typeof resolve !== "function") throw new TypeError("the resolver must be a function");
   const rosterOf = roster as Roster;
   const resolver = resolve as Resolve;
-  c.checks++;
-  const negative = (): ListedResult => {
-    c.negatives++;
-    return NEGATIVE;
-  };
-  const dm = demandsOfMeter(meter as ListedWork);
-  const work: Work = ValueWork.budget(ResponseWork.valueMeter(DemandsWork.responseMeter(dm)));
-  const totals = DemandsWork.totals(dm, {
+  const totals = new Totals({
     demands: limits.entries, rosters: limits.rosters, members: limits.members, candidates: limits.candidates, octets: limits.octets,
   } satisfies JointLimits);
-  const qm = new QuestionWork();
   const ev: ReplayItem = questionEvaluation(description);
   const m = evaluationRequests(ev);
 
@@ -312,22 +240,18 @@ export function checkListedFor(description: unknown, roster: unknown, resolve: u
   const stricts: boolean[] = [];
   const rosters: Entry[][] = [];
   for (let p = 0; p < m; p += 1) {
-    const { column, question } = questionRequest(description, p, qm);
-    c.rosterCalls++;
+    const { column, question } = questionRequest(description, p);
     const reply: unknown = rosterOf(column, question);
-    if (reply === null) return negative(); // no established roster
-    const entries = snapshotRoster(work, reply, totals); // count first, single reads, copies, order, duplicates
-    c.rosters++;
+    if (reply === null) return NEGATIVE; // no established roster
+    const entries = snapshotRoster(reply, totals); // count first, single reads, copies, order, duplicates
     const recorded = evaluationRequest(ev, p);
     const authorities = recorded.authorities;
-    c.rosterComparisons++;
-    if (entries.length === 0 || entries.length !== authorities.length) return negative();
+    if (entries.length === 0 || entries.length !== authorities.length) return NEGATIVE;
     for (let i = 0; i < entries.length; i += 1) {
       const e = entries[i]!;
       const a = authorities[i]!;
-      c.triples++;
-      if (e.pin === null) return negative(); // a missing pin
-      if (!same(c, e.issuer, a.issuer) || !same(c, e.pin.observer, a.observer) || !same(c, e.pin.observation, a.observation)) return negative();
+      if (e.pin === null) return NEGATIVE; // a missing pin
+      if (!sameOctets(e.issuer, a.issuer) || !sameOctets(e.pin.observer, a.observer) || !sameOctets(e.pin.observation, a.observation)) return NEGATIVE;
     }
     questions.push(question);
     stricts.push(recorded.strict);
@@ -342,7 +266,6 @@ export function checkListedFor(description: unknown, roster: unknown, resolve: u
   const proofs: Uint8Array[] = [];
   for (let a = 0; a < n; a += 1) {
     const { proof, ref } = evaluationAuthentication(ev, a);
-    c.indexed++;
     refs.push(ref);
     proofs.push(proof);
     const k = latin1(ref);
@@ -350,7 +273,6 @@ export function checkListedFor(description: unknown, roster: unknown, resolve: u
     if (g === undefined) {
       g = { positions: [], proofs: [] };
       index.set(k, g);
-      c.groups++;
     }
     g.positions.push(a);
     g.proofs.push(proof);
@@ -361,22 +283,18 @@ export function checkListedFor(description: unknown, roster: unknown, resolve: u
     const g = index.get(latin1(ref));
     const selected: readonly Uint8Array[] = g === undefined ? [] : [g.proofs[0]!];
     const f = resolver;
-    c.lookups++;
     const bodies: unknown = f(new Uint8Array(ref));
-    if (bodies === null) {
-      c.absent++;
-      return null;
-    }
+    if (bodies === null) return null;
     if (!Array.isArray(bodies)) throw new TypeError("a resolver returns an array of candidate bodies or null");
     return { bodies, proofs: selected } as Candidates;
   };
   const snaps: Snap[] = questions.map((request, p) => ({ mode: "probe", request, entries: rosters[p]!, lookup, supplied: null }));
-  const joint = runListedJoint(snaps, dm, totals);
+  const joint = runListedJoint(snaps, totals, fractions);
 
   // Step 5: identity, inventory and every individual decision; then strict entries need complete.
-  if (joint.outcome !== "passed") return negative();
+  if (joint.outcome !== "passed") return NEGATIVE;
   const states = joint.states;
-  for (let p = 0; p < m; p += 1) if (stricts[p] === true && states[p]!.disposition !== "complete") return negative();
+  for (let p = 0; p < m; p += 1) if (stricts[p] === true && states[p]!.disposition !== "complete") return NEGATIVE;
 
   // Step 6: group the established occurrences by exact Ref, then account for every authentication.
   const bodyOf = new Map<string, number>();
@@ -390,10 +308,8 @@ export function checkListedFor(description: unknown, roster: unknown, resolve: u
       b = bodies.length;
       bodyOf.set(k, b);
       bodies.push({ ref: kept.ref, bytes: kept.bytes, author, kept, occurrences: [] });
-      c.bodies++;
     }
     bodies[b]!.occurrences.push(p, i, role);
-    c.occurrences++;
     return b;
   };
   for (let p = 0; p < m; p += 1) {
@@ -410,7 +326,7 @@ export function checkListedFor(description: unknown, roster: unknown, resolve: u
   for (let a = 0; a < n; a += 1) {
     const k = latin1(refs[a]!);
     const b = bodyOf.get(k);
-    if (b === undefined) return negative(); // an unused authentication
+    if (b === undefined) return NEGATIVE; // an unused authentication
     const body = bodies[b]!;
     const g = index.get(k)!;
     if (g.positions[0] === a) {
@@ -418,13 +334,11 @@ export function checkListedFor(description: unknown, roster: unknown, resolve: u
       if (body.kept.proofs.length !== 1 || !equal(body.kept.proofs[0]!, proofs[a]!)) throw new Error("a reached body rests on its first recorded proof");
     } else {
       // An additional proof: once, under chapter 03, with the established Ref and claimed author.
-      c.additional++;
       const proof = proofs[a]!;
       // A proof whose signer slot differs from the claimed author never reaches Ed25519: a co-signature cannot support authorship.
-      if (!slot(proof, SIGNER_AT, body.author)) return negative();
-      const r = checkProof(body.ref, body.author, proof, work);
-      if (!r.ok || !r.supportsAuthor) return negative();
-      c.supported++;
+      if (!slot(proof, SIGNER_AT, body.author)) return NEGATIVE;
+      const r = checkProof(body.ref, body.author, proof);
+      if (!r.ok || !r.supportsAuthor) return NEGATIVE;
     }
     authentications[a] = b;
   }
@@ -438,9 +352,6 @@ export function checkListedFor(description: unknown, roster: unknown, resolve: u
       ref: body.ref, bytes: body.bytes, author: body.author, authentications: Int32Array.from(g.positions), occurrences: Int32Array.from(body.occurrences),
     });
   });
-  // One link per occurrence and one per authentication.
-  c.links += bodies.reduce((sum, body) => sum + body.occurrences.length / 3, 0) + n;
-  c.passes++;
   return Object.freeze({
     ok: true,
     description: constructDescription(Object.freeze({
@@ -455,11 +366,4 @@ function slot(proof: Uint8Array, at: number, expected: Uint8Array): boolean {
   if (proof.length !== 167) return false;
   for (let i = 0; i < 32; i += 1) if (proof[at + i] !== expected[i]) return false;
   return true;
-}
-
-/** Exact octets of two 32-octet fields through the first difference. */
-function same(c: Counters, a: Uint8Array, b: Uint8Array): boolean {
-  const [equal, examined] = sameOctets(a, b);
-  c.rosterOctets += examined;
-  return equal;
 }

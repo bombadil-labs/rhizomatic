@@ -1,7 +1,6 @@
 // Provenance links from collection results to contributing items: spec/alg2/07-relations.md §§2 and 4.
 
 import { construct, NONE, open, type P, RECORD, type Value } from "./rep.ts";
-import { ExpressionWork } from "./work.ts";
 import { freshArithmetic, freshBudget, MAX_COMPARISON_OCTETS, MAX_SET_COMPONENTS } from "./budget.ts";
 import { at, isPosition, position } from "./inspect.ts";
 import {
@@ -171,28 +170,23 @@ function operandSteps(n: Node): readonly (readonly number[])[] {
   }
 }
 
-export function inspectItems(run: OperationRun, input: number, meter: ExpressionWork = new ExpressionWork()): ItemInspection<"project" | "expand"> {
+export function inspectItems(run: OperationRun, input: number): ItemInspection<"project" | "expand"> {
   const r = openRun(run);
   const op = r.op;
   if (op.kind !== "project" && op.kind !== "expand") throw new TypeError("item inspection needs a project or expand run");
-  inspectionMeter(meter);
   const row = at(r.input, input);
-  return prepareItems(op.kind, "expression", input, null, null, rootOf(op), row, r.values, meter);
-}
-
-function inspectionMeter(meter: ExpressionWork): void {
-  ExpressionWork.valueMeter(meter);
+  return prepareItems(op.kind, "expression", input, null, null, rootOf(op), row, r.values);
 }
 
 function prepareItems<K extends InspectedKind>(
   kind: K, rootKind: ItemRoot, position: number, reducer: number | null, term: number | null,
-  root: Node, row: P | undefined, values: readonly Value[], meter: ExpressionWork,
+  root: Node, row: P | undefined, values: readonly Value[],
 ): ItemInspection<K> {
   const params: P[] = new Array(values.length);
   for (let i = 0; i < params.length; i += 1) params[i] = Object.hasOwn(values, i) ? open(values[i]).payload : NONE;
   const budget = freshBudget();
   const trace = new Map<Node, Traced>();
-  evaluate({ row, params, locals: [], xm: meter, budget, arithmetic: budget, trace }, root);
+  evaluate({ row, params, locals: [], budget, arithmetic: budget, trace }, root);
   return inspectionOf(kind, rootKind, position, reducer, term, null, root, trace);
 }
 
@@ -217,7 +211,7 @@ export function inspectionOf<K extends InspectedKind>(
 }
 
 export function prepareArgumentItems(
-  expression: CheckedExpression, bound: (name: string) => Value | undefined, meter: ExpressionWork,
+  expression: CheckedExpression, bound: (name: string) => Value | undefined,
   call: { readonly instance: number; readonly instruction: number; readonly argument: number; readonly name: string },
 ): ItemInspection<"call"> {
   const { root, decls } = openExpression(expression);
@@ -229,64 +223,58 @@ export function prepareArgumentItems(
   }
   const trace = new Map<Node, Traced>();
   evaluate({
-    row: undefined, params, locals: [], xm: meter, budget: undefined, arithmetic: freshArithmetic(),
+    row: undefined, params, locals: [], budget: undefined, arithmetic: freshArithmetic(),
     compare: { comparisonOctets: MAX_COMPARISON_OCTETS },
     sets: { components: MAX_SET_COMPONENTS, comparisonOctets: MAX_COMPARISON_OCTETS, sets: true }, trace,
   }, root);
   return inspectionOf("call", "argument", call.argument, null, null, call, root, trace);
 }
 
-export function inspectValues(run: ValuesRun, expression: number, meter: ExpressionWork = new ExpressionWork()): ItemInspection<"values"> {
+export function inspectValues(run: ValuesRun, expression: number): ItemInspection<"values"> {
   const r = openValuesRun(run);
-  inspectionMeter(meter);
   const root = at(r.vals.roots, expression);
-  return prepareItems("values", "values", expression, null, null, root, undefined, r.bound, meter);
+  return prepareItems("values", "values", expression, null, null, root, undefined, r.bound);
 }
 
-export function inspectPredicate(run: OperationRun, input: number, meter: ExpressionWork = new ExpressionWork()): ItemInspection<"where"> {
+export function inspectPredicate(run: OperationRun, input: number): ItemInspection<"where"> {
   const r = openRun(run);
   if (r.op.kind !== "where") throw new TypeError("predicate inspection needs a where run");
-  inspectionMeter(meter);
   const row = at(r.input, input);
-  return prepareItems("where", "predicate", input, null, null, rootOf(r.op), row, r.values, meter);
+  return prepareItems("where", "predicate", input, null, null, rootOf(r.op), row, r.values);
 }
 
-export function inspectKey(run: OperationRun, role: "left" | "right", position: number, meter: ExpressionWork = new ExpressionWork()): ItemInspection<"match" | "join" | "attach"> {
+export function inspectKey(run: OperationRun, role: "left" | "right", position: number): ItemInspection<"match" | "join" | "attach"> {
   const r = openRun(run);
   const right = r.op.right;
   if (right === undefined || (r.op.kind !== "match" && r.op.kind !== "join" && r.op.kind !== "attach")) {
     throw new TypeError("key inspection needs a match, join or attach run");
   }
   if (role !== "left" && role !== "right") throw new TypeError("the role must be left or right");
-  inspectionMeter(meter);
   const row = at(role === "left" ? r.input : r.right, position);
-  return prepareItems(r.op.kind, role, position, null, null, role === "left" ? rootOf(r.op) : right.root, row, r.values, meter);
+  return prepareItems(r.op.kind, role, position, null, null, role === "left" ? rootOf(r.op) : right.root, row, r.values);
 }
 
-export function inspectGrouping(run: SummaryRun, input: number, meter: ExpressionWork = new ExpressionWork()): ItemInspection<"summarize"> {
+export function inspectGrouping(run: SummaryRun, input: number): ItemInspection<"summarize"> {
   const r = openSummaryRun(run);
-  inspectionMeter(meter);
   const row = at(r.input, input);
-  return prepareItems("summarize", "grouping", input, null, null, r.summ.root, row, r.bound, meter);
+  return prepareItems("summarize", "grouping", input, null, null, r.summ.root, row, r.bound);
 }
 
-export function inspectReducer(run: SummaryRun, input: number, reducer: number, meter: ExpressionWork = new ExpressionWork()): ItemInspection<"summarize"> | null {
+export function inspectReducer(run: SummaryRun, input: number, reducer: number): ItemInspection<"summarize"> | null {
   const r = openSummaryRun(run);
-  inspectionMeter(meter);
   const row = at(r.input, input);
   const tags = r.summ.tags;
   if (!isPosition(reducer) || reducer >= tags.length) throw new RangeError("no reducer at that position");
   const term = r.summ.terms[reducer];
   if (term === undefined) throw new TypeError(`a ${tags[reducer]} reducer has no value expression`);
   if (r.membership[input] !== 1) return null;
-  return prepareItems("summarize", "value", input, reducer, null, term, row, r.bound, meter);
+  return prepareItems("summarize", "value", input, reducer, null, term, row, r.bound);
 }
 
 export function inspectOrder(
-  run: SummaryRun, input: number, reducer: number, term: number, meter: ExpressionWork = new ExpressionWork(),
+  run: SummaryRun, input: number, reducer: number, term: number,
 ): ItemInspection<"summarize"> | null {
   const r = openSummaryRun(run);
-  inspectionMeter(meter);
   const row = at(r.input, input);
   const tags = r.summ.tags;
   if (!isPosition(reducer) || reducer >= tags.length) throw new RangeError("no reducer at that position");
@@ -294,5 +282,5 @@ export function inspectOrder(
   if (order === undefined) throw new TypeError(`a ${tags[reducer]} reducer has no order`);
   if (!isPosition(term) || term >= order.length) throw new RangeError("no order term at that position");
   if (r.membership[input] !== 1) return null;
-  return prepareItems("summarize", "order", input, reducer, term, order[term]!.node, row, r.bound, meter);
+  return prepareItems("summarize", "order", input, reducer, term, order[term]!.node, row, r.bound);
 }

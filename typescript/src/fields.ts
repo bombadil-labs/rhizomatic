@@ -2,11 +2,9 @@
 
 import type { IndexName } from "./request.ts";
 import { inspectStrict, isStrictRead, type StrictRead, strictRange, strictValue } from "./strict.ts";
-import { type CheckedRule, EndpointWork, setSize, type Value } from "./value.ts";
+import { type CheckedRule, setSize, type Value } from "./value.ts";
 import { endpointPair, projectEndpoints, ruleEndpointMask } from "./internal/value/endpoint.ts";
 import { namedPosition } from "./internal/host.ts";
-
-export { EndpointWork } from "./value.ts";
 
 /** The four endpoint fields of 11 §4 in name order, which is also their order in the pair. */
 const NAMES = Object.freeze(["sourceHeader", "sourceSigners", "targetHeader", "targetSigners"] as const);
@@ -55,18 +53,11 @@ export function isEndpointField(x: unknown): x is EndpointField {
   }
 }
 
-function meterOf(meter: unknown): EndpointWork {
-  if (!EndpointWork.is(meter)) throw new TypeError("the meter must be an EndpointWork");
-  return meter;
-}
-
-export function prepareField(read: StrictRead, meter: EndpointWork = new EndpointWork()): EndpointField {
-  const m = meterOf(meter);
+export function prepareField(read: StrictRead): EndpointField {
   if (!isStrictRead(read)) throw new TypeError("expected a StrictRead from assembleStrict");
   const f = inspectStrict(read);
   const index: IndexName = f.index;
   if (index !== "body" && index !== "proof") throw new TypeError("only a body or proof read supplies endpoint fields");
-  EndpointWork.prepare(m);
   const k = setSize(f.keys);
   const bounds: number[] = new Array(k + 1);
   bounds[0] = 0;
@@ -75,7 +66,7 @@ export function prepareField(read: StrictRead, meter: EndpointWork = new Endpoin
     if (r.start !== bounds[i]) throw new Error("the ranges of a strict read are contiguous");
     bounds[i + 1] = r.end;
   }
-  const p = projectEndpoints(index, strictValue(read), bounds, m);
+  const p = projectEndpoints(index, strictValue(read), bounds);
   return makeField(Object.freeze({ index, read, keys: f.keys, ...p }));
 }
 
@@ -187,16 +178,13 @@ export function assemblePair(
   pair: Value,
   header: EndpointField | null,
   proof: EndpointField | null,
-  meter: EndpointWork = new EndpointWork(),
 ): EndpointPair {
-  const m = meterOf(meter);
   const mask = ruleEndpointMask(plan);
   const h = slot(header, "body", "the header slot");
   const p = slot(proof, "proof", "the proof slot");
   if ((mask & 5) !== 0 && h === null) throw new TypeError("a selected header needs the body read");
   if ((mask & 10) !== 0 && p === null) throw new TypeError("a selected signer set needs the proof read");
-  EndpointWork.pair(m);
-  const built = endpointPair(plan, pair, h, p, m);
+  const built = endpointPair(plan, pair, h, p);
   const uses: FieldUse[] = [];
   for (let e = 0; e < 4; e += 1) {
     const key = built.keys[e]!;

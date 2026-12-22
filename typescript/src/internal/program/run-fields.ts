@@ -4,7 +4,7 @@ import type { IndexName } from "../../request.ts";
 import type { Sequence } from "../../sequence.ts";
 import type { StrictRead } from "../../strict.ts";
 import {
-  ExpressionWork, type ItemInspection, type OperationRun, ruleCorrelateOperand, ruleOperand,
+  type ItemInspection, type OperationRun, ruleCorrelateOperand, ruleOperand,
   type SummaryRun, type Value, type ValuesRun,
 } from "../../value.ts";
 import { prepareArgumentItems } from "../value/item.ts";
@@ -75,8 +75,6 @@ export type InstructionRunFields =
     readonly values: ValuesRun | null;
     /** A summarize: its run with the K position and the complete group in A behind each result row. */
     readonly summary: SummaryRun | null;
-    /** Expression occurrences executed. */
-    readonly occurrences: number;
   };
 
 export type CallRunFields = {
@@ -87,8 +85,6 @@ export type CallRunFields = {
   readonly arguments: Value[];
   /** The selected labels in port order and the result of each, including one the caller never uses. */
   readonly ports: { readonly label: string; readonly value: Value }[];
-  /** Expression occurrences of its value arguments. */
-  readonly occurrences: number;
 };
 
 function instanceOf(r: RunState, instance: unknown): InstanceState {
@@ -98,7 +94,6 @@ function instanceOf(r: RunState, instance: unknown): InstanceState {
 function rowsFields(x: InstructionRun): InstructionRunFields {
   return {
     executed: true, value: x.value!, read: x.read, step: x.step, operation: x.operation, values: x.values, summary: x.summary,
-    occurrences: x.executed,
   };
 }
 
@@ -125,8 +120,6 @@ export type CorrectionRunFields = {
   readonly correction: Correction;
   /** survivors, causes and decisions in port order. */
   readonly ports: { readonly label: string; readonly value: Value }[];
-  /** Executed rule steps of this correction, which also count toward the run's occurrences. */
-  readonly occurrences: number;
 };
 
 /** One correct instruction of an instance: skipped, or its step, Correction and three results. */
@@ -142,7 +135,6 @@ export function runCorrection(run: Run, instance: number, instruction: number): 
     step: x.step!,
     correction: x.correction!,
     ports: x.ports!.map((value, i) => ({ label: c.labels[i]!, value })),
-    occurrences: x.executed,
   };
 }
 
@@ -191,15 +183,13 @@ export function runCall(run: Run, instance: number, instruction: number): { read
     child: x.child,
     arguments: x.arguments!.slice(),
     ports: x.ports!.map((value, i) => ({ label: c.labels[i]!, value })),
-    occurrences: x.executed,
   };
 }
 
 export function runArgumentItems(
-  run: Run, instance: number, instruction: number, argument: number, meter: ExpressionWork = new ExpressionWork(),
+  run: Run, instance: number, instruction: number, argument: number,
 ): ItemInspection<"call"> | null {
   const r = openRun(run);
-  ExpressionWork.valueMeter(meter);
   const inst = instanceOf(r, instance);
   const k = position(instruction, inst.instructions.length, "an instruction");
   const c = inst.state.instructions[k]!.call;
@@ -207,7 +197,7 @@ export function runArgumentItems(
   const a = c.arguments[position(argument, c.arguments.length, "an argument")]!;
   if (a.expression === null) throw new TypeError("a relation argument has an operand link, not an expression");
   if (inst.instructions[k] === null || inst.instructions[k] === undefined) return null;
-  return prepareArgumentItems(a.expression, boundByName(inst.state, inst.arguments), meter, {
+  return prepareArgumentItems(a.expression, boundByName(inst.state, inst.arguments), {
     instance: instance as number, instruction: k, argument: argument as number, name: a.name,
   });
 }

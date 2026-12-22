@@ -6,7 +6,6 @@ import {
   construct, LIST, NONE, type Num, type P, payloadNodes, RECORD, SET, sized, type Ty, typeLevels,
   typeNodes, type Value, type ValueType,
 } from "./rep.ts";
-import { ExpressionWork, type ValueWork } from "./work.ts";
 import {
   freshBudget, grow, nodeCeiling, type ProgramOccurrences, type RunBudget, sizeLimit, typeFits,
   typeLevelsFit, typeNodesFit,
@@ -75,20 +74,16 @@ export function summaryType(summary: CheckedSummary): ValueType {
 export function checkSummary(
   item: unknown,
   parameters: readonly ParameterDeclaration[],
-  meter: ExpressionWork = new ExpressionWork(),
 ): CheckSummaryResult {
-  if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
-  return checkSummaryIn(item, parameters, meter, undefined);
+  return checkSummaryIn(item, parameters, undefined);
 }
 
 export function checkProgramSummary(
   item: unknown,
   parameters: readonly ProgramDeclaration[],
   context: ProgramContext,
-  meter: ExpressionWork,
 ): CheckSummaryResult {
-  if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
-  return checkSummaryIn(item, parameters, meter, openContext(context));
+  return checkSummaryIn(item, parameters, openContext(context));
 }
 
 /** A checked summary's result type as a shared program type: the result Set needs its payload node even when empty. */
@@ -98,9 +93,9 @@ export function summaryProgramType(summary: CheckedSummary): ProgramType {
 
 /** The distinct value parameter names a checked summary reads, in Text order: E's, each term's and
  * each order term's, even one in a later term that may never break a tie. */
-export function summaryParameters(summary: CheckedSummary, meter: ExpressionWork): string[] {
+export function summaryParameters(summary: CheckedSummary): string[] {
   const summ = openSummary(summary);
-  return parametersRead(summ.decls, summaryNodes(summ), meter);
+  return parametersRead(summ.decls, summaryNodes(summ));
 }
 
 /** Every checked tree of a summary: E, each term, then each order term. */
@@ -114,11 +109,10 @@ function summaryNodes(summ: Summ): Node[] {
 function checkSummaryIn(
   syntax: unknown,
   parameters: readonly (ParameterDeclaration | ProgramDeclaration)[],
-  meter: ExpressionWork,
   context: ProgramState | undefined,
 ): CheckSummaryResult {
-  return checkSyntax<CheckSummaryResult>(meter, (b) => {
-    const decls = declared(b, meter, parameters, context !== undefined);
+  return checkSyntax<CheckSummaryResult>((b) => {
+    const decls = declared(b, parameters, context !== undefined);
     const { item, tag, length } = instruction(syntax);
     if (tag !== "summarize") {
       if (typeof tag === "string" && INSTRUCTIONS.includes(tag)) {
@@ -127,23 +121,22 @@ function checkSummaryIn(
       throw new Invalid();
     }
     if (length !== 5) throw new Invalid();
-    const domainAt = relationOperand(b, meter, decls, item[1]);
-    const inputAt = relationOperand(b, meter, decls, item[2]);
+    const domainAt = relationOperand(b, decls, item[1]);
+    const inputAt = relationOperand(b, decls, item[2]);
     // K: named records with exactly the field key. A tuple, a missing or an extra field is invalid.
     const domainRow = (decls.types[domainAt] as { of: Ty }).of;
     if (domainRow.k !== RECORD) throw new Invalid();
     const kr = domainRow as Extract<Ty, { k: typeof RECORD }>;
     if (kr.names.length !== 1) throw new Invalid();
-    ExpressionWork.lookup(meter);
-    if (compareText(b.m, kr.names[0]!, "key") !== 0) throw new Invalid();
+    if (compareText(kr.names[0]!, "key") !== 0) throw new Invalid();
     const key = kr.types[0]!;
-    const c = new Compile(b, meter, (decls.types[inputAt] as { of: Ty }).of, decls, context);
+    const c = new Compile(b, (decls.types[inputAt] as { of: Ty }).of, decls, context);
     const root = compile(c, item[3], 1);
-    if (!typeEqual(b.m, root.ty, key, c.visits)) throw new Invalid();
+    if (!typeEqual(root.ty, key, c.visits)) throw new Invalid();
     const { names: reducers, tags, terms, orders, numeric, collects, ordinals, ordered, orderOrdinals } =
       reducerEntries(c, typeNodes(decls.types[domainAt]!), item[4]);
     const inputRow = (decls.types[inputAt] as { of: Ty }).of;
-    const { names, keyAt, slots } = resultNames(c, reducers);
+    const { names, keyAt, slots } = resultNames(reducers);
     const types: Ty[] = new Array(names.length);
     types[keyAt] = key;
     for (let i = 0; i < tags.length; i += 1) {
@@ -282,11 +275,8 @@ function orderTerms(c: Compile, input: unknown): readonly OrderTerm[] {
 /** The result field names in name order, "key" included, the position of "key" among them and the
  * payload position of each reducer in declaration order. A repeated name or a reducer called "key"
  * is invalid. */
-function resultNames(c: Compile, reducers: readonly string[]): { names: string[]; keyAt: number; slots: readonly number[] } {
-  const compare = (x: string, y: string): number => {
-    ExpressionWork.lookup(c.xm);
-    return compareText(c.b.m, x, y);
-  };
+function resultNames(reducers: readonly string[]): { names: string[]; keyAt: number; slots: readonly number[] } {
+  const compare = (x: string, y: string): number => compareText(x, y);
   const order = mergeSort(reducers.map((_, i) => i), (i, j) => compare(reducers[i]!, reducers[j]!));
   for (let s = 1; s < order.length; s += 1) {
     if (compare(reducers[order[s - 1]!]!, reducers[order[s]!]!) === 0) throw new Invalid();
@@ -533,22 +523,18 @@ function groupOf(r: SummRan, g: number): number[] {
 export function runSummary(
   summary: CheckedSummary,
   bindings: readonly Binding[],
-  meter: ExpressionWork = new ExpressionWork(),
 ): RunSummaryResult {
-  return runProgramSummary(summary, bindings, meter, undefined);
+  return runProgramSummary(summary, bindings, undefined);
 }
 
 export function runProgramSummary(
   summary: CheckedSummary,
   bindings: readonly Binding[],
-  meter: ExpressionWork,
   program: ProgramOccurrences | undefined,
   sparse = false,
 ): RunSummaryResult {
   const summ = openSummary(summary);
-  if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
-  const vm = ExpressionWork.valueMeter(meter);
-  const bound = bindParameters(bindings, summ.decls, meter, sparse ? summaryNodes(summ) : undefined);
+  const bound = bindParameters(bindings, summ.decls, sparse ? summaryNodes(summ) : undefined);
   if (bound === undefined) return { ok: false, reason: "invalid-binding" };
   const { params } = bound;
   const domainTy = summ.decls.types[summ.domainAt]!;
@@ -563,8 +549,8 @@ export function runProgramSummary(
   sizeLimit(total, ceiling, program);
   const budget = freshBudget(program, ceiling);
   const keyTy = summ.key;
-  const inputKeys = evaluateRows(summ.root, params, input, meter, budget);
-  const { sorted, starts, groupKeys } = groupPositions(vm, keyTy, inputKeys, budget);
+  const inputKeys = evaluateRows(summ.root, params, input, budget);
+  const { sorted, starts, groupKeys } = groupPositions(keyTy, inputKeys, budget);
   // K's rows are distinct records of one field, so their keys ascend strictly. Walk both orders.
   const requested: number[] = new Array(m);
   let nonempty = 0;
@@ -573,7 +559,7 @@ export function runProgramSummary(
     const k = (domain[i] as readonly P[])[0]!;
     requested[i] = -1;
     while (g < groupKeys.length) {
-      const order = element(vm, keyTy, groupKeys[g]!, k, budget);
+      const order = element(keyTy, groupKeys[g]!, k, budget);
       if (order > 0) break;
       if (order === 0) {
         requested[i] = g;
@@ -619,7 +605,7 @@ export function runProgramSummary(
     const group: Group = {
       size: to - from,
       position: (s) => sorted[from + s]!,
-      env: (s) => rowEnv(params, input[sorted[from + s]!]!, meter, budget),
+      env: (s) => rowEnv(params, input[sorted[from + s]!]!, budget),
     };
     const size = BigInt(group.size);
     const count: Num = Object.freeze({ n: size, d: 1n, wn: width(size), wd: 1 });
@@ -636,7 +622,7 @@ export function runProgramSummary(
           nodes += 1;
           continue;
         }
-        const chosen = choose(vm, input, inputRow, group, term, summ.orders[d]!, budget, total, work);
+        const chosen = choose(input, inputRow, group, term, summ.orders[d]!, budget, total, work);
         total = chosen.total;
         row[summ.slots[d]!] = chosen.payload;
         nodes += chosen.size;
@@ -655,7 +641,7 @@ export function runProgramSummary(
           continue;
         }
         // The minimum size already holds this field's Set node.
-        const collected = collect(vm, group, term, budget, total);
+        const collected = collect(group, term, budget, total);
         total = collected.total;
         row[summ.slots[d]!] = collected.set;
         nodes += collected.size;
@@ -686,11 +672,10 @@ export function runProgramSummary(
   const rowTy = (summ.result as { of: Ty }).of;
   const requests = summ.keyAt === 0
     ? rows.map((_, i) => i)
-    : mergeSort(rows.map((_, i) => i), (i, j) => element(vm, rowTy, rows[i]!, rows[j]!, budget));
+    : mergeSort(rows.map((_, i) => i), (i, j) => element(rowTy, rows[i]!, rows[j]!, budget));
   const output: P[] = new Array(m);
   for (let j = 0; j < m; j += 1) {
     output[j] = rows[requests[j]!]!;
-    ExpressionWork.summary(meter);
   }
   const { payload, result } = resultSet(summ.result, output, total);
   if (program !== undefined) program.nodes -= total;
@@ -728,7 +713,6 @@ interface Group {
 
 /** Orders a nonempty group for list/first; an empty written order skips sorting since ascending A position is already whole-row order. */
 function choose(
-  vm: ValueWork,
   input: readonly P[],
   rowTy: Ty,
   { size: g, position, env: envOf }: Group,
@@ -764,10 +748,10 @@ function choose(
       work.comparisons += 1;
       for (let j = 0; j < t; j += 1) {
         const term = terms[j]!;
-        const k = element(vm, term.node.ty, keys[x * t + j]!, keys[y * t + j]!, budget);
+        const k = element(term.node.ty, keys[x * t + j]!, keys[y * t + j]!, budget);
         if (k !== 0) return term.desc ? -k : k;
       }
-      return element(vm, rowTy, input[position(x)]!, input[position(y)]!, budget);
+      return element(rowTy, input[position(x)]!, input[position(y)]!, budget);
     });
   }
   const positions = order === null ? null : Object.freeze(order.map(position));
@@ -783,7 +767,6 @@ function choose(
 }
 
 function collect(
-  vm: ValueWork,
   { size: g, position, env }: Group,
   term: Node,
   budget: RunBudget,
@@ -792,7 +775,7 @@ function collect(
   const of = term.ty;
   const values: P[] = new Array(g);
   for (let s = 0; s < g; s += 1) values[s] = evaluate(env(s), term);
-  const order = mergeSort(values.map((_, s) => s), (x, y) => element(vm, of, values[x]!, values[y]!, budget));
+  const order = mergeSort(values.map((_, s) => s), (x, y) => element(of, values[x]!, values[y]!, budget));
   const elements: P[] = [];
   const producers: number[] = new Array(g);
   const starts: number[] = [];
@@ -800,7 +783,7 @@ function collect(
   for (let t = 0; t < g; t += 1) {
     const v = values[order[t]!]!;
     producers[t] = position(order[t]!);
-    if (elements.length > 0 && element(vm, of, elements[elements.length - 1]!, v, budget) === 0) continue;
+    if (elements.length > 0 && element(of, elements[elements.length - 1]!, v, budget) === 0) continue;
     const n = payloadNodes(of, v);
     total = grow(total, n, budget);
     size += n;

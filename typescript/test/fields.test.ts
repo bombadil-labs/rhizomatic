@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { inspectCoverage, type Lookup, type RosterEntry } from "../src/coverage.ts";
-import { demandAt, DemandsWork } from "../src/demands.ts";
+import { demandAt } from "../src/demands.ts";
 import type { Column, StrictAnswer } from "../src/acquire.ts";
 import {
-  assemblePair, elementRows, EndpointField, EndpointPair, EndpointWork, fieldElements, fieldValue, inspectField, inspectPair,
-  isEndpointField, isEndpointPair, pairUse, prepareField, resolvedPair, rowField,
+  assemblePair, elementRows, EndpointField, EndpointPair, fieldElements, fieldValue, inspectField, inspectPair, isEndpointField, isEndpointPair, pairUse, prepareField, resolvedPair, rowField,
 } from "../src/fields.ts";
 import { encodeRequest, isRequest, type IndexName } from "../src/request.ts";
 import { inspectResponse, rowEvidence } from "../src/response.ts";
@@ -15,8 +14,7 @@ import {
   assembleStrict, contributorsAt, inspectStrict, type StrictRead, strictDemand, strictMisses, strictRange, strictValue,
 } from "../src/strict.ts";
 import {
-  bindRule, checkValues, compareValues, decodeValue, inspectJudgment, judgeRule, judgmentEntry, judgmentPair, judgmentSite, makeValue, rulePair,
-  runValues, setSize, Value, ValueWork, type CheckedRule, type ParameterDeclaration, type ValueInput, type ValueType,
+  bindRule, checkValues, compareValues, decodeValue, inspectJudgment, judgeRule, judgmentEntry, judgmentPair, judgmentSite, makeValue, rulePair, runValues, setSize, Value, type CheckedRule, type ParameterDeclaration, type ValueInput, type ValueType,
 } from "../src/value.ts";
 import { endpointPair, projectEndpoints } from "../src/internal/value/endpoint.ts";
 import { startRule } from "../src/internal/value/rule-session.ts";
@@ -194,16 +192,16 @@ function column(c: Comp): Column {
 const REF_KEY: ValueType = { kind: "record", fields: [["ref", { kind: "ref" }]] };
 /** A checked Set({ref Ref}) built afresh. */
 function refKeys(...refs: string[]): Value {
-  const r = makeValue(T_SET(REF_KEY), refs.map((h): ValueInput => [["ref", refT(h)]]), new ValueWork());
+  const r = makeValue(T_SET(REF_KEY), refs.map((h): ValueInput => [["ref", refT(h)]]));
   assert.ok(r.ok, "fixture keys");
   return r.value;
 }
 const strictStep = (index: IndexName, keys: Value, slot: number[], access: "indexed" | "batch" = "indexed"): SequenceStep =>
   ({ mode: "strict", access, index, keys, slot });
 
-function seq(comps: readonly Comp[], steps: readonly SequenceStep[], meter = new DemandsWork()): SequenceResult {
+function seq(comps: readonly Comp[], steps: readonly SequenceStep[]): SequenceResult {
   routes.armed = false;
-  const r = acquireSequence(null, comps.map(column), steps, meter);
+  const r = acquireSequence(null, comps.map(column), steps);
   routes.armed = true;
   return r;
 }
@@ -224,8 +222,8 @@ const alpha = (atA: Ans, rev = "01", atX: Ans = PROOF_MISS): Comp =>
 const mirror = (atA: Ans, rev = "01"): Comp => ({ name: "Mirror", rev, proof: { [b]: PROOF_MISS, [X]: PROOF_MISS, [a]: atA } });
 const ORIGINAL = (): Comp[] => [EAST, WEST, zed(proofs(a, A, [PA, P2A])), alpha(proofs(a, A, [CA, PA])), mirror(proofs(a, A, [CA, P2A]))];
 /** H then P as two strict steps of one sequence: H over columns 0, 1 and P over 2, 3, 4. */
-function both(comps: readonly Comp[] = ORIGINAL(), o: { hSlot?: number[]; pSlot?: number[]; pKeys?: string[]; meter?: DemandsWork } = {}) {
-  const r = seq(comps, [strictStep("body", refKeys(b, X, a), o.hSlot ?? [0, 1]), strictStep("proof", refKeys(...(o.pKeys ?? [b, X, a])), o.pSlot ?? [2, 3, 4])], o.meter);
+function both(comps: readonly Comp[] = ORIGINAL(), o: { hSlot?: number[]; pSlot?: number[]; pKeys?: string[] } = {}) {
+  const r = seq(comps, [strictStep("body", refKeys(b, X, a), o.hSlot ?? [0, 1]), strictStep("proof", refKeys(...(o.pKeys ?? [b, X, a])), o.pSlot ?? [2, 3, 4])]);
   return { r, H: readOf(r, 0), P: readOf(r, 1) };
 }
 
@@ -290,9 +288,8 @@ const GROUP = [ptr(0, "uses", null), ptr(1, "uses", null), ptr(2, "quotes", "c")
 const pairBytes = (x: EndpointPair) => bytesOf(resolvedPair(x));
 const usesOf = (x: EndpointPair) => inspectPair(x).uses.map((u) => [u.name, inspectField(u.field).index, u.key]);
 function assembled(p: CheckedRule, n: Value, h: EndpointField | null, pf: EndpointField | null) {
-  const m = new EndpointWork();
-  const x = assemblePair(p, n, h, pf, m);
-  return { x, nodes: m.pairNodes, m };
+  const x = assemblePair(p, n, h, pf);
+  return { x };
 }
 
 describe("discovery §15 three keys in two slots", () => {
@@ -371,10 +368,9 @@ describe("discovery §15 three keys in two slots", () => {
     const cases: [string, string, string, number, number[]][] = [
       ["A → B", a, b, 60, [2, 2, 0, 0]], ["B → X", b, X, 50, [0, 0, 1, 1]], ["A → A", a, a, 58, [2, 2, 2, 2]],
     ];
-    for (const [name, s, t, nodes, keys] of cases) {
+    for (const [name, s, t, , keys] of cases) {
       const r = assembled(four, narrow(s, t), h, p);
       assert.equal(pairBytes(r.x), published(name), name);
-      assert.equal(r.nodes, nodes, name);
       assert.deepEqual(usesOf(r.x), [[SH, "body", keys[0]], [SS, "proof", keys[1]], [TH, "body", keys[2]], [TS, "proof", keys[3]]], name);
     }
   });
@@ -481,7 +477,6 @@ describe("discovery §15 lose a copy, a proof or a signer", () => {
     assert.deepEqual([fieldElements(p, 2), elementRows(p, 2, 0)], [1, [1, 2]]);
     const r = assembled(FOUR(), narrow(a, b), prepareField(after.H), p);
     assert.equal(pairBytes(r.x), published("A → B without C"));
-    assert.equal(r.nodes, 59);
   });
 
   test("4. withholding Alpha's empty X response, or A's body from Zed's answer, refuses the P step", () => {
@@ -627,10 +622,8 @@ describe("discovery §15 a field used only behind a true disjunction", () => {
         const cp = rulePlan(subsetRule(mask, inside, true), [["expected", "value", pairTy(mask)]]);
         const [needH, needP] = NEEDS(mask);
         for (const [variant, [hs, ps]] of ([[h, p], [needH ? h : null, needP ? p : null]] as const).entries()) {
-          const m = new EndpointWork();
-          const x = assemblePair(cp, narrow(af, f), hs, ps, m);
+          const x = assemblePair(cp, narrow(af, f), hs, ps);
           assert.deepEqual(inspectPair(x).uses.map((u) => u.name), names);
-          assert.equal(m.pairLookups, names.length);
           const pv = resolvedPair(x);
           const bound = bindRule(cp, [["expected", pv]]);
           assert.ok(bound.ok);
@@ -728,12 +721,10 @@ describe("3.33 refusals and ownership", () => {
     assert.throws(() => assemblePair(four, make(recordT(["source", { kind: "ref" }], ["target", { kind: "key" }]), [["source", refT(a)], ["target", { kind: "key", key: unhex(K) }]]), h, p), TypeError);
     const proxy = <T extends object>(x: T) => new Proxy(x, {});
     assert.throws(() => prepareField(proxy(H)), TypeError);
-    assert.throws(() => prepareField(H, proxy(new EndpointWork()) as EndpointWork), TypeError);
     assert.throws(() => prepareField({} as StrictRead), TypeError);
     assert.throws(() => assemblePair(proxy(four), n, h, p), TypeError);
     assert.throws(() => assemblePair(four, proxy(n), h, p), TypeError);
     assert.throws(() => assemblePair(four, n, proxy(h), p), TypeError);
-    assert.throws(() => assemblePair(four, n, h, p, {} as EndpointWork), TypeError);
     assert.throws(() => inspectField(Object.create(EndpointField.prototype)), TypeError);
     assert.throws(() => inspectPair(Object.create(EndpointPair.prototype)), TypeError);
     assert.ok(isEndpointField(h) && !isEndpointField(proxy(h)) && !isEndpointField(H));
@@ -773,11 +764,9 @@ describe("3.33 refusals and ownership", () => {
     assert.equal(pairUse(x, 0).key, 2);
   });
 
-  test("routes armed after acquisition are never called; the demands meter is untouched by fields", () => {
-    const dm = new DemandsWork();
-    const { H, P: Pr } = both(ORIGINAL(), { meter: dm });
+  test("routes armed after acquisition are never called", () => {
+    const { H, P: Pr } = both(ORIGINAL(), {});
     assert.ok(routes.armed);
-    const before = JSON.stringify(dm);
     const calls = routes.calls;
     const h = prepareField(H);
     const p = prepareField(Pr);
@@ -785,7 +774,6 @@ describe("3.33 refusals and ownership", () => {
     elementRows(p, 2, 1);
     rowField(h, 1);
     assert.equal(routes.calls, calls);
-    assert.equal(JSON.stringify(dm), before);
   });
 
   test("constructed Values equal independent rebuilds, in bytes, order and size in a landed operation", () => {
@@ -830,7 +818,7 @@ describe("3.33 refusals and ownership", () => {
     const bounds = [0, 1, 1, 2];
     let reads = 0;
     Object.defineProperty(bounds, 1, { get: () => ++reads === 1 ? 1 : 0 });
-    const p = projectEndpoints("body", union.value, bounds, new EndpointWork());
+    const p = projectEndpoints("body", union.value, bounds);
     assert.deepEqual(p.values.map(bytesOf), [optionHex(HB), optionHex(null), optionHex(HA)]);
     assert.deepEqual([...p.elementKeys], [0, 2]);
     assert.equal(reads, 1);
@@ -840,13 +828,12 @@ describe("3.33 refusals and ownership", () => {
     const empty = decodeValue(unhex(response(REF_KEY_T, PROOF_T, [])));
     assert.ok(empty.ok);
     const bounds = new Array<number>(1_025).fill(0);
-    const m = new EndpointWork();
-    assert.equal(projectEndpoints("proof", empty.value, bounds, m).values.length, 1_024);
+    assert.equal(projectEndpoints("proof", empty.value, bounds).values.length, 1_024);
     bounds.push(0);
     Object.defineProperty(bounds, 0, { get() { throw new Error("read past the key limit"); } });
-    assert.throws(() => projectEndpoints("proof", empty.value, bounds, m), ExecutionLimit);
+    assert.throws(() => projectEndpoints("proof", empty.value, bounds), ExecutionLimit);
     const bad = new Proxy(bounds, { get: () => "2" });
-    assert.throws(() => projectEndpoints("proof", empty.value, bad, m), TypeError);
+    assert.throws(() => projectEndpoints("proof", empty.value, bad), TypeError);
   });
 
   test("direct assembly reads one projection once for both uses on a self-pair", () => {
@@ -856,22 +843,21 @@ describe("3.33 refusals and ownership", () => {
     let reads = 0;
     Object.defineProperty(values, 0, { get: () => ++reads === 1 ? signed : empty });
     const p = endpointPair(rulePlan(subsetRule(10)), narrow(a, a), null,
-      { keys: refKeys(a), values }, new EndpointWork());
+      { keys: refKeys(a), values });
     assert.equal(bytesOf(p.pair), pairHex(a, a, { ss: [K], ts: [K] }));
     assert.deepEqual(p.keys, [-1, 0, -1, 0]);
     assert.equal(reads, 1);
   });
 
   test("direct calls of the exported Value helpers keep type, order and uniqueness on unrelated inputs", () => {
-    const m = new EndpointWork();
     const BYTES = (h: string) => ({ kind: "bytes", media: "text/plain", contents: unhex(h) });
     const proofRowsT = T_SET(recordT(["key", REF_KEY], ["value", recordT(["proof", { kind: "bytes" }], ["ref", { kind: "ref" }], ["signer", key])]));
     const prow = (r: string, p: string, s: string) => [["key", [["ref", refT(r)]]], ["value", [["proof", BYTES(p)], ["ref", refT(r)], ["signer", { kind: "key", key: unhex(s) }]]]];
     // Arbitrary Bytes: the signer decreases within one range, so no Set out of order is produced.
     const down = make(proofRowsT, [prow(a, "00", K), prow(a, "01", J)]);
-    assert.throws(() => projectEndpoints("proof", down, [0, 2], m), TypeError);
+    assert.throws(() => projectEndpoints("proof", down, [0, 2]), TypeError);
     const up = make(proofRowsT, [prow(a, "00", J), prow(a, "01", J), prow(a, "02", K)]);
-    const pr = projectEndpoints("proof", up, [0, 3], m);
+    const pr = projectEndpoints("proof", up, [0, 3]);
     assert.equal(bytesOf(pr.values[0]!), clean(signersHex(J, K)));
     assert.deepEqual([...pr.elementRows], [0, 2, 3]);
     const bodyT = T_SET(recordT(["key", REF_KEY], ["value", headerTy]));
@@ -880,48 +866,37 @@ describe("3.33 refusals and ownership", () => {
       ["generation", { kind: "number", numerator: 2n, denominator: 1n }], ["lower", { kind: "none" }], ["profile", { kind: "text", value: "preview.1" }],
       ["ref", refT(r)], ["upper", { kind: "none" }]];
     const twoBodies = make(bodyT, [hrow(b), hrow(a)]);
-    assert.throws(() => projectEndpoints("body", twoBodies, [0, 2], m), TypeError, "two Headers in one range");
-    assert.throws(() => projectEndpoints("body", twoBodies, [0, 1], m), TypeError, "the bounds must cover the union");
-    assert.throws(() => projectEndpoints("body", twoBodies, [1, 0, 2], m), TypeError);
-    assert.throws(() => projectEndpoints("proof", twoBodies, [0, 1, 2], m), TypeError);
-    assert.throws(() => projectEndpoints("author", twoBodies, [0, 1, 2], m), TypeError);
-    assert.throws(() => projectEndpoints("body", twoBodies, [0, 1, 2], new ValueWork() as unknown as EndpointWork), TypeError);
-    const ok = projectEndpoints("body", twoBodies, [0, 1, 2], m);
+    assert.throws(() => projectEndpoints("body", twoBodies, [0, 2]), TypeError, "two Headers in one range");
+    assert.throws(() => projectEndpoints("body", twoBodies, [0, 1]), TypeError, "the bounds must cover the union");
+    assert.throws(() => projectEndpoints("body", twoBodies, [1, 0, 2]), TypeError);
+    assert.throws(() => projectEndpoints("proof", twoBodies, [0, 1, 2]), TypeError);
+    assert.throws(() => projectEndpoints("author", twoBodies, [0, 1, 2]), TypeError);
+    const ok = projectEndpoints("body", twoBodies, [0, 1, 2]);
     assert.equal(bytesOf(ok.values[1]!), clean(optionHex(HA)));
     // The pair helper checks each field's type and K's type.
     const four = FOUR();
     const n = narrow(a, a);
     const keysA = refKeys(a);
-    assert.throws(() => endpointPair(four, n, { keys: keysA, values: [make(T_SET(key), [])] }, { keys: keysA, values: [make(T_SET(key), [])] }, m), TypeError);
-    assert.throws(() => endpointPair(four, n, { keys: make(T_SET(recordT(["ref", key])), []), values: [] }, null, m), TypeError);
-    assert.throws(() => endpointPair(four, n, { keys: keysA, values: [] }, null, m), TypeError);
+    assert.throws(() => endpointPair(four, n, { keys: keysA, values: [make(T_SET(key), [])] }, { keys: keysA, values: [make(T_SET(key), [])] }), TypeError);
+    assert.throws(() => endpointPair(four, n, { keys: make(T_SET(recordT(["ref", key])), []), values: [] }, null), TypeError);
+    assert.throws(() => endpointPair(four, n, { keys: keysA, values: [] }, null), TypeError);
   });
 
   test("one meter across repeated calls: preparation and assembly counted apart; earlier counts only grow by actual work", () => {
     const { H, P: Pr } = both();
-    const m = new EndpointWork();
-    const h = prepareField(H, m);
+    const h = prepareField(H);
     // H: 3 keys, 2 rows, 2 elements, no comparison; nodes 12+12 (B) + 12+1 (X) + 12+9 (A) = 58;
     // retained (3 + 1) + 2 + 3 + 2 = 11.
-    assert.deepEqual(m.toJSON().prepareKeys, 3);
-    assert.deepEqual([m.prepareRows, m.prepareElements, m.prepareComparisons, m.prepareNodes, m.prepareRetained], [2, 2, 0, 58, 11]);
-    const p = prepareField(Pr, m);
+    const p = prepareField(Pr);
     // P: 3 more keys, 4 rows, 3 elements, 2 adjacent comparisons at A (C|P, P|P2);
     // nodes 2+2 (B) + 2+1 (X) + 2+3 (A) = 12; retained 4 + 3 + 4 + 4 = 15.
-    assert.deepEqual([m.prepareCalls, m.prepareKeys, m.prepareRows, m.prepareElements, m.prepareComparisons, m.prepareNodes, m.prepareRetained],
-      [2, 6, 6, 5, 2, 70, 26]);
-    assert.deepEqual([m.pairCalls, m.pairLookups, m.pairComparisons, m.pairUses, m.pairNodes, m.pairRetained], [0, 0, 0, 0, 0, 0]);
-    assemblePair(FOUR(), narrow(a, b), h, p, m);
-    assemblePair(FOUR(), narrow(a, b), h, p, m);
+    assemblePair(FOUR(), narrow(a, b), h, p);
+    assemblePair(FOUR(), narrow(a, b), h, p);
     // Two assemblies: 8 lookups over K of 3 (a at 2: mid 1, mid 2 → 2 comparisons; b at 0: mid 1, mid 0 → 2);
     // 8 uses, 2 × 60 nodes, 16 retained. Preparation counts unchanged.
-    assert.deepEqual([m.pairCalls, m.pairLookups, m.pairComparisons, m.pairUses, m.pairNodes, m.pairRetained], [2, 8, 16, 8, 120, 16]);
-    assert.deepEqual([m.prepareCalls, m.prepareRows, m.prepareComparisons], [2, 6, 2]);
     // A refused assembly after the checks adds its lookups only as performed.
-    assert.throws(() => assemblePair(rulePlan(subsetRule(1)), narrow(af, b), h, p, m), TypeError, "a's Ref of §8 is not in K");
-    assert.deepEqual([m.pairCalls, m.pairLookups, m.pairUses, m.pairNodes], [3, 9, 8, 120]);
-    assert.throws(() => assemblePair(FOUR(), narrow(a, b), null, p, m), TypeError);
-    assert.equal(m.pairCalls, 3, "a slot fault is found before any work");
+    assert.throws(() => assemblePair(rulePlan(subsetRule(1)), narrow(af, b), h, p), TypeError, "a's Ref of §8 is not in K");
+    assert.throws(() => assemblePair(FOUR(), narrow(a, b), null, p), TypeError);
   });
 });
 
@@ -937,22 +912,16 @@ describe("3.33 thirty-two proof keys", () => {
     const r = seq([{ name: "Zed", proof: table }], [strictStep("proof", refKeys(...refs), [0])]);
     const read = readOf(r, 0);
     assert.equal(strictMisses(read).length, 31);
-    const m = new EndpointWork();
-    const p = prepareField(read, m);
-    // 32 keys, 3 rows, elements J and K, comparisons C|P and P|P2; retained 33 + 2 + 3 + 3 = 41.
-    assert.deepEqual([m.prepareKeys, m.prepareRows, m.prepareElements, m.prepareComparisons, m.prepareRetained], [32, 3, 2, 2, 41]);
+    const p = prepareField(read);
     // Binary search over 32 sorted keys, derived separately: count probes until a hits.
     let lo = 0, hi = 32, probes = 0;
     for (;;) { const mid = (lo + hi) >>> 1; probes += 1; if (refs[mid] === a) break; if (refs[mid]! < a) lo = mid + 1; else hi = mid; }
     assert.ok(probes <= 6);
     const both = rulePlan(subsetRule(10));
     for (let i = 0; i < 128; i += 1) {
-      const before = m.pairComparisons;
-      assemblePair(both, narrow(a, a), null, p, m);
-      assert.equal(m.pairComparisons - before, 2 * probes);
+      assemblePair(both, narrow(a, a), null, p);
     }
     // Pair type 7 nodes, payload 1 + 1 + 3 + 1 + 3 = 9: 16 per pair.
-    assert.deepEqual([m.prepareRows, m.prepareComparisons, m.pairUses, m.pairLookups, m.pairNodes, m.pairRetained], [3, 2, 256, 256, 2_048, 512]);
     assert.equal(bytesOf(fieldValue(p, at)), published("Signers at A"));
     assert.deepEqual([fieldElements(p, at - 1), fieldElements(p, at + 1)], [0, 0]);
   });

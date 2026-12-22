@@ -344,7 +344,7 @@ describe("inspection: handles, positions, copies and refused accessors", () => {
   test("a fresh process loads each changed module first", () => {
     const here = fileURLToPath(new URL(".", import.meta.url));
     for (const m of ["../src/internal/shared.ts", "../src/internal/decisions.ts", "../src/internal/calculation.ts", "../src/internal/program.ts",
-      "../src/internal/sequence-work.ts", "../src/internal/program-work.ts", "../src/shared.ts", "../src/program.ts", "../src/calculation.ts"]) {
+      "../src/shared.ts", "../src/program.ts", "../src/calculation.ts"]) {
       const r = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(new URL(m, `file://${here}`).href)});`], {
         encoding: "utf8", timeout: 60_000,
       });

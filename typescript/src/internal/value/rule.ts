@@ -1,12 +1,11 @@
 // Correction rule checking and binding: spec/alg2/08-discovery.md §§3–4.
 
 import { MAX_POINTERS } from "../../assertion.ts";
-import { ExecutionLimit, Unimplemented, Work } from "../../restricted.ts";
+import { ExecutionLimit, Unimplemented } from "../../restricted.ts";
 import {
   MAX_ARITHMETIC_UNITS, MAX_NODES, MAX_OPERATION_COMPONENTS, MAX_OPERATION_STEPS, RULE_LIMITS,
 } from "../limits.ts";
 import { open, type P, SCALARS, SET, type Ty, typeNodes, Value, type ValueType } from "./rep.ts";
-import { ExpressionWork, ValueWork } from "./work.ts";
 import { MAX_COMPARISON_OCTETS, MAX_CONVERSION_OCTETS, type RunBudget } from "./budget.ts";
 import { typeEqual } from "./order.ts";
 import { Build, Invalid } from "./construct.ts";
@@ -78,86 +77,6 @@ const PAIR_SHAPES: readonly PairShape[] = Object.freeze(Array.from({ length: 16 
     mask, ty, env: recordTy(["p", "pair"], [POINTER_TY, ty]), endpoints: Object.freeze(endpoints), target, sourceHeader, targetHeader,
   });
 }));
-
-export class RuleWork {
-  readonly #expressions: ExpressionWork;
-  #tests = 0;
-  #sites = 0;
-  #entries = 0;
-  #runs = 0;
-  #hits = 0;
-  #resolved = 0;
-  #headers = 0;
-  #visits = 0;
-  #keys = 0;
-  #indexes = 0;
-  #groups = 0;
-  #lookups = 0;
-  #keyComparisons = 0;
-  #positions = 0;
-
-  constructor(expressions: ExpressionWork = new ExpressionWork()) {
-    if (!(expressions instanceof ExpressionWork) || !Work.isWork(ValueWork.budget(ExpressionWork.valueMeter(expressions)))) {
-      throw new TypeError("a RuleWork needs an ExpressionWork with genuine nested meters");
-    }
-    this.#expressions = expressions;
-  }
-
-  get expressions() { return this.#expressions; }
-  get tests() { return this.#tests; }
-  get sites() { return this.#sites; }
-  get entries() { return this.#entries; }
-  get predicateRuns() { return this.#runs; }
-  get hits() { return this.#hits; }
-  get resolved() { return this.#resolved; }
-  get headers() { return this.#headers; }
-  get visits() { return this.#visits; }
-  get keys() { return this.#keys; }
-  get indexes() { return this.#indexes; }
-  get groups() { return this.#groups; }
-  get lookups() { return this.#lookups; }
-  get keyComparisons() { return this.#keyComparisons; }
-  get positions() { return this.#positions; }
-
-  toJSON() {
-    return {
-      tests: this.#tests,
-      sites: this.#sites,
-      entries: this.#entries,
-      predicateRuns: this.#runs,
-      hits: this.#hits,
-      resolved: this.#resolved,
-      headers: this.#headers,
-      visits: this.#visits,
-      keys: this.#keys,
-      indexes: this.#indexes,
-      groups: this.#groups,
-      lookups: this.#lookups,
-      keyComparisons: this.#keyComparisons,
-      positions: this.#positions,
-      expressions: this.#expressions.toJSON(),
-    };
-  }
-
-  static expressionMeter(m: RuleWork): ExpressionWork { return m.#expressions; }
-  static test(m: RuleWork): void { m.#tests++; }
-  static sites(m: RuleWork, n: number): void { m.#sites += n; }
-  static entry(m: RuleWork): void { m.#entries++; }
-  static run(m: RuleWork): void { m.#runs++; }
-  static hit(m: RuleWork): void { m.#hits++; }
-  static resolved(m: RuleWork): void { m.#resolved++; }
-  static header(m: RuleWork): void { m.#headers++; }
-  static visit(m: RuleWork): void { m.#visits++; }
-  static key(m: RuleWork): void { m.#keys++; }
-  static index(m: RuleWork, groups: number, positions: number): void {
-    m.#indexes++;
-    m.#groups += groups;
-    m.#positions += positions;
-  }
-  static lookup(m: RuleWork): void { m.#lookups++; }
-  static keyComparison(m: RuleWork): void { m.#keyComparisons++; }
-  static positions(m: RuleWork, n: number): void { m.#positions += n; }
-}
 
 export type CheckRuleResult =
   | { readonly ok: true; readonly plan: CheckedRule }
@@ -237,31 +156,26 @@ function ruleDisposition(b: Build, x: unknown): RuleDisposition {
 export function checkRule(
   rule: unknown,
   parameters: readonly ParameterDeclaration[],
-  meter: RuleWork = new RuleWork(),
 ): CheckRuleResult {
-  if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
-  return checkRuleIn(rule, parameters, meter, undefined);
+  return checkRuleIn(rule, parameters, undefined);
 }
 
 export function checkProgramRule(
   rule: unknown,
   parameters: readonly ProgramDeclaration[],
   context: ProgramContext,
-  meter: RuleWork,
   operand?: (A: unknown) => ProgramType | null,
 ): CheckRuleResult {
-  if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
   if (operand !== undefined && typeof operand !== "function") throw new TypeError("the operand resolver must be a function");
-  return checkRuleIn(rule, parameters, meter, openContext(context), operand);
+  return checkRuleIn(rule, parameters, openContext(context), operand);
 }
 
 function checkRuleIn(
-  rule: unknown, parameters: unknown, meter: RuleWork, context: ProgramState | undefined,
+  rule: unknown, parameters: unknown, context: ProgramState | undefined,
   operand?: (A: unknown) => ProgramType | null,
 ): CheckRuleResult {
-  const xm = RuleWork.expressionMeter(meter);
-  return checkSyntax(xm, (b) => {
-    const decls = declared(b, xm, parameters, context !== undefined);
+  return checkSyntax((b) => {
+    const decls = declared(b, parameters, context !== undefined);
     if (!Array.isArray(rule)) throw new Invalid();
     const length: number = rule.length;
     if (length !== 2) throw new Invalid();
@@ -271,7 +185,7 @@ function checkRuleIn(
     if (!Number.isSafeInteger(count) || count < 0) throw new Invalid();
     if (count > MAX_RULE_TESTS) throw new ExecutionLimit(`a rule exceeds ${MAX_RULE_TESTS} tests`);
     // Resolution: one read of every appearance, before any type is checked.
-    const r = new Resolve(b, xm, meter, context, operand);
+    const r = new Resolve(b, context, operand);
     // Each test has at least one occurrence.
     r.requireOccurrences(count);
     const snapshots: Snap[] = [];
@@ -281,13 +195,12 @@ function checkRuleIn(
       if (!Array.isArray(test)) throw new Invalid();
       const arity: number = test.length;
       if (arity !== 2) throw new Invalid();
-      RuleWork.test(meter);
       snapshots.push(resolve(r, test[0], 1, IN_TEST));
       dispositions.push(ruleDisposition(b, test[1]));
     }
     const fallback = ruleDisposition(b, rule[1]);
     const shape = PAIR_SHAPES[r.mask]!;
-    const c = new Compile(b, xm, shape.ty, decls, context);
+    const c = new Compile(b, shape.ty, decls, context);
     c.env = shape.env;
     c.pair = shape.ty;
     if (context !== undefined) c.operands = r.operands;
@@ -301,7 +214,6 @@ function checkRuleIn(
       if (root.ty.k !== BOOL.k) throw new Invalid();
       const own = Object.freeze(c.sites);
       c.sites = undefined;
-      RuleWork.sites(meter, own.length);
       roots.push(root);
       sites.push(own);
       base.push(base[i]! + own.length);
@@ -332,20 +244,17 @@ function checkRuleIn(
  * the endpoint selections and operands found so far. */
 class Resolve extends SyntaxReader {
   mask = 0;
-  readonly meter: RuleWork;
   /** In a program, the resolver of an exists or correlate operand A against the program's relation
    * parameters and earlier results, null for any fault. */
   readonly operand: ((A: unknown) => ProgramType | null) | undefined;
   /** The checked Set type of each exists or correlate operand resolved so far, in appearance order. */
   readonly operands: Ty[] = [];
   constructor(
-    b: Build, xm: ExpressionWork, meter: RuleWork, context: ProgramState | undefined, operand: ((A: unknown) => ProgramType | null) | undefined,
+    b: Build, context: ProgramState | undefined, operand: ((A: unknown) => ProgramType | null) | undefined,
   ) {
-    super(b, xm, context);
-    this.meter = meter;
+    super(b, context);
     this.operand = operand;
   }
-  protected override count(): void { RuleWork.resolved(this.meter); }
 }
 
 /** A name, selector or variant code: copied only when primitive. Typing checks its value. */
@@ -502,7 +411,6 @@ function relationSnap(r: Resolve, operand: unknown): Snap {
   const size = typeNodes(ty);
   r.b.requireNodes(size);
   r.b.remaining -= size;
-  ExpressionWork.declarationNodes(r.xm, size);
   r.operands.push(ty);
   return Object.freeze([r.operands.length - 1]);
 }
@@ -532,8 +440,7 @@ export function inspectRule(plan: CheckedRule): RuleFields {
   };
 }
 
-export function ruleParameters(plan: CheckedRule, meter: ExpressionWork): string[] {
-  if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
+export function ruleParameters(plan: CheckedRule): string[] {
   const p = openRule(plan);
   const nodes: Node[] = [...p.roots];
   for (const site of p.sites.flat()) {
@@ -541,7 +448,7 @@ export function ruleParameters(plan: CheckedRule, meter: ExpressionWork): string
     if (site.left !== null) nodes.push(site.left);
     if (site.right !== null) nodes.push(site.right);
   }
-  return parametersRead(p.decls, nodes, meter);
+  return parametersRead(p.decls, nodes);
 }
 
 /** The two independent inputs a checked rule needs beyond its pair. Fresh on every call. */
@@ -640,30 +547,27 @@ export class BoundRule {
   get plan(): CheckedRule { return this.#bound.handle; }
 }
 
-export function bindRule(plan: CheckedRule, bindings: readonly Binding[], meter: RuleWork = new RuleWork()): BindRuleResult {
+export function bindRule(plan: CheckedRule, bindings: readonly Binding[]): BindRuleResult {
   const p = openRule(plan);
-  if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
-  const xm = RuleWork.expressionMeter(meter);
   // A program rule's relation operands have no name: only bindProgramRule supplies them.
   if (p.operands.length > 0) return { ok: false, reason: "invalid-binding" };
-  return bindRuleTo(p, plan, bindings, [], xm);
+  return bindRuleTo(p, plan, bindings, []);
 }
 
 export function bindProgramRule(
-  plan: CheckedRule, bindings: readonly Binding[], relations: readonly Value[], meter: RuleWork,
+  plan: CheckedRule, bindings: readonly Binding[], relations: readonly Value[],
 ): BindRuleResult {
   const p = openRule(plan);
-  if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
   if (!Array.isArray(relations)) throw new TypeError("the relations must be an array of Values");
-  return bindRuleTo(p, plan, bindings, relations, RuleWork.expressionMeter(meter));
+  return bindRuleTo(p, plan, bindings, relations);
 }
 
 /** The value parameters first, then the relations. */
 function bindRuleTo(
-  p: RulePlan, plan: CheckedRule, bindings: readonly Binding[], relations: readonly Value[], xm: ExpressionWork,
+  p: RulePlan, plan: CheckedRule, bindings: readonly Binding[], relations: readonly Value[],
 ): BindRuleResult {
-  const own = bindParameters(bindings, p.decls, xm);
-  const operands = own && relationPayloads(ExpressionWork.valueMeter(xm), p, relations);
+  const own = bindParameters(bindings, p.decls);
+  const operands = own && relationPayloads(p, relations);
   if (own === undefined || operands === undefined) return { ok: false, reason: "invalid-binding" };
   const params = Object.freeze([...own.params, ...operands.payloads]);
   return { ok: true, rule: makeBound(Object.freeze({ plan: p, handle: plan, params, values: own.values, relations: operands.values })) };
@@ -671,7 +575,7 @@ function bindRuleTo(
 
 /** Each supplied relation operand of a program rule, read once and checked against its Set type. */
 export function relationPayloads(
-  vm: ValueWork, p: RulePlan, relations: readonly unknown[],
+  p: RulePlan, relations: readonly unknown[],
 ): { readonly values: readonly Value[]; readonly payloads: readonly P[] } | undefined {
   const count: number = relations.length;
   if (count !== p.operands.length) return undefined;
@@ -680,7 +584,7 @@ export function relationPayloads(
   for (let j = 0; j < count; j += 1) {
     const x: unknown = relations[j];
     const opened = open(x);
-    if (!typeEqual(vm, p.operands[j]!, opened.type)) return undefined;
+    if (!typeEqual(p.operands[j]!, opened.type)) return undefined;
     values.push(x as Value);
     payloads.push(opened.payload);
   }

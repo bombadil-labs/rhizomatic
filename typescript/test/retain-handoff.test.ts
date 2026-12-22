@@ -78,7 +78,6 @@ describe("One at Withdraw: the committed file byte for byte", () => {
     assert.equal(hex(replayItemBytes(replayRecordReplay(rec))), member("replay"));
     assert.equal(hex(basisBytes(p.r.basis!)), member("basis"));
     // Four names though M sits in two slots; 21 entries, one authority each, 42 appearances, 42 distinct proofs.
-    assert.deepEqual([p.meter.columns, p.meter.names, p.meter.entries, p.meter.authorities, p.meter.appearances, p.meter.proofs], [5, 4, 21, 21, 42, 42]);
     const ev = replayRecordEvaluation(rec);
     assert.deepEqual(Array.from({ length: evaluationRevisions(ev) }, (_, i) => evaluationRevision(ev, i)),
       [["A", "01"], ["E", "01"], ["M", "02"], ["R", "01"]].map(([name, r]) => ({ name, revision: unhex(r!) })));
@@ -185,7 +184,7 @@ describe("§11: which receipt backs the archive miss?", () => {
     lab.A.held.set(sha(ev.z), () => ({ bodies: [ev.z], proofs: [] }));
     const p = retain(labInputs("One", lab));
     assert.equal(site(p.r.outcome as never), `incomplete [["instructions",24]]`);
-    assert.deepEqual([p.r.basis, p.r.links, p.r.record, p.meter.assemblies], [null, null, null, 0]);
+    assert.deepEqual([p.r.basis, p.r.links, p.r.record], [null, null, null]);
     // After a complete run the reader keeps its own bytes whatever later happens to a delivered copy.
     const ok = labOf("withdraw");
     const q = retain(labInputs("One", ok));
@@ -256,10 +255,9 @@ describe("the other five lab runs and Two at Withdraw as published", () => {
         const q = produce({ ...o, level: "replay", table: (log) => labTableOf(labOf(s), log as Call[]) });
         assert.deepEqual(p.log, q.log);
         assert.deepEqual(p.seen, q.seen);
-        assert.equal(JSON.stringify(p.meter.produce.root.program), JSON.stringify(q.meter.root.program));
         assert.equal(hex(basisBytes(p.r.basis!)), hex(basisBytes(q.r.basis!)));
         for (let pos = 0; pos < linkCount(p.r.links!); pos += 1) assert.equal(linkEntry(p.r.links!, pos), linkEntry(q.r.links!, pos));
-        againstRunner({ ...o, level: "replay" }, { r: p.r as never, log: p.log, seen: p.seen, meter: p.meter.produce });
+        againstRunner({ ...o, level: "replay" }, { r: p.r as never, log: p.log, seen: p.seen });
       }
     }
   });
@@ -305,7 +303,7 @@ describe("the three tool runs of Basis §12, authorized directly with empty cont
       const { o } = tool("loose01", new Set([keyOfUse(c, { site: 37, ask: askAt(comp, incomingOf("b")) })]));
       const p = retain(o);
       assert.equal(site(p.r.outcome as never), `incomplete [["instructions",37]]`);
-      assert.deepEqual([p.r.record, p.meter.assemblies, p.meter.produce.bases], [null, 0, 0]);
+      assert.deepEqual(p.r.record, null);
     }
   });
 });
@@ -377,7 +375,6 @@ describe("W of signed discovery §18: a source read shared across targets", () =
     const q = produce({ ...again.o, level: "replay" });
     assert.deepEqual(L.log, again.L.log);
     assert.deepEqual(p.seen, q.seen);
-    assert.equal(JSON.stringify(p.meter.produce.root.program), JSON.stringify(q.meter.root.program));
     assert.equal(hex(basisBytes(p.r.basis!)), hex(basisBytes(q.r.basis!)));
     // Every use of every entry reaches the same table position through the links of both producers.
     const shared = runShared(p.r.outcome.ok ? p.r.outcome.run : (assert.fail() as never));
@@ -392,6 +389,5 @@ describe("W of signed discovery §18: a source read shared across targets", () =
     assert.ok(r.executed);
     assert.deepEqual([inspectCorrection(r.correction).pairs, correctionSources(r.correction)!.reads], [5, 4]);
     assert.deepEqual(correctionSourceUses(r.correction, 2), [1, 0]);
-    assert.deepEqual([p.meter.entries, p.meter.authorities, p.meter.appearances / 2], [sharedEntries(shared), sharedEntries(shared), sharedEntries(shared)]);
   });
 });

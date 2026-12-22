@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { RULE_LIMITS, type Value } from "../src/value.ts";
-import { ProgramWork, runProgramContext, runResults, type Decision, type ProgramGraph, type RunProgramResult } from "../src/program.ts";
+import { runProgramContext, runResults, type Decision, type ProgramGraph, type RunProgramResult } from "../src/program.ts";
 import { lowered, PROGRAM_LIMITS, runContextWith, type ProgramLimits } from "../src/internal/program.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
 import { LIMITS } from "../src/internal/totals.ts";
@@ -28,9 +28,9 @@ const limitsOf = (o: Limited) => ({
   sequence: { ...DEFAULT_SEQUENCE_LIMITS, ...o.sequence, joint: { ...LIMITS, ...o.sequence?.joint } } as SequenceLimits,
   rule: { ...RULE_LIMITS, ...o.rule },
 });
-const restore = (o: Limited, log: Call[] = [], meter = new ProgramWork(), lab: Lab = labOf("restore"), graph: ProgramGraph = ONE()) => {
+const restore = (o: Limited, log: Call[] = [], lab: Lab = labOf("restore"), graph: ProgramGraph = ONE()) => {
   const l = limitsOf(o);
-  return runContextWith(graph, argsOf(), ["verdicts", "support"], null, tableOf(lab, log), bindOf(), [], () => true, meter, l.program, l.sequence, l.rule);
+  return runContextWith(graph, argsOf(), ["verdicts", "support"], null, tableOf(lab, log), bindOf(), [], () => true, l.program, l.sequence, l.rule);
 };
 /** The callbacks of the Restore batches before the named one, new entries only. */
 const callsBefore = (lab: Lab, site: string): Call[] => {
@@ -58,21 +58,21 @@ describe("Restore: fit at the total and stop one short", () => {
     fits(restore({ sequence: { uses: 28 } }));
     const lab = labOf("restore");
     const log: Call[] = [];
-    stops(() => restore({ sequence: { uses: 27 } }, log, new ProgramWork(), lab));
+    stops(() => restore({ sequence: { uses: 27 } }, log, lab));
     assert.deepEqual(log, callsBefore(lab, "m incoming"));
   });
   test("logical q octets 2,776 (§13's Restore uses): the last q is built in m's incoming batch, before its first pin", () => {
     fits(restore({ sequence: { useOctets: 2_776 } }));
     const lab = labOf("restore");
     const log: Call[] = [];
-    stops(() => restore({ sequence: { useOctets: 2_775 } }, log, new ProgramWork(), lab));
+    stops(() => restore({ sequence: { useOctets: 2_775 } }, log, lab));
     assert.deepEqual(log, callsBefore(lab, "m incoming"));
   });
   test("entries 27: the 27th distinct q is charged while m's batch is built", () => {
     fits(restore({ sequence: { joint: { demands: 27 } } }));
     const lab = labOf("restore");
     const log: Call[] = [];
-    stops(() => restore({ sequence: { joint: { demands: 26 } } }, log, new ProgramWork(), lab));
+    stops(() => restore({ sequence: { joint: { demands: 26 } } }, log, lab));
     assert.deepEqual(log, callsBefore(lab, "m incoming"));
   });
   test("delivered octets 35,328 and candidates 126 across reads and the correction", () => {
@@ -107,7 +107,7 @@ const goK = (root: string, o: Limited, log: Call[] = []) => {
   const l = limitsOf(o);
   const r = graphOf(root, []);
   return runContextWith(r, [["D", value(qValue([mb, ma]))], ["roles", value(ROLES_V)]], ["first", "s", "again"], null,
-    tableOf(labOf("withdraw"), log, { order: ["M", "A"] }), BIND, [], () => true, new ProgramWork(), l.program, l.sequence, l.rule);
+    tableOf(labOf("withdraw"), log, { order: ["M", "A"] }), BIND, [], () => true, l.program, l.sequence, l.rule);
 };
 
 describe("known and computed reservations", () => {
@@ -164,7 +164,7 @@ describe("one rule allowance for the whole program", () => {
   const go = (steps: number) => {
     const l = limitsOf({ rule: { steps } });
     return runContextWith(graphOf(TWO_CALLS, [FIX]), [["D", value(qValue([mb]))], ["roles", value(ROLES_V)]], ["a", "b"], null,
-      tableOf(labOf("withdraw"), [], { order: ["M", "A"] }), [["changes", [0, 1]]], [], () => true, new ProgramWork(), l.program, l.sequence, l.rule);
+      tableOf(labOf("withdraw"), [], { order: ["M", "A"] }), [["changes", [0, 1]]], [], () => true, l.program, l.sequence, l.rule);
   };
   test("two calls share it: 27 steps in the first (act holds), 16 in the second; 43 fits and 42 stops in the second call", () => {
     fits(go(43));
@@ -174,22 +174,20 @@ describe("one rule allowance for the whole program", () => {
   });
 });
 
-describe("a nested run from a correction callback on the same meter", () => {
-  test("each run keeps its own allowances; the meter accumulates both", () => {
-    const m = new ProgramWork();
+describe("a nested run from a correction callback", () => {
+  test("each run keeps its own allowances", () => {
     const lab = labOf("restore");
     const q26 = lab.questions.get(26)!.q;
     const inner = lab.A.answers.get(q26)!;
     let nested: RunProgramResult | null = null;
     lab.A.answers.set(q26, () => {
       // Start uses 1,430 logical octets; the outer run alone uses 2,776 and is limited to exactly that.
-      nested = runProgramContext(ONE(), argsOf(), ["verdicts"], null, tableOf(labOf("start"), []), bindOf(), [], (d: Decision) => (void d, true), m);
+      nested = runProgramContext(ONE(), argsOf(), ["verdicts"], null, tableOf(labOf("start"), []), bindOf(), [], (d: Decision) => (void d, true));
       return inner();
     });
-    const outer = restore({ sequence: { useOctets: 2_776 }, rule: { steps: 50 } }, [], m, lab);
+    const outer = restore({ sequence: { useOctets: 2_776 }, rule: { steps: 50 } }, [], lab);
     fits(outer);
     assert.ok(nested !== null && (nested as RunProgramResult).ok);
-    assert.deepEqual([m.demands.sequence.entries, m.correctionDecisions, m.demands.correct.rules.expressions.executed], [27 + 14, 2, 50]);
     assert.ok(outer.ok);
     assert.deepEqual(runResults(outer.run).map((x) => x.label), ["verdicts", "support"]);
   });

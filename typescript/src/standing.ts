@@ -1,10 +1,9 @@
 // Standing step over a decided correction graph: spec/alg2/08-discovery.md §§3, 5 and 6.
 
 import { isValue, type Value } from "./value.ts";
-import { DISPOSITIONS, LIMITS, runStanding, StandingWork, type GroupLookup, type Judged } from "./internal/standing.ts";
+import { DISPOSITIONS, LIMITS, runStanding, type GroupLookup, type Judged } from "./internal/standing.ts";
 import { namedPosition } from "./internal/host.ts";
 
-export { StandingWork } from "./internal/standing-work.ts";
 export type { DecidedPair, GroupLookup } from "./internal/standing.ts";
 
 export type Disposition = "ignore" | "dispute" | "suppress";
@@ -105,15 +104,15 @@ export function isStanding(x: unknown): x is Standing {
   }
 }
 
-export function standing(candidates: Value, lookup: GroupLookup, meter: StandingWork = new StandingWork()): StandingResult {
+export function standing(candidates: Value, lookup: GroupLookup): StandingResult {
   if (!isValue(candidates)) throw new TypeError("D must be a checked Value");
-  const result = runStanding(candidates, lookup, meter, LIMITS);
+  const result = runStanding(candidates, lookup, LIMITS);
   if (!result.ok) return result;
-  return { ok: true, run: construct(link(result.judged, meter)) };
+  return { ok: true, run: construct(link(result.judged)) };
 }
 
 /** One indexed pass over the ordered rows. */
-function link(j: Judged, meter: StandingWork): State {
+function link(j: Judged): State {
   const v = j.refs.length;
   const p = j.pairTarget.length;
   const e = j.effective.length;
@@ -147,8 +146,6 @@ function link(j: Judged, meter: StandingWork): State {
   const fill = decStarts.slice(0, v);
   for (let k = 0; k < p; k += 1) decList[fill[decTargetRow[k]!]!++] = k;
 
-  // By vertex: refs, standing, split, causeOrder; two bounds arrays; links; six arrays by pair.
-  StandingWork.links(meter, e, p, p, 4 * v + 2 * (v + 1) + e + 6 * p);
   return Object.freeze({
     candidates: j.candidates, survivors: j.survivors, causes: j.causes, decisions: j.decisions,
     refs: Object.freeze(j.refs.slice()), standing: j.standing, effStarts: j.effStarts, split: j.split, links,

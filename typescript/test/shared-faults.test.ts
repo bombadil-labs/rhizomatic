@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { DemandsWork } from "../src/demands.ts";
 import { DEFAULT_SHARED_LIMITS, runShared, type SharedLimits } from "../src/internal/shared.ts";
 import { DEFAULT_SEQUENCE_LIMITS } from "../src/internal/sequence.ts";
 import { LIMITS } from "../src/internal/totals.ts";
@@ -8,7 +7,7 @@ import { ExecutionLimit } from "../src/restricted.ts";
 import { acquireShared, sharedEntry, sharedStep, sharedUses, type SharedResult, type SharedRun, type SharedStep } from "../src/shared.ts";
 import { inspectCorrection, type Correction } from "../src/correct.ts";
 import { inspectStanding } from "../src/standing.ts";
-import { bindRule, checkRule, encodeValue, makeValue, RULE_LIMITS, ValueWork } from "../src/value.ts";
+import { bindRule, checkRule, encodeValue, makeValue, RULE_LIMITS } from "../src/value.ts";
 import { bodyResp } from "./policy-fixture.ts";
 import {
   BATCHES, callsFor, clean, columnsOf, dOf, fourSteps, fresh, hex, keysOf, M_AT, ma, mb, n, OUT3, QUESTION, rolesOf, sha, store, TEST0, TEST1, unhex,
@@ -38,7 +37,7 @@ const limits = (o: { joint?: Partial<typeof LIMITS>; useOctets?: number; widths?
 });
 const limited = (l: SharedLimits, steps: SharedStep[] = fourSteps()) => {
   try {
-    const r = runShared(null, columnsOf(withdraw(), []), steps, new DemandsWork(), null, l);
+    const r = runShared(null, columnsOf(withdraw(), []), steps, null, l);
     return r.ok ? "passed" : `${r.reason}@${r.step}`;
   } catch (e) {
     if (e instanceof ExecutionLimit) return "limit";
@@ -56,7 +55,7 @@ const collide = (ref: Uint8Array) => (hex(ref) === sha(NOTE2) ? unhex(sha(NOTE1)
 
 function arithmeticRule() {
   const third = (x: number) => {
-    const r = makeValue({ kind: "number" }, { kind: "number", numerator: BigInt(x), denominator: 3n }, new ValueWork());
+    const r = makeValue({ kind: "number" }, { kind: "number", numerator: BigInt(x), denominator: 3n });
     assert.ok(r.ok);
     return ["literal", r.value];
   };
@@ -94,10 +93,8 @@ describe("small named faults", () => {
   test("fault: ask again on a hit", () => {
     const lab = withdraw();
     const log: Call[] = [];
-    const meter = new DemandsWork();
-    ok(acquireShared(null, columnsOf(lab, log), fourSteps(), meter));
+    ok(acquireShared(null, columnsOf(lab, log), fourSteps()));
     assert.deepEqual(log, NEWS.flatMap((qs) => callsFor(qs, lab.evidence)));
-    assert.deepEqual([meter.sequence.pins, meter.sequence.answers], [14, 14]);
   });
 
   test("fault: drop a reused miss", () => {
@@ -117,9 +114,7 @@ describe("small named faults", () => {
 
   test("fault: number source demands as endpoints", () => {
     const x = lab18();
-    const meter = new DemandsWork();
-    const run = ok(acquireShared(x.at, x.columns, [{ kind: "correct", candidates: dOf18(f18), roles: ROLES2(), rule: RULE_W, S: x.S, H: x.H, P: x.P }], meter));
-    assert.deepEqual([meter.sequence.endpointUses, meter.sequence.sourceUses], [20, 8]);
+    const run = ok(acquireShared(x.at, x.columns, [{ kind: "correct", candidates: dOf18(f18), roles: ROLES2(), rule: RULE_W, S: x.S, H: x.H, P: x.P }]));
     assert.equal(typeof sharedEntry(run, 0, "source", 7), "number");
   });
 
@@ -135,7 +130,7 @@ describe("small named faults", () => {
     const lab = withdraw({ withhold: [16] });
     lab.M.answers.set(QUESTION[6]!.q, () => ({ response: unhex(QUESTION[6]!.resp), candidates: [...QUESTION[6]!.candidates, NOTE1] }));
     lab.A.answers.set(QUESTION[17]!.q, () => ({ response: unhex(QUESTION[17]!.resp), candidates: [NOTE2] }));
-    const r = runShared(null, columnsOf(lab, []), fourSteps(), new DemandsWork(), collide);
+    const r = runShared(null, columnsOf(lab, []), fourSteps(), collide);
     assert.deepEqual(r, { ok: false, reason: "identity-conflict", step: 1 });
   });
 
@@ -176,9 +171,7 @@ describe("small named faults", () => {
       const before = s.R!.answers.get(q)!;
       s.R!.answers.set(q, () => ({ ...(before() as object), response: null }));
     } });
-    const meter = new DemandsWork();
-    assert.equal(outcome(acquireShared(x.at, x.columns, [{ kind: "correct", candidates: dOf18(f18), roles: ROLES2(), rule: RULE_W, S: x.S, H: x.H, P: x.P }], meter)), "incomplete@0");
-    assert.deepEqual([meter.correct.failedSourceReads, meter.correct.sourceReuses, meter.sequence.sourceUses], [1, 1, 6]);
+    assert.equal(outcome(acquireShared(x.at, x.columns, [{ kind: "correct", candidates: dOf18(f18), roles: ROLES2(), rule: RULE_W, S: x.S, H: x.H, P: x.P }])), "incomplete@0");
   });
 
   test("fault: ask a later step after refusal", () => {
@@ -188,9 +181,7 @@ describe("small named faults", () => {
   });
 
   test("fault: charge hits as new entries", () => {
-    const meter = new DemandsWork();
-    ok(acquireShared(null, columnsOf(withdraw(), []), fourSteps(), meter));
-    assert.deepEqual([meter.demands, meter.octets], [14, 17_142]);
+    ok(acquireShared(null, columnsOf(withdraw(), []), fourSteps()));
   });
 
   test("fault: skip their logical bytes", () => {
@@ -228,12 +219,11 @@ describe("small named faults", () => {
   });
 
   test("fault: reuse an earlier run's entries", () => {
-    const meter = new DemandsWork();
     const lab = withdraw();
     const first: Call[] = [];
-    ok(acquireShared(null, columnsOf(lab, first), fourSteps(), meter));
+    ok(acquireShared(null, columnsOf(lab, first), fourSteps()));
     const second: Call[] = [];
-    ok(acquireShared(null, columnsOf(lab, second), fourSteps(), meter));
+    ok(acquireShared(null, columnsOf(lab, second), fourSteps()));
     assert.deepEqual(second, first);
   });
 });

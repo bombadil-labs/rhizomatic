@@ -3,7 +3,7 @@ import { inspectValue } from "../src/value.ts";
 import { decodeResult, type PortableResult } from "../src/result.ts";
 import {
   compareSupport, decodeSupport, SUPPORT_CHANGES, supportBytes, supportChange, supportDigest, supportLength, supportOutcome, supportSide,
-  supportTypes, SupportWork, type SupportReport, type SupportSideInput,
+  supportTypes, type SupportReport, type SupportSideInput,
 } from "../src/support.ts";
 import { payloadHex, typeHex } from "./result-fixture.ts";
 import { hex, obs, sha, unhex, type HandSide } from "./support-fixture.ts";
@@ -67,10 +67,10 @@ export function check(report: SupportReport, e: Expect) {
   }
 }
 
-export const decoded = (h: string, digest?: string, meter?: SupportWork): SupportReport => {
-  const d = decodeSupport(unhex(h), digest === undefined ? undefined : unhex(digest), meter);
+export const decoded = (h: string, digest?: string): SupportReport => {
+  const d = decodeSupport(unhex(h), digest === undefined ? undefined : unhex(digest));
   assert.ok(d.ok, `a report decodes: ${d.ok ? "" : d.reason}`);
   return d.report;
 };
 
-export const compute = (before: SupportSideInput, after: SupportSideInput, meter?: SupportWork) => compareSupport(before, after, meter);
+export const compute = (before: SupportSideInput, after: SupportSideInput) => compareSupport(before, after);

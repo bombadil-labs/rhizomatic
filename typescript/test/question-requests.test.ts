@@ -18,7 +18,7 @@ import { bindOf, entriesOf, labOf, tableOf as labTableOf, type Lab } from "./han
 import { BUDGET, G, REPORT } from "./threshold-fixture.ts";
 import { value } from "./restrictions-helpers.ts";
 import type { Call } from "./policy-fixture.ts";
-import { ask, checkMatch, claimOf, itemsOf, QuestionWork, questionsOf, relayBasis, relayRecipient, relayRoot, type Claim, type Recipient } from "./question-fixture.ts";
+import { ask, checkMatch, claimOf, itemsOf, questionsOf, relayBasis, relayRecipient, relayRoot, type Claim, type Recipient } from "./question-fixture.ts";
 import { utf8Order } from "./helpers/cbor.ts";
 import { ONE, TWO } from "./helpers/snapshots.ts";
 import { PUBLICATION_PROOF, TWO_CONTEXT } from "./helpers/relay.ts";
@@ -82,19 +82,16 @@ describe("§13: which questions do the recorded entries describe?", () => {
     const items = itemsOf(c);
     const a = ask(items, recipient13());
     checkMatch(a, items, c, { columns: [0, 1, 2], requests: FIRST_Q.map((q, i) => ({ revision: i, q })) });
-    assert.deepEqual([a.meter.questions, a.meter.built, a.meter.questionOctets, a.meter.request.emitted], [3, 3, 271, 271]);
   });
 
   test("the allowance: 271 fits, 270 stops at the third; 178 builds two and 177 one before the stop", () => {
     const items = itemsOf(firstClaim());
     for (const [room, built, ok] of [[271, 3, true], [270, 2, false], [178, 2, false], [177, 1, false]] as const) {
-      const meter = new QuestionWork();
       if (ok) {
-        assert.ok(ask(items, recipient13(), { limits: { questions: room }, meter }).r.ok);
+        assert.ok(ask(items, recipient13(), { limits: { questions: room } }).r.ok);
       } else {
-        assert.throws(() => ask(items, recipient13(), { limits: { questions: room }, meter }), ExecutionLimit);
+        assert.throws(() => ask(items, recipient13(), { limits: { questions: room } }), ExecutionLimit);
       }
-      assert.deepEqual([meter.built, meter.questions, meter.questionOctets, meter.matches], [built, ok ? 3 : built + 1, [0, 89, 178, 271][built], ok ? 1 : 0], `room ${room}`);
     }
   });
 
@@ -105,7 +102,7 @@ describe("§13: which questions do the recorded entries describe?", () => {
     checkMatch(a, items, d, { columns: [0, 1, 2], requests: SECOND_Q.map((q, i) => ({ revision: i, q })) });
     // The recipient without B's cutoff binds a different root.
     const b = ask(items, recipient13());
-    assert.deepEqual([b.r.ok, b.meter.root.roots, b.meter.root.matches], [false, 1, 0]);
+    assert.deepEqual(b.r.ok, false);
   });
 });
 
@@ -132,7 +129,7 @@ describe("§9: the same 89 octets under two names", () => {
       assert.deepEqual(questionsOf(d), [RECEIPTS_Q, RECEIPTS_Q]);
       // The other slot order is another invocation.
       const other = ask(items, nineInputs(order === "z,aa" ? "aa,z" : "z,aa", true, [X], [X2]));
-      assert.deepEqual([other.r.ok, other.meter.root.roots, other.meter.root.matches], [false, 1, 0]);
+      assert.deepEqual(other.r.ok, false);
     }
   });
 
@@ -140,9 +137,7 @@ describe("§9: the same 89 octets under two names", () => {
     const c = claimOf(evaluationHex(nineSpec("z,aa", true, [X], [X2])), nineBasis("z,aa"), nineRoot("z,aa"));
     const items = itemsOf(c);
     assert.ok(ask(items, nineInputs("z,aa", true, [X], [X2]), { limits: { questions: 178 } }).r.ok);
-    const meter = new QuestionWork();
-    assert.throws(() => ask(items, nineInputs("z,aa", true, [X], [X2]), { limits: { questions: 177 }, meter }), ExecutionLimit);
-    assert.deepEqual([meter.built, meter.questions, meter.questionOctets], [1, 2, 89]);
+    assert.throws(() => ask(items, nineInputs("z,aa", true, [X], [X2]), { limits: { questions: 177 } }), ExecutionLimit);
   });
 });
 
@@ -195,7 +190,6 @@ describe("One at Withdraw: the file's four items under the stipulated choices", 
     const a = ask(items, labRecipient("One", "One"));
     checkMatch(a, items, c, { columns: WITHDRAW_COLUMNS, requests: WITHDRAW_Q.map((x) => ({ revision: revisionOf(x.name), q: x.q })) });
     // Four names though M sits in two slots: five appearances.
-    assert.deepEqual([a.meter.appearances, a.meter.names, a.meter.built, a.meter.questionOctets], [5, 4, 21, 2103]);
   });
 
   test("every §5 evaluation edit: the original digest refuses each; under its own digest only the changed context loses the match", () => {
@@ -218,12 +212,12 @@ describe("One at Withdraw: the file's four items under the stipulated choices", 
       assert.equal(sha(c.replay), want.replay, k);
       // The original expected digest: no edit verifies against it.
       const old = ask(itemsOf({ ...c, expected: WITHDRAW.replay.digest }), labRecipient("One", "One"));
-      assert.deepEqual([old.r.ok, old.meter.digestComparisons, old.meter.bindings], [false, 1, 0], k);
+      assert.deepEqual(old.r.ok, false, k);
       // Its own digest, independently identified.
       const items = itemsOf(c);
       const a = ask(items, labRecipient("One", "One"));
       if (k === "ff") {
-        assert.deepEqual([a.r.ok, a.meter.contexts, a.meter.bindings], [false, 1, 0], k);
+        assert.deepEqual(a.r.ok, false, k);
         continue;
       }
       // The bound question, revisions, premises and all 21 q survive; request 4 keeps A's source and revision.
@@ -252,7 +246,6 @@ describe("One at Withdraw: the file's four items under the stipulated choices", 
     ] as const) {
       const a = ask(items, recipient);
       assert.deepEqual(a.r, { ok: false });
-      assert.deepEqual([a.meter.digestComparisons, a.meter.contexts, a.meter.bindings], [comparisons, 0, 0]);
     }
     checkMatch(ask(fresh, recipient), fresh, changed, {
       columns: WITHDRAW_COLUMNS, requests: WITHDRAW_Q.map((x) => ({ revision: revisionOf(x.name), q: x.q })),
@@ -282,7 +275,6 @@ describe("One at Withdraw: the file's four items under the stipulated choices", 
     ] as const) {
       const a = ask(items, labRecipient(sel, ctx));
       assert.equal(a.r.ok, false);
-      assert.deepEqual([a.meter.bindings, a.meter.root.roots, a.meter.root.matches], stop === "context" ? [0, 0, 0] : [1, 1, 0], `${sel} ${ctx}`);
     }
   });
 });

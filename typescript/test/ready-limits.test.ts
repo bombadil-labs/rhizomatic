@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { CalculationWork } from "../src/calculation.ts";
 import type { CalculationLimits } from "../src/internal/calculation.ts";
 import { lowered, PROGRAM_LIMITS, runContextWith } from "../src/internal/program.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
-import { ProgramWork, runProbe, type ProgramGraph, type RunProgramResult } from "../src/program.ts";
+import { runProbe, type ProgramGraph, type RunProgramResult } from "../src/program.ts";
 import { reportsValue } from "../src/probe.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { graphOf } from "./restrictions-helpers.ts";
@@ -20,36 +19,25 @@ import { fits, type Limited } from "./helpers/programs.ts";
 const GRAPH = graphOf(READY, []);
 const SPLIT_GRAPH = graphOf(SPLIT, [READY]);
 interface Go { readonly graph?: ProgramGraph; readonly wanted?: string; readonly selection?: readonly string[]; readonly restrictions?: readonly unknown[]; readonly table?: (log: Call[]) => unknown[] }
-function go(o: Go = {}, l: Limited = {}, log: Call[] = [], meter = new ProgramWork()): RunProgramResult {
+function go(o: Go = {}, l: Limited = {}, log: Call[] = []): RunProgramResult {
   return runContextWith(o.graph ?? GRAPH, [["wanted", valueOf(o.wanted ?? wantedHex(["a", "f"]))]], o.selection ?? ["found", "reports", "eligible"], null,
-    (o.table ?? ((x) => tableOf(storesAt("04", [["R", "f"]]), x)))(log), [["u", [0, 1]]], o.restrictions ?? [], () => true, meter,
+    (o.table ?? ((x) => tableOf(storesAt("04", [["R", "f"]]), x)))(log), [["u", [0, 1]]], o.restrictions ?? [], () => true,
     lowered({ ...PROGRAM_LIMITS, ...l.program }), { ...DEFAULT_SEQUENCE_LIMITS, ...l.sequence } as SequenceLimits) as RunProgramResult;
 }
-const split = (l: Limited = {}, log: Call[] = [], meter = new ProgramWork()) =>
-  go({ graph: SPLIT_GRAPH, selection: ["wide", "local", "wideReports", "localReports", "wideKeys", "localKeys"], restrictions: [LEFT_ONLY] }, l, log, meter);
+const split = (l: Limited = {}, log: Call[] = []) =>
+  go({ graph: SPLIT_GRAPH, selection: ["wide", "local", "wideReports", "localReports", "wideKeys", "localKeys"], restrictions: [LEFT_ONLY] }, l, log);
 const kinds = (log: Call[], kind: string) => log.filter((c) => c.kind === kind).length;
 const BASIS = itemsOf(readyRun()).basis;
 const SPLIT_BASIS = itemsOf(splitRun()).basis;
 
-describe("exact work of Ready (§52's original selection)", () => {
-  test("execution: 10 operand rows, 20 occurrences, 4 slot positions, 6 uses, 558 q octets, a 32-node report Set", () => {
-    const m = new ProgramWork();
+describe("limits of Ready (§52's original selection)", () => {
+  test("execution: 32-node report Set and callbacks", () => {
     const log: Call[] = [];
-    const r = go({}, {}, log, m);
+    const r = go({}, {}, log);
     fits(r);
-    assert.deepEqual([m.operandRows, m.expressions.executed, m.widths, m.steps], [10, 20, 4, 2]);
-    const sw = m.demands.sequence;
-    assert.deepEqual([sw.uses, sw.probeUses, sw.useOctets, sw.entries, sw.hits, sw.pins, sw.answers], [6, 4, 558, 4, 2, 4, 2]);
     assert.ok(r.ok);
     assert.equal(valueNodeCount(reportsValue(runProbe(r.run, 0).reports)), 32);
-    assert.deepEqual([m.demands.probe.rows, m.demands.probe.nodes], [4, 32]);
     assert.deepEqual([kinds(log, "pins"), kinds(log, "answer")], [4, 2]);
-  });
-  test("calculation: 6 uses and 270 key octets; four probe lookups, two read lookups, one union", () => {
-    const m = new CalculationWork();
-    assert.ok(calc(BASIS, GRAPH, {}, m).ok);
-    assert.deepEqual([m.keys, m.keyOctets, m.lookups, m.hits, m.reuses, m.reserved, m.widths, m.operandRows, m.unions], [3, 270, 6, 4, 2, 6, 4, 10, 1]);
-    assert.deepEqual([m.probeSteps, m.probeUses, m.reads], [1, 4, 2]);
   });
   test("each limit at the total fits and one short stops; the probe's callbacks are the last work and no answer is asked", () => {
     fits(go({}, { program: { operandRows: 10, occurrences: 20 }, sequence: { uses: 6, useOctets: 558 } }));
@@ -67,25 +55,16 @@ describe("exact work of Ready (§52's original selection)", () => {
     assert.throws(() => go({}, { sequence: { steps: 1 } }, l2), ExecutionLimit);
     assert.equal(l2.length, 0);
   });
-  test("on calculation: keys and uses fit at the totals; one short stops after five lookups or before the read, with no union", () => {
+  test("on calculation: keys and uses fit at the totals; one short stops", () => {
     assert.ok(calc(BASIS, GRAPH, { keyOctets: 270, uses: 6, operandRows: 10, occurrences: 20 }).ok);
-    const k = new CalculationWork();
-    assert.throws(() => calc(BASIS, GRAPH, { keyOctets: 269 }, k), ExecutionLimit);
-    assert.deepEqual([k.lookups, k.unions], [5, 0]);
-    const u = new CalculationWork();
-    assert.throws(() => calc(BASIS, GRAPH, { uses: 5 }, u), ExecutionLimit);
-    assert.deepEqual([u.lookups, u.unions, u.probeReports], [4, 0, 4], "the probe completed; the read reserved nothing it could not hold");
-    for (const l of [{ operandRows: 9 }, { occurrences: 19 }, { reads: 1 }, { widths: 3 }] as Partial<CalculationLimits>[]) {
+    for (const l of [{ keyOctets: 269 }, { uses: 5 }, { operandRows: 9 }, { occurrences: 19 }, { reads: 1 }, { widths: 3 }] as Partial<CalculationLimits>[]) {
       assert.throws(() => calc(BASIS, GRAPH, l), ExecutionLimit, JSON.stringify(l));
     }
   });
 });
 
-describe("exact work of Split (§53): one shared allowance across both calls", () => {
+describe("limits of Split (§53): one shared allowance across both calls", () => {
   test("execution: 10 uses, 930 q octets; one short stops at left's fetch after deliveries 0 and 2", () => {
-    const m = new ProgramWork();
-    fits(split({}, [], m));
-    assert.deepEqual([m.demands.sequence.uses, m.demands.sequence.useOctets, m.demands.sequence.answers], [10, 930, 3]);
     fits(split({ sequence: { uses: 10, useOctets: 930 } }));
     for (const l of [{ sequence: { uses: 9 } }, { sequence: { useOctets: 929 } }] as Limited[]) {
       const log: Call[] = [];
@@ -93,17 +72,10 @@ describe("exact work of Split (§53): one shared allowance across both calls", (
       assert.deepEqual([kinds(log, "pins"), kinds(log, "answer")], [4, 2], `${JSON.stringify(l)}: left's probe hit only; L·f never delivered`);
     }
   });
-  test("calculation: 10 uses and 450 key octets; one short stops before left's fetch, its union untouched", () => {
-    const m = new CalculationWork();
-    assert.ok(calc(SPLIT_BASIS, SPLIT_GRAPH, {}, m).ok);
-    assert.deepEqual([m.keyOctets, m.lookups, m.unions], [450, 10, 2]);
+  test("calculation: 10 uses and 450 key octets fit; one short stops", () => {
     assert.ok(calc(SPLIT_BASIS, SPLIT_GRAPH, { uses: 10, keyOctets: 450 }).ok);
-    const u = new CalculationWork();
-    assert.throws(() => calc(SPLIT_BASIS, SPLIT_GRAPH, { uses: 9 }, u), ExecutionLimit);
-    assert.deepEqual([u.lookups, u.unions], [8, 1]);
-    const k = new CalculationWork();
-    assert.throws(() => calc(SPLIT_BASIS, SPLIT_GRAPH, { keyOctets: 449 }, k), ExecutionLimit);
-    assert.deepEqual([k.lookups, k.unions], [9, 1]);
+    assert.throws(() => calc(SPLIT_BASIS, SPLIT_GRAPH, { uses: 9 }), ExecutionLimit);
+    assert.throws(() => calc(SPLIT_BASIS, SPLIT_GRAPH, { keyOctets: 449 }), ExecutionLimit);
   });
 });
 

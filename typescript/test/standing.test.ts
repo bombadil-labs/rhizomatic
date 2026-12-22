@@ -4,14 +4,13 @@ import { evaluateCorrections, indexIncoming } from "../src/corrections.ts";
 import { LIMITS, runStanding, type StandingLimits } from "../src/internal/standing.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import {
-  inspectStanding, isStanding, standing, standingDecision, standingTarget, StandingWork, type DecidedPair, type GroupLookup,
-  type Standing, type StandingResult,
+  inspectStanding, isStanding, standing, standingDecision, standingTarget, type DecidedPair, type GroupLookup, type Standing, type StandingResult,
 } from "../src/standing.ts";
-import { checkOperation, inspectValue, makeValue, runOperation, setSize, type Value, ValueWork } from "../src/value.ts";
+import { checkOperation, inspectValue, makeValue, runOperation, setSize, type Value } from "../src/value.ts";
 import { CORRECTIONS_SUITE, encode, loadSuite, run as provisional, type ExampleInput } from "./fixture.ts";
 import { ar, bs, clean, hex, sha, tx, unhex } from "./hand.ts";
 import { causesHex, DECISIONS_T, HEAD, survivorsHex } from "./helpers/standing.ts";
-import { bytesOf, wrapped } from "./helpers/values.ts";
+import { bytesOf } from "./helpers/values.ts";
 
 type Disp = "ignore" | "dispute" | "suppress";
 /** [source, target, disposition, effective] in row order. */
@@ -429,10 +428,7 @@ describe("§7 cycles after conflict checking and reuse of the outputs", () => {
       const again = makeValue(inspectValue(v).type, inspectValue(v).value);
       assert.ok(again.ok);
       assert.equal(bytesOf(again.value), bytesOf(v));
-      assert.equal(wrapped(v), wrapped(again.value));
     }
-    // 4 + 2S, 8 + 4V + E and 7 + 5P with S = 2, V = 4, E = 1, P = 2, plus the wrapping record's two nodes.
-    assert.deepEqual([wrapped(f.survivors), wrapped(f.causes), wrapped(f.decisions)], [2 + 8, 2 + 25, 2 + 17]);
   });
 
   test("the three schemas hold even on empty outputs", () => {
@@ -580,7 +576,7 @@ describe("reads and ownership", () => {
   });
 
   test("the internal runner cannot expose writable storage of a checked relation", () => {
-    const result = runStanding(dOf(L("d")), keyed(letters({ d: [["n", "suppress"]], n: [] })).lookup, new StandingWork(), LIMITS);
+    const result = runStanding(dOf(L("d")), keyed(letters({ d: [["n", "suppress"]], n: [] })).lookup, LIMITS);
     assert.ok(result.ok);
     const j = result.judged;
     const relations = [j.survivors, j.causes, j.decisions];
@@ -594,16 +590,11 @@ describe("reads and ownership", () => {
     const never = () => assert.fail("invalid limits must stop before lookup");
     for (const field of ["pairs", "nodes"] as const) {
       for (const n of [LIMITS[field] + 1, NaN, -1, 0.5]) {
-        assert.throws(() => runStanding(d, never, new StandingWork(), { ...LIMITS, [field]: n }), TypeError);
+        assert.throws(() => runStanding(d, never, { ...LIMITS, [field]: n }), TypeError);
       }
     }
     const limits = { ...LIMITS, nodes: 11 };
-    assert.throws(() => runStanding(d, () => { limits.nodes = 12; return []; }, new StandingWork(), limits), ExecutionLimit);
-  });
-
-  test("the value meter must have its private state", () => {
-    assert.throws(() => new StandingWork(Object.create(ValueWork.prototype)), TypeError);
-    assert.throws(() => new StandingWork(new Proxy(new ValueWork(), {})), TypeError);
+    assert.throws(() => runStanding(d, () => { limits.nodes = 12; return []; }, limits), ExecutionLimit);
   });
 
   test("inspection returns fresh copies", () => {
@@ -683,9 +674,6 @@ describe("reads and ownership", () => {
     const fake = Object.create(Object.getPrototypeOf(dOf()));
     assert.throws(() => standing(fake, never), TypeError);
     assert.throws(() => standing({} as never, never), TypeError);
-    assert.throws(() => standing(dOf(L("d")), never, {} as never), TypeError);
-    assert.throws(() => standing(dOf(), never, Object.create(StandingWork.prototype)), TypeError);
-    assert.throws(() => new StandingWork({} as never), TypeError);
     const wrong = [
       makeValue({ kind: "set", of: { kind: "ref" } }, []),
       makeValue({ kind: "set", of: { kind: "record", fields: [["ref", { kind: "key" }]] } }, []),
@@ -716,28 +704,24 @@ describe("reads and ownership", () => {
   });
 
   test("nested calls on one meter stay independent", () => {
-    const meter = new StandingWork();
     let inner: StandingResult | undefined;
     const outer = ok(standing(dOf(L("d")), (t) => {
       const k = hex(t);
       if (k === L("d")) {
-        inner = standing(dOf(L("e")), keyed(letters({ e: [["n", "dispute"]], n: [] })).lookup, meter);
+        inner = standing(dOf(L("e")), keyed(letters({ e: [["n", "dispute"]], n: [] })).lookup);
         return [{ source: unhex(L("n")), disposition: "suppress" }];
       }
       if (k === L("n")) return [];
       throw new Error("guard: unrelated lookup");
-    }, meter));
+    }));
     assert.equal(bytesOf(inspectStanding(outer).causes), causesHex([[L("n"), [], []], [L("d"), [L("n")], []]]));
     assert.equal(bytesOf(inspectStanding(ok(inner!)).causes), causesHex([[L("n"), [], []], [L("e"), [], [L("n")]]]));
-    assert.deepEqual([meter.calls, meter.lookups, meter.pairs], [2, 4, 2]);
   });
 
-  test("the pair ceiling is local to one call on a reused meter", () => {
-    const meter = new StandingWork();
+  test("the pair ceiling is local to one call", () => {
     const limits: StandingLimits = { pairs: 2, nodes: LIMITS.nodes };
     const groups = letters({ d: [["n", "dispute"], ["m", "ignore"]], n: [] });
-    for (let i = 0; i < 3; i += 1) assert.ok(runStanding(dOf(L("d")), keyed(groups).lookup, meter, limits).ok);
-    assert.equal(meter.pairs, 6);
+    for (let i = 0; i < 3; i += 1) assert.ok(runStanding(dOf(L("d")), keyed(groups).lookup, limits).ok);
   });
 });
 
@@ -757,18 +741,12 @@ describe("work and bounds", () => {
     for (let k = 0; k <= layers; k += 1) {
       for (const id of layer(k)) groups[id] = k === layers ? [] : layer(k + 1).map((s) => [s, "suppress"] as const);
     }
-    const meter = new StandingWork();
     const k = keyed(groups, 81);
-    const run = ok(standing(dOf(L("d")), k.lookup, meter));
+    const run = ok(standing(dOf(L("d")), k.lookup));
     assert.equal(new Set(k.calls).size, 81);
     // 81 reached Refs, 2 + 39 × 4 = 158 pairs; layers 2, 4, …, 40 stand and act on 4 edges each: 80 effective.
-    assert.deepEqual([meter.lookups, meter.judged, meter.pairs, meter.admitted, meter.effective, meter.edgeVisits], [81, 81, 158, 158, 80, 316]);
     assert.equal(bytesOf(inspectStanding(run).survivors), survivorsHex([L("d")]));
-    assert.deepEqual([meter.causeLinks, meter.decisionLinks, meter.sourceLinks], [80, 158, 158]);
-    assert.deepEqual([meter.survivorNodes, meter.causeNodes, meter.decisionNodes], [6, 8 + 4 * 81 + 80, 7 + 5 * 158]);
-    assert.equal(meter.retained, 4 * 81 + 2 * 82 + 80 + 6 * 158);
     // Sorting stays within N log2(N + 1) for N = 81 + 158 vertices plus pairs.
-    assert.ok(meter.sortComparisons <= 239 * Math.log2(240));
   });
 
   test("a chain of 13,105 suppressions: the leaf stands, the candidate falls, decisions use 65,532 nodes; one more edge stops", () => {
@@ -776,9 +754,7 @@ describe("work and bounds", () => {
     const groups: Groups = {};
     for (let i = 0; i < n; i += 1) groups[num(3, i)] = [[num(3, i + 1), "suppress"]];
     groups[num(3, n)] = [];
-    const meter = new StandingWork();
-    const run = ok(standing(dOf(num(3, 0)), keyed(groups, n + 1).lookup, meter));
-    assert.equal(meter.decisionNodes, 65_532);
+    const run = ok(standing(dOf(num(3, 0)), keyed(groups, n + 1).lookup));
     const f = inspectStanding(run);
     assert.equal(setSize(f.survivors), 0);
     assert.equal(f.targets, n + 1);
@@ -800,9 +776,7 @@ describe("work and bounds", () => {
     const ids = Array.from({ length: count }, (_, i) => num(5, i));
     const groups: Groups = Object.fromEntries(ids.map((id) => [id, []]));
     const D = dOf(...ids);
-    const meter = new StandingWork();
-    ok(standing(D, keyed(groups, count).lookup, meter));
-    assert.equal(meter.causeNodes, 65_536);
+    ok(standing(D, keyed(groups, count).lookup));
     assert.throws(() => standing(D, keyed({ ...groups, [ids[0]!]: [[ids[1]!, "dispute"]] }, count).lookup), ExecutionLimit);
     assert.deepEqual(standing(D, keyed({ ...groups, [ids[0]!]: [[ids[0]!, "dispute"]] }, count).lookup), { ok: false, reason: "cycle" });
   });
@@ -811,18 +785,16 @@ describe("work and bounds", () => {
     const limits: StandingLimits = { pairs: LIMITS.pairs, nodes: 20 };
     // Reached d and a, one effective pair, three pairs: survivors 4 + 2 = 6, causes 8 + 8 + 1 = 17, decisions 7 + 15 = 22.
     const acyclic = letters({ d: [["a", "dispute"], ["b", "ignore"], ["c", "ignore"]], a: [] });
-    const meter = new StandingWork();
-    assert.throws(() => runStanding(dOf(L("d")), keyed(acyclic).lookup, meter, limits), ExecutionLimit);
-    assert.deepEqual([meter.judged, meter.decisionNodes], [2, 0]);
+    assert.throws(() => runStanding(dOf(L("d")), keyed(acyclic).lookup, limits), ExecutionLimit);
     // A self-dispute at a: four pairs, decisions alone 27 nodes, yet cycle.
     const cyclic = letters({ d: [["a", "dispute"], ["b", "ignore"], ["c", "ignore"]], a: [["a", "dispute"]] });
-    assert.deepEqual(runStanding(dOf(L("d")), keyed(cyclic).lookup, new StandingWork(), limits), { ok: false, reason: "cycle" });
+    assert.deepEqual(runStanding(dOf(L("d")), keyed(cyclic).lookup, limits), { ok: false, reason: "cycle" });
   });
 
   test("a small pair ceiling split across two groups fits, then an extra ignore stops before the second group's first entry", () => {
     const limits: StandingLimits = { pairs: 3, nodes: LIMITS.nodes };
     const fits = letters({ d: [["n", "suppress"], ["k", "ignore"]], n: [["m", "ignore"]] });
-    assert.ok(runStanding(dOf(L("d")), keyed(fits).lookup, new StandingWork(), limits).ok);
+    assert.ok(runStanding(dOf(L("d")), keyed(fits).lookup, limits).ok);
     const second = new Proxy([{ source: unhex(L("m")), disposition: "ignore" }, { source: unhex(L("j")), disposition: "ignore" }], {
       get(t, p, r) {
         if (p !== "length") throw new Error("guard: an entry was read");
@@ -830,7 +802,7 @@ describe("work and bounds", () => {
       },
     });
     const groups: Record<string, unknown> = { [L("d")]: [{ source: unhex(L("n")), disposition: "suppress" }, { source: unhex(L("k")), disposition: "ignore" }], [L("n")]: second };
-    assert.throws(() => runStanding(dOf(L("d")), (t) => groups[hex(t)] as never, new StandingWork(), limits), ExecutionLimit);
+    assert.throws(() => runStanding(dOf(L("d")), (t) => groups[hex(t)] as never, limits), ExecutionLimit);
   });
 
   test("a 65,537-entry first group stops before any entry", () => {
@@ -847,15 +819,6 @@ describe("work and bounds", () => {
     });
     assert.throws(() => standing(dOf(L("d")), () => guarded as never), ExecutionLimit);
     assert.equal(LIMITS.pairs, 65_536);
-  });
-
-  test("the ValueWork receives the output construction", () => {
-    const values = new ValueWork();
-    const meter = new StandingWork(values);
-    ok(standing(dOf(L("d"), L("e"), L("f")), keyed(letters(FORK)).lookup, meter));
-    assert.equal(meter.values, values);
-    assert.ok(values.comparisons === meter.sortComparisons && meter.sortComparisons > 0);
-    assert.equal(values.typeNodes + values.valueNodes, 6 + 47 + 62);
   });
 });
 
@@ -986,6 +949,6 @@ describe("named faults", () => {
   test("fault: reset the pair ceiling between groups", () => {
     const limits: StandingLimits = { pairs: 3, nodes: LIMITS.nodes };
     const groups = letters({ d: [["n", "suppress"], ["k", "ignore"]], n: [["m", "ignore"], ["j", "ignore"]] });
-    assert.throws(() => runStanding(dOf(L("d")), keyed(groups, 4).lookup, new StandingWork(), limits), ExecutionLimit);
+    assert.throws(() => runStanding(dOf(L("d")), keyed(groups, 4).lookup, limits), ExecutionLimit);
   });
 });

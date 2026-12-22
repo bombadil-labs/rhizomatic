@@ -1,10 +1,12 @@
 // Individual response check: spec/alg2/04-coverage.md §4.
-import { decodeAssertion, GENERATION, PROFILE, type AssertionBody, type Target } from "../assertion.ts";
+import { decodeAssertionIn, GENERATION, PROFILE, type AssertionBody, type Target } from "../assertion.ts";
 import type { Coverage, CoverageFields } from "./decisions.ts";
 import { checkProof } from "../proof.ts";
-import { inspectRequest, RequestWork, responseType, sameRequest, type Request } from "../request.ts";
-import { equal, ExecutionLimit, Work } from "../restricted.ts";
-import { decodeValue, inspectValue, MAX_ITEM_OCTETS, ValueWork, type Value, type ValueInput } from "../value.ts";
+import { inspectRequest, responseType, sameRequest, type Request } from "../request.ts";
+import { equal, ExecutionLimit } from "../restricted.ts";
+import { inspectValue, MAX_ITEM_OCTETS, type Value, type ValueInput } from "../value.ts";
+import { decodeValueIn } from "./value/bytes.ts";
+import { freshFractionBudget, type FractionBudget } from "./fractions.ts";
 import { Encounters } from "./identity.ts";
 import type { Totals } from "./totals.ts";
 import { extent, latin1, owned } from "./octets.ts";
@@ -15,100 +17,6 @@ export const MAX_RESPONSE_CANDIDATE_OCTETS = 16_777_216;
 export const MAX_RESPONSE_OCTETS = MAX_ITEM_OCTETS;
 
 const PROOF_MEDIA = "application/cbor";
-
-export class ResponseWork {
-  readonly #value: ValueWork;
-  #candidates = 0;
-  #octets = 0;
-  #decodes = 0;
-  #responseDecodes = 0;
-  #refused = 0;
-  #repeats = 0;
-  #addresses = 0;
-  #encountered = 0;
-  #inspected = 0;
-  #cutoffs = 0;
-  #times = 0;
-  #rows = 0;
-  #positions = 0;
-  #proofs = 0;
-  #retained = 0;
-  #octetsRetained = 0;
-  #pointersRetained = 0;
-
-  constructor(value: ValueWork = new ValueWork()) {
-    ValueWork.budget(value);
-    this.#value = value;
-  }
-
-  get value() { return this.#value; }
-  get work() { return ValueWork.budget(this.#value); }
-  get candidates() { return this.#candidates; }
-  get octets() { return this.#octets; }
-  get decodes() { return this.#decodes; }
-  get responseDecodes() { return this.#responseDecodes; }
-  get refused() { return this.#refused; }
-  get repeats() { return this.#repeats; }
-  get addresses() { return this.#addresses; }
-  get encountered() { return this.#encountered; }
-  get inspected() { return this.#inspected; }
-  get cutoffs() { return this.#cutoffs; }
-  get times() { return this.#times; }
-  get rows() { return this.#rows; }
-  get positions() { return this.#positions; }
-  get proofs() { return this.#proofs; }
-  get retained() { return this.#retained; }
-  get octetsRetained() { return this.#octetsRetained; }
-  get pointersRetained() { return this.#pointersRetained; }
-  get accepted() { return ValueWork.budget(this.#value).bodies; }
-  get hashes() { return Work.hashCount(ValueWork.budget(this.#value)); }
-
-  toJSON() {
-    const work = ValueWork.budget(this.#value);
-    return {
-      candidates: this.#candidates,
-      octets: this.#octets,
-      decodes: this.#decodes,
-      responseDecodes: this.#responseDecodes,
-      refused: this.#refused,
-      repeats: this.#repeats,
-      addresses: this.#addresses,
-      encountered: this.#encountered,
-      inspected: this.#inspected,
-      cutoffs: this.#cutoffs,
-      times: this.#times,
-      rows: this.#rows,
-      positions: this.#positions,
-      proofs: this.#proofs,
-      retained: this.#retained,
-      octetsRetained: this.#octetsRetained,
-      pointersRetained: this.#pointersRetained,
-      hashes: Work.hashCount(work),
-      value: this.#value.toJSON(),
-      work: work.toJSON(),
-    };
-  }
-
-  static valueMeter(m: ResponseWork): ValueWork { return m.#value; }
-  static candidate(m: ResponseWork, octets: number): void { m.#candidates++; m.#octets += octets; }
-  static decode(m: ResponseWork): void { m.#decodes++; }
-  static decodeResponse(m: ResponseWork): void { m.#responseDecodes++; }
-  static refuse(m: ResponseWork): void { m.#refused++; }
-  static repeat(m: ResponseWork): void { m.#repeats++; }
-  static address(m: ResponseWork): void { m.#addresses++; }
-  static encounter(m: ResponseWork): void { m.#encountered++; }
-  static inspect(m: ResponseWork, octets: number): void { m.#inspected += octets; }
-  static cutoff(m: ResponseWork): void { m.#cutoffs++; }
-  static time(m: ResponseWork): void { m.#times++; }
-  static row(m: ResponseWork): void { m.#rows++; }
-  static position(m: ResponseWork): void { m.#positions++; }
-  static proof(m: ResponseWork): void { m.#proofs++; }
-  static retain(m: ResponseWork, bodies: number, octets: number, pointers: number): void {
-    m.#retained += bodies;
-    m.#octetsRetained += octets;
-    m.#pointersRetained += pointers;
-  }
-}
 
 export interface KeptBody {
   readonly ref: Uint8Array;
@@ -157,14 +65,13 @@ interface Window {
 }
 
 /** Reduce the cutoffs of q once. Times are integers, so every op becomes an inclusive bound. */
-function windowOf(m: ResponseWork, cutoffs: readonly (readonly [number, bigint, boolean])[], at: bigint | null): Window {
+function windowOf(cutoffs: readonly (readonly [number, bigint, boolean])[], at: bigint | null): Window {
   let lo: bigint | null = null;
   let hi: bigint | null = null;
   let untimed = true;
   const raise = (t: bigint) => { if (lo === null || t > lo) lo = t; };
   const lower = (t: bigint) => { if (hi === null || t < hi) hi = t; };
   for (const [op, t, include] of cutoffs) {
-    ResponseWork.cutoff(m);
     untimed &&= include;
     switch (op) {
       case 0: lower(t - 1n); break;
@@ -251,7 +158,7 @@ function sameOption(x: ValueInput, body: bigint | string | null): boolean {
 }
 
 export type Outcome =
-  | { readonly kind: "checked"; readonly state: State; readonly retained: number; readonly pointers: number }
+  | { readonly kind: "checked"; readonly state: State }
   | { readonly kind: "identity-conflict" }
   | { readonly kind: "incomplete" };
 
@@ -265,10 +172,8 @@ export interface Supplied {
 }
 
 export function snapshotResponse(
-  work: Work,
   response: unknown,
   readCandidates: () => unknown,
-  meter: ResponseWork,
   totals: Totals | null,
 ): Supplied {
   let input: Uint8Array | null = null;
@@ -277,7 +182,7 @@ export function snapshotResponse(
     if (length === null) throw new TypeError("the response must be a Uint8Array or an explicit null");
     if (length > MAX_RESPONSE_OCTETS) throw new ExecutionLimit(`a response exceeds ${MAX_RESPONSE_OCTETS} octets`);
     totals?.octets(length);
-    input = owned(work, response, length);
+    input = owned(response, length);
   }
   const candidates = readCandidates();
   if (!Array.isArray(candidates)) throw new TypeError("the candidates must be an array");
@@ -297,8 +202,7 @@ export function snapshotResponse(
       throw new ExecutionLimit(`a response check reads more than ${MAX_RESPONSE_CANDIDATE_OCTETS} candidate octets`);
     }
     totals?.octets(length);
-    ResponseWork.candidate(meter, length);
-    copies.push(owned(work, entry, length));
+    copies.push(owned(entry, length));
   }
   return { input, copies };
 }
@@ -311,16 +215,11 @@ export interface Accepted {
 }
 
 /** Each copy decoded once under chapter 02. A refused candidate supplies nothing. */
-export function decodeCandidates(copies: readonly Uint8Array[], meter: ResponseWork): Accepted[] {
-  const work = ValueWork.budget(ResponseWork.valueMeter(meter));
+export function decodeCandidates(copies: readonly Uint8Array[], fractions: FractionBudget = freshFractionBudget()): Accepted[] {
   const accepted: Accepted[] = [];
   for (const copy of copies) {
-    ResponseWork.decode(meter);
-    const decoded = decodeAssertion(copy, undefined, work);
-    if (!decoded.ok) {
-      ResponseWork.refuse(meter);
-      continue;
-    }
+    const decoded = decodeAssertionIn(copy, undefined, fractions);
+    if (!decoded.ok) continue;
     accepted.push({ ref: decoded.ref, bytes: copy, body: decoded.body });
   }
   return accepted;
@@ -332,39 +231,33 @@ export function check(
   fields: CoverageFields,
   input: Uint8Array | null,
   accepted: readonly Accepted[],
-  meter: ResponseWork,
   label: ((ref: Uint8Array) => Uint8Array) | null,
+  fractions: FractionBudget = freshFractionBudget(),
 ): Outcome {
-  const vw = ResponseWork.valueMeter(meter);
-  const work = ValueWork.budget(vw);
-
   // Encountered identity: every accepted candidate and every pinned coverage body, one
   // representative per address. Symbolic labels file bodies for this comparison only.
-  const identity = new Encounters(work, label);
+  const identity = new Encounters(label);
   const held = new Map<string, Held>();
   for (const a of accepted) {
-    if (identity.encounter(a.ref, a.bytes) === "repeat") ResponseWork.repeat(meter);
+    identity.encounter(a.ref, a.bytes);
     // Support is filed only at the real recomputed Ref, never at a label.
     const k = latin1(a.ref);
     if (!held.has(k)) {
-      ResponseWork.address(meter);
       held.set(k, { ref: a.ref, bytes: a.bytes, body: a.body, admitted: undefined, slot: -1 });
     }
   }
   for (const issuer of fields.issuers) {
     for (const kept of issuer.receipt === null ? [issuer.observation] : [issuer.observation, issuer.receipt]) {
-      ResponseWork.encounter(meter);
       identity.encounter(kept.ref, kept.bytes); // compared, never filed as component membership
     }
   }
   if (identity.conflict) return CONFLICT;
 
   // Coverage for the entire expected q, a complete disposition and an explicit response.
-  if (!sameRequest(request, fields.request, new RequestWork(vw))) return INCOMPLETE;
+  if (!sameRequest(request, fields.request)) return INCOMPLETE;
   if (fields.disposition !== "complete" || fields.digest === null) return INCOMPLETE;
   if (input === null) return INCOMPLETE;
-  ResponseWork.decodeResponse(meter);
-  const decoded = decodeValue(input, responseType(request), vw);
+  const decoded = decodeValueIn(input, responseType(request), fractions);
   if (!decoded.ok) return INCOMPLETE;
   if (!equal(decoded.digest, fields.digest)) return INCOMPLETE;
 
@@ -372,8 +265,7 @@ export function check(
   const q = inspectRequest(request);
   const want = inspectValue(q.key).value;
   const keyFields = fieldsOf(want);
-  const window = windowOf(meter, q.cutoffs, q.at);
-  ResponseWork.inspect(meter, input.length);
+  const window = windowOf(q.cutoffs, q.at);
   const rows = inspectValue(decoded.value).value as readonly ValueInput[];
 
   const bodies: KeptBody[] = [];
@@ -381,15 +273,11 @@ export function check(
   const support = (address: Uint8Array): Held | null => {
     const h = held.get(latin1(address));
     if (h === undefined) return null;
-    if (h.admitted === undefined) {
-      ResponseWork.time(meter);
-      h.admitted = admits(window, h.body);
-    }
+    if (h.admitted === undefined) h.admitted = admits(window, h.body);
     return h.admitted ? h : null;
   };
 
   for (const raw of rows) {
-    ResponseWork.row(meter);
     const row = fieldsOf(raw);
     if (!sameInput(at(row, 0), want)) return INCOMPLETE; // the complete attached key on every row
     const v = fieldsOf(at(row, 1));
@@ -430,7 +318,6 @@ export function check(
         h = support(ref);
         if (h === null) return INCOMPLETE;
         const n = at(v, 1) as { readonly numerator: bigint; readonly denominator: bigint };
-        ResponseWork.position(meter);
         if (n.denominator !== 1n || n.numerator < 0n || n.numerator >= BigInt(h.body.pointers.length)) return INCOMPLETE;
         position = Number(n.numerator);
         const p = h.body.pointers[position]!; // direct access, never a scan
@@ -447,8 +334,7 @@ export function check(
         if (bytes.media !== PROOF_MEDIA) return INCOMPLETE;
         h = support(ref);
         if (h === null) return INCOMPLETE;
-        ResponseWork.proof(meter);
-        const check = checkProof(h.ref, h.body.author, bytes.contents, work);
+        const check = checkProof(h.ref, h.body.author, bytes.contents);
         if (!check.ok || !equal(check.signer, keyOf(at(v, 2)))) return INCOMPLETE;
         proof = bytes.contents;
         break;
@@ -461,12 +347,6 @@ export function check(
     kept.push({ body: h.slot, position, proof });
   }
 
-  let retained = input.length + decoded.digest.length;
-  let pointers = 0;
-  for (const b of bodies) {
-    retained += b.ref.length + b.bytes.length;
-    pointers += b.body.pointers.length;
-  }
   const state: State = {
     coverage,
     request,
@@ -476,7 +356,7 @@ export function check(
     bodies,
     rows: kept,
   };
-  return { kind: "checked", retained, pointers, state };
+  return { kind: "checked", state };
 }
 
 /** Every Header field reconstructed from the accepted body. The row's ref was already matched. */

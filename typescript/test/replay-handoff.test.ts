@@ -4,8 +4,7 @@ import { basisRequest, basisRequests, decodeBasis, projectBasis } from "../src/b
 import { decodeInvocation } from "../src/invocation.ts";
 import { resultBytes } from "../src/result.ts";
 import {
-  decodeReplayItem, evaluationAuthentication, evaluationAuthentications, evaluationContext, evaluationRequest, evaluationRequests,
-  evaluationRevision, evaluationRevisions, replayBasis, replayEvaluation, ReplayWork, sameReplayItem,
+  decodeReplayItem, evaluationAuthentication, evaluationAuthentications, evaluationContext, evaluationRequest, evaluationRequests, evaluationRevision, evaluationRevisions, replayBasis, replayEvaluation, sameReplayItem,
 } from "../src/replay.ts";
 import { inspectValue } from "../src/value.ts";
 import { itemLength } from "./basis-fixture.ts";
@@ -178,7 +177,6 @@ describe("§5: which proof names the archive observation?", () => {
     const withPublication = [...proofs.slice(0, at < 0 ? 42 : at), publication, ...proofs.slice(at < 0 ? 42 : at)];
     const inserted = h.slice(0, authStart) + listHead(43) + withPublication.map(bs).join("");
     const edits = { remove14, pin12, ff, publication: inserted };
-    const m = new ReplayWork();
     const originalItem = decoded("evaluation", original);
     const originalReplay = decoded("replay", member("replay"));
     for (const [k, x] of Object.entries(edits) as [keyof typeof FIVE.edits, string][]) {
@@ -192,14 +190,8 @@ describe("§5: which proof names the archive observation?", () => {
       assert.equal(outcome("evaluation", x, WITHDRAW.evaluation.digest), "address-mismatch", k);
       const r = decoded("replay", replay, want.replay);
       assert.equal(outcome("replay", replay, WITHDRAW.replay.digest), "address-mismatch", k);
-      // First differences: the comparison examines octets through the first difference inclusive.
-      const before = m.equalityOctets;
-      assert.equal(sameReplayItem(originalItem, item, m), false);
-      const examined = m.equalityOctets - before;
-      assert.equal(examined, x.length === h.length ? firstDifference(original, unhex(x)) + 1 : 0, k);
-      const rb = m.equalityOctets;
-      assert.equal(sameReplayItem(originalReplay, r, m), false);
-      assert.equal(m.equalityOctets - rb, firstDifference(member("replay"), unhex(replay)) + 1, k);
+      assert.equal(sameReplayItem(originalItem, item), false);
+      assert.equal(sameReplayItem(originalReplay, r), false);
       assert.ok(firstDifference(member("replay"), unhex(replay)) >= 32 && firstDifference(member("replay"), unhex(replay)) < 64, k);
     }
     // The publication proof sorts after every J proof and before every K proof (3d … < its signer < d7 …).
@@ -221,9 +213,7 @@ describe("§5: which proof names the archive observation?", () => {
     // The witness: it decodes; the evaluation field is the same; the two Basis items agree below.
     const r = decoded("replay", replay, FIVE.flip.replay);
     assert.equal(hex(replayEvaluation(r)), WITHDRAW.evaluation.digest);
-    const m = new ReplayWork();
-    assert.equal(sameReplayItem(decoded("replay", member("replay")), r, m), false);
-    assert.equal(m.equalityOctets, FIVE.flip.offset + 1);
+    assert.equal(sameReplayItem(decoded("replay", member("replay")), r), false);
     const [a, b] = [decodeBasis(member("basis")), decodeBasis(unhex(changed), unhex(FIVE.flip.basis))];
     assert.ok(a.ok && b.ok);
     for (const level of ["candidates", "answer"] as const) {

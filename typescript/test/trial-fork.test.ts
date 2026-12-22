@@ -235,8 +235,6 @@ describe("evidence 4: the comparisons of handoff §7", () => {
     const k = compareRules(one(invocationPin(left.one.items.invocation), before), two(unhex(sha(TWO_PROGRAM)), refusal),
       expectedOf(t, t.expect.one), { ...expectedOf(t, t.expect.two), observation: refusal }, new Results().add(before), pinned(FORK.gap), work);
     assert.deepEqual([k.outcome, k.verification, k.checked, k.changes], ["status", "verified", true, []]);
-    // Status inspects no successful row: zero row and pair comparisons in the calculation.
-    assert.deepEqual([work.support.rows, work.support.pairComparisons, work.support.witnessComparisons], [0, 0, 0]);
     // The gap command, by contrast, takes one intake and prints no comparison.
     assert.equal(right.comparison, null);
   });
@@ -379,7 +377,7 @@ describe("evidence 5: independent choices, grants and evidence", () => {
     proof[proof.length - 1]! ^= 1;
     const r = fork([WITHDRAWAL], { context: { ...CONTEXT, rosterProof: proof } });
     failing(r);
-    assert.deepEqual([r.one.ended?.stage, r.one.verifyWork, two(r).kind, (two(r) as { stage?: string }).stage], ["roster", null, "not-started", "roster"]);
+    assert.deepEqual([r.one.ended?.stage, two(r).kind, (two(r) as { stage?: string }).stage], ["roster", "not-started", "roster"]);
     assert.equal("site" in two(r), false);
     assert.equal(r.work.two.route.programs, 0);
   });

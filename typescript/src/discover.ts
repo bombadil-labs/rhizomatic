@@ -1,11 +1,9 @@
 // Authorized whole and whole-and-parts discovery: spec/alg2/08-discovery.md §§1–2, 5 and 7.
 
-import { DemandsWork, type Demands, demandAt, demandCount } from "./demands.ts";
+import { type Demands, demandAt, demandCount } from "./demands.ts";
 import { compareDiscovery, compareDiscoveryParts } from "./internal/comparison.ts";
 import type { Column } from "./internal/acquire.ts";
 import { responseValue } from "./internal/decisions.ts";
-import { DiscoverWork } from "./internal/discover-work.ts";
-import { ResponseWork } from "./internal/response.ts";
 import { makeValue, setSize, type Value } from "./value.ts";
 import { buildPointerUnion, reachedRefs } from "./internal/value/discovery.ts";
 import { namedPosition } from "./internal/host.ts";
@@ -13,7 +11,6 @@ import { type Contribution, contributionsOf } from "./internal/links.ts";
 import { POINTER_SET } from "./internal/discover.ts";
 
 export type { Contribution } from "./internal/links.ts";
-export { DiscoverWork } from "./internal/discover-work.ts";
 export { MAX_DISCOVERY_COLUMNS } from "./internal/discover.ts";
 
 interface State {
@@ -102,16 +99,13 @@ export function discover(
   roles: Value,
   at: bigint | null,
   slot: readonly Column[],
-  meter: DemandsWork = new DemandsWork(),
 ): DiscoveryResult {
-  const compared = compareDiscovery(seeds, roles, at, slot, meter);
+  const compared = compareDiscovery(seeds, roles, at, slot);
   if (!compared.ok) return compared;
   const d = compared.discovery;
-  const dw = DemandsWork.discoverMeter(meter);
-  const vw = ResponseWork.valueMeter(DemandsWork.responseMeter(meter));
 
   // The union of every valid response's value fields, sized before each row is admitted.
-  const empty = makeValue(POINTER_SET, [], vw);
+  const empty = makeValue(POINTER_SET, []);
   if (!empty.ok) throw new Error("Set(Pointer) is a legal type");
   const count = demandCount(d.demands);
   const responses: Value[] = new Array(count);
@@ -120,17 +114,14 @@ export function discover(
     if (entry.mode !== "strict") throw new Error("checked strict demands");
     responses[p] = responseValue(entry.response).value;
   }
-  const built = buildPointerUnion(empty.value, responses, vw, dw);
-  const reached = reachedRefs(d.seeds, d.found, vw, dw);
+  const built = buildPointerUnion(empty.value, responses);
+  const reached = reachedRefs(d.seeds, d.found);
 
   let missCount = 0;
   for (let p = 0; p < count; p += 1) if (built.sizes[p] === 0) missCount += 1;
   const misses = new Uint32Array(missCount);
   for (let p = 0, t = 0; p < count; p += 1) if (built.sizes[p] === 0) misses[t++] = p;
-  const u = built.starts.length - 1;
-  const s = built.demands.length;
   const c = d.names.length;
-  DiscoverWork.retain(dw, missCount, d.visits.length + c + count + missCount + (u + 1) + 2 * s);
   const roleCount = setSize(d.roles);
   return {
     ok: true,
@@ -280,13 +271,10 @@ export function discoverParts(
   roles: Value,
   at: bigint | null,
   slot: readonly Column[],
-  meter: DemandsWork = new DemandsWork(),
 ): PartsDiscoveryResult {
-  const compared = compareDiscoveryParts(seeds, roles, at, slot, meter);
+  const compared = compareDiscoveryParts(seeds, roles, at, slot);
   if (!compared.ok) return compared;
   const d = compared.discovery;
-  const dw = DemandsWork.discoverMeter(meter);
-  const vw = ResponseWork.valueMeter(DemandsWork.responseMeter(meter));
   const r = setSize(d.roles);
   const c = d.names.length;
 
@@ -344,22 +332,17 @@ export function discoverParts(
   }
   targetStarts[x] = w;
 
-  const empty = makeValue(POINTER_SET, [], vw);
+  const empty = makeValue(POINTER_SET, []);
   if (!empty.ok) throw new Error("Set(Pointer) is a legal type");
-  const built = buildPointerUnion(empty.value, incoming, vw, dw);
+  const built = buildPointerUnion(empty.value, incoming);
   const pairDemands = built.demands;
   for (let w = 0; w < pairDemands.length; w += 1) pairDemands[w] = numbers[pairDemands[w]!]!;
-  const reached = reachedRefs(d.seeds, d.found, vw, dw);
+  const reached = reachedRefs(d.seeds, d.found);
 
   let missCount = 0;
   for (let p = 0; p < count; p += 1) if (sizes[p] === 0) missCount += 1;
   const misses = new Uint32Array(missCount);
   for (let p = 0, t = 0; p < count; p += 1) if (sizes[p] === 0) misses[t++] = p;
-  const u = built.starts.length - 1;
-  const s = pairDemands.length;
-  DiscoverWork.positionLinks(dw, links);
-  DiscoverWork.retain(dw, missCount,
-    v + c + count + missCount + (u + 1) + 2 * s + 2 * (v + 1) + targets + (targets + 1) + 2 * links + count);
   return {
     ok: true,
     run: constructParts(Object.freeze({

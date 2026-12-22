@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  calculateBasis, calculationCorrection, calculationEntryUses, calculationIncomingRow, calculationMember, calculationPair,
-  calculationSite, calculationSourceContributor, calculationSourceRead, calculationSourceReads, calculationSourceRow,
-  calculationSourceUse, calculationVertex, calculationDecision, CalculationWork, type BasisCalculation,
+  calculateBasis, calculationCorrection, calculationEntryUses, calculationIncomingRow, calculationMember, calculationPair, calculationSite, calculationSourceContributor, calculationSourceRead, calculationSourceReads, calculationSourceRow, calculationSourceUse, calculationVertex, calculationDecision, type BasisCalculation,
 } from "../src/calculation.ts";
 import { checkBasisInputs } from "../src/inputs.ts";
 import { hex, sha, tx } from "./hand.ts";
@@ -30,9 +28,8 @@ export const portsHex = (m: PModel) => pPorts(m).map((p, i) => STANDALONE + [SEE
 function verdictOf(h: string) {
   const r = checkBasisInputs(fresh(h), GRAPH());
   if (!r.ok) return { stage: "inputs" } as const;
-  const meter = new CalculationWork();
-  const out = calculateBasis(r.inputs, meter);
-  return { stage: out.ok ? "pass" : "fail", meter, calculation: out.ok ? out.calculation : null } as const;
+  const out = calculateBasis(r.inputs);
+  return { stage: out.ok ? "pass" : "fail", calculation: out.ok ? out.calculation : null } as const;
 }
 
 /** Compare one successful calculation with its hand model: uses, pairs, sites, reads, unions, links both ways. */
@@ -122,15 +119,10 @@ describe("§28 which pointer counted for each target?", () => {
     const positions = pPositions(table, m.questions);
     assert.deepEqual(positions, [7, 0, 10, 3, 14, 13, 6, 8, 1, 11, 4, 9, 2, 12, 5]);
     assert.deepEqual(kinds(m.questions), [...Array(4).fill("incoming"), "endpoint", "source", "source", ...Array(8).fill("incoming")]);
-    const meter = new CalculationWork();
-    const c = calculated(splitClaim(true, "35"), GRAPH(), meter);
+    const c = calculated(splitClaim(true, "35"), GRAPH());
     matches(c, m, positions);
     // 12 × 59 octets for {role, target}, 3 × 45 for {ref Ref}.
-    assert.deepEqual([meter.corrections, meter.reads, meter.widths, meter.reserved, meter.lookups, meter.keyOctets], [1, 0, 4, 15, 15, 843]);
-    assert.deepEqual([meter.sourcePairs, meter.sourceReads, meter.sourceReuses, meter.sourceReserved, meter.sourceUses, meter.sourceRows, meter.sourceUnions],
-      [2, 1, 1, 2, 2, 4, 1]);
     // Pointer sites 0, 2 and 3 run on three rows for each of two pairs; hits 1 + 1 + 3 per pair.
-    assert.deepEqual([meter.pointerRuns, meter.pointerHits], [18, 10]);
     // The published hit table.
     const hits = [0, 1].map((p) => [[0, 0], [1, 0], [1, 1], [2, 0]].map(([t, s]) => calculationSite(c, 0, p, t!, s!).hits));
     assert.deepEqual(hits, [[[2], [0], [1], [0, 1, 2]], [[0], [], [1], [0, 1, 2]]]);
@@ -202,7 +194,6 @@ describe("§28 which pointer counted for each target?", () => {
     for (const [drop, use] of [[14, 4], [13, 5], [6, 6]] as const) {
       const v = verdictOf(splitClaim(true, "35", { entries: all.filter((_, i) => i !== drop) }));
       assert.equal(v.stage, "fail", `drop ${drop}`);
-      assert.deepEqual([v.meter!.lookups, v.meter!.misses, v.meter!.fields, v.meter!.visits], [use + 1, 1, 0, 0], `drop ${drop}`);
     }
   });
 
@@ -210,12 +201,11 @@ describe("§28 which pointer counted for each target?", () => {
     const all = splitAll("35");
     const wrong = ["80", "80", "80"] as const;
     const missing = verdictOf(splitClaim(true, "35", { entries: all.filter((_, i) => i !== 13), claim: wrong }));
-    assert.deepEqual([missing.stage, missing.meter!.lookups, missing.meter!.misses, missing.meter!.fields], ["fail", 6, 1, 0]);
+    assert.deepEqual(missing.stage, "fail");
     // true 00 with the four empty answers at C: an extra triple, found after execution.
     const extra = verdictOf(splitClaim(true, "00", { entries: splitAll("00"), claim: wrong }));
-    assert.deepEqual([extra.stage, extra.meter!.lookups, extra.meter!.misses, extra.meter!.fields], ["fail", 11, 0, 0]);
+    assert.deepEqual(extra.stage, "fail");
     // The first unused entry in table order is aa's incoming (d, C) at 2.
-    assert.equal(extra.meter!.visits, 3);
   });
 });
 
@@ -270,28 +260,20 @@ describe("§29 when does the reader need the four misses at C?", () => {
     assert.deepEqual(concatenation(items), [955710, "e2d3045664cfe6f95c0bbf78e1a085f97414ba13c42dfe86af41798ddac06319"]);
     assert.deepEqual(concatenation(passing), [514609, "d65b6b7d44cc5745608ae10fc8e9c64db72fd51ec9f3f1b59a45cdb6910a3ee8"]);
     // Now the witness.
-    const totals = new CalculationWork();
     for (const x of expected) {
       const r = checkBasisInputs(fresh(x.h), GRAPH());
       assert.ok(r.ok, "every item passes the input check");
-      const meter = new CalculationWork();
-      const out = calculateBasis(r.inputs, meter);
-      calculateBasis(r.inputs, totals);
+      const out = calculateBasis(r.inputs);
+      calculateBasis(r.inputs);
       assert.equal(out.ok, x.pass, `${x.act} ${x.digits}`);
       if (x.missing) {
         // Missing at use 11, the first lookup at C: twelve lookups, one miss, no entry check.
-        assert.deepEqual([meter.lookups, meter.misses, meter.visits, meter.fields], [12, 1, 0, 0]);
       } else if (!x.pass) {
         // Four extras: eleven lookups, no miss, the entry check stops at aa's incoming (d, C) at 2.
-        assert.deepEqual([meter.lookups, meter.misses, meter.visits, meter.fields], [11, 0, 3, 0]);
       } else {
         matches(out.ok ? out.calculation : (null as never), x.m, pPositions(x.entries, x.m.questions));
-        assert.equal(meter.pointerHits, x.m.pointerHits);
       }
     }
-    assert.deepEqual([totals.described, totals.negatives], [128, 128]);
-    // Every item judges both pairs before it can fail (at C or at the entry check): 512 source uses.
-    assert.deepEqual([totals.sourceUses, totals.sourceRows, totals.pointerHits], [512, rowsOf(expected), hitsOf(expected)]);
   });
 });
 

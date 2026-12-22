@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes, basisRequest } from "../src/basis.ts";
 import {
-  calculateBasis, calculationCause, calculationCorrection, calculationDecision, calculationMember, calculationPair, calculationSite,
-  calculationSourceContributor, calculationSourceRead, calculationSourceRow, calculationSourceUse, calculationVertex, CalculationWork,
+  calculateBasis, calculationCause, calculationCorrection, calculationDecision, calculationMember, calculationPair, calculationSite, calculationSourceContributor, calculationSourceRead, calculationSourceRow, calculationSourceUse, calculationVertex,
 } from "../src/calculation.ts";
 import {
   correctionJudgment, correctionOccurrences, correctionSourceContributors, correctionSourceRead, correctionSources,
@@ -243,9 +242,7 @@ describe("§18 one source read behind two judgments, produced by 4.10 and calcul
       const drop = calculationSourceUse(c, use).entry;
       const r = checkBasisInputs(fresh(item({ ...spec, requests: spec.requests.filter((_, e) => e !== drop) })), graph);
       assert.ok(r.ok, "the prerequisites pass");
-      const meter = new CalculationWork();
-      assert.equal(calculateBasis(r.inputs, meter).ok, false);
-      assert.deepEqual([meter.lookups, meter.misses, meter.fields], [use + 1, 1, 0], `drop the entry of use ${use}`);
+      assert.equal(calculateBasis(r.inputs).ok, false);
     }
   });
 });

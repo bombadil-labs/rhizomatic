@@ -1,13 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  calculateBasis, calculationCause, calculationCorrection, calculationCorrections, calculationDecision, calculationEntryUses,
-  calculationHits, calculationInputs, calculationIncomingRow, calculationIncomingUse, calculationInstruction, calculationMember, calculationPair,
-  calculationQuestion, calculationRead, calculationReads, calculationUse, calculationUseKind, calculationUses, calculationVertex, CalculationWork,
-  isBasisCalculation, type BasisCalculation,
+  calculateBasis, calculationCause, calculationCorrection, calculationCorrections, calculationDecision, calculationEntryUses, calculationHits, calculationInputs, calculationIncomingRow, calculationIncomingUse, calculationInstruction, calculationMember, calculationPair, calculationQuestion, calculationRead, calculationReads, calculationUse, calculationUseKind, calculationUses, calculationVertex, isBasisCalculation, type BasisCalculation,
 } from "../src/calculation.ts";
 import { inputsComponent, inputsMember } from "../src/inputs.ts";
-import { bindRule, checkRule, encodeValue, judgeRule, makeValue, RuleWork, setSize, type Value } from "../src/value.ts";
+import { bindRule, checkRule, encodeValue, judgeRule, makeValue, setSize, type Value } from "../src/value.ts";
 import { ar, bs, hex, INCOMING_T, K, sha, tg, tx } from "./hand.ts";
 import { calculated, fresh, inputsOf } from "./calculation-fixture.ts";
 import { graphOf, lazyValue } from "./restrictions-helpers.ts";
@@ -76,9 +73,7 @@ describe("discovery §10 Fork and Changed, through supplied rows", () => {
     // y's s Pointer at d lives in the entry (s, d); remove it.
     const entries = tableOrder(m.visited.flatMap((t) => c.roles.map((r) => incomingEntry("z", r, t, c.components[0]!))));
     const without = entries.filter((x) => x.key !== pair(INCOMING_T.rt, keyHex("s", d)));
-    const meter = new CalculationWork();
-    assert.equal(calculateBasis(inputsOf(reviewClaim({ ...c, entries: without }), GRAPH()), meter).ok, false);
-    assert.deepEqual([meter.misses, meter.cycles], [1, 0]);
+    assert.equal(calculateBasis(inputsOf(reviewClaim({ ...c, entries: without }), GRAPH())).ok, false);
   });
 });
 
@@ -113,10 +108,9 @@ describe("grouping, roles and contexts", () => {
     const c: ReviewCase = { act: true, D: [A, B], roles: ["s"], components: [[p(B, A, "s"), p(C, A, "s")]] };
     const m = reviewModel(c);
     assert.deepEqual(m.reached, [A, B, C]);
-    const meter = new CalculationWork();
-    const calc = calculated(reviewClaim(c), GRAPH(), meter);
+    const calc = calculated(reviewClaim(c), GRAPH());
     const kx = calculationCorrection(calc, 0);
-    assert.deepEqual([kx.reached, kx.seedCount, kx.pairs, meter.reachedRefs, meter.reserved], [3, 2, 2, 1, 3]);
+    assert.deepEqual([kx.reached, kx.seedCount, kx.pairs], [3, 2, 2]);
     assert.deepEqual([calculationPair(calc, 0, 0).reaches, calculationPair(calc, 0, 1).reaches], [false, true]);
     const causeA = calculationCause(calc, 0, calculationVertex(calc, 0, 0).cause);
     assert.equal(causeA.suppressors.length, 2);
@@ -190,7 +184,6 @@ describe("grouping, roles and contexts", () => {
     assert.throws(() => judgeRule(bound.rule, pairV, [ptr("s", -1n, 2n)]), TypeError);
     assert.throws(() => judgeRule(bound.rule, pairV, [ptr("", 0n, 1n)]), TypeError);
     assert.throws(() => judgeRule(bound.rule, pairV, [ptr("d", 0n, 1n), ptr("s", 0n, 1n)]), TypeError);
-    void RuleWork;
   });
 });
 
@@ -198,8 +191,7 @@ describe("two corrections share one answer; ordinary reads of the same key befor
   test("every use of the shared entry in execution order; separate judgments; the idle sibling never runs", () => {
     const graph = graphOf(BOTH, []);
     const claim = bothClaim();
-    const meter = new CalculationWork();
-    const c = calculated(claim, graph, meter);
+    const c = calculated(claim, graph);
     assert.equal(calculationInstruction(c, 0, 4).executed, false, "the idle sibling");
     assert.deepEqual([calculationReads(c), calculationCorrections(c), calculationUses(c)], [2, 2, 10]);
     assert.deepEqual(Array.from({ length: 10 }, (_, u) => calculationUseKind(c, u)),
@@ -230,7 +222,6 @@ describe("two corrections share one answer; ordinary reads of the same key befor
     assert.throws(() => calculationUse(c, 1), TypeError);
     assert.throws(() => calculationIncomingUse(c, 0), TypeError);
     assert.deepEqual([calculationPair(c, 0, 0).disposition, calculationPair(c, 1, 0).disposition], ["dispute", "suppress"]);
-    assert.deepEqual([meter.hits, meter.reuses, meter.corrections, meter.reads], [4, 6, 2, 2]);
   });
 });
 
@@ -306,10 +297,8 @@ describe("a correction in a child", () => {
         outputs: record([["cs", CAUSES_T, "80"], ["dd", DECISIONS_T, "80"], ["down", SEEDS_T, "80"], ["r", RESP_T, "80"]]), candidates: record([]),
       });
       const inputs = inputsOf(claim, graph);
-      const meter = new CalculationWork();
       // The earlier read takes its one use, the child's correction has no seeds: no pair, no field, no source read.
-      assert.ok(calculateBasis(inputs, meter).ok);
-      assert.deepEqual([meter.stops, meter.lookups, meter.corrections, meter.fieldUses, meter.sourcePairs], [0, 1, 1, 0, 0]);
+      assert.ok(calculateBasis(inputs).ok);
     }
   });
 });

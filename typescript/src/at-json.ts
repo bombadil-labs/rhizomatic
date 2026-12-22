@@ -1,11 +1,10 @@
 // AT JSON record carriage for one member: spec/alg2/17-at-records.md §§1–3 and 5.
 
-import { ExecutionLimit, stableBytes, Work } from "./restricted.ts";
+import { ExecutionLimit, stableBytes } from "./restricted.ts";
 import {
   blobRecord,
   boundedView,
   checkRecord,
-  checkWork,
   COLLECTION,
   dataRecord,
   inspectCarried,
@@ -45,8 +44,8 @@ const table = (alphabet: string): Int8Array => {
 const BASE64_VALUES = table(BASE64);
 const BASE32_VALUES = table(BASE32);
 
-export function prepareJsonRecord(member: Uint8Array, work: Work = new Work()): JsonPrepareResult {
-  const { result, bytes } = prepareOwned(member, work);
+export function prepareJsonRecord(member: Uint8Array): JsonPrepareResult {
+  const { result, bytes } = prepareOwned(member);
   if (!result.ok) return result;
   let text: string;
   if (result.blob === null) {
@@ -59,13 +58,10 @@ export function prepareJsonRecord(member: Uint8Array, work: Work = new Work()): 
       `"mimeType":"${MIME}","size":${size}}}`;
   }
   const json = utf8.encode(text);
-  Work.copy(work, json.length);
-  Work.retain(work, json.length);
   return { ...result, json };
 }
 
-export function checkJsonCarrier(delivery: JsonDelivery, work: Work = new Work()): CarrierResult {
-  checkWork(work);
+export function checkJsonCarrier(delivery: JsonDelivery): CarrierResult {
   const input = takeDelivery(delivery);
   if (!validLocation(input)) return { ok: false, reason: "invalid-location" };
   const view = boundedView(input.record, 0, MAX_JSON);
@@ -73,16 +69,14 @@ export function checkJsonCarrier(delivery: JsonDelivery, work: Work = new Work()
     throw new ExecutionLimit(`an AT JSON record above the local ceiling of ${MAX_JSON} octets`);
   }
   const json = stableBytes(view);
-  if (json !== view) Work.copy(work, json.length);
-  const record = recordFromJson(json, work);
+  const record = recordFromJson(json);
   if (record === null) return { ok: false, reason: "invalid-record" };
-  return checkRecord(input, record, work);
+  return checkRecord(input, record);
 }
 
 /** checkJsonCarrier once, then 16 §2 inspection, exactly as inspectDelivery. */
-export function inspectJsonDelivery(delivery: JsonDelivery, work: Work = new Work()): DeliveryResult {
-  checkWork(work);
-  return inspectCarried(checkJsonCarrier(delivery, work), work);
+export function inspectJsonDelivery(delivery: JsonDelivery): DeliveryResult {
+  return inspectCarried(checkJsonCarrier(delivery));
 }
 
 /** Any fault in the JSON value. Caught once, at the top. */
@@ -95,8 +89,7 @@ interface Fields {
   blob: { digest: Uint8Array; size: number } | null;
 }
 
-function recordFromJson(json: Uint8Array, work: Work): Uint8Array | null {
-  Work.frame(work, json.length, 0);
+function recordFromJson(json: Uint8Array): Uint8Array | null {
   let text: string;
   try {
     text = strictUtf8.decode(json);
@@ -106,7 +99,6 @@ function recordFromJson(json: Uint8Array, work: Work): Uint8Array | null {
     }
     throw error;
   }
-  Work.copy(work, json.length);
   const reader = new JsonReader(text);
   let fields: Fields;
   try {
@@ -114,18 +106,13 @@ function recordFromJson(json: Uint8Array, work: Work): Uint8Array | null {
   } catch (error) {
     if (error === INVALID) return null;
     throw error;
-  } finally {
-    Work.frame(work, 0, reader.items);
   }
-  const record = fields.data !== null ? dataRecord(fields.data) : blobRecord(fields.blob!.digest, fields.blob!.size);
-  Work.copy(work, record.length);
-  return record;
+  return fields.data !== null ? dataRecord(fields.data) : blobRecord(fields.blob!.digest, fields.blob!.size);
 }
 
 /** A forward-only reader of the one record shape. Every method consumes or throws INVALID. */
 class JsonReader {
   #at = 0;
-  items = 0;
   readonly #text: string;
 
   constructor(text: string) {
@@ -198,7 +185,6 @@ class JsonReader {
 
   #object(field: (name: string) => void): void {
     this.#expect(0x7b);
-    this.items += 1;
     const seen = new Set<string>();
     this.#space();
     if (this.#peek() === 0x7d) {
@@ -213,7 +199,6 @@ class JsonReader {
       this.#space();
       this.#expect(0x3a);
       this.#space();
-      this.items += 1;
       field(name);
       this.#space();
       const next = this.#peek();

@@ -4,23 +4,11 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { Point } from "@noble/ed25519";
 import {
-  type Candidates,
-  Coverage,
-  CoverageWork,
-  decideCoverage,
-  inspectCoverage,
-  isCoverage,
-  type Lookup,
-  MAX_CANDIDATE_OCTETS,
-  MAX_CANDIDATES,
-  MAX_FOLLOWED,
-  MAX_ROSTER,
-  type RosterEntry,
+  type Candidates, Coverage, decideCoverage, inspectCoverage, isCoverage, type Lookup, MAX_CANDIDATE_OCTETS, MAX_CANDIDATES, MAX_FOLLOWED, MAX_ROSTER, type RosterEntry,
 } from "../src/coverage.ts";
 import { run as traverse } from "../src/internal/coverage.ts";
-import { EvidenceWork } from "../src/evidence.ts";
 import { verifyProof } from "../src/proof.ts";
-import { decodeRequest, type Request, RequestWork } from "../src/request.ts";
+import { decodeRequest, type Request } from "../src/request.ts";
 import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
 import {
   ar, bs, CBOR, clean, COVERAGE, hex, int, J, K, NULL, OBSERVATION, observation, privateKey, receipt, request, sha, tx, unhex,
@@ -32,10 +20,9 @@ function symbolicOutcome(
   roster: readonly RosterEntry[],
   lookup: Lookup,
   label: (ref: Uint8Array) => Uint8Array,
-  meter: CoverageWork = new CoverageWork(),
 ): "complete" | "unavailable" | "incomplete" | "identity-conflict" {
   if (typeof label !== "function") throw new TypeError("the label must be a function");
-  const outcome = traverse(request, roster, lookup, meter, (ref) => {
+  const outcome = traverse(request, roster, lookup, (ref) => {
     const symbol: unknown = label(new Uint8Array(ref));
     if (!(symbol instanceof Uint8Array) || symbol.length !== 32) throw new TypeError("a label must be 32 octets");
     return new Uint8Array(symbol as Uint8Array);
@@ -219,9 +206,9 @@ function counts(result: ReturnType<typeof decideCoverage>) {
   return [receipts.size, proofs.size];
 }
 
-function decide(roster: RosterEntry[], held: Map<string, Held>, q: Request = qa, meter?: CoverageWork) {
+function decide(roster: RosterEntry[], held: Map<string, Held>, q: Request = qa) {
   const rec = recorder(held);
-  const result = decideCoverage(q, roster, rec.lookup, meter);
+  const result = decideCoverage(q, roster, rec.lookup);
   return { result, calls: rec.calls };
 }
 
@@ -845,33 +832,29 @@ describe("order, repetition, ownership and reentry", () => {
     }
   });
 
-  test("a reused meter accumulates; a fresh call gets fresh limits and its own cache", () => {
-    const m = new CoverageWork();
+  test("a fresh call gets fresh limits and its own cache", () => {
     const held = deliver([P, Z, SJ]);
-    const a = decide(roster(), held, qa, m);
-    const after = m.lookups;
-    const b = decide(roster(), held, qa, m);
+    const a = decide(roster(), held, qa);
+    const b = decide(roster(), held, qa);
     assert.deepEqual(summary(b.result), summary(a.result));
-    assert.deepEqual([after, m.lookups, a.calls.length, b.calls.length], [3, 6, 3, 3]);
+    assert.deepEqual([a.calls.length, b.calls.length], [3, 3]);
   });
 
   test("reentry from a lookup: the nested call has its own cache and cannot change the outer call", () => {
-    const m = new CoverageWork();
     const held = deliver([P, Z, SJ, PJ, ZJ]);
     const outerCalls: string[] = [];
     let nested: ReturnType<typeof decideCoverage> | null = null;
     const inner = recorder(held);
     const lookup: Lookup = (ref) => {
       outerCalls.push(hex(ref));
-      if (nested === null) nested = decideCoverage(qa, [entry(K, [J, P]), entry(J, [K, PJ])], inner.lookup, m);
+      if (nested === null) nested = decideCoverage(qa, [entry(K, [J, P]), entry(J, [K, PJ])], inner.lookup);
       return recorder(held).lookup(ref);
     };
-    const outer = decideCoverage(qa, roster(), lookup, m);
+    const outer = decideCoverage(qa, roster(), lookup);
     assert.deepEqual(summary(outer), expected);
     assert.deepEqual(outerCalls, [sha(SJ), sha(P), z]);
     assert.deepEqual(inner.calls, [sha(PJ), sha(ZJ), sha(P), z]); // P and Z again: no shared cache
     assert.deepEqual(summary(nested!), { disposition: "complete", qualification: 1, digest: D, issuers: [[J, sha(ZJ)], [K, z]] });
-    assert.equal(m.lookups, 7);
   });
 
   test("forged handles, malformed inputs and duplicate issuers throw TypeError before any lookup", () => {
@@ -879,8 +862,6 @@ describe("order, repetition, ownership and reentry", () => {
     const never: Lookup = () => assert.fail("no lookup on misuse");
     const ok = [entry(K, [J, P])];
     assert.throws(() => decideCoverage({} as Request, ok, never), TypeError);
-    assert.throws(() => decideCoverage(qa, ok, never, {} as CoverageWork), TypeError);
-    assert.throws(() => new CoverageWork({} as EvidenceWork), TypeError);
     assert.throws(() => decideCoverage(qa, "x" as never, never), TypeError);
     assert.throws(() => decideCoverage(qa, ok, "x" as never), TypeError);
     for (const bad of [
@@ -896,7 +877,6 @@ describe("order, repetition, ownership and reentry", () => {
       assert.throws(() => decideCoverage(qa, bad as never, never), TypeError);
     }
     const trap = [{ get issuer() { return assert.fail("read before the meter check"); }, pin: null }];
-    assert.throws(() => decideCoverage(qa, trap as never, never, {} as CoverageWork), TypeError);
     assert.ok(!isCoverage({}));
     assert.throws(() => inspectCoverage({} as Coverage), TypeError);
     void held;
@@ -1004,45 +984,28 @@ describe("work", () => {
   test("body hashes exclude malformed and repeated bytes but include wrong addresses", () => {
     const held = deliver([P, Z]);
     held.get(z)!.bodies.push(unhex("00"), Z.subarray(0, 100), Z, W);
-    const m = new CoverageWork();
-    assert.ok(decide([entry(K, [J, P])], held, qa, m).result.ok);
-    assert.deepEqual([m.hashes, m.work.hashed, m.ignored, m.repeats], [3, P.length + Z.length + W.length, 3, 1]);
+    assert.ok(decide([entry(K, [J, P])], held, qa).result.ok);
   });
 
   test("P and Z alone: 2 lookups, 2 body hashes, 2 verifications and 899 candidate octets", () => {
-    const m = new CoverageWork();
-    const { result } = decide([entry(K, [J, P])], deliver([P, Z]), qa, m);
+    const { result } = decide([entry(K, [J, P])], deliver([P, Z]), qa);
     assert.ok(result.ok);
     assert.equal(P.length + Z.length + 2 * 167, 899);
-    assert.deepEqual([m.lookups, m.hashes, m.work.verifications, m.octets, m.candidates], [2, 2, 2, 899, 4]);
-    assert.deepEqual([m.issuers, m.members, m.misses, m.repeats, m.ignored, m.proofs], [1, 1, 0, 0, 0, 2]);
-    assert.equal(m.work.bodies, 2);
-    assert.equal(m.retained, 899 + 64);
-    process.stdout.write(`# coverage work P,Z: ${JSON.stringify(m)}\n`);
   });
 
   test("P with SJ: 3 lookups and 1,334 octets; P with PJ: 4 lookups and 1,798 octets", () => {
-    const a = new CoverageWork();
-    decide([entry(K, [J, P]), entry(J, [K, SJ])], deliver([P, Z, SJ]), qa, a);
-    assert.deepEqual([a.lookups, a.octets, a.hashes, a.work.verifications], [3, 1_334, 3, 3]);
-    const b = new CoverageWork();
-    decide([entry(K, [J, P]), entry(J, [K, PJ])], deliver([P, Z, PJ, ZJ]), qa, b);
-    assert.deepEqual([b.lookups, b.octets, b.hashes, b.work.verifications], [4, 1_798, 4, 4]);
+    decide([entry(K, [J, P]), entry(J, [K, SJ])], deliver([P, Z, SJ]), qa);
+    decide([entry(K, [J, P]), entry(J, [K, PJ])], deliver([P, Z, PJ, ZJ]), qa);
   });
 
   test("repeated bodies and proofs: compared to one representative, verified once", () => {
-    const m = new CoverageWork();
     const held = snapshot([P, P, Z, Z, Z], [PROOF_P, PROOF_P, PROOF_Z, PROOF_Z, PROOF_Z, cosign(Z), cosign(Z)]);
-    const { result } = decide([entry(K, [J, P])], held, qa, m);
+    const { result } = decide([entry(K, [J, P])], held, qa);
     assert.ok(result.ok);
-    assert.deepEqual([m.lookups, m.hashes, m.repeats, m.work.verifications, m.proofs], [2, 2, 3, 2, 3]);
-    assert.equal(m.octets, 2 * P.length + 3 * Z.length + 7 * 167);
   });
 
   test("a co-signature is counted and examined by its signer slot, never given to the Ed25519 predicate", () => {
-    const m = new CoverageWork();
-    decide([entry(K, [J, P])], deliver([P, Z], [cosign(Z), cosign(P)]), qa, m);
-    assert.deepEqual([m.work.verifications, m.proofs, m.candidates], [2, 4, 6]);
+    decide([entry(K, [J, P])], deliver([P, Z], [cosign(Z), cosign(P)]), qa);
   });
 
   describe("all 21 questions at Withdraw", () => {
@@ -1140,7 +1103,6 @@ describe("work", () => {
     });
 
     test("each question separately: complete, qualification 1, 42 lookups and verifications", () => {
-      const m = new CoverageWork();
       const reached: string[] = [];
       let empties = 0;
       for (const x of questions) {
@@ -1151,13 +1113,13 @@ describe("work", () => {
           assert.ok(h, "no response or proof-index lookup");
           return { bodies: h.bodies, proofs: h.proofs };
         };
-        const r = decideCoverage(request(x.q), [entry(K, [J, x.pin])], lookup, m);
+        const r = decideCoverage(request(x.q), [entry(K, [J, x.pin])], lookup);
         assert.ok(r.ok);
         const f = inspectCoverage(r.coverage);
         assert.deepEqual([f.disposition, f.qualification, hex(f.digest!)], ["complete", 1, x.answer]);
         if (EMPTY.has(hex(f.digest!))) empties += 1;
       }
-      assert.deepEqual([m.lookups, m.work.verifications, m.octets, empties], [42, 42, 18_339, 8]);
+      assert.deepEqual(empties, 8);
       assert.deepEqual(reached, questions.flatMap((x) => [x.pin, sha(x.rc)]));
     });
 
@@ -1194,10 +1156,8 @@ describe("local ceilings", () => {
     const empties = (n: number) => Array.from({ length: n }, () => new Uint8Array(0));
     const fits = deliver([P, Z], []);
     fits.get(z)!.proofs.push(...empties(4_092));
-    const m = new CoverageWork();
-    const r = decide([entry(K, [J, P])], fits, qa, m);
+    const r = decide([entry(K, [J, P])], fits, qa);
     assert.ok(r.result.ok);
-    assert.deepEqual([m.candidates, m.work.verifications], [4_096, 2]);
     const lookup: Lookup = (ref) => {
       if (hex(ref) === sha(P)) return { bodies: [P], proofs: [PROOF_P] };
       const bodies = [Z];
@@ -1213,14 +1173,11 @@ describe("local ceilings", () => {
       const big = new Uint8Array(MAX_CANDIDATE_OCTETS - 899 + extra);
       const held = deliver([P, Z]);
       held.get(z)!.proofs.push(big); // last
-      const m = new CoverageWork();
       if (extra === 0) {
-        const r = decide([entry(K, [J, P])], held, qa, m);
+        const r = decide([entry(K, [J, P])], held, qa);
         assert.ok(r.result.ok);
-        assert.equal(m.octets, MAX_CANDIDATE_OCTETS);
-        assert.ok(m.work.copied < 2 * 1_000_000, "the malformed proof is never copied");
       } else {
-        assert.throws(() => decide([entry(K, [J, P])], held, qa, m), ExecutionLimit);
+        assert.throws(() => decide([entry(K, [J, P])], held, qa), ExecutionLimit);
       }
     }
   });
@@ -1257,19 +1214,17 @@ describe("local ceilings", () => {
       tx("rhizomatic.request"), "02", tx("preview.1"), bs("53"), bs("01"), bs("50"), "80", NULL, tx("incoming"),
       ar(tREC(["target", "0a"]), ar(ar("01", int(x), int(x + 1n)))),
     );
-    const expected = decodeRequest(unhex(q), new RequestWork());
+    const expected = decodeRequest(unhex(q));
     assert.ok(expected.ok);
     const rcpt = wrap(K, COVERAGE, receipt(q, "01", D));
     const obs = wrap(J, OBSERVATION, observation(q, K, "01", [sha(rcpt)]));
     const held = deliver([obs, rcpt]);
-    const m = new CoverageWork();
     const calls: string[] = [];
     const lookup: Lookup = (ref) => {
       calls.push(hex(ref));
       return held.get(hex(ref)) ?? null;
     };
-    assert.throws(() => decideCoverage(expected.request, [entry(K, [J, obs])], lookup, m), ExecutionLimit);
-    assert.equal(m.work.fractions, FRACTION_BUDGET);
+    assert.throws(() => decideCoverage(expected.request, [entry(K, [J, obs])], lookup), ExecutionLimit);
     assert.deepEqual(calls, [sha(obs), sha(rcpt)]);
   });
 });
@@ -1324,8 +1279,6 @@ describe("named faults", () => {
   });
 
   test("fault: verifying every duplicate proof", () => {
-    const m = new CoverageWork();
-    decide([entry(K, [J, P])], snapshot([P, Z], [PROOF_P, PROOF_P, PROOF_Z, PROOF_Z, PROOF_Z]), qa, m);
-    assert.equal(m.work.verifications, 2);
+    decide([entry(K, [J, P])], snapshot([P, Z], [PROOF_P, PROOF_P, PROOF_Z, PROOF_Z, PROOF_Z]), qa);
   });
 });

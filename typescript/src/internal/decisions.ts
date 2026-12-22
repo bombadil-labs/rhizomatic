@@ -4,26 +4,23 @@ import { type Acquisition, askAnswer, askPins, prepare, type Route } from "./acq
 import type { Qualification } from "../evidence.ts";
 import {
   bindKeys, buildQuestion, type ColumnPrefix, type KeyBinding, MAX_REQUEST_OCTETS, questionOctets,
-  type Request, requestInventory, requestSuffix, RequestWork,
+  type Request, requestInventory, requestSuffix,
 } from "../request.ts";
-import { ExecutionLimit, type Work } from "../restricted.ts";
+import { ExecutionLimit } from "../restricted.ts";
+import { freshFractionBudget, type FractionBudget } from "./fractions.ts";
 import {
   type CheckedColumns, DEFAULT_SEQUENCE_LIMITS, MAX_SLOT_ENTRIES, MAX_STEPS, MAX_USE_OCTETS,
   MAX_USES, type Plan, prepareCheckedStepwise, prepareSequence, prepareStepwise, questionIndex,
   type SequenceColumns, type SequenceEntry, type SequenceLimits, type SequenceRun, type Use,
 } from "./sequence.ts";
-import { SequenceWork } from "./sequence-work.ts";
-import { MAX_NODES, RULE_LIMITS, ValueWork } from "../value.ts";
+import { MAX_NODES, RULE_LIMITS } from "../value.ts";
 import { incomingTargetKeys, pointersKeys, seedRefs } from "./value/discovery.ts";
 import { startRule, startSourceRule } from "./value/rule-session.ts";
 import { demandsPerRef, Frontier, prepareDiscovery, prepareEndpoints } from "./discover.ts";
-import { DiscoverWork } from "./discover-work.ts";
-import { CorrectWork } from "./correct-work.ts";
-import type { CoverageWork, State as CoverageState } from "./coverage.ts";
-import { type Demand, DemandsWork, type Snap, snapshot } from "./demands.ts";
+import type { State as CoverageState } from "./coverage.ts";
+import { type Demand, type Snap, snapshot } from "./demands.ts";
 import { Encounters } from "./identity.ts";
-import { ResponseWork } from "./response.ts";
-import { type Limits, LIMITS, type Totals } from "./totals.ts";
+import { type Limits, LIMITS, Totals } from "./totals.ts";
 import { openCoverage } from "./decisions/coverage.ts";
 import { type IndividualResponse, runImplied } from "./decisions/response.ts";
 import { checkAt, decideAt, type Failure, type Position } from "./decisions/position.ts";
@@ -74,32 +71,33 @@ export interface Traversal {
 
 export function runJoint(
   demands: readonly Demand[],
-  meter: DemandsWork,
   label: ((ref: Uint8Array) => Uint8Array) | null = null,
   limits: Limits = LIMITS,
   traversal: Traversal | null = null,
+  fractions: FractionBudget = freshFractionBudget(),
 ): Joint {
-  DemandsWork.coverageMeter(meter);
   const bounds = { ...LIMITS };
   for (const k of Object.keys(LIMITS) as (keyof Limits)[]) {
     const n = limits[k];
     if (!Number.isInteger(n) || n < 0 || n > LIMITS[k]) throw new TypeError("a private limit can only be lowered");
     bounds[k] = n;
   }
-  const totals = DemandsWork.totals(meter, bounds);
-  const snaps = snapshot(demands, meter, totals);
-  return runSnaps(snaps, meter, totals, label, traversal);
+  const totals = new Totals(bounds);
+  const snaps = snapshot(demands, totals);
+  return runSnaps(snaps, totals, label, traversal, fractions);
 }
 
-export function runAcquisition(input: Acquisition, meter: DemandsWork) {
-  const { names, snaps, totals } = prepare(input, meter);
-  return { names, joint: runSnaps(snaps, meter, totals, null, null) };
+export function runAcquisition(input: Acquisition, fractions: FractionBudget = freshFractionBudget()) {
+  const { names, snaps, totals } = prepare(input);
+  return { names, joint: runSnaps(snaps, totals, null, null, fractions) };
 }
 
-export function runListedJoint(snaps: readonly Snap[], meter: DemandsWork, totals: Totals): {
-  readonly outcome: "passed" | Failure; readonly states: readonly CoverageState[];
-} {
-  const joint = runSnaps(snaps, meter, totals, null, null);
+export function runListedJoint(
+  snaps: readonly Snap[],
+  totals: Totals,
+  fractions: FractionBudget = freshFractionBudget(),
+): { readonly outcome: "passed" | Failure; readonly states: readonly CoverageState[] } {
+  const joint = runSnaps(snaps, totals, null, null, fractions);
   if (joint.outcome !== "passed") return { outcome: joint.outcome, states: [] };
   return {
     outcome: "passed",
@@ -112,20 +110,18 @@ export function runListedJoint(snaps: readonly Snap[], meter: DemandsWork, total
 
 function runSnaps(
   snaps: readonly Snap[],
-  meter: DemandsWork,
   totals: Totals,
   label: ((ref: Uint8Array) => Uint8Array) | null,
   traversal: Traversal | null,
+  fractions: FractionBudget,
 ): Joint {
-  const cw = DemandsWork.coverageMeter(meter);
-  const rw = DemandsWork.responseMeter(meter);
-  const comparison = new Comparison(meter, label);
+  const comparison = new Comparison(label);
   const positions: Position[] = [];
 
   snaps.forEach((snap, i) => {
     const symbolic = traversal !== null && traversal.position === i ? traversal.label : null;
-    const decided = decideAt(snap.request, snap.entries, snap.lookup, cw, symbolic, totals);
-    const strict = snap.mode === "strict" ? checkAt(snap.request, decided.coverage, snap.supplied!, rw) : null;
+    const decided = decideAt(snap.request, snap.entries, snap.lookup, symbolic, totals, fractions);
+    const strict = snap.mode === "strict" ? checkAt(snap.request, decided.coverage, snap.supplied!, fractions) : null;
     // Encountered identity across all uses: the reached coverage bodies, then the accepted candidates.
     comparison.encounter(decided.encountered);
     if (strict !== null) comparison.encounter(strict.accepted);
@@ -139,17 +135,12 @@ function runSnaps(
 }
 
 class Comparison {
-  readonly #meter: DemandsWork;
   readonly #identity: Encounters;
   readonly #inventories = new Map<string, Qualification>();
-  readonly #requests: RequestWork;
   #disagreement = false;
 
-  constructor(meter: DemandsWork, label: ((ref: Uint8Array) => Uint8Array) | null) {
-    const rw = DemandsWork.responseMeter(meter);
-    this.#meter = meter;
-    this.#identity = new Encounters(ValueWork.budget(ResponseWork.valueMeter(rw)), label);
-    this.#requests = new RequestWork(ResponseWork.valueMeter(rw));
+  constructor(label: ((ref: Uint8Array) => Uint8Array) | null) {
+    this.#identity = new Encounters(label);
   }
 
   /** Whether two unequal bodies were encountered at one address so far. */
@@ -159,21 +150,16 @@ class Comparison {
 
   /** Compare accepted bodies at their checked Refs with the representative at each address. */
   encounter(bodies: readonly { readonly ref: Uint8Array; readonly bytes: Uint8Array }[]): void {
-    for (const b of bodies) {
-      const seen = this.#identity.encounter(b.ref, b.bytes);
-      if (seen === "new") DemandsWork.address(this.#meter);
-      else if (seen === "repeat") DemandsWork.repeat(this.#meter);
-    }
+    for (const b of bodies) this.#identity.encounter(b.ref, b.bytes);
   }
 
   /** The inventory qualification of an established decision, probes and unavailable included. */
   inventory(request: Request, coverage: Position["coverage"]): void {
     if (!coverage.ok) return;
-    const inventory = requestInventory(request, this.#requests);
+    const inventory = requestInventory(request);
     const first = this.#inventories.get(inventory);
     if (first === undefined) {
       this.#inventories.set(inventory, coverage.qualification);
-      DemandsWork.inventory(this.#meter);
     } else if (first !== coverage.qualification) {
       this.#disagreement = true; // unknown (2) is a qualification like any other
     }
@@ -223,9 +209,8 @@ export type StepOutcome =
 
 class Stepper {
   readonly #columns: SequenceColumns;
-  readonly #meter: DemandsWork;
-  readonly #sw: SequenceWork;
   readonly #totals: Totals;
+  readonly #fractions: FractionBudget;
   readonly #comparison: Comparison;
   readonly #intern: ReturnType<typeof questionIndex>;
   /** Each entry occurs once in the first table, and once in the second if it needs delivery. */
@@ -246,22 +231,21 @@ class Stepper {
   #added = false;
 
   /** Only startSequence makes one. */
-  private constructor(columns: SequenceColumns, meter: DemandsWork, label: ((ref: Uint8Array) => Uint8Array) | null,
-    bounds: ReturnType<typeof sequenceBounds>, reserved: number) {
+  private constructor(columns: SequenceColumns, label: ((ref: Uint8Array) => Uint8Array) | null,
+    bounds: ReturnType<typeof sequenceBounds>, reserved: number, fractions: FractionBudget) {
     this.#columns = columns;
-    this.#meter = meter;
-    this.#sw = DemandsWork.sequenceMeter(meter);
-    this.#totals = DemandsWork.totals(meter, bounds.joint);
-    this.#comparison = new Comparison(meter, label);
-    this.#intern = questionIndex(this.#sw);
+    this.#totals = new Totals(bounds.joint);
+    this.#fractions = fractions;
+    this.#comparison = new Comparison(label);
+    this.#intern = questionIndex();
     this.#useOctets = bounds.useOctets;
     this.#maxUses = bounds.uses;
     this.#uses = reserved;
   }
 
-  static start(columns: SequenceColumns, meter: DemandsWork, label: ((ref: Uint8Array) => Uint8Array) | null,
-    bounds: ReturnType<typeof sequenceBounds>, reserved: number): Stepper {
-    return new Stepper(columns, meter, label, bounds, reserved);
+  static start(columns: SequenceColumns, label: ((ref: Uint8Array) => Uint8Array) | null,
+    bounds: ReturnType<typeof sequenceBounds>, reserved: number, fractions: FractionBudget): Stepper {
+    return new Stepper(columns, label, bounds, reserved, fractions);
   }
 
   /** The distinct (column, q) entries so far. */
@@ -279,7 +263,6 @@ class Stepper {
 
   /** Record one logical use of the current step. */
   #use(kind: UseKind, demand: number, entry: number): void {
-    SequenceWork.kind(this.#sw, kind);
     this.#log.step.push(this.#steps - 1);
     this.#log.kind.push(kind);
     this.#log.demand.push(demand);
@@ -299,31 +282,24 @@ class Stepper {
     if (!this.#open) throw new Error("a closed stepper takes no further step");
     this.#open = false; // reopened only when this step passes
     this.#steps += 1;
-    const { prefixes, routes, requests } = this.#columns;
-    const sw = this.#sw;
+    const { prefixes, routes } = this.#columns;
     const totals = this.#totals;
     const entries = this.#tables.byFirstUse;
     const comparison = this.#comparison;
-    const cw = DemandsWork.coverageMeter(this.#meter);
-    const rw = DemandsWork.responseMeter(this.#meter);
-    const work = ValueWork.budget(ResponseWork.valueMeter(rw));
-    SequenceWork.step(sw);
 
     // Every question of this step, sized and built before its first callback: key order, then slot order.
     const uses: SequenceEntry[] = [];
     for (let i = 0; i < plan.k; i += 1) {
       for (const column of plan.slot) {
-        const octets = questionOctets(prefixes[column]!, plan.binding, i, requests);
+        const octets = questionOctets(prefixes[column]!, plan.binding, i);
         if (octets > MAX_REQUEST_OCTETS) throw new ExecutionLimit(`a request exceeds ${MAX_REQUEST_OCTETS} octets`);
         this.#logical += octets;
         if (this.#logical > this.#useOctets) throw new ExecutionLimit(`a sequence builds more than ${this.#useOctets} octets of questions`);
-        SequenceWork.use(sw, octets);
-        const q = buildQuestion(prefixes[column]!, plan.binding, i, requests);
-        const question = requestSuffix(q, requests);
+        const q = buildQuestion(prefixes[column]!, plan.binding, i);
+        const question = requestSuffix(q);
         const number = this.#intern(column, question, entries.length);
         this.#use(plan.mode === "probe" ? "probe" : "read", uses.length, number);
         if (number < entries.length) {
-          SequenceWork.hit(sw);
           uses.push(entries[number]!);
           continue;
         }
@@ -333,15 +309,13 @@ class Stepper {
           number, column, request: q, roster: null, supplied: null, coverage: null, response: null, position: null,
         };
         entries.push(entry);
-        SequenceWork.entry(sw);
         uses.push(entry);
       }
     }
 
     for (const e of uses) {
       if (e.roster !== null) continue;
-      SequenceWork.pin(sw);
-      e.roster = askPins(routes[e.column]!.pins, e.request, work, totals);
+      e.roster = askPins(routes[e.column]!.pins, e.request, totals);
     }
     if (plan.mode === "strict") {
       // First strict uses (new or probed so far) must pass the verification gate before the step's first answer.
@@ -350,22 +324,21 @@ class Stepper {
       for (const e of firsts) {
         const answer = routes[e.column]!.answer;
         if (answer === null) throw new Error("a column of a strict slot has an answer function");
-        SequenceWork.answer(sw);
-        e.supplied = askAnswer(answer, e.request, work, rw, totals);
+        e.supplied = askAnswer(answer, e.request, totals);
       }
     }
     let added = false;
     for (const e of uses) {
       if (e.coverage === null) {
         // Coverage on first use only, through this column's own lookup.
-        const decided = decideAt(e.request, e.roster!, routes[e.column]!.lookup, cw, null, totals);
+        const decided = decideAt(e.request, e.roster!, routes[e.column]!.lookup, null, totals, this.#fractions);
         e.coverage = decided.coverage;
         comparison.encounter(decided.encountered);
         comparison.inventory(e.request, decided.coverage);
       }
       if (plan.mode === "strict" && e.response === null) {
         // Candidates and response once, on first strict use, under the entry's original coverage.
-        const checked = checkAt(e.request, e.coverage, e.supplied!, rw);
+        const checked = checkAt(e.request, e.coverage, e.supplied!, this.#fractions);
         e.response = checked.response;
         this.#strictPosition(e);
         comparison.encounter(checked.accepted);
@@ -376,20 +349,13 @@ class Stepper {
 
     // The joint outcome of this step: a reached conflict wins, then any failed use or disagreement.
     const outcome = comparison.outcome(uses.map((e) => ({ coverage: e.coverage!, response: plan.mode === "strict" ? e.response : null })));
-    if (outcome !== "passed") {
-      SequenceWork.refuse(sw);
-      return { outcome };
-    }
+    if (outcome !== "passed") return { outcome };
     if (added) {
-      SequenceWork.rowCheck(sw, this.#tables.byFirstStrictUse.length);
       const answers = this.#tables.byFirstStrictUse.map((e) => {
         if (e.response === null || !e.response.ok) throw new Error("a passed step holds checked responses");
         return { request: e.request, response: e.response.response };
       });
-      if (!runImplied(answers, SequenceWork.impliedMeter(sw))) {
-        SequenceWork.refuse(sw);
-        return { outcome: "incomplete" };
-      }
+      if (!runImplied(answers)) return { outcome: "incomplete" };
     }
     this.#open = true;
     return {
@@ -413,49 +379,38 @@ class Stepper {
     this.#inStep = true;
     this.#added = false;
     this.#steps += 1;
-    SequenceWork.step(this.#sw);
   }
 
   ask(parts: readonly BatchPart[]): Position[] {
     if (!this.#inStep) throw new Error("a batch belongs to an open correction");
-    const { prefixes, routes, requests } = this.#columns;
-    const sw = this.#sw;
+    const { prefixes, routes } = this.#columns;
     const totals = this.#totals;
     const entries = this.#tables.byFirstUse;
     const comparison = this.#comparison;
-    const cw = DemandsWork.coverageMeter(this.#meter);
-    const rw = DemandsWork.responseMeter(this.#meter);
-    const work = ValueWork.budget(ResponseWork.valueMeter(rw));
 
     const uses: SequenceEntry[] = [];
     const fresh: SequenceEntry[] = [];
-    const meters: DiscoverWork[] = [];
-    /** The first strict uses of this batch in demand order, new or only probed before, and their part meters. */
+    /** The first strict uses of this batch in demand order, new or only probed before. */
     const firsts: SequenceEntry[] = [];
-    const firstMeters: DiscoverWork[] = [];
     const upgraded = new Set<SequenceEntry>();
     for (const part of parts) {
       let d = part.first;
       for (let i = 0; i < part.keys; i += 1) {
         for (const column of part.slot) {
-          const octets = questionOctets(prefixes[column]!, part.binding, i, requests);
+          const octets = questionOctets(prefixes[column]!, part.binding, i);
           if (octets > MAX_REQUEST_OCTETS) throw new ExecutionLimit(`a request exceeds ${MAX_REQUEST_OCTETS} octets`);
           this.#logical += octets;
           if (this.#logical > this.#useOctets) throw new ExecutionLimit(`a sequence builds more than ${this.#useOctets} octets of questions`);
-          SequenceWork.use(sw, octets);
-          DiscoverWork.question(part.dw, octets);
-          const q = buildQuestion(prefixes[column]!, part.binding, i, requests);
-          const number = this.#intern(column, requestSuffix(q, requests), entries.length);
+          const q = buildQuestion(prefixes[column]!, part.binding, i);
+          const number = this.#intern(column, requestSuffix(q), entries.length);
           this.#use(part.kind, d++, number);
           if (number < entries.length) {
-            SequenceWork.hit(sw);
             const e = entries[number]!;
             uses.push(e);
             // An entry only probed so far asks its answer once under its original coverage, with no new pin.
             if (e.position === null && e.supplied === null && !upgraded.has(e)) {
               upgraded.add(e);
               firsts.push(e);
-              firstMeters.push(part.dw);
             }
             continue;
           }
@@ -465,31 +420,22 @@ class Stepper {
             number, column, request: q, roster: null, supplied: null, coverage: null, response: null, position: null,
           };
           entries.push(entry);
-          SequenceWork.entry(sw);
           uses.push(entry);
           fresh.push(entry);
-          meters.push(part.dw);
           upgraded.add(entry);
           firsts.push(entry);
-          firstMeters.push(part.dw);
         }
       }
     }
 
-    for (let x = 0; x < fresh.length; x += 1) {
-      const e = fresh[x]!;
-      SequenceWork.pin(sw);
-      DiscoverWork.pin(meters[x]!);
-      e.roster = askPins(routes[e.column]!.pins, e.request, work, totals);
+    for (const e of fresh) {
+      e.roster = askPins(routes[e.column]!.pins, e.request, totals);
     }
     for (const e of firsts) routes[e.column]!.gate?.(e.request);
-    for (let x = 0; x < firsts.length; x += 1) {
-      const e = firsts[x]!;
+    for (const e of firsts) {
       const answer = routes[e.column]!.answer;
       if (answer === null) throw new Error("a column of a correction slot has an answer function");
-      SequenceWork.answer(sw);
-      DiscoverWork.answer(firstMeters[x]!);
-      e.supplied = askAnswer(answer, e.request, work, rw, totals);
+      e.supplied = askAnswer(answer, e.request, totals);
     }
     // Coverage on first use and the response check on first strict use, under the entry's own
     // original coverage, in demand order.
@@ -497,12 +443,12 @@ class Stepper {
     for (const e of uses) {
       if (e.position === null) {
         if (e.coverage === null) {
-          const decided = decideAt(e.request, e.roster!, routes[e.column]!.lookup, cw, null, totals);
+          const decided = decideAt(e.request, e.roster!, routes[e.column]!.lookup, null, totals, this.#fractions);
           e.coverage = decided.coverage;
           comparison.encounter(decided.encountered);
           comparison.inventory(e.request, decided.coverage);
         }
-        const checked = checkAt(e.request, e.coverage, e.supplied!, rw);
+        const checked = checkAt(e.request, e.coverage, e.supplied!, this.#fractions);
         e.response = checked.response;
         comparison.encounter(checked.accepted);
         this.#tables.byFirstStrictUse.push(e);
@@ -514,31 +460,26 @@ class Stepper {
     return positions;
   }
 
-  traverse(dw: DiscoverWork): Traverse {
-    const { prefixes, routes, requests } = this.#columns;
-    const rw = DemandsWork.responseMeter(this.#meter);
+  traverse(): Traverse {
+    const { prefixes, routes } = this.#columns;
     return {
-      c: prefixes.length, prefixes, routes, requests, totals: this.#totals, dw, cw: DemandsWork.coverageMeter(this.#meter), rw,
-      work: ValueWork.budget(ResponseWork.valueMeter(rw)), comparison: this.#comparison,
+      c: prefixes.length, prefixes, routes, totals: this.#totals, comparison: this.#comparison, fractions: this.#fractions,
     };
   }
 
   rows(): boolean {
     if (!this.#inStep) throw new Error("rows are checked inside an open correction");
     if (!this.#added) return true;
-    const sw = this.#sw;
-    SequenceWork.rowCheck(sw, this.#tables.byFirstStrictUse.length);
     const answers = this.#tables.byFirstStrictUse.map((e) => {
       if (e.response === null || !e.response.ok) throw new Error("a passed step holds checked responses");
       return { request: e.request, response: e.response.response };
     });
-    return runImplied(answers, SequenceWork.impliedMeter(sw));
+    return runImplied(answers);
   }
 
   /** A semantic refusal of the current correction. The stepper stays closed. */
   refuse(): void {
     this.#inStep = false;
-    SequenceWork.refuse(this.#sw);
   }
 
   /** A passed correction; the next step may begin. */
@@ -585,13 +526,12 @@ export interface BatchPart {
   readonly binding: KeyBinding;
   readonly keys: number;
   readonly slot: readonly number[];
-  readonly dw: DiscoverWork;
 }
 
 export interface CorrectionStepper {
   open(): void;
   ask(parts: readonly BatchPart[]): Position[];
-  traverse(dw: DiscoverWork): Traverse;
+  traverse(): Traverse;
   rows(): boolean;
   refuse(): void;
   close(): void;
@@ -607,9 +547,14 @@ export interface SharedStepper extends CorrectionStepper {
   readonly log: { readonly step: readonly number[]; readonly kind: readonly UseKind[]; readonly demand: readonly number[]; readonly entry: readonly number[] };
 }
 
-export function startSharedStepper(columns: SequenceColumns, meter: DemandsWork, label: ((ref: Uint8Array) => Uint8Array) | null,
-  bounds: ReturnType<typeof sequenceBounds>, reserved: number): SharedStepper {
-  return Stepper.start(columns, meter, label, bounds, reserved);
+export function startSharedStepper(
+  columns: SequenceColumns,
+  label: ((ref: Uint8Array) => Uint8Array) | null,
+  bounds: ReturnType<typeof sequenceBounds>,
+  reserved: number,
+  fractions: FractionBudget = freshFractionBudget(),
+): SharedStepper {
+  return Stepper.start(columns, label, bounds, reserved, fractions);
 }
 
 export function startSequence(
@@ -619,30 +564,29 @@ export function startSequence(
   widths: number,
   answering: ReadonlySet<number>,
   reserved: number,
-  meter: DemandsWork,
   label: ((ref: Uint8Array) => Uint8Array) | null,
   limits: SequenceLimits,
   checked: CheckedColumns | null = null,
+  fractions: FractionBudget = freshFractionBudget(),
 ) {
   const bounds = sequenceBounds(limits);
   const prepared = checked === null
-    ? prepareStepwise(at, columns, count, widths, answering, reserved, meter, bounds)
-    : prepareCheckedStepwise(checked, count, widths, answering, reserved, meter, bounds);
-  return { names: prepared.names, stepper: Stepper.start(prepared, meter, label, bounds, reserved) };
+    ? prepareStepwise(at, columns, count, widths, answering, reserved, bounds)
+    : prepareCheckedStepwise(checked, count, widths, answering, reserved, bounds);
+  return { names: prepared.names, stepper: Stepper.start(prepared, label, bounds, reserved, fractions) };
 }
 
 export function runSequence(
   at: unknown,
   columns: unknown,
   steps: unknown,
-  meter: DemandsWork,
   label: ((ref: Uint8Array) => Uint8Array) | null = null,
   limits: SequenceLimits = DEFAULT_SEQUENCE_LIMITS,
+  fractions: FractionBudget = freshFractionBudget(),
 ): SequenceRun | { readonly outcome: "passed" } {
-  DemandsWork.sequenceMeter(meter);
   const bounds = sequenceBounds(limits);
-  const prepared = prepareSequence(at, columns, steps, meter, bounds.uses);
-  const stepper = Stepper.start(prepared, meter, label, bounds, 0);
+  const prepared = prepareSequence(at, columns, steps, bounds.uses);
+  const stepper = Stepper.start(prepared, label, bounds, 0, fractions);
   const done: { readonly plan: Plan; readonly uses: readonly Use[] }[] = [];
   for (let s = 0; s < prepared.plans.length; s += 1) {
     const plan = prepared.plans[s]!;
@@ -671,21 +615,19 @@ interface Traverse {
   readonly c: number;
   readonly prefixes: readonly ColumnPrefix[];
   readonly routes: readonly Route[];
-  readonly requests: RequestWork;
   readonly totals: Totals;
-  readonly dw: DiscoverWork;
-  readonly cw: CoverageWork;
-  readonly rw: ResponseWork;
-  readonly work: Work;
   readonly comparison: Comparison;
+  readonly fractions: FractionBudget;
 }
 
-function traverseOf(plan: ReturnType<typeof prepareDiscovery>, meter: DemandsWork, label: ((ref: Uint8Array) => Uint8Array) | null): Traverse {
-  const rw = DemandsWork.responseMeter(meter);
+function traverseOf(
+  plan: ReturnType<typeof prepareDiscovery>,
+  label: ((ref: Uint8Array) => Uint8Array) | null,
+  fractions: FractionBudget,
+): Traverse {
   return {
-    c: plan.c, prefixes: plan.prefixes, routes: plan.routes, requests: plan.requests, totals: plan.totals,
-    dw: plan.dw, cw: DemandsWork.coverageMeter(meter), rw,
-    work: ValueWork.budget(ResponseWork.valueMeter(rw)), comparison: new Comparison(meter, label),
+    c: plan.c, prefixes: plan.prefixes, routes: plan.routes, totals: plan.totals,
+    comparison: new Comparison(label), fractions,
   };
 }
 
@@ -694,13 +636,12 @@ export function runDiscover(
   roles: unknown,
   at: unknown,
   slot: unknown,
-  meter: DemandsWork,
   label: ((ref: Uint8Array) => Uint8Array) | null = null,
   limits: Limits = LIMITS,
 ): DiscoveryRun | { readonly outcome: "passed" } {
   const bounds = boundsOf(limits);
-  const plan = prepareDiscovery(seeds, roles, at, slot, meter, (m) => DemandsWork.totals(m, bounds));
-  const x = traverseOf(plan, meter, label);
+  const plan = prepareDiscovery(seeds, roles, at, slot, () => new Totals(bounds));
+  const x = traverseOf(plan, label, freshFractionBudget());
   const result = walkWhole(plan, x, explore);
   if (label !== null && result.outcome === "passed") return { outcome: "passed" };
   return result;
@@ -711,28 +652,20 @@ export function runDiscoverParts(
   roles: unknown,
   at: unknown,
   slot: unknown,
-  meter: DemandsWork,
   label: ((ref: Uint8Array) => Uint8Array) | null = null,
   limits: Limits = LIMITS,
 ): PartsRun | { readonly outcome: "passed" } {
   const bounds = boundsOf(limits);
-  const plan = prepareDiscovery(seeds, roles, at, slot, meter, (m) => DemandsWork.totals(m, bounds), "whole-and-parts");
+  const plan = prepareDiscovery(seeds, roles, at, slot, () => new Totals(bounds), "whole-and-parts");
   const { r, c, totals } = plan;
-  const x = traverseOf(plan, meter, label);
-  const { dw } = x;
-  const vw = ResponseWork.valueMeter(x.rw);
-  const refuse = (outcome: Failure) => {
-    DiscoverWork.refuse(dw);
-    return { outcome };
-  };
+  const x = traverseOf(plan, label, freshFractionBudget());
 
   // Zero roles or zero seeds: no visits and no requests. The seeds are the reached set.
   const perRef = demandsPerRef("whole-and-parts", r, c);
   const visits: PartsVisit[] = [];
-  const frontier = new Frontier(r === 0 ? [] : seedRefs(plan.seeds, vw), () => {
+  const frontier = new Frontier(r === 0 ? [] : seedRefs(plan.seeds), () => {
     totals.demands(perRef);
-    DiscoverWork.reserve(dw, perRef);
-  }, dw);
+  });
   let failed = false;
   const settle = (positions: readonly Position[]): boolean => {
     const outcome = x.comparison.outcome(positions);
@@ -740,28 +673,25 @@ export function runDiscoverParts(
     return outcome === "identity-conflict";
   };
   for (let t = frontier.next(); t !== null; t = frontier.next()) {
-    DiscoverWork.visit(dw);
-
     // Batch 1: pointers at {ref = t} in slot order, built and sized before its first callback.
-    const pointersBinding = bindKeys("pointers", pointersKeys(t, vw), vw);
+    const pointersBinding = bindKeys("pointers", pointersKeys(t));
     if (pointersBinding === null) throw new Error("a pointers key has an exact key schema");
     const pointersBatch = newBatch();
     buildBatch(x, pointersBinding, 1, pointersBatch);
     const pointers = askBatch(x, pointersBatch);
-    if (settle(pointers)) return refuse("identity-conflict");
+    if (settle(pointers)) return { outcome: "identity-conflict" };
 
     // The exposed positions. Reserve p × r × c more demands before building any incoming question.
-    const { exposed, contributors } = exposedPositions(x, pointers);
+    const { exposed, contributors } = exposedPositions(pointers);
     const more = exposed.length * r * c;
     totals.demands(more);
-    DiscoverWork.reserve(dw, more);
 
     // Batch 2: incoming at Ref(t), then at Occurrence(t, i) for each exposed i in increasing
     // order; at each target every role in Text order, then every column in slot order.
     const incomingBatch = newBatch();
     for (let i = -1; i < exposed.length; i += 1) {
-      const keys = incomingTargetKeys(plan.roles, t, i < 0 ? null : exposed[i]!, vw);
-      const binding = bindKeys("incoming", keys, vw);
+      const keys = incomingTargetKeys(plan.roles, t, i < 0 ? null : exposed[i]!);
+      const binding = bindKeys("incoming", keys);
       if (binding === null) throw new Error("incoming keys of a target have an exact key schema");
       buildBatch(x, binding, r, incomingBatch);
     }
@@ -770,14 +700,14 @@ export function runDiscoverParts(
       ref: t, positions: Object.freeze([...pointers, ...incoming]), exposed: Object.freeze(exposed),
       contributors: Object.freeze(contributors.map((g) => Object.freeze(g))),
     }));
-    if (settle(incoming)) return refuse("identity-conflict");
+    if (settle(incoming)) return { outcome: "identity-conflict" };
 
     // Only incoming rows of individually valid responses emit citations.
-    explore(x, incoming, frontier);
+    explore(incoming, frontier);
   }
-  if (failed || x.comparison.disagreement) return refuse("incomplete");
+  if (failed || x.comparison.disagreement) return { outcome: "incomplete" };
 
-  if (!closureRows(x, visits.flatMap((v) => v.positions))) return refuse("incomplete");
+  if (!closureRows(visits.flatMap((v) => v.positions))) return { outcome: "incomplete" };
 
   if (label !== null) return { outcome: "passed" };
   return { outcome: "passed", seeds: plan.seeds, roles: plan.roles, names: plan.names, found: frontier.found, visits: Object.freeze(visits) };
@@ -789,7 +719,6 @@ export function runCorrect(
   fallback: unknown,
   at: unknown,
   slot: unknown,
-  meter: DemandsWork,
   label: ((ref: Uint8Array) => Uint8Array) | null = null,
   limits: Limits = LIMITS,
 ): CorrectionRun | { readonly outcome: "passed" } {
@@ -798,27 +727,19 @@ export function runCorrect(
   }
   const rule = fallback as Fallback;
   const bounds = boundsOf(limits);
-  const plan = prepareDiscovery(seeds, roles, at, slot, meter, (m) => DemandsWork.totals(m, bounds), "whole",
-    (m) => CorrectWork.traversalMeter(DemandsWork.correctMeter(m)));
-  const cw = DemandsWork.correctMeter(meter);
-  CorrectWork.call(cw);
+  const plan = prepareDiscovery(seeds, roles, at, slot, () => new Totals(bounds), "whole");
   const pairs: OpenPair[] = [];
-  const x = traverseOf(plan, meter, label);
-  const result = walkWhole(plan, x, (step, positions, frontier, visit) => {
-    groupPairs(step, cw, visit, visit * plan.r * plan.c, positions, pairs, (source) => {
-      const follow = rule !== "ignore";
-      CorrectWork.pair(cw, follow);
-      if (follow) frontier.encounter(source);
+  const x = traverseOf(plan, label, freshFractionBudget());
+  const result = walkWhole(plan, x, (positions, frontier, visit) => {
+    groupPairs(visit, visit * plan.r * plan.c, positions, pairs, (source) => {
+      if (rule !== "ignore") frontier.encounter(source);
     });
   });
-  if (result.outcome !== "passed") {
-    CorrectWork.refuse(cw);
-    return result;
-  }
+  if (result.outcome !== "passed") return result;
   if (label !== null) return { outcome: "passed" };
 
-  // The positions of each pair in increasing order, by one counted merge sort per pair.
-  const done = pairs.map((p) => orderedPair(p, x.dw));
+  // The positions of each pair in increasing order, by one merge sort per pair.
+  const done = pairs.map((p) => orderedPair(p));
   return {
     outcome: "passed", seeds: plan.seeds, roles: plan.roles, names: plan.names, visits: result.visits, pairs: Object.freeze(done),
     fallback: rule, rule: null, judgments: null, dispositions: null,
@@ -831,28 +752,20 @@ export function runFollow(
   rule: unknown,
   at: unknown,
   slot: unknown,
-  meter: DemandsWork,
   label: ((ref: Uint8Array) => Uint8Array) | null = null,
   limits: Limits = LIMITS,
   ruleLimits: unknown = RULE_LIMITS,
 ): CorrectionRun | { readonly outcome: "passed" } {
   const session = startRule(rule, ruleLimits);
   const bounds = boundsOf(limits);
-  const plan = prepareDiscovery(seeds, roles, at, slot, meter, (m) => DemandsWork.totals(m, bounds), "whole",
-    (m) => CorrectWork.traversalMeter(DemandsWork.correctMeter(m)));
-  const cw = DemandsWork.correctMeter(meter);
-  CorrectWork.call(cw);
-  CorrectWork.ruleCall(cw);
+  const plan = prepareDiscovery(seeds, roles, at, slot, () => new Totals(bounds), "whole");
   const rules: Rules = { session, judgments: [], dispositions: [] };
   const pairs: CorrectionPair[] = [];
-  const x = traverseOf(plan, meter, label);
-  const result = walkWhole(plan, x, (step, positions, frontier, visit) => {
-    followPairs(step, cw, rules, visit, visit * plan.r * plan.c, positions, frontier, pairs);
+  const x = traverseOf(plan, label, freshFractionBudget());
+  const result = walkWhole(plan, x, (positions, frontier, visit) => {
+    followPairs(rules, visit, visit * plan.r * plan.c, positions, frontier, pairs);
   });
-  if (result.outcome !== "passed") {
-    CorrectWork.refuse(cw);
-    return result;
-  }
+  if (result.outcome !== "passed") return result;
   if (label !== null) return { outcome: "passed" };
   return {
     outcome: "passed", seeds: plan.seeds, roles: plan.roles, names: plan.names, visits: result.visits, pairs: Object.freeze(pairs),
@@ -869,7 +782,6 @@ export function runEndpoints(
   slotS: unknown,
   slotH: unknown,
   slotP: unknown,
-  meter: DemandsWork,
   label: ((ref: Uint8Array) => Uint8Array) | null = null,
   limits: EndpointLimits = { joint: LIMITS, rule: RULE_LIMITS, pairNodes: MAX_NODES },
 ): (CorrectionRun & { readonly endpoints?: EndpointRun }) | { readonly outcome: "passed" } {
@@ -877,15 +789,11 @@ export function runEndpoints(
   const bounds = boundsOf(limits.joint);
   const pairNodes = limits.pairNodes;
   if (!Number.isSafeInteger(pairNodes) || pairNodes < 0 || pairNodes > MAX_NODES) throw new TypeError("a private limit can only be lowered");
-  const plan = prepareEndpoints(seeds, roles, at, columns, slotS, slotH, slotP, meter, (m) => DemandsWork.totals(m, bounds),
-    (m) => CorrectWork.traversalMeter(DemandsWork.correctMeter(m)));
-  const cw = DemandsWork.correctMeter(meter);
-  const rw = DemandsWork.responseMeter(meter);
-  const vw = ResponseWork.valueMeter(rw);
-  const comparison = new Comparison(meter, label);
+  const plan = prepareEndpoints(seeds, roles, at, columns, slotS, slotH, slotP, () => new Totals(bounds));
+  const comparison = new Comparison(label);
   const xs: Traverse = {
-    c: plan.c, prefixes: plan.prefixes, routes: plan.routes, requests: plan.requests, totals: plan.totals, dw: plan.dw,
-    cw: DemandsWork.coverageMeter(meter), rw, work: ValueWork.budget(vw), comparison,
+    c: plan.c, prefixes: plan.prefixes, routes: plan.routes, totals: plan.totals, comparison,
+    fractions: freshFractionBudget(),
   };
   // The standalone acquirer: every demand is new, reserved before its questions are built.
   const acquirer: Acquirer = {
@@ -894,26 +802,22 @@ export function runEndpoints(
     read(width) { plan.totals.demands(width); },
     ask(parts) {
       const batch = newBatch();
-      for (const part of parts) slotBatch(xs, part.binding, part.keys, part.slot, part.dw, batch);
+      for (const part of parts) slotBatch(xs, part.binding, part.keys, part.slot, batch);
       return askBatch(xs, batch);
     },
   };
-  const run = traverseEndpoints({ ...plan, names: plan.names }, session, acquirer, pairNodes, meter);
+  const run = traverseEndpoints({ ...plan, names: plan.names }, session, acquirer, pairNodes);
   if (run.outcome !== "passed") return run;
 
   const e = run.endpoints;
   const all = [...run.visits.flatMap((v) => v.positions), ...e.positions, ...e.sources.positions];
-  if (!closureRows(xs, all)) {
-    DiscoverWork.refuse(plan.dw);
-    CorrectWork.refuse(cw);
-    return { outcome: "incomplete" };
-  }
+  if (!closureRows(all)) return { outcome: "incomplete" };
   if (label !== null) return { outcome: "passed" };
   return run;
 }
 
 export interface Acquirer {
-  /** The columns, totals, meters and the one comparison of the call or run. */
+  /** The columns, totals, fraction budget and the one comparison of the call or run. */
   readonly x: Traverse;
   /** A newly queued target: r × |S| more demands, or logical uses in a run. */
   target(n: number): void;

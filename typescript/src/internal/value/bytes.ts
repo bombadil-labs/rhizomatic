@@ -2,14 +2,14 @@
 
 import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
 import { reducedWithWidths, sha256, width } from "../../assertion.ts";
-import { ExecutionLimit, framed, itemEnd, Work } from "../../restricted.ts";
+import { ExecutionLimit, framed, itemEnd } from "../../restricted.ts";
+import { chargeFraction, type FractionBudget, freshFractionBudget } from "../fractions.ts";
 import { MAX_ITEM_OCTETS, MAX_NODES, MAX_RESULT_FIELDS, MAX_TYPE_LEVELS } from "../limits.ts";
 import {
   type Byt, construct, counted, type Int, KINDS, LIST, NONE, type Num, type Occ, open, OPTION,
   type P, payloadNodes, RECORD, SCALARS, SET, type Some, TARGET, type Tgt, TUPLE, type Ty,
   typeLevels, typeNodes, type Value, type ValueType,
 } from "./rep.ts";
-import { ValueWork } from "./work.ts";
 import { compareText, element, MAX_COMPARISON_WIDTH, typeEqual } from "./order.ts";
 import { Build, expectedType, Invalid } from "./construct.ts";
 import { showType } from "./inspect.ts";
@@ -51,26 +51,23 @@ interface OpenedField extends Opened { readonly label: string }
 /** Scalar components on the wire, by variant. One component is written bare, more as an array. */
 const FIELD_COUNT = [1, 2, 1, 2, 1, 1, 1, 1, 3, 2] as const;
 
-export function encodeValue(value: Value, meter: ValueWork = new ValueWork()): EncodedValue {
+export function encodeValue(value: Value): EncodedValue {
   const { type, payload } = open(value);
-  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
-  const bytes = emit(meter, PREFIX, type, payload);
-  Work.hash(ValueWork.budget(meter), bytes.length);
+  const bytes = emit(PREFIX, type, payload);
   return { bytes, digest: sha256(bytes) };
 }
 
 /** The embedded [type, payload] pair of 05 §1, under the preview.1 binding the caller assumes. */
-export function encodeValuePair(value: Value, meter: ValueWork = new ValueWork()): EncodedPair {
+export function encodeValuePair(value: Value): EncodedPair {
   const { type, payload } = open(value);
-  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
-  return { bytes: emit(meter, Uint8Array.of(PAIR_HEAD), type, payload) };
+  return { bytes: emit(Uint8Array.of(PAIR_HEAD), type, payload) };
 }
 
-function emit(m: ValueWork, prefix: Uint8Array, ty: Ty, p: P): Uint8Array {
+function emit(prefix: Uint8Array, ty: Ty, p: P): Uint8Array {
   const sizer = new Sizer(prefix.length);
   sizer.type(ty);
   sizer.payload(ty, p);
-  const out = new Out(m, new Uint8Array(sizer.total));
+  const out = new Out(new Uint8Array(sizer.total));
   out.to.raw(prefix);
   out.type(ty);
   out.payload(ty, p);
@@ -209,28 +206,26 @@ class Sizer extends TypedItem {
 
 /** Predicts fresh-reader comparison cost while sizing; filtering a Set can make non-adjacent Numbers neighbours. */
 export class PortableSizer extends Sizer {
-  readonly receipt = new Work();
-  readonly meter: ValueWork;
+  readonly receipt = freshFractionBudget();
   private maxNumerator = 0;
   private maxDenominator = 0;
   private readonly measured = new Map<Value, { octets: number; fractions: number }>();
 
-  constructor(start: number, limit: number, what: string, meter: ValueWork) {
+  constructor(start: number, limit: number, what: string) {
     super(start, limit, what);
-    this.meter = meter;
   }
 
   value({ value, ty, p }: Opened): void {
     const prior = this.measured.get(value);
     if (prior === undefined) {
       const before = this.total;
-      const spent = this.receipt.fractions;
+      const beforeRemaining = this.receipt.remaining;
       this.type(ty);
       this.payload(ty, p);
-      this.measured.set(value, { octets: this.total - before, fractions: this.receipt.fractions - spent });
+      this.measured.set(value, { octets: this.total - before, fractions: beforeRemaining - this.receipt.remaining });
     } else {
       this.add(prior.octets);
-      if (prior.fractions > 0) Work.chargeFraction(this.receipt, prior.fractions, 1);
+      if (prior.fractions > 0) chargeFraction(this.receipt, prior.fractions, 1);
     }
   }
 
@@ -249,7 +244,7 @@ export class PortableSizer extends Sizer {
   override scalar(v: number, p: P, tagged: boolean): void {
     if (KINDS[v] === "number") {
       const { wn, wd } = p as Num;
-      Work.chargeFraction(this.receipt, wn, wd);
+      chargeFraction(this.receipt, wn, wd);
       this.maxNumerator = Math.max(this.maxNumerator, wn);
       this.maxDenominator = Math.max(this.maxDenominator, wd);
     }
@@ -262,35 +257,30 @@ export class PortableSizer extends Sizer {
     const of = (ty as { of: Ty }).of;
     const items = p as readonly P[];
     for (let i = 1; i < items.length; i++) {
-      if (element(this.meter, of, items[i - 1]!, items[i]!) >= 0) throw new Error("a checked Set is out of order");
+      if (element(of, items[i - 1]!, items[i]!) >= 0) throw new Error("a checked Set is out of order");
     }
   }
 }
 
-/** Writes into storage of the exact size the Sizer measured, charging nodes, contents and widths. */
+/** Writes into storage of the exact size the Sizer measured. */
 export class Out extends TypedItem {
-  readonly m: ValueWork;
   readonly to: ItemWriter;
-  constructor(m: ValueWork, bytes: Uint8Array) {
+  constructor(bytes: Uint8Array) {
     super();
-    this.m = m;
     this.to = new ItemWriter(bytes);
   }
 
-  node(type: 0 | 1, payload: 0 | 1): void { ValueWork.nodes(this.m, type, payload); }
+  node(): void {}
   octets(...items: number[]): void { for (const x of items) this.to.bytes[this.to.at++] = x; }
   head(major: number, argument: number): void { this.to.head(major, argument); }
   text(s: string): void {
     const n = Buffer.byteLength(s, "utf8");
     this.to.text(s, n);
-    ValueWork.octets(this.m, n);
   }
   bstr(b: Uint8Array): void {
     this.to.bstr(b);
-    ValueWork.octets(this.m, b.length);
   }
-  integer(z: bigint, w: number): void {
-    ValueWork.widths(this.m, w);
+  integer(z: bigint, _w: number): void {
     this.to.integer(z);
   }
 
@@ -303,7 +293,6 @@ export class Out extends TypedItem {
 
   /** One record pair: every field type, then every payload. */
   record(fields: readonly OpenedField[]): void {
-    ValueWork.nodes(this.m, 1, 1);
     this.octets(PAIR_HEAD, PAIR_HEAD, RECORD);
     this.head(4, fields.length);
     for (const f of fields) {
@@ -316,11 +305,14 @@ export class Out extends TypedItem {
   }
 }
 
-export function decodeValue(bytes: Uint8Array, expected?: ValueType, meter: ValueWork = new ValueWork()): DecodeValueResult {
-  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
-  const want = expectedType(meter, expected);
-  const input = snapshot(meter, bytes);
-  if (!framed(input, ValueWork.budget(meter))) return { ok: false, reason: "invalid-encoding" };
+export function decodeValue(bytes: Uint8Array, expected?: ValueType): DecodeValueResult {
+  return decodeValueIn(bytes, expected, freshFractionBudget());
+}
+
+export function decodeValueIn(bytes: Uint8Array, expected: ValueType | undefined, fractions: FractionBudget): DecodeValueResult {
+  const want = expectedType(expected);
+  const input = snapshot(bytes);
+  if (!framed(input)) return { ok: false, reason: "invalid-encoding" };
   const c = new Cursor(input);
   const count = c.array();
   if (count === null || count === 0 || c.text() !== VALUE_DOMAIN) return { ok: false, reason: "invalid-encoding" };
@@ -328,42 +320,43 @@ export function decodeValue(bytes: Uint8Array, expected?: ValueType, meter: Valu
     return { ok: false, reason: "unsupported" };
   }
   if (count !== 5) return { ok: false, reason: "invalid-value" };
-  const decoded = typedItem(meter, c, want);
+  const decoded = typedItem(c, want, fractions);
   if (!decoded.ok) return decoded;
-  Work.hash(ValueWork.budget(meter), input.length);
   return { ok: true, value: decoded.value, digest: sha256(input) };
 }
 
-export function decodeValuePair(bytes: Uint8Array, expected?: ValueType, meter: ValueWork = new ValueWork()): DecodePairResult {
-  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
-  const want = expectedType(meter, expected);
-  const input = snapshot(meter, bytes);
-  if (!framed(input, ValueWork.budget(meter))) return { ok: false, reason: "invalid-encoding" };
+export function decodeValuePair(bytes: Uint8Array, expected?: ValueType): DecodePairResult {
+  return decodeValuePairIn(bytes, expected, freshFractionBudget());
+}
+
+export function decodeValuePairIn(bytes: Uint8Array, expected: ValueType | undefined, fractions: FractionBudget): DecodePairResult {
+  const want = expectedType(expected);
+  const input = snapshot(bytes);
+  if (!framed(input)) return { ok: false, reason: "invalid-encoding" };
   const c = new Cursor(input);
   if (c.array() !== 2) return { ok: false, reason: "invalid-value" };
-  return typedItem(meter, c, want);
+  return typedItem(c, want, fractions);
 }
 
 /** The real extent of a Uint8Array or Buffer, bounded first. Shared storage is copied once. */
-export function snapshot(m: ValueWork, bytes: unknown): Uint8Array {
+export function snapshot(bytes: unknown): Uint8Array {
   if (!isUint8Array(bytes)) throw new TypeError("the input must be a Uint8Array");
   const length = realLength(bytes);
   if (length > MAX_ITEM_OCTETS) throw new ExecutionLimit(`a typed value item exceeds ${MAX_ITEM_OCTETS} octets`);
   const view = realView(bytes, length);
   if (!isSharedArrayBuffer(view.buffer)) return view;
-  Work.copy(ValueWork.budget(m), length);
   return new Uint8Array(view);
 }
 
 /** The type and payload items, then the expected type. The cursor is framed and positioned. */
-function typedItem(m: ValueWork, c: Cursor, want: Ty | undefined): DecodePairResult {
-  const b = new Build(m);
+function typedItem(c: Cursor, want: Ty | undefined, fractions: FractionBudget): DecodePairResult {
+  const b = new Build(fractions);
   let value: Value;
   try {
     const ty = readType(b, c, 1);
     value = construct(ty, readPayload(b, c, ty));
     if (c.at !== c.bytes.length) throw new Error("a framed typed item was not fully consumed");
-    if (want !== undefined && !typeEqual(m, ty, want)) return { ok: false, reason: "type-mismatch" };
+    if (want !== undefined && !typeEqual(ty, want)) return { ok: false, reason: "type-mismatch" };
   } catch (error) {
     if (error instanceof Invalid) return { ok: false, reason: "invalid-value" };
     throw error;
@@ -439,7 +432,7 @@ export class Cursor {
 
 export function readType(b: Build, c: Cursor, level: number): Ty {
   if (level > MAX_TYPE_LEVELS) throw new ExecutionLimit(`a type exceeds ${MAX_TYPE_LEVELS} levels`);
-  b.node("type");
+  b.node();
   if (c.isUint()) {
     const code = c.uint()!;
     if (code > BigInt(TARGET)) throw new Invalid();
@@ -465,8 +458,7 @@ export function readType(b: Build, c: Cursor, level: number): Ty {
         if (c.array() !== 2) throw new Invalid();
         const name = c.text();
         if (name === null) throw new Invalid();
-        ValueWork.octets(b.m, c.textOctets);
-        if (i > 0 && compareText(b.m, names[i - 1]!, name) >= 0) throw new Invalid();
+        if (i > 0 && compareText(names[i - 1]!, name) >= 0) throw new Invalid();
         names.push(name);
         types.push(readType(b, c, level + 1));
       }
@@ -486,7 +478,7 @@ export function readType(b: Build, c: Cursor, level: number): Ty {
 }
 
 export function readPayload(b: Build, c: Cursor, ty: Ty): P {
-  b.node("value");
+  b.node();
   const k = ty.k;
   if (k < TARGET) {
     const fields = FIELD_COUNT[k]!;
@@ -516,7 +508,7 @@ export function readPayload(b: Build, c: Cursor, ty: Ty): P {
       const out: P[] = [];
       for (let i = 0; i < count; i += 1) {
         const e = readPayload(b, c, of);
-        if (k === SET && i > 0 && element(b.m, of, out[i - 1]!, e) >= 0) throw new Invalid();
+        if (k === SET && i > 0 && element(of, out[i - 1]!, e) >= 0) throw new Invalid();
         out.push(e);
       }
       return counted(ty, Object.freeze(out));
@@ -541,38 +533,38 @@ function readScalar(b: Build, c: Cursor, v: number): P {
       return value;
     }
     case "number": {
-      const { z: n, w: wn } = readInt(b, c);
-      const { z: d, w: wd } = readInt(b, c);
+      const { z: n, w: wn } = readInt(c);
+      const { z: d, w: wd } = readInt(c);
       if (d <= 0n) throw new Invalid();
-      if (!reducedWithWidths(n, d, wn, wd, ValueWork.budget(b.m))) throw new Invalid();
+      if (!reducedWithWidths(n, d, wn, wd, b.fractions)) throw new Invalid();
       return Object.freeze({ n, d, wn, wd });
     }
     case "text":
-      return readText(b, c);
+      return readText(c);
     case "bytes": {
-      const media = readText(b, c);
+      const media = readText(c);
       if (media === "") throw new Invalid();
-      return Object.freeze({ media, contents: readBytes(b, c) });
+      return Object.freeze({ media, contents: readBytes(c) });
     }
     case "time":
-      return readInt(b, c);
+      return readInt(c);
     case "entity": {
-      const name = readBytes(b, c);
+      const name = readBytes(c);
       if (name.length === 0) throw new Invalid();
       return name;
     }
     case "ref":
     case "key": {
-      const value = readBytes(b, c);
+      const value = readBytes(c);
       if (value.length !== 32) throw new Invalid();
       return value;
     }
     case "external":
-      return Object.freeze([readText(b, c), readText(b, c), readText(b, c)]);
+      return Object.freeze([readText(c), readText(c), readText(c)]);
     case "occurrence": {
-      const address = readBytes(b, c);
+      const address = readBytes(c);
       if (address.length !== 32) throw new Invalid();
-      const position = readInt(b, c);
+      const position = readInt(c);
       if (position.z < 0n) throw new Invalid();
       return Object.freeze({ address, position });
     }
@@ -581,27 +573,22 @@ function readScalar(b: Build, c: Cursor, v: number): P {
   }
 }
 
-function readText(b: Build, c: Cursor): string {
+function readText(c: Cursor): string {
   const s = c.text();
   if (s === null) throw new Invalid();
-  ValueWork.octets(b.m, c.textOctets);
   return s;
 }
 
-function readBytes(b: Build, c: Cursor): Uint8Array {
+function readBytes(c: Cursor): Uint8Array {
   const value = c.bstr();
   if (value === null) throw new Invalid();
-  ValueWork.octets(b.m, value.length);
-  Work.copy(ValueWork.budget(b.m), value.length);
   return value;
 }
 
-function readInt(b: Build, c: Cursor): Int {
+function readInt(c: Cursor): Int {
   const z = c.integer();
   if (z === null) throw new Invalid();
-  const w = width(z);
-  ValueWork.widths(b.m, w);
-  return Object.freeze({ z, w });
+  return Object.freeze({ z, w: width(z) });
 }
 
 export { MAX_RESULT_FIELDS };
@@ -649,8 +636,8 @@ function boundRecord(fields: readonly OpenedField[], levels: number, maxNodes: n
   if (nodes > maxNodes) throw new ExecutionLimit(`a result record exceeds ${maxNodes} expanded nodes`);
 }
 
-export function labelOrder(a: string, b: string, meter: ValueWork): number {
-  return compareText(meter, a, b);
+export function labelOrder(a: string, b: string): number {
+  return compareText(a, b);
 }
 
 export function readResultRecord(
@@ -658,21 +645,19 @@ export function readResultRecord(
   at: number,
   allowance: number,
   minimum: 0 | 1,
-  meter: ValueWork,
-  compared: (n: number) => void,
+  fractions: FractionBudget = freshFractionBudget(),
 ): RecordRead | null {
   if (!Number.isSafeInteger(at) || at < 0 || !Number.isSafeInteger(allowance) || allowance < 0 ||
       allowance > MAX_RESULT_FIELDS || (minimum !== 0 && minimum !== 1)) throw new TypeError("invalid record bounds");
-  const input = snapshot(meter, bytes);
-  const end = itemEnd(input, at, ValueWork.budget(meter));
+  const input = snapshot(bytes);
+  const end = itemEnd(input, at);
   if (end === null) return null;
   const c = new Cursor(input);
   c.at = at;
-  const b = new Build(meter);
-  let comparisons = 0;
+  const b = new Build(fractions);
   try {
     if (c.array() !== 2) throw new Invalid();
-    b.node("type");
+    b.node();
     if (c.array() !== 2 || c.uint() !== BigInt(RECORD)) throw new Invalid();
     const count = c.array();
     if (count === null) throw new Invalid();
@@ -685,18 +670,14 @@ export function readResultRecord(
       if (c.array() !== 2) throw new Invalid();
       const name = c.text();
       if (name === null) throw new Invalid();
-      ValueWork.octets(b.m, c.textOctets);
       if (name === "") throw new Invalid();
-      if (i > 0) {
-        comparisons++;
-        if (compareText(b.m, names[i - 1]!, name) >= 0) throw new Invalid();
-      }
+      if (i > 0 && compareText(names[i - 1]!, name) >= 0) throw new Invalid();
       const ty = readType(b, c, 2);
       if (!relationTy(ty)) throw new Invalid();
       names.push(name);
       types.push(ty);
     }
-    b.node("value");
+    b.node();
     if (c.array() !== count) throw new Invalid();
     b.requireNodes(count);
     const fields: RecordField[] = [];
@@ -709,20 +690,19 @@ export function readResultRecord(
   } catch (error) {
     if (error instanceof Invalid) return null;
     throw error;
-  } finally {
-    compared(comparisons);
   }
 }
 
-export function readEmbeddedPair(bytes: Uint8Array, at: number, meter: ValueWork): { readonly value: Value; readonly end: number; readonly nodes: number } | null {
+export function readEmbeddedPair(
+  bytes: Uint8Array, at: number, fractions: FractionBudget = freshFractionBudget(),
+): { readonly value: Value; readonly end: number; readonly nodes: number } | null {
   if (!Number.isSafeInteger(at) || at < 0) throw new TypeError("invalid pair offset");
-  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
-  const input = snapshot(meter, bytes);
-  const end = itemEnd(input, at, ValueWork.budget(meter));
+  const input = snapshot(bytes);
+  const end = itemEnd(input, at);
   if (end === null) return null;
   const c = new Cursor(input);
   c.at = at;
-  const b = new Build(meter);
+  const b = new Build(fractions);
   try {
     if (c.array() !== 2) throw new Invalid();
     const ty = readType(b, c, 1);
@@ -739,11 +719,10 @@ export function writeResultRecords(
   head: Uint8Array,
   records: readonly (readonly RecordField[])[],
   maxOctets: number,
-  meter: ValueWork,
 ): { readonly bytes: Uint8Array; readonly spans: readonly (readonly [start: number, end: number])[] } {
   // No caller-provided array method may see the private type or payload.
   if (!Number.isSafeInteger(maxOctets) || maxOctets < 0 || maxOctets > MAX_ITEM_OCTETS) throw new TypeError("invalid result size limit");
-  const prefix = snapshot(meter, head);
+  const prefix = snapshot(head);
   const opened: OpenedField[][] = [];
   let count = 0;
   for (const fields of records) {
@@ -757,9 +736,9 @@ export function writeResultRecords(
   }
   for (const fields of opened) boundRecord(fields, MAX_TYPE_LEVELS, MAX_NODES);
   // Exact size first, each distinct value measured once in this call.
-  const sizer = new PortableSizer(prefix.length, maxOctets, "a result", meter);
+  const sizer = new PortableSizer(prefix.length, maxOctets, "a result");
   for (const fields of opened) sizer.record(fields);
-  const out = new Out(meter, new Uint8Array(sizer.total));
+  const out = new Out(new Uint8Array(sizer.total));
   const { to } = out;
   to.raw(prefix);
   const spans: (readonly [number, number])[] = [];
@@ -788,31 +767,23 @@ export interface ArgumentBounds {
 export interface SizedArguments {
   /** The running item size after the pairs, starting from the given offset. */
   readonly total: number;
-  /** Expanded nodes across the pairs, and the fraction units a fresh reader spends on them. */
+  /** Expanded nodes across the pairs. */
   readonly nodes: number;
-  readonly fractions: number;
   /** Writes the pairs, without their array head, at `at` in `bytes`. Returns the offset after them. */
   readonly write: (bytes: Uint8Array, at: number) => number;
 }
 
 export function sizeArgumentPairs(
-  values: readonly Value[], start: number, bounds: ArgumentBounds, meter: ValueWork,
-  charge: { readonly pair: (nodes: number) => void; readonly measured: (octets: number, units: number) => void },
+  values: readonly Value[], start: number, bounds: ArgumentBounds,
 ): SizedArguments {
-  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
   const opened: Opened[] = [];
   for (const value of values) opened.push(openPair(value));
-  const sizer = new PortableSizer(start, bounds.octets, "an invocation item", meter);
-  try {
-    return sizePairs(opened, sizer, bounds, meter, charge.pair);
-  } finally {
-    charge.measured(sizer.total, sizer.receipt.fractions);
-  }
+  const sizer = new PortableSizer(start, bounds.octets, "an invocation item");
+  return sizePairs(opened, sizer, bounds);
 }
 
 function sizePairs(
   opened: readonly Opened[], sizer: PortableSizer, bounds: ArgumentBounds,
-  meter: ValueWork, onPair: (nodes: number) => void,
 ): SizedArguments {
   let nodes = 0;
   for (const x of opened) {
@@ -821,19 +792,17 @@ function sizePairs(
     if (n > bounds.pairNodes) throw new ExecutionLimit(`an argument exceeds ${bounds.pairNodes} expanded nodes`);
     if (n > bounds.nodes - nodes) throw new ExecutionLimit(`the arguments exceed ${bounds.nodes} expanded nodes`);
     nodes += n;
-    onPair(n);
     sizer.octets(PAIR_HEAD);
     sizer.value(x);
   }
   return Object.freeze({
     total: sizer.total,
     nodes,
-    fractions: sizer.receipt.fractions,
     write(bytes: Uint8Array, at: number): number {
       if (!isUint8Array(bytes)) throw new TypeError("the destination must be a Uint8Array");
       const length = realLength(bytes);
       if (!Number.isSafeInteger(at) || at < 0 || at > length) throw new RangeError("invalid argument offset");
-      const out = new Out(meter, realView(bytes, length).subarray(at));
+      const out = new Out(realView(bytes, length).subarray(at));
       for (const x of opened) out.pair(x);
       return at + out.to.at;
     },
@@ -861,18 +830,14 @@ export interface SegmentBounds {
 /** A measured item, written later into storage of the exact size. */
 export interface SizedSegments {
   readonly total: number;
-  /** Fraction units a fresh reader spends across every pair and record of the item. */
-  readonly fractions: number;
   /** Allocates the measured item and writes every segment. */
   readonly write: () => Uint8Array;
 }
 
 export function sizeSegments(
-  segments: readonly Segment[], bounds: SegmentBounds, meter: ValueWork,
-  charge: { readonly pair: (nodes: number, aggregate: 0 | 1) => void; readonly measured: (octets: number, units: number) => void },
+  segments: readonly Segment[], bounds: SegmentBounds,
   kind: "basis" | "evaluation" = "basis",
 ): SizedSegments {
-  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
   const within = (n: unknown, max: number) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0 && n <= max;
   if (typeof bounds !== "object" || bounds === null) throw new TypeError("the bounds are an object");
   const { octets, levels, pairNodes } = bounds;
@@ -901,38 +866,32 @@ export function sizeSegments(
   }
   const item = kind === "evaluation" ? "an evaluation" : "a Basis item";
   const aggregate = kind === "evaluation" ? "the evaluation key aggregate" : "a Basis aggregate";
-  const sizer = new PortableSizer(0, octets, item, meter);
+  const sizer = new PortableSizer(0, octets, item);
   const used = [0, 0];
-  try {
-    for (const x of opened) {
-      if (x.kind === 0) {
-        sizer.add(x.raw.length);
-        continue;
-      }
-      if (x.kind === 1) {
-        const { ty, p } = x.pair;
-        if (typeLevels(ty) > levels) throw new ExecutionLimit(`an embedded pair exceeds ${levels} type levels`);
-        const n = typeNodes(ty) + payloadNodes(ty, p);
-        if (n > pairNodes) throw new ExecutionLimit(`an embedded pair exceeds ${pairNodes} expanded nodes`);
-        if (n > aggregates[x.aggregate] - used[x.aggregate]!) throw new ExecutionLimit(`${aggregate} exceeds ${aggregates[x.aggregate]} expanded nodes`);
-        used[x.aggregate]! += n;
-        charge.pair(n, x.aggregate);
-        sizer.octets(PAIR_HEAD);
-        sizer.value(x.pair);
-        continue;
-      }
-      boundRecord(x.fields, levels, pairNodes);
-      sizer.record(x.fields);
+  for (const x of opened) {
+    if (x.kind === 0) {
+      sizer.add(x.raw.length);
+      continue;
     }
-  } finally {
-    charge.measured(sizer.total, sizer.receipt.fractions);
+    if (x.kind === 1) {
+      const { ty, p } = x.pair;
+      if (typeLevels(ty) > levels) throw new ExecutionLimit(`an embedded pair exceeds ${levels} type levels`);
+      const n = typeNodes(ty) + payloadNodes(ty, p);
+      if (n > pairNodes) throw new ExecutionLimit(`an embedded pair exceeds ${pairNodes} expanded nodes`);
+      if (n > aggregates[x.aggregate] - used[x.aggregate]!) throw new ExecutionLimit(`${aggregate} exceeds ${aggregates[x.aggregate]} expanded nodes`);
+      used[x.aggregate]! += n;
+      sizer.octets(PAIR_HEAD);
+      sizer.value(x.pair);
+      continue;
+    }
+    boundRecord(x.fields, levels, pairNodes);
+    sizer.record(x.fields);
   }
   const total = sizer.total;
   return Object.freeze({
     total,
-    fractions: sizer.receipt.fractions,
     write(): Uint8Array {
-      const out = new Out(meter, new Uint8Array(total));
+      const out = new Out(new Uint8Array(total));
       const { to } = out;
       for (const x of opened) {
         if (x.kind === 0) {
@@ -957,9 +916,8 @@ export function pairOctets(value: Value, limit: number): number {
   return sizer.total;
 }
 
-export function readTypeItem(bytes: Uint8Array, meter: ValueWork): ValueType | null {
-  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
-  const b = new Build(meter);
+export function readTypeItem(bytes: Uint8Array): ValueType | null {
+  const b = new Build();
   const c = new Cursor(bytes);
   try {
     const ty = readType(b, c, 1);

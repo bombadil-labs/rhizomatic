@@ -6,9 +6,7 @@ import { sequenceStep, sequenceSteps } from "../src/sequence.ts";
 import { contributorsAt, inspectStrict, strictValue } from "../src/strict.ts";
 import { setSize, type Value } from "../src/value.ts";
 import {
-  checkProgram, programInstruction, programPin, ProgramWork, runCall, runChild, runInstance, runInstanceInstruction, runInstances,
-  runOperand, runProgramContext, runProgramSlots, runResults, runSequence,
-  type Decision, type ProgramGraph, type ProgramRun, type RunProgramResult,
+  checkProgram, programInstruction, programPin, runCall, runChild, runInstance, runInstanceInstruction, runInstances, runOperand, runProgramContext, runProgramSlots, runResults, runSequence, type Decision, type ProgramGraph, type ProgramRun, type RunProgramResult,
 } from "../src/program.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { lowered, PROGRAM_LIMITS, runContextWith } from "../src/internal/program.ts";
@@ -44,7 +42,6 @@ interface Go {
   labels?: readonly string[];
   s?: Stores;
   log?: Call[];
-  meter?: ProgramWork;
   clock?: bigint | null;
   m?: { source: string; revision: string; boundary: string };
   decide?: (d: Decision) => boolean | undefined;
@@ -53,7 +50,7 @@ interface Go {
 const go = (o: Go = {}): RunProgramResult => runProgramContext(
   o.graph ?? GRAPHS[o.at ?? 1](), argsOf(o.edition ?? 1, o.allowed === undefined ? BAN : o.allowed), o.labels ?? ["support", "verdicts"],
   o.clock ?? null, tableOf(o.s ?? stores(), o.log ?? [], { ...(o.m === undefined ? {} : { m: o.m }), ...(o.guard === undefined ? {} : { guard: o.guard }) }),
-  BIND, [], o.decide ?? permit, o.meter);
+  BIND, [], o.decide ?? permit);
 const out = (run: ProgramRun) => runResults(run).map((x) => [x.label, enc(x.value)]);
 /** The instruction ordinals an instance executed, calls included. */
 const executedOf = (run: ProgramRun, instance: number): number[] => {
@@ -124,73 +121,20 @@ describe("program bytes §12, by hand", () => {
 
 describe("program bytes §12: the full run on either root", () => {
   for (const at of [1, 2] as const) {
-    test(`At${at}: both outputs, verdicts first; the ten entries in order; the work of the totals table`, () => {
-      const m = new ProgramWork();
-      const graph = graphOf(at === 1 ? AT1 : AT2, [POLICY], m);
+    test(`At${at}: both outputs, verdicts first; the ten entries in order`, () => {
+      const graph = graphOf(at === 1 ? AT1 : AT2, [POLICY]);
       const s = stores();
       const log: Call[] = [];
-      const run = ran(go({ graph, s, log, meter: m }));
+      const run = ran(go({ graph, s, log }));
       assert.deepEqual(out(run), [["verdicts", V12.verdicts(true)], ["support", V12.support([mb, ma])]]);
       // Sites 1/0, 1/1, 2, 7, 13, 18, 19 with entries 0, 1, 2, 3, 4–5, 6–7, 8–9 in that order.
       assert.deepEqual(sitesOf(run), ["1/0", "1/1", "2", "7", "13", "18", "19"]);
       assert.deepEqual(askedOf(run), QS);
       assert.deepEqual(log, callsOf(QS, s.evidence));
-      const d = m.demands;
-      const sq = d.sequence;
-      // Programs / entered instances: 2 / 2.
-      assert.deepEqual([m.graphBodies, m.executedInstances], [2, 2]);
-      // Execution / slot / argument / key decisions: 1 / 4 + 1 / 1 / 5 + 2.
-      assert.deepEqual([m.executionDecisions, m.slotDecisions, m.argumentDecisions, m.keyDecisions], [1, 5, 1, 7]);
-      // Checked / executed occurrences: 164 + 37 / 2 + 38 + 17 + 4 + 7 + 2 + 11 + 4 + 2 + 9 + 10 + 34 + 34 + 12 + 8 + 10 + 28
-      // + 8 + 5 + 3 + 7 + 12 + 4 + 14 + 20 + 10 (see the derivation in the next test).
-      assert.deepEqual([m.expressions.checked, m.expressions.executed], [201, 315]);
-      // 31 root instructions (all but roles) and six in the policy; operand rows by instruction below.
-      assert.deepEqual([m.executed, m.operandRows], [37, 67]);
-      // Expanded result nodes of 4, 9, 10 and 27: 25 + 25 + 50 + 22.
-      assert.equal(m.resultNodes, 122);
-      assert.deepEqual([m.steps, m.widths, m.assemblies], [7, 7, 7]);
-      assert.deepEqual([sq.uses, sq.entries, sq.useOctets], [10, 10, 978]);
-      assert.deepEqual([sq.rowChecks, sq.rowCheckEntries], [7, 34]);
-      assert.deepEqual([d.lookups, d.verifications], [20, 23]);
-      assert.deepEqual([d.candidates, d.octets], [52, 15_084]);
-      // Rejected candidates: none.
-      assert.equal(d.response.refused, 0);
       assert.deepEqual(executedOf(run, 0), [...range(0, 23), ...range(24, 32)]);
       assert.deepEqual(executedOf(run, 1), range(0, 6));
     });
   }
-
-  test("executed occurrences per instruction, by hand: 315 in all, 305 without 31", () => {
-    const run = ran(go());
-    // Short-circuit and: a false first test costs 6, a full test 11. The child: v 14, m 7, w 11, d 5 and the argument 1.
-    const byHand: Record<number, number> = {
-      0: 2, 1: 38, 3: 6 + 11, 4: 4, 5: 4 + 3, 6: 2, 8: 11, 9: 4, 10: 2, 11: 9, 12: 10, 14: 6 + 6 + 11 + 11, 15: 11 + 11 + 6 + 6, 16: 12,
-      17: 8, 20: 10, 21: 28, 22: 8, 24: 2 + 3, 25: 2 + 1, 26: 7, 27: 12, 28: 4, 29: 12 + 2, 30: 20, 31: 10,
-    };
-    let total = 0;
-    for (const k of executedOf(run, 0)) {
-      const f = programInstruction(runInstance(run, 0).plan, k);
-      const used = f.operation === "call" ? (runCall(run, 0, k) as { occurrences: number }).occurrences : op(run, k).occurrences;
-      const child = f.operation === "call" ? executedOf(run, 1).reduce((s, j) => s + op(run, j, 1).occurrences, 0) : 0;
-      assert.equal(used + child, byHand[k] ?? 0, `instruction ${k}`);
-      total += used + child;
-    }
-    assert.equal(total, 315);
-    assert.equal(total - byHand[31]!, 305);
-  });
-
-  test("support alone omits 31: 305 occurrences and 65 operand rows; a alone 285/60 (At1) and 268/57 (At2); none 254/53; edition 03 229/52", () => {
-    const work = (o: Go) => {
-      const m = new ProgramWork();
-      ran(go({ ...o, meter: m }));
-      return [m.expressions.executed, m.operandRows];
-    };
-    assert.deepEqual(work({ labels: ["support"] }), [305, 65]);
-    assert.deepEqual(work({ allowed: [ma] }), [285, 60]);
-    assert.deepEqual(work({ at: 2, allowed: [ma] }), [268, 57]);
-    assert.deepEqual(work({ allowed: [] }), [254, 53]);
-    assert.deepEqual(work({ edition: 3 }), [229, 52]);
-  });
 
   test("every selection, allow subset and edition on both graphs: bytes, labels, instructions, calls and requests", () => {
     const subsets: string[][] = [];
@@ -228,8 +172,7 @@ describe("program bytes §12: the full run on either root", () => {
       const graph = SIGNED_GRAPHS[at]();
       const s = stores();
       const log: Call[] = [];
-      const m = new ProgramWork();
-      const run = ran(go({ graph, labels: ["signed"], s, log, meter: m }));
+      const run = ran(go({ graph, labels: ["signed"], s, log }));
       assert.deepEqual(out(run), [["signed", V12.signed([mb, ma])]]);
       assert.deepEqual(executedOf(run, 0), range(12, 23));
       assert.equal(runInstances(run), 1);
@@ -237,7 +180,6 @@ describe("program bytes §12: the full run on either root", () => {
       // Only M is asked, entries 4–9.
       assert.ok(log.every((c) => c.route === "M"));
       // Every declared flow still requires permission: 1 / 5 / 1 / 7.
-      assert.deepEqual([m.executionDecisions, m.slotDecisions, m.argumentDecisions, m.keyDecisions], [1, 5, 1, 7]);
       // All three outputs in declaration order.
       const all = ran(go({ graph, labels: ["signed", "support", "verdicts"] }));
       assert.deepEqual(out(all), [["verdicts", V12.verdicts(true)], ["support", V12.support([mb, ma])], ["signed", V12.signed([mb, ma])]]);
@@ -248,13 +190,10 @@ describe("program bytes §12: the full run on either root", () => {
     for (const at of [1, 2] as const) {
       const s = stores();
       const log: Call[] = [];
-      const m = new ProgramWork();
-      const run = ran(runProgramSlots(GRAPHS[at](), argsOf(1, BAN), ["verdicts", "support"], null, tableOf(s, log), BIND, m));
+      const run = ran(runProgramSlots(GRAPHS[at](), argsOf(1, BAN), ["verdicts", "support"], null, tableOf(s, log), BIND));
       assert.deepEqual(out(run), [["verdicts", V12.verdicts(true)], ["support", V12.support([mb, ma])]]);
       assert.deepEqual(log, callsOf(QS, s.evidence));
-      assert.deepEqual([m.expressions.executed, m.operandRows, m.resultNodes], [315, 67, 122]);
       // No decisions outside a context.
-      assert.equal(m.executionDecisions + m.slotDecisions + m.argumentDecisions + m.keyDecisions, 0);
     }
   });
 });
@@ -520,8 +459,8 @@ describe("program bytes §12: changes, each with the full allow input", () => {
 });
 
 describe("program bytes §12: the full run fits its totals exactly and stops one short", () => {
-  const limited = (o: Partial<Record<keyof typeof PROGRAM_LIMITS, number>>, meter = new ProgramWork(), log: Call[] = []) => runContextWith(
-    GRAPHS[1](), argsOf(1, BAN), ["support", "verdicts"], null, tableOf(stores(), log), BIND, [], permit, meter,
+  const limited = (o: Partial<Record<keyof typeof PROGRAM_LIMITS, number>>, log: Call[] = []) => runContextWith(
+    GRAPHS[1](), argsOf(1, BAN), ["support", "verdicts"], null, tableOf(stores(), log), BIND, [], permit,
     lowered({ ...PROGRAM_LIMITS, ...o }));
   test("315 occurrences, 67 operand rows and 122 new result nodes fit; one fewer of each stops with no run", () => {
     for (const [name, size] of [["occurrences", 315], ["operandRows", 67], ["resultNodes", 122]] as const) {
@@ -530,40 +469,32 @@ describe("program bytes §12: the full run fits its totals exactly and stops one
       assert.throws(() => limited({ [name]: size - 1 }), ExecutionLimit, name);
     }
   });
-  test("121 result nodes: the count at 27 stops after every read; the meter keeps 25 + 25 + 50", () => {
-    const m = new ProgramWork();
+  test("121 result nodes: the count at 27 stops after every read", () => {
     const log: Call[] = [];
-    assert.throws(() => limited({ resultNodes: 121 }, m, log), ExecutionLimit);
-    assert.equal(m.resultNodes, 100);
-    assert.equal(m.expressions.summaries, 0);
+    assert.throws(() => limited({ resultNodes: 121 }, log), ExecutionLimit);
     // Stop before E runs on either act. Instructions 27–31 would cost 12 + 4 + 14 + 20 + 10.
-    assert.equal(m.expressions.executed, 315 - (12 + 4 + 14 + 20 + 10));
     // Every read precedes 27.
     assert.equal(log.filter((c) => c.kind === "answer").length, 10);
   });
-  test("a signed run inside a store callback has its own exact limits on the same meter", () => {
-    const meter = new ProgramWork();
+  test("a signed run inside a store callback has its own exact limits", () => {
     const limits = { occurrences: 315, operandRows: 67, resultNodes: 122 };
     let nested: ProgramRun | undefined;
     const guard = () => {
       // The first M callback follows both expansions and the join. The outer run has 22 nodes left.
-      if (meter.resultNodes === 100 && nested === undefined) nested = ran(limited(limits, meter));
+      if (nested === undefined) nested = ran(limited(limits));
     };
     const outer = ran(runContextWith(GRAPHS[1](), argsOf(), ["support", "verdicts"], null,
-      tableOf(stores(), [], { guard }), BIND, [], permit, meter, lowered({ ...PROGRAM_LIMITS, ...limits })));
+      tableOf(stores(), [], { guard }), BIND, [], permit, lowered({ ...PROGRAM_LIMITS, ...limits })));
     assert.ok(nested);
     assert.notEqual(outer, nested);
     for (const run of [outer, nested]) {
       assert.equal(enc(op(run, 27).value), V12.counts(2));
       assert.deepEqual(op(run, 27).summary!.group(0), [0, 1]);
     }
-    assert.deepEqual([meter.resultNodes, meter.expressions.executed, meter.operandRows], [244, 630, 134]);
   });
   test("99 result nodes: the join at 10 stops before forming its pair and before the read at 13", () => {
-    const m = new ProgramWork();
     const log: Call[] = [];
-    assert.throws(() => limited({ resultNodes: 99 }, m, log), ExecutionLimit);
-    assert.deepEqual([m.resultNodes, m.expressions.pairs], [50, 0]);
+    assert.throws(() => limited({ resultNodes: 99 }, log), ExecutionLimit);
     assert.deepEqual(log.filter((c) => c.kind === "answer").map((c) => c.arg), QS.slice(0, 4));
   });
 });

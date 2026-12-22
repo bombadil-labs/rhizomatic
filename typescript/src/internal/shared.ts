@@ -9,18 +9,14 @@ import { requireBoundRule, startSharedRules, startSourceRule } from "./value/rul
 import { type Correction, finishCorrection } from "./correct.ts";
 import { type DemandEntry, type Demands, sharedSealer } from "./comparison.ts";
 import type { Position } from "./decisions.ts";
-import { CorrectWork } from "./correct-work.ts";
 import {
   responseValue, sequenceBounds, startSharedStepper, traverseDiscovery, traverseDiscoveryParts, traverseEndpoints, responseRows, type Acquirer, type PartsVisitRun, type Failure, type SharedStepper, type UseKind,
 } from "./decisions.ts";
-import { DemandsWork } from "./demands.ts";
-import { DiscoverWork } from "./discover-work.ts";
 import { demandsPerRef, indexParts, partitionMisses, type PartsRanges, type PartsState, SEEDS_T, ROLES_T, POINTER_SET } from "./discover.ts";
-import { ResponseWork } from "./response.ts";
+import { freshFractionBudget, type FractionBudget } from "./fractions.ts";
 import {
   DEFAULT_SEQUENCE_LIMITS, MAX_SEQUENCE_COLUMNS, prepareCheckedStepwise, prepareStepwise, readColumns, type CheckedColumns, type SequenceLimits,
 } from "./sequence.ts";
-import { SequenceWork } from "./sequence-work.ts";
 import { arrayLength } from "./host.ts";
 
 /** An indexed strict read: its index, checked key Set and slot of distinct table positions. */
@@ -94,10 +90,7 @@ function readSlot(slot: unknown, c: number, what: string, total: { widths: numbe
   return Object.freeze(out);
 }
 
-function prepare(at: unknown, columns: unknown, steps: unknown, meter: DemandsWork, bounds: ReturnType<typeof sequenceBounds>) {
-  const sw = DemandsWork.sequenceMeter(meter);
-  SequenceWork.call(sw);
-  const vw = ResponseWork.valueMeter(DemandsWork.responseMeter(meter));
+function prepare(at: unknown, columns: unknown, steps: unknown, bounds: ReturnType<typeof sequenceBounds>) {
   if (at !== null && typeof at !== "bigint") throw new TypeError("the clock is null or a bigint Time");
   if (!Array.isArray(columns)) throw new TypeError("the columns must be an array");
   const c = arrayLength(columns);
@@ -119,7 +112,7 @@ function prepare(at: unknown, columns: unknown, steps: unknown, meter: DemandsWo
       const index: unknown = step.index;
       if (!isIndexName(index)) throw new TypeError("expected one of the seven index names");
       const keys: unknown = step.keys;
-      const binding = bindKeys(index, keys as Value, vw);
+      const binding = bindKeys(index, keys as Value);
       if (binding === null) throw new TypeError("the keys must be a Set of an exact key schema of the index");
       if (index === "all") throw new TypeError("an indexed read cannot use the all index");
       const k = setSize(keys as Value);
@@ -133,8 +126,8 @@ function prepare(at: unknown, columns: unknown, steps: unknown, meter: DemandsWo
       const roles: unknown = step.roles;
       if (!isValue(seeds)) throw new TypeError("the candidates must be a checked Value");
       if (!isValue(roles)) throw new TypeError("the roles must be a checked Value");
-      if (!hasType(seeds, SEEDS_T, vw)) throw new TypeError("the candidates must be a Set({ref Ref})");
-      if (!hasType(roles, ROLES_T, vw)) throw new TypeError("the roles must be a Set({role Text})");
+      if (!hasType(seeds, SEEDS_T)) throw new TypeError("the candidates must be a Set({ref Ref})");
+      if (!hasType(roles, ROLES_T)) throw new TypeError("the roles must be a Set({role Text})");
       const sz = setSize(seeds);
       const r = setSize(roles);
       // S fixes the incoming uses of every seed; H and P cost their widths only.
@@ -147,8 +140,7 @@ function prepare(at: unknown, columns: unknown, steps: unknown, meter: DemandsWo
       throw new TypeError("a step is a read or a correction");
     }
   }
-  SequenceWork.widths(sw, total.widths);
-  return { plans, reserved: total.uses, ...readColumns(at as bigint | null, columns, c, answering, meter) };
+  return { plans, reserved: total.uses, ...readColumns(at as bigint | null, columns, c, answering) };
 }
 
 /** One passed read: its operation, slot names and positions, local Demands and strict result. */
@@ -272,18 +264,16 @@ export function runShared(
   at: unknown,
   columns: unknown,
   steps: unknown,
-  meter: DemandsWork,
   label: ((ref: Uint8Array) => Uint8Array) | null = null,
   limits: SharedLimits = DEFAULT_SHARED_LIMITS,
 ): SharedOutcome {
-  DemandsWork.sequenceMeter(meter);
   const bounds = sequenceBounds(limits.sequence);
   const pairNodes = limits.pairNodes;
   if (!Number.isSafeInteger(pairNodes) || pairNodes < 0 || pairNodes > MAX_NODES) throw new TypeError("a private limit can only be lowered");
   const startRule = startSharedRules(limits.rule);
-  const prepared = prepare(at, columns, steps, meter, bounds);
-  const stepper = startSharedStepper(prepared, meter, label, bounds, prepared.reserved);
-  const execute = stepExecutor(stepper, prepared, meter, startRule, pairNodes, label === null);
+  const prepared = prepare(at, columns, steps, bounds);
+  const stepper = startSharedStepper(prepared, label, bounds, prepared.reserved, freshFractionBudget());
+  const execute = stepExecutor(stepper, prepared, startRule, pairNodes, label === null);
   for (let step = 0; step < prepared.plans.length; step += 1) {
     const plan = prepared.plans[step]!;
     const result = plan.kind === "read" ? execute.read(plan) : execute.correct(plan);
@@ -296,11 +286,10 @@ export function runShared(
 }
 
 function stepExecutor(
-  stepper: SharedStepper, prepared: { readonly names: readonly string[] }, meter: DemandsWork,
+  stepper: SharedStepper, prepared: { readonly names: readonly string[] },
   rules: (rule: BoundRule) => ReturnType<typeof startSourceRule>, pairNodes: number, materialize: boolean,
 ) {
   const sealer = sharedSealer();
-  const cw = DemandsWork.correctMeter(meter);
   const done: (ReadState | CorrectionState | DiscoveryState | ProbeState)[] = [];
   return {
     read({ index, keys, binding, k, slot }: ReadPlan): ProgramStep<ReadState | null> {
@@ -309,7 +298,7 @@ function stepExecutor(
       if (!materialize) return { ok: true, value: null };
       const names = Object.freeze(slot.map((j) => prepared.names[j]!));
       const sealed = sealer.step({ mode: "strict", index, keys, names, uses: stepped.uses });
-      const assembled = assembleStrict(index, keys, names, sealed.demands, meter);
+      const assembled = assembleStrict(index, keys, names, sealed.demands);
       if (!assembled.ok) return { ok: false, reason: assembled.reason, assembled: true };
       const state: ReadState = Object.freeze({
         kind: "read", index, keys, slot, names, demands: sealed.demands, read: assembled.read, entries: Uint32Array.from(sealed.entries),
@@ -322,7 +311,7 @@ function stepExecutor(
       if (stepped.outcome !== "passed") return { ok: false, reason: stepped.outcome };
       const names = Object.freeze(slot.map((j) => prepared.names[j]!));
       const sealed = sealer.step({ mode: "probe", index, keys, names, uses: stepped.uses });
-      const reports = assembleReports(index, keys, names, sealed.demands, meter);
+      const reports = assembleReports(index, keys, names, sealed.demands);
       const state: ProbeState = Object.freeze({
         kind: "probe", index, keys, slot, names, demands: sealed.demands, reports, entries: Uint32Array.from(sealed.entries),
       });
@@ -330,27 +319,22 @@ function stepExecutor(
       return { ok: true, value: state };
     },
     correct(plan: CorrectionPlan): ProgramStep<CorrectionState | null> {
-      const { s, r } = plan;
+      const { r } = plan;
       stepper.open();
       const session = rules(plan.rule);
-      const dw = CorrectWork.traversalMeter(cw);
-      DiscoverWork.call(dw);
-      DiscoverWork.reserve(dw, s * r * plan.S.length);
       const acquirer: Acquirer = {
-        x: stepper.traverse(dw),
+        x: stepper.traverse(),
         target: (n) => stepper.reserve(n),
         read: (w) => stepper.reserve(w),
         ask: (parts) => stepper.ask(parts),
       };
-      const run = traverseEndpoints({ seeds: plan.seeds, roles: plan.roles, r, S: plan.S, H: plan.H, P: plan.P, names: prepared.names, dw },
-        session, acquirer, pairNodes, meter);
+      const run = traverseEndpoints({ seeds: plan.seeds, roles: plan.roles, r, S: plan.S, H: plan.H, P: plan.P, names: prepared.names },
+        session, acquirer, pairNodes);
       if (run.outcome !== "passed") {
         stepper.refuse();
         return { ok: false, reason: run.outcome };
       }
       if (!stepper.rows()) {
-        DiscoverWork.refuse(dw);
-        CorrectWork.refuse(cw);
         stepper.refuse();
         return { ok: false, reason: "incomplete" };
       }
@@ -359,7 +343,7 @@ function stepExecutor(
         return { ok: true, value: null };
       }
       const numberOf = (p: Parameters<typeof stepper.entryOf>[0]) => stepper.entryOf(p);
-      const finished = finishCorrection(sealer.correction(run, numberOf), meter);
+      const finished = finishCorrection(sealer.correction(run, numberOf));
       if (!finished.ok) {
         stepper.refuse();
         return { ok: false, reason: finished.reason };
@@ -377,26 +361,23 @@ function stepExecutor(
     discover(plan: {
       readonly seeds: Value; readonly roles: Value; readonly r: number; readonly S: readonly number[]; readonly mode: "whole" | "whole-and-parts";
     }): ProgramStep<DiscoveryState | null> {
-      const dw = DemandsWork.discoverMeter(meter);
-      DiscoverWork.call(dw);
       stepper.open();
       const firstUse = stepper.log.entry.length;
       const acquirer: Acquirer = {
-        x: stepper.traverse(dw),
+        x: stepper.traverse(),
         target: (n) => stepper.reserve(n),
         read: () => {
           throw new Error("a discovery makes no endpoint or source read");
         },
         ask: (parts) => stepper.ask(parts),
       };
-      const dplan = { seeds: plan.seeds, roles: plan.roles, r: plan.r, S: plan.S, dw };
+      const dplan = { seeds: plan.seeds, roles: plan.roles, r: plan.r, S: plan.S };
       const run = plan.mode === "whole" ? traverseDiscovery(dplan, acquirer) : traverseDiscoveryParts(dplan, acquirer);
       if (run.outcome !== "passed") {
         stepper.refuse();
         return { ok: false, reason: run.outcome };
       }
       if (!stepper.rows()) {
-        DiscoverWork.refuse(dw);
         stepper.refuse();
         return { ok: false, reason: "incomplete" };
       }
@@ -404,7 +385,6 @@ function stepExecutor(
         stepper.close();
         return { ok: true, value: null };
       }
-      const vw = ResponseWork.valueMeter(DemandsWork.responseMeter(meter));
       // Every local demand in order, and the incoming ones that feed the result.
       let all: Position[];
       let incoming: Position[];
@@ -452,7 +432,6 @@ function stepExecutor(
         visitStarts[V] = all.length;
         targetStarts[V] = positions.length;
         incomingDemand = Uint32Array.from(inc);
-        DiscoverWork.positionLinks(dw, exposeDemands.length);
         ranges = {
           visitStarts, targetStarts, positions: Object.freeze(positions), exposeStarts: Uint32Array.from(exposeStarts),
           exposeDemands: Uint32Array.from(exposeDemands), exposeRows: Uint32Array.from(exposeRows),
@@ -462,10 +441,10 @@ function stepExecutor(
         if (p.response === null || !p.response.ok) throw new Error("a passed discovery holds checked responses");
         return responseValue(p.response.response).value;
       });
-      const empty = makeValue(POINTER_SET, [], vw);
+      const empty = makeValue(POINTER_SET, []);
       if (!empty.ok) throw new Error("Set(Pointer) is a legal type");
-      const built = buildPointerUnion(empty.value, responses, vw, dw);
-      const reached = reachedRefs(plan.seeds, run.found, vw, dw);
+      const built = buildPointerUnion(empty.value, responses);
+      const reached = reachedRefs(plan.seeds, run.found);
       // Sizes and misses over every local demand, both indexes; contributors by local demand.
       const sizes = new Uint32Array(all.length);
       for (let d = 0; d < all.length; d += 1) sizes[d] = responseRows(all[d]!);
@@ -476,12 +455,6 @@ function stepExecutor(
       for (let d = 0, t = 0; d < all.length; d += 1) if (sizes[d] === 0) misses[t++] = d;
       const pairDemands = incomingDemand === null ? built.demands : built.demands.map((u) => incomingDemand![u]!);
       const discovery = Uint32Array.from(all.map((p) => stepper.entryOf(p)));
-      let retained = run.visits.length + plan.S.length + all.length + missCount + built.starts.length + 2 * built.demands.length;
-      if (parts !== null) {
-        retained += 2 * (run.visits.length + 1) + parts.positions.length + parts.exposeStarts.length + 2 * parts.exposeDemands.length
-          + parts.rowStarts.length + parts.rowTargets.length + all.length + missCount;
-      }
-      DiscoverWork.retain(dw, missCount, retained);
       const state: DiscoveryState = Object.freeze({
         kind: "discover", seeds: plan.seeds, roles: plan.roles, S: plan.S, names: Object.freeze(plan.S.map((j) => prepared.names[j]!)),
         reached, visits: Object.freeze(run.visits.map((v) => v.ref)), roleCount: plan.r, value: built.value, starts: built.starts,
@@ -546,24 +519,23 @@ export function beginProgramShared(
   widths: number,
   answering: ReadonlySet<number>,
   reserved: number,
-  meter: DemandsWork,
   label: ((ref: Uint8Array) => Uint8Array) | null,
   limits: SequenceLimits,
   checked: CheckedColumns | null,
   rules: (rule: BoundRule) => ReturnType<typeof startSourceRule>,
   pairNodes: number = MAX_NODES,
+  fractions: FractionBudget = freshFractionBudget(),
 ) {
   const bounds = sequenceBounds(limits);
   const prepared = checked === null
-    ? prepareStepwise(at, columns, count, widths, answering, reserved, meter, bounds)
-    : prepareCheckedStepwise(checked, count, widths, answering, reserved, meter, bounds);
-  const stepper = startSharedStepper(prepared, meter, label, bounds, reserved);
-  const execute = stepExecutor(stepper, prepared, meter, rules, pairNodes, true);
-  const vw = ResponseWork.valueMeter(DemandsWork.responseMeter(meter));
+    ? prepareStepwise(at, columns, count, widths, answering, reserved, bounds)
+    : prepareCheckedStepwise(checked, count, widths, answering, reserved, bounds);
+  const stepper = startSharedStepper(prepared, label, bounds, reserved, fractions);
+  const execute = stepExecutor(stepper, prepared, rules, pairNodes, true);
   return {
     names: prepared.names,
     read(index: IndexName, keys: Value, known: boolean, slot: readonly number[]): ProgramStep<ReadState> {
-      const binding = bindKeys(index, keys, vw);
+      const binding = bindKeys(index, keys);
       if (binding === null) throw new Error("checked keys have an exact key schema of the index");
       const k = setSize(keys);
       if (!known) stepper.reserve(k * slot.length);
@@ -573,7 +545,7 @@ export function beginProgramShared(
       return { ok: true, value: result.value };
     },
     probe(index: IndexName, keys: Value, known: boolean, slot: readonly number[]): ProgramStep<ProbeState> {
-      const binding = bindKeys(index, keys, vw);
+      const binding = bindKeys(index, keys);
       if (binding === null) throw new Error("checked keys have an exact key schema of the index");
       const k = setSize(keys);
       if (!known) stepper.reserve(k * slot.length);

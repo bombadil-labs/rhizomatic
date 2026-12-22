@@ -4,7 +4,7 @@ import { decodeInvocation } from "../src/invocation.ts";
 import { observationForm } from "../src/observation.ts";
 import { runDecision, runObserved, type Decision } from "../src/program.ts";
 import { rootBindingBytes } from "../src/root.ts";
-import { CallWork, compareCall, traceBytes, traceEntries, traceRoot, type RunCallsResult } from "../src/calls.ts";
+import { compareCall, traceBytes, traceEntries, traceRoot, type RunCallsResult } from "../src/calls.ts";
 import { runCallsFor } from "../src/internal/calls.ts";
 import {
   arm, catalogStore, clean, ctxColumn, decider, derive, directSelection, ECHO16, hex, KEYS, PAIR, PAIR_EMPTY, PAIR_X, runPairCase, SCAN, sha, unhex,
@@ -26,10 +26,8 @@ const pairOf = (c: State, d: State, o: { sel?: (0 | 1)[]; bind?: "CD" | "CC"; de
 
 describe("probes: binding and the execution decision", () => {
   test("probe bind once: Pair asks eleven decisions and emits one root", () => {
-    const meter = new CallWork();
-    const { seen } = runPairCase({ level: "answer", bind: "CD", sel: [0, 1], c: 2, d: 2 }, { meter });
+    const { seen } = runPairCase({ level: "answer", bind: "CD", sel: [0, 1], c: 2, d: 2 }, {});
     assert.equal(seen.length, 11);
-    assert.deepEqual([meter.root.bindings, meter.root.roots], [1, 1]);
   });
   test("probe recordCalls: the execution decision carries it and denying it alone refuses at the root", () => {
     const { seen } = pairOf(2, 2);
@@ -40,7 +38,7 @@ describe("probes: binding and the execution decision", () => {
   });
   test("probe inspection keeps publications, batch and recordCalls", () => {
     const r = runCallsFor(selectionOf(hex(H), [hex(P)], [choiceOf([0n], BODY.KP, PIN.P)]), [["r", pairValue(R_ARG)]], ["keep"], [], "replay", true, null,
-      [], [], [], () => true, new CallWork());
+      [], [], [], () => true);
     assert.ok(r.outcome.ok);
     const d = runDecision(r.outcome.run, 0);
     assert.ok(d.kind === "execution");
@@ -57,7 +55,7 @@ describe("probes: binding and the execution decision", () => {
   });
   test("probe restriction order: Window's root is the same for restrictions given and reversed", () => {
     const run = (rs: typeof RESTRICT) => runCallsFor(selectionOf(WINDOW, [PARENT, COMPARE]), ARGS(), ["original", "limited"], [], "replay", false, null,
-      fiveTable(five(), []), WINDOW_BIND, rs, () => true, new CallWork());
+      fiveTable(five(), []), WINDOW_BIND, rs, () => true);
     const a = run(RESTRICT);
     const b = run(RESTRICT.slice().reverse());
     assert.equal(hex(rootBindingBytes(traceRoot(b.diagnostic!))), hex(rootBindingBytes(traceRoot(a.diagnostic!))));
@@ -89,7 +87,7 @@ describe("probes: what is recorded", () => {
       instructions: [decl.ins("a", call("c", [arg("r", "relation", opd("r"))], [], ["o"])), decl.ins("b", call("c", [arg("r", "relation", opd("r"))], [], ["o"]))],
       outputs: [decl.out("x", T, opd("a", "o")), decl.out("y", T, opd("b", "o"))],
     }));
-    const r = runCallsFor(selectionOf(P2, [CHILD]), [["r", pairValue(R_ARG)]], ["x", "y"], [], "answer", false, null, [], [], [], () => true, new CallWork());
+    const r = runCallsFor(selectionOf(P2, [CHILD]), [["r", pairValue(R_ARG)]], ["x", "y"], [], "answer", false, null, [], [], [], () => true);
     const root = hex(rootBindingBytes(traceRoot(r.diagnostic!)));
     assert.deepEqual(items(r), [clean(callHex(sha(root), 0, [clean(R_ARG)])), clean(callHex(sha(root), 1, [clean(R_ARG)]))]);
   });
@@ -125,12 +123,10 @@ describe("probes: comparison, inspection and outcomes", () => {
     return d.identity;
   };
   test("probe compare counts: an equal claim compares every octet; a wrong parent stops at its first octet", () => {
-    const m = new CallWork();
     const w = want(2, 2);
-    assert.equal(compareCall(t(), 1, claim(w.entries[1]!.item), m), true);
-    assert.equal(compareCall(t(), 1, claim(clean(callHex(sha(w.entries[2]!.item), 2, [PAIR_X, PAIR_X]))), m), false);
+    assert.equal(compareCall(t(), 1, claim(w.entries[1]!.item)), true);
+    assert.equal(compareCall(t(), 1, claim(clean(callHex(sha(w.entries[2]!.item), 2, [PAIR_X, PAIR_X])))), false);
     const first = [...unhex(w.entries[1]!.item)].findIndex((b, i) => b !== unhex(clean(callHex(sha(w.entries[2]!.item), 2, [PAIR_X, PAIR_X])))[i]);
-    assert.equal(m.comparedOctets, 160 + first + 1);
   });
   test("probe last octet: a claim differing only in its last octet is unequal", () => {
     const w = want(2, 2);
@@ -152,7 +148,7 @@ describe("probes: comparison, inspection and outcomes", () => {
       const log: Logged[] = [];
       const a = arm();
       return runCallsFor(directSelection(SCAN, [ECHO16]), [["keys", KEYS()]], ["repeated"], ["original"], level, false, null,
-        [ctxColumn("C", 2, catalogStore("C", 2), log, a)], [["catalog", [0]]], [], decider(a).decide, new CallWork());
+        [ctxColumn("C", 2, catalogStore("C", 2), log, a)], [["catalog", [0]]], [], decider(a).decide);
     };
     const ans = run("answer");
     assert.ok(ans.outcome.ok);
@@ -175,22 +171,19 @@ describe("probes: comparison, inspection and outcomes", () => {
 
 describe("probes: work", () => {
   const limited = (total: number) => {
-    const meter = new CallWork();
     const log: Logged[] = [];
     let thrown: unknown = null;
     try {
       runCallsFor(directSelection(PAIR, [SCAN, ECHO16]), [["keys", KEYS()]], ["left", "right"], [], "answer", false, null,
-        [ctxColumn("C", 2, catalogStore("C", 2), log, arm()), ctxColumn("D", 2, catalogStore("D", 2), log, arm())], [["a", [0]], ["b", [1]]], [], () => true,
-        meter, { octets: 16_777_216, arguments: 64, pairLevels: 128, pairNodes: 65_536, argumentNodes: 262_144, total });
+        [ctxColumn("C", 2, catalogStore("C", 2), log, arm()), ctxColumn("D", 2, catalogStore("D", 2), log, arm())], [["a", [0]], ["b", [1]]], [], () => true, { octets: 16_777_216, arguments: 64, pairLevels: 128, pairNodes: 65_536, argumentNodes: 262_144, total });
     } catch (e) {
       thrown = e;
     }
-    return { meter, log, thrown };
+    return { log, thrown };
   };
   test("probe aggregate: 543 stops at the last Echo, across both branches", () => {
     const s = limited(543);
     assert.ok(s.thrown !== null);
-    assert.deepEqual([s.meter.attempts, s.meter.items], [4, 3]);
   });
   test("probe charge before entry: a first child that cannot fit is never run", () => {
     const s = limited(111);
@@ -205,7 +198,7 @@ describe("probes: work", () => {
       instructions: [decl.ins("e", call("echo", [arg("first", "relation", opd("keys")), arg("second", "relation", opd("keys"))], [], ["kept"]))],
       outputs: [decl.out("o", ar("0d", ar("0e", ar(ar(tx("ref"), "06")))), opd("e", "kept"))],
     }));
-    assert.throws(() => runCallsFor(selectionOf(TWICE, [ECHO16]), [["keys", KEYS()]], ["o"], [], "answer", false, null, [], [], [], () => true, new CallWork(),
+    assert.throws(() => runCallsFor(selectionOf(TWICE, [ECHO16]), [["keys", KEYS()]], ["o"], [], "answer", false, null, [], [], [], () => true,
       { octets: 16_777_216, arguments: 64, pairLevels: 128, pairNodes: 65_536, argumentNodes: 11, total: 16_777_216 }));
   });
   const NUM = "01";
@@ -219,7 +212,7 @@ describe("probes: work", () => {
     outputs: pairs.map((_, i) => decl.out(`o${i}`, ar("0d", ar("0e", "80")), opd(`s${i}`, "o"))),
   }));
   const fr = (pairs: readonly (readonly [string, string])[]) => runCallsFor(selectionOf(caller(pairs), [CHILD]), [["h", pairValue(pair(NUM, HEAVY))]],
-    pairs.map((_, i) => `o${i}`), [], "answer", false, null, [], [], [], () => true, new CallWork());
+    pairs.map((_, i) => `o${i}`), [], "answer", false, null, [], [], [], () => true);
   test("probe fractions per item: the heavy Number twice in one item crosses", () => {
     assert.throws(() => fr([[X.param("h"), X.param("h")]]), /fraction/);
   });
@@ -242,8 +235,7 @@ describe("probes: work", () => {
       ar(ar("01", "01"), "f4"),
       ar(ar(intHex(1n << 8192n), "01"), "f5"),
     );
-    assert.throws(() => runCallsFor(selectionOf(P3, [C2]), [["r", pairValue(pair(ST, rows))]], ["o"], [], "answer", false, null, [], [], [], () => true,
-      new CallWork()), /Number comparison exceeds/);
+    assert.throws(() => runCallsFor(selectionOf(P3, [C2]), [["r", pairValue(pair(ST, rows))]], ["o"], [], "answer", false, null, [], [], [], () => true), /Number comparison exceeds/);
   });
 });
 

@@ -5,7 +5,7 @@ import { makeValue } from "../src/value.ts";
 import { runProgramObserved, type Decision } from "../src/program.ts";
 import { decodeInvocation, identityBytes, invocationPin } from "../src/invocation.ts";
 import {
-  compareRoot, isRootBinding, rootBindingBytes, rootBindingDigest, rootBindingLength, rootBindingSelection, RootWork, type RootBinding,
+  compareRoot, isRootBinding, rootBindingBytes, rootBindingDigest, rootBindingLength, rootBindingSelection, type RootBinding,
 } from "../src/root.ts";
 import { selectionGraph as selectionGraphOf, selectionLinks } from "../src/publication.ts";
 import {
@@ -414,4 +414,4 @@ describe("the three opening questions", () => {
   });
 });
 
-void [K_PUB, J, COMP_B, E_RESTRICTION, isRootBinding, identityBytes, invocationPin, RootWork, unhex];
+void [K_PUB, J, COMP_B, E_RESTRICTION, isRootBinding, identityBytes, invocationPin, unhex];

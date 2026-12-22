@@ -5,7 +5,6 @@ import { runResults, type Decision } from "../src/program.ts";
 import { rootBindingBytes } from "../src/root.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { ask, checkMatch, itemsOf } from "./question-fixture.ts";
-import { decidedByBasis } from "./reach-paths.ts";
 import { answersOf, type Verified } from "./reproduce-fixture.ts";
 import { refusalItem } from "./result-fixture.ts";
 import { checkRecord } from "./retain-fixture.ts";
@@ -38,8 +37,6 @@ const callbacks = (s: Selection) => {
 function listed(v: Verified, r: WindowRow, what: string) {
   const { evidence } = five();
   const table = WINDOW_TABLE[r.selection];
-  const q = v.meter.question;
-  assert.deepEqual([q.bindings, q.refusals, q.root.matches, q.revisionComparisons, v.meter.listings, v.meter.executions], [1, 0, 1, 11, 1, 1], what);
   assert.deepEqual(v.log.filter((x) => x[0] === "roster"), table.map((e) => ["roster", COLUMN[e.name], e.q]), what);
   assert.deepEqual(v.log.flatMap((x) => (x[0] === "resolve" ? [x[1]] : [])).toSorted(),
     table.flatMap((e) => [evidence.get(e.q)!.o, evidence.get(e.q)!.z].map((b) => sha(hex(b)))).toSorted(), what);
@@ -48,8 +45,6 @@ function passes(v: Verified, r: WindowRow, what = windowName(r)) {
   assert.equal(v.r.ok, true, what);
   listed(v, r, what);
   const n = WINDOW_TABLE[r.selection].length;
-  assert.deepEqual([v.meter.verified, v.meter.assemblies, v.meter.comparisons], [1, 3, 3], what);
-  assert.deepEqual([v.meter.indexed, v.meter.pins, v.meter.answers], [n, n, n], what);
   assert.deepEqual(answersOf(v.log), FIRST_USE[r.selection], what);
 }
 
@@ -120,9 +115,7 @@ describe("§60: sixteen reports", () => {
       assert.equal(Math.abs(windowItems(row).invocation.length - windowItems(other).invocation.length), 26, what);
       const v = verifyWindow(claimBy(windowItems(row)), other);
       assert.equal(v.r.ok, false, what);
-      const q = v.meter.question;
-      assert.deepEqual([q.bindings, q.refusals, q.root.comparisons, q.root.matches, q.root.comparedOctets, q.revisionComparisons], [1, 0, 1, 0, 0, 0], what);
-      assert.deepEqual([v.meter.listings, v.meter.executions, v.log], [0, 0, []], what);
+      assert.deepEqual(v.log, [], what);
     }
   });
 
@@ -140,8 +133,7 @@ describe("§60: sixteen reports", () => {
         assert.equal(v.r.ok, false, windowName(row));
         listed(v, row, windowName(row));
         // The whole run was repeated: every delivery, and all three items made again.
-        assert.deepEqual([answersOf(v.log), v.meter.assemblies], [FIRST_USE.both, 3], windowName(row));
-        decidedByBasis(v.meter, x.evaluation, x.basis, swapped);
+        assert.deepEqual(answersOf(v.log), FIRST_USE.both, windowName(row));
         passes(verifyWindow(claimBy(x), row), row);
       }
     }
@@ -170,7 +162,6 @@ describe("§60: two faults", () => {
       assert.equal(v.r.ok, false, what);
       listed(v, row, what);
       assert.deepEqual(answersOf(v.log), FIRST_USE.both, what);
-      assert.deepEqual([v.meter.assemblies, v.meter.comparisons], [0, 0], what);
       passes(verifyWindow(claimBy(x), row), row);
     }
   });
@@ -191,8 +182,7 @@ describe("§60: two faults", () => {
         for (const parent of [0, 1]) {
           const v = verifyWindow(claimBy(windowItems(row, parent)), row, { parent: 1 });
           assert.equal(v.r.ok, false, what);
-          const q = v.meter.question;
-          assert.deepEqual([q.bindings, q.refusals, q.root.comparisons, v.meter.listings, v.meter.executions, v.log], [1, 1, 0, 0, 0, []], what);
+          assert.deepEqual(v.log, [], what);
           assert.deepEqual(v.seen, decisions(row, false).slice(0, 17), what);
         }
         passes(verifyWindow(claimBy(windowItems(row)), row), row);

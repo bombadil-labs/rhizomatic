@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  inputsChild, inputsComponent, inputsComponents, inputsEntry, inputsField, inputsInstance, inputsInstances, inputsMember, inputsSlot, InputsWork,
+  inputsChild, inputsComponent, inputsComponents, inputsEntry, inputsField, inputsInstance, inputsInstances, inputsMember, inputsSlot,
 } from "../src/inputs.ts";
 import {
   A_REF, B_REF, EMPTY_RECORD, entry, J, K, K_PUB, L, M64, N53, O_EMPTY, pair, R_ARG, R_T, responseT, S_SPEC, type BasisSpec, type Component4,
@@ -280,16 +280,12 @@ describe("rows: the attached key, then the value under its index", () => {
     ];
     for (const [label, c, want] of cases) assert.equal(verdict(rows(one(c)), R_GRAPH()), want, label);
   });
-  test("location counts both UTF-8 comparisons and ignores the version", () => {
-    const cost = (locator: string, version: string) => {
+  test("location matches UTF-8 and ignores the version", () => {
+    for (const [locator, version] of [["𐀀", "another version"], ["x", "0"]] as const) {
       const k = locationKey(locator, "s");
       const e = one(["location", LOCATION_KEY_T, k, POINTER_T, [row(k, P0(A_REF, "r", tg.ext("s", locator, version)))]]);
-      const m = new InputsWork();
-      assert.equal(verdict(rows(e), R_GRAPH(), m), "pass");
-      return m.value.octets;
-    };
-    // Three extra octets on each side, once in the attached key and once in the target.
-    assert.equal(cost("𐀀", "another version") - cost("x", "0"), 12);
+      assert.equal(verdict(rows(e), R_GRAPH()), "pass");
+    }
   });
   test("incoming: Target variants, versions and contexts", () => {
     const k = (target: string, context?: string | null) => ar(...(context === undefined ? [] : [ctxP(context)]), tx("r"), target);
@@ -312,18 +308,14 @@ describe("rows: the attached key, then the value under its index", () => {
     }
   });
   test("a fault in the last row; each row is counted", () => {
-    const m = new InputsWork();
     const two: One = ["pointers", REF_KEY_T, refKey(A_REF), POINTER_T, [row(refKey(A_REF), P0(A_REF, "r", t, null, 0)), row(refKey(A_REF), P0(B_REF, "r", t, null, 1))]];
-    assert.equal(verdict(rows(one(two)), R_GRAPH(), m), "fail");
-    assert.deepEqual([m.entries, m.rows], [1, 2]);
+    assert.equal(verdict(rows(one(two)), R_GRAPH()), "fail");
   });
   test("one complete Header per Ref across names and indexes; a time alone and two Headers in one response", () => {
     const all = (h: string): One => ["all", ALL_KEY_T, ALL_KEY, HEADER_T, [row(ALL_KEY, h)]];
     const author = (h: string): One => ["author", AUTHOR_KEY_T, authorKey(K), HEADER_T, [row(authorKey(K), h)]];
     const body = (h: string): One => ["body", REF_KEY_T, refKey(A_REF), HEADER_T, [row(refKey(A_REF), h)]];
-    const m = new InputsWork();
-    assert.equal(verdict(rows(one(all(H_A)), one(author(H_A)), one(body(H_A)), one(body(H_A), "M")), R_GRAPH(), m), "pass");
-    assert.deepEqual([m.headers, m.headerComparisons], [4, 3]);
+    assert.equal(verdict(rows(one(all(H_A)), one(author(H_A)), one(body(H_A)), one(body(H_A), "M")), R_GRAPH()), "pass");
     const later = header(A_REF, { ...BODY_A, authored: 5n });
     assert.equal(verdict(rows(one(all(H_A)), one(author(H_A)), one(body(H_A)), one(body(later), "M")), R_GRAPH()), "fail");
     assert.equal(verdict(rows(one(all(later)), one(body(H_A))), R_GRAPH()), "fail");

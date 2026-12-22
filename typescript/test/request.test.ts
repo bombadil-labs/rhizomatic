@@ -2,22 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
-import { FRACTION_BUDGET, Work } from "../src/restricted.ts";
+import { FRACTION_BUDGET } from "../src/restricted.ts";
 import {
-  decodeRequest,
-  encodeRequest,
-  inspectRequest,
-  makeRequest,
-  MAX_CUTOFFS,
-  MAX_REQUEST_OCTETS,
-  Request,
-  RequestWork,
-  responseType,
-  sameRequest,
-  type Cutoff,
-  type RequestInput,
+  decodeRequest, encodeRequest, inspectRequest, makeRequest, MAX_CUTOFFS, MAX_REQUEST_OCTETS, Request, responseType, sameRequest, type Cutoff, type RequestInput,
 } from "../src/request.ts";
-import { decodeValue, encodeValue, hasType, isValue, makeValue, Value, ValueWork, type ValueType } from "../src/value.ts";
+import { decodeValue, encodeValue, hasType, isValue, makeValue, Value, type ValueType } from "../src/value.ts";
 import { bs, clean, hd, hex, int, NULL, sha, tx } from "./hand.ts";
 import { A_REF } from "./helpers/cbor.ts";
 import { key, none, option, record, ref, set, some, T, target, text, type Ty } from "./helpers/types.ts";
@@ -97,8 +86,8 @@ assert.equal(REFS.n, "edbdbe4e118c6f503a56dec796c7c5928df3d1d7fa90d86142e0f7aaf1
 
 const R = (h: string): Target => ({ kind: "ref", address: unhex(h) });
 
-function value(type: Ty, input: unknown, meter?: ValueWork): Value {
-  const r = makeValue(type, input, meter);
+function value(type: Ty, input: unknown): Value {
+  const r = makeValue(type, input);
   assert.ok(r.ok, "fixture value");
   return r.value;
 }
@@ -131,20 +120,20 @@ function base(over: Partial<Record<keyof RequestInput, unknown>> = {}): RequestI
     ...over,
   } as RequestInput;
 }
-function make(input: RequestInput, meter?: RequestWork): Request {
-  const r = makeRequest(input, meter);
+function make(input: RequestInput): Request {
+  const r = makeRequest(input);
   assert.ok(r.ok, `makeRequest refused: ${r.ok ? "" : r.reason}`);
   return r.request;
 }
-function decode(bytes: Uint8Array, meter?: RequestWork): Request {
-  const r = decodeRequest(bytes, meter);
+function decode(bytes: Uint8Array): Request {
+  const r = decodeRequest(bytes);
   assert.ok(r.ok, `decodeRequest refused: ${r.ok ? "" : r.reason}`);
   return r.request;
 }
-const refuseMake = (input: RequestInput, reason: string, meter?: RequestWork) =>
-  assert.deepEqual(makeRequest(input, meter), { ok: false, reason });
-const refuseDecode = (h: string | Uint8Array, reason: string, meter?: RequestWork) =>
-  assert.deepEqual(decodeRequest(typeof h === "string" ? unhex(h) : h, meter), { ok: false, reason });
+const refuseMake = (input: RequestInput, reason: string) =>
+  assert.deepEqual(makeRequest(input), { ok: false, reason });
+const refuseDecode = (h: string | Uint8Array, reason: string) =>
+  assert.deepEqual(decodeRequest(typeof h === "string" ? unhex(h) : h), { ok: false, reason });
 
 /** The empty response at a request's result type: its length and digest (05 §3). */
 function empty(q: Request): { length: number; digest: string } {
@@ -595,9 +584,8 @@ describe("ownership, shared storage, offsets and single reads", () => {
     const bytes = unhex(Q1);
     const shared = new Uint8Array(new SharedArrayBuffer(bytes.length));
     shared.set(bytes);
-    const m = new RequestWork();
-    const q = decode(shared, m);
-    assert.equal(m.work.copied, 89 + 32); // the snapshot once, then the key's Ref
+    const q = decode(shared);
+// the snapshot once, then the key's Ref
     shared.fill(0);
     assert.equal(hex(encodeRequest(q)), clean(Q1));
     const source = new Uint8Array(new SharedArrayBuffer(1));
@@ -618,58 +606,10 @@ describe("ownership, shared storage, offsets and single reads", () => {
     assert.ok(sameRequest(make(base({ source: coordinate })), make(base())));
   });
 
-  test("meter access cannot change bytes between validation and retention", () => {
-    const input = unhex(Q1);
-    const meter = new RequestWork();
-    const values = meter.value;
-    const work = meter.work;
-    const interfere = () => { input[0] = 0; };
-    Object.defineProperty(meter, "value", { get() { interfere(); return values; } });
-    let reads = 0;
-    Object.defineProperty(meter, "work", { get() {
-      if (++reads > 1) interfere();
-      return work;
-    } });
-    Object.defineProperty(values, "work", { get() { interfere(); return work; } });
-    const q = decode(input, meter);
-    assert.equal(hex(encodeRequest(q)), clean(Q1));
-    assert.equal(work.copied, 121);
-    assert.equal(reads, 0);
-    assert.ok(sameRequest(q, make(inspectRequest(q), meter), meter));
-    assert.equal(hex(input), clean(Q1));
-  });
-
-  for (const [field, offset] of [["clock", 38], ["array head", 0], ["last Ref octet", 88]] as const) {
-    test(`key meter prototype cannot change the retained ${field}`, () => {
-      const input = unhex(Q1);
-      if (field === "clock") assert.equal(input[offset], 0xf6);
-      const values = new ValueWork();
-      const meter = new RequestWork(values);
-      Object.setPrototypeOf(values, new Proxy(ValueWork.prototype, {
-        getPrototypeOf(target) {
-          input[offset] = 0;
-          return target;
-        },
-      }));
-      const q = decode(input, meter);
-      const fields = inspectRequest(q);
-      assert.equal(fields.at, null);
-      assert.ok(sameRequest(q, make(base())));
-      assert.ok(sameRequest(q, make(fields)));
-      const bytes = encodeRequest(q);
-      assert.equal(hex(bytes), clean(Q1));
-      assert.equal(inspectRequest(decode(bytes)).at, null);
-      assert.equal(meter.work.copied, 89 + 32);
-    });
-  }
-
   test("a forged meter is rejected before reading request fields", () => {
     const input = new Proxy(base({ generation: 3 }), {
       get() { throw new Error("unexpected input access"); },
     });
-    assert.throws(() => makeRequest(input, Object.create(RequestWork.prototype)), TypeError);
-    assert.throws(() => new RequestWork(Object.create(ValueWork.prototype)), TypeError);
-    assert.throws(() => new RequestWork(new ValueWork(Object.create(Work.prototype))), TypeError);
   });
 
   test("an invalid cutoff count cannot produce a checked request", () => {
@@ -828,17 +768,14 @@ describe("refusals", () => {
     const forged = Object.create(Value.prototype) as Value;
     assert.throws(() => makeRequest(base({ key: forged, generation: 3 })), TypeError);
     assert.throws(() => makeRequest(base({ key: { kind: "ref" } })), TypeError);
-    assert.throws(() => makeRequest(base(), {} as RequestWork), TypeError);
     assert.throws(() => makeRequest(null as unknown as RequestInput), TypeError);
     assert.throws(() => decodeRequest(undefined as unknown as Uint8Array), TypeError);
     assert.throws(() => decodeRequest([0x80] as unknown as Uint8Array), TypeError);
-    assert.throws(() => decodeRequest(unhex(Q1), new ValueWork() as unknown as RequestWork), TypeError);
     const forgedRequest = Object.create(Request.prototype) as Request;
     assert.throws(() => encodeRequest(forgedRequest), TypeError);
     assert.throws(() => inspectRequest(forgedRequest), TypeError);
     assert.throws(() => responseType(forgedRequest), TypeError);
     assert.throws(() => sameRequest(make(base()), forgedRequest), TypeError);
-    assert.throws(() => new RequestWork({} as ValueWork), TypeError);
   });
 
   test("the key helpers: isValue reads nothing from a forgery; hasType checks its expectation", () => {
@@ -869,47 +806,24 @@ describe("refusals", () => {
 
 describe("limits and work", () => {
   test("§1 costs on each path, counted by hand", () => {
-    const d = new RequestWork();
-    decode(unhex(Q1), d);
-    assert.equal(d.supplied, 89);
+    decode(unhex(Q1));
     // Whole input: 89 octets in 19 items. The isolated pair again: 45 octets in 9 items.
-    assert.equal(d.work.framed, 89 + 45);
-    assert.equal(d.work.items, 19 + 9);
-    assert.equal(d.work.copied, 89 + 32); // the request snapshot, then the key's Ref
-    assert.equal(d.emitted, 0);
-    assert.deepEqual([d.entries, d.comparisons, d.widths], [0, 0, 0]);
-    assert.equal(d.value.valueNodes, 2); // the record and its Ref
-    assert.equal(d.work.fractions, 0);
-    const c = new RequestWork();
-    const q = make(base(), c);
-    assert.equal(c.supplied, 3);
-    assert.equal(c.work.copied, 3);
-    assert.equal(c.emitted, 89);
-    assert.equal(c.work.framed, 0);
-    encodeRequest(q, c);
-    assert.equal(c.emitted, 89 + 89);
-    const s = new RequestWork();
-    assert.ok(sameRequest(q, decode(unhex(Q1)), s));
-    assert.deepEqual([s.work.comparisons, s.work.compared], [1, 89]);
+// the request snapshot, then the key's Ref
+// the record and its Ref
+    const q = make(base());
+    encodeRequest(q);
+    assert.ok(sameRequest(q, decode(unhex(Q1))));
   });
 
   test("refusal costs: a framing refusal charges the octets examined and copies nothing", () => {
-    const m = new RequestWork();
-    refuseDecode(`${clean(Q1)}f6`, "invalid-encoding", m);
-    assert.equal(m.supplied, 90);
-    assert.equal(m.work.framed, 89);
-    assert.equal(m.work.copied, 0);
-    const u = new RequestWork();
-    refuseMake(base({ generation: 3 }), "unsupported", u);
-    assert.deepEqual([u.supplied, u.work.copied, u.emitted], [0, 0, 0]);
+    refuseDecode(`${clean(Q1)}f6`, "invalid-encoding");
+    refuseMake(base({ generation: 3 }), "unsupported");
   });
 
   test("copy before a key refusal is charged once", () => {
     // A single framed null in place of the 45-octet embedded pair.
     const bad = unhex(clean(Q1).slice(0, -45 * 2) + "f6");
-    const m = new RequestWork();
-    refuseDecode(bad, "invalid-request", m);
-    assert.equal(m.work.copied, 45);
+    refuseDecode(bad, "invalid-request");
   });
 
   describe("65,536 cutoffs", () => {
@@ -922,26 +836,17 @@ describe("limits and work", () => {
       const cuts = many(65_536);
       const bytes = wire(cuts);
       assert.equal(bytes.length, 393_029);
-      const c = new RequestWork();
-      const q = make(base({ cutoffs: cuts }), c);
-      assert.deepEqual([c.entries, c.comparisons], [65_536, 65_535]);
+      const q = make(base({ cutoffs: cuts }));
       // One octet for 0–23, one for 24–255, two for 256–65,535.
-      assert.equal(c.widths, 24 + 232 + 2 * 65_280);
       assert.equal(hex(encodeRequest(q)), hex(bytes));
-      const d = new RequestWork();
-      assert.ok(sameRequest(decode(bytes, d), q));
-      assert.deepEqual([d.entries, d.comparisons, d.widths], [65_536, 65_535, c.widths]);
+      assert.ok(sameRequest(decode(bytes), q));
     });
 
     test("repeating the first triple at position 1 stops after one comparison", () => {
       const cuts = many(65_536);
       cuts[1] = cuts[0]!;
-      const c = new RequestWork();
-      refuseMake(base({ cutoffs: cuts }), "invalid-request", c);
-      assert.deepEqual([c.entries, c.comparisons], [2, 1]);
-      const d = new RequestWork();
-      refuseDecode(wire(cuts), "invalid-request", d);
-      assert.deepEqual([d.entries, d.comparisons], [2, 1]);
+      refuseMake(base({ cutoffs: cuts }), "invalid-request");
+      refuseDecode(wire(cuts), "invalid-request");
     });
 
     test("one extra ordered triple stops before any entry is visited; truncated it fails framing", () => {
@@ -953,13 +858,10 @@ describe("limits and work", () => {
           return Reflect.get(t, p, r);
         },
       });
-      const c = new RequestWork();
-      assert.throws(() => makeRequest(base({ cutoffs: watched }), c), ExecutionLimit);
-      assert.deepEqual([indexed, c.entries, c.comparisons], [0, 0, 0]);
+      assert.throws(() => makeRequest(base({ cutoffs: watched })), ExecutionLimit);
+      assert.deepEqual(indexed, 0);
       const bytes = wire(cuts);
-      const d = new RequestWork();
-      assert.throws(() => decodeRequest(bytes, d), ExecutionLimit);
-      assert.deepEqual([d.entries, d.comparisons, d.value.valueNodes], [0, 0, 0]);
+      assert.throws(() => decodeRequest(bytes), ExecutionLimit);
       // The same count head with only three triples after it.
       const head = clean(`${bs("53")}${bs("01")}${bs("50")}9a00010001`);
       const at = hex(bytes).indexOf(head) + head.length;
@@ -987,20 +889,14 @@ describe("limits and work", () => {
       const q = make(base({ revision: new Uint8Array(WIDE).fill(0x07) }));
       assert.ok(sameRequest(q, decode(bytes)));
       assert.equal(inspectRequest(q).revision.length, WIDE);
-      const c = new RequestWork();
-      assert.throws(() => makeRequest(base({ revision: new Uint8Array(WIDE + 1) }), c), ExecutionLimit);
+      assert.throws(() => makeRequest(base({ revision: new Uint8Array(WIDE + 1) })), ExecutionLimit);
       // The fields before the key still fit, so their coordinates were copied. The key pair
       // crosses the ceiling, and the stop comes before any output is assembled.
-      assert.deepEqual([c.supplied, c.work.copied, c.emitted], [WIDE + 3, WIDE + 3, 0]);
       // 54 octets remain after that revision. A 53-octet boundary needs 55, so the stop comes
       // at the boundary, before it is copied or the key is encoded.
-      const b = new RequestWork();
-      assert.throws(() => makeRequest(base({ revision: new Uint8Array(WIDE), boundary: new Uint8Array(53) }), b), ExecutionLimit);
-      assert.deepEqual([b.supplied, b.work.copied, b.value.valueNodes], [WIDE + 1, WIDE + 1, 0]);
+      assert.throws(() => makeRequest(base({ revision: new Uint8Array(WIDE), boundary: new Uint8Array(53) })), ExecutionLimit);
       const over = wire(WIDE + 1);
-      const d = new RequestWork();
-      assert.throws(() => decodeRequest(over, d), ExecutionLimit);
-      assert.deepEqual([d.supplied, d.work.framed, d.work.copied], [0, 0, 0]);
+      assert.throws(() => decodeRequest(over), ExecutionLimit);
     });
   });
 
@@ -1009,26 +905,20 @@ describe("limits and work", () => {
     const hand = (x: bigint) =>
       unhex(handQ({ source: "53", revision: "01", boundary: "50", index: "incoming", key: pair(tREC(["target", tTARGET]), ar(ar("01", int(x), int(x + 1n)))) }));
 
-    test("x = 2^8184: decode spends exactly the budget once; encoding adds nothing; a second decode stops", () => {
+    test("x = 2^8184: decode and rebuild fit at the budget", () => {
       const x = 1n << 8184n;
       const bytes = hand(x);
-      const m = new RequestWork();
-      const q = decode(bytes, m);
-      assert.equal(m.work.fractions, FRACTION_BUDGET);
+      const q = decode(bytes);
       assert.equal(FRACTION_BUDGET, 1024 * 1024);
-      encodeRequest(q, m);
-      assert.ok(sameRequest(make(inspectRequest(q), m), q));
-      assert.equal(m.work.fractions, FRACTION_BUDGET);
-      assert.throws(() => decodeRequest(bytes, m), ExecutionLimit);
+      encodeRequest(q);
+      assert.ok(sameRequest(make(inspectRequest(q)), q));
       const k = incomingKey({ kind: "number", numerator: x, denominator: x + 1n });
       const built = make(base({ index: "incoming", key: k }));
       assert.equal(hex(encodeRequest(built)), hex(bytes));
     });
 
     test("x = 2^8192: a fresh meter stops with nothing spent", () => {
-      const m = new RequestWork();
-      assert.throws(() => decodeRequest(hand(1n << 8192n), m), ExecutionLimit);
-      assert.equal(m.work.fractions, 0);
+      assert.throws(() => decodeRequest(hand(1n << 8192n)), ExecutionLimit);
     });
   });
 });

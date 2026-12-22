@@ -8,9 +8,9 @@ import {
   MAX_OCTETS,
   Reader,
   stableBytes,
-  Work,
   Writer,
 } from "./restricted.ts";
+import { chargeFraction, type FractionBudget, freshFractionBudget } from "./internal/fractions.ts";
 
 export { ExecutionLimit, FRACTION_BUDGET } from "./restricted.ts";
 
@@ -99,11 +99,12 @@ const TARGET_FIELDS: Readonly<Record<Target["kind"], readonly string[]>> = {
 /** Thrown inside the encoder for an invalid body; caught at the API boundary. */
 class Invalid {}
 
-export function encodeAssertion(body: AssertionBody, work: Work = new Work()): EncodeResult {
+export function encodeAssertion(body: AssertionBody): EncodeResult {
   const value: unknown = body;
   if (!isObject(value) || value.generation !== GENERATION || value.profile !== PROFILE) {
     return { ok: false, reason: "unsupported" };
   }
+  const fractions = freshFractionBudget();
   const out = new Writer();
   try {
     fields(value, BODY_FIELDS);
@@ -125,7 +126,7 @@ export function encodeAssertion(body: AssertionBody, work: Work = new Work()): E
     if (!Number.isSafeInteger(count) || count < 1) throw new Invalid();
     checkPointerCount(count);
     out.head(4, count);
-    for (let i = 0; i < count; i += 1) encodePointer(out, pointers[i], work);
+    for (let i = 0; i < count; i += 1) encodePointer(out, pointers[i], fractions);
   } catch (error) {
     if (error instanceof Invalid) return { ok: false, reason: "invalid-body" };
     throw error;
@@ -134,7 +135,7 @@ export function encodeAssertion(body: AssertionBody, work: Work = new Work()): E
   return { ok: true, bytes, ref: sha256(bytes) };
 }
 
-function encodePointer(out: Writer, pointer: unknown, work: Work): void {
+function encodePointer(out: Writer, pointer: unknown, fractions: FractionBudget): void {
   if (!isObject(pointer)) throw new Invalid();
   fields(pointer, POINTER_FIELDS);
   const { role, target, context } = pointer;
@@ -154,7 +155,7 @@ function encodePointer(out: Writer, pointer: unknown, work: Work): void {
     case "number": {
       const n = integer(t.numerator);
       const d = integer(t.denominator);
-      if (!reduced(n, d, work)) throw new Invalid();
+      if (!reduced(n, d, fractions)) throw new Invalid();
       out.head(4, 3).head(0, kind).integer(n).integer(d);
       break;
     }
@@ -246,14 +247,16 @@ function contextual(kind: Target["kind"]): boolean {
 }
 
 /** Positive denominator and gcd(|n|, d) = 1; zero is (0, 1). */
-function reduced(n: bigint, d: bigint, work: Work): boolean {
+function reduced(n: bigint, d: bigint, fractions: FractionBudget): boolean {
   if (d <= 0n) return false;
-  return reducedWithWidths(n, d, width(n), width(d), work);
+  return reducedWithWidths(n, d, width(n), width(d), fractions);
 }
 
-export function reducedWithWidths(n: bigint, d: bigint, widthN: number, widthD: number, work: Work): boolean {
+export function reducedWithWidths(
+  n: bigint, d: bigint, widthN: number, widthD: number, fractions: FractionBudget = freshFractionBudget(),
+): boolean {
   if (d <= 0n) return false;
-  Work.chargeFraction(work, widthN, widthD);
+  chargeFraction(fractions, widthN, widthD);
   let a = n < 0n ? -n : n;
   let b = d;
   while (b !== 0n) [a, b] = [b, a % b];
@@ -267,7 +270,11 @@ export function width(z: bigint): number {
   return Math.ceil(digits / 2);
 }
 
-export function decodeAssertion(bytes: Uint8Array, expectedRef?: Uint8Array, work: Work = new Work()): DecodeResult {
+export function decodeAssertion(bytes: Uint8Array, expectedRef?: Uint8Array): DecodeResult {
+  return decodeAssertionIn(bytes, expectedRef, freshFractionBudget());
+}
+
+export function decodeAssertionIn(bytes: Uint8Array, expectedRef: Uint8Array | undefined, fractions: FractionBudget): DecodeResult {
   if (!(bytes instanceof Uint8Array)) throw new TypeError("the input must be a Uint8Array");
   if (expectedRef !== undefined && (!(expectedRef instanceof Uint8Array) || expectedRef.length !== 32)) {
     throw new TypeError("an expected Ref must be 32 octets");
@@ -275,10 +282,10 @@ export function decodeAssertion(bytes: Uint8Array, expectedRef?: Uint8Array, wor
   checkSize(bytes);
   bytes = stableBytes(bytes);
   if (expectedRef !== undefined) expectedRef = stableBytes(expectedRef);
-  const head = readHead(bytes, work);
+  const head = readHead(bytes);
   if (!head.ok || head.domain !== DOMAIN) return { ok: false, reason: "invalid-encoding" };
   if (!bound(head.reader, head.count)) return { ok: false, reason: "unsupported" };
-  const result = acceptBody(bytes, head.reader, head.count, work);
+  const result = acceptBody(bytes, head.reader, head.count, fractions);
   if (result.ok && expectedRef !== undefined && !equal(result.ref, expectedRef)) {
     return { ok: false, reason: "address-mismatch" };
   }
@@ -296,8 +303,8 @@ export type Head =
   | { readonly ok: true; readonly domain: string; readonly count: number; readonly reader: Reader }
   | { readonly ok: false };
 
-export function readHead(bytes: Uint8Array, work: Work = new Work()): Head {
-  if (!framed(bytes, work)) return { ok: false };
+export function readHead(bytes: Uint8Array): Head {
+  if (!framed(bytes)) return { ok: false };
   // The input is one well-framed item, so the reader below never runs past it.
   const reader = new Reader(bytes);
   const count = reader.arrayHead();
@@ -310,16 +317,16 @@ export function bound(r: Reader, count: number): boolean {
   return count >= 3 && r.smallUint() === GENERATION && r.textOrNull() === PROFILE;
 }
 
-export function acceptBody(bytes: Uint8Array, r: Reader, count: number, work: Work = new Work()): DecodeResult {
-  Work.decodeBody(work);
-  const body = count === 8 ? readBody(r, work) : null;
+export function acceptBody(
+  bytes: Uint8Array, r: Reader, count: number, fractions: FractionBudget = freshFractionBudget(),
+): DecodeResult {
+  const body = count === 8 ? readBody(r, fractions) : null;
   if (body === null) return { ok: false, reason: "invalid-body" };
-  Work.hash(work, bytes.length);
   return { ok: true, body, ref: sha256(bytes) };
 }
 
 /** The fields after the binding, or null on the first layout or value violation. */
-function readBody(r: Reader, work: Work): AssertionBody | null {
+function readBody(r: Reader, fractions: FractionBudget): AssertionBody | null {
   const author = r.fixed();
   if (author === null) return null;
   const authored = r.optionalInteger();
@@ -332,18 +339,18 @@ function readBody(r: Reader, work: Work): AssertionBody | null {
   checkPointerCount(count);
   const pointers: Pointer[] = [];
   for (let i = 0; i < count; i += 1) {
-    const pointer = readPointer(r, work);
+    const pointer = readPointer(r, fractions);
     if (pointer === null) return null;
     pointers.push(pointer);
   }
   return { generation: GENERATION, profile: PROFILE, author, authored, lower, upper, pointers };
 }
 
-function readPointer(r: Reader, work: Work): Pointer | null {
+function readPointer(r: Reader, fractions: FractionBudget): Pointer | null {
   if (r.arrayHead() !== 3) return null;
   const role = r.textOrNull();
   if (role === null || role === "") return null;
-  const target = readTarget(r, work);
+  const target = readTarget(r, fractions);
   if (target === null) return null;
   if (r.peekNull()) return { role, target, context: null };
   const context = r.textOrNull();
@@ -351,7 +358,7 @@ function readPointer(r: Reader, work: Work): Pointer | null {
   return { role, target, context };
 }
 
-function readTarget(r: Reader, work: Work): Target | null {
+function readTarget(r: Reader, fractions: FractionBudget): Target | null {
   const length = r.arrayHead();
   if (length === null || length === 0) return null;
   const kind = KINDS[r.smallUint() ?? -1];
@@ -364,7 +371,7 @@ function readTarget(r: Reader, work: Work): Target | null {
     case "number": {
       const numerator = r.integer();
       const denominator = r.integer();
-      if (numerator === null || denominator === null || !reduced(numerator, denominator, work)) return null;
+      if (numerator === null || denominator === null || !reduced(numerator, denominator, fractions)) return null;
       return { kind, numerator, denominator };
     }
     case "text": {

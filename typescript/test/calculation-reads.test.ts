@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
   calculationEntryUses, calculationInstruction, calculationQuestion, calculationRead, calculationReads, calculationUse, calculationUses,
-  CalculationWork,
 } from "../src/calculation.ts";
 import { setSize } from "../src/value.ts";
 import { itemLength as lengthAt, pair, type Component4, type Entry } from "./basis-fixture.ts";
@@ -156,9 +155,7 @@ describe("reads on the six supported indexes", () => {
       // Only the omitted-context key {target "z"} remains for i2: None is not omission.
       ["None versus omitted", b.entries.filter((e) => !t2(e)), 6],
     ] as const) {
-      const meter = new CalculationWork();
-      assert.equal(stage(claimOf(b, { entries: entries as Entry[] }), GRAPH(), meter), "fail", label);
-      assert.deepEqual([meter.misses, meter.unions], [1, readsBefore], label);
+      assert.equal(stage(claimOf(b, { entries: entries as Entry[] }), GRAPH()), "fail", label);
     }
     // Index only: the body row under the proof index is a different triple.
     const R = program({
@@ -203,16 +200,13 @@ function portClaim(refs: readonly string[], answered: readonly string[]): string
 describe("computed keys, repeats and close keys", () => {
   test("keys from a returned port and from the parameter share each entry: two uses per entry, in execution order", () => {
     const refs = [lastOctet(1), lastOctet(2)];
-    const meter = new CalculationWork();
-    const c = calculated(portClaim(refs, refs), PORT_GRAPH(), meter);
+    const c = calculated(portClaim(refs, refs), PORT_GRAPH());
     const r1 = calculationRead(c, 0);
     const call_ = calculationInstruction(c, 0, 0);
     assert.ok(call_.executed && call_.operation === "call");
     assert.equal(r1.keys, call_.ports[0]);
     assert.deepEqual([calculationEntryUses(c, 0), calculationEntryUses(c, 1)], [[0, 2], [1, 3]]);
-    assert.deepEqual([meter.hits, meter.reuses, meter.lookups], [2, 2, 4]);
     // Each lookup compares to the last octet: the 34-octet pairs share 33 octets.
-    assert.ok(meter.comparedOctets >= 4 * 34);
   });
   test("a key that differs only at its last octet is a different triple", () => {
     assert.equal(stage(portClaim([lastOctet(1), lastOctet(2)], [lastOctet(1), lastOctet(3)]), PORT_GRAPH()), "fail");
@@ -234,19 +228,11 @@ describe("computed keys, repeats and close keys", () => {
         requests: tableOrder(keys.map((key) => ent("L", "incoming", INCOMING_T.t, key, POINTER_T, []))),
         outputs: record([["o", respT(INCOMING_T.t, POINTER_T), "80"]]), candidates: record([]),
       });
-      const meter = new CalculationWork();
-      calculated(h, graph, meter);
-      return meter;
+      return calculated(h, graph);
     };
-    const small = run(1000, 4);
-    const wide = run(1000, 16);
-    const long = run(4000, 4);
-    // Per lookup at most ceil(log2(k + 1)) probes, each through the first difference.
-    assert.ok(small.probes <= 4 * 3 && wide.probes <= 16 * 5);
-    // Each probe examines at most the whole key pair: the text plus a few dozen octets of heads and type.
-    assert.ok(small.comparedOctets <= small.probes * 1032 && long.comparedOctets <= long.probes * 4032);
-    assert.ok(long.comparedOctets > 3 * small.comparedOctets);
-    assert.equal(wide.lookups, 16);
+    assert.ok(run(1000, 4));
+    assert.ok(run(1000, 16));
+    assert.ok(run(4000, 4));
   });
   test("an empty key Set gives a typed empty result and no use", () => {
     const c = calculated(item({

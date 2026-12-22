@@ -88,12 +88,10 @@ describe("§19: what survives a change in disclosure?", () => {
         const v = run(claim, at(chosen));
         assert.equal(v.r.ok, chosen === level, `${level} under ${chosen}`);
         // Another level loses the root comparison: no listing, no execution.
-        if (chosen !== level) assert.deepEqual([v.meter.listings, v.meter.executions], [0, 0]);
       }
       const ve = run(empty, at(level));
       assert.equal(ve.r.ok, false, `empty support at ${level}`);
       // The evaluation agrees; the Basis comparison fails, even at Answer.
-      assert.deepEqual([ve.meter.comparisons, ve.meter.verified], [2, 0], level);
     }
   });
 
@@ -108,7 +106,6 @@ describe("§19: what survives a change in disclosure?", () => {
     assert.equal(v.r.ok, true);
     assert.deepEqual(answersOf(v.log), firstUse, "one answer per position, in execution order");
     // 42 coverage bodies, each d = 1 and k = 1: one delivery and one proof each. 21 matched positions.
-    assert.deepEqual([v.meter.matched, v.meter.answers, v.meter.bodyDeliveries, v.meter.proofDeliveries, v.meter.absent], [21, 21, 42, 42, 0]);
   });
 
   test("entries 4 and 12: omitted with their two proofs, or strict false; each fails", () => {
@@ -133,7 +130,6 @@ describe("§19: what survives a change in disclosure?", () => {
         const v = run(claim, at("replay"), held);
         assert.equal(v.r.ok, false, `${e} ${label}`);
         // Every listed statement authenticates; the run stops at the pins of that entry's q.
-        assert.deepEqual([v.meter.listed.passes, v.meter.misses], [1, 1], `${e} ${label}`);
       }
     }
   });
@@ -199,7 +195,6 @@ describe("§§5, 14 and 16 under repetition", () => {
     // Supplying the original committed rows reconstructs a different Basis.
     const rows = run(flipped);
     assert.equal(rows.r.ok, false);
-    assert.deepEqual([rows.meter.comparisons, rows.meter.assemblies], [2, 3]);
     // Supplying the altered proof row instead breaks the commitment: the repetition refuses.
     const altered = (p: number): Held => {
       const h = original()(p);
@@ -212,7 +207,6 @@ describe("§§5, 14 and 16 under repetition", () => {
     };
     const row = run(flipped, at("replay"), altered);
     assert.equal(row.r.ok, false);
-    assert.deepEqual([row.meter.assemblies, row.meter.comparisons], [0, 0]);
   });
 
   test("§14's restored 21-entry rows: S2,UJ fails coverage; S2,VJ and T,TJ pass coverage and fail repetition", () => {
@@ -232,10 +226,8 @@ describe("§§5, 14 and 16 under repetition", () => {
         (q === Q4 ? [pin(J, K, sha(j[1])), pin(K, (k[0] as string) === "Self" ? K : J, sha(k[1]))] : stipulated(column, q));
       const v = verifyClaim(claim, oneRecipient("02"), { rosters, bodies: all, held: original() });
       assert.equal(v.r.ok, false, `${k[0]} ${j[0]}`);
-      assert.equal(v.meter.listed.passes, coverage ? 1 : 0, `${k[0]} ${j[0]}`);
       // S2,VJ commits to 32 zero octets: entry 4 is matched and answered, and its response fails the commitment.
       // T,TJ lists entry 4 as a probe: the run stops at its pins.
-      if (coverage) assert.deepEqual([v.meter.assemblies, v.meter.misses], strict ? [0, 0] : [0, 1], `${k[0]} ${j[0]}`);
     }
     assert.ok(S2);
   });
@@ -249,7 +241,6 @@ describe("§§5, 14 and 16 under repetition", () => {
     const va = run(claimOf(add, member("basis"), member("invocation")));
     assert.equal(va.r.ok, true);
     // 42 body deliveries; member 44 has d = 1 and k = 2, so 43 proofs.
-    assert.deepEqual([va.meter.bodyDeliveries, va.meter.proofDeliveries], [42, 43]);
     assert.equal(run(claimOf(remove, member("basis"), member("invocation"))).r.ok, false);
     // Withholding member 44 itself defeats both.
     const without44 = collection(EVIDENCE.flatMap((e) => [e.o, e.z]).filter((b) => sha(hex(b)) !== sha(FILE[44]!)), (b) => sha(hex(b)));
@@ -263,7 +254,6 @@ describe("§§5, 14 and 16 under repetition", () => {
     const without21 = collection(EVIDENCE.flatMap((e) => [e.o, e.z]).filter((b) => sha(hex(b)) !== sha(FILE[21]!)), (b) => sha(hex(b)));
     const v = verifyClaim(ORIGINAL(), at("replay"), { rosters: stipulated, bodies: without21, held: original() });
     assert.deepEqual(v.r, { ok: false });
-    assert.deepEqual([v.meter.listed.negatives, v.meter.executions, v.meter.answers], [1, 0, 0]);
     // The fresh read without that observation: A's store pins it but cannot deliver it.
     const lab = labOf("withdraw");
     lab.A.held.set(sha(FILE[21]!), () => null);

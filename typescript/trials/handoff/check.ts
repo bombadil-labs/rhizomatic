@@ -6,13 +6,13 @@ import { decodeAssertion } from "../../src/assertion.ts";
 import { type BasisItem, basisRequest } from "../../src/basis.ts";
 import type { StrictAnswer } from "../../src/acquire.ts";
 import type { RosterEntry } from "../../src/coverage.ts";
-import { ExecutionLimit, inspectFile, memberMeters, type MemberOutcome, Unimplemented, Work } from "../../src/file.ts";
+import { ExecutionLimit, inspectFile, type MemberOutcome, Unimplemented } from "../../src/file.ts";
 import { type InvocationIdentity } from "../../src/invocation.ts";
 import type { Decision } from "../../src/program.ts";
 import { verifyProof } from "../../src/proof.ts";
 import { admitPublication, selectionGraph, selectPublications } from "../../src/publication.ts";
 import { evaluationInvocation, type ReplayItem, replayBasis, replayEvaluation } from "../../src/replay.ts";
-import { verifyReplay, VerifyWork } from "../../src/reproduce.ts";
+import { verifyReplay } from "../../src/reproduce.ts";
 import { encodeRequest, type Request } from "../../src/request.ts";
 import type { RootColumn } from "../../src/root.ts";
 import { compareValues, decodeValue, encodeValue, inspectValue, makeValue, type Value, type ValueInput, type ValueType } from "../../src/value.ts";
@@ -32,7 +32,6 @@ export class CheckWork {
   deliveries = 0;
   fileOctets = 0;
   membersInspected = 0;
-  fractionUnits = 0;
   indexEntries = 0;
   copiesCombined = 0;
   buildComparisons = 0;
@@ -357,7 +356,6 @@ export interface Report {
   readonly explanation: Explanation | null;
   readonly fresh: Fresh;
   readonly work: CheckWork;
-  readonly verifyWork: VerifyWork | null;
   readonly index: Index | null;
 }
 
@@ -382,7 +380,7 @@ export function admit(deliveries: readonly Uint8Array[], context: Context, c: Ch
     ok: false,
     report: {
       status, ended: { stage, reason }, interrupted: null, intake, premises: null, items: null, explanation: null,
-      fresh: notStartedFor(c, "the check ended before the evidence was established"), work, verifyWork: null, index,
+      fresh: notStartedFor(c, "the check ended before the evidence was established"), work, index,
     },
   });
   if (!c.permissions.inspect) return end(1, "permission", "T has not permitted inspection of the delivered items");
@@ -395,15 +393,14 @@ export function admit(deliveries: readonly Uint8Array[], context: Context, c: Ch
     if (v.length > LIMITS.context) return end(2, "limits", `the context input ${k} exceeds ${LIMITS.context} octets`);
   }
   try {
-    const intakeWork = new Work();
     const inspected = [];
     for (const d of deliveries) {
       work.deliveries += 1;
       work.fileOctets += d.length;
-      inspected.push(inspectFile(d, undefined, intakeWork));
+      const r = inspectFile(d);
+      if (r.ok) work.membersInspected += r.members.length;
+      inspected.push(r);
     }
-    work.membersInspected = memberMeters(intakeWork).attempts;
-    work.fractionUnits = intakeWork.fractions;
     const refused = inspected.findIndex((r) => !r.ok);
     if (refused >= 0) {
       const r = inspected[refused]!;
@@ -430,7 +427,7 @@ export function admit(deliveries: readonly Uint8Array[], context: Context, c: Ch
       ok: false,
       report: {
         status: 2, ended: null, interrupted: i, intake, premises: null, items: null, explanation: null,
-        fresh: { kind: "not-started", reason: "the check was interrupted" }, work, verifyWork: null, index,
+        fresh: { kind: "not-started", reason: "the check was interrupted" }, work, index,
       },
     };
   }
@@ -446,10 +443,9 @@ export function checkAdmitted(admitted: Admitted, context: Context, c: Choices, 
   const { intake, index, questions } = admitted;
   let premises: Premises | null = null;
   let items: Items | null = null;
-  let verifyWork: VerifyWork | null = null;
   const notStarted = (reason: string): Fresh => notStartedFor(c, reason);
   const end = (status: 1 | 2, stage: Stage, reason: string, fresh: Fresh = notStarted("the check ended before the evidence was established")): Report =>
-    ({ status, ended: { stage, reason }, interrupted: null, intake, premises, items, explanation: null, fresh, work, verifyWork, index });
+    ({ status, ended: { stage, reason }, interrupted: null, intake, premises, items, explanation: null, fresh, work, index });
 
   try {
     // 4. Premises.
@@ -469,7 +465,6 @@ export function checkAdmitted(admitted: Admitted, context: Context, c: Choices, 
     // 6. The check itself. A denied repetition or disclosure is denied inside the binding walk.
     const table = tableOf(c);
     const found = items;
-    verifyWork = new VerifyWork();
     const ok = verifyReplay(
       c.replay, found.replay, found.evaluation, found.basis, found.invocation, selected.selection,
       argsOf(c, premises.g), ["verdicts"], ["support"], "replay", false, null, table, assignmentsOf(c), [], decider(c.decisions, c.permissions.repeat, c.permissions.disclose),
@@ -483,7 +478,6 @@ export function checkAdmitted(admitted: Admitted, context: Context, c: Choices, 
         return hit.length === 0 ? null : hit.map((x) => x.bytes);
       },
       (position: number) => heldAt(found.basis, position, index, work.check),
-      verifyWork,
     ).ok;
     // 7. The explanation, only on success and only with T's permission to disclose.
     const explanation = ok && c.permissions.disclose ? explain(c, found, selectionGraph(selected.selection), index, work.explain) : null;
@@ -501,11 +495,11 @@ export function checkAdmitted(admitted: Admitted, context: Context, c: Choices, 
           : "the prior Replay does not reproduce from this evidence under T's choices";
       return end(1, "verification", why, fresh);
     }
-    return { status: 0, ended: null, interrupted: null, intake, premises, items, explanation, fresh, work, verifyWork, index };
+    return { status: 0, ended: null, interrupted: null, intake, premises, items, explanation, fresh, work, index };
   } catch (e) {
     const i = interruption(e);
     if (i === null) throw e;
-    return { status: 2, ended: null, interrupted: i, intake, premises, items, explanation: null, fresh: { kind: "not-started", reason: "the check was interrupted" }, work, verifyWork, index };
+    return { status: 2, ended: null, interrupted: i, intake, premises, items, explanation: null, fresh: { kind: "not-started", reason: "the check was interrupted" }, work, index };
   }
 }
 

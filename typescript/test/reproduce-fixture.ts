@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { encodeRequest, type Request } from "../src/request.ts";
-import { verifyReplay, VerifyWork, type VerifyResult } from "../src/reproduce.ts";
+import { verifyReplay, type VerifyResult } from "../src/reproduce.ts";
 import { verifyReplayFor } from "../src/internal/calls.ts";
 import type { VerifyLimits } from "../src/internal/reproduce.ts";
 import type { RosterEntry } from "../src/coverage.ts";
@@ -24,7 +24,6 @@ export interface Verified {
   readonly r: VerifyResult;
   readonly log: Logged[];
   readonly seen: Decision[];
-  readonly meter: VerifyWork;
 }
 
 /** Every route property of a recipient column throws when read: the verifier must never touch one. */
@@ -53,7 +52,6 @@ export interface Verify {
   readonly bodies: (ref: string) => readonly Uint8Array[] | null;
   /** What the caller holds at each evaluation position, or a function that throws. */
   readonly held: (position: number) => Held;
-  readonly meter?: VerifyWork;
   readonly limits?: Partial<VerifyLimits>;
   readonly context?: Value;
 }
@@ -62,7 +60,6 @@ export interface Verify {
 export function verify(items: Items, o: Recipient, x: Verify): Verified {
   const log: Logged[] = [];
   const seen: Decision[] = [];
-  const meter = x.meter ?? new VerifyWork();
   const roster = function (this: unknown, ...args: unknown[]) {
     assert.equal(this, undefined, "a free call");
     assert.equal(args.length, 2);
@@ -98,13 +95,13 @@ export function verify(items: Items, o: Recipient, x: Verify): Verified {
   const r = x.limits !== undefined
     ? verifyReplayFor(items.expected, items.replay, items.evaluation, items.basis, items.invocation, o.selection(), o.args(), o.answers,
       o.candidates ?? [], level, o.batch ?? false, o.clock ?? null, table, o.assignments ?? [], o.restrictions ?? [], decide, context,
-      roster, resolve, answer, meter, x.limits)
+      roster, resolve, answer, x.limits)
     : verifyReplay(items.expected, items.replay, items.evaluation, items.basis, items.invocation, o.selection(), o.args() as never, o.answers,
       o.candidates ?? [], level, o.batch ?? false, o.clock ?? null, table as never, (o.assignments ?? []) as never, (o.restrictions ?? []) as never,
-      decide, context, roster, resolve, answer as never, meter);
+      decide, context, roster, resolve, answer as never);
   assert.ok(Object.isFrozen(r), "the result is frozen");
   assert.deepEqual(Object.keys(r), ["ok"], "the result has ok alone");
-  return { r, log, seen, meter };
+  return { r, log, seen };
 }
 export const verifyClaim = (claim: Claim, o: Recipient, x: Verify) => verify(itemsOf(claim), o, x);
 

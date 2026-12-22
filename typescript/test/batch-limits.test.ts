@@ -1,15 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { CalculationWork } from "../src/calculation.ts";
 import type { CalculationLimits } from "../src/internal/calculation.ts";
 import { runReplayFor } from "../src/internal/calls.ts";
 import { PROGRAM_LIMITS, runContextWith, lowered, type ProgramLimits } from "../src/internal/program.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
-import { ProgramWork, runProbe } from "../src/program.ts";
+import { runProbe } from "../src/program.ts";
 import { reportsValue } from "../src/probe.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
-import { RetainWork } from "../src/retain.ts";
-import { VerifyWork } from "../src/reproduce.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { emptyContext } from "./retain-fixture.ts";
 import { claimOfItems, itemsOf } from "./accord-fixture.ts";
@@ -31,11 +28,11 @@ const CENSUS_GRAPH = graphOf(CENSUS, []);
 const SURVEY_GRAPH = graphOf(SURVEY, [CENSUS, READY]);
 const kinds = (log: readonly unknown[], kind: string) => log.filter((c) => (c as Call).kind === kind).length;
 
-function execute(i: RetainInputs, program: Partial<ProgramLimits> = {}, meter = new RetainWork()) {
+function execute(i: RetainInputs, program: Partial<ProgramLimits> = {}) {
   const log: unknown[] = [];
   const r = runReplayFor(i.selection(), i.args(), i.answers, i.candidates ?? [], "replay", i.batch ?? false, null, i.table(log), i.assignments ?? [],
-    i.restrictions ?? [], () => true, emptyContext(), meter, undefined, undefined, undefined, lowered({ ...PROGRAM_LIMITS, ...program }));
-  return { r, log, meter };
+    i.restrictions ?? [], () => true, emptyContext(), undefined, undefined, undefined, lowered({ ...PROGRAM_LIMITS, ...program }));
+  return { r, log };
 }
 function repeat(claim: ReturnType<typeof claimOfItems>, i: RetainInputs, rev: string, sequence: Partial<SequenceLimits> = {}, answered: number[] = []) {
   const stores = storesAt(rev, unavailableAt(rev));
@@ -44,45 +41,30 @@ function repeat(claim: ReturnType<typeof claimOfItems>, i: RetainInputs, rev: st
     answered.push(p);
     return t.held(p);
   };
-  return verifyClaim(claim, i as never, { rosters: t.rosters, bodies: t.bodies, held, meter: new VerifyWork(), limits: { sequence: { ...DEFAULT_SEQUENCE_LIMITS, ...sequence } as SequenceLimits } });
+  return verifyClaim(claim, i as never, { rosters: t.rosters, bodies: t.bodies, held, limits: { sequence: { ...DEFAULT_SEQUENCE_LIMITS, ...sequence } as SequenceLimits } });
 }
 
 const CENSUS_ITEMS = itemsOf(censusRun());
 const SURVEY_ITEMS = itemsOf(surveyRun());
 const DETAIL_L_ITEMS = itemsOf(surveyRun({ restrictions: [DETAIL_L] }));
 
-describe("exact work of Census (§54)", () => {
-  test("execution: 7 operand rows, 20 occurrences, 4 slot positions, 4 uses, 2 entries, 192 q octets, a 17-node report Set", () => {
-    const { r, log, meter } = execute(censusInputs());
+describe("limits of Census (§54)", () => {
+  test("execution: 17-node report Set and callbacks", () => {
+    const { r, log } = execute(censusInputs());
     assert.ok(r.outcome.ok, refusal(r.outcome));
-    const m = meter.produce.root.program;
-    assert.deepEqual([m.operandRows, m.expressions.executed, m.widths, m.steps, m.executed], [7, 20, 4, 2, 3]);
-    const sw = m.demands.sequence;
-    assert.deepEqual([sw.uses, sw.probeUses, sw.useOctets, sw.entries, sw.hits, sw.pins, sw.answers], [4, 2, 192, 2, 2, 2, 2]);
     assert.equal(valueNodeCount(reportsValue(runProbe(r.outcome.run, 0).reports)), 17);
     assert.deepEqual([kinds(log, "pins"), kinds(log, "answer")], [2, 2]);
   });
 
-  test("one key at zero fields: the singleton costs one key, one use per component, and its q carries the five-octet key pair", () => {
+  test("empty keys make no callbacks", () => {
     const empty = execute(censusInputs({ singleton: false }));
     assert.ok(empty.r.outcome.ok);
-    const e = empty.meter.produce.root.program;
-    assert.deepEqual([e.operandRows, e.demands.sequence.uses, e.demands.sequence.useOctets, e.widths], [0, 0, 0, 4], "widths are reserved even on empty keys");
     assert.equal(empty.log.length, 0);
   });
 
-  test("calculation: 4 uses and 20 key octets; one short stops, the probe's lookups completed and no union", () => {
-    const m = new CalculationWork();
-    assert.ok(calc(CENSUS_ITEMS.basis, CENSUS_GRAPH, {}, m).ok);
-    assert.deepEqual([m.keyOctets, m.lookups, m.reserved, m.widths, m.operandRows, m.unions, m.probeUses], [20, 4, 4, 4, 7, 1, 2]);
+  test("calculation: 4 uses and 20 key octets fit; one short stops", () => {
     assert.ok(calc(CENSUS_ITEMS.basis, CENSUS_GRAPH, { keyOctets: 20, uses: 4, operandRows: 7, occurrences: 20, widths: 4 }).ok);
-    const k = new CalculationWork();
-    assert.throws(() => calc(CENSUS_ITEMS.basis, CENSUS_GRAPH, { keyOctets: 19 }, k), ExecutionLimit);
-    assert.deepEqual([k.lookups, k.unions], [3, 0], "the fourth key pair is not charged: no union");
-    const u = new CalculationWork();
-    assert.throws(() => calc(CENSUS_ITEMS.basis, CENSUS_GRAPH, { uses: 3 }, u), ExecutionLimit);
-    assert.deepEqual([u.lookups, u.unions, u.probeUses], [2, 0, 2], "the probe completed; the read reserved nothing it could not hold");
-    for (const l of [{ operandRows: 6 }, { occurrences: 19 }, { widths: 3 }] as Partial<CalculationLimits>[]) {
+    for (const l of [{ keyOctets: 19 }, { uses: 3 }, { operandRows: 6 }, { occurrences: 19 }, { widths: 3 }] as Partial<CalculationLimits>[]) {
       assert.throws(() => calc(CENSUS_ITEMS.basis, CENSUS_GRAPH, l), ExecutionLimit, JSON.stringify(l));
     }
   });
@@ -95,7 +77,7 @@ describe("exact work of Census (§54)", () => {
         assert.throws(() => {
           const i = censusInputs();
           runReplayFor(i.selection(), i.args(), i.answers, i.candidates ?? [], "replay", true, null, i.table(log), i.assignments ?? [], [], () => true,
-            emptyContext(), new RetainWork(), undefined, undefined, undefined, lowered({ ...PROGRAM_LIMITS, ...l }));
+            emptyContext(), undefined, undefined, undefined, lowered({ ...PROGRAM_LIMITS, ...l }));
         }, ExecutionLimit, JSON.stringify(l));
         return { log };
       })();
@@ -119,37 +101,21 @@ describe("exact work of Census (§54)", () => {
   });
 });
 
-describe("exact work of Survey (§55): one shared allowance across both calls", () => {
-  test("execution: 9 executed instructions, 38 operand rows, 67 occurrences, 8 slot positions, 22 uses, 1,866 q octets", () => {
-    const { r, log, meter } = execute(surveyInputs());
+describe("limits of Survey (§55): one shared allowance across both calls", () => {
+  test("execution: 12 pins and 10 answers", () => {
+    const { r, log } = execute(surveyInputs());
     assert.ok(r.outcome.ok, refusal(r.outcome));
-    const m = meter.produce.root.program;
-    assert.deepEqual([m.executed, m.operandRows, m.expressions.executed, m.widths], [9, 38, 67, 8]);
-    assert.deepEqual([m.demands.sequence.uses, m.demands.sequence.useOctets, m.demands.sequence.answers], [22, 1866, 10]);
     assert.deepEqual([kinds(log, "pins"), kinds(log, "answer")], [12, 10]);
   });
 
-  test("detail restricted to L: 14 uses and 1,122 q octets on execution, 470 key octets on calculation", () => {
-    const { r, meter } = execute(surveyInputs({ restrictions: [DETAIL_L] }));
-    assert.ok(r.outcome.ok);
-    assert.deepEqual([meter.produce.root.program.demands.sequence.uses, meter.produce.root.program.demands.sequence.useOctets], [14, 1122]);
-    const m = new CalculationWork();
-    assert.ok(calc(DETAIL_L_ITEMS.basis, SURVEY_GRAPH, {}, m).ok);
-    assert.deepEqual([m.keyOctets, m.lookups], [470, 14]);
+  test("detail restricted to L fits on both paths", () => {
+    assert.ok(execute(surveyInputs({ restrictions: [DETAIL_L] })).r.outcome.ok);
+    assert.ok(calc(DETAIL_L_ITEMS.basis, SURVEY_GRAPH, {}).ok);
   });
 
-  test("calculation: 22 uses and 830 key octets; one short stops at detail's read after its probe, with Census's union done", () => {
-    const m = new CalculationWork();
-    assert.ok(calc(SURVEY_ITEMS.basis, SURVEY_GRAPH, {}, m).ok);
-    assert.deepEqual([m.keyOctets, m.lookups, m.unions], [830, 22, 2]);
+  test("calculation: 22 uses and 830 key octets fit; one short stops", () => {
     assert.ok(calc(SURVEY_ITEMS.basis, SURVEY_GRAPH, { uses: 22, keyOctets: 830, operandRows: 38, occurrences: 67 }).ok);
-    const u = new CalculationWork();
-    assert.throws(() => calc(SURVEY_ITEMS.basis, SURVEY_GRAPH, { uses: 21 }, u), ExecutionLimit);
-    assert.deepEqual([u.lookups, u.unions], [14, 1], "detail's probe looked up all ten; its read reserved nothing it could not hold");
-    const k = new CalculationWork();
-    assert.throws(() => calc(SURVEY_ITEMS.basis, SURVEY_GRAPH, { keyOctets: 829 }, k), ExecutionLimit);
-    assert.deepEqual([k.lookups, k.unions], [21, 1], "the last key pair is not charged: detail's union is untouched");
-    for (const l of [{ operandRows: 37 }, { occurrences: 66 }] as Partial<CalculationLimits>[]) {
+    for (const l of [{ uses: 21 }, { keyOctets: 829 }, { operandRows: 37 }, { occurrences: 66 }] as Partial<CalculationLimits>[]) {
       assert.throws(() => calc(SURVEY_ITEMS.basis, SURVEY_GRAPH, l), ExecutionLimit, JSON.stringify(l));
     }
   });
@@ -160,7 +126,7 @@ describe("exact work of Survey (§55): one shared allowance across both calls", 
     assert.throws(() => {
       const i = surveyInputs();
       runReplayFor(i.selection(), i.args(), i.answers, i.candidates ?? [], "replay", true, null, i.table(rowsLog), i.assignments ?? [], [], () => true,
-        emptyContext(), new RetainWork(), undefined, undefined, undefined, lowered({ ...PROGRAM_LIMITS, operandRows: 37 }));
+        emptyContext(), undefined, undefined, undefined, lowered({ ...PROGRAM_LIMITS, operandRows: 37 }));
     }, ExecutionLimit);
     assert.deepEqual([kinds(rowsLog, "pins"), kinds(rowsLog, "answer")], [12, 2], "detail's probe pinned ten; detail's read never answered");
     // 66 occurrences: ok's last field read (the bad row's key) is the 67th: detail's read is untouched.
@@ -168,7 +134,7 @@ describe("exact work of Survey (§55): one shared allowance across both calls", 
     assert.throws(() => {
       const i = surveyInputs();
       runReplayFor(i.selection(), i.args(), i.answers, i.candidates ?? [], "replay", true, null, i.table(occLog), i.assignments ?? [], [], () => true,
-        emptyContext(), new RetainWork(), undefined, undefined, undefined, lowered({ ...PROGRAM_LIMITS, occurrences: 66 }));
+        emptyContext(), undefined, undefined, undefined, lowered({ ...PROGRAM_LIMITS, occurrences: 66 }));
     }, ExecutionLimit);
     assert.deepEqual([kinds(occLog, "pins"), kinds(occLog, "answer")], [12, 2]);
   });
@@ -192,7 +158,7 @@ describe("the older context entry has no batch input", () => {
   test("runContextWith refuses Census's batch root slot at slots[0] before any callback, even with every decision granted", () => {
     const i = censusInputs();
     const log: Call[] = [];
-    const r = runContextWith(CENSUS_GRAPH, i.args(), ["catalog", "reports"], null, i.table(log), i.assignments, [], () => true, new ProgramWork(),
+    const r = runContextWith(CENSUS_GRAPH, i.args(), ["catalog", "reports"], null, i.table(log), i.assignments, [], () => true,
       PROGRAM_LIMITS, DEFAULT_SEQUENCE_LIMITS);
     assert.equal(refusal(r as never), 'invalid-binding [["slots",0]]');
     assert.equal(log.length, 0);
@@ -244,7 +210,7 @@ interface Watched {
 const latin1 = (h: string) => Buffer.from(h, "hex").toString("latin1");
 const INVENTORY_KEYS = Object.entries(INVENTORY).map(([name, h]) => [name, latin1(h)] as const);
 /** Run f under the hooks. `repeated` receives an inventory map at its first repeated lookup on a path. */
-function guardMaps<T>(f: () => T, path: () => Path, repeated: (map: Map<unknown, unknown>, at: Path) => void = () => {}): { value: T; seen: Record<Path, Watched> } {
+function guardMaps<T>(f: () => T, path: (map: object, kind: string) => Path, repeated: (map: Map<unknown, unknown>, at: Path) => void = () => {}): { value: T; seen: Record<Path, Watched> } {
   const fresh = (): Watched => ({ questions: new Set(), positions: new Set(), written: [], lookups: [] });
   const seen: Record<Path, Watched> = { execution: fresh(), listed: fresh(), repetition: fresh() };
   const watched = new WeakMap<object, string>();
@@ -258,24 +224,24 @@ function guardMaps<T>(f: () => T, path: () => Path, repeated: (map: Map<unknown,
       if (typeof value === "number" && key && typeof key === "object" &&
           "mode" in key && key.mode === "strict" && "request" in key && "coverage" in key && "response" in key) {
         watched.set(this, "strict positions");
-        seen[path()].positions.add(value);
+        seen[path(this, "strict positions")].positions.add(value);
       }
       if (typeof key === "number" && value && typeof value === "object" &&
           "sample" in value && "next" in value && "end" in value && "entry" in value && typeof value.entry === "number") {
         watched.set(this, "question index");
-        if (value.entry >= 0) seen[path()].questions.add(value.entry);
+        if (value.entry >= 0) seen[path(this, "question index")].questions.add(value.entry);
       }
       const name = inventory(key);
       if (name !== undefined) {
         watched.set(this, "inventories");
-        seen[path()].written.push(name);
+        seen[path(this, "inventories")].written.push(name);
       }
       return set.call(this, key, value);
     };
     proto.get = function (key: unknown) {
       const name = inventory(key);
       if (name !== undefined) {
-        const at = path();
+        const at = path(this, "inventories");
         seen[at].lookups.push(name);
         if (!shown.has(at) && this.has(key)) {
           shown.add(at);
@@ -321,8 +287,12 @@ describe("Survey uses direct lookups in the question index, the strict position 
     return guardMaps(() => check(d, t.rosters, { get: t.bodies }).r.ok, () => "listed", repeated);
   };
   const verification = (repeated?: Parameters<typeof guardMaps>[2]) => {
-    const meter = new VerifyWork();
-    return guardMaps(() => offline(claim, recipient, { meter }).r.ok, () => (meter.executions === 0 ? "listed" : "repetition"), repeated);
+    let first: object | undefined;
+    return guardMaps(() => offline(claim, recipient).r.ok, (map, kind) => {
+      if (kind !== "inventories") return "repetition";
+      if (first === undefined) first = map;
+      return map === first ? "listed" : "repetition";
+    }, repeated);
   };
 
   test("execution arms the guard on all three maps and never walks them", () => {

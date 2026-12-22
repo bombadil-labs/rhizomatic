@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { decodeValuePair, type Value } from "../src/value.ts";
 import { selectPublications, type PublicationChoice, type Selection } from "../src/publication.ts";
-import { bindRoot, RootWork, type BindRootResult, type RootColumn } from "../src/root.ts";
+import { bindRoot, type BindRootResult, type RootColumn } from "../src/root.ts";
 import { bindRootFor, ROOT_LIMITS, type RootLimits } from "../src/internal/root.ts";
 import { PROGRAM_LIMITS, type ProgramLimits } from "../src/internal/program.ts";
 import type { Assignment, Decision, Restriction } from "../src/program.ts";
@@ -161,7 +161,6 @@ export interface Go {
   readonly assignments?: readonly Assignment[];
   readonly restrictions?: readonly Restriction[];
   readonly decide?: (d: Decision) => boolean | undefined;
-  readonly meter?: RootWork;
   readonly limits?: RootLimits;
   readonly programLimits?: ProgramLimits;
 }
@@ -170,11 +169,11 @@ export function go(o: Go): BindRootResult {
   const args = o.args ?? [];
   if (o.limits !== undefined || o.programLimits !== undefined) {
     return bindRootFor(o.selection, args, o.answers, o.candidates ?? [], o.level ?? "answer", o.batch ?? false, o.clock ?? null, o.table ?? [],
-      o.assignments ?? [], o.restrictions ?? [], o.decide ?? (() => true), o.meter ?? new RootWork(), o.limits ?? ROOT_LIMITS,
+      o.assignments ?? [], o.restrictions ?? [], o.decide ?? (() => true), o.limits ?? ROOT_LIMITS,
       o.programLimits ?? PROGRAM_LIMITS);
   }
   return bindRoot(o.selection, args, o.answers, o.candidates ?? [], o.level ?? "answer", o.batch ?? false, o.clock ?? null, o.table ?? [],
-    o.assignments ?? [], o.restrictions ?? [], o.decide ?? (() => true), o.meter);
+    o.assignments ?? [], o.restrictions ?? [], o.decide ?? (() => true));
 }
 export const outcome = (r: BindRootResult) => (r.ok ? "ok" : `${r.reason} ${JSON.stringify(r.site)}`);
 export const bound = (r: BindRootResult) => {

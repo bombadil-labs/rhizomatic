@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { decodeBasis, type BasisItem } from "../src/basis.ts";
-import { checkBasisInputs, InputsWork, type CheckInputs } from "../src/inputs.ts";
+import { checkBasisInputs, type CheckInputs } from "../src/inputs.ts";
 import { checkInputsWith, loweredInputs } from "../src/internal/inputs.ts";
 import type { ProgramGraph, Restriction } from "../src/program.ts";
 import { basisHex, type BasisSpec, pair } from "./basis-fixture.ts";
@@ -21,17 +21,17 @@ export function fresh(h: string): BasisItem {
   return d.basis;
 }
 /** Whether a claim passes the prerequisites against a graph: "pass" or "fail". */
-export function verdict(item: string | BasisItem, graph: ProgramGraph, meter: InputsWork = new InputsWork()): "pass" | "fail" {
-  const r = checkBasisInputs(typeof item === "string" ? fresh(item) : item, graph, meter);
+export function verdict(item: string | BasisItem, graph: ProgramGraph): "pass" | "fail" {
+  const r = checkBasisInputs(typeof item === "string" ? fresh(item) : item, graph);
   return r.ok ? "pass" : "fail";
 }
 /** The same check under a private lower instance ceiling. */
-export function checkLowered(item: BasisItem, graph: ProgramGraph, instances: number, meter: InputsWork = new InputsWork()): CheckInputs {
-  return checkInputsWith(item, graph, meter, loweredInputs({ instances }));
+export function checkLowered(item: BasisItem, graph: ProgramGraph, instances: number): CheckInputs {
+  return checkInputsWith(item, graph, loweredInputs({ instances }));
 }
 /** A successful description, asserted. */
-export function described(item: string | BasisItem, graph: ProgramGraph, meter: InputsWork = new InputsWork()) {
-  const r = checkBasisInputs(typeof item === "string" ? fresh(item) : item, graph, meter);
+export function described(item: string | BasisItem, graph: ProgramGraph) {
+  const r = checkBasisInputs(typeof item === "string" ? fresh(item) : item, graph);
   assert.ok(r.ok, "the prerequisites hold");
   return r.inputs;
 }

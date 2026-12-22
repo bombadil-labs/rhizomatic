@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Value } from "../src/value.ts";
-import { ProgramWork, runCandidate, runCorrection, runProgramObserved, type Decision, type ObservedResult, type ProgramGraph } from "../src/program.ts";
+import { runCandidate, runCorrection, runProgramObserved, type Decision, type ObservedResult, type ProgramGraph } from "../src/program.ts";
 import {
-  compareObservations, observationField, observationFields, observationRefusal, ObservationWork, type Observation,
+  compareObservations, observationField, observationFields, observationRefusal, type Observation,
 } from "../src/observation.ts";
 import { standingDecision } from "../src/standing.ts";
 import { correctionStanding } from "../src/correct.ts";
@@ -27,11 +27,10 @@ interface Go {
   level?: "answer" | "candidates";
   log?: Call[];
   decide?: (d: Decision) => boolean | undefined;
-  meter?: ProgramWork;
 }
 const go = (o: Go = {}): ObservedResult => runProgramObserved(
   o.graph ?? GRAPHS[o.name ?? "One"](), argsOf(), o.labels ?? ["verdicts"], o.level ?? "candidates", null,
-  tableOf(o.lab ?? labOf(o.snap ?? "withdraw"), o.log ?? []), bindOf(), [], o.decide ?? (() => true), o.candidates ?? ["support"], o.meter);
+  tableOf(o.lab ?? labOf(o.snap ?? "withdraw"), o.log ?? []), bindOf(), [], o.decide ?? (() => true), o.candidates ?? ["support"]);
 const ok = (r: ObservedResult) => {
   assert.ok(r.ok, `observed run succeeds: ${r.ok ? "" : `${r.reason} ${JSON.stringify(r.site)}`}`);
   return r;
@@ -89,13 +88,11 @@ describe("One and Two: verdicts selected, support designated, at all three snaps
 describe("Trace: an explanation as candidates", () => {
   test("select survivors, designate signed, causes and decisions; the two decisions at Restore", () => {
     for (const s of SNAPSHOTS) {
-      const meter = new ProgramWork();
-      const r = ok(go({ graph: TRACE_GRAPH(), snap: s, labels: ["survivors"], candidates: ["decisions", "signed", "causes"], meter }));
+      const r = ok(go({ graph: TRACE_GRAPH(), snap: s, labels: ["survivors"], candidates: ["decisions", "signed", "causes"] }));
       assert.deepEqual(fields(r.observation, "answer"), [["survivors", NINE[s].survivors]]);
       // Root declaration order: signed, causes, decisions.
       assert.deepEqual(fields(r.observation, "candidates"), [["signed", V12.signed([mb, ma])], ["causes", NINE[s].causes], ["decisions", NINE[s].decisions]], s);
       // Exactly 12–24 run, the policy call stays idle: 13 instructions.
-      assert.equal(meter.executed, 13);
       // The local link of each designated port back to the executed correction.
       const corr = runCorrection(r.run, 0, 24);
       assert.ok(corr.executed);
@@ -145,13 +142,12 @@ describe("Trace: an explanation as candidates", () => {
     assert.equal(site(nestedDenied), "invalid-binding [[\"instructions\",1],[\"instructions\",1]]");
     const callDenied = go({ name: "One", decide: (d) => !(d.kind === "argument" && d.path.length === 0 && d.ordinal === 1) });
     assert.equal(site(callDenied), "invalid-binding [[\"instructions\",1]]");
-    const meter = new ObservationWork();
     const pairs: [ObservedResult, ObservedResult, string][] = [
       [one24, at18, "different"], [one24, denied, "different"], [nestedIncomplete, nestedDenied, "different"],
       [nestedDenied, callDenied, "different"], [callDenied, nestedDenied, "different"], [nestedIncomplete, one24, "different"],
     ];
     for (const level of ["answer", "candidates"] as const) {
-      for (const [a, b, want] of pairs) assert.equal(compareObservations(a.observation, b.observation, level, meter), want, `${site(a)} / ${site(b)}`);
+      for (const [a, b, want] of pairs) assert.equal(compareObservations(a.observation, b.observation, level), want, `${site(a)} / ${site(b)}`);
     }
     // Refusals never equal a success, even one that selects the same outputs.
     const success = ok(go({ name: "One" }));

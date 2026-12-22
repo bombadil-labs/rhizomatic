@@ -1,14 +1,14 @@
 import { basisRequest, basisRequests, type BasisItem } from "../src/basis.ts";
 import type { StrictAnswer } from "../src/acquire.ts";
 import type { Candidates, RosterEntry } from "../src/coverage.ts";
-import { inspectFile, type InspectedMember, Work } from "../src/file.ts";
+import { inspectFile, type InspectedMember } from "../src/file.ts";
 import type { InvocationIdentity } from "../src/invocation.ts";
 import type { ContextColumn, Decision, Restriction } from "../src/program.ts";
 import { selectPublications, type Selection } from "../src/publication.ts";
 import {
   evaluationAuthentication, evaluationAuthentications, evaluationInvocation, evaluationRequest, evaluationRequests, replayBasis, replayEvaluation, type ReplayItem,
 } from "../src/replay.ts";
-import { verifyReplay, VerifyWork } from "../src/reproduce.ts";
+import { verifyReplay } from "../src/reproduce.ts";
 import { encodeRequest, makeRequest, type Request } from "../src/request.ts";
 import { type ReplayRecord, runReplay } from "../src/retain.ts";
 import type { RootColumn } from "../src/root.ts";
@@ -46,8 +46,7 @@ export type Receipt = { readonly ok: true; readonly received: Received } | { rea
 export function receive(label: string, bytes: Uint8Array, work: ReuseWork, octets: number = LIMITS.octets, visit?: (m: InspectedMember) => void): Receipt {
   if (bytes.length > octets) return { ok: false, reason: `more than ${octets} octets` };
   const copy = new Uint8Array(bytes);
-  const intake = new Work();
-  const r = inspectFile(copy, undefined, intake);
+  const r = inspectFile(copy);
   work.deliveries += 1;
   work.fileOctets += bytes.length;
   if (!r.ok) return { ok: false, reason: r.reason };
@@ -95,7 +94,6 @@ export interface Attempt {
   readonly resolved: readonly { readonly ref: string; readonly at: readonly Location[] }[];
   readonly answers: readonly AnswerLog[];
   readonly decisions: readonly Decision[];
-  readonly meter: VerifyWork | null;
   readonly verified: Verified | null;
 }
 
@@ -172,8 +170,8 @@ export function verifyReceived(r: Received, c: ClaimChoice, work: ReuseWork, o: 
   const resolved: { ref: string; at: Location[] }[] = [];
   const answers: AnswerLog[] = [];
   const decisions: Decision[] = [];
-  const end = (stage: Stage, reason: string, meter: VerifyWork | null = null): Attempt =>
-    ({ ok: false, stage, reason, absent, resolved, answers, decisions, meter, verified: null });
+  const end = (stage: Stage, reason: string): Attempt =>
+    ({ ok: false, stage, reason, absent, resolved, answers, decisions, verified: null });
   const items = itemsOf(r, c.replay, work.lookups);
   if (typeof items === "string") return end("items", items);
   const selected = selectionOf(r, c.pins, work.lookups);
@@ -182,7 +180,6 @@ export function verifyReceived(r: Received, c: ClaimChoice, work: ReuseWork, o: 
   const pins = Questions.parse(c.pinTable, c.columns.map((x) => x.name), build);
   if (pins === null) return end("items", "T's pin table is malformed");
   const decide = o.decide ?? (() => true);
-  const meter = new VerifyWork();
   const ok = verifyReplay(
     c.replay, items.replay, items.evaluation, items.basis, items.invocation, selected.selection, c.args, c.answers, c.candidates, "replay", c.batch, null,
     c.columns, c.assignments as never, c.restrictions, (d) => { decisions.push(d); return decide(d); }, o.context ?? emptyRecord(),
@@ -206,13 +203,12 @@ export function verifyReceived(r: Received, c: ClaimChoice, work: ReuseWork, o: 
       answers.push({ position, name: e.name, index: e.index, octets: held.response?.length ?? 0, rows });
       return held;
     },
-    meter,
   ).ok;
-  if (!ok) return end("verification", absent.length > 0 ? "a required input is missing from the file" : "the prior Replay does not reproduce", meter);
+  if (!ok) return end("verification", absent.length > 0 ? "a required input is missing from the file" : "the prior Replay does not reproduce");
   const verified: Verified = {
     label: r.label, received: r, replay: c.replay, items, selection: selected.selection, choice: c, requests: requestsOf(items.basis, c.columns, work),
   };
-  return { ok: true, stage: "verified", reason: "", absent, resolved, answers, decisions, meter, verified };
+  return { ok: true, stage: "verified", reason: "", absent, resolved, answers, decisions, verified };
 }
 
 /** T's explicit grant to reuse one strict response of a verified supplement. */

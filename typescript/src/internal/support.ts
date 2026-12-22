@@ -1,12 +1,13 @@
 // Portable comparisons of declared support: spec/alg2/10-observations.md §4 and 12-result-bytes.md §§3–4.
 
 import { sha256 } from "../assertion.ts";
-import { equal, ExecutionLimit, Reader, Work } from "../restricted.ts";
-import { setSize, ValueWork, type Value, type ValueType } from "../value.ts";
+import { equal, ExecutionLimit, Reader } from "../restricted.ts";
+import type { Value, ValueType } from "../value.ts";
 import { labelOrder } from "./value/bytes.ts";
 import {
   computeSupportDelta, readSupportChanges, supportDeltaSet, supportDeltaTypes, type SupportComputed, type SupportDelta,
 } from "./value/support.ts";
+import { freshFractionBudget, type FractionBudget } from "./fractions.ts";
 import {
   readRefusal, siteFits, isPortableResult, resultDigest, resultField, resultFields, resultForm, resultRefusal, type PortableResult, type ResultReason,
   type ResultSite,
@@ -33,77 +34,6 @@ export const SUPPORT_CHANGES = Object.freeze([
   "addedVerdicts", "removedVerdicts", "addedSupport", "removedSupport", "unmatchedBefore", "unmatchedAfter",
 ] as const);
 export type SupportChange = (typeof SUPPORT_CHANGES)[number];
-
-export class SupportWork {
-  readonly #value: ValueWork;
-  #comparisons = 0;
-  #decodings = 0;
-  #fields = 0;
-  #rows = 0;
-  #pairs = 0;
-  #witnesses = 0;
-  readonly #outputs = [0, 0, 0, 0, 0, 0];
-  #siteSteps = 0;
-  #input = 0;
-  #output = 0;
-
-  constructor(value: ValueWork = new ValueWork()) {
-    if (!Work.isWork(ValueWork.budget(value))) throw new TypeError("a SupportWork needs a ValueWork");
-    this.#value = value;
-  }
-
-  static isSupportWork(x: unknown): x is SupportWork {
-    return typeof x === "object" && x !== null && #pairs in x;
-  }
-
-  get value() { return this.#value; }
-  get comparisons() { return this.#comparisons; }
-  get decodings() { return this.#decodings; }
-  get fields() { return this.#fields; }
-  get rows() { return this.#rows; }
-  get pairComparisons() { return this.#pairs; }
-  get witnessComparisons() { return this.#witnesses; }
-  get outputRows(): number[] { return this.#outputs.slice(); }
-  get siteSteps() { return this.#siteSteps; }
-  get inputOctets() { return this.#input; }
-  get outputOctets() { return this.#output; }
-
-  toJSON() {
-    return {
-      comparisons: this.#comparisons,
-      decodings: this.#decodings,
-      fields: this.#fields,
-      rows: this.#rows,
-      pairComparisons: this.#pairs,
-      witnessComparisons: this.#witnesses,
-      outputRows: this.#outputs.slice(),
-      siteSteps: this.#siteSteps,
-      inputOctets: this.#input,
-      outputOctets: this.#output,
-      value: this.#value.toJSON(),
-      work: ValueWork.budget(this.#value).toJSON(),
-    };
-  }
-
-  static valueMeter(m: SupportWork) { return m.#value; }
-  static comparison(m: SupportWork): void { m.#comparisons++; }
-  static decoding(m: SupportWork): void { m.#decodings++; }
-  static field(m: SupportWork): void { m.#fields++; }
-  static rows(m: SupportWork, n: number): void { m.#rows += n; }
-  static pairs(m: SupportWork, n: number): void { m.#pairs += n; }
-  static witnesses(m: SupportWork, n: number): void { m.#witnesses += n; }
-  static outputs(m: SupportWork, delta: SupportDelta): void {
-    for (let i = 0; i < 6; i += 1) m.#outputs[i]! += setSize(supportDeltaSet(delta, i));
-  }
-  static siteStep(m: SupportWork): void { m.#siteSteps++; }
-  static input(m: SupportWork, n: number): void { m.#input += n; }
-  static output(m: SupportWork, n: number): void { m.#output += n; }
-}
-
-function meterOf(meter: unknown): SupportWork {
-  if (!SupportWork.isSupportWork(meter)) throw new TypeError("the meter must be a SupportWork");
-  return meter;
-}
 
 export type SideStatus = "missing" | "withheld" | "interrupted";
 const STATUSES: readonly SideStatus[] = ["missing", "withheld", "interrupted"];
@@ -238,12 +168,10 @@ const DOMAIN = "rhizomatic.support";
 const PROFILE = "preview.1";
 
 /** An owned copy of a 32-octet pin, taken when read. */
-function pinOf(x: unknown, what: string, work: Work): Uint8Array {
+function pinOf(x: unknown, what: string): Uint8Array {
   const e = suppliedView(x, what);
   if (e.length !== 32) throw new TypeError(`${what} has exactly 32 octets`);
-  const pin = new Uint8Array(e);
-  Work.copy(work, 32);
-  return pin;
+  return new Uint8Array(e);
 }
 
 /** Well-formed host Text: its UTF-8 length, bounded by its UTF-16 length before it is measured. */
@@ -263,12 +191,11 @@ interface Side {
   readonly octets: readonly [number, number, number];
 }
 
-function sideOf(input: unknown, what: string, m: SupportWork, limits: SupportLimits): Side {
+function sideOf(input: unknown, what: string, limits: SupportLimits): Side {
   if (typeof input !== "object" || input === null) throw new TypeError(`${what} must be an object`);
-  const work = ValueWork.budget(SupportWork.valueMeter(m));
   const x = input as Record<string, unknown>;
   // Each property is read once, in this order; each pin's octets are taken when read.
-  const expectedPin = pinOf(x.expectedPin, `${what}'s expected pin`, work);
+  const expectedPin = pinOf(x.expectedPin, `${what}'s expected pin`);
   const verdictLabel: unknown = x.verdictLabel;
   const nv = textOf(verdictLabel, `${what}'s verdict label`, limits.octets);
   const supportLabel: unknown = x.supportLabel;
@@ -276,7 +203,7 @@ function sideOf(input: unknown, what: string, m: SupportWork, limits: SupportLim
   const unit: unknown = x.unit;
   const nu = textOf(unit, `${what}'s unit`, limits.octets);
   const actual: unknown = x.actualPin;
-  const actualPin = actual === null ? null : pinOf(actual, `${what}'s actual pin`, work);
+  const actualPin = actual === null ? null : pinOf(actual, `${what}'s actual pin`);
   const o: unknown = x.observation;
   let observation: SideObservation;
   let result: PortableResult | null = null;
@@ -289,11 +216,10 @@ function sideOf(input: unknown, what: string, m: SupportWork, limits: SupportLim
       const { reason, site } = resultRefusal(o);
       if (site.length > limits.steps) throw new ExecutionLimit(`a refusal site exceeds ${limits.steps} steps`);
       const frozen: ResultSite = Object.freeze(site.map((step) => Object.freeze(step)));
-      if (!siteFits(reason, frozen, () => SupportWork.siteStep(m))) throw new Error("a portable refusal has a site outside 12 §1");
+      if (!siteFits(reason, frozen)) throw new Error("a portable refusal has a site outside 12 §1");
       observation = Object.freeze({ form, reason, site: frozen });
     } else {
       observation = Object.freeze({ form, digest: resultDigest(o) });
-      Work.copy(work, 32);
       result = o;
     }
   } else {
@@ -306,17 +232,15 @@ function sideOf(input: unknown, what: string, m: SupportWork, limits: SupportLim
 }
 
 /** Field label of one result, searched by Text order in the outputs record and, at Candidates, the candidates. */
-function lookup(result: PortableResult, label: string, m: SupportWork): Value | null {
-  const vm = SupportWork.valueMeter(m);
+function lookup(result: PortableResult, label: string): Value | null {
   const records: readonly ("answer" | "candidates")[] = resultForm(result) === "candidates" ? ["answer", "candidates"] : ["answer"];
   for (const record of records) {
     let lo = 0;
     let hi = resultFields(result, record);
     while (lo < hi) {
       const mid = lo + ((hi - lo) >> 1);
-      SupportWork.field(m);
       const f = resultField(result, record, mid);
-      const c = labelOrder(label, f.label, vm);
+      const c = labelOrder(label, f.label);
       if (c === 0) return f.value;
       if (c < 0) hi = mid;
       else lo = mid + 1;
@@ -325,13 +249,10 @@ function lookup(result: PortableResult, label: string, m: SupportWork): Value | 
   return null;
 }
 
-export function compareSupportWith(before: unknown, after: unknown, meter: unknown, requested: SupportLimits): SupportReport {
-  const m = meterOf(meter);
+export function compareSupportWith(before: unknown, after: unknown, requested: SupportLimits): SupportReport {
   const limits = loweredSupport(requested);
-  SupportWork.comparison(m);
-  const b = sideOf(before, "before", m, limits);
-  const a = sideOf(after, "after", m, limits);
-  const vm = SupportWork.valueMeter(m);
+  const b = sideOf(before, "before", limits);
+  const a = sideOf(after, "after", limits);
   let outcome: SupportOutcome;
   let computed: SupportComputed | null = null;
   if (b.result === null || a.result === null) {
@@ -340,8 +261,8 @@ export function compareSupportWith(before: unknown, after: unknown, meter: unkno
     outcome = "insufficient-observation";
   } else {
     const fields = [
-      lookup(b.result, b.record.verdictLabel, m), lookup(b.result, b.record.supportLabel, m),
-      lookup(a.result, a.record.verdictLabel, m), lookup(a.result, a.record.supportLabel, m),
+      lookup(b.result, b.record.verdictLabel), lookup(b.result, b.record.supportLabel),
+      lookup(a.result, a.record.verdictLabel), lookup(a.result, a.record.supportLabel),
     ];
     if (fields.includes(null)) {
       outcome = "insufficient-observation";
@@ -350,16 +271,8 @@ export function compareSupportWith(before: unknown, after: unknown, meter: unkno
       b.record.unit === "" || b.record.unit !== a.record.unit) {
       outcome = "incompatible-comparison";
     } else {
-      computed = computeSupportDelta(fields[0]!, fields[1]!, fields[2]!, fields[3]!, vm);
-      if (computed === null) {
-        outcome = "incompatible-comparison";
-      } else {
-        outcome = "changes";
-        SupportWork.rows(m, computed.rows);
-        SupportWork.pairs(m, computed.pairComparisons);
-        SupportWork.witnesses(m, computed.witnessComparisons);
-        SupportWork.outputs(m, computed.delta);
-      }
+      computed = computeSupportDelta(fields[0]!, fields[1]!, fields[2]!, fields[3]!);
+      outcome = computed === null ? "incompatible-comparison" : "changes";
     }
   }
   // Size the envelope and both sides, then the outcome, before any output is allocated.
@@ -421,32 +334,29 @@ export function compareSupportWith(before: unknown, after: unknown, meter: unkno
     out.text(outcome, outcome.length);
   }
   if (out.at !== size) throw new Error("a support report's prefix disagrees with its size");
-  return seal(m, bytes, b.record, a.record, outcome, computed?.delta ?? null);
+  return seal(bytes, b.record, a.record, outcome, computed?.delta ?? null);
 }
 
 /** Seal a report over owned bytes, hashing them once. */
-function seal(m: SupportWork, bytes: Uint8Array, before: SupportSide, after: SupportSide, outcome: SupportOutcome, delta: SupportDelta | null): SupportReport {
-  Work.hash(ValueWork.budget(SupportWork.valueMeter(m)), bytes.length);
-  SupportWork.output(m, bytes.length);
+function seal(bytes: Uint8Array, before: SupportSide, after: SupportSide, outcome: SupportOutcome, delta: SupportDelta | null): SupportReport {
   return constructReport(Object.freeze({ bytes, digest: sha256(bytes), before, after, outcome, delta }));
 }
 
-export function decodeSupportWith(bytes: unknown, expected: unknown, meter: unknown, requested: SupportLimits): DecodeSupport {
-  const m = meterOf(meter);
+export function decodeSupportWith(
+  bytes: unknown,
+  expected: unknown,
+  requested: SupportLimits,
+  fractions: FractionBudget = freshFractionBudget(),
+): DecodeSupport {
   const limits = loweredSupport(requested);
   const input = itemInput(bytes, expected);
-  SupportWork.decoding(m);
   if (input.item.length > limits.octets) throw new ExecutionLimit(`a support report exceeds ${limits.octets} octets`);
-  const vm = SupportWork.valueMeter(m);
-  const work = ValueWork.budget(vm);
-  const owned = snapshotItem(input, work);
+  const owned = snapshotItem(input);
   const item = owned.item;
-  SupportWork.input(m, item.length);
-  const read = readReport(item, m, vm, limits);
+  const read = readReport(item, limits, fractions);
   if (read.ok === false) return read;
-  const digest = checkedDigest(owned, work);
+  const digest = checkedDigest(owned);
   if (digest === null) return { ok: false, reason: "address-mismatch" };
-  if (read.delta !== null) SupportWork.outputs(m, read.delta);
   return { ok: true, report: constructReport(Object.freeze({ bytes: item, digest, before: read.before, after: read.after, outcome: read.outcome, delta: read.delta })) };
 }
 
@@ -458,14 +368,9 @@ const REFUSED = refusals("invalid-comparison");
 const INVALID = REFUSED.invalid;
 
 /** One side record, or null on any violation of 12 §3. Each pin and digest read is a 32-octet copy. */
-function readSide(r: Reader, m: SupportWork, limits: SupportLimits, work: Work): SupportSide | null {
-  const fixed = () => {
-    const x = r.fixed();
-    if (x !== null) Work.copy(work, 32);
-    return x;
-  };
+function readSide(r: Reader, limits: SupportLimits): SupportSide | null {
   if (r.arrayHead() !== 6) return null;
-  const expectedPin = fixed();
+  const expectedPin = r.fixed();
   if (expectedPin === null) return null;
   const verdictLabel = r.textOrNull();
   if (verdictLabel === null) return null;
@@ -475,7 +380,7 @@ function readSide(r: Reader, m: SupportWork, limits: SupportLimits, work: Work):
   if (unit === null) return null;
   let actualPin: Uint8Array | null = null;
   if (!r.peekNull()) {
-    actualPin = fixed();
+    actualPin = r.fixed();
     if (actualPin === null) return null;
   }
   const arity = r.arrayHead();
@@ -484,12 +389,12 @@ function readSide(r: Reader, m: SupportWork, limits: SupportLimits, work: Work):
   let observation: SideObservation;
   if (form === "answer" || form === "candidates") {
     if (arity !== 2) return null;
-    const digest = fixed();
+    const digest = r.fixed();
     if (digest === null) return null;
     observation = Object.freeze({ form, digest });
   } else if (form === "refusal") {
     if (arity !== 3) return null;
-    const refusal = readRefusal(r, limits.steps, () => SupportWork.siteStep(m));
+    const refusal = readRefusal(r, limits.steps);
     if (refusal === null) return null;
     observation = Object.freeze({ form, ...refusal });
   } else if (form !== null && (STATUSES as readonly string[]).includes(form)) {
@@ -503,14 +408,14 @@ function readSide(r: Reader, m: SupportWork, limits: SupportLimits, work: Work):
 
 const success = (s: SupportSide) => s.observation.form === "answer" || s.observation.form === "candidates";
 
-function readReport(item: Uint8Array, m: SupportWork, vm: ValueWork, limits: SupportLimits): Read {
-  const opened = openDomain(item, DOMAIN, ValueWork.budget(vm), REFUSED);
+function readReport(item: Uint8Array, limits: SupportLimits, fractions: FractionBudget): Read {
+  const opened = openDomain(item, DOMAIN, REFUSED);
   if (!opened.ok) return opened;
   const { count, reader: r } = opened;
   if (count !== 6) return INVALID;
-  const before = readSide(r, m, limits, ValueWork.budget(vm));
+  const before = readSide(r, limits);
   if (before === null) return INVALID;
-  const after = readSide(r, m, limits, ValueWork.budget(vm));
+  const after = readSide(r, limits);
   if (after === null) return INVALID;
   // The outcome form against the two side records, before any set payload.
   const at = r.position;
@@ -527,7 +432,7 @@ function readReport(item: Uint8Array, m: SupportWork, vm: ValueWork, limits: Sup
   else return INVALID;
   let delta: SupportDelta | null = null;
   if (outcome === "changes") {
-    const changes = readSupportChanges(item, at, vm);
+    const changes = readSupportChanges(item, at, fractions);
     if (changes === null) return INVALID;
     if (changes.end !== item.length) throw new Error("a framed report was not fully consumed");
     delta = changes.delta;
@@ -537,24 +442,18 @@ function readReport(item: Uint8Array, m: SupportWork, vm: ValueWork, limits: Sup
   return { ok: true, before, after, outcome, delta };
 }
 
-export function sideEquals(report: unknown, which: "before" | "after", expected: SupportSide, field: () => void, step: () => void): boolean {
+export function sideEquals(report: unknown, which: "before" | "after", expected: SupportSide): boolean {
   const s = stateOf(report);
   const r = which === "before" ? s.before : s.after;
-  field();
   if (!equal(r.expectedPin, expected.expectedPin)) return false;
-  field();
   if (r.verdictLabel !== expected.verdictLabel) return false;
-  field();
   if (r.supportLabel !== expected.supportLabel) return false;
-  field();
   if (r.unit !== expected.unit) return false;
-  field();
   if (r.actualPin === null || expected.actualPin === null) {
     if (r.actualPin !== expected.actualPin) return false;
   } else if (!equal(r.actualPin, expected.actualPin)) {
     return false;
   }
-  field();
   const o = r.observation;
   const e = expected.observation;
   if (o.form !== e.form) return false;
@@ -563,7 +462,6 @@ export function sideEquals(report: unknown, which: "before" | "after", expected:
     const f = e as { readonly reason: ResultReason; readonly site: ResultSite };
     if (o.reason !== f.reason || o.site.length !== f.site.length) return false;
     for (let i = 0; i < o.site.length; i += 1) {
-      step();
       const [section, ordinal] = o.site[i]!;
       const [fs, fo] = f.site[i]!;
       if (section !== fs || ordinal !== fo) return false;
@@ -572,10 +470,8 @@ export function sideEquals(report: unknown, which: "before" | "after", expected:
   return true;
 }
 
-export function sameReportBytes(a: unknown, b: unknown, compared: (n: number) => void): boolean {
+export function sameReportBytes(a: unknown, b: unknown): boolean {
   const x = stateOf(a).bytes;
   const y = stateOf(b).bytes;
-  const [same, examined] = sameOctets(x, y);
-  compared(examined);
-  return same;
+  return sameOctets(x, y);
 }

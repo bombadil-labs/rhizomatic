@@ -123,18 +123,6 @@ describe("evidence 1: the six files from closed runs, with the expected files un
     }
   });
 
-  test("the counters: one selection per appearance, one decision, hash and copy per member, the file hashed once", () => {
-    const g = generated();
-    for (const x of CASES) {
-      const m = g[x].meter;
-      const f = FILES[x];
-      assert.deepEqual([m.selections, m.entries, m.issuers, m.rows], [f.appearances, f.entries, f.entries, f.rowBodies.length], x);
-      assert.deepEqual([m.members, m.memberOctets, m.selectedOctets], [f.members, f.memberOctets, f.appearanceOctets], x);
-      assert.deepEqual([m.decisions, m.copies, m.hashes, m.hashedOctets, m.writtenOctets], [f.members, f.members, f.members + 1, f.memberOctets + f.octets, f.octets], x);
-      assert.deepEqual([m.exports, m.available, m.unavailable], [1, 1, 0], x);
-    }
-  });
-
   test("each policy transcript: one decision per member in file order, at its own Replay, length and digest", () => {
     const g = generated();
     for (const x of CASES) {
@@ -192,7 +180,6 @@ describe("evidence 1: deny f by its own digest, then grant afresh", () => {
       assert.deepEqual(denied.r, { ok: false, reason: "unavailable" }, x);
       assert.equal(denied.asked.length, stop + 1, x);
       assert.deepEqual([denied.asked.at(-1)!.position, denied.asked.at(-1)!.digest], [stop, F], x);
-      assert.deepEqual([denied.meter.decisions, denied.meter.copies, denied.meter.writtenOctets, denied.meter.unavailable], [stop + 1, 0, 0, 1], x);
       // A fresh grant: the same record exports the committed file.
       const fresh = exportWith(record);
       assert.ok(fresh.r.ok, x);

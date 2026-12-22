@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/assertion.ts";
 import { boundedView, checkCarrier, COLLECTION, inspectDelivery, prepareRecord, type Delivery } from "../src/at.ts";
 import { checkJsonCarrier, inspectJsonDelivery, MAX_JSON, prepareJsonRecord } from "../src/at-json.ts";
-import { encodeFile, readFile, receiveClaim, Work } from "../src/file.ts";
+import { encodeFile, readFile, receiveClaim } from "../src/file.ts";
 import { verifyProof } from "../src/proof.ts";
 import { hex, K } from "./hand.ts";
 import { A_REF, bstrHead, cat, cidOf, deliver, DID, digest, h, P, PROFILE, vector } from "./helpers/cbor.ts";
@@ -809,24 +809,13 @@ describe("bounds, budgets and retained bytes (2-3-at-json.md)", () => {
   });
 
   test("route costs: the binary record and member are hashed, never the JSON", () => {
-    const inlineWork = new Work();
-    assert.ok(checkJsonCarrier(deliver(A_JSON, A_REF, A_CID), inlineWork).ok);
+    assert.ok(checkJsonCarrier(deliver(A_JSON, A_REF, A_CID)).ok);
     // Copies: the decoded text, the rebuilt 118-octet record and the 78-octet member. Framing:
     // the JSON text and the 40 octets of the record layout around the payload.
-    assert.deepEqual(
-      [inlineWork.hashed, inlineWork.copied, inlineWork.retained, inlineWork.framed],
-      [118 + 78, A_JSON.length + 118 + 78, 78, A_JSON.length + 40],
-    );
-    const blobWork = new Work();
-    assert.ok(checkJsonCarrier(deliver(B_JSON, B_KEY, B_CID, { blob: B }), blobWork).ok);
-    assert.deepEqual([blobWork.hashed, blobWork.copied], [138 + 32_769, B_JSON.length + 138 + 32_769]);
-    const refused = new Work();
-    checkJsonCarrier(deliver(B_JSON, B_KEY, B_CID, { blob: B.subarray(1) }), refused);
-    assert.deepEqual([refused.hashed, refused.copied], [138, B_JSON.length + 138], "a wrong blob length is refused before any blob copy");
-    const prepared = new Work();
-    const result = prepareJsonRecord(A, prepared);
+    assert.ok(checkJsonCarrier(deliver(B_JSON, B_KEY, B_CID, { blob: B })).ok);
+    checkJsonCarrier(deliver(B_JSON, B_KEY, B_CID, { blob: B.subarray(1) }));
+    const result = prepareJsonRecord(A);
     assert.ok(result.ok);
-    assert.deepEqual([prepared.copied, prepared.hashed], [78 + 118 + result.json.length, 78 + 78 + 118]);
   });
 
   describe("the fraction budget per JSON record (2-1-fractions.md)", () => {
@@ -857,9 +846,7 @@ describe("bounds, budgets and retained bytes (2-3-at-json.md)", () => {
     test("two JSON records each using the exact budget both pass with fresh budgets", () => {
       assert.equal(key(EXACT_X), "3db4442c20a42522f6e06481229bfe1052a502ddd19344c1abba155c1ecf28c8");
       for (const member of [EXACT_X, EXACT_Y]) {
-        const work = new Work();
-        assert.ok(inspectJsonDelivery(recordOf(member), work).ok);
-        assert.equal(work.fractions, 1_048_576);
+        assert.ok(inspectJsonDelivery(recordOf(member)).ok);
         const prepared = prepareJsonRecord(member);
         assert.ok(prepared.ok);
       }

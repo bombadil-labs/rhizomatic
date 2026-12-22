@@ -1,6 +1,6 @@
 // Reuse and consistency across fixed operations: spec/alg2/04-coverage.md §§3–5 and 06-receipts.md §3.
 
-import { type Demands, DemandsWork } from "./demands.ts";
+import type { Demands } from "./demands.ts";
 import type { Column } from "./internal/acquire.ts";
 import { compareSequence } from "./internal/comparison.ts";
 import {
@@ -9,7 +9,6 @@ import {
 import type { IndexName } from "./request.ts";
 import type { Value } from "./value.ts";
 
-export { SequenceWork } from "./internal/sequence-work.ts";
 export {
   MAX_SEQUENCE_COLUMNS, MAX_SLOT_ENTRIES, MAX_STEPS, MAX_USE_OCTETS, MAX_USES, Sequence,
   type SequenceStep,
@@ -43,9 +42,8 @@ export function acquireSequence(
   at: bigint | null,
   columns: readonly Column[],
   steps: readonly SequenceStep[],
-  meter: DemandsWork = new DemandsWork(),
 ): SequenceResult {
-  const run = compareSequence(at, columns, steps, meter);
+  const run = compareSequence(at, columns, steps);
   if (!run.ok) return run;
   return { ok: true, sequence: sealSequence(Object.freeze({ entries: run.entries, steps: run.steps })) };
 }

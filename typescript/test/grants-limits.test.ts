@@ -1,26 +1,25 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
-import { ProgramWork, type ProgramGraph, type RunProgramResult } from "../src/program.ts";
+import { checkProgram, programInstruction, type ProgramGraph, type RunProgramResult } from "../src/program.ts";
 import { lowered, PROGRAM_LIMITS, runContextWith, type ProgramLimits } from "../src/internal/program.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
 import { LIMITS } from "../src/internal/totals.ts";
-import { RULE_LIMITS, bindRule, RuleWork, ruleOperands, type Value } from "../src/value.ts";
+import { RULE_LIMITS, bindRule, ruleOperands, type Value } from "../src/value.ts";
 import { bindProgramRule } from "../src/internal/value/rule.ts";
-import { VerifyWork } from "../src/reproduce.ts";
 import { calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { labOf, tableOf } from "./handoff-fixture.ts";
-import { CalculationWork, calculationExists, calculationPair } from "../src/calculation.ts";
+import { calculationExists, calculationPair } from "../src/calculation.ts";
 import { selectionOf } from "./root-fixture.ts";
 import { retain, valueOf } from "./retain-fixture.ts";
 import { decl, opd, program, X } from "./policy-fixture.ts";
-import { checkProgram, programInstruction } from "../src/program.ts";
 import { HEADER_T as HEADER_T_HEX } from "./hand.ts";
 import {
-  argHexes, ar, bs, claimOfItems, EXISTS, G_T, GRANT_EXISTS, grantsHex, JUDGE, TWICE, I_T, itemsOf, K, keyHex, n, PARAM_NAMES, PERMIT, permitInputs, R_T,
+  argHexes, ar, claimOfItems, EXISTS, G_T, GRANT_EXISTS, grantsHex, JUDGE, TWICE, I_T, itemsOf, K, keyHex, PARAM_NAMES, PERMIT, permitInputs, R_T,
   refsHex, ROLES_HEX, b, tx, unhex, verifyOn, type Items6,
 } from "./grants-fixture.ts";
+import { fits, stops } from "./helpers/programs.ts";
 
 interface Limited {
   program?: Partial<ProgramLimits>;
@@ -32,8 +31,8 @@ const PERMIT_GRAPH = (() => {
   return () => (g ??= graphOf(PERMIT, []));
 })();
 const argsOf = (): [string, Value][] => PARAM_NAMES.map((nm, i) => [nm, valueOf(argHexes()[i]!)]);
-function run(o: Limited, meter = new ProgramWork(), graph: ProgramGraph = PERMIT_GRAPH(), args = argsOf(), selection = ["keep"]): RunProgramResult {
-  return runContextWith(graph, args, selection, null, tableOf(labOf("withdraw"), [], { order: ["M", "A"] }), [["u", [0, 1]]], [], () => true, meter,
+function run(o: Limited, graph: ProgramGraph = PERMIT_GRAPH(), args = argsOf(), selection = ["keep"]): RunProgramResult {
+  return runContextWith(graph, args, selection, null, tableOf(labOf("withdraw"), [], { order: ["M", "A"] }), [["u", [0, 1]]], [], () => true,
     lowered({ ...PROGRAM_LIMITS, ...o.program }), { ...DEFAULT_SEQUENCE_LIMITS, ...o.sequence, joint: { ...LIMITS } } as SequenceLimits,
     { ...RULE_LIMITS, ...o.rule });
 }
@@ -54,8 +53,8 @@ describe("full Permit: fit at the hand totals and cross by one", () => {
   test("repeated operands are charged at each appearance: or(g, g) needs 14 operand rows; 13 stops", () => {
     // The read's key 1, D 1, roles 1, grants 5 twice, headers 1.
     const twice = graphOf(permitTwice(), []);
-    fits(run({ program: { operandRows: 14 } }, new ProgramWork(), twice));
-    stops(() => run({ program: { operandRows: 13 } }, new ProgramWork(), twice));
+    fits(run({ program: { operandRows: 14 } }, twice));
+    stops(() => run({ program: { operandRows: 13 } }, twice));
   });
 
   test("program work counts each executed rule step once: 73 occurrences fit, 72 stop", () => {
@@ -67,26 +66,8 @@ describe("full Permit: fit at the hand totals and cross by one", () => {
     const only = ar(tx("correct"), opd("D"), tx("u"), opd("roles"), tx("u"), tx("u"),
       ar(ar(ar(X.bin("and", X.literal("00", "f4"), HEADER_ONLY), tx("dispute"))), tx("ignore")));
     const t1 = graphOf(programWith(only), []);
-    const m = new ProgramWork();
-    fits(run({}, m, t1));
-    assert.deepEqual([m.demands.correct.rules.keys, m.demands.correct.rules.lookups, m.demands.correct.rules.keyComparisons], [1, 1, 1]);
-    const m0 = new ProgramWork();
-    stops(() => run({ rule: { components: 0 } }, m0, t1));
-    assert.deepEqual([m0.demands.correct.rules.keys, m0.demands.correct.rules.predicateRuns], [1, 0]);
-  });
-
-  test("the meters: 9 operand rows; 2 exists visits, 6 F keys, 2 indexes, 3 groups, 2 lookups, 5 predicate runs, 3 hits", () => {
-    const m = new ProgramWork();
-    fits(run({}, m));
-    assert.equal(m.operandRows, 9);
-    const r = m.demands.correct.rules;
-    // Groups: the grant keys a and n, the one Header key n. Positions: 5 + 1 index rows and 3 hits.
-    assert.deepEqual([r.visits, r.keys, r.indexes, r.groups, r.lookups, r.predicateRuns, r.hits, r.positions], [2, 6, 2, 3, 2, 5, 3, 9]);
-    assert.ok(r.keyComparisons <= 19 + 0 + 2 + 1, `${r.keyComparisons}`);
-    // The check counts each A as an operand: keys, D, roles, grants, headers.rows and the three outputs.
-    const cm = new ProgramWork();
-    assert.ok(checkProgram(unhex(PERMIT), cm).ok);
-    assert.equal(cm.operands, 8);
+    fits(run({}, t1));
+    stops(() => run({ rule: { components: 0 } }, t1));
   });
 
   test("calculation: two reads, eight slot positions, six uses, 350 key octets, nine operand rows, 73 rule steps", () => {
@@ -110,29 +91,21 @@ describe("full Permit: fit at the hand totals and cross by one", () => {
     const only = (tests: string) => ar(tx("correct"), opd("D"), tx("u"), opd("roles"), tx("u"), tx("u"), ar(ar(tests), tx("ignore")));
     const t0 = graphOf(programWith(only(ar(GRANT_EXISTS(), tx("suppress")))), []);
     const t1 = graphOf(programWith(only(ar(X.bin("and", X.literal("00", "f4"), HEADER_ONLY), tx("dispute")))), []);
-    fits(run({ rule: { steps: 60 } }, new ProgramWork(), t0));
-    stops(() => run({ rule: { steps: 59 } }, new ProgramWork(), t0));
-    fits(run({ rule: { steps: 13 } }, new ProgramWork(), t1));
-    stops(() => run({ rule: { steps: 12 } }, new ProgramWork(), t1));
-    // E 2 + F 10 + row 1 13 + row 2 13 (the first hit) = 38; row 3's predicate would end at 51.
-    const m = new ProgramWork();
-    stops(() => run({ rule: { steps: 50 } }, m, t0));
-    assert.deepEqual([m.demands.correct.rules.predicateRuns, m.demands.correct.rules.hits], [3, 1]);
+    fits(run({ rule: { steps: 60 } }, t0));
+    stops(() => run({ rule: { steps: 59 } }, t0));
+    fits(run({ rule: { steps: 13 } }, t1));
+    stops(() => run({ rule: { steps: 12 } }, t1));
+    stops(() => run({ rule: { steps: 50 } }, t0));
   });
 
-  test("a comparison crosses while indexing: no predicate runs; a later instance crosses the shared allowance", () => {
-    const m = new ProgramWork();
-    stops(() => run({ rule: { components: 3 } }, m));
-    assert.deepEqual([m.demands.correct.rules.keys, m.demands.correct.rules.predicateRuns, m.demands.correct.rules.indexes], [5, 0, 0]);
+  test("a comparison crosses while indexing; a later instance crosses the shared allowance", () => {
+    stops(() => run({ rule: { components: 3 } }));
     // Two calls of one judge: 60 steps with all grants, then E 2 + F 4 + 13 + 8 + 1 = 28 with grants 1 and 4.
     const graph = graphOf(TWICE, [JUDGE]);
     const args = [["D", refsHex(b)], ["roles", ROLES_HEX], ["all", grantsHex()], ["some", grantsHex([1, 4])], ["wanted", keyHex(K)]] as const;
-    const go = (steps: number, meter = new ProgramWork()) => run({ rule: { steps } }, meter, graph, args.map(([nm, h]) => [nm, valueOf(h)]), ["one", "two"]);
+    const go = (steps: number) => run({ rule: { steps } }, graph, args.map(([nm, h]) => [nm, valueOf(h)]), ["one", "two"]);
     fits(go(88));
-    const m2 = new ProgramWork();
-    stops(() => go(87, m2));
-    // Both indexes exist before the second child runs out of steps at its outer leaf.
-    assert.equal(m2.demands.correct.rules.indexes, 2);
+    stops(() => go(87));
 
     const recipient = {
       ...permitInputs(), selection: () => selectionOf(TWICE, [JUDGE]),
@@ -141,16 +114,13 @@ describe("full Permit: fit at the hand totals and cross by one", () => {
     const x = itemsOf(retain(recipient));
     assert.ok(verifyOn(claimOfItems(x), recipient).r.ok);
     const inputs = inputsOf(x.basis, graph);
-    const meter = new CalculationWork();
-    stops(() => calculateLowered(inputs, { ruleSteps: 87 }, meter));
-    assert.deepEqual([meter.rule.indexes, meter.rule.predicateRuns], [2, 6]);
-    const fit = calculateLowered(inputs, { ruleSteps: 88 }, meter);
+    stops(() => calculateLowered(inputs, { ruleSteps: 87 }));
+    const fit = calculateLowered(inputs, { ruleSteps: 88 });
     assert.ok(fit.ok);
     assert.deepEqual([0, 1].map((c) => {
       const e = calculationExists(fit.calculation, c, 0, 0, 0)!;
       return [calculationPair(fit.calculation, c, 0).disposition, e.group, e.hits];
     }), [["suppress", [1, 2, 3, 4], [2, 3]], ["ignore", [0, 1], []]]);
-    assert.deepEqual([meter.rule.indexes, meter.rule.predicateRuns], [4, 12]);
   });
 });
 
@@ -173,49 +143,6 @@ function programWith(fix: string): string {
 const HEADER_ONLY = EXISTS(opd("headers", "rows"), X.field(X.row, "source"), X.field(X.field(X.row, "key"), "ref"),
   X.bin("eq", X.field(X.field(X.field(X.row, "g"), "value"), "author"), X.param("inspect")));
 
-import { lab as rowsLab, REF, G_ROWS } from "./rows-fixture.ts";
-import { runProgramSlots } from "../src/program.ts";
-
-const { f, a: ra } = REF as Record<"f" | "a" | "b" | "c" | "d", string>;
-/** §19's seven grants. */
-const G19 = make(T_SET({ kind: "record", fields: [["ref", { kind: "ref" }], ["sourceSigners", T_SET({ kind: "key" })], ["target", { kind: "ref" }]] }),
-  G_ROWS.map(([r, ks, t]) => [["ref", { kind: "ref", address: unhex(r) }], ["sourceSigners", ks.map((k) => ({ kind: "key", key: unhex(k) }))], ["target", { kind: "ref", address: unhex(t) }]]));
-const many = (E: string) => {
-  const h = program({
-    params: [decl.param("D", "relation", I_T), decl.param("roles", "relation", R_T), decl.param("grants", "relation", G_T)],
-    slots: [decl.slot("S"), decl.slot("H"), decl.slot("P")],
-    instructions: [decl.ins("fix", ar(tx("correct"), opd("D"), tx("S"), opd("roles"), tx("H"), tx("P"),
-      ar(ar(ar(EXISTS(opd("grants"), E, X.field(X.row, "ref"), X.literal("00", "f5")), tx("dispute"))), tx("dispute"))))],
-    outputs: [decl.out("survivors", I_T, opd("fix", "survivors"))],
-  });
-  const x = rowsLab();
-  const m = new ProgramWork();
-  const roles = make(T_SET({ kind: "record", fields: [["role", { kind: "text" }]] }), ["quotes", "uses"].map((v) => [["role", { kind: "text", value: v }]]));
-  const r = runProgramSlots(graphOf(h, []), [["D", make(T_SET({ kind: "record", fields: [["ref", { kind: "ref" }]] }), [[["ref", { kind: "ref", address: unhex(f) }]]])],
-    ["roles", roles], ["grants", G19]], ["survivors"], null, x.columns, [["S", x.S], ["H", x.H], ["P", x.P]], m);
-  fits(r);
-  return m.demands.correct.rules;
-};
-
-describe("one site, many pairs; a constant key; many misses", () => {
-  test("five pairs share one index: 7 F keys, 5 lookups; comparisons within the hand bound", () => {
-    // Four distinct Ref keys f, b, a, c among seven rows. Build ≤ 7·3 + 6 = 27, lookups ≤ 5·⌈log₂ 5⌉ = 15.
-    const r = many(X.field(X.row, "source"));
-    assert.deepEqual([r.visits, r.keys, r.indexes, r.lookups], [5, 7, 1, 5]);
-    // Sources a, b, c, c, d: groups of 3, 1, 2, 2 and 0 rows: 8 predicate runs, all hits.
-    assert.deepEqual([r.predicateRuns, r.hits], [8, 8]);
-    assert.ok(r.keyComparisons <= 27 + 15, `${r.keyComparisons}`);
-  });
-  test("a constant key tests its whole group at every pair; a constant miss runs no predicate", () => {
-    // E = Ref(a): group [2, 3, 4] at each of five pairs.
-    const hit = many(X.literal("06", bs(ra)));
-    assert.deepEqual([hit.lookups, hit.predicateRuns, hit.hits], [5, 15, 15]);
-    // E = Ref(n), held by no grant: five misses, no predicate run.
-    const miss = many(X.literal("06", bs(n)));
-    assert.deepEqual([miss.lookups, miss.predicateRuns, miss.hits, miss.keys, miss.indexes], [5, 0, 0, 7, 1]);
-  });
-});
-
 describe("handles, copies and boundaries", () => {
   test("a program rule binds only through bindProgramRule: bindRule refuses; wrong relations refuse; forged handles throw", () => {
     const r = checkProgram(unhex(PERMIT));
@@ -228,13 +155,12 @@ describe("handles, copies and boundaries", () => {
     const grants = valueOf(grantsHex());
     const header = valueOf(ar(ar("0d", ar("0e", ar())), ar()));
     const headers = valueOf(ar(ar("0d", ar("0e", ar(ar(tx("key"), ar("0e", ar(ar(tx("ref"), "06")))), ar(tx("value"), HEADER_T_HEX)))), ar()));
-    assert.equal(bindProgramRule(rule, values, [grants, headers], new RuleWork()).ok, true);
-    assert.deepEqual(bindProgramRule(rule, values, [grants], new RuleWork()), { ok: false, reason: "invalid-binding" });
-    assert.deepEqual(bindProgramRule(rule, values, [grants, grants], new RuleWork()), { ok: false, reason: "invalid-binding" });
-    assert.deepEqual(bindProgramRule(rule, values, [grants, header], new RuleWork()), { ok: false, reason: "invalid-binding" });
-    assert.throws(() => bindProgramRule(rule, values, [grants, {} as Value], new RuleWork()), TypeError);
-    assert.throws(() => bindProgramRule({} as never, values, [], new RuleWork()), TypeError);
-    assert.throws(() => bindProgramRule(rule, values, [], {} as never), TypeError);
+    assert.equal(bindProgramRule(rule, values, [grants, headers]).ok, true);
+    assert.deepEqual(bindProgramRule(rule, values, [grants]), { ok: false, reason: "invalid-binding" });
+    assert.deepEqual(bindProgramRule(rule, values, [grants, grants]), { ok: false, reason: "invalid-binding" });
+    assert.deepEqual(bindProgramRule(rule, values, [grants, header]), { ok: false, reason: "invalid-binding" });
+    assert.throws(() => bindProgramRule(rule, values, [grants, {} as Value]), TypeError);
+    assert.throws(() => bindProgramRule({} as never, values, []), TypeError);
   });
 
   test("each changed source module loaded first keeps the program, calculation and value boundaries", () => {
@@ -248,59 +174,11 @@ describe("handles, copies and boundaries", () => {
         const { ruleOperand } = await load("value");
         const { bindProgramRule } = await load("internal/value/rule");
         for (const f of [runExistsOperand, calculationExists, calculationExistsRow, ruleOperand]) assert.throws(() => f({}, 0, 0, 0, 0), TypeError);
-        assert.throws(() => bindProgramRule({}, [], [], undefined), TypeError);
+        assert.throws(() => bindProgramRule({}, [], []), TypeError);
         const bytes = Uint8Array.from(Buffer.from(${JSON.stringify(PERMIT)}, "hex"));
         assert.equal(checkProgram(bytes).ok, true);
       `], { timeout: 30_000, encoding: "utf8" });
       assert.equal(probe.status, 0, first + ": " + probe.stderr);
     }
   });
-
-  test("a shadowed items, bases or request getter cannot redirect work: each own meter keeps its counts", () => {
-    const x = full();
-    const plain = new VerifyWork();
-    assert.equal(verifyWith(x, plain), true);
-    const emitted = plain.request.emitted;
-    for (const part of ["items", "bases", "request"] as const) {
-      class Shadow extends VerifyWork {
-        override get items() { return part === "items" ? new (Object.getPrototypeOf(plain.items).constructor)() : super.items; }
-        override get bases() { return part === "bases" ? new (Object.getPrototypeOf(plain.bases).constructor)() : super.bases; }
-        override get request() { return part === "request" ? new (Object.getPrototypeOf(plain.request).constructor)() : super.request; }
-      }
-      const meter = new Shadow();
-      assert.equal(verifyWith(x, meter), true, part);
-      const own = (name: "items" | "bases" | "request") => Object.getOwnPropertyDescriptor(VerifyWork.prototype, name)!.get!.call(meter);
-      assert.deepEqual([own("items").equalities, own("bases").equalities, own("request").emitted], [2, 1, emitted], part);
-    }
-  });
-
-  test("shadowed nested meter getters cannot redirect work: two item equalities, one Basis equality, the q octets on their own meters", () => {
-    const x = full();
-    const plain = new VerifyWork();
-    assert.equal(verifyOn(claimOfItems(x), permitInputs(), undefined, undefined).r.ok, true);
-    const baseline = verifyWith(x, plain);
-    assert.equal(baseline, true);
-    const emitted = plain.request.emitted;
-    assert.ok(emitted > 0);
-    assert.deepEqual([plain.items.equalities, plain.bases.equalities], [2, 1]);
-    for (const [part, key] of [["items", "equalityOctets"], ["bases", "equalityOctets"], ["request", "emitted"]] as const) {
-      const meter = new VerifyWork();
-      Object.defineProperty(meter[part], key, { get() { throw new Error("read a shadowed " + key); } });
-      assert.equal(verifyWith(x, meter), true, `${part}.${key}`);
-      const own = (name: "items" | "bases" | "request") => Object.getOwnPropertyDescriptor(VerifyWork.prototype, name)!.get!.call(meter);
-      assert.deepEqual([own("items").equalities, own("bases").equalities], [2, 1]);
-      if (part !== "request") assert.equal(own("request").emitted, emitted);
-    }
-  });
 });
-
-import { transport, verifyClaim } from "./reproduce-fixture.ts";
-import { fits, stops } from "./helpers/programs.ts";
-import { T_SET } from "./helpers/types.ts";
-import { make } from "./helpers/values.ts";
-function verifyWith(x: Items6, meter: VerifyWork): boolean {
-  const lab = labOf("withdraw");
-  const claim = claimOfItems(x);
-  const t = transport([lab.M, lab.A], ["M", "A"], claim.evaluation);
-  return verifyClaim(claim, permitInputs(), { rosters: t.rosters, bodies: t.bodies, held: t.held, meter }).r.ok;
-}

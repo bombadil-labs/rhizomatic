@@ -1,8 +1,9 @@
 // Coverage traversal for one pinned question: spec/alg2/06-receipts.md §§2–4.
-import { decodeEvidence, EvidenceWork, type DecodeEvidenceResult, type Qualification } from "../evidence.ts";
+import { decodeEvidenceIn, type DecodeEvidenceResult, type Qualification } from "../evidence.ts";
 import { checkProof } from "../proof.ts";
 import { isRequest, sameRequest, type Request } from "../request.ts";
-import { compareBytes, equal, ExecutionLimit, Work } from "../restricted.ts";
+import { compareBytes, equal, ExecutionLimit } from "../restricted.ts";
+import { freshFractionBudget, type FractionBudget } from "./fractions.ts";
 import type { Totals } from "./totals.ts";
 import { extent, latin1, owned } from "./octets.ts";
 import { arrayLength } from "./host.ts";
@@ -40,69 +41,6 @@ export type Lookup = (ref: Uint8Array) => Candidates | null;
 
 export type Disposition = "complete" | "unavailable";
 
-export class CoverageWork {
-  readonly #evidence: EvidenceWork;
-  #issuers = 0;
-  #lookups = 0;
-  #misses = 0;
-  #members = 0;
-  #candidates = 0;
-  #octets = 0;
-  #repeats = 0;
-  #ignored = 0;
-  #proofs = 0;
-  #retained = 0;
-
-  constructor(evidence: EvidenceWork = new EvidenceWork()) {
-    EvidenceWork.requestMeter(evidence);
-    this.#evidence = evidence;
-  }
-
-  get evidence() { return this.#evidence; }
-  get work() { return EvidenceWork.budget(this.#evidence); }
-  get issuers() { return this.#issuers; }
-  get lookups() { return this.#lookups; }
-  get misses() { return this.#misses; }
-  get members() { return this.#members; }
-  get candidates() { return this.#candidates; }
-  get octets() { return this.#octets; }
-  get hashes() { return Work.hashCount(EvidenceWork.budget(this.#evidence)); }
-  get repeats() { return this.#repeats; }
-  get ignored() { return this.#ignored; }
-  get proofs() { return this.#proofs; }
-  get retained() { return this.#retained; }
-
-  toJSON() {
-    return {
-      issuers: this.#issuers,
-      lookups: this.#lookups,
-      misses: this.#misses,
-      members: this.#members,
-      candidates: this.#candidates,
-      octets: this.#octets,
-      hashes: Work.hashCount(EvidenceWork.budget(this.#evidence)),
-      repeats: this.#repeats,
-      ignored: this.#ignored,
-      proofs: this.#proofs,
-      retained: this.#retained,
-      evidence: this.#evidence.toJSON(),
-      work: EvidenceWork.budget(this.#evidence).toJSON(),
-    };
-  }
-
-  static evidenceMeter(m: CoverageWork): EvidenceWork { return m.#evidence; }
-  static issuer(m: CoverageWork): void { m.#issuers++; }
-  static lookup(m: CoverageWork): void { m.#lookups++; }
-  static miss(m: CoverageWork): void { m.#misses++; }
-  static member(m: CoverageWork): void { m.#members++; }
-  static candidates(m: CoverageWork, n: number): void { m.#candidates += n; }
-  static octets(m: CoverageWork, n: number): void { m.#octets += n; }
-  static repeat(m: CoverageWork): void { m.#repeats++; }
-  static ignore(m: CoverageWork): void { m.#ignored++; }
-  static proof(m: CoverageWork): void { m.#proofs++; }
-  static retain(m: CoverageWork, n: number): void { m.#retained += n; }
-}
-
 export interface Kept {
   readonly ref: Uint8Array;
   readonly bytes: Uint8Array;
@@ -122,9 +60,9 @@ export interface State {
   readonly issuers: readonly KeptIssuer[];
 }
 
-function key32(work: Work, value: unknown, what: string): Uint8Array {
+function key32(value: unknown, what: string): Uint8Array {
   if (extent(value) !== 32) throw new TypeError(`${what} must be a 32-octet Uint8Array`);
-  return owned(work, value, 32);
+  return owned(value, 32);
 }
 
 export interface Entry {
@@ -132,7 +70,7 @@ export interface Entry {
   readonly pin: { readonly observer: Uint8Array; readonly observation: Uint8Array } | null;
 }
 
-export function snapshotRoster(work: Work, roster: unknown, totals: Totals | null): Entry[] {
+export function snapshotRoster(roster: unknown, totals: Totals | null): Entry[] {
   if (!Array.isArray(roster)) throw new TypeError("the roster must be an array");
   const count = arrayLength(roster);
   if (count > MAX_ROSTER) throw new ExecutionLimit(`a roster exceeds ${MAX_ROSTER} entries`);
@@ -142,7 +80,7 @@ export function snapshotRoster(work: Work, roster: unknown, totals: Totals | nul
     const raw: unknown = roster[i];
     if (typeof raw !== "object" || raw === null) throw new TypeError("each roster entry must be an object");
     const fields = raw as Record<string, unknown>;
-    const issuer = key32(work, fields.issuer, "an issuer");
+    const issuer = key32(fields.issuer, "an issuer");
     const pin: unknown = fields.pin;
     if (pin === null) {
       entries.push({ issuer, pin: null });
@@ -150,11 +88,11 @@ export function snapshotRoster(work: Work, roster: unknown, totals: Totals | nul
     }
     if (typeof pin !== "object") throw new TypeError("a pin must be an object or an explicit null");
     const p = pin as Record<string, unknown>;
-    const observer = key32(work, p.observer, "an observer");
-    const observation = key32(work, p.observation, "an observation Ref");
+    const observer = key32(p.observer, "an observer");
+    const observation = key32(p.observation, "an observation Ref");
     entries.push({ issuer, pin: { observer, observation } });
   }
-  entries.sort((a, b) => compareBytes(a.issuer, b.issuer, work));
+  entries.sort((a, b) => compareBytes(a.issuer, b.issuer));
   for (let i = 1; i < entries.length; i += 1) {
     if (equal(entries[i - 1]!.issuer, entries[i]!.issuer)) throw new TypeError("a roster names each issuer once");
   }
@@ -179,9 +117,7 @@ const ABSENT = Object.freeze({ kind: "absent" } as const);
 const CONFLICT = Object.freeze({ kind: "conflict" } as const);
 
 class Call {
-  readonly #m: CoverageWork;
-  readonly #ev: EvidenceWork;
-  readonly #work: Work;
+  readonly #fractions: FractionBudget;
   readonly #expected: Request;
   readonly #lookup: Lookup;
   readonly #label: ((ref: Uint8Array) => Uint8Array) | null;
@@ -194,22 +130,18 @@ class Call {
   #octets = 0;
 
   constructor(
-    m: CoverageWork,
+    fractions: FractionBudget,
     expected: Request,
     lookup: Lookup,
     label: ((ref: Uint8Array) => Uint8Array) | null,
     totals: Totals | null,
   ) {
-    this.#m = m;
-    this.#ev = CoverageWork.evidenceMeter(m);
-    this.#work = EvidenceWork.budget(this.#ev);
+    this.#fractions = fractions;
     this.#expected = expected;
     this.#lookup = lookup;
     this.#label = label;
     this.#totals = totals;
   }
-
-  get work(): Work { return this.#work; }
 
   follow(count: number): void {
     this.#followed += count;
@@ -229,16 +161,10 @@ class Call {
   }
 
   #fetch(ref: Uint8Array): Bucket {
-    const m = this.#m;
-    const work = this.#work;
-    CoverageWork.lookup(m);
     // Pass only the copied address. A method call would give the provider this Call as its receiver.
     const lookup = this.#lookup;
     const reply: unknown = lookup(new Uint8Array(ref));
-    if (reply === null) {
-      CoverageWork.miss(m);
-      return ABSENT;
-    }
+    if (reply === null) return ABSENT;
     if (typeof reply !== "object") throw new TypeError("a lookup returns candidates or null");
     const fields = reply as Record<string, unknown>;
     const bodies: unknown = fields.bodies;
@@ -250,25 +176,20 @@ class Call {
     this.#candidates += nb + np;
     if (this.#candidates > MAX_CANDIDATES) throw new ExecutionLimit(`a call reads more than ${MAX_CANDIDATES} candidates`);
     this.#totals?.candidates(nb + np);
-    CoverageWork.candidates(m, nb + np);
 
     let found: Found | null = null;
     let conflict = false;
     for (let i = 0; i < nb; i += 1) {
       const entry: unknown = bodies[i];
       const length = this.#charge(entry);
-      const copy = owned(work, entry, length);
+      const copy = owned(entry, length);
       if (conflict) continue;
       // A repeat is compared to the one representative, never hashed or decoded again.
-      if (found !== null && found.bytes.length === length && compareBytes(found.bytes, copy, work) === 0) {
-        CoverageWork.repeat(m);
-        continue;
-      }
+      if (found !== null && found.bytes.length === length && compareBytes(found.bytes, copy) === 0) continue;
       const decoded = this.#label === null
-        ? decodeEvidence(copy, ref, this.#ev)
-        : decodeEvidence(copy, undefined, this.#ev);
+        ? decodeEvidenceIn(copy, ref, this.#fractions)
+        : decodeEvidenceIn(copy, undefined, this.#fractions);
       if (!decoded.ok || (this.#label !== null && !equal(this.#label(decoded.ref), ref))) {
-        CoverageWork.ignore(m); // refused, or at another address
         continue;
       }
       if (found === null) {
@@ -282,7 +203,7 @@ class Call {
       const length = this.#charge(entry);
       // Proofs need a unique body. Any length but 167 cannot authenticate and is never copied.
       if (found === null || conflict || length !== PROOF_OCTETS) continue;
-      const copy = owned(work, entry, length);
+      const copy = owned(entry, length);
       const k = latin1(copy);
       if (!found.candidates.has(k)) found.candidates.set(k, copy);
     }
@@ -300,7 +221,6 @@ class Call {
       throw new ExecutionLimit(`a call reads more than ${MAX_CANDIDATE_OCTETS} candidate octets`);
     }
     this.#totals?.octets(length);
-    CoverageWork.octets(this.#m, length);
     return length;
   }
 
@@ -309,7 +229,7 @@ class Call {
     if (b.sameQ === undefined) {
       const d = b.decoded;
       const q = d.kind === "receipt" ? d.receipt.request : d.kind === "observation" ? d.observation.request : null;
-      b.sameQ = q !== null && sameRequest(q, this.#expected, EvidenceWork.requestMeter(this.#ev));
+      b.sameQ = q !== null && sameRequest(q, this.#expected);
     }
     return b.sameQ;
   }
@@ -322,13 +242,12 @@ class Call {
     const kept: Uint8Array[] = [];
     if (author !== null) {
       for (const proof of b.candidates.values()) {
-        CoverageWork.proof(this.#m);
         if (!slot(proof, SIGNER_AT, author) || !slot(proof, REF_AT, d.ref)) continue;
-        const check = checkProof(d.ref, author, proof, this.#work);
+        const check = checkProof(d.ref, author, proof);
         if (check.ok && check.supportsAuthor) kept.push(proof);
       }
     }
-    kept.sort((x, y) => compareBytes(x, y, this.#work));
+    kept.sort((x, y) => compareBytes(x, y));
     b.authors = kept;
     return kept;
   }
@@ -346,7 +265,7 @@ export interface Encountered {
 }
 
 export type Outcome = (
-  | { readonly kind: "decided"; readonly state: State; readonly retained: number }
+  | { readonly kind: "decided"; readonly state: State }
   | { readonly kind: "identity-conflict" }
   | { readonly kind: "incomplete" }
 ) & { readonly encountered: readonly Encountered[] };
@@ -356,42 +275,40 @@ export function run(
   request: Request,
   roster: readonly RosterEntry[],
   lookup: Lookup,
-  meter: CoverageWork,
   label: ((ref: Uint8Array) => Uint8Array) | null,
+  fractions: FractionBudget = freshFractionBudget(),
 ): Outcome {
-  CoverageWork.evidenceMeter(meter);
   if (!isRequest(request)) throw new TypeError("the request must be a checked Request");
   if (typeof lookup !== "function") throw new TypeError("the lookup must be a function");
-  const entries = snapshotRoster(EvidenceWork.budget(CoverageWork.evidenceMeter(meter)), roster, null);
-  return traverse(request, entries, lookup, meter, label, null);
+  const entries = snapshotRoster(roster, null);
+  return traverse(request, entries, lookup, label, null, fractions);
 }
 
 export function traverse(
   request: Request,
   entries: readonly Entry[],
   lookup: Lookup,
-  meter: CoverageWork,
   label: ((ref: Uint8Array) => Uint8Array) | null,
   totals: Totals | null,
+  fractions: FractionBudget = freshFractionBudget(),
 ): Outcome {
-  const call = new Call(meter, request, lookup, label, totals);
-  const decision = decide(call, request, entries, meter);
+  const call = new Call(fractions, request, lookup, label, totals);
+  const decision = decide(call, request, entries);
   const reached: Encountered[] = call.encountered.map((b) => ({ ref: b.decoded.ref, bytes: b.bytes }));
   return { ...decision, encountered: reached };
 }
 
 type Decision =
-  | { readonly kind: "decided"; readonly state: State; readonly retained: number }
+  | { readonly kind: "decided"; readonly state: State }
   | { readonly kind: "identity-conflict" }
   | { readonly kind: "incomplete" };
 
-function decide(call: Call, request: Request, entries: readonly Entry[], meter: CoverageWork): Decision {
+function decide(call: Call, request: Request, entries: readonly Entry[]): Decision {
   let conflict = false;
   let failed = false;
   const established: { entry: Entry; observation: Found; receipts: Found[] }[] = [];
 
   for (const entry of entries) {
-    CoverageWork.issuer(meter);
     const pin = entry.pin;
     if (pin === null) {
       failed = true; // a missing pin establishes nothing; keep checking the other pins
@@ -423,7 +340,6 @@ function decide(call: Call, request: Request, entries: readonly Entry[], meter: 
     const receipts: Found[] = [];
     // Follow every listed Ref, even after a failure here or elsewhere.
     for (const ref of members) {
-      CoverageWork.member(meter);
       const r = call.resolve(ref);
       if (r.kind === "conflict") {
         conflict = true;
@@ -467,12 +383,7 @@ function decide(call: Call, request: Request, entries: readonly Entry[], meter: 
   }
   if (first === null) return { kind: "incomplete" };
 
-  let retained = 0;
-  const keep = (b: Found): Kept => {
-    const proofs = call.authors(b);
-    retained += b.bytes.length + proofs.length * PROOF_OCTETS + 32;
-    return { ref: b.decoded.ref, bytes: b.bytes, proofs };
-  };
+  const keep = (b: Found): Kept => ({ ref: b.decoded.ref, bytes: b.bytes, proofs: call.authors(b) });
   const issuers: KeptIssuer[] = established.map(({ entry, observation, receipts }) => {
     // Two distinct receipts of one issuer for one q differ in disposition, qualification or
     // digest, so agreement leaves at most one.
@@ -486,7 +397,6 @@ function decide(call: Call, request: Request, entries: readonly Entry[], meter: 
   });
   return {
     kind: "decided",
-    retained,
     state: {
       request,
       disposition: first.answer === null ? "unavailable" : "complete",

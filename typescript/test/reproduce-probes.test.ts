@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/basis.ts";
-import { runReplay, RetainWork } from "../src/retain.ts";
-import { VerifyWork } from "../src/reproduce.ts";
-import { ListedWork } from "../src/internal/listed.ts";
-import { matchReplayQuestion, QuestionWork } from "../src/question.ts";
+import { runReplay } from "../src/retain.ts";
+import { matchReplayQuestion } from "../src/question.ts";
 import { A as A_BODY, hex, J, K, sha, unhex } from "./hand.ts";
 import { C_BODY, evaluationHex, G, O_BODY, O_REF, TWO_SPEC, X, Y } from "./replay-fixture.ts";
 import { H, HA_SILENCE, nineInputs, nineSpec, rColumn, rInputs, SILENCE, SILENCE_REF, X2, Z } from "./retain-cases.ts";
@@ -83,12 +81,10 @@ describe("probes: the question, binding and coverage", () => {
     const alternative = { ...twoClaim([X2]), expected: sha(twoClaim([X]).replay) };
     const v = two(alternative);
     assert.equal(v.r.ok, false);
-    assert.deepEqual([v.meter.question.digestComparisons, v.meter.question.contexts], [1, 0]);
   });
   test("probe: skip the context", () => {
     const v = two(twoClaim([X]), { context: valueOf(reviewed()) });
     assert.equal(v.r.ok, false);
-    assert.equal(v.meter.question.bindings, 0);
   });
   test("probe: bind twice", () => {
     const claim = seventeen("z,aa", true, 2, 2);
@@ -98,10 +94,9 @@ describe("probes: the question, binding and coverage", () => {
     const r = recipient17("z,aa", true);
     const items = itemsOf(claim);
     const m = matchReplayQuestion(items.expected, items.replay, items.evaluation, items.basis, items.invocation, r.selection(), r.args() as never,
-      r.answers, [], "replay", false, null, r.table([]) as never, r.assignments as never, [], (d) => (seen.push(d), true), emptyContext(), new QuestionWork());
+      r.answers, [], "replay", false, null, r.table([]) as never, r.assignments as never, [], (d) => (seen.push(d), true), emptyContext());
     assert.equal(m.ok, true);
     assert.deepEqual(v.seen, seen);
-    assert.equal(v.meter.retain.produce.root.bindings, 1);
   });
   test("probe: promote Answer", () => {
     const v = withdraw(levelClaim("answer"), "answer");
@@ -116,7 +111,6 @@ describe("probes: the question, binding and coverage", () => {
     const never = () => assert.fail("nothing is asked");
     const v = verifyClaim(claim, relayRecipient({ parent: 0, a: "11", b: "11", decide: (d) => d.kind !== "argument" }), { rosters: never, bodies: never, held: never });
     assert.equal(v.r.ok, false);
-    assert.equal(v.meter.question.refusals, 1);
   });
   test("probe: read an original route", () => {
     // The fixture arms every route property of the recipient's table to throw when read.
@@ -134,12 +128,10 @@ describe("probes: the question, binding and coverage", () => {
     const bad = claimOf(evaluationHex({ ...TWO_SPEC, authentications: [Y, X2, hex(xb)].map(clean).sort() }), both.basis, both.invocation);
     const v = two(bad);
     assert.equal(v.r.ok, false);
-    assert.equal(v.meter.listed.negatives, 1);
   });
   test("probe: run after a failed coverage check", () => {
     const v = run17(seventeen("z,aa", true, 2, 2), "z,aa", true, { rosters: () => [pin(K, J, O_REF)] });
     assert.equal(v.r.ok, false);
-    assert.deepEqual([v.meter.executions, v.meter.retain.produce.root.program.executed, v.meter.pins, v.meter.answers], [0, 0, 0, 0]);
   });
 });
 
@@ -148,7 +140,6 @@ describe("probes: matching, answers and rows", () => {
     // aa listed and true, z missing: z's own q must not match aa's entry.
     const v = run17(seventeen("z,aa", true, 2, 0), "z,aa", true);
     assert.equal(v.r.ok, false);
-    assert.deepEqual([v.meter.misses, v.meter.matched], [1, 0]);
   });
   test("probe: use the revision ordinal as column", async () => {
     // Table [z, aa], revisions [aa, z]: the columns and revision ordinals cross. At §18's revision 02
@@ -156,7 +147,6 @@ describe("probes: matching, answers and rows", () => {
     const { eighteenClaim, eighteenRun } = await import("./reproduce-eighteen.ts");
     const v = eighteenRun(eighteenClaim("02"), "02");
     assert.equal(v.r.ok, true);
-    assert.equal(v.meter.misses, 0);
   });
   test("probe: match a key by its first octets", () => {
     const root = nineRootWith("z,aa", A_REF_KEY_FLIP);
@@ -164,12 +154,10 @@ describe("probes: matching, answers and rows", () => {
     const v = verifyClaim(claim, { ...nineInputs("z,aa", true, [X], [X2]), args: () => [["r", pairValue(A_REF_KEY_FLIP)]] },
       { rosters: () => BOTH, bodies: BODIES, held: () => assert.fail("no answer") });
     assert.equal(v.r.ok, false);
-    assert.deepEqual([v.meter.misses, v.meter.answers], [1, 0]);
   });
   test("probe: accept strict false", () => {
     const v = run17(seventeen("z,aa", true, 1, 2), "z,aa", true);
     assert.equal(v.r.ok, false);
-    assert.deepEqual([v.meter.pins, v.meter.misses, v.meter.answers], [2, 1, 0]);
   });
   test("probe: ask for every listed response", () => {
     const v = run17(seventeen("z,aa", false, 2, 2), "z,aa", false, { held: () => assert.fail("no answer without a key") });
@@ -197,7 +185,6 @@ describe("probes: matching, answers and rows", () => {
   test("probe: ask again on reuse", () => {
     const v = withdraw(ONE());
     assert.equal(v.r.ok, true);
-    assert.equal(v.meter.answers, 21);
   });
   test("probe: skip the implied-row check", async () => {
     // §18 at revision 01: z's body implies the Header missing from aa.
@@ -209,7 +196,6 @@ describe("probes: matching, answers and rows", () => {
         const v = separateReads(rev, missFirst);
         assert.deepEqual(answersOf(v.log), missFirst ? [0, 1] : [1, 0]);
         assert.equal(v.r.ok, rev === "02", "the second instruction compares both answers across reads");
-        assert.equal(v.meter.assemblies, rev === "02" ? 3 : 0);
       }
     }
   });
@@ -219,12 +205,10 @@ describe("probes: proofs, extras and the final comparisons", () => {
   test("probe: drop a second proof", () => {
     const v = two(twoClaim([X2, X]));
     assert.equal(v.r.ok, true);
-    assert.equal(v.meter.proofDeliveries, 3);
   });
   test("probe: deliver all proofs at every lookup", () => {
     const v = run17(seventeen("z,aa", true, 2, 2), "z,aa", true);
     assert.equal(v.r.ok, true);
-    assert.deepEqual([v.meter.bodyDeliveries, v.meter.proofDeliveries], [6, 6]);
   });
   test("probe: reset the schedule at each column", () => {
     // C has d = 2, k = 2: X′ on its first lookup (z), X on its second (aa).
@@ -241,7 +225,6 @@ describe("probes: proofs, extras and the final comparisons", () => {
   test("probe: ignore extra entries", async () => {
     const v = run17(seventeen("z,aa", false, 2, 2), "z,aa", false);
     assert.equal(v.r.ok, false);
-    assert.deepEqual([v.meter.assemblies, v.meter.comparisons], [0, 0]);
 
     // Designate just a. The signed entry for b sorts before or after the one actual demand.
     const { separateReads } = await import("./reproduce-eighteen.ts");
@@ -250,12 +233,8 @@ describe("probes: proofs, extras and the final comparisons", () => {
       assert.equal(exact.r.ok, true);
       assert.deepEqual(answersOf(exact.log), [0]);
       const extra = separateReads("02", missFirst, "first with extra");
-      const m = extra.meter;
       assert.equal(extra.r.ok, false);
-      assert.deepEqual([m.question.matches, m.listed.rosterCalls, m.listed.passes], [1, 2, 1]);
-      assert.deepEqual([m.executions, m.matched, m.answers], [1, 1, 1]);
       assert.deepEqual(answersOf(extra.log), [missFirst ? 0 : 1]);
-      assert.deepEqual([m.assemblies, m.comparisons], [0, 0]);
     }
   });
   test("probe: use the claimed candidates", () => {
@@ -264,25 +243,21 @@ describe("probes: proofs, extras and the final comparisons", () => {
   test("probe: compare only the Answer", () => {
     const v = withdraw(levelClaim("answer", EMPTY_SUPPORT), "answer");
     assert.equal(v.r.ok, false);
-    assert.deepEqual([v.meter.comparisons, v.meter.verified], [2, 0]);
   });
   test("probe: skip the evaluation comparison", () => {
     const claim = seventeen("z,aa", true, 2, 2);
     const v = run17(claim, "z,aa", true);
     assert.equal(v.r.ok, true);
-    assert.deepEqual([v.meter.comparisons, v.meter.comparedOctets], [3, (claim.evaluation.length + claim.basis.length + claim.replay.length) / 2]);
   });
   test("probe: skip the Basis comparison", () => {
     const v = withdraw(levelClaim("replay", EMPTY_SUPPORT));
     assert.equal(v.r.ok, false);
     // The evaluation agrees (11,856 octets); the Basis lengths differ (7,480 against 7,339), so its comparison examines no octet and stops.
-    assert.deepEqual([v.meter.comparisons, v.meter.comparedOctets], [2, 11856]);
   });
   test("probe: skip the Replay comparison", () => {
     const claim = seventeen("z,aa", true, 2, 2);
     const v = run17(claim, "z,aa", true);
     assert.equal(v.r.ok, true);
-    assert.deepEqual([v.meter.comparisons, v.meter.items.equalities], [3, 2]);
   });
 });
 
@@ -292,22 +267,9 @@ describe("probes: totals, meters, keys and the ordinary entry", () => {
     assert.equal(withdraw(ONE(), "replay", { limits: joint(99) }).r.ok, true);
     assert.throws(() => withdraw(ONE(), "replay", { limits: joint(98) }), ExecutionLimit);
   });
-  test("probe: let a shadowed property redirect work", () => {
-    class Shadow extends VerifyWork {
-      override get listed() { return new ListedWork(); }
-      override get retain() { return new RetainWork(); }
-      override get question() { return new QuestionWork(); }
-    }
-    const meter = new Shadow();
-    assert.equal(run17(seventeen("z,aa", true, 2, 2), "z,aa", true, { meter }).r.ok, true);
-    const own = (name: "listed" | "retain" | "question") => Object.getOwnPropertyDescriptor(VerifyWork.prototype, name)!.get!.call(meter);
-    const produce = own("retain").produce;
-    assert.deepEqual([produce.root.bindings, produce.executions, produce.bases], [1, 1, 1]);
-    assert.deepEqual([own("listed").passes, own("question").matches, own("retain").records], [1, 1, 1]);
-  });
-  test("probe: allow the ordinary 4.17 entry to retain Answer", () => {
+  test("probe: allow the ordinary entry to retain Answer", () => {
     const o = rInputs(rColumn("L"));
     assert.throws(() => runReplay(o.selection(), o.args() as never, o.answers, [], "answer" as never, false, null, o.table([]) as never,
-      (o.assignments ?? []) as never, [], () => true, emptyContext(), new RetainWork()), { name: "TypeError", message: "a Replay is retained for a \"replay\" request only" });
+      (o.assignments ?? []) as never, [], () => true, emptyContext()), { name: "TypeError", message: "a Replay is retained for a \"replay\" request only" });
   });
 });

@@ -4,11 +4,11 @@ import { describe, test } from "node:test";
 import { loweredRetain } from "../src/internal/retain.ts";
 import { REPLAY_LIMITS } from "../src/internal/replay.ts";
 import { ROOT_LIMITS } from "../src/internal/root.ts";
-import { decodeReplayItem, replayItemBytes, ReplayWork } from "../src/replay.ts";
-import { ProduceWork, runBasis } from "../src/produce.ts";
+import { decodeReplayItem, replayItemBytes } from "../src/replay.ts";
+import { runBasis } from "../src/produce.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import {
-  isReplayRecord, replayRecordEntry, replayRecordEvaluation, replayRecordOccurrences, replayRecordProof, ReplayRecord, RetainWork, runReplay,
+  isReplayRecord, replayRecordEntry, replayRecordEvaluation, replayRecordOccurrences, replayRecordProof, ReplayRecord, runReplay,
 } from "../src/retain.ts";
 import { type Value } from "../src/value.ts";
 import type { Decision } from "../src/program.ts";
@@ -26,68 +26,44 @@ import { checkRecord, emptyContext, retain, valueOf, type RetainInputs } from ".
 import { drive, four, lowered, nineSpec, numInputs, numberRecord, p1, rColumn, rInputs, two, X2 } from "./retain-cases.ts";
 
 describe("ceilings of the two new items, fitted and crossed by one", () => {
-  test("evaluation octets: §2's 577 fit, 576 stop before any buffer; the meter carries on", () => {
+  test("evaluation octets: §2's 577 fit, 576 stop before any buffer", () => {
     const fit = drive(two(), lowered({ octets: 577 }));
     assert.ok(fit.r.outcome.ok);
-    const m = new RetainWork();
-    assert.throws(() => drive(two(), lowered({ octets: 576 }), m), { name: ExecutionLimit.name, message: /evaluation exceeds 576 octets/ });
-    // The Basis was produced; the evaluation stopped while sized: nothing written, read, hashed or sealed.
-    assert.deepEqual([m.produce.bases, m.assemblies, m.items, m.writtenOctets, m.reader.items, m.reader.hashes, m.records], [1, 1, 0, 0, 0, 0, 0]);
-    assert.ok(m.sizedOctets > 0 && m.sizedOctets <= 577);
-    checkRecord({ ...drive(two(), REPLAY_LIMITS, m), seen: [] } as never, { evaluation: TWO_EVALUATION_PUBLISHED });
-    assert.deepEqual([m.executions, m.records, m.items, m.reader.hashes], [2, 1, 2, 2]);
+    assert.throws(() => drive(two(), lowered({ octets: 576 })), { name: ExecutionLimit.name, message: /evaluation exceeds 576 octets/ });
+    checkRecord({ ...drive(two(), REPLAY_LIMITS), seen: [] } as never, { evaluation: TWO_EVALUATION_PUBLISHED });
   });
 
-  test("Replay octets: §1 at 98 fits both items; at 97 the evaluation (76) is sealed, the Replay is neither written nor hashed", () => {
+  test("Replay octets: §1 at 98 fits both items; at 97 stops", () => {
     assert.ok(drive(p1(), lowered({ octets: 98 })).r.outcome.ok);
-    const m = new RetainWork();
-    assert.throws(() => drive(p1(), lowered({ octets: 97 }), m), ExecutionLimit);
-    assert.deepEqual([m.assemblies, m.items, m.writtenOctets, m.reader.items, m.reader.hashes, m.reader.hashedOctets, m.records], [2, 1, 76, 1, 1, 76, 0]);
+    assert.throws(() => drive(p1(), lowered({ octets: 97 })), ExecutionLimit);
   });
 
-  test("revisions: §9's two names fit at 2 and stop at 1 before sizing", () => {
+  test("revisions: §9's two names fit at 2 and stop at 1", () => {
     assert.ok(drive(four(), lowered({ revisions: 2 })).r.outcome.ok);
-    const m = new RetainWork();
-    assert.throws(() => drive(four(), lowered({ revisions: 1 }), m), /revisions/);
-    assert.deepEqual([m.columns, m.names, m.sizedOctets, m.entries], [2, 0, 0, 0]);
+    assert.throws(() => drive(four(), lowered({ revisions: 1 })), /revisions/);
   });
 
-  test("requests: two fit, one stops before any entry is read", () => {
+  test("requests: two fit, one stops", () => {
     assert.ok(drive(four(), lowered({ requests: 2 })).r.outcome.ok);
-    const m = new RetainWork();
-    assert.throws(() => drive(four(), lowered({ requests: 1 }), m), /requests/);
-    assert.deepEqual([m.names, m.entries, m.authorities], [2, 0, 0]);
+    assert.throws(() => drive(four(), lowered({ requests: 1 })), /requests/);
   });
 
-  test("authorities: two per request fit, one stops at the first; four in total fit, three stop in the last request", () => {
+  test("authorities: two per request fit, one stops; four in total fit, three stop", () => {
     assert.ok(drive(four(), lowered({ authorities: 2 })).r.outcome.ok);
-    const a = new RetainWork();
-    assert.throws(() => drive(four(), lowered({ authorities: 1 }), a), /authorities/);
-    assert.deepEqual([a.entries, a.authorities], [1, 0]);
+    assert.throws(() => drive(four(), lowered({ authorities: 1 })), /authorities/);
     assert.ok(drive(four(), lowered({ authorityAppearances: 4 })).r.outcome.ok);
-    const t = new RetainWork();
-    assert.throws(() => drive(four(), lowered({ authorityAppearances: 3 }), t), /authority appearances/);
-    // The first request fit with two; the second (last) crossed with two more.
-    assert.deepEqual([t.entries, t.authorities, t.appearances], [2, 2, 0]);
+    assert.throws(() => drive(four(), lowered({ authorityAppearances: 3 })), /authority appearances/);
   });
 
-  test("authentications: six appearances fit at four distinct proofs; three stop after ordering, before sizing", () => {
-    const m = new RetainWork();
-    assert.ok(drive(four(), lowered({ authentications: 4 }), m).r.outcome.ok);
-    assert.deepEqual([m.appearances, m.proofs], [6, 4]);
-    const x = new RetainWork();
-    assert.throws(() => drive(four(), lowered({ authentications: 3 }), x), /authentications/);
-    assert.deepEqual([x.appearances, x.proofs, x.sizedOctets, x.items], [6, 0, 0, 0]);
+  test("authentications: six appearances fit at four distinct proofs; three stop", () => {
+    assert.ok(drive(four(), lowered({ authentications: 4 })).r.outcome.ok);
+    assert.throws(() => drive(four(), lowered({ authentications: 3 })), /authentications/);
   });
 
-  test("key nodes across keys: §9's two keys fit at their sum, stop one below", () => {
-    const w = new ReplayWork();
-    assert.ok(decodeReplayItem("evaluation", unhex(evaluationHex(nineSpec("z,aa", true, [X], [X2]))), undefined, w).ok);
-    assert.equal(w.keyNodes, 8);
+  test("key nodes across keys: §9's two keys fit at 8, stop at 7", () => {
+    assert.ok(decodeReplayItem("evaluation", unhex(evaluationHex(nineSpec("z,aa", true, [X], [X2])))).ok);
     assert.ok(drive(four(), lowered({ keyNodes: 8 })).r.outcome.ok);
-    const m = new RetainWork();
-    assert.throws(() => drive(four(), lowered({ keyNodes: 7 }), m), { name: ExecutionLimit.name, message: /evaluation key aggregate exceeds 7/ });
-    assert.deepEqual([m.items, m.writtenOctets], [0, 0]);
+    assert.throws(() => drive(four(), lowered({ keyNodes: 7 })), { name: ExecutionLimit.name, message: /evaluation key aggregate exceeds 7/ });
   });
 });
 
@@ -95,48 +71,30 @@ describe("one fresh fraction budget for the context and every key", () => {
   test("by hand: Number 2 in the key costs 1 × 1; 2^8176 / (2^8192 + 1) costs 1,023 × 1,025: exactly 1,048,576 together", () => {
     assert.equal(1 + 1023 * 1025, 1_048_576);
     const exact = numberRecord(1n << 8176n, (1n << 8192n) + 1n);
-    const m = new RetainWork();
-    const p = retain(numInputs(() => exact), m);
+    const p = retain(numInputs(() => exact));
     assert.ok(p.r.outcome.ok, site(p.r.outcome as never));
-    assert.equal(m.fractions, 1_048_576);
-    const w = new ReplayWork();
-    assert.ok(decodeReplayItem("evaluation", replayItemBytes(replayRecordEvaluation(p.r.record!)), undefined, w).ok);
-    assert.equal(w.fractions, 1_048_576);
-    assert.ok(m.produce.fractions < 1_048_576);
+    assert.ok(decodeReplayItem("evaluation", replayItemBytes(replayRecordEvaluation(p.r.record!))).ok);
   });
-  test("one unit more: 1,024 × 1,024 in the context with the key's 1 stops; nothing written or hashed; the meter carries on", () => {
+  test("one unit more: 1,024 × 1,024 in the context with the key's 1 stops; alone in p1 it fits", () => {
     const over = numberRecord(1n << 8184n, (1n << 8184n) + 1n);
-    const m = new RetainWork();
-    assert.throws(() => retain(numInputs(() => over), m), /fraction/);
-    assert.deepEqual([m.items, m.writtenOctets, m.reader.hashes, m.records], [0, 0, 0, 0]);
-    const alone = retain({ ...p1(), context: () => over }, m);
+    assert.throws(() => retain(numInputs(() => over)), /fraction/);
+    const alone = retain({ ...p1(), context: () => over });
     assert.ok(alone.r.outcome.ok);
-    assert.equal(m.records, 1);
   });
 });
 
-describe("work grows as N log N in names and proofs and once per name in revision octets", () => {
+describe("many names and long revisions", () => {
   const namesOf = (k: number, prefix: string) => Array.from({ length: k }, (_, i) => `${prefix}${String(k - 1 - i).padStart(3, "0")}`);
   const manyNames = (names: readonly string[], revision = "01") => rInputs((log) => names.flatMap((n) => rColumn(n)(log).map((c) => ({ ...c, revision: unhex(revision) }))),
     [["s", names.map((_, i) => i)]]);
-  test("long common prefixes: name comparisons and octets within the merge bound; proofs: 2k appearances, 2 distinct", () => {
+  test("long common prefixes succeed across growing name counts", () => {
     for (const k of [2, 8, 32]) {
       const names = namesOf(k, "x".repeat(200));
-      const m = new RetainWork();
-      const p = retain(manyNames(names), m);
+      const p = retain(manyNames(names));
       assert.ok(p.r.outcome.ok);
-      const B = names.reduce((t, n) => t + n.length, 0);
-      const rounds = Math.ceil(Math.log2(k));
-      // Ordering plus one adjacent equality check per neighbour.
-      assert.ok(m.nameComparisons <= k * rounds + (k - 1), `${k}: ${m.nameComparisons}`);
-      assert.ok(m.nameCompared <= (k + B) * rounds + B, `${k}: ${m.nameCompared}`);
-      assert.deepEqual([m.names, m.entries, m.appearances, m.proofs], [k, k, 2 * k, 2]);
-      const N = 2 * k;
-      assert.ok(m.proofComparisons <= N * Math.ceil(Math.log2(N)) + (N - 1));
-      assert.ok(m.proofCompared <= (N + 167 * N) * Math.ceil(Math.log2(N)) + 167 * N);
     }
   });
-  test("a long revision shared by many uses is copied once per name", () => {
+  test("a long revision shared by many uses succeeds", () => {
     // One name at a 4,096-octet revision answers k distinct empty body questions.
     const long = "ab".repeat(4096);
     for (const k of [1, 4, 16]) {
@@ -158,10 +116,8 @@ describe("work grows as N log N in names and proofs and once per name in revisio
           return [declared(column("only", { source: "53", revision: long, boundary: "50" }, s, log as Call[]))];
         },
       };
-      const m = new RetainWork();
-      const p = retain(o, m);
+      const p = retain(o);
       assert.ok(p.r.outcome.ok, site(p.r.outcome as never));
-      assert.deepEqual([m.names, m.entries, m.revisionOctets, m.appearances, m.proofs], [1, k, 4096, 2 * k, 2 * k]);
     }
   });
 });
@@ -179,15 +135,13 @@ describe("host boundaries", () => {
     assert.equal("record" in b, false);
   });
 
-  test("the context: after the meter, selection and batch, before any argument; a named record only; Bytes kept opaque", () => {
+  test("the context: after selection and batch, before any argument; a named record only; Bytes kept opaque", () => {
     const args = new Proxy([], { get() { throw new Error("the arguments were read"); } });
     const tuple = valueOf(ar(ar("0f", ar("00")), ar("f5")));
     const proxied = new Proxy(emptyContext(), {});
     for (const bad of [tuple, {}, null, undefined, proxied, "record"]) {
       assert.throws(() => runReplay(selectionOf(R_PROGRAM, []), args as never, ["o"], [], "replay", false, null, [], [], [], () => true, bad as never), TypeError);
     }
-    assert.throws(() => runReplay(selectionOf(R_PROGRAM, []), args as never, ["o"], [], "replay", false, null, [], [], [], () => true, tuple, new ProduceWork() as never),
-      /RetainWork/);
     assert.throws(() => runReplay({} as never, args as never, ["o"], [], "replay", false, null, [], [], [], () => true, tuple), /Selection/i);
     // An application/cbor field holding h'ff' travels verbatim.
     const opaque = ar(ar("0e", ar(ar(tx("reviewed"), "03"))), ar(ar(tx("application/cbor"), bs("ff"))));
@@ -199,7 +153,7 @@ describe("host boundaries", () => {
     const deny = (d: Decision) => !(d.kind === "execution" && d.level === "replay");
     const p = retain({ ...two(), decide: deny });
     assert.equal(site(p.r.outcome as never), "invalid-binding []");
-    assert.deepEqual([p.r.record, p.meter.assemblies, p.meter.produce.bases], [null, 0, 0]);
+    assert.equal(p.r.record, null);
   });
 
   test("a root crossing stops before any route is read; a route exception propagates by identity; a refusal beats zero allowances", () => {
@@ -210,16 +164,14 @@ describe("host boundaries", () => {
         return Reflect.get(t, k);
       },
     }));
-    const m = new RetainWork();
-    assert.throws(() => drive({ ...two(), table: quietTable }, REPLAY_LIMITS, m, { ...ROOT_LIMITS, octets: 100 }), ExecutionLimit);
-    assert.deepEqual([armed, m.produce.bases, m.assemblies], [[], 0, 0]);
+    assert.throws(() => drive({ ...two(), table: quietTable }, REPLAY_LIMITS, { ...ROOT_LIMITS, octets: 100 }), ExecutionLimit);
+    assert.deepEqual(armed, []);
     const boom = new Error("boom");
     const throwing = (log: unknown[]) => rColumn("L")(log).map((c) => ({ ...c, pins: () => { throw boom; } }));
     assert.throws(() => retain({ ...two(), table: throwing }), (e) => e === boom);
     const zero = lowered({ octets: 0, revisions: 0, requests: 0, authorities: 0, authorityAppearances: 0, authentications: 0, keyNodes: 0 });
     const refused = drive(rInputs(rColumn("L", { cProofs: [] })), zero);
     assert.equal(site(refused.r.outcome as never), `incomplete [["instructions",0]]`);
-    assert.equal(refused.meter.assemblies, 0);
   });
 
   test("changing inputs: the arguments, labels and column bytes the caller changes during the run never reach the items", () => {
@@ -239,7 +191,7 @@ describe("host boundaries", () => {
     checkRecord(p, { evaluation: TWO_EVALUATION_PUBLISHED });
   });
 
-  test("positions, forged, proxied and wrong-kind handles and meters; fresh copies", () => {
+  test("positions, forged, proxied and wrong-kind handles; fresh copies", () => {
     const p = retain(four());
     const rec = p.r.record!;
     assert.ok(isReplayRecord(rec));
@@ -253,8 +205,6 @@ describe("host boundaries", () => {
       assert.throws(() => replayRecordEntry(forged as never, 0), TypeError);
       assert.equal(isReplayRecord(forged), false);
     }
-    assert.throws(() => replayRecordEntry(rec, 0, new Proxy(new RetainWork(), {})), TypeError);
-    assert.throws(() => replayRecordEntry(rec, 0, new ProduceWork() as never), TypeError);
     // Fresh records and arrays each time; changing them changes nothing later.
     const a = replayRecordOccurrences(rec, 0);
     (a as unknown[]).push("x");
@@ -266,11 +216,6 @@ describe("host boundaries", () => {
     (e.demand as { mode: string }).mode = "probe";
     assert.deepEqual([replayRecordEntry(rec, 0).entry, replayRecordEntry(rec, 0).demand.mode], [1, "strict"]);
     assert.equal(replayRecordEntry(rec, 0).demand.coverage, replayRecordEntry(rec, 0).demand.coverage, "sealed handles are shared");
-    // A lookup examines a bounded number of positions.
-    const m = new RetainWork();
-    replayRecordProof(rec, 1, 1, "receipt", 0, m);
-    replayRecordEntry(rec, 1, m);
-    assert.deepEqual([m.lookups, m.positions], [2, 5]);
   });
 
   test("no caller constructs a record or raises a ceiling", () => {
@@ -283,31 +228,29 @@ describe("host boundaries", () => {
     assert.equal(asked, 0);
   });
 
-  test("reentry from a decision and from a route on one meter: fresh allowances, accumulated counts", () => {
-    const m = new RetainWork();
+  test("reentry from a decision and from a route: fresh allowances", () => {
     let nested = 0;
     const outer = retain({
       ...two(), decide: () => {
         if (nested === 0) {
           nested += 1;
-          checkRecord(retain(two(), m) as never, { evaluation: TWO_EVALUATION_PUBLISHED });
+          checkRecord(retain(two()) as never, { evaluation: TWO_EVALUATION_PUBLISHED });
         }
         return true;
       },
-    }, m);
+    });
     checkRecord(outer, { evaluation: TWO_EVALUATION_PUBLISHED });
     let inRoute = 0;
     const routed = (log: unknown[]) => rColumn("L")(log).map((c) => {
       const pins = c.pins as (x: unknown) => unknown;
       return {
         ...c, pins: (q: unknown) => {
-          if (inRoute++ === 0) assert.ok(retain(p1(), m).r.outcome.ok);
+          if (inRoute++ === 0) assert.ok(retain(p1()).r.outcome.ok);
           return pins(q);
         },
       };
     });
-    checkRecord(retain({ ...two(), table: routed as never }, m), { evaluation: TWO_EVALUATION_PUBLISHED });
-    assert.deepEqual([m.executions, m.records], [4, 4]);
+    checkRecord(retain({ ...two(), table: routed as never }), { evaluation: TWO_EVALUATION_PUBLISHED });
   });
 
   test("each changed source module loads first in a fresh process and the entry still runs", () => {
@@ -315,9 +258,9 @@ describe("host boundaries", () => {
       const probe = spawnSync(process.execPath, ["--input-type=module", "-e", `
         const load = (name) => import(new URL(name + ".ts", ${JSON.stringify(new URL("../src/", import.meta.url))}));
         await load(${JSON.stringify(first)});
-        const { RetainWork, replayRecordProof } = await load("retain");
+        const { replayRecordProof } = await load("retain");
         const { assembleReplay } = await load("internal/retain");
-        try { assembleReplay(undefined, {}, {}, new RetainWork()); process.exit(3); } catch (e) { if (!(e instanceof TypeError)) process.exit(4); }
+        try { assembleReplay(undefined, {}, {}); process.exit(3); } catch (e) { if (!(e instanceof TypeError)) process.exit(4); }
         const { retain } = await import(${JSON.stringify(new URL("./retain-fixture.ts", import.meta.url))});
         const { four } = await import(${JSON.stringify(new URL("./retain-cases.ts", import.meta.url))});
         if (replayRecordProof(retain(four()).r.record, 0, 1, "receipt", 0) !== 2) process.exit(5);

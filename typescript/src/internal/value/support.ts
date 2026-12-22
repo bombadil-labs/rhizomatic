@@ -1,11 +1,11 @@
 // Support changes and their encoding: spec/alg2/10-observations.md §4 and 12-result-bytes.md §3.
 
-import { itemEnd, Work } from "../../restricted.ts";
+import { itemEnd } from "../../restricted.ts";
+import { type FractionBudget, freshFractionBudget } from "../fractions.ts";
 import { MAX_ITEM_OCTETS, MAX_NODES } from "../limits.ts";
 import {
   construct, open, type P, RECORD, SET, type Ty, type Value, type ValueType,
 } from "./rep.ts";
-import { ValueWork } from "./work.ts";
 import { compareText, order, typeEqual } from "./order.ts";
 import { Build, Invalid } from "./construct.ts";
 import { showType } from "./inspect.ts";
@@ -64,13 +64,13 @@ export function supportDeltaTypes(delta: SupportDelta): { readonly question: Val
 }
 
 /** Set(Record) with exactly these field names, in order: the field types, or null. */
-function relationOf(m: ValueWork, ty: Ty, names: readonly string[]): readonly Ty[] | null {
+function relationOf(ty: Ty, names: readonly string[]): readonly Ty[] | null {
   if (ty.k !== SET) return null;
   const of = (ty as { of: Ty }).of;
   if (of.k !== RECORD) return null;
   const r = of as Extract<Ty, { k: typeof RECORD }>;
   if (r.names.length !== names.length) return null;
-  for (let i = 0; i < names.length; i += 1) if (compareText(m, r.names[i]!, names[i]!) !== 0) return null;
+  for (let i = 0; i < names.length; i += 1) if (compareText(r.names[i]!, names[i]!) !== 0) return null;
   return r.types;
 }
 
@@ -84,43 +84,30 @@ export interface SupportComputed {
   /** Allocate the measured report and fill its outcome. The caller fills the reserved prefix. */
   readonly write: (prefixOctets: number, maxOctets: number) => Uint8Array;
   readonly delta: SupportDelta;
-  /** Supplied rows read, each once: both verdict relations and both support relations. */
-  readonly rows: number;
-  /** Comparisons of a (question, verdict) pair: splitting each side's support, then merging the verdicts. */
-  readonly pairComparisons: number;
-  /** Comparisons of two witnesses inside one continuing pair. */
-  readonly witnessComparisons: number;
 }
 
-export function computeSupportDelta(beforeVerdicts: Value, beforeSupport: Value, afterVerdicts: Value, afterSupport: Value, meter: ValueWork): SupportComputed | null {
-  if (!Work.isWork(ValueWork.budget(meter))) throw new TypeError("the meter must be a ValueWork");
-  const m = meter;
+export function computeSupportDelta(beforeVerdicts: Value, beforeSupport: Value, afterVerdicts: Value, afterSupport: Value): SupportComputed | null {
   const bv = open(beforeVerdicts);
   const bs = open(beforeSupport);
   const av = open(afterVerdicts);
   const as = open(afterSupport);
-  const bvT = relationOf(m, bv.type, VERDICT_NAMES);
-  const bsT = relationOf(m, bs.type, SUPPORT_NAMES);
-  const avT = relationOf(m, av.type, VERDICT_NAMES);
-  const asT = relationOf(m, as.type, SUPPORT_NAMES);
+  const bvT = relationOf(bv.type, VERDICT_NAMES);
+  const bsT = relationOf(bs.type, SUPPORT_NAMES);
+  const avT = relationOf(av.type, VERDICT_NAMES);
+  const asT = relationOf(as.type, SUPPORT_NAMES);
   if (bvT === null || bsT === null || avT === null || asT === null) return null;
   const [q, v] = bvT as [Ty, Ty];
   const w = bsT[2]!;
-  if (!typeEqual(m, q, bsT[0]!) || !typeEqual(m, v, bsT[1]!)) return null;
-  if (!typeEqual(m, avT[0]!, asT[0]!) || !typeEqual(m, avT[1]!, asT[1]!)) return null;
-  if (!typeEqual(m, q, avT[0]!) || !typeEqual(m, v, avT[1]!) || !typeEqual(m, w, asT[2]!)) return null;
+  if (!typeEqual(q, bsT[0]!) || !typeEqual(v, bsT[1]!)) return null;
+  if (!typeEqual(avT[0]!, asT[0]!) || !typeEqual(avT[1]!, asT[1]!)) return null;
+  if (!typeEqual(q, avT[0]!) || !typeEqual(v, avT[1]!) || !typeEqual(w, asT[2]!)) return null;
 
   const A = bv.payload as readonly (readonly P[])[];
   const S = bs.payload as readonly (readonly P[])[];
   const B = av.payload as readonly (readonly P[])[];
   const T = as.payload as readonly (readonly P[])[];
-  let pairs = 0;
-  let witnesses = 0;
-  const pair = (x: readonly P[], y: readonly P[]): number => {
-    pairs++;
-    ValueWork.comparison(m);
-    return order(m, q, x[0]!, y[0]!) || order(m, v, x[1]!, y[1]!);
-  };
+  const pair = (x: readonly P[], y: readonly P[]): number =>
+    order(q, x[0]!, y[0]!) || order(v, x[1]!, y[1]!);
   // Pass 1, per side: the retained triples grouped by their verdict's position, and the rest.
   const split = (verdicts: readonly (readonly P[])[], support: readonly (readonly P[])[]) => {
     const counts = new Array<number>(verdicts.length).fill(0);
@@ -172,9 +159,7 @@ export function computeSupportDelta(beforeVerdicts: Value, beforeSupport: Value,
         if (s === sEnd) d = 1;
         else if (t === tEnd) d = -1;
         else {
-          witnesses++;
-          ValueWork.comparison(m);
-          d = order(m, w, before.retained[s]![2]!, after.retained[t]![2]!);
+          d = order(w, before.retained[s]![2]!, after.retained[t]![2]!);
         }
         if (d < 0) removedSupport.push(before.retained[s++]!);
         else if (d > 0) addedSupport.push(after.retained[t++]!);
@@ -198,15 +183,15 @@ export function computeSupportDelta(beforeVerdicts: Value, beforeSupport: Value,
       set(supportTy, before.unmatched), set(supportTy, after.unmatched),
     ]),
   }));
-  const write = (prefixOctets: number, maxOctets: number) => writeSupportChanges(prefixOctets, delta, maxOctets, m);
-  return Object.freeze({ delta, write, rows: A.length + S.length + B.length + T.length, pairComparisons: pairs, witnessComparisons: witnesses });
+  const write = (prefixOctets: number, maxOctets: number) => writeSupportChanges(prefixOctets, delta, maxOctets);
+  return Object.freeze({ delta, write });
 }
 
-function writeSupportChanges(prefixOctets: number, delta: SupportDelta, maxOctets: number, meter: ValueWork): Uint8Array {
+function writeSupportChanges(prefixOctets: number, delta: SupportDelta, maxOctets: number): Uint8Array {
   const d = deltaOf(delta);
   if (!Number.isSafeInteger(prefixOctets) || prefixOctets < 0) throw new TypeError("invalid report prefix size");
   if (!Number.isSafeInteger(maxOctets) || maxOctets < 0 || maxOctets > MAX_ITEM_OCTETS) throw new TypeError("invalid report size limit");
-  const sizer = new PortableSizer(prefixOctets, maxOctets, "a support report", meter);
+  const sizer = new PortableSizer(prefixOctets, maxOctets, "a support report");
   const visit = (to: TypedItem): void => {
     to.head(4, 10);
     to.text(SUPPORT_CHANGES);
@@ -216,18 +201,19 @@ function writeSupportChanges(prefixOctets: number, delta: SupportDelta, maxOctet
     d.sets.forEach((x, i) => to.payload(i < 2 ? d.verdictTy : d.supportTy, open(x).payload));
   };
   visit(sizer);
-  const out = new Out(meter, new Uint8Array(sizer.total));
+  const out = new Out(new Uint8Array(sizer.total));
   out.to.at = prefixOctets;
   visit(out);
   if (out.to.at !== sizer.total) throw new Error("a support report's size disagrees with its encoding");
   return out.to.bytes;
 }
 
-export function readSupportChanges(bytes: Uint8Array, at: number, meter: ValueWork): { readonly delta: SupportDelta; readonly end: number } | null {
-  if (!Work.isWork(ValueWork.budget(meter))) throw new TypeError("the meter must be a ValueWork");
+export function readSupportChanges(
+  bytes: Uint8Array, at: number, fractions: FractionBudget = freshFractionBudget(),
+): { readonly delta: SupportDelta; readonly end: number } | null {
   if (!Number.isSafeInteger(at) || at < 0) throw new TypeError("invalid offset");
-  const input = snapshot(meter, bytes);
-  const end = itemEnd(input, at, ValueWork.budget(meter));
+  const input = snapshot(bytes);
+  const end = itemEnd(input, at);
   if (end === null) return null;
   const c = new Cursor(input);
   c.at = at;
@@ -235,9 +221,8 @@ export function readSupportChanges(bytes: Uint8Array, at: number, meter: ValueWo
     if (c.array() !== 10) throw new Invalid();
     const tag = c.text();
     if (tag === null) throw new Invalid();
-    ValueWork.octets(meter, c.textOctets);
     if (tag !== SUPPORT_CHANGES) throw new Invalid();
-    const types = new Build(meter);
+    const types = new Build(fractions);
     types.remaining = MAX_NODES - 2;
     let left = types.remaining;
     const nodes = () => {
@@ -256,7 +241,7 @@ export function readSupportChanges(bytes: Uint8Array, at: number, meter: ValueWo
     const sets: Value[] = [];
     for (let i = 0; i < 6; i += 1) {
       const ty = i < 2 ? verdictTy : supportTy;
-      const b = new Build(meter);
+      const b = new Build(fractions);
       b.remaining = MAX_NODES - 2 - nq - nv - (i < 2 ? 0 : nw);
       sets.push(construct(ty, readPayload(b, c, ty)));
     }

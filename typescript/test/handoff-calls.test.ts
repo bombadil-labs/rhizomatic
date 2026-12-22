@@ -4,8 +4,7 @@ import { encodeRequest } from "../src/request.ts";
 import { sharedEntries, sharedEntry, sharedEntryFields, sharedUse, sharedUseCount, sharedUses } from "../src/shared.ts";
 import type { Value } from "../src/value.ts";
 import {
-  ProgramWork, runCorrection, runDecisions, runProgramContext, runResults, runShared, runStepInstance, runStepInstruction, runInstance,
-  type Decision, type ProgramGraph, type ProgramRun, type Restriction, type RunProgramResult,
+  runCorrection, runDecisions, runProgramContext, runResults, runShared, runStepInstance, runStepInstruction, runInstance, type Decision, type ProgramGraph, type ProgramRun, type Restriction, type RunProgramResult,
 } from "../src/program.ts";
 import { runSymbolicContext } from "../src/internal/program.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
@@ -81,13 +80,12 @@ interface Go {
   lab?: Lab;
   labels?: readonly string[];
   log?: Call[];
-  meter?: ProgramWork;
   decide?: (d: Decision) => boolean | undefined;
   restrictions?: Restriction[];
   args?: [string, Value][];
 }
 const go = (o: Go = {}): RunProgramResult => runProgramContext(graph(o.root), o.args ?? argsOf(), o.labels ?? ALL, null,
-  tableOf(o.lab ?? labOf("withdraw"), o.log ?? [], { order: ["M", "A"] }), BIND, o.restrictions ?? [], o.decide ?? (() => true), o.meter);
+  tableOf(o.lab ?? labOf("withdraw"), o.log ?? [], { order: ["M", "A"] }), BIND, o.restrictions ?? [], o.decide ?? (() => true));
 const out = (run: ProgramRun) => Object.fromEntries(runResults(run).map((x) => [x.label, enc(x.value)]));
 const headersOf = (refs: readonly string[]) => clean(standalone(H_T, ar(...refs.map((r) => clean(hr(r, r === mb ? MB_SPEC : MA_SPEC))).sort())));
 /** The questions of each use of the run, as coverage §6 numbers at Withdraw. */
@@ -143,8 +141,7 @@ describe("a correction inside a child called twice", () => {
     const lab = labOf("withdraw");
     const log: Call[] = [];
     const asked: Decision[] = [];
-    const m = new ProgramWork();
-    const run = ran(go({ lab, log, meter: m, decide: (d) => (asked.push(d), true) }));
+    const run = ran(go({ lab, log, decide: (d) => (asked.push(d), true) }));
     assert.deepEqual(out(run), RESULTS);
     assert.deepEqual(asked, decisionsOf(sha(PARENT), ALL));
     assert.equal(runDecisions(run), asked.length);
@@ -167,8 +164,6 @@ describe("a correction inside a child called twice", () => {
     const first = runCorrection(run, 1, 0);
     const second = runCorrection(run, 2, 0);
     assert.ok(first.executed && second.executed);
-    assert.deepEqual([first.occurrences, second.occurrences], [27, 16]);
-    assert.equal(m.demands.correct.rules.expressions.executed, 43);
     assert.deepEqual([first.step, second.step], [1, 2]);
   });
 

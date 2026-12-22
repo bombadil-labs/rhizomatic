@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { basisDigest, basisLength } from "../src/basis.ts";
-import { encodeFile, inspectFile, memberMeters, receiveClaim, Work, type InspectResult } from "../src/file.ts";
+import { encodeFile, inspectFile, receiveClaim, type InspectResult } from "../src/file.ts";
 import { identityDigest, identityLength, invocationPin } from "../src/invocation.ts";
 import { programImport, programImportCount, programPin } from "../src/program.ts";
 import { evaluationInvocation, replayBasis, replayEvaluation, replayItemDigest, replayItemLength } from "../src/replay.ts";
@@ -72,8 +72,7 @@ describe("the published exports, opened with public modules alone", () => {
 
   test("withdrawal.cbor: all 54 at the file digest, the four named items, both pins and 48 Refs", () => {
     assert.deepEqual([WITHDRAWAL.length, sha(WITHDRAWAL)], [41_847, WITHDRAWAL_SHA]);
-    const work = new Work();
-    const result = inspectFile(WITHDRAWAL, unhex(WITHDRAWAL_SHA), work);
+    const result = inspectFile(WITHDRAWAL, unhex(WITHDRAWAL_SHA));
     assert.ok(result.ok);
     const expected = ["replay", "program", "program", ...Array<string>(48).fill("body"), "evaluation", "basis", "invocation"];
     assert.deepEqual(kinds(result), expected);
@@ -121,8 +120,6 @@ describe("the published exports, opened with public modules alone", () => {
       assert.equal(hex(body.ref), sha(WITHDRAWAL.subarray(offset, offset + length)), `member ${i}`);
     }
     // Opening the file verifies no proof and runs nothing. It does not verify the Replay.
-    assert.equal(work.verifications, 0);
-    assert.equal(memberMeters(work).attempts, 54);
   });
 
   test("without the imported program: 53 members at the new digest; One still passes and its import is unmet", () => {
@@ -146,12 +143,10 @@ describe("the published exports, opened with public modules alone", () => {
     const n = read("handoff/n.cbor");
     const ref = sha(n);
     assert.equal(ref, "edbdbe4e118c6f503a56dec796c7c5928df3d1d7fa90d86142e0f7aaf1cbcb7a");
-    const work = new Work();
-    const found = receiveClaim([WITHDRAWAL], unhex(ref), work);
+    const found = receiveClaim([WITHDRAWAL], unhex(ref));
     assert.ok(found.ok);
     assert.equal(found.body !== null && hex(found.body), hex(n));
     assert.deepEqual([found.verified, found.signers, found.author, found.pending, found.failed], [[], [], false, [], []]);
-    assert.equal(work.verifications, 0);
     const first = inspectFile(WITHDRAWAL);
     assert.ok(first.ok);
     const rest = first.members.filter(({ bytes }) => hex(bytes) !== hex(n));

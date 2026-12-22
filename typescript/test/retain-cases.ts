@@ -11,7 +11,6 @@ import { runReplayFor } from "../src/internal/calls.ts";
 import { REPLAY_LIMITS, type ReplayLimits } from "../src/internal/replay.ts";
 import { BASIS_LIMITS } from "../src/internal/basis.ts";
 import { ROOT_LIMITS, type RootLimits } from "../src/internal/root.ts";
-import { RetainWork } from "../src/retain.ts";
 import { makeValue, type Value } from "../src/value.ts";
 import type { Decision } from "../src/program.ts";
 import { ar, clean, INCOMING_T, POINTER_T, qHex, response, tg, tx } from "./hand.ts";
@@ -93,13 +92,13 @@ export const HA_SILENCE = [J, K, SILENCE_REF] as const;
 export const lowered = (over: Partial<ReplayLimits>): ReplayLimits => ({ ...REPLAY_LIMITS, ...over });
 
 /** The Replay entry through the driver, with private limits. Routes and decisions close afterwards. */
-export function drive(o: RetainInputs, limits: ReplayLimits = REPLAY_LIMITS, meter = new RetainWork(), rootLimits: RootLimits = ROOT_LIMITS, context?: unknown) {
+export function drive(o: RetainInputs, limits: ReplayLimits = REPLAY_LIMITS, rootLimits: RootLimits = ROOT_LIMITS, context?: unknown) {
   const log: unknown[] = [];
   return {
     r: runReplayFor(o.selection(), o.args(), o.answers, o.candidates ?? [], "replay", o.batch ?? false, o.clock ?? null, o.table(log),
       o.assignments ?? [], o.restrictions ?? [], (d: Decision) => (o.decide === undefined ? true : o.decide(d)),
-      context === undefined ? (o.context?.() ?? emptyContext()) : context, meter, limits, BASIS_LIMITS, rootLimits),
-    meter, log,
+      context === undefined ? (o.context?.() ?? emptyContext()) : context, limits, BASIS_LIMITS, rootLimits),
+    log,
   };
 }
 export const two = () => rInputs(rColumn("L"));

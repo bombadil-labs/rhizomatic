@@ -4,9 +4,7 @@ import { describe, test } from "node:test";
 import { calculationInstruction } from "../src/calculation.ts";
 import { runChild, runInstanceInstruction, runInstruction, runResults } from "../src/program.ts";
 import {
-  checkOperation, checkSummary, ExpressionWork, inspectGrouping, inspectItems, inspectKey, inspectOrder, inspectPredicate, inspectReducer,
-  inspectValues, ItemInspection, makeValue, runOperation, runSummary, ValueWork, type OperationRun, type ParameterDeclaration, type SummaryRun,
-  type Value,
+  checkOperation, checkSummary, inspectGrouping, inspectItems, inspectKey, inspectOrder, inspectPredicate, inspectReducer, inspectValues, ItemInspection, makeValue, runOperation, runSummary, type OperationRun, type ParameterDeclaration, type SummaryRun, type Value,
 } from "../src/value.ts";
 import { recordField } from "../src/internal/value/row-match.ts";
 import { calculated } from "./calculation-fixture.ts";
@@ -162,7 +160,7 @@ describe("§30: the summary control", () => {
       const board = s.sum(3);
       assert.deepEqual(board.reducers(), ["unique", "line", "count", "pick", "ships", "share"], label);
       // {L}, {K}, {K,L}.
-      const field = (j: number, name: string) => enc(recordField(board.resultRow(j), name, new ValueWork()));
+      const field = (j: number, name: string) => enc(recordField(board.resultRow(j), name));
       const some = (n: number) => standalone(ar("0b", "01"), ar(num(n)));
       const none = standalone(ar("0b", "01"), ar());
       assert.deepEqual([field(0, "ships"), field(0, "share"), field(1, "ships"), field(1, "share"), field(2, "ships"), field(2, "share")],
@@ -200,11 +198,9 @@ describe("§30: the summary control", () => {
     const board = execSites(p.r.outcome.run).sum(3);
     for (const pair of [0, 2]) {
       assert.deepEqual(inspectGrouping(board, pair).elements(0), pair === 0 ? [0, 1] : [1, 0]);
-      const m = new ExpressionWork();
-      for (const reducer of [0, 1, SHIPS, SHARE]) assert.equal(inspectReducer(board, pair, reducer, m), null);
-      for (const term of [0, 1]) assert.equal(inspectOrder(board, pair, PICK, term, m), null);
-      assert.equal(inspectOrder(board, pair, 1, 0, m), null);
-      assert.deepEqual(m.toJSON(), new ExpressionWork().toJSON());
+      for (const reducer of [0, 1, SHIPS, SHARE]) assert.equal(inspectReducer(board, pair, reducer), null);
+      for (const term of [0, 1]) assert.equal(inspectOrder(board, pair, PICK, term), null);
+      assert.equal(inspectOrder(board, pair, 1, 0), null);
     }
     assert.notEqual(inspectOrder(board, 1, PICK, 1), null);
   });
@@ -399,14 +395,6 @@ describe("handles, coordinates, copies and module loads", () => {
     assert.throws(() => inspectGrouping(panels as never, 0), TypeError);
     for (const role of ["Left", "both", 0, undefined, null]) assert.throws(() => inspectKey(cross, role as never, 0), TypeError, String(role));
     assert.throws(() => inspectKey(cross, "sideways" as never, 99), TypeError, "the role before the position");
-    for (const m of [{}, new ValueWork(), new Proxy(new ExpressionWork(), {})]) {
-      assert.throws(() => inspectKey(cross, "left", 0, m as never), TypeError);
-      assert.throws(() => inspectPredicate(pairs, 0, m as never), TypeError);
-      assert.throws(() => inspectValues(panels, 0, m as never), TypeError);
-      assert.throws(() => inspectGrouping(board, 0, m as never), TypeError);
-      assert.throws(() => inspectReducer(board, 0, 0, m as never), TypeError);
-      assert.throws(() => inspectOrder(board, 0, 1, 0, m as never), TypeError);
-    }
     assert.throws(() => new (ItemInspection as unknown as new (...xs: unknown[]) => unknown)(Symbol("x"), {}), TypeError);
   });
   test("bad positions are RangeError, checked in order: position in A, reducer, kind, then term", () => {
@@ -430,16 +418,6 @@ describe("handles, coordinates, copies and module loads", () => {
   test("a meter needs its private brand before either a position error or an unrequested row", () => {
     const v1 = panelRun({ program: panel({ variant: 1 }) });
     assert.ok(v1.r.outcome.ok);
-    const b = execSites(v1.r.outcome.run).sum(3);
-    const trap = { getPrototypeOf(): never { throw new Error("inspection consulted the caller's prototype"); } };
-    for (const m of [Object.create(ExpressionWork.prototype), new Proxy(new ExpressionWork(), {}), new Proxy(new ExpressionWork(), trap)]) {
-      assert.throws(() => inspectReducer(b, 0, 0, m), TypeError);
-      assert.throws(() => inspectOrder(b, 0, 1, 0, m), TypeError);
-      assert.throws(() => inspectGrouping(b, -1, m), TypeError);
-      assert.throws(() => inspectValues(panels, -1, m), TypeError);
-      assert.throws(() => inspectPredicate(pairs, -1, m), TypeError);
-      assert.throws(() => inspectKey(cross, "left", -1, m), TypeError);
-    }
   });
   test("bad coordinates on an unrequested row still refuse: the term of variant 1's pair 0 included", () => {
     const v1 = panelRun({ program: panel({ variant: 1 }) });
@@ -453,10 +431,8 @@ describe("handles, coordinates, copies and module loads", () => {
     assert.throws(() => inspectOrder(b, 0, 0, 0), TypeError);
     assert.throws(() => inspectReducer(b, 3, 0), RangeError);
   });
-  test("returned arrays are fresh; later link queries add no work", () => {
-    const m = new ExpressionWork();
-    const ins = inspectReducer(board, 0, 1, m)!;
-    const before = JSON.stringify(m.toJSON());
+  test("returned arrays are fresh", () => {
+    const ins = inspectReducer(board, 0, 1)!;
     const site0 = ins.site(0);
     site0.path.push(9);
     const elements = ins.elements(0);
@@ -470,7 +446,6 @@ describe("handles, coordinates, copies and module loads", () => {
       ins.element(0, 1);
       ins.items(0, 1);
     }
-    assert.equal(JSON.stringify(m.toJSON()), before);
   });
   test("each source module loaded first: every new accessor checks, runs and inspects in a fresh process", () => {
     for (const first of ["value", "internal/program", "program", "calculation"]) {

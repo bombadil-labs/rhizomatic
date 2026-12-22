@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { inspectCorrection, type Correction } from "../src/correct.ts";
-import { DemandsWork } from "../src/demands.ts";
 import { runShared } from "../src/internal/shared.ts";
 import { acquireShared, sharedEntry, sharedStep, type SharedResult, type SharedRun, type SharedStep } from "../src/shared.ts";
 import { inspectStanding } from "../src/standing.ts";
@@ -75,9 +74,8 @@ describe("all 24 step orders against the first-use model, under three table orde
       for (const order of orders) {
         const lab = withdraw();
         const log: Call[] = [];
-        const meter = new DemandsWork();
         const steps = fourSteps(m, a);
-        const run = ok(acquireShared(null, columnsOf(lab, log, table, extra), order.map((s) => steps[s]!), meter));
+        const run = ok(acquireShared(null, columnsOf(lab, log, table, extra), order.map((s) => steps[s]!)));
         const want = model(order);
         // Callbacks: exactly the model's new questions per batch.
         assert.deepEqual(log, want.news.flatMap((qs) => callsFor(qs, lab.evidence)), `${order}`);
@@ -88,8 +86,6 @@ describe("all 24 step orders against the first-use model, under three table orde
             assert.deepEqual(b.qs.map((_, d) => sharedEntry(run, at, b.kind, b.first + d)), want.entries[k++], `${order} step ${s}`);
           }
         });
-        assert.deepEqual([meter.sequence.entries, meter.sequence.hits], [14, 12]);
-        assert.deepEqual([meter.sequence.rowChecks, meter.sequence.rowCheckEntries], [want.checks.length, want.checks.reduce((x, y) => x + y, 0)]);
         // The same results at every position.
         const at = (s: number) => sharedStep(run, order.indexOf(s));
         const s0 = at(0), s1 = at(1), s2 = at(2), s3 = at(3);
@@ -186,7 +182,7 @@ function notes(lab: Lab, withheld17 = false) {
   lab.A.answers.set(QUESTION[17]!.q, () => ({ response: withheld17 ? null : unhex(QUESTION[17]!.resp), candidates: [NOTE2] }));
 }
 const symbolic = (lab: Lab) => {
-  const r = runShared(null, columnsOf(lab, []), fourSteps(), new DemandsWork(), collide);
+  const r = runShared(null, columnsOf(lab, []), fourSteps(), collide);
   return r.ok ? (assert.equal(r.state, null, "a symbolic run returns no handles"), "passed") : `${r.reason}@${r.step}`;
 };
 const real = (lab: Lab) => outcome(acquireShared(null, columnsOf(lab, []), fourSteps()));

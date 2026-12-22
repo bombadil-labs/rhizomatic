@@ -1,10 +1,9 @@
 // Conditional calculation of a Basis: spec/alg2/14-basis.md §3 steps 2–4.
 
-export {
-  CALCULATION_LIMITS, type CalculationLimits, CalculationWork, loweredCalculation,
-} from "./calculation/work.ts";
 export { BasisCalculation } from "./calculation/state.ts";
-export { type CalculateBasis, calculateWith } from "./calculation/run.ts";
+export {
+  CALCULATION_LIMITS, type CalculateBasis, type CalculationLimits, calculateWith, loweredCalculation,
+} from "./calculation/run.ts";
 export {
   calculationArgument, calculationArgumentItems, calculationContributors, calculationEntryUses,
   calculationField, calculationInputs, calculationInstruction, type CalculationInstructionFields,

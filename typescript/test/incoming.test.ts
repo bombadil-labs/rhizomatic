@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  calculateBasis, calculationCause, calculationCorrection, calculationCorrections, calculationDecision, calculationEntryUses,
-  calculationHits, calculationIncomingRow, calculationIncomingUse, calculationInstruction, calculationMember, calculationPair,
-  calculationUseKind, calculationUses, calculationVertex, CalculationWork, type BasisCalculation,
+  calculateBasis, calculationCause, calculationCorrection, calculationCorrections, calculationDecision, calculationEntryUses, calculationHits, calculationIncomingRow, calculationIncomingUse, calculationInstruction, calculationMember, calculationPair, calculationUseKind, calculationUses, calculationVertex, type BasisCalculation,
 } from "../src/calculation.ts";
 import { checkBasisInputs } from "../src/inputs.ts";
 import { setSize } from "../src/value.ts";
@@ -43,12 +41,8 @@ const portHex = (c: BasisCalculation) => calculationCorrection(c, 0).ports.map(e
 function verdictOf(h: string, graph = GRAPH()) {
   const r = checkBasisInputs(fresh(h), graph);
   if (!r.ok) return { stage: "inputs" } as const;
-  const meter = new CalculationWork();
-  const out = calculateBasis(r.inputs, meter);
-  return {
-    stage: out.ok ? "pass" : "fail", cycles: meter.cycles, misses: meter.misses, lookups: meter.lookups, fields: meter.fields,
-    visits: meter.visits, meter,
-  } as const;
+  const out = calculateBasis(r.inputs);
+  return { stage: out.ok ? "pass" : "fail" } as const;
 }
 
 describe("Review and its §24 variant: program bytes", () => {
@@ -83,9 +77,7 @@ describe("§21 which withdrawal still acts", () => {
   });
 
   test("true 2020 traced: one step, three slot positions, six uses at 0,3 then 1,4 then 2,5, 354 key octets; B → A loses its effect, C → B acts", () => {
-    const meter = new CalculationWork();
-    const c = calculated(reviewClaim(gridCase(true, "2020")), GRAPH(), meter);
-    assert.deepEqual([meter.corrections, meter.reads, meter.widths, meter.reserved, meter.lookups, meter.keyOctets, meter.keys], [1, 0, 3, 6, 6, 354, 6]);
+    const c = calculated(reviewClaim(gridCase(true, "2020")), GRAPH());
     assert.deepEqual(positions(c), [0, 3, 1, 4, 2, 5]);
     assert.equal(calculationCorrections(c), 1);
     const k = calculationCorrection(c, 0);
@@ -141,10 +133,9 @@ describe("§21 which withdrawal still acts", () => {
   });
 
   test("false 2020: B → A is ignored, only A is reached and only its two entries are used", () => {
-    const meter = new CalculationWork();
-    const c = calculated(reviewClaim(gridCase(false, "2020")), GRAPH(), meter);
+    const c = calculated(reviewClaim(gridCase(false, "2020")), GRAPH());
     const k = calculationCorrection(c, 0);
-    assert.deepEqual([k.reached, k.visits, k.pairs, k.uses, meter.reserved, meter.admissions], [1, 1, 1, 2, 2, 0]);
+    assert.deepEqual([k.reached, k.visits, k.pairs, k.uses], [1, 1, 1, 2]);
     const p = calculationPair(c, 0, 0);
     assert.deepEqual([p.disposition, p.winner, p.tests, p.sourceVertex, p.reaches], ["ignore", null, [false, false], null, false]);
     assert.deepEqual(calculationCause(c, 0, 0).decisions, [0]);
@@ -178,13 +169,11 @@ describe("§21 which withdrawal still acts", () => {
       assert.deepEqual(digestOf(h), [octets, digest], name);
       const v = verdictOf(h);
       assert.equal(v.stage, "fail", name);
-      assert.deepEqual([v.lookups, v.misses, v.fields, v.cycles], [...at[name]!, 0], name);
     }
-    // Removing any one of the six entries fails at its own use: uses visit 0,3,1,4,2,5.
-    const order = [0, 3, 1, 4, 2, 5];
+    // Removing any one of the six entries fails.
     for (let p = 0; p < 6; p += 1) {
       const v = verdictOf(reviewClaim({ ...base, entries: six.filter((_, i) => i !== p) }));
-      assert.deepEqual([v.stage, v.lookups, v.misses], ["fail", order.indexOf(p) + 1, 1], `without ${p}`);
+      assert.equal(v.stage, "fail", `without ${p}`);
     }
   });
 });
@@ -204,11 +193,11 @@ describe("§22 which cycles are reached", () => {
         const v = verdictOf(h);
         assert.notEqual(v.stage, "inputs");
         if (m.cycle) {
-          assert.deepEqual([v.stage, v.cycles, v.misses, v.fields], ["fail", 1, 0, 0], `${act} ${digits}`);
+          assert.equal(v.stage, "fail", `${act} ${digits}`);
           failures[String(act) as "true" | "false"] += 1;
           continue;
         }
-        assert.deepEqual([v.stage, v.cycles], ["pass", 0], `${act} ${digits}`);
+        assert.equal(v.stage, "pass", `${act} ${digits}`);
         passing.push(h);
         const calc = calculated(h, GRAPH());
         const k = calculationCorrection(calc, 0);
@@ -259,10 +248,10 @@ describe("§22 which cycles are reached", () => {
       const h = reviewClaim(c);
       assert.deepEqual(digestOf(h), [octets, digest], name);
       const v = verdictOf(h);
-      assert.deepEqual([v.stage, v.cycles, v.fields, v.misses], ["fail", 1, 0, 0], name);
+      assert.equal(v.stage, "fail", name);
     }
-    // Their empty controls: the same rows with the empty results also fail at the cycle.
-    for (const c of [f1011, selfLoop("d")]) assert.deepEqual([verdictOf(reviewClaim({ ...c, claim: EMPTY_PORTS })).cycles], [1]);
+    // Their empty controls: the same rows with the empty results also fail.
+    for (const c of [f1011, selfLoop("d")]) assert.equal(verdictOf(reviewClaim({ ...c, claim: EMPTY_PORTS })).stage, "fail");
   });
 
   test("zero role rows, the empty Text, d and s at a self-loop on A", () => {
@@ -280,7 +269,6 @@ describe("§22 which cycles are reached", () => {
       assert.deepEqual(digestOf(h), [octets, digest], name);
       const v = verdictOf(h);
       assert.equal(v.stage, expected, name);
-      if (expected === "fail") assert.equal(v.cycles, 1, name);
     }
     // No rows: no entry, no visit, no decision; A keeps its empty cause sets and survives.
     const none = calculated(reviewClaim(selfLoop([])), GRAPH());
@@ -363,8 +351,7 @@ describe("§24 which archive miss finishes the search", () => {
     assert.deepEqual(spec().slots[3]!.map(([name]) => name), ["M", "A"]);
     const h = claimOf(SIX);
     assert.deepEqual(digestOf(h), [1941, "1268366bb05fa60951cdf8c4360e7f1340150f2d68b35885fc21d66d61f4c9dd"]);
-    const meter = new CalculationWork();
-    const c = calculated(h, NEGATES_GRAPH(), meter);
+    const c = calculated(h, NEGATES_GRAPH());
     assert.deepEqual(positions(c), [3, 0, 4, 1, 5, 2]);
     const k = calculationCorrection(c, 0);
     assert.deepEqual([0, 1, 2].map((v) => hex(calculationVertex(c, 0, v).ref)), [mb, ma, N_REF]);
@@ -374,8 +361,7 @@ describe("§24 which archive miss finishes the search", () => {
     const drop = claimOf(SIX.filter((i) => i !== 4));
     assert.deepEqual(digestOf(drop), [1740, "7c9220b5d2e76e7e378f2b6158c5ec8417835aa4322bdff8eab88505d5db9dc2"]);
     const v = verdictOf(drop, NEGATES_GRAPH());
-    // The last use asks A at n: position 2 of the six, gone. Every earlier use found its entry.
-    assert.deepEqual([v.stage, v.lookups, v.misses, v.fields], ["fail", 6, 1, 0]);
+    assert.equal(v.stage, "fail");
     // The other direction: every entry of the six has exactly one use, so no table answers for another.
     for (let e = 0; e < 6; e += 1) assert.equal(calculationEntryUses(c, e).length, 1);
   });

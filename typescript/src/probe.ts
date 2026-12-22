@@ -1,14 +1,13 @@
 // Probe report relations over compared demands: spec/alg2/04-coverage.md §4.
 
-import { DemandsWork, type Demands } from "./demands.ts";
+import type { Demands } from "./demands.ts";
 import { coverageReport } from "./internal/decisions.ts";
-import { ProbeWork } from "./internal/probe.ts";
 import { checkSlot } from "./internal/slot.ts";
 import type { IndexName } from "./request.ts";
 import { type Value } from "./value.ts";
 import { buildReports, textNames, type TextNames } from "./internal/value/probe-report.ts";
 
-export { MAX_REPORTS, ProbeWork } from "./internal/probe.ts";
+export { MAX_REPORTS } from "./internal/probe.ts";
 
 interface State {
   readonly index: IndexName;
@@ -81,19 +80,16 @@ export function assembleReports(
   keys: Value,
   names: readonly string[],
   demands: Demands,
-  meter: DemandsWork = new DemandsWork(),
 ): ProbeReports {
-  const { names: slot, keys: k, components: c, entries, value: vw } =
-    checkSlot("probe", index, keys, names, demands, meter);
-  const pw = DemandsWork.probeMeter(meter);
+  const { names: slot, keys: k, components: c, entries } =
+    checkSlot("probe", index, keys, names, demands);
   const codes = new Uint8Array(k * c);
   for (let d = 0; d < k * c; d += 1) {
     const report = coverageReport(entries[d]!.coverage);
     codes[d] = CODES[report.disposition] + report.qualification;
   }
 
-  const built = buildReports(keys, slot, codes, vw);
-  ProbeWork.result(pw, k * c, built.nodes, k * c + c);
+  const built = buildReports(keys, slot, codes);
   return construct(Object.freeze({
     index, keys, names: slot, demands, value: built.value, links: built.demands, components: c,
   }));

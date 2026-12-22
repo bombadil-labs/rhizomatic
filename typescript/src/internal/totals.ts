@@ -16,44 +16,31 @@ export const LIMITS: Limits = Object.freeze({
   octets: 16_777_216,
 });
 
-export interface Counts {
-  demands: number;
-  rosters: number;
-  members: number;
-  candidates: number;
-  octets: number;
-}
-
 export class Totals {
   readonly #limits: Limits;
-  readonly #counts: Counts;
   #demands = 0;
   #rosters = 0;
   #members = 0;
   #candidates = 0;
   #octets = 0;
 
-  constructor(limits: Limits, counts: Counts) {
+  constructor(limits: Limits) {
     this.#limits = limits;
-    this.#counts = counts;
   }
 
   demands(n: number): void {
     this.#demands += n;
     if (this.#demands > this.#limits.demands) throw new ExecutionLimit(`a comparison reads more than ${this.#limits.demands} demands`);
-    this.#counts.demands += n;
   }
 
   rosters(n: number): void {
     this.#rosters += n;
     if (this.#rosters > this.#limits.rosters) throw new ExecutionLimit(`a comparison reads more than ${this.#limits.rosters} roster entries`);
-    this.#counts.rosters += n;
   }
 
   members(n: number): void {
     this.#members += n;
     if (this.#members > this.#limits.members) throw new ExecutionLimit(`a comparison follows more than ${this.#limits.members} members`);
-    this.#counts.members += n;
   }
 
   candidates(n: number): void {
@@ -61,12 +48,10 @@ export class Totals {
     if (this.#candidates > this.#limits.candidates) {
       throw new ExecutionLimit(`a comparison reads more than ${this.#limits.candidates} candidates`);
     }
-    this.#counts.candidates += n;
   }
 
   octets(n: number): void {
     this.#octets += n;
     if (this.#octets > this.#limits.octets) throw new ExecutionLimit(`a comparison reads more than ${this.#limits.octets} octets`);
-    this.#counts.octets += n;
   }
 }

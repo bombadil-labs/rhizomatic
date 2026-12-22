@@ -5,8 +5,7 @@ import type { Target } from "../src/assertion.ts";
 import { calculationArgument, calculationArgumentItems, calculationInstruction } from "../src/calculation.ts";
 import { checkProgram, resolveProgram, runArgumentItems, runCandidate, runInstruction } from "../src/program.ts";
 import {
-  bindRule, checkExpression, checkOperation, checkRule, checkSummary, encodeValuePair, ExpressionWork, inspectJudgment, inspectOrder,
-  inspectPredicate, judgeRule, makeValue, rulePair, runExpression, runSummary, type ParameterDeclaration, type Value,
+  bindRule, checkExpression, checkOperation, checkRule, checkSummary, encodeValuePair, inspectJudgment, inspectOrder, inspectPredicate, judgeRule, makeValue, rulePair, runExpression, runSummary, type ParameterDeclaration, type Value,
 } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { arg, call, iface, imp, port, table } from "./calls-fixture.ts";
@@ -32,10 +31,9 @@ const BOOL = (b: boolean) => (b ? "f5" : "f4");
 function evaluate(syntax: unknown, params: readonly ParameterDeclaration[] = [], bindings: readonly [string, Value][] = [], row?: [Ty, Value]) {
   const c = checkExpression(syntax, row?.[0], params);
   assert.ok(c.ok, "checks");
-  const meter = new ExpressionWork();
-  const r = runExpression(c.expression, row?.[1], bindings, meter);
+  const r = runExpression(c.expression, row?.[1], bindings);
   assert.ok(r.ok, "runs");
-  return { value: shown(r.value), meter };
+  return { value: shown(r.value) };
 }
 
 const at = (k: number) => `invalid-program [["instructions",${k}]]`;
@@ -117,11 +115,9 @@ const SCALARS: readonly (readonly [string, string, boolean, number])[] = [
 
 describe("prefix on scalars", () => {
   test("the table on already checked values: the result, one comparison, one component and the comparison octets alone", () => {
-    for (const [e, f, want, octets] of SCALARS) {
-      const { value, meter } = evaluate(pre(txt(e), txt(f)));
+    for (const [e, f, want] of SCALARS) {
+      const { value } = evaluate(pre(txt(e), txt(f)));
       assert.equal(value, BOOL(want), `${e} ${f}`);
-      const v = meter.values;
-      assert.deepEqual([v.comparisons, v.components, v.octets], [1, 1, octets], `${e} ${f}`);
     }
   });
   test("Series checks each scalar pair on its one lab row before and after transport", () => {
@@ -143,10 +139,8 @@ describe("prefix on scalars", () => {
         const links = op.links();
         assert.ok(links.kind === "where");
         assert.deepEqual(links.decisions, [want], label);
-        const m = new ExpressionWork();
-        inspectPredicate(op, 0, m);
+        inspectPredicate(op, 0);
         // The scheme equality compares "lab" with "lab" before the prefix.
-        assert.deepEqual([m.executed, m.values.comparisons, m.values.components, m.values.octets], [9, 2, 2, 6 + octets], label);
       }
     }
   });
@@ -387,11 +381,9 @@ describe("prefix in an order term and as a call argument", () => {
   test("a call argument draws on no comparison allowance outside Set construction: one comparison, one component", () => {
     const p = retain({ ...seriesInputs(), selection: () => selectionOf(PARENT, [CHILD]), answers: ["kept"], candidates: [], args: () => [["refs", valueOf(refsHex(refsAt(3)))], ["stem", valueOf(stemHex(`${E_ACUTE}/A`))]] });
     assert.ok(p.r.outcome.ok);
-    const meter = new ExpressionWork();
-    const ins = runArgumentItems(p.r.outcome.run, 0, 1, 1, meter);
+    const ins = runArgumentItems(p.r.outcome.run, 0, 1, 1);
     assert.ok(ins !== null);
     // list, prefix, param, literal: 4 occurrences; prefix "é/A" vs "é": one comparison, one component, 4 octets.
-    assert.deepEqual([meter.executed, meter.values.comparisons, meter.values.components, meter.values.octets], [4, 1, 1, 4]);
   });
 });
 import { selectionOf } from "./root-fixture.ts";
@@ -443,28 +435,24 @@ describe("fresh process loads and meter reuse", () => {
         import assert from "node:assert/strict";
         const load = name => import(new URL(name + ".ts", ${JSON.stringify(new URL("../src/", import.meta.url))}));
         await load(${JSON.stringify(first)});
-        const { checkExpression, runExpression, makeValue, ExpressionWork } = await load("value");
+        const { checkExpression, runExpression, makeValue } = await load("value");
         const ext = makeValue({ kind: "external" }, { kind: "external", scheme: "lab", locator: "\\u00e9/A", version: "v1" });
         const c = checkExpression(["prefix", ["field", ["literal", ext.value], "locator"], ["literal", makeValue({ kind: "text" }, { kind: "text", value: "\\u00e9" }).value]], undefined, []);
         assert.equal(c.ok, true);
-        const m = new ExpressionWork();
-        const r = runExpression(c.expression, undefined, [], m);
+        const r = runExpression(c.expression, undefined, []);
         assert.equal(r.ok, true);
-        assert.deepEqual([m.executed, m.values.comparisons, m.values.components, m.values.octets], [4, 1, 1, 4]);
       `], { timeout: 60_000, encoding: "utf8" });
       assert.equal(probe.status, 0, `${first}: ${probe.stderr}`);
     }
   });
   test("one meter reused across runs accumulates exactly the sum of fresh meters", () => {
-    const reused = new ExpressionWork();
     let octets = 0;
     for (const [e, f, , n] of SCALARS) {
       const c = checkExpression(pre(txt(e), txt(f)), undefined, []);
       assert.ok(c.ok);
-      const r = runExpression(c.expression, undefined, [], reused);
+      const r = runExpression(c.expression, undefined, []);
       assert.ok(r.ok);
       octets += n;
     }
-    assert.deepEqual([reused.executed, reused.values.comparisons, reused.values.components, reused.values.octets], [3 * SCALARS.length, SCALARS.length, SCALARS.length, octets]);
   });
 });

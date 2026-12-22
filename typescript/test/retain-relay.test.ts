@@ -107,7 +107,6 @@ describe("§10: what changes when Relay reads nothing?", () => {
       const programs = Array.from({ length: graphPrograms(g) }, (_, i) => hex(programBytes(graphProgram(g, i))));
       assert.deepEqual(programs.slice().sort(), [RELAY, FILTER].sort());
       // Three bound names, no entry and no proof; the unused argument z travels in the root.
-      assert.deepEqual([p.meter.names, p.meter.entries, p.meter.appearances, p.meter.columns], [3, 0, 0, 3]);
     }
     assert.equal(evaluations.size, 4);
   });
@@ -132,7 +131,7 @@ describe("§10: what changes when Relay reads nothing?", () => {
         const p = retain(relayInputs(d, batch, z, parent, revision, context));
         if (refuses(d)) {
           assert.equal(site(p.r.outcome as never), "invalid-binding []");
-          assert.deepEqual([p.r.basis, p.r.record, p.meter.assemblies], [null, null, 0]);
+          assert.deepEqual([p.r.basis, p.r.record], [null, null]);
           refusals += 1;
           continue;
         }
@@ -166,7 +165,7 @@ describe("§10: what changes when Relay reads nothing?", () => {
     const { outcome } = p.r;
     assert.ok(!outcome.ok);
     assert.deepEqual([outcome.reason, outcome.site], ["invalid-binding", [["instructions", 1], ["slots", 0]]]);
-    assert.deepEqual([p.r.record, p.meter.assemblies], [null, 0]);
+    assert.deepEqual(p.r.record, null);
   });
 
   test("an active call keeps the chosen parent in both invocation and Basis, while revisions and premises change only the evaluation and Replay", () => {
@@ -242,7 +241,6 @@ describe("Window: D's two derivations give one name with or without the call", (
         const ev = replayRecordEvaluation(rec);
         assert.deepEqual(Array.from({ length: evaluationRevisions(ev) }, (_, i) => evaluationRevision(ev, i).name), ["A", "D", "E", "M", "R"]);
         // Slots R, E, (A, M) and two narrowings to D: six appearances, four root members, five names.
-        assert.deepEqual([p.meter.columns, p.meter.names], [6, 5]);
       }
     }
   });
@@ -280,6 +278,5 @@ describe("names: UTF-8 order with a proper prefix first, every name its own entr
     const p = retain({ selection: () => selectionOf(R_PROGRAM, []), args: () => [["r", pairValue(Q_ARG)]], answers: ["o"], table, assignments: [["s", names.map((_, i) => i)]] });
     checkRecord(p, { evaluation: evaluationHex(spec), invocation: root });
     // Six entries with byte-equal q and revisions under distinct names; twelve appearances, two proofs.
-    assert.deepEqual([p.meter.names, p.meter.entries, p.meter.appearances, p.meter.proofs], [6, 6, 12, 2]);
   });
 });

@@ -12,7 +12,6 @@ import {
   inspectJsonDelivery,
   prepareJsonRecord,
   readRecordReply,
-  Work,
   type CarrierResult,
   type Delivery,
 } from "./witness.ts";
@@ -47,17 +46,13 @@ export interface IntendedBlob {
   readonly json: Uint8Array;
 }
 
-export function intendBlob(did: string, member: BlobMember, work: Work = new Work()): IntendedBlob {
+export function intendBlob(did: string, member: BlobMember): IntendedBlob {
   const bytes = new Uint8Array(member.bytes);
-  Work.copy(work, bytes.length);
-  const prepared = prepareJsonRecord(bytes, work);
+  const prepared = prepareJsonRecord(bytes);
   if (!prepared.ok || prepared.blob === null) throw new Error(`${member.name} is not a blob member`);
   if (prepared.key !== member.key || prepared.cid !== member.cid) throw new Error(`${member.name} is not the member it names`);
   if (prepared.blob.cid !== member.rawCid || rawCid(prepared.key) !== member.rawCid) throw new Error(`${member.name} has another raw CID`);
-  const copy = (data: Uint8Array): Uint8Array => {
-    Work.copy(work, data.length);
-    return new Uint8Array(data);
-  };
+  const copy = (data: Uint8Array): Uint8Array => new Uint8Array(data);
   return Object.freeze({
     name: member.name, did, collection: COLLECTION, key: prepared.key, cid: prepared.cid, rawCid: prepared.blob.cid,
     size: bytes.length, sha256: sha256(bytes),
@@ -281,7 +276,6 @@ export function judgeDownload(
   delivery: Delivery,
   evidence: RecordEvidence,
   observation: DownloadObservation,
-  work: Work = new Work(),
 ): BlobRead {
   const download = downloadEvidence(observation, intended.size);
   const base = { did: intended.did, collection: intended.collection, key: intended.key, cid: delivery.cid, later: null, record: evidence, download };
@@ -291,7 +285,7 @@ export function judgeDownload(
   }
   let delivered;
   try {
-    delivered = inspectJsonDelivery({ ...delivery, blob: observation.bytes }, work);
+    delivered = inspectJsonDelivery({ ...delivery, blob: observation.bytes });
   } catch (error) {
     if (!(error instanceof ExecutionLimit)) throw error;
     return { ...base, outcome: "unresolved", stage: "limit", reason: "local-limit", missing: null, read: failed(intended, "limit", "local-limit", evidence, download) };
@@ -304,7 +298,6 @@ export function judgeDownload(
     return { ...base, outcome: "unresolved", stage: "reply", reason: "wrong-location", missing: null, read: failed(intended, "reply", "wrong-location", evidence, download) };
   }
   // Compare the bytes even after digest equality.
-  Work.compare(work, intended.size);
   if (!Buffer.from(delivered.member).equals(intended.bytes)) {
     return { ...base, outcome: "conflict", stage: "bytes", reason: "unequal-bytes", missing: null, read: failed(intended, "conflict", "unequal-bytes", evidence, download) };
   }
@@ -334,7 +327,7 @@ export function judgeDownload(
 export const blobReadLog: BlobRead[] = [];
 
 /** One unauthenticated getRecord at the intended path, without a CID query. Never writes. */
-async function observeRecord(port: number, intended: IntendedBlob, work: Work): Promise<RecordObservation> {
+async function observeRecord(port: number, intended: IntendedBlob): Promise<RecordObservation> {
   const query = `repo=${encodeURIComponent(intended.did)}&collection=${intended.collection}&rkey=${intended.key}`;
   const result = await request({ port, method: "GET", path: `/xrpc/com.atproto.repo.getRecord?${query}`, member: intended.name });
   if (!result.ok) {
@@ -343,9 +336,9 @@ async function observeRecord(port: number, intended: IntendedBlob, work: Work): 
   const body = result.body;
   const digest = sha256(body);
   try {
-    const reply = readRecordReply(intended.did, intended.key, body, work);
+    const reply = readRecordReply(intended.did, intended.key, body);
     if (!reply.ok) return { kind: "reply", reason: reply.reason, octets: body.length, sha256: digest };
-    const carried = checkJsonCarrier(reply.delivery, work);
+    const carried = checkJsonCarrier(reply.delivery);
     return { kind: "record", cid: reply.delivery.cid, carried, delivery: reply.delivery, octets: body.length, sha256: digest };
   } catch (error) {
     if (!(error instanceof ExecutionLimit)) throw error;
@@ -369,16 +362,16 @@ interface Observed {
   readonly fetched: { readonly delivery: Delivery; readonly evidence: RecordEvidence } | null;
 }
 
-async function observe(resolve: Binding, intended: IntendedBlob, work: Work): Promise<Observed> {
+async function observe(resolve: Binding, intended: IntendedBlob): Promise<Observed> {
   const port = resolve(intended.did);
-  const judged = judgeRecord(intended, port === null ? { kind: "no-service" } : await observeRecord(port, intended, work));
+  const judged = judgeRecord(intended, port === null ? { kind: "no-service" } : await observeRecord(port, intended));
   if ("settled" in judged) return { settled: judged.settled, fetched: null };
-  const settled = judgeDownload(intended, judged.fetch, judged.evidence, await observeDownload(port!, intended), work);
+  const settled = judgeDownload(intended, judged.fetch, judged.evidence, await observeDownload(port!, intended));
   return { settled, fetched: { delivery: judged.fetch, evidence: judged.evidence } };
 }
 
-export async function readBlobOnce(resolve: Binding, intended: IntendedBlob, work: Work = new Work()): Promise<BlobRead> {
-  const { settled } = await observe(resolve, intended, work);
+export async function readBlobOnce(resolve: Binding, intended: IntendedBlob): Promise<BlobRead> {
+  const { settled } = await observe(resolve, intended);
   blobReadLog.push(freeze(settled));
   return settled;
 }
@@ -472,13 +465,12 @@ export async function repairBlob(
   session: Session,
   intended: IntendedBlob,
   permission: RepairPermission,
-  work: Work = new Work(),
 ): Promise<RepairAttempt> {
   const summary = {
     name: intended.name, did: intended.did, collection: intended.collection, key: intended.key, cid: intended.cid,
     rawCid: intended.rawCid, size: intended.size, sha256: intended.sha256,
   };
-  const first = await observe(resolve, intended, work);
+  const first = await observe(resolve, intended);
   blobReadLog.push(freeze(first.settled));
   const finish = (
     outcome: RepairAttempt["outcome"],
@@ -503,7 +495,7 @@ export async function repairBlob(
   // Dispatch: continuing permission for this exact delivery, the bound service and this session, read now.
   const dispatch = admit(intended, permission, session, resolve);
   if (!dispatch.allowed) return finish("unresolved", "dispatch", dispatch.reason, { dispatch });
-  const upload = await uploadBlob(dispatch.port, session, asMember(intended), work);
+  const upload = await uploadBlob(dispatch.port, session, asMember(intended));
   if (upload.status !== "matched") {
     // A failed, stopped or mismatched upload ends the attempt. Never a record write.
     return finish("unresolved", "upload", `upload ${upload.status}${"reason" in upload ? ` ${upload.reason}` : ""}`, { dispatch, upload });
@@ -511,7 +503,7 @@ export async function repairBlob(
 
   // MUTATION:upload-is-success
   // One more fresh read decides alone: the old descriptor is not reused.
-  const second = await observe(resolve, intended, work); // MUTATION:old-descriptor
+  const second = await observe(resolve, intended); // MUTATION:old-descriptor
   blobReadLog.push(freeze(second.settled));
   const decided = finish(second.settled.outcome, "second-read", second.settled.reason, { dispatch, upload, second: second.settled, read: second.settled.read });
   return decided; // MUTATION:repair-again

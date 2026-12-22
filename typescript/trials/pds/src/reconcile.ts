@@ -11,7 +11,6 @@ import {
   inspectCarried,
   prepareJsonRecord,
   readRecordReply,
-  Work,
   type CarrierResult,
   type DeliveryResult,
 } from "./witness.ts";
@@ -34,17 +33,13 @@ export interface Intended extends Member {
   readonly octets: number;
 }
 
-export function intend(did: string, member: Member, work: Work = new Work()): Intended {
+export function intend(did: string, member: Member): Intended {
   const bytes = new Uint8Array(member.bytes);
-  Work.copy(work, bytes.length);
-  const prepared = prepareJsonRecord(bytes, work);
+  const prepared = prepareJsonRecord(bytes);
   if (!prepared.ok || prepared.blob !== null) throw new Error(`${member.name} is not an inline member`);
   if (prepared.key !== member.key || prepared.cid !== member.cid) throw new Error(`${member.name} is not the member it names`);
   // Readonly fields alone still expose writable typed arrays during a delayed retry.
-  const copy = (data: Uint8Array) => {
-    Work.copy(work, data.length);
-    return new Uint8Array(data);
-  };
+  const copy = (data: Uint8Array) => new Uint8Array(data);
   return Object.freeze({
     name: member.name, did, collection: COLLECTION, key: prepared.key, cid: prepared.cid, octets: bytes.length,
     get bytes() { return copy(bytes); },
@@ -169,7 +164,7 @@ const STEPS_1_TO_3: readonly string[] = ["invalid-location", "invalid-record", "
 
 const same = (a: Uint8Array, b: Uint8Array): boolean => Buffer.from(a).equals(b);
 
-export function decide(intended: Intended, observation: Observation, work: Work = new Work()): Settlement {
+export function decide(intended: Intended, observation: Observation): Settlement {
   const base = { did: intended.did, collection: intended.collection, key: intended.key, cid: null, later: null };
   const unresolved = (
     stage: Settlement["stage"],
@@ -229,7 +224,6 @@ export function decide(intended: Intended, observation: Observation, work: Work 
     return unresolved("reply", "wrong-location", { ...seen, cid: observation.cid });
   }
   // Compare the bytes even after digest equality.
-  Work.compare(work, intended.octets);
   if (!same(inspected.member, intended.bytes)) return conflict("bytes", "unequal-bytes", null); // MUTATION:skip-byte-compare
   return {
     ...base,
@@ -265,9 +259,9 @@ function settle(settlement: Settlement): Settlement {
   return settlement;
 }
 
-export async function reconcile(resolve: Binding, intended: Intended, work: Work = new Work()): Promise<Settlement> {
+export async function reconcile(resolve: Binding, intended: Intended): Promise<Settlement> {
   const port = resolve(intended.did);
-  if (port === null) return settle(decide(intended, { kind: "no-service" }, work));
+  if (port === null) return settle(decide(intended, { kind: "no-service" }));
   const query = `repo=${encodeURIComponent(intended.did)}&collection=${intended.collection}&rkey=${intended.key}`;
   const result = await request({ port, method: "GET", path: `/xrpc/com.atproto.repo.getRecord?${query}`, member: intended.name });
   let observation: Observation;
@@ -277,11 +271,11 @@ export async function reconcile(resolve: Binding, intended: Intended, work: Work
     const body = result.body;
     const replySha256 = sha256(body);
     try {
-      const reply = readRecordReply(intended.did, intended.key, body, work);
+      const reply = readRecordReply(intended.did, intended.key, body);
       if (!reply.ok) observation = { kind: "reply", replyOctets: body.length, replySha256 };
       else {
-        const carried = checkJsonCarrier(reply.delivery, work);
-        const inspected = carried.ok ? inspectCarried(carried, work) : null;
+        const carried = checkJsonCarrier(reply.delivery);
+        const inspected = carried.ok ? inspectCarried(carried) : null;
         const padded = Buffer.from(body).includes('="');
         observation = { kind: "record", cid: reply.delivery.cid, carried, inspected, replyOctets: body.length, replySha256, padded };
       }
@@ -290,7 +284,7 @@ export async function reconcile(resolve: Binding, intended: Intended, work: Work
       observation = { kind: "limit", replyOctets: body.length, replySha256 };
     }
   }
-  return settle(decide(intended, observation, work)); // MUTATION:reuse-earlier-a
+  return settle(decide(intended, observation)); // MUTATION:reuse-earlier-a
 }
 
 // Only an unresolved original dispatch can authorize a retry. Keep its own observation
@@ -309,10 +303,9 @@ export async function publish(
   session: Session,
   intended: Intended,
   clock: Clock,
-  work: Work = new Work(),
   options: { withhold?: boolean } = {},
 ): Promise<Published> {
-  const initial = await sendOnce(port, resolve, session, intended, clock, work, options);
+  const initial = await sendOnce(port, resolve, session, intended, clock, options);
   if (initial.settlement?.outcome === "unresolved") {
     pending.set(initial.attempt, { settlement: initial.settlement, clock });
   }
@@ -321,12 +314,12 @@ export async function publish(
 
 async function sendOnce(
   port: number, resolve: Binding, session: Session, intended: Intended, clock: Clock,
-  work: Work, options: { withhold?: boolean } = {},
+  options: { withhold?: boolean } = {},
 ): Promise<Published> {
   const attempt = await dispatch(port, session, intended, clock, options);
   if (attempt.view.status === "acknowledged") return { attempt, settlement: null };
   // An error at an occupied key is not success, and RecordNotFound is not vacancy: read once.
-  const settlement = await reconcile(resolve, intended, work); // MUTATION:occupied-is-success
+  const settlement = await reconcile(resolve, intended); // MUTATION:occupied-is-success
   return { attempt, settlement };
 }
 
@@ -360,7 +353,7 @@ export type GateRefusal =
 
 export type Gate = { readonly allowed: true } | { readonly allowed: false; readonly reason: GateRefusal };
 
-export function gate(attempt: Attempt, settlement: Settlement, premises: Premises, bytes: Uint8Array, work: Work = new Work()): Gate {
+export function gate(attempt: Attempt, settlement: Settlement, premises: Premises, bytes: Uint8Array): Gate {
   const path = attempt.intended;
   if (settlement.did !== path.did || settlement.collection !== path.collection || settlement.key !== path.key) {
     throw new TypeError("the settlement belongs to another path");
@@ -371,7 +364,6 @@ export function gate(attempt: Attempt, settlement: Settlement, premises: Premise
   if (premises.removal !== "none") return { allowed: false, reason: "removed" };
   if (premises.permission !== "continuing") return { allowed: false, reason: "no-permission" };
   const original = path.bytes;
-  Work.compare(work, Math.min(bytes.length, original.length));
   if (!same(bytes, original)) return { allowed: false, reason: "changed-bytes" };
   const vacancy = premises.vacancy; // MUTATION:notfound-vacancy
   if (vacancy === null) return { allowed: false, reason: "no-vacancy" };
@@ -396,9 +388,8 @@ export function retry(
   premises: Premises,
   bytes: Uint8Array,
   clock: Clock,
-  work: Work = new Work(),
 ): Retry {
-  const decision = gate(attempt, settlement, premises, bytes, work);
+  const decision = gate(attempt, settlement, premises, bytes);
   if (!decision.allowed) {
     if (decision.reason === "removed" || decision.reason === "no-permission") pending.delete(attempt);
     return { gate: decision, result: null };
@@ -406,5 +397,5 @@ export function retry(
   if (pending.get(attempt)?.clock !== clock) throw new TypeError("retry requires the original clock");
   // Consume before yielding. A second caller cannot race this create or retry it again.
   pending.delete(attempt);
-  return { gate: decision, result: sendOnce(port, resolve, session, attempt.intended, clock, work) };
+  return { gate: decision, result: sendOnce(port, resolve, session, attempt.intended, clock) };
 }

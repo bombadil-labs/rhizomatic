@@ -11,7 +11,6 @@ import { H, p1, rColumn, rInputs, two, X2 } from "./retain-cases.ts";
 import { retain } from "./retain-fixture.ts";
 import { claimOf, type Claim } from "./question-fixture.ts";
 import { clean, pin, sized } from "./listed-fixture.ts";
-import { VerifyWork } from "../src/reproduce.ts";
 import { REPLAY_LIMITS } from "../src/internal/replay.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { answersOf, collection, heldOf, nothing, verifyClaim, type Held } from "./reproduce-fixture.ts";
@@ -73,7 +72,6 @@ describe("§18: can both answers be right?", () => {
     const v1 = verifyClaim(c1, eighteen("01"), { rosters: rosters("01"), bodies: bodiesOf("01"), held: heldAt(E_HELD, H_A) });
     assert.equal(v1.r.ok, false);
     // Both signatures check, both entries match and both are answered; the repetition refuses, so nothing is assembled.
-    assert.deepEqual([v1.meter.listed.passes, v1.meter.matched, v1.meter.answers, v1.meter.assemblies], [1, 2, 2, 0]);
     assert.deepEqual(answersOf(v1.log), [1, 0]);
     const v2 = verifyClaim(c2, eighteen("02"), { rosters: rosters("02"), bodies: bodiesOf("02"), held: heldAt(E_HELD, H_A) });
     assert.equal(v2.r.ok, true);
@@ -95,7 +93,6 @@ describe("§18: can both answers be right?", () => {
     for (const [label, aa, z] of cases) {
       const v = verifyClaim(c2, eighteen("02"), { rosters: rosters("02"), bodies: bodiesOf("02"), held: heldAt(aa, z) });
       assert.equal(v.r.ok, false, label);
-      assert.deepEqual([v.meter.answers, v.meter.assemblies], [2, 0], label);
     }
   });
 });
@@ -128,13 +125,11 @@ describe("§§1–3 and 8 within scope", () => {
     const v = verifyClaim(claim, p1(), { rosters: () => assert.fail(), bodies: () => assert.fail(), held: () => assert.fail() });
     assert.equal(v.r.ok, true);
     assert.deepEqual(v.log, []);
-    // §1's evaluation fits in 97 octets but its Replay takes 98. Count the third start even on this stop.
-    const meter = new VerifyWork();
+    // §1's evaluation fits in 97 octets but its Replay takes 98.
     assert.throws(() => verifyClaim(claim, p1(), {
-      rosters: () => assert.fail(), bodies: () => assert.fail(), held: () => assert.fail(), meter,
+      rosters: () => assert.fail(), bodies: () => assert.fail(), held: () => assert.fail(),
       limits: { retained: { ...REPLAY_LIMITS, octets: 97 } },
     }), ExecutionLimit);
-    assert.deepEqual([meter.retain.items, meter.assemblies, meter.comparisons], [1, 3, 0]);
   });
 
   test("§2 verifies; §3's losses and substitutions each leave it unverified", () => {
@@ -144,7 +139,6 @@ describe("§§1–3 and 8 within scope", () => {
     const ok = verifyClaim(claim, two(), { rosters: K_ROSTER, bodies: BODIES2, held: () => H_A });
     assert.equal(ok.r.ok, true);
     // d = 1 and k = 1 for O and C: one delivery each; the one answer.
-    assert.deepEqual([ok.meter.bodyDeliveries, ok.meter.proofDeliveries, ok.meter.answers], [2, 2, 1]);
     const unverified: [string, Parameters<typeof verifyClaim>[2], Claim?][] = [
       ["A is lost", { rosters: K_ROSTER, bodies: BODIES2, held: () => heldOf(H) }],
       ["H removed everywhere", { rosters: K_ROSTER, bodies: BODIES2, held: () => nothing }],
@@ -157,7 +151,6 @@ describe("§§1–3 and 8 within scope", () => {
     // No permission to run R: the execution decision is denied, so binding refuses.
     const denied = verifyClaim(claim, { ...two(), decide: (d) => d.kind !== "execution" }, { rosters: K_ROSTER, bodies: BODIES2, held: () => H_A });
     assert.equal(denied.r.ok, false);
-    assert.deepEqual([denied.meter.question.refusals, denied.meter.listings], [1, 0]);
     // A later receipt or a co-signature alongside the package never reaches the check: only listed bodies resolve.
     const extra = verifyClaim(claim, two(), {
       rosters: K_ROSTER, bodies: (ref) => (ref === C_REF ? [C_BODY, B_BODY] : BODIES2(ref)), held: () => H_A,
@@ -172,7 +165,6 @@ describe("§§1–3 and 8 within scope", () => {
     const v = verifyClaim(both, two(), { rosters: K_ROSTER, bodies: BODIES2, held: () => H_A });
     assert.equal(v.r.ok, true);
     // C has d = 1 and k = 2: both proofs on its sole lookup.
-    assert.deepEqual([v.meter.bodyDeliveries, v.meter.proofDeliveries], [2, 3]);
     // Omit X from the evaluation, keep the expected digest of the two-proof report.
     const omitted = { ...claimOf(evaluationHex({ ...TWO_SPEC, authentications: [Y, X2].map(clean).sort() }), both.basis, both.invocation), expected: sha(both.replay) };
     assert.equal(verifyClaim(omitted, two(), { rosters: K_ROSTER, bodies: BODIES2, held: () => H_A }).r.ok, false);
@@ -183,7 +175,6 @@ describe("§§1–3 and 8 within scope", () => {
     const invalid = claimOf(evaluationHex({ ...TWO_SPEC, authentications: [Y, X2, bad].map(clean).sort() }), both.basis, both.invocation);
     const vi = verifyClaim(invalid, two(), { rosters: K_ROSTER, bodies: BODIES2, held: () => H_A });
     assert.equal(vi.r.ok, false);
-    assert.deepEqual([vi.meter.listed.negatives, vi.meter.executions], [1, 0]);
     // A fresh read with only X′ succeeds with a different evaluation: it cannot reproduce the two-proof Replay.
     const fresh = twoClaim([X2]).claim;
     assert.deepEqual(sized(fresh.evaluation), [577, "6ef91b0e583f3055b103592bab4a15f26229c79fbdea5a2c5fbe925bf65d2268"]);

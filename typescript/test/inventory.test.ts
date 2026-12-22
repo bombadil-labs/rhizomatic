@@ -16,7 +16,7 @@ import { runInstanceInstruction, runObserved, runProbe, runResults, runShared, t
 import { encodeRequest } from "../src/request.ts";
 import { inspectResponse, rowEvidence } from "../src/response.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
-import { bindRoot, rootBindingBytes, RootWork } from "../src/root.ts";
+import { bindRoot, rootBindingBytes } from "../src/root.ts";
 import { sharedEntry, sharedEntryFields, sharedUses } from "../src/shared.ts";
 import { contributorsAt } from "../src/strict.ts";
 import { itemsOf } from "./accord-fixture.ts";
@@ -201,7 +201,7 @@ describe("§58 through each interface", () => {
     for (const level of LEVELS) {
       const i = recipient(level);
       const b = bindRoot(i.selection(), i.args() as never, i.answers, i.candidates!, level, true, null, i.table([]) as never, i.assignments as never, [],
-        () => true, new RootWork());
+        () => true);
       assert.ok(b.ok);
       const claim = claimAt("new", level);
       assert.equal(hex(rootBindingBytes(b.binding)), claim.invocation, level);
@@ -213,11 +213,10 @@ describe("§58 through each interface", () => {
 });
 
 const succeeds = (v: Verified, what?: string) =>
-  assert.deepEqual([v.r.ok, v.meter.verified, v.meter.executions, answersOf(v.log)], [true, 1, 1, [0, 1]], what);
+  assert.deepEqual([v.r.ok, answersOf(v.log)], [true, [0, 1]], what);
 /** The question bound and matched, and the recipient's own roster differs: no body, no execution. */
 function failsAtRoster(v: Verified, what?: string) {
-  const m = v.meter;
-  assert.deepEqual([v.r.ok, m.question.root.matches, m.listings, m.executions, m.comparisons], [false, 1, 1, 0, 0], what);
+  assert.equal(v.r.ok, false, what);
   assert.ok(v.log.length > 0 && v.log.every(([k]) => k === "roster"), what);
 }
 
@@ -229,7 +228,7 @@ describe("§58 offline", () => {
         const v = offline(claim, recipient(chosen), { vary });
         const what = `${level} under ${chosen}`;
         if (chosen === level) succeeds(v, what);
-        else assert.deepEqual([v.r.ok, v.meter.question.root.matches, v.meter.listings, v.meter.executions, v.log], [false, 0, 0, 0, []], what);
+        else assert.deepEqual([v.r.ok, v.log], [false, []], what);
       }
     }
   });
@@ -280,8 +279,7 @@ describe("§58 offline", () => {
       // The claim's own Invocation records a grant. It authorizes nobody else.
       const claim = claimAt("new", level);
       const v = offline(claim, recipient(level, { batch: false }), { vary });
-      const m = v.meter;
-      assert.deepEqual([v.r.ok, m.question.refusals, m.question.root.matches, m.listings, m.executions, v.log], [false, 1, 0, 0, 0, []], level);
+      assert.deepEqual([v.r.ok, v.log], [false, []], level);
       succeeds(offline(claim, recipient(level), { vary }));
     }
   });
@@ -439,7 +437,7 @@ describe("§58: the two Census Basis edits", () => {
     assert.equal(edited.replay, handReplay(old.evaluation, claimAt("new").basis), "a fresh Replay address");
     followCalculation(calculated(edited.basis, GRAPH), edited.basis, "new");
     const v = offline(edited, recipient());
-    assert.deepEqual([v.r.ok, v.meter.executions, v.meter.verified, v.meter.comparisons], [false, 1, 0, 2]);
+    assert.deepEqual(v.r.ok, false);
     // The changed pin does not rescue it: the claimed Evaluation names the original observation.
     failsAtRoster(offline(edited, recipient(), { vary: bothHeld(vary) }));
     succeeds(offline(old, recipient()));
@@ -453,7 +451,7 @@ describe("§58: the two Census Basis edits", () => {
       for (const which of ["old", "new"] as const) {
         const c = claimAt(which);
         const v = offline(claimOf(c.evaluation, basis, c.invocation), recipient(), which === "new" ? { vary } : {});
-        assert.deepEqual([v.r.ok, v.meter.executions, v.meter.comparisons], [false, 1, 2], which);
+        assert.deepEqual(v.r.ok, false, which);
       }
     }
     for (const which of ["old", "new"] as const) assert.equal(stage(claimAt(which).basis, GRAPH), "pass");

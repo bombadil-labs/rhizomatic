@@ -14,7 +14,6 @@ import {
   readFile,
   readRecordReply,
   receiveClaim,
-  Work,
   type Delivery,
   type DeliveryResult,
 } from "./witness.ts";
@@ -238,7 +237,7 @@ export interface BlobSource {
 /** Every read of this process, in order, for the report. Recovery never consults it. */
 export const readLog: Read[] = [];
 
-export async function readRecord(port: number, did: string, key: string, work: Work = new Work(), name?: string): Promise<Read> {
+export async function readRecord(port: number, did: string, key: string, name?: string): Promise<Read> {
   const query = `repo=${encodeURIComponent(did)}&collection=${COLLECTION}&rkey=${key}`;
   const result = await request({
     port,
@@ -263,9 +262,9 @@ export async function readRecord(port: number, did: string, key: string, work: W
     });
   }
   const body = result.body;
-  const reply = readRecordReply(did, key, body, work);
+  const reply = readRecordReply(did, key, body);
   if (!reply.ok) return log({ ok: false, did, key, stage: "reply", reason: reply.reason, replyOctets: body.length, httpStatus: 200, error: null });
-  const delivered = inspectJsonDelivery(reply.delivery, work);
+  const delivered = inspectJsonDelivery(reply.delivery);
   if (!delivered.ok) {
     return log({ ok: false, did, key, stage: delivered.stage === "carrier" ? "record" : "member", reason: delivered.reason, replyOctets: body.length, httpStatus: 200, error: null });
   }
@@ -319,7 +318,7 @@ export interface Recovery {
   readonly file: Uint8Array | null;
 }
 
-export function recover(selection: readonly Read[], ref: string, work: Work = new Work()): Recovery {
+export function recover(selection: readonly Read[], ref: string): Recovery {
   const members: Uint8Array[] = [];
   const sources: { did: string; key: string; cid: string; blob: { did: string; cid: string } | null }[] = [];
   let gaps = 0;
@@ -331,10 +330,10 @@ export function recover(selection: readonly Read[], ref: string, work: Work = ne
     members.push(read.member);
     sources.push({ did: read.did, key: read.key, cid: read.cid, blob: read.blob && { did: read.blob.did, cid: read.blob.cid } });
   }
-  const admitted = encodeFile(members, work);
-  const written = readFile(admitted.bytes, undefined, work);
+  const admitted = encodeFile(members);
+  const written = readFile(admitted.bytes);
   const distinct = written.ok ? written.members.length : 0;
-  const received = receiveClaim([admitted.bytes], Buffer.from(ref, "hex"), work);
+  const received = receiveClaim([admitted.bytes], Buffer.from(ref, "hex"));
   if (!received.ok) throw new Error(`recovery refused: ${received.reason}`);
   let file: Uint8Array | null = null;
   let exportStatus: ExportStatus;
@@ -342,7 +341,7 @@ export function recover(selection: readonly Read[], ref: string, work: Work = ne
   else if (received.body === null) exportStatus = "no-body";
   else if (received.author !== true) exportStatus = "no-author";
   else {
-    const exported = exportClaim(received.body, received.verified, work);
+    const exported = exportClaim(received.body, received.verified);
     if (!exported.ok) exportStatus = "unavailable";
     // 16 §3 exports the body and the verified proofs. The selection is exact only when that is
     // every distinct admitted member: compare the two files octet for octet.
@@ -432,7 +431,7 @@ function asRecord(body: Uint8Array): Uint8Array | null {
   return new Uint8Array(Buffer.concat([body.subarray(0, at + 1), RECORD_TYPE, body.subarray(at + 1)]));
 }
 
-export async function uploadBlob(port: number, session: Session, member: BlobMember, work: Work = new Work()): Promise<Upload> {
+export async function uploadBlob(port: number, session: Session, member: BlobMember): Promise<Upload> {
   const result = await request({
     port,
     method: "POST",
@@ -472,7 +471,6 @@ export async function uploadBlob(port: number, session: Session, member: BlobMem
   try {
     checked = checkJsonCarrier(
       { did: session.did, collection: COLLECTION, key: member.key, record: candidate, cid: member.cid, blob: member.bytes },
-      work,
     );
   } catch (error) {
     if (!(error instanceof ExecutionLimit)) throw error;
@@ -490,8 +488,8 @@ export interface BlobDelivery {
 }
 
 /** Upload, check, then at most one create-only write of the prepared record. */
-export async function deliverBlob(port: number, session: Session, member: BlobMember, work: Work = new Work()): Promise<BlobDelivery> {
-  const upload = await uploadBlob(port, session, member, work);
+export async function deliverBlob(port: number, session: Session, member: BlobMember): Promise<BlobDelivery> {
+  const upload = await uploadBlob(port, session, member);
   if (upload.status !== "matched") return { upload, ack: null };
   return { upload, ack: await createRecord(port, session, member) };
 }
@@ -563,7 +561,7 @@ export interface Selected {
 /** The selection for a prepared blob member. */
 export const selectBlob = (member: BlobMember): Selected => ({ name: member.name, cid: member.cid, size: member.bytes.length });
 
-export async function describeBlob(port: number, did: string, key: string, selected: Selected, work: Work = new Work()): Promise<Described> {
+export async function describeBlob(port: number, did: string, key: string, selected: Selected): Promise<Described> {
   const query = `repo=${encodeURIComponent(did)}&collection=${COLLECTION}&rkey=${key}`;
   const result = await request({ port, method: "GET", path: `/xrpc/com.atproto.repo.getRecord?${query}`, member: selected.name });
   const failed = (stage: "transport" | "reply" | "record" | "selection", reason: string, replyOctets: number | null): Described => {
@@ -573,11 +571,11 @@ export async function describeBlob(port: number, did: string, key: string, selec
   };
   if (!result.ok) return failed("transport", result.failure, result.received);
   const body = result.body;
-  const reply = readRecordReply(did, key, body, work);
+  const reply = readRecordReply(did, key, body);
   if (!reply.ok) return failed("reply", reply.reason, body.length);
   let checked;
   try {
-    checked = checkJsonCarrier(reply.delivery, work);
+    checked = checkJsonCarrier(reply.delivery);
   } catch (error) {
     if (!(error instanceof ExecutionLimit)) throw error;
     return failed("record", "host-limit", body.length);
@@ -592,7 +590,7 @@ export async function describeBlob(port: number, did: string, key: string, selec
   return { ok: true, read, delivery: reply.delivery, selected, replyOctets: body.length, replySha256: sha256(body) };
 }
 
-export async function fetchBlob(port: number, described: Extract<Described, { ok: true }>, work: Work = new Work()): Promise<Read> {
+export async function fetchBlob(port: number, described: Extract<Described, { ok: true }>): Promise<Read> {
   const { did, key } = described.delivery;
   const replyOctets = described.replyOctets;
   const log = (read: Read): Read => {
@@ -605,7 +603,7 @@ export async function fetchBlob(port: number, described: Extract<Described, { ok
   // Only this download's octets. A failed transfer supplies nothing, not even an earlier download.
   const bytes = download.ok ? download.bytes : null; // MUTATION:reuse-download
   if (bytes === null) return log({ ok: false, did, key, stage: "download", reason: download.ok ? "" : download.failure, replyOctets, downloaded: true });
-  const delivered = inspectJsonDelivery({ ...described.delivery, blob: bytes }, work);
+  const delivered = inspectJsonDelivery({ ...described.delivery, blob: bytes });
   if (!delivered.ok) {
     return log({ ok: false, did, key, stage: delivered.stage === "carrier" ? "blob" : "member", reason: delivered.reason, replyOctets, downloaded: true });
   }
@@ -625,9 +623,9 @@ export async function fetchBlob(port: number, described: Extract<Described, { ok
 }
 
 /** describeBlob, then fetchBlob only when the record was described. */
-export async function readBlobRecord(port: number, did: string, key: string, selected: Selected, work: Work = new Work()): Promise<Read> {
-  const described = await describeBlob(port, did, key, selected, work);
-  return described.ok ? fetchBlob(port, described, work) : described.read;
+export async function readBlobRecord(port: number, did: string, key: string, selected: Selected): Promise<Read> {
+  const described = await describeBlob(port, did, key, selected);
+  return described.ok ? fetchBlob(port, described) : described.read;
 }
 
 /** A member the writer prepared: inline, or a blob with its raw CID. */
@@ -656,12 +654,11 @@ export async function writeSelection(
   port: number,
   session: Session,
   selection: readonly { name: string; bytes: Uint8Array }[],
-  work: Work = new Work(),
 ): Promise<SelectionWrite> {
   const planned: Planned[] = [];
   let refused: { member: string; reason: string } | null = null;
   for (const { name, bytes } of selection) {
-    const prepared = prepareJsonRecord(bytes, work);
+    const prepared = prepareJsonRecord(bytes);
     if (!prepared.ok) {
       refused = { member: name, reason: prepared.reason };
       break;
@@ -675,7 +672,7 @@ export async function writeSelection(
   const writes: Written[] = [];
   for (const member of planned) {
     if ("rawCid" in member) {
-      const delivery = await deliverBlob(port, session, member, work);
+      const delivery = await deliverBlob(port, session, member);
       writes.push({ member: member.name, kind: "blob", delivery });
       if (delivery.ack?.status !== "acknowledged") return { status: "stopped", planned, writes };
     } else {

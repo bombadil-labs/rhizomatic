@@ -2,9 +2,7 @@ import assert from "node:assert/strict";
 import { createPublicKey, verify } from "node:crypto";
 import { describe, test } from "node:test";
 import {
-  decodeReplayItem, evaluationAuthentication, evaluationAuthentications, evaluationContext, evaluationInvocation, evaluationRequest,
-  evaluationRequests, evaluationRevision, evaluationRevisions, replayBasis, replayEvaluation, replayItemBytes, replayItemDigest,
-  replayItemKind, replayItemLength, ReplayWork,
+  decodeReplayItem, evaluationAuthentication, evaluationAuthentications, evaluationContext, evaluationInvocation, evaluationRequest, evaluationRequests, evaluationRevision, evaluationRevisions, replayBasis, replayEvaluation, replayItemBytes, replayItemDigest, replayItemKind, replayItemLength,
 } from "../src/replay.ts";
 import { inspectValue } from "../src/value.ts";
 import {
@@ -103,18 +101,12 @@ describe("§4: standalone versus checked", () => {
       ["§1's Basis digest in §2's Replay", "replay", replayHex(TWO.evaluation.digest, ONE.basis), "decodes"],
     ];
     for (const [what, domain, h, want] of rows) {
-      const m = new ReplayWork();
-      const d = decodeReplayItem(domain as "evaluation" | "replay", unhex(h), undefined, m);
+      const d = decodeReplayItem(domain as "evaluation" | "replay", unhex(h), undefined);
       assert.equal(d.ok ? "decodes" : d.reason, want, what);
-      // No hash before shape passes; one outer hash once it does.
-      assert.deepEqual([m.hashes, m.hashedOctets], want === "decodes" ? [1, unhex(h).length] : [0, 0], what);
       if (d.ok) assert.equal(rebuild(d.item), h, what);
     }
-    // §1's expected Replay digest for §2: one hash, then address-mismatch. The refusal carries nothing else.
-    const m = new ReplayWork();
-    const d = decodeReplayItem("replay", unhex(R2), unhex(ONE.replay.digest), m);
+    const d = decodeReplayItem("replay", unhex(R2), unhex(ONE.replay.digest));
     assert.deepEqual(d, { ok: false, reason: "address-mismatch" });
-    assert.deepEqual([m.hashes, m.hashedOctets], [1, 98]);
   });
 
   test("the decoded rows that cannot verify: what the item does and does not show", () => {
@@ -135,12 +127,10 @@ describe("§4: standalone versus checked", () => {
   test("every truncation of both §2 items is invalid-encoding with no hash", () => {
     for (const [domain, h] of [["evaluation", E2], ["replay", R2]] as const) {
       const b = unhex(h);
-      const m = new ReplayWork();
       for (let n = 0; n < b.length; n += 1) {
-        const d = decodeReplayItem(domain, b.subarray(0, n), undefined, m);
+        const d = decodeReplayItem(domain, b.subarray(0, n), undefined);
         assert.equal(d.ok ? "decodes" : d.reason, "invalid-encoding", `${domain} ${n}`);
       }
-      assert.deepEqual([m.items, m.hashes], [b.length, 0]);
       // The empty input with its own digest is still refused before any hash.
       assert.equal(outcome(domain, "", sha("")), "invalid-encoding");
     }

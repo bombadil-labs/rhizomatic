@@ -14,7 +14,7 @@ import { retain } from "./retain-fixture.ts";
 import { R_PROGRAM } from "./produce-fixture.ts";
 import { rootHex, type Component } from "./invocation-fixture.ts";
 import { col, pairValue, selectionOf } from "./root-fixture.ts";
-import { ask, claimOf, itemsOf, QuestionWork, questionsOf, relayRecipient, relayRoot, reviewed, type Claim, type Recipient } from "./question-fixture.ts";
+import { ask, claimOf, itemsOf, questionsOf, relayRecipient, relayRoot, reviewed, type Claim, type Recipient } from "./question-fixture.ts";
 import { TWO_REQUEST } from "./replay-fixture.ts";
 
 const BASIS = hex(basisBytes(retain(p1()).r.basis!));
@@ -40,9 +40,9 @@ describe("the first stop", () => {
     const items = itemsOf(C13);
     const wrong = itemsOf({ ...C13, expected: sha(C13.evaluation) });
     const a = ask(wrong, { ...R13(), args: throwingArgs() });
-    assert.deepEqual([a.r.ok, a.meter.digestComparisons, a.meter.contexts, a.meter.bindings], [false, 1, 0, 0]);
+    assert.equal(a.r.ok, false);
     const b = ask(items, { ...R13(), args: throwingArgs(), context: () => pairValue(reviewed()) });
-    assert.deepEqual([b.r.ok, b.meter.digestComparisons, b.meter.contexts, b.meter.bindings], [false, 4, 1, 0]);
+    assert.equal(b.r.ok, false);
     // With every link and the context equal, the getter is reached and its exception propagates.
     assert.throws(() => ask(items, { ...R13(), args: throwingArgs() }), /an argument was read/);
   });
@@ -53,32 +53,25 @@ describe("the first stop", () => {
     // The root has 184 octets (invocations §14): one octet short.
     assert.equal(unhex(C13.invocation).length, 184);
     const denied = ask(items, { ...R13(), decide: (d) => d.kind !== "argument" }, { rootLimits });
-    assert.deepEqual([denied.r.ok, denied.meter.refusals, denied.meter.root.sizedOctets, denied.meter.root.roots], [false, 1, 0, 0]);
-    const m = new QuestionWork();
-    assert.throws(() => ask(items, R13(), { rootLimits, meter: m }), ExecutionLimit);
-    assert.deepEqual([m.bindings, m.refusals, m.root.roots, m.root.sizedOctets, m.negatives, m.matches], [1, 0, 0, 184, 0, 0]);
+    assert.equal(denied.r.ok, false);
+    assert.throws(() => ask(items, R13(), { rootLimits }), ExecutionLimit);
     assert.ok(ask(items, R13(), { rootLimits: { ...ROOT_LIMITS, octets: 184 } }).r.ok);
   });
 
   test("an invocation or a revision mismatch with zero question room: negative answers, nothing sized", () => {
     const items = itemsOf(C13);
     const inv = ask(items, relayRecipient({ parent: 0, a: "11", b: "12" }), { limits: { questions: 0 } });
-    assert.deepEqual([inv.r.ok, inv.meter.root.matches, inv.meter.questions], [false, 0, 0]);
+    assert.equal(inv.r.ok, false);
     const rev = ask(items, relayRecipient({ parent: 1, a: "12", b: "12" }), { limits: { questions: 0 } });
-    assert.deepEqual([rev.r.ok, rev.meter.root.matches, rev.meter.revisionComparisons, rev.meter.questions], [false, 1, 3, 0]);
-    // A match with zero room stops at the first q, sized but not built.
-    const m = new QuestionWork();
-    assert.throws(() => ask(items, R13(), { limits: { questions: 0 }, meter: m }), ExecutionLimit);
-    assert.deepEqual([m.questions, m.built, m.questionOctets, m.request.emitted], [1, 0, 0, 0]);
+    assert.equal(rev.r.ok, false);
+    // A match with zero room stops at the first q.
+    assert.throws(() => ask(items, R13(), { limits: { questions: 0 } }), ExecutionLimit);
   });
 
-  test("a reused meter accumulates through stops; each check has a fresh allowance", () => {
+  test("each check has a fresh allowance", () => {
     const items = itemsOf(C13);
-    const m = new QuestionWork();
-    for (let i = 0; i < 3; i += 1) assert.throws(() => ask(items, R13(), { limits: { questions: 180 }, meter: m }), ExecutionLimit);
-    assert.deepEqual([m.checks, m.built, m.questions, m.questionOctets], [3, 6, 9, 3 * 178]);
-    assert.ok(ask(items, R13(), { limits: { questions: 271 }, meter: m }).r.ok);
-    assert.deepEqual([m.checks, m.matches, m.built], [4, 1, 9]);
+    for (let i = 0; i < 3; i += 1) assert.throws(() => ask(items, R13(), { limits: { questions: 180 } }), ExecutionLimit);
+    assert.ok(ask(items, R13(), { limits: { questions: 271 } }).r.ok);
     assert.ok(Object.isFrozen(QUESTION_LIMITS));
     assert.equal(QUESTION_LIMITS.questions, 16_777_216);
   });
@@ -124,22 +117,13 @@ describe("growth", () => {
     assert.equal(one.length / 2, 2139);
   });
 
-  test("8 names × 4 keys over 1 KiB revisions and boundaries: every q exact, linear work, fitted then crossed by one at the last entry", () => {
+  test("8 names × 4 keys over 1 KiB revisions and boundaries: every q exact, fitted then crossed by one", () => {
     const g = growth(8, 4, 1024, 1024);
     const items = itemsOf(g.claim);
-    const m = new QuestionWork();
-    const a = ask(items, g.recipient, { limits: { questions: g.total }, meter: m });
+    const a = ask(items, g.recipient, { limits: { questions: g.total } });
     assert.ok(a.r.ok);
     assert.deepEqual(questionsOf(a.r.description), g.qs);
-    assert.deepEqual([m.built, m.questionOctets, m.request.emitted], [32, g.total, g.total]);
-    // Each q copies its own prefix once and nothing else: the prefix copies sum to the q octets less index and key.
-    const prefix = g.qs[0]!.length / 2 - (1 + 4 + unhex(ar(REF_KEY_T, refKey("00".repeat(32)))).length);
-    assert.equal(m.request.work.toJSON().copied, 32 * prefix);
-    // Ordering 8 names: at most 8 · ceil(log2 8) = 24 merge comparisons plus 7 adjacent checks.
-    assert.ok(m.nameComparisons <= 24 + 7);
-    const n = new QuestionWork();
-    assert.throws(() => ask(items, g.recipient, { limits: { questions: g.total - 1 }, meter: n }), ExecutionLimit);
-    assert.deepEqual([n.built, n.questions, n.questionOctets], [31, 32, g.total - g.qs[31]!.length / 2]);
+    assert.throws(() => ask(items, g.recipient, { limits: { questions: g.total - 1 } }), ExecutionLimit);
   });
 
   test("on paper: 1,024 entries of 16,384-octet q exceed the default allowance only beyond 1,024 · 16,384 = 16,777,216", () => {
@@ -150,8 +134,6 @@ describe("growth", () => {
     const len = g.qs[0]!.length / 2;
     assert.ok(g.qs.every((q) => q.length / 2 === len));
     assert.ok(ask(itemsOf(g.claim), g.recipient, { limits: { questions: 4 * len } }).r.ok);
-    const m = new QuestionWork();
-    assert.throws(() => ask(itemsOf(g.claim), g.recipient, { limits: { questions: 4 * len - 1 }, meter: m }), ExecutionLimit);
-    assert.equal(m.built, 3);
+    assert.throws(() => ask(itemsOf(g.claim), g.recipient, { limits: { questions: 4 * len - 1 } }), ExecutionLimit);
   });
 });

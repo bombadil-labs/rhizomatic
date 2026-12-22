@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest } from "../src/basis.ts";
 import { evaluationAuthentication, evaluationAuthentications, evaluationRequest } from "../src/replay.ts";
-import { CalculationWork, calculationContributors, calculationInstruction, calculationQuestion, calculationRead, calculationReads, calculationUse,
-  calculationUses, type BasisCalculation } from "../src/calculation.ts";
+import {
+  calculationContributors, calculationInstruction, calculationQuestion, calculationRead, calculationReads, calculationUse, calculationUses, type BasisCalculation,
+} from "../src/calculation.ts";
 import { runCalls, traceBytes, traceDigest, traceEntries, traceEntry, traceInstance } from "../src/calls.ts";
 import {
   runCall, runChild, runEntries, runEntry, runInstanceInstruction, runInstances, runInstruction, runResults, runSequence, runStepInstance,
@@ -465,8 +466,7 @@ describe("§43: substitution, the changed witness, the restrictions, swapped Bas
     for (const [base, basis, uses, o] of [
       [plain, narrow.basis, 2, { x: 0, y: 0 }], [narrow, plain.basis, 4, { x: 0, y: 0, restrictions: RESTRICTIONS }],
     ] as const) {
-      const meter = new CalculationWork();
-      const calc = calculated(basis, GRAPH, meter);
+      const calc = calculated(basis, GRAPH);
       assert.equal(calculationUses(calc), uses);
       const names = [0, 1].map(r => calculationContributors(calc, r, 0).map(c => calculationQuestion(calc, calculationUse(calc, c.use).entry).name));
       assert.deepEqual(names, uses === 2 ? [["L"], ["R"]] : [["L", "R"], ["L", "R"]]);

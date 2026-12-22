@@ -4,8 +4,7 @@ import { bindKeys, type IndexName } from "../request.ts";
 import { setSize, type Value } from "../value.ts";
 import { type SealedStep, stepSealer } from "./comparison.ts";
 import { startSequence } from "./decisions.ts";
-import { DemandsWork } from "./demands.ts";
-import { ResponseWork } from "./response.ts";
+import { freshFractionBudget, type FractionBudget } from "./fractions.ts";
 import { type CheckedColumns, sealSequence, type Sequence, type SequenceLimits } from "./sequence.ts";
 
 type SessionStep =
@@ -19,20 +18,19 @@ export function beginSequence(
   widths: number,
   answering: ReadonlySet<number>,
   reserved: number,
-  meter: DemandsWork,
   label: ((ref: Uint8Array) => Uint8Array) | null,
   limits: SequenceLimits,
   checked: CheckedColumns | null = null,
+  fractions: FractionBudget = freshFractionBudget(),
 ) {
-  const { names, stepper } = startSequence(at, columns, count, widths, answering, reserved, meter, label, limits, checked);
+  const { names, stepper } = startSequence(at, columns, count, widths, answering, reserved, label, limits, checked, fractions);
   const sealStep = stepSealer();
   const steps: SealedStep[] = [];
-  const vw = ResponseWork.valueMeter(DemandsWork.responseMeter(meter));
   return {
     /** The table's column names, in table order. */
     names,
     step(index: IndexName, keys: Value, known: boolean, slot: readonly number[]): SessionStep {
-      const binding = bindKeys(index, keys, vw);
+      const binding = bindKeys(index, keys);
       if (binding === null) throw new Error("checked keys have an exact key schema of the index");
       const k = setSize(keys);
       if (!known) stepper.reserve(k * slot.length);

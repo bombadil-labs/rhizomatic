@@ -9,7 +9,7 @@ import { decodeReplayItem, evaluationAuthentication, evaluationAuthentications, 
   replayItemDigest, sameReplayItem } from "../src/replay.ts";
 import {
   isReplayRecord, replayRecordBasis, replayRecordEntry, replayRecordEvaluation, replayRecordLinks, replayRecordOccurrenceCount,
-  replayRecordOccurrences, replayRecordProof, replayRecordReplay, replayRecordRoot, RetainWork, runReplay, type ReplayRecord, type RunReplayResult,
+  replayRecordOccurrences, replayRecordProof, replayRecordReplay, replayRecordRoot, runReplay, type ReplayRecord, type RunReplayResult,
 } from "../src/retain.ts";
 import { decodeValuePair, encodeValuePair, type Value } from "../src/value.ts";
 import type { Decision } from "../src/program.ts";
@@ -38,14 +38,13 @@ export interface Retained {
   readonly r: RunReplayResult;
   readonly log: unknown[];
   readonly seen: Decision[];
-  readonly meter: RetainWork;
 }
 
 /**
  * Run the Replay entry once on a fresh table. Afterwards every route and the decision function is
  * closed: a later call throws, so inspection that reached a route would fail the test.
  */
-export function retain(o: RetainInputs, meter: RetainWork = new RetainWork()): Retained {
+export function retain(o: RetainInputs): Retained {
   const log: unknown[] = [];
   const seen: Decision[] = [];
   let closed = false;
@@ -62,8 +61,8 @@ export function retain(o: RetainInputs, meter: RetainWork = new RetainWork()): R
         if (closed) throw new Error("a decision was asked after the run");
         seen.push(d);
         return o.decide === undefined ? true : o.decide(d);
-      }, o.context === undefined ? emptyContext() : o.context(), meter);
-    return { r, log, seen, meter };
+      }, o.context === undefined ? emptyContext() : o.context());
+    return { r, log, seen };
   } finally {
     closed = true;
   }

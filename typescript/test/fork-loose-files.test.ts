@@ -149,16 +149,12 @@ describe("evidence 1: the four files, with the committed ones unavailable to the
     assert.deepEqual(common(s, loose), [EXTRA.S.observation, EXTRA.S.receipt].sort());
   });
 
-  test("disclosure: one decision per distinct member in file order, at its Replay, length and digest; the counters", () => {
+  test("disclosure: one decision per distinct member in file order, at its Replay, length and digest", () => {
     const g = generated();
     for (const w of BOTH) {
       const f = FILES[w];
       const members = membersOf(unhex(g[w].file));
       assert.deepEqual(g[w].asked, members.map((m, position) => ({ replay: f.items[5]![1], position, count: f.members, octets: m.length, digest: sha(m) })), w);
-      const m = g[w].meter;
-      assert.deepEqual([m.selections, m.selectedOctets, m.entries, m.issuers, m.rows], [f.appearances, f.appearanceOctets, f.deliveries.length, f.deliveries.length, 24], w);
-      assert.deepEqual([m.members, m.memberOctets, m.decisions, m.copies, m.hashes, m.hashedOctets, m.writtenOctets],
-        [f.members, f.memberOctets, f.members, f.members, f.members + 1, f.memberOctets + f.octets, f.octets], w);
     }
   });
 
@@ -215,7 +211,6 @@ describe("evidence 1: the genuine runs behind both exports", () => {
     const denied = exportWith(fork.record!, (m) => m.digest !== b);
     assert.deepEqual(denied.r, { ok: false, reason: "unavailable" });
     assert.deepEqual([denied.asked.length, denied.asked.at(-1)!.position, denied.asked.at(-1)!.digest], [52, 51, b]);
-    assert.deepEqual([denied.meter.copies, denied.meter.writtenOctets, denied.meter.unavailable], [0, 0, 1]);
     const again = exportWith(fork.record!).r;
     assert.ok(again.ok);
     assert.deepEqual(sized(again.bytes), [FILES.loose.octets, FILES.loose.digest]);

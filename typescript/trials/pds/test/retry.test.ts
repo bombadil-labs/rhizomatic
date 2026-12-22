@@ -18,7 +18,7 @@ import {
   type Settlement,
 } from "../src/reconcile.ts";
 import { readRecord, recover, type Read, type Session } from "../src/xrpc.ts";
-import { checkJsonCarrier, COLLECTION, inspectCarried, readRecordReply, Work } from "../src/witness.ts";
+import { checkJsonCarrier, COLLECTION, inspectCarried, readRecordReply } from "../src/witness.ts";
 import { JSON_HEADERS, startControl, whole, type Control, type Responder, type Seen } from "./control.ts";
 
 assert.ok((await checkIsolation()).ok, "controls require isolated loopback");
@@ -252,7 +252,7 @@ describe("an uncertain create of A, read at a second service", () => {
 describe("a withheld acknowledgment", () => {
   test("a matching acknowledgment withheld at the client boundary, then a failed read: unresolved, no A", async () => {
     await withServices(json("200 OK", ack(FIRST, fx.A)), occupied, async (s) => {
-      const published = await publish(s.writer.port, s.resolve, session, intend(FIRST, fx.A), new Clock(), new Work(), { withhold: true });
+      const published = await publish(s.writer.port, s.resolve, session, intend(FIRST, fx.A), new Clock(), { withhold: true });
       // The experiment's log holds the matching acknowledgment. The publisher saw none.
       assert.ok(published.attempt.ack?.status === "acknowledged" && published.attempt.ack.cid === fx.A.cid);
       assert.deepEqual(published.attempt.view, { status: "uncertain", reason: "withheld", failure: null, httpStatus: null, error: null });
@@ -469,7 +469,7 @@ describe("one decision for every read", () => {
     const delivery = readRecordReply(FIRST, intended.key, body);
     assert.ok(delivery.ok);
     const carried = checkJsonCarrier(delivery.delivery);
-    const inspected = carried.ok ? inspectCarried(carried, new Work()) : null;
+    const inspected = carried.ok ? inspectCarried(carried) : null;
     return { kind: "record" as const, cid: delivery.delivery.cid, carried, inspected, replyOctets: body.length, replySha256: "-", padded: false };
   }
 

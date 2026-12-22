@@ -4,7 +4,7 @@ import { basisBytes, basisRequest, basisRequests, basisRestrictions } from "../s
 import { runDecision, type Decision } from "../src/program.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { makeValue, type Value } from "../src/value.ts";
-import { linkEntry, linkPosition, ProduceWork } from "../src/produce.ts";
+import { linkEntry, linkPosition } from "../src/produce.ts";
 import { runBasisFor } from "../src/internal/calls.ts";
 import { BASIS_LIMITS, loweredBasis } from "../src/internal/basis.ts";
 import { PROGRAM_LIMITS } from "../src/internal/program.ts";
@@ -97,7 +97,7 @@ describe("probes: binding, decisions and assembly", () => {
   test("probe: bind twice", () => {
     const p = produce(pair(1, 1));
     runOf(p.r);
-    assert.deepEqual([p.seen.length, p.meter.root.bindings, p.meter.root.roots, p.meter.root.program.executionDecisions], [11, 1, 1, 1]);
+    assert.deepEqual(p.seen.length, 11);
   });
   test("probe: ask for recordCalls", () => {
     const p = produce(pair(1, 1));
@@ -119,15 +119,12 @@ describe("probes: binding, decisions and assembly", () => {
     const armed: Armed = { log: [] };
     const o = rInputs();
     const table = () => [col({ name: "L", source: "53", revision: "01", boundary: "50" }, armed)];
-    assert.throws(() => runBasisFor(o.selection(), o.args(), o.answers, [], "basis", false, null, table(), o.assignments, [], () => true,
-      new ProduceWork(), BASIS_LIMITS, loweredRoot({ ...ROOT_LIMITS, octets: 100 }), PROGRAM_LIMITS), ExecutionLimit);
+    assert.throws(() => runBasisFor(o.selection(), o.args(), o.answers, [], "basis", false, null, table(), o.assignments, [], () => true, BASIS_LIMITS, loweredRoot({ ...ROOT_LIMITS, octets: 100 }), PROGRAM_LIMITS), ExecutionLimit);
     assert.deepEqual(armed.log, []);
   });
   test("probe: attempt assembly on a refusal", () => {
-    const m = new ProduceWork();
-    const p = produce(pair(0, 1), m);
+    const p = produce(pair(0, 1));
     assert.equal(p.r.outcome.ok, false);
-    assert.deepEqual([m.entries, m.bases, m.sizedOctets, m.basis.items], [0, 0, 0, 0]);
   });
   test("probe: read a store again to assemble", () => {
     const o = pair(2, 2);
@@ -251,23 +248,17 @@ describe("probes: the request table and links", () => {
 
 describe("probes: sizing and lookups", () => {
   test("probe: count a shared pair once", () => {
-    const m = new ProduceWork();
-    assert.throws(() => produce({ selection: () => selectionOf(F, []), args: () => [["r", wide()]], answers: ["out"], candidates: ["also"], table: () => [] }, m),
+    assert.throws(() => produce({ selection: () => selectionOf(F, []), args: () => [["r", wide()]], answers: ["out"], candidates: ["also"], table: () => [] }),
       ExecutionLimit);
-    assert.deepEqual([m.writtenOctets, m.bases], [0, 0]);
   });
   test("probe: reset fractions at the result", () => {
-    const m = new ProduceWork();
-    assert.throws(() => produce({ selection: () => selectionOf(F, []), args: () => [["r", wide()]], answers: ["out"], candidates: ["also"], table: () => [] }, m),
+    assert.throws(() => produce({ selection: () => selectionOf(F, []), args: () => [["r", wide()]], answers: ["out"], candidates: ["also"], table: () => [] }),
       ExecutionLimit);
-    assert.deepEqual([m.writtenOctets, m.bases], [0, 0]);
   });
   test("probe: leave out the envelope when sizing", () => {
-    const m = new ProduceWork();
     const o = pair(1, 1);
-    assert.throws(() => runBasisFor(o.selection(), o.args(), o.answers, [], "basis", false, null, o.table([]), o.assignments, [], () => true, m,
+    assert.throws(() => runBasisFor(o.selection(), o.args(), o.answers, [], "basis", false, null, o.table([]), o.assignments, [], () => true,
       loweredBasis({ ...BASIS_LIMITS, octets: PUB.pair11[0] - 1 }), ROOT_LIMITS, PROGRAM_LIMITS), ExecutionLimit);
-    assert.deepEqual([m.writtenOctets, m.bases], [0, 0]);
   });
   test("probe: skip the neighbour check on a result", () => {
     const ROW = ar("0e", ar(ar(tx("n"), "01"), ar(tx("z"), "00")));
@@ -281,17 +272,13 @@ describe("probes: sizing and lookups", () => {
       [["n", { kind: "number", numerator: 1n << 8192n, denominator: 1n }], ["z", { kind: "bool", value: true }]],
     ]);
     assert.ok(v.ok);
-    const m = new ProduceWork();
-    assert.throws(() => produce({ selection: () => selectionOf(FILTERED, []), args: () => [["r", v.value]], answers: ["o"], table: () => [] }, m),
+    assert.throws(() => produce({ selection: () => selectionOf(FILTERED, []), args: () => [["r", v.value]], answers: ["o"], table: () => [] }),
       /Number comparison exceeds/);
-    assert.deepEqual([m.writtenOctets, m.bases], [0, 0]);
   });
   test("probe: scan all entries for each lookup", () => {
     const p = produce(one());
     runOf(p.r);
-    const m = new ProduceWork();
-    for (let e = 0; e < 21; e += 1) linkEntry(p.r.links!, linkPosition(p.r.links!, e, m), m);
-    assert.deepEqual([m.lookups, m.positions], [42, 42]);
+    for (let e = 0; e < 21; e += 1) linkEntry(p.r.links!, linkPosition(p.r.links!, e));
   });
 });
 

@@ -1,6 +1,6 @@
 // Program checking, resolution and execution: spec/alg2/09-programs.md and 11-program-bytes.md.
 
-import { comparePrefixes, prefixOctets, RequestWork } from "../request.ts";
+import { comparePrefixes, prefixOctets } from "../request.ts";
 import { compareBytes, ExecutionLimit, Unimplemented } from "../restricted.ts";
 import { MAX_SEQUENCE_COLUMNS } from "../sequence.ts";
 import { assembleStrict, type StrictRead, strictValue } from "../strict.ts";
@@ -8,13 +8,10 @@ import { isValue, RULE_LIMITS, setSize, type Value } from "../value.ts";
 import { programEvaluator } from "./value/evaluator.ts";
 import { bindProgramRule } from "./value/rule.ts";
 import { correctionStanding } from "../correct.ts";
-import { sharedDemands, sharedEntries } from "../shared.ts";
 import { demandAt } from "../demands.ts";
 import { inspectStanding } from "../standing.ts";
 import type { Column } from "./acquire.ts";
-import { DemandsWork } from "./demands.ts";
-import { ResponseWork } from "./response.ts";
-import { ProgramWork } from "./program-work.ts";
+import { freshFractionBudget } from "./fractions.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "./sequence.ts";
 import { beginSequence } from "./session.ts";
 import { beginProgramShared, sealSharedRun } from "./shared.ts";
@@ -82,12 +79,11 @@ export function runProgramWith(
   selection: unknown,
   clock: unknown,
   columns: unknown,
-  meter: unknown,
   limits: ProgramLimits,
   sequenceLimits: SequenceLimits = DEFAULT_SEQUENCE_LIMITS,
   ruleLimits: unknown = RULE_LIMITS,
 ): RunProgramResult {
-  const r = execute(plan, args, selection, clock, { kind: "columns", columns }, meter, limits, sequenceLimits, null, ruleLimits);
+  const r = execute(plan, args, selection, clock, { kind: "columns", columns }, limits, sequenceLimits, null, ruleLimits);
   if (r.ok && r.run === null) throw new Error("a run without a label returns its run");
   return r as RunProgramResult;
 }
@@ -99,12 +95,11 @@ export function runSlotsWith(
   clock: unknown,
   table: unknown,
   assignments: unknown,
-  meter: unknown,
   limits: ProgramLimits,
   sequenceLimits: SequenceLimits = DEFAULT_SEQUENCE_LIMITS,
   ruleLimits: unknown = RULE_LIMITS,
 ): RunProgramResult {
-  const r = execute(plan, args, selection, clock, { kind: "table", table, assignments }, meter, limits, sequenceLimits, null, ruleLimits);
+  const r = execute(plan, args, selection, clock, { kind: "table", table, assignments }, limits, sequenceLimits, null, ruleLimits);
   if (r.ok && r.run === null) throw new Error("a run without a label returns its run");
   return r as RunProgramResult;
 }
@@ -120,10 +115,9 @@ export function runSymbolic(
   clock: unknown,
   columns: unknown,
   label: (ref: Uint8Array) => Uint8Array,
-  meter: unknown = new ProgramWork(),
 ): SymbolicResult {
   if (typeof label !== "function") throw new TypeError("a symbolic run needs a label");
-  const r = execute(plan, args, selection, clock, { kind: "columns", columns }, meter, PROGRAM_LIMITS, DEFAULT_SEQUENCE_LIMITS, label);
+  const r = execute(plan, args, selection, clock, { kind: "columns", columns }, PROGRAM_LIMITS, DEFAULT_SEQUENCE_LIMITS, label);
   return r.ok ? { ok: true } : r;
 }
 
@@ -136,12 +130,11 @@ export function runContextWith(
   assignments: unknown,
   restrictions: unknown,
   decide: unknown,
-  meter: unknown,
   limits: ProgramLimits,
   sequenceLimits: SequenceLimits = DEFAULT_SEQUENCE_LIMITS,
   ruleLimits: unknown = RULE_LIMITS,
 ): RunProgramResult {
-  const r = execute(plan, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: null }, meter, limits,
+  const r = execute(plan, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: null }, limits,
     sequenceLimits, null, ruleLimits);
   if (r.ok && r.run === null) throw new Error("a run without a label returns its run");
   return r as RunProgramResult;
@@ -165,17 +158,16 @@ export function runObservedWith(
   assignments: unknown,
   restrictions: unknown,
   decide: unknown,
-  meter: unknown,
   limits: ProgramLimits,
   sequenceLimits: SequenceLimits = DEFAULT_SEQUENCE_LIMITS,
   ruleLimits: unknown = RULE_LIMITS,
 ): ObservedResult {
   const r = execute(plan, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: { candidates, level } },
-    meter, limits, sequenceLimits, null, ruleLimits);
-  return observedOutcome(r, meter);
+    limits, sequenceLimits, null, ruleLimits);
+  return observedOutcome(r);
 }
 
-function observedOutcome(r: RunProgramResult | { readonly ok: true; readonly run: null; readonly bound?: unknown }, meter: unknown): ObservedResult {
+function observedOutcome(r: RunProgramResult | { readonly ok: true; readonly run: null; readonly bound?: unknown }): ObservedResult {
   if (!r.ok) return Object.freeze({ ok: false, reason: r.reason, site: r.site, observation: sealRefusal(r.reason, r.site) });
   if (r.run === null) throw new Error("a run without a label returns its run");
   const local = openRun(r.run);
@@ -185,7 +177,6 @@ function observedOutcome(r: RunProgramResult | { readonly ok: true; readonly run
   const designated = o.level === "candidates"
     ? o.candidates.map((c, i) => ({ label: top.state.outputs[c]!.name, value: o.values[i]! }))
     : null;
-  ProgramWork.exposedFields(meter as ProgramWork, answer.length + (designated?.length ?? 0));
   return Object.freeze({ ok: true, run: r.run, observation: sealSuccess(answer, designated) });
 }
 
@@ -201,12 +192,11 @@ export function bindRootWith(
   restrictions: unknown,
   decide: unknown,
   hook: RootHook,
-  meter: ProgramWork,
   limits: ProgramLimits,
 ): { readonly ok: true; readonly bound: unknown } | { readonly ok: false; readonly reason: "invalid-binding"; readonly site: Site } {
   if (openGraph(graph) === null) throw new TypeError("expected a resolved graph");
   const r = execute(graph, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: { candidates, level }, root: hook },
-    meter, limits, DEFAULT_SEQUENCE_LIMITS, null);
+    limits, DEFAULT_SEQUENCE_LIMITS, null);
   if (!r.ok) {
     if (r.reason !== "invalid-binding") throw new Error("a binding refuses only invalid-binding");
     return Object.freeze({ ok: false, reason: r.reason, site: r.site });
@@ -227,13 +217,12 @@ export function runRootWith(
   restrictions: unknown,
   decide: unknown,
   hook: RootHook & { readonly calls: CallHook },
-  meter: ProgramWork,
   limits: ProgramLimits,
 ): ObservedResult {
   if (openGraph(graph) === null) throw new TypeError("expected a resolved graph");
   const r = execute(graph, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: { candidates, level }, root: hook },
-    meter, limits, DEFAULT_SEQUENCE_LIMITS, null, RULE_LIMITS, hook.calls);
-  return observedOutcome(r, meter);
+    limits, DEFAULT_SEQUENCE_LIMITS, null, RULE_LIMITS, hook.calls);
+  return observedOutcome(r);
 }
 
 export function produceRootWith(
@@ -248,7 +237,6 @@ export function produceRootWith(
   restrictions: unknown,
   decide: unknown,
   hook: RootHook,
-  meter: ProgramWork,
   limits: ProgramLimits,
   replay = false,
   sequenceLimits: SequenceLimits = DEFAULT_SEQUENCE_LIMITS,
@@ -258,8 +246,8 @@ export function produceRootWith(
   if (verify !== null && replay === true) throw new Error("a verification keeps the original level");
   const capture: BasisCapture = { relations: null, demands: [], replay: replay === true, verify };
   const r = execute(graph, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: { candidates, level }, root: hook },
-    meter, limits, sequenceLimits, null, RULE_LIMITS, null, capture);
-  const outcome = observedOutcome(r, meter);
+    limits, sequenceLimits, null, RULE_LIMITS, null, capture);
+  const outcome = observedOutcome(r);
   return { outcome, inputs: outcome.ok ? runBasisInputs(outcome.run, capture) : null };
 }
 
@@ -274,10 +262,9 @@ export function runSymbolicContext(
   restrictions: unknown,
   decide: unknown,
   label: (ref: Uint8Array) => Uint8Array,
-  meter: unknown = new ProgramWork(),
 ): SymbolicResult {
   if (typeof label !== "function") throw new TypeError("a symbolic run needs a label");
-  const r = execute(plan, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: null }, meter,
+  const r = execute(plan, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: null },
     PROGRAM_LIMITS, DEFAULT_SEQUENCE_LIMITS, label);
   return r.ok ? { ok: true } : r;
 }
@@ -291,10 +278,9 @@ export function runSymbolicSlots(
   table: unknown,
   assignments: unknown,
   label: (ref: Uint8Array) => Uint8Array,
-  meter: unknown = new ProgramWork(),
 ): SymbolicResult {
   if (typeof label !== "function") throw new TypeError("a symbolic run needs a label");
-  const r = execute(plan, args, selection, clock, { kind: "table", table, assignments }, meter, PROGRAM_LIMITS, DEFAULT_SEQUENCE_LIMITS, label);
+  const r = execute(plan, args, selection, clock, { kind: "table", table, assignments }, PROGRAM_LIMITS, DEFAULT_SEQUENCE_LIMITS, label);
   return r.ok ? { ok: true } : r;
 }
 
@@ -306,7 +292,6 @@ function execute(
   selection: unknown,
   clock: unknown,
   binding: Binding,
-  meter: unknown,
   limits: ProgramLimits,
   sequenceLimits: SequenceLimits,
   label: ((ref: Uint8Array) => Uint8Array) | null,
@@ -315,8 +300,6 @@ function execute(
   calls: CallHook | null = null,
   produce: BasisCapture | null = null,
 ): RunProgramResult | { readonly ok: true; readonly run: null; readonly bound?: unknown } {
-  if (!ProgramWork.isProgramWork(meter)) throw new TypeError("the meter must be a ProgramWork");
-  const pm: ProgramWork = meter;
   if (limits !== PROGRAM_LIMITS) limits = lowered(limits);
   const graph = openGraph(plan);
   let bodies: readonly Body[];
@@ -327,7 +310,6 @@ function execute(
     bodies = [{ plan: plan as ProgramPlan, state: s, targets: [] }];
   }
   const s = bodies[0]!.state;
-  ProgramWork.run(meter);
   const context = binding.kind === "context" ? binding : null;
   if (clock !== null && typeof clock !== "bigint" && !(context !== null && clock === "missing")) {
     throw new TypeError(context === null ? "the clock is null or a bigint Time" : "the clock is null, a bigint Time or \"missing\"");
@@ -337,7 +319,6 @@ function execute(
 
   const supplied: { readonly name: string; readonly value: Value }[] = [];
   for (const entry of ownEntries(args, limits.arguments, "the arguments")) {
-    ProgramWork.argument(meter);
     if (!Array.isArray(entry) || arrayLength(entry) !== 2 || !Object.hasOwn(entry, 0)) {
       throw new TypeError("an argument is a [name, Value] pair");
     }
@@ -350,7 +331,6 @@ function execute(
   }
   const labels: string[] = [];
   for (const label of ownEntries(selection, limits.selection, "the selection")) {
-    ProgramWork.selection(meter);
     if (typeof label !== "string") throw new TypeError("a selected label is Text");
     labels.push(label);
   }
@@ -361,7 +341,6 @@ function execute(
   let level: RootLevel = "answer";
   if (observe !== null) {
     for (const label of ownEntries(observe.candidates, limits.candidates, "the candidates")) {
-      ProgramWork.designation(pm);
       if (typeof label !== "string") throw new TypeError("a candidate label is Text");
       designations.push(label);
     }
@@ -373,25 +352,21 @@ function execute(
   if (!Array.isArray(columns)) throw new TypeError(binding.kind === "columns" ? "the columns must be an array" : "the table must be an array");
   const width = arrayLength(columns);
   if (width > MAX_SEQUENCE_COLUMNS) throw new ExecutionLimit(`the columns exceed ${MAX_SEQUENCE_COLUMNS} entries`);
-  const assigned = binding.kind !== "columns" ? snapshotAssignments(binding.assignments, width, meter, limits) : null;
+  const assigned = binding.kind !== "columns" ? snapshotAssignments(binding.assignments, width, limits) : null;
   // A context: the restrictions, the decision function, then each column's metadata once.
-  const dm = ProgramWork.demandMeter(meter);
-  const requests = new RequestWork(ResponseWork.valueMeter(DemandsWork.responseMeter(dm)));
   let restricted: readonly Restricted[] = [];
   let decide: ((decision: Decision) => unknown) | null = null;
   let meta: readonly ContextColumn[] = [];
   let objects: readonly object[] = [];
   if (context !== null) {
-    restricted = snapshotRestrictions(context.restrictions, meter, limits);
+    restricted = snapshotRestrictions(context.restrictions, limits);
     if (typeof context.decide !== "function") throw new TypeError("the decision lookup must be a function");
     decide = context.decide as (decision: Decision) => unknown;
-    ({ columns: meta, objects } = snapshotContextColumns(columns, width, at0, meter, limits, requests));
+    ({ columns: meta, objects } = snapshotContextColumns(columns, width, at0, limits));
   }
 
-  const refuse = (reason: "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete" | "ambiguous" | "cycle", site: Site): RunProgramResult => {
-    ProgramWork.runRefusal(meter);
-    return { ok: false, reason, site };
-  };
+  const refuse = (reason: "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete" | "ambiguous" | "cycle", site: Site): RunProgramResult =>
+    ({ ok: false, reason, site });
 
   // A standalone plan with imports has no resolved children: as with every child missing.
   if (graph === null && s.imports.length > 0) return refuse("invalid-program", at("imports", 0));
@@ -431,8 +406,7 @@ function execute(
   }
   const parameterFault = (): Site | null => {
     for (let i = 0; i < s.parameters.length; i += 1) {
-      if (context !== null) ProgramWork.bindingVisit(meter);
-      if (counts[i] !== 1 || !s.parameters[i]!.checked.matches(bound[i]!, ProgramWork.valueMeter(meter))) return at("parameters", i);
+      if (counts[i] !== 1 || !s.parameters[i]!.checked.matches(bound[i]!)) return at("parameters", i);
     }
     return null;
   };
@@ -460,17 +434,12 @@ function execute(
   function markDemand(st: PlanState, requested: readonly number[], parameters?: Uint8Array): Uint8Array {
     const marked = new Uint8Array(st.instructions.length);
     const touch = (link: Link): void => {
-      ProgramWork.edge(pm);
       if (link.kind === "instruction") marked[link.instruction] = 1;
-      else if (parameters !== undefined && parameters[link.parameter] !== 1) {
-        parameters[link.parameter] = 1;
-        ProgramWork.parameterMark(pm);
-      }
+      else if (parameters !== undefined && parameters[link.parameter] !== 1) parameters[link.parameter] = 1;
     };
     for (const o of requested) touch(st.outputs[o]!.operand);
     for (let k = marked.length - 1; k >= 0; k -= 1) {
       if (marked[k] !== 1) continue;
-      ProgramWork.mark(pm);
       for (const link of st.instructions[k]!.operands) touch(link);
     }
     return marked;
@@ -555,7 +524,6 @@ function execute(
 
   function bindContext(): Site | null {
     const declaredCount = size(0);
-    ProgramWork.declaredInstances(pm, declaredCount);
     if (declaredCount > ceiling) throw new ExecutionLimit(`a run exceeds ${ceiling} call instances`);
     const build = (b: number, parent: number, call: number, path: readonly number[]): number => {
       const id = records.length;
@@ -599,7 +567,6 @@ function execute(
     }
 
     const ask = (input: Decision): boolean => {
-      ProgramWork.decision(pm, input.kind);
       const reply: unknown = decide!(input);
       if (reply === true) {
         decisions.push(input);
@@ -655,12 +622,10 @@ function execute(
             + p.trust.authority.length + p.trust.choice.length + q.trust.authority.length + q.trust.choice.length;
           if (charge > limits.comparisonOctets - compared) throw new ExecutionLimit(`a run exceeds ${limits.comparisonOctets} comparison octets`);
           compared += charge;
-          ProgramWork.comparisonOctets(pm, charge);
           if (j === from) return null;
-          const f = comparePrefixes(p.prefix, q.prefix, requests);
+          const f = comparePrefixes(p.prefix, q.prefix);
           if (!f.source || !f.revision || f.scope) return null;
-          const work = ProgramWork.budget(pm);
-          if (compareBytes(p.trust.authority, q.trust.authority, work) !== 0 || compareBytes(p.trust.choice, q.trust.choice, work) !== 0) return null;
+          if (compareBytes(p.trust.authority, q.trust.authority) !== 0 || compareBytes(p.trust.choice, q.trust.choice) !== 0) return null;
           if (q.generation !== GENERATION || q.profile !== PROFILE) return null;
           c = j;
         }
@@ -670,7 +635,6 @@ function execute(
         parents.push(i);
       }
       if (unchanged && ret.length === parent.length) return null;
-      ProgramWork.parentLinks(pm, parents.length);
       return { columns: Object.freeze(cols), parents: Object.freeze(parents) };
     };
 
@@ -679,7 +643,6 @@ function execute(
       const st = bodies[rec.body]!.state;
       const path = rec.path;
       for (let j = 0; j < st.slots.length; j += 1) {
-        ProgramWork.bindingVisit(pm);
         let b: SlotBinding;
         if (rec.parent < 0) {
           const mine = bySlot[j]!;
@@ -709,7 +672,6 @@ function execute(
         rec.slots[j] = b;
       }
       for (let k = 0; k < st.instructions.length; k += 1) {
-        ProgramWork.bindingVisit(pm);
         const ins = st.instructions[k]!;
         if (ins.operation === "read" || ins.operation === "probe") {
           const local = ins.slot!;
@@ -763,7 +725,6 @@ function execute(
   // Bound expansion before allocating any instance: add child sizes per call, saturating.
   if (context === null) {
     const declared = size(0);
-    ProgramWork.declaredInstances(meter, declared);
     if (declared > ceiling) throw new ExecutionLimit(`a run exceeds ${ceiling} call instances`);
   }
 
@@ -801,7 +762,6 @@ function execute(
           return Object.freeze({ caller: m.caller, root: from.root, columns: from.columns, parents: null, restriction: -1 });
         }));
       }
-      ProgramWork.mappings(meter, childSlots.length);
       children[k] = instantiate(target, id, k, record >= 0 ? records[record]!.path : Object.freeze([...path, k]), c.selected, childOrigins,
         childSlots, record);
     }
@@ -817,7 +777,6 @@ function execute(
   } else {
     instantiate(0, -1, -1, Object.freeze([]), Object.freeze(requestedRoot), rootOrigins, Object.freeze(rootSlots), -1);
   }
-  ProgramWork.instances(meter, prepared.length);
 
   let demandedReads = 0;
   let widths = 0;
@@ -873,7 +832,6 @@ function execute(
       if (link.kind === "parameter" && p.origins[link.parameter]! >= 0) known += setSize(rootArgs[p.origins[link.parameter]!]!) * slot.length;
     }
   }
-  ProgramWork.widths(meter, widths);
   // Visit each distinct list once. Even before the width check, these lists contain at most
   // the root union members plus the members retained by restrictions.
   const answering = new Set<number>();
@@ -885,20 +843,20 @@ function execute(
       return (columns as unknown[])[j];
     } });
   }
-  const checkedColumns = context === null ? null : { names: meta.map((x) => x.name), prefixes: meta.map((x) => x.prefix), objects, requests };
+  const checkedColumns = context === null ? null : { names: meta.map((x) => x.name), prefixes: meta.map((x) => x.prefix), objects };
+  const fractions = freshFractionBudget();
   let rows = 0;
-  const evaluator = programEvaluator(ProgramWork.expressionMeter(meter), limits.occurrences, limits.resultNodes);
+  const evaluator = programEvaluator(limits.occurrences, limits.resultNodes);
   const ordinary = corrections === 0 && discoveries === 0 && probes === 0;
   const session = ordinary
-    ? beginSequence(at0, tableColumns, demandedReads, widths, answering, known, dm, label, sequenceLimits, checkedColumns)
+    ? beginSequence(at0, tableColumns, demandedReads, widths, answering, known, label, sequenceLimits, checkedColumns, fractions)
     : null;
   const mixed = ordinary
     ? null
-    : beginProgramShared(at0, tableColumns, demandedReads, widths, answering, known, dm, label, sequenceLimits, checkedColumns,
-      evaluator.rules(ruleLimits));
+    : beginProgramShared(at0, tableColumns, demandedReads, widths, answering, known, label, sequenceLimits, checkedColumns,
+      evaluator.rules(ruleLimits), undefined, fractions);
   const names = session !== null ? session.names : mixed!.names;
   const chargeRows = (n: number) => {
-    ProgramWork.operandRows(meter, n);
     if (n > limits.operandRows - rows) throw new ExecutionLimit(`a run exceeds ${limits.operandRows} operand rows`);
     rows += n;
   };
@@ -930,7 +888,6 @@ function execute(
         const link = ins.operands[0]!;
         const keys = valueOf(link);
         chargeRows(setSize(keys));
-        ProgramWork.steps(meter, 1);
         const forwarded = link.kind === "parameter" && p.origins[link.parameter]! >= 0;
         const slot = p.slots[ins.slot!]!.columns;
         let read: StrictRead;
@@ -951,26 +908,19 @@ function execute(
             }
             entryUses[e]!.push(Object.freeze([t, d] as const));
           }
-          const assembled = assembleStrict(f.index, f.keys, f.names, f.demands, dm);
-          ProgramWork.assembly(meter);
+          const assembled = assembleStrict(f.index, f.keys, f.names, f.demands);
           if (!assembled.ok) return { reason: "incomplete", site: at("instructions", k) };
           read = assembled.read;
         } else {
-          // The shared stepper assembles the passed step itself, under the same count.
           const stepped = mixed!.read(ins.index!, keys, forwarded, slot);
-          if (!stepped.ok) {
-            if (stepped.assembled) ProgramWork.assembly(meter);
-            return { reason: stepped.reason, site: at("instructions", k) };
-          }
-          ProgramWork.assembly(meter);
+          if (!stepped.ok) return { reason: stepped.reason, site: at("instructions", k) };
           steps.push(Object.freeze([id, k] as const));
           stepKeys.push(setSize(keys));
           read = stepped.value.read;
         }
-        ProgramWork.execute(meter);
         runs[k] = Object.freeze({
           value: strictValue(read), read, correction: null, discovery: null, step: t, operation: null, values: null, summary: null,
-          child: -1, arguments: null, ports: null, executed: 0,
+          child: -1, arguments: null, ports: null,
         });
         continue;
       }
@@ -978,7 +928,6 @@ function execute(
         const link = ins.operands[0]!;
         const keys = valueOf(link);
         chargeRows(setSize(keys));
-        ProgramWork.steps(meter, 1);
         const forwarded = link.kind === "parameter" && p.origins[link.parameter]! >= 0;
         const slot = p.slots[ins.slot!]!.columns;
         const stepped = mixed!.probe(ins.index!, keys, forwarded, slot);
@@ -986,10 +935,9 @@ function execute(
         const t = steps.length;
         steps.push(Object.freeze([id, k] as const));
         stepKeys.push(setSize(keys));
-        ProgramWork.execute(meter);
         runs[k] = Object.freeze({
           value: reportsValue(stepped.value.reports), read: null, correction: null, discovery: null, probe: stepped.value, step: t, operation: null,
-          values: null, summary: null, child: -1, arguments: null, ports: null, executed: 0,
+          values: null, summary: null, child: -1, arguments: null, ports: null,
         });
         continue;
       }
@@ -997,7 +945,6 @@ function execute(
         const seeds = valueOf(ins.operands[0]!);
         const roles = valueOf(ins.operands[1]!);
         chargeRows(setSize(seeds) + setSize(roles));
-        ProgramWork.steps(meter, 1);
         const known = originOf(p, ins.operands[0]!) >= 0 && originOf(p, ins.operands[1]!) >= 0;
         const stepped = mixed!.discover(seeds, roles, p.slots[ins.discover!.S]!.columns, known, ins.discover!.mode);
         if (!stepped.ok) return { reason: stepped.reason, site: at("instructions", k) };
@@ -1006,10 +953,9 @@ function execute(
         steps.push(Object.freeze([id, k] as const));
         stepKeys.push(-1);
         const discovery = stepped.value;
-        ProgramWork.execute(meter);
         runs[k] = Object.freeze({
           value: discovery.value, read: null, correction: null, discovery, step: t, operation: null, values: null, summary: null, child: -1,
-          arguments: null, ports: null, executed: 0,
+          arguments: null, ports: null,
         });
         continue;
       }
@@ -1025,11 +971,9 @@ function execute(
           operandRows += setSize(g);
         }
         chargeRows(operandRows);
-        ProgramWork.steps(meter, 1);
-        const bound = bindProgramRule(c.rule, valueBindings(), relations, ProgramWork.ruleMeter(meter));
+        const bound = bindProgramRule(c.rule, valueBindings(), relations);
         if (!bound.ok) throw new Error("a checked rule refused its checked bindings");
         const known = originOf(p, ins.operands[0]!) >= 0 && originOf(p, ins.operands[1]!) >= 0;
-        const start = evaluator.remaining;
         const stepped = mixed!.correct({
           seeds, roles, rule: bound.rule, S: p.slots[c.S]!.columns, H: p.slots[c.H]!.columns, P: p.slots[c.P]!.columns, known,
         });
@@ -1039,10 +983,9 @@ function execute(
         stepKeys.push(-1);
         const correction = stepped.value.correction;
         const fields = inspectStanding(correctionStanding(correction));
-        ProgramWork.execute(meter);
         runs[k] = Object.freeze({
           value: null, read: null, correction, discovery: null, step: t, operation: null, values: null, summary: null, child: -1, arguments: null,
-          ports: Object.freeze([fields.survivors, fields.causes, fields.decisions]), executed: start - evaluator.remaining,
+          ports: Object.freeze([fields.survivors, fields.causes, fields.decisions]),
         });
         continue;
       }
@@ -1052,20 +995,14 @@ function execute(
         for (const link of ins.operands) relations += setSize(valueOf(link));
         chargeRows(relations);
         // Value arguments once each, in order, before the child runs.
-        let spent = 0;
         const bound: Value[] = [];
         for (const a of c.arguments) {
           if (a.link !== null) {
-            ProgramWork.relationArgument(meter);
             bound.push(valueOf(a.link));
             continue;
           }
-          const start = evaluator.remaining;
           const r = evaluator.argument(a.expression!, valueBindings());
           if (!r.ok) throw new Error("a checked argument refused its checked bindings");
-          const used = start - evaluator.remaining;
-          spent += used;
-          ProgramWork.valueArgument(meter);
           bound.push(r.value);
         }
         const child = p.children[k]!;
@@ -1073,22 +1010,17 @@ function execute(
         const failed = run(child, bound);
         if (failed !== null) return { reason: failed.reason, site: prefixed("instructions", k, failed.site) };
         const results = instances[child]!.results;
-        ProgramWork.execute(meter);
         runs[k] = Object.freeze({
           value: null, read: null, correction: null, discovery: null, step: null, operation: null, values: null, summary: null,
-          child, arguments: Object.freeze(bound), ports: Object.freeze(results.map((x) => x.value)), executed: spent,
+          child, arguments: Object.freeze(bound), ports: Object.freeze(results.map((x) => x.value)),
         });
         continue;
       }
-      const start = evaluator.remaining;
       if (ins.operation === "values") {
         const ran = evaluator.values(ins.checkedValues!, valueBindings());
         if (!ran.ok) throw new Error("a checked values item refused its checked bindings");
-        const used = start - evaluator.remaining;
-        ProgramWork.execute(meter);
         runs[k] = Object.freeze({
           value: ran.run.result, read: null, correction: null, discovery: null, step: null, operation: null, values: ran.run, summary: null, child: -1, arguments: null, ports: null,
-          executed: used,
         });
         continue;
       }
@@ -1103,28 +1035,19 @@ function execute(
       if (ins.checkedSummary !== null) {
         const ran = evaluator.summary(ins.checkedSummary, bindings);
         if (!ran.ok) throw new Error("a checked summary refused its checked bindings");
-        const used = start - evaluator.remaining;
-        ProgramWork.resultNodes(meter, ran.run.resultNodes);
-        ProgramWork.execute(meter);
         runs[k] = Object.freeze({
           value: ran.run.result, read: null, correction: null, discovery: null, step: null, operation: null, values: null, summary: ran.run, child: -1, arguments: null, ports: null,
-          executed: used,
         });
         continue;
       }
       const ran = evaluator.operation(ins.checkedOperation!, bindings);
       if (!ran.ok && ran.reason === "ambiguous") return { reason: "ambiguous", site: at("instructions", k) };
       if (!ran.ok) throw new Error("a checked operation refused its checked bindings");
-      const used = start - evaluator.remaining;
-      if (ins.operation === "expand" || ins.operation === "join" || ins.operation === "attach") ProgramWork.resultNodes(meter, ran.run.resultNodes);
-      ProgramWork.execute(meter);
       runs[k] = Object.freeze({
         value: ran.run.result, read: null, correction: null, discovery: null, step: null, operation: ran.run, values: null, summary: null, child: -1, arguments: null, ports: null,
-        executed: used,
       });
     }
     const results = p.requested.map((o) => Object.freeze({ label: st.outputs[o]!.name, output: o, value: valueOf(st.outputs[o]!.operand) }));
-    ProgramWork.executedInstance(meter);
     instances[id] = Object.freeze({
       body: p.body, plan: body.plan, state: st, parent: p.parent, call: p.call, path: p.path,
       arguments: Object.freeze(values.slice()), requested: p.requested, instructions: Object.freeze(runs),
@@ -1140,31 +1063,6 @@ function execute(
   const shared = mixed !== null ? sealSharedRun(mixed.seal()) : null;
 
   const sealed = instances as InstanceState[];
-  for (const x of sealed[0]!.results) ProgramWork.result(meter, setSize(x.value));
-  let links = 0;
-  for (const inst of sealed) {
-    for (let k = 0; k < inst.instructions.length; k += 1) {
-      const r = inst.instructions[k];
-      if (r === null || r === undefined) continue;
-      const ins = inst.state.instructions[k]!;
-      links += 1 + ins.operands.length + (ins.call === null ? 0 : 1 + ins.call.arguments.length) + (ins.correct === null ? 0 : 3);
-    }
-    links += inst.results.length + (inst.parent >= 0 ? 1 : 0);
-  }
-  ProgramWork.retain(meter, links + steps.length);
-  // The entry index for inspection: one column link per entry and one link per use. A shared run
-  // keeps its own index of the same size.
-  let uses = 0;
-  for (const u of entryUses) uses += u.length;
-  if (shared !== null) {
-    uses = 0;
-    for (let t = 0; t < steps.length; t += 1) {
-      for (const kind of ["read", "incoming", "endpoint", "source", "discovery", "probe"] as const) uses += sharedDemands(shared, t, kind);
-    }
-    ProgramWork.entryLinks(meter, sharedEntries(shared) + uses);
-  } else {
-    ProgramWork.entryLinks(meter, entryColumns.length + uses);
-  }
   return {
     ok: true,
     run: constructRun(Object.freeze({

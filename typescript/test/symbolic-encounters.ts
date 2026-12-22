@@ -4,18 +4,17 @@
 
 import assert from "node:assert/strict";
 import { Encounters as Real, type Encounter } from "../src/internal/identity.ts";
-import type { Work } from "../src/restricted.ts";
 import { armed, hexOf, type Experiment } from "./symbolic-experiment.ts";
 
 export type { Encounter };
 
 export class Encounters extends Real {
   readonly #run: Experiment;
-  constructor(work: Work, label: ((ref: Uint8Array) => Uint8Array) | null) {
+  constructor(label: ((ref: Uint8Array) => Uint8Array) | null) {
     assert.equal(label, null, "a public entry point runs without a label of its own");
     const run = armed();
     const file = run.label;
-    super(work, file === null ? null : (ref) => {
+    super(file === null ? null : (ref) => {
       const address = file(ref);
       run.addresses.push(hexOf(address));
       return address;

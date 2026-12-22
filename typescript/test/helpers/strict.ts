@@ -2,10 +2,10 @@
 
 import assert from "node:assert/strict";
 import type { Lookup } from "../../src/coverage.ts";
-import { compareDemands, Demands, DemandsWork, type Demand } from "../../src/demands.ts";
-import { decodeRequest, RequestWork, type Request } from "../../src/request.ts";
+import { compareDemands, Demands, type Demand } from "../../src/demands.ts";
+import { decodeRequest, type Request } from "../../src/request.ts";
 import { contributorsAt, inspectStrict, strictMisses, strictRange, StrictRead } from "../../src/strict.ts";
-import { inspectValue, makeValue, ValueWork, type Value, type ValueInput, type ValueType } from "../../src/value.ts";
+import { inspectValue, makeValue, type Value, type ValueInput, type ValueType } from "../../src/value.ts";
 import { ar, author, hex, ma, mb, n, pointer, POINTER_T, response, row, sha, tg, tx, unhex } from "../hand.ts";
 import { RT } from "./standing.ts";
 import { refT, T_SET } from "./types.ts";
@@ -62,20 +62,20 @@ export const SIX: Record<number, { readonly c: "M" | "A"; readonly t: string }> 
   15: { c: "A", t: ma }, 16: { c: "A", t: mb }, 17: { c: "A", t: n },
 };
 
-export function keys(schema: ValueType, input: readonly ValueInput[], meter = new ValueWork()): Value {
-  const r = makeValue(T_SET(schema), input, meter);
+export function keys(schema: ValueType, input: readonly ValueInput[]): Value {
+  const r = makeValue(T_SET(schema), input);
   assert.ok(r.ok, "fixture keys");
   return r.value;
 }
 
-export function passed(demands: Demand[], meter?: DemandsWork): Demands {
-  const r = compareDemands(demands, meter);
+export function passed(demands: Demand[]): Demands {
+  const r = compareDemands(demands);
   assert.ok(r.ok, `expected a passed comparison, got ${r.ok ? "" : r.reason}`);
   return r.demands;
 }
 export const neg = (t: string) => ar(tx("negates"), tg.ref(t));
 export const request = (h: string): Request => {
-  const r = decodeRequest(unhex(h), new RequestWork());
+  const r = decodeRequest(unhex(h));
   assert.ok(r.ok, "fixture request");
   return r.request;
 };

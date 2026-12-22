@@ -7,9 +7,7 @@ import {
   type ResolveProgramResult, type RunProgramResult,
 } from "./internal/program.ts";
 import type { Column } from "./internal/acquire.ts";
-import { ProgramWork } from "./internal/program-work.ts";
 
-export { ProgramWork } from "./internal/program-work.ts";
 export {
   PROGRAM_LIMITS, ProgramGraph, ProgramPlan, ProgramRun,
   programBytes, programPin, programInterface, programCounts, programImport, programImportCount, programInstruction, programOutput,
@@ -30,16 +28,15 @@ export {
   type Section, type Site,
 } from "./internal/program.ts";
 
-export function checkProgram(bytes: Uint8Array, meter: ProgramWork = new ProgramWork()): CheckProgramResult {
-  return checkProgramWith(bytes, meter, PROGRAM_LIMITS);
+export function checkProgram(bytes: Uint8Array): CheckProgramResult {
+  return checkProgramWith(bytes, PROGRAM_LIMITS);
 }
 
 export function resolveProgram(
   rootPin: Uint8Array,
   lookup: (pin: Uint8Array) => readonly Uint8Array[],
-  meter: ProgramWork = new ProgramWork(),
 ): ResolveProgramResult {
-  return resolveProgramWith(rootPin, lookup, meter, PROGRAM_LIMITS);
+  return resolveProgramWith(rootPin, lookup, PROGRAM_LIMITS);
 }
 
 export function runProgram(
@@ -48,9 +45,8 @@ export function runProgram(
   selection: readonly string[],
   at: bigint | null,
   columns: readonly Column[],
-  meter: ProgramWork = new ProgramWork(),
 ): RunProgramResult {
-  return runProgramWith(plan, args, selection, at, columns, meter, PROGRAM_LIMITS);
+  return runProgramWith(plan, args, selection, at, columns, PROGRAM_LIMITS);
 }
 
 export function runProgramSlots(
@@ -60,9 +56,8 @@ export function runProgramSlots(
   at: bigint | null,
   table: readonly Column[],
   assignments: readonly Assignment[],
-  meter: ProgramWork = new ProgramWork(),
 ): RunProgramResult {
-  return runSlotsWith(plan, args, selection, at, table, assignments, meter, PROGRAM_LIMITS);
+  return runSlotsWith(plan, args, selection, at, table, assignments, PROGRAM_LIMITS);
 }
 
 export function runProgramContext(
@@ -74,9 +69,8 @@ export function runProgramContext(
   assignments: readonly Assignment[],
   restrictions: readonly Restriction[],
   decide: (decision: Decision) => boolean | undefined,
-  meter: ProgramWork = new ProgramWork(),
 ): RunProgramResult {
-  return runContextWith(plan, args, selection, clock, table, assignments, restrictions, decide, meter, PROGRAM_LIMITS);
+  return runContextWith(plan, args, selection, clock, table, assignments, restrictions, decide, PROGRAM_LIMITS);
 }
 
 export function runProgramObserved(
@@ -90,17 +84,12 @@ export function runProgramObserved(
   restrictions: readonly Restriction[],
   decide: (decision: Decision) => boolean | undefined,
   candidates: readonly string[] = [],
-  meter: ProgramWork = new ProgramWork(),
 ): ObservedResult {
-  return runObservedWith(plan, args, selection, candidates, level, clock, table, assignments, restrictions, decide, meter, PROGRAM_LIMITS);
+  return runObservedWith(plan, args, selection, candidates, level, clock, table, assignments, restrictions, decide, PROGRAM_LIMITS);
 }
 
 export interface ContextColumn extends Column {
   readonly generation: number;
   readonly profile: string;
   readonly trust: { readonly authority: Uint8Array; readonly choice: Uint8Array };
-}
-
-export function isProgramWork(x: unknown): x is ProgramWork {
-  return ProgramWork.isProgramWork(x);
 }

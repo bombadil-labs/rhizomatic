@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { decodeInvocation, InvocationWork } from "../src/invocation.ts";
+import { decodeInvocation } from "../src/invocation.ts";
 import {
   A_DIGEST, A_PUBLISHED, A_SPEC, ar, bs, C_DIGEST, callItems, clean, COMP_A, COMP_B, component, cutoffs, D_PUBLISHED, E_SPEC, hd, hex,
   I_T, int, NINE, pair, R_ARG, rootHex, rootItems, sha, SPARSE_SPEC, tx, unhex, type RootSpec,
@@ -8,9 +8,8 @@ import {
 
 type Domain = "root" | "call";
 const run = (domain: Domain, h: string, expected?: string) => {
-  const meter = new InvocationWork();
-  const d = decodeInvocation(domain, unhex(h), expected === undefined ? undefined : unhex(expected), meter);
-  return { reason: d.ok ? "decodes" : d.reason, hashes: meter.hashes };
+  const d = decodeInvocation(domain, unhex(h), expected === undefined ? undefined : unhex(expected));
+  return { reason: d.ok ? "decodes" : d.reason };
 };
 const reason = (domain: Domain, h: string, expected?: string) => run(domain, h, expected).reason;
 
@@ -189,19 +188,17 @@ describe("the four phases in order", () => {
     assert.equal(reason("root", GEN3(rootHex({ ...A_SPEC, outputs: [], level: "Replay" as never }))), "unsupported");
     // Wrong profile under a shape fault.
     assert.equal(reason("root", rootHex({ ...A_SPEC, outputs: [] }).replace(tx("preview.1"), tx("preview.2"))), "unsupported");
-    // Shape fault with a wrong digest: the shape fault, no hash.
-    assert.deepEqual(run("root", rootHex({ ...A_SPEC, outputs: [] }), "00".repeat(32)), { reason: "invalid-invocation", hashes: 0 });
-    // A digest mismatch hashes once; a match hashes once.
-    assert.deepEqual(run("root", A, "00".repeat(32)), { reason: "address-mismatch", hashes: 1 });
-    assert.deepEqual(run("root", A, A_DIGEST), { reason: "decodes", hashes: 1 });
-    for (const h of [A.slice(0, -2), GEN3(A), rootHex({ ...A_SPEC, outputs: [] })]) assert.equal(run("root", h, A_DIGEST).hashes, 0);
+    // Shape fault with a wrong digest: the shape fault wins.
+    assert.equal(reason("root", rootHex({ ...A_SPEC, outputs: [] }), "00".repeat(32)), "invalid-invocation");
+    assert.equal(reason("root", A, "00".repeat(32)), "address-mismatch");
+    assert.equal(reason("root", A, A_DIGEST), "decodes");
   });
 
   test("an expected digest differing in any single octet, the first or the last, is a mismatch", () => {
     for (const i of [0, 15, 31]) {
       const d = unhex(A_DIGEST);
       d[i] = d[i]! ^ 0x80;
-      assert.deepEqual(run("root", A, hex(d)), { reason: "address-mismatch", hashes: 1 }, `octet ${i}`);
+      assert.equal(reason("root", A, hex(d)), "address-mismatch", `octet ${i}`);
     }
   });
 
@@ -220,23 +217,23 @@ describe("the four phases in order", () => {
     assert.equal(reason("root", ar(tx("Rhizomatic.invocation"), "02", tx("preview.1"))), "invalid-encoding");
   });
 
-  test("every truncation of A, D and the sparse root is invalid-encoding with no hash", () => {
+  test("every truncation of A, D and the sparse root is invalid-encoding", () => {
     for (const [domain, h] of [["root", A], ["call", clean(D_PUBLISHED)], ["root", rootHex(SPARSE_SPEC)]] as const) {
       for (let n = 0; n < h.length / 2; n += 1) {
-        assert.deepEqual(run(domain, h.slice(0, 2 * n)), { reason: "invalid-encoding", hashes: 0 }, `${domain} prefix ${n}`);
+        assert.equal(reason(domain, h.slice(0, 2 * n)), "invalid-encoding", `${domain} prefix ${n}`);
       }
     }
   });
 
   test("an empty input with its own digest, trailing bytes and an enormous declared count", () => {
-    assert.deepEqual(run("root", "", sha("")), { reason: "invalid-encoding", hashes: 0 });
+    assert.equal(reason("root", "", sha("")), "invalid-encoding");
     assert.equal(reason("root", `${A}f6`), "invalid-encoding");
     assert.equal(reason("root", `${A}00`), "invalid-encoding");
     assert.equal(reason("root", `${A}${A}`), "invalid-encoding");
     // A publications head declaring 2^64 - 1 entries inside a short item.
     const items = rootItems(A_SPEC);
     items[4] = "9bffffffffffffffff";
-    assert.deepEqual(run("root", ar(...items)), { reason: "invalid-encoding", hashes: 0 });
+    assert.equal(reason("root", ar(...items)), "invalid-encoding");
     // The root array itself declaring 2^32 items.
     assert.equal(reason("root", `9a00000000${A.slice(2)}`), "invalid-encoding");
     // A sparse root's digest with D's bytes: domain first.

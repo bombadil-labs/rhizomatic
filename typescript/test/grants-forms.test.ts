@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { checkProgram, programInstruction } from "../src/program.ts";
 import { Unimplemented } from "../src/restricted.ts";
-import { ExpressionWork, ruleExists, ruleOperand, RuleWork, ValueWork, type ValueType } from "../src/value.ts";
+import { ruleExists, ruleOperand, type ValueType } from "../src/value.ts";
 import { makeProgramContext, ProgramType } from "../src/internal/value/plan.ts";
 import { checkProgramRule } from "../src/internal/value/rule.ts";
 import { arg, call, iface, imp, port } from "./calls-fixture.ts";
@@ -97,13 +97,13 @@ describe("shapes, operands and nesting", () => {
   });
 
   test("the program rule resolver must supply a relation even when neither key nor predicate reads a row", () => {
-    const context = makeProgramContext([], () => null, () => null, new ExpressionWork());
+    const context = makeProgramContext([], () => null, () => null);
     const v = ["param", "v"];
     const rule = [[[["exists", ["g"], v, v, v], "suppress"]], "ignore"];
-    const flag = ProgramType.fromType({ kind: "bool" }, new ValueWork());
+    const flag = ProgramType.fromType({ kind: "bool" });
     const check = (type: ValueType) => {
-      const g = ProgramType.fromType(type, new ValueWork());
-      return checkProgramRule(rule, [["v", "value", flag]], context, new RuleWork(), () => g);
+      const g = ProgramType.fromType(type);
+      return checkProgramRule(rule, [["v", "value", flag]], context, () => g);
     };
     const row = { kind: "tuple", items: [] } as const;
     assert.ok(check({ kind: "set", of: row }).ok);

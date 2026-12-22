@@ -24,7 +24,7 @@ import assert from "node:assert/strict";
 import { basisBytes, basisDigest, basisLength, basisRequest, basisRequests, decodeBasis, projectBasis, sameBasis, type BasisItem } from "../src/basis.ts";
 import { encodeObservation, projectResult, resultBytes } from "../src/result.ts";
 import {
-  ProgramWork, runDecision, runDecisions, runEntries, runEntry, runProgramObserved, runResults, runSequence, runShared, type Assignment, type ContextColumn,
+  runDecision, runDecisions, runEntries, runEntry, runProgramObserved, runResults, runSequence, runShared, type Assignment, type ContextColumn,
   type Decision, type ObservedResult, type ProgramRun, type Restriction,
 } from "../src/program.ts";
 import { sharedEntries, sharedEntryFields, sharedUses } from "../src/shared.ts";
@@ -33,7 +33,7 @@ import { encodeRequest, requestQuestion, type Request } from "../src/request.ts"
 import { demandAt } from "../src/demands.ts";
 import { sequenceStep } from "../src/sequence.ts";
 import { encodeValuePair, type Value } from "../src/value.ts";
-import { linkCount, linkEntry, linkPosition, ProduceWork, runBasis, type RunBasisResult } from "../src/produce.ts";
+import { linkCount, linkEntry, linkPosition, runBasis, type RunBasisResult } from "../src/produce.ts";
 import { rebuild } from "./basis-fixture.ts";
 
 export const site = (r: { ok: boolean; reason?: string; site?: unknown }) => (r.ok ? "ok" : `${r.reason} ${JSON.stringify(r.site)}`);
@@ -54,13 +54,12 @@ export interface Inputs {
 }
 
 /** Run the Basis entry on a fresh table. */
-export function produce(o: Inputs, meter: ProduceWork = new ProduceWork()): { r: RunBasisResult; log: unknown[]; seen: Decision[]; meter: ProduceWork } {
+export function produce(o: Inputs): { r: RunBasisResult; log: unknown[]; seen: Decision[] } {
   const log: unknown[] = [];
   const seen: Decision[] = [];
   const r = runBasis(o.selection(), o.args() as never, o.answers, o.candidates ?? [], o.level ?? "replay", o.batch ?? false, o.clock ?? null,
-    o.table(log) as never, (o.assignments ?? []) as never, (o.restrictions ?? []) as never, (d) => (seen.push(d), o.decide === undefined ? true : o.decide(d)),
-    meter);
-  return { r, log, seen, meter };
+    o.table(log) as never, (o.assignments ?? []) as never, (o.restrictions ?? []) as never, (d) => (seen.push(d), o.decide === undefined ? true : o.decide(d)));
+  return { r, log, seen };
 }
 
 /** The distinct entries of a run, by number: [column name, every use as "step kind demand"]. */
@@ -93,10 +92,9 @@ export function entriesOf(run: ProgramRun): { name: string; uses: string[]; requ
 export function againstRunner(o: Inputs, p: ReturnType<typeof produce>): ObservedResult {
   const log: unknown[] = [];
   const seen: Decision[] = [];
-  const pm = new ProgramWork();
   const old = runProgramObserved(selectionGraph(o.selection()), o.args() as never, o.answers, "candidates", o.clock ?? null,
     o.table(log) as ContextColumn[], (o.assignments ?? []) as Assignment[], (o.restrictions ?? []) as Restriction[],
-    (d) => (seen.push(d), o.decide === undefined ? true : o.decide(d)), o.candidates ?? [], pm);
+    (d) => (seen.push(d), o.decide === undefined ? true : o.decide(d)), o.candidates ?? []);
   assert.equal(site(p.r.outcome as never), site(old as never));
   assert.deepEqual(p.log, log, "the same callbacks in the same order");
   assert.equal(p.seen.length, seen.length);
@@ -106,7 +104,6 @@ export function againstRunner(o: Inputs, p: ReturnType<typeof produce>): Observe
   const { batch, publications, level, ...rest } = e0;
   const { level: oldLevel, ...oldRest } = seen[0] as Decision & { kind: "execution" };
   assert.deepEqual([rest, level, oldLevel, batch, Array.isArray(publications)], [oldRest, o.level ?? "replay", "candidates", o.batch ?? false, true]);
-  assert.equal(JSON.stringify(p.meter.root.program), JSON.stringify(pm), "the same program work");
   if (p.r.outcome.ok && old.ok) {
     const run = p.r.outcome.run;
     assert.deepEqual(runResults(run).map((x) => [x.label, enc(x.value)]), runResults(old.run).map((x) => [x.label, enc(x.value)]));

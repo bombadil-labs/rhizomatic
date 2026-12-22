@@ -1,7 +1,7 @@
 // Inspection of corrections in a Basis calculation: spec/alg2/08-discovery.md §§3–6.
 
 import {
-  type CheckedRule, ExpressionWork, type ItemInspection, RULE_LIMITS, type RuleDisposition,
+  type CheckedRule, type ItemInspection, RULE_LIMITS, type RuleDisposition,
   type RuleLimits, type RuleRoot, ruleSite, type SiteKind, type Value,
 } from "../../value.ts";
 import {
@@ -245,10 +245,10 @@ export function calculationCorrelateRow(x: BasisCalculation, c: number, p: numbe
 }
 
 export function calculationTestItems(
-  x: BasisCalculation, c: number, p: number, test: number, meter: ExpressionWork = new ExpressionWork(), limits: RuleLimits = RULE_LIMITS,
+  x: BasisCalculation, c: number, p: number, test: number, limits: RuleLimits = RULE_LIMITS,
 ): ItemInspection<"rule"> {
   const cs = stateOf(x).corrections;
-  const budget = ruleInspectionBudget(meter, limits);
+  const budget = ruleInspectionBudget(limits);
   const ci = position(c, cs.length);
   const k = cs[ci]!;
   const at = position(p, k.pairs.length);
@@ -257,10 +257,10 @@ export function calculationTestItems(
 
 export function calculationSiteItems(
   x: BasisCalculation, c: number, p: number, test: number, site: number, root: RuleRoot, coordinates: readonly number[],
-  meter: ExpressionWork = new ExpressionWork(), limits: RuleLimits = RULE_LIMITS,
+  limits: RuleLimits = RULE_LIMITS,
 ): ItemInspection<"rule"> | null {
   const cs = stateOf(x).corrections;
-  const budget = ruleInspectionBudget(meter, limits);
+  const budget = ruleInspectionBudget(limits);
   const ci = position(c, cs.length);
   const k = cs[ci]!;
   const at = position(p, k.pairs.length);

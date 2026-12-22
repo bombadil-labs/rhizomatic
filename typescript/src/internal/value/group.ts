@@ -1,7 +1,6 @@
 // Row grouping by key and ordered result sets: spec/alg2/07-relations.md §§3–4.
 
 import { construct, type P, sized, type Ty, typeNodes, type Value } from "./rep.ts";
-import type { ValueWork } from "./work.ts";
 import type { RunBudget } from "./budget.ts";
 import { element } from "./order.ts";
 
@@ -13,19 +12,15 @@ export interface KeyGroups {
 }
 
 /** One index for keyed operations and summaries. Group g occupies sorted[starts[g]..starts[g+1]). */
-export function groupPositions(vm: ValueWork, keyTy: Ty, keys: readonly P[], budget: RunBudget, count?: () => void): KeyGroups {
+export function groupPositions(keyTy: Ty, keys: readonly P[], budget: RunBudget): KeyGroups {
   // Stable, so each group lists its input positions in ascending order.
-  const sorted = mergeSort(keys.map((_, j) => j), (i, j) => {
-    count?.();
-    return element(vm, keyTy, keys[i]!, keys[j]!, budget);
-  });
+  const sorted = mergeSort(keys.map((_, j) => j), (i, j) => element(keyTy, keys[i]!, keys[j]!, budget));
   const groupKeys: P[] = [];
   const starts: number[] = [];
   for (let s = 0; s < sorted.length; s += 1) {
     const k = keys[sorted[s]!]!;
     const last = groupKeys.length - 1;
-    if (last >= 0) count?.();
-    if (last >= 0 && element(vm, keyTy, groupKeys[last]!, k, budget) === 0) continue;
+    if (last >= 0 && element(keyTy, groupKeys[last]!, k, budget) === 0) continue;
     groupKeys.push(k);
     starts.push(s);
   }
@@ -38,13 +33,12 @@ export function groupPositions(vm: ValueWork, keyTy: Ty, keys: readonly P[], bud
 }
 
 /** The index of the group whose key equals the needle, or -1. Binary search of ascending keys. */
-export function findGroup(m: ValueWork, of: Ty, keys: readonly P[], needle: P, budget: RunBudget, count?: () => void): number {
+export function findGroup(of: Ty, keys: readonly P[], needle: P, budget: RunBudget): number {
   let lo = 0;
   let hi = keys.length;
   while (lo < hi) {
     const mid = lo + ((hi - lo) >> 1);
-    count?.();
-    const c = element(m, of, needle, keys[mid]!, budget);
+    const c = element(of, needle, keys[mid]!, budget);
     if (c === 0) return mid;
     if (c < 0) hi = mid;
     else lo = mid + 1;

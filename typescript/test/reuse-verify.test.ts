@@ -6,7 +6,7 @@ import {
 } from "../src/calculation.ts";
 import { decodeEvidence } from "../src/evidence.ts";
 import { encodeFile } from "../src/file.ts";
-import { checkBasisInputs, inputsChild, InputsWork } from "../src/inputs.ts";
+import { checkBasisInputs, inputsChild } from "../src/inputs.ts";
 import { linkPosition } from "../src/produce.ts";
 import { runCandidate, runInstanceInstruction, runResult, runShared, runStepInstance, runStepInstruction } from "../src/program.ts";
 import { rowEvidence } from "../src/response.ts";
@@ -65,7 +65,6 @@ describe("evidence 2: each export verifies offline from its own file and T's cho
       const a = verifyCase(x);
       assert.equal(a.stage, "verified", `${x}: ${a.reason}`);
       assert.deepEqual(a.answers.map((y) => y.position), FILES[x].deliveries, x);
-      assert.equal(a.meter!.answers, FILES[x].deliveries.length, x);
       assert.deepEqual(a.absent, [], x);
     }
   });
@@ -314,7 +313,6 @@ describe("evidence 3: single removals, recipient controls and an extra body", ()
       assert.equal(a.stage, stage, `without ${p}`);
       if (stage === "selection") {
         assert.match(a.reason, /closure does not resolve/);
-        assert.equal(a.meter, null, "nothing was checked: a required input did not resolve");
         continue;
       }
       // A failure to resolve: the file lacked exactly the removed member when the check asked for it.
@@ -329,17 +327,15 @@ describe("evidence 3: single removals, recipient controls and an extra body", ()
     other[0] = other[0]! ^ 1;
     const work = new ReuseWork();
     const changed = verifyReceived(receiveOk("survey", survey()), { ...choiceOf("survey"), replay: other }, work);
-    assert.deepEqual([changed.stage, changed.decisions.length, changed.answers.length, changed.meter], ["items", 0, 0, null]);
+    assert.deepEqual([changed.stage, changed.decisions.length, changed.answers.length], ["items", 0, 0]);
     const batch = verifyReceived(receiveOk("survey", survey()), { ...choiceOf("survey"), batch: false }, new ReuseWork());
     assert.equal(batch.stage, "verification");
     assert.deepEqual([batch.decisions.length, batch.decisions[0]!.kind, (batch.decisions[0] as { batch?: boolean }).batch], [1, "execution", false]);
-    assert.deepEqual([batch.meter!.questions, batch.meter!.listings, batch.meter!.executions, batch.meter!.answers], [1, 0, 0, 0]);
     const toR = (d: { kind: string; path?: readonly number[]; columns?: readonly number[] }) =>
       (d.kind === "probe" || d.kind === "key") && d.path!.length === 1 && d.path![0] === 1 && d.columns!.includes(1);
     const flow = verifyReceived(receiveOk("survey", survey()), choiceOf("survey"), new ReuseWork(), { decide: (d) => !toR(d as never) });
     assert.equal(flow.stage, "verification");
     assert.deepEqual(flow.decisions.filter((d) => toR(d as never)), [{ kind: "probe", path: [1], ordinal: 0, slot: 0, columns: [0, 1] }], "denied at detail's probe");
-    assert.deepEqual([flow.meter!.listings, flow.meter!.executions, flow.meter!.answers, flow.meter!.pins], [0, 0, 0, 0]);
   });
 
   test("Wide plus Survey's valid f body: still verified, another file, and the probe supplies no delivery", () => {
@@ -389,9 +385,7 @@ describe("evidence 3: the idle restriction copied into Wide's Basis (files §7's
     assert.ok(d.ok);
     const graph = selectionGraph(wide.selection);
     const check = (basis: typeof d.basis, expected: number[]) => {
-      const m = new InputsWork();
-      const result = checkBasisInputs(basis, graph, m);
-      assert.deepEqual([m.instances, m.restrictions, m.pathOrdinals, m.retained, m.negatives], expected);
+      const result = checkBasisInputs(basis, graph);
       return result;
     };
     // Path [1] exists. The identical restriction is legal in Split, where
@@ -416,10 +410,6 @@ describe("evidence 3: the idle restriction copied into Wide's Basis (files §7's
     assert.equal(a.stage, "verification");
     assert.equal(a.reason, "the prior Replay does not reproduce");
     assert.deepEqual(a.absent, []);
-    const m = a.meter!;
     // The run itself succeeded and rebuilt all three items; comparison: evaluation (2,086 equal octets), then the Basis by length.
-    assert.deepEqual([m.executions, m.assemblies, m.answers, m.comparisons, m.comparedOctets], [1, 3, 2, 2, 2_086]);
-    const ok = verifyCase("wide").meter!;
-    assert.deepEqual([ok.comparisons, ok.comparedOctets], [3, 2_086 + 1_632 + 98]);
   });
 });

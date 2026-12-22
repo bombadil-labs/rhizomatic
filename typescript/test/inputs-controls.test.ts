@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest, basisRequests, projectBasis } from "../src/basis.ts";
 import {
-  inputsArgument, inputsBasis, inputsComponent, inputsEntry, inputsField, inputsGraph, inputsInstance, inputsInstances, inputsMember,
-  inputsPublication, inputsSlot, InputsWork, type BasisInputs,
+  inputsArgument, inputsBasis, inputsComponent, inputsEntry, inputsField, inputsGraph, inputsInstance, inputsInstances, inputsMember, inputsPublication, inputsSlot, type BasisInputs,
 } from "../src/inputs.ts";
 import {
   programCounts, programOutput, runBinding, runInstance, runInstanceAt, runInstanceDeclared, runInstanceInstruction, runInstances, type ProgramGraph,
@@ -111,9 +110,7 @@ describe("§§1–5: published controls by hand", () => {
   });
   test("F fails: its one row does not answer the request; the direct export passes with r and fails without it", () => {
     assert.equal(sha(item(F_SPEC)), "5856b757b49e0953893cfac0021c58ffac352eb14ae2a0c21dbffa91fc1f07d3");
-    const m = new InputsWork();
-    assert.equal(verdict(item(F_SPEC), R_GRAPH(), m), "fail");
-    assert.deepEqual([m.entries, m.rows, m.negatives], [1, 1, 1]);
+    assert.equal(verdict(item(F_SPEC), R_GRAPH()), "fail");
     assert.equal(sha(item(DIRECT_SPEC)), PUBLISHED.direct.digest);
     const direct = described(item(DIRECT_SPEC), DIRECT_GRAPH());
     assert.deepEqual(inputsInstance(direct, 0).parameters, [0]);

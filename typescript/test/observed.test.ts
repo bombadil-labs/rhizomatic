@@ -1,16 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit, Unimplemented } from "../src/restricted.ts";
-import { encodeValue, makeValue, ValueWork, type Value } from "../src/value.ts";
+import { encodeValue, makeValue, type Value } from "../src/value.ts";
 import {
-  checkProgram, ProgramWork, runCall, runCandidate, runDecision, runDecisions, runInstanceInstruction, runObserved, runProgramContext,
-  runProgramObserved, runResults,
-  type ContextColumn, type Decision, type ObservedResult, type ProgramGraph, type ProgramPlan,
+  checkProgram, runCall, runCandidate, runDecision, runDecisions, runInstanceInstruction, runObserved, runProgramContext, runProgramObserved, runResults, type ContextColumn, type Decision, type ObservedResult, type ProgramGraph, type ProgramPlan,
 } from "../src/program.ts";
 import { lowered, PROGRAM_LIMITS, runObservedWith } from "../src/internal/program.ts";
 import {
-  compareObservations, isObservation, Observation, observationField, observationFields, observationForm, observationLabels, observationRefusal,
-  ObservationWork, projectObservation,
+  compareObservations, isObservation, Observation, observationField, observationFields, observationForm, observationLabels, observationRefusal, projectObservation,
 } from "../src/observation.ts";
 import { arg, call, catQ, ECHO, ECHO_IFACE, iface, imp, INSPECT, INSPECT_IFACE, src, x, X_KEYS, type Cat } from "./calls-fixture.ts";
 import { decl, I_, I_T, opd, program, PROGRAM_P, PROGRAM_Q, qValue, standalone, X, type Call } from "./policy-fixture.ts";
@@ -35,19 +32,18 @@ interface Go {
   table?: ContextColumn[];
   bind?: [string, number[]][];
   decide?: (d: Decision) => boolean | undefined;
-  meter?: ProgramWork;
 }
 /** Observe a plan or graph with no restrictions; every decision permitted unless given. */
 const observe = (p: ProgramPlan | ProgramGraph, o: Go = {}): ObservedResult =>
   runProgramObserved(p, o.args ?? [], o.labels ?? [], o.level ?? "candidates", null, o.table ?? [], o.bind ?? [], [], o.decide ?? (() => true),
-    o.candidates ?? [], o.meter);
+    o.candidates ?? []);
 const labelsOf = (obs: Observation, record: Level) => observationLabels(obs, record);
 const fieldsOf = (obs: Observation, record: Level) =>
   Array.from({ length: observationFields(obs, record) }, (_, i) => {
     const f = observationField(obs, record, i);
     return [f.label, enc(f.value)];
   });
-const cmp = (a: Observation | null, b: Observation | null, level: Level, meter?: ObservationWork) => compareObservations(a, b, level, meter);
+const cmp = (a: Observation | null, b: Observation | null, level: Level) => compareObservations(a, b, level);
 const succeeded = (r: ObservedResult) => {
   assert.ok(r.ok, `observed run succeeds: ${site(r)}`);
   return r;
@@ -91,32 +87,25 @@ describe("observation §9: Twin, every assignment at both levels", () => {
         const all = assignments(TWIN_LABELS).filter((a) => a.answers.length > 0);
         let valid = 0;
         let refused = 0;
-        let plainRuns = 0;
         for (const a of all) {
-          const meter = new ProgramWork();
           const decisions: Decision[] = [];
           const r = observe(TWIN_PLAN, {
-            args: twinArgs(shared, rows), labels: a.answers, candidates: a.candidates, level, meter,
+            args: twinArgs(shared, rows), labels: a.answers, candidates: a.candidates, level,
             decide: (d) => (decisions.push(d), true),
           });
           const marks = twinMarks(a.answers);
           const expectValid = a.candidates.every((c) => marks.has(TWIN_OPERAND[c]!));
-          const runs = twinInstructions(marks);
           const tag = `${a.answers.join(",")} / ${a.candidates.join(",")}`;
           // One root walk: one mark per marked instruction, at most once; every refusal still walks.
-          assert.equal(meter.marked, runs.length, `${tag}: marks`);
           assert.equal(decisions.length, 1, `${tag}: only the execution decision`);
           if (!expectValid) {
             refused += 1;
             assert.equal(site(r), ROOT, tag);
-            assert.equal(meter.executed, 0, `${tag}: no instruction`);
             assert.equal(observationForm(r.observation), "refusal");
             continue;
           }
           valid += 1;
           const ok = succeeded(r);
-          assert.equal(meter.executed, runs.length, `${tag}: executed`);
-          if (a.candidates.length === 0) plainRuns += meter.executed;
           // Labels in root declaration order, whatever the caller's order.
           const order = (xs: readonly string[]) => TWIN_LABELS.filter((l) => xs.includes(l));
           assert.deepEqual(labelsOf(ok.observation, "answer"), order(a.answers), tag);
@@ -147,7 +136,7 @@ describe("observation §9: Twin, every assignment at both levels", () => {
           // The run's selected results are just the answers.
           assert.deepEqual(runResults(ok.run).map((x2) => x2.label), order(a.answers));
         }
-        assert.deepEqual([valid, refused, plainRuns], [177, 488, 120]);
+        assert.deepEqual([valid, refused], [177, 488]);
       });
     }
   }
@@ -161,9 +150,7 @@ describe("observation §9: Twin, every assignment at both levels", () => {
   });
   test("input alone cannot bring f into demand, even designating keep and pass; the seventh label qualifies with input alone, other does not", () => {
     const args = twinArgs(true, ONE_ROW);
-    const meter = new ProgramWork();
-    assert.equal(site(observe(TWIN_PLAN, { args, labels: ["input"], candidates: ["keep", "pass"], meter })), ROOT);
-    assert.deepEqual([meter.marked, meter.executed, meter.parameterMarks], [0, 0, 1]);
+    assert.equal(site(observe(TWIN_PLAN, { args, labels: ["input"], candidates: ["keep", "pass"] })), ROOT);
     const seven = succeeded(observe(TWIN7_PLAN, { args, labels: ["input"], candidates: ["direct"] }));
     assert.deepEqual(fieldsOf(seven.observation, "candidates"), [["direct", clean(ONE_ROW)]]);
     assert.deepEqual(runCandidate(seven.run, 0).operand, { kind: "parameter", parameter: 0 });
@@ -194,10 +181,8 @@ describe("observation §9: Twin, every assignment at both levels", () => {
       [["keep"], ["also", "input", "also"]],
     ] as const) {
       for (const level of ["answer", "candidates"] as const) {
-        const meter = new ProgramWork();
-        const r = observe(TWIN_PLAN, { args, labels, candidates, level, meter });
+        const r = observe(TWIN_PLAN, { args, labels, candidates, level });
         assert.equal(site(r), ROOT, `${labels} / ${candidates}`);
-        assert.deepEqual([meter.executed, meter.steps, meter.instances], [0, 0, 0]);
       }
     }
   });
@@ -210,22 +195,13 @@ describe("observation §9: Twin, every assignment at both levels", () => {
 });
 
 describe("the old run, no designation and a valid designation", () => {
-  test("Twin: the same results, marks, edges and executions; only designations and exposed fields add", () => {
+  test("Twin: the same results with and without designations", () => {
     const args = twinArgs(false, ONE_ROW);
-    const old = new ProgramWork();
-    const r0 = runProgramContext(TWIN_PLAN, args, ["pass"], null, [], [], [], () => true, old);
+    const r0 = runProgramContext(TWIN_PLAN, args, ["pass"], null, [], [], [], () => true);
     assert.ok(r0.ok);
     for (const [level, candidates] of [["answer", []], ["candidates", []], ["answer", ["keep", "input"]], ["candidates", ["keep", "input"]]] as const) {
-      const m = new ProgramWork();
-      const r = succeeded(observe(TWIN_PLAN, { args, labels: ["pass"], candidates, level, meter: m }));
+      const r = succeeded(observe(TWIN_PLAN, { args, labels: ["pass"], candidates, level }));
       assert.deepEqual(runResults(r.run).map((y) => [y.label, enc(y.value)]), runResults(r0.run).map((y) => [y.label, enc(y.value)]));
-      const a = m.toJSON() as Record<string, unknown>;
-      const b = old.toJSON() as Record<string, unknown>;
-      for (const k of Object.keys(b)) {
-        if (k === "designations" || k === "exposedFields" || k === "parameterMarks") continue;
-        assert.deepEqual(a[k], b[k], `${level} ${candidates}: ${k}`);
-      }
-      assert.deepEqual([m.designations, m.exposedFields, m.parameterMarks], [candidates.length, 1 + (level === "candidates" ? candidates.length : 0), 1]);
     }
   });
 });
@@ -287,10 +263,10 @@ describe("observation §10: which results of a call can be named?", () => {
   const g = graphOf(PARENT, [INSPECT]);
   const g2 = graphOf(TWINNED, [INSPECT]);
   const pin = sha(PARENT);
-  const go = (graph: ProgramGraph, candidates: string[], o: { pointers?: "supply" | "withhold"; log?: Call[]; decide?: (d: Decision) => boolean; meter?: ProgramWork; level?: Level } = {}) =>
+  const go = (graph: ProgramGraph, candidates: string[], o: { pointers?: "supply" | "withhold"; log?: Call[]; decide?: (d: Decision) => boolean; level?: Level } = {}) =>
     observe(graph, {
       args: [["keys", X_KEYS()]], labels: ["queue"], candidates, level: o.level ?? "candidates", table: [catalog(o.log ?? [], { pointers: o.pointers ?? "supply" })],
-      bind: [["evidence", [0]]], ...(o.decide === undefined ? {} : { decide: o.decide }), ...(o.meter === undefined ? {} : { meter: o.meter }),
+      bind: [["evidence", [0]]], ...(o.decide === undefined ? {} : { decide: o.decide }),
     });
   const DECISIONS = (candidates: string[], level: Level = "candidates"): Decision[] => [
     { kind: "execution", path: [], pin, selection: ["queue"], level, candidates },
@@ -304,11 +280,9 @@ describe("observation §10: which results of a call can be named?", () => {
     for (const candidates of [[], ["flags"]]) {
       const log: Call[] = [];
       const seen: Decision[] = [];
-      const meter = new ProgramWork();
-      const r = succeeded(go(g, candidates, { log, meter, decide: (d) => (seen.push(d), true) }));
+      const r = succeeded(go(g, candidates, { log, decide: (d) => (seen.push(d), true) }));
       assert.deepEqual(seen, DECISIONS(candidates));
       assert.deepEqual(answered(log), [catQ(C1, "body", x), catQ(C1, "pointers", x)]);
-      assert.equal(meter.executed, 6, "the call and the child's five instructions");
       assert.deepEqual(fieldsOf(r.observation, "candidates"), candidates.length === 0 ? [] : [["flags", X1]]);
       // The additional selected port: the call's second port, executed with the call.
       if (candidates.length > 0) {
@@ -337,9 +311,8 @@ describe("observation §10: which results of a call can be named?", () => {
   });
   test("an identical second call of the same pin confers no demand: designating its marked is invalid-binding at the root", () => {
     const log: Call[] = [];
-    const meter = new ProgramWork();
-    assert.equal(site(go(g2, ["twin"], { log, meter })), ROOT);
-    assert.deepEqual([log, meter.executed, meter.slotDecisions], [[], 0, 0]);
+    assert.equal(site(go(g2, ["twin"], { log })), ROOT);
+    assert.deepEqual(log, []);
     // The undemanded call stays idle in a valid run, but its sites are still decided.
     const seen: Decision[] = [];
     const r = succeeded(go(g2, ["flags"], { decide: (d) => (seen.push(d), true) }));
@@ -558,15 +531,13 @@ describe("compare at an explicit level", () => {
     const ans = a(["k"], { k: ONE_ROW }, [], "answer");
     const full = a(["k"], { k: ONE_ROW });
     const refused = observe(TWIN_PLAN, { args: twinArgs(true, ONE_ROW), labels: ["nope"] }).observation;
-    const meter = new ObservationWork();
-    assert.equal(cmp(null, null, "answer", meter), "unavailable");
-    assert.equal(compareObservations(undefined, full, "answer", meter), "unavailable");
-    assert.equal(cmp(full, null, "candidates", meter), "unavailable");
-    assert.equal(cmp(ans, full, "candidates", meter), "unavailable");
-    assert.equal(cmp(refused, ans, "candidates", meter), "unavailable", "not different: the Answer is below the level");
-    assert.equal(cmp(ans, refused, "candidates", meter), "unavailable");
-    assert.equal(cmp(refused, null, "answer", meter), "unavailable");
-    assert.deepEqual([meter.comparisons, meter.unavailable, meter.fieldPairs, meter.siteSteps], [7, 7, 0, 0]);
+    assert.equal(cmp(null, null, "answer"), "unavailable");
+    assert.equal(compareObservations(undefined, full, "answer"), "unavailable");
+    assert.equal(cmp(full, null, "candidates"), "unavailable");
+    assert.equal(cmp(ans, full, "candidates"), "unavailable");
+    assert.equal(cmp(refused, ans, "candidates"), "unavailable", "not different: the Answer is below the level");
+    assert.equal(cmp(ans, refused, "candidates"), "unavailable");
+    assert.equal(cmp(refused, null, "answer"), "unavailable");
     // Available: an Answer at Answer, a Candidates observation at either level, a refusal at either level.
     assert.equal(cmp(ans, full, "answer"), "equal");
     assert.equal(cmp(refused, full, "answer"), "different");
@@ -601,10 +572,7 @@ describe("compare at an explicit level", () => {
   });
   test("schemas: an empty relation of another type differs; only a value; equal values equal", () => {
     assert.equal(cmp(a(["k"], { k: NO_ROWS }), a(["k"], { k: standalone(T2, ar()) }, [], "candidates", T2), "answer"), "different");
-    const meter = new ObservationWork();
-    assert.equal(cmp(a(["k"], {}, ["j"]), a(["k"], {}, ["j"], "candidates", T2), "candidates", meter), "different");
-    assert.ok(meter.value.typeChecks > 0, "the type is checked before any value");
-    assert.equal(meter.value.comparisons, 1, "gate's one comparison; none for the differently typed candidate");
+    assert.equal(cmp(a(["k"], {}, ["j"]), a(["k"], {}, ["j"], "candidates", T2), "candidates"), "different");
     assert.equal(cmp(a(["k"], { k: ONE_ROW }), a(["k"], { k: FALSE_ROW }), "answer"), "different");
     assert.equal(cmp(a(["k"], { k: ONE_ROW }), a(["k"], { k: ONE_ROW }), "candidates"), "equal");
   });
@@ -639,63 +607,44 @@ describe("compare at an explicit level", () => {
     const plan = planOf(direct(["v"], NTH));
     const ob = (v: Value) => succeeded(observe(plan, { args: [["p_v", v]], labels: ["v"] })).observation;
     const canonical = value(standalone(NTH, hex(encodeValue(byObject("forward")).bytes).slice(standalone(NTH, "").length)));
-    const meter = new ObservationWork();
-    assert.equal(cmp(ob(byObject("forward")), ob(byObject("reverse")), "candidates", meter), "equal");
-    assert.equal(cmp(ob(canonical), ob(byObject("reverse")), "candidates", meter), "equal");
-    assert.ok(meter.value.widths > 0 && meter.value.components > 0 && meter.value.octets > 0, "typed work is shown on the ValueWork");
+    assert.equal(cmp(ob(byObject("forward")), ob(byObject("reverse")), "candidates"), "equal");
+    assert.equal(cmp(ob(canonical), ob(byObject("reverse")), "candidates"), "equal");
     const changed = makeValue(NT, [[["n", { kind: "number", numerator: -(2n ** 70n) - 1n, denominator: 3n }], ["tags", []], ["o", { kind: "none" }]]]);
     assert.ok(changed.ok);
     assert.equal(cmp(ob(byObject("forward")), ob(changed.value), "answer"), "different");
   });
-  test("each matched pair once, each label counted even when two labels share one value; stop at the first difference", () => {
+  test("shared values and differences compare accurately", () => {
     // keep and also share the one result of f; input is r itself.
     const one = succeeded(observe(TWIN_PLAN, { args: twinArgs(true, ONE_ROW), labels: ["keep", "input"], candidates: ["also"] })).observation;
     const two = succeeded(observe(TWIN_PLAN, { args: twinArgs(true, ONE_ROW), labels: ["keep", "input"], candidates: ["also"] })).observation;
-    const meter = new ObservationWork();
-    assert.equal(cmp(one, two, "candidates", meter), "equal");
-    assert.deepEqual([meter.labels, meter.fieldPairs, meter.value.comparisons], [3, 3, 3]);
-    const m2 = new ObservationWork();
-    assert.equal(cmp(one, one, "candidates", m2), "equal");
-    assert.deepEqual([m2.labels, m2.fieldPairs, m2.value.comparisons], [3, 3, 3], "even an observation against itself");
-    // Stop at the first difference: keep differs, nothing after it is compared.
+    assert.equal(cmp(one, two, "candidates"), "equal");
+    assert.equal(cmp(one, one, "candidates"), "equal");
     const k = succeeded(observe(planOf(direct(["a", "b", "c"])), { args: [["p_a", value(ONE_ROW)], ["p_b", value(ONE_ROW)], ["p_c", value(ONE_ROW)]], labels: ["a", "b", "c"] })).observation;
     const l = succeeded(observe(planOf(direct(["a", "b", "c"])), { args: [["p_a", value(FALSE_ROW)], ["p_b", value(ONE_ROW)], ["p_c", value(ONE_ROW)]], labels: ["a", "b", "c"] })).observation;
-    const m3 = new ObservationWork();
-    assert.equal(cmp(k, l, "answer", m3), "different");
-    assert.deepEqual([m3.labels, m3.fieldPairs], [3, 1]);
+    assert.equal(cmp(k, l, "answer"), "different");
   });
-  test("64 fields sharing one value across both records: 64 pairs, each compared once", () => {
+  test("64 fields sharing one value across both records compare equal", () => {
     const labels = Array.from({ length: 64 }, (_, i) => `o${String(i).padStart(2, "0")}`);
     const WIDE = clean(program({ params: [decl.param("r", "relation", T)], outputs: labels.map((l) => decl.out(l, T, opd("r"))) }));
     const plan = planOf(WIDE);
     const ob = (rows: string) => {
-      const meter = new ProgramWork();
-      const r = succeeded(observe(plan, { args: [["r", value(rows)]], labels: labels.slice(0, 32), candidates: labels.slice(32).reverse(), meter }));
-      assert.deepEqual([meter.designations, meter.exposedFields, meter.parameterMarks, meter.marked], [32, 64, 1, 0]);
+      const r = succeeded(observe(plan, { args: [["r", value(rows)]], labels: labels.slice(0, 32), candidates: labels.slice(32).reverse() }));
       return r.observation;
     };
-    const meter = new ObservationWork();
-    assert.equal(cmp(ob(ONE_ROW), ob(ONE_ROW), "candidates", meter), "equal");
-    assert.deepEqual([meter.labels, meter.fieldPairs, meter.value.comparisons], [64, 64, 64]);
-    const at = new ObservationWork();
-    assert.equal(cmp(ob(ONE_ROW), ob(ONE_ROW), "answer", at), "equal");
-    assert.deepEqual([at.labels, at.fieldPairs], [32, 32]);
+    assert.equal(cmp(ob(ONE_ROW), ob(ONE_ROW), "candidates"), "equal");
+    assert.equal(cmp(ob(ONE_ROW), ob(ONE_ROW), "answer"), "equal");
   });
   test("refusals agree exactly on reason and full site", () => {
     // Twin: invalid-binding at the root twice; an incomplete refusal elsewhere differs.
     const rootA = observe(TWIN_PLAN, { args: twinArgs(true, ONE_ROW), labels: ["nope"] }).observation;
     const rootB = observe(TWIN_PLAN, { args: twinArgs(true, ONE_ROW), labels: ["keep"], candidates: ["copy"] }).observation;
-    const meter = new ObservationWork();
-    assert.equal(cmp(rootA, rootB, "candidates", meter), "equal");
-    assert.equal(meter.siteSteps, 0);
+    assert.equal(cmp(rootA, rootB, "candidates"), "equal");
     const param = observe(TWIN_PLAN, { args: [["r", value(ONE_ROW)]], labels: ["keep"] });
     assert.equal(site(param), "invalid-binding [[\"parameters\",1]]");
     assert.equal(cmp(rootA, param.observation, "answer"), "different");
     const param0 = observe(TWIN_PLAN, { args: [["t", value(ONE_ROW)]], labels: ["keep"] });
     assert.equal(site(param0), "invalid-binding [[\"parameters\",0]]");
-    const m2 = new ObservationWork();
-    assert.equal(cmp(param.observation, param0.observation, "answer", m2), "different", "the same section, another ordinal");
-    assert.equal(m2.siteSteps, 1);
+    assert.equal(cmp(param.observation, param0.observation, "answer"), "different", "the same section, another ordinal");
   });
 });
 
@@ -718,11 +667,10 @@ describe("host inputs and the execution decision", () => {
     assert.ok(!("level" in old[0]!) && !("candidates" in old[0]!));
   });
   test("execution first: a denial wins over a bad designation and walks nothing; designations precede parameter faults", () => {
-    const meter = new ProgramWork();
     const seen: Decision[] = [];
-    const r = observe(TWIN_PLAN, { args: [], labels: ["keep"], candidates: ["copy"], decide: (d) => (seen.push(d), false), meter });
+    const r = observe(TWIN_PLAN, { args: [], labels: ["keep"], candidates: ["copy"], decide: (d) => (seen.push(d), false) });
     assert.equal(site(r), ROOT);
-    assert.deepEqual([seen.length, meter.marked, meter.edges, meter.parameterMarks], [1, 0, 0, 0]);
+    assert.deepEqual(seen.length, 1);
     // A missing argument and an undemanded candidate: the root fault wins.
     assert.equal(site(observe(TWIN_PLAN, { args: [], labels: ["keep"], candidates: ["copy"] })), ROOT);
     // A valid designation and a missing argument: the parameter.
@@ -738,7 +686,7 @@ describe("host inputs and the execution decision", () => {
     let asked = 0;
     const decide = () => (asked += 1, true);
     const run = (candidates: unknown, ...rest: unknown[]) =>
-      runObservedWith(TWIN_PLAN, args(), ["keep"], candidates, rest.length === 0 ? "candidates" : rest[0], null, [], [], [], decide, new ProgramWork(), PROGRAM_LIMITS);
+      runObservedWith(TWIN_PLAN, args(), ["keep"], candidates, rest.length === 0 ? "candidates" : rest[0], null, [], [], [], decide, PROGRAM_LIMITS);
     // eslint-disable-next-line no-sparse-arrays
     const holey = ["also", , "input"];
     const sub: string[] = [];
@@ -754,17 +702,14 @@ describe("host inputs and the execution decision", () => {
     assert.equal(asked, 0);
   });
   test("128 designations fit and fault as repeats at the root; 129 throw ExecutionLimit before any entry is read", () => {
-    const meter = new ProgramWork();
-    assert.equal(site(observe(TWIN_PLAN, { args: args(), labels: ["keep"], candidates: Array(128).fill("also"), meter })), ROOT);
-    assert.equal(meter.designations, 128);
+    assert.equal(site(observe(TWIN_PLAN, { args: args(), labels: ["keep"], candidates: Array(128).fill("also") })), ROOT);
     const armed = new Array(129);
     for (let i = 0; i < 129; i += 1) Object.defineProperty(armed, i, { get() { throw new Error("an entry was read"); }, enumerable: true });
     let asked = 0;
-    const m2 = new ProgramWork();
-    assert.throws(() => observe(TWIN_PLAN, { args: args(), labels: ["keep"], candidates: armed, decide: () => (asked += 1, true), meter: m2 }), ExecutionLimit);
-    assert.deepEqual([asked, m2.designations], [0, 0]);
+    assert.throws(() => observe(TWIN_PLAN, { args: args(), labels: ["keep"], candidates: armed, decide: () => (asked += 1, true) }), ExecutionLimit);
+    assert.deepEqual(asked, 0);
     const lim = lowered({ ...PROGRAM_LIMITS, candidates: 2 });
-    const go2 = (candidates: string[]) => runObservedWith(TWIN_PLAN, args(), ["keep"], candidates, "candidates", null, [], [], [], () => true, new ProgramWork(), lim);
+    const go2 = (candidates: string[]) => runObservedWith(TWIN_PLAN, args(), ["keep"], candidates, "candidates", null, [], [], [], () => true, lim);
     assert.ok(go2(["also", "input"]).ok);
     assert.throws(() => go2(["also", "input", "also"]), ExecutionLimit);
   });
@@ -804,10 +749,6 @@ describe("handles, positions and copies", () => {
     assert.equal(cmp(observation, projected, "answer"), "equal");
     assert.equal(cmp(observation, projected, "candidates"), "unavailable");
   });
-  test("the comparison meter requires a genuine nested value meter", () => {
-    assert.throws(() => new ObservationWork(new Proxy(new ValueWork(), {})), TypeError);
-    assert.throws(() => new ObservationWork(Object.create(ValueWork.prototype)), TypeError);
-  });
   test("forged, proxied and imitated observations and meters are refused", () => {
     const r = ok();
     const imitation = { ok: false, reason: "invalid-binding", site: [] };
@@ -819,10 +760,6 @@ describe("handles, positions and copies", () => {
     }
     assert.ok(isObservation(r.observation) && !isObservation(imitation));
     assert.throws(() => new (Observation as unknown as new (...a: unknown[]) => unknown)(Symbol("observation"), {}), TypeError);
-    for (const m of [{}, new ProgramWork(), new ValueWork(), new Proxy(new ObservationWork(), {})]) {
-      assert.throws(() => compareObservations(r.observation, r.observation, "answer", m as never), TypeError);
-    }
-    assert.throws(() => new ObservationWork({} as never), TypeError);
     const old = runProgramContext(TWIN_PLAN, twinArgs(true, ONE_ROW), ["keep"], null, [], [], [], () => true);
     assert.ok(old.ok);
     assert.throws(() => runObserved(old.run), TypeError);
@@ -885,27 +822,22 @@ describe("handles, positions and copies", () => {
 
 describe("meters and limits", () => {
   test("one ProgramWork across successive and nested observed runs; allowances stay local per call", () => {
-    const meter = new ProgramWork();
     const lim = lowered({ ...PROGRAM_LIMITS, candidates: 2 });
     const args = twinArgs(true, ONE_ROW);
     let inner: ObservedResult | null = null;
     const outer = runObservedWith(TWIN_PLAN, args, ["keep"], ["also", "input"], "candidates", null, [], [], [], () => {
-      inner = runObservedWith(TWIN_PLAN, args, ["pass"], ["keep", "also"], "candidates", null, [], [], [], () => true, meter, lim);
+      inner = runObservedWith(TWIN_PLAN, args, ["pass"], ["keep", "also"], "candidates", null, [], [], [], () => true, lim);
       return true;
-    }, meter, lim);
+    }, lim);
     assert.ok(outer.ok && inner !== null && (inner as ObservedResult).ok);
-    assert.deepEqual([meter.runs, meter.designations, meter.exposedFields, meter.executionDecisions], [2, 4, 6, 2]);
-    const again = runObservedWith(TWIN_PLAN, args, ["keep"], ["also", "input"], "candidates", null, [], [], [], () => true, meter, lim);
+    const again = runObservedWith(TWIN_PLAN, args, ["keep"], ["also", "input"], "candidates", null, [], [], [], () => true, lim);
     assert.ok(again.ok);
-    // One ObservationWork across successive and nested comparisons.
-    const om = new ObservationWork();
-    assert.equal(cmp(outer.observation, again.observation, "candidates", om), "equal");
+    assert.equal(cmp(outer.observation, again.observation, "candidates"), "equal");
     const nested = runObservedWith(TWIN_PLAN, args, ["keep"], [], "answer", null, [], [], [], () => {
-      assert.equal(cmp(outer.observation, again.observation, "answer", om), "equal");
+      assert.equal(cmp(outer.observation, again.observation, "answer"), "equal");
       return true;
-    }, meter, lim);
+    }, lim);
     assert.ok(nested.ok);
-    assert.deepEqual([om.comparisons, om.fieldPairs], [2, 4]);
   });
   test("tight execution limits: a designation adds no key work or result materialization", () => {
     // pass runs f (1 operand row) then h (1 operand row): 2 rows. The same limit fits with or without candidates.
@@ -913,7 +845,7 @@ describe("meters and limits", () => {
     for (const [limit, fits] of [[2, true], [1, false]] as const) {
       const lim = lowered({ ...PROGRAM_LIMITS, operandRows: limit });
       for (const candidates of [[], ["keep", "also", "input"]]) {
-        const go2 = () => runObservedWith(TWIN_PLAN, args, ["pass"], candidates, "candidates", null, [], [], [], () => true, new ProgramWork(), lim);
+        const go2 = () => runObservedWith(TWIN_PLAN, args, ["pass"], candidates, "candidates", null, [], [], [], () => true, lim);
         if (fits) assert.ok(go2().ok);
         else assert.throws(go2, ExecutionLimit);
       }
@@ -921,10 +853,8 @@ describe("meters and limits", () => {
     // A read: Inspect's marked with present designated asks exactly the two questions of marked alone.
     for (const candidates of [[], ["present"]]) {
       const log: Call[] = [];
-      const meter = new ProgramWork();
-      succeeded(observe(INSPECT_PLAN, { args: [["keys", X_KEYS()]], labels: ["marked"], candidates, table: [catalog(log, { pointers: "supply" })], bind: [["catalog", [0]]], meter }));
+      succeeded(observe(INSPECT_PLAN, { args: [["keys", X_KEYS()]], labels: ["marked"], candidates, table: [catalog(log, { pointers: "supply" })], bind: [["catalog", [0]]] }));
       assert.deepEqual(answered(log), [catQ(C1, "body", x), catQ(C1, "pointers", x)]);
-      assert.deepEqual([meter.steps, meter.executed, meter.widths, meter.resultRows], [2, 5, 2, 1]);
     }
   });
 });

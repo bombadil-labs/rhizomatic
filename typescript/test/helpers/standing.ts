@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { inspectCorrection, isCorrection, type Correction, type CorrectionResult } from "../../src/correct.ts";
 import { inspectStanding } from "../../src/standing.ts";
-import { makeValue, ValueWork, type Value, type ValueInput, type ValueType } from "../../src/value.ts";
+import { makeValue, type Value, type ValueInput, type ValueType } from "../../src/value.ts";
 import { ar, bodyHex, bs, clean, hex, INCOMING_T, POINTER_T, rec, response, sha, tg, tx, unhex, type BodySpec } from "../hand.ts";
 import { T_SET } from "./types.ts";
 import { bytesOf } from "./values.ts";
@@ -11,7 +11,7 @@ import { bytesOf } from "./values.ts";
 export const ROLES_T: ValueType = T_SET({ kind: "record", fields: [["role", { kind: "text" }]] });
 
 export function rolesOf(...roles: string[]): Value {
-  const r = makeValue(ROLES_T, roles.map((x): ValueInput => [["role", { kind: "text", value: x }]]), new ValueWork());
+  const r = makeValue(ROLES_T, roles.map((x): ValueInput => [["role", { kind: "text", value: x }]]));
   assert.ok(r.ok, "fixture roles");
   return r.value;
 }
@@ -24,7 +24,7 @@ export function ok(r: CorrectionResult): Correction {
 export const SEEDS_T: ValueType = T_SET({ kind: "record", fields: [["ref", { kind: "ref" }]] });
 
 export function dOf(...refs: string[]): Value {
-  const r = makeValue(SEEDS_T, refs.map((h): ValueInput => [["ref", { kind: "ref", address: unhex(h) }]]), new ValueWork());
+  const r = makeValue(SEEDS_T, refs.map((h): ValueInput => [["ref", { kind: "ref", address: unhex(h) }]]));
   assert.ok(r.ok, "fixture D");
   return r.value;
 }

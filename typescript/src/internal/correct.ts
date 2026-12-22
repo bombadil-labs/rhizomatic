@@ -6,9 +6,7 @@ import { type BoundRule, type RuleJudgment, setSize, type SourcePointers, type V
 import type {
   CorrectionComparison, Demands, SealedCorrection, SealedEndpoints, SealedSources,
 } from "./comparison.ts";
-import { CorrectWork } from "./correct-work.ts";
 import { type Fallback, responseValue } from "./decisions.ts";
-import { DemandsWork } from "./demands.ts";
 import { latin1 } from "./octets.ts";
 import type { EndpointProjection } from "./value/endpoint.ts";
 import type { BuiltUnion } from "./value/strict-union.ts";
@@ -110,10 +108,9 @@ export class Correction {
   }
 }
 
-export function finishCorrection(compared: CorrectionComparison, meter: DemandsWork): CorrectionResult {
+export function finishCorrection(compared: CorrectionComparison): CorrectionResult {
   if (!compared.ok) return compared;
   const k = compared.correction;
-  const cw = DemandsWork.correctMeter(meter);
   const r = setSize(k.roles);
   const c = k.names.length;
   const count = demandCount(k.demands);
@@ -175,17 +172,15 @@ export function finishCorrection(compared: CorrectionComparison, meter: DemandsW
     groups.get(latin1(k.visits[pair.visit]!))!.push({ source: pair.source, disposition });
   }
   const lookup = (target: Uint8Array): readonly DecidedPair[] => {
-    CorrectWork.groups(cw, 1);
     const g = groups.get(latin1(target));
     if (g !== undefined) return g;
     // Without roles nothing is visited and every reached target is a member of D with no pairs.
     if (r === 0) return [];
     throw new Error("standing reached a Ref that the traversal never visited");
   };
-  const judged = standing(k.seeds, lookup, CorrectWork.standingMeter(cw));
+  const judged = standing(k.seeds, lookup);
   if (!judged.ok) {
     if (judged.reason !== "cycle") throw new Error("complete local groups cannot be missing");
-    CorrectWork.refuse(cw);
     return judged;
   }
   const run = judged.run;
@@ -203,13 +198,9 @@ export function finishCorrection(compared: CorrectionComparison, meter: DemandsW
     pairRow[e] = row;
     rowPair[row] = e;
   }
-  CorrectWork.joined(cw, P);
 
-  const ends = k.endpoints === null ? null : endpointState(k, pairRow, cw);
+  const ends = k.endpoints === null ? null : endpointState(k, pairRow);
 
-  const v = k.visits.length;
-  const ruled = k.rule === null ? 0 : 1 + P;
-  CorrectWork.retain(cw, v + c + count + missCount + (count + 1) + P + (P + 1) + P + O + O + (O + 1) + 2 * L + L + ruled);
   return {
     ok: true,
     run: construct(Object.freeze({
@@ -222,7 +213,7 @@ export function finishCorrection(compared: CorrectionComparison, meter: DemandsW
 }
 
 function readLinks(
-  e: SealedEndpoints | SealedSources, reads: Int32Array, stride: 1 | 4, pairRow: Uint32Array, cw: CorrectWork,
+  e: SealedEndpoints | SealedSources, reads: Int32Array, stride: 1 | 4, pairRow: Uint32Array,
 ) {
   const R = e.reads.length;
   const D = demandCount(e.demands);
@@ -273,9 +264,6 @@ function readLinks(
     useDecision[at] = pairRow[Math.floor(x / stride)]!;
     if (useField !== null) useField[at] = x % stride;
   }
-  // Ref, union and projection or prepared input per read, plus the bounds, links and misses.
-  // Endpoint index names, field numbers and slots are counted by endpointState.
-  CorrectWork.retain(cw, 3 * R + (R + 1) + 2 * D + (D + 1) + missCount + rowStart[D]! + reads.length + (R + 1) + U);
   const links: ReadLinks = {
     demands: e.demands, refs: Object.freeze(e.reads.map((x) => x.ref)), first,
     unions: Object.freeze(e.reads.map((x) => x.union!)), demandRead, sizes, rowStart, rowUnion, misses, useStart, useDecision,
@@ -291,12 +279,12 @@ const noSourceLinks = Object.freeze({
   rowStart: emptyIndex, rowUnion: emptyIndex, misses: emptyIndex, useStart: emptyIndex, useDecision: emptyIndex,
 });
 
-function sourceState(e: SealedSources, pairRow: Uint32Array, cw: CorrectWork): Sources {
+function sourceState(e: SealedSources, pairRow: Uint32Array): Sources {
   if (e.reads.length === 0) {
     if (e.uses.length || demandCount(e.demands)) throw new Error("source uses and demands need a read");
     return Object.freeze({ ...noSourceLinks, demands: e.demands, pairRead: e.uses });
   }
-  const { links } = readLinks(e, e.uses, 1, pairRow, cw);
+  const { links } = readLinks(e, e.uses, 1, pairRow);
   const prepared = e.reads.map((x) => {
     if (x.prepared === null) throw new Error("a passed run holds prepared source inputs");
     return x.prepared;
@@ -304,17 +292,16 @@ function sourceState(e: SealedSources, pairRow: Uint32Array, cw: CorrectWork): S
   return Object.freeze({ ...links, prepared: Object.freeze(prepared), pairRead: e.uses });
 }
 
-function endpointState(k: SealedCorrection, pairRow: Uint32Array, cw: CorrectWork): Ends {
+function endpointState(k: SealedCorrection, pairRow: Uint32Array): Ends {
   const e = k.endpoints!;
-  const { links, useField } = readLinks(e, e.fields, 4, pairRow, cw);
+  const { links, useField } = readLinks(e, e.fields, 4, pairRow);
   const projections = e.reads.map((x) => {
     if (x.projection === null) throw new Error("a passed run holds projected endpoint values");
     return x.projection;
   });
   if (useField === null) throw new Error("each endpoint use has a field");
-  const sources = sourceState(e.sources, pairRow, cw);
+  const sources = sourceState(e.sources, pairRow);
   const { S, H, P } = e.slots;
-  CorrectWork.retain(cw, e.reads.length + useField.length + e.columns.length + S.length + H.length + P.length);
   return Object.freeze({
     ...links, columns: e.columns, S, H, P, index: Object.freeze(e.reads.map((x) => x.index)),
     projections: Object.freeze(projections), fieldRead: e.fields, useField, sources,

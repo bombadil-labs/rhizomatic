@@ -3,12 +3,9 @@ import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { describe, test } from "node:test";
 import {
-  calculateBasis, calculationCorrection, calculationCorrections, calculationEndpointContributor, calculationEndpointElement,
-  calculationEndpointRead, calculationEndpointReads, calculationEndpointRow, calculationEndpointUse, calculationEntryUses,
-  calculationIncomingRow, calculationIncomingUse, calculationInstruction, calculationMember, calculationPair, calculationPairField,
-  calculationUse, calculationUses, calculationVertex, CalculationWork, type BasisCalculation,
+  calculateBasis, calculationCorrection, calculationCorrections, calculationEndpointContributor, calculationEndpointElement, calculationEndpointRead, calculationEndpointReads, calculationEndpointRow, calculationEndpointUse, calculationEntryUses, calculationIncomingRow, calculationIncomingUse, calculationInstruction, calculationMember, calculationPair, calculationPairField, calculationUse, calculationUses, calculationVertex, type BasisCalculation,
 } from "../src/calculation.ts";
-import { EndpointWork, decodeValue, setSize } from "../src/value.ts";
+import { decodeValue, setSize } from "../src/value.ts";
 import { projectEndpoints } from "../src/internal/value/endpoint.ts";
 import { ar, bs, header, HEADER_T, hex, J, K, PROOF_T, proofRow, REF_KEY_T, refKey, response, sha, tx, unhex } from "./hand.ts";
 import { calculated, fresh, inputsOf } from "./calculation-fixture.ts";
@@ -39,11 +36,10 @@ const lit = (b: boolean) => RX.bool(b);
 const FIELDS = ["sourceHeader", "sourceSigners", "targetHeader", "targetSigners"] as const;
 
 /** Calculate a world under a program and compare every pair, field, read and port with the hand model. */
-function checked(w: World, prog: string, actArg = true): { c: BasisCalculation; m: WorldModel; meter: CalculationWork } {
+function checked(w: World, prog: string, actArg = true): { c: BasisCalculation; m: WorldModel } {
   const m = worldModel(w);
   assert.equal(m.cycle, false);
-  const meter = new CalculationWork();
-  const c = calculated(worldClaim(w, prog, { actArg }), graphOf(prog, []), meter);
+  const c = calculated(worldClaim(w, prog, { actArg }), graphOf(prog, []));
   const k = calculationCorrection(c, 0);
   assert.deepEqual([k.mask, k.pairs, k.endpointReads, k.visits], [w.mask, m.pairs.length, m.reads.length, m.visited.length]);
   m.reads.forEach(([index, ref], r) => {
@@ -57,7 +53,7 @@ function checked(w: World, prog: string, actArg = true): { c: BasisCalculation; 
     assert.equal(enc(x.pair), pairHex(w.mask, p.source, p.target, m.fields[i]!), "the resolved pair has exactly the selected fields");
   });
   assert.deepEqual(k.ports.map(enc).map((h) => h.slice(-checkPorts(m)[0].length)).slice(0, 1), [checkPorts(m)[0]]);
-  return { c, m, meter };
+  return { c, m };
 }
 const ruleProgram = (rule: string) => checkProgram(rule);
 
@@ -71,8 +67,7 @@ describe("all sixteen field subsets on a witnessed pair", () => {
         D: [A], act: true, slots: SLOTS, pointers: { z: [s(B, A, 1n)] }, ...SEVEN([A, B]), mask,
         decide: () => ({ tests: [true], disposition: "dispute" }),
       };
-      const { c, meter } = checked(w, prog, false);
-      assert.equal(meter.fieldUses, sel.length, `mask ${mask}`);
+      const { c } = checked(w, prog, false);
       for (let f = 0; f < 4; f += 1) assert.equal(calculationPairField(c, 0, 0, f).selected, (mask & (1 << f)) !== 0);
     }
   });
@@ -156,8 +151,7 @@ describe("discovery §§14–16 controls in the calculation", () => {
     const self = (digit7: boolean): World => world({
       pointers: { z: [s(A, A, 0n)] }, ...(digit7 ? SEVEN([A]) : { bodies: { aa: [], z: [] }, proofs: { z: {}, aa: {} } }),
     });
-    const { c, meter } = checked(self(false), CHECK);
-    assert.deepEqual([meter.fieldUses, meter.endpointReads, meter.endpointUses], [4, 2, 4]);
+    const { c } = checked(self(false), CHECK);
     assert.deepEqual(calculationEndpointRead(c, 0, 0).answers, [{ pair: 0, field: "sourceHeader" }, { pair: 0, field: "targetHeader" }]);
     assert.deepEqual(calculationEndpointRead(c, 0, 1).answers, [{ pair: 0, field: "sourceSigners" }, { pair: 0, field: "targetSigners" }]);
     assert.equal(calculationPair(c, 0, 0).disposition, "ignore");
@@ -165,15 +159,14 @@ describe("discovery §§14–16 controls in the calculation", () => {
     const w = { ...self(true), act: false, decide: checkDecide(false) };
     const m = worldModel(w);
     assert.equal(m.cycle, true);
-    const meter2 = new CalculationWork();
-    const r = calculateBasis(inputsOf(worldClaim(w, CHECK), graphOf(CHECK, [])), meter2);
-    assert.deepEqual([r.ok, meter2.cycles, meter2.fieldUses, meter2.endpointReads, meter2.misses], [false, 1, 4, 2, 0]);
+    const r = calculateBasis(inputsOf(worldClaim(w, CHECK), graphOf(CHECK, [])));
+    assert.deepEqual(r.ok, false);
   });
   test("the verified path keeps its signer check on direct calls", () => {
     const rowB = (contents: string, signer: string) => ar(refKey(B), proofRow(contents, B, signer));
     const union = decodeValue(unhex(response(REF_KEY_T, PROOF_T, [rowB("00", K), rowB("01", J)])));
     assert.ok(union.ok);
-    assert.throws(() => projectEndpoints("proof", union.value, [0, 2], new EndpointWork()), TypeError);
+    assert.throws(() => projectEndpoints("proof", union.value, [0, 2]), TypeError);
   });
 });
 
@@ -314,9 +307,7 @@ describe("the former source pointer stop, now controls (4.15)", () => {
   test("alone and with endpoint fields, with no seeds: the correction runs, no pair, no source question", () => {
     for (const rule of [ruleOf([[pointerTest, "dispute"]], "ignore"), ruleOf([[selfEq(field("sourceHeader")), "ignore"], [pointerTest, "dispute"]], "ignore")]) {
       const prog = checkProgram(rule);
-      const meter = new CalculationWork();
-      const c = calculated(claimFor(prog, record([["survivors", SEEDS_T, "80"]])), graphOf(prog, []), meter);
-      assert.deepEqual([meter.stops, meter.lookups, meter.instructions, meter.corrections, meter.sourcePairs, meter.sourceReads], [0, 0, 1, 1, 0, 0]);
+      const c = calculated(claimFor(prog, record([["survivors", SEEDS_T, "80"]])), graphOf(prog, []));
       assert.deepEqual([calculationCorrection(c, 0).pointers, calculationCorrection(c, 0).sourceReads], [true, 0]);
     }
   });
@@ -337,11 +328,9 @@ describe("the former source pointer stop, now controls (4.15)", () => {
       outputs: [decl.out("kid", SEEDS_T, opd("c", "survivors")), decl.out("direct", SEEDS_T, opd("D"))],
     });
     const graph = graphOf(host, [kid]);
-    const meter = new CalculationWork();
     // The earlier body read feeds no selected output and stays idle; the call and the child's
     // correction run (two instructions), with no seed and so no source question.
-    assert.ok(calculateBasis(inputsOf(claimFor(host, record([["kid", SEEDS_T, "80"]]), true), graph), meter).ok);
-    assert.deepEqual([meter.stops, meter.lookups, meter.instructions, meter.corrections, meter.calls, meter.sourceReads], [0, 0, 2, 1, 1, 0]);
+    assert.ok(calculateBasis(inputsOf(claimFor(host, record([["kid", SEEDS_T, "80"]]), true), graph)).ok);
     // Selecting only the direct export leaves the call idle: the calculation passes.
     const c = calculated(claimFor(host, record([["direct", SEEDS_T, "80"]]), false, false), graph);
     assert.equal(calculationInstruction(c, 0, 1).executed, false);
@@ -359,9 +348,8 @@ describe("an idle correction with a pointer test beside a demanded one", () => {
       outputs: [...CHECK_OUTPUTS, decl.out("other", SEEDS_T, opd("spare", "survivors"))],
     });
     const w: World = { D: [A], act: true, slots: SLOTS, pointers: { z: [s(B, A, 1n)] }, ...SEVEN([A, B]), mask: 15, decide: checkDecide(true) };
-    const meter = new CalculationWork();
-    const c = calculated(worldClaim(w, prog), graphOf(prog, []), meter);
-    assert.deepEqual([calculationInstruction(c, 0, 1).executed, calculationCorrections(c), meter.stops, meter.sourcePairs, meter.pointerRuns], [false, 1, 0, 0, 0]);
+    const c = calculated(worldClaim(w, prog), graphOf(prog, []));
+    assert.deepEqual([calculationInstruction(c, 0, 1).executed, calculationCorrections(c)], [false, 1]);
   });
 });
 
@@ -415,9 +403,8 @@ describe("handles, positions, copies and direct imports", () => {
       const probe = spawnSync(process.execPath, ["--input-type=module", "-e", `
         const load = name => import(new URL(name + ".ts", ${JSON.stringify(base)}));
         await load(${JSON.stringify(first)});
-        const { calculateBasis, CalculationWork, calculationEndpointRead } = await load("calculation");
+        const { calculateBasis, calculationEndpointRead } = await load("calculation");
         if (typeof calculateBasis !== "function" || typeof calculationEndpointRead !== "function") throw new Error("missing entry");
-        new CalculationWork();
       `], { timeout: 30_000, encoding: "utf8" });
       assert.equal(probe.status, 0, first + ": " + probe.stderr);
     }

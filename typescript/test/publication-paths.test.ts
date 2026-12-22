@@ -7,8 +7,7 @@ import {
   type Choice,
 } from "./publication-fixture.ts";
 import {
-  isSelection, publicationContents, publicationRef, PublicationWork, selectionArrivals, selectionBody, selectionGraph, selectionLink,
-  selectionLinks, selectionPath, selectionPublication, selectPublications, type SelectResult,
+  isSelection, publicationContents, publicationRef, selectionArrivals, selectionBody, selectionGraph, selectionLink, selectionLinks, selectionPath, selectionPublication, selectPublications, type SelectResult,
 } from "../src/publication.ts";
 import { decodeInvocation, invocationPublication, invocationPublications } from "../src/invocation.ts";
 import { graphImport, graphProgram, graphPrograms, programBytes, programPin } from "../src/program.ts";
@@ -38,24 +37,10 @@ describe("invocations §12: two paths to P", () => {
     let orders = 0;
     for (const order of permutations(FULL)) {
       const log: string[] = [];
-      const m = new PublicationWork();
-      const r = selectPublications(u(PIN.BR), table(THREE, log), order, m);
+      const r = selectPublications(u(PIN.BR), table(THREE, log), order);
       assert.ok(r.ok);
       orders++;
       assert.deepEqual(log, [PIN.BR, PIN.H, PIN.P]);
-      assert.equal(m.admissions, 4);
-      assert.equal(m.assertionHashes, 4);
-      assert.equal(m.assertionHashedOctets, 1_307);
-      assert.equal(m.pointerVisits, 6);
-      assert.equal(m.contentsHashes, 4);
-      assert.equal(m.contentsHashedOctets, 693);
-      assert.equal(m.lookups, 3);
-      assert.equal(m.programHashes, 3);
-      assert.equal(m.programHashedOctets, 583);
-      assert.equal(m.importEdges, 3);
-      assert.equal(m.pathSteps, 5);
-      assert.equal(m.destinationChecks, 4);
-      assert.equal(m.links, 4);
       const s = r.selection;
       assert.equal(selectionLinks(s), 4);
       assert.deepEqual([0, 1, 2, 3].map((i) => selectionBody(s, i)), [0, 1, 2, 2]);
@@ -130,12 +115,9 @@ describe("invocations §12: two paths to P", () => {
 
   test("the wrong Ref on the second copy of KP refuses before any lookup, after admitting the same bytes", () => {
     const log: string[] = [];
-    const m = new PublicationWork();
     const choices = [...FULL.slice(0, 3), choice(PATHS[3]!, BODY.KP, PIN.P, ZERO32)];
-    assert.equal(outcome(selectPublications(u(PIN.BR), table(THREE, log), choices, m)), "address-mismatch");
+    assert.equal(outcome(selectPublications(u(PIN.BR), table(THREE, log), choices)), "address-mismatch");
     assert.deepEqual(log, []);
-    assert.equal(m.admissions, 4);
-    assert.equal(m.admitted, 3);
   });
 
   test("moving DP or replacing it with KQ: each admits and each binding fails at the root", () => {
@@ -145,12 +127,8 @@ describe("invocations §12: two paths to P", () => {
       [choice([1n, 0n], BODY.KQ, PIN.Q), 5, 4],
     ];
     for (const [c, steps, checks] of rows) {
-      const m = new PublicationWork();
       const log: string[] = [];
-      assert.equal(outcome(selectPublications(u(PIN.BR), table(THREE, log), [...FULL.slice(0, 3), c], m)), "invalid-binding at []");
-      assert.equal(m.admitted, 4);
-      assert.equal(m.pathSteps, steps);
-      assert.equal(m.destinationChecks, checks);
+      assert.equal(outcome(selectPublications(u(PIN.BR), table(THREE, log), [...FULL.slice(0, 3), c])), "invalid-binding at []");
       assert.deepEqual(log, [PIN.BR, PIN.H, PIN.P]);
     }
   });
@@ -247,25 +225,17 @@ describe("invocations §13: which check decides first?", () => {
   for (const reversed of [false, true]) {
     test(`all 4,096 cases in ${reversed ? "reversed" : "forward"} host order`, () => {
       const totals = new Map<string, number>();
-      let admissions = 0;
-      let contents = 0;
-      let lookups = 0;
-      let steps = 0;
-      let checks = 0;
       let concatenation = "";
       for (let n = 0; n < 4096; n += 1) {
         const digits = [(n >> 9) & 7, (n >> 6) & 7, (n >> 3) & 7, n & 7];
         const list = digits.flatMap((d, i) => (d === 0 ? [] : [choices[i]![d]!]));
         if (reversed) list.reverse();
         const log: string[] = [];
-        const m = new PublicationWork();
-        const r = selectPublications(u(PIN.BR), table(THREE, log), list, m);
+        const r = selectPublications(u(PIN.BR), table(THREE, log), list);
         const want = model(digits);
         const got = outcome(r);
-        if (got !== want.outcome || log.length !== want.log.length || log.some((x, i) => x !== want.log[i])
-          || m.admissions !== want.admissions || m.assertionHashes !== want.assertionHashes || m.contentsHashes !== want.contentsHashes
-          || m.pathSteps !== want.pathSteps || m.destinationChecks !== want.destinationChecks) {
-          assert.fail(`case ${digits.join("")}: ${got} ${JSON.stringify(m.toJSON())} versus ${JSON.stringify(want)}`);
+        if (got !== want.outcome || log.length !== want.log.length || log.some((x, i) => x !== want.log[i])) {
+          assert.fail(`case ${digits.join("")}: ${got} versus ${JSON.stringify(want)}`);
         }
         if (r.ok) {
           const s = r.selection;
@@ -276,21 +246,11 @@ describe("invocations §13: which check decides first?", () => {
           concatenation += seq;
         }
         totals.set(want.outcome, (totals.get(want.outcome) ?? 0) + 1);
-        admissions += m.admissions;
-        contents += m.contentsHashes;
-        lookups += m.lookups;
-        steps += m.pathSteps;
-        checks += m.destinationChecks;
       }
       assert.deepEqual(Object.fromEntries([...totals].sort()), {
         "address-mismatch": 803, "invalid-binding at []": 65, "invalid-body": 803, "invalid-encoding": 803,
         "invalid-publication": 803, ok: 16, unsupported: 803,
       });
-      assert.equal(admissions, 5_621);
-      assert.equal(contents, 1_606);
-      assert.equal(lookups, 243);
-      assert.equal(steps, 116);
-      assert.equal(checks, 130);
       const bytes = u(concatenation);
       assert.equal(bytes.length, 1_208);
       assert.equal(sha(bytes), "b11fac86c08e1cb6003f57ca1532f1aaa361b2a088503a8b679279e51f3b7f58");
@@ -351,19 +311,13 @@ describe("bad paths crossed with program faults, and unsupported assertions with
     const top = levels[20]!;
     const alternate = Array.from({ length: 20 }, (_, i) => BigInt(i & 1));
     const ones = Array.from({ length: 20 }, () => 1n);
-    const m = new PublicationWork();
     const log: string[] = [];
-    const r = selectPublications(u(sha(top)), table(levels, log), [choice(alternate, BODY.KP, PIN.P), choice(ones, BODY.DP, PIN.P)], m);
+    const r = selectPublications(u(sha(top)), table(levels, log), [choice(alternate, BODY.KP, PIN.P), choice(ones, BODY.DP, PIN.P)]);
     assert.ok(r.ok);
     assert.equal(log.length, 21);
-    assert.equal(m.pathSteps, 40);
-    assert.equal(m.importEdges, 40);
     assert.equal(selectionBody(r.selection, 0), 20);
     assert.equal(selectionBody(r.selection, 1), 20);
     // One step past P is one missing edge.
-    const m2 = new PublicationWork();
-    assert.equal(outcome(selectPublications(u(sha(top)), table(levels), [choice([...ones, 0n], BODY.KP, PIN.P)], m2)), "invalid-binding at []");
-    assert.equal(m2.pathSteps, 21);
-    assert.equal(m2.destinationChecks, 0);
+    assert.equal(outcome(selectPublications(u(sha(top)), table(levels), [choice([...ones, 0n], BODY.KP, PIN.P)])), "invalid-binding at []");
   });
 });

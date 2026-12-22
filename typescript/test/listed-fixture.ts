@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { isReplayQuestion, type ReplayQuestion } from "../src/question.ts";
 import { encodeRequest, type Request } from "../src/request.ts";
-import { checkListedFor, ListedWork, LISTED_LIMITS, type ListedLimits, type ListedResult } from "../src/internal/listed.ts";
+import { checkListedFor, LISTED_LIMITS, type ListedLimits, type ListedResult } from "../src/internal/listed.ts";
 import {
   authenticationBody, authenticationOccurrence, authenticationOccurrences, bodyAuthentication, bodyOccurrence, checkListedCoverage, listedAuthentications,
   listedBodies, listedBody, listedEntries, listedEntry, listedIssuer, listedOccurrence, listedQuestion, type ListedCoverage,
@@ -177,17 +177,15 @@ export const holding = (bodies: readonly Uint8Array[]): Holdings => {
 export interface Checked {
   readonly r: ListedResult;
   readonly log: Logged[];
-  readonly meter: ListedWork;
 }
 /**
  * One check: the roster by (column, q hex) from `rosters`, the resolver from `held`. Every callback
  * is logged and checked to be a free call with exactly its arguments.
  */
 export function check(d: ReplayQuestion, rosters: (column: number, q: string) => readonly RosterEntry[] | null, held: Holdings, o: {
-  readonly meter?: ListedWork; readonly limits?: Partial<ListedLimits>;
+  readonly limits?: Partial<ListedLimits>;
 } = {}): Checked {
   const log: Logged[] = [];
-  const meter = o.meter ?? new ListedWork();
   const roster = function (this: unknown, ...args: unknown[]) {
     assert.equal(this, undefined, "a free call");
     assert.equal(args.length, 2);
@@ -206,11 +204,11 @@ export function check(d: ReplayQuestion, rosters: (column: number, q: string) =>
     return held.get(k);
   };
   const r = o.limits === undefined
-    ? checkListedCoverage(d, roster, resolve, meter)
-    : checkListedFor(d, roster, resolve, meter, { ...LISTED_LIMITS, ...o.limits });
-  return { r, log, meter };
+    ? checkListedCoverage(d, roster, resolve)
+    : checkListedFor(d, roster, resolve, { ...LISTED_LIMITS, ...o.limits });
+  return { r, log };
 }
-export { ListedWork, LISTED_LIMITS };
+export { LISTED_LIMITS };
 
 /** One issuer as the hand expects it: Keys, the pinned observation's Ref and its receipt's, or null for silence. */
 export interface IssuerExpectation {

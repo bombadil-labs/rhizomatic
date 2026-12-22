@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { inspectCorrection, type Correction } from "../../src/correct.ts";
-import { demandAt, DemandsWork, type Demands } from "../../src/demands.ts";
+import { demandAt, type Demands } from "../../src/demands.ts";
 import { runEndpoints } from "../../src/internal/decisions.ts";
 import { standingDecision } from "../../src/standing.ts";
 import { inspectValue, type BoundRule, type Value } from "../../src/value.ts";
@@ -47,8 +47,8 @@ export const OUT_W0 = {
 };
 
 /** A symbolic run: only its outcome. */
-export function symbolic(x: Lab, rule: BoundRule, D: Value = dOf(f), meter = new DemandsWork(), label: ((r: Uint8Array) => Uint8Array) | null = notesCollide) {
-  const r = runEndpoints(D, ROLES2(), rule, x.at, x.columns, x.S, x.H, x.P, meter, label);
+export function symbolic(x: Lab, rule: BoundRule, D: Value = dOf(f), label: ((r: Uint8Array) => Uint8Array) | null = notesCollide) {
+  const r = runEndpoints(D, ROLES2(), rule, x.at, x.columns, x.S, x.H, x.P, label);
   if (label !== null) assert.deepEqual(Object.keys(r), ["outcome"], "a symbolic run returns only its outcome");
   return r.outcome;
 }

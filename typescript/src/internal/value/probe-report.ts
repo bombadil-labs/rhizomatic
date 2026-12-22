@@ -1,13 +1,11 @@
 // Checked names and probe report relations: spec/alg2/04-coverage.md §4.
 
-import { MAX_REPORTS, ProbeWork } from "../probe.ts";
-import { StrictWork } from "../strict.ts";
+import { MAX_REPORTS } from "../probe.ts";
 import { ExecutionLimit } from "../../restricted.ts";
 import {
   construct, open, type P, payloadNodes, RECORD, SCALARS, SET, type Ty, typeLevels, typeNodes,
   type Value,
 } from "./rep.ts";
-import { ValueWork } from "./work.ts";
 import { resultLimit, typeLevelsFit } from "./budget.ts";
 import { compareText, element, typeEqual } from "./order.ts";
 import { Build, Invalid } from "./construct.ts";
@@ -48,11 +46,7 @@ export function textNames(names: TextNames): string[] {
   return [...openNames(names).names];
 }
 
-export function readTextNames(input: unknown, meter: ValueWork, work: ProbeWork | StrictWork): TextNames {
-  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
-  const strict = StrictWork.is(work);
-  const readName = strict ? () => StrictWork.readName(work) : () => ProbeWork.readName(work as ProbeWork);
-  const counted = strict ? () => StrictWork.compare(work) : () => ProbeWork.compare(work as ProbeWork);
+export function readTextNames(input: unknown): TextNames {
   if (!Array.isArray(input)) throw new TypeError("the component names must be an array");
   const count: unknown = input.length;
   if (typeof count !== "number" || !Number.isInteger(count) || count < 0 || count > 0xffff_ffff) {
@@ -60,24 +54,19 @@ export function readTextNames(input: unknown, meter: ValueWork, work: ProbeWork 
   }
   if (count === 0) throw new TypeError("a slot names at least one component");
   if (count > MAX_REPORTS) throw new ExecutionLimit(`a slot has more than ${MAX_REPORTS} components`);
-  const b = new Build(meter);
+  const b = new Build();
   const names: string[] = [];
   for (let i = 0; i < count; i += 1) {
     if (!Object.hasOwn(input, i)) throw new TypeError("a component name is missing");
     const name: unknown = input[i];
     try {
       names.push(b.text(name));
-      readName();
     } catch (error) {
       if (error instanceof Invalid) throw new TypeError("a component name must be well-formed Text");
       throw error;
     }
   }
-  const compare = (x: number, y: number) => {
-    counted();
-    ValueWork.comparison(meter);
-    return compareText(meter, names[x]!, names[y]!);
-  };
+  const compare = (x: number, y: number) => compareText(names[x]!, names[y]!);
   const order = mergeSort(names.map((_, i) => i), compare);
   for (let t = 1; t < count; t += 1) {
     if (compare(order[t - 1]!, order[t]!) === 0) throw new TypeError("component names must be distinct");
@@ -100,16 +89,15 @@ export function setElement(set: Value, position: number): Value {
   return construct((s.type as { of: Ty }).of, items[position]!);
 }
 
-export function sameElement(set: Value, position: number, x: Value, meter: ValueWork): boolean {
+export function sameElement(set: Value, position: number, x: Value): boolean {
   const s = open(set);
   const e = open(x);
-  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
   if (s.type.k !== SET) throw new TypeError("expected a checked Set");
   const items = s.payload as readonly P[];
   if (!Number.isInteger(position) || position < 0 || position >= items.length) throw new RangeError("no such element");
   const of = (s.type as { of: Ty }).of;
-  if (!typeEqual(meter, e.type, of)) return false;
-  return element(meter, of, e.payload, items[position]!) === 0;
+  if (!typeEqual(e.type, of)) return false;
+  return element(of, e.payload, items[position]!) === 0;
 }
 
 /** The report type: Set of {component Text, disposition Text, key R, qualification Text}. */
@@ -126,11 +114,9 @@ export function buildReports(
   keys: Value,
   names: TextNames,
   supplied: Uint8Array,
-  meter: ValueWork,
 ): { readonly value: Value; readonly demands: Uint32Array; readonly nodes: number } {
   const s = open(keys);
   const n = openNames(names);
-  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
   if (s.type.k !== SET) throw new TypeError("the keys must be a checked Set");
   const keyTy = (s.type as { of: Ty }).of;
   const items = s.payload as readonly P[];

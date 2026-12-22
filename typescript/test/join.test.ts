@@ -2,20 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
 import {
-  CheckedOperation,
-  checkExpression,
-  checkOperation,
-  encodeValue,
-  ExpressionWork,
-  inspectValue,
-  MAX_OPERATION_COMPONENTS,
-  MAX_OPERATION_STEPS,
-  OperationRun,
-  operationType,
-  runExpression,
-  runOperation,
-  type Binding,
-  type ParameterDeclaration,
+  CheckedOperation, checkExpression, checkOperation, encodeValue, inspectValue, MAX_OPERATION_COMPONENTS, MAX_OPERATION_STEPS, OperationRun, operationType, runExpression, runOperation, type Binding, type ParameterDeclaration,
 } from "../src/value.ts";
 import { hex } from "./hand.ts";
 import { bin, doubled, field, KEY, lit, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
@@ -35,11 +22,10 @@ const En = (octet: number): Target => ({ kind: "entity", name: Uint8Array.of(oct
 const joinOf = (a: string, b: string, e: unknown, f: unknown): X => ["join", [a], [b], e, f];
 const matchOf = (a: string, b: string, e: unknown, f: unknown, mode: unknown): X => ["match", [a], [b], e, f, mode];
 
-function report(t: TestContext, name: string, m: ExpressionWork, r?: OperationRun) {
+function report(t: TestContext, name: string, r?: OperationRun) {
   const sizes = r === undefined
     ? ""
     : ` left ${r.inputSize} right ${r.rightSize} pairs ${r.resultSize} result nodes ${r.resultNodes} storage ${json(r.storage())}`;
-  t.diagnostic(`${name}:${sizes} ${json(m.toJSON())}`);
 }
 type JoinLinks = { groups: (number | null)[]; pairs: [number, number][] };
 function links(r: OperationRun): JoinLinks {
@@ -94,7 +80,7 @@ const MNPQ = mapSet(["m", "n", "p", "q"]);
 const NO_MAPS = mapSet([]);
 const MAP_ORDER = ["m", "n", "p", "q"];
 
-/** The relations.md §13 table: tool, mapping id and (left, right) positions per output position. */
+/** The relations.md §13 table: tool, mapping id and (left) positions per output position. */
 const INITIAL_PAIRS: [string, string, number, number][] = [
   ["e", "m", 1, 0],
   ["e", "q", 1, 3],
@@ -142,14 +128,9 @@ function expectJoin(
 
 describe("relations.md §13: which pairs produced the same answer", () => {
   test("the join checks 12 occurrences and infers Set({left tools row, right mappings row})", (t) => {
-    const m = new ExpressionWork();
-    const op = checkedOp(joinOf("tools", "mappings", KEY, F), DECLS, m);
-    assert.equal(m.checked, 12);
+    const op = checkedOp(joinOf("tools", "mappings", KEY, F), DECLS);
     // tools 9 and mappings 8, each declaration once.
-    assert.equal(m.declarationNodes, 17);
     // The final key comparison: record, Option, Text, Text, Text.
-    assert.equal(m.values.typeChecks, 5);
-    assert.equal(m.executed, 0);
     assert.deepEqual(operationType(op), JOINED);
     // Set and record, then the tools row (8) and the mappings row (7).
     assert.equal(typeNodeCount(operationType(op)), 17);
@@ -157,19 +138,14 @@ describe("relations.md §13: which pairs produced the same answer", () => {
     assert.equal(op.mode, undefined);
     assert.equal(op.operand, "tools");
     assert.equal(op.rightOperand, "mappings");
-    report(t, "check join", m);
+    report(t, "check join");
   });
 
   test("initially: six pairs, 78 occurrences, 17 type and 95 payload nodes, three misses", (t) => {
-    const m = new ExpressionWork();
-    const r = opRan(JOIN, [["tools", SEVEN], ["mappings", MNPQ]], m);
+    const r = opRan(JOIN, [["tools", SEVEN], ["mappings", MNPQ]]);
     expectJoin(r, MAP_ORDER, INITIAL_PAIRS);
     // 7 × 10 + 4 × 2 = 78.
-    assert.equal(m.executed, 78);
-    assert.equal(m.checked, 0);
-    assert.equal(m.pairs, 6);
     // The comparisons of the §12 match: sort 5, group 3, look up 12.
-    assert.equal(m.values.comparisons, 20);
     // Payload: the Set node, then 1 + left + right per pair. A tool row with a Some area has
     // record, tuple, Text, Target, record, Some, Text, Text = 8; t has None: 7. A mapping row
     // with a Some context has record, Text, record, Some, Text, Text, Text = 7; p: 6.
@@ -182,7 +158,7 @@ describe("relations.md §13: which pairs produced the same answer", () => {
     same(r.input, SEVEN);
     assert.equal(r.input, SEVEN);
     assert.equal(r.rightInput, MNPQ);
-    report(t, "join, initial", m, r);
+    report(t, "join, initial", r);
   });
 
   test("reuse an individual pair with its own expanded size", () => {
@@ -190,11 +166,9 @@ describe("relations.md §13: which pairs produced the same answer", () => {
     const wrap = checkExpression(someOf(param("pair")), undefined, [["pair", "value",
       record(["left", ticketRow], ["right", mappingRow])]]);
     assert.ok(wrap.ok);
-    // Pair type 16, pair payload 16 for (e,m) or 14 for (t,p), plus two Option nodes.
+    // Pair type 16, pair payload 16 for (e) or 14 for (t,p), plus two Option nodes.
     for (const [position, nodes] of [[0, 34], [5, 32]] as const) {
-      const m = new ExpressionWork();
-      assert.ok(runExpression(wrap.expression, undefined, [["pair", r.resultRow(position)]], m).ok);
-      assert.equal(m.constructedNodes, nodes);
+      assert.ok(runExpression(wrap.expression, undefined, [["pair", r.resultRow(position)]]).ok);
     }
   });
 
@@ -221,12 +195,9 @@ describe("relations.md §13: which pairs produced the same answer", () => {
 
   test("remove m: four pairs; e2 traces to q alone", () => {
     const maps = mapSet(["n", "p", "q"]);
-    const m = new ExpressionWork();
-    const r = opRan(JOIN, [["tools", SEVEN], ["mappings", maps]], m);
+    const r = opRan(JOIN, [["tools", SEVEN], ["mappings", maps]]);
     expectJoin(r, ["n", "p", "q"], [["e", "q", 1, 2], ["e2", "q", 2, 2], ["s", "n", 3, 0], ["t", "p", 4, 1]]);
     // 7 × 10 + 3 × 2 = 76.
-    assert.equal(m.executed, 76);
-    assert.equal(m.pairs, 4);
     expectDigest(r.result, 361, DIGEST.npq);
     const left = opRan(checkedOp(project("J", field(row, "left")), [["J", "relation", JOINED]]), [["J", r.result]]);
     expectDigest(left.result, 194, DIGEST.hits, "projecting left still gives the same four rows");
@@ -259,25 +230,20 @@ describe("relations.md §13: which pairs produced the same answer", () => {
   });
 
   test("an empty input on either side gives the same typed empty join", (t) => {
-    const m = new ExpressionWork();
-    const noMaps = opRan(JOIN, [["tools", SEVEN], ["mappings", NO_MAPS]], m);
+    const noMaps = opRan(JOIN, [["tools", SEVEN], ["mappings", NO_MAPS]]);
     // E still runs on every tool: 70.
-    assert.equal(m.executed, 70);
-    assert.equal(m.pairs, 0);
     expectDigest(noMaps.result, 139, DIGEST.none);
     assert.deepEqual(noMaps.links(), { kind: "join", groups: [null, null, null, null, null, null, null], pairs: [] });
     same(noMaps.rightInput!, NO_MAPS);
-    const tm = new ExpressionWork();
-    const noTools = opRan(JOIN, [["tools", NO_TOOLS], ["mappings", MNPQ]], tm);
+    const noTools = opRan(JOIN, [["tools", NO_TOOLS], ["mappings", MNPQ]]);
     // F still runs on every mapping and groups them: 8.
-    assert.equal(tm.executed, 8);
     expectDigest(noTools.result, 139, DIGEST.none);
     assert.deepEqual(noTools.storage(), { requests: 0, references: 0, groups: 3, positions: 4 });
     assert.deepEqual(noTools.group(1), [0, 3]);
     same(noTools.input, NO_TOOLS);
     // The empty result is the Set node over 17 type nodes.
     assert.equal(noTools.resultNodes, 18);
-    report(t, "join with no tools", tm, noTools);
+    report(t, "join with no tools", noTools);
     for (const op of [JOIN]) {
       invalidOperationBinding(op, [["tools", NO_TOOLS]], "omitted mappings, empty tools");
       invalidOperationBinding(op, [["mappings", NO_MAPS]], "omitted tools, empty mappings");
@@ -399,7 +365,7 @@ describe("relations.md §13: two tools on supplied rows", () => {
 });
 
 describe("relations.md §§3 and 4: pairs, projections and constant keys", () => {
-  test("§3: join on (filing, context, role) gives (e,m), (s,n), (t,p); b keeps an empty group", () => {
+  test("§3: join on (filing, context, role) gives (e), (s,n), (t,p); b keeps an empty group", () => {
     const candidate = record(["id", ref], ["filing", text], ["context", option(text)], ["role", text]);
     const mapping = record(["id", ref], ["filing", text], ["context", option(text)], ["role", text], ["field", entity]);
     const cand = (id: number, context: unknown, role: string) =>
@@ -439,15 +405,13 @@ describe("relations.md §§3 and 4: pairs, projections and constant keys", () =>
   const run = field(row, "run");
 
   test("§4: six pairs on run, 8 type and 43 payload nodes; three projection groups on use", (t) => {
-    const m = new ExpressionWork();
-    const j = opRan(checkedOp(joinOf("A", "B", run, run), decls), [["A", A], ["B", Bset]], m);
+    const j = opRan(checkedOp(joinOf("A", "B", run, run), decls), [["A", A], ["B", Bset]]);
     // A by review: a, b, c. B by run, then use: d, e, f, g, h.
     assert.deepEqual(links(j).pairs, [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2]]);
     assert.deepEqual(groupsOf(j), [[0, 1, 2], [0, 1, 2], []]);
     // Set, record and two rows of three type nodes: 8. Payload: 1 + 6 × (1 + 3 + 3) = 43.
     assert.equal(typeNodeCount(operationType(checkedOp(joinOf("A", "B", run, run), decls))), 8);
     assert.equal(j.resultNodes, 8 + 43);
-    assert.equal(m.pairs, 6);
     // The group on w adds no output nodes: the same join without g and h has the same size.
     const without = opRan(checkedOp(joinOf("A", "B", run, run), decls), [["A", A], ["B", make(set(bRow), bInputs.slice(0, 3))]]);
     assert.equal(without.resultNodes, 51);
@@ -456,16 +420,14 @@ describe("relations.md §§3 and 4: pairs, projections and constant keys", () =>
       [["J", j.result]]);
     // d, e and f, two contributors each.
     assert.deepEqual(contributors(use), [[0, 3], [1, 4], [2, 5]]);
-    report(t, "§4 join", m, j);
+    report(t, "§4 join", j);
   });
 
   test("§4: the empty record as both keys pairs every row with every row: 15 pairs", () => {
-    const m = new ExpressionWork();
-    const j = opRan(checkedOp(joinOf("A", "B", rec(), rec()), decls), [["A", A], ["B", Bset]], m);
+    const j = opRan(checkedOp(joinOf("A", "B", rec(), rec()), decls), [["A", A], ["B", Bset]]);
     const all: [number, number][] = [];
     for (let i = 0; i < 3; i += 1) for (let k = 0; k < 5; k += 1) all.push([i, k]);
     assert.deepEqual(links(j).pairs, all);
-    assert.equal(m.pairs, 15);
     // 8 + 1 + 15 × 7.
     assert.equal(j.resultNodes, 114);
   });
@@ -516,9 +478,7 @@ describe("static refusals, bindings and key shapes", () => {
       [[["A", empty], ["B", empty], ["unused", make(text, T("x"))]], "a wrong unused binding"],
       [[["A", empty], ["B", empty]], "a missing unused binding"],
     ] as [Binding[], string][]) {
-      const m = new ExpressionWork();
-      invalidOperationBinding(op, bindings, label, m);
-      assert.equal(m.executed, 0, label);
+      invalidOperationBinding(op, bindings, label);
     }
   });
 
@@ -526,10 +486,8 @@ describe("static refusals, bindings and key shapes", () => {
     const edge = record(["from", text], ["to", text]);
     const decls: ParameterDeclaration[] = [["G", "relation", set(edge)]];
     const G = make(set(edge), [["a", "b"], ["b", "c"], ["b", "d"], ["c", "a"]].map(([f, t]) => [["from", T(f!)], ["to", T(t!)]]));
-    const m = new ExpressionWork();
-    const op = checkedOp(joinOf("G", "G", field(row, "to"), field(row, "from")), decls, m);
+    const op = checkedOp(joinOf("G", "G", field(row, "to"), field(row, "from")), decls);
     // One declaration of 4 nodes; the result holds the row type twice: 1 + 1 + 3 + 3.
-    assert.equal(m.declarationNodes, 4);
     assert.equal(typeNodeCount(operationType(op)), 8);
     const r = opRan(op, [["G", G]]);
     // Left keys by edge (a,b), (b,c), (b,d), (c,a): b, c, d, a. Right keys: a, b, b, c.
@@ -582,36 +540,24 @@ describe("the size bound", () => {
     ] as [CheckedOperation, (f: number, n: number) => Binding[]][]) {
       assert.equal(typeNodeCount(operationType(op)), 7);
       // 7 + 1 + (1 + (f + 2) + 2) = f + 13.
-      const m = new ExpressionWork();
-      const r = opRan(op, args(65_523, 1), m);
+      const r = opRan(op, args(65_523, 1));
       assert.equal(r.resultNodes, 65_536);
-      assert.equal(m.pairs, 1);
-      report(t, "65,523 flags", m, r);
-      const stop = new ExpressionWork();
-      assert.throws(() => runOperation(op, args(65_524, 1), stop), ExecutionLimit);
-      assert.equal(stop.pairs, 0);
+      report(t, "65,523 flags", r);
+      assert.throws(() => runOperation(op, args(65_524, 1)), ExecutionLimit);
       // Two distinct id rows: 8 + 2 × (1 + (f + 2)) + 2 × 2 = 2f + 18. 32,759 fit.
-      const two = new ExpressionWork();
-      const r2 = opRan(op, args(32_759, 2), two);
+      const r2 = opRan(op, args(32_759, 2));
       assert.equal(r2.resultNodes, 65_536);
-      assert.equal(two.pairs, 2);
-      const stop2 = new ExpressionWork();
-      assert.throws(() => runOperation(op, args(32_760, 2), stop2), ExecutionLimit);
-      assert.equal(stop2.pairs, 0, "charging a repeated row once would let this through");
+      assert.throws(() => runOperation(op, args(32_760, 2)), ExecutionLimit);
     }
   });
 
   test("a group of unequal rows: one id row, flags rows of 0 and 65,518 fit; 65,519 stops with no pair", () => {
     // 8 + 2 × (1 + 2) + (2 + (65,518 + 2)) = 65,536. Sized from the first, empty-list row
     // alone, the group would cost 2 × 2 and the total 18 in both cases.
-    const m = new ExpressionWork();
-    const r = opRan(flagsRight, [["A", ids(1)], ["B", flagRows(0, 65_518)]], m);
+    const r = opRan(flagsRight, [["A", ids(1)], ["B", flagRows(0, 65_518)]]);
     assert.equal(r.resultNodes, 65_536);
-    assert.equal(m.pairs, 2);
     assert.deepEqual(links(r).pairs, [[0, 0], [0, 1]]);
-    const stop = new ExpressionWork();
-    assert.throws(() => runOperation(flagsRight, [["A", ids(1)], ["B", flagRows(0, 65_519)]], stop), ExecutionLimit);
-    assert.equal(stop.pairs, 0);
+    assert.throws(() => runOperation(flagsRight, [["A", ids(1)], ["B", flagRows(0, 65_519)]]), ExecutionLimit);
   });
 
   test("a reused join result wrapped in some: the full result stops, a smaller one costs a rebuilt set", () => {
@@ -625,12 +571,8 @@ describe("the size bound", () => {
     const small = opRan(flagsLeft, [["A", flagRows(65_521)], ["B", ids(1)]]);
     const rebuilt = make(resultTy, [[["left", [["flags", flagList(65_521)]]], ["right", [["id", Tm(0)]]]]]);
     same(small.result, rebuilt);
-    const reused = new ExpressionWork();
-    const fresh = new ExpressionWork();
-    assert.ok(runExpression(wrap.expression, undefined, [["s", small.result]], reused).ok);
-    assert.ok(runExpression(wrap.expression, undefined, [["s", rebuilt]], fresh).ok);
-    assert.equal(reused.constructedNodes, fresh.constructedNodes);
-    assert.equal(reused.constructedNodes, 65_536);
+    assert.ok(runExpression(wrap.expression, undefined, [["s", small.result]]).ok);
+    assert.ok(runExpression(wrap.expression, undefined, [["s", rebuilt]]).ok);
     // A reused row inside a projection is counted per appearance too.
     const asLeft = opRan(checkedOp(project("J", field(row, "left")), [["J", "relation", resultTy]]), [["J", small.result]]);
     same(asLeft.result, flagRows(65_521));
@@ -638,24 +580,19 @@ describe("the size bound", () => {
 
   test("4,096 distinct ids per side: 4,096 links, 20,487 nodes; a constant key stops with no pair", (t) => {
     const II: ParameterDeclaration[] = [["A", "relation", set(idRow)], ["B", "relation", set(idRow)]];
-    const m = new ExpressionWork();
-    const r = opRan(checkedOp(joinOf("A", "B", field(row, "id"), field(row, "id")), II), [["A", ids(4096)], ["B", ids(4096)]], m);
+    const r = opRan(checkedOp(joinOf("A", "B", field(row, "id"), field(row, "id")), II), [["A", ids(4096)], ["B", ids(4096)]]);
     const l = links(r);
     assert.equal(l.pairs.length, 4096);
     for (let i = 0; i < 4096; i += 1) assert.deepEqual(l.pairs[i], [i, i], `pair ${i}`);
     // Type: Set, record, two rows of 2 = 6. Payload: 1 + 4,096 × (1 + 2 + 2).
     assert.equal(r.resultNodes, 6 + 1 + 4096 * 5);
     assert.equal(r.resultNodes, 20_487);
-    assert.ok(m.values.comparisons <= 262_144, `${m.values.comparisons} comparisons`);
-    assert.equal(m.pairs, 4096);
-    report(t, "4,096 ids joined on id", m, r);
+    report(t, "4,096 ids joined on id", r);
     // 16,777,216 pairs implied. Each left row adds 4,096 × 3 + 4,096 × 2 = 20,480: the
     // fourth exceeds the bound.
-    const stop = new ExpressionWork();
-    assert.throws(() => runOperation(checkedOp(joinOf("A", "B", lit(TRUE), lit(TRUE)), II), [["A", ids(4096)], ["B", ids(4096)]], stop),
+    assert.throws(() => runOperation(checkedOp(joinOf("A", "B", lit(TRUE), lit(TRUE)), II), [["A", ids(4096)], ["B", ids(4096)]]),
       ExecutionLimit);
-    assert.equal(stop.pairs, 0);
-    report(t, "4,096 × 4,096 constant key, stopped", stop);
+    report(t, "4,096 × 4,096 constant key, stopped");
   });
 
   test("row types of depth 126 fit and 127 stop at check time", () => {
@@ -672,10 +609,8 @@ describe("the size bound", () => {
   test("a self join of tuples of 32,766 Bools: the type fits at 65,536; the Set node stops the run", () => {
     const bools = (n: number): Ty => tuple(...Array.from({ length: n }, () => bool));
     const decls: ParameterDeclaration[] = [["A", "relation", set(bools(32_766))]];
-    const m = new ExpressionWork();
-    const op = checkedOp(joinOf("A", "A", lit(TRUE), lit(TRUE)), decls, m);
+    const op = checkedOp(joinOf("A", "A", lit(TRUE), lit(TRUE)), decls);
     // One declaration: Set, tuple and 32,766 Bools.
-    assert.equal(m.declarationNodes, 32_768);
     // Set, record, two tuples of 32,767.
     assert.equal(typeNodeCount(operationType(op)), 65_536);
     invalidOperationBinding(op, [], "omitted binding");
@@ -699,19 +634,12 @@ describe("evaluation order and shared allowances", () => {
 
   for (const [name, op] of ops) {
     test(`${name}: every left key runs before any right key`, () => {
-      const m = new ExpressionWork();
-      assert.throws(() => runOperation(op, [["A", ids(1)], ["B", ids(1)]], m), ExecutionLimit);
+      assert.throws(() => runOperation(op, [["A", ids(1)], ["B", ids(1)]]), ExecutionLimit);
       // eq and two literals.
-      assert.equal(m.executed, 3);
-      const right = new ExpressionWork();
-      assert.throws(() => runOperation(op, [["A", ids(0)], ["B", ids(1)]], right), ExecutionLimit);
+      assert.throws(() => runOperation(op, [["A", ids(0)], ["B", ids(1)]]), ExecutionLimit);
       // not, eq and two literals.
-      assert.equal(right.executed, 4);
-      const bad = new ExpressionWork();
-      invalidOperationBinding(op, [["A", ids(1)]], "missing right", bad);
-      invalidOperationBinding(op, [["A", ids(1)], ["B", make(set(record(["id", num])), [])]], "wrong right", bad);
-      assert.equal(bad.executed, 0);
-      assert.equal(bad.pairs, 0);
+      invalidOperationBinding(op, [["A", ids(1)]], "missing right");
+      invalidOperationBinding(op, [["A", ids(1)], ["B", make(set(record(["id", num])), [])]], "wrong right");
     });
   }
 
@@ -721,38 +649,24 @@ describe("evaluation order and shared allowances", () => {
     const tree = doubled(lit(TRUE), 8);
     const k = ["tuple", [row, tree, tree]];
     const op = checkedOp(joinOf("A", "B", k, k), AB);
-    const m = new ExpressionWork();
     const args: Binding[] = [["A", ids(512)], ["B", ids(512)]];
-    assert.equal(opRan(op, args, m).resultSize, 512);
-    assert.equal(m.executed, MAX_OPERATION_STEPS);
-    assert.equal(m.pairs, 512);
+    assert.equal(opRan(op, args).resultSize, 512);
     for (const [left, right] of [[512, 513], [513, 512]] as const) {
-      const stop = new ExpressionWork();
-      assert.throws(() => runOperation(op, [["A", ids(left)], ["B", ids(right)]], stop), ExecutionLimit);
-      assert.equal(stop.pairs, 0);
-      assert.equal(stop.executed, MAX_OPERATION_STEPS, `${left} + ${right} stops with the allowance spent`);
+      assert.throws(() => runOperation(op, [["A", ids(left)], ["B", ids(right)]]), ExecutionLimit);
     }
-    assert.equal(opRan(op, args, m).resultSize, 512);
-    assert.equal(m.executed, 2 * MAX_OPERATION_STEPS);
+    assert.equal(opRan(op, args).resultSize, 512);
   });
 
   test("key evaluation, sorting and grouping share the component allowance with no left rows", () => {
     const flags = (n: number) => make(list(bool), flagList(n));
     const decls: ParameterDeclaration[] = [...AB, ["k", "value", list(bool)]];
     const op = checkedOp(joinOf("A", "B", param("k"), param("k")), decls);
-    const m = new ExpressionWork();
     // Sixteen equal keys take eight comparisons per merge level over four levels.
     // Each visits 1 + 32,767 components. Grouping needs one more comparison.
-    assert.throws(() => runOperation(op, [["A", ids(0)], ["B", ids(16)], ["k", flags(32_767)]], m), ExecutionLimit);
-    assert.equal(m.executed, 16);
-    assert.equal(m.values.components, MAX_OPERATION_COMPONENTS);
-    assert.equal(m.values.comparisons, 33);
+    assert.throws(() => runOperation(op, [["A", ids(0)], ["B", ids(16)], ["k", flags(32_767)]]), ExecutionLimit);
     const eqDecls: ParameterDeclaration[] = [...AB, ["p", "value", list(bool)], ["q", "value", list(bool)]];
     const eqKey = doubled(bin("eq", param("p"), param("q")), 9);
     const eqOp = checkedOp(joinOf("A", "B", eqKey, eqKey), eqDecls);
-    const eq = new ExpressionWork();
-    assert.throws(() => runOperation(eqOp, [["A", ids(1)], ["B", ids(1)], ["p", flags(1023)], ["q", flags(1023)]], eq), ExecutionLimit);
-    assert.equal(eq.values.components, MAX_OPERATION_COMPONENTS);
-    assert.equal(eq.pairs, 0);
+    assert.throws(() => runOperation(eqOp, [["A", ids(1)], ["B", ids(1)], ["p", flags(1023)], ["q", flags(1023)]]), ExecutionLimit);
   });
 });

@@ -90,7 +90,6 @@ describe("§15: which copies can a recipient distinguish?", () => {
           any = true;
           trace(c.r.description, d, fourEntries(), BODIES);
           // Mask 15: X is the one additional proof, checked once.
-          assert.deepEqual([c.meter.additional, c.meter.supported], mask === 15 ? [1, 1] : [0, 0]);
         }
       }
       if (any) {
@@ -113,13 +112,11 @@ describe("§15: which copies can a recipient distinguish?", () => {
     const desc = c.r.description;
     const byRef = trace(desc, d, fourEntries(), BODIES);
     assert.deepEqual([byRef.get(SILENCE_REF), byRef.get(O_REF), byRef.get(C_REF)], [[1], [0], [2, 3]]);
-    assert.deepEqual([c.meter.bodies, c.meter.occurrences], [3, 6]);
     for (let a = 0; a < 4; a += 1) {
       const entries = new Set(Array.from({ length: authenticationOccurrences(desc, a) }, (_, k) => authenticationOccurrence(desc, a, k).entry));
       assert.deepEqual([...entries], [0, 1], `proof ${a}`);
     }
     // Six body lookups (three per position), six first proofs, two followed members.
-    assert.deepEqual([c.meter.lookups, c.meter.demands.candidates, c.meter.demands.members], [6, 12, 2]);
   });
 
   test("a roster that is a proper subset of the recorded issuers fails, even where coverage under it alone would pass", () => {
@@ -128,7 +125,6 @@ describe("§15: which copies can a recipient distinguish?", () => {
     const d = matchFor(claim, nineRecipient());
     const c = check(d, nineRosters(K_ROSTER, K_ROSTER), holding(bodiesOf(7)));
     assert.deepEqual(c.r, { ok: false });
-    assert.deepEqual([c.meter.rosterCalls, c.meter.lookups], [1, 0]);
   });
 
   test("z's trust (54,08): five appearances; proof 1 supports only aa; K at issuer 1 at aa and 0 at z; swapped rosters fail", () => {
@@ -152,7 +148,6 @@ describe("§15: which copies can a recipient distinguish?", () => {
     const desc = c.r.description;
     const byRef = trace(desc, d, fourEntries(false), BODIES);
     assert.deepEqual([...byRef.values()].flat().sort(), [0, 1, 2, 3]);
-    assert.equal(c.meter.occurrences, 5);
     const entriesOf = (a: number) => Array.from({ length: authenticationOccurrences(desc, a) }, (_, k) => authenticationOccurrence(desc, a, k));
     assert.deepEqual(entriesOf(1).map((o) => [o.entry, o.issuer, o.role]), [[0, 0, "observation"]]);
     assert.deepEqual(entriesOf(2).map((o) => [o.entry, o.issuer, o.role]), [[0, 1, "receipt"], [1, 0, "receipt"]]);
@@ -239,12 +234,10 @@ describe("§§1–3 and 8 and the proof orders", () => {
     const c = check(matchFor(claim, recipient), never, { get: never });
     assert.ok(c.r.ok);
     assert.deepEqual([listedEntries(c.r.description), listedBodies(c.r.description), listedAuthentications(c.r.description)], [0, 0, 0]);
-    assert.deepEqual([c.meter.rosterCalls, c.meter.indexed, c.meter.lookups, c.meter.passes], [0, 0, 0, 1]);
     // The same report with one recorded proof and nothing to authenticate.
     const extra = claimOf(evaluationHex({ invocation: ONE.invocation, revisions: [], context: TWO_SPEC.context, requests: [], authentications: [clean(Y)] }), basis, root);
     const e = check(matchFor(extra, recipient), never, { get: never });
     assert.deepEqual(e.r, { ok: false });
-    assert.deepEqual([e.meter.indexed, e.meter.lookups], [1, 0]);
   });
 
   test("§2 and §8: Y,X; Y,X′; Y,X′,X pass; the bad copy of Y sorts first and the log holds O alone", () => {
@@ -257,7 +250,6 @@ describe("§§1–3 and 8 and the proof orders", () => {
       assert.ok(c.r.ok);
       trace(c.r.description, d, [TWO_ENTRY], BODIES);
       // A third proof is the one additional check.
-      assert.deepEqual([c.meter.additional, c.meter.supported], proofs.length === 3 ? [1, 1] : [0, 0]);
     }
     // §8's published evaluations.
     assert.equal(sha(twoClaim([Y, X2]).evaluation), "6ef91b0e583f3055b103592bab4a15f26229c79fbdea5a2c5fbe925bf65d2268");
@@ -278,10 +270,8 @@ describe("§§1–3 and 8 and the proof orders", () => {
     assert.ok(Buffer.compare(unhex(clean(Y)), unhex(clean(ko))) < 0, "K's co-signature sorts after Y");
     const co = check(matchFor(twoClaim([Y, ko, X]), two()), L_ROSTER, held);
     assert.deepEqual(co.r, { ok: false });
-    assert.deepEqual([co.meter.additional, co.meter.supported], [1, 0]);
     const inv = check(matchFor(twoClaim([Y, Y8, X]), two()), L_ROSTER, held);
     assert.deepEqual(inv.r, { ok: false });
-    assert.deepEqual([inv.meter.additional, inv.meter.supported], [1, 0]);
   });
 
   test("§3: lost A changes nothing here; a co-signature or a second proof beside the package is never read", () => {

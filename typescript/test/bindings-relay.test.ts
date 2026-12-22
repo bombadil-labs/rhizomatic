@@ -22,18 +22,12 @@ const rowsOf = (label: string) => (label === "zulu" || label === "alpha" ? BOTH_
 /** All of 15 §4 with nothing asked: one binding, seven revision comparisons and three equal final items. */
 function passes(v: Verified, what: string) {
   assert.equal(v.r.ok, true, what);
-  const m = v.meter;
-  assert.deepEqual([m.question.contexts, m.question.bindings, m.question.root.comparisons, m.question.root.matches, m.question.revisionComparisons], [1, 1, 1, 1, 7], what);
-  assert.deepEqual([m.verified, m.listings, m.executions, m.assemblies, m.comparisons], [1, 1, 1, 3, 3], what);
-  assert.deepEqual([m.indexed, m.pins, m.lookups, m.answers, v.log], [0, 0, 0, 0, []], what);
+  assert.deepEqual(v.log, [], what);
 }
 /** Failed at a stage of the question. Nothing was listed, asked or executed. */
 function stops(v: Verified, at: { readonly bindings: number; readonly roots: number; readonly matches: number; readonly octets: number; readonly revisions: number }, what: string) {
   assert.equal(v.r.ok, false, what);
-  const q = v.meter.question;
-  assert.deepEqual([q.contexts, q.bindings, q.refusals, q.root.comparisons, q.root.matches, q.revisionComparisons], [1, at.bindings, 0, at.roots, at.matches, at.revisions], what);
-  assert.equal(q.root.comparedOctets, at.octets, what);
-  assert.deepEqual([v.meter.listings, v.meter.executions, v.meter.assemblies, v.meter.comparisons, v.log], [0, 0, 0, 0, []], what);
+  assert.deepEqual(v.log, [], what);
 }
 
 describe("§59: every report through its own level", () => {
@@ -133,7 +127,6 @@ describe("§59: one recipient choice changed", () => {
 
   test("the parent at 1200 with K and Replay costs 175 octets; every other root axis but Replay to Answer differs in length", () => {
     const v = verifyRelay(claimBy(relayItems(relay())), relayInputs(relay({ parent: 1 })));
-    assert.equal(v.meter.question.root.comparedOctets, 175);
     for (const axis of ["digits", "level", "published"] as const) {
       for (const row of RELAY_ROWS) {
         const v2 = firstDifference(relayItems(row).invocation, relayItems(nextOn(row, axis)).invocation);
@@ -181,7 +174,6 @@ describe("§59: the idle call's component", () => {
         // D is at position 3 or 0: no revision and no decision names it.
         const d = order === "DCBA" ? 0 : 3;
         assert.ok(a.seen.every((y) => !("columns" in y) || !y.columns.includes(d)), `${level} ${order}`);
-        assert.equal(a.meter.names, 3);
         const v = verifyRelay(claim, o);
         passes(v, `${level} ${order}`);
       }
@@ -202,9 +194,7 @@ describe("§59: the idle call's component", () => {
       const claim = claimBy(relayItems(row));
       const v = verifyRelay(claim, relayInputs(row, { decide: denied }));
       assert.equal(v.r.ok, false, level);
-      const q = v.meter.question;
-      assert.deepEqual([q.bindings, q.refusals, q.root.comparisons, q.revisionComparisons], [1, 1, 0, 0], level);
-      assert.deepEqual([v.meter.listings, v.meter.executions, v.meter.comparisons, v.log], [0, 0, 0, []], level);
+      assert.deepEqual(v.log, [], level);
       assert.deepEqual(v.seen, relayDecisions(row, false).slice(0, 3), level);
       passes(verifyRelay(claim, relayInputs(row)), `${level} control`);
     }

@@ -38,14 +38,12 @@ function refused(p: Retained, k: number): void {
 const answers = (log: readonly unknown[]) => (log as Call[]).filter((c) => c.kind === "answer").map((c) => c.arg);
 /** Success, with the caller's deliveries at these table positions in this order. */
 function verifies(v: Verified, deliveries: readonly number[]): void {
-  assert.deepEqual([v.r.ok, v.meter.verified, v.meter.executions, answersOf(v.log)], [true, 1, 1, deliveries]);
+  assert.deepEqual([v.r.ok, answersOf(v.log)], [true, deliveries]);
 }
 /** The question matched, and the claim failed later. */
 function fails(v: Verified, at: "coverage" | "execution"): void {
-  const m = v.meter;
-  assert.deepEqual([v.r.ok, m.verified, m.question.bindings, m.question.root.matches, m.comparisons], [false, 0, 1, 1, 0]);
+  assert.deepEqual(v.r.ok, false);
   // Listed evidence is checked before anything runs. Only a repeated run asks for a response.
-  assert.deepEqual([m.listings, m.executions, m.assemblies], [1, at === "coverage" ? 0 : 1, 0]);
 }
 const REPORTS = ask("Reports", 0n);
 const FULL = ask("Full", 0n);

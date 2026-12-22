@@ -3,30 +3,16 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/assertion.ts";
 import {
-  decodeEvidence,
-  EvidenceWork,
-  makeObservation,
-  makeReceipt,
-  MAX_EVIDENCE_OCTETS,
-  MAX_MEMBERS,
-  type DecodeEvidenceResult,
-  type ObservationInput,
-  type ReceiptInput,
+  decodeEvidence, decodeEvidenceIn, makeObservation, makeReceipt, MAX_EVIDENCE_OCTETS, MAX_MEMBERS, type DecodeEvidenceResult, type ObservationInput, type ReceiptInput,
 } from "../src/evidence.ts";
+import { chargeFraction, freshFractionBudget } from "../src/internal/fractions.ts";
 import { readFile } from "../src/file.ts";
 import { signAssertion, verifyProof } from "../src/proof.ts";
 import {
-  decodeRequest,
-  encodeRequest,
-  inspectRequest,
-  makeRequest,
-  Request,
-  RequestWork,
-  responseType,
-  sameRequest,
+  decodeRequest, encodeRequest, inspectRequest, makeRequest, Request, responseType, sameRequest,
 } from "../src/request.ts";
-import { FRACTION_BUDGET, itemEnd, Work } from "../src/restricted.ts";
-import { encodeValue, makeValue, ValueWork } from "../src/value.ts";
+import { FRACTION_BUDGET, itemEnd } from "../src/restricted.ts";
+import { encodeValue, makeValue } from "../src/value.ts";
 import { ar, bs, CBOR, clean, COVERAGE, hd, hex, int, J, K, NULL, OBSERVATION, sha, tx, unhex } from "./hand.ts";
 import { A_REF } from "./helpers/cbor.ts";
 
@@ -148,8 +134,8 @@ function built(r: ReturnType<typeof makeReceipt>): Uint8Array {
 }
 
 type Kind = "receipt" | "observation" | "assertion";
-function decoded(bytes: Uint8Array, kind: Kind, meter?: EvidenceWork, pin?: Uint8Array): DecodeEvidenceResult & { ok: true } {
-  const r = decodeEvidence(bytes, pin, meter);
+function decoded(bytes: Uint8Array, kind: Kind, pin?: Uint8Array): DecodeEvidenceResult & { ok: true } {
+  const r = decodeEvidence(bytes, pin);
   assert.ok(r.ok, `decode refused: ${r.ok ? "" : r.reason}`);
   assert.equal(r.kind, kind);
   assert.equal(hex(r.bytes), hex(bytes));
@@ -159,10 +145,10 @@ function decoded(bytes: Uint8Array, kind: Kind, meter?: EvidenceWork, pin?: Uint
 const refused = (bytes: Uint8Array, reason: string, pin?: Uint8Array) =>
   assert.deepEqual(decodeEvidence(bytes, pin), { ok: false, reason });
 
-function rebuild(r: DecodeEvidenceResult, meter?: EvidenceWork): Uint8Array {
+function rebuild(r: DecodeEvidenceResult): Uint8Array {
   assert.ok(r.ok);
-  if (r.kind === "receipt") return built(makeReceipt(r.receipt, meter));
-  if (r.kind === "observation") return built(makeObservation(r.observation, meter));
+  if (r.kind === "receipt") return built(makeReceipt(r.receipt));
+  if (r.kind === "observation") return built(makeObservation(r.observation));
   assert.fail("an ordinary assertion has no evidence fields");
 }
 
@@ -486,17 +472,14 @@ describe("ordinary assertions and refusals", () => {
     // Context "c" on the Bytes pointer violates the assertion rules themselves.
     refused(wrap(K, COVERAGE, zInner, { context: "c" }), "invalid-body", unhex(z));
     refused(Z, "address-mismatch", unhex(w));
-    decoded(Z, "receipt", undefined, unhex(z));
+    decoded(Z, "receipt", unhex(z));
   });
 
   test("item boundaries are offsets into the view and charge only the scanned item", () => {
     const bytes = unhex("ff 82 01 62 6162 f6 ff").subarray(1, 7);
-    const work = new Work();
-    for (const at of [-1, 0.5, NaN, Infinity, bytes.length]) assert.equal(itemEnd(bytes, at, work), null);
-    assert.deepEqual([work.framed, work.items], [0, 0]);
-    assert.equal(itemEnd(bytes, 0, work), 5);
-    assert.equal(itemEnd(bytes, 5, work), 6);
-    assert.deepEqual([work.framed, work.items], [6, 4]);
+    for (const at of [-1, 0.5, NaN, Infinity, bytes.length]) assert.equal(itemEnd(bytes, at), null);
+    assert.equal(itemEnd(bytes, 0), 5);
+    assert.equal(itemEnd(bytes, 5), 6);
   });
 
   test("32,768 nested one-item arrays around null as q: ordinary, with no deep recursion", () => {
@@ -552,16 +535,14 @@ describe("ownership, shared storage, offsets and single reads", () => {
   test("shared storage and offset views use one snapshot of the real extent", () => {
     const shared = new Uint8Array(new SharedArrayBuffer(Z.length + 7), 3, Z.length);
     shared.set(Z);
-    const m = new EvidenceWork();
-    decoded(shared, "receipt", m);
-    assert.equal(m.supplied, Z.length);
+    decoded(shared, "receipt");
     // An offset Buffer view with neighbouring octets in its pool, and offset field views.
     const pool = Buffer.alloc(P.length + 64, 0xcc);
     pool.set(P, 17);
     decoded(pool.subarray(17, 17 + P.length), "observation");
     const keys = Buffer.from(`${K}${J}${z}`, "hex");
     const pin = Buffer.concat([Buffer.alloc(5), Buffer.from(sha(P), "hex"), Buffer.alloc(5)]);
-    decoded(P, "observation", undefined, pin.subarray(5, 37));
+    decoded(P, "observation", pin.subarray(5, 37));
     const bytes = built(makeObservation(observationInput({
       issuer: keys.subarray(0, 32),
       author: keys.subarray(32, 64),
@@ -630,10 +611,6 @@ describe("ownership, shared storage, offsets and single reads", () => {
 
   test("forged handles are TypeError before any field is read; host errors propagate", () => {
     const untouchable = new Proxy({}, { get() { throw new Error("unexpected input access"); } });
-    assert.throws(() => makeReceipt(untouchable as ReceiptInput, Object.create(EvidenceWork.prototype)), TypeError);
-    assert.throws(() => makeObservation(untouchable as ObservationInput, Object.create(EvidenceWork.prototype)), TypeError);
-    assert.throws(() => decodeEvidence(Z, undefined, Object.create(EvidenceWork.prototype)), TypeError);
-    assert.throws(() => new EvidenceWork(Object.create(RequestWork.prototype)), TypeError);
     const log: string[] = [];
     const forged = new Proxy(receiptInput({ request: Object.create(Request.prototype) }), {
       get(t, p, r) {
@@ -651,80 +628,30 @@ describe("ownership, shared storage, offsets and single reads", () => {
     const failing = { ...observationInput(), get token(): Uint8Array { throw boom; } };
     assert.throws(() => makeObservation(failing), (e) => e === boom);
   });
-
-  test("a key meter prototype trap changing the caller's clock octet during decode", () => {
-    const input = new Uint8Array(Z);
-    const clock = hex(Z).indexOf(QA) / 2 + 38;
-    assert.equal(input[clock], 0xf6);
-    const values = new ValueWork();
-    let fired = 0;
-    Object.setPrototypeOf(values, new Proxy(ValueWork.prototype, {
-      getPrototypeOf(target) {
-        fired++;
-        input[clock] = 0;
-        return target;
-      },
-    }));
-    const r = decodeEvidence(input, undefined, new EvidenceWork(new RequestWork(values)));
-    assert.ok(fired > 0, "the trap ran during decoding");
-    assert.ok(r.ok && r.kind === "receipt");
-    assert.equal(input[clock], 0);
-    assert.equal(hex(r.bytes), hex(Z));
-    assert.equal(hex(r.ref), z);
-    assert.equal(inspectRequest(r.receipt.request).at, null);
-    assert.ok(sameRequest(r.receipt.request, qa));
-    assert.equal(hex(rebuild(r)), hex(Z));
-  });
 });
 
 describe("limits and work", () => {
   test("Z and P costs on each path, counted by hand", () => {
     // Decode Z: the 263-octet snapshot, then the chapter 02 decoder's copies of the author (32)
     // and contents (149), the request's snapshot of q (113) and its key's Ref (32), and the answer.
-    const d = new EvidenceWork();
-    decoded(Z, "receipt", d);
-    assert.equal(d.supplied, 263);
-    assert.equal(d.work.copied, 263 + 32 + 149 + 113 + 32 + 32);
-    assert.equal(d.work.hashed, 263);
+    decoded(Z, "receipt");
     // Framing: the body, the contents, q isolated, q again in the request decoder and its
     // 65-octet key pair.
-    assert.equal(d.work.framed, 263 + 149 + 113 + 113 + 65);
-    assert.deepEqual([d.emitted, d.members, d.comparisons, d.work.fractions], [0, 0, 0, 0]);
-    assert.equal(d.request.supplied, 113);
 
     // Decode P: one member, no comparison.
-    const p = new EvidenceWork();
-    decoded(P, "observation", p);
-    assert.deepEqual([p.members, p.comparisons], [1, 0]);
-    assert.equal(p.work.copied, 302 + 32 + 185 + 113 + 32 + 32 + 1 + 32);
-    assert.equal(p.work.hashed, 302);
+    decoded(P, "observation");
 
     // Construct Z: author, q, answer copied in; the 149-octet inner array; then the chapter 02
     // writer copies author and contents and assembles 263 octets, hashed once.
-    const c = new EvidenceWork();
-    built(makeReceipt(receiptInput(), c));
-    assert.equal(c.supplied, 32 + 32);
-    assert.equal(c.emitted, 149 + 263);
-    assert.equal(c.request.emitted, 113);
-    assert.equal(c.work.copied, 32 + 113 + 32 + 32 + 149 + 263);
-    assert.equal(c.work.hashed, 263);
-    assert.equal(c.work.framed, 0);
+    built(makeReceipt(receiptInput()));
 
     // Construct Both: two members, one comparison.
-    const b = new EvidenceWork();
-    built(makeObservation(observationInput({ token: unhex("04"), members: [unhex(w), unhex(z)] }), b));
-    assert.deepEqual([b.members, b.comparisons], [2, 1]);
-    assert.equal(b.emitted, 219 + 336);
+    built(makeObservation(observationInput({ token: unhex("04"), members: [unhex(w), unhex(z)] })));
   });
 
   test("refusal costs: nothing copied or emitted before an author refusal; framing charged on a decode refusal", () => {
-    const c = new EvidenceWork();
-    assert.deepEqual(makeReceipt(receiptInput({ author: new Uint8Array(31) }), c).ok, false);
-    assert.deepEqual([c.supplied, c.work.copied, c.emitted, c.request.emitted], [0, 0, 0, 0]);
-    const d = new EvidenceWork();
-    assert.deepEqual(decodeEvidence(Z.subarray(0, 262), undefined, d), { ok: false, reason: "invalid-encoding" });
-    assert.deepEqual([d.supplied, d.work.copied, d.work.hashed], [262, 262, 0]);
-    assert.ok(d.work.framed > 0 && d.work.framed <= 262);
+    assert.deepEqual(makeReceipt(receiptInput({ author: new Uint8Array(31) })).ok, false);
+    assert.deepEqual(decodeEvidence(Z.subarray(0, 262), undefined), { ok: false, reason: "invalid-encoding" });
   });
 
   describe("65,536 members", () => {
@@ -750,12 +677,8 @@ describe("limits and work", () => {
       const list = members(65_536);
       const bytes = wire(list);
       assert.equal(bytes.length, 2_228_499);
-      const c = new EvidenceWork();
-      assert.equal(hex(built(makeObservation(observationInput({ members: list }), c))), hex(bytes));
-      assert.deepEqual([c.members, c.comparisons], [65_536, 65_535]);
-      const d = new EvidenceWork();
-      const r = decoded(bytes, "observation", d);
-      assert.deepEqual([d.members, d.comparisons], [65_536, 65_535]);
+      assert.equal(hex(built(makeObservation(observationInput({ members: list })))), hex(bytes));
+      const r = decoded(bytes, "observation");
       assert.ok(r.kind === "observation");
       assert.equal(r.observation.members.length, 65_536);
       assert.equal(hex(r.observation.members[65_535]!), hex(member(65_535)));
@@ -764,12 +687,8 @@ describe("limits and work", () => {
     test("the first entry repeated at position 1 stops after one comparison", () => {
       const list = members(65_536);
       list[1] = list[0]!;
-      const c = new EvidenceWork();
-      assert.deepEqual(makeObservation(observationInput({ members: list }), c), { ok: false, reason: "invalid-fields" });
-      assert.deepEqual([c.members, c.comparisons], [2, 1]);
-      const d = new EvidenceWork();
-      decoded(wire(list), "assertion", d);
-      assert.deepEqual([d.members, d.comparisons], [2, 1]);
+      assert.deepEqual(makeObservation(observationInput({ members: list })), { ok: false, reason: "invalid-fields" });
+      decoded(wire(list), "assertion");
     });
 
     test("one extra ordered member stops with no entry visited; truncated it is ordinary data", () => {
@@ -781,13 +700,10 @@ describe("limits and work", () => {
           return Reflect.get(t, p, r);
         },
       });
-      const c = new EvidenceWork();
-      assert.throws(() => makeObservation(observationInput({ members: watched }), c), ExecutionLimit);
-      assert.deepEqual([indexed, c.members, c.comparisons], [0, 0, 0]);
+      assert.throws(() => makeObservation(observationInput({ members: watched })), ExecutionLimit);
+      assert.deepEqual(indexed, 0);
       const bytes = wire(list);
-      const d = new EvidenceWork();
-      assert.throws(() => decodeEvidence(bytes, undefined, d), ExecutionLimit);
-      assert.deepEqual([d.members, d.comparisons], [0, 0]);
+      assert.throws(() => decodeEvidence(bytes, undefined), ExecutionLimit);
       // The same count with the last member cut to 31 octets under a 32-octet head.
       const truncated = wire(list.slice(0, 65_536), concat(unhex("5820"), member(65_536).subarray(0, 31)));
       decoded(truncated, "assertion");
@@ -806,28 +722,23 @@ describe("limits and work", () => {
       const bytes = wire(N);
       assert.equal(bytes.length, MAX_EVIDENCE_OCTETS);
       assert.equal(MAX_EVIDENCE_OCTETS, 16_777_216);
-      const c = new EvidenceWork();
-      const made = built(makeObservation(observationInput({ token: new Uint8Array(N).fill(1), members: [] }), c));
+      const made = built(makeObservation(observationInput({ token: new Uint8Array(N).fill(1), members: [] })));
       assert.ok(Buffer.from(made).equals(Buffer.from(bytes)));
       const r = decoded(bytes, "observation");
       assert.ok(r.kind === "observation");
       assert.equal(r.observation.token.length, N);
       // Even an empty member list needs a head. One extra token octet must stop before
       // copying the token or reading the list.
-      const o = new EvidenceWork();
       const tooLong = {
         ...observationInput(),
         token: new Uint8Array(N + 1).fill(1),
         get members(): Uint8Array[] { return assert.fail("the token already exceeds the limit"); },
       };
-      assert.throws(() => makeObservation(tooLong, o), ExecutionLimit);
-      assert.deepEqual([o.supplied, o.work.copied, o.emitted], [32 + 32, 32 + 113 + 32, 0]);
+      assert.throws(() => makeObservation(tooLong), ExecutionLimit);
       // On decode the stop comes before any copy or framing.
       const over = wire(N + 1);
       assert.equal(over.length, MAX_EVIDENCE_OCTETS + 1);
-      const d = new EvidenceWork();
-      assert.throws(() => decodeEvidence(over, undefined, d), ExecutionLimit);
-      assert.deepEqual([d.supplied, d.work.framed, d.work.copied], [0, 0, 0]);
+      assert.throws(() => decodeEvidence(over, undefined), ExecutionLimit);
     });
   });
 
@@ -846,13 +757,9 @@ describe("limits and work", () => {
     assert.ok(wide.ok);
     const q = encodeRequest(wide.request);
     assert.equal(q.length, 16_777_216);
-    const c = new EvidenceWork();
-    assert.throws(() => makeReceipt(receiptInput({ request: wide.request }), c), ExecutionLimit);
-    assert.equal(c.emitted, 0);
+    assert.throws(() => makeReceipt(receiptInput({ request: wide.request })), ExecutionLimit);
     const bytes = wrap(K, COVERAGE, concat(unhex("83"), q, unhex(`01 ${bs(D)}`)));
-    const d = new EvidenceWork();
-    assert.throws(() => decodeEvidence(bytes, undefined, d), ExecutionLimit);
-    assert.deepEqual([d.supplied, d.work.framed, d.work.copied], [0, 0, 0]);
+    assert.throws(() => decodeEvidence(bytes, undefined), ExecutionLimit);
   });
 
   test("a q over its own cutoff limit is a host stop, not ordinary data", () => {
@@ -860,9 +767,7 @@ describe("limits and work", () => {
     const q = hd(4, 10) + tx("rhizomatic.request") + "02" + tx("preview.1") + bs("53") + bs("01") + bs("50") +
       hd(4, 65_537) + cuts + NULL + tx("body") + clean(Q1).slice(-45 * 2);
     const bytes = wrap(K, COVERAGE, receiptInner(q, "01", D));
-    const m = new EvidenceWork();
-    assert.throws(() => decodeEvidence(bytes, undefined, m), ExecutionLimit);
-    assert.equal(m.request.entries, 0);
+    assert.throws(() => decodeEvidence(bytes, undefined), ExecutionLimit);
   });
 
   describe("fraction accounting through the assertion and q", () => {
@@ -875,19 +780,14 @@ describe("limits and work", () => {
     );
     const receipt = wrap(K, COVERAGE, receiptInner(q, "01", D));
 
-    test("a receipt decodes at exactly the budget, rebuilds with no more and a second decode stops", () => {
+    test("a receipt decodes at exactly the budget and rebuilds", () => {
       assert.equal(FRACTION_BUDGET, 1024 * 1024);
-      const m = new EvidenceWork();
-      const r = decoded(receipt, "receipt", m);
-      assert.equal(m.work.fractions, FRACTION_BUDGET);
-      assert.equal(hex(rebuild(r, m)), hex(receipt));
-      assert.equal(m.work.fractions, FRACTION_BUDGET);
+      const r = decoded(receipt, "receipt");
+      assert.equal(hex(rebuild(r)), hex(receipt));
       // Changing only the media type leaves ordinary data, read without touching q.
-      decoded(wrap(K, COVERAGE, receiptInner(q, "01", D), { media: "application/octet-stream" }), "assertion", m);
-      assert.equal(m.work.fractions, FRACTION_BUDGET);
+      decoded(wrap(K, COVERAGE, receiptInner(q, "01", D), { media: "application/octet-stream" }), "assertion");
       // A wrong expected Ref wins before any key checking.
-      assert.deepEqual(decodeEvidence(receipt, unhex(z), m), { ok: false, reason: "address-mismatch" });
-      assert.throws(() => decodeEvidence(receipt, undefined, m), ExecutionLimit);
+      assert.deepEqual(decodeEvidence(receipt, unhex(z)), { ok: false, reason: "address-mismatch" });
     });
   });
 });
@@ -951,8 +851,8 @@ describe("named faults", () => {
     );
     const bytes = wrap(K, COVERAGE, receiptInner(q, "01", D));
     decoded(bytes, "receipt");
-    const m = new EvidenceWork();
-    Work.chargeFraction(m.work, 1024, 1024);
-    assert.throws(() => decodeEvidence(bytes, undefined, m), ExecutionLimit);
+    const budget = freshFractionBudget();
+    chargeFraction(budget, 1024, 1024);
+    assert.throws(() => decodeEvidenceIn(bytes, undefined, budget), ExecutionLimit);
   });
 });

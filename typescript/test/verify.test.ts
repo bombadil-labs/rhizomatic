@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
 import { compareSupport, supportBytes, type SupportReport } from "../src/support.ts";
-import { VerifyWork } from "../src/verify.ts";
-import { resolveSymbolically, VerifyWork as InternalWork } from "../src/internal/verify.ts";
+import { resolveSymbolically } from "../src/internal/verify.ts";
 import {
   CH3, expectation, hex, ITEM, JK, JK_ROWS, K, K_ROWS, outcome, P1, received, report, REPORT3, reportOf, SETS3, sha, side3, SITE2,
   sixSets, success, table, unhex, V3, verify, type Intent, type IntentObservation,
@@ -39,12 +38,11 @@ describe("result bytes §13: whose choice of direction and unit?", () => {
   test("the original verifies; all four alternatives fail under the original expectation; only K-left asks for the results", () => {
     const run = (h: string) => {
       const t = both();
-      const m = new VerifyWork();
-      return [verify(report(h), JK, K, t, m), t.log, m.decodes, m.recomputations] as const;
+      return [verify(report(h), JK, K, t), t.log] as const;
     };
-    assert.deepEqual(run(R13.original), ["verified", [D.JK, D.K], 2, 1]);
-    assert.deepEqual(run(R13.kLeft), ["failed", [D.JK, D.K], 2, 1]);
-    for (const h of [R13.swapped, R13.reversed, R13.person]) assert.deepEqual(run(h), ["failed", [], 0, 0], "a wrong side makes no request");
+    assert.deepEqual(run(R13.original), ["verified", [D.JK, D.K]]);
+    assert.deepEqual(run(R13.kLeft), ["failed", [D.JK, D.K]]);
+    for (const h of [R13.swapped, R13.reversed, R13.person]) assert.deepEqual(run(h), ["failed", []], "a wrong side makes no request");
   });
   test("expect the reverse: the exchanged digests fail on the calculation; the reversal verifies", () => {
     const t = both();
@@ -59,9 +57,7 @@ describe("result bytes §13: whose choice of direction and unit?", () => {
   test("omit K: unverified, even with V, the zero-witness item or a second JK; equal copies of K in either order suffice", () => {
     for (const h of [R13.original, R13.kLeft]) {
       for (const extra of [[], [ITEM.V], [ITEM.zero], [ITEM.JK]]) {
-        const m = new VerifyWork();
-        assert.equal(verify(report(h), JK, K, table([ITEM.JK, ...extra]), m), "unverified");
-        assert.equal(m.decodes, 0);
+        assert.equal(verify(report(h), JK, K, table([ITEM.JK, ...extra])), "unverified");
       }
       // Fill K's request with the other items, by bucket: still not K.
       assert.equal(verify(report(h), JK, K, table([ITEM.JK], { [D.K]: [ITEM.V, ITEM.zero, ITEM.JK] })), "unverified");
@@ -69,17 +65,13 @@ describe("result bytes §13: whose choice of direction and unit?", () => {
     assert.equal(verify(report(R13.original), JK, K, table([ITEM.JK, ITEM.K, ITEM.K])), "verified");
     // Both copies of K in JK's reply, JK in K's reply: matched by actual digest, either order.
     for (const order of [[ITEM.K, ITEM.JK, ITEM.K], [ITEM.JK, ITEM.K, ITEM.K]]) {
-      const m = new VerifyWork();
       assert.equal(verify(report(R13.original), JK, K, table([], { [D.JK]: order })), "verified");
-      assert.equal(verify(report(R13.original), JK, K, table([], { [D.K]: order }), m), "verified");
-      assert.deepEqual([m.views, m.equalities, m.equalOctets, m.decodes], [3, 1, 131, 2], "both replies, one equal copy compared once");
+      assert.equal(verify(report(R13.original), JK, K, table([], { [D.K]: order })), "verified");
     }
   });
   test("an Answer claimed at K's Candidates digest: failed with K even when the intent repeats it, unverified without K", () => {
     const after = side3({ level: "answer", digest: D.K });
-    const m = new VerifyWork();
-    assert.equal(verify(report(R13.answerAtK), JK, after, both(), m), "failed");
-    assert.deepEqual([m.decodes, m.recomputations], [2, 0], "the level fails after decoding K");
+    assert.equal(verify(report(R13.answerAtK), JK, after, both()), "failed");
     assert.equal(verify(report(R13.answerAtK), JK, after, table([ITEM.JK])), "unverified");
     assert.equal(verify(report(R13.answerAtK), JK, K, both()), "failed", "the intended Candidates differs at once");
   });
@@ -97,9 +89,8 @@ describe("result bytes §13: a status still names a success", () => {
   test("one JK suffices; without JK unverified; a changed first call ordinal fails before any request", () => {
     for (const [h, after] of [[STATUS, refused], [MISSING, missing]] as const) {
       const t = table([ITEM.JK]);
-      const m = new VerifyWork();
-      assert.equal(verify(report(h), JK, after, t, m), "verified");
-      assert.deepEqual([t.log, m.decodes, m.recomputations], [[sha(ITEM.JK)], 1, 1]);
+      assert.equal(verify(report(h), JK, after, t), "verified");
+      assert.deepEqual(t.log, [sha(ITEM.JK)]);
       assert.equal(verify(report(h), JK, after, table([ITEM.K, ITEM.V])), "unverified");
     }
     const t = table([ITEM.JK]);
@@ -127,15 +118,9 @@ describe("result bytes §13: checking a digest", () => {
   const reportAt = (bytes: string) => reportOf(JK, at(bytes), CH3(SETS3));
   test("a refusal, another domain, a truncated item or another profile cannot supply a success", () => {
     for (const [what, bytes] of cases) {
-      const m = new VerifyWork();
-      assert.equal(verify(report(reportAt(bytes)), JK, at(bytes), table([ITEM.JK, bytes]), m), "failed", what);
-      assert.deepEqual([m.decodes, m.recomputations], [2, 0], what);
-      const n = new VerifyWork();
-      assert.equal(verify(report(reportAt(bytes)), JK, at(bytes), table([ITEM.JK]), n), "unverified", `${what} omitted`);
-      assert.equal(n.decodes, 0);
-      const o = new VerifyWork();
-      assert.equal(verify(report(reportAt(bytes)), JK, at(bytes), table([bytes]), o), "unverified", `${what} without JK`);
-      assert.equal(o.decodes, 0, "an absent success decides before a supplied match is read");
+      assert.equal(verify(report(reportAt(bytes)), JK, at(bytes), table([ITEM.JK, bytes])), "failed", what);
+      assert.equal(verify(report(reportAt(bytes)), JK, at(bytes), table([ITEM.JK])), "unverified", `${what} omitted`);
+      assert.equal(verify(report(reportAt(bytes)), JK, at(bytes), table([bytes])), "unverified", `${what} without JK`);
     }
   });
 });
@@ -143,17 +128,16 @@ describe("result bytes §13: checking a digest", () => {
 describe("the identity conflict, symbolically, through the same resolution", () => {
   const BOUND = new Map([[ITEM.JK, "JK"], [ITEM.V, "JK"], [ITEM.JK.slice(0, -2), "JK"], [ITEM.K, "K"]]);
   const go = (replies: Record<string, string[]>) => {
-    const m = new InternalWork();
     const asked: string[] = [];
-    const d = resolveSymbolically(["JK", "K"], BOUND, (l) => { asked.push(l); return (replies[l] ?? []).map(unhex); }, m);
-    return [d, asked, m.views, m.equalities] as const;
+    const d = resolveSymbolically(["JK", "K"], BOUND, (l) => { asked.push(l); return (replies[l] ?? []).map(unhex); });
+    return [d, asked] as const;
   };
   test("V and JK, then JK and its truncation, in either order, with or without K: identity-conflict", () => {
     for (const pair of [[ITEM.V, ITEM.JK], [ITEM.JK, ITEM.V], [ITEM.JK, ITEM.JK.slice(0, -2)], [ITEM.JK.slice(0, -2), ITEM.JK]]) {
-      assert.deepEqual(go({ JK: pair, K: [ITEM.K] }), ["identity-conflict", ["JK", "K"], 3, 1]);
-      assert.deepEqual(go({ JK: pair }), ["identity-conflict", ["JK", "K"], 2, 1], "a conflict, then a miss");
-      assert.deepEqual(go({ K: pair }), ["identity-conflict", ["JK", "K"], 2, 1], "a miss, then a conflict delivered in K's reply");
-      assert.deepEqual(go({ JK: [pair[0]!], K: [pair[1]!] }), ["identity-conflict", ["JK", "K"], 2, 1], "one copy in each reply");
+      assert.deepEqual(go({ JK: pair, K: [ITEM.K] }), ["identity-conflict", ["JK", "K"]]);
+      assert.deepEqual(go({ JK: pair }), ["identity-conflict", ["JK", "K"]], "a conflict, then a miss");
+      assert.deepEqual(go({ K: pair }), ["identity-conflict", ["JK", "K"]], "a miss, then a conflict delivered in K's reply");
+      assert.deepEqual(go({ JK: [pair[0]!], K: [pair[1]!] }), ["identity-conflict", ["JK", "K"]], "one copy in each reply");
     }
   });
   test("equal lengths with a different final octet still conflict before a missing item", () => {
@@ -161,18 +145,16 @@ describe("the identity conflict, symbolically, through the same resolution", () 
     const jl = ITEM.JK.slice(0, -2) + "4c";
     const bound = new Map(BOUND).set(jl, "JK");
     for (const [first, last] of [[ITEM.JK, jl], [jl, ITEM.JK]] as const) {
-      const m = new VerifyWork();
-      const decision = resolveSymbolically(["JK", "K"], bound, (label) => [unhex(label === "JK" ? first : last)], m);
+      const decision = resolveSymbolically(["JK", "K"], bound, (label) => [unhex(label === "JK" ? first : last)]);
       assert.equal(decision, "identity-conflict");
-      assert.deepEqual([m.lookups, m.equalities, m.equalOctets, m.decodes], [2, 1, 137, 0]);
     }
   });
   test("equal copies never conflict; unrelated items are ignored; a conflict needs a second unequal match", () => {
-    assert.deepEqual(go({ JK: [ITEM.JK, ITEM.JK], K: [ITEM.K, ITEM.zero] }), ["decode", ["JK", "K"], 4, 1]);
-    assert.deepEqual(go({ JK: [ITEM.JK, ITEM.JK] }), ["unverified", ["JK", "K"], 2, 1]);
-    assert.deepEqual(go({ JK: [ITEM.zero, ITEM.V], K: [ITEM.K] }), ["decode", ["JK", "K"], 3, 0]);
+    assert.deepEqual(go({ JK: [ITEM.JK, ITEM.JK], K: [ITEM.K, ITEM.zero] }), ["decode", ["JK", "K"]]);
+    assert.deepEqual(go({ JK: [ITEM.JK, ITEM.JK] }), ["unverified", ["JK", "K"]]);
+    assert.deepEqual(go({ JK: [ITEM.zero, ITEM.V], K: [ITEM.K] }), ["decode", ["JK", "K"]]);
     // Three matches: the representative, an equal copy and an unequal one.
-    assert.deepEqual(go({ JK: [ITEM.JK, ITEM.JK, ITEM.V], K: [ITEM.K] }), ["identity-conflict", ["JK", "K"], 4, 2]);
+    assert.deepEqual(go({ JK: [ITEM.JK, ITEM.JK, ITEM.V], K: [ITEM.K] }), ["identity-conflict", ["JK", "K"]]);
   });
 });
 
@@ -254,27 +236,18 @@ describe("result bytes §14 by hand", () => {
 
 describe("result bytes §14: each of the 1,216 decisions and its lookup log", () => {
   test("every decision against the hand table; one received report checked successively with eight tables", () => {
-    const m = new VerifyWork();
     let n = 0;
     for (const r of reports14()) {
       const rep = report(r.item);
       for (const s of SUBSETS) {
         const want = handDecision(r.b, r.a, r.k, s);
         const t = table(s.map((name) => ITEMS[name]!));
-        const before = [m.lookups, m.views, m.decodes, m.recomputations];
-        assert.equal(verify(rep, r.b.intent, r.a.intent, t, m), want.answer, `${r.b.choice.name}/${r.b.pin} ${r.a.choice.name}/${r.a.pin} ${OUTCOMES[r.k]} with ${s.join("+")}`);
+        assert.equal(verify(rep, r.b.intent, r.a.intent, t), want.answer, `${r.b.choice.name}/${r.b.pin} ${r.a.choice.name}/${r.a.pin} ${OUTCOMES[r.k]} with ${s.join("+")}`);
         assert.deepEqual(t.log, want.log);
-        assert.deepEqual([m.lookups - before[0]!, m.views - before[1]!, m.decodes - before[2]!, m.recomputations - before[3]!],
-          [want.log.length, want.views, want.decodes, want.recomputations]);
         n += 1;
       }
     }
     assert.equal(n, 1_216);
-    assert.deepEqual([m.checks, m.lookups, m.views, m.decodes, m.recomputations], [1_216, 848, 424, 352, 828]);
-    // One view per available digest, each hashed once; every decoded item was also read by its fresh reader.
-    assert.equal(m.hashes, 424);
-    assert.equal(m.results.decodings, 352);
-    assert.equal(m.support.comparisons, 828);
   });
   test("different expectations on one report: only the intended alignment verifies", () => {
     const rep = report(REPORT3);

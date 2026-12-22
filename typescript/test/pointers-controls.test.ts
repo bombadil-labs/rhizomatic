@@ -3,10 +3,7 @@ import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { describe, test } from "node:test";
 import {
-  calculateBasis, calculationCorrection, calculationCorrections, calculationEndpointContributor, calculationEndpointUse, calculationEntryUses,
-  calculationIncomingRow, calculationIncomingUse, calculationPair, calculationSite, calculationSourceContributor,
-  calculationQuestion, calculationSourceRead, calculationSourceReads, calculationSourceRow, calculationSourceUse, calculationUse, calculationUseKind, calculationUses,
-  calculationVertex, CalculationWork, type BasisCalculation,
+  calculateBasis, calculationCorrection, calculationCorrections, calculationEndpointContributor, calculationEndpointUse, calculationEntryUses, calculationIncomingRow, calculationIncomingUse, calculationPair, calculationSite, calculationSourceContributor, calculationQuestion, calculationSourceRead, calculationSourceReads, calculationSourceRow, calculationSourceUse, calculationUse, calculationUseKind, calculationUses, calculationVertex, type BasisCalculation,
 } from "../src/calculation.ts";
 import { ar, bs, hex, REF_KEY_T, sha, tx, unhex } from "./hand.ts";
 import { valuePairHex } from "./invocation-fixture.ts";
@@ -30,12 +27,11 @@ const STANDALONE = "85" + tx("rhizomatic.value") + "02" + tx("preview.1");
 const ptr = (source: string, target: string, role: string, n: bigint, context: string | null = null): Ptr => ({ source, target, role, n, d: 1n, context });
 
 /** A Split-family world with the act argument, calculated and compared with the model pair by pair. */
-function checked(w: PWorld, act: boolean, prog = SPLIT): { c: BasisCalculation; m: PModel; meter: CalculationWork } {
+function checked(w: PWorld, act: boolean, prog = SPLIT): { c: BasisCalculation; m: PModel } {
   const m = pModel(w);
   assert.equal(m.cycle, false);
-  const meter = new CalculationWork();
   const h = pClaim(w, prog, { act });
-  const c = calculated(h, graphOf(prog, []), meter);
+  const c = calculated(h, graphOf(prog, []));
   const table = pEntries(w, m);
   assert.deepEqual(trace(c), m.questions.map((q, i) => [q[0], pPositions(table, m.questions)[i]!]));
   m.pairs.forEach((p, i) => {
@@ -48,7 +44,7 @@ function checked(w: PWorld, act: boolean, prog = SPLIT): { c: BasisCalculation; 
     assert.equal(enc(x.union), unionHex(r.ref, r.union.map((u) => u.row)));
   });
   assert.deepEqual(calculationCorrection(c, 0).ports.map(enc), pPorts(m).map((p, i) => STANDALONE + [SEEDS_T, CAUSES_T, DECISIONS_T][i] + p));
-  return { c, m, meter };
+  return { c, m };
 }
 const split = (o: Partial<PWorld> & { act?: boolean }): PWorld => ({ ...splitWorld(o.act ?? true, "35"), decide: splitDecide(o.act ?? true), ...o });
 
@@ -61,9 +57,8 @@ describe("several sources in one visit, unequal slots, a self-pair, a dispute cy
       sources: { z: { [B]: [C_ROWS[0]!], [C]: [C_ROWS[2]!] }, aa: { [C]: [C_ROWS[1]!, C_ROWS[2]!] } },
       proofs: { z: { [B]: [["00", K]] }, aa: { [C]: [["01", J]] } },
     });
-    const { c, m, meter } = checked(w, true);
+    const { c, m } = checked(w, true);
     assert.deepEqual(m.sourceReads.map((r) => r.ref), [B, C]);
-    assert.deepEqual([meter.sourceReads, meter.sourceReuses, meter.sourceUses, meter.endpointReads], [2, 0, 4, 2]);
     // B's read: z has one row, aa a completed miss. C's read: z one row, aa two, union 2 rows.
     assert.deepEqual([calculationSourceRead(c, 0, 0).misses.length, calculationSourceRead(c, 0, 1).rows], [1, 2]);
     // The pair from B has signers {K}: test 2's pointer site finds no row.
@@ -114,9 +109,7 @@ describe("several sources in one visit, unequal slots, a self-pair, a dispute cy
     const w = self([{ pos: 0n, role: "s", target: tOcc(A, 0), ctx: "c" }], false);
     const m = pModel(w);
     assert.equal(m.cycle, true);
-    const meter = new CalculationWork();
-    assert.equal(calculateBasis(inputsOf(pClaim(w, SPLIT, { act: false }), graphOf(SPLIT, [])), meter).ok, false);
-    assert.deepEqual([meter.cycles, meter.fields, meter.sourceReads, meter.pairs], [1, 0, 1, 1]);
+    assert.equal(calculateBasis(inputsOf(pClaim(w, SPLIT, { act: false }), graphOf(SPLIT, []))).ok, false);
   });
 
   test("a dispute cycle across two targets, through two source reads", () => {
@@ -128,9 +121,7 @@ describe("several sources in one visit, unequal slots, a self-pair, a dispute cy
     });
     const m = pModel(w);
     assert.deepEqual([m.cycle, m.pairs.map((p) => p.disposition), m.sourceReads.map((r) => r.ref)], [true, ["dispute", "dispute"], [B, A]]);
-    const meter = new CalculationWork();
-    assert.equal(calculateBasis(inputsOf(pClaim(w, SPLIT, { act: false }), graphOf(SPLIT, [])), meter).ok, false);
-    assert.deepEqual([meter.cycles, meter.fields, meter.sourceReads, meter.pairs, meter.visits], [1, 0, 2, 2, 0]);
+    assert.equal(calculateBasis(inputsOf(pClaim(w, SPLIT, { act: false }), graphOf(SPLIT, []))).ok, false);
   });
 
   test("a later winning test keeps every earlier site's hits, and hits after the winner", () => {
@@ -164,11 +155,9 @@ describe("a sparse parameter used only in a skipped pointer predicate; a rule wi
       slots: [[Z], [Z], [Z]], restrictions: [], requests: pEntries(w, m),
       outputs: record([["survivors", SEEDS_T, pPorts(m)[0]]]), candidates: record([]),
     });
-    const meter = new CalculationWork();
-    const c = calculated(claim, graphOf(prog, []), meter);
+    const c = calculated(claim, graphOf(prog, []));
     // Sparse binding searches once for wanted among idle and wanted. It checks both test
     // roots and all five nodes of eq(field(field(row, p), role), param(wanted)).
-    assert.equal(meter.expression.lookups, 1 + 2 + 5);
     const k = calculationCorrection(c, 0);
     assert.deepEqual([k.parameters.map(([nm]) => nm), k.pointers, k.sourceReads], [["wanted"], true, 1]);
     // Union order: 1 (d), 2 (x), 0 (s, Some): the d row is union row 0.
@@ -185,10 +174,8 @@ describe("a sparse parameter used only in a skipped pointer predicate; a rule wi
     const s = (source: string, target: string, n: bigint) => ({ source, target, role: "s", n, d: 1n, context: null });
     const w: World = { D: [A], act: true, slots: { u: ["z"], h: ["aa", "z"], p: ["z", "aa"] }, pointers: { z: [s(B, A, 1n)] },
       bodies: { aa: [A, B], z: [] }, proofs: { z: {}, aa: {} }, mask: 15, decide: checkDecide(true) };
-    const meter = new CalculationWork();
-    const c = calculated(worldClaim(w, CHECK), graphOf(CHECK, []), meter);
+    const c = calculated(worldClaim(w, CHECK), graphOf(CHECK, []));
     assert.deepEqual([calculationCorrection(c, 0).pointers, calculationSourceReads(c, 0), calculationPair(c, 0, 0).sourceRead], [false, 0, null]);
-    assert.deepEqual([meter.sourcePairs, meter.sourceReads, meter.sourceUses, meter.pointerRuns], [0, 0, 0, 0]);
   });
 });
 
@@ -197,9 +184,8 @@ describe("empty seeds, empty roles, an idle correction", () => {
     for (const w of [split({ D: [] }), split({ roles: [] })]) {
       const m = pModel(w);
       assert.deepEqual([m.pairs.length, m.sourceReads.length], [0, 0]);
-      const meter = new CalculationWork();
-      const c = calculated(pClaim(w, SPLIT, { act: true }), graphOf(SPLIT, []), meter);
-      assert.deepEqual([calculationCorrection(c, 0).sourceReads, meter.sourcePairs, meter.sourceUses, meter.lookups], [0, 0, 0, m.questions.length]);
+      const c = calculated(pClaim(w, SPLIT, { act: true }), graphOf(SPLIT, []));
+      assert.deepEqual(calculationCorrection(c, 0).sourceReads, 0);
     }
   });
 });
@@ -209,8 +195,7 @@ describe("a pointers entry shared by an ordinary read, a second correction and a
     const { claim, table, mr, mk } = hostClaim();
     // The child at B: C → B from aa; its union is aa's rows 2, 0; test 0 finds no Ref(B), test 1 no matching context; ignore.
     assert.deepEqual([mk.pairs.map((p) => p.disposition), mk.questions.length], [["ignore"], 6]);
-    const meter = new CalculationWork();
-    const c = calculated(claim, graphOf(HOST, [KID]), meter);
+    const c = calculated(claim, graphOf(HOST, [KID]));
     assert.equal(calculationCorrections(c), 3);
     const at = (q: readonly (readonly [string, string, string, string])[]) => pPositions(table, q as never);
     const expected = [
@@ -265,7 +250,6 @@ describe("a pointers entry shared by an ordinary read, a second correction and a
     assert.throws(() => calculationUse(c, 37), TypeError);
     // 38 uses over the 15 entries of the root table (the child's six questions are all among them): 23 reuses.
     assert.equal(table.length, 15);
-    assert.deepEqual([meter.reads, meter.corrections, meter.sourceReads, meter.hits, meter.reuses], [1, 3, 3, 15, 2 + 15 + 15 + 6 - 15]);
   });
 });
 

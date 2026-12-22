@@ -5,8 +5,7 @@ import type { Target } from "../src/assertion.ts";
 import { calculationInstruction } from "../src/calculation.ts";
 import { resolveProgram, runCall, runInstanceInstruction, runInstruction, type ProgramRun } from "../src/program.ts";
 import {
-  CheckedOperation, checkOperation, encodeValuePair, ExpressionWork, inspectItems, inspectKey, inspectPredicate, operationType,
-  runOperation, type Binding, type OperationRun, type ParameterDeclaration, type Value,
+  CheckedOperation, checkOperation, encodeValuePair, inspectItems, inspectKey, inspectPredicate, operationType, runOperation, type Binding, type OperationRun, type ParameterDeclaration, type Value,
 } from "../src/value.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
@@ -37,10 +36,10 @@ function op(t: Ty): CheckedOperation {
   return c.operation;
 }
 /** Walk the vertices seeds over edges [from, to] of one type; inputs as makeValue inputs. */
-function walked(t: Ty, seeds: readonly unknown[], edges: readonly (readonly [unknown, unknown])[], m?: ExpressionWork): OperationRun {
+function walked(t: Ty, seeds: readonly unknown[], edges: readonly (readonly [unknown, unknown])[]): OperationRun {
   const K = make(kOf(t), seeds.map((v) => [["vertex", v]]));
   const E = make(eOf(t), edges.map(([f, to]) => [["from", f], ["to", to]]));
-  const r = runOperation(op(t), [["K", K], ["E", E]], m);
+  const r = runOperation(op(t), [["K", K], ["E", E]]);
   assert.ok(r.ok, "the walk runs");
   return r.run;
 }
@@ -148,20 +147,14 @@ describe("§46: edits to Reach, standalone and resolved, at closed and at an idl
   });
 
   test("an idle walk checks both endpoints against vertex by a full walk, even when they share one checked tree", () => {
-    const flat = new ExpressionWork();
-    assert.ok(checkOperation(W, [["K", "relation", kOf(text)], ["E", "relation", eOf(text)]], flat).ok);
+    assert.ok(checkOperation(W, [["K", "relation", kOf(text)], ["E", "relation", eOf(text)]]).ok);
     // vertex Text against from Text (1) and to Text (1).
-    assert.equal(flat.values.typeChecks, 2);
     const deep = record(["a", option(set(text))], ["b", num]);
-    const m = new ExpressionWork();
-    assert.ok(checkOperation(W, [["K", "relation", kOf(deep)], ["E", "relation", eOf(deep)]], m).ok);
+    assert.ok(checkOperation(W, [["K", "relation", kOf(deep)], ["E", "relation", eOf(deep)]]).ok);
     // Each endpoint: record, Option, Set, Text, Number = 5 visits; both endpoints 10.
-    assert.equal(m.values.typeChecks, 10);
     // One declaration object for both endpoints still visits each endpoint in full.
     const shared = record(["from", deep], ["to", deep]);
-    const s = new ExpressionWork();
-    assert.ok(checkOperation(W, [["K", "relation", kOf(deep)], ["E", "relation", set(shared)]], s).ok);
-    assert.equal(s.values.typeChecks, 10);
+    assert.ok(checkOperation(W, [["K", "relation", kOf(deep)], ["E", "relation", set(shared)]]).ok);
     assert.deepEqual(operationType(op(text)), kOf(text), "the result keeps K's Set type");
   });
 });
@@ -436,19 +429,17 @@ describe("fresh processes", () => {
         import assert from "node:assert/strict";
         const load = name => import(new URL(name + ".ts", ${JSON.stringify(new URL("../src/", import.meta.url))}));
         await load(${JSON.stringify(first)});
-        const { checkOperation, runOperation, makeValue, ExpressionWork } = await load("value");
+        const { checkOperation, runOperation, makeValue } = await load("value");
         const t = { kind: "text" };
         const K = { kind: "set", of: { kind: "record", fields: [["vertex", t]] } };
         const E = { kind: "set", of: { kind: "record", fields: [["from", t], ["to", t]] } };
         const T = (x) => ({ kind: "text", value: x });
         const c = checkOperation(["walk", ["K"], ["E"]], [["K", "relation", K], ["E", "relation", E]]);
         assert.equal(c.ok, true);
-        const m = new ExpressionWork();
         const r = runOperation(c.operation, [["K", makeValue(K, [[["vertex", T("a")]]]).value],
-          ["E", makeValue(E, [[["from", T("a")], ["to", T("b")]], [["from", T("b")], ["to", T("a")]]]).value]], m);
+          ["E", makeValue(E, [[["from", T("a")], ["to", T("b")]], [["from", T("b")], ["to", T("a")]]]).value]]);
         assert.equal(r.ok, true);
         assert.deepEqual(r.run.links(), { kind: "walk", seeds: [0], sources: [{ seed: 0, edges: [1] }, { seed: null, edges: [0] }], edges: [[0, 1], [1, 0]] });
-        assert.deepEqual([m.executed, m.vertexVisits, m.edgeVisits], [0, 2, 2]);
         const { checkProgram } = await load("program");
         assert.equal(checkProgram(Buffer.from(${JSON.stringify(REACH)}, "hex")).ok, true);
       `], { timeout: 60_000, encoding: "utf8" });

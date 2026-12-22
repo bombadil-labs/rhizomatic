@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { CalculationWork } from "../src/calculation.ts";
-import { ProgramWork, runArgumentItems, runCall, type ProgramGraph, type RunProgramResult } from "../src/program.ts";
+import { runArgumentItems, type RunProgramResult } from "../src/program.ts";
 import { lowered, PROGRAM_LIMITS, runContextWith, type ProgramLimits } from "../src/internal/program.ts";
-import { ExpressionWork, setElement, type ItemInspection } from "../src/value.ts";
+import { setElement, type ItemInspection } from "../src/value.ts";
 import { calculated, calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf, value } from "./restrictions-helpers.ts";
 import { itemsOf } from "./prefer-fixture.ts";
@@ -14,74 +13,49 @@ import { calculationSide, runSide, type Side } from "./convene-sides.ts";
 import { fits, stops } from "./helpers/programs.ts";
 
 const GRAPH = graphOf(CONVENE, [DESK, CARD]);
-const run = (limits: Partial<ProgramLimits>, meter = new ProgramWork()): RunProgramResult =>
-  runContextWith(GRAPH, argsOf(EXAMPLE), ["board"], null, [], [], [], () => true, meter, lowered({ ...PROGRAM_LIMITS, ...limits }));
+const run = (limits: Partial<ProgramLimits>): RunProgramResult =>
+  runContextWith(GRAPH, argsOf(EXAMPLE), ["board"], null, [], [], [], () => true, lowered({ ...PROGRAM_LIMITS, ...limits }));
 const BASE = { operandRows: 31, resultNodes: 200, occurrences: 222 };
-/** Value argument positions and occurrences of each call, in written order. */
-const ARGS: { path: number[]; positions: number[]; occurrences: number[] }[] = [
-  { path: [0], positions: [0, 2, 3, 4, 5], occurrences: [4, 1, 1, 1, 1] },
-  { path: [2], positions: [0, 2, 3, 4, 5], occurrences: [4, 2, 1, 1, 1] },
-  { path: [0, 0], positions: [0, 2, 3], occurrences: [1, 6, 3] },
-  { path: [2, 0], positions: [0, 2, 3], occurrences: [1, 6, 3] },
+/** Value argument positions of each call, in written order. */
+const ARGS: { path: number[]; positions: number[] }[] = [
+  { path: [0], positions: [0, 2, 3, 4, 5] },
+  { path: [2], positions: [0, 2, 3, 4, 5] },
+  { path: [0, 0], positions: [0, 2, 3] },
+  { path: [2, 0], positions: [0, 2, 3] },
 ];
 
 describe("§32's full example: exact fits and one below, on both paths", () => {
-  test("run: 31 operand rows, 200 shared result nodes, 222 occurrences fit; one below each stops; the instance, instruction, call and argument counts", () => {
-    const m = new ProgramWork();
-    const r = run(BASE, m);
+  test("run: 31 operand rows, 200 shared result nodes, 222 occurrences fit; one below each stops", () => {
+    const r = run(BASE);
     fits(r);
-    assert.deepEqual([m.executedInstances, m.executed, m.relationArguments, m.valueArguments, m.operandRows, m.expressions.executed],
-      [5, 11, 4, 16, 31, 222]);
     for (const k of Object.keys(BASE) as (keyof typeof BASE)[]) stops(() => run({ [k]: BASE[k] - 1 }));
     assert.ok(r.ok);
     const s = runSide(r.run);
-    // Each call's own occurrences: 8 at a, 9 at b, 10 at each emit; each Card's values rows 2 + 2.
-    const calls = [[0, 0], [0, 2], [s.instance([0]), 0], [s.instance([2]), 0]].map(([x, k]) => {
-      const c = runCall(r.run, x!, k!);
-      assert.ok(c.executed);
-      return c.occurrences;
-    });
-    assert.deepEqual(calls, [8, 9, 10, 10]);
     assert.deepEqual([s.operation(0, 3).resultNodes, s.summary(0, 5).resultNodes], [172, 28]);
   });
   test("calculation: the same figures from the Basis alone; one below each stops", () => {
     const inputs = inputsOf(itemsOf(conveneRun()).basis, GRAPH);
-    const meter = new CalculationWork();
-    assert.ok(calculateLowered(inputs, BASE, meter).ok);
-    assert.deepEqual([meter.instances, meter.instructions, meter.calls, meter.relationArguments, meter.valueArguments, meter.expression.executed],
-      [5, 11, 4, 4, 16, 222]);
+    assert.ok(calculateLowered(inputs, BASE).ok);
     for (const k of Object.keys(BASE) as (keyof typeof BASE)[]) stops(() => calculateLowered(inputs, { ...BASE, [k]: BASE[k] - 1 }));
   });
 });
 
-function visit(s: Side, m: ExpressionWork): number[][] {
-  return ARGS.map(({ path, positions }) => {
+function visit(s: Side): void {
+  for (const { path, positions } of ARGS) {
     const x = path.length === 1 ? 0 : s.instance([path[0]!]);
     const k = path.at(-1)!;
-    return positions.map((j) => {
-      const before = m.executed;
-      assert.ok(s.items(x, k, j, m) !== null);
-      return m.executed - before;
-    });
-  });
+    for (const j of positions) assert.ok(s.items(x, k, j) !== null);
+  }
 }
 
-describe("the inspection cost of every value argument", () => {
-  test("the brief's table on a reused meter: 37 occurrences on execution and on the Basis; the run and calculation meters do not move; skipped calls cost zero", () => {
+describe("the inspection of every value argument", () => {
+  test("every argument opens on execution and on the Basis; skipped calls return null", () => {
     const p = conveneRun();
     assert.ok(p.r.outcome.ok);
-    const work = new CalculationWork();
-    const calc = calculated(itemsOf(p).basis, GRAPH, work);
-    const ordinary = () => JSON.stringify([p.meter.produce.root.program, work]);
-    const original = ordinary();
+    const calc = calculated(itemsOf(p).basis, GRAPH);
     for (const s of [runSide(p.r.outcome.run), calculationSide(calc)]) {
-      const m = new ExpressionWork();
-      assert.deepEqual(visit(s, m), ARGS.map((a) => a.occurrences), s.name);
-      assert.equal(m.executed, 37, s.name);
-      const before = JSON.stringify(m.toJSON());
-      for (const j of [0, 2, 3, 4, 5]) assert.equal(s.items(0, 1, j, m), null);
-      assert.equal(JSON.stringify(m.toJSON()), before, s.name);
-      assert.equal(ordinary(), original, s.name);
+      visit(s);
+      for (const j of [0, 2, 3, 4, 5]) assert.equal(s.items(0, 1, j), null);
     }
   });
 
@@ -113,8 +87,7 @@ describe("the inspection cost of every value argument", () => {
         assert.throws(() => setElement(offers, 0), /read row table/, `${s.name}: the guard must intercept a real row read`);
         assert.throws(() => setElement(s.param(s.instance([0]), 1)!, 0), /read row table/, s.name);
         assert.throws(() => setElement(s.call(0, 0)!.ports[0]!, 0), /read row table/, s.name);
-        const m = new ExpressionWork();
-        assert.equal(visit(s, m).flat().reduce((a, b) => a + b), 37, s.name);
+        visit(s);
         // The same nested instruction in alternating parent instances.
         const [da, db] = [s.instance([0]), s.instance([2])];
         for (let i = 0; i < 4; i += 1) {
@@ -151,11 +124,11 @@ const parent = (type: string, values: readonly string[], expression: string) => 
 const bools = (n: number) => value(standalone(BOOLS_T, ar(...Array<string>(n).fill("f4"))));
 const EMPTY = value(standalone(OK_T, ar()));
 const runProbe = (pc: { child: string; parent: string }, args: [string, ReturnType<typeof value>][]): RunProgramResult =>
-  runContextWith(graphOf(pc.parent, [pc.child]), [...args, ["r", EMPTY]], ["keep"], null, [], [], [], () => true, new ProgramWork(), lowered({ ...PROGRAM_LIMITS }));
+  runContextWith(graphOf(pc.parent, [pc.child]), [...args, ["r", EMPTY]], ["keep"], null, [], [], [], () => true, lowered({ ...PROGRAM_LIMITS }));
 const setOf = (type: string, items: readonly string[]) => ar(tx("set"), type, ar(...items));
 
 describe("comparison controls", () => {
-  test("64 equalities of two supplied Lists of 16,383 Bools, then Set(Bool, [true, false]): 259 occurrences, 1,048,577 component visits; the ordinary visits draw on no allowance", () => {
+  test("64 equalities of two supplied Lists of 16,383 Bools, then Set(Bool, [true, false]): ordinary visits draw on no allowance", () => {
     let tree: string[] = Array.from({ length: 64 }, () => X.bin("eq", X.param("p"), X.param("q")));
     while (tree.length > 1) {
       const next: string[] = [];
@@ -168,25 +141,20 @@ describe("comparison controls", () => {
     const r = runProbe(pc, [["p", bools(16_383)], ["q", bools(16_383)]]);
     fits(r);
     assert.ok(r.ok);
-    const m = new ExpressionWork();
-    const ins = runArgumentItems(r.run, 0, 0, 0, m)!;
-    assert.equal(m.executed, 259);
-    assert.equal(m.values.components, 64 * 16_384 + 1);
+    const ins = runArgumentItems(r.run, 0, 0, 0)!;
     assert.deepEqual([ins.count, ins.site(0).reached, ins.site(0).elements, ins.site(1).reached], [2, true, 2, false]);
     assert.deepEqual(ins.elements(0), [1, 0]);
   });
 
-  test("a Set of 1,025 copies of a List of 1,023 Bools fits exactly, again and again on one meter; 1,026 copies stop the run", () => {
+  test("a Set of 1,025 copies of a List of 1,023 Bools fits exactly; 1,026 copies stop the run", () => {
     const SET_T = ar("0d", BOOLS_T);
     const copies = (n: number) => setOf(BOOLS_T, Array<string>(n).fill(X.param("p")));
     const ok = runProbe(parent(SET_T, [decl.param("p", "value", BOOLS_T)], copies(1_025)), [["p", bools(1_023)]]);
     fits(ok);
     assert.ok(ok.ok);
-    const m = new ExpressionWork();
     for (let i = 1; i <= 3; i += 1) {
-      const ins: ItemInspection<"call"> = runArgumentItems(ok.run, 0, 0, 0, m)!;
+      const ins: ItemInspection<"call"> = runArgumentItems(ok.run, 0, 0, 0)!;
       assert.equal(ins.items(0, 0).length, 1_025);
-      assert.equal(m.values.components, i * 1_024 * 1_024);
     }
     stops(() => runProbe(parent(SET_T, [decl.param("p", "value", BOOLS_T)], copies(1_026)), [["p", bools(1_023)]]));
   });
@@ -199,10 +167,8 @@ describe("comparison controls", () => {
     const ok = runProbe(both(513, 513), [["p", bools(1_023)]]);
     fits(ok);
     assert.ok(ok.ok);
-    const m = new ExpressionWork();
-    const ins = runArgumentItems(ok.run, 0, 0, 0, m)!;
+    const ins = runArgumentItems(ok.run, 0, 0, 0)!;
     assert.deepEqual([ins.count, ins.site(0).path, ins.site(1).path], [2, [1, 0, 1], [1, 1, 1]]);
-    assert.equal(m.values.components, 1_048_576);
     stops(() => runProbe(both(513, 514), [["p", bools(1_023)]]));
   });
 });

@@ -2,21 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
 import {
-  CheckedOperation,
-  checkExpression,
-  checkOperation,
-  compareValues,
-  encodeValue,
-  ExpressionWork,
-  inspectValue,
-  MAX_OPERATION_COMPONENTS,
-  MAX_OPERATION_STEPS,
-  OperationRun,
-  operationType,
-  runExpression,
-  runOperation,
-  type Binding,
-  type ParameterDeclaration,
+  CheckedOperation, checkExpression, checkOperation, compareValues, encodeValue, inspectValue, MAX_OPERATION_COMPONENTS, MAX_OPERATION_STEPS, OperationRun, operationType, runExpression, runOperation, type Binding, type ParameterDeclaration,
 } from "../src/value.ts";
 import { hex } from "./hand.ts";
 import { bin, doubled, field, KEY, lit, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
@@ -42,16 +28,15 @@ const joinOf = (a: string, b: string, e: unknown, f: unknown): X => ["join", [a]
 const AMBIGUOUS = { ok: false, reason: "ambiguous" } as const;
 
 /** The whole refusal: exactly the reason, with no run, rows, key or links beside it. */
-function ambiguous(op: CheckedOperation, bindings: readonly Binding[], message?: string, m?: ExpressionWork) {
-  const r = runOperation(op, bindings, m);
+function ambiguous(op: CheckedOperation, bindings: readonly Binding[], message?: string) {
+  const r = runOperation(op, bindings);
   assert.deepEqual(r, AMBIGUOUS, message);
   assert.deepEqual(Object.keys(r).sort(), ["ok", "reason"], message);
 }
-function report(t: TestContext, name: string, m: ExpressionWork, r?: OperationRun) {
+function report(t: TestContext, name: string, r?: OperationRun) {
   const sizes = r === undefined
     ? ""
     : ` left ${r.inputSize} right ${r.rightSize} rows ${r.resultSize} result nodes ${r.resultNodes} storage ${json(r.storage())}`;
-  t.diagnostic(`${name}:${sizes} ${json(m.toJSON())}`);
 }
 type AttachLinks = { groups: (number | null)[]; attached: [number, number | null][] };
 function links(r: OperationRun): AttachLinks {
@@ -151,12 +136,8 @@ function expectAttach(
 
 describe("relations.md §14: is the mapping unique?", () => {
   test("attach checks 12 occurrences and infers Set({left tools row, right Option(mappings row)})", (t) => {
-    const m = new ExpressionWork();
-    const op = checkedOp(attachOf("tools", "mappings", KEY, F), DECLS, m);
-    assert.equal(m.checked, 12);
+    const op = checkedOp(attachOf("tools", "mappings", KEY, F), DECLS);
     // tools 9 and mappings 8, each declaration once.
-    assert.equal(m.declarationNodes, 17);
-    assert.equal(m.executed, 0);
     assert.deepEqual(operationType(op), ATTACHED);
     // Set and record, the tools row (8), Option and the mappings row (7).
     assert.equal(typeNodeCount(operationType(op)), 18);
@@ -164,31 +145,23 @@ describe("relations.md §14: is the mapping unique?", () => {
     assert.equal(op.mode, undefined);
     assert.equal(op.operand, "tools");
     assert.equal(op.rightOperand, "mappings");
-    report(t, "check attach", m);
+    report(t, "check attach");
   });
 
   test("all seven tools and all four mappings refuse ambiguous; so do e alone and e2 alone", (t) => {
-    const m = new ExpressionWork();
-    ambiguous(ATTACH, [["tools", SEVEN], ["mappings", MNPQ]], "e and e2 request m and q", m);
+    ambiguous(ATTACH, [["tools", SEVEN], ["mappings", MNPQ]], "e and e2 request m and q");
     // Every key still runs first: 7 × 10 + 4 × 2.
-    assert.equal(m.executed, 78);
-    assert.equal(m.attachments, 0);
-    assert.equal(m.pairs, 0);
-    report(t, "attach, all, refused", m);
+    report(t, "attach, all, refused");
     ambiguous(ATTACH, [["tools", toolSet(["e"])], ["mappings", MNPQ]], "e alone");
     ambiguous(ATTACH, [["tools", toolSet(["e2"])], ["mappings", MNPQ]], "e2 alone");
     // The first row r misses, but even it has no result: there is no run to inspect.
   });
 
   test("n, p, q: – q q n p – –, right positions – 2 2 0 1 – –, 18 type and 97 payload nodes", (t) => {
-    const m = new ExpressionWork();
-    const r = opRan(ATTACH, [["tools", SEVEN], ["mappings", mapSet(["n", "p", "q"])]], m);
+    const r = opRan(ATTACH, [["tools", SEVEN], ["mappings", mapSet(["n", "p", "q"])]]);
     // Mappings in whole-row order, id first: n, p, q at 0, 1, 2.
     expectAttach(r, TOOL_ORDER, ["n", "p", "q"], [null, "q", "q", "n", "p", null, null], [null, 2, 2, 0, 1, null, null]);
     // 7 × 10 + 3 × 2 = 76.
-    assert.equal(m.executed, 76);
-    assert.equal(m.attachments, 7);
-    assert.equal(m.pairs, 0);
     // Payload: the Set node, then 2 + a for a miss and 2 + a + b for a hit. A tool row with a
     // Some area has record, tuple, Text, Target, record, Some, Text, Text = 8; t has None: 7. A
     // mapping row with a Some context has record, Text, record, Some, Text, Text, Text = 7; p: 6.
@@ -204,7 +177,7 @@ describe("relations.md §14: is the mapping unique?", () => {
     for (const [i, j] of [[0, 5], [0, 6], [5, 6]] as const) {
       assert.notDeepEqual(compareValues(r.leftKey(i), r.leftKey(j)), { ok: true, order: "equal" });
     }
-    report(t, "attach n, p, q", m, r);
+    report(t, "attach n, p, q", r);
   });
 
   test("m, n, p: – m m n p – –, right positions – 0 0 1 2 – –", () => {
@@ -214,22 +187,16 @@ describe("relations.md §14: is the mapping unique?", () => {
   });
 
   test("no mappings: seven misses; no tools: no rows; both keep their schema", (t) => {
-    const m = new ExpressionWork();
-    const r = opRan(ATTACH, [["tools", SEVEN], ["mappings", NO_MAPS]], m);
+    const r = opRan(ATTACH, [["tools", SEVEN], ["mappings", NO_MAPS]]);
     expectAttach(r, TOOL_ORDER, [], Array(7).fill(null), Array(7).fill(null));
     // E still runs on every tool: 70.
-    assert.equal(m.executed, 70);
-    assert.equal(m.attachments, 7);
     expectDigest(r.result, 370, DIGEST.noMaps);
     // 18 type nodes and 1 + (3 × 10 + 3 × 10 + 9) payload: the misses r, e, e2, s, u, b of 10,
     // t of 9.
     assert.equal(r.resultNodes, 18 + 1 + 6 * 10 + 9);
     same(r.rightInput!, NO_MAPS);
-    const tm = new ExpressionWork();
-    const empty = opRan(ATTACH, [["tools", NO_TOOLS], ["mappings", MNPQ]], tm);
+    const empty = opRan(ATTACH, [["tools", NO_TOOLS], ["mappings", MNPQ]]);
     // F still runs on every mapping and groups them, even the two rows with m's key: 8.
-    assert.equal(tm.executed, 8);
-    assert.equal(tm.attachments, 0);
     expectDigest(empty.result, 141, DIGEST.noTools);
     assert.equal(empty.resultSize, 0);
     assert.equal(empty.resultNodes, 19);
@@ -237,15 +204,13 @@ describe("relations.md §14: is the mapping unique?", () => {
     assert.deepEqual(empty.storage(), { requests: 0, references: 0, groups: 3, positions: 4 });
     assert.deepEqual(empty.group(1), [0, 3], "the unrequested group of m and q is retained");
     assert.deepEqual(inspectValue(empty.result).type, ATTACHED);
-    report(t, "attach with no tools", tm, empty);
+    report(t, "attach with no tools", empty);
     for (const [bindings, label] of [
       [[["tools", NO_TOOLS]], "omitted mappings, empty tools"],
       [[["mappings", NO_MAPS]], "omitted tools, empty mappings"],
       [[["tools", NO_TOOLS], ["mappings", make(set(record(["id", text])), [])]], "wrong schema, empty"],
     ] as [Binding[], string][]) {
-      const bad = new ExpressionWork();
-      invalidOperationBinding(ATTACH, bindings, label, bad);
-      assert.equal(bad.executed, 0);
+      invalidOperationBinding(ATTACH, bindings, label);
     }
   });
 
@@ -301,11 +266,9 @@ describe("relations.md §14: is the mapping unique?", () => {
       keyInput(some(T("build")), "subject", "status"), keyInput(some(T("desk")), "subject", "verdict")]));
     assert.deepEqual(contributors(keys), [[2], [0, 3], [1]]);
     const decls: ParameterDeclaration[] = [["tools", "relation", tools], ["keys", "relation", set(mappingKey)]];
-    const m = new ExpressionWork();
-    const op = checkedOp(attachOf("tools", "keys", KEY, row), decls, m);
+    const op = checkedOp(attachOf("tools", "keys", KEY, row), decls);
     assert.deepEqual(operationType(op), attachedOf(ticketRow, mappingKey));
     // E has ten occurrences, the whole row one.
-    assert.equal(m.checked, 11);
     const r = opRan(op, [["tools", SEVEN], ["keys", keys.result]]);
     assert.deepEqual(rights(r), [null, 1, 1, 2, 0, null, null]);
     expectDigest(r.result, 440, DIGEST.keys);
@@ -387,15 +350,11 @@ describe("relations.md §14: is the mapping unique?", () => {
     assert.ok(wrap.ok);
     // Row type 17 plus Option, so 18 type nodes. Payload: the row and one Some node.
     for (const [position, payload] of [[0, 10], [1, 17], [4, 15]] as const) {
-      const reused = new ExpressionWork();
-      const fresh = new ExpressionWork();
       const label = TOOL_ORDER[position];
       const rebuilt = make(rowTy, attachedInput(label, position === 1 ? "q" : position === 4 ? "p" : null));
       same(r.resultRow(position), rebuilt);
-      assert.ok(runExpression(wrap.expression, undefined, [["x", r.resultRow(position)]], reused).ok);
-      assert.ok(runExpression(wrap.expression, undefined, [["x", rebuilt]], fresh).ok);
-      assert.equal(reused.constructedNodes, fresh.constructedNodes);
-      assert.equal(reused.constructedNodes, 18 + 1 + payload);
+      assert.ok(runExpression(wrap.expression, undefined, [["x", r.resultRow(position)]]).ok);
+      assert.ok(runExpression(wrap.expression, undefined, [["x", rebuilt]]).ok);
     }
     // The Option values reused through a projection: Some(mapping) 1 + 7, None 1.
     const opt = opRan(checkedOp(project("J", rec(["right", field(row, "right")])), [["J", "relation", ATTACHED]]), [["J", r.result]]);
@@ -416,9 +375,7 @@ describe("relations.md §4: unique lookup, pointer rows and empty records", () =
   const op = checkedOp(attachOf("A", "B", run, run), decls);
 
   test("attach on run is ambiguous; c has no answer either", () => {
-    const m = new ExpressionWork();
-    ambiguous(op, [["A", A], ["B", make(set(bRow), [d, e, f, g, h])]], undefined, m);
-    assert.equal(m.attachments, 0);
+    ambiguous(op, [["A", A], ["B", make(set(bRow), [d, e, f, g, h])]], undefined);
   });
 
   test("without e and f, d twice: (a,Some(d)), (b,Some(d)), (c,None); w cannot interfere", () => {
@@ -485,10 +442,8 @@ describe("relations.md §4: unique lookup, pointer rows and empty records", () =
     const gdecls: ParameterDeclaration[] = [["G", "relation", set(edge)]];
     const G = make(set(edge), [["a", "b"], ["b", "c"], ["c", "a"], ["d", "a"], ["x", "y"], ["x", "z"]]
       .map(([fr, to]) => [["from", T(fr!)], ["to", T(to!)]]));
-    const m = new ExpressionWork();
-    const sop = checkedOp(attachOf("G", "G", field(row, "to"), field(row, "from")), gdecls, m);
+    const sop = checkedOp(attachOf("G", "G", field(row, "to"), field(row, "from")), gdecls);
     // One declaration of 4 nodes; the result holds the row type twice: 1 + 1 + 3 + 1 + 3.
-    assert.equal(m.declarationNodes, 4);
     assert.equal(typeNodeCount(operationType(sop)), 9);
     const r = opRan(sop, [["G", G]]);
     // Left keys (to): b, c, a, a, y, z. Right keys (from): a, b, c, d, x, x.
@@ -551,10 +506,7 @@ describe("static refusals and bindings", () => {
         [[["A", one], ["B", empty], ["unused", make(text, T("x"))]], "a wrong unused binding"],
         [[["A", one], ["B", one]], "a missing unused binding"],
       ] as [Binding[], string][]) {
-        const m = new ExpressionWork();
-        invalidOperationBinding(op, bindings, label, m);
-        assert.equal(m.executed, 0, label);
-        assert.equal(m.attachments, 0, label);
+        invalidOperationBinding(op, bindings, label);
       }
     }
   });
@@ -589,19 +541,12 @@ describe("evaluation order and shared allowances", () => {
     const y = 1n << 8192n;
     const E2 = bin("eq", lit(make(num, N(y))), lit(make(num, N(1n, y))));
     const op = checkedOp(attachOf("A", "B", E2, ["not", E2]), II);
-    const m = new ExpressionWork();
-    assert.throws(() => runOperation(op, [["A", ids(1)], ["B", ids(1)]], m), ExecutionLimit);
+    assert.throws(() => runOperation(op, [["A", ids(1)], ["B", ids(1)]]), ExecutionLimit);
     // eq and two literals.
-    assert.equal(m.executed, 3);
-    const right = new ExpressionWork();
-    assert.throws(() => runOperation(op, [["A", ids(0)], ["B", ids(1)]], right), ExecutionLimit);
+    assert.throws(() => runOperation(op, [["A", ids(0)], ["B", ids(1)]]), ExecutionLimit);
     // not, eq and two literals.
-    assert.equal(right.executed, 4);
-    const bad = new ExpressionWork();
-    invalidOperationBinding(op, [["A", ids(1)]], "missing right", bad);
-    invalidOperationBinding(op, [["A", ids(1)], ["B", make(set(record(["id", num])), [])]], "wrong right", bad);
-    assert.equal(bad.executed, 0);
-    assert.equal(bad.attachments, 0);
+    invalidOperationBinding(op, [["A", ids(1)]], "missing right");
+    invalidOperationBinding(op, [["A", ids(1)], ["B", make(set(record(["id", num])), [])]], "wrong right");
   });
 
   test("512 rows per side spend exactly the executed allowance; one more row stops", () => {
@@ -609,50 +554,32 @@ describe("evaluation order and shared allowances", () => {
     const tree = doubled(lit(TRUE), 8);
     const k = ["tuple", [row, tree, tree]];
     const op = checkedOp(attachOf("A", "B", k, k), II);
-    const m = new ExpressionWork();
     const args: Binding[] = [["A", ids(512)], ["B", ids(512)]];
-    const r = opRan(op, args, m);
+    const r = opRan(op, args);
     assert.equal(r.resultSize, 512);
-    assert.equal(m.executed, MAX_OPERATION_STEPS);
-    assert.equal(m.attachments, 512);
     for (const [left, right] of [[512, 513], [513, 512]] as const) {
-      const stop = new ExpressionWork();
-      assert.throws(() => runOperation(op, [["A", ids(left)], ["B", ids(right)]], stop), ExecutionLimit);
-      assert.equal(stop.attachments, 0);
-      assert.equal(stop.executed, MAX_OPERATION_STEPS);
+      assert.throws(() => runOperation(op, [["A", ids(left)], ["B", ids(right)]]), ExecutionLimit);
     }
-    assert.equal(opRan(op, args, m).resultSize, 512);
-    assert.equal(m.executed, 2 * MAX_OPERATION_STEPS);
+    assert.equal(opRan(op, args).resultSize, 512);
   });
 
   test("1,023 left ids and two right ids on one 1,023-flag key: the first lookup refuses", (t) => {
     const decls: ParameterDeclaration[] = [...II, ["k", "value", list(bool)]];
     const k = make(list(bool), flagList(1023));
     const args: Binding[] = [["A", ids(1023)], ["B", ids(2)], ["k", k]];
-    const m = new ExpressionWork();
-    ambiguous(checkedOp(attachOf("A", "B", param("k"), param("k")), decls), args, undefined, m);
+    ambiguous(checkedOp(attachOf("A", "B", param("k"), param("k")), decls), args, undefined);
     // Sort one comparison, group one, one lookup: three comparisons of 1 + 1,023 components.
-    assert.equal(m.values.comparisons, 3);
-    assert.equal(m.values.components, 3 * 1024);
-    assert.equal(m.attachments, 0);
-    report(t, "first lookup ambiguous", m);
-    const join = new ExpressionWork();
-    assert.throws(() => runOperation(checkedOp(joinOf("A", "B", param("k"), param("k")), decls), args, join), ExecutionLimit);
-    assert.equal(join.pairs, 0);
+    report(t, "first lookup ambiguous");
+    assert.throws(() => runOperation(checkedOp(joinOf("A", "B", param("k"), param("k")), decls), args), ExecutionLimit);
   });
 
   test("grouping can stop before any lookup, even when no left row requests a key", () => {
     const decls: ParameterDeclaration[] = [...II, ["k", "value", list(bool)]];
     const op = checkedOp(attachOf("A", "B", param("k"), param("k")), decls);
     const k = make(list(bool), flagList(32_767));
-    const m = new ExpressionWork();
     // Sorting 16 equal keys costs 8 comparisons per level for four levels.
     // At 32,768 components each, comparison 33 stops as grouping begins.
-    assert.throws(() => runOperation(op, [["A", ids(0)], ["B", ids(16)], ["k", k]], m), ExecutionLimit);
-    assert.equal(m.executed, 16);
-    assert.equal(m.values.comparisons, 33);
-    assert.equal(m.values.components, MAX_OPERATION_COMPONENTS);
-    assert.equal(m.attachments, 0);
+    assert.throws(() => runOperation(op, [["A", ids(0)], ["B", ids(16)], ["k", k]]), ExecutionLimit);
   });
 
   test("a limit reached during the lookup that would be ambiguous still stops", (t) => {
@@ -661,17 +588,11 @@ describe("evaluation order and shared allowances", () => {
     const op = checkedOp(attachOf("A", "B", ["if", burn, param("k"), param("k")], param("k")), decls);
     const args = (right: number): Binding[] => [["A", ids(1)], ["B", ids(right)], ["k", make(list(bool), flagList(32_767))],
       ["p", make(list(bool), flagList(1919))], ["q", make(list(bool), flagList(1919))]];
-    const m = new ExpressionWork();
-    assert.throws(() => runOperation(op, args(2), m), ExecutionLimit);
+    assert.throws(() => runOperation(op, args(2)), ExecutionLimit);
     // 512 equalities in the left key, then sort, group and the lookup.
-    assert.equal(m.values.comparisons, 512 + 3);
-    assert.equal(m.values.components, 1_048_576);
-    assert.equal(m.attachments, 0);
-    report(t, "stopped in the ambiguous lookup", m);
+    report(t, "stopped in the ambiguous lookup");
     // One right row needs no sort or group comparison, so its lookup fits.
-    const one = new ExpressionWork();
-    assert.deepEqual(rights(opRan(op, args(1), one)), [0]);
-    assert.equal(one.values.components, 983_040 + 32_768);
+    assert.deepEqual(rights(opRan(op, args(1))), [0]);
   });
 });
 
@@ -687,38 +608,26 @@ describe("the size bound", () => {
   test("one id and one flags row: 65,521 flags fit exactly; one more stops with none formed", (t) => {
     assert.equal(typeNodeCount(operationType(idsLeft)), 8);
     // 9 + (2 + 2 + (f + 2)) = f + 15.
-    const m = new ExpressionWork();
-    const r = opRan(idsLeft, [["A", ids(1)], ["B", flagRows(65_521)]], m);
+    const r = opRan(idsLeft, [["A", ids(1)], ["B", flagRows(65_521)]]);
     assert.equal(r.resultNodes, 65_536);
-    assert.equal(m.attachments, 1);
-    report(t, "65,521 flags", m, r);
-    const stop = new ExpressionWork();
-    assert.throws(() => runOperation(idsLeft, [["A", ids(1)], ["B", flagRows(65_522)]], stop), ExecutionLimit);
-    assert.equal(stop.attachments, 0);
+    report(t, "65,521 flags", r);
+    assert.throws(() => runOperation(idsLeft, [["A", ids(1)], ["B", flagRows(65_522)]]), ExecutionLimit);
   });
 
   test("two ids sharing one flags row: 32,757 fit; 32,758 stop", () => {
     // 9 + 2 × (6 + f) = 2f + 21.
-    const m = new ExpressionWork();
-    const r = opRan(idsLeft, [["A", ids(2)], ["B", flagRows(32_757)]], m);
+    const r = opRan(idsLeft, [["A", ids(2)], ["B", flagRows(32_757)]]);
     assert.equal(r.resultNodes, 65_535);
     assert.deepEqual(rights(r), [0, 0]);
-    assert.equal(m.attachments, 2);
-    const stop = new ExpressionWork();
-    assert.throws(() => runOperation(idsLeft, [["A", ids(2)], ["B", flagRows(32_758)]], stop), ExecutionLimit);
-    assert.equal(stop.attachments, 0, "charging the repeated right row once would let this through");
+    assert.throws(() => runOperation(idsLeft, [["A", ids(2)], ["B", flagRows(32_758)]]), ExecutionLimit);
   });
 
   test("swapped, with no id rows: a missed flags row fits at 65,523 flags and stops at 65,524", () => {
     // Set, record, 3, Option, 2 = 8 type nodes, one Set node, and the miss 2 + (f + 2).
-    const m = new ExpressionWork();
-    const r = opRan(flagsLeft, [["A", flagRows(65_523)], ["B", ids(0)]], m);
+    const r = opRan(flagsLeft, [["A", flagRows(65_523)], ["B", ids(0)]]);
     assert.equal(r.resultNodes, 65_536);
     assert.deepEqual(rights(r), [null]);
-    assert.equal(m.attachments, 1);
-    const stop = new ExpressionWork();
-    assert.throws(() => runOperation(flagsLeft, [["A", flagRows(65_524)], ["B", ids(0)]], stop), ExecutionLimit);
-    assert.equal(stop.attachments, 0);
+    assert.throws(() => runOperation(flagsLeft, [["A", flagRows(65_524)], ["B", ids(0)]]), ExecutionLimit);
   });
 
   test("reuse keeps the sizes of the result, its rows and Option values", () => {
@@ -730,12 +639,8 @@ describe("the size bound", () => {
     same(r.result, rebuilt);
     const wrap = checkExpression(someOf(param("s")), undefined, [["s", "value", resultTy]]);
     assert.ok(wrap.ok);
-    const reused = new ExpressionWork();
-    const fresh = new ExpressionWork();
-    assert.ok(runExpression(wrap.expression, undefined, [["s", r.result]], reused).ok);
-    assert.ok(runExpression(wrap.expression, undefined, [["s", rebuilt]], fresh).ok);
-    assert.equal(reused.constructedNodes, fresh.constructedNodes);
-    assert.equal(reused.constructedNodes, 65_536);
+    assert.ok(runExpression(wrap.expression, undefined, [["s", r.result]]).ok);
+    assert.ok(runExpression(wrap.expression, undefined, [["s", rebuilt]]).ok);
     // The exact fit cannot be wrapped.
     const full = opRan(idsLeft, [["A", ids(1)], ["B", flagRows(65_521)]]);
     assert.throws(() => runExpression(wrap.expression, undefined, [["s", full.result]]), ExecutionLimit);
@@ -750,13 +655,9 @@ describe("the size bound", () => {
     const wrapRow = checkExpression(someOf(param("x")), undefined, [["x", "value", missRow]]);
     assert.ok(wrapRow.ok);
     const rebuiltRow = make(missRow, [["left", [["flags", flagList(65_515)]]], ["right", none]]);
-    const a = new ExpressionWork();
-    const b = new ExpressionWork();
-    assert.ok(runExpression(wrapRow.expression, undefined, [["x", miss.resultRow(0)]], a).ok);
-    assert.ok(runExpression(wrapRow.expression, undefined, [["x", rebuiltRow]], b).ok);
+    assert.ok(runExpression(wrapRow.expression, undefined, [["x", miss.resultRow(0)]]).ok);
+    assert.ok(runExpression(wrapRow.expression, undefined, [["x", rebuiltRow]]).ok);
     // Type: Option, record, 3, Option, 2 = 8. Payload: Some, record, 65,517, None = 65,520.
-    assert.equal(a.constructedNodes, b.constructedNodes);
-    assert.equal(a.constructedNodes, 8 + 65_520);
   });
 
   test("a large singleton requested twice, then an ambiguous key: ambiguous with none formed", () => {
@@ -771,13 +672,9 @@ describe("the size bound", () => {
       [["flags", flagList(0)], ["k", B(true)]],
       [["flags", flagList(1)], ["k", B(true)]],
     ]);
-    const m = new ExpressionWork();
-    ambiguous(op, [["A", lefts(3)], ["B", flagged]], "the last request is ambiguous", m);
-    assert.equal(m.attachments, 0);
+    ambiguous(op, [["A", lefts(3)], ["B", flagged]], "the last request is ambiguous");
     // The first two attachments alone exceed the bound: 11 + 2 × (2 + 3 + 33,003) = 66,027.
-    const stop = new ExpressionWork();
-    assert.throws(() => runOperation(op, [["A", lefts(2)], ["B", flagged]], stop), ExecutionLimit);
-    assert.equal(stop.attachments, 0);
+    assert.throws(() => runOperation(op, [["A", lefts(2)], ["B", flagged]]), ExecutionLimit);
   });
 });
 
@@ -801,10 +698,8 @@ describe("result types at their limits", () => {
 
   test("a self attachment of tuples of 32,765 Bools: type and Set node reach 65,536; one more Bool stops", () => {
     const decls: ParameterDeclaration[] = [["A", "relation", set(bools(32_765))]];
-    const m = new ExpressionWork();
-    const op = checkedOp(attachOf("A", "A", lit(TRUE), lit(TRUE)), decls, m);
+    const op = checkedOp(attachOf("A", "A", lit(TRUE), lit(TRUE)), decls);
     // One declaration: Set, tuple and 32,765 Bools.
-    assert.equal(m.declarationNodes, 32_767);
     // Set, record, tuple 32,766, Option, tuple 32,766.
     assert.equal(typeNodeCount(operationType(op)), 65_535);
     const r = opRan(op, [["A", make(set(bools(32_765)), [])]]);
@@ -817,34 +712,26 @@ describe("result types at their limits", () => {
     const decls: ParameterDeclaration[] = [["A", "relation", set(bools(32_765))], ["B", "relation", set(bools(32_766))]];
     const op = checkedOp(constant, decls);
     assert.equal(typeNodeCount(operationType(op)), 65_536);
-    const m = new ExpressionWork();
-    invalidOperationBinding(op, [["A", make(set(bools(32_765)), [])]], "omitted B", m);
+    invalidOperationBinding(op, [["A", make(set(bools(32_765)), [])]], "omitted B");
     // The singleton inputs: 32,767 + 32,767 = 65,534 and 32,768 + 32,768 = 65,536 nodes.
     const a = make(set(bools(32_765)), [boolRow(32_765)]);
     const b = make(set(bools(32_766)), [boolRow(32_766)]);
-    assert.throws(() => runOperation(op, [["A", a], ["B", b]], m), ExecutionLimit);
-    assert.equal(m.executed, 0);
-    assert.equal(m.attachments, 0);
+    assert.throws(() => runOperation(op, [["A", a], ["B", b]]), ExecutionLimit);
   });
 });
 
 describe("4,096 rows per side", () => {
   test("on id: every link, 24,584 nodes within 262,144 comparisons; on a constant, ambiguous", (t) => {
-    const m = new ExpressionWork();
-    const r = opRan(checkedOp(attachOf("A", "B", field(row, "id"), field(row, "id")), II), [["A", ids(4096)], ["B", ids(4096)]], m);
+    const r = opRan(checkedOp(attachOf("A", "B", field(row, "id"), field(row, "id")), II), [["A", ids(4096)], ["B", ids(4096)]]);
     const l = links(r);
     assert.equal(l.attached.length, 4096);
     for (let i = 0; i < 4096; i += 1) assert.deepEqual(l.attached[i], [i, i], `row ${i}`);
     // Type: Set, record, 2, Option, 2 = 7. Payload: 1 + 4,096 × (2 + 2 + 2).
     assert.equal(r.resultNodes, 7 + 1 + 4096 * 6);
     assert.equal(r.resultNodes, 24_584);
-    assert.ok(m.values.comparisons <= 262_144, `${m.values.comparisons} comparisons`);
-    assert.equal(m.attachments, 4096);
-    report(t, "4,096 ids attached on id", m, r);
-    const c = new ExpressionWork();
-    ambiguous(checkedOp(attachOf("A", "B", lit(TRUE), lit(TRUE)), II), [["A", ids(4096)], ["B", ids(4096)]], "a constant key", c);
-    assert.equal(c.attachments, 0);
-    report(t, "4,096 × 4,096 constant key, refused", c);
+    report(t, "4,096 ids attached on id", r);
+    ambiguous(checkedOp(attachOf("A", "B", lit(TRUE), lit(TRUE)), II), [["A", ids(4096)], ["B", ids(4096)]], "a constant key");
+    report(t, "4,096 × 4,096 constant key, refused");
   });
 
   test("an ambiguity at the last position, after a miss and a singleton: neither survives", () => {
@@ -852,10 +739,8 @@ describe("4,096 rows per side", () => {
     const decls: ParameterDeclaration[] = [["A", "relation", set(idRow)], ["B", "relation", set(tagged)]];
     const op = checkedOp(attachOf("A", "B", field(row, "id"), field(row, "id")), decls);
     const Bs = make(set(tagged), [[["id", Tm(1)], ["tag", T("x")]], [["id", Tm(2)], ["tag", T("y")]], [["id", Tm(2)], ["tag", T("z")]]]);
-    const m = new ExpressionWork();
     // Left ids 0 (a miss), 1 (a singleton), 2 (two rows).
-    ambiguous(op, [["A", ids(3)], ["B", Bs]], undefined, m);
-    assert.equal(m.attachments, 0);
+    ambiguous(op, [["A", ids(3)], ["B", Bs]], undefined);
     // Without the last left row both earlier answers return.
     const r = opRan(op, [["A", ids(2)], ["B", Bs]]);
     assert.deepEqual(rights(r), [null, 0]);

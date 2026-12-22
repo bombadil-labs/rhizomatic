@@ -4,19 +4,7 @@ import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit } from "../src/assertion.ts";
 import { Unimplemented } from "../src/restricted.ts";
 import {
-  CheckedValues,
-  checkOperation,
-  checkValues,
-  encodeValue,
-  ExpressionWork,
-  inspectValue,
-  MAX_OPERATION_COMPONENTS,
-  runOperation,
-  runValues,
-  ValuesRun,
-  valuesType,
-  type Binding,
-  type ParameterDeclaration,
+  CheckedValues, checkOperation, checkValues, encodeValue, inspectValue, MAX_OPERATION_COMPONENTS, runOperation, runValues, ValuesRun, valuesType, type Binding, type ParameterDeclaration,
 } from "../src/value.ts";
 import { hex, sha } from "./hand.ts";
 import { bin, doubled, field, lit, local, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
@@ -37,21 +25,21 @@ const values = (r: unknown, rows: unknown): X => ["values", r, rows];
 
 const EMPTY = rec();
 
-function checked(item: unknown, params: readonly ParameterDeclaration[] = [], m?: ExpressionWork): CheckedValues {
-  const r = checkValues(item, params, m);
+function checked(item: unknown, params: readonly ParameterDeclaration[] = []): CheckedValues {
+  const r = checkValues(item, params);
   assert.ok(r.ok, "expected the values item to check");
   return r.values;
 }
 function invalidProgram(item: unknown, params: readonly ParameterDeclaration[], message?: string) {
   assert.deepEqual(checkValues(item, params), { ok: false, reason: "invalid-program" }, message);
 }
-function ran(v: CheckedValues, bindings: readonly Binding[] = [], m?: ExpressionWork): ValuesRun {
-  const r = runValues(v, bindings, m);
+function ran(v: CheckedValues, bindings: readonly Binding[] = []): ValuesRun {
+  const r = runValues(v, bindings);
   assert.ok(r.ok, "expected the run to succeed");
   return r.run;
 }
-function invalidBinding(v: CheckedValues, bindings: readonly Binding[], message?: string, m?: ExpressionWork) {
-  assert.deepEqual(runValues(v, bindings, m), { ok: false, reason: "invalid-binding" }, message);
+function invalidBinding(v: CheckedValues, bindings: readonly Binding[], message?: string) {
+  assert.deepEqual(runValues(v, bindings), { ok: false, reason: "invalid-binding" }, message);
 }
 function groups(r: ValuesRun): number[][] {
   const l = r.links();
@@ -62,9 +50,9 @@ function groups(r: ValuesRun): number[][] {
   l.contributors.forEach((g, j) => assert.deepEqual(r.contributors(j), g));
   return l.contributors;
 }
-function report(t: TestContext, name: string, m: ExpressionWork, r?: ValuesRun) {
+function report(t: TestContext, name: string, r?: ValuesRun) {
   const sizes = r === undefined ? "" : ` expressions ${r.expressions} rows ${r.resultSize} result nodes ${r.resultNodes}`;
-  t.diagnostic(`${name}:${sizes} ${json(m.toJSON())}`);
+  t.diagnostic(`${name}:${sizes}`);
 }
 
 const K_HEX = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
@@ -143,20 +131,14 @@ describe("relations.md §15: build the handoff rows", () => {
 
   for (const [name, item, rowTy, occurrences, octets, digest, expected] of cases) {
     test(`${name}: ${occurrences} occurrences checked and executed, ${octets} octets, contributors ${json(expected)}`, (t) => {
-      const cm = new ExpressionWork();
-      const v = checked(item, HANDOFF_DECLS, cm);
-      assert.equal(cm.checked, occurrences);
-      assert.equal(cm.executed, 0);
+      const v = checked(item, HANDOFF_DECLS);
       assert.equal(v.kind, "values");
       assert.deepEqual(valuesType(v), set(rowTy));
-      const rm = new ExpressionWork();
-      const r = ran(v, HANDOFF_ARGS, rm);
-      assert.equal(rm.executed, occurrences);
-      assert.equal(rm.checked, 0, "no checking on a run");
+      const r = ran(v, HANDOFF_ARGS);
       assert.deepEqual(groups(r), expected);
       assert.deepEqual(inspectValue(r.result).type, set(rowTy));
       expectDigest(r.result, octets, digest, name);
-      report(t, `values ${name}`, rm, r);
+      report(t, `values ${name}`, r);
     });
   }
 
@@ -176,12 +158,10 @@ describe("relations.md §15: build the handoff rows", () => {
   });
 
   test("an omitted argument gives invalid-binding with nothing executed", () => {
-    const m = new ExpressionWork();
     const v = checked(OBS, HANDOFF_DECLS);
-    invalidBinding(v, [["report", O], ["budget", BUDGET]], "g is unused but declared", m);
-    invalidBinding(v, [["report", O], ["g", G]], "budget is unused but declared", m);
-    invalidBinding(v, [["report", BUDGET], ["budget", BUDGET], ["g", U]], "g mistyped", m);
-    assert.equal(m.executed, 0);
+    invalidBinding(v, [["report", O], ["budget", BUDGET]], "g is unused but declared");
+    invalidBinding(v, [["report", O], ["g", G]], "budget is unused but declared");
+    invalidBinding(v, [["report", BUDGET], ["budget", BUDGET], ["g", U]], "g mistyped");
   });
 });
 
@@ -194,10 +174,9 @@ describe("relations.md §15: same rows, different contributors", () => {
   const PLAN = checked(BOTH, DECLS);
 
   test("one three-expression plan, three bindings: [0,2],[1] then [1],[0,2] then [0,1,2]", (t) => {
-    const m = new ExpressionWork();
-    const first = ran(PLAN, [["report", O], ["budget", BUDGET]], m);
-    const second = ran(PLAN, [["report", BUDGET], ["budget", O]], m);
-    const third = ran(PLAN, [["report", O], ["budget", O]], m);
+    const first = ran(PLAN, [["report", O], ["budget", BUDGET]]);
+    const second = ran(PLAN, [["report", BUDGET], ["budget", O]]);
+    const third = ran(PLAN, [["report", O], ["budget", O]]);
     assert.equal(first.operation, PLAN);
     assert.equal(second.operation, PLAN);
     assert.deepEqual(groups(first), [[0, 2], [1]]);
@@ -211,10 +190,8 @@ describe("relations.md §15: same rows, different contributors", () => {
     same(third.result, ran(checked(OBS, HANDOFF_DECLS), HANDOFF_ARGS).result);
     expectDigest(third.result, 76, DIGEST.obs);
     // Each run evaluates 3 × 2 occurrences once, and the plan is never checked again.
-    assert.equal(m.executed, 18);
-    assert.equal(m.checked, 0);
     invalidBinding(PLAN, [["report", O]], "omitting budget");
-    report(t, "three bindings", m, first);
+    report(t, "three bindings", first);
   });
 
   test("attach obs to each result on ref: right position 0 leads to [0,2] in one and [1] in the other", () => {
@@ -406,34 +383,24 @@ describe("program-bytes.md §4 fragments and static refusals", () => {
     const args: Binding[] = [["p", make(num, N(y))], ["q", make(num, N(1n, y))], ["unused", make(set(record()), [])]];
     const first = checked(values(record(), [stop, EMPTY]), decls);
     const last = checked(values(record(), [EMPTY, stop]), decls);
-    const m = new ExpressionWork();
-    invalidBinding(first, [args[0]!, args[1]!, ["unused", make(set(record(["a", bool])), [])]], "a mistyped unused relation", m);
-    invalidBinding(first, [args[0]!, args[1]!], "a missing unused relation", m);
-    assert.equal(m.executed, 0);
-    const before = new ExpressionWork();
-    assert.throws(() => runValues(first, args, before), ExecutionLimit);
+    invalidBinding(first, [args[0]!, args[1]!, ["unused", make(set(record(["a", bool])), [])]], "a mistyped unused relation");
+    invalidBinding(first, [args[0]!, args[1]!], "a missing unused relation");
+    assert.throws(() => runValues(first, args), ExecutionLimit);
     // if, lt, p and q; the stop comes before the last row runs or constructs anything.
-    assert.equal(before.executed, 4);
-    assert.equal(before.constructedNodes, 0);
-    const after = new ExpressionWork();
-    assert.throws(() => runValues(last, args, after), ExecutionLimit);
+    assert.throws(() => runValues(last, args), ExecutionLimit);
     // The simple row first (one record, two nodes), then if, lt, p and q.
-    assert.equal(after.executed, 5);
-    assert.equal(after.constructedNodes, 2);
   });
 
   test("zero expressions still require the unused relation with its exact schema", () => {
     const decls: ParameterDeclaration[] = [["unused", "relation", set(record())]];
-    const m = new ExpressionWork();
     const v = checked(values(record(), []), decls);
-    invalidBinding(v, [], "missing relation", m);
-    invalidBinding(v, [["unused", make(set(tuple(bool)), [])]], "different empty schema", m);
+    invalidBinding(v, [], "missing relation");
+    invalidBinding(v, [["unused", make(set(tuple(bool)), [])]], "different empty schema");
     const empty = make(set(record()), []);
-    const r = ran(v, [["unused", empty]], m);
+    const r = ran(v, [["unused", empty]]);
     assert.equal(r.bindings()[0]![1], empty);
     assert.equal(r.resultSize, 0);
     assert.deepEqual(groups(r), []);
-    assert.equal(m.executed, 0);
   });
 
   test("one read per supplied slot, with caller errors propagated unchanged", () => {
@@ -460,7 +427,6 @@ describe("program-bytes.md §4 fragments and static refusals", () => {
   test("API misuse throws TypeError", () => {
     assert.throws(() => runValues({} as CheckedValues, []), TypeError);
     assert.throws(() => runValues(checked(values(record(), [])), "x" as unknown as Binding[]), TypeError);
-    assert.throws(() => checkValues(values(record(), []), [], {} as ExpressionWork), TypeError);
     assert.throws(() => valuesType({} as CheckedValues), TypeError);
     const r = ran(checked(values(record(), [])));
     assert.throws(() => r.resultRow(0), RangeError);
@@ -478,74 +444,54 @@ describe("check-time allowances shared across row expressions", () => {
   });
 
   test("a tuple of 65,533 Bools fits at 65,536 nodes; 65,534 checks but stops when run; 65,535 stops checking", (t) => {
-    const m = new ExpressionWork();
-    const fits = checked(values(bools(65_533), []), [], m);
+    const fits = checked(values(bools(65_533), []), []);
     // R is the tuple and 65,533 Bools.
-    assert.equal(m.declarationNodes, 65_534);
     const r = ran(fits);
     assert.equal(r.resultNodes, 65_536, "Set, R and the Set payload node");
     const runs = checked(values(bools(65_534), []));
-    const rm = new ExpressionWork();
-    assert.throws(() => runValues(runs, [], rm), ExecutionLimit);
-    assert.equal(rm.executed, 0);
+    assert.throws(() => runValues(runs, []), ExecutionLimit);
     assert.throws(() => checkValues(values(bools(65_535), []), []), ExecutionLimit);
-    report(t, "65,533 Bools", m, r);
+    report(t, "65,533 Bools", r);
   });
 
   test("65,536 shared empty-record expressions check; one more stops before the first entry is read", (t) => {
-    const m = new ExpressionWork();
-    const v = checked(values(record(), new Array(65_536).fill(EMPTY)), [], m);
-    assert.equal(m.checked, 65_536);
+    const v = checked(values(record(), new Array(65_536).fill(EMPTY)), []);
     assert.equal(v.expressions, 65_536);
-    const rm = new ExpressionWork();
-    const r = ran(v, [], rm);
-    assert.equal(rm.executed, 65_536);
+    const r = ran(v, []);
     assert.equal(r.resultSize, 1);
     assert.equal(r.contributors(0).length, 65_536);
-    report(t, "65,536 empty rows", rm, r);
+    report(t, "65,536 empty rows", r);
     const rows = new Array(65_537).fill(EMPTY);
     let reads = 0;
     Object.defineProperty(rows, 0, { get() { reads += 1; return EMPTY; } });
-    const sm = new ExpressionWork();
-    assert.throws(() => checkValues(values(record(), rows), [], sm), ExecutionLimit);
+    assert.throws(() => checkValues(values(record(), rows), []), ExecutionLimit);
     assert.equal(reads, 0);
-    assert.equal(sm.checked, 0);
   });
 
-  test("1,024 references to a tuple of 1,023 Bools use 1,048,576 visits against a separate R; one more stops", (t) => {
+  test("1,024 references to a tuple of 1,023 Bools fit against a separate R; one more stops", (t) => {
     const p: ParameterDeclaration[] = [["p", "value", bools(1_023)]];
     const refs = (n: number) => values(bools(1_023), new Array(n).fill(param("p")));
-    const shared = new ExpressionWork();
     for (let i = 1; i <= 2; i += 1) {
-      const before = shared.values.typeChecks;
-      checked(refs(1_024), p, shared);
-      // Each comparison with R visits the root and 1,023 Bools.
-      assert.equal(shared.values.typeChecks - before, 1_048_576, `fitting check ${i}`);
+      checked(refs(1_024), p);
     }
     assert.throws(() => checkValues(refs(1_025), p), ExecutionLimit);
-    report(t, "two fitting checks", shared);
+    report(t, "two fitting checks");
   });
 
   test("no expressions: R and a parameter of 32,767 Bools use 65,536 supplied nodes; one more Bool stops", () => {
-    const m = new ExpressionWork();
-    checked(values(bools(32_767), []), [["p", "value", bools(32_767)]], m);
-    assert.equal(m.declarationNodes, 65_536);
+    checked(values(bools(32_767), []), [["p", "value", bools(32_767)]]);
     assert.throws(() => checkValues(values(bools(32_767), []), [["p", "value", bools(32_767)], ["q", "value", bool]]), ExecutionLimit);
   });
 
   test("two records of and(E,E) fourteen times use 65,536 occurrences; negating one stops", (t) => {
     const e = doubled(lit(TRUE), 14);
     const aTy = record(["a", bool]);
-    const m = new ExpressionWork();
-    const v = checked(values(aTy, [rec(["a", e]), rec(["a", e])]), [], m);
+    const v = checked(values(aTy, [rec(["a", e]), rec(["a", e])]), []);
     // 2^15 − 1 = 32,767 per tree and one record each.
-    assert.equal(m.checked, 65_536);
-    const rm = new ExpressionWork();
-    const r = ran(v, [], rm);
-    assert.equal(rm.executed, 65_536);
+    const r = ran(v, []);
     assert.deepEqual(groups(r), [[0, 1]]);
     assert.throws(() => checkValues(values(aTy, [rec(["a", e]), rec(["a", ["not", e]])]), []), ExecutionLimit);
-    report(t, "and(E,E)", rm, r);
+    report(t, "and(E,E)", r);
   });
 
   test("two rows of none(T) for T a tuple of 21,843 Bools use 65,534 supplied nodes; one more Bool stops", (t) => {
@@ -553,15 +499,12 @@ describe("check-time allowances shared across row expressions", () => {
       const tTy = bools(n);
       return values(record(["a", option(tTy)]), [rec(["a", noneOf(tTy)]), rec(["a", noneOf(tTy)])]);
     };
-    const m = new ExpressionWork();
-    const v = checked(at(21_843), [], m);
+    const v = checked(at(21_843), []);
     // R: record, Option and T of 21,844; each none: 21,844.
-    assert.equal(m.declarationNodes, 21_846 + 2 * 21_844);
-    assert.equal(m.declarationNodes, 65_534);
     const r = ran(v);
     assert.deepEqual(groups(r), [[0, 1]]);
     assert.throws(() => checkValues(at(21_844), []), ExecutionLimit);
-    report(t, "none(T)", m, r);
+    report(t, "none(T)", r);
   });
 });
 
@@ -571,8 +514,7 @@ describe("run-time allowances: sizes and comparisons across expressions and orde
   const twice = checked(values(fTy, [param("r"), param("r")]), [["r", "value", fTy]]);
 
   test("two references to one row of 65,529 flags give one result at exactly 65,536 nodes; one more flag stops", (t) => {
-    const m = new ExpressionWork();
-    const r = ran(twice, [["r", flags(65_529)]], m);
+    const r = ran(twice, [["r", flags(65_529)]]);
     assert.deepEqual(groups(r), [[0, 1]]);
     // Type: Set, record, List and Bool. Payload: Set, record, List and 65,529 Bools, counted once.
     assert.equal(r.resultNodes, 4 + 1 + 2 + 65_529);
@@ -580,13 +522,11 @@ describe("run-time allowances: sizes and comparisons across expressions and orde
     same(r.resultRow(0), flags(65_529));
     const fSet = set(fTy);
     const wrap = checked(values(record(["inner", fSet]), [rec(["inner", param("s")])]), [["s", "value", fSet]]);
-    const stopped = new ExpressionWork();
-    assert.throws(() => runValues(wrap, [["s", r.result]], stopped), ExecutionLimit);
-    assert.equal(stopped.constructedNodes, 0, "the wrapper itself must stop before the outer Set");
+    assert.throws(() => runValues(wrap, [["s", r.result]]), ExecutionLimit);
     const fits = ran(twice, [["r", flags(65_525)]]);
     assert.equal(ran(wrap, [["s", fits.result]]).resultNodes, 65_536);
     assert.throws(() => runValues(twice, [["r", flags(65_530)]]), ExecutionLimit);
-    report(t, "65,529 flags", m, r);
+    report(t, "65,529 flags", r);
   });
 
   test("two conditions of 512 list equalities spend 1,048,576 components; ordering then stops; one alone fits", (t) => {
@@ -597,14 +537,10 @@ describe("run-time allowances: sizes and comparisons across expressions and orde
     ];
     // A balanced conjunction of 2^9 = 512 equalities, each visiting the list and 1,023 flags.
     const choose = ifThen(doubled(bin("eq", param("p"), param("q")), 9), EMPTY, rec());
-    const one = new ExpressionWork();
-    const r = ran(checked(values(record(), [choose]), pq), lists, one);
-    assert.equal(one.values.components, 524_288);
+    const r = ran(checked(values(record(), [choose]), pq), lists);
     assert.equal(r.resultSize, 1);
-    const two = new ExpressionWork();
-    assert.throws(() => runValues(checked(values(record(), [choose, choose]), pq), lists, two), ExecutionLimit);
-    assert.equal(two.values.components, MAX_OPERATION_COMPONENTS, "no component beyond the allowance");
-    report(t, "one condition", one, r);
+    assert.throws(() => runValues(checked(values(record(), [choose, choose]), pq), lists), ExecutionLimit);
+    report(t, "one condition", r);
   });
 
   test("4,096 Time records at (37i mod 64) form 64 groups of 64 within 65,536 whole-row comparisons", (t) => {
@@ -612,11 +548,7 @@ describe("run-time allowances: sizes and comparisons across expressions and orde
     const rows = Array.from({ length: 4_096 }, (_, i) => rec(["t", lit(make(time, Tm((i * 37) % 64)))]));
     const decls: ParameterDeclaration[] = [["unused", "value", bool]];
     const v = checked(values(tTy, rows), decls);
-    const m = new ExpressionWork();
-    const r = ran(v, [["unused", TRUE]], m);
-    assert.equal(m.executed, 8_192);
-    assert.equal(m.checked, 0);
-    assert.ok(m.values.comparisons <= 65_536, `${m.values.comparisons} comparisons`);
+    const r = ran(v, [["unused", TRUE]]);
     const expected = Array.from({ length: 64 }, (_, value) => {
       const positions: number[] = [];
       for (let i = 0; i < 4_096; i += 1) if ((i * 37) % 64 === value) positions.push(i);
@@ -624,11 +556,8 @@ describe("run-time allowances: sizes and comparisons across expressions and orde
     });
     assert.deepEqual(groups(r), expected);
     for (let value = 0; value < 64; value += 1) same(r.resultRow(value), make(tTy, [["t", Tm(value)]]));
-    const small = new ExpressionWork();
-    ran(checked(values(tTy, rows.slice(0, 1)), decls), [["unused", TRUE]], small);
-    assert.equal(m.lookups, small.lookups);
-    assert.equal(m.values.typeChecks, small.values.typeChecks);
-    report(t, "4,096 Time rows", m, r);
+    ran(checked(values(tTy, rows.slice(0, 1)), decls), [["unused", TRUE]]);
+    report(t, "4,096 Time rows", r);
   });
 
   test("a result is a checked Set that other operations take directly", () => {

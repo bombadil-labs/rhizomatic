@@ -2,16 +2,15 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Column } from "../src/acquire.ts";
 import { correctEndpoints } from "../src/correct.ts";
-import { DemandsWork } from "../src/demands.ts";
 import { DEFAULT_SHARED_LIMITS, runShared, type SharedLimits } from "../src/internal/shared.ts";
 import { LIMITS } from "../src/internal/totals.ts";
 import { DEFAULT_SEQUENCE_LIMITS } from "../src/internal/sequence.ts";
-import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
+import { ExecutionLimit } from "../src/restricted.ts";
 import {
   acquireShared, sharedEntries, sharedEntry, sharedEntryFields, sharedNames, sharedStep, sharedSteps, sharedUse, sharedUses,
   type SharedResult, type SharedRun, type SharedStep,
 } from "../src/shared.ts";
-import { bindRule, checkRule, encodeValue, makeValue, RULE_LIMITS, ValueWork } from "../src/value.ts";
+import { bindRule, checkRule, encodeValue, makeValue, RULE_LIMITS } from "../src/value.ts";
 import { startSourceRule } from "../src/internal/value/rule-session.ts";
 import { strictValue } from "../src/strict.ts";
 import { ar, bodyHex, hex, INCOMING_T, pointer, POINTER_T, REF_KEY_T, refKey, response, row, tg, tx } from "./hand.ts";
@@ -47,13 +46,12 @@ const limits = (o: { joint?: Partial<typeof LIMITS>; useOctets?: number; uses?: 
 function go(l: SharedLimits, steps: SharedStep[] = fourSteps(), columns?: (lab: ReturnType<typeof withdraw>, log: Call[]) => Column[]) {
   const lab = withdraw();
   const log: Call[] = [];
-  const meter = new DemandsWork();
   try {
-    const r = runShared(null, columns ? columns(lab, log) : columnsOf(lab, log), steps, meter, null, l);
-    return { out: r.ok ? "passed" : `${r.reason}@${r.step}`, log, lab, meter };
+    const r = runShared(null, columns ? columns(lab, log) : columnsOf(lab, log), steps, null, l);
+    return { out: r.ok ? "passed" : `${r.reason}@${r.step}`, log, lab };
   } catch (e) {
     if (!(e instanceof ExecutionLimit)) throw e;
-    return { out: "limit", log, lab, meter };
+    return { out: "limit", log, lab };
   }
 }
 
@@ -134,7 +132,7 @@ describe("exact fit and one over on the §21 work table", () => {
   test("comparison components and arithmetic units: one allowance across two corrections", () => {
     // A rule that compares two sums, tests membership and compares authors, judged once per correction on n → b.
     const one = (x: number) => {
-      const r = makeValue({ kind: "number" }, { kind: "number", numerator: BigInt(x), denominator: 3n }, new ValueWork());
+      const r = makeValue({ kind: "number" }, { kind: "number", numerator: BigInt(x), denominator: 3n });
       assert.ok(r.ok);
       return ["literal", r.value];
     };
@@ -177,18 +175,12 @@ describe("exact fit and one over on the §21 work table", () => {
     const constant = bindTo(rulePlan([[], "suppress"]));
     const correctStep: SharedStep = { kind: "correct", candidates: dOf18(tt), roles: rolesOf18("uses"), rule: constant, S: [0], H: [0], P: [0] };
     const readStep: SharedStep = { kind: "read", index: "pointers", keys: keysOf([cc]), slot: [0] };
-    const m1 = new DemandsWork();
-    assert.equal(outcome(acquireShared(null, build(), [correctStep], m1)), "passed");
-    const m2 = new DemandsWork();
-    assert.equal(outcome(acquireShared(null, build(), [readStep], m2)), "passed");
-    assert.deepEqual([m1.work.fractions, m2.work.fractions], [360_001, 720_002]);
-    assert.ok(m1.work.fractions + m2.work.fractions > FRACTION_BUDGET);
+    assert.equal(outcome(acquireShared(null, build(), [correctStep])), "passed");
+    assert.equal(outcome(acquireShared(null, build(), [readStep])), "passed");
     assert.throws(() => acquireShared(null, build(), [correctStep, readStep]), ExecutionLimit);
     assert.throws(() => acquireShared(null, build(), [readStep, correctStep]), ExecutionLimit);
-    // The same correction alone through the standalone entry spends the same units.
-    const m3 = new DemandsWork();
-    assert.ok(correctEndpoints(dOf18(tt), rolesOf18("uses"), constant, null, build(), [0], [0], [0], m3).ok);
-    assert.equal(m3.work.fractions, 360_001);
+    // The same correction alone through the standalone entry passes.
+    assert.ok(correctEndpoints(dOf18(tt), rolesOf18("uses"), constant, null, build(), [0], [0], [0]).ok);
   });
 });
 
@@ -196,13 +188,11 @@ const isType = (fn: () => unknown, what: string) => assert.throws(fn, (e) => e i
 
 describe("preflight: every check before any callback or column entry", () => {
   const steps = fourSteps();
-  const call = (o: { at?: unknown; columns?: unknown; steps?: unknown; meter?: unknown }) =>
-    acquireShared((o.at === undefined ? null : o.at) as bigint | null, (o.columns ?? untouchable()) as Column[], (o.steps ?? steps) as SharedStep[],
-      (o.meter ?? new DemandsWork()) as DemandsWork);
+  const call = (o: { at?: unknown; columns?: unknown; steps?: unknown }) =>
+    acquireShared((o.at === undefined ? null : o.at) as bigint | null, (o.columns ?? untouchable()) as Column[], (o.steps ?? steps) as SharedStep[]);
   const withStep = (i: number, change: Record<string, unknown>) => steps.map((s, k) => (k === i ? { ...s, ...change } : s));
 
-  test("meter, clock and arrays", () => {
-    isType(() => call({ meter: {}, at: 5 }), "a forged meter first");
+  test("clock and arrays", () => {
     isType(() => call({ at: 5 }), "clock");
     isType(() => call({ columns: {} }), "columns");
     isType(() => call({ steps: {} }), "steps");
@@ -218,7 +208,7 @@ describe("preflight: every check before any callback or column entry", () => {
   test("reads: index, exact keys, the all index, and the slot", () => {
     isType(() => call({ steps: withStep(0, { index: "bodies" }) }), "index");
     isType(() => call({ steps: withStep(0, { keys: rolesOf("x") }) }), "key schema");
-    const allKeys = makeValue({ kind: "set", of: { kind: "record", fields: [] } }, [[]], new ValueWork());
+    const allKeys = makeValue({ kind: "set", of: { kind: "record", fields: [] } }, [[]]);
     assert.ok(allKeys.ok);
     isType(() => call({ steps: withStep(0, { index: "all", keys: allKeys.value }) }), "an indexed read of all");
     for (const slot of [[], [0, 0], [2], [-1], [0.5], "0"]) isType(() => call({ steps: withStep(0, { slot }) }), `slot ${JSON.stringify(slot)}`);
@@ -330,27 +320,23 @@ describe("ownership, inspection, handles, host errors and repeated runs", () => 
     ] as const) assert.throws(fn, RangeError, what);
   });
 
-  test("repeated runs on one meter share nothing; a nested run in a callback is separate", () => {
-    const meter = new DemandsWork();
+  test("repeated runs share nothing; a nested run in a callback is separate", () => {
     const lab = withdraw();
     const log: Call[] = [];
-    ok(acquireShared(null, columnsOf(lab, log), fourSteps(), meter));
+    ok(acquireShared(null, columnsOf(lab, log), fourSteps()));
     const second: Call[] = [];
-    ok(acquireShared(null, columnsOf(lab, second), fourSteps(), meter));
+    ok(acquireShared(null, columnsOf(lab, second), fourSteps()));
     assert.deepEqual(second, log, "the second run asks every entry again");
-    assert.deepEqual([meter.sequence.calls, meter.sequence.entries, meter.sequence.pins], [2, 28, 28]);
-    const nested = new DemandsWork();
     const outer = withdraw();
     const cols = columnsOf(outer, []);
     let inner: SharedResult | null = null;
     const pins = cols[0]!.pins;
     cols[0] = { ...cols[0]!, pins: (q) => {
-      if (inner === null) inner = acquireShared(null, columnsOf(withdraw(), []), fourSteps(), nested);
+      if (inner === null) inner = acquireShared(null, columnsOf(withdraw(), []), fourSteps());
       return pins(q);
     } };
-    ok(acquireShared(null, cols, fourSteps(), nested));
+    ok(acquireShared(null, cols, fourSteps()));
     assert.equal(outcome(inner!), "passed");
-    assert.deepEqual([nested.sequence.calls, nested.sequence.entries, nested.sequence.rowChecks], [2, 28, 6]);
   });
 
 });

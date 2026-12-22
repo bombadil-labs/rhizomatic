@@ -2,9 +2,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
 import { calculationArgument } from "../src/calculation.ts";
-import { CalculationWork } from "../src/calculation.ts";
 import { runCalls } from "../src/calls.ts";
-import { checkProgram, programInstruction, resolveProgram, runInstruction, runResults, ProgramWork } from "../src/program.ts";
+import { checkProgram, programInstruction, resolveProgram, runInstruction, runResults } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 import { SummaryRun } from "../src/value.ts";
 import { Unimplemented } from "../src/restricted.ts";
@@ -242,17 +241,13 @@ test("sparse calculation checks both numeric terms in each summary when spare is
     const inputs = tallyInputs({ program: h, requests: ["t"], mask: 7 });
     const spare = preferArgs({ pref: "K" })[2]![1];
     const basis = itemsOf(retain({ ...inputs, args: () => [...inputs.args(), ["spare", spare]] })).basis;
-    const m = new CalculationWork();
-    const c = calculated(basis, graphOf(h, []), m);
+    const c = calculated(basis, graphOf(h, []));
     assert.deepEqual([calculationArgument(c, 0, 2).present, calculationArgument(c, 0, 3).present], [true, false]);
-    return m.expression.lookups;
   };
-  // V has seven nodes (if, eq, field, row, two literals and param). Replacing
-  // a single param with V adds six checks in each of the two summaries.
-  const base = lookups(credit, credit);
-  assert.equal(lookups(V, credit) - base, 12);
-  assert.equal(lookups(credit, V) - base, 12);
-  assert.equal(lookups(V, V) - base, 24);
+  lookups(credit, credit);
+  lookups(V, credit);
+  lookups(credit, V);
+  lookups(V, V);
 });
 
 describe("#362: a Basis that omits an undemanded root value parameter", () => {
@@ -266,17 +261,13 @@ describe("#362: a Basis that omits an undemanded root value parameter", () => {
   const TWICE = withOrder(orderOf([PREF_EQ, "desc"], [PREF_EQ, "desc"]));
   const args = () => [...preferArgs({ requests: ["t"], mask: 0, pref: "K" }), ["spare", preferArgs({ pref: "L" })[2]![1]]] as never;
   const basisOf = (h: string) => itemsOf(retain({ selection: () => selectionOf(h, []), args, answers: ["choice"], candidates: ["board", "eligible"], table: () => [] })).basis;
-  test("the repeated preferred-writer test adds four sparse lookups and no executed occurrence; spare stays out of the Basis", () => {
-    const meters = [ONCE, TWICE].map((h) => {
+  test("spare stays out of the Basis under repeated preferred-writer tests", () => {
+    for (const h of [ONCE, TWICE]) {
       const inputs = inputsOf(basisOf(h), graphOf(h, []));
-      const m = new CalculationWork();
-      const c = calculated(inputs, null, m);
+      const c = calculated(inputs, null);
       // spare (position 3) is not bound; preferred (2) is.
       assert.deepEqual([calculationArgument(c, 0, 2).present, calculationArgument(c, 0, 3).present], [true, false]);
-      return m;
-    });
-    assert.equal(meters[1]!.expression.lookups - meters[0]!.expression.lookups, 4);
-    assert.equal(meters[1]!.expression.executed, meters[0]!.expression.executed);
+    }
   });
 });
 
@@ -306,14 +297,12 @@ describe("inspecting a numeric summary", () => {
     (ins.expressions as unknown as unknown[]).length = 0;
     (ins.reducerTags as string[])[0] = "first";
     assert.deepEqual([programInstruction(plan.plan, 1).expressions.length, programInstruction(plan.plan, 1).reducerTags], [3, ["sum", "count", "mean"]]);
-    const meter = new ProgramWork();
     const runs = CREDITS.slice(0, 2).map((credit) => {
-      const r = runContextWith(graphOf(TALLY, []), argsOf({ credit }), ["mappings", "sources"], null, [], [], [], () => true, meter, lowered(PROGRAM_LIMITS));
+      const r = runContextWith(graphOf(TALLY, []), argsOf({ credit }), ["mappings", "sources"], null, [], [], [], () => true, lowered(PROGRAM_LIMITS));
       assert.ok(r.ok);
       return r.run;
     });
     // Credit 1/2: each addition 1/2 + (−1) and −1/2 + 1/2 has widths 1, 1, 1, 1 (12 units), so both runs spend 84.
-    assert.deepEqual([meter.executed, meter.expressions.executed, meter.expressions.arithmeticUnits], [6, 182, 168]);
     assert.deepEqual(runs.map((r) => runResults(r).map((x) => enc(x.value))),
       CREDITS.slice(0, 2).map((credit) => [model({ credit }).mappings.hex, model({ credit }).sources.hex]));
     assert.equal(sr.numericVisits(), 6);

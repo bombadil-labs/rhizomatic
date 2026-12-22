@@ -1,13 +1,11 @@
 // Union of strict responses: spec/alg2/04-coverage.md §4.
 
 import { MAX_REPORTS } from "../probe.ts";
-import { StrictWork } from "../strict.ts";
 import { LIMITS as DEMAND_LIMITS } from "../totals.ts";
 import { ExecutionLimit } from "../../restricted.ts";
 import {
   isChecked, open, type P, payloadNodes, RECORD, SET, type Ty, typeNodes, type Value,
 } from "./rep.ts";
-import { ValueWork } from "./work.ts";
 import { resultLimit } from "./budget.ts";
 import { element, typeEqual } from "./order.ts";
 import { resultSet } from "./group.ts";
@@ -35,13 +33,9 @@ export function buildUnion(
   empty: Value,
   responses: readonly Value[],
   components: number,
-  meter: ValueWork,
-  work: StrictWork,
 ): BuiltUnion {
   const ks = open(keys);
   const es = open(empty);
-  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
-  StrictWork.check(work);
   if (ks.type.k !== SET) throw new TypeError("the keys must be a checked Set");
   if (es.type.k !== SET || (es.payload as readonly P[]).length !== 0) throw new TypeError("the result type must be an empty checked Set");
   const ty = es.type;
@@ -51,7 +45,7 @@ export function buildUnion(
   if (row.names.length !== 2 || row.names[0] !== "key" || row.names[1] !== "value") {
     throw new TypeError("a union row is a record {key, value}");
   }
-  if (!typeEqual(meter, row.types[0]!, (ks.type as { of: Ty }).of)) throw new TypeError("the key field must have the key type");
+  if (!typeEqual(row.types[0]!, (ks.type as { of: Ty }).of)) throw new TypeError("the key field must have the key type");
   if (typeof components !== "number" || !Number.isInteger(components) || components < 1) {
     throw new TypeError("a union has at least one component");
   }
@@ -72,7 +66,7 @@ export function buildUnion(
     const x: unknown = responses[d];
     if (typeof x !== "object" || x === null || !isChecked(x)) throw new TypeError("each response must be a checked Value");
     const r = open(x);
-    if (r.type !== ty && !typeEqual(meter, r.type, ty)) throw new TypeError("a response has another type");
+    if (r.type !== ty && !typeEqual(r.type, ty)) throw new TypeError("a response has another type");
     const rows = r.payload as readonly P[];
     sets[d] = rows;
     sizes[d] = rows.length;
@@ -80,12 +74,8 @@ export function buildUnion(
     // Each real response row carries at least a 34-octet Ref; bound contributor arrays by that lower bound before allocation.
     if (s * 34 > DEMAND_LIMITS.octets) throw new ExecutionLimit("too many received rows for a strict read");
   }
-  StrictWork.receive(work, s);
 
-  const received = receivedRows(sizes, (d, r) => sets[d]![r]!, (a, b) => {
-    StrictWork.comparison(work);
-    return element(meter, rowTy, a, b);
-  });
+  const received = receivedRows(sizes, (d, r) => sets[d]![r]!, (a, b) => element(rowTy, a, b));
   let total = typeNodes(ty) + 1;
   resultLimit(total);
   const output: P[] = [];
@@ -96,8 +86,7 @@ export function buildUnion(
     const groups = received.merged(i * c, (i + 1) * c);
     if (groups.length > 0) {
       if (last !== undefined) {
-        StrictWork.boundary(work);
-        if (element(meter, rowTy, last, received.at(groups[0]!)) >= 0) {
+        if (element(rowTy, last, received.at(groups[0]!)) >= 0) {
           throw new TypeError("the rows of a later key must follow those of an earlier key");
         }
       }
@@ -119,12 +108,11 @@ export function buildUnion(
     const start = ranges[i]!;
     const end = ranges[i + 1]!;
     if (start === end) continue;
-    const matches = (at: number) => element(meter, row.types[0]!, items[i]!, (output[at] as readonly P[])[0]!) === 0;
+    const matches = (at: number) => element(row.types[0]!, items[i]!, (output[at] as readonly P[])[0]!) === 0;
     if (!matches(start) || (end > start + 1 && !matches(end - 1))) throw new TypeError("response rows belong to another key");
   }
 
   const links = received.links(heads);
   const { result } = resultSet(ty, output, total);
-  StrictWork.result(work, output.length, total, s);
   return { value: result, ranges, ...links, sizes, nodes: total };
 }

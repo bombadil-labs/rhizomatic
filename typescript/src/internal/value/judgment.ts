@@ -4,7 +4,6 @@ import { isUint8Array } from "node:util/types";
 import { ExecutionLimit, Unimplemented } from "../../restricted.ts";
 import { RULE_LIMITS } from "../limits.ts";
 import { construct, NONE, type Num, open, type P, type Some, type Tgt, type Value } from "./rep.ts";
-import { ExpressionWork, type ValueWork } from "./work.ts";
 import type { RunBudget } from "./budget.ts";
 import { element, typeEqual } from "./order.ts";
 import { at } from "./inspect.ts";
@@ -15,7 +14,7 @@ import { type Env, evaluate } from "./evaluate.ts";
 import { findGroup, groupPositions } from "./group.ts";
 import {
   type Bound, boundRelation, type BoundRule, MAX_GROUP_ENTRIES, MAX_GROUP_POSITION, openBound,
-  type PairShape, ruleBudget, type RuleDisposition, type RuleLimits, type RulePlan, RuleWork,
+  type PairShape, ruleBudget, type RuleDisposition, type RuleLimits, type RulePlan,
   siteKind, siteRelation,
 } from "./rule.ts";
 import {
@@ -118,13 +117,11 @@ export function judgeRule(
   rule: BoundRule,
   pair: Value,
   group: readonly Value[],
-  meter: RuleWork = new RuleWork(),
   limits: RuleLimits = RULE_LIMITS,
 ): RuleJudgment {
   const bound = openBound(rule);
   refusePointers(bound);
-  if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
-  return judgeResolved(bound, rule, pair, group, meter, ruleBudget(limits), null, newSession(bound.plan));
+  return judgeResolved(bound, rule, pair, group, ruleBudget(limits), null, newSession(bound.plan));
 }
 
 /** Entries without a source input stop with Unimplemented if the rule requires one. */
@@ -139,60 +136,52 @@ export function judgeWithSource(
   pair: Value,
   group: readonly Value[],
   source: SourcePointers | null,
-  meter: RuleWork = new RuleWork(),
   limits: RuleLimits = RULE_LIMITS,
 ): RuleJudgment {
   const bound = openBound(rule);
-  if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
-  return judgeResolved(bound, rule, pair, group, meter, ruleBudget(limits), source, newSession(bound.plan));
+  return judgeResolved(bound, rule, pair, group, ruleBudget(limits), source, newSession(bound.plan));
 }
 
 // Both supplied pairs and pairs built during traversal must pass the same header and group checks.
 export function judgeResolved(
-  bound: Bound, rule: BoundRule, pair: Value, group: readonly Value[], meter: RuleWork, budget: RunBudget,
+  bound: Bound, rule: BoundRule, pair: Value, group: readonly Value[], budget: RunBudget,
   source: SourcePointers | null, session: RuleSession,
 ): RuleJudgment {
-  const xm = RuleWork.expressionMeter(meter);
-  const vm = ExpressionWork.valueMeter(xm);
   if (bound.plan.pointers !== (source !== null)) {
     throw new TypeError("supply a prepared source input exactly when the rule has a pointer or correlate form");
   }
   const s = source === null ? null : openSource(source);
   const p = open(pair);
   const shape = bound.plan.shape;
-  if (!typeEqual(vm, shape.ty, p.type)) throw new TypeError("the pair must have exactly the rule's resolved pair type");
+  if (!typeEqual(shape.ty, p.type)) throw new TypeError("the pair must have exactly the rule's resolved pair type");
   // Each present header names its own endpoint. Source and target are never compared here.
   const fields = p.payload as readonly P[];
   for (const [at, end] of [[shape.sourceHeader, 0], [shape.targetHeader, shape.target]] as const) {
     if (at < 0 || fields[at] === NONE) continue;
-    RuleWork.header(meter);
     const header = (fields[at] as Some).some as readonly P[];
-    if (element(vm, REF, header[HEADER_REF]!, fields[end]!) !== 0) {
+    if (element(REF, header[HEADER_REF]!, fields[end]!) !== 0) {
       throw new TypeError(`the ${ENDPOINTS[end === 0 ? 0 : 2]} ref is not the pair's ${end === 0 ? "source" : "target"}`);
     }
   }
   // The prepared input answers pointers(n) for exactly n = pair.source, even when it is empty.
-  if (s !== null && element(vm, REF, s.address, fields[0]!) !== 0) {
+  if (s !== null && element(REF, s.address, fields[0]!) !== 0) {
     throw new TypeError("the source input is for another Ref than the pair's source");
   }
-  return judgeGroup(bound, rule, pair, group, meter, budget, session, source, s);
+  return judgeGroup(bound, rule, pair, group, budget, session, source, s);
 }
 
 export function judgeGroup(
-  bound: Bound, rule: BoundRule, supplied: Value | null, group: unknown, meter: RuleWork, budget: RunBudget,
+  bound: Bound, rule: BoundRule, supplied: Value | null, group: unknown, budget: RunBudget,
   session: RuleSession, source: SourcePointers | null = null, s: SourceState | null = null,
 ): RuleJudgment {
-  const vm = ExpressionWork.valueMeter(RuleWork.expressionMeter(meter));
-  const { pair, values, payloads } = readGroup(vm, meter, supplied, bound.plan.shape, group);
+  const { pair, values, payloads } = readGroup(supplied, bound.plan.shape, group);
   const rows = s === null ? null : s.pointers;
-  const { outcomes, winner, hits, exists } = judge(bound.plan, bound.params, open(pair).payload, payloads, rows, meter, budget, session);
+  const { outcomes, winner, hits, exists } = judge(bound.plan, bound.params, open(pair).payload, payloads, rows, budget, session);
   return makeJudgment(Object.freeze({ bound, rule, pair, group: values, source, outcomes, winner, hits, exists }));
 }
 
 /** Read and check the whole group once. Each entry is read once and kept as the caller's Value. */
 function readGroup(
-  vm: ValueWork,
-  meter: RuleWork,
   pair: Value | null,
   shape: PairShape,
   group: unknown,
@@ -217,9 +206,8 @@ function readGroup(
   for (let i = 0; i < count; i += 1) {
     if (!Object.hasOwn(group, i)) throw new TypeError("a group entry is missing");
     const entry: unknown = group[i];
-    RuleWork.entry(meter);
     const e = open(entry);
-    if (!typeEqual(vm, POINTER_TY, e.type)) throw new TypeError("a group entry must be a Pointer");
+    if (!typeEqual(POINTER_TY, e.type)) throw new TypeError("a group entry must be a Pointer");
     const [context, position, ref, role, at] = e.payload as readonly P[];
     const t = at as Tgt;
     if (endpoints === null) {
@@ -228,8 +216,8 @@ function readGroup(
       endpoints = Object.freeze([ref!, t.p]);
       pair = construct(shape.ty, endpoints);
     }
-    if (element(vm, REF, ref!, endpoints[0]!) !== 0) throw new TypeError("a group entry is not from the pair's source");
-    if (t.v !== REF_VARIANT || element(vm, REF, t.p, endpoints[1]!) !== 0) {
+    if (element(REF, ref!, endpoints[0]!) !== 0) throw new TypeError("a group entry is not from the pair's source");
+    if (t.v !== REF_VARIANT || element(REF, t.p, endpoints[1]!) !== 0) {
       throw new TypeError("a group entry does not target Ref(target)");
     }
     if (role === "") throw new TypeError("a group entry has an empty role");
@@ -253,15 +241,12 @@ export function judge(
   pair: P,
   entries: readonly (readonly P[])[],
   sources: readonly (readonly P[])[] | null,
-  meter: RuleWork,
   budget: RunBudget,
   session: RuleSession,
-  counts?: CalculationVisitHooks["counts"],
 ): {
   outcomes: readonly boolean[]; winner: number; hits: readonly (readonly number[])[];
   exists: readonly (ExistsFound | CorrelateFound | null)[];
 } {
-  const xm = RuleWork.expressionMeter(meter);
   const envs: P[] = entries.map((p): P => Object.freeze<P[]>([p, pair]));
   const rows: P[] | null = sources === null ? null : sources.map((p): P => Object.freeze<P[]>([p, pair]));
   const outcomes: boolean[] = [];
@@ -274,8 +259,7 @@ export function judge(
     for (const site of plan.sites[t]!) {
       const k = flat++;
       if (site.kind === EXISTS_SITE) {
-        const found = existsSite(site, k, params, pair, meter, budget, session);
-        RuleWork.sites(meter, 1);
+        const found = existsSite(site, k, params, pair, budget, session);
         hits.push(found.hits);
         exists.push(found.found);
         matches.push(found.hits.length > 0);
@@ -283,8 +267,7 @@ export function judge(
       }
       if (site.kind === CORRELATE_SITE) {
         if (rows === null) throw new Error("a correlate site runs only with a checked source input");
-        const found = correlateSite(site, k, params, pair, rows, meter, budget, session);
-        RuleWork.sites(meter, 1);
+        const found = correlateSite(site, k, params, pair, rows, budget, session);
         hits.push(found.witnesses);
         exists.push(found.found);
         matches.push(found.witnesses.length > 0);
@@ -295,22 +278,16 @@ export function judge(
       const domain = pointer ? rows! : envs;
       const found: number[] = [];
       for (let i = 0; i < domain.length; i += 1) {
-        RuleWork.run(meter);
-        if (pointer && counts) counts.pointerRuns++;
-        const env: Env = { row: domain[i], params, locals: [], xm, budget, arithmetic: budget };
+        const env: Env = { row: domain[i], params, locals: [], budget, arithmetic: budget };
         if (evaluate(env, site.predicate) === true) {
           found.push(i);
-          RuleWork.hit(meter);
-          if (pointer && counts) counts.pointerHits++;
         }
       }
-      RuleWork.sites(meter, 1);
       hits.push(Object.freeze(found));
       exists.push(null);
       matches.push(found.length > 0);
     }
-    RuleWork.test(meter);
-    const env: Env = { row: pair, params, locals: [], xm, budget, arithmetic: budget, matches };
+    const env: Env = { row: pair, params, locals: [], budget, arithmetic: budget, matches };
     const outcome = evaluate(env, plan.roots[t]!) === true;
     outcomes.push(outcome);
     if (outcome && winner < 0) winner = t;
@@ -319,62 +296,46 @@ export function judge(
 }
 
 function existsSite(
-  site: Site, k: number, params: readonly P[], pair: P, meter: RuleWork, budget: RunBudget, session: RuleSession,
+  site: Site, k: number, params: readonly P[], pair: P, budget: RunBudget, session: RuleSession,
 ): { hits: readonly number[]; found: ExistsFound } {
-  const xm = RuleWork.expressionMeter(meter);
-  const vm = ExpressionWork.valueMeter(xm);
   const keyTy = site.left!.ty;
-  const compared = () => RuleWork.keyComparison(meter);
-  RuleWork.visit(meter);
-  const key = evaluate({ row: pair, params, locals: [], xm, budget, arithmetic: budget }, site.left!);
-  const index = session.indexes[k] ?? buildIndex(site, k, params, meter, budget, session);
-  const group = findGroup(vm, keyTy, index.groupKeys, key, budget, compared);
-  RuleWork.lookup(meter);
+  const key = evaluate({ row: pair, params, locals: [], budget, arithmetic: budget }, site.left!);
+  const index = session.indexes[k] ?? buildIndex(site, k, params, budget, session);
+  const group = findGroup(keyTy, index.groupKeys, key, budget);
   const hits: number[] = [];
   if (group >= 0) {
     for (let s = index.starts[group]!; s < index.starts[group + 1]!; s += 1) {
       const position = index.sorted[s]!;
-      RuleWork.run(meter);
-      const env: Env = { row: Object.freeze<P[]>([index.rows[position]!, pair]), params, locals: [], xm, budget, arithmetic: budget };
+      const env: Env = { row: Object.freeze<P[]>([index.rows[position]!, pair]), params, locals: [], budget, arithmetic: budget };
       if (evaluate(env, site.predicate) === true) {
         hits.push(position);
-        RuleWork.hit(meter);
-        RuleWork.positions(meter, 1);
       }
     }
   }
   return { hits: Object.freeze(hits), found: Object.freeze({ index, key, group }) };
 }
 
-function buildIndex(site: Site, k: number, params: readonly P[], meter: RuleWork, budget: RunBudget, session: RuleSession): ExistsIndex {
-  const xm = RuleWork.expressionMeter(meter);
-  const vm = ExpressionWork.valueMeter(xm);
+function buildIndex(site: Site, k: number, params: readonly P[], budget: RunBudget, session: RuleSession): ExistsIndex {
   const rows = params[site.relation] as readonly P[];
   const keys: P[] = [];
   for (let i = 0; i < rows.length; i += 1) {
-    RuleWork.key(meter);
-    keys.push(evaluate({ row: rows[i]!, params, locals: [], xm, budget, arithmetic: budget }, site.right!));
+    keys.push(evaluate({ row: rows[i]!, params, locals: [], budget, arithmetic: budget }, site.right!));
   }
-  const groups = groupPositions(vm, site.left!.ty, keys, budget, () => RuleWork.keyComparison(meter));
+  const groups = groupPositions(site.left!.ty, keys, budget);
   const groupOf = new Int32Array(rows.length);
   for (let g = 0; g + 1 < groups.starts.length; g += 1) {
     for (let s = groups.starts[g]!; s < groups.starts[g + 1]!; s += 1) groupOf[groups.sorted[s]!] = g;
   }
   const index: ExistsIndex = Object.freeze({ rows, keys: Object.freeze(keys), ...groups, groupOf });
   session.indexes[k] = index;
-  RuleWork.index(meter, groups.groupKeys.length, rows.length);
   return index;
 }
 
 function correlateSite(
-  site: Site, k: number, params: readonly P[], pair: P, sources: readonly P[], meter: RuleWork, budget: RunBudget,
+  site: Site, k: number, params: readonly P[], pair: P, sources: readonly P[], budget: RunBudget,
   session: RuleSession,
 ): { witnesses: readonly number[]; found: CorrelateFound } {
-  const xm = RuleWork.expressionMeter(meter);
-  const vm = ExpressionWork.valueMeter(xm);
   const keyTy = site.left!.ty;
-  const compared = () => RuleWork.keyComparison(meter);
-  RuleWork.visit(meter);
   let index = session.indexes[k];
   const q = sources.length;
   const keys: P[] = [];
@@ -384,29 +345,25 @@ function correlateSite(
   const witnesses: number[] = [];
   for (let i = 0; i < q; i += 1) {
     const env = sources[i]! as readonly P[];
-    const key = evaluate({ row: env, params, locals: [], xm, budget, arithmetic: budget }, site.left!);
+    const key = evaluate({ row: env, params, locals: [], budget, arithmetic: budget }, site.left!);
     keys.push(key);
-    if (index === undefined) index = buildIndex(site, k, params, meter, budget, session);
-    const group = findGroup(vm, keyTy, index.groupKeys, key, budget, compared);
-    RuleWork.lookup(meter);
+    if (index === undefined) index = buildIndex(site, k, params, budget, session);
+    const group = findGroup(keyTy, index.groupKeys, key, budget);
     groups[i] = group;
     const before = positions.length;
     if (group >= 0) {
       for (let s = index.starts[group]!; s < index.starts[group + 1]!; s += 1) {
         const position = index.sorted[s]!;
-        RuleWork.run(meter);
         const row: P = Object.freeze<P[]>([index.rows[position]!, env[0]!, pair]);
-        if (evaluate({ row, params, locals: [], xm, budget, arithmetic: budget }, site.predicate) === true) {
+        if (evaluate({ row, params, locals: [], budget, arithmetic: budget }, site.predicate) === true) {
           positions.push(position);
-          RuleWork.hit(meter);
-          RuleWork.positions(meter, 1);
         }
       }
     }
     starts[i + 1] = positions.length;
     if (positions.length > before) witnesses.push(i);
   }
-  if (index === undefined) index = buildIndex(site, k, params, meter, budget, session);
+  if (index === undefined) index = buildIndex(site, k, params, budget, session);
   return {
     witnesses: Object.freeze(witnesses),
     found: Object.freeze({ index, keys: Object.freeze(keys), groups, starts, positions: Int32Array.from(positions) }),
@@ -619,10 +576,6 @@ export interface CalculationPair {
 
 /** What a calculation visit asks of its caller while grouping and judging. */
 export interface CalculationVisitHooks {
-  readonly counts: {
-    members: number; contributors: number; groupComparisons: number; pairNodes: number;
-    pointerRuns: number; pointerHits: number;
-  };
   /** The distinct members one group may hold, checked before each insertion. */
   readonly members: number;
   /** The expanded nodes one resolved pair may have, checked after assembly and before judgment. */

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisComponent, basisRequest, basisRestriction, BasisWork, decodeBasis } from "../src/basis.ts";
+import { basisComponent, basisRequest, basisRestriction, decodeBasis } from "../src/basis.ts";
 import {
   ar, basisHex, basisItems, bs, clean, decoded, E_DIGEST, entry, hd, int, K_PUB, M64, NULL, outcome, pair, Q_ARG, rebuild,
   rec, S_SPEC, sha, T_SPEC, tx, unhex, V_SPEC, type BasisSpec, type Component4,
@@ -239,24 +239,20 @@ describe("malformed items", () => {
     assert.equal(outcome(basisHex(T_SPEC), sha(basisHex(V_SPEC))), "address-mismatch");
   });
 
-  test("hash work: none before shape passes, only the outer hash on a mismatch, all commitments on success", () => {
+  test("phase precedence: framing, generation, shape, and digest", () => {
     const S = basisHex(S_SPEC);
     const run = (h: string, expected?: string) => {
-      const m = new BasisWork();
-      const d = decodeBasis(unhex(h), expected === undefined ? undefined : unhex(expected), m);
-      return [d.ok ? "decodes" : d.reason, m.hashes, m.hashedOctets, m.commitments] as const;
+      const d = decodeBasis(unhex(h), expected === undefined ? undefined : unhex(expected));
+      return d.ok ? "decodes" : d.reason;
     };
-    assert.deepEqual(run(S + "f6"), ["invalid-encoding", 0, 0, 0]);
-    assert.deepEqual(run(ar(...basisItems(S_SPEC).slice(0, 1), "03", ...basisItems(S_SPEC).slice(2))), ["unsupported", 0, 0, 0]);
-    assert.deepEqual(run(basisHex({ ...S_SPEC, args: [[0, Q_ARG], [0, Q_ARG]] })), ["invalid-basis", 0, 0, 0]);
-    // A shape fault after the last entry: still nothing hashed.
-    assert.deepEqual(run(basisHex({ ...S_SPEC, candidates: pair(rec(["o", ar("0d", rec())]), ar("80")) })), ["invalid-basis", 0, 0, 0]);
+    assert.equal(run(S + "f6"), "invalid-encoding");
+    assert.equal(run(ar(...basisItems(S_SPEC).slice(0, 1), "03", ...basisItems(S_SPEC).slice(2))), "unsupported");
+    assert.equal(run(basisHex({ ...S_SPEC, args: [[0, Q_ARG], [0, Q_ARG]] })), "invalid-basis");
+    assert.equal(run(basisHex({ ...S_SPEC, candidates: pair(rec(["o", ar("0d", rec())]), ar("80")) })), "invalid-basis");
     const last = (parseInt(sha(S).slice(-2), 16) ^ 1).toString(16).padStart(2, "0");
-    assert.deepEqual(run(S, sha(S).slice(0, -2) + last), ["address-mismatch", 1, 376, 0]);
-    // S: the item, then one commitment over E's 130-octet standalone value (29 prefix octets, then
-    // the pair's type and payload without its one-octet head).
-    assert.deepEqual(run(S, sha(S)), ["decodes", 2, 376 + 130, 1]);
-    assert.deepEqual(run(basisHex(V_SPEC)), ["decodes", 1, 309, 0]);
-    assert.deepEqual(run(basisHex(T_SPEC)), ["decodes", 1, 276, 0]);
+    assert.equal(run(S, sha(S).slice(0, -2) + last), "address-mismatch");
+    assert.equal(run(S, sha(S)), "decodes");
+    assert.equal(run(basisHex(V_SPEC)), "decodes");
+    assert.equal(run(basisHex(T_SPEC)), "decodes");
   });
 });

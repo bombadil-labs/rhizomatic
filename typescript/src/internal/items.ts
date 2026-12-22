@@ -1,9 +1,10 @@
 // Shared standalone item decoding steps; order is normative: host checks, framing, domain, binding, payload, digest.
 
 import { bound, readHead, sha256 } from "../assertion.ts";
-import { equal, Work, type Reader } from "../restricted.ts";
-import { ValueWork, type Value } from "../value.ts";
+import { equal, type Reader } from "../restricted.ts";
+import type { Value } from "../value.ts";
 import { readEmbeddedPair } from "./value/bytes.ts";
+import type { FractionBudget } from "./fractions.ts";
 import { compareOctets, suppliedView } from "./octets.ts";
 
 /** One item and the 32-octet digest it is expected to have, or null. */
@@ -20,18 +21,14 @@ export function itemInput(bytes: unknown, expected: unknown): ItemInput {
   return { item, expected: want };
 }
 
-export function snapshotItem(input: ItemInput, work: Work): ItemInput {
+export function snapshotItem(input: ItemInput): ItemInput {
   const item = new Uint8Array(input.item);
-  Work.copy(work, item.length);
   if (input.expected === null) return { item, expected: null };
-  const expected = new Uint8Array(input.expected);
-  Work.copy(work, 32);
-  return { item, expected };
+  return { item, expected: new Uint8Array(input.expected) };
 }
 
 /** The digest of an item whose shape has passed, or null when it is not the expected one. */
-export function checkedDigest({ item, expected }: ItemInput, work: Work): Uint8Array | null {
-  Work.hash(work, item.length);
+export function checkedDigest({ item, expected }: ItemInput): Uint8Array | null {
   const digest = sha256(item);
   return expected === null || equal(digest, expected) ? digest : null;
 }
@@ -50,9 +47,9 @@ export function refusals<R extends string>(invalid: R): Refusals<R> {
 
 /** The domain, then the binding. The reader is left just after the profile. */
 export function openDomain(
-  item: Uint8Array, domain: string, work: Work, refused: Refusals<string>,
+  item: Uint8Array, domain: string, refused: Refusals<string>,
 ): { readonly ok: true; readonly count: number; readonly reader: Reader } | Refusal<"invalid-encoding" | "unsupported"> {
-  const head = readHead(item, work);
+  const head = readHead(item);
   if (!head.ok || head.domain !== domain) return refused.encoding;
   return bound(head.reader, head.count) ? head : refused.unsupported;
 }
@@ -65,9 +62,9 @@ export function fault(): never {
 
 /** Opens one item and runs its shape check, which throws at the first fault or limit in item order. */
 export function readShape<T, R extends string>(
-  item: Uint8Array, domain: string, vm: ValueWork, refused: Refusals<R>, read: (r: Reader, count: number) => T,
+  item: Uint8Array, domain: string, refused: Refusals<R>, read: (r: Reader, count: number) => T,
 ): { readonly ok: true; readonly fields: T } | Refusal<"invalid-encoding" | "unsupported" | R> {
-  const opened = openDomain(item, domain, ValueWork.budget(vm), refused);
+  const opened = openDomain(item, domain, refused);
   if (!opened.ok) return opened;
   try {
     const fields = read(opened.reader, opened.count);
@@ -91,50 +88,13 @@ export function readText(item: Uint8Array, r: Reader): { readonly text: string; 
   return { text: text!, span: [start + head, r.position] };
 }
 
-export function compareSpans(item: Uint8Array, a: Span, b: Span): [order: number, examined: number] {
+export function compareSpans(item: Uint8Array, a: Span, b: Span): number {
   return compareOctets(item.subarray(a[0], a[1]), item.subarray(b[0], b[1]));
 }
 
-interface PairCounts { pairScans: number; pairScanOctets: number }
-
-/** Counts the extra framing scan of an embedded pair, which completes even if a type, node or fraction limit stops the read. */
-export function countScan<T>(vm: ValueWork, c: PairCounts, read: () => T): T {
-  const work = ValueWork.budget(vm);
-  const before = work.framed;
-  try {
-    return read();
-  } finally {
-    c.pairScans++;
-    c.pairScanOctets += work.framed - before;
-  }
-}
-
 /** One embedded pair at the reader's position, which does not move. */
-export function readPair(item: Uint8Array, r: Reader, vm: ValueWork, c: PairCounts): { readonly value: Value; readonly end: number; readonly nodes: number } {
-  const pair = countScan(vm, c, () => readEmbeddedPair(item, r.position, vm));
+export function readPair(item: Uint8Array, r: Reader, fractions: FractionBudget): { readonly value: Value; readonly end: number; readonly nodes: number } {
+  const pair = readEmbeddedPair(item, r.position, fractions);
   if (pair === null) fault();
   return pair!;
-}
-
-type ItemCounts = Record<
-  | "copiedOctets" | "framedOctets" | "framedItems" | "hashes" | "hashedOctets" | "typeNodes" | "valueNodes" | "typeChecks"
-  | "valueComparisons" | "valueComponents" | "valueOctets" | "valueWidths" | "fractions", number>;
-
-export function settleItem(into: ItemCounts, local: ItemCounts, work: Work, vm: ValueWork): void {
-  const w = work.toJSON();
-  const v = vm.toJSON();
-  local.copiedOctets += w.copied;
-  local.framedOctets += w.framed;
-  local.framedItems += w.items;
-  local.hashes += Work.hashCount(work);
-  local.hashedOctets += w.hashed;
-  local.typeNodes += v.typeNodes;
-  local.valueNodes += v.valueNodes;
-  local.typeChecks += v.typeChecks;
-  local.valueComparisons += v.comparisons;
-  local.valueComponents += v.components;
-  local.valueOctets += v.octets;
-  local.valueWidths += v.widths;
-  local.fractions += w.fractions;
-  for (const k of Object.keys(local) as (keyof ItemCounts)[]) into[k] += local[k];
 }

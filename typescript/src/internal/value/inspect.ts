@@ -5,7 +5,6 @@ import {
   type Byt, type Int, isChecked, KINDS, LIST, NONE, type Num, type Occ, open, OPTION, type P,
   RECORD, SET, type Some, TARGET, type Tgt, type Ty, type Value, type ValueInput, type ValueType,
 } from "./rep.ts";
-import { ValueWork } from "./work.ts";
 import type { Comparisons } from "./budget.ts";
 import { element, typeEqual } from "./order.ts";
 import { expectedType } from "./construct.ts";
@@ -21,8 +20,8 @@ export type MemberResult =
 const ORDER: readonly Ordering[] = ["less", "equal", "greater"];
 
 /** Exact type equality, inspecting the full types even of empty sets and None. */
-export function sameType(a: Value, b: Value, meter: ValueWork = new ValueWork()): boolean {
-  return typeEqual(meter, open(a).type, open(b).type);
+export function sameType(a: Value, b: Value): boolean {
+  return typeEqual(open(a).type, open(b).type);
 }
 
 export function isValue(x: unknown): x is Value {
@@ -33,38 +32,37 @@ export function isRecordValue(value: Value): boolean {
   return open(value).type.k === RECORD;
 }
 
-export function hasType(value: Value, type: ValueType, meter: ValueWork = new ValueWork()): boolean {
+export function hasType(value: Value, type: ValueType): boolean {
   const x = open(value);
-  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
-  const want = expectedType(meter, type);
+  const want = expectedType(type);
   if (want === undefined) throw new TypeError("hasType needs a ValueType");
-  return typeEqual(meter, x.type, want);
+  return typeEqual(x.type, want);
 }
 
 /** One element comparison at a shared type. Different types are ill-typed. */
-export function compareValues(a: Value, b: Value, meter: ValueWork = new ValueWork()): CompareResult {
+export function compareValues(a: Value, b: Value): CompareResult {
   const x = open(a);
   const y = open(b);
-  if (!typeEqual(meter, x.type, y.type)) return { ok: false, reason: "ill-typed" };
-  return { ok: true, order: ORDER[element(meter, x.type, x.payload, y.payload) + 1]! };
+  if (!typeEqual(x.type, y.type)) return { ok: false, reason: "ill-typed" };
+  return { ok: true, order: ORDER[element(x.type, x.payload, y.payload) + 1]! };
 }
 
-export function memberOf(x: Value, s: Value, meter: ValueWork = new ValueWork()): MemberResult {
+export function memberOf(x: Value, s: Value): MemberResult {
   const e = open(x);
   const set = open(s);
   if (set.type.k !== SET) return { ok: false, reason: "ill-typed" };
   const of = (set.type as { of: Ty }).of;
-  if (!typeEqual(meter, e.type, of)) return { ok: false, reason: "ill-typed" };
-  return { ok: true, member: contains(meter, of, e.payload, set.payload as readonly P[]) };
+  if (!typeEqual(e.type, of)) return { ok: false, reason: "ill-typed" };
+  return { ok: true, member: contains(of, e.payload, set.payload as readonly P[]) };
 }
 
 /** The argument and the set elements already have the same checked type. */
-export function contains(meter: ValueWork, of: Ty, needle: P, items: readonly P[], budget?: Comparisons): boolean {
+export function contains(of: Ty, needle: P, items: readonly P[], budget?: Comparisons): boolean {
   let lo = 0;
   let hi = items.length;
   while (lo < hi) {
     const mid = lo + ((hi - lo) >> 1);
-    const c = element(meter, of, needle, items[mid]!, budget);
+    const c = element(of, needle, items[mid]!, budget);
     if (c === 0) return true;
     if (c < 0) hi = mid;
     else lo = mid + 1;

@@ -1,7 +1,6 @@
 // Reproducing a prior report from recipient choices: spec/alg2/15-replay.md §4.
 
 import { verifyReplayFor, type VerifyResult } from "./internal/calls.ts";
-import { VerifyWork } from "./internal/reproduce.ts";
 import type { BasisItem } from "./basis.ts";
 import type { InvocationIdentity } from "./invocation.ts";
 import type { Resolve, Roster } from "./listed.ts";
@@ -12,7 +11,7 @@ import type { RootColumn } from "./root.ts";
 import type { StrictAnswer } from "./acquire.ts";
 import type { Value } from "./value.ts";
 
-export { VerifyWork, type VerifyLimits } from "./internal/reproduce.ts";
+export { type VerifyLimits } from "./internal/reproduce.ts";
 export type { VerifyResult } from "./internal/calls.ts";
 
 export function verifyReplay(
@@ -36,8 +35,7 @@ export function verifyReplay(
   roster: Roster,
   resolve: Resolve,
   answer: (position: number) => StrictAnswer,
-  meter: VerifyWork = new VerifyWork(),
 ): VerifyResult {
   return verifyReplayFor(expected, replay, evaluation, basis, invocation, selection, args, answers, candidates, level, batch, clock, table,
-    assignments, restrictions, decide, context, roster, resolve, answer, meter);
+    assignments, restrictions, decide, context, roster, resolve, answer);
 }

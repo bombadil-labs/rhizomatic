@@ -31,8 +31,6 @@ function expectWalk(rec: ReplayRecord, walk: readonly Uint8Array[]) {
   assert.ok(x.r.ok);
   assert.equal(hex(x.r.bytes), hex(fileOf(walk)));
   assert.deepEqual(x.r.positions, positionsOf(walk));
-  assert.equal(x.meter.selections, walk.length);
-  assert.equal(x.meter.members, new Set(walk.map(hex)).size);
   return x;
 }
 
@@ -57,7 +55,6 @@ describe("evidence 3: programs and publications", () => {
     assert.deepEqual([it[2]!.length, sha(it[2]!)], [194, "9968e5ddc5148e2b1eda97bb42399c6cf26434eba2aee939915317848cc44a4e"]);
     assert.equal(sha(it[1]!), "51bbd88eb284a627ca4ae1308116181ddd8185c1fb617bad60c44854fe1645fb");
     const x = expectWalk(record, [...it, unhex(RELAY), unhex(FILTER), K_FILTER]);
-    assert.deepEqual([x.meter.entries, x.meter.issuers, x.meter.rows], [0, 0, 0]);
   });
 
   test("an unused program in the sender's lookup table never enters", () => {
@@ -82,7 +79,6 @@ describe("evidence 3: programs and publications", () => {
     assert.ok(x.r.ok);
     assert.equal(x.r.positions[9], x.r.positions[10]);
     // Two admissions keep two snapshots of KP: two stored items, one member.
-    assert.deepEqual([x.meter.selections, x.meter.stored, x.meter.members], [11, 11, 10]);
   });
 
   test("an unselected publication candidate: [1,0] omitted, DP absent", () => {
@@ -104,9 +100,7 @@ describe("evidence 3: evidence of table entries", () => {
     // Entries aa then z; issuers J (silent: K's observation of J's silence, no receipt) then K (O, then C); the row body A.
     const entry = [SILENCE, O_BODY, C_BODY, A_BODY];
     const x = expectWalk(record, [...it, unhex(R_PROGRAM), ...entry, ...entry]);
-    assert.deepEqual([x.meter.selections, x.meter.entries, x.meter.issuers, x.meter.rows, x.meter.members], [13, 2, 4, 2, 9]);
     // Each name's own copies: the routes delivered separate storage, merged by their bytes.
-    assert.equal(x.meter.stored > x.meter.members, true);
   });
 
   test("Ready: probe-only entries give coverage alone, a strict miss gives none, a's two rows one body, f never", () => {
@@ -125,11 +119,9 @@ describe("evidence 3: evidence of table entries", () => {
     // L·a and R·a are probed first, then read: a later strict use of the same entry supplies its rows once.
     assert.deepEqual(m.uses, [0, 2, 1, 3, 0, 2]);
     const x = expectWalk(p.record, walk);
-    assert.deepEqual([x.meter.entries, x.meter.issuers, x.meter.rows], [4, 4, 2]);
     // a's "uses" pointer names f, whose body is in no member.
     assert.ok(!walk.some((b) => hex(b) === hex(W.body.f!)));
     // The two rows of a share one kept body: one stored item for both.
-    assert.equal(x.meter.stored, x.meter.selections - 1);
   });
 
   test("a proof read alone: A enters only as the supporting body of K's Proof row", () => {
@@ -158,13 +150,11 @@ describe("evidence 3: evidence of table entries", () => {
     const uses = batchesOf("withdraw").flatMap((b) => b.qs);
     assert.deepEqual([uses.length, new Set(uses).size], [22, 21]);
     const x = exportAll(succeed(oneInputs(withdrawLab())).record);
-    assert.deepEqual([x.meter.entries, x.meter.selections], [21, 65]);
   });
 
   test("a probe-only success (replay §3, U in place of R): O and C travel, neither H nor A", () => {
     const p = succeed({ ...rInputs(rColumn("L")), selection: () => selectionOf(U_PROGRAM, []) });
     const x = expectWalk(p.record, [...items(p.record), unhex(U_PROGRAM), O_BODY, C_BODY]);
-    assert.deepEqual([x.meter.entries, x.meter.issuers, x.meter.rows], [1, 1, 0]);
   });
 
   test("§2's read and its rows: R, O, C and A once each", () => {

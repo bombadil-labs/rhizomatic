@@ -1,7 +1,7 @@
 // Decision rules: check, bind and the pair type of a rule.
 
 import assert from "node:assert/strict";
-import { bindRule, BoundRule, CheckedRule, checkRule, RuleWork, type Binding, type ParameterDeclaration } from "../../src/value.ts";
+import { bindRule, BoundRule, CheckedRule, checkRule, type Binding, type ParameterDeclaration } from "../../src/value.ts";
 import { key, option, recordT, T_SET, type Ty } from "./types.ts";
 import { make } from "./values.ts";
 
@@ -23,14 +23,14 @@ export function pairTy(mask: number): Ty {
   return recordT(...fields);
 }
 
-export function rulePlan(rule: unknown, params: readonly ParameterDeclaration[] = [], m?: RuleWork): CheckedRule {
-  const r = checkRule(rule, params, m);
+export function rulePlan(rule: unknown, params: readonly ParameterDeclaration[] = []): CheckedRule {
+  const r = checkRule(rule, params);
   assert.ok(r.ok, "expected the rule to check");
   return r.plan;
 }
 
-export function bindTo(p: CheckedRule, bindings: readonly Binding[] = [], m?: RuleWork): BoundRule {
-  const r = bindRule(p, bindings, m);
+export function bindTo(p: CheckedRule, bindings: readonly Binding[] = []): BoundRule {
+  const r = bindRule(p, bindings);
   assert.ok(r.ok, "expected the rule to bind");
   return r.rule;
 }

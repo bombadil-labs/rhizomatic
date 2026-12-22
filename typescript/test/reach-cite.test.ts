@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest } from "../src/basis.ts";
 import { evaluationAuthentication, evaluationAuthentications, evaluationRequest } from "../src/replay.ts";
-import { CalculationWork, calculationContributors, calculationInstruction, calculationRead, calculationUse, calculationUses, type BasisCalculation } from "../src/calculation.ts";
+import { calculationContributors, calculationInstruction, calculationRead, calculationUse, calculationUses, type BasisCalculation } from "../src/calculation.ts";
 import { runCalls, traceEntries, traceEntry } from "../src/calls.ts";
 import {
   runCall, runEntries, runEntry, runInstanceInstruction, runInstances, runResults, runSequence, type ProgramRun,
@@ -29,7 +29,7 @@ import {
   REACH_CITE_PIN, REACH_PIN, reachCiteInputs, reachCiteInvocation, reachCiteModel, reachCiteRun, reachedHex, reachModel, sha, streamHex, tx, unhex,
   verifyReachCite, answerHex, candidatesHex, type ReachCiteModel, type ReachCiteRun,
 } from "./reach-fixture.ts";
-import { decidedByBasis, positionsOf as walkPositions } from "./reach-paths.ts";
+import { positionsOf as walkPositions } from "./reach-paths.ts";
 import { pairHex, payloadOf } from "./helpers/claims.ts";
 
 /** §47's example at (0,1): [octets, SHA-256]. */
@@ -475,7 +475,6 @@ describe("§47: call order, callbacks, substitutions, edits and withheld deliver
     assert.equal(claim.replay, handReplay(x01.evaluation, b04));
     const v = verifyReachCite(claim, { x: 0, y: 1 });
     assert.equal(v.r.ok, false);
-    decidedByBasis(v.meter, x01.evaluation, x01.basis, b04);
   });
 
   test("y changed to 3 in (0,1)'s Basis: links lacks O → A, so calculation fails; verification fails", () => {
@@ -489,7 +488,6 @@ describe("§47: call order, callbacks, substitutions, edits and withheld deliver
     assert.equal(stage(edited, GRAPH), "fail");
     const v = verifyReachCite(claimOf(x.evaluation, edited, x.invocation), { x: 0, y: 1 });
     assert.equal(v.r.ok, false);
-    decidedByBasis(v.meter, x.evaluation, x.basis, edited);
   });
 
   test("R withheld at (4,4): verification fails; a fresh run is incomplete at instructions[0] three times; extra alone gives the same vertices", () => {
@@ -521,11 +519,8 @@ describe("§47: call order, callbacks, substitutions, edits and withheld deliver
     for (const k of [0, 1]) {
       top[9] = ar(entries[1 - k]!);
       const edited = ar(...top);
-      const meter = new CalculationWork();
-      assert.equal(stage(edited, GRAPH, meter), "fail", `missing entry ${k}`);
-      assert.deepEqual([meter.reads, meter.lookups, meter.misses, meter.unions], [1, k + 1, 1, 0]);
+      assert.equal(stage(edited, GRAPH), "fail", `missing entry ${k}`);
       // Three arguments to Cite and two to its first Pointed child.
-      assert.deepEqual([meter.expression.executed, meter.expression.vertexVisits, meter.expression.edgeVisits], [5, 0, 0]);
       assert.equal(verifyReachCite(claimOf(r.items.evaluation, edited, r.items.invocation), question).r.ok, false);
     }
     assert.equal(verifyReachCite(claimOfItems(r.items), { x: 0, y: 1, seeds: [], vary: withheldR }).r.ok, false);

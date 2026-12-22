@@ -1,7 +1,6 @@
 // Shared-budget evaluators for program runs and Basis calculations: spec/alg2/07-relations.md and 14-basis.md.
 
 import { RULE_LIMITS } from "../limits.ts";
-import type { ExpressionWork } from "./work.ts";
 import { MAX_CONVERSION_OCTETS, type ProgramOccurrences, type RunBudget } from "./budget.ts";
 import type {
   Binding, CheckedExpression, CheckedOperation, CheckedSummary, CheckedValues,
@@ -15,7 +14,7 @@ import { endpointSession } from "./rule-session.ts";
 import { calculationRules } from "./basis-rule.ts";
 
 /** Keep the shared step count private. No caller-supplied object is read while evaluating a node. */
-export function programEvaluator(meter: ExpressionWork, limit: number, nodeLimit: number) {
+export function programEvaluator(limit: number, nodeLimit: number) {
   if (!Number.isSafeInteger(limit) || limit < 0) throw new TypeError("invalid program occurrence limit");
   if (!Number.isSafeInteger(nodeLimit) || nodeLimit < 0) throw new TypeError("invalid program result node limit");
   const budget: ProgramOccurrences = { limit, remaining: limit, nodeLimit, nodes: nodeLimit, octets: MAX_CONVERSION_OCTETS };
@@ -24,13 +23,13 @@ export function programEvaluator(meter: ExpressionWork, limit: number, nodeLimit
     /** The result nodes left for expand, join, attach and summarize in this run. */
     get nodes() { return budget.nodes; },
     argument: (x: CheckedExpression, bindings: readonly Binding[]) =>
-      runProgramExpression(x, undefined, bindings, meter, budget),
+      runProgramExpression(x, undefined, bindings, budget),
     operation: (op: CheckedOperation, bindings: readonly Binding[]) =>
-      runProgramOperation(op, bindings, meter, budget),
+      runProgramOperation(op, bindings, budget),
     values: (v: CheckedValues, bindings: readonly Binding[]) =>
-      runProgramValues(v, bindings, meter, budget),
+      runProgramValues(v, bindings, budget),
     summary: (s: CheckedSummary, bindings: readonly Binding[]) =>
-      runProgramSummary(s, bindings, meter, budget),
+      runProgramSummary(s, bindings, budget),
     rules: (limits: unknown = RULE_LIMITS) => {
       const shared: RunBudget = { ...ruleBudget(limits), program: budget };
       return (rule: BoundRule) => endpointSession(openBound(rule), rule, shared);
@@ -38,7 +37,7 @@ export function programEvaluator(meter: ExpressionWork, limit: number, nodeLimit
   };
 }
 
-export function calculationEvaluator(meter: ExpressionWork, limit: number, nodeLimit: number) {
+export function calculationEvaluator(limit: number, nodeLimit: number) {
   if (!Number.isSafeInteger(limit) || limit < 0) throw new TypeError("invalid program occurrence limit");
   if (!Number.isSafeInteger(nodeLimit) || nodeLimit < 0) throw new TypeError("invalid program result node limit");
   const budget: ProgramOccurrences = { limit, remaining: limit, nodeLimit, nodes: nodeLimit, octets: MAX_CONVERSION_OCTETS };
@@ -46,13 +45,13 @@ export function calculationEvaluator(meter: ExpressionWork, limit: number, nodeL
     get remaining() { return budget.remaining; },
     get nodes() { return budget.nodes; },
     argument: (x: CheckedExpression, bindings: readonly Binding[], sparse: boolean) =>
-      runProgramExpression(x, undefined, bindings, meter, budget, sparse),
+      runProgramExpression(x, undefined, bindings, budget, sparse),
     operation: (op: CheckedOperation, bindings: readonly Binding[], sparse: boolean) =>
-      runProgramOperation(op, bindings, meter, budget, sparse),
+      runProgramOperation(op, bindings, budget, sparse),
     values: (v: CheckedValues, bindings: readonly Binding[], sparse: boolean) =>
-      runProgramValues(v, bindings, meter, budget, sparse),
+      runProgramValues(v, bindings, budget, sparse),
     summary: (s: CheckedSummary, bindings: readonly Binding[], sparse: boolean) =>
-      runProgramSummary(s, bindings, meter, budget, sparse),
+      runProgramSummary(s, bindings, budget, sparse),
     rules: (limits: RuleLimits) => calculationRules(budget, limits),
   };
 }

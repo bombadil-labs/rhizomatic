@@ -1,6 +1,6 @@
 import { boundedView, inspectDelivery, takeDelivery } from "../src/at.ts";
 import { inspectJsonDelivery } from "../src/at-json.ts";
-import { encodeFile, Work } from "../src/file.ts";
+import { encodeFile } from "../src/file.ts";
 import { createHash } from "node:crypto";
 
 export const LIMITS = Object.freeze({ deliveries: 64, octets: 262_144, keys: 64 });
@@ -49,7 +49,6 @@ export class ReaderWork {
   accepted = 0;
   carrierRefused = 0;
   memberRefused = 0;
-  readonly meters: Work[] = [];
   insertions = 0;
   buckets = 0;
   copies = 0;
@@ -61,7 +60,6 @@ export class ReaderWork {
   positions = 0;
   excluded = 0;
   orderings = 0;
-  file: Work | null = null;
 }
 
 /** A visit to a bucket outside the reader's selection, or to the closed delivery list. */
@@ -211,12 +209,10 @@ export function intake(list: readonly Delivery[], work: ReaderWork, limits: Read
   const index = new KeyIndex(work);
   const attempts: Attempt[] = [];
   deliveries.list.forEach((d, arrival) => {
-    const meter = new Work();
-    work.meters.push(meter);
     work.attempts += 1;
     work.octets += suppliedOctets(d);
     const input = { did: d.did, collection: d.collection, key: d.key, record: d.record, cid: d.cid, blob: d.blob, revision: d.revision };
-    const r = d.representation === "json" ? inspectJsonDelivery(input, meter) : inspectDelivery(input, meter);
+    const r = d.representation === "json" ? inspectJsonDelivery(input) : inspectDelivery(input);
     const supplied = { did: d.did, collection: d.collection, key: d.key, cid: d.cid };
     const base = { arrival, representation: d.representation, supplied, octets: suppliedOctets(d) };
     if (!r.ok && r.stage === "carrier") {
@@ -290,9 +286,7 @@ function write(selected: readonly Selected[], work: ReaderWork): Written {
     work.orderings += 1;
     return Buffer.compare(a.bytes, b.bytes);
   });
-  const meter = new Work();
-  work.file = meter;
-  const f = encodeFile(sorted.map((s) => s.bytes), meter);
+  const f = encodeFile(sorted.map((s) => s.bytes));
   return { bytes: f.bytes, digest: f.digest, order: sorted.map((s) => ({ key: s.key, arrivals: s.arrivals })) };
 }
 

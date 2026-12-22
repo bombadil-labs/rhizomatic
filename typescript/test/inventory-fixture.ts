@@ -94,7 +94,6 @@ export interface Offline {
   readonly held?: (p: number) => ReturnType<ReturnType<typeof transport>["held"]>;
   readonly rosters?: ReturnType<typeof transport>["rosters"];
   readonly limits?: Parameters<typeof verifyClaim>[2]["limits"];
-  readonly meter?: NonNullable<Parameters<typeof verifyClaim>[2]["meter"]>;
 }
 /** Verify under the recipient's own stores at 04, changed by `vary`. */
 export function offline(claim: Claim, recipient: Recipient, x: Offline = {}): Verified {
@@ -104,7 +103,7 @@ export function offline(claim: Claim, recipient: Recipient, x: Offline = {}): Ve
   const t = transport([s.L!, s.R!], ["L", "R"], claim.evaluation);
   return verifyClaim(claim, recipient, {
     rosters: x.rosters ?? t.rosters, bodies: t.bodies, held: x.held ?? t.held,
-    ...(x.limits === undefined ? {} : { limits: x.limits }), ...(x.meter === undefined ? {} : { meter: x.meter }),
+    ...(x.limits === undefined ? {} : { limits: x.limits }),
   });
 }
 

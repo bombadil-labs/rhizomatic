@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
-import { EXPORT_LIMITS, exportReplay, ExportWork, type DisclosurePolicy, type MemberDisclosure } from "../src/export.ts";
+import { EXPORT_LIMITS, exportReplay, type DisclosurePolicy, type MemberDisclosure } from "../src/export.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
-import { RetainWork, ReplayRecord, replayRecordBasis } from "../src/retain.ts";
+import { ReplayRecord, replayRecordBasis } from "../src/retain.ts";
 import { EXAMPLES, exportAll, FILE, oneInputs, POSITIONS, succeed, withdrawLab, type Example } from "./export-fixture.ts";
 import { ar, author, bodyHex, bs, clean, hex, J, K, lab as labQ, pointer, POINTER_T, REF_KEY_T, refKey, response, row, sha, tg, tx, unhex } from "./hand.ts";
 import { retain, valueOf } from "./retain-fixture.ts";
@@ -21,25 +21,21 @@ const EXACT = Object.fromEntries(EXAMPLES.map((x) => {
   assert.ok(r.ok);
   return [x, hex(r.bytes)];
 })) as Record<Example, string>;
-const counts = (m: ExportWork) => m.toJSON();
 const UNAVAILABLE = { ok: false, reason: "unavailable" };
 
 describe("evidence 4: one decision per distinct member", () => {
   test("deny each member in turn on all three files: position + 1 decisions, no write or file hash, a clean retry", () => {
     for (const x of EXAMPLES) {
       for (let p = 0; p < FILE[x].members; p += 1) {
-        const m = new ExportWork();
         const asked: number[] = [];
         const r = exportReplay(RECORDS[x], (d) => {
           asked.push(d.position);
           return d.position !== p;
-        }, m);
+        });
         assert.deepEqual(r, UNAVAILABLE);
         assert.deepEqual(asked, [...Array(p + 1).keys()], `${x} at ${p}`);
-        const c = counts(m);
-        assert.deepEqual([c.decisions, c.hashes, c.copies, c.writtenOctets, c.available, c.unavailable], [p + 1, p + 1, 0, 0, 0, 1]);
         // The retry is clean: the exact file.
-        const again = exportAll(RECORDS[x], m);
+        const again = exportAll(RECORDS[x]);
         assert.ok(again.r.ok);
         assert.equal(hex(again.r.bytes), EXACT[x]);
       }
@@ -47,42 +43,35 @@ describe("evidence 4: one decision per distinct member", () => {
   });
 
   test("withholding just the archive observation at Withdraw (member 21) leaves nothing to send, even with 24 granted", () => {
-    const m = new ExportWork();
-    const r = exportReplay(RECORDS.withdraw, (d) => d.position !== 21, m);
-    assert.deepEqual([r, m.decisions], [UNAVAILABLE, 22]);
+    const r = exportReplay(RECORDS.withdraw, (d) => d.position !== 21);
+    assert.deepEqual(r, UNAVAILABLE);
   });
 
   test("only literal true grants: false, undefined, null, 1, \"true\", a truthy object and a promise each stop at the first member", () => {
     for (const answer of [false, undefined, null, 1, "true", {}, [], Promise.resolve(true), new Boolean(true)]) {
-      const m = new ExportWork();
-      const r = exportReplay(RECORDS.filter, () => answer, m);
-      assert.deepEqual([r, m.decisions, m.copies], [UNAVAILABLE, 1, 0]);
+      const r = exportReplay(RECORDS.filter, () => answer);
+      assert.deepEqual(r, UNAVAILABLE);
     }
   });
 
   test("an exception propagates by identity, with the work so far observable", () => {
     const boom = new Error("policy failed");
-    const m = new ExportWork();
     assert.throws(() => exportReplay(RECORDS.read, (d) => {
       if (d.position === 3) throw boom;
       return true;
-    }, m), (e) => e === boom);
-    assert.deepEqual([m.decisions, m.hashes, m.copies, m.available, m.unavailable], [4, 4, 0, 0, 0]);
+    }), (e) => e === boom);
   });
 
   test("no policy, or a null record from a real refusal: unavailable with no member visited", () => {
     for (const policy of [undefined, null]) {
-      const m = new ExportWork();
-      assert.deepEqual(exportReplay(RECORDS.read, policy, m), UNAVAILABLE);
-      assert.deepEqual([m.exports, m.unavailable, m.selections, m.decisions], [1, 1, 0, 0]);
+      assert.deepEqual(exportReplay(RECORDS.read, policy), UNAVAILABLE);
     }
     // A real refusal: withhold A's archive observation at Withdraw (handoff §5).
     const refused = retain(oneInputs(withdrawLab({ skipEvidence: [17] })));
     assert.equal(refused.r.record, null);
-    const m = new ExportWork();
     let called = 0;
-    assert.deepEqual(exportReplay(refused.r.record, () => (called++, true), m), UNAVAILABLE);
-    assert.deepEqual([called, m.selections, m.decisions], [0, 0, 0]);
+    assert.deepEqual(exportReplay(refused.r.record, () => (called++, true)), UNAVAILABLE);
+    assert.deepEqual(called, 0);
     // A non-function policy throws even with a null record.
     for (const policy of [true, 1, "grant", {}, Promise.resolve(true)]) {
       assert.throws(() => exportReplay(null, policy as never), TypeError);
@@ -97,8 +86,7 @@ describe("evidence 4: one decision per distinct member", () => {
     granted.set("first", new Set(all.asked.map((d) => `${d.replay}/${d.digest}`)));
     const first = exportReplay(RECORDS.read, policyFor("first"));
     assert.ok(first.ok);
-    const m = new ExportWork();
-    assert.deepEqual([exportReplay(RECORDS.read, policyFor("second"), m), m.decisions], [UNAVAILABLE, 1]);
+    assert.deepEqual(exportReplay(RECORDS.read, policyFor("second")), UNAVAILABLE);
     // A grant naming another run's Replay does not cover this one.
     const otherRun = exportReplay(RECORDS.filter, policyFor("first"));
     assert.deepEqual(otherRun, UNAVAILABLE);
@@ -128,15 +116,12 @@ describe("evidence 4: one decision per distinct member", () => {
 });
 
 describe("evidence 4: misuse", () => {
-  test("meter, then limits, then record, then policy; forged and proxied handles and meters", () => {
+  test("limits, then record, then policy; forged and proxied handles", () => {
     const rec = RECORDS.filter;
     const yes = () => true;
-    for (const meter of [{}, new RetainWork(), new Proxy(new ExportWork(), {}), null]) {
-      assert.throws(() => exportReplay({} as never, 5 as never, meter as never, { selections: -1, octets: 0 }), /the meter must be an ExportWork/);
-    }
     for (const limits of [{}, { selections: 1 }, { selections: -1, octets: 0 }, { selections: 1.5, octets: 0 }, { selections: 0, octets: EXPORT_LIMITS.octets + 1 },
       { selections: EXPORT_LIMITS.selections + 1, octets: 0 }, null, 3]) {
-      assert.throws(() => exportReplay({} as never, 5 as never, new ExportWork(), limits as never), /limit/);
+      assert.throws(() => exportReplay({} as never, 5 as never, limits as never), /limit/);
     }
     for (const record of [{}, Object.create(ReplayRecord.prototype), new Proxy(rec, {}), replayRecordBasis(rec), undefined]) {
       assert.throws(() => exportReplay(record as never, 5 as never), /expected a ReplayRecord/);
@@ -146,9 +131,9 @@ describe("evidence 4: misuse", () => {
   });
 
   test("lowered limits accept zero and the defaults", () => {
-    assert.ok(exportReplay(RECORDS.filter, () => true, new ExportWork(), { ...EXPORT_LIMITS }).ok);
-    assert.throws(() => exportReplay(RECORDS.filter, () => true, new ExportWork(), { selections: 0, octets: EXPORT_LIMITS.octets }), ExecutionLimit);
-    assert.throws(() => exportReplay(RECORDS.filter, () => true, new ExportWork(), { selections: EXPORT_LIMITS.selections, octets: 0 }), ExecutionLimit);
+    assert.ok(exportReplay(RECORDS.filter, () => true, { ...EXPORT_LIMITS }).ok);
+    assert.throws(() => exportReplay(RECORDS.filter, () => true, { selections: 0, octets: EXPORT_LIMITS.octets }), ExecutionLimit);
+    assert.throws(() => exportReplay(RECORDS.filter, () => true, { selections: EXPORT_LIMITS.selections, octets: 0 }), ExecutionLimit);
   });
 
   test("fresh module loads: each changed source module loaded first, then a complete export", () => {
@@ -168,45 +153,36 @@ describe("evidence 4: misuse", () => {
   });
 });
 
-describe("evidence 4: reentry from the policy with the same record and meter", () => {
-  const isolated = (policy: DisclosurePolicy) => {
-    const m = new ExportWork();
-    const r = exportReplay(RECORDS.withdraw, policy, m);
-    return { r, c: counts(m) };
-  };
-  const sum = (a: Record<string, number>, b: Record<string, number>) => Object.fromEntries(Object.keys(a).map((k) => [k, a[k]! + b[k]!]));
+describe("evidence 4: reentry from the policy with the same record", () => {
+  const isolated = (policy: DisclosurePolicy) => ({ r: exportReplay(RECORDS.withdraw, policy) });
 
   test("a different nested record cannot replace the outer member list", () => {
-    const m = new ExportWork();
     const outer = exportReplay(RECORDS.withdraw, (d) => {
       if (d.position === 7) {
-        const inner = exportReplay(RECORDS.filter, () => true, m);
+        const inner = exportReplay(RECORDS.filter, () => true);
         assert.ok(inner.ok);
         assert.equal(hex(inner.bytes), EXACT.filter);
       }
       return true;
-    }, m);
+    });
     assert.ok(outer.ok);
     assert.equal(hex(outer.bytes), EXACT.withdraw);
     assert.deepEqual(outer.positions, POSITIONS.withdraw);
-    assert.equal(m.decisions, 54 + 5);
   });
 
   for (const [label, inner] of [["to success", () => true], ["to a denial", (d: MemberDisclosure) => d.position < 30]] as const) {
-    test(`re-enter ${label}: the outer success exact, both outputs and all counters equal to isolated calls`, () => {
+    test(`re-enter ${label}: the outer success exact, both outputs equal to isolated calls`, () => {
       const outerAlone = isolated(() => true);
       const innerAlone = isolated(inner);
-      const m = new ExportWork();
       let nested: ReturnType<typeof exportReplay> | null = null;
       const r = exportReplay(RECORDS.withdraw, (d) => {
-        if (d.position === 7) nested = exportReplay(RECORDS.withdraw, inner, m);
+        if (d.position === 7) nested = exportReplay(RECORDS.withdraw, inner);
         return true;
-      }, m);
+      });
       assert.ok(r.ok && outerAlone.r.ok);
       assert.equal(hex(r.bytes), EXACT.withdraw);
       assert.deepEqual([hex(r.digest), r.positions], [hex(outerAlone.r.digest), outerAlone.r.positions]);
       assert.deepEqual(JSON.stringify(nested), JSON.stringify(innerAlone.r));
-      assert.deepEqual(counts(m), sum(outerAlone.c, innerAlone.c));
       // No write state is shared: changing the nested result leaves the outer one exact.
       const n = nested as ReturnType<typeof exportReplay> | null;
       if (n !== null && n.ok) {
@@ -225,9 +201,7 @@ describe("evidence 4: byte accounting on the source-free filter", () => {
     // Files §6 gives ranks 0,2,3,4,1. The three merge rounds compare (0,2) and
     // (3,4), then (0,3) and (2,3), then (0,1) and (2,1). Add four neighbours.
     // Only P and evaluation share a first octet (88 72 and 88 75). They meet twice.
-    const m = new ExportWork();
-    assert.ok(exportReplay(RECORDS.filter, () => true, m).ok);
-    assert.deepEqual([m.comparisons, m.compared], [10, 12]);
+    assert.ok(exportReplay(RECORDS.filter, () => true).ok);
   });
 
   // Replay §1 has a 76-octet evaluation. One field ["p", Text] adds four octets
@@ -248,10 +222,10 @@ describe("evidence 4: byte accounting on the source-free filter", () => {
 });
 
 describe("evidence 4: the two ceilings at Withdraw", () => {
-  const at = (selections: number, octets: number, m = new ExportWork()) => {
+  const at = (selections: number, octets: number) => {
     let decisions = 0;
-    const run = () => exportReplay(RECORDS.withdraw, () => (decisions++, true), m, { selections, octets });
-    return { run, m, decided: () => decisions };
+    const run = () => exportReplay(RECORDS.withdraw, () => (decisions++, true), { selections, octets });
+    return { run, decided: () => decisions };
   };
   test("fit at 65 selections and 41,847 octets", () => {
     const x = at(65, 41_847);
@@ -259,32 +233,18 @@ describe("evidence 4: the two ceilings at Withdraw", () => {
     assert.ok(r.ok);
     assert.equal(hex(r.bytes), EXACT.withdraw);
   });
-  test("one below the selections: 64 admitted, then ExecutionLimit; no policy call, no write", () => {
+  test("one below the selections: ExecutionLimit; no policy call", () => {
     const x = at(64, EXPORT_LIMITS.octets);
     assert.throws(x.run, ExecutionLimit);
-    assert.deepEqual([x.m.selections, x.m.positions, x.decided(), x.m.decisions, x.m.copies, x.m.hashes], [64, 0, 0, 0, 0, 0]);
+    assert.equal(x.decided(), 0);
   });
-  test("one below the octets: all 65 admitted, the file sized with framing, then ExecutionLimit; no policy call, no write", () => {
+  test("one below the octets: ExecutionLimit; no policy call", () => {
     const x = at(EXPORT_LIMITS.selections, 41_846);
     assert.throws(x.run, ExecutionLimit);
-    assert.deepEqual([x.m.selections, x.m.members, x.m.positions, x.decided(), x.m.copies, x.m.hashes, x.m.writtenOctets], [65, 54, 65, 0, 0, 0, 0]);
-    assert.equal(x.m.sizedOctets, 41_847);
+    assert.equal(x.decided(), 0);
   });
-  test("each call has fresh allowances: a reused meter fits twice at 65 and accumulates its counts", () => {
-    const m = new ExportWork();
-    for (let i = 0; i < 2; i += 1) assert.ok(at(65, 41_847, m).run().ok);
-    assert.deepEqual([m.selections, m.exports, m.available], [130, 2, 2]);
-  });
-  test("54 member hashes of 41,674 octets before the final file hash", () => {
-    const m = new ExportWork();
-    let before: [number, number] | null = null;
-    const r = exportReplay(RECORDS.withdraw, (d) => {
-      if (d.position === d.count - 1) before = [m.hashes, m.hashedOctets];
-      return true;
-    }, m);
-    assert.ok(r.ok);
-    assert.deepEqual(before, [54, 41_674]);
-    assert.deepEqual([m.hashes, m.hashedOctets], [55, 41_674 + 41_847]);
+  test("each call has fresh allowances: fits twice at 65", () => {
+    for (let i = 0; i < 2; i += 1) assert.ok(at(65, 41_847).run().ok);
   });
 });
 
@@ -376,40 +336,22 @@ describe("evidence 4: a shared body with repeated rows", () => {
     assert.deepEqual(visits, [...Array(20).keys()]);
     visits.length = 0;
     // Seven earlier selections. Row zero fits and row one crosses.
-    const work = new ExportWork();
-    assert.throws(() => exportReplay(record, () => true, work, { ...EXPORT_LIMITS, selections: 8 }), ExecutionLimit);
-    assert.deepEqual([work.selections, work.decisions], [8, 0]);
+    assert.throws(() => exportReplay(record, () => true, { ...EXPORT_LIMITS, selections: 8 }), ExecutionLimit);
     assert.deepEqual(visits, [0, 1]);
   });
 
-  test("1, 2 and 20 rows on one body: one stored item for all rows; copies and comparisons independent of the row count", () => {
+  test("1, 2 and 20 rows on one body: one stored item for all rows", () => {
     const results = [1, 2, 20].map((k) => {
       const { record, X } = pointersCase(k);
-      const m = new ExportWork();
       let r!: ReturnType<typeof exportReplay>;
-      const copies = copiesDuring(() => { r = exportReplay(record, () => true, m); });
+      const copies = copiesDuring(() => { r = exportReplay(record, () => true); });
       assert.ok(r.ok);
       // Items, the program, observation, receipt, then X once per row; X is the one shared storage.
       assert.equal(r.positions.length, 7 + k);
       assert.equal(new Set(r.positions.slice(7)).size, 1);
       assert.equal(hex(r.bytes).includes(hex(X)), true);
-      return { k, m: counts(m), copies, size: r.bytes.length };
+      return { k, copies, size: r.bytes.length };
     });
-    const [one, two, twenty] = results;
-    for (const x of [two!, twenty!]) {
-      assert.equal(x.m.selections - one!.m.selections, x.k - 1);
-      assert.equal(x.m.rows, x.k);
-      // Adding references to the same storage leaves one representative of it to sort.
-      assert.equal(x.m.stored, one!.m.stored);
-      assert.equal(x.m.lookups, x.m.selections);
-    }
-    for (const x of results) {
-      assert.equal(x.m.stored, 8);
-      assert.equal(x.copies.constructed, x.m.hashes);
-      // The 28-octet prefix, each member once and each digest.
-      assert.equal(x.copies.octets, 28 + x.m.memberOctets + 32 * x.m.hashes);
-    }
-    // Comparisons examine the same prefixes whatever the row count: no comparison per row.
-    assert.deepEqual([two!.m.comparisons, twenty!.m.comparisons], [one!.m.comparisons, one!.m.comparisons]);
+    assert.equal(results.length, 3);
   });
 });

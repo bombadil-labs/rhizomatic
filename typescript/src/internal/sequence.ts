@@ -1,7 +1,7 @@
 // Preflight and question lookup for a fixed sequence of operations.
 import { MAX_USE_OCTETS, DEFAULT_SEQUENCE_LIMITS } from "./limits.ts";
 import {
-  bindKeys, isIndexName, PrefixBudget, prefixOctets, RequestWork,
+  bindKeys, isIndexName, PrefixBudget,
   type ColumnPrefix, type IndexName, type KeyBinding, type Request,
 } from "../request.ts";
 import { ExecutionLimit } from "../restricted.ts";
@@ -10,9 +10,7 @@ import { distinctNames, readColumn, readRoutes, type Access, type Route } from "
 import type { Entry as RosterEntry } from "./coverage.ts";
 import type { Demands } from "./comparison.ts";
 import type { Coverage, Failure, IndividualResponse, Position } from "./decisions.ts";
-import { DemandsWork } from "./demands.ts";
-import { ResponseWork, type Supplied } from "./response.ts";
-import { SequenceWork } from "./sequence-work.ts";
+import type { Supplied } from "./response.ts";
 import type { Limits } from "./totals.ts";
 import { arrayLength } from "./host.ts";
 
@@ -54,10 +52,7 @@ export interface Plan {
   readonly slot: readonly number[];
 }
 
-export function prepareSequence(at: unknown, columns: unknown, steps: unknown, meter: DemandsWork, maxUses = MAX_USES) {
-  const sw = DemandsWork.sequenceMeter(meter);
-  SequenceWork.call(sw);
-  const vw = ResponseWork.valueMeter(DemandsWork.responseMeter(meter));
+export function prepareSequence(at: unknown, columns: unknown, steps: unknown, maxUses = MAX_USES) {
   if (at !== null && typeof at !== "bigint") throw new TypeError("the clock is null or a bigint Time");
   if (!Array.isArray(columns)) throw new TypeError("the columns must be an array");
   const c = arrayLength(columns);
@@ -83,7 +78,7 @@ export function prepareSequence(at: unknown, columns: unknown, steps: unknown, m
     if (!isIndexName(index)) throw new TypeError("expected one of the seven index names");
     const keys: unknown = step.keys;
     // The index name, then the genuine key Set, then its exact key schema.
-    const binding = bindKeys(index, keys as Value, vw);
+    const binding = bindKeys(index, keys as Value);
     if (binding === null) throw new TypeError("the keys must be a Set of an exact key schema of the index");
     if (index === "all" && access !== "batch") throw new TypeError("the all index needs batch access");
     const slot: unknown = step.slot;
@@ -111,13 +106,11 @@ export function prepareSequence(at: unknown, columns: unknown, steps: unknown, m
     plans.push(Object.freeze({ mode, index, keys: keys as Value, binding, k, slot: Object.freeze(positions) }));
   }
 
-  return { plans, ...readColumns(at as bigint | null, columns, c, answering, meter) };
+  return { plans, ...readColumns(at as bigint | null, columns, c, answering) };
 }
 
 export function prepareStepwise(at: unknown, columns: unknown, steps: number, widths: number, answering: ReadonlySet<number>,
-  reserved: number, meter: DemandsWork, bounds: { readonly steps: number; readonly widths: number; readonly uses: number }): SequenceColumns {
-  const sw = DemandsWork.sequenceMeter(meter);
-  SequenceWork.call(sw);
+  reserved: number, bounds: { readonly steps: number; readonly widths: number; readonly uses: number }): SequenceColumns {
   if (at !== null && typeof at !== "bigint") throw new TypeError("the clock is null or a bigint Time");
   if (!Array.isArray(columns)) throw new TypeError("the columns must be an array");
   const c = arrayLength(columns);
@@ -126,20 +119,17 @@ export function prepareStepwise(at: unknown, columns: unknown, steps: number, wi
   if (widths > bounds.widths) throw new ExecutionLimit(`a sequence has more than ${bounds.widths} slot entries`);
   if (reserved > bounds.uses) throw new ExecutionLimit(`a sequence has more than ${bounds.uses} uses`);
   for (const j of answering) if (!Number.isInteger(j) || j < 0 || j >= c) throw new Error("an answering column lies in the table");
-  return readColumns(at as bigint | null, columns, c, answering, meter);
+  return readColumns(at as bigint | null, columns, c, answering);
 }
 
 export interface CheckedColumns {
   readonly names: readonly string[];
   readonly prefixes: readonly ColumnPrefix[];
   readonly objects: readonly object[];
-  readonly requests: RequestWork;
 }
 
 export function prepareCheckedStepwise(checked: CheckedColumns, steps: number, widths: number, answering: ReadonlySet<number>,
-  reserved: number, meter: DemandsWork, bounds: { readonly steps: number; readonly widths: number; readonly uses: number }): SequenceColumns {
-  const sw = DemandsWork.sequenceMeter(meter);
-  SequenceWork.call(sw);
+  reserved: number, bounds: { readonly steps: number; readonly widths: number; readonly uses: number }): SequenceColumns {
   const c = checked.objects.length;
   if (steps > bounds.steps) throw new ExecutionLimit(`a sequence has more than ${bounds.steps} steps`);
   if (widths > bounds.widths) throw new ExecutionLimit(`a sequence has more than ${bounds.widths} slot entries`);
@@ -147,34 +137,28 @@ export function prepareCheckedStepwise(checked: CheckedColumns, steps: number, w
   for (const j of answering) if (!Number.isInteger(j) || j < 0 || j >= c) throw new Error("an answering column lies in the table");
   const routes: Route[] = [];
   for (let j = 0; j < c; j += 1) routes.push(readRoutes(checked.objects[j]!, answering.has(j)));
-  return { names: checked.names, prefixes: checked.prefixes, routes, requests: checked.requests };
+  return { names: checked.names, prefixes: checked.prefixes, routes };
 }
 
 export interface SequenceColumns {
   readonly names: readonly string[];
   readonly prefixes: readonly ColumnPrefix[];
   readonly routes: readonly Route[];
-  readonly requests: RequestWork;
 }
 
-export function readColumns(at: bigint | null, columns: readonly unknown[], c: number, answering: ReadonlySet<number>, meter: DemandsWork): SequenceColumns {
-  const sw = DemandsWork.sequenceMeter(meter);
-  const vw = ResponseWork.valueMeter(DemandsWork.responseMeter(meter));
-  const requests = new RequestWork(vw);
+export function readColumns(at: bigint | null, columns: readonly unknown[], c: number, answering: ReadonlySet<number>): SequenceColumns {
   const budget = new PrefixBudget();
   const names: string[] = [];
   const prefixes: ColumnPrefix[] = [];
   const routes: Route[] = [];
   for (let j = 0; j < c; j += 1) {
-    const cutoffsBefore = budget.cutoffs;
-    const read = readColumn(columns, j, at, budget, requests, answering.has(j));
+    const read = readColumn(columns, j, at, budget, answering.has(j));
     names.push(read.name);
     prefixes.push(read.prefix);
     routes.push(read.route);
-    SequenceWork.column(sw, budget.cutoffs - cutoffsBefore, prefixOctets(read.prefix));
   }
   distinctNames(names);
-  return { names: Object.freeze(names), prefixes, routes, requests };
+  return { names: Object.freeze(names), prefixes, routes };
 }
 
 /** One distinct (column, q), numbered by first use. Its facts are fixed once obtained. */
@@ -200,13 +184,12 @@ interface Node {
   readonly entry: number;
 }
 
-export function questionIndex(meter: SequenceWork) {
+export function questionIndex() {
   const roots = new Map<number, Node>();
 
   /** The first entry number, or fresh on insertion. The two canonical CBOR items
    * (index and key pair) are self-delimiting, so no question is a proper prefix. */
   return function intern(column: number, question: string, fresh: number): number {
-    SequenceWork.index(meter, question.length);
     let table = roots;
     let key = column;
     let start = 0;
@@ -215,7 +198,6 @@ export function questionIndex(meter: SequenceWork) {
       if (node === undefined) break;
       let i = start;
       while (i < node.end && question.charCodeAt(i) === node.sample.charCodeAt(i)) i++;
-      SequenceWork.compare(meter, i - start + (i < node.end ? 1 : 0));
       if (i < node.end) {
         const next = new Map<number, Node>();
         next.set(node.sample.charCodeAt(i), node);

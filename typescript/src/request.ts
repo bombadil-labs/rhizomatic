@@ -1,20 +1,19 @@
 // Exact standalone requests: spec/alg2/06-receipts.md §§1, 4 and spec/alg2/04-coverage.md §2.
 
 import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
-import { width } from "./assertion.ts";
-import { compareBytes, ExecutionLimit, framed, Reader, Work } from "./restricted.ts";
+import { compareBytes, ExecutionLimit, framed, Reader } from "./restricted.ts";
 import {
-  decodeValuePair,
   encodeValuePair,
   hasType,
   isValue,
   MAX_ITEM_OCTETS,
   type Value,
-  ValueWork,
   type ValueType,
   setElement,
 } from "./value.ts";
-import { argumentOf, envelope, headSize, integerSize, ItemWriter, stringSize } from "./internal/wire.ts";
+import { decodeValuePairIn } from "./internal/value/bytes.ts";
+import { freshFractionBudget, type FractionBudget } from "./internal/fractions.ts";
+import { envelope, headSize, integerSize, ItemWriter, stringSize } from "./internal/wire.ts";
 import { extent, owned, realLength, realView } from "./internal/octets.ts";
 
 export const REQUEST_DOMAIN = "rhizomatic.request";
@@ -65,48 +64,6 @@ export type MakeRequestResult =
 export type DecodeRequestResult =
   | { readonly ok: true; readonly request: Request }
   | { readonly ok: false; readonly reason: "invalid-encoding" | "unsupported" | "invalid-request" };
-
-export class RequestWork {
-  readonly #value: ValueWork;
-  #supplied = 0;
-  #emitted = 0;
-  #entries = 0;
-  #comparisons = 0;
-  #widths = 0;
-
-  constructor(value: ValueWork = new ValueWork()) {
-    if (!Work.isWork(ValueWork.budget(value))) throw new TypeError("a RequestWork needs a valid Work budget");
-    this.#value = value;
-  }
-
-  get value() { return this.#value; }
-  get work() { return ValueWork.budget(this.#value); }
-  get supplied() { return this.#supplied; }
-  get emitted() { return this.#emitted; }
-  get entries() { return this.#entries; }
-  get comparisons() { return this.#comparisons; }
-  get widths() { return this.#widths; }
-
-  toJSON() {
-    return {
-      supplied: this.#supplied,
-      emitted: this.#emitted,
-      entries: this.#entries,
-      comparisons: this.#comparisons,
-      widths: this.#widths,
-      value: this.#value.toJSON(),
-      work: ValueWork.budget(this.#value).toJSON(),
-    };
-  }
-
-  static valueMeter(m: RequestWork): ValueWork { return m.#value; }
-  static budget(m: RequestWork): Work { return ValueWork.budget(m.#value); }
-  static supply(m: RequestWork, n: number): void { m.#supplied += n; }
-  static emit(m: RequestWork, n: number): void { m.#emitted += n; }
-  static entry(m: RequestWork): void { m.#entries++; }
-  static comparison(m: RequestWork): void { m.#comparisons++; }
-  static widths(m: RequestWork, n: number): void { m.#widths += n; }
-}
 
 type Row = "header" | "pointer" | "proof";
 
@@ -170,8 +127,8 @@ const INDEXES: ReadonlyMap<string, { readonly keys: readonly ValueType[]; readon
 ]);
 
 /** The key schema the checked key has exactly, or null. Stops at the first match. */
-function keySchema(vw: ValueWork, index: string, key: Value): ValueType | null {
-  for (const schema of INDEXES.get(index)!.keys) if (hasType(key, schema, vw)) return schema;
+function keySchema(index: string, key: Value): ValueType | null {
+  for (const schema of INDEXES.get(index)!.keys) if (hasType(key, schema)) return schema;
   return null;
 }
 
@@ -241,24 +198,16 @@ export function isRequest(x: unknown): x is Request {
   }
 }
 
-function meterOf(meter: RequestWork): RequestWork {
-  RequestWork.valueMeter(meter);
-  return meter;
-}
-
 /** A fresh copy of the canonical bytes of q. */
-export function encodeRequest(request: Request, meter: RequestWork = new RequestWork()): Uint8Array {
+export function encodeRequest(request: Request): Uint8Array {
   const s = open(request);
-  const m = meterOf(meter);
-  RequestWork.emit(m, s.bytes.length);
   return new Uint8Array(s.bytes);
 }
 
-export function sameRequest(a: Request, b: Request, meter: RequestWork = new RequestWork()): boolean {
+export function sameRequest(a: Request, b: Request): boolean {
   const x = open(a).bytes;
   const y = open(b).bytes;
-  const m = meterOf(meter);
-  return x.length === y.length && compareBytes(x, y, RequestWork.budget(m)) === 0;
+  return x.length === y.length && compareBytes(x, y) === 0;
 }
 
 /** The octet length of the canonical bytes of q, read without a copy. */
@@ -267,27 +216,22 @@ export function requestOctets(request: Request): number {
 }
 
 /** Canonical prefix through boundary as a Latin-1 string (self-delimiting items); excludes cutoffs, effective time, index and key. */
-export function requestInventory(request: Request, meter: RequestWork = new RequestWork()): string {
+export function requestInventory(request: Request): string {
   const s = open(request);
-  const m = meterOf(meter);
-  Work.copy(RequestWork.budget(m), s.boundary.end);
   return Buffer.from(s.bytes.buffer, s.bytes.byteOffset, s.boundary.end).toString("latin1");
 }
 
 /** Splits canonical q into self-delimiting Latin-1 prefix (through effective time) and suffix (index and key pair) so q === scope + question. */
-export function requestScope(request: Request, meter: RequestWork = new RequestWork()): { readonly scope: string; readonly question: string } {
+export function requestScope(request: Request): { readonly scope: string; readonly question: string } {
   const s = open(request);
-  const m = meterOf(meter);
-  Work.copy(RequestWork.budget(m), s.bytes.length);
   const text = (start: number, end: number) => Buffer.from(s.bytes.buffer, s.bytes.byteOffset + start, end - start).toString("latin1");
   return { scope: text(0, s.scope), question: text(s.scope, s.bytes.length) };
 }
 
 /** Canonical index and key pair for reuse within a single fixed column. */
-export function requestSuffix(request: Request, meter: RequestWork): string {
+export function requestSuffix(request: Request): string {
   const s = open(request);
   const length = s.bytes.length - s.scope;
-  Work.copy(RequestWork.budget(meterOf(meter)), length);
   return Buffer.from(s.bytes.buffer, s.bytes.byteOffset + s.scope, length).toString("latin1");
 }
 
@@ -296,34 +240,33 @@ export function requestQuestion(request: Request): { readonly index: IndexName; 
   return { index: s.index, key: s.key };
 }
 
-export function sameScope(a: Request, b: Request, meter: RequestWork = new RequestWork()): boolean {
+export function sameScope(a: Request, b: Request): boolean {
   const x = open(a);
   const y = open(b);
-  const m = meterOf(meter);
   return x.scope === y.scope
-    && compareBytes(x.bytes.subarray(0, x.scope), y.bytes.subarray(0, y.scope), RequestWork.budget(m)) === 0;
+    && compareBytes(x.bytes.subarray(0, x.scope), y.bytes.subarray(0, y.scope)) === 0;
 }
 
 /** Checks whether keys is Set(R) for an exact index key schema R (e.g. a Set of bare Refs is not a body-key Set). */
-export function hasKeySetType(index: unknown, keys: Value, meter: ValueWork = new ValueWork()): boolean {
-  return keySetResponseType(index, keys, meter) !== null;
+export function hasKeySetType(index: unknown, keys: Value): boolean {
+  return keySetResponseType(index, keys) !== null;
 }
 
-export function keySetResponseType(index: unknown, keys: Value, meter: ValueWork = new ValueWork()): ValueType | null {
+export function keySetResponseType(index: unknown, keys: Value): ValueType | null {
   if (!isIndexName(index)) throw new TypeError("expected one of the seven index names");
   const { keys: schemas, row } = INDEXES.get(index)!;
   for (const schema of schemas) {
-    if (hasType(keys, { kind: "set", of: schema }, meter)) {
+    if (hasType(keys, { kind: "set", of: schema })) {
       return { kind: "set", of: { kind: "record", fields: [["key", copyType(schema)], ["value", copyType(ROWS.get(row)!)]] } };
     }
   }
   return null;
 }
 
-export function keyResponseType(index: unknown, key: Value, meter: ValueWork = new ValueWork()): ValueType | null {
+export function keyResponseType(index: unknown, key: Value): ValueType | null {
   if (!isIndexName(index)) throw new TypeError("expected one of the seven index names");
   if (!isValue(key)) throw new TypeError("expected a checked Value");
-  const schema = keySchema(meter, index, key);
+  const schema = keySchema(index, key);
   if (schema === null) return null;
   return { kind: "set", of: { kind: "record", fields: [["key", copyType(schema)], ["value", copyType(ROWS.get(INDEXES.get(index)!.row)!)]] } };
 }
@@ -362,13 +305,6 @@ export function responseType(request: Request): ValueType {
 /** ["rhizomatic.request", 2, "preview.1": the array head and three fixed items. */
 const PREFIX = envelope(10, REQUEST_DOMAIN);
 
-/** The encoded size of one integer, measuring the magnitude of its argument once. */
-function measuredSize(m: RequestWork, z: bigint): number {
-  const w = width(argumentOf(z));
-  RequestWork.widths(m, w);
-  return integerSize(z, w);
-}
-
 /** A running total that stops as soon as the request would exceed the local ceiling. */
 class Size {
   total = PREFIX.length;
@@ -387,8 +323,7 @@ class Size {
 }
 
 /** Strict order of distinct triples: op, then time, then false before true. */
-function compareCuts(m: RequestWork, a: Cut, b: Cut): number {
-  RequestWork.comparison(m);
+function compareCuts(a: Cut, b: Cut): number {
   if (a.op !== b.op) return a.op - b.op;
   if (a.time !== b.time) return a.time < b.time ? -1 : 1;
   return Number(a.untimed) - Number(b.untimed);
@@ -397,23 +332,22 @@ function compareCuts(m: RequestWork, a: Cut, b: Cut): number {
 const INVALID = Object.freeze({ ok: false, reason: "invalid-request" } as const);
 const UNSUPPORTED = Object.freeze({ ok: false, reason: "unsupported" } as const);
 
-function coordinate(m: RequestWork, size: Size, value: unknown): Uint8Array | null {
+function coordinate(size: Size, value: unknown): Uint8Array | null {
   const length = extent(value);
   if (length === null || length === 0) return null;
   size.add(stringSize(length));
-  RequestWork.supply(m, length);
-  return owned(RequestWork.budget(m), value, length);
+  return owned(value, length);
 }
 
 // One scope codec for standalone requests and acquisition. Read the clock last in wire order.
 function readScope(
-  m: RequestWork, size: Size, input: RequestInput | Record<string, unknown>, clock: () => unknown,
+  size: Size, input: RequestInput | Record<string, unknown>, clock: () => unknown,
 ) {
-  const source = coordinate(m, size, input.source);
+  const source = coordinate(size, input.source);
   if (source === null) return null;
-  const revision = coordinate(m, size, input.revision);
+  const revision = coordinate(size, input.revision);
   if (revision === null) return null;
-  const boundary = coordinate(m, size, input.boundary);
+  const boundary = coordinate(size, input.boundary);
   if (boundary === null) return null;
 
   const cutoffs: unknown = input.cutoffs;
@@ -428,7 +362,6 @@ function readScope(
     // A column must supply its own entries, including the fields of each cutoff.
     if (size.columns && !Object.hasOwn(cutoffs, i)) return null;
     const entry: unknown = cutoffs[i];
-    RequestWork.entry(m);
     if (!Array.isArray(entry) || entry.length !== 3) return null;
     if (size.columns && !Object.hasOwn(entry, 0)) return null;
     const op: unknown = entry[0];
@@ -438,16 +371,16 @@ function readScope(
     const untimed: unknown = entry[2];
     if (typeof op !== "number" || !Number.isInteger(op) || op < 0 || op > 4) return null;
     if (typeof time !== "bigint" || typeof untimed !== "boolean") return null;
-    size.add(3 + measuredSize(m, time));
+    size.add(3 + integerSize(time));
     // Host −0 and 0 both denote op 0. Inspection must match decoding.
     const cut = Object.freeze({ op: op === 0 ? 0 : op, time, untimed });
-    if (i > 0 && compareCuts(m, cuts[i - 1]!, cut) >= 0) return null;
+    if (i > 0 && compareCuts(cuts[i - 1]!, cut) >= 0) return null;
     cuts.push(cut);
   }
 
   const at: unknown = clock();
   if (at !== null && typeof at !== "bigint") return null;
-  size.add(at === null ? 1 : measuredSize(m, at));
+  size.add(at === null ? 1 : integerSize(at));
 
   return { source, revision, boundary, cuts, at };
 }
@@ -471,8 +404,7 @@ function writeScope(out: ItemWriter, { source, revision, boundary, cuts, at }: N
   return spans;
 }
 
-export function makeRequest(input: RequestInput, meter: RequestWork = new RequestWork()): MakeRequestResult {
-  const m = meterOf(meter);
+export function makeRequest(input: RequestInput): MakeRequestResult {
   if (typeof input !== "object" || input === null) throw new TypeError("makeRequest needs an object of fields");
   const key: unknown = input.key;
   if (!isValue(key)) throw new TypeError("the key must be a checked Value from makeValue");
@@ -481,16 +413,16 @@ export function makeRequest(input: RequestInput, meter: RequestWork = new Reques
   if (input.profile !== PROFILE) return UNSUPPORTED;
 
   const size = new Size();
-  const fields = readScope(m, size, input, () => input.at);
+  const fields = readScope(size, input, () => input.at);
   if (fields === null) return INVALID;
   const { cuts, at } = fields;
   const index: unknown = input.index;
   if (!isIndexName(index)) return INVALID;
   size.add(1 + index.length);
 
-  const schema = keySchema(RequestWork.valueMeter(m), index, key);
+  const schema = keySchema(index, key);
   if (schema === null) return INVALID;
-  const pair = encodeValuePair(key, RequestWork.valueMeter(m)).bytes;
+  const pair = encodeValuePair(key).bytes;
   size.add(pair.length);
 
   const out = new ItemWriter(new Uint8Array(size.total));
@@ -499,7 +431,6 @@ export function makeRequest(input: RequestInput, meter: RequestWork = new Reques
   out.text(index, index.length);
   out.raw(pair);
   if (out.at !== out.bytes.length) throw new Error("request size disagrees with its encoding");
-  RequestWork.emit(m, out.bytes.length);
 
   return {
     ok: true,
@@ -523,20 +454,19 @@ export function makeRequest(input: RequestInput, meter: RequestWork = new Reques
 
 const NOT_ENCODED = Object.freeze({ ok: false, reason: "invalid-encoding" } as const);
 
-export function decodeRequest(bytes: Uint8Array, meter: RequestWork = new RequestWork()): DecodeRequestResult {
-  const m = meterOf(meter);
+export function decodeRequest(bytes: Uint8Array): DecodeRequestResult {
+  return decodeRequestIn(bytes, freshFractionBudget());
+}
+
+export function decodeRequestIn(bytes: Uint8Array, fractions: FractionBudget): DecodeRequestResult {
   if (!isUint8Array(bytes)) throw new TypeError("the input must be a Uint8Array");
   const length = realLength(bytes);
   if (length > MAX_REQUEST_OCTETS) throw new ExecutionLimit(`a request exceeds ${MAX_REQUEST_OCTETS} octets`);
-  RequestWork.supply(m, length);
   let input = realView(bytes, length);
   const shared = isSharedArrayBuffer(input.buffer);
-  if (shared) {
-    Work.copy(RequestWork.budget(m), length);
-    input = new Uint8Array(input);
-  }
+  if (shared) input = new Uint8Array(input);
 
-  if (!framed(input, RequestWork.budget(m))) return NOT_ENCODED;
+  if (!framed(input)) return NOT_ENCODED;
   const r = new Reader(input);
   const items = r.arrayHead();
   if (items === null || items === 0 || r.textOrNull() !== REQUEST_DOMAIN) return NOT_ENCODED;
@@ -560,7 +490,6 @@ export function decodeRequest(bytes: Uint8Array, meter: RequestWork = new Reques
   if (count > MAX_CUTOFFS) throw new ExecutionLimit(`a request exceeds ${MAX_CUTOFFS} cutoffs`);
   const cuts: Cut[] = [];
   for (let i = 0; i < count; i += 1) {
-    RequestWork.entry(m);
     if (r.arrayHead() !== 3) return INVALID;
     const op = r.smallUint();
     if (op === null || op > 4) return INVALID;
@@ -568,9 +497,8 @@ export function decodeRequest(bytes: Uint8Array, meter: RequestWork = new Reques
     if (time === null) return INVALID;
     const untimed = r.bool();
     if (untimed === null) return INVALID;
-    RequestWork.widths(m, width(argumentOf(time)));
     const cut = Object.freeze({ op, time, untimed });
-    if (i > 0 && compareCuts(m, cuts[i - 1]!, cut) >= 0) return INVALID;
+    if (i > 0 && compareCuts(cuts[i - 1]!, cut) >= 0) return INVALID;
     cuts.push(cut);
   }
 
@@ -578,20 +506,16 @@ export function decodeRequest(bytes: Uint8Array, meter: RequestWork = new Reques
   if (!r.peekNull()) {
     at = r.integer();
     if (at === null) return INVALID;
-    RequestWork.widths(m, width(argumentOf(at)));
   }
   const scope = r.position;
 
   const index = r.textOrNull();
   if (index === null || !INDEXES.has(index)) return INVALID;
 
-  if (!shared) {
-    Work.copy(RequestWork.budget(m), length);
-    input = new Uint8Array(input);
-  }
-  const decoded = decodeValuePair(input.subarray(r.position), undefined, RequestWork.valueMeter(m));
+  if (!shared) input = new Uint8Array(input);
+  const decoded = decodeValuePairIn(input.subarray(r.position), undefined, fractions);
   if (!decoded.ok) return INVALID;
-  const schema = keySchema(RequestWork.valueMeter(m), index, decoded.value);
+  const schema = keySchema(index, decoded.value);
   if (schema === null) return INVALID;
 
   return {
@@ -673,13 +597,12 @@ export function prefixOctets(prefix: ColumnPrefix): number {
 }
 
 /** Exact canonical-byte field equality under a shared clock; since the trailing clock item matches by construction, scope compares from the boundary head to the end. */
-export function comparePrefixes(a: ColumnPrefix, b: ColumnPrefix, meter: RequestWork): {
+export function comparePrefixes(a: ColumnPrefix, b: ColumnPrefix): {
   readonly source: boolean; readonly revision: boolean; readonly scope: boolean;
 } {
   const x = openPrefix(a);
   const y = openPrefix(b);
-  const work = RequestWork.budget(meterOf(meter));
-  const same = (p: Uint8Array, q: Uint8Array) => compareBytes(p, q, work) === 0;
+  const same = (p: Uint8Array, q: Uint8Array) => compareBytes(p, q) === 0;
   return {
     source: same(x.bytes.subarray(x.source.start, x.source.end), y.bytes.subarray(y.source.start, y.source.end)),
     revision: same(x.bytes.subarray(x.revision.start, x.revision.end), y.bytes.subarray(y.revision.start, y.revision.end)),
@@ -717,12 +640,11 @@ export function inspectPrefix(prefix: ColumnPrefix): {
   };
 }
 
-export function makePrefix(column: Record<string, unknown>, at: bigint | null, budget: PrefixBudget, meter: RequestWork): ColumnPrefix {
-  const m = meterOf(meter);
+export function makePrefix(column: Record<string, unknown>, at: bigint | null, budget: PrefixBudget): ColumnPrefix {
   if (!(budget instanceof PrefixBudget)) throw new TypeError("expected a PrefixBudget");
   if (at !== null && typeof at !== "bigint") throw new TypeError("the clock is null or a bigint Time");
   const size = new Size(budget);
-  const fields = readScope(m, size, column, () => at);
+  const fields = readScope(size, column, () => at);
   if (fields === null) throw new TypeError("invalid column coordinates or cutoffs");
   const out = new ItemWriter(new Uint8Array(size.total));
   const spans = writeScope(out, fields);
@@ -768,12 +690,12 @@ export function isIndexName(index: unknown): index is IndexName {
   return typeof index === "string" && INDEXES.has(index);
 }
 
-export function bindKeys(index: unknown, keys: Value, meter: ValueWork): KeyBinding | null {
+export function bindKeys(index: unknown, keys: Value): KeyBinding | null {
   if (!isIndexName(index)) throw new TypeError("expected one of the seven index names");
   if (!isValue(keys)) throw new TypeError("the keys must be a checked Value");
   const { keys: schemas, row } = INDEXES.get(index)!;
   for (const schema of schemas) {
-    if (hasType(keys, { kind: "set", of: schema }, meter)) {
+    if (hasType(keys, { kind: "set", of: schema })) {
       return constructBinding({ index: index as IndexName, keys, schema, row, current: null });
     }
   }
@@ -781,30 +703,28 @@ export function bindKeys(index: unknown, keys: Value, meter: ValueWork): KeyBind
 }
 
 /** Cache only the current checked element and its encoding, independent of the size of K. */
-function keyAt(s: BindingState, i: number, m: RequestWork) {
+function keyAt(s: BindingState, i: number) {
   if (s.current?.position === i) return s.current;
   const key = setElement(s.keys, i);
-  const pair = encodeValuePair(key, RequestWork.valueMeter(m)).bytes;
+  const pair = encodeValuePair(key).bytes;
   return s.current = { position: i, key, pair };
 }
 
 /** The exact length of q for key i under a column prefix, before it is built. */
-export function questionOctets(prefix: ColumnPrefix, binding: KeyBinding, i: number, meter: RequestWork): number {
+export function questionOctets(prefix: ColumnPrefix, binding: KeyBinding, i: number): number {
   const p = openPrefix(prefix);
   const s = openBinding(binding);
-  const m = meterOf(meter);
-  return p.bytes.length + 1 + s.index.length + keyAt(s, i, m).pair.length;
+  return p.bytes.length + 1 + s.index.length + keyAt(s, i).pair.length;
 }
 
-export function buildQuestion(prefix: ColumnPrefix, binding: KeyBinding, i: number, meter: RequestWork): Request {
+export function buildQuestion(prefix: ColumnPrefix, binding: KeyBinding, i: number): Request {
   const p = openPrefix(prefix);
   const s = openBinding(binding);
-  const m = meterOf(meter);
-  const { key, pair } = keyAt(s, i, m);
-  return writeQuestion(p, s.index, s.schema, s.row, key, pair, m);
+  const { key, pair } = keyAt(s, i);
+  return writeQuestion(p, s.index, s.schema, s.row, key, pair);
 }
 
-function writeQuestion(p: PrefixState, index: IndexName, schema: ValueType, row: Row, key: Value, pair: Uint8Array, m: RequestWork): Request {
+function writeQuestion(p: PrefixState, index: IndexName, schema: ValueType, row: Row, key: Value, pair: Uint8Array): Request {
   const total = p.bytes.length + 1 + index.length + pair.length;
   if (total > MAX_REQUEST_OCTETS) throw new ExecutionLimit(`a request exceeds ${MAX_REQUEST_OCTETS} octets`);
   const out = new ItemWriter(new Uint8Array(total));
@@ -813,8 +733,6 @@ function writeQuestion(p: PrefixState, index: IndexName, schema: ValueType, row:
   out.text(index, index.length);
   out.raw(pair);
   if (out.at !== out.bytes.length) throw new Error("request size disagrees with its encoding");
-  Work.copy(RequestWork.budget(m), p.bytes.length);
-  RequestWork.emit(m, out.bytes.length);
   return construct(Object.freeze({
     bytes: out.bytes,
     source: p.source,
@@ -837,15 +755,13 @@ export interface KeyQuestion {
   readonly build: () => Request;
 }
 
-export function sizeKeyQuestion(prefix: ColumnPrefix, index: unknown, key: Value, meter: RequestWork): KeyQuestion | null {
+export function sizeKeyQuestion(prefix: ColumnPrefix, index: unknown, key: Value): KeyQuestion | null {
   const p = openPrefix(prefix);
-  const m = meterOf(meter);
   if (!isIndexName(index)) throw new TypeError("expected one of the seven index names");
   if (!isValue(key)) throw new TypeError("the key must be a checked Value");
-  const vw = RequestWork.valueMeter(m);
-  const schema = keySchema(vw, index, key);
+  const schema = keySchema(index, key);
   if (schema === null) return null;
-  const pair = encodeValuePair(key, vw).bytes;
+  const pair = encodeValuePair(key).bytes;
   const octets = p.bytes.length + 1 + index.length + pair.length;
   let built = false;
   return Object.freeze({
@@ -853,7 +769,7 @@ export function sizeKeyQuestion(prefix: ColumnPrefix, index: unknown, key: Value
     build: () => {
       if (built) throw new Error("a sized q is written once");
       built = true;
-      return writeQuestion(p, index, schema, INDEXES.get(index)!.row, key, pair, m);
+      return writeQuestion(p, index, schema, INDEXES.get(index)!.row, key, pair);
     },
   });
 }

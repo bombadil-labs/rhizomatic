@@ -128,8 +128,6 @@ export interface InstructionFields {
   readonly result: ValueType;
   /** Each expression's array path from the operation item and its octets in the program bytes. */
   readonly expressions: ExpressionSpan[];
-  /** Expression occurrences checked. */
-  readonly checked: number;
   /** A call's import, arguments, sources and selection, otherwise null. */
   readonly call: CallFieldsView | null;
   /** A summarize's reducer names in declaration order, apart from the result's field order; otherwise null. */
@@ -166,7 +164,6 @@ export function programInstruction(plan: Plan, instruction: number): Instruction
     parameters: ins.parameters.slice(),
     result: ins.result.inspect(),
     expressions: ins.expressions.map((e) => ({ path: e.path.slice(), start: e.start, end: e.end })),
-    checked: ins.checked,
     reducers: ins.reducers === null ? null : ins.reducers.slice(),
     reducerTags: ins.reducerTags === null ? null : ins.reducerTags.slice(),
     reducerDirections: ins.checkedSummary === null ? null : ins.checkedSummary.reducerDirections(),

@@ -1,10 +1,11 @@
 // Individually valid response and sealed rows: spec/alg2/04-coverage.md §4 and 06-receipts.md §4.
 
 import { isRequest, type Request } from "../../request.ts";
-import { type Value, ValueWork } from "../../value.ts";
-import { type Answer, implied, type ImpliedWork } from "../implied.ts";
+import type { Value } from "../../value.ts";
+import { freshFractionBudget, type FractionBudget } from "../fractions.ts";
+import { type Answer, implied } from "../implied.ts";
 import {
-  check, decodeCandidates, type Outcome as ResponseOutcome, ResponseWork, snapshotResponse,
+  check, decodeCandidates, type Outcome as ResponseOutcome, snapshotResponse,
   type State as ResponseState,
 } from "../response.ts";
 import { type Coverage, inspectCoverage, isCoverage } from "./coverage.ts";
@@ -77,11 +78,9 @@ export function checkResponse(
   coverage: Coverage,
   response: Uint8Array | null,
   candidates: readonly Uint8Array[],
-  meter: ResponseWork = new ResponseWork(),
 ): ResponseResult {
-  const outcome = runResponse(request, coverage, response, candidates, meter, null);
+  const outcome = runResponse(request, coverage, response, candidates, null, freshFractionBudget());
   if (outcome.kind !== "checked") return { ok: false, reason: outcome.kind };
-  ResponseWork.retain(meter, outcome.state.bodies.length, outcome.retained, outcome.pointers);
   return { ok: true, response: constructResponse(outcome.state) };
 }
 
@@ -133,16 +132,15 @@ export function runResponse(
   coverage: Coverage,
   response: Uint8Array | null,
   candidates: readonly Uint8Array[],
-  meter: ResponseWork,
   label: ((ref: Uint8Array) => Uint8Array) | null,
+  fractions: FractionBudget = freshFractionBudget(),
 ): ResponseOutcome {
   // Handles first: the private brands, before any caller field is read.
-  const work = ValueWork.budget(ResponseWork.valueMeter(meter));
   if (!isRequest(request)) throw new TypeError("the request must be a checked Request");
   if (!isCoverage(coverage)) throw new TypeError("the coverage must be a Coverage from decideCoverage");
-  const { input, copies } = snapshotResponse(work, response, () => candidates, meter, null);
-  const accepted = decodeCandidates(copies, meter);
-  return check(request, coverage, inspectCoverage(coverage), input, accepted, meter, label);
+  const { input, copies } = snapshotResponse(response, () => candidates, null);
+  const accepted = decodeCandidates(copies, fractions);
+  return check(request, coverage, inspectCoverage(coverage), input, accepted, label, fractions);
 }
 
 /** The row count of a checked strict Position's response. */
@@ -153,7 +151,6 @@ export function responseRows(p: Position): number {
 
 export function runImplied(
   positions: readonly { readonly request: Request; readonly response: IndividualResponse | null }[],
-  meter: ImpliedWork,
 ): boolean {
   // Keep opened states in our own array. An input array can override map or choose
   // its result constructor and thereby retain the callback results.
@@ -164,5 +161,5 @@ export function runImplied(
     if (state !== null && state.request !== request) throw new TypeError("a response belongs to another request");
     answers.push({ request, state });
   }
-  return implied(answers, meter);
+  return implied(answers);
 }

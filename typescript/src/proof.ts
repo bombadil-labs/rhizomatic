@@ -2,7 +2,7 @@
 
 import { bound, decodeAssertion, GENERATION, PROFILE, readHead, type DecodeRefusal } from "./assertion.ts";
 import { ed25519Predicate, ed25519Signer } from "./ed25519.ts";
-import { equal, Reader, stableBytes, Work } from "./restricted.ts";
+import { equal, Reader, stableBytes } from "./restricted.ts";
 
 export type SignMode = "author" | "co-sign";
 
@@ -40,13 +40,12 @@ export function signAssertion(
   bodyBytes: Uint8Array,
   mode: SignMode,
   seed: Uint8Array,
-  work: Work = new Work(),
 ): SignResult {
   if (!(bodyBytes instanceof Uint8Array)) throw new TypeError("the body must be a Uint8Array");
   if (mode !== "author" && mode !== "co-sign") throw new TypeError('the mode must be "author" or "co-sign"');
   if (!(seed instanceof Uint8Array) || seed.length !== 32) throw new TypeError("the seed must be 32 octets");
 
-  const body = decodeAssertion(bodyBytes, undefined, work);
+  const body = decodeAssertion(bodyBytes, undefined);
   if (!body.ok) return body.reason === "address-mismatch" ? unreachable() : { ok: false, reason: body.reason };
   const signer = ed25519Signer(seed);
   if (mode === "author" && !equal(signer.key, body.body.author)) return { ok: false, reason: "author-mismatch" };
@@ -64,20 +63,20 @@ export function signAssertion(
     ...signature,
   ]);
   // Release only a proof that satisfies 03 §3 against this same accepted body.
-  const check = checkProof(body.ref, body.body.author, proof, work);
+  const check = checkProof(body.ref, body.body.author, proof);
   if (!check.ok || !equal(check.signer, signer.key)) throw new Error("a generated proof failed its own check");
   return { ok: true, message, proof };
 }
 
 /** Checks one proposed proof against body octets, in the order of 03 §3. */
-export function verifyProof(bodyBytes: Uint8Array, proofBytes: Uint8Array, work: Work = new Work()): VerifyResult {
+export function verifyProof(bodyBytes: Uint8Array, proofBytes: Uint8Array): VerifyResult {
   if (!(bodyBytes instanceof Uint8Array) || !(proofBytes instanceof Uint8Array)) {
     throw new TypeError("the body and the proof must be Uint8Arrays");
   }
   // Step 1: accept the body and recompute its Ref, without an expected Ref.
-  const body = decodeAssertion(bodyBytes, undefined, work);
+  const body = decodeAssertion(bodyBytes, undefined);
   if (!body.ok) return body;
-  return checkProof(body.ref, body.body.author, stableBytes(proofBytes), work);
+  return checkProof(body.ref, body.body.author, stableBytes(proofBytes));
 }
 
 /** Steps 2–4 of 03 §3 against an already accepted body, given by its Ref and claimed author. */
@@ -85,11 +84,10 @@ export function checkProof(
   ref: Uint8Array,
   author: Uint8Array,
   proofBytes: Uint8Array,
-  work: Work = new Work(),
 ): VerifyResult {
-  const shape = readProof(proofBytes, work);
+  const shape = readProof(proofBytes);
   if (!shape.ok) return shape;
-  return checkShape(ref, author, shape, proofBytes, work);
+  return checkShape(ref, author, shape, proofBytes);
 }
 
 /** Steps 3 and 4 from the Ref comparison on, for a shape read from exactly these proof octets. */
@@ -98,14 +96,11 @@ export function checkShape(
   author: Uint8Array,
   shape: ProofShapeOk,
   proofBytes: Uint8Array,
-  work: Work = new Work(),
 ): VerifyResult {
   if (!equal(shape.ref, ref)) return { ok: false, reason: "address-mismatch" };
-  Work.verify(work);
   if (!ed25519Predicate(shape.signer, signingMessage(shape.signer, ref), shape.signature)) {
     return { ok: false, reason: "invalid-proof" };
   }
-  Work.copy(work, proofBytes.length);
   return {
     ok: true,
     ref: new Uint8Array(ref),
@@ -125,8 +120,8 @@ type ProofShape =
   | ProofShapeOk
   | { readonly ok: false; readonly reason: "invalid-encoding" | "unsupported" | "invalid-proof" };
 
-function readProof(bytes: Uint8Array, work: Work): ProofShape {
-  const head = readHead(bytes, work);
+function readProof(bytes: Uint8Array): ProofShape {
+  const head = readHead(bytes);
   if (!head.ok || head.domain !== SIGNATURE_DOMAIN) return { ok: false, reason: "invalid-encoding" };
   if (!bound(head.reader, head.count)) return { ok: false, reason: "unsupported" };
   return proofFields(head.reader, head.count);

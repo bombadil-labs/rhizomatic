@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { runCalls, traceEntries, traceEntry } from "../src/calls.ts";
-import { runProgram, runProgramContext, runProgramObserved, runProgramSlots, ProgramWork, type ProgramGraph } from "../src/program.ts";
+import { runProgram, runProgramContext, runProgramObserved, runProgramSlots, type ProgramGraph } from "../src/program.ts";
 import { runBasis } from "../src/produce.ts";
 import { runReplay } from "../src/retain.ts";
-import { compareObservations, observationForm, observationRefusal, ObservationWork, type Observation } from "../src/observation.ts";
+import { compareObservations, observationForm, observationRefusal, type Observation } from "../src/observation.ts";
 import { encodeObservation, projectResult, resultBytes } from "../src/result.ts";
 import { compareSupport, type SupportSideInput } from "../src/support.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
@@ -129,12 +129,11 @@ describe("refusals: one reason and full site through every entry, with no partia
       const again44 = observed(UNIQUE_GRAPH, uniqueInputs({ left: 2, right: 3 }), level);
       const at45 = observed(CITE_GRAPH, uniqueCiteInputs({ left: 31, x: 1, y: 0 }), level);
       const empty = observed(UNIQUE_GRAPH, uniqueInputs({ left: 0, right: 15 }), level);
-      const m = new ObservationWork();
-      assert.equal(compareObservations(at44, again44, level, m), "equal", `${level}: another input, the same reason and site`);
-      assert.equal(compareObservations(at44, at45, level, m), "different", `${level}: another site`);
-      assert.equal(compareObservations(at44, empty, level, m), "different", `${level}: a successful empty result`);
-      assert.equal(compareObservations(empty, at45, level, m), "different");
-      assert.equal(compareObservations(at45, null, level, m), "unavailable");
+      assert.equal(compareObservations(at44, again44, level), "equal", `${level}: another input, the same reason and site`);
+      assert.equal(compareObservations(at44, at45, level), "different", `${level}: another site`);
+      assert.equal(compareObservations(at44, empty, level), "different", `${level}: a successful empty result`);
+      assert.equal(compareObservations(empty, at45, level), "different");
+      assert.equal(compareObservations(at45, null, level), "unavailable");
       assert.equal(hexOf(empty), clean(level === "answer" ? answerHex(uniqueModel(0, 15)) : candidatesHex(uniqueModel(0, 15))));
     }
   });
@@ -193,16 +192,13 @@ describe("a separate root: the earlier failing demanded instruction decides", ()
       return out;
     });
     const args = [["asked", valueOf(askedHex(askedAt(31)))], ["available", valueOf(availableHex(availableAt(15)))], ["keys", valueOf(keysHex())]] as const;
-    const meter = new ProgramWork();
-    const r = runProgramContext(graph, args, ["details", "witnesses"], null, table as never, [["u", [0, 1]]], [], () => true, meter);
-    return { r, calls, reads, meter };
+    const r = runProgramContext(graph, args, ["details", "witnesses"], null, table as never, [["u", [0, 1]]], [], () => true);
+    return { r, calls, reads };
   }
   test("attachment first: ambiguous at instructions[0]; no request, evidence or delivery for the later read", () => {
     const x = go(twoOf(FOUND_INS, SEEN_INS));
     assert.equal(refusal(x.r), `ambiguous [["instructions",0]]`);
     assert.deepEqual(x.calls, [], "no pins, lookup or answer call");
-    assert.equal(x.meter.expressions.attachments, 0);
-    assert.deepEqual([x.meter.demands.demands, x.meter.demands.rosters, x.meter.steps], [0, 0, 0], "no demand, roster or step");
     // Preflight still read each demanded read's answer route once per column, before any operation.
     assert.ok(x.reads.length > 0);
   });
@@ -210,8 +206,6 @@ describe("a separate root: the earlier failing demanded instruction decides", ()
     const x = go(twoOf(SEEN_INS, FOUND_INS));
     assert.equal(refusal(x.r), `incomplete [["instructions",0]]`);
     assert.ok(x.calls.some((c) => c.kind === "answer"), "the read asked");
-    assert.equal(x.meter.expressions.executed, 0, "no key of the attachment ran");
-    assert.equal(x.meter.expressions.attachments, 0);
     // The same route properties were read in preflight in both orders.
     assert.deepEqual(x.reads.filter((k) => k.endsWith(".answer")), go(twoOf(FOUND_INS, SEEN_INS)).reads.filter((k) => k.endsWith(".answer")));
   });

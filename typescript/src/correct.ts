@@ -1,6 +1,6 @@
 // Authorized correction traversal and decision links: spec/alg2/08-discovery.md §§1 and 3–7.
 
-import { type Demands, DemandsWork } from "./demands.ts";
+import type { Demands } from "./demands.ts";
 import type { Contribution } from "./discover.ts";
 import type { Standing } from "./standing.ts";
 import type { BoundRule, RuleJudgment, SourcePointers, Value } from "./value.ts";
@@ -14,7 +14,6 @@ import { namedPosition } from "./internal/host.ts";
 import { contributionsOf } from "./internal/links.ts";
 
 export { Correction, type CorrectionResult } from "./internal/correct.ts";
-export { CorrectWork } from "./internal/correct-work.ts";
 export type { Fallback } from "./internal/decisions.ts";
 
 /** The retained inputs, handles and sizes. Values and handles are immutable. */
@@ -78,9 +77,8 @@ export function correct(
   fallback: Fallback,
   at: bigint | null,
   slot: readonly Column[],
-  meter: DemandsWork = new DemandsWork(),
 ): CorrectionResult {
-  return finishCorrection(compareCorrection(candidates, roles, fallback, at, slot, meter), meter);
+  return finishCorrection(compareCorrection(candidates, roles, fallback, at, slot));
 }
 
 export function correctByRule(
@@ -89,9 +87,8 @@ export function correctByRule(
   rule: BoundRule,
   at: bigint | null,
   slot: readonly Column[],
-  meter: DemandsWork = new DemandsWork(),
 ): CorrectionResult {
-  return finishCorrection(compareFollow(candidates, roles, rule, at, slot, meter), meter);
+  return finishCorrection(compareFollow(candidates, roles, rule, at, slot));
 }
 
 export function correctEndpoints(
@@ -103,9 +100,8 @@ export function correctEndpoints(
   S: readonly number[],
   H: readonly number[],
   P: readonly number[],
-  meter: DemandsWork = new DemandsWork(),
 ): CorrectionResult {
-  return finishCorrection(compareEndpoints(candidates, roles, rule, at, columns, S, H, P, meter), meter);
+  return finishCorrection(compareEndpoints(candidates, roles, rule, at, columns, S, H, P));
 }
 
 /** Adding zero gives the position 0 for the integer -0. */

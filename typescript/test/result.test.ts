@@ -6,8 +6,7 @@ import {
 } from "../src/program.ts";
 import { compareObservations, projectObservation, type Observation } from "../src/observation.ts";
 import {
-  decodeResult, encodeObservation, projectResult, resultBytes, resultDigest, resultField, resultFields, resultForm, resultLabels, resultLength,
-  resultRefusal, ResultWork, type PortableResult,
+  decodeResult, encodeObservation, projectResult, resultBytes, resultDigest, resultField, resultFields, resultForm, resultLabels, resultLength, resultRefusal, type PortableResult,
 } from "../src/result.ts";
 import { arg, call, iface, imp, INSPECT, INSPECT_IFACE, src, X_KEYS } from "./calls-fixture.ts";
 import { decl, I_T, opd, OK_T, program, PROGRAM_P, PROGRAM_Q, standalone } from "./policy-fixture.ts";
@@ -352,7 +351,6 @@ describe("result bytes §5: decoding mutations", () => {
     assert.equal(refuse(P("inspect"), sha(INSPECT)), "address-mismatch");
   });
   test("adjacent phases combined: the earlier phase decides", () => {
-    const meter = () => new ResultWork();
     // Host argument (a 31-octet digest) before the octet ceiling is irrelevant here: TypeError.
     assert.throws(() => decodeResult(unhex(P("empty")), new Uint8Array(31)), TypeError);
     // Framing before generation: generation 3 and truncated.
@@ -366,16 +364,6 @@ describe("result bytes §5: decoding mutations", () => {
     assert.equal(refuse(envelope(6, "refusal") + tx("invalid-publication") + SITE, PUBLISHED.inspect[1]), "invalid-result");
     // Framing before generation before shape before digest, all four at once.
     assert.equal(refuse(g3.slice(0, -2), PUBLISHED.empty[1]), "invalid-encoding");
-    // The digest is never computed for a refused representation.
-    const m = meter();
-    decodeResult(unhex(envelope(5, "answer") + ar(ar("0e", ar()), ar())), undefined, m);
-    decodeResult(unhex(g3), undefined, m);
-    decodeResult(unhex(g3.slice(0, -2)), undefined, m);
-    assert.deepEqual([m.value.work.hashed, m.decodings], [0, 3]);
-    // One hash of the whole item on a valid representation, mismatch included.
-    const m2 = meter();
-    decodeResult(unhex(P("emptyCandidates")), unhex(PUBLISHED.empty[1]), m2);
-    assert.equal(m2.value.work.hashed, PUBLISHED.emptyCandidates[0]);
   });
   test("every truncation of a small item and of the §2 refusal is invalid-encoding", () => {
     for (const k of ["empty", "emptyCandidates", "inspect"] as const) {

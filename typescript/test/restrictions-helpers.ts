@@ -5,7 +5,7 @@ import { sequenceEntry, sequenceStep, sequenceSteps } from "../src/sequence.ts";
 import { strictMisses } from "../src/strict.ts";
 import { setSize, type Value } from "../src/value.ts";
 import {
-  ProgramWork, runInstance, runInstanceInstruction, runProgramContext, runResults, runSequence, runSlot, runStepInstance, runStepInstruction,
+  runInstance, runInstanceInstruction, runProgramContext, runResults, runSequence, runSlot, runStepInstance, runStepInstruction,
   runStepSlot, type Assignment, type ContextColumn, type Decision, type ProgramGraph, type ProgramRun, type Restriction, type RunProgramResult,
 } from "../src/program.ts";
 import { hex, Q_BN, sha, unhex, type Call, type Store } from "./slots-fixture.ts";
@@ -104,9 +104,9 @@ export function permitAll() {
 
 export const go = (o: {
   labels?: readonly string[]; f?: Five; log?: Call[]; restrictions?: Restriction[]; bind?: Assignment[]; decide?: (d: Decision) => boolean | undefined;
-  cols?: ContextColumn[]; meter?: ProgramWork; graph?: ProgramGraph; args?: [string, Value][]; clock?: bigint | null | "missing";
+  cols?: ContextColumn[]; graph?: ProgramGraph; args?: [string, Value][]; clock?: bigint | null | "missing";
 } = {}) => runProgramContext(o.graph ?? WINDOW_GRAPH(), o.args ?? ARGS(), o.labels ?? BOTH, o.clock === undefined ? null : o.clock,
-  o.cols ?? tableOf(o.f ?? five(), o.log ?? []), o.bind ?? BIND, o.restrictions ?? RESTRICT, o.decide ?? permitAll().decide, o.meter);
+  o.cols ?? tableOf(o.f ?? five(), o.log ?? []), o.bind ?? BIND, o.restrictions ?? RESTRICT, o.decide ?? permitAll().decide);
 
 /** Coordinates with an optional cutoff list, all hex but the cutoffs. */
 export interface Scope {

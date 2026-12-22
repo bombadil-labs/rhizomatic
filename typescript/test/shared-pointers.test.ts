@@ -4,10 +4,9 @@ import {
   correctEndpoints, correctionEndpoints, correctionJudgment, correctionOccurrences, correctionSourceContributors, correctionSourceRead,
   correctionSources, inspectCorrection, type Correction, type CorrectionResult,
 } from "../src/correct.ts";
-import { DemandsWork } from "../src/demands.ts";
 import { acquireShared, sharedEntry, sharedStep, sharedUses, type SharedResult, type SharedRun, type SharedStep } from "../src/shared.ts";
 import { inspectStanding } from "../src/standing.ts";
-import { inspectJudgment, makeValue, ValueWork, type BoundRule, type Value, type ValueInput, type ValueType } from "../src/value.ts";
+import { inspectJudgment, makeValue, type BoundRule, type Value, type ValueInput, type ValueType } from "../src/value.ts";
 import {
   bindTo, dOf, f, a, c, hex, lab, L0, rulePlan, qIn, qPtr, R0, rolesOf, ROLES2, RULE_W, RULE_W0, ONLY_PX, unhex, type Lab, type Holdings,
 } from "./shared-pointers-fixture.ts";
@@ -35,13 +34,13 @@ const correctionAt = (run: SharedRun, s: number) => {
 
 const INCOMING_KEYS_T: ValueType = { kind: "set", of: { kind: "record", fields: [["role", { kind: "text" }], ["target", { kind: "target" }]] } };
 function incomingKeys(t: string, ...roles: string[]): Value {
-  const r = makeValue(INCOMING_KEYS_T, roles.map((role): ValueInput => [["role", { kind: "text", value: role }], ["target", { kind: "ref", address: unhex(t) }]]), new ValueWork());
+  const r = makeValue(INCOMING_KEYS_T, roles.map((role): ValueInput => [["role", { kind: "text", value: role }], ["target", { kind: "ref", address: unhex(t) }]]));
   assert.ok(r.ok, "fixture incoming keys");
   return r.value;
 }
 const REF_KEYS_T: ValueType = { kind: "set", of: { kind: "record", fields: [["ref", { kind: "ref" }]] } };
 function refKeys(...refs: string[]): Value {
-  const r = makeValue(REF_KEYS_T, refs.map((h): ValueInput => [["ref", { kind: "ref", address: unhex(h) }]]), new ValueWork());
+  const r = makeValue(REF_KEYS_T, refs.map((h): ValueInput => [["ref", { kind: "ref", address: unhex(h) }]]));
   assert.ok(r.ok);
   return r.value;
 }
@@ -49,7 +48,7 @@ const correction = (x: Lab, rule: BoundRule, D: Value = dOf(f), roles: Value = R
   ({ kind: "correct", candidates: D, roles, rule, S: o.S ?? x.S, H: o.H ?? x.H, P: o.P ?? x.P });
 const standalone = (rule: BoundRule, D: Value = dOf(f), roles: Value = ROLES2(), o: Parameters<typeof lab>[0] = {}) => {
   const x = lab(o);
-  return correctEndpoints(D, roles, rule, x.at, x.columns, x.S, x.H, x.P, new DemandsWork());
+  return correctEndpoints(D, roles, rule, x.at, x.columns, x.S, x.H, x.P);
 };
 function same(shared: Correction, alone: CorrectionResult) {
   assert.ok(alone.ok, "the step passes alone");
@@ -62,7 +61,6 @@ function same(shared: Correction, alone: CorrectionResult) {
 describe("§18 between reads of its own keys, then again under W0", () => {
   test("both kinds of witness lead to the shared entries; W0 judges afresh on reused answers", () => {
     const x = lab();
-    const meter = new DemandsWork();
     const steps: SharedStep[] = [
       // Incoming at f in S: quotes then uses, L then R; the correction's first batch asks exactly these.
       { kind: "read", index: "incoming", keys: incomingKeys(f, "quotes", "uses"), slot: x.S },
@@ -71,13 +69,10 @@ describe("§18 between reads of its own keys, then again under W0", () => {
       correction(x, RULE_W),
       correction(x, RULE_W0),
     ];
-    const run = ok(acquireShared(x.at, x.columns, steps, meter));
+    const run = ok(acquireShared(x.at, x.columns, steps));
     // By hand: 4 + 2 entries from the reads; W adds 16 incoming, 20 endpoint and 6 source; W0 adds none.
     // Logical uses: 4, 2, 20 + 20 + 8 and 16 + 20 + 8.
-    assert.deepEqual([meter.sequence.entries, meter.sequence.uses], [48, 98]);
-    assert.deepEqual([meter.sequence.readUses, meter.sequence.incomingUses, meter.sequence.endpointUses, meter.sequence.sourceUses], [6, 36, 40, 16]);
     // Three cumulative checks: after each read and after W; none after W0.
-    assert.deepEqual([meter.sequence.rowChecks, meter.sequence.rowCheckEntries], [3, 4 + 6 + 48]);
     const w = correctionAt(run, 2);
     const w0 = correctionAt(run, 3);
     // The incoming witness of a → f (decisions row 4 under W): every link's demand leads to an entry of step 0.
@@ -108,7 +103,7 @@ describe("§18 between reads of its own keys, then again under W0", () => {
     const run = ok(acquireShared(x.at, x.columns, [correction(x, RULE_W, dOf(f), ROLES2(), { H: [2] }), correction(x, RULE_W0, dOf(f), ROLES2(), { H: [2] })]));
     const alone = (rule: BoundRule) => {
       const y = lab();
-      return correctEndpoints(dOf(f), ROLES2(), rule, y.at, y.columns, y.S, [2], y.P, new DemandsWork());
+      return correctEndpoints(dOf(f), ROLES2(), rule, y.at, y.columns, y.S, [2], y.P);
     };
     same(correctionAt(run, 0), alone(RULE_W));
     same(correctionAt(run, 1), alone(RULE_W0));
@@ -120,17 +115,14 @@ describe("§18 between reads of its own keys, then again under W0", () => {
     const steps = [
       correction(x, ONLY_PX), correction(x, constant), correction(x, RULE_W, dOf(f), rolesOf()), correction(x, RULE_W, dOf()),
     ];
-    const meter = new DemandsWork();
-    const run = ok(acquireShared(x.at, x.columns, steps, meter));
+    const run = ok(acquireShared(x.at, x.columns, steps));
     same(correctionAt(run, 0), standalone(ONLY_PX));
     same(correctionAt(run, 1), standalone(constant));
     same(correctionAt(run, 2), standalone(RULE_W, dOf(f), rolesOf()));
     same(correctionAt(run, 3), standalone(RULE_W, dOf()));
     // ONLY_PX selects no endpoint field: no endpoint use anywhere in the run. Zero roles and empty D ask nothing.
-    assert.equal(meter.sequence.endpointUses, 0);
     assert.equal(correctionEndpoints(correctionAt(run, 0))!.reads, 0);
     // Widths: every correction costs all three slots: 4 × (2 + 2 + 2).
-    assert.equal(meter.sequence.widths, 24);
   });
 
   test("a negative validity clock and a cutoff reach every question; shared and standalone agree", () => {
@@ -150,11 +142,8 @@ describe("§18 between reads of its own keys, then again under W0", () => {
       s.R!.answers.set(q, () => ({ ...(before() as object), response: null }));
     };
     const x = lab({ vary });
-    const meter = new DemandsWork();
-    assert.equal(outcome(acquireShared(x.at, x.columns, [correction(x, RULE_W)], meter)), "incomplete@0");
+    assert.equal(outcome(acquireShared(x.at, x.columns, [correction(x, RULE_W)])), "incomplete@0");
     assert.equal(x.log.filter((y) => y.kind === "answer" && y.arg === qPtr(R0, c)).length, 1);
-    assert.equal(meter.correct.failedSourceReads, 1);
-    assert.equal(meter.correct.sourceReuses, 1);
     assert.equal(outcome(standalone(RULE_W, dOf(f), ROLES2(), { vary })), "incomplete");
     assert.ok(!x.log.some((y) => y.arg === qIn(L0, "quotes", c) || y.arg === qIn(L0, "uses", c)), "c is never visited");
   });

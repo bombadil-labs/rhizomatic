@@ -4,21 +4,21 @@ import * as internal from "../src/internal/basis.ts";
 import { BASIS_LIMITS, decodeBasisWith, loweredBasis, type BasisLimits } from "../src/internal/basis.ts";
 import {
   basisArgument, basisBytes, basisComponent, basisDigest, basisField, basisLength, basisPin, basisPublication, basisRequest,
-  basisRestriction, BasisItem, BasisWork, decodeBasis, isBasis, projectBasis, sameBasis,
+  basisRestriction, BasisItem, decodeBasis, isBasis, projectBasis, sameBasis,
 } from "../src/basis.ts";
 import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
 import { decodeResult, resultBytes } from "../src/result.ts";
 import {
-  ar, basisHex, basisItems, bs, candidatesOf, clean, entry, hd, hex, int, J, K, K_PUB, NULL, pair, PUBLISHED, rec, S_SPEC, WIDE_SPEC,
+  ar, basisHex, basisItems, bs, candidatesOf, clean, entry, hd, hex, int, J, K, K_PUB, NULL, pair, PUBLISHED, rec, S_SPEC,
   tx, unhex, type BasisSpec, type Component4, type Issuer,
 } from "./basis-fixture.ts";
 import { ALL_KEY, ALL_KEY_T, HEADER_T, INCOMING_T, incomingKey, POINTER_T, tg } from "./hand.ts";
 
 const S = basisHex(S_SPEC);
 const lim = (o: Partial<BasisLimits>) => loweredBasis({ ...BASIS_LIMITS, ...o });
-const run = (h: string, limits: BasisLimits = BASIS_LIMITS, meter = new BasisWork()): string => {
+const run = (h: string, limits: BasisLimits = BASIS_LIMITS): string => {
   try {
-    const d = decodeBasisWith(unhex(h), undefined, meter, limits);
+    const d = decodeBasisWith(unhex(h), undefined, limits);
     return d.ok ? "decodes" : d.reason;
   } catch (error) {
     if (error instanceof ExecutionLimit) return "limit";
@@ -27,15 +27,15 @@ const run = (h: string, limits: BasisLimits = BASIS_LIMITS, meter = new BasisWor
 };
 const message = (h: string, limits: BasisLimits): string => {
   try {
-    decodeBasisWith(unhex(h), undefined, new BasisWork(), limits);
+    decodeBasisWith(unhex(h), undefined, limits);
   } catch (error) {
     if (error instanceof ExecutionLimit) return error.message;
     throw error;
   }
   return "no crossing";
 };
-const item = (h: string | Uint8Array, expected?: Uint8Array, meter?: BasisWork) => {
-  const d = decodeBasis(typeof h === "string" ? unhex(h) : h, expected, meter);
+const item = (h: string | Uint8Array, expected?: Uint8Array) => {
+  const d = decodeBasis(typeof h === "string" ? unhex(h) : h, expected);
   assert.ok(d.ok, `decodes: ${d.ok ? "" : d.reason}`);
   return d.basis;
 };
@@ -74,7 +74,7 @@ describe("host arguments, ownership and handles", () => {
     assert.deepEqual(decodeBasis(inside, inside.subarray(0, 32)), { ok: false, reason: "address-mismatch" });
   });
 
-  test("detached views, non-views, bad digests and forged or proxied meters throw TypeError", () => {
+  test("detached views, non-views and bad digests throw TypeError", () => {
     const buf = new ArrayBuffer(unhex(S).length);
     new Uint8Array(buf).set(unhex(S));
     const view = new Uint8Array(buf);
@@ -84,20 +84,12 @@ describe("host arguments, ownership and handles", () => {
     assert.throws(() => decodeBasis([1, 2] as unknown as Uint8Array), TypeError);
     assert.throws(() => decodeBasis(new DataView(new ArrayBuffer(4)) as unknown as Uint8Array), TypeError);
     for (const n of [0, 31, 33]) assert.throws(() => decodeBasis(unhex(S), new Uint8Array(n)), TypeError);
-    const m = new BasisWork();
-    for (const bad of [{}, Object.create(BasisWork.prototype), new Proxy(m, {}), null]) {
-      assert.throws(() => decodeBasis(unhex(S), undefined, bad as BasisWork), TypeError);
-    }
-    assert.equal(m.items, 0);
-    assert.throws(() => decodeBasisWith(new Uint8Array(17_000_000), undefined, {}, BASIS_LIMITS), TypeError);
-    assert.throws(() => decodeBasisWith(unhex(S), undefined, m, { ...BASIS_LIMITS, requests: 2_000 }), TypeError);
+    assert.throws(() => decodeBasisWith(unhex(S), undefined, { ...BASIS_LIMITS, requests: 2_000 }), TypeError);
     assert.throws(() => loweredBasis({ ...BASIS_LIMITS, octets: -1 }), TypeError);
   });
 
   test("the octet ceiling is checked on the true extent before copying", () => {
-    const m = new BasisWork();
-    assert.throws(() => decodeBasis(new Uint8Array(16_777_217), undefined, m), ExecutionLimit);
-    assert.deepEqual([m.items, m.inputOctets, m.copiedOctets], [1, 0, 0]);
+    assert.throws(() => decodeBasis(new Uint8Array(16_777_217)), ExecutionLimit);
     assert.equal(run(S, lim({ octets: 376 })), "decodes");
     assert.equal(run(S, lim({ octets: 375 })), "limit");
   });
@@ -149,22 +141,19 @@ describe("host arguments, ownership and handles", () => {
     assert.equal(hex(basisPin(b)), clean(S_SPEC.pin));
     assert.equal(basisLength(b), 376);
     // Repeated use: the same answers and one projection per call, each independent of the Basis.
-    const m = new BasisWork();
-    const p1 = projectBasis(b, "candidates", m);
-    const p2 = projectBasis(b, "candidates", m);
+    const p1 = projectBasis(b, "candidates");
+    const p2 = projectBasis(b, "candidates");
     assert.notEqual(p1, p2);
     assert.equal(hex(resultBytes(p1)), candidatesOf(S_SPEC));
-    assert.equal(m.projections, 2);
-    assert.equal(m.projectedOctets, 2 * unhex(candidatesOf(S_SPEC)).length);
     assert.ok(decodeResult(resultBytes(p1)).ok);
   });
 
   test("no limit can be raised and the class constructor refuses a caller", () => {
     // The only producer of a BasisItem is decoding; its limits can be lowered, never raised.
     for (const k of Object.keys(BASIS_LIMITS) as (keyof BasisLimits)[]) {
-      assert.throws(() => internal.decodeBasisWith(unhex(S), undefined, new BasisWork(), { ...BASIS_LIMITS, [k]: BASIS_LIMITS[k] + 1 }), TypeError, k);
+      assert.throws(() => internal.decodeBasisWith(unhex(S), undefined, { ...BASIS_LIMITS, [k]: BASIS_LIMITS[k] + 1 }), TypeError, k);
     }
-    const viaInternal = internal.decodeBasisWith(unhex(S), undefined, new BasisWork(), BASIS_LIMITS);
+    const viaInternal = internal.decodeBasisWith(unhex(S), undefined, BASIS_LIMITS);
     assert.ok(viaInternal.ok && isBasis(viaInternal.basis));
     assert.equal("selections" in BASIS_LIMITS, false);
     assert.equal(typeof internal.BasisItem, "function");
@@ -228,12 +217,8 @@ describe("every ceiling fitted and crossed by one", () => {
       const response = pair(type, hd(4, rows.length) + rows.join(""));
       return basisHex({ ...S_SPEC, requests: [entry({ index: "all", key, response })] });
     };
-    const m = new BasisWork();
-    assert.equal(run(spec(false), BASIS_LIMITS, m), "decodes");
-    assert.equal(m.requestNodes, 2 + 65_536);
-    assert.equal(m.commitments, 1);
-    assert.equal(run(spec(true), BASIS_LIMITS, m), "limit");
-    assert.equal(m.commitments, 1);
+    assert.equal(run(spec(false), BASIS_LIMITS), "decodes");
+    assert.equal(run(spec(true), BASIS_LIMITS), "limit");
   });
 
   test("per pair: 65,536 nodes and 128 type levels in an argument; each result record its own allowance", () => {
@@ -278,9 +263,7 @@ describe("competing faults at an aggregate crossing", () => {
   test("request nodes crossed by a mistyped and by a valid response; by a repeated and by an increasing triple", () => {
     // S's table: the body key costs 4 nodes, E's response 16 (type: Set, record, key record and its
     // Ref, value record and 7 fields with three Options of Time, 15; payload: the empty Set, 1).
-    const m = new BasisWork();
-    assert.equal(run(S, BASIS_LIMITS, m), "decodes");
-    assert.equal(m.requestNodes, 20);
+    assert.equal(run(S, BASIS_LIMITS), "decodes");
     assert.equal(run(S, lim({ requestNodes: 20 })), "decodes");
     assert.equal(run(S, lim({ requestNodes: 19 })), "limit");
     const mistyped = basisHex({ ...S_SPEC, requests: [entry({ response: pair(ar("0d", rec()), "80") })] });
@@ -321,59 +304,18 @@ describe("one fraction budget across every embedded pair", () => {
   });
   test("fits exactly, then one more unit in the last record crosses", () => {
     assert.equal(4 * 512 * 512, FRACTION_BUDGET);
-    const m = new BasisWork();
-    assert.equal(run(basisHex(spec()), BASIS_LIMITS, m), "decodes");
-    assert.equal(m.fractions, FRACTION_BUDGET);
+    assert.equal(run(basisHex(spec()), BASIS_LIMITS), "decodes");
     // 0/1 in another candidate field: width 1 × 1, one unit.
     const one = ["d", numT, ar(ar(ar("00", "01")))] as const;
-    const over = new BasisWork();
-    assert.equal(run(basisHex(spec([one])), BASIS_LIMITS, over), "limit");
-    assert.equal(over.fractions, FRACTION_BUDGET);
-    assert.equal(run(basisHex(spec()), BASIS_LIMITS, m), "decodes");
-    assert.equal(m.fractions, 2 * FRACTION_BUDGET);
+    assert.equal(run(basisHex(spec([one])), BASIS_LIMITS), "limit");
+    assert.equal(run(basisHex(spec()), BASIS_LIMITS), "decodes");
     const b = item(basisHex(spec()));
-    const pm = new BasisWork();
-    projectBasis(b, "answer", pm);
-    assert.equal(pm.projectionFractions, 2 * 256 * 512);
+    assert.ok(decodeResult(resultBytes(projectBasis(b, "answer"))).ok);
   });
 });
 
-describe("linear counts", () => {
-  test("sequence heads include empty paths, nested lists and the one that crosses", () => {
-    const m = new BasisWork();
-    assert.equal(run(basisHex(WIDE_SPEC), BASIS_LIMITS, m), "decodes");
-    assert.equal(m.sequences, 5 + 3 + 2 + 3 + 2 + 2 + 1 + 13);
-    // S adds the five outer lists, one slot, one cutoff list and the oversized issuer list.
-    assert.equal(run(S, lim({ issuers: 1 }), m), "limit");
-    assert.equal(m.sequences, 31 + 8);
-    assert.equal(m.issuers, 26);
-    assert.equal(run(S, lim({ slots: 0 }), m), "limit");
-    assert.equal(m.sequences, 31 + 8 + 3);
-  });
-
-  test("repeated long names, long keys and identical empty commitments scale linearly", () => {
-    const counts = (n: number, len: number) => {
-      const name = "n".repeat(len);
-      const keys = range(n).map((i) => pair(INCOMING_T.t, incomingKey({ target: tg.text("t".repeat(len) + i.toString().padStart(4, "0")) })));
-      const zt = ar("0d", rec(["key", INCOMING_T.t], ["value", POINTER_T]));
-      const m = new BasisWork();
-      const h = basisHex({ ...S_SPEC, requests: keys.map((k) => entry({ name, index: "incoming", key: k, response: pair(zt, "80") })) });
-      assert.equal(run(h, BASIS_LIMITS, m), "decodes");
-      return { octets: unhex(h).length, m };
-    };
-    const a = counts(100, 1000);
-    const b = counts(200, 1000);
-    // Each adjacent comparison reads the whole equal name, the index and the keys through their
-    // first difference: proportional to the entries.
-    assert.equal(b.m.tripleComparisons, 2 * a.m.tripleComparisons + 1);
-    assert.ok(b.m.tripleOctets <= 2 * a.m.tripleOctets + a.m.tripleOctets / a.m.tripleComparisons + 1);
-    assert.ok(b.m.tripleOctets >= 2 * a.m.tripleOctets);
-    assert.equal(b.m.commitments, 2 * a.m.commitments);
-    assert.equal(b.m.commitmentOctets, 2 * a.m.commitmentOctets);
-    assert.equal(b.m.hashes, 2 * a.m.hashes - 1);
-    assert.equal(b.m.framedOctets - b.octets - b.m.pairScanOctets, 0);
-    assert.ok(b.m.framedOctets <= 2 * b.octets);
-    // Identical empty commitments are each derived and kept.
+describe("identical empty commitments", () => {
+  test("identical empty commitments are each derived and kept", () => {
     const bb = item(basisHex({ ...S_SPEC, requests: range(3).map((i) => entry({ name: `n${i}` })) }));
     const cs = range(3).map((i) => {
       const r = basisRequest(bb, i).response;

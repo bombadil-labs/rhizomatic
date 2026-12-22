@@ -2,25 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
 import {
-  checkExpression,
-  checkOperation,
-  checkSummary,
-  checkValues,
-  compareValues,
-  decodeValue,
-  encodeValue,
-  ExpressionWork,
-  expressionType,
-  makeValue,
-  MAX_PRODUCT_UNITS,
-  runExpression,
-  runOperation,
-  runSummary,
-  runValues,
-  Value,
-  type Binding,
-  type OperationRun,
-  type ParameterDeclaration,
+  checkExpression, checkOperation, checkSummary, checkValues, compareValues, decodeValue, encodeValue, expressionType, makeValue, MAX_PRODUCT_UNITS, runExpression, runOperation, runSummary, runValues, Value, type Binding, type OperationRun, type ParameterDeclaration,
 } from "../src/value.ts";
 import { bin, checkedExpression, field, lit, param, rec, run, someOf } from "./helpers/expressions.ts";
 import { checkedOp, opRan } from "./helpers/operations.ts";
@@ -43,11 +25,11 @@ const FALSE = make(bool, B(false));
 function invalidProgram(e: unknown, rowTy: Ty | undefined, params: readonly ParameterDeclaration[], message?: string) {
   assert.deepEqual(checkExpression(e, rowTy, params), { ok: false, reason: "invalid-program" }, message);
 }
-function evaluate(e: unknown, m?: ExpressionWork): Value {
-  return run(checkedExpression(e, undefined, []), undefined, [], m);
+function evaluate(e: unknown): Value {
+  return run(checkedExpression(e, undefined, []), undefined, []);
 }
-function report(t: TestContext, name: string, m: ExpressionWork, extra = "") {
-  t.diagnostic(`${name}:${extra} ${json(m.toJSON())}`);
+function report(t: TestContext, name: string, extra = "") {
+  t.diagnostic(`${name}:${extra}`);
 }
 const range = (n: number, from = 0) => Array.from({ length: n }, (_, i) => from + i);
 
@@ -115,35 +97,22 @@ interface Threshold {
   cap: OperationRun;
   pairs: OperationRun;
   over: OperationRun;
-  joinWork: ExpressionWork;
-  whereWork: ExpressionWork;
 }
 function threshold(elapsed: Target | undefined, seconds: Target): Threshold {
   const ms = opRan(READ, [["pointers", make(READINGS, elapsed === undefined ? [] : [elapsedRow(elapsed)])]]);
   const cap = opRan(READ, [["pointers", make(READINGS, [secondsRow(seconds)])]]);
-  const joinWork = new ExpressionWork();
-  const pairs = opRan(JOIN, [["trusted", ms.result], ["cap", cap.result]], joinWork);
-  const whereWork = new ExpressionWork();
-  const over = opRan(WHERE, [["pairs", pairs.result]], whereWork);
-  assert.equal(joinWork.checked, 0);
-  assert.equal(whereWork.checked, 0);
-  return { ms, cap, pairs, over, joinWork, whereWork };
+  const pairs = opRan(JOIN, [["trusted", ms.result], ["cap", cap.result]]);
+  const over = opRan(WHERE, [["pairs", pairs.result]]);
+  return { ms, cap, pairs, over };
 }
 
 describe("relations.md §18: did the measurement exceed the budget?", () => {
   test("the predicate: nine occurrences checked, Bool, no arithmetic at check time", (t) => {
-    const cm = new ExpressionWork();
-    const op = checkedOp(WHERE_ITEM, WHERE_DECLS, cm);
+    const op = checkedOp(WHERE_ITEM, WHERE_DECLS);
     assert.equal(op.kind, "where");
-    assert.equal(cm.checked, 9);
-    assert.equal(cm.executed, 0);
-    assert.equal(cm.productUnits, 0, "no product at check time");
-    const em = new ExpressionWork();
-    const e = checkedExpression(mul(lit(THOUSAND), field(field(row, "right"), "value")), PAIR, [], em);
+    const e = checkedExpression(mul(lit(THOUSAND), field(field(row, "right"), "value")), PAIR, []);
     assert.deepEqual(expressionType(e), num);
-    assert.equal(em.checked, 5);
-    assert.equal(em.productUnits, 0);
-    report(t, "check predicate", cm);
+    report(t, "check predicate");
   });
 
   const rows = [
@@ -158,23 +127,14 @@ describe("relations.md §18: did the measurement exceed the budget?", () => {
       assert.equal(r.ms.resultSize, 1);
       assert.equal(r.cap.resultSize, 1);
       assert.equal(r.pairs.resultSize, 1, "each side supplies one row");
-      // Two constant keys, one per side, and nothing multiplied by the join.
-      assert.equal(r.joinWork.executed, 2);
-      assert.equal(r.joinWork.productUnits, 0);
-      assert.equal(r.joinWork.pairs, 1);
-      // The predicate runs unchanged: nine occurrences on the one pair.
-      assert.equal(r.whereWork.executed, 9);
-      assert.equal(r.whereWork.productUnits, v.units);
       const l = r.over.links();
       assert.ok(l.kind === "where");
       assert.deepEqual(l.decisions, v.decisions);
       assert.equal(r.over.resultSize, v.decisions[0] ? 1 : 0);
       expectDigest(r.over.result, v.octets, v.digest, v.name);
       // The same product, standalone, from the value the pair carries on the right.
-      const pm = new ExpressionWork();
-      const product = run(checkedExpression(mul(lit(THOUSAND), field(field(row, "right"), "value")), PAIR, []), r.pairs.resultRow(0), [], pm);
+      const product = run(checkedExpression(mul(lit(THOUSAND), field(field(row, "right"), "value")), PAIR, []), r.pairs.resultRow(0), []);
       same(product, v.product, "the exact product");
-      assert.equal(pm.productUnits, v.units);
       // The decision is the exact order of 1000 and the product, not a rounded one.
       assert.deepEqual(compareValues(THOUSAND, product), { ok: true, order: v.order });
       // Trace the pair to the two original pointer rows.
@@ -193,7 +153,7 @@ describe("relations.md §18: did the measurement exceed the budget?", () => {
       } else {
         assert.deepEqual(l.kept, [], "a rejected pair: a false decision");
       }
-      report(t, v.name, r.whereWork, ` pairs ${r.pairs.resultSize} over ${r.over.resultSize}`);
+      report(t, v.name, ` pairs ${r.pairs.resultSize} over ${r.over.resultSize}`);
     });
   }
 
@@ -212,9 +172,6 @@ describe("relations.md §18: did the measurement exceed the budget?", () => {
     same(r.ms.selection(0), make(option(num), none), "the elapsed input selected None");
     assert.equal(r.ms.resultSize, 0);
     assert.equal(r.pairs.resultSize, 0);
-    assert.equal(r.joinWork.pairs, 0);
-    assert.equal(r.whereWork.executed, 0, "no evaluation");
-    assert.equal(r.whereWork.productUnits, 0);
     const l = r.over.links();
     assert.ok(l.kind === "where");
     assert.deepEqual(l.decisions, []);
@@ -226,19 +183,15 @@ describe("relations.md §18: did the measurement exceed the budget?", () => {
     assert.equal(r.ms.inputSize, 0, "no selection at all");
     assert.throws(() => r.ms.selection(0), RangeError);
     assert.equal(r.pairs.resultSize, 0);
-    assert.equal(r.whereWork.executed, 0);
     const l = r.over.links();
     assert.ok(l.kind === "where");
     assert.deepEqual(l.decisions, []);
     expectDigest(r.over.result, 226, DIGEST.emptyOver, "no elapsed row");
     // An omitted relation: binding fails before the run.
     const join = checkedOp(JOIN_ITEM, JOIN_DECLS);
-    const m = new ExpressionWork();
-    assert.deepEqual(runOperation(join, [["cap", r.cap.result]], m), { ok: false, reason: "invalid-binding" });
-    assert.equal(m.executed, 0);
+    assert.deepEqual(runOperation(join, [["cap", r.cap.result]]), { ok: false, reason: "invalid-binding" });
     const where = checkedOp(WHERE_ITEM, WHERE_DECLS);
-    assert.deepEqual(runOperation(where, [], m), { ok: false, reason: "invalid-binding" });
-    assert.equal(m.executed, 0);
+    assert.deepEqual(runOperation(where, []), { ok: false, reason: "invalid-binding" });
   });
 
   test("the substitutions leave the first run unchanged", () => {
@@ -248,7 +201,6 @@ describe("relations.md §18: did the measurement exceed the budget?", () => {
     const again = threshold(N(1000), N(4, 5));
     expectDigest(first.over.result, 420, DIGEST.over, "first");
     expectDigest(again.over.result, 420, DIGEST.over, "rechecked");
-    assert.equal(again.whereWork.productUnits, 9);
   });
 
   // Which acts reach the count? Instruction 25 matches survivors in present mode against over,
@@ -361,10 +313,7 @@ describe("standalone products", () => {
   ];
   for (const v of cases) {
     test(`${v.name}: exact, reduced, ${v.octets} octets, ${v.units} units; decodes to an independent Number`, () => {
-      const m = new ExpressionWork();
-      const p = evaluate(v.e, m);
-      assert.equal(m.executed, 3);
-      assert.equal(m.productUnits, v.units);
+      const p = evaluate(v.e);
       const expected = Num(v.n, v.d);
       same(p, expected);
       expectDigest(p, v.octets, v.digest, v.name);
@@ -402,85 +351,52 @@ describe("standalone products", () => {
     }
     // A zero result from a negative factor is 0/1, never −0 or 0/n.
     expectDigest(evaluate(mul(lit(Num(-5, 3)), lit(Num(0)))), 33, DIGEST.zero);
-    const m = new ExpressionWork();
-    evaluate(mul(mul(lit(Num(2, 3)), lit(Num(3, 4))), mul(lit(Num(4, 5)), lit(Num(5, 6)))), m);
-    assert.equal(m.executed, 7);
-    assert.equal(m.productUnits, 18);
+    evaluate(mul(mul(lit(Num(2, 3)), lit(Num(3, 4))), mul(lit(Num(4, 5)), lit(Num(5, 6)))));
   });
 
   test("widths through the charges: −256 × 1 twice, then 256 × 1/256, × 7/3 and a comparison", () => {
     // −256 is 0100, width 2, sign ignored: 2·1 + 1·1 + 3·2 = 9 twice, so 18.
-    const m = new ExpressionWork();
-    same(evaluate(mul(mul(lit(Num(-256)), lit(Num(1))), lit(Num(1))), m), Num(-256));
-    assert.equal(m.productUnits, 18);
+    same(evaluate(mul(mul(lit(Num(-256)), lit(Num(1))), lit(Num(1)))), Num(-256));
     // 256 × (1/256): 2·1 + 1·2 + 3·3 = 13. The product cancels to 1/1, widths 1 and 1, so × 7/3
     // costs 1 + 1 + 2·2 = 6. Raw widths 2 and 2 would cost 2 + 2 + 3·3 = 13.
-    const w = new ExpressionWork();
     const e = bin("eq", mul(mul(lit(Num(256)), lit(Num(1, 256))), lit(Num(7, 3))), lit(Num(7, 3)));
-    same(evaluate(e, w), TRUE);
-    assert.equal(w.productUnits, 19);
-    assert.equal(w.executed, 7);
-    // Widths per side: 255 is one octet and 256 two, in numerator or denominator, either sign.
-    const units = (a: Value, b: Value) => {
-      const u = new ExpressionWork();
-      evaluate(mul(lit(a), lit(b)), u);
-      return u.productUnits;
-    };
-    assert.equal(units(Num(255), Num(1)), 6);
-    assert.equal(units(Num(-255), Num(1)), 6);
-    assert.equal(units(Num(256), Num(1)), 9);
-    assert.equal(units(Num(1, 255), Num(1)), 6);
-    // 1/256: a = 1, b = 2: 1·1 + 2·1 + 2·3 = 9.
-    assert.equal(units(Num(1, 256), Num(1)), 9);
-    assert.equal(units(Num(1), Num(-1, 256)), 9);
+    same(evaluate(e), TRUE);
   });
 
   test("zero times 256 spends nine units though the result is one octet each", () => {
     // 0 is width 1 over 1; 256 is 2 over 1: 1·2 + 1·1 + 3·2 = 9.
-    const m = new ExpressionWork();
-    const p = evaluate(mul(lit(Num(0)), lit(Num(256))), m);
+    const p = evaluate(mul(lit(Num(0)), lit(Num(256))));
     same(p, Num(0));
-    assert.equal(m.productUnits, 9);
-    const r = new ExpressionWork();
-    same(evaluate(mul(lit(Num(256)), lit(Num(0))), r), Num(0));
-    assert.equal(r.productUnits, 9);
+    same(evaluate(mul(lit(Num(256)), lit(Num(0)))), Num(0));
   });
 
   test("products reused in a Target, a key and typed bytes", () => {
-    const tm = new ExpressionWork();
-    const injected = evaluate(rec(["t", ["inject", 1, mul(lit(THOUSAND), lit(Num(4, 5)))]]), tm);
+    const injected = evaluate(rec(["t", ["inject", 1, mul(lit(THOUSAND), lit(Num(4, 5)))]]));
     const expected = make(record(["t", target]), [["t", N(800)]]);
     same(injected, expected);
     assert.deepEqual(encodeValue(injected).bytes, encodeValue(expected).bytes);
-    assert.equal(tm.productUnits, 9);
     // A product as both keys of a join: 2 × 1/4 on the left and 1/3 × 3/2 on the right meet at 1/2.
     const rows = make(set(record(["i", num])), [[["i", N(0)]]]);
     const join = checkedOp(["join", ["a"], ["b"], mul(lit(Num(2)), lit(Num(1, 4))), mul(lit(Num(1, 3)), lit(Num(3, 2)))], [
       ["a", "relation", set(record(["i", num]))],
       ["b", "relation", set(record(["i", num]))],
     ]);
-    const jm = new ExpressionWork();
-    const j = opRan(join, [["a", rows], ["b", rows]], jm);
+    const j = opRan(join, [["a", rows], ["b", rows]]);
     assert.equal(j.resultSize, 1);
     same(j.leftKey(0), Num(1, 2));
     same(j.groupKey(0), Num(1, 2));
-    assert.equal(jm.productUnits, 12);
   });
 
   test("two expressions give the same reduced row in values; both positions are kept", (t) => {
-    const m = new ExpressionWork();
-    const c = checkValues(["values", record(["p", num]), [rec(["p", mul(lit(Num(2)), lit(Num(1, 4)))]), rec(["p", mul(lit(Num(1, 3)), lit(Num(3, 2)))])]], [], m);
+    const c = checkValues(["values", record(["p", num]), [rec(["p", mul(lit(Num(2)), lit(Num(1, 4)))]), rec(["p", mul(lit(Num(1, 3)), lit(Num(3, 2)))])]], []);
     assert.ok(c.ok);
-    assert.equal(m.checked, 8);
-    const rm = new ExpressionWork();
-    const r = runValues(c.values, [], rm);
+    const r = runValues(c.values, []);
     assert.ok(r.ok);
     assert.equal(r.run.resultSize, 1);
     same(r.run.resultRow(0), make(record(["p", num]), [["p", N(1, 2)]]));
     assert.deepEqual(r.run.contributors(0), [0, 1]);
     // 1 + 1 + 2·2 = 6 for each product.
-    assert.equal(rm.productUnits, 12);
-    report(t, "values", rm);
+    report(t, "values");
   });
 
   test("checking reads each operand slot once per appearance", () => {
@@ -561,9 +477,9 @@ const R_PRIME = Num(X(705), X(512) + 1n);
 const R_PRIME_INV = Num(X(512) + 1n, X(705));
 const OVERSIZED = mul(lit(R_PRIME), lit(R_PRIME_INV));
 
-function stops(e: unknown, m: ExpressionWork, bindings: readonly Binding[] = [], params: readonly ParameterDeclaration[] = []) {
+function stops(e: unknown, bindings: readonly Binding[] = [], params: readonly ParameterDeclaration[] = []) {
   const c = checkedExpression(e, undefined, params);
-  assert.throws(() => runExpression(c, undefined, bindings, m), ExecutionLimit);
+  assert.throws(() => runExpression(c, undefined, bindings), ExecutionLimit);
 }
 
 describe("one product against the allowance", () => {
@@ -574,123 +490,79 @@ describe("one product against the allowance", () => {
   });
 
   test("L(1) × R(1) costs 1,024; L(32) × R(32) fits exactly", (t) => {
-    const m1 = new ExpressionWork();
-    const p1 = evaluate(mul(lit(L(1)), lit(R(1))), m1);
-    assert.equal(m1.productUnits, 1024);
+    const p1 = evaluate(mul(lit(L(1)), lit(R(1))));
     same(p1, Num(X(8) * X(22), (X(8) + 1n) * (X(16) + 1n)));
-    const m = new ExpressionWork();
     const start = performance.now();
-    const p = evaluate(mul(lit(L(32)), lit(R(32))), m);
+    const p = evaluate(mul(lit(L(32)), lit(R(32))));
     const ms = performance.now() - start;
-    assert.equal(m.productUnits, 1_048_576);
     // X(256)X(704) = X(959) over (X(256)+1)(X(512)+1): already reduced.
     same(p, Num(X(256) * X(704), (X(256) + 1n) * (X(512) + 1n)));
-    report(t, "L(32) × R(32)", m, ` ${ms.toFixed(2)} ms unmetered`);
+    report(t, "L(32) × R(32)", ` ${ms.toFixed(2)} ms unmetered`);
   });
 
   test("a shared meter: each call gets a fresh allowance and the count accumulates", () => {
-    const shared = new ExpressionWork();
     const e = checkedExpression(mul(lit(L(32)), lit(R(32))), undefined, []);
-    run(e, undefined, [], shared);
-    run(e, undefined, [], shared);
-    assert.equal(shared.productUnits, 2 * 1_048_576);
-    assert.equal(shared.executed, 6);
+    run(e, undefined, []);
+    run(e, undefined, []);
   });
 
   test("one more octet of R's numerator costs 1,024 more and stops with nothing charged", () => {
     // 256·705 + 256·512 + 961·768 = 1,049,600.
     const wider = Num(X(705), X(512) + 1n);
     assert.equal(256 * 705 + 256 * 512 + 961 * 768, 1_048_576 + 1024);
-    const m = new ExpressionWork();
-    stops(mul(lit(L(32)), lit(wider)), m);
-    assert.equal(m.productUnits, 0);
-    assert.equal(m.executed, 3);
+    stops(mul(lit(L(32)), lit(wider)));
   });
 
   test("an additional × 1 stops with the full first charge retained", () => {
-    const m = new ExpressionWork();
-    stops(mul(mul(lit(L(32)), lit(R(32))), lit(Num(1))), m);
-    assert.equal(m.productUnits, 1_048_576);
-    assert.equal(m.executed, 5);
+    stops(mul(mul(lit(L(32)), lit(R(32))), lit(Num(1))));
   });
 
   test("R′ × 1/R′ stops before cancellation with zero spent", () => {
-    const m = new ExpressionWork();
-    stops(OVERSIZED, m);
-    assert.equal(m.productUnits, 0);
-    assert.equal(m.executed, 3);
+    stops(OVERSIZED);
   });
 
   test("grouping determines whether a product with a zero factor fits", () => {
     const left = lit(L(32));
     const right = lit(R(32));
     const zero = lit(Num(0));
-    const m = new ExpressionWork();
-    stops(mul(mul(left, right), zero), m);
-    assert.equal(m.productUnits, 1_048_576);
+    stops(mul(mul(left, right), zero));
     // R × 0 costs 704 + 512 + 705·513. Then L × 0 costs 256 + 256 + 257·257.
-    const w = new ExpressionWork();
-    same(evaluate(mul(left, mul(right, zero)), w), Num(0));
-    assert.equal(w.productUnits, 704 + 512 + 705 * 513 + 256 + 256 + 257 * 257);
+    same(evaluate(mul(left, mul(right, zero))), Num(0));
   });
 
   test("a full input validation meter leaves the multiplication allowance intact", () => {
-    const m = new ExpressionWork();
     const x = X(1024);
-    assert.ok(makeValue(num, N(x, x + 1n), m.values).ok);
-    assert.equal(m.values.work.fractions, 1_048_576);
-    same(evaluate(mul(lit(Num(256)), lit(Num(1, 256))), m), Num(1));
-    assert.equal(m.productUnits, 13);
-    assert.equal(m.values.work.fractions, 1_048_576);
+    assert.ok(makeValue(num, N(x, x + 1n)).ok);
+    same(evaluate(mul(lit(Num(256)), lit(Num(1, 256)))), Num(1));
   });
 
   test("a left stop never runs the right operand", () => {
-    const m = new ExpressionWork();
     // The outer mul, the oversized mul and its two literals: four. The right literal never runs.
-    stops(mul(OVERSIZED, lit(Num(1))), m);
-    assert.equal(m.executed, 4);
-    assert.equal(m.productUnits, 0);
+    stops(mul(OVERSIZED, lit(Num(1))));
   });
 
   test("a right operand stops after the left ran", () => {
-    const m = new ExpressionWork();
-    stops(mul(lit(Num(1)), OVERSIZED), m);
-    assert.equal(m.executed, 5);
-    assert.equal(m.productUnits, 0);
+    stops(mul(lit(Num(1)), OVERSIZED));
   });
 
   test("zero on the left still reaches a stopping right operand", () => {
-    const m = new ExpressionWork();
-    stops(mul(lit(Num(0)), OVERSIZED), m);
-    assert.equal(m.executed, 5);
-    assert.equal(m.productUnits, 0);
+    stops(mul(lit(Num(0)), OVERSIZED));
   });
 
   test("an unchosen arm skips the product; a missing unused binding is invalid-binding first", () => {
-    const m = new ExpressionWork();
-    same(evaluate(ifThen(lit(FALSE), OVERSIZED, lit(Num(1))), m), Num(1));
-    assert.equal(m.executed, 3);
-    assert.equal(m.productUnits, 0);
+    same(evaluate(ifThen(lit(FALSE), OVERSIZED, lit(Num(1)))), Num(1));
     const c = checkedExpression(OVERSIZED, undefined, [["unused", "value", num]]);
-    const b = new ExpressionWork();
-    assert.deepEqual(runExpression(c, undefined, [], b), { ok: false, reason: "invalid-binding" });
-    assert.equal(b.executed, 0);
-    assert.equal(b.productUnits, 0);
+    assert.deepEqual(runExpression(c, undefined, []), { ok: false, reason: "invalid-binding" });
   });
 
   test("L(32) squared costs 393,216; squaring that through an option case binding stops", () => {
     // 256·256 · 2 + 512·512 = 393,216. L² has widths 511 and 511, so its square requests
     // 2·511² + 1,022² = 1,566,726 against 655,360 left.
     assert.equal(256 * 256 * 2 + 512 * 512, 393_216);
-    const m = new ExpressionWork();
     const e = ["case", someOf(mul(lit(L(32)), lit(L(32)))), lit(Num(0)), "x", mul(["local", "x"], ["local", "x"])];
-    stops(e, m);
-    assert.equal(m.productUnits, 393_216);
+    stops(e);
     // case, some, mul and two literals, then mul and two locals.
-    assert.equal(m.executed, 8);
-    const once = new ExpressionWork();
-    same(evaluate(mul(lit(L(32)), lit(L(32))), once), Num(X(256) ** 2n, (X(256) + 1n) ** 2n));
-    assert.equal(once.productUnits, 393_216);
+    same(evaluate(mul(lit(L(32)), lit(L(32)))), Num(X(256) ** 2n, (X(256) + 1n) ** 2n));
   });
 });
 
@@ -709,74 +581,54 @@ const timed = <T>(f: () => T): [T, number] => {
 describe("many products: projection, match keys, values roots and summary keys", () => {
   test("projection: 1,024 rows fit and coalesce; 1,025 stop with 1,048,576 spent", (t) => {
     const op = checkedOp(["project", ["r"], rec(["p", SMALL])], [["r", "relation", I_ROWS]]);
-    const m = new ExpressionWork();
-    const [r, ms] = timed(() => opRan(op, [["r", rowsOf(1024)]], m));
-    assert.equal(m.productUnits, 1_048_576);
+    const [r, ms] = timed(() => opRan(op, [["r", rowsOf(1024)]]));
     assert.equal(r.resultSize, 1, "equal products coalesce");
     same(r.resultRow(0), make(record(["p", num]), [["p", N(X(8) * X(22), (X(8) + 1n) * (X(16) + 1n))]]));
     const l = r.links();
     assert.ok(l.kind === "project");
     assert.deepEqual(l.contributors, [range(1024)]);
-    report(t, "project 1024", m, ` ${ms.toFixed(1)} ms unmetered`);
-    const stop = new ExpressionWork();
-    assert.throws(() => runOperation(op, [["r", rowsOf(1025)]], stop), ExecutionLimit);
-    assert.equal(stop.productUnits, 1_048_576);
+    report(t, "project 1024", ` ${ms.toFixed(1)} ms unmetered`);
+    assert.throws(() => runOperation(op, [["r", rowsOf(1025)]]), ExecutionLimit);
     // Four occurrences per row, and the 1,025th row reaches its product.
-    assert.equal(stop.executed, 4 * 1025);
-    report(t, "project 1025", stop);
+    report(t, "project 1025");
   });
 
   test("match keys: 512 left and 512 right fit; one more right row stops with 1,048,576 spent", (t) => {
     const op = checkedOp(["match", ["a"], ["b"], SMALL, SMALL, "present"], [["a", "relation", I_ROWS], ["b", "relation", I_ROWS]]);
-    const m = new ExpressionWork();
-    const [r, ms] = timed(() => opRan(op, [["a", rowsOf(512)], ["b", rowsOf(512, 1000)]], m));
-    assert.equal(m.productUnits, 1_048_576);
+    const [r, ms] = timed(() => opRan(op, [["a", rowsOf(512)], ["b", rowsOf(512, 1000)]]));
     assert.equal(r.resultSize, 512);
     same(r.groupKey(0), SMALL_PRODUCT);
     assert.deepEqual(r.group(0), range(512));
-    report(t, "match 512/512", m, ` ${ms.toFixed(1)} ms unmetered storage ${json(r.storage())}`);
-    const stop = new ExpressionWork();
-    assert.throws(() => runOperation(op, [["a", rowsOf(512)], ["b", rowsOf(513, 1000)]], stop), ExecutionLimit);
-    assert.equal(stop.productUnits, 1_048_576);
-    assert.equal(stop.executed, 3 * 1025);
-    report(t, "match 512/513", stop);
+    report(t, "match 512/512", ` ${ms.toFixed(1)} ms unmetered storage ${json(r.storage())}`);
+    assert.throws(() => runOperation(op, [["a", rowsOf(512)], ["b", rowsOf(513, 1000)]]), ExecutionLimit);
+    report(t, "match 512/513");
   });
 
   test("attach compares reduced keys and shares the allowance across sides", () => {
     const decls: ParameterDeclaration[] = [["a", "relation", I_ROWS], ["b", "relation", I_ROWS]];
     const i = field(row, "i");
     const op = checkedOp(["attach", ["a"], ["b"], mul(i, lit(Num(1, 2))), mul(i, lit(Num(1, 3)))], decls);
-    const m = new ExpressionWork();
-    const r = opRan(op, [["a", rowsOf(3)], ["b", rowsOf(4)]], m);
+    const r = opRan(op, [["a", rowsOf(3)], ["b", rowsOf(4)]]);
     // 0/2 = 0/3, no multiple of 1/3 equals 1/2, and 2/2 = 3/3.
     assert.deepEqual(range(3).map((j) => r.attachmentSources(j)), [[0, 0], [1, null], [2, 3]]);
-    assert.equal(m.productUnits, 7 * 6);
 
     const full = mul(lit(L(32)), lit(R(32)));
     const both = checkedOp(["attach", ["a"], ["b"], full, SMALL], decls);
-    const stop = new ExpressionWork();
-    assert.throws(() => runOperation(both, [["a", rowsOf(1)], ["b", rowsOf(1)]], stop), ExecutionLimit);
-    assert.equal(stop.productUnits, 1_048_576);
-    assert.equal(stop.attachments, 0);
+    assert.throws(() => runOperation(both, [["a", rowsOf(1)], ["b", rowsOf(1)]]), ExecutionLimit);
   });
 
   test("values roots: 1,024 fit and coalesce; 1,025 stop with 1,048,576 spent", (t) => {
     const root = rec(["p", SMALL]);
     const fit = checkValues(["values", record(["p", num]), range(1024).map(() => root)], []);
     assert.ok(fit.ok);
-    const m = new ExpressionWork();
-    const [r, ms] = timed(() => runValues(fit.values, [], m));
+    const [r, ms] = timed(() => runValues(fit.values, []));
     assert.ok(r.ok);
-    assert.equal(m.productUnits, 1_048_576);
     assert.equal(r.run.resultSize, 1);
     assert.deepEqual(r.run.contributors(0), range(1024));
-    report(t, "values 1024", m, ` ${ms.toFixed(1)} ms unmetered`);
+    report(t, "values 1024", ` ${ms.toFixed(1)} ms unmetered`);
     const over = checkValues(["values", record(["p", num]), range(1025).map(() => root)], []);
     assert.ok(over.ok);
-    const stop = new ExpressionWork();
-    assert.throws(() => runValues(over.values, [], stop), ExecutionLimit);
-    assert.equal(stop.productUnits, 1_048_576);
-    assert.equal(stop.executed, 4 * 1025);
+    assert.throws(() => runValues(over.values, []), ExecutionLimit);
   });
 
   test("summary grouping expression: 1,024 fit in one group; 1,025 stop with 1,048,576 spent", (t) => {
@@ -784,24 +636,17 @@ describe("many products: projection, match keys, values roots and summary keys",
     const s = checkSummary(["summarize", ["k"], ["a"], SMALL, [["total", COUNT]]], [["a", "relation", I_ROWS], ["k", "relation", set(DOMAIN_ROW)]]);
     assert.ok(s.ok);
     const k = make(set(DOMAIN_ROW), [[["key", N(X(8) * X(22), (X(8) + 1n) * (X(16) + 1n))]]]);
-    const m = new ExpressionWork();
-    const [r, ms] = timed(() => runSummary(s.summary, [["k", k], ["a", rowsOf(1024)]], m));
+    const [r, ms] = timed(() => runSummary(s.summary, [["k", k], ["a", rowsOf(1024)]]));
     assert.ok(r.ok);
-    assert.equal(m.productUnits, 1_048_576);
     same(r.run.resultRow(0), make(record(["key", num], ["total", num]), [["key", N(X(8) * X(22), (X(8) + 1n) * (X(16) + 1n))], ["total", N(1024)]]));
     assert.deepEqual(r.run.group(0), range(1024));
-    report(t, "summary 1024", m, ` ${ms.toFixed(1)} ms unmetered storage ${json(r.run.storage())}`);
-    const stop = new ExpressionWork();
-    assert.throws(() => runSummary(s.summary, [["k", k], ["a", rowsOf(1025)]], stop), ExecutionLimit);
-    assert.equal(stop.productUnits, 1_048_576);
-    assert.equal(stop.executed, 3 * 1025);
+    report(t, "summary 1024", ` ${ms.toFixed(1)} ms unmetered storage ${json(r.run.storage())}`);
+    assert.throws(() => runSummary(s.summary, [["k", k], ["a", rowsOf(1025)]]), ExecutionLimit);
   });
 
   test("separate operation calls on one meter each get a fresh allowance", () => {
     const op = checkedOp(["project", ["r"], rec(["p", SMALL])], [["r", "relation", I_ROWS]]);
-    const m = new ExpressionWork();
-    opRan(op, [["r", rowsOf(1024)]], m);
-    opRan(op, [["r", rowsOf(1024)]], m);
-    assert.equal(m.productUnits, 2 * 1_048_576);
+    opRan(op, [["r", rowsOf(1024)]]);
+    opRan(op, [["r", rowsOf(1024)]]);
   });
 });

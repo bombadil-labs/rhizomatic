@@ -5,7 +5,7 @@ import {
   correct, correctByRule, correctionDemand, correctionDemandOf, correctionJudgment, correctionMisses, correctionOccurrences,
   correctionRow, correctionStanding, correctionVisit, inspectCorrection, type Correction, type Fallback,
 } from "../src/correct.ts";
-import { demandAt, demandCount, DemandsWork } from "../src/demands.ts";
+import { demandAt, demandCount } from "../src/demands.ts";
 import { runFollow } from "../src/internal/decisions.ts";
 import { LIMITS } from "../src/internal/totals.ts";
 import { encodeRequest } from "../src/request.ts";
@@ -13,9 +13,7 @@ import { inspectResponse, rowEvidence } from "../src/response.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { inspectStanding, standingDecision, standingTarget } from "../src/standing.ts";
 import {
-  RuleWork, bindRule, checkOperation, inspectJudgment, inspectRule, inspectValue, judgmentEntry, judgmentPair, judgmentRule, judgmentSite,
-  ruleParameter, RULE_LIMITS, runOperation, ValueWork, type BoundRule, type CheckedRule, type ParameterDeclaration, type RuleJudgment,
-  type RuleLimits, type Value, type ValueInput, type ValueType,
+  bindRule, checkOperation, inspectJudgment, inspectRule, inspectValue, judgmentEntry, judgmentPair, judgmentRule, judgmentSite, ruleParameter, RULE_LIMITS, runOperation, type BoundRule, type CheckedRule, type ParameterDeclaration, type RuleJudgment, type RuleLimits, type Value, type ValueInput, type ValueType,
 } from "../src/value.ts";
 import { incomingPointer, startRule } from "../src/internal/value/rule-session.ts";
 import {
@@ -354,8 +352,7 @@ describe("§13 the same loss with different evidence", () => {
   test("uses: visits f,a,b,c,d; twenty demands, ten rows, seven positions, five pairs; 347 steps; every judgment and link", () => {
     const armed = { on: false };
     const w = twoPaths(ORIGINAL, "LR", () => {}, armed);
-    const meter = new DemandsWork();
-    const run = ok(correctByRule(dOf(f), ROLES2(), USES, null, w.slot, meter));
+    const run = ok(correctByRule(dOf(f), ROLES2(), USES, null, w.slot));
     armed.on = true;
     // Source rows: causes b 0, d 1, a 2, c 3, f 4.
     assert.deepEqual(trace(run, twoName), {
@@ -375,24 +372,15 @@ describe("§13 the same loss with different evidence", () => {
     assert.deepEqual([standingTarget(st, 4).decisions, standingTarget(st, 4).suppressors, standingTarget(st, 4).disputes], [[0, 3], [3], [0]]);
     assert.equal(questionsOf(run).join(""), published("Questions", questionsOf(run).join("")));
     assert.equal(responsesOf(run).join(""), published("Responses", responsesOf(run).join("")));
-    assert.deepEqual([meter.octets, meter.demands], [25_178, 20]);
-    const cw = meter.correct;
-    assert.deepEqual([cw.judgments, cw.blocked, cw.ruleCalls, cw.rules.entries, cw.rules.tests, cw.rules.sites, cw.rules.predicateRuns, cw.rules.hits, cw.rules.expressions.executed],
-      [5, 0, 1, 7, 25, 35, 49, 23, 347]);
-    assert.deepEqual([cw.traversal.visits, cw.traversal.received, cw.pairs, cw.followed, cw.occurrences, cw.links, cw.joined], [5, 10, 5, 5, 7, 10, 5]);
-    assert.deepEqual([cw.standing.calls, cw.traversal.rowChecks], [1, 1]);
-    assert.equal(cw.rules.expressions.checked, 0);
     assert.equal(checkLinks(run), 10);
     assert.equal(inspectCorrection(run).rule, USES);
     assert.equal(inspectCorrection(run).fallback, "dispute");
-    assert.equal(cw.retained, 5 + 2 + 20 + 13 + 21 + 16 + 22 + 30 + 1 + 5);
   });
 
   test("quotes: visits f,b,c,d; sixteen demands, nine rows, six positions, four pairs; 282 steps; the ignored decision keeps its group", () => {
     const armed = { on: false };
     const w = twoPaths(ORIGINAL, "LR", () => {}, armed);
-    const meter = new DemandsWork();
-    const run = ok(correctByRule(dOf(f), ROLES2(), QUOTES, null, w.slot, meter));
+    const run = ok(correctByRule(dOf(f), ROLES2(), QUOTES, null, w.slot));
     armed.on = true;
     assert.deepEqual(trace(run, twoName), {
       visits: ["f", "b", "c", "d"], misses: QUOTES_MISSES, ...QUOTES13,
@@ -410,12 +398,6 @@ describe("§13 the same loss with different evidence", () => {
     assert.equal(questionsOf(run).join(""), published("quotes Questions", questionsOf(run).join("")));
     assert.equal(responsesOf(run).join(""), published("quotes Responses", responsesOf(run).join("")));
     assert.ok(!askedAt(w.log, qLR("L", "quotes", a), qLR("R", "quotes", a), qLR("L", "uses", a), qLR("R", "uses", a)), "c's citation of a adds no question");
-    assert.deepEqual([meter.octets, meter.demands], [20_418, 16]);
-    const cw = meter.correct;
-    // Tests 20; sites 28; runs 21 + 7 × 3 = 42; hits 7 + 5 = 12. Steps 127 + 55 + 50 + 50 = 282.
-    assert.deepEqual([cw.judgments, cw.rules.entries, cw.rules.tests, cw.rules.sites, cw.rules.predicateRuns, cw.rules.hits, cw.rules.expressions.executed],
-      [4, 6, 20, 28, 42, 12, 282]);
-    assert.deepEqual([cw.pairs, cw.followed, cw.occurrences, cw.links], [4, 3, 6, 9]);
     assert.equal(checkLinks(run), 9);
   });
 
@@ -502,8 +484,8 @@ const VISITS_A: Record<string, Record<RuleName, boolean>> = {
   "instead change only L's qualification for quotes": { P: true, H: true, S: true, T: false },
 };
 
-function symbolic(rule: BoundRule, seeds: Value, slot: Column[], meter = new DemandsWork(), label: ((r: Uint8Array) => Uint8Array) | null = notesCollide) {
-  const r = runFollow(seeds, ROLES2(), rule, null, slot, meter, label);
+function symbolic(rule: BoundRule, seeds: Value, slot: Column[], label: ((r: Uint8Array) => Uint8Array) | null = notesCollide) {
+  const r = runFollow(seeds, ROLES2(), rule, null, slot, label);
   if (label !== null) assert.deepEqual(Object.keys(r), ["outcome"], "a symbolic run returns only its outcome");
   return r.outcome;
 }
@@ -516,27 +498,20 @@ describe("§13 a missing answer and a committed omission", () => {
           const want = VISITS_A[edit]![name];
           const label = `${edit} / ${name}`;
           const sym = twoPaths(ORIGINAL, order, (s) => { notesAtA(s); vary(s); });
-          const meter = new DemandsWork();
-          const out = symbolic(RULES[name], dOf(f), sym.slot, meter);
+          const out = symbolic(RULES[name], dOf(f), sym.slot);
           assert.equal(askedAt(sym.log, ...atA), want, `${label}: visits a`);
           assert.equal(out, want ? "identity-conflict" : edit === "none" ? "passed" : "incomplete", label);
-          if (out !== "passed") assert.equal(meter.correct.standing.calls, 0, `${label}: no standing call`);
           // A pair-only rule judges despite a failed sibling; a matching rule blocks that visit.
           const failed = edit.startsWith("withhold");
-          assert.equal(meter.correct.blocked, failed && name !== "P" ? 1 : 0, `${label}: blocked visits`);
           const real = twoPaths(ORIGINAL, order, (s) => { notesAtA(s); vary(s); });
-          const rm = new DemandsWork();
-          assert.equal(reason(correctByRule(dOf(f), ROLES2(), RULES[name], null, real.slot, rm)), edit === "none" ? "passed" : "incomplete", `${label}: real`);
+          assert.equal(reason(correctByRule(dOf(f), ROLES2(), RULES[name], null, real.slot)), edit === "none" ? "passed" : "incomplete", `${label}: real`);
           assert.equal(askedAt(real.log, ...atA), want, `${label}: real reach`);
-          if (edit !== "none") assert.equal(rm.correct.standing.calls, 0);
         }
       }
     });
 
     test(`${order}: P makes two judgments at f and none at a; a wrong digest or a lost observation proof acts as the withheld answer`, () => {
-      const meter = new DemandsWork();
-      assert.equal(symbolic(RULES.P, dOf(f), twoPaths(ORIGINAL, order, notesAtA).slot, meter), "identity-conflict");
-      assert.deepEqual([meter.correct.judgments, meter.correct.pairs, meter.correct.standing.calls, meter.correct.traversal.visits], [2, 2, 0, 2]);
+      assert.equal(symbolic(RULES.P, dOf(f), twoPaths(ORIGINAL, order, notesAtA).slot), "identity-conflict");
       const q = qLR("L", "quotes", f);
       const wrong = (s: Stores) => offer(s.L, q, stipulated(q, NEG_EMPTY), LQ.resp, LQ.bodies);
       const unproved = (s: Stores) => offer(s.L, q, stipulated(q, LQ.resp), LQ.resp, LQ.bodies, { o: [] });
@@ -566,13 +541,10 @@ describe("§13 a missing answer and a committed omission", () => {
       const bothL = (s: Stores) => { withhold(s.L, LQ); withhold(s.L, LU); };
       for (const vary of [bothQuotes, bothL]) {
         const p = twoPaths(ORIGINAL, order, (s) => { notesAtA(s); vary(s); });
-        const pm = new DemandsWork();
-        assert.equal(symbolic(RULES.P, dOf(f), p.slot, pm), "identity-conflict");
+        assert.equal(symbolic(RULES.P, dOf(f), p.slot), "identity-conflict");
         const h = twoPaths(ORIGINAL, order, (s) => { notesAtA(s); vary(s); });
-        const hm = new DemandsWork();
-        assert.equal(symbolic(RULES.H, dOf(f), h.slot, hm), "incomplete");
+        assert.equal(symbolic(RULES.H, dOf(f), h.slot), "incomplete");
         assert.ok(askedAt(p.log, ...atA) && !askedAt(h.log, ...atA));
-        assert.deepEqual([pm.correct.standing.calls, hm.correct.standing.calls, hm.correct.judgments, hm.correct.blocked], [0, 0, 0, 1]);
       }
     });
 
@@ -593,16 +565,12 @@ describe("§13 one failed visit cannot close another path", () => {
   for (const order of ["LR", "RL"] as const) {
     test(`${order}: R's withheld empty quotes answer at a blocks c → a; b's group reaches c and d; then b is blocked too; then c is seeded`, () => {
       const one = twoPaths(ORIGINAL, order, (s) => { notesAtD(s); noRQuotes(a)(s); });
-      const m1 = new DemandsWork();
-      assert.equal(symbolic(USES, dOf(f), one.slot, m1), "identity-conflict");
+      assert.equal(symbolic(USES, dOf(f), one.slot), "identity-conflict");
       assert.ok(askedAt(one.log, ...atC) && askedAt(one.log, ...atD));
       // a blocked: f judges a → f and b → f, b judges c → b, c judges d → c; d's visit refuses first.
-      assert.deepEqual([m1.correct.blocked, m1.correct.judgments], [1, 4]);
       const two = twoPaths(ORIGINAL, order, (s) => { notesAtD(s); noRQuotes(a)(s); noRQuotes(b)(s); });
-      const m2 = new DemandsWork();
-      assert.equal(symbolic(USES, dOf(f), two.slot, m2), "incomplete");
+      assert.equal(symbolic(USES, dOf(f), two.slot), "incomplete");
       assert.ok(!askedAt(two.log, ...atC, ...atD));
-      assert.deepEqual([m2.correct.blocked, m2.correct.judgments, m2.correct.standing.calls], [2, 2, 0]);
       const three = twoPaths(ORIGINAL, order, (s) => { notesAtD(s); noRQuotes(a)(s); noRQuotes(b)(s); });
       assert.equal(symbolic(USES, dOf(f, c), three.slot), "identity-conflict");
       // With real distinct Refs all three give incomplete.
@@ -676,8 +644,8 @@ const NEGATES = () => rolesOf("negates");
 const DAB = () => dOf(ma, mb);
 /** §7: suppress if a matching occurrence has context None, otherwise ignore. It needs the whole group. */
 const NONE_RULE = rule0([[MATCH(eq(field(P, "context"), lit(optText(null)))), "suppress"]], "ignore");
-const symNeg = (rule: BoundRule, seeds: Value, slot: Column[], meter = new DemandsWork(), label: ((r: Uint8Array) => Uint8Array) | null = notesCollide) =>
-  runFollow(seeds, NEGATES(), rule, null, slot, meter, label).outcome;
+const symNeg = (rule: BoundRule, seeds: Value, slot: Column[], label: ((r: Uint8Array) => Uint8Array) | null = notesCollide) =>
+  runFollow(seeds, NEGATES(), rule, null, slot, label).outcome;
 
 // §7: S = A union B, D = {d7}; A returns n7 negating d7, B lacks a response for the same key.
 const D7 = unhex(bodyHex({ pointers: [["finding", tg.text("d"), null]] }));
@@ -703,10 +671,8 @@ describe("§7 and §11 under a rule with a matching form", () => {
   for (const order of ["AB", "BA"] as const) {
     test(`${order}: §7's None rule needs the whole group: B's missing response leaves n unreached; B's empty response reaches the conflict`, () => {
       const lost = section7();
-      const lm = new DemandsWork();
-      assert.equal(symNeg(NONE_RULE, dOf(d7), lost[order], lm), "incomplete");
+      assert.equal(symNeg(NONE_RULE, dOf(d7), lost[order]), "incomplete");
       assert.ok(!askedAt(lost.log, qAB("A", n7), qAB("B", n7)), "n is never reached");
-      assert.deepEqual([lm.correct.blocked, lm.correct.judgments], [1, 0]);
       const restored = section7((s) => offerFresh(s.B, qAB("B", d7), NEG_EMPTY));
       assert.equal(symNeg(NONE_RULE, dOf(d7), restored[order]), "identity-conflict");
       assert.equal(symNeg(rule0([], "suppress"), dOf(d7), section7()[order]), "identity-conflict");
@@ -718,21 +684,17 @@ describe("§7 and §11 under a rule with a matching form", () => {
       const conflictAtN = (s: HStores) => s.M.answers.set(clean(Q14), () => ({ response: unhex(NEG_EMPTY), candidates: [NOTE1, NOTE2] }));
       const drop16 = (s: HStores) => s.A.answers.set(clean(Q16), () => ({ response: null, candidates: [] }));
       const w = handoff("withdraw", (s) => { drop16(s); conflictAtN(s); });
-      const meter = new DemandsWork();
-      assert.equal(symNeg(NONE_RULE, DAB(), w[order], meter), "incomplete");
+      assert.equal(symNeg(NONE_RULE, DAB(), w[order]), "incomplete");
       assert.ok(!askedAt(w.log, Q14, Q17));
-      assert.deepEqual([meter.correct.blocked, meter.correct.judgments, meter.correct.standing.calls], [1, 0, 0]);
       assert.equal(symNeg(rule0([], "suppress"), DAB(), handoff("withdraw", (s) => { drop16(s); conflictAtN(s); })[order]), "identity-conflict");
     });
 
     test(`${order}: Withdraw with only response 17 withheld: all six requests run; one blocked visit at n with no row; incomplete`, () => {
       const w = handoff("withdraw", (s) => s.A.answers.set(clean(Q17), () => ({ response: null, candidates: [] })));
-      const meter = new DemandsWork();
-      assert.equal(reason(correctByRule(DAB(), NEGATES(), NONE_RULE, null, w[order], meter)), "incomplete");
+      assert.equal(reason(correctByRule(DAB(), NEGATES(), NONE_RULE, null, w[order])), "incomplete");
       // Visits b, a, n: questions 13,16 | 12,15 | 14,17 in slot order.
       const want = order === "MA" ? [Q13, Q16, Q12, Q15, Q14, Q17] : [Q16, Q13, Q15, Q12, Q17, Q14];
       assert.deepEqual(calls(w.log, "answer").map((x) => x.arg), want.map(clean));
-      assert.deepEqual([meter.correct.blocked, meter.correct.judgments, meter.correct.traversal.visits, meter.correct.standing.calls], [1, 1, 3, 0]);
     });
   }
 });
@@ -824,10 +786,8 @@ describe("dispositions and witnesses across stores", () => {
     assert.deepEqual(correctionOccurrences(copy, k), [{ position: 0, links: [{ demand: 0, row: 0 }, { demand: 1, row: 0 }] }]);
     checkLinks(copy);
     for (const fb of ["suppress", "dispute", "ignore"] as const) {
-      const cm = new DemandsWork();
-      const constant = ok(correct(DAB(), NEGATES(), fb, null, handoff("restore").MA, cm));
-      const rm = new DemandsWork();
-      const ruled = ok(correctByRule(DAB(), NEGATES(), rule0([], fb), null, handoff("restore").MA, rm));
+      const constant = ok(correct(DAB(), NEGATES(), fb, null, handoff("restore").MA));
+      const ruled = ok(correctByRule(DAB(), NEGATES(), rule0([], fb), null, handoff("restore").MA));
       const [x, y] = [trace(constant, handoffName), trace(ruled, handoffName)];
       assert.deepEqual({ ...y, rows: y.rows.map((r) => r.slice(0, 5)) }, { ...x, rows: x.rows.map((r) => r.slice(0, 5)) }, fb);
       assert.ok(x.rows.every((r) => r[5] === "constant") && y.rows.every((r) => r[5] === null), fb);
@@ -835,9 +795,6 @@ describe("dispositions and witnesses across stores", () => {
         assert.deepEqual(inspectJudgment(correctionJudgment(ruled, i)!), { disposition: fb, winner: null, tests: [], entries: 1 });
         assert.equal(correctionJudgment(constant, i), null);
       }
-      assert.deepEqual([rm.correct.traversal.toJSON(), rm.correct.standing.toJSON(), rm.octets, rm.demands],
-        [cm.correct.traversal.toJSON(), cm.correct.standing.toJSON(), cm.octets, cm.demands], fb);
-      assert.deepEqual([rm.correct.judgments, rm.correct.rules.tests, rm.correct.rules.predicateRuns, cm.correct.judgments], [y.rows.length, 0, 0, 0]);
       assert.equal(inspectCorrection(constant).rule, null);
     }
   });
@@ -879,12 +836,10 @@ describe("checks, host shapes and ownership", () => {
     assert.deepEqual(reads, []);
   });
 
-  test("handles, meter, schemas and clock fail before the slot; a bad last column fails even on empty operands; each column field read once", () => {
+  test("handles, schemas and clock fail before the slot; a bad last column fails even on empty operands; each column field read once", () => {
     const slot = untouchable() as unknown as Column[];
     isType(() => correctByRule({} as Value, rolesOf("uses"), USES, null, slot), "forged D");
     isType(() => correctByRule(dOf(), {} as Value, USES, null, slot), "forged roles");
-    isType(() => correctByRule(dOf(), rolesOf(), USES, null, slot, {} as DemandsWork), "forged meter");
-    isType(() => correctByRule(dOf(), rolesOf(), USES, null, slot, new Proxy(new DemandsWork(), {})), "proxied meter");
     isType(() => correctByRule(rolesOf("x"), rolesOf(), USES, null, slot), "D of another schema");
     isType(() => correctByRule(dOf(), dOf(), USES, null, slot), "roles of another schema");
     isType(() => correctByRule(dOf(), rolesOf(), USES, 1 as unknown as bigint, slot), "a Number clock");
@@ -895,7 +850,7 @@ describe("checks, host shapes and ownership", () => {
     }
     // Private rule limits can only be lowered.
     for (const lim of [{ ...RULE_LIMITS, steps: RULE_LIMITS.steps + 1 }, { ...RULE_LIMITS, units: -1 }, null, { steps: 1 }]) {
-      isType(() => runFollow(dOf(), rolesOf(), USES, null, slot, new DemandsWork(), null, LIMITS, lim), "a raised or malformed allowance");
+      isType(() => runFollow(dOf(), rolesOf(), USES, null, slot, null, LIMITS, lim), "a raised or malformed allowance");
     }
     const reads: string[] = [];
     const counted = new Proxy(good("L"), { get: (t, k, rr) => { reads.push(String(k)); return Reflect.get(t, k, rr); } });
@@ -905,12 +860,11 @@ describe("checks, host shapes and ownership", () => {
 
   test("zero roles, the empty Text role and empty D keep the bound rule with no decisions", () => {
     const z = twoPaths();
-    const zm = new DemandsWork();
-    const zero = ok(correctByRule(dOf(f), rolesOf(), USES, null, z.slot, zm));
+    const zero = ok(correctByRule(dOf(f), rolesOf(), USES, null, z.slot));
     assert.deepEqual(trace(zero, twoName), { visits: [], misses: [], survivors: survivorsHex([f]), causes: causesHex([[f, [], []]]), decisions: decisionsHex([]), rows: [] });
-    const empty = ok(correctByRule(dOf(), ROLES2(), USES, null, z.slot, zm));
+    const empty = ok(correctByRule(dOf(), ROLES2(), USES, null, z.slot));
     assert.deepEqual(trace(empty, twoName), { visits: [], misses: [], survivors: survivorsHex([]), causes: causesHex([]), decisions: decisionsHex([]), rows: [] });
-    assert.deepEqual([z.log.length, zm.demands, zm.correct.judgments, zm.correct.ruleCalls], [0, 0, 0, 2]);
+    assert.deepEqual(z.log.length, 0);
     for (const run of [zero, empty]) {
       assert.equal(inspectCorrection(run).rule, USES);
       assert.equal(inspectCorrection(run).fallback, "dispute");
@@ -940,8 +894,7 @@ describe("checks, host shapes and ownership", () => {
     const response = inspectResponse(e.response).value;
     const before = clean(LQ.resp);
     assert.equal(bytesOf(response), before);
-    const meter = new ValueWork();
-    const pointer = incomingPointer(response, 0, meter);
+    const pointer = incomingPointer(response, 0);
     const fields = new Map(inspectValue(pointer).value as readonly (readonly [string, ValueInput])[]);
     for (const key of ["ref", "target"]) {
       const ref = fields.get(key) as { kind: string; address: Uint8Array };
@@ -952,8 +905,8 @@ describe("checks, host shapes and ownership", () => {
     assert.equal(bytesOf(response), before);
     assert.equal(bytesOf(pointer), rowPointer(e, 0));
     assert.equal(bytesOf(pointer), bytesOf(judgmentEntry(correctionJudgment(run, 0)!, 2)));
-    assert.throws(() => incomingPointer(response, 1, meter), RangeError);
-    assert.throws(() => incomingPointer(pointer, 0, meter), TypeError);
+    assert.throws(() => incomingPointer(response, 1), RangeError);
+    assert.throws(() => incomingPointer(pointer, 0), TypeError);
   });
 
   test("a shared rule allowance accepts only checked groups and stays spent between judgments", () => {
@@ -961,19 +914,17 @@ describe("checks, host shapes and ownership", () => {
     const j = correctionJudgment(run, 0)!;
     const p = judgmentEntry(j, 0);
     const q = judgmentEntry(j, 1);
-    const meter = new RuleWork();
     const session = startRule(rule0([[lit(TRUE), "ignore"]], "dispute"), { ...RULE_LIMITS, steps: 1 });
     for (const group of [[p, p], [q, p], [p, judgmentEntry(correctionJudgment(run, 3)!, 0)],
       [new Proxy(p, {})], [judgmentPair(j)], []]) {
-      assert.throws(() => session.judge(group, meter), TypeError);
+      assert.throws(() => session.judge(group), TypeError);
     }
     const { type, value } = inspectValue(p);
     const fields = new Map(value as readonly (readonly [string, ValueInput])[]);
     fields.set("target", { kind: "text", value: "wrong variant" });
-    assert.throws(() => session.judge([make(type, [...fields])], meter), TypeError);
-    assert.equal(meter.expressions.executed, 0);
-    assert.equal(inspectJudgment(session.judge([p, q], meter)).winner, 0);
-    assert.throws(() => session.judge([p], new RuleWork()), ExecutionLimit);
+    assert.throws(() => session.judge([make(type, [...fields])]), TypeError);
+    assert.equal(inspectJudgment(session.judge([p, q])).winner, 0);
+    assert.throws(() => session.judge([p]), ExecutionLimit);
   });
 
   test("altered earlier replies, future routes and inspection copies cannot change the run; armed callbacks stay silent", () => {
@@ -1011,34 +962,30 @@ describe("checks, host shapes and ownership", () => {
     assert.deepEqual(Array.from({ length: 5 }, (_, k) => judged(correctionJudgment(run, k)!)), judgments);
   });
 
-  test("thrown errors propagate; nested and repeated calls on one meter keep their own state and allowances", () => {
+  test("thrown errors propagate; nested and repeated calls keep their own state and allowances", () => {
     const failing = twoPaths(ORIGINAL, "LR", (s) => s.R.answers.set(clean(qLR("R", "uses", a)), () => { throw boom; }));
     assert.throws(() => correctByRule(dOf(f), ROLES2(), USES, null, failing.slot), (e) => e === boom);
-    const meter = new DemandsWork();
     const tight = { ...RULE_LIMITS, steps: 347 };
     let inner: string | null = null;
     const outer = twoPaths(ORIGINAL, "LR", (s) => {
       const original = s.R.pins.get(clean(qLR("R", "uses", c)))!;
       s.R.pins.set(clean(qLR("R", "uses", c)), () => {
-        inner = runFollow(dOf(f), ROLES2(), USES, null, twoPaths().slot, meter, null, LIMITS, tight).outcome;
+        inner = runFollow(dOf(f), ROLES2(), USES, null, twoPaths().slot, null, LIMITS, tight).outcome;
         return original();
       });
     });
-    assert.equal(runFollow(dOf(f), ROLES2(), USES, null, outer.slot, meter, null, LIMITS, tight).outcome, "passed");
+    assert.equal(runFollow(dOf(f), ROLES2(), USES, null, outer.slot, null, LIMITS, tight).outcome, "passed");
     assert.equal(inner, "passed");
-    assert.deepEqual([meter.correct.ruleCalls, meter.correct.judgments, meter.correct.rules.expressions.executed, meter.demands], [2, 10, 694, 40]);
-    assert.equal(reason(correctByRule(dOf(f), ROLES2(), QUOTES, null, twoPaths().slot, meter)), "passed");
-    assert.deepEqual([meter.correct.ruleCalls, meter.correct.rules.expressions.executed], [3, 976]);
+    assert.equal(reason(correctByRule(dOf(f), ROLES2(), QUOTES, null, twoPaths().slot)), "passed");
   });
 });
 
 const lowered = (rule: BoundRule, lim: Partial<RuleLimits>, limits: Partial<typeof LIMITS> = {}) => {
-  const meter = new DemandsWork();
   try {
-    return { r: runFollow(dOf(f), ROLES2(), rule, null, twoPaths().slot, meter, null, { ...LIMITS, ...limits }, { ...RULE_LIMITS, ...lim }).outcome, meter };
+    return { r: runFollow(dOf(f), ROLES2(), rule, null, twoPaths().slot, null, { ...LIMITS, ...limits }, { ...RULE_LIMITS, ...lim }).outcome };
   } catch (e) {
     if (!(e instanceof ExecutionLimit)) throw e;
-    return { r: "limit", meter };
+    return { r: "limit" };
   }
 };
 /** One matching predicate testing 1 + 1 = 2 suppresses, otherwise ignore: twelve arithmetic units per run. */
@@ -1053,9 +1000,7 @@ describe("one allowance per call across every pair", () => {
     for (const lim of [{ steps: 346 }, { components: 59 }]) {
       const x = lowered(USES, lim);
       assert.equal(x.r, "limit", JSON.stringify(lim));
-      assert.equal(x.meter.correct.standing.calls, 0);
       // The last pair, d → c, stops: four judgments completed.
-      assert.equal(x.meter.correct.judgments, 4);
     }
   });
 
@@ -1065,16 +1010,15 @@ describe("one allowance per call across every pair", () => {
     assert.equal(lowered(QUOTES, { components: 25 + 9 + 16 }).r, "passed");
     for (const lim of [{ steps: 281 }, { components: 49 }]) {
       const x = lowered(QUOTES, lim);
-      assert.deepEqual([x.r, x.meter.correct.standing.calls], ["limit", 0], JSON.stringify(lim));
+      assert.deepEqual(x.r, "limit", JSON.stringify(lim));
     }
   });
 
   test("arithmetic: seven positions at 12 units fit 84 and 83 stop before standing", () => {
     const fit = lowered(ARITH, { units: 84 });
     assert.equal(fit.r, "passed");
-    assert.deepEqual([fit.meter.correct.judgments, fit.meter.correct.rules.predicateRuns, fit.meter.correct.rules.hits], [5, 7, 7]);
     const x = lowered(ARITH, { units: 83 });
-    assert.deepEqual([x.r, x.meter.correct.standing.calls], ["limit", 0]);
+    assert.deepEqual(x.r, "limit");
   });
 
   test("demand and delivered octet limits across visits", () => {
@@ -1116,14 +1060,9 @@ describe("result size under a matching rule", () => {
   test("two decisions, 10,921 predicate runs and hits even under a third name; all 16,381 links", () => {
     for (const third of [false, true]) {
       const g = large(third);
-      const meter = new DemandsWork();
-      const run = ok(correctByRule(dOf(SEED), rolesOf("x"), ALWAYS, null, g.slot, meter));
+      const run = ok(correctByRule(dOf(SEED), rolesOf("x"), ALWAYS, null, g.slot));
       const fl = inspectCorrection(run);
       assert.deepEqual([fl.visits, demandCount(fl.demands), fl.pairs, fl.occurrences, fl.links], [3, third ? 9 : 6, 2, 10_921, third ? 16_381 : 10_921]);
-      const cw = meter.correct;
-      // One site: one run and one hit per position; one step per literal and one per test.
-      assert.deepEqual([cw.judgments, cw.rules.entries, cw.rules.predicateRuns, cw.rules.hits, cw.rules.expressions.executed],
-        [2, 10_921, 10_921, 10_921, 10_921 + 2]);
       const y = [g.u1, g.u2].sort()[0] === g.u2 ? 0 : 1;
       const j = correctionJudgment(run, y)!;
       assert.equal(inspectJudgment(j).entries, 5_461);
@@ -1143,9 +1082,8 @@ describe("named faults", () => {
   /** The rule's reach of a under one edit at f, by a real run. */
   const reachesA = (rule: BoundRule, vary: (s: Stores) => void) => {
     const x = twoPaths(ORIGINAL, "LR", vary);
-    const meter = new DemandsWork();
-    correctByRule(dOf(f), ROLES2(), rule, null, x.slot, meter);
-    return { asked: askedAt(x.log, ...atA), meter };
+    correctByRule(dOf(f), ROLES2(), rule, null, x.slot);
+    return { asked: askedAt(x.log, ...atA) };
   };
 
   test("fault: follow the fallback instead of the winner", () => {
@@ -1164,9 +1102,8 @@ describe("named faults", () => {
   });
 
   test("fault: count store copies as occurrences", () => {
-    const meter = new DemandsWork();
-    const run = ok(correctByRule(dOf(f), ROLES2(), USES, null, twoPaths().slot, meter));
-    assert.deepEqual([inspectJudgment(correctionJudgment(run, 0)!).entries, meter.correct.rules.entries, meter.correct.rules.predicateRuns], [3, 7, 49]);
+    const run = ok(correctByRule(dOf(f), ROLES2(), USES, null, twoPaths().slot));
+    assert.deepEqual(inspectJudgment(correctionJudgment(run, 0)!).entries, 3);
   });
 
   test("fault: lose one contribution", () => {
@@ -1195,7 +1132,7 @@ describe("named faults", () => {
 
   test("fault: overlook a hidden matching site", () => {
     const x = reachesA(RULES.H, (s) => withhold(s.L, LQ));
-    assert.deepEqual([x.asked, x.meter.correct.blocked], [false, 1]);
+    assert.deepEqual(x.asked, false);
   });
 
   test("fault: check just one role for failures", () => {

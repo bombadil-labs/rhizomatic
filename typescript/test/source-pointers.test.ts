@@ -3,16 +3,11 @@ import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
 import { correctByRule, correctEndpoints } from "../src/correct.ts";
-import { DemandsWork } from "../src/demands.ts";
 import { compareEndpoints, compareFollow } from "../src/internal/comparison.ts";
 import { runEndpoints, runFollow } from "../src/internal/decisions.ts";
 import { Unimplemented } from "../src/restricted.ts";
 import {
-  BoundRule, checkRule, encodeValue, inspectJudgment, inspectRule, inspectSource, isSourcePointers,
-  judgeRule, judgeWithSource, judgmentEntry, judgmentPair, judgmentRule, judgmentSite,
-  judgmentSiteKind, judgmentSource, prepareSource, RULE_LIMITS, RuleJudgment, rulePair, ruleSite,
-  RuleWork, SourcePointers, sourcePointer, sourceRow, SourceWork, Value, ValueWork,
-  type RuleDisposition,
+  BoundRule, checkRule, encodeValue, inspectJudgment, inspectRule, inspectSource, isSourcePointers, judgeRule, judgeWithSource, judgmentEntry, judgmentPair, judgmentRule, judgmentSite, judgmentSiteKind, judgmentSource, prepareSource, RULE_LIMITS, RuleJudgment, rulePair, ruleSite, SourcePointers, sourcePointer, sourceRow, Value, type RuleDisposition,
 } from "../src/value.ts";
 import { startEndpointRule, startRule } from "../src/internal/value/rule-session.ts";
 import { ruleNeeds } from "../src/internal/value/rule.ts";
@@ -77,7 +72,7 @@ const A_POINTERS = [
   pointerInput(A, 3, "uses", OccT(F, 0n), null),
 ];
 const aRows = (positions: readonly number[]) => sourceSet(A, positions.map((p) => A_POINTERS[p]!));
-const prepare = (n: string, rows: Value, m?: SourceWork) => prepareSource(refValue(n), rows, m);
+const prepare = (n: string, rows: Value) => prepareSource(refValue(n), rows);
 const SRC_FULL = prepare(A, aRows([0, 1, 2, 3]));
 const SRC_EMPTY = prepare(A, aRows([]));
 
@@ -127,8 +122,8 @@ const witnesses = (j: RuleJudgment, test: number, site: number) => judgmentSite(
 
 const PLAN17 = rulePlan(RULE17);
 const R17 = bindTo(PLAN17);
-const judge17 = (group: readonly Value[], source: SourcePointers, m?: RuleWork, limits = RULE_LIMITS) =>
-  judgeWithSource(R17, AF, group, source, m, limits);
+const judge17 = (group: readonly Value[], source: SourcePointers, limits = RULE_LIMITS) =>
+  judgeWithSource(R17, AF, group, source, limits);
 
 const value = (type: string, payload: string) => ar(tx("rhizomatic.value"), "02", tx("preview.1"), type, payload);
 const PAIR_T = rec(["source", "06"], ["target", "06"]);
@@ -166,14 +161,11 @@ describe("discovery §17: bytes of the source inputs", () => {
   });
 
   test("a prepared input keeps the caller's Ref and Set, and each row and Pointer in typed row order", () => {
-    const m = new SourceWork();
     const r = refValue(A);
     const rows = aRows([0, 1, 2, 3]);
-    const s = prepareSource(r, rows, m);
+    const s = prepareSource(r, rows);
     assert.ok(isSourcePointers(s));
     assert.deepEqual(inspectSource(s), { ref: r, rows, count: 4 });
-    assert.deepEqual(m.toJSON().preparations, 1);
-    assert.equal(m.rows, 4);
     // P index 0,1,2,3 is authored position 0,1,3,2.
     [0, 1, 3, 2].forEach((position, index) => {
       assert.equal(bytesOf(sourcePointer(s, index)), bytesOf(make(pointerTy, A_POINTERS[position])), `index ${index}`);
@@ -185,12 +177,7 @@ describe("discovery §17: bytes of the source inputs", () => {
 describe("discovery §17: one index, two witnesses", () => {
   test("the plan checks 57 occurrences and eight sites of both kinds; both requirements by flag", () => {
     // Test 0: M 1 + O 5 = 6. Test 1: P 1 + and 1 + 5 + 5 = 12. Tests 2, 3, 4: op 1 + (1 + 5) × 2 = 13.
-    const m = new RuleWork();
-    const p = rulePlan(RULE17, [], m);
-    assert.equal(m.expressions.checked, 57);
-    assert.equal(m.resolved, 57);
-    assert.equal(m.sites, 8);
-    assert.equal(m.expressions.executed, 0);
+    const p = rulePlan(RULE17, []);
     assert.deepEqual(inspectRule(p), {
       tests: 5,
       dispositions: ["ignore", "ignore", "dispute", "suppress", "ignore"],
@@ -211,20 +198,13 @@ describe("discovery §17: one index, two witnesses", () => {
     // Test 0: 15 + E 1 = 16. Test 1: 6 + 6 + 11 + 6 + 1 = 30. Test 2: 20 + 15 + and 1 + P 1 + M 1 = 38.
     // Test 3: 15 + 20 + or 1 + M 1 = 37. Test 4: 20 + 20 + and 1 + P 1 + P 1 = 43. Total 164.
     // Hits: test 2 [2], [2]; test 3 [0,1], [0,1,2]; test 4 [3], [2]: 9.
-    const m = new RuleWork();
-    const j = judge17(groupAF, SRC_FULL, m);
+    const j = judge17(groupAF, SRC_FULL);
     assert.deepEqual(inspectJudgment(j), { disposition: "dispute", winner: 2, tests: [false, false, true, true, true], entries: 3 });
     assert.deepEqual(witnesses(j, 0, 0), []);
     assert.deepEqual(witnesses(j, 1, 0), []);
     assert.deepEqual([witnesses(j, 2, 0), witnesses(j, 2, 1)], [[2], [2]]);
     assert.deepEqual([witnesses(j, 3, 0), witnesses(j, 3, 1)], [[0, 1], [0, 1, 2]]);
     assert.deepEqual([witnesses(j, 4, 0), witnesses(j, 4, 1)], [[3], [2]]);
-    assert.equal(m.predicateRuns, 29);
-    assert.equal(m.hits, 9);
-    assert.equal(m.expressions.executed, 164);
-    assert.equal(m.entries, 3);
-    assert.equal(m.tests, 5);
-    assert.equal(m.sites, 8);
   });
 
   test("index 2 at test 2 names two different occurrences, with the same environment bytes at position 2", () => {
@@ -283,17 +263,13 @@ describe("discovery §17: decide on the supplied rows", () => {
   ];
   for (const r of TABLE) {
     test(`source positions {${r.positions.join(",")}}: winner ${r.winner}`, () => {
-      const m = new RuleWork();
       const s = prepare(A, aRows(r.positions));
-      const j = judge17(groupAF, s, m);
+      const j = judge17(groupAF, s);
       const p = r.positions.length;
       assert.deepEqual(inspectJudgment(j).tests, r.tests);
       assert.equal(inspectJudgment(j).winner, r.winner);
       assert.deepEqual([witnesses(j, 2, 0), witnesses(j, 4, 0), witnesses(j, 3, 1)], [r.o, r.c, r.u]);
       assert.deepEqual(witnesses(j, 2, 1), [2], "M(C) keeps [2] whatever the source rows");
-      assert.equal(m.predicateRuns, 9 + 5 * p);
-      assert.equal(m.expressions.executed, r.steps);
-      assert.equal(m.hits, r.hits);
       assert.equal(inspectSource(judgmentSource(j)!).count, p);
     });
   }
@@ -351,8 +327,7 @@ describe("discovery §5 and §17: one prepared n at d and e", () => {
   });
 
   test("matching and source policies; a Target parameter rebinding from Ref(d) to Ref(e); extract(6, p.target)", () => {
-    const sm = new SourceWork();
-    const s = prepare(N5, sourceSet(N5, N_POINTERS), sm);
+    const s = prepare(N5, sourceSet(N5, N_POINTERS));
     // Matching: [0] at d, [] at e.
     const matching = bindTo(rulePlan([[[M(DRAFT), "ignore"]], "dispute"]));
     const md = judgeWithSource(matching, ND, groupD, null);
@@ -369,11 +344,8 @@ describe("discovery §5 and §17: one prepared n at d and e", () => {
     const byParam = rulePlan(one(Pt(eq(field(P, "target"), param("t"))), "ignore", "dispute"), [["t", "value", target]]);
     const rd = bindTo(byParam, [["t", make(target, RefT(D5))]]);
     const re = bindTo(byParam, [["t", make(target, RefT(E5))]]);
-    const m = new RuleWork();
-    const pd = judgeWithSource(rd, ND, groupD, s, m);
-    assert.equal(m.predicateRuns, 5);
-    const pe = judgeWithSource(re, NE, groupE, s, m);
-    assert.equal(m.predicateRuns, 10, "fresh runs for the second pair");
+    const pd = judgeWithSource(rd, ND, groupD, s);
+    const pe = judgeWithSource(re, NE, groupE, s);
     assert.deepEqual(witnesses(pd, 0, 0), [4]);
     assert.deepEqual(witnesses(pe, 0, 0), [0]);
     // extract(6, p.target) = Some(pair.target) on the same input.
@@ -382,8 +354,6 @@ describe("discovery §5 and §17: one prepared n at d and e", () => {
     const xe = judgeWithSource(extract, NE, groupE, s);
     assert.deepEqual([witnesses(xd, 0, 0), witnesses(xe, 0, 0)], [[4], [0]]);
     // One preparation for all of it; the earlier results are unchanged.
-    assert.equal(sm.preparations, 1);
-    assert.equal(sm.rows, 5);
     assert.deepEqual([witnesses(sd, 0, 0), witnesses(se, 0, 0), witnesses(pd, 0, 0)], [[4], [4], [4]]);
     assert.equal(judgmentPair(pd), ND);
     assert.equal(judgmentPair(pe), NE);
@@ -444,14 +414,12 @@ describe("discovery §14 and §17: every endpoint subset selected inside pointer
       assert.deepEqual(ruleNeeds(p), { matching: false, pointers: names.length > 0 }, String(mask));
       assert.equal(inspectRule(p).matching, false);
       const source = names.length > 0 ? SRC_FULL : null;
-      const m = new RuleWork();
-      const j = judgeWithSource(bindTo(p, [["expected", w]]), w, groupAF, source, m);
+      const j = judgeWithSource(bindTo(p, [["expected", w]]), w, groupAF, source);
       assert.deepEqual(inspectJudgment(j), { disposition: "ignore", winner: 0, tests: Array(names.length + 1).fill(true), entries: 3 }, String(mask));
       for (let t = 1; t <= names.length; t += 1) {
         assert.deepEqual(witnesses(j, t, 0), [0, 1, 2, 3], `${mask}.${t}`);
         assert.equal(judgmentSiteKind(j, t, 0), "pointer");
       }
-      assert.equal(m.predicateRuns, 4 * names.length);
       assert.equal(judgmentPair(j), w);
     }
   });
@@ -594,8 +562,7 @@ describe("checking pointer forms", () => {
 
 describe("preparing a source input", () => {
   const refused = (r: unknown, rows: unknown, message?: string) => {
-    const m = new SourceWork();
-    assert.throws(() => prepareSource(r as Value, rows as Value, m), TypeError, message);
+    assert.throws(() => prepareSource(r as Value, rows as Value), TypeError, message);
   };
   const ptrOf = (position: bigint | number, role: string, at: Target, context: string | null, d: bigint | number = 1n, s = A) =>
     pointerInput(s, position, role, at, context, d);
@@ -631,25 +598,20 @@ describe("preparing a source input", () => {
   });
 
   test("accepted: 65,535, gaps, absent context on Text and present context on Entity and Occurrence", () => {
-    const m = new SourceWork();
     const s = prepareSource(refValue(A), make(sourceTy, [
       rowInput(A, ptrOf(65_535, "uses", RefT(F), null)),
       rowInput(A, ptrOf(7, "says", T("f"), null)),
       rowInput(A, ptrOf(9, "names", EntityT(F), "c")),
       rowInput(A, ptrOf(11, "quotes", OccT(F, 4n), "c")),
-    ]), m);
+    ]));
     assert.equal(inspectSource(s).count, 4);
-    assert.equal(m.rows, 4);
     assert.equal(inspectSource(prepare(A, aRows([]))).count, 0, "the empty Set is an input");
   });
 
   test("an input prepared for the target, even empty, cannot serve the pair a → f", () => {
     const r = bindTo(rulePlan(one(Pt(lit(TRUE)))));
     for (const s of [prepare(F, sourceSet(F, [])), prepare(F, sourceSet(F, [pointerInput(F, 0, "finding", T("result"), null)]))]) {
-      const m = new RuleWork();
-      assert.throws(() => judgeWithSource(r, AF, groupAF, s, m), TypeError);
-      assert.equal(m.entries, 0, "refused before the group is read");
-      assert.equal(m.expressions.executed, 0);
+      assert.throws(() => judgeWithSource(r, AF, groupAF, s), TypeError);
     }
   });
 
@@ -659,11 +621,6 @@ describe("preparing a source input", () => {
     assert.throws(() => judgeWithSource(r, AF, groupAF, new Proxy(SRC_FULL, {})), TypeError);
     assert.throws(() => judgeWithSource(r, AF, groupAF, {} as SourcePointers), TypeError);
     assert.throws(() => inspectSource(new Proxy(SRC_FULL, {})), TypeError);
-    assert.throws(() => prepareSource(refValue(A), aRows([0]), Object.create(SourceWork.prototype)), TypeError);
-    assert.throws(() => prepareSource(refValue(A), aRows([0]), new Proxy(new SourceWork(), {})), TypeError);
-    assert.throws(() => new SourceWork(Object.create(ValueWork.prototype)), TypeError);
-    assert.throws(() => judgeWithSource(r, AF, groupAF, SRC_FULL, {} as RuleWork), TypeError);
-    assert.throws(() => judgeWithSource(r, AF, groupAF, SRC_FULL, new RuleWork(), { ...RULE_LIMITS, steps: RULE_LIMITS.steps + 1 }), TypeError);
     assert.throws(() => judgeWithSource(Object.create(BoundRule.prototype), AF, groupAF, SRC_FULL), TypeError);
     assert.throws(() => new (SourcePointers as unknown as new (t: symbol, s: object) => SourcePointers)(Symbol("x"), {}), TypeError);
     assert.equal(isSourcePointers({}), false);
@@ -689,31 +646,27 @@ describe("preparing a source input", () => {
   });
 
   test("a nested judgment inside a group read leaves both answers intact on one meter", () => {
-    const m = new RuleWork();
     let nested: RuleJudgment | undefined;
     const group = [...groupAF];
     Object.defineProperty(group, 0, {
       get() {
-        nested = judge17(groupQuotes, SRC_EMPTY, m);
+        nested = judge17(groupQuotes, SRC_EMPTY);
         return groupAF[0];
       },
       enumerable: true,
     });
-    const j = judge17(group, SRC_FULL, m);
+    const j = judge17(group, SRC_FULL);
     assert.equal(inspectJudgment(j).winner, 2);
     assert.equal(inspectJudgment(nested!).winner, null);
     // 164 for the outer judgment and, for the nested one on one quote entry and no rows: test 0
     // 5 + 1 = 6, test 1 1, test 2 5 + and 1 + P 1 = 7, test 3 5 + or 1 + M 1 + P 1 = 8, test 4 2: 24.
-    assert.equal(m.expressions.executed, 188);
   });
 
   test("missing and extra inputs are TypeErrors before the pair or group is read", () => {
-    const m = new RuleWork();
     const armed = new Proxy([], { get: () => { throw new Error("group read"); } });
-    assert.throws(() => judgeWithSource(R17, AF, armed as never, null, m), TypeError);
-    assert.throws(() => judgeWithSource(bindTo(rulePlan(one(M(U)))), AF, armed as never, SRC_FULL, m), TypeError);
-    assert.throws(() => judgeWithSource(R17, Object.create(Value.prototype), armed as never, SRC_FULL, m), TypeError);
-    assert.equal(m.entries, 0);
+    assert.throws(() => judgeWithSource(R17, AF, armed as never, null), TypeError);
+    assert.throws(() => judgeWithSource(bindTo(rulePlan(one(M(U)))), AF, armed as never, SRC_FULL), TypeError);
+    assert.throws(() => judgeWithSource(R17, Object.create(Value.prototype), armed as never, SRC_FULL), TypeError);
     // The nonempty group in increasing position order is still required, even with no matching site.
     const pointerOnly = bindTo(rulePlan(one(Pt(U))));
     assert.throws(() => judgeWithSource(pointerOnly, AF, [], SRC_FULL), TypeError);
@@ -735,9 +688,9 @@ describe("older entry points stop on a pointer rule", () => {
     bindTo(rulePlan(one(and(M(U), Pt(self(field(PAIR, SS))))))),
   ];
 
-  test("judgeRule stops before the meter, limits or group are read", () => {
+  test("judgeRule stops before the limits or group are read", () => {
     for (const r of rules) {
-      assert.throws(() => judgeRule(r, armed() as never, armed() as never, armed() as never, armed() as never), Unimplemented);
+      assert.throws(() => judgeRule(r, armed() as never, armed() as never, armed() as never), Unimplemented);
     }
   });
 
@@ -745,8 +698,8 @@ describe("older entry points stop on a pointer rule", () => {
     for (const r of rules) {
       for (const [d, roles] of [empty, full]) {
         assert.throws(() => correctByRule(d, roles, r, null, armed() as never), Unimplemented);
-        assert.throws(() => runFollow(d, roles, r, null, armed(), new DemandsWork()), Unimplemented);
-        assert.throws(() => compareFollow(d, roles, r, null, armed(), new DemandsWork()), Unimplemented);
+        assert.throws(() => runFollow(d, roles, r, null, armed()), Unimplemented);
+        assert.throws(() => compareFollow(d, roles, r, null, armed()), Unimplemented);
       }
       assert.throws(() => startRule(r, armed()), Unimplemented);
     }
@@ -757,8 +710,8 @@ describe("older entry points stop on a pointer rule", () => {
       for (const [d, roles] of [empty, full]) {
         const slot = (e: unknown) => e === boom;
         assert.throws(() => correctEndpoints(d, roles, r, null, armed() as never, armed() as never, armed() as never, armed() as never), slot);
-        assert.throws(() => runEndpoints(d, roles, r, null, armed(), armed(), armed(), armed(), new DemandsWork()), slot);
-        assert.throws(() => compareEndpoints(d, roles, r, null, armed(), armed(), armed(), armed(), new DemandsWork()), slot);
+        assert.throws(() => runEndpoints(d, roles, r, null, armed(), armed(), armed(), armed()), slot);
+        assert.throws(() => compareEndpoints(d, roles, r, null, armed(), armed(), armed(), armed()), slot);
       }
       assert.throws(() => startEndpointRule(r, armed()), Unimplemented);
     }
@@ -767,7 +720,7 @@ describe("older entry points stop on a pointer rule", () => {
   test("rules without pointer keep the older routes", () => {
     const free = startRule(bindTo(rulePlan(one(M(U)))));
     assert.equal(free.matching, true);
-    assert.equal(inspectJudgment(free.judge(groupAF, new RuleWork())).disposition, "suppress");
+    assert.equal(inspectJudgment(free.judge(groupAF)).disposition, "suppress");
     assert.equal(startEndpointRule(bindTo(rulePlan(one(M(U))))).matching, true);
     assert.equal(startEndpointRule(bindTo(rulePlan(one(lit(TRUE))))).matching, false);
   });
@@ -775,23 +728,20 @@ describe("older entry points stop on a pointer rule", () => {
 
 describe("work and bounds across both kinds", () => {
   test("164 steps fit and 163 stop", () => {
-    judge17(groupAF, SRC_FULL, new RuleWork(), { ...RULE_LIMITS, steps: 164 });
-    const m = new RuleWork();
-    assert.throws(() => judge17(groupAF, SRC_FULL, m, { ...RULE_LIMITS, steps: 163 }), ExecutionLimit);
+    judge17(groupAF, SRC_FULL, { ...RULE_LIMITS, steps: 164 });
+    assert.throws(() => judge17(groupAF, SRC_FULL, { ...RULE_LIMITS, steps: 163 }), ExecutionLimit);
   });
 
   const UU = bindTo(rulePlan(one(or(M(U), Pt(U)))));
   test("M(U) or P(U) on three entries and four rows: 37 steps fit and 36 stop", () => {
     // 3 × 5 + 4 × 5 + or 1 + M leaf 1 = 37.
-    const m = new RuleWork();
-    judgeWithSource(UU, AF, groupAF, SRC_FULL, m, { ...RULE_LIMITS, steps: 37 });
-    assert.equal(m.expressions.executed, 37);
-    assert.throws(() => judgeWithSource(UU, AF, groupAF, SRC_FULL, new RuleWork(), { ...RULE_LIMITS, steps: 36 }), ExecutionLimit);
+    judgeWithSource(UU, AF, groupAF, SRC_FULL, { ...RULE_LIMITS, steps: 37 });
+    assert.throws(() => judgeWithSource(UU, AF, groupAF, SRC_FULL, { ...RULE_LIMITS, steps: 36 }), ExecutionLimit);
   });
 
   test("seven Text comparisons fit seven components and stop at six", () => {
-    judgeWithSource(UU, AF, groupAF, SRC_FULL, new RuleWork(), { ...RULE_LIMITS, components: 7 });
-    assert.throws(() => judgeWithSource(UU, AF, groupAF, SRC_FULL, new RuleWork(), { ...RULE_LIMITS, components: 6 }), ExecutionLimit);
+    judgeWithSource(UU, AF, groupAF, SRC_FULL, { ...RULE_LIMITS, components: 7 });
+    assert.throws(() => judgeWithSource(UU, AF, groupAF, SRC_FULL, { ...RULE_LIMITS, components: 6 }), ExecutionLimit);
   });
 
   test("1/1 + 1/1 = 2/1 in both kinds: 84 arithmetic units fit and 83 stop; fresh allowances on one meter", () => {
@@ -799,12 +749,10 @@ describe("work and bounds across both kinds", () => {
     // true first operand of or and still runs.
     const sum = eq(add(lit(n(1)), lit(n(1))), lit(n(2)));
     const r = bindTo(rulePlan(one(or(M(sum), Pt(sum)))));
-    const m = new RuleWork();
-    const j = judgeWithSource(r, AF, groupAF, SRC_FULL, m, { ...RULE_LIMITS, units: 84 });
+    const j = judgeWithSource(r, AF, groupAF, SRC_FULL, { ...RULE_LIMITS, units: 84 });
     assert.deepEqual(witnesses(j, 0, 1), [0, 1, 2, 3]);
-    judgeWithSource(r, AF, groupAF, SRC_FULL, m, { ...RULE_LIMITS, units: 84 });
-    assert.equal(m.expressions.arithmeticUnits, 168);
-    assert.throws(() => judgeWithSource(r, AF, groupAF, SRC_FULL, new RuleWork(), { ...RULE_LIMITS, units: 83 }), ExecutionLimit);
+    judgeWithSource(r, AF, groupAF, SRC_FULL, { ...RULE_LIMITS, units: 84 });
+    assert.throws(() => judgeWithSource(r, AF, groupAF, SRC_FULL, { ...RULE_LIMITS, units: 83 }), ExecutionLimit);
   });
 
   test("128 levels through pointer fit; 129 stop", () => {
@@ -815,11 +763,9 @@ describe("work and bounds across both kinds", () => {
   });
 
   test("a second pair reuses the prepared input and pays for all its own tests", () => {
-    const m = new RuleWork();
-    judge17(groupAF, SRC_FULL, m);
-    judge17(groupQuotes, SRC_FULL, m);
+    judge17(groupAF, SRC_FULL);
+    judge17(groupQuotes, SRC_FULL);
     // Second: runs 3 × 1 + 5 × 4 = 23; 29 + 23 = 52.
-    assert.equal(m.predicateRuns, 52);
     assert.equal(judgmentRule(judge17(groupAF, SRC_FULL)), R17);
   });
 });
@@ -907,12 +853,12 @@ describe("named faults", () => {
   });
   test("fault: reset steps between kinds", () => {
     const r = bindTo(rulePlan(one(or(M(U), Pt(U)))));
-    assert.throws(() => judgeWithSource(r, AF, groupAF, SRC_FULL, new RuleWork(), { ...RULE_LIMITS, steps: 36 }), ExecutionLimit);
+    assert.throws(() => judgeWithSource(r, AF, groupAF, SRC_FULL, { ...RULE_LIMITS, steps: 36 }), ExecutionLimit);
   });
   test("fault: reset arithmetic between kinds", () => {
     const sum = eq(add(lit(n(1)), lit(n(1))), lit(n(2)));
     const r = bindTo(rulePlan(one(or(M(sum), Pt(sum)))));
-    assert.throws(() => judgeWithSource(r, AF, groupAF, SRC_FULL, new RuleWork(), { ...RULE_LIMITS, units: 83 }), ExecutionLimit);
+    assert.throws(() => judgeWithSource(r, AF, groupAF, SRC_FULL, { ...RULE_LIMITS, units: 83 }), ExecutionLimit);
   });
   test("fault: let a pointer rule enter 3.34", () => {
     const boom = new Error("limits read");

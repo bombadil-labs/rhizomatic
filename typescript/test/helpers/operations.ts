@@ -1,15 +1,14 @@
 // Relational operations and summaries: check, run and the ticket and tool rows (07).
 
 import assert from "node:assert/strict";
-import type { TestContext } from "node:test";
 import type { Target } from "../../src/assertion.ts";
 import {
-  CheckedOperation, checkOperation, CheckedSummary, checkSummary, ExpressionWork, inspectValue, OperationRun, runOperation, runSummary, SummaryRun,
+  CheckedOperation, checkOperation, CheckedSummary, checkSummary, inspectValue, OperationRun, runOperation, runSummary, SummaryRun,
   Value, type Binding, type ParameterDeclaration,
 } from "../../src/value.ts";
 import { type X } from "./expressions.ts";
 import { B, none, option, record, set, some, T, target, text, time, Tm, tuple } from "./types.ts";
-import { json, make } from "./values.ts";
+import { make } from "./values.ts";
 
 // The seven §10 rows. "e again" is e2 here.
 export const ROWS: Record<string, [unknown, string, string, Target]> = {
@@ -22,14 +21,14 @@ export const ROWS: Record<string, [unknown, string, string, Target]> = {
   e2: [some(T("build")), "subject", "status", T("unmapped")],
 };
 
-export function opRan(op: CheckedOperation, bindings: readonly Binding[], m?: ExpressionWork): OperationRun {
-  const r = runOperation(op, bindings, m);
+export function opRan(op: CheckedOperation, bindings: readonly Binding[]): OperationRun {
+  const r = runOperation(op, bindings);
   assert.ok(r.ok, "expected the run to succeed");
   return r.run;
 }
 
-export function checkedOp(item: unknown, params: readonly ParameterDeclaration[], m?: ExpressionWork): CheckedOperation {
-  const r = checkOperation(item, params, m);
+export function checkedOp(item: unknown, params: readonly ParameterDeclaration[]): CheckedOperation {
+  const r = checkOperation(item, params);
   assert.ok(r.ok, "expected the operation to check");
   return r.operation;
 }
@@ -55,8 +54,8 @@ export function contributors(r: OperationRun): number[][] {
   return l.contributors;
 }
 
-export function invalidOperationBinding(op: CheckedOperation, bindings: readonly Binding[], message?: string, m?: ExpressionWork) {
-  assert.deepEqual(runOperation(op, bindings, m), { ok: false, reason: "invalid-binding" }, message);
+export function invalidOperationBinding(op: CheckedOperation, bindings: readonly Binding[], message?: string) {
+  assert.deepEqual(runOperation(op, bindings), { ok: false, reason: "invalid-binding" }, message);
 }
 export const mapInput = (label: string) => {
   const [context, filing, role] = MAPS[label]!;
@@ -71,14 +70,14 @@ export const ids = (n: number) => make(set(idRow), Array.from({ length: n }, (_,
 
 // Summaries.
 
-export function checkedSummary(item: unknown, params: readonly ParameterDeclaration[], m?: ExpressionWork): CheckedSummary {
-  const r = checkSummary(item, params, m);
+export function checkedSummary(item: unknown, params: readonly ParameterDeclaration[]): CheckedSummary {
+  const r = checkSummary(item, params);
   assert.ok(r.ok, "expected the summary to check");
   return r.summary;
 }
 
-export function summaryRan(s: CheckedSummary, bindings: readonly Binding[], m?: ExpressionWork): SummaryRun {
-  const r = runSummary(s, bindings, m);
+export function summaryRan(s: CheckedSummary, bindings: readonly Binding[]): SummaryRun {
+  const r = runSummary(s, bindings);
   assert.ok(r.ok, "expected the run to succeed");
   return r.run;
 }
@@ -96,13 +95,6 @@ export function invalidSummary(item: unknown, params: readonly ParameterDeclarat
   assert.deepEqual(checkSummary(item, params), { ok: false, reason: "invalid-program" }, message);
 }
 
-export function invalidSummaryBinding(s: CheckedSummary, bindings: readonly Binding[], message?: string, m?: ExpressionWork) {
-  assert.deepEqual(runSummary(s, bindings, m), { ok: false, reason: "invalid-binding" }, message);
-}
-
-export function reportSummary(t: TestContext, name: string, m: ExpressionWork, r?: SummaryRun) {
-  const sizes = r === undefined
-    ? ""
-    : ` domain ${r.domainSize} inputs ${r.inputSize} rows ${r.resultSize} result nodes ${r.resultNodes} storage ${json(r.storage())}`;
-  t.diagnostic(`${name}:${sizes} ${json(m.toJSON())}`);
+export function invalidSummaryBinding(s: CheckedSummary, bindings: readonly Binding[], message?: string) {
+  assert.deepEqual(runSummary(s, bindings), { ok: false, reason: "invalid-binding" }, message);
 }

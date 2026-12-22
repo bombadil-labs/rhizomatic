@@ -1,8 +1,7 @@
 // Shared comparison across supplied reads, discoveries, probes and corrections: spec/alg2/04-coverage.md and 08-discovery.md.
 
 import type { Correction } from "./correct.ts";
-import type { DemandEntry, Demands, DemandsWork } from "./demands.ts";
-import { DemandsWork as Meter } from "./demands.ts";
+import type { DemandEntry, Demands } from "./demands.ts";
 import type { Column } from "./internal/acquire.ts";
 import { KINDS, openSharedRun, runShared, sealSharedRun, type SharedRun, type SharedStep } from "./internal/shared.ts";
 import type { IndexName, Request } from "./request.ts";
@@ -98,9 +97,8 @@ export function acquireShared(
   at: bigint | null,
   columns: readonly Column[],
   steps: readonly SharedStep[],
-  meter: DemandsWork = new Meter(),
 ): SharedResult {
-  const r = runShared(at, columns, steps, meter);
+  const r = runShared(at, columns, steps);
   if (!r.ok) return { ok: false, reason: r.reason, step: r.step };
   if (r.state === null) throw new Error("a run without a label returns its state");
   return { ok: true, run: sealSharedRun(r.state) };

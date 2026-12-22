@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import type { Decision, Restriction } from "../src/program.ts";
 import { selectPublications } from "../src/publication.ts";
 import { decodeInvocation } from "../src/invocation.ts";
-import { bindRoot, compareRoot, isRootBinding, rootBindingBytes, RootWork } from "../src/root.ts";
+import { bindRoot, compareRoot, isRootBinding, rootBindingBytes } from "../src/root.ts";
 import {
   A_PUBLISHED, A_SPEC, C_PUBLISHED, C_SPEC, D_PUBLISHED, E_PUBLISHED, E_SPEC, rootHex, rootItems, R_ARG, callHex, C_DIGEST, ar,
   type RootSpec,
@@ -30,7 +30,6 @@ describe("invocations §4: wrong roots decode yet never equal an authorized root
     selection: selectionOf(E_PARENT, [FILTER]), args: [["r", R()]], answers: ["keep"], level: "replay", clock: 0n, table: eTable(),
     assignments: [["s", [0, 1]]], restrictions,
   });
-  const meter = () => new RootWork();
 
   test("E with retained [[0],[1,\"A\",03,[]]]: decodes; the authorized E differs; no table can bind the repeated A", () => {
     const wrong: RootSpec = { ...E_SPEC, restrictions: [[[0], 0, [[0], [1, "A", "03", []]]]] };
@@ -42,9 +41,7 @@ describe("invocations §4: wrong roots decode yet never equal an authorized root
   test("A with no arguments: decodes; differs in length, so no octet is compared", () => {
     const items = rootItems(A_SPEC);
     items[5] = "80";
-    const m = meter();
-    assert.equal(compareRoot(A(), claim(ar(...items)), m), false);
-    assert.deepEqual([m.comparisons, m.comparedOctets, m.matches], [1, 0, 0]);
+    assert.equal(compareRoot(A(), claim(ar(...items))), false);
     // A binding without r cannot exist: invalid-binding at parameters[0].
     assert.equal(outcome(go({ selection: selectionOf(hex(P), []), answers: ["keep"] })), `invalid-binding [["parameters",0]]`);
   });
@@ -94,9 +91,7 @@ describe("invocations §5: admission, resolution and path failures give no selec
     assert.deepEqual(rows.map((r) => (r.ok ? "ok" : r.reason)),
       ["invalid-binding", "invalid-binding", "address-mismatch", "invalid-encoding", "invalid-encoding", "address-mismatch"]);
     for (const r of rows) {
-      const m = new RootWork();
-      assert.throws(() => bindRoot(r as never, [["r", R()]], ["keep"], [], "answer", false, null, [], [], [], () => true, m), TypeError);
-      assert.equal(m.bindings, 0);
+      assert.throws(() => bindRoot(r as never, [["r", R()]], ["keep"], [], "answer", false, null, [], [], [], () => true), TypeError);
     }
   });
 });
@@ -291,11 +286,9 @@ describe("binding faults and competing faults", () => {
   });
 
   test("no binding or root on any refusal; the meter counts the refusal and no root", () => {
-    const m = new RootWork();
     const r = go({ selection: ONE_SEL(), args: labArgs(), answers: ["nope"], level: "replay", table: labTable(),
-      assignments: [["lab", [0]], ["engineering", [1]], ["maps", [2]], ["changes", [2, 3]]], meter: m });
+      assignments: [["lab", [0]], ["engineering", [1]], ["maps", [2]], ["changes", [2, 3]]] });
     assert.deepEqual(r, { ok: false, reason: "invalid-binding", site: [] });
-    assert.deepEqual([m.bindings, m.refusals, m.roots, m.hashes, m.sizedOctets, m.writtenOctets], [1, 1, 0, 0, 0, 0]);
   });
 });
 

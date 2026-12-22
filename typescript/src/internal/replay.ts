@@ -1,13 +1,13 @@
 // Standalone evaluation and Replay items: spec/alg2/15-replay.md §§1–3 and 5.
 
 import { isIndexName, keyResponseType, type IndexName } from "../request.ts";
-import { ExecutionLimit, memberWork, Reader, Work } from "../restricted.ts";
-import { ValueWork, type Value } from "../value.ts";
+import { ExecutionLimit, Reader } from "../restricted.ts";
+import { type FractionBudget, freshFractionBudget } from "./fractions.ts";
+import type { Value } from "../value.ts";
 import {
-  checkedDigest, compareSpans, fault, itemInput, openDomain, readPair, readShape, readText, refusals, settleItem, snapshotItem, type Span,
+  checkedDigest, compareSpans, fault, itemInput, openDomain, readPair, readShape, readText, refusals, snapshotItem, type Span,
 } from "./items.ts";
 import { compareOctets, copy, sameOctets } from "./octets.ts";
-import { exposeCounts } from "./counts.ts";
 import { lowerLimits, position } from "./host.ts";
 
 export interface ReplayLimits {
@@ -33,46 +33,6 @@ export const REPLAY_LIMITS: ReplayLimits = Object.freeze({
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
 export function loweredReplay(limits: unknown): ReplayLimits {
   return lowerLimits(REPLAY_LIMITS, limits);
-}
-
-function counters() {
-  return {
-    items: 0, evaluations: 0, replays: 0,
-    inputOctets: 0,
-    copiedOctets: 0,
-    framedOctets: 0, framedItems: 0,
-    pairScans: 0, pairScanOctets: 0,
-    proofScans: 0, proofScanOctets: 0,
-    hashes: 0, hashedOctets: 0,
-    typeNodes: 0, valueNodes: 0, typeChecks: 0, valueComparisons: 0, valueComponents: 0, valueOctets: 0, valueWidths: 0, fractions: 0,
-    sequences: 0, digests: 0,
-    revisions: 0, contexts: 0, requests: 0, keys: 0, keyNodes: 0, authorities: 0, authentications: 0,
-    revisionComparisons: 0, revisionOctets: 0,
-    nameSteps: 0, nameSearches: 0, nameOctets: 0,
-    tripleComparisons: 0, tripleOctets: 0,
-    issuerComparisons: 0, issuerOctets: 0,
-    proofShapes: 0, proofComparisons: 0, proofOctets: 0,
-    equalities: 0, equalityOctets: 0,
-  };
-}
-type Counters = ReturnType<typeof counters>;
-export interface ReplayWork extends Readonly<Counters> {}
-let countsOf: (meter: unknown) => Counters;
-
-export class ReplayWork {
-  readonly #counts = counters();
-
-  static {
-    exposeCounts(ReplayWork, counters(), (m: ReplayWork) => m.#counts);
-    countsOf = (meter) => {
-      if (typeof meter !== "object" || meter === null || !(#counts in meter)) throw new TypeError("the meter must be a ReplayWork");
-      return (meter as ReplayWork).#counts;
-    };
-  }
-
-  toJSON() {
-    return { ...this.#counts };
-  }
 }
 
 export type ReplayKind = "evaluation" | "replay";
@@ -215,21 +175,11 @@ export function evaluationAuthentication(x: ReplayItem, i: number): {
   return { proof: copy(a.proof), signer: copy(a.signer), ref: copy(a.ref), signature: copy(a.signature) };
 }
 
-export function replayEqualityOctets(meter: ReplayWork): number {
-  return countsOf(meter).equalityOctets;
-}
-
-export function sameReplayItemWith(a: unknown, b: unknown, meter: unknown): boolean {
-  const counts = countsOf(meter);
+export function sameReplayItemWith(a: unknown, b: unknown): boolean {
   const sa = stateOf(a);
   const sb = stateOf(b);
   if (sa.kind !== sb.kind) throw new TypeError("only items of the same kind are compared");
-  const x = sa.bytes;
-  const y = sb.bytes;
-  counts.equalities++;
-  const [same, examined] = sameOctets(x, y);
-  counts.equalityOctets += examined;
-  return same;
+  return sameOctets(sa.bytes, sb.bytes);
 }
 
 const DOMAINS: Readonly<Record<ReplayKind, string>> = Object.freeze({ evaluation: "rhizomatic.evaluation", replay: "rhizomatic.replay" });
@@ -238,37 +188,28 @@ const REFUSED = { evaluation: EVALUATION, replay: { ...EVALUATION, invalid: refu
 const SIGNATURE_DOMAIN = "rhizomatic.signature";
 const PROOF_OCTETS = 167;
 
-export function decodeReplayWith(domain: unknown, bytes: unknown, expected: unknown, meter: unknown, requested: ReplayLimits, outer: Work | null = null): DecodeReplayItem {
-  const counts = countsOf(meter);
+export function decodeReplayWith(
+  domain: unknown, bytes: unknown, expected: unknown, requested: ReplayLimits, fractions: FractionBudget = freshFractionBudget(),
+): DecodeReplayItem {
   const limits = loweredReplay(requested);
   if (domain !== "evaluation" && domain !== "replay") throw new TypeError("the domain is \"evaluation\" or \"replay\"");
   const input = itemInput(bytes, expected);
-  counts.items++;
-  counts[domain === "evaluation" ? "evaluations" : "replays"]++;
   if (input.item.length > limits.octets) throw new ExecutionLimit(`a ${domain} item exceeds ${limits.octets} octets`);
-  const work = memberWork(outer);
-  const vm = new ValueWork(work);
-  const local = counters();
-  try {
-    const owned = snapshotItem(input, work);
-    const item = owned.item;
-    local.inputOctets += item.length;
-    const read = readShape(item, DOMAINS[domain], vm, REFUSED[domain], (r, count): Fields => {
-      const shape = new ShapeReader(item, r, vm, local, limits);
-      return domain === "evaluation" ? { evaluation: shape.evaluation(count), replay: null } : { evaluation: null, replay: shape.replay(count) };
-    });
-    if (read.ok === false) return read;
-    const digest = checkedDigest(owned, work);
-    if (digest === null) return { ok: false, reason: "address-mismatch" };
-    return { ok: true, item: constructItem(Object.freeze({ kind: domain, bytes: item, digest, ...read.fields })) };
-  } finally {
-    settleItem(counts, local, work, vm);
-  }
+  const owned = snapshotItem(input);
+  const item = owned.item;
+  const read = readShape(item, DOMAINS[domain], REFUSED[domain], (r, count): Fields => {
+    const shape = new ShapeReader(item, r, limits, fractions);
+    return domain === "evaluation" ? { evaluation: shape.evaluation(count), replay: null } : { evaluation: null, replay: shape.replay(count) };
+  });
+  if (read.ok === false) return read;
+  const digest = checkedDigest(owned);
+  if (digest === null) return { ok: false, reason: "address-mismatch" };
+  return { ok: true, item: constructItem(Object.freeze({ kind: domain, bytes: item, digest, ...read.fields })) };
 }
 
 type Fields = Pick<ItemState, "evaluation" | "replay">;
-function proofShape(view: Uint8Array, work: Work): { signer: Uint8Array; ref: Uint8Array; signature: Uint8Array } | null {
-  const opened = openDomain(view, SIGNATURE_DOMAIN, work, EVALUATION);
+function proofShape(view: Uint8Array): { signer: Uint8Array; ref: Uint8Array; signature: Uint8Array } | null {
+  const opened = openDomain(view, SIGNATURE_DOMAIN, EVALUATION);
   if (!opened.ok || opened.count !== 6) return null;
   const r = opened.reader;
   const signer = r.bstrView();
@@ -283,18 +224,16 @@ function proofShape(view: Uint8Array, work: Work): { signer: Uint8Array; ref: Ui
 class ShapeReader {
   readonly #item: Uint8Array;
   readonly #r: Reader;
-  readonly #vm: ValueWork;
-  readonly #c: Counters;
   readonly #limits: ReplayLimits;
+  readonly #fractions: FractionBudget;
   #keyNodes = 0;
   #authorities = 0;
 
-  constructor(item: Uint8Array, r: Reader, vm: ValueWork, c: Counters, limits: ReplayLimits) {
+  constructor(item: Uint8Array, r: Reader, limits: ReplayLimits, fractions: FractionBudget) {
     this.#item = item;
     this.#r = r;
-    this.#vm = vm;
-    this.#c = c;
     this.#limits = limits;
+    this.#fractions = fractions;
   }
 
   replay(count: number): ReplayFields {
@@ -316,7 +255,6 @@ class ShapeReader {
 
   /** A 32-octet byte string. */
   #digest(): Uint8Array {
-    this.#c.digests++;
     const v = this.#r.bstrView();
     if (v === null || v.length !== 32) fault();
     return v!;
@@ -326,7 +264,6 @@ class ShapeReader {
   #sequence(remaining: number, what: string): number {
     const n = this.#r.arrayHead();
     if (n === null) fault();
-    this.#c.sequences++;
     if (n! > remaining) throw new ExecutionLimit(`an item exceeds its allowance of ${what}`);
     return n!;
   }
@@ -336,17 +273,11 @@ class ShapeReader {
     const n = this.#sequence(this.#limits.revisions, "revisions");
     const out: RevisionState[] = [];
     for (let i = 0; i < n; i += 1) {
-      this.#c.revisions++;
       if (this.#r.arrayHead() !== 2) fault();
       const name = readText(this.#item, this.#r);
       const revision = this.#r.bstrView();
       if (revision === null || revision.length === 0) fault();
-      if (i > 0) {
-        this.#c.revisionComparisons++;
-        const [order, examined] = compareSpans(this.#item, out[i - 1]!.span, name.span);
-        this.#c.revisionOctets += examined;
-        if (order >= 0) fault();
-      }
+      if (i > 0 && compareSpans(this.#item, out[i - 1]!.span, name.span) >= 0) fault();
       out.push(Object.freeze({ name: name.text, span: name.span, revision: revision! }));
     }
     return Object.freeze(out);
@@ -355,19 +286,15 @@ class ShapeReader {
   /** Canonical embedded pair whose type must be a named record (head 82 0e after the pair head). */
   #context(): Value {
     const start = this.#r.position;
-    const pair = readPair(this.#item, this.#r, this.#vm, this.#c);
-    this.#c.contexts++;
+    const pair = readPair(this.#item, this.#r, this.#fractions);
     if (this.#item[start + 1] !== 0x82 || this.#item[start + 2] !== 0x0e) fault();
     this.#r.seek(pair.end);
     return pair.value;
   }
 
-  /** One request name compared with one revision name: the order and the octets examined. */
+  /** One request name compared with one revision name. */
   #nameStep(revision: RevisionState, name: Span): number {
-    this.#c.nameSteps++;
-    const [order, examined] = compareSpans(this.#item, revision.span, name);
-    this.#c.nameOctets += examined;
-    return order;
+    return compareSpans(this.#item, revision.span, name);
   }
 
   /** Checks name membership via a forward pass over sorted revisions (at most one fallback search on out-of-order names, which then fails). */
@@ -377,17 +304,10 @@ class ShapeReader {
     let prev: { readonly name: Span; readonly index: Span; readonly key: Span } | null = null;
     let cursor = 0;
     for (let i = 0; i < n; i += 1) {
-      this.#c.requests++;
       if (this.#r.arrayHead() !== 5) fault();
       const name = readText(this.#item, this.#r);
       // Relative order against the previous request's name, used by the monotonicity check below.
-      let nameOrder = 1;
-      if (prev !== null) {
-        this.#c.tripleComparisons++;
-        const [order, examined] = compareSpans(this.#item, prev.name, name.span);
-        this.#c.tripleOctets += examined;
-        nameOrder = -order;
-      }
+      const nameOrder = prev === null ? 1 : -compareSpans(this.#item, prev.name, name.span);
       let revision = -1;
       if (nameOrder >= 0) {
         for (; cursor < revisions.length; cursor += 1) {
@@ -397,7 +317,6 @@ class ShapeReader {
         }
       } else {
         // The cursor names the previous request’s revision. Only earlier revisions can match.
-        this.#c.nameSearches++;
         let lo = 0;
         let hi = cursor;
         while (lo < hi) {
@@ -416,22 +335,16 @@ class ShapeReader {
       if (!isIndexName(index.text)) fault();
       // The key: a complete canonical pair with one of the index's key schemas.
       const keyStart = this.#r.position;
-      const key = readPair(this.#item, this.#r, this.#vm, this.#c);
-      this.#c.keys++;
-      if (keyResponseType(index.text, key.value, this.#vm) === null) fault();
+      const key = readPair(this.#item, this.#r, this.#fractions);
+      if (keyResponseType(index.text, key.value) === null) fault();
       const triple = { name: name.span, index: index.span, key: [keyStart, key.end] as const };
       // Order before the key's nodes join the aggregate: a repeat at the crossing key is a fault.
       if (prev !== null) {
         if (nameOrder < 0) fault();
         if (nameOrder === 0) {
-          const [byIndex, examined] = compareSpans(this.#item, prev.index, triple.index);
-          this.#c.tripleOctets += examined;
+          const byIndex = compareSpans(this.#item, prev.index, triple.index);
           if (byIndex > 0) fault();
-          if (byIndex === 0) {
-            const [byKey, keyExamined] = compareSpans(this.#item, prev.key, triple.key);
-            this.#c.tripleOctets += keyExamined;
-            if (byKey >= 0) fault();
-          }
+          if (byIndex === 0 && compareSpans(this.#item, prev.key, triple.key) >= 0) fault();
         }
       }
       prev = triple;
@@ -439,7 +352,6 @@ class ShapeReader {
         throw new ExecutionLimit(`request keys exceed ${this.#limits.keyNodes} expanded nodes`);
       }
       this.#keyNodes += key.nodes;
-      this.#c.keyNodes += key.nodes;
       this.#r.seek(key.end);
       const strict = this.#r.bool();
       if (strict === null) fault();
@@ -461,17 +373,11 @@ class ShapeReader {
     if (n === 0) fault();
     const out: AuthorityState[] = [];
     for (let j = 0; j < n; j += 1) {
-      this.#c.authorities++;
       if (this.#r.arrayHead() !== 3) fault();
       const issuer = this.#digest();
       const observer = this.#digest();
       const observation = this.#digest();
-      if (j > 0) {
-        this.#c.issuerComparisons++;
-        const [order, examined] = compareOctets(out[j - 1]!.issuer, issuer);
-        this.#c.issuerOctets += examined;
-        if (order >= 0) fault();
-      }
+      if (j > 0 && compareOctets(out[j - 1]!.issuer, issuer) >= 0) fault();
       out.push(Object.freeze({ issuer, observer, observation }));
     }
     return Object.freeze(out);
@@ -481,24 +387,13 @@ class ShapeReader {
   #authentications(): readonly AuthenticationState[] {
     const n = this.#sequence(this.#limits.authentications, "authentications");
     const out: AuthenticationState[] = [];
-    const work = ValueWork.budget(this.#vm);
     for (let i = 0; i < n; i += 1) {
-      this.#c.authentications++;
       // The length is read from the head before the contents are opened.
       const proof = this.#r.bstrView();
       if (proof === null || proof.length !== PROOF_OCTETS) fault();
-      this.#c.proofShapes++;
-      const before = work.framed;
-      const shape = proofShape(proof!, work);
-      this.#c.proofScans++;
-      this.#c.proofScanOctets += work.framed - before;
+      const shape = proofShape(proof!);
       if (shape === null) fault();
-      if (i > 0) {
-        this.#c.proofComparisons++;
-        const [order, examined] = compareOctets(out[i - 1]!.proof, proof!);
-        this.#c.proofOctets += examined;
-        if (order >= 0) fault();
-      }
+      if (i > 0 && compareOctets(out[i - 1]!.proof, proof!) >= 0) fault();
       out.push(Object.freeze({ proof: proof!, ...shape! }));
     }
     return Object.freeze(out);

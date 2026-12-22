@@ -237,8 +237,6 @@ describe("§53: edits, selections and withholding", () => {
     assert.equal(on.r.ok, false);
     assert.deepEqual(answersOf(on.log), [0, 2], "only first strict positions are requested");
     // The surplus true is refused before any item is assembled, not only by the final comparison.
-    assert.deepEqual([on.meter.assemblies, on.meter.flagChecks], [0, 2]);
-    assert.equal(off.meter.gates, 2, "both first strict uses of the group are checked; the second fails");
     assert.equal(readyModel().table[1]!.strict, false);
     void clean;
   });

@@ -212,7 +212,7 @@ describe("§9 Window: three items with the restrictions in both orders", () => {
     for (const answers of [selections.both, selections.original]) {
       const p = produce(windowInputs(answers, changed));
       assert.equal(site(p.r.outcome as never), `invalid-binding [["instructions",2],["instructions",1],["slots",1]]`);
-      assert.deepEqual([p.r.basis, p.r.links, p.meter.bases], [null, null, 0]);
+      assert.deepEqual([p.r.basis, p.r.links], [null, null]);
     }
   });
 });

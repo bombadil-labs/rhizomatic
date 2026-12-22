@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisBytes, basisRequest, basisRequests, BasisWork, decodeBasis, projectBasis } from "../src/basis.ts";
+import { basisBytes, basisRequest, basisRequests, decodeBasis, projectBasis } from "../src/basis.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 import { runShared, runStepInstruction, runStepInstance, runInstance } from "../src/program.ts";
 import { sharedEntryFields, sharedUses } from "../src/shared.ts";
 import { encodeRequest } from "../src/request.ts";
 import { encodeValuePair } from "../src/value.ts";
-import { linkEntry, linkPosition, ProduceWork } from "../src/produce.ts";
+import { linkEntry, linkPosition } from "../src/produce.ts";
 import { ar, clean, hex, sha, tx, unhex } from "./hand.ts";
 import { selectionOf, choiceOf } from "./root-fixture.ts";
 import { JONE, PIN, POLICY } from "./publication-fixture.ts";
@@ -132,13 +132,11 @@ describe("§11: One and Two at Start, Withdraw and Restore", () => {
     const { r } = produce(lab("One", "withdraw"));
     const b = checkItem(r, ...ELEVEN.One.withdraw);
     const links = r.links!;
-    const meter = new ProduceWork();
-    assert.deepEqual(PERMUTATION.map((_, e) => linkPosition(links, e, meter)), PERMUTATION);
+    assert.deepEqual(PERMUTATION.map((_, e) => linkPosition(links, e)), PERMUTATION);
     const inverse: number[] = [];
     PERMUTATION.forEach((p, e) => { inverse[p] = e; });
-    assert.deepEqual(inverse.map((_, p) => linkEntry(links, p, meter)), inverse);
+    assert.deepEqual(inverse.map((_, p) => linkEntry(links, p)), inverse);
     // One position examined per lookup.
-    assert.deepEqual([meter.lookups, meter.positions], [42, 42]);
     const run = runOf(r);
     const shared = runShared(run);
     // Follow every use of every position: its step, kind, instance and site name the same question.
@@ -178,8 +176,7 @@ describe("§11: One and Two at Start, Withdraw and Restore", () => {
     const missing = hex(encodeRequest(sharedEntryFields(runShared(run), linkEntry(success.r.links!, 4)).request));
     for (const name of ["One", "Two"] as const) {
       const o = lab(name, "withdraw", [17]);
-      const meter = new ProduceWork();
-      const p = produce(o, meter);
+      const p = produce(o);
       assert.equal(site(p.r.outcome as never), `incomplete [["instructions",24]]`);
       assert.deepEqual([p.r.basis, p.r.links, "run" in p.r.outcome], [null, null, false]);
       const refusal = clean(ar(tx("rhizomatic.result"), "02", tx("preview.1"), tx("refusal"), tx("incomplete"), ar(ar(tx("instructions"), "1818"))));
@@ -189,8 +186,6 @@ describe("§11: One and Two at Start, Withdraw and Restore", () => {
       const answers = (p.log as Call[]).filter((c) => c.kind === "answer");
       assert.equal(answers[answers.length - 1]!.arg, missing, "the last answer asked is the withheld question");
       // No Basis attempt: nothing prepared, ordered, sized, written or read.
-      assert.deepEqual([meter.bases, meter.entries, meter.pairs, meter.sizedOctets, meter.writtenOctets, meter.basis.items, meter.links],
-        [0, 0, 0, 0, 0, 0, 0]);
     }
   });
 
@@ -255,11 +250,10 @@ describe("§12: which two empty answers did Loose need?", () => {
     for (const comp of ["E", "S"] as const) {
       const w = new Set([keyOfUse(c, { site: 37, ask: askAt(comp, incomingOf("b")) })]);
       const o = tool("loose01", w);
-      const meter = new ProduceWork();
-      const p = produce(o, meter);
+      const p = produce(o);
       assert.equal(site(p.r.outcome as never), `incomplete [["instructions",37]]`, comp);
       againstRunner(o, p);
-      assert.deepEqual([p.r.basis, meter.bases, meter.entries, meter.basis.items], [null, 0, 0, 0]);
+      assert.deepEqual(p.r.basis, null);
     }
   });
 
@@ -274,11 +268,9 @@ describe("§12: which two empty answers did Loose need?", () => {
   test("each produced item passes the default reader at its digest with a fresh meter", () => {
     for (const which of ["connect01", "connect05", "loose01"] as const) {
       const b = produce(tool(which)).r.basis!;
-      const m = new BasisWork();
       const bytes = basisBytes(b);
-      const d = decodeBasis(bytes, unhex(sha(hex(bytes))), m);
+      const d = decodeBasis(bytes, unhex(sha(hex(bytes))));
       assert.ok(d.ok);
-      assert.equal(m.hashes, 1 + TWELVE[which][2]);
     }
   });
 });
