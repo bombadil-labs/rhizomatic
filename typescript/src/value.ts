@@ -14,49 +14,34 @@
 // lives in this module because it reads and builds the private checked representation.
 
 import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
-import { MAX_POINTERS, reducedWithWidths, sha256, width, type Target } from "./assertion.ts";
+import { MAX_POINTERS, reducedWithWidths, sha256, type Target, width } from "./assertion.ts";
 import { MAX_REPORTS, ProbeWork } from "./internal/probe.ts";
 import { DiscoverWork } from "./internal/discover-work.ts";
 import { StrictWork } from "./internal/strict.ts";
 import { LIMITS as DEMAND_LIMITS } from "./internal/totals.ts";
 import { ExecutionLimit, framed, itemEnd, Unimplemented, Work } from "./restricted.ts";
 import {
-  MAX_NODES, MAX_TYPE_LEVELS, MAX_ITEM_OCTETS, MAX_RESULT_FIELDS,
-  MAX_ARITHMETIC_UNITS, MAX_OPERATION_STEPS, MAX_OPERATION_COMPONENTS, RULE_LIMITS,
+  MAX_ARITHMETIC_UNITS, MAX_ITEM_OCTETS, MAX_NODES, MAX_OPERATION_COMPONENTS, MAX_OPERATION_STEPS,
+  MAX_RESULT_FIELDS, MAX_TYPE_LEVELS, RULE_LIMITS,
 } from "./internal/limits.ts";
 import { requireCalculationKey } from "./internal/calculation.ts";
 import { isProgramArgumentKey } from "./internal/program.ts";
+import {
+  type Byt, construct, counted, type Int, isChecked, KINDS, LIST, NONE, type Num, type Occ, open,
+  OPTION, type P, payloadCounts, payloadNodes, RECORD, type ScalarKind, SCALARS, SET, type Some,
+  TARGET, type Tgt, TUPLE, type Ty, typeLevels, typeNodes, Value, type ValueInput, type ValueType,
+} from "./internal/value/rep.ts";
+import { ExpressionWork, ValueWork } from "./internal/value/work.ts";
+
+export { type ScalarKind, Value, type ValueInput, type ValueType } from "./internal/value/rep.ts";
+export { ExpressionWork, ValueWork } from "./internal/value/work.ts";
+
 
 /** The local limits of one construction (docs/alg2/3-1-typed-keys.md, "One order and bounded work"). */
 export { MAX_TYPE_LEVELS };
 export { MAX_NODES };
 /** Each numerator by opposite denominator width product of one Number comparison. */
 export const MAX_COMPARISON_WIDTH = 1_048_576;
-
-/** The ten scalar types take the Target tags, in ascending variant order. */
-export type ScalarKind = Target["kind"];
-
-/** A fully expanded type. Named fields and tuple items are sequences, so duplicates can be seen. */
-export type ValueType =
-  | { readonly kind: ScalarKind }
-  | { readonly kind: "target" }
-  | { readonly kind: "option"; readonly of: ValueType }
-  | { readonly kind: "list"; readonly of: ValueType }
-  | { readonly kind: "set"; readonly of: ValueType }
-  | { readonly kind: "record"; readonly fields: readonly (readonly [string, ValueType])[] }
-  | { readonly kind: "tuple"; readonly items: readonly ValueType[] };
-
-/**
- * One input of a type. A scalar takes its own Target shape and Target takes any of the ten.
- * An Option takes None or Some. A list, a set and a tuple take sequences. A named record takes a
- * sequence of name/value pairs in any order.
- */
-export type ValueInput =
-  | Target
-  | { readonly kind: "none" }
-  | { readonly kind: "some"; readonly value: ValueInput }
-  | readonly ValueInput[]
-  | readonly (readonly [string, ValueInput])[];
 
 export type Ordering = "less" | "equal" | "greater";
 
@@ -69,142 +54,6 @@ export type CompareResult =
 export type MemberResult =
   | { readonly ok: true; readonly member: boolean }
   | { readonly ok: false; readonly reason: "ill-typed" };
-
-/**
- * Counts for typed values, kept apart from the ten counters of Work. The fraction budget of a
- * construction stays on Work: pass the same Work to share one budget across operations.
- */
-export class ValueWork {
-  readonly #work: Work;
-  #typeNodes = 0;
-  #valueNodes = 0;
-  #typeChecks = 0;
-  #comparisons = 0;
-  #components = 0;
-  #octets = 0;
-  #widths = 0;
-
-  constructor(work: Work = new Work()) {
-    if (!(work instanceof Work)) throw new TypeError("a ValueWork needs a Work");
-    this.#work = work;
-  }
-
-  /** The meter that holds the fraction budget. */
-  get work() { return this.#work; }
-  /** Type and input value occurrences visited by construction, each shared input per appearance. */
-  get typeNodes() { return this.#typeNodes; }
-  get valueNodes() { return this.#valueNodes; }
-  /** Type nodes examined to check that two checked values have the same type. */
-  get typeChecks() { return this.#typeChecks; }
-  /** Element comparisons: one per sort, deduplication or probe step, or compareValues call. */
-  get comparisons() { return this.#comparisons; }
-  /** Value components visited inside those comparisons, the compared elements included. */
-  get components() { return this.#components; }
-  /** Text charges UTF-8 widths on each validation and on both sides through the last
-   * scalar compared. An unpaired surrogate charges its two input bytes. For byte arrays
-   * count each snapshot once per construction and one unit per compared position. */
-  get octets() { return this.#octets; }
-  /** Integer magnitude octets measured at construction and width products of Number comparisons. */
-  get widths() { return this.#widths; }
-
-  toJSON() {
-    return {
-      typeNodes: this.#typeNodes,
-      valueNodes: this.#valueNodes,
-      typeChecks: this.#typeChecks,
-      comparisons: this.#comparisons,
-      components: this.#components,
-      octets: this.#octets,
-      widths: this.#widths,
-      fractions: this.#work.fractions,
-    };
-  }
-
-  static nodes(m: ValueWork, type: number, value: number): void {
-    m.#typeNodes += type;
-    m.#valueNodes += value;
-  }
-  static budget(m: ValueWork): Work { return m.#work; }
-  static typeCheck(m: ValueWork): void { m.#typeChecks++; }
-  static comparisonCount(m: ValueWork): number { return m.#comparisons; }
-  static comparison(m: ValueWork): void { m.#comparisons++; }
-  static component(m: ValueWork): void { m.#components++; }
-  static octets(m: ValueWork, n: number): void { m.#octets += n; }
-  static widths(m: ValueWork, n: number): void { m.#widths += n; }
-}
-
-// ---------------------------------------------------------------------------------------------
-// The checked representation. Private to this module and never handed out.
-
-const KINDS = [
-  "bool",
-  "number",
-  "text",
-  "bytes",
-  "time",
-  "entity",
-  "ref",
-  "key",
-  "external",
-  "occurrence",
-] as const satisfies readonly ScalarKind[];
-const TARGET = 10;
-const OPTION = 11;
-const LIST = 12;
-const SET = 13;
-const RECORD = 14;
-const TUPLE = 15;
-
-type Ty =
-  | { readonly k: number } // 0–9 scalars, 10 Target
-  | { readonly k: typeof OPTION | typeof LIST | typeof SET; readonly of: Ty }
-  | {
-      readonly k: typeof RECORD;
-      /** Names in ascending unsigned UTF-8 order and their corresponding types. */
-      readonly names: readonly string[];
-      readonly types: readonly Ty[];
-    }
-  | { readonly k: typeof TUPLE; readonly types: readonly Ty[] };
-
-interface Num { readonly n: bigint; readonly d: bigint; readonly wn: number; readonly wd: number }
-interface Int { readonly z: bigint; readonly w: number }
-interface Byt { readonly media: string; readonly contents: Uint8Array }
-interface Occ { readonly address: Uint8Array; readonly position: Int }
-interface Tgt { readonly v: number; readonly p: P }
-interface Some { readonly some: P }
-const NONE: unique symbol = Symbol("None");
-type P = boolean | Num | string | Byt | Int | Uint8Array | readonly string[] | Occ | Tgt | typeof NONE | Some | readonly P[];
-
-const SCALARS: readonly Ty[] = Array.from({ length: 11 }, (_, k) => Object.freeze({ k }));
-
-// TypeScript enforces private constructors only at compile time. Only the checker holds this token.
-const checked = Symbol("checked value");
-let construct: (type: Ty, payload: P) => Value;
-let open: (value: unknown) => { type: Ty; payload: P };
-let isChecked: (value: object) => boolean;
-
-/** One checked value: its full type and canonical contents. Immutable from outside this module. */
-export class Value {
-  readonly #type: Ty;
-  readonly #payload: P;
-  private constructor(token: typeof checked, type: Ty, payload: P) {
-    if (token !== checked) throw new TypeError("use makeValue to construct a Value");
-    this.#type = type;
-    this.#payload = payload;
-    Object.freeze(this);
-  }
-  static {
-    construct = (type, payload) => new Value(checked, type, payload);
-    isChecked = (value) => #payload in value;
-    open = (value) => {
-      if (typeof value !== "object" || value === null || !(#payload in value)) {
-        throw new TypeError("expected a checked Value from makeValue");
-      }
-      const v = value as Value;
-      return { type: v.#type, payload: v.#payload };
-    };
-  }
-}
 
 // ---------------------------------------------------------------------------------------------
 // Construction
@@ -569,68 +418,6 @@ function canonicalSet(m: ValueWork, of: Ty, elements: P[]): P[] {
     if (out.length === 0 || element(m, of, out[out.length - 1]!, e) !== 0) out.push(e);
   }
   return out;
-}
-
-// ---------------------------------------------------------------------------------------------
-// Expanded sizes of checked parts, by object identity
-
-// Each count is computed once per object and never from caller storage. A checked set counts
-// its canonical elements. A shared part counts per appearance, but its count is looked up, not
-// recomputed, so a container adds one step per child.
-const payloadCounts = new WeakMap<object, number>();
-const typeCounts = new WeakMap<Ty, number>();
-const typeLevelCounts = new WeakMap<Ty, number>();
-
-/** Expanded payload nodes of a checked payload: one per scalar, None or container, per appearance. */
-function payloadNodes(ty: Ty, p: P): number {
-  const k = ty.k;
-  if (k <= TARGET || p === NONE) return 1;
-  const known = payloadCounts.get(p as object);
-  if (known !== undefined) return known;
-  let n = 1;
-  if (k === OPTION) {
-    n += payloadNodes((ty as { of: Ty }).of, (p as Some).some);
-  } else if (k === LIST || k === SET) {
-    const of = (ty as { of: Ty }).of;
-    for (const e of p as readonly P[]) n += payloadNodes(of, e);
-  } else {
-    const types = (ty as { types: readonly Ty[] }).types;
-    const items = p as readonly P[];
-    for (let i = 0; i < types.length; i += 1) n += payloadNodes(types[i]!, items[i]!);
-  }
-  payloadCounts.set(p as object, n);
-  return n;
-}
-
-function counted<T extends P>(ty: Ty, p: T): T {
-  payloadNodes(ty, p);
-  return p;
-}
-
-/** Expanded type nodes, one per type occurrence. */
-function typeNodes(ty: Ty): number {
-  const k = ty.k;
-  if (k <= TARGET) return 1;
-  const known = typeCounts.get(ty);
-  if (known !== undefined) return known;
-  let n = 1;
-  if (k === OPTION || k === LIST || k === SET) n += typeNodes((ty as { of: Ty }).of);
-  else for (const t of (ty as { types: readonly Ty[] }).types) n += typeNodes(t);
-  typeCounts.set(ty, n);
-  return n;
-}
-
-/** Type levels: a scalar, Target or empty record is one, a container one above its deepest child. */
-function typeLevels(ty: Ty): number {
-  const k = ty.k;
-  if (k <= TARGET) return 1;
-  const known = typeLevelCounts.get(ty);
-  if (known !== undefined) return known;
-  let n = 0;
-  if (k === OPTION || k === LIST || k === SET) n = typeLevels((ty as { of: Ty }).of);
-  else for (const t of (ty as { types: readonly Ty[] }).types) n = Math.max(n, typeLevels(t));
-  typeLevelCounts.set(ty, n + 1);
-  return n + 1;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -2601,119 +2388,6 @@ export type RunExpressionResult =
   | { readonly ok: true; readonly value: Value }
   | { readonly ok: false; readonly reason: "invalid-binding" };
 
-/**
- * Counts for one phase of expression work. Type, comparison and Text work goes to `values`, a
- * ValueWork that a caller may share with other operations. Pass a fresh meter to each phase to
- * see that phase alone.
- */
-export class ExpressionWork {
-  readonly #values: ValueWork;
-  #checked = 0;
-  #executed = 0;
-  #lookups = 0;
-  #declarationNodes = 0;
-  #inferredNodes = 0;
-  #constructedNodes = 0;
-  #pairs = 0;
-  #attachments = 0;
-  #expansions = 0;
-  #summaries = 0;
-  #vertexVisits = 0;
-  #edgeVisits = 0;
-  #productUnits = 0;
-  #arithmeticUnits = 0;
-
-  constructor(values: ValueWork = new ValueWork()) {
-    if (!(values instanceof ValueWork)) throw new TypeError("an ExpressionWork needs a ValueWork");
-    this.#values = values;
-  }
-
-  /** Type checks, comparisons, octets and widths, as defined by ValueWork. */
-  get values() { return this.#values; }
-  /** Expression occurrences checked, each shared input per appearance. */
-  get checked() { return this.#checked; }
-  /** Expression occurrences evaluated. An unchosen arm and a skipped operand add nothing. */
-  get executed() { return this.#executed; }
-  /** Name comparisons for declarations, record fields, bindings and reducers, and in scanning
-   * the active option binders for a binder or a local reference. */
-  get lookups() { return this.#lookups; }
-  /** Expanded type nodes of the current record type or the declared row type of values, every
-   * parameter type and each type supplied to `none`, per appearance: the nodes of the shared
-   * allowance. */
-  get declarationNodes() { return this.#declarationNodes; }
-  /** Expanded type nodes summed over record, tuple, `inject`, `none`, `some`, `extract`, `div`,
-   * `list`, `set` and Bytes `octets` occurrences, including the Option, List or Set wrapper where present. */
-  get inferredNodes() { return this.#inferredNodes; }
-  /** Expanded type and payload nodes of each constructed result, summed: records, tuples,
-   * injected Targets, Some and None, Lists with every item and Sets with each distinct element.
-   * This includes Options returned by division and Lists selected from Bytes. */
-  get constructedNodes() { return this.#constructedNodes; }
-  /** Pairs a join has formed, each counted as it is built, including in a run that then stops.
-   * A join that stops at its size bound forms none. */
-  get pairs() { return this.#pairs; }
-  /** Rows an attach has formed, each counted as it is built, including in a run that then stops.
-   * An attach that refuses ambiguous or stops at its size bound forms none. */
-  get attachments() { return this.#attachments; }
-  /** Rows an expand has formed, each counted as it is built. An expand that stops, at its size
-   * bound or anywhere else, forms none, since it sizes the whole result before forming a row. */
-  get expansions() { return this.#expansions; }
-  /** Summary rows placed in final order, one per request. Sizing, evaluation and ordering
-   * must all finish before any row is counted. */
-  get summaries() { return this.#summaries; }
-  /** Vertices a walk has visited, one per reached vertex as it leaves the queue
-   * (docs/alg2/3-61-reach.md, "Work and limits"). Indexing, sizing and link assembly add nothing.
-   * A walk that stops at output sizing has already counted every visit. */
-  get vertexVisits() { return this.#vertexVisits; }
-  /** Supplied edges a walk has visited, one per edge from a reached source, even when its
-   * destination was already reached. */
-  get edgeVisits() { return this.#edgeVisits; }
-  /** Multiplication units reserved by products that went ahead, summed over every call that used
-   * this meter. A product that does not fit adds nothing (docs/alg2/3-12-product.md). */
-  get productUnits() { return this.#productUnits; }
-  /** Arithmetic units reserved by every `add`, `sub`, `mul` and `div` that went ahead, summed over
-   * every call that used this meter: productUnits plus the other three tags. An operation that does
-   * not fit adds nothing (docs/alg2/3-13-sensors.md, "Local allowance"). */
-  get arithmeticUnits() { return this.#arithmeticUnits; }
-
-  toJSON() {
-    return {
-      checked: this.#checked,
-      executed: this.#executed,
-      lookups: this.#lookups,
-      declarationNodes: this.#declarationNodes,
-      inferredNodes: this.#inferredNodes,
-      constructedNodes: this.#constructedNodes,
-      pairs: this.#pairs,
-      attachments: this.#attachments,
-      expansions: this.#expansions,
-      summaries: this.#summaries,
-      vertexVisits: this.#vertexVisits,
-      edgeVisits: this.#edgeVisits,
-      productUnits: this.#productUnits,
-      arithmeticUnits: this.#arithmeticUnits,
-      values: this.#values.toJSON(),
-    };
-  }
-
-  static valueMeter(m: ExpressionWork): ValueWork { return m.#values; }
-  static checkedCount(m: ExpressionWork): number { return m.#checked; }
-  static executedCount(m: ExpressionWork): number { return m.#executed; }
-  static checked(m: ExpressionWork): void { m.#checked++; }
-  static executed(m: ExpressionWork): void { m.#executed++; }
-  static lookup(m: ExpressionWork): void { m.#lookups++; }
-  static declarationNodes(m: ExpressionWork, n: number): void { m.#declarationNodes += n; }
-  static inferred(m: ExpressionWork, n: number): void { m.#inferredNodes += n; }
-  static constructed(m: ExpressionWork, n: number): void { m.#constructedNodes += n; }
-  static pair(m: ExpressionWork): void { m.#pairs++; }
-  static attachment(m: ExpressionWork): void { m.#attachments++; }
-  static expansion(m: ExpressionWork): void { m.#expansions++; }
-  static summary(m: ExpressionWork): void { m.#summaries++; }
-  static vertexVisit(m: ExpressionWork): void { m.#vertexVisits++; }
-  static edgeVisit(m: ExpressionWork): void { m.#edgeVisits++; }
-  static productUnits(m: ExpressionWork, n: number): void { m.#productUnits += n; }
-  static arithmeticUnits(m: ExpressionWork, n: number): void { m.#arithmeticUnits += n; }
-}
-
 const BOOL: Ty = SCALARS[0]!;
 const NUMBER: Ty = SCALARS[1]!;
 const TEXT: Ty = SCALARS[2]!;
@@ -4540,9 +4214,6 @@ export function checkOperation(
   return checkOperationIn(item, parameters, meter, undefined);
 }
 
-// ---------------------------------------------------------------------------------------------
-// The program hook (docs/alg2/3-39-policy.md). Only ./internal/program.ts uses it.
-
 /** The state of one program check: resolvers for embedded items and the sorted local namespace. */
 interface ProgramState {
   /** A checked Value for one embedded [type, payload] array of the decoded tree, or null. */
@@ -4662,6 +4333,9 @@ export class ProgramType {
 }
 
 export type ProgramDeclaration = readonly [name: string, kind: ParameterKind, type: ProgramType];
+
+// ---------------------------------------------------------------------------------------------
+// The program hook (docs/alg2/3-39-policy.md). Only ./internal/program.ts uses it.
 
 /**
  * checkOperation for one where, project or match instruction of a program. The caller has
@@ -6454,20 +6128,6 @@ function mergeSort(items: number[], compare: (a: number, b: number) => number): 
   return items;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Construct a relation from row expressions: spec/alg2/07-relations.md §§1–2 and 6, 01 §1, 09
-// §§1–2 and 4 and 11 §§1–3 under docs/alg2/3-9-values.md.
-//
-// checkValues checks one `["values", R, rows]` item against parameter declarations, before any
-// argument exists. R is a named record or tuple type, the empty record included. Each row
-// expression is checked with no current row and must have type R exactly. runValues binds every
-// parameter once, evaluates each expression once in sequence order, orders the results by the
-// whole row and coalesces equal rows. The run keeps the checked item, the bound arguments, the
-// result, the expression count and, for each result row, every contributing zero-based position
-// in the expression sequence. A position names an expression of this item. There is no input
-// relation, operand or input row, so the handle and the run are separate from CheckedOperation
-// and OperationRun.
-
 const checkedValues = Symbol("checked values");
 
 interface Vals {
@@ -6482,6 +6142,20 @@ interface Vals {
 }
 let makeValues: (vals: Vals) => CheckedValues;
 let openValues: (value: unknown) => Vals;
+
+// ---------------------------------------------------------------------------------------------
+// Construct a relation from row expressions: spec/alg2/07-relations.md §§1–2 and 6, 01 §1, 09
+// §§1–2 and 4 and 11 §§1–3 under docs/alg2/3-9-values.md.
+//
+// checkValues checks one `["values", R, rows]` item against parameter declarations, before any
+// argument exists. R is a named record or tuple type, the empty record included. Each row
+// expression is checked with no current row and must have type R exactly. runValues binds every
+// parameter once, evaluates each expression once in sequence order, orders the results by the
+// whole row and coalesces equal rows. The run keeps the checked item, the bound arguments, the
+// result, the expression count and, for each result row, every contributing zero-based position
+// in the expression sequence. A position names an expression of this item. There is no input
+// relation, operand or input row, so the handle and the run are separate from CheckedOperation
+// and OperationRun.
 
 export type CheckValuesResult =
   | { readonly ok: true; readonly values: CheckedValues }
@@ -6740,19 +6414,6 @@ function runProgramValues(
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Count, sum, mean, collect, list and first over requested groups (spec/alg2/07-relations.md §§1, 4
-// and 6, docs/alg2/3-11-count.md, 3-14-means.md, 3-15-collect.md and 3-50-ordered-choices.md).
-//
-// K supplies the requested keys. Only A supplies the current row for the grouping expression
-// and reducer operands. The run retains the checked item, bindings, K, A and the result.
-// After ordering the result by whole row, each row still points back to its request in K
-// and the complete group of positions in A, including an empty group. For each collect field
-// of a nonempty request it also retains, per distinct element in Set order, the ascending
-// positions in A of every group row whose term produced that element (07 §6, 10 §2). For each list
-// or first field of a nonempty request with a written order it retains the ordered A positions; an
-// empty order already has the group's own order, ascending A position, which is whole-row order.
-
 const checkedSummary = Symbol("checked summary");
 
 /** The reducer tags a summary checks and runs. */
@@ -6806,6 +6467,19 @@ interface Summ {
 }
 let makeSummary: (summ: Summ) => CheckedSummary;
 let openSummary: (value: unknown) => Summ;
+
+// ---------------------------------------------------------------------------------------------
+// Count, sum, mean, collect, list and first over requested groups (spec/alg2/07-relations.md §§1, 4
+// and 6, docs/alg2/3-11-count.md, 3-14-means.md, 3-15-collect.md and 3-50-ordered-choices.md).
+//
+// K supplies the requested keys. Only A supplies the current row for the grouping expression
+// and reducer operands. The run retains the checked item, bindings, K, A and the result.
+// After ordering the result by whole row, each row still points back to its request in K
+// and the complete group of positions in A, including an empty group. For each collect field
+// of a nonempty request it also retains, per distinct element in Set order, the ascending
+// positions in A of every group row whose term produced that element (07 §6, 10 §2). For each list
+// or first field of a nonempty request with a written order it retains the ordered A positions; an
+// empty order already has the group's own order, ascending A position, which is whole-row order.
 
 export type CheckSummaryResult =
   | { readonly ok: true; readonly summary: CheckedSummary }
@@ -8412,12 +8086,6 @@ export function buildUnion(
   return { value: result, ranges, starts, demands, rows, sizes, nodes: total };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Whole discovery (spec/alg2/08-discovery.md §2, docs/alg2/3-26-whole.md)
-//
-// These helpers are callable on their own, so each checks the exact types it relies on. They read
-// checked payloads directly: nothing is decoded, revalidated or reduced again.
-
 const D_TEXT: Ty = SCALARS[2]!;
 const D_REF: Ty = SCALARS[6]!;
 const D_TARGET: Ty = SCALARS[TARGET]!;
@@ -8431,6 +8099,12 @@ const INCOMING_REF_KEY_TY = recordTy(["role", "target"], [D_TEXT, D_TARGET]);
 const KEYS_TY: Ty = Object.freeze({ k: SET, of: INCOMING_REF_KEY_TY });
 const REF_VARIANT = 6;
 const OCCURRENCE_VARIANT = 9;
+
+// ---------------------------------------------------------------------------------------------
+// Whole discovery (spec/alg2/08-discovery.md §2, docs/alg2/3-26-whole.md)
+//
+// These helpers are callable on their own, so each checks the exact types it relies on. They read
+// checked payloads directly: nothing is decoded, revalidated or reduced again.
 
 function setOf(m: ValueWork, value: { readonly type: Ty }, of: Ty): boolean {
   return value.type.k === SET && typeEqual(m, (value.type as { of: Ty }).of, of);
@@ -11399,14 +11073,6 @@ function endpointSession(bound: Bound, handle: BoundRule, budget: RunBudget) {
   });
 }
 
-// ---------------------------------------------------------------------------------------------
-// Correction rules on supplied incoming rows (docs/alg2/4-13-incoming.md), endpoint fields
-// (docs/alg2/4-14-endpoints.md) and source pointers (docs/alg2/4-15-source-pointers.md), for the
-// Basis calculation alone: calculationEvaluator checks its key before handing out this factory.
-// Nothing here checks a group, a Header or a source row as judgeRule or prepareSource does: a
-// calculation keeps every supplied row the 4.11 row check admitted, positions and contexts as they
-// are, takes each selected field and each source union from the caller's reads.
-
 /** One judged pair of a calculation visit: its group, judgment and decision. */
 export interface CalculationPair {
   /** The citing Ref n, borrowed from a response payload. Never handed to a caller. */
@@ -11430,6 +11096,14 @@ export interface CalculationPair {
    * hit, once and ascending. */
   readonly hits: readonly (readonly number[])[];
 }
+
+// ---------------------------------------------------------------------------------------------
+// Correction rules on supplied incoming rows (docs/alg2/4-13-incoming.md), endpoint fields
+// (docs/alg2/4-14-endpoints.md) and source pointers (docs/alg2/4-15-source-pointers.md), for the
+// Basis calculation alone: calculationEvaluator checks its key before handing out this factory.
+// Nothing here checks a group, a Header or a source row as judgeRule or prepareSource does: a
+// calculation keeps every supplied row the 4.11 row check admitted, positions and contexts as they
+// are, takes each selected field and each source union from the caller's reads.
 
 /** What a calculation judgment found at each exists or correlate site, flat in test then tree order,
  * null at a site of another kind. Private to this module; ./internal/calculation.ts reads it through
