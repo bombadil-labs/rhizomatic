@@ -13,7 +13,7 @@ refreshes. The report shows the changes and the exact passages behind
 them. Yesterday's report still opens. A colleague takes today's file
 offline and tries a different rule without asking the curator to rerun it.
 
-Use the [paired SEAM reviews](00-trial.md#inputs-to-freeze) as the
+Use the paired SEAM reviews as the
 rehearsal. Show both reviews together throughout. One target passed row
 replay but had a coverage objection. The later review checks a revised,
 bounded workload. Keep each review revision separate from the target it
@@ -107,7 +107,9 @@ independently. In 5D bind AT commits separately under
   refresh. Only claim completeness for the declared local selection.
   Keep author, coverage issuer, observer and reader choices separate.
   A file cannot appoint its own authority. Exercise the two remaining
-  [coverage checks](4-coverage.md#limits-of-the-evidence) in 5B.
+  [coverage checks](DECISIONS.md#unit-exits-and-unit-5-direction)
+  (a demanded read under a nonempty authored-time cutoff at all four levels,
+  and varying only the coverage trust choice on an active read) in 5B.
 - Compare the store with the existing supplied-response path. At
   identical logical inputs, including the same authority and observation
   pins, require byte agreement on canonical responses and coverage
@@ -136,7 +138,7 @@ independently. In 5D bind AT commits separately under
 Record setup and repeat time, manual edits, incorrect links caught or
 missed, missing evidence, restart and restore costs, and what a second
 reader actually reused. Compare against the lab's usual process.
-[The paper trial](00-result.md) found no clear advantage inside a shared
+The Unit 0A paper trial found no clear advantage inside a shared
 system. Count a return visit for a real question as the first useful
 signal. If nobody comes back, revisit the question with the lab.
 

@@ -1,7 +1,6 @@
 # Values and assertions · semantic cases
 
 These [chapter 01](../../spec/alg2/01-values.md) cases were derived by hand.
-The [review record](../../docs/alg2/status.md#chapter-01) identifies the authors and checks.
 They test abstract values before encoding. They specify no digest bytes, cryptographic proofs or
 runner syntax. A portable fixture must preserve these answers when the byte contract is defined.
 

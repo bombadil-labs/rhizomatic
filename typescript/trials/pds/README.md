@@ -1,11 +1,9 @@
 # Trials 2.5 to 2.10 · Recover signed claims through a disposable local PDS
 
-The private trial of [docs/alg2/2-5-local-pds.md](../../../docs/alg2/2-5-local-pds.md),
-[docs/alg2/2-6-signed-blob.md](../../../docs/alg2/2-6-signed-blob.md),
-[docs/alg2/2-7-server-size.md](../../../docs/alg2/2-7-server-size.md),
-[docs/alg2/2-8-media.md](../../../docs/alg2/2-8-media.md),
-[docs/alg2/2-9-inline-retry.md](../../../docs/alg2/2-9-inline-retry.md) and
-[docs/alg2/2-10-blob-repair.md](../../../docs/alg2/2-10-blob-repair.md).
+The private local carrier trial for [chapter 17](../../../spec/alg2/17-at-records.md),
+[the AT record cases](../../../vectors/alg2/at-records.md) and
+[the AT Protocol design brief](../../../docs/alg2/atproto.md#local-carrier-trial)
+(slices 2.5 to 2.10).
 This private package runs separately from the witness and its CI.
 It imports the witness from `../../src`. The witness does not import it.
 

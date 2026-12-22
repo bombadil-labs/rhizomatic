@@ -1,6 +1,6 @@
 # Can a sandbox withdrawal change a release decision?
 
-**Discussion after [Unit 4](status.md#unit-4-exit-decision).**
+**Discussion after [Unit 4](DECISIONS.md#unit-exits-and-unit-5-direction).**
 The nested scopes and the policies below are hypothetical.
 See [A report you can subscribe to](containers.md) for the broader vision.
 No format change or store design has been agreed.

@@ -16,9 +16,9 @@ Counting mappings as corroborating people would also mislead the reader.
 In this case the two acts share both a key and a measurement.
 
 Fable independently rebuilt the 54-member export byte for byte, checked
-every single-member omission and reproduced both comparisons. The
-[review record](status.md#cross-chapter-validation) gives the scope and
-limits. This closes the design check for specifying the first signed claim.
+every single-member omission and reproduced both comparisons at `5a9ef242`;
+static checks and the fourteen challenges were checked by reasoning.
+This closes the design check for specifying the first signed claim.
 
 ## What the fourteen challenges require
 
