@@ -5679,3 +5679,103 @@ Replay with digest
 Only the author response is strict. O2's body is present,
 but the location commitment alone supplies no response
 rows to compare for an omitted occurrence.
+
+## 58. What changes when a store observes another profile?
+
+Repeat [Census §54](#54-who-asked-for-every-header) at 04
+with L,R, the singleton ask, explicit batch permission,
+catalog and reports selected and headers designated.
+Keep the same current-profile holdings. This time K says
+that R observed another profile in the authorized inventory.
+Change R's all receipt to qualification 0. Keep q and the
+complete response digest. Replace J's observation with one
+using identifier 60 hex and naming just this new receipt.
+Use the same public test signers for the two new proofs.
+L keeps qualification 1 and its old evidence. These are
+alternative evidence sets. Never combine the two statements
+about R in one observation.
+
+| New body | Octets | Ref |
+|---|---:|---|
+| K's receipt | 198 | `d12fb80b422d7d1a44199ea28db3ee441a0c610825a7291d68ae961103b81122` |
+| J's observation | 237 | `19fe7c62c46fc53bbb869e95bb51af963ba7db9a3fa9da477918687cbcc6e6ba` |
+
+Only R's report changes, from `none-observed` to
+`other-profiles-observed`. Its inventory qualification
+changes before any time restriction or choice of key.
+No assertion of the other profile enters a response.
+Catalog still gives g,a,f,j,h. Both typed responses, the
+designated headers and all 28 position octets stay as in
+§54. The selected reports account for ten extra octets in
+each of Answer, Candidates and Basis. In the Basis also
+change R's table qualification from 1 to 0. In Evaluation
+replace R's observation Ref and both affected proofs, then
+sort the four proofs again.
+
+| Item at Replay | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 367 | `cc3bbd4adc0b224fff153d961a6cbdfd2c4aeacce6e3fe0d4bbe8eb029b5a16b` |
+| Candidates | 915 | `1ef14eb0acddba0d70975f15660e551592c1b796fa2daa8a37a32c14522b3a58` |
+| Invocation | 121 | `0f02e9487b1d2ebfae9dcb846310ae9de90162339591dbc2709b28cac13074c0` |
+| Evaluation | 996 | `524d323acf5601680179b7ec6767f373be982dfcbe0339f133d94c5d7bf6fd0b` |
+| Basis | 1,697 | `34ab5755745efabd1af4b2ec04fa9782ea9b0891715ca9510ead17be7297b4bd` |
+| Replay | 98 | `5c65045ed34feaa350ac5263ff18941e010eea50e16bd7660ff57a50bb39a5d2` |
+
+Change only the requested level. Keep §54's Invocation for
+that level. Replace its digest in the new Evaluation, then
+recompute Replay with the same new Basis.
+
+| Level | Replay SHA-256 |
+|---|---|
+| answer | `12cea6a7cdcd0fe485dcf926673261d0a24bd49c3f0e868c7ad297c75e63185a` |
+| candidates | `b7129e2a75111872c4219d7ac53033bdbf68a7d244c97583ff24e2a89061b5ee` |
+| basis | `ecdcb4a56eb9016b2f4543a3e1e8bfbc47c76fb302c1edb3018415922e5718ea` |
+| replay | `5c65045ed34feaa350ac5263ff18941e010eea50e16bd7660ff57a50bb39a5d2` |
+
+A recipient authorized to examine all this evidence can
+verify each report at its own level with the matching
+observation pins. Require failure under §54's pins even
+when both new bodies and proofs are supplied. The reverse
+substitution fails too. Under the original Evaluation,
+substitute the new Basis and recompute Replay. Calculation
+on that Basis gives the new reports. Verification fails.
+Changing just the qualification in the original Basis table
+without changing the reported row defeats calculation too.
+
+### When the next request disagrees
+
+Start separately from [Survey §55](#55-which-child-can-ask-for-everything)
+at 04 without restrictions. Try these two changes one at
+a time, with the matching pins and author proofs.
+
+1. Replace just R's all evidence as above. All five
+   pointers questions at R still have qualification 1.
+2. Leave both all answers alone. Change just R's unavailable
+   pointers(f) receipt to qualification 0. Keep its answer
+   null. Use identifier 61 hex for J's new observation of
+   this one receipt.
+
+In each case scan succeeds. Detail's probe is the first
+instruction to expose disagreement about R's inventory.
+Even an unavailable statement counts. No strict pointers
+delivery follows. At every level require `incomplete`
+at `[["instructions",1],["instructions",0]]`.
+The chapter 12 item has 80 octets and SHA-256
+`d67ccdfba224b2fd8bf79da55b0bc1b4b92289ab4e81b8444d23a7bc035eaac6`.
+There is no successful Replay.
+
+For each change construct the corresponding conditional
+Basis from §55. Change the one table qualification and
+the matching report in the designated availability or
+reports relation. Keep the outputs, all responses and
+every other designation unchanged. Calculation succeeds.
+Replace the affected observation pin and proofs in the
+Evaluation, sort the proofs and recompute Replay. Even
+under the changed pins verification fails. Agreement is
+a check on the evidence across requests and calls.
+
+For change 1 restrict only detail to L as in §55.
+Now no pointers question at R is demanded. The run
+succeeds with §55's restricted result except for the R
+report in availability. Its new qualification still
+differs from L's. They describe different inventories.

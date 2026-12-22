@@ -11348,3 +11348,34 @@ key shapes. Return to the two outstanding batch cost checks.
 Check the remaining inventory qualification alongside them
 because the same evidence can exercise agreement across
 requests. Keep the binding choices and refusals separate.
+
+### Proposed 4.30 · What changes when a store observes another profile?
+
+[Inventory](4-30-inventory.md) returns to the two cost
+findings in the [Unit 3 decision](#unit-3-exit-decision).
+A claim about an inventory can change the selected report
+while all the requested rows stay fixed. A colleague can
+calculate a result from conflicting reports. To check that
+result the colleague must compare the evidence across calls,
+even for an unavailable key.
+
+For [Replay §58](../../vectors/alg2/replay.md#58-what-changes-when-a-store-observes-another-profile)
+Astra used a separate Python CBOR encoder, the public RFC
+test seeds, the five pointer lists and the Census program
+pin. This rebuilt the six §54 items and the four level
+rows before generating the changed figures. A disposable
+export at `bdb7521b` on Node 24.14.0 matched the new six
+items byte for byte. Both Survey substitutions refused
+at detail's probe. Editing the §55 Basis table and matching
+report and replacing the affected evidence let each claim
+pass calculation and fail verification. The restriction
+on detail let the changed all report stand.
+
+The program runner takes the usual delivery ceilings.
+Use the existing sequence entry for the lowered two-step
+case and lower the same limits on offline repetition.
+Both paths matched the three partial counts and the
+fit at 2,887 octets and 13 candidates. Keep the private
+cost figures separate from the shared results. The new
+tests still need to check the level choices, permissions,
+individual evidence links, scan detection and single faults.
