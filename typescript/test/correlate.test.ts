@@ -16,353 +16,70 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { Column, StrictAnswer } from "../src/acquire.ts";
-import { inspectCoverage, type Lookup, type RosterEntry } from "../src/coverage.ts";
+import { inspectCoverage } from "../src/coverage.ts";
 import {
   correctByRule, correctEndpoints, correctionJudgment, correctionOccurrences, correctionSource, correctionSourceContributors,
   correctionSourceMisses, correctionSourceRead, correctionSourceReadOf, correctionSourceRow, correctionSources, correctionSourceUses,
-  correctionVisit, inspectCorrection, isCorrection, type Correction, type CorrectionResult,
+  correctionVisit, inspectCorrection, type Correction,
 } from "../src/correct.ts";
-import { demandAt, demandCount, DemandsWork, type Demands } from "../src/demands.ts";
+import { demandCount, DemandsWork, type Demands } from "../src/demands.ts";
 import { runEndpoints, type EndpointLimits } from "../src/internal/decisions.ts";
 import { LIMITS } from "../src/internal/totals.ts";
-import { encodeRequest, isRequest } from "../src/request.ts";
+import { encodeRequest } from "../src/request.ts";
 import { inspectResponse, rowEvidence } from "../src/response.ts";
 import { ExecutionLimit, Unimplemented } from "../src/restricted.ts";
-import { inspectStanding, standingDecision } from "../src/standing.ts";
+import { standingDecision } from "../src/standing.ts";
 import {
-  bindRule, checkExpression, checkOperation, checkRule, encodeValue, inspectJudgment, inspectRule, inspectSource, inspectValue,
-  judgeRule, judgeWithSource, judgmentCorrelate, judgmentCorrelatePointer, judgmentCorrelateRow, judgmentEntry, judgmentExists,
-  judgmentPair, judgmentSite, judgmentSiteKind, judgmentSource, makeValue, prepareSource, ruleCorrelate, ruleExists, ruleNeeds,
-  rulePair, ruleSite, RULE_LIMITS, RuleWork, sourcePointer, startEndpointRule, startRule, startSourceRule, ValueWork,
-  type BoundRule, type CheckedRule, type ParameterDeclaration, type RuleJudgment, type RuleLimits, type SourcePointers, type Value,
-  type ValueInput, type ValueType,
+  checkExpression, checkOperation, checkRule, inspectJudgment, inspectRule, inspectSource, inspectValue, judgeRule, judgeWithSource,
+  judgmentCorrelate, judgmentCorrelatePointer, judgmentCorrelateRow, judgmentEntry, judgmentExists, judgmentPair, judgmentSite,
+  judgmentSiteKind, judgmentSource, prepareSource, ruleCorrelate, ruleExists, ruleNeeds, rulePair, ruleSite, RULE_LIMITS, RuleWork,
+  sourcePointer, startEndpointRule, startRule, startSourceRule, type BoundRule, type CheckedRule, type ParameterDeclaration,
+  type RuleJudgment, type RuleLimits, type SourcePointers, type Value,
 } from "../src/value.ts";
 import {
-  ar, author, bodyHex, bs, clean, COVERAGE, header, HEADER_T, hex, INCOMING_T, J, K, observation, OBSERVATION, pointer,
-  POINTER_T, PROOF_T, proofRow, qHex, rec, receipt, REF_KEY_T, refKey, response, row, SEED_J, SEED_K, sha, signBy, tg, tx, unhex,
-  wrap, type BodySpec,
+  ar, bodyHex, bs, clean, header, HEADER_T, hex, J, K, pointer, POINTER_T, PROOF_T, proofRow, rec, REF_KEY_T, refKey, response, row,
+  SEED_K, sha, signBy, tg, unhex, type BodySpec,
 } from "./hand.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Hand encodings (05 §§1–3)
-
-const HEAD = "85" + tx("rhizomatic.value") + "02" + tx("preview.1");
-const setT = (t: string) => ar("0d", t);
-const SURVIVORS_T = setT(rec(["ref", "06"]));
-const CAUSES_T = setT(rec(["disputes", setT("06")], ["suppressors", setT("06")], ["target", "06"]));
-const DECISIONS_T = setT(rec(["disposition", "02"], ["effective", "00"], ["source", "06"], ["target", "06"]));
-const survivorsHex = (refs: string[]) => clean(HEAD + SURVIVORS_T + ar(...refs.map((r) => ar(bs(r)))));
-/** [target, suppressors, disputes] in row order, each set already in Ref order. */
-const causesHex = (rows: [string, string[], string[]][]) =>
-  clean(HEAD + CAUSES_T + ar(...rows.map(([t, s, d]) => ar(ar(...d.map(bs)), ar(...s.map(bs)), bs(t)))));
-/** [source, target, disposition, effective] in row order. */
-const decisionsHex = (rows: [string, string, string, boolean][]) =>
-  clean(HEAD + DECISIONS_T + ar(...rows.map(([s, t, d, e]) => ar(tx(d), e ? "f5" : "f4", bs(s), bs(t)))));
-const bytesOf = (v: Value) => hex(encodeValue(v).bytes);
+import { stipulated, type Call } from "./helpers/columns.ts";
+import {
+  askedAny, caseOf, delivered, eq, local, member, noRetry, OUT_DISPUTE, pairName, pinsAsked, positionOf, qOf, refIn, self, strictAt,
+} from "./helpers/endpoints.ts";
+import { and, lit, param } from "./helpers/expressions.ts";
+import { bindTo, SH, SS, TH } from "./helpers/rules.ts";
+import {
+  causesHex, decisionsHex, dOf, HEAD, NEG_EMPTY, NOTE1, NOTE2, notesCollide, ok, outputsOf, reason, roleKey, ROLES2, rolesOf, RT,
+  setT, survivorsHex,
+} from "./helpers/standing.ts";
+import { key, option, recordT, T_SET, type Ty } from "./helpers/types.ts";
+import { bytesOf, keyValue, make } from "./helpers/values.ts";
+import { omitPtr, withholdPtr } from "./helpers/withheld.ts";
+import { a, b, both, c, d, f, LETTERS, nameOf, PROOF_MISS, REF, SPEC, type Store, type Vary } from "./rows-fixture.ts";
+import {
+  column, E0, FALSE, incomingAt, L0, lab, M, not, offer, offerFresh, or, pointersAt, pointersRows, Pt, qBody, qIn, qProof, qPtr, R0,
+  rowS, TRUE, withhold, type Holdings, type Lab,
+} from "./shared-pointers-fixture.ts";
 
 // ---------------------------------------------------------------------------------------------
 // §8's two roles and two paths: five bodies by K with absent times.
 
-const SPEC: Record<string, BodySpec> = {};
-SPEC.f = { pointers: [["finding", tg.text("result"), null]] };
-const f = sha(unhex(bodyHex(SPEC.f)));
-SPEC.a = { pointers: [["uses", tg.ref(f), null], ["uses", tg.ref(f), null], ["quotes", tg.ref(f), "c"], ["uses", tg.occ(f, 0), null]] };
-const a = sha(unhex(bodyHex(SPEC.a)));
-SPEC.b = { pointers: [["quotes", tg.ref(f), null]] };
-const b = sha(unhex(bodyHex(SPEC.b)));
-SPEC.c = { pointers: [["uses", tg.ref(a), null], ["uses", tg.ref(b), null]] };
-const c = sha(unhex(bodyHex(SPEC.c)));
-SPEC.d = { pointers: [["uses", tg.ref(c), null]] };
-const d = sha(unhex(bodyHex(SPEC.d)));
-const REF: Record<string, string> = { f, a, b, c, d };
-const BODY: Record<string, Uint8Array> = Object.fromEntries(Object.entries(SPEC).map(([k, v]) => [k, unhex(bodyHex(v))]));
-const nameOf = (h: string) => Object.entries(REF).find(([, v]) => v === h)?.[0] ?? h;
-/** Deterministic chapter 03 signatures by K and J on each body. */
-const SIG = (key: "J" | "K", letter: string) => clean(signBy(key === "K" ? SEED_K : SEED_J, BODY[letter]!));
-
-const RT = INCOMING_T.rt;
-const roleKey = (role: string, t: string) => ar(tx(role), tg.ref(t));
-const NEG_EMPTY = response(RT, POINTER_T, []);
-const BODY_MISS = response(REF_KEY_T, HEADER_T, []);
-const PROOF_MISS = response(REF_KEY_T, PROOF_T, []);
-const PTR_MISS = response(REF_KEY_T, POINTER_T, []);
-
-/** One component: its ASCII source, revision, boundary, the bodies it holds and the proofs it holds by letter. */
-interface Holdings {
-  readonly source: string;
-  readonly rev: string;
-  readonly boundary: string;
-  readonly cutoffs?: readonly (readonly [number, bigint, boolean])[];
-  readonly holds: readonly string[];
-  readonly signs: Readonly<Record<string, readonly ("J" | "K")[]>>;
-}
-/** §16: L has a,c and K on a and c; R has a,b,d, J and K on a, K on b and d; E has f,b,d. */
-const L0: Holdings = { source: "4c", rev: "01", boundary: "01", holds: ["a", "c"], signs: { a: ["K"], c: ["K"] } };
-const R0: Holdings = { source: "52", rev: "01", boundary: "01", holds: ["a", "b", "d"], signs: { a: ["J", "K"], b: ["K"], d: ["K"] } };
-const E0: Holdings = { source: "45", rev: "01", boundary: "01", holds: ["f", "b", "d"], signs: {} };
-
-const at0 = null;
-const qOf = (h: Holdings, index: string, keyT: string, key: string, at: bigint | null = at0) =>
-  clean(qHex(h.source, h.rev, h.boundary, at, index, keyT, key, h.cutoffs ?? []));
-const qIn = (h: Holdings, role: string, t: string, at: bigint | null = at0) => qOf(h, "incoming", RT, roleKey(role, t), at);
-const qBody = (h: Holdings, r: string, at: bigint | null = at0) => qOf(h, "body", REF_KEY_T, refKey(r), at);
-const qProof = (h: Holdings, r: string, at: bigint | null = at0) => qOf(h, "proof", REF_KEY_T, refKey(r), at);
-const qPtr = (h: Holdings, r: string, at: bigint | null = at0) => qOf(h, "pointers", REF_KEY_T, refKey(r), at);
-
-/** 05 order of two Pointers of one body: context None first, then context Text, then position. */
-const pointerOrder = (x: { pos: number; ctx: string | null }, y: { pos: number; ctx: string | null }) =>
-  (x.ctx === null) !== (y.ctx === null) ? (x.ctx === null ? -1 : 1)
-    : (x.ctx ?? "") !== (y.ctx ?? "") ? ((x.ctx ?? "") < (y.ctx ?? "") ? -1 : 1) : x.pos - y.pos;
-
-/** The incoming answer at (role, Ref(t)) by 04 §2: every pointer of a held body with that role and target, in Pointer order. */
-function incomingAt(h: Holdings, role: string, t: string) {
-  const hits: { ref: string; pos: number; ctx: string | null; body: Uint8Array }[] = [];
-  for (const k of h.holds) {
-    SPEC[k]!.pointers.forEach(([r, tgt, ctx], pos) => {
-      if (r === role && clean(tgt) === clean(tg.ref(t))) hits.push({ ref: REF[k]!, pos, ctx, body: BODY[k]! });
-    });
-  }
-  hits.sort((x, y) => pointerOrder(x, y) || (x.ref < y.ref ? -1 : 1));
-  const bodies: Uint8Array[] = [];
-  for (const x of hits) if (!bodies.includes(x.body)) bodies.push(x.body);
-  return { resp: response(RT, POINTER_T, hits.map((x) => row(roleKey(role, t), pointer(x.ctx, x.pos, x.ref, role, tg.ref(t))))), bodies };
-}
-/** The body answer at r: one Header row with the body as candidate, or the empty answer. */
-function bodyAt(h: Holdings, letter: string) {
-  const r = REF[letter]!;
-  return h.holds.includes(letter)
-    ? { resp: response(REF_KEY_T, HEADER_T, [row(refKey(r), header(r, SPEC[letter]!))]), bodies: [BODY[letter]!] }
-    : { resp: BODY_MISS, bodies: [] as Uint8Array[] };
-}
-/** The proof answer at r: J's proof before K's (03 §1 key order inside the Bytes), the body once. */
-function proofAt(h: Holdings, letter: string) {
-  const r = REF[letter]!;
-  const keys = [...(h.signs[letter] ?? [])].sort();
-  if (keys.length === 0) return { resp: PROOF_MISS, bodies: [] as Uint8Array[] };
-  return { resp: response(REF_KEY_T, PROOF_T, keys.map((k) => row(refKey(r), proofRow(SIG(k, letter), r, k === "K" ? K : J)))), bodies: [BODY[letter]!] };
-}
-/**
- * §18: the pointers answer at n holds every position of n's body in 05 Pointer order, each row with
- * the attached key {ref n}, and the body once; an explicit empty answer when the component lacks n.
- * `only` keeps the listed authored positions, for the omission cases.
- */
-function pointersRows(letter: string, only?: readonly number[]) {
-  const r = REF[letter]!;
-  return SPEC[letter]!.pointers.map(([role, tgt, ctx], pos) => ({ role, tgt, ctx, pos }))
-    .filter((x) => only === undefined || only.includes(x.pos)).sort(pointerOrder)
-    .map((x) => row(refKey(r), pointer(x.ctx, x.pos, r, x.role, x.tgt)));
-}
-function pointersAt(h: Holdings, letter: string) {
-  return h.holds.includes(letter)
-    ? { resp: response(REF_KEY_T, POINTER_T, pointersRows(letter)), bodies: [BODY[letter]!] }
-    : { resp: PTR_MISS, bodies: [] as Uint8Array[] };
-}
-
-/** Handoff §4: K's receipt [q, qual, digest] and J's observation [q, K, token, [Z]]; the pin is the observation's Ref. */
-function stipulated(q: string, resp: string | null, token = "01", qual = "01") {
-  const z = wrap(K, COVERAGE, receipt(q, qual, resp === null ? null : sha(resp)));
-  const o = wrap(J, OBSERVATION, observation(q, K, token, [sha(z)]));
-  return { z, o, pin: sha(o) };
-}
-/** The delivered octets of one demand: q, both evidence bodies, their proofs, the response and candidates. */
-function delivered(q: string, resp: string, candidates: readonly Uint8Array[], token = "01") {
-  const st = stipulated(q, resp, token);
-  return unhex(q).length + st.o.length + author(st.o).length + st.z.length + author(st.z).length + unhex(resp).length +
-    candidates.reduce((x, y) => x + y.length, 0);
-}
-
 // ---------------------------------------------------------------------------------------------
 // Keyed routes
-
-const GUARD = 700;
-type Held = { readonly bodies: readonly Uint8Array[]; readonly proofs: readonly Uint8Array[] };
-interface Store {
-  readonly pins: Map<string, () => unknown>;
-  readonly held: Map<string, () => Held>;
-  readonly answers: Map<string, () => unknown>;
-}
-interface Call { readonly route: string; readonly kind: "pins" | "lookup" | "answer"; readonly arg: string }
-
-/** List q's evidence in a store: the pin, both evidence bodies with their proofs and the strict answer. */
-function offer(s: Store, q: string, ev: { o: Uint8Array; z: Uint8Array; pin: string }, resp: string | null, candidates: readonly Uint8Array[] = [],
-  proofs: { o?: Uint8Array[]; z?: Uint8Array[] } = {}) {
-  s.pins.set(clean(q), () => [{ issuer: unhex(K), pin: { observer: unhex(J), observation: unhex(ev.pin) } }]);
-  s.held.set(sha(ev.o), () => ({ bodies: [ev.o], proofs: proofs.o ?? [author(ev.o)] }));
-  s.held.set(sha(ev.z), () => ({ bodies: [ev.z], proofs: proofs.z ?? [author(ev.z)] }));
-  s.answers.set(clean(q), () => ({ response: resp === null ? null : unhex(resp), candidates: [...candidates] }));
-}
-const offerFresh = (s: Store, q: string, resp: string, candidates: readonly Uint8Array[] = [], token = "01", qual = "01") =>
-  offer(s, q, stipulated(q, resp, token, qual), resp, candidates);
-/** A withheld response keeps its original commitment; its candidates stay. */
-const withhold = (s: Store, q: string, original: string, candidates: readonly Uint8Array[] = []) =>
-  offer(s, q, stipulated(q, original), null, candidates);
-
-const LETTERS = ["f", "a", "b", "c", "d"];
-/** Every q a component could be asked: incoming at both roles and the empty role; body, proof and pointers at every letter. */
-function storeOf(h: Holdings, at: bigint | null = at0, token = "01"): Store {
-  const s: Store = { pins: new Map(), held: new Map(), answers: new Map() };
-  for (const t of LETTERS) {
-    for (const role of ["quotes", "uses", ""]) {
-      const x = incomingAt(h, role, REF[t]!);
-      offerFresh(s, qIn(h, role, REF[t]!, at), x.resp, x.bodies, token);
-    }
-    const y = bodyAt(h, t);
-    offerFresh(s, qBody(h, REF[t]!, at), y.resp, y.bodies, token);
-    const z = proofAt(h, t);
-    offerFresh(s, qProof(h, REF[t]!, at), z.resp, z.bodies, token);
-    const p = pointersAt(h, t);
-    offerFresh(s, qPtr(h, REF[t]!, at), p.resp, p.bodies, token);
-  }
-  return s;
-}
-
-function plain(self: unknown, args: unknown[]): void {
-  assert.equal(self, undefined, "called with a receiver");
-  assert.equal(args.length, 1, "exactly one argument");
-}
-
-/** A column whose three functions accept only the inputs listed in its store; `armed.on` makes every call throw. */
-function column(name: string, h: Holdings, s: Store, log: Call[], armed: { on: boolean }, guard = GUARD): Column {
-  const check = () => {
-    if (armed.on) throw new Error("a callback ran during inspection");
-    if (log.length >= guard) throw new Error("the callback guard stopped a traversal");
-  };
-  return {
-    name, source: unhex(h.source), revision: unhex(h.rev), boundary: unhex(h.boundary), cutoffs: (h.cutoffs ?? []).map((x) => [...x] as [number, bigint, boolean]),
-    pins: function (this: unknown, ...args: unknown[]) {
-      plain(this, args);
-      check();
-      const q = args[0];
-      assert.ok(isRequest(q), "a checked Request");
-      const k = hex(encodeRequest(q));
-      log.push({ route: name, kind: "pins", arg: k });
-      const fn = s.pins.get(k);
-      if (fn === undefined) throw new Error(`unlisted q at ${name}'s pins`);
-      return fn() as readonly RosterEntry[];
-    },
-    lookup: function (this: unknown, ...args: unknown[]) {
-      plain(this, args);
-      check();
-      const ref = args[0];
-      assert.ok(ref instanceof Uint8Array && ref.length === 32);
-      const k = hex(ref);
-      log.push({ route: name, kind: "lookup", arg: k });
-      const fn = s.held.get(k);
-      if (fn === undefined) throw new Error(`unlisted Ref at ${name}'s lookup`);
-      const x = fn();
-      return { bodies: x.bodies, proofs: x.proofs };
-    } as Lookup,
-    answer: function (this: unknown, ...args: unknown[]) {
-      plain(this, args);
-      check();
-      const q = args[0];
-      assert.ok(isRequest(q));
-      const k = hex(encodeRequest(q));
-      log.push({ route: name, kind: "answer", arg: k });
-      const fn = s.answers.get(k);
-      if (fn === undefined) throw new Error(`unlisted q at ${name}'s answers`);
-      return fn() as StrictAnswer;
-    },
-  };
-}
-
-/** The §16 binding: columns in array order L, R, E; S = L,R; H = E,L; P = R,L. Each component's own store. */
-interface Lab {
-  readonly log: Call[];
-  readonly armed: { on: boolean };
-  readonly stores: Record<string, Store>;
-  readonly hold: Record<string, Holdings>;
-  readonly columns: Column[];
-  readonly S: number[];
-  readonly H: number[];
-  readonly P: number[];
-  readonly at: bigint | null;
-}
-function lab(o: {
-  hold?: Partial<Record<string, Holdings>>;
-  vary?: (s: Record<string, Store>, hold: Record<string, Holdings>) => void;
-  S?: number[]; H?: number[]; P?: number[];
-  extra?: [string, Holdings][];
-  at?: bigint | null;
-} = {}): Lab {
-  const log: Call[] = [];
-  const armed = { on: false };
-  const hold: Record<string, Holdings> = { L: L0, R: R0, E: E0, ...(o.hold ?? {}) } as Record<string, Holdings>;
-  for (const [n, h] of o.extra ?? []) hold[n] = h;
-  const names = ["L", "R", "E", ...(o.extra ?? []).map(([n]) => n)];
-  const stores: Record<string, Store> = {};
-  for (const n of names) stores[n] = storeOf(hold[n]!, o.at ?? at0);
-  o.vary?.(stores, hold);
-  const columns = names.map((n) => column(n, hold[n]!, stores[n]!, log, armed));
-  return { log, armed, stores, hold, columns, S: o.S ?? [0, 1], H: o.H ?? [2, 0], P: o.P ?? [1, 0], at: o.at ?? null };
-}
-
-const T_SET = (of: ValueType): ValueType => ({ kind: "set", of });
-const SEEDS_T: ValueType = T_SET({ kind: "record", fields: [["ref", { kind: "ref" }]] });
-const ROLES_T: ValueType = T_SET({ kind: "record", fields: [["role", { kind: "text" }]] });
-function dOf(...refs: string[]): Value {
-  const r = makeValue(SEEDS_T, refs.map((h): ValueInput => [["ref", { kind: "ref", address: unhex(h) }]]), new ValueWork());
-  assert.ok(r.ok, "fixture D");
-  return r.value;
-}
-function rolesOf(...roles: string[]): Value {
-  const r = makeValue(ROLES_T, roles.map((x): ValueInput => [["role", { kind: "text", value: x }]]), new ValueWork());
-  assert.ok(r.ok, "fixture roles");
-  return r.value;
-}
-const ROLES2 = () => rolesOf("quotes", "uses");
-function ok(r: CorrectionResult): Correction {
-  assert.ok(r.ok, `expected a correction, got ${r.ok ? "" : r.reason}`);
-  assert.ok(isCorrection(r.run));
-  return r.run;
-}
-const reason = (r: CorrectionResult) => (r.ok ? "passed" : r.reason);
-const pinsAsked = (log: Call[]) => log.filter((x) => x.kind === "pins").map((x) => x.arg);
-const answersAsked = (log: Call[]) => log.filter((x) => x.kind === "answer").map((x) => x.arg);
-const askedAny = (log: Call[], ...qs: string[]) => log.some((x) => qs.map(clean).includes(x.arg));
 
 /** Run the §16 binding on the 3.36 route under a rule and D, on a fresh or given meter. */
 function run20(x: Lab, rule: BoundRule, D: Value = dOf(f), meter = new DemandsWork(), roles = ROLES2()) {
   return correctEndpoints(D, roles, rule, x.at, x.columns, x.S, x.H, x.P, meter);
 }
 
-
 // ---------------------------------------------------------------------------------------------
 // Rules (11 §4 syntax)
 
-const SH = "sourceHeader", SS = "sourceSigners", TH = "targetHeader";
-type Ty = ValueType;
-const key: Ty = { kind: "key" };
 const refTy: Ty = { kind: "ref" };
 const textTy: Ty = { kind: "text" };
-const option = (of: Ty): Ty => ({ kind: "option", of });
-const recordT = (...fields: [string, Ty][]): Ty => ({ kind: "record", fields });
-function make(type: Ty, input: unknown): Value {
-  const r = makeValue(type, input as ValueInput, new ValueWork());
-  assert.ok(r.ok, "fixture value");
-  return r.value;
-}
-const TRUE = make({ kind: "bool" }, { kind: "bool", value: true });
-const FALSE = make({ kind: "bool" }, { kind: "bool", value: false });
-const lit = (v: Value) => ["literal", v];
-const rowS = ["row"];
 const field = (e: unknown, s: string | number) => ["field", e, s];
-const eq = (x: unknown, y: unknown) => ["eq", x, y];
-const self = (e: unknown) => eq(e, e);
 const sel = (name: string) => field(rowS, name);
 const pairSel = (name: string) => field(field(rowS, "pair"), name);
 const gSel = (name: string) => field(field(rowS, "g"), name);
 const pSel = (name: string) => field(field(rowS, "p"), name);
-const M = (p: unknown) => ["matching", p];
-const Pt = (p: unknown) => ["pointer", p];
-const local = (name: string) => ["local", name];
-const caseOf = (o: unknown, absent: unknown, name: string, present: unknown) => ["case", o, absent, name, present];
-const not = (e: unknown) => ["not", e];
-const member = (x: unknown, s: unknown) => ["member", x, s];
-const and = (x: unknown, y: unknown) => ["and", x, y];
-const or = (x: unknown, y: unknown) => ["or", x, y];
-const param = (name: string) => ["param", name];
 const some = (e: unknown) => ["some", e];
 const COR = (E: unknown, F: unknown, predicate: unknown, A: unknown = ["grants"]) => ["correlate", A, E, F, predicate];
 const EX = (E: unknown, F: unknown, predicate: unknown, A: unknown = ["grants"]) => ["exists", A, E, F, predicate];
@@ -375,15 +92,8 @@ const invalid = (rule: unknown, params: readonly ParameterDeclaration[] = DECLS,
   assert.deepEqual(checkRule(rule, params), { ok: false, reason: "invalid-program" }, message);
 const deferred = (rule: unknown, params: readonly ParameterDeclaration[] = DECLS, message?: string) =>
   assert.throws(() => checkRule(rule, params), Unimplemented, message);
-function bindTo(p: CheckedRule, bindings: [string, Value][] = []): BoundRule {
-  const r = bindRule(p, bindings);
-  assert.ok(r.ok, "the rule binds");
-  return r.rule;
-}
-const keyValue = (h: string) => make(key, { kind: "key", key: unhex(h) });
 const textValue = (s: string) => make(textTy, { kind: "text", value: s });
 const num = (n: bigint, dd = 1n) => make({ kind: "number" }, { kind: "number", numerator: n, denominator: dd });
-const refIn = (h: string) => ({ kind: "ref", address: unhex(h) });
 const keysIn = (ks: string[]) => ks.map((k) => ({ kind: "key", key: unhex(k) }));
 const KEYS_T = T_SET(key);
 
@@ -555,12 +265,6 @@ const OUT_QUOTES = {
   causes: causesHex([[d, [], []], [f, [a], [b]], [c, [], [d]], [b, [], [c]], [a, [], [c]]]),
   decisions: decisionsHex([[b, f, "dispute", true], [d, c, "dispute", true], [c, b, "dispute", true], [c, a, "dispute", true], [a, f, "suppress", true]]),
 };
-/** §11 under dispute: all five act. */
-const OUT_DISPUTE = {
-  survivors: survivorsHex([f]),
-  causes: causesHex([[d, [], []], [f, [], [b, a]], [c, [], [d]], [b, [], [c]], [a, [], [c]]]),
-  decisions: decisionsHex([[b, f, "dispute", true], [d, c, "dispute", true], [a, f, "dispute", true], [c, b, "dispute", true], [c, a, "dispute", true]]),
-};
 /** Decisions rows by pair under each binding. */
 const ROW_OF: Record<string, Record<string, number>> = {
   uses: { "a>f": 3, "b>f": 0, "c>a": 4, "c>b": 2, "d>c": 1 },
@@ -651,21 +355,9 @@ describe("§20 bytes, groups, hits and counts by hand, before any witness call",
 // Inspection by direct access
 
 const visitsOf = (run: Correction) => Array.from({ length: inspectCorrection(run).visits }, (_, i) => nameOf(hex(correctionVisit(run, i))));
-const outputsOf = (run: Correction) => {
-  const st = inspectStanding(inspectCorrection(run).standing);
-  return { survivors: bytesOf(st.survivors), causes: bytesOf(st.causes), decisions: bytesOf(st.decisions) };
-};
-const pairName = (run: Correction, k: number) => {
-  const dd = standingDecision(inspectCorrection(run).standing, k);
-  return `${nameOf(hex(dd.source))}>${nameOf(hex(dd.target))}`;
-};
 const rowOf = (run: Correction, pair: string) => {
   for (let k = 0; k < inspectCorrection(run).pairs; k += 1) if (pairName(run, k) === pair) return k;
   throw new Error(`no decisions row for ${pair}`);
-};
-const positionOf = (p: Value): number => {
-  const m = new Map(inspectValue(p).value as readonly (readonly [string, { numerator: bigint }])[]);
-  return Number(m.get("position")!.numerator);
 };
 /** The letter inside an Option(Ref) key, or null for None. */
 const keyName = (v: Value): string | null => {
@@ -706,11 +398,6 @@ function sourcesOf(run: Correction) {
     };
   });
 }
-const strictAt = (dm: Demands, p: number) => {
-  const x = demandAt(dm, p);
-  assert.ok(x.mode === "strict");
-  return x;
-};
 /**
  * Every combination of every decisions row, by direct access: the judgment's prepared input is its
  * source read's; each hit's source row leads to its (source demand, local row) contributors, each a
@@ -875,23 +562,7 @@ describe("§20 which pointer and grant work together", () => {
 // ---------------------------------------------------------------------------------------------
 // One grant, one pointer or one copy fewer
 
-type Vary = (s: Record<string, Store>) => void;
-const both = (...vs: Vary[]): Vary => (s) => { for (const v of vs) v(s); };
-const withholdPtr = (who: "L" | "R", letter: string): Vary => (s) => {
-  const h = who === "L" ? L0 : R0;
-  const x = pointersAt(h, letter);
-  withhold(s[who]!, qPtr(h, REF[letter]!), x.resp, x.bodies);
-};
-/** A fresh commitment to a smaller pointers answer: the omitted positions are gone, the body stays, a new token. */
-const omitPtr = (who: "L" | "R", letter: string, keep: number[]): Vary => (s) => {
-  const h = who === "L" ? L0 : R0;
-  offerFresh(s[who]!, qPtr(h, REF[letter]!), response(REF_KEY_T, POINTER_T, pointersRows(letter, keep)), keep.length > 0 ? [BODY[letter]!] : [], "02");
-};
 const withheldLQ: Vary = (s) => withhold(s.L!, qIn(L0, "quotes", f), incomingAt(L0, "quotes", f).resp, incomingAt(L0, "quotes", f).bodies);
-/** Two unequal bodies by K without times, one note pointer each; identified only by the symbolic comparison. */
-const NOTE1 = unhex(bodyHex({ pointers: [["note", tg.text("one"), null]] }));
-const NOTE2 = unhex(bodyHex({ pointers: [["note", tg.text("two"), null]] }));
-const notesCollide = (ref: Uint8Array) => (hex(ref) === sha(NOTE2) ? unhex(sha(NOTE1)) : ref);
 /** R's incoming quotes request about c supplies both notes as unused candidates beside its committed empty answer. */
 const notesAtRQc: Vary = (s) => offer(s.R!, qIn(R0, "quotes", c), stipulated(qIn(R0, "quotes", c), NEG_EMPTY), NEG_EMPTY, [NOTE1, NOTE2]);
 function symbolic(x: Lab, rule: BoundRule, D: Value = dOf(f), meter = new DemandsWork()) {
@@ -900,10 +571,6 @@ function symbolic(x: Lab, rule: BoundRule, D: Value = dOf(f), meter = new Demand
   return r.outcome;
 }
 const visitedAt = (log: Call[], letter: string) => askedAny(log, ...[L0, R0].flatMap((h) => ["quotes", "uses"].map((role) => qIn(h, role, REF[letter]!))));
-const noRetry = (log: Call[]) => {
-  const p = pinsAsked(log);
-  assert.equal(new Set(p).size, p.length, "no q is asked twice");
-};
 /** The pointers response type of 04 §2 and the Pointer type, for hand-prepared source inputs. */
 const POINTER_TY: Ty = recordT(["context", option(textTy)], ["position", { kind: "number" }], ["ref", refTy], ["role", textTy], ["target", { kind: "target" }]);
 const SOURCE_TY: Ty = T_SET(recordT(["key", recordT(["ref", refTy])], ["value", POINTER_TY]));

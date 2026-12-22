@@ -28,7 +28,7 @@ import { described, fresh, item, record, verdict, checkLowered } from "./inputs-
 import { graphOf, lazyValue } from "./restrictions-helpers.ts";
 import { decl, OK_T, opd, program, column, store, type Call } from "./policy-fixture.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
-import { A_T, produce, R_PROGRAM, rInputs, QD, site, type Inputs } from "./produce-fixture.ts";
+import { A_T, produce, rInputs, QD, site, type Inputs } from "./produce-fixture.ts";
 import { declared } from "./threshold-fixture.ts";
 import { pairValue, selectionOf } from "./root-fixture.ts";
 import { BASIS_LIMITS } from "../src/internal/basis.ts";
@@ -36,8 +36,7 @@ import { P as P_BYTES } from "./publication-fixture.ts";
 import { refusalItem } from "./result-fixture.ts";
 import { CASE, bindOf as connectBind, keyOfUse, at as askAt, I as incomingOf } from "./connect-fixture.ts";
 import { argsOf as looseArgs, labFor, LOOSE, looseUses, tableOf as looseTable } from "./loose-fixture.ts";
-
-const R_GRAPH = lazyValue(() => graphOf(R_PROGRAM, []));
+import { R_GRAPH } from "./helpers/inputs.ts";
 
 // ---------------------------------------------------------------------------------------------
 // A shared graph: Root calls Mid at 15 sites, Mid calls Leaf at 16. 1 + 15 + 15 × 16 = 256.

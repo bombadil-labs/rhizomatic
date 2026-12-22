@@ -30,7 +30,7 @@
 //   signer 1 = 172; 178. The Set of two rows: 7 type nodes + 1 + 2 × 172 = 352.
 
 import { readFileSync } from "node:fs";
-import { ar, bs, clean, hex, sha, tx, unhex } from "./hand.ts";
+import { ar, bs, CBOR, clean, hex, sha, tx, unhex } from "./hand.ts";
 import { decl, I_, opd, X } from "./policy-fixture.ts";
 import { arrayItems, type RetainInputs } from "./retain-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
@@ -40,6 +40,7 @@ import { tableOf } from "./loose-fixture.ts";
 import type { Call } from "./policy-fixture.ts";
 import { CHOOSE, chooseArgs, labOf, type Snapshot } from "./choose-fixture.ts";
 import type { Pref } from "./prefer-fixture.ts";
+export { CBOR } from "./hand.ts";
 
 export const UNPACK_BYTES = new Uint8Array(readFileSync(new URL("../../vectors/alg2/unpack.cbor", import.meta.url)));
 export const UNPACK_FILE = hex(UNPACK_BYTES);
@@ -79,7 +80,6 @@ export const PUBLISHED = {
   answer: [1641, "6eb0b9704bea225cb84e34e2c39b376ae1c76d615d313ec9078c7d51080217a2"],
   candidates: [2521, "bf8a23e07c32699d0b3ac327852b1b0b3a334ef74267317a69d501f3d12c5fb7"],
 } as const;
-export const CBOR = "application/cbor";
 /** An exact Number n/1 payload. */
 export const numP = (n: number) => ar(n < 24 ? n.toString(16).padStart(2, "0") : "18" + n.toString(16).padStart(2, "0"), "01");
 export const octetsP = (proof: string) => ar(...[...unhex(proof)].map(numP));

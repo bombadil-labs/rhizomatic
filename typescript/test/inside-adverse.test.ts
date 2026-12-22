@@ -16,7 +16,7 @@ import {
   calculationPartsIncoming, calculationPartsPointers, calculationPartsTarget, calculationPartsUse, calculationPartsVisit, calculationUseKind, calculationUses,
 } from "../src/calculation.ts";
 import { runSymbolicContext } from "../src/internal/program.ts";
-import { checkProgram, resolveProgram, runDemandSlot, runDiscovery, runShared, runStepKind, type ProgramRun } from "../src/program.ts";
+import { runDemandSlot, runDiscovery, runShared, runStepKind, type ProgramRun } from "../src/program.ts";
 
 import {
   sharedDiscoveryAt, sharedDiscoveryContributors, sharedDiscoveryDemand, sharedDiscoveryMisses, sharedEntries, sharedPartsDemand, sharedPartsExposed,
@@ -28,7 +28,7 @@ import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems } from "./retain-fixture.ts";
 import { claimOfItems, itemsOf } from "./accord-fixture.ts";
 import { decl, I_, opd, program } from "./policy-fixture.ts";
-import { imp, table } from "./calls-fixture.ts";
+import { imp } from "./calls-fixture.ts";
 import { NOTE1, NOTE2, offer, offerFresh, stipulated, withhold, type Vary } from "./rows-fixture.ts";
 import { ar, bs, clean, hex, int, pointer, POINTER_T, rec, REF_KEY_T, refKey, response, row, sha, tg, tx, unhex } from "./hand.ts";
 import {
@@ -38,6 +38,7 @@ import {
 } from "./inside-fixture.ts";
 import { enc, payloadOf } from "./echoes-paths.ts";
 import { calculationPartsPositions, runPartsPositions } from "./inside-paths.ts";
+import { closure, standalone } from "./helpers/programs.ts";
 
 const GRAPH = graphOf(INSIDE, []);
 const runOf = (p: ReturnType<typeof insideRun>): ProgramRun => {
@@ -223,7 +224,6 @@ describe("h cites Occurrence(g,0): positions at consecutive visits, on execution
     }
   });
 });
-
 
 // ---------------------------------------------------------------------------------------------
 // An ordinary pointers read on the same slot, both orders; both modes; a computed operand
@@ -492,8 +492,6 @@ function sortEntries(entries: string[][]): string[][] {
 // Static faults, handles, copies and fresh processes
 
 const at = (...ks: number[]) => `invalid-program ${JSON.stringify(ks.map((k) => ["instructions", k]))}`;
-const standalone = (h: string) => refusal(checkProgram(unhex(h)));
-const closure = (h: string, items: readonly string[] = []) => refusal(resolveProgram(unhex(sha(h)), table([h, ...items]).lookup));
 
 describe("static faults at roots, idle sites and imports", () => {
   test("a faulty whole-and-parts discovery at an idle spare and in an imported child, with full sites", () => {

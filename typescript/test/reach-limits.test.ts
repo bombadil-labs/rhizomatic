@@ -19,8 +19,7 @@ import { CalculationWork } from "../src/calculation.ts";
 import { lowered, PROGRAM_LIMITS, runContextWith } from "../src/internal/program.ts";
 import { ProgramWork, runCall, runInstanceInstruction, type ProgramRun } from "../src/program.ts";
 import {
-  checkOperation, ExpressionWork, makeValue, MAX_OPERATION_COMPONENTS, runOperation, type CheckedOperation, type OperationRun, type Value,
-  type ValueType,
+  checkOperation, ExpressionWork, makeValue, MAX_OPERATION_COMPONENTS, runOperation, type CheckedOperation, type OperationRun,
 } from "../src/value.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { calculateLowered, inputsOf } from "./calculation-fixture.ts";
@@ -31,24 +30,13 @@ import { selectionOf } from "./root-fixture.ts";
 import {
   CITE, edgesAt, edgesHex, POINTED, REACH, REACH_CITE, reachArgHexes, reachCiteInputs, reachCiteRun, reachRun, SEED_SETS, seedsHex, twice,
 } from "./reach-fixture.ts";
+import { B, T } from "./helpers/targets.ts";
+import { bool, list, num, record, set, text, type Ty } from "./helpers/types.ts";
+import { make } from "./helpers/values.ts";
 
-type Ty = ValueType;
-const text: Ty = { kind: "text" };
-const num: Ty = { kind: "number" };
-const bool: Ty = { kind: "bool" };
-const list = (of: Ty): Ty => ({ kind: "list", of });
-const set = (of: Ty): Ty => ({ kind: "set", of });
-const record = (...fields: [string, Ty][]): Ty => ({ kind: "record", fields });
 const kOf = (t: Ty) => set(record(["vertex", t]));
 const eOf = (t: Ty) => set(record(["from", t], ["to", t]));
-const T = (value: string) => ({ kind: "text", value });
 const N = (n: number) => ({ kind: "number", numerator: BigInt(n), denominator: 1n });
-const B = (value: boolean) => ({ kind: "bool", value });
-function make(type: Ty, input: unknown): Value {
-  const r = makeValue(type, input);
-  assert.ok(r.ok, "makeValue refused a test input");
-  return r.value;
-}
 function op(t: Ty): CheckedOperation {
   const c = checkOperation(["walk", ["K"], ["E"]], [["K", "relation", kOf(t)], ["E", "relation", eOf(t)]]);
   assert.ok(c.ok);

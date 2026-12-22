@@ -63,6 +63,8 @@ import { POINTED, seenRows } from "./pointed-fixture.ts";
 import { CITE, CITE_PARAMS, argHexesOf as citeArgHexes, citeInputs, citeModel, handEvaluation as citeEvaluation, type CiteRun } from "./cite-fixture.ts";
 import { rootHex, valuePairHex, type Component } from "./invocation-fixture.ts";
 import type { Decision } from "../src/program.ts";
+import { v2 } from "./helpers/claims.ts";
+export { streamHex } from "./helpers/claims.ts";
 
 export { ar, bs, clean, hex, int, sha, tx, unhex, CITE, POINTED, citeEvaluation };
 export const f = REF.f!;
@@ -157,10 +159,6 @@ export function rowsOf(pair: string, type: string): string {
 export const answerHex = (m: ReachModel) => answerItem([["reached", SEEDS_T, rowsOf(reachedHex(m), SEEDS_T)]]);
 export const candidatesHex = (m: ReachModel) =>
   candidatesItem([["reached", SEEDS_T, rowsOf(reachedHex(m), SEEDS_T)]], [["links", EDGES_T, rowsOf(linksHex(m), EDGES_T)]]);
-export const streamHex = (s: readonly number[]) => s.map((n) => {
-  assert.ok(Number.isInteger(n) && n >= 0 && n < 256, "one octet per number");
-  return n.toString(16).padStart(2, "0");
-}).join("");
 
 // ---------------------------------------------------------------------------------------------
 // Reach (§46)
@@ -268,7 +266,6 @@ export const twice = (o: { note?: boolean; twoPorts?: boolean } = {}) => clean(p
 // ReachCite (§47)
 
 export const union = (l: string, r: string) => ar(tx("union"), l, r);
-const v2 = (n: string) => X.field(X.field(X.row, "value"), n);
 export const ARCS_E = X.record(["from", v2("target")], ["to", ar(tx("inject"), "06", v2("ref"))]);
 export const CITE_IFACE = iface(CITE_PARAMS, [decl.slot("u")], [
   port("claims", ar("0d", ar("0e", ar(ar(tx("role"), "02"), ar(tx("target"), "0a"))))),

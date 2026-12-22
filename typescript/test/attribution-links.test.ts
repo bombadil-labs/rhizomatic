@@ -47,11 +47,10 @@ import {
   ask, ATTRIBUTION, attributionRun, BODY, bs, callsBy, embedded, entriesAt, hex, itemsBy, J, K, KEYS, nameOf, O1_PROOF, outputHex, P_OUTS, PASS, positionsOf, R1, R2,
   R3, R_OUTS, REF, sha, SPECS, storeAt, strictPasses, tableOf, TIMES, tx, ar, type Entry, type Question, type Selected,
 } from "./attribution-fixture.ts";
+import { rowsOf } from "./helpers/claims.ts";
 
 const BOTH = ["Reports", "Full"] as const;
 const GRAPH = graphOf(ATTRIBUTION, []);
-/** The rows of a standalone Set. */
-const rowsOf = (standalone: string) => arrayItems(arrayItems(standalone)[4]!);
 const keyRow = (e: Entry) => KEYS[PASS[e.pass]!.param]![e.key]!;
 const reportRow = (e: Entry) => ar(tx("S"), tx("complete"), keyRow(e), tx("unknown"));
 const cases: readonly (readonly [Selected, Question])[] = BOTH.flatMap((s) => TIMES.map((at) => [s, ask(s, at)] as const));

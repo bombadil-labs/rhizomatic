@@ -20,7 +20,7 @@ import type { RosterEntry } from "../src/coverage.ts";
 import {
   ar, author, bs, clean, COVERAGE, hd, hex, J, K, OBSERVATION, observation, receipt, SEED_J, SEED_K, sha, signBy, ownerOf, tx, unhex, wrap,
 } from "./hand.ts";
-import { fileMembers, handoffFile, labFile, replayHex, WITHDRAW, withdrawalContext } from "./replay-fixture.ts";
+import { fileMembers, handoffFile, replayHex, WITHDRAW, withdrawalContext } from "./replay-fixture.ts";
 import { arrayItems, valueOf } from "./retain-fixture.ts";
 import { ask, itemsOf, type Claim, type Recipient } from "./question-fixture.ts";
 import { choiceOf, selectionOf } from "./root-fixture.ts";
@@ -30,6 +30,8 @@ import { bindOf, labOf, tableOf as labTableOf } from "./handoff-fixture.ts";
 import { BUDGET, G, REPORT } from "./threshold-fixture.ts";
 import { value } from "./restrictions-helpers.ts";
 import type { Call } from "./policy-fixture.ts";
+import { PUBLICATION_PROOF, TWO_CONTEXT } from "./helpers/relay.ts";
+export { TWO_CONTEXT } from "./helpers/relay.ts";
 
 export { ar, bs, clean, hex, J, K, sha, unhex };
 
@@ -154,7 +156,6 @@ export const proofsOf = (k: (typeof K_CHOICES)[number], j: (typeof J_CHOICES)[nu
 // ---------------------------------------------------------------------------------------------
 // The recipient: One at Withdraw with A's trust as chosen
 
-const PUBLICATION_PROOF = hex(handoffFile("publication-proof.cbor"));
 const ONE_CONTEXT = withdrawalContext(PUBLICATION_PROOF);
 const ONE_SELECTION = () => selectionOf(hex(ONE_BYTES), [hex(POLICY)], [choiceOf([], JONE, PIN.ONE, ONE_PUB)]);
 /** One's recipient at Withdraw; A's trust choice as given (table R, E, M, A). */
@@ -166,16 +167,6 @@ export const oneRecipient = (aChoice = "02"): Recipient => ({
   assignments: bindOf(),
   context: () => valueOf(ONE_CONTEXT),
 });
-const TWO_TERMS = "terms declares these three fields. At Time(0) reader T directly accepted the experiment report use in g, J as its roster issuer and exactly the edition in roster under rosterProof. Reader T chose O1 as the report, E by Ref as its budget and J as mapper. Reader T chose Two directly. roster is the roster body. rosterProof is the selected author proof.";
-/** Two's context of replay §11 by hand: three Bytes fields in name order. */
-export const TWO_CONTEXT = ar(
-  ar("0e", ar(ar(tx("roster"), "03"), ar(tx("rosterProof"), "03"), ar(tx("terms"), "03"))),
-  ar(
-    ar(tx("application/cbor"), bs(hex(labFile("roster-1.cbor")))),
-    ar(tx("application/cbor"), bs(hex(labFile("proof-1.cbor")))),
-    ar(tx("text/plain"), bs(Buffer.from(TWO_TERMS, "ascii").toString("hex"))),
-  ),
-);
 /** Two's own recipient at Withdraw: Two chosen directly, its own premises, the original trust. */
 export const twoRecipient = (): Recipient => ({
   ...oneRecipient("01"), selection: () => selectionOf(hex(TWO_BYTES), [hex(POLICY)]), context: () => valueOf(TWO_CONTEXT),
@@ -250,7 +241,6 @@ export { ListedWork, LISTED_LIMITS };
 
 // ---------------------------------------------------------------------------------------------
 // Tracing a description both ways against a hand expectation
-
 
 /** One issuer as the hand expects it: Keys, the pinned observation's Ref and its receipt's, or null for silence. */
 export interface IssuerExpectation {

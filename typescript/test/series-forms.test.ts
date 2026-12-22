@@ -15,8 +15,8 @@ import type { Target } from "../src/assertion.ts";
 import { calculationArgument, calculationArgumentItems, calculationInstruction } from "../src/calculation.ts";
 import { checkProgram, resolveProgram, runArgumentItems, runCandidate, runInstruction } from "../src/program.ts";
 import {
-  bindRule, checkExpression, checkOperation, checkRule, checkSummary, encodeValuePair, ExpressionWork, inspectJudgment, inspectOrder, inspectPredicate, judgeRule, makeValue, rulePair,
-  runExpression, runSummary, ValueWork, type ParameterDeclaration, type Value, type ValueType,
+  bindRule, checkExpression, checkOperation, checkRule, checkSummary, encodeValuePair, ExpressionWork, inspectJudgment, inspectOrder,
+  inspectPredicate, judgeRule, makeValue, rulePair, runExpression, runSummary, type ParameterDeclaration, type Value,
 } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { arg, call, iface, imp, port, table } from "./calls-fixture.ts";
@@ -34,22 +34,8 @@ import { RX } from "./handoff-fixture.ts";
 // ---------------------------------------------------------------------------------------------
 // Shared helpers
 
-type Ty = ValueType;
-const text: Ty = { kind: "text" };
-const bool: Ty = { kind: "bool" };
-const num: Ty = { kind: "number" };
 const ext: Ty = { kind: "external" };
-const target: Ty = { kind: "target" };
-const record = (...fields: [string, Ty][]): Ty => ({ kind: "record", fields });
-const set = (of: Ty): Ty => ({ kind: "set", of });
-const T = (value: string): Target => ({ kind: "text", value });
 const E = (scheme: string, locator: string, version: string): Target => ({ kind: "external", scheme, locator, version });
-function make(type: Ty, input: unknown): Value {
-  const r = makeValue(type, input, new ValueWork());
-  assert.ok(r.ok, "a test input");
-  return r.value;
-}
-const lit = (v: Value) => ["literal", v];
 const txt = (s: string) => lit(make(text, T(s)));
 const pre = (e: unknown, f: unknown) => ["prefix", e, f];
 const fld = (e: unknown, s: unknown) => ["field", e, s];
@@ -65,8 +51,6 @@ function evaluate(syntax: unknown, params: readonly ParameterDeclaration[] = [],
   assert.ok(r.ok, "runs");
   return { value: shown(r.value), meter };
 }
-const invalidX = (syntax: unknown, params: readonly ParameterDeclaration[] = [], row?: Ty, m?: string) =>
-  assert.deepEqual(checkExpression(syntax, row, params), { ok: false, reason: "invalid-program" }, m);
 
 const at = (k: number) => `invalid-program [["instructions",${k}]]`;
 /** Both refusals: the standalone check and the resolved root; they must agree. */
@@ -274,24 +258,6 @@ describe("External components", () => {
 // ---------------------------------------------------------------------------------------------
 // One read per appearance
 
-/** An array whose listed indexes may each be read `allowed` times; every read is counted. */
-function guarded(items: readonly unknown[], indexes: readonly number[], allowed: number) {
-  const reads = new Map<number, number>();
-  const out: unknown[] = [...items];
-  for (const i of indexes) {
-    Object.defineProperty(out, i, {
-      enumerable: true,
-      get() {
-        const n = (reads.get(i) ?? 0) + 1;
-        reads.set(i, n);
-        if (n > allowed) throw new Error(`index ${i} read ${n} times`);
-        return items[i];
-      },
-    });
-  }
-  return { syntax: out, reads };
-}
-
 describe("one read of each selector and operand per appearance", () => {
   test("checkExpression, a where predicate and a rule: each appearance reads its operands and selector once", () => {
     const params: ParameterDeclaration[] = [["x", "value", ext], ["stem", "value", text]];
@@ -468,6 +434,11 @@ describe("prefix in an order term and as a call argument", () => {
 });
 import { selectionOf } from "./root-fixture.ts";
 import { BOARD, COLLECT, COUNT, FIRST, itemsOf as preferItems, LIST, O_TERMS, orderOf, prefer, PREFER, preferRun } from "./prefer-fixture.ts";
+import { lit } from "./helpers/expressions.ts";
+import { guarded, invalidX } from "./helpers/guards.ts";
+import { T } from "./helpers/targets.ts";
+import { bool, num, record, set, target, text, type Ty } from "./helpers/types.ts";
+import { make } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Demand and sparse roots

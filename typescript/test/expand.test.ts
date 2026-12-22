@@ -11,7 +11,6 @@
 // back from the witness.
 
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
 import { Unimplemented } from "../src/restricted.ts";
@@ -25,7 +24,6 @@ import {
   encodeValue,
   ExpressionWork,
   inspectValue,
-  makeValue,
   MAX_NODES,
   MAX_OPERATION_COMPONENTS,
   MAX_OPERATION_STEPS,
@@ -34,128 +32,35 @@ import {
   runExpression,
   runOperation,
   runValues,
-  Value,
   ValueWork,
   type Binding,
   type ParameterDeclaration,
-  type ValueType,
 } from "../src/value.ts";
+import { bin, doubled, field, lit, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
+import { checkedOp, invalidBinding, invalidProgram, ran } from "./helpers/operations.ts";
+import { B, B_HEX, En, Ky, N, none, O_HEX, Rf, some, T, Tm } from "./helpers/targets.ts";
+import {
+  bool, entity, key, list, nested, nodesOf, num, option, record, ref, set, target, text, time, tuple, type Ty,
+} from "./helpers/types.ts";
+import { expectDigest, json, make, same, TRUE } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Helpers
 
-type Ty = ValueType;
-const bool: Ty = { kind: "bool" };
-const num: Ty = { kind: "number" };
-const text: Ty = { kind: "text" };
-const time: Ty = { kind: "time" };
-const ref: Ty = { kind: "ref" };
-const entity: Ty = { kind: "entity" };
-const key: Ty = { kind: "key" };
-const target: Ty = { kind: "target" };
-const option = (of: Ty): Ty => ({ kind: "option", of });
-const list = (of: Ty): Ty => ({ kind: "list", of });
-const set = (of: Ty): Ty => ({ kind: "set", of });
-const record = (...fields: [string, Ty][]): Ty => ({ kind: "record", fields });
-const tuple = (...items: Ty[]): Ty => ({ kind: "tuple", items });
 const bools = (n: number): Ty => tuple(...Array.from({ length: n }, () => bool));
 
-const B = (value: boolean): Target => ({ kind: "bool", value });
-const N = (numerator: bigint | number, denominator: bigint | number = 1n): Target => ({
-  kind: "number",
-  numerator: BigInt(numerator),
-  denominator: BigInt(denominator),
-});
-const T = (value: string): Target => ({ kind: "text", value });
-const Tm = (microseconds: number | bigint): Target => ({ kind: "time", microseconds: BigInt(microseconds) });
-const fromHex = (h: string): Uint8Array => Uint8Array.from(Buffer.from(h, "hex"));
-const Rf = (h: string): Target => ({ kind: "ref", address: fromHex(h) });
-const En = (h: string): Target => ({ kind: "entity", name: fromHex(h) });
-const Ky = (h: string): Target => ({ kind: "key", key: fromHex(h) });
 /** A 32-octet Ref or Key whose octets all equal b. */
 const fill = (b: number): string => b.toString(16).padStart(2, "0").repeat(32);
-const none = { kind: "none" } as const;
-const some = (value: unknown) => ({ kind: "some", value });
 const flags = (n: number, value = false) => Array.from({ length: n }, () => B(value));
 
-function make(type: Ty, input: unknown): Value {
-  const r = makeValue(type, input);
-  assert.ok(r.ok, "makeValue refused a test input");
-  return r.value;
-}
-const hex = (b: Uint8Array): string => Buffer.from(b).toString("hex");
-const sha256 = (b: Uint8Array): string => createHash("sha256").update(b).digest("hex");
-
-type X = unknown[];
-const lit = (v: Value): X => ["literal", v];
-const row: X = ["row"];
-const param = (name: string): X => ["param", name];
-const field = (e: unknown, selector: string | number): X => ["field", e, selector];
-const rec = (...fields: [string, unknown][]): X => ["record", fields];
-const bin = (tag: string, e: unknown, f: unknown): X => [tag, e, f];
 const ifThen = (c: unknown, a: unknown, b: unknown): X => ["if", c, a, b];
 const noneOf = (t: Ty): X => ["none", t];
-const someOf = (e: unknown): X => ["some", e];
 const extract = (tag: number, e: unknown): X => ["extract", tag, e];
 const expandOf = (name: string, e: unknown): X => ["expand", [name], e];
 const projectOf = (name: string, e: unknown): X => ["project", [name], e];
-/** and(E,E) n times with shared inputs, starting from e. */
-function doubled(e: unknown, n: number): unknown {
-  let out = e;
-  for (let i = 0; i < n; i += 1) out = bin("and", out, out);
-  return out;
-}
-/** A record type nested to depth d: the empty record has depth 1. */
-function nested(d: number): Ty {
-  let out = record();
-  for (let i = 1; i < d; i += 1) out = record(["a", out]);
-  return out;
-}
-/** Expanded type nodes of a ValueType, counted independently of the witness. */
-function nodesOf(t: Ty): number {
-  switch (t.kind) {
-    case "option":
-    case "list":
-    case "set":
-      return 1 + nodesOf(t.of);
-    case "record":
-      return 1 + t.fields.reduce((n, [, f]) => n + nodesOf(f), 0);
-    case "tuple":
-      return 1 + t.items.reduce((n, f) => n + nodesOf(f), 0);
-    default:
-      return 1;
-  }
-}
 
-const TRUE = make(bool, B(true));
 const FALSE = make(bool, B(false));
 
-function checkedOp(item: unknown, params: readonly ParameterDeclaration[], m?: ExpressionWork): CheckedOperation {
-  const r = checkOperation(item, params, m);
-  assert.ok(r.ok, "expected the operation to check");
-  return r.operation;
-}
-function invalidProgram(item: unknown, params: readonly ParameterDeclaration[], message?: string) {
-  assert.deepEqual(checkOperation(item, params), { ok: false, reason: "invalid-program" }, message);
-}
-function ran(op: CheckedOperation, bindings: readonly Binding[], m?: ExpressionWork): OperationRun {
-  const r = runOperation(op, bindings, m);
-  assert.ok(r.ok, "expected the run to succeed");
-  return r.run;
-}
-function invalidBinding(op: CheckedOperation, bindings: readonly Binding[], message?: string, m?: ExpressionWork) {
-  assert.deepEqual(runOperation(op, bindings, m), { ok: false, reason: "invalid-binding" }, message);
-}
-function same(a: Value, b: Value, message?: string) {
-  assert.deepEqual(compareValues(a, b), { ok: true, order: "equal" }, message);
-}
-function expectDigest(v: Value, octets: number, digest: string, message?: string) {
-  const encoded = encodeValue(v);
-  assert.equal(encoded.bytes.length, octets, message);
-  assert.equal(hex(encoded.digest), digest, message);
-  assert.equal(sha256(encoded.bytes), digest, message);
-}
-const json = (x: unknown) => JSON.stringify(x, (_, v) => (typeof v === "bigint" ? String(v) : v));
 function report(t: TestContext, name: string, m: ExpressionWork, r?: OperationRun) {
   const sizes = r === undefined ? "" : ` inputs ${r.inputSize} rows ${r.resultSize} result nodes ${r.resultNodes}`;
   t.diagnostic(`${name}:${sizes} ${json(m.toJSON())}`);
@@ -183,10 +88,6 @@ function links(r: OperationRun): ExpandLinks {
 
 // ---------------------------------------------------------------------------------------------
 // relations.md §16: readings in the handoff
-
-// relations.md §15: O is the Ref of O1, B the SHA-256 of E. O begins 74 hex and B e8 hex.
-const O_HEX = "74bff5089cd6d08b85a44b033f031ecbc91aba072f0cb5ad15b854c1290d8827";
-const B_HEX = "e8a4e771cf5e92e5e825b8f85b22a120097713320e198f559994fcda8403bb49";
 
 // spec/alg2/04-coverage.md §2: Pointer and the pointers result row (key {ref Ref}, value Pointer).
 const POINTER = record(["context", option(text)], ["position", num], ["ref", ref], ["role", text], ["target", target]);

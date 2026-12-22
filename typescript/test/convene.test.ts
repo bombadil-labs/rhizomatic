@@ -20,7 +20,7 @@ import { arrayItems } from "./retain-fixture.ts";
 import { claimOf } from "./question-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
 import { claimOfItems, enc, itemsOf, sized, type Items6 } from "./prefer-fixture.ts";
-import { hd } from "./hand.ts";
+import { hd, hex } from "./hand.ts";
 import {
   ar, argsOf, bs, CARD, CARD_FILE, CONVENE, CONVENE_FILE, conveneModel, conveneRun, desk, DESK, DESK_FILE, EDITED, EXAMPLE, J, convene,
   keySet, keySetHex, PUBLISHED, sha, tx, verifyConvene, type Args, type Nominee,
@@ -66,7 +66,6 @@ const CONCATENATIONS = {
   calls: [128, 255744, "405906ee7cdaf6a41e6ae5fe473a5ee82cc8bf6b875076aba4fea8d0ab5e9636"],
   positions: [10, 2304, "bec34b36a9c01483c3ee3a6d8d4a8d733b9289a3d41727711e6cfc30d3ded15e"],
 } as const;
-const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 
 const graphs = new Map<string, ProgramGraph>();
 export const graphFor = (program: string, desk = DESK, card = CARD) => {

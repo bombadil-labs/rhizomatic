@@ -32,6 +32,7 @@ import { basisHex, EMPTY_RECORD, inspectedSpec, KEEP_BOTH, KEEP_TRUE } from "./b
 import { A_T, aPair, againstRunner, boolPair, checkItem, GATE, lColumn, numberPair, produce, R_PROGRAM, rInputs, runOf, site, type Inputs } from "./produce-fixture.ts";
 import { Q_ARG } from "./basis-fixture.ts";
 import type { Call } from "./policy-fixture.ts";
+import { quiet } from "./helpers/inputs.ts";
 
 const PUB = {
   s: [376, "6fe975fd5f198342307035fc62776d46d174c8376b0f204405b133621ae28844"],
@@ -68,12 +69,6 @@ const gate = (sel: string, on: boolean, a: readonly number[], limit: number): In
   args: () => [["on", pairValue(boolPair(on))], ["a", pairValue(aPair(a))], ["limit", pairValue(numberPair(limit))]], answers: [sel], level: "basis",
   table: () => [],
 });
-const quiet = (spec: Parameters<typeof col>[0]) => {
-  const never = () => {
-    throw new Error(`a route of ${spec.name} was called`);
-  };
-  return { ...col(spec), pins: never, lookup: never, answer: never };
-};
 const relayTable = () => [
   quiet({ name: "A", source: "53", revision: "11", boundary: "01", choice: "07" }),
   quiet({ name: "B", source: "53", revision: "11", boundary: "02", choice: "07" }),

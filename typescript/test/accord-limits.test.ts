@@ -30,7 +30,7 @@ import { ExecutionLimit } from "../src/restricted.ts";
 import { bindProgramRule, bindRule, RULE_LIMITS, RuleWork, ruleOperands, type Value } from "../src/value.ts";
 import { CalculationWork, calculationCorrelate, calculationPair } from "../src/calculation.ts";
 import { calculateLowered, inputsOf } from "./calculation-fixture.ts";
-import { graphOf, refusal } from "./restrictions-helpers.ts";
+import { graphOf } from "./restrictions-helpers.ts";
 import { retain, valueOf } from "./retain-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
@@ -39,6 +39,7 @@ import {
   a, ACCORD, ACCORD_FORM, ACCORD_RULE, accord, accordInputs, accordTable, ar, argHexes, bs, claimOfItems, f, G_T, grantsHex, I_T, itemsOf, K, PARAM_NAMES,
   PARAMS, sha, storesOf, tx, unhex, verifyAccord, type AccordRun, type Items6,
 } from "./accord-fixture.ts";
+import { fits } from "./helpers/programs.ts";
 
 interface Limited {
   program?: Partial<ProgramLimits>;
@@ -55,7 +56,6 @@ function run(o: Limited, meter = new ProgramWork(), graph: ProgramGraph = ACCORD
     lowered({ ...PROGRAM_LIMITS, ...o.program }), { ...DEFAULT_SEQUENCE_LIMITS, ...o.sequence, joint: { ...LIMITS } } as SequenceLimits,
     { ...RULE_LIMITS, ...o.rule });
 }
-const fits = (r: RunProgramResult) => assert.ok(r.ok, `fits: ${refusal(r)}`);
 const stops = (g: () => unknown) => assert.throws(g, ExecutionLimit);
 const cache = new Map<string, Items6>();
 const items = (o: AccordRun = {}) => {

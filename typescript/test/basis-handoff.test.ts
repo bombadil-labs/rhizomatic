@@ -22,9 +22,9 @@ import {
 } from "./basis-fixture.ts";
 import { J, ma, mb, n as N_REF, O1_PROOF, o1 } from "./hand.ts";
 import { report, table, verify, type Intent } from "./verify-fixture.ts";
+import { measure } from "./helpers/claims.ts";
 
 const MEMBER = () => withdrawalMember(52);
-const measure = (h: string) => [unhex(h).length, sha(h)] as const;
 
 describe("§6 member 52: what the table holds", () => {
   test("the pin, the arguments, the slots and the grouping of 21 entries", () => {

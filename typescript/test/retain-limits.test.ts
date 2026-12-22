@@ -26,12 +26,10 @@ import { pairValue, selectionOf } from "./root-fixture.ts";
 import { P as P_BYTES } from "./publication-fixture.ts";
 import { R_ARG } from "./invocation-fixture.ts";
 import { Q_ARG } from "./basis-fixture.ts";
-import { R_PROGRAM } from "./produce-fixture.ts";
+import { R_PROGRAM, site } from "./produce-fixture.ts";
 import { evaluationHex, TWO_EVALUATION_PUBLISHED, TWO_SPEC, X } from "./replay-fixture.ts";
 import { checkRecord, emptyContext, retain, valueOf, type RetainInputs } from "./retain-fixture.ts";
 import { drive, four, lowered, nineSpec, numInputs, numberRecord, p1, rColumn, rInputs, two, X2 } from "./retain-cases.ts";
-
-const site = (r: { ok: boolean; reason?: string; site?: unknown }) => (r.ok ? "ok" : `${r.reason} ${JSON.stringify(r.site)}`);
 
 // ---------------------------------------------------------------------------------------------
 // Evidence 5: each ceiling fitted and crossed by one
@@ -106,7 +104,6 @@ describe("ceilings of the two new items, fitted and crossed by one", () => {
 
 // ---------------------------------------------------------------------------------------------
 // One fraction budget across the context and a Number Target key
-
 
 describe("one fresh fraction budget for the context and every key", () => {
   test("by hand: Number 2 in the key costs 1 × 1; 2^8176 / (2^8192 + 1) costs 1,023 × 1,025: exactly 1,048,576 together", () => {

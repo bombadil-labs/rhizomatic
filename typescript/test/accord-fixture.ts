@@ -6,14 +6,8 @@
 // The hand model below reads only the fixture data (bodies, holdings, grant rows) and the published
 // rule; no witness code builds an expected value.
 
-import assert from "node:assert/strict";
 import type { ContextColumn } from "../src/program.ts";
-import { encodeObservation, projectResult, resultBytes } from "../src/result.ts";
-import { basisBytes } from "../src/basis.ts";
-import { replayItemBytes } from "../src/replay.ts";
-import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot } from "../src/retain.ts";
-import { rootBindingBytes } from "../src/root.ts";
-import { ar, author, bs, clean, hex, J, K, sha, tg, tx, unhex } from "./hand.ts";
+import { ar, bs, clean, hex, J, K, sha, tg, tx, unhex } from "./hand.ts";
 import { arg, call, iface, imp, port } from "./calls-fixture.ts";
 import { decl, opd, program, X } from "./policy-fixture.ts";
 import { declared } from "./threshold-fixture.ts";
@@ -22,10 +16,14 @@ import { coveredUse, evaluationOf, expectedSpec, handRoot, retain, valueOf, type
 import { transport, verifyClaim, type Verified } from "./reproduce-fixture.ts";
 import type { Claim, Recipient } from "./question-fixture.ts";
 import {
-  BODY, causesHex, CAUSES_T, column, decisionsHex, G_ROWS, incomingAt, L0, pointerOrder, pointersAt, qIn, qPtr, R0, REF, SPEC, stipulated,
+  BODY, causesHex, CAUSES_T, column, decisionsHex, G_ROWS, incomingAt, L0, pointerOrder, pointersAt, qIn, qPtr, R0, REF, SPEC,
   storeOf, survivorsHex, type Call, type Holdings, type Store, type Vary,
 } from "./rows-fixture.ts";
 import { G_T, I_T, R_T, T_T } from "./grants-fixture.ts";
+import { ruleOf } from "./handoff-fixture.ts";
+import { evidenceOf, LETTERS, type Letter } from "./helpers/claims.ts";
+export { ruleOf } from "./handoff-fixture.ts";
+export { claimOfItems, itemsOf, sized, type Items6 } from "./helpers/claims.ts";
 
 export { ar, bs, clean, hex, J, K, sha, tx, unhex, REF, G_ROWS, CAUSES_T, G_T, I_T, R_T, T_T };
 
@@ -47,7 +45,6 @@ export const ACCORD_PREDICATE = (key = X.param("K")) =>
 export interface FormOptions { readonly A?: string; readonly E?: string; readonly F?: string; readonly predicate?: string }
 export const ACCORD_FORM = (o: FormOptions = {}) =>
   CORRELATE(o.A ?? opd("grants"), o.E ?? EXTRACT_E, o.F ?? SOME_F, o.predicate ?? ACCORD_PREDICATE());
-export const ruleOf = (tests: readonly (readonly [string, string])[], fallback: string) => ar(ar(...tests.map(([e, d]) => ar(e, tx(d)))), tx(fallback));
 export const ACCORD_RULE = (test0: string = ACCORD_FORM()) => ruleOf([[test0, "suppress"]], "dispute");
 export const correctOf = (rule: string) => ar(tx("correct"), opd("D"), tx("u"), opd("roles"), tx("u"), tx("u"), rule);
 export const C_T = CAUSES_T;
@@ -148,20 +145,6 @@ export function accordInputs(o: AccordRun = {}): RetainInputs {
 /** Retain one Accord run. */
 export const accordRun = (o: AccordRun = {}): Retained => retain(accordInputs(o));
 
-/** The six items of one retained success, hex. */
-export interface Items6 { answer: string; candidates: string; invocation: string; evaluation: string; basis: string; replay: string }
-export function itemsOf(p: Retained): Items6 {
-  const r = p.r;
-  assert.ok(r.outcome.ok, `a success, not ${r.outcome.ok ? "" : `${r.outcome.reason} ${JSON.stringify(r.outcome.site)}`}`);
-  const local = encodeObservation(r.outcome.observation);
-  return {
-    answer: hex(resultBytes(projectResult(local))), candidates: hex(resultBytes(local)),
-    invocation: hex(rootBindingBytes(replayRecordRoot(r.record!))), evaluation: hex(replayItemBytes(replayRecordEvaluation(r.record!))),
-    basis: hex(basisBytes(r.basis!)), replay: hex(replayItemBytes(replayRecordReplay(r.record!))),
-  };
-}
-export const claimOfItems = (x: Items6): Claim => ({ replay: x.replay, evaluation: x.evaluation, basis: x.basis, invocation: x.invocation });
-export const sized = (h: string) => [unhex(h).length, sha(h)] as const;
 /** Verify with every original route closed, on the recipient's own (L,R) holdings, possibly changed. */
 export function verifyAccord(claim: Claim, o: AccordRun = {}, recipient?: Recipient): Verified {
   const stores = storesOf(o.vary);
@@ -182,8 +165,6 @@ export const handInvocation = (o: AccordRun = {}) => handRoot({
 // ---------------------------------------------------------------------------------------------
 // The hand model (discovery §§8, 16, 18 and 20; replay §§22–23), from the fixture data alone
 
-type Letter = "f" | "a" | "b" | "c" | "d";
-const LETTERS: readonly Letter[] = ["f", "a", "b", "c", "d"];
 const letterOf = (h: string) => LETTERS.find((l) => REF[l] === h)!;
 const refOrder = (x: string, y: string) => Buffer.compare(unhex(x), unhex(y));
 /** The Ref of a Pointer target, or null for any other variant (an Occurrence): extract(6, …). */
@@ -309,11 +290,6 @@ export { letterOf };
 // ---------------------------------------------------------------------------------------------
 // The evaluation by hand (15 §§1–2): the 28 strict entries of the full lab
 
-/** The stipulated evidence of one entry of ./rows-fixture.ts with its two deterministic author proofs. */
-const evidenceOf = (q: string, resp: string) => {
-  const ev = stipulated(q, resp);
-  return { o: ev.o, z: ev.z, po: author(ev.o), pz: author(ev.z) };
-};
 /** Every entry the full Accord run demands: both incoming roles at all five Refs in L and R, and pointers(a..d) in L and R. */
 export function accordUses(): Use[] {
   const out: Use[] = [];

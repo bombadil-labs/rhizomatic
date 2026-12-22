@@ -13,13 +13,16 @@ import { runCallsFor, CALL_LIMITS, CallWork, type CallLimits, type RunCallsResul
 import { ROOT_LIMITS, type RootLimits } from "../src/internal/root.ts";
 import { PROGRAM_LIMITS, type ProgramLimits } from "../src/internal/program.ts";
 import type { Decision, Restriction, Assignment } from "../src/program.ts";
-import { decodeValue, type Value } from "../src/value.ts";
+import type { Value } from "../src/value.ts";
 import { listed } from "./computed-fixture.ts";
 import { ar, bs, clean, hex, sha, tx, unhex } from "./hand.ts";
 import { decl, I_, I_T, opd, program, qValue, store, X, type Store } from "./policy-fixture.ts";
 import { arg, call, catQ, EMPTY_H, iface, imp, port, src, X_HEADERS, X_POINTERS, XB, x, ECHO, INSPECT, MARKER } from "./calls-fixture.ts";
 import { callHex, pair, rootHex, type Component, type Level, type RootSpec } from "./invocation-fixture.ts";
 import { lookupOf } from "./root-fixture.ts";
+import { plain } from "./helpers/columns.ts";
+import { value } from "./helpers/values.ts";
+export { value } from "./helpers/values.ts";
 
 export { ar, bs, clean, hex, sha, tx, unhex, x, XB };
 
@@ -85,11 +88,6 @@ export const SAME_AS_LANDED = () => {
 // ---------------------------------------------------------------------------------------------
 // Arguments and their pairs
 
-export const value = (h: string): Value => {
-  const d = decodeValue(unhex(h));
-  assert.ok(d.ok, "a hand value decodes");
-  return d.value;
-};
 /** keys = {(x)} as a checked Value, freshly decoded each time. */
 export const KEYS = () => value(qValue([x]));
 /** Embedded pairs of 13 §1: [T, {(x)}] and [T, ∅]. */
@@ -123,11 +121,6 @@ export function catalogStore(n: Name, s: State, o: { pointers?: "supply" | "with
   else listed(st, bq, X_HEADERS, X_HEADERS, [XB]);
   if (o.pointers !== undefined) listed(st, pointersAt(n, s), X_POINTERS, o.pointers === "withhold" ? null : X_POINTERS, o.pointers === "withhold" ? [] : [XB]);
   return st;
-}
-
-function plain(self: unknown, args: unknown[]) {
-  assert.equal(self, undefined, "called with a receiver");
-  assert.equal(args.length, 1, "exactly one argument");
 }
 
 /**

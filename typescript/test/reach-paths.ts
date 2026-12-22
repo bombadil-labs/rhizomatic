@@ -2,12 +2,10 @@
 // its links alone with the values compared at each hop against the hand model of ./reach-fixture.ts.
 
 import assert from "node:assert/strict";
-import { encodeValuePair, type OperationRun, type Value } from "../src/value.ts";
+import type { OperationRun, Value } from "../src/value.ts";
 import { arrayItems } from "./retain-fixture.ts";
-import { clean, edgeRowP, edgesHex, hex, reachedHex, seedRowP, seedsHex, unhex, VERTEX, type ReachModel } from "./reach-fixture.ts";
-
-const enc = (v: Value) => hex(encodeValuePair(v).bytes);
-const payloadOf = (pair: string) => arrayItems(pair)[1]!;
+import { clean, edgeRowP, edgesHex, reachedHex, seedRowP, seedsHex, unhex, VERTEX, type ReachModel } from "./reach-fixture.ts";
+import { enc, payloadOf } from "./helpers/claims.ts";
 
 /** One walk on execution or in a calculation. */
 export interface Path { readonly name: string; readonly closed: OperationRun }
@@ -72,7 +70,6 @@ export function positionsOf(p: Path, m: ReachModel): number[] {
   }
   return out;
 }
-
 
 /**
  * Which check decided a failed verification: the rebuilt Evaluation agrees in full, then the one Basis

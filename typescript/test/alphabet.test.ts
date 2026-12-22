@@ -18,7 +18,7 @@ import { calculationInstruction, type BasisCalculation } from "../src/calculatio
 import { runCalls } from "../src/calls.ts";
 import { runInstruction, runResults, type ProgramRun } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
-import { checkExpression, encodeValuePair, makeValue, runExpression, type OperationRun, type Value } from "../src/value.ts";
+import { checkExpression, makeValue, runExpression, type OperationRun, type Value } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, retain } from "./retain-fixture.ts";
@@ -28,6 +28,7 @@ import {
   CLIPS, clipsHex, column, handEvaluation, handInvocation, handReplay, hex, itemsOf, listHex, MASKS, numP,
   sha, sitesOutHex, SITES_T, sized, tx, unhex, verifyAlphabet, type AlphabetModel, type AlphabetRun, type Clip, type Items6,
 } from "./alphabet-fixture.ts";
+import { enc, payloadOf } from "./helpers/claims.ts";
 
 /** §40's example at mask 31: [octets, SHA-256]. */
 const EXAMPLE = {
@@ -65,7 +66,6 @@ const STREAM_31 = `05 00 03 03 03 03 04
 /** §40's Replay after substituting mask 30's Basis under 31's invocation and evaluation. */
 const SUBSTITUTED_REPLAY = "76407389e70012c51e50f4ce8805a5af7a3049caf8932cf5cd3139368fcd1ef0";
 
-const enc = (v: Value) => hex(encodeValuePair(v).bytes);
 /** The octets of a short CBOR byte string item (fewer than 256 octets here). */
 function bstrOctets(item: string): number[] {
   const b = unhex(item);
@@ -77,8 +77,6 @@ function bstrOctets(item: string): number[] {
   assert.equal(b.length, start + length);
   return [...b.subarray(start)];
 }
-/** The payload of a pair, after the pair head and the type. */
-const payloadOf = (pair: string) => arrayItems(pair)[1]!;
 const cache = new Map<string, { items: Items6; run: ProgramRun }>();
 function report(o: AlphabetRun = {}) {
   const k = JSON.stringify(o);

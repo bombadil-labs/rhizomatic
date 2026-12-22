@@ -11,13 +11,13 @@ import {
 import { encodeRequest } from "../src/request.ts";
 import { Unimplemented } from "../src/restricted.ts";
 import { sharedEntry, sharedEntryFields, sharedUse, sharedUseCount, sharedUses } from "../src/shared.ts";
-import { encodeValue, judgmentSite, rulePair, type Value } from "../src/value.ts";
+import { judgmentSite, rulePair, type Value } from "../src/value.ts";
 import {
-  checkProgram, programInstruction, ProgramWork, runCorrection, runDecision, runDemandSlot, runProgram, runProgramContext, runResults, runShared,
-  runStepSlots, type Decision, type ProgramRun, type RunProgramResult,
+  checkProgram, programInstruction, ProgramWork, runCorrection, runDecision, runDemandSlot, runProgram, runProgramContext, runResults,
+  runShared, runStepSlots, type Decision, type ProgramRun,
 } from "../src/program.ts";
 import { decl, I_, I_T, opd, program, qValue, standalone } from "./policy-fixture.ts";
-import { refusal, value } from "./restrictions-helpers.ts";
+import { ran, refusal, value } from "./restrictions-helpers.ts";
 import { causesHex, decisionsHex, survivorsHex } from "./shared-fixture.ts";
 import {
   ar, bodyQuestion, CAUSES_T, clean, correctOp, DECISIONS_T, H_EMPTY, hex, labOf, listFresh, ma, mb, n, N, NEG_EMPTY, negBy, negQuestion,
@@ -30,7 +30,6 @@ import { bodyHex, bs, file, J, MA, MB, MB_SPEC, N_SPEC, pointer, POINTER_T, REF_
 // ---------------------------------------------------------------------------------------------
 // One correct instruction at the root
 
-const D_PARAM = decl.param("D", "relation", I_T);
 const ROLES_PARAM = decl.param("roles", "relation", ROLES_T);
 const SLOTS = [decl.slot("changes"), decl.slot("maps"), decl.slot("archive")];
 const OUTS = [decl.out("survivors", I_T, opd("x", "survivors")), decl.out("causes", CAUSES_T, opd("x", "causes")),
@@ -52,11 +51,6 @@ const NO_ROLES = clean(standalone(ROLES_T, "80"));
 const argsOf = (d: readonly string[], roles = ROLES_V): [string, Value][] => [["D", value(qValue(d))], ["roles", value(roles)]];
 /** Table M at 0 and A at 1; changes = (M, A), maps = M, archive = A. */
 const BIND: [string, number[]][] = [["changes", [0, 1]], ["maps", [0]], ["archive", [1]]];
-const enc = (v: Value) => hex(encodeValue(v).bytes);
-const ran = (r: RunProgramResult): ProgramRun => {
-  assert.ok(r.ok, `run succeeds: ${refusal(r)}`);
-  return r.run;
-};
 const out = (run: ProgramRun) => runResults(run).map((x) => enc(x.value));
 const goRoot = (h: string, d: readonly string[], o: { lab?: Lab; log?: Call[]; roles?: string; decide?: (x: Decision) => boolean | undefined; clock?: bigint | null; table?: ReturnType<typeof tableOf> } = {}) =>
   runProgramContext(plan(h), argsOf(d, o.roles), ["survivors", "causes", "decisions"], o.clock ?? null,
@@ -484,6 +478,8 @@ describe("binding, host inputs and inspection", () => {
 
 import { INCOMING_T, qHex } from "./hand.ts";
 import { aAt, mAt } from "./handoff-fixture.ts";
+import { D_PARAM } from "./helpers/inputs.ts";
+import { enc } from "./helpers/values.ts";
 const INCOMING_RT = INCOMING_T.rt;
 const mAtW = () => mAt("withdraw");
 const aAtW = () => aAt("withdraw");

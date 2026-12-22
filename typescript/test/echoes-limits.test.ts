@@ -8,38 +8,25 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { CalculationWork, calculationDiscoveryUse } from "../src/calculation.ts";
-import { calculateWith, CALCULATION_LIMITS, loweredCalculation, type CalculationLimits } from "../src/internal/calculation.ts";
-import { lowered, PROGRAM_LIMITS, runContextWith, type ProgramLimits } from "../src/internal/program.ts";
+import { lowered, PROGRAM_LIMITS, runContextWith } from "../src/internal/program.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
 import { sharedDiscoveryDemand } from "../src/shared.ts";
-import { ProgramWork, runDiscovery, runShared, type ProgramGraph, type RunProgramResult } from "../src/program.ts";
+import { ProgramWork, runDiscovery, runShared, type RunProgramResult } from "../src/program.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
-import { encodeValuePair, readEmbeddedPair, ValueWork, type Value } from "../src/value.ts";
 import type { Column } from "../src/acquire.ts";
-import { inputsOf } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { valueOf } from "./retain-fixture.ts";
 import { accordTable, itemsOf } from "./accord-fixture.ts";
 import { declared } from "./threshold-fixture.ts";
 import { L0, type Call } from "./rows-fixture.ts";
 import { ar, bs, CHAIN, chainArgs, ECHOES, echoArgs, echoRun, I_T, keysHex, REF, rolesHex, SCOPES, sha, storesOf, unhex } from "./echoes-fixture.ts";
+import { calc, nodesOf, type Go, type Limited } from "./helpers/limits.ts";
+import { fits, stops } from "./helpers/programs.ts";
 
 const ECHO_GRAPH = graphOf(ECHOES, []);
 const SCOPE_GRAPH = graphOf(SCOPES, [ECHOES]);
-interface Limited {
-  readonly program?: Partial<ProgramLimits>;
-  readonly sequence?: Partial<Omit<SequenceLimits, "joint">>;
-}
 const SCOPE_ARGS = (): [string, string][] => [...echoArgs(), ["keys", keysHex()]];
 const RESTRICTION = [[[2], 0, [[0]]]];
-interface Go {
-  readonly graph?: ProgramGraph;
-  readonly args?: readonly (readonly [string, string])[];
-  readonly selection?: readonly string[];
-  readonly assignments?: readonly unknown[];
-  readonly restrictions?: readonly unknown[];
-  readonly table?: (log: Call[]) => unknown[];
-}
 function go(o: Go = {}, l: Limited = {}, log: Call[] = [], meter = new ProgramWork()): RunProgramResult {
   return runContextWith(o.graph ?? ECHO_GRAPH, (o.args ?? echoArgs()).map(([n, h]) => [n, valueOf(h)] as const), o.selection ?? ["citing", "citations"],
     null, (o.table ?? ((x) => accordTable(storesOf(), x)))(log), o.assignments ?? [["u", [0, 1]]], o.restrictions ?? [], () => true, meter,
@@ -47,11 +34,7 @@ function go(o: Go = {}, l: Limited = {}, log: Call[] = [], meter = new ProgramWo
 }
 const scopes = (l: Limited = {}, log: Call[] = [], meter = new ProgramWork()) =>
   go({ graph: SCOPE_GRAPH, args: SCOPE_ARGS(), selection: ["leaf", "wide", "narrow", "allHits", "localHits"], restrictions: RESTRICTION }, l, log, meter);
-const fits = (r: RunProgramResult) => assert.ok(r.ok, `fits: ${refusal(r)}`);
-const stops = (f: () => unknown) => assert.throws(f, ExecutionLimit);
 const kinds = (log: Call[], kind: string) => log.filter((c) => c.kind === kind).length;
-/** The expanded nodes of one checked Value, by the strict pair reader. */
-const nodesOf = (v: Value) => readEmbeddedPair(encodeValuePair(v).bytes, 0, new ValueWork())!.nodes;
 
 const ECHO_BASIS = itemsOf(echoRun()).basis;
 const SCOPE_BASIS = (() => {
@@ -61,8 +44,6 @@ const SCOPE_BASIS = (() => {
   });
   return itemsOf(p).basis;
 })();
-const calc = (basis: string, graph: ProgramGraph, lower: Partial<CalculationLimits> = {}, meter = new CalculationWork()) =>
-  calculateWith(inputsOf(basis, graph), meter, loweredCalculation({ ...CALCULATION_LIMITS, ...lower }));
 
 describe("exact work: Echoes at f with both roles in L,R", () => {
   test("execution: two instructions, one step, two slot positions, ten operand rows, 21 projection occurrences, 20 uses, 2,220 q octets", () => {

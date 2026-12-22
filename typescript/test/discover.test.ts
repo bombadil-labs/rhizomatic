@@ -21,27 +21,22 @@ import {
 import { encodeRequest, isRequest } from "../src/request.ts";
 import { rowEvidence } from "../src/response.ts";
 import {
-  buildPointerUnion, citingRefs, decodeValue, incomingRefKeys, reachedRefs, setSize,
-  checkExpression, checkOperation, encodeValue, ExpressionWork, inspectValue, makeValue, runExpression, runOperation, type Value,
-  ValueWork, type ValueInput, type ValueType,
+  buildPointerUnion, citingRefs, decodeValue, incomingRefKeys, reachedRefs, setSize, checkExpression, checkOperation, ExpressionWork,
+  inspectValue, makeValue, runExpression, runOperation, type Value, ValueWork,
 } from "../src/value.ts";
 import {
-  ar, author, bodyHex, bs, clean, COVERAGE, hex, INCOMING_T, J, K, M, m, ma, mb, N, n, OBSERVATION, observation, pointer,
-  POINTER_T, qHex, rec, receipt, response, row, sha, tg, tx, unhex, withdrawalEvidence, wrap, type BodySpec,
+  ar, author, bodyHex, bs, clean, hex, INCOMING_T, J, K, M, m, ma, mb, N, n, pointer, POINTER_T, qHex, rec, response, row, sha, tg,
+  unhex, type BodySpec,
 } from "./hand.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Hand encodings (05 §§1–3)
 
-const HEAD = "85" + tx("rhizomatic.value") + "02" + tx("preview.1");
 /** A standalone Set(Pointer) with its rows already in Pointer order. */
 const pointerSet = (rows: readonly string[]) => HEAD + ar("0d", POINTER_T) + ar(...rows);
 /** A standalone Set({ref Ref}) with its Refs already in value order. */
 const refSet = (refs: readonly string[]) => HEAD + ar("0d", rec(["ref", "06"])) + ar(...refs.map((r) => ar(bs(r))));
-const RT = INCOMING_T.rt;
-const roleKey = (role: string, t: string) => ar(tx(role), tg.ref(t));
 const neg = (t: string) => roleKey("negates", t);
-const NEG_EMPTY = response(RT, POINTER_T, []);
 const ROW_N = row(neg(mb), pointer(null, 0, n, "negates", tg.ref(mb)));
 const ROW_D = row(neg(n), pointer(null, 0, m, "negates", tg.ref(n)));
 const ONLY_N = response(RT, POINTER_T, [ROW_N]);
@@ -49,41 +44,8 @@ const ONLY_D = response(RT, POINTER_T, [ROW_D]);
 const P_N = pointer(null, 0, n, "negates", tg.ref(mb));
 const P_M = pointer(null, 0, m, "negates", tg.ref(n));
 
-/** Handoff §4: K's receipt [q, qual, digest] and J's observation [q, K, token, [Z]]; the pin is the observation's Ref. */
-function stipulated(q: string, resp: string | null, token = "01", qual = "01") {
-  const z = wrap(K, COVERAGE, receipt(q, qual, resp === null ? null : sha(resp)));
-  const o = wrap(J, OBSERVATION, observation(q, K, token, [sha(z)]));
-  return { z, o, pin: sha(o) };
-}
-
 // ---------------------------------------------------------------------------------------------
 // Keyed routes
-
-/** The finite callback guard: no test here makes more than this many calls. */
-const GUARD = 400;
-
-type Held = { readonly bodies: readonly Uint8Array[]; readonly proofs: readonly Uint8Array[] } | null;
-interface Store {
-  readonly pins: Map<string, () => unknown>;
-  readonly held: Map<string, () => Held>;
-  readonly answers: Map<string, () => unknown>;
-}
-const store = (): Store => ({ pins: new Map(), held: new Map(), answers: new Map() });
-interface Call { readonly route: string; readonly kind: "pins" | "lookup" | "answer"; readonly arg: string }
-
-function plain(self: unknown, args: unknown[]): void {
-  assert.equal(self, undefined, "called with a receiver");
-  assert.equal(args.length, 1, "exactly one argument");
-}
-
-interface Coords {
-  readonly source: Uint8Array;
-  readonly revision: Uint8Array;
-  readonly boundary: Uint8Array;
-  readonly cutoffs: readonly (readonly [number, bigint, boolean])[];
-}
-const coords = (source: string, revision: string, boundary = "01", cutoffs: readonly (readonly [number, bigint, boolean])[] = []): Coords =>
-  ({ source: unhex(source), revision: unhex(revision), boundary: unhex(boundary), cutoffs });
 
 /** A column whose three functions accept only the inputs listed in its store. */
 function column(name: string, c: Coords, s: Store, log: Call[]): Column {
@@ -128,44 +90,12 @@ function column(name: string, c: Coords, s: Store, log: Call[]): Column {
   };
 }
 
-const pinOf = (issuer: string, observer: string, obs: string | null): RosterEntry =>
-  ({ issuer: unhex(issuer), pin: obs === null ? null : { observer: unhex(observer), observation: unhex(obs) } });
-
-/** List q's evidence in a store: the pin, both bodies with their proofs and the strict answer. */
-function offer(s: Store, q: string, ev: { o: Uint8Array; z: Uint8Array; pin: string }, resp: string | null, candidates: Uint8Array[] = [],
-  proofs: { o?: Uint8Array[]; z?: Uint8Array[] } = {}) {
-  s.pins.set(clean(q), () => [pinOf(K, J, ev.pin)]);
-  s.held.set(sha(ev.o), () => ({ bodies: [ev.o], proofs: proofs.o ?? [author(ev.o)] }));
-  s.held.set(sha(ev.z), () => ({ bodies: [ev.z], proofs: proofs.z ?? [author(ev.z)] }));
-  s.answers.set(clean(q), () => ({ response: resp === null ? null : unhex(resp), candidates }));
-}
-/** Offer q with fresh stipulated evidence for resp. */
-const offerFresh = (s: Store, q: string, resp: string, candidates: Uint8Array[] = [], token = "01", qual = "01") =>
-  offer(s, q, stipulated(q, resp, token, qual), resp, candidates);
 /** The delivered octets of one offered demand: q, both evidence bodies, their proofs, the response and candidates. */
 const delivered = (q: string, resp: string, candidates: readonly Uint8Array[] = [], token = "01", qual = "01") => {
   const st = stipulated(q, resp, token, qual);
   return unhex(q).length + st.o.length + author(st.o).length + st.z.length + author(st.z).length + unhex(resp).length +
     candidates.reduce((x, c) => x + c.length, 0);
 };
-
-const T_SET = (of: ValueType): ValueType => ({ kind: "set", of });
-const SEEDS_T: ValueType = T_SET({ kind: "record", fields: [["ref", { kind: "ref" }]] });
-const ROLES_T: ValueType = T_SET({ kind: "record", fields: [["role", { kind: "text" }]] });
-/** A checked Set({ref Ref}), built on its own meter. */
-function seedsOf(...refs: string[]): Value {
-  const r = makeValue(SEEDS_T, refs.map((h): ValueInput => [["ref", { kind: "ref", address: unhex(h) }]]), new ValueWork());
-  assert.ok(r.ok, "fixture seeds");
-  return r.value;
-}
-/** A checked Set({role Text}), built on its own meter. */
-function rolesOf(...roles: string[]): Value {
-  const r = makeValue(ROLES_T, roles.map((x): ValueInput => [["role", { kind: "text", value: x }]]), new ValueWork());
-  assert.ok(r.ok, "fixture roles");
-  return r.value;
-}
-const bytesOf = (v: Value) => hex(encodeValue(v).bytes);
-const calls = (log: Call[], kind: Call["kind"]) => log.filter((c) => c.kind === kind);
 
 function ok(r: DiscoveryResult): Discovery {
   assert.ok(r.ok, `expected a discovery, got ${r.ok ? "" : r.reason}`);
@@ -196,7 +126,6 @@ const questionsOf = (run: Discovery) => {
 
 /** Coverage §6 questions on M (source 4d) or A (source 41) at a revision. */
 const qW = (c: "M" | "A", t: string, rev: string) => qHex(c === "M" ? "4d" : "41", rev, "01", null, "incoming", RT, neg(t));
-const FILE = withdrawalEvidence();
 
 /** Question i of coverage §6 at Withdraw, with the file's bodies and proofs and stipulated pins. */
 function offerFile(s: Store, q: string, resp: string | null, candidates: Uint8Array[], answer: string) {
@@ -429,9 +358,6 @@ LS.d = { pointers: [["uses", tg.ref(c), null]] };
 const Dd = unhex(bodyHex(LS.d));
 const d = sha(Dd);
 
-/** The question of component L (ASCII 4c) or R (52) at a role and target; revision and boundary 01. */
-const qLR = (comp: "L" | "R", role: string, t: string) =>
-  qHex(comp === "L" ? "4c" : "52", "01", "01", null, "incoming", RT, roleKey(role, t));
 /** A Pointer row at (role, Ref(t)) from the body named ref at position pos, context optional. */
 const hit = (role: string, t: string, ref: string, pos: number, ctx: string | null = null) =>
   row(roleKey(role, t), pointer(ctx, pos, ref, role, tg.ref(t)));
@@ -648,11 +574,6 @@ describe("discovery §8 two roles and two paths", () => {
 import { runDiscover } from "../src/internal/decisions.ts";
 import { LIMITS } from "../src/internal/totals.ts";
 
-// Two unequal bodies by K without times, one note pointer each with no context.
-const NOTE1 = unhex(bodyHex({ pointers: [["note", tg.text("one"), null]] }));
-const NOTE2 = unhex(bodyHex({ pointers: [["note", tg.text("two"), null]] }));
-/** File both notes at one symbolic address in the identity comparison only. */
-const notesCollide = (ref: Uint8Array) => (hex(ref) === sha(NOTE2) ? unhex(sha(NOTE1)) : ref);
 const outcome = (r: ReturnType<typeof runDiscover>) => r.outcome;
 // Demand numbers by (visit, role, component) under L,R: (i × 2 + j) × 2 + k.
 const AT = (visit: number, role: number, comp: number) => (visit * 2 + role) * 2 + comp;
@@ -1096,6 +1017,12 @@ describe("checks before any call out, host shapes and ownership", () => {
 // Evidence 5: ceilings at the limit and one step over
 
 import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
+import {
+  calls, coords, GUARD, offer, offerFresh, pinOf, plain, qLR, stipulated, store, type Call, type Coords, type Store,
+} from "./helpers/columns.ts";
+import { HEAD, NEG_EMPTY, NOTE1, NOTE2, notesCollide, roleKey, rolesOf, RT, seedsOf } from "./helpers/standing.ts";
+import { bytesOf } from "./helpers/values.ts";
+import { FILE } from "./helpers/withdrawal.ts";
 
 /** A column with plain counting functions: a missing pin for every q and a null answer. */
 function blind(name: string, counts: { pins: number; answers: number; lookups: number }): Column {

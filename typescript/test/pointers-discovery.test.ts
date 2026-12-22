@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculateBasis, calculationPair, calculationSite, calculationSourceRead, calculationSourceRow, CalculationWork, type BasisCalculation } from "../src/calculation.ts";
 import { checkBasisInputs } from "../src/inputs.ts";
-import { encodeValue, makeValue, prepareSource, ValueWork, type Value } from "../src/value.ts";
+import { makeValue, prepareSource, ValueWork } from "../src/value.ts";
 import { ar, bs, hex, POINTER_T, rec, sha, tg, tx, unhex } from "./hand.ts";
 import { calculated, fresh } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
@@ -20,8 +20,8 @@ import type { Ptr } from "./incoming-fixture.ts";
 import {
   pClaim, pEntries, pModel, PX, srcHex, tOcc, tRef, tText, unionHex, type Judged, type PairCtx, type PWorld, type SrcRow,
 } from "./pointers-fixture.ts";
+import { enc } from "./helpers/values.ts";
 
-const enc = (v: Value) => hex(encodeValue(v).bytes);
 const digestOf = (h: string) => [h.length / 2, sha(h)] as const;
 const STANDALONE = "85" + tx("rhizomatic.value") + "02" + tx("preview.1");
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);

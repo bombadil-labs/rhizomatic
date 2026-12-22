@@ -9,62 +9,26 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
 import { ExecutionLimit, Unimplemented } from "../src/restricted.ts";
-import { encodeValue, makeValue, type Value, type ValueType } from "../src/value.ts";
+import { makeValue, type Value, type ValueType } from "../src/value.ts";
 import {
   checkProgram, programInstruction, ProgramWork, resolveProgram, runInstanceInstruction, runProgram, runProgramContext, runResults,
   type ProgramGraph, type ProgramPlan, type ProgramRun, type RunProgramResult,
 } from "../src/program.ts";
 import { lowered, PROGRAM_LIMITS, runContextWith, runProgramWith } from "../src/internal/program.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
-import { ar, bs, hd, hex, int, sha, tx, unhex } from "./hand.ts";
+import { bs, hex, int, sha, tx, unhex } from "./hand.ts";
 import { column, store, type Call, type Coords } from "./policy-fixture.ts";
 import { declared } from "./threshold-fixture.ts";
 import { bodyQuestion, H_EMPTY, listFresh, negQuestion, NEG_EMPTY, P_EMPTY, proofQuestion } from "./handoff-fixture.ts";
 import { CASE, CONNECT, CURATOR_ARG, DEST_ARG, ENTITY_ARG, bindOf as connectBind, labOf as connectLab, tableOf as connectTable } from "./connect-fixture.ts";
 import { graphOf as connectGraphOf, value } from "./restrictions-helpers.ts";
+import { cb, H, plan, prog, ran, refusal, type S, type Spec } from "./helpers/notation.ts";
+import { bool, entity, num, option, record, ref, set, text } from "./helpers/types.ts";
+import { enc } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
 // A hand encoder for program syntax (11 §§1–3) and type items (05 §2), as in threshold-forms
 
-type S = string | number | boolean | { readonly h: string } | readonly S[];
-const cb = (x: S): string =>
-  typeof x === "string" ? tx(x)
-    : typeof x === "number" ? hd(0, x)
-      : typeof x === "boolean" ? (x ? "f5" : "f4")
-        : Array.isArray(x) ? ar(...(x as readonly S[]).map(cb))
-          : (x as { h: string }).h;
-const CODES: Record<string, number> = { bool: 0, number: 1, text: 2, bytes: 3, time: 4, entity: 5, ref: 6, key: 7, external: 8, occurrence: 9, target: 10 };
-const ty = (t: ValueType): string => {
-  switch (t.kind) {
-    case "option": return ar(hd(0, 11), ty(t.of));
-    case "list": return ar(hd(0, 12), ty(t.of));
-    case "set": return ar(hd(0, 13), ty(t.of));
-    case "record":
-      return ar(hd(0, 14), ar(...t.fields.slice().sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([n, f]) => ar(tx(n), ty(f)))));
-    case "tuple": return ar(hd(0, 15), ar(...t.items.map(ty)));
-    default: return hd(0, CODES[t.kind]!);
-  }
-};
-const H = (t: ValueType): S => ({ h: ty(t) });
-interface Spec {
-  readonly params?: readonly (readonly [string, "value" | "relation", ValueType])[];
-  readonly slots?: readonly string[];
-  readonly imports?: readonly S[];
-  readonly ins: readonly (readonly [string, S])[];
-  readonly outs: readonly (readonly [string, ValueType, S])[];
-}
-const prog = (p: Spec): string => cb(["rhizomatic.program", 2, "preview.1",
-  (p.params ?? []).map(([n, k, t]) => [n, k, H(t)]), (p.slots ?? []).map((n) => [n, "indexed"]), p.imports ?? [],
-  p.ins.map(([n, o]) => [n, o]), p.outs.map(([l, t, o]) => [l, H(t), o])]);
-
-const bool: ValueType = { kind: "bool" };
-const num: ValueType = { kind: "number" };
-const text: ValueType = { kind: "text" };
-const ref: ValueType = { kind: "ref" };
-const entity: ValueType = { kind: "entity" };
-const option = (of: ValueType): ValueType => ({ kind: "option", of });
-const set = (of: ValueType): ValueType => ({ kind: "set", of });
-const record = (...fields: [string, ValueType][]): ValueType => ({ kind: "record", fields });
 const T = (v: string): Target => ({ kind: "text", value: v });
 const B = (v: boolean): Target => ({ kind: "bool", value: v });
 const N = (n: number): Target => ({ kind: "number", numerator: BigInt(n), denominator: 1n });
@@ -75,7 +39,6 @@ const make = (t: ValueType, input: unknown): Value => {
   assert.ok(r.ok, "a test input");
   return r.value;
 };
-const enc = (v: Value) => hex(encodeValue(v).bytes);
 
 const row: S = ["row"];
 const field = (x: S, s: string): S => ["field", x, s];
@@ -91,19 +54,8 @@ const JOIN = (a: S, b: S, x: S, y: S): S => ["join", a, b, x, y];
 const PROJECT = (a: S, x: S): S => ["project", a, x];
 const opd = (...names: string[]): S => names;
 
-type Outcome = { ok: true } | { ok: false; reason: string; site?: unknown };
-const refusal = (r: Outcome) => (r.ok ? "ok" : `${r.reason}${"site" in r ? " " + JSON.stringify(r.site) : ""}`);
 const at = (...steps: [string, number][]) => JSON.stringify(steps);
-const plan = (h: string, meter?: ProgramWork): ProgramPlan => {
-  const r = checkProgram(unhex(h), meter);
-  assert.ok(r.ok, `checks: ${refusal(r)}`);
-  return r.plan;
-};
 const check = (h: string) => refusal(checkProgram(unhex(h)));
-const ran = (r: RunProgramResult): ProgramRun => {
-  assert.ok(r.ok, `runs: ${refusal(r)}`);
-  return r.run;
-};
 const run = (p: ProgramPlan | ProgramGraph, args: [string, Value][], labels: string[], meter?: ProgramWork) =>
   ran(runProgram(p, args, labels, null, [], meter));
 const ins = (r: ProgramRun, k: number, instance = 0) => {

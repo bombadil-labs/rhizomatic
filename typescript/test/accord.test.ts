@@ -38,6 +38,7 @@ import {
   a, ACCORD, ACCORD_OCTETS, ACCORD_PIN, accordRun, ar, argHexes, b, bs, c, claimOfItems, d, decisionRows, emptyAnswers, f, grantsHex, G_ROWS,
   handEvaluation, handInvocation, hex, itemsOf, K, letterOf, model, REF, sha, sized, tx, unhex, verifyAccord, type AccordRun, type Items6, type Model,
 } from "./accord-fixture.ts";
+import { OPT_REF } from "./helpers/claims.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Published figures (§22)
@@ -84,7 +85,6 @@ const ranOf = (o: AccordRun = {}): ProgramRun => {
 };
 const pairHex = (v: Value) => hex(encodeValuePair(v).bytes);
 const standalone = (v: Value) => hex(encodeValue(v).bytes);
-const OPT_REF = ar("0b", "06");
 /** The pair hex of the typed key E or F: Some(Ref) or None. */
 const keyPair = (l: string | null) => ar(OPT_REF, l === null ? "80" : ar(bs(REF[l]!)));
 const letterAt = (hexRef: string) => letterOf(hexRef);

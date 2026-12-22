@@ -17,19 +17,24 @@ import { basisBytes } from "../src/basis.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { rootBindingBytes } from "../src/root.ts";
 import { replayRecordRoot } from "../src/retain.ts";
-import { a as A_REF, ar, bs, clean, hd, hex, O1_PROOF, qHex, REF_KEY_T, refKey, sha, tx, unhex } from "./hand.ts";
+import { a as A_REF, ar, bs, clean, hd, hex, O1_PROOF, qHex, REF_KEY_T, refKey, sha, unhex } from "./hand.ts";
 import { EMPTY_RECORD } from "./basis-fixture.ts";
-import { evaluationHex, fileMembers, FIVE, handoffFile, labFile, replayHex, TWO_REQUEST, WITHDRAW, withdrawalContext, type EvaluationSpec, X, Y } from "./replay-fixture.ts";
+import {
+  evaluationHex, fileMembers, FIVE, handoffFile, replayHex, TWO_REQUEST, WITHDRAW, withdrawalContext, type EvaluationSpec, X, Y,
+} from "./replay-fixture.ts";
 import { arrayItems, questionParts, retain, valueOf, type RetainInputs } from "./retain-fixture.ts";
 import { nineInputs, nineRoot, nineSpec, X2 } from "./retain-cases.ts";
 import { choiceOf, selectionOf } from "./root-fixture.ts";
-import { JONE, PIN, POLICY, ONE as ONE_BYTES, TWO as TWO_BYTES } from "./publication-fixture.ts";
+import { JONE, PIN, POLICY } from "./publication-fixture.ts";
 import { ONE_PUB } from "./invocation-fixture.ts";
 import { bindOf, entriesOf, labOf, tableOf as labTableOf, type Lab } from "./handoff-fixture.ts";
 import { BUDGET, G, REPORT } from "./threshold-fixture.ts";
 import { value } from "./restrictions-helpers.ts";
 import type { Call } from "./policy-fixture.ts";
 import { ask, checkMatch, claimOf, itemsOf, QuestionWork, questionsOf, relayBasis, relayRecipient, relayRoot, type Claim, type Recipient } from "./question-fixture.ts";
+import { utf8Order } from "./helpers/cbor.ts";
+import { ONE, TWO } from "./helpers/inputs.ts";
+import { PUBLICATION_PROOF, TWO_CONTEXT } from "./helpers/relay.ts";
 
 // ---------------------------------------------------------------------------------------------
 // §13 by hand
@@ -164,20 +169,8 @@ describe("§9: the same 89 octets under two names", () => {
 // ---------------------------------------------------------------------------------------------
 // One at Withdraw from the committed file, and Two
 
-const ONE = hex(ONE_BYTES);
-const TWO = hex(TWO_BYTES);
-const PUBLICATION_PROOF = hex(handoffFile("publication-proof.cbor"));
 /** The recipient's context from the files of handoff §1 and the terms line of §4, never from member 51. */
 const ONE_CONTEXT = withdrawalContext(PUBLICATION_PROOF);
-const TWO_TERMS = "terms declares these three fields. At Time(0) reader T directly accepted the experiment report use in g, J as its roster issuer and exactly the edition in roster under rosterProof. Reader T chose O1 as the report, E by Ref as its budget and J as mapper. Reader T chose Two directly. roster is the roster body. rosterProof is the selected author proof.";
-const TWO_CONTEXT = ar(
-  ar("0e", ar(ar(tx("roster"), "03"), ar(tx("rosterProof"), "03"), ar(tx("terms"), "03"))),
-  ar(
-    ar(tx("application/cbor"), bs(hex(labFile("roster-1.cbor")))),
-    ar(tx("application/cbor"), bs(hex(labFile("proof-1.cbor")))),
-    ar(tx("text/plain"), bs(Buffer.from(TWO_TERMS, "ascii").toString("hex"))),
-  ),
-);
 const ONE_SELECTION = () => selectionOf(ONE, [hex(POLICY)], [choiceOf([], JONE, PIN.ONE, ONE_PUB)]);
 const TWO_SELECTION = () => selectionOf(TWO, [hex(POLICY)]);
 const labRecipient = (selection: "One" | "Two", context: "One" | "Two", lab: Lab = labOf("withdraw")): Recipient & RetainInputs => ({
@@ -190,7 +183,6 @@ const labRecipient = (selection: "One" | "Two", context: "One" | "Two", lab: Lab
 });
 const member = (k: keyof typeof WITHDRAW) => hex(fileMembers(handoffFile("withdrawal.cbor"))[WITHDRAW[k].member]!.member);
 const ONE_CLAIM = (): Claim => ({ replay: member("replay"), evaluation: member("evaluation"), basis: member("basis"), invocation: member("invocation") });
-const utf8Order = (a: string, b: string) => Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
 /** §11's 21 q from the handoff fixture's own question list: one per distinct (component, q), in 14 §2 order. */
 const WITHDRAW_Q = (() => {
   const lab = labOf("withdraw");

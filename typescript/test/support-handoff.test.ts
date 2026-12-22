@@ -7,32 +7,21 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { runProgramObserved, type Decision, type ObservedResult, type ProgramGraph } from "../src/program.ts";
+import { runProgramObserved, type Decision, type ObservedResult } from "../src/program.ts";
 import { encodeObservation, projectResult, resultBytes, type PortableResult } from "../src/result.ts";
 import { compareSupport, decodeSupport } from "../src/support.ts";
-import { POLICY } from "./calls-fixture.ts";
-import { graphOf, lazyValue, value } from "./restrictions-helpers.ts";
-import { BUDGET, G, REPORT, V12, X_PAYLOAD, X_T } from "./threshold-fixture.ts";
+import { lazyValue, value } from "./restrictions-helpers.ts";
+import { BUDGET, G, REPORT, V12, X_T } from "./threshold-fixture.ts";
 import { bindOf, file, labOf, ma, mb, SNAPSHOTS, tableOf, type Snapshot } from "./handoff-fixture.ts";
 import { answerItem, candidatesItem, field, refusalItem } from "./result-fixture.ts";
 import { bs, hex, measure, obs, outcome, reportHex, sha, sixSets, tripleRow, verdictRow, type HandSide } from "./support-fixture.ts";
 import { check, sideInput } from "./support-check.ts";
+import { clean } from "./hand.ts";
+import { arming, GRAPHS, ONE, TWO, WITNESSES, xq, type Name } from "./helpers/snapshots.ts";
 
-const ONE = hex(file("one.cbor"));
-const TWO = hex(file("two.cbor"));
-type Name = "One" | "Two";
 const PIN: Record<Name, string> = { One: sha(ONE), Two: sha(TWO) };
-const GRAPHS: Record<Name, () => ProgramGraph> = {
-  One: lazyValue(() => graphOf(ONE, [POLICY])),
-  Two: lazyValue(() => graphOf(TWO, [POLICY])),
-};
 const argsOf = () => [["report", value(REPORT)], ["budget", value(BUDGET)], ["g", value(G[1])]] as [string, ReturnType<typeof value>][];
 
-/** Routes and decisions that throw once armed. */
-function arming() {
-  let armed = false;
-  return { guard: () => { if (armed) throw new Error("an armed route or decision was called"); }, arm: () => { armed = true; } };
-}
 const run = (name: Name, snap: Snapshot, o: { skip?: number[]; level?: "answer" | "candidates" } = {}): ObservedResult => {
   const { guard, arm } = arming();
   const lab = labOf(snap, o.skip === undefined ? {} : { skipEvidence: o.skip });
@@ -47,14 +36,8 @@ const portable = (r: ObservedResult): PortableResult => {
   return encodeObservation(r.observation);
 };
 
-// Handoff §2's witnesses by run and snapshot, and §3's items by hand from §12's values.
-const WITNESSES: Record<Name, Record<Snapshot, string[]>> = {
-  One: { start: [mb, ma], withdraw: [ma], restore: [mb, ma] },
-  Two: { start: [mb, ma], withdraw: [], restore: [mb, ma] },
-};
 const itemFor = (refs: string[]) => candidatesItem([field("verdicts", V12.verdicts(refs.length > 0))], [field("support", V12.support(refs))]);
 const answerFor = (refs: string[]) => answerItem([field("verdicts", V12.verdicts(refs.length > 0))]);
-const xq = { key: "x", hex: X_PAYLOAD };
 const TRUE = { key: "1", hex: "f5" };
 const rowsFor = (refs: string[]) => ({
   verdicts: refs.length > 0 ? [verdictRow(xq, TRUE)] : [],
@@ -97,8 +80,6 @@ describe("handoff §3 by hand", () => {
     assert.deepEqual(expectChanges("One", "withdraw", "Two", "withdraw").sets, stop.sets);
   });
 });
-
-const clean = (s: string) => s.replace(/\s+/g, "");
 
 describe("handoff §3: One and Two at all three snapshots", () => {
   const successes = lazyValue(() => {

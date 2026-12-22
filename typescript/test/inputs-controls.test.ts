@@ -40,19 +40,21 @@ import {
 import { A_SPEC as BODY_A, ar, bs, clean, header, hex, o1, O1_PROOF, refKey, sha, tx, unhex } from "./hand.ts";
 import { described, fresh, item, verdict } from "./inputs-fixture.ts";
 import { graphOf, lazyValue, value } from "./restrictions-helpers.ts";
-import { choiceOf, col, FILTER, FILTER_PIN, K_FILTER, K_FILTER_REF, pairValue, RELAY, RELAY_LABELS, selectionOf, E_PARENT } from "./root-fixture.ts";
+import {
+  choiceOf, FILTER, FILTER_PIN, K_FILTER, K_FILTER_REF, pairValue, RELAY, RELAY_LABELS, selectionOf, E_PARENT,
+} from "./root-fixture.ts";
 import { R_ARG } from "./invocation-fixture.ts";
-import { checkItem, produce, R_PROGRAM, runOf, type Inputs } from "./produce-fixture.ts";
+import { checkItem, produce, runOf, type Inputs } from "./produce-fixture.ts";
 import { P as P_BYTES, JONE, PIN, POLICY, ONE as ONE_BYTES, TWO as TWO_BYTES } from "./publication-fixture.ts";
 import { ONE_PUB } from "./invocation-fixture.ts";
 import { bindOf, labOf, SNAPSHOTS, tableOf as labTableOf, type Snapshot } from "./handoff-fixture.ts";
 import { BUDGET, G, REPORT } from "./threshold-fixture.ts";
-import { CASE, CONNECT, bindOf as connectBind, usesOf } from "./connect-fixture.ts";
-import { argsOf as looseArgs, labFor, LOOSE, looseUses, tableOf as looseTable } from "./loose-fixture.ts";
-import { arm, catalogStore, cases, ctxColumn, directSelection, ECHO16, KEYS, LABELS, PAIR, SCAN, type PairCase } from "./entered-fixture.ts";
+import { LOOSE } from "./loose-fixture.ts";
+import { cases, directSelection, ECHO16, PAIR, SCAN } from "./entered-fixture.ts";
 import type { Call } from "./policy-fixture.ts";
 import { decl, OK_T, opd, program } from "./policy-fixture.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
+import { pairInputs, quiet, R_GRAPH, tool } from "./helpers/inputs.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Comparing a description with the run that produced the item
@@ -109,7 +111,6 @@ function producedAndChecked(o: Inputs, graph: ProgramGraph, octets: number | nul
 // §§1–5 by hand
 
 const P_GRAPH = lazyValue(() => graphOf(hex(P_BYTES), []));
-const R_GRAPH = lazyValue(() => graphOf(R_PROGRAM, []));
 const DIRECT_GRAPH = lazyValue(() => graphOf(DIRECT_PROGRAM, []));
 const HIT = pair(BODY_T, ar(ar(refKey(A_REF), header(A_REF, BODY_A))));
 const HIT_SPEC: BasisSpec = { ...S_SPEC, requests: [entry({ issuers: [[K, true]], response: HIT })], outputs: O_ONE };
@@ -188,12 +189,6 @@ describe("§§1–5: published controls by hand", () => {
 // ---------------------------------------------------------------------------------------------
 // §§9–12: every produced success passes, against the run that produced it
 
-const quiet = (spec: Parameters<typeof col>[0]) => {
-  const never = () => {
-    throw new Error(`a route of ${spec.name} was called`);
-  };
-  return { ...col(spec), pins: never, lookup: never, answer: never };
-};
 const RELAY_SEL = () => selectionOf(RELAY, [FILTER], [choiceOf([0n], K_FILTER, FILTER_PIN, K_FILTER_REF)]);
 const relayInputs = (digits: readonly number[], level: "basis" | "replay", batch: boolean, z: boolean, position: 0 | 1): Inputs => ({
   selection: RELAY_SEL,
@@ -208,15 +203,6 @@ const relayInputs = (digits: readonly number[], level: "basis" | "replay", batch
   ],
   assignments: [["s", [0, [1, 0]]]], restrictions: [[[1], 0, [[position, 2]]]],
 });
-const pairInputs = (k: PairCase): Inputs => {
-  const a = arm();
-  return {
-    selection: () => directSelection(PAIR, [SCAN, ECHO16]), args: () => [["keys", KEYS()]], answers: k.sel.map((i) => LABELS[i]!),
-    level: k.level as "basis" | "replay",
-    table: (log) => [ctxColumn("C", k.c, catalogStore("C", k.c), log as never, a), ctxColumn("D", k.d, catalogStore("D", k.d), log as never, a)],
-    assignments: [["a", [0]], ["b", [k.bind === "CD" ? 1 : 0]]],
-  };
-};
 const lab = (name: "One" | "Two", snap: Snapshot): Inputs => ({
   selection: () => (name === "Two" ? selectionOf(hex(TWO_BYTES), [hex(POLICY)]) : selectionOf(hex(ONE_BYTES), [hex(POLICY)], [choiceOf([], JONE, PIN.ONE, ONE_PUB)])),
   args: () => [["report", value(REPORT)], ["budget", value(BUDGET)], ["g", value(G[1])]],
@@ -224,15 +210,6 @@ const lab = (name: "One" | "Two", snap: Snapshot): Inputs => ({
   table: (log) => labTableOf(labOf(snap), log as Call[]),
   assignments: bindOf(),
 });
-const tool = (which: "connect01" | "connect05" | "loose01", withhold: ReadonlySet<string> = new Set()): Inputs => {
-  const c = which === "connect05" ? CASE["05"] : CASE["01"];
-  const root = which === "loose01" ? LOOSE : CONNECT;
-  const uses = () => (which === "loose01" ? looseUses(c) : usesOf(c));
-  return {
-    selection: () => selectionOf(root, []), args: looseArgs, answers: ["answer"], candidates: ["contributors"], level: "replay",
-    table: (log) => looseTable(labFor(c, uses(), withhold), log as Call[]), assignments: connectBind(),
-  };
-};
 
 describe("§§9–12: every produced success passes and agrees with its run", () => {
   test("Relay: all 800 successes of the grid", () => {

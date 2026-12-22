@@ -18,27 +18,22 @@ import {
   inspectStanding, isStanding, standing, standingDecision, standingTarget, StandingWork, type DecidedPair, type GroupLookup,
   type Standing, type StandingResult,
 } from "../src/standing.ts";
-import { checkExpression, checkOperation, encodeValue, ExpressionWork, inspectValue, makeValue, runExpression, runOperation, setSize, type Value, ValueWork } from "../src/value.ts";
+import {
+  checkExpression, checkOperation, ExpressionWork, inspectValue, makeValue, runExpression, runOperation, setSize, type Value,
+  ValueWork,
+} from "../src/value.ts";
 import { CORRECTIONS_SUITE, encode, loadSuite, run as provisional, type ExampleInput } from "./fixture.ts";
-import { ar, bs, clean, hex, rec, sha, tx, unhex } from "./hand.ts";
+import { ar, bs, clean, hex, sha, tx, unhex } from "./hand.ts";
+import { causesHex, DECISIONS_T, HEAD, survivorsHex } from "./helpers/standing.ts";
+import { bytesOf } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Hand encodings (05 §§1–2). Record fields in name order; rows supplied in their published order.
 
 type Disp = "ignore" | "dispute" | "suppress";
-const HEAD = "85" + tx("rhizomatic.value") + "02" + tx("preview.1");
-const setT = (t: string) => ar("0d", t);
-const SURVIVORS_T = setT(rec(["ref", "06"]));
-const CAUSES_T = setT(rec(["disputes", setT("06")], ["suppressors", setT("06")], ["target", "06"]));
-const DECISIONS_T = setT(rec(["disposition", "02"], ["effective", "00"], ["source", "06"], ["target", "06"]));
-const survivorsHex = (refs: string[]) => clean(HEAD + SURVIVORS_T + ar(...refs.map((r) => ar(bs(r)))));
-/** [target, suppressors, disputes] in row order. */
-const causesHex = (rows: [string, string[], string[]][]) =>
-  clean(HEAD + CAUSES_T + ar(...rows.map(([t, s, d]) => ar(ar(...d.map(bs)), ar(...s.map(bs)), bs(t)))));
 /** [source, target, disposition, effective] in row order. */
 const decisionsHex = (rows: [string, string, Disp, boolean][]) =>
   clean(HEAD + DECISIONS_T + ar(...rows.map(([s, t, d, e]) => ar(tx(d), e ? "f5" : "f4", bs(s), bs(t)))));
-const bytesOf = (v: Value) => hex(encodeValue(v).bytes);
 
 /** The published lengths and digests of discovery §10, "Bytes of each result". */
 const PUBLISHED: Record<string, [number, string]> = {

@@ -9,9 +9,10 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/basis.ts";
 import {
-  calculateBasis, calculationCause, calculationCorrection, calculationCorrections, calculationDecision, calculationEndpointContributor, calculationEndpointElement, calculationEndpointRead,
-  calculationEndpointReads, calculationEndpointRow, calculationEndpointUse, calculationEntryUses, calculationIncomingUse, calculationPair,
-  calculationUse, calculationUseKind, calculationUses, calculationVertex, CalculationWork, type BasisCalculation,
+  calculateBasis, calculationCause, calculationCorrection, calculationCorrections, calculationDecision,
+  calculationEndpointContributor, calculationEndpointElement, calculationEndpointRead, calculationEndpointReads,
+  calculationEndpointRow, calculationEndpointUse, calculationEntryUses, calculationIncomingUse, calculationPair, calculationUseKind,
+  calculationUses, calculationVertex, CalculationWork,
 } from "../src/calculation.ts";
 import { correctionEndpoints, correctionFields, correctionJudgment, correctionRead, correctionStanding, correctionVisit, inspectCorrection } from "../src/correct.ts";
 import { inspectStanding, standingTarget } from "../src/standing.ts";
@@ -20,13 +21,13 @@ import { runCorrection, runShared } from "../src/program.ts";
 import { linkPosition } from "../src/produce.ts";
 import { selectionGraph } from "../src/publication.ts";
 import { sharedUse, sharedUseCount } from "../src/shared.ts";
-import { encodeValue, inspectJudgment, type Value } from "../src/value.ts";
+import { inspectJudgment } from "../src/value.ts";
 import { hex, sha, withdrawalMember } from "./basis-fixture.ts";
 import { ma, mb, m as M_REF, n as N_REF } from "./hand.ts";
 import { calculated, fresh, produce } from "./calculation-fixture.ts";
 import { checkItem, runOf, type Inputs } from "./produce-fixture.ts";
 import { choiceOf, selectionOf } from "./root-fixture.ts";
-import { JONE, PIN, POLICY, ONE as ONE_BYTES, TWO as TWO_BYTES } from "./publication-fixture.ts";
+import { JONE, PIN, POLICY } from "./publication-fixture.ts";
 import { ONE_PUB } from "./invocation-fixture.ts";
 import { bindOf, labOf, tableOf as labTableOf, type Snapshot } from "./handoff-fixture.ts";
 import { BUDGET, G, REPORT } from "./threshold-fixture.ts";
@@ -36,29 +37,16 @@ import { argsOf as looseArgs, labFor, LOOSE, looseUses, tableOf as looseTable } 
 import { inspectedSpec } from "./basis-fixture.ts";
 import { item } from "./inputs-fixture.ts";
 import type { Call } from "./policy-fixture.ts";
+import { ONE, TWO } from "./helpers/inputs.ts";
+import { ELEVEN, trace } from "./helpers/snapshots.ts";
+import { enc } from "./helpers/values.ts";
 
-const enc = (v: Value) => hex(encodeValue(v).bytes);
-
-const ELEVEN: Record<"One" | "Two", Record<Snapshot, readonly [number, string]>> = {
-  One: {
-    start: [5806, "34844949d673415efa71b63d7ad77590c7ff104eb8c71eef649551537022f90c"],
-    withdraw: [7480, "d66c6bf844da72f835527bc95cbf15ed9cebacb84142199be622d578108b20ca"],
-    restore: [9244, "984b17c7c0fa4928c5b3bc9d1d2a8741ad4658e305517722471b528f1ec1ed81"],
-  },
-  Two: {
-    start: [5770, "529981f643925590e8a03bc55662a201e5cd975475986db834c39b65b780e51d"],
-    withdraw: [7196, "913e5a628fbcdca77b8ee34fa509cbffb367e445e5a57fa0e795997460de2c57"],
-    restore: [9208, "8a28b96b6f3f8c2a96b9bf64042813e585c876c6877c15c42704ff8e429fdce9"],
-  },
-};
 const TWELVE: Record<"connect01" | "connect05" | "loose01", readonly [number, string]> = {
   connect01: [6827, "3101311e6c12da2a21e8784b9e1a9765c12ac9dcd77eebe3fba20caea847950e"],
   connect05: [8505, "830dfa76a8f8cd0052c60ec53919ba5a8a73e05f5ba7f44686118ec8a9ed7df1"],
   loose01: [7319, "74f323b845e8a939c6f3d8e9caf06ebaa07b3dc0f55d216f56b5358c7cc71438"],
 };
 
-const ONE = hex(ONE_BYTES);
-const TWO = hex(TWO_BYTES);
 const lab = (name: "One" | "Two", snap: Snapshot): Inputs => ({
   selection: () => (name === "Two" ? selectionOf(TWO, [hex(POLICY)]) : selectionOf(ONE, [hex(POLICY)], [choiceOf([], JONE, PIN.ONE, ONE_PUB)])),
   args: () => [["report", value(REPORT)], ["budget", value(BUDGET)], ["g", value(G[1])]],
@@ -75,15 +63,6 @@ const tool = (which: keyof typeof TWELVE): Inputs => {
     table: (log) => looseTable(labFor(c, uses(), new Set()), log as Call[]), assignments: connectBind(),
   };
 };
-
-/** Every use's kind and table position, in global use order. */
-function trace(c: BasisCalculation): [string, number][] {
-  return Array.from({ length: calculationUses(c) }, (_, u) => {
-    const kind = calculationUseKind(c, u);
-    const entry = kind === "read" ? calculationUse(c, u).entry : kind === "incoming" ? calculationIncomingUse(c, u).entry : calculationEndpointUse(c, u).entry;
-    return [kind, entry];
-  });
-}
 
 /** Produce, check the published bytes, transport, calculate with routes closed, and compare with the run. */
 function compared(o: Inputs, octets: number, digest: string) {

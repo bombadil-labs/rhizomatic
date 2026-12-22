@@ -15,16 +15,18 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationInstruction, type BasisCalculation } from "../src/calculation.ts";
 import { runInstruction, runResults, type ProgramRun } from "../src/program.ts";
-import { encodeValuePair, type OperationRun, type Value } from "../src/value.ts";
+import type { OperationRun } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, retain } from "./retain-fixture.ts";
 import { claimOf } from "./question-fixture.ts";
 import {
-  ar, bs, claimOfItems, column, E_ACUTE, handEvaluation, handInvocation, handReplay, hex, itemsOf, NAMES_T, PARTS_T, refsAt, refsHex, RUNS,
-  SERIES, SERIES_PIN, seriesInputs, seriesModel, seriesRun, sha, sized, stemHex, tx, unhex, valueOf, verifySeries, type Asset, type Items6, type SeriesRun,
+  ar, bs, claimOfItems, column, E_ACUTE, handEvaluation, handInvocation, handReplay, itemsOf, NAMES_T, PARTS_T, refsAt, refsHex, RUNS,
+  SERIES, SERIES_PIN, seriesInputs, seriesModel, seriesRun, sha, sized, stemHex, tx, unhex, valueOf, verifySeries, type Asset,
+  type Items6, type SeriesRun,
 } from "./series-fixture.ts";
 import { readFileSync } from "node:fs";
+import { enc, payloadOf } from "./helpers/claims.ts";
 
 const SERIES_FILE = readFileSync(new URL("../../vectors/alg2/series.cbor", import.meta.url)).toString("hex");
 const EXAMPLE = {
@@ -54,9 +56,6 @@ const LEVELS = {
 } as const;
 type Level = keyof typeof LEVELS;
 
-const enc = (v: Value) => hex(encodeValuePair(v).bytes);
-/** The payload of a pair, after the pair head and the type. */
-const payloadOf = (pair: string) => arrayItems(pair)[1]!;
 const cache = new Map<string, { items: Items6; run: ProgramRun }>();
 function report(o: SeriesRun = {}) {
   const k = JSON.stringify(o);

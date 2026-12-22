@@ -16,30 +16,16 @@ import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import {
-  checkSummary, compareValues, ExpressionWork, makeValue, runSummary, SummaryRun, summaryType, ValueWork,
-  type Binding, type CheckedSummary, type ParameterDeclaration, type Value, type ValueType,
+  checkSummary, compareValues, ExpressionWork, runSummary, SummaryRun, summaryType, type Binding, type CheckedSummary,
+  type ParameterDeclaration, type Value,
 } from "../src/value.ts";
+import { row, type X } from "./helpers/expressions.ts";
+import { checked } from "./helpers/summaries.ts";
+import { B, none, some, T } from "./helpers/targets.ts";
+import { bool, list, num, option, record, set, text, type Ty } from "./helpers/types.ts";
+import { make } from "./helpers/values.ts";
 
-type Ty = ValueType;
-const bool: Ty = { kind: "bool" };
-const num: Ty = { kind: "number" };
-const text: Ty = { kind: "text" };
-const option = (of: Ty): Ty => ({ kind: "option", of });
-const list = (of: Ty): Ty => ({ kind: "list", of });
-const set = (of: Ty): Ty => ({ kind: "set", of });
-const record = (...fields: [string, Ty][]): Ty => ({ kind: "record", fields });
 const N = (n: bigint | number, d: bigint | number = 1n): Target => ({ kind: "number", numerator: BigInt(n), denominator: BigInt(d) });
-const T = (value: string): Target => ({ kind: "text", value });
-const B = (value: boolean): Target => ({ kind: "bool", value });
-const none = { kind: "none" } as const;
-const some = (value: unknown) => ({ kind: "some", value });
-function make(type: Ty, input: unknown): Value {
-  const r = makeValue(type, input, new ValueWork());
-  assert.ok(r.ok, "makeValue refused a test input");
-  return r.value;
-}
-type X = unknown[];
-const row: X = ["row"];
 const field = (e: unknown, s: string | number): X => ["field", e, s];
 const param = (n: string): X => ["param", n];
 const COUNT = ["count"];
@@ -50,11 +36,6 @@ const listOf = (v: unknown, order: unknown): X => ["list", v, order];
 const firstOf = (order: unknown): X => ["first", order];
 const summarize = (k: string, a: string, e: unknown, reducers: unknown): X => ["summarize", [k], [a], e, reducers];
 const same = (a: Value, b: Value, m?: string) => assert.deepEqual(compareValues(a, b), { ok: true, order: "equal" }, m);
-const checked = (item: unknown, params: readonly ParameterDeclaration[], m?: ExpressionWork): CheckedSummary => {
-  const r = checkSummary(item, params, m);
-  assert.ok(r.ok, "the summary checks");
-  return r.summary;
-};
 const invalid = (item: unknown, params: readonly ParameterDeclaration[], m?: string) =>
   assert.deepEqual(checkSummary(item, params), { ok: false, reason: "invalid-program" }, m);
 const ran = (s: CheckedSummary, b: readonly Binding[], m?: ExpressionWork): SummaryRun => {

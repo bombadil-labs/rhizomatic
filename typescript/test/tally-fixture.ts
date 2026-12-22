@@ -19,7 +19,7 @@
 
 import { readFileSync } from "node:fs";
 import type { Value } from "../src/value.ts";
-import { ar, bs, clean, hex, int, sha, tx, unhex } from "./hand.ts";
+import { ar, bs, clean, hex, int, rec, sha, tx, unhex } from "./hand.ts";
 import { decl, I_, opd, program, standalone, X } from "./policy-fixture.ts";
 import { value } from "./restrictions-helpers.ts";
 import { retain, type RetainInputs, type Retained } from "./retain-fixture.ts";
@@ -30,6 +30,7 @@ import { answerItem, candidatesItem, field } from "./result-fixture.ts";
 import {
   DEST, fld, KEY_T, keyP, maskOffers, OFFERS_T, offersHex, REFS, REQ_T, requestsHex, summarize, typedOffers, utf8, type Offer, type Req,
 } from "./prefer-fixture.ts";
+import { gcd } from "./helpers/values.ts";
 
 export const TALLY_BYTES = new Uint8Array(readFileSync(new URL("../../vectors/alg2/tally.cbor", import.meta.url)));
 export const TALLY_FILE = hex(TALLY_BYTES);
@@ -43,11 +44,6 @@ export interface Q {
   readonly n: bigint;
   readonly d: bigint;
 }
-const gcd = (a: bigint, b: bigint): bigint => {
-  a = a < 0n ? -a : a;
-  while (b !== 0n) [a, b] = [b, a % b];
-  return a;
-};
 export const q = (n: bigint | number, d: bigint | number = 1n): Q => {
   let N = BigInt(n);
   let D = BigInt(d);
@@ -75,7 +71,6 @@ export const MINUS_ONE = q(-1);
 // ---------------------------------------------------------------------------------------------
 // Types (05 §2): Entity 05, Ref 06, Text 02, Number 01, Option 0b, Set 0d, record 0e.
 
-const rec = (...fields: [string, string][]) => ar("0e", ar(...fields.map(([n, t]) => ar(tx(n), t))));
 export const OPT_NUM = ar("0b", "01");
 export const MEAN_ROW = rec(["avg", OPT_NUM], ["key", KEY_T], ["n", "01"], ["total", OPT_NUM]);
 export const MEAN_T = ar("0d", MEAN_ROW);

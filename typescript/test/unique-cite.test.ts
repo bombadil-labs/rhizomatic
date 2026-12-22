@@ -33,7 +33,7 @@ import { sequenceStep } from "../src/sequence.ts";
 import { linkPosition } from "../src/produce.ts";
 import { checkBasisInputs } from "../src/inputs.ts";
 import { replayRecordEntry, replayRecordEvaluation, replayRecordProof } from "../src/retain.ts";
-import { encodeValuePair, type OperationRun, type Value } from "../src/value.ts";
+import type { OperationRun, Value } from "../src/value.ts";
 import { calculated, fresh, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, valueOf } from "./retain-fixture.ts";
@@ -53,6 +53,7 @@ import {
   uniqueCite, uniqueCiteArgHexes, uniqueCiteInputs, uniqueCiteInvocation, uniqueCiteModel, uniqueCiteRun, verifyUniqueCite, E,
   type UniqueCiteRun, type UniqueModel, type UniqueSuccess,
 } from "./unique-fixture.ts";
+import { enc, payloadOf } from "./helpers/claims.ts";
 
 /** §45's example at (31,0,0): [octets, SHA-256]. */
 const EXAMPLE = {
@@ -86,8 +87,6 @@ const COLUMNS = {
 const REFUSAL = [79, "1b13ec444447ec5c7fe3fcafd5bcadb4a948e56dcfca549305a8b35ed917dc4f"] as const;
 const SITE = `ambiguous [["instructions",1],["instructions",0]]`;
 
-const enc = (v: Value) => hex(encodeValuePair(v).bytes);
-const payloadOf = (pair: string) => arrayItems(pair)[1]!;
 const streamHex = (s: readonly number[]) => s.map((n) => n.toString(16).padStart(2, "0")).join("");
 const GRAPH = graphOf(UNIQUE_CITE, [CITE, POINTED, UNIQUE]);
 const label = (o: UniqueCiteRun) => `(${o.left ?? 31},${o.x ?? 0},${o.y ?? 1})`;

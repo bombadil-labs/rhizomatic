@@ -8,7 +8,6 @@
 // are derived by hand from the layouts in the comments.
 
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/assertion.ts";
@@ -37,40 +36,12 @@ import {
 } from "../src/request.ts";
 import { FRACTION_BUDGET, itemEnd, Work } from "../src/restricted.ts";
 import { encodeValue, makeValue, ValueWork } from "../src/value.ts";
+import { ar, bs, CBOR, clean, COVERAGE, hd, hex, J, K, NULL, OBSERVATION, tx, unhex } from "./hand.ts";
+import { A_REF, int, sha } from "./helpers/cbor.ts";
 
 // ---------------------------------------------------------------------------------------------
 // A hand encoder (02 §1). Hex strings in, hex strings out.
 
-const clean = (s: string) => s.replace(/\s+/g, "");
-const unhex = (s: string): Uint8Array => {
-  const c = clean(s);
-  assert.ok(/^([0-9a-f]{2})*$/.test(c), `bad hex: ${c.slice(0, 40)}`);
-  return Uint8Array.from(Buffer.from(c, "hex"));
-};
-const hex = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.length).toString("hex");
-const sha = (b: Uint8Array): string => createHash("sha256").update(b).digest("hex");
-
-function hd(major: number, n: number | bigint): string {
-  const v = BigInt(n);
-  const top = major << 5;
-  const w = v < 24n ? 0 : v < 0x100n ? 1 : v < 0x10000n ? 2 : v < 0x100000000n ? 4 : 8;
-  const first = (top | (w === 0 ? Number(v) : 24 + Math.log2(w))).toString(16).padStart(2, "0");
-  return w === 0 ? first : first + v.toString(16).padStart(2 * w, "0");
-}
-const tx = (s: string) => {
-  const b = Buffer.from(s, "utf8");
-  return hd(3, b.length) + b.toString("hex");
-};
-const bs = (h: string) => hd(2, clean(h).length / 2) + clean(h);
-const ar = (...items: string[]) => hd(4, items.length) + items.map(clean).join("");
-function int(z: bigint): string {
-  const a = z < 0n ? -1n - z : z;
-  if (a < 1n << 64n) return hd(z < 0n ? 1 : 0, a);
-  let m = a.toString(16);
-  if (m.length % 2) m = `0${m}`;
-  return (z < 0n ? "c3" : "c2") + bs(m);
-}
-const NULL = "f6";
 const concat = (...parts: Uint8Array[]): Uint8Array => {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let at = 0;
@@ -80,10 +51,6 @@ const concat = (...parts: Uint8Array[]): Uint8Array => {
   }
   return out;
 };
-
-const COVERAGE = "rhizomatic.coverage";
-const OBSERVATION = "rhizomatic.observation";
-const CBOR = "application/cbor";
 
 interface Outer {
   media?: string;
@@ -117,9 +84,6 @@ const observationInner = (q: string, k: string, token: string, members: string[]
 /** The RFC 8032 §7.1 test seeds: test 1 is K, test 2 is J. Published test identities only. */
 const SEED_K = unhex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60");
 const SEED_J = unhex("4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb");
-const K = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
-const J = "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c";
-const A_REF = "e37208280cc02adb1b4aa5bb87ed817ea8e0b5ca18a2f5e8f42c897c36502655";
 const N_REF = "edbdbe4e118c6f503a56dec796c7c5928df3d1d7fa90d86142e0f7aaf1cbcb7a";
 
 // receipts §1: the 89-octet q about body at A.

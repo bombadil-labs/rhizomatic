@@ -40,8 +40,8 @@ import { checkProgram, runInstanceInstruction, runProbe, runShared, runStepKind 
 import { sharedEntryFields, sharedUse, sharedUseCount } from "../src/shared.ts";
 import { encodeValue } from "../src/value.ts";
 import {
-  a as A_REF, ar, author, bs, clean, COVERAGE, hex, HEADER_T, INCOMING_T, J, K, M, ma, mb, N, n, observation, OBSERVATION, pointer, POINTER_T, qHex,
-  rec, receipt, REF_KEY_T, refKey, response, row, sha, tg, tx, unhex, withdrawalEvidence, wrap,
+  a as A_REF, ar, author, bs, clean, COVERAGE, hex, HEADER_T, J, K, M, ma, mb, N, n, observation, OBSERVATION, pointer, POINTER_T,
+  qHex, rec, receipt, REF_KEY_T, refKey, response, row, sha, tg, tx, unhex, wrap,
 } from "./hand.ts";
 import { column as policyColumn, decl, opd, pinOf, program, store, type Call as PolicyCall } from "./policy-fixture.ts";
 import { declared } from "./threshold-fixture.ts";
@@ -237,27 +237,17 @@ void X;
 // ---------------------------------------------------------------------------------------------
 // Coverage §12: the five Withdraw steps as one program
 
-const RT = INCOMING_T.rt;
-const neg = (t: string) => ar(tx("negates"), tg.ref(t));
-const NEG_EMPTY = response(RT, POINTER_T, []);
-const ROW_N = row(neg(mb), pointer(null, 0, n, "negates", tg.ref(mb)));
 const ROW_D = row(neg(n), pointer(null, 0, ROWS_M(), "negates", tg.ref(n)));
 function ROWS_M() { return MREF; }
 import { m as MREF } from "./hand.ts";
-const ONLY_N = response(RT, POINTER_T, [ROW_N]);
 const ONLY_D = response(RT, POINTER_T, [ROW_D]);
 const qW = (c: "M" | "A", t: string, rev: string) => clean(qHex(c === "M" ? "4d" : "41", rev, "01", null, "incoming", RT, neg(t)));
-const SIX: Record<number, { readonly c: "M" | "A"; readonly t: string }> = {
-  12: { c: "M", t: ma }, 13: { c: "M", t: mb }, 14: { c: "M", t: n }, 15: { c: "A", t: ma }, 16: { c: "A", t: mb }, 17: { c: "A", t: n },
-};
 const qSix = (i: number) => qW(SIX[i]!.c, SIX[i]!.t, SIX[i]!.c === "M" ? "02" : "01");
 const answerSix = (i: number) => (i === 13 ? ONLY_N : NEG_EMPTY);
-const FILE = withdrawalEvidence();
 const USES: readonly (readonly number[])[] = [[13, 16, 14, 17], [16, 13, 15, 12], [13, 16, 14, 17], [15, 17], [17]];
 const FIRST = [13, 16, 14, 17, 15, 12];
 const FIRST_STRICT = [16, 13, 15, 12, 14, 17];
 const CANONICAL = [16, 15, 17, 13, 12, 14];
-const HEAD = "85" + tx("rhizomatic.value") + "02" + tx("preview.1");
 const REPORT_T = ar("0d", rec(["component", "02"], ["disposition", "02"], ["key", RT], ["qualification", "02"]));
 const rel = (rows: readonly (readonly [string, string])[]) => clean(HEAD + REPORT_T + ar(...rows.map(([c, t]) => ar(tx(c), tx("complete"), neg(t), tx("none-observed")))));
 const STEP0 = rel([["A", mb], ["A", n], ["M", mb], ["M", n]]);
@@ -380,6 +370,9 @@ describe("coverage §12 as one program: fifteen uses of six entries, every resul
 });
 import { encodeRequest as encodeRequestOf } from "../src/request.ts";
 import { transport } from "./reproduce-fixture.ts";
+import { HEAD, NEG_EMPTY, RT } from "./helpers/standing.ts";
+import { neg, ONLY_N, ROW_N, SIX } from "./helpers/strict.ts";
+import { FILE } from "./helpers/withdrawal.ts";
 function transportAgain(evaluation: string) {
   const S = withdrawStores({});
   const t = transport([S.M, S.A], ["M", "A"], evaluation);

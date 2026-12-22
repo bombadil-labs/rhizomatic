@@ -58,7 +58,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Value } from "../src/value.ts";
-import { ar, bs, clean, hex, J, K, sha, tx } from "./hand.ts";
+import { ar, bs, clean, hex, J, K, rec, sha, tx } from "./hand.ts";
 import { decl, opd, program, standalone, X } from "./policy-fixture.ts";
 import { arg, call, iface, imp, port } from "./calls-fixture.ts";
 import { value } from "./restrictions-helpers.ts";
@@ -89,7 +89,6 @@ export const PUBLISHED = {
 // ---------------------------------------------------------------------------------------------
 // Types (05 §2): Bool 00, Key 07, List 0c, Set 0d, record 0e.
 
-const rec = (...fields: [string, string][]) => ar("0e", ar(...fields.map(([n, t]) => ar(tx(n), t))));
 export const KEYS_LIST_T = ar("0c", "07");
 export const LOG_ROW = rec(["line", KEYS_LIST_T]);
 export const NOTES_T = ar("0d", LOG_ROW);

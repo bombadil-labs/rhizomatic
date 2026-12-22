@@ -7,29 +7,19 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { checkProgram, programInstruction, resolveProgram } from "../src/program.ts";
+import { checkProgram, programInstruction } from "../src/program.ts";
 import { ruleCorrelate, ruleCorrelateOperand, rulePair } from "../src/value.ts";
-import { table } from "./calls-fixture.ts";
 import { X, decl, opd } from "./policy-fixture.ts";
 import { refusal } from "./restrictions-helpers.ts";
 import { bs } from "./hand.ts";
 import {
   ACCORD, ACCORD_FORM, ACCORD_PREDICATE, ACCORD_RULE, accord, accordRun, ar, hex, CORRELATE, correctOf, ECHO, ECHO_IMPORT, echoCall, EXTRACT_E, sha, SOME_F, tx, unhex,
 } from "./accord-fixture.ts";
+import { both, FALSE, TRUE } from "./helpers/programs.ts";
 
 const at = (k: number) => `invalid-program [["instructions",${k}]]`;
-const standalone = (h: string) => refusal(checkProgram(unhex(h)));
-const closure = (h: string, items: readonly string[] = []) => refusal(resolveProgram(unhex(sha(h)), table([h, ...items]).lookup));
-/** Both refusals: the standalone check and the resolved closure. */
-const both = (h: string, items: readonly string[] = []) => {
-  const s = standalone(h);
-  assert.equal(closure(h, items), s, "the closure agrees with the standalone check");
-  return s;
-};
 const rowField = (n: string) => X.field(X.row, n);
 const pairField = (n: string) => X.field(rowField("pair"), n);
-const TRUE = X.literal("00", "f5");
-const FALSE = X.literal("00", "f4");
 
 /** The case wrapper of §22: case(some(K), false, "w", X). */
 const capture = (inner: string) => ar(tx("case"), X.some(X.param("K")), FALSE, tx("w"), inner);

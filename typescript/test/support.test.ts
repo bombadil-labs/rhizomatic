@@ -16,12 +16,11 @@ import {
   ar, bs, clean, int, measure, obs, outcome, pinOf, reportHex, sha, sixSets, tripleRow, tx, unhex, verdictRow, type HandSide, type Part,
 } from "./support-fixture.ts";
 import { check, received, sideInput, type Expect } from "./support-check.ts";
+import { ITEM10, P1, T3 } from "./verify-fixture.ts";
 
 // ---------------------------------------------------------------------------------------------
 // §3: same answer, one fewer witness
 
-const P1 = pinOf("01");
-const T3 = { v: ar("0d", rec(["question", "02"], ["verdict", "00"])), s: ar("0d", rec(["question", "02"], ["verdict", "00"], ["witness", "02"])) };
 const z = { key: "z", hex: tx("z") };
 const TRUE = { key: "1", hex: "f5" };
 const FALSE = { key: "0", hex: "f4" };
@@ -253,10 +252,6 @@ const VT10 = ar("0d", rec(["question", "01"], ["verdict", ar("0b", "02")]));
 const ST10 = ar("0d", rec(["question", "01"], ["verdict", ar("0b", "02")], ["witness", ar("0d", "02")]));
 const V10 = [verdictRow(third, none), verdictRow(half, someOk)];
 const T10 = [tripleRow(third, none, wAA), tripleRow(third, none, wZ), tripleRow(half, someOk, wAA), tripleRow(half, someOk, wZ)];
-const ITEM10 = {
-  before: candidatesItem([["v", VT10, sorted(V10)]], [["s", ST10, ar()]]),
-  after: candidatesItem([["v", VT10, sorted(V10)]], [["s", ST10, sorted(T10)]]),
-};
 const B10: HandSide = { expected: P3, verdict: "v", support: "s", unit: "tags", actual: P3, observation: obs.candidates(sha(ITEM10.before)) };
 const A10: HandSide = { ...B10, observation: obs.candidates(sha(ITEM10.after)) };
 const SETS10 = sixSets(V10, [], V10, T10);

@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationInstruction, type BasisCalculation } from "../src/calculation.ts";
 import { runInstruction, runResults, type ProgramRun } from "../src/program.ts";
-import { encodeValuePair, inspectValue, makeValue, type OperationRun, type Value } from "../src/value.ts";
+import { inspectValue, makeValue, type OperationRun } from "../src/value.ts";
 import { decidedByBasis, positionsOf, type Path } from "./reach-paths.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
@@ -24,10 +24,11 @@ import { arrayItems, retain, valueOf } from "./retain-fixture.ts";
 import { claimOf } from "./question-fixture.ts";
 import { claimOfItems, column, handReplay, itemsOf, sized, type Items6 } from "./pointed-fixture.ts";
 import {
-  answerHex, ar, candidatesHex, clean, EDGE_TABLE, edgesAt, edgesHex, EDGES_T, f, a, hex, int, modelAt, ORDER, REACH,
-  REACH_FILE, REACH_PIN, reachEvaluation, reachInputs, reachInvocation, reachModel, reachRun, reachedHex, RUNS, SEEDS_T,
-  sha, streamHex, tx, unhex, verifyReach, VERTEX, type Edge, type ReachModel, type ReachRun,
+  answerHex, ar, candidatesHex, clean, EDGE_TABLE, edgesAt, edgesHex, EDGES_T, f, a, int, modelAt, ORDER, REACH, REACH_FILE,
+  REACH_PIN, reachEvaluation, reachInputs, reachInvocation, reachModel, reachRun, reachedHex, RUNS, SEEDS_T, sha, streamHex, tx,
+  unhex, verifyReach, VERTEX, type Edge, type ReachModel, type ReachRun,
 } from "./reach-fixture.ts";
+import { enc, payloadOf } from "./helpers/claims.ts";
 
 /** §46's example at (1,127): [octets, SHA-256]. */
 const EXAMPLE = {
@@ -61,8 +62,6 @@ const COLUMNS = {
 /** §46's (1,127) link table: result, seed position, incoming edge positions, source result positions. */
 const TABLE_1_127 = [["b", null, [3], [3]], ["c", null, [5], [4]], ["d", null, [0, 1], [0, 1]], ["F", 0, [2], [2]], ["A", null, [4], [3]]] as const;
 
-const enc = (v: Value) => hex(encodeValuePair(v).bytes);
-const payloadOf = (pair: string) => arrayItems(pair)[1]!;
 const GRAPH = graphOf(REACH, []);
 const bsOf = (h: string) => "5820" + h;
 

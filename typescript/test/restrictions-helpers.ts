@@ -7,7 +7,7 @@ import { demandAt } from "../src/demands.ts";
 import { encodeRequest } from "../src/request.ts";
 import { sequenceEntry, sequenceStep, sequenceSteps } from "../src/sequence.ts";
 import { strictMisses } from "../src/strict.ts";
-import { decodeValue, encodeValue, setSize, type Value } from "../src/value.ts";
+import { setSize, type Value } from "../src/value.ts";
 import {
   ProgramWork, resolveProgram, runInstance, runInstanceInstruction, runProgramContext, runResults, runSequence, runSlot, runStepInstance,
   runStepInstruction, runStepSlot,
@@ -17,6 +17,8 @@ import {
 import { table } from "./calls-fixture.ts";
 import { hex, Q_BN, sha, unhex, type Call, type Store } from "./slots-fixture.ts";
 import { A, COMPARE, D, declared, E, five, M, PARENT, R, tableOf, WINDOW, type Five, type Meta } from "./restrictions-fixture.ts";
+import { enc, value } from "./helpers/values.ts";
+export { enc, value } from "./helpers/values.ts";
 
 export function lazyValue<T>(f: () => T): () => T {
   let v: T | undefined;
@@ -29,12 +31,6 @@ export const askedAt = (run: ProgramRun, t: number, d: number) => hex(encodeRequ
 // ---------------------------------------------------------------------------------------------
 // Helpers
 
-export const value = (h: string): Value => {
-  const d = decodeValue(unhex(h));
-  assert.ok(d.ok, "a hand value decodes");
-  return d.value;
-};
-export const enc = (v: Value) => hex(encodeValue(v).bytes);
 export type Outcome = RunProgramResult | ResolveProgramResult | { ok: true } | { ok: false; reason: string; site?: unknown };
 export const refusal = (r: Outcome) => (r.ok ? "ok" : `${r.reason}${"site" in r ? " " + JSON.stringify(r.site) : ""}`);
 export const path = (...steps: (readonly [string, number])[]) => JSON.stringify(steps);
@@ -135,7 +131,6 @@ export const go = (o: {
   cols?: ContextColumn[]; meter?: ProgramWork; graph?: ProgramGraph; args?: [string, Value][]; clock?: bigint | null | "missing";
 } = {}) => runProgramContext(o.graph ?? WINDOW_GRAPH(), o.args ?? ARGS(), o.labels ?? BOTH, o.clock === undefined ? null : o.clock,
   o.cols ?? tableOf(o.f ?? five(), o.log ?? []), o.bind ?? BIND, o.restrictions ?? RESTRICT, o.decide ?? permitAll().decide, o.meter);
-
 
 /** Coordinates with an optional cutoff list, all hex but the cutoffs. */
 export interface Scope {

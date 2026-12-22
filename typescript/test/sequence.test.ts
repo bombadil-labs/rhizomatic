@@ -12,33 +12,38 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { acquire, type Column, type StrictAnswer } from "../src/acquire.ts";
-import { inspectCoverage, type Lookup, type RosterEntry } from "../src/coverage.ts";
+import { acquire, type Column } from "../src/acquire.ts";
+import { inspectCoverage } from "../src/coverage.ts";
 import { demandAt, demandCount, DemandsWork } from "../src/demands.ts";
 import * as decisions from "../src/internal/decisions.ts";
 import { runSequence } from "../src/internal/decisions.ts";
 import type { SequenceLimits } from "../src/internal/sequence.ts";
 import { LIMITS } from "../src/internal/totals.ts";
 import { assembleReports, inspectReports, reportAt, reportsValue } from "../src/probe.ts";
-import { encodeRequest, isRequest, type Request } from "../src/request.ts";
+import { encodeRequest, type Request } from "../src/request.ts";
 import { inspectResponse, rowEvidence } from "../src/response.ts";
 import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
 import {
   acquireSequence, isSequence, MAX_SLOT_ENTRIES, MAX_STEPS, MAX_USES, type SequenceResult, type SequenceStep,
   sequenceEntries, sequenceEntry, sequenceStep, sequenceSteps, type Sequence,
 } from "../src/sequence.ts";
-import { assembleStrict, contributorsAt, inspectStrict, type StrictRead, strictMisses, strictRange } from "../src/strict.ts";
-import { encodeValue, inspectValue, makeValue, type Value, ValueWork, type ValueInput, type ValueType } from "../src/value.ts";
+import { assembleStrict, type StrictRead, strictMisses } from "../src/strict.ts";
+import type { Value, ValueInput } from "../src/value.ts";
 import {
-  a, A, ALL_KEY, ALL_KEY_T, ar, author, B, b, clean, COVERAGE, HEADER_T, hex, INCOMING_T, incomingKey, J, K, lab, LOCATION_KEY_T, locationKey, m, M,
-  ma, mb, N, n, OBSERVATION, observation, POINTER_T, pointer, qHex, rec, receipt, REF_KEY_T, refKey, response, row, sha, tg, tx,
-  unhex, withdrawalEvidence, wrap, header, A_SPEC,
+  a, A, ALL_KEY, ALL_KEY_T, ar, author, B, b, clean, COVERAGE, HEADER_T, hex, INCOMING_T, incomingKey, J, K, lab, LOCATION_KEY_T,
+  locationKey, m, M, ma, mb, N, n, OBSERVATION, observation, POINTER_T, pointer, qHex, rec, receipt, REF_KEY_T, refKey, response, row,
+  sha, tg, tx, unhex, wrap, header, A_SPEC,
 } from "./hand.ts";
+import { calls, coords, offer, pinOf, stipulated, store, type Call, type Coords, type Store } from "./helpers/columns.ts";
+import { refT } from "./helpers/rules.ts";
+import { HEAD, NEG_EMPTY, RT } from "./helpers/standing.ts";
+import { column, keys, neg, negK, ONLY_N, OPT_TEXT, recT, refK, ROW_N, SIX, summary, TARGET, TEXT } from "./helpers/strict.ts";
+import { bytesOf } from "./helpers/values.ts";
+import { FILE } from "./helpers/withdrawal.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Hand encodings (05 §§1–3)
 
-const HEAD = "85" + tx("rhizomatic.value") + "02" + tx("preview.1");
 const REPORT_T = (keyT: string) => ar("0d", rec(["component", "02"], ["disposition", "02"], ["key", keyT], ["qualification", "02"]));
 const QUAL = ["other-profiles-observed", "none-observed", "unknown"] as const;
 type Rep = readonly [component: string, disposition: "complete" | "unavailable", key: string, qualification: 0 | 1 | 2];
@@ -46,30 +51,14 @@ type Rep = readonly [component: string, disposition: "complete" | "unavailable",
 const relation = (keyT: string, rows: readonly Rep[]) =>
   HEAD + REPORT_T(keyT) + ar(...rows.map(([c, d, k, q]) => ar(tx(c), tx(d), k, tx(QUAL[q]))));
 
-const RT = INCOMING_T.rt;
-const neg = (t: string) => ar(tx("negates"), tg.ref(t));
-const NEG_EMPTY = response(RT, POINTER_T, []);
-const ROW_N = row(neg(mb), pointer(null, 0, n, "negates", tg.ref(mb)));
 const ROW_D = row(neg(n), pointer(null, 0, m, "negates", tg.ref(n)));
-const ONLY_N = response(RT, POINTER_T, [ROW_N]);
 const N_AND_D = response(RT, POINTER_T, [ROW_N, ROW_D]);
 const ONLY_D = response(RT, POINTER_T, [ROW_D]);
 
 /** Questions 12–17 of coverage §6 for M (source 4d) or A (source 41) at a revision. */
 const qW = (c: "M" | "A", t: string, rev: string) => qHex(c === "M" ? "4d" : "41", rev, "01", null, "incoming", RT, neg(t));
-const SIX: Record<number, { readonly c: "M" | "A"; readonly t: string }> = {
-  12: { c: "M", t: ma }, 13: { c: "M", t: mb }, 14: { c: "M", t: n },
-  15: { c: "A", t: ma }, 16: { c: "A", t: mb }, 17: { c: "A", t: n },
-};
 const qSix = (i: number) => qW(SIX[i]!.c, SIX[i]!.t, SIX[i]!.c === "M" ? "02" : "01");
 const answerSix = (i: number) => (i === 13 ? ONLY_N : NEG_EMPTY);
-
-/** Handoff §4: K's receipt [q, qual, digest] and J's observation [q, K, token, [Z]]; the pin is the observation's Ref. */
-function stipulated(q: string, resp: string | null, token = "01", qual = "01") {
-  const z = wrap(K, COVERAGE, receipt(q, qual, resp === null ? null : sha(resp)));
-  const o = wrap(J, OBSERVATION, observation(q, K, token, [sha(z)]));
-  return { z, o, pin: sha(o) };
-}
 
 // The §12 table, by hand. Step 0 probe M,A at b,n; step 1 strict A,M at b,a; step 2 strict M,A
 // at b,n; step 3 probe A at a,n; step 4 strict A at n. Key i, then slot column j.
@@ -95,8 +84,6 @@ const TABLE: [string, string, number, string][] = [
 ];
 const published = (name: string) => TABLE.find((x) => x[0] === name)![1];
 
-const FILE = withdrawalEvidence();
-
 describe("coverage §12 lengths and hashes, by hand", () => {
   test("every item of the Withdraw table, before any witness call", () => {
     for (const [name, h, octets, digest] of TABLE) assert.deepEqual([unhex(h).length, sha(h)], [octets, digest], name);
@@ -117,80 +104,6 @@ describe("coverage §12 lengths and hashes, by hand", () => {
 // ---------------------------------------------------------------------------------------------
 // Keyed routes
 
-type Held = { readonly bodies: readonly Uint8Array[]; readonly proofs: readonly Uint8Array[] } | null;
-interface Store {
-  readonly pins: Map<string, () => unknown>;
-  readonly held: Map<string, () => Held>;
-  readonly answers: Map<string, () => unknown>;
-}
-const store = (): Store => ({ pins: new Map(), held: new Map(), answers: new Map() });
-interface Call { readonly route: string; readonly kind: "pins" | "lookup" | "answer"; readonly arg: string }
-
-function plain(self: unknown, args: unknown[]): void {
-  assert.equal(self, undefined, "called with a receiver");
-  assert.equal(args.length, 1, "exactly one argument");
-}
-
-interface Coords {
-  readonly source: Uint8Array;
-  readonly revision: Uint8Array;
-  readonly boundary: Uint8Array;
-  readonly cutoffs: readonly (readonly [number, bigint, boolean])[];
-}
-const coords = (source: string, revision: string, boundary = "01", cutoffs: readonly (readonly [number, bigint, boolean])[] = []): Coords =>
-  ({ source: unhex(source), revision: unhex(revision), boundary: unhex(boundary), cutoffs });
-
-/** A column whose three functions accept only the inputs listed in its store. */
-function column(name: string, c: Coords, s: Store, log: Call[]): Column {
-  return {
-    name, ...c,
-    pins: function (this: unknown, ...args: unknown[]) {
-      plain(this, args);
-      const q = args[0];
-      assert.ok(isRequest(q), "a checked Request");
-      const k = hex(encodeRequest(q));
-      log.push({ route: name, kind: "pins", arg: k });
-      const f = s.pins.get(k);
-      if (f === undefined) throw new Error(`unlisted q at ${name}'s pins`);
-      return f() as readonly RosterEntry[];
-    },
-    lookup: function (this: unknown, ...args: unknown[]) {
-      plain(this, args);
-      const ref = args[0];
-      assert.ok(ref instanceof Uint8Array && ref.length === 32 && ref.byteOffset === 0 && ref.buffer.byteLength === 32);
-      const k = hex(ref);
-      ref.fill(0);
-      log.push({ route: name, kind: "lookup", arg: k });
-      const f = s.held.get(k);
-      if (f === undefined) throw new Error(`unlisted Ref at ${name}'s lookup`);
-      const h = f();
-      return h === null ? null : { bodies: h.bodies, proofs: h.proofs };
-    } as Lookup,
-    answer: function (this: unknown, ...args: unknown[]) {
-      plain(this, args);
-      const q = args[0];
-      assert.ok(isRequest(q));
-      const k = hex(encodeRequest(q));
-      log.push({ route: name, kind: "answer", arg: k });
-      const f = s.answers.get(k);
-      if (f === undefined) throw new Error(`unlisted q at ${name}'s answers`);
-      return f() as StrictAnswer;
-    },
-  };
-}
-
-const pinOf = (issuer: string, observer: string, obs: string | null): RosterEntry =>
-  ({ issuer: unhex(issuer), pin: obs === null ? null : { observer: unhex(observer), observation: unhex(obs) } });
-
-/** List q's evidence in a store: the pin, both bodies with their proofs and the strict answer. */
-function offer(s: Store, q: string, ev: { o: Uint8Array; z: Uint8Array; pin: string }, resp: string | null, candidates: Uint8Array[] = [],
-  proofs: { o?: Uint8Array[]; z?: Uint8Array[] } = {}) {
-  s.pins.set(clean(q), () => [pinOf(K, J, ev.pin)]);
-  s.held.set(sha(ev.o), () => ({ bodies: [ev.o], proofs: proofs.o ?? [author(ev.o)] }));
-  s.held.set(sha(ev.z), () => ({ bodies: [ev.z], proofs: proofs.z ?? [author(ev.z)] }));
-  s.answers.set(clean(q), () => ({ response: resp === null ? null : unhex(resp), candidates }));
-}
-
 /** Question i at Withdraw: stipulated pin, the file's bodies and proofs, the §6 answer. */
 function offerFile(s: Store, i: number, o: { withholdObservationProof?: boolean; response?: string | null } = {}) {
   const q = qSix(i);
@@ -201,11 +114,6 @@ function offerFile(s: Store, i: number, o: { withholdObservationProof?: boolean;
     { o: o.withholdObservationProof ? [] : [FILE.proofs.get(st.pin)!], z: [FILE.proofs.get(sha(st.z))!] });
 }
 
-const T_SET = (of: ValueType): ValueType => ({ kind: "set", of });
-const TEXT: ValueType = { kind: "text" };
-const TARGET: ValueType = { kind: "target" };
-const OPT_TEXT: ValueType = { kind: "option", of: TEXT };
-const recT = (...fields: [string, ValueType][]): ValueType => ({ kind: "record", fields });
 const SCHEMA = {
   ref: recT(["ref", { kind: "ref" }]),
   all: recT(),
@@ -214,16 +122,6 @@ const SCHEMA = {
   rt: recT(["role", TEXT], ["target", TARGET]),
   ct: recT(["context", OPT_TEXT], ["target", TARGET]),
 };
-const refT = (h: string) => ({ kind: "ref", address: unhex(h) }) as const;
-const negK = (h: string): ValueInput => [["role", { kind: "text", value: "negates" }], ["target", refT(h)]];
-const refK = (h: string): ValueInput => [["ref", refT(h)]];
-/** A checked key Set, each built separately on its own meter: equal keys are never shared handles. */
-function keys(schema: ValueType, input: readonly ValueInput[], meter = new ValueWork()): Value {
-  const r = makeValue(T_SET(schema), input, meter);
-  assert.ok(r.ok, "fixture keys");
-  return r.value;
-}
-const bytesOf = (v: Value) => hex(encodeValue(v).bytes);
 const T: Record<string, string> = { b: mb, a: ma, n };
 const negKeys = (...names: string[]) => keys(SCHEMA.rt, names.map((x) => negK(T[x]!)));
 
@@ -237,7 +135,6 @@ function seqOk(r: SequenceResult): Sequence {
 }
 const verdict = (r: SequenceResult | ReturnType<typeof runSequence>) =>
   ("outcome" in r ? (r.outcome === "passed" ? "passed" : `${r.outcome} at ${r.step}`) : r.ok ? "passed" : `${r.reason} at ${r.step}`);
-const calls = (log: Call[], kind: Call["kind"]) => log.filter((c) => c.kind === kind);
 const entriesOf = (s: Sequence) =>
   Array.from({ length: sequenceSteps(s) }, (_, t) => Array.from({ length: demandCount(sequenceStep(s, t).demands) }, (_, d) => sequenceEntry(s, t, d)));
 
@@ -250,16 +147,6 @@ function readOf(s: Sequence, t: number, meter = new DemandsWork()): StrictRead {
   const r = assembleStrict(f.index, f.keys, f.names, f.demands, meter);
   assert.ok(r.ok, "assembled strict read");
   return r.read;
-}
-function summary(run: StrictRead) {
-  const f = inspectStrict(run);
-  const k = inspectValue(f.keys).value as readonly unknown[];
-  return {
-    bytes: bytesOf(f.value),
-    ranges: k.map((_, i) => { const r = strictRange(run, i); return [r.start, r.end]; }),
-    groups: Array.from({ length: f.rows }, (_, r) => contributorsAt(run, r).map((x) => [x.demand, x.row])),
-    misses: strictMisses(run),
-  };
 }
 
 // ---------------------------------------------------------------------------------------------

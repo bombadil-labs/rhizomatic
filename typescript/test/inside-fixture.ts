@@ -30,9 +30,11 @@
 // - Work: 26 uses, 5 positions, 9 targets, 12 reached nodes (4 + 2 × 4), 28 result nodes (9 + 6 × 3
 //   + 1 context), 10 distinct nodes (4 + 2 × 3).
 
-import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ar, author, bodyHex, bs, clean, hex, int, J, K, pointer, POINTER_T, INCOMING_T, qHex, rec, REF_KEY_T, refKey, response, row, sha, tg, tx, unhex, type BodySpec } from "./hand.ts";
+import {
+  ar, bodyHex, bs, clean, hex, int, J, K, pointer, POINTER_T, qHex, rec, REF_KEY_T, refKey, response, row, sha, tg, tx, unhex,
+  type BodySpec,
+} from "./hand.ts";
 import { decl, opd, program } from "./policy-fixture.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
@@ -44,7 +46,14 @@ import { declared } from "./threshold-fixture.ts";
 import { column as keyedColumn, offer, stipulated, type Call, type Holdings, type Store, type Vary } from "./rows-fixture.ts";
 import { basisHex, type Entry } from "./basis-fixture.ts";
 import type { ContextColumn, Decision, Restriction } from "../src/program.ts";
-import { DISTINCT, ECHOES_OUTPUTS, ECHOES_PARAMS, I_T, P_T, Q_T, V_T, discoverOp, echoes, R_T } from "./echoes-fixture.ts";
+import { discoverOp, DISTINCT, echoes, ECHOES_OUTPUTS, ECHOES_PARAMS, I_T, P_T, Q_T, R_T, V_T, type Comp } from "./echoes-fixture.ts";
+import { COLUMNS } from "./accord-fixture.ts";
+import { evidenceOf, textCmp } from "./helpers/claims.ts";
+import { RT } from "./helpers/standing.ts";
+export { type Comp } from "./echoes-fixture.ts";
+export { RT } from "./helpers/standing.ts";
+export { COLUMNS } from "./accord-fixture.ts";
+export { column, replayHex, sized, streamHex } from "./helpers/claims.ts";
 
 export { ar, bs, clean, hex, int, sha, tx, unhex, tg, I_T, P_T, Q_T, V_T, R_T, K, J };
 export type { Holdings };
@@ -80,7 +89,6 @@ export const W = world();
 export const REF = W.ref;
 export const BODY = W.body;
 
-export type Comp = "L" | "R";
 /** §9: L holds f,a,h; R holds g,j. ASCII sources L (4c) and R (52), revision and boundary 01. */
 export const L9: Holdings = { source: "4c", rev: "01", boundary: "01", holds: ["f", "a", "h"], signs: {} };
 export const R9: Holdings = { source: "52", rev: "01", boundary: "01", holds: ["g", "j"], signs: {} };
@@ -92,7 +100,6 @@ export const HOLD: Readonly<Record<Comp, Holdings>> = { L: L9, R: R9 };
 /** A target: the whole Ref of t or Occurrence(t, i). */
 export type Target = { readonly t: Letter; readonly at: bigint | null };
 export const targetHex = (w: World, x: Target) => (x.at === null ? tg.ref(w.ref[x.t]!) : tg.occ(w.ref[x.t]!, x.at));
-export const RT = INCOMING_T.rt;
 export const inKey = (w: World, role: string, x: Target) => ar(tx(role), targetHex(w, x));
 export const qIn = (w: World, h: Holdings, role: string, x: Target) => clean(qHex(h.source, h.rev, h.boundary, null, "incoming", RT, inKey(w, role, x), []));
 export const qPtr = (w: World, h: Holdings, t: Letter) => clean(qHex(h.source, h.rev, h.boundary, null, "pointers", REF_KEY_T, refKey(w.ref[t]!), []));
@@ -107,7 +114,6 @@ export interface Hit {
   /** The target bytes (tagged Target). */
   readonly target: string;
 }
-const textCmp = (x: string, y: string) => Buffer.compare(Buffer.from(x, "utf8"), Buffer.from(y, "utf8"));
 const refCmpOf = (w: World) => (x: Letter, y: Letter) => Buffer.compare(unhex(w.ref[x]!), unhex(w.ref[y]!));
 /** 05 order of two Pointers: context (None first, then Text), position, ref, role, target bytes. */
 export function pointerCmp(w: World, x: Hit, y: Hit): number {
@@ -221,10 +227,6 @@ export type Binding = "LR" | "RL" | "L" | "R";
 export const bindingOf = (b: Binding): Comp[] => (b === "LR" ? ["L", "R"] : b === "RL" ? ["R", "L"] : b === "L" ? ["L"] : ["R"]);
 export const columnsOf = (b: Binding) => bindingOf(b).map((c) => (c === "L" ? 0 : 1));
 
-/** The column metadata of L and R: ASCII sources, boundary 01, no cutoffs, trust (54, 01). */
-export const COLUMNS = (["L", "R"] as const).map((name) => ({
-  name, source: Buffer.from(name, "ascii"), boundary: Uint8Array.of(1), cutoffs: [], trust: { authority: Uint8Array.of(0x54), choice: Uint8Array.of(1) },
-}));
 export function tableOf(stores: Record<Comp, Store>, log: Call[], hold: Partial<Record<Comp, Holdings>> = {}, armed = { on: false }): ContextColumn[] {
   const h = { ...HOLD, ...hold };
   return [declared(keyedColumn("L", h.L, stores.L, log, armed)), declared(keyedColumn("R", h.R, stores.R, log, armed))];
@@ -405,10 +407,6 @@ export function insideModel(seedList: readonly Letter[], roleList: readonly stri
   }
   return { world: w, seeds, roles, S, visits, exposed: exposedAll, reached, demands, citations, citing, table, entryOf, misses, positions };
 }
-export const streamHex = (s: readonly number[]) => s.map((n) => {
-  assert.ok(Number.isInteger(n) && n >= 0 && n < 256, "one octet per number");
-  return n.toString(16).padStart(2, "0");
-}).join("");
 
 // ---------------------------------------------------------------------------------------------
 // Items by hand
@@ -422,10 +420,6 @@ export const invocationHex = (o: InsideRun = {}) => clean(handRoot({
   program: o.program ?? INSIDE, args: insideArgs(o).map(([, h]) => valueOf(h)), outputs: [0], candidates: [1], at: null, columns: COLUMNS,
   slots: [columnsOf(o.binding ?? "LR")],
 }));
-const evidenceOf = (q: string, resp: string) => {
-  const ev = stipulated(q, resp);
-  return { o: ev.o, z: ev.z, po: author(ev.o), pz: author(ev.z) };
-};
 export function insideUses(m: InsideModel): Use[] {
   return m.table.map((e) => coveredUse(e.comp, e.q, evidenceOf(e.q, e.resp)));
 }
@@ -453,13 +447,5 @@ export function basisFrom(table: readonly Omit<TableEntry, "q">[], citing: strin
     outputs: rec2([["citing", I_T, citing]]), candidates: rec2([["citations", P_T, citations]]),
   }));
 }
-export const replayHex = (evaluation: string, basis: string) =>
-  clean(ar(tx("rhizomatic.replay"), "02", tx("preview.1"), bs(sha(evaluation)), bs(sha(basis))));
 
-/** Concatenate without framing: [distinct, octets, SHA-256]. */
-export function column(items: readonly string[]): readonly [number, number, string] {
-  const all = items.map(clean).join("");
-  return [new Set(items.map(clean)).size, unhex(all).length, sha(all)];
-}
-export const sized = (h: string) => [unhex(h).length, sha(h)] as const;
 export { transport, keyPair, entryCmp, embedded };

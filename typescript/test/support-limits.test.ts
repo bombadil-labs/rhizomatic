@@ -16,11 +16,10 @@ import {
 import { compareSupportWith, decodeSupportWith, loweredSupport, SUPPORT_LIMITS } from "../src/internal/support.ts";
 import { answerItem, candidatesItem, refusalItem } from "./result-fixture.ts";
 import { rec } from "./hand.ts";
-import { ar, bs, hd, hex, int, obs, outcome, pinOf, reportHex, sha, tx, unhex, type HandSide } from "./support-fixture.ts";
+import { ar, bs, hd, hex, int, obs, outcome, reportHex, sha, tx, unhex, type HandSide } from "./support-fixture.ts";
 import { check, received, sideInput } from "./support-check.ts";
+import { P1, T3 } from "./verify-fixture.ts";
 
-const P1 = pinOf("01");
-const T3 = { v: ar("0d", rec(["question", "02"], ["verdict", "00"])), s: ar("0d", rec(["question", "02"], ["verdict", "00"], ["witness", "02"])) };
 const zrow = ar(tx("z"), "f5");
 const Jrow = ar(tx("z"), "f5", tx("J"));
 const Krow = ar(tx("z"), "f5", tx("K"));

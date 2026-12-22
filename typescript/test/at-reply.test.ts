@@ -7,8 +7,6 @@
 // a recipe, this file derives it with node:crypto from hand-assembled bytes, never with the witness.
 
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { decodeAssertion, encodeAssertion, ExecutionLimit, MAX_POINTERS, type AssertionBody } from "../src/assertion.ts";
 import { boundedView, checkCarrier, COLLECTION, type Delivery } from "../src/at.ts";
@@ -16,30 +14,17 @@ import { checkJsonCarrier, inspectJsonDelivery, MAX_JSON } from "../src/at-json.
 import { MAX_REPLY, readRecordReply, type ReplyResult } from "../src/at-reply.ts";
 import { encodeFile, receiveClaim, Work } from "../src/file.ts";
 import { verifyProof } from "../src/proof.ts";
+import { K } from "./hand.ts";
+import { A_KEY, cat, cidOf, digest, h, hx, P, PROFILE, vector } from "./helpers/cbor.ts";
 
-const h = (text: string): Uint8Array => new Uint8Array(Buffer.from(text.replace(/\s+/g, ""), "hex"));
-const hx = (bytes: Uint8Array): string => Buffer.from(bytes).toString("hex");
-const cat = (...parts: (Uint8Array | string)[]): Uint8Array =>
-  new Uint8Array(Buffer.concat(parts.map((part) => (typeof part === "string" ? h(part) : part))));
 const xs = (n: number): Uint8Array => new Uint8Array(n).fill(0x78);
-const digest = (bytes: Uint8Array): Uint8Array => new Uint8Array(createHash("sha256").update(bytes).digest());
 const key = (bytes: Uint8Array): string => hx(digest(bytes));
-const vector = (path: string): Uint8Array =>
-  new Uint8Array(readFileSync(new URL(`../../vectors/alg2/${path}`, import.meta.url)));
 const utf8 = (text: string): Uint8Array => new Uint8Array(Buffer.from(text, "utf8"));
 const text = (bytes: Uint8Array): string => Buffer.from(bytes).toString("utf8");
 const b64 = (bytes: Uint8Array): string => Buffer.from(bytes).toString("base64");
 /** Only the JSON whitespace of 17 §2 around the fixture. */
 const strip = (bytes: Uint8Array): string => text(bytes).replace(/^[\t\n\r ]+|[\t\n\r ]+$/g, "");
 
-/** Base32 lowercase, no padding, by one big integer: independent of the witness. */
-function cidOf(prefix: string, bytes: Uint8Array): string {
-  const octets = cat(prefix, digest(bytes));
-  let n = BigInt(`0x${hx(octets)}`) << 2n;
-  const digits: string[] = [];
-  for (let i = 0; i < 58; i += 1, n >>= 5n) digits.push("abcdefghijklmnopqrstuvwxyz234567"[Number(n & 31n)]!);
-  return `b${digits.reverse().join("")}`;
-}
 const recordCid = (record: Uint8Array): string => cidOf("01711220", record);
 const rawCid = (member: Uint8Array): string => cidOf("01551220", member);
 
@@ -72,17 +57,10 @@ const delivered = (k: string, reply: Uint8Array | string): Delivery => {
 };
 const reason = (result: { ok: boolean; reason?: string }): string => (result.ok ? "ok" : result.reason!);
 
-// The claim of at-records.md §1 and the boundary value B of §2.
-const K = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
-const PROFILE = "69 707265766965772e31";
 const HEAD = (generation: string): string =>
   `88 74 7268697a6f6d617469632e617373657274696f6e ${generation} ${PROFILE} 5820 ${K} f6 f6 f6`;
 const A = h(`${HEAD("02")} 81 83 6178 82 00 f5 f6`);
-const A_KEY = "e37208280cc02adb1b4aa5bb87ed817ea8e0b5ca18a2f5e8f42c897c36502655";
 const A_CID = "bafyreibkvuqtzrbzg2ekuq55vh6c2qj2tbw76vm2x37bwybwqcxec6icuy";
-const P = h(`86 74 7268697a6f6d617469632e7369676e6174757265 02 ${PROFILE} 5820 ${K} 5820 ${A_KEY} 5840
-  7b64af536257beea0c20c1382d49bf6dd4201562d04e8fba8e7968c9ccd9f8a4
-  bc8029eb5174c2d417777f82cdfdbaf134e3602e933c2e4e28eb3c68e959c206`);
 const P_KEY = "a7a26f6c2598ada039677ab7a46f0a36f0f844d47a18fefc08f229c4d27592ff";
 const P_CID = "bafyreidojqf3wujja6lzgylce6jewavrlbk5vwxphqeb5mvyopsfdv7zku";
 const VALUE = "85 70 7268697a6f6d617469632e76616c7565 02 69 707265766965772e31 02";

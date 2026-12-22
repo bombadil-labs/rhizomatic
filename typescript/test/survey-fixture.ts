@@ -43,7 +43,7 @@ import { retain, valueOf, type RetainInputs, type Retained } from "./retain-fixt
 import { answerItem, candidatesItem } from "./result-fixture.ts";
 import { type Call } from "./rows-fixture.ts";
 import { basisHex } from "./basis-fixture.ts";
-import { callHex, rootHex, valuePairHex, type Component } from "./invocation-fixture.ts";
+import { callHex, rootHex, valuePairHex } from "./invocation-fixture.ts";
 import { transport, verifyClaim, type Verified } from "./reproduce-fixture.ts";
 import type { Claim, Recipient } from "./question-fixture.ts";
 import type { Restriction } from "../src/program.ts";
@@ -54,6 +54,7 @@ import {
   holdAt, isUnavailable, pointersResp, qPtr, rec2, RPT_T, refOrder, reportsPayload, revOf, storesAt, tableOf, textCmp, unavOf, catalogPayload,
   type Binding, type CensusModel, type CensusRun, type Comp, type TableEntry, type Unavailable,
 } from "./census-fixture.ts";
+import { comp } from "./helpers/claims.ts";
 
 export { ASK_T, CAT_T, D_T, H_T, I_T, P_T, RPT_T };
 
@@ -218,8 +219,6 @@ const candidatesOf = (o: SurveyRun) => o.candidates ?? ["catalog", "availability
 export const surveyAnswerHex = (m: SurveyModel, o: SurveyRun = {}) => clean(answerItem(answersOf(o).map((l) => surveyField(m, l))));
 export const surveyCandidatesHex = (m: SurveyModel, o: SurveyRun = {}) =>
   clean(candidatesItem(answersOf(o).map((l) => surveyField(m, l)), candidatesOf(o).map((l) => surveyField(m, l))));
-const comp = (c: ReturnType<typeof columnMeta>[number]): Component =>
-  [c.name, hex(c.source), hex(c.boundary), [], [hex(c.trust.authority), hex(c.trust.choice)]];
 const ordinals = (labels: readonly string[]) => labels.map((l) => (SURVEY_LABELS as readonly string[]).indexOf(l)).sort((x, y) => x - y);
 export function surveyInvocationHex(o: SurveyRun = {}, level: "answer" | "candidates" | "basis" | "replay" = o.level ?? "replay"): string {
   const meta = columnMeta(revOf(o));

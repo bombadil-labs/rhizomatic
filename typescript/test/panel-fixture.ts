@@ -44,7 +44,7 @@ import { readFileSync } from "node:fs";
 import { calculationInstruction, type BasisCalculation } from "../src/calculation.ts";
 import { runInstruction, type ProgramRun } from "../src/program.ts";
 import type { OperationRun, SummaryRun, Value, ValuesRun } from "../src/value.ts";
-import { ar, bs, clean, hd, hex, sha, tx, unhex } from "./hand.ts";
+import { ar, bs, clean, hd, hex, rec, sha, tx, unhex } from "./hand.ts";
 import { decl, I_, opd, program, standalone, X } from "./policy-fixture.ts";
 import { value } from "./restrictions-helpers.ts";
 import { arrayItems, retain, type RetainInputs, type Retained } from "./retain-fixture.ts";
@@ -55,6 +55,8 @@ import { answerItem, candidatesItem, field } from "./result-fixture.ts";
 import { DEST, fld, K, KEY_T, KEYS, L, maskOffers, OFFERS_T, offersHex, REFS, typedOffers, utf8, type Offer } from "./prefer-fixture.ts";
 import { CONNECT } from "./connect-fixture.ts";
 import { TAIL } from "./choose-fixture.ts";
+import { TRUE } from "./helpers/programs.ts";
+export { TRUE } from "./helpers/programs.ts";
 
 export const PANEL_BYTES = new Uint8Array(readFileSync(new URL("../../vectors/alg2/panel.cbor", import.meta.url)));
 export const PANEL_FILE = hex(PANEL_BYTES);
@@ -68,7 +70,6 @@ export const SIGNED_PIN = "70ca04e3b8f70733ba17c44d9bd49cf5069a3b8bbffd1cdcc16cc
 // ---------------------------------------------------------------------------------------------
 // Types (05 §2): Bool 00, Number 01, Text 02, Key 07, List 0c, Set 0d, record 0e.
 
-const rec = (...fields: [string, string][]) => ar("0e", ar(...fields.map(([n, t]) => ar(tx(n), t))));
 export const KEYSET_T = ar("0d", "07");
 export const TEXTS_T = ar("0d", "02");
 export const PANEL_ROW = rec(["key", KEYSET_T]);
@@ -86,7 +87,6 @@ export const U_ = side("left", "writer");
 export const V_ = side("right", "writer");
 /** ["list", T, items] and ["set", T, items] (11 §2). */
 export const ctor = (tag: "list" | "set", type: string, items: readonly string[]) => ar(tx(tag), type, ar(...items));
-export const TRUE = X.literal("00", "f5");
 export const keyLit = (k: "K" | "L") => X.literal("07", bs(k === "K" ? K : L));
 export const LEFT_KEY = ctor("set", KEY_T, [fld("key"), fld("key")]);
 export const RIGHT_KEY = ctor("set", KEY_T, [fld("key")]);

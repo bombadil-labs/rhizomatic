@@ -27,57 +27,34 @@ import { encodeRequest, isRequest } from "../src/request.ts";
 import { inspectResponse, rowEvidence } from "../src/response.ts";
 import { strictValue } from "../src/strict.ts";
 import {
-  checkExpression, checkOperation, encodeValue, ExpressionWork, incomingTargetKeys, inspectValue, makeValue, pointersKeys,
-  runExpression, runOperation, setSize, type Value, ValueWork, type ValueInput, type ValueType,
+  checkExpression, checkOperation, ExpressionWork, incomingTargetKeys, inspectValue, makeValue, pointersKeys, runExpression,
+  runOperation, setSize, type Value, ValueWork,
 } from "../src/value.ts";
 import { runDiscoverParts } from "../src/internal/decisions.ts";
 import { LIMITS } from "../src/internal/totals.ts";
 import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
 import {
-  ar, author, bodyHex, bs, clean, COVERAGE, hex, INCOMING_T, J, K, OBSERVATION, observation, pointer, POINTER_T, qHex, rec,
-  receipt, REF_KEY_T, refKey, response, row, sha, tg, tx, unhex, wrap, type BodySpec,
+  ar, author, bodyHex, bs, clean, hex, J, K, pointer, POINTER_T, qHex, rec, REF_KEY_T, refKey, response, row, sha, tg, tx, unhex,
+  type BodySpec,
 } from "./hand.ts";
+import { calls, GUARD, offer, offerFresh, pinOf, plain, stipulated, store, type Call, type Store } from "./helpers/columns.ts";
+import { HEAD, NOTE1, NOTE2, notesCollide, rolesOf, RT, seedsOf } from "./helpers/standing.ts";
+import { bytesOf } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Hand encodings (05 §§1–3)
 
-const HEAD = "85" + tx("rhizomatic.value") + "02" + tx("preview.1");
 /** A standalone Set(Pointer) with its rows already in Pointer order. */
 const pointerSet = (rows: readonly string[]) => HEAD + ar("0d", POINTER_T) + ar(...rows);
 /** A standalone Set({ref Ref}) with its Refs already in value order. */
 const refSet = (refs: readonly string[]) => HEAD + ar("0d", rec(["ref", "06"])) + ar(...refs.map((r) => ar(bs(r))));
-const RT = INCOMING_T.rt;
 const EMPTY_RESULT = pointerSet([]);
-
-/** Handoff §4: K's receipt [q, qual, digest] and J's observation [q, K, token, [Z]]; the pin is the observation's Ref. */
-function stipulated(q: string, resp: string | null, token = "01", qual = "01") {
-  const z = wrap(K, COVERAGE, receipt(q, qual, resp === null ? null : sha(resp)));
-  const o = wrap(J, OBSERVATION, observation(q, K, token, [sha(z)]));
-  return { z, o, pin: sha(o) };
-}
 
 // ---------------------------------------------------------------------------------------------
 // Keyed routes
 
-type Held = { readonly bodies: readonly Uint8Array[]; readonly proofs: readonly Uint8Array[] } | null;
-interface Store {
-  readonly pins: Map<string, () => unknown>;
-  readonly held: Map<string, () => Held>;
-  readonly answers: Map<string, () => unknown>;
-}
-const store = (): Store => ({ pins: new Map(), held: new Map(), answers: new Map() });
-interface Call { readonly route: string; readonly kind: "pins" | "lookup" | "answer"; readonly arg: string }
-
-function plain(self: unknown, args: unknown[]): void {
-  assert.equal(self, undefined, "called with a receiver");
-  assert.equal(args.length, 1, "exactly one argument");
-}
-
 interface Coords { readonly source: Uint8Array; readonly revision: Uint8Array; readonly boundary: Uint8Array; readonly cutoffs: readonly [] }
 const coords = (source: string, revision: string): Coords => ({ source: unhex(source), revision: unhex(revision), boundary: unhex("01"), cutoffs: [] });
-
-/** The finite callback guard of the small cases. */
-const GUARD = 400;
 
 /** A column whose three functions accept only the inputs listed in its store. */
 function column(name: string, c: Coords, s: Store, log: Call[], guardAt = GUARD): Column {
@@ -121,42 +98,12 @@ function column(name: string, c: Coords, s: Store, log: Call[], guardAt = GUARD)
   };
 }
 
-const pinOf = (issuer: string, observer: string, obs: string | null): RosterEntry =>
-  ({ issuer: unhex(issuer), pin: obs === null ? null : { observer: unhex(observer), observation: unhex(obs) } });
-
-/** List q's evidence in a store: the pin, both bodies with their proofs and the strict answer. */
-function offer(s: Store, q: string, ev: { o: Uint8Array; z: Uint8Array; pin: string }, resp: string | null, candidates: Uint8Array[] = [],
-  proofs: { o?: Uint8Array[]; z?: Uint8Array[] } = {}) {
-  s.pins.set(clean(q), () => [pinOf(K, J, ev.pin)]);
-  s.held.set(sha(ev.o), () => ({ bodies: [ev.o], proofs: proofs.o ?? [author(ev.o)] }));
-  s.held.set(sha(ev.z), () => ({ bodies: [ev.z], proofs: proofs.z ?? [author(ev.z)] }));
-  s.answers.set(clean(q), () => ({ response: resp === null ? null : unhex(resp), candidates }));
-}
-/** Offer q with fresh stipulated evidence for resp. */
-const offerFresh = (s: Store, q: string, resp: string, candidates: Uint8Array[] = [], token = "01", qual = "01") =>
-  offer(s, q, stipulated(q, resp, token, qual), resp, candidates);
 /** The delivered octets of one offered demand: q, both evidence bodies, their proofs, the response and candidates. */
 const delivered = (q: string, resp: string, candidates: readonly Uint8Array[] = []) => {
   const st = stipulated(q, resp);
   return unhex(q).length + st.o.length + author(st.o).length + st.z.length + author(st.z).length + unhex(resp).length +
     candidates.reduce((x, c) => x + c.length, 0);
 };
-
-const T_SET = (of: ValueType): ValueType => ({ kind: "set", of });
-const SEEDS_T: ValueType = T_SET({ kind: "record", fields: [["ref", { kind: "ref" }]] });
-const ROLES_T: ValueType = T_SET({ kind: "record", fields: [["role", { kind: "text" }]] });
-function seedsOf(...refs: string[]): Value {
-  const r = makeValue(SEEDS_T, refs.map((h): ValueInput => [["ref", { kind: "ref", address: unhex(h) }]]), new ValueWork());
-  assert.ok(r.ok, "fixture seeds");
-  return r.value;
-}
-function rolesOf(...roles: string[]): Value {
-  const r = makeValue(ROLES_T, roles.map((x): ValueInput => [["role", { kind: "text", value: x }]]), new ValueWork());
-  assert.ok(r.ok, "fixture roles");
-  return r.value;
-}
-const bytesOf = (v: Value) => hex(encodeValue(v).bytes);
-const calls = (log: Call[], kind: Call["kind"]) => log.filter((c) => c.kind === kind);
 
 function ok(r: PartsDiscoveryResult): PartsDiscovery {
   assert.ok(r.ok, `expected a discovery, got ${r.ok ? "" : r.reason}`);
@@ -578,10 +525,6 @@ describe("discovery §9 who exposed the position and who found its citation", ()
 // ---------------------------------------------------------------------------------------------
 // §9 Can the reader still reach a conflict at g? Symbolic notes, real controls, both slot and note orders.
 
-const NOTE1 = unhex(bodyHex({ pointers: [["note", tg.text("one"), null]] }));
-const NOTE2 = unhex(bodyHex({ pointers: [["note", tg.text("two"), null]] }));
-/** File both notes at one symbolic address in the identity comparison only. */
-const notesCollide = (ref: Uint8Array) => (hex(ref) === sha(NOTE2) ? unhex(sha(NOTE1)) : ref);
 const EMPTY_POINTERS = response(REF_KEY_T, POINTER_T, []);
 const A9_ROW0 = row(refKey(a9.ref), pointer("c", 0, a9.ref, "uses", tg.ref(f9.ref)));
 const A9_ROW1 = row(refKey(a9.ref), pointer(null, 1, a9.ref, "inference", tg.text("narrow")));

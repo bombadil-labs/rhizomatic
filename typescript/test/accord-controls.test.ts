@@ -31,7 +31,7 @@ import {
   checkProgram, programInstruction, runCall, runCorrection, runCorrelateOperand, runExistsOperand, runInstance, runInstruction, runProgramContext,
   runResults, runSlot, type ProgramGraph, type ProgramRun, type Restriction, type RunProgramResult,
 } from "../src/program.ts";
-import { encodeValue, judgmentCorrelate, judgmentExists, judgmentSite, judgmentSiteKind, ruleCorrelateOperand, ruleOperand, type Value } from "../src/value.ts";
+import { judgmentCorrelate, judgmentExists, judgmentSite, judgmentSiteKind, ruleCorrelateOperand, ruleOperand } from "../src/value.ts";
 import { basisBytes } from "../src/basis.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
 import { decl, opd, program, X } from "./policy-fixture.ts";
@@ -47,11 +47,10 @@ import {
 } from "./accord-fixture.ts";
 import { L0, qBody, withhold, bodyAt, type Call, type Vary } from "./rows-fixture.ts";
 import { POINTER_T, REF_KEY_T, rec } from "./hand.ts";
+import { FALSE, TRUE } from "./helpers/programs.ts";
+import { enc } from "./helpers/values.ts";
 
-const enc = (v: Value) => hex(encodeValue(v).bytes);
 const standaloneOf = (pairHex: string) => enc(valueOf(pairHex));
-const TRUE = X.literal("00", "f5");
-const FALSE = X.literal("00", "f4");
 const P_ROWS_T = ar("0d", rec(["key", REF_KEY_T], ["value", POINTER_T]));
 const ARGS5 = (o: { D?: string[]; roles?: string[]; grants?: number[]; role?: string } = {}): [string, string][] => [
   ["D", refsHex(...(o.D ?? [f]))], ["roles", rolesHex(o.roles)], ["grants", grantsHex(o.grants)], ["K", keyHex(K)], ["role", textHex(o.role ?? "uses")],

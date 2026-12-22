@@ -25,7 +25,7 @@ import { evaluationAuthentication, evaluationAuthentications, evaluationRequest 
 import { replayRecordEntry, replayRecordEvaluation, replayRecordProof, type ReplayRecord } from "../src/retain.ts";
 import { sharedEntries, sharedUseCount } from "../src/shared.ts";
 import { contributorsAt, inspectStrict, strictDemand, strictValue } from "../src/strict.ts";
-import { encodeValuePair, type OperationRun, type Value } from "../src/value.ts";
+import type { OperationRun } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { answerOf, bindOf, KEYS, REFS } from "./connect-fixture.ts";
 import { fresh } from "./computed-fixture.ts";
@@ -40,9 +40,8 @@ import { ar, claimOfItems, hex, itemsOf, model, offersHex, tx, type Items6, type
 import {
   CBOR, EVIDENCE, EVIDENCE_T, evidenceHex, evidenceRowP, numP, PROOF_E, PROOF_S, PUBLISHED, sha, UNPACK, UNPACK_BYTES, UNPACK_FILE, UNPACK_PIN, unpackInputs,
 } from "./unpack-fixture.ts";
+import { enc, payloadOf } from "./helpers/claims.ts";
 
-const enc = (v: Value) => hex(encodeValuePair(v).bytes);
-const payloadOf = (pair: string) => arrayItems(pair)[1]!;
 const sized = (h: string) => [h.length / 2, sha(h)] as const;
 let graph: ProgramGraph | undefined;
 const GRAPH = () => (graph ??= graphOf(UNPACK, []));

@@ -25,8 +25,7 @@ import { gArg, refArg, ROSTER_1, ONE_PUB } from "./invocation-fixture.ts";
 import {
   bound, choiceOf, claim, clean, col, E_PARENT, FILTER, go, hex, outcome, pairValue, recorder, selectionOf, sha, sites, unhex,
 } from "./root-fixture.ts";
-
-const R = () => pairValue(R_ARG);
+import { R } from "./helpers/inputs.ts";
 
 // ---------------------------------------------------------------------------------------------
 // §4: decodable claims that cannot verify against an authorized root

@@ -26,7 +26,7 @@ import { P as P_BYTES } from "./publication-fixture.ts";
 import { R_ARG } from "./invocation-fixture.ts";
 import { A as A_BODY, hex, SEED_J, sha, signBy, unhex } from "./hand.ts";
 import { pairValue, selectionOf } from "./root-fixture.ts";
-import { R_PROGRAM } from "./produce-fixture.ts";
+import { R_PROGRAM, site } from "./produce-fixture.ts";
 import {
   C_BODY, evaluationHex, replayHex, O_BODY, ONE, ONE_EVALUATION_PUBLISHED, ONE_REPLAY_PUBLISHED, ONE_SPEC, TWO,
   TWO_EVALUATION_PUBLISHED, TWO_REPLAY_PUBLISHED, TWO_SPEC, X, Y, type EvaluationSpec,
@@ -34,11 +34,8 @@ import {
 import { checkRecord, followLinks, retain } from "./retain-fixture.ts";
 import { CHOICES, nineInputs, nineRoot, nineSpec, rColumn, rInputs, SILENCE, SILENCE_REF, TWO_INVOCATION, X2, Z } from "./retain-cases.ts";
 
-const site = (r: { ok: boolean; reason?: string; site?: unknown }) => (r.ok ? "ok" : `${r.reason} ${JSON.stringify(r.site)}`);
-
 // ---------------------------------------------------------------------------------------------
 // §1 and §2, derived before any run
-
 
 describe("§1 and §2: the published items", () => {
   test("§1 P with no sources: 76 and 98 octets, the published blocks; revisions, requests and authentications empty", () => {

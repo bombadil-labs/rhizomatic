@@ -23,6 +23,7 @@ import {
   verifyTally, sha, type Model, type MeanRow, type Q, type TallyRun,
 } from "./tally-fixture.ts";
 import type { Req } from "./prefer-fixture.ts";
+import { hex } from "./hand.ts";
 
 const CONCATENATIONS = {
   answer: [30, 20600, "a90bca22626eb6d58a5d7a05cc131a6120fb29cc1fed9889219dece9913ba315"],
@@ -47,7 +48,6 @@ const LEVELS = {
   replay: ["f5800e44e1a727aabf45198b61fa8a8f3a825348224bfec3e09be4846e02ab19", "b35236deac328b06b8ca9e3cc78af816f585e259986b004e9819b059f102e8f4"],
 } as const;
 type Level = keyof typeof LEVELS;
-const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 
 /** §26's run order: requests {}, {t}, {z}, {t,z}; masks 0–7; credits 1, 1/2, 1 + 2⁻⁶⁰. */
 const RUNS: TallyRun[] = [];

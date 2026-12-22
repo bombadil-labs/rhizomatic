@@ -13,25 +13,18 @@ import { decodePoint, primeOrderPoint, scalarBelowOrder } from "../src/ed25519.t
 import { encodeAssertion } from "../src/assertion.ts";
 import { signAssertion, verifyProof, type SignMode } from "../src/proof.ts";
 import { corpusRows, dir, runner, suite, write, type Row } from "./claim-corpus.ts";
-
-const h = (text: string): Uint8Array => new Uint8Array(Buffer.from(text.replace(/\s+/g, ""), "hex"));
-const hx = (bytes: Uint8Array): string => Buffer.from(bytes).toString("hex");
-const cat = (...parts: (Uint8Array | string)[]): Uint8Array =>
-  new Uint8Array(Buffer.concat(parts.map((part) => (typeof part === "string" ? h(part) : part))));
+import { J, K } from "./hand.ts";
+import { A_REF, B_REF, cat, h, hx } from "./helpers/cbor.ts";
 
 const SEED_K = h("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60");
 const SEED_J = h("4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb");
 /** A disposable test seed. It is not a fixture and signs nothing outside this file. */
 const SEED_X = new Uint8Array(32).fill(0x42);
-const K = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
-const J = "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c";
 
 const A = h(`88 74 7268697a6f6d617469632e617373657274696f6e 02 69 707265766965772e31
   5820 ${K} f6 f6 f6 81 83 6178 82 00 f5 f6`);
-const A_REF = "e37208280cc02adb1b4aa5bb87ed817ea8e0b5ca18a2f5e8f42c897c36502655";
 const B = h(`88 74 7268697a6f6d617469632e617373657274696f6e 02 69 707265766965772e31
   5820 ${K} 20 00 0a 82 83 6178 83 01 22 05 f6 83 62746f 82 05 4141 6163`);
-const B_REF = "66c21fbb9063a8a18a406f9f546d392ebf10a2904658a5c0f19eab82b7cbbc36";
 
 const DOMAIN = "74 7268697a6f6d617469632e7369676e6174757265";
 const BINDING = "02 69 707265766965772e31";

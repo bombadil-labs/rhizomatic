@@ -20,8 +20,7 @@ import {
   type BasisSpec, type Entry, type Issuer,
 } from "./basis-fixture.ts";
 import { HEADER_T, INCOMING_T, incomingKey, POINTER_T, PROOF_T, tg } from "./hand.ts";
-
-const measure = (h: string) => [unhex(h).length, sha(h)] as const;
+import { measure } from "./helpers/claims.ts";
 
 describe("§7 three different orders: Mixed", () => {
   test("Mixed: 2,845 octets, its digest, 13 entries in order and their 13 commitments", () => {

@@ -17,24 +17,23 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { CalculationWork } from "../src/calculation.ts";
-import { calculateWith, CALCULATION_LIMITS, loweredCalculation, type CalculationLimits } from "../src/internal/calculation.ts";
-import { lowered, PROGRAM_LIMITS, runContextWith, type ProgramLimits } from "../src/internal/program.ts";
+import type { CalculationLimits } from "../src/internal/calculation.ts";
+import { lowered, PROGRAM_LIMITS, runContextWith } from "../src/internal/program.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
 import { ProgramWork, runProbe, type ProgramGraph, type RunProgramResult } from "../src/program.ts";
 import { reportsValue } from "../src/probe.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
-import { encodeValuePair, readEmbeddedPair, ValueWork, type Value } from "../src/value.ts";
-import { inputsOf } from "./calculation-fixture.ts";
-import { graphOf, refusal } from "./restrictions-helpers.ts";
+import { graphOf } from "./restrictions-helpers.ts";
 import { valueOf } from "./retain-fixture.ts";
 import { itemsOf } from "./accord-fixture.ts";
 import type { Call } from "./rows-fixture.ts";
 import { ar, bs, BAD, CHECK, clean, D_T, I_T, OK, READY, READY_PARAMS, readyRun, sha, SPLIT, splitRun, storesAt, tableOf, tx, wantedHex, LEFT_ONLY } from "./ready-fixture.ts";
 import { decl, opd, program } from "./policy-fixture.ts";
+import { calc, nodesOf, type Limited } from "./helpers/limits.ts";
+import { fits } from "./helpers/programs.ts";
 
 const GRAPH = graphOf(READY, []);
 const SPLIT_GRAPH = graphOf(SPLIT, [READY]);
-interface Limited { readonly program?: Partial<ProgramLimits>; readonly sequence?: Partial<Omit<SequenceLimits, "joint">> }
 interface Go { readonly graph?: ProgramGraph; readonly wanted?: string; readonly selection?: readonly string[]; readonly restrictions?: readonly unknown[]; readonly table?: (log: Call[]) => unknown[] }
 function go(o: Go = {}, l: Limited = {}, log: Call[] = [], meter = new ProgramWork()): RunProgramResult {
   return runContextWith(o.graph ?? GRAPH, [["wanted", valueOf(o.wanted ?? wantedHex(["a", "f"]))]], o.selection ?? ["found", "reports", "eligible"], null,
@@ -43,13 +42,9 @@ function go(o: Go = {}, l: Limited = {}, log: Call[] = [], meter = new ProgramWo
 }
 const split = (l: Limited = {}, log: Call[] = [], meter = new ProgramWork()) =>
   go({ graph: SPLIT_GRAPH, selection: ["wide", "local", "wideReports", "localReports", "wideKeys", "localKeys"], restrictions: [LEFT_ONLY] }, l, log, meter);
-const fits = (r: RunProgramResult) => assert.ok(r.ok, `fits: ${refusal(r)}`);
 const kinds = (log: Call[], kind: string) => log.filter((c) => c.kind === kind).length;
-const nodesOf = (v: Value) => readEmbeddedPair(encodeValuePair(v).bytes, 0, new ValueWork())!.nodes;
 const BASIS = itemsOf(readyRun()).basis;
 const SPLIT_BASIS = itemsOf(splitRun()).basis;
-const calc = (basis: string, graph: ProgramGraph, lower: Partial<CalculationLimits> = {}, meter = new CalculationWork()) =>
-  calculateWith(inputsOf(basis, graph), meter, loweredCalculation({ ...CALCULATION_LIMITS, ...lower }));
 
 describe("exact work of Ready (§52's original selection)", () => {
   test("execution: 10 operand rows, 20 occurrences, 4 slot positions, 6 uses, 558 q octets, a 32-node report Set", () => {

@@ -35,12 +35,12 @@ import { arrayItems as arrayItemsOf, handRoot, retain, valueOf, type RetainInput
 import type { Claim, Recipient } from "./question-fixture.ts";
 import type { Verified } from "./reproduce-fixture.ts";
 import { scalarPrefix } from "./series-fixture.ts";
+import { OPT_REF } from "./helpers/claims.ts";
 
 export { ar, bs, clean, sha, tx, unhex, itemsOf };
 
 const ctor = (tag: "list" | "set", type: string, items: readonly string[]) => ar(tx(tag), type, ar(...items));
 const f2 = (a: string, b: string) => X.field(X.field(X.row, a), b);
-const OPT_REF = ar("0b", "06");
 /** §37's role condition: prefix(p.role, role.locator); the selector can be edited. */
 export const ROLE_PREFIX = (selector: string = "locator") => X.bin("prefix", f2("p", "role"), X.field(X.param("role"), selector));
 export const C_FORM = (role = ROLE_PREFIX()) => ar(tx("correlate"), opd("grants"), ctor("list", OPT_REF, [KEY]),

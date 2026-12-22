@@ -34,11 +34,11 @@ import {
 } from "./ready-fixture.ts";
 import { resolveProgram } from "../src/program.ts";
 import { W } from "./inside-fixture.ts";
+import { standalone } from "./helpers/programs.ts";
+import { HEAD } from "./helpers/standing.ts";
 
-const HEAD = "85" + tx("rhizomatic.value") + "02" + tx("preview.1");
 const reportT = (keyT: string) => ar("0d", rec(["component", "02"], ["disposition", "02"], ["key", keyT], ["qualification", "02"]));
 const at = (...ks: number[]) => `invalid-program ${JSON.stringify(ks.map((k) => ["instructions", k]))}`;
-const standalone = (h: string) => refusal(checkProgram(unhex(h)));
 const closure = (h: string, items: readonly string[]) => refusal(resolveProgram(unhex(sha(h)), table([h, ...items]).lookup));
 
 /** A one-probe program over keys of type Set(keyT) at index; outputs reports with the 3.22 type. */

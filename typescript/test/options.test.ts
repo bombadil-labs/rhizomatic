@@ -8,13 +8,11 @@
 // back from the witness and then asserted.
 
 import assert from "node:assert/strict";
-import { describe, test, type TestContext } from "node:test";
+import { describe, test } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
 import {
   CheckedExpression,
-  checkExpression,
   compareValues,
-  decodeValue,
   decodeValuePair,
   encodeValuePair,
   ExpressionWork,
@@ -26,34 +24,21 @@ import {
   Value,
   type Binding,
   type ParameterDeclaration,
-  type ValueType,
 } from "../src/value.ts";
+import { hex } from "./hand.ts";
+import {
+  bin, check, decoded, field, FULL, invalidProgram, KEY, lit, mapping, param, PREFIX, rec, report, row, run, SCHEMA, someOf, unhex,
+  type X,
+} from "./helpers/expressions.ts";
+import { B, N, none, some, T } from "./helpers/targets.ts";
+import { bool, list, num, option, record, set, target, text, tuple, type Ty } from "./helpers/types.ts";
+import { same } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Helpers
 
-type Ty = ValueType;
-const bool: Ty = { kind: "bool" };
-const num: Ty = { kind: "number" };
-const text: Ty = { kind: "text" };
-const target: Ty = { kind: "target" };
-const option = (of: Ty): Ty => ({ kind: "option", of });
-const list = (of: Ty): Ty => ({ kind: "list", of });
-const set = (of: Ty): Ty => ({ kind: "set", of });
-const record = (...fields: [string, Ty][]): Ty => ({ kind: "record", fields });
-const tuple = (...items: Ty[]): Ty => ({ kind: "tuple", items });
 const SCALAR_KINDS = ["bool", "number", "text", "bytes", "time", "entity", "ref", "key", "external", "occurrence"] as const;
 const scalarType = (code: number): Ty => ({ kind: SCALAR_KINDS[code]! });
-
-const B = (value: boolean): Target => ({ kind: "bool", value });
-const N = (numerator: bigint | number, denominator: bigint | number = 1n): Target => ({
-  kind: "number",
-  numerator: BigInt(numerator),
-  denominator: BigInt(denominator),
-});
-const T = (value: string): Target => ({ kind: "text", value });
-const none = { kind: "none" } as const;
-const some = (value: unknown) => ({ kind: "some", value });
 
 function make(type: Ty, input: unknown): Value {
   const r = makeValue(type, input);
@@ -61,24 +46,12 @@ function make(type: Ty, input: unknown): Value {
   return r.value;
 }
 
-const unhex = (s: string): Uint8Array => Uint8Array.from(Buffer.from(s.replace(/\s+/g, ""), "hex"));
-const hex = (b: Uint8Array): string => Buffer.from(b).toString("hex");
-
-// Syntax builders: chapter 11 §2 arrays, with a checked Value in place of the literal pair.
-type X = unknown[];
-const lit = (v: Value): X => ["literal", v];
-const row: X = ["row"];
-const param = (name: string): X => ["param", name];
-const field = (e: unknown, selector: string | number): X => ["field", e, selector];
-const rec = (...fields: [string, unknown][]): X => ["record", fields];
 const tup = (...items: unknown[]): X => ["tuple", items];
-const bin = (tag: string, e: unknown, f: unknown): X => [tag, e, f];
 const iff = (c: unknown, t: unknown, f: unknown): X => ["if", c, t, f];
 const inject = (tag: unknown, e: unknown): X => ["inject", tag, e];
 const is = (tag: unknown, e: unknown): X => ["is", tag, e];
 const extract = (tag: unknown, e: unknown): X => ["extract", tag, e];
 const noneOf = (t: unknown): X => ["none", t];
-const someOf = (e: unknown): X => ["some", e];
 const kase = (e: unknown, f: unknown, name: unknown, g: unknown): X => ["case", e, f, name, g];
 const local = (name: unknown): X => ["local", name];
 
@@ -86,56 +59,25 @@ const TRUE = make(bool, B(true));
 const FALSE = make(bool, B(false));
 const txt = (s: string) => lit(make(text, T(s)));
 
-function check(syntax: unknown, rowType: Ty | undefined, params: readonly ParameterDeclaration[], m?: ExpressionWork) {
-  return checkExpression(syntax, rowType, params, m);
-}
 function checked(syntax: unknown, rowType: Ty | undefined, params: readonly ParameterDeclaration[], m?: ExpressionWork): CheckedExpression {
   const r = check(syntax, rowType, params, m);
   assert.ok(r.ok, "expected the expression to check");
   return r.expression;
 }
-function invalidProgram(syntax: unknown, rowType: Ty | undefined, params: readonly ParameterDeclaration[], message?: string) {
-  assert.deepEqual(check(syntax, rowType, params), { ok: false, reason: "invalid-program" }, message);
-}
-function run(e: CheckedExpression, current: Value | undefined, bindings: readonly Binding[], m?: ExpressionWork): Value {
-  const r = runExpression(e, current, bindings, m);
-  assert.ok(r.ok, "expected the run to succeed");
-  return r.value;
-}
 /** Check and run an expression with no row and no parameters. */
 const evaluate = (e: unknown, m?: ExpressionWork) => run(checked(e, undefined, []), undefined, [], m);
 const shown = (v: Value) => inspectValue(v).value;
-function same(a: Value, b: Value, message?: string) {
-  assert.deepEqual(compareValues(a, b), { ok: true, order: "equal" }, message);
-}
-function report(t: TestContext, name: string, m: ExpressionWork) {
-  t.diagnostic(`${name}: ${JSON.stringify(m.toJSON(), (_, v) => (typeof v === "bigint" ? String(v) : v))}`);
-}
 
 // ---------------------------------------------------------------------------------------------
 // relations.md §10: did the row match, and was the result Text?
 
-// typed-bytes.md §7, transcribed. The keys are p, m, n in that order.
-const PREFIX = "85 70 7268697a6f6d617469632e76616c7565 02 69 707265766965772e31";
-const SCHEMA = "82 0d 82 0e 83 82 67 636f6e74657874 82 0b 02 82 66 66696c696e67 02 82 64 726f6c65 02";
-const FULL = unhex(`${PREFIX} ${SCHEMA}
-  83
-  83 80 67 7375626a656374 67 76657264696374
-  83 81 65 6275696c64 67 7375626a656374 66 737461747573
-  83 81 64 6465736b 67 7375626a656374 67 76657264696374`);
 const EMPTY = unhex(`${PREFIX} ${SCHEMA} 80`);
 assert.equal(FULL.length, 127);
 assert.equal(EMPTY.length, 63);
 
-const mapping = record(["context", option(text)], ["filing", text], ["role", text]);
 const ticketRow = record(["ticket", record(["area", option(text)], ["kind", text])], ["result", tuple(text, target)]);
 const keysDecl: ParameterDeclaration[] = [["keys", "value", set(mapping)]];
 
-function decoded(bytes: Uint8Array): Value {
-  const r = decodeValue(bytes, set(mapping));
-  assert.ok(r.ok, "the shared keys decode");
-  return r.value;
-}
 const KEYS = decoded(FULL);
 const EMPTY_KEYS = decoded(EMPTY);
 const ONLY_M = make(set(mapping), [[["context", some(T("build"))], ["filing", T("subject")], ["role", T("status")]]]);
@@ -168,11 +110,6 @@ const ROWS10: readonly [string, unknown, string, string, Target, Shown, string][
   ["e again", some(T("build")), "subject", "status", T("unmapped"), ["unmapped"], "unmapped"],
 ];
 
-const KEY = rec(
-  ["context", field(field(row, "ticket"), "area")],
-  ["filing", field(field(row, "ticket"), "kind")],
-  ["role", field(field(row, "result"), 0)],
-);
 const M = bin("member", KEY, param("keys"));
 const E = iff(M, someOf(extract(2, field(field(row, "result"), 1))), noneOf(option(text)));
 const D = kase(E, txt("unmapped"), "answer", kase(local("answer"), txt("non-text"), "message", local("message")));

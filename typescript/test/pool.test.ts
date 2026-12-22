@@ -20,7 +20,7 @@ import { calculationInstruction, type BasisCalculation } from "../src/calculatio
 import { runCalls } from "../src/calls.ts";
 import { runInstruction, runResults, type ProgramRun } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
-import { encodeValuePair, type OperationRun, type Value } from "../src/value.ts";
+import type { OperationRun } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems } from "./retain-fixture.ts";
@@ -31,6 +31,7 @@ import {
   ALPHA_T, clipsAt, clipsHex, handEvaluation, handInvocation, POOL, POOL_FILE, POOL_PIN, poolInputs, poolModel, poolRun, REVERSED, REVERSED_PIN,
   SITES_T, verifyPool, WEST_TWICE, type PoolModel, type PoolRun,
 } from "./pool-fixture.ts";
+import { enc, payloadOf } from "./helpers/claims.ts";
 
 /** §42's example at (11,22): [octets, SHA-256]. */
 const EXAMPLE = {
@@ -66,8 +67,6 @@ const TABLE_11_22 = [
   ["e", 0, null, [0, 0]], ["a", 1, 0, [0, 3]], ["b", null, 1, [3, 6]], ["c", 2, null, [6, 9]], ["d", null, 2, [9, 12]],
 ] as const;
 
-const enc = (v: Value) => hex(encodeValuePair(v).bytes);
-const payloadOf = (pair: string) => arrayItems(pair)[1]!;
 const PAIRS: readonly (readonly [number, number])[] = Array.from({ length: 1024 }, (_, i) => [i >> 5, i & 31] as const);
 const cache = new Map<string, { items: Items6; run: ProgramRun }>();
 function report(o: PoolRun = {}) {

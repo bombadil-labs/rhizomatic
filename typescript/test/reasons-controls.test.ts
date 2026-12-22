@@ -37,8 +37,8 @@ import { encodeObservation, projectResult, resultBytes } from "../src/result.ts"
 import { correctionJudgment } from "../src/correct.ts";
 import { runCall, runCandidate, runCorrection, runResults, type ProgramRun } from "../src/program.ts";
 import {
-  bindRule, checkRule, encodeValue, inspectRule, judgeWithSource, judgmentSiteItems, judgmentTestItems, makeValue, prepareSource, ValueWork,
-  type BoundRule, type ParameterDeclaration, type RuleJudgment, type SourcePointers, type Value, type ValueInput, type ValueType,
+  bindRule, checkRule, encodeValue, inspectRule, judgeWithSource, judgmentSiteItems, judgmentTestItems, prepareSource, type BoundRule,
+  type ParameterDeclaration, type RuleJudgment, type SourcePointers, type ValueType,
 } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
@@ -54,6 +54,10 @@ import {
 import { accord } from "./accord-fixture.ts";
 import { OTHER_ARM, REASONS, REASONS_RULE, reasonsModel, type ReasonsRun } from "./reasons-fixture.ts";
 import { calculationRuleSide, checkSide, enc, inModelOrder, opened, pairLetters, runRuleSide } from "./reasons-sides.ts";
+import { refIn } from "./helpers/endpoints.ts";
+import { lit } from "./helpers/expressions.ts";
+import { bool, key, recordT } from "./helpers/types.ts";
+import { FALSE, make } from "./helpers/values.ts";
 
 const ranOf = (o: AccordRun): ProgramRun => {
   const p = accordRun(o);
@@ -70,22 +74,11 @@ const bothSides = (o: ReasonsRun, program: string, children: string[] = []) => {
 // ---------------------------------------------------------------------------------------------
 // 1. A supplied judgment
 
-const key: ValueType = { kind: "key" };
 const refTy: ValueType = { kind: "ref" };
 const textTy: ValueType = { kind: "text" };
-const bool: ValueType = { kind: "bool" };
 const setOf = (of: ValueType): ValueType => ({ kind: "set", of });
-const recordT = (...fields: [string, ValueType][]): ValueType => ({ kind: "record", fields });
 const optionOf = (of: ValueType): ValueType => ({ kind: "option", of });
-function make(type: ValueType, input: unknown): Value {
-  const r = makeValue(type, input as ValueInput, new ValueWork());
-  assert.ok(r.ok, "fixture value");
-  return r.value;
-}
-const refIn = (h: string) => ({ kind: "ref", address: unhex(h) });
 const TRUE = make(bool, { kind: "bool", value: true });
-const FALSE = make(bool, { kind: "bool", value: false });
-const lit = (v: Value) => ["literal", v];
 const f2 = (a: string, b: string) => ["field", ["field", ["row"], a], b];
 const G_ROW: ValueType = recordT(["ref", refTy], ["sourceSigners", setOf(key)], ["target", refTy]);
 const G_ROWS: [string, string[], string][] = [

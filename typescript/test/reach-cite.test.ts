@@ -29,7 +29,7 @@ import { demandAt } from "../src/demands.ts";
 import { sequenceStep } from "../src/sequence.ts";
 import { linkPosition } from "../src/produce.ts";
 import { replayRecordEntry, replayRecordEvaluation, replayRecordProof } from "../src/retain.ts";
-import { encodeValuePair, type OperationRun, type Value } from "../src/value.ts";
+import type { OperationRun, Value } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems } from "./retain-fixture.ts";
@@ -46,6 +46,7 @@ import {
   verifyReachCite, answerHex, candidatesHex, type ReachCiteModel, type ReachCiteRun,
 } from "./reach-fixture.ts";
 import { decidedByBasis, positionsOf as walkPositions } from "./reach-paths.ts";
+import { enc, payloadOf } from "./helpers/claims.ts";
 
 /** §47's example at (0,1): [octets, SHA-256]. */
 const EXAMPLE = {
@@ -84,8 +85,6 @@ const PRODUCERS: readonly (readonly [number, number, readonly (readonly [number,
   [4, 4, null],
 ];
 
-const enc = (v: Value) => hex(encodeValuePair(v).bytes);
-const payloadOf = (pair: string) => arrayItems(pair)[1]!;
 const GRAPH = graphOf(REACH_CITE, [CITE, POINTED, REACH]);
 const bsOf = (h: string) => "5820" + h;
 const cache = new Map<string, { items: Items6; run: ProgramRun; p: ReturnType<typeof reachCiteRun> }>();

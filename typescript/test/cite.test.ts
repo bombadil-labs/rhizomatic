@@ -33,7 +33,7 @@ import { demandAt } from "../src/demands.ts";
 import { sequenceStep } from "../src/sequence.ts";
 import { linkPosition } from "../src/produce.ts";
 import { replayRecordEntry, replayRecordEvaluation, replayRecordProof } from "../src/retain.ts";
-import { encodeValuePair, type OperationRun, type Value } from "../src/value.ts";
+import type { OperationRun, Value } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, valueOf } from "./retain-fixture.ts";
@@ -48,6 +48,7 @@ import {
   a, ar, argHexesOf, bs, CITE, CITE_FILE, CITE_PIN, citeInputs, citeModel, citeRun, claimsHex, clean, CLAIMS_T, handEvaluation, handInvocation, hex,
   int, PAIRS, POINTED, POINTED_PIN, RESTRICTIONS, sha, tx, unhex, verifyCite, witnessesHex, WITNESSES_T, type CiteModel, type CiteRun,
 } from "./cite-fixture.ts";
+import { enc, payloadOf } from "./helpers/claims.ts";
 
 /** §43's example at (0,1): [octets, SHA-256]. */
 const EXAMPLE = {
@@ -85,8 +86,6 @@ const TABLE: readonly (readonly [number, number, readonly number[], readonly (re
   [4, 4, [], [], 0],
 ];
 
-const enc = (v: Value) => hex(encodeValuePair(v).bytes);
-const payloadOf = (pair: string) => arrayItems(pair)[1]!;
 const cache = new Map<string, { items: Items6; run: ProgramRun; p: ReturnType<typeof citeRun> }>();
 const keyOf = (o: CiteRun) => JSON.stringify({ ...o, vary: o.vary === undefined ? undefined : String(o.vary), decide: undefined });
 function report(o: CiteRun = {}) {

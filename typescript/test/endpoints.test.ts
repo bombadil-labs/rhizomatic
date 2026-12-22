@@ -19,7 +19,6 @@ import { runFollow } from "../src/internal/decisions.ts";
 import { Unimplemented } from "../src/restricted.ts";
 import {
   bindRule,
-  BoundRule,
   checkExpression,
   checkRule,
   CheckedRule,
@@ -31,36 +30,26 @@ import {
   judgmentPair,
   judgmentRule,
   judgmentSite,
-  makeValue,
   MAX_EXPRESSION_OCCURRENCES,
   RULE_LIMITS,
   rulePair,
   RuleWork,
   startRule,
   Value,
-  ValueWork,
-  type Binding,
   type ParameterDeclaration,
   type RuleDisposition,
-  type ValueType,
 } from "../src/value.ts";
 import { ar, bodyHex, bs, HEADER_T, int, J, K, opt, POINTER_T, rec, tg, tx } from "./hand.ts";
+import { caseOf, local } from "./helpers/endpoints.ts";
+import { lit, param, someOf } from "./helpers/expressions.ts";
+import { bind, invalid, plan, SH, SS, TextT, TH, TS } from "./helpers/rules.ts";
+import { none, some } from "./helpers/targets.ts";
+import { bool, key, list, num, option, record, ref, set, target, text, time, type Ty } from "./helpers/types.ts";
+import { FALSE, make } from "./helpers/values.ts";
+import { not } from "./shared-pointers-fixture.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Types and values
-
-type Ty = ValueType;
-const bool: Ty = { kind: "bool" };
-const num: Ty = { kind: "number" };
-const text: Ty = { kind: "text" };
-const ref: Ty = { kind: "ref" };
-const key: Ty = { kind: "key" };
-const time: Ty = { kind: "time" };
-const target: Ty = { kind: "target" };
-const option = (of: Ty): Ty => ({ kind: "option", of });
-const set = (of: Ty): Ty => ({ kind: "set", of });
-const list = (of: Ty): Ty => ({ kind: "list", of });
-const record = (...fields: [string, Ty][]): Ty => ({ kind: "record", fields });
 
 /** 04 §2 Header. */
 const headerTy = record(["author", key], ["authored", option(time)], ["generation", num], ["lower", option(time)],
@@ -68,7 +57,6 @@ const headerTy = record(["author", key], ["authored", option(time)], ["generatio
 const keys = set(key);
 const pointerTy = record(["context", option(text)], ["position", num], ["ref", ref], ["role", text], ["target", target]);
 
-const SH = "sourceHeader", SS = "sourceSigners", TH = "targetHeader", TS = "targetSigners";
 /** Weights 1, 2, 4 and 8 of §14. */
 const WEIGHTED = [SH, SS, TH, TS] as const;
 const namesOf = (mask: number) => WEIGHTED.filter((_, e) => (mask & (1 << e)) !== 0);
@@ -84,22 +72,14 @@ function pairTy(mask: number): Ty {
   return record(...fields);
 }
 
-function make(type: Ty, input: unknown): Value {
-  const r = makeValue(type, input, new ValueWork());
-  assert.ok(r.ok, "makeValue refused a test input");
-  return r.value;
-}
 const unhex = (h: string) => Uint8Array.from(Buffer.from(h, "hex"));
 const hexOf = (b: Uint8Array) => Buffer.from(b).toString("hex");
 const sha = (b: Uint8Array | string) => createHash("sha256").update(typeof b === "string" ? unhex(b) : b).digest("hex");
 
 const RefT = (h: string): Target => ({ kind: "ref", address: unhex(h) });
 const KeyT = (h: string): Target => ({ kind: "key", key: unhex(h) });
-const TextT = (value: string): Target => ({ kind: "text", value });
 const NumT = (n: bigint | number, d: bigint | number = 1n): Target => ({ kind: "number", numerator: BigInt(n), denominator: BigInt(d) });
 const TimeT = (t: bigint): Target => ({ kind: "time", microseconds: t });
-const none = { kind: "none" } as const;
-const some = (value: unknown) => ({ kind: "some", value });
 
 // discovery §8 "Two roles and two paths".
 const A = "6f42211d68b5711fbcf8baf97047eae2af0f1addc6fc2bca647b89c26cbe7a65";
@@ -151,7 +131,6 @@ const GROUP_A = groupOf(A);
 const GROUP_AJ = groupOf(AJ);
 
 const TRUE = make(bool, { kind: "bool", value: true });
-const FALSE = make(bool, { kind: "bool", value: false });
 const txt = (s: string) => make(text, TextT(s));
 const n = (z: number) => make(num, NumT(z));
 const keyValue = (h: string) => make(key, KeyT(h));
@@ -161,20 +140,14 @@ const NO_KEYS = make(keys, []);
 // Syntax
 
 type S = unknown[];
-const lit = (v: Value): S => ["literal", v];
 const row: S = ["row"];
-const param = (name: string): S => ["param", name];
 const field = (e: unknown, s: string | number): S => ["field", e, s];
 const eq = (e: unknown, f: unknown): S => ["eq", e, f];
 const member = (e: unknown, f: unknown): S => ["member", e, f];
 const and = (e: unknown, f: unknown): S => ["and", e, f];
 const or = (e: unknown, f: unknown): S => ["or", e, f];
-const not = (e: unknown): S => ["not", e];
 const ifThen = (c: unknown, a: unknown, b: unknown): S => ["if", c, a, b];
-const caseOf = (o: unknown, absent: unknown, name: string, present: unknown): S => ["case", o, absent, name, present];
-const local = (name: string): S => ["local", name];
 const M = (predicate: unknown): S => ["matching", predicate];
-const someOf = (e: unknown): S => ["some", e];
 const noneOf = (t: unknown): S => ["none", t];
 
 const P = field(row, "p");
@@ -187,18 +160,6 @@ const self = (e: unknown) => eq(e, e);
 /** discovery §12 Q. */
 const Q = eq(field(P, "role"), lit(txt("quotes")));
 
-function plan(rule: unknown, params: readonly ParameterDeclaration[] = [], m?: RuleWork): CheckedRule {
-  const r = checkRule(rule, params, m);
-  assert.ok(r.ok, "expected the rule to check");
-  return r.plan;
-}
-function bind(p: CheckedRule, bindings: readonly Binding[] = [], m?: RuleWork): BoundRule {
-  const r = bindRule(p, bindings, m);
-  assert.ok(r.ok, "expected the rule to bind");
-  return r.rule;
-}
-const invalid = (rule: unknown, params: readonly ParameterDeclaration[] = [], message?: string) =>
-  assert.deepEqual(checkRule(rule, params), { ok: false, reason: "invalid-program" }, message);
 const one = (e: unknown, d: RuleDisposition = "ignore", fallback: RuleDisposition = "dispute") => [[[e, d]], fallback];
 const isType = (fn: () => unknown, message?: string) => assert.throws(fn, TypeError, message);
 

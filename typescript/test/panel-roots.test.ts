@@ -33,9 +33,9 @@ import { describe, test } from "node:test";
 import { calculationInstruction } from "../src/calculation.ts";
 import { runChild, runInstanceInstruction, runInstruction, runResults } from "../src/program.ts";
 import {
-  checkOperation, checkSummary, ExpressionWork, inspectGrouping, inspectItems, inspectKey, inspectOrder, inspectPredicate, inspectReducer,
-  inspectValues, ItemInspection, makeValue, recordField, runOperation, runSummary, ValueWork, type OperationRun, type ParameterDeclaration,
-  type SummaryRun, type Value, type ValueType,
+  checkOperation, checkSummary, ExpressionWork, inspectGrouping, inspectItems, inspectKey, inspectOrder, inspectPredicate,
+  inspectReducer, inspectValues, ItemInspection, makeValue, recordField, runOperation, runSummary, ValueWork, type OperationRun,
+  type ParameterDeclaration, type SummaryRun, type Value,
 } from "../src/value.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf, refusal, value } from "./restrictions-helpers.ts";
@@ -48,9 +48,8 @@ import { claimOfItems, clean, decl, enc, fld, itemsOf, OFFER_ROW, OFFERS_T, opd,
 import {
   A_, ar, argsOf, B_, BOARD_ROW, calcSites, ctor, execSites, num, panel, panelRun, REDUCERS, sha, tx, verifyPanel, type Reducer,
 } from "./panel-fixture.ts";
+import { text, type Ty } from "./helpers/types.ts";
 
-type Ty = ValueType;
-const text: Ty = { kind: "text" };
 const T = (s: string) => ({ kind: "text", value: s });
 const rel = (...fields: [string, Ty][]): Ty => ({ kind: "set", of: { kind: "record", fields } });
 const X_T = rel(["x", text]);

@@ -13,18 +13,17 @@ import {
 import { correctionJudgment, correctionSource } from "../src/correct.ts";
 import { runCorrection, type ProgramRun } from "../src/program.ts";
 import {
-  encodeValue, ExpressionWork, inspectJudgment, judgmentCorrelate, judgmentCorrelatePointer, judgmentEntry, judgmentExists, judgmentPair,
-  judgmentSiteItems, judgmentSiteKind, judgmentSource, judgmentTestItems, setElement, sourcePointer, type ItemInspection, type RuleJudgment, type RuleRoot,
-  type SiteKind, type Value,
+  ExpressionWork, inspectJudgment, judgmentCorrelate, judgmentCorrelatePointer, judgmentEntry, judgmentExists, judgmentPair,
+  judgmentSiteItems, judgmentSiteKind, judgmentSource, judgmentTestItems, setElement, sourcePointer, type ItemInspection,
+  type RuleJudgment, type RuleRoot, type SiteKind, type Value,
 } from "../src/value.ts";
 import { arrayItems } from "./retain-fixture.ts";
 import { HEAD } from "./rows-fixture.ts";
-import { ar, bs, clean, hex, REF } from "./accord-fixture.ts";
+import { ar, bs, clean, REF } from "./accord-fixture.ts";
 import { boolSet, type PairModel } from "./reasons-fixture.ts";
+import { LETTERS, OPT_REF, type Letter } from "./helpers/claims.ts";
+import { enc } from "./helpers/values.ts";
 
-type Letter = "f" | "a" | "b" | "c" | "d";
-const LETTERS: readonly Letter[] = ["f", "a", "b", "c", "d"];
-const enc = (v: Value) => hex(encodeValue(v).bytes);
 /** The letter of a Ref payload item bs(ref). */
 const letterOfItem = (item: string): Letter => {
   const l = LETTERS.find((x) => bs(REF[x]!) === item);
@@ -138,7 +137,6 @@ export function calculationRuleSide(calc: BasisCalculation, c = 0): RuleSide {
 // Expected collections, by hand
 
 export const BOOL_SET_T = ar("0d", "00");
-const OPT_REF = ar("0b", "06");
 /** A standalone Set(Bool) of the distinct written items, false before true. */
 export const boolSetHex = (items: readonly boolean[]) =>
   clean(HEAD + BOOL_SET_T + ar(...[false, true].filter((x) => items.includes(x)).map((x) => (x ? "f5" : "f4"))));

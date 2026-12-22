@@ -41,9 +41,8 @@
 //   visits = 6. 28 uses of 20 entries, 8 reuses. q octets 224 + 2,220 + 666 = 3,110; key octets
 //   128 + 1,260 + 378 = 1,766.
 
-import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ar, author, bs, clean, hex, int, K, POINTER_T, INCOMING_T, rec, sha, tg, tx, unhex } from "./hand.ts";
+import { ar, bs, clean, hex, int, K, POINTER_T, INCOMING_T, rec, sha, tg, tx, unhex } from "./hand.ts";
 import { decl, opd, program, X, I_ } from "./policy-fixture.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
@@ -53,15 +52,17 @@ import type { Claim, Recipient } from "./question-fixture.ts";
 import { answerItem, candidatesItem } from "./result-fixture.ts";
 import { accordTable, COLUMNS, slotOf } from "./accord-fixture.ts";
 import { I_T, R_T } from "./grants-fixture.ts";
-import { L0, NEG_EMPTY, offerFresh, qIn, R0, REF, RT, roleKey, SPEC, stipulated, storeOf, type Holdings, type Store, type Vary } from "./rows-fixture.ts";
+import {
+  L0, NEG_EMPTY, offerFresh, qIn, R0, REF, RT, roleKey, SPEC, storeOf, type Holdings, type Store, type Vary,
+} from "./rows-fixture.ts";
 import { basisHex, type Entry } from "./basis-fixture.ts";
 import { rootHex, valuePairHex, type Component } from "./invocation-fixture.ts";
 import type { Decision, Restriction } from "../src/program.ts";
+import { evidenceOf, LETTERS, textCmp, type Letter } from "./helpers/claims.ts";
+export { column, LETTERS, replayHex, sized, streamHex, type Letter } from "./helpers/claims.ts";
 
 export { ar, bs, clean, hex, int, sha, tx, unhex, I_T, R_T, REF, SPEC };
-export type Letter = "f" | "a" | "b" | "c" | "d";
 export type Comp = "L" | "R";
-export const LETTERS: readonly Letter[] = ["f", "a", "b", "c", "d"];
 export const HOLD: Readonly<Record<Comp, Holdings>> = { L: L0, R: R0 };
 export const P_T = ar("0d", POINTER_T);
 export const Q_T = ar("0d", INCOMING_T.rt);
@@ -144,7 +145,6 @@ export const chainArgs = (): [string, string][] =>
 // Arguments and stores
 
 const refCmp = (x: Letter, y: Letter) => Buffer.compare(unhex(REF[x]!), unhex(REF[y]!));
-const textCmp = (x: string, y: string) => Buffer.compare(Buffer.from(x, "utf8"), Buffer.from(y, "utf8"));
 export const typedSeeds = (xs: readonly Letter[]): Letter[] => [...new Set(xs)].sort(refCmp);
 export const typedRoles = (xs: readonly string[]): string[] => [...new Set(xs)].sort(textCmp);
 export const seedsHex = (xs: readonly Letter[]) => ar(I_T, ar(...typedSeeds(xs).map((x) => ar(bs(REF[x]!)))));
@@ -313,10 +313,6 @@ export function echoModel(seedList: readonly Letter[], roleList: readonly string
   }
   return { seeds, roles, S, visits, reached, demands, citations, citing, table, entryOf, misses, positions };
 }
-export const streamHex = (s: readonly number[]) => s.map((n) => {
-  assert.ok(Number.isInteger(n) && n >= 0 && n < 256, "one octet per number");
-  return n.toString(16).padStart(2, "0");
-}).join("");
 
 // ---------------------------------------------------------------------------------------------
 // Items by hand
@@ -336,11 +332,6 @@ export const invocationHex = (o: EchoRun = {}) => clean(handRoot({
   program: o.program ?? ECHOES, args: echoArgs(o).map(([, h]) => valueOf(h)), outputs: [0], candidates: [1], at: null, columns: COLUMNS,
   slots: [columnsOf(o.binding ?? "LR")],
 }));
-/** The stipulated evidence of one incoming answer with its two author proofs. */
-const evidenceOf = (q: string, resp: string) => {
-  const ev = stipulated(q, resp);
-  return { o: ev.o, z: ev.z, po: author(ev.o), pz: author(ev.z) };
-};
 export const responseHex = (h: Holdings, role: string, t: Letter) => {
   const rows = hitsAt(h, role, t);
   return clean("85" + tx("rhizomatic.value") + "02" + tx("preview.1") + ar("0d", rec(["key", RT], ["value", POINTER_T])) +
@@ -369,13 +360,5 @@ export function basisHexOf(m: EchoModel, o: EchoRun = {}): string {
     outputs: rec2([["citing", I_T, citingPayload(m)]]), candidates: rec2([["citations", P_T, citationsPayload(m)]]),
   }));
 }
-export const replayHex = (evaluation: string, basis: string) =>
-  clean(ar(tx("rhizomatic.replay"), "02", tx("preview.1"), bs(sha(evaluation)), bs(sha(basis))));
 
-/** Concatenate without framing: [distinct, octets, SHA-256]. */
-export function column(items: readonly string[]): readonly [number, number, string] {
-  const all = items.map(clean).join("");
-  return [new Set(items.map(clean)).size, unhex(all).length, sha(all)];
-}
-export const sized = (h: string) => [unhex(h).length, sha(h)] as const;
 export { rootHex, valuePairHex, transport };

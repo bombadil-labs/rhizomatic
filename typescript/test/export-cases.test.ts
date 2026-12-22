@@ -37,7 +37,7 @@ import { batchesOf } from "./handoff-fixture.ts";
 import { A as A_BODY, author, clean, hex, J, K, REF_KEY_T, refKey, sha, unhex, lab as labQ } from "./hand.ts";
 import { BODY, BR, H, P, PIN, Q as Q_PROGRAM } from "./publication-fixture.ts";
 import { R_ARG } from "./invocation-fixture.ts";
-import { choiceOf, col, FILTER, FILTER_PIN, K_FILTER, K_FILTER_REF, pairValue, RELAY, RELAY_LABELS, selectionOf } from "./root-fixture.ts";
+import { choiceOf, FILTER, FILTER_PIN, K_FILTER, K_FILTER_REF, pairValue, RELAY, RELAY_LABELS, selectionOf } from "./root-fixture.ts";
 import { C_BODY, O_BODY, X } from "./replay-fixture.ts";
 import { valueOf, type RetainInputs } from "./retain-fixture.ts";
 import { nineInputs, rColumn, rInputs, SILENCE, SILENCE_REF, X2 } from "./retain-cases.ts";
@@ -47,6 +47,7 @@ import { declared } from "./threshold-fixture.ts";
 import { EMPTY_RECORD } from "./basis-fixture.ts";
 import { evidenceOf as readyEvidence, READY, readyInputs, readyModel } from "./ready-fixture.ts";
 import { W } from "./inside-fixture.ts";
+import { quiet } from "./helpers/inputs.ts";
 
 const items = (rec: ReplayRecord) => [
   replayItemBytes(replayRecordReplay(rec)), replayItemBytes(replayRecordEvaluation(rec)), basisBytes(replayRecordBasis(rec)), rootBindingBytes(replayRecordRoot(rec)),
@@ -65,12 +66,6 @@ function expectWalk(rec: ReplayRecord, walk: readonly Uint8Array[]) {
 // ---------------------------------------------------------------------------------------------
 // Relay: an idle call and a selected publication (replay §10)
 
-const quiet = (spec: Parameters<typeof col>[0]) => {
-  const never = () => {
-    throw new Error(`a route of ${spec.name} was called`);
-  };
-  return { ...col(spec), pins: never, lookup: never, answer: never };
-};
 const relay = (items: readonly string[] = [FILTER]): RetainInputs => ({
   selection: () => selectionOf(RELAY, items, [choiceOf([0n], K_FILTER, FILTER_PIN, K_FILTER_REF)]),
   args: () => [["z", pairValue("8200f4")], ["r", pairValue(R_ARG)]],

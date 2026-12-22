@@ -19,13 +19,13 @@ import {
   CallWork, compareCall, instanceEntry, traceBytes, traceDigest, traceEntries, traceEntry, traceInstance, traceRoot, type RunCallsResult,
 } from "../src/calls.ts";
 import { runCallsFor } from "../src/internal/calls.ts";
-import { encodeValue, type Value } from "../src/value.ts";
+import type { Value } from "../src/value.ts";
 import { Unimplemented } from "../src/restricted.ts";
 import {
   C_DIGEST, C_SPEC, D_DIGEST, D_PUBLISHED, E_CHILD_DIGEST, E_DIGEST, E_SPEC, EIGHT, EIGHT_SPECS, callHex, oneChild, qBN, R_ARG, rootHex,
   SIX, SIX_SPECS, gArg, ROSTER_2, type RootSpec,
 } from "./invocation-fixture.ts";
-import { BODY, H, JONE, P, PIN, POLICY, ONE as ONE_BYTES, TWO as TWO_BYTES } from "./publication-fixture.ts";
+import { BODY, H, JONE, P, PIN, POLICY } from "./publication-fixture.ts";
 import { choiceOf, col, E_PARENT, FILTER, pairValue, RELAY, selectionOf, K_FILTER, K_FILTER_REF, FILTER_PIN, type Armed } from "./root-fixture.ts";
 import { ONE_PUB } from "./invocation-fixture.ts";
 import { bindOf, labOf, tableOf as labTableOf, type Snapshot } from "./handoff-fixture.ts";
@@ -45,8 +45,9 @@ import { pair } from "./invocation-fixture.ts";
 import { ECHO16, SCAN, PAIR, catalogStore, ctxColumn, arm, decider, KEYS, PAIR_X, PAIR_EMPTY, component, type Logged } from "./entered-fixture.ts";
 import { declared } from "./threshold-fixture.ts";
 import { column } from "./policy-fixture.ts";
+import { ONE, R, TWO } from "./helpers/inputs.ts";
+import { enc } from "./helpers/values.ts";
 
-const enc = (v: Value) => hex(encodeValue(v).bytes);
 const items = (r: RunCallsResult) => Array.from({ length: traceEntries(r.diagnostic!) }, (_, i) => hex(traceBytes(r.diagnostic!, i)));
 const paths = (r: RunCallsResult) => Array.from({ length: traceEntries(r.diagnostic!) }, (_, i) => traceEntry(r.diagnostic!, i).path);
 const rootOf = (r: RunCallsResult) => hex(rootBindingBytes(traceRoot(r.diagnostic!)));
@@ -164,8 +165,6 @@ describe("invocations §§1–2: D and E's child", () => {
 // ---------------------------------------------------------------------------------------------
 // §6 One and Two
 
-const ONE = hex(ONE_BYTES);
-const TWO = hex(TWO_BYTES);
 const ONE_SEL = () => selectionOf(ONE, [hex(POLICY)], [choiceOf([], JONE, PIN.ONE, ONE_PUB)]);
 const labArgs = (edition: 1 | 2 = 1): [string, Value][] => [["report", value(REPORT)], ["budget", value(BUDGET)], ["g", value(G[edition])]];
 const SUPPORT: Record<Snapshot, Record<"One" | "Two", { support: string[]; verdict: boolean }>> = {
@@ -298,7 +297,6 @@ describe("invocations §8: Window, restrictions as given and reversed, under bot
 // ---------------------------------------------------------------------------------------------
 // Controls of §§3, 4, 7 and 14
 
-const R = () => pairValue(R_ARG);
 /** A metadata column with routes that are read by the execution preflight but never called. */
 const quiet = (spec: Parameters<typeof col>[0], armed?: Armed) => {
   const c = col(spec);

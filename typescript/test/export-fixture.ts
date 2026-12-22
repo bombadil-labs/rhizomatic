@@ -33,7 +33,7 @@ import { decodeValue } from "../src/value.ts";
 import { exportReplay, ExportWork, type DisclosurePolicy, type ExportLimits, type MemberDisclosure } from "../src/export.ts";
 import type { ReplayRecord } from "../src/retain.ts";
 import { bindOf, labOf, questionsOf, tableOf, type Component, type Lab } from "./handoff-fixture.ts";
-import { ar, bs, hd, hex, K, sha, tx, unhex } from "./hand.ts";
+import { ar, bs, hd, hex, K, sha, tx, unhex, VECTORS } from "./hand.ts";
 import { ONE_PUB } from "./invocation-fixture.ts";
 import { JONE, ONE, PIN, POLICY } from "./publication-fixture.ts";
 import { R_PROGRAM } from "./produce-fixture.ts";
@@ -44,7 +44,6 @@ import { choiceOf, selectionOf } from "./root-fixture.ts";
 import { BUDGET, G, REPORT } from "./threshold-fixture.ts";
 import type { Call } from "./policy-fixture.ts";
 
-const VECTORS = new URL("../../vectors/alg2/", import.meta.url);
 const vector = (path: string) => new Uint8Array(readFileSync(new URL(path, VECTORS)));
 
 const value = (h: string) => {

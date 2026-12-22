@@ -7,43 +7,26 @@
 // with the witness. The JSON is never hashed: every CID below is of a binary record.
 
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/assertion.ts";
 import { boundedView, checkCarrier, COLLECTION, inspectDelivery, prepareRecord, type Delivery } from "../src/at.ts";
 import { checkJsonCarrier, inspectJsonDelivery, MAX_JSON, prepareJsonRecord } from "../src/at-json.ts";
 import { encodeFile, readFile, receiveClaim, Work } from "../src/file.ts";
 import { verifyProof } from "../src/proof.ts";
+import { K } from "./hand.ts";
+import { A_KEY, bstrHead, cat, cidOf, deliver, DID, digest, h, hx, P, PROFILE, vector } from "./helpers/cbor.ts";
 
-const h = (text: string): Uint8Array => new Uint8Array(Buffer.from(text.replace(/\s+/g, ""), "hex"));
-const hx = (bytes: Uint8Array): string => Buffer.from(bytes).toString("hex");
-const cat = (...parts: (Uint8Array | string)[]): Uint8Array =>
-  new Uint8Array(Buffer.concat(parts.map((part) => (typeof part === "string" ? h(part) : part))));
 const xs = (n: number): Uint8Array => new Uint8Array(n).fill(0x78);
-const digest = (bytes: Uint8Array): Uint8Array => new Uint8Array(createHash("sha256").update(bytes).digest());
 const key = (bytes: Uint8Array): string => hx(digest(bytes));
-const vector = (path: string): Uint8Array =>
-  new Uint8Array(readFileSync(new URL(`../../vectors/alg2/${path}`, import.meta.url)));
 const utf8 = (text: string): Uint8Array => new Uint8Array(Buffer.from(text, "utf8"));
 const b64 = (bytes: Uint8Array): string => Buffer.from(bytes).toString("base64");
 
-/** Base32 lowercase, no padding, by one big integer: an independent spelling from the witness. */
-function cidOf(prefix: string, bytes: Uint8Array): string {
-  const octets = cat(prefix, digest(bytes));
-  let n = BigInt(`0x${hx(octets)}`) << 2n;
-  const digits: string[] = [];
-  for (let i = 0; i < 58; i += 1, n >>= 5n) digits.push("abcdefghijklmnopqrstuvwxyz234567"[Number(n & 31n)]!);
-  return `b${digits.reverse().join("")}`;
-}
 const recordCid = (record: Uint8Array): string => cidOf("01711220", record);
 const rawCid = (member: Uint8Array): string => cidOf("01551220", member);
 
 // 17 §2 binary layouts, from the literal hex of at-records.md §§1–2.
 const TYPE = "65 2474797065 78 18 7075622e7268697a6f6d617469632e6f626a656374327031";
 const DATA = "a2 64 64617461";
-const bstrHead = (n: number): string =>
-  n < 24 ? (0x40 + n).toString(16) : n < 0x100 ? `58 ${n.toString(16).padStart(2, "0")}` : `59 ${n.toString(16).padStart(4, "0")}`;
 const inline = (member: Uint8Array): Uint8Array => cat(DATA, bstrHead(member.length), member, TYPE);
 const DESCRIPTOR_TAIL = "65 2474797065 64 626c6f62 68 6d696d6554797065 78 18 6170706c69636174696f6e2f6f637465742d73747265616d";
 const blobRecord = (digestHex: string, size: string, link = "d8 2a 58 25 00 01 55 12 20"): Uint8Array =>
@@ -69,31 +52,15 @@ const blobPairs = (raw: string, size: string): Pairs => [
   [q("blob"), obj(descriptorPairs(raw, size))],
 ];
 
-const DID = "did:plc:research0000000000000000";
 const DID2 = "did:plc:engineering000000000000";
-const deliver = (record: Uint8Array, k: string, cid: string, more: Partial<Delivery> = {}): Delivery => ({
-  did: DID,
-  collection: COLLECTION,
-  key: k,
-  record,
-  cid,
-  ...more,
-});
 const reason = (result: { ok: boolean; reason?: string }): string => (result.ok ? "ok" : result.reason!);
 const json = (text: string, k: string, cid: string, more: Partial<Delivery> = {}): string =>
   reason(checkJsonCarrier(deliver(utf8(text), k, cid, more)));
 
-// The claim of at-records.md §1.
-const K = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
-const PROFILE = "69 707265766965772e31";
 const HEAD = (generation: string): string =>
   `88 74 7268697a6f6d617469632e617373657274696f6e ${generation} ${PROFILE} 5820 ${K} f6 f6 f6 81 83 6178`;
 const A = h(`${HEAD("02")} 82 00 f5 f6`);
-const A_KEY = "e37208280cc02adb1b4aa5bb87ed817ea8e0b5ca18a2f5e8f42c897c36502655";
 const A_CID = "bafyreibkvuqtzrbzg2ekuq55vh6c2qj2tbw76vm2x37bwybwqcxec6icuy";
-const P = h(`86 74 7268697a6f6d617469632e7369676e6174757265 02 ${PROFILE} 5820 ${K} 5820 ${A_KEY} 5840
-  7b64af536257beea0c20c1382d49bf6dd4201562d04e8fba8e7968c9ccd9f8a4
-  bc8029eb5174c2d417777f82cdfdbaf134e3602e933c2e4e28eb3c68e959c206`);
 const P_KEY = "a7a26f6c2598ada039677ab7a46f0a36f0f844d47a18fefc08f229c4d27592ff";
 const P_CID = "bafyreidojqf3wujja6lzgylce6jewavrlbk5vwxphqeb5mvyopsfdv7zku";
 const A_JSON = vector("at/assertion.json");

@@ -15,16 +15,14 @@ import { encodeRequest } from "../src/request.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { sequenceEntry, sequenceStep, sequenceSteps } from "../src/sequence.ts";
 import { contributorsAt, inspectStrict, strictMisses } from "../src/strict.ts";
-import { decodeValue, encodeValue, type Value } from "../src/value.ts";
+import type { Value } from "../src/value.ts";
 import {
-  checkProgram, graphImport, graphProgram, graphPrograms, programBytes, programImport, programImportCount, programInstruction, programPin, ProgramWork,
-  resolveProgram, runCall, runChild, runGraph, runInstance, runInstanceAt, runInstanceInstruction, runInstanceOperand, runInstances,
-  runInstruction, runPlan, runProgram, runResults, runSequence, runStepInstance, runStepInstruction,
-  type ProgramGraph, type ProgramRun, type ResolveProgramResult, type RunProgramResult,
+  checkProgram, graphImport, graphProgram, graphPrograms, programBytes, programImport, programImportCount, programInstruction,
+  programPin, ProgramWork, resolveProgram, runCall, runChild, runGraph, runInstance, runInstanceAt, runInstanceInstruction,
+  runInstanceOperand, runInstances, runInstruction, runPlan, runProgram, runResults, runSequence, runStepInstance, runStepInstruction,
+  type ProgramGraph, type ProgramRun, type RunProgramResult,
 } from "../src/program.ts";
 import { checkProgramWith, lowered, PROGRAM_LIMITS, resolveProgramWith, resolveSymbolic, runProgramWith, runSymbolic } from "../src/internal/program.ts";
-import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
-import { LIMITS } from "../src/internal/totals.ts";
 import { ar, bodyHex, bs, clean, e, hex, K, O1, o1, POINTER_T, rec, REF_KEY_T, sha, tg, tx, unhex } from "./hand.ts";
 import {
   bodyQ, bodyResp, column, decl, gValue, hr, I_, I_T, LAB, offer, OK_FIELD, OK_T, opd, program, PROGRAM_P, PROGRAM_Q, qValue,
@@ -37,6 +35,10 @@ import {
   TWICE_FORK, withdrawStore, X_HEADERS, X_POINTERS, XB, x, type Cat,
 } from "./calls-fixture.ts";
 import { listed } from "./computed-fixture.ts";
+import { seqLimits } from "./helpers/programs.ts";
+import { KX } from "./helpers/snapshots.ts";
+import { enc, value } from "./helpers/values.ts";
+import { answered, ran, refusal, ROOT, sitesOf } from "./restrictions-helpers.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Published values, by hand
@@ -96,19 +98,10 @@ describe("program bytes §§2 and 9, by hand", () => {
 // ---------------------------------------------------------------------------------------------
 // Helpers
 
-const value = (h: string): Value => {
-  const d = decodeValue(unhex(h));
-  assert.ok(d.ok, "a hand value decodes");
-  return d.value;
-};
-const enc = (v: Value) => hex(encodeValue(v).bytes);
-type Outcome = RunProgramResult | ResolveProgramResult | { ok: true } | { ok: false; reason: string; site?: unknown };
-const refusal = (r: Outcome) => (r.ok ? "ok" : `${r.reason}${"site" in r ? " " + JSON.stringify(r.site) : ""}`);
 /** A site written as in the vectors: 1/0 is instructions[1]/instructions[0]. */
 const path = (...steps: (readonly [string, number])[]) => JSON.stringify(steps);
 const ins = (...ks: number[]) => path(...ks.map((k) => ["instructions", k] as const));
 const at = (section: string, ...ks: number[]) => path(...ks.map((k) => [section, k] as const));
-const ROOT = "[]";
 const check = (h: string) => refusal(checkProgram(unhex(h)));
 /** Resolve the root's own pin against a table of hand items. */
 const resolveIn = (root: string, items: readonly string[], extra: readonly (readonly [string, readonly string[]])[] = [], meter = new ProgramWork()) =>
@@ -118,16 +111,9 @@ const graphOf = (root: string, items: readonly string[], meter = new ProgramWork
   assert.ok(r.ok, `resolves: ${refusal(r)}`);
   return r.graph;
 };
-const ran = (r: RunProgramResult): ProgramRun => {
-  assert.ok(r.ok, `run succeeds: ${refusal(r)}`);
-  return r.run;
-};
 const out = (r: RunProgramResult) => runResults(ran(r)).map((v) => [v.label, enc(v.value)]);
 const twiceArgs = (g: Edition, next: Edition): [string, Value][] => [["report", value(REPORT)], ["g", value(G[g])], ["next", value(G[next])]];
 const R = (s: Store, log: Call[], armed = false) => [column("R", R_COORDS, s, log, armed)];
-/** The vector path of each step: its instance's call path, then its instruction. */
-const sitesOf = (run: ProgramRun) => Array.from({ length: sequenceSteps(runSequence(run)) }, (_, t) =>
-  [...runInstance(run, runStepInstance(run, t)).path, runStepInstruction(run, t)].join("/"));
 const entriesOf = (run: ProgramRun) => Array.from({ length: sequenceSteps(runSequence(run)) }, (_, t) => sequenceEntry(runSequence(run), t, 0));
 
 // ---------------------------------------------------------------------------------------------
@@ -782,8 +768,6 @@ function catalog(name: string, c: Cat, log: Call[], o: { body?: "supply" | "with
   }
   return column(name, { source: c.source, revision: c.revision, boundary: "01" }, s, log);
 }
-const KX = () => value(qValue([x]));
-const answered = (log: Call[]) => log.filter((c) => c.kind === "answer").map((c) => c.arg);
 const P_T = ar("0d", rec(["key", REF_KEY_T], ["value", POINTER_T]));
 const PTR_CHILD = clean(program({
   params: [decl.param("keys", "relation", I_T)], slots: [decl.slot("catalog")],
@@ -1233,11 +1217,6 @@ function items(h: string): number {
   return n;
 }
 const limited = (o: Partial<typeof PROGRAM_LIMITS>) => lowered({ ...PROGRAM_LIMITS, ...o });
-const seqLimits = (o: Partial<typeof LIMITS> & { useOctets?: number; uses?: number }): SequenceLimits => ({
-  joint: { ...LIMITS, ...o },
-  useOctets: o.useOctets ?? DEFAULT_SEQUENCE_LIMITS.useOctets,
-  ...(o.uses === undefined ? {} : { uses: o.uses }),
-});
 
 describe("resolution limits", () => {
   const ITEMS = [OUTER, TWICE, POLICY];

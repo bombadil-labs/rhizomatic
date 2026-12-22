@@ -34,13 +34,12 @@ import { type Fixture, main as oneMain } from "../trials/handoff/one.ts";
 import { AT, exportAll, oneInputs, succeed, withdrawLab } from "./export-fixture.ts";
 import { fresh } from "./computed-fixture.ts";
 import { questionsOf } from "./handoff-fixture.ts";
-import { bs, hex, K, M as M_BODY, OBSERVATION, observation, proofOf, sha, tx, ar, unhex, wrap } from "./hand.ts";
+import { ar, bs, hex, K, M as M_BODY, OBSERVATION, observation, proofOf, sha, tx, unhex, VECTORS, wrap } from "./hand.ts";
 import { pinOf } from "./policy-fixture.ts";
 import { withdrawalContext } from "./replay-fixture.ts";
 import { evaluationHex, replayHex } from "./replay-fixture.ts";
 import { expectedSpec } from "./retain-fixture.ts";
 
-const VECTORS = new URL("../../vectors/alg2/", import.meta.url);
 const vector = (path: string) => new Uint8Array(readFileSync(new URL(path, VECTORS)));
 const PATHS: Record<string, string> = {
   file: "handoff/withdrawal.cbor", pins: "handoff/withdraw-pins.json", roster: "lab/roster-1.cbor", rosterProof: "lab/proof-1.cbor",

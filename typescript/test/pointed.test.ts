@@ -25,7 +25,7 @@ import { contributorsAt } from "../src/strict.ts";
 import { demandAt } from "../src/demands.ts";
 import { sequenceStep } from "../src/sequence.ts";
 import { rowEvidence } from "../src/response.ts";
-import { checkExpression, encodeValuePair, runExpression, type CheckedExpression, type OperationRun, type Value, type ValueType } from "../src/value.ts";
+import { checkExpression, runExpression, type CheckedExpression, type OperationRun, type Value, type ValueType } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, valueOf } from "./retain-fixture.ts";
@@ -36,6 +36,7 @@ import {
   itemsOf, label, POINTED, POINTED_FILE, POINTED_PIN, pointedModel, pointedRun, QUESTIONS, rightOf, seenRows, sha, sized, tx, unhex, verifyPointed,
   witnessesHex, witnessRowHex, CLAIMS_T, WITNESSES_T, type Items6, type PointedRun, type Question,
 } from "./pointed-fixture.ts";
+import { enc, payloadOf } from "./helpers/claims.ts";
 
 const EXAMPLE = {
   answer: [114, "db6ed9d4088df1c703c117925c3d369348646db1132456d4da4f8f6ffd10ec87"],
@@ -63,8 +64,6 @@ type Level = keyof typeof LEVELS;
 /** §39's table: the seen position kept, per question. */
 const KEPT: readonly (number | null)[] = [0, 1, 3, 2, null, null, null, null, null];
 
-const enc = (v: Value) => hex(encodeValuePair(v).bytes);
-const payloadOf = (pair: string) => arrayItems(pair)[1]!;
 const key = (o: PointedRun) => JSON.stringify({ ...o, question: o.question === undefined ? undefined : label(o.question), vary: o.vary === undefined ? undefined : String(o.vary) });
 const cache = new Map<string, { items: Items6; run: ProgramRun; p: ReturnType<typeof pointedRun> }>();
 function report(o: PointedRun = {}) {

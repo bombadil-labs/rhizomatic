@@ -35,21 +35,19 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ExecutionLimit } from "../src/restricted.ts";
 import { CalculationWork } from "../src/calculation.ts";
 import { ProgramWork, runArgumentItems, runCall, type ProgramGraph, type RunProgramResult } from "../src/program.ts";
 import { lowered, PROGRAM_LIMITS, runContextWith, type ProgramLimits } from "../src/internal/program.ts";
 import { ExpressionWork, setElement, type ItemInspection } from "../src/value.ts";
 import { calculated, calculateLowered, inputsOf } from "./calculation-fixture.ts";
-import { graphOf, refusal, value } from "./restrictions-helpers.ts";
+import { graphOf, value } from "./restrictions-helpers.ts";
 import { itemsOf } from "./prefer-fixture.ts";
 import { decl, opd, OK_T, program, standalone, X } from "./policy-fixture.ts";
 import { arg, call, iface, imp, port } from "./calls-fixture.ts";
 import { ar, argsOf, CARD, CONVENE, conveneRun, DESK, EXAMPLE, sha, tx } from "./convene-fixture.ts";
 import { calculationSide, runSide, type Side } from "./convene-sides.ts";
+import { fits, stops } from "./helpers/programs.ts";
 
-const fits = (r: RunProgramResult) => assert.ok(r.ok, `fits: ${refusal(r as never)}`);
-const stops = (f: () => unknown) => assert.throws(f, ExecutionLimit);
 const GRAPH = graphOf(CONVENE, [DESK, CARD]);
 const run = (limits: Partial<ProgramLimits>, meter = new ProgramWork()): RunProgramResult =>
   runContextWith(GRAPH, argsOf(EXAMPLE), ["board"], null, [], [], [], () => true, meter, lowered({ ...PROGRAM_LIMITS, ...limits }));

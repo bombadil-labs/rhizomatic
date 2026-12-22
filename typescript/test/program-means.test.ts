@@ -37,7 +37,7 @@ import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
 import { calculationArgument, calculationInstruction, calculationResult } from "../src/calculation.ts";
 import { runCall, runInstanceInstruction, runInstruction, runResults } from "../src/program.ts";
-import { encodeValue, makeValue, ValueWork, type OperationLinks, type SummaryRun, type Value, type ValueType } from "../src/value.ts";
+import { encodeValue, type OperationLinks, type SummaryRun, type Value } from "../src/value.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { retain, type RetainInputs } from "./retain-fixture.ts";
@@ -47,25 +47,14 @@ import { arg, call, iface, imp, port } from "./calls-fixture.ts";
 import { ar, claimOfItems, clean, decl, enc, fld, I_, itemsOf, OFFERS_T, opd, program, sha, summarize, tx, X } from "./prefer-fixture.ts";
 import { CREDITS, creditHex, DISTINCT_T, MEAN_T, model, numP, PARAMS, q, REDUCERS, TALLY, type Q } from "./tally-fixture.ts";
 import { argsOf as tallyArgs } from "./tally-fixture.ts";
-import { rec } from "./hand.ts";
+import { hex, rec } from "./hand.ts";
+import { none } from "./helpers/targets.ts";
+import { list, num, option, record, set, text } from "./helpers/types.ts";
+import { make } from "./helpers/values.ts";
 
-type Ty = ValueType;
-const num: Ty = { kind: "number" };
-const text: Ty = { kind: "text" };
-const option = (of: Ty): Ty => ({ kind: "option", of });
-const list = (of: Ty): Ty => ({ kind: "list", of });
-const set = (of: Ty): Ty => ({ kind: "set", of });
-const record = (...fields: [string, Ty][]): Ty => ({ kind: "record", fields });
 const N = (x: Q): Target => ({ kind: "number", numerator: x.n, denominator: x.d });
 const T = (v: string): Target => ({ kind: "text", value: v });
-const none = { kind: "none" } as const;
 const some = (v: unknown) => ({ kind: "some", value: v });
-function make(type: Ty, input: unknown): Value {
-  const r = makeValue(type, input, new ValueWork());
-  assert.ok(r.ok, "makeValue refused a test input");
-  return r.value;
-}
-const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 const digest = (v: Value) => {
   const e = encodeValue(v);
   return [e.bytes.length, hex(e.digest)] as const;

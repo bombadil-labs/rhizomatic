@@ -17,13 +17,13 @@ import { encodeRequest } from "../src/request.ts";
 import { ExecutionLimit, Unimplemented } from "../src/restricted.ts";
 import { sequenceEntry, sequenceStep, sequenceSteps } from "../src/sequence.ts";
 import { contributorsAt, inspectStrict, strictDemand, strictMisses, strictRange } from "../src/strict.ts";
-import { decodeValue, encodeValue, setSize, type Value } from "../src/value.ts";
+import type { Value } from "../src/value.ts";
 import type { Column } from "../src/acquire.ts";
 import {
   checkProgram, graphProgram, programInstruction, programInterface, programCounts, ProgramWork, resolveProgram, runCall, runColumns,
-  runEntries, runEntry, runInstance, runInstanceInstruction, runInstanceOperand, runInstances, runProgram, runProgramSlots, runResults,
-  runSequence, runSlot, runSlots, runStepColumn, runStepInstance, runStepInstruction, runStepSlot,
-  type Assignment, type ProgramGraph, type ProgramRun, type RunProgramResult, type ResolveProgramResult,
+  runEntries, runEntry, runInstance, runInstanceInstruction, runInstanceOperand, runInstances, runProgram, runProgramSlots,
+  runResults, runSequence, runSlot, runSlots, runStepColumn, runStepInstance, runStepInstruction, runStepSlot, type Assignment,
+  type ProgramGraph, type ProgramRun, type RunProgramResult,
 } from "../src/program.ts";
 import { checkProgramWith, lowered, PROGRAM_LIMITS, runSlotsWith, runSymbolicSlots } from "../src/internal/program.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
@@ -38,6 +38,8 @@ import {
   PARENT_LABELS, PIN_COMPARE, port, program, Q8, Q10, Q18, Q19, Q_BN, Q_PARAM, R_AT, section, sha, src, store, tx, unhex,
   withdraw, X, type Call, type Coords, type Evidence, type Withdraw,
 } from "./slots-fixture.ts";
+import { enc, value } from "./helpers/values.ts";
+import { answered, entriesOf, graphOf, missesOf, ran, refusal, ROOT, sitesOf } from "./restrictions-helpers.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Published values, by hand
@@ -78,46 +80,16 @@ describe("program bytes §10, by hand", () => {
 // ---------------------------------------------------------------------------------------------
 // Helpers
 
-const value = (h: string): Value => {
-  const d = decodeValue(unhex(h));
-  assert.ok(d.ok, "a hand value decodes");
-  return d.value;
-};
-const enc = (v: Value) => hex(encodeValue(v).bytes);
-type Outcome = RunProgramResult | ResolveProgramResult | { ok: true } | { ok: false; reason: string; site?: unknown };
-const refusal = (r: Outcome) => (r.ok ? "ok" : `${r.reason}${"site" in r ? " " + JSON.stringify(r.site) : ""}`);
 const path = (...steps: (readonly [string, number])[]) => JSON.stringify(steps);
 const ins = (...ks: number[]) => path(...ks.map((k) => ["instructions", k] as const));
 const at = (section: string, ...ks: number[]) => path(...ks.map((k) => [section, k] as const));
-const ROOT = "[]";
 const check = (h: string) => refusal(checkProgram(unhex(h)));
-const graphOf = (root: string, items: readonly string[], meter = new ProgramWork()): ProgramGraph => {
-  const r = resolveProgram(unhex(sha(root)), table([root, ...items]).lookup, meter);
-  assert.ok(r.ok, `resolves: ${refusal(r)}`);
-  return r.graph;
-};
 /** A value built on first use, so that no suite body runs witness code at collection. */
 const lazy = <T>(f: () => T): (() => T) => {
   let v: T | undefined;
   return () => (v ??= f());
 };
-const ran = (r: RunProgramResult): ProgramRun => {
-  assert.ok(r.ok, `run succeeds: ${refusal(r)}`);
-  return r.run;
-};
 const out = (r: RunProgramResult) => runResults(ran(r)).map((v) => [v.label, enc(v.value)]);
-const sitesOf = (run: ProgramRun) => Array.from({ length: sequenceSteps(runSequence(run)) }, (_, t) =>
-  [...runInstance(run, runStepInstance(run, t)).path, runStepInstruction(run, t)].join("/"));
-const entriesOf = (run: ProgramRun) => Array.from({ length: sequenceSteps(runSequence(run)) }, (_, t) => {
-  const step = sequenceStep(runSequence(run), t);
-  return Array.from({ length: step.names.length * setSize(step.keys) }, (_, d) => sequenceEntry(runSequence(run), t, d));
-});
-const missesOf = (run: ProgramRun) => Array.from({ length: sequenceSteps(runSequence(run)) }, (_, t) => {
-  const read = runInstanceInstruction(run, runStepInstance(run, t), runStepInstruction(run, t));
-  assert.ok(read.executed);
-  return strictMisses(read.read!);
-});
-const answered = (log: Call[]) => log.filter((c) => c.kind === "answer").map((c) => c.arg);
 const ARGS = (q = Q_BN): [string, Value][] => [["q", value(q)]];
 const ALL = [...PARENT_LABELS];
 

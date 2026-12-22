@@ -7,29 +7,26 @@ import { describe, test } from "node:test";
 import { correctionFields, correctionReadContributors } from "../src/correct.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { sharedDemands, sharedEntry, sharedUses } from "../src/shared.ts";
-import { encodeValue, RULE_LIMITS, rulePair, type Value } from "../src/value.ts";
+import { RULE_LIMITS, rulePair, type Value } from "../src/value.ts";
 import {
-  checkProgram, programInstruction, ProgramWork, runCorrection, runProgramContext, runResults, runShared, type Decision, type ProgramRun,
-  type RunProgramResult,
+  checkProgram, programInstruction, ProgramWork, runCorrection, runProgramContext, runResults, runShared, type Decision,
+  type ProgramRun,
 } from "../src/program.ts";
 import { lowered, PROGRAM_LIMITS, runContextWith } from "../src/internal/program.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
 import { LIMITS } from "../src/internal/totals.ts";
 import { arg, call, iface, imp, port, POLICY, src } from "./calls-fixture.ts";
 import { decl, H_T, I_, I_T, opd, program, qValue, standalone, X } from "./policy-fixture.ts";
-import { graphOf, lazyValue, refusal, value } from "./restrictions-helpers.ts";
+import { graphOf, lazyValue, ran, refusal, value } from "./restrictions-helpers.ts";
 import { causesHex, decisionsHex, survivorsHex } from "./shared-fixture.ts";
 import { BUDGET, G, REPORT, V12 } from "./threshold-fixture.ts";
 import {
   ar, bindOf, CAUSES_T, callsOf, clean, correctOp, DECISIONS_T, file, hex, labOf, m, ma, mb, n, ONE_RULE, ROLES_T, ruleOf, RX, sha, tableOf,
   TEST0, TEST1, tx, unhex, type Call, type Lab, listFresh, bodyQuestion, aAt, H_EMPTY,
 } from "./handoff-fixture.ts";
+import { D_PARAM } from "./helpers/inputs.ts";
+import { enc } from "./helpers/values.ts";
 
-const enc = (v: Value) => hex(encodeValue(v).bytes);
-const ran = (r: RunProgramResult): ProgramRun => {
-  assert.ok(r.ok, `run succeeds: ${refusal(r)}`);
-  return r.run;
-};
 const out = (run: ProgramRun) => runResults(run).map((x) => enc(x.value));
 const check = (h: string) => refusal(checkProgram(unhex(h)));
 
@@ -39,8 +36,6 @@ const handoffArgs = (): [string, Value][] => [["report", value(REPORT)], ["budge
 const one = (lab: Lab, o: { log?: Call[]; meter?: ProgramWork; decide?: (d: Decision) => boolean | undefined } = {}) =>
   runProgramContext(ONE(), handoffArgs(), ["verdicts", "support"], null, tableOf(lab, o.log ?? []), bindOf(), [], o.decide ?? (() => true), o.meter);
 
-// Small roots: D, roles; slots changes (M, A), maps (M), archive (A); table M at 0, A at 1.
-const D_PARAM = decl.param("D", "relation", I_T);
 const ROLES_PARAM = decl.param("roles", "relation", ROLES_T);
 const SLOTS = [decl.slot("changes"), decl.slot("maps"), decl.slot("archive")];
 const BIND: [string, number[]][] = [["changes", [0, 1]], ["maps", [0]], ["archive", [1]]];

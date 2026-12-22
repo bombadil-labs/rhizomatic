@@ -8,22 +8,25 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { type Value } from "../src/value.ts";
-import { checkProgram, runProgramObserved, type ContextColumn, type Decision, type ObservedResult, type ProgramGraph, type ProgramPlan } from "../src/program.ts";
+import {
+  runProgramObserved, type ContextColumn, type Decision, type ObservedResult, type ProgramGraph, type ProgramPlan,
+} from "../src/program.ts";
 import { compareObservations, projectObservation, type Observation } from "../src/observation.ts";
 import {
   decodeResult, encodeObservation, projectResult, resultBytes, resultDigest, resultField, resultFields, resultForm, resultLabels, resultLength,
   resultRefusal, ResultWork, type PortableResult,
 } from "../src/result.ts";
 import { arg, call, iface, imp, INSPECT, INSPECT_IFACE, src } from "./calls-fixture.ts";
-import { decl, I_T, opd, OK_T, program, PROGRAM_P, PROGRAM_Q, qValue, standalone } from "./policy-fixture.ts";
+import { decl, I_T, opd, OK_T, program, PROGRAM_P, PROGRAM_Q, standalone } from "./policy-fixture.ts";
 import { rec } from "./hand.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { NO_ROWS, ONE_ROW, TWIN, value } from "./observed-fixture.ts";
-import { x } from "./calls-fixture.ts";
 import {
   answerItem, ar, bs, candidatesItem, catalog, INSPECT_PARENT, INSPECT_TWINNED, clean, envelope, field, hd, hex, measure, pair, rebuilt, refusalItem, sha, tx, unhex,
   type HandField,
 } from "./result-fixture.ts";
+import { planOf } from "./helpers/programs.ts";
+import { KX, observed } from "./helpers/snapshots.ts";
 
 // ---------------------------------------------------------------------------------------------
 // The published items (vectors/alg2/result-bytes.md), verbatim
@@ -115,11 +118,6 @@ describe("result bytes §§1–4 by hand", () => {
 // ---------------------------------------------------------------------------------------------
 // Helpers
 
-const planOf = (h: string): ProgramPlan => {
-  const c = checkProgram(unhex(h));
-  assert.ok(c.ok, "the hand program checks");
-  return c.plan;
-};
 interface Go {
   args?: [string, Value][];
   labels?: readonly string[];
@@ -132,10 +130,6 @@ interface Go {
 const observe = (p: ProgramPlan | ProgramGraph, o: Go = {}): ObservedResult =>
   runProgramObserved(p, o.args ?? [], o.labels ?? [], o.level ?? "candidates", null, o.table ?? [], o.bind ?? [], [], o.decide ?? (() => true),
     o.candidates ?? []);
-const observed = (r: ObservedResult): Observation => {
-  assert.ok(r.ok, `observed run succeeds: ${r.ok ? "" : `${r.reason} ${JSON.stringify(r.site)}`}`);
-  return r.observation;
-};
 const itemOf = (r: PortableResult) => hex(resultBytes(r));
 
 /** The independent re-encoding of a received result from what a recipient can inspect. */
@@ -223,8 +217,6 @@ describe("result bytes §1: the same result from different programs", () => {
 
 // ---------------------------------------------------------------------------------------------
 // §2 A refusal inside a call
-
-const KX = () => value(qValue([x]));
 
 export const inspectRun = (graph: ProgramGraph, labels: string[], level: "answer" | "candidates", candidates: string[] = []) =>
   observe(graph, {

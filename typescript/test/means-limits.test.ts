@@ -26,12 +26,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
-import { ExecutionLimit } from "../src/restricted.ts";
 import { ProgramWork, type ProgramGraph, type RunProgramResult } from "../src/program.ts";
 import { checkProgramWith, lowered, PROGRAM_LIMITS, runContextWith, type ProgramLimits } from "../src/internal/program.ts";
 import { CalculationWork } from "../src/calculation.ts";
 import { programInstruction, runInstruction } from "../src/program.ts";
-import { makeValue, ValueWork, type Value, type ValueType } from "../src/value.ts";
+import type { Value, ValueType } from "../src/value.ts";
 import { calculateLowered, calculated, inputsOf } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { retain } from "./retain-fixture.ts";
@@ -40,13 +39,14 @@ import { arg, call, iface, imp, port } from "./calls-fixture.ts";
 import { ar, clean, COUNT, decl, FIRST, fld, itemsOf, OFFERS_T, opd, program, sha, summarize, tx, unhex, X } from "./prefer-fixture.ts";
 import { argsOf, DISTINCT_T, MEAN_T, numP, PARAMS, q, TALLY, tallyRun, type TallyRun } from "./tally-fixture.ts";
 import { rec } from "./hand.ts";
+import { fits, stops } from "./helpers/programs.ts";
+import { bool, num, record, set } from "./helpers/types.ts";
+import { make } from "./helpers/values.ts";
 
 let graph: ProgramGraph | undefined;
 const GRAPH = () => (graph ??= graphOf(TALLY, []));
 const run = (o: TallyRun, limits: Partial<ProgramLimits>, meter = new ProgramWork(), g = GRAPH(), args = argsOf(o), sel = ["mappings", "sources"]): RunProgramResult =>
   runContextWith(g, args, sel, null, [], [], [], () => true, meter, lowered({ ...PROGRAM_LIMITS, ...limits }));
-const fits = (r: RunProgramResult) => assert.ok(r.ok, `fits: ${refusal(r as never)}`);
-const stops = (f: () => unknown) => assert.throws(f, ExecutionLimit);
 const basisOf = (o: TallyRun) => itemsOf(tallyRun(o)).basis;
 const FINAL: TallyRun = { requests: ["t"], mask: 7 };
 
@@ -169,17 +169,7 @@ describe("a later child crossing", () => {
 // ---------------------------------------------------------------------------------------------
 // 3.14 evidence 4 through a program: the exact fit, a division crossing, accumulation order, sharing
 
-type Ty = ValueType;
-const num: Ty = { kind: "number" };
-const bool: Ty = { kind: "bool" };
-const set = (of: Ty): Ty => ({ kind: "set", of });
-const record = (...fields: [string, Ty][]): Ty => ({ kind: "record", fields });
 const N = (n: bigint, d: bigint = 1n): Target => ({ kind: "number", numerator: n, denominator: d });
-function make(type: Ty, input: unknown): Value {
-  const r = makeValue(type, input, new ValueWork());
-  assert.ok(r.ok);
-  return r.value;
-}
 type R = [bigint, bigint];
 /** X(w) = 256^(w−1). F and G are 3.13's fitting add operands; G′ widens G's numerator by one octet. */
 const W = (w: number) => 256n ** BigInt(w - 1);

@@ -85,6 +85,7 @@ import {
   EVALUATION,
   once,
 } from "./members-fixture.ts";
+import { bstrHead } from "./helpers/cbor.ts";
 
 const kindOf = (o: MemberOutcome): string => (o.kind === "refused" ? o.reason : o.kind);
 const kinds = (r: InspectResult): unknown => (r.ok ? r.members.map(({ outcome }) => kindOf(outcome)) : r.reason);
@@ -379,8 +380,6 @@ function cidOf(prefix: string, bytes: Uint8Array): string {
 const recordCid = (record: Uint8Array): string => cidOf("01711220", record);
 const TYPE = "65 2474797065 78 18 7075622e7268697a6f6d617469632e6f626a656374327031";
 const DATA = "a2 64 64617461";
-const bstrHead = (n: number): string =>
-  n < 24 ? (0x40 + n).toString(16) : n < 0x100 ? `58 ${n.toString(16).padStart(2, "0")}` : `59 ${n.toString(16).padStart(4, "0")}`;
 /** 17 §2: the inline data record of one member. */
 const inline = (member: Uint8Array): Uint8Array => h(`${DATA} ${bstrHead(member.length)} ${hx(member)} ${TYPE}`);
 const deliver = (member: Uint8Array, more: Partial<Delivery> = {}): Delivery => {

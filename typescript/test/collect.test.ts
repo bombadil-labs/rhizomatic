@@ -12,174 +12,68 @@
 // use the table of docs/alg2/3-13-sensors.md over widths measured here.
 
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
 import {
-  CheckedSummary,
   checkExpression,
-  checkOperation,
   checkSummary,
-  compareValues,
   encodeValue,
   ExpressionWork,
   inspectValue,
-  makeValue,
   MAX_ARITHMETIC_UNITS,
   MAX_NODES,
   MAX_OPERATION_COMPONENTS,
   MAX_OPERATION_STEPS,
   runExpression,
-  runOperation,
   runSummary,
   SummaryRun,
   summaryType,
   Value,
-  ValueWork,
   type Binding,
-  type CheckedOperation,
-  type OperationRun,
   type ParameterDeclaration,
-  type ValueType,
 } from "../src/value.ts";
+import { caseOf, local } from "./helpers/endpoints.ts";
+import { bin, field, lit, param, rec, someOf } from "./helpers/expressions.ts";
+import { contributors } from "./helpers/operations.ts";
+import { checked, checkedOp, fieldOf, invalidBinding, invalidProgram, opRan, ran } from "./helpers/summaries.ts";
+import { B, N, none, some, T, Tm } from "./helpers/targets.ts";
+import { bool, entity, list, nodesOf, num, option, record, ref, set, text, time, type Ty } from "./helpers/types.ts";
+import { expectDigest, json, make, same, TRUE } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Helpers
 
-type Ty = ValueType;
-const bool: Ty = { kind: "bool" };
-const num: Ty = { kind: "number" };
-const text: Ty = { kind: "text" };
-const time: Ty = { kind: "time" };
-const ref: Ty = { kind: "ref" };
-const entity: Ty = { kind: "entity" };
 const keyTy: Ty = { kind: "key" };
-const option = (of: Ty): Ty => ({ kind: "option", of });
-const list = (of: Ty): Ty => ({ kind: "list", of });
-const set = (of: Ty): Ty => ({ kind: "set", of });
-const record = (...fields: [string, Ty][]): Ty => ({ kind: "record", fields });
 const tuple = (n: number): Ty => ({ kind: "tuple", items: new Array<Ty>(n).fill(bool) });
 
-const B = (value: boolean): Target => ({ kind: "bool", value });
-const N = (numerator: bigint | number, denominator: bigint | number = 1n): Target => ({
-  kind: "number",
-  numerator: BigInt(numerator),
-  denominator: BigInt(denominator),
-});
-const T = (value: string): Target => ({ kind: "text", value });
-const Tm = (microseconds: number | bigint): Target => ({ kind: "time", microseconds: BigInt(microseconds) });
 /** Synthetic Ref and Key values repeat one octet 32 times; an Entity is one octet. */
 const R = (octet: number): Target => ({ kind: "ref", address: new Uint8Array(32).fill(octet) });
 const En = (octet: number): Target => ({ kind: "entity", name: Uint8Array.of(octet) });
 const Ky = (octet: number): Target => ({ kind: "key", key: new Uint8Array(32).fill(octet) });
-const none = { kind: "none" } as const;
-const some = (value: unknown) => ({ kind: "some", value });
 
-/** Each input gets a fresh validation meter, so no input draws on another's fraction budget. */
-function make(type: Ty, input: unknown): Value {
-  const r = makeValue(type, input, new ValueWork());
-  assert.ok(r.ok, "makeValue refused a test input");
-  return r.value;
-}
 const Num = (n: bigint | number, d: bigint | number = 1n): Value => make(num, N(n, d));
-const hex = (b: Uint8Array): string => Buffer.from(b).toString("hex");
-const sha256 = (b: Uint8Array): string => createHash("sha256").update(b).digest("hex");
 
 type X = unknown[];
-const lit = (v: Value): X => ["literal", v];
 const row: X = ["row"];
-const param = (name: string): X => ["param", name];
-const field = (e: unknown, selector: string | number): X => ["field", e, selector];
-const rec = (...fields: [string, unknown][]): X => ["record", fields];
-const bin = (tag: string, e: unknown, f: unknown): X => [tag, e, f];
 const add = (e: unknown, f: unknown): X => ["add", e, f];
 const mul = (e: unknown, f: unknown): X => ["mul", e, f];
 const and = (e: unknown, f: unknown): X => ["and", e, f];
 const ifThen = (c: unknown, a: unknown, b: unknown): X => ["if", c, a, b];
-const someOf = (e: unknown): X => ["some", e];
-const caseOf = (o: unknown, absent: unknown, name: string, present: unknown): X => ["case", o, absent, name, present];
-const local = (name: string): X => ["local", name];
 const COUNT = ["count"];
 const collectOf = (v: unknown): X => ["collect", v];
 const sumOf = (v: unknown): X => ["sum", v];
 const meanOf = (v: unknown): X => ["mean", v];
 const summarize = (k: string, a: string, e: unknown, reducers: unknown): X => ["summarize", [k], [a], e, reducers];
 
-const TRUE = make(bool, B(true));
 const ZERO = Num(0);
 const ONE = Num(1);
 
-/** Expanded type nodes of a ValueType, counted independently of the witness. */
-function nodesOf(t: Ty): number {
-  switch (t.kind) {
-    case "option":
-    case "list":
-    case "set":
-      return 1 + nodesOf(t.of);
-    case "record":
-      return 1 + t.fields.reduce((n, [, f]) => n + nodesOf(f), 0);
-    case "tuple":
-      return 1 + t.items.reduce((n, f) => n + nodesOf(f), 0);
-    default:
-      return 1;
-  }
-}
-
-function checked(item: unknown, params: readonly ParameterDeclaration[], m?: ExpressionWork): CheckedSummary {
-  const r = checkSummary(item, params, m);
-  assert.ok(r.ok, "expected the summary to check");
-  return r.summary;
-}
-function invalidProgram(item: unknown, params: readonly ParameterDeclaration[], message?: string) {
-  assert.deepEqual(checkSummary(item, params), { ok: false, reason: "invalid-program" }, message);
-}
-function ran(s: CheckedSummary, bindings: readonly Binding[], m?: ExpressionWork): SummaryRun {
-  const r = runSummary(s, bindings, m);
-  assert.ok(r.ok, "expected the run to succeed");
-  return r.run;
-}
-function invalidBinding(s: CheckedSummary, bindings: readonly Binding[], message?: string, m?: ExpressionWork) {
-  assert.deepEqual(runSummary(s, bindings, m), { ok: false, reason: "invalid-binding" }, message);
-}
-function checkedOp(item: unknown, params: readonly ParameterDeclaration[]): CheckedOperation {
-  const r = checkOperation(item, params);
-  assert.ok(r.ok, "expected the operation to check");
-  return r.operation;
-}
-function opRan(op: CheckedOperation, bindings: readonly Binding[]): OperationRun {
-  const r = runOperation(op, bindings);
-  assert.ok(r.ok, "expected the operation to run");
-  return r.run;
-}
-function same(a: Value, b: Value, message?: string) {
-  assert.deepEqual(compareValues(a, b), { ok: true, order: "equal" }, message);
-}
-function expectDigest(v: Value, octets: number, digest: string, message?: string) {
-  const encoded = encodeValue(v);
-  assert.equal(encoded.bytes.length, octets, message);
-  assert.equal(hex(encoded.digest), digest, message);
-  assert.equal(sha256(encoded.bytes), digest, message);
-}
-const json = (x: unknown) => JSON.stringify(x, (_, v) => (typeof v === "bigint" ? String(v) : v));
 function report(t: TestContext, name: string, m: ExpressionWork, r?: SummaryRun) {
   const sizes = r === undefined
     ? ""
     : ` domain ${r.domainSize} inputs ${r.inputSize} rows ${r.resultSize} result nodes ${r.resultNodes}` +
       ` storage ${json(r.storage())} elements ${json(r.elementStorage())}`;
   t.diagnostic(`${name}:${sizes} ${json(m.toJSON())}`);
-}
-/** A field of a record Value by inspection, rebuilt as its own Value. */
-function fieldOf(v: Value, name: string): Value {
-  const { type, value } = inspectValue(v);
-  assert.ok(type.kind === "record");
-  const i = type.fields.findIndex(([n]) => n === name);
-  assert.ok(i >= 0, name);
-  return make(type.fields[i]![1], (value as [string, unknown][])[i]![1]);
-}
-function contributors(r: OperationRun): number[][] {
-  const l = r.links();
-  assert.ok(l.kind === "project");
-  return l.contributors;
 }
 /** The producers of every element of one collect field, in Set order, by individual lookups. The
  * element count comes from the field itself, inspected. */

@@ -22,21 +22,8 @@ import { ar, clean, hex, tg } from "./hand.ts";
 import { REF_KEY_T, refKey } from "./hand.ts";
 import { enc, payloadOf, refRows } from "./echoes-paths.ts";
 import { RT } from "./inside-fixture.ts";
+import { citingOf } from "./helpers/claims.ts";
 
-/** citing position of each found row, from the project operation's own contributor links. */
-function citingOf(distinct: OperationRun, rows: number): number[] {
-  const links = distinct.links();
-  assert.ok(links.kind === "project");
-  const out = new Array<number>(rows).fill(-1);
-  links.contributors.forEach((ks, q) => {
-    for (const k of ks) {
-      assert.equal(out[k], -1, "each found row projects once");
-      out[k] = q;
-    }
-  });
-  assert.ok(out.every((q) => q >= 0));
-  return out;
-}
 /** The tagged target of a visit's Ref and an optional position. */
 const targetOf = (ref: string, at: bigint | null) => (at === null ? tg.ref(ref) : tg.occ(ref, at));
 const small = (z: bigint) => {

@@ -9,23 +9,18 @@ import type { Column, StrictAnswer } from "../src/acquire.ts";
 import type { Lookup, RosterEntry } from "../src/coverage.ts";
 import { encodeRequest, isRequest } from "../src/request.ts";
 import {
-  ar, author, bodyHex, bs, clean, COVERAGE, header, HEADER_T, hex, INCOMING_T, J, K, observation, OBSERVATION, pointer, POINTER_T,
-  PROOF_T, proofRow, qHex, rec, receipt, REF_KEY_T, refKey, response, row, SEED_J, SEED_K, sha, signBy, tg, tx, unhex, wrap,
-  type BodySpec,
+  ar, author, bodyHex, bs, clean, header, HEADER_T, hex, J, K, pointer, POINTER_T, PROOF_T, proofRow, qHex, REF_KEY_T, refKey,
+  response, row, SEED_J, SEED_K, sha, signBy, tg, tx, unhex, type BodySpec,
 } from "./hand.ts";
+import { plain, stipulated, type Call } from "./helpers/columns.ts";
+import { NEG_EMPTY, NOTE1, NOTE2, roleKey, RT } from "./helpers/standing.ts";
+export {
+  CAUSES_T, causesHex, DECISIONS_T, decisionsHex, HEAD, NEG_EMPTY, NOTE1, NOTE2, roleKey, RT, setT, SURVIVORS_T, survivorsHex,
+} from "./helpers/standing.ts";
+export { plain, stipulated, type Call } from "./helpers/columns.ts";
 
 export { ar, bs, clean, hex, J, K, sha, tx, unhex, tg, bodyHex };
 
-export const HEAD = "85" + tx("rhizomatic.value") + "02" + tx("preview.1");
-export const setT = (t: string) => ar("0d", t);
-export const SURVIVORS_T = setT(rec(["ref", "06"]));
-export const CAUSES_T = setT(rec(["disputes", setT("06")], ["suppressors", setT("06")], ["target", "06"]));
-export const DECISIONS_T = setT(rec(["disposition", "02"], ["effective", "00"], ["source", "06"], ["target", "06"]));
-export const survivorsHex = (refs: string[]) => clean(HEAD + SURVIVORS_T + ar(...refs.map((r) => ar(bs(r)))));
-export const causesHex = (rows: [string, string[], string[]][]) =>
-  clean(HEAD + CAUSES_T + ar(...rows.map(([t, s, d]) => ar(ar(...d.map(bs)), ar(...s.map(bs)), bs(t)))));
-export const decisionsHex = (rows: [string, string, string, boolean][]) =>
-  clean(HEAD + DECISIONS_T + ar(...rows.map(([s, t, d, e]) => ar(tx(d), e ? "f5" : "f4", bs(s), bs(t)))));
 // §8's two roles and two paths: five bodies by K with absent times.
 
 export const SPEC: Record<string, BodySpec> = {};
@@ -46,9 +41,6 @@ export const BODY: Record<string, Uint8Array> = Object.fromEntries(Object.entrie
 export const nameOf = (h: string) => Object.entries(REF).find(([, v]) => v === h)?.[0] ?? h;
 export const SIG = (key: "J" | "K", letter: string) => clean(signBy(key === "K" ? SEED_K : SEED_J, BODY[letter]!));
 
-export const RT = INCOMING_T.rt;
-export const roleKey = (role: string, t: string) => ar(tx(role), tg.ref(t));
-export const NEG_EMPTY = response(RT, POINTER_T, []);
 export const BODY_MISS = response(REF_KEY_T, HEADER_T, []);
 export const PROOF_MISS = response(REF_KEY_T, PROOF_T, []);
 export const PTR_MISS = response(REF_KEY_T, POINTER_T, []);
@@ -108,12 +100,6 @@ export function pointersAt(h: Holdings, letter: string) {
     .map((x) => row(refKey(r), pointer(x.ctx, x.pos, r, x.role, x.tgt)));
   return { resp: response(REF_KEY_T, POINTER_T, rows), bodies: [BODY[letter]!] };
 }
-/** Handoff §4: K's receipt [q, qual, digest] and J's observation [q, K, token, [Z]]; the pin is the observation's Ref. */
-export function stipulated(q: string, resp: string | null, token = "01", qual = "01") {
-  const z = wrap(K, COVERAGE, receipt(q, qual, resp === null ? null : sha(resp)));
-  const o = wrap(J, OBSERVATION, observation(q, K, token, [sha(z)]));
-  return { z, o, pin: sha(o) };
-}
 
 // ---------------------------------------------------------------------------------------------
 // Keyed routes
@@ -125,7 +111,6 @@ export interface Store {
   readonly held: Map<string, () => Held>;
   readonly answers: Map<string, () => unknown>;
 }
-export interface Call { readonly route: string; readonly kind: "pins" | "lookup" | "answer"; readonly arg: string }
 
 export function offer(s: Store, q: string, ev: { o: Uint8Array; z: Uint8Array; pin: string }, resp: string | null, candidates: readonly Uint8Array[] = []) {
   s.pins.set(clean(q), () => [{ issuer: unhex(K), pin: { observer: unhex(J), observation: unhex(ev.pin) } }]);
@@ -155,11 +140,6 @@ export function storeOf(h: Holdings): Store {
     offerFresh(s, qPtr(h, REF[t]!), p.resp, p.bodies);
   }
   return s;
-}
-
-export function plain(self: unknown, args: unknown[]): void {
-  assert.equal(self, undefined, "called with a receiver");
-  assert.equal(args.length, 1, "exactly one argument");
 }
 
 /** A column whose three functions accept only the inputs listed in its store; `armed.on` makes every call throw. */
@@ -229,9 +209,6 @@ export function lab(o: { vary?: Vary; S?: number[] } = {}): Lab {
   return { log, armed, columns, S: o.S ?? [0, 1], H: [2, 0], P: [1, 0] };
 }
 
-/** The 3.37 failure fixtures of discovery §19's missing-answer table. */
-export const NOTE1 = unhex(bodyHex({ pointers: [["note", tg.text("one"), null]] }));
-export const NOTE2 = unhex(bodyHex({ pointers: [["note", tg.text("two"), null]] }));
 /** Only R's incoming quotes request at a supplies both notes as unused candidates beside its committed empty answer. */
 export const notesAtA: Vary = (s) => offer(s.R!, qIn(R0, "quotes", a), stipulated(qIn(R0, "quotes", a), NEG_EMPTY), NEG_EMPTY, [NOTE1, NOTE2]);
 export const withheldLQ: Vary = (s) => withhold(s.L!, qIn(L0, "quotes", f), incomingAt(L0, "quotes", f).resp, incomingAt(L0, "quotes", f).bodies);

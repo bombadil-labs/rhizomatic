@@ -14,15 +14,14 @@ import {
 } from "../src/result.ts";
 import { INSPECT } from "./calls-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
-import { OK_T, qValue, standalone } from "./policy-fixture.ts";
+import { OK_T, standalone } from "./policy-fixture.ts";
 import { rec } from "./hand.ts";
-import { x } from "./calls-fixture.ts";
 import { value } from "./observed-fixture.ts";
 import {
   answerItem, ar, bs, candidatesItem, catalog, clean, envelope, exposer, INSPECT_PARENT, INSPECT_TWINNED, hd, hex, int, measure, pair, refusalItem, sha, tx, unhex,
   type HandField,
 } from "./result-fixture.ts";
-
+import { KX, observed } from "./helpers/snapshots.ts";
 
 const itemOf = (r: PortableResult) => hex(resultBytes(r));
 const observe = (p: ProgramPlan | ProgramGraph, o: {
@@ -31,10 +30,6 @@ const observe = (p: ProgramPlan | ProgramGraph, o: {
 } = {}): ObservedResult =>
   runProgramObserved(p, o.args ?? [], o.labels ?? [], o.level ?? "candidates", null, o.table ?? [], o.bind ?? [], [], o.decide ?? (() => true),
     o.candidates ?? []);
-const observed = (r: ObservedResult): Observation => {
-  assert.ok(r.ok, `observed run succeeds: ${r.ok ? "" : `${r.reason} ${JSON.stringify(r.site)}`}`);
-  return r.observation;
-};
 function sent(o: Observation, h: string): PortableResult {
   const r = encodeObservation(o);
   assert.deepEqual([itemOf(r), resultLength(r), hex(resultDigest(r))], [clean(h), unhex(h).length, sha(h)]);
@@ -213,7 +208,6 @@ function inOrderOk(labels: readonly string[], payloadOf: (l: string) => string) 
 // ---------------------------------------------------------------------------------------------
 // §8 Which declaration refused?
 
-const KX = () => value(qValue([x]));
 const INSPECT_PLAN = (() => {
   const c = checkProgram(unhex(INSPECT));
   assert.ok(c.ok);

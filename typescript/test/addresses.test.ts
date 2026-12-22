@@ -16,16 +16,18 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationInstruction, type BasisCalculation } from "../src/calculation.ts";
 import { runInstruction, runResults, type ProgramRun } from "../src/program.ts";
-import { encodeValuePair, type OperationRun, type Value } from "../src/value.ts";
+import type { OperationRun } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, retain } from "./retain-fixture.ts";
 import { claimOf } from "./question-fixture.ts";
 import {
-  A_REF, ADDRESSES, ADDRESSES_FILE, ADDRESSES_PIN, addressesInputs, addressesModel, addressesRun, ar, askedAt, askedHex, bs, claimOfItems, column, F_REF,
-  handEvaluation, handInvocation, handReplay, int, itemsOf, MASKS, occHex, PLACES_T, placesOutHex, PROPOSALS, rat, refsOutHex, sha, sized, tx, U, unhex,
-  valueOf, verifyAddresses, hex, type AddressesModel, type AddressesRun, type Items6, type Proposal,
+  A_REF, ADDRESSES, ADDRESSES_FILE, ADDRESSES_PIN, addressesInputs, addressesModel, addressesRun, ar, askedAt, askedHex, bs,
+  claimOfItems, column, F_REF, handEvaluation, handInvocation, handReplay, int, itemsOf, MASKS, occHex, PLACES_T, placesOutHex,
+  PROPOSALS, rat, refsOutHex, sha, sized, tx, U, unhex, valueOf, verifyAddresses, type AddressesModel, type AddressesRun, type Items6,
+  type Proposal,
 } from "./addresses-fixture.ts";
+import { enc, payloadOf } from "./helpers/claims.ts";
 
 const EXAMPLE = {
   answer: [130, "f865a59c1fdc00cc7198a4e79b33846b06d4f8c3993000f899e057fbc60fe739"],
@@ -54,9 +56,6 @@ const LEVELS = {
 } as const;
 type Level = keyof typeof LEVELS;
 
-const enc = (v: Value) => hex(encodeValuePair(v).bytes);
-/** The payload of a pair, after the pair head and the type. */
-const payloadOf = (pair: string) => arrayItems(pair)[1]!;
 const cache = new Map<string, { items: Items6; run: ProgramRun }>();
 function report(o: AddressesRun = {}) {
   const k = JSON.stringify(o, (_, v) => (typeof v === "bigint" ? v.toString() : v));

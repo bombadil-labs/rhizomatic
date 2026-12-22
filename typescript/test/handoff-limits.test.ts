@@ -5,7 +5,6 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ExecutionLimit } from "../src/restricted.ts";
 import { RULE_LIMITS, type Value } from "../src/value.ts";
 import { ProgramWork, runProgramContext, runResults, type Decision, type ProgramGraph, type RunProgramResult } from "../src/program.ts";
 import { lowered, PROGRAM_LIMITS, runContextWith, type ProgramLimits } from "../src/internal/program.ts";
@@ -14,12 +13,14 @@ import { LIMITS } from "../src/internal/totals.ts";
 import { POLICY } from "./calls-fixture.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
 import { decl, H_T, I_, I_T, opd, program, qValue, standalone, X } from "./policy-fixture.ts";
-import { graphOf, lazyValue, refusal, value } from "./restrictions-helpers.ts";
+import { graphOf, lazyValue, value } from "./restrictions-helpers.ts";
 import { BUDGET, G, REPORT } from "./threshold-fixture.ts";
 import {
   ar, batchesOf, bindOf, CAUSES_T, callsOf, clean, correctOp, DECISIONS_T, file, hex, labOf, ma, mb, ONE_RULE, ROLES_T, ruleOf, RX, sha,
   tableOf, TEST0, TEST1, tx, type Call, type Lab,
 } from "./handoff-fixture.ts";
+import { D_PARAM } from "./helpers/inputs.ts";
+import { fits, stops } from "./helpers/programs.ts";
 
 const ONE = lazyValue(() => graphOf(hex(file("one.cbor")), [POLICY]));
 const argsOf = (): [string, Value][] => [["report", value(REPORT)], ["budget", value(BUDGET)], ["g", value(G[1])]];
@@ -37,8 +38,6 @@ const restore = (o: Limited, log: Call[] = [], meter = new ProgramWork(), lab: L
   const l = limitsOf(o);
   return runContextWith(graph, argsOf(), ["verdicts", "support"], null, tableOf(lab, log), bindOf(), [], () => true, meter, l.program, l.sequence, l.rule);
 };
-const fits = (r: RunProgramResult) => assert.ok(r.ok, `fits: ${refusal(r)}`);
-const stops = (f: () => unknown) => assert.throws(f, ExecutionLimit);
 /** The callbacks of the Restore batches before the named one, new entries only. */
 const callsBefore = (lab: Lab, site: string): Call[] => {
   const seen = new Set<number>();
@@ -99,7 +98,6 @@ describe("Restore: fit at the total and stop one short", () => {
 // ---------------------------------------------------------------------------------------------
 // Known and computed reservations against a later fixed read
 
-const D_PARAM = decl.param("D", "relation", I_T);
 const ROLES_PARAM = decl.param("roles", "relation", ROLES_T);
 const SLOTS = [decl.slot("changes"), decl.slot("maps")];
 const BIND: [string, number[]][] = [["changes", [0, 1]], ["maps", [0]]];

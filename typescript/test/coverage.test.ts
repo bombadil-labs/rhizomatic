@@ -9,7 +9,7 @@
 // 04 §§3–4 before running the witness; the derivation is in the comment or the table beside it.
 
 import assert from "node:assert/strict";
-import { createHash, createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
+import { createHash, createPublicKey, sign, verify } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { Point } from "@noble/ed25519";
@@ -32,6 +32,10 @@ import { EvidenceWork } from "../src/evidence.ts";
 import { verifyProof } from "../src/proof.ts";
 import { decodeRequest, type Request, RequestWork } from "../src/request.ts";
 import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
+import {
+  ar, bs, CBOR, clean, COVERAGE, hex, J, K, NULL, OBSERVATION, observation, privateKey, receipt, request, tx, unhex,
+} from "./hand.ts";
+import { A_REF, int, sha } from "./helpers/cbor.ts";
 
 // ---------------------------------------------------------------------------------------------
 /**
@@ -59,41 +63,6 @@ function symbolicOutcome(
 
 // A hand encoder (02 §1). Hex strings in, hex strings out.
 
-const clean = (s: string) => s.replace(/\s+/g, "");
-const unhex = (s: string): Uint8Array => {
-  const c = clean(s);
-  assert.ok(/^([0-9a-f]{2})*$/.test(c), `bad hex: ${c.slice(0, 40)}`);
-  return Uint8Array.from(Buffer.from(c, "hex"));
-};
-const hex = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.length).toString("hex");
-const sha = (b: Uint8Array): string => createHash("sha256").update(b).digest("hex");
-
-function hd(major: number, n: number | bigint): string {
-  const v = BigInt(n);
-  const top = major << 5;
-  const w = v < 24n ? 0 : v < 0x100n ? 1 : v < 0x10000n ? 2 : v < 0x100000000n ? 4 : 8;
-  const first = (top | (w === 0 ? Number(v) : 24 + Math.log2(w))).toString(16).padStart(2, "0");
-  return w === 0 ? first : first + v.toString(16).padStart(2 * w, "0");
-}
-const tx = (s: string) => {
-  const b = Buffer.from(s, "utf8");
-  return hd(3, b.length) + b.toString("hex");
-};
-const bs = (h: string) => hd(2, clean(h).length / 2) + clean(h);
-const ar = (...items: string[]) => hd(4, items.length) + items.map(clean).join("");
-function int(z: bigint): string {
-  const a = z < 0n ? -1n - z : z;
-  if (a < 1n << 64n) return hd(z < 0n ? 1 : 0, a);
-  let m = a.toString(16);
-  if (m.length % 2) m = `0${m}`;
-  return (z < 0n ? "c3" : "c2") + bs(m);
-}
-const NULL = "f6";
-
-const COVERAGE = "rhizomatic.coverage";
-const OBSERVATION = "rhizomatic.observation";
-const CBOR = "application/cbor";
-
 /** The 02 assertion around one Bytes pointer (06 §2), optionally with an extra pointer. */
 function wrap(author: string, role: string, inner: string, extra?: string): Uint8Array {
   const pointer = ar(tx(role), ar("03", tx(CBOR), bs(inner)), NULL);
@@ -102,9 +71,6 @@ function wrap(author: string, role: string, inner: string, extra?: string): Uint
       extra === undefined ? ar(pointer) : ar(pointer, extra)),
   );
 }
-const receipt = (q: string, qual: string, answer: string | null) => ar(q, qual, answer === null ? NULL : bs(answer));
-const observation = (q: string, k: string, token: string, members: string[]) =>
-  ar(q, bs(k), bs(token), ar(...members.map(bs)));
 
 // ---------------------------------------------------------------------------------------------
 // A hand signer (02 §3, 03 §§1–2) over node:crypto Ed25519.
@@ -112,11 +78,7 @@ const observation = (q: string, k: string, token: string, members: string[]) =>
 /** The RFC 8032 §7.1 test seeds: test 1 is K, test 2 is J. Published test identities only. */
 const SEED_K = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60";
 const SEED_J = "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb";
-const K = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
-const J = "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c";
 
-const privateKey = (seed: string) =>
-  createPrivateKey({ key: Buffer.from(`302e020100300506032b657004220420${seed}`, "hex"), format: "der", type: "pkcs8" });
 const publicKey = (key: string) =>
   createPublicKey({ key: Buffer.from(`302a300506032b6570032100${key}`, "hex"), format: "der", type: "spki" });
 const message = (key: string, ref: string) =>
@@ -159,7 +121,6 @@ function altSignK(body: Uint8Array, nonce: bigint): Uint8Array {
 // ---------------------------------------------------------------------------------------------
 // Fixtures: receipts §§1–2 and §§5–6
 
-const A_REF = "e37208280cc02adb1b4aa5bb87ed817ea8e0b5ca18a2f5e8f42c897c36502655";
 const N_REF = "edbdbe4e118c6f503a56dec796c7c5928df3d1d7fa90d86142e0f7aaf1cbcb7a";
 const qHand = (source: string, revision: string, boundary: string, at: string, index: string, key: string) =>
   ar(tx("rhizomatic.request"), "02", tx("preview.1"), bs(source), bs(revision), bs(boundary), "80", at, tx(index), key);
@@ -257,11 +218,6 @@ const entry = (issuer: string, pin: PinSpec): RosterEntry => ({
 
 const qa = request(QA);
 const q1 = request(Q1);
-function request(h: string): Request {
-  const r = decodeRequest(unhex(h));
-  assert.ok(r.ok, "fixture request");
-  return r.request;
-}
 
 /** A plain summary of a result: the decision, then issuers as [Key, receipt Ref or "silent"]. */
 function summary(result: ReturnType<typeof decideCoverage>) {

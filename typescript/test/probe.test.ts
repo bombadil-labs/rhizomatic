@@ -10,15 +10,15 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { inspectCoverage, type Lookup, type RosterEntry } from "../src/coverage.ts";
-import { compareDemands, type Demand, demandAt, Demands, DemandsWork } from "../src/demands.ts";
+import { inspectCoverage, type RosterEntry } from "../src/coverage.ts";
+import { type Demand, demandAt, Demands, DemandsWork } from "../src/demands.ts";
 import {
   assembleReports, inspectReports, isProbeReports, MAX_REPORTS, ProbeReports, reportAt, reportsValue,
 } from "../src/probe.ts";
-import { decodeRequest, encodeRequest, type IndexName, type Request, RequestWork } from "../src/request.ts";
+import { encodeRequest, type IndexName } from "../src/request.ts";
 import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
 import {
-  buildReports, readTextNames, checkExpression, checkOperation, encodeValue, ExpressionWork, inspectValue, makeValue, runExpression, runOperation,
+  buildReports, readTextNames, checkExpression, checkOperation, ExpressionWork, inspectValue, makeValue, runExpression, runOperation,
   type Value, ValueWork, type ValueInput, type ValueType,
 } from "../src/value.ts";
 import {
@@ -26,11 +26,15 @@ import {
   HEADER_T, hex, INCOMING_T, J, K, lab, LOCATION_KEY_T, locationKey, ma, mb, n, OBSERVATION, observation,
   POINTER_T, pointer, qHex, rec, receipt, REF_KEY_T, refKey, response, row, sha, tg, tx, unhex, withdrawalEvidence, wrap,
 } from "./hand.ts";
+import { refT } from "./helpers/rules.ts";
+import { HEAD, NEG_EMPTY, RT } from "./helpers/standing.ts";
+import { holdings, keys, neg, negK, passed, refK, refused, request, SCHEMA, SIX, TEXT } from "./helpers/strict.ts";
+import { T_SET } from "./helpers/types.ts";
+import { bytesOf } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Hand encodings of report relations (05 §§1–3 and the brief's field table)
 
-const HEAD = "85" + tx("rhizomatic.value") + "02" + tx("preview.1");
 const REPORT_T = (keyT: string) => ar("0d", rec(["component", "02"], ["disposition", "02"], ["key", keyT], ["qualification", "02"]));
 const QUAL = ["other-profiles-observed", "none-observed", "unknown"] as const;
 type Rep = readonly [component: string, disposition: "complete" | "unavailable", key: string, qualification: 0 | 1 | 2];
@@ -40,8 +44,6 @@ const relation = (keyT: string, rows: readonly Rep[]) => HEAD + REPORT_T(keyT) +
 /** A standalone Set(R) of keys already in order. */
 const keySet = (keyT: string, keys: readonly string[]) => HEAD + ar("0d", keyT) + ar(...keys);
 
-const neg = (t: string) => ar(tx("negates"), tg.ref(t));
-const RT = INCOMING_T.rt;
 const NO = 1 as const;
 const UNKNOWN = 2 as const;
 
@@ -82,67 +84,10 @@ const published = (name: string) => TABLE.find((t) => t[0] === name)![1];
 // ---------------------------------------------------------------------------------------------
 // Witness helpers
 
-const request = (h: string): Request => {
-  const r = decodeRequest(unhex(h), new RequestWork());
-  assert.ok(r.ok, "fixture request");
-  return r.request;
-};
-const T_SET = (of: ValueType): ValueType => ({ kind: "set", of });
-const TEXT: ValueType = { kind: "text" };
-const TARGET: ValueType = { kind: "target" };
-const OPT_TEXT: ValueType = { kind: "option", of: TEXT };
-const recT = (...fields: [string, ValueType][]): ValueType => ({ kind: "record", fields });
-const SCHEMA = {
-  ref: recT(["ref", { kind: "ref" }]),
-  author: recT(["author", { kind: "key" }]),
-  all: recT(),
-  location: recT(["locator", TEXT], ["scheme", TEXT]),
-  t: recT(["target", TARGET]),
-  rt: recT(["role", TEXT], ["target", TARGET]),
-  ct: recT(["context", OPT_TEXT], ["target", TARGET]),
-  crt: recT(["context", OPT_TEXT], ["role", TEXT], ["target", TARGET]),
-};
-const refT = (h: string) => ({ kind: "ref", address: unhex(h) }) as const;
-const negK = (h: string): ValueInput => [["role", { kind: "text", value: "negates" }], ["target", refT(h)]];
-const refK = (h: string): ValueInput => [["ref", refT(h)]];
-function keys(schema: ValueType, input: readonly ValueInput[], meter = new ValueWork()): Value {
-  const r = makeValue(T_SET(schema), input, meter);
-  assert.ok(r.ok, "fixture keys");
-  return r.value;
-}
-const bytesOf = (v: Value) => hex(encodeValue(v).bytes);
-function passed(demands: Demand[], meter?: DemandsWork): Demands {
-  const r = compareDemands(demands, meter);
-  assert.ok(r.ok, `expected a passed comparison, got ${r.ok ? "" : r.reason}`);
-  return r.demands;
-}
-const refused = (demands: Demand[]) => {
-  const r = compareDemands(demands);
-  return r.ok ? "passed" : r.reason;
-};
 /** The demand positions of the result positions, through reportAt. */
 const links = (run: ProbeReports) =>
   Array.from({ length: inspectReports(run).rows }, (_, r) => reportAt(run, r).demand);
 
-/** A recording lookup over a fixed snapshot. Armed, it throws on any call. */
-function holdings(bodies: Uint8Array[], proofs: Uint8Array[] = bodies.map(author)) {
-  const held = new Map<string, { bodies: Uint8Array[]; proofs: Uint8Array[] }>();
-  const at = (r: string) => {
-    let h = held.get(r);
-    if (h === undefined) held.set(r, (h = { bodies: [], proofs: [] }));
-    return h;
-  };
-  for (const body of bodies) at(sha(body)).bodies.push(body);
-  for (const p of proofs) at(hex(p.subarray(69, 101))).proofs.push(p);
-  const state = { armed: false, calls: 0 };
-  const lookup: Lookup = (ref) => {
-    if (state.armed) throw new Error("a lookup after the comparison");
-    state.calls += 1;
-    const h = held.get(hex(ref));
-    return h === undefined ? null : { bodies: [...h.bodies], proofs: [...h.proofs] };
-  };
-  return { lookup, state };
-}
 const pin = (issuer: string, observer: string, obs: Uint8Array | null): RosterEntry => ({
   issuer: unhex(issuer),
   pin: obs === null ? null : { observer: unhex(observer), observation: unhex(sha(obs)) },
@@ -176,11 +121,6 @@ const { observations: fileObservations, receipts: fileReceipts, proofs: fileProo
 
 // Questions 12–17 of coverage §6 (receipts §4): M at source 4d revision 02, A at 41 revision 01.
 const qW = (c: "M" | "A", t: string) => qHex(c === "M" ? "4d" : "41", c === "M" ? "02" : "01", "01", null, "incoming", RT, neg(t));
-const SIX: Record<number, { readonly c: "M" | "A"; readonly t: string }> = {
-  12: { c: "M", t: ma }, 13: { c: "M", t: mb }, 14: { c: "M", t: n },
-  15: { c: "A", t: ma }, 16: { c: "A", t: mb }, 17: { c: "A", t: n },
-};
-const NEG_EMPTY = response(RT, POINTER_T, []);
 const R13 = response(RT, POINTER_T, [row(neg(mb), pointer(null, 0, n, "negates", tg.ref(mb)))]);
 /** The file's evidence for question i: its observation, the receipt it lists and both author proofs. */
 function fileEvidence(i: number) {

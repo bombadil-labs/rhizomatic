@@ -8,12 +8,12 @@ import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { describe, test } from "node:test";
 import {
-  calculateBasis, calculationCorrection, calculationCorrections, calculationEndpointContributor, calculationEndpointElement, calculationEndpointRead, calculationEndpointReads,
-  calculationEndpointRow, calculationEndpointUse, calculationEntryUses, calculationIncomingRow, calculationIncomingUse, calculationInstruction,
-  calculationMember, calculationPair, calculationPairField, calculationUse, calculationUseKind, calculationUses, calculationVertex, CalculationWork,
-  type BasisCalculation,
+  calculateBasis, calculationCorrection, calculationCorrections, calculationEndpointContributor, calculationEndpointElement,
+  calculationEndpointRead, calculationEndpointReads, calculationEndpointRow, calculationEndpointUse, calculationEntryUses,
+  calculationIncomingRow, calculationIncomingUse, calculationInstruction, calculationMember, calculationPair, calculationPairField,
+  calculationUse, calculationUses, calculationVertex, CalculationWork, type BasisCalculation,
 } from "../src/calculation.ts";
-import { projectCalculationRead, projectEndpoints, EndpointWork, decodeValue, encodeValue, setSize, ValueWork, type Value } from "../src/value.ts";
+import { projectCalculationRead, projectEndpoints, EndpointWork, decodeValue, setSize, ValueWork } from "../src/value.ts";
 import { ar, bs, header, HEADER_T, hex, J, K, PROOF_T, proofRow, REF_KEY_T, refKey, response, sha, tx, unhex } from "./hand.ts";
 import { calculated, fresh, inputsOf } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
@@ -27,8 +27,9 @@ import {
   A, B, BODY_RESP_T, C, CHECK, CHECK_OUTPUTS, HOST, KID, KID_PORTS, KID_SLOTS, CHECK_PARAMS, CHECK_RULE, checkDecide, checkPorts, checkProgram, headerOf, pairHex, worldClaim,
   worldEntries, worldModel, type CheckSlots, type HandFields, type World, type WorldModel,
 } from "./headers-fixture.ts";
+import { trace } from "./helpers/snapshots.ts";
+import { enc } from "./helpers/values.ts";
 
-const enc = (v: Value) => hex(encodeValue(v).bytes);
 const s = (source: string, target: string, n: bigint) => ({ source, target, role: "s", n, d: 1n, context: null });
 const SLOTS: CheckSlots = { u: ["z"], h: ["aa", "z"], p: ["z", "aa"] };
 /** Each Ref has a Header in aa and proofs 00 K, 01 J in z and 00 K, 02 K in aa: digit 7 of §26. */
@@ -41,14 +42,6 @@ const selfEq = (e: string) => RX.bin("eq", e, e);
 const lit = (b: boolean) => RX.bool(b);
 const FIELDS = ["sourceHeader", "sourceSigners", "targetHeader", "targetSigners"] as const;
 
-/** Every use's kind and table position, in global use order. */
-function trace(c: BasisCalculation): [string, number][] {
-  return Array.from({ length: calculationUses(c) }, (_, u) => {
-    const kind = calculationUseKind(c, u);
-    const entry = kind === "read" ? calculationUse(c, u).entry : kind === "incoming" ? calculationIncomingUse(c, u).entry : calculationEndpointUse(c, u).entry;
-    return [kind, entry];
-  });
-}
 /** Calculate a world under a program and compare every pair, field, read and port with the hand model. */
 function checked(w: World, prog: string, actArg = true): { c: BasisCalculation; m: WorldModel; meter: CalculationWork } {
   const m = worldModel(w);

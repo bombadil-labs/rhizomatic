@@ -15,10 +15,10 @@ import { describe, test } from "node:test";
 import { correctionJudgment, correctionSourceRead, correctionSources, inspectCorrection } from "../src/correct.ts";
 import { checkProgram, runCorrection, runProgramSlots, runResults, type ProgramRun } from "../src/program.ts";
 import {
-  encodeValue, inspectValue, judgmentCorrelate, judgmentCorrelatePointer, judgmentCorrelateRow, judgmentPair, makeValue, sourcePointer, ValueWork,
-  type CorrelateFields, type RuleJudgment, type Value, type ValueInput, type ValueType,
+  encodeValue, inspectValue, judgmentCorrelate, judgmentCorrelatePointer, judgmentCorrelateRow, judgmentPair, sourcePointer,
+  type CorrelateFields, type RuleJudgment, type Value, type ValueType,
 } from "../src/value.ts";
-import { decl, opd, program, X } from "./policy-fixture.ts";
+import { decl, opd, program } from "./policy-fixture.ts";
 import { refusal } from "./restrictions-helpers.ts";
 import {
   ACCORD_FORM, ar, c, clean, decisionRows, f, a, b, d, G_ROWS, G_T, hex, I_T, K, model, R_T, REF, ruleOf, sha, T_T, tx, unhex, type Model,
@@ -28,11 +28,14 @@ import {
   withhold, withheldLQ, type Lab, type Vary,
 } from "./rows-fixture.ts";
 import { pointer, POINTER_T, REF_KEY_T, refKey, response, row } from "./hand.ts";
+import { refIn } from "./helpers/endpoints.ts";
+import { FALSE } from "./helpers/programs.ts";
+import { T_SET } from "./helpers/types.ts";
+import { make } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
 // The program: D, roles, grants, K and role; slots S, H and P; one correction; its three ports.
 
-const FALSE = X.literal("00", "f4");
 const RULE20 = ruleOf([[ACCORD_FORM(), "suppress"]], "dispute");
 const programOf = (rule: string) => clean(program({
   params: [decl.param("D", "relation", I_T), decl.param("roles", "relation", R_T), decl.param("grants", "relation", G_T), decl.param("K", "value", "07"),
@@ -47,14 +50,7 @@ const planOf = (h: string) => {
   return r.plan;
 };
 
-const T_SET = (of: ValueType): ValueType => ({ kind: "set", of });
 const G_TY: ValueType = T_SET({ kind: "record", fields: [["ref", { kind: "ref" }], ["sourceSigners", T_SET({ kind: "key" })], ["target", { kind: "ref" }]] });
-function make(type: ValueType, input: unknown): Value {
-  const r = makeValue(type, input as ValueInput, new ValueWork());
-  assert.ok(r.ok, "fixture value");
-  return r.value;
-}
-const refIn = (h: string) => ({ kind: "ref", address: unhex(h) });
 const grants = (rows: readonly number[] = [0, 1, 2, 3, 4, 5, 6]) => make(G_TY, rows.map((i) => {
   const [r, ks, t] = G_ROWS[i]!;
   return [["ref", refIn(r)], ["sourceSigners", ks.map((k) => ({ kind: "key", key: unhex(k) }))], ["target", refIn(t)]];

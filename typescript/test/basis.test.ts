@@ -28,8 +28,8 @@ import {
   type BasisSpec,
 } from "./basis-fixture.ts";
 import { A_SPEC, header, INCOMING_T, incomingKey, POINTER_T, refKey, tg } from "./hand.ts";
+import { measure } from "./helpers/claims.ts";
 
-const measure = (h: string) => [unhex(h).length, sha(h)] as const;
 /** Decode with and without the expected digest, rebuild from inspection, and check both projections by hand. */
 function accept(spec: BasisSpec, want: { octets: number; digest: string }) {
   const h = basisHex(spec);

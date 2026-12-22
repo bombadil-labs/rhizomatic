@@ -17,7 +17,6 @@ import {
 } from "../src/result.ts";
 import { POLICY } from "./calls-fixture.ts";
 import { graphOf, lazyValue, value } from "./restrictions-helpers.ts";
-import { causesHex, decisionsHex, survivorsHex } from "./shared-fixture.ts";
 import { BUDGET, G, REPORT, V12 } from "./threshold-fixture.ts";
 import {
   bindOf as handoffBind, file, labOf as handoffLab, m, ma, mb, n, SNAPSHOTS, tableOf as handoffTable, type Snapshot,
@@ -27,7 +26,8 @@ import {
   answer, CONNECT_01, CONNECT_05, CONNECT_GRAPH, contributors, go as toolGo, labFor, LOOSE_01, LOOSE_GRAPH, looseUses, ok as toolOk,
 } from "./loose-fixture.ts";
 import { usesOf as connectUses } from "./connect-fixture.ts";
-import { answerItem, ar, candidatesItem, clean, field, hex, measure, refusalItem, sha, tx, unhex } from "./result-fixture.ts";
+import { answerItem, candidatesItem, clean, field, hex, measure, refusalItem, sha, unhex } from "./result-fixture.ts";
+import { arming, GRAPHS, NINE, TRACE, type Name } from "./helpers/snapshots.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Helpers
@@ -66,11 +66,6 @@ function agree(observations: readonly Observation[]) {
       }
     }
   }
-}
-/** Routes and decisions that throw once armed. */
-function arming() {
-  let armed = false;
-  return { guard: () => { if (armed) throw new Error("an armed route or decision was called"); }, arm: () => { armed = true; } };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -190,30 +185,6 @@ describe("result bytes §6: Connect at 05 and Loose at 01, both tool orders", ()
 // ---------------------------------------------------------------------------------------------
 // §6 and handoff §3: One, Two and Trace
 
-const ONE = hex(file("one.cbor"));
-const TWO = hex(file("two.cbor"));
-type Name = "One" | "Two";
-const GRAPHS: Record<Name, () => ProgramGraph> = {
-  One: lazyValue(() => graphOf(ONE, [POLICY])),
-  Two: lazyValue(() => graphOf(TWO, [POLICY])),
-};
-// Trace: One with four more outputs (program bytes §13 "Select an explanation"), as in ./observed-handoff.test.ts.
-const TRACE_T = {
-  survivors: ar("0d", ar("0e", ar(ar(tx("ref"), "06")))),
-  causes: ar("0d", ar("0e", ar(ar(tx("disputes"), ar("0d", "06")), ar(tx("suppressors"), ar("0d", "06")), ar(tx("target"), "06")))),
-  decisions: ar("0d", ar("0e", ar(ar(tx("disposition"), "02"), ar(tx("effective"), "00"), ar(tx("source"), "06"), ar(tx("target"), "06")))),
-};
-const TRACE = (() => {
-  const h = ONE;
-  const outputs = h.slice(h.lastIndexOf("82" + "83" + tx("verdicts")));
-  const extra = [
-    ar(tx("signed"), ar("0d", ar("0e", ar(ar(tx("ref"), "06")))), ar(tx("d"), tx("rows"))),
-    ar(tx("survivors"), TRACE_T.survivors, ar(tx("standing"), tx("survivors"))),
-    ar(tx("causes"), TRACE_T.causes, ar(tx("standing"), tx("causes"))),
-    ar(tx("decisions"), TRACE_T.decisions, ar(tx("standing"), tx("decisions"))),
-  ];
-  return h.slice(0, h.length - outputs.length) + "86" + outputs.slice(2) + extra.join("");
-})();
 const TRACE_GRAPH = lazyValue(() => graphOf(TRACE, [POLICY]));
 const argsOf = (): [string, Value][] => [["report", value(REPORT)], ["budget", value(BUDGET)], ["g", value(G[1])]];
 
@@ -253,16 +224,6 @@ const EXPECTED: Record<Snapshot, Record<Name, { candidates: string; answer: stri
   start: { One: { candidates: HANDOFF.ba, answer: HANDOFF.answerX }, Two: { candidates: HANDOFF.ba, answer: HANDOFF.answerX } },
   withdraw: { One: { candidates: HANDOFF.a, answer: HANDOFF.answerX }, Two: { candidates: HANDOFF.empty, answer: HANDOFF.emptyVerdicts } },
   restore: { One: { candidates: HANDOFF.ba, answer: HANDOFF.answerX }, Two: { candidates: HANDOFF.ba, answer: HANDOFF.answerX } },
-};
-// Discovery §10's nine results.
-const NINE: Record<Snapshot, { survivors: string; causes: string; decisions: string }> = {
-  start: { survivors: survivorsHex([mb, ma]), causes: causesHex([[mb, [], []], [ma, [], []]]), decisions: decisionsHex([]) },
-  withdraw: { survivors: survivorsHex([ma]), causes: causesHex([[ma, [], []], [n, [], []], [mb, [n], []]]), decisions: decisionsHex([[n, mb, "suppress", true]]) },
-  restore: {
-    survivors: survivorsHex([mb, ma]),
-    causes: causesHex([[m, [], []], [mb, [], []], [ma, [], []], [n, [m], []]]),
-    decisions: decisionsHex([[n, mb, "suppress", false], [m, n, "suppress", true]]),
-  },
 };
 const TRACE_ITEMS = Object.fromEntries(SNAPSHOTS.map((s) => [s, {
   answer: answerItem([field("survivors", NINE[s].survivors)]),

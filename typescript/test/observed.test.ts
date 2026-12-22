@@ -20,26 +20,21 @@ import {
   compareObservations, isObservation, Observation, observationField, observationFields, observationForm, observationLabels, observationRefusal,
   ObservationWork, projectObservation,
 } from "../src/observation.ts";
-import { listed } from "./computed-fixture.ts";
-import { call, arg, catQ, ECHO, ECHO_IFACE, iface, imp, INSPECT, INSPECT_IFACE, src, X_HEADERS, X_POINTERS, XB, x, type Cat } from "./calls-fixture.ts";
-import { column, decl, I_, I_T, opd, program, PROGRAM_P, PROGRAM_Q, qValue, standalone, store, X, type Call } from "./policy-fixture.ts";
-import { declared } from "./threshold-fixture.ts";
-import { graphOf } from "./restrictions-helpers.ts";
-import { EMPTY_H } from "./calls-fixture.ts";
+import { call, arg, catQ, ECHO, ECHO_IFACE, iface, imp, INSPECT, INSPECT_IFACE, src, x, type Cat } from "./calls-fixture.ts";
+import { decl, I_, I_T, opd, program, PROGRAM_P, PROGRAM_Q, qValue, standalone, X, type Call } from "./policy-fixture.ts";
+import { answered, graphOf } from "./restrictions-helpers.ts";
 import {
   ar, assignments, clean, FALSE_ROW, hex, NO_ROWS, ONE_ROW, sha, T, tx, TWIN, TWIN7, TWIN7_LABELS, TWIN_INS, TWIN_LABELS, TWIN_OPERAND,
   TWIN_PARAMS, twinInstructions, twinMarks, unhex, value,
 } from "./observed-fixture.ts";
+import { planOf } from "./helpers/programs.ts";
+import { KX } from "./helpers/snapshots.ts";
+import { enc } from "./helpers/values.ts";
+import { catalog } from "./result-fixture.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Helpers
 
-const enc = (v: Value) => hex(encodeValue(v).bytes);
-const planOf = (h: string): ProgramPlan => {
-  const c = checkProgram(unhex(h));
-  assert.ok(c.ok, "the hand program checks");
-  return c.plan;
-};
 const site = (r: ObservedResult) => (r.ok ? "ok" : `${r.reason} ${JSON.stringify(r.site)}`);
 const ROOT = "invalid-binding []";
 type Level = "answer" | "candidates";
@@ -257,23 +252,8 @@ describe("the old run, no designation and a valid designation", () => {
 // Programs §2 Inspect, observation §§7 and 10
 
 const C1: Cat = { source: "43", revision: "01" };
-/** Inspect's catalog column: body(x) as given, pointers(x) as given, each with fresh stipulated evidence. */
-function catalog(log: Call[], o: { body?: "supply" | "withhold" | "miss"; pointers?: "supply" | "withhold" } = {}, guard: () => void = () => {}) {
-  const s = store();
-  const bq = catQ(C1, "body", x);
-  if (o.body === "miss") listed(s, bq, EMPTY_H, EMPTY_H, []);
-  else listed(s, bq, X_HEADERS, o.body === "withhold" ? null : X_HEADERS, o.body === "withhold" ? [] : [XB]);
-  if (o.pointers !== undefined) {
-    listed(s, catQ(C1, "pointers", x), X_POINTERS, o.pointers === "withhold" ? null : X_POINTERS, o.pointers === "withhold" ? [] : [XB]);
-  }
-  const c = column("C", { source: C1.source, revision: C1.revision, boundary: "01" }, s, log);
-  const wrap = <F extends (...a: never[]) => unknown>(f: F) => ((...a: never[]) => { guard(); return f(...a); }) as unknown as F;
-  return declared({ ...c, pins: wrap(c.pins), lookup: wrap(c.lookup), answer: wrap(c.answer!) });
-}
-const KX = () => value(qValue([x]));
 const X1 = clean(qValue([x]));
 const X0 = clean(qValue([]));
-const answered = (log: Call[]) => log.filter((c) => c.kind === "answer").map((c) => c.arg);
 
 const INSPECT_PLAN = planOf(INSPECT);
 const PIN_INSPECT = sha(INSPECT);

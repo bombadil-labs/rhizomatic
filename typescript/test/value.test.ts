@@ -18,32 +18,13 @@ import {
   Value,
   ValueWork,
   type Ordering,
-  type ValueType,
 } from "../src/value.ts";
+import { B, N, none, some, T } from "./helpers/targets.ts";
+import { bool, list, num, option, record, set, target, text, tuple, type Ty } from "./helpers/types.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Spelling helpers. Types and inputs are plain data; nothing here sorts or deduplicates.
 
-type Ty = ValueType;
-const bool: Ty = { kind: "bool" };
-const num: Ty = { kind: "number" };
-const text: Ty = { kind: "text" };
-const target: Ty = { kind: "target" };
-const option = (of: Ty): Ty => ({ kind: "option", of });
-const list = (of: Ty): Ty => ({ kind: "list", of });
-const set = (of: Ty): Ty => ({ kind: "set", of });
-const record = (...fields: [string, Ty][]): Ty => ({ kind: "record", fields });
-const tuple = (...items: Ty[]): Ty => ({ kind: "tuple", items });
-
-const B = (value: boolean): Target => ({ kind: "bool", value });
-const N = (numerator: bigint | number, denominator: bigint | number = 1n): Target => ({
-  kind: "number",
-  numerator: BigInt(numerator),
-  denominator: BigInt(denominator),
-});
-const T = (value: string): Target => ({ kind: "text", value });
-const none = { kind: "none" } as const;
-const some = (value: unknown) => ({ kind: "some", value });
 const octets = (...values: number[]): Uint8Array => Uint8Array.from(values);
 /** 32 octets: the given prefix, padded on the right with zeros. */
 const pad32 = (...prefix: number[]): Uint8Array => {

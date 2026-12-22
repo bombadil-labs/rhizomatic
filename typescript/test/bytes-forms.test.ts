@@ -18,11 +18,11 @@ import type { Target } from "../src/assertion.ts";
 import { calculationArgument, calculationArgumentItems, calculationInstruction } from "../src/calculation.ts";
 import { checkProgram, resolveProgram, runArgumentItems, runInstruction } from "../src/program.ts";
 import {
-  checkExpression, checkOperation, encodeValuePair, ExpressionWork, expressionType, inspectItems, inspectValue, makeValue, runExpression, runOperation, ValueWork,
-  type ParameterDeclaration, type Value, type ValueType,
+  checkExpression, checkOperation, encodeValuePair, ExpressionWork, expressionType, inspectItems, inspectValue, makeValue,
+  runExpression, runOperation, ValueWork, type ParameterDeclaration, type Value,
 } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
-import { arg, call, iface, imp, port, table } from "./calls-fixture.ts";
+import { arg, call, iface, imp, port } from "./calls-fixture.ts";
 import { decl, opd, program, X } from "./policy-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, retain } from "./retain-fixture.ts";
@@ -31,25 +31,16 @@ import {
   ALPHA_T, ALPHABET, alphabet, alphabetInputs, alphabetRun, ar, bs, clean, CLIPS, expand, f1, hex, itemsOf, numP, OCTETS_E, OPENED, OUTPUTS, PARAMS,
   SITES_T, sha, tx, unhex, USED, valueOf,
 } from "./alphabet-fixture.ts";
+import { lit } from "./helpers/expressions.ts";
+import { both, guarded, invalidX } from "./helpers/guards.ts";
+import { bool, list, num, record, target, text, type Ty } from "./helpers/types.ts";
+import { make } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Shared helpers
 
-type Ty = ValueType;
-const bool: Ty = { kind: "bool" };
-const num: Ty = { kind: "number" };
-const text: Ty = { kind: "text" };
 const bytes: Ty = { kind: "bytes" };
-const target: Ty = { kind: "target" };
-const list = (of: Ty): Ty => ({ kind: "list", of });
-const record = (...fields: [string, Ty][]): Ty => ({ kind: "record", fields });
-function make(type: Ty, input: unknown): Value {
-  const r = makeValue(type, input, new ValueWork());
-  assert.ok(r.ok, "a test input");
-  return r.value;
-}
 const B = (media: string, contents: Uint8Array | number[]): Target => ({ kind: "bytes", media, contents: Uint8Array.from(contents) });
-const lit = (v: Value) => ["literal", v];
 const fld = (e: unknown, s: unknown) => ["field", e, s];
 const pairHex = (v: Value) => hex(encodeValuePair(v).bytes);
 const shown = (v: Value) => arrayItems(pairHex(v))[1]!;
@@ -62,14 +53,7 @@ function evaluate(syntax: unknown, params: readonly ParameterDeclaration[] = [],
   assert.ok(r.ok, "runs");
   return { value: shown(r.value), pair: pairHex(r.value), meter, result: r.value };
 }
-const invalidX = (syntax: unknown, params: readonly ParameterDeclaration[] = [], row?: Ty, m?: string) =>
-  assert.deepEqual(checkExpression(syntax, row, params), { ok: false, reason: "invalid-program" }, m);
 const at = (k: number) => `invalid-program [["instructions",${k}]]`;
-function both(h: string, items: readonly string[] = []): string {
-  const s = refusal(checkProgram(unhex(h)));
-  assert.equal(refusal(resolveProgram(unhex(sha(h)), table([h, ...items]).lookup)), s, "the resolved root agrees");
-  return s;
-}
 
 // ---------------------------------------------------------------------------------------------
 // §40 selector edits
@@ -330,24 +314,6 @@ describe("octets as a call argument; a sparse caller; demand on a skipped arm an
 
 // ---------------------------------------------------------------------------------------------
 // Reads, sites and comparisons
-
-/** An array whose listed indexes may each be read `allowed` times; every read is counted. */
-function guarded(items: readonly unknown[], indexes: readonly number[], allowed: number) {
-  const reads = new Map<number, number>();
-  const out: unknown[] = [...items];
-  for (const i of indexes) {
-    Object.defineProperty(out, i, {
-      enumerable: true,
-      get() {
-        const n = (reads.get(i) ?? 0) + 1;
-        reads.set(i, n);
-        if (n > allowed) throw new Error(`index ${i} read ${n} times`);
-        return items[i];
-      },
-    });
-  }
-  return { syntax: out, reads };
-}
 
 describe("one read per appearance; a nested List constructor beside a selection; a comparison with 256 Numbers", () => {
   const params: ParameterDeclaration[] = [["b", "value", bytes]];

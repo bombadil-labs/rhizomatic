@@ -21,15 +21,16 @@ import { bodyResp, proofResp } from "./policy-fixture.ts";
 import { FIVE, handoffFile } from "./replay-fixture.ts";
 import { arrayItems, questionParts, retain } from "./retain-fixture.ts";
 import { ask, claimOf, itemsOf, type Claim } from "./question-fixture.ts";
-import { entriesOf, labOf } from "./handoff-fixture.ts";
+import { entriesOf } from "./handoff-fixture.ts";
 import {
   ar, bs, check, clean, EVALUATION_ITEMS, evaluationWith, FILE, FILE_POSITION, hex, holding, J, K, matchOf, member, oneRecipient, ORIGINAL_PROOFS,
   ORIGINAL_REQUESTS, P, pin, proofRef, Q4, sha, sized, trace, twoRecipient, TWO_CONTEXT, unhex, withAuthorities, WITHDRAW_PINS, Z, Z2,
   type EntryExpectation, type Holdings,
 } from "./listed-fixture.ts";
 import { hd, O1_PROOF as O1_PROOF_HEX } from "./hand.ts";
+import { utf8Order } from "./helpers/cbor.ts";
+import { LAB } from "./helpers/relay.ts";
 
-const LAB = labOf("withdraw");
 /** The stipulated observation and receipt of each q, from the handoff fixture's evidence. */
 const EVIDENCE = new Map([...LAB.evidence].map(([k, ev]) => [clean(LAB.questions.get(k)!.q), { o: ev.o, z: ev.z }] as const));
 const COMMITTED = new Map([...LAB.questions.values()].map((x) => [clean(x.q), sha(clean(x.resp))] as const));
@@ -54,8 +55,6 @@ const entriesFor = (qs: readonly string[]): EntryExpectation[] => qs.map((q) => 
   };
 });
 const ALL = new Map([...FILE, Z2].map((b) => [sha(b), b] as const));
-/** The 21 q in 14 §2 table order by hand (component, index, key), as in ./question-requests.test.ts. */
-const utf8Order = (a: string, b: string) => Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
 const ORDERED_Q = (() => {
   const seen = new Map<string, { name: string; q: string }>();
   for (const k of entriesOf("withdraw")) {

@@ -27,6 +27,7 @@ import {
   ar, argsOf, BOARD_T, EDITS, model, num, panel, PANEL, PANEL_BYTES, PANEL_FILE, PANEL_OCTETS, PANEL_PIN, panelRun, sha, tx, VARIANTS,
   verifyPanel, calcSites, execSites, type Edit, type Model, type Sites, type Variant,
 } from "./panel-fixture.ts";
+import { hex } from "./hand.ts";
 
 const CONCATENATIONS = {
   answer: [10, 5768, "a9f01d4ff8a41a1bccd2787d6f8b38adf36a3f28baac6f0ed90390af2352f5b7"],
@@ -52,7 +53,6 @@ const LEVELS = {
   replay: ["1877a62b1e5d4ad055f75915811d858650724d4ed523ef7f3f55f5728355f2e6", "0daa8264b656a541e197f27df9e204109585041f71862f59f24884b8fb419a24"],
 } as const;
 type Level = keyof typeof LEVELS;
-const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 const byte = (x: number) => x.toString(16).padStart(2, "0");
 /** Reducer ordinals of board in declaration order. */
 const UNIQUE = 0;

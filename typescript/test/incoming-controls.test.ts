@@ -26,9 +26,9 @@ import {
   A, AA, B, C, cmp, gridCase, gridPointers, hText, incomingEntry, keyHex, model, ports, REVIEW, REVIEW_RULE, reviewClaim, reviewDecide,
   reviewModel, RESP_T, roleTest, tableOrder, Z, type Ptr, type ReviewCase,
 } from "./incoming-fixture.ts";
+import { enc } from "./helpers/values.ts";
 
 const GRAPH = lazyValue(() => graphOf(REVIEW, []));
-const enc = (v: Value) => hex(encodeValue(v).bytes);
 const p = (source: string, target: string, role: string, over: Partial<Ptr> = {}): Ptr => ({ source, target, role, n: 0n, d: 1n, context: null, ...over });
 
 // ---------------------------------------------------------------------------------------------

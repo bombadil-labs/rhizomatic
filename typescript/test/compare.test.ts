@@ -25,6 +25,7 @@ import {
   argsOf, compare, COMPARE, COMPARE_BYTES, COMPARE_FILE, COMPARE_OCTETS, COMPARE_PIN, compareRun, DISTINCT_T, model, ORDERED_T, sha,
   VARIANTS, verifyCompare, type Model, type Variant,
 } from "./compare-fixture.ts";
+import { hex } from "./hand.ts";
 
 const CONCATENATIONS = {
   answer: [5, 6024, "c9285f1f0bf287374aa4db67161f6226833d38d206815666fe5a25655ea1c0e6"],
@@ -50,7 +51,6 @@ const LEVELS = {
   replay: ["c2c7b91274cfb91a8cdec3f1cb7322fba64b55e62b7cef08eac2915840547c9f", "ce7f20c66ac22ca037059778c686f5fb3f1c1094e3c8cdd16c3d564e287a3089"],
 } as const;
 type Level = keyof typeof LEVELS;
-const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 
 /** §28's run order: variants 0 to 3, within each masks 0 to 7. */
 const RUNS: { variant: Variant; mask: number }[] = [];

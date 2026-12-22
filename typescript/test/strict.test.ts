@@ -13,10 +13,10 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { inspectCoverage, type Lookup, type RosterEntry } from "../src/coverage.ts";
-import { compareDemands, type Demand, demandAt, Demands, DemandsWork } from "../src/demands.ts";
+import { inspectCoverage, type RosterEntry } from "../src/coverage.ts";
+import { type Demand, demandAt, Demands, DemandsWork } from "../src/demands.ts";
 import { assembleReports, inspectReports } from "../src/probe.ts";
-import { decodeRequest, encodeRequest, type IndexName, type Request, RequestWork } from "../src/request.ts";
+import { encodeRequest, type IndexName } from "../src/request.ts";
 import { inspectResponse, rowEvidence } from "../src/response.ts";
 import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
 import {
@@ -24,32 +24,32 @@ import {
   strictValue, type StrictResult,
 } from "../src/strict.ts";
 import {
-  buildUnion, checkExpression, checkOperation, decodeValue, encodeValue, ExpressionWork, inspectValue, makeValue, runExpression,
-  runOperation, type Value, ValueWork, type ValueInput, type ValueType,
+  buildUnion, checkExpression, checkOperation, decodeValue, ExpressionWork, inspectValue, makeValue, runExpression, runOperation,
+  type Value, ValueWork, type ValueInput, type ValueType,
 } from "../src/value.ts";
 import {
-  A, A_SPEC, ALL_KEY, ALL_KEY_T, ar, author, AUTHOR_KEY_T, authorKey, B, B_SPEC, bodyHex, bs, C, C1, C2, clean, COVERAGE,
-  ctxP, header, HEADER_T, hex, INCOMING_T, incomingKey, J, K, L, lab, LOCATION_KEY_T, locationKey, M, m, ma, mb, N, n,
-  O1, O1_SPEC, o1, OBSERVATION, observation, P, P2, pointer, POINTER_T, PROOF_T, proofRow, Q, qHex, rec, receipt,
-  REF_KEY_T, refKey, response, row, sha, tg, tx, unhex, withdrawalEvidence, wrap, a, b, type BodySpec,
+  A, A_SPEC, ALL_KEY, ALL_KEY_T, ar, author, AUTHOR_KEY_T, authorKey, B, B_SPEC, bodyHex, bs, C, C1, C2, clean, COVERAGE, ctxP,
+  header, HEADER_T, hex, INCOMING_T, incomingKey, J, K, L, lab, LOCATION_KEY_T, locationKey, M, m, ma, mb, N, n, O1, O1_SPEC, o1,
+  OBSERVATION, observation, P, P2, pointer, POINTER_T, PROOF_T, proofRow, Q, qHex, rec, receipt, REF_KEY_T, refKey, response, row,
+  sha, tg, tx, unhex, wrap, a, b, type BodySpec,
 } from "./hand.ts";
+import { refT } from "./helpers/rules.ts";
+import { HEAD, NEG_EMPTY, RT } from "./helpers/standing.ts";
+import {
+  holdings, keys, neg, negK, ONLY_N, passed, recT, refK, refused, request, ROW_N, SCHEMA, SIX, summary, TEXT,
+} from "./helpers/strict.ts";
+import { T_SET } from "./helpers/types.ts";
+import { bytesOf } from "./helpers/values.ts";
+import { FILE } from "./helpers/withdrawal.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Hand encodings (05 §§1–3)
 
-const HEAD = "85" + tx("rhizomatic.value") + "02" + tx("preview.1");
 /** A standalone Set(R) of keys already in order. */
 const keySet = (keyT: string, keys: readonly string[]) => HEAD + ar("0d", keyT) + ar(...keys);
 const utf8hex = (s: string) => Buffer.from(s, "utf8").toString("hex");
 
-// The handoff (coverage §10 "One withdrawal, two copies"). Keys by Ref sort b, a, n.
-const RT = INCOMING_T.rt;
-const neg = (t: string) => ar(tx("negates"), tg.ref(t));
-const NEG_EMPTY = response(RT, POINTER_T, []);
-/** N: the row at b from n's pointer 0. D: the row at n from m's pointer 0. */
-const ROW_N = row(neg(mb), pointer(null, 0, n, "negates", tg.ref(mb)));
 const ROW_D = row(neg(n), pointer(null, 0, m, "negates", tg.ref(n)));
-const ONLY_N = response(RT, POINTER_T, [ROW_N]);
 const ONLY_D = response(RT, POINTER_T, [ROW_D]);
 const N_AND_D = response(RT, POINTER_T, [ROW_N, ROW_D]);
 
@@ -115,45 +115,6 @@ describe("coverage §10 lengths and hashes, by hand", () => {
 // ---------------------------------------------------------------------------------------------
 // Witness helpers
 
-const request = (h: string): Request => {
-  const r = decodeRequest(unhex(h), new RequestWork());
-  assert.ok(r.ok, "fixture request");
-  return r.request;
-};
-const T_SET = (of: ValueType): ValueType => ({ kind: "set", of });
-const TEXT: ValueType = { kind: "text" };
-const TARGET: ValueType = { kind: "target" };
-const OPT_TEXT: ValueType = { kind: "option", of: TEXT };
-const recT = (...fields: [string, ValueType][]): ValueType => ({ kind: "record", fields });
-const SCHEMA = {
-  ref: recT(["ref", { kind: "ref" }]),
-  author: recT(["author", { kind: "key" }]),
-  all: recT(),
-  location: recT(["locator", TEXT], ["scheme", TEXT]),
-  t: recT(["target", TARGET]),
-  rt: recT(["role", TEXT], ["target", TARGET]),
-  ct: recT(["context", OPT_TEXT], ["target", TARGET]),
-  crt: recT(["context", OPT_TEXT], ["role", TEXT], ["target", TARGET]),
-};
-const refT = (h: string) => ({ kind: "ref", address: unhex(h) }) as const;
-const negK = (h: string): ValueInput => [["role", { kind: "text", value: "negates" }], ["target", refT(h)]];
-const refK = (h: string): ValueInput => [["ref", refT(h)]];
-function keys(schema: ValueType, input: readonly ValueInput[], meter = new ValueWork()): Value {
-  const r = makeValue(T_SET(schema), input, meter);
-  assert.ok(r.ok, "fixture keys");
-  return r.value;
-}
-const bytesOf = (v: Value) => hex(encodeValue(v).bytes);
-
-function passed(demands: Demand[], meter?: DemandsWork): Demands {
-  const r = compareDemands(demands, meter);
-  assert.ok(r.ok, `expected a passed comparison, got ${r.ok ? "" : r.reason}`);
-  return r.demands;
-}
-const refused = (demands: Demand[]) => {
-  const r = compareDemands(demands);
-  return r.ok ? "passed" : r.reason;
-};
 function strictOk(result: StrictResult): StrictRead {
   assert.ok(result.ok, "expected a strict read");
   return result.read;
@@ -162,37 +123,6 @@ function read(index: IndexName, k: Value, names: string[], demands: Demand[], me
   return strictOk(assembleStrict(index, k, names, passed(demands, meter), meter));
 }
 
-/** Everything a reader can see about a run, by direct access. */
-function summary(run: StrictRead) {
-  const f = inspectStrict(run);
-  const k = inspectValue(f.keys).value as readonly unknown[];
-  return {
-    bytes: bytesOf(f.value),
-    ranges: k.map((_, i) => { const r = strictRange(run, i); return [r.start, r.end]; }),
-    groups: Array.from({ length: f.rows }, (_, r) => contributorsAt(run, r).map((x) => [x.demand, x.row])),
-    misses: strictMisses(run),
-  };
-}
-
-/** A recording lookup over a fixed snapshot. Armed, it throws on any call. */
-function holdings(bodies: Uint8Array[], proofs: Uint8Array[] = bodies.map(author)) {
-  const held = new Map<string, { bodies: Uint8Array[]; proofs: Uint8Array[] }>();
-  const at = (r: string) => {
-    let h = held.get(r);
-    if (h === undefined) held.set(r, (h = { bodies: [], proofs: [] }));
-    return h;
-  };
-  for (const body of bodies) at(sha(body)).bodies.push(body);
-  for (const p of proofs) at(hex(p.subarray(69, 101))).proofs.push(p);
-  const state = { armed: false, calls: 0 };
-  const lookup: Lookup = (ref) => {
-    if (state.armed) throw new Error("a lookup after the comparison");
-    state.calls += 1;
-    const h = held.get(hex(ref));
-    return h === undefined ? null : { bodies: [...h.bodies], proofs: [...h.proofs] };
-  };
-  return { lookup, state };
-}
 const pin = (issuer: string, observer: string, obs: Uint8Array): RosterEntry =>
   ({ issuer: unhex(issuer), pin: { observer: unhex(observer), observation: unhex(sha(obs)) } });
 
@@ -241,13 +171,8 @@ const toKeys = (v: Value) => projectWith(v, ["field", ["row"], "key"]);
 // ---------------------------------------------------------------------------------------------
 // Evidence 1 and 2: one withdrawal, two copies
 
-const FILE = withdrawalEvidence();
 /** Questions 12–17 of coverage §6 at revision rev of M (source 4d) or A (source 41). */
 const qH = (c: "M" | "A", target: string, rev: string) => qHex(c === "M" ? "4d" : "41", rev, "01", null, "incoming", RT, neg(target));
-const SIX: Record<number, { readonly c: "M" | "A"; readonly t: string }> = {
-  12: { c: "M", t: ma }, 13: { c: "M", t: mb }, 14: { c: "M", t: n },
-  15: { c: "A", t: ma }, 16: { c: "A", t: mb }, 17: { c: "A", t: n },
-};
 /** The file's question i (M at revision 02, A at 01) with its observation and receipt. */
 function fileEvidence(i: number) {
   const q = qH(SIX[i]!.c, SIX[i]!.t, SIX[i]!.c === "M" ? "02" : "01");

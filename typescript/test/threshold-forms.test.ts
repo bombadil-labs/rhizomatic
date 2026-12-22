@@ -11,80 +11,29 @@ import { ExecutionLimit, Unimplemented } from "../src/restricted.ts";
 import { encodeValue, makeValue, setSize, type Value, type ValueType } from "../src/value.ts";
 import {
   checkProgram, programInstruction, ProgramWork, resolveProgram, runCall, runChild, runInstanceInstruction, runInstanceOperand,
-  runInstances, runInstruction, runOperand, runProgram, runResults,
-  type ProgramGraph, type ProgramPlan, type ProgramRun, type RunProgramResult,
+  runInstances, runInstruction, runOperand, runProgram, runResults, type ProgramGraph, type ProgramPlan, type ProgramRun,
 } from "../src/program.ts";
 import { lowered, PROGRAM_LIMITS, runProgramWith } from "../src/internal/program.ts";
-import { ar, bs, e as eRef, hd, hex, int, o1, sha, tx, unhex } from "./hand.ts";
+import { ar, bs, e as eRef, hex, int, o1, sha, tx, unhex } from "./hand.ts";
 import { section } from "./calls-fixture.ts";
 import { column, store, type Call } from "./policy-fixture.ts";
+import { cb, H, plan, prog, ran, refusal, ty, type S, type Spec } from "./helpers/notation.ts";
+import { mapInput, toolInput } from "./helpers/operations.ts";
+import { B, none, some, T } from "./helpers/targets.ts";
+import { bool, entity, list, num, option, record, ref, set, target, text, tuple } from "./helpers/types.ts";
+import { enc } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
 // A hand encoder for program syntax (11 §§1–3) and type items (05 §2)
 
-type S = string | number | boolean | { readonly h: string } | readonly S[];
-const cb = (x: S): string =>
-  typeof x === "string" ? tx(x)
-    : typeof x === "number" ? hd(0, x)
-      : typeof x === "boolean" ? (x ? "f5" : "f4")
-        : Array.isArray(x) ? ar(...(x as readonly S[]).map(cb))
-          : (x as { h: string }).h;
-const CODES: Record<string, number> = {
-  bool: 0, number: 1, text: 2, bytes: 3, time: 4, entity: 5, ref: 6, key: 7, external: 8, occurrence: 9, target: 10,
-};
-const ty = (t: ValueType): string => {
-  switch (t.kind) {
-    case "option":
-      return ar(hd(0, 11), ty(t.of));
-    case "list":
-      return ar(hd(0, 12), ty(t.of));
-    case "set":
-      return ar(hd(0, 13), ty(t.of));
-    case "record":
-      return ar(hd(0, 14), ar(...t.fields.slice().sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([n, f]) => ar(tx(n), ty(f)))));
-    case "tuple":
-      return ar(hd(0, 15), ar(...t.items.map(ty)));
-    default:
-      return hd(0, CODES[t.kind]!);
-  }
-};
-const H = (t: ValueType): S => ({ h: ty(t) });
-interface Spec {
-  readonly params?: readonly (readonly [string, "value" | "relation", ValueType])[];
-  readonly slots?: readonly string[];
-  readonly imports?: readonly S[];
-  readonly ins: readonly (readonly [string, S])[];
-  readonly outs: readonly (readonly [string, ValueType, S])[];
-}
-const prog = (p: Spec): string => cb(["rhizomatic.program", 2, "preview.1",
-  (p.params ?? []).map(([n, k, t]) => [n, k, H(t)]), (p.slots ?? []).map((n) => [n, "indexed"]), p.imports ?? [],
-  p.ins.map(([n, o]) => [n, o]), p.outs.map(([l, t, o]) => [l, H(t), o])]);
-
-// Types and inputs.
-const bool: ValueType = { kind: "bool" };
-const num: ValueType = { kind: "number" };
-const text: ValueType = { kind: "text" };
-const ref: ValueType = { kind: "ref" };
-const entity: ValueType = { kind: "entity" };
-const target: ValueType = { kind: "target" };
-const option = (of: ValueType): ValueType => ({ kind: "option", of });
-const list = (of: ValueType): ValueType => ({ kind: "list", of });
-const set = (of: ValueType): ValueType => ({ kind: "set", of });
-const record = (...fields: [string, ValueType][]): ValueType => ({ kind: "record", fields });
-const tuple = (...items: ValueType[]): ValueType => ({ kind: "tuple", items });
-const B = (value: boolean): Target => ({ kind: "bool", value });
 const N = (n: bigint | number, d: bigint | number = 1n): Target => ({ kind: "number", numerator: BigInt(n), denominator: BigInt(d) });
-const T = (value: string): Target => ({ kind: "text", value });
 const Rf = (h: string): Target => ({ kind: "ref", address: unhex(h) });
 const En = (h: string): Target => ({ kind: "entity", name: unhex(h) });
-const none = { kind: "none" } as const;
-const some = (value: unknown) => ({ kind: "some", value });
 const make = (t: ValueType, input: unknown): Value => {
   const r = makeValue(t, input);
   assert.ok(r.ok, "a test input");
   return r.value;
 };
-const enc = (v: Value) => hex(encodeValue(v).bytes);
 const digest = (v: Value): [number, string] => {
   const b = encodeValue(v).bytes;
   return [b.length, sha(b)];
@@ -107,20 +56,8 @@ const PROJECT = (a: S, x: S): S => ["project", a, x];
 const VALUES = (t: ValueType, rows: readonly S[]): S => ["values", H(t), rows];
 const opd = (...names: string[]): S => names;
 
-// Checking and running.
-type Outcome = { ok: true } | { ok: false; reason: string; site?: unknown };
-const refusal = (r: Outcome) => (r.ok ? "ok" : `${r.reason}${"site" in r ? " " + JSON.stringify(r.site) : ""}`);
 const at = (...steps: [string, number][]) => JSON.stringify(steps);
-const plan = (h: string, meter?: ProgramWork): ProgramPlan => {
-  const r = checkProgram(unhex(h), meter);
-  assert.ok(r.ok, `checks: ${refusal(r)}`);
-  return r.plan;
-};
 const check = (h: string) => refusal(checkProgram(unhex(h)));
-const ran = (r: RunProgramResult): ProgramRun => {
-  assert.ok(r.ok, `runs: ${refusal(r)}`);
-  return r.run;
-};
 const run = (p: ProgramPlan | ProgramGraph, args: [string, Value][], labels: string[], meter?: ProgramWork) =>
   ran(runProgram(p, args, labels, null, [], meter));
 const operation = (r: ProgramRun, k: number, instance = 0) => {
@@ -255,29 +192,6 @@ const MAPPING_KEY = record(["context", option(text)], ["filing", text], ["role",
 const TICKET_ROW = record(["result", tuple(text, target)], ["ticket", record(["area", option(text)], ["kind", text])]);
 const MAPPING_ROW = record(["id", text], ["mapping", MAPPING_KEY]);
 const JOINED = record(["left", TICKET_ROW], ["right", MAPPING_ROW]);
-const ROWS: Record<string, [unknown, string, string, Target]> = {
-  e: [some(T("build")), "subject", "status", T("ship")],
-  s: [some(T("desk")), "subject", "verdict", B(false)],
-  b: [some(T("build")), "subject", "verdict", T("ship")],
-  t: [none, "subject", "verdict", T("")],
-  r: [some(T("build")), "reviewer", "status", T("ship")],
-  u: [some(T("")), "subject", "verdict", T("review")],
-  e2: [some(T("build")), "subject", "status", T("unmapped")],
-};
-const toolInput = (label: string) => {
-  const [area, kind, role, answer] = ROWS[label]!;
-  return [["result", [T(role), answer]], ["ticket", [["kind", T(kind)], ["area", area]]]];
-};
-const MAPS: Record<string, [unknown, string, string]> = {
-  m: [some(T("build")), "subject", "status"],
-  n: [some(T("desk")), "subject", "verdict"],
-  p: [none, "subject", "verdict"],
-  q: [some(T("build")), "subject", "status"],
-};
-const mapInput = (label: string) => {
-  const [context, filing, role] = MAPS[label]!;
-  return [["mapping", [["role", T(role)], ["filing", T(filing)], ["context", context]]], ["id", T(label)]];
-};
 const tools = (labels: readonly string[]) => make(set(TICKET_ROW), labels.map(toolInput));
 const maps = (labels: readonly string[]) => make(set(MAPPING_ROW), labels.map(mapInput));
 const TOOL_KEY = rec(

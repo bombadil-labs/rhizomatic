@@ -26,22 +26,28 @@ import {
   assembleStrict, contributorsAt, inspectStrict, type StrictRead, strictDemand, strictMisses, strictRange, strictValue,
 } from "../src/strict.ts";
 import {
-  bindRule, checkRule, checkValues, compareValues, decodeValue, encodeValue, endpointPair, inspectJudgment, judgeRule, judgmentEntry,
-  judgmentPair, judgmentSite, makeValue, projectEndpoints, rulePair, runValues, setSize, startRule, Value, ValueWork, type CheckedRule,
+  bindRule, checkValues, compareValues, decodeValue, endpointPair, inspectJudgment, judgeRule, judgmentEntry, judgmentPair,
+  judgmentSite, makeValue, projectEndpoints, rulePair, runValues, setSize, startRule, Value, ValueWork, type CheckedRule,
   type ParameterDeclaration, type ValueInput, type ValueType,
 } from "../src/value.ts";
 import { Unimplemented } from "../src/restricted.ts";
 import {
   a, A, A_SPEC, ALL_KEY, ALL_KEY_T, ar, author, AUTHOR_KEY_T, authorKey, b, B, B_SPEC, bodyHex, bs, C, clean, COVERAGE, hex, header,
   HEADER_T, INCOMING_T, incomingKey, J, K, LOCATION_KEY_T, locationKey, observation, OBSERVATION, opt, optP, P, P2, POINTER_T,
-  PROOF_T, proofRow, Q, qHex, receipt, rec, REF_KEY_T, refKey, response, row, SEED_J, SEED_K, sha, signBy, tg, tx, unhex, wrap,
+  PROOF_T, proofRow, Q, qHex, receipt, rec, REF_KEY_T, refKey, response, row, SEED_J, SEED_K, sha, signBy, tg, unhex, wrap,
   type BodySpec,
 } from "./hand.ts";
+import { caseOf, eq, local, member, plan, self } from "./helpers/endpoints.ts";
+import { and, lit, param } from "./helpers/expressions.ts";
+import { headerTy, pairTy, refT, SH, SS, textValue, TH, TS } from "./helpers/rules.ts";
+import { HEAD } from "./helpers/standing.ts";
+import { key, option, recordT, T_SET, type Ty } from "./helpers/types.ts";
+import { bytesOf, keyValue, make } from "./helpers/values.ts";
+import { FALSE, M, not, or, rowS, TRUE } from "./shared-pointers-fixture.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Hand encodings (05 §§1–3)
 
-const HEAD = "85" + tx("rhizomatic.value") + "02" + tx("preview.1");
 const SET_K = ar("0d", "07");
 const OPT_H = opt(HEADER_T);
 const utf8hex = (s: string) => Buffer.from(s, "utf8").toString("hex");
@@ -203,9 +209,7 @@ function column(c: Comp): Column {
   };
 }
 
-const T_SET = (of: ValueType): ValueType => ({ kind: "set", of });
 const REF_KEY: ValueType = { kind: "record", fields: [["ref", { kind: "ref" }]] };
-const refT = (h: string) => ({ kind: "ref", address: unhex(h) }) as const;
 /** A checked Set({ref Ref}) built afresh. */
 function refKeys(...refs: string[]): Value {
   const r = makeValue(T_SET(REF_KEY), refs.map((h): ValueInput => [["ref", refT(h)]]), new ValueWork());
@@ -242,7 +246,6 @@ function both(comps: readonly Comp[] = ORIGINAL(), o: { hSlot?: number[]; pSlot?
   const r = seq(comps, [strictStep("body", refKeys(b, X, a), o.hSlot ?? [0, 1]), strictStep("proof", refKeys(...(o.pKeys ?? [b, X, a])), o.pSlot ?? [2, 3, 4])], o.meter);
   return { r, H: readOf(r, 0), P: readOf(r, 1) };
 }
-const bytesOf = (v: Value) => hex(encodeValue(v).bytes);
 
 /** Everything a reader sees of a read: union bytes, ranges, groups and misses. */
 function summary(run: StrictRead) {
@@ -272,53 +275,13 @@ function bodyAt(run: StrictRead, d: number, r: number) {
 // ---------------------------------------------------------------------------------------------
 // Rule syntax (11 §4) and plans
 
-const SH = "sourceHeader", SS = "sourceSigners", TH = "targetHeader", TS = "targetSigners";
 const NAMES = [SH, SS, TH, TS] as const;
 const namesOf = (mask: number) => NAMES.filter((_, e) => (mask & (1 << e)) !== 0);
-type Ty = ValueType;
-const key: Ty = { kind: "key" };
-const option = (of: Ty): Ty => ({ kind: "option", of });
-const recordT = (...fields: [string, Ty][]): Ty => ({ kind: "record", fields });
-const headerTy = recordT(["author", key], ["authored", option({ kind: "time" })], ["generation", { kind: "number" }],
-  ["lower", option({ kind: "time" })], ["profile", { kind: "text" }], ["ref", { kind: "ref" }], ["upper", option({ kind: "time" })]);
-function pairTy(mask: number): Ty {
-  const fields: [string, Ty][] = [["source", { kind: "ref" }]];
-  if (mask & 1) fields.push([SH, option(headerTy)]);
-  if (mask & 2) fields.push([SS, T_SET(key)]);
-  fields.push(["target", { kind: "ref" }]);
-  if (mask & 4) fields.push([TH, option(headerTy)]);
-  if (mask & 8) fields.push([TS, T_SET(key)]);
-  return recordT(...fields);
-}
-function make(type: Ty, input: unknown): Value {
-  const r = makeValue(type, input, new ValueWork());
-  assert.ok(r.ok, "fixture value");
-  return r.value;
-}
 const narrow = (s: string, t: string) => make(pairTy(0), [["source", refT(s)], ["target", refT(t)]]);
-const TRUE = make({ kind: "bool" }, { kind: "bool", value: true });
-const FALSE = make({ kind: "bool" }, { kind: "bool", value: false });
-const lit = (v: Value) => ["literal", v];
-const rowS = ["row"];
 const field = (e: unknown, s: string) => ["field", e, s];
-const eq = (x: unknown, y: unknown) => ["eq", x, y];
-const self = (e: unknown) => eq(e, e);
 const sel = (name: string) => field(rowS, name);
 const pairSel = (name: string) => field(field(rowS, "pair"), name);
-const M = (p: unknown) => ["matching", p];
-const local = (name: string) => ["local", name];
-const caseOf = (o: unknown, absent: unknown, name: string, present: unknown) => ["case", o, absent, name, present];
-const not = (e: unknown) => ["not", e];
-const member = (x: unknown, s: unknown) => ["member", x, s];
-const and = (x: unknown, y: unknown) => ["and", x, y];
-const or = (x: unknown, y: unknown) => ["or", x, y];
-const param = (name: string) => ["param", name];
 
-function plan(rule: unknown, params: readonly ParameterDeclaration[] = []): CheckedRule {
-  const r = checkRule(rule, params);
-  assert.ok(r.ok, "expected the rule to check");
-  return r.plan;
-}
 /** Each selected field compared to itself in its own test, outside or inside matching. */
 const subsetRule = (mask: number, inside = false, whole = false) => [[
   ...(whole ? [[eq(rowS, param("expected")), "ignore"]] : []),
@@ -330,8 +293,6 @@ const FOUR = () => plan(subsetRule(15));
 const T0 = caseOf(sel(SH), lit(TRUE), "s", caseOf(sel(TH), lit(TRUE), "t", not(member(field(local("s"), "author"), sel(SS)))));
 const T1 = caseOf(sel(SH), lit(FALSE), "s", caseOf(sel(TH), lit(FALSE), "t", eq(field(local("s"), "author"), field(local("t"), "author"))));
 const SRR = [[[T0, "ignore"], [T1, "suppress"]], "dispute"];
-const keyValue = (h: string) => make(key, { kind: "key", key: unhex(h) });
-const textValue = (s: string) => make({ kind: "text" }, { kind: "text", value: s });
 const QQ = eq(field(field(rowS, "p"), "role"), lit(textValue("quotes")));
 const TEST3 = or(lit(TRUE), M(and(QQ, member(lit(keyValue(J)), pairSel(TS)))));
 const RULE_W = [[[eq(rowS, param("expected")), "ignore"], [T0, "ignore"], [T1, "suppress"], [TEST3, "dispute"]], "dispute"];

@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { encodeValue, type Value } from "../src/value.ts";
+import type { Value } from "../src/value.ts";
 import { ProgramWork, runCandidate, runCorrection, runProgramObserved, type Decision, type ObservedResult, type ProgramGraph } from "../src/program.ts";
 import {
   compareObservations, observationField, observationFields, observationRefusal, ObservationWork, type Observation,
@@ -16,54 +16,13 @@ import { standingDecision } from "../src/standing.ts";
 import { correctionStanding } from "../src/correct.ts";
 import { POLICY } from "./calls-fixture.ts";
 import { graphOf, lazyValue, value } from "./restrictions-helpers.ts";
-import { decisionsHex, survivorsHex, causesHex } from "./shared-fixture.ts";
 import { BUDGET, G, REPORT, V12 } from "./threshold-fixture.ts";
-import { ar, bindOf, file, hex, labOf, m, ma, mb, n, sha, SNAPSHOTS, tableOf, tx, unhex, type Call, type Lab, type Snapshot } from "./handoff-fixture.ts";
+import { bindOf, hex, labOf, m, ma, mb, n, sha, SNAPSHOTS, tableOf, unhex, type Call, type Lab, type Snapshot } from "./handoff-fixture.ts";
+import { EXPECTED, GRAPHS, NINE, ONE, TRACE, TWO, type Name } from "./helpers/snapshots.ts";
+import { enc } from "./helpers/values.ts";
 
-const ONE = hex(file("one.cbor"));
-const TWO = hex(file("two.cbor"));
-type Name = "One" | "Two";
-const GRAPHS: Record<Name, () => ProgramGraph> = {
-  One: lazyValue(() => graphOf(ONE, [POLICY])),
-  Two: lazyValue(() => graphOf(TWO, [POLICY])),
-};
-// Trace: One with four more outputs (§13 "Select an explanation"), as in ./handoff.test.ts.
-const TRACE_T = {
-  survivors: ar("0d", ar("0e", ar(ar(tx("ref"), "06")))),
-  causes: ar("0d", ar("0e", ar(ar(tx("disputes"), ar("0d", "06")), ar(tx("suppressors"), ar("0d", "06")), ar(tx("target"), "06")))),
-  decisions: ar("0d", ar("0e", ar(ar(tx("disposition"), "02"), ar(tx("effective"), "00"), ar(tx("source"), "06"), ar(tx("target"), "06")))),
-};
-const TRACE = (() => {
-  const h = ONE;
-  const outputs = h.slice(h.lastIndexOf("82" + "83" + tx("verdicts")));
-  const extra = [
-    ar(tx("signed"), ar("0d", ar("0e", ar(ar(tx("ref"), "06")))), ar(tx("d"), tx("rows"))),
-    ar(tx("survivors"), TRACE_T.survivors, ar(tx("standing"), tx("survivors"))),
-    ar(tx("causes"), TRACE_T.causes, ar(tx("standing"), tx("causes"))),
-    ar(tx("decisions"), TRACE_T.decisions, ar(tx("standing"), tx("decisions"))),
-  ];
-  return h.slice(0, h.length - outputs.length) + "86" + outputs.slice(2) + extra.join("");
-})();
 const TRACE_GRAPH = lazyValue(() => graphOf(TRACE, [POLICY]));
 const argsOf = (): [string, Value][] => [["report", value(REPORT)], ["budget", value(BUDGET)], ["g", value(G[1])]];
-const enc = (v: Value) => hex(encodeValue(v).bytes);
-
-// §13's table with §12's values: support and verdict by program and snapshot.
-const EXPECTED: Record<Snapshot, Record<Name, { support: string[]; verdict: boolean }>> = {
-  start: { One: { support: [mb, ma], verdict: true }, Two: { support: [mb, ma], verdict: true } },
-  withdraw: { One: { support: [ma], verdict: true }, Two: { support: [], verdict: false } },
-  restore: { One: { support: [mb, ma], verdict: true }, Two: { support: [mb, ma], verdict: true } },
-};
-// Discovery §10's nine results.
-const NINE: Record<Snapshot, { survivors: string; causes: string; decisions: string }> = {
-  start: { survivors: survivorsHex([mb, ma]), causes: causesHex([[mb, [], []], [ma, [], []]]), decisions: decisionsHex([]) },
-  withdraw: { survivors: survivorsHex([ma]), causes: causesHex([[ma, [], []], [n, [], []], [mb, [n], []]]), decisions: decisionsHex([[n, mb, "suppress", true]]) },
-  restore: {
-    survivors: survivorsHex([mb, ma]),
-    causes: causesHex([[m, [], []], [mb, [], []], [ma, [], []], [n, [m], []]]),
-    decisions: decisionsHex([[n, mb, "suppress", false], [m, n, "suppress", true]]),
-  },
-};
 
 interface Go {
   graph?: ProgramGraph;

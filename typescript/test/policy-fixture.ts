@@ -12,6 +12,10 @@ import {
   ar, author, bs, clean, COVERAGE, HEADER_T, hex, J, K, NULL, OBSERVATION, observation, PROOF_T, proofRow, qHex, rec, receipt,
   REF_KEY_T, refKey, response, row, sha, tx, unhex, VECTORS, wrap, header, type BodySpec,
 } from "./hand.ts";
+import { plain, type Call, type Store } from "./helpers/columns.ts";
+import { HEAD } from "./helpers/standing.ts";
+export { HEAD } from "./helpers/standing.ts";
+export { store, type Call, type Store } from "./helpers/columns.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Program syntax (11 §§1–3): one helper per array form, hex in and hex out.
@@ -77,7 +81,6 @@ export const PROGRAM_Q = program(P_SPEC(X.not(OK_FIELD)));
 // ---------------------------------------------------------------------------------------------
 // 21 §3 types, expressions and the policy
 
-export const HEAD = "85" + tx("rhizomatic.value") + "02" + tx("preview.1");
 export const standalone = (type: string, payload: string) => HEAD + type + payload;
 export const U = rec(["account", "02"], ["lab", "05"], ["purpose", "02"], ["scope", "05"]);
 export const R_T = rec(["edition", "05"], ["members", ar("0d", "07")], ["use", U]);
@@ -152,20 +155,6 @@ export const support = (refs: readonly string[], revision: string) =>
 
 // ---------------------------------------------------------------------------------------------
 // Keyed routes, as in test/sequence.test.ts: each callback accepts exactly the listed inputs.
-
-type Held = { readonly bodies: readonly Uint8Array[]; readonly proofs: readonly Uint8Array[] } | null;
-export interface Store {
-  readonly pins: Map<string, () => unknown>;
-  readonly held: Map<string, () => Held>;
-  readonly answers: Map<string, () => unknown>;
-}
-export const store = (): Store => ({ pins: new Map(), held: new Map(), answers: new Map() });
-export interface Call { readonly route: string; readonly kind: "pins" | "lookup" | "answer"; readonly arg: string }
-
-function plain(self: unknown, args: unknown[]): void {
-  assert.equal(self, undefined, "called with a receiver");
-  assert.equal(args.length, 1, "exactly one argument");
-}
 
 export interface Coords { readonly source: string; readonly revision: string; readonly boundary: string }
 

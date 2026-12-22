@@ -9,6 +9,7 @@ import { pair, type Component4, type Entry } from "./basis-fixture.ts";
 import { item, record } from "./inputs-fixture.ts";
 import { decl, I_, opd, program, X } from "./policy-fixture.ts";
 import { CAUSES_T, correctOp, DECISIONS_T, ROLES_T, RX, ruleOf, SEEDS_T } from "./handoff-fixture.ts";
+import { RT } from "./helpers/standing.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Review (§21) and its §24 variant
@@ -102,7 +103,6 @@ export const ptrOrder = (p: Ptr): HV => ({
 });
 export const ptrHex = (p: Ptr) => pointer(p.context, ar(int(p.n), int(p.d)), p.source, p.role, tg.ref(p.target));
 
-const RT = INCOMING_T.rt;
 export const RESP_T = ar("0d", rec(["key", RT], ["value", POINTER_T]));
 export const keyHex = (role: string, target: string) => incomingKey({ role, target: tg.ref(target) });
 /** The entry of one component for (role, target): every supplied Pointer with that role and target, in Pointer order. */

@@ -8,7 +8,6 @@
 // abstract description with makeValue. Counts are derived by hand from the brief.
 
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
@@ -28,6 +27,10 @@ import {
   type RequestInput,
 } from "../src/request.ts";
 import { decodeValue, encodeValue, hasType, isValue, makeValue, Value, ValueWork, type ValueType } from "../src/value.ts";
+import { bs, clean, hd, hex, NULL, tx } from "./hand.ts";
+import { A_REF, int, sha } from "./helpers/cbor.ts";
+import { none, some, T } from "./helpers/targets.ts";
+import { key, option, record, ref, set, target, text, type Ty } from "./helpers/types.ts";
 
 // ---------------------------------------------------------------------------------------------
 // A hand encoder for test inputs (02 §1). Hex strings in, hex strings out.
@@ -37,31 +40,8 @@ const unhex = (s: string): Uint8Array => {
   assert.ok(/^([0-9a-f]{2})*$/.test(clean), `bad hex: ${s.slice(0, 40)}`);
   return Uint8Array.from(Buffer.from(clean, "hex"));
 };
-const hex = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.length).toString("hex");
-const sha = (b: Uint8Array): string => createHash("sha256").update(b).digest("hex");
-const clean = (s: string) => s.replace(/\s+/g, "");
 
-function hd(major: number, n: number | bigint): string {
-  const v = BigInt(n);
-  const top = major << 5;
-  const w = v < 24n ? 0 : v < 0x100n ? 1 : v < 0x10000n ? 2 : v < 0x100000000n ? 4 : 8;
-  const first = (top | (w === 0 ? Number(v) : 24 + Math.log2(w))).toString(16).padStart(2, "0");
-  return w === 0 ? first : first + v.toString(16).padStart(2 * w, "0");
-}
-const tx = (s: string) => {
-  const b = Buffer.from(s, "utf8");
-  return hd(3, b.length) + b.toString("hex");
-};
-const bs = (h: string) => hd(2, clean(h).length / 2) + clean(h);
 const ar = (...items: string[]) => hd(4, items.length) + items.join("");
-function int(z: bigint): string {
-  const a = z < 0n ? -1n - z : z;
-  if (a < 1n << 64n) return hd(z < 0n ? 1 : 0, a);
-  let m = a.toString(16);
-  if (m.length % 2) m = `0${m}`;
-  return (z < 0n ? "c3" : "c2") + bs(m);
-}
-const NULL = "f6";
 const bool = (b: boolean) => (b ? "f5" : "f4");
 
 // Types (05 §2), with record fields written in unsigned UTF-8 order by hand.
@@ -104,7 +84,6 @@ const tgtRef = (r: string) => ar("06", bs(r));
 // ---------------------------------------------------------------------------------------------
 // Fixtures
 
-const A_REF = "e37208280cc02adb1b4aa5bb87ed817ea8e0b5ca18a2f5e8f42c897c36502655";
 const K_HEX = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
 const L = "at://did:web:lab.example.com/org.example.run/Run-1";
 
@@ -132,18 +111,6 @@ assert.equal(REFS.a, "d321507d0977592640756d1ce30c53a963910091d44aa014ad64e31d00
 assert.equal(REFS.b, "b6e17c100e1af5b21bd4d78130d3f9e81b5ecd109ef6ef5720522fb1b5fac576");
 assert.equal(REFS.n, "edbdbe4e118c6f503a56dec796c7c5928df3d1d7fa90d86142e0f7aaf1cbcb7a");
 
-// Value types and keys built with the 3.1 constructor.
-type Ty = ValueType;
-const ref: Ty = { kind: "ref" };
-const key: Ty = { kind: "key" };
-const text: Ty = { kind: "text" };
-const target: Ty = { kind: "target" };
-const option = (of: Ty): Ty => ({ kind: "option", of });
-const set = (of: Ty): Ty => ({ kind: "set", of });
-const record = (...fields: [string, Ty][]): Ty => ({ kind: "record", fields });
-const none = { kind: "none" } as const;
-const some = (value: unknown) => ({ kind: "some", value });
-const T = (value: string): Target => ({ kind: "text", value });
 const R = (h: string): Target => ({ kind: "ref", address: unhex(h) });
 
 function value(type: Ty, input: unknown, meter?: ValueWork): Value {

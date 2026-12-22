@@ -10,20 +10,11 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/assertion.ts";
 import {
-  checkExpression, checkOperation, ExpressionWork, expressionType, inspectItems, inspectValue, makeValue, runExpression, runOperation, Value,
-  type ParameterDeclaration, type ValueInput, type ValueType,
+  checkExpression, checkOperation, ExpressionWork, expressionType, inspectItems, inspectValue, makeValue, runExpression, runOperation,
+  Value, type ParameterDeclaration, type ValueInput,
 } from "../src/value.ts";
-
-type Ty = ValueType;
-const bool: Ty = { kind: "bool" };
-const num: Ty = { kind: "number" };
-const text: Ty = { kind: "text" };
-const ref: Ty = { kind: "ref" };
-const option = (of: Ty): Ty => ({ kind: "option", of });
-const list = (of: Ty): Ty => ({ kind: "list", of });
-const set = (of: Ty): Ty => ({ kind: "set", of });
-const record = (...fields: [string, Ty][]): Ty => ({ kind: "record", fields });
-const tuple = (...items: Ty[]): Ty => ({ kind: "tuple", items });
+import { lit, row, type X } from "./helpers/expressions.ts";
+import { bool, list, num, option, record, set, text, tuple, type Ty } from "./helpers/types.ts";
 
 const B = (value: boolean) => ({ kind: "bool", value }) as const;
 const N = (n: bigint | number, d: bigint | number = 1n) => ({ kind: "number", numerator: BigInt(n), denominator: BigInt(d) }) as const;
@@ -33,9 +24,6 @@ function make(type: Ty, input: unknown): Value {
   assert.ok(r.ok, `makeValue refused ${JSON.stringify(type)}`);
   return r.value;
 }
-type X = unknown[];
-const lit = (v: Value): X => ["literal", v];
-const row: X = ["row"];
 const field = (e: unknown, s: string | number): X => ["field", e, s];
 const param = (n: string): X => ["param", n];
 const L = (t: Ty, items: unknown[]): X => ["list", t, items];

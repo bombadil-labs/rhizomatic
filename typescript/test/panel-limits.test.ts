@@ -47,17 +47,20 @@ import { ProgramWork, runInstruction, type ProgramGraph, type RunProgramResult }
 import { checkProgramWith, lowered, PROGRAM_LIMITS, runContextWith, type ProgramLimits } from "../src/internal/program.ts";
 import { CalculationWork } from "../src/calculation.ts";
 import {
-  checkOperation, checkSummary, ExpressionWork, inspectGrouping, inspectKey, inspectOrder, inspectPredicate, inspectReducer, inspectValues, makeValue,
-  runOperation, runSummary, setElement, ValueWork, type ParameterDeclaration, type SummaryRun, type Value, type ValueType,
+  checkOperation, checkSummary, ExpressionWork, inspectGrouping, inspectKey, inspectOrder, inspectPredicate, inspectReducer,
+  inspectValues, runOperation, runSummary, setElement, type ParameterDeclaration, type SummaryRun,
 } from "../src/value.ts";
 import { calculated, calculateLowered, inputsOf } from "./calculation-fixture.ts";
-import { graphOf, refusal } from "./restrictions-helpers.ts";
+import { graphOf } from "./restrictions-helpers.ts";
 import { retain } from "./retain-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
 import { itemsOf } from "./prefer-fixture.ts";
 import { argsOf, calcSites, execSites, panel, PANEL, unhex, type Sites, type Variant } from "./panel-fixture.ts";
+import { fits } from "./helpers/programs.ts";
+import { B } from "./helpers/targets.ts";
+import { bool, list, num, type Ty } from "./helpers/types.ts";
+import { make } from "./helpers/values.ts";
 
-const fits = (r: RunProgramResult) => assert.ok(r.ok, `fits: ${refusal(r as never)}`);
 const stops = (f: () => unknown, pattern?: RegExp) => assert.throws(f, pattern === undefined ? ExecutionLimit : pattern);
 const graphs = new Map<string, ProgramGraph>();
 const G = (h: string) => {
@@ -175,17 +178,7 @@ describe("the inspection cost: the brief's table on a reused meter, independent 
 // ---------------------------------------------------------------------------------------------
 // The large case
 
-type Ty = ValueType;
-const bool: Ty = { kind: "bool" };
-const num: Ty = { kind: "number" };
-const list = (of: Ty): Ty => ({ kind: "list", of });
 const rel = (...fields: [string, Ty][]): Ty => ({ kind: "set", of: { kind: "record", fields } });
-function make(type: Ty, input: unknown): Value {
-  const r = makeValue(type, input, new ValueWork());
-  assert.ok(r.ok);
-  return r.value;
-}
-const B = (value: boolean) => ({ kind: "bool", value });
 const N = (n: number) => ({ kind: "number", numerator: BigInt(n), denominator: 1n });
 const bools = (n: number) => make(list(bool), Array.from({ length: n }, () => B(false)));
 

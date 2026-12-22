@@ -15,6 +15,8 @@ import { graphOf } from "./restrictions-helpers.ts";
 import type { ProgramGraph } from "../src/program.ts";
 import { declared } from "./threshold-fixture.ts";
 import { arg, call, catQ, EMPTY_H, iface, imp, INSPECT, INSPECT_IFACE, src, X_HEADERS, X_POINTERS, XB, x, type Cat } from "./calls-fixture.ts";
+import { utf8Order } from "./helpers/cbor.ts";
+export { utf8Order } from "./helpers/cbor.ts";
 
 export { ar, bs, clean, hd, hex, int, sha, tx, unhex };
 
@@ -23,8 +25,6 @@ export { ar, bs, clean, hd, hex, int, sha, tx, unhex };
 
 /** The envelope of a result item up to and including the form. */
 export const envelope = (items: number, form: string) => hd(4, items) + tx("rhizomatic.result") + "02" + tx("preview.1") + tx(form);
-/** The chapter 01 Text order of labels: unsigned UTF-8 octets, a proper prefix first. */
-export const utf8Order = (a: string, b: string) => Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
 
 /** One field: an exact label, a type item and a payload item, both hex. */
 export type HandField = readonly [label: string, type: string, payload: string];

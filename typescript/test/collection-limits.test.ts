@@ -27,25 +27,27 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { Target } from "../src/assertion.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { ProgramWork, runInstruction, type ProgramGraph, type RunProgramResult } from "../src/program.ts";
 import { checkProgramWith, lowered, PROGRAM_LIMITS, runContextWith, type ProgramLimits } from "../src/internal/program.ts";
 import { CalculationWork } from "../src/calculation.ts";
 import {
-  checkExpression, checkValues, ExpressionWork, inspectValue, makeValue, MAX_SET_COMPONENTS, runExpression, runValues, ValueWork, type ParameterDeclaration,
-  type Value, type ValueType,
+  checkExpression, checkValues, ExpressionWork, inspectValue, MAX_SET_COMPONENTS, runExpression, runValues, type ParameterDeclaration,
+  type Value,
 } from "../src/value.ts";
 import { calculateLowered, inputsOf } from "./calculation-fixture.ts";
-import { graphOf, refusal, value } from "./restrictions-helpers.ts";
+import { graphOf, value } from "./restrictions-helpers.ts";
 import { retain } from "./retain-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
 import { arg, call, iface, imp, port } from "./calls-fixture.ts";
 import { standalone } from "./policy-fixture.ts";
 import { ar, clean, decl, itemsOf, OFFERS_T, opd, sha, tx, unhex, X } from "./prefer-fixture.ts";
 import { argsOf, compare, COMPARE, ctor, DISTINCT_T, ORDERED_T } from "./compare-fixture.ts";
+import { fits } from "./helpers/programs.ts";
+import { B } from "./helpers/targets.ts";
+import { bool, list, num, record, set } from "./helpers/types.ts";
+import { make } from "./helpers/values.ts";
 
-const fits = (r: RunProgramResult) => assert.ok(r.ok, `fits: ${refusal(r as never)}`);
 const stops = (f: () => unknown, pattern?: RegExp) => assert.throws(f, pattern === undefined ? ExecutionLimit : pattern);
 const graphs = new Map<string, ProgramGraph>();
 const G = (h: string, items: string[] = []) => {
@@ -135,18 +137,6 @@ describe("a later call crossing", () => {
 // ---------------------------------------------------------------------------------------------
 // Standalone figures
 
-type Ty = ValueType;
-const bool: Ty = { kind: "bool" };
-const num: Ty = { kind: "number" };
-const list = (of: Ty): Ty => ({ kind: "list", of });
-const set = (of: Ty): Ty => ({ kind: "set", of });
-const record = (...fields: [string, Ty][]): Ty => ({ kind: "record", fields });
-function make(type: Ty, input: unknown): Value {
-  const r = makeValue(type, input, new ValueWork());
-  assert.ok(r.ok);
-  return r.value;
-}
-const B = (value: boolean): Target => ({ kind: "bool", value });
 const bools = (n: number, v = true) => make(list(bool), Array.from({ length: n }, () => B(v)));
 const TRUE = ["literal", make(bool, B(true))];
 const FALSE = ["literal", make(bool, B(false))];

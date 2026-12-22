@@ -7,27 +7,19 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { checkProgram, programInstruction, resolveProgram } from "../src/program.ts";
+import { checkProgram, programInstruction } from "../src/program.ts";
 import { Unimplemented } from "../src/restricted.ts";
 import { checkProgramRule, ExpressionWork, makeProgramContext, ProgramType, ruleExists, ruleOperand, RuleWork, ValueWork, type ValueType } from "../src/value.ts";
-import { arg, call, iface, imp, port, table } from "./calls-fixture.ts";
+import { arg, call, iface, imp, port } from "./calls-fixture.ts";
 import { bs } from "./hand.ts";
 import { decl, opd, program, X } from "./policy-fixture.ts";
-import { refusal } from "./restrictions-helpers.ts";
 import {
   ar, EXISTS, FALSE, G_T, GRANT_EXISTS, GRANT_PREDICATE, HEADER_EXISTS, HEADERS, OUTPUTS, PARAMS, permit, PERMIT, permitRule, correctOf, sha, tx,
   TRUE, unhex,
 } from "./grants-fixture.ts";
+import { both } from "./helpers/programs.ts";
 
 const at = (k: number) => `invalid-program [["instructions",${k}]]`;
-const standalone = (h: string) => refusal(checkProgram(unhex(h)));
-const closure = (h: string, items: readonly string[] = []) => refusal(resolveProgram(unhex(sha(h)), table([h, ...items]).lookup));
-/** Both refusals: the standalone check and the resolved closure. */
-const both = (h: string, items: readonly string[] = []) => {
-  const s = standalone(h);
-  assert.equal(closure(h, items), s, "the closure agrees with the standalone check");
-  return s;
-};
 const stops = (h: string) => assert.throws(() => checkProgram(unhex(h)), Unimplemented);
 const rowField = (n: string) => X.field(X.row, n);
 

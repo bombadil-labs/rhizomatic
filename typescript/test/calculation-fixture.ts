@@ -5,7 +5,6 @@
 // model before the witness runs; nothing here derives an expectation from the witness.
 
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import type { BasisItem } from "../src/basis.ts";
 import { calculateBasis, CalculationWork, type BasisCalculation, type CalculateBasis } from "../src/calculation.ts";
 import { calculateWith, loweredCalculation, CALCULATION_LIMITS, type CalculationLimits } from "../src/internal/calculation.ts";
@@ -13,20 +12,9 @@ import { checkBasisInputs, InputsWork, type BasisInputs } from "../src/inputs.ts
 import type { ProgramGraph } from "../src/program.ts";
 import { produce as runProducer, type Inputs } from "./produce-fixture.ts";
 import { fresh } from "./inputs-fixture.ts";
+export { concatenation } from "./helpers/inputs.ts";
 
 export { fresh };
-
-/** Concatenate whole items without separators: octets and SHA-256. */
-export function concatenation(items: readonly string[]): readonly [number, string] {
-  const h = createHash("sha256");
-  let octets = 0;
-  for (const x of items) {
-    const b = Buffer.from(x, "hex");
-    octets += b.length;
-    h.update(b);
-  }
-  return [octets, h.digest("hex")];
-}
 
 /** The 4.11 description of a claim, asserted. */
 export function inputsOf(item: string | BasisItem, graph: ProgramGraph, meter: InputsWork = new InputsWork()): BasisInputs {
