@@ -8,18 +8,22 @@ The most useful thing you can give the next lab may be the work you did
 **before** you chose an answer. They can subscribe to your gathering of
 evidence and disagree with you forever.
 
-Imagine a release report with one line under the verdict.
+Imagine two labs sending you their release reports.
 
-> **Ship.** Read from Release evidence, revision 12, under Engineering preference 3.
+| Report | Gathering | Judgment rule |
+|---|---|---|
+| **Ship** | Release evidence, revision 12 | Engineering preference 3 |
+| **Block** | Release evidence, revision 12 | Audit veto 1 |
 
-That line gives the reader two places to start. Follow the evidence back
-to the people who said *ship* and *block*. Or replace the preference with
-a rule that gives every block a veto. With the accompanying evidence and
-permission, you can do both on the train with the network off.
+Where do they disagree? Both labs saw the same two claims. One uses
+Engineering’s verdict when present and otherwise takes Support’s. The
+other lets any block veto shipping. With the accompanying evidence and
+permission, you can trace both claims back to their authors and try a
+third rule on the train with the network off.
 
 At the lab, ask your own container to follow Release evidence. Keep your
-veto. Publish the resulting report for a third lab. Now go back to that
-first line. It still means exactly what it meant on the train.
+rule. Publish the resulting report for a colleague. The two reports you
+took on the train still mean exactly what they meant then.
 
 ## Share the gathering, keep the judgment
 
@@ -43,9 +47,10 @@ has nowhere to get a store binding. The [Any and Both policies](../../vectors/al
 already work this way. If your veto needs the number of independent authors
 and the gathering kept only verdicts, ask for a richer gathering.
 
-Here is the whole path to a static report.
+Here is the whole path to a static report. The pinned evidence includes
+the deltas and the responses that established absence.
 
-    pinned deltas → HyperSchema → pinned HyperView → Schema → pinned View → JSON
+    pinned evidence → HyperSchema → pinned HyperView → Schema → pinned View → JSON
 
 Fix the rendering rule too if the JSON bytes matter. A live report uses the
 same path. **A subscription adds delivery and a rule for choosing the next
@@ -66,24 +71,8 @@ resume following from there.
 ## Give the gathering a home
 
 A **container** is a named scope of deltas governed by a configuration.
-Membership says which assertions belong by identity. One assertion can
-belong to many scopes and have copies at many locations.
-
-Bind a HyperSchema to a container. Give its output a name such as
-*Release evidence*. A container can offer several gatherings over one
-scope. A gathering can itself define the membership of a new container
-by selecting assertion references. To include a newly derived claim,
-publish it as a delta with its own author and a citation to the gathering.
-A lab can host exactly the release evidence it follows, index it by project
-and offer that scope to its neighbors. The lab can add its own mappings
-in a child scope without changing anyone else's gathering.
-
-Keep three names distinct. The container names the continuing scope.
-A scope revision fixes membership, source snapshots and the configuration used. A named
-HyperView at a revision identifies one gathering, down to its program,
-source revisions and evidence. In our report, *Release evidence, revision
-12* is shorthand for that last pin. Two offers can use the same members
-and ask different questions.
+An assertion can belong to many scopes. Membership alone tells you
+neither who holds the bytes nor who may read them.
 
 **Federation is always container-to-container.** Every arrow below has an
 offering container and a receiving container. This holds inside one instance,
@@ -91,20 +80,43 @@ between remote instances and across a handoff by file. A host can serve
 many containers. A container can move hosts.
 
 ```text
-Engineering ─┐                                ┌─► Dashboard
-Support ─────┼─► Release evidence ─────────────┤
-Catalog ─────┘                                └─► Audit
+Engineering ─┐              ┌─► Dashboard
+Support ─────┼─► Bulletin ──┤
+Catalog ─────┘              └─► Audit
 ```
 
-Here Release evidence is a container dedicated to one gathering.
-Dashboard uses Engineering preference. Audit uses the veto. Tomorrow Audit
-can gather incident reports alongside those same claims and offer the
-combination to Dashboard. Nobody has to extend either original tool.
+**Bulletin** is the container. One **scope revision** fixes its members,
+source snapshots and configuration, including where to look for corrections.
+Bind a HyperSchema there and name the resulting HyperView **Release
+evidence**. Revision 12 of that offer pins one gathering, down to its
+program and evidence. Bulletin can offer other gatherings over the same scope.
+
+Dashboard and Audit each pass the exact published rows to their Schema
+as a cited argument. Now suppose Audit wants to search the underlying
+assertions by incident. It can bind a second container, **Mirror**, to
+a Bulletin output listing the selected assertion references. As the
+output changes, Mirror updates its membership. With permission to fetch
+the underlying assertions, it can index them locally and offer the scope
+to authorized neighbors. Audit can read Mirror through a source slot in
+a new HyperSchema alongside incident reports.
+
+The distinction matters. A cited argument gives Audit the rows Bulletin
+produced. A lookup in Mirror needs coverage for Mirror's own scope.
+Copying only the surviving claims leaves out the withdrawals Bulletin
+checked and the lookups that came back empty. To see why a claim qualified,
+follow the citation to Bulletin's gathering. To judge corrections afresh,
+include the relevant correction sources and establish coverage again.
+Publish a newly derived claim as a delta with its own author and citation.
 
 One container reading a pinned output of another gives us three independent
 choices. Use it to determine **membership** and scopes nest. Use it to
 determine **configuration** and policies inherit. Use it as **evidence**
 and one gathering feeds another. Each choice can be made once or followed.
+
+For nesting, a [union of named sources](../../spec/alg2/04-coverage.md#1-what-the-caller-fixes)
+already lets a reader ask each child the same indexed question and keep
+each answer's coverage. Defining membership by a program's output is more
+general. Computing it can require explicit permission to read a whole child.
 
 ## A withdrawal in a sandbox
 
@@ -115,8 +127,9 @@ Take the [two tools](../../vectors/alg2/two-tools.md) and imagine a
 - Release contains mappings m and n that make the two fields comparable.
 - Sandbox contains w, a signed withdrawal of n. Workspace includes both children.
 
-Hold the tools fixed. Give each gathering complete answers for its scope,
-including withdrawals, except in the last row.
+Revision 12 uses the first row below. Hold the tools fixed and change
+only how Bulletin uses the catalog. Give each gathering complete answers
+for its scope, including withdrawals, except in the last row.
 
 | Catalog and correction policy | HyperView | Dashboard | Audit |
 |---|---|---|---|
@@ -173,8 +186,8 @@ name and lose access to future supplies.
 Pinning C7 lets a historian ask how C7 would treat later evidence. To
 act for Release today, establish which configuration Release has adopted
 and satisfy its freshness requirements. If a grant requires a live check,
-a partition that prevents it stops that use. A time-limited grant can allow disconnected
-use until expiry at the cost of delayed revocation. Check disclosure
+a partition that prevents it stops that use. A time-limited grant can allow
+disconnected use until expiry at the cost of delayed revocation. Check disclosure
 again at serving time. Use dependency links to find affected derivations,
 or withhold the whole affected offer if the links are unavailable.
 Revocation and local erasure cannot recall a JSON file someone already has.
@@ -200,8 +213,9 @@ same act. Returning to an earlier policy next year is a new act.
 The sender controls what can leave for which recipient and use. The
 receiver decides which premises to accept, including whose answers can
 establish absence. A grant to receive carries no automatic right to
-redistribute, even through a derived argument. A reader may accept a producer's attestation, check the
-calculation or independently verify the evidence. The [four observation
+redistribute, even through a derived argument. A reader may accept a
+producer's attestation, check the calculation or independently verify
+the evidence. The [four observation
 levels](../../spec/alg2/10-observations.md#1-four-questions-about-one-run)
 say what is available to compare. Even full Replay needs independent
 [trust choices](../../spec/alg2/15-replay.md#1-the-evaluation). Audit can
@@ -211,6 +225,14 @@ Preserve the chain to the original acts. If Engineering imports a copy of
 Dashboard's verdict, the publication tells us what Dashboard decided.
 Counting it as a second independent Engineering measurement would let
 a result manufacture its own support.
+
+> **What holds at every hop**
+>
+> - Preserve the original acts. Attribute each new interpretation.
+> - Pin the inputs. Merge evidence and reevaluate judgments.
+> - Ground each change in authority already established.
+> - Check permission for every disclosure, including derived results.
+> - Claim only the coverage and freshness you can establish. Silence leaves a question open.
 
 ## What a subscription promises
 
@@ -226,7 +248,7 @@ inputs and promised observation level.** Compare the exact rows, order,
 multiplicity, support and refusal behavior that level exposes. Keep these
 limits visible to a subscriber.
 
-- **Consistency.** Carry dependencies through every hop. If Release used
+- **Consistency.** Carry dependencies through every hop. If Bulletin used
   Engineering revision 5 and Dashboard also reads revision 6, surface the
   mismatch. Align the inputs or label a deliberate comparison across
   revisions. If the necessary pins are private, the reader cannot
@@ -234,13 +256,13 @@ limits visible to a subscriber.
   source. Simultaneity needs separate evidence.
 - **Freshness.** Say which revision you hold, whose latest publication
   you observed, when, and where delivery has gaps. Catching up with
-  Release says little about how far Release lags Engineering. When old
+  Bulletin says little about how far Bulletin lags Engineering. When old
   and new hosts publish conflicting successors, preserve the evidence
   of the split when it reaches you. Two endpoints can miss a change
   and its reversal.
 - **Convergence.** Ground each evaluation in finite, already fixed inputs.
   Names can follow each other over time. Imagine Audit flags n whenever
-  both claims appear and Release drops every flagged mapping. The two
+  both claims appear and Bulletin drops every flagged mapping. The two
   could alternate forever. Start with acyclic dependencies for automatic
   following. When sources, time and choices settle and delivery recovers,
   followers that select the same inputs should converge at the stated
@@ -267,11 +289,24 @@ out-of-order deliveries. Ask which report can still be served. Compare
 each retained reading with a fresh run. Let the lab sign its own mapping
 and offer the result to a third container.
 
-Finally, start at the other end. Engineering withdraws e. **Which published
-reports need another look?** If published gatherings cite e and reports
-cite those gatherings, follow the [incoming pointers](../../spec/alg2/04-coverage.md#2-the-exact-question)
-from e through the authorized containers. Check what actually depended on
-it. Stop where disclosure or coverage ends and say what remains unknown.
+Finally, return to revision 12 with both claims. Engineering withdraws e.
+Bulletin verifies the withdrawal and publishes revision 13 with only
+Support's block. **Which published reports need another look?**
+
+Where a publication points to e, the [incoming index](../../spec/alg2/04-coverage.md#2-the-exact-question)
+can find it. Follow pointers from e to the published gathering, then
+from that publication to each report. Check the actual dependencies.
+Stop where disclosure or coverage ends and say what remains unknown.
+How much to cite publicly is an open choice. Each pointer costs space
+and reveals a dependency. A private link needs another way to find it.
+A new claim that fills an earlier empty lookup needs the recorded query.
+
+The reader who took the first report on the train now sees this.
+
+> **Ship** · Release evidence, revision 12 · Engineering preference 3
+>
+> **Revision 13 available.** Engineering withdrew the claim behind this
+> verdict. Under the same rule the decision is now **Block**.
 
 The same links that take a reader from a report to a claim can take
 the author of that claim forward to the reports that used it.
