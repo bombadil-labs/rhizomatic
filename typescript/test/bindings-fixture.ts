@@ -16,7 +16,7 @@
 //         1200 at Replay with K is 184 octets. "answer" and "replay" have six letters, "candidates"
 //         four more, "basis" one fewer. K's entry 82 81 00 58 20 and 32 octets costs 37. 2121 lists
 //         two more ordinals. Per (digits, publication) the four levels sum to 4n + 3, twelve rows each:
-//         12 × (739 + 591 + 747 + 599) + … = 32,112. Revisions and context are absent, so the
+//         12 × (739 + 591 + 747 + 599) = 32,112. Revisions and context are absent, so the
 //         B and context axes repeat it six times: 192 / 6 = 32 distinct.
 //   Basis. r alone (instruction 0 or an export reaches it; nothing mentions z), slots without trust,
 //         K's publication when selected, and the restriction only at 2121. Level is absent. So
@@ -25,7 +25,7 @@
 //         lists: 91, 153 or 143 octets (the changed declaration is 22 octets under a one-octet
 //         head, the original 31 under a two-octet head). 64 × 387 = 24,768. C is always listed: the
 //         invocation's restriction binds the name. All 192 differ: the digest gives digits, level,
-//         publication and parent, the revision list gives B and the last item gives the context.
+//         publication and parent, the revision list gives B and the context distinguishes the remaining three.
 //   Replay. 98 octets around two digests: 192 distinct.
 //
 // Window. Root h reads catalog = (A, M) at q = {b, n}; ids are the row keys {b, n}; ask calls Parent

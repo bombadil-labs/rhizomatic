@@ -83,7 +83,7 @@ describe("§59 by hand", () => {
 describe("§60 by hand", () => {
   const rows = WINDOW_ROWS.map((r) => windowItems(r));
   const at = (x: Partial<WindowRow>, parent = 0) => windowItems({ selection: "both", scope: "all", level: "replay", ...x }, parent);
-  test("the individual pins: five Replay invocations and the bad parent's, and the three Bases", () => {
+  test("the individual pins: four Replay invocations and the bad parent's, and the three Bases", () => {
     assert.deepEqual(sized(at({}).invocation), [255, "2d239c16d44b3b844edd22fc5e6170cd7428f4e5b06d8e87fd850541b8ff7f14"]);
     assert.deepEqual(sized(at({ selection: "original" }).invocation), [254, "2902d3636af3dccd2195c840342cd425f78301305494b17cea47f3469b98b02b"]);
     assert.deepEqual(sized(at({ selection: "original", scope: "without" }).invocation), [241, "1f458419a239ae563ed58ea258ef7516ede7b0b50bd6432290aecbc03876fc8f"]);

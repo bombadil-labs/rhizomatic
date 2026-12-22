@@ -184,14 +184,12 @@ describe("§60: two faults", () => {
       }
       assert.deepEqual([r.text, r.nothing, r.run], ['incomplete [["instructions",2],["instructions",0],["instructions",2]]', true, null], what);
       assert.equal(r.result, REFUSED, what);
-      const first = r.log.findIndex((c) => c.kind === "answer" && c.arg === QDB);
-      const all = callbacks("both");
-      assert.equal(first, all.findIndex((c) => c.kind === "answer" && c.arg === QDB), what);
-      assert.deepEqual(r.log.slice(0, first + 1), all.slice(0, first + 1), what);
-      // The repetition stops there too: table position 2 is asked for once, fifth, and no item is made.
+      // D b is fifth. The answer pass finishes this read (D n is sixth) before the refusal.
+      // Neither the run nor the verifier may retry the missing delivery.
+      assert.deepEqual(r.log, callbacks("both"), what);
       assert.equal(v.r.ok, false, what);
       listed(v, row, what);
-      assert.deepEqual([answersOf(v.log).indexOf(2), answersOf(v.log).slice(0, 5)], [4, [0, 4, 1, 5, 2]], what);
+      assert.deepEqual(answersOf(v.log), FIRST_USE.both, what);
       assert.deepEqual([v.meter.assemblies, v.meter.comparisons], [0, 0], what);
       passes(verifyWindow(claimBy(x), row), row);
     }
