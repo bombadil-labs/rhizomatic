@@ -8,7 +8,7 @@ import { ExpressionWork, type ValueWork } from "./work.ts";
 import type { RunBudget } from "./budget.ts";
 import { element, typeEqual } from "./order.ts";
 import { at } from "./inspect.ts";
-import { D_REF, HEADER_REF, POINTER_TY, REF_VARIANT } from "./types.ts";
+import { HEADER_REF, POINTER_TY, REF, REF_VARIANT } from "./types.ts";
 import { CORRELATE_SITE, EXISTS_SITE, POINTER_SITE, type Site, type SiteKind } from "./plan.ts";
 import { ENDPOINTS } from "./expression.ts";
 import { type Env, evaluate } from "./evaluate.ts";
@@ -233,12 +233,12 @@ export function judgeResolved(
     if (at < 0 || fields[at] === NONE) continue;
     RuleWork.header(meter);
     const header = (fields[at] as Some).some as readonly P[];
-    if (element(vm, D_REF, header[HEADER_REF]!, fields[end]!) !== 0) {
+    if (element(vm, REF, header[HEADER_REF]!, fields[end]!) !== 0) {
       throw new TypeError(`the ${ENDPOINTS[end === 0 ? 0 : 2]} ref is not the pair's ${end === 0 ? "source" : "target"}`);
     }
   }
   // The prepared input answers pointers(n) for exactly n = pair.source, even when it is empty.
-  if (s !== null && element(vm, D_REF, s.address, fields[0]!) !== 0) {
+  if (s !== null && element(vm, REF, s.address, fields[0]!) !== 0) {
     throw new TypeError("the source input is for another Ref than the pair's source");
   }
   return judgeGroup(bound, rule, pair, group, meter, budget, session, source, s);
@@ -296,8 +296,8 @@ function readGroup(
       endpoints = Object.freeze([ref!, t.p]);
       pair = construct(shape.ty, endpoints);
     }
-    if (element(vm, D_REF, ref!, endpoints[0]!) !== 0) throw new TypeError("a group entry is not from the pair's source");
-    if (t.v !== REF_VARIANT || element(vm, D_REF, t.p, endpoints[1]!) !== 0) {
+    if (element(vm, REF, ref!, endpoints[0]!) !== 0) throw new TypeError("a group entry is not from the pair's source");
+    if (t.v !== REF_VARIANT || element(vm, REF, t.p, endpoints[1]!) !== 0) {
       throw new TypeError("a group entry does not target Ref(target)");
     }
     if (role === "") throw new TypeError("a group entry has an empty role");

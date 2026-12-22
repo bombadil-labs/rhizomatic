@@ -13,7 +13,7 @@ import { ValueWork } from "./work.ts";
 import { resultLimit } from "./budget.ts";
 import { element, typeEqual } from "./order.ts";
 import {
-  D_REF, INCOMING_REF_KEY_TY, KEYS_TY, OCCURRENCE_VARIANT, POINTER_TY, REF_VARIANT, ROLE_TY,
+  INCOMING_REF_KEY_TY, KEYS_TY, OCCURRENCE_VARIANT, POINTER_TY, REF, REF_VARIANT, ROLE_TY,
   SEED_TY,
 } from "./types.ts";
 import { mergeSort, resultSet } from "./group.ts";
@@ -169,7 +169,7 @@ export function reachedRefs(seeds: Value, found: readonly Uint8Array[], meter: V
   }
   const compare = (a: Uint8Array, b: Uint8Array) => {
     DiscoverWork.sortComparison(work);
-    return element(meter, D_REF, a, b);
+    return element(meter, REF, a, b);
   };
   const order = mergeSort(refs.map((_, i) => i), (x, y) => compare(refs[x]!, refs[y]!));
   const rows: P[] = [];

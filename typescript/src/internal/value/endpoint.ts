@@ -8,7 +8,7 @@ import {
 } from "./rep.ts";
 import { ValueWork } from "./work.ts";
 import { element, typeEqual } from "./order.ts";
-import { D_REF, HEADER_TY, PAIR_TY, recordTy, SEED_TY } from "./types.ts";
+import { HEADER_TY, PAIR_TY, recordTy, REF, SEED_TY } from "./types.ts";
 import { ENDPOINTS } from "./expression.ts";
 import { setOf } from "./discovery.ts";
 import { type CheckedRule, ENDPOINT_TYPES, openRule } from "./rule.ts";
@@ -126,7 +126,7 @@ export class EndpointWork {
 }
 
 /** Proof of 04 §2, fields in Text order: proof, ref, signer. */
-const PROOF_TY = recordTy(["proof", "ref", "signer"], [SCALARS[3]!, D_REF, SCALARS[7]!]);
+const PROOF_TY = recordTy(["proof", "ref", "signer"], [SCALARS[3]!, REF, SCALARS[7]!]);
 /** The body and proof response types for the key {ref Ref}: Set({key, value}). */
 export const BODY_RESPONSE_TY: Ty = Object.freeze({ k: SET, of: recordTy(["key", "value"], [SEED_TY, HEADER_TY]) });
 export const PROOF_RESPONSE_TY: Ty = Object.freeze({ k: SET, of: recordTy(["key", "value"], [SEED_TY, PROOF_TY]) });
@@ -278,7 +278,7 @@ function refKeyPosition(vm: ValueWork, keys: readonly P[], ref: P, meter: Endpoi
   while (lo < hi) {
     const mid = (lo + hi) >>> 1;
     EndpointWork.comparison(meter);
-    const c = element(vm, D_REF, (keys[mid] as readonly P[])[0]!, ref);
+    const c = element(vm, REF, (keys[mid] as readonly P[])[0]!, ref);
     if (c === 0) return mid;
     if (c < 0) lo = mid + 1;
     else hi = mid;

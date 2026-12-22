@@ -13,7 +13,7 @@ import { MAX_CONVERSION_OCTETS, type RunBudget } from "./budget.ts";
 import { typeEqual } from "./order.ts";
 import { Build, checkType, Invalid } from "./construct.ts";
 import { at, showType } from "./inspect.ts";
-import { BOOL, D_REF, HEADER_TY, optionOf, PAIR_TY, POINTER_TY, recordTy } from "./types.ts";
+import { BOOL, HEADER_TY, optionOf, PAIR_TY, POINTER_TY, recordTy, REF } from "./types.ts";
 import {
   type Binding, CORRELATE_SITE, type Declarations, EXISTS_SITE, MATCHING_SITE, type Node,
   openContext, openProgramType, type ParameterDeclaration, POINTER_SITE, type ProgramContext,
@@ -74,7 +74,7 @@ export interface PairShape {
  * sourceSigners, target, targetHeader, targetSigners. Internal: no declaration allowance. */
 const PAIR_SHAPES: readonly PairShape[] = Object.freeze(Array.from({ length: 16 }, (_, mask): PairShape => {
   const names: string[] = ["source"];
-  const types: Ty[] = [D_REF];
+  const types: Ty[] = [REF];
   const endpoints: string[] = [];
   let target = -1;
   let sourceHeader = -1;
@@ -83,7 +83,7 @@ const PAIR_SHAPES: readonly PairShape[] = Object.freeze(Array.from({ length: 16 
     if (e === 2) {
       target = names.length;
       names.push("target");
-      types.push(D_REF);
+      types.push(REF);
     }
     if ((mask & (1 << e)) === 0) continue;
     if (e === 0) sourceHeader = names.length;
