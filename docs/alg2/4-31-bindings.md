@@ -1,6 +1,6 @@
 # 4.31 · Who authorized the unused call?
 
-**Proposed** for [Unit 4](../../ALG2.md#unit-4). One private
+**Agreed** for [Unit 4](../../ALG2.md#unit-4). One private
 TypeScript PR by Opus 5.6. Only typescript/test may change.
 
 If the result needs no store, can a recipient ignore the
@@ -39,9 +39,11 @@ interfaces or disclosure. No live sources.
    actual parent and C's inherited revision. Give the recipient
    the full independently built claim at every level. Require
    successful offline verification with three final comparisons
-   and no source, roster, resolver or delivery calls. Keep
-   Answer free of the candidate record. Do not ask the weaker
-   entry points to export a stronger record.
+   and no source, roster, resolver or delivery calls. Relay
+   has no requests. The [listed check](4-19-replay-coverage.md)
+   has no position to ask a roster for or observation to
+   resolve. Keep Answer free of the candidate record. Do
+   not ask weaker entry points to export a stronger record.
 
 2. On each Relay row change one recipient choice at a time.
    For each of the six axes take the next choice cyclically.
@@ -61,19 +63,24 @@ interfaces or disclosure. No live sources.
      Separately change only C in the received evaluation at
      1200, A 11, B 12, parent A, K's publication, empty
      context. Give C 12 and recompute Replay. Use each level.
-     Require a stop at comparison seven. Include a spare
-     unbound column and reverse the host table, remapping
-     the assignments and C. Neither changes the matched claim.
-   - Deny just the idle argument flow with the unchanged 1200 claim
-     through A at B revision 12 and empty context, with K
-     selected. Check all four new refusals by full bytes and site
-     with no partial success. Deny it separately on verification.
-     Check the last authorization requested and no listing.
+     Require a stop at comparison seven. Separately recheck
+     the unedited claim with an unbound D after A,B,C and
+     then with D,C,B,A. In the reversed table bind s to
+     (3,(2,3)) and narrow parent position 0 to column 1.
+     The matched revision columns are 3,2,1. D stays unbound.
+   - Deny just the idle argument flow with that unedited
+     1200 claim through A. Check all four new refusals by
+     full bytes and site with no partial success. Deny it
+     separately on verification and check no listing.
+     On both paths require [4.7](4-7-root.md)'s execution
+     decision, root slot 0, then the denied argument at
+     root instruction 1. No child slot decision follows.
 
 3. On execution and after transport trace 2121's early and
    late through the same call output to the true row of r.
    Check the two parent positions even at equal revisions.
-   At 1200 show no entered child and no retained restriction.
+   At 1200 show no entered child. The restriction stays
+   in the invocation and is absent from the Basis.
    On both selections distinguish publication path [0] from
    instruction path [1]. Check the substituted Bases of §59
    at each level. Follow the changed parent or publication
@@ -86,8 +93,12 @@ interfaces or disclosure. No live sources.
    [Program bytes §11](../../vectors/alg2/program-bytes.md#11-which-keys-may-reach-a-narrower-store),
    [Invocations §8](../../vectors/alg2/invocations.md#8-whose-parent-authorized-d)
    and [Basis §§9 and 14](../../vectors/alg2/basis.md#9-which-arguments-belong-to-the-explanation)
-   with the stated edits. Change level Text and dependent
-   digests only when changing level. Compare direct results,
+   with the stated edits. Check §60's individual pins and
+   all six columns against hand encodings before any run.
+   Change only level Text and dependent digests when
+   changing level. Compared with Replay the invocation
+   gains four octets at Candidates, loses one at Basis
+   and keeps its length at Answer. Compare direct results,
    bindings and retained items as in item 1. Independently
    verify all claims offline. Check the revision list, actual
    roster questions and exact strict deliveries by table

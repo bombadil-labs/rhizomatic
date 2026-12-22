@@ -5891,8 +5891,9 @@ at 02. These are revision octets in hex. Keep authority
 and evidence as in that example. Independently permit
 the run and full retention. Take original alone, then
 both outputs. In each case keep all three restrictions,
-then remove only the one at [2,1]. Repeat all four cases
-at Answer, Candidates, Basis and Replay.
+then remove only the one at [2,1]. For each such choice
+vary the level fastest, in order Answer, Candidates,
+Basis, Replay.
 
 Every evaluation lists A, D, E, M, R in that order. D
 still derives from M through changes at [2]. The two
@@ -5934,3 +5935,29 @@ verifies and runs. Separately change the last restriction's
 parent position from 0 to 1 with the first two unchanged.
 Both selections refuse invalid-binding at instructions[2] /
 instructions[1] / slots[1] before any data access.
+
+### The 16 Window reports
+
+With the restriction at [2,1] removed, use these individual
+checks. The two invocations request Replay. The Basis is
+the same at all levels for the given selection and restrictions.
+
+| Item | Octets | SHA-256 |
+|---|---:|---|
+| Invocation, original alone | 241 | `1f458419a239ae563ed58ea258ef7516ede7b0b50bd6432290aecbc03876fc8f` |
+| Invocation, both outputs | 242 | `e02abfa5f8da10c3279c46bb9d81c3790d442adca671c8d3894791fabaf967a1` |
+| Basis, both outputs | 2323 | `dfb9904923b0d02b363708a8fc8801f35d5d74b7f97d138b076f6ddab10d9a88` |
+
+Concatenate each column of the 16 successful reports in the
+order above without framing. Include the two chapter 12
+projections for every report, as in §59. Candidates includes
+the empty candidate record.
+
+| Item | Distinct | Octets | SHA-256 |
+|---|---:|---:|---|
+| Answer | 2 | 8168 | `89808e9fad24b4f6a33236f3ae861eb80812705b36aff30257ec3aa49d556de7` |
+| Candidates | 2 | 8312 | `a7eeec7f58d22b13c3085f38b77e257b7fd240983a7882be20834e2d7cb53670` |
+| Invocation | 16 | 3980 | `50daac7d9dcf141344ae6fbbf91a6d8834bfd4d7c112164d419e0fcf47d562e9` |
+| Evaluation | 16 | 41296 | `0da395cf0a8553b85f0f1585dc968464a5a30e71ad30375951165431fdea9126` |
+| Basis | 3 | 31164 | `fcf7dc7e6a25dd33a69e0f3d806efc4382848249771bac433310c3d0d2412867` |
+| Replay | 16 | 1568 | `70eada80d111218bd15b63d124f5f87cd0d28ab05898424da0ccef2033556926` |

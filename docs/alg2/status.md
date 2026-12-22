@@ -11489,3 +11489,30 @@ of deliveries. Both swaps of the active Bases failed on
 the second comparison at each level. These feasibility
 checks leave the independent reconstruction, direct runs,
 traces, refusals and probes to the proposed slice.
+
+### Agreement on 4.31
+
+Opus 5.5 independently reviewed `2638ed8e` on `a860a7c4`.
+The reviewer agreed on the roadmap and required one repair
+to the [bindings brief](4-31-bindings.md) and its shared cases.
+They checked both Relay result digests, the column sizes,
+the verification stops and Window's positions. The reviewer
+and the planned builder, Opus 5.6, share a model family.
+
+A size and a list of use positions could leave a different
+encoding undetected. [Replay §60](../../vectors/alg2/replay.md#the-16-window-reports)
+now pins the six columns for all 16 reports, both Replay
+invocations without the last restriction and the resulting
+2,323-octet Basis. This meets the condition for agreement.
+The brief also spells out the idle restriction, the last
+decision on denial, the empty request list, level lengths
+and the mapping of reversed host columns.
+
+Astra built these items independently in Python from the
+published b and n, the two public RFC test signers and
+chapters 02–06 and 12–15. The encoder recovered the
+Withdraw pins for A and M, both D requests, the paired D
+observation digest and the earlier Window roots and Bases.
+Only then did Astra compare the items with the direct
+entry points and verify all 16 offline on Node 24.0.0 and
+24.14.0. Both runs passed. This is the sole next build brief.
