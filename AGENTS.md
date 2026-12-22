@@ -39,6 +39,17 @@ Unit 5 waits for the consolidation pass. After one week the witness had 48,507 s
   An exact work count, the identity of a refusal object and the order of two refusals protect
   none of these. Do not add or pin them. A reviewer checks results, bytes, refusal reasons and
   safe stops.
+- **Cleanup order (Myk, 22 December).** Four steps, then the store, then Unit 5. (1) Delete the
+  slice briefs and `status.md` after a short audit; strip comments that restate a brief.
+  (2) Delete the `*Work` meters and the defenses against a hostile JavaScript runtime (proxies,
+  changed prototypes, shared buffers, module load order). Keep one limit for each hazard; a
+  consumer may set limits through one optional object. (3) Make internal each module that no
+  consumer needs, and delete dead code with its tests. (4) Results are plain read-only objects;
+  keep sealing only for the few input handles a consumer passes back in, such as `Value`.
+  Measure the pass by deleted concepts, modules and exports, not by file length or line count.
+- **Who does what.** Gemini 4 Neon builds and reviews cleanup work and reviews every plan.
+  A builder never reviews its own diff: another model family reviews it. One review round per
+  pull request, scoped to "What stays".
 - **Budget.** Each brief states a line budget. Each PR body reports the net line change in
   `typescript/src`, `typescript/test` and the docs, and names what it merged or deleted.
 - **Merge before you add.** Extend an existing function, fixture or helper when one fits.
