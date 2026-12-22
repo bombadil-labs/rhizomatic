@@ -1,0 +1,38 @@
+// The package surface is the trust boundary: a consumer reaches the files directly under src/ and
+// nothing under src/internal/. Internal modules may build and open sealed objects without a check,
+// so no public module may hand those functions on. This guards against accident, not attack.
+
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { describe, test } from "node:test";
+
+const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+const list = (folder: string) => readdirSync(new URL(`../${folder}`, import.meta.url), { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".ts"));
+const load = (path: string): Promise<Record<string, unknown>> => import(new URL(`../${path}`, import.meta.url).href);
+const surface = list("src").filter((name) => !name.includes("/")).map((name) => name.slice(0, -".ts".length));
+
+describe("the package surface", () => {
+  test("the exports map lists every public module and nothing internal", async () => {
+    const { name, exports } = JSON.parse(read("package.json")) as { name: string; exports: Record<string, string> };
+    assert.deepEqual(exports, Object.fromEntries(surface.sort().map((module) => [`./${module}`, `./src/${module}.ts`])));
+    assert.equal(await import(`${name}/value`), await load("src/value.ts"));
+    for (const path of ["internal/value/rep", "internal/value/rep.ts", "src/internal/value/rep.ts"]) {
+      await assert.rejects(import(`${name}/${path}`), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" });
+    }
+  });
+
+  test("no public module exports a function that builds or opens an unchecked sealed object", async () => {
+    // A sealed class assigns its unchecked constructor and reader to an `export let` of its module.
+    const friends = new Map<unknown, string>();
+    for (const file of list("src/internal").map((name) => `src/internal/${name}`)) {
+      for (const [, name] of read(file).matchAll(/^export let (\w+)/gm)) friends.set((await load(file))[name!], `${file} ${name}`);
+    }
+    assert.ok(friends.size > 0 && !friends.has(undefined));
+    for (const module of surface) {
+      for (const [name, value] of Object.entries(await load(`src/${module}.ts`))) {
+        assert.ok(!friends.has(value), `src/${module}.ts exports ${name}, which is ${friends.get(value)}`);
+        assert.doesNotMatch(name, /^(construct|open|seal)/, `src/${module}.ts exports ${name}`);
+      }
+    }
+  });
+});

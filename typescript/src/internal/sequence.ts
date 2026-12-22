@@ -1,5 +1,5 @@
 // Preflight and exact question lookup for a fixed sequence of already authorized operations.
-// Only ./decisions.ts can turn the resulting inputs into checked handles.
+// ./decisions.ts runs the steps, and the sealed Sequence of a finished run is here.
 import { MAX_USE_OCTETS, DEFAULT_SEQUENCE_LIMITS } from "./limits.ts";
 import {
   bindKeys, isIndexName, PrefixBudget, prefixOctets, RequestWork,

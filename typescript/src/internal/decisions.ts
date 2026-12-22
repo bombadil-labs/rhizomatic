@@ -1,6 +1,5 @@
-// Only these entry points and those in ./decisions/ convert private traversal results into trusted
-// handles. A caller cannot supply decoded state, a candidate index or a constructor. The standalone and
-// joint checks share the same lower-level rules. Symbolic experiments never return handles.
+// These entry points and those in ./decisions/ check from bytes. The standalone and joint checks
+// share the same lower-level rules. Symbolic experiments never return handles.
 // The continuing comparison and every entry point that starts one are here.
 
 import { type Acquisition, askAnswer, askPins, prepare, type Route } from "./acquire.ts";
