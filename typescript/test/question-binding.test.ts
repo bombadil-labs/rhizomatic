@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/basis.ts";
-import { bindRoot, compareRoot, rootBindingBytes, ROOT_LIMITS, RootWork } from "../src/root.ts";
+import { bindRoot, compareRoot, rootBindingBytes, RootWork } from "../src/root.ts";
 import { replayRecordRoot } from "../src/retain.ts";
 import { decodeInvocation } from "../src/invocation.ts";
 import { encodeRequest } from "../src/request.ts";
@@ -18,7 +18,6 @@ import {
   isReplayQuestion, matchReplayQuestion, questionRequest, questionRevisionColumn, QuestionWork, ReplayQuestion,
 } from "../src/question.ts";
 import * as internal from "../src/internal/question.ts";
-import { PROGRAM_LIMITS } from "../src/internal/program.ts";
 import { matchQuestionFor } from "../src/internal/calls.ts";
 import { a as A_REF, clean, hex, qHex, REF_KEY_T, refKey, sha, unhex } from "./hand.ts";
 import { EMPTY_RECORD } from "./basis-fixture.ts";
@@ -355,18 +354,10 @@ describe("host behaviour", () => {
     assert.ok(Object.isFrozen(d));
   });
 
-  test("direct imports: no constructor, emitter or keyed step is reachable", () => {
-    const items = itemsOf(C13);
+  test("no caller constructs a match or changes a limit", () => {
     assert.throws(() => Reflect.construct(internal.ReplayQuestion, [Symbol("x"), {}]), /only a matching check/);
-    // With the key check removed all other arguments to beginQuestion would pass.
-    assert.throws(() => internal.beginQuestion(Symbol("calls"), new QuestionWork(), internal.QUESTION_LIMITS, ROOT_LIMITS, PROGRAM_LIMITS,
-      items.expected, items.replay, items.evaluation, items.basis, items.invocation, R13().context!()), /only the call recorder/);
-    // finishQuestion must reject the key before opening any purported binding state.
-    const trap = new Proxy({}, { get() { throw new Error("opened state before checking the key"); } }) as never;
-    assert.throws(() => internal.finishQuestion(undefined, trap, trap, trap, new QuestionWork()), /only the call recorder/);
     assert.throws(() => internal.loweredQuestion({ questions: -1 }), TypeError);
     assert.ok(Object.isFrozen(internal.QUESTION_LIMITS));
-    assert.deepEqual(Object.keys(internal).filter((k) => /construct|emit|seal/i.test(k)), []);
   });
 
   test("each changed source module loads first in a fresh process", () => {

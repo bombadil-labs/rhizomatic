@@ -10,15 +10,12 @@ import {
   BasisInputs, checkBasisInputs, INPUTS_LIMITS, inputsArgument, inputsBasis, inputsChild, inputsComponent, inputsEntry, inputsField, inputsGraph,
   inputsInstance, inputsMember, inputsPublication, inputsSlot, InputsWork, isBasisInputs,
 } from "../src/inputs.ts";
-import { checkInputsWith, loweredInputs, requireInputsKey } from "../src/internal/inputs.ts";
-import { graphBodies, PROGRAM_LIMITS, produceRootWith } from "../src/internal/program.ts";
-import { assembleBasis } from "../src/internal/produce.ts";
-import { ProgramWork } from "../src/program.ts";
+import { checkInputsWith, loweredInputs } from "../src/internal/inputs.ts";
+import { PROGRAM_LIMITS } from "../src/internal/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { makeValue } from "../src/value.ts";
-import { ProduceWork, runBasis } from "../src/produce.ts";
-import { selectionGraph } from "../src/publication.ts";
+import { runBasis } from "../src/produce.ts";
 import {
   A_REF, EMPTY_RECORD, entry, F_SPEC, L, pair, R_ARG, R_T, responseT, S_SPEC,
   type BasisSpec, type Component4,
@@ -30,9 +27,7 @@ import { decl, OK_T, opd, program, column, store, type Call } from "./policy-fix
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
 import { A_T, produce, QD, R_GRAPH, rInputs, site, type Inputs } from "./produce-fixture.ts";
 import { declared } from "./threshold-fixture.ts";
-import { pairValue, selectionOf } from "./root-fixture.ts";
-import { BASIS_LIMITS } from "../src/internal/basis.ts";
-import { P as P_BYTES } from "./publication-fixture.ts";
+import { selectionOf } from "./root-fixture.ts";
 import { refusalItem } from "./result-fixture.ts";
 import { CASE, bindOf as connectBind, keyOfUse, at as askAt, I as incomingOf } from "./connect-fixture.ts";
 import { argsOf as looseArgs, labFor, LOOSE, looseUses, tableOf as looseTable } from "./loose-fixture.ts";
@@ -254,10 +249,7 @@ describe("host boundaries", () => {
     assert.equal(inputsGraph(i), R_GRAPH());
     assert.ok(decodeBasis(unhex(item(S_SPEC))).ok && inputsBasis(i) !== null);
   });
-  test("direct imports confer nothing: no key opens a graph, no ceiling can be raised, independent checks give independent descriptions", () => {
-    assert.throws(() => requireInputsKey(Symbol("basis inputs")), TypeError);
-    assert.throws(() => graphBodies(R_GRAPH(), Symbol("basis inputs")), TypeError);
-    assert.throws(() => graphBodies(R_GRAPH(), undefined), TypeError);
+  test("no ceiling can be raised, independent checks give independent descriptions", () => {
     assert.throws(() => checkInputsWith(fresh(item(S_SPEC)), R_GRAPH(), new InputsWork(), { instances: 300 }), TypeError);
     const s = fresh(item(S_SPEC));
     const x = described(s, R_GRAPH());
@@ -302,25 +294,6 @@ describe("host boundaries", () => {
 // 4.10 regression tests
 
 describe("4.10 regressions", () => {
-  test("the key checks of produceRootWith and assembleBasis, isolated with genuine other inputs", () => {
-    const graph = selectionGraph(selectionOf(hex(P_BYTES), []));
-    const pm = new ProgramWork();
-    let asked = 0;
-    const value = pairValue(R_ARG);
-    const hook = Object.freeze({ batch: false, publications: Object.freeze([]), emit: () => null });
-    assert.throws(() => produceRootWith(graph, [["r", value]], ["keep"], [], "basis", null, [], [], [], () => (asked++, true), hook, pm, PROGRAM_LIMITS,
-      Symbol("calls")), (e) => e instanceof TypeError && /only the call recorder/.test(e.message));
-    assert.deepEqual([asked, JSON.stringify(pm)], [0, JSON.stringify(new ProgramWork())]);
-    const parts = {
-      pin: unhex(sha(hex(P_BYTES))), publications: [], at: null, args: [{ ordinal: 0, value }], columns: [], slots: [], restrictions: [],
-      entries: 0, entry: () => assert.fail("no entry"),
-      outputs: [{ label: "keep", value }], candidates: [],
-    };
-    const meter = new ProduceWork();
-    assert.throws(() => assembleBasis(Symbol("calls"), parts as never, BASIS_LIMITS, meter),
-      (e) => e instanceof TypeError && /only the call recorder/.test(e.message));
-    assert.deepEqual([meter.entries, meter.bases, meter.basis.items], [0, 0, 0]);
-  });
   for (const tool of ["E", "S"] as const) test(`Loose withholding I(b) in ${tool}: the exact refusal bytes, no Basis`, () => {
     const c = CASE["01"];
     const w = new Set([keyOfUse(c, { site: 37, ask: askAt(tool, incomingOf("b")) })]);

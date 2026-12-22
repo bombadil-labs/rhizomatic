@@ -2,8 +2,7 @@
 // §§1–4 and 6) under the local policies of docs/alg2/3-39-policy.md, 3-40-computed-reads.md,
 // 3-41-calls.md, 3-42-slots.md, 3-43-restrictions.md, 3-44-threshold.md, 3-46-handoff.md and
 // 4-1-observed-outputs.md, with the root binding of 4-7-root.md, the recorded entries of 4-8-calls.md, the
-// Basis inputs of 4-10-produce-basis.md and the private evidence supply of 4-20-verify-replay.md; graphBodies
-// opens the checked bodies for 4-11-basis-inputs.md only.
+// Basis inputs of 4-10-produce-basis.md and the private evidence supply of 4-20-verify-replay.md.
 // ../program.ts holds the public entry points. Execution and its entry points are here; the check, the
 // resolution, the sealed state and its inspection are in ./program/. No inspection function there
 // exposes a plan's mutable bytes or indexes. Only tests lower the limits or run a symbolic
@@ -23,7 +22,7 @@ import { inspectStanding } from "../standing.ts";
 import type { Column } from "./acquire.ts";
 import { DemandsWork } from "./demands.ts";
 import { ResponseWork } from "./response.ts";
-import { programKey, requireCallsKey } from "./keys.ts";
+import { programKey } from "./keys.ts";
 import { ProgramWork } from "./program-work.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "./sequence.ts";
 import { beginSequence } from "./session.ts";
@@ -50,7 +49,6 @@ import {
   type BasisCapture, type BasisInputs, runBasisInputs, type VerifySupply,
 } from "./program/basis-inputs.ts";
 
-export { isProgramArgumentKey, requireProgramKey } from "./keys.ts";
 export { lowered, PROGRAM_LIMITS, type ProgramLimits } from "./program/limits.ts";
 export {
   type Body as CheckedBody, boundByName, type CheckProgramResult, type DiscoverMode,
@@ -266,9 +264,7 @@ export function runRootWith(
   hook: RootHook & { readonly calls: CallHook },
   meter: ProgramWork,
   limits: ProgramLimits,
-  key: unknown,
 ): ObservedResult {
-  requireCallsKey(key);
   if (openGraph(graph) === null) throw new TypeError("expected a resolved graph");
   const r = execute(graph, args, selection, clock, { kind: "context", table, assignments, restrictions, decide, observe: { candidates, level }, root: hook },
     meter, limits, DEFAULT_SEQUENCE_LIMITS, null, RULE_LIMITS, hook.calls);
@@ -296,14 +292,12 @@ export function produceRootWith(
   hook: RootHook,
   meter: ProgramWork,
   limits: ProgramLimits,
-  key: unknown,
   // docs/alg2/4-17-retain-replay.md: the same path, with the level fixed at "replay".
   replay = false,
   // docs/alg2/4-20-verify-replay.md: any original level, private sequence lowerings and the evidence supply.
   sequenceLimits: SequenceLimits = DEFAULT_SEQUENCE_LIMITS,
   verify: VerifySupply | null = null,
 ): { outcome: ObservedResult; inputs: BasisInputs | null } {
-  requireCallsKey(key);
   if (openGraph(graph) === null) throw new TypeError("expected a resolved graph");
   if (verify !== null && replay === true) throw new Error("a verification keeps the original level");
   const capture: BasisCapture = { relations: null, demands: [], replay: replay === true, verify };

@@ -112,7 +112,7 @@ export {
 export { judgmentSiteItems, judgmentTestItems, type RuleRoot } from "./internal/value/rule-item.ts";
 export {
   calculationCorrelatePointer, calculationCorrelateRow, calculationCorrelateSite,
-  calculationExistsRow, calculationExistsSite, type CalculationProjection, calculationRuleBudget,
+  calculationExistsRow, calculationExistsSite, type CalculationProjection,
   type CalculationRulePlace, calculationRuleSite, calculationRuleTest, type CalculationVisit,
   prepareSourceRead, projectCalculationRead, projectCalculationSource, sourceUnion,
 } from "./internal/value/basis-rule.ts";

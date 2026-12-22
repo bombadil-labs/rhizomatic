@@ -2,7 +2,6 @@
 
 import type { StrictWork } from "../strict.ts";
 import { ExecutionLimit } from "../../restricted.ts";
-import { requireCalculationKey } from "../keys.ts";
 import {
   construct, NONE, open, type P, payloadNodes, SCALARS, typeNodes, type Value,
 } from "./rep.ts";
@@ -36,13 +35,13 @@ import { ruleInspectionBudget, ruleSiteRoot, ruleTestRoot, type RuleView } from 
 // ---------------------------------------------------------------------------------------------
 // Correction rules on supplied incoming rows (docs/alg2/4-13-incoming.md), endpoint fields
 // (docs/alg2/4-14-endpoints.md) and source pointers (docs/alg2/4-15-source-pointers.md), for the
-// Basis calculation alone: calculationEvaluator checks its key before handing out this factory.
+// Basis calculation.
 // Nothing here checks a group, a Header or a source row as judgeRule or prepareSource does: a
 // calculation keeps every supplied row the 4.11 row check admitted, positions and contexts as they
 // are, takes each selected field and each source union from the caller's reads.
 
 /** What a calculation judgment found at each exists or correlate site, flat in test then tree order,
- * null at a site of another kind. Private to this module; ./internal/calculation.ts reads it through
+ * null at a site of another kind. Private to this module; ../calculation.ts reads it through
  * calculationExistsSite, calculationCorrelateSite and their row accessors. */
 const calculationFound = new WeakMap<CalculationPair, readonly (ExistsFound | CorrelateFound | null)[]>();
 /** The bound parameters of a calculated pair's correction instance and the rows of its source read,
@@ -70,33 +69,25 @@ function calculationView(plan: CheckedRule, pair: CalculationPair, place: Calcul
   };
 }
 
-/** The meter and limits of one calculation rule inspection, checked in that order before any coordinate. */
-export function calculationRuleBudget(key: unknown, meter: unknown, limits: unknown): unknown {
-  requireCalculationKey(key);
-  return ruleInspectionBudget(meter, limits);
-}
+type InspectionBudget = ReturnType<typeof ruleInspectionBudget>;
 
 /**
- * The outer test of a calculated pair (docs/alg2/3-55-rule-items.md), for ./internal/calculation.ts
- * alone: `budget` comes from calculationRuleBudget after the handle check, the correction and pair
- * from its numbering. See judgmentTestItems.
+ * The outer test of a calculated pair (spec/alg2/corrections.md), for ../calculation.ts: `budget`
+ * comes from ruleInspectionBudget after the handle check, the correction and pair from its
+ * numbering. See judgmentTestItems.
  */
 export function calculationRuleTest(
-  key: unknown, plan: CheckedRule, pair: CalculationPair, place: CalculationRulePlace, budget: unknown, test: unknown,
+  plan: CheckedRule, pair: CalculationPair, place: CalculationRulePlace, budget: InspectionBudget, test: unknown,
 ): ItemInspection<"rule"> {
-  requireCalculationKey(key);
-  const b = budget as ReturnType<typeof ruleInspectionBudget>;
-  return ruleTestRoot(calculationView(plan, pair, place), test, b.meter, b.limits);
+  return ruleTestRoot(calculationView(plan, pair, place), test, budget.meter, budget.limits);
 }
 
-/** One site root of a calculated pair, for ./internal/calculation.ts alone. See judgmentSiteItems. */
+/** One site root of a calculated pair, for ../calculation.ts. See judgmentSiteItems. */
 export function calculationRuleSite(
-  key: unknown, plan: CheckedRule, pair: CalculationPair, place: CalculationRulePlace, budget: unknown,
+  plan: CheckedRule, pair: CalculationPair, place: CalculationRulePlace, budget: InspectionBudget,
   test: unknown, site: unknown, root: unknown, coordinates: unknown,
 ): ItemInspection<"rule"> | null {
-  requireCalculationKey(key);
-  const b = budget as ReturnType<typeof ruleInspectionBudget>;
-  return ruleSiteRoot(calculationView(plan, pair, place), test, site, root, coordinates, b.meter, b.limits);
+  return ruleSiteRoot(calculationView(plan, pair, place), test, site, root, coordinates, budget.meter, budget.limits);
 }
 
 /**
@@ -409,12 +400,11 @@ export interface CalculationProjection {
  * merge sort of the row positions by signer (a logarithmic number of rounds, each comparison
  * counted), then one adjacent comparison per row after the first. Every row keeps its element and
  * every element its rows in union order. Nothing is decoded, verified or copied; the signers and the
- * Header are borrowed. Only the calculation holds the key.
+ * Header are borrowed.
  */
 export function projectCalculationRead(
-  key: unknown, index: "body" | "proof", union: Value, vm: ValueWork, counts: { elements: number; signerComparisons: number },
+  index: "body" | "proof", union: Value, vm: ValueWork, counts: { elements: number; signerComparisons: number },
 ): CalculationProjection {
-  requireCalculationKey(key);
   const u = open(union);
   if (!typeEqual(vm, index === "body" ? BODY_RESPONSE_TY : PROOF_RESPONSE_TY, u.type)) throw new Error("an endpoint read has its response type");
   const rows = u.payload as readonly (readonly P[])[];
@@ -489,11 +479,9 @@ const sourcePayloads = new WeakMap<CalculationSource, readonly (readonly P[])[]>
  * The calculation source of one checked keyed pointers(n) union: one Pointer Value per row and the
  * borrowed payloads a pointer site runs on. Nothing is checked beyond the response type: a position
  * no body could carry, a role outside the request or a row the incoming answers do not imply is
- * kept as supplied (prepareSource keeps its own checks for its own callers). Only the calculation
- * holds the key.
+ * kept as supplied (prepareSource keeps its own checks for its own callers).
  */
-export function projectCalculationSource(key: unknown, union: Value, vm: ValueWork): CalculationSource {
-  requireCalculationKey(key);
+export function projectCalculationSource(union: Value, vm: ValueWork): CalculationSource {
   const u = open(union);
   if (!typeEqual(vm, POINTERS_RESPONSE_TY, u.type)) throw new Error("a source read has the pointers response type");
   const rows = u.payload as readonly (readonly P[])[];

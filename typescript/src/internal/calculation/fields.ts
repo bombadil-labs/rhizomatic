@@ -7,9 +7,8 @@ import {
 } from "../../value.ts";
 import { type IndexName, keyResponseType } from "../../request.ts";
 import { basisAt, basisRequest, type Qualification } from "../basis.ts";
-import { type BasisInputs, inputsStateFor } from "../inputs.ts";
+import { type BasisInputs, inputsState } from "../inputs.ts";
 import { boundByName } from "../program.ts";
-import { calculationKey } from "../keys.ts";
 import {
   type BasisCalculation, copy, openCalculation, position, stateOf, strictAt,
 } from "./state.ts";
@@ -81,7 +80,7 @@ export function calculationArgumentItems(
   const s = stateOf(x);
   ExpressionWork.valueMeter(meter);
   const inst = s.instances[position(instance, s.instances.length)]!;
-  const inputs = inputsStateFor(calculationKey, s.inputs);
+  const inputs = inputsState(s.inputs);
   const st = inputs.bodies[inputs.instances[instance]!.body]!.state;
   const at = position(k, st.instructions.length);
   const c = st.instructions[at]!.call;
@@ -89,7 +88,7 @@ export function calculationArgumentItems(
   const a = c.arguments[position(argument, c.arguments.length)]!;
   if (a.expression === null) throw new TypeError("a relation argument has an operand link, not an expression");
   if (inst.runs[at] === null) return null;
-  return prepareArgumentItems(calculationKey, a.expression, boundByName(st, inst.values), meter, {
+  return prepareArgumentItems(a.expression, boundByName(st, inst.values), meter, {
     instance, instruction: at, argument, name: a.name,
   });
 }
@@ -99,7 +98,7 @@ export function calculationResult(x: BasisCalculation, instance: number, i: numb
   const s = stateOf(x);
   const inst = s.instances[position(instance, s.instances.length)]!;
   const at = position(i, inst.results.length);
-  const requested = inputsStateFor(calculationKey, s.inputs).instances[instance]!.requested;
+  const requested = inputsState(s.inputs).instances[instance]!.requested;
   return { output: requested[at]!, value: inst.results[at]! };
 }
 
@@ -246,7 +245,7 @@ export function calculationProbeUse(x: BasisCalculation, u: number): Calculation
   const member = s.useMember[at]!;
   const report = r.rowOf[key * r.members.length + member]!;
   const e = s.useEntry[at]!;
-  const form = basisRequest(inputsStateFor(calculationKey, s.inputs).basis, e).response.form;
+  const form = basisRequest(inputsState(s.inputs).basis, e).response.form;
   return { probe: s.useRead[at]!, key, member, component: r.members[member]!, entry: e, form, report };
 }
 
@@ -281,7 +280,7 @@ export interface CalculationQuestionFields {
  */
 export function calculationQuestion(x: BasisCalculation, e: number): CalculationQuestionFields {
   const s = stateOf(x);
-  const inputs = inputsStateFor(calculationKey, s.inputs);
+  const inputs = inputsState(s.inputs);
   const at = position(e, s.entryStarts.length - 1);
   const component = inputs.entries[at]!;
   const comp = inputs.components[component]!;

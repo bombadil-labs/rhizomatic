@@ -12,7 +12,6 @@ import {
   calculationQuestion, calculationSourceRead, calculationSourceReads, calculationSourceRow, calculationSourceUse, calculationUse, calculationUseKind, calculationUses,
   calculationVertex, CalculationWork, type BasisCalculation,
 } from "../src/calculation.ts";
-import { calculationEvaluator, ExpressionWork, projectCalculationSource, ValueWork } from "../src/value.ts";
 import { ar, bs, hex, REF_KEY_T, sha, tx, unhex } from "./hand.ts";
 import { valuePairHex } from "./invocation-fixture.ts";
 import { calculated, fresh, inputsOf } from "./calculation-fixture.ts";
@@ -332,15 +331,6 @@ describe("handles, positions, copies and direct imports", () => {
     site.hits.pop();
     assert.deepEqual(calculationSite(c, 0, 0, 2, 0).hits, [0, 1, 2]);
     assert.ok(enc(row.pointer).endsWith(srcHex(C, C_ROWS[0]!)));
-  });
-
-  test("direct helper imports expose no source projection, evaluator or judgment without the calculation's key", () => {
-    const vm = new ValueWork();
-    const { c } = checked(splitWorld(true, "35"), true);
-    const union = calculationSourceRead(c, 0, 0).union;
-    assert.throws(() => projectCalculationSource(undefined, union, vm), TypeError);
-    assert.throws(() => projectCalculationSource(Symbol("basis calculation"), union, vm), TypeError);
-    assert.throws(() => calculationEvaluator(Symbol("basis calculation"), new ExpressionWork(), 1, 1), TypeError);
   });
 
   test("every source module loads first in a fresh process and then calculates true 35 of §28", () => {

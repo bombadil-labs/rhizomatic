@@ -8,7 +8,6 @@ import { describe, test } from "node:test";
 import { basisBytes } from "../src/basis.ts";
 import { runReplay, RetainWork } from "../src/retain.ts";
 import { VerifyWork } from "../src/reproduce.ts";
-import { verifyMeter } from "../src/internal/reproduce.ts";
 import { ListedWork } from "../src/internal/listed.ts";
 import { matchReplayQuestion, QuestionWork } from "../src/question.ts";
 import { A as A_BODY, hex, J, K, sha, unhex } from "./hand.ts";
@@ -311,9 +310,6 @@ describe("probes: totals, meters, keys and the ordinary entry", () => {
     const produce = own("retain").produce;
     assert.deepEqual([produce.root.bindings, produce.executions, produce.bases], [1, 1, 1]);
     assert.deepEqual([own("listed").passes, own("question").matches, own("retain").records], [1, 1, 1]);
-  });
-  test("probe: accept a forged transition key", () => {
-    assert.throws(() => verifyMeter(Symbol("calls"), new VerifyWork()), TypeError);
   });
   test("probe: allow the ordinary 4.17 entry to retain Answer", () => {
     const o = rInputs(rColumn("L"));

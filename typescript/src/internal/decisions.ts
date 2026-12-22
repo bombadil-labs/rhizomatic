@@ -15,7 +15,7 @@ import {
   MAX_USES, type Plan, prepareCheckedStepwise, prepareSequence, prepareStepwise, questionIndex,
   type SequenceColumns, type SequenceEntry, type SequenceLimits, type SequenceRun, type Use,
 } from "./sequence.ts";
-import { requireListedKey, requireProgramKey, requireSharedKey } from "./keys.ts";
+import { requireProgramKey, requireSharedKey } from "./keys.ts";
 import { SequenceWork } from "./sequence-work.ts";
 import {
   incomingTargetKeys, MAX_NODES, pointersKeys, RULE_LIMITS, seedRefs, startRule, startSourceRule,
@@ -109,14 +109,13 @@ export function runAcquisition(input: Acquisition, meter: DemandsWork) {
 }
 
 /**
- * The joint step for the listed coverage check of ./listed.ts alone, which holds the key
- * (docs/alg2/4-19-replay-coverage.md): its own probe snapshots, already charged to these totals.
+ * The joint step for the listed coverage check of ./listed.ts (spec/alg2/15-replay.md §4): its own
+ * probe snapshots, already charged to these totals.
  * On a pass it returns each position's decided coverage state, borrowed; otherwise no state.
  */
-export function runListedJoint(key: unknown, snaps: readonly Snap[], meter: DemandsWork, totals: Totals): {
+export function runListedJoint(snaps: readonly Snap[], meter: DemandsWork, totals: Totals): {
   readonly outcome: "passed" | Failure; readonly states: readonly CoverageState[];
 } {
-  requireListedKey(key);
   const joint = runSnaps(snaps, meter, totals, null, null);
   if (joint.outcome !== "passed") return { outcome: joint.outcome, states: [] };
   return {

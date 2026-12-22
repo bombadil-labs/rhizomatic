@@ -29,7 +29,7 @@ import { checkProgram, resolveProgram, runArgumentItems, type ProgramRun } from 
 import * as programModule from "../src/program.ts";
 import * as internalProgram from "../src/internal/program.ts";
 import * as calculationModule from "../src/calculation.ts";
-import { ExpressionWork, prepareArgumentItems, ValueWork } from "../src/value.ts";
+import { ExpressionWork, ValueWork } from "../src/value.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { table } from "./calls-fixture.ts";
@@ -244,18 +244,9 @@ describe("one call argument in its caller", () => {
     }
   });
 
-  test("direct imports: the public modules export the two entries; the shared preparation refuses any caller without a module key", () => {
+  test("the public modules export the two entries", () => {
     assert.equal(programModule.runArgumentItems, internalProgram.runArgumentItems);
     assert.equal(typeof calculationModule.calculationArgumentItems, "function");
-    const { run } = exampleSides();
-    void run;
-    const c = checkProgram(unhex(CONVENE));
-    assert.ok(c.ok);
-    for (const key of [undefined, Symbol("call argument inspection"), "program", {}]) {
-      assert.throws(() => prepareArgumentItems(key, null as never, () => undefined, new ExpressionWork(), { instance: 0, instruction: 0, argument: 0, name: "x" }),
-        TypeError);
-    }
-    assert.equal(internalProgram.isProgramArgumentKey(Symbol("call argument inspection")), false);
   });
 
   test("each changed module loaded first in a fresh process", () => {

@@ -1,8 +1,6 @@
 // Whether the recipient authorized the same question as a prior report (spec/alg2/15-replay.md §4
 // steps 1–2) under the local policy of docs/alg2/4-18-replay-question.md. ../question.ts holds the
-// public exports and documents the entry; the driver that binds lives in ./calls.ts, which alone
-// holds the key this module checks. The sealed description, its constructor and the limits a test
-// lowers never leave here.
+// public exports and documents the entry; the driver that binds lives in ./calls.ts.
 //
 // beginQuestion makes the checks before binding: host arguments, then the four address links, then
 // the context. finishQuestion makes the checks after one successful binding: the root bytes, the
@@ -10,7 +8,6 @@
 // up an issuer, checks a proof, executes or verifies.
 
 import { basisDigest, isBasis, type BasisItem } from "./basis.ts";
-import { requireCallsKey } from "./keys.ts";
 import { identityDigest, identityKind, isInvocationIdentity, type InvocationIdentity } from "./invocation.ts";
 import {
   evaluationContext, evaluationInvocation, evaluationQuestion, evaluationRequests, evaluationRevision, evaluationRevisions, isReplayItem, replayBasis,
@@ -233,10 +230,9 @@ function sameDigest(c: Counters, a: Uint8Array, b: Uint8Array): boolean {
  * null on the first mismatch, counted as a negative answer.
  */
 export function beginQuestion(
-  key: unknown, meter: unknown, requested: unknown, rootLimits: unknown, programLimits: unknown,
+  meter: unknown, requested: unknown, rootLimits: unknown, programLimits: unknown,
   expected: unknown, replay: unknown, evaluation: unknown, basis: unknown, invocation: unknown, context: unknown,
 ): Begun | null {
-  requireCallsKey(key);
   const c = countsOf(meter);
   const limits = loweredQuestion(requested);
   const rl = loweredRoot(rootLimits);
@@ -280,8 +276,7 @@ export function beginQuestion(
  * written. A mismatch is a negative answer; a crossing throws ExecutionLimit; a key outside its
  * index's schemas is a defect (Error). On success the description is sealed.
  */
-export function finishQuestion(key: unknown, begun: Begun, bound: BoundRoot, binding: RootBinding, meter: unknown): MatchQuestionResult {
-  requireCallsKey(key);
+export function finishQuestion(begun: Begun, bound: BoundRoot, binding: RootBinding, meter: unknown): MatchQuestionResult {
   const c = begun.counts;
   const negative = (): MatchQuestionResult => {
     c.negatives++;

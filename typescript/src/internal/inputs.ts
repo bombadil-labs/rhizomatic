@@ -1,7 +1,6 @@
 // The inputs a Basis needs before any calculation (spec/alg2/14-basis.md §3 step 1) under the
 // local policy of docs/alg2/4-11-basis-inputs.md. ../inputs.ts holds the public exports and
-// documents the entry. The sealed description, its constructor, the key that opens a graph's
-// checked bodies and the limits a test lowers never leave this module.
+// documents the entry.
 //
 // The check reads a sealed BasisItem through the 4.9 accessors and the checked bodies of a
 // resolved ProgramGraph in place. It evaluates no expression, reaches no route, checks no
@@ -17,11 +16,9 @@ import {
   basisRequest, basisRequests, basisRestriction, basisRestrictions, basisSlots, isBasis, type BasisItem,
 } from "./basis.ts";
 import { graphBodies, type CheckedBody, type CheckedLink, type ProgramGraph } from "./program.ts";
-import { inputsKey, requireCalculationKey } from "./keys.ts";
 import { copy, sameOctets } from "./octets.ts";
 import { exposeCounts } from "./counts.ts";
 import { lowerLimits, position } from "./host.ts";
-export { requireInputsKey } from "./keys.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -296,7 +293,7 @@ function sameCutoffs(a: readonly Cutoff[], b: readonly Cutoff[], c: Counters): b
 export function checkInputsWith(basis: unknown, graph: unknown, meter: unknown, requested: InputsLimits): CheckInputs {
   const c = countsOf(meter);
   if (!isBasis(basis)) throw new TypeError("expected a BasisItem from decodeBasis");
-  const bodies = graphBodies(graph, inputsKey);
+  const bodies = graphBodies(graph);
   const limits = loweredInputs(requested);
   const vm = valueOf(meter as InputsWork);
   c.checks++;
@@ -689,48 +686,41 @@ function recover(
 // ---------------------------------------------------------------------------------------------
 // Inspection: direct positional access, fresh copies, sealed handles shared
 
-function stateOf(x: unknown): InputsState {
+/** The sealed state of a genuine description and its checked bodies. */
+export function inputsState(x: unknown): InputsState {
   const s = openInputs(x);
   if (s === null) throw new TypeError("expected BasisInputs from checkBasisInputs");
   return s;
 }
 
-/**
- * The sealed state of a description and its checked bodies, for the Basis calculation alone
- * (docs/alg2/4-12-calculation.md). A forged or proxied handle throws TypeError.
- */
-export function inputsStateFor(key: unknown, x: unknown): InputsState {
-  requireCalculationKey(key);
-  return stateOf(x);
-}
 export type { InputsState, InstanceState as InputsInstanceState, SlotState as InputsSlotState, ComponentState as InputsComponentState };
 
 export function isBasisInputs(x: unknown): x is BasisInputs {
   return openInputs(x) !== null;
 }
 /** The exact item described, shared. */
-export function inputsBasis(i: BasisInputs): BasisItem { return stateOf(i).basis; }
+export function inputsBasis(i: BasisInputs): BasisItem { return inputsState(i).basis; }
 /** The exact graph it was checked against, shared. */
-export function inputsGraph(i: BasisInputs): ProgramGraph { return stateOf(i).graph; }
+export function inputsGraph(i: BasisInputs): ProgramGraph { return inputsState(i).graph; }
 /** The destination body of publication k of the item, in its wire order. */
 export function inputsPublication(i: BasisInputs, k: number): number {
-  const s = stateOf(i).publications;
+  const s = inputsState(i).publications;
   return s[position(k, s.length)]!;
 }
 /** The root output ordinal of field k of one result record, in its Text order. */
 export function inputsField(i: BasisInputs, record: "outputs" | "candidates", k: number): number {
-  const s = stateOf(i);
+  const s = inputsState(i);
   if (record !== "outputs" && record !== "candidates") throw new TypeError("a record is \"outputs\" or \"candidates\"");
   const list = record === "outputs" ? s.outputs : s.candidates;
   return list[position(k, list.length)]!;
 }
 /** The root parameter ordinal of argument entry k of the item. */
 export function inputsArgument(i: BasisInputs, k: number): number {
-  const s = stateOf(i).args;
+  const s = inputsState(i).args;
   return s[position(k, s.length)]!;
 }
 /** Demanded instances in preorder, the root at 0. */
-export function inputsInstances(i: BasisInputs): number { return stateOf(i).instances.length; }
+export function inputsInstances(i: BasisInputs): number { return inputsState(i).instances.length; }
 
 export interface InputsInstanceFields {
   readonly body: number;
@@ -749,7 +739,7 @@ export interface InputsInstanceFields {
   readonly slots: number;
 }
 export function inputsInstance(i: BasisInputs, x: number): InputsInstanceFields {
-  const s = stateOf(i).instances;
+  const s = inputsState(i).instances;
   const inst = s[position(x, s.length)]!;
   const marked: number[] = [];
   const children: [number, number][] = [];
@@ -767,20 +757,20 @@ export function inputsInstance(i: BasisInputs, x: number): InputsInstanceFields 
 }
 /** The child instance of instruction k of instance x, or -1 when k is not a demanded call. */
 export function inputsChild(i: BasisInputs, x: number, k: number): number {
-  const s = stateOf(i).instances;
+  const s = inputsState(i).instances;
   const inst = s[position(x, s.length)]!;
   return inst.children[position(k, inst.children.length)]!;
 }
 /** Effective slot j of instance x: its length, the mapped parent slot (-1 at the root) and the restriction position (-1 if unchanged). */
 export function inputsSlot(i: BasisInputs, x: number, j: number): { readonly length: number; readonly caller: number; readonly restriction: number } {
-  const s = stateOf(i).instances;
+  const s = inputsState(i).instances;
   const inst = s[position(x, s.length)]!;
   const slot = inst.slots[position(j, inst.slots.length)]!;
   return { length: slot.list.components.length, caller: slot.caller, restriction: slot.restriction };
 }
 /** Position p of effective slot j of instance x: its projected component and its immediate parent position (-1 at the root). */
 export function inputsMember(i: BasisInputs, x: number, j: number, p: number): { readonly component: number; readonly parent: number } {
-  const s = stateOf(i).instances;
+  const s = inputsState(i).instances;
   const inst = s[position(x, s.length)]!;
   const slot = inst.slots[position(j, inst.slots.length)]!;
   const at = position(p, slot.list.components.length);
@@ -788,7 +778,7 @@ export function inputsMember(i: BasisInputs, x: number, j: number, p: number): {
   return { component: slot.list.components[at]!, parent };
 }
 /** Distinct projected components, one per name. */
-export function inputsComponents(i: BasisInputs): number { return stateOf(i).components.length; }
+export function inputsComponents(i: BasisInputs): number { return inputsState(i).components.length; }
 export interface InputsComponentFields {
   readonly name: string;
   readonly source: Uint8Array;
@@ -800,7 +790,7 @@ export interface InputsComponentFields {
     | { readonly kind: "restriction"; readonly restriction: number; readonly retained: number };
 }
 export function inputsComponent(i: BasisInputs, k: number): InputsComponentFields {
-  const s = stateOf(i).components;
+  const s = inputsState(i).components;
   const x = s[position(k, s.length)]!;
   return {
     name: x.name, source: copy(x.source), boundary: copy(x.boundary), cutoffs: x.cutoffs.map(([o, t, u]) => [o, t, u] as const),
@@ -809,6 +799,6 @@ export function inputsComponent(i: BasisInputs, k: number): InputsComponentField
 }
 /** The one projected component named by table entry e. */
 export function inputsEntry(i: BasisInputs, e: number): number {
-  const s = stateOf(i).entries;
+  const s = inputsState(i).entries;
   return s[position(e, s.length)]!;
 }

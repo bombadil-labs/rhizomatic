@@ -2,7 +2,6 @@
 // spec/alg2/07-relations.md and 14-basis.md.
 
 import { RULE_LIMITS } from "../limits.ts";
-import { requireCalculationKey } from "../keys.ts";
 import type { ExpressionWork } from "./work.ts";
 import { MAX_CONVERSION_OCTETS, type ProgramOccurrences, type RunBudget } from "./budget.ts";
 import type {
@@ -53,10 +52,8 @@ export function programEvaluator(meter: ExpressionWork, limit: number, nodeLimit
  * every supplied binding exactly as the ordinary one does (unknown, duplicate or mistyped entries
  * refuse invalid-binding) and refuses unless every parameter reference of the checked item, in
  * every arm, is bound: nothing is filled in, and a run's bindings() lists only what was bound.
- * Only the calculation holds the key.
  */
-export function calculationEvaluator(key: unknown, meter: ExpressionWork, limit: number, nodeLimit: number) {
-  requireCalculationKey(key);
+export function calculationEvaluator(meter: ExpressionWork, limit: number, nodeLimit: number) {
   if (!Number.isSafeInteger(limit) || limit < 0) throw new TypeError("invalid program occurrence limit");
   if (!Number.isSafeInteger(nodeLimit) || nodeLimit < 0) throw new TypeError("invalid program result node limit");
   const budget: ProgramOccurrences = { limit, remaining: limit, nodeLimit, nodes: nodeLimit, octets: MAX_CONVERSION_OCTETS };

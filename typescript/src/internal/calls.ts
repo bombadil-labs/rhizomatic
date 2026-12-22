@@ -1,14 +1,12 @@
 // One authorized execution that records the calls it entered (spec/alg2/13-invocations.md §§3–4 on
 // the authorized root of §§1–2, 09 §§4–5) under the local policy of docs/alg2/4-8-calls.md.
-// ../calls.ts holds the public exports. The sealed trace, its constructor, the owned call items
-// and the limits a test lowers never leave this module.
+// ../calls.ts holds the public exports. The owned call items never leave this module.
 //
-// The same key also guards the Basis producer of docs/alg2/4-10-produce-basis.md (runBasisFor below,
-// with ./produce.ts): it binds and executes like runCalls without a recorder or recordCalls; and
-// the Replay producer of docs/alg2/4-17-retain-replay.md (runReplayFor below, with ./retain.ts),
-// which shares that path exactly and assembles the evaluation and Replay after the Basis; and the
-// verifier of docs/alg2/4-20-verify-replay.md (verifyReplayFor below, with ./reproduce.ts), which
-// binds once through that path at the original level and continues with a private evidence supply.
+// The other producers share this path. The Basis producer (runBasisFor, with ./produce.ts:
+// spec/alg2/14-basis.md) runs without a recorder or recordCalls. The Replay producer (runReplayFor,
+// with ./retain.ts: 15-replay.md §§1–3) assembles the evaluation and Replay after the Basis. The
+// verifier (verifyReplayFor, with ./reproduce.ts: 15-replay.md §4) binds once at the original level
+// and continues with a private evidence supply.
 //
 // A CallTrace is a local diagnostic for the trusted caller whose execution decision granted
 // recordCalls. It holds the genuine RootBinding of that very binding walk and, in entry order,
@@ -39,7 +37,6 @@ import { loweredVerify, prepareSupply, verifyMeter, type Answer, type Supply } f
 import { replayEqualityOctets, sameReplayItemWith } from "./replay.ts";
 import { basisEqualityOctets, sameBasisWith } from "./basis.ts";
 import { replayRecordEvaluation, replayRecordReplay } from "./retain.ts";
-import { callsKey } from "./keys.ts";
 import { envelope, headSize, ItemWriter } from "./wire.ts";
 import { exposeCounts } from "./counts.ts";
 import { lowerLimits } from "./host.ts";
@@ -261,7 +258,7 @@ export function runCallsFor(
   const c = countsOf(meter);
   const limits = loweredCalls(requested);
   const work = meter as CallWork;
-  const begun = beginRoot(selection, batch, rootOfMeter(work), rootLimits, callsKey);
+  const begun = beginRoot(selection, batch, rootOfMeter(work), rootLimits);
   c.executions++;
   const vm = valueOfMeter(work);
   const entries: EntryState[] = [];
@@ -321,7 +318,7 @@ export function runCallsFor(
   const hook: CallHook = Object.freeze({ enter });
 
   const outcome = runRootWith(begun.graph, args, answers, candidates, level, clock, table, assignments, restrictions, decide,
-    Object.freeze({ ...begun.hook, calls: hook }), begun.program, programLimits === PROGRAM_LIMITS ? programLimits : lowered(programLimits), callsKey);
+    Object.freeze({ ...begun.hook, calls: hook }), begun.program, programLimits === PROGRAM_LIMITS ? programLimits : lowered(programLimits));
   const root = begun.binding();
   if (root === null) {
     // Only a binding refusal comes back without a root; it gives no diagnostic.
@@ -384,7 +381,7 @@ export function runBasisFor(
   table: unknown, assignments: unknown, restrictions: unknown, decide: unknown, meter: unknown,
   requested: ProduceLimits = BASIS_LIMITS, rootLimits: RootLimits = ROOT_LIMITS, programLimits: ProgramLimits = PROGRAM_LIMITS,
 ): RunBasisResult {
-  produceMeter(callsKey, meter);
+  produceMeter(meter);
   const limits = loweredProduce(requested);
   const r = produceCore(selection, args, answers, candidates, level, batch, clock, table, assignments, restrictions, decide, meter, limits, rootLimits,
     programLimits, null);
@@ -440,8 +437,8 @@ function executeCore(
   context: { readonly value: unknown; readonly begun: () => void } | null, sequenceLimits: SequenceLimits, verify: Continue | null,
   started: (() => void) | null = null,
 ): Executed {
-  const m = produceMeter(callsKey, meter);
-  const begun = beginRoot(selection, batch, m.root, rootLimits, callsKey);
+  const m = produceMeter(meter);
+  const begun = beginRoot(selection, batch, m.root, rootLimits);
   m.counts.executions++;
   started?.();
   context?.begun();
@@ -461,7 +458,7 @@ function executeCore(
     },
   });
   const { outcome, inputs } = produceRootWith(begun.graph, args, answers, candidates, level, clock, table, assignments, restrictions, decide, hook,
-    begun.program, programLimits === PROGRAM_LIMITS ? programLimits : lowered(programLimits), callsKey, context !== null, sequenceLimits, supply);
+    begun.program, programLimits === PROGRAM_LIMITS ? programLimits : lowered(programLimits), context !== null, sequenceLimits, supply);
   if (!outcome.ok) {
     if (begun.binding() === null) {
       if (outcome.reason !== "invalid-binding") throw new Error("only a binding refusal precedes the root");
@@ -505,7 +502,7 @@ function basisOf(selection: unknown, r: Executed & { readonly ok: true }, limits
     }
     return out;
   };
-  return assembleBasis(callsKey, {
+  return assembleBasis({
     pin: root.pin,
     publications: selectionChoices(selection).links,
     at: root.at,
@@ -540,13 +537,13 @@ export function runReplayFor(
   requested: RetainLimits = REPLAY_LIMITS, basisLimits: ProduceLimits = BASIS_LIMITS, rootLimits: RootLimits = ROOT_LIMITS,
   programLimits: ProgramLimits = PROGRAM_LIMITS,
 ): RunReplayResult {
-  const rm = retainMeter(callsKey, meter);
+  const rm = retainMeter(meter);
   const limits = loweredRetain(requested);
   const produced = loweredProduce(basisLimits);
   const r = produceCore(selection, args, answers, candidates, level, batch, clock, table, assignments, restrictions, decide, rm.produce, produced,
     rootLimits, programLimits, { value: context, begun: () => void rm.counts.executions++ });
   if (r.ok === false) return Object.freeze({ outcome: r.outcome, basis: null, links: null, record: null });
-  const record = assembleReplay(callsKey, {
+  const record = assembleReplay({
     root: r.binding,
     invocation: rootBindingDigest(r.binding),
     columns: r.bound.columns,
@@ -578,9 +575,9 @@ export function matchQuestionFor(
   table: unknown, assignments: unknown, restrictions: unknown, decide: unknown, context: unknown, meter: unknown,
   requested: QuestionLimits = QUESTION_LIMITS, rootLimits: RootLimits = ROOT_LIMITS, programLimits: ProgramLimits = PROGRAM_LIMITS,
 ): MatchQuestionResult {
-  const begun = beginQuestion(callsKey, meter, requested, rootLimits, programLimits, expected, replay, evaluation, basis, invocation, context);
+  const begun = beginQuestion(meter, requested, rootLimits, programLimits, expected, replay, evaluation, basis, invocation, context);
   if (begun === null) return NEGATIVE;
-  const root = beginRoot(selection, batch, begun.root, begun.rootLimits, callsKey);
+  const root = beginRoot(selection, batch, begun.root, begun.rootLimits);
   begun.counts.bindings++;
   let bound: BoundRoot | null = null;
   const inner = root.hook;
@@ -603,7 +600,7 @@ export function matchQuestionFor(
   const snapshot = bound as BoundRoot | null;
   const binding = root.binding();
   if (snapshot === null || binding === null || r.bound !== binding) throw new Error("a successful binding emits its root once");
-  return finishQuestion(callsKey, begun, snapshot, binding, meter);
+  return finishQuestion(begun, snapshot, binding, meter);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -630,7 +627,7 @@ export function verifyReplayFor(
   roster: unknown, resolve: unknown, answer: unknown, meter: unknown, requested: unknown = undefined,
 ): VerifyResult {
   // Step 1: this entry's preflight, then 4.18 from its first input check.
-  const v = verifyMeter(callsKey, meter);
+  const v = verifyMeter(meter);
   const limits = loweredVerify(requested);
   if (typeof roster !== "function") throw new TypeError("the roster must be a function");
   if (typeof resolve !== "function") throw new TypeError("the resolver must be a function");
@@ -642,24 +639,24 @@ export function verifyReplayFor(
     return UNVERIFIED;
   };
   c.questions++;
-  const begun = beginQuestion(callsKey, v.question, limits.question, limits.root, limits.program, expected, replay, evaluation, basis, invocation, context);
+  const begun = beginQuestion(v.question, limits.question, limits.root, limits.program, expected, replay, evaluation, basis, invocation, context);
   if (begun === null) return negative();
 
   // Steps 1–3: one binding, the checks on its snapshot, then the run with the private supply.
   const stop = Object.freeze({});
-  const rm = retainMeter(callsKey, v.retain);
+  const rm = retainMeter(v.retain);
   let supply: Supply | null = null;
   let executed: Executed;
   try {
     executed = executeCore(selection, args, answers, candidates, level, batch, clock, table, assignments, restrictions, decide, rm.produce,
       limits.root, limits.program, null, limits.sequence, (bound, binding) => {
-        const q = finishQuestion(callsKey, begun, bound, binding, v.question);
+        const q = finishQuestion(begun, bound, binding, v.question);
         if (!q.ok) throw stop;
         c.listings++;
         const l = checkListedFor(q.description, roster, resolve, v.listed, limits.listed);
         if (!l.ok) throw stop;
         c.executions++;
-        supply = prepareSupply(callsKey, v, q.description, l.description, bound.columns.length, answer as Answer, stop);
+        supply = prepareSupply(v, q.description, l.description, bound.columns.length, answer as Answer, stop);
         return supply.objects;
       }, () => void begun.counts.bindings++);
   } catch (error) {
@@ -687,7 +684,7 @@ export function verifyReplayFor(
   const beforeRetention = rm.counts.assemblies;
   let record: ReplayRecord;
   try {
-    record = assembleReplay(callsKey, {
+    record = assembleReplay({
       root: executed.binding,
       invocation: rootBindingDigest(executed.binding),
       columns: executed.bound.columns,

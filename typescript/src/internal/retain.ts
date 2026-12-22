@@ -1,8 +1,6 @@
 // The evaluation and Replay of one authorized success (spec/alg2/15-replay.md §§1–3) under the
 // local policy of docs/alg2/4-17-retain-replay.md. ../retain.ts holds the public exports and
-// documents the entry; the driver that binds and executes lives in ./calls.ts, which alone holds the
-// key this module checks. The sealed record, its constructor, the assembly and the limits a test
-// lowers never leave here.
+// documents the entry; the driver that binds and executes lives in ./calls.ts.
 //
 // The assembly takes what the run already established, selected by the driver after the Basis:
 // the genuine root binding and its digest, the table columns with their checked prefixes, the root
@@ -17,7 +15,6 @@ import { prefixRevision, type ColumnPrefix } from "../request.ts";
 import { ExecutionLimit, Writer } from "../restricted.ts";
 import { MAX_AGGREGATE_NODES, MAX_NODES, MAX_TYPE_LEVELS, sizeSegments, ValueWork, type Segment, type Value } from "../value.ts";
 import { basisDigest, type BasisItem } from "./basis.ts";
-import { requireCallsKey } from "./keys.ts";
 import { coverageAuthorities } from "./decisions.ts";
 import { ProduceWork, type BasisLinks, type Prepared } from "./produce.ts";
 import { decodeReplayWith, loweredReplay, replayItemDigest, ReplayWork, type ReplayItem, type ReplayLimits } from "./replay.ts";
@@ -115,9 +112,8 @@ export class RetainWork {
   }
 }
 
-/** The meter's parts, for the driver alone. */
-export function retainMeter(key: unknown, meter: unknown): { readonly counts: Counters; readonly produce: ProduceWork } {
-  requireCallsKey(key);
+/** The meter's parts, for the driver. */
+export function retainMeter(meter: unknown): { readonly counts: Counters; readonly produce: ProduceWork } {
   const counts = countsOf(meter);
   return { counts, produce: produceOfMeter(meter as RetainWork) };
 }
@@ -362,8 +358,7 @@ export function orderNames(
  * checks, hashes once and seals each. A refusal of bytes this witness assembled is a defect and
  * throws Error. A crossing throws ExecutionLimit and nothing later is written or hashed.
  */
-export function assembleReplay(key: unknown, parts: ReplayParts, limits: RetainLimits, meter: unknown): ReplayRecord {
-  requireCallsKey(key);
+export function assembleReplay(parts: ReplayParts, limits: RetainLimits, meter: unknown): ReplayRecord {
   const c = countsOf(meter);
   const vm = valueOfMeter(meter as RetainWork);
   const rm = readerOfMeter(meter as RetainWork);
@@ -396,7 +391,7 @@ export function assembleReplay(key: unknown, parts: ReplayParts, limits: RetainL
     const { demand } = parts.entry(e);
     // docs/alg2/3-64-ready.md: the strict flag is true exactly when some use of the entry is strict.
     c.entries++;
-    const list = coverageAuthorities(key, demand.coverage);
+    const list = coverageAuthorities(demand.coverage);
     if (list.length > limits.authorities) throw new ExecutionLimit(`an evaluation request exceeds ${limits.authorities} authorities`);
     if (list.length > limits.authorityAppearances - total) throw new ExecutionLimit(`an evaluation exceeds ${limits.authorityAppearances} authority appearances`);
     total += list.length;

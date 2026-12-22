@@ -1,8 +1,6 @@
 // Whether the recipient can reproduce a prior report (spec/alg2/15-replay.md §4) under the local
 // policy of docs/alg2/4-20-verify-replay.md. ../reproduce.ts holds the public export and documents
-// the entry; the driver that binds, checks and executes lives in ./calls.ts, which alone holds the
-// key this module checks. The meter's private parts, the limits a test lowers, the evidence supply
-// and its delivery schedule never leave here.
+// the entry; the driver that binds, checks and executes lives in ./calls.ts.
 //
 // The supply replaces every route of the recipient's table after the root: one frozen object per
 // column with a pin function, a lookup and an answer function. The pin function matches the
@@ -16,7 +14,6 @@
 import { encodeRequest, RequestWork, type Request } from "../request.ts";
 import { registerGate } from "./acquire.ts";
 import { BasisWork } from "./basis.ts";
-import { requireCallsKey } from "./keys.ts";
 import type { Candidates } from "./coverage.ts";
 import { LISTED_LIMITS, listedEvidence, ListedWork, loweredListed, type ListedLimits } from "./listed.ts";
 import { lowered, PROGRAM_LIMITS, type ProgramLimits } from "./program.ts";
@@ -174,9 +171,8 @@ export class VerifyWork {
   }
 }
 
-/** The meter's parts. The key guards the transition, the brand the meter. */
-export function verifyMeter(key: unknown, meter: unknown): VerifyParts {
-  requireCallsKey(key);
+/** The parts of a genuine meter. */
+export function verifyMeter(meter: unknown): VerifyParts {
   countsOf(meter);
   return partsOf(meter as VerifyWork);
 }
@@ -207,11 +203,10 @@ export interface Supply {
  * one, counted across the whole execution. A miss throws the caller's stop object.
  */
 export function prepareSupply(
-  key: unknown, parts: VerifyParts, description: ReplayQuestion, listed: unknown, width: number, answer: Answer, stop: object,
+  parts: VerifyParts, description: ReplayQuestion, listed: unknown, width: number, answer: Answer, stop: object,
 ): Supply {
-  requireCallsKey(key);
   const c = parts.counts;
-  const evidence = listedEvidence(key, listed);
+  const evidence = listedEvidence(listed);
   const ev = questionEvaluation(description);
   const m = evaluationRequests(ev);
   const qm = new QuestionWork();
@@ -334,7 +329,7 @@ export function prepareSupply(
       return f(p);
     };
     const object = Object.freeze({ pins, lookup, answer: ask });
-    registerGate(key, object, gate);
+    registerGate(object, gate);
     objects.push(object);
   }
   // After success: every listed position used, and each flag exactly as the run used it.

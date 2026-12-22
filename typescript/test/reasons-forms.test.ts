@@ -17,10 +17,7 @@ import * as internalCalculation from "../src/internal/calculation.ts";
 import { calculationSiteItems, calculationTestItems, type BasisCalculation } from "../src/calculation.ts";
 import { correctionJudgment } from "../src/correct.ts";
 import { runCorrection } from "../src/program.ts";
-import {
-  calculationRuleBudget, calculationRuleSite, calculationRuleTest, ExpressionWork, ItemInspection, judgmentSiteItems, judgmentTestItems, RULE_LIMITS,
-  ValueWork, type RuleJudgment,
-} from "../src/value.ts";
+import { ExpressionWork, ItemInspection, judgmentSiteItems, judgmentTestItems, RULE_LIMITS, ValueWork, type RuleJudgment } from "../src/value.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { accordRun, itemsOf } from "./accord-fixture.ts";
@@ -180,14 +177,9 @@ describe("returned copies and sealed inspections", () => {
 });
 
 describe("direct imports", () => {
-  test("the public module re-exports the internal entries; the shared preparations refuse a caller without the module key", () => {
+  test("the public module re-exports the internal entries", () => {
     assert.equal(calculationModule.calculationSiteItems, internalCalculation.calculationSiteItems);
     assert.equal(calculationModule.calculationTestItems, internalCalculation.calculationTestItems);
-    for (const key of [undefined, Symbol("basis calculation"), "calculation", {}]) {
-      assert.throws(() => calculationRuleBudget(key, new ExpressionWork(), RULE_LIMITS), TypeError);
-      assert.throws(() => calculationRuleTest(key, null as never, null as never, null as never, null, 0), TypeError);
-      assert.throws(() => calculationRuleSite(key, null as never, null as never, null as never, null, 0, 0, "E", []), TypeError);
-    }
   });
 
   test("each changed module loaded first in a fresh process", () => {

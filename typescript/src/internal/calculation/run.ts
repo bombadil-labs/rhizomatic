@@ -12,9 +12,8 @@ import {
 import { type IndexName, keySetResponseType } from "../../request.ts";
 import { runStanding } from "../standing.ts";
 import { basisArgument, basisField, basisRequest, basisRequests } from "../basis.ts";
-import { type BasisInputs, type InputsState, inputsStateFor } from "../inputs.ts";
+import { type BasisInputs, type InputsState, inputsState } from "../inputs.ts";
 import type { CheckedLink } from "../program.ts";
-import { calculationKey } from "../keys.ts";
 import {
   CALCULATION_LIMITS, type CalculationLimits, type CalculationWork, type Counters, countsOf,
   loweredCalculation, metersOf,
@@ -72,7 +71,7 @@ const INDEX_CODES: Readonly<Record<IndexName, number>> = Object.freeze({
 
 export function calculateWith(inputs: unknown, meter: unknown, requested: CalculationLimits): CalculateBasis {
   const c = countsOf(meter);
-  const state = inputsStateFor(calculationKey, inputs);
+  const state = inputsState(inputs);
   const limits = requested === CALCULATION_LIMITS ? requested : loweredCalculation(requested);
   const meters = metersOf(meter as CalculationWork);
   c.calculations++;
@@ -193,7 +192,7 @@ function calculate(
   };
 
   // 2. Execute every demanded instance in place, the root on its sparse arguments.
-  const evaluator = calculationEvaluator(calculationKey, meters.expression, limits.occurrences, limits.resultNodes);
+  const evaluator = calculationEvaluator(meters.expression, limits.occurrences, limits.resultNodes);
   const rules = evaluator.rules({ steps: limits.ruleSteps, components: limits.ruleComponents, units: limits.ruleUnits });
   let rows = 0;
   const chargeRows = (k: number): void => {
@@ -335,7 +334,7 @@ function calculate(
       c.unionNodes += union.nodes;
       if (union.nodes > limits.unionNodes) throw new ExecutionLimit(`an endpoint union exceeds ${limits.unionNodes} expanded nodes`);
       c.projections++;
-      const projection = projectCalculationRead(calculationKey, index, union.value, vm, c);
+      const projection = projectCalculationRead(index, union.value, vm, c);
       const { unionRows, misses } = indexUnion(union, first);
       c.endpointLinks += 2 * union.demands.length + misses.length + projection.rows.length + projection.rowElements.length + projection.starts.length;
       readOf.set(key, at);
@@ -408,7 +407,7 @@ function calculate(
       c.sourceUnions++;
       c.sourceNodes += union.nodes;
       if (union.nodes > limits.unionNodes) throw new ExecutionLimit(`a source union exceeds ${limits.unionNodes} expanded nodes`);
-      const source = projectCalculationSource(calculationKey, union.value, vm);
+      const source = projectCalculationSource(union.value, vm);
       const { unionRows, misses } = indexUnion(union, first);
       c.sourceLinks += 2 * union.demands.length + misses.length + source.pointers.length;
       sourceOf.set(key, at);

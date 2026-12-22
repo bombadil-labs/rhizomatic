@@ -2,7 +2,6 @@
 
 import type { Qualification } from "../../evidence.ts";
 import type { Request } from "../../request.ts";
-import { requireCallsKey } from "../keys.ts";
 import {
   CoverageWork, type Disposition, type Kept, type Lookup, type RosterEntry, run as runCoverage,
   type State as CoverageState,
@@ -104,20 +103,18 @@ export function coverageIssuers(coverage: Coverage): {
 }
 
 /**
- * What an evaluation keeps of a decided strict use (spec/alg2/15-replay.md §2), for the Replay
- * producer of ../retain.ts alone, which holds the key: each accepted issuer in unsigned Key order
- * with its observer, the pinned observation's Ref and the distinct accepted author proofs of the
- * observation and of its receipt (null for silence), as this decision kept them. Borrowed, never
- * copied: the key keeps them from every other caller. A forged handle throws TypeError.
+ * What an evaluation keeps of a decided strict use (spec/alg2/15-replay.md §2), borrowed for the
+ * Replay producer of ../retain.ts: each accepted issuer in unsigned Key order with its observer, the
+ * pinned observation's Ref and the distinct accepted author proofs of the observation and of its
+ * receipt (null for silence), as this decision kept them.
  */
-export function coverageAuthorities(key: unknown, coverage: Coverage): readonly {
+export function coverageAuthorities(coverage: Coverage): readonly {
   readonly issuer: Uint8Array;
   readonly observer: Uint8Array;
   readonly observation: Uint8Array;
   readonly observationProofs: readonly Uint8Array[];
   readonly receiptProofs: readonly Uint8Array[] | null;
 }[] {
-  requireCallsKey(key);
   return openCoverage(coverage).issuers.map((i) => ({
     issuer: i.issuer, observer: i.observer, observation: i.observation.ref,
     observationProofs: i.observation.proofs, receiptProofs: i.receipt === null ? null : i.receipt.proofs,

@@ -1,8 +1,6 @@
 // The signed coverage of the entries a prior report lists (spec/alg2/15-replay.md §4 with 06 §§1–4)
 // under the local policy of docs/alg2/4-19-replay-coverage.md. ../listed.ts holds the public export
-// and documents the entry. The sealed description, its constructor, the private limits a test lowers
-// and every checked intermediate never leave this module; the key that lets the 3.20 comparison
-// hand back decided coverage states stays here too.
+// and documents the entry.
 
 import { evaluationAuthentication, evaluationAuthentications, evaluationRequest, evaluationRequests, type ReplayItem } from "./replay.ts";
 import { isReplayQuestion, questionEvaluation, questionRequest, QuestionWork, type ReplayQuestion } from "./question.ts";
@@ -12,7 +10,6 @@ import { runListedJoint } from "./decisions.ts";
 import { DemandsWork, type Snap } from "./demands.ts";
 import { LIMITS as JOINT_LIMITS, type Limits as JointLimits } from "./totals.ts";
 import type { Qualification } from "../evidence.ts";
-import { listedKey, requireCallsKey } from "./keys.ts";
 import { checkProof } from "../proof.ts";
 import { requestOctets, type Request } from "../request.ts";
 import { equal, ExecutionLimit, type Work } from "../restricted.ts";
@@ -20,7 +17,6 @@ import { ValueWork } from "../value.ts";
 import { copy, latin1, sameOctets } from "./octets.ts";
 import { exposeCounts } from "./counts.ts";
 import { lowerLimits, position } from "./host.ts";
-export { requireListedKey } from "./keys.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -183,9 +179,8 @@ export interface ListedEvidence {
   readonly issuers: readonly { readonly issuer: Uint8Array; readonly observer: Uint8Array; readonly observation: number; readonly receipt: number }[];
   readonly bodies: readonly { readonly ref: Uint8Array; readonly bytes: Uint8Array; readonly authentications: Int32Array; readonly occurrences: Int32Array }[];
 }
-/** The checked entries, issuers and bodies of a genuine description, for the verifier in ./calls.ts alone. */
-export function listedEvidence(key: unknown, x: unknown): ListedEvidence {
-  requireCallsKey(key);
+/** The checked entries, issuers and bodies of a genuine description, for ./reproduce.ts. */
+export function listedEvidence(x: unknown): ListedEvidence {
   return descriptionOf(x);
 }
 const ROLES: readonly Role[] = Object.freeze(["observation", "receipt"]);
@@ -434,7 +429,7 @@ export function checkListedFor(description: unknown, roster: unknown, resolve: u
     return { bodies, proofs: selected } as Candidates;
   };
   const snaps: Snap[] = questions.map((request, p) => ({ mode: "probe", request, entries: rosters[p]!, lookup, supplied: null }));
-  const joint = runListedJoint(listedKey, snaps, dm, totals);
+  const joint = runListedJoint(snaps, dm, totals);
 
   // Step 5: identity, inventory and every individual decision; then strict entries need complete.
   if (joint.outcome !== "passed") return negative();
