@@ -22,6 +22,7 @@ import {
 } from "./assertion.ts";
 import { decodeRequest, encodeRequest, isRequest, type Request, RequestWork } from "./request.ts";
 import { compareBytes, ExecutionLimit, framed, itemEnd, Reader, Work } from "./restricted.ts";
+import { headSize, ItemWriter, stringSize, textSize } from "./internal/wire.ts";
 
 export const RECEIPT_ROLE = "rhizomatic.coverage";
 export const OBSERVATION_ROLE = "rhizomatic.observation";
@@ -151,12 +152,6 @@ function meterOf(meter: EvidenceWork): EvidenceWork {
 // ---------------------------------------------------------------------------------------------
 // Sizes
 
-const ascii = (s: string) => s.length; // every fixed Text here is ASCII
-function headSize(argument: number): number {
-  return argument < 24 ? 1 : argument < 0x100 ? 2 : argument < 0x10000 ? 3 : argument < 0x100000000 ? 5 : 9;
-}
-const textSize = (s: string) => headSize(ascii(s)) + ascii(s);
-
 /**
  * Everything in the body but the contents byte string and its head: the array head, domain,
  * binding, 32-octet author, three absent times, the one-pointer list, the pointer head, its role,
@@ -174,41 +169,13 @@ class Size {
     this.#fixed = fixedOuter(role);
   }
   get total(): number {
-    return this.#fixed + headSize(this.inner) + this.inner;
+    return this.#fixed + stringSize(this.inner);
   }
   add(octets: number): void {
     this.inner += octets;
     if (this.total > MAX_EVIDENCE_OCTETS) {
       throw new ExecutionLimit(`an evidence body exceeds ${MAX_EVIDENCE_OCTETS} octets`);
     }
-  }
-}
-
-/** Writes the inner array into storage of the exact measured size. */
-class Out {
-  at = 0;
-  readonly bytes: Uint8Array;
-  constructor(size: number) {
-    this.bytes = new Uint8Array(size);
-  }
-  raw(b: Uint8Array): void {
-    this.bytes.set(b, this.at);
-    this.at += b.length;
-  }
-  head(major: number, argument: number): void {
-    const top = major << 5;
-    if (argument < 24) {
-      this.bytes[this.at++] = top | argument;
-      return;
-    }
-    const w = argument < 0x100 ? 1 : argument < 0x10000 ? 2 : 4;
-    this.bytes[this.at++] = top | (24 + Math.log2(w));
-    for (let i = w - 1, a = argument; i >= 0; i -= 1, a = Math.floor(a / 256)) this.bytes[this.at + i] = a & 0xff;
-    this.at += w;
-  }
-  bstr(b: Uint8Array): void {
-    this.head(2, b.length);
-    this.raw(b);
   }
 }
 
@@ -304,11 +271,11 @@ export function makeReceipt(input: ReceiptInput, meter: EvidenceWork = new Evide
   }
   size.add(answer === null ? 1 : 34);
 
-  const out = new Out(size.inner);
+  const out = new ItemWriter(new Uint8Array(size.inner));
   out.head(4, 3);
   out.raw(q);
   out.head(0, qual);
-  if (answer === null) out.bytes[out.at++] = 0xf6;
+  if (answer === null) out.head(7, 22);
   else out.bstr(answer);
   return finish(m, size, author, RECEIPT_ROLE, out.bytes);
 }
@@ -336,7 +303,7 @@ export function makeObservation(input: ObservationInput, meter: EvidenceWork = n
   const tokenLength = extent(suppliedToken);
   if (tokenLength === null || tokenLength === 0) return INVALID;
   // Even an empty list needs a one-octet array head. Reserve it before copying the token.
-  size.add(headSize(tokenLength) + tokenLength + 1);
+  size.add(stringSize(tokenLength) + 1);
   const token = own(m, suppliedToken as Uint8Array, tokenLength);
 
   const members: unknown = fields.members;
@@ -346,7 +313,7 @@ export function makeObservation(input: ObservationInput, meter: EvidenceWork = n
   if (count > MAX_MEMBERS) throw new ExecutionLimit(`an observation exceeds ${MAX_MEMBERS} members`);
   size.add(headSize(count) - 1 + 34 * count);
 
-  const out = new Out(size.inner);
+  const out = new ItemWriter(new Uint8Array(size.inner));
   out.head(4, 4);
   out.raw(q);
   out.bstr(issuer);

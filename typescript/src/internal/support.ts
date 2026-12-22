@@ -16,10 +16,11 @@ import {
   type SupportComputed, type SupportDelta, type Value, type ValueType,
 } from "../value.ts";
 import {
-  extent, headSize, ordinalSize, readRefusal, siteFits,
+  extent, readRefusal, siteFits,
   isPortableResult, resultDigest, resultField, resultFields, resultForm, resultRefusal,
   type PortableResult, type ResultReason, type ResultSite,
 } from "./result.ts";
+import { headSize, integerSize, ItemWriter, stringSize } from "./wire.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -292,52 +293,6 @@ export function supportChange(report: SupportReport, name: SupportChange): Value
 
 const DOMAIN = "rhizomatic.support";
 const PROFILE = "preview.1";
-/** Octets of an already measured UTF-8 length as a text item. */
-function textItem(n: number): number {
-  return headSize(n) + n;
-}
-const utf8 = new TextEncoder();
-
-/** Writes into storage of the exact size measured. */
-class Out {
-  at = 0;
-  readonly bytes: Uint8Array;
-  constructor(bytes: Uint8Array) {
-    this.bytes = bytes;
-  }
-  head(major: number, argument: number | bigint): void {
-    const top = major << 5;
-    if (argument < 24) {
-      this.bytes[this.at++] = top | Number(argument);
-      return;
-    }
-    const w = argument < 0x100 ? 1 : argument < 0x10000 ? 2 : argument < 0x100000000 ? 4 : 8;
-    this.bytes[this.at++] = top | (24 + Math.log2(w));
-    let a = BigInt(argument);
-    for (let i = w - 1; i >= 0; i -= 1, a >>= 8n) this.bytes[this.at + i] = Number(a & 0xffn);
-    this.at += w;
-  }
-  text(s: string, n: number): void {
-    this.head(3, n);
-    const { written } = utf8.encodeInto(s, this.bytes.subarray(this.at, this.at + n));
-    if (written !== n) throw new Error("text encoding disagrees with its measured size");
-    this.at += n;
-  }
-  bstr(b: Uint8Array): void {
-    this.head(2, b.length);
-    this.bytes.set(b, this.at);
-    this.at += b.length;
-  }
-  integer(z: bigint): void {
-    if (z < 1n << 64n) return this.head(0, z);
-    this.bytes[this.at++] = 0xc2;
-    let hex = z.toString(16);
-    if (hex.length % 2 === 1) hex = `0${hex}`;
-    this.head(2, hex.length / 2);
-    this.at += Buffer.from(this.bytes.buffer, this.bytes.byteOffset + this.at, hex.length / 2).write(hex, "hex");
-  }
-}
-
 // ---------------------------------------------------------------------------------------------
 // Reading one side
 
@@ -477,24 +432,24 @@ export function compareSupportWith(before: unknown, after: unknown, meter: unkno
   // Size the envelope and both sides, then the outcome, before any output is allocated.
   const sideSize = (s: Side): number => {
     const r = s.record;
-    let n = 1 + 34 + textItem(s.octets[0]) + textItem(s.octets[1]) + textItem(s.octets[2]) + (r.actualPin === null ? 1 : 34);
+    let n = 1 + 34 + stringSize(s.octets[0]) + stringSize(s.octets[1]) + stringSize(s.octets[2]) + (r.actualPin === null ? 1 : 34);
     const o = r.observation;
-    if (o.form === "answer" || o.form === "candidates") n += 1 + textItem(o.form.length) + 34;
+    if (o.form === "answer" || o.form === "candidates") n += 1 + stringSize(o.form.length) + 34;
     else if (o.form === "refusal") {
-      n += 1 + textItem(7) + textItem(o.reason.length) + headSize(o.site.length);
-      for (const [section, ordinal] of o.site) n += 1 + textItem(section.length) + ordinalSize(ordinal);
-    } else n += 1 + textItem(o.form.length);
+      n += 1 + stringSize(7) + stringSize(o.reason.length) + headSize(o.site.length);
+      for (const [section, ordinal] of o.site) n += 1 + stringSize(section.length) + integerSize(ordinal);
+    } else n += 1 + stringSize(o.form.length);
     return n;
   };
-  let size = 1 + textItem(DOMAIN.length) + 1 + textItem(PROFILE.length);
+  let size = 1 + stringSize(DOMAIN.length) + 1 + stringSize(PROFILE.length);
   for (const s of [b, a]) {
     size += sideSize(s);
     if (size > limits.octets) throw new ExecutionLimit(`a support report exceeds ${limits.octets} octets`);
   }
-  if (outcome !== "changes") size += 1 + textItem(outcome.length);
+  if (outcome !== "changes") size += 1 + stringSize(outcome.length);
   if (size > limits.octets) throw new ExecutionLimit(`a support report exceeds ${limits.octets} octets`);
   const bytes = computed === null ? new Uint8Array(size) : computed.write(size, limits.octets);
-  const out = new Out(bytes);
+  const out = new ItemWriter(bytes);
   out.head(4, 6);
   out.text(DOMAIN, DOMAIN.length);
   out.head(0, 2);
@@ -506,7 +461,7 @@ export function compareSupportWith(before: unknown, after: unknown, meter: unkno
     out.text(r.verdictLabel, s.octets[0]);
     out.text(r.supportLabel, s.octets[1]);
     out.text(r.unit, s.octets[2]);
-    if (r.actualPin === null) out.bytes[out.at++] = 0xf6;
+    if (r.actualPin === null) out.head(7, 22);
     else out.bstr(r.actualPin);
     const o = r.observation;
     if (o.form === "answer" || o.form === "candidates") {

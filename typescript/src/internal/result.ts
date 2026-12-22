@@ -15,6 +15,7 @@ import { labelOrder, MAX_RESULT_FIELDS, readResultRecord, ValueWork, writeResult
 import { isObservation, observationField, observationFields, observationForm, observationRefusal, type Observation } from "./observation.ts";
 import type { Section, Site } from "./program.ts";
 import { isSelectionRefusal } from "./publication.ts";
+import { envelope, headSize, integerSize, textSize } from "./wire.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -250,12 +251,8 @@ const REASONS: readonly ResultReason[] = [
   "unsupported", "invalid-program", "invalid-binding", "identity-conflict", "incomplete", "ambiguous", "cycle",
 ];
 
-/** [domain, 2, profile, form, followed by the records: the envelope up to and including the form. */
-function envelope(items: number, form: ResultForm): Uint8Array {
-  return new Writer().head(4, items).text(DOMAIN).head(0, 2).text(PROFILE).text(form).finish();
-}
-const ANSWER_HEAD = envelope(5, "answer");
-const CANDIDATES_HEAD = envelope(6, "candidates");
+const ANSWER_HEAD = envelope(5, DOMAIN, "answer");
+const CANDIDATES_HEAD = envelope(6, DOMAIN, "candidates");
 
 /**
  * The site table of 12 §1, checked step by step: each step's section against its position (the
@@ -284,20 +281,6 @@ export function siteFits(reason: ResultReason, site: ResultSite, countStep: () =
     }
   }
   return true;
-}
-
-function textSize(s: string): number {
-  const n = Buffer.byteLength(s, "utf8");
-  return headSize(n) + n;
-}
-export function headSize(a: number | bigint): number {
-  return a < 24 ? 1 : a < 0x100 ? 2 : a < 0x10000 ? 3 : a < 0x100000000 ? 5 : 9;
-}
-export function ordinalSize(z: bigint): number {
-  if (z < 1n << 64n) return headSize(z);
-  let hex = z.toString(16);
-  if (hex.length % 2 === 1) hex = `0${hex}`;
-  return 1 + headSize(hex.length / 2) + hex.length / 2;
 }
 
 /** Both lists are in strict Text order. Check overlap with one merge. */
@@ -387,7 +370,7 @@ function encodeRefusal(reason: ResultReason, local: Site, m: ResultWork, limits:
   }));
   if (!REASONS.includes(reason) || !siteFits(reason, site, () => ResultWork.siteStep(m))) throw new Error(`a local ${reason} refusal has a site outside 12 §1`);
   let size = 1 + textSize(DOMAIN) + 1 + textSize(PROFILE) + textSize("refusal") + textSize(reason) + headSize(site.length);
-  for (const [section, ordinal] of site) size += 1 + textSize(section) + ordinalSize(ordinal);
+  for (const [section, ordinal] of site) size += 1 + textSize(section) + integerSize(ordinal);
   if (size > limits.octets) throw new ExecutionLimit(`a result exceeds ${limits.octets} octets`);
   const w = new Writer().head(4, 6).text(DOMAIN).head(0, 2).text(PROFILE).text("refusal").text(reason).head(4, site.length);
   for (const [section, ordinal] of site) w.head(4, 2).text(section).integer(ordinal);

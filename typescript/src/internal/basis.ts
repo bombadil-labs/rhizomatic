@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
 import { sha256 } from "../assertion.ts";
 import { isIndexName, keyResponseType, type IndexName } from "../request.ts";
-import { equal, ExecutionLimit, framed, memberWork, Reader, Work, Writer } from "../restricted.ts";
+import { equal, ExecutionLimit, framed, memberWork, Reader, Work } from "../restricted.ts";
 import { hasType, labelOrder, readEmbeddedPair, readResultRecord, ValueWork, type RecordField, type Value } from "../value.ts";
 import {
   basisShape, counters as invocationCounters, fault, INVOCATION_LIMITS, Shape, type ComponentState, type Cutoff, type InvocationLimits,
@@ -19,6 +19,7 @@ import {
 } from "./invocation.ts";
 import { decodeResultWith, projectResultWith, RESULT_LIMITS, ResultWork, type PortableResult } from "./result.ts";
 import { requireExportKey } from "./export.ts";
+import { envelope } from "./wire.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -409,7 +410,7 @@ export function sameBasisWith(a: unknown, b: unknown, meter: unknown): boolean {
 // Projection
 
 /** ["rhizomatic.result", 2, "preview.1", "candidates", then the two record pairs. */
-const CANDIDATES_HEAD = new Writer().head(4, 6).text("rhizomatic.result").head(0, 2).text("preview.1").text("candidates").finish();
+const CANDIDATES_HEAD = envelope(6, "rhizomatic.result", "candidates");
 
 /**
  * The Candidates result of the item's two exact record pairs (14 §1, 12 §1), or its ordinary Answer
@@ -458,7 +459,7 @@ export function projectBasisWith(b: unknown, level: unknown, meter: unknown): Po
 const DOMAIN = "rhizomatic.basis";
 const PROFILE = "preview.1";
 /** ["rhizomatic.value", 2, "preview.1" before a standalone type and payload (05 §1): 29 octets. */
-const VALUE_PREFIX = new Writer().head(4, 5).text("rhizomatic.value").head(0, 2).text("preview.1").finish();
+const VALUE_PREFIX = envelope(5, "rhizomatic.value");
 
 /** The true extent of a Uint8Array or Buffer, read through the intrinsic accessors. */
 function extent(x: unknown, what: string): { buffer: ArrayBufferLike; offset: number; length: number } {

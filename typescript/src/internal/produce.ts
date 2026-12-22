@@ -19,6 +19,7 @@ import { BASIS_LIMITS, BasisWork, basisRequest, decodeBasisWith, loweredBasis, t
 import { requireCallsKey } from "./keys.ts";
 import { coverageIssuers, responseValue } from "./decisions.ts";
 import { RootWork } from "./root.ts";
+import { envelope } from "./wire.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -216,7 +217,7 @@ export interface BasisParts {
 
 const utf8 = new TextEncoder();
 /** The array head of a Basis, the domain, the generation and the profile. */
-const ENVELOPE = new Writer().head(4, 12).text("rhizomatic.basis").head(0, 2).text("preview.1").finish();
+const ENVELOPE = envelope(12, "rhizomatic.basis");
 
 /** One request entry, prepared once: its sort triple, its issuers and its response. */
 export interface Prepared {

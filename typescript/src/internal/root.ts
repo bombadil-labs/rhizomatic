@@ -18,7 +18,7 @@ import { requireCallsKey } from "./keys.ts";
 import { requireExportKey } from "./export.ts";
 import { ProgramWork } from "./program-work.ts";
 import { selectionChoices, type Selection } from "./publication.ts";
-import { headSize, ordinalSize } from "./result.ts";
+import { envelope, headSize, integerSize, ItemWriter, stringSize } from "./wire.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -306,21 +306,8 @@ function startRoot(selection: unknown, batch: unknown, meter: unknown, requested
 // ---------------------------------------------------------------------------------------------
 // The root item (13 §1)
 
-const utf8 = new TextEncoder();
-const DOMAIN = "rhizomatic.invocation";
-const PROFILE = "preview.1";
 /** The array head of 13 items, the domain, the generation and the profile. */
-const ENVELOPE: Uint8Array = (() => {
-  const d = utf8.encode(DOMAIN);
-  const p = utf8.encode(PROFILE);
-  return Uint8Array.of(0x8d, 0x60 | d.length, ...d, 0x02, 0x60 | p.length, ...p);
-})();
-const TWO_64 = 1n << 64n;
-
-/** Octets of a signed integer item. */
-function integerSize(z: bigint): number {
-  return ordinalSize(z < 0n ? -1n - z : z);
-}
+const ENVELOPE = envelope(13, "rhizomatic.invocation");
 
 /** One column's measured component fields, once per binding. */
 interface Measured {
@@ -330,52 +317,6 @@ interface Measured {
   /** The boundary item and the cutoff array. */
   readonly scope: Uint8Array;
   readonly cutoffs: number;
-}
-
-/** Writes into storage of the exact size measured. */
-class Out {
-  at = 0;
-  readonly bytes: Uint8Array;
-  constructor(bytes: Uint8Array) {
-    this.bytes = bytes;
-  }
-  raw(b: Uint8Array): void {
-    this.bytes.set(b, this.at);
-    this.at += b.length;
-  }
-  head(major: number, argument: number | bigint): void {
-    const top = major << 5;
-    if (argument < 24) {
-      this.bytes[this.at++] = top | Number(argument);
-      return;
-    }
-    const w = argument < 0x100 ? 1 : argument < 0x10000 ? 2 : argument < 0x100000000 ? 4 : 8;
-    this.bytes[this.at++] = top | (24 + Math.log2(w));
-    let a = BigInt(argument);
-    for (let i = w - 1; i >= 0; i -= 1, a >>= 8n) this.bytes[this.at + i] = Number(a & 0xffn);
-    this.at += w;
-  }
-  /** Text of an already measured UTF-8 length. */
-  text(s: string, n: number): void {
-    this.head(3, n);
-    const { written } = utf8.encodeInto(s, this.bytes.subarray(this.at, this.at + n));
-    if (written !== n) throw new Error("a name's encoding disagrees with its measured size");
-    this.at += n;
-  }
-  bstr(b: Uint8Array): void {
-    this.head(2, b.length);
-    this.raw(b);
-  }
-  integer(z: bigint): void {
-    const negative = z < 0n;
-    const a = negative ? -1n - z : z;
-    if (a < TWO_64) return this.head(negative ? 1 : 0, a);
-    this.bytes[this.at++] = negative ? 0xc3 : 0xc2;
-    let hex = a.toString(16);
-    if (hex.length % 2 === 1) hex = `0${hex}`;
-    this.head(2, hex.length / 2);
-    this.at += Buffer.from(this.bytes.buffer, this.bytes.byteOffset + this.at, hex.length / 2).write(hex, "hex");
-  }
 }
 
 /**
@@ -430,7 +371,7 @@ function emit(
       add(1 + headSize(l.path.length));
       for (const o of l.path) {
         c.importOrdinals++;
-        add(ordinalSize(o));
+        add(integerSize(o));
       }
       add(34);
     }
@@ -480,8 +421,8 @@ function emit(
         const m = measure(j);
         takeCutoffs(m.cutoffs);
         const t = columns[j]!.trust;
-        add(1 + headSize(m.name) + m.name + m.source.length + m.scope.length +
-          1 + headSize(t.authority.length) + t.authority.length + headSize(t.choice.length) + t.choice.length);
+        add(1 + stringSize(m.name) + m.source.length + m.scope.length +
+          1 + stringSize(t.authority.length) + stringSize(t.choice.length));
       }
     }
     // Changed bindings in call path order, then child slot order.
@@ -509,7 +450,7 @@ function emit(
         c.narrowings++;
         const m = measure(j);
         takeCutoffs(m.cutoffs);
-        add(1 + headSize(i) + headSize(m.name) + m.name + m.scope.length);
+        add(1 + headSize(i) + stringSize(m.name) + m.scope.length);
       }
     }
   } finally {
@@ -517,7 +458,7 @@ function emit(
   }
 
   // Write once into storage of the exact size, then hash once.
-  const out = new Out(new Uint8Array(total));
+  const out = new ItemWriter(new Uint8Array(total));
   out.raw(ENVELOPE);
   out.bstr(bound.pin);
   out.head(4, links.length);

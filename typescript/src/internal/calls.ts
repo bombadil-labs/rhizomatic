@@ -34,13 +34,13 @@ import { BASIS_LIMITS, type BasisItem } from "./basis.ts";
 import type { RecordField } from "../value.ts";
 import { beginRoot, ROOT_LIMITS, RootWork, rootBindingDigest, type RootBinding, type RootLimits } from "./root.ts";
 import { beginQuestion, finishQuestion, NEGATIVE, QUESTION_LIMITS, type MatchQuestionResult, type QuestionLimits } from "./question.ts";
-import { headSize } from "./result.ts";
 import { checkListedFor } from "./listed.ts";
 import { loweredVerify, prepareSupply, verifyMeter, type Answer, type Supply } from "./reproduce.ts";
 import { replayEqualityOctets, sameReplayItemWith } from "./replay.ts";
 import { basisEqualityOctets, sameBasisWith } from "./basis.ts";
 import { replayRecordEvaluation, replayRecordReplay } from "./retain.ts";
 import { callsKey } from "./keys.ts";
+import { envelope, headSize, ItemWriter } from "./wire.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -261,27 +261,8 @@ export interface RunCallsResult {
   readonly diagnostic: CallTrace | null;
 }
 
-const utf8 = new TextEncoder();
 /** The array head of a 13 §3 item, the domain, the generation and the profile: 28 octets. */
-const ENVELOPE: Uint8Array = (() => {
-  const d = utf8.encode("rhizomatic.call");
-  const p = utf8.encode("preview.1");
-  return Uint8Array.of(0x86, 0x60 | d.length, ...d, 0x02, 0x60 | p.length, ...p);
-})();
-
-/** Writes a CBOR head into storage of the exact size measured. */
-function head(bytes: Uint8Array, at: number, major: number, argument: number): number {
-  const top = major << 5;
-  if (argument < 24) {
-    bytes[at] = top | argument;
-    return at + 1;
-  }
-  const w = argument < 0x100 ? 1 : argument < 0x10000 ? 2 : 4;
-  bytes[at] = top | (24 + Math.log2(w));
-  let a = argument;
-  for (let i = w; i >= 1; i -= 1, a = Math.floor(a / 256)) bytes[at + i] = a & 0xff;
-  return at + 1 + w;
-}
+const ENVELOPE = envelope(6, "rhizomatic.call");
 
 /**
  * One authorized execution (docs/alg2/4-8-calls.md). The meter, the selection handle and the batch
@@ -336,16 +317,14 @@ export function runCallsFor(
       c.sizedOctets += total;
     }
     // Write once into storage of the exact size, then hash once.
-    const bytes = new Uint8Array(sized.total);
-    bytes.set(ENVELOPE, 0);
-    let at = ENVELOPE.length;
-    at = head(bytes, at, 2, 32);
-    bytes.set(parentDigest, at);
-    at += 32;
-    at = head(bytes, at, 0, instruction);
-    at = head(bytes, at, 4, values.length);
-    at = sized.write(bytes, at);
-    if (at !== bytes.length) throw new Error("a call item's size disagrees with its encoding");
+    const out = new ItemWriter(new Uint8Array(sized.total));
+    const bytes = out.bytes;
+    out.raw(ENVELOPE);
+    out.bstr(parentDigest);
+    out.head(0, instruction);
+    out.head(4, values.length);
+    out.at = sized.write(bytes, out.at);
+    if (out.at !== bytes.length) throw new Error("a call item's size disagrees with its encoding");
     c.writtenOctets += bytes.length;
     c.hashes++;
     c.hashedOctets += bytes.length;

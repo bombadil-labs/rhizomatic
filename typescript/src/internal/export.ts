@@ -13,6 +13,7 @@ import { selectionBorrowed } from "./publication.ts";
 import { replayItemBorrowed } from "./replay.ts";
 import { recordBorrowed } from "./retain.ts";
 import { rootBorrowed } from "./root.ts";
+import { envelope, headSize, ItemWriter, stringSize } from "./wire.ts";
 
 const exportKey = Symbol("export");
 /** Throws TypeError unless key is this module's own. */
@@ -135,27 +136,7 @@ const UNAVAILABLE: ExportReplayResult = Object.freeze({ ok: false, reason: "unav
 const apply = Reflect.apply;
 
 /** The 28 octets of [ "rhizomatic.file", 2, "preview.1", before the items array head. */
-const PREFIX = new Uint8Array([0x84, 0x6f, ...new TextEncoder().encode("rhizomatic.file"), 0x02, 0x69, ...new TextEncoder().encode("preview.1")]);
-
-/** Octets of a CBOR head with argument n (02 §1, shortest form). */
-function headSize(n: number): number {
-  return n < 24 ? 1 : n < 0x100 ? 2 : n < 0x1_0000 ? 3 : n < 0x1_0000_0000 ? 5 : 9;
-}
-function writeHead(out: Uint8Array, at: number, major: number, n: number): number {
-  const m = major << 5;
-  if (n < 24) {
-    out[at] = m | n;
-    return at + 1;
-  }
-  const width = headSize(n) - 1;
-  out[at] = m | (width === 1 ? 24 : width === 2 ? 25 : width === 4 ? 26 : 27);
-  let v = BigInt(n);
-  for (let i = width; i >= 1; i -= 1) {
-    out[at + i] = Number(v & 0xffn);
-    v >>= 8n;
-  }
-  return at + 1 + width;
-}
+const PREFIX = envelope(4, "rhizomatic.file");
 
 /** Unsigned octet order, a proper prefix first, with the octets examined (the inspected prefix). */
 function compare(a: Uint8Array, b: Uint8Array): [order: number, examined: number] {
@@ -298,7 +279,7 @@ export function exportReplayWith(record: unknown, policy: unknown, meter: unknow
     throw new ExecutionLimit(`an export exceeds ${lim.octets} octets`);
   }
   for (const m of members) {
-    total += headSize(m.length) + m.length;
+    total += stringSize(m.length);
     if (total > lim.octets) {
       c.sizedOctets += total;
       throw new ExecutionLimit(`an export exceeds ${lim.octets} octets`);
@@ -322,16 +303,15 @@ export function exportReplayWith(record: unknown, policy: unknown, meter: unknow
   }
 
   // 6. Write once into a fresh buffer of the sized length, then hash the whole file once.
-  const out = new Uint8Array(total);
-  out.set(PREFIX, 0);
-  let at = writeHead(out, PREFIX.length, 4, members.length);
+  const writer = new ItemWriter(new Uint8Array(total));
+  const out = writer.bytes;
+  writer.raw(PREFIX);
+  writer.head(4, members.length);
   for (const m of members) {
-    at = writeHead(out, at, 2, m.length);
-    out.set(m, at);
-    at += m.length;
+    writer.bstr(m);
     c.copies++;
   }
-  if (at !== total) throw new Error("an export wrote other than its sized length");
+  if (writer.at !== total) throw new Error("an export wrote other than its sized length");
   c.writtenOctets += total;
   c.hashes++;
   c.hashedOctets += total;

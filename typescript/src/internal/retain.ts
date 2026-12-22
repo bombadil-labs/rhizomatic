@@ -23,6 +23,7 @@ import { coverageAuthorities } from "./decisions.ts";
 import { ProduceWork, type BasisLinks, type Prepared } from "./produce.ts";
 import { decodeReplayWith, loweredReplay, REPLAY_LIMITS, replayItemDigest, ReplayWork, type ReplayItem, type ReplayLimits } from "./replay.ts";
 import type { RootBinding } from "./root.ts";
+import { envelope } from "./wire.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -323,8 +324,8 @@ export interface ReplayParts {
 const utf8 = new TextEncoder();
 const PROOF_OCTETS = 167;
 /** The array heads, domains, generation and profile of the two items. */
-const EVALUATION_ENVELOPE = new Writer().head(4, 8).text("rhizomatic.evaluation").head(0, 2).text("preview.1").finish();
-const REPLAY_ENVELOPE = new Writer().head(4, 5).text("rhizomatic.replay").head(0, 2).text("preview.1").finish();
+const EVALUATION_ENVELOPE = envelope(8, "rhizomatic.evaluation");
+const REPLAY_ENVELOPE = envelope(5, "rhizomatic.replay");
 const REPLAY_OCTETS = REPLAY_ENVELOPE.length + 2 * 34;
 
 /** Unsigned octet order, a proper prefix first. Returns the order and the octets examined. */
