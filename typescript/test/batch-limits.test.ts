@@ -44,6 +44,9 @@ import { answersOf } from "./reproduce-fixture.ts";
 import { allBodies, allResp, CENSUS, censusInputs, censusRun, holdAt, qAll, storesAt, unavailableAt, type CensusRun } from "./census-fixture.ts";
 import { READY } from "./ready-fixture.ts";
 import { DETAIL_L, SURVEY, surveyInputs, surveyRun } from "./survey-fixture.ts";
+import { ask, itemsOf as decoded } from "./question-fixture.ts";
+import { check } from "./listed-fixture.ts";
+import { INVENTORY, offline } from "./inventory-fixture.ts";
 import type { RetainInputs } from "./retain-fixture.ts";
 
 const CENSUS_GRAPH = graphOf(CENSUS, []);
@@ -266,46 +269,146 @@ describe("a scan probe independent of the counters", () => {
   });
 });
 
-test("Survey uses direct lookups in the question index and strict position map", () => {
-  // A scan with no typed comparisons is invisible to the work counters. Identify the
-  // stepper's maps by their writes, including each fork of the question index. During
-  // this synchronous run, forbid iteration once a map holds its first entry.
+// ---------------------------------------------------------------------------------------------
+// Direct lookups (docs/alg2/4-30-inventory.md, evidence 5)
+//
+// A scan with no typed comparisons is invisible to the work counters. Identify the stepper's maps by
+// their writes: the question index with each of its forks, the strict positions and the inventories of
+// 04 §4. During one synchronous run, forbid iteration once a map holds its first entry.
+//
+// An inventory key is recognized by hand: q through its boundary (06 §1, items 0 to 5 under the ten-item
+// array head), one character per octet. Each path decides twelve questions on L,R: six for each
+// inventory. So each path writes two inventories and looks up twelve. Scan and detail ask key by key at L
+// then R. The listed check follows the table, L's six then R's six.
+//
+// What this can miss: a walk through a function taken before the hooks, or an iterator made before a
+// map's first entry; a copy that uses no iteration method, such as structuredClone; a walk of a
+// second structure beside the map (an array of inventories, say) or of a map under other keys; the size
+// property; and work before the first write or after the hooks are gone. Reads of earlier strict rows
+// (3.65's implied-row checks) are bounded by their own counters and stay allowed.
+const ROUTES = ["entries", "keys", "values", "forEach", Symbol.iterator] as const;
+type Path = "execution" | "listed" | "repetition";
+interface Watched {
+  readonly questions: Set<number>; readonly positions: Set<number>;
+  /** The inventories written and looked up on one path, in order. */
+  readonly written: string[]; readonly lookups: string[];
+}
+const latin1 = (h: string) => Buffer.from(h, "hex").toString("latin1");
+const INVENTORY_KEYS = Object.entries(INVENTORY).map(([name, h]) => [name, latin1(h)] as const);
+/** Run f under the hooks. `repeated` receives an inventory map at its first repeated lookup on a path. */
+function guardMaps<T>(f: () => T, path: () => Path, repeated: (map: Map<unknown, unknown>, at: Path) => void = () => {}): { value: T; seen: Record<Path, Watched> } {
+  const fresh = (): Watched => ({ questions: new Set(), positions: new Set(), written: [], lookups: [] });
+  const seen: Record<Path, Watched> = { execution: fresh(), listed: fresh(), repetition: fresh() };
   const watched = new WeakMap<object, string>();
-  const questions = new Set<number>();
-  const positions = new Set<number>();
   const proto = Map.prototype;
-  const set = proto.set;
-  const saved = new Map<string | symbol, PropertyDescriptor>();
+  const { set, get } = proto;
+  const saved = ROUTES.map((k) => [k, Object.getOwnPropertyDescriptor(proto, k)!] as const);
+  const inventory = (key: unknown) => (typeof key === "string" ? INVENTORY_KEYS.find(([, k]) => k === key)?.[0] : undefined);
+  const shown = new Set<Path>();
   try {
     proto.set = function (key: unknown, value: unknown) {
       if (typeof value === "number" && key && typeof key === "object" &&
           "mode" in key && key.mode === "strict" && "request" in key && "coverage" in key && "response" in key) {
         watched.set(this, "strict positions");
-        positions.add(value);
+        seen[path()].positions.add(value);
       }
       if (typeof key === "number" && value && typeof value === "object" &&
           "sample" in value && "next" in value && "end" in value && "entry" in value && typeof value.entry === "number") {
         watched.set(this, "question index");
-        if (value.entry >= 0) questions.add(value.entry);
+        if (value.entry >= 0) seen[path()].questions.add(value.entry);
+      }
+      const name = inventory(key);
+      if (name !== undefined) {
+        watched.set(this, "inventories");
+        seen[path()].written.push(name);
       }
       return set.call(this, key, value);
     };
-    for (const k of ["entries", "keys", "values", "forEach", Symbol.iterator]) {
-      const d = Object.getOwnPropertyDescriptor(proto, k)!;
-      saved.set(k, d);
+    proto.get = function (key: unknown) {
+      const name = inventory(key);
+      if (name !== undefined) {
+        const at = path();
+        seen[at].lookups.push(name);
+        if (!shown.has(at) && this.has(key)) {
+          shown.add(at);
+          repeated(this, at);
+        }
+      }
+      return get.call(this, key);
+    };
+    for (const [k, d] of saved) {
       Object.defineProperty(proto, k, { ...d, value: function (this: object, ...args: unknown[]) {
         const name = watched.get(this);
         if (name) assert.fail("scan of " + name);
         return Reflect.apply(d.value, this, args);
       } });
     }
-    assert.ok(surveyRun().r.outcome.ok);
+    return { value: f(), seen };
   } finally {
     proto.set = set;
+    proto.get = get;
     for (const [k, d] of saved) Object.defineProperty(proto, k, d);
   }
-  // Twelve entries by first use. R reports f unavailable, so neither store delivers
-  // pointers(f). Its two probes follow the all entries and the probes for g and a.
-  assert.deepEqual(questions, new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]));
-  assert.deepEqual(positions, new Set([0, 1, 2, 3, 4, 5, 8, 9, 10, 11]));
+}
+const UNSEEN: Watched = { questions: new Set(), positions: new Set(), written: [], lookups: [] };
+// Twelve entries by first use. R reports f unavailable, so neither store delivers
+// pointers(f). Its two probes follow the all entries and the probes for g and a.
+const RAN: Watched = {
+  questions: new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]), positions: new Set([0, 1, 2, 3, 4, 5, 8, 9, 10, 11]),
+  written: ["L", "R"], lookups: ["L", "R", "L", "R", "L", "R", "L", "R", "L", "R", "L", "R"],
+};
+const LISTED: Watched = { ...UNSEEN, written: ["L", "R"], lookups: ["L", "L", "L", "L", "L", "L", "R", "R", "R", "R", "R", "R"] };
+
+describe("Survey uses direct lookups in the question index, the strict position map and the inventories", () => {
+  const claim = claimOfItems(SURVEY_ITEMS);
+  const recipient = { ...surveyInputs(), level: "replay" as const };
+  /** Each path alone, or the listed check and then the repetition in one verification. */
+  const execution = (repeated?: Parameters<typeof guardMaps>[2]) => guardMaps(() => surveyRun().r.outcome.ok, () => "execution", repeated);
+  const listed = (repeated?: Parameters<typeof guardMaps>[2]) => {
+    const a = ask(decoded(claim), recipient);
+    assert.ok(a.r.ok);
+    const d = a.r.description;
+    const stores = storesAt("04", unavailableAt("04"));
+    const t = transport([stores.L, stores.R], ["L", "R"], claim.evaluation);
+    return guardMaps(() => check(d, t.rosters, { get: t.bodies }).r.ok, () => "listed", repeated);
+  };
+  const verification = (repeated?: Parameters<typeof guardMaps>[2]) => {
+    const meter = new VerifyWork();
+    return guardMaps(() => offline(claim, recipient, { meter }).r.ok, () => (meter.executions === 0 ? "listed" : "repetition"), repeated);
+  };
+
+  test("execution arms the guard on all three maps and never walks them", () => {
+    assert.deepEqual(execution(), { value: true, seen: { execution: RAN, listed: UNSEEN, repetition: UNSEEN } });
+  });
+  test("the listed check alone arms it on the inventories and never walks them", () => {
+    assert.deepEqual(listed(), { value: true, seen: { execution: UNSEEN, listed: LISTED, repetition: UNSEEN } });
+  });
+  test("repetition arms it again on all three maps after the listed check", () => {
+    assert.deepEqual(verification(), { value: true, seen: { execution: UNSEEN, listed: LISTED, repetition: RAN } });
+  });
+
+  // The guard itself: a forbidden walk at the first repeated lookup of each path trips it.
+  const WALKS: Record<string, (m: Map<unknown, unknown>) => unknown> = {
+    entries: (m) => m.entries(), keys: (m) => m.keys(), values: (m) => m.values(), forEach: (m) => m.forEach(() => {}),
+    iterator: (m) => m[Symbol.iterator](), "for of": (m) => { for (const x of m) return x; return null; }, spread: (m) => [...m], from: (m) => Array.from(m),
+    copy: (m) => new Map(m),
+  };
+  test("every walk of the inventory map on every path trips the guard", () => {
+    const native = [...ROUTES, "set" as const, "get" as const].map((k) => Object.getOwnPropertyDescriptor(Map.prototype, k)!.value as unknown);
+    const paths = { execution: ["execution", execution], listed: ["listed", listed], repetition: ["repetition", verification] } as const;
+    for (const [want, run] of Object.values(paths)) {
+      const tripped: string[] = [];
+      run((m, at) => {
+        if (at !== want) return;
+        for (const [name, walk] of Object.entries(WALKS)) {
+          assert.throws(() => walk(m), { message: "scan of inventories" }, `${name} on ${at}`);
+          tripped.push(name);
+        }
+      });
+      assert.deepEqual(tripped, Object.keys(WALKS), want);
+      // Uncaught, it ends the run, and the hooks are gone afterwards.
+      assert.throws(() => run((m, at) => { if (at === want) m.keys(); }), { message: "scan of inventories" }, want);
+      assert.deepEqual([...ROUTES, "set" as const, "get" as const].map((k) => Object.getOwnPropertyDescriptor(Map.prototype, k)!.value as unknown), native);
+    }
+  });
 });

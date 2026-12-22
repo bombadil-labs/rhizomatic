@@ -201,14 +201,17 @@ export function verifyCensus(claim: Claim, o: CensusRun = {}, recipient?: Recipi
 // ---------------------------------------------------------------------------------------------
 // The hand model of Census (replay §54)
 
-export interface Report { readonly comp: Comp; readonly unavailable: boolean; readonly demand: number }
+/** `qualification` is the reported Text, none-observed unless a §58 fixture states another. */
+export interface Report { readonly comp: Comp; readonly unavailable: boolean; readonly demand: number; readonly qualification?: string }
 /** One strict demand: its component and its rows (letters in Ref order). */
 export interface Strict { readonly comp: Comp; readonly rows: readonly Letter[] }
 /** One Header of the union: its letter and every (strict demand, row) copy in demand order. */
 export interface HeaderRow { readonly t: Letter; readonly copies: readonly (readonly [number, number])[] }
+/** One stated receipt: its qualification octet and the identifier of J's observation. Unstated entries use 01 and 01. */
+export interface Statement { readonly qual: string; readonly token: string }
 export interface TableEntry {
   readonly comp: Comp; readonly index: "all" | "pointers"; readonly key: Letter | null; readonly q: string; readonly resp: string;
-  readonly unavailable: boolean; readonly strict: boolean;
+  readonly unavailable: boolean; readonly strict: boolean; readonly statement?: Statement;
 }
 export interface CensusModel {
   readonly rev: string;
@@ -283,7 +286,7 @@ export const streamHex = (s: readonly number[]) => s.map((n) => {
 
 const QUALIFICATION = "none-observed";
 export const reportsPayload = (m: CensusModel) =>
-  ar(...m.reports.map((r) => ar(tx(r.comp), tx(r.unavailable ? "unavailable" : "complete"), ALL_KEY, tx(QUALIFICATION))));
+  ar(...m.reports.map((r) => ar(tx(r.comp), tx(r.unavailable ? "unavailable" : "complete"), ALL_KEY, tx(r.qualification ?? QUALIFICATION))));
 export const catalogPayload = (m: CensusModel, w: World = W) => ar(...m.catalog.map((c) => ar(bs(w.ref[c.t]!))));
 export const headersPayload = (m: CensusModel, w: World = W) => ar(...m.headers.map((h) => ar(ALL_KEY, headerHex(h.t, w))));
 export const CENSUS_LABELS = ["catalog", "reports", "headers"] as const;
@@ -307,7 +310,7 @@ export function invocationHex(o: CensusRun = {}, level: "answer" | "candidates" 
 }
 export interface EntryEvidence { readonly o: Uint8Array; readonly z: Uint8Array; readonly po: Uint8Array; readonly pz: Uint8Array }
 export const evidenceOf = (e: TableEntry): EntryEvidence => {
-  const ev = stipulated(e.q, e.unavailable ? null : e.resp);
+  const ev = stipulated(e.q, e.unavailable ? null : e.resp, e.statement?.token, e.statement?.qual);
   return { o: ev.o, z: ev.z, po: author(ev.o), pz: author(ev.z) };
 };
 export const keyPairOf = (e: { readonly index: "all" | "pointers"; readonly key: Letter | null }, w: World = W) =>
@@ -333,7 +336,7 @@ export const rec2 = (fields: readonly (readonly [string, string, string])[]) => 
   return ar(rec(...s.map(([n, t]) => [n, t] as [string, string])), ar(...s.map(([, , p]) => p)));
 };
 export const basisEntries = (table: readonly TableEntry[], items: readonly string[] = table.map(responseItem), w: World = W): Entry[] =>
-  table.map((e, i) => ({ name: e.comp, index: e.index, key: keyPairOf(e, w), issuers: [[K, true]], qualification: "01", response: items[i]! }));
+  table.map((e, i) => ({ name: e.comp, index: e.index, key: keyPairOf(e, w), issuers: [[K, true]], qualification: e.statement?.qual ?? "01", response: items[i]! }));
 /** The Basis by the 14 §§1–2 encoder: ask, slot u, one entry per table position in the form of its uses. */
 export function basisOf(m: CensusModel, o: CensusRun = {}, table: readonly TableEntry[] = m.table, items?: readonly string[]): string {
   const meta = columnMeta(revOf(o));
