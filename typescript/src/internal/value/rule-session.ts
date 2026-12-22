@@ -1,6 +1,5 @@
 // One bound rule across a whole exploration or run: spec/alg2/08-discovery.md §§3–4.
 
-import { isUint8Array } from "node:util/types";
 import type { StrictWork } from "../strict.ts";
 import { ExecutionLimit, Unimplemented } from "../../restricted.ts";
 import { MAX_NODES, RULE_LIMITS } from "../limits.ts";
@@ -12,7 +11,7 @@ import { at } from "./inspect.ts";
 import { POINTER_TY } from "./types.ts";
 import { ENDPOINTS } from "./expression.ts";
 import { buildUnion, type BuiltUnion } from "./strict-union.ts";
-import { isIncomingResponse, pointersKeys } from "./discovery.ts";
+import { isIncomingResponse, pointersKeys, requireAddress } from "./discovery.ts";
 import {
   type Bound, type BoundRule, ENDPOINT_TYPES, openBound, ruleBudget, type RuleWork,
 } from "./rule.ts";
@@ -81,9 +80,7 @@ export function endpointUnion(
 }
 
 export function copyEndpointRef(ref: Uint8Array): Uint8Array {
-  if (!isUint8Array(ref) || Reflect.get(Uint8Array.prototype, "length", ref) !== 32) {
-    throw new TypeError("a Ref address is 32 octets");
-  }
+  requireAddress(ref);
   return new Uint8Array(ref);
 }
 
