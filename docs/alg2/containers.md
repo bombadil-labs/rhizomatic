@@ -1,7 +1,7 @@
 # A report you can subscribe to
 
 **A vision for HyperSchemas, containers and federation** · For discussion after
-[Unit 4](status.md#unit-4-exit-decision). The examples propose a direction for
+[Unit 4](DECISIONS.md#unit-exits-and-unit-5-direction). The examples propose a direction for
 Rhizomatic. They leave the protocol and build order open.
 
 The most useful thing you can give the next lab may be the work you did
@@ -279,7 +279,7 @@ limits visible to a subscriber.
 
 Start with two files. Give a lab two successive handoffs linked by an
 adoption. Let them check the cited input, swap in a Schema offline and
-show exactly why a decision changed or lost support. [Unit 4](status.md#unit-4-exit-decision)
+show exactly why a decision changed or lost support. [Unit 4](DECISIONS.md#unit-exits-and-unit-5-direction)
 demonstrated offline verification and forks in the private TypeScript
 witness. The new links and the live behavior still need contracts and tests.
 

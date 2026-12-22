@@ -1,7 +1,6 @@
 # Coverage cases · preview.1
 
 Astra and Fable derived these outcomes by hand against [chapter 04](../../spec/alg2/04-coverage.md).
-See the [review record](../../docs/alg2/status.md#chapter-04) for attribution.
 They are logical fixtures. Receipt authentication and the encoding of commitments are inputs
 to these cases. The cases require no network, PDS account, live identity or clock.
 

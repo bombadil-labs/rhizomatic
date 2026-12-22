@@ -1,0 +1,85 @@
+# Alg 2 active decisions
+
+Rulings still in force on `alg2`. Each entry states what binds new work and
+when it took effect.
+
+## Scope, identity and boundaries
+
+- **2026-12-15 · Generation 2, profile `preview.1`.** Every signed claim binds
+  generation 2 and profile `preview.1`, and rejects missing or unsupported
+  bindings. A published change of meaning or bytes requires a fresh profile
+  and namespace.
+- **2026-12-15 · No alg 1 work or migration.** Alg 1 is frozen at `alg1-final`
+  (`86a8440f`) with no new merges and no implicit migration. Archive removal
+  requires a separate inventory and review against [inventory.md](inventory.md).
+- **2026-12-15 · Substrate boundary.** Keep lab vocabularies, adapters and
+  integrations outside the substrate. Preserve licenses, notices and design
+  history.
+- **2026-12-15 · Three lab stores over AT Protocol.** Research, Engineering
+  and MechInterp each get their own store on a shared Bombadil Labs PDS
+  (`bombadil-research`, `bombadil-engineering`, `bombadil-mechinterp` are
+  provisional). Do not reserve accounts, request credentials, write to live
+  lab accounts or publish packages without Myk's explicit authorization.
+- **2026-12-15 · TypeScript first, clean-room Rust later.** Build and test the
+  private TypeScript preview first. Hand Rust implementers only the frozen
+  spec, portable vectors and neutral runner protocol—never TypeScript source,
+  tests, comments or implementation discussions.
+- **2026-12-15 · Judge utility from real use.** The paper comparison found no
+  advantage inside a single shared system. Judge utility by whether a lab uses
+  the tool on real data and comes back.
+
+## What stays and how we build
+
+- **2026-12-22 · Driver, builder and review roles.** Fable 5.2 drives `alg2`
+  while Astra is away; Gemini 4 Neon builds and reviews cleanup work and
+  reviews every plan. A builder never reviews its own diff: a fresh context
+  from another model family reviews each pinned head in one round scoped to
+  "What stays".
+- **2026-12-22 · What stays (Myk).** Keep code, a test or a review check only
+  when it protects one of four things: (1) right, deterministic, explainable
+  answers from evidence; (2) safe stops on hostile or huge input; (3)
+  clean-room rebuildability from spec and vectors; (4) a lab can use it and
+  returns. Drop exact work counts, refusal object identity and refusal order
+  between two coexisting faults.
+- **2026-12-22 · Trust boundary (Myk).** The package surface (`exports` in
+  `typescript/package.json`) is the trust boundary. Keep checks on consumer
+  inputs; do not defend one internal module against another with capability
+  keys or internal caller guards.
+- **2026-12-22 · Cleanup order (Myk).** Run four cleanup steps before building
+  the store and starting Unit 5: (1) purge slice briefs, `status.md` and
+  brief-restating comments; (2) delete `*Work` meters and hostile-JS-runtime
+  defenses while keeping one optional limit per hazard; (3) make unused
+  modules internal and delete dead code with its tests; (4) return plain
+  read-only objects and keep sealing only for input handles passed back in,
+  such as `Value`. Measure the pass by deleted concepts, modules and exports.
+- **2026-12-22 · Briefs, comments, file size and budgets.** Slice briefs live
+  in their PR or issue, not in `docs/alg2/`. Comments state invariants, cost
+  bounds or required order and cite `spec/alg2/`, never a slice brief; no
+  source file exceeds 2,000 lines; merge before adding; every fourth slice
+  only merges and deletes.
+- **2026-12-18 · Safe npm installs and probes.** Run `npm` only with an
+  explicit absolute `--prefix` after verifying the checkout path, package name
+  and lockfile. Bound probe inputs to the smallest crossing prefix under time
+  and memory limits.
+
+## Unit exits and Unit 5 direction
+
+- **2026-12-16 · Unit 2 local AT trial closed.** Local PDS inline, blob, size,
+  media, retry and repair checks passed on a fixed service binding. Before
+  Unit 5 uses changing DID bindings, bind each observation to the service
+  actually read and never use a missing blob on an old service to authorize an
+  upload to a new one.
+- **2026-12-21 · Unit 3 closed for the private TypeScript witness.** All 15
+  instructions, 6 reducers, expression forms, correction rules and 7 indexes
+  passed on the private witness.
+- **2026-12-22 · Unit 4 closed for the private TypeScript witness.** Offline
+  verification, support comparison and forks passed on the private witness.
+  Carry two remaining checks into Unit 5: verify a demanded read under a
+  nonempty authored-time cutoff at all four observation levels, and vary only
+  the coverage trust choice on an active read.
+- **2026-12-22 · Containers, Views and local store before live transport.**
+  Federation is always container-to-container, and each operation uses a
+  static configuration View ([containers.md](containers.md)). Start Unit 5
+  with one local store a lab can reopen ([5-dogfood.md](5-dogfood.md)) before
+  live AT transport; Myk chooses the first curator, cleared export and
+  audience before real lab use.

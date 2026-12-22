@@ -137,8 +137,7 @@ changing DID binding in unit 5, bind the observation to the service
 actually read. On a change, stop or read the new service afresh
 before offering repair. A missing blob on the old service cannot
 justify uploading to the new one. Revisit the inline retry limits
-in the [decision record](status.md#29--two-attempts-two-independent-reads)
-before adding later observations to an attempt.
+from the local trial before adding later observations to an attempt.
 
 ## Pilot acceptance
 
