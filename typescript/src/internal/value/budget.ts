@@ -48,6 +48,12 @@ export function sizeLimit(total: number, ceiling: number, program: ProgramOccurr
   throw new ExecutionLimit(`a result set exceeds ${MAX_NODES} expanded nodes`);
 }
 
+/** Add the nodes of one more part to a result's total, stopping before the part is kept (07 §6). */
+export function grow(total: number, nodes: number, budget: RunBudget): number {
+  sizeLimit(total + nodes, budget.ceiling, budget.program);
+  return total + nodes;
+}
+
 /** The remaining arithmetic units of one public run. */
 export interface ArithmeticBudget {
   readonly program?: ProgramOccurrences | undefined;
