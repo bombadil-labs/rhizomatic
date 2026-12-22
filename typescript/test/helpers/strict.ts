@@ -1,57 +1,16 @@
 // Strict reads over keyed columns.
 
 import assert from "node:assert/strict";
-import type { Column, StrictAnswer } from "../../src/acquire.ts";
-import type { Lookup, RosterEntry } from "../../src/coverage.ts";
+import type { Lookup } from "../../src/coverage.ts";
 import { compareDemands, Demands, DemandsWork, type Demand } from "../../src/demands.ts";
-import { decodeRequest, encodeRequest, isRequest, RequestWork, type Request } from "../../src/request.ts";
+import { decodeRequest, RequestWork, type Request } from "../../src/request.ts";
 import { contributorsAt, inspectStrict, strictMisses, strictRange, StrictRead } from "../../src/strict.ts";
 import { inspectValue, makeValue, ValueWork, type Value, type ValueInput, type ValueType } from "../../src/value.ts";
 import { ar, author, hex, ma, mb, n, pointer, POINTER_T, response, row, sha, tg, tx, unhex } from "../hand.ts";
-import { plain, type Call, type Coords, type Store } from "./columns.ts";
-import { refT } from "./rules.ts";
 import { RT } from "./standing.ts";
-import { T_SET } from "./types.ts";
+import { refT, T_SET } from "./types.ts";
 import { bytesOf } from "./values.ts";
 
-/** A column whose three functions accept only the inputs listed in its store. */
-export function column(name: string, c: Coords, s: Store, log: Call[]): Column {
-  return {
-    name, ...c,
-    pins: function (this: unknown, ...args: unknown[]) {
-      plain(this, args);
-      const q = args[0];
-      assert.ok(isRequest(q), "a checked Request");
-      const k = hex(encodeRequest(q));
-      log.push({ route: name, kind: "pins", arg: k });
-      const f = s.pins.get(k);
-      if (f === undefined) throw new Error(`unlisted q at ${name}'s pins`);
-      return f() as readonly RosterEntry[];
-    },
-    lookup: function (this: unknown, ...args: unknown[]) {
-      plain(this, args);
-      const ref = args[0];
-      assert.ok(ref instanceof Uint8Array && ref.length === 32 && ref.byteOffset === 0 && ref.buffer.byteLength === 32);
-      const k = hex(ref);
-      ref.fill(0); // a fresh copy: changing it changes nothing
-      log.push({ route: name, kind: "lookup", arg: k });
-      const f = s.held.get(k);
-      if (f === undefined) throw new Error(`unlisted Ref at ${name}'s lookup`);
-      const h = f();
-      return h === null ? null : { bodies: h.bodies, proofs: h.proofs };
-    } as Lookup,
-    answer: function (this: unknown, ...args: unknown[]) {
-      plain(this, args);
-      const q = args[0];
-      assert.ok(isRequest(q));
-      const k = hex(encodeRequest(q));
-      log.push({ route: name, kind: "answer", arg: k });
-      const f = s.answers.get(k);
-      if (f === undefined) throw new Error(`unlisted q at ${name}'s answers`);
-      return f() as StrictAnswer;
-    },
-  };
-}
 export const recT = (...fields: [string, ValueType][]): ValueType => ({ kind: "record", fields });
 export const TEXT: ValueType = { kind: "text" };
 export const TARGET: ValueType = { kind: "target" };

@@ -40,7 +40,7 @@ import { decl, I_, I_T, opd, program, X } from "./policy-fixture.ts";
 import { COMPARE, H_T } from "./slots-fixture.ts";
 import { WINDOW_GRAPH, WINDOW_ITEMS, windowInputs } from "./inputs-fixture.ts";
 import { calculated, concatenation, fresh, inputsOf, produce, stage } from "./calculation-fixture.ts";
-import { windowPasses } from "./helpers/inputs.ts";
+import { windowPasses } from "./helpers/calculations.ts";
 
 // ---------------------------------------------------------------------------------------------
 // §17 Gate: 256 claims

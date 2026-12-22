@@ -24,8 +24,8 @@ import { decl, opd, program, X } from "./policy-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, retain } from "./retain-fixture.ts";
 import {
-  ar, asset, bs, clean, DECOMPOSED, E_ACUTE, f1, FALSE, FLASK, hex, itemsOf, KEPT, LAB, NAMES, NAMES_T, OUTPUTS, PARAMS, PARTS, PARTS_RECORD, PARTS_T,
-  PREDICATE, PREFIX, refsAt, refsHex, series, seriesInputs, seriesModel, seriesRun, sha, STEM, stemHex, TEXT_T, TRUE, tx, unhex,
+  ar, asset, bs, clean, DECOMPOSED, E_ACUTE, f1, FALSE_LITERAL, FLASK, hex, itemsOf, KEPT, LAB, NAMES, NAMES_T, OUTPUTS, PARAMS, PARTS, PARTS_RECORD, PARTS_T,
+  PREDICATE, PREFIX, refsAt, refsHex, series, seriesInputs, seriesModel, seriesRun, sha, STEM, stemHex, TEXT_T, TRUE_LITERAL, tx, unhex,
   SERIES, valueOf,
 } from "./series-fixture.ts";
 import { checkClaim, checkProgram as checkOf, CHECK_RULE } from "./headers-fixture.ts";
@@ -76,10 +76,10 @@ const EDITS: readonly (readonly [string, string, number])[] = [
   ["prefix without its second operand", series({ predicate: PREDICATE({ prefix: ar(tx("prefix"), f1("locator")) }) }), 1],
   ["prefix with a third operand", series({ predicate: PREDICATE({ prefix: ar(tx("prefix"), f1("locator"), STEM, STEM) }) }), 1],
   ["the tag Prefix", series({ predicate: PREDICATE({ prefix: ar(tx("Prefix"), f1("locator"), STEM) }) }), 1],
-  ["false for the left operand", series({ predicate: PREDICATE({ prefix: PREFIX(FALSE, STEM) }) }), 1],
-  ["false for the right operand", series({ predicate: PREDICATE({ prefix: PREFIX(f1("locator"), FALSE) }) }), 1],
+  ["false for the left operand", series({ predicate: PREDICATE({ prefix: PREFIX(FALSE_LITERAL, STEM) }) }), 1],
+  ["false for the right operand", series({ predicate: PREDICATE({ prefix: PREFIX(f1("locator"), FALSE_LITERAL) }) }), 1],
   ["None(Text) for the stem", series({ predicate: PREDICATE({ prefix: PREFIX(f1("locator"), X.none(TEXT_T)) }) }), 1],
-  ["one operand in the unchosen arm of a constant true if", series({ predicate: PREDICATE({ prefix: X.if(TRUE, FALSE, ar(tx("prefix"), f1("locator"))) }) }), 1],
+  ["one operand in the unchosen arm of a constant true if", series({ predicate: PREDICATE({ prefix: X.if(TRUE_LITERAL, FALSE_LITERAL, ar(tx("prefix"), f1("locator"))) }) }), 1],
   ["a spare copy of kept with Number 0 on the right", series({ after: [KEPT({ predicate: PREDICATE({ prefix: PREFIX(f1("locator"), NUMBER0) }) }, "spare")] }), 3],
 ];
 
@@ -192,11 +192,11 @@ describe("prefix on scalars", () => {
   test("both operands are checked first, then both must be Text; the result is Bool", () => {
     for (const bad of [lit(make(bool, { kind: "bool", value: false })), lit(make(num, { kind: "number", numerator: 0n, denominator: 1n })),
       ["none", text], ["some", txt("a")], lit(make(ext, E("a", "b", "c"))), ["list", text, []]]) {
-      invalidX(pre(bad, txt("a")));
-      invalidX(pre(txt("a"), bad));
+      invalidExpression(pre(bad, txt("a")));
+      invalidExpression(pre(txt("a"), bad));
     }
-    for (const bad of [["prefix", txt("a")], ["prefix", txt("a"), txt("a"), txt("a")], ["Prefix", txt("a"), txt("a")], ["prefix"]]) invalidX(bad);
-    invalidX(["eq", pre(txt("a"), txt("a")), txt("a")], [], undefined, "a Bool result");
+    for (const bad of [["prefix", txt("a")], ["prefix", txt("a"), txt("a"), txt("a")], ["Prefix", txt("a"), txt("a")], ["prefix"]]) invalidExpression(bad);
+    invalidExpression(["eq", pre(txt("a"), txt("a")), txt("a")], undefined, [], "a Bool result");
     assert.equal(evaluate(["eq", pre(txt("a"), txt("a")), lit(make(bool, { kind: "bool", value: true }))]).value, "f5");
   });
   test("a Bool on the left and a Bytes selection on the right: both operands check, then the type fault; media is a prefix operand (3.58)", () => {
@@ -204,10 +204,10 @@ describe("prefix on scalars", () => {
     // fault now. Superseded by slice 3.58 (docs/alg2/3-58-bytes.md, item 4): the Bytes selection is
     // a checked Text, so the Bool left is a type fault in an expression and in a rule, a malformed
     // left still fails first, and media itself compares as a prefix operand.
-    invalidX(pre(lit(make(bool, { kind: "bool", value: true })), ["occurrence", txt("a"), txt("a")]));
+    invalidExpression(pre(lit(make(bool, { kind: "bool", value: true })), ["occurrence", txt("a"), txt("a")]));
     const media = ["field", lit(make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })), "media"];
-    invalidX(pre(lit(make(bool, { kind: "bool", value: true })), media));
-    invalidX(pre(["nope"], media));
+    invalidExpression(pre(lit(make(bool, { kind: "bool", value: true })), media));
+    invalidExpression(pre(["nope"], media));
     assert.deepEqual(checkRule([[[pre(lit(make(bool, { kind: "bool", value: true })), media), "ignore"]], "dispute"], []), { ok: false, reason: "invalid-program" });
     assert.deepEqual(checkRule([[[pre(["not"], media), "ignore"]], "dispute"], []), { ok: false, reason: "invalid-program" });
     assert.ok(checkRule([[[pre(media, txt("text/")), "ignore"]], "dispute"], []).ok);
@@ -225,8 +225,8 @@ describe("External components", () => {
     ["source", E("lab", `${E_ACUTE}/A`, "v2")], ["version", T("v9")]]);
   test("a record with homonymous fields of other types keeps each field's own type and position", () => {
     // row.locator is the Number field, row.scheme the Bool, row.version the Text: no scalar selector.
-    invalidX(pre(fld(["row"], "locator"), txt("")), [], ROW, "a Number field named locator");
-    invalidX(pre(fld(["row"], "scheme"), txt("")), [], ROW, "a Bool field named scheme");
+    invalidExpression(pre(fld(["row"], "locator"), txt("")), ROW, [], "a Number field named locator");
+    invalidExpression(pre(fld(["row"], "scheme"), txt("")), ROW, [], "a Bool field named scheme");
     assert.equal(evaluate(pre(fld(["row"], "version"), txt("v")), [], [], [ROW, rowValue]).value, "f5");
     assert.equal(evaluate(fld(fld(["row"], "source"), "version"), [], [], [ROW, rowValue]).value, tx("v2"));
     assert.equal(evaluate(fld(fld(["row"], "source"), "locator"), [], [], [ROW, rowValue]).value, tx(`${E_ACUTE}/A`));
@@ -241,7 +241,7 @@ describe("External components", () => {
     }
     const full = make(ext, E("s", `${DECOMPOSED}/A`, "v1"));
     assert.deepEqual(["scheme", "locator", "version"].map((s) => evaluate(fld(lit(full), s)).value), [tx("s"), tx(`${DECOMPOSED}/A`), tx("v1")]);
-    for (const s of ["Scheme", "media", "octets", "ref", "position", "", 0, 1, 2, -0, "0"]) invalidX(fld(lit(full), s), [], undefined, String(s));
+    for (const s of ["Scheme", "media", "octets", "ref", "position", "", 0, 1, 2, -0, "0"]) invalidExpression(fld(lit(full), s), undefined, [], String(s));
   });
   test("Target extraction with case and a local; a Target or Option is not External", () => {
     const params: ParameterDeclaration[] = [["t", "value", target], ["stem", "value", text]];
@@ -250,8 +250,8 @@ describe("External components", () => {
     assert.equal(run(E("lab", `${E_ACUTE}/A`, "v1"), E_ACUTE), "f5");
     assert.equal(run(E("lab", `${E_ACUTE}/A`, "v1"), "e"), "f4");
     assert.equal(run(T(`${E_ACUTE}/A`), ""), "f4", "another variant: the None arm");
-    invalidX(fld(["param", "t"], "locator"), params);
-    invalidX(fld(["extract", 8, ["param", "t"]], "locator"), params);
+    invalidExpression(fld(["param", "t"], "locator"), undefined, params);
+    invalidExpression(fld(["extract", 8, ["param", "t"]], "locator"), undefined, params);
   });
 });
 
@@ -434,10 +434,8 @@ describe("prefix in an order term and as a call argument", () => {
 });
 import { selectionOf } from "./root-fixture.ts";
 import { BOARD, COLLECT, COUNT, FIRST, itemsOf as preferItems, LIST, O_TERMS, orderOf, prefer, PREFER, preferRun } from "./prefer-fixture.ts";
-import { lit } from "./helpers/expressions.ts";
-import { guarded, invalidX } from "./helpers/guards.ts";
-import { T } from "./helpers/targets.ts";
-import { bool, num, record, set, target, text, type Ty } from "./helpers/types.ts";
+import { guarded, invalidExpression, lit } from "./helpers/expressions.ts";
+import { bool, num, record, set, T, target, text, type Ty } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -446,7 +444,7 @@ import { make } from "./helpers/values.ts";
 describe("demand: no rows, a skipped arm and a sparse root", () => {
   const argsEntries = (basis: string) => arrayItems(arrayItems(basis)[6]!);
   test("stem used only on a skipped arm stays demanded and belongs in the Basis; with no rows too", () => {
-    const skipped = series({ predicate: X.if(FALSE, PREFIX(f1("locator"), STEM), FALSE) });
+    const skipped = series({ predicate: X.if(FALSE_LITERAL, PREFIX(f1("locator"), STEM), FALSE_LITERAL) });
     for (const refs of [refsAt(3), []]) {
       const p = retain({ ...seriesInputs({ program: skipped }), args: () => [["refs", valueOf(refsHex(refs))], ["stem", valueOf(stemHex(E_ACUTE))]] });
       assert.ok(p.r.outcome.ok);

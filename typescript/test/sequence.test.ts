@@ -34,10 +34,10 @@ import {
   locationKey, m, M, ma, mb, N, n, OBSERVATION, observation, POINTER_T, pointer, qHex, rec, receipt, REF_KEY_T, refKey, response, row,
   sha, tg, tx, unhex, wrap, header, A_SPEC,
 } from "./hand.ts";
-import { calls, coords, offer, pinOf, stipulated, store, type Call, type Coords, type Store } from "./helpers/columns.ts";
-import { refT } from "./helpers/rules.ts";
+import { calls, column, coords, offer, pinOf, stipulated, store, type Call, type Coords, type Store } from "./helpers/columns.ts";
+import { refT } from "./helpers/types.ts";
 import { HEAD, NEG_EMPTY, RT } from "./helpers/standing.ts";
-import { column, keys, neg, negK, ONLY_N, OPT_TEXT, recT, refK, ROW_N, SIX, summary, TARGET, TEXT } from "./helpers/strict.ts";
+import { keys, neg, negK, ONLY_N, OPT_TEXT, recT, refK, ROW_N, SIX, summary, TARGET, TEXT } from "./helpers/strict.ts";
 import { bytesOf } from "./helpers/values.ts";
 import { FILE } from "./helpers/withdrawal.ts";
 

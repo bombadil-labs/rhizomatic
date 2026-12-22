@@ -30,11 +30,11 @@ import {
   Value,
   type ParameterDeclaration,
 } from "../src/value.ts";
-import { caseOf, local } from "./helpers/endpoints.ts";
-import { bin, field, lit, rec, someOf } from "./helpers/expressions.ts";
-import { checked, checkedOp, fieldOf, invalidBinding, invalidProgram, opRan, ran, report } from "./helpers/summaries.ts";
-import { B, N, none, some, T, Tm } from "./helpers/targets.ts";
-import { bool, list, nodesOf, num, option, record, set, text, time, type Ty } from "./helpers/types.ts";
+import { bin, caseOf, field, lit, local, rec, someOf } from "./helpers/expressions.ts";
+import {
+  checkedOp, checkedSummary, fieldOf, invalidSummary, invalidSummaryBinding, opRan, reportSummary, summaryRan,
+} from "./helpers/operations.ts";
+import { B, bool, list, N, none, num, option, record, set, some, T, text, time, Tm, typeNodeCount, type Ty } from "./helpers/types.ts";
 import { expectDigest, gcd, make, same, TRUE } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -185,8 +185,8 @@ const out = (avg: Q | null, key: string, n: number, total: Q | null) => [["avg",
 
 const READINGS_DECLS: ParameterDeclaration[] = [["A", "relation", set(EXPANDED)], ["K", "relation", set(KEY_TEXT)]];
 const RATIOS_DECLS: ParameterDeclaration[] = [["A", "relation", set(RATIO)], ["K", "relation", set(KEY_TEXT)]];
-const BY_READING = checked(summarize("K", "A", ALL, MEANS(field(row, "value"))), READINGS_DECLS);
-const BY_RATIO = checked(summarize("K", "A", ALL, MEANS(field(row, "ratio"))), RATIOS_DECLS);
+const BY_READING = checkedSummary(summarize("K", "A", ALL, MEANS(field(row, "value"))), READINGS_DECLS);
+const BY_RATIO = checkedSummary(summarize("K", "A", ALL, MEANS(field(row, "ratio"))), RATIOS_DECLS);
 
 // The six terms in A order e, a, b, c, d, h and the five distinct ratios.
 const neg = ([n, d]: Q): Q => [-n, d];
@@ -227,12 +227,12 @@ describe("relations.md §20: six readings or five distinct ratios", () => {
   test("the plan: five occurrences, the field order, names and tags in declaration order", () => {
     const cm = new ExpressionWork();
     // E is one literal. Each V is field and row: 1 + 2 + 2.
-    const s = checked(summarize("K", "A", ALL, MEANS(field(row, "value"))), READINGS_DECLS, cm);
+    const s = checkedSummary(summarize("K", "A", ALL, MEANS(field(row, "value"))), READINGS_DECLS, cm);
     assert.equal(cm.checked, 5);
     assert.equal(cm.executed, 0);
     assert.equal(cm.arithmeticUnits, 0);
     assert.deepEqual(summaryType(s), set(OUT_TY));
-    assert.equal(nodesOf(summaryType(s)), 8);
+    assert.equal(typeNodeCount(summaryType(s)), 8);
     assert.deepEqual(s.reducers(), ["total", "n", "avg"]);
     assert.deepEqual(s.reducerTags(), ["sum", "count", "mean"]);
     // Fresh arrays: a change to one leaves the handle alone.
@@ -259,7 +259,7 @@ describe("relations.md §20: six readings or five distinct ratios", () => {
   test("six readings: (None,empty,0,None), (Some(1/300),all,6,Some(1/50)); 30 runs and 2,046 units", (t) => {
     const { expanded } = sensors(INPUT());
     const m = new ExpressionWork();
-    const r = ran(BY_READING, [["K", ALL_EMPTY], ["A", expanded.result]], m);
+    const r = summaryRan(BY_READING, [["K", ALL_EMPTY], ["A", expanded.result]], m);
     // E once per row (6) and each V, two occurrences, once per group row per reducer: 6 + 2 · 2 · 6.
     assert.equal(m.executed, 30);
     assert.equal(m.checked, 0);
@@ -279,13 +279,13 @@ describe("relations.md §20: six readings or five distinct ratios", () => {
       return (inspectValue(fieldOf(left, "id")).value as { value: string }).value;
     });
     assert.deepEqual(ids, ["e", "a", "b", "c", "d", "h"]);
-    report(t, "six readings", m, r);
+    reportSummary(t, "six readings", m, r);
   });
 
   test("five distinct ratios: (None,empty,0,None), (Some(0),all,5,Some(0)); 25 runs and 2,022 units", (t) => {
     const { ratios } = sensors(INPUT());
     const m = new ExpressionWork();
-    const r = ran(BY_RATIO, [["K", ALL_EMPTY], ["A", ratios.result]], m);
+    const r = summaryRan(BY_RATIO, [["K", ALL_EMPTY], ["A", ratios.result]], m);
     assert.equal(m.executed, 5 + 2 * 2 * 5);
     assert.equal(m.arithmeticUnits, 2_022);
     const expected = [out(null, "empty", 0, null), out([0n, 1n], "all", 5, [0n, 1n])];
@@ -293,12 +293,12 @@ describe("relations.md §20: six readings or five distinct ratios", () => {
     assert.deepEqual(links(r), { requests: [1, 0], groups: [[], [0, 1, 2, 3, 4]] });
     assert.equal(r.resultNodes, 21);
     expectDigest(r.result, 91, DIGEST20.five, "five ratios");
-    report(t, "five ratios", m, r);
+    reportSummary(t, "five ratios", m, r);
   });
 
   test("no readings: (None,all,0,None), (None,empty,0,None); no term and no arithmetic", () => {
     const m = new ExpressionWork();
-    const r = ran(BY_READING, [["K", ALL_EMPTY], ["A", make(set(EXPANDED), [])]], m);
+    const r = summaryRan(BY_READING, [["K", ALL_EMPTY], ["A", make(set(EXPANDED), [])]], m);
     assert.equal(m.executed, 0);
     assert.equal(m.arithmeticUnits, 0);
     same(r.result, make(set(OUT_TY), [out(null, "all", 0, null), out(null, "empty", 0, null)]));
@@ -307,13 +307,13 @@ describe("relations.md §20: six readings or five distinct ratios", () => {
     assert.equal(r.resultNodes, 19);
     expectDigest(r.result, 85, DIGEST20.noReadings, "no readings");
     // The same for the ratio plan: the schema survives an empty input.
-    expectDigest(ran(BY_RATIO, [["K", ALL_EMPTY], ["A", make(set(RATIO), [])]]).result, 85, DIGEST20.noReadings);
+    expectDigest(summaryRan(BY_RATIO, [["K", ALL_EMPTY], ["A", make(set(RATIO), [])]]).result, 85, DIGEST20.noReadings);
   });
 
   test("no requests, six readings: E still runs per row, no V runs and the result is empty", () => {
     const { expanded } = sensors(INPUT());
     const m = new ExpressionWork();
-    const r = ran(BY_READING, [["K", keysOf()], ["A", expanded.result]], m);
+    const r = summaryRan(BY_READING, [["K", keysOf()], ["A", expanded.result]], m);
     assert.equal(m.executed, 6);
     assert.equal(m.arithmeticUnits, 0);
     assert.equal(r.resultSize, 0);
@@ -324,7 +324,7 @@ describe("relations.md §20: six readings or five distinct ratios", () => {
 
   test("trace position 3 of the five ratios to expanded 3 and 5, then to c and h", () => {
     const { diffs, expanded, ratios } = sensors(INPUT());
-    const r = ran(BY_RATIO, [["K", ALL_EMPTY], ["A", ratios.result]]);
+    const r = summaryRan(BY_RATIO, [["K", ALL_EMPTY], ["A", ratios.result]]);
     // The all row is result position 1; its group holds every ratio, the term 1/50 at position 3.
     assert.ok(r.group(1).includes(3));
     same(fieldOf(r.inputRow(3), "ratio"), Num(1, 50));
@@ -337,7 +337,7 @@ describe("relations.md §20: six readings or five distinct ratios", () => {
     assert.ok(pl.kind === "project");
     assert.deepEqual(projected.map((p) => IDS[pl.contributors[p]![0]!]), ["c", "h"]);
     // Both observations explain the one term. In the six-reading summary they are two terms.
-    const six = ran(BY_READING, [["K", ALL_EMPTY], ["A", expanded.result]]);
+    const six = summaryRan(BY_READING, [["K", ALL_EMPTY], ["A", expanded.result]]);
     assert.deepEqual(six.group(1).filter((p) => p === 3 || p === 5), [3, 5]);
   });
 
@@ -348,8 +348,8 @@ describe("relations.md §20: six readings or five distinct ratios", () => {
       [BY_READING, (s: typeof first) => s.expanded.result, DIGEST20.six],
       [BY_RATIO, (s: typeof first) => s.ratios.result, DIGEST20.five],
     ] as const) {
-      const a = ran(plan, [["K", ALL_EMPTY], ["A", pick(first)]]);
-      const b = ran(plan, [["A", pick(again)], ["K", keysOf("empty", "all", "empty")]]);
+      const a = summaryRan(plan, [["K", ALL_EMPTY], ["A", pick(first)]]);
+      const b = summaryRan(plan, [["A", pick(again)], ["K", keysOf("empty", "all", "empty")]]);
       assert.deepEqual(b.links(), a.links());
       same(b.result, a.result);
       expectDigest(b.result, digest === DIGEST20.six ? 94 : 91, digest);
@@ -359,9 +359,9 @@ describe("relations.md §20: six readings or five distinct ratios", () => {
   test("omitting K or A fails binding before any execution", () => {
     const { expanded } = sensors(INPUT());
     const m = new ExpressionWork();
-    invalidBinding(BY_READING, [["A", expanded.result]], "no K", m);
-    invalidBinding(BY_READING, [["K", ALL_EMPTY]], "no A", m);
-    invalidBinding(BY_READING, [], "neither", m);
+    invalidSummaryBinding(BY_READING, [["A", expanded.result]], "no K", m);
+    invalidSummaryBinding(BY_READING, [["K", ALL_EMPTY]], "no A", m);
+    invalidSummaryBinding(BY_READING, [], "neither", m);
     assert.equal(m.executed, 0);
     assert.equal(m.arithmeticUnits, 0);
     assert.equal(m.summaries, 0);
@@ -369,11 +369,11 @@ describe("relations.md §20: six readings or five distinct ratios", () => {
 
   test("one plan with changed bindings; old runs, inspected copies and link arrays stay put", () => {
     const { expanded, ratios } = sensors(INPUT());
-    const six = ran(BY_READING, [["K", ALL_EMPTY], ["A", expanded.result]]);
+    const six = summaryRan(BY_READING, [["K", ALL_EMPTY], ["A", expanded.result]]);
     const before = six.links();
     // The same plan over other readings: only a and h. Terms −1/50 and 1/50: sum 0 over 2.
     const ah = sensors(make(READINGS, [TABLE.h, TABLE.a]));
-    const other = ran(BY_READING, [["K", keysOf("all")], ["A", ah.expanded.result]]);
+    const other = summaryRan(BY_READING, [["K", keysOf("all")], ["A", ah.expanded.result]]);
     same(other.result, make(set(OUT_TY), [out([0n, 1n], "all", 2, [0n, 1n])]));
     // Inspected copies and link arrays are fresh: changing them changes nothing retained.
     const shown = inspectValue(six.resultRow(1));
@@ -392,7 +392,7 @@ describe("relations.md §20: six readings or five distinct ratios", () => {
     same(six.input, expanded.result);
     same(six.domain, ALL_EMPTY);
     // A run of the other plan in between leaves both alone.
-    ran(BY_RATIO, [["K", ALL_EMPTY], ["A", ratios.result]]);
+    summaryRan(BY_RATIO, [["K", ALL_EMPTY], ["A", ratios.result]]);
     same(other.result, make(set(OUT_TY), [out([0n, 1n], "all", 2, [0n, 1n])]));
     assert.deepEqual(other.links(), { kind: "summarize", reducers: ["total", "n", "avg"], requests: [0], groups: [[0, 1]] });
     assert.deepEqual(six.links(), before);
@@ -400,7 +400,7 @@ describe("relations.md §20: six readings or five distinct ratios", () => {
 
   test("a nonempty row, a Some field and the result Set cost what equal rebuilt values cost when wrapped", () => {
     const { expanded } = sensors(INPUT());
-    const r = ran(BY_READING, [["K", ALL_EMPTY], ["A", expanded.result]]);
+    const r = summaryRan(BY_READING, [["K", ALL_EMPTY], ["A", expanded.result]]);
     const nonempty = r.resultRow(1);
     // A Some field taken from the run's own row by an expression: the retained payload, not a copy.
     const take = checkExpression(field(["param", "x"], "total"), undefined, [["x", "value", OUT_TY]]);
@@ -424,7 +424,7 @@ describe("relations.md §20: six readings or five distinct ratios", () => {
       assert.ok(runExpression(wrap.expression, undefined, [["x", rebuilt]], b).ok);
       assert.equal(a.constructedNodes, b.constructedNodes);
       // Option(ty) type nodes, then the Some node and the payload.
-      assert.equal(a.constructedNodes, 1 + nodesOf(ty) + 1 + payload);
+      assert.equal(a.constructedNodes, 1 + typeNodeCount(ty) + 1 + payload);
     }
   });
 });
@@ -451,9 +451,9 @@ const XYZ = keysOf("x", "y", "z");
 
 describe("relations.md §20: a sum of zero and an empty group", () => {
   test("whole rows: x sums −1 + 1/2 + 1/2 = 0 over 3, y 0 over 1, z is None", (t) => {
-    const s = checked(summarize("K", "A", BY_ITEM, MEANS(field(row, "amount"))), ITEM_DECLS);
+    const s = checkedSummary(summarize("K", "A", BY_ITEM, MEANS(field(row, "amount"))), ITEM_DECLS);
     const m = new ExpressionWork();
-    const r = ran(s, [["K", XYZ], ["A", ITEMS]], m);
+    const r = summaryRan(s, [["K", XYZ], ["A", ITEMS]], m);
     const expected = [out(null, "z", 0, null), out([0n, 1n], "x", 3, [0n, 1n]), out([0n, 1n], "y", 1, [0n, 1n])];
     same(r.result, make(set(OUT_TY), expected));
     expected.forEach((e, j) => same(r.resultRow(j), make(OUT_TY, e), `row ${j}`));
@@ -470,7 +470,7 @@ describe("relations.md §20: a sum of zero and an empty group", () => {
     expectDigest(r.result, 99, DIGEST20.whole, "whole rows");
     // The repeated delivery of b adds nothing; no result mentions w.
     assert.equal(r.inputSize, 5);
-    report(t, "whole rows", m, r);
+    reportSummary(t, "whole rows", m, r);
   });
 
   test("after projection to item and amount: x sums −1 + 1/2 = −1/2 over 2, its 1/2 from c and a", () => {
@@ -480,8 +480,8 @@ describe("relations.md §20: a sum of zero and an empty group", () => {
     assert.ok(pl.kind === "project");
     // (−1,x), (0,y), (1/2,x), (5,w).
     assert.deepEqual(pl.contributors, [[0], [1], [2, 3], [4]]);
-    const s = checked(summarize("K", "P", BY_ITEM, MEANS(field(row, "amount"))), [["K", "relation", set(KEY_TEXT)], ["P", "relation", set(P_TY)]]);
-    const r = ran(s, [["K", XYZ], ["P", proj.result]]);
+    const s = checkedSummary(summarize("K", "P", BY_ITEM, MEANS(field(row, "amount"))), [["K", "relation", set(KEY_TEXT)], ["P", "relation", set(P_TY)]]);
+    const r = summaryRan(s, [["K", XYZ], ["P", proj.result]]);
     same(r.result, make(set(OUT_TY), [out(null, "z", 0, null), out([-1n, 4n], "x", 2, [-1n, 2n]), out([0n, 1n], "y", 1, [0n, 1n])]));
     assert.deepEqual(links(r), { requests: [2, 0, 1], groups: [[], [0, 2], [1]] });
     assert.equal(r.resultNodes, 8 + 1 + 7 + 7 + 5);
@@ -493,11 +493,11 @@ describe("relations.md §20: a sum of zero and an empty group", () => {
   });
 
   test("w, x, y, z with sum(row.rank) and mean(sub(0, row.amount)): different expressions on one group", () => {
-    const s = checked(summarize("K", "A", BY_ITEM, [
+    const s = checkedSummary(summarize("K", "A", BY_ITEM, [
       ["total", sumOf(field(row, "rank"))], ["n", COUNT], ["avg", meanOf(sub(lit(ZERO), field(row, "amount")))],
     ]), ITEM_DECLS);
     const m = new ExpressionWork();
-    const r = ran(s, [["K", keysOf("w", "x", "y", "z")], ["A", ITEMS]], m);
+    const r = summaryRan(s, [["K", keysOf("w", "x", "y", "z")], ["A", ITEMS]], m);
     // w: rank 9, −5 over 1. x: ranks 3 + 3 + 1 in A order b, c, a is 3 + 1 + 3 = 7; −(−1 + 1/2 + 1/2) = 0.
     // y: rank 0 and −0 = 0.
     const expected = [
@@ -516,9 +516,9 @@ describe("relations.md §20: a sum of zero and an empty group", () => {
   });
 
   test("reversed delivery changes nothing", () => {
-    const s = checked(summarize("K", "A", BY_ITEM, MEANS(field(row, "amount"))), ITEM_DECLS);
-    const r = ran(s, [["K", XYZ], ["A", ITEMS]]);
-    const back = ran(s, [["A", make(set(ITEM_TY), [...ITEM_ROWS].reverse())], ["K", keysOf("z", "y", "x")]]);
+    const s = checkedSummary(summarize("K", "A", BY_ITEM, MEANS(field(row, "amount"))), ITEM_DECLS);
+    const r = summaryRan(s, [["K", XYZ], ["A", ITEMS]]);
+    const back = summaryRan(s, [["A", make(set(ITEM_TY), [...ITEM_ROWS].reverse())], ["K", keysOf("z", "y", "x")]]);
     assert.deepEqual(back.links(), r.links());
     expectDigest(back.result, 99, DIGEST20.whole);
   });
@@ -533,10 +533,10 @@ describe("static refusals and failure order (brief, evidence 2; relations.md §8
 
   test("sum of Text, mean of Time, an unopened quotient, wrong arity, a bad dead arm", () => {
     const TIMED = record(["at", time], ["item", text]);
-    invalidProgram(item([["s", sumOf(BY_ITEM)]]), ITEM_DECLS, "sum of Text");
-    invalidProgram(item([["m", meanOf(field(row, "at"))]]), [["A", "relation", set(TIMED)], ["K", "relation", set(KEY_TEXT)]], "mean of Time");
-    invalidProgram(item([["m", meanOf(div(AMOUNT, AMOUNT))]]), ITEM_DECLS, "an unopened quotient");
-    invalidProgram(item([["s", sumOf(someOf(AMOUNT))]]), ITEM_DECLS, "an Option operand");
+    invalidSummary(item([["s", sumOf(BY_ITEM)]]), ITEM_DECLS, "sum of Text");
+    invalidSummary(item([["m", meanOf(field(row, "at"))]]), [["A", "relation", set(TIMED)], ["K", "relation", set(KEY_TEXT)]], "mean of Time");
+    invalidSummary(item([["m", meanOf(div(AMOUNT, AMOUNT))]]), ITEM_DECLS, "an unopened quotient");
+    invalidSummary(item([["s", sumOf(someOf(AMOUNT))]]), ITEM_DECLS, "an Option operand");
     // Opened, the quotient is a Number.
     assert.ok(checkSummary(item([["m", meanOf(caseOf(div(AMOUNT, AMOUNT), lit(ZERO), "q", local("q")))]]), ITEM_DECLS).ok);
     for (const [name, reducer] of [
@@ -546,30 +546,30 @@ describe("static refusals and failure order (brief, evidence 2; relations.md §8
       ["mean of two", ["mean", AMOUNT, AMOUNT]],
       ["case matters", ["Sum", AMOUNT]],
     ] as const) {
-      invalidProgram(item([["s", reducer]]), ITEM_DECLS, name);
+      invalidSummary(item([["s", reducer]]), ITEM_DECLS, name);
     }
-    invalidProgram(item([["s", sumOf(ifThen(lit(TRUE), AMOUNT, field(row, "missing")))]]), ITEM_DECLS, "a dead arm reads no field");
-    invalidProgram(item([["s", sumOf(ifThen(lit(TRUE), AMOUNT, BY_ITEM))]]), ITEM_DECLS, "unlike arm types");
+    invalidSummary(item([["s", sumOf(ifThen(lit(TRUE), AMOUNT, field(row, "missing")))]]), ITEM_DECLS, "a dead arm reads no field");
+    invalidSummary(item([["s", sumOf(ifThen(lit(TRUE), AMOUNT, BY_ITEM))]]), ITEM_DECLS, "unlike arm types");
     // Each V is checked even when A is empty and nothing will run.
-    invalidProgram(item([["n", COUNT], ["s", sumOf(BY_ITEM)]]), ITEM_DECLS, "after a count");
+    invalidSummary(item([["n", COUNT], ["s", sumOf(BY_ITEM)]]), ITEM_DECLS, "after a count");
   });
 
   test("a leaked binder, duplicate names across tags and a sibling field refuse", () => {
     // A binder of E is not active in V, nor one of an earlier V in a later V.
     const boundE = caseOf(someOf(BY_ITEM), BY_ITEM, "q", local("q"));
     assert.ok(checkSummary(item([["s", sumOf(AMOUNT)]], boundE), ITEM_DECLS).ok);
-    invalidProgram(item([["s", sumOf(local("q"))]], boundE), ITEM_DECLS, "E's binder in V");
+    invalidSummary(item([["s", sumOf(local("q"))]], boundE), ITEM_DECLS, "E's binder in V");
     const boundV = caseOf(someOf(AMOUNT), AMOUNT, "q", local("q"));
     assert.ok(checkSummary(item([["s", sumOf(boundV)], ["m", meanOf(boundV)]]), ITEM_DECLS).ok, "the same binder name again");
-    invalidProgram(item([["s", sumOf(boundV)], ["m", meanOf(local("q"))]]), ITEM_DECLS, "an earlier V's binder");
-    invalidProgram(item([["n", COUNT], ["n", sumOf(AMOUNT)]]), ITEM_DECLS, "count and sum named alike");
-    invalidProgram(item([["v", sumOf(AMOUNT)], ["v", meanOf(AMOUNT)]]), ITEM_DECLS, "sum and mean named alike");
-    invalidProgram(item([["key", meanOf(AMOUNT)]]), ITEM_DECLS, "a mean called key");
+    invalidSummary(item([["s", sumOf(boundV)], ["m", meanOf(local("q"))]]), ITEM_DECLS, "an earlier V's binder");
+    invalidSummary(item([["n", COUNT], ["n", sumOf(AMOUNT)]]), ITEM_DECLS, "count and sum named alike");
+    invalidSummary(item([["v", sumOf(AMOUNT)], ["v", meanOf(AMOUNT)]]), ITEM_DECLS, "sum and mean named alike");
+    invalidSummary(item([["key", meanOf(AMOUNT)]]), ITEM_DECLS, "a mean called key");
     // No reducer reads another's output: the row is A's row, which has no field n or total.
-    invalidProgram(item([["n", COUNT], ["s", sumOf(field(row, "n"))]]), ITEM_DECLS, "a sibling count");
-    invalidProgram(item([["total", sumOf(AMOUNT)], ["avg", meanOf(field(row, "total"))]]), ITEM_DECLS, "a sibling sum");
+    invalidSummary(item([["n", COUNT], ["s", sumOf(field(row, "n"))]]), ITEM_DECLS, "a sibling count");
+    invalidSummary(item([["total", sumOf(AMOUNT)], ["avg", meanOf(field(row, "total"))]]), ITEM_DECLS, "a sibling sum");
     // K supplies no current row either.
-    invalidProgram(item([["s", sumOf(field(row, "key"))]]), ITEM_DECLS, "a field only in K");
+    invalidSummary(item([["s", sumOf(field(row, "key"))]]), ITEM_DECLS, "a field only in K");
   });
 
   test("at check time the first failure in declaration order wins, even when its name sorts last", () => {
@@ -578,19 +578,19 @@ describe("static refusals and failure order (brief, evidence 2; relations.md §8
     // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Numbers
     // is a type fault now. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): so is
     // occurrence of two Numbers.
-    invalidProgram(item([["z", ["list", AMOUNT, [[["prefix", AMOUNT, AMOUNT], "asc"]]]], ["a", bad]]), ITEM_DECLS, "prefix of Numbers");
-    invalidProgram(item([["z", ["list", AMOUNT, [[["occurrence", AMOUNT, AMOUNT], "asc"]]]], ["a", bad]]), ITEM_DECLS, "occurrence of Numbers");
+    invalidSummary(item([["z", ["list", AMOUNT, [[["prefix", AMOUNT, AMOUNT], "asc"]]]], ["a", bad]]), ITEM_DECLS, "prefix of Numbers");
+    invalidSummary(item([["z", ["list", AMOUNT, [[["occurrence", AMOUNT, AMOUNT], "asc"]]]], ["a", bad]]), ITEM_DECLS, "occurrence of Numbers");
     // Superseded by slice 3.58 (docs/alg2/3-58-bytes.md, item 4): the Bytes selection that kept these
     // stops checks. An order entry on its Text is valid, so the later fault is reached and decides;
     // a sum of its Text is an ordinary type fault in either position.
     const MEDIA = ["field", ["literal", make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })], "media"];
     const ordered = ["list", AMOUNT, [[MEDIA, "asc"]]];
     assert.ok(checkSummary(item([["z", ordered]]), ITEM_DECLS).ok);
-    invalidProgram(item([["z", bad], ["a", ordered]]), ITEM_DECLS, "invalid before a valid order");
-    invalidProgram(item([["z", ordered], ["a", bad]]), ITEM_DECLS, "a valid order, then the fault");
-    invalidProgram(item([["z", sumOf(MEDIA)]]), ITEM_DECLS, "a sum of Text");
-    invalidProgram(item([["z", sumOf(MEDIA)], ["a", bad]]), ITEM_DECLS);
-    invalidProgram(item([["z", bad], ["a", sumOf(MEDIA)]]), ITEM_DECLS);
+    invalidSummary(item([["z", bad], ["a", ordered]]), ITEM_DECLS, "invalid before a valid order");
+    invalidSummary(item([["z", ordered], ["a", bad]]), ITEM_DECLS, "a valid order, then the fault");
+    invalidSummary(item([["z", sumOf(MEDIA)]]), ITEM_DECLS, "a sum of Text");
+    invalidSummary(item([["z", sumOf(MEDIA)], ["a", bad]]), ITEM_DECLS);
+    invalidSummary(item([["z", bad], ["a", sumOf(MEDIA)]]), ITEM_DECLS);
   });
 
   test("E, then each V in declaration order, share 65,536 checked occurrences", () => {
@@ -651,9 +651,9 @@ describe("static refusals and failure order (brief, evidence 2; relations.md §8
     const big = [...ITEM_ROWS.slice(0, 4), itemRow("w", "e", 9, N(X(1023)))];
     const A = make(set(ITEM_TY), big);
     assert.ok(1023 * 1023 + 1 + 2046 * 2 > MAX_ARITHMETIC_UNITS);
-    const s = checked(item([["s", sumOf(mul(AMOUNT, AMOUNT))]]), ITEM_DECLS);
+    const s = checkedSummary(item([["s", sumOf(mul(AMOUNT, AMOUNT))]]), ITEM_DECLS);
     const m = new ExpressionWork();
-    const r = ran(s, [["K", XYZ], ["A", A]], m);
+    const r = summaryRan(s, [["K", XYZ], ["A", A]], m);
     // E on five rows, V (mul, two fields, two rows) on the four of x and y.
     assert.equal(m.executed, 10 + 4 * 5);
     // x: squares 1, 1/4, 1/4 add to 3/2; y: 0.
@@ -672,7 +672,7 @@ describe("static refusals and failure order (brief, evidence 2; relations.md §8
     const Q = meanOf(mul(mul(lit(ONE), lit(ONE)), mul(big, big)));
     const decls: ParameterDeclaration[] = [["A", "relation", set(BIG)], ["K", "relation", set(KEY_TEXT)]];
     const first = (reducers: unknown) => {
-      const s = checked(summarize("K", "A", ALL, reducers), decls);
+      const s = checkedSummary(summarize("K", "A", ALL, reducers), decls);
       const m = new ExpressionWork();
       assert.throws(() => runSummary(s, [["K", keysOf("all")], ["A", A]], m), ExecutionLimit);
       return m;
@@ -703,27 +703,27 @@ describe("sizes at the limit (brief, evidence 3)", () => {
   // K has Set, record, List and Bool type nodes and a payload of Set, record, List and f flags: f + 7.
   // The result type adds an Option and a Number: 6. The minimum is f + 7 + 2 + 1 (m × r), and a hit
   // adds the Number inside Some: f + 11.
-  const plan = () => checked(summarize("K", "A", field(row, "key"), [["total", sumOf(lit(ONE))]]), FLAG_DECLS);
+  const plan = () => checkedSummary(summarize("K", "A", field(row, "key"), [["total", sumOf(lit(ONE))]]), FLAG_DECLS);
 
   test("one List(Bool) key: a hit fits at f = 65,525", (t) => {
     const f = 65_525;
     const s = plan();
-    assert.equal(nodesOf(summaryType(s)), 6);
+    assert.equal(typeNodeCount(summaryType(s)), 6);
     const m = new ExpressionWork();
-    const r = ran(s, [["K", oneRow(f)], ["A", oneRow(f)]], m);
+    const r = summaryRan(s, [["K", oneRow(f)], ["A", oneRow(f)]], m);
     assert.equal(r.resultNodes, f + 11);
     assert.equal(r.resultNodes, MAX_NODES);
     assert.deepEqual(r.group(0), [0]);
     same(fieldOf(r.resultRow(0), "total"), make(option(num), some(N(1))));
     // E is field and row; V one literal.
     assert.equal(m.executed, 3);
-    report(t, "f = 65,525", m, r);
+    reportSummary(t, "f = 65,525", m, r);
   });
 
   test("at f = 65,526 a miss fits and a hit stops after grouping with no V executed", () => {
     const f = 65_526;
     const s = plan();
-    const miss = ran(s, [["K", oneRow(f)], ["A", oneRow(f, false)]]);
+    const miss = summaryRan(s, [["K", oneRow(f)], ["A", oneRow(f, false)]]);
     assert.equal(miss.resultNodes, MAX_NODES);
     assert.deepEqual(miss.group(0), []);
     same(fieldOf(miss.resultRow(0), "total"), make(option(num), none));
@@ -750,7 +750,7 @@ describe("sizes at the limit (brief, evidence 3)", () => {
     // K's type: Set, record, tuple and n Bools: n + 3. The result type adds r + q = 5.
     const c = selfPlan(65_528);
     assert.ok(c.ok);
-    assert.equal(nodesOf(summaryType(c.summary)), MAX_NODES);
+    assert.equal(typeNodeCount(summaryType(c.summary)), MAX_NODES);
     const m = new ExpressionWork();
     assert.throws(() => runSummary(c.summary, [["K", make(set(KEY_TUPLE(65_528)), [])]], m), ExecutionLimit);
     assert.equal(m.executed, 0);
@@ -759,7 +759,7 @@ describe("sizes at the limit (brief, evidence 3)", () => {
   test("one Bool fewer runs; one more stops at check time before the mean's V", () => {
     const fewer = selfPlan(65_527);
     assert.ok(fewer.ok);
-    const r = ran(fewer.summary, [["K", make(set(KEY_TUPLE(65_527)), [])]]);
+    const r = summaryRan(fewer.summary, [["K", make(set(KEY_TUPLE(65_527)), [])]]);
     assert.equal(r.resultNodes, MAX_NODES);
     assert.equal(r.resultSize, 0);
     // 65,529 Bools: K's type is 65,532; with r = 3 it is 65,535; the sum's Option makes 65,536 and
@@ -810,7 +810,7 @@ const vRows = (terms: readonly Q[], reversed = false) => {
   const rows = terms.map((q, i) => [["id", N(i)], ["v", N(...q)]]);
   return make(set(VROW), reversed ? rows.reverse() : rows);
 };
-const vPlan = (reducers: unknown, e: unknown = lit(TRUE)) => checked(summarize("K", "A", e, reducers), V_DECLS);
+const vPlan = (reducers: unknown, e: unknown = lit(TRUE)) => checkedSummary(summarize("K", "A", e, reducers), V_DECLS);
 // case(div(1, 0), true, q, false): a zero divisor charges one unit and gives None, so true.
 const ONE_UNIT_KEY = caseOf(div(lit(ONE), lit(ZERO)), lit(TRUE), "q", lit(FALSE));
 
@@ -831,7 +831,7 @@ describe("one arithmetic allowance per run (brief, evidence 4)", () => {
     const m = new ExpressionWork();
     for (const reversed of [false, true]) {
       const before = m.arithmeticUnits;
-      const r = ran(s, [["K", TRUE_KEY], ["A", vRows([F, G], reversed)]], m);
+      const r = summaryRan(s, [["K", TRUE_KEY], ["A", vRows([F, G], reversed)]], m);
       assert.equal(m.arithmeticUnits - before, MAX_ARITHMETIC_UNITS);
       const [n, d] = reduce(F[0] + G[0], DENOM);
       same(fieldOf(r.resultRow(0), "total"), make(option(num), some(N(n, d))));
@@ -860,7 +860,7 @@ describe("one arithmetic allowance per run (brief, evidence 4)", () => {
       assert.throws(() => runSummary(s, [["K", TRUE_KEY], ["A", vRows([F, G, neg(G)], reversed)]], m), ExecutionLimit);
       assert.equal(m.arithmeticUnits, MAX_ARITHMETIC_UNITS);
       const fm = new ExpressionWork();
-      const r = ran(s, [["K", TRUE_KEY], ["A", vRows([G, neg(G), F], reversed)]], fm);
+      const r = summaryRan(s, [["K", TRUE_KEY], ["A", vRows([G, neg(G), F], reversed)]], fm);
       assert.equal(fm.arithmeticUnits, 721_662);
       same(fieldOf(r.resultRow(0), "total"), make(option(num), some(N(...F))));
     }
@@ -868,7 +868,7 @@ describe("one arithmetic allowance per run (brief, evidence 4)", () => {
 
   test("guard: a one-row mean still divides: mean(0) spends six units", () => {
     const m = new ExpressionWork();
-    const r = ran(vPlan([["avg", meanOf(V)]]), [["K", TRUE_KEY], ["A", vRows([[0n, 1n]])]], m);
+    const r = summaryRan(vPlan([["avg", meanOf(V)]]), [["K", TRUE_KEY], ["A", vRows([[0n, 1n]])]], m);
     assert.equal(m.arithmeticUnits, 6);
     same(fieldOf(r.resultRow(0), "avg"), make(option(num), some(N(0))));
   });
@@ -895,7 +895,7 @@ describe("one arithmetic allowance per run (brief, evidence 4)", () => {
     const KROW = record(["id", num], ["k", bool], ["v", num]);
     const terms = [G, neg(G), F];
     const A = make(set(KROW), [false, true].flatMap((k, g) => terms.map((q, i) => [["id", N(3 * g + i)], ["k", B(k)], ["v", N(...q)]])));
-    const s = checked(summarize("K", "A", field(row, "k"), [["s", sumOf(V)]]), [["A", "relation", set(KROW)], ["K", "relation", set(record(["key", bool]))]]);
+    const s = checkedSummary(summarize("K", "A", field(row, "k"), [["s", sumOf(V)]]), [["A", "relation", set(KROW)], ["K", "relation", set(record(["key", bool]))]]);
     const m = new ExpressionWork();
     assert.throws(() => runSummary(s, [["K", make(set(record(["key", bool])), [[["key", B(false)]], [["key", B(true)]]])], ["A", A]], m), ExecutionLimit);
     assert.equal(m.arithmeticUnits, 721_662);
@@ -908,7 +908,7 @@ describe("one arithmetic allowance per run (brief, evidence 4)", () => {
     const keys = set(record(["key", bool]));
     const a = make(input, [F, G, G, neg(G), F].map((q, i) => [["id", N(i)], ["k", B(i < 2)], ["v", N(...q)]]));
     const k = make(keys, [[["key", B(true)]], [["key", B(false)]]]);
-    const s = checked(summarize("K", "A", field(row, "k"), [["s", sumOf(V)]]),
+    const s = checkedSummary(summarize("K", "A", field(row, "k"), [["s", sumOf(V)]]),
       [["A", "relation", input], ["K", "relation", keys]]);
     const m = new ExpressionWork();
     assert.throws(() => runSummary(s, [["K", k], ["A", a]], m), ExecutionLimit);
@@ -934,10 +934,10 @@ describe("steps and comparisons across the run (brief, evidence 5)", () => {
     let e: unknown = lit(TRUE);
     for (let i = 0; i < 9; i += 1) e = and(e, e);
     const IDROW = record(["id", num]);
-    const s = checked(summarize("K", "A", e, [["s", sumOf(lit(ZERO))]]), [["A", "relation", set(IDROW)], ["K", "relation", set(record(["key", bool]))]]);
+    const s = checkedSummary(summarize("K", "A", e, [["s", sumOf(lit(ZERO))]]), [["A", "relation", set(IDROW)], ["K", "relation", set(record(["key", bool]))]]);
     const rows = (n: number) => make(set(IDROW), Array.from({ length: n }, (_, i) => [["id", N(i)]]));
     const m = new ExpressionWork();
-    const r = ran(s, [["K", TRUE_KEY], ["A", rows(1_024)]], m);
+    const r = summaryRan(s, [["K", TRUE_KEY], ["A", rows(1_024)]], m);
     assert.equal(m.executed, 1_024 * 1_023 + 1_024);
     assert.equal(m.executed, MAX_OPERATION_STEPS);
     same(fieldOf(r.resultRow(0), "s"), make(option(num), some(N(0))));
@@ -947,7 +947,7 @@ describe("steps and comparisons across the run (brief, evidence 5)", () => {
     assert.throws(() => runSummary(s, [["K", TRUE_KEY], ["A", rows(1_025)]], stop), ExecutionLimit);
     // E fits on 1,025 rows (1,048,575 steps); the second term has no step left.
     assert.equal(stop.executed, MAX_OPERATION_STEPS);
-    report(t, "1,024 rows", m, r);
+    reportSummary(t, "1,024 rows", m, r);
   });
 
   const n = 4_096;
@@ -960,9 +960,9 @@ describe("steps and comparisons across the run (brief, evidence 5)", () => {
   const TIME_OUT = record(["avg", option(num)], ["key", time], ["n", num], ["total", option(num)]);
 
   test("4,096 requests grouped by their own Time: 28,681 nodes, each row its own group", (t) => {
-    const s = checked(summarize("K", "A", field(row, "id"), reducers), decls);
+    const s = checkedSummary(summarize("K", "A", field(row, "id"), reducers), decls);
     const m = new ExpressionWork();
-    const r = ran(s, [["K", K], ["A", A]], m);
+    const r = summaryRan(s, [["K", K], ["A", A]], m);
     // Type 8, the Set node and n rows of 7.
     assert.equal(r.resultNodes, 8 + 1 + 7 * n);
     assert.equal(r.resultNodes, 28_681);
@@ -975,13 +975,13 @@ describe("steps and comparisons across the run (brief, evidence 5)", () => {
     assert.equal(m.executed, 2 * n + 2 * 2 * n);
     assert.equal(m.arithmeticUnits, 6 * n);
     same(r.resultRow(n - 1), make(TIME_OUT, [["avg", some(N(1))], ["key", Tm(n - 1)], ["n", N(1)], ["total", some(N(1))]]));
-    report(t, "4,096 by Time", m, r);
+    reportSummary(t, "4,096 by Time", m, r);
   });
 
   test("4,096 requests under one constant: 20,491 nodes, one group of all rows", (t) => {
-    const s = checked(summarize("K", "A", lit(make(time, Tm(0))), reducers), decls);
+    const s = checkedSummary(summarize("K", "A", lit(make(time, Tm(0))), reducers), decls);
     const m = new ExpressionWork();
-    const r = ran(s, [["K", K], ["A", A]], m);
+    const r = summaryRan(s, [["K", K], ["A", A]], m);
     // Type 8, the Set node, one row of 7 and 4,095 of 5.
     assert.equal(r.resultNodes, 8 + 1 + 7 + 5 * (n - 1));
     assert.equal(r.resultNodes, 20_491);
@@ -996,7 +996,7 @@ describe("steps and comparisons across the run (brief, evidence 5)", () => {
     // 255 · 12 + 3,840 · 16 = 64,500 per reducer. The mean divides 4,096 by 4,096: 2 + 2 + 3 · 3.
     assert.equal(m.arithmeticUnits, 2 * 64_500 + 13);
     assert.equal(m.executed, n + 2 * 2 * n);
-    report(t, "4,096 constant", m, r);
+    reportSummary(t, "4,096 constant", m, r);
   });
 });
 
@@ -1007,14 +1007,14 @@ describe("named failures (brief, evidence 6)", () => {
   const twoRows = (a: Q, b: Q) => vRows([a, b]);
 
   test("guard: equal terms are not deduplicated", () => {
-    const r = ran(vPlan(MEANS(V)), [["K", TRUE_KEY], ["A", twoRows([1n, 2n], [1n, 2n])]]);
+    const r = summaryRan(vPlan(MEANS(V)), [["K", TRUE_KEY], ["A", twoRows([1n, 2n], [1n, 2n])]]);
     same(r.resultRow(0), make(record(["avg", option(num)], ["key", bool], ["n", num], ["total", option(num)]), [
       ["avg", some(N(1, 2))], ["key", B(true)], ["n", N(2)], ["total", some(N(1))],
     ]));
   });
 
   test("guard: an empty group gives None, not Some(0)", () => {
-    const r = ran(vPlan(MEANS(V)), [["K", TRUE_KEY], ["A", vRows([])]]);
+    const r = summaryRan(vPlan(MEANS(V)), [["K", TRUE_KEY], ["A", vRows([])]]);
     same(fieldOf(r.resultRow(0), "total"), make(option(num), none));
     same(fieldOf(r.resultRow(0), "avg"), make(option(num), none));
   });
@@ -1022,13 +1022,13 @@ describe("named failures (brief, evidence 6)", () => {
   test("guard: a mean divides by its group's size, not the input size", () => {
     // Groups by id < 2: [1, 2] and [3]. The true group's mean is 3/2, not 3/3.
     const s = vPlan([["avg", meanOf(V)]], bin("lt", field(row, "id"), lit(Num(2))));
-    const r = ran(s, [["K", TRUE_KEY], ["A", vRows([[1n, 1n], [2n, 1n], [3n, 1n]])]]);
+    const r = summaryRan(s, [["K", TRUE_KEY], ["A", vRows([[1n, 1n], [2n, 1n], [3n, 1n]])]]);
     same(fieldOf(r.resultRow(0), "avg"), make(option(num), some(N(3, 2))));
   });
 
   test("guard: each reducer reads its own expression", () => {
     const s = vPlan([["s", sumOf(V)], ["t", sumOf(field(row, "id"))]]);
-    const r = ran(s, [["K", TRUE_KEY], ["A", twoRows([5n, 1n], [7n, 1n])]]);
+    const r = summaryRan(s, [["K", TRUE_KEY], ["A", twoRows([5n, 1n], [7n, 1n])]]);
     same(fieldOf(r.resultRow(0), "s"), make(option(num), some(N(12))));
     same(fieldOf(r.resultRow(0), "t"), make(option(num), some(N(1))));
   });
@@ -1049,7 +1049,7 @@ describe("named failures (brief, evidence 6)", () => {
     const r0 = 21_843;
     const reducers = Array.from({ length: r0 }, (_, i) => [`s${i}`, sumOf(lit(ONE))]);
     const s = vPlan(reducers);
-    const miss = ran(s, [["K", TRUE_KEY], ["A", vRows([])]]);
+    const miss = summaryRan(s, [["K", TRUE_KEY], ["A", vRows([])]]);
     assert.equal(miss.resultNodes, 6 + 3 * r0);
     const m = new ExpressionWork();
     assert.throws(() => runSummary(s, [["K", TRUE_KEY], ["A", vRows([[0n, 1n]])]], m), ExecutionLimit);
@@ -1060,7 +1060,7 @@ describe("named failures (brief, evidence 6)", () => {
     // Rows 0 and 1 group under false, which is not requested; row 2 under true.
     const s = vPlan([["s", sumOf(V)]], bin("ge", field(row, "id"), lit(Num(2))));
     const m = new ExpressionWork();
-    ran(s, [["K", TRUE_KEY], ["A", vRows([[1n, 1n], [1n, 1n], [1n, 1n]])]], m);
+    summaryRan(s, [["K", TRUE_KEY], ["A", vRows([[1n, 1n], [1n, 1n], [1n, 1n]])]], m);
     // E (ge, field, row, literal) on three rows, V (field, row) on one.
     assert.equal(m.executed, 3 * 4 + 2);
   });

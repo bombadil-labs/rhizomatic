@@ -28,7 +28,7 @@ import { withhold, type Vary } from "./rows-fixture.ts";
 import { answersOf } from "./reproduce-fixture.ts";
 import { BODY, REF } from "./inside-fixture.ts";
 import {
-  ar, clean, hex, holdAt, LEFT_ONLY, pointersResp, qPtr, READY, readyModel, readyRun, replayHex, responseItem, sha, sized, SPLIT, SPLIT_FILE,
+  ar, clean, hex, holdAt, LEFT_ONLY, pointersResp, qPtr, READY, readyModel, readyRun, handReplay, responseItem, sha, sized, SPLIT, SPLIT_FILE,
   SPLIT_PIN, splitAnswerHex, splitBasisOf, splitCallHex, splitCandidatesHex, splitEvaluationOf, splitInputs, splitInvocationHex, splitModel,
   splitRun, unhex, verifyReady, verifySplit, type SplitRun,
 } from "./ready-fixture.ts";
@@ -86,7 +86,7 @@ describe("§53: Split, its items and both calls", () => {
     assert.equal(r.items.invocation, splitInvocationHex());
     assert.equal(r.items.evaluation, splitEvaluationOf(r.items.invocation, m));
     assert.equal(r.items.basis, splitBasisOf(m));
-    assert.equal(r.items.replay, replayHex(r.items.evaluation, r.items.basis));
+    assert.equal(r.items.replay, handReplay(r.items.evaluation, r.items.basis));
     const ev = arrayItems(r.items.evaluation);
     assert.deepEqual(arrayItems(ev[6]!).map((q) => arrayItems(q)[3]), ["f5", "f5", "f5", "f4"]);
     assert.equal(arrayItems(ev[7]!).length, 8, "four observations, eight authentications");

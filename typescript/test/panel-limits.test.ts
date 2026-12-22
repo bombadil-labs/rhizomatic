@@ -57,8 +57,7 @@ import { selectionOf } from "./root-fixture.ts";
 import { itemsOf } from "./prefer-fixture.ts";
 import { argsOf, calcSites, execSites, panel, PANEL, unhex, type Sites, type Variant } from "./panel-fixture.ts";
 import { fits } from "./helpers/programs.ts";
-import { B } from "./helpers/targets.ts";
-import { bool, list, num, type Ty } from "./helpers/types.ts";
+import { B, bool, list, num, type Ty } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
 
 const stops = (f: () => unknown, pattern?: RegExp) => assert.throws(f, pattern === undefined ? ExecutionLimit : pattern);

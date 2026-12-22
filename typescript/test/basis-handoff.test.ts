@@ -22,7 +22,7 @@ import {
 } from "./basis-fixture.ts";
 import { J, ma, mb, n as N_REF, O1_PROOF, o1 } from "./hand.ts";
 import { report, table, verify, type Intent } from "./verify-fixture.ts";
-import { measure } from "./helpers/claims.ts";
+import { sized } from "./helpers/cbor.ts";
 
 const MEMBER = () => withdrawalMember(52);
 
@@ -85,13 +85,13 @@ describe("§6 member 52: what the table holds", () => {
     const b = decoded(MEMBER());
     const spec = inspectedSpec(b);
     const entries = spec.requests.map(entryHex).join("");
-    assert.deepEqual(measure(entries), [SIX.entries.octets, SIX.entries.digest]);
+    assert.deepEqual(sized(entries), [SIX.entries.octets, SIX.entries.digest]);
     // The raw member contains exactly these entry arrays, back to back.
     assert.ok(hex(MEMBER()).includes(entries));
     const values = spec.requests.map((q) => standalone(q.response));
-    assert.deepEqual(measure(values.join("")), [SIX.values.octets, SIX.values.digest]);
+    assert.deepEqual(sized(values.join("")), [SIX.values.octets, SIX.values.digest]);
     const digests = values.map((v) => sha(v));
-    assert.deepEqual(measure(digests.join("")), [SIX.digests.octets, SIX.digests.digest]);
+    assert.deepEqual(sized(digests.join("")), [SIX.digests.octets, SIX.digests.digest]);
     // The witness derived the same commitments, each once, from the same bytes.
     const m = new BasisWork();
     const again = decoded(MEMBER());
@@ -160,7 +160,7 @@ describe("§6 three changes, the opaque proof, equality and the loss report", ()
     const e = edits();
     assert.equal(e.original, hex(MEMBER()));
     for (const k of ["remove4", "digest4", "flip20", "ff20"] as const) {
-      assert.deepEqual(measure(e[k]), [SIX[k].octets, SIX[k].digest], k);
+      assert.deepEqual(sized(e[k]), [SIX[k].octets, SIX[k].digest], k);
       const b = decoded(e[k], SIX[k].digest);
       assert.equal(rebuild(b), e[k]);
       assert.equal(hex(resultDigest(projectBasis(b, "candidates"))), SIX.candidates, k);

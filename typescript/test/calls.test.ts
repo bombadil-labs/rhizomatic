@@ -31,12 +31,11 @@ import {
 import {
   arg, BODY_IFACE, BODY_PROGRAM, call, callsAt, catQ, ECHO, ECHO_IFACE, EMPTY_H, EMPTY_P, FORK, gate, GATE, GATE_FORK, H_O1, iface, imp,
   INSPECT, INSPECT_IFACE, outer, OUTER, OUTER_FORK, P_IFACE, P_O1, P_PARAMS, PARENT_P, PARENT_Q, parentOf, PIN_FORK, PIN_P, PIN_POLICY,
-  PIN_Q, POLICY, POLICY_IFACE, port, PROOF_IFACE, PROOF_PROGRAM, PROOF_SET_T, Q0, Q1, Q_PARAM, R_COORDS, section, src, table, twice, TWICE,
-  TWICE_FORK, withdrawStore, X_HEADERS, X_POINTERS, XB, x, type Cat,
+  PIN_Q, POLICY, POLICY_IFACE, port, PROOF_IFACE, PROOF_PROGRAM, PROOF_SET_T, Q_PARAM, Q0, Q1, R_COORDS, section, src, table, twice,
+  TWICE, TWICE_FORK, withdrawStore, x, X_HEADERS, X_KEYS, X_POINTERS, XB, type Cat,
 } from "./calls-fixture.ts";
 import { listed } from "./computed-fixture.ts";
 import { seqLimits } from "./helpers/programs.ts";
-import { KX } from "./helpers/snapshots.ts";
 import { enc, value } from "./helpers/values.ts";
 import { answered, ran, refusal, ROOT, sitesOf } from "./restrictions-helpers.ts";
 
@@ -786,15 +785,15 @@ describe("programs §2: a parent selecting in the call", () => {
   test("present in the call succeeds with the missing marker; both refuse at 0/2; marked alone while exporting present is invalid", () => {
     const log: Call[] = [];
     const g = graphOf(parent(["present"]), [INSPECT]);
-    assert.deepEqual(out(runProgram(g, [["keys", KX()]], ["queue"], null, [catalog("C", C1, log, { pointers: "withhold" })])), [["queue", clean(qValue([x]))]]);
+    assert.deepEqual(out(runProgram(g, [["keys", X_KEYS()]], ["queue"], null, [catalog("C", C1, log, { pointers: "withhold" })])), [["queue", clean(qValue([x]))]]);
     assert.deepEqual(answered(log), [catQ(C1, "body", x)]);
     const both = graphOf(parent(["present", "marked"]), [INSPECT]);
     const l2: Call[] = [];
-    assert.equal(refusal(runProgram(both, [["keys", KX()]], ["queue"], null, [catalog("C", C1, l2, { pointers: "withhold" })])), `incomplete ${ins(0, 2)}`);
+    assert.equal(refusal(runProgram(both, [["keys", X_KEYS()]], ["queue"], null, [catalog("C", C1, l2, { pointers: "withhold" })])), `incomplete ${ins(0, 2)}`);
     assert.deepEqual(answered(l2), [catQ(C1, "body", x), catQ(C1, "pointers", x)]);
     assert.equal(check(parent(["marked"])), `invalid-program ${at("outputs", 0)}`);
     // Supplied pointers: both selected and the parent still exports present only.
-    assert.deepEqual(out(runProgram(both, [["keys", KX()]], ["queue"], null, [catalog("C", C1, [], { pointers: "supply" })])), [["queue", clean(qValue([x]))]]);
+    assert.deepEqual(out(runProgram(both, [["keys", X_KEYS()]], ["queue"], null, [catalog("C", C1, [], { pointers: "supply" })])), [["queue", clean(qValue([x]))]]);
   });
   test("an inventory qualification that changes across a call refuses at the child's read, in either order", () => {
     const split = clean(program({
@@ -809,9 +808,9 @@ describe("programs §2: a parent selecting in the call", () => {
     }));
     const g = graphOf(split, [PTR_CHILD]);
     for (const [first, second] of [["01", "02"], ["02", "01"]] as const) {
-      assert.equal(refusal(runProgram(g, [["keys", KX()]], ["o"], null, [catalog("C", C1, [], { pointers: "supply", qual: first, pointerQual: second })])), `incomplete ${ins(2, 0)}`);
+      assert.equal(refusal(runProgram(g, [["keys", X_KEYS()]], ["o"], null, [catalog("C", C1, [], { pointers: "supply", qual: first, pointerQual: second })])), `incomplete ${ins(2, 0)}`);
     }
-    assert.deepEqual(out(runProgram(g, [["keys", KX()]], ["o"], null, [catalog("C", C1, [], { pointers: "supply", qual: "02", pointerQual: "02" })])), [["o", X_POINTERS]]);
+    assert.deepEqual(out(runProgram(g, [["keys", X_KEYS()]], ["o"], null, [catalog("C", C1, [], { pointers: "supply", qual: "02", pointerQual: "02" })])), [["o", X_POINTERS]]);
   });
 });
 
@@ -829,10 +828,10 @@ describe("programs §3: the cost of supplying an argument", () => {
   const g = graphOf(parent(), [ECHO]);
   test("original alone asks nothing; repeated demands the unused second argument's read; a complete miss gives {(x)}", () => {
     const log: Call[] = [];
-    assert.deepEqual(out(runProgram(g, [["keys", KX()]], ["original"], null, [catalog("C", C1, log, { body: "withhold" })])), [["original", clean(qValue([x]))]]);
+    assert.deepEqual(out(runProgram(g, [["keys", X_KEYS()]], ["original"], null, [catalog("C", C1, log, { body: "withhold" })])), [["original", clean(qValue([x]))]]);
     assert.deepEqual(log, []);
-    assert.equal(refusal(runProgram(g, [["keys", KX()]], ["repeated"], null, [catalog("C", C1, [], { body: "withhold" })])), `incomplete ${ins(0)}`);
-    const run = ran(runProgram(g, [["keys", KX()]], ["repeated"], null, [catalog("C", C1, [], { body: "miss" })]));
+    assert.equal(refusal(runProgram(g, [["keys", X_KEYS()]], ["repeated"], null, [catalog("C", C1, [], { body: "withhold" })])), `incomplete ${ins(0)}`);
+    const run = ran(runProgram(g, [["keys", X_KEYS()]], ["repeated"], null, [catalog("C", C1, [], { body: "miss" })]));
     assert.deepEqual(runResults(run).map((v) => enc(v.value)), [clean(qValue([x]))]);
     // The caller supplied an empty second argument; the run retains the miss behind it.
     const c = runCall(run, 0, 2);
@@ -863,10 +862,10 @@ describe("programs §6: one program at two call sites", () => {
   const g = graphOf(parent, [INSPECT]);
   test("both outputs: incomplete at 1/2; the first alone gives {(x)}; a result at one site never covers the other", () => {
     const log: Call[] = [];
-    assert.equal(refusal(runProgram(g, [["keys", KX()]], ["m", "p"], null, [catalog("C", C1, log, { pointers: "withhold" })])), `incomplete ${ins(1, 2)}`);
+    assert.equal(refusal(runProgram(g, [["keys", X_KEYS()]], ["m", "p"], null, [catalog("C", C1, log, { pointers: "withhold" })])), `incomplete ${ins(1, 2)}`);
     // The body question is asked once and reused at the second site.
     assert.deepEqual(answered(log), [catQ(C1, "body", x), catQ(C1, "pointers", x)]);
-    assert.deepEqual(out(runProgram(g, [["keys", KX()]], ["p"], null, [catalog("C", C1, [], { pointers: "withhold" })])), [["p", clean(qValue([x]))]]);
+    assert.deepEqual(out(runProgram(g, [["keys", X_KEYS()]], ["p"], null, [catalog("C", C1, [], { pointers: "withhold" })])), [["p", clean(qValue([x]))]]);
   });
 });
 
@@ -904,12 +903,12 @@ describe("one comparison through calls", () => {
     for (const order of [["L", "MIRROR"], ["MIRROR", "L"]] as const) {
       const log: Call[] = [];
       const cols = slot(log);
-      assert.equal(refusal(runSymbolic(g, [["keys", KX()]], ["out"], null, order.map((n) => cols[n]), identify)), `identity-conflict ${ins(3, 0)}`, order.join());
+      assert.equal(refusal(runSymbolic(g, [["keys", X_KEYS()]], ["out"], null, order.map((n) => cols[n]), identify)), `identity-conflict ${ins(3, 0)}`, order.join());
       assert.equal(log.filter((c) => c.kind === "answer").length, 4);
       const real = slot([]);
-      assert.equal(refusal(runProgram(g, [["keys", KX()]], ["out"], null, order.map((n) => real[n]))), `incomplete ${ins(3, 0)}`);
+      assert.equal(refusal(runProgram(g, [["keys", X_KEYS()]], ["out"], null, order.map((n) => real[n]))), `incomplete ${ins(3, 0)}`);
     }
-    assert.deepEqual(runSymbolic(g, [["keys", KX()]], ["out"], null, [slot([]).MIRROR], identify), { ok: true });
+    assert.deepEqual(runSymbolic(g, [["keys", X_KEYS()]], ["out"], null, [slot([]).MIRROR], identify), { ok: true });
   });
 
   test("a local stop in a child before a later read: no callback; skip that instruction and the read runs", () => {
@@ -1545,7 +1544,7 @@ describe("faults", () => {
       ],
       outputs: [decl.out("repeated", I_T, opd("c", "kept"))],
     }));
-    assert.equal(refusal(runProgram(graphOf(parent, [ECHO]), [["keys", KX()]], ["repeated"], null, [catalog("C", C1, [], { body: "withhold" })])), `incomplete ${ins(0)}`);
+    assert.equal(refusal(runProgram(graphOf(parent, [ECHO]), [["keys", X_KEYS()]], ["repeated"], null, [catalog("C", C1, [], { body: "withhold" })])), `incomplete ${ins(0)}`);
   });
   test("fault: demand only caller-used outputs", () => {
     // The call selects present and marked; the parent uses present only. Marked still demands the pointers read.
@@ -1554,7 +1553,7 @@ describe("faults", () => {
       instructions: [decl.ins("c", call("inspect", [arg("keys", "relation", opd("keys"))], [src("catalog", "evidence")], ["present", "marked"]))],
       outputs: [decl.out("queue", I_T, opd("c", "present"))],
     }));
-    assert.equal(refusal(runProgram(graphOf(parent, [INSPECT]), [["keys", KX()]], ["queue"], null, [catalog("C", C1, [], { pointers: "withhold" })])), `incomplete ${ins(0, 2)}`);
+    assert.equal(refusal(runProgram(graphOf(parent, [INSPECT]), [["keys", X_KEYS()]], ["queue"], null, [catalog("C", C1, [], { pointers: "withhold" })])), `incomplete ${ins(0, 2)}`);
   });
   test("fault: run an unmarked call", () => {
     const log: Call[] = [];
@@ -1608,7 +1607,7 @@ describe("faults", () => {
     }));
     const identify = (ref: Uint8Array) => (hex(ref) === sha(B) ? unhex(x) : ref);
     const cols = [column("L", { ...L, boundary: "01" }, sl, [])];
-    assert.equal(refusal(runSymbolic(graphOf(parent, [PTR_CHILD]), [["keys", KX()]], ["out"], null, cols, identify)), `identity-conflict ${ins(2, 0)}`);
+    assert.equal(refusal(runSymbolic(graphOf(parent, [PTR_CHILD]), [["keys", X_KEYS()]], ["out"], null, cols, identify)), `identity-conflict ${ins(2, 0)}`);
   });
   test("fault: restart inventory at a call", () => {
     const parent = clean(program({
@@ -1620,7 +1619,7 @@ describe("faults", () => {
       ],
       outputs: [decl.out("o", P_T, opd("c", "result"))],
     }));
-    assert.equal(refusal(runProgram(graphOf(parent, [PTR_CHILD]), [["keys", KX()]], ["o"], null, [catalog("C", C1, [], { pointers: "supply", qual: "01", pointerQual: "02" })])), `incomplete ${ins(2, 0)}`);
+    assert.equal(refusal(runProgram(graphOf(parent, [PTR_CHILD]), [["keys", X_KEYS()]], ["o"], null, [catalog("C", C1, [], { pointers: "supply", qual: "01", pointerQual: "02" })])), `incomplete ${ins(2, 0)}`);
   });
   test("fault: restart implied checks at a call", () => {
     // Body's empty answer, then Proof's row implying O1's header: only a check across calls sees it.

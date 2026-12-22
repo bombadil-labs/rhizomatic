@@ -80,50 +80,6 @@ export function retain(o: RetainInputs, meter: RetainWork = new RetainWork()): R
 // ---------------------------------------------------------------------------------------------
 // Independent expectations
 
-/** The top-level items of one CBOR array, as hex, by a small test walker. */
-export function arrayItems(h: string): string[] {
-  const b = unhex(clean(h));
-  const end = (at: number): number => {
-    const x = b[at]!;
-    const major = x >> 5;
-    const info = x & 31;
-    let n = info;
-    let next = at + 1;
-    if (info >= 24) {
-      const w = 1 << (info - 24);
-      n = 0;
-      for (let i = 0; i < w; i += 1) n = n * 256 + b[next + i]!;
-      next += w;
-    }
-    if (major === 2 || major === 3) return next + n;
-    if (major === 4) {
-      let y = next;
-      for (let i = 0; i < n; i += 1) y = end(y);
-      return y;
-    }
-    if (major === 6) return end(next);
-    return next;
-  };
-  const x = b[0]!;
-  assert.equal(x >> 5, 4, "an array");
-  let n = x & 31;
-  let at = 1;
-  if (n >= 24) {
-    const w = 1 << (n - 24);
-    n = 0;
-    for (let i = 0; i < w; i += 1) n = n * 256 + b[1 + i]!;
-    at += w;
-  }
-  const out: string[] = [];
-  for (let i = 0; i < n; i += 1) {
-    const e = end(at);
-    out.push(hex(b.subarray(at, e)));
-    at = e;
-  }
-  assert.equal(at, b.length);
-  return out;
-}
-
 /** The index Text and key pair hex of a q of 06 §1, read from its own bytes. */
 export function questionParts(q: string): { readonly index: string; readonly key: string } {
   const items = arrayItems(q);
@@ -291,7 +247,8 @@ export const evaluationOf = (s: EvaluationSpec) => evaluationHex(s);
 // A root by hand from the test's own inputs
 
 import { valuePairHex, rootHex, type Component } from "./invocation-fixture.ts";
-import { utf8Order } from "./helpers/cbor.ts";
+import { arrayItems, utf8Order } from "./helpers/cbor.ts";
+export { arrayItems } from "./helpers/cbor.ts";
 
 /** Column metadata as a test supplies it. */
 export interface ColumnLike {

@@ -34,23 +34,19 @@ import {
   sourcePointer, startEndpointRule, startSourceRule, type BoundRule, type Value,
 } from "../src/value.ts";
 import { bodyHex, clean, hex, J, K, pointer, POINTER_T, REF_KEY_T, refKey, response, row, sha, tg, unhex } from "./hand.ts";
-import { stipulated, type Call } from "./helpers/columns.ts";
-import {
-  answersAsked, askedAny, caseOf, delivered, eq, local, member, noRetry, OUT_W, OUT_W0, pairName, pinsAsked, plan, positionOf,
-  strictAt, symbolic,
-} from "./helpers/endpoints.ts";
-import { and, lit, param } from "./helpers/expressions.ts";
-import { bindTo, pairTy, pairValue, refT, SH, SS, textValue, TH, TS } from "./helpers/rules.ts";
+import { answersAsked, askedAny, noRetry, pinsAsked, stipulated, type Call } from "./helpers/columns.ts";
+import { delivered, OUT_W, OUT_W0, pairName, positionOf, strictAt, symbolic } from "./helpers/endpoints.ts";
+import { and, caseOf, eq, lit, local, matchingOf, member, not, or, param, pointerOf, row as rowS } from "./helpers/expressions.ts";
+import { bindTo, pairTy, rulePlan, SH, SS, textValue, TH, TS } from "./helpers/rules.ts";
 import {
   dOf, NEG_EMPTY, NOTE1, NOTE2, ok, outputsOf, publishedIn, reason, roleKey, ROLES2, rolesOf, RT, survivorsHex,
 } from "./helpers/standing.ts";
-import { option } from "./helpers/types.ts";
-import { bytesOf, keyValue, make } from "./helpers/values.ts";
-import { omitPtr, withholdPtr } from "./helpers/withheld.ts";
+import { option, refT } from "./helpers/types.ts";
+import { bytesOf, FALSE, keyValue, make, TRUE } from "./helpers/values.ts";
 import { a, b, both, c, d, f, LETTERS, nameOf, PTR_MISS, REF, type Store, type Vary } from "./rows-fixture.ts";
 import {
-  column, E0, ENDPOINT20, FALSE, incomingAt, L0, lab, M, not, offer, offerFresh, or, pointersAt, pointersRows, proofAt, Pt, qBody,
-  qIn, qProof, qPtr, R0, rowS, run18, TRUE, withhold, type Holdings,
+  column, E0, ENDPOINT20, incomingAt, L0, lab, offer, offerFresh, omitPtr, pairValue, pointersAt, pointersRows, proofAt, qBody, qIn,
+  qProof, qPtr, R0, run18, withhold, withholdPtr, type Holdings,
 } from "./shared-pointers-fixture.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -66,7 +62,7 @@ const pairSel = (name: string) => field(field(rowS, "pair"), name);
 const T0 = caseOf(sel(SH), lit(TRUE), "s", caseOf(sel(TH), lit(TRUE), "t", not(member(field(local("s"), "author"), sel(SS)))));
 const T1 = caseOf(sel(SH), lit(FALSE), "s", caseOf(sel(TH), lit(FALSE), "t", eq(field(local("s"), "author"), field(local("t"), "author"))));
 const QQ = eq(field(field(rowS, "p"), "role"), lit(textValue("quotes")));
-const TEST3_16 = or(lit(TRUE), M(and(QQ, member(lit(keyValue(J)), pairSel(TS)))));
+const TEST3_16 = or(lit(TRUE), matchingOf(and(QQ, member(lit(keyValue(J)), pairSel(TS)))));
 // §17: O, C on the predicate's Pointer p; §18's X compares extract(6, p.target) with Some(pair.target).
 const Pp = field(rowS, "p");
 const O = eq(field(Pp, "target"), lit(make({ kind: "target" }, { kind: "occurrence", address: unhex(f), position: 0n })));
@@ -75,13 +71,13 @@ const U = eq(field(Pp, "role"), lit(textValue("uses")));
 const X = eq(["extract", 6, field(Pp, "target")], ["some", pairSel("target")]);
 const REF_A = make({ kind: "ref" }, refT(a));
 /** §18 test 0: ignore if source = a and not (P(O) and M(C)). Test 5: dispute if true or P(X). */
-const TEST0 = and(eq(sel("source"), lit(REF_A)), not(and(Pt(O), M(C))));
-const TEST5 = or(lit(TRUE), Pt(X));
+const TEST0 = and(eq(sel("source"), lit(REF_A)), not(and(pointerOf(O), matchingOf(C))));
+const TEST5 = or(lit(TRUE), pointerOf(X));
 const RULE18 = [[[TEST0, "ignore"], [eq(rowS, param("expected")), "ignore"], [T0, "ignore"], [T1, "suppress"], [TEST3_16, "dispute"], [TEST5, "dispute"]], "dispute"];
-const PLAN18 = plan(RULE18, [["expected", "value", pairTy(15)]]);
+const PLAN18 = rulePlan(RULE18, [["expected", "value", pairTy(15)]]);
 /** §16's four tests without the §18 additions: a rule needing no source read. */
 const RULE16 = [[[eq(rowS, param("expected")), "ignore"], [T0, "ignore"], [T1, "suppress"], [TEST3_16, "dispute"]], "dispute"];
-const PLAN16 = plan(RULE16, [["expected", "value", pairTy(15)]]);
+const PLAN16 = rulePlan(RULE16, [["expected", "value", pairTy(15)]]);
 
 /** W and W0 of §14 on a → f. */
 const W = pairValue(15, "a", "f", { sh: "a", ss: [J, K], th: "f", ts: [J] });
@@ -90,7 +86,7 @@ const RULE_W = bindTo(PLAN18, [["expected", W]]);
 const RULE_W0 = bindTo(PLAN18, [["expected", W0]]);
 const RULE16_W = bindTo(PLAN16, [["expected", W]]);
 /** Only suppress if P(X), fallback ignore: no matching, no endpoint field. */
-const ONLY_PX = bindTo(plan([[[Pt(X), "suppress"]], "ignore"]));
+const ONLY_PX = bindTo(rulePlan([[[pointerOf(X), "suppress"]], "ignore"]));
 
 // ---------------------------------------------------------------------------------------------
 // Hand derivations of §18
@@ -565,7 +561,7 @@ describe("§18 what survives a failed source request", () => {
   });
 
   test("seed a and b alone under suppress if not P(true): ignore both pairs from c; an empty L answer reaches the conflict; a withheld R one hides it", () => {
-    const NOT_ANY = bindTo(plan([[[not(Pt(lit(TRUE))), "suppress"]], "ignore"]));
+    const NOT_ANY = bindTo(rulePlan([[[not(pointerOf(lit(TRUE))), "suppress"]], "ignore"]));
     const D = dOf(a, b);
     const full = (sym: boolean) => {
       const x = lab({ vary: notesAtRQ("c") });
@@ -659,7 +655,7 @@ function judgedOfAny(run: Correction) {
 
 describe("rule shapes: a hidden site, a selection only inside pointer, no endpoint field, no source read", () => {
   test("a pointer site only behind a true disjunction still needs one source read per pair", () => {
-    const rule = bindTo(plan([[[or(lit(TRUE), Pt(U)), "suppress"]], "ignore"]));
+    const rule = bindTo(rulePlan([[[or(lit(TRUE), pointerOf(U)), "suppress"]], "ignore"]));
     const x = lab();
     const meter = new DemandsWork();
     const run = ok(run18(x, rule, dOf(f), meter));
@@ -671,7 +667,7 @@ describe("rule shapes: a hidden site, a selection only inside pointer, no endpoi
   });
 
   test("an endpoint selected only inside a pointer predicate: target signers read, one field per pair", () => {
-    const rule = bindTo(plan([[[Pt(member(lit(keyValue(J)), pairSel(TS))), "ignore"]], "suppress"]));
+    const rule = bindTo(rulePlan([[[pointerOf(member(lit(keyValue(J)), pairSel(TS))), "ignore"]], "suppress"]));
     const x = lab();
     const run = ok(run18(x, rule));
     // Only c → a sees J among a's signers; it is ignored, so c is reached only through c → b.
@@ -820,7 +816,7 @@ describe("misuse, inspection copies, host errors, changed replies and repeated c
       [() => correctionSourceRead(run, "0" as unknown as number), "text"],
     ] as const) assert.throws(fn, RangeError, what);
     // A 3.31 run has no source state.
-    const free = bindTo(plan([[[eq(sel("source"), sel("target")), "ignore"]], "suppress"]));
+    const free = bindTo(rulePlan([[[eq(sel("source"), sel("target")), "ignore"]], "suppress"]));
     const old = ok(correctByRule(dOf(f), ROLES2(), free, null, lab().columns.slice(0, 2)));
     assert.equal(correctionSources(old), null);
     assert.equal(correctionSource(old, 0), null);
@@ -931,7 +927,7 @@ describe("limits", () => {
     ]), [body]);
     const columns = [column("V", V, s, [], { on: false })];
     const incoming = new DemandsWork();
-    const constant = bindTo(plan([[], "suppress"]));
+    const constant = bindTo(rulePlan([[], "suppress"]));
     ok(correctEndpoints(dOf(tt), rolesOf("uses"), constant, null, columns, [0], [0], [0], incoming));
     assert.equal(incoming.work.fractions, 360_001);
     // Ask the exact same pointers question in isolation, with the same committed answer.
@@ -939,7 +935,7 @@ describe("limits", () => {
     assert.ok(acquire("strict", "pointers", dOf(cc), "indexed", null, columns, pointers).ok);
     assert.equal(pointers.work.fractions, 720_002);
     assert.ok(incoming.work.fractions + pointers.work.fractions > FRACTION_BUDGET);
-    const anyPointer = bindTo(plan([[[Pt(lit(TRUE)), "suppress"]], "suppress"]));
+    const anyPointer = bindTo(rulePlan([[[pointerOf(lit(TRUE)), "suppress"]], "suppress"]));
     assert.throws(() => correctEndpoints(dOf(tt), rolesOf("uses"), anyPointer, null, columns, [0], [0], [0]), ExecutionLimit);
   });
 });
@@ -975,7 +971,7 @@ describe("probes", () => {
     assert.equal(cw.sources.questions, 8);
   });
   test("probe P04: a pointer site hidden behind true still needs its read", () => {
-    const rule = bindTo(plan([[[or(lit(TRUE), Pt(U)), "suppress"]], "ignore"]));
+    const rule = bindTo(rulePlan([[[or(lit(TRUE), pointerOf(U)), "suppress"]], "ignore"]));
     const { cw } = runW(rule);
     assert.deepEqual([cw.sourceReads, cw.judgments], [4, 5]);
   });

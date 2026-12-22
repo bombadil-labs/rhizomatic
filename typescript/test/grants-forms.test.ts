@@ -14,8 +14,8 @@ import { arg, call, iface, imp, port } from "./calls-fixture.ts";
 import { bs } from "./hand.ts";
 import { decl, opd, program, X } from "./policy-fixture.ts";
 import {
-  ar, EXISTS, FALSE, G_T, GRANT_EXISTS, GRANT_PREDICATE, HEADER_EXISTS, HEADERS, OUTPUTS, PARAMS, permit, PERMIT, permitRule, correctOf, sha, tx,
-  TRUE, unhex,
+  ar, EXISTS, FALSE_LITERAL, G_T, GRANT_EXISTS, GRANT_PREDICATE, HEADER_EXISTS, HEADERS, OUTPUTS, PARAMS, permit, PERMIT, permitRule, correctOf, sha, tx,
+  TRUE_LITERAL, unhex,
 } from "./grants-fixture.ts";
 import { both } from "./helpers/programs.ts";
 
@@ -38,7 +38,7 @@ const withEcho = (selected: readonly string[]) => permit({
   test0: GRANT_EXISTS({ A: opd("copy", "right") }),
 });
 /** The capture case: case(some(wanted), false, "w", X) with X's predicate reading local w, or X unchanged. */
-const capture = (inner: string) => ar(tx("case"), X.some(X.param("wanted")), FALSE, tx("w"), inner);
+const capture = (inner: string) => ar(tx("case"), X.some(X.param("wanted")), FALSE_LITERAL, tx("w"), inner);
 const SPARE = decl.ins("spare", correctOf(permitRule({ test0: GRANT_EXISTS({ A: opd("wanted") }) })));
 
 const TABLE: readonly (readonly [string, string, number])[] = [
@@ -48,7 +48,7 @@ const TABLE: readonly (readonly [string, string, number])[] = [
   ["the second A is headers.missing", permit({ second: HEADER_EXISTS({ A: opd("headers", "missing") }) }), 1],
   ["the second A is fix.decisions, itself", permit({ second: HEADER_EXISTS({ A: opd("fix", "decisions") }) }), 1],
   ["headers and fix exchanged", permit({ swap: true }), 0],
-  ["a nested exists as the predicate", permit({ test0: GRANT_EXISTS({ predicate: EXISTS(opd("grants"), TRUE, TRUE, TRUE) }) }), 1],
+  ["a nested exists as the predicate", permit({ test0: GRANT_EXISTS({ predicate: EXISTS(opd("grants"), TRUE_LITERAL, TRUE_LITERAL, TRUE_LITERAL) }) }), 1],
   ["w captured from the enclosing case", permit({ test0: capture(GRANT_EXISTS({ predicate: GRANT_PREDICATE(X.local("w")) })) }), 1],
   ["F selects sourceHeader, which a grant lacks", permit({ test0: GRANT_EXISTS({ F: rowField("sourceHeader") }) }), 1],
   ["F selects sourceSigners while E gives a Ref", permit({ test0: GRANT_EXISTS({ F: rowField("sourceSigners") }) }), 1],
@@ -88,10 +88,10 @@ describe("shapes, operands and nesting", () => {
     const g = GRANT_EXISTS();
     // Arity 4 and 6.
     assert.equal(both(withRule(ar(tx("exists"), opd("grants"), rowField("source"), rowField("ref")))), at(1));
-    assert.equal(both(withRule(ar(tx("exists"), opd("grants"), rowField("source"), rowField("ref"), TRUE, TRUE))), at(1));
+    assert.equal(both(withRule(ar(tx("exists"), opd("grants"), rowField("source"), rowField("ref"), TRUE_LITERAL, TRUE_LITERAL))), at(1));
     // A as Text, an empty array, three names, an empty name, an integer name.
     for (const A of [tx("grants"), ar(), ar(tx("headers"), tx("rows"), tx("x")), ar(tx("")), ar("01")]) {
-      assert.equal(both(withRule(EXISTS(A, rowField("source"), rowField("ref"), TRUE))), at(1), A);
+      assert.equal(both(withRule(EXISTS(A, rowField("source"), rowField("ref"), TRUE_LITERAL))), at(1), A);
     }
     // A forward reference to a later instruction: at fix itself.
     const later = decl.ins("later", ar(tx("read"), tx("u"), tx("body"), opd("keys")));
@@ -144,23 +144,23 @@ describe("shapes, operands and nesting", () => {
   });
 
   test("nested correction forms in E, F or the predicate are invalid; exists inside matching too", () => {
-    const nested = EXISTS(opd("grants"), TRUE, TRUE, TRUE);
+    const nested = EXISTS(opd("grants"), TRUE_LITERAL, TRUE_LITERAL, TRUE_LITERAL);
     assert.equal(both(withRule(GRANT_EXISTS({ E: nested }))), at(1));
     assert.equal(both(withRule(GRANT_EXISTS({ F: nested }))), at(1));
-    assert.equal(both(withRule(GRANT_EXISTS({ predicate: ar(tx("matching"), TRUE) }))), at(1));
+    assert.equal(both(withRule(GRANT_EXISTS({ predicate: ar(tx("matching"), TRUE_LITERAL) }))), at(1));
     assert.equal(both(withRule(ar(tx("matching"), GRANT_EXISTS()))), at(1));
-    assert.equal(both(withRule(GRANT_EXISTS({ predicate: ar(tx("correlate"), opd("grants"), TRUE, TRUE, TRUE) }))), at(1));
+    assert.equal(both(withRule(GRANT_EXISTS({ predicate: ar(tx("correlate"), opd("grants"), TRUE_LITERAL, TRUE_LITERAL, TRUE_LITERAL) }))), at(1));
   });
 
   test("binder scope: no program name, no capture, no shadowing across the form; disjoint arms may reuse", () => {
-    const bind = (name: string, body: string, absent = FALSE) => ar(tx("case"), X.some(X.param("wanted")), absent, tx(name), body);
+    const bind = (name: string, body: string, absent = FALSE_LITERAL) => ar(tx("case"), X.some(X.param("wanted")), absent, tx(name), body);
     // A binder inside the predicate may not take a program name, even a later instruction's.
     for (const name of ["grants", "headers", "fix", "u", "D", "wanted", "spare"]) {
-      const h = permit({ test0: GRANT_EXISTS({ predicate: bind(name, TRUE) }), after: name === "spare" ? [decl.ins("spare", ar(tx("read"), tx("u"), tx("body"), opd("keys")))] : [] });
+      const h = permit({ test0: GRANT_EXISTS({ predicate: bind(name, TRUE_LITERAL) }), after: name === "spare" ? [decl.ins("spare", ar(tx("read"), tx("u"), tx("body"), opd("keys")))] : [] });
       assert.equal(both(h), at(1), name);
     }
     // Reusing an outer binder's name inside the form is reserved; reusing it in E and in F separately is fine.
-    assert.equal(both(withRule(bind("w", GRANT_EXISTS({ predicate: bind("w", TRUE) })))), at(1));
+    assert.equal(both(withRule(bind("w", GRANT_EXISTS({ predicate: bind("w", TRUE_LITERAL) })))), at(1));
     const keyed = (row: string) => bind("w", rowField(row), rowField(row));
     assert.equal(both(withRule(GRANT_EXISTS({ E: keyed("source"), F: keyed("ref") }))), "ok");
     // A local bound in E is not visible in F.
@@ -189,7 +189,7 @@ describe("stop order: syntax first, then typing; a Bytes selection checks (3.58)
   // Superseded by slice 3.49 (docs/alg2/3-49-program-correlate.md): correlate is checked in a program
   // rule. The former correlate stops are ordinary results: CORRELATE's E sees {p, pair} and F a
   // grant, both Bool here, so the form checks.
-  const CORRELATE = ar(tx("correlate"), opd("grants"), TRUE, TRUE, TRUE);
+  const CORRELATE = ar(tx("correlate"), opd("grants"), TRUE_LITERAL, TRUE_LITERAL, TRUE_LITERAL);
   // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Texts is a
   // checked Bool test now.
   const PREFIXED = X.bin("prefix", X.literal("02", tx("a")), X.literal("02", tx("b")));
@@ -222,7 +222,7 @@ describe("stop order: syntax first, then typing; a Bytes selection checks (3.58)
   });
   test("an idle instruction is checked: its fault or stop decides, in declaration order", () => {
     const idleFault = decl.ins("spare", correctOf(permitRule({ test0: GRANT_EXISTS({ A: opd("missing") }) })));
-    const idleCorrelateFault = decl.ins("spare", correctOf(permitRule({ test0: ar(tx("correlate"), opd("missing"), TRUE, TRUE, TRUE) })));
+    const idleCorrelateFault = decl.ins("spare", correctOf(permitRule({ test0: ar(tx("correlate"), opd("missing"), TRUE_LITERAL, TRUE_LITERAL, TRUE_LITERAL) })));
     const idleSelected = decl.ins("spare", correctOf(permitRule({ test0: SELECTED })));
     const idleMedia = decl.ins("spare", correctOf(permitRule({ test0: MEDIA })));
     // A pending instruction stopped locally (docs/alg2/3-58-bytes.md, item 4). Slice 3.59 checks
@@ -248,8 +248,8 @@ describe("stop order: syntax first, then typing; a Bytes selection checks (3.58)
     assert.equal(both(withRule(GRANT_EXISTS({ A: opd("missing"), E: MEDIA }))), at(1));
     assert.equal(both(withRule(GRANT_EXISTS({ E: MEDIA }))), at(1), "Text against the Ref of F");
     assert.equal(both(withRule(GRANT_EXISTS({ E: MEDIA, F: MEDIA }))), "ok");
-    assert.equal(both(withRule(ar(tx("correlate"), opd("missing"), MEDIA, TRUE, TRUE))), at(1));
-    assert.equal(both(withRule(ar(tx("correlate"), opd("grants"), MEDIA, TRUE, TRUE))), at(1), "Text against Bool");
-    assert.equal(both(withRule(ar(tx("correlate"), opd("grants"), MEDIA, MEDIA, TRUE))), "ok");
+    assert.equal(both(withRule(ar(tx("correlate"), opd("missing"), MEDIA, TRUE_LITERAL, TRUE_LITERAL))), at(1));
+    assert.equal(both(withRule(ar(tx("correlate"), opd("grants"), MEDIA, TRUE_LITERAL, TRUE_LITERAL))), at(1), "Text against Bool");
+    assert.equal(both(withRule(ar(tx("correlate"), opd("grants"), MEDIA, MEDIA, TRUE_LITERAL))), "ok");
   });
 });

@@ -54,9 +54,8 @@ import {
 import { accord } from "./accord-fixture.ts";
 import { OTHER_ARM, REASONS, REASONS_RULE, reasonsModel, type ReasonsRun } from "./reasons-fixture.ts";
 import { calculationRuleSide, checkSide, enc, inModelOrder, opened, pairLetters, runRuleSide } from "./reasons-sides.ts";
-import { refIn } from "./helpers/endpoints.ts";
 import { lit } from "./helpers/expressions.ts";
-import { bool, key, recordT } from "./helpers/types.ts";
+import { bool, key, recordT, refT } from "./helpers/types.ts";
 import { FALSE, make } from "./helpers/values.ts";
 
 const ranOf = (o: AccordRun): ProgramRun => {
@@ -84,7 +83,7 @@ const G_ROW: ValueType = recordT(["ref", refTy], ["sourceSigners", setOf(key)], 
 const G_ROWS: [string, string[], string][] = [
   [REF.f!, [K], REF.d!], [REF.b!, [J], REF.f!], [REF.a!, [J], REF.f!], [REF.a!, [J, K], REF.f!], [REF.a!, [K], REF.f!], [REF.c!, [J], REF.b!], [REF.c!, [K], REF.a!],
 ];
-const GRANTS = make(setOf(G_ROW), G_ROWS.map(([r, ks, t]) => [["ref", refIn(r)], ["sourceSigners", ks.map((k) => ({ kind: "key", key: unhex(k) }))], ["target", refIn(t)]]));
+const GRANTS = make(setOf(G_ROW), G_ROWS.map(([r, ks, t]) => [["ref", refT(r)], ["sourceSigners", ks.map((k) => ({ kind: "key", key: unhex(k) }))], ["target", refT(t)]]));
 const DECLS: ParameterDeclaration[] = [["K", "value", key], ["grants", "relation", setOf(G_ROW)], ["role", "value", textTy]];
 const MPRED = ["not", ["member", lit(FALSE), ["set", bool, [
   ["case", ["some", f2("p", "role")], lit(FALSE), "r", ["eq", ["local", "r"], ["param", "role"]]],
@@ -103,15 +102,15 @@ const pointerIn = (letter: string, pos: number) => {
   const [role, tgt, ctx] = SPEC[letter]!.pointers[pos]!;
   const target = Object.keys(REF).find((k) => tg.ref(REF[k]!) === tgt);
   return [["context", ctx === null ? { kind: "none" } : { kind: "some", value: { kind: "text", value: ctx } }],
-    ["position", { kind: "number", numerator: BigInt(pos), denominator: 1n }], ["ref", refIn(REF[letter]!)], ["role", { kind: "text", value: role }],
-    ["target", target === undefined ? { kind: "occurrence", address: unhex(REF.f!), position: 0n } : refIn(REF[target]!)]];
+    ["position", { kind: "number", numerator: BigInt(pos), denominator: 1n }], ["ref", refT(REF[letter]!)], ["role", { kind: "text", value: role }],
+    ["target", target === undefined ? { kind: "occurrence", address: unhex(REF.f!), position: 0n } : refT(REF[target]!)]];
 };
 const SOURCE_TY: ValueType = setOf(recordT(["key", recordT(["ref", refTy])], ["value", POINTER_TY]));
 const sourceOf = (letter: string, positions: readonly number[]): SourcePointers =>
-  prepareSource(make(refTy, refIn(REF[letter]!)), make(SOURCE_TY, positions.map((p) => [["key", [["ref", refIn(REF[letter]!)]]], ["value", pointerIn(letter, p)]])));
+  prepareSource(make(refTy, refT(REF[letter]!)), make(SOURCE_TY, positions.map((p) => [["key", [["ref", refT(REF[letter]!)]]], ["value", pointerIn(letter, p)]])));
 const PAIR_TY = recordT(["source", refTy], ["target", refTy], ["targetSigners", setOf(key)]);
 const pairOf = (s: string, t: string, signers: string[]) =>
-  make(PAIR_TY, [["source", refIn(REF[s]!)], ["target", refIn(REF[t]!)], ["targetSigners", signers.map((k) => ({ kind: "key", key: unhex(k) }))]]);
+  make(PAIR_TY, [["source", refT(REF[s]!)], ["target", refT(REF[t]!)], ["targetSigners", signers.map((k) => ({ kind: "key", key: unhex(k) }))]]);
 function supplied(signers: string[], s = "a", members: number[] = [0, 1, 2], source: readonly number[] = [0, 1, 2, 3]): RuleJudgment {
   const c = checkRule(SUPPLIED_RULE, DECLS);
   assert.ok(c.ok);

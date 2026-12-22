@@ -39,7 +39,7 @@ import { transport, verifyClaim } from "./reproduce-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
 import { basisBytes } from "../src/basis.ts";
 import {
-  a, ar, b, B_T, bs, boolHex, correctOf, EXISTS, FALSE, G_T, GRANT_EXISTS, grantsHex, HEADER_EXISTS, HEADERS, hex, I_T, J, K, keyHex, n, OUTPUTS,
+  a, ar, b, B_T, bs, boolHex, correctOf, EXISTS, FALSE_LITERAL, G_T, GRANT_EXISTS, grantsHex, HEADER_EXISTS, HEADERS, hex, I_T, J, K, keyHex, n, OUTPUTS,
   PARAMS, permit, permitRule, R_T, refsHex, ROLES_HEX, sha, T_T, tx, JUDGE, TWICE, itemsOf, claimOfItems,
 } from "./grants-fixture.ts";
 
@@ -295,7 +295,7 @@ const permitArgs = (o: { D?: string[]; roles?: boolean; grants?: number[] } = {}
 
 describe("demand: hidden parameters, idle siblings, empty operands, no roles, undemanded candidates", () => {
   test("a hidden value parameter in E, F and the predicate is demanded, even with no pair; the Basis carries it", () => {
-    const hidden = X.bin("and", FALSE, EXISTS(opd("grants"),
+    const hidden = X.bin("and", FALSE_LITERAL, EXISTS(opd("grants"),
       ar(tx("if"), X.param("hE"), rowField("source"), rowField("source")),
       ar(tx("if"), X.param("hF"), rowField("ref"), rowField("ref")),
       X.param("hP")));

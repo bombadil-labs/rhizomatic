@@ -19,7 +19,9 @@ import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot } from "..
 import { graphProgram, graphPrograms, programBytes } from "../src/program.ts";
 import { publicationBytes, selectionGraph, selectionLinks, selectionPath, selectionPublication } from "../src/publication.ts";
 import { ar, bs, hex, sha, tx, unhex } from "./hand.ts";
-import { choiceOf, col, FILTER, FILTER_PIN, K_FILTER, K_FILTER_REF, RELAY, RELAY_LABELS, RELAY_PIN, selectionOf } from "./root-fixture.ts";
+import {
+  choiceOf, col, FILTER, FILTER_PIN, K_FILTER, K_FILTER_REF, quiet, RELAY, RELAY_LABELS, RELAY_PIN, selectionOf,
+} from "./root-fixture.ts";
 import { R_ARG, rootHex, type Component, type RootSpec } from "./invocation-fixture.ts";
 import { pairValue } from "./root-fixture.ts";
 import { evaluationHex, replayHex, type EvaluationSpec } from "./replay-fixture.ts";
@@ -274,7 +276,6 @@ import { R_PROGRAM, site } from "./produce-fixture.ts";
 import { C_BODY, C_REF, H_PAIR, O_BODY, O_REF, Q, TWO_SPEC, X, Y } from "./replay-fixture.ts";
 import { standalone } from "./basis-fixture.ts";
 import { handRoot, type ColumnLike } from "./retain-fixture.ts";
-import { quiet } from "./helpers/inputs.ts";
 
 describe("names: UTF-8 order with a proper prefix first, every name its own entry", () => {
   test("z, aa, the empty name, a, U+10000 and U+E000 over one union at L's coordinates", () => {

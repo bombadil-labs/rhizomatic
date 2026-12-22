@@ -65,7 +65,7 @@ import {
   heavy,
   HEAVY_RESULT,
   HEAVY_RESULT_SHA,
-  hx,
+  hex,
   MIXED,
   MIXED_SHA,
   NUMBER_HEAVY,
@@ -208,11 +208,11 @@ describe("host inputs and storage", () => {
     assert.ok(r.ok);
     assert.deepEqual(r.members.map(({ outcome }) => kindOf(outcome)), TABLE.map(([k]) => k));
     // The call at its place inside the file buffer.
-    const offset = hx(MIXED).indexOf(hx(CALL)) / 2;
+    const offset = hex(MIXED).indexOf(hex(CALL)) / 2;
     const member = MIXED.subarray(offset, offset + CALL.length);
     const outcome = inspectMember(member);
     assert.ok(outcome.kind === "call");
-    assert.equal(hx(identityBytes(outcome.identity)), hx(CALL));
+    assert.equal(hex(identityBytes(outcome.identity)), hex(CALL));
   });
 
   test("changing the input or the returned bytes changes no handle", () => {
@@ -225,19 +225,19 @@ describe("host inputs and storage", () => {
     const replay = r.members[1]!.outcome;
     const result = r.members[3]!.outcome;
     assert.ok(call.kind === "call" && replay.kind === "replay" && result.kind === "result");
-    assert.equal(hx(identityBytes(call.identity)), hx(CALL));
-    assert.equal(hx(replayItemBytes(replay.item)), hx(REPLAY));
+    assert.equal(hex(identityBytes(call.identity)), hex(CALL));
+    assert.equal(hex(replayItemBytes(replay.item)), hex(REPLAY));
     assert.equal(sha(resultBytes(result.result)), TABLE[3]![3]);
     // A second inspection returns its own copies.
     const again = inspectFile(MIXED);
     assert.ok(again.ok);
-    assert.equal(hx(again.members[2]!.bytes), hx(CALL));
+    assert.equal(hex(again.members[2]!.bytes), hex(CALL));
     // The member bytes and the handle's bytes share no storage.
     const one = inspectFile(MIXED);
     assert.ok(one.ok && one.members[2]!.outcome.kind === "call");
     const copy = identityBytes(one.members[2]!.outcome.identity);
     one.members[2]!.bytes.fill(1);
-    assert.equal(hx(identityBytes(one.members[2]!.outcome.identity)), hx(copy));
+    assert.equal(hex(identityBytes(one.members[2]!.outcome.identity)), hex(copy));
   });
 
   test("shared storage is copied once and checked from that copy", () => {
@@ -316,7 +316,7 @@ describe("host inputs and storage", () => {
     structuredClone(detached.buffer, { transfer: [detached.buffer] });
     assert.throws(() => inspectMember(detached), TypeError);
     assert.throws(() => inspectFile(detached), TypeError);
-    assert.throws(() => inspectMember(hx(CALL) as never), TypeError);
+    assert.throws(() => inspectMember(hex(CALL) as never), TypeError);
     assert.throws(() => inspectFile(MIXED, h(MIXED_SHA).subarray(1)), TypeError);
   });
 
@@ -355,7 +355,7 @@ describe("host inputs and storage", () => {
   test("a forged or linked intake meter is a TypeError before any check, at every entry", () => {
     const outer = new Work();
     const forged = [{}, Object.create(Work.prototype), new Proxy(new Work(), {}), memberWork(outer)] as Work[];
-    const record = h(`a2 64 64617461 58 50 ${hx(CALL)} 65 2474797065 78 18 7075622e7268697a6f6d617469632e6f626a656374327031`);
+    const record = h(`a2 64 64617461 58 50 ${hex(CALL)} 65 2474797065 78 18 7075622e7268697a6f6d617469632e6f626a656374327031`);
     const delivery: Delivery = { did: "did:plc:x", collection: COLLECTION, key: sha(CALL), record, cid: "b" };
     for (const meter of forged) {
       assert.throws(() => inspectMember(CALL, meter), TypeError);
@@ -396,7 +396,7 @@ describe("one fraction budget across members, files and deliveries", () => {
       assert.equal(w.fractions, 1, kind);
       assert.equal(memberMeters(w).attempts, 2, kind);
       // The Number sorts first: the heavy member is the second one attempted.
-      assert.equal(hx(sorted([NUMBER_ONE, member])[0]!), hx(NUMBER_ONE));
+      assert.equal(hex(sorted([NUMBER_ONE, member])[0]!), hex(NUMBER_ONE));
     }
   });
 
@@ -448,7 +448,7 @@ describe("one fraction budget across members, files and deliveries", () => {
     assert.equal(kindOf(inspectMember(ONE_UNIT_BODY, body)), "body");
     assert.equal(body.fractions, 1);
     const w = new Work();
-    assert.equal(hx(sorted([ONE_UNIT_BODY, NUMBER_HEAVY])[0]!), hx(NUMBER_HEAVY));
+    assert.equal(hex(sorted([ONE_UNIT_BODY, NUMBER_HEAVY])[0]!), hex(NUMBER_HEAVY));
     assert.throws(() => inspectFile(fileOf(NUMBER_HEAVY, ONE_UNIT_BODY), undefined, w), ExecutionLimit);
     assert.equal(w.fractions, FULL);
   });

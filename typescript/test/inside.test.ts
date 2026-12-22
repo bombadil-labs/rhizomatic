@@ -35,13 +35,13 @@ import { basisItem, claimOf } from "./question-fixture.ts";
 import { claimOfItems, itemsOf, type Items6 } from "./accord-fixture.ts";
 import { offer, stipulated, withhold, type Vary } from "./rows-fixture.ts";
 import {
-  answerHex, ar, bs, basisFrom, basisHexOf, bindingOf, candidatesHex, citationsPayload, citingPayload, clean, column, echoes, evaluationHex, hex, HOLD,
+  answerHex, ar, bs, basisFrom, basisHexOf, bindingOf, candidatesHex, citationsPayload, citingPayload, clean, columnTotals, echoes, evaluationHex, hex, HOLD,
   incomingResp, inKey, INSIDE, INSIDE_FILE, INSIDE_PIN, insideModel, insideRun, invocationHex, L9, pointerHex, pointersResp, qIn, qPtr, R9,
-  REF, replayHex, sha, sized, streamHex, tg, tx, unhex, verifyInside, W, BODY, insideInputs as insideRunInputs,
+  REF, handReplay, sha, sized, streamHex, tg, tx, unhex, verifyInside, W, BODY, insideInputs as insideRunInputs,
   type Binding, type Hit, type InsideModel, type InsideRun, type Letter, type TableEntry,
 } from "./inside-fixture.ts";
 import { calculationPartsPositions, runPartsPositions } from "./inside-paths.ts";
-import { enc, payloadOf, refRows } from "./echoes-paths.ts";
+import { pairHex, payloadOf, refRows } from "./echoes-paths.ts";
 import { retain } from "./retain-fixture.ts";
 
 const EXAMPLE = {
@@ -133,7 +133,7 @@ function report(o: InsideRun = {}) {
 const nameOf = (h: string): Letter => (["f", "a", "g", "h", "j"] as const).find((l) => REF[l] === h)!;
 /** The Pointer row at result position u as [ref letter, position, context, target hex]. */
 const pointerAt = (v: ReturnType<typeof runResults>[number]["value"], u: number) => {
-  const r = arrayItems(arrayItems(payloadOf(enc(v)))[u]!);
+  const r = arrayItems(arrayItems(payloadOf(pairHex(v)))[u]!);
   return [nameOf(r[2]!.slice(4)), Number(BigInt("0x" + (arrayItems(r[1]!)[0]! || "00"))), r[0]!, r[4]!] as const;
 };
 
@@ -204,7 +204,7 @@ describe("§50: the example, the level table and the 80 runs", () => {
     assert.equal(r.items.invocation, invocationHex());
     assert.equal(r.items.evaluation, evaluationHex(r.items.invocation, m));
     assert.equal(r.items.basis, basisHexOf(m));
-    assert.equal(r.items.replay, replayHex(r.items.evaluation, r.items.basis));
+    assert.equal(r.items.replay, handReplay(r.items.evaluation, r.items.basis));
     const ev = arrayItems(r.items.evaluation);
     assert.deepEqual([arrayItems(ev[6]!).length, arrayItems(ev[7]!).length], [26, 52], "26 strict entries, 52 authentications");
     assert.equal(streamHex(runPartsPositions(r.run, r.p.r.links!, r.items.basis)), clean(STREAM));
@@ -235,8 +235,8 @@ describe("§50: the example, the level table and the 80 runs", () => {
 
   test("all 80 runs: the seven columns; actual Answer and Candidates equal the projections of the model", () => {
     const all = RUNS.map((o) => report(o).items);
-    for (const k of ["answer", "candidates", "invocation", "evaluation", "basis", "replay"] as const) assert.deepEqual(column(all.map((i) => i[k])), COLUMNS[k], k);
-    assert.deepEqual(column(RUNS.map((o) => streamHex(insideModel(o.seeds!, o.roles!, o.binding).positions))), COLUMNS.positions);
+    for (const k of ["answer", "candidates", "invocation", "evaluation", "basis", "replay"] as const) assert.deepEqual(columnTotals(all.map((i) => i[k])), COLUMNS[k], k);
+    assert.deepEqual(columnTotals(RUNS.map((o) => streamHex(insideModel(o.seeds!, o.roles!, o.binding).positions))), COLUMNS.positions);
     for (const o of RUNS) {
       const m = insideModel(o.seeds!, o.roles!, o.binding);
       const r = report(o);
@@ -413,7 +413,7 @@ describe("§50: from g back to R and to L's inference, on execution and after tr
         assert.deepEqual(sized(resp[13]!), SCHEDULE.response13);
       }
       // The standalone typed Sets of discovery §9.
-      const standalone = (v: Parameters<typeof enc>[0]) => clean("85" + tx("rhizomatic.value") + "02" + tx("preview.1") + enc(v).slice(2));
+      const standalone = (v: Parameters<typeof pairHex>[0]) => clean("85" + tx("rhizomatic.value") + "02" + tx("preview.1") + pairHex(v).slice(2));
       const d = runDiscovery(p.r.outcome.run, 0, 0);
       assert.ok(d.executed);
       assert.deepEqual(sized(standalone(d.reached)), SCHEDULE.reached);
@@ -427,7 +427,7 @@ describe("§50: from g back to R and to L's inference, on execution and after tr
     const d = runDiscovery(p.r.outcome.run, 0, 0);
     assert.ok(d.executed);
     assert.equal(d.mode, "whole");
-    assert.deepEqual(Array.from({ length: arrayItems(payloadOf(enc(d.value))).length }, (_, u) => pointerAt(d.value, u)[0]), ["a"]);
+    assert.deepEqual(Array.from({ length: arrayItems(payloadOf(pairHex(d.value))).length }, (_, u) => pointerAt(d.value, u)[0]), ["a"]);
     assert.equal(incomingResp(W, R9, "uses", { t: "a", at: 9n }).includes(clean(pointerHex(W, { ref: "j", position: 0, context: null, role: "uses", target: clean(tg.occ(REF.a!, 9)) }))), true);
   });
 });
@@ -516,8 +516,8 @@ describe("§50: Copy and the absent seed body", () => {
       const x = report(o).items;
       assert.equal(verifyInside(claimOfItems(x), o).r.ok, true, "its own premises, independently");
       const calc = calculated(x.basis, GRAPH);
-      assert.equal(enc(calculationDiscovery(calc, 0).value), enc(calculationDiscovery(calculated(X.basis, GRAPH), 0).value));
-      const claim = { evaluation: X.evaluation, basis: x.basis, invocation: X.invocation, replay: replayHex(X.evaluation, x.basis) };
+      assert.equal(pairHex(calculationDiscovery(calc, 0).value), pairHex(calculationDiscovery(calculated(X.basis, GRAPH), 0).value));
+      const claim = { evaluation: X.evaluation, basis: x.basis, invocation: X.invocation, replay: handReplay(X.evaluation, x.basis) };
       assert.equal(sha(claim.replay) === sha(X.replay), false, "a recomputed Replay at a new address");
       checkBasisDifference(X, x.basis);
     }
@@ -648,7 +648,7 @@ describe("§50: change one premise", () => {
     const calc = calculated(basis, GRAPH);
     const project = calculationInstruction(calc, 0, 1);
     assert.ok(project.executed && "value" in project);
-    assert.equal(enc(project.value), enc(runResults(report().run)[0]!.value), "the same citing Refs");
+    assert.equal(pairHex(project.value), pairHex(runResults(report().run)[0]!.value), "the same citing Refs");
     assert.equal(calculationPartsTarget(calc, 0, 1, 2).position, big, "exact, above binary64's exact range");
     checkBasisDifference(X, basis);
     // Rounding the new position down by one only in the exposing row: the generated key is absent.
@@ -659,7 +659,7 @@ describe("§50: change one premise", () => {
 // A different length ends the Basis comparison before its first octet. With equal
 // lengths the comparator counts through the first unequal octet, inclusive.
 function checkBasisDifference(x: Parameters<typeof claimOfItems>[0], basis: string) {
-  const v = verifyInside({ ...claimOfItems(x), basis, replay: replayHex(x.evaluation, basis) });
+  const v = verifyInside({ ...claimOfItems(x), basis, replay: handReplay(x.evaluation, basis) });
   assert.equal(v.r.ok, false);
   const a = unhex(x.basis);
   const b = unhex(basis);

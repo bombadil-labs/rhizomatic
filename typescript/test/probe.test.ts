@@ -26,10 +26,9 @@ import {
   HEADER_T, hex, INCOMING_T, J, K, lab, LOCATION_KEY_T, locationKey, ma, mb, n, OBSERVATION, observation,
   POINTER_T, pointer, qHex, rec, receipt, REF_KEY_T, refKey, response, row, sha, tg, tx, unhex, withdrawalEvidence, wrap,
 } from "./hand.ts";
-import { refT } from "./helpers/rules.ts";
 import { HEAD, NEG_EMPTY, RT } from "./helpers/standing.ts";
 import { holdings, keys, neg, negK, passed, refK, refused, request, SCHEMA, SIX, TEXT } from "./helpers/strict.ts";
-import { T_SET } from "./helpers/types.ts";
+import { refT, T_SET } from "./helpers/types.ts";
 import { bytesOf } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------

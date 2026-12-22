@@ -27,7 +27,7 @@ import {
   PROPOSALS, rat, refsOutHex, sha, sized, tx, U, unhex, valueOf, verifyAddresses, type AddressesModel, type AddressesRun, type Items6,
   type Proposal,
 } from "./addresses-fixture.ts";
-import { enc, payloadOf, sizedLevelClaims } from "./helpers/claims.ts";
+import { pairHex, payloadOf, sizedLevelClaims } from "./helpers/claims.ts";
 
 const EXAMPLE = {
   answer: [130, "f865a59c1fdc00cc7198a4e79b33846b06d4f8c3993000f899e057fbc60fe739"],
@@ -110,7 +110,7 @@ function positionsOf(p: Path, m: AddressesModel): number[] {
   const owners = p.owners.links();
   assert.ok(formed.kind === "project" && opened.kind === "expand" && parts.kind === "project" && owners.kind === "project");
   // A separate model of the input: the bound asked rows are exactly the masked proposals, in order.
-  assert.equal(enc(p.formed.input), askedHex(m.asked), `${p.name}: asked`);
+  assert.equal(pairHex(p.formed.input), askedHex(m.asked), `${p.name}: asked`);
   assert.deepEqual(formed.contributors, m.formed.map((x) => x.producers), `${p.name}: formed → asked`);
   assert.equal(opened.opens, "option");
   const sources: readonly (readonly [number, number | null])[] = opened.sources;
@@ -132,11 +132,11 @@ function positionsOf(p: Path, m: AddressesModel): number[] {
     // None: its empty range, and each of its inputs, which formed no address.
     const [start, end] = opened.ranges[none]!;
     assert.equal(start, end, `${p.name}: None opens to no rows`);
-    assert.equal(payloadOf(enc(p.formed.resultRow(none))), ar(ar()), `${p.name}: the None row`);
+    assert.equal(payloadOf(pairHex(p.formed.resultRow(none))), ar(ar()), `${p.name}: the None row`);
     const producers = formed.contributors[none]!;
     out.push(producers.length, ...producers);
     for (const i of producers) {
-      assert.equal(payloadOf(enc(p.formed.inputRow(i))), askedRowHex(m.asked[i]!));
+      assert.equal(payloadOf(pairHex(p.formed.inputRow(i))), askedRowHex(m.asked[i]!));
       const [position] = m.asked[i]!;
       assert.ok(position.d !== 1n || position.n < 0n, "the model forms no address here either");
     }
@@ -146,7 +146,7 @@ function positionsOf(p: Path, m: AddressesModel): number[] {
     const contributors: number[] = owners.contributors[j]!;
     out.push(contributors.length);
     const ref = m.owners[j]!.ref;
-    assert.equal(payloadOf(enc(p.owners.resultRow(j))), ar(bs(ref)), `${p.name}: owner ${j}`);
+    assert.equal(payloadOf(pairHex(p.owners.resultRow(j))), ar(bs(ref)), `${p.name}: owner ${j}`);
     for (const k of contributors) {
       const o: number = parts.contributors[k]![0]!;
       const source: readonly [number, number | null] = sources[o]!;
@@ -159,12 +159,12 @@ function positionsOf(p: Path, m: AddressesModel): number[] {
       out.push(k, o, f, i);
       // Each hop: places row, expansion row, the full Option of formed and the asked input.
       const address: readonly [string, bigint] = m.formed[f]!.address!;
-      assert.equal(payloadOf(enc(p.parts.resultRow(k))), ar(bs(ref), ar(int(address[1]), "01")), `${p.name}: places ${k}`);
-      assert.equal(payloadOf(enc(p.opened.resultRow(o))), ar(formedRowHex(m, f), occHex(address)), `${p.name}: opened ${o}`);
-      assert.equal(enc(p.parts.inputRow(o)), enc(p.opened.resultRow(o)));
-      assert.equal(payloadOf(enc(p.formed.resultRow(f))), formedRowHex(m, f), `${p.name}: formed ${f}`);
-      assert.equal(enc(p.opened.inputRow(f)), enc(p.formed.resultRow(f)));
-      assert.equal(payloadOf(enc(p.formed.inputRow(i))), askedRowHex(m.asked[i]!), `${p.name}: asked ${i}`);
+      assert.equal(payloadOf(pairHex(p.parts.resultRow(k))), ar(bs(ref), ar(int(address[1]), "01")), `${p.name}: places ${k}`);
+      assert.equal(payloadOf(pairHex(p.opened.resultRow(o))), ar(formedRowHex(m, f), occHex(address)), `${p.name}: opened ${o}`);
+      assert.equal(pairHex(p.parts.inputRow(o)), pairHex(p.opened.resultRow(o)));
+      assert.equal(payloadOf(pairHex(p.formed.resultRow(f))), formedRowHex(m, f), `${p.name}: formed ${f}`);
+      assert.equal(pairHex(p.opened.inputRow(f)), pairHex(p.formed.resultRow(f)));
+      assert.equal(payloadOf(pairHex(p.formed.inputRow(i))), askedRowHex(m.asked[i]!), `${p.name}: asked ${i}`);
       assert.equal(address[0], m.asked[i]![1]);
       assert.equal(address[1], m.asked[i]![0].n);
     }
@@ -233,7 +233,7 @@ describe("§38: the 256 reports", () => {
     for (const mask of MASKS) {
       const m = addressesModel(mask);
       const { items: x, run } = report({ mask });
-      const results = [...runResults(run).map((r) => [r.label, enc(r.value)]), ["places", enc(runPath(run).parts.result)]];
+      const results = [...runResults(run).map((r) => [r.label, pairHex(r.value)]), ["places", pairHex(runPath(run).parts.result)]];
       assert.deepEqual(results, [["refs", refsOutHex(m)], ["places", placesOutHex(m)]], `mask ${mask}`);
       assert.equal(x.invocation, handInvocation({ mask }));
       assert.equal(x.evaluation, handEvaluation(x.invocation));
@@ -263,8 +263,8 @@ describe("§38: the 256 reports", () => {
     assert.deepEqual(addressesModel(8).parts.map((p) => [p.owner, p.position]), [[A_REF, 1n]]);
     for (const [mask, position] of [[4, 0], [8, 1]] as const) {
       const run = report({ mask }).run;
-      assert.equal(payloadOf(enc(runPath(run).parts.resultRow(0))), ar(bs(A_REF), ar(int(position), "01")));
-      assert.equal(enc(runPath(run).parts.result), placesOutHex(addressesModel(mask)));
+      assert.equal(payloadOf(pairHex(runPath(run).parts.resultRow(0))), ar(bs(A_REF), ar(int(position), "01")));
+      assert.equal(pairHex(runPath(run).parts.result), placesOutHex(addressesModel(mask)));
     }
   });
 
@@ -303,7 +303,7 @@ describe("§38: positions from the real links, on execution and after transport"
       const m = addressesModel(mask);
       for (const p of [runPath(report({ mask }).run), calculationPath(calculated(report({ mask }).items.basis, GRAPH))]) {
         assert.equal(Buffer.from(positionsOf(p, m)).toString("hex"), "00010100000000");
-        assert.equal(payloadOf(enc(p.formed.inputRow(0))), askedRowHex(PROPOSALS[mask === 4 ? 2 : 3]!));
+        assert.equal(payloadOf(pairHex(p.formed.inputRow(0))), askedRowHex(PROPOSALS[mask === 4 ? 2 : 3]!));
       }
     }
   });
@@ -318,7 +318,7 @@ describe("§38: edited Bases and selections", () => {
     const formed = p.formed.links();
     assert.ok(formed.kind === "project");
     assert.deepEqual(formed.contributors[0], [3], "only 3/2 forms None now");
-    assert.equal(enc(p.parts.result), enc(runPath(report().run).parts.result), "the same Candidates rows");
+    assert.equal(pairHex(p.parts.result), pairHex(runPath(report().run).parts.result), "the same Candidates rows");
     assert.equal(report({ mask: 254 }).items.candidates, x().candidates);
     const claim = claimOf(x().evaluation, b254, x().invocation);
     assert.equal(claim.replay, handReplay(x().evaluation, b254));
@@ -375,8 +375,8 @@ describe("§38: valid constants and the reversed pair", () => {
       const formed = runPath(r.run).formed.links();
       assert.ok(formed.kind === "project");
       assert.deepEqual(formed.contributors, [[0, 1, 2, 3, 4, 5, 6, 7]]);
-      assert.deepEqual(runResults(r.run).map((v) => enc(v.value)), [ar(arrayItems(refsOutHex(addressesModel(0)))[0]!, ar())]);
-      assert.equal(enc(runPath(r.run).parts.result), ar(PLACES_T, ar()));
+      assert.deepEqual(runResults(r.run).map((v) => pairHex(v.value)), [ar(arrayItems(refsOutHex(addressesModel(0)))[0]!, ar())]);
+      assert.equal(pairHex(runPath(r.run).parts.result), ar(PLACES_T, ar()));
       assert.equal(verifyAddresses(claimOfItems(r.items), { program }).r.ok, true);
     }
   });
@@ -387,8 +387,8 @@ describe("§38: valid constants and the reversed pair", () => {
     const formed = p.formed.links();
     assert.ok(formed.kind === "project");
     assert.deepEqual(formed.contributors, [[1], [0, 2, 3, 4, 5, 6, 7]]);
-    assert.equal(enc(p.parts.result), ar(PLACES_T, ar(ar(bs(F_REF), ar("00", "01")), ar(bs(A_REF), ar("00", "01")))));
-    assert.equal(enc(runResults(r.run)[0]!.value), ar(arrayItems(refsOutHex(addressesModel(0)))[0]!, ar(ar(bs(F_REF)), ar(bs(A_REF)))));
+    assert.equal(pairHex(p.parts.result), ar(PLACES_T, ar(ar(bs(F_REF), ar("00", "01")), ar(bs(A_REF), ar("00", "01")))));
+    assert.equal(pairHex(runResults(r.run)[0]!.value), ar(arrayItems(refsOutHex(addressesModel(0)))[0]!, ar(ar(bs(F_REF)), ar(bs(A_REF)))));
   });
   test("only (0,a) and (1,f): input 1 gives formed position 0 because Occurrence compares the Ref first; places keeps that order", () => {
     const asked: Proposal[] = [[rat(0), A_REF], [rat(1), F_REF]];
@@ -399,7 +399,7 @@ describe("§38: valid constants and the reversed pair", () => {
     const formed = p.formed.links();
     assert.ok(formed.kind === "project");
     assert.deepEqual(formed.contributors, [[1], [0]]);
-    assert.equal(enc(p.parts.result), ar(PLACES_T, ar(ar(bs(F_REF), ar("01", "01")), ar(bs(A_REF), ar("00", "01")))));
+    assert.equal(pairHex(p.parts.result), ar(PLACES_T, ar(ar(bs(F_REF), ar("01", "01")), ar(bs(A_REF), ar("00", "01")))));
     const b = positionsOf(calculationPath(calculated(r.items.basis, GRAPH)), m);
     assert.deepEqual(b, m.positions);
     assert.deepEqual(positionsOf(p, m), m.positions);

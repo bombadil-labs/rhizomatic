@@ -9,21 +9,15 @@ import { sequenceEntry, sequenceStep, sequenceSteps } from "../src/sequence.ts";
 import { strictMisses } from "../src/strict.ts";
 import { setSize, type Value } from "../src/value.ts";
 import {
-  ProgramWork, resolveProgram, runInstance, runInstanceInstruction, runProgramContext, runResults, runSequence, runSlot, runStepInstance,
-  runStepInstruction, runStepSlot,
-  type Assignment, type ContextColumn, type Decision, type ProgramGraph, type ProgramRun, type Restriction, type RunProgramResult,
-  type ResolveProgramResult,
+  ProgramWork, runInstance, runInstanceInstruction, runProgramContext, runResults, runSequence, runSlot, runStepInstance, runStepInstruction,
+  runStepSlot, type Assignment, type ContextColumn, type Decision, type ProgramGraph, type ProgramRun, type Restriction, type RunProgramResult,
 } from "../src/program.ts";
-import { table } from "./calls-fixture.ts";
 import { hex, Q_BN, sha, unhex, type Call, type Store } from "./slots-fixture.ts";
 import { A, COMPARE, D, declared, E, five, M, PARENT, R, tableOf, WINDOW, type Five, type Meta } from "./restrictions-fixture.ts";
+import { graphOf, lazyValue, ran } from "./helpers/programs.ts";
+export { graphOf, lazyValue, ran, refusal, type Outcome } from "./helpers/programs.ts";
 import { enc, value } from "./helpers/values.ts";
 export { enc, value } from "./helpers/values.ts";
-
-export function lazyValue<T>(f: () => T): () => T {
-  let v: T | undefined;
-  return () => (v ??= f());
-}
 
 /** The question bytes of demand d of step t. */
 export const askedAt = (run: ProgramRun, t: number, d: number) => hex(encodeRequest(demandAt(sequenceStep(runSequence(run), t).demands, d).request));
@@ -31,21 +25,10 @@ export const askedAt = (run: ProgramRun, t: number, d: number) => hex(encodeRequ
 // ---------------------------------------------------------------------------------------------
 // Helpers
 
-export type Outcome = RunProgramResult | ResolveProgramResult | { ok: true } | { ok: false; reason: string; site?: unknown };
-export const refusal = (r: Outcome) => (r.ok ? "ok" : `${r.reason}${"site" in r ? " " + JSON.stringify(r.site) : ""}`);
 export const path = (...steps: (readonly [string, number])[]) => JSON.stringify(steps);
 export const ins = (...ks: number[]) => path(...ks.map((k) => ["instructions", k] as const));
 export const slotAt = (calls: number[], j: number) => path(...calls.map((k) => ["instructions", k] as const), ["slots", j]);
 export const ROOT = "[]";
-export const graphOf = (root: string, items: readonly string[], meter = new ProgramWork()): ProgramGraph => {
-  const r = resolveProgram(unhex(sha(root)), table([root, ...items]).lookup, meter);
-  assert.ok(r.ok, `resolves: ${refusal(r)}`);
-  return r.graph;
-};
-export const ran = (r: RunProgramResult): ProgramRun => {
-  assert.ok(r.ok, `run succeeds: ${refusal(r)}`);
-  return r.run;
-};
 export const out = (r: RunProgramResult) => runResults(ran(r)).map((v) => [v.label, enc(v.value)]);
 export const sitesOf = (run: ProgramRun) => Array.from({ length: sequenceSteps(runSequence(run)) }, (_, t) =>
   [...runInstance(run, runStepInstance(run, t)).path, runStepInstruction(run, t)].join("/"));

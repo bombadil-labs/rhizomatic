@@ -33,10 +33,10 @@ import { NOTE1, NOTE2, offer, offerFresh, stipulated, withhold, type Vary } from
 import { ar, bs, clean, hex, int, pointer, POINTER_T, rec, REF_KEY_T, refKey, response, row, sha, tg, tx, unhex } from "./hand.ts";
 import {
   discoverOp, ECHOES_OUTPUTS, ECHOES_PARAMS, I_T, incomingResp, INSIDE, INSIDE_IFACE, inside, insideInputs, insideModel, insideRun, keysHex, L9,
-  P_T, pointersResp, Q_T, qIn, qPtr, R9, REF, replayHex, RT, V_T, verifyInside, W, world, type Holdings, type InsideRun,
+  P_T, pointersResp, Q_T, qIn, qPtr, R9, REF, handReplay, RT, V_T, verifyInside, W, world, type Holdings, type InsideRun,
   rolesHex as rolesOf, seedsHex, streamHex, citationsPayload, K,
 } from "./inside-fixture.ts";
-import { enc, payloadOf } from "./echoes-paths.ts";
+import { pairHex, payloadOf } from "./echoes-paths.ts";
 import { calculationPartsPositions, runPartsPositions } from "./inside-paths.ts";
 import { closure, standalone } from "./helpers/programs.ts";
 
@@ -317,7 +317,7 @@ describe("an ordinary read of pointers(a) and the discovery share both replies",
     assert.ok(again.executed);
     const m = insideModel(["g", "a", "h"], ["uses"]);
     assert.deepEqual([again.visits, again.demands], [m.visits.length, m.demands.length]);
-    assert.equal(payloadOf(enc(again.value)), clean(citationsPayload(m)), "the model's citations from g, a, h");
+    assert.equal(payloadOf(pairHex(again.value)), clean(citationsPayload(m)), "the model's citations from g, a, h");
     assert.equal((p.log as Log).filter((c) => c.kind === "answer").length, 26, "every question of the second search is a hit");
     assert.equal(stage(itemsOf(p).basis, graphOf(program, [])), "pass");
   });
@@ -434,7 +434,7 @@ describe("claimed positions after transport", () => {
     items[11] = clean(ar(ct!, ar(...fields)));
     const conditional = clean(ar(...items));
     assert.equal(stage(conditional, GRAPH), "pass", "conditional calculation");
-    assert.equal(verifyInside({ ...claimOfItems(X), basis: conditional, replay: replayHex(X.evaluation, conditional) }).r.ok, false, "verification fails separately");
+    assert.equal(verifyInside({ ...claimOfItems(X), basis: conditional, replay: handReplay(X.evaluation, conditional) }).r.ok, false, "verification fails separately");
   });
 
   test("§50's position −1 copy at entry 10 with entry 23 removed: stop at missing use 7 (eight lookups, one miss); restored at ten uses: no ExecutionLimit", (t) => {

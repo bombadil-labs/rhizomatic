@@ -46,7 +46,7 @@ import {
   verifyReachCite, answerHex, candidatesHex, type ReachCiteModel, type ReachCiteRun,
 } from "./reach-fixture.ts";
 import { decidedByBasis, positionsOf as walkPositions } from "./reach-paths.ts";
-import { enc, payloadOf } from "./helpers/claims.ts";
+import { pairHex, payloadOf } from "./helpers/claims.ts";
 
 /** §47's example at (0,1): [octets, SHA-256]. */
 const EXAMPLE = {
@@ -172,36 +172,36 @@ interface Witness { readonly picked: number; readonly authored: number; readonly
 /** The extra contribution and the witnesses behind one edge of given, followed through the union,
  * the projection, the picked port, Cite's union and each Pointed decision, values compared at each hop. */
 function behind(p: Path, edge: number): { extra: boolean; witnesses: Witness[] } {
-  const row = enc(p.given.resultRow(edge));
+  const row = pairHex(p.given.resultRow(edge));
   let extra = false;
   const witnesses: Witness[] = [];
   for (const [role, q] of p.given.unionSources(edge)) {
     if (role === "left") {
-      assert.equal(enc(p.given.inputRow(q)), row, `${p.name}: extra's row`);
+      assert.equal(pairHex(p.given.inputRow(q)), row, `${p.name}: extra's row`);
       extra = true;
       continue;
     }
-    assert.equal(enc(p.given.rightRow(q)), row, `${p.name}: arcs' row`);
-    assert.equal(enc(p.arcs.resultRow(q)), row);
+    assert.equal(pairHex(p.given.rightRow(q)), row, `${p.name}: arcs' row`);
+    assert.equal(pairHex(p.arcs.resultRow(q)), row);
     const project = p.arcs.links();
     assert.ok(project.kind === "project");
     for (const k of project.contributors[q]!) {
-      const w = enc(p.arcs.inputRow(k));
-      assert.equal(payloadOf(w), arrayItems(payloadOf(enc(p.picked)))[k], `${p.name}: picked.witnesses ${k}`);
-      assert.equal(enc(p.cite.both.resultRow(k)), w, "picked is Cite's both.rows");
+      const w = pairHex(p.arcs.inputRow(k));
+      assert.equal(payloadOf(w), arrayItems(payloadOf(pairHex(p.picked)))[k], `${p.name}: picked.witnesses ${k}`);
+      assert.equal(pairHex(p.cite.both.resultRow(k)), w, "picked is Cite's both.rows");
       const roles: Witness["roles"] = [];
       for (const [r, j] of p.cite.both.unionSources(k)) {
         const call = r === "left" ? 0 : 1;
         const input = r === "left" ? p.cite.both.inputRow(j) : p.cite.both.rightRow(j);
-        assert.equal(enc(input), w);
+        assert.equal(pairHex(input), w);
         const kept = p.pointed[call]!.kept;
         const where = kept.links();
         assert.ok(where.kind === "where");
         const seen = where.kept[j]!;
         assert.equal(where.decisions[seen], true, `${p.name}: Pointed ${call} kept seen ${seen}`);
         assert.equal(where.decisions.filter(Boolean).length, 1, "every other pointer was a decided miss");
-        assert.equal(enc(kept.resultRow(j)), w);
-        assert.equal(enc(kept.inputRow(seen)), w);
+        assert.equal(pairHex(kept.resultRow(j)), w);
+        assert.equal(pairHex(kept.inputRow(seen)), w);
         roles.push({ call, kept: j, seen });
       }
       witnesses.push({ picked: k, authored: authoredOf(payloadOf(w)), roles });
@@ -211,7 +211,7 @@ function behind(p: Path, edge: number): { extra: boolean; witnesses: Witness[] }
 }
 /** §47's Positions of one path: the walk's stream, then one group per edge of given. */
 function positionsOf(p: Path, m: ReachCiteModel): number[] {
-  assert.equal(enc(p.reach.closed.rightInput!), enc(p.given.result), `${p.name}: the child's edges are given.rows`);
+  assert.equal(pairHex(p.reach.closed.rightInput!), pairHex(p.given.result), `${p.name}: the child's edges are given.rows`);
   const out = walkPositions({ name: p.name, closed: p.reach.closed }, m.reach);
   for (let e = 0; e < p.given.resultSize; e += 1) {
     const b = behind(p, e);
@@ -311,7 +311,7 @@ describe("§47: the example, the level table and the 25 runs", () => {
     for (const [x, y] of PAIRS) {
       const m = reachCiteModel(x, y);
       const r = at(x, y);
-      assert.deepEqual(runResults(r.run).map((o) => [o.label, enc(o.value)]), [["reached", clean(reachedHex(m.reach))]], `(${x},${y})`);
+      assert.deepEqual(runResults(r.run).map((o) => [o.label, pairHex(o.value)]), [["reached", clean(reachedHex(m.reach))]], `(${x},${y})`);
       assert.equal(r.items.invocation, reachCiteInvocation({ x, y }));
       assert.equal(r.items.evaluation, citeEvaluation(r.items.invocation));
       assert.equal(arrayItems(arrayItems(r.items.basis)[6]!).length, 6, "every argument is demanded");
@@ -453,7 +453,7 @@ describe("§47: from d back to the signed positions in a, on execution and after
             assert.equal(hex(received.held(use.entry).response!), resp);
             assert.ok(q.response.form === "rows");
             assert.equal(hex(q.response.commitment), sha(resp));
-            assert.equal(arrayItems(payloadOf(enc(q.response.rows)))[c.row], payloadOf(enc(path.pointed[role.call]!.kept.inputRow(role.seen))));
+            assert.equal(arrayItems(payloadOf(pairHex(q.response.rows)))[c.row], payloadOf(pairHex(path.pointed[role.call]!.kept.inputRow(role.seen))));
             const { o, z } = stipulated(ask, resp);
             for (const body of [o, z]) assert.equal(proofs.get(sha(hex(body))), hex(author(body)));
           }
@@ -490,7 +490,7 @@ describe("§47: call order, callbacks, substitutions, edits and withheld deliver
     const b04 = at(0, 4).items.basis;
     const calc = calculated(b04, GRAPH);
     const p = calculationPath(calc);
-    assert.equal(enc(p.reach.closed.result), clean(reachedHex(reachCiteModel(0, 1).reach)));
+    assert.equal(pairHex(p.reach.closed.result), clean(reachedHex(reachCiteModel(0, 1).reach)));
     assert.deepEqual(behind(p, 4).witnesses.map((w) => w.authored), [0]);
     const claim = claimOf(x01.evaluation, b04, x01.invocation);
     assert.equal(claim.replay, handReplay(x01.evaluation, b04));

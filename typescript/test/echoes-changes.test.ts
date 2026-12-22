@@ -20,9 +20,9 @@ import { int, rec, tg } from "./hand.ts";
 import { incomingAt, L0, qIn, R0, REF, roleKey, RT, storeOf, withhold, type Holdings, type Vary } from "./rows-fixture.ts";
 import {
   ar, bs, clean, discoverOp, DISTINCT, ECHOES, ECHOES_IFACE, ECHOES_OUTPUTS, ECHOES_PARAMS, echoes, echoModel, echoRun, emptyRole, hex, I_T, P_T,
-  R_T, replayHex, sha, sized, streamHex, tx, unhex, verifyEcho,
+  R_T, handReplay, sha, sized, streamHex, tx, unhex, verifyEcho,
 } from "./echoes-fixture.ts";
-import { calculationPositions, enc, runPositions } from "./echoes-paths.ts";
+import { calculationPositions, pairHex, runPositions } from "./echoes-paths.ts";
 import { closure, standalone } from "./helpers/programs.ts";
 
 const GRAPH = graphOf(ECHOES, []);
@@ -76,7 +76,7 @@ describe("§48: change the support", () => {
     assert.deepEqual(sized(stream), CHANGED_POSITIONS);
     assert.equal(streamHex(runPositions(runOf(p), p.r.links!, x.basis)), stream);
     assert.equal(streamHex(calculationPositions(calculated(x.basis, GRAPH))), stream);
-    assert.equal(x.replay, replayHex(x.evaluation, x.basis));
+    assert.equal(x.replay, handReplay(x.evaluation, x.basis));
     // The second holding verifies on its own evidence.
     assert.equal(verifyEcho(claimOfItems(x), { vary: withoutA }).r.ok, true);
   });
@@ -88,9 +88,9 @@ describe("§48: change the support", () => {
     const d = calculationDiscovery(calc, 0);
     const od = runDiscovery(runOf(ORIGINAL), 0, 0);
     assert.ok(od.executed);
-    assert.equal(enc(d.value), enc(od.value), "the same citations");
+    assert.equal(pairHex(d.value), pairHex(od.value), "the same citations");
     assert.equal(d.contributions, 7, "reduced support");
-    const claim = { evaluation: X.evaluation, basis: second.basis, invocation: X.invocation, replay: replayHex(X.evaluation, second.basis) };
+    const claim = { evaluation: X.evaluation, basis: second.basis, invocation: X.invocation, replay: handReplay(X.evaluation, second.basis) };
     const v = verifyEcho(claim);
     assert.equal(v.r.ok, false, "even after recomputing Replay");
     // Where the first difference is detected: one execution and all three assemblies, then the final
@@ -113,7 +113,7 @@ describe("§48: change the support", () => {
     const meter = new CalculationWork();
     assert.equal(stage(basis, GRAPH, meter), "fail", "inputs pass, the calculation fails");
     assert.deepEqual([meter.lookups, meter.misses, meter.discoveryUses, meter.instructions, meter.negatives], [17, 1, 16, 1, 1]);
-    const claim = { ...claimOfItems(X), basis, replay: replayHex(X.evaluation, basis) };
+    const claim = { ...claimOfItems(X), basis, replay: handReplay(X.evaluation, basis) };
     assert.equal(verifyEcho(claim).r.ok, false);
   });
 
@@ -135,7 +135,7 @@ describe("§48: change the support", () => {
     const edited = ar(type!, ar(ar(...rows.filter((_, i) => i !== 4))));
     const basis = replaceItem(X.basis, 11, edited);
     assert.equal(stage(basis, GRAPH), "fail");
-    assert.equal(verifyEcho({ ...claimOfItems(X), basis, replay: replayHex(X.evaluation, basis) }).r.ok, false);
+    assert.equal(verifyEcho({ ...claimOfItems(X), basis, replay: handReplay(X.evaluation, basis) }).r.ok, false);
   });
 
   test("citations alone: discovery runs and distinct stays idle; designating citing beside it is invalid-binding at the root", () => {
@@ -188,11 +188,11 @@ describe("§48: a conditional cycle", () => {
     assert.deepEqual([d.rows, d.contributions, d.visits], [8, 11, 5]);
     // Entry 2 answers demand 18: visit d (4), role uses (1), component L (0).
     assert.deepEqual(calculationDiscoveryContributors(calc, 0, 0), [{ use: 18, row: 0 }], "the changed miss's one row");
-    assert.equal(enc(d.value).includes(clean(pointerNew)), true);
+    assert.equal(pairHex(d.value).includes(clean(pointerNew)), true);
   });
 
   test("verification against the original evidence fails; without the changed results the calculation fails", () => {
-    assert.equal(verifyEcho({ ...claimOfItems(X), basis: changed, replay: replayHex(X.evaluation, changed) }).r.ok, false);
+    assert.equal(verifyEcho({ ...claimOfItems(X), basis: changed, replay: handReplay(X.evaluation, changed) }).r.ok, false);
     assert.equal(stage(replaceItem(X.basis, 9, changedRequests), GRAPH), "fail");
   });
 });

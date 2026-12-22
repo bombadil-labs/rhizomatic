@@ -57,7 +57,7 @@ export interface PermitOptions {
 export const permitRule = (o: PermitOptions = {}) => ar(
   ar(
     ar(o.test0 ?? GRANT_EXISTS(), tx("suppress")),
-    ar(X.bin("and", FALSE, o.second ?? HEADER_EXISTS()), tx("dispute")),
+    ar(X.bin("and", FALSE_LITERAL, o.second ?? HEADER_EXISTS()), tx("dispute")),
   ),
   tx("ignore"),
 );
@@ -109,9 +109,10 @@ import { selectionOf } from "./root-fixture.ts";
 import { retain, valueOf, type RetainInputs } from "./retain-fixture.ts";
 import { transport, verifyClaim, type Verified } from "./reproduce-fixture.ts";
 import type { Claim, Recipient } from "./question-fixture.ts";
-import { FALSE } from "./helpers/programs.ts";
-export { FALSE, TRUE } from "./helpers/programs.ts";
-export { claimOfItems, itemsOf, sized, type Items6 } from "./helpers/claims.ts";
+import { FALSE_LITERAL } from "./helpers/programs.ts";
+export { FALSE_LITERAL, TRUE_LITERAL } from "./helpers/programs.ts";
+export { claimOfItems, itemsOf, type Items6 } from "./helpers/claims.ts";
+export { sized } from "./helpers/cbor.ts";
 
 export const a = ma;
 export const b = mb;

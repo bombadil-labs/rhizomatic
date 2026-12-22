@@ -34,9 +34,9 @@ import {
   A, atC, B, C, C_ROWS, PAIRS8, pModel, pPorts, pPositions, splitAll, splitClaim, splitPairHex, splitWorld, SPLIT, SPLIT_PIN, srcHex, unionHex,
   type PModel, type Question,
 } from "./pointers-fixture.ts";
-import { trace } from "./helpers/inputs.ts";
+import { trace } from "./helpers/calculations.ts";
 import { enc } from "./helpers/values.ts";
-export { trace } from "./helpers/inputs.ts";
+export { trace } from "./helpers/calculations.ts";
 
 const GRAPH = lazyValue(() => graphOf(SPLIT, []));
 const digestOf = (h: string) => [h.length / 2, sha(h)] as const;

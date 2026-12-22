@@ -24,6 +24,7 @@ export function ok(r: CorrectionResult): Correction {
 }
 export const SEEDS_T: ValueType = T_SET({ kind: "record", fields: [["ref", { kind: "ref" }]] });
 
+/** A checked Set({ref Ref}), built on its own meter. */
 export function dOf(...refs: string[]): Value {
   const r = makeValue(SEEDS_T, refs.map((h): ValueInput => [["ref", { kind: "ref", address: unhex(h) }]]), new ValueWork());
   assert.ok(r.ok, "fixture D");
@@ -76,13 +77,6 @@ export const roleKey = (role: string, t: string) => ar(tx(role), tg.ref(t));
 export const notesCollide = (ref: Uint8Array) => (hex(ref) === sha(NOTE2) ? unhex(sha(NOTE1)) : ref);
 export const reason = (r: CorrectionResult) => (r.ok ? "passed" : r.reason);
 export const ROLES2 = () => rolesOf("quotes", "uses");
-
-/** A checked Set({ref Ref}), built on its own meter. */
-export function seedsOf(...refs: string[]): Value {
-  const r = makeValue(SEEDS_T, refs.map((h): ValueInput => [["ref", { kind: "ref", address: unhex(h) }]]), new ValueWork());
-  assert.ok(r.ok, "fixture seeds");
-  return r.value;
-}
 
 /** Checks hand bytes against a table of published lengths and digests. */
 export const publishedIn = (table: Readonly<Record<string, readonly [number, string]>>) => (name: string, h: string): string => {

@@ -31,11 +31,9 @@ import {
   type Binding,
   type ParameterDeclaration,
 } from "../src/value.ts";
-import { caseOf, local } from "./helpers/endpoints.ts";
-import { bin, checked, field, lit, param, rec, run, someOf } from "./helpers/expressions.ts";
-import { checkedOp, ran } from "./helpers/operations.ts";
-import { B, N, none, some, T, Tm } from "./helpers/targets.ts";
-import { bool, num, option, record, set, text, time, type Ty } from "./helpers/types.ts";
+import { bin, caseOf, checkedExpression, field, lit, local, param, rec, run, someOf } from "./helpers/expressions.ts";
+import { checkedOp, opRan } from "./helpers/operations.ts";
+import { B, bool, N, none, num, option, record, set, some, T, text, time, Tm, type Ty } from "./helpers/types.ts";
 import { expectDigest, gcd, json, make, same, TRUE } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -60,10 +58,10 @@ function invalidProgram(e: unknown, rowTy: Ty | undefined, params: readonly Para
 }
 /** Check and run a closed expression on a fresh or given run meter. */
 function evaluate(e: unknown, m?: ExpressionWork): Value {
-  return run(checked(e, undefined, []), undefined, [], m);
+  return run(checkedExpression(e, undefined, []), undefined, [], m);
 }
 function stops(e: unknown, m: ExpressionWork) {
-  const c = checked(e, undefined, []);
+  const c = checkedExpression(e, undefined, []);
   assert.throws(() => runExpression(c, undefined, [], m), ExecutionLimit);
 }
 /** The exact numerator and denominator of a Number, as the encoder spells them. */
@@ -230,17 +228,17 @@ describe("relations.md §19: are the sensors within tolerance?", () => {
     assert.equal(cm.executed, 0);
     assert.equal(cm.arithmeticUnits, 0);
     assert.equal(cm.productUnits, 0);
-    const e = checked(PROJECTION, READING, []);
+    const e = checkedExpression(PROJECTION, READING, []);
     assert.deepEqual(expressionType(e), DIFF);
-    assert.deepEqual(expressionType(checked(div(delta(), baseline()), READING, [])), option(num));
-    assert.deepEqual(expressionType(checked(delta(), READING, [])), num);
+    assert.deepEqual(expressionType(checkedExpression(div(delta(), baseline()), READING, [])), option(num));
+    assert.deepEqual(expressionType(checkedExpression(delta(), READING, [])), num);
   });
 
   test("differences: rows, links, 28 per input, 432 mul units and 1,408 in all", (t) => {
     const input = INPUT();
     expectDigest(input, 185, DIGEST19.input, "input");
     const m = new ExpressionWork();
-    const r = ran(PROJECT, [["r", input]], m);
+    const r = opRan(PROJECT, [["r", input]], m);
     assert.equal(m.checked, 0);
     assert.equal(m.executed, 28 * 8, "28 per distinct input");
     assert.equal(m.productUnits, MUL_UNITS);
@@ -267,13 +265,13 @@ describe("relations.md §19: are the sensors within tolerance?", () => {
   });
 
   test("reversed and repeated delivery give the same rows and links", () => {
-    const first = ran(PROJECT, [["r", INPUT()]]);
+    const first = opRan(PROJECT, [["r", INPUT()]]);
     const delivered = DELIVERED();
     expectDigest(delivered, 185, DIGEST19.input, "the same distinct inputs");
-    const again = ran(PROJECT, [["r", delivered]]);
+    const again = opRan(PROJECT, [["r", delivered]]);
     assert.deepEqual(again.links(), first.links());
     expectDigest(again.result, 252, DIGEST19.differences);
-    const twice = ran(PROJECT, [["r", delivered]]);
+    const twice = opRan(PROJECT, [["r", delivered]]);
     assert.deepEqual(twice.links(), first.links());
   });
 
@@ -299,9 +297,9 @@ describe("relations.md §19: are the sensors within tolerance?", () => {
   ];
   for (const v of filters) {
     test(`${v.name}: decisions, kept positions and their inputs`, (t) => {
-      const diffs = ran(PROJECT, [["r", INPUT()]]);
+      const diffs = opRan(PROJECT, [["r", INPUT()]]);
       const m = new ExpressionWork();
-      const r = ran(v.op(), [["d", diffs.result]], m);
+      const r = opRan(v.op(), [["d", diffs.result]], m);
       const l = r.links();
       assert.ok(l.kind === "where");
       assert.deepEqual(l.decisions, v.decisions);
@@ -320,9 +318,9 @@ describe("relations.md §19: are the sensors within tolerance?", () => {
   }
 
   test("exactly at tolerance: a, c and h pass only the inclusive test; d, e neither; f is excluded by the margin", () => {
-    const diffs = ran(PROJECT, [["r", INPUT()]]);
-    const inc = ran(INCLUSIVE_OP, [["d", diffs.result]]).links();
-    const str = ran(STRICT_OP, [["d", diffs.result]]).links();
+    const diffs = opRan(PROJECT, [["r", INPUT()]]);
+    const inc = opRan(INCLUSIVE_OP, [["d", diffs.result]]).links();
+    const str = opRan(STRICT_OP, [["d", diffs.result]]).links();
     assert.ok(inc.kind === "where" && str.kind === "where");
     const ids = ["e", "a", "b", "f", "c", "d", "h", "g"];
     const boundary = ids.filter((_, i) => inc.decisions[i] && !str.decisions[i]);
@@ -330,15 +328,15 @@ describe("relations.md §19: are the sensors within tolerance?", () => {
     assert.deepEqual(ids.filter((_, i) => !inc.decisions[i] && !str.decisions[i]), ["e", "f", "d", "g"]);
     // At f, delta = 0 and margin = 0: without the margin check both inequalities hold.
     const loose = checkedOp(["where", ["d"], and(bin("ge", add(deltaField(), margin()), lit(ZERO)), bin("le", deltaField(), margin()))], FILTER_DECLS);
-    const ll = ran(loose, [["d", diffs.result]]).links();
+    const ll = opRan(loose, [["d", diffs.result]]).links();
     assert.ok(ll.kind === "where");
     assert.equal(ll.decisions[3], true, "f passes without the positive margin");
   });
 
   test("a present zero and two absent ratios: expand relative, then project the ratios", (t) => {
-    const diffs = ran(PROJECT, [["r", INPUT()]]);
+    const diffs = opRan(PROJECT, [["r", INPUT()]]);
     const em = new ExpressionWork();
-    const x = ran(EXPAND, [["d", diffs.result]], em);
+    const x = opRan(EXPAND, [["d", diffs.result]], em);
     assert.equal(em.executed, 2 * 8);
     assert.equal(em.arithmeticUnits, 0);
     expectDigest(x.result, 312, DIGEST19.expanded, "expanded");
@@ -357,7 +355,7 @@ describe("relations.md §19: are the sensors within tolerance?", () => {
     same(x.resultRow(2), make(EXPANDED, [["left", DIFF_ROWS[2]], ["value", N(0)]]));
     // The five distinct ratios.
     const rm = new ExpressionWork();
-    const ratios = ran(RATIOS, [["x", x.result]], rm);
+    const ratios = opRan(RATIOS, [["x", x.result]], rm);
     assert.equal(rm.executed, 3 * 6);
     expectDigest(ratios.result, 101, DIGEST19.ratios, "ratios");
     same(ratios.result, make(set(RATIO), values.slice(0, 5).map((v) => [["ratio", v]])));
@@ -371,27 +369,27 @@ describe("relations.md §19: are the sensors within tolerance?", () => {
     assert.ok(pl.kind === "project");
     assert.deepEqual(projected.map((p) => pl.contributors[p]), [[2], [7]]);
     // The repeated delivery of c has no extra position.
-    const repeated = ran(PROJECT, [["r", DELIVERED()]]);
-    const rx = ran(EXPAND, [["d", repeated.result]]);
-    assert.deepEqual(ran(RATIOS, [["x", rx.result]]).links(), rl);
+    const repeated = opRan(PROJECT, [["r", DELIVERED()]]);
+    const rx = opRan(EXPAND, [["d", repeated.result]]);
+    assert.deepEqual(opRan(RATIOS, [["x", rx.result]]).links(), rl);
     report(t, "expand relative", em);
   });
 
   test("the checked plans on empty input and after a change of inputs", () => {
-    const first = ran(PROJECT, [["r", INPUT()]]);
+    const first = opRan(PROJECT, [["r", INPUT()]]);
     const before = first.links();
     const em = new ExpressionWork();
-    const empty = ran(PROJECT, [["r", make(READINGS, [])]], em);
+    const empty = opRan(PROJECT, [["r", make(READINGS, [])]], em);
     expectDigest(empty.result, 70, DIGEST19.emptyDifferences, "empty differences");
     assert.equal(empty.resultSize, 0);
     assert.equal(em.executed, 0);
     assert.equal(em.arithmeticUnits, 0);
-    const ex = ran(EXPAND, [["d", empty.result]]);
+    const ex = opRan(EXPAND, [["d", empty.result]]);
     assert.equal(ex.inputSize, 0, "no selections");
     assert.throws(() => ex.selection(0), RangeError);
-    assert.equal(ran(INCLUSIVE_OP, [["d", empty.result]]).resultSize, 0);
+    assert.equal(opRan(INCLUSIVE_OP, [["d", empty.result]]).resultSize, 0);
     // Changed inputs: only h, with its seconds now 2. Δ = 0, so relative is Some(0).
-    const changed = ran(PROJECT, [["r", make(READINGS, [reading("h", 2000, N(2))])]]);
+    const changed = opRan(PROJECT, [["r", make(READINGS, [reading("h", 2000, N(2))])]]);
     same(changed.resultRow(0), make(DIFF, diffRow(N(0), "h", N(1, 25), someN(0))));
     // The first run is intact.
     assert.deepEqual(first.links(), before);
@@ -481,7 +479,7 @@ describe("signed and optional results", () => {
     const big = evaluate(sub(lit(Time(2n ** 64n)), lit(Time(-1))));
     assert.deepEqual(pair(big), [2n ** 64n + 1n, 1n]);
     expectDigest(big, 43, DIGEST19.timeDifference, "Time difference 2^64+1");
-    assert.deepEqual(expressionType(checked(sub(lit(Time(0)), lit(Time(0))), undefined, [])), num);
+    assert.deepEqual(expressionType(checkedExpression(sub(lit(Time(0)), lit(Time(0))), undefined, [])), num);
     // values.md: Time(−1) − Time(2) equals Number(−3). relations.md §2: Time(−3) − Time(4) is −7.
     same(evaluate(bin("eq", sub(lit(Time(-1)), lit(Time(2))), lit(Num(-3)))), TRUE);
     same(evaluate(sub(lit(Time(-3)), lit(Time(4)))), Num(-7));
@@ -534,7 +532,7 @@ describe("signed and optional results", () => {
     // By expand over v = 0, 2, −2: 1/v gives None, 1/2 and −1/2.
     const V = record(["v", num]);
     const op = checkedOp(["expand", ["A"], div(lit(Num(1)), field(row, "v"))], [["A", "relation", set(V)]]);
-    const r = ran(op, [["A", make(set(V), [[["v", N(0)]], [["v", N(2)]], [["v", N(-2)]]])]]);
+    const r = opRan(op, [["A", make(set(V), [[["v", N(0)]], [["v", N(2)]], [["v", N(-2)]]])]]);
     // Input order: −2, 0, 2.
     const l = r.links();
     assert.ok(l.kind === "expand");
@@ -546,7 +544,7 @@ describe("signed and optional results", () => {
     same(r.selection(1), make(option(num), none));
     // relations.md §2: divide Number 0 by 0, then expand: zero rows.
     const zero = checkedOp(["expand", ["A"], div(lit(Num(0)), lit(Num(0)))], [["A", "relation", set(V)]]);
-    const z = ran(zero, [["A", make(set(V), [[["v", N(1)]]])]]);
+    const z = opRan(zero, [["A", make(set(V), [[["v", N(1)]]])]]);
     assert.equal(z.resultSize, 0);
     same(z.selection(0), make(option(num), none));
   });
@@ -559,7 +557,7 @@ describe("signed and optional results", () => {
       ["a", "relation", set(I)],
       ["b", "relation", set(I)],
     ]);
-    const j = ran(join, [["a", rows], ["b", rows]]);
+    const j = opRan(join, [["a", rows], ["b", rows]]);
     assert.equal(j.resultSize, 1);
     same(j.leftKey(0), Num(3, 4));
     const injected = evaluate(rec(["t", ["inject", 1, sub(lit(Num(1)), lit(Num(1, 4)))]]));
@@ -651,7 +649,7 @@ describe("refusals before binding and execution", () => {
     const sc = new ExpressionWork();
     same(evaluate(and(lit(FALSE), bin("eq", add(ONE, ONE), ONE)), sc), FALSE);
     assert.equal(sc.arithmeticUnits, 0);
-    const c = checked(OVERSIZED_ADD(), undefined, [["unused", "value", num]]);
+    const c = checkedExpression(OVERSIZED_ADD(), undefined, [["unused", "value", num]]);
     const b = new ExpressionWork();
     assert.deepEqual(runExpression(c, undefined, [], b), { ok: false, reason: "invalid-binding" });
     assert.equal(b.executed, 0);
@@ -672,7 +670,7 @@ describe("refusals before binding and execution", () => {
           enumerable: true,
         });
       }
-      const shared = checked(bin("eq", e, e), undefined, []);
+      const shared = checkedExpression(bin("eq", e, e), undefined, []);
       assert.equal(reads, 4, tag);
       same(run(shared, undefined, []), TRUE);
       assert.equal(reads, 4, `${tag}: running reads no syntax`);
@@ -736,12 +734,12 @@ describe("one arithmetic allowance for all four tags", () => {
 
   test("a fit repeated on one meter: a fresh allowance per call, counts accumulate", () => {
     const shared = new ExpressionWork();
-    const e = checked(add(lit(F()), lit(G(252))), undefined, []);
+    const e = checkedExpression(add(lit(F()), lit(G(252))), undefined, []);
     run(e, undefined, [], shared);
     run(e, undefined, [], shared);
     assert.equal(shared.arithmeticUnits, 2 * 1_048_576);
     assert.equal(shared.productUnits, 0);
-    const d = checked(sub(lit(G(252)), lit(F())), undefined, []);
+    const d = checkedExpression(sub(lit(G(252)), lit(F())), undefined, []);
     run(d, undefined, [], shared);
     assert.equal(shared.arithmeticUnits, 3 * 1_048_576);
   });
@@ -775,7 +773,7 @@ describe("one arithmetic allowance for all four tags", () => {
       return div(numerator, sub(t, t));
     };
     const m = new ExpressionWork();
-    const plan = checked(quotient(1022), undefined, [], m);
+    const plan = checkedExpression(quotient(1022), undefined, [], m);
     assert.equal(m.inferredNodes, 2);
     same(run(plan, undefined, [], m), make(option(num), none));
     assert.equal(m.productUnits, 1_047_552);
@@ -839,7 +837,7 @@ describe("many operations share one allowance", () => {
       assert.equal(units(e()), 1024);
       const op = checkedOp(["project", ["r"], rec(["s", e()])], [["r", "relation", I_ROWS]]);
       const m = new ExpressionWork();
-      const [r, ms] = timed(() => ran(op, [["r", rowsOf(1024)]], m));
+      const [r, ms] = timed(() => opRan(op, [["r", rowsOf(1024)]], m));
       assert.equal(m.arithmeticUnits, 1_048_576);
       assert.equal(m.productUnits, 0);
       assert.equal(r.resultSize, 1);
@@ -867,7 +865,7 @@ describe("many operations share one allowance", () => {
     assert.equal(units(RIGHT_KEY), 1024);
     const op = MATCH();
     const m = new ExpressionWork();
-    const [r, ms] = timed(() => ran(op, [["a", rowsOf(512)], ["b", rowsOf(512, 1000)]], m));
+    const [r, ms] = timed(() => opRan(op, [["a", rowsOf(512)], ["b", rowsOf(512, 1000)]], m));
     assert.equal(m.productUnits, 524_288);
     assert.equal(m.arithmeticUnits, 1_048_576);
     assert.equal(r.resultSize, 512);
@@ -887,7 +885,7 @@ describe("many operations share one allowance", () => {
 
   test("a nested public run during binding cannot pool its charges with the outer call", () => {
     const m = new ExpressionWork();
-    const full = checked(add(lit(F()), lit(G(252))), undefined, []);
+    const full = checkedExpression(add(lit(F()), lit(G(252))), undefined, []);
     let nested = 0;
     const bindings: unknown[] = [];
     Object.defineProperty(bindings, 0, {
@@ -899,7 +897,7 @@ describe("many operations share one allowance", () => {
       },
       enumerable: true,
     });
-    const outer = checked(add(add(lit(F()), lit(G(252))), param("p")), undefined, [["p", "value", num]]);
+    const outer = checkedExpression(add(add(lit(F()), lit(G(252))), param("p")), undefined, [["p", "value", num]]);
     // The outer call still has its whole allowance after the nested fit, so its fit succeeds and
     // the extra + p stops, with the nested and outer charges counted on the shared meter.
     assert.throws(() => runExpression(outer, undefined, bindings as Binding[], m), ExecutionLimit);

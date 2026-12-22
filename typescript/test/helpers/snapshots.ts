@@ -1,19 +1,12 @@
 // The handoff snapshots: expected answers, graphs and traces.
 
-import assert from "node:assert/strict";
-import {
-  calculationEndpointUse, calculationIncomingUse, calculationUse, calculationUseKind, calculationUses, type BasisCalculation,
-} from "../../src/calculation.ts";
-import type { Observation } from "../../src/observation.ts";
-import type { ObservedResult, ProgramGraph } from "../../src/program.ts";
-import { POLICY, x } from "../calls-fixture.ts";
+import type { ProgramGraph } from "../../src/program.ts";
+import { POLICY } from "../calls-fixture.ts";
 import { ar, file, hex, m, ma, mb, n, tx } from "../hand.ts";
 import type { Snapshot } from "../handoff-fixture.ts";
-import { qValue } from "../policy-fixture.ts";
-import { graphOf, lazyValue } from "../restrictions-helpers.ts";
+import { graphOf, lazyValue } from "./programs.ts";
 import { causesHex, decisionsHex, survivorsHex } from "../shared-fixture.ts";
 import { X_PAYLOAD } from "../threshold-fixture.ts";
-import { value } from "./values.ts";
 
 // Discovery §10's nine results, by hand: survivors {ref}, causes [target, suppressors, disputes], decisions [source, target, disposition, effective].
 export const NINE: Record<Snapshot, { survivors: string; causes: string; decisions: string }> = {
@@ -33,14 +26,6 @@ export const GRAPHS: Record<Name, () => ProgramGraph> = {
   Two: lazyValue(() => graphOf(TWO, [POLICY])),
 };
 
-/** Every use's kind and table position, in global use order. */
-export function trace(c: BasisCalculation): [string, number][] {
-  return Array.from({ length: calculationUses(c) }, (_, u) => {
-    const kind = calculationUseKind(c, u);
-    const entry = kind === "read" ? calculationUse(c, u).entry : kind === "incoming" ? calculationIncomingUse(c, u).entry : calculationEndpointUse(c, u).entry;
-    return [kind, entry];
-  });
-}
 export const ELEVEN: Record<"One" | "Two", Record<Snapshot, readonly [number, string]>> = {
   One: {
     start: [5806, "34844949d673415efa71b63d7ad77590c7ff104eb8c71eef649551537022f90c"],
@@ -70,10 +55,6 @@ export const TRACE = (() => {
   ];
   return h.slice(0, h.length - outputs.length) + "86" + outputs.slice(2) + extra.join("");
 })();
-export const observed = (r: ObservedResult): Observation => {
-  assert.ok(r.ok, `observed run succeeds: ${r.ok ? "" : `${r.reason} ${JSON.stringify(r.site)}`}`);
-  return r.observation;
-};
 
 /** Routes and decisions that throw once armed. */
 export function arming() {
@@ -86,7 +67,6 @@ export const EXPECTED: Record<Snapshot, Record<Name, { support: string[]; verdic
   withdraw: { One: { support: [ma], verdict: true }, Two: { support: [], verdict: false } },
   restore: { One: { support: [mb, ma], verdict: true }, Two: { support: [mb, ma], verdict: true } },
 };
-export const KX = () => value(qValue([x]));
 // Handoff §2's witnesses by run and snapshot, and §3's items by hand from §12's values.
 export const WITNESSES: Record<Name, Record<Snapshot, string[]>> = {
   One: { start: [mb, ma], withdraw: [ma], restore: [mb, ma] },

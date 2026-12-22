@@ -37,13 +37,11 @@ import {
   PROOF_T, proofRow, Q, qHex, receipt, rec, REF_KEY_T, refKey, response, row, SEED_J, SEED_K, sha, signBy, tg, unhex, wrap,
   type BodySpec,
 } from "./hand.ts";
-import { caseOf, eq, local, member, plan, self } from "./helpers/endpoints.ts";
-import { and, lit, param } from "./helpers/expressions.ts";
-import { headerTy, pairTy, refT, SH, SS, textValue, TH, TS } from "./helpers/rules.ts";
+import { and, caseOf, eq, lit, local, matchingOf, member, not, or, param, row as rowS, self } from "./helpers/expressions.ts";
+import { headerTy, pairTy, rulePlan, SH, SS, textValue, TH, TS } from "./helpers/rules.ts";
 import { HEAD } from "./helpers/standing.ts";
-import { key, option, recordT, T_SET, type Ty } from "./helpers/types.ts";
-import { bytesOf, keyValue, make } from "./helpers/values.ts";
-import { FALSE, M, not, or, rowS, TRUE } from "./shared-pointers-fixture.ts";
+import { key, option, recordT, refT, T_SET, type Ty } from "./helpers/types.ts";
+import { bytesOf, FALSE, keyValue, make, TRUE } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Hand encodings (05 §§1–3)
@@ -285,16 +283,16 @@ const pairSel = (name: string) => field(field(rowS, "pair"), name);
 /** Each selected field compared to itself in its own test, outside or inside matching. */
 const subsetRule = (mask: number, inside = false, whole = false) => [[
   ...(whole ? [[eq(rowS, param("expected")), "ignore"]] : []),
-  ...namesOf(mask).map((name) => [inside ? M(self(pairSel(name))) : self(sel(name)), "ignore"]),
+  ...namesOf(mask).map((name) => [inside ? matchingOf(self(pairSel(name))) : self(sel(name)), "ignore"]),
 ], "dispute"];
-const FOUR = () => plan(subsetRule(15));
+const FOUR = () => rulePlan(subsetRule(15));
 
 // §14 rules: the verified self-retraction T0, T1 and the W rule with tests 0 and 3.
 const T0 = caseOf(sel(SH), lit(TRUE), "s", caseOf(sel(TH), lit(TRUE), "t", not(member(field(local("s"), "author"), sel(SS)))));
 const T1 = caseOf(sel(SH), lit(FALSE), "s", caseOf(sel(TH), lit(FALSE), "t", eq(field(local("s"), "author"), field(local("t"), "author"))));
 const SRR = [[[T0, "ignore"], [T1, "suppress"]], "dispute"];
 const QQ = eq(field(field(rowS, "p"), "role"), lit(textValue("quotes")));
-const TEST3 = or(lit(TRUE), M(and(QQ, member(lit(keyValue(J)), pairSel(TS)))));
+const TEST3 = or(lit(TRUE), matchingOf(and(QQ, member(lit(keyValue(J)), pairSel(TS)))));
 const RULE_W = [[[eq(rowS, param("expected")), "ignore"], [T0, "ignore"], [T1, "suppress"], [TEST3, "dispute"]], "dispute"];
 const EXPECTED_W: ParameterDeclaration = ["expected", "value", pairTy(15)];
 
@@ -466,7 +464,7 @@ describe("discovery §15 three keys in two slots", () => {
     const onlyB = prepareField(both(comps, { pKeys: [b] }).P);
     assert.throws(() => assemblePair(FOUR(), narrow(a, b), h, onlyB), TypeError);
     // The same read still answers a pair that needs only B.
-    assert.equal(inspectPair(assemblePair(plan(subsetRule(10)), narrow(b, b), null, onlyB)).uses.length, 2);
+    assert.equal(inspectPair(assemblePair(rulePlan(subsetRule(10)), narrow(b, b), null, onlyB)).uses.length, 2);
   });
 });
 
@@ -564,7 +562,7 @@ describe("discovery §15 a field used only behind a true disjunction", () => {
     const { P: Pr, h, p } = readsAF();
     assert.deepEqual(summary(Pr).groups, [[[1, 0]], [[4, 0], [5, 0]], [[3, 0], [4, 1]]]);
     assert.deepEqual(summary(Pr).misses, [0, 2]);
-    const x = assemblePair(plan(RULE_W, [EXPECTED_W]), narrow(af, f), h, p);
+    const x = assemblePair(rulePlan(RULE_W, [EXPECTED_W]), narrow(af, f), h, p);
     assert.equal(pairBytes(x), clean(W_HEX));
     // The two J signatures are on different bodies.
     assert.deepEqual([proofAt(Pr, 1, 0), proofAt(Pr, 4, 0)], [SIG_JF, SIG_JA]);
@@ -575,7 +573,7 @@ describe("discovery §15 a field used only behind a true disjunction", () => {
     const { P: Pr, h, p } = readsAF(ALL_H(), P_AF(PROOF_MISS, "02"));
     assert.deepEqual(summary(Pr).misses, [0, 1, 2]);
     assert.deepEqual(summary(Pr).groups, [[[4, 0], [5, 0]], [[3, 0], [4, 1]]]);
-    const x = assemblePair(plan(RULE_W, [EXPECTED_W]), narrow(af, f), h, p);
+    const x = assemblePair(rulePlan(RULE_W, [EXPECTED_W]), narrow(af, f), h, p);
     assert.equal(pairBytes(x), clean(W0_HEX));
     // The target signer use stays with no hits; its three demands are completed misses.
     assert.deepEqual(pairUse(x, 3), { name: TS, field: p, key: 0 });
@@ -588,7 +586,7 @@ describe("discovery §15 a field used only behind a true disjunction", () => {
   test("all four judgments of §14 on W and W0 from the reads; the witness at group index 2; the target signer to Alpha's proof", () => {
     const w = readsAF();
     const w0 = readsAF(ALL_H(), P_AF(PROOF_MISS, "02"));
-    const p = plan(RULE_W, [EXPECTED_W]);
+    const p = rulePlan(RULE_W, [EXPECTED_W]);
     const W = resolvedPair(assemblePair(p, narrow(af, f), w.h, w.p));
     const W0 = resolvedPair(assemblePair(p, narrow(af, f), w0.h, w0.p));
     const cases: [Value, Value, boolean[], number | null, string, number[]][] = [
@@ -616,7 +614,7 @@ describe("discovery §15 a field used only behind a true disjunction", () => {
   });
 
   test("the five-field rule with P only at a: 558 suppress, 524 ignore with J alone, 473 ignore with the source header absent", () => {
-    const five = plan(SRR);
+    const five = rulePlan(SRR);
     assert.deepEqual(rulePair(five).endpoints, [SH, SS, TH]);
     const run = (h: Comp[], p: Comp[]) => {
       const r = seq([...h, ...p], [strictStep("body", KEYS_FA(), [0, 1]), strictStep("proof", refKeys(af), [2, 3, 4])]);
@@ -655,7 +653,7 @@ describe("discovery §15 a field used only behind a true disjunction", () => {
     for (let mask = 0; mask < 16; mask += 1) {
       const names = namesOf(mask);
       for (const inside of [false, true]) {
-        const cp = plan(subsetRule(mask, inside, true), [["expected", "value", pairTy(mask)]]);
+        const cp = rulePlan(subsetRule(mask, inside, true), [["expected", "value", pairTy(mask)]]);
         const [needH, needP] = NEEDS(mask);
         for (const [variant, [hs, ps]] of ([[h, p], [needH ? h : null, needP ? p : null]] as const).entries()) {
           const m = new EndpointWork();
@@ -675,7 +673,7 @@ describe("discovery §15 a field used only behind a true disjunction", () => {
     assert.equal(concat.length / 2, 5_840);
     assert.equal(sha(concat), "977319a057e7035954ba315051e52f412fa599288b44c3832d9cbed771f9c7e1");
     // No fields with null slots.
-    const none = assemblePair(plan([[], "dispute"]), narrow(af, f), null, null);
+    const none = assemblePair(rulePlan([[], "dispute"]), narrow(af, f), null, null);
     assert.deepEqual(inspectPair(none).uses, []);
     assert.equal(pairBytes(none), bytesOf(narrow(af, f)));
   });
@@ -730,9 +728,9 @@ describe("3.33 refusals and ownership", () => {
     assert.throws(() => fieldValue(h, 0), RangeError);
     assert.equal(bytesOf(fieldValue(p, 0)), published("Signers at X"));
     assert.deepEqual(strictMisses(readOf(r, 1)), [0, 1, 2]);
-    assert.throws(() => assemblePair(plan(subsetRule(1)), narrow(a, b), h, p), TypeError, "empty K");
-    assert.throws(() => assemblePair(plan(subsetRule(2)), narrow(a, b), h, p), TypeError, "A is not in the all-miss K");
-    assert.equal(bytesOf(resolvedPair(assemblePair(plan(subsetRule(2)), narrow(X, a), null, p))), clean(pairHex(X, a, { ss: [] })));
+    assert.throws(() => assemblePair(rulePlan(subsetRule(1)), narrow(a, b), h, p), TypeError, "empty K");
+    assert.throws(() => assemblePair(rulePlan(subsetRule(2)), narrow(a, b), h, p), TypeError, "A is not in the all-miss K");
+    assert.equal(bytesOf(resolvedPair(assemblePair(rulePlan(subsetRule(2)), narrow(X, a), null, p))), clean(pairHex(X, a, { ss: [] })));
   });
 
   test("pointers, incoming, location, author and all are refused even when empty", () => {
@@ -759,7 +757,7 @@ describe("3.33 refusals and ownership", () => {
     assert.throws(() => assemblePair(four, n, null, p), TypeError);
     assert.throws(() => assemblePair(four, n, h, null), TypeError);
     assert.throws(() => assemblePair(four, n, p, h), TypeError);
-    assert.throws(() => assemblePair(plan(subsetRule(2)), n, p, p), TypeError, "a supplied slot is checked even when unneeded");
+    assert.throws(() => assemblePair(rulePlan(subsetRule(2)), n, p, p), TypeError, "a supplied slot is checked even when unneeded");
     assert.throws(() => assemblePair(four, make({ kind: "ref" }, refT(a)), h, p), TypeError, "bare Ref");
     assert.throws(() => assemblePair(four, resolvedPair(assemblePair(four, n, h, p)), h, p), TypeError, "already widened");
     assert.throws(() => assemblePair(four, make(recordT(["source", { kind: "ref" }], ["target", { kind: "key" }]), [["source", refT(a)], ["target", { kind: "key", key: unhex(K) }]]), h, p), TypeError);
@@ -893,7 +891,7 @@ describe("3.33 refusals and ownership", () => {
     const values = [signed];
     let reads = 0;
     Object.defineProperty(values, 0, { get: () => ++reads === 1 ? signed : empty });
-    const p = endpointPair(plan(subsetRule(10)), narrow(a, a), null,
+    const p = endpointPair(rulePlan(subsetRule(10)), narrow(a, a), null,
       { keys: refKeys(a), values }, new EndpointWork());
     assert.equal(bytesOf(p.pair), pairHex(a, a, { ss: [K], ts: [K] }));
     assert.deepEqual(p.keys, [-1, 0, -1, 0]);
@@ -956,7 +954,7 @@ describe("3.33 refusals and ownership", () => {
     assert.deepEqual([m.pairCalls, m.pairLookups, m.pairComparisons, m.pairUses, m.pairNodes, m.pairRetained], [2, 8, 16, 8, 120, 16]);
     assert.deepEqual([m.prepareCalls, m.prepareRows, m.prepareComparisons], [2, 6, 2]);
     // A refused assembly after the checks adds its lookups only as performed.
-    assert.throws(() => assemblePair(plan(subsetRule(1)), narrow(af, b), h, p, m), TypeError, "a's Ref of §8 is not in K");
+    assert.throws(() => assemblePair(rulePlan(subsetRule(1)), narrow(af, b), h, p, m), TypeError, "a's Ref of §8 is not in K");
     assert.deepEqual([m.pairCalls, m.pairLookups, m.pairUses, m.pairNodes], [3, 9, 8, 120]);
     assert.throws(() => assemblePair(FOUR(), narrow(a, b), null, p, m), TypeError);
     assert.equal(m.pairCalls, 3, "a slot fault is found before any work");
@@ -986,7 +984,7 @@ describe("3.33 thirty-two proof keys", () => {
     let lo = 0, hi = 32, probes = 0;
     for (;;) { const mid = (lo + hi) >>> 1; probes += 1; if (refs[mid] === a) break; if (refs[mid]! < a) lo = mid + 1; else hi = mid; }
     assert.ok(probes <= 6);
-    const both = plan(subsetRule(10));
+    const both = rulePlan(subsetRule(10));
     for (let i = 0; i < 128; i += 1) {
       const before = m.pairComparisons;
       assemblePair(both, narrow(a, a), null, p, m);

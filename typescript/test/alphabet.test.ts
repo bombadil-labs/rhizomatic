@@ -28,7 +28,7 @@ import {
   CLIPS, clipsHex, column, handEvaluation, handInvocation, handReplay, hex, itemsOf, listHex, MASKS, numP,
   sha, sitesOutHex, SITES_T, sized, tx, unhex, verifyAlphabet, type AlphabetModel, type AlphabetRun, type Clip, type Items6,
 } from "./alphabet-fixture.ts";
-import { enc, payloadOf, sizedLevelClaims } from "./helpers/claims.ts";
+import { pairHex, payloadOf, sizedLevelClaims } from "./helpers/claims.ts";
 
 /** §40's example at mask 31: [octets, SHA-256]. */
 const EXAMPLE = {
@@ -107,7 +107,7 @@ const SELECT = (() => {
 function selectedOf(row: Value): string {
   const r = runExpression(SELECT, row, []);
   assert.ok(r.ok);
-  return enc(r.value);
+  return pairHex(r.value);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -142,14 +142,14 @@ function positionsOf(p: Path, m: AlphabetModel): number[] {
   const used = p.used.links();
   assert.ok(opened.kind === "expand" && used.kind === "project");
   assert.equal(opened.opens, "list");
-  assert.equal(enc(p.opened.input), clipsHex(m.clips), `${p.name}: clips`);
+  assert.equal(pairHex(p.opened.input), clipsHex(m.clips), `${p.name}: clips`);
   assert.equal(p.opened.inputSize, m.clips.length);
   const out: number[] = [p.opened.inputSize];
   const lists: string[] = [];
   for (let i = 0; i < p.opened.inputSize; i += 1) {
     const clip = m.clips[i]!;
     const row = p.opened.inputRow(i);
-    assert.equal(payloadOf(enc(row)), clipP(clip), `${p.name}: clip ${i}`);
+    assert.equal(payloadOf(pairHex(row)), clipP(clip), `${p.name}: clip ${i}`);
     const list = selectedOf(row);
     assert.equal(list, listHex(clip), `${p.name}: the selected List of clip ${i}`);
     lists.push(list);
@@ -163,25 +163,25 @@ function positionsOf(p: Path, m: AlphabetModel): number[] {
     for (let k = start; k < end; k += 1) {
       const [input, local]: readonly [number, number | null] = opened.sources[k]!;
       assert.deepEqual([input, local], [i, k - start], `${p.name}: opened ${k} → clip ${i} at ${k - start}`);
-      assert.equal(payloadOf(enc(p.opened.resultRow(k))), ar(clipP(clip), numP(local!), items[local!]!), `${p.name}: opened ${k}`);
+      assert.equal(payloadOf(pairHex(p.opened.resultRow(k))), ar(clipP(clip), numP(local!), items[local!]!), `${p.name}: opened ${k}`);
     }
   }
-  assert.equal(enc(p.used.input), sitesOutHex(m), `${p.name}: sites`);
+  assert.equal(pairHex(p.used.input), sitesOutHex(m), `${p.name}: sites`);
   out.push(p.used.resultSize);
   for (let j = 0; j < p.used.resultSize; j += 1) {
     const a = m.alphabet[j]!;
-    assert.equal(payloadOf(enc(p.used.resultRow(j))), alphaRowP(a), `${p.name}: alphabet ${j}`);
+    assert.equal(payloadOf(pairHex(p.used.resultRow(j))), alphaRowP(a), `${p.name}: alphabet ${j}`);
     const contributors: number[] = used.contributors[j]!;
     out.push(contributors.length);
     for (const k of contributors) {
-      assert.equal(enc(p.used.inputRow(k)), enc(p.opened.resultRow(k)), `${p.name}: sites ${k}`);
+      assert.equal(pairHex(p.used.inputRow(k)), pairHex(p.opened.resultRow(k)), `${p.name}: sites ${k}`);
       const source: readonly [number, number | null] = opened.sources[k]!;
       const i: number = source[0];
       const local: number | null = source[1];
       assert.ok(local !== null);
       out.push(k, i, local);
       // The hops: the alphabet row's media is the clip's media; its value is the clip's octet there.
-      const clipRow = arrayItems(payloadOf(enc(p.opened.inputRow(i))));
+      const clipRow = arrayItems(payloadOf(pairHex(p.opened.inputRow(i))));
       const [media, contents] = arrayItems(clipRow[0]!);
       assert.equal(media, tx(a.media), `${p.name}: media of clip ${i}`);
       assert.equal(bstrOctets(contents!)[local], a.value, `${p.name}: octet ${local} of clip ${i}`);
@@ -245,7 +245,7 @@ describe("§40: the 32 reports", () => {
     for (const mask of MASKS) {
       const m = alphabetModel(mask);
       const { items: x, run } = report({ mask });
-      const results = [...runResults(run).map((r) => [r.label, enc(r.value)]), ["sites", enc(runPath(run).opened.result)]];
+      const results = [...runResults(run).map((r) => [r.label, pairHex(r.value)]), ["sites", pairHex(runPath(run).opened.result)]];
       assert.deepEqual(results, [["alphabet", alphabetOutHex(m)], ["sites", sitesOutHex(m)]], `mask ${mask}`);
       assert.equal(x.invocation, handInvocation({ mask }));
       assert.equal(x.evaluation, handEvaluation(x.invocation));
@@ -305,7 +305,7 @@ describe("§40: the 32 reports", () => {
     const delivered = [...CLIPS].reverse().flatMap((c, i) => (i % 2 === 0 ? [input(c), input(c)] : [input(c)]));
     const v = makeValue(type, delivered);
     assert.ok(v.ok);
-    assert.equal(enc(v.value), clipsHex(CLIPS));
+    assert.equal(pairHex(v.value), clipsHex(CLIPS));
     const p = alphabetRun({});
     const q = (() => {
       const o = alphabetInputs({});

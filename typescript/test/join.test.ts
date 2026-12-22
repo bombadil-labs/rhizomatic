@@ -27,14 +27,14 @@ import {
   type ParameterDeclaration,
 } from "../src/value.ts";
 import { hex } from "./hand.ts";
-import { bin, doubled, field, lit, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
+import { bin, doubled, field, KEY, lit, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
 import {
-  checkedOp, contributors, E, expectDigest, idRow, ids, invalidBinding, invalidProgram, MAPS, project, ran, ROWS, ticketRow,
-  toolInput, tools,
+  checkedOp, contributors, idRow, ids, invalidOperation, invalidOperationBinding, MAPS, opRan, project, ROWS, ticketRow, toolInput, tools,
 } from "./helpers/operations.ts";
-import { B, N, none, some, T, Tm } from "./helpers/targets.ts";
-import { bool, entity, list, num, option, record, ref, set, text, tuple, typeLevelCount, typeNodeCount, type Ty } from "./helpers/types.ts";
-import { json, make, same, TRUE } from "./helpers/values.ts";
+import {
+  B, bool, entity, list, N, none, num, option, record, ref, set, some, T, text, Tm, tuple, typeLevelCount, typeNodeCount, type Ty,
+} from "./helpers/types.ts";
+import { expectDigest, json, make, same, TRUE } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Helpers
@@ -92,7 +92,7 @@ const pairInput = (tool: string, map: string, id = map) => [["left", toolInput(t
 const pairSet = (pairs: readonly [string, string, (string | undefined)?][]) => make(JOINED, pairs.map(([t, m, id]) => pairInput(t, m, id)));
 
 const F = field(row, "mapping");
-const JOIN = checkedOp(joinOf("tools", "mappings", E, F), DECLS);
+const JOIN = checkedOp(joinOf("tools", "mappings", KEY, F), DECLS);
 
 const DIGEST = {
   mappings: "ed593eaad3faa5ee377e8cb3cbc45d8b51c13dc79a6400a8aeec40c1d8dd665d",
@@ -159,7 +159,7 @@ function expectJoin(
 describe("relations.md §13: which pairs produced the same answer", () => {
   test("the join checks 12 occurrences and infers Set({left tools row, right mappings row})", (t) => {
     const m = new ExpressionWork();
-    const op = checkedOp(joinOf("tools", "mappings", E, F), DECLS, m);
+    const op = checkedOp(joinOf("tools", "mappings", KEY, F), DECLS, m);
     assert.equal(m.checked, 12);
     // tools 9 and mappings 8, each declaration once.
     assert.equal(m.declarationNodes, 17);
@@ -178,7 +178,7 @@ describe("relations.md §13: which pairs produced the same answer", () => {
 
   test("initially: six pairs, 78 occurrences, 17 type and 95 payload nodes, three misses", (t) => {
     const m = new ExpressionWork();
-    const r = ran(JOIN, [["tools", SEVEN], ["mappings", MNPQ]], m);
+    const r = opRan(JOIN, [["tools", SEVEN], ["mappings", MNPQ]], m);
     expectJoin(r, MAP_ORDER, INITIAL_PAIRS);
     // 7 × 10 + 4 × 2 = 78.
     assert.equal(m.executed, 78);
@@ -202,7 +202,7 @@ describe("relations.md §13: which pairs produced the same answer", () => {
   });
 
   test("reuse an individual pair with its own expanded size", () => {
-    const r = ran(JOIN, [["tools", SEVEN], ["mappings", MNPQ]]);
+    const r = opRan(JOIN, [["tools", SEVEN], ["mappings", MNPQ]]);
     const wrap = checkExpression(someOf(param("pair")), undefined, [["pair", "value",
       record(["left", ticketRow], ["right", mappingRow])]]);
     assert.ok(wrap.ok);
@@ -215,14 +215,14 @@ describe("relations.md §13: which pairs produced the same answer", () => {
   });
 
   test("project the join to left and to right: contributors trace both mappings", () => {
-    const r = ran(JOIN, [["tools", SEVEN], ["mappings", MNPQ]]);
+    const r = opRan(JOIN, [["tools", SEVEN], ["mappings", MNPQ]]);
     const J: ParameterDeclaration[] = [["J", "relation", JOINED]];
-    const toLeft = ran(checkedOp(project("J", field(row, "left")), J), [["J", r.result]]);
+    const toLeft = opRan(checkedOp(project("J", field(row, "left")), J), [["J", r.result]]);
     // e, e2, s and t.
     assert.deepEqual(contributors(toLeft), [[0, 1], [2, 3], [4], [5]]);
     expectDigest(toLeft.result, 194, DIGEST.hits, "the initial present match of §12");
     same(toLeft.result, toolSet(["e", "e2", "s", "t"]));
-    const toRight = ran(checkedOp(project("J", field(row, "right")), J), [["J", r.result]]);
+    const toRight = opRan(checkedOp(project("J", field(row, "right")), J), [["J", r.result]]);
     // m, n, p and q.
     assert.deepEqual(contributors(toRight), [[0, 2], [4], [5], [1, 3]]);
     same(toRight.result, MNPQ);
@@ -238,13 +238,13 @@ describe("relations.md §13: which pairs produced the same answer", () => {
   test("remove m: four pairs; e2 traces to q alone", () => {
     const maps = mapSet(["n", "p", "q"]);
     const m = new ExpressionWork();
-    const r = ran(JOIN, [["tools", SEVEN], ["mappings", maps]], m);
+    const r = opRan(JOIN, [["tools", SEVEN], ["mappings", maps]], m);
     expectJoin(r, ["n", "p", "q"], [["e", "q", 1, 2], ["e2", "q", 2, 2], ["s", "n", 3, 0], ["t", "p", 4, 1]]);
     // 7 × 10 + 3 × 2 = 76.
     assert.equal(m.executed, 76);
     assert.equal(m.pairs, 4);
     expectDigest(r.result, 361, DIGEST.npq);
-    const left = ran(checkedOp(project("J", field(row, "left")), [["J", "relation", JOINED]]), [["J", r.result]]);
+    const left = opRan(checkedOp(project("J", field(row, "left")), [["J", "relation", JOINED]]), [["J", r.result]]);
     expectDigest(left.result, 194, DIGEST.hits, "projecting left still gives the same four rows");
     assert.deepEqual(contributors(left), [[0], [1], [2], [3]]);
     const [k] = contributors(left)[1]!;
@@ -254,10 +254,10 @@ describe("relations.md §13: which pairs produced the same answer", () => {
   });
 
   test("remove m and q: (s,n) and (t,p); projecting left gives the 126 octets of §12", () => {
-    const r = ran(JOIN, [["tools", SEVEN], ["mappings", mapSet(["n", "p"])]]);
+    const r = opRan(JOIN, [["tools", SEVEN], ["mappings", mapSet(["n", "p"])]]);
     expectJoin(r, ["n", "p"], [["s", "n", 3, 0], ["t", "p", 4, 1]]);
     expectDigest(r.result, 239, DIGEST.np);
-    const left = ran(checkedOp(project("J", field(row, "left")), [["J", "relation", JOINED]]), [["J", r.result]]);
+    const left = opRan(checkedOp(project("J", field(row, "left")), [["J", "relation", JOINED]]), [["J", r.result]]);
     expectDigest(left.result, 126, DIGEST.st);
     // e2 now requests nothing, and its key survives.
     assert.equal(links(r).groups[2], null);
@@ -266,8 +266,8 @@ describe("relations.md §13: which pairs produced the same answer", () => {
 
   test("replace m by m2: every position stays; pairs 0 and 2 contain m2", () => {
     const maps = make(mappings, [mapInput("m", "m2"), mapInput("n"), mapInput("p"), mapInput("q")]);
-    const before = ran(JOIN, [["tools", SEVEN], ["mappings", MNPQ]]);
-    const after = ran(JOIN, [["tools", SEVEN], ["mappings", maps]]);
+    const before = opRan(JOIN, [["tools", SEVEN], ["mappings", MNPQ]]);
+    const after = opRan(JOIN, [["tools", SEVEN], ["mappings", maps]]);
     expectJoin(after, MAP_ORDER, INITIAL_PAIRS, { m: "m2" });
     assert.deepEqual(after.links(), before.links());
     expectDigest(after.result, 485, DIGEST.m2npq);
@@ -276,7 +276,7 @@ describe("relations.md §13: which pairs produced the same answer", () => {
 
   test("an empty input on either side gives the same typed empty join", (t) => {
     const m = new ExpressionWork();
-    const noMaps = ran(JOIN, [["tools", SEVEN], ["mappings", NO_MAPS]], m);
+    const noMaps = opRan(JOIN, [["tools", SEVEN], ["mappings", NO_MAPS]], m);
     // E still runs on every tool: 70.
     assert.equal(m.executed, 70);
     assert.equal(m.pairs, 0);
@@ -284,7 +284,7 @@ describe("relations.md §13: which pairs produced the same answer", () => {
     assert.deepEqual(noMaps.links(), { kind: "join", groups: [null, null, null, null, null, null, null], pairs: [] });
     same(noMaps.rightInput!, NO_MAPS);
     const tm = new ExpressionWork();
-    const noTools = ran(JOIN, [["tools", NO_TOOLS], ["mappings", MNPQ]], tm);
+    const noTools = opRan(JOIN, [["tools", NO_TOOLS], ["mappings", MNPQ]], tm);
     // F still runs on every mapping and groups them: 8.
     assert.equal(tm.executed, 8);
     expectDigest(noTools.result, 139, DIGEST.none);
@@ -295,28 +295,28 @@ describe("relations.md §13: which pairs produced the same answer", () => {
     assert.equal(noTools.resultNodes, 18);
     report(t, "join with no tools", tm, noTools);
     for (const op of [JOIN]) {
-      invalidBinding(op, [["tools", NO_TOOLS]], "omitted mappings, empty tools");
-      invalidBinding(op, [["mappings", NO_MAPS]], "omitted tools, empty mappings");
-      invalidBinding(op, [["tools", NO_TOOLS], ["mappings", make(set(record(["id", text])), [])]], "wrong schema, empty");
+      invalidOperationBinding(op, [["tools", NO_TOOLS]], "omitted mappings, empty tools");
+      invalidOperationBinding(op, [["mappings", NO_MAPS]], "omitted tools, empty mappings");
+      invalidOperationBinding(op, [["tools", NO_TOOLS], ["mappings", make(set(record(["id", text])), [])]], "wrong schema, empty");
     }
   });
 
   test("reversed deliveries with e, m and q repeated return the same six pairs and links", () => {
     const tl = toolSet(["e2", "u", "e", "t", "b", "s", "e", "r", "e"]);
     const maps = mapSet(["q", "p", "m", "n", "m", "q"]);
-    const x = ran(JOIN, [["mappings", maps], ["tools", tl]]);
-    const y = ran(JOIN, [["tools", SEVEN], ["mappings", MNPQ]]);
+    const x = opRan(JOIN, [["mappings", maps], ["tools", tl]]);
+    const y = opRan(JOIN, [["tools", SEVEN], ["mappings", MNPQ]]);
     expectJoin(x, MAP_ORDER, INITIAL_PAIRS);
     assert.deepEqual(x.links(), y.links());
     assert.equal(hex(encodeValue(x.result).digest), DIGEST.mnpq);
   });
 
   test("one pair and its two source rows are inspectable alone; copies do not reach the run", () => {
-    const item = joinOf("tools", "mappings", E, F);
+    const item = joinOf("tools", "mappings", KEY, F);
     const decls: ParameterDeclaration[] = [["tools", "relation", tools], ["mappings", "relation", mappings]];
     const op = checkedOp(item, decls);
     const bindings: Binding[] = [["tools", SEVEN], ["mappings", MNPQ]];
-    const r = ran(op, bindings);
+    const r = opRan(op, bindings);
     const before = r.links();
     // Mutate everything the caller holds or was handed.
     item[0] = "match";
@@ -345,13 +345,13 @@ describe("relations.md §13: which pairs produced the same answer", () => {
     expectJoin(r, MAP_ORDER, INITIAL_PAIRS);
     assert.equal(op.kind, "join");
     assert.deepEqual(operationType(op), JOINED);
-    const again = ran(op, [["tools", SEVEN], ["mappings", MNPQ]]);
+    const again = opRan(op, [["tools", SEVEN], ["mappings", MNPQ]]);
     assert.deepEqual(again.links(), before);
     // Range checks: six pairs only.
     assert.throws(() => r.pairSources(6), RangeError);
     assert.throws(() => r.pairSources(-1), RangeError);
     assert.throws(() => r.pairSources(1.5), RangeError);
-    const match = ran(checkedOp(matchOf("tools", "mappings", E, F, "present"), DECLS), [["tools", SEVEN], ["mappings", MNPQ]]);
+    const match = opRan(checkedOp(matchOf("tools", "mappings", KEY, F, "present"), DECLS), [["tools", SEVEN], ["mappings", MNPQ]]);
     assert.throws(() => match.pairSources(0), TypeError);
   });
 });
@@ -372,8 +372,8 @@ describe("relations.md §13: two tools on supplied rows", () => {
     return [["source", T(label)], ["result", [T(role), T(answer)]], ["ticket", [["kind", T(kind)], ["area", area]]]];
   };
   const decls: ParameterDeclaration[] = [["tools", "relation", set(twoRow)], ["mappings", "relation", mappings]];
-  const op = checkedOp(joinOf("tools", "mappings", E, F), decls);
-  const absentOp = checkedOp(matchOf("tools", "mappings", E, F, "absent"), decls);
+  const op = checkedOp(joinOf("tools", "mappings", KEY, F), decls);
+  const absentOp = checkedOp(matchOf("tools", "mappings", KEY, F, "absent"), decls);
   const triple = record(["mapping", text], ["source", text], ["value", text]);
   const toTriple = rec(
     ["mapping", field(field(row, "right"), "id")],
@@ -394,18 +394,18 @@ describe("relations.md §13: two tools on supplied rows", () => {
       "3f793ae8bfb36222ffc7a1e66d2d159fa1a0f5ba6e558d32df7817cbd64b692e", [["ship", [0]]]],
   ] as [string[], [number, number][], [string, string, string][], string[], number, string, [string, number[]][]][]) {
     test(`mappings ${labels.join(", ")}: exact triples, unmatched ${unmatched.join(", ")}`, () => {
-      const r = ran(op, [["tools", make(set(twoRow), ["b", "s", "e"].map(twoInput))], ["mappings", mapSet(labels)]]);
+      const r = opRan(op, [["tools", make(set(twoRow), ["b", "s", "e"].map(twoInput))], ["mappings", mapSet(labels)]]);
       assert.deepEqual(links(r).pairs, pairs);
       const missed = ORDER.filter((_, i) => links(r).groups[i] === null);
       assert.deepEqual(missed, unmatched);
       // The absent match on the same keys returns exactly the unmatched sources.
-      const absent = ran(absentOp, [["tools", r.input], ["mappings", r.rightInput!]]);
+      const absent = opRan(absentOp, [["tools", r.input], ["mappings", r.rightInput!]]);
       same(absent.result, make(set(twoRow), unmatched.map(twoInput)));
-      const t = ran(tripleOp, [["J", r.result]]);
+      const t = opRan(tripleOp, [["J", r.result]]);
       same(t.result, triples(expected));
       expectDigest(t.result, octets, digest);
       assert.deepEqual(contributors(t), expected.map((_, k) => [k]));
-      const v = ran(valueOp, [["T", t.result]]);
+      const v = opRan(valueOp, [["T", t.result]]);
       same(v.result, make(set(record(["value", text])), display.map(([x]) => [["value", T(x)]])));
       assert.deepEqual(contributors(v), display.map(([, c]) => c));
       // Only e supplies "ship": trace the ship display row through the triple to tool e.
@@ -437,14 +437,14 @@ describe("relations.md §§3 and 4: pairs, projections and constant keys", () =>
     ]);
     const decls: ParameterDeclaration[] = [["A", "relation", set(candidate)], ["B", "relation", set(mapping)]];
     const k = rec(["context", field(row, "context")], ["filing", field(row, "filing")], ["role", field(row, "role")]);
-    const j = ran(checkedOp(joinOf("A", "B", k, k), decls), [["A", candidates], ["B", maps]]);
+    const j = opRan(checkedOp(joinOf("A", "B", k, k), decls), [["A", candidates], ["B", maps]]);
     // Rows by id: e, s, b, t on the left, m, n, p on the right.
     assert.deepEqual(links(j).pairs, [[0, 0], [1, 1], [3, 2]]);
     assert.deepEqual(groupsOf(j), [[0], [1], [], [2]]);
     same(j.leftKey(2), keyValue(some(T("build")), "subject", "verdict"));
     const idsOp = checkedOp(project("J", rec(["c", field(field(row, "left"), "id")], ["m", field(field(row, "right"), "id")])),
       [["J", "relation", pairOf(candidate, mapping)]]);
-    const ids = ran(idsOp, [["J", j.result]]);
+    const ids = opRan(idsOp, [["J", j.result]]);
     same(ids.result, make(set(record(["c", ref], ["m", ref])), [[["c", R(1)], ["m", R(11)]], [["c", R(2)], ["m", R(12)]], [["c", R(4)], ["m", R(13)]]]));
   });
 
@@ -462,7 +462,7 @@ describe("relations.md §§3 and 4: pairs, projections and constant keys", () =>
 
   test("§4: six pairs on run, 8 type and 43 payload nodes; three projection groups on use", (t) => {
     const m = new ExpressionWork();
-    const j = ran(checkedOp(joinOf("A", "B", run, run), decls), [["A", A], ["B", Bset]], m);
+    const j = opRan(checkedOp(joinOf("A", "B", run, run), decls), [["A", A], ["B", Bset]], m);
     // A by review: a, b, c. B by run, then use: d, e, f, g, h.
     assert.deepEqual(links(j).pairs, [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2]]);
     assert.deepEqual(groupsOf(j), [[0, 1, 2], [0, 1, 2], []]);
@@ -471,10 +471,10 @@ describe("relations.md §§3 and 4: pairs, projections and constant keys", () =>
     assert.equal(j.resultNodes, 8 + 43);
     assert.equal(m.pairs, 6);
     // The group on w adds no output nodes: the same join without g and h has the same size.
-    const without = ran(checkedOp(joinOf("A", "B", run, run), decls), [["A", A], ["B", make(set(bRow), bInputs.slice(0, 3))]]);
+    const without = opRan(checkedOp(joinOf("A", "B", run, run), decls), [["A", A], ["B", make(set(bRow), bInputs.slice(0, 3))]]);
     assert.equal(without.resultNodes, 51);
     same(without.result, j.result);
-    const use = ran(checkedOp(project("J", rec(["use", field(field(row, "right"), "use")])), [["J", "relation", pairOf(aRow, bRow)]]),
+    const use = opRan(checkedOp(project("J", rec(["use", field(field(row, "right"), "use")])), [["J", "relation", pairOf(aRow, bRow)]]),
       [["J", j.result]]);
     // d, e and f, two contributors each.
     assert.deepEqual(contributors(use), [[0, 3], [1, 4], [2, 5]]);
@@ -483,7 +483,7 @@ describe("relations.md §§3 and 4: pairs, projections and constant keys", () =>
 
   test("§4: the empty record as both keys pairs every row with every row: 15 pairs", () => {
     const m = new ExpressionWork();
-    const j = ran(checkedOp(joinOf("A", "B", rec(), rec()), decls), [["A", A], ["B", Bset]], m);
+    const j = opRan(checkedOp(joinOf("A", "B", rec(), rec()), decls), [["A", A], ["B", Bset]], m);
     const all: [number, number][] = [];
     for (let i = 0; i < 3; i += 1) for (let k = 0; k < 5; k += 1) all.push([i, k]);
     assert.deepEqual(links(j).pairs, all);
@@ -502,27 +502,27 @@ describe("static refusals, bindings and key shapes", () => {
   const v = field(row, "v");
 
   test("malformed arity, a value operand, incompatible keys and crossed row scopes are invalid-program", () => {
-    invalidProgram(["join", ["A"], ["B"], v], AB, "four items");
-    invalidProgram(["join", ["A"], ["B"], v, v, "present"], AB, "a match mode");
-    invalidProgram(["join", ["A"], ["B"]], AB, "no keys");
-    invalidProgram(["join", "A", ["B"], v, v], AB, "a bare operand");
-    invalidProgram(joinOf("A", "C", v, v), AB, "an unknown operand");
-    invalidProgram(joinOf("A", "B", v, v), [["A", "relation", set(numRow)], ["B", "value", set(numRow)]], "a value operand");
-    invalidProgram(joinOf("A", "B", v, v), [["A", "value", set(numRow)], ["B", "relation", set(numRow)]], "a value left operand");
+    invalidOperation(["join", ["A"], ["B"], v], AB, "four items");
+    invalidOperation(["join", ["A"], ["B"], v, v, "present"], AB, "a match mode");
+    invalidOperation(["join", ["A"], ["B"]], AB, "no keys");
+    invalidOperation(["join", "A", ["B"], v, v], AB, "a bare operand");
+    invalidOperation(joinOf("A", "C", v, v), AB, "an unknown operand");
+    invalidOperation(joinOf("A", "B", v, v), [["A", "relation", set(numRow)], ["B", "value", set(numRow)]], "a value operand");
+    invalidOperation(joinOf("A", "B", v, v), [["A", "value", set(numRow)], ["B", "relation", set(numRow)]], "a value left operand");
     const refs: ParameterDeclaration[] = [["A", "relation", set(record(["r", ref]))], ["B", "relation", set(record(["r", option(ref)]))]];
-    invalidProgram(joinOf("A", "B", field(row, "r"), field(row, "r")), refs, "Ref against Option(Ref)");
-    invalidProgram(joinOf("A", "B", v, bin("eq", v, v)), AB, "Number against Bool");
+    invalidOperation(joinOf("A", "B", field(row, "r"), field(row, "r")), refs, "Ref against Option(Ref)");
+    invalidOperation(joinOf("A", "B", v, bin("eq", v, v)), AB, "Number against Bool");
     // The left key cannot see a field that only the right row has, and the reverse.
     const crossed: ParameterDeclaration[] = [["A", "relation", set(record(["a", num]))], ["B", "relation", set(record(["b", num]))]];
     assert.ok(checkOperation(joinOf("A", "B", field(row, "a"), field(row, "b")), crossed).ok);
-    invalidProgram(joinOf("A", "B", field(row, "b"), field(row, "b")), crossed, "the right field on the left");
-    invalidProgram(joinOf("A", "B", field(row, "a"), field(row, "a")), crossed, "the left field on the right");
+    invalidOperation(joinOf("A", "B", field(row, "b"), field(row, "b")), crossed, "the right field on the left");
+    invalidOperation(joinOf("A", "B", field(row, "a"), field(row, "a")), crossed, "the left field on the right");
   });
 
   test("each operation field is read once per appearance", () => {
     let reads = 0;
     const item: unknown[] = [];
-    for (const [i, x] of ["join", ["tools"], ["mappings"], E, F].entries()) {
+    for (const [i, x] of ["join", ["tools"], ["mappings"], KEY, F].entries()) {
       Object.defineProperty(item, i, { get: () => { reads += 1; return x; }, enumerable: true });
     }
     checkedOp(item, DECLS);
@@ -542,7 +542,7 @@ describe("static refusals, bindings and key shapes", () => {
       [[["A", empty], ["B", empty]], "a missing unused binding"],
     ] as [Binding[], string][]) {
       const m = new ExpressionWork();
-      invalidBinding(op, bindings, label, m);
+      invalidOperationBinding(op, bindings, label, m);
       assert.equal(m.executed, 0, label);
     }
   });
@@ -556,7 +556,7 @@ describe("static refusals, bindings and key shapes", () => {
     // One declaration of 4 nodes; the result holds the row type twice: 1 + 1 + 3 + 3.
     assert.equal(m.declarationNodes, 4);
     assert.equal(typeNodeCount(operationType(op)), 8);
-    const r = ran(op, [["G", G]]);
+    const r = opRan(op, [["G", G]]);
     // Left keys by edge (a,b), (b,c), (b,d), (c,a): b, c, d, a. Right keys: a, b, b, c.
     assert.deepEqual(links(r).pairs, [[0, 1], [0, 2], [1, 3], [3, 0]]);
     assert.deepEqual(groupsOf(r), [[1, 2], [3], [], [0]]);
@@ -572,7 +572,7 @@ describe("static refusals, bindings and key shapes", () => {
     const tdecls: ParameterDeclaration[] = [["A", "relation", set(pair)], ["B", "relation", set(pair)]];
     const A = make(set(pair), [[T("x"), N(1)], [T("y"), N(2)]]);
     const Bs = make(set(pair), [[T("z"), N(3)], [T("x"), N(1)]]);
-    const r = ran(checkedOp(joinOf("A", "B", row, row), tdecls), [["A", A], ["B", Bs]]);
+    const r = opRan(checkedOp(joinOf("A", "B", row, row), tdecls), [["A", A], ["B", Bs]]);
     // A: (x,1), (y,2). B: (x,1), (z,3).
     assert.deepEqual(links(r).pairs, [[0, 0]]);
     same(r.result, make(pairOf(pair, pair), [[["left", [T("x"), N(1)]], ["right", [T("x"), N(1)]]]]));
@@ -581,7 +581,7 @@ describe("static refusals, bindings and key shapes", () => {
     assert.equal(1 / 3, 6004799503160661 / 18014398509481984);
     const nA = make(set(numRow), [[["v", N(1, 3)]], [["v", N(two53)]], [["v", N(1, 2)]]]);
     const nB = make(set(numRow), [[["v", near]], [["v", N(two53 + 1n)]], [["v", N(1, 2)]]]);
-    const j = ran(checkedOp(joinOf("A", "B", v, v), AB), [["A", nA], ["B", nB]]);
+    const j = opRan(checkedOp(joinOf("A", "B", v, v), AB), [["A", nA], ["B", nB]]);
     // A: 1/3, 1/2, 2^53. B: the double below 1/3, 1/2, 2^53 + 1. Only 1/2 pairs.
     assert.deepEqual(links(j).pairs, [[1, 1]]);
     assert.deepEqual(groupsOf(j), [[], [1], []]);
@@ -611,7 +611,7 @@ describe("the size bound", () => {
       assert.equal(typeNodeCount(operationType(op)), 7);
       // 7 + 1 + (1 + (f + 2) + 2) = f + 13.
       const m = new ExpressionWork();
-      const r = ran(op, args(65_523, 1), m);
+      const r = opRan(op, args(65_523, 1), m);
       assert.equal(r.resultNodes, 65_536);
       assert.equal(m.pairs, 1);
       report(t, "65,523 flags", m, r);
@@ -620,7 +620,7 @@ describe("the size bound", () => {
       assert.equal(stop.pairs, 0);
       // Two distinct id rows: 8 + 2 × (1 + (f + 2)) + 2 × 2 = 2f + 18. 32,759 fit.
       const two = new ExpressionWork();
-      const r2 = ran(op, args(32_759, 2), two);
+      const r2 = opRan(op, args(32_759, 2), two);
       assert.equal(r2.resultNodes, 65_536);
       assert.equal(two.pairs, 2);
       const stop2 = new ExpressionWork();
@@ -633,7 +633,7 @@ describe("the size bound", () => {
     // 8 + 2 × (1 + 2) + (2 + (65,518 + 2)) = 65,536. Sized from the first, empty-list row
     // alone, the group would cost 2 × 2 and the total 18 in both cases.
     const m = new ExpressionWork();
-    const r = ran(flagsRight, [["A", ids(1)], ["B", flagRows(0, 65_518)]], m);
+    const r = opRan(flagsRight, [["A", ids(1)], ["B", flagRows(0, 65_518)]], m);
     assert.equal(r.resultNodes, 65_536);
     assert.equal(m.pairs, 2);
     assert.deepEqual(links(r).pairs, [[0, 0], [0, 1]]);
@@ -647,10 +647,10 @@ describe("the size bound", () => {
     const wrap = checkExpression(someOf(param("s")), undefined, [["s", "value", resultTy]]);
     assert.ok(wrap.ok);
     // At 65,536 nodes the Option type node and its payload node cannot fit.
-    const full = ran(flagsLeft, [["A", flagRows(65_523)], ["B", ids(1)]]);
+    const full = opRan(flagsLeft, [["A", flagRows(65_523)], ["B", ids(1)]]);
     assert.throws(() => runExpression(wrap.expression, undefined, [["s", full.result]]), ExecutionLimit);
     // 65,521 flags: 65,534 nodes, wrapped 65,536.
-    const small = ran(flagsLeft, [["A", flagRows(65_521)], ["B", ids(1)]]);
+    const small = opRan(flagsLeft, [["A", flagRows(65_521)], ["B", ids(1)]]);
     const rebuilt = make(resultTy, [[["left", [["flags", flagList(65_521)]]], ["right", [["id", Tm(0)]]]]]);
     same(small.result, rebuilt);
     const reused = new ExpressionWork();
@@ -660,14 +660,14 @@ describe("the size bound", () => {
     assert.equal(reused.constructedNodes, fresh.constructedNodes);
     assert.equal(reused.constructedNodes, 65_536);
     // A reused row inside a projection is counted per appearance too.
-    const asLeft = ran(checkedOp(project("J", field(row, "left")), [["J", "relation", resultTy]]), [["J", small.result]]);
+    const asLeft = opRan(checkedOp(project("J", field(row, "left")), [["J", "relation", resultTy]]), [["J", small.result]]);
     same(asLeft.result, flagRows(65_521));
   });
 
   test("4,096 distinct ids per side: 4,096 links, 20,487 nodes; a constant key stops with no pair", (t) => {
     const II: ParameterDeclaration[] = [["A", "relation", set(idRow)], ["B", "relation", set(idRow)]];
     const m = new ExpressionWork();
-    const r = ran(checkedOp(joinOf("A", "B", field(row, "id"), field(row, "id")), II), [["A", ids(4096)], ["B", ids(4096)]], m);
+    const r = opRan(checkedOp(joinOf("A", "B", field(row, "id"), field(row, "id")), II), [["A", ids(4096)], ["B", ids(4096)]], m);
     const l = links(r);
     assert.equal(l.pairs.length, 4096);
     for (let i = 0; i < 4096; i += 1) assert.deepEqual(l.pairs[i], [i, i], `pair ${i}`);
@@ -693,7 +693,7 @@ describe("the size bound", () => {
     const op = checkedOp(joinOf("A", "B", lit(TRUE), lit(TRUE)), decls(126));
     assert.equal(typeLevelCount(operationType(op)), 128);
     const empty = make(set(nested(126)), []);
-    assert.equal(ran(op, [["A", empty], ["B", empty]]).resultSize, 0);
+    assert.equal(opRan(op, [["A", empty], ["B", empty]]).resultSize, 0);
     assert.throws(() => checkOperation(joinOf("A", "B", lit(TRUE), lit(TRUE)), decls(127)), ExecutionLimit);
   });
 
@@ -706,7 +706,7 @@ describe("the size bound", () => {
     assert.equal(m.declarationNodes, 32_768);
     // Set, record, two tuples of 32,767.
     assert.equal(typeNodeCount(operationType(op)), 65_536);
-    invalidBinding(op, [], "omitted binding");
+    invalidOperationBinding(op, [], "omitted binding");
     assert.throws(() => runOperation(op, [["A", make(set(bools(32_766)), [])]]), ExecutionLimit);
     // One more Bool: the declaration of 32,769 fits but the result type does not.
     assert.throws(() => checkOperation(joinOf("A", "A", lit(TRUE), lit(TRUE)), [["A", "relation", set(bools(32_767))]]), ExecutionLimit);
@@ -739,8 +739,8 @@ describe("evaluation order and shared allowances", () => {
       // not, eq and two literals.
       assert.equal(right.executed, 4);
       const bad = new ExpressionWork();
-      invalidBinding(op, [["A", ids(1)]], "missing right", bad);
-      invalidBinding(op, [["A", ids(1)], ["B", make(set(record(["id", num])), [])]], "wrong right", bad);
+      invalidOperationBinding(op, [["A", ids(1)]], "missing right", bad);
+      invalidOperationBinding(op, [["A", ids(1)], ["B", make(set(record(["id", num])), [])]], "wrong right", bad);
       assert.equal(bad.executed, 0);
       assert.equal(bad.pairs, 0);
     });
@@ -754,7 +754,7 @@ describe("evaluation order and shared allowances", () => {
     const op = checkedOp(joinOf("A", "B", k, k), AB);
     const m = new ExpressionWork();
     const args: Binding[] = [["A", ids(512)], ["B", ids(512)]];
-    assert.equal(ran(op, args, m).resultSize, 512);
+    assert.equal(opRan(op, args, m).resultSize, 512);
     assert.equal(m.executed, MAX_OPERATION_STEPS);
     assert.equal(m.pairs, 512);
     for (const [left, right] of [[512, 513], [513, 512]] as const) {
@@ -764,7 +764,7 @@ describe("evaluation order and shared allowances", () => {
       assert.equal(stop.executed, MAX_OPERATION_STEPS, `${left} + ${right} stops with the allowance spent`);
     }
     // A shared meter keeps counting; each run has fresh allowances.
-    assert.equal(ran(op, args, m).resultSize, 512);
+    assert.equal(opRan(op, args, m).resultSize, 512);
     assert.equal(m.executed, 2 * MAX_OPERATION_STEPS);
   });
 

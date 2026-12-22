@@ -15,13 +15,13 @@ import {
 } from "../src/value.ts";
 import { decl, opd, program, X } from "./policy-fixture.ts";
 import { refusal } from "./restrictions-helpers.ts";
-import { EXISTS, FALSE, G_T, I_T, R_T, T_T, TRUE } from "./grants-fixture.ts";
+import { EXISTS, FALSE_LITERAL, G_T, I_T, R_T, T_T, TRUE_LITERAL } from "./grants-fixture.ts";
 import {
   G_ROWS, ar, bs, both, causesHex, CAUSES_T, clean, decisionsHex, hex, J, K, lab, nameOf, notesAtA, proofAsked, qualLP, REF, sha, survivorsHex, tx,
   unhex, visitedAt, withheldLP, withheldLQ, type Lab, type Vary,
 } from "./rows-fixture.ts";
-import { refIn, TABLE } from "./helpers/endpoints.ts";
-import { T_SET } from "./helpers/types.ts";
+import { STANDING_TABLE } from "./helpers/endpoints.ts";
+import { refT, T_SET } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
 
 const { f, a, b, c, d } = REF as Record<"f" | "a" | "b" | "c" | "d", string>;
@@ -37,7 +37,7 @@ const EX0 = (signers = gField("sourceSigners")) =>
   EXISTS(opd("grants"), rowField("source"), rowField("ref"), X.bin("and", X.bin("eq", gField("target"), pairField("target")), X.bin("member", X.param("K"), signers)));
 const EX1 = EXISTS(opd("grants"), rowField("target"), rowField("target"), X.bin("eq", gField("ref"), pairField("source")));
 const ruleOf = (tests: readonly (readonly [string, string])[], fallback = "dispute") => ar(ar(...tests.map(([e, x]) => ar(e, tx(x)))), tx(fallback));
-const RULE19 = ruleOf([[EX0(), "suppress"], [X.bin("and", FALSE, EX1), "ignore"]]);
+const RULE19 = ruleOf([[EX0(), "suppress"], [X.bin("and", FALSE_LITERAL, EX1), "ignore"]]);
 const programOf = (rule: string) => clean(program({
   params: [decl.param("D", "relation", I_T), decl.param("roles", "relation", R_T), decl.param("grants", "relation", G_T), decl.param("K", "value", "07")],
   slots: [decl.slot("S"), decl.slot("H"), decl.slot("P")],
@@ -59,9 +59,9 @@ const planOf = (h: string) => {
 const G_TY: ValueType = T_SET({ kind: "record", fields: [["ref", { kind: "ref" }], ["sourceSigners", T_SET({ kind: "key" })], ["target", { kind: "ref" }]] });
 const grants = (rows: readonly number[] = [0, 1, 2, 3, 4, 5, 6]) => make(G_TY, rows.map((i) => {
   const [r, ks, t] = G_ROWS[i]!;
-  return [["ref", refIn(r)], ["sourceSigners", ks.map((k) => ({ kind: "key", key: unhex(k) }))], ["target", refIn(t)]];
+  return [["ref", refT(r)], ["sourceSigners", ks.map((k) => ({ kind: "key", key: unhex(k) }))], ["target", refT(t)]];
 }));
-const seeds = (...refs: string[]) => make(T_SET({ kind: "record", fields: [["ref", { kind: "ref" }]] }), refs.map((h) => [["ref", refIn(h)]]));
+const seeds = (...refs: string[]) => make(T_SET({ kind: "record", fields: [["ref", { kind: "ref" }]] }), refs.map((h) => [["ref", refT(h)]]));
 const ROLES = () => make(T_SET({ kind: "record", fields: [["role", { kind: "text" }]] }), ["quotes", "uses"].map((x) => [["role", { kind: "text", value: x }]]));
 const keyOf = (k: string) => make({ kind: "key" }, { kind: "key", key: unhex(k) });
 
@@ -118,7 +118,7 @@ describe("discovery §19 as a pinned program", () => {
       assert.deepEqual(outputs(run), OUT19);
       assert.deepEqual(visits(run), S[0] === 0 ? ["f", "a", "b", "c", "d"] : ["f", "b", "a", "c", "d"]);
       const G = grants();
-      for (const [pair, x] of Object.entries(TABLE)) {
+      for (const [pair, x] of Object.entries(STANDING_TABLE)) {
         const j = judgmentAt(run, x.row);
         const e0 = judgmentExists(j, 0, 0)!;
         const e1 = judgmentExists(j, 1, 0)!;
@@ -149,7 +149,7 @@ describe("discovery §19 as a pinned program", () => {
       // §11 in §19 pair order. Reversing S exchanges the two components at each role,
       // and exchanges the four-demand visit blocks of a and b.
       const reversed = S[0] === 1;
-      const addresses = Object.values(TABLE).map(({ row }) =>
+      const addresses = Object.values(STANDING_TABLE).map(({ row }) =>
         correctionOccurrences(c, row).map(({ position, links }, occurrence) => [position, links.map(({ demand, row: r }) => {
           assert.deepEqual(correctionRow(c, demand, r), { decision: row, occurrence, position });
           return [demand, r];
@@ -164,7 +164,7 @@ describe("discovery §19 as a pinned program", () => {
       const check = (h: string, length: number, digest: string) => assert.deepEqual([h.length / 2, sha(h)], [length, digest]);
       const af = judgmentAt(run, 3);
       check(encode(judgmentExists(af, 0, 0)!.rows), 830, "29a11b31c1457e3ecdcc09f54567955cc1f54505db0292c2d099bd65090b337a");
-      const keys = Object.values(TABLE).flatMap(({ row }) => [0, 1].map((t) => encode(judgmentExists(judgmentAt(run, row), t, 0)!.key)));
+      const keys = Object.values(STANDING_TABLE).flatMap(({ row }) => [0, 1].map((t) => encode(judgmentExists(judgmentAt(run, row), t, 0)!.key)));
       check(keys.join(""), 640, "19814dd8ea3f05d5952a5158054aacea18726c167b92b3de4738ce4c673112f9");
       const grant = inspectValue(judgmentExistsRow(af, 0, 0, 3).row);
       const pair = inspectValue(judgmentPair(af));
@@ -236,8 +236,8 @@ describe("discovery §19 as a pinned program", () => {
 });
 
 describe("discovery §19: which missing answer matters, with real addresses", () => {
-  const PAIR_SIGNERS = ruleOf([[EX0(pairField("sourceSigners")), "suppress"], [X.bin("and", FALSE, EX1), "ignore"]]);
-  const MATCH_FALSE = ruleOf([[EX0(), "suppress"], [X.bin("and", FALSE, EX1), "ignore"], [ar(tx("matching"), FALSE), "ignore"]]);
+  const PAIR_SIGNERS = ruleOf([[EX0(pairField("sourceSigners")), "suppress"], [X.bin("and", FALSE_LITERAL, EX1), "ignore"]]);
+  const MATCH_FALSE = ruleOf([[EX0(), "suppress"], [X.bin("and", FALSE_LITERAL, EX1), "ignore"], [ar(tx("matching"), FALSE_LITERAL), "ignore"]]);
   const ROWS: { name: string; vary: Vary; rule: string; visitA: boolean; ok: boolean; proofs: boolean }[] = [
     { name: "withhold L's incoming quotes at f", vary: withheldLQ, rule: RULE19, visitA: true, ok: false, proofs: false },
     { name: "same, add a last matching(literal false) test", vary: withheldLQ, rule: MATCH_FALSE, visitA: false, ok: false, proofs: false },
@@ -265,10 +265,10 @@ describe("endpoint selections in E, F and the predicate; three hit domains in on
   };
   test("E and the predicate select; F and g.* never do; only a selection asks proofs", () => {
     // E on the pair selects sourceSigners; F on the grant selects nothing.
-    const inE = ruleOf([[EXISTS(opd("grants"), rowField("sourceSigners"), rowField("sourceSigners"), TRUE), "suppress"]]);
+    const inE = ruleOf([[EXISTS(opd("grants"), rowField("sourceSigners"), rowField("sourceSigners"), TRUE_LITERAL), "suppress"]]);
     assert.deepEqual(selections(inE), ["sourceSigners"]);
     // A constant Set(Key) E, the literal {K}, with F = row.sourceSigners on the grant: no endpoint.
-    const inF = ruleOf([[EXISTS(opd("grants"), X.literal(ar("0d", "07"), ar(bs(K))), rowField("sourceSigners"), TRUE), "suppress"]]);
+    const inF = ruleOf([[EXISTS(opd("grants"), X.literal(ar("0d", "07"), ar(bs(K))), rowField("sourceSigners"), TRUE_LITERAL), "suppress"]]);
     assert.deepEqual(selections(inF), []);
     // Permit's g.sourceSigners in the predicate: none; pair.sourceSigners: one.
     assert.deepEqual(selections(RULE19), []);
@@ -281,7 +281,7 @@ describe("endpoint selections in E, F and the predicate; three hit domains in on
   });
 
   test("matching, pointer and exists in one test keep hits in their own domains", () => {
-    const rule = ruleOf([[X.bin("or", X.bin("or", ar(tx("matching"), TRUE), ar(tx("pointer"), TRUE)), EX0()), "suppress"]]);
+    const rule = ruleOf([[X.bin("or", X.bin("or", ar(tx("matching"), TRUE_LITERAL), ar(tx("pointer"), TRUE_LITERAL)), EX0()), "suppress"]]);
     const run = ran(go({ rule }).r);
     const j = judgmentAt(run, 0);
     assert.deepEqual([0, 1, 2].map((s) => judgmentSiteKind(j, 0, s)), ["matching", "pointer", "exists"]);

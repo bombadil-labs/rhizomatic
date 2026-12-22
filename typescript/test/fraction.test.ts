@@ -18,8 +18,8 @@ import {
 import { exportClaim, inspectFile, inspectMember, readFile, receiveClaim, Work } from "../src/file.ts";
 import { signAssertion, verifyProof } from "../src/proof.ts";
 import { corpusRows, runner, suite, write, type Row } from "./claim-corpus.ts";
-import { K } from "./hand.ts";
-import { A_REF, bstrHead, cat, h, hx, PROFILE } from "./helpers/cbor.ts";
+import { hex, K } from "./hand.ts";
+import { A_REF, bstrHead, cat, h, PROFILE } from "./helpers/cbor.ts";
 
 /** RFC 8032 §7.1 test 1: the seed of K. A test identity only. */
 const SEED_K = h("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60");
@@ -131,7 +131,7 @@ describe("the charge for one pair, decoding and encoding", () => {
       const work = new Work();
       const result = encodeAssertion(c.typed, work);
       assert.equal(result.ok ? "ok" : result.reason, c.expected);
-      if (result.ok) assert.equal(hx(result.bytes), hx(c.bytes));
+      if (result.ok) assert.equal(hex(result.bytes), hex(c.bytes));
       assert.equal(work.fractions, c.charge);
     });
   }
@@ -140,10 +140,10 @@ describe("the charge for one pair, decoding and encoding", () => {
     assert.equal(EXACT.length, 2133);
     const decoded = decodeAssertion(EXACT, h(EXACT_REF));
     assert.ok(decoded.ok);
-    assert.equal(hx(decoded.ref), EXACT_REF);
+    assert.equal(hex(decoded.ref), EXACT_REF);
     const encoded = encodeAssertion(typed(["x", TWO_POW(8184n), TWO_POW(8184n) + 1n]));
     assert.ok(encoded.ok);
-    assert.equal(hx(encoded.ref), EXACT_REF);
+    assert.equal(hex(encoded.ref), EXACT_REF);
   });
 
   test("an over-budget unreduced pair stops with nothing spent and no invalid-body result", () => {
@@ -192,7 +192,7 @@ describe("the charge for one pair, decoding and encoding", () => {
     const envelope = new Work();
     const file = readFile(fileOf(FIB), undefined, envelope);
     assert.ok(file.ok);
-    assert.equal(hx(file.members[0]!), hx(FIB));
+    assert.equal(hex(file.members[0]!), hex(FIB));
     assert.equal(envelope.fractions, 0);
   });
 });
@@ -246,8 +246,8 @@ describe("one meter across pointers, members, files and calls", () => {
     const result = receiveClaim([fileOf(HALF), fileOf(HALF), fileOf(P, A)], h(A_REF), exact);
     assert.equal(exact.fractions, 1_048_576);
     assert.ok(result.ok);
-    assert.equal(hx(result.body!), hx(A));
-    assert.deepEqual(result.verified.map(hx), [hx(P)]);
+    assert.equal(hex(result.body!), hex(A));
+    assert.deepEqual(result.verified.map(hex), [hex(P)]);
     assert.equal(result.author, true);
 
     const over = new Work();
@@ -267,7 +267,7 @@ describe("one meter across pointers, members, files and calls", () => {
 
     const fresh = receiveClaim([fileOf(UNIT_X), fileOf(P, A)], h(A_REF));
     assert.ok(fresh.ok);
-    assert.equal(hx(fresh.body!), hx(A));
+    assert.equal(hex(fresh.body!), hex(A));
     assert.equal(fresh.author, true);
   });
 });
@@ -302,14 +302,14 @@ describe("every operation propagates the stop with no result", () => {
     limited(() => receiveClaim([fileOf(FIB)], h(A_REF)));
   });
 
-  const hexOf = hx(FIB);
+  const hexOf = hex(FIB);
   const fibRows: Row[] = [
     ["fib-body", "body", [hexOf, null], "invalid-body"],
     ["fib-sign", "sign", [hexOf, "author", "K"], "author-mismatch"],
-    ["fib-verify", "verify", [hexOf, hx(P)], "invalid-proof"],
-    ["fib-file", "file", [hx(fileOf(FIB)), null], ["ok", ["invalid-body"]]],
-    ["fib-export", "export", [hexOf, [hx(P)]], "unavailable"],
-    ["fib-receive", "receive", [[hx(fileOf(FIB))], A_REF], ["ok", [], [], null]],
+    ["fib-verify", "verify", [hexOf, hex(P)], "invalid-proof"],
+    ["fib-file", "file", [hex(fileOf(FIB)), null], ["ok", ["invalid-body"]]],
+    ["fib-export", "export", [hexOf, [hex(P)]], "unavailable"],
+    ["fib-receive", "receive", [[hex(fileOf(FIB))], A_REF], ["ok", [], [], null]],
   ];
   for (const row of fibRows) {
     test(`the runner exits 2 with no rows after a valid first row: ${row[1]}`, () => {

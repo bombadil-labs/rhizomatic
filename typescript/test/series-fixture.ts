@@ -36,10 +36,11 @@ import { emptyContext, handRoot, retain, valueOf, evaluationOf, expectedSpec, ty
 import type { Verified } from "./reproduce-fixture.ts";
 import type { Claim, Recipient } from "./question-fixture.ts";
 import type { Value } from "../src/value.ts";
-import { FALSE } from "./helpers/programs.ts";
-import { verifyAlone } from "./helpers/offline.ts";
-export { FALSE, TRUE } from "./helpers/programs.ts";
-export { claimOfItems, handReplay, itemsOf, sized, type Items6 } from "./helpers/claims.ts";
+import { FALSE_LITERAL } from "./helpers/programs.ts";
+import { verifyAlone } from "./reproduce-fixture.ts";
+export { FALSE_LITERAL, TRUE_LITERAL } from "./helpers/programs.ts";
+export { claimOfItems, handReplay, itemsOf, type Items6 } from "./helpers/claims.ts";
+export { sized } from "./helpers/cbor.ts";
 
 export { ar, bs, clean, hex, sha, tx, unhex, valueOf, emptyContext };
 
@@ -60,7 +61,7 @@ export const STEM = X.param("stem");
 export const PREFIX = (e: string, f: string) => X.bin("prefix", e, f);
 /** The where predicate of §36. */
 export const PREDICATE = (o: { prefix?: string; scheme?: string } = {}) =>
-  X.if(X.bin("eq", o.scheme ?? f1("scheme"), LAB), o.prefix ?? PREFIX(f1("locator"), STEM), FALSE);
+  X.if(X.bin("eq", o.scheme ?? f1("scheme"), LAB), o.prefix ?? PREFIX(f1("locator"), STEM), FALSE_LITERAL);
 /** parts: the record {locator, scheme, version}, each by that name from row.asset. */
 export const PARTS_RECORD = (o: { locator?: string; scheme?: string; version?: string } = {}) =>
   X.record(["locator", o.locator ?? asset("locator")], ["scheme", o.scheme ?? asset("scheme")], ["version", o.version ?? asset("version")]);

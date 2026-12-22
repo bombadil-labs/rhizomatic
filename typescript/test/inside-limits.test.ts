@@ -24,7 +24,7 @@ import { sharedDiscoveryMisses, sharedPartsDemand, sharedPartsExposed } from "..
 import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
 import { encodeRequest, isRequest } from "../src/request.ts";
 import type { Column } from "../src/acquire.ts";
-import { inputsOf } from "./calculation-fixture.ts";
+import { calc, inputsOf } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { retain as retainOf, valueOf } from "./retain-fixture.ts";
 import { ECHOES, echoRun } from "./echoes-fixture.ts";
@@ -37,8 +37,8 @@ import {
   ACROSS, ar, bs, clean, discoverOp, ECHOES_OUTPUTS, hex, INSIDE, inside, insideInputs, insideRun, keysHex, L9, P_T, qIn, qPtr, R9, rolesHex,
   seedsHex, sha, storesOf, tableOf, tg, tx, unhex, W, type Holdings,
 } from "./inside-fixture.ts";
-import { calc, nodesOf, type Go, type Limited } from "./helpers/limits.ts";
-import { fits, stops } from "./helpers/programs.ts";
+import { valueNodeCount } from "./helpers/values.ts";
+import { fits, stops, type Go, type Limited } from "./helpers/programs.ts";
 
 const GRAPH = graphOf(INSIDE, []);
 const ACROSS_GRAPH = graphOf(ACROSS, [INSIDE]);
@@ -80,7 +80,7 @@ describe("exact work: Inside at f with uses in L,R", () => {
     assert.ok(r.ok);
     const d = runDiscovery(r.run, 0, 0);
     assert.ok(d.executed);
-    assert.deepEqual([nodesOf(d.reached), nodesOf(d.value)], [12, 28], "reached 4 + 2 × 4, found 9 + 6 × 3 + 1");
+    assert.deepEqual([valueNodeCount(d.reached), valueNodeCount(d.value)], [12, 28], "reached 4 + 2 × 4, found 9 + 6 × 3 + 1");
   });
 
   test("calculation: 13 keys, 1,486 key octets (8 × 45 + 8 × 62 + 10 × 63), 26 present hits", () => {

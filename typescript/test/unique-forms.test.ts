@@ -21,7 +21,7 @@ import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, retain, valueOf } from "./retain-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
 import { itemsOf } from "./pointed-fixture.ts";
-import { decl, opd, program, X, I_ } from "./policy-fixture.ts";
+import { decl, I_, opd, program, v2, X } from "./policy-fixture.ts";
 import { arg, call, iface, imp, port } from "./calls-fixture.ts";
 import { rec, opt } from "./hand.ts";
 import { ctor } from "./compare-fixture.ts";
@@ -62,7 +62,7 @@ describe("the checked attach instruction of Unique", () => {
     assert.deepEqual(x.expressions.map((e) => [e.path, hex(bytes.subarray(e.start, e.end))]), [[[3], clean(E)], [[4], clean(F)]]);
     // E: record, field, row, field, row (5); F: record and two of field, field, row (7).
     assert.equal(x.checked, 12);
-    assert.equal(enc(makeEmpty(x.result)), clean(ar(DETAILS_T, ar())), "the inferred type is the details type, Option included");
+    assert.equal(pairHex(makeEmpty(x.result)), clean(ar(DETAILS_T, ar())), "the inferred type is the details type, Option included");
     assert.deepEqual(x.parameters, []);
     // A value parameter read only by F is a parameter of the instruction.
     const withR = unique({
@@ -119,10 +119,9 @@ function witnessesTy(): ValueType {
   return typeOf(valueOf(availableHex([])));
 }
 import { inspectValue } from "../src/value.ts";
-import { enc, payloadOf, v2 } from "./helpers/claims.ts";
+import { pairHex, payloadOf } from "./helpers/claims.ts";
 import { MAPS } from "./helpers/operations.ts";
-import { B, none, some, T } from "./helpers/targets.ts";
-import { option, record, set, text } from "./helpers/types.ts";
+import { B, none, option, record, set, some, T, text } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
 const typeOf = (v: Value) => inspectValue(v).type;
 
@@ -239,7 +238,7 @@ describe("relations §14 inside a program", () => {
     assert.deepEqual(digest(byKey.result), [440, "a9a2048bb4c6694923a36569bbb4c6bdf6402b2a8422fc8588f2514b03a055bf"]);
     for (const i of [1, 2]) assert.deepEqual(keyLinks.contributors[byKey.attachmentSources(i)[1]!], [0, 3], "e and e2 through position 1 to m and q");
     const back = opOf(k.run, 4);
-    assert.equal(enc(back.result), enc(toolSet(SEVEN)));
+    assert.equal(pairHex(back.result), pairHex(toolSet(SEVEN)));
     const bk = back.links();
     assert.ok(bk.kind === "project");
     assert.ok(bk.contributors.every((c) => c.length === 1), "each tool has one contributor, the misses included");
@@ -320,14 +319,14 @@ describe("operand roles: one declaration twice, two declarations, two ports of o
     const both = opOf(r.run, 1);
     const c = runCall(r.run, 0, 0);
     assert.ok(c.executed);
-    assert.equal(enc(both.input), enc(c.ports[1]!.value), "the left role is the details port");
-    assert.equal(enc(both.rightInput!), enc(c.ports[0]!.value), "the right role is the support port");
+    assert.equal(pairHex(both.input), pairHex(c.ports[1]!.value), "the left role is the details port");
+    assert.equal(pairHex(both.rightInput!), pairHex(c.ports[0]!.value), "the right role is the support port");
     const m = okModel(uniqueModel(31, 13));
     // Each details row's right finds the one support row that equals it, None included (a's key is None).
     assert.deepEqual(both.links().kind === "attach" && (both.links() as { attached: [number, number | null][] }).attached.map(([, j]) => j), m.supportRow);
-    assert.equal(payloadOf(enc(both.leftKey(0))), ar(), "a's key is None");
-    assert.equal(enc(c.ports[0]!.value), clean(supportHex(m)));
-    assert.equal(enc(c.ports[1]!.value), clean(detailsHex(m)));
+    assert.equal(payloadOf(pairHex(both.leftKey(0))), ar(), "a's key is None");
+    assert.equal(pairHex(c.ports[0]!.value), clean(supportHex(m)));
+    assert.equal(pairHex(c.ports[1]!.value), clean(detailsHex(m)));
     assert.equal(both.operation.operand !== both.operation.rightOperand, true, "two ports keep two private names");
   });
 });
@@ -362,7 +361,7 @@ describe("constructors in keys, a parameter used only in F, an empty right side 
           const x = inspectKey(found, "right", j);
           assert.deepEqual([x.root, x.position, x.count], ["right", j, 1]);
           assert.deepEqual(x.site(0), { path: [], kind: "set", items: 1, reached: true, elements: 1 });
-          assert.equal(payloadOf(enc(x.collection(0)!)), ar(tx(j === 0 ? "uses" : "quotes")), `right ${j}${j === 0 ? ", unrequested" : ""}`);
+          assert.equal(payloadOf(pairHex(x.collection(0)!)), ar(tx(j === 0 ? "uses" : "quotes")), `right ${j}${j === 0 ? ", unrequested" : ""}`);
         }
         assert.equal(found.rightSize, 2);
         assert.equal(found.inputSize, left === 9 ? 2 : 0);

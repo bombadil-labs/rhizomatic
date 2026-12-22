@@ -40,25 +40,23 @@ import {
   ar, bodyHex, bs, clean, header, HEADER_T, hex, J, K, pointer, POINTER_T, PROOF_T, proofRow, rec, REF_KEY_T, refKey, response, row,
   SEED_K, sha, signBy, tg, unhex, type BodySpec,
 } from "./hand.ts";
-import { stipulated, type Call } from "./helpers/columns.ts";
+import { askedAny, noRetry, pinsAsked, stipulated, type Call } from "./helpers/columns.ts";
+import { delivered, OUT_DISPUTE, pairName, positionOf, qOf, strictAt } from "./helpers/endpoints.ts";
 import {
-  askedAny, caseOf, delivered, eq, local, member, noRetry, OUT_DISPUTE, pairName, pinsAsked, positionOf, qOf, refIn, self, strictAt,
-} from "./helpers/endpoints.ts";
-import { and, lit, param } from "./helpers/expressions.ts";
+  and, caseOf, countedReads, eq, lit, local, matchingOf, member, not, or, param, pointerOf, row as rowS, self,
+} from "./helpers/expressions.ts";
 import { bindTo, SH, SS, TH } from "./helpers/rules.ts";
 import {
   causesHex, decisionsHex, dOf, HEAD, NEG_EMPTY, NOTE1, NOTE2, notesCollide, ok, outputsOf, publishedIn, reason, roleKey, ROLES2,
   rolesOf, RT, setT, survivorsHex,
 } from "./helpers/standing.ts";
-import { key, option, recordT, T_SET, type Ty } from "./helpers/types.ts";
-import { bytesOf, keyValue, make } from "./helpers/values.ts";
-import { omitPtr, withholdPtr } from "./helpers/withheld.ts";
+import { key, option, recordT, refT, T_SET, type Ty } from "./helpers/types.ts";
+import { bytesOf, FALSE, keyValue, make, TRUE } from "./helpers/values.ts";
 import { a, b, both, c, d, f, LETTERS, nameOf, PROOF_MISS, REF, SPEC, type Store, type Vary } from "./rows-fixture.ts";
 import {
-  column, E0, FALSE, incomingAt, L0, lab, M, not, offer, offerFresh, or, pointersAt, pointersRows, Pt, qBody, qIn, qProof, qPtr, R0,
-  rowS, TRUE, withhold, type Holdings, type Lab,
+  column, E0, incomingAt, L0, lab, offer, offerFresh, omitPtr, pointersAt, pointersRows, qBody, qIn, qProof, qPtr, R0, withhold,
+  withholdPtr, type Holdings, type Lab,
 } from "./shared-pointers-fixture.ts";
-import { countedReads } from "./helpers/guards.ts";
 
 // ---------------------------------------------------------------------------------------------
 // §8's two roles and two paths: five bodies by K with absent times.
@@ -102,7 +100,7 @@ const KEYS_T = T_SET(key);
 const G_ROW: Ty = recordT(["ref", refTy], [SS, KEYS_T], ["target", refTy]);
 const G_TY: Ty = T_SET(G_ROW);
 const G_ROWS: [string, string[], string][] = [[f, [K], d], [b, [J], f], [a, [J], f], [a, [J, K], f], [a, [K], f], [c, [J], b], [c, [K], a]];
-const grants = (rows: [string, string[], string][]) => make(G_TY, rows.map(([r, ks, t]) => [["ref", refIn(r)], [SS, keysIn(ks)], ["target", refIn(t)]]));
+const grants = (rows: [string, string[], string][]) => make(G_TY, rows.map(([r, ks, t]) => [["ref", refT(r)], [SS, keysIn(ks)], ["target", refT(t)]]));
 const G = grants(G_ROWS);
 /** Declarations in name order: K 0, grants 1, role 2. */
 const DECLS: ParameterDeclaration[] = [["K", "value", key], ["grants", "relation", G_TY], ["role", "value", textTy]];
@@ -573,17 +571,17 @@ const SOURCE_TY: Ty = T_SET(recordT(["key", recordT(["ref", refTy])], ["value", 
 function sourceOf(letter: string, keep?: readonly number[]): SourcePointers {
   const r = REF[letter]!;
   const rows = SPEC[letter]!.pointers.flatMap(([prole, tgt, ctx], pos) => (keep !== undefined && !keep.includes(pos) ? [] : [[
-    ["key", [["ref", refIn(r)]]],
+    ["key", [["ref", refT(r)]]],
     ["value", [["context", ctx === null ? { kind: "none" } : { kind: "some", value: { kind: "text", value: ctx } }],
-      ["position", { kind: "number", numerator: BigInt(pos), denominator: 1n }], ["ref", refIn(r)], ["role", { kind: "text", value: prole }],
+      ["position", { kind: "number", numerator: BigInt(pos), denominator: 1n }], ["ref", refT(r)], ["role", { kind: "text", value: prole }],
       ["target", targetInput(tgt)]]],
   ]]));
-  return prepareSource(make(refTy, refIn(r)), make(SOURCE_TY, rows));
+  return prepareSource(make(refTy, refT(r)), make(SOURCE_TY, rows));
 }
 /** The Target input of a hand target: a Ref or an Occurrence of a letter. */
 function targetInput(tgt: string): unknown {
   for (const k of Object.keys(REF)) {
-    if (clean(tgt) === clean(tg.ref(REF[k]!))) return refIn(REF[k]!);
+    if (clean(tgt) === clean(tg.ref(REF[k]!))) return refT(REF[k]!);
     if (clean(tgt) === clean(tg.occ(REF[k]!, 0))) return { kind: "occurrence", address: unhex(REF[k]!), position: 0n };
   }
   throw new Error("no such target");
@@ -666,7 +664,7 @@ describe("§20 one grant, one pointer or one copy fewer", () => {
 // ---------------------------------------------------------------------------------------------
 // Which failure hides the conflict?
 
-const ruleMatchOf = () => bindTo(plan([[[CORR20, "suppress"], [M(lit(FALSE)), "ignore"]], "dispute"]),
+const ruleMatchOf = () => bindTo(plan([[[CORR20, "suppress"], [matchingOf(lit(FALSE)), "ignore"]], "dispute"]),
   [["K", keyValue(K)], ["grants", G], ["role", textValue("uses")]]);
 const qualLPc: Vary = (s) => offerFresh(s.L!, qPtr(L0, c), pointersAt(L0, "c").resp, pointersAt(L0, "c").bodies, "02", "02");
 const HIDES: { name: string; vary: Vary; rule: () => BoundRule; seeds: string[]; visitC: boolean }[] = [
@@ -806,7 +804,7 @@ describe("§6 a grant must fit one withdrawal", () => {
   const G6_ROW: Ty = recordT(["delegate", key], ["end", timeTy], ["run", { kind: "entity" }], ["start", timeTy], ["target", refTy]);
   const G6_TY = T_SET(G6_ROW);
   const grant = (run: string, start: bigint, end: bigint) => [["delegate", { kind: "key", key: unhex(K) }], ["end", { kind: "time", microseconds: end }],
-    ["run", { kind: "entity", name: unhex(run) }], ["start", { kind: "time", microseconds: start }], ["target", refIn(t6)]];
+    ["run", { kind: "entity", name: unhex(run) }], ["start", { kind: "time", microseconds: start }], ["target", refT(t6)]];
   // Typed order: delegate, then end 5 < 10: the u grant is j = 0, the v grant j = 1.
   const GU = [grant(U, 0n, 5n)];
   const GUV = [grant(U, 0n, 5n), grant(V, 5n, 10n)];
@@ -822,21 +820,21 @@ describe("§6 a grant must fit one withdrawal", () => {
   const headerIn = (ref: string, authored: bigint | null) => [
     ["author", { kind: "key", key: unhex(K) }], ["authored", authored === null ? { kind: "none" } : { kind: "some", value: { kind: "time", microseconds: authored } }],
     ["generation", { kind: "number", numerator: 2n, denominator: 1n }], ["lower", { kind: "none" }], ["profile", { kind: "text", value: "preview.1" }],
-    ["ref", refIn(ref)], ["upper", { kind: "none" }]];
+    ["ref", refT(ref)], ["upper", { kind: "none" }]];
   const headerT: Ty = recordT(["author", key], ["authored", option(timeTy)], ["generation", { kind: "number" }], ["lower", option(timeTy)],
     ["profile", textTy], ["ref", refTy], ["upper", option(timeTy)]);
   const PAIR6: Ty = recordT(["source", refTy], [SH, option(headerT)], [SS, KEYS_T], ["target", refTy], [TH, option(headerT)]);
   function standalone(rows: unknown[], authored: bigint | null, extra: "scope" | "cites" | null, signers: string[]) {
     const body = unhex(bodyHex(nSpec(authored, extra)));
     const n = sha(body);
-    const pair = make(PAIR6, [["source", refIn(n)], [SH, { kind: "some", value: headerIn(n, authored) }], [SS, keysIn(signers)], ["target", refIn(t6)],
+    const pair = make(PAIR6, [["source", refT(n)], [SH, { kind: "some", value: headerIn(n, authored) }], [SS, keysIn(signers)], ["target", refT(t6)],
       [TH, { kind: "some", value: headerIn(t6, null) }]]);
     const ptr = (pos: number, prole: string, target: unknown) => [["context", { kind: "none" }], ["position", { kind: "number", numerator: BigInt(pos), denominator: 1n }],
-      ["ref", refIn(n)], ["role", { kind: "text", value: prole }], ["target", target]];
-    const group = [make(POINTER_TY, ptr(0, "negates", refIn(t6)))];
-    const ptrs = [ptr(0, "negates", refIn(t6)), ptr(1, "scope", { kind: "entity", name: unhex(U) }),
+      ["ref", refT(n)], ["role", { kind: "text", value: prole }], ["target", target]];
+    const group = [make(POINTER_TY, ptr(0, "negates", refT(t6)))];
+    const ptrs = [ptr(0, "negates", refT(t6)), ptr(1, "scope", { kind: "entity", name: unhex(U) }),
       ...(extra === null ? [] : [ptr(2, extra, { kind: "entity", name: unhex(V) })])];
-    const source = prepareSource(make(refTy, refIn(n)), make(SOURCE_TY, ptrs.map((p) => [["key", [["ref", refIn(n)]]], ["value", p]])));
+    const source = prepareSource(make(refTy, refT(n)), make(SOURCE_TY, ptrs.map((p) => [["key", [["ref", refT(n)]]], ["value", p]])));
     return judgeWithSource(rule6(rows), pair, group, source);
   }
   const CASES: { name: string; rows: unknown[]; authored: bigint | null; extra: "scope" | "cites" | null; signers: string[];
@@ -938,7 +936,7 @@ describe("checking the correlate form", () => {
     // Even with an empty relation the rule asks pointers(n).
     assert.deepEqual(ruleNeeds(plan([[[COR(lit(TRUE), lit(TRUE), lit(TRUE)), "ignore"]], "dispute"])), { matching: false, pointers: true });
     // The four kinds are numbered together in tree order.
-    const mixed = plan([[[or(M(lit(TRUE)), or(CORR20, or(Pt(lit(TRUE)), EX19))), "ignore"]], "dispute"]);
+    const mixed = plan([[[or(matchingOf(lit(TRUE)), or(CORR20, or(pointerOf(lit(TRUE)), EX19))), "ignore"]], "dispute"]);
     assert.deepEqual([0, 1, 2, 3].map((s) => ruleSite(mixed, 0, s)), ["matching", "correlate", "pointer", "exists"]);
     assert.deepEqual([0, 1, 2, 3].map((s) => ruleCorrelate(mixed, 0, s) !== null), [false, true, false, false]);
     assert.deepEqual([0, 1, 2, 3].map((s) => ruleExists(mixed, 0, s) !== null), [false, false, false, true]);
@@ -980,7 +978,7 @@ describe("checking the correlate form", () => {
     const C = eq(pSel("context"), lit(make(option(textTy), { kind: "some", value: { kind: "text", value: "c" } })));
     // E varies with the target: the two uses of c's one read find grant 6 at c → a and grant 5 at c → b.
     const TWICE = COR(some(pairSel("target")), F20, eq(gSel("ref"), pairSel("source")));
-    const rule = bindAll(plan([[[or(lit(TRUE), and(M(U), and(Pt(C), and(EX19, and(TWICE, TWICE))))), "dispute"]], "dispute"]));
+    const rule = bindAll(plan([[[or(lit(TRUE), and(matchingOf(U), and(pointerOf(C), and(EX19, and(TWICE, TWICE))))), "dispute"]], "dispute"]));
     for (const S of [[0, 1], [1, 0]]) {
       const meter = new DemandsWork();
       const run = ok(run20(lab({ S }), rule, dOf(f), meter));
@@ -1034,22 +1032,22 @@ describe("checking the correlate form", () => {
   });
 
   test("no correction form inside any argument of correlate, nor correlate inside any argument of another form", () => {
-    const forms = [M(lit(TRUE)), Pt(lit(TRUE)), EX19, CORR20];
+    const forms = [matchingOf(lit(TRUE)), pointerOf(lit(TRUE)), EX19, CORR20];
     for (const form of forms) {
       invalid([[[COR(form, lit(TRUE), lit(TRUE)), "ignore"]], "dispute"]);
       invalid([[[COR(lit(TRUE), form, lit(TRUE)), "ignore"]], "dispute"]);
       invalid([[[COR(E20, F20, form), "ignore"]], "dispute"]);
       invalid([[[COR(E20, F20, ["if", lit(TRUE), lit(TRUE), form]), "ignore"]], "dispute"], DECLS, "even in an unused arm");
     }
-    invalid([[[M(CORR20), "ignore"]], "dispute"]);
-    invalid([[[Pt(CORR20), "ignore"]], "dispute"]);
+    invalid([[[matchingOf(CORR20), "ignore"]], "dispute"]);
+    invalid([[[pointerOf(CORR20), "ignore"]], "dispute"]);
     invalid([[[EX(CORR20, lit(TRUE), lit(TRUE)), "ignore"]], "dispute"]);
     invalid([[[EX(lit(TRUE), CORR20, lit(TRUE)), "ignore"]], "dispute"]);
     invalid([[[EX(sel("source"), sel("ref"), CORR20), "ignore"]], "dispute"]);
   });
 
   test("an outer binder is reserved and unreadable in each argument; disjoint arguments may reuse a name", () => {
-    const someA = lit(make(option(refTy), { kind: "some", value: refIn(a) }));
+    const someA = lit(make(option(refTy), { kind: "some", value: refT(a) }));
     const outer = (inner: unknown) => caseOf(someA, lit(FALSE), "x", inner);
     const rebind = (absent: unknown, body: unknown) => caseOf(someA, absent, "x", body);
     invalid([[[outer(COR(some(local("x")), F20, lit(TRUE))), "ignore"]], "dispute"], DECLS, "capture in E");
@@ -1107,7 +1105,7 @@ describe("misuse and inspection", () => {
   });
 
   test("a later test finds both grants on the last source row after an earlier site misses", () => {
-    const p = plan([[[Pt(lit(FALSE)), "ignore"], [CORR20, "suppress"]], "dispute"]);
+    const p = plan([[[pointerOf(lit(FALSE)), "ignore"], [CORR20, "suppress"]], "dispute"]);
     const af = supplied("a>f");
     const j = judgeWithSource(bindAll(p, "quotes"), af.pair, af.group, sourceOf("a"));
     assert.equal(inspectJudgment(j).winner, 1);
@@ -1231,10 +1229,10 @@ describe("work and limits", () => {
     const rel = make(NT, Array.from({ length: n }, (_, i) => [["k", { kind: "number", numerator: BigInt(i), denominator: 1n }]]));
     const rule = bindTo(plan([[[COR(["record", []], ["record", []], lit(predicate), ["N"]), "ignore"]], "dispute"], [["N", "relation", NT]]), [["N", rel]]);
     const x = sha("78"), y = sha("79");
-    const ptr = (pos: number) => [["context", { kind: "none" }], ["position", { kind: "number", numerator: BigInt(pos), denominator: 1n }], ["ref", refIn(x)],
-      ["role", { kind: "text", value: "uses" }], ["target", refIn(y)]];
-    const source = prepareSource(make(refTy, refIn(x)), make(SOURCE_TY, Array.from({ length: q }, (_, i) => [["key", [["ref", refIn(x)]]], ["value", ptr(i)]])));
-    const pair = make(recordT(["source", refTy], ["target", refTy]), [["source", refIn(x)], ["target", refIn(y)]]);
+    const ptr = (pos: number) => [["context", { kind: "none" }], ["position", { kind: "number", numerator: BigInt(pos), denominator: 1n }], ["ref", refT(x)],
+      ["role", { kind: "text", value: "uses" }], ["target", refT(y)]];
+    const source = prepareSource(make(refTy, refT(x)), make(SOURCE_TY, Array.from({ length: q }, (_, i) => [["key", [["ref", refT(x)]]], ["value", ptr(i)]])));
+    const pair = make(recordT(["source", refTy], ["target", refTy]), [["source", refT(x)], ["target", refT(y)]]);
     return { rule, source, pair, group: [make(POINTER_TY, ptr(0))] };
   }
 

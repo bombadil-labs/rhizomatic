@@ -41,20 +41,19 @@ import { A_SPEC as BODY_A, ar, bs, clean, header, hex, o1, O1_PROOF, refKey, sha
 import { described, fresh, item, verdict } from "./inputs-fixture.ts";
 import { graphOf, lazyValue, value } from "./restrictions-helpers.ts";
 import {
-  choiceOf, FILTER, FILTER_PIN, K_FILTER, K_FILTER_REF, pairValue, RELAY, RELAY_LABELS, selectionOf, E_PARENT,
+  choiceOf, E_PARENT, FILTER, FILTER_PIN, K_FILTER, K_FILTER_REF, pairValue, quiet, RELAY, RELAY_LABELS, selectionOf,
 } from "./root-fixture.ts";
 import { R_ARG } from "./invocation-fixture.ts";
-import { checkItem, produce, runOf, type Inputs } from "./produce-fixture.ts";
+import { checkItem, produce, R_GRAPH, runOf, type Inputs } from "./produce-fixture.ts";
 import { P as P_BYTES, JONE, PIN, POLICY, ONE as ONE_BYTES, TWO as TWO_BYTES } from "./publication-fixture.ts";
 import { ONE_PUB } from "./invocation-fixture.ts";
 import { bindOf, labOf, SNAPSHOTS, tableOf as labTableOf, type Snapshot } from "./handoff-fixture.ts";
 import { BUDGET, G, REPORT } from "./threshold-fixture.ts";
-import { LOOSE } from "./loose-fixture.ts";
-import { cases, directSelection, ECHO16, PAIR, SCAN } from "./entered-fixture.ts";
+import { LOOSE, tool } from "./loose-fixture.ts";
+import { cases, directSelection, ECHO16, PAIR, pairInputs, SCAN } from "./entered-fixture.ts";
 import type { Call } from "./policy-fixture.ts";
 import { decl, OK_T, opd, program } from "./policy-fixture.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
-import { pairInputs, quiet, R_GRAPH, tool } from "./helpers/inputs.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Comparing a description with the run that produced the item

@@ -53,7 +53,7 @@ import {
   uniqueCite, uniqueCiteArgHexes, uniqueCiteInputs, uniqueCiteInvocation, uniqueCiteModel, uniqueCiteRun, verifyUniqueCite, E,
   type UniqueCiteRun, type UniqueModel, type UniqueSuccess,
 } from "./unique-fixture.ts";
-import { enc, payloadOf } from "./helpers/claims.ts";
+import { pairHex, payloadOf } from "./helpers/claims.ts";
 
 /** §45's example at (31,0,0): [octets, SHA-256]. */
 const EXAMPLE = {
@@ -181,14 +181,14 @@ function calculationPath(calc: BasisCalculation): Path {
 function positionsOf(p: Path, model: UniqueModel): number[] {
   const m: UniqueSuccess = okModel(model);
   const u: OperationRun = p.found;
-  assert.equal(enc(u.rightInput!), availableHex(m.available), `${p.name}: available`);
-  assert.equal(enc(u.result), clean(detailsHex(m)), `${p.name}: details`);
-  assert.equal(enc(p.shown.result), clean(supportHex(m)), `${p.name}: support`);
+  assert.equal(pairHex(u.rightInput!), availableHex(m.available), `${p.name}: available`);
+  assert.equal(pairHex(u.result), clean(detailsHex(m)), `${p.name}: details`);
+  assert.equal(pairHex(p.shown.result), clean(supportHex(m)), `${p.name}: support`);
   const shown = p.shown.links();
   assert.ok(shown.kind === "project");
   const out = [u.inputSize, u.rightSize, p.shown.resultSize];
   for (let i = 0; i < u.inputSize; i += 1) {
-    assert.equal(payloadOf(enc(u.inputRow(i))), askedRowP(m.asked[i]!));
+    assert.equal(payloadOf(pairHex(u.inputRow(i))), askedRowP(m.asked[i]!));
     const [, right]: [number, number | null] = u.attachmentSources(i);
     assert.equal(right, m.right[i], `${p.name}: right of ${i}`);
     const k: number = shown.contributors.findIndex((c) => c.includes(i));
@@ -205,23 +205,23 @@ function positionsOf(p: Path, model: UniqueModel): number[] {
 function followDetail(p: Path, i: number): [number, number][] {
   const [, right] = p.found.attachmentSources(i);
   assert.ok(right !== null, "a Some");
-  const row = enc(p.found.rightRow(right));
-  assert.equal(enc(p.available), enc(p.found.rightInput!), `${p.name}: Unique's available is its argument`);
-  assert.equal(enc(p.available), enc(p.picked), `${p.name}: the argument is picked's selected port`);
-  assert.equal(enc(p.picked), enc(p.both.result), `${p.name}: the port is Cite's both.rows`);
-  assert.equal(enc(p.both.resultRow(right)), row, `${p.name}: the same row of both`);
+  const row = pairHex(p.found.rightRow(right));
+  assert.equal(pairHex(p.available), pairHex(p.found.rightInput!), `${p.name}: Unique's available is its argument`);
+  assert.equal(pairHex(p.available), pairHex(p.picked), `${p.name}: the argument is picked's selected port`);
+  assert.equal(pairHex(p.picked), pairHex(p.both.result), `${p.name}: the port is Cite's both.rows`);
+  assert.equal(pairHex(p.both.resultRow(right)), row, `${p.name}: the same row of both`);
   const out: [number, number][] = [];
   for (const [role, q] of p.both.unionSources(right)) {
     const side = p.sides[role === "left" ? 0 : 1];
     const input = role === "left" ? p.both.inputRow(q) : p.both.rightRow(q);
-    assert.equal(enc(input), row, `${p.name}: the exact row of ${role} ${q}`);
-    assert.equal(enc(role === "left" ? p.both.input : p.both.rightInput!), enc(side.port), `${p.name}: the union operand is that call's port`);
+    assert.equal(pairHex(input), row, `${p.name}: the exact row of ${role} ${q}`);
+    assert.equal(pairHex(role === "left" ? p.both.input : p.both.rightInput!), pairHex(side.port), `${p.name}: the union operand is that call's port`);
     const kept = side.kept.links();
     assert.ok(kept.kind === "where");
     const seen = kept.kept[q]!;
     assert.equal(kept.decisions[seen], true);
-    assert.equal(enc(side.kept.resultRow(q)), row);
-    assert.equal(enc(side.kept.inputRow(seen)), row, `${p.name}: the child's seen row`);
+    assert.equal(pairHex(side.kept.resultRow(q)), row);
+    assert.equal(pairHex(side.kept.inputRow(seen)), row, `${p.name}: the child's seen row`);
     out.push([role === "left" ? 0 : 1, seen]);
   }
   return out;
@@ -404,12 +404,12 @@ describe("§45: from Some to a's body, on execution and after transport", () => 
       assert.deepEqual(p.found.storage(), { requests: 3, references: 0, groups: 1, positions: 2 });
       assert.deepEqual(p.found.group(0), [0, 1], `${p.name}: the unrequested group of two stays`);
       for (const j of [0, 1]) {
-        assert.equal(payloadOf(enc(p.found.rightRow(j))), witnessRowHex(okModel(uniqueCiteModel(25, 0, 1)).available[j]!));
+        assert.equal(payloadOf(pairHex(p.found.rightRow(j))), witnessRowHex(okModel(uniqueCiteModel(25, 0, 1)).available[j]!));
         // Each unrequested row still came from one selection.
         const sources = p.both.unionSources(j);
         assert.deepEqual(sources, [[j === 0 ? "left" : "right", 0]]);
       }
-      assert.equal(enc(p.shown.result), clean(supportHex(uniqueCiteModel(25, 0, 1))), "three misses project to one None");
+      assert.equal(pairHex(p.shown.result), clean(supportHex(uniqueCiteModel(25, 0, 1))), "three misses project to one None");
     }
   });
 
@@ -477,7 +477,7 @@ describe("§45: from Some to a's body, on execution and after transport", () => 
           assert.equal(hex(held.response!), pointersAt(h, "a").resp);
           assert.deepEqual(held.candidates.map(hex), [hex(BODY.a!)]);
           assert.ok(q.response.form === "rows");
-          assert.equal(enc(q.response.rows), enc(side.kept.input));
+          assert.equal(pairHex(q.response.rows), pairHex(side.kept.input));
           const { o } = stipulated(qPtr(h, a), pointersAt(h, "a").resp);
           assert.deepEqual(request.authorities.map((t) => [hex(t.issuer), hex(t.observer), hex(t.observation)]), [[K, J, sha(hex(o))]]);
         }
@@ -498,7 +498,7 @@ describe("§45: from Some to a's body, on execution and after transport", () => 
       // checked's entry carries asked and picked.witnesses.
       const root = sha(report({ left: l, x, y }).ok ? at(l, x, y).items.invocation : "");
       const args = uniqueCiteArgHexes({ left: l, x, y });
-      const witnesses = enc(runPath(at(l, x, y).run).picked);
+      const witnesses = pairHex(runPath(at(l, x, y).run).picked);
       assert.equal(hex(traceBytes(t, 3)), callHex(root, 1, [valuePairHex(valueOf(args[4]!)), witnesses]));
       const answers = (log as { kind: string }[]).filter((c) => c.kind === "answer");
       assert.equal(answers.length, 2, "one answer callback per store; the second read reuses both");
@@ -579,7 +579,7 @@ describe("§45: import and call sites, changed choices, withheld deliveries and 
     const r = runCalls(o.selection(), o.args(), ["witnesses"], [], "replay", false, null, o.table(log) as never, o.assignments as never, [], () => true);
     assert.ok(r.outcome.ok, refusal(r.outcome));
     assert.equal(runCall(r.outcome.run, 0, 1).executed, false, "checked is idle");
-    assert.equal(arrayItems(payloadOf(enc(runPath0(r.outcome.run)))).length, 2);
+    assert.equal(arrayItems(payloadOf(pairHex(runPath0(r.outcome.run)))).length, 2);
     const designated: unknown[] = [];
     const d = runCalls(o.selection(), o.args(), ["witnesses"], ["details"], "replay", false, null, o.table(designated) as never, o.assignments as never, [], () => true);
     assert.equal(refusal(d.outcome), "invalid-binding []");

@@ -27,10 +27,9 @@ import {
   type RequestInput,
 } from "../src/request.ts";
 import { decodeValue, encodeValue, hasType, isValue, makeValue, Value, ValueWork, type ValueType } from "../src/value.ts";
-import { bs, clean, hd, hex, NULL, tx } from "./hand.ts";
-import { A_REF, int, sha } from "./helpers/cbor.ts";
-import { none, some, T } from "./helpers/targets.ts";
-import { key, option, record, ref, set, target, text, type Ty } from "./helpers/types.ts";
+import { bs, clean, hd, hex, int, NULL, sha, tx } from "./hand.ts";
+import { A_REF } from "./helpers/cbor.ts";
+import { key, none, option, record, ref, set, some, T, target, text, type Ty } from "./helpers/types.ts";
 
 // ---------------------------------------------------------------------------------------------
 // A hand encoder for test inputs (02 §1). Hex strings in, hex strings out.

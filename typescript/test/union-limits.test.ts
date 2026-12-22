@@ -21,8 +21,7 @@ import { itemsOf } from "./addresses-fixture.ts";
 import { argsOf, clipsAt, clipsHex, POOL, poolRun, WEST_TWICE } from "./pool-fixture.ts";
 import { CITE, citeInputs, citeRun, POINTED } from "./cite-fixture.ts";
 import { valueOf } from "./retain-fixture.ts";
-import { B } from "./helpers/targets.ts";
-import { bool, list, num, record, set, type Ty } from "./helpers/types.ts";
+import { B, bool, list, num, record, set, type Ty } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
 
 const N = (n: number) => ({ kind: "number", numerator: BigInt(n), denominator: 1n });

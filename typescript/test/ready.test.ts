@@ -34,9 +34,9 @@ import { answersOf } from "./reproduce-fixture.ts";
 import { REF_KEY_T, refKey } from "./hand.ts";
 import { BODY, REF } from "./inside-fixture.ts";
 import {
-  answerHex, ar, basisOf, bs, candidatesHex, clean, column, D_T, evaluationOf, GRID_UNAVAILABLE, hex, holdAt, I_T, invocationHex, P_T, pointersResp, qPtr,
+  answerHex, ar, basisOf, bs, candidatesHex, clean, columnTotals, D_T, evaluationOf, GRID_UNAVAILABLE, hex, holdAt, I_T, invocationHex, P_T, pointersResp, qPtr,
   readyInputs, wantedHex,
-  READY, READY_FILE, READY_PIN, readyModel, readyRun, replayHex, responseItem, sha, sized, streamHex, tx, unhex, verifyReady,
+  READY, READY_FILE, READY_PIN, readyModel, readyRun, handReplay, responseItem, sha, sized, streamHex, tx, unhex, verifyReady,
   type Binding, type ReadyRun,
 } from "./ready-fixture.ts";
 import { calculationPositions, runPositions, runReportEvidence } from "./ready-paths.ts";
@@ -139,7 +139,7 @@ describe("§52: the example, the levels and the selections", () => {
     assert.equal(r.items.invocation, invocationHex());
     assert.equal(r.items.evaluation, evaluationOf(r.items.invocation, m));
     assert.equal(r.items.basis, basisOf(m));
-    assert.equal(r.items.replay, replayHex(r.items.evaluation, r.items.basis));
+    assert.equal(r.items.replay, handReplay(r.items.evaluation, r.items.basis));
     // Four requests: strict true at L·a and R·a, false at L·f and R·f; eight authentications.
     const ev = arrayItems(r.items.evaluation);
     assert.deepEqual(arrayItems(ev[6]!).map((q) => arrayItems(q)[3]), ["f5", "f4", "f5", "f4"]);
@@ -379,9 +379,9 @@ describe("§52: what failed?", () => {
 describe("§52: the grid of holdings and questions", () => {
   test("64 runs: the seven columns, 160 uses of 96 entries (64 strict) and 44 found rows; Answer and Candidates equal the model's", () => {
     const all = GRID.map((o) => report(o).items);
-    for (const k of ["answer", "candidates", "invocation", "evaluation", "basis", "replay"] as const) assert.deepEqual(column(all.map((i) => i[k])), COLUMNS[k], k);
+    for (const k of ["answer", "candidates", "invocation", "evaluation", "basis", "replay"] as const) assert.deepEqual(columnTotals(all.map((i) => i[k])), COLUMNS[k], k);
     const ms = GRID.map((o) => readyModel(o));
-    assert.deepEqual(column(ms.map((m) => stripSpaces(streamHex(m.positions)))), COLUMNS.positions);
+    assert.deepEqual(columnTotals(ms.map((m) => stripSpaces(streamHex(m.positions)))), COLUMNS.positions);
     const sum = (f: (m: ReturnType<typeof readyModel>) => number) => ms.reduce((n, m) => n + f(m), 0);
     assert.deepEqual([sum((m) => m.uses.length), sum((m) => m.table.length), sum((m) => m.table.filter((e) => e.strict).length), sum((m) => m.found.length)],
       [160, 96, 64, 44]);

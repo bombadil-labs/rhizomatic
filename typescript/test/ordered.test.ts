@@ -20,9 +20,8 @@ import {
   type ParameterDeclaration, type Value,
 } from "../src/value.ts";
 import { row, type X } from "./helpers/expressions.ts";
-import { checked } from "./helpers/summaries.ts";
-import { B, none, some, T } from "./helpers/targets.ts";
-import { bool, list, num, option, record, set, text, type Ty } from "./helpers/types.ts";
+import { checkedSummary } from "./helpers/operations.ts";
+import { B, bool, list, none, num, option, record, set, some, T, text, type Ty } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
 
 const N = (n: bigint | number, d: bigint | number = 1n): Target => ({ kind: "number", numerator: BigInt(n), denominator: BigInt(d) });
@@ -69,7 +68,7 @@ const out = (count: number, first: unknown, key: string, l: Target[], mean: unkn
 
 describe("relations §5 with all six reducers supplied", () => {
   test("the table: x, y and z; no w; result rows z, y, x; groups, orders, winners and list producers", () => {
-    const s = checked(summarize("K", "A", BY_ITEM, SIX), DECLS);
+    const s = checkedSummary(summarize("K", "A", BY_ITEM, SIX), DECLS);
     assert.deepEqual(s.reducerTags(), ["count", "collect", "list", "first", "sum", "mean"]);
     assert.deepEqual(s.reducerDirections(), [null, null, ["desc"], ["desc"], null, null]);
     assert.deepEqual(summaryType(s), set(OUT));
@@ -92,13 +91,13 @@ describe("relations §5 with all six reducers supplied", () => {
 
   test("order variants: empty gives b,c,a; rank desc then tag asc gives a,b,c; repeated and reversed delivery change nothing", () => {
     const tags = (r: SummaryRun) => r.ordering(xAt(r), 0).map((p) => ["b", "d", "c", "a", "e"][p]);
-    const one = (order: X) => ran(checked(summarize("K", "A", BY_ITEM, [["f", firstOf(order)]]), DECLS), [["K", K5], ["A", A5]]);
+    const one = (order: X) => ran(checkedSummary(summarize("K", "A", BY_ITEM, [["f", firstOf(order)]]), DECLS), [["K", K5], ["A", A5]]);
     assert.deepEqual(tags(one([])), ["b", "c", "a"]);
     assert.deepEqual(tags(one([[field(row, "rank"), "desc"], [field(row, "tag"), "asc"]])), ["a", "b", "c"]);
     // The b row twice and the rows reversed: the same Set, the same result and links.
     const twice = make(set(ROW), [...ROWS, ROWS[1]!].reverse());
     same(twice, A5);
-    const s = checked(summarize("K", "A", BY_ITEM, SIX), DECLS);
+    const s = checkedSummary(summarize("K", "A", BY_ITEM, SIX), DECLS);
     const a = ran(s, [["K", K5], ["A", A5]]);
     const b = ran(s, [["A", twice], ["K", K5]]);
     same(a.result, b.result);
@@ -106,7 +105,7 @@ describe("relations §5 with all six reducers supplied", () => {
     // Projecting to (item, amount) first: x count 2, sum −1/2, mean −1/4.
     const P = record(["amount", num], ["item", text]);
     const projected = make(set(P), ROWS.map((x) => [x[1], x[0]]));
-    const p = ran(checked(summarize("K", "A", BY_ITEM, [["c", COUNT], ["s", sumOf(field(row, "amount"))], ["m", meanOf(field(row, "amount"))]]),
+    const p = ran(checkedSummary(summarize("K", "A", BY_ITEM, [["c", COUNT], ["s", sumOf(field(row, "amount"))], ["m", meanOf(field(row, "amount"))]]),
       [["K", "relation", set(KT)], ["A", "relation", set(P)]]), [["K", K5], ["A", projected]]);
     same(p.result, make(set(record(["c", num], ["key", text], ["m", option(num)], ["s", option(num)])), [
       [["c", N(0)], ["key", T("z")], ["m", none], ["s", none]], [["c", N(1)], ["key", T("y")], ["m", some(N(0))], ["s", some(N(0))]],
@@ -118,7 +117,7 @@ describe("relations §5 with all six reducers supplied", () => {
     // E (field, row) on all five rows: 10. Over x's three rows and y's one: collect 2, list V 2 and its
     // term 2, first's term 2, sum 2, mean 2: 12 per row, 48. Count runs no term.
     const m = new ExpressionWork();
-    const r = ran(checked(summarize("K", "A", BY_ITEM, SIX), DECLS), [["K", K5], ["A", A5]], m);
+    const r = ran(checkedSummary(summarize("K", "A", BY_ITEM, SIX), DECLS), [["K", K5], ["A", A5]], m);
     assert.equal(m.executed, 58);
     // x by rank desc: the stable merge sort of offsets [b, c, a] compares c with a, then b with a (a tie
     // broken by the whole row), then appends c: two per order, none for y's singleton.
@@ -126,7 +125,7 @@ describe("relations §5 with all six reducers supplied", () => {
   });
 
   test("with no reducers the result is the three requested keys", () => {
-    same(ran(checked(summarize("K", "A", BY_ITEM, []), DECLS), [["K", K5], ["A", A5]]).result, K5);
+    same(ran(checkedSummary(summarize("K", "A", BY_ITEM, []), DECLS), [["K", K5], ["A", A5]]).result, K5);
   });
 });
 
@@ -144,7 +143,7 @@ describe("typed orders, where CBOR order disagrees", () => {
   const rows = [vRow(N(1, 2), "b", some(N(-1))), vRow(N(-1), "aa", none), vRow(N(1), "ab", some(N(2)))];
   const A = make(set(V), rows);
   // Positions: 0 (−1,aa,None), 1 (1/2,b,Some −1), 2 (1,ab,Some 2).
-  const run = (order: X) => ran(checked(summarize("K", "A", LIT_TRUE, [["f", firstOf(order)], ["l", listOf(field(row, "t"), order)]]), VDECLS),
+  const run = (order: X) => ran(checkedSummary(summarize("K", "A", LIT_TRUE, [["f", firstOf(order)], ["l", listOf(field(row, "t"), order)]]), VDECLS),
     [["K", KTRUE], ["A", A]]);
   test("a negative Number, Texts of different lengths and an Option: ascending and descending", () => {
     assert.deepEqual(run([[field(row, "n"), "desc"]]).ordering(0, 0), [2, 1, 0]);
@@ -160,18 +159,18 @@ describe("typed orders, where CBOR order disagrees", () => {
     // The whole-row tie break stays ascending after a descending term that ties everything.
     assert.deepEqual(run([[LIT_TRUE, "desc"]]).ordering(0, 0), [0, 1, 2]);
     // A compound V: the whole row in each list position, equal values kept apart.
-    const r = ran(checked(summarize("K", "A", LIT_TRUE, [["l", listOf(["record", [["one", LIT_TRUE]]], [])]]), VDECLS), [["K", KTRUE], ["A", A]]);
+    const r = ran(checkedSummary(summarize("K", "A", LIT_TRUE, [["l", listOf(["record", [["one", LIT_TRUE]]], [])]]), VDECLS), [["K", KTRUE], ["A", A]]);
     same(r.resultRow(0), make(record(["key", bool], ["l", list(record(["one", bool]))]), [["key", B(true)], ["l", [[["one", B(true)]], [["one", B(true)]], [["one", B(true)]]]]]));
     assert.deepEqual([0, 1, 2].map((i) => r.listProducer(0, 0, i)), [0, 1, 2]);
   });
 
   test("a parameter read only in a later term is demanded and bound; an empty reducer name and one relation in both roles", () => {
     const decls: ParameterDeclaration[] = [...VDECLS, ["p", "value", num]];
-    const s = checked(summarize("K", "A", LIT_TRUE, [["", firstOf([[field(row, "t"), "asc"], [param("p"), "asc"]])]]), decls);
+    const s = checkedSummary(summarize("K", "A", LIT_TRUE, [["", firstOf([[field(row, "t"), "asc"], [param("p"), "asc"]])]]), decls);
     assert.deepEqual(runSummary(s, [["K", KTRUE], ["A", A]]), { ok: false, reason: "invalid-binding" });
     assert.equal(ran(s, [["K", KTRUE], ["A", A], ["p", make(num, N(1))]]).winner(0, 0), 0);
     // K in both roles: the winner of each key's singleton group is that row.
-    const self = ran(checked(summarize("K", "K", field(row, "key"), [["w", firstOf([])], ["l", listOf(field(row, "key"), [[field(row, "key"), "desc"]])]]),
+    const self = ran(checkedSummary(summarize("K", "K", field(row, "key"), [["w", firstOf([])], ["l", listOf(field(row, "key"), [[field(row, "key"), "desc"]])]]),
       [["K", "relation", set(record(["key", bool]))]]), [["K", make(set(record(["key", bool])), [[["key", B(false)]], [["key", B(true)]]])]]);
     assert.deepEqual([self.winner(0, 0), self.winner(1, 0), self.listProducer(1, 1, 0)], [0, 1, 1]);
   });
@@ -213,13 +212,13 @@ describe("static faults", () => {
   });
 
   test("controls: an empty order, a repeated pair and the whole row as a term check; a constant prefix leaves every winner", () => {
-    const base = ran(checked(item([["f", firstOf(RANK_DESC)]]), DECLS), [["K", K5], ["A", A5]]);
+    const base = ran(checkedSummary(item([["f", firstOf(RANK_DESC)]]), DECLS), [["K", K5], ["A", A5]]);
     for (const order of [[...RANK_DESC, ...RANK_DESC], [[LIT_TRUE, "asc"], ...RANK_DESC]]) {
-      const r = ran(checked(item([["f", firstOf(order)]]), DECLS), [["K", K5], ["A", A5]]);
+      const r = ran(checkedSummary(item([["f", firstOf(order)]]), DECLS), [["K", K5], ["A", A5]]);
       same(r.result, base.result);
       assert.deepEqual(r.ordering(xAt(r), 0), base.ordering(xAt(base), 0));
     }
-    const whole = ran(checked(item([["f", firstOf([[row, "asc"]])]]), DECLS), [["K", K5], ["A", A5]]);
+    const whole = ran(checkedSummary(item([["f", firstOf([[row, "asc"]])]]), DECLS), [["K", K5], ["A", A5]]);
     assert.deepEqual(whole.ordering(xAt(whole), 0), [0, 2, 3]);
   });
 
@@ -284,7 +283,7 @@ describe("static faults", () => {
 // Inspection and misuse
 
 describe("inspection and misuse", () => {
-  const s = checked(summarize("K", "A", BY_ITEM, SIX), DECLS);
+  const s = checkedSummary(summarize("K", "A", BY_ITEM, SIX), DECLS);
   const r = ran(s, [["K", K5], ["A", A5]]);
   test("checks in order: result position, reducer position, tag, then list position; RangeError and TypeError", () => {
     assert.throws(() => r.ordering(3, 2), RangeError);

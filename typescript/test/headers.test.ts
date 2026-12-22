@@ -37,7 +37,7 @@ import {
   A, B, C, CHECK, CHECK_PIN, checkClaim, checkModel, checkPorts, fifteen, headerOf, OCTAL, positionsIn, PROOF_RESP_T, resultPairs, SIXTEEN_PUBLISHED,
   sixteenEdits, usedEntries, type Question,
 } from "./headers-fixture.ts";
-import { trace } from "./helpers/snapshots.ts";
+import { trace } from "./helpers/calculations.ts";
 import { enc } from "./helpers/values.ts";
 
 const GRAPH = lazyValue(() => graphOf(CHECK, []));

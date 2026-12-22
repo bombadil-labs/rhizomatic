@@ -20,8 +20,9 @@ import { accordTable, itemsOf } from "./accord-fixture.ts";
 import { declared } from "./threshold-fixture.ts";
 import { L0, type Call } from "./rows-fixture.ts";
 import { ar, bs, CHAIN, chainArgs, ECHOES, echoArgs, echoRun, I_T, keysHex, REF, rolesHex, SCOPES, sha, storesOf, unhex } from "./echoes-fixture.ts";
-import { calc, nodesOf, type Go, type Limited } from "./helpers/limits.ts";
-import { fits, stops } from "./helpers/programs.ts";
+import { valueNodeCount } from "./helpers/values.ts";
+import { calc } from "./calculation-fixture.ts";
+import { fits, stops, type Go, type Limited } from "./helpers/programs.ts";
 
 const ECHO_GRAPH = graphOf(ECHOES, []);
 const SCOPE_GRAPH = graphOf(SCOPES, [ECHOES]);
@@ -60,7 +61,7 @@ describe("exact work: Echoes at f with both roles in L,R", () => {
     assert.ok(r.ok);
     const d = runDiscovery(r.run, 0, 0);
     assert.ok(d.executed);
-    assert.deepEqual([nodesOf(d.reached), nodesOf(d.value)], [14, 52], "reached 4 + 2 × 5, found 9 + 6 × 7 + 1");
+    assert.deepEqual([valueNodeCount(d.reached), valueNodeCount(d.value)], [14, 52], "reached 4 + 2 × 5, found 9 + 6 × 7 + 1");
   });
 
   test("calculation: ten keys, 1,260 key octets, 20 present hits including the 13 empty replies, no rule step", () => {
@@ -223,7 +224,7 @@ describe("the 1,024-use ceiling", () => {
     assert.ok(zero.ok);
     const d = runDiscovery(zero.run, 0, 0);
     assert.ok(d.executed);
-    assert.deepEqual([d.visits, d.demands, nodesOf(d.reached)], [0, 0, 4 + 2 * 1025]);
+    assert.deepEqual([d.visits, d.demands, valueNodeCount(d.reached)], [0, 0, 4 + 2 * 1025]);
   });
 });
 

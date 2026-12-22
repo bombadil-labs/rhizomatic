@@ -31,11 +31,10 @@ import { ar, clean, sha, tx, unhex } from "./hand.ts";
 import { ALPHA_T, CLIPS_T, SITES_T } from "./alphabet-fixture.ts";
 import { argsOf, clipsAt, clipsHex, pool, POOL, POOL_PARAMS, poolInputs, poolRun, union } from "./pool-fixture.ts";
 import { cite, citeRun, callOf, CITE, POINTED } from "./cite-fixture.ts";
-import { enc } from "./helpers/claims.ts";
-import { ran } from "./helpers/operations.ts";
+import { pairHex } from "./helpers/claims.ts";
+import { opRan } from "./helpers/operations.ts";
 import { both, closure, standalone } from "./helpers/programs.ts";
-import { B, N, T } from "./helpers/targets.ts";
-import { bool, list, num, record, set, text, tuple, type Ty } from "./helpers/types.ts";
+import { B, bool, list, N, num, record, set, T, text, tuple, type Ty } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -49,7 +48,7 @@ function checked(item: unknown, params: readonly ParameterDeclaration[], m?: Exp
 }
 /** Union A and B of one Set type: the run and each result row's roles as [ordinal, position]. */
 function unite(type: Ty, a: Value, b: Value): { run: OperationRun; roles: [0 | 1, number][][] } {
-  const r = ran(checked(U, [["A", "relation", type], ["B", "relation", type]]), [["A", a], ["B", b]]);
+  const r = opRan(checked(U, [["A", "relation", type], ["B", "relation", type]]), [["A", a], ["B", b]]);
   return { run: r, roles: Array.from({ length: r.resultSize }, (_, j) => r.unionSources(j).map(([s, q]) => [s === "left" ? 0 : 1, q] as [0 | 1, number])) };
 }
 
@@ -259,16 +258,16 @@ describe("supplied rows: relations §2's final self union and its program form",
     const pl = projected.links();
     assert.ok(pl.kind === "project");
     assert.deepEqual(pl.contributors, [[0, 1]]);
-    const self = ran(checked(["union", ["P"], ["P"]], [["P", "relation", set(empty)]]), [["P", projected.result]]);
+    const self = opRan(checked(["union", ["P"], ["P"]], [["P", "relation", set(empty)]]), [["P", projected.result]]);
     assert.equal(self.resultSize, 1);
     assert.deepEqual(self.unionSources(0), [["left", 0], ["right", 0]], "both operand roles");
     assert.equal(self.input, self.rightInput, "one bound input");
     // The same projection on the empty relation has zero rows; its self union keeps the schema.
     const none = runOperation(checked(["project", ["A"], ["record", []]], [["A", "relation", set(vRow)]]), [["A", make(set(vRow), [])]]);
     assert.ok(none.ok && none.run.resultSize === 0);
-    const e = ran(checked(["union", ["P"], ["P"]], [["P", "relation", set(empty)]]), [["P", none.run.result]]);
+    const e = opRan(checked(["union", ["P"], ["P"]], [["P", "relation", set(empty)]]), [["P", none.run.result]]);
     assert.equal(e.resultSize, 0);
-    assert.equal(enc(e.result), enc(none.run.result));
+    assert.equal(pairHex(e.result), pairHex(none.run.result));
     assert.deepEqual(e.links(), { kind: "union", sources: [] });
   });
 
@@ -319,7 +318,7 @@ describe("supplied rows: order, shapes and identity", () => {
     const right = v(N(1, 3), N(1));
     const a = unite(n, left, right);
     assert.deepEqual(a.run.links(), { kind: "union", sources: [[["left", 0]], [["right", 0]], [["left", 1]], [["left", 2], ["right", 1]]] });
-    assert.equal(enc(a.run.result), enc(v(N(-1), N(1, 3), N(1, 2), N(1))));
+    assert.equal(pairHex(a.run.result), pairHex(v(N(-1), N(1, 3), N(1, 2), N(1))));
     // Text: "aa" < "b" by UTF-8 octets, though the CBOR length head puts "b" first.
     const t = set(record(["s", text]));
     const u = unite(t, make(t, [[["s", T("b")]]]), make(t, [[["s", T("aa")]]]));
@@ -362,11 +361,11 @@ describe("supplied rows: order, shapes and identity", () => {
     const b = make(r, rows([[1, "b"], [2, "c"], [5, "f"]]));
     const a2 = make(r, rows([[4, "e"], [2, "c"], [4, "e"], [0, "a"], [2, "c"]]));
     const b2 = make(r, rows([[5, "f"], [5, "f"], [2, "c"], [1, "b"]]));
-    assert.equal(enc(a2), enc(a));
-    assert.equal(enc(b2), enc(b));
+    assert.equal(pairHex(a2), pairHex(a));
+    assert.equal(pairHex(b2), pairHex(b));
     const x = unite(r, a, b);
     const y = unite(r, a2, b2);
-    assert.equal(enc(y.run.result), enc(x.run.result));
+    assert.equal(pairHex(y.run.result), pairHex(x.run.result));
     assert.deepEqual(y.run.links(), x.run.links());
     assert.deepEqual(x.roles, [[[0, 0]], [[1, 0]], [[0, 1], [1, 1]], [[0, 2]], [[1, 2]]]);
   });
@@ -414,7 +413,7 @@ describe("supplied rows: API misuse, bindings, reads and copies", () => {
   });
 
   test("forged handles and wrong kinds throw TypeError; bad positions throw RangeError; a union has no expression root", () => {
-    const r = ran(op(), [["A", A], ["B", Bv]]);
+    const r = opRan(op(), [["A", A], ["B", Bv]]);
     assert.throws(() => runOperation({} as CheckedOperation, []), TypeError);
     assert.throws(() => runOperation(new Proxy(op(), {}), [["A", A], ["B", Bv]]), TypeError);
     for (const f of [
@@ -428,7 +427,7 @@ describe("supplied rows: API misuse, bindings, reads and copies", () => {
     }
     assert.throws(() => r.inputRow(2), RangeError);
     assert.throws(() => r.rightRow(2), RangeError);
-    const where = ran(checked(["where", ["A"], ["literal", make(bool, B(true))]], [["A", "relation", n]]), [["A", A]]);
+    const where = opRan(checked(["where", ["A"], ["literal", make(bool, B(true))]], [["A", "relation", n]]), [["A", A]]);
     assert.throws(() => where.unionSources(0), TypeError);
     assert.throws(() => where.rightRow(0), TypeError);
   });
@@ -455,12 +454,12 @@ describe("supplied rows: API misuse, bindings, reads and copies", () => {
     for (const [i, v] of ([["A", A], ["B", Bv]] as unknown[]).entries()) {
       Object.defineProperty(bindings, i, { get: () => { entries += 1; return v; }, enumerable: true });
     }
-    ran(op(), bindings as Binding[]);
+    opRan(op(), bindings as Binding[]);
     assert.equal(entries, 2);
   });
 
   test("fresh copies: links, sources and rows are new on every call; mutation changes nothing", () => {
-    const r = ran(op(), [["A", A], ["B", Bv]]);
+    const r = opRan(op(), [["A", A], ["B", Bv]]);
     const l1 = r.links();
     assert.ok(l1.kind === "union");
     l1.sources[0]!.push(["right", 99]);
@@ -470,11 +469,11 @@ describe("supplied rows: API misuse, bindings, reads and copies", () => {
     s.pop();
     assert.deepEqual(r.unionSources(2), [["left", 1], ["right", 1]]);
     assert.notEqual(r.resultRow(0), r.resultRow(0));
-    assert.equal(enc(r.resultRow(2)), enc(make(record(["v", num]), [["v", N(3)]])));
+    assert.equal(pairHex(r.resultRow(2)), pairHex(make(record(["v", num]), [["v", N(3)]])));
     assert.equal(r.bindings().length, 2);
     // The result is a checked Set usable as a relation argument of another run, unchanged.
-    const again = ran(op(), [["A", r.result], ["B", r.result]]);
-    assert.equal(enc(again.result), enc(r.result));
+    const again = opRan(op(), [["A", r.result], ["B", r.result]]);
+    assert.equal(pairHex(again.result), pairHex(r.result));
   });
 
   test("in a fresh process, whichever changed module loads first, a union checks and runs alike", () => {

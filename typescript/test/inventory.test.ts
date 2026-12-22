@@ -41,7 +41,7 @@ import { calculated, stage } from "./calculation-fixture.ts";
 import { calcCensusPositions, runCensusPositions } from "./census-paths.ts";
 import {
   allBodies, allResp, answerHex, ar, basisOf, bs, candidatesHex, CENSUS, censusInputs, censusModel, censusRun, evaluationOf, evidenceOf, headerHex, hex,
-  invocationHex, replayHex, sha, sized, storesAt, streamHex, tx, unavailableAt, unhex, type CensusModel, type CensusRun, type Comp,
+  invocationHex, handReplay, sha, sized, storesAt, streamHex, tx, unavailableAt, unhex, type CensusModel, type CensusRun, type Comp,
 } from "./census-fixture.ts";
 import { ALL_KEY, author, message } from "./hand.ts";
 import {
@@ -459,7 +459,7 @@ describe("§58: the two Census Basis edits", () => {
   test("the original Evaluation with the new Basis: calculation gives the new reports; verification fails at the Basis comparison", () => {
     const old = claimAt("old");
     const edited = claimOf(old.evaluation, claimAt("new").basis, old.invocation);
-    assert.equal(edited.replay, replayHex(old.evaluation, claimAt("new").basis), "a fresh Replay address");
+    assert.equal(edited.replay, handReplay(old.evaluation, claimAt("new").basis), "a fresh Replay address");
     followCalculation(calculated(edited.basis, GRAPH), edited.basis, "new");
     const v = offline(edited, recipient());
     assert.deepEqual([v.r.ok, v.meter.executions, v.meter.verified, v.meter.comparisons], [false, 1, 0, 2]);

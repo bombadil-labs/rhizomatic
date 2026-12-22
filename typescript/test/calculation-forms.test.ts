@@ -31,8 +31,8 @@ import { decl, I_, opd, program, X } from "./policy-fixture.ts";
 import { arg, call, iface, imp, port } from "./calls-fixture.ts";
 import { num } from "./produce-fixture.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
-import { enc } from "./helpers/claims.ts";
-import { TRUE } from "./helpers/programs.ts";
+import { pairHex } from "./helpers/claims.ts";
+import { TRUE_LITERAL } from "./helpers/programs.ts";
 
 const N_R = rec(["n", "01"]);
 const A_T = ar("0d", N_R);
@@ -54,7 +54,7 @@ const CHILD = program({
 });
 const CHILD_IFACE = iface(CHILD_PARAMS, [], [port("vals", A_T), port("opened", E_T), port("echo", A_T)]);
 const summarize = (domain: string, input: string) =>
-  ar(tx("summarize"), domain, input, TRUE, ar(ar(tx("all"), ar(tx("collect"), N)), ar(tx("cnt"), ar(tx("count")))));
+  ar(tx("summarize"), domain, input, TRUE_LITERAL, ar(ar(tx("all"), ar(tx("collect"), N)), ar(tx("cnt"), ar(tx("count")))));
 const ROOT = program({
   params: [decl.param("lim", "value", "01"), decl.param("a", "relation", A_T), decl.param("spare", "value", "00"), decl.param("b", "relation", A_T)],
   imports: [imp("child", sha(CHILD), CHILD_IFACE)],
@@ -63,10 +63,10 @@ const ROOT = program({
     decl.ins("m", I_.match(opd("a"), opd("w", "rows"), X.row, X.row, "absent")),
     decl.ins("s", I_.match(opd("a"), opd("a"), X.row, X.row, "present")),
     decl.ins("j", ar(tx("join"), opd("a"), opd("a"), N, N)),
-    decl.ins("c1", call("child", [arg("x", "relation", opd("w", "rows")), arg("y", "value", X.param("lim")), arg("z", "value", TRUE)], [], ["vals", "opened"])),
+    decl.ins("c1", call("child", [arg("x", "relation", opd("w", "rows")), arg("y", "value", X.param("lim")), arg("z", "value", TRUE_LITERAL)], [], ["vals", "opened"])),
     decl.ins("c2", call("child", [arg("x", "relation", opd("a")), arg("y", "value", X.param("lim")), arg("z", "value", X.literal("00", "f4"))], [], ["echo"])),
     decl.ins("p", I_.project(opd("c1", "opened"), X.record(["n", X.field(X.row, "value")]))),
-    decl.ins("dom", ar(tx("values"), K_R, ar(X.record(["key", TRUE])))),
+    decl.ins("dom", ar(tx("values"), K_R, ar(X.record(["key", TRUE_LITERAL])))),
     decl.ins("g", summarize(opd("dom", "rows"), opd("p", "rows"))),
     decl.ins("g2", summarize(opd("dom", "rows"), opd("b"))),
   ],
@@ -140,7 +140,7 @@ describe("pure operations through the calculation", () => {
     const c1 = calculationInstruction(c, 0, 4);
     assert.ok(c1.executed && c1.operation === "call");
     // Every argument once in the imported order: x from w, y = lim though the child ignores it, z = true.
-    assert.deepEqual(c1.arguments.map(enc), [ar(A_T, aRows([6, 7])), ar("01", num(5)), ar("00", "f5")]);
+    assert.deepEqual(c1.arguments.map(pairHex), [ar(A_T, aRows([6, 7])), ar("01", num(5)), ar("00", "f5")]);
     const w = calculationInstruction(c, 0, 0);
     assert.ok(w.executed && w.operation === "where");
     assert.equal(c1.arguments[0], w.value);
@@ -160,7 +160,7 @@ describe("pure operations through the calculation", () => {
     const g2 = calculationInstruction(c, 0, 9);
     assert.ok(g.executed && g.operation === "summarize" && g2.executed && g2.operation === "summarize");
     // Equal rows, unrelated producers: equality alone supplies no edge.
-    assert.equal(enc(g.value), enc(g2.value));
+    assert.equal(pairHex(g.value), pairHex(g2.value));
     assert.notEqual(g.run.input, g2.run.input);
     const b = calculationArgument(c, 0, 3);
     assert.ok(b.present);
@@ -198,7 +198,7 @@ describe("pure operations through the calculation", () => {
     const g = calculationInstruction(c, 0, 8);
     assert.ok(g.executed && g.operation === "summarize");
     // The requested group exists with an empty collection and a zero count.
-    assert.equal(enc(g.value), ar(G_T, gRows([])));
+    assert.equal(pairHex(g.value), ar(G_T, gRows([])));
   });
   test("a wrong last result fails after all the earlier fields compare; a candidate with the right row count and wrong rows fails", () => {
     const meter = new CalculationWork();
@@ -227,8 +227,8 @@ describe("pure operations through the calculation", () => {
 const ONE_CHILD = program({
   params: [decl.param("x", "relation", A_T)],
   instructions: [
-    decl.ins("dom", ar(tx("values"), K_R, ar(X.record(["key", TRUE])))),
-    decl.ins("g", ar(tx("summarize"), opd("dom", "rows"), opd("x"), TRUE, ar(ar(tx("all"), ar(tx("collect"), X.literal("01", num(1)))))))],
+    decl.ins("dom", ar(tx("values"), K_R, ar(X.record(["key", TRUE_LITERAL])))),
+    decl.ins("g", ar(tx("summarize"), opd("dom", "rows"), opd("x"), TRUE_LITERAL, ar(ar(tx("all"), ar(tx("collect"), X.literal("01", num(1)))))))],
   outputs: [decl.out("groups", ar("0d", rec(["all", ar("0d", "01")], ["key", "00"])), opd("g", "rows"))],
 });
 const ONE_ROOT = program({

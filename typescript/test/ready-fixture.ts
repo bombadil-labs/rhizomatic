@@ -222,7 +222,7 @@ export function readyModel(o: ReadyRun = {}, w: World = W): ReadyModel {
   const keys = typedKeys(o.wanted ?? ["a", "f"]);
   const probes = keys.flatMap((key) => S.map((comp) => ({ comp, key, unavailable: isUnavailable(unav, comp, key) })));
   const reports: Report[] = [];
-  for (const comp of [...S].sort(textCmp)) {
+  for (const comp of [...S].sort(utf8Order)) {
     for (const u of [false, true]) {
       probes.forEach((p, d) => {
         if (p.comp === comp && p.unavailable === u) reports.push({ comp, key: p.key, unavailable: u, demand: d });
@@ -256,7 +256,7 @@ export function readyModel(o: ReadyRun = {}, w: World = W): ReadyModel {
   for (const p of probes) add(p.comp, p.key, false);
   for (const s of stricts) add(s.comp, s.key, true);
   const keyPairOf = (t: Letter) => clean(ar(REF_KEY_T, refKey(w.ref[t]!)));
-  const table = [...entries.values()].sort((x, y) => textCmp(x.comp, y.comp) || Buffer.compare(unhex(keyPairOf(x.key)), unhex(keyPairOf(y.key))));
+  const table = [...entries.values()].sort((x, y) => utf8Order(x.comp, y.comp) || Buffer.compare(unhex(keyPairOf(x.key)), unhex(keyPairOf(y.key))));
   const number = (comp: Comp, key: Letter) => table.findIndex((e) => e.comp === comp && e.key === key);
   const uses = [...probes.map((p) => number(p.comp, p.key)), ...stricts.map((s) => number(s.comp, s.key))];
   const positions = [reports.length, ...reports.map((r) => r.demand), stricts.length, ...uses, found.length];
@@ -301,7 +301,7 @@ export const evidenceOf = (e: TableEntry): EntryEvidence => {
 const keyPair = (t: Letter, w: World = W) => clean(ar(REF_KEY_T, refKey(w.ref[t]!)));
 /** The evaluation of 15 §§1–2 by hand: each table entry once with its strict flag, every accepted proof in octet order. */
 export function evaluationOf(invocation: string, m: ReadyModel, table: readonly TableEntry[] = m.table): string {
-  const comps = [...new Set(m.S)].sort(textCmp);
+  const comps = [...new Set(m.S)].sort(utf8Order);
   const requests: EvalRequest[] = table.map((e) => {
     const ev = evidenceOf(e);
     return { name: e.comp, index: "pointers", key: keyPair(e.key), strict: e.strict ? "f5" : "f4", authorities: [[hexK(), hexJ(), sha(ev.o)]] };
@@ -325,7 +325,7 @@ export function basisOf(m: ReadyModel, o: ReadyRun = {}, table: readonly TableEn
     name: e.comp, index: "pointers", key: keyPair(e.key), issuers: [[K, true]], qualification: "01", response: items[i]!,
   }));
   const rec2 = (fields: readonly (readonly [string, string, string])[]) => {
-    const s = [...fields].sort((x, y) => textCmp(x[0], y[0]));
+    const s = [...fields].sort((x, y) => utf8Order(x[0], y[0]));
     return ar(rec(...s.map(([n, t]) => [n, t] as [string, string])), ar(...s.map(([, , p]) => p)));
   };
   const answers = (o.answers ?? ["found"]);
@@ -384,7 +384,7 @@ export function splitModel(o: SplitRun = {}, w: World = W): SplitModel {
     }
   }
   const keyPairOf = (t: Letter) => clean(ar(REF_KEY_T, refKey(w.ref[t]!)));
-  const table = [...entries.values()].sort((x, y) => textCmp(x.comp, y.comp) || Buffer.compare(unhex(keyPairOf(x.key)), unhex(keyPairOf(y.key))));
+  const table = [...entries.values()].sort((x, y) => utf8Order(x.comp, y.comp) || Buffer.compare(unhex(keyPairOf(x.key)), unhex(keyPairOf(y.key))));
   const number = (e: TableEntry) => table.findIndex((x) => x.comp === e.comp && x.key === e.key);
   const uses = calls.flatMap((m) => m.uses.map((u) => number(m.table[u]!)));
   const deliveries: number[] = [];
@@ -439,7 +439,7 @@ export function splitBasisOf(s: SplitModel, o: SplitRun = {}, items: readonly st
     name: e.comp, index: "pointers", key: keyPair(e.key), issuers: [[K, true]], qualification: "01", response: items[i]!,
   }));
   const rec2 = (labels: readonly string[]) => {
-    const fs = labels.map((l) => splitField(s, l)).sort((x, y) => textCmp(x[0], y[0]));
+    const fs = labels.map((l) => splitField(s, l)).sort((x, y) => utf8Order(x[0], y[0]));
     return ar(rec(...fs.map(([n, t]) => [n, t] as [string, string])), ar(...fs.map(([, , p]) => p)));
   };
   return clean(basisHex({
@@ -452,6 +452,8 @@ export const splitCallHex = (invocation: string, instruction: number, o: SplitRu
   clean(callHex(sha(invocation), instruction, [valuePairHex(valueOf(wantedHex(splitWanted(o))))]));
 import { callHex } from "./invocation-fixture.ts";
 import type { Comp } from "./echoes-fixture.ts";
-import { columnMeta, comp, textCmp } from "./helpers/claims.ts";
+import { columnMeta, comp } from "./helpers/claims.ts";
+import { utf8Order } from "./helpers/cbor.ts";
 export { type Comp } from "./echoes-fixture.ts";
-export { column, columnMeta, replayHex, sized } from "./helpers/claims.ts";
+export { columnMeta, handReplay } from "./helpers/claims.ts";
+export { columnTotals, sized } from "./helpers/cbor.ts";

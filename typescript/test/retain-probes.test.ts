@@ -13,7 +13,9 @@ import { ProduceWork, runBasis } from "../src/produce.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import type { Decision } from "../src/program.ts";
 import { ar, bs, hex, sha, tx } from "./hand.ts";
-import { choiceOf, FILTER, FILTER_PIN, K_FILTER, K_FILTER_REF, pairValue, RELAY, RELAY_LABELS, selectionOf } from "./root-fixture.ts";
+import {
+  choiceOf, FILTER, FILTER_PIN, K_FILTER, K_FILTER_REF, pairValue, quiet, RELAY, RELAY_LABELS, selectionOf,
+} from "./root-fixture.ts";
 import { P as P_BYTES, JONE, PIN, POLICY, ONE as ONE_BYTES } from "./publication-fixture.ts";
 import { ONE_PUB, R_ARG } from "./invocation-fixture.ts";
 import { bindOf, labOf, tableOf as labTableOf } from "./handoff-fixture.ts";
@@ -25,7 +27,6 @@ import { fileMembers } from "./replay-fixture.ts";
 import { produce, site } from "./produce-fixture.ts";
 import { retain, valueOf, type RetainInputs } from "./retain-fixture.ts";
 import { drive, four, lowered, nineSpec, numberRecord, numInputs, p1, rColumn, rInputs, two, X2 } from "./retain-cases.ts";
-import { quiet } from "./helpers/inputs.ts";
 
 const evaluationOf = (p: { r: { record: unknown } }) => hex(replayItemBytes(replayRecordEvaluation(p.r.record as ReplayRecord)));
 

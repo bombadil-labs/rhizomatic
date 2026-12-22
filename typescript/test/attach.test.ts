@@ -29,16 +29,15 @@ import {
   type ParameterDeclaration,
 } from "../src/value.ts";
 import { hex } from "./hand.ts";
-import { bin, doubled, field, lit, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
+import { bin, doubled, field, KEY, lit, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
 import {
-  checkedOp, contributors, E, expectDigest, idRow, ids, invalidBinding, invalidProgram, mapInput, project, ran, ROWS, ticketRow,
-  toolInput, tools,
+  checkedOp, contributors, idRow, ids, invalidOperation, invalidOperationBinding, mapInput, opRan, project, ROWS, ticketRow, toolInput,
+  tools,
 } from "./helpers/operations.ts";
-import { B, N, none, some, T, Tm } from "./helpers/targets.ts";
 import {
-  bool, entity, list, num, option, record, ref, set, text, time, tuple, typeLevelCount, typeNodeCount, type Ty,
+  B, bool, entity, list, N, none, num, option, record, ref, set, some, T, text, time, Tm, tuple, typeLevelCount, typeNodeCount, type Ty,
 } from "./helpers/types.ts";
-import { json, make, same, TRUE } from "./helpers/values.ts";
+import { expectDigest, json, make, same, TRUE } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Helpers
@@ -108,7 +107,7 @@ const attachedInput = (tool: string, map: string | null) =>
 const attachedSet = (rows: readonly [string, string | null][]) => make(ATTACHED, rows.map(([t, m]) => attachedInput(t, m)));
 
 const F = field(row, "mapping");
-const ATTACH = checkedOp(attachOf("tools", "mappings", E, F), DECLS);
+const ATTACH = checkedOp(attachOf("tools", "mappings", KEY, F), DECLS);
 
 const DIGEST = {
   npq: "b51e6942084d8c453a598e45c75af2a02843d63dba28dd39959dc0f76e47cb39",
@@ -169,7 +168,7 @@ function expectAttach(
 describe("relations.md §14: is the mapping unique?", () => {
   test("attach checks 12 occurrences and infers Set({left tools row, right Option(mappings row)})", (t) => {
     const m = new ExpressionWork();
-    const op = checkedOp(attachOf("tools", "mappings", E, F), DECLS, m);
+    const op = checkedOp(attachOf("tools", "mappings", KEY, F), DECLS, m);
     assert.equal(m.checked, 12);
     // tools 9 and mappings 8, each declaration once.
     assert.equal(m.declarationNodes, 17);
@@ -199,7 +198,7 @@ describe("relations.md §14: is the mapping unique?", () => {
 
   test("n, p, q: – q q n p – –, right positions – 2 2 0 1 – –, 18 type and 97 payload nodes", (t) => {
     const m = new ExpressionWork();
-    const r = ran(ATTACH, [["tools", SEVEN], ["mappings", mapSet(["n", "p", "q"])]], m);
+    const r = opRan(ATTACH, [["tools", SEVEN], ["mappings", mapSet(["n", "p", "q"])]], m);
     // Mappings in whole-row order, id first: n, p, q at 0, 1, 2.
     expectAttach(r, TOOL_ORDER, ["n", "p", "q"], [null, "q", "q", "n", "p", null, null], [null, 2, 2, 0, 1, null, null]);
     // 7 × 10 + 3 × 2 = 76.
@@ -225,14 +224,14 @@ describe("relations.md §14: is the mapping unique?", () => {
   });
 
   test("m, n, p: – m m n p – –, right positions – 0 0 1 2 – –", () => {
-    const r = ran(ATTACH, [["tools", SEVEN], ["mappings", mapSet(["m", "n", "p"])]]);
+    const r = opRan(ATTACH, [["tools", SEVEN], ["mappings", mapSet(["m", "n", "p"])]]);
     expectAttach(r, TOOL_ORDER, ["m", "n", "p"], [null, "m", "m", "n", "p", null, null], [null, 0, 0, 1, 2, null, null]);
     expectDigest(r.result, 469, DIGEST.mnp);
   });
 
   test("no mappings: seven misses; no tools: no rows; both keep their schema", (t) => {
     const m = new ExpressionWork();
-    const r = ran(ATTACH, [["tools", SEVEN], ["mappings", NO_MAPS]], m);
+    const r = opRan(ATTACH, [["tools", SEVEN], ["mappings", NO_MAPS]], m);
     expectAttach(r, TOOL_ORDER, [], Array(7).fill(null), Array(7).fill(null));
     // E still runs on every tool: 70.
     assert.equal(m.executed, 70);
@@ -243,7 +242,7 @@ describe("relations.md §14: is the mapping unique?", () => {
     assert.equal(r.resultNodes, 18 + 1 + 6 * 10 + 9);
     same(r.rightInput!, NO_MAPS);
     const tm = new ExpressionWork();
-    const empty = ran(ATTACH, [["tools", NO_TOOLS], ["mappings", MNPQ]], tm);
+    const empty = opRan(ATTACH, [["tools", NO_TOOLS], ["mappings", MNPQ]], tm);
     // F still runs on every mapping and groups them, even the two rows with m's key: 8.
     assert.equal(tm.executed, 8);
     assert.equal(tm.attachments, 0);
@@ -261,14 +260,14 @@ describe("relations.md §14: is the mapping unique?", () => {
       [[["tools", NO_TOOLS], ["mappings", make(set(record(["id", text])), [])]], "wrong schema, empty"],
     ] as [Binding[], string][]) {
       const bad = new ExpressionWork();
-      invalidBinding(ATTACH, bindings, label, bad);
+      invalidOperationBinding(ATTACH, bindings, label, bad);
       assert.equal(bad.executed, 0);
     }
   });
 
   test("without e and e2 the group of m and q is unrequested: – n p – –", () => {
     const tl = ["r", "s", "t", "u", "b"];
-    const r = ran(ATTACH, [["tools", toolSet(tl)], ["mappings", MNPQ]]);
+    const r = opRan(ATTACH, [["tools", toolSet(tl)], ["mappings", MNPQ]]);
     expectAttach(r, tl, ["m", "n", "p", "q"], [null, "n", "p", null, null], [null, 1, 2, null, null]);
     expectDigest(r.result, 345, DIGEST.rstub);
     // t receives Some(p) though its context is None. u has Some("") and misses.
@@ -282,8 +281,8 @@ describe("relations.md §14: is the mapping unique?", () => {
 
   test("q twice and both inputs reversed: the same rows and links; with m as well, ambiguous", () => {
     const tl = toolSet(["b", "u", "t", "s", "e2", "e", "r"]);
-    const x = ran(ATTACH, [["mappings", mapSet(["q", "q", "p", "n"])], ["tools", tl]]);
-    const y = ran(ATTACH, [["tools", SEVEN], ["mappings", mapSet(["n", "p", "q"])]]);
+    const x = opRan(ATTACH, [["mappings", mapSet(["q", "q", "p", "n"])], ["tools", tl]]);
+    const y = opRan(ATTACH, [["tools", SEVEN], ["mappings", mapSet(["n", "p", "q"])]]);
     expectAttach(x, TOOL_ORDER, ["n", "p", "q"], [null, "q", "q", "n", "p", null, null], [null, 2, 2, 0, 1, null, null]);
     assert.deepEqual(x.links(), y.links());
     expectDigest(x.result, 469, DIGEST.npq);
@@ -291,9 +290,9 @@ describe("relations.md §14: is the mapping unique?", () => {
   });
 
   test("project to {right = row.right}: None from r, u, b; Some(q) from e and e2", () => {
-    const r = ran(ATTACH, [["tools", SEVEN], ["mappings", mapSet(["n", "p", "q"])]]);
+    const r = opRan(ATTACH, [["tools", SEVEN], ["mappings", mapSet(["n", "p", "q"])]]);
     const rightOnly = record(["right", option(mappingRow)]);
-    const p = ran(checkedOp(project("J", rec(["right", field(row, "right")])), [["J", "relation", ATTACHED]]), [["J", r.result]]);
+    const p = opRan(checkedOp(project("J", rec(["right", field(row, "right")])), [["J", "relation", ATTACHED]]), [["J", r.result]]);
     // None precedes every Some. Among the Somes, the mapping rows order by id: n, p, q.
     same(p.result, make(set(rightOnly), [none, some(mapInput("n")), some(mapInput("p")), some(mapInput("q"))].map((v) => [["right", v]])));
     assert.deepEqual(contributors(p), [[0, 5, 6], [3], [4], [1, 2]]);
@@ -312,18 +311,18 @@ describe("relations.md §14: is the mapping unique?", () => {
 
   test("ask for a unique key instead: – 1 1 2 0 – –; e traces through position 1 to m and q", () => {
     const keysOp = checkedOp(project("mappings", field(row, "mapping")), DECLS);
-    const keys = ran(keysOp, [["mappings", MNPQ], ["tools", NO_TOOLS]]);
+    const keys = opRan(keysOp, [["mappings", MNPQ], ["tools", NO_TOOLS]]);
     // p (None context), m's key (Some build), n (Some desk).
     same(keys.result, make(set(mappingKey), [keyInput(none, "subject", "verdict"),
       keyInput(some(T("build")), "subject", "status"), keyInput(some(T("desk")), "subject", "verdict")]));
     assert.deepEqual(contributors(keys), [[2], [0, 3], [1]]);
     const decls: ParameterDeclaration[] = [["tools", "relation", tools], ["keys", "relation", set(mappingKey)]];
     const m = new ExpressionWork();
-    const op = checkedOp(attachOf("tools", "keys", E, row), decls, m);
+    const op = checkedOp(attachOf("tools", "keys", KEY, row), decls, m);
     assert.deepEqual(operationType(op), attachedOf(ticketRow, mappingKey));
     // E has ten occurrences, the whole row one.
     assert.equal(m.checked, 11);
-    const r = ran(op, [["tools", SEVEN], ["keys", keys.result]]);
+    const r = opRan(op, [["tools", SEVEN], ["keys", keys.result]]);
     assert.deepEqual(rights(r), [null, 1, 1, 2, 0, null, null]);
     expectDigest(r.result, 440, DIGEST.keys);
     // Either e or e2 traces through key position 1 to both original mapping rows.
@@ -336,7 +335,7 @@ describe("relations.md §14: is the mapping unique?", () => {
       same(keys.inputRow(originals[1]!), mapRow("q"));
     }
     // Back to tools: all seven, each with one contributor, the misses included.
-    const back = ran(checkedOp(project("J", field(row, "left")), [["J", "relation", attachedOf(ticketRow, mappingKey)]]),
+    const back = opRan(checkedOp(project("J", field(row, "left")), [["J", "relation", attachedOf(ticketRow, mappingKey)]]),
       [["J", r.result]]);
     same(back.result, SEVEN);
     expectDigest(back.result, 290, DIGEST.tools);
@@ -345,10 +344,10 @@ describe("relations.md §14: is the mapping unique?", () => {
 
   test("one checked operation is reused across refusal and success in both directions", () => {
     const npq = mapSet(["n", "p", "q"]);
-    const first = ran(ATTACH, [["tools", SEVEN], ["mappings", npq]]);
+    const first = opRan(ATTACH, [["tools", SEVEN], ["mappings", npq]]);
     const before = first.links();
     ambiguous(ATTACH, [["tools", SEVEN], ["mappings", MNPQ]]);
-    const second = ran(ATTACH, [["tools", SEVEN], ["mappings", npq]]);
+    const second = opRan(ATTACH, [["tools", SEVEN], ["mappings", npq]]);
     assert.deepEqual(second.links(), before);
     same(second.result, first.result);
     ambiguous(ATTACH, [["tools", SEVEN], ["mappings", MNPQ]]);
@@ -356,12 +355,12 @@ describe("relations.md §14: is the mapping unique?", () => {
   });
 
   test("inspected copies do not reach the run", () => {
-    const item = attachOf("tools", "mappings", E, F);
+    const item = attachOf("tools", "mappings", KEY, F);
     const decls: ParameterDeclaration[] = [["tools", "relation", tools], ["mappings", "relation", mappings]];
     const op = checkedOp(item, decls);
     const npq = mapSet(["n", "p", "q"]);
     const bindings: Binding[] = [["tools", SEVEN], ["mappings", npq]];
-    const r = ran(op, bindings);
+    const r = opRan(op, bindings);
     const before = r.links();
     // Mutate everything the caller holds or was handed.
     item[0] = "join";
@@ -387,18 +386,18 @@ describe("relations.md §14: is the mapping unique?", () => {
     assert.deepEqual(r.group(1), [2]);
     expectAttach(r, TOOL_ORDER, ["n", "p", "q"], [null, "q", "q", "n", "p", null, null], [null, 2, 2, 0, 1, null, null]);
     assert.deepEqual(operationType(op), ATTACHED);
-    assert.deepEqual(ran(op, [["tools", SEVEN], ["mappings", npq]]).links(), before);
+    assert.deepEqual(opRan(op, [["tools", SEVEN], ["mappings", npq]]).links(), before);
     // Range checks: seven rows only.
     assert.throws(() => r.attachmentSources(7), RangeError);
     assert.throws(() => r.attachmentSources(-1), RangeError);
     assert.throws(() => r.attachmentSources(1.5), RangeError);
     assert.throws(() => r.pairSources(0), TypeError);
-    const join = ran(checkedOp(joinOf("tools", "mappings", E, F), DECLS), [["tools", SEVEN], ["mappings", npq]]);
+    const join = opRan(checkedOp(joinOf("tools", "mappings", KEY, F), DECLS), [["tools", SEVEN], ["mappings", npq]]);
     assert.throws(() => join.attachmentSources(0), TypeError);
   });
 
   test("a reused attached row, its Option and the whole result keep their expanded sizes", () => {
-    const r = ran(ATTACH, [["tools", SEVEN], ["mappings", mapSet(["n", "p", "q"])]]);
+    const r = opRan(ATTACH, [["tools", SEVEN], ["mappings", mapSet(["n", "p", "q"])]]);
     const rowTy = attachedRow(ticketRow, mappingRow);
     const wrap = checkExpression(someOf(param("x")), undefined, [["x", "value", rowTy]]);
     assert.ok(wrap.ok);
@@ -415,7 +414,7 @@ describe("relations.md §14: is the mapping unique?", () => {
       assert.equal(reused.constructedNodes, 18 + 1 + payload);
     }
     // The Option values reused through a projection: Some(mapping) 1 + 7, None 1.
-    const opt = ran(checkedOp(project("J", rec(["right", field(row, "right")])), [["J", "relation", ATTACHED]]), [["J", r.result]]);
+    const opt = opRan(checkedOp(project("J", rec(["right", field(row, "right")])), [["J", "relation", ATTACHED]]), [["J", r.result]]);
     // Type: Set, record, Option, mappings row 7 = 10. Payload 1 + (2) + 3 × (1 + 1 + 7) except p's 6.
     assert.equal(opt.resultNodes, 10 + 1 + 2 + 9 + 8 + 9);
   });
@@ -443,7 +442,7 @@ describe("relations.md §4: unique lookup, pointer rows and empty records", () =
 
   test("without e and f, d twice: (a,Some(d)), (b,Some(d)), (c,None); w cannot interfere", () => {
     const Bs = make(set(bRow), [g, d, h, d]);
-    const r = ran(op, [["A", A], ["B", Bs]]);
+    const r = opRan(op, [["A", A], ["B", Bs]]);
     // B by run, then use: d (u), g (w), h (w).
     same(r.rightRow(0), make(bRow, d));
     assert.deepEqual(rights(r), [0, 0, null]);
@@ -458,7 +457,7 @@ describe("relations.md §4: unique lookup, pointer rows and empty records", () =
   });
 
   test("attach to B with no left rows: the typed empty relation", () => {
-    const r = ran(op, [["A", make(set(aRow), [])], ["B", make(set(bRow), [d, e, f, g, h])]]);
+    const r = opRan(op, [["A", make(set(aRow), [])], ["B", make(set(bRow), [d, e, f, g, h])]]);
     assert.equal(r.resultSize, 0);
     assert.deepEqual(inspectValue(r.result).type, attachedOf(aRow, bRow));
   });
@@ -470,10 +469,10 @@ describe("relations.md §4: unique lookup, pointer rows and empty records", () =
     const L = make(set(want), [[["want", R(1)]]]);
     const pdecls: ParameterDeclaration[] = [["L", "relation", set(want)], ["P", "relation", set(pointer)]];
     ambiguous(checkedOp(attachOf("L", "P", field(row, "want"), field(row, "target")), pdecls), [["L", L], ["P", P]]);
-    const projected = ran(checkedOp(project("P", rec(["target", field(row, "target")])), pdecls), [["L", L], ["P", P]]);
+    const projected = opRan(checkedOp(project("P", rec(["target", field(row, "target")])), pdecls), [["L", L], ["P", P]]);
     assert.deepEqual(contributors(projected), [[0, 1]]);
     const tdecls: ParameterDeclaration[] = [["L", "relation", set(want)], ["Q", "relation", set(record(["target", ref]))]];
-    const r = ran(checkedOp(attachOf("L", "Q", field(row, "want"), field(row, "target")), tdecls), [["L", L], ["Q", projected.result]]);
+    const r = opRan(checkedOp(attachOf("L", "Q", field(row, "want"), field(row, "target")), tdecls), [["L", L], ["Q", projected.result]]);
     assert.deepEqual(rights(r), [0]);
     // Follow the one projected row to both pointer rows, at positions 0 and 1.
     const [, j] = r.attachmentSources(0);
@@ -487,8 +486,8 @@ describe("relations.md §4: unique lookup, pointer rows and empty records", () =
     const empty = record();
     const edecls: ParameterDeclaration[] = [["A", "relation", set(idRow)], ["B", "relation", set(empty)]];
     const eop = checkedOp(attachOf("A", "B", lit(TRUE), lit(TRUE)), edecls);
-    const hit = ran(eop, [["A", make(set(idRow), [[["id", Tm(0)]]])], ["B", make(set(empty), [[]])]]);
-    const miss = ran(eop, [["A", make(set(idRow), [[["id", Tm(0)]]])], ["B", make(set(empty), [])]]);
+    const hit = opRan(eop, [["A", make(set(idRow), [[["id", Tm(0)]]])], ["B", make(set(empty), [[]])]]);
+    const miss = opRan(eop, [["A", make(set(idRow), [[["id", Tm(0)]]])], ["B", make(set(empty), [])]]);
     assert.deepEqual(rights(hit), [0]);
     assert.deepEqual(rights(miss), [null]);
     same(hit.result, make(attachedOf(idRow, empty), [[["left", [["id", Tm(0)]]], ["right", some([])]]]));
@@ -510,7 +509,7 @@ describe("relations.md §4: unique lookup, pointer rows and empty records", () =
     // One declaration of 4 nodes; the result holds the row type twice: 1 + 1 + 3 + 1 + 3.
     assert.equal(m.declarationNodes, 4);
     assert.equal(typeNodeCount(operationType(sop)), 9);
-    const r = ran(sop, [["G", G]]);
+    const r = opRan(sop, [["G", G]]);
     // Left keys (to): b, c, a, a, y, z. Right keys (from): a, b, c, d, x, x.
     assert.deepEqual(rights(r), [1, 2, 0, 0, null, null]);
     assert.deepEqual(r.group(4), [4, 5], "x is never requested");
@@ -532,26 +531,26 @@ describe("static refusals and bindings", () => {
   const v = field(row, "v");
 
   test("bad arity, a value operand, crossed scopes and unlike key types are invalid-program", () => {
-    invalidProgram(["attach", ["A"], ["B"], v], AB, "four items");
-    invalidProgram(["attach", ["A"], ["B"], v, v, "present"], AB, "a match mode");
-    invalidProgram(["attach", ["A"], ["B"]], AB, "no keys");
-    invalidProgram(["attach", "A", ["B"], v, v], AB, "a bare operand");
-    invalidProgram(attachOf("A", "C", v, v), AB, "an unknown operand");
-    invalidProgram(attachOf("A", "B", v, v), [["A", "relation", set(numRow)], ["B", "value", set(numRow)]], "a value operand");
-    invalidProgram(attachOf("A", "B", v, v), [["A", "value", set(numRow)], ["B", "relation", set(numRow)]], "a value left operand");
+    invalidOperation(["attach", ["A"], ["B"], v], AB, "four items");
+    invalidOperation(["attach", ["A"], ["B"], v, v, "present"], AB, "a match mode");
+    invalidOperation(["attach", ["A"], ["B"]], AB, "no keys");
+    invalidOperation(["attach", "A", ["B"], v, v], AB, "a bare operand");
+    invalidOperation(attachOf("A", "C", v, v), AB, "an unknown operand");
+    invalidOperation(attachOf("A", "B", v, v), [["A", "relation", set(numRow)], ["B", "value", set(numRow)]], "a value operand");
+    invalidOperation(attachOf("A", "B", v, v), [["A", "value", set(numRow)], ["B", "relation", set(numRow)]], "a value left operand");
     const refs: ParameterDeclaration[] = [["A", "relation", set(record(["r", ref]))], ["B", "relation", set(record(["r", option(ref)]))]];
-    invalidProgram(attachOf("A", "B", field(row, "r"), field(row, "r")), refs, "Ref against Option(Ref)");
-    invalidProgram(attachOf("A", "B", v, bin("eq", v, v)), AB, "Number against Bool");
+    invalidOperation(attachOf("A", "B", field(row, "r"), field(row, "r")), refs, "Ref against Option(Ref)");
+    invalidOperation(attachOf("A", "B", v, bin("eq", v, v)), AB, "Number against Bool");
     const crossed: ParameterDeclaration[] = [["A", "relation", set(record(["a", num]))], ["B", "relation", set(record(["b", num]))]];
     assert.ok(checkOperation(attachOf("A", "B", field(row, "a"), field(row, "b")), crossed).ok);
-    invalidProgram(attachOf("A", "B", field(row, "b"), field(row, "b")), crossed, "the right field on the left");
-    invalidProgram(attachOf("A", "B", field(row, "a"), field(row, "a")), crossed, "the left field on the right");
+    invalidOperation(attachOf("A", "B", field(row, "b"), field(row, "b")), crossed, "the right field on the left");
+    invalidOperation(attachOf("A", "B", field(row, "a"), field(row, "a")), crossed, "the left field on the right");
   });
 
   test("each operation field is read once per appearance", () => {
     let reads = 0;
     const item: unknown[] = [];
-    for (const [i, x] of ["attach", ["tools"], ["mappings"], E, F].entries()) {
+    for (const [i, x] of ["attach", ["tools"], ["mappings"], KEY, F].entries()) {
       Object.defineProperty(item, i, { get: () => { reads += 1; return x; }, enumerable: true });
     }
     checkedOp(item, DECLS);
@@ -575,7 +574,7 @@ describe("static refusals and bindings", () => {
         [[["A", one], ["B", one]], "a missing unused binding"],
       ] as [Binding[], string][]) {
         const m = new ExpressionWork();
-        invalidBinding(op, bindings, label, m);
+        invalidOperationBinding(op, bindings, label, m);
         assert.equal(m.executed, 0, label);
         assert.equal(m.attachments, 0, label);
       }
@@ -624,8 +623,8 @@ describe("evaluation order and shared allowances", () => {
     // not, eq and two literals.
     assert.equal(right.executed, 4);
     const bad = new ExpressionWork();
-    invalidBinding(op, [["A", ids(1)]], "missing right", bad);
-    invalidBinding(op, [["A", ids(1)], ["B", make(set(record(["id", num])), [])]], "wrong right", bad);
+    invalidOperationBinding(op, [["A", ids(1)]], "missing right", bad);
+    invalidOperationBinding(op, [["A", ids(1)], ["B", make(set(record(["id", num])), [])]], "wrong right", bad);
     assert.equal(bad.executed, 0);
     assert.equal(bad.attachments, 0);
   });
@@ -637,7 +636,7 @@ describe("evaluation order and shared allowances", () => {
     const op = checkedOp(attachOf("A", "B", k, k), II);
     const m = new ExpressionWork();
     const args: Binding[] = [["A", ids(512)], ["B", ids(512)]];
-    const r = ran(op, args, m);
+    const r = opRan(op, args, m);
     assert.equal(r.resultSize, 512);
     assert.equal(m.executed, MAX_OPERATION_STEPS);
     assert.equal(m.attachments, 512);
@@ -648,7 +647,7 @@ describe("evaluation order and shared allowances", () => {
       assert.equal(stop.executed, MAX_OPERATION_STEPS);
     }
     // A shared meter keeps counting; each run has fresh allowances.
-    assert.equal(ran(op, args, m).resultSize, 512);
+    assert.equal(opRan(op, args, m).resultSize, 512);
     assert.equal(m.executed, 2 * MAX_OPERATION_STEPS);
   });
 
@@ -703,7 +702,7 @@ describe("evaluation order and shared allowances", () => {
     report(t, "stopped in the ambiguous lookup", m);
     // One right row needs no sort or group comparison, so its lookup fits.
     const one = new ExpressionWork();
-    assert.deepEqual(rights(ran(op, args(1), one)), [0]);
+    assert.deepEqual(rights(opRan(op, args(1), one)), [0]);
     assert.equal(one.values.components, 983_040 + 32_768);
   });
 });
@@ -724,7 +723,7 @@ describe("the size bound", () => {
     assert.equal(typeNodeCount(operationType(idsLeft)), 8);
     // 9 + (2 + 2 + (f + 2)) = f + 15.
     const m = new ExpressionWork();
-    const r = ran(idsLeft, [["A", ids(1)], ["B", flagRows(65_521)]], m);
+    const r = opRan(idsLeft, [["A", ids(1)], ["B", flagRows(65_521)]], m);
     assert.equal(r.resultNodes, 65_536);
     assert.equal(m.attachments, 1);
     report(t, "65,521 flags", m, r);
@@ -736,7 +735,7 @@ describe("the size bound", () => {
   test("two ids sharing one flags row: 32,757 fit; 32,758 stop", () => {
     // 9 + 2 × (6 + f) = 2f + 21.
     const m = new ExpressionWork();
-    const r = ran(idsLeft, [["A", ids(2)], ["B", flagRows(32_757)]], m);
+    const r = opRan(idsLeft, [["A", ids(2)], ["B", flagRows(32_757)]], m);
     assert.equal(r.resultNodes, 65_535);
     assert.deepEqual(rights(r), [0, 0]);
     assert.equal(m.attachments, 2);
@@ -748,7 +747,7 @@ describe("the size bound", () => {
   test("swapped, with no id rows: a missed flags row fits at 65,523 flags and stops at 65,524", () => {
     // Set, record, 3, Option, 2 = 8 type nodes, one Set node, and the miss 2 + (f + 2).
     const m = new ExpressionWork();
-    const r = ran(flagsLeft, [["A", flagRows(65_523)], ["B", ids(0)]], m);
+    const r = opRan(flagsLeft, [["A", flagRows(65_523)], ["B", ids(0)]], m);
     assert.equal(r.resultNodes, 65_536);
     assert.deepEqual(rights(r), [null]);
     assert.equal(m.attachments, 1);
@@ -760,7 +759,7 @@ describe("the size bound", () => {
   test("reuse keeps the sizes of the result, its rows and Option values", () => {
     const resultTy = attachedOf(idRow, flagRow);
     // 65,519 flags: 65,534 nodes, so Some of the result fits at 65,536.
-    const r = ran(idsLeft, [["A", ids(1)], ["B", flagRows(65_519)]]);
+    const r = opRan(idsLeft, [["A", ids(1)], ["B", flagRows(65_519)]]);
     assert.equal(r.resultNodes, 65_534);
     const rebuilt = make(resultTy, [[["left", [["id", Tm(0)]]], ["right", some([["flags", flagList(65_519)]])]]]);
     same(r.result, rebuilt);
@@ -773,15 +772,15 @@ describe("the size bound", () => {
     assert.equal(reused.constructedNodes, fresh.constructedNodes);
     assert.equal(reused.constructedNodes, 65_536);
     // The exact fit cannot be wrapped.
-    const full = ran(idsLeft, [["A", ids(1)], ["B", flagRows(65_521)]]);
+    const full = opRan(idsLeft, [["A", ids(1)], ["B", flagRows(65_521)]]);
     assert.throws(() => runExpression(wrap.expression, undefined, [["s", full.result]]), ExecutionLimit);
     // The Option value alone, through a projection: Set, record, Option, 3 type nodes = 6, and
     // 1 + (1 + 1 + 65,521) payload nodes = 65,530 nodes.
-    const right = ran(checkedOp(project("J", rec(["right", field(row, "right")])), [["J", "relation", resultTy]]), [["J", full.result]]);
+    const right = opRan(checkedOp(project("J", rec(["right", field(row, "right")])), [["J", "relation", resultTy]]), [["J", full.result]]);
     assert.equal(right.resultNodes, 6 + 1 + 1 + 1 + 65_523);
     same(right.result, make(set(record(["right", option(flagRow)])), [[["right", some([["flags", flagList(65_521)]])]]]));
     // The missed row reused: Some of the row from the swapped case.
-    const miss = ran(flagsLeft, [["A", flagRows(65_515)], ["B", ids(0)]]);
+    const miss = opRan(flagsLeft, [["A", flagRows(65_515)], ["B", ids(0)]]);
     const missRow = attachedRow(flagRow, idRow);
     const wrapRow = checkExpression(someOf(param("x")), undefined, [["x", "value", missRow]]);
     assert.ok(wrapRow.ok);
@@ -829,7 +828,7 @@ describe("result types at their limits", () => {
     const op = checkedOp(constant, AB(126, 125));
     // Set, record, left 126; Set, record, Option, right 125: 128 either way.
     assert.equal(typeLevelCount(operationType(op)), 128);
-    const r = ran(op, [["A", make(set(nested(126)), [])], ["B", make(set(nested(125)), [])]]);
+    const r = opRan(op, [["A", make(set(nested(126)), [])], ["B", make(set(nested(125)), [])]]);
     assert.equal(r.resultSize, 0);
     assert.throws(() => checkOperation(constant, AB(127, 125)), ExecutionLimit);
     assert.throws(() => checkOperation(constant, AB(126, 126)), ExecutionLimit);
@@ -846,7 +845,7 @@ describe("result types at their limits", () => {
     assert.equal(m.declarationNodes, 32_767);
     // Set, record, tuple 32,766, Option, tuple 32,766.
     assert.equal(typeNodeCount(operationType(op)), 65_535);
-    const r = ran(op, [["A", make(set(bools(32_765)), [])]]);
+    const r = opRan(op, [["A", make(set(bools(32_765)), [])]]);
     assert.equal(r.resultNodes, 65_536);
     assert.throws(() => checkOperation(attachOf("A", "A", lit(TRUE), lit(TRUE)), [["A", "relation", set(bools(32_766))]]),
       ExecutionLimit);
@@ -857,7 +856,7 @@ describe("result types at their limits", () => {
     const op = checkedOp(constant, decls);
     assert.equal(typeNodeCount(operationType(op)), 65_536);
     const m = new ExpressionWork();
-    invalidBinding(op, [["A", make(set(bools(32_765)), [])]], "omitted B", m);
+    invalidOperationBinding(op, [["A", make(set(bools(32_765)), [])]], "omitted B", m);
     // The singleton inputs: 32,767 + 32,767 = 65,534 and 32,768 + 32,768 = 65,536 nodes.
     const a = make(set(bools(32_765)), [boolRow(32_765)]);
     const b = make(set(bools(32_766)), [boolRow(32_766)]);
@@ -873,7 +872,7 @@ describe("result types at their limits", () => {
 describe("4,096 rows per side", () => {
   test("on id: every link, 24,584 nodes within 262,144 comparisons; on a constant, ambiguous", (t) => {
     const m = new ExpressionWork();
-    const r = ran(checkedOp(attachOf("A", "B", field(row, "id"), field(row, "id")), II), [["A", ids(4096)], ["B", ids(4096)]], m);
+    const r = opRan(checkedOp(attachOf("A", "B", field(row, "id"), field(row, "id")), II), [["A", ids(4096)], ["B", ids(4096)]], m);
     const l = links(r);
     assert.equal(l.attached.length, 4096);
     for (let i = 0; i < 4096; i += 1) assert.deepEqual(l.attached[i], [i, i], `row ${i}`);
@@ -899,7 +898,7 @@ describe("4,096 rows per side", () => {
     ambiguous(op, [["A", ids(3)], ["B", Bs]], undefined, m);
     assert.equal(m.attachments, 0);
     // Without the last left row both earlier answers return.
-    const r = ran(op, [["A", ids(2)], ["B", Bs]]);
+    const r = opRan(op, [["A", ids(2)], ["B", Bs]]);
     assert.deepEqual(rights(r), [null, 0]);
   });
 });

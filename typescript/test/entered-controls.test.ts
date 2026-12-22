@@ -26,7 +26,9 @@ import {
   SIX, SIX_SPECS, gArg, ROSTER_2, type RootSpec,
 } from "./invocation-fixture.ts";
 import { BODY, H, JONE, P, PIN, POLICY } from "./publication-fixture.ts";
-import { choiceOf, col, E_PARENT, FILTER, pairValue, RELAY, selectionOf, K_FILTER, K_FILTER_REF, FILTER_PIN, type Armed } from "./root-fixture.ts";
+import {
+  choiceOf, col, E_PARENT, FILTER, FILTER_PIN, K_FILTER, K_FILTER_REF, pairValue, R, RELAY, selectionOf, type Armed,
+} from "./root-fixture.ts";
 import { ONE_PUB } from "./invocation-fixture.ts";
 import { bindOf, labOf, tableOf as labTableOf, type Snapshot } from "./handoff-fixture.ts";
 import { BUDGET, G, REPORT, V12 } from "./threshold-fixture.ts";
@@ -45,7 +47,7 @@ import { pair } from "./invocation-fixture.ts";
 import { ECHO16, SCAN, PAIR, catalogStore, ctxColumn, arm, decider, KEYS, PAIR_X, PAIR_EMPTY, component, type Logged } from "./entered-fixture.ts";
 import { declared } from "./threshold-fixture.ts";
 import { column } from "./policy-fixture.ts";
-import { ONE, R, TWO } from "./helpers/inputs.ts";
+import { ONE, TWO } from "./helpers/snapshots.ts";
 import { enc } from "./helpers/values.ts";
 
 const items = (r: RunCallsResult) => Array.from({ length: traceEntries(r.diagnostic!) }, (_, i) => hex(traceBytes(r.diagnostic!, i)));

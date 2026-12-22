@@ -14,7 +14,7 @@ import {
   SEVEN, SHORT, SIX, SIX_REQUESTS, SIX_SPEC, sha, TWO, TWO_REQUEST, TWO_SPEC, tx, unhex, X, Y, Y3, Y8, type EvaluationSpec, type Request,
 } from "./replay-fixture.ts";
 import { MIXED_KEYS } from "./basis-fixture.ts";
-import { measure } from "./helpers/claims.ts";
+import { sized } from "./helpers/cbor.ts";
 
 const swap = <T>(xs: readonly T[], i: number) => xs.map((x, j) => (j === i ? xs[i + 1]! : j === i + 1 ? xs[i]! : x));
 const one = (over: Partial<Request>, revisions: EvaluationSpec["revisions"] = [["L", "01"]]) =>
@@ -23,7 +23,7 @@ const one = (over: Partial<Request>, revisions: EvaluationSpec["revisions"] = [[
 describe("§6: what orders the requests?", () => {
   test("the five revisions and thirteen triples decode at the published digest; issuers before observers", () => {
     const h = evaluationHex(SIX_SPEC);
-    assert.deepEqual(measure(h), [SIX.octets, SIX.digest]);
+    assert.deepEqual(sized(h), [SIX.octets, SIX.digest]);
     const e = decoded("evaluation", h, SIX.digest);
     assert.equal(rebuild(e), h);
     // Names link to their revisions: "aa" at 1 for the first twelve, "z" at 2 for the last.
@@ -50,7 +50,7 @@ describe("§6: what orders the requests?", () => {
   test("the last name U+10000 decodes at 3,730 octets; without that revision it fails", () => {
     const requests = SIX_REQUESTS.map((q, i) => (i === 12 ? { ...q, name: "\u{10000}" } : q));
     const h = evaluationHex({ ...SIX_SPEC, requests });
-    assert.deepEqual(measure(h), [SIX.last.octets, SIX.last.digest]);
+    assert.deepEqual(sized(h), [SIX.last.octets, SIX.last.digest]);
     const e = decoded("evaluation", h, SIX.last.digest);
     assert.equal(evaluationRequest(e, 12).revision, 4);
     assert.equal(outcome("evaluation", evaluationHex({ ...SIX_SPEC, revisions: SIX_SPEC.revisions.slice(0, 4), requests })), "invalid-evaluation");

@@ -1,16 +1,15 @@
-// Relational operations: check, run and the ticket and tool rows (07).
+// Relational operations and summaries: check, run and the ticket and tool rows (07).
 
 import assert from "node:assert/strict";
+import type { TestContext } from "node:test";
 import type { Target } from "../../src/assertion.ts";
 import {
-  CheckedOperation, checkOperation, encodeValue, ExpressionWork, OperationRun, runOperation, Value, type Binding,
-  type ParameterDeclaration,
+  CheckedOperation, checkOperation, CheckedSummary, checkSummary, ExpressionWork, inspectValue, OperationRun, runOperation, runSummary, SummaryRun,
+  Value, type Binding, type ParameterDeclaration,
 } from "../../src/value.ts";
-import { hex } from "../hand.ts";
-import { field, rec, row, type X } from "./expressions.ts";
-import { B, none, some, T, Tm } from "./targets.ts";
-import { option, record, set, target, text, time, tuple } from "./types.ts";
-import { make } from "./values.ts";
+import { type X } from "./expressions.ts";
+import { B, none, option, record, set, some, T, target, text, time, Tm, tuple } from "./types.ts";
+import { json, make } from "./values.ts";
 
 // The seven §10 rows. "e again" is e2 here.
 export const ROWS: Record<string, [unknown, string, string, Target]> = {
@@ -23,7 +22,7 @@ export const ROWS: Record<string, [unknown, string, string, Target]> = {
   e2: [some(T("build")), "subject", "status", T("unmapped")],
 };
 
-export function ran(op: CheckedOperation, bindings: readonly Binding[], m?: ExpressionWork): OperationRun {
+export function opRan(op: CheckedOperation, bindings: readonly Binding[], m?: ExpressionWork): OperationRun {
   const r = runOperation(op, bindings, m);
   assert.ok(r.ok, "expected the run to succeed");
   return r.run;
@@ -42,13 +41,7 @@ export const MAPS: Record<string, [unknown, string, string]> = {
   q: [some(T("build")), "subject", "status"],
 };
 
-export function expectDigest(v: Value, octets: number, digest: string, message?: string) {
-  const encoded = encodeValue(v);
-  assert.equal(encoded.bytes.length, octets, message);
-  assert.equal(hex(encoded.digest), digest, message);
-}
-
-export function invalidProgram(item: unknown, params: readonly ParameterDeclaration[], message?: string) {
+export function invalidOperation(item: unknown, params: readonly ParameterDeclaration[], message?: string) {
   assert.deepEqual(checkOperation(item, params), { ok: false, reason: "invalid-program" }, message);
 }
 export const toolInput = (label: string) => {
@@ -61,14 +54,8 @@ export function contributors(r: OperationRun): number[][] {
   assert.ok(l.kind === "project");
   return l.contributors;
 }
-// Left: the §9 record, ten occurrences. Right: row.mapping, two occurrences.
-export const E = rec(
-  ["context", field(field(row, "ticket"), "area")],
-  ["filing", field(field(row, "ticket"), "kind")],
-  ["role", field(field(row, "result"), 0)],
-);
 
-export function invalidBinding(op: CheckedOperation, bindings: readonly Binding[], message?: string, m?: ExpressionWork) {
+export function invalidOperationBinding(op: CheckedOperation, bindings: readonly Binding[], message?: string, m?: ExpressionWork) {
   assert.deepEqual(runOperation(op, bindings, m), { ok: false, reason: "invalid-binding" }, message);
 }
 export const mapInput = (label: string) => {
@@ -81,3 +68,41 @@ export const ticketRow = record(["result", tuple(text, target)], ["ticket", reco
 export const tools = set(ticketRow);
 export const idRow = record(["id", time]);
 export const ids = (n: number) => make(set(idRow), Array.from({ length: n }, (_, i) => [["id", Tm(i)]]));
+
+// Summaries.
+
+export function checkedSummary(item: unknown, params: readonly ParameterDeclaration[], m?: ExpressionWork): CheckedSummary {
+  const r = checkSummary(item, params, m);
+  assert.ok(r.ok, "expected the summary to check");
+  return r.summary;
+}
+
+export function summaryRan(s: CheckedSummary, bindings: readonly Binding[], m?: ExpressionWork): SummaryRun {
+  const r = runSummary(s, bindings, m);
+  assert.ok(r.ok, "expected the run to succeed");
+  return r.run;
+}
+
+/** A field of a record Value by inspection, rebuilt as its own Value. */
+export function fieldOf(v: Value, name: string): Value {
+  const { type, value } = inspectValue(v);
+  assert.ok(type.kind === "record");
+  const i = type.fields.findIndex(([n]) => n === name);
+  assert.ok(i >= 0, name);
+  return make(type.fields[i]![1], (value as [string, unknown][])[i]![1]);
+}
+
+export function invalidSummary(item: unknown, params: readonly ParameterDeclaration[], message?: string) {
+  assert.deepEqual(checkSummary(item, params), { ok: false, reason: "invalid-program" }, message);
+}
+
+export function invalidSummaryBinding(s: CheckedSummary, bindings: readonly Binding[], message?: string, m?: ExpressionWork) {
+  assert.deepEqual(runSummary(s, bindings, m), { ok: false, reason: "invalid-binding" }, message);
+}
+
+export function reportSummary(t: TestContext, name: string, m: ExpressionWork, r?: SummaryRun) {
+  const sizes = r === undefined
+    ? ""
+    : ` domain ${r.domainSize} inputs ${r.inputSize} rows ${r.resultSize} result nodes ${r.resultNodes} storage ${json(r.storage())}`;
+  t.diagnostic(`${name}:${sizes} ${json(m.toJSON())}`);
+}

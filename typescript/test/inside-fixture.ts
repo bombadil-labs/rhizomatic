@@ -48,12 +48,14 @@ import { basisHex, type Entry } from "./basis-fixture.ts";
 import type { ContextColumn, Decision, Restriction } from "../src/program.ts";
 import { discoverOp, DISTINCT, echoes, ECHOES_OUTPUTS, ECHOES_PARAMS, I_T, P_T, Q_T, R_T, V_T, type Comp } from "./echoes-fixture.ts";
 import { COLUMNS } from "./accord-fixture.ts";
-import { evidenceOf, textCmp } from "./helpers/claims.ts";
+import { utf8Order } from "./helpers/cbor.ts";
+import { evidenceOf } from "./helpers/columns.ts";
 import { RT } from "./helpers/standing.ts";
 export { type Comp } from "./echoes-fixture.ts";
 export { RT } from "./helpers/standing.ts";
 export { COLUMNS } from "./accord-fixture.ts";
-export { column, replayHex, sized, streamHex } from "./helpers/claims.ts";
+export { handReplay } from "./helpers/claims.ts";
+export { columnTotals, sized, streamHex } from "./helpers/cbor.ts";
 
 export { ar, bs, clean, hex, int, sha, tx, unhex, tg, I_T, P_T, Q_T, V_T, R_T, K, J };
 export type { Holdings };
@@ -118,9 +120,9 @@ const refCmpOf = (w: World) => (x: Letter, y: Letter) => Buffer.compare(unhex(w.
 /** 05 order of two Pointers: context (None first, then Text), position, ref, role, target bytes. */
 export function pointerCmp(w: World, x: Hit, y: Hit): number {
   if ((x.context === null) !== (y.context === null)) return x.context === null ? -1 : 1;
-  if (x.context !== null && y.context !== null && x.context !== y.context) return textCmp(x.context, y.context);
+  if (x.context !== null && y.context !== null && x.context !== y.context) return utf8Order(x.context, y.context);
   const dp = BigInt(x.position) - BigInt(y.position);
-  return (dp < 0n ? -1 : dp > 0n ? 1 : 0) || refCmpOf(w)(x.ref, y.ref) || textCmp(x.role, y.role) || Buffer.compare(unhex(x.target), unhex(y.target));
+  return (dp < 0n ? -1 : dp > 0n ? 1 : 0) || refCmpOf(w)(x.ref, y.ref) || utf8Order(x.role, y.role) || Buffer.compare(unhex(x.target), unhex(y.target));
 }
 export const pointerHex = (w: World, h: Hit) => clean(pointer(h.context, h.position, w.ref[h.ref]!, h.role, h.target));
 /** pointers(t) in a holding: every authored pointer of t in Pointer order, or nothing. */
@@ -214,7 +216,7 @@ export { DISTINCT, ECHOES_OUTPUTS, ECHOES_PARAMS, discoverOp, echoes };
 // Arguments and the run harness
 
 export const typedSeeds = (w: World, xs: readonly Letter[]): Letter[] => [...new Set(xs)].sort(refCmpOf(w));
-export const typedRoles = (xs: readonly string[]): string[] => [...new Set(xs)].sort(textCmp);
+export const typedRoles = (xs: readonly string[]): string[] => [...new Set(xs)].sort(utf8Order);
 export const seedsHex = (w: World, xs: readonly Letter[]) => ar(I_T, ar(...typedSeeds(w, xs).map((x) => ar(bs(w.ref[x]!)))));
 export const rolesHex = (xs: readonly string[]) => ar(R_T, ar(...typedRoles(xs).map((r) => ar(tx(r)))));
 /** Keys of type Q in typed order (Text role, then tagged target octets). */
@@ -326,7 +328,7 @@ const keyOfDemand = (w: World, d: Demand) => clean(d.index === "pointers" ? refK
 /** 14 §2: name, then index code (incoming 3 < pointers 5), then the encoded key pair: [type, payload]. */
 const keyPair = (index: string, key: string) => clean(ar(index === "pointers" ? REF_KEY_T : RT, key));
 const entryCmp = (x: TableEntry, y: TableEntry) =>
-  textCmp(x.comp, y.comp) || (x.index === y.index ? 0 : x.index === "incoming" ? -1 : 1) ||
+  utf8Order(x.comp, y.comp) || (x.index === y.index ? 0 : x.index === "incoming" ? -1 : 1) ||
   Buffer.compare(unhex(keyPair(x.index, x.key)), unhex(keyPair(y.index, y.key)));
 
 export function insideModel(seedList: readonly Letter[], roleList: readonly string[], binding: Binding = "LR",

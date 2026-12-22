@@ -50,11 +50,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ar, bs, clean, hex, int, rec, sha, tg, tx, unhex } from "./hand.ts";
-import { decl, opd, program, X, I_ } from "./policy-fixture.ts";
+import { decl, I_, opd, program, v2, X } from "./policy-fixture.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
 import { evaluationOf, expectedSpec, handRoot, retain, valueOf, type RetainInputs, type Retained } from "./retain-fixture.ts";
-import { transport, verifyClaim, type Verified } from "./reproduce-fixture.ts";
+import { transport, verifyAlone, verifyClaim, type Verified } from "./reproduce-fixture.ts";
 import type { Claim, Recipient } from "./question-fixture.ts";
 import { answerItem, candidatesItem } from "./result-fixture.ts";
 import { COLUMNS, slotOf, storesOf } from "./accord-fixture.ts";
@@ -63,9 +63,7 @@ import { POINTED, seenRows } from "./pointed-fixture.ts";
 import { CITE, CITE_PARAMS, argHexesOf as citeArgHexes, citeInputs, citeModel, handEvaluation as citeEvaluation, type CiteRun } from "./cite-fixture.ts";
 import { rootHex, valuePairHex, type Component } from "./invocation-fixture.ts";
 import type { Decision } from "../src/program.ts";
-import { v2 } from "./helpers/claims.ts";
-import { verifyAlone } from "./helpers/offline.ts";
-export { streamHex } from "./helpers/claims.ts";
+export { streamHex } from "./helpers/cbor.ts";
 
 export { ar, bs, clean, hex, int, sha, tx, unhex, CITE, POINTED, citeEvaluation };
 export const f = REF.f!;

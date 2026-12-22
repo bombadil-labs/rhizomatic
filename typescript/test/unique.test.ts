@@ -33,7 +33,7 @@ import {
   sha, supportHex, tx, unhex, UNIQUE, UNIQUE_FILE, UNIQUE_PIN, uniqueEvaluation, uniqueInputs, uniqueInvocation, uniqueModel, uniqueRun, unique,
   verifyUnique, ASKED_ROW, ASKED_T, okModel, type AskedRow, type UniqueModel, type UniqueRun, type UniqueSuccess,
 } from "./unique-fixture.ts";
-import { enc, payloadOf } from "./helpers/claims.ts";
+import { pairHex, payloadOf } from "./helpers/claims.ts";
 
 /** §44's example at (31,13): [octets, SHA-256]. */
 const EXAMPLE = {
@@ -128,24 +128,24 @@ export function positionsOf(p: Path, model: UniqueModel): number[] {
   const m: UniqueSuccess = okModel(model);
   const u: OperationRun = p.found;
   assert.equal(u.kind, "attach");
-  assert.equal(enc(u.input), askedHex(m.asked), `${p.name}: asked`);
-  assert.equal(enc(u.rightInput!), availableHex(m.available), `${p.name}: available`);
-  m.asked.forEach((r, i) => assert.equal(payloadOf(enc(u.inputRow(i))), askedRowP(r), `${p.name}: asked ${i}`));
-  m.available.forEach((r, j) => assert.equal(payloadOf(enc(u.rightRow(j))), witnessRowHex(r), `${p.name}: available ${j}`));
-  assert.equal(enc(u.result), detailsHex(m), `${p.name}: details`);
-  assert.equal(enc(p.shown.result), supportHex(m), `${p.name}: support`);
-  assert.equal(enc(p.shown.input), enc(u.result), `${p.name}: shown reads found.rows`);
+  assert.equal(pairHex(u.input), askedHex(m.asked), `${p.name}: asked`);
+  assert.equal(pairHex(u.rightInput!), availableHex(m.available), `${p.name}: available`);
+  m.asked.forEach((r, i) => assert.equal(payloadOf(pairHex(u.inputRow(i))), askedRowP(r), `${p.name}: asked ${i}`));
+  m.available.forEach((r, j) => assert.equal(payloadOf(pairHex(u.rightRow(j))), witnessRowHex(r), `${p.name}: available ${j}`));
+  assert.equal(pairHex(u.result), detailsHex(m), `${p.name}: details`);
+  assert.equal(pairHex(p.shown.result), supportHex(m), `${p.name}: support`);
+  assert.equal(pairHex(p.shown.input), pairHex(u.result), `${p.name}: shown reads found.rows`);
   const links = u.links();
   assert.ok(links.kind === "attach");
   const keyHex = (role: string, target: string) => ar(tx(role), target);
   // Every right row's key F, requested or not.
-  m.available.forEach((r, j) => assert.equal(payloadOf(enc(inspectKeyValue(u, "right", j))), keyHex(r.role, r.target)));
+  m.available.forEach((r, j) => assert.equal(payloadOf(pairHex(inspectKeyValue(u, "right", j))), keyHex(r.role, r.target)));
   const shown = p.shown.links();
   assert.ok(shown.kind === "project");
   const out = [u.inputSize, u.rightSize, p.shown.resultSize];
   for (let i = 0; i < u.inputSize; i += 1) {
     const r: AskedRow = m.asked[i]!;
-    assert.equal(payloadOf(enc(u.leftKey(i))), keyHex(r.role, r.target), `${p.name}: key ${i}`);
+    assert.equal(payloadOf(pairHex(u.leftKey(i))), keyHex(r.role, r.target), `${p.name}: key ${i}`);
     const [left, right]: [number, number | null] = u.attachmentSources(i);
     assert.deepEqual(links.attached[i], [left, right], `${p.name}: bulk and single agree at ${i}`);
     assert.equal(left, i);
@@ -156,15 +156,15 @@ export function positionsOf(p: Path, model: UniqueModel): number[] {
     } else {
       if (g === null) assert.fail("a hit names a group");
       assert.deepEqual(u.group(g), [right], "a singleton group");
-      assert.equal(enc(u.groupKey(g)), enc(u.leftKey(i)));
-      assert.equal(payloadOf(enc(u.rightRow(right))), witnessRowHex(m.available[right]!), `${p.name}: the exact right row`);
+      assert.equal(pairHex(u.groupKey(g)), pairHex(u.leftKey(i)));
+      assert.equal(payloadOf(pairHex(u.rightRow(right))), witnessRowHex(m.available[right]!), `${p.name}: the exact right row`);
     }
-    const row = arrayItems(payloadOf(enc(u.resultRow(i))));
+    const row = arrayItems(payloadOf(pairHex(u.resultRow(i))));
     assert.equal(row[0], askedRowP(r), `${p.name}: left of ${i}`);
-    assert.equal(row[1], right === null ? ar() : ar(payloadOf(enc(u.rightRow(right)))), `${p.name}: right of ${i}`);
+    assert.equal(row[1], right === null ? ar() : ar(payloadOf(pairHex(u.rightRow(right)))), `${p.name}: right of ${i}`);
     const k: number = shown.contributors.findIndex((c) => c.includes(i));
     assert.equal(k, m.supportRow[i], `${p.name}: support row of ${i}`);
-    assert.equal(payloadOf(enc(p.shown.resultRow(k))), ar(row[1]!), `${p.name}: support ${k} is {right} of ${i}`);
+    assert.equal(payloadOf(pairHex(p.shown.resultRow(k))), ar(row[1]!), `${p.name}: support ${k} is {right} of ${i}`);
     out.push(right === null ? 0 : 1 + right, k);
   }
   return out;
@@ -306,7 +306,7 @@ describe("§44: the example, the level table and the 512 runs", () => {
       const x = success(l, r);
       const want = streamHex(m.positions);
       assert.equal(streamHex(positionsOf(runPath(x.run), m)), want, `run (${l},${r})`);
-      assert.deepEqual(runResults(x.run).map((o) => [o.label, enc(o.value)]), [["support", clean(supportHex(m))]]);
+      assert.deepEqual(runResults(x.run).map((o) => [o.label, pairHex(o.value)]), [["support", clean(supportHex(m))]]);
       const calc = calculated(x.items.basis, GRAPH);
       assert.equal(streamHex(positionsOf(calculationPath(calc), m)), want, `calculation (${l},${r})`);
       assert.equal(x.items.invocation, uniqueInvocation({ left: l, right: r }), `(${l},${r})`);
@@ -332,8 +332,8 @@ describe("§44: from support to the exact rows, and §44's named runs", () => {
           const id: string = m.asked[i]!.id;
           assert.equal(right === null ? null : m.available[right]!.position, TABLE_31_13[i]![2], `${p.name}: ${id}`);
           // The support row is the right field of each contributor, compared as a value.
-          const support = arrayItems(payloadOf(enc(p.shown.resultRow(k))));
-          const detail = arrayItems(payloadOf(enc(p.found.resultRow(i))));
+          const support = arrayItems(payloadOf(pairHex(p.shown.resultRow(k))));
+          const detail = arrayItems(payloadOf(pairHex(p.found.resultRow(i))));
           assert.equal(support[0], detail[1]);
         }
       }
@@ -373,7 +373,7 @@ describe("§44: from support to the exact rows, and §44's named runs", () => {
     assert.equal(found.storage().groups, 3);
     assert.equal(found.storage().positions, 4);
     const miss = success(31, 0);
-    assert.equal(enc(runPath(miss.run).shown.result), clean(supportHex(uniqueModel(31, 0))));
+    assert.equal(pairHex(runPath(miss.run).shown.result), clean(supportHex(uniqueModel(31, 0))));
     assert.equal(runPath(miss.run).shown.resultSize, 1);
     const empty = success(0, 15);
     assert.deepEqual([runPath(empty.run).found.resultSize, runPath(empty.run).shown.resultSize], [0, 0]);
@@ -444,7 +444,7 @@ describe("§44: controls", () => {
     assert.equal(rows.length, 3);
     const twice = makeValue(type, [rows[1], ...rows]);
     assert.ok(twice.ok);
-    assert.equal(enc(twice.value), enc(once));
+    assert.equal(pairHex(twice.value), pairHex(once));
     const base = uniqueInputs({ left: 31, right: 13 });
     const p = retain({ ...base, args: () => [base.args()[0]!, ["available", twice.value]] });
     assert.ok(p.r.outcome.ok);

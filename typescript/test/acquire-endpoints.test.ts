@@ -36,20 +36,18 @@ import {
   ar, bodyHex, bs, clean, header, HEADER_T, hex, J, K, opt, optP, pointer, POINTER_T, rec, REF_KEY_T, refKey, response, row, sha, tg,
   unhex, type BodySpec,
 } from "./hand.ts";
-import { plain, stipulated, type Call } from "./helpers/columns.ts";
-import {
-  answersAsked, askedAny, at0, caseOf, delivered, eq, local, member, noRetry, OUT_W, OUT_W0, pinsAsked, plan, self, symbolic,
-} from "./helpers/endpoints.ts";
-import { and, lit, param } from "./helpers/expressions.ts";
-import { bindTo, pairTy, pairValue, refT, SH, SS, textValue, TH, TS } from "./helpers/rules.ts";
+import { answersAsked, askedAny, noRetry, pinsAsked, plain, stipulated, type Call } from "./helpers/columns.ts";
+import { at0, delivered, OUT_W, OUT_W0, symbolic } from "./helpers/endpoints.ts";
+import { and, caseOf, eq, lit, local, matchingOf, member, not, or, param, row as rowS, self } from "./helpers/expressions.ts";
+import { bindTo, pairTy, rulePlan, SH, SS, textValue, TH, TS } from "./helpers/rules.ts";
 import {
   dOf, HEAD, NEG_EMPTY, NOTE1, NOTE2, ok, outputsOf, publishedIn, reason, roleKey, ROLES2, rolesOf, RT, setT, survivorsHex,
 } from "./helpers/standing.ts";
-import { option } from "./helpers/types.ts";
-import { bytesOf, keyValue, make } from "./helpers/values.ts";
+import { option, refT } from "./helpers/types.ts";
+import { bytesOf, FALSE, keyValue, make, TRUE } from "./helpers/values.ts";
 import { a, b, BODY, BODY_MISS, c, d, f, LETTERS, nameOf, PROOF_MISS, REF, SIG, SPEC, type Store, type Vary } from "./rows-fixture.ts";
 import {
-  E0, FALSE, L0, M, not, offer, offerFresh, or, proofAt, qBody, qIn, qProof, R0, rowS, TRUE, withhold, type Holdings, type Lab,
+  E0, L0, offer, offerFresh, pairValue, proofAt, qBody, qIn, qProof, R0, withhold, type Holdings, type Lab,
 } from "./shared-pointers-fixture.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -199,10 +197,10 @@ const pairSel = (name: string) => field(field(rowS, "pair"), name);
 const T0 = caseOf(sel(SH), lit(TRUE), "s", caseOf(sel(TH), lit(TRUE), "t", not(member(field(local("s"), "author"), sel(SS)))));
 const T1 = caseOf(sel(SH), lit(FALSE), "s", caseOf(sel(TH), lit(FALSE), "t", eq(field(local("s"), "author"), field(local("t"), "author"))));
 const QQ = eq(field(field(rowS, "p"), "role"), lit(textValue("quotes")));
-const TEST3 = or(lit(TRUE), M(and(QQ, member(lit(keyValue(J)), pairSel(TS)))));
+const TEST3 = or(lit(TRUE), matchingOf(and(QQ, member(lit(keyValue(J)), pairSel(TS)))));
 const RULE_W = [[[eq(rowS, param("expected")), "ignore"], [T0, "ignore"], [T1, "suppress"], [TEST3, "dispute"]], "dispute"];
-const PLAN_W = plan(RULE_W, [["expected", "value", pairTy(15)]]);
-const TWO_TESTS = bindTo(plan([[[T0, "ignore"], [T1, "suppress"]], "dispute"]));
+const PLAN_W = rulePlan(RULE_W, [["expected", "value", pairTy(15)]]);
+const TWO_TESTS = bindTo(rulePlan([[[T0, "ignore"], [T1, "suppress"]], "dispute"]));
 
 /** W and W0 of §14 on a → f. */
 const W = pairValue(15, "a", "f", { sh: "a", ss: [J, K], th: "f", ts: [J] });
@@ -742,7 +740,7 @@ const namesOf = (mask: number) => FIELD_NAMES.filter((_, e) => (mask & (1 << e))
 /** §14: a whole-row equality against expected at the subset's type, then each selected field compared to itself. */
 const subsetRule = (mask: number, inside: boolean) => [[
   [eq(rowS, param("expected")), "ignore"],
-  ...namesOf(mask).map((name) => [inside ? M(self(pairSel(name))) : self(sel(name)), "ignore"]),
+  ...namesOf(mask).map((name) => [inside ? matchingOf(self(pairSel(name))) : self(sel(name)), "ignore"]),
 ], "dispute"];
 const W_FIELDS = { sh: "a", ss: [J, K], th: "f", ts: [J] };
 const SIXTEEN = [5_840, "977319a057e7035954ba315051e52f412fa599288b44c3832d9cbed771f9c7e1"] as const;
@@ -752,7 +750,7 @@ describe("all sixteen selections on a → f, the two-test policy and slot shapes
     test(`sixteen subsets ${inside ? "inside matching" : "directly"}: exactly the selected reads, every equality true, the §14 concatenation`, () => {
       const pairs: string[] = [];
       for (let mask = 0; mask < 16; mask += 1) {
-        const rule = bindTo(plan(subsetRule(mask, inside), [["expected", "value", pairTy(mask)]]), [["expected", pairValue(mask, "a", "f", W_FIELDS)]]);
+        const rule = bindTo(rulePlan(subsetRule(mask, inside), [["expected", "value", pairTy(mask)]]), [["expected", pairValue(mask, "a", "f", W_FIELDS)]]);
         const x = lab({ hold: { R: R_ONLY_A } });
         const meter = new DemandsWork();
         const run = ok(run16(x, rule, dOf(f), meter));
@@ -829,10 +827,10 @@ describe("all sixteen selections on a → f, the two-test policy and slot shapes
     const U = eq(field(field(rowS, "p"), "role"), param("wanted"));
     const C = eq(field(field(rowS, "p"), "context"), lit(make(option({ kind: "text" }), { kind: "some", value: { kind: "text", value: "c" } })));
     const Q = eq(field(field(rowS, "p"), "role"), lit(textValue("quotes")));
-    const MU = M(U);
-    const RULE13 = [[[M(and(U, C)), "ignore"], [and(M(U), M(C)), "dispute"], [or(lit(TRUE), M(Q)), "suppress"],
-      [["if", lit(FALSE), M(U), eq(sel("source"), lit(make({ kind: "ref" }, refT(a))))], "ignore"], [or(MU, MU), "suppress"]], "dispute"];
-    const rule = bindTo(plan(RULE13, [["wanted", "value", { kind: "text" }]]), [["wanted", textValue("uses")]]);
+    const MU = matchingOf(U);
+    const RULE13 = [[[matchingOf(and(U, C)), "ignore"], [and(matchingOf(U), matchingOf(C)), "dispute"], [or(lit(TRUE), matchingOf(Q)), "suppress"],
+      [["if", lit(FALSE), matchingOf(U), eq(sel("source"), lit(make({ kind: "ref" }, refT(a))))], "ignore"], [or(MU, MU), "suppress"]], "dispute"];
+    const rule = bindTo(rulePlan(RULE13, [["wanted", "value", { kind: "text" }]]), [["wanted", textValue("uses")]]);
     const judged = (run: Correction) => Array.from({ length: inspectCorrection(run).pairs }, (_, k) => {
       const j = correctionJudgment(run, k)!;
       return [inspectJudgment(j), Array.from({ length: 5 }, (_, t) => t), bytesOf(judgmentPair(j))];
@@ -1025,7 +1023,7 @@ describe("empty operands, the empty role and inspection", () => {
 });
 
 /** The endpoint-free 3.31 rule used for the old entry point above. */
-const TWO_TESTS_FREE = bindTo(plan([[[eq(sel("source"), sel("target")), "ignore"]], "suppress"]));
+const TWO_TESTS_FREE = bindTo(rulePlan([[[eq(sel("source"), sel("target")), "ignore"]], "suppress"]));
 
 describe("limits: the evidence-table totals fit and one less stops", () => {
   const go = (lim: { joint?: Partial<typeof LIMITS>; rule?: unknown; pairNodes?: number }, rule = RULE_EXPECT_W) => {
@@ -1100,7 +1098,7 @@ describe("limits: the evidence-table totals fit and one less stops", () => {
       offerFresh(s, qBody(V, r), response(REF_KEY_T, HEADER_T, [row(refKey(r), header(r, spec))]), [body]);
     }
     const col = () => column("V", V, s, [], { on: false });
-    const one = (name: string) => bindTo(plan([[[self(sel(name)), "ignore"]], "ignore"]));
+    const one = (name: string) => bindTo(rulePlan([[[self(sel(name)), "ignore"]], "ignore"]));
     const runWith = (D: string, name: string) => {
       const meter = new DemandsWork();
       try {
@@ -1213,7 +1211,7 @@ describe("probes", () => {
   });
   test("probe C5: implied rows are checked across S and H together", () => {
     // Only sourceHeader: L's incoming rows supported by a imply a Header at L's body question about a.
-    const shOnly = bindTo(plan([[[caseOf(sel(SH), lit(TRUE), "s", lit(FALSE)), "ignore"]], "suppress"]));
+    const shOnly = bindTo(rulePlan([[[caseOf(sel(SH), lit(TRUE), "s", lit(FALSE)), "ignore"]], "suppress"]));
     assert.equal(realCounts(LOSSES[8]!.vary, shOnly).out, "incomplete");
     assert.equal(realCounts(() => {}, shOnly).out, "passed");
   });
@@ -1270,7 +1268,7 @@ describe("ownership of resolved endpoint pairs", () => {
   test("an inherited projection cannot fill a missing field", () => {
     const fields = [correctionRead(ok(run16(lab(), RULE_EXPECT_W)), 0).value];
     const inherited = Object.setPrototypeOf([], fields);
-    const session = startEndpointRule(bindTo(plan([[[eq(sel(SH), sel(SH)), "ignore"]], "dispute"])));
+    const session = startEndpointRule(bindTo(rulePlan([[[eq(sel(SH), sel(SH)), "ignore"]], "dispute"])));
     assert.throws(() => session.pair(unhex(a), unhex(f), inherited, new EndpointWork()), TypeError);
   });
 

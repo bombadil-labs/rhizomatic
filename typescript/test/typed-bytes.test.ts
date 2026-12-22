@@ -23,11 +23,12 @@ import {
   Value,
   ValueWork,
 } from "../src/value.ts";
-import { hex } from "./hand.ts";
-import { A_REF, B_REF, sha } from "./helpers/cbor.ts";
+import { hex, sha } from "./hand.ts";
+import { A_REF, B_REF } from "./helpers/cbor.ts";
 import { PREFIX } from "./helpers/expressions.ts";
-import { B, N, none, some, T } from "./helpers/targets.ts";
-import { bool, key, list, num, option, record, ref, set, target, text, time, tuple, type Ty } from "./helpers/types.ts";
+import {
+  B, bool, key, list, N, none, num, option, record, ref, set, some, T, target, text, time, tuple, type Ty,
+} from "./helpers/types.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Helpers

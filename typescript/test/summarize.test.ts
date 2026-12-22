@@ -43,12 +43,12 @@ import {
   type OperationRun,
   type ParameterDeclaration,
 } from "../src/value.ts";
-import { bin, doubled, field, lit, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
-import { checked, invalidBinding, invalidProgram, ran, report } from "./helpers/summaries.ts";
-import { B, B_HEX, En, Ky, N, O_HEX, Rf, T, Tm } from "./helpers/targets.ts";
-import { bool, entity, key, list, nodesOf, num, record, ref, set, text, time, tuple, type Ty } from "./helpers/types.ts";
+import { bin, doubled, field, lit, not, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
+import { checkedSummary, invalidSummary, invalidSummaryBinding, reportSummary, summaryRan } from "./helpers/operations.ts";
+import {
+  B, B_HEX, bool, En, entity, key, Ky, list, N, num, O_HEX, record, ref, refT, set, T, text, time, Tm, tuple, typeNodeCount, type Ty,
+} from "./helpers/types.ts";
 import { expectDigest, json, make, same, TRUE } from "./helpers/values.ts";
-import { not } from "./shared-pointers-fixture.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Helpers
@@ -115,17 +115,17 @@ const R_TY = record(["edition", entity], ["members", set(key)], ["use", U_TY]);
 const G_TY = record(["revision", ref], ["roster", R_TY]);
 const U_IN = [["account", T("did:web:lab.example.com")], ["lab", En("4c")], ["purpose", T("report")], ["scope", En("75")]];
 const ROSTER_IN = [["edition", En("01")], ["members", [Ky(K_HEX)]], ["use", U_IN]];
-const O = make(ref, Rf(O_HEX));
-const BUDGET = make(ref, Rf(B_HEX));
-const G = make(G_TY, [["revision", Rf(ROSTER_01)], ["roster", ROSTER_IN]]);
+const O = make(ref, refT(O_HEX));
+const BUDGET = make(ref, refT(B_HEX));
+const G = make(G_TY, [["revision", refT(ROSTER_01)], ["roster", ROSTER_IN]]);
 
 const X_TY = record(["budget", ref], ["report", ref], ["use", U_TY]);
-const X_IN = [["budget", Rf(B_HEX)], ["report", Rf(O_HEX)], ["use", U_IN]];
+const X_IN = [["budget", refT(B_HEX)], ["report", refT(O_HEX)], ["use", U_IN]];
 const DOMAIN_TY = record(["key", X_TY]);
 const ACT_TY = record(["ref", ref]);
 const COUNTS_TY = record(["key", X_TY], ["total", num]);
 const NO_DOMAIN = make(set(DOMAIN_TY), []);
-const acts = (...hs: string[]) => make(set(ACT_TY), hs.map((h) => [["ref", Rf(h)]]));
+const acts = (...hs: string[]) => make(set(ACT_TY), hs.map((h) => [["ref", refT(h)]]));
 
 // One, instructions 26–29 (handoff.md §2), by hand. The grouping expression and the left key of
 // instruction 29: record (1), two params (2), field of field of param g (3): six occurrences.
@@ -178,7 +178,7 @@ describe("relations.md §17: count the acts in the handoff", () => {
   test("the plan: six occurrences, key and total in that order, one reducer named total", (t) => {
     expectDigest(DOMAIN, 209, "71937530375af65f0c9136bf6fe77b124da06f992182cc8ff84d32261bde090f");
     const cm = new ExpressionWork();
-    const s = checked(COUNTS, DECLS, cm);
+    const s = checkedSummary(COUNTS, DECLS, cm);
     assert.equal(cm.checked, 6);
     assert.equal(cm.executed, 0);
     assert.equal(s.kind, "summarize");
@@ -186,23 +186,23 @@ describe("relations.md §17: count the acts in the handoff", () => {
     assert.equal(s.operand, "acts");
     assert.deepEqual(s.reducers(), ["total"]);
     assert.deepEqual(summaryType(s), set(COUNTS_TY));
-    assert.equal(nodesOf(summaryType(s)), 11);
-    report(t, "check counts", cm);
+    assert.equal(typeNodeCount(summaryType(s)), 11);
+    reportSummary(t, "check counts", cm);
   });
 
   for (const v of rows) {
     test(`delivered ${v.name}: (x,${v.total}), group of ${v.order.length}, kept at 1 and 2`, (t) => {
-      const s = checked(COUNTS, DECLS);
+      const s = checkedSummary(COUNTS, DECLS);
       const a = acts(...v.delivered);
       const m = new ExpressionWork();
-      const r = ran(s, args(DOMAIN, a), m);
+      const r = summaryRan(s, args(DOMAIN, a), m);
       assert.equal(m.executed, 6 * v.order.length, "six occurrences per distinct act");
       assert.equal(m.checked, 0);
       assert.equal(m.summaries, 1);
       assert.equal(r.domainSize, 1);
       assert.equal(r.inputSize, v.order.length);
       // Ref b (b6…) sorts before a (d3…).
-      v.order.forEach((h, i) => same(r.inputRow(i), make(ACT_TY, [["ref", Rf(h)]])));
+      v.order.forEach((h, i) => same(r.inputRow(i), make(ACT_TY, [["ref", refT(h)]])));
       same(r.resultRow(0), make(COUNTS_TY, [["key", X_IN], ["total", N(v.total)]]));
       same(r.result, make(set(COUNTS_TY), [[["key", X_IN], ["total", N(v.total)]]]));
       assert.deepEqual(links(r), { requests: [0], groups: [v.order.map((_, i) => i)] });
@@ -226,29 +226,29 @@ describe("relations.md §17: count the acts in the handoff", () => {
         // Every act asks the same question, so a passing threshold keeps the whole group.
         assert.deepEqual(l.kept, kept.length === 0 ? [] : r.group(0));
       }
-      report(t, `counts ${v.name}`, m, r);
+      reportSummary(t, `counts ${v.name}`, m, r);
     });
   }
 
   test("a-only and b-only: one summary and one position list; the links name the act", () => {
-    const s = checked(COUNTS, DECLS);
-    const ra = ran(s, args(DOMAIN, acts(A_HEX)));
-    const rb = ran(s, args(DOMAIN, acts(BB_HEX)));
+    const s = checkedSummary(COUNTS, DECLS);
+    const ra = summaryRan(s, args(DOMAIN, acts(A_HEX)));
+    const rb = summaryRan(s, args(DOMAIN, acts(BB_HEX)));
     same(ra.result, rb.result);
     assert.deepEqual(ra.links(), rb.links());
-    same(ra.inputRow(ra.group(0)[0]!), make(ACT_TY, [["ref", Rf(A_HEX)]]));
-    same(rb.inputRow(rb.group(0)[0]!), make(ACT_TY, [["ref", Rf(BB_HEX)]]));
+    same(ra.inputRow(ra.group(0)[0]!), make(ACT_TY, [["ref", refT(A_HEX)]]));
+    same(rb.inputRow(rb.group(0)[0]!), make(ACT_TY, [["ref", refT(BB_HEX)]]));
   });
 
   test("a zero count is a request with an empty group; no request is no row", (t) => {
-    const s = checked(COUNTS, DECLS);
+    const s = checkedSummary(COUNTS, DECLS);
     const m = new ExpressionWork();
-    const zero = ran(s, args(DOMAIN, acts()), m);
+    const zero = summaryRan(s, args(DOMAIN, acts()), m);
     assert.deepEqual(links(zero), { requests: [0], groups: [[]] });
     assert.deepEqual(zero.group(0), []);
     assert.deepEqual(zero.storage(), { requests: 1, references: 0, groups: 0, positions: 0 });
     // No request: E still runs on each act, and the groups exist, but no row is emitted.
-    const unasked = ran(s, args(NO_DOMAIN, acts(A_HEX, BB_HEX)), m);
+    const unasked = summaryRan(s, args(NO_DOMAIN, acts(A_HEX, BB_HEX)), m);
     assert.equal(m.executed, 12);
     assert.equal(unasked.resultSize, 0);
     assert.deepEqual(links(unasked), { requests: [], groups: [] });
@@ -269,31 +269,31 @@ describe("relations.md §17: count the acts in the handoff", () => {
       assert.deepEqual(l.groups, [null, null]);
     }
     // Neither relation can be omitted.
-    invalidBinding(s, [["acts", acts()], ...VALUE_ARGS], "no domain");
-    invalidBinding(s, [["domain", DOMAIN], ...VALUE_ARGS], "no acts");
-    invalidBinding(s, [["domain", DOMAIN], ["acts", acts()], ["report", O], ["budget", BUDGET]], "no g");
-    report(t, "zero and no request", m);
+    invalidSummaryBinding(s, [["acts", acts()], ...VALUE_ARGS], "no domain");
+    invalidSummaryBinding(s, [["domain", DOMAIN], ...VALUE_ARGS], "no acts");
+    invalidSummaryBinding(s, [["domain", DOMAIN], ["acts", acts()], ["report", O], ["budget", BUDGET]], "no g");
+    reportSummary(t, "zero and no request", m);
   });
 
   test("reversed and repeated delivery give the same summary and the same links", () => {
-    const s = checked(COUNTS, DECLS);
-    const base = ran(s, args(DOMAIN, acts(A_HEX, BB_HEX)));
+    const s = checkedSummary(COUNTS, DECLS);
+    const base = summaryRan(s, args(DOMAIN, acts(A_HEX, BB_HEX)));
     for (const delivered of [[BB_HEX, A_HEX], [A_HEX, A_HEX, BB_HEX, BB_HEX], [BB_HEX, A_HEX, BB_HEX]]) {
-      const r = ran(s, args(DOMAIN, acts(...delivered)));
+      const r = summaryRan(s, args(DOMAIN, acts(...delivered)));
       same(r.result, base.result);
       assert.deepEqual(r.links(), base.links());
     }
   });
 
   test("one plan reused with changed arguments; old runs and inspected copies stay put", () => {
-    const s = checked(COUNTS, DECLS);
-    const first = ran(s, args(DOMAIN, acts(A_HEX, BB_HEX)));
-    const second = ran(s, args(DOMAIN, acts(A_HEX)));
+    const s = checkedSummary(COUNTS, DECLS);
+    const first = summaryRan(s, args(DOMAIN, acts(A_HEX, BB_HEX)));
+    const second = summaryRan(s, args(DOMAIN, acts(A_HEX)));
     // A changed budget changes every act's question, so the request matches nothing.
-    const third = ran(s, [["domain", DOMAIN], ["acts", acts(A_HEX, BB_HEX)], ["report", O], ["budget", O], ["g", G]]);
+    const third = summaryRan(s, [["domain", DOMAIN], ["acts", acts(A_HEX, BB_HEX)], ["report", O], ["budget", O], ["g", G]]);
     assert.deepEqual(third.links().groups, [[]]);
     same(third.resultRow(0), make(COUNTS_TY, [["key", X_IN], ["total", N(0)]]));
-    same(third.inputKey(0), make(X_TY, [["budget", Rf(O_HEX)], ["report", Rf(O_HEX)], ["use", U_IN]]));
+    same(third.inputKey(0), make(X_TY, [["budget", refT(O_HEX)], ["report", refT(O_HEX)], ["use", U_IN]]));
     // The first run still holds its own inputs, result and links.
     expectDigest(first.result, 220, DIGEST.handoff2);
     expectDigest(second.result, 220, DIGEST.handoff1);
@@ -390,13 +390,13 @@ describe("relations.md §17: when a field name changes result order", () => {
   for (const v of variants) {
     test(`names ${json(v.names)}: fields ${json(v.fields)}, requests ${json(v.requests)}`, (t) => {
       const cm = new ExpressionWork();
-      const s = checked(summarize("K", "A", BY_ITEM, counts(...v.names)), ITEM_DECLS, cm);
+      const s = checkedSummary(summarize("K", "A", BY_ITEM, counts(...v.names)), ITEM_DECLS, cm);
       assert.equal(cm.checked, 2);
       assert.deepEqual(s.reducers(), [...v.names]);
       const rowTy = record(...v.fields.map((f): [string, Ty] => [f, f === "key" ? text : num]));
       assert.deepEqual(summaryType(s), set(rowTy));
       const m = new ExpressionWork();
-      const r = ran(s, [["K", XYZ], ["A", ITEMS]], m);
+      const r = summaryRan(s, [["K", XYZ], ["A", ITEMS]], m);
       assert.equal(m.executed, 2 * 5, "E runs once per distinct row, even with no reducers");
       TAGS.forEach((tag, i) => same(field0(r.inputRow(i), "tag"), make(text, T(tag))));
       const expected = v.rows.map(([n, k]) => v.fields.map((f) => [f, f === "key" ? T(k) : N(n!)]));
@@ -407,14 +407,14 @@ describe("relations.md §17: when a field name changes result order", () => {
       const r0 = v.names.length;
       assert.equal(r.resultNodes, 3 + r0 + 1 + 3 * (2 + r0));
       expectDigest(r.result, v.octets, v.digest, json(v.names));
-      report(t, `names ${json(v.names)}`, m, r);
+      reportSummary(t, `names ${json(v.names)}`, m, r);
     });
   }
 
   test("w requested too: (0,z), (1,w), (1,y), (3,x); the tie at one falls to the key", (t) => {
-    const s = checked(summarize("K", "A", BY_ITEM, counts("count")), ITEM_DECLS);
+    const s = checkedSummary(summarize("K", "A", BY_ITEM, counts("count")), ITEM_DECLS);
     const m = new ExpressionWork();
-    const r = ran(s, [["K", keysOf("w", "x", "y", "z")], ["A", ITEMS]], m);
+    const r = summaryRan(s, [["K", keysOf("w", "x", "y", "z")], ["A", ITEMS]], m);
     const rowTy = record(["count", num], ["key", text]);
     const expected = [[0, "z"], [1, "w"], [1, "y"], [3, "x"]].map(([n, k]) => [["count", N(n as number)], ["key", T(k as string)]]);
     expected.forEach((e, j) => same(r.resultRow(j), make(rowTy, e)));
@@ -424,7 +424,7 @@ describe("relations.md §17: when a field name changes result order", () => {
     assert.deepEqual(inverse, [1, 3, 2, 0]);
     assert.notDeepEqual(inverse, r.links().requests);
     expectDigest(r.result, 73, DIGEST.countW);
-    report(t, "w requested", m, r);
+    reportSummary(t, "w requested", m, r);
   });
 
   test("projected to (item, amount) first: x counts 2, and both links recover [0,2,3]", () => {
@@ -434,8 +434,8 @@ describe("relations.md §17: when a field name changes result order", () => {
     assert.ok(pl.kind === "project");
     // (−1,x), (0,y), (1/2,x), (5,w).
     assert.deepEqual(pl.contributors, [[0], [1], [2, 3], [4]]);
-    const s = checked(summarize("K", "P", BY_ITEM, counts("count")), [["K", "relation", set(KEY_TEXT)], ["P", "relation", set(P_TY)]]);
-    const r = ran(s, [["K", XYZ], ["P", proj.result]]);
+    const s = checkedSummary(summarize("K", "P", BY_ITEM, counts("count")), [["K", "relation", set(KEY_TEXT)], ["P", "relation", set(P_TY)]]);
+    const r = summaryRan(s, [["K", XYZ], ["P", proj.result]]);
     assert.deepEqual(links(r), { requests: [2, 1, 0], groups: [[], [1], [0, 2]] });
     same(r.resultRow(2), make(record(["count", num], ["key", text]), [["count", N(2)], ["key", T("x")]]));
     assert.deepEqual(r.group(2).flatMap((p) => pl.contributors[p]!), [0, 2, 3]);
@@ -458,32 +458,32 @@ function field0(v: Value, name: string): Value {
 describe("ties, tuples, self summaries, empty input and nested keys (brief, evidence 2)", () => {
   test("tied counts are ordered by key; a tuple A groups by position", () => {
     const TUP = tuple(text, num);
-    const s = checked(summarize("K", "A", field(row, 0), counts("n")), [["A", "relation", set(TUP)], ["K", "relation", set(KEY_TEXT)]]);
+    const s = checkedSummary(summarize("K", "A", field(row, 0), counts("n")), [["A", "relation", set(TUP)], ["K", "relation", set(KEY_TEXT)]]);
     // Rows ("p",1), ("p",2), ("q",1), ("r",1) in tuple order. "key" precedes "n": K order.
     const A = make(set(TUP), [[T("q"), N(1)], [T("p"), N(2)], [T("r"), N(1)], [T("p"), N(1)]]);
-    const r = ran(s, [["K", keysOf("q", "r", "p")], ["A", A]]);
+    const r = summaryRan(s, [["K", keysOf("q", "r", "p")], ["A", A]]);
     // K sorts to p, q, r. Counts 2, 1, 1.
     assert.deepEqual(links(r), { requests: [0, 1, 2], groups: [[0, 1], [2], [3]] });
-    const named = checked(summarize("K", "A", field(row, 0), counts("c")), [["A", "relation", set(TUP)], ["K", "relation", set(KEY_TEXT)]]);
-    const t = ran(named, [["K", keysOf("q", "r", "p")], ["A", A]]);
+    const named = checkedSummary(summarize("K", "A", field(row, 0), counts("c")), [["A", "relation", set(TUP)], ["K", "relation", set(KEY_TEXT)]]);
+    const t = summaryRan(named, [["K", keysOf("q", "r", "p")], ["A", A]]);
     // "c" precedes "key": (1,q), (1,r), (2,p). The tie at one falls to the key.
     assert.deepEqual(links(t), { requests: [1, 2, 0], groups: [[2], [3], [0, 1]] });
   });
 
   test("a self summary: K also serves as A and each key counts itself", (t) => {
-    const s = checked(summarize("K", "K", field(row, "key"), counts("n")), [["K", "relation", set(KEY_TEXT)]]);
+    const s = checkedSummary(summarize("K", "K", field(row, "key"), counts("n")), [["K", "relation", set(KEY_TEXT)]]);
     const m = new ExpressionWork();
-    const r = ran(s, [["K", XYZ]], m);
+    const r = summaryRan(s, [["K", XYZ]], m);
     assert.equal(r.domain, r.input);
     assert.deepEqual(links(r), { requests: [0, 1, 2], groups: [[0], [1], [2]] });
     same(r.resultRow(1), make(record(["key", text], ["n", num]), [["key", T("y")], ["n", N(1)]]));
-    report(t, "self", m, r);
+    reportSummary(t, "self", m, r);
   });
 
   test("empty A with several requests: every count is zero and every group empty", () => {
-    const s = checked(summarize("K", "A", BY_ITEM, counts("n")), ITEM_DECLS);
+    const s = checkedSummary(summarize("K", "A", BY_ITEM, counts("n")), ITEM_DECLS);
     const m = new ExpressionWork();
-    const r = ran(s, [["K", XYZ], ["A", make(set(ITEM_TY), [])]], m);
+    const r = summaryRan(s, [["K", XYZ], ["A", make(set(ITEM_TY), [])]], m);
     assert.equal(m.executed, 0);
     assert.deepEqual(links(r), { requests: [0, 1, 2], groups: [[], [], []] });
     for (let j = 0; j < 3; j += 1) same(field0(r.resultRow(j), "n"), make(num, N(0)));
@@ -493,10 +493,10 @@ describe("ties, tuples, self summaries, empty input and nested keys (brief, evid
     const NK = record(["p", text], ["q", record(["c", num], ["d", num])]);
     const ROW = record(["id", time], ["k", NK]);
     const nk = (d: number) => [["p", T("s")], ["q", [["c", N(1)], ["d", N(d)]]]];
-    const s = checked(summarize("K", "A", field(row, "k"), counts("n")), [["A", "relation", set(ROW)], ["K", "relation", set(record(["key", NK]))]]);
+    const s = checkedSummary(summarize("K", "A", field(row, "k"), counts("n")), [["A", "relation", set(ROW)], ["K", "relation", set(record(["key", NK]))]]);
     const A = make(set(ROW), [[["id", Tm(0)], ["k", nk(2)]], [["id", Tm(1)], ["k", nk(1)]], [["id", Tm(2)], ["k", nk(2)]]]);
     const K = make(set(record(["key", NK])), [[["key", nk(1)]], [["key", nk(2)]], [["key", nk(3)]]]);
-    const r = ran(s, [["K", K], ["A", A]]);
+    const r = summaryRan(s, [["K", K], ["A", A]]);
     assert.deepEqual(links(r), { requests: [0, 1, 2], groups: [[1], [0, 2], []] });
   });
 
@@ -505,12 +505,12 @@ describe("ties, tuples, self summaries, empty input and nested keys (brief, evid
     const bmp = "￿"; // UTF-8 ef bf bf; UTF-16 ffff
     assert.deepEqual([bmp, high].sort(), [high, bmp], "UTF-16 code units put the astral name first");
     const cm = new ExpressionWork();
-    const s = checked(summarize("K", "A", BY_ITEM, counts(high, "a", bmp)), ITEM_DECLS, cm);
+    const s = checkedSummary(summarize("K", "A", BY_ITEM, counts(high, "a", bmp)), ITEM_DECLS, cm);
     assert.deepEqual(s.reducers(), [high, "a", bmp]);
     // Unsigned UTF-8: "a" < "key" < U+FFFF < U+1F600.
     assert.deepEqual(summaryType(s), set(record(["a", num], ["key", text], [bmp, num], [high, num])));
     assert.ok(cm.lookups > 0 && cm.values.octets > 0, "names are compared with charged Text comparisons");
-    const r = ran(s, [["K", XYZ], ["A", ITEMS]]);
+    const r = summaryRan(s, [["K", XYZ], ["A", ITEMS]]);
     // "a" leads: (0,z), (1,y), (3,x).
     assert.deepEqual(links(r).requests, [2, 1, 0]);
     assert.deepEqual(r.reducers(), [high, "a", bmp]);
@@ -529,26 +529,26 @@ describe("static refusals (brief, evidence 2; relations.md §8)", () => {
       ["extra field", record(["key", text], ["more", text])],
       ["empty record", record()],
     ] as const) {
-      invalidProgram(item(), [["A", "relation", set(ITEM_TY)], ["K", "relation", set(k as Ty)]], name);
+      invalidSummary(item(), [["A", "relation", set(ITEM_TY)], ["K", "relation", set(k as Ty)]], name);
     }
   });
 
   test("a value operand, an E using a field only in K, mismatched key types, a bad dead arm", () => {
-    invalidProgram(item(), [["A", "relation", set(ITEM_TY)], ["K", "value", set(KEY_TEXT)]], "K as a value");
-    invalidProgram(item(), [["A", "value", set(ITEM_TY)], ["K", "relation", set(KEY_TEXT)]], "A as a value");
-    invalidProgram(item(field(row, "key")), ITEM_DECLS, "key exists only in K");
+    invalidSummary(item(), [["A", "relation", set(ITEM_TY)], ["K", "value", set(KEY_TEXT)]], "K as a value");
+    invalidSummary(item(), [["A", "value", set(ITEM_TY)], ["K", "relation", set(KEY_TEXT)]], "A as a value");
+    invalidSummary(item(field(row, "key")), ITEM_DECLS, "key exists only in K");
     // Both sets can be empty: the types alone decide.
-    invalidProgram(item(field(row, "rank")), ITEM_DECLS, "Number key for a Text domain");
-    invalidProgram(item(lit(make(set(num), []))), [
+    invalidSummary(item(field(row, "rank")), ITEM_DECLS, "Number key for a Text domain");
+    invalidSummary(item(lit(make(set(num), []))), [
       ["A", "relation", set(ITEM_TY)], ["K", "relation", set(record(["key", set(text)]))],
     ], "an empty Set(Number) cannot group under Set(Text)");
-    invalidProgram(item(ifThen(lit(TRUE), BY_ITEM, field(row, "missing"))), ITEM_DECLS, "a dead arm reads no field");
-    invalidProgram(item(ifThen(lit(TRUE), BY_ITEM, field(row, "rank"))), ITEM_DECLS, "unlike arm types");
-    invalidProgram(item(param("p")), ITEM_DECLS, "an undeclared parameter");
-    invalidProgram(["summarize", ["K"], ["A"], BY_ITEM], ITEM_DECLS, "four items");
-    invalidProgram(["summarize", ["K"], ["A"], BY_ITEM, [], []], ITEM_DECLS, "six items");
-    invalidProgram(["summarize", ["missing"], ["A"], BY_ITEM, []], ITEM_DECLS, "an undeclared relation");
-    invalidProgram("summarize", ITEM_DECLS, "not an item");
+    invalidSummary(item(ifThen(lit(TRUE), BY_ITEM, field(row, "missing"))), ITEM_DECLS, "a dead arm reads no field");
+    invalidSummary(item(ifThen(lit(TRUE), BY_ITEM, field(row, "rank"))), ITEM_DECLS, "unlike arm types");
+    invalidSummary(item(param("p")), ITEM_DECLS, "an undeclared parameter");
+    invalidSummary(["summarize", ["K"], ["A"], BY_ITEM], ITEM_DECLS, "four items");
+    invalidSummary(["summarize", ["K"], ["A"], BY_ITEM, [], []], ITEM_DECLS, "six items");
+    invalidSummary(["summarize", ["missing"], ["A"], BY_ITEM, []], ITEM_DECLS, "an undeclared relation");
+    invalidSummary("summarize", ITEM_DECLS, "not an item");
   });
 
   test("each supplied reducer slot is read once and retained independently", () => {
@@ -561,10 +561,10 @@ describe("static refusals (brief, evidence 2; relations.md §8)", () => {
       } });
     }
     const nameAndReducer = ["count", once(["count"])];
-    const s = checked(once(item(BY_ITEM, once([once(nameAndReducer)]))), ITEM_DECLS);
+    const s = checkedSummary(once(item(BY_ITEM, once([once(nameAndReducer)]))), ITEM_DECLS);
     nameAndReducer[0] = "total";
     assert.deepEqual(s.reducers(), ["count"]);
-    assert.deepEqual(ran(s, [["K", XYZ], ["A", ITEMS]]).links().requests, [2, 1, 0]);
+    assert.deepEqual(summaryRan(s, [["K", XYZ], ["A", ITEMS]]).links().requests, [2, 1, 0]);
   });
 
   test("malformed reducer entries, repeated names and \"key\"", () => {
@@ -585,7 +585,7 @@ describe("static refusals (brief, evidence 2; relations.md §8)", () => {
       ["two fields called key", counts("key")],
       ["key after others", counts("a", "z", "key")],
     ] as const) {
-      invalidProgram(item(BY_ITEM, reducers), ITEM_DECLS, name);
+      invalidSummary(item(BY_ITEM, reducers), ITEM_DECLS, name);
     }
   });
 
@@ -595,11 +595,11 @@ describe("static refusals (brief, evidence 2; relations.md §8)", () => {
       assert.ok(checkSummary(item(BY_ITEM, [["n", reducer]]), ITEM_DECLS).ok, tag);
     }
     // Slice 3.14 implements sum and mean (docs/alg2/3-14-means.md): a Text operand is a type fault.
-    for (const tag of ["sum", "mean"]) invalidProgram(item(BY_ITEM, [["n", [tag, BY_ITEM]]]), ITEM_DECLS, tag);
+    for (const tag of ["sum", "mean"]) invalidSummary(item(BY_ITEM, [["n", [tag, BY_ITEM]]]), ITEM_DECLS, tag);
     // Slice 3.15 implements collect (docs/alg2/3-15-collect.md): a Text operand checks.
     assert.ok(checkSummary(item(BY_ITEM, [["n", ["collect", BY_ITEM]]]), ITEM_DECLS).ok);
     // A repeated name after a list is a fault, found after every entry is read.
-    invalidProgram(item(BY_ITEM, [["n", ["list", BY_ITEM, []]], ["m", COUNT], ["m", COUNT]]), ITEM_DECLS);
+    invalidSummary(item(BY_ITEM, [["n", ["list", BY_ITEM, []]], ["m", COUNT], ["m", COUNT]]), ITEM_DECLS);
     assert.throws(() => checkSummary(["summarize", ["domain", "rows"], ["A"], BY_ITEM, []], ITEM_DECLS), Unimplemented);
     assert.throws(() => checkSummary(["summarize", ["K"], ["acts", "rows"], BY_ITEM, []], ITEM_DECLS), Unimplemented);
     // Slice 3.13 implements add (docs/alg2/3-13-sensors.md): a Number key for a Text domain is now
@@ -608,12 +608,12 @@ describe("static refusals (brief, evidence 2; relations.md §8)", () => {
     // Texts is a type fault. Superseded by slice 3.58 (docs/alg2/3-58-bytes.md, item 4): the Bytes
     // selection that kept the stop checks: its Text media is a key for the Text domain, and its
     // List(Number) octets is not.
-    invalidProgram(item(["add", field(row, "rank"), field(row, "rank")]), ITEM_DECLS, "Number sum key for a Text domain");
-    invalidProgram(item(["prefix", BY_ITEM, BY_ITEM]), ITEM_DECLS, "Bool prefix key for a Text domain");
-    invalidProgram(item(["occurrence", BY_ITEM, BY_ITEM]), ITEM_DECLS, "occurrence of Texts");
+    invalidSummary(item(["add", field(row, "rank"), field(row, "rank")]), ITEM_DECLS, "Number sum key for a Text domain");
+    invalidSummary(item(["prefix", BY_ITEM, BY_ITEM]), ITEM_DECLS, "Bool prefix key for a Text domain");
+    invalidSummary(item(["occurrence", BY_ITEM, BY_ITEM]), ITEM_DECLS, "occurrence of Texts");
     const MEDIA = ["field", ["literal", make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })], "media"];
     assert.ok(checkSummary(item(MEDIA), ITEM_DECLS).ok);
-    invalidProgram(item([MEDIA[0], MEDIA[1], "octets"]), ITEM_DECLS, "List(Number) key for a Text domain");
+    invalidSummary(item([MEDIA[0], MEDIA[1], "octets"]), ITEM_DECLS, "List(Number) key for a Text domain");
     for (const tag of ["where", "project", "expand", "values", "union", "walk", "read", "call"]) {
       assert.throws(() => checkSummary([tag, ["A"], BY_ITEM], ITEM_DECLS), Unimplemented, tag);
     }
@@ -622,14 +622,14 @@ describe("static refusals (brief, evidence 2; relations.md §8)", () => {
   });
 
   test("misuse: forged handles and meters are TypeErrors, not refusals", () => {
-    const s = checked(item(), ITEM_DECLS);
+    const s = checkedSummary(item(), ITEM_DECLS);
     const forged = Object.create(CheckedSummary.prototype) as CheckedSummary;
     assert.throws(() => runSummary(forged, []), TypeError);
     assert.throws(() => summaryType(forged), TypeError);
     assert.throws(() => checkSummary(item(), ITEM_DECLS, {} as ExpressionWork), TypeError);
     assert.throws(() => runSummary(s, [["K", XYZ], ["A", ITEMS]], {} as ExpressionWork), TypeError);
     assert.throws(() => runSummary(s, [["K", Object.create(Value.prototype) as Value], ["A", ITEMS]]), TypeError);
-    const r = ran(s, [["K", XYZ], ["A", ITEMS]]);
+    const r = summaryRan(s, [["K", XYZ], ["A", ITEMS]]);
     assert.throws(() => r.group(3), RangeError);
     assert.throws(() => r.request(-1), RangeError);
     assert.throws(() => r.inputRow(5), RangeError);
@@ -639,15 +639,15 @@ describe("static refusals (brief, evidence 2; relations.md §8)", () => {
   test("unused and missing bindings refuse, even with zero reducers", () => {
     const decls: ParameterDeclaration[] = [...ITEM_DECLS, ["unused", "value", num]];
     for (const names of [["n"], []]) {
-      const s = checked(item(BY_ITEM, counts(...names)), decls);
+      const s = checkedSummary(item(BY_ITEM, counts(...names)), decls);
       const m = new ExpressionWork();
-      invalidBinding(s, [["K", XYZ], ["A", ITEMS]], "missing unused value", m);
-      invalidBinding(s, [["K", XYZ], ["A", ITEMS], ["unused", make(text, T("1"))]], "mistyped unused value", m);
-      invalidBinding(s, [["K", XYZ], ["unused", make(num, N(1))]], "missing A", m);
-      invalidBinding(s, [["K", make(set(record(["key", num])), [])], ["A", ITEMS], ["unused", make(num, N(1))]], "mistyped K", m);
-      invalidBinding(s, [["K", XYZ], ["A", ITEMS], ["unused", make(num, N(1))], ["extra", make(num, N(1))]], "extra", m);
+      invalidSummaryBinding(s, [["K", XYZ], ["A", ITEMS]], "missing unused value", m);
+      invalidSummaryBinding(s, [["K", XYZ], ["A", ITEMS], ["unused", make(text, T("1"))]], "mistyped unused value", m);
+      invalidSummaryBinding(s, [["K", XYZ], ["unused", make(num, N(1))]], "missing A", m);
+      invalidSummaryBinding(s, [["K", make(set(record(["key", num])), [])], ["A", ITEMS], ["unused", make(num, N(1))]], "mistyped K", m);
+      invalidSummaryBinding(s, [["K", XYZ], ["A", ITEMS], ["unused", make(num, N(1))], ["extra", make(num, N(1))]], "extra", m);
       assert.equal(m.executed, 0);
-      assert.ok(ran(s, [["K", XYZ], ["A", ITEMS], ["unused", make(num, N(1))]]).resultSize === 3);
+      assert.ok(summaryRan(s, [["K", XYZ], ["A", ITEMS], ["unused", make(num, N(1))]]).resultSize === 3);
     }
   });
 });
@@ -662,11 +662,11 @@ const named = (r: number) => Array.from({ length: r }, (_, i) => [`n${i}`, COUNT
 describe("sizes at the limit (brief, evidence 3)", () => {
   test("r = 32,765 on one Boolean key: 6 + 2r = 65,536 nodes fit exactly", (t) => {
     const r = 32_765;
-    const s = checked(summarize("K", "K", field(row, "key"), named(r)), SELF_DECLS);
+    const s = checkedSummary(summarize("K", "K", field(row, "key"), named(r)), SELF_DECLS);
     // Type: Set, record, Bool and r Numbers.
-    assert.equal(nodesOf(summaryType(s)), 3 + r);
+    assert.equal(typeNodeCount(summaryType(s)), 3 + r);
     const m = new ExpressionWork();
-    const run = ran(s, [["K", make(set(KEY_BOOL), [[["key", B(true)]]])]], m);
+    const run = summaryRan(s, [["K", make(set(KEY_BOOL), [[["key", B(true)]]])]], m);
     assert.equal(run.resultNodes, 6 + 2 * r);
     assert.equal(run.resultNodes, MAX_NODES);
     assert.deepEqual(run.group(0), [0]);
@@ -674,13 +674,13 @@ describe("sizes at the limit (brief, evidence 3)", () => {
     assert.equal(shown.length, r + 1);
     assert.deepEqual(shown[0], ["key", B(true)]);
     for (const [, n] of shown.slice(1)) assert.deepEqual(n, N(1));
-    report(t, "r = 32,765", m);
+    reportSummary(t, "r = 32,765", m);
   });
 
   test("r = 32,766 checks, then stops before E runs; a missing binding still wins", () => {
-    const s = checked(summarize("K", "K", field(row, "key"), named(32_766)), SELF_DECLS);
+    const s = checkedSummary(summarize("K", "K", field(row, "key"), named(32_766)), SELF_DECLS);
     const m = new ExpressionWork();
-    invalidBinding(s, [], "missing K", m);
+    invalidSummaryBinding(s, [], "missing K", m);
     assert.throws(() => runSummary(s, [["K", make(set(KEY_BOOL), [[["key", B(true)]]])]], m), ExecutionLimit);
     assert.equal(m.executed, 0);
     assert.equal(m.summaries, 0);
@@ -702,12 +702,12 @@ describe("sizes at the limit (brief, evidence 3)", () => {
 
   test("counts of 255 and 256 have the widths of independently made Numbers", () => {
     const V = record(["v", num]);
-    const s = checked(summarize("K", "A", bin("lt", field(row, "v"), lit(make(num, N(256)))), counts("count")), [
+    const s = checkedSummary(summarize("K", "A", bin("lt", field(row, "v"), lit(make(num, N(256)))), counts("count")), [
       ["A", "relation", set(V)],
       ["K", "relation", set(KEY_BOOL)],
     ]);
     const A = make(set(V), Array.from({ length: 511 }, (_, i) => [["v", N(i)]]));
-    const r = ran(s, [["K", make(set(KEY_BOOL), [[["key", B(false)]], [["key", B(true)]]])], ["A", A]]);
+    const r = summaryRan(s, [["K", make(set(KEY_BOOL), [[["key", B(false)]], [["key", B(true)]]])], ["A", A]]);
     const OUT = record(["count", num], ["key", bool]);
     const expected = [[255, false], [256, true]] as const;
     expected.forEach(([n, k], j) => {
@@ -727,8 +727,8 @@ describe("sizes at the limit (brief, evidence 3)", () => {
   });
 
   test("a reused result and a reused row cost what equal rebuilt values cost", () => {
-    const s = checked(summarize("K", "A", BY_ITEM, counts("total", "")), ITEM_DECLS);
-    const r = ran(s, [["K", XYZ], ["A", ITEMS]]);
+    const s = checkedSummary(summarize("K", "A", BY_ITEM, counts("total", "")), ITEM_DECLS);
+    const r = summaryRan(s, [["K", XYZ], ["A", ITEMS]]);
     const OUT = record(["", num], ["key", text], ["total", num]);
     const rebuiltRow = make(OUT, [["", N(0)], ["key", T("z")], ["total", N(0)]]);
     const rebuiltSet = make(set(OUT), [[0, "z"], [1, "y"], [3, "x"]].map(([n, k]) => [["", N(n as number)], ["key", T(k as string)], ["total", N(n as number)]]));
@@ -746,7 +746,7 @@ describe("sizes at the limit (brief, evidence 3)", () => {
       assert.ok(runExpression(wrap.expression, undefined, [["x", reused]], a).ok);
       assert.ok(runExpression(wrap.expression, undefined, [["x", rebuilt]], b).ok);
       assert.equal(a.constructedNodes, b.constructedNodes);
-      assert.equal(a.constructedNodes, 1 + nodesOf(ty) + 1 + payload);
+      assert.equal(a.constructedNodes, 1 + typeNodeCount(ty) + 1 + payload);
     }
     assert.equal(r.resultNodes, 5 + 1 + 3 * 4);
   });
@@ -766,9 +766,9 @@ describe("4,096 requests and 4,096 rows (brief, evidence 4)", () => {
   // Result: Set, record, Time and one Number: 4, the Set node and n rows of 3. 4 + 1 + 3n = 12,293.
 
   test("distinct keys: 12,293 nodes, every original position, at most 262,144 comparisons", (t) => {
-    const s = checked(summarize("K", "A", field(row, "b"), counts("count")), decls);
+    const s = checkedSummary(summarize("K", "A", field(row, "b"), counts("count")), decls);
     const m = new ExpressionWork();
-    const r = ran(s, [["K", K], ["A", A]], m);
+    const r = summaryRan(s, [["K", K], ["A", A]], m);
     assert.equal(r.resultNodes, 12_293);
     assert.equal(m.executed, 2 * n);
     assert.ok(m.values.comparisons <= 262_144, `${m.values.comparisons} comparisons`);
@@ -777,13 +777,13 @@ describe("4,096 requests and 4,096 rows (brief, evidence 4)", () => {
     assert.deepEqual(l.requests, Array.from({ length: n }, (_, j) => j));
     l.groups.forEach((g, j) => assert.deepEqual(g, [n - 1 - j]));
     assert.deepEqual(r.storage(), { requests: n, references: n, groups: n, positions: n });
-    report(t, "4,096 distinct", m, r);
+    reportSummary(t, "4,096 distinct", m, r);
   });
 
   test("one constant key: one request gets all positions, the other 4,095 none", (t) => {
-    const s = checked(summarize("K", "A", lit(make(time, Tm(0))), counts("count")), decls);
+    const s = checkedSummary(summarize("K", "A", lit(make(time, Tm(0))), counts("count")), decls);
     const m = new ExpressionWork();
-    const r = ran(s, [["K", K], ["A", A]], m);
+    const r = summaryRan(s, [["K", K], ["A", A]], m);
     assert.equal(r.resultNodes, 12_293);
     assert.ok(m.values.comparisons <= 262_144, `${m.values.comparisons} comparisons`);
     const l = r.links();
@@ -793,7 +793,7 @@ describe("4,096 requests and 4,096 rows (brief, evidence 4)", () => {
     assert.deepEqual(l.groups[n - 1], Array.from({ length: n }, (_, i) => i));
     same(field0(r.resultRow(n - 1), "count"), make(num, N(n)));
     assert.deepEqual(r.storage(), { requests: n, references: 1, groups: 1, positions: n });
-    report(t, "4,096 constant", m, r);
+    reportSummary(t, "4,096 constant", m, r);
   });
 });
 
@@ -822,12 +822,12 @@ describe("the run allowances span evaluation, grouping and ordering (brief, evid
   test("output ordering shares the last comparison visits with grouping and lookup", () => {
     const flags = (n: number) => lit(make(list(bool), Array.from({ length: n }, () => B(true))));
     const eq = (n: number) => bin("eq", flags(n), flags(n));
-    const plan = (n: number) => checked(summarize("K", "A", bin("and", doubled(eq(1_022), 10), eq(n)), counts("count")), decls);
+    const plan = (n: number) => checkedSummary(summarize("K", "A", bin("and", doubled(eq(1_022), 10), eq(n)), counts("count")), decls);
     const keys = make(set(KEY_BOOL), [[["key", B(false)]], [["key", B(true)]]]);
     const args: Binding[] = [["K", keys], ["A", ids(1)]];
     // 1,024 × 1,023 + 1,020 in E, two lookups, then a record and a count to order the outputs.
     const fit = new ExpressionWork();
-    assert.deepEqual(ran(plan(1_019), args, fit).links().groups, [[], [0]]);
+    assert.deepEqual(summaryRan(plan(1_019), args, fit).links().groups, [[], [0]]);
     assert.equal(fit.values.components, MAX_OPERATION_COMPONENTS);
     const over = new ExpressionWork();
     assert.throws(() => runSummary(plan(1_020), args, over), ExecutionLimit);
@@ -836,32 +836,32 @@ describe("the run allowances span evaluation, grouping and ordering (brief, evid
   });
 
   test("1,024 rows of 1,024 occurrences spend exactly 1,048,576; again on a shared meter; one more row stops", (t) => {
-    const s = checked(summarize("K", "A", E, counts("n")), decls);
+    const s = checkedSummary(summarize("K", "A", E, counts("n")), decls);
     const m = new ExpressionWork();
-    const r = ran(s, [["K", FALSE_KEY], ["A", ids(1_024)]], m);
+    const r = summaryRan(s, [["K", FALSE_KEY], ["A", ids(1_024)]], m);
     assert.equal(m.executed, MAX_OPERATION_STEPS);
     assert.equal(m.executed, 1_024 * 1_024);
     assert.equal(r.group(0).length, 1_024);
-    ran(s, [["K", FALSE_KEY], ["A", ids(1_024)]], m);
+    summaryRan(s, [["K", FALSE_KEY], ["A", ids(1_024)]], m);
     assert.equal(m.executed, 2 * MAX_OPERATION_STEPS);
     const over = new ExpressionWork();
     assert.throws(() => runSummary(s, [["K", FALSE_KEY], ["A", ids(1_025)]], over), ExecutionLimit);
     assert.equal(over.executed, MAX_OPERATION_STEPS);
     assert.equal(over.summaries, 0);
-    report(t, "steps", m, r);
+    reportSummary(t, "steps", m, r);
   });
 
   test("two rows of 512 equalities of 1,023 flags spend 1,048,576 visits; the grouping comparison stops", (t) => {
     const flags = list(bool);
     const pdecls: ParameterDeclaration[] = [...decls, ["p", "value", flags], ["q", "value", flags]];
-    const s = checked(summarize("K", "A", doubled(bin("eq", param("p"), param("q")), 9), counts("n")), pdecls);
+    const s = checkedSummary(summarize("K", "A", doubled(bin("eq", param("p"), param("q")), 9), counts("n")), pdecls);
     const f = Array.from({ length: 1_023 }, () => B(true));
     const P = make(flags, f);
     const Q = make(flags, f);
     const TRUE_KEY = make(set(KEY_BOOL), [[["key", B(true)]]]);
     // One row fits: 512 × 1,024 visits, then one Bool visit in the lookup.
     const one = new ExpressionWork();
-    const r = ran(s, [["K", TRUE_KEY], ["A", ids(1)], ["p", P], ["q", Q]], one);
+    const r = summaryRan(s, [["K", TRUE_KEY], ["A", ids(1)], ["p", P], ["q", Q]], one);
     assert.equal(one.values.components, 512 * 1_024 + 1);
     assert.deepEqual(r.group(0), [0]);
     // Two rows spend the whole allowance in E. The sort of their two keys needs one more visit.
@@ -870,7 +870,7 @@ describe("the run allowances span evaluation, grouping and ordering (brief, evid
     assert.equal(m.values.components, MAX_OPERATION_COMPONENTS);
     assert.equal(m.values.comparisons, 2 * 512 + 1);
     assert.equal(m.summaries, 0);
-    report(t, "components", m);
+    reportSummary(t, "components", m);
   });
 });
 
@@ -878,58 +878,58 @@ describe("the run allowances span evaluation, grouping and ordering (brief, evid
 // Brief, evidence 6: named failures. Each test below fails under the mutation it names.
 
 describe("named failures (brief, evidence 6)", () => {
-  const COUNT_PLAN = () => checked(summarize("K", "A", BY_ITEM, counts("count")), ITEM_DECLS);
+  const COUNT_PLAN = () => checkedSummary(summarize("K", "A", BY_ITEM, counts("count")), ITEM_DECLS);
 
   test("guard: an empty group is kept", () => {
-    const r = ran(COUNT_PLAN(), [["K", XYZ], ["A", ITEMS]]);
+    const r = summaryRan(COUNT_PLAN(), [["K", XYZ], ["A", ITEMS]]);
     assert.equal(r.resultSize, 3);
     same(r.resultRow(0), make(record(["count", num], ["key", text]), [["count", N(0)], ["key", T("z")]]));
     assert.deepEqual(r.group(0), []);
-    const zero = ran(checked(COUNTS, DECLS), args(DOMAIN, acts()));
+    const zero = summaryRan(checkedSummary(COUNTS, DECLS), args(DOMAIN, acts()));
     expectDigest(zero.result, 220, DIGEST.handoff0);
   });
 
   test("guard: an unrequested key is not admitted", () => {
     const s = COUNT_PLAN();
     // v sorts before the unrequested group w; z after every group.
-    const r = ran(s, [["K", keysOf("v", "z")], ["A", ITEMS]]);
+    const r = summaryRan(s, [["K", keysOf("v", "z")], ["A", ITEMS]]);
     assert.deepEqual(links(r), { requests: [0, 1], groups: [[], []] });
     assert.equal((inspectValue(r.result).value as unknown[]).length, 2);
-    const unasked = ran(s, [["K", keysOf()], ["A", ITEMS]]);
+    const unasked = summaryRan(s, [["K", keysOf()], ["A", ITEMS]]);
     assert.equal(unasked.resultSize, 0);
   });
 
   test("guard: rows follow the field names, not K order", () => {
-    const r = ran(COUNT_PLAN(), [["K", XYZ], ["A", ITEMS]]);
+    const r = summaryRan(COUNT_PLAN(), [["K", XYZ], ["A", ITEMS]]);
     expectDigest(r.result, 67, DIGEST.count);
     same(r.resultRow(0), make(record(["count", num], ["key", text]), [["count", N(0)], ["key", T("z")]]));
   });
 
   test("guard: links follow the sorted rows", () => {
-    const r = ran(COUNT_PLAN(), [["K", XYZ], ["A", ITEMS]]);
+    const r = summaryRan(COUNT_PLAN(), [["K", XYZ], ["A", ITEMS]]);
     assert.deepEqual(r.links().requests, [2, 1, 0]);
     assert.deepEqual(r.links().groups, [[], [1], [0, 2, 3]]);
     assert.equal(r.request(0), 2);
   });
 
   test("guard: links go from result to request, not the inverse", () => {
-    const r = ran(COUNT_PLAN(), [["K", keysOf("w", "x", "y", "z")], ["A", ITEMS]]);
+    const r = summaryRan(COUNT_PLAN(), [["K", keysOf("w", "x", "y", "z")], ["A", ITEMS]]);
     assert.deepEqual(r.links().requests, [3, 0, 2, 1]);
     assert.equal(r.request(1), 0);
   });
 
   test("guard: grouping runs with no reducers", () => {
     const m = new ExpressionWork();
-    const r = ran(checked(summarize("K", "A", BY_ITEM, []), ITEM_DECLS), [["K", XYZ], ["A", ITEMS]], m);
+    const r = summaryRan(checkedSummary(summarize("K", "A", BY_ITEM, []), ITEM_DECLS), [["K", XYZ], ["A", ITEMS]], m);
     assert.equal(m.executed, 10);
     assert.deepEqual(r.links().groups, [[0, 2, 3], [1], []]);
     same(r.result, XYZ);
   });
 
   test("guard: a shared count is charged in every field", () => {
-    const r = ran(checked(summarize("K", "A", BY_ITEM, counts("total", "")), ITEM_DECLS), [["K", XYZ], ["A", ITEMS]]);
+    const r = summaryRan(checkedSummary(summarize("K", "A", BY_ITEM, counts("total", "")), ITEM_DECLS), [["K", XYZ], ["A", ITEMS]]);
     assert.equal(r.resultNodes, 18);
-    const s = checked(summarize("K", "K", field(row, "key"), named(32_766)), SELF_DECLS);
+    const s = checkedSummary(summarize("K", "K", field(row, "key"), named(32_766)), SELF_DECLS);
     assert.throws(() => runSummary(s, [["K", make(set(KEY_BOOL), [[["key", B(true)]]])]]), ExecutionLimit);
   });
 
@@ -937,7 +937,7 @@ describe("named failures (brief, evidence 6)", () => {
     const ID = record(["t", time]);
     const flags = list(bool);
     const decls: ParameterDeclaration[] = [["A", "relation", set(ID)], ["K", "relation", set(KEY_BOOL)], ["p", "value", flags], ["q", "value", flags]];
-    const s = checked(summarize("K", "A", doubled(bin("eq", param("p"), param("q")), 9), counts("n")), decls);
+    const s = checkedSummary(summarize("K", "A", doubled(bin("eq", param("p"), param("q")), 9), counts("n")), decls);
     const f = make(flags, Array.from({ length: 1_023 }, () => B(true)));
     const A = make(set(ID), [[["t", Tm(0)]], [["t", Tm(1)]]]);
     assert.throws(() => runSummary(s, [["K", make(set(KEY_BOOL), [[["key", B(true)]]])], ["A", A], ["p", f], ["q", f]]), ExecutionLimit);

@@ -12,7 +12,7 @@ import { compareObservations, observationLabels, type Observation } from "../src
 import {
   decodeResult, encodeObservation, projectResult, resultBytes, resultDigest, resultLabels, resultLength, resultRefusal, type PortableResult,
 } from "../src/result.ts";
-import { INSPECT } from "./calls-fixture.ts";
+import { INSPECT, X_KEYS } from "./calls-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { OK_T, standalone } from "./policy-fixture.ts";
 import { rec } from "./hand.ts";
@@ -21,7 +21,7 @@ import {
   answerItem, ar, bs, candidatesItem, catalog, clean, envelope, exposer, INSPECT_PARENT, INSPECT_TWINNED, hd, hex, int, measure, pair, refusalItem, sha, tx, unhex,
   type HandField,
 } from "./result-fixture.ts";
-import { KX, observed } from "./helpers/snapshots.ts";
+import { observed } from "./helpers/programs.ts";
 
 const itemOf = (r: PortableResult) => hex(resultBytes(r));
 const observe = (p: ProgramPlan | ProgramGraph, o: {
@@ -237,7 +237,7 @@ describe("result bytes §8: which declaration refused?", () => {
   test("a second identical call: the same reason, length and last step, a different call ordinal; the two refusals differ", () => {
     const g = graphOf(INSPECT_TWINNED, [INSPECT]);
     const run = (labels: string[], level: "answer" | "candidates") => observe(g, {
-      args: [["keys", KX()]], labels, level, table: [catalog([], { pointers: "withhold" })], bind: [["evidence", [0]]],
+      args: [["keys", X_KEYS()]], labels, level, table: [catalog([], { pointers: "withhold" })], bind: [["evidence", [0]]],
     });
     const seconds: Observation[] = [];
     const firsts: Observation[] = [];
@@ -257,7 +257,7 @@ describe("result bytes §8: which declaration refused?", () => {
     assert.notEqual(itemOf(encodeObservation(seconds[0]!)), itemOf(encodeObservation(firsts[0]!)));
     // The parent of §2 refuses with the same bytes as the twinned parent's first call.
     const p = observe(graphOf(INSPECT_PARENT, [INSPECT]), {
-      args: [["keys", KX()]], labels: ["queue"], table: [catalog([], { pointers: "withhold" })], bind: [["evidence", [0]]],
+      args: [["keys", X_KEYS()]], labels: ["queue"], table: [catalog([], { pointers: "withhold" })], bind: [["evidence", [0]]],
     });
     assert.ok(!p.ok);
     assert.equal(itemOf(encodeObservation(p.observation)), ITEMS.call0);
@@ -267,7 +267,7 @@ describe("result bytes §8: which declaration refused?", () => {
     const obs: Record<string, Observation[]> = { param: [], ins: [] };
     for (const level of ["answer", "candidates"] as const) {
       const missing = observe(INSPECT_PLAN, { ...base, level, args: [] });
-      const denied = observe(INSPECT_PLAN, { ...base, level, args: [["keys", KX()]], decide: (d) => !(d.kind === "key" && d.ordinal === 0) });
+      const denied = observe(INSPECT_PLAN, { ...base, level, args: [["keys", X_KEYS()]], decide: (d) => !(d.kind === "key" && d.ordinal === 0) });
       assert.ok(!missing.ok && !denied.ok);
       const a = sent(missing.observation, ITEMS.param0);
       const b = sent(denied.observation, ITEMS.ins0);

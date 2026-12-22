@@ -15,7 +15,9 @@ import { PROGRAM_LIMITS } from "../src/internal/program.ts";
 import { loweredRoot, ROOT_LIMITS } from "../src/internal/root.ts";
 import { ar, clean, hex, sha, tx } from "./hand.ts";
 import { decl, I_, OK_FIELD, OK_T, opd, program, X } from "./policy-fixture.ts";
-import { choiceOf, col, FILTER, FILTER_PIN, K_FILTER, K_FILTER_REF, pairValue, RELAY, RELAY_LABELS, selectionOf, type Armed } from "./root-fixture.ts";
+import {
+  choiceOf, col, FILTER, FILTER_PIN, K_FILTER, K_FILTER_REF, pairValue, quiet, RELAY, RELAY_LABELS, selectionOf, type Armed,
+} from "./root-fixture.ts";
 import { R_ARG } from "./invocation-fixture.ts";
 import { arg, call, iface, imp, port } from "./calls-fixture.ts";
 import { arm, catalogStore, ctxColumn, directSelection, ECHO16, KEYS, PAIR, SCAN } from "./entered-fixture.ts";
@@ -32,7 +34,6 @@ import { basisHex, EMPTY_RECORD, inspectedSpec, KEEP_BOTH, KEEP_TRUE } from "./b
 import { A_T, aPair, againstRunner, boolPair, checkItem, GATE, lColumn, numberPair, produce, R_PROGRAM, rInputs, runOf, site, type Inputs } from "./produce-fixture.ts";
 import { Q_ARG } from "./basis-fixture.ts";
 import type { Call } from "./policy-fixture.ts";
-import { quiet } from "./helpers/inputs.ts";
 
 const PUB = {
   s: [376, "6fe975fd5f198342307035fc62776d46d174c8376b0f204405b133621ae28844"],

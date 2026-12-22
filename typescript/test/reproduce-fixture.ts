@@ -196,3 +196,14 @@ export function editResult(basis: string, which: "outputs" | "candidates"): stri
   }
   return arHex(...items);
 }
+
+/** Verifies a claim with no roster, body or answer: asking for one throws. */
+export function verifyAlone(claim: Claim, r: Recipient): Verified {
+  const v = verifyClaim(claim, r, {
+    rosters: () => { throw new Error("a roster was asked for"); },
+    bodies: () => { throw new Error("a body was asked for"); },
+    held: () => { throw new Error("an answer was asked for"); },
+  });
+  assert.deepEqual(v.log, [], "no store callback ran");
+  return v;
+}

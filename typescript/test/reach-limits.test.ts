@@ -30,8 +30,7 @@ import { selectionOf } from "./root-fixture.ts";
 import {
   CITE, edgesAt, edgesHex, POINTED, REACH, REACH_CITE, reachArgHexes, reachCiteInputs, reachCiteRun, reachRun, SEED_SETS, seedsHex, twice,
 } from "./reach-fixture.ts";
-import { B, T } from "./helpers/targets.ts";
-import { bool, list, num, record, set, text, type Ty } from "./helpers/types.ts";
+import { B, bool, list, num, record, set, T, text, type Ty } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
 
 const kOf = (t: Ty) => set(record(["vertex", t]));

@@ -28,9 +28,8 @@ import {
   withhold, withheldLQ, type Lab, type Vary,
 } from "./rows-fixture.ts";
 import { pointer, POINTER_T, REF_KEY_T, refKey, response, row } from "./hand.ts";
-import { refIn } from "./helpers/endpoints.ts";
-import { FALSE } from "./helpers/programs.ts";
-import { T_SET } from "./helpers/types.ts";
+import { FALSE_LITERAL } from "./helpers/programs.ts";
+import { refT, T_SET } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -53,9 +52,9 @@ const planOf = (h: string) => {
 const G_TY: ValueType = T_SET({ kind: "record", fields: [["ref", { kind: "ref" }], ["sourceSigners", T_SET({ kind: "key" })], ["target", { kind: "ref" }]] });
 const grants = (rows: readonly number[] = [0, 1, 2, 3, 4, 5, 6]) => make(G_TY, rows.map((i) => {
   const [r, ks, t] = G_ROWS[i]!;
-  return [["ref", refIn(r)], ["sourceSigners", ks.map((k) => ({ kind: "key", key: unhex(k) }))], ["target", refIn(t)]];
+  return [["ref", refT(r)], ["sourceSigners", ks.map((k) => ({ kind: "key", key: unhex(k) }))], ["target", refT(t)]];
 }));
-const seeds = (...refs: string[]) => make(T_SET({ kind: "record", fields: [["ref", { kind: "ref" }]] }), refs.map((h) => [["ref", refIn(h)]]));
+const seeds = (...refs: string[]) => make(T_SET({ kind: "record", fields: [["ref", { kind: "ref" }]] }), refs.map((h) => [["ref", refT(h)]]));
 const rolesOf = (rs: readonly string[] = ["quotes", "uses"]) => make(T_SET({ kind: "record", fields: [["role", { kind: "text" }]] }), rs.map((x) => [["role", { kind: "text", value: x }]]));
 const keyOf = (k: string) => make({ kind: "key" }, { kind: "key", key: unhex(k) });
 const textOf = (t: string) => make({ kind: "text" }, { kind: "text", value: t });
@@ -235,7 +234,7 @@ describe("discovery §20: which failure hides the conflict? (real addresses)", (
   const notesAtC: Vary = (s) => offer(s.R!, qIn(R0, "quotes", c), stipulated(qIn(R0, "quotes", c), NEG_EMPTY), NEG_EMPTY, [NOTE1, NOTE2]);
   const withheldRc: Vary = (s) => withhold(s.R!, qPtr(R0, c), PTR_MISS);
   const qualLc: Vary = (s) => offerFresh(s.L!, qPtr(L0, c), pointersOf("c", [0, 1]), [BODY.c!], "02", "02");
-  const MATCH_FALSE = ruleOf([[ACCORD_FORM(), "suppress"], [ar(tx("matching"), FALSE), "ignore"]], "dispute");
+  const MATCH_FALSE = ruleOf([[ACCORD_FORM(), "suppress"], [ar(tx("matching"), FALSE_LITERAL), "ignore"]], "dispute");
   /** L's pointers(c) answer holding only the given authored positions. */
   function pointersOf(letter: string, keep: readonly number[]): string {
     const r = REF[letter]!;

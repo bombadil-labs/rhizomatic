@@ -18,8 +18,7 @@ import {
 } from "./hand.ts";
 import { bodyResp, column, H_T, hr, pinOf, pr, proofResp, standalone, store, type Call, type Coords, type Store } from "./policy-fixture.ts";
 import { fileEvidence, type Evidence } from "./slots-fixture.ts";
-import { caseOf, local } from "./helpers/endpoints.ts";
-import { lit } from "./helpers/expressions.ts";
+import { caseOf, lit, local } from "./helpers/expressions.ts";
 import { HEAD, publishedIn, RT, setT } from "./helpers/standing.ts";
 import { neg } from "./helpers/strict.ts";
 

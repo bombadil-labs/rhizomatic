@@ -29,8 +29,9 @@ import { itemsOf } from "./accord-fixture.ts";
 import type { Call } from "./rows-fixture.ts";
 import { ar, bs, BAD, CHECK, clean, D_T, I_T, OK, READY, READY_PARAMS, readyRun, sha, SPLIT, splitRun, storesAt, tableOf, tx, wantedHex, LEFT_ONLY } from "./ready-fixture.ts";
 import { decl, opd, program } from "./policy-fixture.ts";
-import { calc, nodesOf, type Limited } from "./helpers/limits.ts";
-import { fits } from "./helpers/programs.ts";
+import { valueNodeCount } from "./helpers/values.ts";
+import { calc } from "./calculation-fixture.ts";
+import { fits, type Limited } from "./helpers/programs.ts";
 
 const GRAPH = graphOf(READY, []);
 const SPLIT_GRAPH = graphOf(SPLIT, [READY]);
@@ -56,7 +57,7 @@ describe("exact work of Ready (§52's original selection)", () => {
     const sw = m.demands.sequence;
     assert.deepEqual([sw.uses, sw.probeUses, sw.useOctets, sw.entries, sw.hits, sw.pins, sw.answers], [6, 4, 558, 4, 2, 4, 2]);
     assert.ok(r.ok);
-    assert.equal(nodesOf(reportsValue(runProbe(r.run, 0).reports)), 32);
+    assert.equal(valueNodeCount(reportsValue(runProbe(r.run, 0).reports)), 32);
     assert.deepEqual([m.demands.probe.rows, m.demands.probe.nodes], [4, 32]);
     assert.deepEqual([kinds(log, "pins"), kinds(log, "answer")], [4, 2]);
   });

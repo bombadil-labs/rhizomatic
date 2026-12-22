@@ -19,11 +19,12 @@ import {
 import {
   A_SPEC as BODY_A, ar, ctxP, header, INCOMING_T, pointer, POINTER_T, refKey, tg, tx,
 } from "./hand.ts";
-import { described, item, record, sha, verdict, WINDOW_GRAPH, WINDOW_ITEMS, windowInputs } from "./inputs-fixture.ts";
+import { described, item, record, relayRecord, sha, verdict, WINDOW_GRAPH, WINDOW_ITEMS, windowInputs } from "./inputs-fixture.ts";
 import { graphOf, lazyValue } from "./restrictions-helpers.ts";
 import { FILTER, K_FILTER_REF, RELAY } from "./root-fixture.ts";
-import { checkItem, produce, GATE, aPair, boolPair, numberPair, A_T } from "./produce-fixture.ts";
-import { concatenation, R_GRAPH, relayRecord, windowPasses } from "./helpers/inputs.ts";
+import { A_T, aPair, boolPair, checkItem, GATE, numberPair, produce, R_GRAPH } from "./produce-fixture.ts";
+import { windowPasses } from "./helpers/calculations.ts";
+import { concatenation } from "./helpers/cbor.ts";
 
 const RELAY_GRAPH = lazyValue(() => graphOf(RELAY, [FILTER]));
 

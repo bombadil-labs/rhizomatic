@@ -25,10 +25,10 @@ import { answerItem, candidatesItem } from "./result-fixture.ts";
 import { callHex, rootHex, valuePairHex, type Component } from "./invocation-fixture.ts";
 import { incomingAt, L0, qIn, R0, REF, withhold, type Vary } from "./rows-fixture.ts";
 import {
-  ar, citationsPayload, citingPayload, clean, ECHOES, echoArgs, echoInputs, echoModel, evaluationHex, hex, I_T, keysHex, P_T, replayHex, SCOPES,
+  ar, citationsPayload, citingPayload, clean, ECHOES, echoArgs, echoInputs, echoModel, evaluationHex, hex, I_T, keysHex, P_T, handReplay, SCOPES,
   SCOPES_FILE, SCOPES_PIN, scopes, sha, sized, storesOf, streamHex, tx, unhex, V_T, verifyEcho, type EchoModel, type EchoRun,
 } from "./echoes-fixture.ts";
-import { calculationPositions, enc, payloadOf, runPositions } from "./echoes-paths.ts";
+import { calculationPositions, pairHex, payloadOf, runPositions } from "./echoes-paths.ts";
 
 const ITEMS = {
   answer: [381, "2ed42216d8793feb459739833c6a3845d748817a72a70a44cc7346302dc9b4dd"],
@@ -101,7 +101,7 @@ describe("§49: Scopes by hand", () => {
     });
     assert.equal(X.invocation, clean(inv));
     assert.equal(X.evaluation, evaluationHex(X.invocation, WIDE), "the same 20 entries and 40 authentications as §48");
-    assert.equal(X.replay, replayHex(X.evaluation, X.basis));
+    assert.equal(X.replay, handReplay(X.evaluation, X.basis));
   });
 
   test("the level table: each claim verifies offline only under its own level", () => {
@@ -204,7 +204,7 @@ describe("§49: two searches, one set of replies, two frontiers", () => {
     assert.deepEqual(answers.slice(2).map((c) => c.arg), wideAsks, "d's two quotes replies are reused even though d is reached after c");
     const leaf = runInstruction(RUN, 0);
     assert.ok(leaf.executed);
-    assert.equal(payloadOf(enc(leaf.value)), "80", "the leaf is empty: d has no quotes citation");
+    assert.equal(payloadOf(pairHex(leaf.value)), "80", "the leaf is empty: d has no quotes citation");
   });
 
   test("withheld L quotes at d: the read refuses at instructions[0]; without leaf the wide call refuses at [1, 0]; narrow alone succeeds", () => {

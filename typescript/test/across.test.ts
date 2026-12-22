@@ -36,7 +36,7 @@ import {
   L9, P_T, pointersResp, qIn, qPtr, R9, REF, rolesHex, seedsHex, sha, sized, streamHex, tx, unhex, V_T, verifyInside, W,
   type InsideModel, type InsideRun,
 } from "./inside-fixture.ts";
-import { enc, payloadOf, refRows } from "./echoes-paths.ts";
+import { pairHex, payloadOf, refRows } from "./echoes-paths.ts";
 import { calculationPartsPositions, runPartsPositions } from "./inside-paths.ts";
 import { decl, opd } from "./policy-fixture.ts";
 import { REF_KEY_T } from "./hand.ts";
@@ -114,12 +114,12 @@ describe("§51: Across by hand", () => {
     // direct: R's two hits, g (at Occurrence(a,1)) and j (at Occurrence(a,9)), as {key, value} rows in typed order.
     const direct = runInstruction(RUN, 0);
     assert.ok(direct.executed);
-    const directRows = arrayItems(payloadOf(enc(direct.value)));
+    const directRows = arrayItems(payloadOf(pairHex(direct.value)));
     assert.equal(directRows.length, 2);
     assert.deepEqual(directRows.map((r) => arrayItems(arrayItems(r)[1]!)[2]!.slice(4)), [REF.g, REF.j]);
-    assert.equal(X.answer, clean(answerItem([["direct", V_T, payloadOf(enc(direct.value))], ["wide", I_T, citingPayload(WIDE)], ["narrow", I_T, citingPayload(NARROW)]])));
+    assert.equal(X.answer, clean(answerItem([["direct", V_T, payloadOf(pairHex(direct.value))], ["wide", I_T, citingPayload(WIDE)], ["narrow", I_T, citingPayload(NARROW)]])));
     assert.equal(X.candidates, clean(candidatesItem(
-      [["direct", V_T, payloadOf(enc(direct.value))], ["wide", I_T, citingPayload(WIDE)], ["narrow", I_T, citingPayload(NARROW)]],
+      [["direct", V_T, payloadOf(pairHex(direct.value))], ["wide", I_T, citingPayload(WIDE)], ["narrow", I_T, citingPayload(NARROW)]],
       [["allHits", P_T, citationsPayload(WIDE)], ["localHits", P_T, citationsPayload(NARROW)]])));
     assert.deepEqual(WIDE.citing, ["g", "h"]);
     assert.deepEqual([NARROW.citing, NARROW.citations], [[], []], "narrow returns empty relations");
@@ -254,7 +254,7 @@ describe("§51: a known address in both searches", () => {
   test("the narrow call: just a; R's miss at pointers(a) exposes nothing; its complete miss at Ref(a) ends the search; no fresh answer", () => {
     const narrow = runDiscovery(RUN, 2, 0);
     assert.ok(narrow.executed);
-    assert.deepEqual([narrow.visits, narrow.demands, payloadOf(enc(narrow.value))], [1, 2, "80"]);
+    assert.deepEqual([narrow.visits, narrow.demands, payloadOf(pairHex(narrow.value))], [1, 2, "80"]);
     const shared = runShared(RUN);
     assert.deepEqual([sharedPartsDemand(shared, narrow.step, 0).index, sharedPartsDemand(shared, narrow.step, 0).rows], ["pointers", 0]);
     assert.deepEqual([sharedPartsDemand(shared, narrow.step, 1).index, sharedPartsDemand(shared, narrow.step, 1).rows], ["incoming", 0]);
@@ -301,7 +301,7 @@ describe("§51: a known address in both searches", () => {
     assert.deepEqual(citingOf(1), [REF.g, REF.h], "wide still gives g and h");
     const direct = runInstruction(run, 0);
     assert.ok(direct.executed);
-    assert.deepEqual(arrayItems(payloadOf(enc(direct.value))).map((r) => arrayItems(arrayItems(r)[1]!)[2]!.slice(4)), [REF.g, REF.j], "direct still gives g and j");
+    assert.deepEqual(arrayItems(payloadOf(pairHex(direct.value))).map((r) => arrayItems(arrayItems(r)[1]!)[2]!.slice(4)), [REF.g, REF.j], "direct still gives g and j");
     // The third step asks no new component question.
     const answers = (p.log as { kind: string }[]).filter((c) => c.kind === "answer").length;
     const wideOnly = across({ hold, answers: ["direct", "wide"], candidates: ["allHits"] });

@@ -25,8 +25,7 @@ import { encodeFile, inspectFile, memberMeters, receiveClaim, Work, type Inspect
 import { identityDigest, identityLength, invocationPin } from "../src/invocation.ts";
 import { programImport, programImportCount, programPin } from "../src/program.ts";
 import { evaluationInvocation, replayBasis, replayEvaluation, replayItemDigest, replayItemLength } from "../src/replay.ts";
-import { hex } from "./hand.ts";
-import { sha } from "./helpers/cbor.ts";
+import { hex, sha } from "./hand.ts";
 
 const unhex = (s: string): Uint8Array => new Uint8Array(Buffer.from(s, "hex"));
 const read = (path: string): Uint8Array => new Uint8Array(readFileSync(new URL(`../../vectors/alg2/${path}`, import.meta.url)));

@@ -14,7 +14,7 @@ import { runShared, runStepInstance, runInstance, runStepInstruction } from "../
 import { sharedUses } from "../src/shared.ts";
 import { ar, clean, hex, sha, tx, unhex } from "./hand.ts";
 import {
-  choiceOf, FILTER, FILTER_PIN, K_FILTER, K_FILTER_REF, pairValue, RELAY, RELAY_LABELS, RELAY_PIN, selectionOf,
+  choiceOf, FILTER, FILTER_PIN, K_FILTER, K_FILTER_REF, pairValue, quiet, RELAY, RELAY_LABELS, RELAY_PIN, selectionOf,
 } from "./root-fixture.ts";
 import { R_ARG } from "./invocation-fixture.ts";
 import { inspectedSpec } from "./basis-fixture.ts";
@@ -321,7 +321,6 @@ void clean;
 import { basisHex, EMPTY_RECORD, KEEP_TRUE, KEEP_BOTH, P_PIN, R_T } from "./basis-fixture.ts";
 import { arg, call, iface, imp, port } from "./calls-fixture.ts";
 import { decl, I_, OK_FIELD, OK_T, opd, program, X } from "./policy-fixture.ts";
-import { quiet } from "./helpers/inputs.ts";
 
 describe("separate variations of one Relay success: publication, trust choice, revision, effective time, slot order", () => {
   const base = (o: { direct?: boolean; choice?: string; revision?: string; clock?: bigint | null; ba?: boolean } = {}): Inputs => {

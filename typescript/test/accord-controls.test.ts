@@ -47,7 +47,7 @@ import {
 } from "./accord-fixture.ts";
 import { L0, qBody, withhold, bodyAt, type Call, type Vary } from "./rows-fixture.ts";
 import { POINTER_T, REF_KEY_T, rec } from "./hand.ts";
-import { FALSE, TRUE } from "./helpers/programs.ts";
+import { FALSE_LITERAL, TRUE_LITERAL } from "./helpers/programs.ts";
 import { enc } from "./helpers/values.ts";
 
 const standaloneOf = (pairHex: string) => enc(valueOf(pairHex));
@@ -234,9 +234,9 @@ describe("private control 3: an ignored pair keeps its judgment and hits", () =>
 // 4. All four forms and a repeated operand
 
 describe("private control 4: four forms in one test and a repeated operand", () => {
-  const EXISTS_G = ar(tx("exists"), opd("grants"), X.field(X.row, "source"), X.field(X.row, "ref"), TRUE);
+  const EXISTS_G = ar(tx("exists"), opd("grants"), X.field(X.row, "source"), X.field(X.row, "ref"), TRUE_LITERAL);
   const MIXED = ruleOf([
-    [X.bin("or", X.bin("or", ar(tx("matching"), TRUE), ar(tx("pointer"), TRUE)), X.bin("or", EXISTS_G, ACCORD_FORM())), "suppress"],
+    [X.bin("or", X.bin("or", ar(tx("matching"), TRUE_LITERAL), ar(tx("pointer"), TRUE_LITERAL)), X.bin("or", EXISTS_G, ACCORD_FORM())), "suppress"],
     [ACCORD_FORM(), "dispute"],
   ], "dispute");
   test("operand links D, roles, then grants three times in test then tree order; each site in its own domain", () => {
@@ -282,7 +282,7 @@ describe("private control 4: four forms in one test and a repeated operand", () 
 
 describe("demand: hidden reads, sparse parameters, idle instructions and empty inputs", () => {
   test("a hidden correlate over an earlier read: the read is demanded; withholding L's body answer refuses incomplete at instructions[0]", () => {
-    const hidden = X.bin("and", FALSE, CORRELATE(opd("hdr", "rows"), EXTRACT_E, X.some(X.field(X.field(X.row, "key"), "ref")), TRUE));
+    const hidden = X.bin("and", FALSE_LITERAL, CORRELATE(opd("hdr", "rows"), EXTRACT_E, X.some(X.field(X.field(X.row, "key"), "ref")), TRUE_LITERAL));
     const h = accord({
       params: [...PARAMS(), decl.param("keys", "relation", I_T)],
       before: [decl.ins("hdr", ar(tx("read"), tx("u"), tx("body"), opd("keys")))],
@@ -324,7 +324,7 @@ describe("demand: hidden reads, sparse parameters, idle instructions and empty i
 
   test("an idle correlate correction never runs and asks nothing; empty D and no roles ask no source question", () => {
     const spare = decl.ins("spare", correctOf(ACCORD_RULE(ACCORD_FORM({ A: opd("fix", "decisions"), E: X.some(X.field(X.field(X.row, "pair"), "source")),
-      F: X.some(X.field(X.row, "source")), predicate: TRUE }))));
+      F: X.some(X.field(X.row, "source")), predicate: TRUE_LITERAL }))));
     const h = accord({ after: [spare] });
     const log: Call[] = [];
     const run = ran(go(graphOf(h, []), ARGS5(), ["keep"], { log }));

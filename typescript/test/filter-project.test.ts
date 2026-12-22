@@ -28,13 +28,12 @@ import {
   type Binding,
   type ParameterDeclaration,
 } from "../src/value.ts";
-import { hex } from "./hand.ts";
+import { hex, unhex } from "./hand.ts";
 import {
-  bin, decoded, doubled, field, FULL, lit, mapping, param, PREFIX, rec, row, SCHEMA, someOf, unhex, type X,
+  bin, decoded, doubled, field, FULL, lit, mapping, MAPPING_SCHEMA, param, PREFIX, rec, row, someOf, type X,
 } from "./helpers/expressions.ts";
-import { checkedOp, idRow, ids, invalidProgram, project, ran, ROWS, ticketRow, tools } from "./helpers/operations.ts";
-import { B, N, none, some, T, Tm } from "./helpers/targets.ts";
-import { bool, key, list, num, option, record, set, text, time, tuple, type Ty } from "./helpers/types.ts";
+import { checkedOp, idRow, ids, invalidOperation, project, opRan, ROWS, ticketRow, tools } from "./helpers/operations.ts";
+import { B, bool, key, list, N, none, num, option, record, set, some, T, text, time, Tm, tuple, type Ty } from "./helpers/types.ts";
 import { json, make, same, TRUE } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -79,7 +78,7 @@ function contributors(r: OperationRun): number[][] {
 // ---------------------------------------------------------------------------------------------
 // relations.md §11: same display, different contributors
 
-const EMPTY = unhex(`${PREFIX} ${SCHEMA} 80`);
+const EMPTY = unhex(`${PREFIX} ${MAPPING_SCHEMA} 80`);
 assert.equal(FULL.length, 127);
 assert.equal(EMPTY.length, 63);
 
@@ -182,7 +181,7 @@ describe("relations.md §11: same display, different contributors", () => {
   });
 
   test("the input is ordered r, e, e2, s, t, u, b", () => {
-    const r = ran(W, [["tools", SEVEN], ["keys", ALL_KEYS]]);
+    const r = opRan(W, [["tools", SEVEN], ["keys", ALL_KEYS]]);
     assert.equal(r.inputSize, 7);
     ORDER.forEach((label, i) => same(r.inputRow(i), toolRow(label), `position ${i} is ${label}`));
   });
@@ -190,7 +189,7 @@ describe("relations.md §11: same display, different contributors", () => {
   test("all keys: decisions, both projections, both filtered projections and the trace to e2", (t) => {
     const keys: Binding = ["keys", ALL_KEYS];
     const wm = new ExpressionWork();
-    const w = ran(W, [["tools", SEVEN], keys], wm);
+    const w = opRan(W, [["tools", SEVEN], keys], wm);
     // §11 table: r false, e true, e2 true, s true, t true, u false, b false.
     assert.deepEqual(decisions(w), [false, true, true, true, true, false, false]);
     assert.deepEqual(labelsAt(ORDER, kept(w)), ["e", "e2", "s", "t"]);
@@ -200,7 +199,7 @@ describe("relations.md §11: same display, different contributors", () => {
     report(t, "where M, all keys", wm, w);
 
     const am = new ExpressionWork();
-    const a = ran(PA, [["tools", SEVEN], keys], am);
+    const a = opRan(PA, [["tools", SEVEN], keys], am);
     expectAnswers(a, ORDER, [
       [null, ["r", "u", "b"]],
       [[null], ["s"]],
@@ -214,7 +213,7 @@ describe("relations.md §11: same display, different contributors", () => {
     report(t, "project answer, all rows", am, a);
 
     const dm = new ExpressionWork();
-    const d = ran(PD, [["tools", SEVEN], keys], dm);
+    const d = opRan(PD, [["tools", SEVEN], keys], dm);
     expectDisplays(d, ORDER, [["", ["t"]], ["non-text", ["s"]], ["ship", ["e"]], ["unmapped", ["r", "e2", "u", "b"]]]);
     // Hits run 1 + 22, misses 1 + 16: 92 + 51 = 143.
     assert.equal(dm.executed, 143);
@@ -223,11 +222,11 @@ describe("relations.md §11: same display, different contributors", () => {
     // The where result is the relation argument of the same checked projections.
     const keptOrder = positionsOf(["e", "e2", "s", "t"]);
     same(w.result, relation(["e", "e2", "s", "t"]));
-    const ka = ran(PA, [["tools", w.result], keys]);
+    const ka = opRan(PA, [["tools", w.result], keys]);
     expectAnswers(ka, keptOrder, [[[null], ["s"]], [[""], ["t"]], [["ship"], ["e"]], [["unmapped"], ["e2"]]]);
     expectDigest(ka, 75, DIGEST.answerKept);
     const kdm = new ExpressionWork();
-    const kd = ran(PD, [["tools", w.result], keys], kdm);
+    const kd = opRan(PD, [["tools", w.result], keys], kdm);
     expectDisplays(kd, keptOrder, [["", ["t"]], ["non-text", ["s"]], ["ship", ["e"]], ["unmapped", ["e2"]]]);
     // D in its record runs 4 × 23 = 92 over the four kept rows.
     assert.equal(kdm.executed, 92);
@@ -247,33 +246,33 @@ describe("relations.md §11: same display, different contributors", () => {
 
   test("{m}: only e and e2 pass; two display rows survive filtering", () => {
     const keys: Binding = ["keys", ONLY_M];
-    const w = ran(W, [["tools", SEVEN], keys]);
+    const w = opRan(W, [["tools", SEVEN], keys]);
     assert.deepEqual(decisions(w), [false, true, true, false, false, false, false]);
-    const a = ran(PA, [["tools", SEVEN], keys]);
+    const a = opRan(PA, [["tools", SEVEN], keys]);
     expectAnswers(a, ORDER, [[null, ["r", "s", "t", "u", "b"]], [["ship"], ["e"]], [["unmapped"], ["e2"]]]);
-    const d = ran(PD, [["tools", SEVEN], keys]);
+    const d = opRan(PD, [["tools", SEVEN], keys]);
     expectDisplays(d, ORDER, [["ship", ["e"]], ["unmapped", ["r", "e2", "s", "t", "u", "b"]]]);
     expectDigest(d, 61, DIGEST.displayM);
     const keptOrder = positionsOf(["e", "e2"]);
-    const kd = ran(PD, [["tools", w.result], keys]);
+    const kd = opRan(PD, [["tools", w.result], keys]);
     expectDisplays(kd, keptOrder, [["ship", ["e"]], ["unmapped", ["e2"]]]);
     expectDigest(kd, 61, DIGEST.displayM);
-    const ka = ran(PA, [["tools", w.result], keys]);
+    const ka = opRan(PA, [["tools", w.result], keys]);
     expectAnswers(ka, keptOrder, [[["ship"], ["e"]], [["unmapped"], ["e2"]]]);
   });
 
   test("no keys: all seven fail; one row apiece with seven contributors; empty after filtering", () => {
     const keys: Binding = ["keys", NO_KEYS];
-    const w = ran(W, [["tools", SEVEN], keys]);
+    const w = opRan(W, [["tools", SEVEN], keys]);
     assert.deepEqual(decisions(w), [false, false, false, false, false, false, false]);
     assert.deepEqual(kept(w), []);
-    const a = ran(PA, [["tools", SEVEN], keys]);
+    const a = opRan(PA, [["tools", SEVEN], keys]);
     expectAnswers(a, ORDER, [[null, [...ORDER]]]);
     expectDigest(a, 50, DIGEST.answerNoKeys);
-    const d = ran(PD, [["tools", SEVEN], keys]);
+    const d = opRan(PD, [["tools", SEVEN], keys]);
     expectDisplays(d, ORDER, [["unmapped", [...ORDER]]]);
-    const ka = ran(PA, [["tools", w.result], keys]);
-    const kd = ran(PD, [["tools", w.result], keys]);
+    const ka = opRan(PA, [["tools", w.result], keys]);
+    const kd = opRan(PD, [["tools", w.result], keys]);
     assert.deepEqual(contributors(ka), []);
     assert.deepEqual(contributors(kd), []);
     expectDigest(ka, 48, DIGEST.answerNoRows);
@@ -283,12 +282,12 @@ describe("relations.md §11: same display, different contributors", () => {
 
   test("no input rows: empty under every key set; an omitted tools binding is invalid", () => {
     for (const keys of [ALL_KEYS, ONLY_M, NO_KEYS]) {
-      const w = ran(W, [["tools", NO_TOOLS], ["keys", keys]]);
+      const w = opRan(W, [["tools", NO_TOOLS], ["keys", keys]]);
       assert.deepEqual(decisions(w), []);
       assert.deepEqual(kept(w), []);
       assert.equal(w.resultSize, 0);
-      const a = ran(PA, [["tools", NO_TOOLS], ["keys", keys]]);
-      const d = ran(PD, [["tools", NO_TOOLS], ["keys", keys]]);
+      const a = opRan(PA, [["tools", NO_TOOLS], ["keys", keys]]);
+      const d = opRan(PD, [["tools", NO_TOOLS], ["keys", keys]]);
       assert.deepEqual(contributors(a), []);
       expectDigest(a, 48, DIGEST.answerNoRows);
       expectDigest(d, 45, DIGEST.displayNoRows);
@@ -303,10 +302,10 @@ describe("relations.md §11: same display, different contributors", () => {
     same(repeated, SEVEN, "seven distinct rows");
     for (const keys of [ALL_KEYS, ONLY_M, NO_KEYS]) {
       const bound = (tl: Value): Binding[] => [["keys", keys], ["tools", tl]];
-      assert.deepEqual(ran(W, bound(repeated)).links(), ran(W, bound(SEVEN)).links());
+      assert.deepEqual(opRan(W, bound(repeated)).links(), opRan(W, bound(SEVEN)).links());
       for (const op of [PA, PD]) {
-        const x = ran(op, bound(repeated));
-        const y = ran(op, bound(SEVEN));
+        const x = opRan(op, bound(repeated));
+        const y = opRan(op, bound(SEVEN));
         assert.deepEqual(x.links(), y.links());
         assert.deepEqual(hex(encodeValue(x.result).digest), hex(encodeValue(y.result).digest));
       }
@@ -318,7 +317,7 @@ describe("relations.md §11: same display, different contributors", () => {
     const decls: ParameterDeclaration[] = [["tools", "relation", set(ticketRow)], ["keys", "value", set(mapping)]];
     const op = checkedOp(item, decls);
     const bindings: Binding[] = [["tools", SEVEN], ["keys", ALL_KEYS]];
-    const r = ran(op, bindings);
+    const r = opRan(op, bindings);
     const before = r.links();
     // Mutate everything the caller holds or was handed.
     (item[1] as unknown[])[0] = "keys";
@@ -346,7 +345,7 @@ describe("relations.md §11: same display, different contributors", () => {
     same(r.input, SEVEN);
     assert.equal(r.resultSize, 4);
     // The checked operation still runs as checked.
-    const again = ran(op, [["tools", SEVEN], ["keys", ALL_KEYS]]);
+    const again = opRan(op, [["tools", SEVEN], ["keys", ALL_KEYS]]);
     assert.deepEqual(again.links(), before);
     assert.equal(again.operation, op);
   });
@@ -360,13 +359,13 @@ describe("static refusals and bindings", () => {
   const numDecls: ParameterDeclaration[] = [["A", "relation", set(numRow)]];
 
   test("a Text predicate and a scalar projection are invalid-program, even unused or empty", () => {
-    invalidProgram(where("tools", field(field(row, "result"), 0)), DECLS, "Text predicate");
-    invalidProgram(where("tools", txt("x")), DECLS, "Text literal predicate");
-    invalidProgram(project("tools", field(field(row, "result"), 0)), DECLS, "scalar projection");
-    invalidProgram(project("tools", lit(TRUE)), DECLS, "Bool projection");
-    invalidProgram(project("tools", someOf(row)), DECLS, "Option projection");
-    invalidProgram(project("A", field(row, "v")), numDecls, "Number projection");
-    invalidProgram(where("A", field(row, "v")), numDecls, "Number predicate");
+    invalidOperation(where("tools", field(field(row, "result"), 0)), DECLS, "Text predicate");
+    invalidOperation(where("tools", txt("x")), DECLS, "Text literal predicate");
+    invalidOperation(project("tools", field(field(row, "result"), 0)), DECLS, "scalar projection");
+    invalidOperation(project("tools", lit(TRUE)), DECLS, "Bool projection");
+    invalidOperation(project("tools", someOf(row)), DECLS, "Option projection");
+    invalidOperation(project("A", field(row, "v")), numDecls, "Number projection");
+    invalidOperation(where("A", field(row, "v")), numDecls, "Number predicate");
   });
 
   test("roster: a value tests membership; a relation is not a value; a value is not a relation", () => {
@@ -376,12 +375,12 @@ describe("static refusals and bindings", () => {
     const test = bin("member", rec(["signer", field(row, "author")]), param("roster"));
     const asValue: ParameterDeclaration[] = [["A", "relation", set(record(["author", key]))], ["roster", "value", set(signer)]];
     const asRelation: ParameterDeclaration[] = [["A", "relation", set(record(["author", key]))], ["roster", "relation", set(signer)]];
-    const r = ran(checkedOp(where("A", test), asValue), [["A", A], ["roster", roster]]);
+    const r = opRan(checkedOp(where("A", test), asValue), [["A", A], ["roster", roster]]);
     assert.deepEqual(decisions(r), [true, false], "K precedes J; only K");
     same(r.result, make(set(record(["author", key])), [[["author", K(1)]]]));
-    invalidProgram(where("A", test), asRelation, "a relation parameter in an expression");
-    invalidProgram(where("roster", lit(TRUE)), asValue, "a value of type Set(R) as a relation operand");
-    invalidProgram(project("roster", row), asValue, "a value as a projected relation");
+    invalidOperation(where("A", test), asRelation, "a relation parameter in an expression");
+    invalidOperation(where("roster", lit(TRUE)), asValue, "a value of type Set(R) as a relation operand");
+    invalidOperation(project("roster", row), asValue, "a value as a projected relation");
   });
 
   test("malformed items and operands are invalid-program", () => {
@@ -402,15 +401,15 @@ describe("static refusals and bindings", () => {
       [["where", ["A"], ["where", ["A"], lit(TRUE)]], "an instruction as an expression"],
       [["where", ["A"], param("A")], "a relation parameter as a value"],
     ] as [unknown, string][]) {
-      invalidProgram(item, numDecls, label);
+      invalidOperation(item, numDecls, label);
     }
-    invalidProgram(where("A", lit(TRUE)), [["A", "relation", set(numRow)], ["A", "value", bool]], "duplicate names");
-    invalidProgram(where("A", lit(TRUE)), [["A", "relation", set(num)]], "a scalar row type");
+    invalidOperation(where("A", lit(TRUE)), [["A", "relation", set(numRow)], ["A", "value", bool]], "duplicate names");
+    invalidOperation(where("A", lit(TRUE)), [["A", "relation", set(num)]], "a scalar row type");
   });
 
   test("deferred operands still require two nonempty Text names", () => {
     for (const operand of [["earlier", ""], ["", "rows"], ["\ud800", "rows"], ["earlier", "\udfff"]]) {
-      invalidProgram(["where", operand, lit(TRUE)], numDecls);
+      invalidOperation(["where", operand, lit(TRUE)], numDecls);
     }
   });
 
@@ -420,18 +419,18 @@ describe("static refusals and bindings", () => {
     }
     // Slice 3.59 implements union (docs/alg2/3-59-union.md). Its second item must be a relation
     // operand, so this form is malformed; the two-operand form checks.
-    invalidProgram(["union", ["A"], lit(TRUE)], numDecls, "union with an expression");
+    invalidOperation(["union", ["A"], lit(TRUE)], numDecls, "union with an expression");
     // Slice 3.61 implements walk (docs/alg2/3-61-reach.md): the same malformed second item.
-    invalidProgram(["walk", ["A"], lit(TRUE)], numDecls, "walk with an expression");
+    invalidOperation(["walk", ["A"], lit(TRUE)], numDecls, "walk with an expression");
     assert.ok(checkOperation(["union", ["A"], ["A"]], numDecls).ok);
     // Slice 3.6 implements match. Its arity is six, so this three-item form is malformed.
-    invalidProgram(["match", ["A"], lit(TRUE)], numDecls, "match with three items");
+    invalidOperation(["match", ["A"], lit(TRUE)], numDecls, "match with three items");
     // Slice 3.7 implements join. Its arity is five, so this three-item form is malformed.
-    invalidProgram(["join", ["A"], lit(TRUE)], numDecls, "join with three items");
+    invalidOperation(["join", ["A"], lit(TRUE)], numDecls, "join with three items");
     // Slice 3.8 implements attach. Its arity is five, so this three-item form is malformed.
-    invalidProgram(["attach", ["A"], lit(TRUE)], numDecls, "attach with three items");
+    invalidOperation(["attach", ["A"], lit(TRUE)], numDecls, "attach with three items");
     // Slice 3.10 implements expand. A Bool is not an Option, a Set or a List.
-    invalidProgram(["expand", ["A"], lit(TRUE)], numDecls, "expand of a Bool");
+    invalidOperation(["expand", ["A"], lit(TRUE)], numDecls, "expand of a Bool");
     assert.throws(() => checkOperation(["where", ["earlier", "rows"], lit(TRUE)], numDecls), Unimplemented);
     // Superseded deferral (docs/alg2/3-52-collection-items.md): the typed empty List projects now.
     assert.ok(checkOperation(project("A", rec(["l", ["list", num, []]])), numDecls).ok);
@@ -439,15 +438,15 @@ describe("static refusals and bindings", () => {
     assert.ok(checkOperation(where("A", bin("eq", ["add", field(row, "v"), field(row, "v")], field(row, "v"))), numDecls).ok);
     // Superseded deferral (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Numbers is a
     // type fault now. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): so is occurrence of two Numbers.
-    invalidProgram(where("A", ["prefix", field(row, "v"), field(row, "v")]), numDecls);
-    invalidProgram(where("A", ["occurrence", field(row, "v"), field(row, "v")]), numDecls);
+    invalidOperation(where("A", ["prefix", field(row, "v"), field(row, "v")]), numDecls);
+    invalidOperation(where("A", ["occurrence", field(row, "v"), field(row, "v")]), numDecls);
   });
 
   test("an empty input with a wrong schema, missing, extra and wrong unused bindings are invalid-binding", () => {
     const op = checkedOp(where("A", lit(TRUE)), [...numDecls, ["unused", "value", bool]]);
     const empty = make(set(numRow), []);
     const good: Binding[] = [["A", empty], ["unused", TRUE]];
-    ran(op, good);
+    opRan(op, good);
     invalidBinding(op, [["A", make(set(record(["v", time])), [])], ["unused", TRUE]], "empty input, wrong schema");
     invalidBinding(op, [["A", make(set(record(["w", num])), [])], ["unused", TRUE]], "empty input, wrong field name");
     invalidBinding(op, [["A", empty]], "missing unused");
@@ -463,13 +462,13 @@ describe("static refusals and bindings", () => {
     // typed-bytes.md §2: no rows, 35 octets; one empty row, 36 octets.
     const op = checkedOp(project("A", rec()), numDecls);
     assert.deepEqual(operationType(op), set(record()));
-    const empty = ran(op, [["A", make(set(numRow), [])]]);
+    const empty = opRan(op, [["A", make(set(numRow), [])]]);
     const encodedEmpty = encodeValue(empty.result);
     assert.equal(encodedEmpty.bytes.length, 35);
     assert.equal(hex(encodedEmpty.digest), "6afb32716ab2541ad3bbfbe02368a42e7c90d31c5b7115f67de1f123e8b470cf");
     assert.deepEqual(contributors(empty), []);
     // relations.md §2: [1,1,2] leaves two distinct rows, both projecting to the one empty record.
-    const one = ran(op, [["A", make(set(numRow), [[["v", N(1)]], [["v", N(1)]], [["v", N(2)]]])]]);
+    const one = opRan(op, [["A", make(set(numRow), [[["v", N(1)]], [["v", N(1)]], [["v", N(2)]]])]]);
     const encodedOne = encodeValue(one.result);
     assert.equal(encodedOne.bytes.length, 36);
     assert.equal(hex(encodedOne.digest), "6b941ba86a4c564f31b626b57c7f37f1c1cd3ae8be38aace78bad25d23a9f4b0");
@@ -483,16 +482,16 @@ describe("static refusals and bindings", () => {
     const decls: ParameterDeclaration[] = [["A", "relation", set(pair)]];
     const swap = checkedOp(project("A", tup(field(row, 1), field(row, 0))), decls);
     assert.deepEqual(operationType(swap), set(tuple(text, num)));
-    const r = ran(swap, [["A", A]]);
+    const r = opRan(swap, [["A", A]]);
     // Positions 0–3 hold (-1/2,b), (1/3,b), (1/2,a), (2/3,a). Swapped and ordered:
     // (a,1/2) from 2, (a,2/3) from 3, (b,-1/2) from 0, (b,1/3) from 1.
     assert.deepEqual(shown(r.result), [[T("a"), N(1, 2)], [T("a"), N(2, 3)], [T("b"), N(-1, 2)], [T("b"), N(1, 3)]]);
     assert.deepEqual(contributors(r), [[2], [3], [0], [1]]);
-    const text1 = ran(checkedOp(project("A", tup(field(row, 1))), decls), [["A", A]]);
+    const text1 = opRan(checkedOp(project("A", tup(field(row, 1))), decls), [["A", A]]);
     assert.deepEqual(contributors(text1), [[2, 3], [0, 1]], "a from 1/2 and 2/3, then b from -1/2 and 1/3");
     // Exact rationals: v ≥ 1/2 keeps 1/2 and 2/3 but not 1/3, even though 1/3 and 1/2 are close.
     const half = make(num, N(1, 2));
-    const atLeast = ran(checkedOp(where("A", bin("ge", field(row, 0), lit(half))), decls), [["A", A]]);
+    const atLeast = opRan(checkedOp(where("A", bin("ge", field(row, 0), lit(half))), decls), [["A", A]]);
     assert.deepEqual(decisions(atLeast), [false, false, true, true]);
   });
 
@@ -512,7 +511,7 @@ describe("static refusals and bindings", () => {
     invalidBinding(op, [["A", A], ["unused", make(text, T("x"))]], "the bad binding wins");
     invalidBinding(op, [["A", A]], "the missing binding wins");
     // Without the last row the same operation succeeds.
-    const two = ran(op, [["A", make(set(numRow2), [[["v", N(0)]], [["v", N(1)]]])], ["unused", TRUE]]);
+    const two = opRan(op, [["A", make(set(numRow2), [[["v", N(0)]], [["v", N(1)]]])], ["unused", TRUE]]);
     assert.deepEqual(decisions(two), [false, false]);
   });
 
@@ -534,7 +533,7 @@ describe("static refusals and bindings", () => {
     const bindings: unknown[] = [];
     Object.defineProperty(bindings, 0, { get: () => { throw boom; }, enumerable: true });
     assert.throws(() => runOperation(op, bindings as Binding[]), (e) => e === boom);
-    const r = ran(op, [["A", make(set(numRow), [[["v", N(1)]]])]]);
+    const r = opRan(op, [["A", make(set(numRow), [[["v", N(1)]]])]]);
     assert.throws(() => r.inputRow(1), RangeError);
     assert.throws(() => r.resultRow(-1), RangeError);
   });
@@ -565,7 +564,7 @@ describe("work and local limits", () => {
     const A = make(set(pairRow), Array.from({ length: 4096 }, (_, i) => [["value", Tm(valueOf(i))], ["id", Tm(i)]]));
     const decls: ParameterDeclaration[] = [["A", "relation", set(pairRow)]];
     const m = new ExpressionWork();
-    const r = ran(checkedOp(project("A", rec(["value", field(row, "value")])), decls), [["A", A]], m);
+    const r = opRan(checkedOp(project("A", rec(["value", field(row, "value")])), decls), [["A", A]], m);
     // The input is ordered by id, so position i is id i. Group v lists the ids with value v, ascending.
     const expected: number[][] = Array.from({ length: 64 }, () => []);
     for (let i = 0; i < 4096; i += 1) expected[valueOf(i)]!.push(i);
@@ -579,7 +578,7 @@ describe("work and local limits", () => {
     report(t, "project 4,096 rows", m, r);
 
     const fm = new ExpressionWork();
-    const f = ran(checkedOp(where("A", lit(TRUE)), decls), [["A", A]], fm);
+    const f = opRan(checkedOp(where("A", lit(TRUE)), decls), [["A", A]], fm);
     assert.equal(f.resultSize, 4096);
     assert.ok(decisions(f).every((d) => d));
     assert.equal(fm.values.comparisons, 0, "a filter does not compare rows");
@@ -591,8 +590,8 @@ describe("work and local limits", () => {
     const op = checkedOp(where("A", lit(TRUE)), decls);
     const em = new ExpressionWork();
     const full = new ExpressionWork();
-    ran(op, [["A", make(set(pairRow), [])]], em);
-    ran(op, [["A", A]], full);
+    opRan(op, [["A", make(set(pairRow), [])]], em);
+    opRan(op, [["A", A]], full);
     assert.equal(em.values.typeChecks, full.values.typeChecks);
     assert.equal(em.lookups, full.lookups);
     assert.equal(em.values.octets, full.values.octets);
@@ -620,7 +619,7 @@ describe("work and local limits", () => {
     // Set + tuple + 65,533 Bools: 65,535 declaration nodes, and nothing for the borrowed row type.
     assert.equal(m.declarationNodes, 65_535);
     const rm = new ExpressionWork();
-    const r = ran(op, [["A", make(type, [])]], rm);
+    const r = opRan(op, [["A", make(type, [])]], rm);
     // The empty Set: 65,535 type nodes and one payload node.
     assert.equal(r.resultNodes, 65_536);
     assert.equal(r.resultSize, 0);
@@ -639,7 +638,7 @@ describe("work and local limits", () => {
     assert.throws(() => checkOperation(project("A", tup(row, row, lit(TRUE))), decls), ExecutionLimit);
     const smaller = set(tuple(...Array<Ty>(32_765).fill(bool)));
     const fits = checkedOp(project("A", tup(row, row, lit(TRUE))), [["A", "relation", smaller]]);
-    const result = ran(fits, [["A", make(smaller, [])]]);
+    const result = opRan(fits, [["A", make(smaller, [])]]);
     assert.equal(result.resultNodes, 65_536);
     assert.deepEqual(contributors(result), []);
   });
@@ -648,7 +647,7 @@ describe("work and local limits", () => {
     const op = checkedOp(project("A", rec(["f", param("p")])), idDecls([["p", "value", list(bool)]]));
     assert.deepEqual(operationType(op), set(record(["f", list(bool)])));
     const m = new ExpressionWork();
-    const r = ran(op, [["A", ids(2)], ["p", flags(65_529)]], m);
+    const r = opRan(op, [["A", ids(2)], ["p", flags(65_529)]], m);
     // Set, record, List, Bool: 4 type nodes. Set, record, List and 65,529 flags: 65,532 payload.
     assert.equal(r.resultNodes, 4 + 65_532);
     assert.deepEqual(contributors(r), [[0, 1]]);
@@ -671,7 +670,7 @@ describe("work and local limits", () => {
       ty = ty.kind === "set" || ty.kind === "option" ? ty.of : ty.kind === "record" ? ty.fields[0]?.[1] : undefined;
     }
     assert.equal(levels, 128);
-    const r = ran(op, [["A", ids(1)], ["p", make(nested(126), nestedValue(126))]]);
+    const r = opRan(op, [["A", ids(1)], ["p", make(nested(126), nestedValue(126))]]);
     assert.deepEqual(contributors(r), [[0]]);
     assert.throws(() => checkOperation(project("A", rec(["v", param("p")])), idDecls([["p", "value", nested(127)]])), ExecutionLimit);
     // The expression alone, a record of depth 128, still checks.
@@ -685,7 +684,7 @@ describe("work and local limits", () => {
     const op = checkedOp(item, idDecls(), cm);
     assert.equal(cm.checked, 1024);
     const m = new ExpressionWork();
-    const r = ran(op, [["A", ids(1024)]], m);
+    const r = opRan(op, [["A", ids(1024)]], m);
     assert.equal(m.executed, MAX_OPERATION_STEPS);
     assert.equal(MAX_OPERATION_STEPS, 1024 * 1024);
     assert.ok(decisions(r).every((d) => !d));
@@ -696,8 +695,8 @@ describe("work and local limits", () => {
     assert.equal(stop.executed, MAX_OPERATION_STEPS, "stopped with the allowance spent");
     // A shared meter gives each run a fresh allowance and keeps counting.
     const shared = new ExpressionWork();
-    ran(op, [["A", ids(1024)]], shared);
-    ran(op, [["A", ids(1024)]], shared);
+    opRan(op, [["A", ids(1024)]], shared);
+    opRan(op, [["A", ids(1024)]], shared);
     assert.equal(shared.executed, 2 * MAX_OPERATION_STEPS);
     assert.throws(() => runOperation(op, [["A", ids(1025)]], shared), ExecutionLimit);
     assert.equal(shared.executed, 3 * MAX_OPERATION_STEPS);
@@ -710,7 +709,7 @@ describe("work and local limits", () => {
     const op = checkedOp(where("A", bin("eq", param("p"), param("q"))), decls);
     const lists = (): Binding[] => [["p", flags(1023)], ["q", flags(1023)]];
     const m = new ExpressionWork();
-    const r = ran(op, [["A", ids(1024)], ...lists()], m);
+    const r = opRan(op, [["A", ids(1024)], ...lists()], m);
     assert.equal(m.values.components, MAX_OPERATION_COMPONENTS);
     assert.equal(MAX_OPERATION_COMPONENTS, 1024 * 1024);
     assert.equal(m.values.comparisons, 1024);
@@ -720,8 +719,8 @@ describe("work and local limits", () => {
     assert.throws(() => runOperation(op, [["A", ids(1025)], ...lists()], stop), ExecutionLimit);
     assert.equal(stop.values.components, MAX_OPERATION_COMPONENTS, "stopped with the allowance spent");
     const shared = new ExpressionWork();
-    ran(op, [["A", ids(1024)], ...lists()], shared);
-    ran(op, [["A", ids(1024)], ...lists()], shared);
+    opRan(op, [["A", ids(1024)], ...lists()], shared);
+    opRan(op, [["A", ids(1024)], ...lists()], shared);
     assert.equal(shared.values.components, 2 * MAX_OPERATION_COMPONENTS);
     assert.throws(() => runOperation(op, [["A", ids(1025)], ...lists()], shared), ExecutionLimit);
     assert.equal(shared.values.components, 3 * MAX_OPERATION_COMPONENTS);
@@ -740,7 +739,7 @@ describe("work and local limits", () => {
     assert.equal(m.values.comparisons, 1025);
     report(t, "project two rows, stopped", m);
     // One row needs no row comparison and fits.
-    const one = ran(op, [["A", ids(1)], ["p", flags(1023)], ["q", flags(1023)]]);
+    const one = opRan(op, [["A", ids(1)], ["p", flags(1023)], ["q", flags(1023)]]);
     assert.deepEqual(contributors(one), [[0]]);
   });
 
@@ -765,7 +764,7 @@ describe("work and local limits", () => {
     assert.throws(() => runOperation(op, [["A", ids(1025)]], m), ExecutionLimit);
     assert.equal(m.values.components, MAX_OPERATION_COMPONENTS);
     assert.equal(compareValues(TRUE, TRUE, m.values).ok, true);
-    assert.equal(ran(op, [["A", ids(1)]], m).resultSize, 1);
+    assert.equal(opRan(op, [["A", ids(1)]], m).resultSize, 1);
     assert.equal(m.values.components, MAX_OPERATION_COMPONENTS + 1 + 1024);
   });
 
@@ -793,7 +792,7 @@ describe("3.5 review gaps", () => {
     const args = (): Binding[] => [["p", some1022()], ["q", some1022()]];
     // Each comparison visits the Option, the List and 1,022 flags: 1,024 components.
     const m = new ExpressionWork();
-    const r = ran(op, [["A", ids(1024)], ...args()], m);
+    const r = opRan(op, [["A", ids(1024)], ...args()], m);
     assert.equal(m.values.components, MAX_OPERATION_COMPONENTS);
     assert.equal(r.resultSize, 1024);
     report(t, "1,024 Some(List) equalities", m, r);
@@ -804,8 +803,8 @@ describe("3.5 review gaps", () => {
 
   test("reused where and project results wrapped in some cost what equal rebuilt sets cost", () => {
     const keys: Binding = ["keys", ALL_KEYS];
-    const w = ran(W, [["tools", SEVEN], keys]);
-    const a = ran(PA, [["tools", SEVEN], keys]);
+    const w = opRan(W, [["tools", SEVEN], keys]);
+    const a = opRan(PA, [["tools", SEVEN], keys]);
     const rebuiltW = relation(["e", "e2", "s", "t"]);
     const rebuiltA = make(set(answerRow), [answerInput(null), answerInput([null]), answerInput([""]), answerInput(["ship"]), answerInput(["unmapped"])]);
     same(w.result, rebuiltW);
@@ -824,7 +823,7 @@ describe("3.5 review gaps", () => {
   });
 
   test("mutating copies of decisions and kept leaves fresh inspection intact", () => {
-    const w = ran(W, [["tools", SEVEN], ["keys", ALL_KEYS]]);
+    const w = opRan(W, [["tools", SEVEN], ["keys", ALL_KEYS]]);
     const before = w.links();
     const d = decisions(w);
     const k = kept(w);

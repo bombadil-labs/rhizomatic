@@ -46,7 +46,8 @@ import { ask, itemsOf as decoded } from "./question-fixture.ts";
 import { check } from "./listed-fixture.ts";
 import { INVENTORY, offline } from "./inventory-fixture.ts";
 import type { RetainInputs } from "./retain-fixture.ts";
-import { calc, nodesOf } from "./helpers/limits.ts";
+import { valueNodeCount } from "./helpers/values.ts";
+import { calc } from "./calculation-fixture.ts";
 
 const CENSUS_GRAPH = graphOf(CENSUS, []);
 const SURVEY_GRAPH = graphOf(SURVEY, [CENSUS, READY]);
@@ -82,7 +83,7 @@ describe("exact work of Census (§54)", () => {
     assert.deepEqual([m.operandRows, m.expressions.executed, m.widths, m.steps, m.executed], [7, 20, 4, 2, 3]);
     const sw = m.demands.sequence;
     assert.deepEqual([sw.uses, sw.probeUses, sw.useOctets, sw.entries, sw.hits, sw.pins, sw.answers], [4, 2, 192, 2, 2, 2, 2]);
-    assert.equal(nodesOf(reportsValue(runProbe(r.outcome.run, 0).reports)), 17);
+    assert.equal(valueNodeCount(reportsValue(runProbe(r.outcome.run, 0).reports)), 17);
     assert.deepEqual([kinds(log, "pins"), kinds(log, "answer")], [2, 2]);
   });
 

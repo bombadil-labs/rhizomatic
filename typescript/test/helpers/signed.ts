@@ -16,7 +16,7 @@ export const signed05 = (index: "body" | "proof") =>
     return rows[0]!;
   });
 /** §27's seven holdings, §29's pairs: mask and the pairs (by mapping) that survive. */
-export const TABLE: Record<Snapshot, readonly [number, string]> = {
+export const SURVIVING_PAIRS: Record<Snapshot, readonly [number, string]> = {
   "01": [3, "m,n"],
   "02": [1, ""],
   "03": [0, ""],

@@ -55,8 +55,8 @@ import { answerItem, candidatesItem, field } from "./result-fixture.ts";
 import { DEST, fld, K, KEY_T, KEYS, L, maskOffers, OFFERS_T, offersHex, REFS, typedOffers, utf8, type Offer } from "./prefer-fixture.ts";
 import { CONNECT } from "./connect-fixture.ts";
 import { TAIL } from "./choose-fixture.ts";
-import { TRUE } from "./helpers/programs.ts";
-export { TRUE } from "./helpers/programs.ts";
+import { TRUE_LITERAL } from "./helpers/programs.ts";
+export { TRUE_LITERAL } from "./helpers/programs.ts";
 
 export const PANEL_BYTES = new Uint8Array(readFileSync(new URL("../../vectors/alg2/panel.cbor", import.meta.url)));
 export const PANEL_FILE = hex(PANEL_BYTES);
@@ -91,7 +91,7 @@ export const keyLit = (k: "K" | "L") => X.literal("07", bs(k === "K" ? K : L));
 export const LEFT_KEY = ctor("set", KEY_T, [fld("key"), fld("key")]);
 export const RIGHT_KEY = ctor("set", KEY_T, [fld("key")]);
 export const CROSS = (offers = opd("offers")) => ar(tx("join"), offers, offers, LEFT_KEY, RIGHT_KEY);
-export const PREDICATE = X.bin("member", TRUE, ctor("set", "00", [X.bin("lt", side("left", "mapping"), side("right", "mapping"))]));
+export const PREDICATE = X.bin("member", TRUE_LITERAL, ctor("set", "00", [X.bin("lt", side("left", "mapping"), side("right", "mapping"))]));
 export const PAIRS = I_.where(opd("cross", "rows"), PREDICATE);
 /** §30's four panels expressions in written order. */
 export const PANEL_KEYS: readonly (readonly ("K" | "L")[])[] = [["L", "K"], ["K", "K"], ["K", "L"], ["L"]];

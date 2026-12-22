@@ -23,9 +23,8 @@ import { ONE as ONE_BYTES, POLICY, JONE } from "./publication-fixture.ts";
 import { e as E_REF, o1 } from "./hand.ts";
 import { gArg, refArg, ROSTER_1, ONE_PUB } from "./invocation-fixture.ts";
 import {
-  bound, choiceOf, claim, clean, col, E_PARENT, FILTER, go, hex, outcome, pairValue, recorder, selectionOf, sha, sites, unhex,
+  bound, choiceOf, claim, clean, col, E_PARENT, FILTER, go, hex, outcome, pairValue, R, recorder, selectionOf, sha, sites, unhex,
 } from "./root-fixture.ts";
-import { R } from "./helpers/inputs.ts";
 
 // ---------------------------------------------------------------------------------------------
 // §4: decodable claims that cannot verify against an authorized root

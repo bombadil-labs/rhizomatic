@@ -31,7 +31,7 @@ import {
   ALPHA_T, clipsAt, clipsHex, handEvaluation, handInvocation, POOL, POOL_FILE, POOL_PIN, poolInputs, poolModel, poolRun, REVERSED, REVERSED_PIN,
   SITES_T, verifyPool, WEST_TWICE, type PoolModel, type PoolRun,
 } from "./pool-fixture.ts";
-import { enc, payloadOf, sizedLevelClaims } from "./helpers/claims.ts";
+import { pairHex, payloadOf, sizedLevelClaims } from "./helpers/claims.ts";
 
 /** §42's example at (11,22): [octets, SHA-256]. */
 const EXAMPLE = {
@@ -114,13 +114,13 @@ function calculationPath(calc: BasisCalculation): Path {
 function positionsOf(p: Path, m: PoolModel): number[] {
   const u = p.clips;
   assert.equal(u.kind, "union");
-  assert.equal(enc(u.input), clipsHex(m.west), `${p.name}: left input`);
-  assert.equal(enc(u.rightInput!), clipsHex(m.east), `${p.name}: right input`);
+  assert.equal(pairHex(u.input), clipsHex(m.west), `${p.name}: left input`);
+  assert.equal(pairHex(u.rightInput!), clipsHex(m.east), `${p.name}: right input`);
   assert.equal(u.inputSize, m.west.length);
   assert.equal(u.rightSize, m.east.length);
-  for (let i = 0; i < u.inputSize; i += 1) assert.equal(payloadOf(enc(u.inputRow(i))), clipP(m.west[i]!), `${p.name}: west ${i}`);
-  for (let j = 0; j < u.rightSize; j += 1) assert.equal(payloadOf(enc(u.rightRow(j))), clipP(m.east[j]!), `${p.name}: east ${j}`);
-  assert.equal(enc(u.result), clipsHex(m.clips.map((r) => r.clip)), `${p.name}: clips`);
+  for (let i = 0; i < u.inputSize; i += 1) assert.equal(payloadOf(pairHex(u.inputRow(i))), clipP(m.west[i]!), `${p.name}: west ${i}`);
+  for (let j = 0; j < u.rightSize; j += 1) assert.equal(payloadOf(pairHex(u.rightRow(j))), clipP(m.east[j]!), `${p.name}: east ${j}`);
+  assert.equal(pairHex(u.result), clipsHex(m.clips.map((r) => r.clip)), `${p.name}: clips`);
   assert.equal(u.resultSize, m.clips.length);
   const links = u.links();
   assert.ok(links.kind === "union");
@@ -128,14 +128,14 @@ function positionsOf(p: Path, m: PoolModel): number[] {
   const out = [u.inputSize, u.rightSize, u.resultSize];
   let total = 0;
   for (let k = 0; k < u.resultSize; k += 1) {
-    const row = payloadOf(enc(u.resultRow(k)));
+    const row = payloadOf(pairHex(u.resultRow(k)));
     assert.equal(row, clipP(m.clips[k]!.clip), `${p.name}: clips ${k}`);
     const sources = u.unionSources(k);
     assert.deepEqual(links.sources[k], sources, `${p.name}: bulk and single agree at ${k}`);
     out.push(sources.length);
     for (const [role, position] of sources) {
       const input = role === "left" ? u.inputRow(position) : u.rightRow(position);
-      assert.equal(payloadOf(enc(input)), row, `${p.name}: ${role} ${position} supplied clips ${k}`);
+      assert.equal(payloadOf(pairHex(input)), row, `${p.name}: ${role} ${position} supplied clips ${k}`);
       out.push(role === "left" ? 0 : 1, position);
       total += 1;
     }
@@ -144,7 +144,7 @@ function positionsOf(p: Path, m: PoolModel): number[] {
   }
   assert.equal(total, u.inputSize + u.rightSize, "exactly m + n links");
   // opened reads clips.rows unchanged: every range and row, empty ones included.
-  assert.equal(enc(p.opened.input), enc(u.result), `${p.name}: opened reads clips.rows`);
+  assert.equal(pairHex(p.opened.input), pairHex(u.result), `${p.name}: opened reads clips.rows`);
   const opened = p.opened.links();
   assert.ok(opened.kind === "expand");
   const am = m.alphabet;
@@ -152,11 +152,11 @@ function positionsOf(p: Path, m: PoolModel): number[] {
     const [start, end] = opened.ranges[i]!;
     assert.deepEqual([start, end], am.ranges[i], `${p.name}: range ${i}`);
     assert.equal(end - start, octetsOf(r.clip).length);
-    assert.equal(enc(p.opened.selection(i)), listHex(r.clip), `${p.name}: the selected List of clips ${i}`);
+    assert.equal(pairHex(p.opened.selection(i)), listHex(r.clip), `${p.name}: the selected List of clips ${i}`);
     for (let k = start; k < end; k += 1) assert.deepEqual(opened.sources[k], [i, k - start]);
   });
-  assert.equal(enc(p.opened.result), sitesOutHex(am), `${p.name}: sites`);
-  assert.equal(enc(p.used.result), alphabetOutHex(am), `${p.name}: alphabet`);
+  assert.equal(pairHex(p.opened.result), sitesOutHex(am), `${p.name}: sites`);
+  assert.equal(pairHex(p.used.result), alphabetOutHex(am), `${p.name}: alphabet`);
   return out;
 }
 
@@ -166,21 +166,21 @@ function pathsFrom(p: Path, j: number): [number, number, number, "left" | "right
   const opened = p.opened.links();
   assert.ok(used.kind === "project" && opened.kind === "expand");
   const out: [number, number, number, "left" | "right", number][] = [];
-  const row = arrayItems(payloadOf(enc(p.used.resultRow(j))));
+  const row = arrayItems(payloadOf(pairHex(p.used.resultRow(j))));
   for (const k of used.contributors[j]!) {
     const source: readonly [number, number | null] = opened.sources[k]!;
     const i: number = source[0];
     const local: number | null = source[1];
     assert.ok(local !== null);
-    const clip = arrayItems(payloadOf(enc(p.clips.resultRow(i))));
+    const clip = arrayItems(payloadOf(pairHex(p.clips.resultRow(i))));
     // The hops: the alphabet row's media is the clip's media; its value is the clip's octet there.
     const [media, contents] = arrayItems(clip[0]!);
     assert.equal(media, row[0], `${p.name}: media of clips ${i}`);
     assert.equal(numP(Buffer.from(bstr(contents!), "hex")[local]!), row[1], `${p.name}: octet ${local} of clips ${i}`);
     for (const [role, q] of p.clips.unionSources(i)) {
       const supplied = role === "left" ? p.clips.inputRow(q) : p.clips.rightRow(q);
-      assert.equal(enc(supplied), enc(p.clips.resultRow(i)), `${p.name}: the exact supplied row`);
-      assert.equal(enc(supplied), enc(p.opened.inputRow(i)), `${p.name}: the row opened read`);
+      assert.equal(pairHex(supplied), pairHex(p.clips.resultRow(i)), `${p.name}: the exact supplied row`);
+      assert.equal(pairHex(supplied), pairHex(p.opened.inputRow(i)), `${p.name}: the row opened read`);
       out.push([k, i, local, role, q]);
     }
   }
@@ -260,7 +260,7 @@ describe("§42: the 1,024 reports", () => {
     for (const [w, e] of PAIRS) {
       const m = poolModel(w, e);
       const { items: x, run } = pair(w, e);
-      const results = [...runResults(run).map((r) => [r.label, enc(r.value)]), ["sites", enc(runPath(run).opened.result)]];
+      const results = [...runResults(run).map((r) => [r.label, pairHex(r.value)]), ["sites", pairHex(runPath(run).opened.result)]];
       assert.deepEqual(results, [["alphabet", alphabetOutHex(m.alphabet)], ["sites", sitesOutHex(m.alphabet)]], `(${w},${e})`);
       assert.equal(x.invocation, handInvocation({ west: w, east: e }));
       assert.equal(x.evaluation, handEvaluation(x.invocation));
@@ -346,7 +346,7 @@ describe("§42: positions from the real links, on execution and after transport"
       assert.ok(opened.kind === "expand");
       assert.deepEqual(opened.ranges[0], [0, 0]);
       assert.deepEqual(p.clips.unionSources(0), [["left", 0]], "e leads to west 0");
-      assert.equal(payloadOf(enc(p.clips.inputRow(0))), clipP(CLIPS[0]!));
+      assert.equal(payloadOf(pairHex(p.clips.inputRow(0))), clipP(CLIPS[0]!));
     }
   });
 

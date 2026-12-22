@@ -48,8 +48,9 @@ import { emptyContext, handRoot, retain, valueOf, evaluationOf, expectedSpec, ty
 import type { Verified } from "./reproduce-fixture.ts";
 import type { Claim, Recipient } from "./question-fixture.ts";
 import type { Value } from "../src/value.ts";
-import { verifyAlone } from "./helpers/offline.ts";
-export { claimOfItems, handReplay, itemsOf, sized, type Items6 } from "./helpers/claims.ts";
+import { verifyAlone } from "./reproduce-fixture.ts";
+export { claimOfItems, handReplay, itemsOf, type Items6 } from "./helpers/claims.ts";
+export { sized } from "./helpers/cbor.ts";
 
 export { ar, bs, clean, hex, int, sha, tx, unhex, valueOf, emptyContext };
 

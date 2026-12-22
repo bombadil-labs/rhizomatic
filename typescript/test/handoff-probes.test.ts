@@ -16,7 +16,7 @@ import { lowered, PROGRAM_LIMITS, runContextWith } from "../src/internal/program
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
 import { LIMITS } from "../src/internal/totals.ts";
 import { arg, call, iface, imp, port, POLICY, src } from "./calls-fixture.ts";
-import { decl, H_T, I_, I_T, opd, program, qValue, standalone, X } from "./policy-fixture.ts";
+import { D_PARAM, decl, H_T, I_, I_T, opd, program, qValue, standalone, X } from "./policy-fixture.ts";
 import { graphOf, lazyValue, ran, refusal, value } from "./restrictions-helpers.ts";
 import { causesHex, decisionsHex, survivorsHex } from "./shared-fixture.ts";
 import { BUDGET, G, REPORT, V12 } from "./threshold-fixture.ts";
@@ -24,7 +24,6 @@ import {
   ar, bindOf, CAUSES_T, callsOf, clean, correctOp, DECISIONS_T, file, hex, labOf, m, ma, mb, n, ONE_RULE, ROLES_T, ruleOf, RX, sha, tableOf,
   TEST0, TEST1, tx, unhex, type Call, type Lab, listFresh, bodyQuestion, aAt, H_EMPTY,
 } from "./handoff-fixture.ts";
-import { D_PARAM } from "./helpers/inputs.ts";
 import { enc } from "./helpers/values.ts";
 
 const out = (run: ProgramRun) => runResults(run).map((x) => enc(x.value));

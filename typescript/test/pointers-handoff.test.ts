@@ -38,7 +38,7 @@ import {
   a, b, c as C_REF, column, d, dOf, f, hex, lab, offerFresh, qIn, qPtr, R0, rolesOf, ROLES2, UNION_HEX, W, W0, type Holdings, type Store,
 } from "./shared-pointers-fixture.ts";
 import { PX } from "./pointers-fixture.ts";
-import { trace } from "./helpers/inputs.ts";
+import { trace } from "./helpers/calculations.ts";
 import { PAIR15_T } from "./helpers/relay.ts";
 import { SH, SS, TH, TS } from "./helpers/rules.ts";
 import { RT } from "./helpers/standing.ts";

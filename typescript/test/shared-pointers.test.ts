@@ -16,7 +16,7 @@ import { acquireShared, sharedEntry, sharedStep, sharedUses, type SharedResult, 
 import { inspectStanding } from "../src/standing.ts";
 import { inspectJudgment, makeValue, ValueWork, type BoundRule, type Value, type ValueInput, type ValueType } from "../src/value.ts";
 import {
-  bindTo, dOf, f, a, c, hex, lab, L0, plan, qIn, qPtr, R0, rolesOf, ROLES2, RULE_W, RULE_W0, ONLY_PX, unhex, type Lab, type Holdings,
+  bindTo, dOf, f, a, c, hex, lab, L0, rulePlan, qIn, qPtr, R0, rolesOf, ROLES2, RULE_W, RULE_W0, ONLY_PX, unhex, type Lab, type Holdings,
 } from "./shared-pointers-fixture.ts";
 import { bytesOf } from "./helpers/values.ts";
 
@@ -123,7 +123,7 @@ describe("§18 between reads of its own keys, then again under W0", () => {
 
   test("unused H and P, a constant rule, zero roles and empty D", () => {
     const x = lab();
-    const constant = bindTo(plan([[], "suppress"]));
+    const constant = bindTo(rulePlan([[], "suppress"]));
     const steps = [
       correction(x, ONLY_PX), correction(x, constant), correction(x, RULE_W, dOf(f), rolesOf()), correction(x, RULE_W, dOf()),
     ];

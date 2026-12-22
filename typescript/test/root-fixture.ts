@@ -16,6 +16,7 @@ import { decodeInvocation, type InvocationIdentity } from "../src/invocation.ts"
 import { ar, bs, clean, hex, K, sha, tx, unhex } from "./hand.ts";
 import { decl, I_, OK_FIELD, OK_T, opd, program } from "./policy-fixture.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
+import { R_ARG } from "./invocation-fixture.ts";
 import { publish } from "./publication-fixture.ts";
 
 export { ar, bs, clean, hex, K, sha, tx, unhex };
@@ -209,3 +210,11 @@ export function claim(h: string, expected?: string): InvocationIdentity {
 /** Site strings as 3.43 writes them. */
 export const at = (...steps: (readonly [string, number])[]) => JSON.stringify(steps);
 export const insAt = (...ks: number[]) => ks.map((k) => ["instructions", k] as const);
+/** A metadata column whose routes must never be called: Relay and Filter make no request. */
+export const quiet = (spec: Parameters<typeof col>[0]) => {
+  const never = () => {
+    throw new Error(`a route of ${spec.name} was called`);
+  };
+  return { ...col(spec), pins: never, lookup: never, answer: never };
+};
+export const R = () => pairValue(R_ARG);
