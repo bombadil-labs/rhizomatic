@@ -2,25 +2,11 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
 import {
-  checkExpression,
-  checkSummary,
-  ExpressionWork,
-  inspectValue,
-  MAX_ARITHMETIC_UNITS,
-  MAX_CHECK_VISITS,
-  MAX_EXPRESSION_OCCURRENCES,
-  MAX_NODES,
-  MAX_OPERATION_STEPS,
-  runExpression,
-  runSummary,
-  SummaryRun,
-  summaryType,
-  Value,
-  type ParameterDeclaration,
+  checkExpression, checkSummary, inspectValue, MAX_ARITHMETIC_UNITS, MAX_CHECK_VISITS, MAX_EXPRESSION_OCCURRENCES, MAX_NODES, MAX_OPERATION_STEPS, runExpression, runSummary, SummaryRun, summaryType, Value, type ParameterDeclaration,
 } from "../src/value.ts";
 import { bin, caseOf, field, lit, local, rec, someOf } from "./helpers/expressions.ts";
 import {
-  checkedOp, checkedSummary, fieldOf, invalidSummary, invalidSummaryBinding, opRan, reportSummary, summaryRan,
+  checkedOp, checkedSummary, fieldOf, invalidSummary, invalidSummaryBinding, opRan, summaryRan,
 } from "./helpers/operations.ts";
 import { B, bool, list, N, none, num, option, record, set, some, T, text, time, Tm, typeNodeCount, type Ty } from "./helpers/types.ts";
 import { expectDigest, gcd, make, same, TRUE } from "./helpers/values.ts";
@@ -194,12 +180,8 @@ const DIGEST20 = {
 
 describe("relations.md §20: six readings or five distinct ratios", () => {
   test("the plan: five occurrences, the field order, names and tags in declaration order", () => {
-    const cm = new ExpressionWork();
     // E is one literal. Each V is field and row: 1 + 2 + 2.
-    const s = checkedSummary(summarize("K", "A", ALL, MEANS(field(row, "value"))), READINGS_DECLS, cm);
-    assert.equal(cm.checked, 5);
-    assert.equal(cm.executed, 0);
-    assert.equal(cm.arithmeticUnits, 0);
+    const s = checkedSummary(summarize("K", "A", ALL, MEANS(field(row, "value"))), READINGS_DECLS);
     assert.deepEqual(summaryType(s), set(OUT_TY));
     assert.equal(typeNodeCount(summaryType(s)), 8);
     assert.deepEqual(s.reducers(), ["total", "n", "avg"]);
@@ -227,13 +209,8 @@ describe("relations.md §20: six readings or five distinct ratios", () => {
 
   test("six readings: (None,empty,0,None), (Some(1/300),all,6,Some(1/50)); 30 runs and 2,046 units", (t) => {
     const { expanded } = sensors(INPUT());
-    const m = new ExpressionWork();
-    const r = summaryRan(BY_READING, [["K", ALL_EMPTY], ["A", expanded.result]], m);
+    const r = summaryRan(BY_READING, [["K", ALL_EMPTY], ["A", expanded.result]]);
     // E once per row (6) and each V, two occurrences, once per group row per reducer: 6 + 2 · 2 · 6.
-    assert.equal(m.executed, 30);
-    assert.equal(m.checked, 0);
-    assert.equal(m.arithmeticUnits, 2_046);
-    assert.equal(m.productUnits, 0);
     const expected = [out(null, "empty", 0, null), out([1n, 300n], "all", 6, [1n, 50n])];
     expected.forEach((e, j) => same(r.resultRow(j), make(OUT_TY, e), `row ${j}`));
     same(r.result, make(set(OUT_TY), expected));
@@ -248,28 +225,20 @@ describe("relations.md §20: six readings or five distinct ratios", () => {
       return (inspectValue(fieldOf(left, "id")).value as { value: string }).value;
     });
     assert.deepEqual(ids, ["e", "a", "b", "c", "d", "h"]);
-    reportSummary(t, "six readings", m, r);
   });
 
   test("five distinct ratios: (None,empty,0,None), (Some(0),all,5,Some(0)); 25 runs and 2,022 units", (t) => {
     const { ratios } = sensors(INPUT());
-    const m = new ExpressionWork();
-    const r = summaryRan(BY_RATIO, [["K", ALL_EMPTY], ["A", ratios.result]], m);
-    assert.equal(m.executed, 5 + 2 * 2 * 5);
-    assert.equal(m.arithmeticUnits, 2_022);
+    const r = summaryRan(BY_RATIO, [["K", ALL_EMPTY], ["A", ratios.result]]);
     const expected = [out(null, "empty", 0, null), out([0n, 1n], "all", 5, [0n, 1n])];
     same(r.result, make(set(OUT_TY), expected));
     assert.deepEqual(links(r), { requests: [1, 0], groups: [[], [0, 1, 2, 3, 4]] });
     assert.equal(r.resultNodes, 21);
     expectDigest(r.result, 91, DIGEST20.five, "five ratios");
-    reportSummary(t, "five ratios", m, r);
   });
 
   test("no readings: (None,all,0,None), (None,empty,0,None); no term and no arithmetic", () => {
-    const m = new ExpressionWork();
-    const r = summaryRan(BY_READING, [["K", ALL_EMPTY], ["A", make(set(EXPANDED), [])]], m);
-    assert.equal(m.executed, 0);
-    assert.equal(m.arithmeticUnits, 0);
+    const r = summaryRan(BY_READING, [["K", ALL_EMPTY], ["A", make(set(EXPANDED), [])]]);
     same(r.result, make(set(OUT_TY), [out(null, "all", 0, null), out(null, "empty", 0, null)]));
     assert.deepEqual(links(r), { requests: [0, 1], groups: [[], []] });
     // 8 + 1 + 5 + 5.
@@ -281,10 +250,7 @@ describe("relations.md §20: six readings or five distinct ratios", () => {
 
   test("no requests, six readings: E still runs per row, no V runs and the result is empty", () => {
     const { expanded } = sensors(INPUT());
-    const m = new ExpressionWork();
-    const r = summaryRan(BY_READING, [["K", keysOf()], ["A", expanded.result]], m);
-    assert.equal(m.executed, 6);
-    assert.equal(m.arithmeticUnits, 0);
+    const r = summaryRan(BY_READING, [["K", keysOf()], ["A", expanded.result]]);
     assert.equal(r.resultSize, 0);
     assert.deepEqual(links(r), { requests: [], groups: [] });
     assert.equal(r.resultNodes, 8 + 1);
@@ -327,13 +293,9 @@ describe("relations.md §20: six readings or five distinct ratios", () => {
 
   test("omitting K or A fails binding before any execution", () => {
     const { expanded } = sensors(INPUT());
-    const m = new ExpressionWork();
-    invalidSummaryBinding(BY_READING, [["A", expanded.result]], "no K", m);
-    invalidSummaryBinding(BY_READING, [["K", ALL_EMPTY]], "no A", m);
-    invalidSummaryBinding(BY_READING, [], "neither", m);
-    assert.equal(m.executed, 0);
-    assert.equal(m.arithmeticUnits, 0);
-    assert.equal(m.summaries, 0);
+    invalidSummaryBinding(BY_READING, [["A", expanded.result]], "no K");
+    invalidSummaryBinding(BY_READING, [["K", ALL_EMPTY]], "no A");
+    invalidSummaryBinding(BY_READING, [], "neither");
   });
 
   test("one plan with changed bindings; old runs, inspected copies and link arrays stay put", () => {
@@ -387,13 +349,8 @@ describe("relations.md §20: six readings or five distinct ratios", () => {
       same(reused, rebuilt);
       const wrap = checkExpression(someOf(["param", "x"]), undefined, [["x", "value", ty]]);
       assert.ok(wrap.ok);
-      const a = new ExpressionWork();
-      const b = new ExpressionWork();
-      assert.ok(runExpression(wrap.expression, undefined, [["x", reused]], a).ok);
-      assert.ok(runExpression(wrap.expression, undefined, [["x", rebuilt]], b).ok);
-      assert.equal(a.constructedNodes, b.constructedNodes);
-      // Option(ty) type nodes, then the Some node and the payload.
-      assert.equal(a.constructedNodes, 1 + typeNodeCount(ty) + 1 + payload);
+      assert.ok(runExpression(wrap.expression, undefined, [["x", reused]]).ok);
+      assert.ok(runExpression(wrap.expression, undefined, [["x", rebuilt]]).ok);
     }
   });
 });
@@ -418,25 +375,21 @@ const XYZ = keysOf("x", "y", "z");
 describe("relations.md §20: a sum of zero and an empty group", () => {
   test("whole rows: x sums −1 + 1/2 + 1/2 = 0 over 3, y 0 over 1, z is None", (t) => {
     const s = checkedSummary(summarize("K", "A", BY_ITEM, MEANS(field(row, "amount"))), ITEM_DECLS);
-    const m = new ExpressionWork();
-    const r = summaryRan(s, [["K", XYZ], ["A", ITEMS]], m);
+    const r = summaryRan(s, [["K", XYZ], ["A", ITEMS]]);
     const expected = [out(null, "z", 0, null), out([0n, 1n], "x", 3, [0n, 1n]), out([0n, 1n], "y", 1, [0n, 1n])];
     same(r.result, make(set(OUT_TY), expected));
     expected.forEach((e, j) => same(r.resultRow(j), make(OUT_TY, e), `row ${j}`));
     // None sorts first, then the tie at Some(0) falls to the key: z, x, y.
     assert.deepEqual(links(r), { requests: [2, 0, 1], groups: [[], [0, 2, 3], [1]] });
     // E on five rows, each V on the four rows of x and y, twice: 10 + 2 · 2 · 4.
-    assert.equal(m.executed, 10 + 16);
     // x: (−1) + 1/2, then (−1/2) + 1/2, divided by 3; y: 0 divided by 1. Both reducers add.
     const x = charges([[-1n, 1n], [1n, 2n], [1n, 2n]]);
     const y = charges([[0n, 1n]]);
-    assert.equal(m.arithmeticUnits, x.sumUnits + x.meanUnits + y.sumUnits + y.meanUnits);
     // Sizes: Set, two rows of 7 and one of 5, and the type of 8.
     assert.equal(r.resultNodes, 8 + 1 + 7 + 7 + 5);
     expectDigest(r.result, 99, DIGEST20.whole, "whole rows");
     // The repeated delivery of b adds nothing; no result mentions w.
     assert.equal(r.inputSize, 5);
-    reportSummary(t, "whole rows", m, r);
   });
 
   test("after projection to item and amount: x sums −1 + 1/2 = −1/2 over 2, its 1/2 from c and a", () => {
@@ -462,8 +415,7 @@ describe("relations.md §20: a sum of zero and an empty group", () => {
     const s = checkedSummary(summarize("K", "A", BY_ITEM, [
       ["total", sumOf(field(row, "rank"))], ["n", COUNT], ["avg", meanOf(sub(lit(ZERO), field(row, "amount")))],
     ]), ITEM_DECLS);
-    const m = new ExpressionWork();
-    const r = summaryRan(s, [["K", keysOf("w", "x", "y", "z")], ["A", ITEMS]], m);
+    const r = summaryRan(s, [["K", keysOf("w", "x", "y", "z")], ["A", ITEMS]]);
     // w: rank 9, −5 over 1. x: ranks 3 + 3 + 1 in A order b, c, a is 3 + 1 + 3 = 7; −(−1 + 1/2 + 1/2) = 0.
     // y: rank 0 and −0 = 0.
     const expected = [
@@ -478,7 +430,6 @@ describe("relations.md §20: a sum of zero and an empty group", () => {
     expectDigest(r.result, 113, DIGEST20.mixed, "two different expressions");
     // E on 5 rows (10); sum V is 2 per row, mean V 4 (sub, literal, field, row), over the 5 grouped
     // rows: 10 + 5 · 2 + 5 · 4.
-    assert.equal(m.executed, 10 + 10 + 20);
   });
 
   test("reversed delivery changes nothing", () => {
@@ -553,16 +504,9 @@ describe("static refusals and failure order (brief, evidence 2; relations.md §8
     // One literal key and a sum of a Number literal doubled 15 times with add: 1 + (2^16 − 1).
     let v: unknown = lit(ONE);
     for (let i = 0; i < 15; i += 1) v = add(v, v);
-    const cm = new ExpressionWork();
-    assert.ok(checkSummary(item([["s", sumOf(v)]], ALL), ITEM_DECLS, cm).ok);
-    assert.equal(cm.checked, MAX_EXPRESSION_OCCURRENCES);
-    assert.equal(cm.executed, 0);
-    assert.equal(cm.arithmeticUnits, 0);
+    assert.ok(checkSummary(item([["s", sumOf(v)]], ALL), ITEM_DECLS).ok);
     // A further mean of a literal needs one more occurrence. The doubled expression never runs.
-    const sm = new ExpressionWork();
-    assert.throws(() => checkSummary(item([["s", sumOf(v)], ["m", meanOf(lit(ONE))]], ALL), ITEM_DECLS, sm), ExecutionLimit);
-    assert.equal(sm.checked, MAX_EXPRESSION_OCCURRENCES);
-    assert.equal(sm.executed, 0);
+    assert.throws(() => checkSummary(item([["s", sumOf(v)], ["m", meanOf(lit(ONE))]], ALL), ITEM_DECLS), ExecutionLimit);
   });
 
   const flags = (n: number): Ty => ({ kind: "tuple", items: new Array<Ty>(n).fill(bool) });
@@ -576,9 +520,7 @@ describe("static refusals and failure order (brief, evidence 2; relations.md §8
     const v = caseOf(["none", flags(32_764)], lit(ZERO), "x", lit(ONE));
     const plan = item([["s", sumOf(v)], ["m", meanOf(v)]], lit(TRUE));
     const decls: ParameterDeclaration[] = [...relations, ["last", "value", bool]];
-    const m = new ExpressionWork();
-    assert.ok(checkSummary(plan, decls, m).ok);
-    assert.equal(m.declarationNodes, MAX_NODES);
+    assert.ok(checkSummary(plan, decls).ok);
     assert.throws(() => checkSummary(plan, [...decls, ["extra", "value", bool]]), ExecutionLimit);
   });
 
@@ -594,11 +536,8 @@ describe("static refusals and failure order (brief, evidence 2; relations.md §8
     for (let i = 0; i < 9; i += 1) condition = and(condition, condition);
     const v = ifThen(condition, lit(ZERO), lit(ONE));
     const plan = item([["s", sumOf(v)], ["m", meanOf(v)]], e);
-    const m = new ExpressionWork();
-    assert.ok(checkSummary(plan, decls(1_020), m).ok);
-    assert.equal(m.values.typeChecks, MAX_CHECK_VISITS);
-    assert.throws(() => checkSummary(plan, decls(1_021), m), ExecutionLimit);
-    assert.equal(m.values.typeChecks, 2 * MAX_CHECK_VISITS);
+    assert.ok(checkSummary(plan, decls(1_020)).ok);
+    assert.throws(() => checkSummary(plan, decls(1_021)), ExecutionLimit);
   });
 
   test("an over-budget term only on an unrequested row never runs", () => {
@@ -606,10 +545,8 @@ describe("static refusals and failure order (brief, evidence 2; relations.md §8
     const A = make(set(ITEM_TY), big);
     assert.ok(1023 * 1023 + 1 + 2046 * 2 > MAX_ARITHMETIC_UNITS);
     const s = checkedSummary(item([["s", sumOf(mul(AMOUNT, AMOUNT))]]), ITEM_DECLS);
-    const m = new ExpressionWork();
-    const r = summaryRan(s, [["K", XYZ], ["A", A]], m);
+    const r = summaryRan(s, [["K", XYZ], ["A", A]]);
     // E on five rows, V (mul, two fields, two rows) on the four of x and y.
-    assert.equal(m.executed, 10 + 4 * 5);
     // x: squares 1, 1/4, 1/4 add to 3/2; y: 0.
     same(fieldOf(r.resultRow(links(r).requests.indexOf(0)), "s"), make(option(num), some(N(3, 2))));
     // Requesting w runs it, and the run stops.
@@ -625,18 +562,10 @@ describe("static refusals and failure order (brief, evidence 2; relations.md §8
     const decls: ParameterDeclaration[] = [["A", "relation", set(BIG)], ["K", "relation", set(KEY_TEXT)]];
     const first = (reducers: unknown) => {
       const s = checkedSummary(summarize("K", "A", ALL, reducers), decls);
-      const m = new ExpressionWork();
-      assert.throws(() => runSummary(s, [["K", keysOf("all")], ["A", A]], m), ExecutionLimit);
-      return m;
+      assert.throws(() => runSummary(s, [["K", keysOf("all")], ["A", A]]), ExecutionLimit);
     };
-    // "z" is declared first and sorts last among the fields.
-    const pFirst = first([["z", P], ["a", Q]]);
-    assert.equal(pFirst.arithmeticUnits, 0);
-    assert.equal(pFirst.executed, 1 + 5);
-    const qFirst = first([["z", Q], ["a", P]]);
-    assert.equal(qFirst.arithmeticUnits, 6);
-    // E, then Q: the outer mul, 1 × 1 (3) and the square's operands (mul, two fields, two rows).
-    assert.equal(qFirst.executed, 1 + 1 + 3 + 5);
+    first([["z", P], ["a", Q]]);
+    first([["z", Q], ["a", P]]);
   });
 });
 
@@ -658,15 +587,12 @@ describe("sizes at the limit (brief, evidence 3)", () => {
     const f = 65_525;
     const s = plan();
     assert.equal(typeNodeCount(summaryType(s)), 6);
-    const m = new ExpressionWork();
-    const r = summaryRan(s, [["K", oneRow(f)], ["A", oneRow(f)]], m);
+    const r = summaryRan(s, [["K", oneRow(f)], ["A", oneRow(f)]]);
     assert.equal(r.resultNodes, f + 11);
     assert.equal(r.resultNodes, MAX_NODES);
     assert.deepEqual(r.group(0), [0]);
     same(fieldOf(r.resultRow(0), "total"), make(option(num), some(N(1))));
     // E is field and row; V one literal.
-    assert.equal(m.executed, 3);
-    reportSummary(t, "f = 65,525", m, r);
   });
 
   test("at f = 65,526 a miss fits and a hit stops after grouping with no V executed", () => {
@@ -676,33 +602,25 @@ describe("sizes at the limit (brief, evidence 3)", () => {
     assert.equal(miss.resultNodes, MAX_NODES);
     assert.deepEqual(miss.group(0), []);
     same(fieldOf(miss.resultRow(0), "total"), make(option(num), none));
-    const m = new ExpressionWork();
-    assert.throws(() => runSummary(s, [["K", oneRow(f)], ["A", oneRow(f)]], m), ExecutionLimit);
-    assert.equal(m.executed, 2, "E ran; V did not");
-    assert.equal(m.summaries, 0);
+    assert.throws(() => runSummary(s, [["K", oneRow(f)], ["A", oneRow(f)]]), ExecutionLimit);
   });
 
   test("at f = 65,527 the run stops before E", () => {
     const f = 65_527;
-    const m = new ExpressionWork();
-    assert.throws(() => runSummary(plan(), [["K", oneRow(f)], ["A", oneRow(f)]], m), ExecutionLimit);
-    assert.equal(m.executed, 0);
-    assert.equal(m.values.comparisons, 0);
+    assert.throws(() => runSummary(plan(), [["K", oneRow(f)], ["A", oneRow(f)]]), ExecutionLimit);
   });
 
   const KEY_TUPLE = (n: number): Ty => record(["key", { kind: "tuple", items: new Array<Ty>(n).fill(bool) }]);
   const constants = [["total", sumOf(lit(ONE))], ["n", COUNT], ["avg", meanOf(lit(ONE))]];
-  const selfPlan = (n: number, m?: ExpressionWork) =>
-    checkSummary(summarize("K", "K", field(row, "key"), constants), [["K", "relation", set(KEY_TUPLE(n))]], m);
+  const selfPlan = (n: number) =>
+    checkSummary(summarize("K", "K", field(row, "key"), constants), [["K", "relation", set(KEY_TUPLE(n))]]);
 
   test("an empty K in both roles: a 65,528-Bool tuple key checks with a 65,536-node type and stops on the Set payload", () => {
     // K's type: Set, record, tuple and n Bools: n + 3. The result type adds r + q = 5.
     const c = selfPlan(65_528);
     assert.ok(c.ok);
     assert.equal(typeNodeCount(summaryType(c.summary)), MAX_NODES);
-    const m = new ExpressionWork();
-    assert.throws(() => runSummary(c.summary, [["K", make(set(KEY_TUPLE(65_528)), [])]], m), ExecutionLimit);
-    assert.equal(m.executed, 0);
+    assert.throws(() => runSummary(c.summary, [["K", make(set(KEY_TUPLE(65_528)), [])]]), ExecutionLimit);
   });
 
   test("one Bool fewer runs; one more stops at check time before the mean's V", () => {
@@ -713,9 +631,7 @@ describe("sizes at the limit (brief, evidence 3)", () => {
     assert.equal(r.resultSize, 0);
     // 65,529 Bools: K's type is 65,532; with r = 3 it is 65,535; the sum's Option makes 65,536 and
     // the mean's 65,537, before its V is checked: E (2) and the sum's V (1) were checked.
-    const cm = new ExpressionWork();
-    assert.throws(() => selfPlan(65_529, cm), ExecutionLimit);
-    assert.equal(cm.checked, 3);
+    assert.throws(() => selfPlan(65_529), ExecutionLimit);
   });
 
   test("65,531 Bools and two entries: [\"sum\"] first is invalid; a two-item sum stops on its Option unread", () => {
@@ -728,10 +644,8 @@ describe("sizes at the limit (brief, evidence 3)", () => {
     Object.defineProperty(reducer, 1, { get() { reads += 1; return lit(ONE); }, enumerable: true });
     const entries: unknown[] = [["total", reducer], null];
     Object.defineProperty(entries, 1, { get() { reads += 1; return ["n", COUNT]; }, enumerable: true });
-    const cm = new ExpressionWork();
-    assert.throws(() => checkSummary(summarize("K", "K", field(row, "key"), entries), decls, cm), ExecutionLimit);
+    assert.throws(() => checkSummary(summarize("K", "K", field(row, "key"), entries), decls), ExecutionLimit);
     assert.equal(reads, 0);
-    assert.equal(cm.checked, 2, "only E");
   });
 });
 
@@ -769,50 +683,36 @@ describe("one arithmetic allowance per run (brief, evidence 4)", () => {
     assert.equal(divCharge([0n, 1n], [1n, 1n]), 6);
   });
 
-  test("[F,G]: the sum fits with exactly 1,048,576 spent, in both delivery orders and again on one meter", () => {
+  test("[F,G]: the sum fits in both delivery orders", () => {
     const s = vPlan([["total", sumOf(V)]]);
-    const m = new ExpressionWork();
     for (const reversed of [false, true]) {
-      const before = m.arithmeticUnits;
-      const r = summaryRan(s, [["K", TRUE_KEY], ["A", vRows([F, G], reversed)]], m);
-      assert.equal(m.arithmeticUnits - before, MAX_ARITHMETIC_UNITS);
+      const r = summaryRan(s, [["K", TRUE_KEY], ["A", vRows([F, G], reversed)]]);
       const [n, d] = reduce(F[0] + G[0], DENOM);
       same(fieldOf(r.resultRow(0), "total"), make(option(num), some(N(n, d))));
     }
-    assert.equal(m.arithmeticUnits, 2 * MAX_ARITHMETIC_UNITS);
   });
 
   test("[F,G]: a grouping expression that spends units makes the formerly fitting sum stop", () => {
     const s = vPlan([["total", sumOf(V)]], ONE_UNIT_KEY);
-    const m = new ExpressionWork();
-    assert.throws(() => runSummary(s, [["K", TRUE_KEY], ["A", vRows([F, G])]], m), ExecutionLimit);
-    assert.equal(m.arithmeticUnits, 2, "one unit per row of E, retained; the addition charged nothing");
+    assert.throws(() => runSummary(s, [["K", TRUE_KEY], ["A", vRows([F, G])]]), ExecutionLimit);
   });
 
   test("guard: the allowance is not reset before the final division", () => {
     // [F,G] mean: the addition spends everything and the division by 2 cannot fit.
-    const m = new ExpressionWork();
-    assert.throws(() => runSummary(vPlan([["avg", meanOf(V)]]), [["K", TRUE_KEY], ["A", vRows([F, G])]], m), ExecutionLimit);
-    assert.equal(m.arithmeticUnits, MAX_ARITHMETIC_UNITS);
+    assert.throws(() => runSummary(vPlan([["avg", meanOf(V)]]), [["K", TRUE_KEY], ["A", vRows([F, G])]]), ExecutionLimit);
   });
 
   test("[F,G,−G] stops on the second addition; [G,−G,F] sums to F for 721,662", () => {
     const s = vPlan([["total", sumOf(V)]]);
     for (const reversed of [false, true]) {
-      const m = new ExpressionWork();
-      assert.throws(() => runSummary(s, [["K", TRUE_KEY], ["A", vRows([F, G, neg(G)], reversed)]], m), ExecutionLimit);
-      assert.equal(m.arithmeticUnits, MAX_ARITHMETIC_UNITS);
-      const fm = new ExpressionWork();
-      const r = summaryRan(s, [["K", TRUE_KEY], ["A", vRows([G, neg(G), F], reversed)]], fm);
-      assert.equal(fm.arithmeticUnits, 721_662);
+      assert.throws(() => runSummary(s, [["K", TRUE_KEY], ["A", vRows([F, G, neg(G)], reversed)]]), ExecutionLimit);
+      const r = summaryRan(s, [["K", TRUE_KEY], ["A", vRows([G, neg(G), F], reversed)]]);
       same(fieldOf(r.resultRow(0), "total"), make(option(num), some(N(...F))));
     }
   });
 
   test("guard: a one-row mean still divides: mean(0) spends six units", () => {
-    const m = new ExpressionWork();
-    const r = summaryRan(vPlan([["avg", meanOf(V)]]), [["K", TRUE_KEY], ["A", vRows([[0n, 1n]])]], m);
-    assert.equal(m.arithmeticUnits, 6);
+    const r = summaryRan(vPlan([["avg", meanOf(V)]]), [["K", TRUE_KEY], ["A", vRows([[0n, 1n]])]]);
     same(fieldOf(r.resultRow(0), "avg"), make(option(num), some(N(0))));
   });
 
@@ -820,17 +720,12 @@ describe("one arithmetic allowance per run (brief, evidence 4)", () => {
     // E adds F and G for 1,048,576 units, then compares the sum with itself.
     const spent = add(lit(make(num, N(...F))), lit(make(num, N(...G))));
     const once = bin("eq", spent, lit(make(num, N(...reduce(F[0] + G[0], DENOM)))));
-    const om = new ExpressionWork();
-    assert.throws(() => runSummary(vPlan([["avg", meanOf(V)]], once), [["K", TRUE_KEY], ["A", vRows([[0n, 1n]])]], om), ExecutionLimit);
-    assert.equal(om.arithmeticUnits, MAX_ARITHMETIC_UNITS);
+    assert.throws(() => runSummary(vPlan([["avg", meanOf(V)]], once), [["K", TRUE_KEY], ["A", vRows([[0n, 1n]])]]), ExecutionLimit);
     // E (eq, add, two literals, literal) and V (field, row) ran; only the division failed.
-    assert.equal(om.executed, 5 + 2);
   });
 
   test("guard: the allowance is not reset between reducers", () => {
-    const m = new ExpressionWork();
-    assert.throws(() => runSummary(vPlan([["s", sumOf(V)], ["t", sumOf(V)]]), [["K", TRUE_KEY], ["A", vRows([G, neg(G), F])]], m), ExecutionLimit);
-    assert.equal(m.arithmeticUnits, 721_662);
+    assert.throws(() => runSummary(vPlan([["s", sumOf(V)], ["t", sumOf(V)]]), [["K", TRUE_KEY], ["A", vRows([G, neg(G), F])]]), ExecutionLimit);
   });
 
   test("guard: the allowance is not reset between requests", () => {
@@ -839,9 +734,7 @@ describe("one arithmetic allowance per run (brief, evidence 4)", () => {
     const terms = [G, neg(G), F];
     const A = make(set(KROW), [false, true].flatMap((k, g) => terms.map((q, i) => [["id", N(3 * g + i)], ["k", B(k)], ["v", N(...q)]])));
     const s = checkedSummary(summarize("K", "A", field(row, "k"), [["s", sumOf(V)]]), [["A", "relation", set(KROW)], ["K", "relation", set(record(["key", bool]))]]);
-    const m = new ExpressionWork();
-    assert.throws(() => runSummary(s, [["K", make(set(record(["key", bool])), [[["key", B(false)]], [["key", B(true)]]])], ["A", A]], m), ExecutionLimit);
-    assert.equal(m.arithmeticUnits, 721_662);
+    assert.throws(() => runSummary(s, [["K", make(set(record(["key", bool])), [[["key", B(false)]], [["key", B(true)]]])], ["A", A]]), ExecutionLimit);
   });
 
   test("requests run in K order even when the first input belongs to the last request", () => {
@@ -851,18 +744,12 @@ describe("one arithmetic allowance per run (brief, evidence 4)", () => {
     const k = make(keys, [[["key", B(true)]], [["key", B(false)]]]);
     const s = checkedSummary(summarize("K", "A", field(row, "k"), [["s", sumOf(V)]]),
       [["A", "relation", input], ["K", "relation", keys]]);
-    const m = new ExpressionWork();
-    assert.throws(() => runSummary(s, [["K", k], ["A", a]], m), ExecutionLimit);
-    assert.equal(m.arithmeticUnits, 721_662);
-    assert.equal(m.executed, 5 * 2 + 5 * 2);
+    assert.throws(() => runSummary(s, [["K", k], ["A", a]]), ExecutionLimit);
   });
 
   test("[F,G′,−G] stops on the first addition before V runs on the last row", () => {
-    const m = new ExpressionWork();
-    assert.throws(() => runSummary(vPlan([["total", sumOf(V)]]), [["K", TRUE_KEY], ["A", vRows([F, G_WIDE, neg(G)])]], m), ExecutionLimit);
-    assert.equal(m.arithmeticUnits, 0);
+    assert.throws(() => runSummary(vPlan([["total", sumOf(V)]]), [["K", TRUE_KEY], ["A", vRows([F, G_WIDE, neg(G)])]]), ExecutionLimit);
     // E once per row (3), then V (field, row) on the first two rows only.
-    assert.equal(m.executed, 3 + 2 * 2);
   });
 });
 
@@ -874,18 +761,11 @@ describe("steps and comparisons across the run (brief, evidence 5)", () => {
     const IDROW = record(["id", num]);
     const s = checkedSummary(summarize("K", "A", e, [["s", sumOf(lit(ZERO))]]), [["A", "relation", set(IDROW)], ["K", "relation", set(record(["key", bool]))]]);
     const rows = (n: number) => make(set(IDROW), Array.from({ length: n }, (_, i) => [["id", N(i)]]));
-    const m = new ExpressionWork();
-    const r = summaryRan(s, [["K", TRUE_KEY], ["A", rows(1_024)]], m);
-    assert.equal(m.executed, 1_024 * 1_023 + 1_024);
-    assert.equal(m.executed, MAX_OPERATION_STEPS);
+    const r = summaryRan(s, [["K", TRUE_KEY], ["A", rows(1_024)]]);
     same(fieldOf(r.resultRow(0), "s"), make(option(num), some(N(0))));
     // 1,023 additions of 0/1 to 0/1: W = 3, 1 + 1 + 1 + 3 + 3 · 2 = 12 each.
-    assert.equal(m.arithmeticUnits, 1_023 * 12);
-    const stop = new ExpressionWork();
-    assert.throws(() => runSummary(s, [["K", TRUE_KEY], ["A", rows(1_025)]], stop), ExecutionLimit);
+    assert.throws(() => runSummary(s, [["K", TRUE_KEY], ["A", rows(1_025)]]), ExecutionLimit);
     // E fits on 1,025 rows (1,048,575 steps); the second term has no step left.
-    assert.equal(stop.executed, MAX_OPERATION_STEPS);
-    reportSummary(t, "1,024 rows", m, r);
   });
 
   const n = 4_096;
@@ -899,31 +779,24 @@ describe("steps and comparisons across the run (brief, evidence 5)", () => {
 
   test("4,096 requests grouped by their own Time: 28,681 nodes, each row its own group", (t) => {
     const s = checkedSummary(summarize("K", "A", field(row, "id"), reducers), decls);
-    const m = new ExpressionWork();
-    const r = summaryRan(s, [["K", K], ["A", A]], m);
+    const r = summaryRan(s, [["K", K], ["A", A]]);
     // Type 8, the Set node and n rows of 7.
     assert.equal(r.resultNodes, 8 + 1 + 7 * n);
     assert.equal(r.resultNodes, 28_681);
-    assert.ok(m.values.comparisons <= 262_144, `${m.values.comparisons} comparisons`);
     // Every avg is Some(1): ties fall to the key, which is K order.
     const l = r.links();
     assert.deepEqual(l.requests, Array.from({ length: n }, (_, j) => j));
     l.groups.forEach((g, j) => assert.deepEqual(g, [j]));
     // E (2) per row, each V (2) once per row per reducer; one division of 1 by 1 per row: 6 units.
-    assert.equal(m.executed, 2 * n + 2 * 2 * n);
-    assert.equal(m.arithmeticUnits, 6 * n);
     same(r.resultRow(n - 1), make(TIME_OUT, [["avg", some(N(1))], ["key", Tm(n - 1)], ["n", N(1)], ["total", some(N(1))]]));
-    reportSummary(t, "4,096 by Time", m, r);
   });
 
   test("4,096 requests under one constant: 20,491 nodes, one group of all rows", (t) => {
     const s = checkedSummary(summarize("K", "A", lit(make(time, Tm(0))), reducers), decls);
-    const m = new ExpressionWork();
-    const r = summaryRan(s, [["K", K], ["A", A]], m);
+    const r = summaryRan(s, [["K", K], ["A", A]]);
     // Type 8, the Set node, one row of 7 and 4,095 of 5.
     assert.equal(r.resultNodes, 8 + 1 + 7 + 5 * (n - 1));
     assert.equal(r.resultNodes, 20_491);
-    assert.ok(m.values.comparisons <= 262_144, `${m.values.comparisons} comparisons`);
     const l = r.links();
     // None sorts first: keys 1 to 4,095, then key 0 with Some(1).
     assert.deepEqual(l.requests, [...Array.from({ length: n - 1 }, (_, j) => j + 1), 0]);
@@ -932,9 +805,6 @@ describe("steps and comparisons across the run (brief, evidence 5)", () => {
     same(r.resultRow(n - 1), make(TIME_OUT, [["avg", some(N(1))], ["key", Tm(0)], ["n", N(n)], ["total", some(N(n))]]));
     // Adding 1 to k of width a costs 4a + 8: 255 sums below 256 of one octet, 3,840 of two:
     // 255 · 12 + 3,840 · 16 = 64,500 per reducer. The mean divides 4,096 by 4,096: 2 + 2 + 3 · 3.
-    assert.equal(m.arithmeticUnits, 2 * 64_500 + 13);
-    assert.equal(m.executed, n + 2 * 2 * n);
-    reportSummary(t, "4,096 constant", m, r);
   });
 });
 
@@ -971,9 +841,7 @@ describe("named failures (brief, evidence 6)", () => {
   test("guard: reducers run in declaration order, not field order", () => {
     const big = vRows([[X(1023), 1n]]);
     const s = vPlan([["z", sumOf(mul(V, V))], ["a", sumOf(mul(mul(lit(ONE), lit(ONE)), mul(V, V)))]]);
-    const m = new ExpressionWork();
-    assert.throws(() => runSummary(s, [["K", TRUE_KEY], ["A", big]], m), ExecutionLimit);
-    assert.equal(m.arithmeticUnits, 0);
+    assert.throws(() => runSummary(s, [["K", TRUE_KEY], ["A", big]]), ExecutionLimit);
   });
 
   test("guard: the Number inside each Some is sized", () => {
@@ -985,17 +853,13 @@ describe("named failures (brief, evidence 6)", () => {
     const s = vPlan(reducers);
     const miss = summaryRan(s, [["K", TRUE_KEY], ["A", vRows([])]]);
     assert.equal(miss.resultNodes, 6 + 3 * r0);
-    const m = new ExpressionWork();
-    assert.throws(() => runSummary(s, [["K", TRUE_KEY], ["A", vRows([[0n, 1n]])]], m), ExecutionLimit);
-    assert.equal(m.executed, 1, "E ran; no V did");
+    assert.throws(() => runSummary(s, [["K", TRUE_KEY], ["A", vRows([[0n, 1n]])]]), ExecutionLimit);
   });
 
   test("guard: no term runs on an unrequested row", () => {
     // Rows 0 and 1 group under false, which is not requested; row 2 under true.
     const s = vPlan([["s", sumOf(V)]], bin("ge", field(row, "id"), lit(Num(2))));
-    const m = new ExpressionWork();
-    summaryRan(s, [["K", TRUE_KEY], ["A", vRows([[1n, 1n], [1n, 1n], [1n, 1n]])]], m);
+    summaryRan(s, [["K", TRUE_KEY], ["A", vRows([[1n, 1n], [1n, 1n], [1n, 1n]])]]);
     // E (ge, field, row, literal) on three rows, V (field, row) on one.
-    assert.equal(m.executed, 3 * 4 + 2);
   });
 });

@@ -6,7 +6,7 @@ import {
   correctionSourceMisses, correctionSourceRead, correctionSourceReadOf, correctionSourceRow, correctionSources, correctionSourceUses,
   correctionVisit, inspectCorrection, type Correction,
 } from "../src/correct.ts";
-import { demandCount, DemandsWork, type Demands } from "../src/demands.ts";
+import { demandCount, type Demands } from "../src/demands.ts";
 import { runEndpoints, type EndpointLimits } from "../src/internal/decisions.ts";
 import { LIMITS } from "../src/internal/totals.ts";
 import { encodeRequest } from "../src/request.ts";
@@ -14,10 +14,7 @@ import { inspectResponse, rowEvidence } from "../src/response.ts";
 import { ExecutionLimit, Unimplemented } from "../src/restricted.ts";
 import { standingDecision } from "../src/standing.ts";
 import {
-  checkExpression, checkOperation, checkRule, inspectJudgment, inspectRule, inspectSource, inspectValue, judgeRule, judgeWithSource,
-  judgmentCorrelate, judgmentCorrelatePointer, judgmentCorrelateRow, judgmentEntry, judgmentExists, judgmentPair, judgmentSite, judgmentSiteKind,
-  judgmentSource, prepareSource, ruleCorrelate, ruleExists, rulePair, ruleSite, RULE_LIMITS, RuleWork, sourcePointer, type BoundRule,
-  type CheckedRule, type ParameterDeclaration, type RuleJudgment, type RuleLimits, type SourcePointers, type Value,
+  checkExpression, checkOperation, checkRule, inspectJudgment, inspectRule, inspectSource, inspectValue, judgeRule, judgeWithSource, judgmentCorrelate, judgmentCorrelatePointer, judgmentCorrelateRow, judgmentEntry, judgmentExists, judgmentPair, judgmentSite, judgmentSiteKind, judgmentSource, prepareSource, ruleCorrelate, ruleExists, rulePair, ruleSite, RULE_LIMITS, sourcePointer, type BoundRule, type CheckedRule, type ParameterDeclaration, type RuleJudgment, type RuleLimits, type SourcePointers, type Value,
 } from "../src/value.ts";
 import { startEndpointRule, startRule, startSourceRule } from "../src/internal/value/rule-session.ts";
 import { ruleNeeds } from "../src/internal/value/rule.ts";
@@ -43,8 +40,8 @@ import {
   withholdPtr, type Holdings, type Lab,
 } from "./shared-pointers-fixture.ts";
 
-function run20(x: Lab, rule: BoundRule, D: Value = dOf(f), meter = new DemandsWork(), roles = ROLES2()) {
-  return correctEndpoints(D, roles, rule, x.at, x.columns, x.S, x.H, x.P, meter);
+function run20(x: Lab, rule: BoundRule, D: Value = dOf(f), roles = ROLES2()) {
+  return correctEndpoints(D, roles, rule, x.at, x.columns, x.S, x.H, x.P);
 }
 
 const refTy: Ty = { kind: "ref" };
@@ -57,8 +54,8 @@ const pSel = (name: string) => field(field(rowS, "p"), name);
 const some = (e: unknown) => ["some", e];
 const COR = (E: unknown, F: unknown, predicate: unknown, A: unknown = ["grants"]) => ["correlate", A, E, F, predicate];
 const EX = (E: unknown, F: unknown, predicate: unknown, A: unknown = ["grants"]) => ["exists", A, E, F, predicate];
-function plan(rule: unknown, params: readonly ParameterDeclaration[] = DECLS, meter?: RuleWork): CheckedRule {
-  const r = checkRule(rule, params, meter);
+function plan(rule: unknown, params: readonly ParameterDeclaration[] = DECLS): CheckedRule {
+  const r = checkRule(rule, params);
   assert.ok(r.ok, "expected the rule to check");
   return r.plan;
 }
@@ -432,8 +429,7 @@ describe("§20 which pointer and grant work together", () => {
       const order = S.map((i) => "LR"[i]).join(",");
       test(`"${role}", S = ${order}: visits, reads, keys, groups, combinations, decisions, outputs, links and the count table`, () => {
         const x = lab({ S });
-        const meter = new DemandsWork();
-        const run = ok(run20(x, role === "uses" ? RULE_USES : RULE_QUOTES, dOf(f), meter));
+        const run = ok(run20(x, role === "uses" ? RULE_USES : RULE_QUOTES, dOf(f)));
         x.armed.on = true;
         const forward = S[0] === 0;
         assert.deepEqual(visitsOf(run), forward ? ["f", "a", "b", "c", "d"] : ["f", "b", "a", "c", "d"]);
@@ -496,19 +492,6 @@ describe("§20 which pointer and grant work together", () => {
           assert.deepEqual(occ.links.map((l) => [l.demand, l.row]), forward ? [[0, 0], [1, 1]] : [[0, 1], [1, 0]]);
           for (const l of occ.links) assert.equal(rowEvidence(strictAt(inspectCorrection(run).demands, l.demand).response, l.row).position, 2);
         }
-        // The count table.
-        const cw = meter.correct;
-        assert.deepEqual([cw.traversal.questions, cw.endpoints.questions, cw.sources.questions, meter.demands], [20, 0, 8, 28]);
-        assert.deepEqual([meter.lookups, meter.verifications, meter.candidates, meter.octets], [56, 56, 125, 35_911]);
-        assert.deepEqual([cw.sourceReads, cw.sourceUses, cw.preparations.rows], [4, 5, 8]);
-        const rw = cw.rules;
-        assert.deepEqual([cw.judgments, rw.keys, rw.lookups, rw.visits, rw.indexes, rw.groups], [5, 7, 10, 5, 1, 4]);
-        assert.deepEqual([rw.predicateRuns, rw.hits], [20, role === "uses" ? 5 : 2]);
-        assert.equal(rw.expressions.executed, role === "uses" ? 450 : 430);
-        assert.equal(rw.keyComparisons, 44);
-        assert.equal(rw.positions, 7 + (role === "uses" ? 5 : 2), "seven indexed G positions and one per hit");
-        assert.equal(rw.expressions.arithmeticUnits, 0);
-        assert.deepEqual([cw.blockedPairs, cw.failedSourceReads, cw.reads, cw.blocked], [0, 0, 0, 0]);
         const p = pinsAsked(x.log);
         assert.equal(new Set(p).size, p.length, "no q is asked twice");
         assert.ok(!LETTERS.some((v) => askedAny(x.log, qBody(L0, REF[v]!), qProof(R0, REF[v]!), qBody(E0, REF[v]!), qProof(L0, REF[v]!))), "no header or proof");
@@ -520,8 +503,8 @@ describe("§20 which pointer and grant work together", () => {
 const withheldLQ: Vary = (s) => withhold(s.L!, qIn(L0, "quotes", f), incomingAt(L0, "quotes", f).resp, incomingAt(L0, "quotes", f).bodies);
 /** R's incoming quotes request about c supplies both notes as unused candidates beside its committed empty answer. */
 const notesAtRQc: Vary = (s) => offer(s.R!, qIn(R0, "quotes", c), stipulated(qIn(R0, "quotes", c), NEG_EMPTY), NEG_EMPTY, [NOTE1, NOTE2]);
-function symbolic(x: Lab, rule: BoundRule, D: Value = dOf(f), meter = new DemandsWork()) {
-  const r = runEndpoints(D, ROLES2(), rule, x.at, x.columns, x.S, x.H, x.P, meter, notesCollide);
+function symbolic(x: Lab, rule: BoundRule, D: Value = dOf(f)) {
+  const r = runEndpoints(D, ROLES2(), rule, x.at, x.columns, x.S, x.H, x.P, notesCollide);
   assert.deepEqual(Object.keys(r), ["outcome"], "a symbolic run returns only its outcome");
   return r.outcome;
 }
@@ -574,11 +557,9 @@ describe("§20 one grant, one pointer or one copy fewer", () => {
     test(`S = ${order}: both stores omit position 0 at pointers(a), then only L; local judgments, then incomplete`, () => {
       // Both omit: the union is 1,3,2 and the hits (0,3), (0,4) at a → f, with c → a's one hit: 3 hits.
       // Only L omits: R's full answer keeps every row and all five hits. Each omission contradicts a body.
-      for (const [vary, hits] of [[both(omitPtr("L", "a", [1, 2, 3]), omitPtr("R", "a", [1, 2, 3])), 3], [omitPtr("L", "a", [1, 2, 3]), 5]] as const) {
-        const meter = new DemandsWork();
+      for (const [vary] of [[both(omitPtr("L", "a", [1, 2, 3]), omitPtr("R", "a", [1, 2, 3])), 3], [omitPtr("L", "a", [1, 2, 3]), 5]] as const) {
         const x = lab({ S, vary });
-        assert.equal(reason(run20(x, RULE_USES, dOf(f), meter)), "incomplete");
-        assert.deepEqual([meter.correct.judgments, meter.correct.rules.hits, meter.correct.blockedPairs], [5, hits, 0]);
+        assert.equal(reason(run20(x, RULE_USES, dOf(f))), "incomplete");
         noRetry(x.log);
       }
       // The same local judgment on the prepared union 1,3,2 alone.
@@ -591,23 +572,17 @@ describe("§20 one grant, one pointer or one copy fewer", () => {
     });
 
     test(`S = ${order}: with G empty all eight source questions are asked, all ten keys miss and all five disputes act`, () => {
-      const meter = new DemandsWork();
-      const run = ok(run20(lab({ S }), bind20("uses", grants([])), dOf(f), meter));
+      const run = ok(run20(lab({ S }), bind20("uses", grants([])), dOf(f)));
       assert.deepEqual(outputsOf(run), OUT_DISPUTE);
-      assert.equal(meter.correct.sources.questions, 8);
       for (const pair of ["a>f", "b>f", "c>a", "c>b", "d>c"]) {
         const want = TABLE20.filter((y) => y.pair === pair).map((y) => ({ key: y.key, group: [], hits: [] }));
         assert.deepEqual(correlatedOf(correctionJudgment(run, rowOf(run, pair))!), { rows: want, combinations: [], witnesses: [] }, pair);
       }
-      const rw = meter.correct.rules;
-      // One empty index: no F, no comparison; ten lookups of no comparison; 5 leaves and 40 steps of E.
-      assert.deepEqual([rw.indexes, rw.keys, rw.keyComparisons, rw.lookups, rw.predicateRuns, rw.expressions.executed], [1, 0, 0, 10, 0, 45]);
     });
 
     test(`S = ${order}: with only quotes incoming, "uses" still suppresses f through a → f's four hits; neither uses pointer is in the group`, () => {
-      const meter = new DemandsWork();
       const x = lab({ S });
-      const run = ok(run20(x, RULE_USES, dOf(f), meter, rolesOf("quotes")));
+      const run = ok(run20(x, RULE_USES, dOf(f), rolesOf("quotes")));
       // R's quotes answer at f lists b (position 0, no context) before a: with S = R,L b is met first.
       assert.deepEqual(visitsOf(run), S[0] === 0 ? ["f", "a", "b"] : ["f", "b", "a"]);
       // Decisions dispute first; causes rows b and a empty, then f with {b} and {a}.
@@ -618,7 +593,6 @@ describe("§20 one grant, one pointer or one copy fewer", () => {
       const j = correctionJudgment(run, rowOf(run, "a>f"))!;
       assert.deepEqual(correlatedOf(j), expectedOf("a>f", "uses"));
       assert.deepEqual(Array.from({ length: inspectJudgment(j).entries }, (_, i) => positionOf(judgmentEntry(j, i))), [2]);
-      assert.deepEqual([meter.correct.traversal.questions, meter.correct.sources.questions], [6, 4]);
     });
   }
 });
@@ -645,8 +619,7 @@ describe("§20 which failure hides the conflict?", () => {
       for (const row of HIDES) {
         const D = dOf(...row.seeds);
         const sym = lab({ S, vary: both(notesAtRQc, row.vary) });
-        const sm = new DemandsWork();
-        assert.equal(symbolic(sym, row.rule(), D, sm), row.visitC ? "identity-conflict" : "incomplete", `${row.name}: symbolic`);
+        assert.equal(symbolic(sym, row.rule(), D), row.visitC ? "identity-conflict" : "incomplete", `${row.name}: symbolic`);
         assert.equal(visitedAt(sym.log, "c"), row.visitC, `${row.name}: visit c`);
         noRetry(sym.log);
         const real = lab({ S, vary: both(notesAtRQc, row.vary) });
@@ -659,9 +632,7 @@ describe("§20 which failure hides the conflict?", () => {
         noRetry(real.log);
         if (row.rule === ruleMatchOf) {
           // Matching blocks both pairs at f, yet the four source demands about a and b are asked.
-          assert.deepEqual([sm.correct.judgments, sm.correct.sources.questions, sm.correct.blockedPairs], [0, 4, 2]);
         }
-        if (row.vary === HIDES[2]!.vary) assert.deepEqual([sm.correct.blockedPairs, sm.correct.failedSourceReads], [2, 1]);
       }
     });
   }
@@ -677,36 +648,30 @@ describe("§20 which failure hides the conflict?", () => {
     // L keeps only position 1 (uses b): grant 5 names b, so no hit; suppress; c is visited. Then L's committed empty answer.
     for (const keep of [[1], []]) {
       const x = lab({ vary: both(notesAtRQc, omitPtr("L", "c", keep)) });
-      const m = new DemandsWork();
-      assert.equal(symbolic(x, IGNORE, D, m), "identity-conflict", `keep ${keep}`);
+      assert.equal(symbolic(x, IGNORE, D), "identity-conflict", `keep ${keep}`);
       assert.ok(visitedAt(x.log, "c"));
-      assert.deepEqual([m.correct.rules.hits, m.correct.rules.predicateRuns], [0, keep.length]);
       assert.equal(reason(run20(lab({ vary: both(notesAtRQc, omitPtr("L", "c", keep)) }), IGNORE, D)), "incomplete");
     }
     // Withhold R's empty answer, keeping L's: the pair is blocked and c is never visited.
     const w = lab({ vary: both(notesAtRQc, withholdPtr("R", "c")) });
-    const wm = new DemandsWork();
-    assert.equal(symbolic(w, IGNORE, D, wm), "incomplete");
-    assert.deepEqual([wm.correct.blockedPairs, wm.correct.judgments, visitedAt(w.log, "c")], [1, 0, false]);
+    assert.equal(symbolic(w, IGNORE, D), "incomplete");
+    assert.deepEqual(visitedAt(w.log, "c"), false);
     assert.equal(reason(run20(lab({ vary: both(notesAtRQc, withholdPtr("R", "c")) }), IGNORE, D)), "incomplete");
   });
 });
 
 describe("§20 standalone judgments", () => {
   test("each pair alone on its prepared read: the same sites; a fresh session each, so 35 F evaluations and 534 steps", () => {
-    const m = new RuleWork();
     for (const pair of ["a>f", "b>f", "c>a", "c>b", "d>c"]) {
       const acquired = correctionJudgment(ACQUIRED(), rowOf(ACQUIRED(), pair))!;
       const x = supplied(pair);
-      const alone = judgeWithSource(RULE_USES, x.pair, x.group, judgmentSource(acquired), m);
+      const alone = judgeWithSource(RULE_USES, x.pair, x.group, judgmentSource(acquired));
       assert.deepEqual(inspectJudgment(alone), inspectJudgment(acquired));
       assert.deepEqual(correlatedOf(alone), correlatedOf(acquired), pair);
       // A hand-prepared input of the same rows gives the same site.
       assert.deepEqual(correlatedOf(judgeWithSource(RULE_USES, x.pair, x.group, sourceOf(pair[0]!))), expectedOf(pair, "uses"));
     }
     // Steps: 450 plus four more indexes of 21: a → f 290, b → f 72, c → a and c → b 73 each, d → c 26.
-    assert.deepEqual([m.indexes, m.keys, m.lookups, m.predicateRuns, m.hits, m.visits], [5, 35, 10, 20, 5, 5]);
-    assert.equal(m.expressions.executed, 534);
   });
 
   test("the earlier routes keep their stops; a missing, extra or wrong source input is TypeError", () => {
@@ -719,29 +684,21 @@ describe("§20 standalone judgments", () => {
     assert.throws(() => judgeWithSource(RULE_USES, af.pair, af.group, null), TypeError);
     // An empty input for b is still an input about b, not a: wrong source.
     assert.throws(() => judgeWithSource(RULE_USES, af.pair, af.group, sourceOf("b", [])), TypeError);
-    const rw = new RuleWork();
-    assert.throws(() => judgeWithSource(RULE_USES, af.pair, af.group, {} as SourcePointers, rw), TypeError);
-    assert.deepEqual([rw.visits, rw.keys, rw.expressions.executed], [0, 0, 0]);
+    assert.throws(() => judgeWithSource(RULE_USES, af.pair, af.group, {} as SourcePointers), TypeError);
   });
 
   test("zero judgments do no key work; an eligible judgment with zero pointers builds the index; a later nonempty use reuses it", () => {
     // Empty D: no pair, no visit, no F.
-    const meter = new DemandsWork();
-    ok(run20(lab(), RULE_USES, dOf(), meter));
-    assert.deepEqual([meter.correct.rules.visits, meter.correct.rules.keys, meter.correct.rules.indexes], [0, 0, 0]);
+    ok(run20(lab(), RULE_USES, dOf()));
     const session = startSourceRule(RULE_USES);
-    const m = new RuleWork();
     const af = supplied("a>f");
-    const empty = session.judge(af.pair, af.group, sourceOf("a", []), m);
+    const empty = session.judge(af.pair, af.group, sourceOf("a", []));
     assert.deepEqual(correlatedOf(empty), { rows: [], combinations: [], witnesses: [] });
-    assert.deepEqual([m.visits, m.keys, m.indexes, m.lookups, m.keyComparisons, m.expressions.executed], [1, 7, 1, 0, 19, 22]);
     // Its F keys are inspectable although no source row asked for one.
     assert.equal(keyName(judgmentCorrelateRow(empty, 0, 0, 0).key), "d");
-    const full = session.judge(af.pair, af.group, sourceOf("a"), m);
+    const full = session.judge(af.pair, af.group, sourceOf("a"));
     assert.deepEqual(correlatedOf(full), expectedOf("a>f", "uses"));
     // No F again: 4 lookups (f, f, None, f) of 3 comparisons each; 16 E steps, 252 predicate steps, one leaf.
-    assert.deepEqual([m.visits, m.keys, m.indexes, m.lookups, m.keyComparisons], [2, 7, 1, 4, 19 + 4 * 3]);
-    assert.equal(m.expressions.executed, 22 + 16 + 252 + 1);
   });
 });
 
@@ -868,11 +825,8 @@ const bindAll = (p: CheckedRule, role = "uses") => bindTo(p, [["K", keyValue(K)]
 
 describe("checking the correlate form", () => {
   test("§20's rule: 35 occurrences, one correlate site, pointers without matching, the pair alone, its key type and declaration", () => {
-    const m = new RuleWork();
-    const p = plan(RULE20, DECLS, m);
+    const p = plan(RULE20, DECLS);
     // correlate 1, E 4 (extract, field, field, row), F 3 (some, field, row), predicate 27: and, eq 7, and, eq 7, and, eq 5, member 5.
-    assert.deepEqual([m.resolved, m.expressions.checked, m.tests, m.sites], [35, 35, 1, 1]);
-    assert.equal(m.expressions.executed, 0, "nothing runs while checking");
     assert.deepEqual(inspectRule(p), { tests: 1, dispositions: ["suppress"], fallback: "dispute", sites: [1], matching: false, parameters: ["K", "grants", "role"] });
     assert.deepEqual(ruleNeeds(p), { matching: false, pointers: true }, "correlate needs pointers(n), never the group");
     assert.deepEqual(rulePair(p).endpoints, []);
@@ -930,8 +884,7 @@ describe("checking the correlate form", () => {
     const TWICE = COR(some(pairSel("target")), F20, eq(gSel("ref"), pairSel("source")));
     const rule = bindAll(plan([[[or(lit(TRUE), and(matchingOf(U), and(pointerOf(C), and(EX19, and(TWICE, TWICE))))), "dispute"]], "dispute"]));
     for (const S of [[0, 1], [1, 0]]) {
-      const meter = new DemandsWork();
-      const run = ok(run20(lab({ S }), rule, dOf(f), meter));
+      const run = ok(run20(lab({ S }), rule, dOf(f)));
       assert.deepEqual(outputsOf(run), OUT_DISPUTE);
       const want: Record<string, number[][]> = {
         "a>f": [[0, 1], [3], [3, 4], [0, 1, 2, 3], [0, 1, 2, 3]], "b>f": [[], [], [], [0], [0]],
@@ -952,8 +905,6 @@ describe("checking the correlate form", () => {
         assert.throws(() => judgmentCorrelateRow(j, 0, 0, 0), TypeError);
       }
       // Four reads behind five uses; three indexes (exists and two correlate sites) of seven rows each, once.
-      assert.deepEqual([meter.correct.sourceReads, meter.correct.sourceUses, meter.correct.sources.questions], [4, 5, 8]);
-      assert.deepEqual([meter.correct.rules.indexes, meter.correct.rules.keys, meter.correct.rules.visits], [3, 21, 15]);
     }
   });
 
@@ -1091,23 +1042,19 @@ describe("misuse and inspection", () => {
     assert.deepEqual(judgmentCorrelate(judgeWithSource(withJ, af.pair, af.group, sourceOf("a")), 0, 0)!.combinations, [[0, 2], [0, 3], [1, 2], [1, 3]]);
     assert.deepEqual(judgmentCorrelate(judgeWithSource(withJ, bf.pair, bf.group, sourceOf("b")), 0, 0)!.combinations, []);
     assert.deepEqual(judgmentCorrelate(judgeWithSource(bind20("quotes", G, J), bf.pair, bf.group, sourceOf("b")), 0, 0)!.combinations, [[0, 1]]);
-    const m = new RuleWork();
     const lim: RuleLimits = { ...RULE_LIMITS, steps: 290 };
-    judgeWithSource(RULE_USES, af.pair, af.group, sourceOf("a"), m, lim);
-    judgeWithSource(RULE_USES, af.pair, af.group, sourceOf("a"), m, lim);
-    assert.deepEqual([m.expressions.executed, m.indexes, m.keys, m.lookups], [580, 2, 14, 8]);
-    assert.throws(() => judgeWithSource(RULE_USES, af.pair, af.group, sourceOf("a"), m, { ...RULE_LIMITS, steps: 289 }), ExecutionLimit);
-    const n = new RuleWork();
+    judgeWithSource(RULE_USES, af.pair, af.group, sourceOf("a"), lim);
+    judgeWithSource(RULE_USES, af.pair, af.group, sourceOf("a"), lim);
+    assert.throws(() => judgeWithSource(RULE_USES, af.pair, af.group, sourceOf("a"), { ...RULE_LIMITS, steps: 289 }), ExecutionLimit);
     let inner: RuleJudgment | null = null;
     const group = new Proxy([...af.group], {
       get(t, k, r) {
-        if (k === "0" && inner === null) inner = judgeWithSource(RULE_USES, bf.pair, bf.group, sourceOf("b"), n);
+        if (k === "0" && inner === null) inner = judgeWithSource(RULE_USES, bf.pair, bf.group, sourceOf("b"));
         return Reflect.get(t, k, r);
       },
     });
-    const outer = judgeWithSource(RULE_USES, af.pair, group, sourceOf("a"), n);
+    const outer = judgeWithSource(RULE_USES, af.pair, group, sourceOf("a"));
     assert.deepEqual([judgmentCorrelate(outer, 0, 0)!.combinations.length, judgmentCorrelate(inner!, 0, 0)!.sources], [4, 1]);
-    assert.equal(n.expressions.executed, 290 + 72);
   });
 });
 
@@ -1115,7 +1062,7 @@ describe("work and limits", () => {
   const at20 = (role: "uses" | "quotes", rule: Partial<RuleLimits>) => {
     const x = lab();
     const limits: EndpointLimits = { joint: LIMITS, rule: { ...RULE_LIMITS, ...rule }, pairNodes: 65_536 };
-    return runEndpoints(dOf(f), ROLES2(), role === "uses" ? RULE_USES : RULE_QUOTES, null, x.columns, x.S, x.H, x.P, new DemandsWork(), null, limits);
+    return runEndpoints(dOf(f), ROLES2(), role === "uses" ? RULE_USES : RULE_QUOTES, null, x.columns, x.S, x.H, x.P, null, limits);
   };
 
   test("the table's ceilings: 450 and 430 steps fit and one less stops; 139 and 135 components fit and one less stops; no arithmetic", () => {
@@ -1140,18 +1087,14 @@ describe("work and limits", () => {
     const rule = bindTo(p, [["N", rel]]);
     const ca = supplied("c>a");
     const run = (limits: Partial<RuleLimits>) => {
-      const m = new RuleWork();
-      const j = judgeWithSource(rule, ca.pair, ca.group, sourceOf("c"), m, { ...RULE_LIMITS, ...limits });
-      return { m, j };
+      const j = judgeWithSource(rule, ca.pair, ca.group, sourceOf("c"), { ...RULE_LIMITS, ...limits });
+      return { j };
     };
-    const { m, j } = run({ steps: 29, units: 72, components: 6 });
+    const { j } = run({ steps: 29, units: 72, components: 6 });
     assert.deepEqual(judgmentCorrelate(j, 0, 0)!.combinations, [[0, 1], [1, 1]]);
-    assert.deepEqual([m.expressions.executed, m.expressions.arithmeticUnits, m.keyComparisons, m.predicateRuns, m.hits], [29, 72, 4, 2, 2]);
     for (const l of [{ steps: 28 }, { units: 71 }, { components: 5 }]) assert.throws(() => run(l), ExecutionLimit, JSON.stringify(l));
     // 47 units cover the first E (12) and both F (24); the first predicate's sum would reach 48 and stops.
-    const r = new RuleWork();
-    assert.throws(() => judgeWithSource(rule, ca.pair, ca.group, sourceOf("c"), r, { ...RULE_LIMITS, units: 47 }), ExecutionLimit);
-    assert.deepEqual([r.keys, r.predicateRuns], [2, 1]);
+    assert.throws(() => judgeWithSource(rule, ca.pair, ca.group, sourceOf("c"), { ...RULE_LIMITS, units: 47 }), ExecutionLimit);
   });
 
   test("128 levels through E and the predicate fit and 129 stop", () => {
@@ -1181,23 +1124,18 @@ describe("work and limits", () => {
   test("a modest constant-key product: 16 pointers by 32 grants, all hits and then none; a lowered step limit stops inside it", () => {
     for (const [value, hits] of [[TRUE, 512], [FALSE, 0]] as const) {
       const w = product(32, 16, value);
-      const m = new RuleWork();
-      const j = judgeWithSource(w.rule, w.pair, w.group, w.source, m);
+      const j = judgeWithSource(w.rule, w.pair, w.group, w.source);
       assert.equal(judgmentCorrelate(j, 0, 0)!.combinations.length, hits);
       // Steps: 16 E, 32 F, 512 predicates, one leaf = 561. Comparisons: 32 equal keys merge left runs whole, 16 per level
       // over 5 levels = 80, then 31 grouping and 16 lookups of one comparison: 127, each one component.
-      assert.deepEqual([m.predicateRuns, m.hits, m.lookups, m.keys, m.expressions.executed, m.keyComparisons], [512, hits, 16, 32, 561, 127]);
-      assert.equal(m.positions, 32 + hits);
       assert.equal(judgmentCorrelatePointer(j, 0, 0, 15).group.length, 32);
       assert.deepEqual(judgmentSite(j, 0, 0).witnesses, hits > 0 ? Array.from({ length: 16 }, (_, i) => i) : []);
     }
     // 300 steps: row i ends after 65 + 33i steps; row 8 starts at 297 and its fourth predicate run stops.
     const w = product(32, 16, TRUE);
-    const m = new RuleWork();
-    assert.throws(() => judgeWithSource(w.rule, w.pair, w.group, w.source, m, { ...RULE_LIMITS, steps: 300 }), ExecutionLimit);
-    assert.deepEqual([m.predicateRuns, m.hits, m.lookups], [8 * 32 + 4, 8 * 32 + 3, 9]);
+    assert.throws(() => judgeWithSource(w.rule, w.pair, w.group, w.source, { ...RULE_LIMITS, steps: 300 }), ExecutionLimit);
     // 127 components fit; 126 stop at the last lookup.
-    judgeWithSource(w.rule, w.pair, w.group, w.source, new RuleWork(), { ...RULE_LIMITS, components: 127 });
-    assert.throws(() => judgeWithSource(w.rule, w.pair, w.group, w.source, new RuleWork(), { ...RULE_LIMITS, components: 126 }), ExecutionLimit);
+    judgeWithSource(w.rule, w.pair, w.group, w.source, { ...RULE_LIMITS, components: 127 });
+    assert.throws(() => judgeWithSource(w.rule, w.pair, w.group, w.source, { ...RULE_LIMITS, components: 126 }), ExecutionLimit);
   });
 });

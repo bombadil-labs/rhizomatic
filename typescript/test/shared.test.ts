@@ -4,7 +4,7 @@ import {
   correctionEndpoints, correctionFields, correctionJudgment, correctionRead, correctionReadContributors, correctionReadOf, correctionReadRow,
   correctionVisit, inspectCorrection, type Correction,
 } from "../src/correct.ts";
-import { demandAt, demandCount, DemandsWork } from "../src/demands.ts";
+import { demandAt, demandCount } from "../src/demands.ts";
 import { encodeRequest } from "../src/request.ts";
 import { inspectResponse } from "../src/response.ts";
 import {
@@ -92,12 +92,11 @@ describe("§21 in the original order", () => {
   test("every callback, entry, use, output, link and count", () => {
     const lab = withdraw();
     const log: Call[] = [];
-    const meter = new DemandsWork();
     let armed = false;
     const columns = columnsOf(lab, log).map((c) => guarded(c, () => {
       if (armed) assert.fail("store callback during inspection");
     }));
-    const run = ok(acquireShared(null, columns, fourSteps(), meter));
+    const run = ok(acquireShared(null, columns, fourSteps()));
     armed = true;
 
     // Callbacks: each batch asks only its new entries: pins, answers, then lookups.
@@ -188,17 +187,6 @@ describe("§21 in the original order", () => {
       assert.equal(sharedEntry(run, c === c1 ? 1 : 3, "endpoint", aDemand), 8);
     }
 
-    const sw = meter.sequence;
-    assert.deepEqual([sw.steps, sw.widths], [4, 14]);
-    assert.deepEqual([sw.readUses, sw.incomingUses, sw.endpointUses, sw.sourceUses], [4, 10, 12, 0]);
-    assert.deepEqual([sw.uses, sw.useOctets], [26, 2_560]);
-    assert.deepEqual([sw.entries, sw.hits], [14, 12]);
-    assert.deepEqual([sw.pins, sw.answers, meter.response.responseDecodes], [14, 14, 14]);
-    assert.deepEqual([meter.lookups, meter.verifications], [28, 30]);
-    assert.deepEqual([meter.candidates, meter.octets, meter.demands], [62, 17_142, 14]);
-    assert.deepEqual([sw.rowChecks, sw.rowCheckEntries], [3, 29]);
-    assert.deepEqual([meter.strict.calls, meter.correct.standing.calls], [2, 2]);
-    assert.deepEqual([meter.correct.judgments, meter.correct.rules.expressions.executed], [2, 50]);
     assert.equal(sharedSteps(run), 4);
     assert.equal(sharedDemands(run, 1, "endpoint"), 6);
     assert.deepEqual(log, expected);

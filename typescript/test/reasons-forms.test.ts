@@ -7,7 +7,7 @@ import * as internalCalculation from "../src/internal/calculation.ts";
 import { calculationSiteItems, calculationTestItems, type BasisCalculation } from "../src/calculation.ts";
 import { correctionJudgment } from "../src/correct.ts";
 import { runCorrection } from "../src/program.ts";
-import { ExpressionWork, ItemInspection, judgmentSiteItems, judgmentTestItems, RULE_LIMITS, ValueWork, type RuleJudgment } from "../src/value.ts";
+import { ItemInspection, judgmentSiteItems, judgmentTestItems, RULE_LIMITS, type RuleJudgment } from "../src/value.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { accordRun, itemsOf } from "./accord-fixture.ts";
@@ -30,10 +30,8 @@ type Site = (h: unknown, t: unknown, s: unknown, root: unknown, at: unknown, met
 type Test = (h: unknown, t: unknown, meter?: unknown, limits?: unknown) => unknown;
 
 describe("checks in order on both paths", () => {
-  test("handle, meter and limits come before any position; on a calculation the correction and pair next", () => {
+  test("handle and limits come before any position; on a calculation the correction and pair next", () => {
     const { j, calc } = fixture();
-    const meter = new ExpressionWork();
-    const proxyMeter = new Proxy(meter, {});
     const runSite = judgmentSiteItems as Site;
     const runTest = judgmentTestItems as Test;
     assert.ok(judgmentSiteItems(j, 0, 0, "E", [0]));
@@ -44,13 +42,9 @@ describe("checks in order on both paths", () => {
       assert.throws(() => runSite(bad, 99, 99, "x", "x", {}), TypeError);
       assert.throws(() => runTest(bad, 99, {}), TypeError);
     }
-    for (const bad of [{}, new ValueWork(), proxyMeter, null]) {
+    for (const bad of [{}, { ...RULE_LIMITS, steps: RULE_LIMITS.steps + 1 }, { ...RULE_LIMITS, units: -1 }, null]) {
       assert.throws(() => runSite(j, 99, 99, "x", "x", bad), TypeError);
       assert.throws(() => runTest(j, 99, bad), TypeError);
-    }
-    for (const bad of [{}, { ...RULE_LIMITS, steps: RULE_LIMITS.steps + 1 }, { ...RULE_LIMITS, units: -1 }, null]) {
-      assert.throws(() => runSite(j, 99, 99, "x", "x", meter, bad), TypeError);
-      assert.throws(() => runTest(j, 99, meter, bad), TypeError);
     }
     const cs = calculationSiteItems as unknown as (x: unknown, c: unknown, p: unknown, ...r: unknown[]) => unknown;
     const ct = calculationTestItems as unknown as (x: unknown, c: unknown, p: unknown, ...r: unknown[]) => unknown;
@@ -60,9 +54,8 @@ describe("checks in order on both paths", () => {
       assert.throws(() => cs(bad, 99, 99, 99, 99, "x", "x", {}), TypeError);
       assert.throws(() => ct(bad, 99, 99, 99, {}), TypeError);
     }
-    assert.throws(() => cs(calc, 99, 99, 99, 99, "x", "x", proxyMeter), TypeError);
     assert.throws(() => ct(calc, 99, 99, 99, {}), TypeError);
-    assert.throws(() => cs(calc, 99, 99, 99, 99, "x", "x", meter, {}), TypeError);
+    assert.throws(() => cs(calc, 99, 99, 99, 99, "x", "x", {}), TypeError);
     for (const c of [-1, 1, 0.5, "0", NaN]) assert.throws(() => cs(calc, c, 99, 99, 99, "x", "x"), RangeError, `correction ${String(c)}`);
     for (const p of [-1, 5, 0.5]) assert.throws(() => cs(calc, 0, p, 99, 99, "x", "x"), RangeError, `pair ${p}`);
     for (const p of [-1, 5]) assert.throws(() => ct(calc, 0, p, 99), RangeError);
@@ -71,8 +64,8 @@ describe("checks in order on both paths", () => {
   test("then test, site, root, arity and each coordinate in the table's order; both i and j before membership", () => {
     const { j, calc } = fixture();
     const sides: [string, Site][] = [
-      ["run", (_h, t, s, root, at, meter, limits) => judgmentSiteItems(j, t as never, s as never, root as never, at as never, meter as never, limits as never)],
-      ["calculation", (_h, t, s, root, at, meter, limits) => calculationSiteItems(calc, 0, 3, t as never, s as never, root as never, at as never, meter as never, limits as never)],
+      ["run", (_h, t, s, root, at, limits) => judgmentSiteItems(j, t as never, s as never, root as never, at as never, limits as never)],
+      ["calculation", (_h, t, s, root, at, limits) => calculationSiteItems(calc, 0, 3, t as never, s as never, root as never, at as never, limits as never)],
     ];
     for (const [name, f] of sides) {
       for (const t of [-1, 2, 0.5, "0", -0]) assert.throws(() => f(null, t, 99, "x", "x"), RangeError, `${name} test ${String(t)}`);
@@ -105,28 +98,22 @@ describe("checks in order on both paths", () => {
     }
   });
 
-  test("an in-range nonmember gives null with no evaluation and no charge; a forged meter is still refused there", () => {
+  test("an in-range nonmember gives null with no evaluation", () => {
     const { j, af, calc } = fixture();
     for (const [name, open] of [
-      ["run c → b", (at: number[], m?: unknown) => judgmentSiteItems(j, 0, 0, "predicate", at, m as never)],
-      ["calculation c → b", (at: number[], m?: unknown) => calculationSiteItems(calc, 0, 3, 0, 0, "predicate", at, m as never)],
-      ["run a → f", (at: number[], m?: unknown) => judgmentSiteItems(af, 0, 0, "predicate", at, m as never)],
-      ["calculation a → f", (at: number[], m?: unknown) => calculationSiteItems(calc, 0, 0, 0, 0, "predicate", at, m as never)],
+      ["run c → b", (at: number[]) => judgmentSiteItems(j, 0, 0, "predicate", at)],
+      ["calculation c → b", (at: number[]) => calculationSiteItems(calc, 0, 3, 0, 0, "predicate", at)],
+      ["run a → f", (at: number[]) => judgmentSiteItems(af, 0, 0, "predicate", at)],
+      ["calculation a → f", (at: number[]) => calculationSiteItems(calc, 0, 0, 0, 0, "predicate", at)],
     ] as const) {
-      const m = new ExpressionWork();
       const at = name.endsWith("a → f") ? [2, 3] : [0, 5];
-      assert.equal(open(at, m), null, name);
-      assert.deepEqual(m.toJSON(), new ExpressionWork().toJSON(), name);
-      assert.throws(() => open(at, {}), TypeError, name);
-      assert.throws(() => open(at, new Proxy(m, {})), TypeError, name);
+      assert.equal(open(at), null, name);
       // A miss still checks j first: row 2 of a → f has no group, yet grant 7 does not exist.
-      if (name.endsWith("a → f")) for (const g of [7, -1, 0.5]) assert.throws(() => open([2, g], m), RangeError, `${name} j ${g}`);
+      if (name.endsWith("a → f")) for (const g of [7, -1, 0.5]) assert.throws(() => open([2, g]), RangeError, `${name} j ${g}`);
     }
     // X at c → b: grant 0 (ref f) is outside the group {5, 6}.
-    const m = new ExpressionWork();
-    assert.equal(judgmentSiteItems(j, 1, 2, "predicate", [0], m), null);
-    assert.equal(calculationSiteItems(calc, 0, 3, 1, 2, "predicate", [0], m), null);
-    assert.equal(m.executed, 0);
+    assert.equal(judgmentSiteItems(j, 1, 2, "predicate", [0]), null);
+    assert.equal(calculationSiteItems(calc, 0, 3, 1, 2, "predicate", [0]), null);
   });
 
   test("coordinates are read once; a proxied coordinate array works as a copy", () => {

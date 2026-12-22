@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculateBasis, calculationCorrection, calculationSourceRead, CalculationWork } from "../src/calculation.ts";
+import { calculateBasis, calculationCorrection, calculationSourceRead } from "../src/calculation.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf, lazyValue } from "./restrictions-helpers.ts";
@@ -17,71 +17,37 @@ const ptr = (source: string, target: string, n: bigint, context: string | null =
 
 describe("true 35: each allowance fits and crosses by one", () => {
   test("one step, four slot positions, fifteen uses, 843 key octets, 40 union nodes, 9 pair nodes and 135 rule steps fit together", () => {
-    const m = new CalculationWork();
-    assert.equal(calculateLowered(T35(), { reads: 1, widths: 4, uses: 15, keyOctets: 843, unionNodes: 40, pairNodes: 9, ruleSteps: 135 }, m).ok, true);
-    assert.deepEqual([m.corrections, m.widths, m.reserved, m.keyOctets, m.lookups, m.sourceNodes, m.unionNodes], [1, 4, 15, 843, 15, 40, 9]);
+    assert.equal(calculateLowered(T35(), { reads: 1, widths: 4, uses: 15, keyOctets: 843, unionNodes: 40, pairNodes: 9, ruleSteps: 135 }).ok, true);
   });
 
-  test("uses: 14 crosses at C's reach; 10 at the source reservation, before any source lookup; 8 at the proof read", () => {
-    for (const [limit, lookups, sources, reads] of [[14, 7, 2, 1], [10, 5, 0, 0], [8, 4, 0, 0]] as const) {
-      const m = new CalculationWork();
-      throwsLimit(() => calculateLowered(T35(), { uses: limit }, m), /uses/);
-      assert.deepEqual([m.lookups, m.sourceUses, m.sourceReads], [lookups, sources, reads], `uses ${limit}`);
+  test("uses: 14, 10 and 8 stop with ExecutionLimit", () => {
+    for (const limit of [14, 10, 8]) {
+      throwsLimit(() => calculateLowered(T35(), { uses: limit }), /uses/);
     }
   });
 
-  test("key octets: 842 crosses at C's last incoming use; 370 at aa's pointers charge, before its lookup", () => {
-    const a = new CalculationWork();
-    throwsLimit(() => calculateLowered(T35(), { keyOctets: 842 }, a), /842 key octets/);
-    assert.deepEqual([a.lookups, a.keyOctets], [14, 843]);
-    const b = new CalculationWork();
-    throwsLimit(() => calculateLowered(T35(), { keyOctets: 370 }, b), /370 key octets/);
-    assert.deepEqual([b.lookups, b.sourceUses, b.sourceUnions], [6, 1, 0]);
+  test("key octets: 842 and 370 stop with ExecutionLimit", () => {
+    throwsLimit(() => calculateLowered(T35(), { keyOctets: 842 }), /842 key octets/);
+    throwsLimit(() => calculateLowered(T35(), { keyOctets: 370 }), /370 key octets/);
   });
 
-  test("union nodes: 40 fit, never summed with the proof union's 9; at 39 the source union crosses after its two lookups", () => {
+  test("union nodes: 40 fit, never summed with the proof union's 9; 39 and 8 stop", () => {
     assert.equal(calculateLowered(T35(), { unionNodes: 40 }).ok, true);
-    const m = new CalculationWork();
-    throwsLimit(() => calculateLowered(T35(), { unionNodes: 39 }, m), /source union exceeds 39/);
-    assert.deepEqual([m.sourceUses, m.sourceUnions, m.sourceNodes, m.pointerRuns], [2, 1, 40, 0]);
+    throwsLimit(() => calculateLowered(T35(), { unionNodes: 39 }), /source union exceeds 39/);
     // At 8 the empty proof union crosses first.
     throwsLimit(() => calculateLowered(T35(), { unionNodes: 8 }), /endpoint union exceeds 8/);
   });
 
-  test("pair nodes: 9 fit; at 8 the first pair crosses after its proof read and before its source read", () => {
+  test("pair nodes: 9 fit; at 8 the first pair crosses", () => {
     assert.equal(calculateLowered(T35(), { pairNodes: 9 }).ok, true);
-    const m = new CalculationWork();
-    throwsLimit(() => calculateLowered(T35(), { pairNodes: 8 }, m), /8 expanded nodes/);
-    assert.deepEqual([m.endpointReads, m.sourcePairs, m.sourceReads, m.lookups], [1, 0, 0, 5]);
+    throwsLimit(() => calculateLowered(T35(), { pairNodes: 8 }), /8 expanded nodes/);
   });
 
-  test("the pointer counters include work before a predicate, test or reach stops", () => {
-    // C → A checks all three source rows for test 0. Only the third hits. C → B
-    // reuses the union and hits the first row. Count a run when its predicate starts.
-    for (const [steps, runs, hits] of [[9, 2, 0], [27, 3, 1], [68 + 9, 11, 6]] as const) {
-      const m = new CalculationWork();
-      throwsLimit(() => calculateLowered(T35(), { ruleSteps: steps }, m), /executed occurrences/);
-      assert.deepEqual([m.pointerRuns, m.pointerHits], [runs, hits], `after ${steps} steps`);
-    }
-    // C → A has finished all sites when the incoming reservation for C stops.
-    const m = new CalculationWork();
-    throwsLimit(() => calculateLowered(T35(), { uses: 14 }, m), /uses/);
-    assert.deepEqual([m.pointerRuns, m.pointerHits], [9, 5]);
-  });
-
-  test("rule steps: 135 fit; at 134 the later pair crosses on its reused read, the earlier pair's work not reset", () => {
+  test("rule steps: 135 fit; 134, 68 and 67 stop", () => {
     assert.equal(calculateLowered(T35(), { ruleSteps: 135 }).ok, true);
-    const m = new CalculationWork();
-    throwsLimit(() => calculateLowered(T35(), { ruleSteps: 134 }, m), /executed occurrences/);
-    assert.deepEqual([m.sourceReads, m.sourceReuses, m.sourcePairs], [1, 1, 2]);
-    // At 68 the first pair fits exactly and the second crosses at its first step.
-    const n = new CalculationWork();
-    throwsLimit(() => calculateLowered(T35(), { ruleSteps: 67 }, n), /executed occurrences/);
-    // All nine source predicates of the first pair finished before the final test stopped.
-    assert.deepEqual([n.sourcePairs, n.pointerRuns, n.pointerHits], [1, 9, 5]);
-    const o = new CalculationWork();
-    throwsLimit(() => calculateLowered(T35(), { ruleSteps: 68 }, o), /executed occurrences/);
-    assert.deepEqual([o.sourcePairs, o.pointerRuns, o.pointerHits], [2, 10, 5]);
+    for (const steps of [134, 67, 68]) {
+      throwsLimit(() => calculateLowered(T35(), { ruleSteps: steps }), /executed occurrences/);
+    }
   });
 });
 
@@ -89,18 +55,10 @@ describe("a missing source entry against the neighbouring stops", () => {
   test("its own reservation and the preceding pair size check stop first; a later key charge and the next pair's reservation lose to it", () => {
     // Drop 13, z's pointers(C): the first source lookup misses.
     const dropped = without(13);
-    const plain = new CalculationWork();
-    assert.equal(calculateBasis(dropped, plain).ok, false);
-    assert.deepEqual([plain.lookups, plain.misses], [6, 1]);
-    const own = new CalculationWork();
-    throwsLimit(() => calculateLowered(dropped, { uses: 10 }, own), /uses/);
-    assert.deepEqual([own.lookups, own.misses], [5, 0]);
-    const size = new CalculationWork();
-    throwsLimit(() => calculateLowered(dropped, { pairNodes: 8 }, size), /expanded nodes/);
-    assert.deepEqual([size.lookups, size.misses], [5, 0]);
-    const later = new CalculationWork();
-    assert.equal(calculateLowered(dropped, { keyOctets: 370 }, later).ok, false);
-    assert.deepEqual([later.lookups, later.misses, later.keyOctets], [6, 1, 326]);
+    assert.equal(calculateBasis(dropped).ok, false);
+    throwsLimit(() => calculateLowered(dropped, { uses: 10 }), /uses/);
+    throwsLimit(() => calculateLowered(dropped, { pairNodes: 8 }), /expanded nodes/);
+    assert.equal(calculateLowered(dropped, { keyOctets: 370 }).ok, false);
     // Two pairs with two sources: B → A then C → A at one visit. Uses: seed 1, proof(B) 1, pointers(B) 1, proof(C) 1.
     const w: PWorld = {
       ...splitWorld(true, "00"), D: [A], roles: ["s"], slots: { u: ["z"], h: ["z"], p: ["z"] },
@@ -110,81 +68,58 @@ describe("a missing source entry against the neighbouring stops", () => {
     assert.deepEqual(m.questions.map((q) => q[0]), ["incoming", "endpoint", "source", "endpoint", "source"]);
     const graph = GRAPH();
     const full = inputsOf(pClaim(w, SPLIT, { act: true }), graph);
-    const next = new CalculationWork();
-    throwsLimit(() => calculateLowered(full, { uses: 3 }, next), /uses/);
-    assert.deepEqual([next.lookups, next.sourceReads, next.endpointReads], [3, 1, 1]);
+    throwsLimit(() => calculateLowered(full, { uses: 3 }), /uses/);
     const all = pEntries(w, m);
     const noB = inputsOf(pClaim(w, SPLIT, { act: true, entries: all.filter((e) => !(e.index === "pointers" && e.key.includes(B))) }), graph);
-    const lost = new CalculationWork();
-    assert.equal(calculateLowered(noB, { uses: 3 }, lost).ok, false);
-    assert.deepEqual([lost.lookups, lost.misses, lost.endpointReads], [3, 1, 1]);
+    assert.equal(calculateLowered(noB, { uses: 3 }).ok, false);
   });
 
-  test("reuse after stops: a meter keeps its counts, each calculation its own allowances", () => {
-    const m = new CalculationWork();
-    throwsLimit(() => calculateLowered(T35(), { ruleSteps: 134 }, m), /executed occurrences/);
-    assert.equal(calculateBasis(without(6), m).ok, false);
-    assert.equal(calculateLowered(T35(), { ruleSteps: 135 }, m).ok, true);
-    assert.equal(calculateBasis(T35(), m).ok, true);
-    assert.deepEqual([m.calculations, m.negatives, m.described, m.sourceReads], [4, 1, 2, 4]);
+  test("each calculation has its own allowances after a stop", () => {
+    throwsLimit(() => calculateLowered(T35(), { ruleSteps: 134 }), /executed occurrences/);
+    assert.equal(calculateBasis(without(6)).ok, false);
+    assert.equal(calculateLowered(T35(), { ruleSteps: 135 }).ok, true);
+    assert.equal(calculateBasis(T35()).ok, true);
   });
 });
 
 describe("a later pair, a sibling correction and a child share the allowances", () => {
   const H = lazyValue(() => inputsOf(hostClaim().claim, graphOf(HOST, [KID])));
   test("uses 38, key octets 2,102 and rule steps 319 fit; one less crosses in the child", () => {
-    const m = new CalculationWork();
-    assert.equal(calculateLowered(H(), { uses: 38, keyOctets: 2102, ruleSteps: 319 }, m).ok, true);
-    assert.deepEqual([m.reserved, m.keyOctets, m.sourceReads, m.corrections], [38, 2102, 3, 3]);
+    assert.equal(calculateLowered(H(), { uses: 38, keyOctets: 2102, ruleSteps: 319 }).ok, true);
     for (const lower of [{ uses: 37 }, { keyOctets: 2101 }, { ruleSteps: 318 }]) {
-      const n = new CalculationWork();
-      assert.throws(() => calculateLowered(H(), lower, n), ExecutionLimit, JSON.stringify(lower));
-      assert.equal(n.corrections, 3, "the child's correction began");
+      assert.throws(() => calculateLowered(H(), lower), ExecutionLimit, JSON.stringify(lower));
     }
     // In the sibling: fix2's second pair crosses at 269 steps.
-    const s = new CalculationWork();
-    throwsLimit(() => calculateLowered(H(), { ruleSteps: 269 }, s), /executed occurrences/);
-    assert.deepEqual([s.corrections, s.sourceReads, s.sourcePairs], [2, 2, 4]);
+    throwsLimit(() => calculateLowered(H(), { ruleSteps: 269 }), /executed occurrences/);
   });
 });
 
 describe("growth", () => {
   const targets = (n: number) => Array.from({ length: n }, (_, i) => (i + 0x10).toString(16).repeat(32));
-  test("several targets sharing one source: one read, linear lookups, runs and links", () => {
-    const run = (n: number) => {
+  test("several targets sharing one source: one read with all pairs linked", () => {
+    for (const n of [8, 16]) {
       const ts = targets(n);
       const w: PWorld = {
         ...splitWorld(false, "77"), decide: splitDecide(false), D: ts, roles: ["s"], slots: { u: ["z"], h: ["z"], p: ["z"] },
         incoming: { z: ts.map((t, i) => ptr(C, t, BigInt(i))) }, sources: { z: { [C]: C_ROWS } }, proofs: { z: { [C]: [["00", K]] } },
       };
-      const m = new CalculationWork();
-      const c = calculateBasis(inputsOf(pClaim(w, SPLIT, { act: false }), GRAPH()), m);
+      const c = calculateBasis(inputsOf(pClaim(w, SPLIT, { act: false }), GRAPH()));
       assert.ok(c.ok);
       assert.deepEqual([calculationCorrection(c.calculation, 0).sourceReads, calculationSourceRead(c.calculation, 0, 0).pairs.length], [1, n]);
-      return m;
-    };
-    const [a, b] = [run(8), run(16)];
-    assert.deepEqual([a.sourceReads, b.sourceReads, a.sourceReuses, b.sourceReuses, a.sourceUses, b.sourceUses], [1, 1, 7, 15, 1, 1]);
-    // Per extra target: one incoming lookup, three pointer sites on three rows, one pair link.
-    assert.deepEqual([b.lookups - a.lookups, b.pointerRuns - a.pointerRuns, b.sourceLinks - a.sourceLinks, b.sourceRows - a.sourceRows], [8, 8 * 9, 8, 0]);
+    }
   });
 
-  test("several components supplying the same rows: one union of three rows, contributors and links linear in the width", () => {
-    const run = (k: number) => {
+  test("several components supplying the same rows: one union of three rows, contributors equal to 3k", () => {
+    for (const k of [2, 4]) {
       const comps = Array.from({ length: k }, (_, i) => `c${i}`);
       const w: PWorld = {
         ...splitWorld(false, "77"), decide: splitDecide(false), D: [A], roles: ["s"], slots: { u: comps, h: ["c0"], p: ["c0"] },
         incoming: { c0: [ptr(C, A, 0n)] }, sources: Object.fromEntries(comps.map((n) => [n, { [C]: C_ROWS as readonly SrcRow[] }])), proofs: { c0: {} },
       };
-      const m = new CalculationWork();
-      const c = calculateBasis(inputsOf(pClaim(w, SPLIT, { act: false }), GRAPH()), m);
+      const c = calculateBasis(inputsOf(pClaim(w, SPLIT, { act: false }), GRAPH()));
       assert.ok(c.ok);
       const r = calculationSourceRead(c.calculation, 0, 0);
       assert.deepEqual([r.rows, r.contributions, r.width], [3, 3 * k, k]);
-      return m;
-    };
-    const [a, b] = [run(2), run(4)];
-    assert.deepEqual([a.sourceUses, b.sourceUses, a.sourceRows, b.sourceRows, a.pointerRuns, b.pointerRuns], [2, 4, 6, 12, 9, 9]);
-    assert.equal(b.sourceLinks - a.sourceLinks, 2 * 3 * 2);
+    }
   });
 });

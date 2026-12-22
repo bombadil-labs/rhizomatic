@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes as basisBytesOf, basisRequests } from "../src/basis.ts";
 import {
-  calculateBasis, calculationArgument, calculationEntryUses, calculationField, calculationInputs, calculationInstruction, calculationQuestion,
-  calculationRead, calculationReads, calculationUse, calculationUses, CalculationWork, type BasisCalculation,
+  calculateBasis, calculationArgument, calculationEntryUses, calculationField, calculationInputs, calculationInstruction, calculationQuestion, calculationRead, calculationReads, calculationUse, calculationUses, type BasisCalculation,
 } from "../src/calculation.ts";
 import { inputsBasis, inputsInstance, inputsInstances } from "../src/inputs.ts";
 import { linkEntry } from "../src/produce.ts";
@@ -131,12 +130,8 @@ describe("§§1–5: published controls", () => {
     assert.equal(stage(gen3, R_GRAPH()), "pass");
   });
   test("§4: without its entry S lacks a demand's response; one empty record from zero rows fails; V's commitment and a slotless name fail earlier", () => {
-    const meter = new CalculationWork();
-    assert.equal(stage(item({ ...S_SPEC, requests: [] }), R_GRAPH(), meter), "fail");
-    assert.deepEqual([meter.lookups, meter.misses, meter.unions, meter.fields], [1, 1, 0, 0]);
-    const m2 = new CalculationWork();
-    assert.equal(stage(item({ ...S_SPEC, outputs: O_ONE }), R_GRAPH(), m2), "fail");
-    assert.deepEqual([m2.lookups, m2.misses, m2.visits, m2.fields], [1, 0, 1, 1]);
+    assert.equal(stage(item({ ...S_SPEC, requests: [] }), R_GRAPH()), "fail");
+    assert.equal(stage(item({ ...S_SPEC, outputs: O_ONE }), R_GRAPH()), "fail");
     assert.equal(stage(item({ ...S_SPEC, requests: [entry({ response: "5820" + E_DIGEST })] }), R_GRAPH()), "inputs");
     assert.equal(stage(item({ ...S_SPEC, requests: [entry(), entry({ name: "M" })] }), R_GRAPH()), "inputs");
     // F: its row answers another key; the row check refuses it before any calculation.
@@ -144,14 +139,10 @@ describe("§§1–5: published controls", () => {
   });
   test("an extra entry, even for the bound name L at a key no read asks, fails after the last instruction", () => {
     const other = entry({ key: pair(ar("0e", ar(ar(tx("ref"), "06"))), refKey("ff".repeat(32))), response: pair(BODY_T, "80") });
-    const meter = new CalculationWork();
     // The extra key sorts after A's key in encoded order.
-    assert.equal(stage(item({ ...S_SPEC, requests: [entry(), other] }), R_GRAPH(), meter), "fail");
-    assert.deepEqual([meter.lookups, meter.misses, meter.visits, meter.fields], [1, 0, 2, 0]);
+    assert.equal(stage(item({ ...S_SPEC, requests: [entry(), other] }), R_GRAPH()), "fail");
     // The same entry under another index of L: not one demand of R.
-    const meter2 = new CalculationWork();
-    assert.equal(stage(item({ ...S_SPEC, requests: [entry(), entry({ index: "proof", response: pair(responseT(ar("0e", ar(ar(tx("ref"), "06"))), PROOF_ROW_T), "80") })] }), R_GRAPH(), meter2), "fail");
-    assert.deepEqual([meter2.visits, meter2.fields], [2, 0]);
+    assert.equal(stage(item({ ...S_SPEC, requests: [entry(), entry({ index: "proof", response: pair(responseT(ar("0e", ar(ar(tx("ref"), "06"))), PROOF_ROW_T), "80") })] }), R_GRAPH()), "fail");
   });
 });
 
@@ -264,9 +255,7 @@ describe("§15 under the calculation", () => {
     for (let kc = 0; kc < 4; kc += 1) for (let kr = 0; kr < 3; kr += 1) for (let kv = 0; kv < 2; kv += 1) {
       for (let pc = 0; pc < 3; pc += 1) for (let pr = 0; pr < 2; pr += 1) for (let pv = 0; pv < 2; pv += 1) {
         if (!incomingPasses(kc, kr, kv, pc, pr, pv)) continue;
-        const meter = new CalculationWork();
-        assert.equal(stage(incomingClaim(kc, kr, kv, pc, pr, pv), R_GRAPH(), meter), "fail");
-        assert.deepEqual([meter.instructions, meter.lookups, meter.misses, meter.probes, meter.unions], [1, 1, 1, 0, 0]);
+        assert.equal(stage(incomingClaim(kc, kr, kv, pc, pr, pv), R_GRAPH()), "fail");
         n += 1;
       }
     }
@@ -361,12 +350,9 @@ describe("a demanded correction with endpoint fields now runs (4.14); these were
   test("at the root: no seeds, so no visit and no endpoint question; the description stays usable", () => {
     const graph = graphOf(FIX, []);
     const inputs = inputsOf(fixClaim(sha(FIX), record([["survivors", I_T, "80"]])), graph);
-    const meter = new CalculationWork();
-    const r = calculateBasis(inputs, meter);
+    const r = calculateBasis(inputs);
     assert.ok(r.ok);
-    assert.deepEqual([meter.calculations, meter.stops, meter.negatives, meter.described, meter.corrections, meter.lookups, meter.fieldUses],
-      [1, 0, 0, 1, 1, 0, 0]);
-    assert.ok(calculateBasis(inputs, meter).ok);
+    assert.ok(calculateBasis(inputs).ok);
   });
   test("an idle correction does not stop a passing calculation of the direct export beside it", () => {
     const graph = graphOf(FIX, []);
@@ -376,19 +362,13 @@ describe("a demanded correction with endpoint fields now runs (4.14); these were
   test("in a child, after an earlier read of the parent: the child's correction runs on empty seeds", () => {
     const graph = graphOf(FIX_PARENT, [FIX]);
     const inputs = inputsOf(fixClaim(sha(FIX_PARENT), record([["out", I_T, "80"]])), graph);
-    const meter = new CalculationWork();
-    assert.ok(calculateBasis(inputs, meter).ok);
-    assert.deepEqual([meter.stops, meter.lookups, meter.corrections, meter.calls], [0, 0, 1, 1]);
+    assert.ok(calculateBasis(inputs).ok);
   });
   test("member 52 under One passes; its omission of entry 4 fails at the correction's last use", () => {
     const graph = graphOf(hex(ONE_BYTES), [hex(POLICY)]);
     const spec = inspectedSpec(fresh(hex(withdrawalMember(52))));
-    const whole = new CalculationWork();
-    assert.ok(calculateBasis(inputsOf(item(spec), graph), whole).ok);
-    assert.deepEqual([whole.stops, whole.lookups, whole.misses], [0, 22, 0]);
-    const short = new CalculationWork();
-    assert.equal(calculateBasis(inputsOf(item({ ...spec, requests: spec.requests.filter((_, k) => k !== 4) }), graph), short).ok, false);
-    assert.deepEqual([short.stops, short.lookups, short.misses], [0, 22, 1]);
+    assert.ok(calculateBasis(inputsOf(item(spec), graph)).ok);
+    assert.equal(calculateBasis(inputsOf(item({ ...spec, requests: spec.requests.filter((_, k) => k !== 4) }), graph)).ok, false);
   });
 });
 

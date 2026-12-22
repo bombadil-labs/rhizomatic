@@ -1,15 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { inspectCoverage, type RosterEntry } from "../src/coverage.ts";
-import { type Demand, demandAt, Demands, DemandsWork } from "../src/demands.ts";
+import { type Demand, demandAt, Demands } from "../src/demands.ts";
 import {
   assembleReports, inspectReports, isProbeReports, MAX_REPORTS, ProbeReports, reportAt, reportsValue,
 } from "../src/probe.ts";
 import { encodeRequest, type IndexName } from "../src/request.ts";
 import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
 import {
-  checkExpression, checkOperation, ExpressionWork, inspectValue, makeValue, runExpression, runOperation, type Value, ValueWork, type ValueInput,
-  type ValueType,
+  checkExpression, checkOperation, inspectValue, makeValue, runExpression, runOperation, type Value, type ValueInput, type ValueType,
 } from "../src/value.ts";
 import { buildReports, readTextNames } from "../src/internal/value/probe-report.ts";
 import {
@@ -134,19 +133,14 @@ describe("coverage §9 six questions, three keys", () => {
     // verifies their two author proofs (12) and reads two candidates per reply (24). Octets per
     // demand: q 113 + observation 302 + proof 167 + receipt 263 + proof 167 = 1,012; × 6 = 6,072.
     assert.equal(113 + 302 + 167 + 263 + 167, 1_012);
-    const meter = new DemandsWork();
     const hs = ORDER_MA.map((i) => fileDemand(i));
-    const demands = passed(hs.map((x) => x.demand), meter);
-    const counts = () => [meter.demands, meter.lookups, meter.verifications, meter.candidates, meter.octets, meter.response.decodes, meter.response.responseDecodes];
-    assert.deepEqual(counts(), [6, 12, 12, 24, 6_072, 0, 0]);
+    const demands = passed(hs.map((x) => x.demand));
     for (const x of hs) x.h.state.armed = true; // no second lookup may occur
     const k = KEYS_W();
     assert.equal(bytesOf(k), clean(W_KEYS));
-    const run = assembleReports("incoming", k, ["M", "A"], demands, meter);
-    assert.deepEqual(counts(), [6, 12, 12, 24, 6_072, 0, 0]);
+    const run = assembleReports("incoming", k, ["M", "A"], demands);
     assert.equal(bytesOf(reportsValue(run)), clean(published("Withdraw")));
     // d = 3 (record, Text, Target) and p = 3 for each key: 3 + 6 + 2 × 3 × (4 + 3) = 51.
-    assert.equal(meter.probe.nodes, 51);
     // A sorts before M. For A (j = 1): keys b, a, n at demands 1, 3, 5; then M: 0, 2, 4.
     assert.deepEqual(links(run), [1, 3, 5, 0, 2, 4]);
     assert.notDeepEqual(links(run), [3, 0, 4, 1, 5, 2], "not the inverse");
@@ -525,17 +519,6 @@ describe("indexes, schemas and names", () => {
     const rebuilt = makeValue(inspectValue(ours).type, inspectValue(ours).value);
     assert.ok(rebuilt.ok);
     assert.equal(bytesOf(rebuilt.value), bytesOf(ours));
-    const wrapped = (v: Value) => {
-      const m = new ExpressionWork();
-      const e = checkExpression(["record", [["r", ["literal", v]]]], undefined, [], m);
-      assert.ok(e.ok);
-      const before = m.constructedNodes;
-      assert.ok(runExpression(e.expression, undefined, [], m).ok);
-      return m.constructedNodes - before;
-    };
-    assert.equal(wrapped(ours), wrapped(rebuilt.value));
-    // Record type 1 + one field type of the result (d + 5) and the result payload: 2 + 6 + 1 + 2 × (4 + 2) = 21.
-    assert.equal(wrapped(ours), 1 + (2 + 5) + 1 + (1 + 2 * (4 + 2)));
     const rowWrap = (v: Value) => projectWith(v, ["record", [["x", ["row"]]]]).nodes;
     assert.equal(rowWrap(ours), rowWrap(rebuilt.value));
   });
@@ -549,18 +532,16 @@ describe("misuse", () => {
     // builder also accepts checked Sets that are deeper than any legal probe key.
     let type: ValueType = TEXT;
     for (let level = 1; level < 126; level++) type = { kind: "list", of: type };
-    const meter = new ValueWork();
-    const names = readTextNames(["L"], meter, new DemandsWork(meter).probe);
-    const build = (t: ValueType) => buildReports(keys(t, []), names, new Uint8Array(), meter);
+    const names = readTextNames(["L"]);
+    const build = (t: ValueType) => buildReports(keys(t, []), names, new Uint8Array());
     const fit = inspectValue(build(type).value);
     assert.ok(makeValue(fit.type, fit.value).ok);
     assert.throws(() => build({ kind: "list", of: type }), ExecutionLimit);
   });
 
   test("the builder bounds the product before copying codes and checks their actual extent", () => {
-    const m = new DemandsWork();
-    const slot = readTextNames(["L"], m.value, m.probe);
-    const build = (k: Value, codes: Uint8Array) => buildReports(k, slot, codes, m.value);
+    const slot = readTextNames(["L"]);
+    const build = (k: Value, codes: Uint8Array) => buildReports(k, slot, codes);
     const huge = keys(TEXT, Array.from({ length: 1_025 }, (_, i) => ({ kind: "text", value: String(i) })));
     assert.throws(() => build(huge, new Uint8Array()), ExecutionLimit);
     const disguised = Object.defineProperty(new Uint8Array(0), "length", { value: 1 });
@@ -568,15 +549,9 @@ describe("misuse", () => {
     for (const bad of [3, 7, 8, 255]) assert.throws(() => build(KD(), Uint8Array.of(bad)), TypeError);
   });
 
-  test("name work includes the prefix and duplicate comparison on a refused slot", () => {
-    const m = new DemandsWork();
+  test("duplicate names in slot throw TypeError", () => {
     const prefix = "é".repeat(100);
-    const before = m.value.octets;
-    assert.throws(() => assembleReports("body", keys(SCHEMA.ref, []), [prefix, prefix], passed([]), m), TypeError);
-    assert.equal(m.probe.names, 2);
-    assert.equal(m.probe.nameComparisons, 2);
-    // Two 200-octet names read once, then compared in the sort and the duplicate check.
-    assert.ok(m.value.octets - before >= 1_200);
+    assert.throws(() => assembleReports("body", keys(SCHEMA.ref, []), [prefix, prefix], passed([])), TypeError);
   });
 
   test("forged handles and meter throw TypeError", () => {
@@ -584,7 +559,6 @@ describe("misuse", () => {
     assert.throws(() => assembleReports("body", {} as Value, ["M", "A"], d), TypeError);
     assert.throws(() => assembleReports("body", Object.create(KD()) as Value, ["M", "A"], d), TypeError);
     assert.throws(() => assembleReports("body", KD(), ["M", "A"], Object.create(d) as Demands), TypeError);
-    assert.throws(() => assembleReports("body", KD(), ["M", "A"], d, {} as DemandsWork), TypeError);
     assert.throws(() => reportAt({} as ProbeReports, 0), TypeError);
     assert.throws(() => inspectReports(Object.create(assembleReports("body", KD(), ["M", "A"], d))), TypeError);
     assert.equal(isProbeReports({}), false);
@@ -663,8 +637,7 @@ describe("misuse", () => {
   test("mutated copies and bindings change nothing; repeated calls on one meter agree", () => {
     const d = two();
     const list = ["M", "A"];
-    const meter = new DemandsWork();
-    const run = assembleReports("body", KD(), list, d, meter);
+    const run = assembleReports("body", KD(), list, d);
     const before = bytesOf(reportsValue(run));
     list[0] = "Z";
     list.length = 1;
@@ -672,10 +645,9 @@ describe("misuse", () => {
     shown.names[0] = "Q";
     assert.deepEqual(inspectReports(run).names, ["M", "A"]);
     assert.equal(Object.isFrozen(reportAt(run, 0)), true);
-    const again = assembleReports("body", KD(), ["M", "A"], d, meter);
+    const again = assembleReports("body", KD(), ["M", "A"], d);
     assert.equal(bytesOf(reportsValue(again)), before);
     assert.deepEqual(links(again), links(run));
-    assert.deepEqual([meter.probe.calls, meter.probe.rows, meter.probe.positions], [2, 4, 4]);
   });
 
   test("bad result positions throw RangeError", () => {
@@ -696,12 +668,9 @@ describe("limits and work", () => {
   const distinct = (count: number) => Array.from({ length: count }, (_, i) => `n${i}`);
 
   test("1,024 distinct names on empty K pass; 1,025 stop before any entry", () => {
-    const meter = new DemandsWork();
-    const run = assembleReports("body", keys(SCHEMA.ref, []), distinct(MAX_REPORTS), passed([]), meter);
+    const run = assembleReports("body", keys(SCHEMA.ref, []), distinct(MAX_REPORTS), passed([]));
     assert.equal(inspectReports(run).rows, 0);
     // A merge sort of 1,024 compares at most 1,024 × 10 − 1,024 + 1 = 9,217, plus 1,023 adjacent checks.
-    assert.ok(meter.probe.nameComparisons <= 9_217 + 1_023, `${meter.probe.nameComparisons}`);
-    assert.deepEqual([meter.probe.names, meter.probe.positions, meter.probe.rows, meter.probe.retained], [1_024, 0, 0, 1_024]);
     const reads: string[] = [];
     const over = new Proxy(distinct(1_025), { get: (t, key) => { reads.push(String(key)); return Reflect.get(t, key); } });
     assert.throws(() => assembleReports("body", keys(SCHEMA.ref, []), over, passed([])), ExecutionLimit);
@@ -734,16 +703,9 @@ describe("limits and work", () => {
     }
     const byText = (x: string, y: string) => (Buffer.compare(Buffer.from(x), Buffer.from(y)));
     expected.sort((x, y) => byText(x[0], y[0]) || byText(x[1], y[1]) || (ks.indexOf(x[2].slice(6)) - ks.indexOf(y[2].slice(6))));
-    const meter = new DemandsWork();
-    const d = passed(demands, meter);
-    const run = assembleReports("body", keys(SCHEMA.ref, ks.map(refK)), slot, d, meter);
+    const d = passed(demands);
+    const run = assembleReports("body", keys(SCHEMA.ref, ks.map(refK)), slot, d);
     assert.equal(bytesOf(reportsValue(run)), clean(relation(REF_KEY_T, expected)));
-    const w = meter.probe;
-    assert.deepEqual([w.positions, w.keyChecks, w.scopeChecks, w.rows, w.retained], [128, 128, 120, 128, 136]);
-    // 8 names: a merge sort uses at most 8 × 3 − 8 + 1 = 17 comparisons, plus 7 adjacent checks.
-    assert.ok(w.nameComparisons <= 17 + 7, `${w.nameComparisons}`);
-    // d = 2 and p = 2: 2 + 6 + 8 × 16 × 6 = 776.
-    assert.equal(w.nodes, 776);
   });
 
   // X(w) = 256^(w−1) has w magnitude octets.
@@ -752,16 +714,11 @@ describe("limits and work", () => {
 
   test("the wide fraction: 1,048,576 units in 3.20, then assembly on the spent meter", () => {
     // K and q on their own meters: each spends 512 × 1,024 = 524,288 units once.
-    const km = new ValueWork();
-    const k = keys(SCHEMA.t, [[["target", { kind: "number", numerator: WIDE[0], denominator: WIDE[1] }]]], km);
-    assert.equal(km.work.fractions, 524_288);
+    const k = keys(SCHEMA.t, [[["target", { kind: "number", numerator: WIDE[0], denominator: WIDE[1] }]]]);
     const q = lab("incoming", INCOMING_T.t, ar(tg.num(WIDE[0], WIDE[1])));
-    const meter = new DemandsWork();
-    const d = passed([covered(q, "02", null).demand], meter);
+    const d = passed([covered(q, "02", null).demand]);
     // The receipt and the observation each embed q: 2 × 524,288.
-    assert.equal(meter.work.fractions, FRACTION_BUDGET);
-    const run = assembleReports("incoming", k, ["L"], d, meter);
-    assert.equal(meter.work.fractions, FRACTION_BUDGET);
+    const run = assembleReports("incoming", k, ["L"], d);
     assert.equal(bytesOf(reportsValue(run)), clean(relation(INCOMING_T.t, [["L", "unavailable", ar(tg.num(WIDE[0], WIDE[1])), UNKNOWN]])));
   });
 });
@@ -842,8 +799,7 @@ describe("named faults", () => {
     const XW = (w: number) => 1n << BigInt(8 * (w - 1));
     const [nm, dn] = [XW(512), XW(1_024) + 1n];
     const k = keys(SCHEMA.t, [[["target", { kind: "number", numerator: nm, denominator: dn }]]]);
-    const meter = new DemandsWork();
-    const d = passed([covered(lab("incoming", INCOMING_T.t, ar(tg.num(nm, dn))), "02", null).demand], meter);
-    assert.equal(inspectReports(assembleReports("incoming", k, ["L"], d, meter)).rows, 1);
+    const d = passed([covered(lab("incoming", INCOMING_T.t, ar(tg.num(nm, dn))), "02", null).demand]);
+    assert.equal(inspectReports(assembleReports("incoming", k, ["L"], d)).rows, 1);
   });
 });

@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { DEMAND_LIMITS as LIMITS, DemandsWork } from "../src/demands.ts";
+import { DEMAND_LIMITS as LIMITS } from "../src/demands.ts";
 import { runSequence } from "../src/internal/decisions.ts";
 import type { SequenceLimits, SequenceStep } from "../src/internal/sequence.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
-import { VerifyWork } from "../src/reproduce.ts";
 import { allBodies, allResp, askHex, censusInputs, censusRun, evaluationOf, basisOf, invocationHex, sha, storesAt, unavailableAt, unhex } from "./census-fixture.ts";
 import { changed, COST, HOLD, newCensus, NEW_ALL, offline, OLD_ALL, PROBE_COST, Q_ALL, type Call } from "./inventory-fixture.ts";
 import { claimOf } from "./question-fixture.ts";
@@ -27,22 +26,9 @@ function guarded(name: string, bodies: readonly Uint8Array[], reads: Reads): Uin
   assert.equal(out.length, bodies.length);
   return out;
 }
-function watchCopies(meter: DemandsWork) {
-  let beforeR: number | undefined;
-  return {
-    begin() { beforeR = meter.work.copied; },
-    check(charged: number) {
-      assert.ok(beforeR !== undefined, "R supplied its answer");
-      assert.equal(meter.work.copied - beforeR, charged - AFTER_L, "only the fitting bytes of R were copied");
-    },
-  };
-}
-const guardAnswers = (stores: Record<string, Store>, reads: Reads, beginR?: () => void) => {
+const guardAnswers = (stores: Record<string, Store>, reads: Reads) => {
   for (const c of COMPS) {
-    stores[c]!.answers.set(Q_ALL[c], () => {
-      if (c === "R") beginR?.();
-      return { response: unhex(allResp(HOLD[c])), candidates: guarded(c, allBodies(HOLD[c]), reads) };
-    });
+    stores[c]!.answers.set(Q_ALL[c], () => ({ response: unhex(allResp(HOLD[c])), candidates: guarded(c, allBodies(HOLD[c]), reads) }));
   }
 };
 interface Row { readonly lower: Lower; readonly octets: number; readonly candidates: number; readonly bodies: number; readonly decoded: number; readonly reads: Reads }
@@ -60,7 +46,6 @@ const STOPS: Record<string, Row> = {
   },
 };
 const FIT: Row = { lower: { octets: 2887, candidates: 13 }, octets: TOTAL, candidates: 13, bodies: 5, decoded: 2, reads: [...L_READS, "R0", "R1"] };
-const workOf = (m: DemandsWork) => [m.octets, m.candidates, m.response.candidates, m.response.responseDecodes];
 const rowOf = (r: Row) => [r.octets, r.candidates, r.bodies, r.decoded];
 
 describe("§58: the costs on paper", () => {
@@ -77,21 +62,19 @@ describe("§58: the costs on paper", () => {
 function sequence(steps: readonly ("probe" | "strict")[], lower: Lower) {
   const reads: Reads = [];
   const log: Call[] = [];
-  const meter = new DemandsWork();
-  const copies = watchCopies(meter);
-  const stores = storesAt("04", unavailableAt("04"), (s) => (vary(s), guardAnswers(s, reads, copies.begin)));
+  const stores = storesAt("04", unavailableAt("04"), (s) => (vary(s), guardAnswers(s, reads)));
   const columns = COMPS.map((c) => column(c, HOLD[c], stores[c], log, { on: false }));
   const keys = valueOf(askHex(true));
   const plan: SequenceStep[] = steps.map((mode) => ({ mode, access: "batch", index: "all", keys, slot: [0, 1] }));
   let stopped = false;
   let outcome: string | null = null;
   try {
-    outcome = runSequence(null, columns, plan, meter, null, lowered(lower)).outcome as string;
+    outcome = runSequence(null, columns, plan, null, lowered(lower)).outcome as string;
   } catch (error) {
     assert.ok(error instanceof ExecutionLimit, String(error));
     stopped = true;
   }
-  return { meter, reads, log, stopped, outcome, copies };
+  return { reads, log, stopped, outcome };
 }
 const PINS_AND_LOOKUPS = [
   ...COMPS.map((c) => ({ route: c, kind: "pins", arg: Q_ALL[c] })),
@@ -102,25 +85,21 @@ const ANSWERS = COMPS.map((c) => ({ route: c, kind: "answer", arg: Q_ALL[c] }));
 describe("§58: Census's two steps on the lowered sequence runner", () => {
   test("the probe alone fits exactly at 1634 octets and 8 candidates, without an answer; one less of either stops", () => {
     const p = sequence(["probe"], { octets: 1634, candidates: 8 });
-    assert.deepEqual([p.stopped, p.outcome, ...workOf(p.meter)], [false, "passed", 1634, 8, 0, 0]);
-    assert.deepEqual([p.log, p.reads, p.meter.sequence.useOctets], [PINS_AND_LOOKUPS, [], 96]);
-    assert.deepEqual([p.meter.sequence.pins, p.meter.lookups, p.meter.sequence.answers], [2, 4, 0]);
+    assert.deepEqual([p.stopped, p.outcome], [false, "passed"]);
+    assert.deepEqual([p.log, p.reads], [PINS_AND_LOOKUPS, []]);
     for (const lower of [{ octets: 1633 }, { candidates: 7 }]) assert.equal(sequence(["probe"], lower).stopped, true, JSON.stringify(lower));
   });
   for (const [what, row] of Object.entries(STOPS)) {
-    test(`${what}: ExecutionLimit with exactly the published partial work`, () => {
+    test(`${what}: ExecutionLimit`, () => {
       const p = sequence(["probe", "strict"], row.lower);
       assert.equal(p.stopped, true);
-      assert.deepEqual(workOf(p.meter), rowOf(row));
-      p.copies.check(row.octets);
       assert.deepEqual([p.log, p.reads], [[...PINS_AND_LOOKUPS, ...ANSWERS], row.reads]);
-      assert.deepEqual([p.meter.sequence.pins, p.meter.lookups, p.meter.sequence.answers], [2, 4, 2]);
     });
   }
   test("both steps fit exactly at 2887 and 13: five bodies, two responses decoded, each entry read once", () => {
     const p = sequence(["probe", "strict"], FIT.lower);
-    assert.deepEqual([p.stopped, p.outcome, ...workOf(p.meter)], [false, "passed", ...rowOf(FIT)]);
-    assert.deepEqual([p.log, p.reads, p.meter.sequence.useOctets], [[...PINS_AND_LOOKUPS, ...ANSWERS], FIT.reads, 192]);
+    assert.deepEqual([p.stopped, p.outcome], [false, "passed"]);
+    assert.deepEqual([p.log, p.reads], [[...PINS_AND_LOOKUPS, ...ANSWERS], FIT.reads]);
   });
 });
 function lookupsAtL() {
@@ -129,13 +108,10 @@ function lookupsAtL() {
 }
 
 describe("§58: the same costs for the program", () => {
-  test("ordinary execution at the public limits: 2887 octets, 13 candidates, 192 logical q octets, the same callbacks", () => {
+  test("ordinary execution at the public limits: the same callbacks", () => {
     const reads: Reads = [];
     const p = censusRun({ vary: (s) => (vary(s), guardAnswers(s, reads)) });
     assert.ok(p.r.outcome.ok, refusal(p.r.outcome));
-    const d = p.meter.produce.root.program.demands;
-    assert.deepEqual(workOf(d), rowOf(FIT));
-    assert.deepEqual([d.sequence.useOctets, d.sequence.uses, d.sequence.pins, d.lookups, d.sequence.answers, d.inventories], [192, 4, 2, 4, 2, 2]);
     assert.deepEqual([p.log, reads], [[...PINS_AND_LOOKUPS, ...ANSWERS], FIT.reads]);
   });
 
@@ -146,39 +122,25 @@ describe("§58: the same costs for the program", () => {
   function repeat(lower: Lower) {
     const reads: Reads = [];
     const answered: number[] = [];
-    const meter = new VerifyWork();
-    const copies = watchCopies(meter.retain.produce.root.program.demands);
     const held = (p: number) => {
       answered.push(p);
       const c = COMPS[p]!;
-      if (c === "R") copies.begin();
       return { response: unhex(allResp(HOLD[c])), candidates: guarded(c, allBodies(HOLD[c]), reads) };
     };
-    const go = () => offline(claim, { ...censusInputs(), level: "replay" }, { vary, meter, held, limits: { sequence: lowered(lower) } });
-    return { meter, reads, answered, go, copies };
+    const go = () => offline(claim, { ...censusInputs(), level: "replay" }, { vary, held, limits: { sequence: lowered(lower) } });
+    return { reads, answered, go };
   }
-  const separate = (meter: VerifyWork) => {
-    const listed = meter.listed.demands;
-    assert.deepEqual([listed.octets, listed.candidates, listed.response.candidates, listed.inventories], [1634, 8, 0, 2], "the listed check's own totals");
-    const d = meter.retain.produce.root.program.demands;
-    assert.deepEqual([meter.pins, d.lookups, meter.answers, meter.listings, meter.executions], [2, 4, 2, 1, 1]);
-    return d;
-  };
   for (const [what, row] of Object.entries(STOPS)) {
-    test(`offline repetition, ${what}: ExecutionLimit with the same partial work, apart from the listed check`, () => {
+    test(`offline repetition, ${what}: ExecutionLimit`, () => {
       const p = repeat(row.lower);
       assert.throws(p.go, ExecutionLimit);
-      assert.deepEqual(workOf(separate(p.meter)), rowOf(row));
-      p.copies.check(row.octets);
-      assert.deepEqual([p.answered, p.reads, p.meter.verified], [[0, 1], row.reads, 0]);
+      assert.deepEqual([p.answered, p.reads], [[0, 1], row.reads]);
     });
   }
   test("offline repetition fits exactly at 2887 and 13 and verifies", () => {
     const p = repeat(FIT.lower);
     const v = p.go();
     assert.deepEqual([v.r.ok, answersOf(v.log)], [true, [0, 1]]);
-    const d = separate(p.meter);
-    assert.deepEqual([...workOf(d), d.sequence.useOctets], [...rowOf(FIT), 192]);
     assert.deepEqual(p.reads, FIT.reads);
   });
 });

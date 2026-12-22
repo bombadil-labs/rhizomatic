@@ -5,7 +5,8 @@ import { sha256 } from "./assertion.ts";
 import type { MemberOutcome, MemberRefusal } from "./file.ts";
 import { inspectOwned, type MemberRefused } from "./internal/member.ts";
 import type { Site } from "./internal/program.ts";
-import { stableBytes, Work, Writer } from "./restricted.ts";
+import { stableBytes, Writer } from "./restricted.ts";
+import { freshFractionBudget } from "./internal/fractions.ts";
 import { hexOf, realLength, realView } from "./internal/octets.ts";
 
 export { Unimplemented } from "./file.ts";
@@ -196,7 +197,7 @@ type Layout =
   | { readonly carriage: "data"; readonly start: number; readonly length: number }
   | { readonly carriage: "blob"; readonly digest: Uint8Array; readonly size: number };
 
-function readLayout(record: Uint8Array, work: Work): Layout | null {
+function readLayout(record: Uint8Array): Layout | null {
   if (matches(record, 0, DATA_PREFIX)) {
     let at = DATA_PREFIX.length;
     const initial = record[at];
@@ -218,7 +219,6 @@ function readLayout(record: Uint8Array, work: Work): Layout | null {
     }
     if (record.length !== at + length + TYPE_ENTRY.length) return null;
     if (!matches(record, at + length, TYPE_ENTRY)) return null;
-    Work.frame(work, record.length - length, 5);
     return { carriage: "data", start: at, length };
   }
   if (matches(record, 0, BLOB_PREFIX)) {
@@ -242,7 +242,6 @@ function readLayout(record: Uint8Array, work: Work): Layout | null {
     }
     if (size <= MAX_INLINE || size > MAX_BLOB) return null;
     if (record.length !== at + BLOB_SUFFIX.length || !matches(record, at, BLOB_SUFFIX)) return null;
-    Work.frame(work, record.length, 13);
     return { carriage: "blob", digest: new Uint8Array(digest), size };
   }
   return null;
@@ -271,28 +270,20 @@ function refusedResult(outcome: MemberRefused): Extract<PrepareResult, { ok: fal
   return outcome.reason === "invalid-program" ? { ok: false, reason: outcome.reason, site: outcome.site } : { ok: false, reason: outcome.reason };
 }
 
-export function checkWork(work: unknown): asserts work is Work {
-  Work.checkIntake(work);
-}
-
 /** A successful preparation and the owned member bytes it describes. */
 export type Prepared = Extract<PrepareResult, { ok: true }>;
 
 /** Operation 1 with the owned member bytes, for a second representation of the same record. */
 export function prepareOwned(
   member: Uint8Array,
-  work: Work,
 ): { readonly result: PrepareResult; readonly bytes: Uint8Array | null } {
   if (!(member instanceof Uint8Array)) throw new TypeError("the member must be a Uint8Array");
-  checkWork(work);
   const view = boundedView(member, 1, MAX_BLOB);
   if (!view) return { result: { ok: false, reason: "unavailable" }, bytes: null };
   // One owned copy: inspection, hashing and the outputs all see these octets.
   const bytes = new Uint8Array(view);
-  Work.copy(work, bytes.length);
-  const outcome = inspectOwned(bytes, work).outcome;
+  const outcome = inspectOwned(bytes, freshFractionBudget()).outcome;
   if (outcome.kind === "refused") return { result: refusedResult(outcome), bytes: null };
-  Work.hash(work, bytes.length);
   const digest = sha256(bytes);
   let blob: { bytes: Uint8Array; cid: string } | null = null;
   let record: Uint8Array;
@@ -301,11 +292,7 @@ export function prepareOwned(
   } else {
     record = blobRecord(digest, bytes.length);
     blob = { bytes, cid: cidText(RAW_CID_PREFIX, digest) };
-    Work.retain(work, bytes.length);
   }
-  Work.copy(work, record.length);
-  Work.hash(work, record.length);
-  Work.retain(work, record.length);
   const result: Prepared = {
     ok: true,
     collection: COLLECTION,
@@ -318,8 +305,8 @@ export function prepareOwned(
   return { result, bytes };
 }
 
-export function prepareRecord(member: Uint8Array, work: Work = new Work()): PrepareResult {
-  return prepareOwned(member, work).result;
+export function prepareRecord(member: Uint8Array): PrepareResult {
+  return prepareOwned(member).result;
 }
 
 /** Reads each field once, then checks its kind. A caller getter runs before any check. */
@@ -341,8 +328,7 @@ export function validLocation(input: Required<Delivery>): boolean {
   return input.collection === COLLECTION && validKey(input.key);
 }
 
-export function checkCarrier(delivery: Delivery, work: Work = new Work()): CarrierResult {
-  checkWork(work);
+export function checkCarrier(delivery: Delivery): CarrierResult {
   const input = takeDelivery(delivery);
   // Step 1: the location, before the record is parsed.
   if (!validLocation(input)) return { ok: false, reason: "invalid-location" };
@@ -350,15 +336,13 @@ export function checkCarrier(delivery: Delivery, work: Work = new Work()): Carri
   const view = boundedView(input.record, 1, MAX_RECORD);
   if (!view) return { ok: false, reason: "invalid-record" };
   const record = stableBytes(view);
-  if (record !== view) Work.copy(work, record.length);
-  return checkRecord(input, record, work);
+  return checkRecord(input, record);
 }
 
-export function checkRecord(input: Required<Delivery>, record: Uint8Array, work: Work): CarrierResult {
-  const layout = readLayout(record, work);
+export function checkRecord(input: Required<Delivery>, record: Uint8Array): CarrierResult {
+  const layout = readLayout(record);
   if (layout === null) return { ok: false, reason: "invalid-record" };
   // Step 3: the advertised CID, compared in its exact spelling.
-  Work.hash(work, record.length);
   if (input.cid !== cidText(RECORD_CID_PREFIX, sha256(record))) return { ok: false, reason: "record-mismatch" };
   const keyDigest = Buffer.from(input.key, "hex");
   let candidate: Uint8Array;
@@ -371,21 +355,16 @@ export function checkRecord(input: Required<Delivery>, record: Uint8Array, work:
     const blob = boundedView(input.blob, layout.size, layout.size);
     if (!blob) return { ok: false, reason: "blob-mismatch" };
     candidate = new Uint8Array(blob);
-    Work.copy(work, candidate.length);
-    Work.hash(work, candidate.length);
     digest = sha256(candidate);
     if (!Buffer.from(digest).equals(layout.digest)) return { ok: false, reason: "blob-mismatch" };
     blobCid = cidText(RAW_CID_PREFIX, layout.digest);
   } else {
     // Inline data: any supplied blob is ignored, unread.
     candidate = new Uint8Array(record.subarray(layout.start, layout.start + layout.length));
-    Work.copy(work, candidate.length);
-    Work.hash(work, candidate.length);
     digest = sha256(candidate);
   }
   // Step 5, the member digest: SHA-256(M) gives the exact key.
   if (!keyDigest.equals(digest)) return { ok: false, reason: "member-mismatch" };
-  Work.retain(work, candidate.length);
   return {
     ok: true,
     candidate,
@@ -402,24 +381,18 @@ export function checkRecord(input: Required<Delivery>, record: Uint8Array, work:
   };
 }
 
-export function inspectDelivery(delivery: Delivery, work: Work = new Work()): DeliveryResult {
-  checkWork(work);
-  return inspectCarried(checkCarrier(delivery, work), work);
+export function inspectDelivery(delivery: Delivery): DeliveryResult {
+  return inspectCarried(checkCarrier(delivery));
 }
 
-export function inspectCarried(carried: CarrierResult, work: Work): DeliveryResult {
-  checkWork(work);
+export function inspectCarried(carried: CarrierResult): DeliveryResult {
   if (!carried.ok) return { ok: false, stage: "carrier", reason: carried.reason };
   const { candidate: input, carrier } = carried;
   if (!isUint8Array(input)) throw new TypeError("the candidate must be a Uint8Array");
   const view = boundedView(input, 1, MAX_BLOB);
   if (!view) throw new TypeError("the candidate is outside the carrier size range");
   const candidate = stableBytes(view);
-  if (candidate !== view) {
-    Work.copy(work, candidate.length);
-    Work.retain(work, candidate.length);
-  }
-  const outcome = inspectOwned(candidate, work).outcome;
+  const outcome = inspectOwned(candidate, freshFractionBudget()).outcome;
   if (outcome.kind === "refused") {
     return outcome.reason === "invalid-program"
       ? { ok: false, stage: "member", reason: outcome.reason, site: outcome.site, candidate, carrier }

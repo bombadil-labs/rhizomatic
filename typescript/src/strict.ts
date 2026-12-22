@@ -1,17 +1,14 @@
 // Strict reads over compared demands: spec/alg2/04-coverage.md §4.
 
-import { checkImplied, DemandsWork, type Demands } from "./demands.ts";
+import { checkImplied, type Demands } from "./demands.ts";
 import { responseValue } from "./internal/decisions.ts";
 import { checkSlot } from "./internal/slot.ts";
-import { StrictWork } from "./internal/strict.ts";
 import type { IndexName } from "./request.ts";
 import { makeValue, type Value } from "./value.ts";
 import { textNames, type TextNames } from "./internal/value/probe-report.ts";
 import { buildUnion } from "./internal/value/strict-union.ts";
 import { namedPosition } from "./internal/host.ts";
 import { type Contribution, contributionsOf } from "./internal/links.ts";
-
-export { StrictWork } from "./internal/strict.ts";
 
 interface State {
   readonly index: IndexName;
@@ -105,20 +102,15 @@ export function assembleStrict(
   keys: Value,
   names: readonly string[],
   demands: Demands,
-  meter: DemandsWork = new DemandsWork(),
 ): StrictResult {
-  const { names: slot, keys: k, components: c, entries, value: vw, responseType } =
-    checkSlot("strict", index, keys, names, demands, meter);
-  const sw = DemandsWork.strictMeter(meter);
+  const { names: slot, keys: k, components: c, entries, responseType } =
+    checkSlot("strict", index, keys, names, demands);
 
   // Must run implied-row consistency before union assembly; a Demands handle does not record whether it ran.
-  if (!checkImplied(demands, meter).ok) {
-    StrictWork.refuse(sw);
-    return INCOMPLETE;
-  }
+  if (!checkImplied(demands).ok) return INCOMPLETE;
 
   // The exact result type, even for empty K: the index's response schema for this key type.
-  const empty = makeValue(responseType, [], vw);
+  const empty = makeValue(responseType, []);
   if (!empty.ok) throw new Error("the response schema of a checked key type is a legal type");
   const responses: Value[] = new Array(k * c);
   for (let d = 0; d < k * c; d += 1) {
@@ -126,15 +118,12 @@ export function assembleStrict(
     if (entry.mode !== "strict") throw new Error("checked strict positions");
     responses[d] = responseValue(entry.response).value;
   }
-  const built = buildUnion(keys, empty.value, responses, c, vw, sw);
+  const built = buildUnion(keys, empty.value, responses, c);
 
   let missCount = 0;
   for (let d = 0; d < k * c; d += 1) if (built.sizes[d] === 0) missCount += 1;
   const misses = new Uint32Array(missCount);
   for (let d = 0, t = 0; d < k * c; d += 1) if (built.sizes[d] === 0) misses[t++] = d;
-  const u = built.starts.length - 1;
-  const s = built.demands.length;
-  StrictWork.retain(sw, missCount, c + (k + 1) + k * c + missCount + (u + 1) + 2 * s);
   return {
     ok: true,
     read: construct(Object.freeze({

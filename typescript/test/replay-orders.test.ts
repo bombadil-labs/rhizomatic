@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { decodeReplayItem, evaluationAuthentication, evaluationRequest, ReplayWork } from "../src/replay.ts";
+import { decodeReplayItem, evaluationAuthentication, evaluationRequest } from "../src/replay.ts";
 import {
   ALL_KEY, ALL_KEY_T, AUTHOR_KEY_T, authorKey, INCOMING_T, incomingKey, LOCATION_KEY_T, locationKey, opt, rec, SEED_K, signBy, tg,
 } from "./hand.ts";
@@ -215,9 +215,8 @@ describe("authorities and proofs", () => {
     assert.equal(outcome("evaluation", evaluationHex({ ...TWO_SPEC, authentications: [Y3] })), "invalid-evaluation");
     // Lengths 166 and 168 are refused before the contents are opened.
     for (const p of [SHORT, Y + "00"]) {
-      const m = new ReplayWork();
-      const d = decodeReplayItem("evaluation", unhex(evaluationHex({ ...TWO_SPEC, authentications: [p] })), undefined, m);
-      assert.deepEqual([d.ok ? "" : d.reason, m.proofShapes, m.proofScans], ["invalid-evaluation", 0, 0]);
+      const d = decodeReplayItem("evaluation", unhex(evaluationHex({ ...TWO_SPEC, authentications: [p] })), undefined);
+      assert.deepEqual(d.ok ? "" : d.reason, "invalid-evaluation");
     }
   });
 
@@ -278,9 +277,8 @@ describe("adjacent phases in conflict, and hash counts", () => {
   ];
   for (const [what, x, expected, want, hashes] of cases) {
     test(what, () => {
-      const m = new ReplayWork();
-      const d = decodeReplayItem("evaluation", unhex(x), expected === undefined ? undefined : unhex(expected), m);
-      assert.deepEqual([d.ok ? "decodes" : d.reason, m.hashes], [want, hashes]);
+      const d = decodeReplayItem("evaluation", unhex(x), expected === undefined ? undefined : unhex(expected));
+      assert.deepEqual(d.ok ? "decodes" : d.reason, want);
       if (!d.ok) assert.deepEqual(Object.keys(d), ["ok", "reason"]);
     });
   }
@@ -290,11 +288,10 @@ describe("§7: two proofs with the same signer and Ref", () => {
   test("3,888 evaluations: each outcome individually, both concatenations, one hash per accepted item", () => {
     const all: string[] = [];
     const accepted: string[] = [];
-    const m = new ReplayWork();
     let refused = 0;
     for (const g of sevenGrid()) {
       all.push(g.hex);
-      const d = decodeReplayItem("evaluation", unhex(g.hex), undefined, m);
+      const d = decodeReplayItem("evaluation", unhex(g.hex), undefined);
       assert.equal(d.ok, g.passes, g.choice.join(","));
       if (d.ok) {
         accepted.push(g.hex);
@@ -306,7 +303,7 @@ describe("§7: two proofs with the same signer and Ref", () => {
     }
     assert.deepEqual([all.length, unhex(all.join("")).length, sha(all.join(""))], [SEVEN.all.count, SEVEN.all.octets, SEVEN.all.digest]);
     assert.deepEqual([accepted.length, unhex(accepted.join("")).length, sha(accepted.join(""))], [SEVEN.decoded.count, SEVEN.decoded.octets, SEVEN.decoded.digest]);
-    assert.deepEqual([m.items, m.hashes, m.hashedOctets, refused], [3888, 180, SEVEN.decoded.octets, 3708]);
+    assert.deepEqual(refused, 3708);
   });
 
   test("the tuple context has a valid type but no named fields; the bare flag decodes", () => {

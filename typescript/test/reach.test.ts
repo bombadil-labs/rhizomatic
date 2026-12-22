@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { calculationInstruction, type BasisCalculation } from "../src/calculation.ts";
 import { runInstruction, runResults, type ProgramRun } from "../src/program.ts";
 import { inspectValue, makeValue, type OperationRun } from "../src/value.ts";
-import { decidedByBasis, positionsOf, type Path } from "./reach-paths.ts";
+import { positionsOf, type Path } from "./reach-paths.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, retain, valueOf } from "./retain-fixture.ts";
@@ -266,7 +266,6 @@ describe("§46: changes under the original question", () => {
     assert.notEqual(claim.replay, x.replay, "a fresh Replay digest");
     const v = verifyReach(claim, { at: [1, 127] });
     assert.equal(v.r.ok, false);
-    decidedByBasis(v.meter, x.evaluation, x.basis, two.items.basis);
   });
 
   test("(1,127) with just the edges argument changed to mask 126: the original links output defeats calculation; with links changed too d has one incoming edge; both fail verification", () => {
@@ -285,7 +284,6 @@ describe("§46: changes under the original question", () => {
       assert.equal(claim.replay, handReplay(x.evaluation, basis));
       const v = verifyReach(claim, { at: [1, 127] });
       assert.equal(v.r.ok, false);
-      decidedByBasis(v.meter, x.evaluation, x.basis, basis);
     }
     // Removing d from the original reached output alone fails both checks.
     const m127 = modelAt(1, 127);

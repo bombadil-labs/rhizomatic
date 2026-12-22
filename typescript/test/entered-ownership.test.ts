@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { selectionGraph } from "../src/publication.ts";
 import { bindRootWith, PROGRAM_LIMITS } from "../src/internal/program.ts";
-import { ProgramWork } from "../src/internal/program-work.ts";
 import { arm, catalogStore, ctxColumn, directSelection, ECHO16, KEYS, SCAN, type Logged } from "./entered-fixture.ts";
 
 function scan() {
@@ -20,7 +19,7 @@ function scan() {
 
 test("an extra calls field cannot turn binding into execution", () => {
   const { inputs, hook, log } = scan();
-  const r = bindRootWith(...inputs, hook, new ProgramWork(), PROGRAM_LIMITS);
+  const r = bindRootWith(...inputs, hook, PROGRAM_LIMITS);
   assert.deepEqual(r, { ok: true, bound: "bound" });
   assert.deepEqual(log, []);
 });

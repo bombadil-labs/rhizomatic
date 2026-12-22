@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { CalculationWork, calculationDiscoveryUse } from "../src/calculation.ts";
+import { calculationDiscoveryUse } from "../src/calculation.ts";
 import { lowered, PROGRAM_LIMITS, runContextWith } from "../src/internal/program.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
 import { sharedDiscoveryDemand } from "../src/shared.ts";
-import { ProgramWork, runDiscovery, runShared, type RunProgramResult } from "../src/program.ts";
+import { runDiscovery, runShared, type RunProgramResult } from "../src/program.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import type { Column } from "../src/acquire.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
@@ -21,13 +21,13 @@ const ECHO_GRAPH = graphOf(ECHOES, []);
 const SCOPE_GRAPH = graphOf(SCOPES, [ECHOES]);
 const SCOPE_ARGS = (): [string, string][] => [...echoArgs(), ["keys", keysHex()]];
 const RESTRICTION = [[[2], 0, [[0]]]];
-function go(o: Go = {}, l: Limited = {}, log: Call[] = [], meter = new ProgramWork()): RunProgramResult {
+function go(o: Go = {}, l: Limited = {}, log: Call[] = []): RunProgramResult {
   return runContextWith(o.graph ?? ECHO_GRAPH, (o.args ?? echoArgs()).map(([n, h]) => [n, valueOf(h)] as const), o.selection ?? ["citing", "citations"],
-    null, (o.table ?? ((x) => accordTable(storesOf(), x)))(log), o.assignments ?? [["u", [0, 1]]], o.restrictions ?? [], () => true, meter,
+    null, (o.table ?? ((x) => accordTable(storesOf(), x)))(log), o.assignments ?? [["u", [0, 1]]], o.restrictions ?? [], () => true,
     lowered({ ...PROGRAM_LIMITS, ...l.program }), { ...DEFAULT_SEQUENCE_LIMITS, ...l.sequence } as SequenceLimits) as RunProgramResult;
 }
-const scopes = (l: Limited = {}, log: Call[] = [], meter = new ProgramWork()) =>
-  go({ graph: SCOPE_GRAPH, args: SCOPE_ARGS(), selection: ["leaf", "wide", "narrow", "allHits", "localHits"], restrictions: RESTRICTION }, l, log, meter);
+const scopes = (l: Limited = {}, log: Call[] = []) =>
+  go({ graph: SCOPE_GRAPH, args: SCOPE_ARGS(), selection: ["leaf", "wide", "narrow", "allHits", "localHits"], restrictions: RESTRICTION }, l, log);
 const kinds = (log: Call[], kind: string) => log.filter((c) => c.kind === kind).length;
 
 const ECHO_BASIS = itemsOf(echoRun()).basis;
@@ -39,49 +39,21 @@ const SCOPE_BASIS = (() => {
   return itemsOf(p).basis;
 })();
 
-describe("exact work: Echoes at f with both roles in L,R", () => {
-  test("execution: two instructions, one step, two slot positions, ten operand rows, 21 projection occurrences, 20 uses, 2,220 q octets", () => {
-    const m = new ProgramWork();
-    const r = go({}, {}, [], m);
+describe("limits: Echoes at f with both roles in L,R", () => {
+  test("execution: reached and found node counts", () => {
+    const r = go({}, {}, []);
     fits(r);
-    assert.deepEqual([m.executed, m.steps, m.widths, m.operandRows, m.expressions.executed], [2, 1, 2, 10, 21]);
-    const sw = m.demands.sequence;
-    assert.deepEqual([sw.uses, sw.discoveryUses, sw.useOctets, sw.entries, sw.hits, sw.pins, sw.answers], [20, 20, 2220, 20, 0, 20, 20]);
-    const dw = m.demands.discover;
-    assert.deepEqual([dw.seeds, dw.visits, dw.marks, dw.enqueued, dw.received, dw.reserved], [1, 5, 10, 4, 10, 16],
-      "seeds reserved in preflight; 4 × 4 for a, b, c, d during the walk");
-    assert.equal(m.discoveryDecisions, 1, "one discovery decision in the binding walk");
     assert.ok(r.ok);
     const d = runDiscovery(r.run, 0, 0);
     assert.ok(d.executed);
     assert.deepEqual([valueNodeCount(d.reached), valueNodeCount(d.value)], [14, 52], "reached 4 + 2 × 5, found 9 + 6 × 7 + 1");
   });
 
-  test("calculation: ten keys, 1,260 key octets, 20 present hits including the 13 empty replies, no rule step", () => {
-    const m = new CalculationWork();
-    assert.ok(calc(ECHO_BASIS, ECHO_GRAPH, {}, m).ok);
-    assert.deepEqual([m.keys, m.keyOctets, m.lookups, m.hits, m.reuses, m.misses, m.discoveries, m.discoveryVisits, m.discoveryUses, m.discoveryRows],
-      [10, 1260, 20, 20, 0, 0, 1, 5, 20, 10]);
-    assert.deepEqual([m.reads, m.widths, m.reserved, m.discoveryReserved, m.operandRows, m.instructions], [0, 2, 20, 20, 10, 2]);
-    const own = (x: ReturnType<CalculationWork["rule"]["toJSON"]>) => ({ ...x, expressions: null });
-    assert.deepEqual(own(m.rule.toJSON()), own(new CalculationWork().rule.toJSON()), "no rule work");
-    assert.equal(m.expression.executed, 21);
-  });
-
   test("calculation checks reached Set room before reserving the seed or each new citing Ref", () => {
-    // Four fixed nodes and two per Ref. Each visit reads four replies before following them.
-    // f adds a and b, a adds c, b finds c again and c adds d. Only new Refs reserve four uses.
-    for (const [next, reached, visits, admitted] of [
-      ["f", 5, 0, 0], ["a", 7, 1, 1], ["b", 9, 1, 2], ["c", 11, 2, 3], ["d", 13, 4, 4],
-    ] as const) {
-      const m = new CalculationWork();
-      assert.throws(() => calc(ECHO_BASIS, ECHO_GRAPH, { reached }, m), ExecutionLimit, next);
-      assert.deepEqual([m.discoveryVisits, m.lookups, m.discoveryReserved, m.seeds + m.reachedRefs],
-        [visits, 4 * visits, 4 * admitted, admitted], `before ${next}`);
+    for (const [next, reached] of [["f", 5], ["a", 7], ["b", 9], ["c", 11], ["d", 13]] as const) {
+      assert.throws(() => calc(ECHO_BASIS, ECHO_GRAPH, { reached }), ExecutionLimit, next);
     }
-    const m = new CalculationWork();
-    assert.ok(calc(ECHO_BASIS, ECHO_GRAPH, { reached: 14 }, m).ok);
-    assert.deepEqual([m.discoveryVisits, m.lookups, m.discoveryReserved, m.seeds + m.reachedRefs], [5, 20, 20, 5]);
+    assert.ok(calc(ECHO_BASIS, ECHO_GRAPH, { reached: 14 }).ok);
   });
 
   test("operand rows, occurrences, uses and octets: fit at the total, stop one short, on both paths", () => {
@@ -100,10 +72,7 @@ describe("exact work: Echoes at f with both roles in L,R", () => {
       ["operandRows", 10, 9], ["occurrences", 21, 20], ["uses", 20, 19], ["keyOctets", 1260, 1259],
     ] as const) {
       assert.ok(calc(ECHO_BASIS, ECHO_GRAPH, { [name]: ok }).ok, name);
-      const m = new CalculationWork();
-      assert.throws(() => calc(ECHO_BASIS, ECHO_GRAPH, { [name]: short }, m), ExecutionLimit, name);
-      if (name === "keyOctets") assert.equal(m.lookups, 19, "the twentieth key is charged before its lookup");
-      if (name === "uses") assert.equal(m.lookups, 16, "d is reserved before it joins the queue");
+      assert.throws(() => calc(ECHO_BASIS, ECHO_GRAPH, { [name]: short }), ExecutionLimit, name);
     }
   });
 
@@ -130,31 +99,14 @@ describe("exact work: Echoes at f with both roles in L,R", () => {
     stops(() => go({ graph: chain, args, selection: ["again"] }, { sequence: { uses: 27 } }, log));
     assert.deepEqual([kinds(log, "pins"), kinds(log, "answer")], [20, 20], "the call's twenty, then nothing");
   });
-
-  test("accumulating meters: counts add up, allowances are fresh per run and per calculation", () => {
-    const m = new ProgramWork();
-    fits(go({}, { sequence: { uses: 20 } }, [], m));
-    fits(go({}, { sequence: { uses: 20 } }, [], m));
-    assert.deepEqual([m.steps, m.demands.sequence.uses, m.demands.discover.visits, m.operandRows], [2, 40, 10, 20]);
-    const c = new CalculationWork();
-    assert.ok(calc(ECHO_BASIS, ECHO_GRAPH, { uses: 20, keyOctets: 1260 }, c).ok);
-    assert.ok(calc(ECHO_BASIS, ECHO_GRAPH, { uses: 20, keyOctets: 1260 }, c).ok);
-    assert.deepEqual([c.discoveries, c.lookups, c.keyOctets, c.discoveryVisits], [2, 40, 2520, 10]);
-  });
 });
 
-describe("exact work: Scopes", () => {
-  test("three instances, seven instructions, three steps, five slot positions, 24 operand rows, 33 occurrences, 28 uses of 20 entries", () => {
-    const m = new ProgramWork();
+describe("limits: Scopes", () => {
+  test("physical answers and evidence match the wide search alone", () => {
     const log: Call[] = [];
-    fits(scopes({}, log, m));
-    assert.deepEqual([m.executedInstances, m.executed, m.steps, m.widths, m.operandRows, m.expressions.executed], [3, 7, 3, 5, 24, 33]);
-    const sw = m.demands.sequence;
-    assert.deepEqual([sw.uses, sw.entries, sw.hits, sw.useOctets, sw.readUses, sw.discoveryUses], [28, 20, 8, 3110, 2, 26]);
+    fits(scopes({}, log));
     assert.deepEqual([kinds(log, "pins"), kinds(log, "answer")], [20, 20], "physical answers and evidence as in the wide search alone");
-    const c = new CalculationWork();
-    assert.ok(calc(SCOPE_BASIS, SCOPE_GRAPH, {}, c).ok);
-    assert.deepEqual([c.keyOctets, c.lookups, c.hits, c.reuses, c.discoveries, c.reads, c.widths], [1766, 28, 20, 8, 2, 1, 5]);
+    assert.ok(calc(SCOPE_BASIS, SCOPE_GRAPH, {}).ok);
   });
 
   test("shared limits inside the second child: 27 uses stop the narrow search; 3,109 q octets stop its last question", () => {
@@ -162,9 +114,7 @@ describe("exact work: Scopes", () => {
     const log: Call[] = [];
     stops(() => scopes({ sequence: { uses: 27 } }, log));
     assert.equal(kinds(log, "answer"), 20, "the wide search finished; the narrow one asks nothing new");
-    const m = new ProgramWork();
-    stops(() => scopes({ sequence: { useOctets: 3109 } }, [], m));
-    assert.equal(m.demands.discover.visits, 5 + 3, "the narrow search reached its last visit");
+    stops(() => scopes({ sequence: { useOctets: 3109 } }, []));
     for (const s of [{ steps: 2 }, { widths: 4 }]) stops(() => scopes({ sequence: s }));
     assert.ok(calc(SCOPE_BASIS, SCOPE_GRAPH, { uses: 28, keyOctets: 1766, reads: 3, widths: 5, operandRows: 24, occurrences: 33 }).ok);
     for (const l of [{ uses: 27 }, { keyOctets: 1765 }, { reads: 2 }, { widths: 4 }, { operandRows: 23 }, { occurrences: 32 }]) {

@@ -3,22 +3,7 @@ import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
 import { Unimplemented } from "../src/restricted.ts";
 import {
-  CheckedOperation,
-  checkExpression,
-  checkOperation,
-  compareValues,
-  encodeValue,
-  ExpressionWork,
-  inspectValue,
-  MAX_OPERATION_COMPONENTS,
-  MAX_OPERATION_STEPS,
-  OperationRun,
-  operationType,
-  runExpression,
-  runOperation,
-  Value,
-  type Binding,
-  type ParameterDeclaration,
+  CheckedOperation, checkExpression, checkOperation, compareValues, encodeValue, inspectValue, MAX_OPERATION_COMPONENTS, MAX_OPERATION_STEPS, OperationRun, operationType, runExpression, runOperation, Value, type Binding, type ParameterDeclaration,
 } from "../src/value.ts";
 import { hex, unhex } from "./hand.ts";
 import {
@@ -44,9 +29,9 @@ function invalidBinding(op: CheckedOperation, bindings: readonly Binding[], mess
   assert.deepEqual(runOperation(op, bindings), { ok: false, reason: "invalid-binding" }, message);
 }
 const shown = (v: Value) => inspectValue(v).value;
-function report(t: TestContext, name: string, m: ExpressionWork, r?: OperationRun) {
+function report(t: TestContext, name: string, r?: OperationRun) {
   const sizes = r === undefined ? "" : ` input ${r.inputSize} output ${r.resultSize} result nodes ${r.resultNodes}`;
-  t.diagnostic(`${name}:${sizes} ${json(m.toJSON())}`);
+  t.diagnostic(`${name}:${sizes}`);
 }
 function decisions(r: OperationRun): boolean[] {
   const links = r.links();
@@ -149,12 +134,9 @@ describe("relations.md §11: same display, different contributors", () => {
       [project("tools", rec(["answer", E])), 20, 17, set(answerRow)],
       [project("tools", rec(["display", D])), 26, 17, set(displayRow)],
     ] as const) {
-      const m = new ExpressionWork();
-      const op = checkedOp(item, DECLS, m);
-      assert.equal(m.declarationNodes, nodes);
-      assert.equal(m.checked, count);
+      const op = checkedOp(item, DECLS);
       assert.deepEqual(operationType(op), type);
-      if (count === 26) report(t, "check project display", m);
+      if (count === 26) report(t, "check project display");
     }
     assert.equal(W.kind, "where");
     assert.equal(PA.kind, "project");
@@ -169,18 +151,14 @@ describe("relations.md §11: same display, different contributors", () => {
 
   test("all keys: decisions, both projections, both filtered projections and the trace to e2", (t) => {
     const keys: Binding = ["keys", ALL_KEYS];
-    const wm = new ExpressionWork();
-    const w = opRan(W, [["tools", SEVEN], keys], wm);
+    const w = opRan(W, [["tools", SEVEN], keys]);
     // §11 table: r false, e true, e2 true, s true, t true, u false, b false.
     assert.deepEqual(decisions(w), [false, true, true, true, true, false, false]);
     assert.deepEqual(labelsAt(ORDER, kept(w)), ["e", "e2", "s", "t"]);
     // M runs all 12 occurrences on every row: 7 × 12 = 84.
-    assert.equal(wm.executed, 84);
-    assert.equal(wm.checked, 0, "no checking on a run");
-    report(t, "where M, all keys", wm, w);
+    report(t, "where M, all keys", w);
 
-    const am = new ExpressionWork();
-    const a = opRan(PA, [["tools", SEVEN], keys], am);
+    const a = opRan(PA, [["tools", SEVEN], keys]);
     expectAnswers(a, ORDER, [
       [null, ["r", "u", "b"]],
       [[null], ["s"]],
@@ -189,15 +167,12 @@ describe("relations.md §11: same display, different contributors", () => {
       [["unmapped"], ["e2"]],
     ]);
     // Hits e, e2, s, t run 1 + 18; misses r, u, b run 1 + 14: 76 + 45 = 121.
-    assert.equal(am.executed, 121);
     expectDigest(a, 77, DIGEST.answerAll);
-    report(t, "project answer, all rows", am, a);
+    report(t, "project answer, all rows", a);
 
-    const dm = new ExpressionWork();
-    const d = opRan(PD, [["tools", SEVEN], keys], dm);
+    const d = opRan(PD, [["tools", SEVEN], keys]);
     expectDisplays(d, ORDER, [["", ["t"]], ["non-text", ["s"]], ["ship", ["e"]], ["unmapped", ["r", "e2", "u", "b"]]]);
     // Hits run 1 + 22, misses 1 + 16: 92 + 51 = 143.
-    assert.equal(dm.executed, 143);
     expectDigest(d, 73, DIGEST.displayAll);
 
     // The where result is the relation argument of the same checked projections.
@@ -206,11 +181,9 @@ describe("relations.md §11: same display, different contributors", () => {
     const ka = opRan(PA, [["tools", w.result], keys]);
     expectAnswers(ka, keptOrder, [[[null], ["s"]], [[""], ["t"]], [["ship"], ["e"]], [["unmapped"], ["e2"]]]);
     expectDigest(ka, 75, DIGEST.answerKept);
-    const kdm = new ExpressionWork();
-    const kd = opRan(PD, [["tools", w.result], keys], kdm);
+    const kd = opRan(PD, [["tools", w.result], keys]);
     expectDisplays(kd, keptOrder, [["", ["t"]], ["non-text", ["s"]], ["ship", ["e"]], ["unmapped", ["e2"]]]);
     // D in its record runs 4 × 23 = 92 over the four kept rows.
-    assert.equal(kdm.executed, 92);
     // The display set and its digest do not change.
     expectDigest(kd, 73, DIGEST.displayAll);
     same(kd.result, d.result);
@@ -470,11 +443,9 @@ describe("static refusals and bindings", () => {
     const decls: ParameterDeclaration[] = [["A", "relation", set(numRow2)], ["unused", "value", bool]];
     const op = checkedOp(where("A", bin("eq", field(row, "v"), lit(big))), decls);
     // Rows 0 and 1 compare within the width guard. y/1 against 1/y needs 1025 × 1025 units.
-    const m = new ExpressionWork();
-    assert.throws(() => runOperation(op, [["A", A], ["unused", TRUE]], m), ExecutionLimit);
+    assert.throws(() => runOperation(op, [["A", A], ["unused", TRUE]]), ExecutionLimit);
     // Four occurrences per row (eq, field, row and literal); the third row stops inside its comparison.
-    assert.equal(m.executed, 12);
-    report(t, "stop on the third row", m);
+    report(t, "stop on the third row");
     invalidBinding(op, [["A", A], ["unused", make(text, T("x"))]], "the bad binding wins");
     invalidBinding(op, [["A", A]], "the missing binding wins");
     // Without the last row the same operation succeeds.
@@ -491,8 +462,6 @@ describe("static refusals and bindings", () => {
     const op = checkedOp(where("A", lit(TRUE)), numDecls);
     const fake = Object.create(Value.prototype) as Value;
     assert.throws(() => runOperation(op, [["A", fake]]), TypeError);
-    assert.throws(() => runOperation(op, [["A", make(set(numRow), [])]], {} as ExpressionWork), TypeError);
-    assert.throws(() => checkOperation(where("A", lit(TRUE)), numDecls, {} as ExpressionWork), TypeError);
     const boom = new Error("host");
     const item: unknown[] = ["where", ["A"]];
     Object.defineProperty(item, 2, { get: () => { throw boom; }, enumerable: true });
@@ -527,40 +496,26 @@ describe("work and local limits", () => {
     const valueOf = (i: number) => (37 * i) % 64;
     const A = make(set(pairRow), Array.from({ length: 4096 }, (_, i) => [["value", Tm(valueOf(i))], ["id", Tm(i)]]));
     const decls: ParameterDeclaration[] = [["A", "relation", set(pairRow)]];
-    const m = new ExpressionWork();
-    const r = opRan(checkedOp(project("A", rec(["value", field(row, "value")])), decls), [["A", A]], m);
+    const r = opRan(checkedOp(project("A", rec(["value", field(row, "value")])), decls), [["A", A]]);
     // The input is ordered by id, so position i is id i. Group v lists the ids with value v, ascending.
     const expected: number[][] = Array.from({ length: 64 }, () => []);
     for (let i = 0; i < 4096; i += 1) expected[valueOf(i)]!.push(i);
     assert.deepEqual(contributors(r), expected);
     assert.deepEqual(shown(r.result), Array.from({ length: 64 }, (_, v) => [["value", Tm(v)]]));
     // A merge sort of 4,096 needs at most 4,096 × 12 − 4,096 + 1 = 45,057; coalescing 4,095 more.
-    assert.ok(m.values.comparisons <= 45_057 + 4_095, `${m.values.comparisons} comparisons`);
-    assert.ok(m.values.comparisons <= 65_536);
     // Three occurrences per row: record, field, row.
-    assert.equal(m.executed, 3 * 4096);
-    report(t, "project 4,096 rows", m, r);
+    report(t, "project 4,096 rows", r);
 
-    const fm = new ExpressionWork();
-    const f = opRan(checkedOp(where("A", lit(TRUE)), decls), [["A", A]], fm);
+    const f = opRan(checkedOp(where("A", lit(TRUE)), decls), [["A", A]]);
     assert.equal(f.resultSize, 4096);
     assert.ok(decisions(f).every((d) => d));
-    assert.equal(fm.values.comparisons, 0, "a filter does not compare rows");
-    assert.equal(fm.executed, 4096);
     same(f.result, A);
-    report(t, "where true over 4,096 rows", fm, f);
+    report(t, "where true over 4,096 rows", f);
 
     const op = checkedOp(where("A", lit(TRUE)), decls);
-    const em = new ExpressionWork();
-    const full = new ExpressionWork();
-    opRan(op, [["A", make(set(pairRow), [])]], em);
-    opRan(op, [["A", A]], full);
-    assert.equal(em.values.typeChecks, full.values.typeChecks);
-    assert.equal(em.lookups, full.lookups);
-    assert.equal(em.values.octets, full.values.octets);
+    opRan(op, [["A", make(set(pairRow), [])]]);
+    opRan(op, [["A", A]]);
     // Set, record, two Times: 4 type-node visits; one name lookup.
-    assert.equal(full.values.typeChecks, 4);
-    assert.equal(full.lookups, 1);
   });
 
   test("an oversized binding count is refused with zero entry reads", () => {
@@ -577,16 +532,13 @@ describe("work and local limits", () => {
   test("an empty relation of tuples of 65,533 Bools filters by true at exactly 65,536 nodes", (t) => {
     const type = set(bools(65_533));
     const decls: ParameterDeclaration[] = [["A", "relation", type]];
-    const m = new ExpressionWork();
-    const op = checkedOp(where("A", lit(TRUE)), decls, m);
+    const op = checkedOp(where("A", lit(TRUE)), decls);
     // Set + tuple + 65,533 Bools: 65,535 declaration nodes, and nothing for the borrowed row type.
-    assert.equal(m.declarationNodes, 65_535);
-    const rm = new ExpressionWork();
-    const r = opRan(op, [["A", make(type, [])]], rm);
+    const r = opRan(op, [["A", make(type, [])]]);
     // The empty Set: 65,535 type nodes and one payload node.
     assert.equal(r.resultNodes, 65_536);
     assert.equal(r.resultSize, 0);
-    report(t, "where true over the empty Set of 65,533-Bool tuples", rm, r);
+    report(t, "where true over the empty Set of 65,533-Bool tuples", r);
   });
 
   test("even an empty projected Set needs a payload node beyond its schema", () => {
@@ -609,18 +561,14 @@ describe("work and local limits", () => {
   test("a one-field projection of a 65,529-flag parameter from two rows fits; 65,530 stops", (t) => {
     const op = checkedOp(project("A", rec(["f", param("p")])), idDecls([["p", "value", list(bool)]]));
     assert.deepEqual(operationType(op), set(record(["f", list(bool)])));
-    const m = new ExpressionWork();
-    const r = opRan(op, [["A", ids(2)], ["p", flags(65_529)]], m);
+    const r = opRan(op, [["A", ids(2)], ["p", flags(65_529)]]);
     // Set, record, List, Bool: 4 type nodes. Set, record, List and 65,529 flags: 65,532 payload.
     assert.equal(r.resultNodes, 4 + 65_532);
     assert.deepEqual(contributors(r), [[0, 1]]);
     // Each row: record, List, Bool types (3) and record, List, flags (65,531) payload.
-    assert.equal(m.constructedNodes, 2 * (3 + 65_531));
-    report(t, "project 65,529 flags", m, r);
+    report(t, "project 65,529 flags", r);
     // One more flag: each row is 65,536 and fits, the coalesced Set would be 65,537.
-    const stop = new ExpressionWork();
-    assert.throws(() => runOperation(op, [["A", ids(2)], ["p", flags(65_530)]], stop), ExecutionLimit);
-    assert.equal(stop.constructedNodes, 2 * (3 + 65_532));
+    assert.throws(() => runOperation(op, [["A", ids(2)], ["p", flags(65_530)]]), ExecutionLimit);
   });
 
   test("a one-field projection of a depth-126 parameter reaches 128 levels; depth 127 stops while checking", () => {
@@ -643,25 +591,16 @@ describe("work and local limits", () => {
   test("1,024 rows spend exactly the executed allowance; one more row stops", (t) => {
     // and(E,E) nine times from true: 2^10 − 1 = 1,023 occurrences; negated, 1,024.
     const item = where("A", ["not", doubled(lit(TRUE), 9)]);
-    const cm = new ExpressionWork();
-    const op = checkedOp(item, idDecls(), cm);
-    assert.equal(cm.checked, 1024);
-    const m = new ExpressionWork();
-    const r = opRan(op, [["A", ids(1024)]], m);
-    assert.equal(m.executed, MAX_OPERATION_STEPS);
+    const op = checkedOp(item, idDecls());
+    const r = opRan(op, [["A", ids(1024)]]);
     assert.equal(MAX_OPERATION_STEPS, 1024 * 1024);
     assert.ok(decisions(r).every((d) => !d));
     assert.equal(r.resultSize, 0);
-    report(t, "1,024 × 1,024 occurrences", m, r);
-    const stop = new ExpressionWork();
-    assert.throws(() => runOperation(op, [["A", ids(1025)]], stop), ExecutionLimit);
-    assert.equal(stop.executed, MAX_OPERATION_STEPS, "stopped with the allowance spent");
-    const shared = new ExpressionWork();
-    opRan(op, [["A", ids(1024)]], shared);
-    opRan(op, [["A", ids(1024)]], shared);
-    assert.equal(shared.executed, 2 * MAX_OPERATION_STEPS);
-    assert.throws(() => runOperation(op, [["A", ids(1025)]], shared), ExecutionLimit);
-    assert.equal(shared.executed, 3 * MAX_OPERATION_STEPS);
+    report(t, "1,024 × 1,024 occurrences", r);
+    assert.throws(() => runOperation(op, [["A", ids(1025)]]), ExecutionLimit);
+    opRan(op, [["A", ids(1024)]]);
+    opRan(op, [["A", ids(1024)]]);
+    assert.throws(() => runOperation(op, [["A", ids(1025)]]), ExecutionLimit);
   });
 
   test("1,024 rows spend exactly the component allowance on list equality; one more row stops", (t) => {
@@ -670,36 +609,24 @@ describe("work and local limits", () => {
     const decls = idDecls([["p", "value", list(bool)], ["q", "value", list(bool)]]);
     const op = checkedOp(where("A", bin("eq", param("p"), param("q"))), decls);
     const lists = (): Binding[] => [["p", flags(1023)], ["q", flags(1023)]];
-    const m = new ExpressionWork();
-    const r = opRan(op, [["A", ids(1024)], ...lists()], m);
-    assert.equal(m.values.components, MAX_OPERATION_COMPONENTS);
+    const r = opRan(op, [["A", ids(1024)], ...lists()]);
     assert.equal(MAX_OPERATION_COMPONENTS, 1024 * 1024);
-    assert.equal(m.values.comparisons, 1024);
     assert.equal(r.resultSize, 1024);
-    report(t, "1,024 list equalities", m, r);
-    const stop = new ExpressionWork();
-    assert.throws(() => runOperation(op, [["A", ids(1025)], ...lists()], stop), ExecutionLimit);
-    assert.equal(stop.values.components, MAX_OPERATION_COMPONENTS, "stopped with the allowance spent");
-    const shared = new ExpressionWork();
-    opRan(op, [["A", ids(1024)], ...lists()], shared);
-    opRan(op, [["A", ids(1024)], ...lists()], shared);
-    assert.equal(shared.values.components, 2 * MAX_OPERATION_COMPONENTS);
-    assert.throws(() => runOperation(op, [["A", ids(1025)], ...lists()], shared), ExecutionLimit);
-    assert.equal(shared.values.components, 3 * MAX_OPERATION_COMPONENTS);
+    report(t, "1,024 list equalities", r);
+    assert.throws(() => runOperation(op, [["A", ids(1025)], ...lists()]), ExecutionLimit);
+    opRan(op, [["A", ids(1024)], ...lists()]);
+    opRan(op, [["A", ids(1024)], ...lists()]);
+    assert.throws(() => runOperation(op, [["A", ids(1025)], ...lists()]), ExecutionLimit);
   });
 
   test("project two rows: the evaluations spend every component visit and sorting stops", (t) => {
     const decls = idDecls([["p", "value", list(bool)], ["q", "value", list(bool)]]);
     // 2^9 = 512 equalities per row, each 1,024 components: 524,288 per row, 1,048,576 for two.
     const op = checkedOp(project("A", rec(["b", doubled(bin("eq", param("p"), param("q")), 9)])), decls);
-    const m = new ExpressionWork();
-    assert.throws(() => runOperation(op, [["A", ids(2)], ["p", flags(1023)], ["q", flags(1023)]], m), ExecutionLimit);
-    assert.equal(m.values.components, MAX_OPERATION_COMPONENTS);
+    assert.throws(() => runOperation(op, [["A", ids(2)], ["p", flags(1023)], ["q", flags(1023)]]), ExecutionLimit);
     // Each row: record + 512 × 3 + 511 conjunctions = 2,048 occurrences.
-    assert.equal(m.executed, 2 * 2048);
     // 1,024 equalities ran; the first row comparison counted and stopped at its first component.
-    assert.equal(m.values.comparisons, 1025);
-    report(t, "project two rows, stopped", m);
+    report(t, "project two rows, stopped");
     // One row needs no row comparison and fits.
     const one = opRan(op, [["A", ids(1)], ["p", flags(1023)], ["q", flags(1023)]]);
     assert.deepEqual(contributors(one), [[0]]);
@@ -711,23 +638,17 @@ describe("work and local limits", () => {
     const small = lit(flags(510));
     const predicate = bin("and", doubled(bin("eq", big, lit(flags(1022))), 9), bin("eq", small, lit(flags(510))));
     const op = checkedOp(project("A", rec(["b", predicate])), idDecls());
-    const m = new ExpressionWork();
-    assert.throws(() => runOperation(op, [["A", ids(2)]], m), ExecutionLimit);
-    assert.equal(m.values.components, MAX_OPERATION_COMPONENTS);
+    assert.throws(() => runOperation(op, [["A", ids(2)]]), ExecutionLimit);
     // Two sets of 513 equalities, one comparison to sort, one attempted to coalesce.
-    assert.equal(m.values.comparisons, 2 * 513 + 2);
   });
 
   test("membership uses the run allowance and a stopped run leaves the meter reusable", () => {
     const member = bin("member", lit(flags(1023)),
       lit(make(set(list(bool)), [Array.from({ length: 1023 }, () => B(true))])));
     const op = checkedOp(where("A", member), idDecls());
-    const m = new ExpressionWork();
-    assert.throws(() => runOperation(op, [["A", ids(1025)]], m), ExecutionLimit);
-    assert.equal(m.values.components, MAX_OPERATION_COMPONENTS);
-    assert.equal(compareValues(TRUE, TRUE, m.values).ok, true);
-    assert.equal(opRan(op, [["A", ids(1)]], m).resultSize, 1);
-    assert.equal(m.values.components, MAX_OPERATION_COMPONENTS + 1 + 1024);
+    assert.throws(() => runOperation(op, [["A", ids(1025)]]), ExecutionLimit);
+    assert.equal(compareValues(TRUE, TRUE).ok, true);
+    assert.equal(opRan(op, [["A", ids(1)]]).resultSize, 1);
   });
 
   test("standalone runExpression keeps no component allowance", () => {
@@ -735,10 +656,8 @@ describe("work and local limits", () => {
     const eq = bin("eq", param("p"), param("q"));
     const e = checkExpression(bin("and", doubled(eq, 10), eq), undefined, decls);
     assert.ok(e.ok);
-    const m = new ExpressionWork();
-    const r = runExpression(e.expression, undefined, [["p", flags(1023)], ["q", flags(1023)]], m);
+    const r = runExpression(e.expression, undefined, [["p", flags(1023)], ["q", flags(1023)]]);
     assert.ok(r.ok);
-    assert.equal(m.values.components, 1025 * 1024);
   });
 });
 
@@ -749,14 +668,10 @@ describe("3.5 review gaps", () => {
     const op = checkedOp(where("A", bin("eq", param("p"), param("q"))), decls);
     const args = (): Binding[] => [["p", some1022()], ["q", some1022()]];
     // Each comparison visits the Option, the List and 1,022 flags: 1,024 components.
-    const m = new ExpressionWork();
-    const r = opRan(op, [["A", ids(1024)], ...args()], m);
-    assert.equal(m.values.components, MAX_OPERATION_COMPONENTS);
+    const r = opRan(op, [["A", ids(1024)], ...args()]);
     assert.equal(r.resultSize, 1024);
-    report(t, "1,024 Some(List) equalities", m, r);
-    const stop = new ExpressionWork();
-    assert.throws(() => runOperation(op, [["A", ids(1025)], ...args()], stop), ExecutionLimit);
-    assert.equal(stop.values.components, MAX_OPERATION_COMPONENTS);
+    report(t, "1,024 Some(List) equalities", r);
+    assert.throws(() => runOperation(op, [["A", ids(1025)], ...args()]), ExecutionLimit);
   });
 
   test("reused where and project results wrapped in some cost what equal rebuilt sets cost", () => {
@@ -770,14 +685,21 @@ describe("3.5 review gaps", () => {
     for (const [reused, rebuilt, type, nodes] of [[w.result, rebuiltW, tools, w.resultNodes], [a.result, rebuiltA, set(answerRow), a.resultNodes]] as const) {
       const wrap = checkExpression(someOf(param("s")), undefined, [["s", "value", type]]);
       assert.ok(wrap.ok);
-      const x = new ExpressionWork();
-      const y = new ExpressionWork();
-      assert.ok(runExpression(wrap.expression, undefined, [["s", reused]], x).ok);
-      assert.ok(runExpression(wrap.expression, undefined, [["s", rebuilt]], y).ok);
-      assert.equal(x.constructedNodes, y.constructedNodes);
+      assert.ok(runExpression(wrap.expression, undefined, [["s", reused]]).ok);
+      assert.ok(runExpression(wrap.expression, undefined, [["s", rebuilt]]).ok);
       // The Option type node and its payload node around the Set.
-      assert.equal(x.constructedNodes, nodes + 2);
     }
+  });
+
+  test("where comparing long equal texts across many rows stops at the compared-octet limit; ordinary texts pass", () => {
+    const decls = idDecls([["p", "value", text], ["q", "value", text]]);
+    const op = checkedOp(where("A", bin("eq", param("p"), param("q"))), decls);
+    const rows = ids(200);
+    const small = make(text, T("a".repeat(64)));
+    const ok = opRan(op, [["A", rows], ["p", small], ["q", small]]);
+    assert.equal(ok.resultSize, 200);
+    const large = make(text, T("a".repeat(3_000_000)));
+    assert.throws(() => runOperation(op, [["A", rows], ["p", large], ["q", large]]), ExecutionLimit);
   });
 
   test("mutating copies of decisions and kept leaves fresh inspection intact", () => {

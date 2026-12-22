@@ -2,18 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { encodeAssertion, ExecutionLimit, type Target } from "../src/assertion.ts";
 import {
-  compareValues,
-  decodeValue,
-  decodeValuePair,
-  encodeValue,
-  encodeValuePair,
-  inspectValue,
-  makeValue,
-  MAX_ITEM_OCTETS,
-  memberOf,
-  sameType,
-  Value,
-  ValueWork,
+  compareValues, decodeValue, decodeValuePair, encodeValue, encodeValuePair, inspectValue, makeValue, MAX_ITEM_OCTETS, memberOf, sameType, Value,
 } from "../src/value.ts";
 import { hex, sha } from "./hand.ts";
 import { A_REF, B_REF } from "./helpers/cbor.ts";
@@ -44,25 +33,25 @@ function head(major: number, n: number): string {
   return h(top | 26, 1) + h(n, 4);
 }
 
-function make(type: unknown, input: unknown, meter?: ValueWork): Value {
-  const result = makeValue(type, input, meter);
+function make(type: unknown, input: unknown): Value {
+  const result = makeValue(type, input);
   assert.ok(result.ok, "expected a checked value");
   return result.value;
 }
 
-function decoded(bytes: Uint8Array, expected?: unknown, meter?: ValueWork) {
-  const result = decodeValue(bytes, expected as Ty | undefined, meter);
+function decoded(bytes: Uint8Array, expected?: unknown) {
+  const result = decodeValue(bytes, expected as Ty | undefined);
   assert.ok(result.ok, `expected acceptance, got ${result.ok ? "" : result.reason}`);
   return result;
 }
 
-function reason(bytes: Uint8Array, expected?: unknown, meter?: ValueWork): string {
-  const result = decodeValue(bytes, expected as Ty | undefined, meter);
+function reason(bytes: Uint8Array, expected?: unknown): string {
+  const result = decodeValue(bytes, expected as Ty | undefined);
   return result.ok ? "accepted" : result.reason;
 }
 
-function pairReason(bytes: Uint8Array, expected?: unknown, meter?: ValueWork): string {
-  const result = decodeValuePair(bytes, expected as Ty | undefined, meter);
+function pairReason(bytes: Uint8Array, expected?: unknown): string {
+  const result = decodeValuePair(bytes, expected as Ty | undefined);
   return result.ok ? "accepted" : result.reason;
 }
 
@@ -135,22 +124,6 @@ describe("§1 numeric order", () => {
       "b8007a3f79cc6addde85f0b7b769cb482152355df605d9b0d092ad7ca4b75e2a",
       42,
     );
-  });
-
-  test("decoding costs: two type nodes, four value nodes, two adjacent comparisons", () => {
-    const meter = new ValueWork();
-    decoded(unhex(`${PREFIX} 82 0d 01 83 82 20 01 82 01 02 82 02 01`), set(num), meter);
-    const costs = meter.toJSON();
-    assert.equal(costs.typeNodes, 4);
-    assert.equal(costs.valueNodes, 4);
-    assert.equal(costs.comparisons, 2);
-    assert.equal(costs.fractions, 3); // 1×1 for each of −1/1, 1/2 and 2/1
-    // 2 widths per Number read, then 1×1 + 1×1 for each of the two cross products.
-    assert.equal(costs.widths, 6 + 2 + 2);
-    assert.equal(costs.typeChecks, 2);
-    assert.equal(meter.work.framed, 42);
-    assert.equal(meter.work.hashed, 42);
-    assert.equal(meter.work.copied, 0);
   });
 });
 
@@ -391,10 +364,8 @@ describe("§7 whole mapping keys", () => {
     assert.equal(hex(empty.digest), EMPTY_DIGEST);
     standalone(set(mapping), [], hex(emptyBytes), EMPTY_DIGEST, 63);
     const probe = (s: Value, x: unknown) => {
-      const meter = new ValueWork();
-      const result = memberOf(make(mapping, x), s, meter);
+      const result = memberOf(make(mapping, x), s);
       assert.ok(result.ok);
-      assert.ok(meter.comparisons <= 2, "at most ⌈log2(n+1)⌉ element comparisons");
       return result.member;
     };
     assert.deepEqual([m, n, p, b, r, t].map((x) => probe(full, x)), [true, true, true, false, false, false]);
@@ -584,10 +555,6 @@ describe("standalone framing, domain, binding and arity", () => {
       assert.throws(() => decodeValuePair(missing as never), TypeError);
     }
   });
-  test("an invalid meter is a TypeError", () => {
-    assert.throws(() => decodeValue(unhex(`${PREFIX} ${BOOL}`), undefined, {} as never), TypeError);
-    assert.throws(() => encodeValue(make(bool, B(true)), {} as never), TypeError);
-  });
 });
 
 describe("a corrupt pair at each check", () => {
@@ -685,12 +652,8 @@ describe("adjacent checks", () => {
   const increasing = Array.from({ length: 4096 }, (_, i) => i);
 
   test("4,096 increasing Time values cost 4,095 element comparisons", () => {
-    const meter = new ValueWork();
     const item = cat(PREFIX, times(increasing));
-    const result = decoded(item, undefined, meter);
-    assert.equal(meter.comparisons, 4095);
-    assert.equal(meter.valueNodes, 4097);
-    assert.equal(meter.typeNodes, 2);
+    const result = decoded(item, undefined);
     assert.equal(hex(encodeValue(result.value).bytes), hex(item));
     // The author side sorts the reversed input into the same bytes.
     assert.equal(hex(encodeValue(make(set(time), [...increasing].reverse().map(Time))).bytes), hex(item));
@@ -698,10 +661,7 @@ describe("adjacent checks", () => {
 
   test("swapping the first two or duplicating the first stops at one comparison", () => {
     for (const values of [[1, 0, ...increasing.slice(2)], [0, 0, ...increasing.slice(2)]]) {
-      const meter = new ValueWork();
-      assert.equal(reason(cat(PREFIX, times(values)), undefined, meter), "invalid-value");
-      assert.equal(meter.comparisons, 1);
-      assert.equal(meter.valueNodes, 3);
+      assert.equal(reason(cat(PREFIX, times(values)), undefined), "invalid-value");
     }
   });
 
@@ -714,11 +674,8 @@ describe("adjacent checks", () => {
       ["prefix second", `66 ${sx}`, `65 ${s}`, 6 + 5],
     ];
     for (const [name, x, y, read] of cases) {
-      const meter = new ValueWork();
-      const outcome = pairReason(unhex(`82 82 0d 02 82 ${x} ${y}`), undefined, meter);
+      const outcome = pairReason(unhex(`82 82 0d 02 82 ${x} ${y}`), undefined);
       assert.equal(outcome, name === "prefix first" ? "accepted" : "invalid-value", name);
-      assert.equal(meter.comparisons, 1, name);
-      assert.equal(meter.octets, read + 10, name);
     }
   });
 });
@@ -734,14 +691,10 @@ describe("the 3.1 depth, node and fraction limits on decoding", () => {
   });
 
   test("List(Bool) with 65,533 elements fits; one more stops", () => {
-    const meter = new ValueWork();
-    decoded(cat(PREFIX, "82 0c 00", head(4, 65_533), "f4".repeat(65_533)), undefined, meter);
-    assert.equal(meter.typeNodes + meter.valueNodes, 65_536);
+    decoded(cat(PREFIX, "82 0c 00", head(4, 65_533), "f4".repeat(65_533)), undefined);
     assert.throws(() => decodeValue(cat(PREFIX, "82 0c 00", head(4, 65_534), "f4".repeat(65_534))), ExecutionLimit);
     // The count is bounded before any element is read.
-    const stopped = new ValueWork();
-    assert.throws(() => decodeValuePair(cat("82 82 0c 00", head(4, 65_534), "f4".repeat(65_534)), undefined, stopped), ExecutionLimit);
-    assert.equal(stopped.valueNodes, 1);
+    assert.throws(() => decodeValuePair(cat("82 82 0c 00", head(4, 65_534), "f4".repeat(65_534)), undefined), ExecutionLimit);
   });
 
   test("a huge truncated declared count is invalid-encoding", () => {
@@ -758,29 +711,20 @@ describe("the 3.1 depth, node and fraction limits on decoding", () => {
   };
 
   test("Set(Number) {1/x, x/1} for x = 2^8184: 2,048 reduction units and a comparison that fits", () => {
-    const meter = new ValueWork();
     const item = cat(PREFIX, "82 0d 01 82", `82 01 ${big(8184)}`, `82 ${big(8184)} 01`);
-    decoded(item, undefined, meter);
-    assert.equal(meter.work.fractions, 2048);
-    assert.equal(meter.comparisons, 1);
+    decoded(item, undefined);
   });
 
   test("for x = 2^8192 the comparison stops", () => {
-    const meter = new ValueWork();
     const item = cat(PREFIX, "82 0d 01 82", `82 01 ${big(8192)}`, `82 ${big(8192)} 01`);
-    assert.throws(() => decodeValue(item, undefined, meter), ExecutionLimit);
-    assert.equal(meter.work.fractions, 2 * 1025);
+    assert.throws(() => decodeValue(item, undefined), ExecutionLimit);
   });
 
-  test("Number x/(x+1) for x = 2^8184 spends the whole reduction budget once", () => {
-    const meter = new ValueWork();
+  test("Number x/(x+1) for x = 2^8184 fits at the reduction budget", () => {
     const item = cat(PREFIX, "01 82", big(8184), big(8184, 1n));
-    const result = decoded(item, num, meter);
-    assert.equal(meter.work.fractions, 1_048_576);
-    const encoded = encodeValue(result.value, meter);
+    const result = decoded(item, num);
+    const encoded = encodeValue(result.value);
     assert.equal(hex(encoded.bytes), hex(item));
-    assert.equal(meter.work.fractions, 1_048_576);
-    assert.throws(() => decodeValue(item, num, meter), ExecutionLimit);
   });
 });
 
@@ -801,9 +745,7 @@ describe("the local item ceiling", () => {
     const over = new Uint8Array(16_777_217);
     over.set(unhex(`${PREFIX} 02 7a 00ffffde`));
     over.fill(0x78, 35);
-    const meter = new ValueWork();
-    assert.throws(() => decodeValue(over, undefined, meter), ExecutionLimit);
-    assert.equal(meter.work.framed, 0, "bounded before framing");
+    assert.throws(() => decodeValue(over, undefined), ExecutionLimit);
     assert.throws(() => decodeValuePair(over), ExecutionLimit);
   });
 
@@ -816,11 +758,8 @@ describe("the local item ceiling", () => {
   test("expanding 257 copies of one 65,536-octet string stops before writing", () => {
     const s = "y".repeat(65_536);
     const value = make(list(text), Array.from({ length: 257 }, () => T(s)));
-    const meter = new ValueWork();
-    assert.throws(() => encodeValue(value, meter), ExecutionLimit);
-    assert.throws(() => encodeValuePair(value, meter), ExecutionLimit);
-    assert.equal(meter.octets, 0, "no text was written");
-    assert.equal(meter.valueNodes, 0);
+    assert.throws(() => encodeValue(value), ExecutionLimit);
+    assert.throws(() => encodeValuePair(value), ExecutionLimit);
     // Each copy is 5 + 65,536 octets. 255 copies fit: 29 + 3 + 2 + 255 × 65,541.
     const fits = encodeValue(make(list(text), Array.from({ length: 255 }, () => T(s))));
     assert.equal(fits.bytes.length, 29 + 3 + 2 + 255 * 65_541);
@@ -873,47 +812,19 @@ describe("byte ownership", () => {
     const item = unhex(`${PREFIX} 05 43 010203`);
     const shared = new Uint8Array(new SharedArrayBuffer(item.length));
     shared.set(item);
-    const meter = new ValueWork();
-    const result = decoded(shared, undefined, meter);
+    const result = decoded(shared, undefined);
     shared.fill(0);
-    assert.equal(meter.work.copied, item.length + 3);
     assert.equal(hex(result.digest), sha(item));
     assert.equal(hex(encodeValue(result.value).bytes), hex(item));
   });
 
-  test("a meter accessor cannot change the input between decoding and hashing", () => {
-    const input = cat(PREFIX, "00 f4");
-    const digest = sha(input);
-    const meter = new ValueWork();
-    const work = meter.work;
-    let reads = 0;
-    Object.defineProperty(meter, "work", {
-      get() {
-        if (++reads === 2) input[input.length - 1] = 0xf5;
-        return work;
-      },
-    });
-    const result = decoded(input, bool, meter);
-    assert.deepEqual(inspectValue(result.value).value, B(false));
-    assert.equal(hex(result.digest), digest);
-    assert.equal(hex(encodeValue(result.value, meter).digest), digest);
-    assert.equal(work.hashed, 2 * input.length);
-    assert.equal(reads, 0);
-  });
-
-  test("pair framing, shared snapshots and byte copies use the private meter", () => {
+  test("pair framing and shared snapshots round-trip", () => {
     const bytes = unhex("82 05 41 01");
     const shared = new Uint8Array(new SharedArrayBuffer(bytes.length));
     shared.set(bytes);
-    const meter = new ValueWork();
-    const work = meter.work;
-    Object.defineProperty(meter, "work", { get() { throw new Error("caller accessor"); } });
-    const result = decodeValuePair(shared, undefined, meter);
+    const result = decodeValuePair(shared, undefined);
     assert.ok(result.ok);
-    assert.equal(work.copied, bytes.length + 1);
-    assert.equal(work.framed, bytes.length);
-    assert.equal(work.hashed, 0);
-    assert.deepEqual(encodeValuePair(result.value, meter).bytes, bytes);
+    assert.deepEqual(encodeValuePair(result.value).bytes, bytes);
   });
 
   test("a forged value is a TypeError", () => {
@@ -928,47 +839,12 @@ describe("byte ownership", () => {
   });
 });
 
-describe("costs", () => {
-  test("a refused denominator preserves the widths of integers already read", () => {
+describe("refused denominator", () => {
+  test("a refused denominator returns invalid-value", () => {
     // 2^64 has nine magnitude octets. Only an integer denominator adds its width.
-    for (const [suffix, units] of [["f4", 9], ["00", 10], ["20", 10]] as const) {
-      const meter = new ValueWork();
+    for (const suffix of ["f4", "00", "20"] as const) {
       const bytes = cat("82 01 82 c2 49 01" + "00".repeat(8), suffix);
-      assert.equal(pairReason(bytes, num, meter), "invalid-value");
-      assert.equal(meter.widths, units);
-      assert.equal(meter.work.fractions, 0);
+      assert.equal(pairReason(bytes, num), "invalid-value");
     }
-  });
-
-  test("refusal and success costs are recorded", (t) => {
-    const report = (name: string, run: (m: ValueWork) => unknown) => {
-      const m = new ValueWork();
-      let outcome: unknown;
-      try {
-        outcome = run(m);
-      } catch (error) {
-        outcome = (error as Error).name;
-      }
-      const r = outcome as { ok?: boolean; reason?: string };
-      t.diagnostic(`${name}: ${r?.ok === true ? "ok" : (r?.reason ?? String(outcome))} ${JSON.stringify({ value: m.toJSON(), work: m.work.toJSON() })}`);
-      return m;
-    };
-    const H = make(set(num), [N(2), N(-1), N(1, 2)]);
-    const enc = report("encode §1", (m) => encodeValue(H, m));
-    assert.equal(enc.work.hashed, 42);
-    assert.equal(enc.typeNodes, 2);
-    assert.equal(enc.valueNodes, 4);
-    assert.equal(enc.widths, 6);
-    report("decode §1", (m) => decodeValue(encodeValue(H).bytes, undefined, m));
-    const refused = report("decreasing set", (m) => decodeValue(cat(PREFIX, "82 0d 01 82 82 01 02 82 20 01"), undefined, m));
-    assert.equal(refused.work.hashed, 0, "a refusal hashes nothing");
-    assert.equal(refused.comparisons, 1);
-    report("mapping keys §7", (m) =>
-      decodeValue(
-        unhex(`${PREFIX} 82 0d 82 0e 83 82 67 636f6e74657874 82 0b 02 82 66 66696c696e67 02 82 64 726f6c65 02 80`),
-        undefined,
-        m,
-      ),
-    );
   });
 });

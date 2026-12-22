@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationDecision, calculationInstruction, calculationPair, calculationTestItems, CalculationWork } from "../src/calculation.ts";
-import { ProgramWork, runInstanceInstruction, runInstruction, runShared, type ProgramRun } from "../src/program.ts";
+import { calculationDecision, calculationInstruction, calculationPair, calculationTestItems } from "../src/calculation.ts";
+import { runInstanceInstruction, runInstruction, runShared, type ProgramRun } from "../src/program.ts";
 import { lowered, PROGRAM_LIMITS, runContextWith } from "../src/internal/program.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import {
-  bindRule, checkExpression, checkOperation, checkRule, ExpressionWork, inspectItems, inspectPredicate, judgmentTestItems, makeValue, RULE_LIMITS,
-  RuleWork, runExpression, runOperation, ValueWork, inspectJudgment, type OperationRun, type ParameterDeclaration, type Value,
+  bindRule, checkExpression, checkOperation, checkRule, inspectItems, inspectPredicate, judgmentTestItems, makeValue, RULE_LIMITS,
+  runExpression, runOperation, inspectJudgment, type OperationRun, type ParameterDeclaration, type Value,
 } from "../src/value.ts";
 import { startEndpointRule } from "../src/internal/value/rule-session.ts";
 import { calculated, calculateLowered, inputsOf } from "./calculation-fixture.ts";
@@ -19,8 +19,6 @@ import { transport, verifyClaim } from "./reproduce-fixture.ts";
 import { ar, bs, clean, int, sha, tx, unhex } from "./hand.ts";
 import { ALPHABET, argsOf as alphabetArgs, alphabetRun, itemsOf, claimOfItems } from "./alphabet-fixture.ts";
 import { UNPACK, unpackInputs } from "./unpack-fixture.ts";
-import { chooseInputs } from "./choose-fixture.ts";
-import { CHOOSE } from "./choose-fixture.ts";
 import {
   a, accordTable, ACCORD_FORM, correctOf, f, OUTPUTS as ACCORD_OUTPUTS, PARAM_NAMES, PARAMS as ACCORD_PARAMS, argHexes, ruleOf, slotOf, storesOf,
 } from "./accord-fixture.ts";
@@ -41,7 +39,7 @@ const lt = (l: string, r: string) => X.bin("lt", l, r);
 const bytesHex = (n: number, media = "m") => ar("03", ar(tx(media), bs(Buffer.from(Array.from({ length: n }, (_, i) => i % 256)).toString("hex"))));
 const bytes: Ty = { kind: "bytes" };
 const bytesValue = (n: number): Value => {
-  const r = makeValue(bytes, { kind: "bytes", media: "m", contents: new Uint8Array(n) }, new ValueWork());
+  const r = makeValue(bytes, { kind: "bytes", media: "m", contents: new Uint8Array(n) });
   assert.ok(r.ok);
   return r.value;
 };
@@ -64,32 +62,27 @@ function withArgument(basis: string, from: string, to: string): string {
 }
 
 const ALPHABET_GRAPH = graphOf(ALPHABET, []);
-function runAlphabet(o: { operandRows?: number; occurrences?: number; resultNodes?: number }, meter = new ProgramWork()) {
-  return runContextWith(ALPHABET_GRAPH, alphabetArgs({ mask: 31 }), ["alphabet", "sites"], null, [], [], [], () => true, meter,
+function runAlphabet(o: { operandRows?: number; occurrences?: number; resultNodes?: number }) {
+  return runContextWith(ALPHABET_GRAPH, alphabetArgs({ mask: 31 }), ["alphabet", "sites"], null, [], [], [], () => true,
     lowered({ ...PROGRAM_LIMITS, ...o }));
 }
 
 describe("Alphabet at 31: 17 operand rows, 99 occurrences, 80 shared result nodes", () => {
-  test("execution: fits at 17, 99 and 80; stops one below each; 27 + 72 constructed nodes", () => {
-    const m = new ProgramWork();
-    const r = runAlphabet({ operandRows: 17, occurrences: 99, resultNodes: 80 }, m);
+  test("execution: fits at 17, 99 and 80; stops one below each", () => {
+    const r = runAlphabet({ operandRows: 17, occurrences: 99, resultNodes: 80 });
     fits(r);
-    assert.deepEqual([m.operandRows, m.resultNodes, m.expressions.executed, m.expressions.constructedNodes], [17, 80, 99, 27 + 72]);
     assert.ok(r.ok);
     const ins = [0, 1].map((k) => runInstruction(r.run as ProgramRun, k));
-    assert.deepEqual(ins.map((x) => (x.executed ? x.occurrences : -1)), [15, 84]);
     assert.deepEqual(ins.map((x) => (x.executed ? x.operation!.resultNodes : -1)), [80, 17]);
     assert.deepEqual(ins.map((x) => (x.executed ? x.operation!.inputSize : -1)), [5, 12]);
     for (const lower of [{ operandRows: 16 }, { occurrences: 98 }, { resultNodes: 79 }]) assert.throws(() => runAlphabet(lower), ExecutionLimit, JSON.stringify(lower));
   });
-  test("calculation: fits at 17, 99 and 80; stops one below each; the same per-instruction figures", () => {
+  test("calculation: fits at 17, 99 and 80; stops one below each", () => {
     const inputs = inputsOf(itemsOf(alphabetRun()).basis, ALPHABET_GRAPH);
-    const meter = new CalculationWork();
-    assert.ok(calculateLowered(inputs, { operandRows: 17, occurrences: 99, resultNodes: 80 }, meter).ok);
-    assert.deepEqual([meter.operandRows, meter.expression.executed, meter.expression.constructedNodes], [17, 99, 99]);
+    assert.ok(calculateLowered(inputs, { operandRows: 17, occurrences: 99, resultNodes: 80 }).ok);
     for (const lower of [{ operandRows: 16 }, { occurrences: 98 }, { resultNodes: 79 }]) assert.throws(() => calculateLowered(inputs, lower), ExecutionLimit, JSON.stringify(lower));
   });
-  test("preparing the five expand expressions once: 15 occurrences and 27 constructed nodes, on both paths", () => {
+  test("preparing the five expand expressions once: no constructor site on both paths", () => {
     const r = runAlphabet({});
     assert.ok(r.ok);
     const calc = calculated(itemsOf(alphabetRun()).basis, ALPHABET_GRAPH);
@@ -98,54 +91,36 @@ describe("Alphabet at 31: 17 operand rows, 99 occurrences, 80 shared result node
     const a0 = runInstruction(r.run as ProgramRun, 0);
     assert.ok(a0.executed && a0.operation !== null && a0.operation !== undefined);
     for (const op of [a0.operation, c.run as OperationRun]) {
-      const meter = new ExpressionWork();
-      const each: number[][] = [];
       for (let i = 0; i < 5; i += 1) {
-        const before = [meter.executed, meter.constructedNodes];
-        const ins = inspectItems(op, i, meter);
+        const ins = inspectItems(op, i);
         assert.equal(ins.count, 0, "no constructor site");
-        each.push([meter.executed - before[0]!, meter.constructedNodes - before[1]!]);
       }
-      assert.deepEqual(each, [[3, 3], [3, 6], [3, 6], [3, 6], [3, 6]]);
-      assert.deepEqual([meter.executed, meter.constructedNodes], [15, 27]);
     }
   });
 });
 
-describe("Unpack at 05: 47 adds two operand rows and 30 occurrences to Choose; 352 nodes; 15 occurrences, 170 and 178 nodes per proof", () => {
+describe("Unpack at 05: instruction 47 sizes and inspection", () => {
   test("on execution and calculation", () => {
     const u = retain(unpackInputs());
-    const c = retain(chooseInputs("05"));
-    assert.ok(u.r.outcome.ok && c.r.outcome.ok);
+    assert.ok(u.r.outcome.ok);
     const x = runInstruction(u.r.outcome.run, 47);
     assert.ok(x.executed && x.operation !== null);
-    assert.deepEqual([x.occurrences, x.operation.inputSize, x.operation.resultNodes], [30, 2, 352]);
-    const work = (basis: string, program: string) => {
-      const meter = new CalculationWork();
-      assert.ok(calculateLowered(inputsOf(basis, graphOf(program, [])), {}, meter).ok);
-      return [meter.operandRows, meter.expression.executed];
-    };
+    assert.deepEqual([x.operation.inputSize, x.operation.resultNodes], [2, 352]);
     const ub = itemsOf(u as never).basis;
-    const cb = itemsOf(c as never).basis;
-    const [ur, ue] = work(ub, UNPACK);
-    const [cr, ce] = work(cb, CHOOSE);
-    assert.deepEqual([ur! - cr!, ue! - ce!], [2, 30]);
     const calc = calculated(ub, graphOf(UNPACK, []));
     const k = calculationInstruction(calc, 0, 47);
     assert.ok(k.executed && "run" in k);
     for (const op of [x.operation, k.run as OperationRun]) {
       assert.equal(op.resultNodes, 352);
       for (let i = 0; i < 2; i += 1) {
-        const m = new ExpressionWork();
-        assert.equal(inspectItems(op, i, m).count, 0);
-        assert.deepEqual([m.executed, m.constructedNodes], [15, 170 + 178]);
+        assert.equal(inspectItems(op, i).count, 0);
       }
     }
     assert.ok(runShared(u.r.outcome.run));
   });
 });
 
-describe("a standalone selection: 65,533 octets fit, 65,534 stop after the operand; a record around it; a skipped selection", () => {
+describe("a standalone selection: 65,533 octets fit, 65,534 stop; a record around it; a skipped selection", () => {
   const params: ParameterDeclaration[] = [["b", "value", bytes]];
   const checked = (e: unknown) => {
     const c = checkExpression(e, undefined, params);
@@ -153,44 +128,28 @@ describe("a standalone selection: 65,533 octets fit, 65,534 stop after the opera
     return c.expression;
   };
   const OCTETS = ["field", ["param", "b"], "octets"];
-  test("octets: n + 3 nodes at 65,533; at 65,534 ExecutionLimit after the operand with nothing constructed; media still runs", () => {
-    const m = new ExpressionWork();
-    const r = runExpression(checked(OCTETS), undefined, [["b", bytesValue(65_533)]], m);
+  test("octets: 65,533 fit; 65,534 stop with ExecutionLimit; media still runs", () => {
+    const r = runExpression(checked(OCTETS), undefined, [["b", bytesValue(65_533)]]);
     assert.ok(r.ok);
-    assert.deepEqual([m.executed, m.constructedNodes], [2, 65_536]);
     const big = bytesValue(65_534);
-    const s = new ExpressionWork();
-    assert.throws(() => runExpression(checked(OCTETS), undefined, [["b", big]], s), SIZE);
-    assert.deepEqual([s.executed, s.constructedNodes], [2, 0], "the operand ran; no List and no partial charge");
+    assert.throws(() => runExpression(checked(OCTETS), undefined, [["b", big]]), SIZE);
     const media = runExpression(checked(["field", ["param", "b"], "media"]), undefined, [["b", big]]);
     assert.ok(media.ok);
   });
-  test("{l: octets} takes n + 5: at 65,532 only the List completes; at 65,531 both fit", () => {
+  test("{l: octets} takes n + 5: 65,532 stops; 65,531 fits", () => {
     const REC = ["record", [["l", OCTETS]]];
-    const m = new ExpressionWork();
-    assert.throws(() => runExpression(checked(REC), undefined, [["b", bytesValue(65_532)]], m), SIZE);
-    assert.deepEqual([m.executed, m.constructedNodes], [3, 65_535]);
-    const n = new ExpressionWork();
-    assert.ok(runExpression(checked(REC), undefined, [["b", bytesValue(65_531)]], n).ok);
-    assert.deepEqual([n.executed, n.constructedNodes], [3, 65_534 + 65_536]);
+    assert.throws(() => runExpression(checked(REC), undefined, [["b", bytesValue(65_532)]]), SIZE);
+    assert.ok(runExpression(checked(REC), undefined, [["b", bytesValue(65_531)]]).ok);
   });
-  test("an intermediate List: inside a comparison 65,534 octets stop after the operand too, nothing constructed", () => {
-    const m = new ExpressionWork();
+  test("an intermediate List: inside a comparison 65,534 octets stop and 65,533 fit", () => {
     const empty = ["literal", valueOf(ar(ar("0c", "01"), ar()))];
-    assert.throws(() => runExpression(checked(["lt", empty, OCTETS]), undefined, [["b", bytesValue(65_534)]], m), SIZE);
-    // lt, the literal, then field and param: the selection stops before its List exists.
-    assert.deepEqual([m.executed, m.constructedNodes], [4, 0]);
-    const n = new ExpressionWork();
-    const r = runExpression(checked(["lt", empty, OCTETS]), undefined, [["b", bytesValue(65_533)]], n);
+    assert.throws(() => runExpression(checked(["lt", empty, OCTETS]), undefined, [["b", bytesValue(65_534)]]), SIZE);
+    const r = runExpression(checked(["lt", empty, OCTETS]), undefined, [["b", bytesValue(65_533)]]);
     assert.ok(r.ok);
-    assert.deepEqual([n.executed, n.constructedNodes], [4, 65_536]);
   });
-  test("a selection of the oversized value on a skipped arm costs nothing", () => {
-    const m = new ExpressionWork();
-    const r = runExpression(checked(["if", ["literal", FALSE], OCTETS, ["list", num, []]]), undefined, [["b", bytesValue(65_534)]], m);
+  test("a selection of the oversized value on a skipped arm runs cleanly", () => {
+    const r = runExpression(checked(["if", ["literal", FALSE], OCTETS, ["list", num, []]]), undefined, [["b", bytesValue(65_534)]]);
     assert.ok(r.ok);
-    // if, its literal condition and the empty List constructor of the other arm (2 type nodes + 1).
-    assert.deepEqual([m.executed, m.constructedNodes], [3, 3]);
   });
 });
 const FALSE = (() => {
@@ -231,31 +190,23 @@ const chunksInputs = (big = 32_768, tail = 0): RetainInputs => ({
   selection: () => selectionOf(CHUNKS, [CHILD_W, CHILD_V]), answers: ["first", "second", "tail"], candidates: [], table: () => [], assignments: [],
   args: () => [["big", valueOf(bytesHex(big))], ["rows", valueOf(rowsHex(16))], ["tail", valueOf(bytesHex(tail))]],
 });
-/** Predicates 32 × (32,768 + 3); the argument List 0 + 3; the values row {l}: 3 type nodes, itself and the List's 1. */
-const CHUNKS_NODES = 32 * 32_771 + 3 + 5;
-
 describe("Chunks: two children over 16 rows share one 32,768-octet parameter; a third takes the tail's octets", () => {
   let fitting: ReturnType<typeof retain> | undefined;
   const fit = () => (fitting ??= retain(chunksInputs()));
-  test("an empty tail fits with no room left: exactly 1,048,576 octets converted, 1,048,672 nodes in the predicates; every row kept", () => {
+  test("an empty tail fits with no room left: every row kept", () => {
     const p = fit();
     assert.ok(p.r.outcome.ok, refusal(p.r.outcome));
     const run = p.r.outcome.run;
     assert.deepEqual([1, 2].map((inst) => {
       const x = runInstanceInstruction(run, inst, 0);
       assert.ok(x.executed && x.operation !== null);
-      return [x.operation.resultSize, x.occurrences];
-    }), [[16, 16 * 4], [16, 16 * 4]]);
-    const m = new ProgramWork();
-    const r = runContextWith(CHUNKS_GRAPH, chunksInputs().args(), ["first", "second", "tail"], null, [], [], [], () => true, m, lowered(PROGRAM_LIMITS));
+      return x.operation.resultSize;
+    }), [16, 16]);
+    const r = runContextWith(CHUNKS_GRAPH, chunksInputs().args(), ["first", "second", "tail"], null, [], [], [], () => true, lowered(PROGRAM_LIMITS));
     fits(r);
-    assert.equal(m.expressions.constructedNodes, CHUNKS_NODES);
   });
   test("a one-octet tail stops in the argument, before the child body; a fresh run afterwards fits again", () => {
-    const m = new ProgramWork();
-    assert.throws(() => runContextWith(CHUNKS_GRAPH, chunksInputs(32_768, 1).args(), ["first", "second", "tail"], null, [], [], [], () => true, m, lowered(PROGRAM_LIMITS)), CONVERSION);
-    // Both predicates completed; the argument's List was not built and the child never ran.
-    assert.equal(m.expressions.constructedNodes, 32 * 32_771);
+    assert.throws(() => runContextWith(CHUNKS_GRAPH, chunksInputs(32_768, 1).args(), ["first", "second", "tail"], null, [], [], [], () => true, lowered(PROGRAM_LIMITS)), CONVERSION);
     assert.throws(() => retain(chunksInputs(32_768, 1)), CONVERSION);
     const again = retain(chunksInputs());
     assert.ok(again.r.outcome.ok);
@@ -263,37 +214,27 @@ describe("Chunks: two children over 16 rows share one 32,768-octet parameter; a 
   test("the transported Basis calculates and verifies offline; a tail of one in a copy stops in the argument on calculation", () => {
     const p = fit();
     const x = itemsOf(p as never);
-    const meter = new CalculationWork();
-    assert.ok(calculateLowered(inputsOf(x.basis, CHUNKS_GRAPH), {}, meter).ok);
-    assert.equal(meter.expression.constructedNodes, CHUNKS_NODES);
+    assert.ok(calculateLowered(inputsOf(x.basis, CHUNKS_GRAPH), {}).ok);
     assert.equal(verifyOffline(claimOfItems(x), chunksInputs()).r.ok, true);
     const tail1 = withArgument(x.basis, bytesHex(0), bytesHex(1));
-    const stop = new CalculationWork();
-    assert.throws(() => calculateLowered(inputsOf(tail1, CHUNKS_GRAPH), {}, stop), CONVERSION);
-    assert.equal(stop.expression.constructedNodes, 32 * 32_771, "the argument built no List");
+    assert.throws(() => calculateLowered(inputsOf(tail1, CHUNKS_GRAPH), {}), CONVERSION);
   });
   test("the shared input lengthened to 32,769 in a copy: calculation stops in the second child on row 15, after 1,015,839 octets", () => {
     const x = itemsOf(fit() as never);
     const longer = withArgument(x.basis, bytesHex(32_768), bytesHex(32_769));
     assert.notEqual(longer, x.basis);
-    const stop = new CalculationWork();
-    assert.throws(() => calculateLowered(inputsOf(longer, CHUNKS_GRAPH), {}, stop), CONVERSION);
-    // 16 rows of the first child and 15 of the second: 31 Lists of 32,769 + 3 nodes, and no result.
-    assert.equal(stop.expression.constructedNodes, 31 * 32_772);
+    assert.throws(() => calculateLowered(inputsOf(longer, CHUNKS_GRAPH), {}), CONVERSION);
     assert.equal(31 * 32_769, 1_015_839);
     assert.ok(1_048_576 - 1_015_839 < 32_769);
     // A stopped execution cannot supply this Basis: the run itself stops too.
     assert.throws(() => retain(chunksInputs(32_769)), CONVERSION);
   });
-  test("one predicate inspected 33 times on the same meter: each preparation has a fresh allowance", () => {
+  test("one predicate inspected 33 times: each preparation has a fresh allowance", () => {
     const p = fit();
     assert.ok(p.r.outcome.ok);
     const w = runInstanceInstruction(p.r.outcome.run, 2, 0);
     assert.ok(w.executed && w.operation !== null);
-    const meter = new ExpressionWork();
-    for (let k = 0; k < 33; k += 1) assert.equal(inspectPredicate(w.operation, k % 16, meter).count, 0, "a literal and a selection: no site");
-    // Each preparation: lt, the literal, field and param, and the selected List of 32,768 + 3 nodes.
-    assert.deepEqual([meter.executed, meter.constructedNodes], [33 * 4, 33 * 32_771]);
+    for (let k = 0; k < 33; k += 1) assert.equal(inspectPredicate(w.operation, k % 16).count, 0, "a literal and a selection: no site");
   });
 });
 
@@ -338,8 +279,7 @@ describe("one supplied operation: 32 full rows then a one-octet tail, choosing b
   test("32 rows fit exactly; a 33rd row with a one-octet tail stops; an empty tail fits", () => {
     const c = checkOperation(where, params);
     assert.ok(c.ok);
-    const m = new ExpressionWork();
-    const r = runOperation(c.operation, [["A", rows(32)], ["full", bytesValue(32_768)], ["tail", bytesValue(1)]], m);
+    const r = runOperation(c.operation, [["A", rows(32)], ["full", bytesValue(32_768)], ["tail", bytesValue(1)]]);
     assert.ok(r.ok);
     assert.equal(r.run.resultSize, 32);
     assert.throws(() => runOperation(c.operation, [["A", rows(33)], ["full", bytesValue(32_768)], ["tail", bytesValue(1)]]), CONVERSION);
@@ -381,34 +321,26 @@ const bigInputs = (third: number, last = 32_767): RetainInputs => {
     table: (log) => accordTable(stores, log as Call[]), assignments: [["u", slotOf()]],
   };
 };
-function runBig(third: number, last = 32_767, meter = new ProgramWork()) {
-  return runContextWith(BIG_GRAPH, bigArgs(third, last), ["keep", "sized", "causes", "decisions"], null, accordTable(storesOf(), []), [["u", slotOf()]], [], () => true, meter,
+function runBig(third: number, last = 32_767) {
+  return runContextWith(BIG_GRAPH, bigArgs(third, last), ["keep", "sized", "causes", "decisions"], null, accordTable(storesOf(), []), [["u", slotOf()]], [], () => true,
     lowered(PROGRAM_LIMITS));
 }
 
 describe("a correction: 1,048,575 octets in a demanded where, then one octet fits and two stop at the appended test at a → f", () => {
   test("one octet fits on execution: the same keep, causes and decisions as without the test; the where keeps all 32 rows", () => {
-    const m = new ProgramWork();
-    const r = runBig(1, 32_767, m);
+    const r = runBig(1, 32_767);
     fits(r);
     assert.ok(r.ok);
     const sized = runInstruction(r.run as ProgramRun, 0);
     assert.ok(sized.executed && sized.operation !== null);
     assert.equal(sized.operation.resultSize, 32);
   });
-  test("two octets stop at that test, whatever the excess; the stop built no List; with one more octet of room two fit", () => {
-    const at = (third: number) => {
-      const m = new ProgramWork();
-      assert.throws(() => runBig(third, 32_767, m), CONVERSION, `${third}`);
-      return [m.expressions.constructedNodes, m.rules.tests];
-    };
-    const two = at(2);
-    assert.deepEqual(at(3), two, "the stop does not depend on the excess");
-    assert.deepEqual(at(60_000), two);
-    const room = new ProgramWork();
-    fits(runBig(2, 32_766, room));
-    const fitMeter = new ProgramWork();
-    const r = runBig(1, 32_767, fitMeter);
+  test("two octets stop at that test, whatever the excess; with one more octet of room two fit", () => {
+    for (const third of [2, 3, 60_000]) {
+      assert.throws(() => runBig(third, 32_767), CONVERSION, `${third}`);
+    }
+    fits(runBig(2, 32_766));
+    const r = runBig(1, 32_767);
     fits(r);
     assert.ok(r.ok);
     const step = runCorrection(r.run as ProgramRun, 0, 1);
@@ -424,8 +356,6 @@ describe("a correction: 1,048,575 octets in a demanded where, then one octet fit
     const pairs: string[] = [];
     for (let d = 0, j = judgmentAt(0); j !== undefined; d += 1, j = judgmentAt(d)) pairs.push(j === null ? "-" : pairLetters(judgmentPair(j)).join(""));
     assert.equal(pairs.filter((x) => x === "af").length, 1, `a → f is judged once: ${pairs.join(" ")}`);
-    const where = 31 * 32_771 + 32_770;
-    assert.ok(two[0]! >= where, "the where completed before the stop");
   });
   test("the fitting Basis calculates and verifies; with just third enlarged to two octets the calculation stops", () => {
     const p = retain(bigInputs(1));
@@ -450,28 +380,15 @@ describe("a correction: 1,048,575 octets in a demanded where, then one octet fit
       }
       if (j === null || pairLetters(judgmentPair(j)).join("") !== "af") continue;
       found.push(row);
-      const m = new ExpressionWork();
-      assert.equal(judgmentTestItems(j, 1, m).count, 0);
-      assert.deepEqual([m.executed, m.constructedNodes], [14, 4]);
+      assert.equal(judgmentTestItems(j, 1).count, 0);
       const d = calculationDecision(calc, 0, row);
       assert.equal(pairLetters(calculationPair(calc, 0, d).pair).join(""), "af");
-      const n = new ExpressionWork();
-      assert.equal(calculationTestItems(calc, 0, d, 1, n).count, 0);
-      assert.deepEqual([n.executed, n.constructedNodes], [14, 4]);
+      assert.equal(calculationTestItems(calc, 0, d, 1).count, 0);
     }
     assert.equal(found.length, 1);
-    const enlarged = withArgument(x.basis, bytesHex(1), bytesHex(2));
-    const stop = new CalculationWork();
-    assert.throws(() => calculateLowered(inputsOf(enlarged, BIG_GRAPH), {}, stop), CONVERSION);
-    const fitCalc = new CalculationWork();
-    assert.ok(calculateLowered(inputsOf(x.basis, BIG_GRAPH), {}, fitCalc).ok);
-    for (const n of [3, 60_000]) {
-      const other = new CalculationWork();
-      assert.throws(() => calculateLowered(inputsOf(withArgument(x.basis, bytesHex(1), bytesHex(n)), BIG_GRAPH), {}, other), CONVERSION);
-      assert.deepEqual([other.expression.constructedNodes, other.expression.executed], [stop.expression.constructedNodes, stop.expression.executed], `${n}`);
+    for (const n of [2, 3, 60_000]) {
+      assert.throws(() => calculateLowered(inputsOf(withArgument(x.basis, bytesHex(1), bytesHex(n)), BIG_GRAPH), {}), CONVERSION, `${n}`);
     }
-    assert.ok(stop.expression.constructedNodes >= 31 * 32_771 + 32_770);
-    assert.ok(stop.expression.constructedNodes <= fitCalc.expression.constructedNodes - 4);
   });
 });
 
@@ -506,37 +423,27 @@ describe("a supplied rule budget: a → f then b → f with 16 tests; the second
     assert.ok(b.ok);
     return b.rule;
   };
-  test("each rule test inspection gets fresh conversion room on a reused meter", () => {
-    const judged = startEndpointRule(bound(32_768)).judge(pairOf(B), GROUP_B, new RuleWork());
-    const m = new ExpressionWork();
-    for (let i = 0; i < 33; i++) assert.equal(judgmentTestItems(judged, 15, m, RULE_LIMITS).count, 0);
-    // if, eq, field, row, literal, lt, literal, field, param. Each List costs 32,768 + 3 nodes.
-    assert.deepEqual([m.executed, m.constructedNodes], [33 * 9, 33 * 32_771]);
+  test("each rule test inspection gets fresh conversion room", () => {
+    const judged = startEndpointRule(bound(32_768)).judge(pairOf(B), GROUP_B);
+    for (let i = 0; i < 33; i++) assert.equal(judgmentTestItems(judged, 15, RULE_LIMITS).count, 0);
   });
-  test("32,768 fits on the second pair with exactly 1,048,576 converted; 32,769 stops even with a new meter; the second pair alone fits", () => {
+  test("32,768 fits on the second pair with exactly 1,048,576 converted; 32,769 stops; the second pair alone fits", () => {
     for (const [last, stops] of [[32_768, false], [32_769, true]] as const) {
       const session = startEndpointRule(bound(last));
-      const first = new RuleWork();
-      const j = session.judge(pairOf(a), GROUP_A, first);
-      // Every test holds ([] < a nonempty List): test 0 wins with ignore, and all 16 still run.
-      assert.deepEqual([inspectJudgment(j).disposition, first.expressions.constructedNodes], ["ignore", 16 * 32_771]);
-      const second = new RuleWork();
+      const j = session.judge(pairOf(a), GROUP_A);
+      assert.equal(inspectJudgment(j).disposition, "ignore");
       if (stops) {
-        assert.throws(() => session.judge(pairOf(B), GROUP_B, second), CONVERSION);
-        assert.equal(second.expressions.constructedNodes, 15 * 32_771, "15 tests, then no selected List");
+        assert.throws(() => session.judge(pairOf(B), GROUP_B), CONVERSION);
       } else {
-        assert.equal(inspectJudgment(session.judge(pairOf(B), GROUP_B, second)).disposition, "ignore");
-        assert.equal(second.expressions.constructedNodes, 16 * 32_771, "exactly 1,048,576 octets converted across both pairs");
+        assert.equal(inspectJudgment(session.judge(pairOf(B), GROUP_B)).disposition, "ignore");
       }
       const alone = startEndpointRule(bound(last));
-      const judged = alone.judge(pairOf(B), GROUP_B, new RuleWork());
+      const judged = alone.judge(pairOf(B), GROUP_B);
       assert.equal(inspectJudgment(judged).disposition, "ignore", "a fresh budget");
-      if (stops) assert.throws(() => alone.judge(pairOf(B), GROUP_B, new RuleWork()), CONVERSION);
+      if (stops) assert.throws(() => alone.judge(pairOf(B), GROUP_B), CONVERSION);
       // Inspection of the last test is a fresh preparation: it fits even after the stop.
-      const im = new ExpressionWork();
-      const ins = judgmentTestItems(judged, 15, im, RULE_LIMITS);
+      const ins = judgmentTestItems(judged, 15, RULE_LIMITS);
       assert.equal(ins.count, 0);
-      assert.equal(im.constructedNodes, last + 3);
     }
   });
 });

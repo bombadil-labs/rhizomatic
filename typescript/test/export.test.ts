@@ -94,17 +94,6 @@ describe("evidence 1: the three files from closed runs, with the expected files 
       [937, "97116c2bcbc7016808448dcfc632ed418e0fcf3a2c613a8acd96c4eac8dbab18"], [4_311, "c60fb884bb5f2ec97133e89d4f7bf9b1b665a9c5c3ba3f491c05754b60e3cefa"]]);
   });
 
-  test("the counts: 65 selections, 21 entries, 21 issuers, 16 rows and 54 members at Withdraw", () => {
-    const g = generated();
-    const w = g.withdraw.meter;
-    assert.deepEqual([w.selections, w.entries, w.issuers, w.rows, w.members, w.memberOctets, w.selectedOctets], [65, 21, 21, 16, 54, 41_674, 43_630]);
-    // 64 stored items: only the two rows of entry 19 share storage (one response, one kept body O1).
-    assert.deepEqual([w.lookups, w.stored, w.positions, w.decisions, w.copies, w.writtenOctets], [65, 64, 65, 54, 54, 41_847]);
-    // 54 member hashes of 41,674 octets, then the file once.
-    assert.deepEqual([w.hashes, w.hashedOctets], [55, 41_674 + 41_847]);
-    assert.deepEqual([g.filter.meter.entries, g.filter.meter.selections, g.read.meter.entries, g.read.meter.rows], [0, 5, 1, 1]);
-  });
-
   test("inspect all members: each passes its standalone check under 16 §2", () => {
     const g = generated();
     const kinds: Record<Example, string[]> = {
@@ -155,13 +144,10 @@ describe("evidence 1: what the walk selects at Withdraw, in process", () => {
   });
 
   test("both uses of O1 at entry 19: two positions, one member, one stored item", () => {
-    const { r, meter } = withdraw();
+    const { r } = withdraw();
     assert.ok(r.ok);
     assert.deepEqual(r.positions.slice(58, 62), [18, 41, AT.O1, AT.O1]);
     assert.equal(r.positions.filter((p) => p === AT.O1).length, 4);
-    assert.equal(meter.stored, meter.selections - 1);
-    // The descriptive total counts each appearance; the file holds each member once.
-    assert.equal(meter.selectedOctets - meter.memberOctets, 43_630 - 41_674);
   });
 
   test("delivery order: tables permuted, candidates reversed, an unrelated candidate and unrelated holdings", () => {

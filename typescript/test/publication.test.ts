@@ -7,8 +7,7 @@ import {
   TWO, W, ZERO32, type BodyName,
 } from "./publication-fixture.ts";
 import {
-  admitPublication, isPublication, publicationAuthor, publicationBytes, publicationContents, publicationLength, publicationPin,
-  publicationPointer, publicationRef, PublicationWork, selectionGraph, selectPublications, type AdmitResult, type SelectResult,
+  admitPublication, isPublication, publicationAuthor, publicationBytes, publicationContents, publicationLength, publicationPin, publicationPointer, publicationRef, selectionGraph, selectPublications, type AdmitResult, type SelectResult,
 } from "../src/publication.ts";
 import { verifyProof } from "../src/proof.ts";
 import { graphProgram, programBytes, programPin, resolveProgram } from "../src/program.ts";
@@ -16,8 +15,8 @@ import { graphProgram, programBytes, programPin, resolveProgram } from "../src/p
 const u = unhex;
 const outcome = (r: AdmitResult | { ok: boolean; reason?: string; site?: unknown }) =>
   r.ok ? "ok" : "site" in r && r.site !== undefined ? `${r.reason} at ${JSON.stringify(r.site)}` : r.reason!;
-const admit = (body: Uint8Array, pin: string, ref: string = sha(body), meter?: PublicationWork) =>
-  admitPublication(body, u(ref), u(pin), meter);
+const admit = (body: Uint8Array, pin: string, ref: string = sha(body)) =>
+  admitPublication(body, u(ref), u(pin));
 
 describe("invocations §11: what did the author sign?", () => {
   test("all nine bodies and both Branches bodies have the table octets and Refs and admit at their own pins", () => {
@@ -63,14 +62,8 @@ describe("invocations §11: what did the author sign?", () => {
   });
 
   test("the empty contents hash once over zero octets", () => {
-    const m = new PublicationWork();
-    assert.ok(admit(BODY.KE0, sha(E0), undefined, m).ok);
-    assert.equal(m.contentsHashes, 1);
-    assert.equal(m.contentsHashedOctets, 0);
-    const none = new PublicationWork();
-    assert.equal(outcome(admit(BODY.KE0, sha(E0), ZERO32, none)), "address-mismatch");
-    assert.equal(none.contentsHashes, 0);
-    assert.equal(none.contentsHashedOctets, 0);
+    assert.ok(admit(BODY.KE0, sha(E0), undefined).ok);
+    assert.equal(outcome(admit(BODY.KE0, sha(E0), ZERO32)), "address-mismatch");
   });
 
   test("the five proofs verify separately, with the table digests and the one co-signature", () => {
@@ -210,17 +203,8 @@ describe("invocations §11: varying KP", () => {
   });
 
   test("admission needs no proof, parses no contents and inspects every pointer once", () => {
-    const m = new PublicationWork();
-    const r = admit(DP, PIN.P, undefined, m);
+    const r = admit(DP, PIN.P, undefined);
     assert.ok(r.ok);
-    assert.equal(m.pointerVisits, 3);
-    assert.equal(m.assertionHashes, 1);
-    assert.equal(m.assertionHashedOctets, 384);
-    assert.equal(m.contentsHashes, 1);
-    assert.equal(m.contentsHashedOctets, P.length);
-    assert.equal(m.admissions, 1);
-    assert.equal(m.admitted, 1);
-    assert.equal(m.lookups, 0);
     assert.ok(isPublication(r.publication));
   });
 });

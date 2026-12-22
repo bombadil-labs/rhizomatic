@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { CalculationWork } from "../src/calculation.ts";
 import type { CalculationLimits } from "../src/internal/calculation.ts";
 import { lowered, PROGRAM_LIMITS, runContextWith } from "../src/internal/program.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
-import { ProgramWork, type RunProgramResult } from "../src/program.ts";
+import type { RunProgramResult } from "../src/program.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
@@ -19,8 +18,8 @@ const WORK: Record<Selected, { readonly steps: number; readonly uses: number; re
   Reports: { steps: 8, uses: 12, q: 1202, keys: 649, answers: 0, unions: 0 },
   Full: { steps: 16, uses: 24, q: 2404, keys: 1298, answers: 12, unions: 8 },
 };
-function go(s: Selected, l: Limited = {}, log: Call[] = [], meter = new ProgramWork()): RunProgramResult {
-  return runContextWith(GRAPH, argsBy(), SELECTIONS[s], 0n, tableBy(storeAt(0n), log), [["s", [0]]], [], () => true, meter,
+function go(s: Selected, l: Limited = {}, log: Call[] = []): RunProgramResult {
+  return runContextWith(GRAPH, argsBy(), SELECTIONS[s], 0n, tableBy(storeAt(0n), log), [["s", [0]]], [], () => true,
     lowered({ ...PROGRAM_LIMITS, ...l.program }), { ...DEFAULT_SEQUENCE_LIMITS, ...l.sequence } as SequenceLimits) as RunProgramResult;
 }
 const kinds = (log: readonly Call[]) => (["pins", "lookup", "answer"] as const).map((k) => log.filter((c) => c.kind === k).length);
@@ -39,14 +38,10 @@ describe("exact work of Attribution at 0", () => {
   for (const s of BOTH) {
     const w = WORK[s];
     const full = s === "Full";
-    test(`${s} on execution: ${w.steps} steps, ${w.uses} operand rows and uses, ${w.q} q octets; twelve pins and 36 lookups`, () => {
-      const m = new ProgramWork();
+    test(`${s} on execution: twelve pins and 36 lookups`, () => {
       const log: Call[] = [];
-      const r = go(s, {}, log, m);
+      const r = go(s, {}, log);
       assert.ok(r.ok, refusal(r));
-      const q = m.demands.sequence;
-      assert.deepEqual([m.steps, m.operandRows, q.uses, q.probeUses, q.useOctets], [w.steps, w.uses, w.uses, 12, w.q]);
-      assert.deepEqual([q.entries, q.pins, q.answers], [12, 12, w.answers]);
       assert.deepEqual(kinds(log), [12, 36, w.answers]);
     });
     test(`${s} on execution: each limit fits at its total and stops one short`, () => {
@@ -64,16 +59,12 @@ describe("exact work of Attribution at 0", () => {
         assert.deepEqual(kinds(log), full ? [12, 36, 11] : [11, 33, 0]);
       }
     });
-    test(`${s} on calculation: ${w.keys} key octets, ${w.uses} lookups and ${w.unions} unions; one short stops before the last use`, () => {
+    test(`${s} on calculation: fits at totals and stops one short`, () => {
       const inputs = inputsOf(itemsBy(ask(s, 0n)).basis, GRAPH);
-      const m = new CalculationWork();
-      assert.ok(calculateLowered(inputs, {}, m).ok);
-      assert.deepEqual([m.keyOctets, m.lookups, m.reserved, m.operandRows, m.unions, m.probeSteps, m.probeUses, m.reads], [w.keys, w.uses, w.uses, w.uses, w.unions, 8, 12, w.steps]);
+      assert.ok(calculateLowered(inputs, {}).ok);
       assert.ok(calculateLowered(inputs, { uses: w.uses, keyOctets: w.keys, operandRows: w.uses }).ok);
       for (const l of [{ uses: w.uses - 1 }, { keyOctets: w.keys - 1 }, { operandRows: w.uses - 1 }] as Partial<CalculationLimits>[]) {
-        const k = new CalculationWork();
-        assert.throws(() => calculateLowered(inputs, l, k), ExecutionLimit, JSON.stringify(l));
-        assert.deepEqual([k.lookups, k.unions], full ? [23, 7] : [11, 0], JSON.stringify(l));
+        assert.throws(() => calculateLowered(inputs, l), ExecutionLimit, JSON.stringify(l));
       }
     });
   }

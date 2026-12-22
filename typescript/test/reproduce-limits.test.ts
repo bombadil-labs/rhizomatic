@@ -6,7 +6,7 @@ import { ExecutionLimit } from "../src/restricted.ts";
 import { replayItemBytes } from "../src/replay.ts";
 import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot } from "../src/retain.ts";
 import { rootBindingBytes } from "../src/root.ts";
-import { VerifyWork, verifyReplay } from "../src/reproduce.ts";
+import { verifyReplay } from "../src/reproduce.ts";
 import { verifyReplayFor } from "../src/internal/calls.ts";
 import { LISTED_LIMITS } from "../src/internal/listed.ts";
 import { PROGRAM_LIMITS } from "../src/internal/program.ts";
@@ -43,12 +43,10 @@ const withdraw = (x: Partial<Verify> = {}) => verifyClaim(
 );
 const joint = (over: Partial<typeof JOINT>) => ({ sequence: { ...DEFAULT_SEQUENCE_LIMITS, joint: { ...JOINT, ...over } } });
 
-describe("work: fit and cross each limit by one", () => {
+describe("limits: fit and cross each limit by one", () => {
   test("§9's four-proof case: 4.19 fits 12 candidates and 2,702 octets; the execution 14 candidates and 3,360 octets", () => {
     const v = four();
     assert.equal(v.r.ok, true);
-    assert.deepEqual([v.meter.listed.demands.candidates, v.meter.listed.demands.octets], [12, 2702]);
-    assert.deepEqual([v.meter.bodyDeliveries, v.meter.proofDeliveries], [6, 6]);
     const listed = (over: object) => ({ listed: { ...LISTED_LIMITS, ...over } });
     assert.equal(four({ limits: listed({ candidates: 12, octets: 2702 }) }).r.ok, true);
     crosses(() => four({ limits: listed({ candidates: 11 }) }));
@@ -56,16 +54,6 @@ describe("work: fit and cross each limit by one", () => {
     assert.equal(four({ limits: joint({ candidates: 14, octets: 3360 }) }).r.ok, true);
     crosses(() => four({ limits: joint({ candidates: 13 }) }));
     crosses(() => four({ limits: joint({ octets: 3359 }) }));
-  });
-
-  test("nested meter getters cannot redirect execution or comparison work", () => {
-    for (const [part, key] of [["retain", "produce"], ["items", "equalityOctets"], ["bases", "equalityOctets"]] as const) {
-      const meter = new VerifyWork();
-      Object.defineProperty(meter[part], key, { get() { throw new Error("read a shadowed " + key); } });
-      const v = four({ meter });
-      assert.equal(v.r.ok, true);
-      assert.equal(meter.comparedOctets, 1286 + 858 + 98);
-    }
   });
 
   test("the sequence allowance is fixed before a roster callback can change it", () => {
@@ -110,7 +98,6 @@ describe("work: fit and cross each limit by one", () => {
   test("mismatches against crossings, both orders", () => {
     const ctx = four({ limits: { question: { questions: 0 } }, context: valueOf(reviewed()) });
     assert.equal(ctx.r.ok, false);
-    assert.deepEqual([ctx.meter.question.contexts, ctx.meter.question.questions], [1, 0]);
     crosses(() => four({ limits: { question: { questions: 0 } } }));
     // A roster mismatch at the first entry precedes the proof ceiling; agreement crosses it.
     const wrong = four({ rosters: () => [pin(K, J, O_REF)], limits: { listed: { ...LISTED_LIMITS, authentications: 0 } } });
@@ -123,7 +110,6 @@ describe("work: fit and cross each limit by one", () => {
       rosters: () => BOTH, bodies: BODIES, held: () => HA, limits: joint({ candidates: 0 }),
     });
     assert.equal(miss.r.ok, false);
-    assert.deepEqual([miss.meter.misses, miss.meter.lookups], [1, 0]);
     crosses(() => four({ limits: joint({ candidates: 0 }) }));
     // Extras fail before assembly; a passing run crosses the retained ceiling.
     const noKey = nineRootWith("z,aa", EMPTY_ARG);
@@ -133,7 +119,6 @@ describe("work: fit and cross each limit by one", () => {
       rosters: () => BOTH, bodies: BODIES, held: () => HA, limits: { retained: { ...REPLAY_LIMITS, octets: 0 } },
     });
     assert.equal(extra.r.ok, false);
-    assert.deepEqual([extra.meter.assemblies, extra.meter.retain.assemblies], [0, 0]);
     crosses(() => four({ limits: { retained: { ...REPLAY_LIMITS, octets: 0 } } }));
   });
 });
@@ -145,7 +130,7 @@ import { LAB, withdrawHeld } from "./helpers/relay.ts";
 const emptyArg = () => pairValue(EMPTY_ARG);
 
 describe("growth: many positions sharing one body", () => {
-  test("48 names share O and C with X and X′ alternating: 96 body deliveries and 96 proofs, one answer per name", () => {
+  test("48 names share O and C with X and X′ alternating", () => {
     const n = 48;
     const names = Array.from({ length: n }, (_, i) => `n${String(i).padStart(2, "0")}`);
     const o: RetainInputs = rInputs((log) => names.flatMap((name, i) => rColumn(name, { cProofs: i % 2 === 0 ? [X] : [X2] })(log)),
@@ -159,31 +144,23 @@ describe("growth: many positions sharing one body", () => {
     };
     const v = verifyClaim(claim, o, { rosters: () => [pin(K, J, O_REF)], bodies: collection([O_BODY, C_BODY], (b) => sha(hex(b))), held: () => HA });
     assert.equal(v.r.ok, true);
-    assert.deepEqual([v.meter.indexed, v.meter.matched, v.meter.answers, v.meter.lookups, v.meter.bodyDeliveries, v.meter.proofDeliveries],
-      [n, n, n, 2 * n, 2 * n, 2 * n]);
-    assert.deepEqual([v.meter.listed.lookups, v.meter.listed.additional], [2 * n, 1]);
-    // The final comparisons examine each item once.
-    assert.equal(v.meter.comparedOctets, unhex(claim.evaluation).length + unhex(claim.basis).length + 98);
   });
 });
 
 describe("host boundaries", () => {
-  test("reused meters accumulate; allowances are fresh, even on reentry from a decision", () => {
-    const meter = new VerifyWork();
+  test("allowances are fresh, even on reentry from a decision", () => {
     const limits = { listed: { ...LISTED_LIMITS, candidates: 12 }, ...joint({ candidates: 14 }) };
     let inner: ReturnType<typeof four> | null = null;
     const outer = verifyClaim(FOUR(), {
       ...recipient(),
       decide: () => {
-        if (inner === null) inner = four({ meter, limits });
+        if (inner === null) inner = four({ limits });
         return true;
       },
-    }, { rosters: () => BOTH, bodies: BODIES, held: () => HA, meter, limits });
+    }, { rosters: () => BOTH, bodies: BODIES, held: () => HA, limits });
     assert.equal(outer.r.ok, true);
     assert.equal(inner!.r.ok, true);
-    assert.deepEqual([meter.checks, meter.verified, meter.matched, meter.answers, meter.bodyDeliveries], [2, 2, 4, 4, 12]);
-    assert.equal(four({ meter, limits }).r.ok, true);
-    assert.equal(meter.checks, 3);
+    assert.equal(four({ limits }).r.ok, true);
   });
 
   test("a response view with a real extent inside a larger buffer; a later callback rewriting an earlier reply changes nothing", () => {
@@ -244,22 +221,20 @@ describe("host boundaries", () => {
       (e) => e === thrown);
   });
 
-  test("preflight order: meter, limits, then the roster, resolver and answer functions, before 4.18's own checks", () => {
+  test("preflight order: limits, then the roster, resolver and answer functions, before 4.18's own checks", () => {
     const items = itemsOf(FOUR());
     const r = recipient();
-    const call = (meter: unknown, roster: unknown, resolve: unknown, answer: unknown, limits?: unknown, expected: unknown = items.expected) => () =>
+    const call = (roster: unknown, resolve: unknown, answer: unknown, limits?: unknown, expected: unknown = items.expected) => () =>
       verifyReplayFor(expected, items.replay, items.evaluation, items.basis, items.invocation, r.selection(), r.args(), r.answers, [], "replay", false, null,
-        [], [], [], () => true, undefined, roster, resolve, answer, meter, limits);
+        [], [], [], () => true, undefined, roster, resolve, answer, limits);
     const f = () => null;
-    assert.throws(call({}, 1, 1, 1), /VerifyWork/);
-    assert.throws(call(new Proxy(new VerifyWork(), {}), f, f, f), /VerifyWork/);
-    assert.throws(call(new VerifyWork(), 1, 1, 1, { question: { questions: -1 } }), /lowered/);
-    assert.throws(call(new VerifyWork(), 1, 1, 1), /roster/);
-    assert.throws(call(new VerifyWork(), f, 1, 1), /resolver/);
-    assert.throws(call(new VerifyWork(), f, f, 1), /answer/);
-    assert.throws(call(new VerifyWork(), f, f, f, undefined, new Uint8Array(31)), /32 octets/);
+    assert.throws(call(1, 1, 1, { question: { questions: -1 } }), /lowered/);
+    assert.throws(call(1, 1, 1), /roster/);
+    assert.throws(call(f, 1, 1), /resolver/);
+    assert.throws(call(f, f, 1), /answer/);
+    assert.throws(call(f, f, f, undefined, new Uint8Array(31)), /32 octets/);
     assert.throws(() => verifyReplay(items.expected, items.replay, items.evaluation, items.basis, items.invocation, r.selection(), [], [], [], "replay",
-      false, null, [], [], [], () => true, undefined as never, f as never, f as never, f as never, Object.create(VerifyWork.prototype)), TypeError);
+      false, null, [], [], [], () => true, undefined as never, f as never, f as never, f as never), TypeError);
   });
 
   test("each changed module loads first in a fresh process and the entry still runs", () => {
@@ -267,13 +242,13 @@ describe("host boundaries", () => {
       const probe = spawnSync(process.execPath, ["--input-type=module", "-e", `
         const load = name => import(new URL(name + ".ts", ${JSON.stringify(new URL("../src/", import.meta.url))}));
         await load(${JSON.stringify(first)});
-        const { verifyReplay, VerifyWork } = await load("reproduce");
+        const { verifyReplay } = await load("reproduce");
         const { loweredVerify } = await load("internal/reproduce");
         if (typeof verifyReplay !== "function") throw new Error("missing entry");
         const limits = loweredVerify(undefined);
         if (limits.listed.candidates !== 4096 || limits.question.questions !== 16777216) throw new Error("defaults");
         let threw = false;
-        try { verifyReplay(new Uint8Array(32), {}, {}, {}, {}, {}, [], [], [], "replay", false, null, [], [], [], () => true, {}, () => null, () => null, () => null, new VerifyWork()); }
+        try { verifyReplay(new Uint8Array(32), {}, {}, {}, {}, {}, [], [], [], "replay", false, null, [], [], [], () => true, {}, () => null, () => null, () => null); }
         catch (e) { threw = e instanceof TypeError; }
         if (!threw) throw new Error("a forged item is a TypeError");
       `], { timeout: 30_000, encoding: "utf8" });

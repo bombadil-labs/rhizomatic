@@ -4,11 +4,7 @@ import { ar, rec, REF_KEY_T, refKey, qHex, tx } from "./hand.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { sequenceSteps } from "../src/sequence.ts";
 import {
-  checkProgram, ProgramWork, runBinding, runCall, runChild, runColumns, runComponent, runDecision, runDecisions, runDeclared, runDeclaredAt,
-  runDeclaredChild, runDeclaredInstances, runDerivation, runEntries, runEntry, runInstance, runInstanceAt, runInstanceDeclared,
-  runInstanceInstruction, runInstances, runProgramContext, runProgramSlots, runRestriction, runRestrictions, runResults, runSequence,
-  runSlot, runSlots, runStepColumn, runStepInstance, runStepInstruction, runStepPosition, runStepSlot,
-  type Assignment, type ContextColumn, type Decision, type ProgramRun, type Restriction,
+  checkProgram, runBinding, runCall, runChild, runColumns, runComponent, runDecision, runDecisions, runDeclared, runDeclaredAt, runDeclaredChild, runDeclaredInstances, runDerivation, runEntries, runEntry, runInstance, runInstanceAt, runInstanceDeclared, runInstanceInstruction, runInstances, runProgramContext, runProgramSlots, runRestriction, runRestrictions, runResults, runSequence, runSlot, runSlots, runStepColumn, runStepInstance, runStepInstruction, runStepPosition, runStepSlot, type Assignment, type ContextColumn, type Decision, type ProgramRun, type Restriction,
 } from "../src/program.ts";
 import { lowered, PROGRAM_LIMITS, runContextWith, runSymbolicContext } from "../src/internal/program.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
@@ -626,9 +622,7 @@ describe("ownership", () => {
     Object.defineProperty(view, "length", { value: 7 });
     const cols = tableOf(five(), []);
     cols[R] = { ...cols[R]!, trust: { authority: view, choice: Buffer.from([0x08]) } };
-    const m = new ProgramWork();
-    const r = ran(go({ cols, meter: m }));
-    assert.equal(m.trustOctets, 10);
+    const r = ran(go({ cols }));
     const c = runComponent(r, 0, 0, 0);
     assert.deepEqual([hex(c.trust.authority), hex(c.trust.choice), c.trust.choice instanceof Buffer], ["54", "08", false]);
     // Changing the supplied bytes after the run changes nothing held.
@@ -648,10 +642,9 @@ describe("ownership", () => {
     assert.deepEqual(log, []);
   });
 
-  test("forged handles and meters throw TypeError; a run without a context has no declared instances", () => {
+  test("forged handles throw TypeError; a run without a context has no declared instances", () => {
     const cols = tableOf(five(), []);
     assert.throws(() => runProgramContext({} as never, ARGS(), BOTH, null, cols, BIND, RESTRICT, permitAll().decide), TypeError);
-    assert.throws(() => runProgramContext(WINDOW_GRAPH(), ARGS(), BOTH, null, cols, BIND, RESTRICT, permitAll().decide, {} as never), TypeError);
     for (const f of [runDecisions, runDeclaredInstances, runRestrictions] as ((r: ProgramRun) => number)[]) assert.throws(() => f({} as ProgramRun), TypeError);
     const plain = ran(runProgramSlots(WINDOW_GRAPH(), ARGS(), ["original"], null, cols, BIND));
     for (const f of [runDecisions, runDeclaredInstances, runRestrictions] as ((r: ProgramRun) => number)[]) assert.throws(() => f(plain), TypeError);
@@ -774,9 +767,9 @@ const seqLimits = (o: Partial<typeof LIMITS> & { useOctets?: number; uses?: numb
   ...(o.widths === undefined ? {} : { widths: o.widths }),
 });
 const lim = (o: { limits?: Partial<typeof PROGRAM_LIMITS>; seq?: SequenceLimits; restrictions?: unknown; cols?: ContextColumn[]; log?: Call[];
-  decide?: (d: Decision) => boolean; labels?: string[]; meter?: ProgramWork }) =>
+  decide?: (d: Decision) => boolean; labels?: string[] }) =>
   runContextWith(WINDOW_GRAPH(), ARGS(), o.labels ?? BOTH, null, o.cols ?? tableOf(five(), o.log ?? []), BIND, o.restrictions ?? RESTRICT,
-    o.decide ?? permitAll().decide, o.meter ?? new ProgramWork(), limited(o.limits ?? {}), o.seq ?? DEFAULT_SEQUENCE_LIMITS);
+    o.decide ?? permitAll().decide, limited(o.limits ?? {}), o.seq ?? DEFAULT_SEQUENCE_LIMITS);
 
 describe("limits", () => {
   test("the new defaults, which can only be lowered", () => {
@@ -806,12 +799,8 @@ describe("limits", () => {
   });
 
   test("trust octets: ten fit over five columns and nine stop before any copy; 1,048,576 fit at the default", () => {
-    const m = new ProgramWork();
-    assert.equal(refusal(lim({ limits: { trustOctets: 10 }, meter: m })), "ok");
-    assert.equal(m.trustOctets, 10);
-    const m9 = new ProgramWork();
-    assert.throws(() => lim({ limits: { trustOctets: 9 }, meter: m9, decide: () => assert.fail("decided") }), ExecutionLimit);
-    assert.equal(m9.trustOctets, 8);
+    assert.equal(refusal(lim({ limits: { trustOctets: 10 } })), "ok");
+    assert.throws(() => lim({ limits: { trustOctets: 9 }, decide: () => assert.fail("decided") }), ExecutionLimit);
     const big = (n: number) => {
       const cols = tableOf(five(), []);
       cols[R] = declared(cols[R]!, { authority: "54".repeat(n - 1 - 8), choice: "08" });
@@ -823,15 +812,11 @@ describe("limits", () => {
   });
 
   test("comparison octets: 164 fit, 163 stop, even though each comparison alone fits; repeats count", () => {
-    const m = new ProgramWork();
-    assert.equal(refusal(lim({ limits: { comparisonOctets: 164 }, meter: m })), "ok");
-    assert.equal(m.comparisonOctets, 164);
+    assert.equal(refusal(lim({ limits: { comparisonOctets: 164 } })), "ok");
     const log: Call[] = [];
     assert.throws(() => lim({ limits: { comparisonOctets: 163 }, log }), ExecutionLimit);
     assert.deepEqual(log, []);
-    const m2 = new ProgramWork();
-    assert.equal(refusal(lim({ restrictions: [[[2], 3, [[1, M]]]], meter: m2 })), `invalid-binding ${slotAt([2], 3)}`);
-    assert.equal(m2.comparisonOctets, 39 + 39 + 4);
+    assert.equal(refusal(lim({ restrictions: [[[2], 3, [[1, M]]]] })), `invalid-binding ${slotAt([2], 3)}`);
   });
 
   test("declared instances: four fit; three stop before any decision", () => {
@@ -859,7 +844,7 @@ describe("limits", () => {
     const run = (uses: number) => {
       const f = five();
       const log: Call[] = [];
-      assert.throws(() => runContextWith(WINDOW_GRAPH(), ARGS(), BOTH, null, tableOf(f, log), BIND, RESTRICT, permitAll().decide, new ProgramWork(),
+      assert.throws(() => runContextWith(WINDOW_GRAPH(), ARGS(), BOTH, null, tableOf(f, log), BIND, RESTRICT, permitAll().decide,
         PROGRAM_LIMITS, seqLimits({ uses })), ExecutionLimit, `${uses}`);
       return { log, f };
     };
@@ -935,18 +920,16 @@ describe("the root and the declared tree", () => {
     }
   });
 
-  test("nested runs on one meter keep independent budgets", () => {
-    const m = new ProgramWork();
+  test("nested runs keep independent budgets", () => {
     const limits = lowered({ ...PROGRAM_LIMITS, comparisonOctets: 164, restrictions: 3 });
     let inner = "";
     const decide = (d: Decision) => {
       if (d.kind === "argument" && inner === "") {
-        inner = refusal(runContextWith(WINDOW_GRAPH(), ARGS(), BOTH, null, tableOf(five(), []), BIND, RESTRICT, permitAll().decide, m, limits));
+        inner = refusal(runContextWith(WINDOW_GRAPH(), ARGS(), BOTH, null, tableOf(five(), []), BIND, RESTRICT, permitAll().decide, limits));
       }
       return true;
     };
-    assert.equal(refusal(runContextWith(WINDOW_GRAPH(), ARGS(), BOTH, null, tableOf(five(), []), BIND, RESTRICT, decide, m, limits)), "ok");
+    assert.equal(refusal(runContextWith(WINDOW_GRAPH(), ARGS(), BOTH, null, tableOf(five(), []), BIND, RESTRICT, decide, limits)), "ok");
     assert.equal(inner, "ok");
-    assert.deepEqual([m.comparisonOctets, m.restrictions, m.executionDecisions], [328, 6, 2]);
   });
 });

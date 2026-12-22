@@ -264,10 +264,10 @@ describe("evidence 4: T's choices, premises and limits", () => {
 
   test("the premise check alone: a changed roster or publication signature fails before the verifier", () => {
     const roster = check([WITHDRAWAL], withFresh(), {}, { ...CONTEXT, rosterProof: flip(CONTEXT.rosterProof) });
-    assert.deepEqual([roster.status, roster.ended?.stage, roster.premises, roster.verifyWork], [1, "roster", null, null]);
+    assert.deepEqual([roster.status, roster.ended?.stage, roster.premises], [1, "roster", null]);
     assert.match(roster.ended?.reason ?? "", /roster proof does not verify/);
     const pub = check([WITHDRAWAL], withFresh(), {}, { ...CONTEXT, publicationProof: flip(CONTEXT.publicationProof) });
-    assert.deepEqual([pub.status, pub.ended?.stage, pub.premises, pub.verifyWork], [1, "publication", null, null]);
+    assert.deepEqual([pub.status, pub.ended?.stage, pub.premises], [1, "publication", null]);
     assert.match(pub.ended?.reason ?? "", /publication proof does not verify/);
     // A failure before repetition starts no fresh run, even with the grant.
     assert.deepEqual([roster.fresh.kind, pub.fresh.kind], ["not-started", "not-started"]);
@@ -277,7 +277,7 @@ describe("evidence 4: T's choices, premises and limits", () => {
 
   test("the original edition with another intended use fails before g is built", () => {
     const r = check([WITHDRAWAL], varied({ use: { ...T.use, account: "did:web:engineering.example.com" } }));
-    assert.deepEqual([r.status, r.ended?.stage, r.premises, r.verifyWork], [1, "roster", null, null]);
+    assert.deepEqual([r.status, r.ended?.stage, r.premises], [1, "roster", null]);
     assert.match(r.ended?.reason ?? "", /another use/);
   });
 
@@ -308,7 +308,7 @@ describe("evidence 4: T's choices, premises and limits", () => {
         for (const c of [withFresh(other), other]) {
           const r = check([file], c);
           assert.deepEqual([r.fresh.kind, r.work.fresh.digests], [c.permissions.fresh ? "not-started" : "not-authorized", 0]);
-          assert.deepEqual([r.status, r.ended?.stage, r.explanation, r.verifyWork], [1, "mapper", null, null]);
+          assert.deepEqual([r.status, r.ended?.stage, r.explanation], [1, "mapper", null]);
         }
       }
     }
@@ -350,8 +350,8 @@ describe("evidence 4: T's choices, premises and limits", () => {
   test("intake work accumulates across files: Number 1/1 twice is two attempts and two units for one member", () => {
     const one = fileOf([NUMBER_ONE]);
     const r = check([one, one]);
-    assert.deepEqual([r.work.deliveries, r.work.membersInspected, r.work.fractionUnits, r.work.indexEntries, r.work.copiesCombined, r.work.buildComparisons],
-      [2, 2, 2, 1, 1, 1]);
+    assert.deepEqual([r.work.deliveries, r.work.membersInspected, r.work.indexEntries, r.work.copiesCombined, r.work.buildComparisons],
+      [2, 2, 1, 1, 1]);
     assert.equal(r.status, 1);
   });
 

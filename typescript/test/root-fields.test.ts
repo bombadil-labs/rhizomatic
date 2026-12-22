@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import type { Decision } from "../src/program.ts";
 import { decodeInvocation } from "../src/invocation.ts";
 import {
-  bindRoot, compareRoot, isRootBinding, RootBinding, rootBindingBytes, rootBindingDigest, rootBindingLength, rootBindingSelection, RootWork,
+  bindRoot, compareRoot, isRootBinding, RootBinding, rootBindingBytes, rootBindingDigest, rootBindingLength, rootBindingSelection,
 } from "../src/root.ts";
 import { E_SPEC, rootHex, rootItems, type Component, type RootSpec } from "./invocation-fixture.ts";
 import {
@@ -84,28 +84,19 @@ describe("fields varied one at a time", () => {
 
 describe("compareRoot: exact bytes, lengths first", () => {
   const e = () => bound(eWith(A_SPEC_COL, B_SPEC_COL, C_SPEC_COL).result);
-  test("equal: every octet compared; a last-octet difference: all compared; a first pin octet: 37; different lengths: none", () => {
+  test("equal matches; a last-octet difference, a first pin octet, and different lengths all differ", () => {
     const b = e();
     const n = rootBindingLength(b);
-    const m = new RootWork();
-    assert.equal(compareRoot(b, claim(rootHex({ ...E_SPEC })), m), true);
-    assert.deepEqual([m.comparisons, m.comparedOctets, m.matches], [1, n, 1]);
+    assert.equal(compareRoot(b, claim(rootHex({ ...E_SPEC }))), true);
     // The last item is the restrictions: change the final cutoff flag false → true, same length.
     const last = clean(rootHex({ ...E_SPEC, restrictions: [[[0], 0, [[1, "C", "03", [[1, -1, true]]]]]] }));
     assert.equal(last.length / 2, n);
     assert.equal(last.slice(0, -2), hex(rootBindingBytes(b)).slice(0, -2));
-    compareRoot(b, claim(last), m);
-    assert.deepEqual([m.comparisons, m.comparedOctets, m.matches], [2, 2 * n, 1]);
-    // The pin starts after 1 + 22 + 1 + 10 envelope octets and its 2-octet head: offset 36, so 37 compared.
+    assert.equal(compareRoot(b, claim(last)), false);
     const pin = clean(rootHex({ ...E_SPEC, pin: "00" + E_SPEC.pin.slice(2) }));
-    const before = m.comparedOctets;
-    assert.equal(compareRoot(b, claim(pin), m), false);
-    assert.equal(m.comparedOctets - before, 37);
-    // A different length: nothing compared.
+    assert.equal(compareRoot(b, claim(pin)), false);
     const shorter = clean(rootHex({ ...E_SPEC, restrictions: [] }));
-    const again = m.comparedOctets;
-    assert.equal(compareRoot(b, claim(shorter), m), false);
-    assert.equal(m.comparedOctets - again, 0);
+    assert.equal(compareRoot(b, claim(shorter)), false);
   });
 
   test("a mismatch leaves the binding intact; no digest shortcut: equal digests are not consulted", () => {
@@ -125,8 +116,6 @@ describe("compareRoot: exact bytes, lengths first", () => {
       [id, b], [b, b], [id, id], [new Proxy(b, {}), id], [b, new Proxy(id, {})], [{}, id], [b, {}], [null, id], [b, call.identity],
       [Object.create(RootBinding.prototype), id],
     ] as const) assert.throws(() => compareRoot(x as never, y as never), TypeError);
-    assert.throws(() => compareRoot(b, id, {} as never), TypeError);
-    assert.throws(() => compareRoot(b, id, new Proxy(new RootWork(), {})), TypeError);
   });
 });
 
@@ -186,23 +175,20 @@ describe("inspection, ownership and host misuse", () => {
     assert.ok(Object.isFrozen(d.publications) && Object.isFrozen(d.selection) && Object.isFrozen(d.candidates));
   });
 
-  test("the meter, the selection and the batch flag first: TypeError before any decision or count", () => {
+  test("the selection and the batch flag first: TypeError before any decision", () => {
     const sel = selE();
     const rec = recorder();
-    const m = new RootWork();
-    const call = (o: { selection?: unknown; batch?: unknown; meter?: unknown; level?: unknown; args?: unknown }) =>
+    const call = (o: { selection?: unknown; batch?: unknown; level?: unknown; args?: unknown }) =>
       bindRoot((o.selection ?? sel) as never, (o.args ?? [["r", R()]]) as never, ["keep"], [], (o.level ?? "answer") as never, (o.batch ?? false) as never, null,
-        [], [], [], rec.decide, (o.meter ?? m) as never);
-    assert.throws(() => call({ meter: {}, selection: {} }), /RootWork/);
-    assert.throws(() => call({ meter: new Proxy(new RootWork(), {}) }), TypeError);
+        [], [], [], rec.decide);
     assert.throws(() => call({ selection: {}, batch: "yes" }), /Selection/);
     assert.throws(() => call({ selection: new Proxy(sel, {}) }), TypeError);
     assert.throws(() => call({ batch: 1 }), /Boolean/);
-    assert.deepEqual([rec.seen.length, m.bindings, m.program.runs], [0, 0, 0]);
+    assert.deepEqual(rec.seen.length, 0);
     // A bad level is a context preflight fault: after the entry began, before any decision.
     assert.throws(() => call({ level: "Replay" }), TypeError);
     assert.throws(() => call({ level: "basis ", batch: true }), TypeError);
-    assert.deepEqual([rec.seen.length, m.bindings, m.program.runs, m.program.selections], [0, 2, 2, 2]);
+    assert.deepEqual(rec.seen.length, 0);
   });
 
   test("holes, inherited entries, malformed replies and host exceptions", () => {
@@ -226,12 +212,11 @@ describe("inspection, ownership and host misuse", () => {
   });
 
   test("nested and successive bindings on one meter: fresh allowances each, counts accumulate", () => {
-    const m = new RootWork();
     const one = () => go({ selection: selE(), args: [["r", R()]], answers: ["keep"], level: "replay", clock: 0n,
-      table: [col(A_SPEC_COL), col(B_SPEC_COL), col(C_SPEC_COL)], assignments: [["s", [0, 1]]], restrictions: [[[0], 0, [[1, 2]]]], meter: m });
+      table: [col(A_SPEC_COL), col(B_SPEC_COL), col(C_SPEC_COL)], assignments: [["s", [0, 1]]], restrictions: [[[0], 0, [[1, 2]]]] });
     let inner: string | null = null;
     const outer = go({ selection: selE(), args: [["r", R()]], answers: ["keep"], level: "replay", clock: 0n,
-      table: [col(A_SPEC_COL), col(B_SPEC_COL), col(C_SPEC_COL)], assignments: [["s", [0, 1]]], restrictions: [[[0], 0, [[1, 2]]]], meter: m,
+      table: [col(A_SPEC_COL), col(B_SPEC_COL), col(C_SPEC_COL)], assignments: [["s", [0, 1]]], restrictions: [[[0], 0, [[1, 2]]]],
       decide: (d) => {
         if (d.kind === "execution" && inner === null) inner = hex(rootBindingBytes(bound(one())));
         return true;
@@ -240,10 +225,6 @@ describe("inspection, ownership and host misuse", () => {
     const later = one();
     for (const r of [outer, later]) assert.equal(hex(rootBindingBytes(bound(r))), clean(rootHex(E_SPEC)));
     assert.equal(inner, clean(rootHex(E_SPEC)));
-    assert.deepEqual([m.bindings, m.roots, m.hashes, m.hashedOctets, m.writtenOctets, m.components, m.restrictions, m.narrowings],
-      [3, 3, 3, 3 * 143, 3 * 143, 6, 3, 3]);
-    assert.equal(m.program.executed, 0);
-    assert.equal(m.program.steps, 0);
   });
 
   test("a root never derives from a parsed claim or host data: the only issuer is a successful binding", () => {

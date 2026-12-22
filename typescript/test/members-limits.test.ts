@@ -1,34 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { checkCarrier, COLLECTION, inspectCarried, inspectDelivery, prepareRecord, type Delivery } from "../src/at.ts";
-import { checkJsonCarrier, inspectJsonDelivery, prepareJsonRecord } from "../src/at-json.ts";
-import { decodeAssertion } from "../src/assertion.ts";
-import { decodeBasis, BasisWork } from "../src/basis.ts";
+import { checkCarrier, inspectCarried, prepareRecord } from "../src/at.ts";
+import { ExecutionLimit, inspectFile, inspectMember, receiveClaim } from "../src/file.ts";
+import { identityBytes } from "../src/invocation.ts";
+import { replayItemBytes } from "../src/replay.ts";
+import { resultBytes } from "../src/result.ts";
 import {
-  encodeFile,
-  ExecutionLimit,
-  exportClaim,
-  inspectFile,
-  inspectMember,
-  memberMeters,
-  readFile,
-  receiveClaim,
-  Work,
-} from "../src/file.ts";
-import { decodeInvocation, identityBytes, InvocationWork } from "../src/invocation.ts";
-import { checkProgram, ProgramWork } from "../src/program.ts";
-import { decodeReplayItem, replayItemBytes, ReplayWork } from "../src/replay.ts";
-import { decodeRequest, RequestWork } from "../src/request.ts";
-import { decodeResult, resultBytes, ResultWork } from "../src/result.ts";
-import { framed, memberWork } from "../src/restricted.ts";
-import { decodeSupport, SupportWork } from "../src/support.ts";
-import { decodeValue, ValueWork } from "../src/value.ts";
-import {
-  A,
   A_REF,
   LIMIT_PROGRAM,
   CALL,
-  EDITED,
   EDITED_SHA,
   fileOf,
   h,
@@ -40,7 +20,6 @@ import {
   MIXED_SHA,
   NUMBER_HEAVY,
   NUMBER_ONE,
-  NUMBERS_BAD,
   ONE_UNIT_BODY,
   REPLAY,
   sha,
@@ -50,114 +29,18 @@ import {
   TWELVE,
 } from "./members-fixture.ts";
 
-const FULL = 1_048_576;
 const kindOf = (o: { kind: string; reason?: string }): string => (o.kind === "refused" ? o.reason! : o.kind);
-const charges = (w: Work) => ({ hashed: w.hashed, hashes: Work.hashCount(w), bodies: w.bodies, verifications: w.verifications, fractions: w.fractions });
 
-function direct(kind: string, member: Uint8Array) {
-  const pick = (m: { framedOctets: number; framedItems: number; copiedOctets: number; hashedOctets: number; hashes: number; fractions: number }) =>
-    ({ framed: m.framedOctets, items: m.framedItems, copied: m.copiedOctets, hashed: m.hashedOctets, hashes: m.hashes, fractions: m.fractions });
-  const ofWork = (w: Work) => ({ framed: w.framed, items: w.items, copied: w.copied, hashed: w.hashed, hashes: Work.hashCount(w), fractions: w.fractions });
-  const w = new Work();
-  switch (kind) {
-    case "value": decodeValue(member, undefined, new ValueWork(w)); return ofWork(w);
-    case "request": decodeRequest(member, new RequestWork(new ValueWork(w))); return ofWork(w);
-    case "program": checkProgram(member, new ProgramWork(new ValueWork(w))); return ofWork(w);
-    case "result": decodeResult(member, undefined, new ResultWork(new ValueWork(w))); return ofWork(w);
-    case "support": decodeSupport(member, undefined, new SupportWork(new ValueWork(w))); return ofWork(w);
-    case "body": decodeAssertion(member, undefined, w); return ofWork(w);
-    case "proof": return { framed: 0, items: 0, copied: 0, hashed: 0, hashes: 0, fractions: 0 };
-    case "call": case "invocation": {
-      const m = new InvocationWork();
-      decodeInvocation(kind === "call" ? "call" : "root", member, undefined, m);
-      return pick(m);
-    }
-    case "basis": { const m = new BasisWork(); decodeBasis(member, undefined, m); return pick(m); }
-    case "evaluation": case "replay": {
-      const m = new ReplayWork();
-      decodeReplayItem(kind, member, undefined, m);
-      return pick(m);
-    }
-  }
-  throw new Error(kind);
-}
-
-describe("attempts and charges", () => {
-  test("mixed: 12 attempts, 4,085 octets in 11 hashes, one body, no verification, 3 fraction units", () => {
-    const w = new Work();
-    assert.ok(inspectFile(MIXED, h(MIXED_SHA), w).ok);
-    assert.equal(memberMeters(w).attempts, 12);
-    assert.deepEqual(charges(w), { hashed: 4_085, hashes: 11, bodies: 1, verifications: 0, fractions: 3 });
-    assert.equal(w.retained, 0);
+describe("envelope failures and later stops", () => {
+  test("an envelope failure refuses the file", () => {
+    assert.deepEqual(inspectFile(MIXED, h(EDITED_SHA)), { ok: false, reason: "address-mismatch" });
+    assert.deepEqual(inspectFile(fileOf(...[...TWELVE].reverse())), { ok: false, reason: "invalid-file" });
   });
 
-  test("mixed: framing, copies and hashes are the envelope plus each member's dispatch and its own reader", () => {
-    const w = new Work();
-    assert.ok(inspectFile(MIXED, undefined, w).ok);
-    const envelope = new Work();
-    assert.ok(readFile(MIXED, undefined, envelope).ok);
-    const sum = { framed: envelope.framed, items: envelope.items, copied: envelope.copied, hashed: envelope.hashed, hashes: Work.hashCount(envelope), fractions: 0 };
-    for (const [kind, , , , member] of TABLE) {
-      const d = direct(kind, member);
-      if (kind !== "body") {
-        const head = new Work();
-        assert.ok(framed(member, head));
-        sum.framed += head.framed;
-        sum.items += head.items;
-      }
-      sum.framed += d.framed;
-      sum.items += d.items;
-      sum.copied += d.copied;
-      sum.hashed += d.hashed;
-      sum.hashes += d.hashes;
-      sum.fractions += d.fractions;
-    }
-    assert.deepEqual({ framed: w.framed, items: w.items, copied: w.copied, hashed: w.hashed, hashes: Work.hashCount(w), fractions: w.fractions }, sum);
-    const m = memberMeters(w);
-    assert.deepEqual([m.invocation.roots, m.invocation.calls, m.basis.items, m.replay.evaluations, m.replay.replays], [1, 1, 1, 1, 1]);
-    assert.deepEqual([m.result.decodings, m.support.decodings, m.program.checks, m.program.accepted], [1, 1, 1, 1]);
-    assert.equal(m.request.supplied, 89);
-    process.stdout.write(`# mixed intake work: ${JSON.stringify(w)}\n`);
-  });
-
-  test("the three edits: 12 attempts, 3,933 octets in 9 hashes, 2 fraction units kept on a refusal", () => {
-    const w = new Work();
-    const r = inspectFile(EDITED, h(EDITED_SHA), w);
-    assert.ok(r.ok);
-    assert.equal(memberMeters(w).attempts, 12);
-    assert.deepEqual(charges(w), { hashed: 3_933, hashes: 9, bodies: 1, verifications: 0, fractions: 2 });
-    // The refused value alone: the same two units.
-    const alone = new Work();
-    assert.equal(kindOf(inspectMember(NUMBERS_BAD, alone)), "invalid-value");
-    assert.equal(alone.fractions, 2);
-  });
-
-  test("an envelope failure attempts no member", () => {
-    const mismatch = new Work();
-    assert.deepEqual(inspectFile(MIXED, h(EDITED_SHA), mismatch), { ok: false, reason: "address-mismatch" });
-    assert.equal(memberMeters(mismatch).attempts, 0);
-    assert.deepEqual(charges(mismatch), { hashed: 2_198, hashes: 1, bodies: 0, verifications: 0, fractions: 0 });
-    const reversed = new Work();
-    assert.deepEqual(inspectFile(fileOf(...[...TWELVE].reverse()), undefined, reversed), { ok: false, reason: "invalid-file" });
-    assert.equal(memberMeters(reversed).attempts, 0);
-    assert.deepEqual(charges(reversed), { hashed: 0, hashes: 0, bodies: 0, verifications: 0, fractions: 0 });
-  });
-
-  test("one Work reused: two inspections of mixed add up", () => {
-    const w = new Work();
-    inspectFile(MIXED, undefined, w);
-    inspectFile(MIXED, undefined, w);
-    assert.equal(memberMeters(w).attempts, 24);
-    assert.deepEqual(charges(w), { hashed: 8_170, hashes: 22, bodies: 2, verifications: 0, fractions: 6 });
-  });
-
-  test("a later local stop after an ordinary refusal: no result, the earlier charges and attempts kept", () => {
+  test("a later local stop after an ordinary refusal: inspection stops, receipt stops at the refusal", () => {
     const short = shortItem("rhizomatic.program");
     const file = fileOf(...sorted([short, LIMIT_PROGRAM]));
-    const w = new Work();
-    assert.throws(() => inspectFile(file, undefined, w), ExecutionLimit);
-    assert.equal(memberMeters(w).attempts, 2);
-    assert.equal(memberMeters(w).program.checkRefusals, 1);
+    assert.throws(() => inspectFile(file), ExecutionLimit);
     // Inspection continues past a refusal to reach the stop; receipt stops at the refusal.
     assert.deepEqual(receiveClaim([file], h(A_REF)), { ok: false, reason: "invalid-program", file: 0, member: 0, site: [] });
   });
@@ -207,21 +90,12 @@ describe("host inputs and storage", () => {
   test("shared storage is copied once and checked from that copy", () => {
     const shared = new Uint8Array(new SharedArrayBuffer(MIXED.length));
     shared.set(MIXED);
-    const plain = new Work();
-    const viaShared = new Work();
-    assert.ok(inspectFile(MIXED, undefined, plain).ok);
-    const r = inspectFile(shared, h(MIXED_SHA), viaShared);
+    const r = inspectFile(shared, h(MIXED_SHA));
     assert.ok(r.ok);
     assert.deepEqual(r.members.map(({ outcome }) => kindOf(outcome)), TABLE.map(([k]) => k));
-    // The expected digest is copied too: 32 octets.
-    assert.equal(viaShared.copied - plain.copied, MIXED.length + 32);
     const member = new Uint8Array(new SharedArrayBuffer(CALL.length));
     member.set(CALL);
-    const w = new Work();
-    assert.equal(inspectMember(member, w).kind, "call");
-    const p = new Work();
-    inspectMember(CALL, p);
-    assert.equal(w.copied - p.copied, CALL.length);
+    assert.equal(inspectMember(member).kind, "call");
   });
 
   test("own properties that shadow length, byteOffset or buffer change nothing", () => {
@@ -252,26 +126,22 @@ describe("host inputs and storage", () => {
     for (const key of ["length", "buffer", "byteOffset"]) {
       Object.defineProperty(carried.candidate, key, { get: shadow });
     }
-    const ordinary = new Work();
-    const first = inspectCarried(carried, ordinary);
+    const first = inspectCarried(carried);
     assert.ok(first.ok && first.outcome.kind === "call");
     assert.deepEqual(first.member, CALL);
 
     const view = new Uint8Array(new SharedArrayBuffer(CALL.length + 2), 1, CALL.length);
     view.set(CALL);
-    const shared = new Work();
-    const second = inspectCarried({ ...carried, candidate: view }, shared);
+    const second = inspectCarried({ ...carried, candidate: view });
     assert.ok(second.ok && second.outcome.kind === "call");
     view.fill(0);
     assert.deepEqual(second.member, CALL);
-    assert.equal(shared.copied - ordinary.copied, CALL.length);
-    assert.equal(shared.retained - ordinary.retained, CALL.length);
-    const refused = inspectCarried({ ...carried, candidate: view }, new Work());
+    const refused = inspectCarried({ ...carried, candidate: view });
     assert.ok(!refused.ok && refused.stage === "member");
     view.set(CALL);
     assert.deepEqual(refused.candidate, new Uint8Array(CALL.length));
     for (const bad of [new Uint8Array(), new Uint16Array(2), {}]) {
-      assert.throws(() => inspectCarried({ ...carried, candidate: bad as never }, new Work()), TypeError);
+      assert.throws(() => inspectCarried({ ...carried, candidate: bad as never }), TypeError);
     }
   });
 
@@ -283,80 +153,19 @@ describe("host inputs and storage", () => {
     assert.throws(() => inspectMember(hex(CALL) as never), TypeError);
     assert.throws(() => inspectFile(MIXED, h(MIXED_SHA).subarray(1)), TypeError);
   });
-
-  test("nested charges go one level and reject a longer meter chain", () => {
-    const outer = new Work();
-    const local = memberWork(outer);
-    assert.throws(() => memberWork(local), TypeError);
-    Work.chargeFraction(outer, 1, 1);
-    assert.throws(() => Work.chargeFraction(local, 1024, 1024), ExecutionLimit);
-    assert.deepEqual([local.fractions, outer.fractions], [0, 1]);
-    Work.chargeFraction(local, 1, 1);
-    assert.deepEqual([local.fractions, outer.fractions], [1, 2]);
-  });
-
-  test("a diagnostic getter cannot divert fraction charges to a fresh meter", () => {
-    const w = new Work();
-    assert.equal(inspectMember(NUMBER_ONE, w).kind, "value");
-    const meters = memberMeters(w);
-    let reads = 0;
-    const replaced = Reflect.defineProperty(meters, "value", {
-      get() { reads++; return new ValueWork(); },
-    });
-    // One unit spent leaves one too few for the second Number.
-    assert.throws(() => inspectMember(NUMBER_HEAVY, w), ExecutionLimit);
-    assert.deepEqual([replaced, reads, meters.attempts, w.fractions], [false, 0, 2, 1]);
-  });
-
-  test("a claim receipt counts its Ref snapshot and the copies it returns", () => {
-    const w = new Work();
-    const result = receiveClaim([fileOf(A)], h(A_REF), w);
-    assert.ok(result.ok);
-    // The requested Ref, one envelope member, then the returned body.
-    assert.deepEqual([w.copied, w.retained], [32 + 2 * A.length, A.length]);
-  });
-
-  test("a forged or linked intake meter is a TypeError before any check, at every entry", () => {
-    const outer = new Work();
-    const forged = [{}, Object.create(Work.prototype), new Proxy(new Work(), {}), memberWork(outer)] as Work[];
-    const record = h(`a2 64 64617461 58 50 ${hex(CALL)} 65 2474797065 78 18 7075622e7268697a6f6d617469632e6f626a656374327031`);
-    const delivery: Delivery = { did: "did:plc:x", collection: COLLECTION, key: sha(CALL), record, cid: "b" };
-    for (const meter of forged) {
-      assert.throws(() => inspectMember(CALL, meter), TypeError);
-      assert.throws(() => inspectFile(MIXED, undefined, meter), TypeError);
-      assert.throws(() => readFile(MIXED, undefined, meter), TypeError);
-      assert.throws(() => receiveClaim([MIXED], h(A_REF), meter), TypeError);
-      assert.throws(() => encodeFile([A], meter), TypeError);
-      assert.throws(() => exportClaim(A, [], meter), TypeError);
-      assert.throws(() => memberMeters(meter), TypeError);
-      assert.throws(() => prepareRecord(CALL, meter), TypeError);
-      assert.throws(() => prepareJsonRecord(CALL, meter), TypeError);
-      assert.throws(() => checkCarrier(delivery, meter), TypeError);
-      assert.throws(() => inspectDelivery(delivery, meter), TypeError);
-      assert.throws(() => checkJsonCarrier(delivery, meter), TypeError);
-      assert.throws(() => inspectJsonDelivery(delivery, meter), TypeError);
-      assert.throws(() => inspectCarried({ ok: false, reason: "invalid-record" }, meter), TypeError);
-    }
-    assert.deepEqual(outer.toJSON(), new Work().toJSON());
-  });
 });
 
-describe("one fraction budget across members, files and deliveries", () => {
+describe("one fraction budget across members and files", () => {
   test("each heavy member passes alone with the whole allowance", () => {
     for (const [kind, member, octets] of heavy()) {
       assert.equal(member.length, octets, kind);
-      const w = new Work();
-      assert.equal(kindOf(inspectMember(member, w)), kind);
-      assert.equal(w.fractions, FULL, kind);
+      assert.equal(kindOf(inspectMember(member)), kind);
     }
   });
 
-  test("after the standalone Number 1/1 in one file, each stops with one unit spent", () => {
+  test("after the standalone Number 1/1 in one file, each stops", () => {
     for (const [kind, member] of heavy()) {
-      const w = new Work();
-      assert.throws(() => inspectFile(fileOf(...sorted([NUMBER_ONE, member])), undefined, w), ExecutionLimit, kind);
-      assert.equal(w.fractions, 1, kind);
-      assert.equal(memberMeters(w).attempts, 2, kind);
+      assert.throws(() => inspectFile(fileOf(...sorted([NUMBER_ONE, member]))), ExecutionLimit, kind);
       // The Number sorts first: the heavy member is the second one attempted.
       assert.equal(hex(sorted([NUMBER_ONE, member])[0]!), hex(NUMBER_ONE));
     }
@@ -364,118 +173,27 @@ describe("one fraction budget across members, files and deliveries", () => {
 
   test("x/(x+2): alone a domain refusal with the whole allowance; after 1/1 the same stop", () => {
     for (const [kind, member, , refusal] of heavy(true)) {
-      const w = new Work();
-      assert.equal(kindOf(inspectMember(member, w)), refusal, kind);
-      assert.equal(w.fractions, FULL, kind);
-      const after = new Work();
-      assert.throws(() => inspectFile(fileOf(...sorted([NUMBER_ONE, member])), undefined, after), ExecutionLimit, kind);
-      assert.equal(after.fractions, 1, kind);
+      assert.equal(kindOf(inspectMember(member)), refusal, kind);
+      assert.throws(() => inspectFile(fileOf(...sorted([NUMBER_ONE, member]))), ExecutionLimit, kind);
     }
-  });
-
-  test("across two files, across member calls and across repeated deliveries with one Work", () => {
-    for (const [kind, member] of heavy()) {
-      const files = new Work();
-      assert.ok(inspectFile(fileOf(NUMBER_ONE), undefined, files).ok);
-      assert.throws(() => inspectFile(fileOf(member), undefined, files), ExecutionLimit, kind);
-      assert.equal(files.fractions, 1, kind);
-      const calls = new Work();
-      inspectMember(NUMBER_ONE, calls);
-      assert.throws(() => inspectMember(member, calls), ExecutionLimit, kind);
-      assert.equal(calls.fractions, 1, kind);
-      const repeated = new Work();
-      assert.equal(kindOf(inspectMember(member, repeated)), kind);
-      assert.throws(() => inspectFile(fileOf(member), undefined, repeated), ExecutionLimit, kind);
-      assert.equal(repeated.fractions, FULL, kind);
-      assert.equal(kindOf(inspectMember(member)), kind);
-      assert.ok(inspectFile(fileOf(member)).ok);
-    }
-  });
-
-  test("an earlier charged refusal stays charged and still counts against the next member", () => {
-    const [, call] = heavy()[0]!;
-    const w = new Work();
-    assert.equal(kindOf(inspectMember(NUMBERS_BAD, w)), "invalid-value");
-    assert.equal(w.fractions, 2);
-    assert.throws(() => inspectMember(call, w), ExecutionLimit);
-    assert.equal(w.fractions, 2);
   });
 
   test("the reverse boundary: the heavy standalone Number, then 2.1's one-unit assertion", () => {
-    const alone = new Work();
-    assert.equal(kindOf(inspectMember(NUMBER_HEAVY, alone)), "value");
-    assert.equal(alone.fractions, FULL);
-    const body = new Work();
-    assert.equal(kindOf(inspectMember(ONE_UNIT_BODY, body)), "body");
-    assert.equal(body.fractions, 1);
-    const w = new Work();
+    assert.equal(kindOf(inspectMember(NUMBER_HEAVY)), "value");
+    assert.equal(kindOf(inspectMember(ONE_UNIT_BODY)), "body");
     assert.equal(hex(sorted([ONE_UNIT_BODY, NUMBER_HEAVY])[0]!), hex(NUMBER_HEAVY));
-    assert.throws(() => inspectFile(fileOf(NUMBER_HEAVY, ONE_UNIT_BODY), undefined, w), ExecutionLimit);
-    assert.equal(w.fractions, FULL);
+    assert.throws(() => inspectFile(fileOf(NUMBER_HEAVY, ONE_UNIT_BODY)), ExecutionLimit);
   });
 
-  test("a heavy result from result bytes §15 alone and after 1/1", () => {
+  test("a heavy result alone and after 1/1", () => {
     assert.deepEqual([HEAVY_RESULT.length, sha(HEAVY_RESULT)], [2_186, HEAVY_RESULT_SHA]);
-    const alone = new Work();
-    assert.equal(kindOf(inspectMember(HEAVY_RESULT, alone)), "result");
-    assert.equal(alone.fractions, FULL);
-    const w = new Work();
-    assert.throws(() => inspectFile(fileOf(...sorted([NUMBER_ONE, HEAVY_RESULT])), undefined, w), ExecutionLimit);
-    assert.equal(w.fractions, 1);
+    assert.equal(kindOf(inspectMember(HEAVY_RESULT)), "result");
+    assert.throws(() => inspectFile(fileOf(...sorted([NUMBER_ONE, HEAVY_RESULT]))), ExecutionLimit);
   });
 
-  test("claim receipt and AT inspection with a reused Work", () => {
+  test("claim receipt shares one fraction budget across files in one call", () => {
     for (const [kind, member] of heavy()) {
-      const receipt = new Work();
-      assert.ok(receiveClaim([fileOf(NUMBER_ONE)], h(A_REF), receipt).ok);
-      assert.throws(() => receiveClaim([fileOf(member)], h(A_REF), receipt), ExecutionLimit, kind);
-      assert.equal(receipt.fractions, 1, kind);
-      const batch = new Work();
-      assert.throws(() => receiveClaim([fileOf(NUMBER_ONE), fileOf(member)], h(A_REF), batch), ExecutionLimit, kind);
-      assert.equal(batch.fractions, 1, kind);
-      const at = new Work();
-      const one = prepareRecord(NUMBER_ONE, at);
-      assert.ok(one.ok && one.outcome.kind === "value");
-      assert.throws(() => prepareRecord(member, at), ExecutionLimit, kind);
-      assert.equal(at.fractions, 1, kind);
-      const prepared = prepareRecord(member);
-      assert.ok(prepared.ok, kind);
-      const delivery: Delivery = { did: "did:plc:x", collection: COLLECTION, key: prepared.key, record: prepared.record, cid: prepared.cid };
-      const first = prepareRecord(NUMBER_ONE);
-      assert.ok(first.ok);
-      const delivered = new Work();
-      assert.ok(inspectDelivery({ ...delivery, key: first.key, record: first.record, cid: first.cid }, delivered).ok);
-      assert.throws(() => inspectDelivery(delivery, delivered), ExecutionLimit, kind);
-      assert.equal(delivered.fractions, 1, kind);
-      const carrier = new Work();
-      assert.ok(checkCarrier(delivery, carrier).ok);
-      assert.equal(carrier.fractions, 0, kind);
+      assert.throws(() => receiveClaim([fileOf(NUMBER_ONE), fileOf(member)], h(A_REF)), ExecutionLimit, kind);
     }
-  });
-
-  test("controls: the direct readers keep their own allowance rules on a reused meter", () => {
-    const [call, basis, root, evaluation] = heavy().map(([, m]) => m);
-    const im = new InvocationWork();
-    assert.ok(decodeInvocation("call", call!, undefined, im).ok);
-    assert.ok(decodeInvocation("call", call!, undefined, im).ok);
-    assert.ok(decodeInvocation("root", root!, undefined, im).ok);
-    assert.equal(im.fractions, 3 * FULL);
-    const bm = new BasisWork();
-    assert.ok(decodeBasis(basis!, undefined, bm).ok);
-    assert.ok(decodeBasis(basis!, undefined, bm).ok);
-    assert.equal(bm.fractions, 2 * FULL);
-    const rm = new ReplayWork();
-    assert.ok(decodeReplayItem("evaluation", evaluation!, undefined, rm).ok);
-    assert.ok(decodeReplayItem("evaluation", evaluation!, undefined, rm).ok);
-    assert.equal(rm.fractions, 2 * FULL);
-    const vm = new ValueWork(new Work());
-    assert.ok(decodeValue(NUMBER_HEAVY, undefined, vm).ok);
-    assert.throws(() => decodeValue(NUMBER_HEAVY, undefined, vm), ExecutionLimit);
-    assert.equal(vm.work.fractions, FULL);
-    // The intake meters are not those meters: direct reads with them stay direct reads.
-    const w = new Work();
-    assert.equal(kindOf(inspectMember(call!, w)), "call");
-    assert.ok(decodeInvocation("call", call!, undefined, memberMeters(w).invocation).ok);
-    assert.equal(w.fractions, FULL);
   });
 });

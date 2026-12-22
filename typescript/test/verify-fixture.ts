@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { decodeResult, type PortableResult } from "../src/result.ts";
 import { decodeSupport, type SupportReport } from "../src/support.ts";
-import { verifySupport, VerifyWork, type ExpectedSide, type Verification } from "../src/verify.ts";
+import { verifySupport, type ExpectedSide, type Verification } from "../src/verify.ts";
 import { answerItem, candidatesItem, refusalItem } from "./result-fixture.ts";
 import { rec } from "./hand.ts";
 import {
@@ -74,8 +74,8 @@ export function table(items: readonly string[], under: Readonly<Record<string, r
   return { log, lookup: (d) => { log.push(hex(d)); return (map.get(hex(d)) ?? []).map(unhex); } };
 }
 
-export function verify(r: SupportReport, b: Intent, a: Intent, t: Table, m: VerifyWork = new VerifyWork()): Verification {
-  return verifySupport(r, expectation(b), expectation(a), t.lookup, m);
+export function verify(r: SupportReport, b: Intent, a: Intent, t: Table): Verification {
+  return verifySupport(r, expectation(b), expectation(a), t.lookup);
 }
 
 export const P1 = pinOf("01");

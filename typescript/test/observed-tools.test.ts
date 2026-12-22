@@ -9,9 +9,7 @@ import { sharedEntry, sharedEntryFields, sharedUse, sharedUseCount, sharedUses }
 import { contributorsAt } from "../src/strict.ts";
 import { encodeValue, inspectValue, type Value, type ValueInput } from "../src/value.ts";
 import {
-  programInstruction, ProgramWork, runCandidate, runCorrection, runInstanceInstruction, runPlan, runProgramContext, runProgramObserved, runResults,
-  runShared, runStepInstruction,
-  type Decision, type ObservedResult, type ProgramGraph, type ProgramRun,
+  programInstruction, runCandidate, runCorrection, runInstanceInstruction, runPlan, runProgramContext, runProgramObserved, runResults, runShared, runStepInstruction, type Decision, type ObservedResult, type ProgramGraph, type ProgramRun,
 } from "../src/program.ts";
 import { compareObservations, observationField, observationFields, observationForm, projectObservation, type Observation } from "../src/observation.ts";
 import { arrayItems } from "./computed-fixture.ts";
@@ -90,8 +88,7 @@ describe("observation §8: Connect at 05 and Loose at 01", () => {
         const x = RUNS[who];
         const log: Call[] = [];
         const o = oracle(DECISIONS(x.pin, ["answer"], level, ["contributors"]));
-        const meter = new ProgramWork();
-        const { lab, r } = observed(who, { log, decide: o.decide, meter, level });
+        const { lab, r } = observed(who, { log, decide: o.decide, level });
         const run = ok(r);
         assert.equal(o.seen.length, 11);
         assert.deepEqual(fields(run.observation, "answer"), [["answer", clean(answer(x.rows))]], who);
@@ -99,7 +96,6 @@ describe("observation §8: Connect at 05 and Loose at 01", () => {
         else assert.equal(observationForm(run.observation), "answer");
         assert.deepEqual(log, callsFor(lab, x.uses()), `${who}: the full ordered requests`);
         assert.deepEqual(usedKeys(run.run), x.uses().map((u) => keyOfUse(x.c, u)), `${who}: the full ordered uses`);
-        assert.equal(meter.executed, 40);
         // The local run's results are just the answer; the candidate is the contributors export at 38.
         assert.deepEqual(runResults(run.run).map((y) => y.label), ["answer"]);
         const k = runCandidate(run.run, 0);
@@ -147,28 +143,19 @@ describe("observation §8: Connect at 05 and Loose at 01", () => {
     assert.equal(compareObservations(c0, c, "answer"), "equal");
   });
 
-  test("the old run, no designation and a valid designation: the same results, requests and execution work", () => {
+  test("the old run, no designation and a valid designation: the same results and requests", () => {
     for (const who of ["connect", "loose"] as const) {
       const x = RUNS[who];
       const lab = labFor(x.c, x.uses());
       const oldLog: Call[] = [];
-      const old = new ProgramWork();
-      const r0 = runProgramContext(x.graph(), argsOf(), ["answer"], null, tableOf(lab, oldLog), bindOf(), [], () => true, old);
+      const r0 = runProgramContext(x.graph(), argsOf(), ["answer"], null, tableOf(lab, oldLog), bindOf(), [], () => true);
       assert.ok(r0.ok);
       for (const level of ["answer", "candidates"] as const) {
         for (const candidates of [[], ["contributors"]]) {
           const log: Call[] = [];
-          const meter = new ProgramWork();
-          const run = ok(go({ graph: x.graph(), lab, log, meter, level, candidates }));
+          const run = ok(go({ graph: x.graph(), lab, log, level, candidates }));
           assert.deepEqual(runResults(run.run).map((y) => enc(y.value)), runResults(r0.run).map((y) => enc(y.value)));
           assert.deepEqual(log, oldLog);
-          const a = meter.toJSON() as Record<string, unknown>;
-          const b = old.toJSON() as Record<string, unknown>;
-          for (const key of Object.keys(b)) {
-            if (key === "designations" || key === "exposedFields" || key === "parameterMarks") continue;
-            assert.deepEqual(a[key], b[key], `${who} ${level} ${candidates}: ${key}`);
-          }
-          assert.deepEqual([meter.designations, meter.exposedFields], [candidates.length, 1 + (level === "candidates" ? candidates.length : 0)]);
         }
       }
     }
@@ -176,9 +163,7 @@ describe("observation §8: Connect at 05 and Loose at 01", () => {
 
   test("contributors alone: both skip 0 and 39; designating answer is invalid-binding at the root before access; both as answers differ", () => {
     for (const who of ["connect", "loose"] as const) {
-      const meter = new ProgramWork();
-      const run = ok(observed(who, { labels: ["contributors"], candidates: [], meter }).r);
-      assert.equal(meter.executed, 38);
+      const run = ok(observed(who, { labels: ["contributors"], candidates: [] }).r);
       assert.equal(runInstanceInstruction(run.run, 0, 0).executed, false);
       assert.equal(runInstanceInstruction(run.run, 0, 39).executed, false);
       const log: Call[] = [];

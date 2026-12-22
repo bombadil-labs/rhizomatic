@@ -3,7 +3,6 @@
 import {
   construct, open, OPTION, type P, SET, type Ty, typeNodes, type Value, type ValueType,
 } from "./rep.ts";
-import { ExpressionWork, type ValueWork } from "./work.ts";
 import { resultLimit } from "./budget.ts";
 import { compareText, typeEqual } from "./order.ts";
 import { expectedType } from "./construct.ts";
@@ -232,14 +231,8 @@ export function makeProgramContext(
   names: readonly string[],
   literal: (pair: readonly unknown[]) => Value | null,
   type: (item: unknown) => ValueType | null,
-  meter: ExpressionWork,
 ): ProgramContext {
-  if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
-  const vm = ExpressionWork.valueMeter(meter);
-  const sorted = names.slice().sort((x, y) => {
-    ExpressionWork.lookup(meter);
-    return compareText(vm, x, y);
-  });
+  const sorted = names.slice().sort((x, y) => compareText(x, y));
   return makeContext(Object.freeze({ literal, type, names: Object.freeze(sorted) }));
 }
 
@@ -265,8 +258,8 @@ export class ProgramType {
     };
   }
 
-  static fromType(type: ValueType, meter: ValueWork): ProgramType {
-    const checked = expectedType(meter, type);
+  static fromType(type: ValueType): ProgramType {
+    const checked = expectedType(type);
     if (checked === undefined) throw new TypeError("expected a ValueType");
     return new ProgramType(programTypeToken, checked);
   }
@@ -291,8 +284,8 @@ export class ProgramType {
     return new ProgramType(programTypeToken, type);
   }
 
-  matches(value: Value, meter: ValueWork): boolean {
-    return typeEqual(meter, this.#type, open(value).type);
+  matches(value: Value): boolean {
+    return typeEqual(this.#type, open(value).type);
   }
 
   /** Empty Set sharing the checked type tree without expansion; null for non-Set types. */

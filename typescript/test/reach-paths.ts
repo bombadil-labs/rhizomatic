@@ -68,20 +68,3 @@ export function positionsOf(p: Path, m: ReachModel): number[] {
   return out;
 }
 
-/**
- * Which check decided a failed verification: the rebuilt Evaluation agrees in full, then the one Basis
- * comparison stops at a length difference (no octet examined) or at the first differing octet,
- * derived here from the two items' bytes. Nothing later, the Replay included, is compared.
- */
-export function decidedByBasis(meter: { bases: { equalities: number; equalityOctets: number }; comparisons: number; comparedOctets: number },
-  evaluation: string, original: string, received: string): void {
-  const x = unhex(original);
-  const y = unhex(received);
-  let first = 0;
-  while (first < x.length && x[first] === y[first]) first += 1;
-  assert.ok(first < x.length || x.length !== y.length, "the Bases differ");
-  const octets = x.length === y.length ? first + 1 : 0;
-  assert.deepEqual([meter.bases.equalities, meter.bases.equalityOctets], [1, octets]);
-  // Two final comparisons begun, the Evaluation and the Basis, and the octets each examined.
-  assert.deepEqual([meter.comparisons, meter.comparedOctets], [2, unhex(evaluation).length + octets]);
-}

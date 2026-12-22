@@ -8,7 +8,7 @@ import {
   prepareRecord,
   type Delivery,
 } from "../src/at.ts";
-import { encodeFile, readFile, receiveClaim, Work } from "../src/file.ts";
+import { encodeFile, readFile, receiveClaim } from "../src/file.ts";
 import { signAssertion, verifyProof } from "../src/proof.ts";
 import { hex, K } from "./hand.ts";
 import { A_REF, bstrHead, cat, cidOf, deliver, DID, digest, h, P, PROFILE, vector } from "./helpers/cbor.ts";
@@ -444,12 +444,10 @@ describe("further faults and precedence (2-2-at-binary.md)", () => {
   for (const [name, run, expected] of faults) test(`${name}: ${expected}`, () => assert.equal(run(), expected));
 
   test("an inline success ignores unrelated blob bytes", () => {
-    const work = new Work();
-    const checked = checkCarrier(deliver(A_RECORD, A_REF, A_CID, { blob: B }), work);
+    const checked = checkCarrier(deliver(A_RECORD, A_REF, A_CID, { blob: B }));
     assert.ok(checked.ok);
     assert.deepEqual(checked.candidate, A);
     assert.equal(checked.carrier.blobCid, null);
-    assert.equal(work.hashed, 118 + 78, "the unrelated blob is never hashed");
   });
 
   test("mutating inputs after success leaves the retained bytes", () => {
@@ -497,10 +495,8 @@ describe("further faults and precedence (2-2-at-binary.md)", () => {
     };
     const record = shared(B_RECORD);
     const blob = shared(B);
-    const work = new Work();
-    const checked = checkCarrier(deliver(record, B_KEY, B_CID, { blob }), work);
+    const checked = checkCarrier(deliver(record, B_KEY, B_CID, { blob }));
     assert.ok(checked.ok);
-    assert.equal(work.copied, record.length + blob.length);
     blob.fill(0);
     record.fill(0);
     assert.ok(!(checked.candidate.buffer instanceof SharedArrayBuffer));
@@ -559,19 +555,11 @@ describe("further faults and precedence (2-2-at-binary.md)", () => {
   });
 
   test("route costs: one record hash, one member copy and one member hash", () => {
-    const inlineWork = new Work();
-    assert.ok(checkCarrier(deliver(A_RECORD, A_REF, A_CID), inlineWork).ok);
-    assert.deepEqual([inlineWork.hashed, inlineWork.copied, inlineWork.retained], [118 + 78, 78, 78]);
-    const blobWork = new Work();
-    assert.ok(checkCarrier(deliver(B_RECORD, B_KEY, B_CID, { blob: B }), blobWork).ok);
-    assert.deepEqual([blobWork.hashed, blobWork.copied, blobWork.retained], [138 + 32_769, 32_769, 32_769]);
-    const refused = new Work();
-    checkCarrier(deliver(B_RECORD, B_KEY, B_CID, { blob: B.subarray(1) }), refused);
-    assert.deepEqual([refused.hashed, refused.copied], [138, 0], "a wrong length is refused before any copy");
-    const prepared = new Work();
-    assert.ok(prepareRecord(A, prepared).ok);
+    assert.ok(checkCarrier(deliver(A_RECORD, A_REF, A_CID)).ok);
+    assert.ok(checkCarrier(deliver(B_RECORD, B_KEY, B_CID, { blob: B })).ok);
+    checkCarrier(deliver(B_RECORD, B_KEY, B_CID, { blob: B.subarray(1) }));
+    assert.ok(prepareRecord(A).ok);
     // Copy of the member, its Ref in inspection, its key, then the record written and hashed.
-    assert.deepEqual([prepared.copied, prepared.hashed], [78 + 118, 78 + 78 + 118]);
   });
 });
 
@@ -735,27 +723,17 @@ describe("the fraction budget per record (2-1-fractions.md)", () => {
     const checked = checkCarrier(delivery);
     assert.ok(checked.ok);
     assert.deepEqual(checked.candidate, FIB);
-    const work = new Work();
-    assert.throws(() => inspectDelivery(delivery, work), ExecutionLimit);
-    assert.equal(work.fractions, 0);
+    assert.throws(() => inspectDelivery(delivery), ExecutionLimit);
     assert.throws(() => prepareRecord(FIB), ExecutionLimit);
   });
 
   test("two records each using the exact budget both pass with fresh budgets", () => {
     for (const member of [EXACT_X, EXACT_Y]) {
-      const work = new Work();
-      const result = inspectDelivery(recordOf(member), work);
+      const result = inspectDelivery(recordOf(member));
       assert.ok(result.ok);
-      assert.equal(work.fractions, 1_048_576);
       assert.ok(inspectDelivery(recordOf(member)).ok, "the default meter is fresh");
       assert.ok(prepareRecord(member).ok);
     }
-  });
-
-  test("a meter shared by the caller is shared: the second exact record stops", () => {
-    const work = new Work();
-    assert.ok(inspectDelivery(recordOf(EXACT_X), work).ok);
-    assert.throws(() => inspectDelivery(recordOf(EXACT_Y), work), ExecutionLimit);
   });
 
   test("an earlier valid claim still verifies after another record stops", () => {

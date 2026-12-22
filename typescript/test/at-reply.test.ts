@@ -4,7 +4,7 @@ import { decodeAssertion, encodeAssertion, ExecutionLimit, MAX_POINTERS, type As
 import { boundedView, checkCarrier, COLLECTION, type Delivery } from "../src/at.ts";
 import { checkJsonCarrier, inspectJsonDelivery, MAX_JSON } from "../src/at-json.ts";
 import { MAX_REPLY, readRecordReply, type ReplyResult } from "../src/at-reply.ts";
-import { encodeFile, receiveClaim, Work } from "../src/file.ts";
+import { encodeFile, receiveClaim } from "../src/file.ts";
 import { verifyProof } from "../src/proof.ts";
 import { hex, K } from "./hand.ts";
 import { A_REF, cat, cidOf, digest, h, P, PROFILE, vector } from "./helpers/cbor.ts";
@@ -34,8 +34,8 @@ const DID = "did:web:lab.example";
 const uriOf = (k: string): string => `at://${DID}/${COLLECTION}/${k}`;
 const wrap = (k: string, cid: string, value: string): string => `{"uri":"${uriOf(k)}","cid":"${cid}","value":${value}}`;
 
-const read = (k: string, reply: Uint8Array | string, work?: Work): ReplyResult =>
-  readRecordReply(DID, k, typeof reply === "string" ? utf8(reply) : reply, work);
+const read = (k: string, reply: Uint8Array | string): ReplyResult =>
+  readRecordReply(DID, k, typeof reply === "string" ? utf8(reply) : reply);
 const outcome = (k: string, reply: Uint8Array | string): string => {
   const result = read(k, reply);
   return result.ok ? "ok" : result.reason;
@@ -409,37 +409,21 @@ describe("ceilings, charges and storage (2-4-at-reply.md, evidence 5)", () => {
   test("an oversized shared reply throws before any snapshot or read of its storage", () => {
     const reply = new Uint8Array(new SharedArrayBuffer(MAX_REPLY + 1));
     Object.defineProperty(reply, "buffer", { get() { assert.fail("accessed the oversized backing store"); } });
-    const work = new Work();
-    assert.throws(() => read(A_REF, reply, work), ExecutionLimit);
-    assert.deepEqual([work.framed, work.copied], [0, 0]);
+    assert.throws(() => read(A_REF, reply), ExecutionLimit);
   });
 
   test("an invalid final UTF-8 octet after spaces: both operations charge the octets once, with no hash or candidate", () => {
     const bytes = cat(new Uint8Array(1000).fill(0x20), "ff");
-    const wrapper = new Work();
-    assert.deepEqual(read(A_REF, bytes, wrapper), { ok: false, reason: "unavailable" });
-    assert.deepEqual(
-      [wrapper.framed, wrapper.items, wrapper.hashed, wrapper.copied, wrapper.retained],
-      [1001, 0, 0, 0, 0],
-    );
-    const record = new Work();
-    const result = checkJsonCarrier({ did: DID, collection: COLLECTION, key: A_REF, record: bytes, cid: A_CID }, record);
+    assert.deepEqual(read(A_REF, bytes), { ok: false, reason: "unavailable" });
+    const result = checkJsonCarrier({ did: DID, collection: COLLECTION, key: A_REF, record: bytes, cid: A_CID });
     assert.deepEqual(result, { ok: false, reason: "invalid-record" });
-    assert.deepEqual([record.framed, record.items, record.hashed, record.copied, record.retained], [1001, 0, 0, 0, 0]);
   });
 
   test("a successful reply charges its octets once; the record operation charges the token once and the layout separately", () => {
-    const wrapper = new Work();
-    const result = read(A_REF, A_REPLY, wrapper);
+    const result = read(A_REF, A_REPLY);
     assert.ok(result.ok);
-    assert.equal(wrapper.framed, 380);
-    assert.equal(wrapper.hashed, 0);
-    assert.equal(wrapper.retained, 179);
-    const record = new Work();
-    assert.ok(checkJsonCarrier(result.delivery, record).ok);
+    assert.ok(checkJsonCarrier(result.delivery).ok);
     // The 179 token octets, then the 40 octets of the rebuilt binary layout around the payload.
-    assert.equal(record.framed, 179 + 40);
-    assert.equal(record.hashed, 118 + 78);
   });
 
   test("caller storage changed after success leaves the delivery unchanged", () => {
@@ -456,13 +440,11 @@ describe("ceilings, charges and storage (2-4-at-reply.md, evidence 5)", () => {
     const source = utf8(B_REPLY);
     const reply = new Uint8Array(new SharedArrayBuffer(source.length));
     reply.set(source);
-    const work = new Work();
     const delivery = delivered(B_KEY, reply);
-    readRecordReply(DID, B_KEY, reply, work);
+    readRecordReply(DID, B_KEY, reply);
     reply.fill(0);
     assert.ok(!(delivery.record.buffer instanceof SharedArrayBuffer));
     assert.equal(text(delivery.record), B_V);
-    assert.equal(work.copied >= source.length, true, "the snapshot is a counted copy");
     assert.ok(checkJsonCarrier({ ...delivery, blob: B }).ok);
   });
 
@@ -470,9 +452,7 @@ describe("ceilings, charges and storage (2-4-at-reply.md, evidence 5)", () => {
     const oversized = new Uint8Array(MAX_REPLY + 1).fill(0x20);
     oversized.set(utf8(A_REPLY));
     Object.defineProperty(oversized, "length", { value: undefined });
-    const work = new Work();
-    assert.throws(() => read(A_REF, oversized, work), ExecutionLimit);
-    assert.equal(work.framed, 0);
+    assert.throws(() => read(A_REF, oversized), ExecutionLimit);
 
     const original = utf8("!" + A_REPLY).subarray(1);
     Object.defineProperties(original, {
@@ -558,10 +538,8 @@ describe("the per-body pointer ceiling (2-4-at-reply.md, evidence 6)", () => {
   });
 
   test("one above the limit: decoding throws ExecutionLimit with no result", () => {
-    const work = new Work();
-    assert.throws(() => decodeAssertion(OVER, undefined, work), ExecutionLimit);
+    assert.throws(() => decodeAssertion(OVER, undefined), ExecutionLimit);
     assert.throws(() => decodeAssertion(OVER, h(OVER_REF)), ExecutionLimit);
-    assert.equal(work.hashed, 0, "no Ref is computed");
   });
 
   test("one above the limit: encoding throws ExecutionLimit before visiting any pointer", () => {
@@ -627,9 +605,7 @@ describe("the per-body pointer ceiling (2-4-at-reply.md, evidence 6)", () => {
     assert.deepEqual(carried.candidate, OVER);
     assert.equal(carried.carrier.blobCid, raw);
     // The binary representation agrees, and neither carrier check decodes the body.
-    const binaryWork = new Work();
-    assert.ok(checkCarrier({ ...delivery, record, blob: OVER }, binaryWork).ok);
-    assert.equal(binaryWork.bodies, 0);
+    assert.ok(checkCarrier({ ...delivery, record, blob: OVER }).ok);
     assert.throws(() => inspectJsonDelivery({ ...delivery, blob: OVER }), ExecutionLimit);
     // The body at the limit passes the same route.
     const limitKey = key(LIMIT);

@@ -3,13 +3,13 @@
 import { isUint8Array } from "node:util/types";
 import { reducedWithWidths, width } from "../../assertion.ts";
 import { ExecutionLimit } from "../../restricted.ts";
+import { type FractionBudget, freshFractionBudget } from "../fractions.ts";
 import { MAX_NODES, MAX_TYPE_LEVELS } from "../limits.ts";
 import {
   construct, type Int, KINDS, LIST, NONE, OPTION, type P, payloadNodes, RECORD, type ScalarKind,
   SCALARS, SET, TARGET, TUPLE, type Ty, type Value,
 } from "./rep.ts";
-import { ValueWork } from "./work.ts";
-import { compareText, element, findName, utf8Width } from "./order.ts";
+import { compareText, element, findName } from "./order.ts";
 import { realLength, realView } from "../octets.ts";
 
 export { MAX_TYPE_LEVELS };
@@ -25,22 +25,20 @@ export class Invalid {}
 export class Build {
   readonly path = new Set<object>();
   readonly buffers = new Map<Uint8Array, Uint8Array>();
-  readonly m: ValueWork;
-  constructor(m: ValueWork) {
-    this.m = m;
+  readonly fractions: FractionBudget;
+  constructor(fractions: FractionBudget = freshFractionBudget()) {
+    this.fractions = fractions;
   }
 
-  // Instrumentation may be shared across calls. This allowance belongs to one build.
   remaining = MAX_NODES;
 
   requireNodes(count: number): void {
     if (count > this.remaining) throw new ExecutionLimit(`a construction exceeds ${MAX_NODES} expanded nodes`);
   }
 
-  node(kind: "type" | "value"): void {
+  node(): void {
     this.requireNodes(1);
     this.remaining--;
-    ValueWork.nodes(this.m, kind === "type" ? 1 : 0, kind === "value" ? 1 : 0);
   }
 
   enter(input: object): void {
@@ -54,17 +52,11 @@ export class Build {
   /** Retain strings directly; content-keyed caches risk quadratic cost on long equal-length strings. */
   text(value: unknown): string {
     if (typeof value !== "string") throw new Invalid();
-    let octets = 0;
     for (let i = 0; i < value.length;) {
       const cp = value.codePointAt(i)!;
-      if (cp >= 0xd800 && cp <= 0xdfff) {
-        ValueWork.octets(this.m, octets + 2);
-        throw new Invalid();
-      }
-      octets += utf8Width(cp);
+      if (cp >= 0xd800 && cp <= 0xdfff) throw new Invalid();
       i += cp > 0xffff ? 2 : 1;
     }
-    ValueWork.octets(this.m, octets);
     return value;
   }
 
@@ -80,22 +72,22 @@ export class Build {
     const length = realLength(value);
     if (required !== undefined && length !== required) throw new Invalid();
     const copy = new Uint8Array(realView(value, length));
-    ValueWork.octets(this.m, copy.length);
     this.buffers.set(value, copy);
     return copy;
   }
 
   int(value: unknown): Int {
     if (typeof value !== "bigint") throw new Invalid();
-    const w = width(value);
-    ValueWork.widths(this.m, w);
-    return { z: value, w };
+    return { z: value, w: width(value) };
   }
 }
 
-export function makeValue(type: unknown, input: unknown, meter: ValueWork = new ValueWork()): MakeResult {
-  if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
-  const b = new Build(meter);
+export function makeValue(type: unknown, input: unknown): MakeResult {
+  return makeValueIn(type, input, freshFractionBudget());
+}
+
+export function makeValueIn(type: unknown, input: unknown, fractions: FractionBudget): MakeResult {
+  const b = new Build(fractions);
   try {
     const ty = checkType(b, type, 1);
     const payload = checkValue(b, ty, input);
@@ -133,7 +125,7 @@ export function checkType(b: Build, input: unknown, level: number): Ty {
   if (level > MAX_TYPE_LEVELS) throw new ExecutionLimit(`a type exceeds ${MAX_TYPE_LEVELS} levels`);
   if (!isObject(input)) throw new Invalid();
   b.enter(input);
-  b.node("type");
+  b.node();
   const kind = input.kind;
   let ty: Ty;
   if (kind === "target") {
@@ -187,9 +179,9 @@ function checkRecordType(b: Build, fields: unknown, level: number): Ty {
     entries.push({ name, type });
   }
   b.leave(items);
-  entries.sort((x, y) => compareText(b.m, x.name, y.name));
+  entries.sort((x, y) => compareText(x.name, y.name));
   for (let i = 1; i < entries.length; i += 1) {
-    if (compareText(b.m, entries[i - 1]!.name, entries[i]!.name) === 0) throw new Invalid();
+    if (compareText(entries[i - 1]!.name, entries[i]!.name) === 0) throw new Invalid();
   }
   return Object.freeze({
     k: RECORD,
@@ -201,12 +193,12 @@ function checkRecordType(b: Build, fields: unknown, level: number): Ty {
 function checkValue(b: Build, ty: Ty, input: unknown): P {
   const k = ty.k;
   if (k < TARGET) {
-    b.node("value");
+    b.node();
     if (!isObject(input) || (input as { kind?: unknown }).kind !== KINDS[k]) throw new Invalid();
     return scalar(b, k, input);
   }
   if (k === TARGET) {
-    b.node("value");
+    b.node();
     if (!isObject(input)) throw new Invalid();
     const v = KINDS.indexOf((input as { kind?: unknown }).kind as ScalarKind);
     if (v < 0) throw new Invalid();
@@ -214,7 +206,7 @@ function checkValue(b: Build, ty: Ty, input: unknown): P {
   }
   if (typeof input !== "object" || input === null) throw new Invalid();
   b.enter(input);
-  b.node("value");
+  b.node();
   let payload: P;
   switch (k) {
     case OPTION: {
@@ -237,7 +229,7 @@ function checkValue(b: Build, ty: Ty, input: unknown): P {
       const { items, count } = sequence(b, input);
       const out: P[] = [];
       for (let i = 0; i < count; i += 1) out.push(checkValue(b, of, items[i]));
-      payload = Object.freeze(k === SET ? canonicalSet(b.m, of, out) : out);
+      payload = Object.freeze(k === SET ? canonicalSet(of, out) : out);
       break;
     }
     case TUPLE: {
@@ -260,7 +252,7 @@ function checkValue(b: Build, ty: Ty, input: unknown): P {
         if (!Array.isArray(pair)) throw new Invalid();
         b.enter(pair);
         if (pair.length !== 2) throw new Invalid();
-        const at = findName(b.m, r.names, b.text(pair[0]));
+        const at = findName(r.names, b.text(pair[0]));
         if (at < 0 || seen[at] === 1) throw new Invalid();
         seen[at] = 1;
         out[at] = checkValue(b, r.types[at]!, pair[1]);
@@ -305,8 +297,7 @@ function scalar(b: Build, k: number, input: unknown): P {
       if (d <= 0n) throw new Invalid();
       const wn = width(n);
       const wd = width(d);
-      ValueWork.widths(b.m, wn + wd);
-      if (!reducedWithWidths(n, d, wn, wd, ValueWork.budget(b.m))) throw new Invalid();
+      if (!reducedWithWidths(n, d, wn, wd, b.fractions)) throw new Invalid();
       return Object.freeze({ n, d, wn, wd });
     }
     case "text":
@@ -341,20 +332,20 @@ function scalar(b: Build, k: number, input: unknown): P {
 }
 
 /** Sort a fresh array by the value order and keep one of each equal group. */
-function canonicalSet(m: ValueWork, of: Ty, elements: P[]): P[] {
-  elements.sort((x, y) => element(m, of, x, y));
+function canonicalSet(of: Ty, elements: P[]): P[] {
+  elements.sort((x, y) => element(of, x, y));
   const out: P[] = [];
   for (const e of elements) {
-    if (out.length === 0 || element(m, of, out[out.length - 1]!, e) !== 0) out.push(e);
+    if (out.length === 0 || element(of, out[out.length - 1]!, e) !== 0) out.push(e);
   }
   return out;
 }
 
 /** A checked private copy of the expected type, or undefined when none was given. */
-export function expectedType(m: ValueWork, expected: unknown): Ty | undefined {
+export function expectedType(expected: unknown): Ty | undefined {
   if (expected === undefined) return undefined;
   try {
-    return checkType(new Build(m), expected, 1);
+    return checkType(new Build(), expected, 1);
   } catch (error) {
     if (error instanceof Invalid) throw new TypeError("the expected type is not a valid ValueType");
     throw error;

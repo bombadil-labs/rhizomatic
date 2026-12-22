@@ -1,5 +1,4 @@
 import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
-import { Work } from "../restricted.ts";
 
 export function realLength(b: Uint8Array): number {
   return Reflect.get(Uint8Array.prototype, "length", b) as number;
@@ -15,8 +14,7 @@ export function extent(x: unknown): number | null {
   return isUint8Array(x) ? realLength(x) : null;
 }
 
-export function owned(work: Work, x: unknown, length: number): Uint8Array {
-  Work.copy(work, length);
+export function owned(x: unknown, length: number): Uint8Array {
   return new Uint8Array(realView(x as Uint8Array, length));
 }
 
@@ -33,22 +31,20 @@ export const copy = (b: Uint8Array): Uint8Array => new Uint8Array(b);
 export const latin1 = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1");
 export const hexOf = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.length).toString("hex");
 
-/** Unsigned octet order, a proper prefix first, and the octets examined: through the first difference, or the shorter length. */
-export function compareOctets(a: Uint8Array, b: Uint8Array): [order: number, examined: number] {
+/** Unsigned octet order, a proper prefix first. */
+export function compareOctets(a: Uint8Array, b: Uint8Array): number {
   const n = Math.min(a.length, b.length);
   let i = 0;
   while (i < n && a[i] === b[i]) i += 1;
-  if (i < n) return [a[i]! - b[i]!, i + 1];
-  return [a.length - b.length, i];
+  if (i < n) return a[i]! - b[i]!;
+  return a.length - b.length;
 }
 
-export function sameOctets(a: Uint8Array, b: Uint8Array): [same: boolean, examined: number] {
-  if (a.length !== b.length) return [false, 0];
-  const [order, examined] = compareOctets(a, b);
-  return [order === 0, examined];
+export function sameOctets(a: Uint8Array, b: Uint8Array): boolean {
+  return a.length === b.length && compareOctets(a, b) === 0;
 }
 
-export function orderOctets(keys: readonly Uint8Array[], charge: (examined: number) => void): Int32Array {
+export function orderOctets(keys: readonly Uint8Array[]): Int32Array {
   let a = Int32Array.from({ length: keys.length }, (_, i) => i);
   let b = new Int32Array(keys.length);
   for (let width = 1; width < a.length; width *= 2) {
@@ -59,8 +55,7 @@ export function orderOctets(keys: readonly Uint8Array[], charge: (examined: numb
       let j = mid;
       let k = lo;
       while (i < mid && j < hi) {
-        const [s, examined] = compareOctets(keys[a[i]!]!, keys[a[j]!]!);
-        charge(examined);
+        const s = compareOctets(keys[a[i]!]!, keys[a[j]!]!);
         b[k++] = s <= 0 ? a[i++]! : a[j++]!;
       }
       while (i < mid) b[k++] = a[i++]!;

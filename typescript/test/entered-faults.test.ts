@@ -5,8 +5,7 @@ import { ExecutionLimit } from "../src/restricted.ts";
 import { runDecision, type Decision } from "../src/program.ts";
 import { rootBindingBytes } from "../src/root.ts";
 import {
-  CallWork, compareCall, instanceEntry, isCallTrace, traceBytes, traceDigest, traceEntries, traceEntry, traceInstance, traceLength, traceRoot,
-  type CallTrace,
+  compareCall, instanceEntry, isCallTrace, traceBytes, traceDigest, traceEntries, traceEntry, traceInstance, traceLength, traceRoot, type CallTrace,
 } from "../src/calls.ts";
 import { runCallsFor } from "../src/internal/calls.ts";
 import {
@@ -25,14 +24,14 @@ const items = (t: CallTrace) => Array.from({ length: traceEntries(t) }, (_, i) =
 const both = () => runPairCase({ level: "answer", bind: "CD", sel: [0, 1], c: 2, d: 2 });
 const WANT = derive({ level: "answer", bind: "CD", sel: [0, 1], c: 2, d: 2 });
 
-function pairWith(o: { table?: (log: Logged[], a: ReturnType<typeof arm>) => unknown[]; decide?: (d: Decision) => boolean | undefined; meter?: CallWork;
+function pairWith(o: { table?: (log: Logged[], a: ReturnType<typeof arm>) => unknown[]; decide?: (d: Decision) => boolean | undefined;
   args?: unknown; answers?: unknown } = {}) {
   const log: Logged[] = [];
   const a = arm();
   const table = o.table?.(log, a) ?? [ctxColumn("C", 2, catalogStore("C", 2), log, a), ctxColumn("D", 2, catalogStore("D", 2), log, a)];
   return {
     r: runCallsFor(directSelection(PAIR, [SCAN, ECHO16]), o.args ?? [["keys", KEYS()]], o.answers ?? ["left", "right"], [], "answer", false, null, table,
-      [["a", [0]], ["b", [1]]], [], o.decide ?? (() => true), o.meter ?? new CallWork()),
+      [["a", [0]], ["b", [1]]], [], o.decide ?? (() => true)),
     log,
   };
 }
@@ -40,38 +39,29 @@ function pairWith(o: { table?: (log: Logged[], a: ReturnType<typeof arm>) => unk
 describe("comparing a call claim by bytes", () => {
   test("equal entries match exactly; lengths first, then the first difference, inclusive; every count is exact", () => {
     const t = both().r.diagnostic!;
-    const m = new CallWork();
     const e1 = WANT.entries[1]!.item;
-    assert.equal(compareCall(t, 1, claim(e1), m), true);
-    assert.deepEqual([m.comparisons, m.matches, m.comparedOctets], [1, 1, 160]);
+    assert.equal(compareCall(t, 1, claim(e1)), true);
     // A wrong argument: ∅ for the second argument; a different length, nothing compared.
     const shorter = clean(callHex(sha(WANT.entries[0]!.item), 2, [PAIR_X, PAIR_EMPTY]));
-    assert.equal(compareCall(t, 1, claim(shorter), m), false);
-    assert.equal(m.comparedOctets, 160);
+    assert.equal(compareCall(t, 1, claim(shorter)), false);
     // A wrong parent: the first parent octet differs. 28 envelope octets and 2 Bstr head octets precede it.
     const wrongParent = clean(callHex(sha(WANT.entries[2]!.item), 2, [PAIR_X, PAIR_X]));
     const first = [...unhex(e1)].findIndex((b, i) => b !== unhex(wrongParent)[i]);
-    assert.equal(compareCall(t, 1, claim(wrongParent), m), false);
-    assert.equal(m.comparedOctets, 160 + first + 1);
+    assert.equal(compareCall(t, 1, claim(wrongParent)), false);
     assert.ok(first >= 30 && first < 62);
     // A wrong site: instruction 1 instead of 2, octet 62, same length.
     const wrongSite = clean(callHex(sha(WANT.entries[0]!.item), 1, [PAIR_X, PAIR_X]));
-    const before = m.comparedOctets;
-    assert.equal(compareCall(t, 1, claim(wrongSite), m), false);
-    assert.equal(m.comparedOctets - before, 63);
+    assert.equal(compareCall(t, 1, claim(wrongSite)), false);
     // The last octet: a different final Ref octet in the second argument.
     const y = x.slice(0, 62) + (x.slice(62) === "ff" ? "fe" : "ff");
     const last = clean(callHex(sha(WANT.entries[0]!.item), 2, [PAIR_X, pair(T, ar(ar(bs(y))))]));
-    const b2 = m.comparedOctets;
-    assert.equal(compareCall(t, 1, claim(last), m), false);
-    assert.equal(m.comparedOctets - b2, 160);
+    assert.equal(compareCall(t, 1, claim(last)), false);
     // A wrong type: the same payload under a different record field name, same length.
     const otherT = clean(T).replace(clean("63726566"), clean("63726567"));
-    assert.equal(compareCall(t, 1, claim(clean(callHex(sha(WANT.entries[0]!.item), 2, [PAIR_X, pair(otherT, ar(ar(bs(x))))]))), m), false);
+    assert.equal(compareCall(t, 1, claim(clean(callHex(sha(WANT.entries[0]!.item), 2, [PAIR_X, pair(otherT, ar(ar(bs(x))))])))), false);
     // A different entry carrying the same values: entry 3 has the same instruction and arguments.
-    assert.equal(compareCall(t, 3, claim(e1), m), false);
-    assert.equal(compareCall(t, 3, claim(WANT.entries[3]!.item), m), true);
-    assert.deepEqual([m.comparisons, m.matches], [8, 2]);
+    assert.equal(compareCall(t, 3, claim(e1)), false);
+    assert.equal(compareCall(t, 3, claim(WANT.entries[3]!.item)), true);
   });
 
   test("§4's decodable wrong items: instruction 1 in D's place, [] for arguments; a root identity, forged and proxied handles throw", () => {
@@ -86,8 +76,6 @@ describe("comparing a call claim by bytes", () => {
     assert.throws(() => compareCall(new Proxy(t, {}), 0, claim(s0)), TypeError);
     assert.throws(() => compareCall({} as CallTrace, 0, claim(s0)), TypeError);
     assert.throws(() => compareCall(t, 0, new Proxy(claim(s0), {})), TypeError);
-    assert.throws(() => compareCall(t, 0, claim(s0), {} as CallWork), TypeError);
-    assert.throws(() => compareCall(t, 0, claim(s0), new Proxy(new CallWork(), {})), TypeError);
     for (const bad of [-1, 4, 1.5, Number.NaN, "0" as unknown as number, 2 ** 53]) assert.throws(() => compareCall(t, bad, claim(s0)), RangeError);
   });
 });
@@ -137,17 +125,14 @@ describe("inspection boundaries", () => {
 });
 
 describe("host faults and ordering", () => {
-  test("no route getter is read before the root is complete; routes are read once each", () => {
-    const meter = new CallWork();
-    const reads: [string, number][] = [];
-    const { r } = pairWith({
-      meter,
-      table: (log, a) => ["C", "D"].map((n) => {
+  test("routes are read once each", () => {
+    const reads: string[] = [];
+    const { r } = pairWith({ table: (log, a) => ["C", "D"].map((n) => {
         const base = ctxColumn(n as "C", 2, catalogStore(n as "C", 2), log, a) as Record<string, unknown>;
         const c: Record<string, unknown> = {};
         for (const k of ["name", "source", "revision", "boundary", "cutoffs", "generation", "profile", "trust", "pins", "lookup", "answer"]) {
           Object.defineProperty(c, k, { enumerable: true, get() {
-            if (k === "pins" || k === "lookup" || k === "answer") reads.push([`${n}.${k}`, meter.root.roots]);
+            if (k === "pins" || k === "lookup" || k === "answer") reads.push(`${n}.${k}`);
             return base[k];
           } });
         }
@@ -156,7 +141,6 @@ describe("host faults and ordering", () => {
     });
     assert.ok(r.outcome.ok);
     assert.ok(reads.length > 0);
-    assert.ok(reads.every(([, roots]) => roots === 1), JSON.stringify(reads));
   });
 
   test("changing getters: coordinates read once into the snapshot; later reads change neither the root nor the requests", () => {
@@ -202,9 +186,8 @@ describe("host faults and ordering", () => {
     assert.throws(() => pairWith({ decide, answers: [, "left"] }), TypeError);
     assert.throws(() => pairWith({ decide, args: [["keys", KEYS()], ,] }), TypeError);
     assert.throws(() => pairWith({ decide, table: () => [undefined, undefined] }), TypeError);
-    assert.throws(() => runCallsFor(directSelection(PAIR, [SCAN, ECHO16]), [["keys", KEYS()]], ["left"], [], "answer", "false", null, [], [], [], decide, new CallWork()), TypeError);
-    assert.throws(() => runCallsFor(directSelection(PAIR, [SCAN, ECHO16]), [["keys", KEYS()]], ["left"], [], "answer", false, null, [], [], [], decide, {}), TypeError);
-    assert.throws(() => runCallsFor({}, [["keys", KEYS()]], ["left"], [], "answer", false, null, [], [], [], decide, new CallWork()), TypeError);
+    assert.throws(() => runCallsFor(directSelection(PAIR, [SCAN, ECHO16]), [["keys", KEYS()]], ["left"], [], "answer", "false" as never, null, [], [], [], decide), TypeError);
+    assert.throws(() => runCallsFor({} as never, [["keys", KEYS()]], ["left"], [], "answer", false, null, [], [], [], decide), TypeError);
     assert.throws(() => pairWith({ decide: () => "yes" as never }), TypeError);
     assert.deepEqual(seen, []);
   });
@@ -240,12 +223,9 @@ describe("host faults and ordering", () => {
   });
 
   test("nested executions on one meter: fresh allowances, independent traces, the counts add up", () => {
-    const meter = new CallWork();
     let inner: ReturnType<typeof pairWith> | null = null;
-    const outer = pairWith({
-      meter,
-      decide: (d) => {
-        if (d.kind === "execution" && inner === null) inner = pairWith({ meter });
+    const outer = pairWith({ decide: (d) => {
+        if (d.kind === "execution" && inner === null) inner = pairWith({});
         return true;
       },
     });
@@ -253,26 +233,22 @@ describe("host faults and ordering", () => {
     const i = inner as ReturnType<typeof pairWith>;
     assert.deepEqual(items(i.r.diagnostic!), items(outer.r.diagnostic!));
     assert.notEqual(i.r.diagnostic, outer.r.diagnostic);
-    assert.deepEqual([meter.executions, meter.items, meter.diagnostics, meter.writtenOctets], [2, 8, 2, 2 * 544]);
-    const m2 = new CallWork();
     let nested = false;
     runCallsFor(directSelection(PAIR, [SCAN, ECHO16]), [["keys", KEYS()]], ["left", "right"], [], "answer", false, null,
       [ctxColumn("C", 2, catalogStore("C", 2), [], arm()), ctxColumn("D", 2, catalogStore("D", 2), [], arm())], [["a", [0]], ["b", [1]]], [], (d: Decision) => {
         if (!nested && d.kind === "execution") {
           nested = true;
           runCallsFor(directSelection(PAIR, [SCAN, ECHO16]), [["keys", KEYS()]], ["left", "right"], [], "answer", false, null,
-            [ctxColumn("C", 2, catalogStore("C", 2), [], arm()), ctxColumn("D", 2, catalogStore("D", 2), [], arm())], [["a", [0]], ["b", [1]]], [], () => true,
-            m2, { ...limits544 });
+            [ctxColumn("C", 2, catalogStore("C", 2), [], arm()), ctxColumn("D", 2, catalogStore("D", 2), [], arm())], [["a", [0]], ["b", [1]]], [], () => true, { ...limits544 });
         }
         return true;
-      }, m2, { ...limits544 });
-    assert.deepEqual([m2.executions, m2.items], [2, 8]);
+      }, { ...limits544 });
   });
 
-  test("selection and meter misuse: a forged selection and a meter of the wrong kind throw before any decision", () => {
+  test("selection misuse: a forged selection throws before any decision", () => {
     const seen: Decision[] = [];
     assert.throws(() => runCallsFor(new Proxy(directSelection(PAIR, [SCAN, ECHO16]), {}), [["keys", KEYS()]], ["left"], [], "answer", false, null, [], [], [],
-      (d: Decision) => (seen.push(d), true), new CallWork()), TypeError);
+      (d: Decision) => (seen.push(d), true)), TypeError);
     assert.deepEqual(seen, []);
   });
 });

@@ -2,10 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/basis.ts";
 import {
-  calculateBasis, calculationCause, calculationCorrection, calculationCorrections, calculationDecision,
-  calculationEndpointContributor, calculationEndpointElement, calculationEndpointRead, calculationEndpointReads,
-  calculationEndpointRow, calculationEndpointUse, calculationEntryUses, calculationIncomingUse, calculationPair, calculationUseKind,
-  calculationUses, calculationVertex, CalculationWork,
+  calculateBasis, calculationCause, calculationCorrection, calculationCorrections, calculationDecision, calculationEndpointContributor, calculationEndpointElement, calculationEndpointRead, calculationEndpointReads, calculationEndpointRow, calculationEndpointUse, calculationEntryUses, calculationIncomingUse, calculationPair, calculationUseKind, calculationUses, calculationVertex,
 } from "../src/calculation.ts";
 import { correctionEndpoints, correctionFields, correctionJudgment, correctionRead, correctionStanding, correctionVisit, inspectCorrection } from "../src/correct.ts";
 import { inspectStanding, standingTarget } from "../src/standing.ts";
@@ -195,9 +192,7 @@ describe("§12 the three tool successes after transport", () => {
       assert.equal(calculationIncomingUse(c, uses[0]!).instruction, 37);
       const r = checkBasisInputs(fresh(item({ ...spec, requests: spec.requests.filter((_, k) => k !== drop) })), graph);
       assert.ok(r.ok, "the prerequisites pass");
-      const meter = new CalculationWork();
-      assert.equal(calculateBasis(r.inputs, meter).ok, false);
-      assert.deepEqual([meter.lookups, meter.misses, meter.fields], [uses[0]! + 1, 1, 0], `drop ${drop}`);
+      assert.equal(calculateBasis(r.inputs).ok, false);
     }
     void sha;
   });

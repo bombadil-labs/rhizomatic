@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import type { Column } from "../src/acquire.ts";
-import { DemandsWork } from "../src/demands.ts";
 import type { SharedStep } from "../src/shared.ts";
 import {
-  bindRule, checkRule, makeValue, ValueWork, type BoundRule, type Value, type ValueInput, type ValueType,
+  bindRule, checkRule, makeValue, type BoundRule, type Value, type ValueInput, type ValueType,
 } from "../src/value.ts";
 import {
   ar, author, bs, clean, COVERAGE, file, hex, J, K, MA, MA_SPEC, ma, MB, MB_SPEC, mb, N, N_SPEC, n, OBSERVATION, observation, pointer,
@@ -170,24 +169,24 @@ export function columnsOf(lab: Lab, log: Call[], order: readonly ("M" | "A" | st
 const SEEDS_T: ValueType = { kind: "set", of: { kind: "record", fields: [["ref", { kind: "ref" }]] } };
 const ROLES_T: ValueType = { kind: "set", of: { kind: "record", fields: [["role", { kind: "text" }]] } };
 export function dOf(...refs: string[]): Value {
-  const r = makeValue(SEEDS_T, refs.map((h): ValueInput => [["ref", { kind: "ref", address: unhex(h) }]]), new ValueWork());
+  const r = makeValue(SEEDS_T, refs.map((h): ValueInput => [["ref", { kind: "ref", address: unhex(h) }]]));
   assert.ok(r.ok, "fixture D");
   return r.value;
 }
 export function rolesOf(...roles: string[]): Value {
-  const r = makeValue(ROLES_T, roles.map((x): ValueInput => [["role", { kind: "text", value: x }]]), new ValueWork());
+  const r = makeValue(ROLES_T, roles.map((x): ValueInput => [["role", { kind: "text", value: x }]]));
   assert.ok(r.ok, "fixture roles");
   return r.value;
 }
 export function keysOf(refs: string[]): Value {
   const t: ValueType = { kind: "set", of: { kind: "record", fields: [["ref", { kind: "ref" }]] } };
-  const r = makeValue(t, refs.map((h): ValueInput => [["ref", { kind: "ref", address: unhex(h) }]]), new ValueWork());
+  const r = makeValue(t, refs.map((h): ValueInput => [["ref", { kind: "ref", address: unhex(h) }]]));
   assert.ok(r.ok, "fixture keys");
   return r.value;
 }
 
 const bool = (b: boolean) => {
-  const r = makeValue({ kind: "bool" }, { kind: "bool", value: b }, new ValueWork());
+  const r = makeValue({ kind: "bool" }, { kind: "bool", value: b });
   assert.ok(r.ok);
   return r.value;
 };
@@ -262,5 +261,4 @@ export function deliveredOf(x: Question, ev: Evidence): number {
     x.candidates.reduce((s, c) => s + c.length, 0);
 }
 
-export const meter = () => new DemandsWork();
 export { store, type Call, type Coords, type Store, type Evidence };

@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  basisArgument, basisArguments, basisAt, basisBytes, basisComponent, basisDigest, basisField, basisFields, basisLength, basisPin,
-  basisPublication, basisPublications, basisRequest, basisRequests, basisRestriction, basisRestrictions, basisSlots, BasisWork,
-  decodeBasis, projectBasis, sameBasis,
+  basisArgument, basisArguments, basisAt, basisBytes, basisComponent, basisDigest, basisField, basisFields, basisLength, basisPin, basisPublication, basisPublications, basisRequest, basisRequests, basisRestriction, basisRestrictions, basisSlots, decodeBasis, projectBasis, sameBasis,
 } from "../src/basis.ts";
 import { decodeResult, resultBytes, resultDigest, resultForm } from "../src/result.ts";
 import { inspectValue } from "../src/value.ts";
@@ -292,12 +290,9 @@ describe("§5 conditions for a calculation, at the standalone boundary", () => {
 
 describe("the item records no run", () => {
   test("a refusal gives only its reason; a meter records every step", () => {
-    const m = new BasisWork();
-    const d = decodeBasis(unhex(basisHex({ ...S_SPEC, args: [[0, Q_ARG], [0, Q_ARG]] })), undefined, m);
+    const d = decodeBasis(unhex(basisHex({ ...S_SPEC, args: [[0, Q_ARG], [0, Q_ARG]] })), undefined);
     assert.deepEqual(d, { ok: false, reason: "invalid-basis" });
     assert.deepEqual(Object.keys(d).sort(), ["ok", "reason"]);
-    assert.equal(m.hashes, 0);
-    assert.equal(m.items, 1);
     assert.equal(R_PIN.length, 64);
     assert.equal(U_PIN.length, 64);
     assert.equal(int(0), "00");

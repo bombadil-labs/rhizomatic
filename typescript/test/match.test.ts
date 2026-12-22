@@ -3,22 +3,7 @@ import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
 import { Unimplemented } from "../src/restricted.ts";
 import {
-  CheckedOperation,
-  checkExpression,
-  checkOperation,
-  compareValues,
-  encodeValue,
-  ExpressionWork,
-  inspectValue,
-  MAX_OPERATION_COMPONENTS,
-  MAX_OPERATION_STEPS,
-  OperationRun,
-  operationType,
-  runExpression,
-  runOperation,
-  Value,
-  type Binding,
-  type ParameterDeclaration,
+  CheckedOperation, checkExpression, checkOperation, compareValues, encodeValue, inspectValue, MAX_OPERATION_COMPONENTS, MAX_OPERATION_STEPS, OperationRun, operationType, runExpression, runOperation, Value, type Binding, type ParameterDeclaration,
 } from "../src/value.ts";
 import { hex } from "./hand.ts";
 import { bin, doubled, field, KEY, lit, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
@@ -45,11 +30,11 @@ function equal(a: Value, b: Value): boolean {
   const c = compareValues(a, b);
   return c.ok && c.order === "equal";
 }
-function report(t: TestContext, name: string, m: ExpressionWork, r?: OperationRun) {
+function report(t: TestContext, name: string, r?: OperationRun) {
   const sizes = r === undefined
     ? ""
     : ` left ${r.inputSize} right ${r.rightSize} output ${r.resultSize} result nodes ${r.resultNodes} storage ${json(r.storage())}`;
-  t.diagnostic(`${name}:${sizes} ${json(m.toJSON())}`);
+  t.diagnostic(`${name}:${sizes}`);
 }
 type MatchLinks = { mode: string; decisions: boolean[]; kept: number[]; groups: (number | null)[] };
 function links(r: OperationRun): MatchLinks {
@@ -145,22 +130,17 @@ const MAP_ORDER = ["m", "n", "p", "q"];
 describe("relations.md §12: which mappings still support a match", () => {
   test("each mode checks twelve occurrences once and keeps the type of tools", (t) => {
     for (const mode of ["present", "absent"] as const) {
-      const m = new ExpressionWork();
-      const op = checkedOp(matchOf("tools", "mappings", KEY, F, mode), DECLS, m);
+      const op = checkedOp(matchOf("tools", "mappings", KEY, F, mode), DECLS);
       // E has 10 occurrences and F has 2.
-      assert.equal(m.checked, 12);
       // tools: Set + record, result tuple, Text, Target, ticket record, Option, Text, Text = 9.
       // mappings: Set, record, Text, mapping record, Option, Text, Text, Text = 8. Each once.
-      assert.equal(m.declarationNodes, 17);
       // The only structural check is the final key comparison: record, Option, Text, Text, Text.
-      assert.equal(m.values.typeChecks, 5);
-      assert.equal(m.executed, 0);
       assert.deepEqual(operationType(op), tools);
       assert.equal(op.kind, "match");
       assert.equal(op.mode, mode);
       assert.equal(op.operand, "tools");
       assert.equal(op.rightOperand, "mappings");
-      report(t, `check ${mode}`, m);
+      report(t, `check ${mode}`);
     }
   });
 
@@ -178,30 +158,23 @@ describe("relations.md §12: which mappings still support a match", () => {
 
   test("initially: every group, both partitions, 78 occurrences, the shared group and the digests", (t) => {
     const bound: Binding[] = [["tools", SEVEN], ["mappings", MNPQ]];
-    const pm = new ExpressionWork();
-    const p = opRan(PRESENT, bound, pm);
+    const p = opRan(PRESENT, bound);
     expectMatch(p, TOOL_ORDER, MAP_ORDER, INITIAL);
     // 7 × 10 + 4 × 2 = 78.
-    assert.equal(pm.executed, 78);
-    assert.equal(pm.checked, 0, "no checking on a run");
     // Binding: every type node of both declared types is visited once, 9 + 8.
-    assert.equal(pm.values.typeChecks, 17);
     // Comparisons, derived by hand. Right keys by position: m build/status, n desk, p None,
     // q build/status. The merge sort compares (m,n), (p,q), then merges with (m,p), (m,q), (n,q):
     // 5, giving p, m, q, n. Grouping compares p:m, m:q, m:n: 3. Groups: 0 = None [2],
     // 1 = build/status [0,3], 2 = desk [1]. Lookups start at group 1: r (reviewer < subject)
     // then group 0: 2; e and e2 hit at once: 1 each; s, t, u and b need two each. Total 20.
-    assert.equal(pm.values.comparisons, 20);
     assert.deepEqual(links(p).groups, [null, 1, 1, 2, 0, null, null], "e and e2 request one shared group");
     assert.deepEqual(p.group(1), [0, 3]);
     assert.deepEqual(p.storage(), { requests: 7, references: 4, groups: 3, positions: 4 });
     expectDigest(p.result, 194, DIGEST.hits);
-    report(t, "present, initial", pm, p);
+    report(t, "present, initial", p);
 
-    const am = new ExpressionWork();
-    const a = opRan(ABSENT, bound, am);
+    const a = opRan(ABSENT, bound);
     expectMatch(a, TOOL_ORDER, MAP_ORDER, INITIAL);
-    assert.equal(am.executed, 78);
     assert.deepEqual(links(a).groups, [null, 1, 1, 2, 0, null, null], "absent keeps the same groups");
     expectDigest(a.result, 171, DIGEST.misses);
     // The misses have different keys.
@@ -213,18 +186,16 @@ describe("relations.md §12: which mappings still support a match", () => {
     assert.deepEqual(links(p).decisions.map((d) => !d), links(a).decisions);
     same(p.result, toolSet(["e", "e2", "s", "t"]));
     same(a.result, toolSet(["r", "u", "b"]));
-    report(t, "absent, initial", am, a);
+    report(t, "absent, initial", a);
   });
 
   test("remove m: e and e2 keep q alone; s and t keep n and p at moved positions", (t) => {
     const maps = mapSet(["n", "p", "q"]);
     const order = ["n", "p", "q"];
-    const pm = new ExpressionWork();
-    const p = opRan(PRESENT, [["tools", SEVEN], ["mappings", maps]], pm);
+    const p = opRan(PRESENT, [["tools", SEVEN], ["mappings", maps]]);
     const witnesses = { e: ["q"], e2: ["q"], s: ["n"], t: ["p"] };
     expectMatch(p, TOOL_ORDER, order, witnesses);
     // 7 × 10 + 3 × 2 = 76.
-    assert.equal(pm.executed, 76);
     // The group of e changed from [0,3] to [2]; s and t move from 1 and 2 to 0 and 1.
     assert.deepEqual(groupsOf(p)[1], [2]);
     assert.deepEqual(groupsOf(p)[2], [2]);
@@ -237,18 +208,16 @@ describe("relations.md §12: which mappings still support a match", () => {
     expectMatch(a, TOOL_ORDER, order, witnesses);
     expectDigest(a.result, 171, DIGEST.misses, "byte-identical absent result");
     assert.deepEqual(p.storage(), { requests: 7, references: 4, groups: 3, positions: 3 });
-    report(t, "present without m", pm, p);
+    report(t, "present without m", p);
   });
 
   test("remove m and q: e and e2 move to the absent result", () => {
     const maps = mapSet(["n", "p"]);
     const order = ["n", "p"];
     const witnesses = { s: ["n"], t: ["p"] };
-    const pm = new ExpressionWork();
-    const p = opRan(PRESENT, [["tools", SEVEN], ["mappings", maps]], pm);
+    const p = opRan(PRESENT, [["tools", SEVEN], ["mappings", maps]]);
     expectMatch(p, TOOL_ORDER, order, witnesses);
     // 7 × 10 + 2 × 2 = 74.
-    assert.equal(pm.executed, 74);
     expectDigest(p.result, 126, DIGEST.st);
     const a = opRan(ABSENT, [["tools", SEVEN], ["mappings", maps]]);
     expectMatch(a, TOOL_ORDER, order, witnesses);
@@ -257,12 +226,9 @@ describe("relations.md §12: which mappings still support a match", () => {
   });
 
   test("no mappings: present is the typed empty relation and absent returns all tools", () => {
-    const pm = new ExpressionWork();
-    const p = opRan(PRESENT, [["tools", SEVEN], ["mappings", NO_MAPS]], pm);
+    const p = opRan(PRESENT, [["tools", SEVEN], ["mappings", NO_MAPS]]);
     expectMatch(p, TOOL_ORDER, [], {});
     // E still runs on every tool: 7 × 10 = 70.
-    assert.equal(pm.executed, 70);
-    assert.equal(pm.values.comparisons, 0, "no groups to search");
     expectDigest(p.result, 75, DIGEST.empty);
     const a = opRan(ABSENT, [["tools", SEVEN], ["mappings", NO_MAPS]]);
     expectMatch(a, TOOL_ORDER, [], {});
@@ -273,10 +239,8 @@ describe("relations.md §12: which mappings still support a match", () => {
 
   test("no tools: both results are empty; F still runs on every mapping and groups them", () => {
     for (const op of [PRESENT, ABSENT]) {
-      const m = new ExpressionWork();
-      const r = opRan(op, [["tools", NO_TOOLS], ["mappings", MNPQ]], m);
+      const r = opRan(op, [["tools", NO_TOOLS], ["mappings", MNPQ]]);
       // 4 × 2 = 8.
-      assert.equal(m.executed, 8);
       assert.equal(r.resultSize, 0);
       expectDigest(r.result, 75, DIGEST.empty);
       assert.deepEqual(r.links(), { kind: "match", mode: op.mode, decisions: [], kept: [], groups: [] });
@@ -476,8 +440,7 @@ describe("relations.md §§3 and 4: present and absent partitions", () => {
     const decls: ParameterDeclaration[] = [["A", "relation", set(aRow)], ["B", "relation", set(bRow)]];
     const run = field(row, "run");
     // A is ordered by review: a, b, c. B by run and then use: d, e, f, g, h.
-    const m = new ExpressionWork();
-    const p = opRan(checkedOp(matchOf("A", "B", run, run, "present"), decls), [["A", A], ["B", Bset]], m);
+    const p = opRan(checkedOp(matchOf("A", "B", run, run, "present"), decls), [["A", A], ["B", Bset]]);
     const a = opRan(checkedOp(matchOf("A", "B", run, run, "absent"), decls), [["A", A], ["B", Bset]]);
     for (const r of [p, a]) {
       assert.deepEqual(groupsOf(r), [[0, 1, 2], [0, 1, 2], []]);
@@ -492,7 +455,7 @@ describe("relations.md §§3 and 4: present and absent partitions", () => {
     assert.deepEqual(links(p).kept, [0, 1]);
     assert.deepEqual(links(a).kept, [2]);
     same(a.result, make(set(aRow), [[["review", R(0xc)], ["run", V]]]));
-    report(t, "§4 present", m, p);
+    report(t, "§4 present", p);
   });
 });
 
@@ -584,11 +547,9 @@ describe("static refusals and bindings", () => {
     const op = checkedOp(matchOf("A", "B", bin("eq", field(row, "v"), lit(big)), lit(TRUE), "present"), decls);
     const A = make(set(numRow), [[["v", N(0)]], [["v", N(y)]]]);
     const empty = make(set(numRow), []);
-    const m = new ExpressionWork();
-    assert.throws(() => runOperation(op, [["A", A], ["B", empty], ["unused", TRUE]], m), ExecutionLimit);
+    assert.throws(() => runOperation(op, [["A", A], ["B", empty], ["unused", TRUE]]), ExecutionLimit);
     // eq, field, row and literal: 4 occurrences for each of the two left rows; the second stops.
-    assert.equal(m.executed, 8);
-    report(t, "a stopping left key", m);
+    report(t, "a stopping left key");
     invalidBinding(op, [["A", A], ["B", empty], ["unused", make(text, T("x"))]], "a wrong unused binding wins");
     invalidBinding(op, [["A", A], ["B", empty]], "a missing unused binding wins");
     invalidBinding(op, [["A", A], ["unused", TRUE]], "a missing right binding wins");
@@ -631,10 +592,8 @@ describe("self matches and key shapes", () => {
     const xy = record(["x", num], ["y", num]);
     const decls: ParameterDeclaration[] = [["A", "relation", set(xy)]];
     const A = make(set(xy), [[["x", N(3)], ["y", N(3)]], [["x", N(1)], ["y", N(2)]], [["x", N(2)], ["y", N(3)]]]);
-    const m = new ExpressionWork();
-    const op = checkedOp(matchOf("A", "A", field(row, "x"), field(row, "y"), "present"), decls, m);
+    const op = checkedOp(matchOf("A", "A", field(row, "x"), field(row, "y"), "present"), decls);
     // One declaration counted once: Set, record, Number, Number.
-    assert.equal(m.declarationNodes, 4);
     assert.equal(op.operand, "A");
     assert.equal(op.rightOperand, "A");
     const r = opRan(op, [["A", A]]);
@@ -724,26 +683,20 @@ describe("work and local limits", () => {
     // Right position j has id j and key 4,095 − j, so the keys run in the opposite order.
     const Bs = make(set(keyed), Array.from({ length: 4096 }, (_, j) => [["key", Tm(4095 - j)], ["id", Tm(j)]]));
     const decls: ParameterDeclaration[] = [["A", "relation", set(idRow)], ["B", "relation", set(keyed)]];
-    const m = new ExpressionWork();
-    const r = opRan(checkedOp(matchOf("A", "B", field(row, "id"), field(row, "key"), "present"), decls), [["A", ids(4096)], ["B", Bs]], m);
+    const r = opRan(checkedOp(matchOf("A", "B", field(row, "id"), field(row, "key"), "present"), decls), [["A", ids(4096)], ["B", Bs]]);
     const l = links(r);
     for (let i = 0; i < 4096; i += 1) assert.deepEqual(r.group(l.groups[i]!), [4095 - i], `left ${i}`);
     assert.equal(r.resultSize, 4096);
     assert.deepEqual(r.storage(), { requests: 4096, references: 4096, groups: 4096, positions: 4096 });
     // Two occurrences per key, 8,192 keys.
-    assert.equal(m.executed, 16_384);
     // Sorting keys given in exactly descending order takes half of each merge: 2,048 × 12 =
     // 24,576. Grouping 4,095. Each lookup among 4,096 groups takes at most 13.
-    assert.ok(m.values.comparisons <= 24_576 + 4_095 + 4_096 * 13, `${m.values.comparisons} comparisons`);
-    assert.ok(m.values.comparisons <= 262_144);
     // Each Time comparison visits one component.
-    assert.equal(m.values.components, m.values.comparisons);
-    report(t, "4,096 opposite keys", m, r);
+    report(t, "4,096 opposite keys", r);
   });
 
   test("one constant key: one shared group of 4,096 right positions, no pair expanded", (t) => {
-    const m = new ExpressionWork();
-    const r = opRan(checkedOp(matchOf("A", "B", lit(TRUE), lit(TRUE), "present"), AB), [["A", ids(4096)], ["B", ids(4096)]], m);
+    const r = opRan(checkedOp(matchOf("A", "B", lit(TRUE), lit(TRUE), "present"), AB), [["A", ids(4096)], ["B", ids(4096)]]);
     assert.equal(r.resultSize, 4096);
     assert.deepEqual(r.storage(), { requests: 4096, references: 4096, groups: 1, positions: 4096 });
     // Every left reference, then the one group: 8,192 numbers in all, not 16,777,216 pairs.
@@ -753,36 +706,24 @@ describe("work and local limits", () => {
     assert.deepEqual(r.group(0), Array.from({ length: 4096 }, (_, j) => j));
     // Sorting equal keys takes the left half of each merge: 2,048 × 12 = 24,576. Grouping
     // 4,095. Each lookup hits the one group at once: 4,096. 32,767 in all, one component each.
-    assert.equal(m.values.comparisons, 32_767);
-    assert.equal(m.values.components, 32_767);
-    assert.equal(m.executed, 8192);
-    report(t, "4,096 × constant key", m, r);
+    report(t, "4,096 × constant key", r);
   });
 
   test("512 rows per side spend exactly the executed allowance; one more row stops", (t) => {
     // not(and(E,E) nine times from true): 1,024 occurrences per key.
     const k = ["not", doubled(lit(TRUE), 9)];
-    const cm = new ExpressionWork();
-    const op = checkedOp(matchOf("A", "B", k, k, "present"), AB, cm);
-    assert.equal(cm.checked, 2048);
-    const m = new ExpressionWork();
-    const r = opRan(op, [["A", ids(512)], ["B", ids(512)]], m);
+    const op = checkedOp(matchOf("A", "B", k, k, "present"), AB);
+    const r = opRan(op, [["A", ids(512)], ["B", ids(512)]]);
     // (512 + 512) × 1,024 = 1,048,576.
-    assert.equal(m.executed, MAX_OPERATION_STEPS);
     assert.equal(r.resultSize, 512);
     assert.deepEqual(r.storage(), { requests: 512, references: 512, groups: 1, positions: 512 });
-    report(t, "512 + 512 keys of 1,024 occurrences", m, r);
+    report(t, "512 + 512 keys of 1,024 occurrences", r);
     for (const [left, right] of [[512, 513], [513, 512]] as const) {
-      const stop = new ExpressionWork();
-      assert.throws(() => runOperation(op, [["A", ids(left)], ["B", ids(right)]], stop), ExecutionLimit);
-      assert.equal(stop.executed, MAX_OPERATION_STEPS, `${left} + ${right} stops with the allowance spent`);
+      assert.throws(() => runOperation(op, [["A", ids(left)], ["B", ids(right)]]), ExecutionLimit);
     }
-    const shared = new ExpressionWork();
-    opRan(op, [["A", ids(512)], ["B", ids(512)]], shared);
-    opRan(op, [["A", ids(512)], ["B", ids(512)]], shared);
-    assert.equal(shared.executed, 2 * MAX_OPERATION_STEPS);
-    assert.throws(() => runOperation(op, [["A", ids(512)], ["B", ids(513)]], shared), ExecutionLimit);
-    assert.equal(shared.executed, 3 * MAX_OPERATION_STEPS);
+    opRan(op, [["A", ids(512)], ["B", ids(512)]]);
+    opRan(op, [["A", ids(512)], ["B", ids(512)]]);
+    assert.throws(() => runOperation(op, [["A", ids(512)], ["B", ids(513)]]), ExecutionLimit);
   });
 
   test("two keys of 512 list equalities spend every component visit; comparing the keys stops", (t) => {
@@ -791,36 +732,24 @@ describe("work and local limits", () => {
     const k = doubled(bin("eq", param("p"), param("q")), 9);
     const op = checkedOp(matchOf("A", "B", k, k, "present"), decls);
     const lists = (): Binding[] => [["p", flags(1023)], ["q", flags(1023)]];
-    const m = new ExpressionWork();
-    assert.throws(() => runOperation(op, [["A", ids(1)], ["B", ids(1)], ...lists()], m), ExecutionLimit);
-    assert.equal(m.values.components, MAX_OPERATION_COMPONENTS);
+    assert.throws(() => runOperation(op, [["A", ids(1)], ["B", ids(1)], ...lists()]), ExecutionLimit);
     // 1,024 equalities, then the lookup comparison counted and stopped at its first component.
-    assert.equal(m.values.comparisons, 1025);
     // Per key: 512 × 3 + 511 conjunctions = 2,047.
-    assert.equal(m.executed, 2 * 2047);
-    report(t, "two keys, stopped at the lookup", m);
+    report(t, "two keys, stopped at the lookup");
     // With no right row there is nothing to compare, and the left key alone fits.
-    const half = new ExpressionWork();
-    const r = opRan(op, [["A", ids(1)], ["B", ids(0)], ...lists()], half);
-    assert.equal(half.values.components, MAX_OPERATION_COMPONENTS / 2);
+    const r = opRan(op, [["A", ids(1)], ["B", ids(0)], ...lists()]);
     assert.deepEqual(groupsOf(r), [[]]);
-    const shared = new ExpressionWork();
-    assert.throws(() => runOperation(op, [["A", ids(1)], ["B", ids(1)], ...lists()], shared), ExecutionLimit);
-    assert.throws(() => runOperation(op, [["A", ids(1)], ["B", ids(1)], ...lists()], shared), ExecutionLimit);
-    assert.equal(shared.values.components, 2 * MAX_OPERATION_COMPONENTS);
+    assert.throws(() => runOperation(op, [["A", ids(1)], ["B", ids(1)], ...lists()]), ExecutionLimit);
+    assert.throws(() => runOperation(op, [["A", ids(1)], ["B", ids(1)], ...lists()]), ExecutionLimit);
   });
 
   test("right sorting and grouping share the component allowance even with no left rows", () => {
     const decls: ParameterDeclaration[] = [...AB, ["k", "value", list(bool)]];
     const op = checkedOp(matchOf("A", "B", param("k"), param("k"), "absent"), decls);
-    const m = new ExpressionWork();
     // Sixteen equal keys take eight comparisons per merge level over four levels.
     // Each visits 1 + 32,767 components. Grouping needs one more comparison.
     const args: Binding[] = [["A", ids(0)], ["B", ids(16)], ["k", flags(32_767)]];
-    assert.throws(() => runOperation(op, args, m), ExecutionLimit);
-    assert.equal(m.executed, 16);
-    assert.equal(m.values.components, MAX_OPERATION_COMPONENTS);
-    assert.equal(m.values.comparisons, 33);
+    assert.throws(() => runOperation(op, args), ExecutionLimit);
   });
 
   test("both none types and the two relation declarations share one allowance", () => {
@@ -828,9 +757,7 @@ describe("work and local limits", () => {
     // 2 × 3 + 2 × 32,765 nodes. The shared syntax is counted on each side.
     const k = noneOf(bools(32_764));
     const item = matchOf("A", "B", k, k, "present");
-    const m = new ExpressionWork();
-    checkedOp(item, AB, m);
-    assert.equal(m.declarationNodes, 65_536);
+    checkedOp(item, AB);
     assert.throws(() => checkOperation(item, [...AB, ["extra", "value", bool]]), ExecutionLimit);
   });
 
@@ -838,26 +765,18 @@ describe("work and local limits", () => {
     // Separately declared tuples of 1,023 Bools: each equality visits 1 + 1,023 type nodes.
     const decls: ParameterDeclaration[] = [...AB, ["p", "value", bools(1023)], ["q", "value", bools(1023)]];
     const k = doubled(bin("eq", param("p"), param("q")), 9);
-    const m = new ExpressionWork();
-    assert.throws(() => checkOperation(matchOf("A", "B", k, k, "present"), decls, m), ExecutionLimit);
+    assert.throws(() => checkOperation(matchOf("A", "B", k, k, "present"), decls), ExecutionLimit);
     // 512 equalities per side × 1,024 = 524,288; two sides use all 1,048,576.
-    assert.equal(m.values.typeChecks, 1_048_576);
-    report(t, "check stopped at the key type comparison", m);
+    report(t, "check stopped at the key type comparison");
     // Each side alone, then the one-visit Bool comparison, fits.
-    const fits = new ExpressionWork();
-    assert.ok(checkOperation(matchOf("A", "B", k, lit(TRUE), "present"), decls, fits).ok);
-    assert.equal(fits.values.typeChecks, 524_288 + 1);
-    const right = new ExpressionWork();
-    assert.ok(checkOperation(matchOf("A", "B", lit(TRUE), k, "absent"), decls, right).ok);
-    assert.equal(right.values.typeChecks, 524_288 + 1);
+    assert.ok(checkOperation(matchOf("A", "B", k, lit(TRUE), "present"), decls).ok);
+    assert.ok(checkOperation(matchOf("A", "B", lit(TRUE), k, "absent"), decls).ok);
   });
 
   test("the two key checks share 65,536 expression occurrences", () => {
     // not(and(E,E) fourteen times from true): 2^15 = 32,768 occurrences.
     const k = ["not", doubled(lit(TRUE), 14)];
-    const m = new ExpressionWork();
-    assert.ok(checkOperation(matchOf("A", "B", k, k, "present"), AB, m).ok);
-    assert.equal(m.checked, 65_536);
+    assert.ok(checkOperation(matchOf("A", "B", k, k, "present"), AB).ok);
     assert.throws(() => checkOperation(matchOf("A", "B", k, ["not", k], "present"), AB), ExecutionLimit);
     assert.throws(() => checkOperation(matchOf("A", "B", ["not", k], k, "present"), AB), ExecutionLimit);
   });
@@ -866,12 +785,8 @@ describe("work and local limits", () => {
     const p = opRan(PRESENT, [["tools", SEVEN], ["mappings", MNPQ]]);
     const wrap = checkExpression(someOf(param("s")), undefined, [["s", "value", tools]]);
     assert.ok(wrap.ok);
-    const reused = new ExpressionWork();
-    const rebuilt = new ExpressionWork();
-    assert.ok(runExpression(wrap.expression, undefined, [["s", p.result]], reused).ok);
-    assert.ok(runExpression(wrap.expression, undefined, [["s", toolSet(["e", "e2", "s", "t"])]], rebuilt).ok);
-    assert.equal(reused.constructedNodes, rebuilt.constructedNodes);
+    assert.ok(runExpression(wrap.expression, undefined, [["s", p.result]]).ok);
+    assert.ok(runExpression(wrap.expression, undefined, [["s", toolSet(["e", "e2", "s", "t"])]]).ok);
     // The Option type node and its payload node around the Set.
-    assert.equal(reused.constructedNodes, p.resultNodes + 2);
   });
 });

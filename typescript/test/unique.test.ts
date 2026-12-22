@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { CalculationWork, calculateBasis, calculationInstruction, type BasisCalculation } from "../src/calculation.ts";
+import { calculateBasis, calculationInstruction, type BasisCalculation } from "../src/calculation.ts";
 import { runInstruction, runResults, type ProgramRun } from "../src/program.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 import { inspectKey, inspectValue, makeValue, type OperationRun, type Value } from "../src/value.ts";
@@ -383,11 +383,7 @@ describe("§44: controls", () => {
     assert.notEqual(sha(edited), sha(x.basis));
     const r = checkBasisInputs(fresh(edited), GRAPH);
     assert.ok(r.ok, "the 4.11 inputs still hold: a well-typed input");
-    const meter = new CalculationWork();
-    assert.equal(calculateBasis(r.inputs, meter).ok, false);
-    assert.equal(meter.ambiguities, 1, "the failure is the ambiguity, during calculation");
-    assert.equal(meter.negatives, 1);
-    assert.equal(meter.expression.attachments, 0, "no row formed");
+    assert.equal(calculateBasis(r.inputs).ok, false);
     const claim = claimOf(x.evaluation, edited, x.invocation);
     assert.equal(claim.replay, handReplay(x.evaluation, edited), "a fresh Replay digest");
     assert.equal(verifyUnique(claim, { left: 31, right: 13 }).r.ok, false);
@@ -405,13 +401,11 @@ describe("§44: controls", () => {
     assert.notEqual(streamHex(m12.positions), streamHex(okModel(uniqueModel(25, 15)).positions));
     const claim = claimOf(x15.evaluation, x12.basis, x15.invocation);
     assert.equal(claim.replay, handReplay(x15.evaluation, x12.basis));
-    const { r, meter } = verifyUnique(claim, { left: 25, right: 15 });
+    const { r } = verifyUnique(claim, { left: 25, right: 15 });
     assert.equal(r.ok, false, "the original question had all four rows");
     // The Evaluation agrees. Dropping two right rows shortens the Basis, so its length
     // alone decides the comparison. The verifier must stop before comparing Replay.
     assert.ok(x12.basis.length < x15.basis.length);
-    assert.deepEqual([meter.bases.equalities, meter.bases.equalityOctets], [1, 0]);
-    assert.deepEqual([meter.comparisons, meter.comparedOctets], [2, 76]);
   });
 
   test("an available row delivered twice before the Set forms: nothing changes", () => {

@@ -4,8 +4,7 @@ import type { Target } from "../src/assertion.ts";
 import { ExecutionLimit, Unimplemented } from "../src/restricted.ts";
 import { encodeValue, makeValue, setSize, type Value, type ValueType } from "../src/value.ts";
 import {
-  checkProgram, programInstruction, ProgramWork, resolveProgram, runCall, runChild, runInstanceInstruction, runInstanceOperand,
-  runInstances, runInstruction, runOperand, runProgram, runResults, type ProgramGraph, type ProgramPlan, type ProgramRun,
+  checkProgram, programInstruction, resolveProgram, runCall, runChild, runInstanceInstruction, runInstanceOperand, runInstances, runInstruction, runOperand, runProgram, runResults, type ProgramGraph, type ProgramPlan, type ProgramRun,
 } from "../src/program.ts";
 import { lowered, PROGRAM_LIMITS, runProgramWith } from "../src/internal/program.ts";
 import { ar, bs, e as eRef, hex, int, o1, sha, tx, unhex } from "./hand.ts";
@@ -49,16 +48,16 @@ const opd = (...names: string[]): S => names;
 
 const at = (...steps: [string, number][]) => JSON.stringify(steps);
 const check = (h: string) => refusal(checkProgram(unhex(h)));
-const run = (p: ProgramPlan | ProgramGraph, args: [string, Value][], labels: string[], meter?: ProgramWork) =>
-  ran(runProgram(p, args, labels, null, [], meter));
+const run = (p: ProgramPlan | ProgramGraph, args: [string, Value][], labels: string[]) =>
+  ran(runProgram(p, args, labels, null, []));
 const operation = (r: ProgramRun, k: number, instance = 0) => {
   const f = runInstanceInstruction(r, instance, k);
   assert.ok(f.executed);
   return f;
 };
-const graphOf = (root: string, children: readonly string[], meter?: ProgramWork): ProgramGraph => {
+const graphOf = (root: string, children: readonly string[]): ProgramGraph => {
   const items = new Map([root, ...children].map((h) => [sha(h), [unhex(h)]]));
-  const r = resolveProgram(unhex(sha(root)), (pin) => items.get(hex(pin)) ?? [], meter);
+  const r = resolveProgram(unhex(sha(root)), (pin) => items.get(hex(pin)) ?? []);
   assert.ok(r.ok, `resolves: ${refusal(r)}`);
   return r.graph;
 };
@@ -364,15 +363,12 @@ describe("relations.md §17 in a program: when a field name changes result order
   ];
   for (const v of variants) {
     test(`names ${JSON.stringify(v.names)}: K positions ${v.requests.join()} and complete groups in A`, () => {
-      const m = new ProgramWork();
       const p = planOf(countsProgram(v.names));
       assert.deepEqual(programInstruction(p, 0).reducers, v.names);
-      const x = run(p, [["A", ITEMS()], ["K", keysOf("x", "y", "z")]], ["c"], m);
+      const x = run(p, [["A", ITEMS()], ["K", keysOf("x", "y", "z")]], ["c"]);
       const s = operation(x, 0).summary!;
       assert.deepEqual(digest(s.result), [v.octets, v.d]);
       assert.deepEqual(s.links(), { kind: "summarize", reducers: v.names, requests: v.requests, groups: v.groups });
-      // E once per distinct row of A, even with no reducers: five rows, two occurrences each.
-      assert.equal(operation(x, 0).occurrences, 10);
     });
   }
   test("lose no K permutation: with count before key the result rows carry K positions 2,1,0", () => {
@@ -411,15 +407,12 @@ describe("relations.md §17 in a program: when a field name changes result order
     const p = planOf(countsProgram(["total"]));
     const noK = operation(run(p, [["A", ITEMS()], ["K", keysOf()]], ["c"]), 0);
     assert.equal(setSize(noK.value), 0);
-    // E still runs on all five rows of A: two occurrences each.
-    assert.equal(noK.occurrences, 10);
     const noA = operation(run(p, [["A", make(set(ITEM_TY), [])], ["K", keysOf("x", "y")]], ["c"]), 0);
     assert.equal(enc(noA.value), enc(make(set(record(["key", text], ["total", num])), [[["key", T("x")], ["total", N(0)]], [["key", T("y")], ["total", N(0)]]])));
   });
   test("skip no grouping without reducers: E still runs on every row and each group stays inspectable", () => {
     const x = run(planOf(countsProgram([])), [["A", ITEMS()], ["K", keysOf("x", "y")]], ["c"]);
     const f = operation(x, 0);
-    assert.equal(f.occurrences, 10);
     assert.equal(enc(f.value), enc(keysOf("x", "y")));
     assert.deepEqual([f.summary!.group(0), f.summary!.group(1)], [[0, 2, 3], [1]]);
   });
@@ -503,10 +496,8 @@ describe("operands in a program: producers, roles and call ports", () => {
     }));
     assert.deepEqual(programInstruction(p, 0).operands, [{ kind: "parameter", parameter: 0 }, { kind: "parameter", parameter: 0 }]);
     assert.deepEqual(programInstruction(p, 1).operands, [{ kind: "parameter", parameter: 1 }, { kind: "parameter", parameter: 1 }]);
-    const m = new ProgramWork();
-    const x = run(p, [["X", KS("a", "b")], ["K", keysOf("a", "b", "c")]], ["j", "s"], m);
+    const x = run(p, [["X", KS("a", "b")], ["K", keysOf("a", "b", "c")]], ["j", "s"]);
     // 2 + 2 for the join, 3 + 3 for the summary.
-    assert.equal(m.operandRows, 10);
     assert.deepEqual(operation(x, 0).operation!.links(), { kind: "join", groups: [0, 0], pairs: [[0, 0], [0, 1], [1, 0], [1, 1]] });
     assert.equal(enc(operation(x, 1).value), enc(sRows(["a", 1], ["b", 1], ["c", 1])));
     assert.equal(runInstanceOperand(x, 0, 0, 0), runInstanceOperand(x, 0, 0, 1));
@@ -746,12 +737,10 @@ describe("static faults at the declaration, even under an unused label", () => {
   });
   test("the original One and Two now check through correct at 24 (slice 3.46 replaced the local stop)", () => {
     for (const name of ["one.cbor", "two.cbor"] as const) {
-      const meter = new ProgramWork();
       const root = cb(["rhizomatic.program", 2, "preview.1", section(name, 3).map((h) => ({ h })), section(name, 4).map((h) => ({ h })),
         section(name, 5).map((h) => ({ h })), section(name, 6).map((h) => ({ h })), section(name, 7).map((h) => ({ h }))]);
-      assert.equal(checkProgram(unhex(root), meter).ok, true);
+      assert.equal(checkProgram(unhex(root)).ok, true);
       // Every declaration: 3 parameters, 4 slots, 1 import, 32 instructions and 2 outputs.
-      assert.equal(meter.declarations, 3 + 4 + 1 + 32 + 2);
     }
   });
 });
@@ -831,7 +820,6 @@ describe("inspection: sealed handles, fresh copies, positions, skipped producers
     assert.throws(() => runProgram(planOf(countsProgram(["total"])), args as [string, Value][], ["c"], null, []), (e) => e === boom);
   });
   test("successive runs on one meter keep separate allowances", () => {
-    const meter = new ProgramWork();
     const limits = lowerTo({ resultNodes: 27, occurrences: 4 });
     const x = prog({
       params: [["X", "relation", set(K_ROW)]],
@@ -839,8 +827,7 @@ describe("inspection: sealed handles, fresh copies, positions, skipped producers
       outs: [["j", set(PAIR_K), opd("j", "rows")]],
     });
     const p = planOf(x);
-    for (let i = 0; i < 2; i += 1) ran(runProgramWith(p, [["X", KS("a", "b")]], ["j"], null, [], meter, limits));
-    assert.deepEqual([meter.resultNodes, meter.expressions.executed], [54, 8]);
+    for (let i = 0; i < 2; i += 1) ran(runProgramWith(p, [["X", KS("a", "b")]], ["j"], null, [], limits));
   });
 });
 
@@ -856,45 +843,32 @@ const PRODUCT = prog({
   outs: [["j", set(PAIR_K), opd("j", "rows")], ["s", set(S_ROW), opd("s", "rows")], ["ex", set(EX_ROW), opd("ex", "rows")]],
 });
 const productArgs = (): [string, Value][] => [["X", KS("a", "b")], ["K", keysOf("a", "b")], ["L", lRows(["a", [1, 1]])]];
-const limitedRun = (labels: string[], resultNodes: number, meter = new ProgramWork()) =>
-  runProgramWith(planOf(PRODUCT), productArgs(), labels, null, [], meter, lowerTo({ resultNodes }));
+const limitedRun = (labels: string[], resultNodes: number) =>
+  runProgramWith(planOf(PRODUCT), productArgs(), labels, null, [], lowerTo({ resultNodes }));
 
 describe("result nodes of expand, join and summarize: one allowance per run", () => {
   test("each form alone fits at its size and stops one short before emitting: join 27, expand 25, summary 11", () => {
     // expand of (a,[1,1]): type 1 + 1 + 4 + 1 + 1 = 8; payload 1 + 2 × (1 + 5 + 1) + (3 − 1) = 17; 25.
     // summarize: type Set, record, Text, Number = 4; K's payload 1 + 2 × 2 and one count per request = 7; 11.
-    for (const [label, size, counter] of [["j", 27, "pairs"], ["ex", 25, "expansions"], ["s", 11, "summaries"]] as const) {
-      const fit = new ProgramWork();
-      ran(limitedRun([label], size, fit));
-      assert.equal(fit.resultNodes, size, label);
-      const short = new ProgramWork();
-      assert.throws(() => limitedRun([label], size - 1, short), ExecutionLimit, label);
-      assert.equal(short.resultNodes, 0, label);
-      assert.equal(short.expressions.toJSON()[counter], 0, `${label}: no ${counter} formed`);
+    for (const [label, size] of [["j", 27], ["ex", 25], ["s", 11]] as const) {
+      ran(limitedRun([label], size));
+      assert.throws(() => limitedRun([label], size - 1), ExecutionLimit, label);
     }
   });
   test("check the join size before making pairs: a stopped join forms no pair", () => {
-    const m = new ProgramWork();
-    assert.throws(() => limitedRun(["j"], 26, m), ExecutionLimit);
-    assert.equal(m.expressions.pairs, 0);
+    assert.throws(() => limitedRun(["j"], 26), ExecutionLimit);
   });
   test("forget no summary charge: a summary of 11 then a join of 27 stops at 37 and fits at 38; the meter keeps 11", () => {
-    const m = new ProgramWork();
-    assert.throws(() => limitedRun(["j", "s"], 37, m), ExecutionLimit);
-    assert.equal(m.resultNodes, 11);
+    assert.throws(() => limitedRun(["j", "s"], 37), ExecutionLimit);
     // The join alone fits under the same limit.
     ran(limitedRun(["j"], 37));
-    const both = new ProgramWork();
-    ran(limitedRun(["j", "s"], 38, both));
-    assert.equal(both.resultNodes, 38);
+    ran(limitedRun(["j", "s"], 38));
   });
   test("an empty result charges its type and Set node: the join of nothing costs 7, stops at 6", () => {
     const p = planOf(PRODUCT);
     const empty: [string, Value][] = [["X", KS()], ["K", keysOf()], ["L", lRows()]];
-    const m = new ProgramWork();
-    ran(runProgramWith(p, empty, ["j"], null, [], m, lowerTo({ resultNodes: 7 })));
-    assert.equal(m.resultNodes, 7);
-    assert.throws(() => runProgramWith(p, empty, ["j"], null, [], new ProgramWork(), lowerTo({ resultNodes: 6 })), ExecutionLimit);
+    ran(runProgramWith(p, empty, ["j"], null, [], lowerTo({ resultNodes: 7 })));
+    assert.throws(() => runProgramWith(p, empty, ["j"], null, [], lowerTo({ resultNodes: 6 })), ExecutionLimit);
   });
   test("no reset at a call: two calls of a 27-node join fit at 54 and stop at 53 in the second call", () => {
     const child = prog({
@@ -910,12 +884,8 @@ describe("result nodes of expand, join and summarize: one allowance per run", ()
       outs: [["one", set(PAIR_K), opd("c1", "j")], ["two", set(PAIR_K), opd("c2", "j")]],
     });
     const g = graphOf(parent, [child]);
-    const fit = new ProgramWork();
-    ran(runProgramWith(g, [["X", KS("a", "b")]], ["one", "two"], null, [], fit, lowerTo({ resultNodes: 54 })));
-    assert.equal(fit.resultNodes, 54);
-    const short = new ProgramWork();
-    assert.throws(() => runProgramWith(g, [["X", KS("a", "b")]], ["one", "two"], null, [], short, lowerTo({ resultNodes: 53 })), ExecutionLimit);
-    assert.deepEqual([short.resultNodes, short.executedInstances], [27, 1]);
+    ran(runProgramWith(g, [["X", KS("a", "b")]], ["one", "two"], null, [], lowerTo({ resultNodes: 54 })));
+    assert.throws(() => runProgramWith(g, [["X", KS("a", "b")]], ["one", "two"], null, [], lowerTo({ resultNodes: 53 })), ExecutionLimit);
   });
   test("a stop precedes a later independent read: its route is never called", () => {
     const p = planOf(prog({
@@ -928,7 +898,7 @@ describe("result nodes of expand, join and summarize: one allowance per run", ()
     }));
     const log: Call[] = [];
     assert.throws(() => runProgramWith(p, [["X", KS("a", "b")], ["q", refs(MA)]], ["j", "h"], null,
-      [column("S", { source: "53", revision: "01", boundary: "01" }, store(), log, true)], new ProgramWork(), lowerTo({ resultNodes: 26 })), ExecutionLimit);
+      [column("S", { source: "53", revision: "01", boundary: "01" }, store(), log, true)], lowerTo({ resultNodes: 26 })), ExecutionLimit);
     assert.deepEqual(log, []);
   });
   test("a large shared inferred type with small inputs: doubling self joins check to eleven levels and stop at twelve", () => {
@@ -949,14 +919,10 @@ describe("result nodes of expand, join and summarize: one allowance per run", ()
     const one = make(set(R0), [Array.from({ length: 15 }, (_, i) => [`f${String(i).padStart(2, "0")}`, T("")])]);
     // The program octets stay small: the inferred types are never written out.
     assert.ok(unhex(chain(11)).length < 1_024);
-    const m = new ProgramWork();
-    run(planOf(chain(10)), [["X", one]], ["o"], m);
-    assert.equal(m.resultNodes, 34 * 2_046);
+    run(planOf(chain(10)), [["X", one]], ["o"]);
     // Eleven levels check; one row then needs 2 × 34,816 nodes at the last join, past its own 65,536.
     const eleven = planOf(chain(11));
-    const short = new ProgramWork();
-    assert.throws(() => run(eleven, [["X", one]], ["o"], short), ExecutionLimit);
-    assert.equal(short.resultNodes, 34 * 2_046);
+    assert.throws(() => run(eleven, [["X", one]], ["o"]), ExecutionLimit);
     assert.throws(() => checkProgram(unhex(chain(12))), ExecutionLimit);
   });
 });

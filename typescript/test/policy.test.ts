@@ -6,13 +6,11 @@ import { rowEvidence } from "../src/response.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { sequenceEntry, sequenceStep, sequenceSteps } from "../src/sequence.ts";
 import { contributorsAt, inspectStrict, strictMisses } from "../src/strict.ts";
-import { decodeValue, encodeValue, ExpressionWork, makeValue, Value, type ValueType } from "../src/value.ts";
+import { decodeValue, encodeValue, makeValue, Value, type ValueType } from "../src/value.ts";
 import { checkProgramOperation } from "../src/internal/value/operation.ts";
 import { makeProgramContext, ProgramType } from "../src/internal/value/plan.ts";
 import {
-  checkProgram, programBytes, programCounts, programInstruction, programInterface, programOutput, programPin, ProgramPlan, ProgramWork,
-  runArgument, runInstruction, runOperand, runPlan, runProgram, runResult, runResults, runSelection, runSequence, runStepInstruction,
-  type CheckProgramResult, type RunProgramResult,
+  checkProgram, programBytes, programCounts, programInstruction, programInterface, programOutput, programPin, ProgramPlan, runArgument, runInstruction, runOperand, runPlan, runProgram, runResult, runResults, runSelection, runSequence, runStepInstruction, type CheckProgramResult, type RunProgramResult,
 } from "../src/program.ts";
 import { checkProgramWith, lowered, PROGRAM_LIMITS } from "../src/internal/program.ts";
 import {
@@ -116,8 +114,8 @@ const typeHex = (t: ValueType) => {
   assert.ok(v.ok);
   return hex(encodeValue(v.value).bytes);
 };
-const checked = (h: string | Uint8Array, meter = new ProgramWork()): ProgramPlan => {
-  const r = checkProgram(typeof h === "string" ? unhex(h) : h, meter);
+const checked = (h: string | Uint8Array): ProgramPlan => {
+  const r = checkProgram(typeof h === "string" ? unhex(h) : h);
   assert.ok(r.ok, `program checks: ${refusal(r)}`);
   return r.plan;
 };
@@ -197,10 +195,6 @@ describe("program bytes §7: the policy on O1, one checked plan for three editio
     assert.deepEqual(ins.map((x) => x.operands), [[param(0)], [param(0)], [rows(0), rows(1)], [rows(2)], [rows(3)], [rows(4)]]);
     // Only m and w read the value parameter g.
     assert.deepEqual(ins.map((x) => x.parameters), [[], [], [], [1], [1], []]);
-    // 14, 7, 11 and 5 checked occurrences: v has two tuples of F (3) and K or S (3); m is member,
-    // K (3) and field(T) (3); w is record, X (7), the literal and field(B) (2); d is record and
-    // two fields of two each.
-    assert.deepEqual(ins.map((x) => x.checked), [0, 0, 14, 7, 11, 5]);
     // Result types: h is H, p its proof analogue, v and m keep h's type.
     assert.equal(typeHex(ins[0]!.result), clean(standalone(H_T, "80")));
     assert.equal(typeHex(ins[3]!.result), clean(standalone(H_T, "80")));
@@ -219,25 +213,16 @@ describe("program bytes §7: the policy on O1, one checked plan for three editio
   // observation and receipt lookups, per step. Two demands, four lookups, five verifications (two
   // observations, two receipts, the proof row), ten candidates (a body and a proof per lookup and
   // O1 per answer) and 2,944 octets.
-  for (const [edition, expected, executedOccurrences] of [
-    [1, [["verdicts", pub("d, verdicts at 01 and 02")], ["support", pub("w, support at 01")]], 37],
-    [2, [["verdicts", pub("d, verdicts at 01 and 02")], ["support", pub("w, support at 02")]], 37],
-    [3, [["verdicts", pub("d at 03")], ["support", pub("w at 03")]], 21],
+  for (const [edition, expected] of [
+    [1, [["verdicts", pub("d, verdicts at 01 and 02")], ["support", pub("w, support at 01")]]],
+    [2, [["verdicts", pub("d, verdicts at 01 and 02")], ["support", pub("w, support at 02")]]],
+    [3, [["verdicts", pub("d at 03")], ["support", pub("w at 03")]]],
   ] as const) {
-    test(`edition 0${edition}: verdicts and support, requests and work`, () => {
+    test(`edition 0${edition}: verdicts and support, requests`, () => {
       const log: Call[] = [];
-      const meter = new ProgramWork();
-      const run = ran(runProgram(plan, argsOf(QO1, G[edition]), ["support", "verdicts"], null, [column("R", R_COORDS, withdrawStore(), log)], meter));
+      const run = ran(runProgram(plan, argsOf(QO1, G[edition]), ["support", "verdicts"], null, [column("R", R_COORDS, withdrawStore(), log)]));
       assert.deepEqual(runResults(run).map((x) => [x.label, enc(x.value)]), expected);
       assert.deepEqual(log, [...callsAt(Q0), ...callsAt(Q1)]);
-      const d = meter.demands;
-      assert.deepEqual([d.demands, d.lookups, d.verifications, d.candidates, d.octets], [2, 4, 5, 10, 2_944]);
-      // v 14 (one header, one proof), m 7, w 11 and d 5 at 01 and 02; at 03 m keeps nothing.
-      assert.equal(meter.expressions.executed, executedOccurrences);
-      assert.deepEqual([0, 1, 2, 3, 4, 5].map((k) => {
-        const x = runInstruction(run, k);
-        return x.executed ? x.occurrences : -1;
-      }), edition === 3 ? [0, 0, 14, 7, 0, 0] : [0, 0, 14, 7, 11, 5]);
       // h, v and m at 01 and 02 are the 251 octets; p is the 374; m at 03 is the empty 130.
       const val = (k: number) => {
         const x = runInstruction(run, k);
@@ -246,9 +231,6 @@ describe("program bytes §7: the policy on O1, one checked plan for three editio
       };
       assert.deepEqual([val(0), val(1), val(2)], [pub("h and v, also m at 01 and 02"), pub("p"), pub("h and v, also m at 01 and 02")]);
       assert.equal(val(3), edition === 3 ? pub("m at 03") : pub("h and v, also m at 01 and 02"));
-      assert.deepEqual([meter.marked, meter.executed, meter.steps, meter.edges, meter.results, meter.resultRows],
-        // Edges: two outputs, two read operands, two of v and one each of m, w and d.
-        [6, 6, 2, 9, 2, edition === 3 ? 0 : 2]);
     });
   }
 
@@ -298,20 +280,15 @@ describe("program bytes §7: the policy on O1, one checked plan for three editio
   });
 
   test("support alone executes 32 occurrences at 01; d is skipped", () => {
-    const meter = new ProgramWork();
-    const run = ran(runProgram(plan, argsOf(QO1, G[1]), ["support"], null, [column("R", R_COORDS, withdrawStore(), [])], meter));
-    assert.equal(meter.expressions.executed, 32);
+    const run = ran(runProgram(plan, argsOf(QO1, G[1]), ["support"], null, [column("R", R_COORDS, withdrawStore(), [])]));
     assert.deepEqual(executed(run, 6), [0, 1, 2, 3, 4]);
     assert.deepEqual(runInstruction(run, 5), { executed: false });
   });
 
   test("empty q: no request and no executed expression; w and d are the empty 03 values, m has no row", () => {
-    const meter = new ProgramWork();
     const armed = column("R", R_COORDS, store(), [], true);
-    const run = ran(runProgram(plan, argsOf(qValue([]), G[1]), ["verdicts", "support"], null, [armed], meter));
+    const run = ran(runProgram(plan, argsOf(qValue([]), G[1]), ["verdicts", "support"], null, [armed]));
     assert.deepEqual(runResults(run).map((x) => [x.label, enc(x.value)]), [["verdicts", pub("d at 03")], ["support", pub("w at 03")]]);
-    assert.equal(meter.expressions.executed, 0);
-    assert.equal(meter.demands.demands, 0);
     const m = runInstruction(run, 3);
     assert.ok(m.executed);
     assert.equal(m.operation!.inputSize, 0);
@@ -388,9 +365,7 @@ describe("program bytes §7: the fork and the extended program", () => {
   });
 
   test("probe: execute a shared producer twice — w runs once for support and verdicts", () => {
-    const meter = new ProgramWork();
-    ran(runProgram(ext, argsOf(QO1, G[1]), ["support", "verdicts"], null, [column("R", R_COORDS, withdrawStore(), [])], meter));
-    assert.deepEqual([meter.executed, meter.expressions.executed], [6, 37]);
+    ran(runProgram(ext, argsOf(QO1, G[1]), ["support", "verdicts"], null, [column("R", R_COORDS, withdrawStore(), [])]));
   });
 
   test("probe: lose one use on reuse — copy and headers keep two steps sharing entry 0", () => {
@@ -514,10 +489,8 @@ describe("lab authority §3: two bodies, four proofs", () => {
   for (const [name, g, proofs, afterV, afterM] of CASES) {
     test(`${name}: Refs after v and m, four component requests`, () => {
       const log: Call[] = [];
-      const meter = new ProgramWork();
       const s = holding("5a", ["A", "B"], proofs, [a, b]);
-      const run = ran(runProgram(plan, argsOf(qValue([a, b]), g), ["verdicts", "support"], null, [column("Z", coords("5a"), s, log)], meter));
-      assert.equal(meter.demands.demands, 4);
+      const run = ran(runProgram(plan, argsOf(qValue([a, b]), g), ["verdicts", "support"], null, [column("Z", coords("5a"), s, log)]));
       // Keys in K order (b, then a): body b, body a, then proof b, proof a.
       assert.deepEqual(log.filter((c) => c.kind === "pins").map((c) => c.arg),
         [bodyQ("5a", "01", b), bodyQ("5a", "01", a), proofQ("5a", "01", b), proofQ("5a", "01", a)].map(clean));
@@ -553,9 +526,7 @@ describe("lab authority §3: two bodies, four proofs", () => {
     const log: Call[] = [];
     const X_ = column("X", coords("58"), holding("58", ["A"], [], [a]), log);
     const Y_ = column("Y", coords("59"), holding("59", [], ["P"], [a]), log);
-    const meter = new ProgramWork();
-    const run = ran(runProgram(plan, argsOf(qValue([a]), G[1]), ["verdicts", "support"], null, [X_, Y_], meter));
-    assert.equal(meter.demands.demands, 4);
+    const run = ran(runProgram(plan, argsOf(qValue([a]), G[1]), ["verdicts", "support"], null, [X_, Y_]));
     assert.deepEqual(log.filter((c) => c.kind === "pins").map((c) => [c.route, c.arg]),
       [["X", clean(bodyQ("58", "01", a))], ["Y", clean(bodyQ("59", "01", a))], ["X", clean(proofQ("58", "01", a))], ["Y", clean(proofQ("59", "01", a))]]);
     const h = runInstruction(run, 0);
@@ -596,10 +567,8 @@ describe("lab authority §3: two bodies, four proofs", () => {
   });
 
   test("q empty with complete bindings: both relations empty, zero requests, routes armed", () => {
-    const meter = new ProgramWork();
-    const r = runProgram(plan, argsOf(qValue([]), G[1]), ["verdicts", "support"], null, [column("Z", coords("5a"), store(), [], true)], meter);
+    const r = runProgram(plan, argsOf(qValue([]), G[1]), ["verdicts", "support"], null, [column("Z", coords("5a"), store(), [], true)]);
     assert.deepEqual(out(r), [["verdicts", pub("d at 03")], ["support", pub("w at 03")]]);
-    assert.equal(meter.demands.demands, 0);
   });
 });
 
@@ -870,10 +839,8 @@ describe("other programs", () => {
     assert.deepEqual(out(runProgram(checked(p), [["r", rows]], ["b"], null, [])), [["b", pub("P, true row")]]);
   });
   test("a slot with no demanded read checks every column and calls no route", () => {
-    const meter = new ProgramWork();
-    const run = ran(runProgram(checked(EXTENDED), argsOf(QO1, G[1]), ["asked"], null, [column("R", R_COORDS, store(), [], true)], meter));
+    const run = ran(runProgram(checked(EXTENDED), argsOf(QO1, G[1]), ["asked"], null, [column("R", R_COORDS, store(), [], true)]));
     assert.equal(sequenceSteps(runSequence(run)), 0);
-    assert.equal(meter.demands.acquire.toJSON !== undefined, true);
     // A malformed column still throws, even with no step.
     assert.throws(() => runProgram(checked(EXTENDED), argsOf(QO1, G[1]), ["asked"], null, [{ ...column("R", R_COORDS, store(), [], true), name: 7 } as never]), TypeError);
   });
@@ -950,10 +917,9 @@ describe("host inputs: views, ownership, hostile inputs and handles", () => {
     assert.deepEqual(programInstruction(plan, 0).operands, [{ kind: "parameter", parameter: 0 }]);
     assert.deepEqual(programInstruction(plan, 0).expressions[0]!.path, [2]);
   });
-  test("forged meters, plans and runs, non-octet programs, bad clocks and forged Values throw TypeError", () => {
+  test("forged plans and runs, non-octet programs, bad clocks and forged Values throw TypeError", () => {
     const plan = checked(PROGRAM_P);
     const rows = R_ARG("80");
-    assert.throws(() => checkProgram(unhex(PROGRAM_P), {} as never), TypeError);
     for (const x of ["88", new ArrayBuffer(4), new DataView(new ArrayBuffer(4)), [0x88]]) assert.throws(() => checkProgram(x as never), TypeError);
     assert.throws(() => runProgram({} as never, [["r", rows]], ["keep"], null, []), TypeError);
     assert.throws(() => runProgram(Object.create(ProgramPlan.prototype), [["r", rows]], ["keep"], null, []), TypeError);
@@ -961,7 +927,6 @@ describe("host inputs: views, ownership, hostile inputs and handles", () => {
     assert.throws(() => runProgram(plan, [["r", rows]], ["keep"], 0 as never, []), TypeError);
     assert.throws(() => runProgram(plan, [["r", Object.create(Value.prototype)]], ["keep"], null, []), TypeError);
     assert.throws(() => runProgram(plan, [["r", new Proxy(rows, {})]], ["keep"], null, []), TypeError);
-    assert.throws(() => runProgram(plan, [["r", rows]], ["keep"], null, [], {} as never), TypeError);
     assert.throws(() => runResults({} as never), TypeError);
     assert.throws(() => programPin({} as never), TypeError);
   });
@@ -1001,26 +966,21 @@ describe("host inputs: views, ownership, hostile inputs and handles", () => {
     assert.throws(() => runOperand(run, 5, 0), RangeError);
     assert.throws(() => runOperand(run, 2, 2), RangeError);
   });
-  test("nested calls on one meter stay independent; a reused meter accumulates", () => {
-    const meter = new ProgramWork();
+  test("nested calls stay independent", () => {
     const p = checked(PROGRAM_P);
     const s = withdrawStore();
     const pins = s.pins.get(Q0)!;
     let inner: RunProgramResult | undefined;
     s.pins.set(Q0, () => {
-      inner = runProgram(p, [["r", R_ARG(ar(ar("f4"), ar("f5")))]], ["keep"], null, [], meter);
+      inner = runProgram(p, [["r", R_ARG(ar(ar("f4"), ar("f5")))]], ["keep"], null, []);
       return pins();
     });
     const plan = checked(POLICY);
-    assert.deepEqual(out(runProgram(plan, argsOf(QO1, G[1]), ["verdicts"], null, [column("R", R_COORDS, s, [])], meter)),
+    assert.deepEqual(out(runProgram(plan, argsOf(QO1, G[1]), ["verdicts"], null, [column("R", R_COORDS, s, [])])),
       [["verdicts", pub("d, verdicts at 01 and 02")]]);
     assert.deepEqual(out(inner!), [["keep", pub("P, true row")]]);
-    assert.equal(meter.runs, 2);
-    const before = meter.demands.demands;
-    assert.deepEqual(out(runProgram(plan, argsOf(QO1, G[1]), ["verdicts"], null, [column("R", R_COORDS, withdrawStore(), [])], meter)),
+    assert.deepEqual(out(runProgram(plan, argsOf(QO1, G[1]), ["verdicts"], null, [column("R", R_COORDS, withdrawStore(), [])])),
       [["verdicts", pub("d, verdicts at 01 and 02")]]);
-    assert.equal(meter.demands.demands - before, 2);
-    assert.equal(meter.runs, 3);
   });
   test("a demanded read on empty keys still needs the strict route; with no demanded read the columns are checked only", () => {
     const plan = checked(EXTENDED);
@@ -1101,13 +1061,11 @@ describe("local limits", () => {
     // the empty slots and imports 2; instructions [[f, [where, [r], [field, [row], ok]]]] 12;
     // outputs [[keep, T, [f, rows]]] 1 + 1 + 1 + 8 + 3 = 14.
     const items = 4 + 12 + 2 + 12 + 14;
-    const meter = new ProgramWork();
-    assert.ok(checkProgramWith(unhex(PROGRAM_P), meter, PROGRAM_LIMITS).ok);
-    assert.deepEqual([meter.work.items, meter.syntax], [items, items]);
+    assert.ok(checkProgramWith(unhex(PROGRAM_P), PROGRAM_LIMITS).ok);
     const limits = (octets: number, n: number) => lowered({ ...PROGRAM_LIMITS, octets, items: n });
-    assert.ok(checkProgramWith(unhex(PROGRAM_P), new ProgramWork(), limits(110, items)).ok);
-    assert.throws(() => checkProgramWith(unhex(PROGRAM_P), new ProgramWork(), limits(109, items)), ExecutionLimit);
-    assert.throws(() => checkProgramWith(unhex(PROGRAM_P), new ProgramWork(), limits(110, items - 1)), ExecutionLimit);
+    assert.ok(checkProgramWith(unhex(PROGRAM_P), limits(110, items)).ok);
+    assert.throws(() => checkProgramWith(unhex(PROGRAM_P), limits(109, items)), ExecutionLimit);
+    assert.throws(() => checkProgramWith(unhex(PROGRAM_P), limits(110, items - 1)), ExecutionLimit);
     assert.throws(() => lowered({ ...PROGRAM_LIMITS, octets: PROGRAM_LIMITS.octets + 1 }), TypeError);
   });
   test("an excessive declared length in a short truncated item fails framing with no large allocation", () => {
@@ -1118,59 +1076,10 @@ describe("local limits", () => {
   });
 });
 
-describe("work of one check", () => {
-  test("the policy: framing, declarations, names, operands, references, literals, types, occurrences and one hash", () => {
-    const meter = new ProgramWork();
-    checked(LAB("policy.cbor"), meter);
-    // Declarations: 2 parameters, 1 slot, 6 instructions, 2 outputs. Names: q, g, s, h, p, v, m, w,
-    // d and the two labels. Operands: h, p, v (2), m, w, d and the two outputs. References: g
-    // in m and w. One literal (w's verdict). Four declared types; no none form.
-    assert.deepEqual([meter.checks, meter.accepted, meter.octets, meter.declarations, meter.namespace, meter.operands, meter.references, meter.literals, meter.types],
-      [1, 1, 937, 11, 11, 9, 2, 1, 4]);
-    assert.equal(meter.expressions.checked, 14 + 7 + 11 + 5);
-    // The decoded tree has one node per framed item; the literal codec frames w's [0, true] pair
-    // (3 items) again when the compiler reaches it.
-    assert.equal(meter.work.items, meter.syntax + 3);
-    // The snapshot copy and one hash of the 937 octets.
-    assert.deepEqual([meter.work.copied, meter.work.hashed], [937, 937]);
-  });
-  test("refusals count, and a local stop is not a refusal", () => {
-    const meter = new ProgramWork();
-    checkProgram(unhex(PROGRAM_P + "f6"), meter);
-    checkProgram(unhex(onR(ar(tx("WHERE"), opd("r"), OK_FIELD))), meter);
-    const slots = Array.from({ length: 65 }, (_, i) => decl.slot(`s${i}`));
-    assert.throws(() => checkProgram(unhex(program({ params: P_PARAMS, slots, instructions: [], outputs: [decl.out("o", OK_T, opd("r"))] })), meter), ExecutionLimit);
-    assert.deepEqual([meter.checks, meter.accepted, meter.checkRefusals], [3, 0, 2]);
-    checkProgram(unhex(onR(ar(tx("union"), opd("r"), opd("r")))), meter);
-    assert.deepEqual([meter.checks, meter.accepted, meter.checkRefusals], [4, 1, 2]);
-  });
-});
-
 describe("program ownership at module and host boundaries", () => {
-
   test("the private check validates the actual limits supplied to it", () => {
     const raised = { ...PROGRAM_LIMITS, items: PROGRAM_LIMITS.items + 1 };
-    assert.throws(() => checkProgramWith(unhex(PROGRAM_P), new ProgramWork(), raised), TypeError);
-  });
-
-  test("shadowing the item counter cannot bypass the syntax limit", () => {
-    const m = new ProgramWork();
-    Object.defineProperty(m.work, "items", { value: 0 });
-    assert.throws(() => checkProgramWith(unhex(PROGRAM_P), m, { ...PROGRAM_LIMITS, items: 43 }), ExecutionLimit);
-  });
-
-  test("shadowed meter properties never affect checking or execution", () => {
-    const m = new ProgramWork();
-    for (const key of ["checked", "executed"]) Object.defineProperty(m.expressions, key, { value: 0 });
-    for (const key of ["work", "expressions", "value", "demands"]) {
-      Object.defineProperty(m, key, { get() { throw new Error("shadow meter"); } });
-    }
-    const p = checked(PROGRAM_P, m);
-    assert.equal(programInstruction(p, 0).checked, 2);
-    const run = ran(runProgram(p, [["r", R_ARG(ar(ar("f5")))]], ["keep"], null, [], m));
-    const ins = runInstruction(run, 0);
-    assert.ok(ins.executed);
-    assert.equal(ins.occurrences, 2);
+    assert.throws(() => checkProgramWith(unhex(PROGRAM_P), raised), TypeError);
   });
 
   test("a later argument getter cannot replace an earlier argument", () => {
@@ -1225,23 +1134,19 @@ describe("shared instruction types", () => {
     params: P_PARAMS, instructions, outputs: [decl.out("o", OK_T, opd("r"))],
   });
   test("the program adapter accepts only genuine checked types", () => {
-    const meter = new ExpressionWork();
-    const context = makeProgramContext([], () => null, () => null, meter);
+    const context = makeProgramContext([], () => null, () => null);
     const type = ProgramType.ofValue(R_ARG("80"));
-    const check = (t: ProgramType) => checkProgramOperation(["project", ["r"], ["row"]], [["r", "relation", t]], context, meter);
+    const check = (t: ProgramType) => checkProgramOperation(["project", ["r"], ["row"]], [["r", "relation", t]], context);
     assert.ok(check(type).ok);
     assert.throws(() => check(Object.create(ProgramType.prototype)), TypeError);
     assert.throws(() => check(new Proxy(type, {})), TypeError);
     assert.throws(() => Reflect.construct(ProgramType, [Symbol(), {}]), TypeError);
   });
   test("later instructions share checked types and charge all their expanded nodes", () => {
-    const meter = new ProgramWork();
     const ins = chain(6);
     for (let i = 6; i < 12; i++) ins.push(decl.ins("p" + i, I_.where(opd("p" + (i - 1), "rows"), X.literal("00", "f5"))));
-    const plan = checked(withChain(ins), meter);
-    assert.equal(meter.expressions.declarationNodes, 3 * (63 + 6 * 64));
+    const plan = checked(withChain(ins));
     // Only explicit types and literals need building. Even one expanded filter input costs 192.
-    assert.equal(meter.value.typeNodes, 2 * (3 + 3) + 6);
     const result = programInstruction(plan, 11).result;
     assert.deepEqual(result, programInstruction(plan, 5).result);
     if (result.kind !== "set" || result.of.kind !== "tuple") assert.fail();

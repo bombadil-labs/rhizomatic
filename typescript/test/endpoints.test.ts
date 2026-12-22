@@ -3,13 +3,10 @@ import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
 import { correctByRule } from "../src/correct.ts";
-import { DemandsWork } from "../src/demands.ts";
 import { runFollow } from "../src/internal/decisions.ts";
 import { Unimplemented } from "../src/restricted.ts";
 import {
-  bindRule, checkExpression, checkRule, CheckedRule, encodeValue, inspectJudgment, inspectRule,
-  judgeRule, judgmentEntry, judgmentPair, judgmentRule, judgmentSite, MAX_EXPRESSION_OCCURRENCES,
-  RULE_LIMITS, rulePair, RuleWork, Value, type ParameterDeclaration, type RuleDisposition,
+  bindRule, checkExpression, checkRule, CheckedRule, encodeValue, inspectJudgment, inspectRule, judgeRule, judgmentEntry, judgmentPair, judgmentRule, judgmentSite, MAX_EXPRESSION_OCCURRENCES, RULE_LIMITS, rulePair, Value, type ParameterDeclaration, type RuleDisposition,
 } from "../src/value.ts";
 import { startRule } from "../src/internal/value/rule-session.ts";
 import { ar, bodyHex, bs, HEADER_T, int, J, K, opt, POINTER_T, rec, tg, tx } from "./hand.ts";
@@ -177,11 +174,7 @@ describe("discovery §14: a co-signer and a missing header", () => {
   });
 
   test("the plan has source, SH, SS, target, TH and no targetSigners; 14 + 13 checked occurrences", () => {
-    const m = new RuleWork();
-    const p = rulePlan(SRR, [], m);
-    assert.equal(m.expressions.checked, 27);
-    assert.equal(m.resolved, 27, "resolution reads each occurrence once, counted apart");
-    assert.equal(m.expressions.executed, 0);
+    const p = rulePlan(SRR, []);
     assert.deepEqual(rulePair(p), { type: pairTy(7), endpoints: [SH, SS, TH] });
     assert.deepEqual(inspectRule(p), { tests: 2, dispositions: ["ignore", "suppress"], fallback: "dispute", sites: [0, 0], matching: false, parameters: [] });
   });
@@ -191,15 +184,10 @@ describe("discovery §14: a co-signer and a missing header", () => {
     // test 1 = 1 + 2 + 1 + 2 + eq 1 + 2 + 2 = 11. SH None: 4 + 4. TH None only: 7 + 7.
     const r = bindTo(rulePlan(SRR));
     for (const row of ROWS) {
-      const m = new RuleWork();
       const pair = pairOf(row.source, F, row.ends);
       const group = row.source === A ? GROUP_A : GROUP_AJ;
-      const j = judgeRule(r, pair, group, m);
+      const j = judgeRule(r, pair, group);
       assert.deepEqual(inspectJudgment(j), { disposition: row.decision, winner: row.winner, tests: row.tests, entries: 3 }, row.change);
-      assert.equal(m.expressions.executed, row.steps, row.change);
-      assert.equal(m.headers, (row.ends.sh === null ? 0 : 1) + (row.ends.th === null ? 0 : 1), row.change);
-      assert.equal(m.entries, 3);
-      assert.equal(m.predicateRuns, 0);
       assert.equal(judgmentPair(j), pair, "the exact pair is retained");
       for (let i = 0; i < 3; i += 1) assert.equal(judgmentEntry(j, i), group[i], "every group entry is retained");
     }
@@ -220,13 +208,11 @@ describe("discovery §14: a co-signer and a missing header", () => {
       for (const shP of [false, true]) {
         for (const thP of [false, true]) {
           for (const signers of [[], [J], [K], [J, K]]) {
-            const m = new RuleWork();
             const want = verdict(author, shP, thP, signers);
-            const j = judgeRule(r, pairOf(source, F, { sh: shP ? author : null, ss: signers, th: thP ? K : null }), groupOf(source), m);
+            const j = judgeRule(r, pairOf(source, F, { sh: shP ? author : null, ss: signers, th: thP ? K : null }), groupOf(source));
             const got = inspectJudgment(j);
             assert.deepEqual(got.tests, want.tests);
             assert.equal(got.disposition, want.decision);
-            assert.equal(m.expressions.executed, want.steps);
             tally[got.disposition] = (tally[got.disposition] ?? 0) + 1;
             if (got.disposition === "ignore" && got.tests[1]) ignoredWithTest1 += 1;
           }
@@ -272,11 +258,7 @@ describe("discovery §14: a later test changes the first test's type", () => {
 
   test("one plan: 44 checked occurrences and all four endpoints; only test 3 selects targetSigners", () => {
     // Test 0: 3. Tests 1 and 2: 14 + 13. Test 3: or 1 + true 1 + M 1 + and 1 + Q 5 + member 1 + J 1 + 3 = 14.
-    const m = new RuleWork();
-    const p = rulePlan(RULE_W, [EXPECTED_W], m);
-    assert.equal(m.expressions.checked, 44);
-    assert.equal(m.resolved, 44);
-    assert.equal(m.sites, 1);
+    const p = rulePlan(RULE_W, [EXPECTED_W]);
     assert.deepEqual(rulePair(p), { type: pairTy(15), endpoints: [SH, SS, TH, TS] });
     assert.deepEqual(inspectRule(p).sites, [0, 0, 0, 1]);
     assert.equal(inspectRule(p).matching, true);
@@ -293,14 +275,11 @@ describe("discovery §14: a later test changes the first test's type", () => {
     // Inside, per entry: and 1 + Q 5 on the two uses entries = 6 each; on quotes and 1 + Q 5 + member 5 = 11.
     const p = rulePlan(RULE_W, [EXPECTED_W]);
     for (const [label, pair, expected, tests, winner, disposition, witnesses] of CASES) {
-      const m = new RuleWork();
       const r = bindTo(p, [["expected", expected]]);
-      const j = judgeRule(r, pair, GROUP_A, m);
+      const j = judgeRule(r, pair, GROUP_A);
       assert.deepEqual(inspectJudgment(j), { disposition, winner, tests, entries: 3 }, label);
       assert.deepEqual(judgmentSite(j, 3, 0), { matched: witnesses.length > 0, witnesses }, label);
       for (const w of witnesses) assert.equal(judgmentEntry(j, w), GROUP_A[w], "the witness leads to the original Pointer");
-      assert.equal(m.expressions.executed, 51, label);
-      assert.equal(m.predicateRuns, 3, label);
       assert.equal(judgmentPair(j), pair);
       assert.equal(judgmentRule(j), r);
     }
@@ -309,16 +288,13 @@ describe("discovery §14: a later test changes the first test's type", () => {
   test("51 steps fit and 50 stop; a second binding on one meter judges afresh", () => {
     const p = rulePlan(RULE_W, [EXPECTED_W]);
     const r = bindTo(p, [["expected", W]]);
-    judgeRule(r, W, GROUP_A, new RuleWork(), { ...RULE_LIMITS, steps: 51 });
-    assert.throws(() => judgeRule(r, W, GROUP_A, new RuleWork(), { ...RULE_LIMITS, steps: 50 }), ExecutionLimit);
-    const m = new RuleWork();
-    const first = judgeRule(r, W, GROUP_A, m);
-    const second = judgeRule(bindTo(p, [["expected", W0]], m), W, GROUP_A, m);
+    judgeRule(r, W, GROUP_A, { ...RULE_LIMITS, steps: 51 });
+    assert.throws(() => judgeRule(r, W, GROUP_A, { ...RULE_LIMITS, steps: 50 }), ExecutionLimit);
+    const first = judgeRule(r, W, GROUP_A);
+    const second = judgeRule(bindTo(p, [["expected", W0]]), W, GROUP_A);
     assert.deepEqual(inspectJudgment(first).tests, [true, false, true, true]);
     assert.deepEqual(inspectJudgment(second).tests, [false, false, true, true]);
     assert.equal(inspectJudgment(second).winner, 2);
-    assert.equal(m.expressions.executed, 102, "two judgments of 51 steps on one meter");
-    assert.equal(m.predicateRuns, 6);
   });
 
   test("removing test 3 makes the whole-row comparison ill-typed; the five-field type checks until test 3 returns", () => {
@@ -333,10 +309,7 @@ describe("discovery §14: a later test changes the first test's type", () => {
       const narrower: Ends = { ...W_ENDS };
       delete (narrower as Record<string, unknown>)[["sh", "ss", "th", "ts"][e]!];
       assert.deepEqual(bindRule(rulePlan(RULE_W, [EXPECTED_W]), [["expected", pairOf(A, F, narrower)]]), { ok: false, reason: "invalid-binding" });
-      const m = new RuleWork();
-      isType(() => judgeRule(r, pairOf(A, F, narrower), GROUP_A, m), `missing ${WEIGHTED[e]}`);
-      assert.equal(m.expressions.executed, 0);
-      assert.equal(m.entries, 0, "the pair is refused before the group is read");
+      isType(() => judgeRule(r, pairOf(A, F, narrower), GROUP_A), `missing ${WEIGHTED[e]}`);
     }
     assert.deepEqual(bindRule(rulePlan(RULE_W, [EXPECTED_W]), []), { ok: false, reason: "invalid-binding" });
     assert.deepEqual(bindRule(rulePlan(RULE_W, [EXPECTED_W]), [["expected", txt("W")]]), { ok: false, reason: "invalid-binding" });
@@ -527,10 +500,8 @@ describe("discovery §14: direct selections and aliases", () => {
     isType(() => judgeRule(all, swap(SH, option(shortHeader), some([["author", KeyT(K)], ["ref", RefT(A)]])), GROUP_A), "a wrong Header schema");
     isType(() => judgeRule(all, swap(SS, list(key), [KeyT(J), KeyT(K)]), GROUP_A), "List(Key)");
     isType(() => judgeRule(all, swap(TS, set(ref), [RefT(A)]), GROUP_A), "Set(Ref)");
-    const m = new RuleWork();
-    isType(() => judgeRule(all, pairOf(A, F, { ...W_ENDS, shRef: F }), GROUP_A, m), "a source header at the target");
-    isType(() => judgeRule(all, pairOf(A, F, { ...W_ENDS, thRef: A }), GROUP_A, m), "a target header at the source");
-    assert.equal(m.entries, 0, "headers are checked before the group");
+    isType(() => judgeRule(all, pairOf(A, F, { ...W_ENDS, shRef: F }), GROUP_A), "a source header at the target");
+    isType(() => judgeRule(all, pairOf(A, F, { ...W_ENDS, thRef: A }), GROUP_A), "a target header at the source");
     isType(() => judgeRule(all, pairOf(A, A, { ...W_ENDS, thRef: A }), GROUP_A), "the group targets f, not a");
     isType(() => judgeRule(all, pairOf(F, F, { ...W_ENDS, shRef: F }), GROUP_A), "the group is from a, not f");
     // None headers and empty signer sets are ordinary supplied values.
@@ -567,13 +538,11 @@ describe("handles, single reads and the 3.31 route", () => {
     const boolType = watch("type", { kind: "option", of: watch("of", { kind: "bool" }) });
     const e = watch("e", or(M(eq(selection, selection)), eq(noneOf(boolType), noneOf(boolType))));
     const rule = watch("rule", [watch("tests", [watch("test", [e, "ignore"])]), "dispute"]);
-    const m = new RuleWork();
-    const p = rulePlan(rule, [], m);
+    const p = rulePlan(rule, []);
     for (const k of ["rule.0", "rule.1", "rule.length", "tests.0", "tests.length", "test.0", "test.1", "test.length", "e.0", "e.1", "e.2", "e.length"]) {
       assert.equal(reads.get(k), 1, k);
     }
     for (const k of ["sel.0", "sel.1", "sel.2", "pair.1", "pair.2", "type.kind", "type.of", "of.kind"]) assert.equal(reads.get(k), 2, `${k} per appearance`);
-    assert.equal(m.expressions.declarationNodes, 4);
     assert.deepEqual(rulePair(p).endpoints, [TS]);
     (selection as unknown[])[2] = SH;
     (boolType as { of: unknown }).of = { kind: "text" };
@@ -610,15 +579,12 @@ describe("handles, single reads and the 3.31 route", () => {
     const hostile: unknown[] = [self(sel(SS))];
     Object.defineProperty(hostile, 1, { enumerable: true, get() { throw boom; } });
     assert.throws(() => checkRule([[hostile], "dispute"], []), (x) => x === boom);
-    const m = new RuleWork();
     let inner: CheckedRule | undefined;
     const outerTest: unknown[] = [self(sel(TS))];
-    Object.defineProperty(outerTest, 1, { enumerable: true, get() { inner = rulePlan(one(self(sel(SH))), [], m); return "ignore"; } });
-    const outer = rulePlan([[outerTest], "dispute"], [], m);
+    Object.defineProperty(outerTest, 1, { enumerable: true, get() { inner = rulePlan(one(self(sel(SH))), []); return "ignore"; } });
+    const outer = rulePlan([[outerTest], "dispute"], []);
     assert.deepEqual(rulePair(outer).endpoints, [TS]);
     assert.deepEqual(rulePair(inner!).endpoints, [SH]);
-    assert.equal(m.resolved, 10);
-    assert.equal(m.expressions.checked, 10);
   });
 
   const SEEDS_T = set(record(["ref", ref]));
@@ -632,7 +598,7 @@ describe("handles, single reads and the 3.31 route", () => {
       const r = bindTo(rulePlan([namesOf(mask).map((name) => [self(sel(name)), "ignore"]), "dispute"]));
       for (const [d, roles] of [empty, full]) {
         assert.throws(() => correctByRule(d, roles, r, null, armed() as never), Unimplemented, String(mask));
-        assert.throws(() => runFollow(d, roles, r, null, armed(), new DemandsWork()), Unimplemented);
+        assert.throws(() => runFollow(d, roles, r, null, armed()), Unimplemented);
       }
       assert.throws(() => startRule(r), Unimplemented);
       assert.throws(() => startRule(r, armed()), Unimplemented, "before the limits are read");
@@ -641,7 +607,7 @@ describe("handles, single reads and the 3.31 route", () => {
     assert.throws(() => startRule(bindTo(rulePlan(one(M(self(pairSel(SS))))))), Unimplemented);
     // Endpoint-free rules keep the group-only route.
     const free = startRule(bindTo(rulePlan(one(M(Q)))));
-    assert.equal(inspectJudgment(free.judge(GROUP_A, new RuleWork())).disposition, "ignore");
+    assert.equal(inspectJudgment(free.judge(GROUP_A)).disposition, "ignore");
     assert.equal(startRule(bindTo(rulePlan([[], "suppress"]))).fallback, "suppress");
   });
 });
@@ -651,15 +617,10 @@ describe("work and bounds", () => {
     // Each comparison: eq 1 + field 1 + row 1, twice = 5. 13,107 × 5 + 1 = 65,536.
     const tests: unknown[] = Array.from({ length: 13_107 }, () => [self(sel(SS)), "ignore"]);
     tests.push([lit(TRUE), "ignore"]);
-    const m = new RuleWork();
-    const p = rulePlan([tests, "dispute"], [], m);
-    assert.equal(m.expressions.checked, 65_536);
-    assert.equal(m.resolved, 65_536);
+    const p = rulePlan([tests, "dispute"], []);
     assert.deepEqual(rulePair(p).endpoints, [SS]);
     tests[13_107] = [not(lit(TRUE)), "ignore"];
-    const stopped = new RuleWork();
-    assert.throws(() => checkRule([tests, "dispute"], [], stopped), ExecutionLimit);
-    assert.equal(stopped.expressions.checked, 0, "the resolution pass stops before typing");
+    assert.throws(() => checkRule([tests, "dispute"], []), ExecutionLimit);
   });
 
   test("65,536 fields behind one record node stop before field zero is read", () => {
@@ -680,9 +641,7 @@ describe("work and bounds", () => {
   test("16,384 tests of two None(Option(Bool)) fill 65,536 declaration nodes; one unused Bool parameter stops", () => {
     // Option(Bool) has two type nodes: 16,384 × 2 × 2 = 65,536.
     const tests = Array.from({ length: 16_384 }, () => [eq(noneOf(option(bool)), noneOf(option(bool))), "ignore"]);
-    const m = new RuleWork();
-    rulePlan([tests, "dispute"], [], m);
-    assert.equal(m.expressions.declarationNodes, 65_536);
+    rulePlan([tests, "dispute"], []);
     assert.throws(() => checkRule([tests, "dispute"], [["spare", "value", bool]]), ExecutionLimit);
   });
 
@@ -690,11 +649,8 @@ describe("work and bounds", () => {
     // W against itself: record 1 + source 1 + SH 9 + SS 3 + target 1 + TH 9 + TS 2 = 26. A present
     // header: Option 1 + record 1 + seven fields. {J,K}: Set 1 + 2; {J}: Set 1 + 1. 52 + 9 + 3 + 9 + 2 = 75.
     const r = bindTo(rulePlan([[[self(row), "ignore"], [self(row), "ignore"], ...WEIGHTED.map((name) => [self(sel(name)), "ignore"])], "dispute"]));
-    const m = new RuleWork();
-    judgeRule(r, W, GROUP_A, m, { ...RULE_LIMITS, components: 75 });
-    assert.equal(m.headers, 2);
-    assert.equal(m.entries, 3);
-    assert.throws(() => judgeRule(r, W, GROUP_A, new RuleWork(), { ...RULE_LIMITS, components: 74 }), ExecutionLimit);
+    judgeRule(r, W, GROUP_A, { ...RULE_LIMITS, components: 75 });
+    assert.throws(() => judgeRule(r, W, GROUP_A, { ...RULE_LIMITS, components: 74 }), ExecutionLimit);
   });
 });
 
@@ -766,16 +722,14 @@ describe("faults", () => {
     // Each test costs five occurrences. Keep the same boundary in a reduced-limit probe.
     const length = Math.floor(MAX_EXPRESSION_OCCURRENCES / 5) + 1;
     const tests = Array.from({ length }, () => [self(sel(SS)), "ignore"]);
-    const work = new RuleWork();
-    assert.throws(() => checkRule([tests, "dispute"], [], work), ExecutionLimit);
-    assert.equal(work.expressions.checked, 0, "resolution must stop before typing");
+    assert.throws(() => checkRule([tests, "dispute"], []), ExecutionLimit);
   });
   test("fault: reset comparison work per test", () => {
     // Each whole row {source, target, TS {J}}: record 1 + 1 + 1 + Set 1 + 1 = 5; TS alone 2. 5 + 5 + 2 = 12.
     const r = bindTo(rulePlan([[[self(row), "ignore"], [self(row), "ignore"], [self(sel(TS)), "ignore"]], "dispute"]));
     const pair = pairOf(A, F, { ts: [J] });
-    judgeRule(r, pair, GROUP_A, new RuleWork(), { ...RULE_LIMITS, components: 12 });
-    assert.throws(() => judgeRule(r, pair, GROUP_A, new RuleWork(), { ...RULE_LIMITS, components: 11 }), ExecutionLimit);
+    judgeRule(r, pair, GROUP_A, { ...RULE_LIMITS, components: 12 });
+    assert.throws(() => judgeRule(r, pair, GROUP_A, { ...RULE_LIMITS, components: 11 }), ExecutionLimit);
   });
   test("fault: let a rule needing endpoints enter 3.31", () => {
     assert.throws(() => startRule(bindTo(rulePlan(one(self(sel(SS)))))), Unimplemented);

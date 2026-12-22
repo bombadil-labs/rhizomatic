@@ -1,6 +1,6 @@
 import { checkCarrier, MAX_INLINE, prepareRecord } from "../src/at.ts";
 import { checkJsonCarrier, prepareJsonRecord } from "../src/at-json.ts";
-import { readFile, Work } from "../src/file.ts";
+import { readFile } from "../src/file.ts";
 import { createHash } from "node:crypto";
 
 export const LIMITS = Object.freeze({ octets: 262_144, members: 64 });
@@ -44,7 +44,6 @@ export class SenderWork {
   asked = 0;
   matched = 0;
   released = 0;
-  readonly meters: Work[] = [];
 }
 
 const hex = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.length).toString("hex");
@@ -53,9 +52,7 @@ const same = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length &&
 export function send(file: Uint8Array, pub: Publication, grants: readonly Grant[], work: SenderWork, limits: SenderLimits = LIMITS): Sent {
   const refuse = (stage: "limits" | "file" | "member" | "encoding" | "grant", reason: string, position: number | null = null): Sent => ({ ok: false, stage, reason, position, records: [] });
   if (file.length > limits.octets) return refuse("limits", `more than ${limits.octets} file octets`);
-  const fileWork = new Work();
-  work.meters.push(fileWork);
-  const read = readFile(file, undefined, fileWork);
+  const read = readFile(file);
   work.files += 1;
   work.fileOctets += file.length;
   if (!read.ok) return refuse("file", read.reason);
@@ -66,11 +63,8 @@ export function send(file: Uint8Array, pub: Publication, grants: readonly Grant[
   for (let position = 0; position < read.members.length; position += 1) {
     const member = read.members[position]!;
     work.members += 1;
-    const wb = new Work();
-    const wj = new Work();
-    work.meters.push(wb, wj);
-    const b = prepareRecord(member, wb);
-    const j = prepareJsonRecord(member, wj);
+    const b = prepareRecord(member);
+    const j = prepareJsonRecord(member);
     if (!b.ok || !j.ok) return refuse("member", b.ok ? j.ok ? "" : j.reason : b.reason, position);
     work.prepared += 1;
     // The inline decision of 17 §1, per member, never for the file.
@@ -83,11 +77,8 @@ export function send(file: Uint8Array, pub: Publication, grants: readonly Grant[
     if (b.blob !== null) work.compared += 2 * b.blob.bytes.length;
     // Each representation back to the exact member, at this DID's location.
     const blob = b.blob === null ? undefined : b.blob.bytes;
-    const cb = new Work();
-    const cj = new Work();
-    work.meters.push(cb, cj);
-    const back = checkCarrier({ did: pub.did, collection: pub.collection, key, record: b.record, cid: b.cid, blob, revision: pub.revision }, cb);
-    const backJ = checkJsonCarrier({ did: pub.did, collection: pub.collection, key, record: j.json, cid: b.cid, blob, revision: pub.revision }, cj);
+    const back = checkCarrier({ did: pub.did, collection: pub.collection, key, record: b.record, cid: b.cid, blob, revision: pub.revision });
+    const backJ = checkJsonCarrier({ did: pub.did, collection: pub.collection, key, record: j.json, cid: b.cid, blob, revision: pub.revision });
     if (!back.ok || !backJ.ok) return refuse("encoding", `a representation does not return (${back.ok ? "" : back.reason}${backJ.ok ? "" : backJ.reason})`, position);
     work.compared += 2 * member.length;
     if (!same(back.candidate, member) || !same(backJ.candidate, member)) return refuse("encoding", "a representation returns other bytes", position);

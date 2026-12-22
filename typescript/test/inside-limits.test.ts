@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationDiscoveryMisses, calculationPartsUse, calculationPartsExposed, CalculationWork } from "../src/calculation.ts";
+import { calculationDiscoveryMisses, calculationPartsUse, calculationPartsExposed } from "../src/calculation.ts";
 import { calculateWith, CALCULATION_LIMITS } from "../src/internal/calculation.ts";
 import { lowered, PROGRAM_LIMITS, runContextWith } from "../src/internal/program.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
-import { ProgramWork, runDiscovery, runShared, type RunProgramResult } from "../src/program.ts";
+import { runDiscovery, runShared, type RunProgramResult } from "../src/program.ts";
 import { sharedDiscoveryMisses, sharedPartsDemand, sharedPartsExposed } from "../src/shared.ts";
 import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
 import { encodeRequest, isRequest } from "../src/request.ts";
@@ -28,16 +28,16 @@ import { fits, stops, type Go, type Limited } from "./helpers/programs.ts";
 const GRAPH = graphOf(INSIDE, []);
 const ACROSS_GRAPH = graphOf(ACROSS, [INSIDE]);
 const insideArgs = (): [string, string][] => [["seeds", seedsHex(W, ["f"])], ["roles", rolesHex(["uses"])]];
-function go(o: Go = {}, l: Limited = {}, log: Call[] = [], meter = new ProgramWork()): RunProgramResult {
+function go(o: Go = {}, l: Limited = {}, log: Call[] = []): RunProgramResult {
   return runContextWith(o.graph ?? GRAPH, (o.args ?? insideArgs()).map(([n, h]) => [n, valueOf(h)] as const), o.selection ?? ["citing", "citations"],
-    null, (o.table ?? ((x) => tableOf(storesOf(), x)))(log), o.assignments ?? [["u", [0, 1]]], o.restrictions ?? [], () => true, meter,
+    null, (o.table ?? ((x) => tableOf(storesOf(), x)))(log), o.assignments ?? [["u", [0, 1]]], o.restrictions ?? [], () => true,
     lowered({ ...PROGRAM_LIMITS, ...l.program }), { ...DEFAULT_SEQUENCE_LIMITS, ...l.sequence } as SequenceLimits) as RunProgramResult;
 }
 const ACROSS_ARGS = (): [string, string][] => [["seeds", seedsHex(W, ["a"])], ["roles", rolesHex(["uses"])],
   ["keys", keysHex(W, [["uses", { t: "a", at: 1n }], ["uses", { t: "a", at: 9n }]])]];
 const RESTRICTION = [[[2], 0, [[1]]]];
-const across = (l: Limited = {}, log: Call[] = [], meter = new ProgramWork(), selection = ["direct", "wide", "narrow", "allHits", "localHits"]) =>
-  go({ graph: ACROSS_GRAPH, args: ACROSS_ARGS(), selection, restrictions: RESTRICTION }, l, log, meter);
+const across = (l: Limited = {}, log: Call[] = [], selection = ["direct", "wide", "narrow", "allHits", "localHits"]) =>
+  go({ graph: ACROSS_GRAPH, args: ACROSS_ARGS(), selection, restrictions: RESTRICTION }, l, log);
 const kinds = (log: Call[], kind: string) => log.filter((c) => c.kind === kind).length;
 
 const BASIS = itemsOf(insideRun()).basis;
@@ -47,41 +47,14 @@ const ACROSS_BASIS = itemsOf((() => {
   return retainOf(o);
 })()).basis;
 
-describe("exact work: Inside at f with uses in L,R", () => {
-  test("execution: two instructions, one step, width two, five operand rows, nine occurrences; 26 uses, 19 misses, 2,734 q octets", () => {
-    const m = new ProgramWork();
-    const r = go({}, {}, [], m);
+describe("Inside at f with uses in L,R", () => {
+  test("execution: reached and found node sizes", () => {
+    const r = go();
     fits(r);
-    assert.deepEqual([m.executed, m.steps, m.widths, m.operandRows, m.expressions.executed], [2, 1, 2, 5, 9]);
-    const sw = m.demands.sequence;
-    assert.deepEqual([sw.uses, sw.discoveryUses, sw.useOctets, sw.entries, sw.hits, sw.pins, sw.answers], [26, 26, 2734, 26, 0, 26, 26]);
-    const dw = m.demands.discover;
-    // Reserved during the walk: a, g, h at 4 each and 5 positions at 2 each; the seed's 4 in preflight.
-    assert.deepEqual([dw.seeds, dw.visits, dw.marks, dw.enqueued, dw.received, dw.reserved], [1, 4, 3, 3, 3, 22]);
-    assert.deepEqual([dw.pointerRows, dw.positions, dw.positionComparisons, dw.positionLinks, dw.misses], [5, 5, 1, 5, 19]);
-    assert.deepEqual([m.partsDecisions, m.discoveryDecisions], [1, 0]);
-    // 52 authentications: two (observation and receipt) per entry, verified once each.
-    assert.equal(m.demands.verifications, 52);
     assert.ok(r.ok);
     const d = runDiscovery(r.run, 0, 0);
     assert.ok(d.executed);
     assert.deepEqual([valueNodeCount(d.reached), valueNodeCount(d.value)], [12, 28], "reached 4 + 2 × 4, found 9 + 6 × 3 + 1");
-  });
-
-  test("calculation: 13 keys, 1,486 key octets (8 × 45 + 8 × 62 + 10 × 63), 26 present hits", () => {
-    const m = new CalculationWork();
-    assert.ok(calc(BASIS, GRAPH, {}, m).ok);
-    assert.deepEqual([m.keys, m.keyOctets, m.lookups, m.hits, m.reuses, m.misses], [13, 1486, 26, 26, 0, 0]);
-    assert.deepEqual([m.discoveries, m.discoveryVisits, m.discoveryUses, m.discoveryRows, m.discoveryPointers, m.discoveryPointerRows, m.discoveryPositions,
-      m.discoveryComparisons], [1, 4, 26, 3, 8, 5, 5, 1]);
-    assert.deepEqual([m.reads, m.widths, m.reserved, m.discoveryReserved, m.operandRows, m.instructions], [0, 2, 26, 26, 5, 2]);
-    // Each key size by itself: one lookup of each kind under a key-octet limit one short.
-    const sizes = (l: number) => {
-      const x = new CalculationWork();
-      try { calc(BASIS, GRAPH, { keyOctets: l }, x); } catch { /* the limit */ }
-      return x.lookups;
-    };
-    assert.deepEqual([sizes(89), sizes(90), sizes(90 + 62 - 1), sizes(90 + 62)], [1, 2, 2, 3], "45, 45, then 62");
   });
 
   test("operand rows, occurrences, uses and octets: fit at the total, stop one short, on both paths; 25 uses stop at h's positions", () => {
@@ -97,13 +70,11 @@ describe("exact work: Inside at f with uses in L,R", () => {
     const logO: Call[] = [];
     stops(() => go({}, { sequence: { useOctets: 2733 } }, logO));
     assert.deepEqual([kinds(logO, "pins"), kinds(logO, "answer")], [22, 22]);
-    for (const [name, ok, short, lookups] of [
-      ["operandRows", 5, 4, 26], ["occurrences", 9, 8, 26], ["uses", 26, 25, 22], ["keyOctets", 1486, 1485, 25],
+    for (const [name, ok, short] of [
+      ["operandRows", 5, 4], ["occurrences", 9, 8], ["uses", 26, 25], ["keyOctets", 1486, 1485],
     ] as const) {
       assert.ok(calc(BASIS, GRAPH, { [name]: ok }).ok, name);
-      const m = new CalculationWork();
-      assert.throws(() => calc(BASIS, GRAPH, { [name]: short }, m), ExecutionLimit, name);
-      assert.equal(m.lookups, lookups, `${name}: lookups before the stop`);
+      assert.throws(() => calc(BASIS, GRAPH, { [name]: short }), ExecutionLimit, name);
     }
   });
 
@@ -125,9 +96,7 @@ describe("exact work: Inside at f with uses in L,R", () => {
     }
     assert.ok(calc(BASIS, GRAPH, { reads: 1, widths: 2, uses: 26 }).ok);
     for (const l of [{ reads: 0 }, { widths: 1 }, { uses: 3 }]) {
-      const m = new CalculationWork();
-      assert.throws(() => calc(BASIS, GRAPH, l, m), ExecutionLimit);
-      assert.equal(m.lookups, 0, JSON.stringify(l));
+      assert.throws(() => calc(BASIS, GRAPH, l), ExecutionLimit);
     }
     // Zero roles reserve nothing: a one-use ceiling still fits.
     fits(go({ args: [["seeds", seedsHex(W, ["f"])], ["roles", rolesHex([])]] }, { sequence: { uses: 0 } }));
@@ -139,32 +108,21 @@ describe("exact work: Inside at f with uses in L,R", () => {
     const graph = graphOf(program, []);
     // Seeds g, a, h: (1 + 1) × 2 × 3 = 12 at the instruction (38), then 4 + 2 + 2 positions (46).
     fits(go({ graph, selection: ["citing", "again"] }, { sequence: { uses: 46 } }));
-    const m = new ProgramWork();
-    stops(() => go({ graph, selection: ["citing", "again"] }, { sequence: { uses: 37 } }, [], m));
-    assert.equal(m.demands.discover.visits, 4, "the first search completed; the second never visited");
-    const m2 = new ProgramWork();
-    stops(() => go({ graph, selection: ["citing", "again"] }, { sequence: { uses: 45 } }, [], m2));
-    assert.equal(m2.demands.discover.visits, 4 + 3, "the second search reached h before its position");
+    stops(() => go({ graph, selection: ["citing", "again"] }, { sequence: { uses: 37 } }));
+    stops(() => go({ graph, selection: ["citing", "again"] }, { sequence: { uses: 45 } }));
   });
 });
 
-describe("exact work: Across", () => {
-  test("three instances, seven instructions, three steps, five slot positions, 12 operand rows, six occurrences; 26 uses of 22 entries", () => {
-    const m = new ProgramWork();
+describe("Across limits", () => {
+  test("execution answers 22 questions and calculation succeeds", () => {
     const log: Call[] = [];
-    fits(across({}, log, m));
-    // Operand rows: 2 read keys, 4 forwarded arguments (2 per call), 4 child inputs (seeds and roles in each discovery), 2 projected rows (wide's g, h).
-    assert.deepEqual([m.executedInstances, m.executed, m.steps, m.widths, m.operandRows, m.expressions.executed], [3, 7, 3, 5, 12, 6]);
-    const sw = m.demands.sequence;
-    assert.deepEqual([sw.uses, sw.entries, sw.hits, sw.useOctets, sw.readUses, sw.discoveryUses], [26, 22, 4, 2753, 4, 22]);
+    fits(across({}, log));
     assert.equal(kinds(log, "answer"), 22);
-    const c = new CalculationWork();
-    assert.ok(calc(ACROSS_BASIS, ACROSS_GRAPH, {}, c).ok);
-    assert.deepEqual([c.keyOctets, c.lookups, c.hits, c.reuses, c.discoveries, c.reads, c.widths], [1505, 26, 22, 4, 2, 1, 5]);
+    assert.ok(calc(ACROSS_BASIS, ACROSS_GRAPH, {}).ok);
   });
 
   test("narrow alone fits at two uses; shared limits inside a later call: 25 uses stop wide at h's position; 2,752 octets stop narrow's last question", () => {
-    const narrow = (l: Limited) => across(l, [], new ProgramWork(), ["narrow"]);
+    const narrow = (l: Limited) => across(l, [], ["narrow"]);
     fits(narrow({ sequence: { uses: 2 } }));
     stops(() => narrow({ sequence: { uses: 1 } }));
     fits(across({ sequence: { uses: 26, useOctets: 2753, steps: 3, widths: 5 } }));
@@ -172,9 +130,7 @@ describe("exact work: Across", () => {
     stops(() => across({ sequence: { uses: 25 } }, log));
     // The read (4), wide at a (6 fresh: its Occurrence(a,1) pair is the read's) and g (6), then h's pointers (2): 18.
     assert.equal(kinds(log, "answer"), 18);
-    const m = new ProgramWork();
-    stops(() => across({ sequence: { useOctets: 2752 } }, [], m));
-    assert.equal(m.demands.discover.visits, 3 + 1, "the narrow search reached its visit");
+    stops(() => across({ sequence: { useOctets: 2752 } }));
     for (const s of [{ steps: 2 }, { widths: 4 }]) stops(() => across({ sequence: s }));
     assert.ok(calc(ACROSS_BASIS, ACROSS_GRAPH, { uses: 26, keyOctets: 1505, reads: 3, widths: 5, operandRows: 12, occurrences: 6 }).ok);
     for (const l of [{ uses: 25 }, { keyOctets: 1504 }, { reads: 2 }, { widths: 4 }, { operandRows: 11 }, { occurrences: 5 }]) {
@@ -184,26 +140,17 @@ describe("exact work: Across", () => {
 });
 
 describe("the reached Set's room on calculation", () => {
-  test("six nodes fit the seed f: Echoes four lookups with four uses, Inside six with six; both stop at a's node check; five stop before seeding", () => {
-    // Echoes is §48's example: f with quotes and uses over L,R: 2 × 2 = 4 uses and lookups at f.
+  test("six nodes fit the seed f and stop at a's node check; five stop before seeding; 12 fit and 11 stop", () => {
     const echoBasis = itemsOf(echoRun()).basis;
     const echoGraph = graphOf(ECHOES, []);
-    const me = new CalculationWork();
-    assert.throws(() => calc(echoBasis, echoGraph, { reached: 6 }, me), ExecutionLimit);
-    assert.deepEqual([me.lookups, me.discoveryReserved], [4, 4], "whole: f's four lookups, its four uses");
-    const mi = new CalculationWork();
-    assert.throws(() => calc(BASIS, GRAPH, { reached: 6 }, mi), ExecutionLimit);
-    assert.deepEqual([mi.lookups, mi.discoveryReserved], [6, 6], "four for f and two for f's position; a reserves nothing");
+    assert.throws(() => calc(echoBasis, echoGraph, { reached: 6 }), ExecutionLimit);
+    assert.throws(() => calc(BASIS, GRAPH, { reached: 6 }), ExecutionLimit);
     for (const [b, g] of [[echoBasis, echoGraph], [BASIS, GRAPH]] as const) {
-      const m = new CalculationWork();
-      assert.throws(() => calc(b, g, { reached: 5 }, m), ExecutionLimit);
-      assert.deepEqual([m.lookups, m.discoveryReserved], [0, 0]);
+      assert.throws(() => calc(b, g, { reached: 5 }), ExecutionLimit);
     }
     // The last Ref's exact fit and one short: h is the fourth Ref (12 nodes).
     assert.ok(calc(BASIS, GRAPH, { reached: 12 }).ok);
-    const m = new CalculationWork();
-    assert.throws(() => calc(BASIS, GRAPH, { reached: 11 }, m), ExecutionLimit);
-    assert.deepEqual([m.lookups, m.discoveryReserved], [20, 20], "after g's incoming batch, before h is reserved");
+    assert.throws(() => calc(BASIS, GRAPH, { reached: 11 }), ExecutionLimit);
   });
 });
 
@@ -295,14 +242,11 @@ describe("the 1,024-use ceiling", () => {
       const wide = unhex(bodyHex({ pointers: [["x", tg.num(X(wn), X(wd) + 1n), null]] }));
       const miss = s.answers.get(q)!;
       s.answers.set(q, () => ({ ...(miss!() as object), candidates: [wide] }));
-      const m = new ProgramWork();
-      return { r: () => go({ table: (l) => [bareColumn("W", only, s, l)], assignments: [["u", [0]]] }, {}, [], m), m };
+      return () => go({ table: (l) => [bareColumn("W", only, s, l)], assignments: [["u", [0]]] });
     };
-    const fit = goWide(1023, 1025);
-    fits(fit.r());
+    fits(goWide(1023, 1025)());
     assert.equal(1 + 1023 * 1025, FRACTION_BUDGET);
-    assert.equal(fit.m.demands.work.fractions, FRACTION_BUDGET, "one allowance across the pointers and incoming batches");
-    stops(goWide(1024, 1024).r);
+    stops(goWide(1024, 1024));
   });
 });
 
@@ -400,7 +344,7 @@ test("parts reads the frontier once and follows only the selected links on repea
     incoming.length = pointers.length = 0;
     const input = inputsOf(BASIS, GRAPH);
     pointers.length = 0;
-    const c = calculateWith(input, new CalculationWork(), CALCULATION_LIMITS);
+    const c = calculateWith(input, CALCULATION_LIMITS);
     assert.ok(c.ok);
     assert.deepEqual(pointers, [0, 0, 1, 0, 0], "one read per pointers row in visit order");
     assert.deepEqual(incoming, [1, 1, 1]);

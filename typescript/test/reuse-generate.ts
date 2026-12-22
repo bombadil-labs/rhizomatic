@@ -4,9 +4,9 @@ import { hex } from "./hand.ts";
 const out: Record<string, unknown> = {};
 for (const x of CASES) {
   const { record } = succeed(x);
-  const { r, asked, meter } = exportWith(record);
+  const { r, asked } = exportWith(record);
   if (!r.ok) throw new Error(`${x} was unavailable`);
-  out[x] = { file: hex(r.bytes), digest: hex(r.digest), positions: r.positions, asked, meter: meter.toJSON() };
+  out[x] = { file: hex(r.bytes), digest: hex(r.digest), positions: r.positions, asked };
 }
 out.blocked = (globalThis as { blockedReads?: string[] }).blockedReads;
 process.stdout.write(`${JSON.stringify(out)}\n`);

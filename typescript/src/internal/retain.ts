@@ -3,75 +3,21 @@
 import type { DemandEntry } from "../demands.ts";
 import { prefixRevision, type ColumnPrefix } from "../request.ts";
 import { ExecutionLimit, Writer } from "../restricted.ts";
-import { MAX_NODES, MAX_TYPE_LEVELS, ValueWork, type Value } from "../value.ts";
+import { MAX_NODES, MAX_TYPE_LEVELS, type Value } from "../value.ts";
 import { MAX_AGGREGATE_NODES, sizeSegments, type Segment } from "./value/bytes.ts";
 import { basisDigest, type BasisItem } from "./basis.ts";
 import { coverageAuthorities } from "./decisions.ts";
-import { ProduceWork, type BasisLinks, type Prepared } from "./produce.ts";
-import { decodeReplayWith, loweredReplay, replayItemDigest, ReplayWork, type ReplayItem, type ReplayLimits } from "./replay.ts";
+import type { BasisLinks, Prepared } from "./produce.ts";
+import { decodeReplayWith, loweredReplay, replayItemDigest, type ReplayItem, type ReplayLimits } from "./replay.ts";
 import type { RootBinding } from "./root.ts";
 import { envelope } from "./wire.ts";
 import { compareOctets, orderOctets } from "./octets.ts";
-import { exposeCounts } from "./counts.ts";
 import { position } from "./host.ts";
 
 export type RetainLimits = ReplayLimits;
 /** Default is read at call time to tolerate circular load order with ./replay.ts. */
 export function loweredRetain(limits: unknown): RetainLimits {
   return loweredReplay(limits);
-}
-
-function counters() {
-  return {
-    executions: 0, records: 0,
-    assemblies: 0, items: 0,
-    columns: 0, names: 0,
-    nameOctets: 0, revisionOctets: 0,
-    nameComparisons: 0, nameCompared: 0,
-    entries: 0, authorities: 0,
-    appearances: 0, proofs: 0,
-    proofComparisons: 0, proofCompared: 0,
-    links: 0, lookups: 0, positions: 0,
-    pairs: 0, pairNodes: 0, fractions: 0,
-    sizedOctets: 0, writtenOctets: 0,
-  };
-}
-type Counters = ReturnType<typeof counters>;
-export interface RetainWork extends Readonly<Counters> {}
-let countsOf: (meter: unknown) => Counters;
-let produceOfMeter: (meter: RetainWork) => ProduceWork;
-let valueOfMeter: (meter: RetainWork) => ValueWork;
-let readerOfMeter: (meter: RetainWork) => ReplayWork;
-
-export class RetainWork {
-  readonly #counts = counters();
-  readonly #produce = new ProduceWork();
-  readonly #value = new ValueWork();
-  readonly #reader = new ReplayWork();
-
-  static {
-    exposeCounts(RetainWork, counters(), (m: RetainWork) => m.#counts);
-    countsOf = (meter) => {
-      if (typeof meter !== "object" || meter === null || !(#counts in meter)) throw new TypeError("the meter must be a RetainWork");
-      return (meter as RetainWork).#counts;
-    };
-    produceOfMeter = (meter) => meter.#produce;
-    valueOfMeter = (meter) => meter.#value;
-    readerOfMeter = (meter) => meter.#reader;
-  }
-
-  get produce() { return this.#produce; }
-  get value() { return this.#value; }
-  get reader() { return this.#reader; }
-
-  toJSON() {
-    return { ...this.#counts };
-  }
-}
-
-export function retainMeter(meter: unknown): { readonly counts: Counters; readonly produce: ProduceWork } {
-  const counts = countsOf(meter);
-  return { counts, produce: produceOfMeter(meter as RetainWork) };
 }
 
 export type ProofRole = "observation" | "receipt";
@@ -136,19 +82,15 @@ export function replayRecordLinks(x: ReplayRecord): BasisLinks { return recordOf
 export function replayRecordEvaluation(x: ReplayRecord): ReplayItem { return recordOf(x).evaluation; }
 export function replayRecordReplay(x: ReplayRecord): ReplayItem { return recordOf(x).replay; }
 
-export function replayRecordEntry(x: ReplayRecord, p: number, meter: RetainWork = new RetainWork()): { readonly entry: number; readonly demand: DemandEntry } {
-  const c = countsOf(meter);
+export function replayRecordEntry(x: ReplayRecord, p: number): { readonly entry: number; readonly demand: DemandEntry } {
   const s = recordOf(x);
   const e = s.entries[position(p, s.entries.length, "record")]!;
-  c.lookups++;
-  c.positions++;
   const d = e.demand;
   if (d.mode !== "strict") return { entry: e.entry, demand: { mode: d.mode, request: d.request, coverage: d.coverage } };
   return { entry: e.entry, demand: { mode: d.mode, request: d.request, coverage: d.coverage, response: d.response } };
 }
 
-export function replayRecordProof(x: ReplayRecord, p: number, i: number, role: ProofRole, k: number, meter: RetainWork = new RetainWork()): number {
-  const c = countsOf(meter);
+export function replayRecordProof(x: ReplayRecord, p: number, i: number, role: ProofRole, k: number): number {
   const s = recordOf(x);
   if (role !== "observation" && role !== "receipt") throw new TypeError("a role is \"observation\" or \"receipt\"");
   const q = position(p, s.entries.length, "record");
@@ -157,8 +99,6 @@ export function replayRecordProof(x: ReplayRecord, p: number, i: number, role: P
   const start = s.occurrenceStart[g]!;
   const observed = s.observed[g]!;
   const o = role === "observation" ? start + position(k, observed, "record") : start + observed + position(k, s.occurrenceStart[g + 1]! - start - observed, "record");
-  c.lookups++;
-  c.positions += 4;
   return s.occurrenceProof[o]!;
 }
 
@@ -169,10 +109,9 @@ export function replayRecordOccurrenceCount(x: ReplayRecord, a: number): number 
   return s.proofStart[b + 1]! - s.proofStart[b]!;
 }
 
-export function replayRecordOccurrences(x: ReplayRecord, a: number, meter: RetainWork = new RetainWork()): {
+export function replayRecordOccurrences(x: ReplayRecord, a: number): {
   readonly request: number; readonly issuer: number; readonly role: ProofRole; readonly proof: number;
 }[] {
-  const c = countsOf(meter);
   const s = recordOf(x);
   const b = position(a, s.proofStart.length - 1, "record");
   const out: { readonly request: number; readonly issuer: number; readonly role: ProofRole; readonly proof: number }[] = [];
@@ -185,9 +124,7 @@ export function replayRecordOccurrences(x: ReplayRecord, a: number, meter: Retai
     out.push(at < observed
       ? { request: q, issuer: g - s.issuerStart[q]!, role: "observation", proof: at }
       : { request: q, issuer: g - s.issuerStart[q]!, role: "receipt", proof: at - observed });
-    c.positions += 4;
   }
-  c.lookups++;
   return out;
 }
 
@@ -221,12 +158,11 @@ const REPLAY_OCTETS = REPLAY_ENVELOPE.length + 2 * 34;
 /** Distinct bound columns in first-appearance order: root slot members, then narrowing columns of changed slots (idle sites included). */
 export function boundColumns(
   width: number, slots: readonly (readonly number[])[],
-  changed: readonly { readonly retained: readonly (readonly [parent: number, column: number, narrowed: boolean])[] }[], appearance: () => void,
+  changed: readonly { readonly retained: readonly (readonly [parent: number, column: number, narrowed: boolean])[] }[],
 ): number[] {
   const bound = new Uint8Array(width);
   const used: number[] = [];
   const bind = (j: number) => {
-    appearance();
     if (bound[j] === 1) return;
     bound[j] = 1;
     used.push(j);
@@ -237,43 +173,27 @@ export function boundColumns(
 }
 
 export function orderNames(
-  columns: readonly { readonly name: string }[], used: readonly number[], prepared: (octets: number) => void, compared: (examined: number) => void,
+  columns: readonly { readonly name: string }[], used: readonly number[],
 ): { readonly names: readonly Uint8Array[]; readonly order: Int32Array } {
-  const names = used.map((j) => {
-    const name = utf8.encode(columns[j]!.name);
-    prepared(name.length);
-    return name;
-  });
-  const order = orderOctets(names, compared);
+  const names = used.map((j) => utf8.encode(columns[j]!.name));
+  const order = orderOctets(names);
   for (let i = 1; i < order.length; i += 1) {
-    const [s, examined] = compareOctets(names[order[i - 1]!]!, names[order[i]!]!);
-    compared(examined);
     // Table names are distinct; one name, one column.
-    if (s === 0) throw new Error("two bound columns share one name");
+    if (compareOctets(names[order[i - 1]!]!, names[order[i]!]!) === 0) throw new Error("two bound columns share one name");
   }
   return { names, order };
 }
 
-export function assembleReplay(parts: ReplayParts, limits: RetainLimits, meter: unknown): ReplayRecord {
-  const c = countsOf(meter);
-  const vm = valueOfMeter(meter as RetainWork);
-  const rm = readerOfMeter(meter as RetainWork);
-  c.assemblies++;
-
+export function assembleReplay(parts: ReplayParts, limits: RetainLimits): ReplayRecord {
   // Revisions: one per distinct bound name, from the root slots and every changed list.
-  const used = boundColumns(parts.columns.length, parts.slots, parts.changed, () => void c.columns++);
+  const used = boundColumns(parts.columns.length, parts.slots, parts.changed);
   if (used.length > limits.revisions) throw new ExecutionLimit(`an evaluation exceeds ${limits.revisions} revisions`);
-  const { names, order: byName } = orderNames(parts.columns, used, (octets) => void (c.nameOctets += octets), (examined) => {
-    c.nameComparisons++;
-    c.nameCompared += examined;
-  });
+  const { names, order: byName } = orderNames(parts.columns, used);
   const revisions: { readonly name: Uint8Array; readonly revision: Uint8Array }[] = [];
   for (let i = 0; i < byName.length; i += 1) {
     const revision = prefixRevision(parts.columns[used[byName[i]!]!]!.prefix);
-    c.revisionOctets += revision.length;
     revisions.push({ name: names[byName[i]!]!, revision });
   }
-  c.names += revisions.length;
 
   // Requests in table order, each with every accepted issuer of its decided coverage.
   const n = parts.order.length;
@@ -285,12 +205,10 @@ export function assembleReplay(parts: ReplayParts, limits: RetainLimits, meter: 
   for (let p = 0; p < n; p += 1) {
     const e = parts.order[p]!.entry;
     const { demand } = parts.entry(e);
-    c.entries++;
     const list = coverageAuthorities(demand.coverage);
     if (list.length > limits.authorities) throw new ExecutionLimit(`an evaluation request exceeds ${limits.authorities} authorities`);
     if (list.length > limits.authorityAppearances - total) throw new ExecutionLimit(`an evaluation exceeds ${limits.authorityAppearances} authority appearances`);
     total += list.length;
-    c.authorities += list.length;
     issuerStart[p + 1] = issuerStart[p]! + list.length;
     entries.push(Object.freeze({ entry: e, demand }));
     authorities.push(list);
@@ -321,24 +239,14 @@ export function assembleReplay(parts: ReplayParts, limits: RetainLimits, meter: 
   }
   occurrenceStart[total] = proofs.length;
   for (const proof of proofs) if (proof.length !== PROOF_OCTETS) throw new Error("an accepted author proof has 167 octets");
-  c.appearances += proofs.length;
-  const byProof = orderOctets(proofs, (examined) => {
-    c.proofComparisons++;
-    c.proofCompared += examined;
-  });
+  const byProof = orderOctets(proofs);
   // Adjacent equality on all 167 octets: equal proofs share one authentication.
   const occurrenceProof = new Int32Array(proofs.length);
   const starts: number[] = [];
   const distinct: Uint8Array[] = [];
   for (let j = 0; j < byProof.length; j += 1) {
     const o = byProof[j]!;
-    let same = false;
-    if (j > 0) {
-      const [s, examined] = compareOctets(proofs[byProof[j - 1]!]!, proofs[o]!);
-      c.proofComparisons++;
-      c.proofCompared += examined;
-      same = s === 0;
-    }
+    const same = j > 0 && compareOctets(proofs[byProof[j - 1]!]!, proofs[o]!) === 0;
     if (!same) {
       starts.push(j);
       distinct.push(proofs[o]!);
@@ -346,7 +254,6 @@ export function assembleReplay(parts: ReplayParts, limits: RetainLimits, meter: 
     occurrenceProof[o] = distinct.length - 1;
   }
   if (distinct.length > limits.authentications) throw new ExecutionLimit(`an evaluation exceeds ${limits.authentications} authentications`);
-  c.proofs += distinct.length;
   starts.push(byProof.length);
 
   // The evaluation, in order: raw octets and typed pieces.
@@ -393,29 +300,13 @@ export function assembleReplay(parts: ReplayParts, limits: RetainLimits, meter: 
 
   const sized = sizeSegments(segments, {
     octets: limits.octets, levels: MAX_TYPE_LEVELS, pairNodes: MAX_NODES, aggregates: [MAX_AGGREGATE_NODES, limits.keyNodes],
-  }, vm, {
-    pair: (nodes) => {
-      c.pairs++;
-      c.pairNodes += nodes;
-    },
-    measured: (octets, units) => {
-      c.sizedOctets += octets;
-      c.fractions += units;
-    },
   }, "evaluation");
   const bytes = sized.write();
-  c.writtenOctets += bytes.length;
-  c.items++;
-  const evaluation = decodeReplayWith("evaluation", bytes, undefined, rm, limits);
+  const evaluation = decodeReplayWith("evaluation", bytes, undefined, limits);
   if (!evaluation.ok) throw new Error(`an assembled evaluation gave ${evaluation.reason}`);
 
   // The Replay: the evaluation digest, then the Basis digest.
-  c.assemblies++;
-  if (REPLAY_OCTETS > limits.octets) {
-    c.sizedOctets += REPLAY_OCTETS;
-    throw new ExecutionLimit(`a Replay exceeds ${limits.octets} octets`);
-  }
-  c.sizedOctets += REPLAY_OCTETS;
+  if (REPLAY_OCTETS > limits.octets) throw new ExecutionLimit(`a Replay exceeds ${limits.octets} octets`);
   const replayBytes = new Uint8Array(REPLAY_OCTETS);
   replayBytes.set(REPLAY_ENVELOPE, 0);
   let at = REPLAY_ENVELOPE.length;
@@ -426,15 +317,11 @@ export function assembleReplay(parts: ReplayParts, limits: RetainLimits, meter: 
     replayBytes.set(digest, at + 2);
     at += 34;
   }
-  c.writtenOctets += replayBytes.length;
-  c.items++;
-  const replay = decodeReplayWith("replay", replayBytes, undefined, rm, limits);
+  const replay = decodeReplayWith("replay", replayBytes, undefined, limits);
   if (!replay.ok) throw new Error(`an assembled Replay gave ${replay.reason}`);
 
   // The links: each occurrence to its authentication, each authentication to its occurrences.
   const proofStart = Int32Array.from(starts);
-  c.links += 2 * proofs.length;
-  c.records++;
   return constructRecord(Object.freeze({
     root: parts.root, basis: parts.basis, links: parts.links, evaluation: evaluation.item, replay: replay.item,
     entries: Object.freeze(entries), issuerStart, issuerRequest, occurrenceStart, observed,

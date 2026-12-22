@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { createHash } from "node:crypto";
 import type { Decision, Restriction } from "../src/program.ts";
-import { compareRoot, rootBindingBytes, rootBindingDigest, RootWork } from "../src/root.ts";
+import { compareRoot, rootBindingBytes, rootBindingDigest } from "../src/root.ts";
 import { R_ARG, rootHex, type Component, type RootSpec } from "./invocation-fixture.ts";
 import {
   bound, choiceOf, claim, clean, col, FILTER, FILTER_PIN, go, hex, K_FILTER, K_FILTER_REF, outcome, pairValue, recorder, RELAY, RELAY_LABELS,
@@ -51,7 +51,6 @@ interface Relay {
   readonly omitZ?: boolean;
   readonly decide?: (d: Decision) => boolean | undefined;
   readonly armed?: Armed;
-  readonly meter?: RootWork;
 }
 const RELAY_SEL = () => selectionOf(RELAY, [FILTER], [choiceOf([0n], K_FILTER, FILTER_PIN, K_FILTER_REF)]);
 const DIRECT_SEL = () => selectionOf(RELAY, [FILTER]);
@@ -80,7 +79,7 @@ function relay(o: Relay = {}) {
     selection: o.direct === true ? sels().direct : sels().relay, args: o.reverseArgs === true ? args.reverse() : args,
     answers: o.answers ?? ["zulu"], candidates: o.candidates ?? ["alpha"], level: o.level ?? "answer", batch: o.batch ?? false,
     clock: o.clock === undefined ? 0n : o.clock, table, assignments: [["s", union as never]], restrictions,
-    ...(o.decide === undefined ? {} : { decide: o.decide }), ...(o.meter === undefined ? {} : { meter: o.meter }),
+    ...(o.decide === undefined ? {} : { decide: o.decide }),
   });
 }
 
@@ -141,19 +140,6 @@ describe("invocations §14: which parent authorized the same scope?", () => {
     // The child slot: C at table position 2 from parent position 0; the root slot (A, B).
     assert.deepEqual(rec.seen[1], { kind: "slot", path: [], ordinal: 0, columns: [0, 1], parents: null });
     assert.deepEqual(rec.seen[3], { kind: "slot", path: [1], ordinal: 0, columns: [2], parents: [0] });
-  });
-
-  test("the work of the first row: the binding walk by hand and zero execution work", () => {
-    const m = new RootWork();
-    bound(relay({ meter: m } as Relay));
-    const p = m.program;
-    // Parameters z and r, the root slot and two instructions, Filter's slot and one instruction.
-    assert.deepEqual([p.bindingVisits, p.executionDecisions, p.slotDecisions, p.argumentDecisions, p.keyDecisions, p.correctionDecisions], [7, 1, 2, 1, 0, 0]);
-    // The answer zulu returns r: one edge, no instruction marked, r marked once for the designation of alpha.
-    assert.deepEqual([p.edges, p.marked, p.parameterMarks, p.designations, p.declaredInstances], [1, 0, 1, 1, 2]);
-    assert.deepEqual([p.executed, p.steps, p.instances, p.executedInstances, p.widths, p.results], [0, 0, 0, 0, 0, 0]);
-    assert.deepEqual([m.bindings, m.roots, m.sizedOctets, m.writtenOctets, m.hashedOctets, m.publications, m.importOrdinals, m.callOrdinals],
-      [1, 1, 184, 184, 184, 1, 1, 1]);
   });
 
   test("faults from the first row: invalid-binding at the stated site and no root", () => {

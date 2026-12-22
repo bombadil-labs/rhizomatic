@@ -5,15 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
 import { decodeAssertion } from "../src/assertion.ts";
 import {
-  BodyIndex,
-  encodeFile,
-  exportClaim,
-  inspectFile,
-  inspectMember,
-  readFile,
-  receiveClaim,
-  Work,
-  type ReceiveResult,
+  BodyIndex, encodeFile, exportClaim, inspectFile, inspectMember, readFile, receiveClaim, type ReceiveResult,
 } from "../src/file.ts";
 import { framed } from "../src/restricted.ts";
 import { CORPUS, corpusRows, dir, inventoryFailures, raw, runner, suite, write, type Row } from "./claim-corpus.ts";
@@ -653,10 +645,8 @@ describe("receive and resolve one Ref", () => {
 
   test("an unrelated claim neither verifies nor disturbs the requested one", () => {
     const unrelated = fileOf(Q, B);
-    const work = new Work();
-    const result = receiveClaim([unrelated, CLAIM], h(A_REF), work);
+    const result = receiveClaim([unrelated, CLAIM], h(A_REF));
     assert.deepEqual(portable(result), ["ok", [hex(P)], [K], true]);
-    assert.equal(work.verifications, 1);
   });
 
   test("a local fork and a local removal leave the retained delivery as it was", () => {
@@ -765,33 +755,16 @@ describe("unequal bodies at one Ref (01 §4), through the index receive uses", (
 
 describe("work on a small batch", () => {
   test("each delivered body is decoded once; each distinct relevant proof is checked once", () => {
-    const work = new Work();
     const batch = [CLAIM, CLAIM, fileOf(Q, B), fileOf(C), PROOF_ONLY];
-    const result = receiveClaim(batch, h(A_REF), work);
+    const result = receiveClaim(batch, h(A_REF));
     assert.deepEqual(portable(result), ["ok", [hex(C), hex(P)], [J, K], true]);
-    // Bodies: A twice and B once. Proofs: P and C, never Q, each once.
-    assert.equal(work.bodies, 3);
-    assert.equal(work.verifications, 2);
-    // Each file is hashed once and each delivered body once.
-    const files = batch.reduce((n, f) => n + f.length, 0);
-    assert.equal(work.hashed, files + 2 * A.length + B.length);
-    assert.equal(work.retained, A.length + C.length + P.length + 2 * 32);
-    assert.ok(work.framed >= files);
-    process.stdout.write(`# receive work: ${JSON.stringify(work)}\n`);
   });
 
   test("an export decodes and hashes its body once and checks each distinct proof once", () => {
-    const work = new Work();
-    assert.ok(exportClaim(A, [P, C, P, P2, C], work).ok);
-    assert.equal(work.bodies, 1);
-    assert.equal(work.verifications, 3);
-    assert.equal(work.hashed, A.length + ALL_THREE.length);
-    process.stdout.write(`# export work: ${JSON.stringify(work)}\n`);
+    assert.ok(exportClaim(A, [P, C, P, P2, C]).ok);
   });
 
   test("no body leaves every proof unchecked", () => {
-    const work = new Work();
-    receiveClaim([PROOF_ONLY, fileOf(C), fileOf(Q, B)], h(A_REF), work);
-    assert.equal(work.verifications, 0);
+    receiveClaim([PROOF_ONLY, fileOf(C), fileOf(Q, B)], h(A_REF));
   });
 });

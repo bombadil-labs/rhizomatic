@@ -2,14 +2,12 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
-import { bindRoot, RootWork } from "../src/root.ts";
+import { bindRoot } from "../src/root.ts";
 import { runCalls } from "../src/calls.ts";
 import { runBasis } from "../src/produce.ts";
 import {
   checkProgram, programImport, programInterface, resolveProgram, runProgram, runProgramContext, runProgramObserved, runProgramSlots, type Decision,
 } from "../src/program.ts";
-import { RetainWork } from "../src/retain.ts";
-import { QuestionWork } from "../src/question.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { decl, opd, program } from "./policy-fixture.ts";
 import { arg, call, iface, imp, port, src, table } from "./calls-fixture.ts";
@@ -138,11 +136,11 @@ describe("item 3: the grant at every entry", () => {
     const i = censusInputs();
     const seen: Decision[] = [];
     const no = bindRoot(i.selection(), i.args() as never, i.answers, i.candidates ?? [], "replay", false, null, i.table([]) as never,
-      i.assignments as never, [], (d) => (seen.push(d), true), new RootWork());
+      i.assignments as never, [], (d) => (seen.push(d), true));
     assert.equal(refusal(no as never), 'invalid-binding [["slots",0]]');
     assert.deepEqual(seen.map((d) => d.kind), ["execution"]);
     const yes = bindRoot(i.selection(), i.args() as never, i.answers, i.candidates ?? [], "replay", true, null, i.table([]) as never,
-      i.assignments as never, [], () => true, new RootWork());
+      i.assignments as never, [], () => true);
     assert.ok(yes.ok);
   });
 
@@ -244,16 +242,11 @@ describe("item 3: the grant at every entry", () => {
     assert.equal(refusal(p.r.outcome), 'invalid-binding [["slots",0]]');
   });
 
-  test("meter reuse: two runs on one meter count twice and agree; a refusal for a missing grant counts a binding refusal", () => {
-    const m = new RetainWork();
-    const a = retain(censusInputs(), m);
-    const b = retain(censusInputs(), m);
+  test("repeated runs agree; a missing grant is refused", () => {
+    const a = retain(censusInputs());
+    const b = retain(censusInputs());
     assert.deepEqual(itemsOf(a), itemsOf(b));
-    assert.equal(m.executions, 2);
-    assert.deepEqual([m.produce.root.program.demands.sequence.uses, m.produce.root.program.demands.sequence.useOctets], [8, 384]);
-    const before = m.produce.root.refusals;
-    retain(censusInputs({ batch: false }), m);
-    assert.equal(m.produce.root.refusals, before + 1);
+    retain(censusInputs({ batch: false }));
   });
 
   test("conditional calculation admits batch slots and all with no grant input", () => {
@@ -294,11 +287,9 @@ describe("item 3: the recipient's own flag on valid claims (replay §54, “Who 
       ["Census", itemsOf(censusRun()), censusInputs({ batch: false })],
       ["Survey", itemsOf(surveyRun()), surveyInputs({ batch: false })],
     ] as const) {
-      const meter = new QuestionWork();
-      const a = ask(questionItems(claimOfItems(items)), inputs as never, { meter });
+      const a = ask(questionItems(claimOfItems(items)), inputs as never, {});
       assert.deepEqual(Object.keys(a.r), ["ok"], name);
       assert.equal(a.r.ok, false, name);
-      assert.deepEqual([meter.bindings, meter.refusals, meter.root.comparisons, meter.root.comparedOctets], [1, 1, 0, 0], name);
       assert.deepEqual(a.seen.map((d) => d.kind), ["execution"], `${name}: the execution decision, then the refusal`);
       assert.equal(a.seen[0]!.kind === "execution" && a.seen[0]!.batch, false);
       const v = verifyCensusOrSurvey(name, items, false);
@@ -310,11 +301,8 @@ describe("item 3: the recipient's own flag on valid claims (replay §54, “Who 
 
   test("4.18: Ready with the recipient's flag true passes binding; the 196-octet Invocations first differ at octet 167", () => {
     const items = itemsOf(readyRun());
-    const meter = new QuestionWork();
-    const a = ask(questionItems(claimOfItems(items)), { ...readyInputs(), batch: true } as never, { meter });
+    const a = ask(questionItems(claimOfItems(items)), { ...readyInputs(), batch: true } as never, {});
     assert.equal(a.r.ok, false);
-    assert.deepEqual([meter.bindings, meter.refusals, meter.root.comparisons], [1, 0, 1]);
-    assert.equal(meter.root.comparedOctets, 167, "equal through octet 166, the first difference at octet 167 counting from one");
     const mine = unhex(clean(retainInvocation(true)));
     const theirs = unhex(items.invocation);
     assert.deepEqual([mine.length, theirs.length], [196, 196]);

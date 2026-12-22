@@ -2,16 +2,16 @@
 
 import { acceptBody, ASSERTION_DOMAIN, bound, readHead, type AssertionBody } from "../assertion.ts";
 import { proofFields, SIGNATURE_DOMAIN, type ProofShapeOk } from "../proof.ts";
-import { Work } from "../restricted.ts";
-import { decodeRequest, RequestWork, type Request } from "../request.ts";
-import { decodeValue, ValueWork, type Value } from "../value.ts";
-import { BASIS_LIMITS, BasisWork, decodeBasisWith, type BasisItem } from "./basis.ts";
-import { decodeInvocationWith, INVOCATION_LIMITS, InvocationWork, type InvocationIdentity } from "./invocation.ts";
+import { decodeRequestIn, type Request } from "../request.ts";
+import type { Value } from "../value.ts";
+import { BASIS_LIMITS, decodeBasisWith, type BasisItem } from "./basis.ts";
+import { type FractionBudget, freshFractionBudget } from "./fractions.ts";
+import { decodeInvocationWith, INVOCATION_LIMITS, type InvocationIdentity } from "./invocation.ts";
 import { checkProgramWith, PROGRAM_LIMITS, type ProgramPlan, type Site } from "./program.ts";
-import { ProgramWork } from "./program-work.ts";
-import { decodeReplayWith, REPLAY_LIMITS, ReplayWork, type ReplayItem } from "./replay.ts";
-import { decodeResultWith, RESULT_LIMITS, ResultWork, type PortableResult } from "./result.ts";
-import { decodeSupportWith, SUPPORT_LIMITS, SupportWork, type SupportReport } from "./support.ts";
+import { decodeReplayWith, REPLAY_LIMITS, type ReplayItem } from "./replay.ts";
+import { decodeResultWith, RESULT_LIMITS, type PortableResult } from "./result.ts";
+import { decodeSupportWith, SUPPORT_LIMITS, type SupportReport } from "./support.ts";
+import { decodeValueIn } from "./value/bytes.ts";
 
 /** The literal domains of 16 §2, in its table order. */
 export const MEMBER_DOMAINS = Object.freeze([
@@ -65,52 +65,6 @@ export type MemberOutcome =
   | { readonly kind: "replay"; readonly item: ReplayItem }
   | MemberRefused;
 
-const sealed = Symbol("member meters");
-
-export class MemberMeters {
-  readonly #work: Work;
-  #attempts = 0;
-  #value: ValueWork | null = null;
-  #request: RequestWork | null = null;
-  #program: ProgramWork | null = null;
-  #result: ResultWork | null = null;
-  #support: SupportWork | null = null;
-  readonly #invocation = new InvocationWork();
-  readonly #basis = new BasisWork();
-  readonly #replay = new ReplayWork();
-
-  constructor(token: typeof sealed, work: Work) {
-    if (token !== sealed) throw new TypeError("use memberMeters to obtain the meters of a Work");
-    this.#work = work;
-    Object.freeze(this);
-  }
-
-  get attempts() { return this.#attempts; }
-  /** Typed values: their ValueWork. */
-  get value() { return (this.#value ??= new ValueWork(this.#work)); }
-  get request() { return (this.#request ??= new RequestWork(new ValueWork(this.#work))); }
-  get program() { return (this.#program ??= new ProgramWork(new ValueWork(this.#work))); }
-  get result() { return (this.#result ??= new ResultWork(new ValueWork(this.#work))); }
-  /** Comparison reports (rhizomatic.support). */
-  get support() { return (this.#support ??= new SupportWork(new ValueWork(this.#work))); }
-  get invocation() { return this.#invocation; }
-  get basis() { return this.#basis; }
-  get replay() { return this.#replay; }
-
-  static attempt(m: MemberMeters): void { m.#attempts++; }
-}
-
-Object.freeze(MemberMeters.prototype);
-
-const meters = new WeakMap<Work, MemberMeters>();
-
-export function memberMeters(work: Work): MemberMeters {
-  Work.checkIntake(work);
-  let m = meters.get(work);
-  if (m === undefined) meters.set(work, (m = new MemberMeters(sealed, work)));
-  return m;
-}
-
 export interface Inspected {
   readonly outcome: MemberOutcome;
   /** The shape of an accepted detached proof, for verification against a body later. */
@@ -126,17 +80,15 @@ function narrow<R extends MemberRefusal>(reason: string, allowed: readonly R[]):
   return reason as R;
 }
 
-export function inspectOwned(bytes: Uint8Array, work: Work): Inspected {
-  const m = memberMeters(work);
-  MemberMeters.attempt(m);
-  const head = readHead(bytes, work);
+export function inspectOwned(bytes: Uint8Array, fractions: FractionBudget = freshFractionBudget()): Inspected {
+  const head = readHead(bytes);
   if (!head.ok) return refused("invalid-encoding");
   const { domain, reader, count } = head;
   if (!(MEMBER_DOMAINS as readonly string[]).includes(domain)) return refused("invalid-encoding");
   if (!bound(reader, count)) return refused("unsupported");
   switch (domain) {
     case ASSERTION_DOMAIN: {
-      const body = acceptBody(bytes, reader, count, work);
+      const body = acceptBody(bytes, reader, count, fractions);
       return body.ok ? accepted({ kind: "body", ref: body.ref, body: body.body }) : refused("invalid-body");
     }
     case SIGNATURE_DOMAIN: {
@@ -145,42 +97,42 @@ export function inspectOwned(bytes: Uint8Array, work: Work): Inspected {
       return { outcome: { kind: "proof", ref: shape.ref, signer: shape.signer }, shape };
     }
     case "rhizomatic.value": {
-      const r = decodeValue(bytes, undefined, m.value);
+      const r = decodeValueIn(bytes, undefined, fractions);
       return r.ok ? accepted({ kind: "value", value: r.value, digest: r.digest }) : refused(narrow(r.reason, ["invalid-encoding", "unsupported", "invalid-value"]));
     }
     case "rhizomatic.request": {
-      const r = decodeRequest(bytes, m.request);
+      const r = decodeRequestIn(bytes, fractions);
       return r.ok ? accepted({ kind: "request", request: r.request }) : refused(r.reason);
     }
     case "rhizomatic.program": {
-      const r = checkProgramWith(bytes, m.program, PROGRAM_LIMITS);
+      const r = checkProgramWith(bytes, PROGRAM_LIMITS, fractions);
       if (r.ok) return accepted({ kind: "program", plan: r.plan });
       if (r.reason === "invalid-program") return { outcome: { kind: "refused", reason: r.reason, site: r.site }, shape: null };
       return refused(r.reason);
     }
     case "rhizomatic.result": {
-      const r = decodeResultWith(bytes, undefined, m.result, RESULT_LIMITS);
+      const r = decodeResultWith(bytes, undefined, RESULT_LIMITS, fractions);
       return r.ok ? accepted({ kind: "result", result: r.result }) : refused(narrow(r.reason, ["invalid-encoding", "unsupported", "invalid-result"]));
     }
     case "rhizomatic.support": {
-      const r = decodeSupportWith(bytes, undefined, m.support, SUPPORT_LIMITS);
+      const r = decodeSupportWith(bytes, undefined, SUPPORT_LIMITS, fractions);
       return r.ok ? accepted({ kind: "support", report: r.report }) : refused(narrow(r.reason, ["invalid-encoding", "unsupported", "invalid-comparison"]));
     }
     case "rhizomatic.invocation":
     case "rhizomatic.call": {
       const kind = domain === "rhizomatic.call" ? "call" : "root";
-      const r = decodeInvocationWith(kind, bytes, undefined, m.invocation, INVOCATION_LIMITS, work);
+      const r = decodeInvocationWith(kind, bytes, undefined, INVOCATION_LIMITS, fractions);
       if (!r.ok) return refused(narrow(r.reason, ["invalid-encoding", "unsupported", "invalid-invocation"]));
       return accepted(kind === "call" ? { kind: "call", identity: r.identity } : { kind: "invocation", identity: r.identity });
     }
     case "rhizomatic.basis": {
-      const r = decodeBasisWith(bytes, undefined, m.basis, BASIS_LIMITS, work);
+      const r = decodeBasisWith(bytes, undefined, BASIS_LIMITS, fractions);
       return r.ok ? accepted({ kind: "basis", basis: r.basis }) : refused(narrow(r.reason, ["invalid-encoding", "unsupported", "invalid-basis"]));
     }
     case "rhizomatic.evaluation":
     case "rhizomatic.replay": {
       const kind = domain === "rhizomatic.replay" ? "replay" : "evaluation";
-      const r = decodeReplayWith(kind, bytes, undefined, m.replay, REPLAY_LIMITS, work);
+      const r = decodeReplayWith(kind, bytes, undefined, REPLAY_LIMITS, fractions);
       if (!r.ok) return refused(narrow(r.reason, ["invalid-encoding", "unsupported", "invalid-evaluation", "invalid-replay"]));
       return accepted(kind === "replay" ? { kind: "replay", item: r.item } : { kind: "evaluation", item: r.item });
     }

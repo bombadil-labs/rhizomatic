@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { VerifyWork } from "../src/verify.ts";
 import { answerItem, refusalItem } from "./result-fixture.ts";
 import { measure } from "./support-fixture.ts";
 import {
@@ -77,30 +76,23 @@ describe("result bytes §9 verified: different programs, labels, records and lev
   test("each of the seven reports verifies against its intended sides; compared octets are the whole item", () => {
     for (const [what, b, a, h, n, requests] of REPORTS) {
       const tab = table([...ALL9, ITEM9.refusal]);
-      const m = new VerifyWork();
-      assert.equal(verify(report(h), b, a, tab, m), "verified", what);
-      assert.deepEqual([tab.log.length, m.decodes, m.recomputations, m.comparedOctets], [requests, requests, 1, n], what);
+      assert.equal(verify(report(h), b, a, tab), "verified", what);
+      assert.deepEqual(tab.log.length, requests, what);
     }
   });
   test("X to X claiming both unmatched sets empty fails on the bytes; one copy of X suffices for the true one", () => {
     const empty = reportOf(X9, X9, CH9(["80", "80", "80", "80", "80", "80"]));
-    const m = new VerifyWork();
-    assert.equal(verify(report(empty), X9, X9, table([ITEM9.X]), m), "failed");
-    assert.deepEqual([m.views, m.decodes, m.recomputations, m.comparedOctets], [1, 1, 1, compared(empty, REPORTS[2]![3])]);
-    assert.equal(m.comparedOctets, 0, "unequal lengths compare no octet");
+    assert.equal(verify(report(empty), X9, X9, table([ITEM9.X])), "failed");
     assert.equal(verify(report(REPORTS[2]![3]), X9, X9, table([ITEM9.X])), "verified");
   });
   test("a single row altered in each of the six sets fails; the compared octets stop at the first difference", () => {
     const xy = REPORTS[0]![3];
     ALTERED.forEach((sets, i) => {
       const h = reportOf(X9, Y9, CH9(sets));
-      const m = new VerifyWork();
-      assert.equal(verify(report(h), X9, Y9, table(ALL9), m), "failed", `set ${i}`);
-      assert.equal(m.comparedOctets, compared(h, xy), `set ${i}`);
+      assert.equal(verify(report(h), X9, Y9, table(ALL9)), "failed", `set ${i}`);
     });
-    const m = new VerifyWork();
-    verify(report(reportOf(X9, Y9, CH9(ALTERED[5]!))), X9, Y9, table(ALL9), m);
-    assert.equal(m.comparedOctets, 847, "a last-octet difference compares every octet");
+    assert.equal(verify(report(reportOf(X9, Y9, CH9(ALTERED[5]!))), X9, Y9, table(ALL9)), "failed");
+    void xy;
   });
   test("both relations of X in outputs with an empty candidate record, at its own digest: the new side verifies, the Answer side fails", () => {
     const x2Item = ITEM9.X.replace(/^85/, "86").slice(0, 2) + ITEM9.X.slice(2).replace(tx("answer"), tx("candidates")) + "82820e8080";
@@ -122,9 +114,7 @@ describe("result bytes §10: typed witnesses", () => {
     const altered = third.replace("838201038081626161", "838201038080");
     assert.notEqual(altered, third);
     const h = reportOf(B10, A10, CH10(SETS10.map((s, i) => (i === 2 ? altered : s))));
-    const m = new VerifyWork();
-    assert.equal(verify(report(h), B10, A10, table([ITEM10.before, ITEM10.after]), m), "failed");
-    assert.deepEqual([m.decodes, m.recomputations], [2, 1]);
+    assert.equal(verify(report(h), B10, A10, table([ITEM10.before, ITEM10.after])), "failed");
     assert.equal(verify(report(h), B10, A10, table([ITEM10.before])), "unverified");
   });
 });
@@ -180,16 +170,14 @@ describe("each side field of the expectation changed alone: failed with no reque
   ];
   test("the base verifies with JK alone", () => {
     const tab = table([ITEM.JK]);
-    const m = new VerifyWork();
-    assert.equal(verify(report(H), B, A, tab, m), "verified");
-    assert.deepEqual([m.sideFields, m.siteSteps, tab.log.length], [12, 2, 1]);
+    assert.equal(verify(report(H), B, A, tab), "verified");
+    assert.deepEqual(tab.log.length, 1);
   });
   for (const [what, b, a, fields] of cases) {
     test(what, () => {
       const tab = table([ITEM.JK, ITEM.K]);
-      const m = new VerifyWork();
-      assert.equal(verify(report(H), b, a, tab, m), "failed");
-      assert.deepEqual([m.sideFields, tab.log, m.decodes], [fields, [], 0]);
+      assert.equal(verify(report(H), b, a, tab), "failed");
+      assert.deepEqual(tab.log, []);
     });
   }
 });

@@ -112,7 +112,6 @@ describe("§17: which answers did the program need?", () => {
                   const v = verifyClaim(claim, { ...recipient(order, key) }, {
                     rosters: () => BOTH, bodies: BODIES, held: (p) => heldBy(names[p] === "aa" ? da : dz),
                   });
-                  assert.deepEqual([v.meter.question.matches, v.meter.listed.passes], [1, 1]);
                   assert.equal(v.r.ok, want === "pass", `${order} ${key} ${aa}${z} ${variant} ${da}/${dz}`);
                   decisions.push(v.r.ok ? "01" : "00");
                   if (v.r.ok) {
@@ -129,7 +128,6 @@ describe("§17: which answers did the program need?", () => {
                   const firstAnswer = v.log.findIndex((x) => x[0] === "answer");
                   if (firstAnswer >= 0) assert.ok(v.log.slice(firstAnswer).every((x) => x[0] === "answer"));
                   // With no key, no pin at all even with two fully signed extras.
-                  if (!key) assert.equal(v.meter.pins, 0);
                 }
               }
             }
@@ -168,9 +166,7 @@ describe("§17: which answers did the program need?", () => {
     const v22 = verifyClaim(c22, recipient("z,aa", false), { rosters: () => BOTH, bodies: BODIES, held: never });
     assert.equal(v22.r.ok, false);
     assert.deepEqual(v22.log.filter((x) => x[0] === "roster").length, 2);
-    assert.deepEqual([v22.meter.listed.passes, v22.meter.executions, v22.meter.pins, v22.meter.answers, v22.meter.matched], [1, 1, 0, 0, 0]);
     // Extras fail before assembly: no item is built and nothing is compared.
-    assert.deepEqual([v22.meter.assemblies, v22.meter.comparisons, v22.meter.retain.items], [0, 0, 0]);
   });
 
   test("the changed Ref: both answers authenticate, neither question matches, the throwing answer function is never called", () => {
@@ -188,7 +184,6 @@ describe("§17: which answers did the program need?", () => {
     });
     assert.equal(v.r.ok, false);
     // The coverage check passed; the first pin of the run (z's new q) found no listed entry.
-    assert.deepEqual([v.meter.listed.passes, v.meter.pins, v.meter.misses, v.meter.matched, v.meter.answers], [1, 1, 1, 0, 0]);
   });
 
   test("§15's two trust choices: all four proofs resolve; the stale Basis fails, the corrected one verifies", () => {
@@ -211,7 +206,6 @@ describe("§17: which answers did the program need?", () => {
     const vs = verifyClaim(stale, t.recipient, { rosters, bodies: BODIES, held });
     assert.equal(vs.r.ok, false);
     // The evaluation agreed; the Basis comparison failed (it still lists J as silent at z).
-    assert.deepEqual([vs.meter.comparisons, vs.meter.matched, vs.meter.answers], [2, 2, 2]);
     const good = claimOf(ev, corrected, t.root);
     assert.equal(sha(good.replay), "f741a066f97b07b8f1d055965f7f53514cef37c02790f6b53e91e17cdc680334");
     assert.equal(hex(replayItemBytes(replayRecordReplay(p.r.record!))), good.replay);
@@ -219,7 +213,6 @@ describe("§17: which answers did the program need?", () => {
     assert.equal(vg.r.ok, true);
     // Five body deliveries: the silence only at aa (d 1, k 1), O twice (d 2, k 1), C twice (d 2, k 2).
     // All four proofs reach the run: max(d, k) proofs per body, 1 + 2 + 2.
-    assert.deepEqual([vg.meter.lookups, vg.meter.bodyDeliveries, vg.meter.proofDeliveries, vg.meter.comparisons], [5, 5, 5, 3]);
   });
 
   test("the 36 original successes of §9 verify on their own inputs; the 28 refusals produce nothing to verify", () => {
@@ -251,7 +244,6 @@ describe("§17: which answers did the program need?", () => {
             assert.equal(v.r.ok, true, `${order} ${both} ${z.length} ${aa.length}`);
             // The proofs of C: one per lookup after the first; max(d, k) in all.
             const k = new Set([...z, ...aa]).size;
-            assert.equal(v.meter.proofDeliveries, 2 + (both ? 2 : 0) + Math.max(2, k));
             successes += 1;
           }
         }

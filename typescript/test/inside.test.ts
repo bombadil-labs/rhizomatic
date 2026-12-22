@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest } from "../src/basis.ts";
 import {
-  CalculationWork, calculationDiscovery, calculationDiscoveryContributors, calculationDiscoveryMisses, calculationInstruction, calculationPartsIncoming, calculationPartsPointers,
-  calculationPartsTarget, calculationPartsUse, calculationUses,
+  calculationDiscovery, calculationDiscoveryContributors, calculationDiscoveryMisses, calculationInstruction, calculationPartsIncoming, calculationPartsPointers, calculationPartsTarget, calculationPartsUse, calculationUses,
 } from "../src/calculation.ts";
 import { runDiscovery, runResults, runShared, runStepKind, type ProgramRun } from "../src/program.ts";
 import { linkPosition } from "../src/produce.ts";
@@ -517,22 +516,17 @@ describe("§50: change one premise", () => {
     assert.deepEqual([m.table[23]!.comp, m.table[23]!.index, m.table[23]!.key], ["R", "pointers", clean(refKey(REF.a!))]);
     assert.equal(m.entryOf[7], 23);
     const basis = without((_, i) => i === 23);
-    const meter = new CalculationWork();
-    assert.equal(stage(basis, GRAPH, meter), "fail");
+    assert.equal(stage(basis, GRAPH), "fail");
     // Lookups: f's two pointers and four incoming, then a's pointers in L (use 6) and R (absent at use 7).
     // Seven present uses, three of them pointers (f in L and R, a in L); the eighth lookup is the miss.
-    assert.deepEqual([meter.lookups, meter.misses, meter.discoveryUses, meter.discoveryPointers, meter.negatives], [8, 1, 7, 3, 1]);
-    assert.equal(meter.discoveryPositions, 1, "only f's position: a's positions are never checked");
     checkBasisDifference(X, basis);
   });
 
   test("entry 19 removed instead: the first absent use is 13", () => {
     assert.equal(m.entryOf[13], 19);
-    const meter = new CalculationWork();
     const basis = without((_, i) => i === 19);
-    assert.equal(stage(basis, GRAPH, meter), "fail");
+    assert.equal(stage(basis, GRAPH), "fail");
     checkBasisDifference(X, basis);
-    assert.deepEqual([meter.lookups, meter.misses, meter.discoveryUses], [14, 1, 13]);
   });
 
   test("withholding either response at the recipient defeats verification; denying that delivery on a fresh run is incomplete at instructions[0]", () => {
@@ -543,7 +537,6 @@ describe("§50: change one premise", () => {
     for (const vary of vs) {
       const v = verifyInside(claimOfItems(X), { vary });
       assert.equal(v.r.ok, false);
-      assert.deepEqual([v.meter.executions, v.meter.assemblies, v.meter.comparisons], [1, 0, 0]);
       const p = insideRun({ vary });
       assert.equal(refusal(p.r.outcome), 'incomplete [["instructions",0]]');
       assert.equal(p.r.basis, null);
@@ -568,9 +561,7 @@ describe("§50: change one premise", () => {
     assert.equal(keep.length, 12);
     const aOnly = m.citations.filter((c) => c.hit.ref === "a");
     const basis = basisFrom(keep, ar(ar(bs(REF.a!))), ar(...aOnly.map((c) => pointerHex(W, c.hit))));
-    const meter = new CalculationWork();
-    assert.equal(stage(basis, GRAPH, meter), "pass");
-    assert.deepEqual([meter.lookups, meter.discoveryUses, meter.discoveryPositions], [12, 12, 2]);
+    assert.equal(stage(basis, GRAPH), "pass");
     checkBasisDifference(X, basis);
   });
 
@@ -624,8 +615,7 @@ describe("§50: change one premise", () => {
     const citations = citationsPayload(m).split(occ1).join(occB);
     const basis = basisFrom(build(big), citingPayload(m), citations);
     assert.notEqual(basis, X.basis);
-    const meter = new CalculationWork();
-    assert.equal(stage(basis, GRAPH, meter), "pass");
+    assert.equal(stage(basis, GRAPH), "pass");
     const calc = calculated(basis, GRAPH);
     const project = calculationInstruction(calc, 0, 1);
     assert.ok(project.executed && "value" in project);
@@ -646,7 +636,4 @@ function checkBasisDifference(x: Parameters<typeof claimOfItems>[0], basis: stri
   const b = unhex(basis);
   const compared = a.length === b.length ? a.findIndex((byte, i) => byte !== b[i]) + 1 : 0;
   assert.notDeepEqual(a, b);
-  assert.deepEqual([v.meter.executions, v.meter.assemblies, v.meter.comparisons, v.meter.comparedOctets],
-    [1, 3, 2, 13404 + compared]);
-  assert.deepEqual([v.meter.bases.equalities, v.meter.bases.equalityOctets], [1, compared]);
 }

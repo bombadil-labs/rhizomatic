@@ -3,72 +3,17 @@
 import type { DemandEntry } from "../demands.ts";
 import { requestQuestion, prefixItems, type ColumnPrefix } from "../request.ts";
 import { equal, ExecutionLimit, Writer } from "../restricted.ts";
-import { encodeValuePair, MAX_NODES, MAX_TYPE_LEVELS, ValueWork, type Value } from "../value.ts";
+import { encodeValuePair, MAX_NODES, MAX_TYPE_LEVELS, type Value } from "../value.ts";
 import { labelOrder, sizeSegments, type RecordField, type Segment } from "./value/bytes.ts";
-import { BasisWork, basisRequest, decodeBasisWith, loweredBasis, type BasisItem, type BasisLimits } from "./basis.ts";
+import { basisRequest, decodeBasisWith, loweredBasis, type BasisItem, type BasisLimits } from "./basis.ts";
 import { coverageIssuers, responseValue } from "./decisions.ts";
-import { RootWork } from "./root.ts";
 import { envelope } from "./wire.ts";
 import { compareOctets } from "./octets.ts";
-import { exposeCounts } from "./counts.ts";
 
 export type ProduceLimits = BasisLimits;
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
 export function loweredProduce(limits: unknown): ProduceLimits {
   return loweredBasis(limits);
-}
-
-function counters() {
-  return {
-    executions: 0, bases: 0,
-    parameters: 0, arguments: 0,
-    changed: 0, restrictions: 0,
-    entries: 0, issuers: 0,
-    nameOctets: 0, keyOctets: 0,
-    tripleComparisons: 0, tripleOctets: 0,
-    links: 0, lookups: 0, positions: 0,
-    pairs: 0, pairNodes: 0, fractions: 0,
-    sizedOctets: 0, writtenOctets: 0,
-    commitmentChecks: 0,
-  };
-}
-type Counters = ReturnType<typeof counters>;
-export interface ProduceWork extends Readonly<Counters> {}
-let countsOf: (meter: unknown) => Counters;
-let rootOfMeter: (meter: ProduceWork) => RootWork;
-let valueOfMeter: (meter: ProduceWork) => ValueWork;
-let basisOfMeter: (meter: ProduceWork) => BasisWork;
-
-export class ProduceWork {
-  readonly #counts = counters();
-  readonly #root = new RootWork();
-  readonly #value = new ValueWork();
-  readonly #basis = new BasisWork();
-
-  static {
-    exposeCounts(ProduceWork, counters(), (m: ProduceWork) => m.#counts);
-    countsOf = (meter) => {
-      if (typeof meter !== "object" || meter === null || !(#counts in meter)) throw new TypeError("the meter must be a ProduceWork");
-      return (meter as ProduceWork).#counts;
-    };
-    rootOfMeter = (meter) => meter.#root;
-    valueOfMeter = (meter) => meter.#value;
-    basisOfMeter = (meter) => meter.#basis;
-  }
-
-  get root() { return this.#root; }
-  get value() { return this.#value; }
-  get basis() { return this.#basis; }
-
-  toJSON() {
-    return { ...this.#counts };
-  }
-}
-
-export function produceMeter(meter: unknown): { readonly counts: Counters; readonly root: RootWork; readonly value: ValueWork; readonly basis: BasisWork } {
-  const counts = countsOf(meter);
-  const m = meter as ProduceWork;
-  return { counts, root: rootOfMeter(m), value: valueOfMeter(m), basis: basisOfMeter(m) };
 }
 
 interface LinkState {
@@ -99,26 +44,23 @@ function linksOf(x: unknown): LinkState {
   if (s === null) throw new TypeError("expected BasisLinks");
   return s;
 }
-function lookup(links: unknown, i: unknown, meter: unknown, table: "entryAt" | "positionOf"): number {
-  const counts = countsOf(meter);
+function lookup(links: unknown, i: unknown, table: "entryAt" | "positionOf"): number {
   const s = linksOf(links);
   const a = s[table];
   if (typeof i !== "number" || !Number.isInteger(i) || i < 0 || i >= a.length) throw new RangeError("a position is within the table");
-  counts.lookups++;
-  counts.positions++;
   return a[i]!;
 }
 
 export function isBasisLinks(x: unknown): x is BasisLinks { return openLinks(x) !== null; }
 /** The number of table positions, equal to the number of distinct run entries. */
 export function linkCount(links: BasisLinks): number { return linksOf(links).entryAt.length; }
-/** The run entry, numbered by first use, behind table position p. One position examined. */
-export function linkEntry(links: BasisLinks, p: number, meter: ProduceWork = new ProduceWork()): number {
-  return lookup(links, p, meter, "entryAt");
+/** The run entry, numbered by first use, behind table position p. */
+export function linkEntry(links: BasisLinks, p: number): number {
+  return lookup(links, p, "entryAt");
 }
-/** The table position of run entry e. One position examined. */
-export function linkPosition(links: BasisLinks, e: number, meter: ProduceWork = new ProduceWork()): number {
-  return lookup(links, e, meter, "positionOf");
+/** The table position of run entry e. */
+export function linkPosition(links: BasisLinks, e: number): number {
+  return lookup(links, e, "positionOf");
 }
 
 /** The parts of one successful run that a Basis keeps, selected by the driver. */
@@ -165,18 +107,16 @@ export interface Prepared {
 }
 
 /** 14 §2: name, then index, both in Text order (unsigned UTF-8), then the complete encoded key pair. */
-function compareTriples(a: Prepared, b: Prepared, c: Counters): number {
-  c.tripleComparisons++;
+function compareTriples(a: Prepared, b: Prepared): number {
   for (const field of ["name", "index", "keyBytes"] as const) {
-    const [order, examined] = compareOctets(a[field], b[field]);
-    c.tripleOctets += examined;
+    const order = compareOctets(a[field], b[field]);
     if (order !== 0) return order;
   }
   return 0;
 }
 
 /** Balanced merge sort of prepared entries; two equal triples at distinct run entries indicate an internal invariant violation. */
-function order(xs: Prepared[], c: Counters): Prepared[] {
+function order(xs: Prepared[]): Prepared[] {
   let a = xs;
   let b: Prepared[] = new Array(xs.length);
   for (let width = 1; width < a.length; width *= 2) {
@@ -187,7 +127,7 @@ function order(xs: Prepared[], c: Counters): Prepared[] {
       let j = mid;
       let k = lo;
       while (i < mid && j < hi) {
-        const s = compareTriples(a[i]!, a[j]!, c);
+        const s = compareTriples(a[i]!, a[j]!);
         if (s === 0) throw new Error("two distinct run entries have the same name, index and key");
         b[k++] = s < 0 ? a[i++]! : a[j++]!;
       }
@@ -199,12 +139,11 @@ function order(xs: Prepared[], c: Counters): Prepared[] {
   return a;
 }
 
-export function assembleBasis(parts: BasisParts, limits: ProduceLimits, meter: unknown): {
+export function assembleBasis(parts: BasisParts, limits: ProduceLimits): {
   readonly basis: BasisItem; readonly links: BasisLinks;
   /** The prepared entries in table order, for the Replay producer of ./retain.ts. */
   readonly order: readonly Prepared[];
 } {
-  const { counts: c, value: vm, basis: bm } = produceMeter(meter);
   const n = parts.entries;
   if (n > limits.requests) throw new ExecutionLimit(`a Basis exceeds ${limits.requests} request entries`);
   let appearances = 0;
@@ -214,21 +153,17 @@ export function assembleBasis(parts: BasisParts, limits: ProduceLimits, meter: u
   const prepared: Prepared[] = [];
   for (let e = 0; e < n; e += 1) {
     const { column, demand } = parts.entry(e);
-    c.entries++;
     const cov = coverageIssuers(demand.coverage);
     if (cov.issuers.length > limits.issuers) throw new ExecutionLimit(`a Basis entry exceeds ${limits.issuers} issuers`);
     if (cov.issuers.length > limits.issuerAppearances - appearances) throw new ExecutionLimit(`a Basis exceeds ${limits.issuerAppearances} issuer appearances`);
     appearances += cov.issuers.length;
-    c.issuers += cov.issuers.length;
     if (demand.mode === "strict" && cov.digest === null) throw new Error("a strict use has complete coverage");
     const q = requestQuestion(demand.request);
-    const keyBytes = encodeValuePair(q.key, vm).bytes;
-    c.keyOctets += keyBytes.length;
+    const keyBytes = encodeValuePair(q.key).bytes;
     let name = names.get(column);
     if (name === undefined) {
       name = utf8.encode(parts.columns[column]!.name);
       names.set(column, name);
-      c.nameOctets += name.length;
     }
     prepared.push(Object.freeze({
       entry: e, name, index: utf8.encode(q.index), keyBytes, key: q.key,
@@ -236,7 +171,7 @@ export function assembleBasis(parts: BasisParts, limits: ProduceLimits, meter: u
       response: demand.mode === "strict" ? responseValue(demand.response).value : null,
     }));
   }
-  const ordered = order(prepared, c);
+  const ordered = order(prepared);
 
   // The item, in order: raw octets and typed pieces.
   const segments: Segment[] = [];
@@ -320,7 +255,7 @@ export function assembleBasis(parts: BasisParts, limits: ProduceLimits, meter: u
   }
   const sort = (fields: readonly RecordField[]) => {
     const out = fields.slice();
-    out.sort((a, b) => labelOrder(a.label, b.label, vm));
+    out.sort((a, b) => labelOrder(a.label, b.label));
     return out;
   };
   typed({ record: sort(parts.outputs) });
@@ -329,22 +264,11 @@ export function assembleBasis(parts: BasisParts, limits: ProduceLimits, meter: u
 
   const sized = sizeSegments(segments, {
     octets: limits.octets, levels: MAX_TYPE_LEVELS, pairNodes: MAX_NODES, aggregates: [limits.argumentNodes, limits.requestNodes],
-  }, vm, {
-    pair: (nodes) => {
-      c.pairs++;
-      c.pairNodes += nodes;
-    },
-    measured: (octets, units) => {
-      c.sizedOctets += octets;
-      c.fractions += units;
-    },
   });
   const bytes = sized.write();
-  c.writtenOctets += bytes.length;
-  const read = decodeBasisWith(bytes, undefined, bm, limits);
+  const read = decodeBasisWith(bytes, undefined, limits);
   if (!read.ok) throw new Error(`an assembled Basis gave ${read.reason}`);
   ordered.forEach((q, i) => {
-    c.commitmentChecks++;
     const r = basisRequest(read.basis, i).response;
     const form = q.response !== null ? "rows" : q.digest !== null ? "commitment" : "unavailable";
     if (r.form !== form) throw new Error("a request entry does not keep its form");
@@ -356,8 +280,6 @@ export function assembleBasis(parts: BasisParts, limits: ProduceLimits, meter: u
     entryAt[i] = q.entry;
     positionOf[q.entry] = i;
   });
-  c.links += 2 * n;
-  c.bases++;
   return Object.freeze({ basis: read.basis, links: constructLinks(Object.freeze({ entryAt, positionOf })), order: Object.freeze(ordered) });
 }
 

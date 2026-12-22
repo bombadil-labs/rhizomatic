@@ -12,10 +12,7 @@ import { qHex, REF_KEY_T, refKey } from "./hand.ts";
 import { arg, call, ECHO, ECHO_IFACE, imp, INSPECT } from "./calls-fixture.ts";
 import { qValue } from "./policy-fixture.ts";
 import {
-  ProgramWork, runBinding, runCall, runComponent, runDecision, runDecisions, runDeclared, runDeclaredInstances, runDerivation, runEntries,
-  runEntry, runInstanceDeclared, runInstanceInstruction, runInstances, runResults, runSequence, runStepInstance, runStepInstruction,
-  runProgramContext, runStepPosition, runStepSlot,
-  type Assignment, type Decision, type Restriction,
+  runBinding, runCall, runComponent, runDecision, runDecisions, runDeclared, runDeclaredInstances, runDerivation, runEntries, runEntry, runInstanceDeclared, runInstanceInstruction, runInstances, runResults, runSequence, runStepInstance, runStepInstruction, runProgramContext, runStepPosition, runStepSlot, type Assignment, type Decision, type Restriction,
 } from "../src/program.ts";
 import {
   bodyAt, callsFor, clean, column, decl, EMPTY_H, I_T, opd, program, Q_PARAM, store, fileEvidence, HEADER_B, HEADERS_BN, HEADERS_N, hex, MB, mb, N, Q10, Q18, Q19, Q8, Q_BN,
@@ -152,35 +149,6 @@ describe("program bytes §11: both outputs", () => {
     const seq = runSequence(run);
     for (const [t, d] of runEntry(run, 5).uses) assert.equal(hex(encodeRequest(demandAt(sequenceStep(seq, t).demands, d).request)), QDN);
   });
-
-  test("the work of the run, by hand", () => {
-    const m = new ProgramWork();
-    const g = graphOf(WINDOW, [PARENT, COMPARE], m);
-    ran(go({ graph: g, meter: m }));
-    const d = m.demands;
-    const sq = d.sequence;
-    // Programs / declared instances / entered instances: 3 / 4 / 4.
-    assert.deepEqual([m.bodiesChecked, m.declaredInstances, m.executedInstances], [3, 4, 4]);
-    // Execution / slot / argument / key decisions: 1 / 3 + 4 + 2 + 2 / 3 / 5.
-    assert.deepEqual([m.executionDecisions, m.slotDecisions, m.argumentDecisions, m.keyDecisions], [1, 11, 3, 5]);
-    // Restrictions / path ordinals / retained members: 3 / 1 + 1 + 2 / 3.
-    assert.deepEqual([m.restrictions, m.pathOrdinals, m.retainedMembers], [3, 4, 3]);
-    // Trust octets over five columns / comparison octets: 5 × 2 / 2 × (39 + 39 + 4).
-    assert.deepEqual([m.trustOctets, m.comparisonOctets], [10, 164]);
-    // Two checked projections; executed on 2 + 2 + 1 rows at two occurrences each.
-    assert.deepEqual([m.expressions.checked, m.expressions.executed], [4, 10]);
-    // 3 + 2 + 3 + 3 instructions; operand rows 6 + 4 + 6 + 4.
-    assert.deepEqual([m.executed, m.operandRows], [11, 20]);
-    // Five reads of widths 2, 1, 1, 1, 1; uses 4 + 2 + 2 + 2 + 1.
-    assert.deepEqual([m.steps, m.widths, sq.uses], [5, 6, 11]);
-    assert.deepEqual([sq.useOctets, sq.entries, sq.hits], [979, 6, 5]);
-    // Only read 0 and 2/0/2 add strict answers: 4 then 6 entries.
-    assert.deepEqual([sq.rowChecks, sq.rowCheckEntries], [2, 10]);
-    assert.deepEqual([d.lookups, d.verifications], [12, 12]);
-    assert.deepEqual([d.candidates, d.octets], [27, 7_195]);
-    // Binding visits: 3 + 3 (root) + 1 parameter, 4 + 2 (Parent), 2 + 3 twice (Compare); parent links: one per retained member.
-    assert.deepEqual([m.bindingVisits, m.parentLinks, m.mappings], [23, 3, 4 + 2 + 2]);
-  });
 });
 
 describe("program bytes §11: changes", () => {
@@ -189,13 +157,11 @@ describe("program bytes §11: changes", () => {
     assert.deepEqual(sitesOf(lim), ["0", "2/0/0", "2/0/2", "2/1/0", "2/1/2"]);
     assert.deepEqual(runResults(lim).map((r) => [r.label, enc(r.value)]), [["limited", N_ONLY]]);
     const log: Call[] = [];
-    const meter = new ProgramWork();
-    const orig = ran(go({ labels: ["original"], log, meter }));
+    const orig = ran(go({ labels: ["original"], log }));
     assert.deepEqual(sitesOf(orig), ["0"]);
     assert.deepEqual(runResults(orig).map((r) => [r.label, enc(r.value)]), [["original", clean(HEADERS_BN)]]);
     // The same four declared instances are bound; only the root is entered.
     assert.equal(runInstances(orig), 1);
-    assert.deepEqual([meter.slotDecisions, meter.mappings], [11, 0]);
     assert.equal(runDeclaredInstances(orig), 4);
     assert.deepEqual([0, 1, 2, 3].map((x) => runDeclared(orig, x).executed), [0, null, null, null]);
     assert.deepEqual(runCall(orig, 0, 2), { executed: false });
@@ -288,11 +254,9 @@ describe("program bytes §11: deny each site in turn", () => {
   test("original alone: each of the twenty denials refuses at its own site with zero source calls and zero execution", () => {
     for (let i = 0; i < 20; i += 1) {
       const log: Call[] = [];
-      const m = new ProgramWork();
       const o = oracle(ORACLE(["original"]), new Set([i]));
-      assert.equal(refusal(go({ labels: ["original"], log, decide: o.decide, meter: m })), `invalid-binding ${SITES[i]}`, `decision ${i}`);
+      assert.equal(refusal(go({ labels: ["original"], log, decide: o.decide })), `invalid-binding ${SITES[i]}`, `decision ${i}`);
       assert.deepEqual(log, []);
-      assert.deepEqual([m.executed, m.steps, m.instances, m.executedInstances], [0, 0, 0, 0]);
       assert.equal(o.seen.length, i + 1);
     }
   });
@@ -478,16 +442,15 @@ describe("faults", () => {
     assert.equal(refusal(go({ labels: ORIGINAL, decide: deny(["key", [2, 1], 0]) })), `invalid-binding ${ins(2, 1, 0)}`);
   });
   test("fault 27: reads reserve their effective widths", () => {
-    assert.equal(refusal(runContextWith(WINDOW_GRAPH(), ARGS(), BOTH, null, tableOf(five(), []), BIND, RESTRICT, permitAll().decide, new ProgramWork(),
+    assert.equal(refusal(runContextWith(WINDOW_GRAPH(), ARGS(), BOTH, null, tableOf(five(), []), BIND, RESTRICT, permitAll().decide,
       PROGRAM_LIMITS, { ...DEFAULT_SEQUENCE_LIMITS, widths: 6 })), "ok");
   });
   test("fault 28: a skipped call is not entered", () => {
-    const m = new ProgramWork();
-    const r = ran(go({ labels: ORIGINAL, meter: m }));
-    assert.deepEqual([runDeclared(r, 1).executed, runDeclared(r, 2).executed, runDeclared(r, 3).executed, m.executedInstances], [null, null, null, 1]);
+    const r = ran(go({ labels: ORIGINAL }));
+    assert.deepEqual([runDeclared(r, 1).executed, runDeclared(r, 2).executed, runDeclared(r, 3).executed], [null, null, null]);
   });
   test("fault 29: comparison octets accumulate across restrictions", () => {
-    assert.throws(() => runContextWith(WINDOW_GRAPH(), ARGS(), BOTH, null, tableOf(five(), []), BIND, RESTRICT, permitAll().decide, new ProgramWork(),
+    assert.throws(() => runContextWith(WINDOW_GRAPH(), ARGS(), BOTH, null, tableOf(five(), []), BIND, RESTRICT, permitAll().decide,
       lowered({ ...PROGRAM_LIMITS, comparisonOctets: 163 })), ExecutionLimit);
   });
 });

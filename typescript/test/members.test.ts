@@ -8,16 +8,7 @@ import { checkJsonCarrier, inspectJsonDelivery, prepareJsonRecord } from "../src
 import { callInstruction, callParent, identityDigest, identityLength, invocationLevel, invocationPin } from "../src/invocation.ts";
 import { basisDigest, basisPin } from "../src/basis.ts";
 import {
-  encodeFile,
-  inspectFile,
-  inspectMember,
-  memberMeters,
-  readFile,
-  receiveClaim,
-  ExecutionLimit,
-  Work,
-  type InspectResult,
-  type MemberOutcome,
+  encodeFile, inspectFile, inspectMember, readFile, receiveClaim, ExecutionLimit, type InspectResult, type MemberOutcome,
 } from "../src/file.ts";
 import { programImport, programPin, resolveProgram } from "../src/program.ts";
 import { evaluationInvocation, replayBasis, replayEvaluation, replayItemDigest, replayItemLength } from "../src/replay.ts";
@@ -308,9 +299,7 @@ describe("claim receipt over all twelve domains (16 §§2–3)", () => {
     assert.deepEqual(portable(receiveClaim([CLAIM], h(A_REF))), expected);
     assert.deepEqual(portable(receiveClaim([MIXED], h(A_REF))), expected);
     // Nothing but the one proof naming A is verified; inspection of the rest verifies nothing.
-    const work = new Work();
-    receiveClaim([MIXED], h(A_REF), work);
-    assert.deepEqual([work.verifications, work.bodies, memberMeters(work).attempts], [1, 1, 12]);
+    receiveClaim([MIXED], h(A_REF));
   });
 
   test("the first refusal on the three edits, also after a valid earlier delivery", () => {

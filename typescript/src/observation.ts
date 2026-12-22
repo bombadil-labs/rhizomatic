@@ -2,6 +2,6 @@
 
 export {
   compareObservations, isObservation, MAX_FIELD_PAIRS, Observation, observationField, observationFields,
-  observationForm, observationLabels, observationRefusal, ObservationWork, projectObservation,
+  observationForm, observationLabels, observationRefusal, projectObservation,
   type Comparison, type ObservationForm, type ObservationLevel, type RefusalReason,
 } from "./internal/observation.ts";

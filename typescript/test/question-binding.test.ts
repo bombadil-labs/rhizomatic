@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/basis.ts";
-import { bindRoot, compareRoot, rootBindingBytes, RootWork } from "../src/root.ts";
+import { bindRoot, compareRoot, rootBindingBytes } from "../src/root.ts";
 import { replayRecordRoot } from "../src/retain.ts";
 import { decodeInvocation } from "../src/invocation.ts";
 import { encodeRequest } from "../src/request.ts";
 import { decodeReplayItem, ReplayItem } from "../src/replay.ts";
 import { makeValue } from "../src/value.ts";
 import {
-  isReplayQuestion, matchReplayQuestion, questionRequest, questionRevisionColumn, QuestionWork, ReplayQuestion,
+  isReplayQuestion, matchReplayQuestion, questionRequest, questionRevisionColumn, ReplayQuestion,
 } from "../src/question.ts";
 import * as internal from "../src/internal/question.ts";
 import { matchQuestionFor } from "../src/internal/calls.ts";
@@ -50,7 +50,6 @@ describe("the recipient's own choices, one at a time", () => {
       variants.forEach((v, j) => {
         const a = ask(items, relayRecipient({ parent: 0, a: "11", b: "12", ...v }));
         assert.equal(a.r.ok, i === j, `claim ${JSON.stringify(variants[i])} recipient ${JSON.stringify(v)}`);
-        if (i !== j) assert.deepEqual([a.meter.root.roots, a.meter.root.matches], [1, 0]);
       });
     });
     // The level is kept as requested: an Answer-level recipient never becomes a Replay request.
@@ -62,14 +61,14 @@ describe("the recipient's own choices, one at a time", () => {
   test("the clock: history against Time(0) is another root", () => {
     const items = itemsOf(relayClaim({ parent: 0 }));
     const a = ask(items, { ...relayRecipient({ parent: 0, a: "11", b: "12" }), clock: null });
-    assert.deepEqual([a.r.ok, a.meter.root.roots, a.meter.root.matches], [false, 1, 0]);
+    assert.deepEqual(a.r.ok, false);
   });
 
   test("slot order (B, A) is another root; the union spelling (A, (B, A)) with positions adjusted is not", () => {
     const items = itemsOf(relayClaim({ parent: 0 }));
     const base = relayRecipient({ parent: 0, a: "11", b: "12" });
     const ba = ask(items, { ...base, assignments: [["s", [1, 0]]], restrictions: [[[1], 0, [[1, 2]]]] });
-    assert.deepEqual([ba.r.ok, ba.meter.root.roots, ba.meter.root.matches], [false, 1, 0]);
+    assert.deepEqual(ba.r.ok, false);
     assert.ok(ask(items, { ...base, assignments: [["s", [0, 1]]] }).r.ok);
   });
 
@@ -80,17 +79,13 @@ describe("the recipient's own choices, one at a time", () => {
     const a = ask(items, o);
     assert.ok(a.r.ok);
     const rec = recorder();
-    const work = new RootWork();
     const b = bindRoot(o.selection(), o.args() as never, o.answers, o.candidates!, "replay", false, 0n, o.table([]) as never, o.assignments as never,
-      o.restrictions as never, rec.decide, work);
+      o.restrictions as never, rec.decide);
     assert.ok(b.ok);
     const id = decodeInvocation("root", unhex(c.invocation));
     assert.ok(id.ok);
-    assert.equal(compareRoot(b.binding, id.identity, work), true);
+    assert.equal(compareRoot(b.binding, id.identity), true);
     assert.deepEqual(a.seen, rec.seen);
-    assert.deepEqual(a.meter.root.toJSON(), work.toJSON());
-    assert.deepEqual(a.meter.root.program.toJSON(), work.program.toJSON());
-    assert.deepEqual(a.meter.root.value.toJSON(), work.value.toJSON());
   });
 });
 
@@ -128,10 +123,10 @@ describe("Window: two derivations of D, the idle variant and the impossible gran
       const armed: Armed = { log: [] };
       const a = ask(items, windowRecipient([...answers], { armed }));
       checkMatch(a, items, c, { columns: [2, 4, 1, 3, 0], requests: [{ revision: 1, q: D_Q }] });
-      assert.deepEqual([a.meter.appearances, a.meter.names, armed.log], [6, 5, []]);
+      assert.deepEqual(armed.log, []);
       // The other selection of outputs is another question.
       const other = ask(items, windowRecipient(answers.length === 2 ? ["original"] : ["original", "limited"]));
-      assert.deepEqual([other.r.ok, other.meter.root.matches], [false, 0]);
+      assert.deepEqual(other.r.ok, false);
     }
   });
 
@@ -141,11 +136,11 @@ describe("Window: two derivations of D, the idle variant and the impossible gran
     const changed = [W_RESTRICT[0], W_RESTRICT[1], [[2, 1], 1, [[1, 4]]]];
     for (const answers of [["original", "limited"], ["original"]]) {
       const a = ask(items, windowRecipient(answers, { restrictions: changed }));
-      assert.deepEqual([a.r.ok, a.meter.refusals, a.meter.root.roots], [false, 1, 0]);
+      assert.deepEqual(a.r.ok, false);
     }
     // The genuine restriction binds but names another root.
     const g = ask(items, windowRecipient(["original", "limited"]));
-    assert.deepEqual([g.r.ok, g.meter.root.matches], [false, 0]);
+    assert.deepEqual(g.r.ok, false);
   });
 });
 
@@ -230,25 +225,21 @@ describe("host behaviour", () => {
     const boom = new Error("host");
     assert.throws(() => ask(items, { ...R13(), decide: () => { throw boom; } }), (e) => e === boom);
     assert.throws(() => ask(items, { ...R13(), args: () => { const x: unknown[] = []; Object.defineProperty(x, 0, { get() { throw boom; } }); x.length = 2; return x as never; } }), (e) => e === boom);
-    const m = new QuestionWork();
-    assert.throws(() => ask(items, { ...R13(), table: () => { const t = R13().table([]) as unknown[]; Object.defineProperty(t, 1, { get() { throw boom; } }); return t; } }, { meter: m }), (e) => e === boom);
-    assert.deepEqual([m.checks, m.bindings, m.matches, m.negatives], [1, 1, 0, 0]);
+    assert.throws(() => ask(items, { ...R13(), table: () => { const t = R13().table([]) as unknown[]; Object.defineProperty(t, 1, { get() { throw boom; } }); return t; } }, {}), (e) => e === boom);
   });
 
   test("reentry from a decision on the same meter: each check has its own allowance; counts accumulate", () => {
     const items = itemsOf(C13);
-    const m = new QuestionWork();
     let inner: ReturnType<typeof ask> | null = null;
     const outer = ask(items, {
       ...R13(),
       decide: () => {
-        if (inner === null) inner = ask(items, R13(), { meter: m, limits: { questions: 271 } });
+        if (inner === null) inner = ask(items, R13(), { limits: { questions: 271 } });
         return true;
       },
-    }, { meter: m, limits: { questions: 271 } });
+    }, { limits: { questions: 271 } });
     assert.ok(outer.r.ok);
     assert.ok(inner !== null && (inner as ReturnType<typeof ask>).r.ok);
-    assert.deepEqual([m.checks, m.matches, m.built, m.questionOctets, m.root.bindings, m.root.roots], [2, 2, 6, 542, 2, 2]);
   });
 
   test("forged, proxied and wrong-kind handles and meters throw TypeError in the stated order; nothing is counted", () => {
@@ -258,7 +249,7 @@ describe("host behaviour", () => {
       matchReplayQuestion((x.expected ?? items.expected) as never, (x.replay ?? items.replay) as never, (x.evaluation ?? items.evaluation) as never,
         (x.basis ?? items.basis) as never, (x.invocation ?? items.invocation) as never, o.selection(), o.args() as never, o.answers, o.candidates!,
         "replay", false, 0n, o.table([]) as never, o.assignments as never, o.restrictions as never, () => true,
-        (x.context ?? o.context!()) as never, (x.meter ?? new QuestionWork()) as never);
+        (x.context ?? o.context!()) as never);
     const proxy = <T extends object>(t: T) => new Proxy(t, {});
     const notRecord = makeValue({ kind: "number" }, { kind: "number", numerator: 1n, denominator: 1n });
     assert.ok(notRecord.ok);
@@ -270,7 +261,6 @@ describe("host behaviour", () => {
     const detached = new Uint8Array(32);
     structuredClone(detached.buffer, { transfer: [detached.buffer] });
     const bad: [string, Parameters<typeof call>[0]][] = [
-      ["forged meter", { meter: {} }], ["proxied meter", { meter: proxy(new QuestionWork()) }],
       ["31-octet digest", { expected: items.expected.subarray(0, 31) }], ["array digest", { expected: [...items.expected] as never }],
       ["detached digest", { expected: detached }],
       ["evaluation as Replay", { replay: items.evaluation }], ["forged Replay", { replay: Object.create(ReplayItem.prototype) }],
@@ -281,21 +271,17 @@ describe("host behaviour", () => {
     ];
     bad.push(["call identity", { invocation: callId }]);
     for (const [what, x] of bad) {
-      const meter = new QuestionWork();
-      assert.throws(() => call({ meter, ...x }), TypeError, what);
-      if (x.meter === undefined) assert.deepEqual([meter.checks, meter.digestComparisons, meter.root.bindings], [0, 0, 0], what);
+      assert.throws(() => call({ ...x }), TypeError, what);
     }
-    assert.throws(() => call({ meter: {}, expected: new Uint8Array(1) }), /QuestionWork/);
     assert.throws(() => call({ expected: new Uint8Array(1), replay: {} as never }), /digest/);
     assert.throws(() => call({ invocation: {} as never, context: {} }), /InvocationIdentity/);
     // Private limits: only lowering, checked first.
     assert.throws(() => matchQuestionFor(items.expected, items.replay, items.evaluation, items.basis, items.invocation, o.selection(), o.args(), o.answers,
-      o.candidates, "replay", false, 0n, o.table([]), o.assignments, o.restrictions, () => true, o.context!(), new QuestionWork(),
+      o.candidates, "replay", false, 0n, o.table([]), o.assignments, o.restrictions, () => true, o.context!(),
       { questions: 16_777_217 }), TypeError);
-    const m = new QuestionWork();
     const neg = matchReplayQuestion(items.expected, items.replay, items.evaluation, items.basis, items.invocation, {} as never, [] as never, [], [],
-      "replay", "no" as never, 0n, [] as never, [] as never, [] as never, () => true, pairValue(reviewed()), m);
-    assert.deepEqual([neg.ok, m.contexts, m.bindings], [false, 1, 0]);
+      "replay", "no" as never, 0n, [] as never, [] as never, [] as never, () => true, pairValue(reviewed()));
+    assert.deepEqual(neg.ok, false);
     assert.throws(() => matchReplayQuestion(items.expected, items.replay, items.evaluation, items.basis, items.invocation, {} as never, [] as never, [],
       [], "replay", false, 0n, [] as never, [] as never, [] as never, () => true, o.context!()), TypeError);
   });
@@ -317,7 +303,6 @@ describe("host behaviour", () => {
       assert.throws(() => questionRequest(x as never, 0), TypeError);
       assert.equal(isReplayQuestion(x), false);
     }
-    assert.throws(() => questionRequest(d, 0, {} as never), TypeError);
     const first = questionRequest(d, 2);
     const again = questionRequest(d, 2);
     assert.notEqual(first, again);
@@ -327,10 +312,8 @@ describe("host behaviour", () => {
     const bytes = encodeRequest(first.question);
     bytes.fill(0);
     assert.equal(hex(encodeRequest(questionRequest(d, 2).question)), Q13[2]);
-    const m = new QuestionWork();
-    questionRequest(d, 0, m);
-    questionRevisionColumn(d, 1, m);
-    assert.deepEqual([m.lookups, m.positions], [2, 2]);
+    questionRequest(d, 0);
+    questionRevisionColumn(d, 1);
     assert.ok(Object.isFrozen(d));
   });
 

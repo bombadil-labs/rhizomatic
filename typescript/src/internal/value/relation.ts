@@ -1,9 +1,7 @@
 // Values item checking and execution: spec/alg2/07-relations.md §§1–2 and 6.
 
 import { Unimplemented } from "../../restricted.ts";
-import { MAX_NODES } from "../limits.ts";
 import { construct, type P, SET, type Ty, typeNodes, type Value, type ValueType } from "./rep.ts";
-import { ExpressionWork } from "./work.ts";
 import { freshBudget, type ProgramOccurrences, resultLimit, typeFits } from "./budget.ts";
 import { typeEqual } from "./order.ts";
 import { checkType, Invalid } from "./construct.ts";
@@ -21,9 +19,9 @@ import { INSTRUCTIONS } from "./operation.ts";
 import { coalesce } from "./operation-run.ts";
 
 /** The distinct value parameter names a checked values item reads, in Text order. */
-export function valuesParameters(values: CheckedValues, meter: ExpressionWork): string[] {
+export function valuesParameters(values: CheckedValues): string[] {
   const vals = openValues(values);
-  return parametersRead(vals.decls, vals.roots, meter);
+  return parametersRead(vals.decls, vals.roots);
 }
 
 export type CheckValuesResult =
@@ -47,30 +45,25 @@ export function valuesType(values: CheckedValues): ValueType {
 export function checkValues(
   item: unknown,
   parameters: readonly ParameterDeclaration[],
-  meter: ExpressionWork = new ExpressionWork(),
 ): CheckValuesResult {
-  if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
-  return checkValuesIn(item, parameters, meter, undefined);
+  return checkValuesIn(item, parameters, undefined);
 }
 
 export function checkProgramValues(
   item: unknown,
   parameters: readonly ProgramDeclaration[],
   context: ProgramContext,
-  meter: ExpressionWork,
 ): CheckValuesResult {
-  if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
-  return checkValuesIn(item, parameters, meter, openContext(context));
+  return checkValuesIn(item, parameters, openContext(context));
 }
 
 function checkValuesIn(
   syntax: unknown,
   parameters: readonly (ParameterDeclaration | ProgramDeclaration)[],
-  meter: ExpressionWork,
   context: ProgramState | undefined,
 ): CheckValuesResult {
-  return checkSyntax<CheckValuesResult>(meter, (b) => {
-    const decls = declarations(b, meter, parameters, context !== undefined);
+  return checkSyntax<CheckValuesResult>((b) => {
+    const decls = declarations(b, parameters, context !== undefined);
     const { item, tag, length } = instruction(syntax);
     if (tag !== "values") {
       if (typeof tag === "string" && INSTRUCTIONS.includes(tag)) {
@@ -86,15 +79,14 @@ function checkValuesIn(
       if (rowInput === null) throw new Invalid();
     }
     const row = checkType(b, rowInput, 1);
-    ExpressionWork.declarationNodes(meter, MAX_NODES - b.remaining);
     if (!isRowType(row)) throw new Invalid();
     const result: Ty = Object.freeze({ k: SET, of: row });
     typeFits(result);
     // One allowance of occurrences, visits and supplied type nodes for the whole sequence.
-    const c = new Compile(b, meter, undefined, decls, context);
+    const c = new Compile(b, undefined, decls, context);
     const roots = c.items(item[2], (x) => {
       const root = compile(c, x, 1);
-      if (!typeEqual(b.m, row, root.ty, c.visits)) throw new Invalid();
+      if (!typeEqual(row, root.ty, c.visits)) throw new Invalid();
       return root;
     });
     return { ok: true, values: makeValues(Object.freeze({ decls, row, result, roots: Object.freeze(roots) })) };
@@ -166,30 +158,27 @@ export class ValuesRun {
 export function runValues(
   values: CheckedValues,
   bindings: readonly Binding[],
-  meter: ExpressionWork = new ExpressionWork(),
 ): RunValuesResult {
-  return runProgramValues(values, bindings, meter, undefined);
+  return runProgramValues(values, bindings, undefined);
 }
 
 export function runProgramValues(
   values: CheckedValues,
   bindings: readonly Binding[],
-  meter: ExpressionWork,
   program: ProgramOccurrences | undefined,
   sparse = false,
 ): RunValuesResult {
   const vals = openValues(values);
-  if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
-  const bound = bindParameters(bindings, vals.decls, meter, sparse ? vals.roots : undefined);
+  const bound = bindParameters(bindings, vals.decls, sparse ? vals.roots : undefined);
   if (bound === undefined) return { ok: false, reason: "invalid-binding" };
   const { params } = bound;
   resultLimit(typeNodes(vals.result) + 1);
   const budget = freshBudget(program);
   // No current row. Each Some arm pops its own binding, so one environment serves every expression.
-  const env: Env = { row: undefined, params, locals: [], xm: meter, budget, arithmetic: budget };
+  const env: Env = { row: undefined, params, locals: [], budget, arithmetic: budget };
   const rows: P[] = [];
   for (const root of vals.roots) rows.push(evaluate(env, root));
-  const { output, contributors, total } = coalesce(vals.row, vals.result, rows, meter, budget);
+  const { output, contributors, total } = coalesce(vals.row, vals.result, rows, budget);
   const { payload, result } = resultSet(vals.result, output, total);
   return {
     ok: true,

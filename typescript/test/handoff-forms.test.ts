@@ -8,8 +8,7 @@ import { Unimplemented } from "../src/restricted.ts";
 import { sharedEntry, sharedEntryFields, sharedUse, sharedUseCount, sharedUses } from "../src/shared.ts";
 import { judgmentSite, rulePair, type Value } from "../src/value.ts";
 import {
-  checkProgram, programInstruction, ProgramWork, runCorrection, runDecision, runDemandSlot, runProgram, runProgramContext, runResults,
-  runShared, runStepSlots, type Decision, type ProgramRun,
+  checkProgram, programInstruction, runCorrection, runDecision, runDemandSlot, runProgram, runProgramContext, runResults, runShared, runStepSlots, type Decision, type ProgramRun,
 } from "../src/program.ts";
 import { D_PARAM, decl, I_, I_T, opd, program, qValue, standalone } from "./policy-fixture.ts";
 import { ran, refusal, value } from "./restrictions-helpers.ts";
@@ -58,9 +57,8 @@ describe("small correction programs", () => {
   test("empty D: no visit and no request; three empty relations; the correction decision is still asked", () => {
     const log: Call[] = [];
     const asked: Decision[] = [];
-    const m = new ProgramWork();
     const r = runProgramContext(plan(root(ONE_RULE)), argsOf([]), ["survivors", "causes", "decisions"], null,
-      tableOf(labOf("withdraw"), log, { order: ["M", "A"] }), BIND, [], (d) => (asked.push(d), true), m);
+      tableOf(labOf("withdraw"), log, { order: ["M", "A"] }), BIND, [], (d) => (asked.push(d), true));
     // Discovery §10's empty relations: 41, 73 and 79 octets.
     assert.deepEqual(out(ran(r)).map((h) => [unhex(h).length, sha(h)]), [
       [41, "9e33819608f6e29b2504c5bb86cc5da9daac19758760cab103b1aff04c7bec6b"],
@@ -70,7 +68,6 @@ describe("small correction programs", () => {
     assert.deepEqual(log, []);
     assert.deepEqual(asked.at(-1), { kind: "correction", path: [], ordinal: 0, slots: [{ slot: 0, columns: [0, 1] }, { slot: 0, columns: [0, 1] }, { slot: 0, columns: [0, 1] }] });
     // One step reserving all three widths, 2 + 2 + 2.
-    assert.deepEqual([m.steps, m.widths, m.demands.sequence.uses], [1, 6, 0]);
   });
 
   test("zero roles: standing seeds with no edges keep their causes rows; nothing is asked", () => {
@@ -225,21 +222,16 @@ describe("small correction programs", () => {
     assert.deepEqual(log.filter((x) => x.kind === "answer").map((x) => x.arg), asked);
   });
 
-  test("a repeated run with unreachable extra holdings: no scan; the second run on one meter does the same work", () => {
+  test("a repeated run with unreachable extra holdings: no scan", () => {
     // The extra holdings throw if any route is asked about them.
     const lab = labOf("withdraw", { extra: true });
-    const m = new ProgramWork();
-    const counts = () => ({ uses: m.demands.sequence.uses, entries: m.demands.sequence.entries, octets: m.demands.octets, lookups: m.demands.lookups });
     const once = () => runProgramContext(plan(root(ONE_RULE)), argsOf([mb, ma]), ["survivors"], null, tableOf(lab, [], { order: ["M", "A"] }), BIND, [],
-      () => true, m);
+      () => true);
     const r1 = once();
-    const after1 = counts();
     const r2 = once();
     assert.ok(r1.ok && r2.ok);
     assert.equal(out(r1.run)[0], survivorsHex([ma]));
-    // b 2, n → b fields 6, a 2, n 2: twelve uses and twelve entries (no earlier read asks body b), each run alike.
-    assert.deepEqual([after1.uses, after1.entries], [12, 12]);
-    assert.deepEqual(counts(), { uses: 2 * after1.uses, entries: 2 * after1.entries, octets: 2 * after1.octets, lookups: 2 * after1.lookups });
+    assert.equal(out(r2.run)[0], survivorsHex([ma]));
   });
 });
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
 import { projectResult, type PortableResult } from "../src/result.ts";
-import { compareSupport, decodeSupport, supportBytes, SupportWork } from "../src/support.ts";
+import { compareSupport, decodeSupport, supportBytes } from "../src/support.ts";
 import { answerItem, candidatesItem, refusalItem } from "./result-fixture.ts";
 import { rec } from "./hand.ts";
 import {
@@ -62,14 +62,10 @@ describe("result bytes §§3–4 by hand", () => {
 
 describe("result bytes §3: the 305-octet report computed, received and inspected", () => {
   test("before to after: only removedSupport (z,true,J); decoded again with and without its digest", () => {
-    const m = new SupportWork();
-    const r = compareSupport(sideInput(B3, received(ITEM3.before)), sideInput(A3, received(ITEM3.after)), m);
+    const r = compareSupport(sideInput(B3, received(ITEM3.before)), sideInput(A3, received(ITEM3.after)));
     check(r, { item: REPORT3, before: B3, after: A3, outcome: "changes", types: ["02", "00", "02"], sets: sixSets(V3, S3, V3, T3rows) });
     const d = decodeSupport(supportBytes(r));
     assert.ok(d.ok);
-    assert.deepEqual([m.comparisons, m.rows, m.pairComparisons, m.witnessComparisons, m.outputRows], [1, 5, 4, 2, [0, 0, 0, 1, 0, 0]]);
-    assert.equal(m.outputOctets, 305);
-    assert.equal(m.value.work.hashed, 305);
   });
 });
 
@@ -85,9 +81,7 @@ describe("result bytes §4: direction, disclosure and status", () => {
   });
   test("the after observation on both sides: changes with all six empty, not skipped", () => {
     const item = reportHex(A3, A3, CH3(["80", "80", "80", "80", "80", "80"]));
-    const m = new SupportWork();
-    check(compareSupport(sideInput(A3, after()), sideInput(A3, after()), m), { item, before: A3, after: A3, outcome: "changes", types: ["02", "00", "02"], sets: ["80", "80", "80", "80", "80", "80"] });
-    assert.deepEqual([m.pairComparisons, m.witnessComparisons], [3, 1], "split 1 + 1, merge 1; K against K");
+    check(compareSupport(sideInput(A3, after()), sideInput(A3, after())), { item, before: A3, after: A3, outcome: "changes", types: ["02", "00", "02"], sets: ["80", "80", "80", "80", "80", "80"] });
   });
   test("the after Answer alone, or no actual pin: insufficient-observation", () => {
     const ans = base(obs.answer(sha(ITEM3.answer)));
@@ -191,9 +185,7 @@ describe("result bytes §9 computed: where did the witness go?", () => {
     check(go(X9, X(), Y9, Y()), changes(REPORT9.XY, X9, Y9, SETS9.XY));
     check(go(Y9, Y(), X9, X()), changes(REPORT9.YX, Y9, X9, SETS9.YX));
     // Equal digests never skip the comparison: both unmatched rows repeat in both unmatched sets.
-    const m = new SupportWork();
-    check(compareSupport(sideInput(X9, X()), sideInput(X9, X()), m), changes(REPORT9.XX, X9, X9, SETS9.XX));
-    assert.deepEqual(m.outputRows, [0, 0, 0, 0, 2, 2]);
+    check(compareSupport(sideInput(X9, X()), sideInput(X9, X())), changes(REPORT9.XX, X9, X9, SETS9.XX));
   });
   test("projected Y, an empty unit after, a null actual pin before and the refusal: the four other outcomes", () => {
     const pY = { ...Y9, observation: obs.answer(sha(ITEM9.projY)) };
@@ -305,12 +297,11 @@ describe("result bytes §11", () => {
   test("computed: every report of the 4,096 directions equals its hand item; the outputs total as published", () => {
     const { out } = reports11();
     const results = masks11.map((mk) => received(mk.item));
-    const m = new SupportWork();
     const hash = createHash("sha256");
     let k = 0;
     for (let i = 0; i < 64; i += 1) {
       for (let j = 0; j < 64; j += 1) {
-        const r = compareSupport(sideInput(masks11[i]!.side, results[i]!), sideInput(masks11[j]!.side, results[j]!), m);
+        const r = compareSupport(sideInput(masks11[i]!.side, results[i]!), sideInput(masks11[j]!.side, results[j]!));
         const bytes = supportBytes(r);
         assert.equal(Buffer.from(bytes).toString("hex"), out[k], `masks ${i} to ${j}`);
         hash.update(bytes);
@@ -318,12 +309,8 @@ describe("result bytes §11", () => {
       }
     }
     assert.equal(hash.digest("hex"), "2fa69244487acec07700edde759ce009f9f0310262f4a852ee029af55910581f");
-    assert.deepEqual(m.outputRows, [2048, 2048, 1024, 1024, 4096, 4096]);
-    assert.equal(m.outputOctets, 1_302_528);
     // Linear bound per report (n rows): pairs ≤ 2(|A| + |B|) + |S| + |T|, witnesses ≤ |S| + |T|.
     // Summed over all 4,096: rows per mask average 3, so n totals 4,096 × 6 = 24,576.
-    assert.equal(m.rows, 24_576);
-    assert.ok(m.pairComparisons + m.witnessComparisons <= 2 * m.rows, `${m.pairComparisons} + ${m.witnessComparisons}`);
   });
 });
 

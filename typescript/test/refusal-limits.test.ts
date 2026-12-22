@@ -1,15 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
-import { ExecutionLimit, Work } from "../src/restricted.ts";
+import { ExecutionLimit } from "../src/restricted.ts";
 import { checkProgram, resolveProgram, runProgramObserved } from "../src/program.ts";
 import { admitPublication, selectPublications, type SelectionRefusal, type SelectResult } from "../src/publication.ts";
 import {
-  decodeResult, encodeObservation, encodeSelectionRefusal, resultBytes, resultDigest, resultLength, resultRefusal, ResultWork, type PortableResult,
+  decodeResult, encodeObservation, encodeSelectionRefusal, resultBytes, resultDigest, resultLength, resultRefusal, type PortableResult,
 } from "../src/result.ts";
 import * as publicationInternals from "../src/internal/publication.ts";
 import { encodeObservationWith, encodeSelectionRefusalWith, loweredResult, RESULT_LIMITS } from "../src/internal/result.ts";
-import { ValueWork } from "../src/value.ts";
 import { INSPECT, x } from "./calls-fixture.ts";
 import { value } from "./observed-fixture.ts";
 import { qValue } from "./policy-fixture.ts";
@@ -37,10 +36,6 @@ const same = (r: PortableResult, n: Refusal) => {
   assert.equal(hex(resultDigest(r)), sha(itemOf(n)));
   assert.deepEqual(resultRefusal(r), { reason: n.reason, site: n.site.map(([s, o]) => [s, BigInt(o)]) });
 };
-const work = (m: ResultWork) => ({ ...m.toJSON(), hashes: Work.hashCount(m.value.work) });
-const NONE = work(new ResultWork());
-const counted = (encodings: number, siteSteps: number, octets: number, hashes: number) =>
-  ({ ...NONE, encodings, siteSteps, outputOctets: octets, hashes, work: { ...NONE.work, hashed: octets } });
 
 /** §2 of the result bytes: an observed refusal of two steps and 80 octets. */
 const observedRefusal = () => {
@@ -51,7 +46,7 @@ const observedRefusal = () => {
 };
 
 describe("ownership: only the selection's own refusal", () => {
-  test("a failure outlives its table and its caller's buffers; interleaved failures keep their own bytes on one meter", () => {
+  test("a failure outlives its table and its caller's buffers; interleaved failures keep their own bytes", () => {
     const armed = { throws: false };
     const views: Uint8Array[] = [];
     const start = (i: number) => {
@@ -70,12 +65,11 @@ describe("ownership: only the selection's own refusal", () => {
     armed.throws = true;
     for (const v of views) v.fill(0xa5);
     path.length = 0;
-    const m = new ResultWork();
     const BOUND: Refusal = { reason: "invalid-binding", site: [] };
     const results: [PortableResult, Refusal][] = [];
     for (let round = 0; round < 2; round += 1) {
       for (const [f, n] of [[a, INSTRUCTION], [b, UNSUPPORTED], [bound, BOUND]] as const) {
-        const r = encodeSelectionRefusal(f, m);
+        const r = encodeSelectionRefusal(f);
         same(r, n);
         // Every mutable thing handed out belongs to the caller alone.
         const bytes = resultBytes(r);
@@ -90,8 +84,6 @@ describe("ownership: only the selection's own refusal", () => {
       }
     }
     for (const [r, n] of results) same(r, n);
-    // Two rounds of 3 + 2 + 0 steps and 91 + 72 + 55 octets.
-    assert.deepEqual(work(m), counted(6, 10, 436, 6));
   });
   test("the refusal is deeply frozen and holds only its reason and site", () => {
     const f = run(5);
@@ -132,30 +124,19 @@ describe("ownership: only the selection's own refusal", () => {
       ["an observed failure", observed], ["its Observation", observed.observation],
       ["null", null], ["undefined", undefined], ["a reason", "invalid-program"], ["a function", () => f],
     ];
-    const m = new ResultWork();
     for (const [what, s] of strangers) {
-      assert.throws(() => encodeSelectionRefusal(s as SelectionRefusal, m), (e) => e instanceof TypeError && /returned by selectPublications/.test(e.message), what);
+      assert.throws(() => encodeSelectionRefusal(s as SelectionRefusal), (e) => e instanceof TypeError && /returned by selectPublications/.test(e.message), what);
       assert.equal(publicationInternals.isSelectionRefusal(s), false, what);
     }
     assert.deepEqual(calls, [], "nothing of a stranger is read");
-    assert.deepEqual(work(m), NONE);
     // The other entry does not accept a selection's failure.
-    assert.throws(() => encodeObservation(f as never, m), TypeError);
-    assert.deepEqual(work(m), NONE);
+    assert.throws(() => encodeObservation(f as never), TypeError);
     // The original still works after every attempt.
-    same(encodeSelectionRefusal(f, m), INSTRUCTION);
+    same(encodeSelectionRefusal(f), INSTRUCTION);
   });
-  test("the meter is checked first, and misuse charges nothing", () => {
+  test("no raised ceiling is accepted", () => {
     const f = run(5);
-    const real = new ResultWork();
-    const forged: unknown[] = [null, {}, new ValueWork(), new Proxy(real, {}), Object.create(ResultWork.prototype), Object.create(real)];
-    for (const meter of forged) {
-      for (const failure of [f, { ...f }]) {
-        assert.throws(() => encodeSelectionRefusal(failure, meter as ResultWork), (e) => e instanceof TypeError && /ResultWork/.test(e.message));
-      }
-    }
-    assert.throws(() => encodeSelectionRefusalWith(f, real, { ...RESULT_LIMITS, steps: 1_025 }), TypeError, "no raised ceiling");
-    assert.deepEqual(work(real), NONE);
+    assert.throws(() => encodeSelectionRefusalWith(f, { ...RESULT_LIMITS, steps: 1_025 }), TypeError, "no raised ceiling");
   });
   test("no entry accepts a caller's refusal, and a second instance issues nothing here", async () => {
     // No exported function of the module accepts a caller's refusal on request.
@@ -168,7 +149,7 @@ describe("ownership: only the selection's own refusal", () => {
     // A second copy of the module has a set of its own.
     const second = await import(`${new URL("../src/internal/publication.ts", import.meta.url).href}?second`) as typeof publicationInternals;
     const c = gridCase(24, true, ROWS[5]!);
-    const foreign = second.selectPublicationsWith(u(sha(c.root)), table(c.items), [], new second.PublicationWork(), second.PUBLICATION_LIMITS);
+    const foreign = second.selectPublicationsWith(u(sha(c.root)), table(c.items), [], second.PUBLICATION_LIMITS);
     assert.equal(second.isSelectionRefusal(foreign), true);
     assert.throws(() => encodeSelectionRefusal(foreign as SelectionRefusal), TypeError);
   });
@@ -199,43 +180,34 @@ describe("ownership: only the selection's own refusal", () => {
   });
 });
 
-describe("work and stops", () => {
-  test("one encoding, one visit per step, the item once out and once hashed, at each published shape", () => {
+describe("stops", () => {
+  test("each published shape encodes to its exact length", () => {
     const root = failed(selectPublications(u(sha(P3)), table([P3]), [choice([], KP3, sha(P3))]));
     // The octets follow §16: 51, 55, 76, 86, 91 and 72.
-    for (const [f, steps, octets] of [[root, 0, 51], [run(1), 0, 55], [run(3), 2, 76], [run(4), 3, 86], [run(5), 3, 91], [run(6), 2, 72]] as const) {
-      const m = new ResultWork();
-      assert.equal(resultLength(encodeSelectionRefusal(f, m)), octets);
-      assert.deepEqual(work(m), counted(1, steps, octets, 1));
+    for (const [f, octets] of [[root, 51], [run(1), 55], [run(3), 76], [run(4), 86], [run(5), 91], [run(6), 72]] as const) {
+      assert.equal(resultLength(encodeSelectionRefusal(f)), octets);
     }
   });
-  test("a deep import chain costs its steps and octets: n imports and one instruction", () => {
+  test("a deep import chain encodes to its exact steps and octets", () => {
     // W under n parents fails at n imports steps and instructions[0]: 55 + 10n + 15 octets.
     for (const n of [1, 8, 64]) {
       const items = chain(n, W);
       const f = failed(selectPublications(u(sha(items[0]!)), table(items), []));
       const expected: Refusal = { reason: "invalid-program", site: [...Array.from({ length: n }, () => at.I(0)), at.T(0)] };
       assert.deepEqual(f.site, expected.site);
-      const m = new ResultWork();
-      const r = encodeSelectionRefusal(f, m);
+      const r = encodeSelectionRefusal(f);
       // Past 23 steps the site's array head takes a second octet.
       const octets = 70 + 10 * n + (n + 1 < 24 ? 0 : 1);
       assert.equal(resultLength(r), octets);
-      assert.deepEqual(work(m), counted(1, n + 1, octets, 1));
       same(r, expected);
     }
   });
-  test("j = 24, the instruction fault: 3 steps and 91 octets fit, 2 steps stop before a visit, 90 octets after three", () => {
+  test("j = 24, the instruction fault: 3 steps and 91 octets fit; 2 steps or 90 octets stop", () => {
     const f = run(5);
-    const fits = new ResultWork();
-    same(encodeSelectionRefusalWith(f, fits, lim({ steps: 3, octets: 91 })), INSTRUCTION);
-    assert.deepEqual(work(fits), counted(1, 3, 91, 1));
-    for (const [limits, visits] of [[{ steps: 2 }, 0], [{ octets: 90 }, 3], [{ steps: 2, octets: 90 }, 0]] as const) {
-      const m = new ResultWork();
-      assert.throws(() => encodeSelectionRefusalWith(f, m, lim(limits)), ExecutionLimit);
-      assert.deepEqual(work(m), counted(1, visits, 0, 0), JSON.stringify(limits));
-      same(encodeSelectionRefusal(f, m), INSTRUCTION);
-      assert.deepEqual(work(m), counted(2, visits + 3, 91, 1));
+    same(encodeSelectionRefusalWith(f, lim({ steps: 3, octets: 91 })), INSTRUCTION);
+    for (const limits of [{ steps: 2 }, { octets: 90 }, { steps: 2, octets: 90 }] as const) {
+      assert.throws(() => encodeSelectionRefusalWith(f, lim(limits)), ExecutionLimit);
+      same(encodeSelectionRefusal(f), INSTRUCTION);
     }
   });
   test("zero steps fit every root refusal; one octet below its length stops it", () => {
@@ -245,28 +217,20 @@ describe("work and stops", () => {
     ];
     for (const [f, octets] of roots) {
       assert.deepEqual(f.site, []);
-      const m = new ResultWork();
-      assert.equal(resultLength(encodeSelectionRefusalWith(f, m, lim({ steps: 0, octets }))), octets);
-      assert.deepEqual(work(m), counted(1, 0, octets, 1));
-      const stopped = new ResultWork();
-      assert.throws(() => encodeSelectionRefusalWith(f, stopped, lim({ steps: 0, octets: octets - 1 })), ExecutionLimit);
-      assert.deepEqual(work(stopped), counted(1, 0, 0, 0));
-      assert.equal(resultLength(encodeSelectionRefusal(f, stopped)), octets);
+      assert.equal(resultLength(encodeSelectionRefusalWith(f, lim({ steps: 0, octets }))), octets);
+      assert.throws(() => encodeSelectionRefusalWith(f, lim({ steps: 0, octets: octets - 1 })), ExecutionLimit);
+      assert.equal(resultLength(encodeSelectionRefusal(f)), octets);
     }
-    assert.throws(() => encodeSelectionRefusalWith(run(6), new ResultWork(), lim({ steps: 0 })), ExecutionLimit);
+    assert.throws(() => encodeSelectionRefusalWith(run(6), lim({ steps: 0 })), ExecutionLimit);
   });
   test("the observed refusal keeps its path through the same writer", () => {
     // Result bytes §2: instructions[0]/instructions[2], 80 octets.
     const o = observedRefusal().observation;
     const DIGEST = "dfb031f7214ba0266562085ef40ddff061ecc20948c6c980c749af5fa0780b47";
-    const m = new ResultWork();
-    assert.equal(hex(resultDigest(encodeObservationWith(o, m, lim({ steps: 2, octets: 80 })))), DIGEST);
-    assert.deepEqual(work(m), counted(1, 2, 80, 1));
-    for (const [limits, visits] of [[{ steps: 1 }, 0], [{ octets: 79 }, 2]] as const) {
-      const s = new ResultWork();
-      assert.throws(() => encodeObservationWith(o, s, lim(limits)), ExecutionLimit);
-      assert.deepEqual(work(s), counted(1, visits, 0, 0));
-      assert.equal(hex(resultDigest(encodeObservation(o, s))), DIGEST);
+    assert.equal(hex(resultDigest(encodeObservationWith(o, lim({ steps: 2, octets: 80 })))), DIGEST);
+    for (const limits of [{ steps: 1 }, { octets: 79 }] as const) {
+      assert.throws(() => encodeObservationWith(o, lim(limits)), ExecutionLimit);
+      assert.equal(hex(resultDigest(encodeObservation(o))), DIGEST);
     }
   });
 });

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { CalculationWork, calculationDiscovery, calculationDiscoveryUse, calculationUses } from "../src/calculation.ts";
+import { calculationDiscovery, calculationDiscoveryUse, calculationUses } from "../src/calculation.ts";
 import { calculateWith, CALCULATION_LIMITS, loweredCalculation } from "../src/internal/calculation.ts";
 import { runCalls, traceBytes, traceDigest, traceEntries, traceEntry } from "../src/calls.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
-import { ProgramWork, runCall, runDiscovery, runInstruction, runShared, runSlot, type Decision, type ProgramRun } from "../src/program.ts";
+import { runCall, runDiscovery, runInstruction, runShared, runSlot, type Decision, type ProgramRun } from "../src/program.ts";
 import { lowered, PROGRAM_LIMITS, runContextWith } from "../src/internal/program.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { sharedDiscoveryDemand, sharedEntries, sharedStep, sharedUse, sharedUseCount } from "../src/shared.ts";
@@ -234,13 +234,13 @@ describe("§49: two searches, one set of replies, two frontiers", () => {
   test("narrow and localHits alone under a six-use limit: both paths fit; the idle read and wide call reserve nothing", () => {
     const seq = (uses: number) => ({ ...DEFAULT_SEQUENCE_LIMITS, uses }) as SequenceLimits;
     const go = (uses: number) => runContextWith(GRAPH, scopeArgs().map(([n, h]) => [n, valueOf(h)] as const) as never, ["narrow"], null,
-      accordTable(storesOf(), []), [["u", [0, 1]]], RESTRICTION as never, () => true, new ProgramWork(), lowered(PROGRAM_LIMITS), seq(uses));
+      accordTable(storesOf(), []), [["u", [0, 1]]], RESTRICTION as never, () => true, lowered(PROGRAM_LIMITS), seq(uses));
     assert.ok(go(6).ok);
     assert.throws(() => go(5), ExecutionLimit);
     const narrow = itemsOf(scope({ answers: ["narrow"], candidates: ["localHits"] }));
     const inputs = inputsOf(narrow.basis, GRAPH);
-    assert.ok(calculateWith(inputs, new CalculationWork(), loweredCalculation({ ...CALCULATION_LIMITS, uses: 6 })).ok);
-    assert.throws(() => calculateWith(inputs, new CalculationWork(), loweredCalculation({ ...CALCULATION_LIMITS, uses: 5 })), ExecutionLimit);
+    assert.ok(calculateWith(inputs, loweredCalculation({ ...CALCULATION_LIMITS, uses: 6 })).ok);
+    assert.throws(() => calculateWith(inputs, loweredCalculation({ ...CALCULATION_LIMITS, uses: 5 })), ExecutionLimit);
   });
 
   test("the repinned control: read after both searches, the same entries and evidence; the ordinary read reuses both misses", () => {

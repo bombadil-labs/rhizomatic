@@ -14,7 +14,6 @@ import { claimOf } from "./question-fixture.ts";
 import { arrayItems, retain } from "./retain-fixture.ts";
 import { enc, refusal } from "./restrictions-helpers.ts";
 import { selectionOf } from "./root-fixture.ts";
-import { decidedByBasis } from "./reach-paths.ts";
 import type { Verified } from "./reproduce-fixture.ts";
 import {
   argsOf, CHANGED, EDIT, EDIT_PIN, hex, inputsBy, itemsBy, iWith, LEVELS, model, POLICIES, PROGRAMS, RAW_T, relation, SUPPLIED, TOLERANCE,
@@ -156,7 +155,7 @@ describe("§56's inputs", () => {
       const p = retain({ ...inputsBy({ policy }), args: () => argsOf({ policy }).slice(1) });
       // 09 §4: a missing root argument belongs to its parameter; there is no call prefix.
       assert.equal(refusal(p.r.outcome), 'invalid-binding [["parameters",0]]');
-      assert.deepEqual([p.r.basis, p.r.record, p.meter.produce.root.program.executed], [null, null, 0]);
+      assert.deepEqual([p.r.basis, p.r.record], [null, null]);
     }
   });
   test("another copy of c collapses when forming the Set; the same duplicate in encoded bytes is invalid", () => {
@@ -243,10 +242,8 @@ describe("§56 through each interface", () => {
         assert.deepEqual([refusal(b.outcome), b.basis, b.links], ["invalid-binding []", null, null]);
         const p = retain({ ...inputsBy(o), decide: () => false });
         assert.deepEqual([refusal(p.r.outcome), p.r.basis, p.r.record, p.seen.length], ["invalid-binding []", null, null, 1]);
-        const w = p.meter.produce.root.program;
-        assert.deepEqual([w.executed, w.expressions.executed, w.operandRows], [0, 0, 0]);
         const v = verifyTolerance(claimBy(o), o, () => false);
-        assert.deepEqual([v.r.ok, v.meter.question.refusals, v.meter.executions], [false, 1, 0]);
+        assert.deepEqual(v.r.ok, false);
       }
     }
   });
@@ -255,18 +252,11 @@ describe("§56 through each interface", () => {
 /** The received root differs from the bound question: one comparison after binding, and nothing executes. */
 function failsBeforeExecution(v: Verified, what: string) {
   assert.equal(v.r.ok, false, what);
-  const m = v.meter;
-  assert.deepEqual([m.question.bindings, m.question.refusals, m.listings, m.executions, m.assemblies, m.comparisons], [1, 0, 0, 0, 0, 0], what);
-  assert.deepEqual([m.question.root.comparisons, m.question.root.matches, m.question.revisionComparisons], [1, 0, 0], what);
-  assert.equal(m.retain.produce.root.program.executed, 0, what);
   assert.deepEqual(v.log, [], what);
 }
-/** All of 15 §4: one execution, three assembled items and three equal comparisons, with nothing asked. */
 function passes(v: Verified, what: string) {
   assert.equal(v.r.ok, true, what);
-  const m = v.meter;
-  assert.deepEqual([m.verified, m.listings, m.executions, m.assemblies, m.comparisons, v.log], [1, 1, 1, 3, 3, []], what);
-  assert.equal(m.retain.produce.root.program.executed, 6, what);
+  assert.deepEqual(v.log, [], what);
 }
 
 describe("§56 verified offline", () => {
@@ -302,12 +292,11 @@ describe("§56 verified offline", () => {
     const at = before.findIndex((b, j) => b !== after[j]);
     assert.deepEqual([before[at], after[at]], [0x31, 0x32]);
     assert.deepEqual(before.subarray(at + 1), after.subarray(at + 1));
-    assert.equal(mismatch.meter.question.root.comparedOctets, at + 1);
     // A recipient who expects the original Replay stops at step 1, before binding, whichever question they bind.
     for (const o of [own, original]) {
       const v = verifyTolerance({ ...claim, expected: sha(x.replay) }, o);
       assert.equal(v.r.ok, false);
-      assert.deepEqual([v.meter.question.digestComparisons, v.meter.question.bindings, v.meter.executions, v.seen], [1, 0, 0, []]);
+      assert.deepEqual(v.seen, []);
     }
   });
 
@@ -319,8 +308,5 @@ describe("§56 verified offline", () => {
     assert.equal(sha(claim.replay), MIXED);
     const v = verifyTolerance(claim, original);
     assert.equal(v.r.ok, false);
-    assert.deepEqual([v.meter.question.bindings, v.meter.listings, v.meter.executions, v.meter.assemblies, v.meter.verified], [1, 1, 1, 3, 0]);
-    assert.equal(v.meter.retain.produce.root.program.executed, 6);
-    decidedByBasis(v.meter, x.evaluation, x.basis, y.basis);
   });
 });

@@ -6,7 +6,7 @@ import {
 import { correctionJudgment, correctionSource } from "../src/correct.ts";
 import { runCorrection, type ProgramRun } from "../src/program.ts";
 import {
-  ExpressionWork, inspectJudgment, judgmentCorrelate, judgmentCorrelatePointer, judgmentEntry, judgmentExists, judgmentPair,
+  inspectJudgment, judgmentCorrelate, judgmentCorrelatePointer, judgmentEntry, judgmentExists, judgmentPair,
   judgmentSiteItems, judgmentSiteKind, judgmentSource, judgmentTestItems, setElement, sourcePointer, type ItemInspection,
   type RuleJudgment, type RuleRoot, type SiteKind, type Value,
 } from "../src/value.ts";
@@ -53,8 +53,8 @@ export interface PairSide {
   /** C's group of row i and X's group, as full operand positions. */
   groupC(i: number): number[];
   groupX(): number[];
-  test(t: number, meter?: ExpressionWork): ItemInspection<"rule">;
-  site(t: number, s: number, root: RuleRoot, at: readonly number[], meter?: ExpressionWork): ItemInspection<"rule"> | null;
+  test(t: number): ItemInspection<"rule">;
+  site(t: number, s: number, root: RuleRoot, at: readonly number[]): ItemInspection<"rule"> | null;
 }
 export interface RuleSide {
   readonly name: string;
@@ -95,8 +95,8 @@ export function judgmentSide(j: RuleJudgment, row: number): PairSide {
     memberPosition: (m) => authoredPosition(judgmentEntry(j, m)),
     groupC: (i) => judgmentCorrelatePointer(j, 0, 0, i).group,
     groupX: () => judgmentExists(j, 1, 2)!.group,
-    test: (t, meter) => judgmentTestItems(j, t, meter),
-    site: (t, s, root, at, meter) => judgmentSiteItems(j, t, s, root, at, meter),
+    test: (t) => judgmentTestItems(j, t),
+    site: (t, s, root, at) => judgmentSiteItems(j, t, s, root, at),
   };
 }
 
@@ -118,8 +118,8 @@ export function calculationRuleSide(calc: BasisCalculation, c = 0): RuleSide {
         memberPosition: (m) => authoredPosition(calculationMember(calc, c, e, m).pointer),
         groupC: (i) => calculationCorrelatePointer(calc, c, e, 0, 0, i).group,
         groupX: () => calculationExists(calc, c, e, 1, 2)!.group,
-        test: (t, meter) => calculationTestItems(calc, c, e, t, meter),
-        site: (t, s, root, at, meter) => calculationSiteItems(calc, c, e, t, s, root, at, meter),
+        test: (t) => calculationTestItems(calc, c, e, t),
+        site: (t, s, root, at) => calculationSiteItems(calc, c, e, t, s, root, at),
       };
     }),
   };

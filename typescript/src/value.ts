@@ -1,7 +1,6 @@
 // Public surface for typed values, row expressions, relation operations and correction rules: spec/alg2/01-values.md, 05-typed-bytes.md, 07-relations.md and 08-discovery.md.
 
 export { type ScalarKind, Value, type ValueInput, type ValueType } from "./internal/value/rep.ts";
-export { ExpressionWork, ValueWork } from "./internal/value/work.ts";
 export { MAX_CHECK_VISITS, MAX_SET_COMPONENTS } from "./internal/value/budget.ts";
 export { MAX_COMPARISON_WIDTH } from "./internal/value/order.ts";
 export {
@@ -54,11 +53,11 @@ export {
   type ExistsSiteFields, inspectRule, MAX_GROUP_ENTRIES, MAX_GROUP_POSITION, MAX_RULE_TESTS,
   RULE_LIMITS, ruleCorrelate, ruleCorrelateOperand, type RuleDisposition, ruleExists,
   type RuleFields, type RuleLimits, ruleOperand, ruleOperands, rulePair, type RulePairFields,
-  ruleParameter, ruleSite, ruleTest, RuleWork,
+  ruleParameter, ruleSite, ruleTest,
 } from "./internal/value/rule.ts";
 export {
   inspectSource, isSourcePointers, prepareSource, type SourceFields, sourcePointer, SourcePointers,
-  sourceRow, SourceWork,
+  sourceRow,
 } from "./internal/value/source.ts";
 export {
   type CorrelateFields, type CorrelatePointerFields, type ExistsFields, inspectJudgment, judgeRule,
@@ -66,5 +65,4 @@ export {
   judgmentExists, judgmentExistsRow, type JudgmentFields, judgmentPair, judgmentRule, judgmentSite,
   judgmentSiteKind, judgmentSource, judgmentTest, RuleJudgment, type SiteFields,
 } from "./internal/value/judgment.ts";
-export { EndpointWork } from "./internal/value/endpoint.ts";
 export { judgmentSiteItems, judgmentTestItems, type RuleRoot } from "./internal/value/rule-item.ts";

@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/assertion.ts";
 import {
-  checkExpression, checkOperation, ExpressionWork, expressionType, inspectItems, inspectValue, makeValue, runExpression, runOperation,
-  Value, type ParameterDeclaration, type ValueInput,
+  checkExpression, checkOperation, expressionType, inspectItems, inspectValue, makeValue, runExpression, runOperation, Value, type ParameterDeclaration, type ValueInput,
 } from "../src/value.ts";
 import { lit, row, type X } from "./helpers/expressions.ts";
 import { bool, list, num, option, record, set, text, tuple, type Ty } from "./helpers/types.ts";
@@ -27,14 +26,14 @@ const num_ = (n: bigint | number, d: bigint | number = 1n) => lit(make(num, N(n,
 
 const invalid = (syntax: unknown, rowType?: Ty, params: readonly ParameterDeclaration[] = [], what?: string) =>
   assert.deepEqual(checkExpression(syntax, rowType, params), { ok: false, reason: "invalid-program" }, what);
-function checked(syntax: unknown, rowType?: Ty, params: readonly ParameterDeclaration[] = [], m?: ExpressionWork) {
-  const r = checkExpression(syntax, rowType, params, m);
+function checked(syntax: unknown, rowType?: Ty, params: readonly ParameterDeclaration[] = []) {
+  const r = checkExpression(syntax, rowType, params);
   // No message reads the syntax: a test may count its reads.
   if (!r.ok) assert.fail("the expression checks");
   return r.expression;
 }
-function evaluated(syntax: unknown, m?: ExpressionWork): ValueInput {
-  const r = runExpression(checked(syntax), undefined, [], m);
+function evaluated(syntax: unknown): ValueInput {
+  const r = runExpression(checked(syntax), undefined, []);
   assert.ok(r.ok);
   return inspectValue(r.value).value;
 }
@@ -62,11 +61,9 @@ describe("check: arity, T and the items array", () => {
     }
   });
   test("the inferred type includes its wrapper, even empty; the literal Set is still strict", () => {
-    const m = new ExpressionWork();
-    const e = checked(L(set(num), []), undefined, [], m);
+    const e = checked(L(set(num), []), undefined, []);
     assert.deepEqual(expressionType(e), list(set(num)));
     // T's two declaration nodes, the wrapper's three inferred nodes, one occurrence.
-    assert.deepEqual([m.declarationNodes, m.inferredNodes, m.checked], [2, 3, 1]);
     assert.deepEqual(expressionType(checked(S(bool, []))), set(bool));
     assert.equal(makeValue(set(bool), [B(true), B(true)]).ok, true, "a supplied input is canonicalized by makeValue");
   });
@@ -86,12 +83,8 @@ describe("check: arity, T and the items array", () => {
     assert.deepEqual(expressionType(checked(L(list(num), [field(bytes, "octets")]))), list(list(num)));
   });
   test("one occurrence for the constructor and one per item, none for T or the items array", () => {
-    const m = new ExpressionWork();
-    checked(S(bool, [lit(TRUE), lit(FALSE), lit(TRUE)]), undefined, [], m);
-    assert.equal(m.checked, 4);
-    const r = new ExpressionWork();
-    assert.deepEqual(evaluated(S(bool, [lit(TRUE), lit(FALSE), lit(TRUE)]), r), [B(false), B(true)]);
-    assert.equal(r.executed, 4);
+    checked(S(bool, [lit(TRUE), lit(FALSE), lit(TRUE)]), undefined, []);
+    assert.deepEqual(evaluated(S(bool, [lit(TRUE), lit(FALSE), lit(TRUE)])), [B(false), B(true)]);
   });
 });
 
@@ -115,12 +108,8 @@ describe("check: occurrence room, cycles, repeated host syntax and getters", () 
     (cyclic[2] as unknown[]).push(cyclic);
     invalid(cyclic);
     const shared = ["not", lit(TRUE)];
-    const m = new ExpressionWork();
-    checked(L(bool, [shared, shared]), undefined, [], m);
-    assert.equal(m.checked, 5);
-    const r = new ExpressionWork();
-    assert.deepEqual(evaluated(L(bool, [shared, shared]), r), [B(false), B(false)]);
-    assert.equal(r.executed, 5);
+    checked(L(bool, [shared, shared]), undefined, []);
+    assert.deepEqual(evaluated(L(bool, [shared, shared])), [B(false), B(false)]);
     // A Set of the same object twice still has two item positions and one element.
     assert.deepEqual(evaluated(S(bool, [shared, shared])), [B(false)]);
   });
@@ -185,12 +174,9 @@ describe("check: binders and limits", () => {
     test(`empty ${tag}: the payload node must fit beside the complete type`, () => {
       // Tuple type, collection type and empty payload add three nodes to the Bool fields.
       const empty = (n: number) => checked([tag, { kind: "tuple", items: Array(n).fill(bool) }, []]);
-      const m = new ExpressionWork();
-      assert.ok(runExpression(empty(65_533), undefined, [], m).ok);
-      assert.equal(m.constructedNodes, 65_536);
+      assert.ok(runExpression(empty(65_533), undefined, []).ok);
       const tooWide = empty(65_534);
-      assert.throws(() => runExpression(tooWide, undefined, [], m), ExecutionLimit);
-      assert.deepEqual([m.executed, m.constructedNodes], [2, 65_536]);
+      assert.throws(() => runExpression(tooWide, undefined, []), ExecutionLimit);
     });
   }
 });
@@ -205,10 +191,7 @@ describe("run: order, coalescing and exact comparison", () => {
   test("exact Numbers: 1/2 + 1/2 equals 1 and coalesces; 1 + 2⁻⁶⁰ stays apart; each item's arithmetic is charged once", () => {
     const half = ["add", num_(1, 2), num_(1, 2)];
     const tiny = num_((1n << 60n) + 1n, 1n << 60n);
-    const m = new ExpressionWork();
-    assert.deepEqual(evaluated(S(num, [half, num_(1), tiny, half]), m), [N(1), N((1n << 60n) + 1n, 1n << 60n)]);
-    assert.equal(m.arithmeticUnits, 24);
-    assert.equal(m.executed, 1 + 3 + 1 + 1 + 3);
+    assert.deepEqual(evaluated(S(num, [half, num_(1), tiny, half])), [N(1), N((1n << 60n) + 1n, 1n << 60n)]);
   });
   test("nested Sets, Options, records and a List inside a Set; membership of a constructed Set", () => {
     const ab = S(text, [text_("a"), text_("b")]);
@@ -234,18 +217,14 @@ describe("inspect: sites, both link directions and unchosen arms", () => {
     const c = checkOperation(["expand", ["A"], e], [["A", "relation", ty]]);
     assert.ok(c.ok);
     const rows = make(ty, Array.from({ length: 32 }, (_, i) => [["flag", B(i >= 16)], ["i", N(i)]]));
-    const m = new ExpressionWork();
-    const r = runOperation(c.operation, [["A", rows]], m);
+    const r = runOperation(c.operation, [["A", rows]]);
     assert.ok(r.ok);
-    assert.equal(m.executed, 1_048_576);
-    const last = inspectItems(r.run, 31, m);
+    const last = inspectItems(r.run, 31);
     assert.deepEqual(inspectValue(last.collection(0)!).value, [B(true), B(false)]);
     assert.equal(last.collection(1), null);
-    assert.equal(m.executed, 1_048_576 + 32_768);
-    const first = inspectItems(r.run, 0, m);
+    const first = inspectItems(r.run, 0);
     assert.deepEqual(inspectValue(first.collection(0)!).value, [B(false), B(false)]);
     assert.deepEqual(first.elements(0), [0, 1]);
-    assert.equal(m.executed, 1_048_576 + 2 * 32_768);
   });
   const A = record(["x", option(num)], ["y", text]);
   const decls: ParameterDeclaration[] = [["A", "relation", set(A)]];

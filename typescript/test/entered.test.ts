@@ -6,7 +6,7 @@ import { observationForm } from "../src/observation.ts";
 import { runCall, runDecision, runDecisions, runInstance, runInstances, runObserved, runResults } from "../src/program.ts";
 import { compareRoot, rootBindingBytes, rootBindingDigest } from "../src/root.ts";
 import {
-  compareCall, instanceEntry, traceBytes, traceDigest, traceEntries, traceEntry, traceInstance, traceLength, traceRoot, CallWork, type RunCallsResult,
+  compareCall, instanceEntry, traceBytes, traceDigest, traceEntries, traceEntry, traceInstance, traceLength, traceRoot, type RunCallsResult,
 } from "../src/calls.ts";
 import { encodeValue } from "../src/value.ts";
 import {
@@ -144,17 +144,13 @@ const answers = (log: readonly Logged[]) => log.filter((c) => c.kind === "answer
 
 describe("§18: which calls did the reader enter?", () => {
   test("each of the 216 cases: decisions, logical uses, physical requests, entries, paths, arguments, outcome, observation and root", () => {
-    const meter = new CallWork();
     const roots: string[] = [];
     const calls: string[] = [];
     let reads = 0;
     for (const k of cases()) {
       const want = derive(k);
       for (const reverse of [false, true]) {
-        const stepsBefore = meter.root.program.toJSON().steps;
-        const { r, log, seen, arm: a } = runPairCase(k, { reverse, meter });
-        // Logical body reads, a reuse included: one step per demanded read reached.
-        assert.equal(meter.root.program.toJSON().steps - stepsBefore, want.reads);
+        const { r, log, seen, arm: a } = runPairCase(k, { reverse });
         const name = `${JSON.stringify(k)} reverse=${reverse}`;
         assert.deepEqual(sitesOf(seen), want.decisions.map(([kind, path, ord]) => [kind, path, ord]), name);
         assert.equal(seen[0]!.kind === "execution" && seen[0]!.recordCalls, true);
@@ -198,12 +194,6 @@ describe("§18: which calls did the reader enter?", () => {
     }
     assert.deepEqual(measure(roots.join("")), [34794, "ca7b139316e05107f08492305da5ea8849d3ae25e9d0ed44062dc930d7a15604"]);
     assert.deepEqual(measure(calls.join("")), [55788, "b4e7259cdded2347e026d382ff065bd4ba03dc0a0ac5c96e463a181f79690be2"]);
-    assert.deepEqual([meter.executions, meter.diagnostics, meter.items, meter.attempts], [432, 432, 896, 896]);
-    assert.equal(meter.writtenOctets, 2 * 55_788);
-    const p = meter.root.program;
-    assert.deepEqual([p.executionDecisions, p.slotDecisions, p.argumentDecisions, p.keyDecisions], [432, 432 * 4, 432 * 4, 432 * 2]);
-    assert.equal(p.executionDecisions + p.slotDecisions + p.argumentDecisions + p.keyDecisions, 2 * 2_376);
-    assert.deepEqual([meter.root.bindings, meter.root.refusals, meter.root.roots], [432, 0, 432]);
     assert.equal(reads, 264);
   });
 
@@ -236,13 +226,13 @@ describe("§18: which calls did the reader enter?", () => {
   });
 });
 
-function scanRun(selected: string, s: State, level: "answer" | "candidates" | "basis" | "replay" = "answer", meter = new CallWork()) {
+function scanRun(selected: string, s: State, level: "answer" | "candidates" | "basis" | "replay" = "answer") {
   const log: Logged[] = [];
   const a = arm();
   const { decide, seen } = decider(a);
   const r = exec({
     selection: directSelection(SCAN, [ECHO16]), answers: [selected], level, table: [ctxColumn("C", s, catalogStore("C", s), log, a)],
-    assignments: [["catalog", [0]]], decide, meter,
+    assignments: [["catalog", [0]]], decide,
   });
   a.on = true;
   return { r, log, seen, a };

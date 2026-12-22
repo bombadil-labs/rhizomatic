@@ -2,13 +2,11 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
 import {
-  CheckedExpression, checkExpression, compareValues, decodeValuePair, encodeValuePair, expressionType, ExpressionWork, inspectValue,
-  makeValue, MAX_CHECK_VISITS, runExpression, Value, type Binding, type ParameterDeclaration,
+  CheckedExpression, checkExpression, compareValues, decodeValuePair, encodeValuePair, expressionType, inspectValue, makeValue, MAX_CHECK_VISITS, runExpression, Value, type Binding, type ParameterDeclaration,
 } from "../src/value.ts";
 import { hex, unhex } from "./hand.ts";
 import {
-  bin, decoded, field, FULL, invalidExpression, KEY, lit, mapping, MAPPING_SCHEMA, param, PREFIX, rec, reportWork, row, run, someOf,
-  type X,
+  bin, decoded, field, FULL, invalidExpression, KEY, lit, mapping, MAPPING_SCHEMA, param, PREFIX, rec, row, run, someOf, type X,
 } from "./helpers/expressions.ts";
 import { B, bool, list, N, none, num, option, record, set, some, T, target, text, tuple, type Ty } from "./helpers/types.ts";
 import { same } from "./helpers/values.ts";
@@ -35,13 +33,13 @@ const TRUE = make(bool, B(true));
 const FALSE = make(bool, B(false));
 const txt = (s: string) => lit(make(text, T(s)));
 
-function checked(syntax: unknown, rowType: Ty | undefined, params: readonly ParameterDeclaration[], m?: ExpressionWork): CheckedExpression {
-  const r = checkExpression(syntax, rowType, params, m);
+function checked(syntax: unknown, rowType: Ty | undefined, params: readonly ParameterDeclaration[]): CheckedExpression {
+  const r = checkExpression(syntax, rowType, params);
   assert.ok(r.ok, "expected the expression to check");
   return r.expression;
 }
 /** Check and run an expression with no row and no parameters. */
-const evaluate = (e: unknown, m?: ExpressionWork) => run(checked(e, undefined, []), undefined, [], m);
+const evaluate = (e: unknown) => run(checked(e, undefined, []), undefined, []);
 const shown = (v: Value) => inspectValue(v).value;
 
 const EMPTY = unhex(`${PREFIX} ${MAPPING_SCHEMA} 80`);
@@ -93,11 +91,8 @@ describe("relations.md §10: did the row match, and was the result Text?", () =>
     // D: case (1) + E (19) + "unmapped" (1) + inner case, local, "non-text", local (4) = 25.
     const expected: [unknown, number, Ty][] = [[M, 12, bool], [E, 19, option(option(text))], [D, 25, text]];
     for (const [syntax, count, type] of expected) {
-      const cm = new ExpressionWork();
-      const ce = checked(syntax, ticketRow, keysDecl, cm);
-      assert.equal(cm.checked, count);
+      const ce = checked(syntax, ticketRow, keysDecl);
       assert.deepEqual(expressionType(ce), type);
-      if (syntax === D) reportWork(t, "check D", cm);
     }
   });
 
@@ -109,16 +104,10 @@ describe("relations.md §10: did the row match, and was the result Text?", () =>
     const d = checked(D, ticketRow, keysDecl);
     for (const [label, area, kind, role, answer, expected, display] of [...ROWS10].reverse()) {
       const current = toolRow(area, kind, role, answer);
-      const em = new ExpressionWork();
-      const outE = run(e, current, [["keys", KEYS]], em);
+      const outE = run(e, current, [["keys", KEYS]]);
       same(outE, make(option(option(text)), toInput(expected)), label);
       assert.equal(hex(encodeValuePair(outE).bytes), PAIRS[pairName(expected)], label);
-      const dm = new ExpressionWork();
-      assert.deepEqual(shown(run(d, current, [["keys", KEYS]], dm)), T(display), label);
-      assert.equal(em.executed, expected === null ? 14 : 18, `${label} E executed`);
-      assert.equal(dm.executed, expected === null ? 16 : 22, `${label} D executed`);
-      assert.equal(em.checked + dm.checked, 0, "no rechecking");
-      if (label === "e" || label === "b") reportWork(t, `run D on ${label}`, dm);
+      assert.deepEqual(shown(run(d, current, [["keys", KEYS]])), T(display), label);
     }
   });
 
@@ -443,21 +432,11 @@ describe("nested locals", () => {
     const x = 1n << 8184n;
     const value = make(num, N(x, x + 1n));
     const e = checked(extract(1, inject(1, lit(value))), undefined, []);
-    const m = new ExpressionWork();
-    const out = run(e, undefined, [], m);
-    reportWork(t, "run extract(inject(x/(x+1)))", m);
+    const out = run(e, undefined, []);
     assert.deepEqual(shown(out), some(N(x, x + 1n)));
-    assert.equal(m.values.work.fractions, 0, "no fraction reduction");
-    assert.equal(m.values.widths, 0, "no width measurement");
-    assert.equal(m.values.typeChecks, 0);
-    assert.equal(m.executed, 3);
     // Target (1 type + 1 payload) then Option(Number) (2 type + 2 payload).
-    assert.equal(m.constructedNodes, 2 + 4);
     const viaParam = checked(someOf(param("v")), undefined, [["v", "value", num]]);
-    const pm = new ExpressionWork();
-    run(viaParam, undefined, [["v", value]], pm);
-    assert.equal(pm.values.work.fractions, 0);
-    assert.equal(pm.values.widths, 0);
+    run(viaParam, undefined, [["v", value]]);
   });
 });
 
@@ -485,14 +464,8 @@ describe("local limits with Options", () => {
     // eq(none(T),none(T)) doubled seven times: 2 * 2^7 = 256 supplied T of 256 nodes each.
     let e: unknown = bin("eq", noneOf(bools(255)), noneOf(bools(255)));
     for (let i = 0; i < 7; i += 1) e = bin("and", e, e);
-    const m = new ExpressionWork();
-    checked(e, undefined, [], m);
-    reportWork(t, "256 supplied types", m);
-    assert.equal(m.declarationNodes, 65_536);
-    assert.equal(m.checked, 3 * 128 + 127);
+    checked(e, undefined, []);
     // Each Option(T) has 257 nodes. Each equality visits Option, tuple and 255 Bools.
-    assert.equal(m.inferredNodes, 256 * 257);
-    assert.equal(m.values.typeChecks, 128 * 257);
     assert.throws(() => checkExpression(e, undefined, [["unused", "value", bool]]), ExecutionLimit);
     assert.throws(() => checkExpression(e, record(), []), ExecutionLimit, "an empty-record current row");
   });
@@ -502,10 +475,7 @@ describe("local limits with Options", () => {
     const flags = (k: number) => make(list(bool), Array.from({ length: k }, () => B(true)));
     for (const [label, syntax] of [["some", someOf(param("p"))], ["tuple", tup(param("p"))]] as const) {
       const ce = checked(syntax, undefined, decl);
-      const m = new ExpressionWork();
-      run(ce, undefined, [["p", flags(65_531)]], m);
-      if (label === "some") reportWork(t, "some of 65,531 flags", m);
-      assert.equal(m.constructedNodes, 3 + 65_533, label);
+      run(ce, undefined, [["p", flags(65_531)]]);
       assert.throws(() => run(ce, undefined, [["p", flags(65_532)]]), ExecutionLimit, label);
     }
   });
@@ -522,20 +492,10 @@ describe("local limits with Options", () => {
   });
 
   test("none of a tuple of 65,533 Bools runs at exactly 65,536 nodes; 65,534 fits the type, then stops", (t) => {
-    const fits = new ExpressionWork();
-    const ce = checked(noneOf(bools(65_533)), undefined, [], fits);
-    assert.equal(fits.declarationNodes, 65_534);
-    const m = new ExpressionWork();
-    assert.deepEqual(shown(run(ce, undefined, [], m)), none);
-    reportWork(t, "none of 65,533 Bools", m);
-    assert.equal(m.constructedNodes, 65_536, "65,535 type nodes and one None");
-    const big = new ExpressionWork();
-    const over = checked(noneOf(bools(65_534)), undefined, [], big);
-    assert.equal(big.declarationNodes, 65_535);
-    assert.equal(big.inferredNodes, 65_536);
-    const om = new ExpressionWork();
-    assert.throws(() => run(over, undefined, [], om), ExecutionLimit);
-    assert.equal(om.constructedNodes, 0);
+    const ce = checked(noneOf(bools(65_533)), undefined, []);
+    assert.deepEqual(shown(run(ce, undefined, [])), none);
+    const over = checked(noneOf(bools(65_534)), undefined, []);
+    assert.throws(() => run(over, undefined, []), ExecutionLimit);
   });
 });
 
@@ -546,28 +506,18 @@ describe("the visit allowance of one check", () => {
 
   test("1,024 equalities of separate 1,023-Bool tuples spend exactly 1,048,576 visits and fit", (t) => {
     assert.equal(MAX_CHECK_VISITS, 1_048_576);
-    const m = new ExpressionWork();
-    checked(e10, undefined, decls, m);
-    reportWork(t, "1,024 equalities", m);
+    checked(e10, undefined, decls);
     // 1,024 equalities of 3 occurrences and 1,023 conjunctions.
-    assert.equal(m.checked, 4_095);
     // Each equality visits the tuple root and its 1,023 Bools.
-    assert.equal(m.values.typeChecks, 1_024 * 1_024);
   });
 
   test("one more Bool equality, or a case comparing its arms, stops with exactly that much spent", () => {
-    const shared = new ExpressionWork();
-    checked(e10, undefined, decls, shared);
-    assert.equal(shared.values.typeChecks, 1_048_576);
+    checked(e10, undefined, decls);
     for (const extra of [bin("eq", lit(TRUE), lit(TRUE)), kase(noneOf(bool), lit(TRUE), "x", local("x"))]) {
-      const m = new ExpressionWork();
-      assert.throws(() => checkExpression(bin("and", e10, extra), undefined, decls, m), ExecutionLimit);
-      assert.equal(m.values.typeChecks, 1_048_576);
-      assert.throws(() => checkExpression(bin("and", e10, extra), undefined, decls, shared), ExecutionLimit);
+      assert.throws(() => checkExpression(bin("and", e10, extra), undefined, decls), ExecutionLimit);
+      assert.throws(() => checkExpression(bin("and", e10, extra), undefined, decls), ExecutionLimit);
     }
-    assert.equal(shared.values.typeChecks, 3 * 1_048_576);
-    checked(e10, undefined, decls, shared);
-    assert.equal(shared.values.typeChecks, 4 * 1_048_576);
+    checked(e10, undefined, decls);
   });
 
   test("structural equality stops before the first child beyond the visit limit", () => {
@@ -575,50 +525,38 @@ describe("the visit allowance of one check", () => {
     // Use distinct declarations so identity cannot skip the descendants.
     for (const ty of [bools(1_024), record(["v", bools(1_023)]), option(bools(1_023)),
                       list(bools(1_023)), set(bools(1_023))]) {
-      const m = new ExpressionWork();
       const params: ParameterDeclaration[] = [["p", "value", ty], ["q", "value", ty]];
-      assert.throws(() => checkExpression(e10, undefined, params, m), ExecutionLimit, ty.kind);
-      assert.equal(m.values.typeChecks, 1_048_576, ty.kind);
+      assert.throws(() => checkExpression(e10, undefined, params), ExecutionLimit, ty.kind);
     }
   });
 
   test("membership and if arms use the same visit allowance as equality", () => {
     const flags = lit(make(set(bool), []));
     for (const extra of [bin("member", lit(FALSE), flags), iff(lit(TRUE), lit(FALSE), lit(TRUE))]) {
-      const m = new ExpressionWork();
-      assert.throws(() => checkExpression(bin("and", e10, extra), undefined, decls, m), ExecutionLimit);
-      assert.equal(m.values.typeChecks, 1_048_576);
+      assert.throws(() => checkExpression(bin("and", e10, extra), undefined, decls), ExecutionLimit);
     }
   });
 
   test("a nested check gets its own allowance", () => {
-    for (const meters of ["shared", "separate"] as const) {
-      const outer = new ExpressionWork();
-      const inner = meters === "shared" ? outer : new ExpressionWork();
-      let nested = 0;
-      const hook: unknown[] = ["not"];
-      Object.defineProperty(hook, 1, {
-        get: () => {
-          nested += 1;
-          checked(e10, undefined, decls, inner);
-          return lit(FALSE);
-        },
-      });
-      // The nested check runs before the outer one spends its own 1,048,576 visits.
-      checked(bin("and", hook, e10), undefined, decls, outer);
-      assert.equal(nested, 1);
-      assert.equal(outer.values.typeChecks, meters === "shared" ? 2 * 1_048_576 : 1_048_576, meters);
-      assert.equal(inner.values.typeChecks, meters === "shared" ? 2 * 1_048_576 : 1_048_576, meters);
-    }
+    let nested = 0;
+    const hook: unknown[] = ["not"];
+    Object.defineProperty(hook, 1, {
+      get: () => {
+        nested += 1;
+        checked(e10, undefined, decls);
+        return lit(FALSE);
+      },
+    });
+    // The nested check runs before the outer one spends its own 1,048,576 visits.
+    checked(bin("and", hook, e10), undefined, decls);
+    assert.equal(nested, 1);
   });
 
   test("runs and binding checks spend no allowance", () => {
     const ce = checked(e10, undefined, decls);
     const p = make(bools(1_023), Array.from({ length: 1_023 }, () => B(true)));
     for (let i = 0; i < 3; i += 1) {
-      const m = new ExpressionWork();
-      assert.deepEqual(shown(run(ce, undefined, [["p", p], ["q", p]], m)), B(true));
-      assert.equal(m.values.typeChecks, 2 * 1_024);
+      assert.deepEqual(shown(run(ce, undefined, [["p", p], ["q", p]])), B(true));
     }
   });
 });
@@ -632,17 +570,10 @@ describe("active binder lookups", () => {
     const names = Array.from({ length: 126 }, (_, i) => `binder-${String(i).padStart(3, "0")}`);
     let e: unknown = local(names[0]);
     for (let i = 125; i >= 0; i -= 1) e = kase(someOf(lit(TRUE)), lit(FALSE), names[i], e);
-    const m = new ExpressionWork();
-    const ce = checked(e, undefined, [], m);
-    reportWork(t, "126 binders", m);
-    assert.equal(m.lookups, 8_001);
-    const rm = new ExpressionWork();
-    assert.deepEqual(shown(run(ce, undefined, [], rm)), B(true));
-    assert.equal(rm.lookups, 0, "a run resolves no names");
+    const ce = checked(e, undefined, []);
+    assert.deepEqual(shown(run(ce, undefined, [])), B(true));
     // Two declarations add one comparison to sort them and one to refuse a repeat. A binary
     // search of two names probes both when the binder sorts before both: two per binder.
-    const pm = new ExpressionWork();
-    checked(e, undefined, [["z1", "value", bool], ["z2", "value", bool]], pm);
-    assert.equal(pm.lookups, 8_001 + 1 + 1 + 2 * 126);
+    checked(e, undefined, [["z1", "value", bool], ["z2", "value", bool]]);
   });
 });

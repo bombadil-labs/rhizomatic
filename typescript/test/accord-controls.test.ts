@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  calculationCorrection, calculationCorrections, calculationCorrelate, calculationCorrelateRow, calculationExists, calculationPair, calculationSite, calculationSourceRead,
-  calculationSourceRow, calculationSourceUse, calculationUse, CalculationWork,
+  calculationCorrection, calculationCorrections, calculationCorrelate, calculationCorrelateRow, calculationExists, calculationPair, calculationSite, calculationSourceRead, calculationSourceRow, calculationSourceUse, calculationUse,
 } from "../src/calculation.ts";
 import { correctionJudgment, inspectCorrection } from "../src/correct.ts";
 import {
@@ -323,10 +322,8 @@ describe("demand: hidden reads, sparse parameters, idle instructions and empty i
     top[10] = arrayItems(emptyG.basis)[10]!;
     top[11] = arrayItems(emptyG.basis)[11]!;
     const basis = ar(...top);
-    const meter = new CalculationWork();
-    const calc = calculated(basis, graphOf(accord(), []), meter);
-    const rule = meter.rule;
-    assert.deepEqual([rule.visits, rule.indexes, rule.keys, rule.lookups, rule.predicateRuns], [5, 1, 7, 0, 0]);
+    const calc = calculated(basis, graphOf(accord(), []));
+    void calc;
     for (let e = 0; e < 5; e += 1) {
       const site = calculationCorrelate(calc, 0, e, 0, 0)!;
       assert.deepEqual([site.sources, site.size, site.combinations], [0, 7, []]);

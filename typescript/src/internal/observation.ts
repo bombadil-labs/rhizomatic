@@ -1,7 +1,7 @@
 // Sealed observations at Answer and Candidates levels: spec/alg2/10-observations.md §1 and 12-result-bytes.md §§1–2.
 
-import { ExecutionLimit, Unimplemented, Work } from "../restricted.ts";
-import { compareValues, ValueWork, type Value } from "../value.ts";
+import { ExecutionLimit, Unimplemented } from "../restricted.ts";
+import { compareValues, type Value } from "../value.ts";
 import type { Site } from "./program.ts";
 
 /** One exposed field: an exact root output label and its full checked value, type included. Borrowed, never copied. */
@@ -134,49 +134,6 @@ function copySite(site: Site): Site {
 /** The local ceiling of field pairs compared by one comparison, both records together. */
 export const MAX_FIELD_PAIRS = 64;
 
-export class ObservationWork {
-  readonly #value: ValueWork;
-  #comparisons = 0;
-  #unavailable = 0;
-  #labels = 0;
-  #fieldPairs = 0;
-  #siteSteps = 0;
-
-  constructor(value: ValueWork = new ValueWork()) {
-    if (!Work.isWork(ValueWork.budget(value))) throw new TypeError("an ObservationWork needs a ValueWork");
-    this.#value = value;
-  }
-
-  static isObservationWork(x: unknown): x is ObservationWork {
-    return typeof x === "object" && x !== null && #comparisons in x;
-  }
-
-  get value() { return this.#value; }
-  get comparisons() { return this.#comparisons; }
-  get unavailable() { return this.#unavailable; }
-  get labels() { return this.#labels; }
-  get fieldPairs() { return this.#fieldPairs; }
-  get siteSteps() { return this.#siteSteps; }
-
-  toJSON() {
-    return {
-      comparisons: this.#comparisons,
-      unavailable: this.#unavailable,
-      labels: this.#labels,
-      fieldPairs: this.#fieldPairs,
-      siteSteps: this.#siteSteps,
-      value: this.#value.toJSON(),
-    };
-  }
-
-  static valueMeter(m: ObservationWork) { return m.#value; }
-  static comparison(m: ObservationWork): void { m.#comparisons++; }
-  static unavailable(m: ObservationWork): void { m.#unavailable++; }
-  static label(m: ObservationWork): void { m.#labels++; }
-  static fieldPair(m: ObservationWork): void { m.#fieldPairs++; }
-  static siteStep(m: ObservationWork): void { m.#siteSteps++; }
-}
-
 export type ObservationLevel = "answer" | "candidates";
 
 /** A level of the first two; basis and replay stop locally; anything else throws TypeError. */
@@ -192,18 +149,12 @@ export function compareObservations(
   a: Observation | null | undefined,
   b: Observation | null | undefined,
   level: ObservationLevel,
-  meter: ObservationWork = new ObservationWork(),
 ): Comparison {
-  if (!ObservationWork.isObservationWork(meter)) throw new TypeError("the meter must be an ObservationWork");
   const want = checkedLevel(level);
   const left = a === null || a === undefined ? null : observationState(a);
   const right = b === null || b === undefined ? null : observationState(b);
-  ObservationWork.comparison(meter);
   const available = (s: ObservationState | null) => s !== null && !(want === "candidates" && s.form === "answer");
-  if (!available(left) || !available(right)) {
-    ObservationWork.unavailable(meter);
-    return "unavailable";
-  }
+  if (!available(left) || !available(right)) return "unavailable";
   const x = left!;
   const y = right!;
   if (x.form === "refusal" || y.form === "refusal") {
@@ -213,7 +164,6 @@ export function compareObservations(
     const q = y.site!;
     if (p.length !== q.length) return "different";
     for (let i = 0; i < p.length; i += 1) {
-      ObservationWork.siteStep(meter);
       if (p[i]![0] !== q[i]![0] || p[i]![1] !== q[i]![1]) return "different";
     }
     return "equal";
@@ -224,20 +174,17 @@ export function compareObservations(
   for (const [l, r] of records) {
     if (l.fields.length !== r.fields.length) return "different";
     for (const f of l.fields) {
-      ObservationWork.label(meter);
       if (!r.index.has(f.label)) return "different";
     }
   }
   let pairs = 0;
   for (const [l] of records) pairs += l.fields.length;
   if (pairs > MAX_FIELD_PAIRS) throw new ExecutionLimit(`a comparison exceeds ${MAX_FIELD_PAIRS} field pairs`);
-  const vm = ObservationWork.valueMeter(meter);
   for (const [l, r] of records) {
     for (const f of l.fields) {
       const g = r.fields[r.index.get(f.label)!]!;
-      ObservationWork.fieldPair(meter);
       // compareValues checks the exact type before any element.
-      const c = compareValues(f.value, g.value, vm);
+      const c = compareValues(f.value, g.value);
       if (!c.ok || c.order !== "equal") return "different";
     }
   }

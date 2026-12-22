@@ -1,7 +1,7 @@
 // Restricted CBOR framing and layout reading shared by assertions, proofs and files: spec/alg2/02-assertion-bytes.md §1.
 
-import { isUtf8 } from "node:buffer";
 import { isSharedArrayBuffer } from "node:util/types";
+import { scanItem } from "./internal/framing.ts";
 
 /** A recognized form needs a check this witness does not implement. */
 export class Unimplemented extends Error {
@@ -94,181 +94,22 @@ export function stableBytes(bytes: Uint8Array): Uint8Array {
 
 const strictUtf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
-export let memberWork: (outer: Work | null) => Work;
-
-export class Work {
-  #fractions = 0;
-  #framed = 0;
-  #items = 0;
-  #comparisons = 0;
-  #compared = 0;
-  #copied = 0;
-  #hashes = 0;
-  #hashed = 0;
-  #bodies = 0;
-  #verifications = 0;
-  #retained = 0;
-  #outer: Work | null = null;
-
-  static isWork(value: unknown): value is Work {
-    return typeof value === "object" && value !== null && #fractions in value;
-  }
-
-  static checkIntake(value: unknown): asserts value is Work {
-    if (!Work.isWork(value) || value.#outer !== null) throw new TypeError("expected an unlinked intake Work");
-  }
-
-  get fractions() { return this.#fractions; }
-  get framed() { return this.#framed; }
-  get items() { return this.#items; }
-  static itemCount(work: Work): number { return work.#items; }
-  get comparisons() { return this.#comparisons; }
-  get compared() { return this.#compared; }
-  get copied() { return this.#copied; }
-  get hashed() { return this.#hashed; }
-  static hashCount(work: Work): number { return work.#hashes; }
-  get retained() { return this.#retained; }
-  get bodies() { return this.#bodies; }
-  get verifications() { return this.#verifications; }
-
-  toJSON() {
-    return {
-      framed: this.#framed,
-      items: this.#items,
-      comparisons: this.#comparisons,
-      compared: this.#compared,
-      copied: this.#copied,
-      hashed: this.#hashed,
-      bodies: this.#bodies,
-      verifications: this.#verifications,
-      retained: this.#retained,
-      fractions: this.#fractions,
-    };
-  }
-
-  static {
-    memberWork = (outer) => {
-      if (outer !== null) Work.checkIntake(outer);
-      const work = new Work();
-      work.#outer = outer;
-      return work;
-    };
-  }
-
-  static chargeFraction(work: Work, a: number, b: number): void {
-    if (!Number.isSafeInteger(a) || a < 1 || !Number.isSafeInteger(b) || b < 1) {
-      throw new TypeError("fraction widths must be positive safe integers");
-    }
-    for (let m: Work | null = work; m !== null; m = m.#outer) {
-      const remaining = FRACTION_BUDGET - m.#fractions;
-      if (a > remaining || b > remaining || a * b > remaining) {
-        throw new ExecutionLimit(`a fraction check exceeds the budget of ${FRACTION_BUDGET} units`);
-      }
-    }
-    for (let m: Work | null = work; m !== null; m = m.#outer) m.#fractions += a * b;
-  }
-
-  static frame(work: Work, octets: number, items: number): void {
-    for (let m: Work | null = work; m !== null; m = m.#outer) {
-      m.#framed += octets;
-      m.#items += items;
-    }
-  }
-
-  static compare(work: Work, octets: number): void {
-    for (let m: Work | null = work; m !== null; m = m.#outer) {
-      m.#comparisons++;
-      m.#compared += octets;
-    }
-  }
-
-  static copy(work: Work, octets: number): void { for (let m: Work | null = work; m !== null; m = m.#outer) m.#copied += octets; }
-  static hash(work: Work, octets: number): void {
-    for (let m: Work | null = work; m !== null; m = m.#outer) {
-      m.#hashes++;
-      m.#hashed += octets;
-    }
-  }
-  static retain(work: Work, octets: number): void { for (let m: Work | null = work; m !== null; m = m.#outer) m.#retained += octets; }
-  static decodeBody(work: Work): void { for (let m: Work | null = work; m !== null; m = m.#outer) m.#bodies++; }
-  static verify(work: Work): void { for (let m: Work | null = work; m !== null; m = m.#outer) m.#verifications++; }
-}
-
 /** 02 §1 framing: tracks outstanding items starting at 1; every outstanding item requires >= 1 octet so counts are bounded against remaining bytes. O(n) at any nesting depth. */
-export function framed(bytes: Uint8Array, work: Work = new Work()): boolean {
-  return itemEnd(bytes, 0, work) === bytes.length;
+export function framed(bytes: Uint8Array): boolean {
+  return itemEnd(bytes, 0) === bytes.length;
 }
 
 /** Offset just after the first complete restricted item at start, without scanning trailing octets, or null if invalid. */
-export function itemEnd(bytes: Uint8Array, start: number, work: Work = new Work()): number | null {
-  if (!Number.isSafeInteger(start) || start < 0 || start >= bytes.length) return null;
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let items = 0;
-  let outstanding = 1;
-  let bignum = false; // the next item is the magnitude of a bignum tag
-  let at = start;
-  try {
-    while (outstanding > 0) {
-      if (at >= bytes.length) return null;
-      outstanding -= 1;
-      items++;
-      const major = bytes[at]! >> 5;
-      const info = bytes[at]! & 0x1f;
-      at += 1;
-      if (bignum && major !== 2) return null;
-      if (major === 7) {
-        if (info < 20 || info > 22) return null; // only false, true and null
-        continue;
-      }
-      // A definite argument in its shortest form. 28–31 are reserved or indefinite.
-      let argument: number | bigint = info;
-      if (info > 27) return null;
-      if (info >= 24) {
-        const width = 1 << (info - 24);
-        if (bytes.length - at < width) return null;
-        if (width === 1) argument = view.getUint8(at);
-        else if (width === 2) argument = view.getUint16(at);
-        else if (width === 4) argument = view.getUint32(at);
-        else argument = view.getBigUint64(at);
-        at += width;
-        const floor = width === 1 ? 24 : width === 2 ? 0x100 : width === 4 ? 0x10000 : 0x100000000n;
-        if (argument < floor) return null;
-      }
-      // Octets left for this item's contents once each other outstanding item has one.
-      const spare = bytes.length - at - outstanding;
-      if (major === 2 || major === 3) {
-        if (spare < 0 || argument > spare) return null;
-        const end = at + Number(argument);
-        if (major === 3 && !isUtf8(bytes.subarray(at, end))) return null;
-        // A bignum magnitude is at least 2^64: nine or more octets with no leading zero.
-        if (bignum && (end - at < 9 || bytes[at] === 0)) return null;
-        bignum = false;
-        at = end;
-      } else if (major === 4) {
-        if (spare < 0 || argument > spare) return null;
-        outstanding += Number(argument);
-      } else if (major === 6) {
-        // Only the bignum tags 2 and 3, each on one following byte string.
-        if (argument !== 2 && argument !== 3) return null;
-        if (spare < 1) return null;
-        bignum = true;
-        outstanding += 1;
-      } else if (major === 5) {
-        return null;
-      }
-    }
-    return at;
-  } finally {
-    Work.frame(work, at - start, items);
-  }
+export function itemEnd(bytes: Uint8Array, start: number): number | null {
+  const scanned = scanItem(bytes, start);
+  return scanned === null ? null : scanned.end;
 }
 
 /** Unsigned octet order, proper prefix first. */
-export function compareBytes(a: Uint8Array, b: Uint8Array, work: Work = new Work()): number {
+export function compareBytes(a: Uint8Array, b: Uint8Array): number {
   const n = Math.min(a.length, b.length);
   let i = 0;
   while (i < n && a[i] === b[i]) i += 1;
-  Work.compare(work, i < n ? i + 1 : i);
   if (i < n) return a[i]! - b[i]!;
   return a.length - b.length;
 }

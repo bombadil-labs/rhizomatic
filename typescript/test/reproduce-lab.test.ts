@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/basis.ts";
 import { replayItemBytes } from "../src/replay.ts";
-import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot, runReplay, RetainWork } from "../src/retain.ts";
-import { runBasis, ProduceWork } from "../src/produce.ts";
+import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot, runReplay } from "../src/retain.ts";
+import { runBasis } from "../src/produce.ts";
 import { rootBindingBytes } from "../src/root.ts";
 import { ar, hex, sha, tx } from "./hand.ts";
 import { choiceOf, selectionOf } from "./root-fixture.ts";
@@ -47,7 +47,6 @@ function repeat(claim: Claim, o: RetainInputs, stores: Parameters<typeof transpo
     const e = verifyClaim(claimOf(claim.evaluation, edited, claim.invocation), o, { rosters: t.rosters, bodies: t.bodies, held: t.held });
     assert.equal(e.r.ok, false, `edited ${which}`);
     // The run and the evaluation agree; the Basis differs.
-    assert.deepEqual([e.meter.comparisons, e.meter.assemblies], [2, 3], which);
   }
   return { t, asked };
 }
@@ -201,7 +200,6 @@ describe("names, idle sites, premises and flows", () => {
     assert.deepEqual(sized(plain.evaluation), [91, "51bbd88eb284a627ca4ae1308116181ddd8185c1fb617bad60c44854fe1645fb"]);
     const v = verifyClaim(plain, recipient(), x);
     assert.equal(v.r.ok, true);
-    assert.deepEqual([v.meter.indexed, v.meter.pins, v.meter.answers, v.meter.lookups], [0, 0, 0, 0]);
     const premise = claimOf(ev(reviewed()), relayBasis(), root);
     assert.deepEqual(sized(premise.evaluation), [153, "3bbc45c902e06c9b14f67e8b435e9763e6a7f4697dadc5c181c439ac89ee0849"]);
     assert.equal(verifyClaim(premise, recipient(reviewed()), x).r.ok, true);
@@ -211,7 +209,6 @@ describe("names, idle sites, premises and flows", () => {
     // The idle argument flow to Filter denied: binding refuses.
     const denied = verifyClaim(plain, recipient(undefined, (d) => d.kind !== "argument"), x);
     assert.equal(denied.r.ok, false);
-    assert.deepEqual([denied.meter.question.refusals, denied.meter.listings], [1, 0]);
   });
 
   test("4.18's context mismatch stops before a throwing argument getter", () => {
@@ -229,7 +226,6 @@ describe("names, idle sites, premises and flows", () => {
     const never = () => assert.fail("nothing is asked");
     const v = verifyClaim(claim, { ...base, args: armed }, { rosters: never, bodies: never, held: never, context: emptyContext() });
     assert.equal(v.r.ok, false);
-    assert.deepEqual([v.meter.question.contexts, v.meter.question.negatives, v.meter.question.bindings], [1, 1, 0]);
     // With the matching context the argument getter is reached and its exception propagates unchanged.
     assert.throws(() => verifyClaim(claim, { ...base, args: armed }, { rosters: never, bodies: never, held: never, context: valueOf(reviewed()) }),
       /an argument was read/);
@@ -240,9 +236,9 @@ describe("names, idle sites, premises and flows", () => {
     const log: unknown[] = [];
     const call = (level: string, f: "basis" | "replay") => () => f === "basis"
       ? runBasis(o.selection(), o.args() as never, o.answers, o.candidates ?? [], level as never, false, null, o.table(log) as never,
-        (o.assignments ?? []) as never, [], () => true, new ProduceWork())
+        (o.assignments ?? []) as never, [], () => true)
       : runReplay(o.selection(), o.args() as never, o.answers, o.candidates ?? [], level as never, false, null, o.table(log) as never,
-        (o.assignments ?? []) as never, [], () => true, emptyContext(), new RetainWork());
+        (o.assignments ?? []) as never, [], () => true, emptyContext());
     for (const level of ["answer", "candidates"]) assert.throws(call(level, "basis"), TypeError, level);
     for (const level of ["answer", "candidates", "basis"]) assert.throws(call(level, "replay"), TypeError, level);
     assert.equal(call("basis", "basis")().outcome.ok, true);

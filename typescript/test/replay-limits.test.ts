@@ -5,7 +5,7 @@ import * as internal from "../src/internal/replay.ts";
 import { decodeReplayWith, loweredReplay, REPLAY_LIMITS, type ReplayLimits } from "../src/internal/replay.ts";
 import {
   decodeReplayItem, evaluationAuthentication, evaluationContext, evaluationInvocation, evaluationRequest, evaluationRevision, isReplayItem,
-  replayBasis, replayEvaluation, ReplayItem, replayItemBytes, replayItemDigest, replayItemKind, replayItemLength, ReplayWork, sameReplayItem,
+  replayBasis, replayEvaluation, ReplayItem, replayItemBytes, replayItemDigest, replayItemKind, replayItemLength, sameReplayItem,
 } from "../src/replay.ts";
 import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
 import { INCOMING_T, incomingKey, int, rec, tg } from "./hand.ts";
@@ -23,17 +23,17 @@ const big = (h: string): Uint8Array => {
   return b;
 };
 const lim = (o: Partial<ReplayLimits>) => loweredReplay({ ...REPLAY_LIMITS, ...o });
-const run = (h: string | Uint8Array, limits: ReplayLimits = REPLAY_LIMITS, meter = new ReplayWork(), domain: "evaluation" | "replay" = "evaluation"): string => {
+const run = (h: string | Uint8Array, limits: ReplayLimits = REPLAY_LIMITS, domain: "evaluation" | "replay" = "evaluation"): string => {
   try {
-    const d = decodeReplayWith(domain, typeof h === "string" ? big(h) : h, undefined, meter, limits);
+    const d = decodeReplayWith(domain, typeof h === "string" ? big(h) : h, undefined, limits);
     return d.ok ? "decodes" : d.reason;
   } catch (error) {
     if (error instanceof ExecutionLimit) return "limit";
     throw error;
   }
 };
-const item = (h: string | Uint8Array, domain: "evaluation" | "replay" = "evaluation", expected?: Uint8Array, meter?: ReplayWork) => {
-  const d = decodeReplayItem(domain, typeof h === "string" ? big(h) : h, expected, meter);
+const item = (h: string | Uint8Array, domain: "evaluation" | "replay" = "evaluation", expected?: Uint8Array) => {
+  const d = decodeReplayItem(domain, typeof h === "string" ? big(h) : h, expected);
   assert.ok(d.ok, `decodes: ${d.ok ? "" : d.reason}`);
   return d.item;
 };
@@ -80,7 +80,7 @@ describe("host arguments, ownership and handles", () => {
     assert.deepEqual(decodeReplayItem("replay", inside, unhex(TWO.evaluation.digest)), { ok: false, reason: "address-mismatch" });
   });
 
-  test("detached views, non-views, bad domains, bad digests and forged or proxied meters throw TypeError", () => {
+  test("detached views, non-views, bad domains and bad digests throw TypeError", () => {
     const buf = new ArrayBuffer(unhex(E2).length);
     new Uint8Array(buf).set(unhex(E2));
     const view = new Uint8Array(buf);
@@ -93,31 +93,21 @@ describe("host arguments, ownership and handles", () => {
       assert.throws(() => decodeReplayItem(d as "replay", unhex(R2)), TypeError, String(d));
     }
     for (const n of [0, 31, 33]) assert.throws(() => decodeReplayItem("replay", unhex(R2), new Uint8Array(n)), TypeError);
-    const m = new ReplayWork();
-    for (const bad of [{}, Object.create(ReplayWork.prototype), new Proxy(m, {}), null]) {
-      assert.throws(() => decodeReplayItem("replay", unhex(R2), undefined, bad as ReplayWork), TypeError);
-    }
-    // Host arguments are checked before any count, even for an oversized input.
-    assert.equal(m.items, 0);
-    assert.throws(() => decodeReplayWith("evaluation", new Uint8Array(17_000_000), undefined, {}, REPLAY_LIMITS), TypeError);
-    assert.throws(() => decodeReplayWith("other", new Uint8Array(17_000_000), undefined, m, REPLAY_LIMITS), TypeError);
-    assert.throws(() => decodeReplayWith("evaluation", unhex(E2), undefined, m, { ...REPLAY_LIMITS, requests: 2_000 }), TypeError);
+    // Host arguments are checked before the octet ceiling.
+    assert.throws(() => decodeReplayWith("other", new Uint8Array(17_000_000), undefined, REPLAY_LIMITS), TypeError);
+    assert.throws(() => decodeReplayWith("evaluation", unhex(E2), undefined, { ...REPLAY_LIMITS, requests: 2_000 }), TypeError);
     assert.throws(() => loweredReplay({ ...REPLAY_LIMITS, octets: -1 }), TypeError);
-    assert.equal(m.items, 0);
   });
 
   test("the octet ceiling: the true extent before copying, fitted and crossed", () => {
-    const m = new ReplayWork();
-    assert.throws(() => decodeReplayItem("evaluation", new Uint8Array(16_777_217), undefined, m), ExecutionLimit);
-    assert.deepEqual([m.items, m.evaluations, m.inputOctets, m.copiedOctets, m.framedOctets], [1, 1, 0, 0, 0]);
+    assert.throws(() => decodeReplayItem("evaluation", new Uint8Array(16_777_217)), ExecutionLimit);
     // 16,777,216 zero octets fit the ceiling and are refused by framing.
-    assert.equal(run(new Uint8Array(16_777_216), REPLAY_LIMITS, m), "invalid-encoding");
-    assert.equal(m.inputOctets, 16_777_216);
+    assert.equal(run(new Uint8Array(16_777_216), REPLAY_LIMITS), "invalid-encoding");
     const big = new Uint8Array(16_777_217);
     Object.defineProperty(big, "length", { value: 98 });
     assert.throws(() => decodeReplayItem("replay", big), ExecutionLimit);
-    assert.equal(run(R2, lim({ octets: 98 }), new ReplayWork(), "replay"), "decodes");
-    assert.equal(run(R2, lim({ octets: 97 }), new ReplayWork(), "replay"), "limit");
+    assert.equal(run(R2, lim({ octets: 98 }), "replay"), "decodes");
+    assert.equal(run(R2, lim({ octets: 97 }), "replay"), "limit");
     assert.equal(run(E2, lim({ octets: 577 })), "decodes");
     assert.equal(run(E2, lim({ octets: 576 })), "limit");
   });
@@ -175,31 +165,25 @@ describe("host arguments, ownership and handles", () => {
     assert.ok(Object.isFrozen(e) && Object.isFrozen(r));
   });
 
-  test("equality counts: equal copies, a length difference and a last-octet difference", () => {
-    const m = new ReplayWork();
+  test("equality: equal copies, a length difference and a last-octet difference", () => {
     const a = item(E2);
-    assert.equal(sameReplayItem(a, item(E2), m), true);
-    assert.deepEqual([m.equalities, m.equalityOctets], [1, 577]);
-    assert.equal(sameReplayItem(a, item(evaluationHex(spec({ authentications: [Y] }))), m), false);
-    assert.deepEqual([m.equalities, m.equalityOctets], [2, 577]);
+    assert.equal(sameReplayItem(a, item(E2)), true);
+    assert.equal(sameReplayItem(a, item(evaluationHex(spec({ authentications: [Y] })))), false);
     // The last octet of X's signature, flipped: same shape, same order, a different item.
     const last = E2.slice(0, -2) + (unhex(E2)[576]! ^ 1).toString(16).padStart(2, "0");
-    assert.equal(sameReplayItem(a, item(last), m), false);
-    assert.deepEqual([m.equalities, m.equalityOctets], [3, 577 + 577]);
+    assert.equal(sameReplayItem(a, item(last)), false);
     // Two Replay items with equal digests in both fields are still compared by their octets.
     const z = replayHex("00".repeat(32), "00".repeat(32));
-    assert.equal(sameReplayItem(item(z, "replay"), item(z, "replay"), m), true);
-    assert.deepEqual([m.equalities, m.hashes], [4, 0]);
+    assert.equal(sameReplayItem(item(z, "replay"), item(z, "replay")), true);
   });
 
   test("no limit can be raised and the class constructor refuses a caller", () => {
     for (const k of Object.keys(REPLAY_LIMITS) as (keyof ReplayLimits)[]) {
-      assert.throws(() => internal.decodeReplayWith("evaluation", unhex(E2), undefined, new ReplayWork(), { ...REPLAY_LIMITS, [k]: REPLAY_LIMITS[k] + 1 }), TypeError, k);
+      assert.throws(() => internal.decodeReplayWith("evaluation", unhex(E2), undefined, { ...REPLAY_LIMITS, [k]: REPLAY_LIMITS[k] + 1 }), TypeError, k);
     }
-    const viaInternal = internal.decodeReplayWith("evaluation", unhex(E2), undefined, new ReplayWork(), REPLAY_LIMITS);
+    const viaInternal = internal.decodeReplayWith("evaluation", unhex(E2), undefined, REPLAY_LIMITS);
     assert.ok(viaInternal.ok && isReplayItem(viaInternal.item));
-    assert.throws(() => internal.sameReplayItemWith(viaInternal.item, viaInternal.item, {}), TypeError);
-    assert.throws(() => internal.decodeReplayWith("evaluation", unhex(E2), undefined, new ReplayWork(), null as unknown as ReplayLimits), TypeError);
+    assert.throws(() => internal.decodeReplayWith("evaluation", unhex(E2), undefined, null as unknown as ReplayLimits), TypeError);
     assert.throws(() => Object.getOwnPropertyDescriptor(internal.ReplayItem.prototype, "constructor")!.value({}), TypeError);
     assert.ok(Object.isFrozen(REPLAY_LIMITS));
   });
@@ -227,7 +211,7 @@ describe("every ceiling fitted and crossed by one", () => {
   };
   const message = (h: string, limits: ReplayLimits): string => {
     try {
-      decodeReplayWith("evaluation", big(h), undefined, new ReplayWork(), limits);
+      decodeReplayWith("evaluation", big(h), undefined, limits);
     } catch (error) {
       if (error instanceof ExecutionLimit) return error.message;
       throw error;
@@ -271,27 +255,19 @@ describe("every ceiling fitted and crossed by one", () => {
     assert.equal(run(evaluationHex(spec({ requests: [{ ...TWO_REQUEST, authorities: issuers(1_025) }] }))), "limit");
     // 64 requests of 1,024 issuers fill 65,536 appearances; one more in a 65th request crosses.
     const appearances = (extra: boolean) => named(extra ? 65 : 64, (i) => (i < 64 ? issuers(1_024) : [G]));
-    const m = new ReplayWork();
-    assert.equal(run(evaluationHex(appearances(false)), REPLAY_LIMITS, m), "decodes");
-    assert.equal(m.authorities, 65_536);
+    assert.equal(run(evaluationHex(appearances(false)), REPLAY_LIMITS), "decodes");
     assert.equal(run(evaluationHex(appearances(true))), "limit");
     // 65,536 proof shapes (11,075,584 octets of Bstrs) fit; 65,537 one-octet entries cross at the head.
     const full = evaluationHex(spec({ authentications: range(65_536).map(proof) }));
-    const fm = new ReplayWork();
-    assert.equal(run(full, REPLAY_LIMITS, fm), "decodes");
-    assert.deepEqual([fm.proofShapes, fm.proofComparisons, fm.proofScanOctets], [65_536, 65_535, 65_536 * 167]);
+    assert.equal(run(full, REPLAY_LIMITS), "decodes");
     const items = evaluationItems(TWO_SPEC);
     const over = "88" + items.slice(0, 7).join("") + hd(4, 65_537) + "f6".repeat(65_537);
-    const om = new ReplayWork();
-    assert.equal(run(over, REPLAY_LIMITS, om), "limit");
-    assert.deepEqual([om.authentications, om.proofShapes, om.hashes], [0, 0, 0]);
+    assert.equal(run(over, REPLAY_LIMITS), "limit");
   });
 
   test("key nodes: an aggregate across keys, crossed by a valid, a malformed, a repeated and an absent-name key", () => {
     // A body key: record and Ref in type and payload, four nodes.
-    const m = new ReplayWork();
-    assert.equal(run(E2, REPLAY_LIMITS, m), "decodes");
-    assert.equal(m.keyNodes, 4);
+    assert.equal(run(E2, REPLAY_LIMITS), "decodes");
     const three = spec({ requests: [0, 1, 2].map((i) => ({ ...TWO_REQUEST, key: bodyKey(i) })) });
     assert.equal(run(evaluationHex(three), lim({ keyNodes: 12 })), "decodes");
     assert.equal(run(evaluationHex(three), lim({ keyNodes: 11 })), "limit");
@@ -314,12 +290,8 @@ describe("every ceiling fitted and crossed by one", () => {
       revisions: [["L", "01"], ["M", "01"], ["N", "01"]],
       requests: [{ ...TWO_REQUEST, authorities: [G] }, { ...TWO_REQUEST, name: "M", authorities: [G] }, { ...TWO_REQUEST, name: "N", authorities: last }],
     }));
-    const m = new ReplayWork();
-    assert.equal(run(three([G]), lim({ authorityAppearances: 3 }), m), "decodes");
-    assert.equal(m.authorities, 3);
-    const over = new ReplayWork();
-    assert.equal(run(three([[J, J, O_REF], G]), lim({ authorityAppearances: 3 }), over), "limit");
-    assert.deepEqual([over.authorities, over.sequences], [2, 5]);
+    assert.equal(run(three([G]), lim({ authorityAppearances: 3 })), "decodes");
+    assert.equal(run(three([[J, J, O_REF], G]), lim({ authorityAppearances: 3 })), "limit");
   });
 
   test("competing faults at an authority crossing; the same crossing under another profile and truncated", () => {
@@ -352,13 +324,8 @@ describe("per pair: nodes and type levels; one fraction budget across the contex
   test("65,536 nodes in a record context fit; one more stops; a tuple context crossing stops first", () => {
     // {l: List(Bool)} with m elements: record, list and Bool types (3), the record, the list and m payload nodes.
     const ctx = (t: string, m: number) => pair(ar(t, ar(...(t === "0e" ? [ar(tx("l"), ar("0c", "00"))] : [ar("0c", "00")]))), ar(hd(4, m) + "f5".repeat(m)));
-    // Everything but the context, measured on E2 whose empty context record costs 2 nodes.
-    const base = new ReplayWork();
-    assert.equal(run(E2, REPLAY_LIMITS, base), "decodes");
-    const others = base.typeNodes + base.valueNodes - 2;
-    const m = new ReplayWork();
-    assert.equal(run(evaluationHex(spec({ context: ctx("0e", 65_531) })), REPLAY_LIMITS, m), "decodes");
-    assert.equal(m.typeNodes + m.valueNodes - others, 65_536);
+    assert.equal(run(E2, REPLAY_LIMITS), "decodes");
+    assert.equal(run(evaluationHex(spec({ context: ctx("0e", 65_531) })), REPLAY_LIMITS), "decodes");
     assert.equal(run(evaluationHex(spec({ context: ctx("0e", 65_532) }))), "limit");
     // The same shape as a tuple: read whole first, so the crossing stops before the record test.
     assert.equal(run(evaluationHex(spec({ context: ctx("0f", 65_531) }))), "invalid-evaluation");
@@ -382,14 +349,9 @@ describe("per pair: nodes and type levels; one fraction budget across the contex
         { ...TWO_REQUEST, index: "incoming", key: targetKey(wide(512) * 2n, wide(512) + 1n) },
       ],
     }));
-    const m = new ReplayWork();
-    assert.equal(run(two(), REPLAY_LIMITS, m), "decodes");
-    const over = new ReplayWork();
-    assert.equal(run(two([1, 1]), REPLAY_LIMITS, over), "limit");
-    assert.equal(m.fractions, FRACTION_BUDGET);
-    assert.deepEqual([over.contexts, over.keys, over.fractions], [1, 1, FRACTION_BUDGET + 1 - 512 * 512]);
-    assert.equal(run(two(), REPLAY_LIMITS, m), "decodes");
-    assert.equal(m.fractions, 2 * FRACTION_BUDGET);
+    assert.equal(run(two(), REPLAY_LIMITS), "decodes");
+    assert.equal(run(two([1, 1]), REPLAY_LIMITS), "limit");
+    assert.equal(run(two(), REPLAY_LIMITS), "decodes");
   });
 
   test("a present name out of order stops at its crossing key; an absent name there refuses first", () => {
@@ -398,12 +360,8 @@ describe("per pair: nodes and type levels; one fraction budget across the contex
       revisions: [["L", "01"], ["M", "01"]], context: numberContext([512, 512], [512, 512], [512, 512], [512, 512]),
       requests: [{ ...TWO_REQUEST, name: "M" }, { ...TWO_REQUEST, name, index: "incoming", key: pair(INCOMING_T.t, incomingKey({ target: tg.num(1, 2) })) }],
     }));
-    const m = new ReplayWork();
-    assert.equal(run(h("L"), REPLAY_LIMITS, m), "limit");
-    assert.deepEqual([m.nameSearches, m.keys, m.fractions], [1, 1, FRACTION_BUDGET]);
-    const a = new ReplayWork();
-    assert.equal(run(h("K"), REPLAY_LIMITS, a), "invalid-evaluation");
-    assert.deepEqual([a.nameSearches, a.keys, a.fractions], [1, 1, FRACTION_BUDGET]);
+    assert.equal(run(h("L"), REPLAY_LIMITS), "limit");
+    assert.equal(run(h("K"), REPLAY_LIMITS), "invalid-evaluation");
     // With room for the unit, the present earlier name reaches the order check and fails there.
     const roomy = evaluationHex(spec({
       revisions: [["L", "01"], ["M", "01"]],
@@ -421,10 +379,8 @@ describe("per pair: nodes and type levels; one fraction budget across the contex
         context: numberContext([512, 512], [512, 512], [512, 512], [512, 512]),
         requests: [{ ...TWO_REQUEST, name: prefix + "z" }, { ...TWO_REQUEST, name, index: "incoming", key: targetKey(1n, 2n) }],
       }));
-      const meter = new ReplayWork();
       const present = names.includes(name);
-      assert.equal(run(h, REPLAY_LIMITS, meter), present ? "limit" : "invalid-evaluation");
-      assert.deepEqual([meter.nameSearches, meter.pairScans], [1, present ? 3 : 2]);
+      assert.equal(run(h, REPLAY_LIMITS), present ? "limit" : "invalid-evaluation");
     }
   });
 
@@ -436,55 +392,20 @@ describe("per pair: nodes and type levels; one fraction budget across the contex
   });
 });
 
-describe("repeated calls after stops, and linear counts", () => {
-  test("a meter reused across a stop, a refusal and a success: fresh allowances, accumulated counts", () => {
-    const m = new ReplayWork();
-    assert.equal(run(evaluationHex(spec({ requests: [{ ...TWO_REQUEST, authorities: [G, ...issuers(1_024, 0xe0000)] }] })), REPLAY_LIMITS, m), "limit");
-    assert.equal(run(evaluationHex(spec({ requests: [{ ...TWO_REQUEST, authorities: [] }] })), REPLAY_LIMITS, m), "invalid-evaluation");
-    assert.equal(run(E2, REPLAY_LIMITS, m), "decodes");
-    assert.equal(run(R2, REPLAY_LIMITS, m, "replay"), "decodes");
-    assert.deepEqual([m.items, m.evaluations, m.replays, m.hashes, m.hashedOctets], [4, 3, 1, 2, 577 + 98]);
-    // Sequence heads: revisions, requests, the oversized list (3); revisions, requests, the empty
-    // list (3); E2's four lists (4).
-    assert.equal(m.sequences, 3 + 3 + 4);
-    // Digest fields: one invocation each, then E2's three authority fields, then R2's two.
-    assert.equal(m.digests, 1 + 1 + (1 + 3) + 2);
+describe("repeated calls after stops, and large inputs", () => {
+  test("calls after a stop and a refusal each receive fresh allowances", () => {
+    assert.equal(run(evaluationHex(spec({ requests: [{ ...TWO_REQUEST, authorities: [G, ...issuers(1_024, 0xe0000)] }] })), REPLAY_LIMITS), "limit");
+    assert.equal(run(evaluationHex(spec({ requests: [{ ...TWO_REQUEST, authorities: [] }] })), REPLAY_LIMITS), "invalid-evaluation");
+    assert.equal(run(E2, REPLAY_LIMITS), "decodes");
+    assert.equal(run(R2, REPLAY_LIMITS, "replay"), "decodes");
   });
 
-  test("long shared prefixes, repeated names, long keys and a long revision scale linearly", () => {
-    const counts = (n: number, len: number) => {
-      const prefix = "p".repeat(len);
-      const revisions = range(n).map((i) => [prefix + i.toString().padStart(4, "0"), "01"] as const);
-      // Each name requested twice under two keys; the cursor stays on a repeated name.
-      const requests = revisions.flatMap(([name]) => [0, 1].map((k) => ({ ...TWO_REQUEST, name, key: bodyKey(k) })));
-      const h = evaluationHex(spec({ revisions, requests }));
-      const m = new ReplayWork();
-      assert.equal(run(h, REPLAY_LIMITS, m), "decodes");
-      return { octets: h.length / 2, m };
-    };
-    const a = counts(100, 1000);
-    const b = counts(200, 1000);
-    assert.equal(a.m.revisionComparisons, 99);
-    assert.equal(b.m.revisionComparisons, 199);
-    // Each adjacent revision comparison reads the shared prefix and the differing digit.
-    assert.ok(b.m.revisionOctets <= 2 * a.m.revisionOctets + 1010);
-    // Name steps: one per request found at the cursor, plus one per revision passed.
-    assert.equal(a.m.nameSteps, 200 + 99);
-    assert.equal(b.m.nameSteps, 400 + 199);
-    assert.ok(b.m.nameOctets <= 2 * a.m.nameOctets + 2 * 1010);
-    assert.deepEqual([a.m.nameSearches, b.m.nameSearches], [0, 0]);
-    assert.equal(b.m.tripleComparisons, 2 * a.m.tripleComparisons + 1);
-    assert.ok(b.m.framedOctets <= 2 * b.octets);
-    // A long revision is retained as a view: copied once with the input, never per use.
+  test("a long revision with 1,000 requests decodes and exposes views cleanly", () => {
     const long = "ab".repeat(1_000_000);
     const h = evaluationHex(spec({ revisions: [["L", long]], requests: range(1_000).map((i) => ({ ...TWO_REQUEST, key: bodyKey(i) })) }));
-    const m = new ReplayWork();
-    const e = item(h, "evaluation", undefined, m);
-    assert.ok(m.copiedOctets >= h.length / 2 && m.copiedOctets < h.length / 2 + 100_000);
+    const e = item(h, "evaluation");
     assert.equal(evaluationRequest(e, 999).revision, 0);
     assert.equal(evaluationRevision(e, 0).revision.length, 1_000_000);
-    // Equal key spans compared octet by octet through the first difference only.
-    assert.ok(m.tripleOctets < 1_000 * 64);
     assert.equal(evaluationRequest(e, 0).key !== evaluationRequest(e, 1).key, true);
     assert.equal(hex(replayItemDigest(e)), sha(h));
   });
@@ -494,10 +415,8 @@ describe("repeated calls after stops, and linear counts", () => {
     const items = evaluationItems(TWO_SPEC);
     assert.equal(run("88" + items.slice(0, 4).join("") + "9b0000000100000000"), "invalid-encoding");
     // 17,409 one-octet entries are framed; the count crosses before any entry is read.
-    const m = new ReplayWork();
     const over = "88" + items.slice(0, 4).join("") + hd(4, 17_409) + "f6".repeat(17_409) + items.slice(5).join("");
-    assert.equal(run(over, REPLAY_LIMITS, m), "limit");
-    assert.deepEqual([m.revisions, m.sequences], [0, 1]);
+    assert.equal(run(over, REPLAY_LIMITS), "limit");
     // The same list of 17,408 nulls: the first entry is refused.
     assert.equal(run("88" + items.slice(0, 4).join("") + hd(4, 17_408) + "f6".repeat(17_408) + items.slice(5).join("")), "invalid-evaluation");
   });

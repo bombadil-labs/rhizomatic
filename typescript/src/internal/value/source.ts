@@ -1,10 +1,8 @@
 // Prepared pointers(source) inputs of correction rules: spec/alg2/08-discovery.md §4.
 
-import { Work } from "../../restricted.ts";
 import {
   construct, NONE, type Num, open, type P, SET, type Some, type Tgt, type Ty, type Value,
 } from "./rep.ts";
-import { ValueWork } from "./work.ts";
 import { element, typeEqual } from "./order.ts";
 import { at } from "./inspect.ts";
 import { OCCURRENCE_VARIANT, POINTER_TY, recordTy, REF, REF_VARIANT, SEED_TY } from "./types.ts";
@@ -15,34 +13,6 @@ const POINTERS_ROW_TY = recordTy(["key", "value"], [SEED_TY, POINTER_TY]);
 export const POINTERS_RESPONSE_TY: Ty = Object.freeze({ k: SET, of: POINTERS_ROW_TY });
 /** Target variants that may carry a Some context (01 §2): Entity, Ref and Occurrence. */
 const CONTEXT_VARIANTS: readonly number[] = Object.freeze([5, REF_VARIANT, OCCURRENCE_VARIANT]);
-
-export class SourceWork {
-  readonly #values: ValueWork;
-  #preparations = 0;
-  #rows = 0;
-
-  constructor(values: ValueWork = new ValueWork()) {
-    if (!(values instanceof ValueWork) || !Work.isWork(ValueWork.budget(values))) {
-      throw new TypeError("a SourceWork needs a genuine ValueWork");
-    }
-    this.#values = values;
-  }
-
-  get values() { return this.#values; }
-  get preparations() { return this.#preparations; }
-  get rows() { return this.#rows; }
-
-  toJSON() {
-    return { preparations: this.#preparations, rows: this.#rows, values: this.#values.toJSON() };
-  }
-
-  static valueMeter(m: SourceWork): ValueWork { return m.#values; }
-  static prepare(m: SourceWork): void { m.#preparations++; }
-  static row(m: SourceWork): void { m.#rows++; }
-  static is(x: unknown): x is SourceWork {
-    return typeof x === "object" && x !== null && #preparations in x;
-  }
-}
 
 export interface SourceState {
   /** The caller's checked Ref n. */
@@ -80,27 +50,23 @@ export class SourcePointers {
   }
 }
 
-export function prepareSource(ref: Value, rows: Value, meter: SourceWork = new SourceWork()): SourcePointers {
-  if (!SourceWork.is(meter)) throw new TypeError("the meter must be a SourceWork");
-  const vm = SourceWork.valueMeter(meter);
+export function prepareSource(ref: Value, rows: Value): SourcePointers {
   const r = open(ref);
-  if (!typeEqual(vm, REF, r.type)) throw new TypeError("the source must be a checked Ref");
+  if (!typeEqual(REF, r.type)) throw new TypeError("the source must be a checked Ref");
   const set = open(rows);
-  if (!typeEqual(vm, POINTERS_RESPONSE_TY, set.type)) {
+  if (!typeEqual(POINTERS_RESPONSE_TY, set.type)) {
     throw new TypeError("the rows must be a Set({key {ref Ref}, value Pointer})");
   }
-  SourceWork.prepare(meter);
   const address = r.payload as Uint8Array;
   const payloads = set.payload as readonly (readonly P[])[];
   const pointers: (readonly P[])[] = [];
   const seen = new Uint8Array((MAX_GROUP_POSITION + 1) >>> 3);
   for (const row of payloads) {
-    SourceWork.row(meter);
     const key = row[0] as readonly P[];
     const value = row[1] as readonly P[];
-    if (element(vm, REF, key[0]!, address) !== 0) throw new TypeError("a source row's key is not {ref n}");
+    if (element(REF, key[0]!, address) !== 0) throw new TypeError("a source row's key is not {ref n}");
     const [context, position, owner, role, target] = value;
-    if (element(vm, REF, owner!, address) !== 0) throw new TypeError("a source Pointer is not at n");
+    if (element(REF, owner!, address) !== 0) throw new TypeError("a source Pointer is not at n");
     if (role === "") throw new TypeError("a source Pointer has an empty role");
     const n = position as Num;
     if (n.d !== 1n || n.n < 0n || n.n > BigInt(MAX_GROUP_POSITION)) {

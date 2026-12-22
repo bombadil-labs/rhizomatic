@@ -6,7 +6,7 @@ import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../../src/internal
 import { LIMITS } from "../../src/internal/totals.ts";
 import type { Observation } from "../../src/observation.ts";
 import {
-  checkProgram, ProgramWork, resolveProgram, runInstanceInstruction, type ObservedResult, type ProgramGraph, type ProgramPlan, type ProgramRun,
+  checkProgram, resolveProgram, runInstanceInstruction, type ObservedResult, type ProgramGraph, type ProgramPlan, type ProgramRun,
   type ResolveProgramResult, type RunProgramResult,
 } from "../../src/program.ts";
 import { ExecutionLimit } from "../../src/restricted.ts";
@@ -45,8 +45,8 @@ export function table(items: readonly string[], extra: readonly (readonly [strin
   };
 }
 
-export const graphOf = (root: string, items: readonly string[], meter = new ProgramWork()): ProgramGraph => {
-  const r = resolveProgram(unhex(sha(root)), table([root, ...items]).lookup, meter);
+export const graphOf = (root: string, items: readonly string[]): ProgramGraph => {
+  const r = resolveProgram(unhex(sha(root)), table([root, ...items]).lookup);
   assert.ok(r.ok, `resolves: ${refusal(r)}`);
   return r.graph;
 };
@@ -80,8 +80,8 @@ export const op = (run: ProgramRun, k: number) => {
   assert.ok(x.executed, `instruction ${k} ran`);
   return x;
 };
-export const planOf = (h: string, meter?: ProgramWork): ProgramPlan => {
-  const r = checkProgram(unhex(h), meter);
+export const planOf = (h: string): ProgramPlan => {
+  const r = checkProgram(unhex(h));
   assert.ok(r.ok, `checks: ${refusal(r)}`);
   return r.plan;
 };

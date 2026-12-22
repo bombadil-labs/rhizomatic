@@ -3,7 +3,6 @@ import { describe, test } from "node:test";
 import { runProgramObserved, type Decision, type ObservedResult } from "../src/program.ts";
 import { decodeResult, encodeObservation, projectResult, resultBytes, type PortableResult } from "../src/result.ts";
 import { compareSupport, decodeSupport, supportBytes } from "../src/support.ts";
-import { VerifyWork } from "../src/verify.ts";
 import { lazyValue, value } from "./restrictions-helpers.ts";
 import { BUDGET, G, REPORT as REPORT_ARG, V12, X_T } from "./threshold-fixture.ts";
 import { bindOf, file, labOf, ma, mb, SNAPSHOTS, tableOf, type Snapshot } from "./handoff-fixture.ts";
@@ -76,10 +75,8 @@ describe("handoff §3: verify loss and stop against independently chosen sides",
   test("both verify with Start and the corresponding Withdraw item, each requested once in order", () => {
     for (const [r, name, after] of [[loss, "One", ONE_AFTER], [stop, "Two", TWO_AFTER]] as const) {
       const t = table(committed());
-      const m = new VerifyWork();
-      assert.equal(verify(r(), at(name, "start"), at(name, "withdraw"), t, m), "verified");
+      assert.equal(verify(r(), at(name, "start"), at(name, "withdraw"), t), "verified");
       assert.deepEqual(t.log, [sha(START), sha(after)]);
-      assert.deepEqual([m.lookups, m.views, m.decodes, m.recomputations, m.comparedOctets], [2, 2, 2, 1, name === "One" ? 540 : 506]);
     }
   });
   test("each success omitted, repeated, projected or replaced by the other after item", () => {
@@ -100,9 +97,7 @@ describe("handoff §3: verify loss and stop against independently chosen sides",
         ["Restore's exact Candidates bytes in Start's place", [itemFor(WITNESSES[name].restore), after], "verified"],
       ];
       for (const [what, items, want] of cases) {
-        const m = new VerifyWork();
-        assert.equal(verify(r(), b, a, table(items), m), want, `${name}: ${what}`);
-        if (want === "unverified") assert.equal(m.decodes, 0, `${name}: ${what} decodes nothing`);
+        assert.equal(verify(r(), b, a, table(items)), want, `${name}: ${what}`);
       }
       // The projected or other items filed under the requested digests are still not those items.
       assert.equal(verify(r(), b, a, table([], { [sha(START)]: [proj(START)], [sha(after)]: [other, proj(after)] })), "unverified");
@@ -120,16 +115,13 @@ describe("handoff §3: verify loss and stop against independently chosen sides",
   test("the substituted a decodes; with both successes it fails, with only Start it stays unverified", () => {
     const d = decodeSupport(unhex(SUBSTITUTED), unhex(sha(SUBSTITUTED)));
     assert.ok(d.ok);
-    const m = new VerifyWork();
-    assert.equal(verify(d.report, at("One", "start"), at("One", "withdraw"), table([START, ONE_AFTER]), m), "failed");
-    assert.deepEqual([m.decodes, m.recomputations], [2, 1]);
+    assert.equal(verify(d.report, at("One", "start"), at("One", "withdraw"), table([START, ONE_AFTER])), "failed");
     // Lengths are equal: compared up to and including the first difference, the first octet of the last Ref.
     const x = unhex(LOSS);
     const y = unhex(SUBSTITUTED);
     let first = 0;
     while (x[first] === y[first]) first += 1;
     assert.equal(first, 540 - 2 - 32, "the Ref's 32 octets precede the two empty unmatched sets");
-    assert.equal(m.comparedOctets, first + 1);
     assert.equal(verify(d.report, at("One", "start"), at("One", "withdraw"), table([START])), "unverified");
   });
   test("the reversed comparison against the original expectation, and a correct reverse against it, both fail", () => {
@@ -144,9 +136,8 @@ describe("handoff §3: verify loss and stop against independently chosen sides",
     for (const name of ["One", "Two"] as const) {
       const r = report(handReport(name, "start", name, "restore"));
       const t = table([START]);
-      const m = new VerifyWork();
-      assert.equal(verify(r, at(name, "start"), at(name, "restore"), t, m), "verified");
-      assert.deepEqual([t.log, m.decodes, m.views], [[sha(START)], 1, 1]);
+      assert.equal(verify(r, at(name, "start"), at(name, "restore"), t), "verified");
+      assert.deepEqual(t.log, [sha(START)]);
       assert.equal(verify(r, at(name, "start"), at(name, "restore"), table([])), "unverified");
       // Claiming the lost b there fails.
       const claim = report(handReport(name, "start", name, "restore", ["80", "80", "80", `81${rowsFor([mb]).support[0]!.hex}`, "80", "80"]));

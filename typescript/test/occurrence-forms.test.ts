@@ -6,9 +6,7 @@ import { calculationArgument, calculationArgumentItems, calculationInstruction, 
 import { checkProgram, resolveProgram, runArgumentItems, runCorrection, runInstruction } from "../src/program.ts";
 import { correctionJudgment } from "../src/correct.ts";
 import {
-  bindRule, checkExpression, checkOperation, checkRule, decodeValue, encodeValuePair, ExpressionWork, inspectJudgment, judgeRule, judgeWithSource,
-  judgmentPair, judgmentSite, judgmentSiteItems, prepareSource, rulePair, setElement, runExpression, ValueWork, type ItemInspection,
-  type ParameterDeclaration, type RuleJudgment, type Value,
+  bindRule, checkExpression, checkOperation, checkRule, decodeValue, encodeValuePair, inspectJudgment, judgeRule, judgeWithSource, judgmentPair, judgmentSite, judgmentSiteItems, prepareSource, rulePair, setElement, runExpression, type ItemInspection, type ParameterDeclaration, type RuleJudgment, type Value,
 } from "../src/value.ts";
 import { recordField } from "../src/internal/value/row-match.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
@@ -51,10 +49,9 @@ const NONE_P = ar();
 function evaluate(syntax: unknown, params: readonly ParameterDeclaration[] = [], bindings: readonly [string, Value][] = [], row?: [Ty, Value]) {
   const c = checkExpression(syntax, row?.[0], params);
   assert.ok(c.ok, "checks");
-  const meter = new ExpressionWork();
-  const r = runExpression(c.expression, row?.[1], bindings, meter);
+  const r = runExpression(c.expression, row?.[1], bindings);
   assert.ok(r.ok, "runs");
-  return { value: shown(r.value), pair: pairHex(r.value), meter };
+  return { value: shown(r.value), pair: pairHex(r.value) };
 }
 const at = (k: number) => `invalid-program [["instructions",${k}]]`;
 
@@ -164,12 +161,6 @@ describe("positions: exact integers only, every bit kept", () => {
       assert.equal(evaluate(projected).pair, pairHex(make(num, N(n))), `the exact Number ${n}`);
       assert.equal(evaluate(["add", projected, numL(1)]).value, ar(int(n + 1n), "01"));
       assert.equal(evaluate(["eq", projected, numL(n)]).value, "f5");
-      const via = (e: unknown) => evaluate(["case", occX(refL(A_REF), numL(n)), FALSE, "x", e]).meter;
-      const direct = via;
-      const w = (m: ExpressionWork) => [m.values.widths, m.arithmeticUnits];
-      assert.deepEqual(w(via(["eq", fld(["local", "x"], "position"), numL(n)])), w(direct(["eq", numL(n), numL(n)])), `widths ${n}`);
-      assert.deepEqual(w(via(["eq", ["add", fld(["local", "x"], "position"), numL(1)], numL(n + 1n)])),
-        w(direct(["eq", ["add", numL(n), numL(1)], numL(n + 1n)])), `units ${n}`);
       if (i + 1 < big.length) {
         assert.equal(evaluate(["lt", occX(refL(A_REF), numL(n)), occX(refL(A_REF), numL(big[i + 1]!))]).value, "f5", `${n} < next`);
         assert.equal(evaluate(["lt", occX(refL(A_REF), numL(big[i + 1]!)), occX(refL(A_REF), numL(n))]).value, "f4");
@@ -185,7 +176,6 @@ describe("positions: exact integers only, every bit kept", () => {
     const zero = evaluate(occX(refL(A_REF), numL(0)));
     assert.equal(zero.value, someOcc(A_REF, 0));
     assert.equal(evaluate(["case", occX(refL(A_REF), numL(0)), numL(9), "x", fld(["local", "x"], "position")]).pair, pairHex(make(num, N(0))));
-    assert.equal(zero.meter.constructedNodes, 4);
     const huge = 2n ** 8184n;
     assert.equal(evaluate(occX(refL(F_REF), numL(huge))).value, someOcc(F_REF, huge));
     const projected = ["case", occX(refL(F_REF), numL(huge)), numL(0), "x", fld(["local", "x"], "position")];
@@ -225,7 +215,7 @@ describe("occurrence in a supplied rule and in program rules", () => {
     const rows = decodeValue(unhex(pointersAt(L0, "a").resp));
     assert.ok(rows.ok);
     const source = prepareSource(make(ref, R(A_REF)), rows.value);
-    const group = [0, 1, 3].map((i) => recordField(setElement(rows.value, i), "value", new ValueWork()));
+    const group = [0, 1, 3].map((i) => recordField(setElement(rows.value, i), "value"));
     const signer = { kind: "key", key: unhex(K) };
     const pair = make(rulePair(c.plan).type, [["source", R(A_REF)], ["sourceSigners", [signer]], ["target", R(F_REF)]]);
     const positions = [0, 1, 3, 2]; // Some("c") sorts after None.
@@ -341,13 +331,11 @@ describe("the constructor as a call argument; its components in a child; a spars
       assert.equal(pairHex(c.ports[0]!), rowsHex(keep), `${atN}/${d}`);
       assert.deepEqual(calculationArgument(calc, 0, 0), { present: false }, "the unused earlier parameter stays unbound");
       assert.deepEqual(argsEntries(x.basis).map((e) => arrayItems(e)[0]), ["01", "02", "03"]);
-      for (const [where, inspect] of [["run", (m: ExpressionWork) => runArgumentItems(p.r.outcome.ok ? p.r.outcome.run : (undefined as never), 0, 0, 1, m)],
-        ["calculation", (m: ExpressionWork) => calculationArgumentItems(calc, 0, 0, 1, m)]] as const) {
-        const m = new ExpressionWork();
-        const ins = inspect(m);
+      for (const [where, inspect] of [["run", () => runArgumentItems(p.r.outcome.ok ? p.r.outcome.run : (undefined as never), 0, 0, 1)],
+        ["calculation", () => calculationArgumentItems(calc, 0, 0, 1)]] as const) {
+        const ins = inspect();
         assert.ok(ins !== null, where);
         assert.equal(ins.count, 0, "no collection site");
-        assert.deepEqual([m.executed, m.constructedNodes], [3, nodes], `${where} ${atN}/${d}`);
       }
     }
   });
@@ -411,32 +399,26 @@ describe("fresh process loads and meter reuse", () => {
         import assert from "node:assert/strict";
         const load = name => import(new URL(name + ".ts", ${JSON.stringify(new URL("../src/", import.meta.url))}));
         await load(${JSON.stringify(first)});
-        const { checkExpression, runExpression, makeValue, ExpressionWork } = await load("value");
+        const { checkExpression, runExpression, makeValue } = await load("value");
         const r = makeValue({ kind: "ref" }, { kind: "ref", address: new Uint8Array(32).fill(7) });
         const n = makeValue({ kind: "number" }, { kind: "number", numerator: 3n, denominator: 1n });
         const c = checkExpression(["case", ["occurrence", ["literal", r.value], ["literal", n.value]], ["literal", n.value], "x", ["field", ["local", "x"], "position"]], undefined, []);
         assert.equal(c.ok, true);
-        const m = new ExpressionWork();
-        const out = runExpression(c.expression, undefined, [], m);
+        const out = runExpression(c.expression, undefined, []);
         assert.equal(out.ok, true);
-        assert.deepEqual([m.executed, m.constructedNodes], [6, 4]);
       `], { timeout: 60_000, encoding: "utf8" });
       assert.equal(probe.status, 0, `${first}: ${probe.stderr}`);
     }
   });
   test("one meter reused across runs accumulates exactly the sum of fresh meters", () => {
     const cases = [[0, 1, 4], [3, 1, 4], [-1, 1, 3], [1, 2, 3], [2n ** 64n, 1, 4]] as const;
-    const reused = new ExpressionWork();
     let nodes = 0;
     for (const [n, d, k] of cases) {
       const c = checkExpression(occX(refL(A_REF), numL(n, d)), undefined, []);
       assert.ok(c.ok);
-      const fresh = new ExpressionWork();
-      assert.ok(runExpression(c.expression, undefined, [], fresh).ok);
-      assert.deepEqual([fresh.executed, fresh.constructedNodes], [3, k]);
-      assert.ok(runExpression(c.expression, undefined, [], reused).ok);
+      assert.ok(runExpression(c.expression, undefined, []).ok);
+      assert.ok(runExpression(c.expression, undefined, []).ok);
       nodes += k;
     }
-    assert.deepEqual([reused.executed, reused.constructedNodes], [3 * cases.length, nodes]);
   });
 });

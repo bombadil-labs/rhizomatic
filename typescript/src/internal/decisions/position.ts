@@ -3,10 +3,11 @@
 import type { Qualification } from "../../evidence.ts";
 import type { Request } from "../../request.ts";
 import {
-  CoverageWork, type Disposition, type Encountered, type Entry, type Lookup, traverse,
+  type Disposition, type Encountered, type Entry, type Lookup, traverse,
 } from "../coverage.ts";
+import type { FractionBudget } from "../fractions.ts";
 import {
-  type Accepted, check, decodeCandidates, ResponseWork, type Supplied,
+  type Accepted, check, decodeCandidates, type Supplied,
 } from "../response.ts";
 import type { Totals } from "../totals.ts";
 import { constructCoverage, type Coverage, inspectCoverage } from "./coverage.ts";
@@ -31,18 +32,14 @@ export function decideAt(
   request: Request,
   entries: readonly Entry[],
   lookup: Lookup,
-  cw: CoverageWork,
   symbolic: ((ref: Uint8Array) => Uint8Array) | null,
   totals: Totals,
+  fractions: FractionBudget,
 ): { readonly coverage: Position["coverage"]; readonly encountered: readonly Encountered[] } {
-  const decision = traverse(request, entries, lookup, cw, symbolic, totals);
+  const decision = traverse(request, entries, lookup, symbolic, totals, fractions);
   if (decision.kind !== "decided") return { coverage: { ok: false, reason: decision.kind }, encountered: decision.encountered };
   const { disposition, qualification } = decision.state;
-  let handle: Coverage | null = null;
-  if (symbolic === null) {
-    CoverageWork.retain(cw, decision.retained);
-    handle = constructCoverage(decision.state);
-  }
+  const handle = symbolic === null ? constructCoverage(decision.state) : null;
   return { coverage: { ok: true, disposition, qualification, coverage: handle }, encountered: decision.encountered };
 }
 
@@ -51,13 +48,12 @@ export function checkAt(
   request: Request,
   coverage: Position["coverage"],
   supplied: Supplied,
-  rw: ResponseWork,
+  fractions: FractionBudget,
 ): { readonly accepted: readonly Accepted[]; readonly response: NonNullable<Position["response"]> } {
-  const accepted = decodeCandidates(supplied.copies, rw);
+  const accepted = decodeCandidates(supplied.copies, fractions);
   if (!coverage.ok || coverage.coverage === null) return { accepted, response: { ok: false, reason: "incomplete" } };
-  const checked = check(request, coverage.coverage, inspectCoverage(coverage.coverage), supplied.input, accepted, rw, null);
+  const checked = check(request, coverage.coverage, inspectCoverage(coverage.coverage), supplied.input, accepted, null, fractions);
   if (checked.kind !== "checked") return { accepted, response: { ok: false, reason: checked.kind } };
-  ResponseWork.retain(rw, checked.state.bodies.length, checked.retained, checked.pointers);
   return { accepted, response: { ok: true, response: constructResponse(checked.state) } };
 }
 

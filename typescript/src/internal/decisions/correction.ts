@@ -4,15 +4,9 @@ import { type BoundRule, type RuleJudgment, type Value } from "../../value.ts";
 import { judgmentDisposition } from "../value/judgment.ts";
 import { incomingPointer, type startRule } from "../value/rule-session.ts";
 import { type Frontier, sortPositions } from "../discover.ts";
-import { DiscoverWork } from "../discover-work.ts";
-import { CorrectWork } from "../correct-work.ts";
-import { ResponseWork } from "../response.ts";
 import { openResponse } from "./response.ts";
 import type { Failure, Position } from "./position.ts";
 import type { DiscoveryVisit } from "./discovery.ts";
-import type { Acquirer } from "../decisions.ts";
-
-type Traverse = Acquirer["x"];
 
 /** The constant fallback of a rule with no tests (08 §4). */
 export type Fallback = "ignore" | "dispute" | "suppress";
@@ -55,7 +49,7 @@ export const latin1 = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.l
 
 /** Group each visit by source, then authored position. Keep every local row in demand order. */
 export function groupPairs(
-  x: Traverse, cw: CorrectWork, visit: number, base: number, positions: readonly Position[],
+  visit: number, base: number, positions: readonly Position[],
   pairs: OpenPair[], first?: (source: Uint8Array) => void,
 ): void {
   const index = new Map<string, number>(); // this visit's pairs by source; t is the visit
@@ -64,7 +58,6 @@ export function groupPairs(
     if (p.response === null || !p.response.ok) continue;
     const state = openResponse(p.response.response);
     const rows = state.rows;
-    DiscoverWork.receive(x.dw, rows.length);
     for (let row = 0; row < rows.length; row += 1) {
       const kept = rows[row]!;
       const at = kept.position;
@@ -86,16 +79,14 @@ export function groupPairs(
         pair.index.set(at, o);
         pair.found.push(at);
         pair.links.push([]);
-        CorrectWork.occurrence(cw);
       }
       pair.links[o]!.push(base + d, row);
-      CorrectWork.link(cw);
     }
   }
 }
 
-export function orderedPair(p: OpenPair, meter: DiscoverWork): CorrectionPair {
-  const sorted = sortPositions(p.found, meter);
+export function orderedPair(p: OpenPair): CorrectionPair {
+  const sorted = sortPositions(p.found);
   return Object.freeze({
     visit: p.visit, source: p.source, positions: Object.freeze(sorted),
     links: Object.freeze(sorted.map((at) => Object.freeze(p.links[p.index.get(at)!]!))),
@@ -109,34 +100,27 @@ export interface Rules {
 }
 
 export function followPairs(
-  x: Traverse, cw: CorrectWork, rules: Rules, visit: number, base: number, positions: readonly Position[], frontier: Frontier,
+  rules: Rules, visit: number, base: number, positions: readonly Position[], frontier: Frontier,
   pairs: CorrectionPair[],
 ): void {
   if (rules.session.matching) {
     for (const p of positions) {
-      if (p.response === null || !p.response.ok) {
-        CorrectWork.block(cw);
-        return;
-      }
+      if (p.response === null || !p.response.ok) return;
     }
   }
-  const vw = ResponseWork.valueMeter(x.rw);
   const groups: OpenPair[] = [];
-  groupPairs(x, cw, visit, base, positions, groups);
-  const meter = CorrectWork.ruleMeter(cw);
+  groupPairs(visit, base, positions, groups);
   for (const group of groups) {
-    const pair = orderedPair(group, x.dw);
+    const pair = orderedPair(group);
     // The first contributor supplies a checked Pointer. Equal copies keep their own links.
     const pointers = pair.links.map((links) => {
       const response = positions[links[0]! - base]!.response;
       if (!response?.ok) throw new Error("a contributor must have a valid response");
-      return incomingPointer(openResponse(response.response).value, links[1]!, vw);
+      return incomingPointer(openResponse(response.response).value, links[1]!);
     });
-    const judgment = rules.session.judge(pointers, meter);
-    CorrectWork.judgment(cw);
+    const judgment = rules.session.judge(pointers);
     const disposition = judgmentDisposition(judgment);
     const follow = disposition !== "ignore";
-    CorrectWork.pair(cw, follow);
     rules.judgments.push(judgment);
     rules.dispositions.push(disposition);
     pairs.push(pair);

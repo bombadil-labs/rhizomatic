@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculationArgument, calculationField, calculationInstruction, calculationResult, CalculationWork } from "../src/calculation.ts";
+import { calculationArgument, calculationField, calculationInstruction, calculationResult } from "../src/calculation.ts";
 import { ar, int, rec, sha, tx } from "./hand.ts";
 import { item, record } from "./inputs-fixture.ts";
 import { graphOf, lazyValue } from "./restrictions-helpers.ts";
@@ -178,12 +178,8 @@ describe("pure operations through the calculation", () => {
     assert.equal(pairHex(g.value), ar(G_T, gRows([])));
   });
   test("a wrong last result fails after all the earlier fields compare; a candidate with the right row count and wrong rows fails", () => {
-    const meter = new CalculationWork();
-    assert.equal(stage(claim({ a: [5, 6, 7], lim: 5, answers: EVERYTHING, override: { vals: aRows([8]) } }), GRAPH(), meter), "fail");
-    assert.deepEqual([meter.fields, meter.negatives], [6, 1]);
-    const m2 = new CalculationWork();
-    assert.equal(stage(claim({ a: [5, 6, 7], lim: 5, answers: ["groups"], designated: ["kept"], override: { kept: aRows([6, 8]) } }), GRAPH(), m2), "fail");
-    assert.deepEqual([m2.fields, m2.negatives], [2, 1]);
+    assert.equal(stage(claim({ a: [5, 6, 7], lim: 5, answers: EVERYTHING, override: { vals: aRows([8]) } }), GRAPH()), "fail");
+    assert.equal(stage(claim({ a: [5, 6, 7], lim: 5, answers: ["groups"], designated: ["kept"], override: { kept: aRows([6, 8]) } }), GRAPH()), "fail");
     // The candidate never stands in for an operand: designating it changes no instruction.
     const ok = calculated(claim({ a: [5, 6, 7], lim: 5, answers: ["groups"], designated: ["kept"] }), GRAPH());
     assert.deepEqual([0, 1, 2, 3].map((k) => calculationInstruction(ok, 0, k).executed), [true, false, false, false]);

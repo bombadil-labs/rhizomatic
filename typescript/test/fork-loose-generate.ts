@@ -5,7 +5,7 @@ import { exportWith } from "./reuse-fixture.ts";
 
 const told = (x: ReturnType<typeof exportWith>) => {
   if (!x.r.ok) throw new Error("unavailable");
-  return { file: hex(x.r.bytes), digest: hex(x.r.digest), positions: x.r.positions, asked: x.asked, meter: x.meter.toJSON() };
+  return { file: hex(x.r.bytes), digest: hex(x.r.digest), positions: x.r.positions, asked: x.asked };
 };
 const sender = exportWith(connectRun().record);
 if (!sender.r.ok) throw new Error("unavailable");

@@ -6,7 +6,7 @@ import {
   type ProgramRun,
 } from "../src/program.ts";
 import {
-  ExpressionWork, inspectValues, setElement, setSize, ValueWork, type ItemInspection, type OperationRun, type SummaryRun, type Value, type ValuesRun,
+  inspectValues, setElement, setSize, type ItemInspection, type OperationRun, type SummaryRun, type Value, type ValuesRun,
 } from "../src/value.ts";
 import { recordField } from "../src/internal/value/row-match.ts";
 import { arrayItems } from "./retain-fixture.ts";
@@ -19,7 +19,7 @@ export interface Side {
   readonly name: "run" | "calculation";
   instance(path: readonly number[]): number;
   parent(x: number): { readonly parent: number | null; readonly call: number | null; readonly path: number[] };
-  items(x: number, k: number, j: number, meter?: ExpressionWork): ItemInspection<"call"> | null;
+  items(x: number, k: number, j: number): ItemInspection<"call"> | null;
   /** The bound arguments of an executed call, or null when it is skipped. */
   call(x: number, k: number): { readonly child: number; readonly arguments: Value[]; readonly ports: Value[] } | null;
   values(x: number, k: number): ValuesRun;
@@ -42,7 +42,7 @@ export function runSide(run: ProgramRun): Side {
       const i = runInstance(run, x);
       return { parent: i.parent, call: i.call, path: i.path };
     },
-    items: (x, k, j, meter) => runArgumentItems(run, x, k, j, meter),
+    items: (x, k, j) => runArgumentItems(run, x, k, j),
     call: (x, k) => {
       const c = runCall(run, x, k);
       return c.executed ? { child: c.child, arguments: c.arguments, ports: c.ports.map((p) => p.value) } : null;
@@ -75,7 +75,7 @@ export function calculationSide(calc: BasisCalculation): Side {
       const i = inputsInstance(inputs, x);
       return { parent: i.parent < 0 ? null : i.parent, call: i.call < 0 ? null : i.call, path: i.path };
     },
-    items: (x, k, j, meter) => calculationArgumentItems(calc, x, k, j, meter),
+    items: (x, k, j) => calculationArgumentItems(calc, x, k, j),
     call: (x, k) => {
       const c = calculationInstruction(calc, x, k);
       if (!c.executed) return null;
@@ -155,7 +155,7 @@ export function teamFromBoard(s: Side, p: Plans, boardAt: number, a: number, wha
   const row = board.request(0);
   assert.equal(row, 0, what);
   const key = board.key(0);
-  assert.equal(enc(recordField(board.domainRow(row), "key", new ValueWork())), enc(key), what);
+  assert.equal(enc(recordField(board.domainRow(row), "key")), enc(key), what);
   const domain = programInstruction(p.convene, boardAt).operands[0]!;
   assert.ok(domain.kind === "instruction");
   assert.deepEqual([domain.instruction, domain.label], [a, "panels"], what);

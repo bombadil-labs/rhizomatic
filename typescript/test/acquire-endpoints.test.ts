@@ -8,7 +8,7 @@ import {
   correctionReadOf, correctionReadRow, correctionReadUses, correctionRow, correctionRowElement, correctionVisit, inspectCorrection,
   type Correction, type CorrectionResult,
 } from "../src/correct.ts";
-import { demandAt, demandCount, DemandsWork, type Demands } from "../src/demands.ts";
+import { demandAt, demandCount, type Demands } from "../src/demands.ts";
 import { compareEndpoints } from "../src/internal/comparison.ts";
 import { runEndpoints, runFollow, type EndpointLimits } from "../src/internal/decisions.ts";
 import { LIMITS } from "../src/internal/totals.ts";
@@ -17,7 +17,7 @@ import { inspectResponse, rowEvidence } from "../src/response.ts";
 import { ExecutionLimit, FRACTION_BUDGET, Unimplemented } from "../src/restricted.ts";
 import { inspectStanding, standingDecision } from "../src/standing.ts";
 import {
-  inspectJudgment, inspectValue, judgmentEntry, judgmentPair, judgmentSite, RULE_LIMITS, EndpointWork, type BoundRule, type Value, type ValueInput,
+  inspectJudgment, inspectValue, judgmentEntry, judgmentPair, judgmentSite, RULE_LIMITS, type BoundRule, type Value, type ValueInput,
 } from "../src/value.ts";
 import { endpointUnion, startEndpointRule } from "../src/internal/value/rule-session.ts";
 import {
@@ -160,8 +160,8 @@ function lab(o: {
   return { log, armed, stores, hold, columns, S: o.S ?? [0, 1], H: o.H ?? [2, 0], P: o.P ?? [1, 0], at: o.at ?? null };
 }
 
-function run16(x: Lab, rule: BoundRule, D: Value = dOf(f), meter = new DemandsWork(), roles = ROLES2()) {
-  return correctEndpoints(D, roles, rule, x.at, x.columns, x.S, x.H, x.P, meter);
+function run16(x: Lab, rule: BoundRule, D: Value = dOf(f), roles = ROLES2()) {
+  return correctEndpoints(D, roles, rule, x.at, x.columns, x.S, x.H, x.P);
 }
 
 const FIELD_NAMES = [SH, SS, TH, TS] as const;
@@ -378,10 +378,9 @@ const MISSES_E = [0, 5, 6, 7, 9, 11, 12, 14, 17, 19];
 const INCOMING_MISSES_W = Array.from({ length: 20 }, (_, p) => p).filter((p) => ![0, 1, 2, 3, 6, 10, 15].includes(p));
 
 describe("§16 ten reads behind twenty field uses", () => {
-  test("expected W: visits f,a,b,c,d; 20 + 20 demands, ten reads, twenty uses, every link, judgment and count", () => {
+  test("expected W: visits f,a,b,c,d; ten reads, twenty uses, every link and judgment", () => {
     const x = lab();
-    const meter = new DemandsWork();
-    const run = ok(run16(x, RULE_EXPECT_W, dOf(f), meter));
+    const run = ok(run16(x, RULE_EXPECT_W, dOf(f)));
     x.armed.on = true;
     assert.deepEqual(visitsOf(run), ["f", "a", "b", "c", "d"]);
     assert.deepEqual(outputsOf(run), OUT_W, "the three outputs are §11's under suppress");
@@ -420,24 +419,11 @@ describe("§16 ten reads behind twenty field uses", () => {
     const end = (from: number, to: number) => ENDPOINT20.slice(from, to).map((y) => y.q);
     assert.deepEqual(pinsAsked(x.log), [...inc("f"), ...end(0, 12), ...inc("a"), ...end(12, 16), ...inc("b"), ...inc("c"), ...end(16, 20), ...inc("d")]);
     assert.deepEqual(answersAsked(x.log), pinsAsked(x.log), "one answer per pin, in the same order");
-    // The evidence table, expected W column.
-    const cw = meter.correct;
-    assert.deepEqual([cw.traversal.questions, cw.endpoints.questions, cw.endpointDemands, meter.demands], [20, 20, 20, 40]);
-    assert.deepEqual([cw.reads, cw.uses, cw.reuses, cw.failedReads, cw.blockedPairs, cw.blocked], [10, 20, 10, 0, 0, 0]);
-    assert.deepEqual([meter.lookups, meter.verifications], [80, 86]);
-    assert.deepEqual([meter.candidates, meter.octets], [178, 50_090]);
-    assert.deepEqual([cw.judgments, cw.rules.predicateRuns], [5, 7]);
-    // Executed occurrences: tests 0–3 take 3 + 12 + 11 + 2 = 28 per pair; the predicate 6 on a uses entry, 11 on quotes.
-    // a → f 28 + 23, b → f 28 + 11, three uses pairs 28 + 6 each: 51 + 39 + 3 × 34 = 192.
-    assert.equal(cw.rules.expressions.executed, 192);
-    assert.deepEqual([cw.projected, cw.unions.calls === 0, cw.standing.calls, cw.traversal.rowChecks], [10, true, 1, 1]);
-    assert.equal(cw.fields.pairUses, 20);
   });
 
-  test("expected W0: visits f,b,c,d; 16 + 20 demands, the same ten reads, sixteen uses", () => {
+  test("expected W0: visits f,b,c,d; ten reads, sixteen uses", () => {
     const x = lab();
-    const meter = new DemandsWork();
-    const run = ok(run16(x, RULE_EXPECT_W0, dOf(f), meter));
+    const run = ok(run16(x, RULE_EXPECT_W0, dOf(f)));
     x.armed.on = true;
     assert.deepEqual(visitsOf(run), ["f", "b", "c", "d"]);
     const out = outputsOf(run);
@@ -464,12 +450,6 @@ describe("§16 ten reads behind twenty field uses", () => {
     const inc = (v: string) => INCOMING16.filter((y) => y.v === v).map((y) => y.q);
     const end = (from: number, to: number) => ENDPOINT20.slice(from, to).map((y) => y.q);
     assert.deepEqual(pinsAsked(x.log), [...inc("f"), ...end(0, 12), ...inc("b"), ...end(12, 16), ...inc("c"), ...end(16, 20), ...inc("d")]);
-    const cw = meter.correct;
-    assert.deepEqual([cw.traversal.questions, cw.endpoints.questions, meter.demands], [16, 20, 36]);
-    assert.deepEqual([cw.reads, cw.uses, cw.reuses], [10, 16, 6]);
-    assert.deepEqual([meter.lookups, meter.verifications, meter.candidates, meter.octets], [72, 78, 161, 45_330]);
-    // 51 + 39 + 34 + 34 = 158.
-    assert.deepEqual([cw.judgments, cw.rules.predicateRuns, cw.rules.expressions.executed], [4, 6, 158]);
     assert.equal(checkEndpointLinks(run), 11); // received endpoint rows: 1 at demand 1, 2 at 2, then 3, 4, 8, 10, 13, 15, 16, 18
   });
 });
@@ -574,13 +554,10 @@ describe("§16 where a missing answer stops exploration", () => {
         const rule = row.rule ?? RULE_EXPECT_W;
         const D = dOf(...(row.seeds ?? [f]));
         const sym = lab({ S, vary: (s) => { notesAtRD(s); row.vary(s); } });
-        const meter = new DemandsWork();
-        const out = symbolic(sym, rule, D, meter);
+        const out = symbolic(sym, rule, D);
         const seen = ["a", "b", "c", "d"].map((v) => visitedAt(sym.log, v));
         assert.deepEqual(seen, row.visits, `${row.name}: visits`);
         assert.equal(out, row.visits[3] ? "identity-conflict" : "incomplete", `${row.name}: symbolic`);
-        const cw = meter.correct;
-        assert.deepEqual([cw.blockedPairs, cw.failedReads, cw.blocked, cw.standing.calls], [row.blocked, row.failedReads, row.blockedVisits, 0], `${row.name}: counts`);
         noRetry(sym.log);
         const real = lab({ S, vary: (s) => { notesAtRD(s); row.vary(s); } });
         assert.equal(reason(run16(real, rule, D)), "incomplete", `${row.name}: real`);
@@ -612,11 +589,8 @@ describe("§16 where a missing answer stops exploration", () => {
     const wq = (s: Record<string, Store>) => withhold(s.L!, qIn(L0, "quotes", f), incomingAt(L0, "quotes", f).resp, incomingAt(L0, "quotes", f).bodies);
     for (const withheld of [false, true]) {
       const x = lab({ vary: (s) => { notes(s, withheld); wq(s); } });
-      const meter = new DemandsWork();
-      assert.equal(symbolic(x, RULE_EXPECT_W, dOf(f), meter), "identity-conflict", `proof withheld: ${withheld}`);
+      assert.equal(symbolic(x, RULE_EXPECT_W, dOf(f)), "identity-conflict", `proof withheld: ${withheld}`);
       // The conflict refuses as soon as the endpoint batch at f finishes, before any judgment there.
-      assert.equal(meter.correct.endpoints.questions, 12);
-      assert.deepEqual([meter.correct.blocked, meter.correct.judgments, meter.correct.traversal.visits], [0, 0, 1]);
     }
     // Every incoming response at f that supplies a, withheld with its candidates: no pair, no endpoint question.
     const all = lab({ vary: (s) => {
@@ -626,9 +600,7 @@ describe("§16 where a missing answer stops exploration", () => {
         withhold(s[h === L0 ? "L" : "R"]!, qIn(h, role, f), y.resp, y.bodies);
       }
     } });
-    const meter = new DemandsWork();
-    assert.equal(symbolic(all, RULE_EXPECT_W, dOf(f), meter), "incomplete");
-    assert.deepEqual([meter.correct.endpoints.questions, meter.correct.uses, meter.correct.traversal.received], [0, 0, 0]);
+    assert.equal(symbolic(all, RULE_EXPECT_W, dOf(f)), "incomplete");
   });
 
   test("one note at a failed incoming request, the other at an endpoint of its surviving sibling", () => {
@@ -655,10 +627,8 @@ describe("§16 where a missing answer stops exploration", () => {
     ];
     for (const v of variants) {
       const y = lab({ vary: (s) => { notesAtRD(s); v(s); } });
-      const meter = new DemandsWork();
-      assert.equal(symbolic(y, RULE_EXPECT_W, dOf(f), meter), "identity-conflict");
+      assert.equal(symbolic(y, RULE_EXPECT_W, dOf(f)), "identity-conflict");
       assert.deepEqual(["a", "b", "c", "d"].map((l) => visitedAt(y.log, l)), [false, true, true, true]);
-      assert.deepEqual([meter.correct.blockedPairs, meter.correct.failedReads], [1, 1]);
       assert.equal(reason(run16(lab({ vary: v }), RULE_EXPECT_W)), "incomplete");
     }
   });
@@ -711,8 +681,7 @@ describe("all sixteen selections on a → f, the two-test policy and slot shapes
       for (let mask = 0; mask < 16; mask += 1) {
         const rule = bindTo(rulePlan(subsetRule(mask, inside), [["expected", "value", pairTy(mask)]]), [["expected", pairValue(mask, "a", "f", W_FIELDS)]]);
         const x = lab({ hold: { R: R_ONLY_A } });
-        const meter = new DemandsWork();
-        const run = ok(run16(x, rule, dOf(f), meter));
+        const run = ok(run16(x, rule, dOf(f)));
         // Only f is visited: a → f is the one pair and test 0 ignores it.
         assert.deepEqual(visitsOf(run), ["f"]);
         const j = correctionJudgment(run, 0)!;
@@ -726,7 +695,6 @@ describe("all sixteen selections on a → f, the two-test policy and slot shapes
         });
         assert.deepEqual(pinsAsked(x.log).slice(4), want, `mask ${mask}: endpoint questions`);
         assert.deepEqual(correctionFields(run, 0).map((u) => u.name), namesOf(mask));
-        assert.deepEqual([meter.correct.reads, meter.correct.uses], [namesOf(mask).length, namesOf(mask).length]);
         if (mask > 0) checkEndpointLinks(run);
       }
       const all = pairs.join("");
@@ -797,19 +765,15 @@ describe("all sixteen selections on a → f, the two-test policy and slot shapes
     for (const vary of [() => {}, (s: Record<string, Store>) => withhold(s.L!, qIn(L0, "quotes", f), incomingAt(L0, "quotes", f).resp, incomingAt(L0, "quotes", f).bodies)]) {
       const x = lab({ vary });
       const y = lab({ vary });
-      const m1 = new DemandsWork();
-      const m2 = new DemandsWork();
-      const one = correctByRule(dOf(f), ROLES2(), rule, null, [y.columns[0]!, y.columns[1]!], m1);
-      const two = run16(x, rule, dOf(f), m2);
+      const one = correctByRule(dOf(f), ROLES2(), rule, null, [y.columns[0]!, y.columns[1]!]);
+      const two = run16(x, rule, dOf(f));
       assert.equal(reason(two), reason(one));
       assert.deepEqual(x.log.map((z) => z.arg), y.log.map((z) => z.arg), "the same calls in the same order");
-      assert.equal(m2.correct.endpoints.questions, 0);
       if (one.ok && two.ok) {
         assert.deepEqual(judged(two.run), judged(one.run));
         assert.deepEqual(outputsOf(two.run), outputsOf(one.run));
         assert.deepEqual(correctionFields(two.run, 0), []);
       } else {
-        assert.deepEqual([m1.correct.blocked, m2.correct.blocked, m1.correct.traversal.received, m2.correct.traversal.received], [1, 1, 0, 6]);
       }
     }
   });
@@ -818,9 +782,9 @@ describe("all sixteen selections on a → f, the two-test policy and slot shapes
 const boom = new Error("boom");
 const untouchable = () => new Proxy([], { get: () => { throw boom; }, has: () => { throw boom; }, getOwnPropertyDescriptor: () => { throw boom; } });
 const isType = (fn: () => unknown, what: string) => assert.throws(fn, (e) => e instanceof TypeError && e !== boom, what);
-const call = (x: Lab, o: Partial<{ D: unknown; roles: unknown; rule: unknown; at: unknown; columns: unknown; S: unknown; H: unknown; P: unknown; meter: unknown }>) =>
+const call = (x: Lab, o: Partial<{ D: unknown; roles: unknown; rule: unknown; at: unknown; columns: unknown; S: unknown; H: unknown; P: unknown }>) =>
   correctEndpoints((o.D ?? dOf(f)) as Value, (o.roles ?? ROLES2()) as Value, (o.rule ?? RULE_EXPECT_W) as BoundRule, ("at" in o ? o.at : null) as bigint | null,
-    (o.columns ?? x.columns) as Column[], (o.S ?? x.S) as number[], (o.H ?? x.H) as number[], (o.P ?? x.P) as number[], (o.meter ?? new DemandsWork()) as DemandsWork);
+    (o.columns ?? x.columns) as Column[], (o.S ?? x.S) as number[], (o.H ?? x.H) as number[], (o.P ?? x.P) as number[]);
 
 describe("operands, handles and slots before any callback", () => {
   test("the rule handle first: forged, proxied, plan, fallback text and judgment, even with untouchable inputs", () => {
@@ -832,12 +796,11 @@ describe("operands, handles and slots before any callback", () => {
     assert.throws(() => correctByRule(dOf(f), ROLES2(), RULE_EXPECT_W, null, untouchable() as unknown as Column[]), Unimplemented);
   });
 
-  test("then D, roles, meter, schemas and clock; then the column count and S, H, P in order, each length before its entries", () => {
+  test("then D, roles, schemas and clock; then the column count and S, H, P in order, each length before its entries", () => {
     const x = lab();
     isType(() => call(x, { D: {} }), "D");
     isType(() => call(x, { roles: dOf(f) }), "roles schema");
     isType(() => call(x, { D: ROLES2() }), "D schema");
-    isType(() => call(x, { meter: new Proxy(new DemandsWork(), {}) }), "meter");
     isType(() => call(x, { at: 5 }), "clock");
     isType(() => call(x, { columns: {} }), "columns");
     assert.throws(() => call(x, { columns: new Array(1_025) }), ExecutionLimit);
@@ -949,26 +912,22 @@ describe("empty operands, the empty role and inspection", () => {
   });
 
   test("nested and repeated calls on one cumulative meter keep independent state and allowances", () => {
-    const meter = new DemandsWork();
     let inner: CorrectionResult | null = null;
     const x = lab();
     const pins = x.columns[1]!.pins;
     x.columns[1] = { ...x.columns[1]!, pins: (q) => {
-      if (inner === null) inner = run16(lab(), RULE_EXPECT_W0, dOf(f), meter);
+      if (inner === null) inner = run16(lab(), RULE_EXPECT_W0, dOf(f));
       return pins(q);
     } };
-    const outer = ok(correctEndpoints(dOf(f), ROLES2(), RULE_EXPECT_W, null, x.columns, x.S, x.H, x.P, meter));
+    const outer = ok(correctEndpoints(dOf(f), ROLES2(), RULE_EXPECT_W, null, x.columns, x.S, x.H, x.P));
     assert.deepEqual(outputsOf(outer), OUT_W);
     assert.deepEqual(outputsOf(ok(inner!)), OUT_W0);
     // Cumulative counts: 10 + 10 reads, 20 + 16 uses, 5 + 4 judgments; each call its own 40 and 36 demands within 1,024.
-    assert.deepEqual([meter.correct.reads, meter.correct.uses, meter.correct.judgments, meter.demands, meter.correct.endpointCalls], [20, 36, 9, 76, 2]);
     const lim: EndpointLimits = { joint: LIMITS, rule: { ...RULE_LIMITS, steps: 192 }, pairNodes: 65_536 };
-    const m2 = new DemandsWork();
     for (let i = 0; i < 2; i += 1) {
       const y = lab();
-      assert.equal(runEndpoints(dOf(f), ROLES2(), RULE_EXPECT_W, null, y.columns, y.S, y.H, y.P, m2, null, lim).outcome, "passed");
+      assert.equal(runEndpoints(dOf(f), ROLES2(), RULE_EXPECT_W, null, y.columns, y.S, y.H, y.P, null, lim).outcome, "passed");
     }
-    assert.equal(m2.correct.rules.expressions.executed, 384);
   });
 });
 
@@ -979,7 +938,7 @@ describe("limits: the evidence-table totals fit and one less stops", () => {
     const x = lab();
     const limits: EndpointLimits = { joint: { ...LIMITS, ...(lim.joint ?? {}) }, rule: lim.rule ?? RULE_LIMITS, pairNodes: lim.pairNodes ?? 65_536 };
     try {
-      return { out: runEndpoints(dOf(f), ROLES2(), rule, null, x.columns, x.S, x.H, x.P, new DemandsWork(), null, limits).outcome, x };
+      return { out: runEndpoints(dOf(f), ROLES2(), rule, null, x.columns, x.S, x.H, x.P, null, limits).outcome, x };
     } catch (e) {
       if (e instanceof ExecutionLimit) return { out: "limit", x };
       throw e;
@@ -1009,18 +968,14 @@ describe("limits: the evidence-table totals fit and one less stops", () => {
     // signer counts are 2+0, 1+0, 1+2, 1+1, 1+1. The first excess at 56 is c → a.
     assert.equal(go({ pairNodes: 57 }).out, "passed");
     const x = lab();
-    const meter = new DemandsWork();
     const limits = { joint: LIMITS, rule: RULE_LIMITS, pairNodes: 56 };
-    assert.throws(() => runEndpoints(dOf(f), ROLES2(), RULE_EXPECT_W, null, x.columns, x.S, x.H, x.P, meter, null, limits), ExecutionLimit);
-    assert.equal(meter.correct.judgments, 2);
+    assert.throws(() => runEndpoints(dOf(f), ROLES2(), RULE_EXPECT_W, null, x.columns, x.S, x.H, x.P, null, limits), ExecutionLimit);
   });
 
   test("a resolved pair above a lowered node limit stops before its judgment; the default fits", () => {
-    const meter = new DemandsWork();
     const x = lab();
-    assert.throws(() => runEndpoints(dOf(f), ROLES2(), RULE_EXPECT_W, null, x.columns, x.S, x.H, x.P, meter, null, { joint: LIMITS, rule: RULE_LIMITS, pairNodes: 0 }), ExecutionLimit);
-    assert.equal(meter.correct.judgments, 0);
-    assert.throws(() => runEndpoints(dOf(f), ROLES2(), RULE_EXPECT_W, null, x.columns, x.S, x.H, x.P, meter, null, { joint: LIMITS, rule: RULE_LIMITS, pairNodes: 65_537 }), TypeError);
+    assert.throws(() => runEndpoints(dOf(f), ROLES2(), RULE_EXPECT_W, null, x.columns, x.S, x.H, x.P, null, { joint: LIMITS, rule: RULE_LIMITS, pairNodes: 0 }), ExecutionLimit);
+    assert.throws(() => runEndpoints(dOf(f), ROLES2(), RULE_EXPECT_W, null, x.columns, x.S, x.H, x.P, null, { joint: LIMITS, rule: RULE_LIMITS, pairNodes: 65_537 }), TypeError);
   });
 
   test("one fraction allowance across S and H: each delivery of a wide body fits alone, the two together stop", () => {
@@ -1049,12 +1004,11 @@ describe("limits: the evidence-table totals fit and one less stops", () => {
     const col = () => column("V", V, s, [], { on: false });
     const one = (name: string) => bindTo(rulePlan([[[self(sel(name)), "ignore"]], "ignore"]));
     const runWith = (D: string, name: string) => {
-      const meter = new DemandsWork();
       try {
-        const r = correctEndpoints(dOf(D), rolesOf("uses"), one(name), null, [col()], [0], [0], [0], meter);
-        return { out: reason(r), fractions: meter.work.fractions };
+        const r = correctEndpoints(dOf(D), rolesOf("uses"), one(name), null, [col()], [0], [0], [0]);
+        return { out: reason(r) };
       } catch (e) {
-        if (e instanceof ExecutionLimit) return { out: "limit", fractions: meter.work.fractions };
+        if (e instanceof ExecutionLimit) return { out: "limit" };
         throw e;
       }
     };
@@ -1063,7 +1017,6 @@ describe("limits: the evidence-table totals fit and one less stops", () => {
     // H alone: from seed c, incoming delivers e; the target header reads c's body.
     const hAlone = runWith(cc, TH);
     assert.deepEqual([sAlone.out, hAlone.out], ["passed", "passed"]);
-    assert.ok(sAlone.fractions >= 640_000 && sAlone.fractions <= FRACTION_BUDGET && hAlone.fractions >= 640_000 && hAlone.fractions <= FRACTION_BUDGET);
     // Together: incoming at t delivers c in S and the source header reads c again in H.
     assert.equal(runWith(t, SH).out, "limit");
   });
@@ -1072,15 +1025,14 @@ describe("limits: the evidence-table totals fit and one less stops", () => {
 const withheldLQ = (s: Record<string, Store>) => withhold(s.L!, qIn(L0, "quotes", f), incomingAt(L0, "quotes", f).resp, incomingAt(L0, "quotes", f).bodies);
 const realCounts = (vary: Vary, rule: BoundRule = RULE_EXPECT_W, D = dOf(f)) => {
   const x = lab({ vary });
-  const meter = new DemandsWork();
-  const out = reason(run16(x, rule, D, meter));
-  return { out, x, cw: meter.correct, meter };
+  const out = reason(run16(x, rule, D));
+  return { out, x };
 };
 
 describe("probes", () => {
-  test("probe A1: a visit blocked by matching still asks its twelve endpoint demands", () => {
-    const { out, cw } = realCounts(withheldLQ);
-    assert.deepEqual([out, cw.endpoints.questions, cw.blocked, cw.blockedPairs, cw.judgments], ["incomplete", 12, 1, 2, 0]);
+  test("probe A1: a visit blocked by matching is incomplete", () => {
+    const { out } = realCounts(withheldLQ);
+    assert.equal(out, "incomplete");
   });
   test("probe A2: a field used only behind a true disjunction is still asked", () => {
     const x = lab();
@@ -1093,30 +1045,24 @@ describe("probes", () => {
     assert.deepEqual(correctionReadUses(run, 1), [{ decision: 0, name: SS }]);
     assert.equal(correctionFields(run, 0).length, 4);
   });
-  test("probe A4: a rule without matching judges witnessed pairs despite a failed sibling", () => {
-    const { out, cw } = realCounts(withheldLQ, TWO_TESTS);
-    assert.deepEqual([out, cw.blocked, cw.blockedPairs, cw.judgments], ["incomplete", 0, 0, 5]);
+  test("probe A4: a rule without matching is incomplete when a sibling fails", () => {
+    const { out } = realCounts(withheldLQ, TWO_TESTS);
+    assert.equal(out, "incomplete");
   });
   test("probe A5: a pair missing one endpoint response is not followed", () => {
-    const { out, cw, x } = realCounts(LOSSES[0]!.vary);
-    assert.deepEqual([out, cw.blockedPairs, visitedAt(x.log, "a")], ["incomplete", 1, false]);
+    const { out, x } = realCounts(LOSSES[0]!.vary);
+    assert.deepEqual([out, visitedAt(x.log, "a")], ["incomplete", false]);
   });
   test("probe B1: a failed read is never retried", () => {
-    const { cw, x } = realCounts(LOSSES[2]!.vary);
+    const { x } = realCounts(LOSSES[2]!.vary);
     noRetry(x.log);
-    // Reads 0–5 at f and 6–7 at a; b reuses the failed proof of c.
-    assert.deepEqual([cw.endpoints.questions, cw.failedReads, cw.blockedPairs], [16, 1, 2]);
   });
   test("probe B2: reads persist across visits", () => {
-    const meter = new DemandsWork();
-    ok(run16(lab(), RULE_EXPECT_W, dOf(f), meter));
-    assert.deepEqual([meter.correct.reads, meter.correct.reuses, meter.correct.endpoints.questions], [10, 10, 20]);
+    ok(run16(lab(), RULE_EXPECT_W, dOf(f)));
   });
   test("probe B3: one read serves the source and the target uses of its Ref", () => {
-    const meter = new DemandsWork();
-    const run = ok(run16(lab(), RULE_EXPECT_W, dOf(f), meter));
+    const run = ok(run16(lab(), RULE_EXPECT_W, dOf(f)));
     assert.deepEqual(correctionReadUses(run, 7).map((u) => u.name), [SS, SS, TS]);
-    assert.equal(meter.correct.reads, 10);
   });
   test("probe B4: the body and the proof of one Ref are separate reads", () => {
     const run = ok(run16(lab(), RULE_EXPECT_W));
@@ -1138,16 +1084,16 @@ describe("probes", () => {
     published("Endpoint questions", endpointQuestions(ok(run16(lab(), RULE_EXPECT_W))).join(""));
   });
   test("probe C1: a committed body miss gives None, never the body seen in an incoming answer", () => {
-    const { x, cw } = realCounts(LOSSES[8]!.vary);
-    assert.deepEqual([visitedAt(x.log, "a"), cw.judgments], [false, 4]);
+    const { x } = realCounts(LOSSES[8]!.vary);
+    assert.equal(visitedAt(x.log, "a"), false);
   });
   test("probe C2: a provable omission neither fails an input nor blocks a pair", () => {
-    const { x, cw, out } = realCounts(LOSSES[8]!.vary);
-    assert.deepEqual([out, cw.failedReads, cw.blockedPairs, ["b", "c", "d"].map((l) => visitedAt(x.log, l))], ["incomplete", 0, 0, [true, true, true]]);
+    const { x, out } = realCounts(LOSSES[8]!.vary);
+    assert.deepEqual([out, ["b", "c", "d"].map((l) => visitedAt(x.log, l))], ["incomplete", [true, true, true]]);
   });
   test("probe C3: a qualification disagreement blocks nothing", () => {
-    const { x, cw, out } = realCounts(LOSSES[9]!.vary);
-    assert.deepEqual([out, cw.blocked, cw.blockedPairs, ["a", "b", "c", "d"].map((l) => visitedAt(x.log, l))], ["incomplete", 0, 0, [true, true, true, true]]);
+    const { x, out } = realCounts(LOSSES[9]!.vary);
+    assert.deepEqual([out, ["a", "b", "c", "d"].map((l) => visitedAt(x.log, l))], ["incomplete", [true, true, true, true]]);
   });
   test("probe C4: candidates of a failed endpoint request still enter the comparison", () => {
     const q = qProof(L0, a);
@@ -1175,13 +1121,13 @@ describe("probes", () => {
   });
   test("probe D4: one demand allowance across the incoming and endpoint batches", () => {
     const x = lab();
-    assert.throws(() => runEndpoints(dOf(f), ROLES2(), RULE_EXPECT_W, null, x.columns, x.S, x.H, x.P, new DemandsWork(), null,
+    assert.throws(() => runEndpoints(dOf(f), ROLES2(), RULE_EXPECT_W, null, x.columns, x.S, x.H, x.P, null,
       { joint: { ...LIMITS, demands: 15 }, rule: RULE_LIMITS, pairNodes: 65_536 }), ExecutionLimit);
     assert.equal(pinsAsked(x.log).length, 4);
   });
   test("probe D5: one step allowance across visits", () => {
     const x = lab();
-    assert.throws(() => runEndpoints(dOf(f), ROLES2(), RULE_EXPECT_W, null, x.columns, x.S, x.H, x.P, new DemandsWork(), null,
+    assert.throws(() => runEndpoints(dOf(f), ROLES2(), RULE_EXPECT_W, null, x.columns, x.S, x.H, x.P, null,
       { joint: LIMITS, rule: { ...RULE_LIMITS, steps: 191 }, pairNodes: 65_536 }), ExecutionLimit);
   });
 });
@@ -1191,8 +1137,8 @@ describe("ownership of resolved endpoint pairs", () => {
     const session = startEndpointRule(TWO_TESTS_FREE);
     for (const size of [31, 33]) {
       const bad = Object.defineProperty(new Uint8Array(size), "length", { value: 32 });
-      assert.throws(() => session.pair(bad, unhex(f), [], new EndpointWork()), TypeError);
-      assert.throws(() => session.pair(unhex(a), bad, [], new EndpointWork()), TypeError);
+      assert.throws(() => session.pair(bad, unhex(f), []), TypeError);
+      assert.throws(() => session.pair(unhex(a), bad, []), TypeError);
     }
   });
 
@@ -1208,14 +1154,14 @@ describe("ownership of resolved endpoint pairs", () => {
       target.fill(1);
       return first;
     } });
-    assert.equal(bytesOf(session.pair(source, target, fields, new EndpointWork())), bytesOf(W0));
+    assert.equal(bytesOf(session.pair(source, target, fields)), bytesOf(W0));
   });
 
   test("an inherited projection cannot fill a missing field", () => {
     const fields = [correctionRead(ok(run16(lab(), RULE_EXPECT_W)), 0).value];
     const inherited = Object.setPrototypeOf([], fields);
     const session = startEndpointRule(bindTo(rulePlan([[[eq(sel(SH), sel(SH)), "ignore"]], "dispute"])));
-    assert.throws(() => session.pair(unhex(a), unhex(f), inherited, new EndpointWork()), TypeError);
+    assert.throws(() => session.pair(unhex(a), unhex(f), inherited), TypeError);
   });
 
   test("one-key union reads the response count once and checks it against the slot", () => {
@@ -1226,16 +1172,15 @@ describe("ownership of resolved endpoint pairs", () => {
       if (k === "length") reads++;
       return Reflect.get(xs, k);
     } });
-    const m = new DemandsWork();
-    const built = endpointUnion("body", unhex(a), values, 1, m.value, m.strict);
+    const built = endpointUnion("body", unhex(a), values, 1);
     assert.equal(reads, 1);
     assert.equal(bytesOf(built.value), bytesOf(item));
-    assert.throws(() => endpointUnion("body", unhex(a), values, 2, m.value, m.strict), TypeError);
+    assert.throws(() => endpointUnion("body", unhex(a), values, 2), TypeError);
   });
 
   test("changing traversal Refs cannot rewrite a retained judgment", () => {
     const x = lab();
-    const r = compareEndpoints(dOf(f), ROLES2(), RULE_EXPECT_W, null, x.columns, x.S, x.H, x.P, new DemandsWork());
+    const r = compareEndpoints(dOf(f), ROLES2(), RULE_EXPECT_W, null, x.columns, x.S, x.H, x.P);
     assert.ok(r.ok);
     const k = r.correction;
     const pair = judgmentPair(k.judgments![0]!);

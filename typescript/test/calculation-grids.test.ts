@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  calculateBasis, calculationArgument, calculationContributors, calculationEntryUses, calculationField, calculationInputs, calculationInstruction, calculationRange,
-  calculationRead, calculationReads, calculationResult, calculationUse, calculationUses, CalculationWork, type BasisCalculation,
+  calculateBasis, calculationArgument, calculationContributors, calculationEntryUses, calculationField, calculationInputs, calculationInstruction, calculationRange, calculationRead, calculationReads, calculationResult, calculationUse, calculationUses, type BasisCalculation,
 } from "../src/calculation.ts";
 import { inputsInstance, inputsInstances } from "../src/inputs.ts";
 import { encodeValuePair, setSize } from "../src/value.ts";
@@ -69,8 +68,7 @@ describe("§17 did the candidate come from this input?", () => {
     let compared = 0;
     for (const g of gateGrid()) {
       if (!g.pass) continue;
-      const meter = new CalculationWork();
-      const c = calculated(gateClaim(g.on, g.a, g.limit, g.kept, g.input), graph, meter);
+      const c = calculated(gateClaim(g.on, g.a, g.limit, g.kept, g.input), graph);
       const f = calculationInstruction(c, 0, 0);
       assert.ok(f.executed && f.operation === "where");
       const links = f.run.links();
@@ -87,7 +85,6 @@ describe("§17 did the candidate come from this input?", () => {
       assert.ok(on.present);
       // if and on, then either one literal or gt, field, row and limit.
       const active = hex(encodeValuePair(on.value).bytes) === boolPair(true);
-      assert.equal(meter.expression.executed, f.run.inputSize * (active ? 6 : 3));
       if (active) compared += f.run.inputSize;
       // The candidate is the parameter itself; the answer is f's rows.
       const a = calculationArgument(c, 0, 1);
@@ -292,15 +289,11 @@ describe("§18 which second questions follow from the first read?", () => {
       for (const again of AGAIN) {
         const m = compareModel(d, again);
         const inputs = inputsOf(compareClaim(d, again), graph);
-        const meter = new CalculationWork();
-        const r = calculatedOrNull(inputs, meter);
+        const r = calculatedOrNull(inputs);
         assert.equal(r === null ? "fail" : "pass", m.result === "none" ? "pass" : "fail", `${d.join("")} ${again.join("")}`);
         // A failure at an absent triple stops at its lookup: one missing triple, no union after it.
         if (m.result === "absent at 0" || m.result === "absent at 2") {
-          assert.deepEqual([meter.misses, meter.lookups, meter.fields], [1, m.uses.length + 1, 0]);
         }
-        if (m.result === "extra x") assert.deepEqual([meter.misses, meter.lookups, meter.fields, meter.negatives], [0, m.uses.length, 0, 1]);
-        if (m.result === "wrong again") assert.deepEqual([meter.fields, meter.negatives], [1, 1]);
         if (r === null) continue;
         assert.equal(calculationUses(r), m.uses.length);
         m.uses.forEach((u, i) => {
@@ -360,15 +353,13 @@ describe("§18 which second questions follow from the first read?", () => {
     assert.equal(hex(encodeValuePair(v.value).bytes), pair(H_T, "80"));
   });
   test("the empty seen edit of 212021: all six uses follow and only the candidate comparison fails", () => {
-    const meter = new CalculationWork();
-    assert.equal(stage(compareClaim([2, 1, 2, 0, 2, 1], [0], []), COMPARE_GRAPH(), meter), "fail");
-    assert.deepEqual([meter.lookups, meter.hits, meter.reuses, meter.visits, meter.fields], [6, 5, 1, 5, 2]);
+    assert.equal(stage(compareClaim([2, 1, 2, 0, 2, 1], [0], []), COMPARE_GRAPH()), "fail");
   });
 });
 
 /** The calculation of a description, or null for a negative answer. */
-function calculatedOrNull(inputs: ReturnType<typeof inputsOf>, meter: CalculationWork): BasisCalculation | null {
-  const r = calculateBasis(inputs, meter);
+function calculatedOrNull(inputs: ReturnType<typeof inputsOf>): BasisCalculation | null {
+  const r = calculateBasis(inputs);
   return r.ok ? r.calculation : null;
 }
 
@@ -420,9 +411,7 @@ describe("§20 could these rows come from one body?", () => {
     assert.deepEqual([claimed.length / 2, sha(claimed)], [1014, "df7b47fcbe9a5fc432f7a4fa267f49e492e271ae623bb9d861089cee3a49d11c"]);
     assert.equal(stage(same, COMPARE_GRAPH()), "pass");
     assert.equal(stage(split, COMPARE_GRAPH()), "inputs");
-    const meter = new CalculationWork();
-    assert.equal(stage(claimed, COMPARE_GRAPH(), meter), "fail");
-    assert.deepEqual([meter.lookups, meter.visits, meter.fields], [2, 2, 1]);
+    assert.equal(stage(claimed, COMPARE_GRAPH()), "fail");
   });
   test("1/2 on both sides: one common row with both contributors; only h runs, the check slot asks nothing", () => {
     const c = calculated(oneBodyClaim(generationRow(1, 2), generationRow(1, 2), generationRow(1, 2)), COMPARE_GRAPH());
@@ -545,7 +534,7 @@ describe("§19 how many paths really return n?", () => {
         if (!windowPasses(key === "original", m, c, k)) continue;
         const model = windowModel(key === "original", m, c, k);
         const inputs = inputsOf(windowClaim(spec, m, c, k), graph);
-        const r = calculatedOrNull(inputs, new CalculationWork());
+        const r = calculatedOrNull(inputs);
         assert.equal(r !== null, model.pass, `${key} ${m}${c}${k}`);
         if (r === null) continue;
         totals.reads += calculationReads(r);

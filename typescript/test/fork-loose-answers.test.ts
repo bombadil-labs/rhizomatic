@@ -47,7 +47,7 @@ function checkStop(f: Fork, site: 3 | 27 | 37, expected: Logged[]) {
   assert.equal(f.prior!.stage, "verified");
   assert.deepEqual([f.stage, f.reason], ["refused", "incomplete"]);
   assert.deepEqual(f.run!.log, expected);
-  const { result, meter } = f.run!;
+  const { result } = f.run!;
   assert.ok(!result.outcome.ok);
   assert.deepEqual(result.outcome.site, [["instructions", site]]);
   if (site === 37) {
@@ -55,7 +55,6 @@ function checkStop(f: Fork, site: 3 | 27 | 37, expected: Logged[]) {
     assert.deepEqual([hex(bytes), bytes.length, sha(bytes)], [REFUSAL, ...REFUSAL_PUBLISHED]);
   }
   assert.deepEqual([result.basis, result.links, result.record, f.record], [null, null, null, null]);
-  assert.deepEqual([meter.produce.bases, meter.assemblies, meter.records], [0, 0, 0]);
   const again = verifyReceived(f.prior!.verified!.received, claimOf("connect"), new ReuseWork());
   assert.equal(again.stage, "verified", "Connect remains verifiable");
 }

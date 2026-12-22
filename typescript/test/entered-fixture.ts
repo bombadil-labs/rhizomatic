@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { encodeRequest, isRequest } from "../src/request.ts";
 import { selectPublications, type Selection } from "../src/publication.ts";
-import { runCallsFor, CALL_LIMITS, CallWork, type CallLimits, type RunCallsResult } from "../src/internal/calls.ts";
+import { runCallsFor, CALL_LIMITS, type CallLimits, type RunCallsResult } from "../src/internal/calls.ts";
 import { ROOT_LIMITS, type RootLimits } from "../src/internal/root.ts";
 import { PROGRAM_LIMITS, type ProgramLimits } from "../src/internal/program.ts";
 import type { Decision, Restriction, Assignment } from "../src/program.ts";
@@ -193,7 +193,6 @@ export interface Exec {
   readonly assignments?: readonly Assignment[];
   readonly restrictions?: readonly Restriction[];
   readonly decide?: (d: Decision) => boolean | undefined;
-  readonly meter?: CallWork;
   readonly limits?: CallLimits;
   readonly rootLimits?: RootLimits;
   readonly programLimits?: ProgramLimits;
@@ -201,7 +200,7 @@ export interface Exec {
 /** One authorized execution with defaults: keys = {(x)}, no candidates, Answer, batch false, history, everything permitted. */
 export function exec(o: Exec): RunCallsResult {
   return runCallsFor(o.selection, o.args ?? [["keys", KEYS()]], o.answers, o.candidates ?? [], o.level ?? "answer", o.batch ?? false,
-    o.clock ?? null, o.table ?? [], o.assignments ?? [], o.restrictions ?? [], o.decide ?? (() => true), o.meter ?? new CallWork(),
+    o.clock ?? null, o.table ?? [], o.assignments ?? [], o.restrictions ?? [], o.decide ?? (() => true),
     o.limits ?? CALL_LIMITS, o.rootLimits ?? ROOT_LIMITS, o.programLimits ?? PROGRAM_LIMITS);
 }
 
@@ -266,7 +265,7 @@ export function derive(k: PairCase): Expected {
 }
 
 /** One Pair execution of a case, with fresh stores and arming. */
-export function runPairCase(k: PairCase, o: { reverse?: boolean; deny?: (d: Decision) => boolean; meter?: CallWork } = {}) {
+export function runPairCase(k: PairCase, o: { reverse?: boolean; deny?: (d: Decision) => boolean } = {}) {
   const log: Logged[] = [];
   const a = arm();
   const { decide, seen } = decider(a, o.deny);
@@ -274,7 +273,7 @@ export function runPairCase(k: PairCase, o: { reverse?: boolean; deny?: (d: Deci
   const answers = k.sel.map((i) => LABELS[i]!);
   const r = exec({
     selection: directSelection(PAIR, [SCAN, ECHO16]), answers: o.reverse === true ? answers.slice().reverse() : answers, level: k.level,
-    table, assignments: [["a", [0]], ["b", [k.bind === "CD" ? 1 : 0]]], decide, ...(o.meter === undefined ? {} : { meter: o.meter }),
+    table, assignments: [["a", [0]], ["b", [k.bind === "CD" ? 1 : 0]]], decide,
   });
   a.on = true;
   return { r, log, seen, arm: a };

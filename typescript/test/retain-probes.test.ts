@@ -4,8 +4,8 @@ import { inspectCoverage } from "../src/coverage.ts";
 import { rootBindingBytes, rootBindingSelection } from "../src/root.ts";
 import { selectionLinks } from "../src/publication.ts";
 import { evaluationRevision, evaluationRevisions, replayItemBytes } from "../src/replay.ts";
-import { replayRecordEntry, replayRecordEvaluation, replayRecordOccurrences, replayRecordReplay, replayRecordRoot, ReplayRecord, RetainWork } from "../src/retain.ts";
-import { ProduceWork, runBasis } from "../src/produce.ts";
+import { replayRecordEntry, replayRecordEvaluation, replayRecordOccurrences, replayRecordReplay, replayRecordRoot, ReplayRecord } from "../src/retain.ts";
+import { runBasis } from "../src/produce.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import type { Decision } from "../src/program.ts";
 import { ar, bs, hex, sha, tx } from "./hand.ts";
@@ -63,8 +63,7 @@ describe("probes: binding, decisions and assembly", () => {
     const p = retain(two());
     assert.ok(p.r.outcome.ok);
     const q = produce({ ...two(), level: "replay" });
-    assert.deepEqual([p.seen.length, p.meter.executions, p.meter.produce.root.bindings, p.meter.produce.root.roots, p.meter.produce.root.program.executionDecisions],
-      [q.seen.length, 1, 1, 1, 1]);
+    assert.deepEqual(p.seen.length, q.seen.length);
   });
   test("probe: read a route again", () => {
     const p = retain(two());
@@ -93,13 +92,11 @@ describe("probes: binding, decisions and assembly", () => {
   test("probe: assemble before success", () => {
     const p = retain(rInputs(rColumn("L", { cProofs: [] })));
     assert.equal(p.r.outcome.ok, false);
-    assert.deepEqual([p.meter.assemblies, p.meter.columns, p.meter.names, p.meter.entries, p.meter.appearances, p.meter.items], [0, 0, 0, 0, 0, 0]);
   });
   test("probe: let 4.10 issue Replay", () => {
     const b = runBasis(selectionOf(hex(P_BYTES), []), [["r", pairValue(R_ARG)]], ["keep"], [], "replay", false, null, [], [], [], () => true);
     assert.ok(b.outcome.ok);
     assert.deepEqual(Object.keys(b), ["outcome", "basis", "links"]);
-    assert.equal("records" in new ProduceWork(), false);
   });
 });
 
@@ -165,11 +162,9 @@ describe("probes: requests, authorities and proofs", () => {
   test("probe: keep duplicate proof bytes", () => {
     const p = retain(four());
     assert.equal(evaluationOf(p), evaluationHex(nineSpec("z,aa", true, [X], [X2])));
-    assert.deepEqual([p.meter.appearances, p.meter.proofs], [6, 4]);
   });
   test("probe: include an indexed proof", () => {
     const p = retain(one());
-    assert.equal(p.meter.proofs, 42);
     assert.equal(evaluationOf(p), MEMBER_51());
   });
   test("probe: sort proofs by Ref first", () => {
@@ -206,20 +201,14 @@ describe("probes: digests and limits", () => {
   });
   test("probe: reset fractions at keys", () => {
     // The assembler stops while sizing: nothing is written or handed to the reader.
-    const m = new RetainWork();
-    assert.throws(() => retain(numInputs(() => numberRecord(1n << 8184n, (1n << 8184n) + 1n)), m), /fraction/);
-    assert.deepEqual([m.items, m.writtenOctets, m.reader.items], [0, 0, 0]);
+    assert.throws(() => retain(numInputs(() => numberRecord(1n << 8184n, (1n << 8184n) + 1n))), /fraction/);
   });
   test("probe: reset authorities per entry", () => {
     // The second (last) request crosses before any proof is gathered or anything written.
-    const m = new RetainWork();
-    assert.throws(() => drive(four(), lowered({ authorityAppearances: 3 }), m), /authority appearances/);
-    assert.deepEqual([m.entries, m.authorities, m.appearances, m.items, m.reader.items], [2, 2, 0, 0, 0]);
+    assert.throws(() => drive(four(), lowered({ authorityAppearances: 3 })), /authority appearances/);
   });
   test("probe: hash a crossing item", () => {
-    const m = new RetainWork();
-    assert.throws(() => drive(p1(), lowered({ octets: 97 }), m), ExecutionLimit);
-    assert.deepEqual([m.reader.hashes, m.items], [1, 1]);
+    assert.throws(() => drive(p1(), lowered({ octets: 97 })), ExecutionLimit);
   });
   test("probe: accept a forged record", () => {
     for (const forged of [{}, Object.create(ReplayRecord.prototype), new Proxy(retain(two()).r.record!, {})]) {

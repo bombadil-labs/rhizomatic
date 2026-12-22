@@ -7,7 +7,7 @@ import type { ContextColumn, Decision } from "../src/program.ts";
 import { selectPublications } from "../src/publication.ts";
 import { evaluationAuthentication, evaluationAuthentications, evaluationRequest, replayBasis } from "../src/replay.ts";
 import { encodeRequest, type Request } from "../src/request.ts";
-import { type ReplayRecord, RetainWork, runReplay, type RunReplayResult } from "../src/retain.ts";
+import { type ReplayRecord, runReplay, type RunReplayResult } from "../src/retain.ts";
 import type { RootColumn } from "../src/root.ts";
 import { encodeValue, type Value } from "../src/value.ts";
 import { CheckWork, hexOf, Questions, rowRefs, sameBytes } from "../trials/handoff/check.ts";
@@ -150,7 +150,7 @@ export interface Fork {
   readonly arrivals: ReadonlyMap<string, Arrival>;
   /** The check of Connect, once attempted. */
   readonly prior: Attempt | null;
-  readonly run: { readonly result: RunReplayResult; readonly table: readonly (RootColumn & ContextColumn)[]; readonly log: readonly Logged[]; readonly meter: RetainWork } | null;
+  readonly run: { readonly result: RunReplayResult; readonly table: readonly (RootColumn & ContextColumn)[]; readonly log: readonly Logged[] } | null;
   readonly record: ReplayRecord | null;
 }
 
@@ -185,11 +185,10 @@ export function forkOffline(deliveries: readonly Delivery[], c: ForkChoice, work
   const program = boundedView(c.program, 0, octets);
   const selected = selectPublications(c.run.pins[0]!, (pin) => (program !== null && sameBytes(pin, c.run.pins[0]!) ? [program] : []), []);
   if (!selected.ok) return end("selection", "the supplied program does not resolve at the recipient's pin");
-  const meter = new RetainWork();
   const n = c.run;
   try {
-    const result = runReplay(selected.selection, n.args, n.answers, n.candidates, "replay", n.batch, null, routes.table, n.assignments, n.restrictions, n.decide, n.context, meter);
-    const run = { result, table: routes.table, log: routes.log, meter };
+    const result = runReplay(selected.selection, n.args, n.answers, n.candidates, "replay", n.batch, null, routes.table, n.assignments, n.restrictions, n.decide, n.context);
+    const run = { result, table: routes.table, log: routes.log };
     const reason = result.outcome.ok ? "" : result.outcome.reason;
     return { stage: result.record === null ? "refused" : "success", reason, arrivals, prior, run, record: result.record };
   } finally {

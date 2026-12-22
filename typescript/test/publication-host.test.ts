@@ -3,12 +3,9 @@ import { describe, test } from "node:test";
 import { hex, sha, unhex } from "./hand.ts";
 import { BODY, choice, DEST_PIN, H, ORIGINAL, PATHS, PIN, REF, table, THREE, ZERO32, type Choice } from "./publication-fixture.ts";
 import {
-  admitPublication, isPublication, isSelection, Publication, publicationAuthor, publicationBytes, publicationContents, publicationPin,
-  publicationPointer, publicationRef, PublicationWork, Selection, selectionArrivals, selectionBody, selectionGraph, selectionLink,
-  selectionLinks, selectionPath, selectionPublication, selectPublications, type SelectResult,
+  admitPublication, isPublication, isSelection, Publication, publicationAuthor, publicationBytes, publicationContents, publicationPin, publicationPointer, publicationRef, Selection, selectionArrivals, selectionBody, selectionGraph, selectionLink, selectionLinks, selectionPath, selectionPublication, selectPublications, type SelectResult,
 } from "../src/publication.ts";
 import { loweredPublication, PUBLICATION_LIMITS, selectPublicationsWith } from "../src/internal/publication.ts";
-import { ProgramWork } from "../src/program.ts";
 
 const u = unhex;
 const outcome = (r: SelectResult) => (r.ok ? "ok" : "site" in r ? `${r.reason} at ${JSON.stringify(r.site)}` : r.reason);
@@ -75,10 +72,6 @@ describe("byte views", () => {
     assert.throws(() => admitPublication(BODY.KP, u(REF.KP), u(PIN.P + "00")), TypeError);
     assert.throws(() => admitPublication([...BODY.KP] as unknown as Uint8Array, u(REF.KP), u(PIN.P)), TypeError);
     assert.throws(() => admitPublication(BODY.KP, u(REF.KP), new DataView(new ArrayBuffer(32)) as unknown as Uint8Array), TypeError);
-    for (const meter of [{}, Object.create(PublicationWork.prototype), new ProgramWork(), new Proxy(new PublicationWork(), {})]) {
-      assert.throws(() => admitPublication(BODY.KP, u(REF.KP), u(PIN.P), meter as PublicationWork), TypeError);
-      assert.throws(() => selectPublications(u(PIN.BR), table(THREE), [], meter as PublicationWork), TypeError);
-    }
     assert.throws(() => selectPublications(u(PIN.BR), null as unknown as () => [], []), TypeError);
     assert.throws(() => selectPublications(u(PIN.BR).subarray(1), table(THREE), []), TypeError);
   });
@@ -101,10 +94,8 @@ describe("the choice list", () => {
       ["a duplicate path", [[0n], u(REF.JH), u(PIN.H), BODY.JH]],
     ];
     for (const [what, c] of cases) {
-      const m = new PublicationWork();
       const log: string[] = [];
-      assert.throws(() => selectPublications(u(PIN.BR), table(THREE, log), [first, ...bad(c).slice(1)], m), TypeError, what);
-      assert.equal(m.admissions, 0, what);
+      assert.throws(() => selectPublications(u(PIN.BR), table(THREE, log), [first, ...bad(c).slice(1)]), TypeError, what);
       assert.deepEqual(log, [], what);
     }
     // A hole and an inherited entry in the list itself.
@@ -191,10 +182,8 @@ describe("the choice list", () => {
       reads++;
       throw fault;
     } });
-    const m = new PublicationWork();
-    assert.throws(() => selectPublications(u(PIN.H), NEVER, [choice(path, BODY.KP, PIN.P)], m), (e) => e === fault);
+    assert.throws(() => selectPublications(u(PIN.H), NEVER, [choice(path, BODY.KP, PIN.P)]), (e) => e === fault);
     assert.equal(reads, 1);
-    assert.equal(m.admissions, 0);
   });
 
   test("mutation during lookup changes neither the snapshot nor a refusal", () => {
@@ -229,33 +218,16 @@ describe("the choice list", () => {
 describe("meters and allowances", () => {
   test("nested and successive calls on one meter accumulate counts and get fresh allowances", () => {
     const lowered = loweredPublication({ ...PUBLICATION_LIMITS, octets: 392 });
-    const meter = new PublicationWork();
     let inner: SelectResult | null = null;
     const lookup = (pin: Uint8Array) => {
-      if (inner === null) inner = selectPublicationsWith(u(PIN.BR), table(THREE), [choice([], BODY.KB, PIN.BR)], meter, lowered);
+      if (inner === null) inner = selectPublicationsWith(u(PIN.BR), table(THREE), [choice([], BODY.KB, PIN.BR)], lowered);
       return table(THREE)(pin);
     };
-    const outer = selectPublicationsWith(u(PIN.BR), lookup, [choice([], BODY.KB, PIN.BR)], meter, lowered);
+    const outer = selectPublicationsWith(u(PIN.BR), lookup, [choice([], BODY.KB, PIN.BR)], lowered);
     assert.equal(outcome(outer), "ok");
     assert.equal(outcome(inner!), "ok");
-    assert.equal(meter.selectionCalls, 2);
-    assert.equal(meter.admissions, 2);
-    assert.equal(meter.lookups, 6);
-    const again = selectPublicationsWith(u(PIN.BR), table(THREE), [choice([], BODY.KB, PIN.BR)], meter, lowered);
+    const again = selectPublicationsWith(u(PIN.BR), table(THREE), [choice([], BODY.KB, PIN.BR)], lowered);
     assert.equal(outcome(again), "ok");
-    assert.equal(meter.selectionCalls, 3);
-    assert.equal(meter.copiedOctets, 3 * (32 + 32 + 32 + 392));
-  });
-
-  test("counts survive refusals, limits and host exceptions, and are exposed by copy", () => {
-    const m = new PublicationWork();
-    assert.throws(() => selectPublications(u(PIN.BR), () => { throw new Error("x"); }, fresh(), m));
-    assert.equal(m.admissions, 4);
-    assert.equal(m.resolutions, 1);
-    assert.equal(m.lookups, 1);
-    const json = m.toJSON();
-    json.admissions = 99;
-    assert.equal(m.admissions, 4);
   });
 });
 

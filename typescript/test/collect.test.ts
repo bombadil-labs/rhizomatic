@@ -2,22 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
 import {
-  checkExpression,
-  checkSummary,
-  encodeValue,
-  ExpressionWork,
-  inspectValue,
-  MAX_ARITHMETIC_UNITS,
-  MAX_NODES,
-  MAX_OPERATION_COMPONENTS,
-  MAX_OPERATION_STEPS,
-  runExpression,
-  runSummary,
-  SummaryRun,
-  summaryType,
-  Value,
-  type Binding,
-  type ParameterDeclaration,
+  checkExpression, checkSummary, encodeValue, inspectValue, MAX_ARITHMETIC_UNITS, MAX_NODES, MAX_OPERATION_COMPONENTS, MAX_OPERATION_STEPS, runExpression, runSummary, SummaryRun, summaryType, Value, type Binding, type ParameterDeclaration,
 } from "../src/value.ts";
 import { bin, caseOf, field, lit, local, param, rec, someOf } from "./helpers/expressions.ts";
 import {
@@ -53,12 +38,12 @@ const summarize = (k: string, a: string, e: unknown, reducers: unknown): X => ["
 const ZERO = Num(0);
 const ONE = Num(1);
 
-function report(t: TestContext, name: string, m: ExpressionWork, r?: SummaryRun) {
+function report(t: TestContext, name: string, r?: SummaryRun) {
   const sizes = r === undefined
     ? ""
     : ` domain ${r.domainSize} inputs ${r.inputSize} rows ${r.resultSize} result nodes ${r.resultNodes}` +
       ` storage ${json(r.storage())} elements ${json(r.elementStorage())}`;
-  t.diagnostic(`${name}:${sizes} ${json(m.toJSON())}`);
+  t.diagnostic(`${name}:${sizes}`);
 }
 /** The producers of every element of one collect field, in Set order, by individual lookups. The
  * element count comes from the field itself, inspected. */
@@ -148,11 +133,8 @@ const DIGEST21 = {
 
 describe("relations.md §21: same rows, different support", () => {
   test("the plan checks four occurrences and infers Set({findings Set(Ref), key Entity})", () => {
-    const cm = new ExpressionWork();
-    const s = checkedSummary(summarize("K", "A", BY_METHOD, [["findings", collectOf(FINDING)]]), DECLS, cm);
+    const s = checkedSummary(summarize("K", "A", BY_METHOD, [["findings", collectOf(FINDING)]]), DECLS);
     // E is field and row; V is field and row.
-    assert.equal(cm.checked, 4);
-    assert.equal(cm.executed, 0);
     assert.deepEqual(summaryType(s), set(OUT));
     assert.equal(typeNodeCount(summaryType(s)), 5);
     assert.deepEqual(s.reducers(), ["findings"]);
@@ -160,15 +142,11 @@ describe("relations.md §21: same rows, different support", () => {
   });
 
   for (const state of ALL_STATES) {
-    test(`${state}: ({},o), ({f1,f2},m), ({f1,f2},n) with every group, producer and act`, (t) => {
-      const m = new ExpressionWork();
-      const r = summaryRan(FINDINGS, [["K", KMNO], ["A", STATES[state]]], m);
+    test(`${state}: ({},o), ({f1,f2}), ({f1,f2},n) with every group, producer and act`, (t) => {
+      const r = summaryRan(FINDINGS, [["K", KMNO], ["A", STATES[state]]]);
       const rows = state === "add" ? 6 : 5;
       // E on every row; V on the rows of the m and n groups only (e7 is under p).
       const grouped = TABLE[state].m.group.length + TABLE[state].n.group.length;
-      assert.equal(m.executed, 2 * rows + 2 * grouped);
-      assert.equal(m.executed, state === "add" ? 22 : 18);
-      assert.equal(m.arithmeticUnits, 0);
       assert.equal(r.inputSize, rows);
       same(r.result, make(set(OUT), OUT_ROWS));
       OUT_ROWS.forEach((e, j) => same(r.resultRow(j), make(OUT, e), `row ${j}`));
@@ -195,7 +173,7 @@ describe("relations.md §21: same rows, different support", () => {
       // One producer position per grouped row; boundaries 3 per nonempty field; 3 × 1 index entries.
       assert.deepEqual(r.elementStorage(), { producers: grouped, boundaries: 6, fields: 3 });
       assert.deepEqual(r.storage(), { requests: 3, references: 2, groups: 3, positions: rows });
-      report(t, state, m, r);
+      report(t, state, r);
     });
   }
 
@@ -265,8 +243,7 @@ describe("relations.md §21: same rows, different support", () => {
   test("both collections on Add: sources {}, {e1,e3,e4}, {e5,e6}; 32 runs, 29 nodes, ten producers", (t) => {
     const s = checkedSummary(summarize("K", "A", BY_METHOD, [["sources", collectOf(SOURCES)], ["findings", collectOf(FINDING)]]), DECLS);
     assert.deepEqual(summaryType(s), set(OUT2));
-    const m = new ExpressionWork();
-    const r = summaryRan(s, [["K", KMNO], ["A", STATES.add]], m);
+    const r = summaryRan(s, [["K", KMNO], ["A", STATES.add]]);
     const expected = [
       [["findings", []], ["key", En(EO)], ["sources", []]],
       [["findings", [R(F1), R(F2)]], ["key", En(EM)], ["sources", [R(1), R(3), R(4)]]],
@@ -277,8 +254,6 @@ describe("relations.md §21: same rows, different support", () => {
     // Sorted by findings first, then key: o, m, n.
     assert.deepEqual(r.links().requests, [2, 0, 1]);
     // E on six rows (12) and each V (2) on five grouped rows, twice.
-    assert.equal(m.executed, 12 + 2 * 2 * 5);
-    assert.equal(m.executed, 32);
     // Type: 5 + sources Set(Ref) 2 = 7. Payload: 1, o 1 + 1 + 1 + 1, m 1 + 3 + 1 + 4, n 1 + 3 + 1 + 3.
     assert.equal(r.resultNodes, 7 + 1 + 4 + 9 + 8);
     assert.equal(r.resultNodes, 29);
@@ -302,7 +277,7 @@ describe("relations.md §21: same rows, different support", () => {
     assert.deepEqual(r.producers(1, 1, 1), [1, 2]);
     // c = 2 collect reducers and s = 5 grouped rows: ten positions. Boundaries: m 3 + 4, n 3 + 3.
     assert.deepEqual(r.elementStorage(), { producers: 10, boundaries: 13, fields: 6 });
-    report(t, "both collections", m, r);
+    report(t, "both collections", r);
   });
 
   test("with a count n declared first: reducer 1 is sources, reducer 2 findings; reducer 0 throws TypeError", (t) => {
@@ -312,8 +287,7 @@ describe("relations.md §21: same rows, different support", () => {
     const OUT3 = record(["findings", set(ref)], ["key", entity], ["n", num], ["sources", set(ref)]);
     assert.deepEqual(summaryType(s), set(OUT3));
     assert.deepEqual(s.reducerTags(), ["count", "collect", "collect"]);
-    const m = new ExpressionWork();
-    const r = summaryRan(s, [["K", KMNO], ["A", STATES.add]], m);
+    const r = summaryRan(s, [["K", KMNO], ["A", STATES.add]]);
     same(r.result, make(set(OUT3), [
       [["findings", []], ["key", En(EO)], ["n", N(0)], ["sources", []]],
       [["findings", [R(F1), R(F2)]], ["key", En(EM)], ["n", N(3)], ["sources", [R(1), R(3), R(4)]]],
@@ -325,8 +299,7 @@ describe("relations.md §21: same rows, different support", () => {
     assert.throws(() => r.producers(1, 0, 1), TypeError);
     // A count adds one type node and one payload node per row: 29 + 1 + 3.
     assert.equal(r.resultNodes, 33);
-    assert.equal(m.executed, 32);
-    report(t, "count first", m, r);
+    report(t, "count first", r);
   });
 });
 
@@ -383,10 +356,8 @@ describe("relations.md §21: follow both copies", () => {
     assert.deepEqual(x.expansionSource(1), [1, null]);
   });
 
-  test("A empty: ({},m), ({},n), ({},o); K empty: no rows; omitting either argument fails binding", () => {
-    const m = new ExpressionWork();
-    const empty = summaryRan(FINDINGS, [["K", KMNO], ["A", make(set(ACT), [])]], m);
-    assert.equal(m.executed, 0);
+  test("A empty: ({}), ({},n), ({},o); K empty: no rows; omitting either argument fails binding", () => {
+    const empty = summaryRan(FINDINGS, [["K", KMNO], ["A", make(set(ACT), [])]]);
     same(empty.result, make(set(OUT), [outRow([], EM), outRow([], EN), outRow([], EO)]));
     assert.deepEqual(empty.links().requests, [0, 1, 2]);
     assert.deepEqual(empty.links().groups, [[], [], []]);
@@ -395,21 +366,16 @@ describe("relations.md §21: follow both copies", () => {
     expectDigest(empty.result, 66, DIGEST21.emptyA, "A empty");
     assert.throws(() => empty.producers(0, 0, 0), RangeError);
     assert.deepEqual(empty.elementStorage(), { producers: 0, boundaries: 0, fields: 3 });
-    const km = new ExpressionWork();
-    const noK = summaryRan(FINDINGS, [["K", keysE()], ["A", STATES.add]], km);
+    const noK = summaryRan(FINDINGS, [["K", keysE()], ["A", STATES.add]]);
     // E still runs on every row; no V runs.
-    assert.equal(km.executed, 12);
     assert.equal(noK.resultSize, 0);
     assert.equal(noK.resultNodes, 6);
     expectDigest(noK.result, 54, DIGEST21.emptyK, "K empty");
     assert.throws(() => noK.producers(0, 0, 0), RangeError);
     assert.deepEqual(noK.elementStorage(), { producers: 0, boundaries: 0, fields: 0 });
-    const bm = new ExpressionWork();
-    invalidSummaryBinding(FINDINGS, [["A", STATES.add]], "no K", bm);
-    invalidSummaryBinding(FINDINGS, [["K", KMNO]], "no A", bm);
-    invalidSummaryBinding(FINDINGS, [], "neither", bm);
-    assert.equal(bm.executed, 0);
-    assert.equal(bm.summaries, 0);
+    invalidSummaryBinding(FINDINGS, [["A", STATES.add]], "no K");
+    invalidSummaryBinding(FINDINGS, [["K", KMNO]], "no A");
+    invalidSummaryBinding(FINDINGS, [], "neither");
   });
 
   test("reuse: changed inspected arrays and bindings leave old runs and their links alone", () => {
@@ -460,12 +426,8 @@ describe("relations.md §21: follow both copies", () => {
       same(reused, rebuilt);
       const wrap = checkExpression(someOf(param("x")), undefined, [["x", "value", ty]]);
       assert.ok(wrap.ok);
-      const a = new ExpressionWork();
-      const b = new ExpressionWork();
-      assert.ok(runExpression(wrap.expression, undefined, [["x", reused]], a).ok);
-      assert.ok(runExpression(wrap.expression, undefined, [["x", rebuilt]], b).ok);
-      assert.equal(a.constructedNodes, b.constructedNodes);
-      assert.equal(a.constructedNodes, 1 + typeNodeCount(ty) + 1 + payload);
+      assert.ok(runExpression(wrap.expression, undefined, [["x", reused]]).ok);
+      assert.ok(runExpression(wrap.expression, undefined, [["x", rebuilt]]).ok);
     }
   });
 });
@@ -693,10 +655,8 @@ describe("static refusals (brief, evidence 2; relations.md §8)", () => {
     const s = checkedSummary(summarize("K", "A", field(row, "k"), [["sq", collectOf(mul(v, v))]]), decls);
     assert.ok(1023 * 1023 + 1 + 2046 * 2 > MAX_ARITHMETIC_UNITS);
     const A = make(set(BIG), [[["k", En(EM)], ["v", N(2)]], [["k", En(EP)], ["v", N(X(1023))]]]);
-    const m = new ExpressionWork();
-    const r = summaryRan(s, [["K", keysE(EM, EO)], ["A", A]], m);
+    const r = summaryRan(s, [["K", keysE(EM, EO)], ["A", A]]);
     // E (field, row) on both rows; V (mul, two fields, two rows) on m's row only.
-    assert.equal(m.executed, 4 + 5);
     same(fieldOf(r.resultRow(links0(r, 0)), "sq"), make(set(num), [N(4)]));
     assert.throws(() => runSummary(s, [["K", keysE(EM, EP)], ["A", A]]), ExecutionLimit);
   });
@@ -724,18 +684,13 @@ describe("sizes at the limit (brief, evidence 3)", () => {
   test("one Bool key, two rows giving one List of f flags: 11 + f nodes; 65,525 fits, 65,526 stops", (t) => {
     const s = flagPlan(ONE_FIELD);
     assert.equal(typeNodeCount(summaryType(s)), 6);
-    const m = new ExpressionWork();
-    const r = summaryRan(s, [["K", kb(true)], ["A", idRows(true, true)], ["flags", flagsOf(65_525)]], m);
+    const r = summaryRan(s, [["K", kb(true)], ["A", idRows(true, true)], ["flags", flagsOf(65_525)]]);
     assert.equal(r.resultNodes, 11 + 65_525);
     assert.equal(r.resultNodes, MAX_NODES);
     assert.deepEqual(producersOf(r, 0, 0, "c"), [[0, 1]]);
     // E (field, row) on two rows; V (param) on both.
-    assert.equal(m.executed, 4 + 2);
-    report(t, "f = 65,525", m, r);
-    const stop = new ExpressionWork();
-    assert.throws(() => runSummary(s, [["K", kb(true)], ["A", idRows(true, true)], ["flags", flagsOf(65_526)]], stop), ExecutionLimit);
-    assert.equal(stop.executed, 6, "both terms ran before the element was admitted");
-    assert.equal(stop.summaries, 0);
+    report(t, "f = 65,525", r);
+    assert.throws(() => runSummary(s, [["K", kb(true)], ["A", idRows(true, true)], ["flags", flagsOf(65_526)]]), ExecutionLimit);
   });
 
   test("two Bool requests each hit once: 15 + 2f; 32,760 fits and 32,761 stops", () => {
@@ -760,15 +715,10 @@ describe("sizes at the limit (brief, evidence 3)", () => {
   test("a later arithmetic term after a collection that exceeds the limit never runs", () => {
     const s = flagPlan([["c", collectOf(FLAGS)], ["s", sumOf(mul(lit(ONE), lit(ONE)))]]);
     // With a small list the sum runs: 1 × 1 costs 1 + 1 + 2 · 2 = 6 units.
-    const fits = new ExpressionWork();
-    summaryRan(s, [["K", kb(true)], ["A", idRows(true)], ["flags", flagsOf(3)]], fits);
-    assert.equal(fits.arithmeticUnits, 6);
+    summaryRan(s, [["K", kb(true)], ["A", idRows(true)], ["flags", flagsOf(3)]]);
     // Type 8, K payload 3, m × r 2, h × q 1 and the element 1 + f: above the limit at f = 65,525.
-    const m = new ExpressionWork();
-    assert.throws(() => runSummary(s, [["K", kb(true)], ["A", idRows(true)], ["flags", flagsOf(65_525)]], m), ExecutionLimit);
-    assert.equal(m.arithmeticUnits, 0);
+    assert.throws(() => runSummary(s, [["K", kb(true)], ["A", idRows(true)], ["flags", flagsOf(65_525)]]), ExecutionLimit);
     // E (2) and the collect's V (1); the sum's term (3) never ran.
-    assert.equal(m.executed, 3);
   });
 });
 
@@ -795,9 +745,7 @@ describe("levels and type nodes at check time (brief, evidence 4)", () => {
   });
 
   test("depth 126 stops during checking, after V is checked", () => {
-    const cm = new ExpressionWork();
-    assert.throws(() => checkSummary(deepPlan, deepDecls(126), cm), ExecutionLimit);
-    assert.equal(cm.checked, 2);
+    assert.throws(() => checkSummary(deepPlan, deepDecls(126)), ExecutionLimit);
   });
 
   const TUPLE_KEY = (b: number) => record(["key", tuple(b)]);
@@ -832,27 +780,21 @@ describe("levels and type nodes at check time (brief, evidence 4)", () => {
     const b = 32_765;
     const s = checkedSummary(selfPlan([COLLECT_KEY]), selfDecls(b));
     assert.equal(typeNodeCount(summaryType(s)), 2 * b + 5);
-    const m = new ExpressionWork();
-    const r = summaryRan(s, [["K", make(set(TUPLE_KEY(b)), [])]], m);
+    const r = summaryRan(s, [["K", make(set(TUPLE_KEY(b)), [])]]);
     assert.equal(r.resultNodes, MAX_NODES);
     assert.equal(r.resultSize, 0);
-    assert.equal(m.executed, 0);
   });
 
   test("adding count checks with 65,536 type nodes and stops at run time before E", () => {
     const b = 32_765;
     const s = checkedSummary(selfPlan([COLLECT_KEY, ["n", COUNT]]), selfDecls(b));
     assert.equal(typeNodeCount(summaryType(s)), MAX_NODES);
-    const m = new ExpressionWork();
-    assert.throws(() => runSummary(s, [["K", make(set(TUPLE_KEY(b)), [])]], m), ExecutionLimit);
-    assert.equal(m.executed, 0);
+    assert.throws(() => runSummary(s, [["K", make(set(TUPLE_KEY(b)), [])]]), ExecutionLimit);
   });
 
   test("at b = 32,766 collect alone stops during checking, once its V is checked", () => {
-    const cm = new ExpressionWork();
-    assert.throws(() => checkSummary(selfPlan([COLLECT_KEY]), selfDecls(32_766), cm), ExecutionLimit);
+    assert.throws(() => checkSummary(selfPlan([COLLECT_KEY]), selfDecls(32_766)), ExecutionLimit);
     // E and V are each field and row.
-    assert.equal(cm.checked, 4);
   });
 });
 
@@ -864,8 +806,7 @@ describe("comparisons and component visits (brief, evidence 5)", () => {
     const A = make(set(TT), Array.from({ length: n }, (_, i) => [["id", Tm(i)], ["t", Tm((37 * i) % 64)]]));
     const s = checkedSummary(summarize("K", "A", lit(TRUE), [["times", collectOf(field(row, "t"))]]),
       [["A", "relation", set(TT)], ["K", "relation", set(KB)]]);
-    const m = new ExpressionWork();
-    const r = summaryRan(s, [["K", kb(true)], ["A", A]], m);
+    const r = summaryRan(s, [["K", kb(true)], ["A", A]]);
     same(fieldOf(r.resultRow(0), "times"), make(set(time), Array.from({ length: 64 }, (_, v) => Tm(v))));
     // Element v is Time(v). Its producers are the IDs i with 37i ≡ v (mod 64), ascending.
     const expected = Array.from({ length: 64 }, (_, v) => Array.from({ length: n }, (_, i) => i).filter((i) => (37 * i) % 64 === v));
@@ -874,11 +815,9 @@ describe("comparisons and component visits (brief, evidence 5)", () => {
     assert.deepEqual(producers.flat().sort((a, b) => a - b), Array.from({ length: n }, (_, i) => i));
     // Type 3 + 2 = 5; payload: Set 1, row 1 + 1 + 1 + 64.
     assert.equal(r.resultNodes, 73);
-    assert.ok(m.values.comparisons <= 131_072, `${m.values.comparisons} comparisons`);
     // E (literal) on every row; V (field, row) on every row.
-    assert.equal(m.executed, n + 2 * n);
     assert.deepEqual(r.elementStorage(), { producers: n, boundaries: 65, fields: 1 });
-    report(t, "4,096 IDs", m, r);
+    report(t, "4,096 IDs", r);
   });
 
   // V is if(c, r, r): c joins 512 equalities of two equal 1,022-flag lists with balanced and.
@@ -898,21 +837,16 @@ describe("comparisons and component visits (brief, evidence 5)", () => {
 
   test("the conditions spend 1,047,552 and grouping three; Bool arms then compare in single visits", () => {
     assert.equal(CONDITIONS, 1_047_552);
-    const m = new ExpressionWork();
-    const r = summaryRan(visitPlan(bool), visitBindings(TRUE), m);
+    const r = summaryRan(visitPlan(bool), visitBindings(TRUE));
     same(fieldOf(r.resultRow(0), "c"), make(set(bool), [B(true)]));
     assert.deepEqual(producersOf(r, 0, 0, "c"), [[0, 1]]);
     // Grouping sorts and walks two Bool keys and looks one up (3); the two equal Bool elements
     // are ordered and merged (2).
-    assert.equal(m.values.components, CONDITIONS + 3 + 2);
   });
 
   test("guard: component visits are not reset before element ordering: 1,021-flag arms stop at 1,048,576", () => {
-    const m = new ExpressionWork();
-    assert.throws(() => runSummary(visitPlan(list(bool)), visitBindings(flagsOf(1_021)), m), ExecutionLimit);
+    assert.throws(() => runSummary(visitPlan(list(bool)), visitBindings(flagsOf(1_021))), ExecutionLimit);
     // 1,047,555 before ordering; the first element comparison needs 1,022 and 1,021 remain.
-    assert.equal(m.values.components, MAX_OPERATION_COMPONENTS);
-    assert.equal(m.summaries, 0);
   });
 });
 
@@ -930,13 +864,9 @@ describe("one run's arithmetic and occurrences in declaration order (brief, evid
   for (const [name, wrap] of [["sum", sumOf], ["collect", collectOf]] as const) {
     test(`${name}: s of the square then t of 1 × 1 stops on true with 12 units and 17 occurrences`, () => {
       const s = checkedSummary(summarize("K", "A", field(row, "k"), [["s", wrap(square)], ["t", wrap(unit)]]), decls);
-      const m = new ExpressionWork();
-      assert.throws(() => runSummary(s, [["K", kb(false, true)], ["A", A]], m), ExecutionLimit);
-      assert.equal(m.arithmeticUnits, 2 * SMALL);
+      assert.throws(() => runSummary(s, [["K", kb(false, true)], ["A", A]]), ExecutionLimit);
       // E (2) on two rows, false's s (5) and t (3), true's s (5). s for both keys first would stop
       // after 4 + 5 + 5 = 14 with 6 units.
-      assert.equal(m.executed, 4 + 5 + 3 + 5);
-      assert.equal(m.summaries, 0);
     });
   }
 
@@ -947,12 +877,9 @@ describe("one run's arithmetic and occurrences in declaration order (brief, evid
     const plan = checkedSummary(summarize("K", "A", lit(TRUE), [["c", collectOf(term)]]),
       [["A", "relation", set(ID_K)], ["K", "relation", set(KB)]]);
     const bindings = (n: number): Binding[] => [["K", kb(true)], ["A", idRows(...new Array<boolean>(n).fill(true))]];
-    const meter = new ExpressionWork();
-    const run = summaryRan(plan, bindings(1_024), meter);
-    assert.equal(meter.executed, MAX_OPERATION_STEPS);
+    const run = summaryRan(plan, bindings(1_024));
     assert.deepEqual(run.producers(0, 0, 0), Array.from({ length: 1_024 }, (_, i) => i));
-    assert.throws(() => runSummary(plan, bindings(1_025), meter), ExecutionLimit);
-    assert.equal(meter.executed, 2 * MAX_OPERATION_STEPS);
+    assert.throws(() => runSummary(plan, bindings(1_025)), ExecutionLimit);
   });
 
   test("collect the fitting 3.12 product before mean(0): the division stops with everything spent", () => {
@@ -963,11 +890,8 @@ describe("one run's arithmetic and occurrences in declaration order (brief, evid
     const Rt = Num(X(704), X(512) + 1n);
     const s = checkedSummary(summarize("K", "A", lit(TRUE), [["p", collectOf(mul(lit(L), lit(Rt)))], ["z", meanOf(lit(ZERO))]]),
       [["A", "relation", set(record(["id", num]))], ["K", "relation", set(KB)]]);
-    const m = new ExpressionWork();
-    assert.throws(() => runSummary(s, [["K", kb(true)], ["A", make(set(record(["id", num])), [[["id", N(0)]]])]], m), ExecutionLimit);
-    assert.equal(m.arithmeticUnits, MAX_ARITHMETIC_UNITS);
+    assert.throws(() => runSummary(s, [["K", kb(true)], ["A", make(set(record(["id", num])), [[["id", N(0)]]])]]), ExecutionLimit);
     // E (1), the product (3) and the mean's literal (1); the division of 0 by 1 needed six more.
-    assert.equal(m.executed, 1 + 3 + 1);
   });
 });
 

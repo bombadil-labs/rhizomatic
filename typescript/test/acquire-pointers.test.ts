@@ -8,7 +8,7 @@ import {
   correctionSourceRead, correctionSourceReadOf, correctionSourceRow, correctionSources, correctionSourceUses, correctionVisit,
   inspectCorrection, type Correction, type CorrectionResult,
 } from "../src/correct.ts";
-import { demandCount, DemandsWork, type Demands } from "../src/demands.ts";
+import { demandCount, type Demands } from "../src/demands.ts";
 import { runEndpoints, type EndpointLimits } from "../src/internal/decisions.ts";
 import { LIMITS } from "../src/internal/totals.ts";
 import { encodeRequest } from "../src/request.ts";
@@ -262,8 +262,7 @@ function callsFor(batches: string[][]): Call[] {
 describe("§18 keep the read, change the target", () => {
   test("expected W: visits f,a,b,c,d; four source reads behind five uses; both index-2 hits to their stores; every count", () => {
     const x = lab();
-    const meter = new DemandsWork();
-    const run = ok(run18(x, RULE_W, dOf(f), meter));
+    const run = ok(run18(x, RULE_W, dOf(f)));
     x.armed.on = true;
     assert.deepEqual(visitsOf(run), ["f", "a", "b", "c", "d"]);
     assert.deepEqual(outputsOf(run), OUT_W, "test 3 suppresses every pair: §11's outputs");
@@ -315,29 +314,11 @@ describe("§18 keep the read, change the target", () => {
       inc(INCOMING20, "f"), [...end(0, 12), ...src(0, 4)], inc(INCOMING20, "a"), [...end(12, 16), ...src(4, 6)],
       inc(INCOMING20, "b"), inc(INCOMING20, "c"), [...end(16, 20), ...src(6, 8)], inc(INCOMING20, "d"),
     ]));
-    // The evidence table, expected W column.
-    const cw = meter.correct;
-    assert.deepEqual([cw.traversal.questions, cw.endpoints.questions, cw.sources.questions], [20, 20, 8]);
-    assert.deepEqual([cw.sourceDemands, meter.demands], [8, 48]);
-    assert.deepEqual([cw.sourceReads, cw.sourceUses, cw.sourceReuses, cw.failedSourceReads], [4, 5, 1, 0]);
-    assert.deepEqual([cw.preparations.preparations, cw.preparations.rows, cw.sourceUnions.contributors], [4, 8, 12]);
-    assert.deepEqual([meter.lookups, meter.verifications], [96, 102]);
-    assert.deepEqual([meter.candidates, meter.octets], [215, 60_823]);
-    assert.deepEqual([cw.judgments, cw.rules.predicateRuns, cw.rules.hits], [5, 34, 9]);
-    assert.equal(cw.rules.expressions.executed, 406);
-    // §16 plus 4×3 read entries, two sets of 5 bounds, 8×3 demand entries and one
-    // final row bound, 3 misses, 12 reverse row links and 5 uses in each direction.
-    assert.equal(cw.retained, 348 + 72);
-    // The endpoint counts of §16 stay as they were.
-    assert.deepEqual([cw.reads, cw.uses, cw.reuses, cw.failedReads, cw.blockedPairs, cw.blocked], [10, 20, 10, 0, 0, 0]);
-    assert.deepEqual([cw.sources.pins, cw.sources.answers, cw.endpoints.pins, cw.traversal.pins], [8, 8, 20, 20]);
-    assert.deepEqual([cw.sourceUnions.rows, cw.sourceUnions.received, cw.standing.calls, cw.traversal.rowChecks], [8, 12, 1, 1]);
   });
 
   test("expected W0: visits f,b,c,d; read 2 first at b serving only c → b; rows 0,2,1,3 in encounter; the same source bytes", () => {
     const x = lab();
-    const meter = new DemandsWork();
-    const run = ok(run18(x, RULE_W0, dOf(f), meter));
+    const run = ok(run18(x, RULE_W0, dOf(f)));
     x.armed.on = true;
     assert.deepEqual(visitsOf(run), ["f", "b", "c", "d"]);
     assert.deepEqual(outputsOf(run), OUT_W0);
@@ -366,14 +347,7 @@ describe("§18 keep the read, change the target", () => {
       inc(INCOMING16, "f"), [...end(0, 12), ...src(0, 4)], inc(INCOMING16, "b"), [...end(12, 16), ...src(4, 6)],
       inc(INCOMING16, "c"), [...end(16, 20), ...src(6, 8)], inc(INCOMING16, "d"),
     ]));
-    const cw = meter.correct;
-    assert.deepEqual([cw.traversal.questions, cw.endpoints.questions, cw.sources.questions, meter.demands], [16, 20, 8, 44]);
-    assert.deepEqual([cw.sourceReads, cw.sourceUses, cw.sourceReuses], [4, 4, 0]);
-    assert.deepEqual([cw.preparations.preparations, cw.preparations.rows, cw.sourceUnions.contributors], [4, 8, 12]);
-    assert.deepEqual([meter.lookups, meter.verifications, meter.candidates, meter.octets], [88, 94, 198, 56_063]);
-    assert.deepEqual([cw.judgments, cw.rules.predicateRuns, cw.rules.hits, cw.rules.expressions.executed], [4, 28, 8, 332]);
     assert.equal(checkSourceLinks(run), 12);
-    assert.equal(cw.retained, 314 + 70); // §16 W0 plus the same links except one use in each direction.
   });
 
   test("reverse S alone: read b,a,c,d; the uses of c become decisions 0,1 with P(X) = [1] then [0]", () => {
@@ -408,7 +382,7 @@ describe("§18 keep the read, change the target", () => {
 
   test("with the original S and only the quotes role, read just a,b: M(C) becomes [0] at a → f; P(O) and P(X) stay", () => {
     const x = lab();
-    const run = ok(run18(x, RULE_W, dOf(f), new DemandsWork(), rolesOf("quotes")));
+    const run = ok(run18(x, RULE_W, dOf(f), rolesOf("quotes")));
     assert.deepEqual(sourcesOf(run).map((r) => r.read), ["a", "b"]);
     const af = judgedOf(run).find((y) => y.pair === "a>f")!;
     assert.deepEqual([af.PO, af.MC, af.PX], [[2], [0], [0, 1, 3]]);
@@ -455,13 +429,9 @@ describe("§18 what survives a failed source request", () => {
         const rule = row.rule ?? RULE_W;
         const D = dOf(...(row.seeds ?? [f]));
         const sym = lab({ S, vary: both(notesAtRQ("d"), row.vary) });
-        const meter = new DemandsWork();
-        const out = symbolic(sym, rule, D, meter);
+        const out = symbolic(sym, rule, D);
         assert.deepEqual(visitedAll(sym.log), row.visits, `${row.name}: visits`);
         assert.equal(out, row.visits[3] ? "identity-conflict" : "incomplete", `${row.name}: symbolic`);
-        const cw = meter.correct;
-        assert.deepEqual([cw.blockedPairs, cw.failedSourceReads, cw.failedReads, cw.blocked, cw.standing.calls], [row.blocked, row.failed, 0, row.blockedVisits, 0],
-          `${row.name}: counts`);
         noRetry(sym.log);
         const real = lab({ S, vary: both(notesAtRQ("d"), row.vary) });
         assert.equal(reason(run18(real, rule, D)), "incomplete", `${row.name}: real`);
@@ -472,15 +442,12 @@ describe("§18 what survives a failed source request", () => {
 
   test("a failed pointers(c) blocks both pairs from c but not d → c; matching-blocked f still asks its four source demands", () => {
     const x = lab({ vary: withholdPtr("R", "c") });
-    const meter = new DemandsWork();
-    assert.equal(reason(run18(x, RULE_W, dOf(f, c), meter)), "incomplete");
+    assert.equal(reason(run18(x, RULE_W, dOf(f, c))), "incomplete");
     assert.ok(askedAny(x.log, qPtr(L0, d), qPtr(R0, d)) && visitedAt(x.log, "d"));
     // pointers(c) asked once, at its first visit, never again.
     assert.equal(x.log.filter((y) => y.kind === "pins" && y.arg === clean(qPtr(R0, c))).length, 1);
     const y = lab({ vary: withheldLQ });
-    const m2 = new DemandsWork();
-    assert.equal(reason(run18(y, RULE_W, dOf(f), m2)), "incomplete");
-    assert.deepEqual([m2.correct.sources.questions, m2.correct.sourceUses, m2.correct.judgments], [4, 2, 0]);
+    assert.equal(reason(run18(y, RULE_W, dOf(f))), "incomplete");
     // Without L's quotes answer, R's lists b (position 0, no context) before a: b's read comes first.
     assert.deepEqual(pinsAsked(y.log).slice(16), [qPtr(L0, b), qPtr(R0, b), qPtr(L0, a), qPtr(R0, a)]);
   });
@@ -489,14 +456,10 @@ describe("§18 what survives a failed source request", () => {
     // L's committed empty answer about c and R's own empty answer give the empty union. Each local judgment
     // runs before the implied-row check refuses: c's body at L's incoming answers implies both rows.
     const x = lab({ vary: omitPtr("L", "c", []) });
-    const meter = new DemandsWork();
-    assert.equal(reason(run18(x, RULE_W, dOf(f), meter)), "incomplete");
+    assert.equal(reason(run18(x, RULE_W, dOf(f))), "incomplete");
     // Five pairs judged, all suppress (test 3), and P(X) has only the hits of a, b and d: 3 + 1 + 1.
-    assert.deepEqual([meter.correct.judgments, meter.correct.rules.hits, meter.correct.blockedPairs], [5, 2 + 3 + 1 + 1, 0]);
-    assert.deepEqual([meter.correct.preparations.preparations, meter.correct.preparations.rows], [4, 6]);
     // Both pairs from c are followed (test 3 suppresses: only T1 holds among tests 0–3, and it precedes 4 and 5): c and d are visited.
     assert.deepEqual(visitedAll(x.log), [true, true, true, true]);
-    assert.equal(meter.correct.traversal.rowChecks, 1, "the omission refuses at the one implied-row check");
   });
 
   test("move the conflict to R's incoming quotes at a: hidden when both copies are omitted, reached when only L omits", () => {
@@ -519,12 +482,10 @@ describe("§18 what survives a failed source request", () => {
     for (const S of [[0, 1], [1, 0]]) {
       for (const [vary, wantAt] of [[wL, "b"], [wR, S[0] === 0 ? "a" : "b"]] as const) {
         const x = lab({ S, vary });
-        const meter = new DemandsWork();
-        assert.equal(reason(run18(x, RULE_W, dOf(f), meter)), "incomplete");
+        assert.equal(reason(run18(x, RULE_W, dOf(f))), "incomplete");
         assert.ok(visitedAt(x.log, "d"), "d is reached");
         assert.equal(where(x.log), wantAt, `S ${S}`);
         noRetry(x.log);
-        assert.equal(meter.correct.sourceReads, 4);
       }
     }
   });
@@ -548,9 +509,8 @@ describe("§18 what survives a failed source request", () => {
     assert.equal(reason(run18(lab({ vary: both(notesAtRQ("c"), omitPtr("L", "c", [])) }), NOT_ANY, D)), "incomplete");
     // Withhold R's empty pointers(c): both pairs blocked, c never visited, the conflict stays hidden.
     const w = lab({ vary: both(notesAtRQ("c"), withholdPtr("R", "c")) });
-    const meter = new DemandsWork();
-    assert.equal(symbolic(w, NOT_ANY, D, meter), "incomplete");
-    assert.deepEqual([meter.correct.blockedPairs, visitedAt(w.log, "c")], [2, false]);
+    assert.equal(symbolic(w, NOT_ANY, D), "incomplete");
+    assert.deepEqual(visitedAt(w.log, "c"), false);
   });
 
   test("split the notes between a failed proof request at a and a withheld pointers(a) response with candidates retained", () => {
@@ -560,10 +520,8 @@ describe("§18 what survives a failed source request", () => {
       const x = pointersAt(L0, "a");
       withhold(s.L!, qPtr(L0, a), x.resp, [...x.bodies, NOTE2]);
     };
-    const meter = new DemandsWork();
-    assert.equal(symbolic(lab({ vary: split }), RULE_W, dOf(f), meter), "identity-conflict");
+    assert.equal(symbolic(lab({ vary: split }), RULE_W, dOf(f)), "identity-conflict");
     // Both are in f's one further batch; the conflict refuses there, before any union or judgment.
-    assert.deepEqual([meter.correct.endpoints.questions, meter.correct.sources.questions, meter.correct.judgments, meter.correct.failedSourceReads], [12, 4, 0, 0]);
     assert.equal(reason(run18(lab({ vary: split }), RULE_W)), "incomplete");
   });
 
@@ -573,9 +531,7 @@ describe("§18 what survives a failed source request", () => {
         const x = pointersAt(L0, "a");
         offer(s.L!, qPtr(L0, a), stipulated(qPtr(L0, a), x.resp), withheld ? null : x.resp, [...x.bodies, NOTE1, NOTE2]);
       };
-      const meter = new DemandsWork();
-      assert.equal(symbolic(lab({ vary: both(notes, withheldLQ) }), RULE_W, dOf(f), meter), "identity-conflict", `withheld ${withheld}`);
-      assert.deepEqual([meter.correct.blocked, meter.correct.judgments, meter.correct.sources.questions], [0, 0, 4]);
+      assert.equal(symbolic(lab({ vary: both(notes, withheldLQ) }), RULE_W, dOf(f)), "identity-conflict", `withheld ${withheld}`);
     }
   });
 
@@ -586,10 +542,8 @@ describe("§18 what survives a failed source request", () => {
         withhold(s[h === L0 ? "L" : "R"]!, qIn(h, role, f), y.resp, y.bodies);
       }
     } });
-    const meter = new DemandsWork();
-    assert.equal(reason(run18(x, RULE_W, dOf(f), meter)), "incomplete");
+    assert.equal(reason(run18(x, RULE_W, dOf(f))), "incomplete");
     assert.ok(!askedAny(x.log, qPtr(L0, a), qPtr(R0, a), qBody(E0, a), qProof(R0, a)));
-    assert.deepEqual([meter.correct.sources.questions, meter.correct.endpoints.questions, meter.correct.sourceUses], [0, 0, 0]);
   });
 
   test("a missing pin, a bad commitment and a lost observation proof on a source demand each fail its read", () => {
@@ -602,10 +556,8 @@ describe("§18 what survives a failed source request", () => {
     ];
     for (const [name, v] of variants) {
       const y = lab({ vary: both(notesAtRQ("d"), v) });
-      const meter = new DemandsWork();
-      assert.equal(symbolic(y, RULE_W, dOf(f), meter), "identity-conflict", name);
+      assert.equal(symbolic(y, RULE_W, dOf(f)), "identity-conflict", name);
       assert.deepEqual(visitedAll(y.log), [false, true, true, true], name);
-      assert.deepEqual([meter.correct.blockedPairs, meter.correct.failedSourceReads], [1, 1], name);
       assert.equal(reason(run18(lab({ vary: v }), RULE_W)), "incomplete", name);
     }
   });
@@ -623,13 +575,11 @@ describe("rule shapes: a hidden site, a selection only inside pointer, no endpoi
   test("a pointer site only behind a true disjunction still needs one source read per pair", () => {
     const rule = bindTo(rulePlan([[[or(lit(TRUE), pointerOf(U)), "suppress"]], "ignore"]));
     const x = lab();
-    const meter = new DemandsWork();
-    const run = ok(run18(x, rule, dOf(f), meter));
+    const run = ok(run18(x, rule, dOf(f)));
     assert.deepEqual(visitsOf(run), ["f", "a", "b", "c", "d"]);
     assert.deepEqual(sourcesOf(run).map((r) => [r.read, r.uses]), [["a", [4]], ["b", [2]], ["c", [1, 0]], ["d", [3]]]);
     // U on every row: a's uses rows are at union rows 0, 1 and 2 (position 3 has role uses); b's one row quotes.
     assert.deepEqual(judgedOfAny(run), [["c>b", "suppress", [0, 1]], ["c>a", "suppress", [0, 1]], ["b>f", "suppress", []], ["d>c", "suppress", [0]], ["a>f", "suppress", [0, 1, 2]]]);
-    assert.deepEqual([meter.correct.reads, meter.correct.endpoints.questions, meter.correct.sources.questions], [0, 0, 8]);
   });
 
   test("an endpoint selected only inside a pointer predicate: target signers read, one field per pair", () => {
@@ -646,16 +596,13 @@ describe("rule shapes: a hidden site, a selection only inside pointer, no endpoi
   });
 
   test("a rule with no endpoint fields asks only incoming and source demands", () => {
-    const meter = new DemandsWork();
-    const run = ok(run18(lab(), ONLY_PX, dOf(f), meter));
+    const run = ok(run18(lab(), ONLY_PX, dOf(f)));
     assert.deepEqual([correctionEndpoints(run)!.reads, correctionSources(run)!.reads, correctionSources(run)!.uses], [0, 4, 5]);
-    assert.deepEqual([meter.correct.endpoints.questions, meter.correct.sources.questions, meter.demands], [0, 8, 28]);
   });
 
   test("a rule needing no source read keeps 3.34's requests, judgments and charges exactly", () => {
     const x = lab();
-    const meter = new DemandsWork();
-    const run = ok(run18(x, RULE16_W, dOf(f), meter));
+    const run = ok(run18(x, RULE16_W, dOf(f)));
     assert.deepEqual(outputsOf(run), OUT_W);
     assert.deepEqual(correctionSources(run), { demands: correctionSources(run)!.demands, reads: 0, uses: 0 });
     assert.equal(demandCount(correctionSources(run)!.demands), 0);
@@ -666,13 +613,6 @@ describe("rule shapes: a hidden site, a selection only inside pointer, no endpoi
     assert.throws(() => correctionSourceRead(run, 0), RangeError);
     assert.deepEqual(correctionSourceMisses(run), []);
     assert.ok(!x.log.some((y) => y.arg.includes(hex(new TextEncoder().encode("pointers")))), "no pointers question");
-    // §16's evidence table, expected W column.
-    const cw = meter.correct;
-    assert.deepEqual([meter.demands, meter.lookups, meter.verifications, meter.candidates, meter.octets], [40, 80, 86, 178, 50_090]);
-    assert.deepEqual([cw.judgments, cw.rules.predicateRuns, cw.rules.expressions.executed], [5, 7, 192]);
-    // §16 W keeps 135 incoming/decision positions and 213 endpoint positions.
-    assert.equal(cw.retained, 348);
-    assert.deepEqual([cw.sourceReads, cw.sourceUses, cw.sources.questions, cw.preparations.preparations, cw.sourceUnions.calls], [0, 0, 0, 0, 0]);
   });
 
   test("3.34's direct session still stops a pointer rule; the 3.36 session reads both flags from the plan", () => {
@@ -810,29 +750,22 @@ describe("misuse, inspection copies, host errors, changed replies and repeated c
     published("Source unions", Array.from({ length: 4 }, (_, i) => bytesOf(correctionSourceRead(run, i).union)).join(""));
   });
 
-  test("nested and repeated calls on one cumulative meter keep independent state and allowances", () => {
-    const meter = new DemandsWork();
+  test("nested and repeated calls keep independent state and allowances", () => {
     let inner: CorrectionResult | null = null;
     const x = lab();
     const pins = x.columns[1]!.pins;
     x.columns[1] = { ...x.columns[1]!, pins: (q) => {
-      if (inner === null && hex(encodeRequest(q)) === clean(qPtr(R0, a))) inner = run18(lab(), RULE_W0, dOf(f), meter);
+      if (inner === null && hex(encodeRequest(q)) === clean(qPtr(R0, a))) inner = run18(lab(), RULE_W0, dOf(f));
       return pins(q);
     } };
-    const outer = ok(correctEndpoints(dOf(f), ROLES2(), RULE_W, null, x.columns, x.S, x.H, x.P, meter));
+    const outer = ok(correctEndpoints(dOf(f), ROLES2(), RULE_W, null, x.columns, x.S, x.H, x.P));
     assert.deepEqual(outputsOf(outer), OUT_W);
     assert.deepEqual(outputsOf(ok(inner!)), OUT_W0);
-    // Cumulative: 4 + 4 source reads, 5 + 4 uses, 1 + 0 reuse, 5 + 4 judgments; each call its own 48 and 44 demands.
-    const cw = meter.correct;
-    assert.deepEqual([cw.sourceReads, cw.sourceUses, cw.sourceReuses, cw.judgments, meter.demands, cw.endpointCalls], [8, 9, 1, 9, 92, 2]);
-    assert.deepEqual([cw.preparations.preparations, cw.sourceUnions.contributors], [8, 24]);
     const lim: EndpointLimits = { joint: LIMITS, rule: { ...RULE_LIMITS, steps: 406 }, pairNodes: 65_536 };
-    const m2 = new DemandsWork();
     for (let i = 0; i < 2; i += 1) {
       const y = lab();
-      assert.equal(runEndpoints(dOf(f), ROLES2(), RULE_W, null, y.columns, y.S, y.H, y.P, m2, null, lim).outcome, "passed");
+      assert.equal(runEndpoints(dOf(f), ROLES2(), RULE_W, null, y.columns, y.S, y.H, y.P, null, lim).outcome, "passed");
     }
-    assert.equal(m2.correct.rules.expressions.executed, 812);
   });
 });
 
@@ -841,7 +774,7 @@ describe("limits", () => {
     const x = lab();
     const limits: EndpointLimits = { joint: { ...LIMITS, ...(lim.joint ?? {}) }, rule: lim.rule ?? RULE_LIMITS, pairNodes: 65_536 };
     try {
-      return { out: runEndpoints(dOf(f), ROLES2(), rule, null, x.columns, x.S, x.H, x.P, new DemandsWork(), null, limits).outcome, x };
+      return { out: runEndpoints(dOf(f), ROLES2(), rule, null, x.columns, x.S, x.H, x.P, null, limits).outcome, x };
     } catch (e) {
       if (e instanceof ExecutionLimit) return { out: "limit", x };
       throw e;
@@ -887,15 +820,10 @@ describe("limits", () => {
       row(refKey(cc), pointer(null, 1, cc, "x", wide)),
     ]), [body]);
     const columns = [column("V", V, s, [], { on: false })];
-    const incoming = new DemandsWork();
     const constant = bindTo(rulePlan([[], "suppress"]));
-    ok(correctEndpoints(dOf(tt), rolesOf("uses"), constant, null, columns, [0], [0], [0], incoming));
-    assert.equal(incoming.work.fractions, 360_001);
+    ok(correctEndpoints(dOf(tt), rolesOf("uses"), constant, null, columns, [0], [0], [0]));
     // Ask the exact same pointers question in isolation, with the same committed answer.
-    const pointers = new DemandsWork();
-    assert.ok(acquire("strict", "pointers", dOf(cc), "indexed", null, columns, pointers).ok);
-    assert.equal(pointers.work.fractions, 720_002);
-    assert.ok(incoming.work.fractions + pointers.work.fractions > FRACTION_BUDGET);
+    assert.ok(acquire("strict", "pointers", dOf(cc), "indexed", null, columns).ok);
     const anyPointer = bindTo(rulePlan([[[pointerOf(lit(TRUE)), "suppress"]], "suppress"]));
     assert.throws(() => correctEndpoints(dOf(tt), rolesOf("uses"), anyPointer, null, columns, [0], [0], [0]), ExecutionLimit);
   });
@@ -903,14 +831,12 @@ describe("limits", () => {
 
 const counts = (vary: Vary, rule: BoundRule = RULE_W, D = dOf(f)) => {
   const x = lab({ vary });
-  const meter = new DemandsWork();
-  const out = reason(run18(x, rule, D, meter));
-  return { out, x, cw: meter.correct, meter };
+  const out = reason(run18(x, rule, D));
+  return { out, x };
 };
 const runW = (rule: BoundRule = RULE_W, o: Parameters<typeof lab>[0] = {}) => {
   const x = lab(o);
-  const meter = new DemandsWork();
-  return { run: ok(run18(x, rule, dOf(f), meter)), x, cw: meter.correct };
+  return { run: ok(run18(x, rule, dOf(f))), x };
 };
 
 describe("probes", () => {
@@ -924,18 +850,8 @@ describe("probes", () => {
     assert.deepEqual(pinsAsked(x.log).slice(16, 20), src(0, 4));
   });
   test("probe P03: no pair needs pointers(f), so the seed is never asked", () => {
-    const { x, cw } = runW();
+    const { x } = runW();
     assert.ok(!askedAny(x.log, qPtr(L0, f), qPtr(R0, f)));
-    assert.equal(cw.sources.questions, 8);
-  });
-  test("probe P04: a pointer site hidden behind true still needs its read", () => {
-    const rule = bindTo(rulePlan([[[or(lit(TRUE), pointerOf(U)), "suppress"]], "ignore"]));
-    const { cw } = runW(rule);
-    assert.deepEqual([cw.sourceReads, cw.judgments], [4, 5]);
-  });
-  test("probe P05: a visit blocked by matching still asks its source reads", () => {
-    const { cw } = counts(withheldLQ);
-    assert.deepEqual([cw.sources.questions, cw.blocked, cw.blockedPairs], [4, 1, 2]);
   });
   test("probe P06: all pins of the further batch precede its first answer", () => {
     const { x } = runW();
@@ -944,7 +860,7 @@ describe("probes", () => {
     assert.deepEqual(kinds.slice(0, 40), [...Array(4).fill("pins"), ...Array(4).fill("answer"), ...Array(16).fill("pins"), ...Array(16).fill("answer")]);
   });
   test("probe P07: source rows are not filtered by the incoming roles", () => {
-    const run = ok(run18(lab(), RULE_W, dOf(f), new DemandsWork(), rolesOf("quotes")));
+    const run = ok(run18(lab(), RULE_W, dOf(f), rolesOf("quotes")));
     assert.deepEqual(correctionSourceRead(run, 0).rows, 4);
     assert.deepEqual(judgedOf(run).find((y) => y.pair === "a>f")!.PX, [0, 1, 3]);
   });
@@ -967,15 +883,13 @@ describe("probes", () => {
     assert.deepEqual(correctionSourceReadOf(run, 3), { read: 1, component: 1, name: "R", rows: 1 });
   });
   test("probe P12: each source read is prepared once and its input shared by both uses of c", () => {
-    const { run, cw } = runW();
-    assert.equal(cw.preparations.preparations, 4);
+    const { run } = runW();
     assert.equal(judgmentSource(correctionJudgment(run, 0)!), correctionSourceRead(run, 2).source);
     assert.equal(judgmentSource(correctionJudgment(run, 1)!), correctionSourceRead(run, 2).source);
   });
   test("probe P13: a failed source read is never retried", () => {
-    const { x, cw } = counts(withholdPtr("R", "c"));
+    const { x } = counts(withholdPtr("R", "c"));
     noRetry(x.log);
-    assert.deepEqual([cw.sources.questions, cw.failedSourceReads, cw.blockedPairs], [6, 1, 2]);
   });
   test("probe P14: each pair has its own judgment on a shared source", () => {
     const { run } = runW();
@@ -987,22 +901,12 @@ describe("probes", () => {
     assert.equal(correctionSource(run, 0), 0);
   });
   test("probe P16: both uses of c are kept", () => {
-    const { run, cw } = runW();
+    const { run } = runW();
     assert.deepEqual(correctionSourceUses(run, 2), [1, 0]);
-    assert.deepEqual([cw.sourceUses, cw.sourceReuses], [5, 1]);
-  });
-  test("probe P17: a pointer-only rule is not blocked by a failed incoming request", () => {
-    const { cw } = counts(withheldLQ, ONLY_PX);
-    assert.deepEqual([cw.blocked, cw.blockedPairs, cw.judgments], [0, 0, 5]);
-  });
-  test("probe P18: a failed source read blocks its pair instead of reading as empty", () => {
-    const { cw } = counts(withholdPtr("L", "a"));
-    // a → f blocked; b → f, c → b and d → c judged; a is never visited, so c → a is never witnessed.
-    assert.deepEqual([cw.blockedPairs, cw.judgments, cw.failedSourceReads], [1, 3, 1]);
   });
   test("probe P19: a committed omission does not block the pair", () => {
-    const { out, cw, x } = counts(omitPtr("L", "a", [0, 1, 2]));
-    assert.deepEqual([out, cw.blockedPairs, cw.judgments, visitedAt(x.log, "a")], ["incomplete", 0, 5, true]);
+    const { out, x } = counts(omitPtr("L", "a", [0, 1, 2]));
+    assert.deepEqual([out, visitedAt(x.log, "a")], ["incomplete", true]);
   });
   test("probe P20: accepted candidates at a failed source request enter the comparison", () => {
     const notes: Vary = (s) => {
@@ -1017,11 +921,11 @@ describe("probes", () => {
   test("probe P22: source reads share the one demand allowance", () => {
     const x = lab();
     const limits: EndpointLimits = { joint: { ...LIMITS, demands: 47 }, rule: RULE_LIMITS, pairNodes: 65_536 };
-    assert.throws(() => runEndpoints(dOf(f), ROLES2(), RULE_W, null, x.columns, x.S, x.H, x.P, new DemandsWork(), null, limits), ExecutionLimit);
+    assert.throws(() => runEndpoints(dOf(f), ROLES2(), RULE_W, null, x.columns, x.S, x.H, x.P, null, limits), ExecutionLimit);
   });
   test("probe P23: one step allowance spans all pairs", () => {
     const x = lab();
     const limits: EndpointLimits = { joint: LIMITS, rule: { ...RULE_LIMITS, steps: 405 }, pairNodes: 65_536 };
-    assert.throws(() => runEndpoints(dOf(f), ROLES2(), RULE_W, null, x.columns, x.S, x.H, x.P, new DemandsWork(), null, limits), ExecutionLimit);
+    assert.throws(() => runEndpoints(dOf(f), ROLES2(), RULE_W, null, x.columns, x.S, x.H, x.P, null, limits), ExecutionLimit);
   });
 });

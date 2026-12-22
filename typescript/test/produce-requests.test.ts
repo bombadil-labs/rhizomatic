@@ -276,8 +276,6 @@ test("two incoming schemas under long names, with z before aa in the table but a
     const p = produce(inputs);
     assert.equal(hex(basisBytes(checkItem(p.r, want.length / 2, sha(want)))), want);
     assert.deepEqual(keys.flatMap((_, i) => [linkEntry(p.r.links!, i), linkEntry(p.r.links!, i + 3)]), [5, 4, 3, 2, 1, 0]);
-    assert.equal(p.meter.nameOctets, 2 * width + 3);
-    assert.ok(p.meter.tripleOctets <= 3 * (p.meter.keyOctets + 3 * p.meter.nameOctets + 6 * 8));
     againstRunner(inputs, p);
   }
 });

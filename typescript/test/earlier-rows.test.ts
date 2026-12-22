@@ -4,7 +4,7 @@ import {
   correctByRule, correctEndpoints, correctionDemandOf, correctionJudgment, correctionOccurrences, correctionVisit, inspectCorrection,
   type Correction,
 } from "../src/correct.ts";
-import { demandAt, DemandsWork } from "../src/demands.ts";
+import { demandAt } from "../src/demands.ts";
 import { runEndpoints, runFollow, type EndpointLimits } from "../src/internal/decisions.ts";
 import { LIMITS } from "../src/internal/totals.ts";
 import { encodeRequest } from "../src/request.ts";
@@ -12,9 +12,7 @@ import { rowEvidence } from "../src/response.ts";
 import { ExecutionLimit, Unimplemented } from "../src/restricted.ts";
 import { standingDecision } from "../src/standing.ts";
 import {
-  bindRule, checkExpression, checkOperation, checkRule, inspectJudgment, inspectRule, inspectValue, judgeRule, judgeWithSource, judgmentEntry,
-  judgmentExists, judgmentExistsRow, judgmentPair, judgmentSite, judgmentSiteKind, ruleExists, rulePair, ruleSite, RULE_LIMITS, RuleWork,
-  type BoundRule, type CheckedRule, type ParameterDeclaration, type RuleJudgment, type RuleLimits, type Value, type ValueType,
+  bindRule, checkExpression, checkOperation, checkRule, inspectJudgment, inspectRule, inspectValue, judgeRule, judgeWithSource, judgmentEntry, judgmentExists, judgmentExistsRow, judgmentPair, judgmentSite, judgmentSiteKind, ruleExists, rulePair, ruleSite, RULE_LIMITS, type BoundRule, type CheckedRule, type ParameterDeclaration, type RuleJudgment, type RuleLimits, type Value, type ValueType,
 } from "../src/value.ts";
 import { startEndpointRule, startRule, startSourceRule } from "../src/internal/value/rule-session.ts";
 import { ruleNeeds } from "../src/internal/value/rule.ts";
@@ -57,10 +55,10 @@ const ROLES2 = () => make(ROLES_T, ["quotes", "uses"].map((x) => [["role", { kin
 const visitedAt = (log: Call[], letter: string) => askedAny(log, ...[L0, R0].flatMap((h) => ["quotes", "uses"].map((role) => qIn(h, role, REF[letter]!))));
 const proofAsked = (log: Call[]) => LETTERS.some((v) => askedAny(log, qProof(L0, REF[v]!), qProof(R0, REF[v]!)));
 
-const viaEndpoints = (x: Lab, rule: BoundRule, D: Value = dOf(f), meter = new DemandsWork()) =>
-  correctEndpoints(D, ROLES2(), rule, null, x.columns, x.S, x.H, x.P, meter);
-const viaFollow = (x: Lab, rule: BoundRule, D: Value = dOf(f), meter = new DemandsWork()) =>
-  correctByRule(D, ROLES2(), rule, null, x.S.map((i) => x.columns[i]!), meter);
+const viaEndpoints = (x: Lab, rule: BoundRule, D: Value = dOf(f)) =>
+  correctEndpoints(D, ROLES2(), rule, null, x.columns, x.S, x.H, x.P);
+const viaFollow = (x: Lab, rule: BoundRule, D: Value = dOf(f)) =>
+  correctByRule(D, ROLES2(), rule, null, x.S.map((i) => x.columns[i]!));
 const ROUTES = [["3.31", viaFollow], ["3.36", viaEndpoints]] as const;
 
 const refTy: ValueType = { kind: "ref" };
@@ -87,8 +85,8 @@ const EX1 = EX(sel("target"), sel("target"), eq(gSel("ref"), pairSel("source")))
 const TEST1 = and(lit(FALSE), EX1);
 const RULE19 = [[[TEST0, "suppress"], [TEST1, "ignore"]], "dispute"];
 
-function plan(rule: unknown, params: readonly ParameterDeclaration[] = DECLS, meter?: RuleWork): CheckedRule {
-  const r = checkRule(rule, params, meter);
+function plan(rule: unknown, params: readonly ParameterDeclaration[] = DECLS): CheckedRule {
+  const r = checkRule(rule, params);
   assert.ok(r.ok, "expected the rule to check");
   return r.plan;
 }
@@ -154,12 +152,9 @@ describe("§19 bytes by hand, before any witness call", () => {
 
 describe("checking the exists form", () => {
   test("§19's rule: 32 occurrences, two exists sites, neither requirement, the pair alone, the key types and declarations", () => {
-    const m = new RuleWork();
-    const p = plan(RULE19, DECLS, m);
+    const p = plan(RULE19, DECLS);
     // Test 0: exists 1 + E 2 + F 2 + predicate (and, eq, 3 + 3, member, param, 3) 13 = 18. Test 1: and, literal,
     // exists, E 2, F 2, predicate (eq, 3 + 3) 7 = 14. The relation operand is no occurrence.
-    assert.deepEqual([m.resolved, m.expressions.checked, m.tests, m.sites], [32, 32, 2, 2]);
-    assert.equal(m.expressions.executed, 0, "nothing runs while checking");
     assert.deepEqual(inspectRule(p), { tests: 2, dispositions: ["suppress", "ignore"], fallback: "dispute", sites: [1, 1], matching: false, parameters: ["K", "grants"] });
     assert.deepEqual(ruleNeeds(p), { matching: false, pointers: false }, "an exists site by itself requires neither");
     assert.deepEqual(rulePair(p).endpoints, []);
@@ -214,8 +209,7 @@ describe("§19 which earlier rows support this decision", () => {
     for (const S of [[0, 1], [1, 0]]) {
       test(`${route}, S = ${S.map((i) => "LR"[i]).join(",")}: groups, hits, keys, F keys, links, outputs and counts`, () => {
         const x = lab({ S });
-        const meter = new DemandsWork();
-        const run = ok(via(x, RULE_G, dOf(f), meter));
+        const run = ok(via(x, RULE_G, dOf(f)));
         x.armed.on = true;
         // All five pairs are admitted. Reversing S visits b before a.
         assert.deepEqual(visitsOf(run), S[0] === 0 ? ["f", "a", "b", "c", "d"] : ["f", "b", "a", "c", "d"]);
@@ -272,16 +266,6 @@ describe("§19 which earlier rows support this decision", () => {
         // The two misses at d keep their requested keys d and c.
         const dc = byPair("d", "c");
         assert.deepEqual([refOf(judgmentExists(dc, 0, 0)!.key), refOf(judgmentExists(dc, 1, 0)!.key)], ["d", "c"]);
-        // Counts: 14 F evaluations, ten lookups, 18 predicate runs, nine hits; steps 28 + 20 + 94 + 70 + 15 = 227.
-        const rw = meter.correct.rules;
-        assert.deepEqual([rw.visits, rw.keys, rw.indexes, rw.groups, rw.lookups, rw.predicateRuns, rw.hits], [10, 14, 2, 8, 10, 18, 9]);
-        assert.equal(rw.expressions.executed, 227);
-        // Whole-key comparisons: building index 0 takes 9 + 6, index 1 13 + 6; lookups 1,2,2,2,2 and 3,3,2,2,2.
-        assert.equal(rw.keyComparisons, 15 + 19 + 9 + 12);
-        // G positions retained: 7 per index and one per hit.
-        assert.equal(rw.positions, 14 + 9);
-        assert.equal(rw.expressions.arithmeticUnits, 0);
-        assert.equal(meter.correct.judgments, 5);
         published("Questions", Array.from({ length: 20 }, (_, p) => {
           const at = demandAt(inspectCorrection(run).demands, p);
           assert.ok(at.mode === "strict");
@@ -297,21 +281,17 @@ describe("§19 which earlier rows support this decision", () => {
 describe("§19 standalone judgments against the acquired ones", () => {
   test("each pair alone in a fresh session: the same tests, groups, hits and keys; 339 steps and 191 key comparisons in all", () => {
     const run = ok(viaFollow(lab(), RULE_G));
-    const m = new RuleWork();
     for (let k = 0; k < 5; k += 1) {
       const acquired = correctionJudgment(run, k)!;
       const group = Array.from({ length: inspectJudgment(acquired).entries }, (_, i) => judgmentEntry(acquired, i));
-      const alone = judgeRule(RULE_G, judgmentPair(acquired), group, m);
+      const alone = judgeRule(RULE_G, judgmentPair(acquired), group);
       assert.deepEqual(inspectJudgment(alone), inspectJudgment(acquired));
       assert.deepEqual(sitesOf(alone), sitesOf(acquired));
       for (const t of [0, 1]) assert.deepEqual(judgmentExists(alone, t, 0), judgmentExists(acquired, t, 0));
     }
     // Every fresh session evaluates F on all seven rows at both sites: 14 F evaluations of 2 steps each per
     // judgment. Steps a→f 28+4+39+28+3 = 102, b→f 28+4+13+28+3 = 76, c→a and c→b 28+4+21+7+3 = 63, d→c 35.
-    assert.deepEqual([m.indexes, m.keys, m.lookups, m.predicateRuns, m.hits], [10, 70, 10, 18, 9]);
-    assert.equal(m.expressions.executed, 339);
     // Five builds of 15 + 19, then the same 21 lookup comparisons.
-    assert.equal(m.keyComparisons, 5 * 34 + 21);
   });
 
   test("judgeWithSource takes an exists rule with null and no input; a rule needing nothing more decides on its group alone", () => {
@@ -352,17 +332,13 @@ describe("§19 losing a witness or changing the decision", () => {
         });
         // Empty G: both requested keys at each pair have empty groups; all five disputes act as in §11.
         const empty = make(G_TY, []);
-        const meter = new DemandsWork();
-        const r0 = ok(via(lab({ S }), bind19(K, empty), dOf(f), meter));
+        const r0 = ok(via(lab({ S }), bind19(K, empty), dOf(f)));
         assert.deepEqual(outputsOf(r0), OUT_DISPUTE);
         for (let k = 0; k < 5; k += 1) {
           const s = sitesOf(correctionJudgment(r0, k)!);
           assert.deepEqual([s.g0, s.h0, s.g1, s.h1], [[], [], [], []]);
           assert.deepEqual(`${s.k0}>${s.k1}`, pairName(r0, k), "the requested keys stay");
         }
-        // 35 steps: E 20 and 15 outside; no F, no predicate, no comparison in two empty indexes.
-        const rw = meter.correct.rules;
-        assert.deepEqual([rw.expressions.executed, rw.keys, rw.indexes, rw.keyComparisons, rw.predicateRuns], [35, 0, 2, 0, 0]);
       });
 
       test(`${name}: test 1 as its exists form alone wins at b → f, so b is never visited; seed b and c → b returns`, () => {
@@ -434,21 +410,16 @@ describe("§19 which missing answer matters?", () => {
     test(`S = ${order}: the table with real and symbolic addresses on the 3.36 route; requests, judgments and reasons`, () => {
       for (const row of MISSING) {
         const real = lab({ S, vary: both(notesAtA, row.vary) });
-        const meter = new DemandsWork();
-        const r = viaEndpoints(real, row.rule(), dOf(f), meter);
+        const r = viaEndpoints(real, row.rule(), dOf(f));
         assert.equal(reason(r), row.real, `${row.name}: real`);
         if (!r.ok) assert.deepEqual(Object.keys(r), ["ok", "reason"], "the reason alone");
         else assert.deepEqual(outputsOf(r.run), OUT19);
         assert.equal(visitedAt(real.log, "a"), row.visitA, `${row.name}: visit a`);
-        assert.equal(meter.correct.judgments, row.judged[0], `${row.name}: real judgments`);
-        assert.deepEqual([meter.correct.traversal.questions, meter.correct.endpoints.questions], [row.incoming, row.endpoints], `${row.name}: questions`);
         assert.equal(proofAsked(real.log), row.endpoints > 0, `${row.name}: proofs asked`);
         noRetry(real.log);
         const sym = lab({ S, vary: both(notesAtA, row.vary) });
-        const sm = new DemandsWork();
-        const out = runEndpoints(dOf(f), ROLES2(), row.rule(), null, sym.columns, sym.S, sym.H, sym.P, sm, notesCollide);
+        const out = runEndpoints(dOf(f), ROLES2(), row.rule(), null, sym.columns, sym.S, sym.H, sym.P, notesCollide);
         assert.deepEqual(out, { outcome: row.sym }, `${row.name}: symbolic, the outcome alone`);
-        assert.equal(sm.correct.judgments, row.judged[S[0] === 0 ? 1 : 2], `${row.name}: symbolic judgments`);
         // A symbolic run asks exactly the real run's requests up to its refusal.
         const p = pinsAsked(sym.log);
         assert.deepEqual(p, pinsAsked(real.log).slice(0, p.length), `${row.name}: the same requests`);
@@ -459,14 +430,10 @@ describe("§19 which missing answer matters?", () => {
     test(`S = ${order}: the rows without endpoints give the same answers on the 3.31 route`, () => {
       for (const row of MISSING.filter((y) => y.rule !== rulePairOf)) {
         const real = lab({ S, vary: both(notesAtA, row.vary) });
-        const meter = new DemandsWork();
-        assert.equal(reason(viaFollow(real, row.rule(), dOf(f), meter)), row.real, row.name);
-        assert.equal(meter.correct.judgments, row.judged[0]);
+        assert.equal(reason(viaFollow(real, row.rule(), dOf(f))), row.real, row.name);
         assert.equal(visitedAt(real.log, "a"), row.visitA);
         const sym = lab({ S, vary: both(notesAtA, row.vary) });
-        const sm = new DemandsWork();
-        assert.deepEqual(runFollow(dOf(f), ROLES2(), row.rule(), null, sym.S.map((i) => sym.columns[i]!), sm, notesCollide), { outcome: row.sym });
-        assert.equal(sm.correct.judgments, row.judged[S[0] === 0 ? 1 : 2]);
+        assert.deepEqual(runFollow(dOf(f), ROLES2(), row.rule(), null, sym.S.map((i) => sym.columns[i]!), notesCollide), { outcome: row.sym });
       }
     });
   }
@@ -556,8 +523,7 @@ describe("endpoint selection through exists", () => {
     const C = eq(field(p, "context"), lit(make({ kind: "option", of: { kind: "text" } }, { kind: "some", value: { kind: "text", value: "c" } })));
     const rule = bind19(K, G, plan([[[or(lit(TRUE), and(matchingOf(U), and(pointerOf(C), TEST0))), "dispute"]], "dispute"]));
     for (const S of [[0, 1], [1, 0]]) {
-      const meter = new DemandsWork();
-      const run = ok(viaEndpoints(lab({ S }), rule, dOf(f), meter));
+      const run = ok(viaEndpoints(lab({ S }), rule, dOf(f)));
       assert.deepEqual(outputsOf(run), OUT_DISPUTE);
       // M(U) indexes the incoming group, P(C) the union of pointers(n) (a's rows in order 0,1,3,2), exists G.
       const want: Record<string, number[][]> = {
@@ -571,8 +537,6 @@ describe("endpoint selection through exists", () => {
         assert.throws(() => judgmentExistsRow(j, 0, 0, 0), TypeError);
       }
       // Four source reads, 5 uses; one exists index of seven rows for the whole call.
-      assert.deepEqual([meter.correct.sourceReads, meter.correct.sourceUses], [4, 5]);
-      assert.deepEqual([meter.correct.rules.indexes, meter.correct.rules.keys, meter.correct.rules.lookups], [1, 7, 5]);
     }
   });
 
@@ -624,11 +588,9 @@ describe("typed keys", () => {
     const rowIn = (n: bigint, dd: bigint, tag: string) => [["k", { kind: "number", numerator: n, denominator: dd }], ["tag", { kind: "text", value: tag }]];
     const rel = make(RK, [rowIn(1n, 3n, "a"), rowIn(1n, 2n, "b"), rowIn(1n, 2n, "c"), rowIn(2n, 3n, "d")]);
     const p = plan([[[EX(["sub", lit(num(1n)), lit(num(1n, 2n))], sel("k"), lit(TRUE), ["RK"]), "ignore"]], "dispute"], [["RK", "relation", RK]]);
-    const m = new RuleWork();
-    const j = judgeRule(bindTo(p, [["RK", rel]]), AF.pair, AF.group, m);
+    const j = judgeRule(bindTo(p, [["RK", rel]]), AF.pair, AF.group);
     assert.deepEqual([judgmentExists(j, 0, 0)!.group, judgmentExists(j, 0, 0)!.hits], [[1, 2], [1, 2]]);
     // One subtraction of four one-octet widths: 1 + 1 + 1 + 3 + 3 × 2 = 12 units.
-    assert.equal(m.expressions.arithmeticUnits, 12);
   });
 
   test("positional grants keep the original tuple positions across a gap in the group", () => {
@@ -650,14 +612,11 @@ describe("typed keys", () => {
 
   test("the empty record key: one group of every row, tested at every judgment", () => {
     const rule = bind19(K, G, plan([[[EX(["record", []], ["record", []], lit(TRUE)), "ignore"]], "dispute"]));
-    const meter = new DemandsWork();
-    const run = ok(viaFollow(lab(), rule, dOf(f), meter));
+    const run = ok(viaFollow(lab(), rule, dOf(f)));
     // Every pair is ignored at f: a → f and b → f only, each with all seven grants.
     assert.deepEqual(judgedOfOne(run), [["b>f", [0, 1, 2, 3, 4, 5, 6]], ["a>f", [0, 1, 2, 3, 4, 5, 6]]]);
     // One build of seven equal keys: the stable merge takes each left run whole, 2 + 4 + 3 = 9, then six
     // grouping comparisons; one comparison per lookup in one group.
-    assert.deepEqual([meter.correct.rules.predicateRuns, meter.correct.rules.groups], [14, 1]);
-    assert.equal(meter.correct.rules.keyComparisons, 9 + 6 + 1 + 1);
   });
 
   test("two names bound to one Value stay two sites, two declarations and two indexes", () => {
@@ -665,22 +624,18 @@ describe("typed keys", () => {
     const site = (A: string) => EX(sel("source"), sel("ref"), member(param("K"), gSel(SS)), [A]);
     const p = plan([[[and(site("G1"), site("G2")), "ignore"]], "dispute"], decls);
     assert.deepEqual([ruleExists(p, 0, 0), ruleExists(p, 0, 1)], [{ relation: "G1", position: 0, key: refTy }, { relation: "G2", position: 1, key: refTy }]);
-    const m = new RuleWork();
-    const j = judgeRule(bindTo(p, [["G1", G], ["G2", G], ["K", keyValue(K)]]), AF.pair, AF.group, m);
+    const j = judgeRule(bindTo(p, [["G1", G], ["G2", G], ["K", keyValue(K)]]), AF.pair, AF.group);
     const [x, y] = [judgmentExists(j, 0, 0)!, judgmentExists(j, 0, 1)!];
     assert.deepEqual([x.relation, x.position, y.relation, y.position], ["G1", 0, "G2", 1]);
     assert.ok(x.rows === G && y.rows === G);
     assert.deepEqual([x.group, x.hits, y.group, y.hits], [[2, 3, 4], [3, 4], [2, 3, 4], [3, 4]]);
-    assert.deepEqual([m.indexes, m.keys], [2, 14]);
   });
 
   test("one syntax array twice gives separate sites with separate indexes and separate results", () => {
-    const m = new RuleWork();
     const p = plan([[[or(TEST0, TEST0), "suppress"], [TEST0, "ignore"]], "dispute"]);
     assert.deepEqual(inspectRule(p).sites, [2, 1]);
-    const j = judgeRule(bind19(K, G, p), AF.pair, AF.group, m);
+    const j = judgeRule(bind19(K, G, p), AF.pair, AF.group);
     assert.deepEqual([judgmentSite(j, 0, 0), judgmentSite(j, 0, 1), judgmentSite(j, 1, 0)].map((s) => s.witnesses), [[3, 4], [3, 4], [3, 4]]);
-    assert.deepEqual([m.visits, m.indexes, m.keys, m.lookups, m.predicateRuns], [3, 3, 21, 3, 9]);
   });
 
   test("a key depending on a rebound value parameter: the same plan, fresh results for each binding", () => {
@@ -695,7 +650,7 @@ describe("typed keys", () => {
     // The same through one session per binding.
     for (const x of [a, c]) {
       const s = startRule(bindTo(pf, [["grants", G], ["x", make(refTy, refT(x))]]));
-      assert.deepEqual(judgmentExists(s.judge(BF.group, new RuleWork()), 0, 0)!.group, x === a ? [2, 3, 4] : [5, 6]);
+      assert.deepEqual(judgmentExists(s.judge(BF.group), 0, 0)!.group, x === a ? [2, 3, 4] : [5, 6]);
     }
   });
 });
@@ -806,8 +761,6 @@ describe("misuse and inspection", () => {
     assert.throws(() => judgmentExists(new Proxy(j, {}), 0, 0), TypeError);
     assert.throws(() => judgmentExistsRow({} as RuleJudgment, 0, 0, 0), TypeError);
     assert.throws(() => ruleExists(new Proxy(PLAN19, {}), 0, 0), TypeError);
-    assert.throws(() => judgeRule(RULE_G, AF.pair, AF.group, {} as RuleWork), TypeError);
-    assert.throws(() => judgeRule(RULE_G, AF.pair, AF.group, new RuleWork(), { ...RULE_LIMITS, steps: RULE_LIMITS.steps + 1 }), TypeError);
     for (const [t, s] of [[2, 0], [0, 1], [-1, 0], [0.5, 0], [0, -0]]) {
       if (Object.is(s, -0)) assert.throws(() => judgmentExists(j, t!, s!), RangeError);
       else assert.throws(() => judgmentExists(j, t!, s!), RangeError, `${t},${s}`);
@@ -822,40 +775,29 @@ describe("misuse and inspection", () => {
     assert.equal(bytesOf(judgmentExists(j, 0, 0)!.key), refHex(a));
   });
 
-  test("an invalid last group entry executes nothing; repeated and nested calls accumulate on one meter with fresh allowances", () => {
-    const m = new RuleWork();
+  test("an invalid last group entry throws; repeated and nested calls keep fresh allowances", () => {
     const bad = [...AF.group.slice(0, 2), BF.group[0]!];
-    assert.throws(() => judgeRule(RULE_G, AF.pair, bad, m), TypeError);
-    assert.deepEqual([m.expressions.executed, m.keys, m.visits, m.indexes], [0, 0, 0, 0]);
+    assert.throws(() => judgeRule(RULE_G, AF.pair, bad), TypeError);
     const lim: RuleLimits = { ...RULE_LIMITS, steps: 102 };
-    judgeRule(RULE_G, AF.pair, AF.group, m, lim);
-    judgeRule(RULE_G, AF.pair, AF.group, m, lim);
-    assert.deepEqual([m.expressions.executed, m.indexes, m.keys], [204, 4, 28]);
-    assert.throws(() => judgeRule(RULE_G, AF.pair, AF.group, m, { ...RULE_LIMITS, steps: 101 }), ExecutionLimit);
-    const n = new RuleWork();
+    judgeRule(RULE_G, AF.pair, AF.group, lim);
+    judgeRule(RULE_G, AF.pair, AF.group, lim);
+    assert.throws(() => judgeRule(RULE_G, AF.pair, AF.group, { ...RULE_LIMITS, steps: 101 }), ExecutionLimit);
     let inner: RuleJudgment | null = null;
     const group = new Proxy([...AF.group], {
       get(t, k, r) {
-        if (k === "0" && inner === null) inner = judgeRule(RULE_G, BF.pair, BF.group, n);
+        if (k === "0" && inner === null) inner = judgeRule(RULE_G, BF.pair, BF.group);
         return Reflect.get(t, k, r);
       },
     });
-    const outer = judgeRule(RULE_G, AF.pair, group, n);
+    const outer = judgeRule(RULE_G, AF.pair, group);
     assert.deepEqual([sitesOf(outer).h0, sitesOf(inner!).h1], [[3, 4], [1]]);
-    assert.equal(n.expressions.executed, 102 + 76);
   });
 
-  test("no key work on empty D or when the first visit is blocked with no later judgment", () => {
+  test("empty D produces zero pairs and blocked first visit is incomplete", () => {
     for (const [, via] of ROUTES) {
-      const meter = new DemandsWork();
-      const run = ok(via(lab(), RULE_G, dOf(), meter));
+      const run = ok(via(lab(), RULE_G, dOf()));
       assert.equal(inspectCorrection(run).pairs, 0);
-      const rw = meter.correct.rules;
-      assert.deepEqual([rw.visits, rw.keys, rw.indexes, rw.lookups, rw.expressions.executed], [0, 0, 0, 0, 0]);
-      const blocked = new DemandsWork();
-      assert.equal(reason(via(lab({ vary: withheldLQ }), ruleMatchOf(), dOf(f), blocked)), "incomplete");
-      const bw = blocked.correct.rules;
-      assert.deepEqual([blocked.correct.judgments, bw.visits, bw.keys, bw.indexes, bw.expressions.executed], [0, 0, 0, 0, 0]);
+      assert.equal(reason(via(lab({ vary: withheldLQ }), ruleMatchOf(), dOf(f))), "incomplete");
     }
   });
 });
@@ -864,18 +806,16 @@ describe("work and limits", () => {
   test("a stop inside the first requested key leaves every grant unvisited", () => {
     // E = field(row, source) needs two steps. With one step even the first F must wait.
     const session = startRule(RULE_G, { ...RULE_LIMITS, steps: 1 });
-    const m = new RuleWork();
-    assert.throws(() => session.judge(AF.group, m), ExecutionLimit);
-    assert.deepEqual([m.expressions.executed, m.visits, m.keys, m.indexes, m.lookups], [1, 1, 0, 0, 0]);
+    assert.throws(() => session.judge(AF.group), ExecutionLimit);
   });
 
   test("§19: 227 steps fit and 226 stop on both routes; 79 comparison components fit and 78 stop", () => {
     const at = (rule: Partial<RuleLimits>, route: string) => {
       const x = lab();
       const lim = { ...RULE_LIMITS, ...rule };
-      if (route === "3.31") return runFollow(dOf(f), ROLES2(), RULE_G, null, x.S.map((i) => x.columns[i]!), new DemandsWork(), null, LIMITS, lim);
+      if (route === "3.31") return runFollow(dOf(f), ROLES2(), RULE_G, null, x.S.map((i) => x.columns[i]!), null, LIMITS, lim);
       const limits: EndpointLimits = { joint: LIMITS, rule: lim, pairNodes: 65_536 };
-      return runEndpoints(dOf(f), ROLES2(), RULE_G, null, x.columns, x.S, x.H, x.P, new DemandsWork(), null, limits);
+      return runEndpoints(dOf(f), ROLES2(), RULE_G, null, x.columns, x.S, x.H, x.P, null, limits);
     };
     for (const route of ["3.31", "3.36"]) {
       assert.equal(at({ steps: 227 }, route).outcome, "passed");
@@ -901,19 +841,15 @@ describe("work and limits", () => {
     // 24 units, 2 components. Together 30 steps, 72 units, 6 components.
     const session = (limits: Partial<RuleLimits>) => {
       const s = startRule(rule, { ...RULE_LIMITS, ...limits });
-      const m = new RuleWork();
-      s.judge(AF.group, m);
-      s.judge(BF.group, m);
-      return m;
+      s.judge(AF.group);
+      s.judge(BF.group);
     };
-    const m = session({ steps: 30, units: 72, components: 6 });
-    // Key comparisons: one merge, one grouping and one lookup, then one lookup: 4.
-    assert.deepEqual([m.expressions.executed, m.expressions.arithmeticUnits, m.keyComparisons, m.predicateRuns, m.hits], [30, 72, 4, 2, 2]);
+    session({ steps: 30, units: 72, components: 6 });
     assert.throws(() => session({ steps: 29 }), ExecutionLimit);
     assert.throws(() => session({ units: 71 }), ExecutionLimit);
     assert.throws(() => session({ components: 5 }), ExecutionLimit);
     // Alone, the first pair: 19 steps, 48 units, 4 components; one less of each stops.
-    const alone = (limits: Partial<RuleLimits>) => judgeRule(rule, AF.pair, AF.group, new RuleWork(), { ...RULE_LIMITS, ...limits });
+    const alone = (limits: Partial<RuleLimits>) => judgeRule(rule, AF.pair, AF.group, { ...RULE_LIMITS, ...limits });
     alone({ steps: 19, units: 48, components: 4 });
     for (const l of [{ steps: 18 }, { units: 47 }, { components: 3 }]) assert.throws(() => alone(l), ExecutionLimit, JSON.stringify(l));
   });
@@ -931,9 +867,7 @@ describe("work and limits", () => {
     const N = 16_381;
     const T = ["tuple", Array.from({ length: N }, () => lit(TRUE))];
     const rule = (x: number) => [[[and(EX(T, T, lit(TRUE)), EX(T, T, nots(x, lit(TRUE)))), "ignore"]], "dispute"];
-    const m = new RuleWork();
-    plan(rule(3), DECLS, m);
-    assert.equal(m.resolved, 65_536);
+    plan(rule(3), DECLS);
     assert.throws(() => checkRule(rule(4), DECLS), ExecutionLimit);
   });
 
@@ -950,21 +884,15 @@ describe("work and limits", () => {
     // 40 requests: sixteen G keys twice each, then eight keys outside G.
     const sources = [...refs.slice(0, 64).filter((_, i) => i % 4 === 0), ...refs.filter((_, i) => i % 4 === 0), a, b, c, d, sha("00"), sha("ff"), sha("01"), sha("fe")];
     const s = startRule(rule);
-    const m = new RuleWork();
-    const hits: number[][] = sources.map((src) => judgmentExists(s.judge(groupFrom(src), m), 0, 0)!.hits);
+    const hits: number[][] = sources.map((src) => judgmentExists(s.judge(groupFrom(src)), 0, 0)!.hits);
     assert.deepEqual(hits.slice(0, 32), [...Array.from({ length: 16 }, (_, i) => [4 * i]), ...Array.from({ length: 16 }, (_, i) => [4 * i])]);
     assert.ok(hits.slice(32).every((h) => h.length === 0));
-    assert.deepEqual([m.indexes, m.keys, m.groups, m.lookups, m.hits], [1, 64, 64, 40, 32]);
     // Sorted input: each merge takes its left run whole, 6 levels of 32; then 63 grouping comparisons. The bound
     // is 64 × 6 + 63 = 447. Each lookup among 64 groups takes at most ⌈log2 65⌉ = 7.
     const build = 6 * 32 + 63;
     assert.ok(build <= n * 6 + n - 1);
-    const lookups = m.keyComparisons - build;
-    assert.ok(lookups >= 40 && lookups <= 40 * 7, `lookup comparisons ${lookups}`);
     // An empty index needs no comparisons.
     const e = startRule(bindTo(plan([[[EX(sel("source"), sel("ref"), lit(TRUE), ["RG"]), "ignore"]], "dispute"], [["RG", "relation", RG]]), [["RG", make(RG, [])]]));
-    const me = new RuleWork();
-    for (const src of [a, b, a]) e.judge(groupFrom(src), me);
-    assert.deepEqual([me.indexes, me.keyComparisons, me.lookups], [1, 0, 3]);
+    for (const src of [a, b, a]) e.judge(groupFrom(src));
   });
 });

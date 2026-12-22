@@ -16,7 +16,7 @@ import {
   replyFields,
 } from "../src/media.ts";
 import { type Session } from "../src/xrpc.ts";
-import { COLLECTION, Work } from "../src/witness.ts";
+import { COLLECTION } from "../src/witness.ts";
 import { JSON_HEADERS, startControl, whole, type Responder, type Seen } from "./control.ts";
 
 assert.ok((await checkIsolation()).ok, "controls require isolated loopback");
@@ -88,7 +88,7 @@ describe("first account", () => {
     const replies = [...probes, reordered(bx.Marked.rawCid, OCTET_STREAM)];
     await withControl(script(replies, json("200 OK", ack(FIRST, bx.Marked))), async (port, seen) => {
       const before = requestLog.length;
-      const r = await mediaFirst(port, first, mx, bx.Marked, new Work());
+      const r = await mediaFirst(port, first, mx, bx.Marked);
       assert.equal(r.stopped, null);
       assert.ok(asPredicted(r.b, mx.B.rawCid) && asPredicted(r.bMarked!, mx.BMarked.rawCid));
       assert.deepEqual(r.marked!.delivered, ["Marked"]);
@@ -119,7 +119,7 @@ describe("first account", () => {
 
   test("Marked with only its media type changed to application/dicom: no create", async () => {
     await withControl(script([...probes, predicted(bx.Marked.rawCid, DICOM)]), async (port, seen) => {
-      const r = await mediaFirst(port, first, mx, bx.Marked, new Work());
+      const r = await mediaFirst(port, first, mx, bx.Marked);
       const w = r.marked!.write.writes[0]!;
       assert.ok(w.kind === "blob" && w.delivery.upload.status === "refused" && w.delivery.upload.reason === "invalid-record");
       assert.ok(w.kind === "blob" && w.delivery.ack === null);
@@ -132,7 +132,7 @@ describe("first account", () => {
 
   test("a wrong link with the same changed type fails the expected-reply check: no create", async () => {
     await withControl(script([...probes, predicted(bx.Large.rawCid, DICOM)]), async (port, seen) => {
-      const r = await mediaFirst(port, first, mx, bx.Marked, new Work());
+      const r = await mediaFirst(port, first, mx, bx.Marked);
       const o = r.marked!.observation!;
       assert.deepEqual([o.exact, o.fields?.mimeType, o.fields?.link], [false, DICOM, bx.Large.rawCid]);
       assert.equal(asPredicted(o, bx.Marked.rawCid), false);
@@ -146,7 +146,7 @@ describe("first account", () => {
       const B = { ...mx.B, bytes: Buffer.from(mx.B.bytes) };
       const BMarked = { ...mx.BMarked, bytes: Buffer.from(mx.BMarked.bytes) };
       const marked = { ...bx.Marked, bytes: Buffer.from(bx.Marked.bytes) };
-      const result = mediaFirst(port, first, { B, BMarked }, marked, new Work());
+      const result = mediaFirst(port, first, { B, BMarked }, marked);
       for (const member of [B, BMarked, marked]) member.bytes.fill(0);
       await result;
       assert.equal(seen.length, 3);
@@ -156,7 +156,7 @@ describe("first account", () => {
 
   test("a different type on the second probe stops before Marked", async () => {
     await withControl(script([probes[0]!, predicted(mx.BMarked.rawCid, OCTET_STREAM)]), async (port, seen) => {
-      const r = await mediaFirst(port, first, mx, bx.Marked, new Work());
+      const r = await mediaFirst(port, first, mx, bx.Marked);
       assert.deepEqual([r.stopped, r.marked], ["B-marked", null]);
       assert.equal(seen.length, 2);
     });
@@ -164,7 +164,7 @@ describe("first account", () => {
 
   test("a probe reply that is not the prediction stops before the next request", async () => {
     await withControl(script([predicted(mx.B.rawCid, DICOM)]), async (port, seen) => {
-      const r = await mediaFirst(port, first, mx, bx.Marked, new Work());
+      const r = await mediaFirst(port, first, mx, bx.Marked);
       assert.deepEqual([r.stopped, r.bMarked, r.marked], ["B", null, null]);
       assert.equal(seen.length, 1);
     });
@@ -180,7 +180,7 @@ describe("second account", () => {
   test("a matching upload followed by InvalidMimeType leaves no delivered member", async () => {
     await withControl(script([staged, matching], conflict(STAGED_PDF)), async (port, seen) => {
       const before = requestLog.length;
-      const r = await mediaSecond(port, second, bx.Large, new Work());
+      const r = await mediaSecond(port, second, bx.Large);
       assert.equal(r.stopped, null);
       assert.ok(asPredicted(r.staged, bx.Large.rawCid) && r.staged.requestType === STAGED_PDF && r.staged.account === "second");
       const large = r.large!;
@@ -215,7 +215,7 @@ describe("second account", () => {
   test("staging and creating use the same bytes even if the caller overwrites its buffer", async () => {
     await withControl(script([staged, matching], conflict(STAGED_PDF)), async (port, seen) => {
       const bytes = Buffer.from(bx.Large.bytes);
-      const result = mediaSecond(port, second, { ...bx.Large, bytes }, new Work());
+      const result = mediaSecond(port, second, { ...bx.Large, bytes });
       bytes.set(bx.Marked.bytes);
       const r = await result;
       assert.ok(seen[0]!.body.equals(bx.Large.bytes), "staged Large");
@@ -231,7 +231,7 @@ describe("second account", () => {
     test(`changing ${change} rules out the observed conflict`, async () => {
       const response = json("400 Bad Request", JSON.stringify({ error, message: mimeMessage(STAGED_PDF, supplied) }));
       await withControl(script([staged, matching], response), async (port) => {
-        const r = await mediaSecond(port, second, bx.Large, new Work());
+        const r = await mediaSecond(port, second, bx.Large);
         assert.equal(r.large!.ack?.status, "unresolved");
         assert.equal(mimeConflict(r.large!.ack, STAGED_PDF, OCTET_STREAM), false);
         assert.deepEqual(r.large!.delivered, []);
@@ -242,7 +242,7 @@ describe("second account", () => {
   test("a generic 400 is not the observed conflict", async () => {
     const generic = json("400 Bad Request", '{"error":"InvalidRequest","message":"Invalid record"}');
     await withControl(script([staged, matching], generic), async (port, seen) => {
-      const r = await mediaSecond(port, second, bx.Large, new Work());
+      const r = await mediaSecond(port, second, bx.Large);
       assert.equal(r.large!.ack?.status, "unresolved");
       assert.equal(mimeConflict(r.large!.ack, STAGED_PDF, OCTET_STREAM), false);
       assert.deepEqual(r.large!.delivered, []);
@@ -252,7 +252,7 @@ describe("second account", () => {
 
   test("InvalidMimeType naming a wrong stored type is not the observed conflict", async () => {
     await withControl(script([staged, matching], conflict("image/png")), async (port) => {
-      const r = await mediaSecond(port, second, bx.Large, new Work());
+      const r = await mediaSecond(port, second, bx.Large);
       assert.equal(mimeConflict(r.large!.ack, STAGED_PDF, OCTET_STREAM), false);
       assert.deepEqual(r.large!.delivered, []);
     });
@@ -260,7 +260,7 @@ describe("second account", () => {
 
   test("a changed second upload descriptor prevents even the create", async () => {
     await withControl(script([staged, predicted(bx.Large.rawCid, STAGED_PDF)]), async (port, seen) => {
-      const r = await mediaSecond(port, second, bx.Large, new Work());
+      const r = await mediaSecond(port, second, bx.Large);
       const w = r.large!.write.writes[0]!;
       assert.ok(w.kind === "blob" && w.delivery.upload.status === "refused" && w.delivery.ack === null);
       assert.deepEqual([r.large!.ack, r.large!.delivered], [null, []]);
@@ -270,7 +270,7 @@ describe("second account", () => {
 
   test("a staged reply that is not the prediction stops before the writer", async () => {
     await withControl(script([matching]), async (port, seen) => {
-      const r = await mediaSecond(port, second, bx.Large, new Work());
+      const r = await mediaSecond(port, second, bx.Large);
       assert.deepEqual([r.stopped, r.large], ["staged Large", null]);
       assert.equal(seen.length, 1);
     });
@@ -283,7 +283,7 @@ describe("the second account's report", () => {
 
   test("a changed second descriptor: the create row has no request type, HTTP status or outcome", async () => {
     await withControl(script([staged, predicted(bx.Large.rawCid, STAGED_PDF)]), async (port) => {
-      const r = await mediaSecond(port, second, bx.Large, new Work());
+      const r = await mediaSecond(port, second, bx.Large);
       const row = createRow(r.large);
       assert.deepEqual(
         [row.requestType, row.status, row.httpStatus, row.outcome, row.error, row.sent, row.received, row.delivered],
@@ -296,7 +296,7 @@ describe("the second account's report", () => {
   test("an acknowledged create is reported as acknowledged, never unresolved", async () => {
     const acknowledged = json("200 OK", ack(SECOND, bx.Large));
     await withControl(script([staged, matching], acknowledged), async (port) => {
-      const r = await mediaSecond(port, second, bx.Large, new Work());
+      const r = await mediaSecond(port, second, bx.Large);
       const row = createRow(r.large);
       assert.deepEqual([row.requestType, row.status, row.httpStatus, row.outcome, row.error, row.delivered], ["application/json", "acknowledged", 200, "ok", null, ["Large"]]);
       assert.doesNotMatch(String(row.resolution), /unresolved/);
@@ -306,7 +306,7 @@ describe("the second account's report", () => {
   test("a local upload-reply limit is this reader's stop, not an HTTP refusal: no create", async () => {
     const oversized = matching + " ".repeat(600_000);
     await withControl(script([staged, oversized]), async (port, seen) => {
-      const r = await mediaSecond(port, second, bx.Large, new Work());
+      const r = await mediaSecond(port, second, bx.Large);
       const w = r.large!.write.writes[0]!;
       assert.ok(w.kind === "blob" && w.delivery.upload.status === "unresolved" && w.delivery.upload.reason === "host-limit");
       const o = r.large!.observation!;
@@ -323,7 +323,7 @@ describe("the second account's report", () => {
       return json("400 Bad Request", '{"error":"InvalidRequest"}')(seen, socket);
     };
     await withControl(refusing, async (port) => {
-      const r = await mediaSecond(port, second, bx.Large, new Work());
+      const r = await mediaSecond(port, second, bx.Large);
       const o = r.large!.observation!;
       assert.deepEqual([o.httpStatus, o.outcome], [400, "status"]);
       assert.equal(createRow(r.large).status, "not sent");
@@ -333,7 +333,7 @@ describe("the second account's report", () => {
   test("the real conflict row keeps the 400, the error, the message and both types", async () => {
     const conflict = json("400 Bad Request", JSON.stringify({ error: "InvalidMimeType", message: mimeMessage(STAGED_PDF, OCTET_STREAM) }));
     await withControl(script([staged, matching], conflict), async (port) => {
-      const r = await mediaSecond(port, second, bx.Large, new Work());
+      const r = await mediaSecond(port, second, bx.Large);
       const row = createRow(r.large);
       assert.deepEqual(
         [row.requestType, row.status, row.httpStatus, row.outcome, row.error, row.storedType, row.suppliedType, row.delivered],

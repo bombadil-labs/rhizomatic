@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { acquire, type Column, MAX_COLUMNS, MAX_POSITIONS, type StrictAnswer } from "../src/acquire.ts";
 import { inspectCoverage, type RosterEntry } from "../src/coverage.ts";
-import { demandAt, DemandsWork } from "../src/demands.ts";
+import { demandAt } from "../src/demands.ts";
 import { compareAcquisition } from "../src/internal/comparison.ts";
 import { inspectReports, type ProbeReports, reportAt, reportsValue } from "../src/probe.ts";
 import { encodeRequest, type IndexName, type Request } from "../src/request.ts";
 import { inspectResponse, rowEvidence } from "../src/response.ts";
 import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
 import { inspectStrict, type StrictRead, strictMisses, strictValue } from "../src/strict.ts";
-import { type Value, ValueWork, type ValueInput, type ValueType } from "../src/value.ts";
+import { type Value, type ValueInput, type ValueType } from "../src/value.ts";
 import {
   a, A, A_SPEC, ALL_KEY, bodyHex, ALL_KEY_T, ar, author, AUTHOR_KEY_T, authorKey, clean, COVERAGE, HEADER_T, header, hex, INCOMING_T,
   incomingKey, J, K, lab, LOCATION_KEY_T, locationKey, m, M, ma, mb, N, n, OBSERVATION, observation, POINTER_T, pointer, qHex, rec,
@@ -141,8 +141,7 @@ describe("coverage §11 ask the two stores", () => {
 
     test(`${label} probe: six pins, twelve lookups and verifications, 6,072 octets, no answers; the §9 relation`, () => {
       const w = withdraw(order);
-      const meter = new DemandsWork();
-      const run = probeOk(acquire("probe", "incoming", KEYS_W(), "indexed", null, w.slot, meter));
+      const run = probeOk(acquire("probe", "incoming", KEYS_W(), "indexed", null, w.slot));
       // Pins first, in demand order, each on its own column's route with the exact q.
       const pins = calls(w.log, "pins");
       assert.deepEqual(pins.map((c) => c.route), ORDER.map(route));
@@ -157,10 +156,6 @@ describe("coverage §11 ask the two stores", () => {
       assert.ok(w.log.findIndex((c) => c.kind === "lookup") === 6);
       // By hand: 678 of q + 6 × (302 + 167 + 263 + 167) of evidence = 6,072.
       assert.equal(678 + 6 * (302 + 167 + 263 + 167), 6_072);
-      assert.deepEqual([meter.acquire.pins, meter.acquire.answers, meter.lookups, meter.verifications, meter.octets],
-        [6, 0, 12, 12, 6_072]);
-      assert.deepEqual([meter.acquire.columns, meter.acquire.questions, meter.acquire.questionOctets], [2, 6, 678]);
-      assert.equal(meter.response.responseDecodes, 0);
       assert.equal(bytesOf(reportsValue(run)), clean(published("§9 Withdraw")));
       assert.deepEqual(links(run), order === "MA" ? [1, 3, 5, 0, 2, 4] : [0, 2, 4, 1, 3, 5]);
       // Every report leads to its own q, pin and file evidence.
@@ -178,8 +173,7 @@ describe("coverage §11 ask the two stores", () => {
 
     test(`${label} strict: six answer calls, M asks 13,12,14 and A 16,15,17; 7,002 octets; the §10 read`, () => {
       const w = withdraw(order);
-      const meter = new DemandsWork();
-      const run = readOk(acquire("strict", "incoming", KEYS_W(), "indexed", null, w.slot, meter));
+      const run = readOk(acquire("strict", "incoming", KEYS_W(), "indexed", null, w.slot));
       // Three passes in order: six pins, six answers, then twelve lookups.
       assert.deepEqual(w.log.map((c) => c.kind), [...Array(6).fill("pins"), ...Array(6).fill("answer"), ...Array(12).fill("lookup")]);
       const answers = calls(w.log, "answer");
@@ -189,8 +183,6 @@ describe("coverage §11 ask the two stores", () => {
       assert.equal(calls(w.log, "lookup").map((c) => c.arg).join(""), clean(published(`${label} Evidence addresses`)));
       // By hand: 6,072 + five empty responses (570) + 243 + N (117) = 7,002.
       assert.equal(6_072 + 5 * 114 + 243 + N.length, 7_002);
-      assert.deepEqual([meter.acquire.pins, meter.acquire.answers, meter.lookups, meter.verifications, meter.octets,
-        meter.response.responseDecodes], [6, 6, 12, 12, 7_002, 6]);
       const nAt = order === "MA" ? 0 : 1;
       assert.deepEqual(summary(run), {
         bytes: clean(published("§10 Withdraw")), ranges: [[0, 1], [1, 1], [1, 1]], groups: [[[nAt, 0]]],
@@ -225,10 +217,7 @@ describe("coverage §11 ask the two stores", () => {
   for (const mode of ["probe", "strict"] as const) {
     test(`lose the proof on the observation at 13 (${mode}): incomplete; reach the other five and never 13's member`, () => {
       const w = withdraw("MA", (s) => { offerFile(s.M, 13, { withholdObservationProof: true }); });
-      const meter = new DemandsWork();
-      assert.equal(reason(acquire(mode, "incoming", KEYS_W(), "indexed", null, w.slot, meter)), "incomplete");
-      assert.equal(meter.acquire.answers, mode === "strict" ? 6 : 0);
-      assert.equal(meter.lookups, 11);
+      assert.equal(reason(acquire(mode, "incoming", KEYS_W(), "indexed", null, w.slot)), "incomplete");
       const st = stipulated(qSix(13), ONLY_N);
       const looked = calls(w.log, "lookup").map((c) => c.arg);
       assert.ok(looked.includes(st.pin) && !looked.includes(sha(st.z)));
@@ -314,9 +303,7 @@ describe("coverage §11 one clock, two views of the same act", () => {
     // responses 243 + 114 and the candidate N of 117: 230 + 1,138 + 668 + 357 + 117 = 2,510.
     assert.equal(230 + (302 + 306 + 263 + 267) + 4 * 167 + 357 + 117, 2_510);
     const v = views(false);
-    const meter = new DemandsWork();
-    const run = readOk(acquire("strict", "incoming", KB(), "indexed", 0n, v.slot, meter));
-    assert.equal(meter.octets, 2_510);
+    const run = readOk(acquire("strict", "incoming", KB(), "indexed", 0n, v.slot));
     assert.deepEqual(calls(v.log, "pins").map((c) => [c.route, c.arg]),
       [["M", clean(published("M q"))], ["Timed", clean(published("Timed, false q"))]]);
     assert.deepEqual(summary(run), { bytes: clean(published("§10 Withdraw")), ranges: [[0, 1]], groups: [[[0, 0]]], misses: [1] });
@@ -382,11 +369,9 @@ describe("coverage §11 one question on two routes", () => {
   });
 
   test("both names under O and C with H and A: one row with both contributions", () => {
-    const meter = new DemandsWork();
-    const run = readOk(acquire("strict", "body", KD(), "indexed", null, routes({ mirror: "O" }).slot, meter));
+    const run = readOk(acquire("strict", "body", KD(), "indexed", null, routes({ mirror: "O" }).slot));
     assert.deepEqual(summary(run), { bytes: clean(H), ranges: [[0, 1]], groups: [[[0, 0], [1, 0]]], misses: [] });
     // Each position has its own cache: four lookups.
-    assert.equal(meter.lookups, 4);
   });
 
   test("drop A from Mirror's reply alone: incomplete even though L has A", () => {
@@ -456,14 +441,11 @@ describe("rosters by key, hidden omissions and a dropped pin", () => {
   test("hidden omissions of §10 refuse before merging; Left empty at both keys passes with six rows from Right", () => {
     assert.equal(reason(acquire("strict", "incoming", KT(), "indexed", null, sides({ n: AT_N, r: AT_R_NO3 }))), "incomplete");
     assert.equal(reason(acquire("strict", "incoming", KT(), "indexed", null, sides({ n: AT_N, r: T_EMPTY }))), "incomplete");
-    const meter = new DemandsWork();
-    const run = readOk(acquire("strict", "incoming", KT(), "indexed", null, sides({ n: T_EMPTY, r: T_EMPTY }), meter));
+    const run = readOk(acquire("strict", "incoming", KT(), "indexed", null, sides({ n: T_EMPTY, r: T_EMPTY })));
     assert.equal(summary(run).bytes, clean(T_UNION));
     assert.deepEqual(strictMisses(run), [0, 2]);
     // The refusals happened before any union row was merged.
-    const refusing = new DemandsWork();
-    acquire("strict", "incoming", KT(), "indexed", null, sides({ n: AT_N, r: AT_R_NO3 }), refusing);
-    assert.deepEqual([refusing.strict.refusals, refusing.strict.received, refusing.acquire.refusals], [1, 0, 1]);
+    acquire("strict", "incoming", KT(), "indexed", null, sides({ n: AT_N, r: AT_R_NO3 }));
   });
 
   test("drop the first pin while supplying its candidate and an absent response: N decoded, later demands reached", () => {
@@ -471,11 +453,7 @@ describe("rosters by key, hidden omissions and a dropped pin", () => {
       s.M.pins.set(clean(qSix(13)), () => [pinOf(K, J, null)]);
       s.M.answers.set(clean(qSix(13)), () => ({ response: null, candidates: [N] }));
     });
-    const meter = new DemandsWork();
-    assert.equal(reason(acquire("strict", "incoming", KEYS_W(), "indexed", null, w.slot, meter)), "incomplete");
-    assert.equal(meter.acquire.answers, 6);
-    assert.equal(meter.response.decodes, 1);
-    assert.equal(meter.lookups, 10);
+    assert.equal(reason(acquire("strict", "incoming", KEYS_W(), "indexed", null, w.slot)), "incomplete");
     assert.deepEqual(calls(w.log, "lookup").map((c) => c.route), ["A", "A", "M", "M", "A", "A", "M", "M", "A", "A"]);
   });
 });
@@ -565,14 +543,12 @@ describe("every index, incoming shape and coordinate", () => {
 
   test("empty K: the exact typed empty result with no requests, in both modes", () => {
     const none = keys(SCHEMA.rt, []);
-    const meter = new DemandsWork();
-    const p = probeOk(acquire("probe", "incoming", none, "indexed", null, withdraw("MA").slot, meter));
+    const p = probeOk(acquire("probe", "incoming", none, "indexed", null, withdraw("MA").slot));
     assert.equal(bytesOf(reportsValue(p)), clean(relation(RT, [])));
     const w = withdraw("MA");
-    const s = readOk(acquire("strict", "incoming", none, "indexed", null, w.slot, meter));
+    const s = readOk(acquire("strict", "incoming", none, "indexed", null, w.slot));
     assert.equal(bytesOf(strictValue(s)), clean(NEG_EMPTY));
     assert.equal(w.log.length, 0);
-    assert.deepEqual([meter.acquire.columns, meter.acquire.questions, meter.acquire.pins, meter.lookups, meter.octets], [4, 0, 0, 0, 0]);
   });
 
   test("a body hit on a batch slot", () => {
@@ -612,17 +588,13 @@ describe("every index, incoming shape and coordinate", () => {
   test("the wide fraction on a K made separately: the two embedded questions spend 1,048,576 units; assembly passes", () => {
     const XW = (w: number) => 1n << BigInt(8 * (w - 1));
     const [nm, dn] = [XW(512), XW(1_024) + 1n];
-    const km = new ValueWork();
-    const k = keys(SCHEMA.t, [[["target", { kind: "number", numerator: nm, denominator: dn }]]], km);
-    assert.equal(km.work.fractions, 524_288);
+    const k = keys(SCHEMA.t, [[["target", { kind: "number", numerator: nm, denominator: dn }]]]);
     const q = lab("incoming", INCOMING_T.t, ar(tg.num(nm, dn)));
     const z = wrap(K, COVERAGE, receipt(q, "02", null));
     const o = wrap(J, OBSERVATION, observation(q, K, "62", [sha(z)]));
     const s = store();
     offer(s, q, { o, z, pin: sha(o) }, null);
-    const meter = new DemandsWork();
-    const run = probeOk(acquire("probe", "incoming", k, "indexed", null, [column("L", D_COORDS, s, [])], meter));
-    assert.equal(meter.work.fractions, FRACTION_BUDGET);
+    const run = probeOk(acquire("probe", "incoming", k, "indexed", null, [column("L", D_COORDS, s, [])]));
     assert.equal(bytesOf(reportsValue(run)), clean(relation(INCOMING_T.t, [["L", "unavailable", ar(tg.num(nm, dn)), 2]])));
   });
 });
@@ -680,7 +652,6 @@ describe("checks before any call out, host shapes and ownership", () => {
       ["probe", "body", KD(), "indexed", null, {}],
     ];
     for (const args of bad) assert.throws(() => (acquire as (...x: unknown[]) => unknown)(...args), TypeError, JSON.stringify(args.slice(0, 4)));
-    assert.throws(() => acquire("probe", "body", KD(), "indexed", null, slot, {} as DemandsWork), TypeError);
     assert.throws(() => acquire("probe", "body", KD(), "indexed", null, []), TypeError);
   });
 
@@ -778,22 +749,19 @@ describe("checks before any call out, host shapes and ownership", () => {
   });
 
   test("nest and repeat calls on one meter: local state, accumulated counts", () => {
-    const meter = new DemandsWork();
     const w = withdraw("MA");
     let nested = 0;
     const slot = w.slot.map((c) => ({
       ...c,
       pins: (q: Request) => {
-        if (nested++ === 0) readOk(acquire("strict", "incoming", KEYS_W(), "indexed", null, withdraw("AM").slot, meter));
+        if (nested++ === 0) readOk(acquire("strict", "incoming", KEYS_W(), "indexed", null, withdraw("AM").slot));
         const pins = c.pins;
         return pins(q);
       },
     }));
-    const run = readOk(acquire("strict", "incoming", KEYS_W(), "indexed", null, slot, meter));
+    const run = readOk(acquire("strict", "incoming", KEYS_W(), "indexed", null, slot));
     assert.equal(summary(run).bytes, clean(published("§10 Withdraw")));
-    assert.deepEqual([meter.acquire.calls, meter.acquire.pins, meter.acquire.answers, meter.lookups, meter.octets], [2, 12, 12, 24, 14_004]);
-    readOk(acquire("strict", "incoming", KEYS_W(), "indexed", null, withdraw("MA").slot, meter));
-    assert.deepEqual([meter.acquire.calls, meter.lookups, meter.octets], [3, 36, 21_006]);
+    readOk(acquire("strict", "incoming", KEYS_W(), "indexed", null, withdraw("MA").slot));
   });
 });
 
@@ -810,7 +778,6 @@ describe("ceilings at the limit and one step over", () => {
   const refs = (count: number) => keys(SCHEMA.ref, Array.from({ length: count }, (_, i) => refK(sha(Uint8Array.of(i >> 8, i & 255)))));
 
   test("the comparison itself checks the product and charges every question before the first pin", () => {
-    const meter = new DemandsWork();
     let calls = 0;
     const input = {
       mode: "probe", index: "body", keys: KD(), access: "indexed", at: null,
@@ -818,31 +785,26 @@ describe("ceilings at the limit and one step over", () => {
         ...empty(name),
         pins: () => {
           calls += 1;
-          assert.deepEqual([meter.demands, meter.octets], [2, 2 * 89]);
           return [];
         },
       })),
     } as const;
-    assert.throws(() => compareAcquisition({ ...input, keys: refs(513) }, meter), ExecutionLimit);
+    assert.throws(() => compareAcquisition({ ...input, keys: refs(513) }), ExecutionLimit);
     assert.equal(calls, 0);
-    assert.deepEqual(compareAcquisition(input, meter), { ok: false, reason: "incomplete" });
+    assert.deepEqual(compareAcquisition(input), { ok: false, reason: "incomplete" });
     assert.equal(calls, 2);
   });
 
   test("c at 1,024 on empty K fits; 1,025 stops before any entry", () => {
     assert.equal(MAX_COLUMNS, 1_024);
-    const meter = new DemandsWork();
     const slot = Array.from({ length: 1_024 }, (_, j) => empty(`c${j}`));
-    probeOk(acquire("probe", "body", keys(SCHEMA.ref, []), "indexed", null, slot, meter));
-    assert.equal(meter.acquire.columns, 1_024);
+    probeOk(acquire("probe", "body", keys(SCHEMA.ref, []), "indexed", null, slot));
     assert.throws(() => acquire("probe", "body", keys(SCHEMA.ref, []), "indexed", null, untouchable(1_025)), ExecutionLimit);
   });
 
   test("k × c at 1,024 reaches every pin call; 1,025 stops before any entry", () => {
     assert.equal(MAX_POSITIONS, 1_024);
-    const meter = new DemandsWork();
-    assert.equal(reason(acquire("probe", "body", refs(1_024), "indexed", null, [empty("L")], meter)), "incomplete");
-    assert.equal(meter.acquire.pins, 1_024);
+    assert.equal(reason(acquire("probe", "body", refs(1_024), "indexed", null, [empty("L")])), "incomplete");
     assert.throws(() => acquire("probe", "body", refs(1_025), "indexed", null, untouchable(1)), ExecutionLimit);
     assert.throws(() => acquire("probe", "body", refs(41), "indexed", null, untouchable(25)), ExecutionLimit);
   });
@@ -853,10 +815,8 @@ describe("ceilings at the limit and one step over", () => {
       if (trap) Object.defineProperty(l, 0, { get() { throw new Error("an entry of the second list was read"); } });
       return l;
     };
-    const meter = new DemandsWork();
     probeOk(acquire("probe", "body", keys(SCHEMA.ref, []), "indexed", null,
-      [empty("x", coords("53", "01", "50", list(32_768))), empty("y", coords("53", "01", "50", list(32_768)))], meter));
-    assert.equal(meter.acquire.cutoffs, 65_536);
+      [empty("x", coords("53", "01", "50", list(32_768))), empty("y", coords("53", "01", "50", list(32_768)))]));
     assert.throws(() => acquire("probe", "body", keys(SCHEMA.ref, []), "indexed", null,
       [empty("x", coords("53", "01", "50", list(32_768))), empty("y", coords("53", "01", "50", list(32_769, true)))]), ExecutionLimit);
   });
@@ -868,9 +828,8 @@ describe("ceilings at the limit and one step over", () => {
     const two = keys(SCHEMA.ref, [refK(a), refK(mb)]);
     let pins = 0;
     const col = (rev: number): Column => ({ ...empty("L", { source: unhex("53"), revision: new Uint8Array(rev), boundary: unhex("50"), cutoffs: [] }), pins: () => { pins += 1; return []; } });
-    const meter = new DemandsWork();
-    assert.equal(reason(acquire("probe", "body", two, "indexed", null, [col(r)], meter)), "incomplete");
-    assert.deepEqual([pins, meter.acquire.questionOctets, meter.octets], [2, 16_777_216, 16_777_216]);
+    assert.equal(reason(acquire("probe", "body", two, "indexed", null, [col(r)])), "incomplete");
+    assert.deepEqual(pins, 2);
     pins = 0;
     assert.throws(() => acquire("probe", "body", two, "indexed", null, [col(r + 1)]), ExecutionLimit);
     assert.equal(pins, 0);
@@ -880,9 +839,7 @@ describe("ceilings at the limit and one step over", () => {
     const r = 8_388_566;
     assert.equal(31 + 2 + 5 + r + 2 + 1 + 1, 8_388_608);
     const col = (name: string, rev: number) => empty(name, { source: unhex("53"), revision: new Uint8Array(rev), boundary: unhex("50"), cutoffs: [] });
-    const meter = new DemandsWork();
-    probeOk(acquire("probe", "body", keys(SCHEMA.ref, []), "indexed", null, [col("x", r), col("y", r)], meter));
-    assert.equal(meter.acquire.prefixOctets, 16_777_216);
+    probeOk(acquire("probe", "body", keys(SCHEMA.ref, []), "indexed", null, [col("x", r), col("y", r)]));
     assert.throws(() => acquire("probe", "body", keys(SCHEMA.ref, []), "indexed", null, [col("x", r + 1), col("y", r)]), ExecutionLimit);
     assert.throws(() => acquire("probe", "body", keys(SCHEMA.ref, []), "indexed", null, [col("x", r), col("y", r + 1)]), ExecutionLimit);
   });
@@ -894,9 +851,7 @@ describe("ceilings at the limit and one step over", () => {
       return l;
     };
     const col = (name: string, count: number, trap: boolean): Column => ({ ...empty(name), answer: () => ({ response: null, candidates: list(count, trap) }) });
-    const meter = new DemandsWork();
-    assert.equal(reason(acquire("strict", "body", KD(), "indexed", null, [col("x", 2_048, false), col("y", 2_048, false)], meter)), "incomplete");
-    assert.equal(meter.candidates, 4_096);
+    assert.equal(reason(acquire("strict", "body", KD(), "indexed", null, [col("x", 2_048, false), col("y", 2_048, false)])), "incomplete");
     assert.throws(() => acquire("strict", "body", KD(), "indexed", null, [col("x", 2_048, false), col("y", 2_049, true)]), ExecutionLimit);
   });
 
@@ -913,11 +868,9 @@ describe("ceilings at the limit and one step over", () => {
       });
       return { slot: [column("D", D_COORDS, s, [])], wasRead: () => readC };
     }
-    const meter = new DemandsWork();
     const ok = d(0);
-    const run = readOk(acquire("strict", "body", KD(), "indexed", null, ok.slot, meter));
+    const run = readOk(acquire("strict", "body", KD(), "indexed", null, ok.slot));
     assert.equal(summary(run).bytes, clean(H));
-    assert.equal(meter.candidates, 4_096);
     const over = d(1);
     assert.throws(() => acquire("strict", "body", KD(), "indexed", null, over.slot), ExecutionLimit);
     assert.equal(over.wasRead(), false);
@@ -1039,9 +992,7 @@ describe("named faults", () => {
 
   test("fault: stopping after a missing response", () => {
     const w = withdraw("MA", (s) => { offerFile(s.M, 13, { response: null }); });
-    const meter = new DemandsWork();
-    assert.equal(reason(acquire("strict", "incoming", KEYS_W(), "indexed", null, w.slot, meter)), "incomplete");
-    assert.deepEqual([meter.acquire.answers, meter.lookups], [6, 12]);
+    assert.equal(reason(acquire("strict", "incoming", KEYS_W(), "indexed", null, w.slot)), "incomplete");
   });
 
   test("fault: skipping the implied-row check", () => {

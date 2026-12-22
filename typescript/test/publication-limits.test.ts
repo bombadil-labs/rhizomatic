@@ -4,7 +4,7 @@ import { bodyHex, CBOR, hex, K, sha, tg, unhex } from "./hand.ts";
 import { C_SPEC, K_PUB, rootHex } from "./invocation-fixture.ts";
 import { BODY, choice, H, P, PIN, table, ZERO32, type Choice } from "./publication-fixture.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
-import { admitPublication, PublicationWork, selectPublications, type SelectResult } from "../src/publication.ts";
+import { admitPublication, selectPublications, type SelectResult } from "../src/publication.ts";
 import { admitPublicationWith, loweredPublication, PUBLICATION_LIMITS, selectPublicationsWith } from "../src/internal/publication.ts";
 import { decodeInvocation, invocationPublication } from "../src/invocation.ts";
 
@@ -56,56 +56,26 @@ describe("numeric order of import paths, proper prefix first", () => {
     assert.throws(() => selectPublications(u(PIN.H), NEVER, [same, same]), TypeError);
     assert.throws(() => selectPublications(u(PIN.H), NEVER, [[[], u(K_PUB), u(PIN.P), BODY.KP], [[], u(K_PUB), u(PIN.P), BODY.KP]]), TypeError);
   });
-
-  test("ordering work stays within P × ceil(log2 N) ordinal pairs on growing inputs with long common prefixes", () => {
-    const rows: { n: number; pairs: number; comparisons: number }[] = [];
-    for (const n of [8, 16, 32, 64, 128]) {
-      const prefix = 64;
-      const view = BODY.KP;
-      const choices: Choice[] = [];
-      // Host order descending, so every merge must examine the whole prefix.
-      for (let i = n - 1; i >= 0; i -= 1) choices.push([[...zeros(prefix), BigInt(i)], u(ZERO32), u(PIN.P), view]);
-      const m = new PublicationWork();
-      assert.equal(outcome(selectPublications(u(PIN.H), NEVER, choices, m)), "address-mismatch");
-      const P = n * (prefix + 1);
-      const rounds = Math.ceil(Math.log2(n));
-      assert.equal(m.ordinals, P);
-      assert.ok(m.pathComparisons <= n * rounds, `${n}: ${m.pathComparisons}`);
-      assert.ok(m.ordinalPairs <= P * rounds, `${n}: ${m.ordinalPairs}`);
-      // Only the first choice in path order is admitted.
-      assert.equal(m.admissions, 1);
-      rows.push({ n, pairs: m.ordinalPairs, comparisons: m.pathComparisons });
-    }
-    // Reverse order costs exactly n/2 comparisons per round of 65 pairs each.
-    for (const { n, pairs, comparisons } of rows) {
-      assert.equal(comparisons, (n / 2) * Math.log2(n));
-      assert.equal(pairs, comparisons * 65);
-    }
-  });
 });
 
 describe("the private ceilings", () => {
   test("1,024 choices fit; 1,025 stop before any entry is read", () => {
     const fit: Choice[] = Array.from({ length: 1_024 }, (_, i) => mismatch([BigInt(i)]));
-    const m = new PublicationWork();
-    assert.equal(outcome(selectPublications(u(PIN.H), NEVER, fit, m)), "address-mismatch");
-    assert.equal(m.choices, 1_024);
+    assert.equal(outcome(selectPublications(u(PIN.H), NEVER, fit)), "address-mismatch");
     const holes = new Array<Choice>(1_025);
     assert.throws(() => selectPublications(u(PIN.H), NEVER, holes), ExecutionLimit);
     const lowered = loweredPublication({ ...PUBLICATION_LIMITS, choices: 2 });
-    assert.equal(outcome(selectPublicationsWith(u(PIN.H), NEVER, [mismatch([0n]), mismatch([1n])], new PublicationWork(), lowered)), "address-mismatch");
-    assert.throws(() => selectPublicationsWith(u(PIN.H), NEVER, new Array(3), new PublicationWork(), lowered), ExecutionLimit);
+    assert.equal(outcome(selectPublicationsWith(u(PIN.H), NEVER, [mismatch([0n]), mismatch([1n])], lowered)), "address-mismatch");
+    assert.throws(() => selectPublicationsWith(u(PIN.H), NEVER, new Array(3), lowered), ExecutionLimit);
   });
 
   test("16,384 ordinals fit; a later path crossing stops before its entries are read", () => {
     const fit: Choice[] = Array.from({ length: 16 }, (_, i) => mismatch([...zeros(1_023), BigInt(i)]));
-    const m = new PublicationWork();
-    assert.equal(outcome(selectPublications(u(PIN.H), NEVER, fit, m)), "address-mismatch");
-    assert.equal(m.ordinals, 16_384);
+    assert.equal(outcome(selectPublications(u(PIN.H), NEVER, fit)), "address-mismatch");
     const crossing = [...fit.slice(0, 15), [new Array(1_025), u(ZERO32), u(PIN.P), BODY.KP] as unknown as Choice];
     assert.throws(() => selectPublications(u(PIN.H), NEVER, crossing), ExecutionLimit);
     const lowered = loweredPublication({ ...PUBLICATION_LIMITS, ordinals: 4 });
-    const run = (cs: Choice[]) => () => selectPublicationsWith(u(PIN.H), NEVER, cs, new PublicationWork(), lowered);
+    const run = (cs: Choice[]) => () => selectPublicationsWith(u(PIN.H), NEVER, cs, lowered);
     assert.equal(outcome(run([mismatch([0n, 0n]), mismatch([0n, 1n])])()), "address-mismatch");
     assert.throws(run([mismatch([0n, 0n]), mismatch([0n, 0n, 1n])]), ExecutionLimit);
   });
@@ -117,51 +87,38 @@ describe("the private ceilings", () => {
       const id = decodeInvocation("root", item);
       assert.ok(id.ok);
       assert.deepEqual(invocationPublication(id.identity, 0).importPath, [ordinal]);
-      const m = new PublicationWork();
       const log: string[] = [];
-      const run = () => selectPublications(u(PIN.H), table([H, P], log), [[[ordinal], u(K_PUB), u(PIN.P), BODY.KP]], m);
+      const run = () => selectPublications(u(PIN.H), table([H, P], log), [[[ordinal], u(K_PUB), u(PIN.P), BODY.KP]]);
       if (want === "limit") {
         assert.throws(run, ExecutionLimit);
-        assert.equal(m.admissions, 0);
         assert.deepEqual(log, []);
       } else {
         assert.equal(outcome(run()), want);
-        assert.equal(m.admissions, 1);
-        assert.equal(m.pathSteps, 1);
-        assert.equal(m.destinationChecks, 0);
         assert.deepEqual(log, [PIN.H, PIN.P]);
       }
     }
     const lowered = loweredPublication({ ...PUBLICATION_LIMITS, ordinalBits: 8 });
-    assert.equal(outcome(selectPublicationsWith(u(PIN.H), NEVER, [mismatch([255n])], new PublicationWork(), lowered)), "address-mismatch");
-    assert.throws(() => selectPublicationsWith(u(PIN.H), NEVER, [mismatch([256n])], new PublicationWork(), lowered), ExecutionLimit);
+    assert.equal(outcome(selectPublicationsWith(u(PIN.H), NEVER, [mismatch([255n])], lowered)), "address-mismatch");
+    assert.throws(() => selectPublicationsWith(u(PIN.H), NEVER, [mismatch([256n])], lowered), ExecutionLimit);
   });
 
   test("assertion octets count repeats, a repeated view included; the extent is checked before copying", () => {
     const lowered = loweredPublication({ ...PUBLICATION_LIMITS, octets: 2 * 223 });
     const view = BODY.KP;
     const at = (i: bigint): Choice => [[i], u(ZERO32), u(PIN.P), view];
-    const m = new PublicationWork();
-    assert.equal(outcome(selectPublicationsWith(u(PIN.H), NEVER, [at(0n), at(1n)], m, lowered)), "address-mismatch");
-    assert.equal(m.copiedOctets, 32 + 2 * (32 + 32 + 223));
-    const before = new PublicationWork();
-    assert.throws(() => selectPublicationsWith(u(PIN.H), NEVER, [at(0n), at(1n), at(2n)], before, lowered), ExecutionLimit);
-    assert.equal(before.copiedOctets, 32 + 2 * (32 + 32 + 223) + 64);
+    assert.equal(outcome(selectPublicationsWith(u(PIN.H), NEVER, [at(0n), at(1n)], lowered)), "address-mismatch");
+    assert.throws(() => selectPublicationsWith(u(PIN.H), NEVER, [at(0n), at(1n), at(2n)], lowered), ExecutionLimit);
     // The single entry applies the same ceiling to its one assertion.
     const one = loweredPublication({ ...PUBLICATION_LIMITS, octets: 222 });
-    assert.throws(() => admitPublicationWith(view, u(sha(view)), u(PIN.P), new PublicationWork(), one), ExecutionLimit);
-    assert.ok(admitPublicationWith(BODY.KS, u(sha(BODY.KS)), u(PIN.S), new PublicationWork(), one).ok);
+    assert.throws(() => admitPublicationWith(view, u(sha(view)), u(PIN.P), one), ExecutionLimit);
+    assert.ok(admitPublicationWith(BODY.KS, u(sha(BODY.KS)), u(PIN.S), one).ok);
   });
 
   test("the full octet ceiling fits exactly and the next octet crosses", () => {
     const fit = new Uint8Array(16_777_216);
-    const m = new PublicationWork();
-    assert.equal(admitPublication(fit, u(ZERO32), u(PIN.P), m).ok, false);
-    assert.equal(m.copiedOctets, 16_777_216 + 64);
+    assert.equal(admitPublication(fit, u(ZERO32), u(PIN.P)).ok, false);
     const over = new Uint8Array(16_777_217);
-    const n = new PublicationWork();
-    assert.throws(() => admitPublication(over, u(ZERO32), u(PIN.P), n), ExecutionLimit);
-    assert.equal(n.copiedOctets, 0);
+    assert.throws(() => admitPublication(over, u(ZERO32), u(PIN.P)), ExecutionLimit);
     assert.throws(() => selectPublications(u(PIN.H), NEVER, [[[], u(ZERO32), u(PIN.P), over]]), ExecutionLimit);
   });
 
@@ -171,17 +128,11 @@ describe("the private ceilings", () => {
     const body = (count: number) => u(bodyHex({ author: K, pointers: [...Array.from({ length: count }, () => ["x", heavy, null] as const), ["rhizomatic.program", tg.bytes(CBOR, hex(P)), null]] }));
     const one = body(1);
     assert.equal(Math.ceil(big.toString(16).length / 2), 1_024);
-    const m = new PublicationWork();
-    const r = selectPublications(u(PIN.H), table([H, P]), [choice([], u(bodyHex({ author: K, pointers: [["x", heavy, null], ["rhizomatic.program", tg.bytes(CBOR, hex(H)), null]] })), PIN.H), choice([0n], one, PIN.P)], m);
+    const r = selectPublications(u(PIN.H), table([H, P]), [choice([], u(bodyHex({ author: K, pointers: [["x", heavy, null], ["rhizomatic.program", tg.bytes(CBOR, hex(H)), null]] })), PIN.H), choice([0n], one, PIN.P)]);
     assert.equal(outcome(r), "ok");
-    assert.equal(m.fractionUnits, 2 * 1_048_576);
     const two = body(2);
-    const n = new PublicationWork();
-    assert.throws(() => selectPublications(u(PIN.H), NEVER, [choice([0n], two, PIN.P)], n), ExecutionLimit);
-    assert.equal(n.fractionUnits, 1_048_576);
-    const s = new PublicationWork();
-    assert.ok(admitPublication(one, u(sha(one)), u(PIN.P), s).ok);
-    assert.ok(admitPublication(one, u(sha(one)), u(PIN.P), s).ok);
-    assert.equal(s.fractionUnits, 2 * 1_048_576);
+    assert.throws(() => selectPublications(u(PIN.H), NEVER, [choice([0n], two, PIN.P)]), ExecutionLimit);
+    assert.ok(admitPublication(one, u(sha(one)), u(PIN.P)).ok);
+    assert.ok(admitPublication(one, u(sha(one)), u(PIN.P)).ok);
   });
 });

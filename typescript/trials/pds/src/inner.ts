@@ -28,7 +28,7 @@ import { asPredicted, createRow, DICOM, expectedUploadReply, mediaFirst, mediaSe
 import { checkIsolation } from "./isolation.ts";
 import { Clock, gate, intend, publish, retry, stipulate, type Attempt, type Binding, type Settlement } from "./reconcile.ts";
 import { startDirectory, type Directory } from "./plc.ts";
-import { COLLECTION, Work } from "./witness.ts";
+import { COLLECTION } from "./witness.ts";
 import {
   createAccount,
   createRecord,
@@ -181,7 +181,6 @@ const report: {
   runRoot: unknown;
   /** Every request after startup, as the transport logged it. */
   requests: Logged[];
-  work: unknown;
   failure: string | null;
 } = {
   ok: false,
@@ -203,7 +202,6 @@ const report: {
   repair: [],
   runRoot: null,
   requests: [],
-  work: null,
   failure: null,
 };
 
@@ -326,21 +324,21 @@ function recoveryReport(label: string, recovery: Recovery): Recovery {
   return recovery;
 }
 
-async function scenario(fx: Fixture, alpha: Session, beta: Session, work: Work): Promise<{ p1: Read; a1: Read; a2: Read }> {
+async function scenario(fx: Fixture, alpha: Session, beta: Session): Promise<{ p1: Read; a1: Read; a2: Read }> {
   const acked = (ack: Ack, member: { cid: string }): boolean => ack.status === "acknowledged" && ack.cid === member.cid;
   const exact = (r: Recovery): boolean => same(r.file, fx.claim) && r.signers.length === 1 && r.signers[0] === K && r.author === true;
 
   // Step 2–3: P first, read P before A exists.
   check("create P first", acked(ackReport("first", "P", await createRecord(PDS_PORT, alpha, fx.P)), fx.P));
-  const p1 = readReport("first", "P", await readRecord(PDS_PORT, alpha.did, fx.P.key, work, "P"));
+  const p1 = readReport("first", "P", await readRecord(PDS_PORT, alpha.did, fx.P.key, "P"));
   check("read P first", p1.ok && p1.kind === "proof" && p1.cid === fx.P.cid && same(p1.member, fx.P.bytes));
-  const alone = recoveryReport("P@first", recover([p1], fx.A.key, work));
+  const alone = recoveryReport("P@first", recover([p1], fx.A.key));
   check("recover P alone", !alone.body && alone.signers.length === 0 && alone.author === null && alone.pending === 1 && alone.file === null);
 
   check("create A first", acked(ackReport("first", "A", await createRecord(PDS_PORT, alpha, fx.A)), fx.A));
-  const a1 = readReport("first", "A", await readRecord(PDS_PORT, alpha.did, fx.A.key, work, "A"));
+  const a1 = readReport("first", "A", await readRecord(PDS_PORT, alpha.did, fx.A.key, "A"));
   check("read A first", a1.ok && a1.kind === "body" && a1.cid === fx.A.cid && same(a1.member, fx.A.bytes));
-  const first = recoveryReport("P@first + A@first", recover([p1, a1], fx.A.key, work));
+  const first = recoveryReport("P@first + A@first", recover([p1, a1], fx.A.key));
   check(
     "recover P + A first",
     exact(first) && first.sources.every((s) => s.did === alpha.did),
@@ -348,25 +346,25 @@ async function scenario(fx: Fixture, alpha: Session, beta: Session, work: Work):
 
   // Step 4: the repost of A in the second repository, fetched separately.
   check("create A second", acked(ackReport("second", "A", await createRecord(PDS_PORT, beta, fx.A)), fx.A));
-  const a2 = readReport("second", "A", await readRecord(PDS_PORT, beta.did, fx.A.key, work, "A"));
+  const a2 = readReport("second", "A", await readRecord(PDS_PORT, beta.did, fx.A.key, "A"));
   check("read A second", a2.ok && a2.kind === "body" && a2.cid === fx.A.cid && a2.did === beta.did);
   check(
     "identical A",
     a1.ok && a2.ok && Buffer.from(a1.member).equals(a2.member) && a1.cid === a2.cid && a1.did !== a2.did,
   );
-  const second = recoveryReport("P@first + A@second", recover([p1, a2], fx.A.key, work));
+  const second = recoveryReport("P@first + A@second", recover([p1, a2], fx.A.key));
   check(
     "recover P + A second",
     exact(second) && second.sources[0]?.did === alpha.did && second.sources[1]?.did === beta.did,
   );
-  const both = recoveryReport("P@first + A@first + A@second", recover([p1, a1, a2], fx.A.key, work));
+  const both = recoveryReport("P@first + A@first + A@second", recover([p1, a1, a2], fx.A.key));
   check(
     "recover P + both A",
     exact(both) && both.sources.map((s) => s.did).join() === [alpha.did, alpha.did, beta.did].join(),
   );
   // Separate proof-index lookups keep their own boundaries: A at the second DID alone has no signer.
-  const onlyA = recoveryReport("A@second alone", recover([a2], fx.A.key, work));
-  const onlyP = recoveryReport("P@first alone, separate lookup", recover([p1], fx.A.key, work));
+  const onlyA = recoveryReport("A@second alone", recover([a2], fx.A.key));
+  const onlyP = recoveryReport("P@first alone, separate lookup", recover([p1], fx.A.key));
   check(
     "separate indexes",
     onlyA.body && onlyA.signers.length === 0 && onlyA.author === false && onlyA.file === null &&
@@ -384,7 +382,7 @@ async function scenario(fx: Fixture, alpha: Session, beta: Session, work: Work):
   return { p1, a1, a2 };
 }
 
-async function blobScenario(bx: BlobFixture, alpha: Session, work: Work): Promise<{ proof: Read; large: Read }> {
+async function blobScenario(bx: BlobFixture, alpha: Session): Promise<{ proof: Read; large: Read }> {
   const exact = (r: Recovery): boolean =>
     same(r.file, bx.file) && r.signers.length === 1 && r.signers[0] === K && r.author === true;
   const pending = (r: Recovery): boolean =>
@@ -393,12 +391,12 @@ async function blobScenario(bx: BlobFixture, alpha: Session, work: Work): Promis
   // Step 1: Proof, fetched before Large is uploaded. Proof alone is pending.
   const proofAck = ackReport("first", "Proof", await createRecord(PDS_PORT, alpha, bx.Proof));
   check("create Proof", proofAck.status === "acknowledged" && proofAck.cid === bx.Proof.cid);
-  const proof = readReport("first", "Proof", await readRecord(PDS_PORT, alpha.did, bx.Proof.key, work, "Proof"));
+  const proof = readReport("first", "Proof", await readRecord(PDS_PORT, alpha.did, bx.Proof.key, "Proof"));
   check("read Proof", proof.ok && proof.kind === "proof" && proof.cid === bx.Proof.cid && same(proof.member, bx.Proof.bytes));
-  check("recover Proof alone", pending(recoveryReport("Proof@first", recover([proof], bx.Large.key, work))));
+  check("recover Proof alone", pending(recoveryReport("Proof@first", recover([proof], bx.Large.key))));
 
   // Step 2: the upload, its descriptor check, then one create only on a match.
-  const delivery = await deliverBlob(PDS_PORT, alpha, bx.Large, work);
+  const delivery = await deliverBlob(PDS_PORT, alpha, bx.Large);
   const { upload } = delivery;
   report.operations.push({ op: "uploadBlob", repo: "first", member: "Large", ...withoutReply(upload) });
   check(
@@ -412,7 +410,7 @@ async function blobScenario(bx: BlobFixture, alpha: Session, work: Work): Promis
   if (!report.checks.every((c) => c.ok)) throw new Error("Large was not delivered: no record read");
 
   // Step 3: the record without bytes: blob-unavailable at the selected CID. Proof stays pending.
-  const described = await describeBlob(PDS_PORT, alpha.did, bx.Large.key, selectBlob(bx.Large), work);
+  const described = await describeBlob(PDS_PORT, alpha.did, bx.Large.key, selectBlob(bx.Large));
   blobRead("first", "Large", described.read);
   check(
     "describe Large",
@@ -421,13 +419,13 @@ async function blobScenario(bx: BlobFixture, alpha: Session, work: Work): Promis
   );
   check(
     "recover Proof + described Large",
-    pending(recoveryReport("Proof@first + Large@first described", recover([proof, described.read], bx.Large.key, work))),
+    pending(recoveryReport("Proof@first + Large@first described", recover([proof, described.read], bx.Large.key))),
   );
   // No earlier failure permits a blob request.
   if (!described.ok || !report.checks.every((c) => c.ok)) throw new Error("an earlier check failed: no blob request");
 
   // Step 4: one getBlob by the requested DID and the raw CID that the key fixes.
-  const large = blobRead("first", "Large", await fetchBlob(PDS_PORT, described, work));
+  const large = blobRead("first", "Large", await fetchBlob(PDS_PORT, described));
   const download = downloadLog[0];
   report.operations.push({
     op: "getBlob",
@@ -445,14 +443,14 @@ async function blobScenario(bx: BlobFixture, alpha: Session, work: Work): Promis
       large.blob !== null && large.blob.did === alpha.did && large.blob.cid === rawCid(bx.Large.key) &&
       large.blob.octets === 32_769 && large.inclusion === "unproven",
   );
-  const both = recoveryReport("Proof@first + Large@first", recover([proof, large], bx.Large.key, work));
+  const both = recoveryReport("Proof@first + Large@first", recover([proof, large], bx.Large.key));
   check(
     "recover Proof + Large",
     exact(both) && both.sources.length === 2 && both.sources[1]?.blob?.cid === rawCid(bx.Large.key) && both.sources[1]?.blob?.did === alpha.did,
   );
   // Reordered and repeated admitted results, with no further request.
-  const reversed = recoveryReport("Large@first + Proof@first", recover([large, proof], bx.Large.key, work));
-  const repeated = recoveryReport("Proof + Large + Large + Proof", recover([proof, large, large, proof], bx.Large.key, work));
+  const reversed = recoveryReport("Large@first + Proof@first", recover([large, proof], bx.Large.key));
+  const repeated = recoveryReport("Proof + Large + Large + Proof", recover([proof, large, large, proof], bx.Large.key));
   check("reorder and repeat", exact(reversed) && exact(repeated));
   check(
     "blob requests",
@@ -534,9 +532,9 @@ const asExpected = (l: Logged): Expected => [
 ];
 
 /** The planned selection [Inline, Maximum, Over]: unavailable before any request, in either setting. */
-async function planOver(sx: SizeFixture, alpha: Session, work: Work): Promise<void> {
+async function planOver(sx: SizeFixture, alpha: Session): Promise<void> {
   const before = requestLog.length;
-  const plan = await writeSelection(PDS_PORT, alpha, [sx.Inline, sx.Maximum, sx.Over], work);
+  const plan = await writeSelection(PDS_PORT, alpha, [sx.Inline, sx.Maximum, sx.Over]);
   report.operations.push({ op: "writeSelection", repo: "first", selection: "Inline, Maximum, Over", status: plan.status, ...(plan.status === "unavailable" ? { member: plan.member, reason: plan.reason } : {}), requests: requestLog.length - before });
   check(
     "plan Over",
@@ -554,13 +552,12 @@ async function sizeDefault(
   reads: { p1: Read; a1: Read; a2: Read; proof: Read; large: Read },
   alpha: Session,
   limit: number | null,
-  work: Work,
 ): Promise<void> {
   // Rows 2 and 3 of "Keep the selection intact", from reads already made: no request.
   const before = requestLog.length;
-  const withProof = recoveryReport("A@first + P@first + Proof@first", recover([reads.a1, reads.p1, reads.proof], fx.A.key, work));
-  const withLarge = recoveryReport("A@first + P@first + Large@first", recover([reads.a1, reads.p1, reads.large], fx.A.key, work));
-  const repost = recoveryReport("A@first + P@first + A@second", recover([reads.a1, reads.p1, reads.a2], fx.A.key, work));
+  const withProof = recoveryReport("A@first + P@first + Proof@first", recover([reads.a1, reads.p1, reads.proof], fx.A.key));
+  const withLarge = recoveryReport("A@first + P@first + Large@first", recover([reads.a1, reads.p1, reads.large], fx.A.key));
+  const repost = recoveryReport("A@first + P@first + A@second", recover([reads.a1, reads.p1, reads.a2], fx.A.key));
   const extra = (r: Recovery): boolean =>
     r.file === null && r.exportStatus === "not-the-selection" && r.gaps === 0 && r.sources.length === 3 && r.members === 3 &&
     r.signers.length === 1 && r.signers[0] === K && r.author === true;
@@ -577,9 +574,9 @@ async function sizeDefault(
     evidence: { body: withProof.body, signers: withProof.signers, author: withProof.author, exportStatus: withProof.exportStatus },
   });
 
-  await planOver(sx, alpha, work);
+  await planOver(sx, alpha);
 
-  const pair = await writeSelection(PDS_PORT, alpha, [sx.Inline, sx.Maximum], work);
+  const pair = await writeSelection(PDS_PORT, alpha, [sx.Inline, sx.Maximum]);
   const [inlineWrite, maximumWrite] = pair.writes;
   const inlineAck = inlineWrite?.kind === "inline" ? ackReport("first", "Inline", inlineWrite.ack) : null;
   check("create Inline", inlineAck !== null && inlineAck.status === "acknowledged" && inlineAck.cid === sx.Inline.cid);
@@ -613,8 +610,8 @@ async function sizeDefault(
   }
 
   // Inline: one unauthenticated getRecord, the bytes from the reply, no blob operation.
-  const inline = readReport("first", "Inline", await readRecord(PDS_PORT, alpha.did, sx.Inline.key, work, "Inline"));
-  const alone = recoveryReport("Inline@first", recover([inline], sx.Inline.key, work));
+  const inline = readReport("first", "Inline", await readRecord(PDS_PORT, alpha.did, sx.Inline.key, "Inline"));
+  const alone = recoveryReport("Inline@first", recover([inline], sx.Inline.key));
   check(
     "read Inline",
     inline.ok && inline.kind === "body" && inline.cid === sx.Inline.cid && inline.blob === null && same(inline.member, sx.Inline.bytes) &&
@@ -623,9 +620,9 @@ async function sizeDefault(
 }
 
 /** The raised setting: [Maximum] through the same writer, its record, then one download. */
-async function sizeRaised(sx: SizeFixture, alpha: Session, limit: number | null, work: Work): Promise<void> {
-  await planOver(sx, alpha, work);
-  const written = await writeSelection(PDS_PORT, alpha, [sx.Maximum], work);
+async function sizeRaised(sx: SizeFixture, alpha: Session, limit: number | null): Promise<void> {
+  await planOver(sx, alpha);
+  const written = await writeSelection(PDS_PORT, alpha, [sx.Maximum]);
   const write = written.writes[0];
   const upload = write?.kind === "blob" ? write.delivery.upload : null;
   if (upload !== null) report.operations.push({ op: "uploadBlob", repo: "first", member: "Maximum", ...withoutReply(upload) });
@@ -638,7 +635,7 @@ async function sizeRaised(sx: SizeFixture, alpha: Session, limit: number | null,
   check("create Maximum", ack !== null && ack.status === "acknowledged" && ack.cid === sx.Maximum.cid && ack.uri === `at://${alpha.did}/pub.rhizomatic.object2p1/${sx.Maximum.key}` && written.status === "written");
   if (!report.checks.every((c) => c.ok)) throw new Error("Maximum was not delivered: no record read");
 
-  const described = await describeBlob(PDS_PORT, alpha.did, sx.Maximum.key, selectBlob(sx.Maximum), work);
+  const described = await describeBlob(PDS_PORT, alpha.did, sx.Maximum.key, selectBlob(sx.Maximum));
   blobRead("first", "Maximum", described.read);
   check(
     "describe Maximum",
@@ -647,7 +644,7 @@ async function sizeRaised(sx: SizeFixture, alpha: Session, limit: number | null,
   );
   if (!described.ok || !report.checks.every((c) => c.ok)) throw new Error("an earlier check failed: no blob request");
 
-  const maximum = blobRead("first", "Maximum", await fetchBlob(PDS_PORT, described, work));
+  const maximum = blobRead("first", "Maximum", await fetchBlob(PDS_PORT, described));
   const download = downloadLog[0];
   report.operations.push({
     op: "getBlob",
@@ -666,7 +663,7 @@ async function sizeRaised(sx: SizeFixture, alpha: Session, limit: number | null,
       maximum.blob.cid === sx.Maximum.rawCid && maximum.blob.octets === 8_388_608 && maximum.inclusion === "unproven" && downloadLog.length === 1,
   );
   // A body alone: no signer, author false, no signed export. Sources keep DID, key, record CID and raw CID.
-  const r = recoveryReport("Maximum@first", recover([maximum], sx.Maximum.key, work));
+  const r = recoveryReport("Maximum@first", recover([maximum], sx.Maximum.key));
   check(
     "recover Maximum",
     r.body && r.signers.length === 0 && r.author === false && r.file === null && r.exportStatus === "no-author" && r.gaps === 0 &&
@@ -680,14 +677,14 @@ function mediaReport(row: string, observation: UploadObservation | null, decisio
   report.media.push({ row, ...(observation ?? { observation: null }), ...decision });
 }
 
-async function mediaDefault(bx: BlobFixture, mx: MediaFixture, reads: { proof: Read; large: Read }, alpha: Session, beta: Session, work: Work): Promise<void> {
+async function mediaDefault(bx: BlobFixture, mx: MediaFixture, reads: { proof: Read; large: Read }, alpha: Session, beta: Session): Promise<void> {
   if (!report.checks.every((c) => c.ok)) throw new Error("an earlier check failed: no 2.8 request");
   const firstAccount = (o: UploadObservation | null): boolean => o !== null && o.account === "first" && o.sent === 32_769;
   const secondAccount = (o: UploadObservation | null): boolean => o !== null && o.account === "second" && o.sent === 32_769;
   const uploads = requestLog.length;
 
   // First account: two probes, then Marked through the writer. No record for B or B-marked.
-  const first = await mediaFirst(PDS_PORT, alpha, mx, bx.Marked, work);
+  const first = await mediaFirst(PDS_PORT, alpha, mx, bx.Marked);
   mediaReport("first: upload B", first.b, { use: "probe only, no record" });
   check("upload B", firstAccount(first.b) && first.b.requestType === OCTET_STREAM && asPredicted(first.b, mx.B.rawCid), detail(first.b));
   if (first.bMarked !== null) mediaReport("first: upload B-marked", first.bMarked, { use: "probe only, no record" });
@@ -717,7 +714,7 @@ async function mediaDefault(bx: BlobFixture, mx: MediaFixture, reads: { proof: R
   if (!report.checks.every((c) => c.ok)) throw new Error("2.8 stopped after the first account");
 
   // Second account: the pending PDF upload, then the identical Large through the writer and its one create.
-  const second = await mediaSecond(PDS_PORT, beta, bx.Large, work);
+  const second = await mediaSecond(PDS_PORT, beta, bx.Large);
   mediaReport("second: stage Large as application/pdf", second.staged, { use: "pending upload outside the carrier, no record" });
   check("stage Large as PDF", secondAccount(second.staged) && second.staged.requestType === STAGED_PDF && asPredicted(second.staged, bx.Large.rawCid), detail(second.staged));
   if (second.stopped !== null) throw new Error(`2.8 stopped at ${second.stopped}`);
@@ -742,13 +739,13 @@ async function mediaDefault(bx: BlobFixture, mx: MediaFixture, reads: { proof: R
   // Neither upload supplies a read. The first account's Proof alone stays pending, and the first
   // account's original selection still gives K and the exact 32,970 octets. No request.
   const before = requestLog.length;
-  const alone = recoveryReport("Proof@first, no second-account body", recover([reads.proof], bx.Large.key, work));
+  const alone = recoveryReport("Proof@first, no second-account body", recover([reads.proof], bx.Large.key));
   check(
     "Proof without a second body",
     !alone.body && alone.pending === 1 && alone.signers.length === 0 && alone.author === null && alone.file === null &&
       alone.sources.length === 1 && alone.sources[0]?.did === alpha.did,
   );
-  const original = recoveryReport("Proof@first + Large@first, after 2.8", recover([reads.proof, reads.large], bx.Large.key, work));
+  const original = recoveryReport("Proof@first + Large@first, after 2.8", recover([reads.proof, reads.large], bx.Large.key));
   check(
     "first selection unchanged",
     same(original.file, bx.file) && original.file?.length === 32_970 && original.signers.length === 1 && original.signers[0] === K &&
@@ -766,10 +763,6 @@ const READ_OCTETS = { P: 494, A: 375 } as const;
 /** The locked service's predicted answer to a create at an occupied key. */
 const OCCUPIED = { status: 500, error: "InternalServerError" } as const;
 
-const workDelta = (before: Record<string, number>, after: Record<string, number>): Record<string, number> =>
-  Object.fromEntries(Object.entries(after).map(([k, v]) => [k, v - (before[k] ?? 0)]));
-const snapshotWork = (work: Work): Record<string, number> => work.toJSON() as Record<string, number>;
-
 function attemptReport(step: string, attempt: Attempt, note?: string): void {
   report.retry.push({
     step,
@@ -784,7 +777,7 @@ function attemptReport(step: string, attempt: Attempt, note?: string): void {
   });
 }
 
-function settlementReport(step: string, settlement: Settlement | null, work: Record<string, number>): void {
+function settlementReport(step: string, settlement: Settlement | null): void {
   if (settlement === null) {
     report.retry.push({ step, settlement: null });
     return;
@@ -794,11 +787,10 @@ function settlementReport(step: string, settlement: Settlement | null, work: Rec
     step,
     ...rest,
     read: read.ok ? { ok: true, did: read.did, key: read.key, cid: read.cid, kind: read.kind, inclusion: read.inclusion, octets: read.member.length, padded: read.padded } : { ...read },
-    work,
   });
 }
 
-async function retryRaised(fx: Fixture, alpha: Session, startup: number, work: Work): Promise<void> {
+async function retryRaised(fx: Fixture, alpha: Session, startup: number): Promise<void> {
   if (!report.checks.every((c) => c.ok)) throw new Error("an earlier check failed: no 2.9 request");
   const before = requestLog.length;
   // §1 again, before any new request, and no earlier request of this run named A or P.
@@ -817,9 +809,9 @@ async function retryRaised(fx: Fixture, alpha: Session, startup: number, work: W
     !r.body && r.signers.length === 0 && r.author === null && r.pending === 1 && r.file === null;
 
   // Authorize the exact selection, then fix each intended member before dispatch.
-  const P = intend(alpha.did, fx.P, work);
-  const A = intend(alpha.did, fx.A, work);
-  const secondA = intend(alpha.did, fx.A, work);
+  const P = intend(alpha.did, fx.P);
+  const A = intend(alpha.did, fx.A);
+  const secondA = intend(alpha.did, fx.A);
   report.retry.push({
     step: "authorize",
     selection: [P, A].map((m) => ({ member: m.name, did: m.did, collection: m.collection, key: m.key, cid: m.cid, octets: m.bytes.length })),
@@ -829,14 +821,14 @@ async function retryRaised(fx: Fixture, alpha: Session, startup: number, work: W
   const stipulated = stipulate(secondA, clock);
   const vacancy = { did: alpha.did, collection: secondA.collection, key: secondA.key, at: clock.tick() };
   const premises = { permission: "continuing", removal: "none", vacancy } as const;
-  const planned = gate(stipulated.attempt, stipulated.settlement, premises, fx.A.bytes, work);
+  const planned = gate(stipulated.attempt, stipulated.settlement, premises, fx.A.bytes);
   attemptReport("second publisher: stipulated earlier dispatch", stipulated.attempt, "fixture premise: no request");
   report.retry.push({ step: "second publisher: gate", premises: { permission: "continuing", removal: "none", vacancy, note: "fixture premise, established after the stipulated dispatch and before the first create of A" }, gate: planned });
   check("gate second attempt", planned.allowed && requestLog.length === before, JSON.stringify(planned));
   if (!planned.allowed) throw new Error("the gate refused the second attempt");
 
   // 1. P, read P. The admitted proof alone is pending.
-  const p = await publish(PDS_PORT, resolve, alpha, P, clock, work);
+  const p = await publish(PDS_PORT, resolve, alpha, P, clock);
   attemptReport("create P", p.attempt);
   const pAck = p.attempt.ack;
   check(
@@ -844,17 +836,16 @@ async function retryRaised(fx: Fixture, alpha: Session, startup: number, work: W
     p.attempt.view.status === "acknowledged" && p.settlement === null && pAck?.status === "acknowledged" && pAck.cid === P.cid &&
       pAck.uri === `at://${alpha.did}/${COLLECTION}/${P.key}`,
   );
-  const pRead = readReport("first", "P", await readRecord(PDS_PORT, alpha.did, P.key, work, "P"));
+  const pRead = readReport("first", "P", await readRecord(PDS_PORT, alpha.did, P.key, "P"));
   check("read P", pRead.ok && pRead.kind === "proof" && pRead.cid === P.cid && same(pRead.member, P.bytes));
-  const alone = recoveryReport("2.9 P@first", recover([pRead], A.key, work));
+  const alone = recoveryReport("2.9 P@first", recover([pRead], A.key));
   check("recover P alone", pending(alone));
   if (!report.checks.every((c) => c.ok)) throw new Error("P was not delivered: no create of A");
 
   // 2. A, the service's acknowledgment withheld from the publisher at the client boundary.
-  let mark = snapshotWork(work);
-  const first = await publish(PDS_PORT, resolve, alpha, A, clock, work, { withhold: true });
+  const first = await publish(PDS_PORT, resolve, alpha, A, clock, { withhold: true });
   attemptReport("first publisher: create A", first.attempt, "simulated loss: the matching acknowledgment is kept in the experiment log and withheld from the publisher");
-  settlementReport("first publisher: reconcile A", first.settlement, workDelta(mark, snapshotWork(work)));
+  settlementReport("first publisher: reconcile A", first.settlement);
   const aAck = first.attempt.ack;
   check(
     "create A withheld",
@@ -869,20 +860,18 @@ async function retryRaised(fx: Fixture, alpha: Session, startup: number, work: W
       s1.read.ok && same(s1.read.member, A.bytes),
     s1 === null ? "no read" : `${s1.outcome} ${s1.stage} ${s1.reason}`,
   );
-  mark = snapshotWork(work);
-  const r1 = recoveryReport("2.9 P@first + A@first, first publisher's read", recover(s1 === null ? [pRead] : [pRead, s1.read], A.key, work));
-  report.retry.push({ step: "recover P + the first publisher's A", work: workDelta(mark, snapshotWork(work)) });
+  const r1 = recoveryReport("2.9 P@first + A@first, first publisher's read", recover(s1 === null ? [pRead] : [pRead, s1.read], A.key));
+  report.retry.push({ step: "recover P + the first publisher's A" });
   check("recover P + A first", s1 !== null && exact(r1) && r1.sources.length === 2 && r1.sources.every((x) => x.did === alpha.did));
 
   // 3. The second publisher's delayed create at the now occupied key, then its own fresh read.
   // Only after the first publisher's create was acknowledged in the log and settled by its read.
   if (!report.checks.every((c) => c.ok)) throw new Error("A was not settled: the second create is never sent");
-  mark = snapshotWork(work);
-  const second = retry(PDS_PORT, resolve, alpha, stipulated.attempt, stipulated.settlement, premises, fx.A.bytes, clock, work);
+  const second = retry(PDS_PORT, resolve, alpha, stipulated.attempt, stipulated.settlement, premises, fx.A.bytes, clock);
   if (second.result === null) throw new Error("the gate refused the delayed create");
   const raced = await second.result;
   attemptReport("second publisher: create A at the occupied key", raced.attempt, "sent only after the first publisher settled");
-  settlementReport("second publisher: reconcile A", raced.settlement, workDelta(mark, snapshotWork(work)));
+  settlementReport("second publisher: reconcile A", raced.settlement);
   const bAck = raced.attempt.ack;
   check(
     "create A race",
@@ -897,9 +886,8 @@ async function retryRaised(fx: Fixture, alpha: Session, startup: number, work: W
     s2 !== null && s2.outcome === "satisfied" && s2.requested && s2.cid === A.cid && s2.read.ok && same(s2.read.member, A.bytes) && s2.read !== s1?.read,
     s2 === null ? "no read" : `${s2.outcome} ${s2.stage} ${s2.reason}`,
   );
-  mark = snapshotWork(work);
-  const r2 = recoveryReport("2.9 P@first + A@first, second publisher's read", recover(s2 === null ? [pRead] : [pRead, s2.read], A.key, work));
-  report.retry.push({ step: "recover P + the second publisher's A", work: workDelta(mark, snapshotWork(work)) });
+  const r2 = recoveryReport("2.9 P@first + A@first, second publisher's read", recover(s2 === null ? [pRead] : [pRead, s2.read], A.key));
+  report.retry.push({ step: "recover P + the second publisher's A" });
   check("recover P + A second", s2 !== null && exact(r2) && r2.sources.length === 2);
 
   // Exactly six requests, one session for every write, the same create body for both attempts.
@@ -955,7 +943,7 @@ const exactMissing = (read: BlobRead | null): boolean =>
   read.download !== null && read.download.httpStatus === 400 && read.download.error === "InvalidRequest" && read.download.message === BLOB_NOT_FOUND &&
   read.download.ceiling === 32_769;
 
-async function repairDefault(bx: BlobFixture, reads: { proof: Read; large: Read }, alpha: Session, root: RunRoot, work: Work): Promise<void> {
+async function repairDefault(bx: BlobFixture, reads: { proof: Read; large: Read }, alpha: Session, root: RunRoot): Promise<void> {
   if (!report.checks.every((c) => c.ok)) throw new Error("an earlier check failed: no 2.10 request");
   const before = requestLog.length;
   const resolve: Binding = (did) => (did === alpha.did ? PDS_PORT : null);
@@ -964,15 +952,14 @@ async function repairDefault(bx: BlobFixture, reads: { proof: Read; large: Read 
     r.signers.length === 1 && r.signers[0] === K && r.author === true && r.exportStatus === "exact";
   const pending = (r: Recovery): boolean =>
     !r.body && r.signers.length === 0 && r.author === null && r.pending === 1 && r.file === null && r.gaps === 1;
-  const phase = (): { work: Record<string, number>; requests: number } => ({ work: snapshotWork(work), requests: requestLog.length });
-  const since = (mark: { work: Record<string, number>; requests: number }) => ({
-    work: workDelta(mark.work, snapshotWork(work)),
+  const phase = (): { requests: number } => ({ requests: requestLog.length });
+  const since = (mark: { requests: number }) => ({
     requests: requestLog.slice(mark.requests).map((l) => ({ operation: l.operation, status: l.status, outcome: l.outcome, sent: l.sent, received: l.received, ceiling: l.ceiling, ms: l.ms })),
   });
 
   // Freeze the intended delivery and check it against §5 before anything else.
-  const intended = intendBlob(alpha.did, bx.Large, work);
-  const earlier = recoveryReport("2.10 Proof@first + Large@first, the 2.6 selection", recover([reads.proof, reads.large], bx.Large.key, work));
+  const intended = intendBlob(alpha.did, bx.Large);
+  const earlier = recoveryReport("2.10 Proof@first + Large@first, the 2.6 selection", recover([reads.proof, reads.large], bx.Large.key));
   check(
     "repair fixture",
     intended.did === alpha.did && intended.key === "a1e6c5f6f0f8e83957e911af38f5e7bee4e6e677c3d76e1d9be09d375ccd31c6" &&
@@ -1005,7 +992,7 @@ async function repairDefault(bx: BlobFixture, reads: { proof: Read; large: Read 
     service: PDS_PORT, account: alpha.account, state: () => intent,
   };
   let mark = phase();
-  const attempt = await repairBlob(resolve, alpha, intended, permission, work);
+  const attempt = await repairBlob(resolve, alpha, intended, permission);
   // The intent ends with the sequence. Nothing below may upload.
   intent = { permission: "ended", removal: "none" };
   const repairCost = since(mark);
@@ -1014,7 +1001,7 @@ async function repairDefault(bx: BlobFixture, reads: { proof: Read; large: Read 
 
   check("missing Large", attempt.first.cid === intended.cid && attempt.first.record.httpStatus === 200 && exactMissing(attempt.first) && attempt.offer === "InvalidRequest", `${attempt.first.stage} ${attempt.first.reason} ${attempt.first.download?.httpStatus ?? "-"} ${attempt.first.download?.error ?? "-"} ${JSON.stringify(attempt.first.download?.message ?? null)}`);
   mark = phase();
-  const withFirst = recoveryReport("2.10 Proof@first + first read of Large", recover([reads.proof, attempt.first.read], bx.Large.key, work));
+  const withFirst = recoveryReport("2.10 Proof@first + first read of Large", recover([reads.proof, attempt.first.read], bx.Large.key));
   check("recover Proof + missing Large", pending(withFirst) && requestLog.length === mark.requests);
   const reply = uploadReplies.get(attempt) ?? null;
   check(
@@ -1024,7 +1011,7 @@ async function repairDefault(bx: BlobFixture, reads: { proof: Read; large: Read 
     attempt.upload === null ? `no upload: ${JSON.stringify(attempt.dispatch)}` : `${attempt.upload.status}`,
   );
   check("still missing Large", attempt.second !== null && attempt.second.cid === intended.cid && exactMissing(attempt.second), attempt.second === null ? "no second read" : `${attempt.second.stage} ${attempt.second.reason}`);
-  const withSecond = recoveryReport("2.10 Proof@first + second read of Large", recover(attempt.second === null ? [reads.proof] : [reads.proof, attempt.second.read], bx.Large.key, work));
+  const withSecond = recoveryReport("2.10 Proof@first + second read of Large", recover(attempt.second === null ? [reads.proof] : [reads.proof, attempt.second.read], bx.Large.key));
   check("recover Proof + second read", pending(withSecond));
   check(
     "repair unresolved",
@@ -1051,7 +1038,7 @@ async function repairDefault(bx: BlobFixture, reads: { proof: Read; large: Read 
 
   // A new read, with no upload permission: requests 6 and 7.
   mark = phase();
-  const later = await readBlobOnce(resolve, intended, work);
+  const later = await readBlobOnce(resolve, intended);
   report.repair.push({ step: "later read, no permission", read: blobReadReport(later), ...since(mark) });
   check(
     "later read Large",
@@ -1061,7 +1048,7 @@ async function repairDefault(bx: BlobFixture, reads: { proof: Read; large: Read 
     `${later.outcome} ${later.stage} ${later.reason}`,
   );
   mark = phase();
-  const withLater = recoveryReport("2.10 Proof@first + later read of Large", recover([reads.proof, later.read], bx.Large.key, work));
+  const withLater = recoveryReport("2.10 Proof@first + later read of Large", recover([reads.proof, later.read], bx.Large.key));
   report.repair.push({ step: "recover Proof + the later read", ...since(mark) });
   check("recover Proof + later Large", exact(withLater) && withLater.sources.length === 2 && withLater.sources[1]?.blob?.cid === intended.rawCid && withLater.sources.every((x) => x.did === alpha.did));
 
@@ -1073,7 +1060,7 @@ async function repairDefault(bx: BlobFixture, reads: { proof: Read; large: Read 
     `${attempt.outcome} ${attempt.stage} ${attempt.reason}`,
   );
   report.repair.push({ step: "repair attempt after the later read", outcome: attempt.outcome, stage: attempt.stage, reason: attempt.reason, unchanged: JSON.stringify(repairReport(attempt)) === recorded });
-  const again = recoveryReport("2.10 Proof@first + Large@first, the 2.6 selection again", recover([reads.proof, reads.large], bx.Large.key, work));
+  const again = recoveryReport("2.10 Proof@first + Large@first, the 2.6 selection again", recover([reads.proof, reads.large], bx.Large.key));
   check("earlier selection unchanged", exact(again) && reads.large.ok && reads.large.blob?.did === alpha.did);
 
   const logged = requestLog.slice(before);
@@ -1111,7 +1098,6 @@ async function main(): Promise<number> {
     report.failure = "usage: inner.ts <private run directory> [default | raised | --hang]";
     return 2;
   }
-  const work = new Work();
   let child: ChildProcess | null = null;
   let directory: Directory | null = null;
   try {
@@ -1149,10 +1135,10 @@ async function main(): Promise<number> {
     if (setting === "raised") {
       report.accounts = [{ name: "first", did: alpha.did, handle: alpha.handle, sent: alpha.sent, received: alpha.received }];
       check("accounts", alpha.did.startsWith("did:plc:"));
-      await sizeRaised(sx, alpha, limit, work);
+      await sizeRaised(sx, alpha, limit);
       report.directory = { ...directory.counts };
       check("directory", directory.counts.accepted === 1 && directory.counts.refused === 0);
-      await retryRaised(fx, alpha, startup, work);
+      await retryRaised(fx, alpha, startup);
     } else {
       const beta = await createAccount(PDS_PORT, "trialsecond", "second");
       report.accounts = [
@@ -1160,13 +1146,13 @@ async function main(): Promise<number> {
         { name: "second", did: beta.did, handle: beta.handle, sent: beta.sent, received: beta.received },
       ];
       check("accounts", alpha.did !== beta.did && alpha.did.startsWith("did:plc:") && beta.did.startsWith("did:plc:"));
-      const inline = await scenario(fx, alpha, beta, work);
-      const blob = await blobScenario(bx, alpha, work);
+      const inline = await scenario(fx, alpha, beta);
+      const blob = await blobScenario(bx, alpha);
       report.directory = { ...directory.counts };
       check("directory", directory.counts.accepted === 2 && directory.counts.refused === 0);
-      await sizeDefault(fx, sx, { ...inline, ...blob }, alpha, limit, work);
-      await mediaDefault(bx, mx!, blob, alpha, beta, work);
-      await repairDefault(bx, blob, alpha, root, work);
+      await sizeDefault(fx, sx, { ...inline, ...blob }, alpha, limit);
+      await mediaDefault(bx, mx!, blob, alpha, beta);
+      await repairDefault(bx, blob, alpha, root);
     }
     // Every request after startup, exactly and in order.
     const actual = requestLog.slice(startup).map(asExpected);
@@ -1176,7 +1162,6 @@ async function main(): Promise<number> {
     report.failure = error instanceof Error ? error.message : "unknown failure";
   } finally {
     await stop(child, directory);
-    report.work = work.toJSON();
     report.requests = requestLog.slice(startup);
   }
   const names = report.checks.map((c) => c.name).join("|");

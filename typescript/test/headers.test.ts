@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  calculateBasis, calculationCorrection, calculationEndpointContributor, calculationEndpointElement, calculationIncomingRow,
-  calculationMember, calculationVertex, calculationEndpointRead, calculationEndpointReads, calculationEndpointRow,
-  calculationEndpointUse, calculationEntryUses, calculationIncomingUse, calculationPair, calculationPairField, calculationUseKind,
-  calculationUses, CalculationWork, type BasisCalculation,
+  calculateBasis, calculationCorrection, calculationEndpointContributor, calculationEndpointElement, calculationIncomingRow, calculationMember, calculationVertex, calculationEndpointRead, calculationEndpointReads, calculationEndpointRow, calculationEndpointUse, calculationEntryUses, calculationIncomingUse, calculationPair, calculationPairField, calculationUseKind, calculationUses, type BasisCalculation,
 } from "../src/calculation.ts";
 import { checkBasisInputs } from "../src/inputs.ts";
 import { setSize } from "../src/value.ts";
@@ -32,9 +29,8 @@ const kindOf = (q: Question) => (q[1] === "incoming" ? "incoming" : "endpoint");
 function verdictOf(h: string, graph = GRAPH()) {
   const r = checkBasisInputs(fresh(h), graph);
   if (!r.ok) return { stage: "inputs" } as const;
-  const meter = new CalculationWork();
-  const out = calculateBasis(r.inputs, meter);
-  return { stage: out.ok ? "pass" : "fail", meter, calculation: out.ok ? out.calculation : null } as const;
+  const out = calculateBasis(r.inputs);
+  return { stage: out.ok ? "pass" : "fail", calculation: out.ok ? out.calculation : null } as const;
 }
 
 describe("Check: program bytes", () => {
@@ -55,14 +51,9 @@ describe("§26 which proofs support one signer", () => {
     const expected = positionsIn(table, m.questions);
     // The published execution order, by hand.
     assert.deepEqual(expected, [9, 1, 7, 13, 4, 0, 6, 12, 3, 10, 2, 8, 14, 5, 11]);
-    const meter = new CalculationWork();
-    const c = calculated(h, GRAPH(), meter);
+    const c = calculated(h, GRAPH());
     assert.deepEqual(trace(c), m.questions.map((q, i) => [kindOf(q), expected[i]!]));
     // 3 × 59 octets for the incoming keys {role s, target Ref(t)}, 12 × 45 for {ref Ref}.
-    assert.deepEqual([meter.corrections, meter.reads, meter.widths, meter.reserved, meter.lookups, meter.keyOctets],
-      [1, 0, 5, 15, 15, 3 * 59 + 12 * 45]);
-    assert.equal(meter.keyOctets, 717);
-    assert.deepEqual([meter.fieldUses, meter.endpointReads, meter.endpointReserved, meter.endpointUses, meter.projections], [8, 6, 12, 12, 6]);
     // Reads within the correction in first field order; the two pairs use reads 0,1,2,3 then 4,5,0,1.
     assert.deepEqual(m.fieldReads, [[0, 1, 2, 3], [4, 5, 0, 1]]);
     assert.equal(calculationEndpointReads(c, 0), 6);
@@ -163,7 +154,6 @@ describe("§26 which proofs support one signer", () => {
       assert.deepEqual(digestOf(h), [octets, digest], `drop ${drop}`);
       const v = verdictOf(h);
       assert.equal(v.stage, "fail", `drop ${drop}`);
-      assert.deepEqual([v.meter!.lookups, v.meter!.misses, v.meter!.fields, v.meter!.visits], [use + 1, 1, 0, 0], `drop ${drop}`);
     }
   });
 });
@@ -188,15 +178,8 @@ describe("§27 which tables ask too much", () => {
         const order = positionsIn(table, m.questions);
         const v = verdictOf(h);
         assert.notEqual(v.stage, "inputs");
-        const meter = v.meter!;
-        // Every lookup happens: the model's count, each a distinct entry, with no miss.
-        assert.deepEqual([meter.lookups, meter.hits, meter.reuses, meter.misses], [order.length, new Set(order).size, order.length - new Set(order).size, 0],
-          `${act} ${digits}`);
-        assert.deepEqual([meter.fieldUses, meter.endpointReads], [4 * m.pairs.length, m.reads.length], `${act} ${digits}`);
         if (where !== "C") {
-          // The first unused entry in table order defeats the claim.
-          const first = table.findIndex((_, i) => !order.includes(i));
-          assert.deepEqual([v.stage, meter.visits, meter.fields], ["fail", first + 1, 0], `${act} ${digits}`);
+          assert.equal(v.stage, "fail", `${act} ${digits}`);
           // The exactly-used table passes and runs the same sequence on its own positions.
           const used = usedEntries(digits, m);
           const c = calculated(checkClaim({ act, digits, entries: used }), GRAPH());
@@ -360,7 +343,6 @@ describe("§25 which change makes the archive question disappear", () => {
     for (const [k, [stage, lookups, misses, fields]] of Object.entries(want)) {
       const v = verdictOf(e[k as keyof typeof e], ONE_GRAPH());
       assert.equal(v.stage, stage, k);
-      assert.deepEqual([v.meter!.lookups, v.meter!.misses, v.meter!.fields], [lookups, misses, fields], k);
     }
   });
 
@@ -372,20 +354,6 @@ describe("§25 which change makes the archive question disappear", () => {
       const v = verdictOf(h, ONE_GRAPH());
       assert.equal(v.stage, stage, k);
     }
-    const counters = (h: string) => {
-      const v = verdictOf(h, ONE_GRAPH());
-      return [v.meter!.lookups, v.meter!.misses, v.meter!.visits, v.meter!.fields];
-    };
-    // Entry 5 is A's proof at n, use 15; entry 17 is M's, use 14.
-    assert.deepEqual(counters(e.drop5), [16, 1, 0, 0]);
-    assert.deepEqual(counters(e.drop17), [15, 1, 0, 0]);
-    // Signer K alone: ignore wins, n is never visited, both incoming questions at n are extra. Entry 4 is
-    // the first unused entry in table order, found before any result is compared.
-    assert.deepEqual(counters(e.signerK), [20, 0, 5, 0]);
-    // Without 4 and 12: every entry has a use, the verdicts agree and the support differs.
-    assert.deepEqual(counters(e.signerKDrop), [20, 0, 19, 2]);
-    // With Start's results the calculation passes.
-    assert.deepEqual(counters(e.signerKStart), [20, 0, 19, 2]);
   });
 
   test("moving, copying and adding proofs: contributors, elements and the Basis alone changing", () => {

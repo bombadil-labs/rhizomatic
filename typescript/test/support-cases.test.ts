@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { makeValue, type Value } from "../src/value.ts";
 import { runProgramObserved } from "../src/program.ts";
 import { encodeObservation, projectResult, resultBytes, type PortableResult } from "../src/result.ts";
-import { compareSupport, SupportWork } from "../src/support.ts";
+import { compareSupport } from "../src/support.ts";
 import { answerItem, candidatesItem, refusalItem, type HandField } from "./result-fixture.ts";
 import { rec } from "./hand.ts";
 import { decl, I_, opd, program, X } from "./policy-fixture.ts";
@@ -16,8 +16,8 @@ import { check, received, sideInput } from "./support-check.ts";
 import { planOf } from "./helpers/programs.ts";
 import { P1, T3 } from "./verify-fixture.ts";
 
-const go = (b: HandSide, bo: PortableResult | "missing" | "withheld" | "interrupted", a: HandSide, ao: PortableResult | "missing" | "withheld" | "interrupted", m?: SupportWork) =>
-  compareSupport(sideInput(b, bo), sideInput(a, ao), m);
+const go = (b: HandSide, bo: PortableResult | "missing" | "withheld" | "interrupted", a: HandSide, ao: PortableResult | "missing" | "withheld" | "interrupted") =>
+  compareSupport(sideInput(b, bo), sideInput(a, ao));
 const statusOf = (b: HandSide, a: HandSide) => ({ item: reportHex(b, a, outcome.status()), before: b, after: a, outcome: "status" as const });
 const insufficient = (b: HandSide, a: HandSide) => ({ item: reportHex(b, a, outcome.insufficient()), before: b, after: a, outcome: "insufficient-observation" as const });
 const incompatible = (b: HandSide, a: HandSide) => ({ item: reportHex(b, a, outcome.incompatible()), before: b, after: a, outcome: "incompatible-comparison" as const });
@@ -180,15 +180,12 @@ describe("every combination of the six side tags with independent null pins: 144
       const b = { ...base(handObs(bt, true)), actual: bp ? P1 : null };
       const a = { ...base(handObs(at, false)), actual: ap ? P1 : null };
       const success = (t: Tag) => t === "candidates" || t === "answer";
-      const m = new SupportWork();
-      const r = go(b, input(bt, true), a, input(at, false), m);
+      const r = go(b, input(bt, true), a, input(at, false));
       if (!success(bt) || !success(at)) {
         check(r, statusOf(b, a));
-        assert.deepEqual([m.fields, m.rows], [0, 0], "no successful row or field inspected for status");
         counts.status += 1;
       } else if (!bp || !ap || bt === "answer" || at === "answer") {
         check(r, insufficient(b, a));
-        assert.equal(m.rows, 0);
         counts.insufficient += 1;
       } else {
         const sets = ["80", "80", "80", ar(ar(tx("z"), "f5", tx("J"))), "80", "80"];
@@ -285,12 +282,9 @@ describe("schemas, label roles and unit spellings", () => {
     ];
     for (const [name, item] of bad) {
       const a = sideFor(item);
-      const m = new SupportWork();
-      check(go(sideFor(good), received(good), a, received(item), m), incompatible(sideFor(good), a));
-      assert.equal(m.rows, 0, `${name}: no row compared`);
+      check(go(sideFor(good), received(good), a, received(item)), incompatible(sideFor(good), a));
       // The same fault on the before side.
-      check(go(a, received(item), sideFor(good), received(good), m), incompatible(a, sideFor(good)));
-      assert.equal(m.rows, 0, `${name} before: no row compared`);
+      check(go(a, received(item), sideFor(good), received(good)), incompatible(a, sideFor(good)));
     }
     // Swapped roles on one side: the verdict label names the support relation.
     const swapped = sideFor(good, { verdict: "s", support: "v" });

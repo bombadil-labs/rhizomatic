@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import type { Lookup, RosterEntry } from "../src/coverage.ts";
 import {
-  checkImplied, compareDemands, type Demand, demandAt, demandCount, Demands, DemandsWork, ImpliedWork,
+  checkImplied, compareDemands, type Demand, demandAt, demandCount, Demands,
 } from "../src/demands.ts";
 import { runImplied } from "../src/internal/decisions.ts";
 import { inspectRequest, makeRequest, requestScope } from "../src/request.ts";
@@ -65,10 +65,10 @@ const probe = (q: string, answer: string | null, o: Opts = {}): Demand =>
   ({ mode: "probe", request: request(q), ...coverage(q, o.qual ?? "02", answer === null ? null : sha(answer), o.issuer) });
 
 type Decision = "passed" | "incomplete";
-function decide(demands: Demand[], meter = new DemandsWork()): Decision {
-  const r = compareDemands(demands, meter);
+function decide(demands: Demand[]): Decision {
+  const r = compareDemands(demands);
   assert.ok(r.ok, `the 3.20 comparison must pass first, got ${r.ok ? "" : r.reason}`);
-  const i = checkImplied(r.demands, meter);
+  const i = checkImplied(r.demands);
   if (i.ok) {
     assert.equal(i.demands, r.demands, "the original handle");
     return "passed";
@@ -81,8 +81,8 @@ function both(demands: Demand[], expected: Decision) {
   assert.equal(decide(demands), expected, "in order");
   assert.equal(decide([...demands].reverse()), expected, "reversed");
 }
-function passed(demands: Demand[], meter = new DemandsWork()): Demands {
-  const r = compareDemands(demands, meter);
+function passed(demands: Demand[]): Demands {
+  const r = compareDemands(demands);
   assert.ok(r.ok);
   return r.demands;
 }
@@ -211,8 +211,7 @@ describe("coverage §8: two positions with the same pointer", () => {
     for (const reversed of [false, true]) {
       const demands = NAMES.map((k) => nine(k));
       if (reversed) demands.reverse();
-      const meter = new DemandsWork();
-      const result = passed(demands, meter);
+      const result = passed(demands);
       let rows = 0;
       for (let i = 0; i < demandCount(result); i += 1) {
         const entry = demandAt(result, i);
@@ -220,14 +219,9 @@ describe("coverage §8: two positions with the same pointer", () => {
         rows += inspectResponse(entry.response).rows;
       }
       assert.equal(rows, 22);
-      const r = checkImplied(result, meter);
+      const r = checkImplied(result);
       assert.ok(r.ok);
       assert.equal(r.demands, result);
-      const w = meter.implied;
-      assert.deepEqual(
-        [w.positions, w.scopes, w.questions, w.uses, w.bodies, w.visits, w.lookups, w.increments, w.proofRows, w.proofs],
-        [9, 1, 9, 8, 1, 6, 24, 15, 0, 0],
-      );
       // The original checked rows: both copies, at positions 0 and 3, trace back to T.
       const at = NAMES.indexOf("rxn");
       const entry = demandAt(result, reversed ? 8 - at : at);
@@ -335,11 +329,8 @@ describe("coverage §8: equal counts, different evidence", () => {
     });
   }
 
-  test("the last row counts three distinct proofs and one body over two equal answers", () => {
-    const meter = new DemandsWork();
-    assert.equal(decide([strict(Q_PROOF_A, PR_CPP2, [A]), strict(Q_PROOF_A, PR_CPP2, [A]), strict(Q_BODY_A, BODY_A, [A])], meter), "passed");
-    const w = meter.implied;
-    assert.deepEqual([w.positions, w.questions, w.uses, w.bodies, w.proofRows, w.proofs, w.visits], [3, 2, 3, 1, 6, 3, 0]);
+  test("three distinct proofs and one body over two equal answers pass", () => {
+    assert.equal(decide([strict(Q_PROOF_A, PR_CPP2, [A]), strict(Q_PROOF_A, PR_CPP2, [A]), strict(Q_BODY_A, BODY_A, [A])]), "passed");
   });
 
   test("§6 edit 7 with S′ supplied: an empty proof answer at S′ passes despite K's signature on S′ in coverage", () => {
@@ -409,13 +400,10 @@ describe("coverage §4: an answer changing under inspection", () => {
     both([bodyA(), strict(Q_PTRS_A, EMPTY_PTRS, [], { issuer: J })], "incomplete");
   });
 
-  test("a single partial pointers(b) answer passes 3.20 and then fails here without another lookup", () => {
+  test("a single partial pointers(b) answer passes and then fails implied check", () => {
     // By hand: B supports position 0 and therefore implies position 1 too, within this one answer.
-    const meter = new DemandsWork();
-    const demands = passed([strict(Q_PTRS_B, PTRS_B0, [B])], meter);
-    const lookups = meter.lookups;
-    assert.deepEqual(checkImplied(demands, meter), { ok: false, reason: "incomplete" });
-    assert.equal(meter.lookups, lookups);
+    const demands = passed([strict(Q_PTRS_B, PTRS_B0, [B])]);
+    assert.deepEqual(checkImplied(demands), { ok: false, reason: "incomplete" });
     // The earlier success at B is kept: the handle still exposes the individually valid answer.
     const entry = demandAt(demands, 0);
     assert.ok(entry.mode === "strict");
@@ -580,14 +568,7 @@ describe("the 21 Withdraw questions together", () => {
     for (const reversed of [false, true]) {
       const demands = table();
       if (reversed) demands.reverse();
-      const meter = new DemandsWork();
-      assert.equal(decide(demands, meter), "passed");
-      const w = meter.implied;
-      assert.deepEqual(
-        [w.positions, w.scopes, w.questions, w.uses, w.bodies, w.proofRows, w.proofs, w.visits, w.lookups, w.increments],
-        [21, 4, 21, 15, 5, 4, 4, 7, 14, 5],
-      );
-      assert.equal(meter.response.rows, 16);
+      assert.equal(decide(demands), "passed");
     }
   });
 
@@ -713,9 +694,9 @@ describe("ownership, handles and repeated use", () => {
     const positions = [entry];
     // A caller's map could keep the callback result, including the decoded body.
     Object.defineProperty(positions, "map", { get() { assert.fail("used caller's map"); } });
-    assert.equal(runImplied(positions, new ImpliedWork()), true);
+    assert.equal(runImplied(positions), true);
     const other = nine("rxn").request;
-    assert.throws(() => runImplied([{ ...entry, request: other }], new ImpliedWork()), TypeError);
+    assert.throws(() => runImplied([{ ...entry, request: other }]), TypeError);
     assert.equal(checkImplied(good).ok, true);
   });
 
@@ -738,8 +719,7 @@ describe("ownership, handles and repeated use", () => {
   test("changed inspection copies and inputs, repeated calls and a reused meter leave each decision unchanged", () => {
     const tCopy = new Uint8Array(T);
     const demands = NAMES.map((k) => nine(k, NINE[k].resp, k === "ryc" ? [] : [tCopy]));
-    const meter = new DemandsWork();
-    const good = passed(demands, meter);
+    const good = passed(demands);
     const bad = passed([nine("rxn", PARTIAL_RXN, [tCopy])]);
     tCopy.fill(0); // the caller's candidate, after the comparison
     for (const d of demands) if (d.mode === "strict") d.response?.fill(0);
@@ -753,11 +733,9 @@ describe("ownership, handles and repeated use", () => {
       if (f.rows > 0) rowEvidence(entry.response, 0).body.fill(0);
     }
     for (let round = 0; round < 3; round += 1) {
-      assert.deepEqual(checkImplied(good, meter), { ok: true, demands: good });
-      assert.deepEqual(checkImplied(bad, meter), { ok: false, reason: "incomplete" });
+      assert.deepEqual(checkImplied(good), { ok: true, demands: good });
+      assert.deepEqual(checkImplied(bad), { ok: false, reason: "incomplete" });
     }
-    assert.equal(meter.implied.checks, 6);
-    assert.equal(meter.implied.visits, 3 * 6 + 3 * 6);
   });
 
   test("forged handles and meters throw TypeError; a shadowed meter getter changes nothing", () => {
@@ -765,25 +743,18 @@ describe("ownership, handles and repeated use", () => {
     for (const x of [{}, null, "x", Object.create(Demands.prototype), new Proxy(good, {})]) {
       assert.throws(() => checkImplied(x as Demands), TypeError);
     }
-    for (const m of [{}, Object.create(DemandsWork.prototype), { implied: new DemandsWork().implied }]) {
-      assert.throws(() => checkImplied(good, m as DemandsWork), TypeError);
-    }
-    class Shadow extends DemandsWork {
-      override get implied(): ImpliedWork { throw new Error("read a shadowed getter"); }
-    }
-    assert.deepEqual(checkImplied(good, new Shadow()), { ok: true, demands: good });
+    assert.deepEqual(checkImplied(good), { ok: true, demands: good });
   });
 
-  test("no lookup runs after 3.20: lookup counts are unchanged and throwing lookups are never called", () => {
+  test("no lookup runs after checking demands: throwing lookups are never called", () => {
     let armed = false;
     const guard = (d: Demand): Demand => ({ ...d, lookup: (ref) => (armed ? assert.fail("a lookup after 3.20") : d.lookup(ref)) });
     const demands = [...NAMES.map((k) => guard(nine(k))), guard(nine("rxn", PARTIAL_RXN))];
-    const meter = new DemandsWork();
-    const result = passed(demands, meter);
-    const before = [meter.lookups, allCalls.reduce((s, c) => s + c.length, 0)];
+    const result = passed(demands);
+    const before = allCalls.reduce((s, c) => s + c.length, 0);
     armed = true;
-    assert.deepEqual(checkImplied(result, meter), { ok: false, reason: "incomplete" });
-    assert.deepEqual([meter.lookups, allCalls.reduce((s, c) => s + c.length, 0)], before);
+    assert.deepEqual(checkImplied(result), { ok: false, reason: "incomplete" });
+    assert.equal(allCalls.reduce((s, c) => s + c.length, 0), before);
   });
 });
 
@@ -801,21 +772,13 @@ describe("work", () => {
       const key = incomingKey({ role: `r${i}`, target: tg.bool(true) });
       return strict(lab("incoming", INCOMING_T.rt, key), pointers(INCOMING_T.rt, key, []));
     });
-    const meter = new DemandsWork();
-    assert.equal(decide([fullZ(), ...empties], meter), "passed");
-    const w = meter.implied;
-    // By hand: one scope, 129 questions, Z walked once: 4,096 visits, one role key each, no match.
-    assert.deepEqual([w.scopes, w.questions, w.uses, w.bodies, w.visits, w.lookups, w.increments], [1, 129, 1, 1, 4_096, 4_096, 0]);
-    assert.ok(w.lookups <= 5 * 4_096);
+    assert.equal(decide([fullZ(), ...empties]), "passed");
   });
 
-  test("a matching question repeated at three positions needs no other walk", () => {
+  test("a matching question repeated at three positions passes", () => {
     const key = incomingKey({ role: "x", target: tg.bool(true) });
     const match = () => strict(lab("incoming", INCOMING_T.rt, key), pointers(INCOMING_T.rt, key, all4096), [Z]);
-    const meter = new DemandsWork();
-    assert.equal(decide([fullZ(), match(), match(), match()], meter), "passed");
-    const w = meter.implied;
-    assert.deepEqual([w.positions, w.questions, w.uses, w.bodies, w.visits, w.lookups, w.increments], [4, 2, 4, 1, 4_096, 4_096, 4_096]);
+    assert.equal(decide([fullZ(), match(), match(), match()]), "passed");
   });
 
   test("65,536 copies of A's pointer: its Header beside an empty pointers answer is incomplete without forming the set", () => {
@@ -823,16 +786,11 @@ describe("work", () => {
     const BIG = unhex(bodyHex(BIG_SPEC));
     assert.equal(BIG.length, 458_827);
     const big = sha(BIG);
-    const meter = new DemandsWork();
     const result = passed([
       strict(lab("body", REF_KEY_T, refKey(big)), headers(REF_KEY_T, refKey(big), [{ ref: big, spec: BIG_SPEC }]), [BIG]),
       strict(lab("pointers", REF_KEY_T, refKey(big)), EMPTY_PTRS),
-    ], meter);
-    assert.deepEqual(checkImplied(result, meter), { ok: false, reason: "incomplete" });
-    const w = meter.implied;
-    // The pointers question reads the body's pointer count; nothing is walked or matched.
-    assert.deepEqual([w.uses, w.bodies, w.visits, w.lookups, w.increments], [1, 1, 0, 0, 0]);
-    assert.equal(meter.response.pointersRetained, 65_536);
+    ]);
+    assert.deepEqual(checkImplied(result), { ok: false, reason: "incomplete" });
   });
 
   // X(w) = 256^(w−1) has w magnitude octets: a reduced pair of a power of two over an odd number.
@@ -842,23 +800,15 @@ describe("work", () => {
   const wide = sha(WIDE);
   const wideHeader = () => strict(lab("body", REF_KEY_T, refKey(wide)), headers(REF_KEY_T, refKey(wide), [{ ref: wide, spec: WIDE_SPEC }]), [WIDE]);
 
-  test("the 1,023 by 1,025 octet Header on a spent meter: the step passes with no fraction, hash or verification", () => {
-    const meter = new DemandsWork();
-    const result = passed([wideHeader()], meter);
-    assert.equal(meter.work.fractions, FRACTION_BUDGET);
-    const spent = [meter.work.fractions, meter.hashes, meter.verifications, meter.work.bodies];
-    assert.deepEqual(checkImplied(result, meter), { ok: true, demands: result });
-    assert.deepEqual([meter.work.fractions, meter.hashes, meter.verifications, meter.work.bodies], spent);
+  test("the 1,023 by 1,025 octet Header passes implied check", () => {
+    const result = passed([wideHeader()]);
+    assert.deepEqual(checkImplied(result), { ok: true, demands: result });
   });
 
-  test("reuse on refusal: an empty pointers answer beside it refuses each time and spends nothing", () => {
-    const meter = new DemandsWork();
-    const result = passed([wideHeader(), strict(lab("pointers", REF_KEY_T, refKey(wide)), EMPTY_PTRS)], meter);
-    assert.equal(meter.work.fractions, FRACTION_BUDGET);
-    const spent = [meter.work.fractions, meter.hashes, meter.verifications, meter.work.bodies];
+  test("reuse on refusal: an empty pointers answer beside it refuses each time", () => {
+    const result = passed([wideHeader(), strict(lab("pointers", REF_KEY_T, refKey(wide)), EMPTY_PTRS)]);
     for (let i = 0; i < 2; i += 1) {
-      assert.deepEqual(checkImplied(result, meter), { ok: false, reason: "incomplete" });
-      assert.deepEqual([meter.work.fractions, meter.hashes, meter.verifications, meter.work.bodies], spent);
+      assert.deepEqual(checkImplied(result), { ok: false, reason: "incomplete" });
     }
   });
 });
@@ -941,8 +891,6 @@ describe("named faults", () => {
   });
 
   test("fault: rescanning pointers for every question", () => {
-    const meter = new DemandsWork();
-    assert.equal(decide(NAMES.map((k) => nine(k)), meter), "passed");
-    assert.equal(meter.implied.visits, 6);
+    assert.equal(decide(NAMES.map((k) => nine(k))), "passed");
   });
 });

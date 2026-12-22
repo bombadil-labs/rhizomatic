@@ -2,7 +2,7 @@
 
 import { isUtf8 } from "node:buffer";
 import { boundedView, COLLECTION, validKey, type Delivery } from "./at.ts";
-import { ExecutionLimit, stableBytes, Work } from "./restricted.ts";
+import { ExecutionLimit, stableBytes } from "./restricted.ts";
 
 export const MAX_REPLY = 1_048_576;
 
@@ -14,7 +14,7 @@ export type ReplyResult =
 const UNAVAILABLE: ReplyResult = Object.freeze({ ok: false, reason: "unavailable" });
 const strictUtf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
-export function readRecordReply(did: string, key: string, reply: Uint8Array, work: Work = new Work()): ReplyResult {
+export function readRecordReply(did: string, key: string, reply: Uint8Array): ReplyResult {
   if (typeof did !== "string" || did === "") throw new TypeError("the DID must be a nonempty string");
   if (typeof key !== "string" || !validKey(key)) throw new TypeError("the record key must be 64 lowercase hex digits");
   if (!(reply instanceof Uint8Array)) throw new TypeError("the reply must be a Uint8Array");
@@ -22,26 +22,20 @@ export function readRecordReply(did: string, key: string, reply: Uint8Array, wor
   const view = boundedView(reply, 0, MAX_REPLY);
   if (!view) throw new ExecutionLimit(`a getRecord reply above the local ceiling of ${MAX_REPLY} octets`);
   const bytes = stableBytes(view);
-  if (bytes !== view) Work.copy(work, bytes.length);
-  Work.frame(work, bytes.length, 0);
   // Step 2: one complete UTF-8 JSON object with exactly uri, cid and value.
   if (!isUtf8(bytes)) return UNAVAILABLE;
-  const reader = new ReplyReader(bytes, work);
+  const reader = new ReplyReader(bytes);
   let fields: Fields;
   try {
     fields = reader.reply();
   } catch (error) {
     if (error === INVALID) return UNAVAILABLE;
     throw error;
-  } finally {
-    Work.frame(work, 0, reader.items);
   }
   // Step 3: the exact requested location. No rewriting and no fallback to the returned path.
   if (fields.uri !== `at://${did}/${COLLECTION}/${key}`) return UNAVAILABLE;
   // Step 4: the caller's location, the decoded cid and an owned copy of the exact value token.
   const record = bytes.slice(fields.start, fields.end);
-  Work.copy(work, record.length);
-  Work.retain(work, record.length);
   return { ok: true, delivery: { did, collection: COLLECTION, key, record, cid: fields.cid } };
 }
 
@@ -63,13 +57,10 @@ const ARRAY = 2;
 /** A forward-only reader of the reply bytes, already known to be valid UTF-8. */
 class ReplyReader {
   #at = 0;
-  items = 0;
   readonly #bytes: Uint8Array;
-  readonly #work: Work;
 
-  constructor(bytes: Uint8Array, work: Work) {
+  constructor(bytes: Uint8Array) {
     this.#bytes = bytes;
-    this.#work = work;
   }
 
   /** Whitespace, one object with uri, cid and value each once in any order, whitespace, the end. */
@@ -80,7 +71,6 @@ class ReplyReader {
     let end = -1;
     this.#space();
     this.#expect(0x7b);
-    this.items += 1;
     this.#space();
     if (this.#peek() === 0x7d) throw INVALID; // no fields
     for (;;) {
@@ -89,7 +79,6 @@ class ReplyReader {
       this.#space();
       this.#expect(0x3a);
       this.#space();
-      this.items += 1;
       if (name === "uri") {
         if (uri !== null) throw INVALID;
         uri = this.#string();
@@ -120,7 +109,6 @@ class ReplyReader {
   #string(): string {
     this.#expect(0x22);
     const bytes = this.#bytes;
-    const first = this.#at;
     const parts: string[] = [];
     let start = this.#at;
     for (;;) {
@@ -128,7 +116,6 @@ class ReplyReader {
       if (c === undefined) throw INVALID;
       if (c === 0x22) {
         parts.push(this.#decode(start, this.#at));
-        Work.copy(this.#work, this.#at - first);
         this.#at += 1;
         return parts.join("");
       }
@@ -195,7 +182,6 @@ class ReplyReader {
     for (;;) {
       // A value is expected here.
       this.#space();
-      this.items += 1;
       const c = bytes[this.#at];
       if (c === 0x7b || c === 0x5b) {
         this.#at += 1;

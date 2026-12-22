@@ -3,11 +3,9 @@
 import { isUint8Array } from "node:util/types";
 import { sha256 } from "../../assertion.ts";
 import { isIndexName, keySetResponseType } from "../../request.ts";
-import { ExecutionLimit, framed, Unimplemented, Work } from "../../restricted.ts";
-import {
-  decodeValuePair, ExpressionWork, makeValue, type MatchMode, RuleWork, type Value, type ValueType,
-} from "../../value.ts";
-import { readTypeItem } from "../value/bytes.ts";
+import { ExecutionLimit, Unimplemented } from "../../restricted.ts";
+import { makeValue, type MatchMode, type Value, type ValueType } from "../../value.ts";
+import { decodeValuePairIn, readTypeItem } from "../value/bytes.ts";
 import {
   checkProgramExpression, expressionHasType, expressionParameters,
 } from "../value/expression.ts";
@@ -16,7 +14,8 @@ import { makeProgramContext, type ProgramDeclaration, ProgramType } from "../val
 import { checkProgramValues, valuesParameters } from "../value/relation.ts";
 import { checkProgramRule, ruleParameters } from "../value/rule.ts";
 import { checkProgramSummary, summaryParameters, summaryProgramType } from "../value/summary.ts";
-import { ProgramWork } from "../program-work.ts";
+import { freshFractionBudget, type FractionBudget } from "../fractions.ts";
+import { framedItems } from "../framing.ts";
 import { lowered, PROGRAM_LIMITS, type ProgramLimits } from "./limits.ts";
 import {
   type CallArgument, type CheckProgramResult, constructPlan, type DiscoverMode,
@@ -145,8 +144,11 @@ export interface ImportHook {
   descend(k: number, target: number): void;
 }
 
-export function checkProgramWith(bytes: unknown, meter: unknown, limits: ProgramLimits): CheckProgramResult {
-  if (!ProgramWork.isProgramWork(meter)) throw new TypeError("the meter must be a ProgramWork");
+export function checkProgramWith(
+  bytes: unknown,
+  limits: ProgramLimits,
+  fractions: FractionBudget = freshFractionBudget(),
+): CheckProgramResult {
   if (limits !== PROGRAM_LIMITS) limits = lowered(limits);
   if (!isUint8Array(bytes)) throw new TypeError("the program must be a Uint8Array");
   // The intrinsic extent, even on a view whose own properties shadow it.
@@ -155,28 +157,19 @@ export function checkProgramWith(bytes: unknown, meter: unknown, limits: Program
   const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", bytes);
   const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", bytes);
   const owned = new Uint8Array(new Uint8Array(buffer, offset, length));
-  ProgramWork.check(meter, length);
-  const work = ProgramWork.budget(meter);
-  Work.copy(work, length);
 
-  const refuse = (result: CheckProgramResult): CheckProgramResult => {
-    ProgramWork.checkRefusal(meter);
-    return result;
-  };
-  const before = Work.itemCount(work);
-  if (!framed(owned, work)) return refuse({ ok: false, reason: "invalid-encoding" });
-  if (Work.itemCount(work) - before > limits.items) throw new ExecutionLimit(`a program exceeds ${limits.items} framed items`);
+  const items = framedItems(owned);
+  if (items === null) return { ok: false, reason: "invalid-encoding" };
+  if (items > limits.items) throw new ExecutionLimit(`a program exceeds ${limits.items} framed items`);
   const tree = decodeTree(owned);
-  ProgramWork.syntax(meter, tree.items);
   const root = tree.root;
-  if (!Array.isArray(root) || root.length === 0 || root[0] !== DOMAIN) return refuse({ ok: false, reason: "invalid-encoding" });
-  if (root.length < 3 || root[1] !== GENERATION || root[2] !== PROFILE) return refuse({ ok: false, reason: "unsupported", site: ROOT });
+  if (!Array.isArray(root) || root.length === 0 || root[0] !== DOMAIN) return { ok: false, reason: "invalid-encoding" };
+  if (root.length < 3 || root[1] !== GENERATION || root[2] !== PROFILE) return { ok: false, reason: "unsupported", site: ROOT };
   try {
-    const { state } = checkTree(root, owned, tree.spans, null, meter, limits, null);
-    ProgramWork.accept(meter);
+    const { state } = checkTree(root, owned, tree.spans, null, limits, null, fractions);
     return { ok: true, plan: constructPlan(state) };
   } catch (error) {
-    if (error instanceof Fault) return refuse({ ok: false, reason: "invalid-program", site: error.site });
+    if (error instanceof Fault) return { ok: false, reason: "invalid-program", site: error.site };
     throw error;
   }
 }
@@ -186,9 +179,9 @@ export function checkTree(
   owned: Uint8Array,
   spans: WeakMap<object, readonly [number, number]>,
   knownPin: Uint8Array | null,
-  meter: ProgramWork,
   limits: ProgramLimits,
   hook: ImportHook | null,
+  fractions: FractionBudget,
 ): { state: PlanState; targets: number[] } {
   // The program root first: exact arity, five section arrays and at least one output.
   if (root.length !== 8) throw new Fault(ROOT);
@@ -202,28 +195,24 @@ export function checkTree(
   if (instructions!.length > limits.instructions) throw new ExecutionLimit(`a program exceeds ${limits.instructions} instructions`);
   if (outputs!.length > limits.outputs) throw new ExecutionLimit(`a program exceeds ${limits.outputs} outputs`);
 
-  const vm = ProgramWork.valueMeter(meter);
-  const xm = ProgramWork.expressionMeter(meter);
   /** One type item of the tree under the shared strict reader, or null. */
   const typeOf = (item: unknown): ValueType | null => {
-    ProgramWork.type(meter);
     if (typeof item === "number") {
       // A scalar code below 24 is a single octet.
-      return Number.isInteger(item) && item >= 0 && item < 24 ? readTypeItem(Uint8Array.of(item), vm) : null;
+      return Number.isInteger(item) && item >= 0 && item < 24 ? readTypeItem(Uint8Array.of(item)) : null;
     }
     if (!Array.isArray(item)) return null;
     const span = spans.get(item)!;
-    return readTypeItem(owned.subarray(span[0], span[1]), vm);
+    return readTypeItem(owned.subarray(span[0], span[1]));
   };
   const literalOf = (pair: readonly unknown[]): Value | null => {
-    ProgramWork.literal(meter);
     const span = spans.get(pair);
     if (span === undefined) return null;
-    const decoded = decodeValuePair(owned.subarray(span[0], span[1]), undefined, vm);
+    const decoded = decodeValuePairIn(owned.subarray(span[0], span[1]), undefined, fractions);
     return decoded.ok ? decoded.value : null;
   };
   const emptyOf = (type: ValueType): Value => {
-    const made = makeValue(type, [], vm);
+    const made = makeValue(type, []);
     if (!made.ok) throw new Error("a checked Set type has an empty value");
     return made.value;
   };
@@ -242,14 +231,13 @@ export function checkTree(
       if (!isRelation(type)) return null;
       empty = emptyOf(type);
     }
-    const checkedType = empty === null ? ProgramType.fromType(type, vm) : ProgramType.ofValue(empty);
+    const checkedType = empty === null ? ProgramType.fromType(type) : ProgramType.ofValue(empty);
     return Object.freeze({ name, kind, type, empty, checked: checkedType });
   };
 
   // One local namespace: parameters, slots, imports and instructions.
   const local = new Map<string, true>();
   const declare = (name: string, site: Site) => {
-    ProgramWork.name(meter);
     if (local.has(name)) throw new Fault(site);
     local.set(name, true);
   };
@@ -259,7 +247,6 @@ export function checkTree(
   const valueParameters: number[] = [];
   for (let i = 0; i < params!.length; i += 1) {
     const site = at("parameters", i);
-    ProgramWork.declaration(meter);
     const e = params![i];
     if (!Array.isArray(e) || e.length !== 3) throw new Fault(site);
     const name = e[0];
@@ -276,7 +263,6 @@ export function checkTree(
   const slotIndex = new Map<string, number>();
   for (let j = 0; j < slots!.length; j += 1) {
     const site = at("slots", j);
-    ProgramWork.declaration(meter);
     const e = slots![j];
     if (!Array.isArray(e) || e.length !== 2) throw new Fault(site);
     const [name, mode] = e as [unknown, unknown];
@@ -297,7 +283,6 @@ export function checkTree(
     if (os.length > limits.outputs) throw new ExecutionLimit(`an interface exceeds ${limits.outputs} ports`);
     const names = new Map<string, true>();
     const distinct = (name: string) => {
-      ProgramWork.name(meter);
       if (names.has(name)) throw new Fault(site);
       names.set(name, true);
     };
@@ -323,7 +308,6 @@ export function checkTree(
       if (!Array.isArray(e) || e.length !== 2) throw new Fault(site);
       const [name, typeItem] = e as [unknown, unknown];
       if (!isName(name)) throw new Fault(site);
-      ProgramWork.name(meter);
       if (labels.has(name)) throw new Fault(site);
       labels.set(name, true);
       const type = typeOf(typeItem);
@@ -343,7 +327,6 @@ export function checkTree(
   const targets: number[] = [];
   for (let k = 0; k < imports!.length; k += 1) {
     const site = at("imports", k);
-    ProgramWork.declaration(meter);
     const e = imports![k];
     if (!Array.isArray(e) || e.length !== 3) throw new Fault(site);
     const [name, pin, iface] = e as [unknown, unknown, unknown];
@@ -369,14 +352,13 @@ export function checkTree(
   for (const e of instructions!) {
     if (Array.isArray(e) && e.length === 2 && isName(e[0])) namespace.push(e[0]);
   }
-  const context = makeProgramContext(namespace, literalOf, typeOf, xm);
+  const context = makeProgramContext(namespace, literalOf, typeOf);
   const valueDecls = (): ProgramDeclaration[] =>
     valueParameters.map((i) => [parameters[i]!.name, "value", parameters[i]!.checked] as const);
 
   const checked: Instruction[] = [];
   const earlier = new Map<string, number>();
   const operand = (x: unknown, site: Site): Link => {
-    ProgramWork.operand(meter);
     if (!Array.isArray(x)) throw new Fault(site);
     if (x.length === 1) {
       const p = isName(x[0]) ? parameterIndex.get(x[0]) : undefined;
@@ -415,7 +397,6 @@ export function checkTree(
   let reads = 0;
   for (let k = 0; k < instructions!.length; k += 1) {
     const site = at("instructions", k);
-    ProgramWork.declaration(meter);
     const e = instructions![k];
     if (!Array.isArray(e) || e.length !== 2) throw new Fault(site);
     const [name, op] = e as [unknown, unknown];
@@ -449,7 +430,7 @@ export function checkTree(
     earlier.set(name, k);
   }
 
-  function base(name: string, operation: Operation): Omit<Instruction, "operands" | "parameters" | "result" | "expressions" | "checked"> {
+  function base(name: string, operation: Operation): Omit<Instruction, "operands" | "parameters" | "result" | "expressions"> {
     return {
       name, operation, index: null, mode: null, slot: null, checkedOperation: null, bindingNames: Object.freeze([]), checkedValues: null,
       checkedSummary: null, reducers: null, reducerTags: null, call: null, correct: null, discover: null,
@@ -461,14 +442,14 @@ export function checkTree(
     const S = typeof op[1] === "string" ? slotIndex.get(op[1]) : undefined;
     if (S === undefined) throw new Fault(site);
     const K = operand(op[2], site);
-    if (!linkType(K).matches(emptyOf(SEEDS_T), vm)) throw new Fault(site);
+    if (!linkType(K).matches(emptyOf(SEEDS_T))) throw new Fault(site);
     const roles = operand(op[3], site);
-    if (!linkType(roles).matches(emptyOf(ROLES_T), vm)) throw new Fault(site);
+    if (!linkType(roles).matches(emptyOf(ROLES_T))) throw new Fault(site);
     const mode = op[4];
     if (mode !== "whole" && mode !== "whole-and-parts") throw new Fault(site);
     return Object.freeze({
       ...base(name, "discover"), operands: Object.freeze([K, roles]), parameters: Object.freeze([]),
-      result: ProgramType.ofValue(emptyOf(POINTERS_T)), expressions: Object.freeze([]), checked: 0,
+      result: ProgramType.ofValue(emptyOf(POINTERS_T)), expressions: Object.freeze([]),
       discover: Object.freeze({ S, mode: mode as DiscoverMode }),
     }) satisfies Instruction;
   }
@@ -481,14 +462,12 @@ export function checkTree(
       return ordinal;
     };
     const D = operand(op[1], site);
-    if (!linkType(D).matches(emptyOf(SEEDS_T), vm)) throw new Fault(site);
+    if (!linkType(D).matches(emptyOf(SEEDS_T))) throw new Fault(site);
     const S = slotOf(op[2]);
     const roles = operand(op[3], site);
-    if (!linkType(roles).matches(emptyOf(ROLES_T), vm)) throw new Fault(site);
+    if (!linkType(roles).matches(emptyOf(ROLES_T))) throw new Fault(site);
     const H = slotOf(op[4]);
     const P = slotOf(op[5]);
-    const rm = ProgramWork.ruleMeter(meter);
-    const start = ExpressionWork.checkedCount(RuleWork.expressionMeter(rm));
     const links: Link[] = [D, roles];
     const resolveA = (x: unknown): ProgramType | null => {
       let link: Link;
@@ -501,17 +480,15 @@ export function checkTree(
       links.push(link);
       return linkType(link);
     };
-    const result = checkProgramRule(op[6], valueDecls(), context, rm, resolveA);
+    const result = checkProgramRule(op[6], valueDecls(), context, resolveA);
     if (!result.ok) throw new Fault(site);
-    const used = ruleParameters(result.plan, RuleWork.expressionMeter(rm));
-    ProgramWork.references(meter, used.length);
+    const used = ruleParameters(result.plan);
     const positions = used.map((n) => parameterIndex.get(n)!).sort((x, y) => x - y);
     const results = CORRECT_TYPES.map((t) => ProgramType.ofValue(emptyOf(t)));
     const span = spans.get(op[6] as object)!;
     return Object.freeze({
       ...base(name, "correct"), operands: Object.freeze(links), parameters: Object.freeze(positions), result: results[0]!,
       expressions: Object.freeze([Object.freeze({ path: Object.freeze([6]), start: span[0], end: span[1] })]),
-      checked: ExpressionWork.checkedCount(RuleWork.expressionMeter(rm)) - start,
       correct: Object.freeze({ rule: result.plan, S, H, P, labels: CORRECT_LABELS, results: Object.freeze(results) }),
     }) satisfies Instruction;
   }
@@ -529,22 +506,20 @@ export function checkTree(
     // result's, shared and never expanded. Only the bounded index schemas are compared.
     const keyType = link.kind === "parameter" ? parameters[link.parameter]!.empty! : linkType(link).emptySet();
     if (keyType === null) throw new Error("a relation operand has a Set type");
-    const result = keySetResponseType(index, keyType, vm);
+    const result = keySetResponseType(index, keyType);
     if (result === null) throw new Fault(site);
     const rows = tag === "read" ? result : reportsType(result);
     return Object.freeze({
       ...base(name, tag), index, slot: ordinal, operands: Object.freeze([link]), parameters: Object.freeze([]),
-      result: ProgramType.ofValue(emptyOf(rows)), expressions: Object.freeze([]), checked: 0,
+      result: ProgramType.ofValue(emptyOf(rows)), expressions: Object.freeze([]),
     }) satisfies Instruction;
   }
 
   function checkValuesItem(op: unknown[], name: string, site: Site): Instruction {
     // Only the value parameters are declared: no relation operand supplies a row.
-    const start = ExpressionWork.checkedCount(xm);
-    const result = checkProgramValues(op, valueDecls(), context, xm);
+    const result = checkProgramValues(op, valueDecls(), context);
     if (!result.ok) throw new Fault(site);
-    const used = valuesParameters(result.values, xm);
-    ProgramWork.references(meter, used.length);
+    const used = valuesParameters(result.values);
     const positions = used.map((n) => parameterIndex.get(n)!).sort((x, y) => x - y);
     const rows = op[2] as unknown[];
     return Object.freeze({
@@ -554,7 +529,7 @@ export function checkTree(
         const span = spans.get(row as object)!;
         return Object.freeze({ path: Object.freeze([2, i]), start: span[0], end: span[1] });
       })),
-      checked: ExpressionWork.checkedCount(xm) - start, checkedValues: result.values,
+      checkedValues: result.values,
     }) satisfies Instruction;
   }
 
@@ -575,11 +550,9 @@ export function checkTree(
     const item = tag === "match" ? [tag, [names[0]], [names[1]], op[3], op[4], op[5]]
       : bare ? [tag, [names[0]], [names[1]]]
       : paired ? [tag, [names[0]], [names[1]], op[3], op[4]] : [tag, [names[0]], op[2]];
-    const start = ExpressionWork.checkedCount(xm);
-    const result = checkProgramOperation(item, decls, context, xm);
+    const result = checkProgramOperation(item, decls, context);
     if (!result.ok) throw new Fault(site);
-    const used = operationParameters(result.operation, xm);
-    ProgramWork.references(meter, used.length);
+    const used = operationParameters(result.operation);
     const positions = used.map((n) => parameterIndex.get(n)!).sort((x, y) => x - y);
     const paths = bare ? [] : paired ? [3, 4] : [2];
     return Object.freeze({
@@ -589,7 +562,7 @@ export function checkTree(
         const span = spans.get(op[p] as object)!;
         return Object.freeze({ path: Object.freeze([p]), start: span[0], end: span[1] });
       })),
-      checked: ExpressionWork.checkedCount(xm) - start, checkedOperation: result.operation, bindingNames: Object.freeze(names),
+      checkedOperation: result.operation, bindingNames: Object.freeze(names),
     }) satisfies Instruction;
   }
 
@@ -608,11 +581,9 @@ export function checkTree(
     if (op.length !== 5) throw new Fault(site);
     const links = [operand(op[1], site), operand(op[2], site)];
     const { decls, names } = privateDeclarations(links, name);
-    const start = ExpressionWork.checkedCount(xm);
-    const result = checkProgramSummary(["summarize", [names[0]], [names[1]], op[3], op[4]], decls, context, xm);
+    const result = checkProgramSummary(["summarize", [names[0]], [names[1]], op[3], op[4]], decls, context);
     if (!result.ok) throw new Fault(site);
-    const used = summaryParameters(result.summary, xm);
-    ProgramWork.references(meter, used.length);
+    const used = summaryParameters(result.summary);
     const positions = used.map((n) => parameterIndex.get(n)!).sort((x, y) => x - y);
     // A checked expression is an array: E's span, then each collect, list, sum or mean V and each
     // order term in reducer order. Count reducers carry no expression. The entries were read and
@@ -640,7 +611,7 @@ export function checkTree(
       ...base(name, "summarize"), operands: Object.freeze(links), parameters: Object.freeze(positions),
       result: summaryProgramType(result.summary),
       expressions: Object.freeze(expressions),
-      checked: ExpressionWork.checkedCount(xm) - start, bindingNames: Object.freeze(names),
+      bindingNames: Object.freeze(names),
       checkedSummary: result.summary, reducers: Object.freeze(result.summary.reducers()), reducerTags: Object.freeze(tags),
     }) satisfies Instruction;
   }
@@ -657,36 +628,30 @@ export function checkTree(
     const operands: Link[] = [];
     const expressions: ExpressionSpan[] = [];
     const used = new Set<number>();
-    let occurrences = 0;
     for (let j = 0; j < args.length; j += 1) {
       const formal = iface.parameters[j]!;
       const entry: unknown = args[j];
       if (!Array.isArray(entry) || entry.length !== 3) throw new Fault(site);
-      ProgramWork.argumentCheck(meter);
       if (entry[0] !== formal.name || entry[1] !== formal.kind) throw new Fault(site);
       const x: unknown = entry[2];
       if (formal.kind === "relation") {
         const link = operand(x, site);
-        if (!linkType(link).matches(formal.empty!, vm)) throw new Fault(site);
+        if (!linkType(link).matches(formal.empty!)) throw new Fault(site);
         operands.push(link);
-        callArgs.push(Object.freeze({ name: formal.name, kind: formal.kind, link, expression: null, span: null, parameters: Object.freeze([]), checked: 0 }));
+        callArgs.push(Object.freeze({ name: formal.name, kind: formal.kind, link, expression: null, span: null, parameters: Object.freeze([]) }));
         continue;
       }
       // A value argument: an expression with no current row in the caller, under its own allowances.
-      const start = ExpressionWork.checkedCount(xm);
-      const result = checkProgramExpression(x, valueDecls(), context, xm);
-      if (!result.ok || !expressionHasType(result.expression, formal.checked, vm)) throw new Fault(site);
-      const n = ExpressionWork.checkedCount(xm) - start;
-      occurrences += n;
-      const names = expressionParameters(result.expression, xm);
-      ProgramWork.references(meter, names.length);
+      const result = checkProgramExpression(x, valueDecls(), context);
+      if (!result.ok || !expressionHasType(result.expression, formal.checked)) throw new Fault(site);
+      const names = expressionParameters(result.expression);
       const positions = names.map((p) => parameterIndex.get(p)!).sort((a, b) => a - b);
       for (const p of positions) used.add(p);
       const s = spans.get(x as object)!;
       const span = Object.freeze({ path: Object.freeze([2, j, 2]), start: s[0], end: s[1] });
       expressions.push(span);
       callArgs.push(Object.freeze({
-        name: formal.name, kind: formal.kind, link: null, expression: result.expression, span, parameters: Object.freeze(positions), checked: n,
+        name: formal.name, kind: formal.kind, link: null, expression: result.expression, span, parameters: Object.freeze(positions),
       }));
     }
     // Exactly one mapping per child slot, by name in child declaration order. Each right side
@@ -711,7 +676,6 @@ export function checkTree(
       if (!isName(label)) throw new Fault(site);
       let p = -1;
       for (let o = last + 1; o < iface.ports.length; o += 1) {
-        ProgramWork.name(meter);
         if (iface.ports[o]!.name === label) {
           p = o;
           break;
@@ -725,7 +689,7 @@ export function checkTree(
     const results = positions.map((p) => iface.ports[p]!.checked);
     return Object.freeze({
       ...base(name, "call"), operands: Object.freeze(operands), parameters: Object.freeze([...used].sort((a, b) => a - b)),
-      result: results[0]!, expressions: Object.freeze(expressions), checked: occurrences,
+      result: results[0]!, expressions: Object.freeze(expressions),
       call: Object.freeze({
         import: i,
         arguments: Object.freeze(callArgs),
@@ -741,18 +705,16 @@ export function checkTree(
   const outputIndex = new Map<string, number>();
   for (let o = 0; o < outputs!.length; o += 1) {
     const site = at("outputs", o);
-    ProgramWork.declaration(meter);
     const e = outputs![o];
     if (!Array.isArray(e) || e.length !== 3) throw new Fault(site);
     const [label, typeItem, x] = e as [unknown, unknown, unknown];
     if (!isName(label)) throw new Fault(site);
-    ProgramWork.name(meter);
     if (outputIndex.has(label)) throw new Fault(site);
     const type = typeOf(typeItem);
     if (type === null || !isRelation(type)) throw new Fault(site);
     const link = operand(x, site);
     const checked = linkType(link);
-    if (!checked.matches(emptyOf(type), vm)) throw new Fault(site);
+    if (!checked.matches(emptyOf(type))) throw new Fault(site);
     outputIndex.set(label, o);
     out.push(Object.freeze({ name: label, type, checked, operand: link }));
   }
@@ -760,7 +722,7 @@ export function checkTree(
   return {
     state: Object.freeze({
       bytes: owned,
-      pin: knownPin ?? hashOnce(owned, meter),
+      pin: knownPin ?? sha256(owned),
       parameters: Object.freeze(parameters),
       slots: Object.freeze(slotDecls),
       imports: Object.freeze(importDecls),
@@ -773,10 +735,4 @@ export function checkTree(
     }),
     targets,
   };
-}
-
-/** The program pin: SHA-256 of exactly the accepted octets, once. */
-function hashOnce(bytes: Uint8Array, meter: ProgramWork): Uint8Array {
-  Work.hash(ProgramWork.budget(meter), bytes.length);
-  return sha256(bytes);
 }

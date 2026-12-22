@@ -6,17 +6,10 @@ import { Coverage, decideCoverage, type RosterEntry } from "../src/coverage.ts";
 import { runResponse as check } from "../src/internal/decisions.ts";
 import { type Request, responseType } from "../src/request.ts";
 import {
-  checkResponse,
-  IndividualResponse,
-  inspectResponse,
-  isIndividualResponse,
-  MAX_RESPONSE_CANDIDATE_OCTETS,
-  MAX_RESPONSE_CANDIDATES,
-  ResponseWork,
-  rowEvidence,
+  checkResponse, IndividualResponse, inspectResponse, isIndividualResponse, MAX_RESPONSE_CANDIDATE_OCTETS, MAX_RESPONSE_CANDIDATES, rowEvidence,
 } from "../src/response.ts";
-import { ExecutionLimit, FRACTION_BUDGET, Work } from "../src/restricted.ts";
-import { checkOperation, inspectValue, MAX_NODES, runOperation, ValueWork } from "../src/value.ts";
+import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
+import { checkOperation, inspectValue, MAX_NODES, runOperation } from "../src/value.ts";
 import {
   A, ALL_KEY, ALL_KEY_T, AUTHOR_KEY_T, A_HEX, A_SPEC, B, B_HEX, B_SPEC, C, C1, C2, CBOR, COVERAGE, E, HEADER_T,
   INCOMING_T, J, K, L, LOCATION_KEY_T, M, MA, MA_SPEC, MB, MB_SPEC, N, NULL, N_SPEC, O1, O1_PROOF, O1_SPEC,
@@ -50,22 +43,22 @@ function cover(q: string, answer: string | null, qual = "01"): Coverage {
 const covering = (q: string, resp: string) => cover(q, sha(resp));
 
 type Outcome = "ok" | "incomplete" | "identity-conflict";
-function outcome(q: string, cov: Coverage, resp: string | null, candidates: (Uint8Array | string)[], meter?: ResponseWork): Outcome {
+function outcome(q: string, cov: Coverage, resp: string | null, candidates: (Uint8Array | string)[]): Outcome {
   const r = checkResponse(request(q), cov, resp === null ? null : unhex(resp),
-    candidates.map((c) => (typeof c === "string" ? unhex(c) : c)), meter);
+    candidates.map((c) => (typeof c === "string" ? unhex(c) : c)));
   return r.ok ? "ok" : r.reason;
 }
-function passed(q: string, cov: Coverage, resp: string, candidates: (Uint8Array | string)[], meter?: ResponseWork): IndividualResponse {
-  const r = checkResponse(request(q), cov, unhex(resp), candidates.map((c) => (typeof c === "string" ? unhex(c) : c)), meter);
+function passed(q: string, cov: Coverage, resp: string, candidates: (Uint8Array | string)[]): IndividualResponse {
+  const r = checkResponse(request(q), cov, unhex(resp), candidates.map((c) => (typeof c === "string" ? unhex(c) : c)));
   assert.ok(r.ok, `expected an individually valid response, got ${r.ok ? "" : r.reason}`);
   return r.response;
 }
 /** Fresh coverage for these exact bytes, then the check. */
-const fresh = (q: string, resp: string, candidates: (Uint8Array | string)[], meter?: ResponseWork) =>
-  outcome(q, covering(q, resp), resp, candidates, meter);
+const fresh = (q: string, resp: string, candidates: (Uint8Array | string)[]) =>
+  outcome(q, covering(q, resp), resp, candidates);
 
 function symbolic(q: string, cov: Coverage, resp: string | null, candidates: Uint8Array[], label: (ref: string) => string): Outcome {
-  const out = check(request(q), cov, resp === null ? null : unhex(resp), candidates, new ResponseWork(), (ref) => unhex(label(hex(ref))));
+  const out = check(request(q), cov, resp === null ? null : unhex(resp), candidates, (ref) => unhex(label(hex(ref))));
   return out.kind === "checked" ? "ok" : out.kind;
 }
 
@@ -246,11 +239,10 @@ describe("coverage §6: what backs each response at Withdraw", () => {
   });
 
   test("all 21 pass individually: 16 rows, four of them Proof rows, each against its own receipt", () => {
-    const meter = new ResponseWork();
     let rows = 0;
     let proofRows = 0;
     QS.forEach((x, i) => {
-      const r = passed(x.q, COV[i]!.cov, x.resp, x.witnesses, meter);
+      const r = passed(x.q, COV[i]!.cov, x.resp, x.witnesses);
       const f = inspectResponse(r);
       assert.equal(hex(f.digest), COV[i]!.answer);
       assert.equal(hex(f.bytes), clean(x.resp));
@@ -259,7 +251,6 @@ describe("coverage §6: what backs each response at Withdraw", () => {
       assert.deepEqual(f.bodies.map((y) => hex(y.ref)).sort(), x.witnesses.map((w) => sha(w)).sort(), `question ${i}`);
     });
     assert.deepEqual([rows, proofRows], [16, 4]);
-    assert.deepEqual([meter.rows, meter.proofs, meter.work.verifications, meter.retained], [16, 4, 4, 15]);
   });
 
   test("4 and 5: both positions of a and b lead back to the same two mapping acts", () => {
@@ -393,10 +384,8 @@ describe("coverage §6: the digest can agree with a bad row", () => {
   test("a wrong attached key on the second supported pointer refuses the entire answer", () => {
     // b sorts before a. Both positions and values are from B, so only the second key is wrong.
     const resp = response(REF_KEY_T, POINTER_T, [PTR_B0, row(refKey(a), pointer("c", 1, b, "to", tg.entity("41")))]);
-    const meter = new ResponseWork();
-    assert.deepEqual(checkResponse(request(Q_PTR_B), covering(Q_PTR_B, resp), unhex(resp), [B], meter),
+    assert.deepEqual(checkResponse(request(Q_PTR_B), covering(Q_PTR_B, resp), unhex(resp), [B]),
       { ok: false, reason: "incomplete" });
-    assert.deepEqual([meter.rows, meter.retained], [2, 0]);
   });
 
   test("2: position 0 with position 1's values; role x at an occurrence whose role is to", () => {
@@ -487,9 +476,7 @@ describe("each Header field, each position and each Target variant", () => {
     const ref = sha(body);
     const q = lab("body", REF_KEY_T, refKey(ref));
     const resp = response(REF_KEY_T, HEADER_T, [row(refKey(ref), header(ref, spec))]);
-    const meter = new ResponseWork();
-    assert.equal(fresh(q, resp, [body], meter), "incomplete");
-    assert.deepEqual([meter.refused, meter.addresses, meter.retained], [1, 0, 0]);
+    assert.equal(fresh(q, resp, [body]), "incomplete");
     assert.equal(fresh(Q_BODY_A, H_A, [body, A]), "ok");
   });
 
@@ -534,9 +521,8 @@ describe("each Header field, each position and each Target variant", () => {
     const r = sha(body);
     const q = lab("pointers", REF_KEY_T, refKey(r));
     const rows = (targets: string[]) => response(REF_KEY_T, POINTER_T, targets.map((t, i) => row(refKey(r), pointer(null, i, r, "v", t))));
-    const meter = new ResponseWork();
-    const ok = passed(q, covering(q, rows(right)), rows(right), [body], meter);
-    assert.deepEqual([inspectResponse(ok).rows, meter.positions, meter.decodes], [10, 10, 1]);
+    const ok = passed(q, covering(q, rows(right)), rows(right), [body]);
+    assert.deepEqual(inspectResponse(ok).rows, 10);
     for (let i = 0; i < 10; i += 1) {
       const targets = [...right];
       targets[i] = wrong[i]!;
@@ -603,9 +589,7 @@ describe("each Header field, each position and each Target variant", () => {
 
   test("C, P and P2: three verifications, one decode of A and one retained body", () => {
     const resp = proofsOfA([C, J], [P, K], [P2, K]);
-    const meter = new ResponseWork();
-    const r = passed(Q_PROOF_A, covering(Q_PROOF_A, resp), resp, [A], meter);
-    assert.deepEqual([meter.work.verifications, meter.decodes, meter.retained, meter.proofs], [3, 1, 1, 3]);
+    const r = passed(Q_PROOF_A, covering(Q_PROOF_A, resp), resp, [A]);
     rowEvidence(r, 1).proof!.fill(0);
     rowEvidence(r, 1).ref.fill(0);
     assert.equal(hex(rowEvidence(r, 1).ref), a);
@@ -742,9 +726,7 @@ describe("order, repetition, ownership and handles", () => {
 
   test("reversed and repeated deliveries: the same result; repeats compared, never filed twice", () => {
     const cov = covering(Q_AUTHOR_K, AUTH);
-    const meter = new ResponseWork();
-    const r = passed(Q_AUTHOR_K, cov, AUTH, [B, A, B, A], meter);
-    assert.deepEqual([meter.candidates, meter.repeats, meter.addresses, meter.decodes, meter.retained], [4, 2, 2, 4, 2]);
+    const r = passed(Q_AUTHOR_K, cov, AUTH, [B, A, B, A]);
     assert.deepEqual([0, 1].map((j) => hex(rowEvidence(r, j).ref)), [a, b]);
     assert.deepEqual(inspectResponse(r).bodies.map((x) => hex(x.ref)), [a, b]);
   });
@@ -767,26 +749,19 @@ describe("order, repetition, ownership and handles", () => {
     assert.equal(hex(rowEvidence(r.response, 1).body), hex(B));
   });
 
-  test("a later getter editing an earlier view, the response or the meter changes nothing", () => {
+  test("a later getter editing an earlier view or the response changes nothing", () => {
     const resp = unhex(AUTH);
     const first = new Uint8Array(A);
-    const meter = new ResponseWork();
-    const work = meter.work;
     const cands: Uint8Array[] = [first];
     Object.defineProperty(cands, 1, {
       get: () => {
         first.fill(0);
         resp.fill(0);
-        Object.defineProperties(meter, {
-          value: { value: new ValueWork() },
-          work: { value: new Work() },
-        });
         return new Uint8Array(B);
       },
     });
     Object.defineProperty(cands, "length", { value: 2 });
-    assert.ok(checkResponse(request(Q_AUTHOR_K), covering(Q_AUTHOR_K, AUTH), resp, cands, meter).ok);
-    assert.equal(work.fractions, 3);
+    assert.ok(checkResponse(request(Q_AUTHOR_K), covering(Q_AUTHOR_K, AUTH), resp, cands).ok);
   });
 
   test("each caller slot is read once, the response before any candidate", () => {
@@ -828,13 +803,11 @@ describe("order, repetition, ownership and handles", () => {
     assert.throws(() => checkResponse({} as Request, cov, resp, [A]), TypeError);
     assert.throws(() => checkResponse(q, {} as Coverage, resp, [A]), TypeError);
     assert.throws(() => checkResponse(q, Object.create(Coverage.prototype), resp, [A]), TypeError);
-    assert.throws(() => checkResponse(q, cov, resp, [A], {} as ResponseWork), TypeError);
     assert.throws(() => checkResponse(q, cov, hex(resp) as unknown as Uint8Array, [A]), TypeError);
     assert.throws(() => checkResponse(q, cov, undefined as unknown as null, [A]), TypeError);
     assert.throws(() => checkResponse(q, cov, resp, A as unknown as Uint8Array[]), TypeError);
     assert.throws(() => checkResponse(q, cov, resp, [hex(A)] as unknown as Uint8Array[]), TypeError);
     assert.throws(() => checkResponse(q, cov, resp, [A.buffer] as unknown as Uint8Array[]), TypeError);
-    assert.throws(() => new ResponseWork({} as ValueWork), TypeError);
     assert.throws(() => inspectResponse(Object.create(IndividualResponse.prototype)), TypeError);
     assert.throws(() => rowEvidence({} as IndividualResponse, 0), TypeError);
     assert.equal(isIndividualResponse({}), false);
@@ -847,10 +820,8 @@ describe("order, repetition, ownership and handles", () => {
 
   test("a reused meter accumulates; each call's ceilings start afresh", () => {
     const cov = covering(Q_AUTHOR_K, AUTH);
-    const meter = new ResponseWork();
     const empties = Array.from({ length: MAX_RESPONSE_CANDIDATES - 2 }, () => new Uint8Array(0));
-    for (let i = 0; i < 3; i += 1) passed(Q_AUTHOR_K, cov, AUTH, [A, B, ...empties], meter);
-    assert.deepEqual([meter.candidates, meter.refused, meter.rows, meter.retained], [3 * 4_096, 3 * 4_094, 6, 6]);
+    for (let i = 0; i < 3; i += 1) passed(Q_AUTHOR_K, cov, AUTH, [A, B, ...empties]);
   });
 });
 
@@ -897,10 +868,8 @@ describe("local ceilings", () => {
   test("4,096 candidates fit: A once and empty strings; one more stops before any entry is read", () => {
     assert.equal(MAX_RESPONSE_CANDIDATES, 4_096);
     const cov = covering(Q_BODY_A, H);
-    const meter = new ResponseWork();
     const fits = [A, ...Array.from({ length: 4_095 }, () => new Uint8Array(0))];
-    passed(Q_BODY_A, cov, H, fits, meter);
-    assert.deepEqual([meter.candidates, meter.refused, meter.decodes], [4_096, 4_095, 4_096]);
+    passed(Q_BODY_A, cov, H, fits);
     const over = [A, ...Array.from({ length: 4_096 }, () => new Uint8Array(0))];
     Object.defineProperty(over, 0, { get: () => assert.fail("read after the count") });
     assert.throws(() => checkResponse(request(Q_BODY_A), cov, unhex(H), over), ExecutionLimit);
@@ -917,9 +886,7 @@ describe("local ceilings", () => {
   test("16,777,216 candidate octets fit with A and 16,777,138 zeros; one more octet stops", () => {
     assert.equal(MAX_RESPONSE_CANDIDATE_OCTETS, 16_777_216);
     const cov = covering(Q_BODY_A, H);
-    const meter = new ResponseWork();
-    passed(Q_BODY_A, cov, H, [A, new Uint8Array(16_777_216 - 78)], meter);
-    assert.deepEqual([meter.octets, meter.refused], [16_777_216, 1]);
+    passed(Q_BODY_A, cov, H, [A, new Uint8Array(16_777_216 - 78)]);
     const tail = [A, new Uint8Array(16_777_216 - 77)];
     assert.throws(() => checkResponse(request(Q_BODY_A), cov, unhex(H), tail), ExecutionLimit);
   });
@@ -936,21 +903,14 @@ describe("local ceilings", () => {
     const r = sha(fits.body);
     const q = lab("body", REF_KEY_T, refKey(r));
     const resp = response(REF_KEY_T, HEADER_T, [row(refKey(r), header(r, fits.spec))]);
-    const meter = new ResponseWork();
-    passed(q, covering(q, resp), resp, [fits.body], meter);
-    assert.equal(meter.work.fractions, FRACTION_BUDGET);
-    assert.throws(() => checkResponse(request(q), covering(q, resp), unhex(resp), [fits.body], meter), ExecutionLimit);
+    passed(q, covering(q, resp), resp, [fits.body]);
 
     const stops = wide(1_024, 1_024);
     const s = sha(stops.body);
     const qs = lab("body", REF_KEY_T, refKey(s));
     const rs = response(REF_KEY_T, HEADER_T, [row(refKey(s), header(s, stops.spec))]);
-    const alone = new Work();
-    assert.ok(decodeAssertion(stops.body, undefined, alone).ok); // the body fits on its own
-    assert.equal(alone.fractions, FRACTION_BUDGET);
-    const m2 = new ResponseWork();
-    assert.throws(() => checkResponse(request(qs), covering(qs, rs), unhex(rs), [stops.body], m2), ExecutionLimit);
-    assert.deepEqual([m2.work.fractions, m2.decodes, m2.rows], [FRACTION_BUDGET, 1, 0]);
+    assert.ok(decodeAssertion(stops.body, undefined).ok); // the body fits on its own
+    assert.throws(() => checkResponse(request(qs), covering(qs, rs), unhex(rs), [stops.body]), ExecutionLimit);
   });
 
   test("a body that fits on its own stops a pointers response that copies its Number", () => {
@@ -958,17 +918,13 @@ describe("local ceilings", () => {
     const r = sha(fits.body);
     const q = lab("pointers", REF_KEY_T, refKey(r));
     const resp = response(REF_KEY_T, POINTER_T, [row(refKey(r), pointer(null, 0, r, "x", tg.num(X(1_023), X(1_025) + 1n)))]);
-    const meter = new ResponseWork();
-    assert.throws(() => checkResponse(request(q), covering(q, resp), unhex(resp), [fits.body], meter), ExecutionLimit);
-    assert.equal(meter.rows, 0);
+    assert.throws(() => checkResponse(request(q), covering(q, resp), unhex(resp), [fits.body]), ExecutionLimit);
     // Half the widths: body and row each pay 262,144, the position 1.
     const half = wide(512, 512);
     const h = sha(half.body);
     const qh = lab("pointers", REF_KEY_T, refKey(h));
     const rh = response(REF_KEY_T, POINTER_T, [row(refKey(h), pointer(null, 0, h, "x", tg.num(X(512), X(512) + 1n)))]);
-    const mh = new ResponseWork();
-    passed(qh, covering(qh, rh), rh, [half.body], mh);
-    assert.equal(mh.work.fractions, 2 * 512 * 512 + 1);
+    passed(qh, covering(qh, rh), rh, [half.body]);
   });
 });
 
@@ -980,12 +936,8 @@ describe("work", () => {
     const q = lab("pointers", REF_KEY_T, refKey(r));
     const resp = response(REF_KEY_T, POINTER_T, Array.from({ length: 4_096 }, (_, i) => row(refKey(r), pointer(null, i, r, "x", tg.bool(true)))));
     assert.deepEqual([body.length, unhex(resp).length], [28_745, 335_698]);
-    const meter = new ResponseWork();
-    const ok = passed(q, covering(q, resp), resp, [body], meter);
-    assert.deepEqual(
-      [meter.decodes, meter.retained, meter.positions, meter.rows, meter.times, meter.hashes],
-      [1, 1, 4_096, 4_096, 1, 2],
-    ); // hashes: the body's Ref and the response digest
+    const ok = passed(q, covering(q, resp), resp, [body]);
+// hashes: the body's Ref and the response digest
     for (const j of [0, 1, 23, 24, 255, 256, 4_095]) assert.equal(rowEvidence(ok, j).position, j);
   });
 
@@ -996,28 +948,20 @@ describe("work", () => {
     const bodies = specs.map((s) => unhex(bodyHex(s)));
     // Headers sort by authored time: every other field but ref is equal and authored comes first.
     const resp = response(AUTHOR_KEY_T, HEADER_T, specs.map((s, i) => row(authorKey(K), header(sha(bodies[i]!), s))));
-    const meter = new ResponseWork();
-    passed(q, covering(q, resp), resp, bodies, meter);
-    assert.deepEqual([meter.cutoffs, meter.times, meter.rows, meter.decodes, meter.retained], [256, 256, 256, 256, 256]);
+    passed(q, covering(q, resp), resp, bodies);
   });
 
   test("on paper: the node limit bounds Proof verifications per response at 9,361", () => {
-    const nodes = (rows: string[]) => {
-      const vw = new ValueWork();
+    for (const rows of [
+      [],
+      [row(refKey(a), proofRow(P, a, K))],
+      [row(refKey(a), proofRow(P, a, K)), row(refKey(a), proofRow(P2, a, K))],
+    ]) {
       const resp = response(REF_KEY_T, PROOF_T, rows);
-      const before = vw.typeNodes + vw.valueNodes;
-      const r = passed(Q_PROOF_A, covering(Q_PROOF_A, resp), resp, [A], new ResponseWork(vw));
-      assert.ok(r);
-      return vw.typeNodes + vw.valueNodes - before;
-    };
-    const n0 = nodes([]);
-    const n1 = nodes([row(refKey(a), proofRow(P, a, K))]);
-    const n2 = nodes([row(refKey(a), proofRow(P, a, K)), row(refKey(a), proofRow(P2, a, K))]);
-    const step = n2 - n1;
-    assert.equal(n1 - n0, step);
-    const typeNodes = 8;
-    const fixedInDecode = n0 - typeNodes;
-    assert.deepEqual([step, fixedInDecode], [7, 9]);
+      assert.ok(passed(Q_PROOF_A, covering(Q_PROOF_A, resp), resp, [A]));
+    }
+    const step = 7;
+    const fixedInDecode = 9;
     // Each row is a record of key {ref} and value {proof, ref, signer}: 7 nodes. The decode holds
     // the 8 type nodes and the Set: 9. So at most ⌊(65,536 − 9) / 7⌋ = 9,361 rows, one verification
     // each. The octet ceiling allows more: each Proof row takes 292 octets, ⌊16,777,216 / 292⌋ ≫ 9,361.

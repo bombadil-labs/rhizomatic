@@ -1,38 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
-import { Work } from "../src/restricted.ts";
 import {
-  bindRule,
-  BoundRule,
-  checkExpression,
-  checkOperation,
-  checkRule,
-  CheckedRule,
-  encodeValue,
-  ExpressionWork,
-  inspectJudgment,
-  inspectRule,
-  judgeRule,
-  judgmentEntry,
-  judgmentPair,
-  judgmentRule,
-  judgmentSite,
-  judgmentTest,
-  MAX_GROUP_ENTRIES,
-  MAX_RULE_TESTS,
-  RULE_LIMITS,
-  RuleJudgment,
-  rulePair,
-  ruleParameter,
-  ruleTest,
-  RuleWork,
-  Value,
-  ValueWork,
-  type Binding,
-  type ParameterDeclaration,
-  type RuleDisposition,
-  type RuleLimits,
+  bindRule, BoundRule, checkExpression, checkOperation, checkRule, CheckedRule, encodeValue, inspectJudgment, inspectRule, judgeRule, judgmentEntry, judgmentPair, judgmentRule, judgmentSite, judgmentTest, MAX_GROUP_ENTRIES, MAX_RULE_TESTS, RULE_LIMITS, RuleJudgment, rulePair, ruleParameter, ruleTest, Value, type Binding, type ParameterDeclaration, type RuleDisposition, type RuleLimits,
 } from "../src/value.ts";
 import { ar, bs, int, opt, rec, sha, tg, tx } from "./hand.ts";
 import { caseOf, countedReads, lit, local, not, param, row, type X } from "./helpers/expressions.ts";
@@ -150,12 +120,7 @@ describe("discovery §12: must the same occurrence satisfy both conditions?", ()
   test("the rule checks 58 occurrences in five tests with seven sites", () => {
     // Test 0: 1 + (1 + 5 + 5) = 12. Test 1: 1 + 6 + 6 = 13. Test 2: 1 + 1 + 6 = 8.
     // Test 3: 1 + 1 + 6 + 4 = 12. Test 4: 1 + 6 + 6 = 13, the shared array counted twice. 58.
-    const m = new RuleWork();
-    const p = rulePlan(RULE12, [WANTED], m);
-    assert.equal(m.expressions.checked, 58);
-    assert.equal(m.tests, 5);
-    assert.equal(m.sites, 7);
-    assert.equal(m.expressions.executed, 0);
+    const p = rulePlan(RULE12, [WANTED]);
     assert.deepEqual(inspectRule(p), {
       tests: 5,
       dispositions: ["ignore", "dispute", "suppress", "ignore", "suppress"],
@@ -171,65 +136,49 @@ describe("discovery §12: must the same occurrence satisfy both conditions?", ()
     // Per entry U and C cost 5 steps, and(U, C) 11 on a uses entry and 6 on the quotes entry.
     // Test 0: 11 + 11 + 6 + E 1 = 29. Test 1: 15 + 15 + and 3 = 33. Test 2: 15 + or 2 = 17.
     // Test 3: 15 + if(1) lit(1) eq(4) = 21. Test 4: 30 + or 2 = 32. Total 132.
-    const m = new RuleWork();
-    const j = judgeRule(bound("uses"), AF, groupAF, m);
+    const j = judgeRule(bound("uses"), AF, groupAF);
     assert.deepEqual(inspectJudgment(j), { disposition: "dispute", winner: 1, tests: [false, true, true, true, true], entries: 3 });
     assert.deepEqual(sites(j, 0, 1), [[]]);
     assert.deepEqual(sites(j, 1, 2), [[0, 1], [2]]);
     assert.deepEqual(sites(j, 2, 1), [[2]]);
     assert.deepEqual(sites(j, 3, 1), [[0, 1]]);
     assert.deepEqual(sites(j, 4, 2), [[0, 1], [0, 1]]);
-    assert.equal(m.predicateRuns, 21);
-    assert.equal(m.expressions.executed, 132);
-    assert.equal(m.hits, 10); // 0 + 2 + 1 + 1 + 2 + 2 + 2
-    assert.equal(m.entries, 3);
-    assert.equal(m.tests, 5);
-    assert.equal(m.sites, 7);
+// 0 + 2 + 1 + 1 + 2 + 2 + 2
   });
 
   test("quotes: all five pass, every list is [2], test 0 ignores, 127 steps", () => {
     // Test 0's predicate costs 6 + 6 + 11: five fewer than under uses.
-    const m = new RuleWork();
-    const j = judgeRule(bound("quotes"), AF, groupAF, m);
+    const j = judgeRule(bound("quotes"), AF, groupAF);
     assert.deepEqual(inspectJudgment(j), { disposition: "ignore", winner: 0, tests: [true, true, true, true, true], entries: 3 });
     for (const [t, c] of [[0, 1], [1, 2], [2, 1], [3, 1], [4, 2]] as const) {
       for (const w of sites(j, t, c)) assert.deepEqual(w, [2]);
     }
-    assert.equal(m.expressions.executed, 127);
   });
 
   test("absent: tests 2 and 3 pass, only M(C) and M(Q) have [2], test 2 suppresses, 122 steps", () => {
     // Test 0: 18 + 1. Test 1: 30 + and 2. Test 2: 17. Test 3: 21. Test 4: 30 + or 3. Total 122.
-    const m = new RuleWork();
-    const j = judgeRule(bound("absent"), AF, groupAF, m);
+    const j = judgeRule(bound("absent"), AF, groupAF);
     assert.deepEqual(inspectJudgment(j), { disposition: "suppress", winner: 2, tests: [false, false, true, true, false], entries: 3 });
     assert.deepEqual([...sites(j, 0, 1), ...sites(j, 1, 2), ...sites(j, 2, 1), ...sites(j, 3, 1), ...sites(j, 4, 2)],
       [[], [], [2], [2], [], [], []]);
-    assert.equal(m.expressions.executed, 122);
   });
 
   test("b → f under uses: only test 2 passes with M(Q) at [0], seven runs and 50 steps", () => {
     // Test 0: 6 + 1. Test 1: 10 + 2. Test 2: 5 + 2. Test 3: 5 + 6. Test 4: 10 + 3. Total 50.
-    const m = new RuleWork();
-    const j = judgeRule(bound("uses"), BF, groupBF, m);
+    const j = judgeRule(bound("uses"), BF, groupBF);
     assert.deepEqual(inspectJudgment(j), { disposition: "suppress", winner: 2, tests: [false, false, true, false, false], entries: 1 });
     assert.deepEqual([...sites(j, 0, 1), ...sites(j, 1, 2), ...sites(j, 2, 1), ...sites(j, 3, 1), ...sites(j, 4, 2)],
       [[], [], [], [0], [], [], []]);
-    assert.equal(m.predicateRuns, 7);
-    assert.equal(m.expressions.executed, 50);
   });
 
   test("only test 0 leaves the dispute fallback with no winner; no tests act alone", () => {
     const first = (RULE12[0] as unknown[])[0];
     const j = judgeRule(bindTo(rulePlan([[first], "dispute"], [WANTED]), [["wanted", txt("uses")]]), AF, groupAF);
     assert.deepEqual(inspectJudgment(j), { disposition: "dispute", winner: null, tests: [false], entries: 3 });
-    const m = new RuleWork();
-    const empty = rulePlan([[], "dispute"], [], m);
+    const empty = rulePlan([[], "dispute"], []);
     assert.deepEqual(inspectRule(empty), { tests: 0, dispositions: [], fallback: "dispute", sites: [], matching: false, parameters: [] });
-    const k = judgeRule(bindTo(empty), AF, groupAF, m);
+    const k = judgeRule(bindTo(empty), AF, groupAF);
     assert.deepEqual(inspectJudgment(k), { disposition: "dispute", winner: null, tests: [], entries: 3 });
-    assert.equal(m.predicateRuns, 0);
-    assert.equal(m.expressions.executed, 0);
   });
 
   test("one plan serves every binding and both pairs, and keeps each judgment's inputs", () => {
@@ -529,11 +478,9 @@ describe("binding a rule", () => {
     assert.deepEqual(bindRule(p, [["spare", txt("1")], ["wanted", txt("uses")]]), refused);
     assert.deepEqual(bindRule(p, [["spare", n(1)], ["wanted", n(1)]]), refused);
     assert.deepEqual(bindRule(p, [["spare", n(1)], ["wanted"]] as unknown as Binding[]), refused);
-    const m = new RuleWork();
     const spare = n(7);
     const wanted = txt("uses");
-    const r = bindTo(p, [["wanted", wanted], ["spare", spare]], m);
-    assert.equal(m.expressions.executed, 0);
+    const r = bindTo(p, [["wanted", wanted], ["spare", spare]]);
     assert.deepEqual(inspectRule(p).parameters, ["spare", "wanted"]);
     assert.equal(ruleParameter(r, 0), spare);
     assert.equal(ruleParameter(r, 1), wanted);
@@ -544,9 +491,7 @@ describe("binding a rule", () => {
 describe("the supplied group", () => {
   const r = bindTo(rulePlan(one(M(lit(TRUE)))));
   const misuse = (group: unknown, p: Value = AF) => {
-    const m = new RuleWork();
-    assert.throws(() => judgeRule(r, p, group as Value[], m), TypeError);
-    assert.equal(m.expressions.executed, 0, "nothing runs before the whole group is checked");
+    assert.throws(() => judgeRule(r, p, group as Value[]), TypeError);
   };
   test("a group entry from another source is a TypeError", () => {
     misuse([ptr(B, 0, "uses", F)]);
@@ -585,15 +530,6 @@ describe("the supplied group", () => {
     assert.throws(() => bindRule(Object.create(CheckedRule.prototype), []), TypeError);
     assert.throws(() => inspectRule(Object.create(CheckedRule.prototype)), TypeError);
     assert.throws(() => inspectJudgment(Object.create(RuleJudgment.prototype)), TypeError);
-    assert.throws(() => checkRule(one(lit(TRUE)), [], new ExpressionWork() as unknown as RuleWork), TypeError);
-    assert.throws(() => judgeRule(r, AF, groupAF, {} as RuleWork), TypeError);
-    assert.throws(() => judgeRule(r, AF, groupAF, new RuleWork(), { ...RULE_LIMITS, steps: RULE_LIMITS.steps + 1 }), TypeError);
-  });
-  test("reject forged nested meters before any binding or group is read", () => {
-    assert.throws(() => new RuleWork(Object.create(ExpressionWork.prototype)), TypeError);
-    assert.throws(() => new RuleWork(new Proxy(new ExpressionWork(), {})), TypeError);
-    assert.throws(() => new RuleWork(new ExpressionWork(Object.create(ValueWork.prototype))), TypeError);
-    assert.throws(() => new RuleWork(new ExpressionWork(new ValueWork(Object.create(Work.prototype)))), TypeError);
   });
   test("a constant checks the entire group and rejects a mismatched record schema", () => {
     const constant = bindTo(rulePlan([[], "dispute"]));
@@ -662,9 +598,7 @@ describe("work and bounds", () => {
   });
   test("65,536 occurrences split across tests fit; one more stops", () => {
     const tests = Array.from({ length: 32_768 }, () => [M(lit(TRUE)), "ignore"]);
-    const m = new RuleWork();
-    rulePlan([tests, "dispute"], [], m);
-    assert.equal(m.expressions.checked, 65_536);
+    rulePlan([tests, "dispute"], []);
     tests[32_767] = [M(not(lit(TRUE))), "ignore"];
     assert.throws(() => checkRule([tests, "dispute"], []), ExecutionLimit);
   });
@@ -686,55 +620,41 @@ describe("work and bounds", () => {
     // Each test: 1,023 predicate runs of one step and E's one leaf: 1,024. Times 1,024 tests.
     const group = Array.from({ length: 1_023 }, (_, i) => ptr(A, i, "uses", F));
     const tests = Array.from({ length: 1_024 }, () => [M(lit(FALSE)), "ignore"]);
-    const m = new RuleWork();
-    const j = judgeRule(bindTo(rulePlan([tests, "dispute"])), AF, group, m);
-    assert.equal(m.expressions.executed, 1_048_576);
-    assert.equal(m.predicateRuns, 1_047_552);
-    assert.equal(m.hits, 0);
+    const j = judgeRule(bindTo(rulePlan([tests, "dispute"])), AF, group);
     assert.equal(inspectJudgment(j).winner, null);
-    const over = new RuleWork();
-    assert.throws(() => judgeRule(bindTo(rulePlan([[...tests, [lit(FALSE), "ignore"]], "dispute"])), AF, group, over), ExecutionLimit);
-    assert.equal(over.expressions.executed, 1_048_576);
+    assert.throws(() => judgeRule(bindTo(rulePlan([[...tests, [lit(FALSE), "ignore"]], "dispute"])), AF, group), ExecutionLimit);
   });
   test("steps accumulate across tests", () => {
     // Two tests of M(true) on one entry: 1 + 1 steps each, 4 in all.
     const r = bindTo(rulePlan([[[M(lit(TRUE)), "ignore"], [M(lit(TRUE)), "ignore"]], "dispute"]));
-    judgeRule(r, BF, groupBF, new RuleWork(), { ...RULE_LIMITS, steps: 4 });
-    assert.throws(() => judgeRule(r, BF, groupBF, new RuleWork(), { ...RULE_LIMITS, steps: 3 }), ExecutionLimit);
+    judgeRule(r, BF, groupBF, { ...RULE_LIMITS, steps: 4 });
+    assert.throws(() => judgeRule(r, BF, groupBF, { ...RULE_LIMITS, steps: 3 }), ExecutionLimit);
   });
   test("components accumulate across sites", () => {
     // Each Text comparison of a role visits one component. Two sites on three entries: 6.
     const role = M(eq(field(P, "role"), lit(txt("uses"))));
     const r = bindTo(rulePlan([[[role, "ignore"], [role, "ignore"]], "dispute"]));
-    judgeRule(r, AF, groupAF, new RuleWork(), { ...RULE_LIMITS, components: 6 });
-    assert.throws(() => judgeRule(r, AF, groupAF, new RuleWork(), { ...RULE_LIMITS, components: 5 }), ExecutionLimit);
+    judgeRule(r, AF, groupAF, { ...RULE_LIMITS, components: 6 });
+    assert.throws(() => judgeRule(r, AF, groupAF, { ...RULE_LIMITS, components: 5 }), ExecutionLimit);
   });
   test("arithmetic accumulates across sites", () => {
     // 1/1 + 1/1 with widths a = b = c = d = 1: W = 3, a·d + b·c + b·d + W + W·(b + d) = 12.
     // Two sites on three entries: 72 units.
     const sum = M(eq(add(lit(n(1)), lit(n(1))), lit(n(2))));
     const r = bindTo(rulePlan(one(and(sum, sum))));
-    const m = new RuleWork();
-    judgeRule(r, AF, groupAF, m, { ...RULE_LIMITS, units: 72 });
-    assert.equal(m.expressions.arithmeticUnits, 72);
-    assert.throws(() => judgeRule(r, AF, groupAF, new RuleWork(), { ...RULE_LIMITS, units: 71 }), ExecutionLimit);
+    judgeRule(r, AF, groupAF, { ...RULE_LIMITS, units: 72 });
+    assert.throws(() => judgeRule(r, AF, groupAF, { ...RULE_LIMITS, units: 71 }), ExecutionLimit);
   });
   test("a skipped ordinary branch spends no arithmetic, but a predicate inside it can exhaust the allowance", () => {
     const sum = eq(add(lit(n(1)), lit(n(1))), lit(n(2)));
     const r = bindTo(rulePlan(one(ifThen(lit(TRUE), lit(TRUE), and(sum, M(sum))))));
-    const m = new RuleWork();
-    judgeRule(r, AF, groupAF, m, { ...RULE_LIMITS, units: 36 });
-    assert.equal(m.expressions.arithmeticUnits, 36, "three predicate runs of 12; the skipped sum adds nothing");
-    assert.throws(() => judgeRule(r, AF, groupAF, new RuleWork(), { ...RULE_LIMITS, units: 35 }), ExecutionLimit);
+    judgeRule(r, AF, groupAF, { ...RULE_LIMITS, units: 36 });
+    assert.throws(() => judgeRule(r, AF, groupAF, { ...RULE_LIMITS, units: 35 }), ExecutionLimit);
   });
   test("a reused meter accumulates counts and gets fresh allowances", () => {
     const r = bindTo(rulePlan([[[M(lit(TRUE)), "ignore"], [M(lit(TRUE)), "ignore"]], "dispute"]));
-    const m = new RuleWork();
     const limits: RuleLimits = { ...RULE_LIMITS, steps: 4 };
-    judgeRule(r, BF, groupBF, m, limits);
-    judgeRule(r, BF, groupBF, m, limits);
-    assert.equal(m.expressions.executed, 8);
-    assert.equal(m.predicateRuns, 4);
-    assert.equal(m.entries, 2);
+    judgeRule(r, BF, groupBF, limits);
+    judgeRule(r, BF, groupBF, limits);
   });
 });

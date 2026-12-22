@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  checkProgram, ProgramWork, programBytes, programCounts, programInstruction, programInterface, programOutput, programPin,
-  runArgument, runInstruction, runOperand, runPlan, runProgram, runResult, runResults, runSelection, runSequence, runStepInstruction,
-  type CheckProgramResult, type ProgramPlan, type ProgramRun, type RunProgramResult,
+  checkProgram, programBytes, programCounts, programInstruction, programInterface, programOutput, programPin, runArgument, runInstruction, runOperand, runPlan, runProgram, runResult, runResults, runSelection, runSequence, runStepInstruction, type CheckProgramResult, type ProgramPlan, type ProgramRun, type RunProgramResult,
 } from "../src/program.ts";
 import { lowered, PROGRAM_LIMITS, runProgramWith, runSymbolic } from "../src/internal/program.ts";
 import { encodeRequest } from "../src/request.ts";
-import { ExecutionLimit, FRACTION_BUDGET, Unimplemented, Work } from "../src/restricted.ts";
+import { ExecutionLimit, FRACTION_BUDGET, Unimplemented } from "../src/restricted.ts";
 import { sequenceEntries, sequenceEntry, sequenceStep, sequenceSteps } from "../src/sequence.ts";
 import { contributorsAt, inspectStrict, strictDemand, strictMisses, strictRange } from "../src/strict.ts";
 import { demandAt } from "../src/demands.ts";
@@ -98,8 +96,8 @@ describe("program bytes §8, by hand", () => {
 
 const refusal = (r: CheckProgramResult | RunProgramResult | { ok: true } | { ok: false; reason: string; site?: unknown }) =>
   r.ok ? "ok" : `${r.reason}${"site" in r ? " " + JSON.stringify(r.site) : ""}`;
-const checked = (h: string | Uint8Array, meter = new ProgramWork()): ProgramPlan => {
-  const r = checkProgram(typeof h === "string" ? unhex(h) : h, meter);
+const checked = (h: string | Uint8Array): ProgramPlan => {
+  const r = checkProgram(typeof h === "string" ? unhex(h) : h);
   assert.ok(r.ok, `program checks: ${refusal(r)}`);
   return r.plan;
 };
@@ -139,8 +137,7 @@ const EMPTY_HEADERS = clean(headers([]));
 
 describe("program bytes §8: the checked plan", () => {
   test("pin, interface and every instruction: operation, index, operands, parameters, checked occurrences and spans", () => {
-    const meter = new ProgramWork();
-    const plan = checked(SECTION8, meter);
+    const plan = checked(SECTION8);
     assert.equal(hex(programPin(plan)), "7d695490646524fc1c9f62ea07bc144127e0bc00e9d93609bb87795210b052aa");
     assert.equal(hex(programBytes(plan)), clean(SECTION8));
     assert.deepEqual(programCounts(plan), { parameters: 2, slots: 1, instructions: 12, outputs: 3 });
@@ -159,12 +156,6 @@ describe("program bytes §8: the checked plan", () => {
       [], [rows(0)], [rows(1)], [rows(1)], [rows(2), rows(3)], [rows(4)], [rows(5)], [rows(5)], [rows(6)], [rows(8), rows(7)], [rows(9)], [rows(10)],
     ]);
     assert.deepEqual(ins.map((x) => x.parameters), [[0, 1], [], [], [], [], [], [], [], [], [], [], []]);
-    // keys: two records of five; each filter: and, two eq of four and a literal each; both: two
-    // keys of three; ids and d: record and a key of three; issued: eq, a key of three and a literal;
-    // verified: two tuples of seven.
-    assert.deepEqual(ins.map((x) => x.checked), [10, 0, 11, 11, 6, 4, 0, 0, 5, 14, 4, 0]);
-    assert.equal(meter.expressions.checked, 65);
-    assert.equal(ins.reduce((n, x) => n + x.checked, 0), 65);
     const bytes = programBytes(plan);
     const span = (k: number) => ins[k]!.expressions.map((x) => [x.path, hex(bytes.subarray(x.start, x.end))]);
     assert.deepEqual(span(0), [[[2, 0], clean(keyRow("measurement", "report"))], [[2, 1], clean(keyRow("budget", "budget"))]]);
@@ -179,37 +170,18 @@ describe("program bytes §8: the checked plan", () => {
     assert.equal(typeHex(ins[11]!.result), clean(standalone(H_T, "80")));
     assert.deepEqual(programOutput(plan, 2), { name: "checked", type: iface.outputs[2]!.type, operand: rows(11) });
     // Twelve declarations of instructions, sixteen reads allowed; the reads count four.
-    assert.equal(meter.checks, 1);
   });
 });
 
 describe("program bytes §8: one run at Withdraw", () => {
-  test("checked alone: every result, every callback and the counts table", () => {
+  test("checked alone: every result and every callback", () => {
     const log: Call[] = [];
     const { store: s, evidence } = withdrawStore();
-    const meter = new ProgramWork();
-    const run = ran(runProgram(PLAN, ARGS, ["checked"], null, [M(s, log)], meter));
+    const run = ran(runProgram(PLAN, ARGS, ["checked"], null, [M(s, log)]));
     assert.deepEqual(runResults(run).map((x) => [x.label, x.output, enc(x.value)]), [["checked", 2, clean(HEADERS)]]);
     // Requests 0,1 at hits, 2,3 at bodies, 4,5 at proofs; again asks nothing.
     assert.deepEqual(log, [...callsFor("M", Q.slice(0, 2), evidence), ...callsFor("M", Q.slice(2, 4), evidence), ...callsFor("M", Q.slice(4, 6), evidence)]);
     assert.deepEqual(Array.from({ length: 12 }, (_, k) => enc(valueAt(run, k).value)), RESULTS);
-    // Instruction 0 spends ten; each filter six per wrong position and eleven per right one; the
-    // match twelve, ids eight, issued ten, verified twenty-eight and d eight.
-    assert.deepEqual(Array.from({ length: 12 }, (_, k) => valueAt(run, k).occurrences), [10, 0, 34, 34, 12, 8, 0, 0, 10, 28, 8, 0]);
-    assert.equal(meter.expressions.executed, 144);
-    assert.equal(meter.expressions.checked, 0);
-    assert.deepEqual([meter.marked, meter.executed, meter.steps, meter.assemblies], [12, 12, 4, 4]);
-    const d = meter.demands;
-    const sq = d.sequence;
-    assert.deepEqual([sq.uses, sq.useOctets, sq.entries, sq.hits], [8, 791, 6, 2]);
-    assert.deepEqual([sq.rowChecks, sq.rowCheckEntries], [3, 12]);
-    assert.deepEqual([d.lookups, d.verifications, d.candidates, d.octets, d.demands], [12, 14, 32, 9_335, 6]);
-    assert.deepEqual([sq.pins, sq.answers, sq.steps, sq.calls], [6, 6, 4, 1]);
-    // The local assembly checks are separate from the three cumulative ones: one per assembly.
-    assert.equal(d.implied.checks, 4);
-    assert.equal(sq.implied.checks, 3);
-    // Retained: twelve instructions with their thirteen operand links, four steps and one result.
-    assert.equal(meter.retained, 12 + 13 + 4 + 1);
   });
 
   test("a traced through again, d, the proof match, ids, both incoming rows, their demands and the two expressions", () => {
@@ -275,13 +247,11 @@ describe("program bytes §8: one run at Withdraw", () => {
       [["checked", "signed", "found"], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], ["found", "signed", "checked"], 6],
     ] as const) {
       const log: Call[] = [];
-      const meter = new ProgramWork();
-      const run = ran(runProgram(PLAN, ARGS, selection as unknown as string[], null, [M(withdrawStore().store, log)], meter));
+      const run = ran(runProgram(PLAN, ARGS, selection as unknown as string[], null, [M(withdrawStore().store, log)]));
       assert.deepEqual(executedSet(run, 12), ran_, selection.join());
       assert.deepEqual(runSelection(run), returned);
       assert.deepEqual(runResults(run).map((x) => x.label), returned);
       assert.equal(log.filter((c) => c.kind === "answer").length, requests);
-      assert.equal(meter.demands.demands, requests);
       assert.equal(hex(programPin(runPlan(run))), "7d695490646524fc1c9f62ea07bc144127e0bc00e9d93609bb87795210b052aa");
     }
     const all = ran(runProgram(PLAN, ARGS, ["checked", "signed", "found"], null, [M(withdrawStore().store, [])]));
@@ -293,9 +263,9 @@ describe("program bytes §8: one run at Withdraw", () => {
 describe("program bytes §8: same incoming links, different proofs", () => {
   const R = "03";
   const q = questions(R);
-  const runWith = (over: Record<number, Answer>, selection: string[], log: Call[] = [], meter = new ProgramWork()) => {
+  const runWith = (over: Record<number, Answer>, selection: string[], log: Call[] = []) => {
     const { store: s, evidence } = freshStore(answers(R, over));
-    return { result: runProgram(PLAN, ARGS, selection, null, [M(s, log, R)], meter), evidence };
+    return { result: runProgram(PLAN, ARGS, selection, null, [M(s, log, R)]), evidence };
   };
   const emptyProof = (i: number): Answer => ({ committed: EMPTY_P, delivered: EMPTY_P, candidates: [] });
 
@@ -323,8 +293,7 @@ describe("program bytes §8: same incoming links, different proofs", () => {
 
   test("both proof answers empty: d is empty and the demanded read at 11 is an executed step on zero keys", () => {
     const log: Call[] = [];
-    const meter = new ProgramWork();
-    const { result } = runWith({ 4: emptyProof(4), 5: emptyProof(5) }, ["checked"], log, meter);
+    const { result } = runWith({ 4: emptyProof(4), 5: emptyProof(5) }, ["checked"], log);
     const run = ran(result);
     assert.deepEqual(runResults(run).map((x) => enc(x.value)), [pub("empty H")]);
     assert.equal(enc(valueAt(run, 10).value), pub("empty d"));
@@ -334,7 +303,6 @@ describe("program bytes §8: same incoming links, different proofs", () => {
     assert.equal(inspectStrict(again.read!).rows, 0);
     // Three steps of two new questions: two pins, two answers and four lookups each.
     assert.equal(log.length, 24);
-    assert.deepEqual([meter.steps, meter.assemblies, meter.demands.sequence.uses], [4, 4, 6]);
   });
 
   test("b's proof response withheld: checked or signed refuse at instructions[7] after both questions; found alone succeeds", () => {
@@ -379,14 +347,12 @@ describe("program bytes §8: same incoming links, different proofs", () => {
 
     const none = (p: 0 | 1): Answer => ({ committed: clean(incomingResp(p, [])), delivered: clean(incomingResp(p, [])), candidates: [] });
     const log3: Call[] = [];
-    const meter = new ProgramWork();
-    const r3 = runWith({ 0: none(1), 1: none(0) }, ["checked"], log3, meter);
+    const r3 = runWith({ 0: none(1), 1: none(0) }, ["checked"], log3);
     const run = ran(r3.result);
     assert.deepEqual(runResults(run).map((x) => enc(x.value)), [pub("empty H")]);
     assert.deepEqual(executedSet(run, 12), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     assert.deepEqual([1, 6, 7, 11].map((k) => valueAt(run, k).step), [0, 1, 2, 3]);
     assert.deepEqual(log3, callsFor("M", q.slice(0, 2), r3.evidence));
-    assert.deepEqual([meter.steps, meter.demands.sequence.uses, meter.demands.demands], [4, 2, 2]);
   });
 
   test("rebinding report and budget: fresh keys on the same plan and meter; the old answers are never reused", () => {
@@ -399,14 +365,12 @@ describe("program bytes §8: same incoming links, different proofs", () => {
     ]);
     const { store: s, evidence } = freshStore(map);
     const log: Call[] = [];
-    const meter = new ProgramWork();
-    ran(runProgram(PLAN, ARGS, ["checked"], null, [M(withdrawStore().store, [])], meter));
-    const run = ran(runProgram(PLAN, [["budget", value(ref(o1))], ["report", value(ref(e))]], ["checked"], null, [M(s, log, R)], meter));
+    ran(runProgram(PLAN, ARGS, ["checked"], null, [M(withdrawStore().store, [])]));
+    const run = ran(runProgram(PLAN, [["budget", value(ref(o1))], ["report", value(ref(e))]], ["checked"], null, [M(s, log, R)]));
     assert.deepEqual(runResults(run).map((x) => enc(x.value)), [pub("empty H")]);
     assert.deepEqual(log, callsFor("M", [budgetAtO1, measurementAtE], evidence));
     assert.equal(enc(runArgument(run, 0)), clean(ref(e)));
     assert.equal(enc(valueAt(run, 0).value), clean(standalone(ar("0d", KEY_T), ar(key("budget", o1), key("measurement", e)))));
-    assert.deepEqual([meter.runs, meter.demands.demands, meter.demands.sequence.calls], [2, 8, 2]);
   });
 });
 
@@ -562,24 +526,21 @@ describe("programs §2 Inspect: a computed read on the rows of an earlier projec
     assert.deepEqual(out(both), [["present", clean(qValue([x]))], ["marked", clean(qValue([x]))]]);
     assert.deepEqual(executedSet(ran(both), 5), [0, 1, 2, 3, 4]);
     const l3: Call[] = [];
-    const meter = new ProgramWork();
-    const empty = runProgram(plan, [["keys", value(qValue([]))]], ["marked", "present"], null, [catalog("C", C1, l3).col], meter);
+    const empty = runProgram(plan, [["keys", value(qValue([]))]], ["marked", "present"], null, [catalog("C", C1, l3).col]);
     assert.deepEqual(out(empty), [["present", clean(qValue([]))], ["marked", clean(qValue([]))]]);
-    assert.deepEqual([l3.length, meter.steps, meter.assemblies, meter.demands.demands], [0, 2, 2, 0]);
+    assert.deepEqual(l3.length, 0);
   });
 
   test("a read on parameter keys after a pure instruction reuses the first read's entries", () => {
     const plan2 = checked(inspect({ again: true }));
     const log: Call[] = [];
     const c = catalog("C", C1, log, { pointers: "supply" });
-    const meter = new ProgramWork();
-    const run = ran(runProgram(plan2, [["keys", KEYS_XY()]], ["copy", "marked"], null, [c.col], meter));
+    const run = ran(runProgram(plan2, [["keys", KEYS_XY()]], ["copy", "marked"], null, [c.col]));
     assert.deepEqual(runResults(run).map((v) => [v.label, enc(v.value)]), [["marked", clean(qValue([x]))], ["copy", X_HEADERS]]);
     assert.deepEqual(log, [...callsFor("C", bodyQs, c.evidence), ...callsFor("C", [catQ(C1, "pointers", x)], c.evidence)]);
     const seq = runSequence(run);
     assert.deepEqual([0, 1, 2].map((t) => runStepInstruction(run, t)), [0, 2, 5]);
     assert.deepEqual([sequenceEntry(seq, 2, 0), sequenceEntry(seq, 2, 1)], [0, 1]);
-    assert.deepEqual([meter.demands.sequence.uses, meter.demands.sequence.hits, meter.demands.demands], [5, 2, 3]);
   });
 
   test("two columns in both orders: equal contributors and one completed miss per column; different names at equal coordinates", () => {
@@ -602,8 +563,7 @@ describe("programs §2 Inspect: a computed read on the rows of an earlier projec
     // Two names at the same coordinates: the same q bytes, separate entries, each route asked.
     const log: Call[] = [];
     const twin = [catalog("C", C1, log, { pointers: "supply" }), catalog("C2", C1, log, { pointers: "supply" })];
-    const meter = new ProgramWork();
-    const run = ran(runProgram(plan, [["keys", KEYS_XY()]], ["marked"], null, twin.map((t) => t.col), meter));
+    const run = ran(runProgram(plan, [["keys", KEYS_XY()]], ["marked"], null, twin.map((t) => t.col)));
     assert.deepEqual(runResults(run).map((v) => enc(v.value)), [clean(qValue([x]))]);
     assert.deepEqual(log.filter((c) => c.kind === "answer").map((c) => c.route), ["C", "C2", "C", "C2", "C", "C2"]);
     assert.equal(sequenceEntries(runSequence(run)), 6);
@@ -746,26 +706,23 @@ const withValues = (v: string, more: readonly string[] = [], outputs = [decl.out
 const REC_R = X.record(["ref", X.param("r")]);
 
 describe("values in a program", () => {
-  test("expression spans at [2,i], checked occurrences and referenced value parameters; duplicate rows coalesce", () => {
+  test("expression spans at [2,i] and referenced value parameters; duplicate rows coalesce", () => {
     const plan = checked(withValues(valuesOf(REF_ROW, [REC_R, REC_R])));
     const ins = programInstruction(plan, 0);
-    assert.deepEqual([ins.operation, ins.operands, ins.parameters, ins.checked], ["values", [], [0], 4]);
+    assert.deepEqual([ins.operation, ins.operands, ins.parameters], ["values", [], [0]]);
     const bytes = programBytes(plan);
     assert.deepEqual(ins.expressions.map((x) => [x.path, hex(bytes.subarray(x.start, x.end))]), [[[2, 0], clean(REC_R)], [[2, 1], clean(REC_R)]]);
     const run = ran(runProgram(plan, [["r", value(ref(x))], ["q", value(qValue([]))]], ["o"], null, []));
     assert.deepEqual(runResults(run).map((v) => enc(v.value)), [clean(qValue([x]))]);
     const v = valueAt(run, 0);
-    assert.equal(v.occurrences, 4);
     assert.deepEqual(v.values!.links(), { kind: "values", expressions: 2, contributors: [[0, 1]] });
     assert.deepEqual(v.values!.contributors(0), [0, 1]);
   });
 
   test("empty values: a typed empty result and no execution; a tuple row", () => {
     const plan = checked(withValues(valuesOf(REF_ROW, [])));
-    const meter = new ProgramWork();
-    const run = ran(runProgram(plan, [["r", value(ref(x))], ["q", value(qValue([]))]], ["o"], null, [], meter));
+    const run = ran(runProgram(plan, [["r", value(ref(x))], ["q", value(qValue([]))]], ["o"], null, []));
     assert.deepEqual(runResults(run).map((v) => enc(v.value)), [clean(qValue([]))]);
-    assert.equal(meter.expressions.executed, 0);
     assert.deepEqual(programInstruction(plan, 0).parameters, []);
     const TUP = ar("0f", ar("06", "00"));
     const tuplePlan = checked(withValues(valuesOf(TUP, [X.tuple(X.param("r"), X.literal("00", "f5"))]), [], [decl.out("o", ar("0d", TUP), opd("v", "rows"))]));
@@ -819,8 +776,8 @@ describe("values in a program", () => {
 });
 
 /** §8 at Withdraw selecting checked under lowered sequence limits. */
-const section8 = (limits: SequenceLimits, log: Call[] = [], meter = new ProgramWork()) =>
-  runProgramWith(PLAN, ARGS, ["checked"], null, [M(withdrawStore().store, log)], meter, PROGRAM_LIMITS, limits);
+const section8 = (limits: SequenceLimits, log: Call[] = []) =>
+  runProgramWith(PLAN, ARGS, ["checked"], null, [M(withdrawStore().store, log)], PROGRAM_LIMITS, limits);
 const FIRST_THREE = () => {
   const { evidence } = withdrawStore();
   return [...callsFor("M", Q.slice(0, 2), evidence), ...callsFor("M", Q.slice(2, 4), evidence), ...callsFor("M", Q.slice(4, 6), evidence)];
@@ -851,9 +808,7 @@ describe("limits across the reads of one run", () => {
     const plan = checked(chain(16));
     const columns = (n: number, log: Call[]) => Array.from({ length: n }, (_, j) => column(`c${j}`, { source: hex(Uint8Array.of(j)), revision: "01", boundary: "01" }, store(), log, true));
     // Empty keys: no use at all, yet 16 × 64 = 1,024 slot entries fit and 16 × 65 stop before any callback.
-    const meter = new ProgramWork();
-    assert.equal(refusal(runProgram(plan, [["q", value(qValue([]))]], ["o"], null, columns(64, []), meter)), "ok");
-    assert.deepEqual([meter.steps, meter.demands.sequence.uses], [16, 0]);
+    assert.equal(refusal(runProgram(plan, [["q", value(qValue([]))]], ["o"], null, columns(64, []))), "ok");
     const log: Call[] = [];
     assert.throws(() => runProgram(plan, [["q", value(qValue([]))]], ["o"], null, columns(65, log)), /1024 slot entries/);
     assert.deepEqual(log, []);
@@ -867,9 +822,7 @@ describe("limits across the reads of one run", () => {
   });
 
   test("logical question octets: 791 fit; 790 stop at again's second question", () => {
-    const meter = new ProgramWork();
-    assert.equal(refusal(section8(seqLimits({ useOctets: 791 }), [], meter)), "ok");
-    assert.equal(meter.demands.sequence.useOctets, 791);
+    assert.equal(refusal(section8(seqLimits({ useOctets: 791 }))), "ok");
     const log: Call[] = [];
     assert.throws(() => section8(seqLimits({ useOctets: 790 }), log), /790 octets of questions/);
     assert.deepEqual(log, FIRST_THREE());
@@ -903,7 +856,7 @@ describe("limits across the reads of one run", () => {
     const plan = checked(mix);
     const args: [string, Value][] = [["r", value(ref(x))], ["keys", value(qValue([y]))]];
     const go = (uses: number, selection: string[], log: Call[]) =>
-      runProgramWith(plan, args, selection, null, [catalog("C", C1, log).col], new ProgramWork(), PROGRAM_LIMITS, seqLimits({ uses }));
+      runProgramWith(plan, args, selection, null, [catalog("C", C1, log).col], PROGRAM_LIMITS, seqLimits({ uses }));
     const log2: Call[] = [];
     assert.equal(refusal(go(2, ["c", "p"], log2)), "ok");
     assert.equal(log2.filter((c) => c.kind === "answer").length, 2);
@@ -913,7 +866,7 @@ describe("limits across the reads of one run", () => {
     for (const one of [["c"], ["p"]]) assert.equal(refusal(go(1, one, [])), "ok");
   });
 
-  test("the fraction allowance is shared by the reads of one run: exact fit, and one over stops in the second read", () => {
+  test("the fraction allowance is shared by the reads of one run: each read fits alone, both together stop in the second read", () => {
     const two = program({
       params: [decl.param("k1", "relation", I_T), decl.param("k2", "relation", I_T)], slots: [decl.slot("s")],
       instructions: [decl.ins("h1", I_.read("s", "body", opd("k1"))), decl.ins("h2", I_.read("s", "body", opd("k2")))],
@@ -921,31 +874,26 @@ describe("limits across the reads of one run", () => {
     });
     const plan = checked(two);
     const c = { source: "52", revision: "01" };
+    // Each body carries one reduced fraction of 800 × 800 = 640,000 units: fits alone, crosses 1,048,576 together.
+    const XW = (w: number) => 1n << BigInt(8 * (w - 1));
+    const W1_SPEC: BodySpec = { pointers: [["a", tg.num(XW(800), XW(800) + 1n), null]] };
+    const W2_SPEC: BodySpec = { pointers: [["b", tg.num(XW(800), XW(800) + 1n), null]] };
+    const W1 = unhex(bodyHex(W1_SPEC));
+    const W2 = unhex(bodyHex(W2_SPEC));
+    const w1 = sha(W1);
+    const w2 = sha(W2);
     const slotFor = (log: Call[]) => {
       const s = store();
-      listed(s, catQ(c, "body", o1), clean(bodyResp([hr(o1, O1_SPEC)])), clean(bodyResp([hr(o1, O1_SPEC)])), [O1]);
-      listed(s, catQ(c, "body", e), clean(bodyResp([hr(e, E_SPEC)])), clean(bodyResp([hr(e, E_SPEC)])), [E]);
+      listed(s, catQ(c, "body", w1), clean(bodyResp([hr(w1, W1_SPEC)])), clean(bodyResp([hr(w1, W1_SPEC)])), [W1]);
+      listed(s, catQ(c, "body", w2), clean(bodyResp([hr(w2, W2_SPEC)])), clean(bodyResp([hr(w2, W2_SPEC)])), [W2]);
       return [column("R", { ...c, boundary: "01" }, s, log)];
     };
-    const args = (): [string, Value][] => [["k1", value(qValue([o1]))], ["k2", value(qValue([e]))]];
-    // The fraction units of each read, measured once on fresh meters.
-    const spent = (selection: string[]) => {
-      const m = new ProgramWork();
-      ran(runProgram(plan, args(), selection, null, slotFor([]), m));
-      return m.work.fractions;
-    };
-    const first = spent(["one"]);
-    const both = spent(["one", "two"]);
-    assert.ok(first > 0 && both > first, `${first} ${both}`);
-    const meter = (left: number) => {
-      const m = new ProgramWork();
-      Work.chargeFraction(m.work, FRACTION_BUDGET - left, 1);
-      return m;
-    };
-    assert.equal(refusal(runProgram(plan, args(), ["one", "two"], null, slotFor([]), meter(both))), "ok");
+    const args = (): [string, Value][] => [["k1", value(qValue([w1]))], ["k2", value(qValue([w2]))]];
+    assert.equal(refusal(runProgram(plan, args(), ["one"], null, slotFor([]))), "ok");
+    assert.equal(refusal(runProgram(plan, args(), ["two"], null, slotFor([]))), "ok");
     const log: Call[] = [];
-    assert.throws(() => runProgram(plan, args(), ["one", "two"], null, slotFor(log), meter(both - 1)), /fraction/);
-    assert.ok(log.some((l) => l.kind === "answer" && l.arg === catQ(c, "body", e)), "the second read was reached");
+    assert.throws(() => runProgram(plan, args(), ["one", "two"], null, slotFor(log)), /fraction/);
+    assert.ok(log.some((l) => l.kind === "answer" && l.arg === catQ(c, "body", w2)), "the second read was reached");
   });
 });
 
@@ -985,7 +933,6 @@ describe("an instruction between two reads", () => {
 
 describe("host behavior across computed reads", () => {
   test("a nested run inside a callback of a computed read, on the same meter, stays independent", () => {
-    const meter = new ProgramWork();
     const outer = withdrawStore();
     const log: Call[] = [];
     let inner: ProgramRun | null = null;
@@ -993,26 +940,23 @@ describe("host behavior across computed reads", () => {
     const pins = col.pins;
     (col as { pins: typeof pins }).pins = (q) => {
       // At again's absence, nest at the first proof question instead (a computed read).
-      if (inner === null && hex(encodeRequest(q)) === Q[4]) inner = ran(runProgram(PLAN, ARGS, ["found"], null, [M(withdrawStore().store, [])], meter));
+      if (inner === null && hex(encodeRequest(q)) === Q[4]) inner = ran(runProgram(PLAN, ARGS, ["found"], null, [M(withdrawStore().store, [])]));
       return pins(q);
     };
-    const run = ran(runProgram(PLAN, ARGS, ["checked"], null, [col], meter));
+    const run = ran(runProgram(PLAN, ARGS, ["checked"], null, [col]));
     assert.deepEqual(runResults(run).map((v) => enc(v.value)), [clean(HEADERS)]);
     assert.ok(inner !== null);
     assert.deepEqual(runResults(inner!).map((v) => enc(v.value)), [clean(IDS)]);
     assert.deepEqual(log, FIRST_THREE());
-    assert.deepEqual([meter.runs, meter.demands.demands, meter.demands.sequence.calls], [2, 8, 2]);
     assert.equal(sequenceEntries(runSequence(run)), 6);
     assert.equal(sequenceEntries(runSequence(inner!)), 2);
   });
 
   test("a thrown error at a computed read propagates with no run; the same plan and meter then run cleanly", () => {
-    const meter = new ProgramWork();
     const s = withdrawStore();
     s.store.answers.set(Q[5]!, () => { throw new Error("boom at proof a"); });
-    assert.throws(() => runProgram(PLAN, ARGS, ["checked"], null, [M(s.store, [])], meter), /boom at proof a/);
-    assert.equal(refusal(runProgram(PLAN, ARGS, ["checked"], null, [M(withdrawStore().store, [])], meter)), "ok");
-    assert.equal(meter.runRefusals, 0);
+    assert.throws(() => runProgram(PLAN, ARGS, ["checked"], null, [M(s.store, [])]), /boom at proof a/);
+    assert.equal(refusal(runProgram(PLAN, ARGS, ["checked"], null, [M(withdrawStore().store, [])])), "ok");
   });
 
   test("inspected copies, forged handles and bad positions", () => {
@@ -1069,8 +1013,8 @@ describe("host behavior across computed reads", () => {
 });
 
 describe("small named faults", () => {
-  const withdraw = (selection: string[], log: Call[] = [], meter = new ProgramWork()) =>
-    runProgram(PLAN, ARGS, selection, null, [M(withdrawStore().store, log)], meter);
+  const withdraw = (selection: string[], log: Call[] = []) =>
+    runProgram(PLAN, ARGS, selection, null, [M(withdrawStore().store, log)]);
   const fresh3 = (over: Record<number, Answer>, selection: string[], log: Call[] = []) =>
     runProgram(PLAN, ARGS, selection, null, [M(freshStore(answers("05", over)).store, log, "05")]);
 
@@ -1213,18 +1157,22 @@ describe("small named faults", () => {
       outputs: [decl.out("one", H_T, opd("h1", "rows")), decl.out("two", H_T, opd("h2", "rows"))],
     }));
     const c = { source: "52", revision: "01" };
+    const XW = (w: number) => 1n << BigInt(8 * (w - 1));
+    const W1_SPEC: BodySpec = { pointers: [["a", tg.num(XW(800), XW(800) + 1n), null]] };
+    const W2_SPEC: BodySpec = { pointers: [["b", tg.num(XW(800), XW(800) + 1n), null]] };
+    const W1 = unhex(bodyHex(W1_SPEC));
+    const W2 = unhex(bodyHex(W2_SPEC));
+    const w1 = sha(W1);
+    const w2 = sha(W2);
     const slotFor = () => {
       const s = store();
-      listed(s, catQ(c, "body", o1), clean(bodyResp([hr(o1, O1_SPEC)])), clean(bodyResp([hr(o1, O1_SPEC)])), [O1]);
-      listed(s, catQ(c, "body", e), clean(bodyResp([hr(e, E_SPEC)])), clean(bodyResp([hr(e, E_SPEC)])), [E]);
+      listed(s, catQ(c, "body", w1), clean(bodyResp([hr(w1, W1_SPEC)])), clean(bodyResp([hr(w1, W1_SPEC)])), [W1]);
+      listed(s, catQ(c, "body", w2), clean(bodyResp([hr(w2, W2_SPEC)])), clean(bodyResp([hr(w2, W2_SPEC)])), [W2]);
       return [column("R", { ...c, boundary: "01" }, s, [])];
     };
-    const args = (): [string, Value][] => [["k1", value(qValue([o1]))], ["k2", value(qValue([e]))]];
-    const m0 = new ProgramWork();
-    ran(runProgram(two, args(), ["one", "two"], null, slotFor(), m0));
-    const m = new ProgramWork();
-    Work.chargeFraction(m.work, FRACTION_BUDGET - m0.work.fractions + 1, 1);
-    assert.throws(() => runProgram(two, args(), ["one", "two"], null, slotFor(), m), ExecutionLimit);
+    const args = (): [string, Value][] => [["k1", value(qValue([w1]))], ["k2", value(qValue([w2]))]];
+    assert.equal(refusal(runProgram(two, args(), ["one"], null, slotFor())), "ok");
+    assert.throws(() => runProgram(two, args(), ["one", "two"], null, slotFor()), ExecutionLimit);
   });
 });
 
@@ -1244,9 +1192,7 @@ test("a read checks an inferred key schema without expanding it into a new type"
     instructions: [...projections, decl.ins("h", I_.read("s", "body", opd("p9", "rows")))],
     outputs: [decl.out("o", I_T, opd("q"))],
   });
-  const meter = new ProgramWork();
-  assert.equal(refusal(checkProgram(unhex(bytes), meter)), `invalid-program ${site("instructions", 10)}`);
+  assert.equal(refusal(checkProgram(unhex(bytes))), `invalid-program ${site("instructions", 10)}`);
   // The inferred type has 3 × 2^10 nodes. Only the explicit parameter and the
   // bounded key schema need constructing before rejecting this unused read.
-  assert.ok(meter.value.typeNodes < 32);
 });

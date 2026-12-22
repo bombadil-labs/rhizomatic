@@ -8,7 +8,7 @@ import { sharedEntry, sharedEntryFields, sharedUse, sharedUseCount, sharedUses }
 import { contributorsAt } from "../src/strict.ts";
 import { inspectValue, type Value, type ValueInput } from "../src/value.ts";
 import {
-  programInstruction, ProgramWork, runCandidate, runCorrection, runInstanceInstruction, runPlan, runProgramContext, runProgramObserved, runResults,
+  programInstruction, runCandidate, runCorrection, runInstanceInstruction, runPlan, runProgramContext, runProgramObserved, runResults,
   runShared, runStepInstruction,
   type Decision, type ObservedResult, type ProgramGraph, type ProgramRun,
 } from "../src/program.ts";
@@ -164,11 +164,10 @@ export interface Go {
   level?: "answer" | "candidates";
   log?: Call[];
   decide?: (d: Decision) => boolean | undefined;
-  meter?: ProgramWork;
   guard?: () => void;
 }
 export const go = (o: Go): ObservedResult => runProgramObserved(o.graph, argsOf(), o.labels ?? ["answer"], o.level ?? "candidates", null,
-  tableOf(o.lab, o.log ?? [], o.guard), bindOf(undefined, o.reversed), [], o.decide ?? (() => true), o.candidates ?? ["contributors"], o.meter);
+  tableOf(o.lab, o.log ?? [], o.guard), bindOf(undefined, o.reversed), [], o.decide ?? (() => true), o.candidates ?? ["contributors"]);
 export const ok = (r: ObservedResult) => {
   assert.ok(r.ok, `observed run succeeds: ${r.ok ? "" : `${r.reason} ${JSON.stringify(r.site)}`}`);
   return r;

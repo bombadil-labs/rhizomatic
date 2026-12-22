@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { exportReplay, ExportWork, type DisclosurePolicy, type MemberDisclosure } from "../src/export.ts";
+import { exportReplay, type DisclosurePolicy, type MemberDisclosure } from "../src/export.ts";
 import type { ReplayRecord } from "../src/retain.ts";
 import type { RootColumn } from "../src/root.ts";
 import { encodeRequest, makeRequest } from "../src/request.ts";
@@ -40,9 +40,8 @@ export function policyOf(grant: (m: MemberDisclosure) => boolean = () => true): 
 }
 export function exportWith(record: ReplayRecord, grant?: (m: MemberDisclosure) => boolean) {
   const p = policyOf(grant);
-  const meter = new ExportWork();
-  const r = exportReplay(record, p.policy, meter);
-  return { r, asked: p.asked, meter };
+  const r = exportReplay(record, p.policy);
+  return { r, asked: p.asked };
 }
 
 export interface FileRow {

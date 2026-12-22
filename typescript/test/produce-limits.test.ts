@@ -1,19 +1,18 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisBytes, basisLength, BasisWork, decodeBasis } from "../src/basis.ts";
+import { basisBytes, basisLength, decodeBasis } from "../src/basis.ts";
 import { encodeObservation, resultLength } from "../src/result.ts";
-import { bindRoot, RootWork } from "../src/root.ts";
+import { bindRoot } from "../src/root.ts";
 import { runProgramObserved, type Decision } from "../src/program.ts";
 import { selectionGraph } from "../src/publication.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { makeValue, type Value } from "../src/value.ts";
-import { isBasisLinks, linkCount, linkEntry, linkPosition, ProduceWork, runBasis } from "../src/produce.ts";
-import { runBasisFor, runCallsFor, CALL_LIMITS, CallWork, loweredCalls } from "../src/internal/calls.ts";
+import { isBasisLinks, linkCount, linkEntry, linkPosition, runBasis } from "../src/produce.ts";
+import { runBasisFor, runCallsFor, CALL_LIMITS, loweredCalls } from "../src/internal/calls.ts";
 import { BasisLinks } from "../src/internal/produce.ts";
 import { PROGRAM_LIMITS } from "../src/internal/program.ts";
 import { ROOT_LIMITS, loweredRoot } from "../src/internal/root.ts";
 import { BASIS_LIMITS, loweredBasis } from "../src/internal/basis.ts";
-import { ValueWork } from "../src/value.ts";
 import { sizeSegments } from "../src/internal/value/bytes.ts";
 import { ar, clean, hex, sha, tx, unhex } from "./hand.ts";
 import { decl, I_, opd, program, X } from "./policy-fixture.ts";
@@ -21,18 +20,18 @@ import { pairValue, selectionOf } from "./root-fixture.ts";
 import { A_T, rInputs } from "./produce-fixture.ts";
 import { Q_ARG, S_PUBLISHED } from "./basis-fixture.ts";
 import { arm, catalogStore, ctxColumn, decider, directSelection, ECHO16, KEYS, PAIR, SCAN } from "./entered-fixture.ts";
-import { nColumns, produce, runOf, site, type Inputs } from "./produce-fixture.ts";
+import { produce, runOf, site, type Inputs } from "./produce-fixture.ts";
 
 const lim = (o: Partial<typeof BASIS_LIMITS>) => loweredBasis({ ...BASIS_LIMITS, ...o });
 /** Run the entry with private limits, returning the result or the thrown stop. */
-function limited(o: Inputs, limits = BASIS_LIMITS, rootLimits = ROOT_LIMITS, meter = new ProduceWork()) {
+function limited(o: Inputs, limits = BASIS_LIMITS, rootLimits = ROOT_LIMITS) {
   const log: unknown[] = [];
   try {
     const r = runBasisFor(o.selection(), o.args(), o.answers, o.candidates ?? [], o.level ?? "basis", o.batch ?? false, o.clock ?? null,
-      o.table(log), o.assignments ?? [], o.restrictions ?? [], o.decide ?? (() => true), meter, limits, rootLimits, PROGRAM_LIMITS);
-    return { r, thrown: null, log, meter };
+      o.table(log), o.assignments ?? [], o.restrictions ?? [], o.decide ?? (() => true), limits, rootLimits, PROGRAM_LIMITS);
+    return { r, thrown: null, log };
   } catch (e) {
-    return { r: null, thrown: e, log, meter };
+    return { r: null, thrown: e, log };
   }
 }
 
@@ -66,25 +65,17 @@ describe("one fraction allowance across every pair of the item", () => {
     assert.deepEqual([unhex(F).length, sha(F)], [92, "b5ab973325bceb14b6f089c8f793b0561a1c01b2c2112ed2096f215503c3f1d4"]);
   });
   test("argument and output each cost 512 × 1,024 units: 3,199 octets fit exactly with the published digest", () => {
-    const m = new ProduceWork();
-    const p = produce(fInputs(), m);
+    const p = produce(fInputs());
     const b = runOf(p.r) && p.r.basis!;
     assert.deepEqual([basisLength(b), sha(hex(basisBytes(b)))], [3199, "81e96850901fc2a228f08da17e842dfd24b26d739da1b7a6f5aa3e34d9b3d84a"]);
-    // 2^4088 takes 512 octets and 2^8184 + 1 takes 1,024: 524,288 units per appearance, two appearances.
-    assert.equal(m.fractions, 2 * 512 * 1024);
-    assert.equal(m.basis.fractions, 2 * 512 * 1024);
   });
   test("designate also: the root and the Candidates result each fit separately, the combined Basis stops", () => {
-    const root = bindRoot(selectionOf(F, []), [["r", wideRow()]], ["out"], ["also"], "basis", false, null, [], [], [], () => true, new RootWork());
+    const root = bindRoot(selectionOf(F, []), [["r", wideRow()]], ["out"], ["also"], "basis", false, null, [], [], [], () => true);
     assert.ok(root.ok);
     const old = runProgramObserved(selectionGraph(selectionOf(F, [])), [["r", wideRow()]], ["out"], "candidates", null, [], [], [], () => true, ["also"]);
     assert.ok(old.ok);
     assert.ok(resultLength(encodeObservation(old.observation)) > 3000);
-    const m = new ProduceWork();
-    assert.throws(() => produce(fInputs(["also"]), m), ExecutionLimit);
-    // The execution succeeded; the item stopped while sized: nothing written, read or sealed.
-    assert.deepEqual([m.root.roots, m.bases, m.writtenOctets, m.basis.items], [1, 0, 0, 0]);
-    assert.ok(m.sizedOctets > 0);
+    assert.throws(() => produce(fInputs(["also"])), ExecutionLimit);
   });
 });
 
@@ -112,10 +103,7 @@ describe("the Number guard on actual neighbours of a filtered result", () => {
     const near = produce(inputs(1n << 8184n));
     runOf(near.r);
     assert.ok(decodeBasis(basisBytes(near.r.basis!)).ok);
-    const m = new ProduceWork();
-    assert.throws(() => produce(inputs(1n << 8192n), m), /Number comparison exceeds/);
-    assert.deepEqual([m.root.roots, m.bases, m.writtenOctets], [1, 0, 0]);
-    assert.ok(m.value.comparisons >= 1);
+    assert.throws(() => produce(inputs(1n << 8192n)), /Number comparison exceeds/);
   });
 });
 
@@ -126,7 +114,6 @@ describe("Basis ceilings fitted and crossed by one", () => {
     assert.ok(limited(pairCase(1, 1), lim({ octets: 640 })).r !== null);
     const x = limited(pairCase(1, 1), lim({ octets: 639 }));
     assert.ok(x.thrown instanceof ExecutionLimit);
-    assert.deepEqual([x.meter.writtenOctets, x.meter.bases], [0, 0]);
   });
   test("request entries, issuers per entry and issuer appearances: 2, 1 and 2 fit; one less stops before any entry is prepared", () => {
     for (const [o, fits] of [[{ requests: 2 }, true], [{ requests: 1 }, false], [{ issuers: 1 }, true], [{ issuers: 0 }, false],
@@ -135,16 +122,13 @@ describe("Basis ceilings fitted and crossed by one", () => {
       assert.equal(x.thrown === null, fits, JSON.stringify(o));
       if (!fits) assert.ok(x.thrown instanceof ExecutionLimit);
     }
-    const x = limited(pairCase(1, 1), lim({ requests: 1 }));
-    assert.deepEqual([x.meter.entries, x.meter.sizedOctets], [0, 0]);
   });
   test("request nodes: each key {(ref x)} and each empty response count; fit the sum, stop one below", () => {
-    // Key pair: type Set? No: a key is one record {ref: Ref}: type record 1 + Ref 1 = 2, payload record 1 + Ref 1 = 2: 4 nodes.
-    // Empty body response: type Set 1 + record 1 + key record (1 + 1) + value Header type; payload Set 1.
-    const read = new BasisWork();
+    // Key pair: record {ref: Ref} type (2) and payload (2): 4 nodes.
+    // Empty body response: type Set + record + key record (2) + value Header (11) = 15, payload Set 1: 16 nodes. Two entries: 40.
     const r = produce(pairCase(1, 1)).r;
-    assert.ok(decodeBasis(basisBytes(r.basis!), undefined, read).ok);
-    const nodes = read.requestNodes;
+    assert.ok(decodeBasis(basisBytes(r.basis!)).ok);
+    const nodes = 40;
     assert.ok(limited(pairCase(1, 1), lim({ requestNodes: nodes })).thrown === null);
     assert.ok(limited(pairCase(1, 1), lim({ requestNodes: nodes - 1 })).thrown instanceof ExecutionLimit);
     // Arguments: keys {(x)} is Set, record, Ref types (3) and Set, record, Ref payload (3): 6 nodes.
@@ -193,24 +177,23 @@ describe("which failure decides", () => {
     assert.ok(limited(pairCase(1, 1), BASIS_LIMITS, loweredRoot({ ...ROOT_LIMITS, octets: 160 })).thrown === null);
     const x = limited(pairCase(1, 1), BASIS_LIMITS, loweredRoot({ ...ROOT_LIMITS, octets: 159 }));
     assert.ok(x.thrown instanceof ExecutionLimit);
-    assert.deepEqual([x.log.length, x.meter.root.roots, x.meter.bases], [0, 0, 0]);
+    assert.equal(x.log.length, 0);
     const failing = pairCase(1, 1, {
       table: () => [{ ...(ctxColumnPlain("C") as object), answer: () => { throw new RangeError("host"); } }, ctxColumnPlain("D")],
     });
     const y = limited(failing);
     assert.ok(y.thrown instanceof RangeError || y.thrown instanceof Error);
-    assert.deepEqual([y.meter.bases, y.meter.entries], [0, 0]);
   });
-  test("lower only the 4.8 call total until its trace stops; the same inputs still produce a Basis", () => {
+  test("lower only the call total until its trace stops; the same inputs still produce a Basis", () => {
     const o = pairCase(1, 1);
     // Pair at (1,1) enters Scan 112 + Echo 125 + Scan 112 + Echo 125 = 474 call octets.
     assert.throws(() => runCallsFor(o.selection(), o.args(), o.answers, [], "basis", false, null, o.table([]), o.assignments, [], () => true,
-      new CallWork(), loweredCalls({ ...CALL_LIMITS, total: 473 })), ExecutionLimit);
+      loweredCalls({ ...CALL_LIMITS, total: 473 })), ExecutionLimit);
     assert.ok(runCallsFor(o.selection(), o.args(), o.answers, [], "basis", false, null, o.table([]), o.assignments, [], () => true,
-      new CallWork(), loweredCalls({ ...CALL_LIMITS, total: 474 })).outcome.ok);
+      loweredCalls({ ...CALL_LIMITS, total: 474 })).outcome.ok);
     const p = produce(o);
     runOf(p.r);
-    assert.deepEqual([p.meter.bases, basisLength(p.r.basis!)], [1, 640]);
+    assert.equal(basisLength(p.r.basis!), 640);
   });
   test("an Answer or Candidates request throws TypeError at the level check, before any column is read", () => {
     for (const level of ["answer", "candidates", "Basis", 1]) {
@@ -241,25 +224,23 @@ describe("host boundaries", () => {
     basisBytes(r.basis!);
     assert.deepEqual(a.reads, []);
   });
-  test("nested and successive executions on one meter: fresh allowances, accumulated counts", () => {
-    const m = new ProduceWork();
+  test("nested and successive executions each receive fresh allowances", () => {
     let inner = 0;
     const o = pairCase(1, 1, {
       decide: (d) => {
         if (d.kind === "execution" && inner === 0) {
           inner += 1;
           // The same fraction-heavy item fits in the nested call although the outer one is pending.
-          runOf(produce(fInputs(), m).r);
+          runOf(produce(fInputs()).r);
         }
         return true;
       },
     });
-    runOf(produce(o, m).r);
-    runOf(produce(fInputs(), m).r);
-    assert.deepEqual([m.executions, m.bases], [3, 3]);
-    assert.equal(m.fractions, 4 * 512 * 1024);
+    runOf(produce(o).r);
+    runOf(produce(fInputs()).r);
+    assert.equal(inner, 1);
   });
-  test("forged, proxied and foreign handles and meters throw TypeError; bad positions RangeError", () => {
+  test("forged, proxied and foreign handles throw TypeError; bad positions RangeError", () => {
     const p = produce(pairCase(1, 1));
     const links = p.r.links!;
     assert.ok(isBasisLinks(links));
@@ -273,11 +254,8 @@ describe("host boundaries", () => {
       assert.throws(() => linkEntry(links, bad as never), RangeError);
       assert.throws(() => linkPosition(links, bad as never), RangeError);
     }
-    assert.throws(() => linkEntry(links, 0, {} as never), TypeError);
     assert.throws(() => new (BasisLinks as unknown as new (...a: unknown[]) => unknown)(Symbol("basis links"), {}), TypeError);
     const o = pairCase(1, 1);
-    assert.throws(() => runBasis(o.selection(), o.args() as never, o.answers, [], "basis", false, null, o.table([]) as never, o.assignments as never, [],
-      () => true, new RootWork() as never), TypeError);
     assert.throws(() => runBasis({} as never, o.args() as never, o.answers, [], "basis", false, null, [], [], [], () => true), TypeError);
     assert.throws(() => runBasis(o.selection(), o.args() as never, o.answers, [], "basis", 1 as never, null, [], [], [], () => true), TypeError);
   });
@@ -306,49 +284,21 @@ describe("host boundaries", () => {
       { get pair() { return ++reads === 1 ? small : large; }, aggregate: 0 as const },
       { pair: large, aggregate: 0 as const },
     ];
-    assert.throws(() => sizeSegments(pieces, { octets: 6, levels: 128, pairNodes: 65_536, aggregates: [100, 0] },
-      new ValueWork(), { pair() {}, measured() {} }), ExecutionLimit);
+    assert.throws(() => sizeSegments(pieces, { octets: 6, levels: 128, pairNodes: 65_536, aggregates: [100, 0] }), ExecutionLimit);
     assert.equal(reads, 1);
   });
   test("a shadowed view cannot reduce the octet charge of a raw segment", () => {
     const raw = Object.defineProperty(new Uint8Array(7), "length", { value: 1 });
-    assert.throws(() => sizeSegments([raw], { octets: 6, levels: 128, pairNodes: 65_536, aggregates: [0, 0] },
-      new ValueWork(), { pair() {}, measured() {} }), ExecutionLimit);
+    assert.throws(() => sizeSegments([raw], { octets: 6, levels: 128, pairNodes: 65_536, aggregates: [0, 0] }), ExecutionLimit);
   });
   test("direct helper calls raise no ceiling", () => {
     const o = pairCase(1, 1);
     const p = produce(o);
-    assert.throws(() => sizeSegments([], { octets: 16_777_217, levels: 128, pairNodes: 65_536, aggregates: [0, 0] }, new ValueWork(),
-      { pair: () => {}, measured: () => {} }), TypeError);
-    assert.throws(() => sizeSegments([], { octets: 1, levels: 129, pairNodes: 65_536, aggregates: [0, 0] }, new ValueWork(),
-      { pair: () => {}, measured: () => {} }), TypeError);
-    assert.throws(() => sizeSegments([], { octets: 1, levels: 1, pairNodes: 1, aggregates: [262_145, 0] }, new ValueWork(),
-      { pair: () => {}, measured: () => {} }), TypeError);
+    assert.throws(() => sizeSegments([], { octets: 16_777_217, levels: 128, pairNodes: 65_536, aggregates: [0, 0] }), TypeError);
+    assert.throws(() => sizeSegments([], { octets: 1, levels: 129, pairNodes: 65_536, aggregates: [0, 0] }), TypeError);
+    assert.throws(() => sizeSegments([], { octets: 1, levels: 1, pairNodes: 1, aggregates: [262_145, 0] }), TypeError);
     assert.throws(() => loweredBasis({ ...BASIS_LIMITS, octets: BASIS_LIMITS.octets + 1 }), TypeError);
     // The Basis a caller can rebuild by hand is only ever a checked item: decodeBasis is the sole other source.
     assert.ok(decodeBasis(basisBytes(p.r.basis!)).ok);
-  });
-});
-
-describe("ordering and link work grows as N log N and lookups examine one position", () => {
-  test("Pair with one entry used twice, then growing tables: comparisons within N ceil(log2 N), octets within (N + B) ceil(log2 N)", () => {
-    const once = produce(pairCase(1, 1, { assignments: [["a", [0]], ["b", [0]]] }));
-    assert.deepEqual([linkCount(once.r.links!), once.meter.links, once.meter.tripleComparisons], [1, 2, 0]);
-    const m = new ProduceWork();
-    for (const p of [0, 0, 0]) linkEntry(once.r.links!, p, m);
-    assert.deepEqual([m.lookups, m.positions], [3, 3]);
-  });
-  test("a table of k names: comparisons and examined octets stay within the merge bound", () => {
-    for (const k of [1, 2, 3, 5, 8, 13]) {
-      // k read columns over one key: k entries in one step, names c0 … c(k−1) supplied in reverse.
-      const p = produce(nColumns(k));
-      const n = linkCount(p.r.links!);
-      assert.equal(n, k);
-      const rounds = Math.ceil(Math.log2(Math.max(n, 1)));
-      const B = p.meter.keyOctets + k * (2 + 4) + k * 4;
-      assert.ok(p.meter.tripleComparisons <= n * rounds, `${k}: ${p.meter.tripleComparisons}`);
-      assert.ok(p.meter.tripleOctets <= (n + B) * Math.max(rounds, 1), `${k}: ${p.meter.tripleOctets}`);
-      assert.equal(p.meter.links, 2 * n);
-    }
   });
 });

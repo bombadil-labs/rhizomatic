@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import type { BasisItem } from "../src/basis.ts";
-import { calculateBasis, CalculationWork, type BasisCalculation, type CalculateBasis } from "../src/calculation.ts";
+import { calculateBasis, type BasisCalculation, type CalculateBasis } from "../src/calculation.ts";
 import { calculateWith, loweredCalculation, CALCULATION_LIMITS, type CalculationLimits } from "../src/internal/calculation.ts";
-import { checkBasisInputs, InputsWork, type BasisInputs } from "../src/inputs.ts";
+import { checkBasisInputs, type BasisInputs } from "../src/inputs.ts";
 import type { ProgramGraph } from "../src/program.ts";
 import { produce as runProducer, type Inputs } from "./produce-fixture.ts";
 import { fresh } from "./inputs-fixture.ts";
@@ -10,29 +10,29 @@ export { concatenation } from "./helpers/cbor.ts";
 
 export { fresh };
 
-export function inputsOf(item: string | BasisItem, graph: ProgramGraph, meter: InputsWork = new InputsWork()): BasisInputs {
-  const r = checkBasisInputs(typeof item === "string" ? fresh(item) : item, graph, meter);
+export function inputsOf(item: string | BasisItem, graph: ProgramGraph): BasisInputs {
+  const r = checkBasisInputs(typeof item === "string" ? fresh(item) : item, graph);
   assert.ok(r.ok, "the prerequisites hold");
   return r.inputs;
 }
 
-export function stage(item: string | BasisItem, graph: ProgramGraph, meter: CalculationWork = new CalculationWork()): "inputs" | "fail" | "pass" {
+export function stage(item: string | BasisItem, graph: ProgramGraph): "inputs" | "fail" | "pass" {
   const r = checkBasisInputs(typeof item === "string" ? fresh(item) : item, graph);
   if (!r.ok) return "inputs";
-  return calculateBasis(r.inputs, meter).ok ? "pass" : "fail";
+  return calculateBasis(r.inputs).ok ? "pass" : "fail";
 }
 
 /** A successful calculation, asserted. */
-export function calculated(item: string | BasisItem | BasisInputs, graph: ProgramGraph | null, meter: CalculationWork = new CalculationWork()): BasisCalculation {
+export function calculated(item: string | BasisItem | BasisInputs, graph: ProgramGraph | null): BasisCalculation {
   const inputs = graph === null ? (item as BasisInputs) : inputsOf(item as string | BasisItem, graph);
-  const r = calculateBasis(inputs, meter);
+  const r = calculateBasis(inputs);
   assert.ok(r.ok, "the calculation passes");
   return r.calculation;
 }
 
 /** The calculation under private lower limits: every unnamed limit stays at its default. */
-export function calculateLowered(inputs: BasisInputs, lower: Partial<CalculationLimits>, meter: CalculationWork = new CalculationWork()): CalculateBasis {
-  return calculateWith(inputs, meter, loweredCalculation({ ...CALCULATION_LIMITS, ...lower }));
+export function calculateLowered(inputs: BasisInputs, lower: Partial<CalculationLimits>): CalculateBasis {
+  return calculateWith(inputs, loweredCalculation({ ...CALCULATION_LIMITS, ...lower }));
 }
 
 /** Keep the guard on the callbacks themselves, including any copy taken during execution. */
@@ -57,5 +57,5 @@ export function produce(o: Inputs) {
   return p;
 }
 /** The calculation of a Basis item under lowered limits. */
-export const calc = (basis: string, graph: ProgramGraph, lower: Partial<CalculationLimits> = {}, meter = new CalculationWork()) =>
-  calculateLowered(inputsOf(basis, graph), lower, meter);
+export const calc = (basis: string, graph: ProgramGraph, lower: Partial<CalculationLimits> = {}) =>
+  calculateLowered(inputsOf(basis, graph), lower);

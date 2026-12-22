@@ -11,10 +11,7 @@ import {
 import { standingDecision, standingTarget } from "../src/standing.ts";
 import { setSize, type Value } from "../src/value.ts";
 import {
-  checkProgram, programInstruction, programPin, ProgramWork, runCall, runCorrection, runDecision, runDecisions, runDemandSlot, runEntries,
-  runEntry, runInstance, runInstanceInstruction, runInstances, runProgramContext, runProgramSlots, runResults, runSequence, runShared,
-  runStepInstance, runStepInstruction, runStepKind, runStepSlot, runStepSlots,
-  type Decision, type ProgramGraph, type ProgramRun, type RunProgramResult,
+  checkProgram, programInstruction, programPin, runCall, runCorrection, runDecision, runDecisions, runDemandSlot, runEntries, runEntry, runInstance, runInstanceInstruction, runInstances, runProgramContext, runProgramSlots, runResults, runSequence, runShared, runStepInstance, runStepInstruction, runStepKind, runStepSlot, runStepSlots, type Decision, type ProgramGraph, type ProgramRun, type RunProgramResult,
 } from "../src/program.ts";
 import { POLICY } from "./calls-fixture.ts";
 import { graphOf, lazyValue, ran, refusal, value } from "./restrictions-helpers.ts";
@@ -38,7 +35,6 @@ interface Go {
   order?: readonly Component[];
   reversed?: boolean;
   log?: Call[];
-  meter?: ProgramWork;
   decide?: (d: Decision) => boolean | undefined;
   guard?: () => void;
 }
@@ -53,7 +49,7 @@ const assignmentsOf = (o: Go) => {
 const go = (o: Go = {}): RunProgramResult => runProgramContext(
   o.graph ?? GRAPHS[o.name ?? "One"](), o.argsReversed === true ? argsOf().reverse() : argsOf(), o.labels ?? ["verdicts", "support"], null,
   tableOf(o.lab ?? labOf(o.snap ?? "withdraw"), o.log ?? [], { ...(o.order === undefined ? {} : { order: o.order }), ...(o.guard === undefined ? {} : { guard: o.guard }) }),
-  assignmentsOf(o), [], o.decide ?? permit, o.meter);
+  assignmentsOf(o), [], o.decide ?? permit);
 const out = (run: ProgramRun) => runResults(run).map((x) => [x.label, enc(x.value)]);
 const steps = (run: ProgramRun) => sharedSteps(runShared(run));
 /** The site of each step: call path then instruction. */
@@ -242,13 +238,12 @@ const DECISIONS = (selection: readonly string[], name: Name = "One", order?: rea
 describe("program bytes §13: One and Two at every snapshot", () => {
   for (const s of SNAPSHOTS) {
     for (const name of ["One", "Two"] as const) {
-      test(`${name} at ${s}: outputs, the three ports of 24, the batches in order and the work table`, () => {
-        const m = new ProgramWork();
-        const graph = graphOf(ROOT[name], [POLICY], m);
+      test(`${name} at ${s}: outputs, the three ports of 24, the batches in order`, () => {
+        const graph = graphOf(ROOT[name], [POLICY]);
         const lab = labOf(s);
         const log: Call[] = [];
         const asked: Decision[] = [];
-        const run = ran(go({ graph, lab, log, meter: m, decide: (d) => (asked.push(d), true) }));
+        const run = ran(go({ graph, lab, log, decide: (d) => (asked.push(d), true) }));
         const x = EXPECTED[s][name];
         assert.deepEqual(out(run), [["verdicts", V12.verdicts(x.verdict)], ["support", V12.support(x.support)]]);
         const c = correctionOf(run);
@@ -265,21 +260,7 @@ describe("program bytes §13: One and Two at every snapshot", () => {
         assert.deepEqual(usedQuestions(run, lab), usesOf(s));
         assert.deepEqual(log, allCallsOf(lab));
         const w = WORK[s];
-        const d = m.demands;
-        assert.deepEqual([m.graphBodies, m.executedInstances, m.executed], [2, 2, 38]);
-        assert.deepEqual([m.expressions.checked, m.rules.expressions.checked], [199, 29]);
-        assert.deepEqual([m.expressions.executed, d.correct.rules.expressions.executed], [w.ordinary[name], w.rule]);
-        assert.equal(c.occurrences, w.rule);
-        assert.equal(m.operandRows, w.rows[name]);
-        assert.deepEqual([m.steps, m.widths], [8, 13]);
-        assert.equal(m.resultNodes, 122);
-        assert.deepEqual([d.correct.traversal.visits, d.correct.judgments], [w.visits, w.judgments]);
-        assert.deepEqual([d.sequence.uses, d.sequence.entries], [w.uses, w.entries]);
         assert.deepEqual([sharedUseCount(runShared(run)), sharedEntries(runShared(run)), runEntries(run)], [w.uses, w.entries, w.entries]);
-        assert.deepEqual([d.sequence.rowChecks, d.sequence.rowCheckEntries], [w.checks, w.across]);
-        assert.deepEqual([d.lookups, d.verifications], [w.lookups, w.verifications]);
-        assert.deepEqual([d.candidates, d.octets], [w.candidates, w.octets]);
-        assert.deepEqual([m.executionDecisions, m.slotDecisions, m.argumentDecisions, m.keyDecisions, m.correctionDecisions], [1, 5, 1, 7, 1]);
         assert.deepEqual(executedOf(run, 0), range(0, 32));
         assert.deepEqual(executedOf(run, 1), range(0, 6));
         assert.equal(runInstances(run), 2);
@@ -289,15 +270,12 @@ describe("program bytes §13: One and Two at every snapshot", () => {
 
   test("checking either graph: 199 ordinary and 29 rule occurrences; 24's fields by instruction", () => {
     for (const name of ["One", "Two"] as const) {
-      const m = new ProgramWork();
-      const plan = checkProgram(unhex(ROOT[name]), m);
+      const plan = checkProgram(unhex(ROOT[name]));
       assert.ok(plan.ok);
-      assert.deepEqual([m.rules.expressions.checked], [29]);
       const f = programInstruction(plan.plan, 24);
       assert.equal(f.operation, "correct");
       assert.deepEqual(f.operands, [{ kind: "instruction", instruction: 22, label: "rows" }, { kind: "instruction", instruction: 23, label: "rows" }]);
       assert.deepEqual(f.parameters, []);
-      assert.equal(f.checked, 29);
       assert.deepEqual(f.correct!.slots, { S: 3, H: 3, P: 3 });
       assert.deepEqual(f.correct!.names, { S: "changes", H: "changes", P: "changes" });
       assert.deepEqual(f.correct!.labels, ["survivors", "causes", "decisions"]);
@@ -566,8 +544,7 @@ describe("withhold each of the 21 Withdraw responses alone", () => {
       for (let k = 0; k <= 20; k += 1) {
         const lab = labOf("withdraw", { withhold: [k] });
         const log: Call[] = [];
-        const m = new ProgramWork();
-        const r = go({ name, lab, log, meter: m });
+        const r = go({ name, lab, log });
         const x = withheldAt(k);
         assert.deepEqual(r, { ok: false, reason: "incomplete", site: x.site }, `withhold ${k}`);
         const seen = new Set<number>();
@@ -586,20 +563,14 @@ describe("withhold each of the 21 Withdraw responses alone", () => {
     });
   }
   test("§13: without 17 the reader judges n → b and visits n, yet cannot establish whether n stands", () => {
-    const m = new ProgramWork();
-    const r = go({ lab: labOf("withdraw", { withhold: [17] }), meter: m });
+    const r = go({ lab: labOf("withdraw", { withhold: [17] }) });
     assert.deepEqual(r, { ok: false, reason: "incomplete", site: [["instructions", 24]] });
-    assert.deepEqual([m.demands.correct.judgments, m.demands.correct.traversal.visits], [1, 3]);
   });
   test("§13: without 20 both visit a, never visit n and refuse at 24; without 16 both visit n; without 1 both refuse at 1/1", () => {
     for (const name of ["One", "Two"] as const) {
-      const m20 = new ProgramWork();
-      assert.equal(refusal(go({ name, lab: labOf("withdraw", { withhold: [20] }), meter: m20 })), 'incomplete [["instructions",24]]');
-      assert.deepEqual([m20.demands.correct.traversal.visits, m20.demands.correct.judgments], [2, 0]);
-      const m16 = new ProgramWork();
-      assert.equal(refusal(go({ name, lab: labOf("withdraw", { withhold: [16] }), meter: m16 })), 'incomplete [["instructions",24]]');
+      assert.equal(refusal(go({ name, lab: labOf("withdraw", { withhold: [20] }) })), 'incomplete [["instructions",24]]');
+      assert.equal(refusal(go({ name, lab: labOf("withdraw", { withhold: [16] }) })), 'incomplete [["instructions",24]]');
       // M still witnesses n → b; neither test needs matching.
-      assert.deepEqual([m16.demands.correct.traversal.visits, m16.demands.correct.judgments], [3, 1]);
       assert.equal(refusal(go({ name, lab: labOf("withdraw", { withhold: [1] }) })), 'incomplete [["instructions",1],["instructions",1]]');
       assert.equal(refusal(go({ name, lab: labOf("withdraw", { withhold: [8] }) })), 'incomplete [["instructions",18]]');
     }

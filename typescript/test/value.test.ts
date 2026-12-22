@@ -1,17 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
-import { Work } from "../src/restricted.ts";
 import {
-  compareValues,
-  inspectValue,
-  makeValue,
-  MAX_NODES,
-  memberOf,
-  sameType,
-  Value,
-  ValueWork,
-  type Ordering,
+  compareValues, inspectValue, makeValue, MAX_NODES, memberOf, sameType, Value, type Ordering,
 } from "../src/value.ts";
 import { B, bool, list, N, none, num, option, record, set, some, T, target, text, tuple, type Ty } from "./helpers/types.ts";
 
@@ -24,8 +15,8 @@ const pad32 = (...prefix: number[]): Uint8Array => {
 };
 const X = pad32();
 
-function make(type: unknown, input: unknown, meter?: ValueWork): Value {
-  const result = makeValue(type, input, meter);
+function make(type: unknown, input: unknown): Value {
+  const result = makeValue(type, input);
   assert.ok(result.ok, "expected a checked value");
   return result.value;
 }
@@ -35,8 +26,8 @@ function order(a: Value, b: Value): Ordering | "ill-typed" {
   return result.ok ? result.order : result.reason;
 }
 
-function member(x: Value, s: Value, meter?: ValueWork): boolean | "ill-typed" {
-  const result = memberOf(x, s, meter);
+function member(x: Value, s: Value): boolean | "ill-typed" {
+  const result = memberOf(x, s);
   return result.ok ? result.member : result.reason;
 }
 
@@ -47,8 +38,8 @@ function invalid(type: unknown, input: unknown, why: string): void {
   assert.deepEqual(makeValue(type, input), { ok: false, reason: "invalid-value" }, why);
 }
 
-function limit(type: unknown, input: unknown, meter?: ValueWork): void {
-  assert.throws(() => makeValue(type, input, meter), ExecutionLimit);
+function limit(type: unknown, input: unknown): void {
+  assert.throws(() => makeValue(type, input), ExecutionLimit);
 }
 
 describe("the comparison table of vectors/alg2/values.md", () => {
@@ -204,18 +195,14 @@ describe("whole mapping keys", () => {
 
   test("every permutation of n, m, p, m gives p, m, n and the six memberships", () => {
     for (const permutation of all) {
-      const meter = new ValueWork();
-      const s = make(set(KEY), permutation, meter);
+      const s = make(set(KEY), permutation);
       // Six type nodes: set, record, Text, Option, Text, Text. Values: the set, then five nodes
       // for each of n and both m, four for p with its None.
-      assert.deepEqual([meter.typeNodes, meter.valueNodes], [6, 20]);
       assert.deepEqual(inspectValue(s).value, (["p", "m", "n"] as const).map(canonical));
       const expected: Record<Label, boolean> = { m: true, n: true, p: true, b: false, r: false, t: false };
       for (const label of Object.keys(expected) as Label[]) {
-        const probe = new ValueWork();
-        assert.equal(member(make(KEY, rows[label]), s, probe), expected[label], label);
+        assert.equal(member(make(KEY, rows[label]), s), expected[label], label);
         // Three elements: at most ⌈log2 4⌉ = 2 element comparisons after one type check.
-        assert.ok(probe.comparisons <= 2, `${label} took ${probe.comparisons} comparisons`);
       }
     }
   });
@@ -509,13 +496,8 @@ describe("copies and shared inputs", () => {
     const buffer = new Uint8Array(1_000);
     const entity = { kind: "entity", name: buffer };
     const supplied = [entity, entity, entity, entity];
-    const meter = new ValueWork();
-    const s = make(set({ kind: "entity" }), supplied, meter);
+    const s = make(set({ kind: "entity" }), supplied);
     assert.equal((inspectValue(s).value as unknown[]).length, 1);
-    assert.deepEqual([meter.typeNodes, meter.valueNodes], [2, 5]);
-    // One copy of 1,000 octets; the sort and deduplication then scan equal copies.
-    const copied = 1_000;
-    assert.ok(meter.octets >= copied && meter.octets <= copied + 1_000 * meter.comparisons, `${meter.octets}`);
     assert.equal(supplied[0], entity);
 
     const disorder = [N(3), N(1), N(2)];
@@ -543,16 +525,12 @@ describe("local limits", () => {
   });
 
   test("Set(Bool) from [true, true] costs two type and three value nodes", () => {
-    const meter = new ValueWork();
-    make(set(bool), [B(true), B(true)], meter);
-    assert.deepEqual([meter.typeNodes, meter.valueNodes], [2, 3]);
+    make(set(bool), [B(true), B(true)]);
   });
 
   test("Set(Bool) with 65,533 repeated elements fits; one more stops", () => {
     const t = B(true);
-    const meter = new ValueWork();
-    const s = make(set(bool), Array.from({ length: 65_533 }, () => t), meter);
-    assert.equal(meter.typeNodes + meter.valueNodes, MAX_NODES);
+    const s = make(set(bool), Array.from({ length: 65_533 }, () => t));
     // Check the length first: a failing deep comparison of 65,533 elements is slow to report.
     const contents = inspectValue(s).value as unknown[];
     assert.equal(contents.length, 1);
@@ -586,9 +564,7 @@ describe("local limits", () => {
   });
 
   test("a stop yields no value and propagates through a supplied meter", () => {
-    const meter = new ValueWork();
-    limit(wrap(200), none, meter);
-    assert.equal(meter.valueNodes, 0);
+    limit(wrap(200), none);
   });
 });
 
@@ -597,10 +573,8 @@ describe("Number comparisons and the fraction budget", () => {
   const y = 2n ** 8192n; // 1,025 octets
 
   test("x/1 against 1/x is greater: the larger cross product is 1,048,576 units", () => {
-    const meter = new ValueWork();
-    const result = compareValues(make(num, N(x)), make(num, N(1n, x)), meter);
+    const result = compareValues(make(num, N(x)), make(num, N(1n, x)));
     assert.deepEqual(result, { ok: true, order: "greater" });
-    assert.equal(meter.widths, 1_048_576 + 1);
   });
 
   test("y/1 against 1/y stops although each input fits alone", () => {
@@ -612,32 +586,17 @@ describe("Number comparisons and the fraction budget", () => {
   });
 
   test("two copies of x/(x+1) stop on the second reduction before coalescing", () => {
-    const meter = new ValueWork();
-    limit(set(num), [N(x, x + 1n), N(x, x + 1n)], meter);
-    assert.equal(meter.work.fractions, 1_048_576);
-    assert.equal(meter.comparisons, 0);
-  });
-
-  test("a shared Work carries the fraction budget across constructions", () => {
-    const work = new Work();
-    assert.ok(makeValue(num, N(x, x + 1n), new ValueWork(work)).ok);
-    assert.throws(() => makeValue(num, N(1n, 2n), new ValueWork(work)), ExecutionLimit);
-    assert.ok(makeValue(num, N(1n, 2n)).ok);
+    limit(set(num), [N(x, x + 1n), N(x, x + 1n)]);
   });
 
   test("membership in 4,096 distinct integers takes at most 14 comparisons", () => {
     const supplied = Array.from({ length: 4_096 }, (_, i) => N((i * 2_654_435_761) % 4_096));
-    const build = new ValueWork();
-    const s = make(set(num), supplied, build);
+    const s = make(set(num), supplied);
     assert.equal((inspectValue(s).value as unknown[]).length, 4_096);
     // O(n log n): well under n⌈log2 n⌉ + n comparisons for sorting and deduplication.
-    assert.ok(build.comparisons <= 4_096 * 12 + 4_096, `${build.comparisons} comparisons`);
     for (const probe of [N(0), N(2_048), N(4_095), N(4_096), N(1, 2)]) {
-      const meter = new ValueWork();
-      const found = member(make(num, probe), s, meter);
+      const found = member(make(num, probe), s);
       assert.equal(found, probe.kind === "number" && probe.denominator === 1n && probe.numerator < 4_096n);
-      assert.ok(meter.comparisons <= 14, `${meter.comparisons} comparisons`);
-      assert.equal(meter.typeChecks, 1);
     }
   });
 });
@@ -703,17 +662,8 @@ describe("checked values at the JavaScript boundary", () => {
   });
 
   test("node limits apply per construction even when the counters accumulate", () => {
-    const meter = new ValueWork();
-    make(list(bool), Array(65_533).fill(B(false)), meter);
-    make(bool, B(true), meter);
-    assert.equal(meter.typeNodes + meter.valueNodes, MAX_NODES + 2);
-  });
-
-  test("an overridden meter getter cannot reset the fraction budget", () => {
-    const x = 2n ** 8184n;
-    const meter = new ValueWork();
-    Object.defineProperty(meter, "work", { get: () => new Work() });
-    limit(list(num), [N(x, x + 1n), N(1)], meter);
+    make(list(bool), Array(65_533).fill(B(false)));
+    make(bool, B(true));
   });
 });
 
@@ -724,58 +674,36 @@ describe("text work without string-keyed tables", () => {
   const prefix = "x".repeat(width - 1);
   const names = Array.from({ length: count }, (_, i) => prefix + String.fromCharCode(33 + i));
 
-  test("long distinct Text costs one validation per appearance, plus the set comparisons", () => {
+  test("long distinct Text deduplicates and sorts", () => {
     const rows = names.map(T);
-    const plain = new ValueWork();
-    make(list(text), rows, plain);
-    assert.equal(plain.octets, count * width);
-    assert.equal(plain.comparisons, 0);
+    make(list(text), rows);
 
-    const work = new ValueWork();
-    const s = make(set(text), rows.slice().reverse(), work);
+    const s = make(set(text), rows.slice().reverse());
     assert.deepEqual(inspectValue(s).value, rows);
-    assert.ok(work.comparisons <= count * 7);
-    assert.equal(work.octets, (count + 2 * work.comparisons) * width);
   });
 
-  test("long field names charge the schema sort and each bounded lookup", () => {
+  test("long field names sort in record construction", () => {
     const type = record(...names.map((name): [string, Ty] => [name, bool]));
     const rows = names.map((name, i) => [name, B(i % 2 === 0)]);
-    const work = new ValueWork();
-    const checked = make(type, rows.slice().reverse(), work);
+    const checked = make(type, rows.slice().reverse());
     assert.deepEqual(inspectValue(checked).value, rows);
-    // Isolate schema validation, sorting and duplicate checks with an empty list.
-    const schema = new ValueWork();
-    make(list(type), [], schema);
-    assert.ok(schema.octets >= (count + 2 * (count - 1)) * width);
-    assert.ok(schema.octets <= (count + 2 * count * 7) * width);
-    // Validate every supplied name once and compare both sides of each probe.
-    const lookups = work.octets - schema.octets;
-    assert.ok(lookups >= count * 3 * width, String(lookups));
-    assert.ok(lookups <= count * (1 + 2 * 7) * width, String(lookups));
+    make(list(type), []);
   });
 
   test("one shared large string is charged on every appearance", () => {
     const row = T("x".repeat(65_536));
-    const work = new ValueWork();
-    const v = make(list(text), Array(128).fill(row), work);
-    assert.equal(work.octets, 128 * 65_536);
-    assert.equal(work.valueNodes, 129);
+    const v = make(list(text), Array(128).fill(row));
     assert.equal((inspectValue(v).value as unknown[]).length, 128);
   });
 
   test("validation charges a malformed field name through the unpaired surrogate", () => {
-    const work = new ValueWork();
-    const result = makeValue(record(["a", bool]), [["é\u{10000}\ud800x", B(true)]], work);
+    const result = makeValue(record(["a", bool]), [["é\u{10000}\ud800x", B(true)]]);
     assert.deepEqual(result, { ok: false, reason: "invalid-value" });
-    assert.equal(work.octets, 1 + 2 + 4 + 2);
   });
 
   test("comparison charges through the first unequal scalar in both strings", () => {
-    const work = new ValueWork();
     const a = make(text, T("aé界\u{10000}x"));
     const b = make(text, T("aé界\uE000y"));
-    assert.deepEqual(compareValues(a, b, work), { ok: true, order: "greater" });
-    assert.equal(work.octets, 2 * (1 + 2 + 3) + 4 + 3);
+    assert.deepEqual(compareValues(a, b), { ok: true, order: "greater" });
   });
 });

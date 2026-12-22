@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { CalculationWork, calculationDiscovery, calculationDiscoveryContributors, calculationUses } from "../src/calculation.ts";
+import { calculationDiscovery, calculationDiscoveryContributors, calculationUses } from "../src/calculation.ts";
 import { resolveProgram, runDiscovery, runInstruction, runShared, type ProgramRun } from "../src/program.ts";
 import { sharedDiscoveryContributors, sharedDiscoveryDemand, sharedDiscoveryMisses, sharedEntryFields } from "../src/shared.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
@@ -90,11 +90,8 @@ describe("§48: change the support", () => {
     // Where the first difference is detected: one execution and all three assemblies, then the final
     // comparisons stop at the second, the Basis. The lengths differ (6,190 vs 5,815), so no Basis
     // octet is examined. All 10,447 examined octets belong to the equal evaluation.
-    assert.deepEqual([v.meter.executions, v.meter.assemblies, v.meter.comparisons, v.meter.comparedOctets], [1, 3, 2, 10447]);
-    assert.deepEqual([v.meter.bases.equalities, v.meter.bases.equalityOctets], [1, 0]);
     const own = verifyEcho(claimOfItems(X));
-    assert.deepEqual([own.meter.bases.equalities, own.meter.bases.equalityOctets], [1, 6190]);
-    assert.deepEqual([own.r.ok, own.meter.comparisons], [true, 3], "a success compares all three items");
+    assert.deepEqual(own.r.ok, true, "a success compares all three items");
     assert.equal(verifyEcho(claim, { vary: withoutA }).r.ok, false, "nor against the second holding's evidence");
   });
 
@@ -104,9 +101,7 @@ describe("§48: change the support", () => {
     assert.equal(m.entryOf[16], 7);
     const requests = arrayItems(X.basis)[9]!;
     const basis = replaceItem(X.basis, 9, removeAt(requests, 7));
-    const meter = new CalculationWork();
-    assert.equal(stage(basis, GRAPH, meter), "fail", "inputs pass, the calculation fails");
-    assert.deepEqual([meter.lookups, meter.misses, meter.discoveryUses, meter.instructions, meter.negatives], [17, 1, 16, 1, 1]);
+    assert.equal(stage(basis, GRAPH), "fail", "inputs pass, the calculation fails");
     const claim = { ...claimOfItems(X), basis, replay: handReplay(X.evaluation, basis) };
     assert.equal(verifyEcho(claim).r.ok, false);
   });
@@ -174,8 +169,7 @@ describe("§48: a conditional cycle", () => {
   const changed = withResults(replaceItem(X.basis, 9, changedRequests));
 
   test("the changed Basis calculates: f first in citing, the new Pointer first in citations, one row and one copy, no new use", () => {
-    const meter = new CalculationWork();
-    assert.equal(stage(changed, GRAPH, meter), "pass");
+    assert.equal(stage(changed, GRAPH), "pass");
     const calc = calculated(changed, GRAPH);
     assert.equal(calculationUses(calc), 20, "the same twenty uses: f was already reached");
     const d = calculationDiscovery(calc, 0);

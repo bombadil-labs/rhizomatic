@@ -10,7 +10,7 @@ import { claimOf } from "./question-fixture.ts";
 import { rootHex, type RootSpec } from "./invocation-fixture.ts";
 import { R_PROGRAM } from "./produce-fixture.ts";
 import { Q_ARG } from "./basis-fixture.ts";
-import { check, clean, hex, holding, J, K, LISTED_LIMITS, ListedWork, matchOf, member, oneRecipient, pin, sha, unhex, WITHDRAW_PINS, type Holdings } from "./listed-fixture.ts";
+import { check, clean, hex, holding, J, K, LISTED_LIMITS, matchOf, member, oneRecipient, pin, sha, unhex, WITHDRAW_PINS, type Holdings } from "./listed-fixture.ts";
 import { labOf } from "./handoff-fixture.ts";
 
 const FOUR_BASIS = hex(basisBytes(retain(nineInputs("z,aa", true, [X], [X2])).r.basis!));
@@ -29,13 +29,8 @@ describe("§15 at masks 15 and 7: every joint limit fits and crosses by one", ()
       const fit = { ...FIT, authentications };
       const c = check(d, () => BOTH(), ALL, { limits: fit });
       assert.ok(c.r.ok);
-      assert.deepEqual([c.meter.demands.demands, c.meter.demands.rosters, c.meter.demands.members, c.meter.demands.candidates, c.meter.demands.octets],
-        [2, 4, 2, 12, 2702]);
-      assert.deepEqual([c.meter.lookups, c.meter.indexed, c.meter.additional], [6, authentications, authentications - 3]);
       for (const k of Object.keys(fit) as (keyof typeof fit)[]) {
-        const m = new ListedWork();
-        assert.throws(() => check(d, () => BOTH(), ALL, { limits: { ...fit, [k]: fit[k] - 1 }, meter: m }), ExecutionLimit, k);
-        assert.deepEqual([m.passes, m.negatives], [0, 0], `${k}: no result`);
+        assert.throws(() => check(d, () => BOTH(), ALL, { limits: { ...fit, [k]: fit[k] - 1 } }), ExecutionLimit, k);
       }
     }
   });
@@ -43,18 +38,15 @@ describe("§15 at masks 15 and 7: every joint limit fits and crosses by one", ()
   test("stops: entries before the first roster call; rosters as each arrives; the proof count before any lookup", () => {
     const d = fifteen(MASK15);
     const calls = (limits: object) => {
-      const m = new ListedWork();
       let rosters = 0;
       let lookups = 0;
-      assert.throws(() => check(d, () => { rosters += 1; return BOTH(); }, { get: (r) => { lookups += 1; return ALL.get(r); } }, { limits, meter: m }), ExecutionLimit);
-      return [rosters, lookups, m.indexed];
+      assert.throws(() => check(d, () => { rosters += 1; return BOTH(); }, { get: (r) => { lookups += 1; return ALL.get(r); } }, { limits }), ExecutionLimit);
+      return [rosters, lookups];
     };
-    assert.deepEqual(calls({ entries: 1 }), [0, 0, 0]);
-    assert.deepEqual(calls({ rosters: 3 }), [2, 0, 0]);
+    assert.deepEqual(calls({ entries: 1 }), [0, 0]);
+    assert.deepEqual(calls({ rosters: 3 }), [2, 0]);
     // A throwing resolver is never reached when the proof count crosses.
-    const m = new ListedWork();
-    assert.throws(() => check(d, () => BOTH(), { get: () => { throw new Error("a lookup"); } }, { limits: { authentications: 3 }, meter: m }), ExecutionLimit);
-    assert.deepEqual([m.rosterCalls, m.indexed, m.lookups], [2, 0, 0]);
+    assert.throws(() => check(d, () => BOTH(), { get: () => { throw new Error("a lookup"); } }, { limits: { authentications: 3 } }), ExecutionLimit);
   });
 
   test("a pin mismatch with zero proof allowance is a plain negative; matching pins then cross", () => {
@@ -69,21 +61,11 @@ describe("§15 at masks 15 and 7: every joint limit fits and crosses by one", ()
     let calls = 0;
     const mismatch = check(d, () => ++calls === 1 ? BOTH() : [], ALL, { limits: { octets: 0 } });
     assert.deepEqual(mismatch.r, { ok: false });
-    assert.deepEqual([calls, mismatch.meter.indexed, mismatch.meter.demands.octets], [2, 0, 0]);
-    // 89 octets per question, including the second copy. Only 178 reaches a body lookup.
-    for (const [octets, charged, lookups] of [[0, 0, 0], [88, 0, 0], [89, 89, 0], [177, 89, 0], [178, 178, 1]] as const) {
-      const m = new ListedWork();
-      assert.throws(() => check(d, BOTH, ALL, { limits: { octets }, meter: m }), ExecutionLimit);
-      assert.deepEqual([m.rosterCalls, m.indexed, m.demands.octets, m.lookups], [2, 4, charged, lookups]);
+    assert.equal(calls, 2);
+    // 89 octets per question, including the second copy.
+    for (const octets of [0, 88, 89, 177, 178]) {
+      assert.throws(() => check(d, BOTH, ALL, { limits: { octets } }), ExecutionLimit);
     }
-  });
-
-  test("a shadowed value getter cannot redirect the additional proof check to a different meter", () => {
-    const meter = new ListedWork();
-    const other = new ListedWork();
-    Object.defineProperty(meter.demands, "value", { value: other.demands.value });
-    assert.ok(check(fifteen(MASK15), BOTH, ALL, { meter }).r.ok);
-    assert.deepEqual([meter.demands.verifications, other.demands.verifications], [7, 0]);
   });
 
   test("an early failed observation does not prevent a later delivery crossing", () => {
@@ -92,18 +74,12 @@ describe("§15 at masks 15 and 7: every joint limit fits and crosses by one", ()
     const noSilence = holding([O_BODY, C_BODY]);
     const ok = check(d, () => BOTH(), noSilence, { limits: { ...FIT, authentications: 4 } });
     assert.deepEqual(ok.r, { ok: false });
-    // Delivered: a null for the silence (its first proof is not delivered with null), then O and C at aa: 4 candidates; the same at z.
-    assert.deepEqual([ok.meter.lookups, ok.meter.absent, ok.meter.demands.candidates], [6, 2, 8]);
-    const m = new ListedWork();
-    assert.throws(() => check(d, () => BOTH(), noSilence, { limits: { candidates: 7 }, meter: m }), ExecutionLimit);
-    assert.deepEqual([m.negatives, m.lookups], [0, 6]);
+    assert.throws(() => check(d, () => BOTH(), noSilence, { limits: { candidates: 7 } }), ExecutionLimit);
   });
 
-  test("no allowance carries across checks on one meter", () => {
+  test("no allowance carries across checks", () => {
     const d = fifteen(MASK15);
-    const m = new ListedWork();
-    for (let i = 0; i < 3; i += 1) assert.ok(check(d, () => BOTH(), ALL, { limits: { ...FIT, authentications: 4 }, meter: m }).r.ok);
-    assert.deepEqual([m.checks, m.passes, m.demands.candidates, m.demands.octets, m.additional], [3, 3, 36, 3 * 2702, 3]);
+    for (let i = 0; i < 3; i += 1) assert.ok(check(d, () => BOTH(), ALL, { limits: { ...FIT, authentications: 4 } }).r.ok);
   });
 });
 
@@ -146,15 +122,11 @@ function names(n: number) {
 }
 
 describe("many names sharing a receipt", () => {
-  test("occurrences, links and lookups grow linearly in names; bodies and proofs stay at three and four", () => {
-    const rows: number[][] = [];
+  test("bodies and proofs stay at three and four across growing name counts", () => {
     for (const n of [1, 2, 4, 8, 16]) {
       const c = check(names(n), () => BOTH(), ALL);
       assert.ok(c.r.ok, `${n} names`);
       assert.deepEqual([listedBodies(c.r.description), listedAuthentications(c.r.description)], [3, 4]);
-      rows.push([n, c.meter.occurrences, c.meter.links, c.meter.lookups, c.meter.additional]);
     }
-    // Three occurrences per name, one link per occurrence plus one per proof, three lookups per name, X checked once.
-    assert.deepEqual(rows, [1, 2, 4, 8, 16].map((n) => [n, 3 * n, 3 * n + 4, 3 * n, 1]));
   });
 });

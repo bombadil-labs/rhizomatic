@@ -2,7 +2,6 @@
 
 import { RULE_LIMITS } from "../limits.ts";
 import { open, type P } from "./rep.ts";
-import { ExpressionWork } from "./work.ts";
 import { MAX_CONVERSION_OCTETS, type RunBudget } from "./budget.ts";
 import { isPosition } from "./inspect.ts";
 import { EXISTS_SITE, MATCHING_SITE, type Node, POINTER_SITE, SITE_KINDS } from "./plan.ts";
@@ -34,18 +33,17 @@ export interface RuleView {
   readonly instruction: number | null;
 }
 
-export function ruleInspectionBudget(meter: unknown, limits: unknown): { readonly meter: ExpressionWork; readonly limits: RunBudget } {
-  if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
-  ExpressionWork.valueMeter(meter);
-  return { meter, limits: ruleBudget(limits) };
+export function ruleInspectionBudget(limits: unknown): RunBudget {
+  return ruleBudget(limits);
 }
 
 /** A fresh copy of a checked allowance for one preparation, with fresh conversion octets. */
 const freshRuleBudget = (b: RunBudget): RunBudget => ({
   steps: b.steps, components: b.components, units: b.units, ceiling: b.ceiling, octets: MAX_CONVERSION_OCTETS,
+  comparisonOctets: b.comparisonOctets,
 });
 
-export function ruleTestRoot(v: RuleView, test: unknown, meter: ExpressionWork, limits: RunBudget): ItemInspection<"rule"> {
+export function ruleTestRoot(v: RuleView, test: unknown, limits: RunBudget): ItemInspection<"rule"> {
   const plan = v.plan;
   if (!isPosition(test) || test >= plan.roots.length) throw new RangeError("no test at that position");
   const matches: boolean[] = [];
@@ -53,7 +51,7 @@ export function ruleTestRoot(v: RuleView, test: unknown, meter: ExpressionWork, 
   const root = plan.roots[test]!;
   const budget = freshRuleBudget(limits);
   const trace = new Map<Node, Traced>();
-  evaluate({ row: v.pair, params: v.params, locals: [], xm: meter, budget, arithmetic: budget, matches, trace }, root);
+  evaluate({ row: v.pair, params: v.params, locals: [], budget, arithmetic: budget, matches, trace }, root);
   return inspectionOf("rule", "test", test, null, null, placeOf(v), root, trace, Object.freeze({
     test, site: null, form: null, coordinates: Object.freeze([]), correction: v.correction, pair: v.pairPosition,
   }));
@@ -69,7 +67,7 @@ const RULE_ARITY: Readonly<Record<RuleRoot, readonly number[]>> = Object.freeze(
 });
 
 export function ruleSiteRoot(
-  v: RuleView, test: unknown, site: unknown, root: unknown, coordinates: unknown, meter: ExpressionWork, limits: RunBudget,
+  v: RuleView, test: unknown, site: unknown, root: unknown, coordinates: unknown, limits: RunBudget,
 ): ItemInspection<"rule"> | null {
   const plan = v.plan;
   if (!isPosition(test) || test >= plan.roots.length) throw new RangeError("no test at that position");
@@ -143,7 +141,7 @@ export function ruleSiteRoot(
   }
   const budget = freshRuleBudget(limits);
   const trace = new Map<Node, Traced>();
-  evaluate({ row, params: v.params, locals: [], xm: meter, budget, arithmetic: budget, trace }, node);
+  evaluate({ row, params: v.params, locals: [], budget, arithmetic: budget, trace }, node);
   return inspectionOf("rule", root, test, null, null, placeOf(v), node, trace, Object.freeze({
     test, site, form: SITE_KINDS[x.kind]!, coordinates: Object.freeze(coords), correction: v.correction, pair: v.pairPosition,
   }));
@@ -160,18 +158,16 @@ function judgmentView(j: Judged): RuleView {
 }
 
 export function judgmentTestItems(
-  judgment: RuleJudgment, test: number, meter: ExpressionWork = new ExpressionWork(), limits: RuleLimits = RULE_LIMITS,
+  judgment: RuleJudgment, test: number, limits: RuleLimits = RULE_LIMITS,
 ): ItemInspection<"rule"> {
   const j = openJudgment(judgment);
-  const b = ruleInspectionBudget(meter, limits);
-  return ruleTestRoot(judgmentView(j), test, b.meter, b.limits);
+  return ruleTestRoot(judgmentView(j), test, ruleInspectionBudget(limits));
 }
 
 export function judgmentSiteItems(
   judgment: RuleJudgment, test: number, site: number, root: RuleRoot, coordinates: readonly number[],
-  meter: ExpressionWork = new ExpressionWork(), limits: RuleLimits = RULE_LIMITS,
+  limits: RuleLimits = RULE_LIMITS,
 ): ItemInspection<"rule"> | null {
   const j = openJudgment(judgment);
-  const b = ruleInspectionBudget(meter, limits);
-  return ruleSiteRoot(judgmentView(j), test, site, root, coordinates, b.meter, b.limits);
+  return ruleSiteRoot(judgmentView(j), test, site, root, coordinates, ruleInspectionBudget(limits));
 }

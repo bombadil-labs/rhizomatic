@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Column, StrictAnswer } from "../src/acquire.ts";
 import type { Lookup, RosterEntry } from "../src/coverage.ts";
-import { demandAt, demandCount, DemandsWork } from "../src/demands.ts";
+import { demandAt, demandCount } from "../src/demands.ts";
 import {
   discover, discoveryContributors, discoveryDemand, discoveryMisses, discoveryValue, discoveryVisit, inspectDiscovery,
   isDiscovery, type Discovery, type DiscoveryResult,
 } from "../src/discover.ts";
 import { encodeRequest, isRequest } from "../src/request.ts";
 import { rowEvidence } from "../src/response.ts";
-import { decodeValue, setSize, checkOperation, inspectValue, makeValue, runOperation, type Value, ValueWork } from "../src/value.ts";
+import { decodeValue, setSize, checkOperation, inspectValue, makeValue, runOperation, type Value } from "../src/value.ts";
 import { buildPointerUnion, citingRefs, incomingRefKeys, reachedRefs } from "../src/internal/value/discovery.ts";
 import {
   ar, author, bodyHex, bs, clean, hex, INCOMING_T, J, K, M, m, ma, mb, N, n, pointer, POINTER_T, qHex, rec, response, row, sha, tg,
@@ -190,8 +190,7 @@ describe("discovery §8 lengths and hashes, by hand", () => {
 describe("discovery §8 from one withdrawal to the next", () => {
   test("Withdraw: visits b,n; n at 0 from (0,0); misses 1,2,3; four pins, answers, decodes; eight lookups; 4,750 octets", () => {
     const w = snapshot("withdraw");
-    const meter = new DemandsWork();
-    const run = ok(discover(dOf(mb), rolesOf("negates"), null, w.MA, meter));
+    const run = ok(discover(dOf(mb), rolesOf("negates"), null, w.MA));
     assert.deepEqual(summary(run), {
       bytes: published("Withdraw result"), reached: published("Reached at Withdraw"), visits: [mb, n], groups: [[[0, 0]]], misses: [1, 2, 3],
     });
@@ -211,9 +210,6 @@ describe("discovery §8 from one withdrawal to the next", () => {
     const octets = delivered(Q13, ONLY_N, [N]) + delivered(Q16, NEG_EMPTY) + delivered(Q14, NEG_EMPTY) + delivered(Q17, NEG_EMPTY);
     assert.equal(octets, 4 * 113 + 4 * 899 + 3 * 114 + 243 + 117);
     assert.equal(octets, 4_750);
-    assert.deepEqual([meter.discover.pins, meter.discover.answers, meter.lookups, meter.verifications, meter.response.responseDecodes],
-      [4, 4, 8, 8, 4]);
-    assert.deepEqual([meter.octets, meter.demands, meter.discover.visits, meter.discover.received, meter.discover.rowChecks], [4_750, 4, 2, 1, 1]);
     // Each pair leads through its demand to q, evidence and the exact pointer.
     const e = demandAt(inspectDiscovery(run).demands, 0);
     assert.ok(e.mode === "strict");
@@ -225,8 +221,7 @@ describe("discovery §8 from one withdrawal to the next", () => {
 
   test("Start: b alone, both misses; reversed slot at Withdraw; Restore and Copy in both slot orders", () => {
     const start = snapshot("start");
-    const meter = new DemandsWork();
-    const startRun = ok(discover(dOf(mb), rolesOf("negates"), null, start.MA, meter));
+    const startRun = ok(discover(dOf(mb), rolesOf("negates"), null, start.MA));
     assert.deepEqual(summary(startRun), {
       bytes: published("Empty Pointer result"), reached: bytesOf(dOf(mb)), visits: [mb], groups: [], misses: [0, 1],
     });
@@ -236,9 +231,6 @@ describe("discovery §8 from one withdrawal to the next", () => {
     assert.notEqual(startQuestions[0], clean(Q13));
     assert.deepEqual([startQuestions.join("").length / 2, sha(startQuestions.join(""))],
       [226, "1b24f34b0d1e5fb0662266da702bf945b7e992828bb039a6d3af57db18136436"]);
-    // Two q, two evidence sets and two empty responses.
-    assert.equal(meter.octets, delivered(qW("M", mb, "01"), NEG_EMPTY) + delivered(Q16, NEG_EMPTY));
-    assert.equal(meter.octets, 2_252);
 
     // Withdraw reversed: A then M at each visit. N now comes from demand 1; misses 0,2,3.
     assert.deepEqual(summary(ok(discover(dOf(mb), rolesOf("negates"), null, snapshot("withdraw").AM))), {
@@ -247,8 +239,7 @@ describe("discovery §8 from one withdrawal to the next", () => {
 
     // Restore: visits b,n,m. m at 0 from A at n (3,0); n at 0 from M at b (0,0); misses 1,2,4,5.
     const r = snapshot("restore");
-    const rm = new DemandsWork();
-    const restore = ok(discover(dOf(mb), rolesOf("negates"), null, r.MA, rm));
+    const restore = ok(discover(dOf(mb), rolesOf("negates"), null, r.MA));
     assert.deepEqual(summary(restore), {
       bytes: published("Restore and Copy result"), reached: published("Reached at Restore and Copy"), visits: [mb, n, m],
       groups: [[[3, 0]], [[0, 0]]], misses: [1, 2, 4, 5],
@@ -259,9 +250,6 @@ describe("discovery §8 from one withdrawal to the next", () => {
     const atM = questionsOf(restore).slice(4);
     for (const q of atM) assert.ok(![Q13, Q16, Q14, Q17].map(clean).includes(q));
     assert.ok(!questionsOf(restore).includes(clean(Q16)) && !questionsOf(restore).includes(clean(Q17)));
-    const restoreOctets = delivered(Q13, ONLY_N, [N]) + delivered(qW("A", mb, "02"), NEG_EMPTY) + delivered(Q14, NEG_EMPTY) +
-      delivered(qW("A", n, "02"), ONLY_D, [M]) + delivered(qW("M", m, "02"), NEG_EMPTY) + delivered(qW("A", m, "02"), NEG_EMPTY);
-    assert.deepEqual([restoreOctets, rm.octets], [7_248, 7_248]);
     // The Restore pair at m leads to A's question at n and m's pointer 0.
     const e3 = demandAt(inspectDiscovery(restore).demands, 3);
     assert.ok(e3.mode === "strict");
@@ -270,13 +258,10 @@ describe("discovery §8 from one withdrawal to the next", () => {
 
     // Copy: N twice, from M and A at b; misses 2,4,5. 7,494 octets: the nonempty A answer at b and N.
     const c = snapshot("copy");
-    const cm = new DemandsWork();
-    assert.deepEqual(summary(ok(discover(dOf(mb), rolesOf("negates"), null, c.MA, cm))), {
+    assert.deepEqual(summary(ok(discover(dOf(mb), rolesOf("negates"), null, c.MA))), {
       bytes: published("Restore and Copy result"), reached: published("Reached at Restore and Copy"), visits: [mb, n, m],
       groups: [[[3, 0]], [[0, 0], [1, 0]]], misses: [2, 4, 5],
     });
-    assert.equal(cm.octets, restoreOctets - unhex(NEG_EMPTY).length + unhex(ONLY_N).length + N.length);
-    assert.equal(cm.octets, 7_494);
     // Copy reversed: A at b (0,0) and M at b (1,0) for n; A at n (2,0) for m; misses 3,4,5.
     assert.deepEqual(summary(ok(discover(dOf(mb), rolesOf("negates"), null, snapshot("copy").AM))).groups, [[[2, 0]], [[0, 0], [1, 0]]]);
     assert.deepEqual(summary(ok(discover(dOf(mb), rolesOf("negates"), null, snapshot("copy").AM))).misses, [3, 4, 5]);
@@ -394,8 +379,7 @@ describe("discovery §8 two roles and two paths", () => {
 
   test("five visits, twenty demands, forty lookups, 25,178 octets, ten received rows, seven rows, 52 nodes, thirteen misses", () => {
     const w = twoPaths();
-    const meter = new DemandsWork();
-    const run = ok(discover(dOf(f), rolesOf("uses", "quotes"), null, w.slot, meter));
+    const run = ok(discover(dOf(f), rolesOf("uses", "quotes"), null, w.slot));
     const misses = TWENTY.map((x, p) => (x.rows.length === 0 ? p : -1)).filter((p) => p >= 0);
     assert.equal(misses.length, 13);
     assert.deepEqual(summary(run), {
@@ -405,9 +389,6 @@ describe("discovery §8 two roles and two paths", () => {
     assert.equal(calls(w.log, "lookup").map((x) => x.arg).filter((_, i) => i % 2 === 0).join(""), published2("Pins"));
     const octets = TWENTY.reduce((x, y) => x + delivered(qLR(y.comp, y.role, y.t), resp2(y), y.bodies), 0);
     assert.equal(octets, 25_178);
-    assert.deepEqual([meter.discover.visits, meter.demands, meter.lookups, meter.verifications, meter.octets], [5, 20, 40, 40, 25_178]);
-    assert.deepEqual([meter.discover.received, meter.discover.rows, meter.discover.nodes, meter.discover.misses, meter.discover.contributors],
-      [10, 7, 52, 13, 10]);
     // 9 + 6u + h with u = 7 and only a at 2 carrying context Some.
     assert.equal(9 + 6 * 7 + 1, 52);
     // Each component gets just two questions at c: demands 12 to 15.
@@ -421,7 +402,6 @@ describe("discovery §8 two roles and two paths", () => {
         [clean(qLR("L", "uses", t)), c, pos]);
     }
     assert.deepEqual(discoveryDemand(run, 3, 1, 1), { demand: 15, rows: 1 });
-    assert.equal(meter.discover.rowChecks, 1);
     // Every demand by (visit, role, component): its q, route and size, misses included.
     const ds = inspectDiscovery(run).demands;
     for (let i = 0; i < 5; i += 1) for (let j = 0; j < 2; j += 1) for (let k = 0; k < 2; k += 1) {
@@ -475,15 +455,14 @@ describe("discovery §8 two roles and two paths", () => {
     assert.deepEqual(calls(e.log, "pins").map((x) => x.arg), [clean(qLR("L", "", f)), clean(qLR("R", "", f))]);
     // Zero roles: f reached, nothing asked.
     const z = twoPaths();
-    const zm = new DemandsWork();
-    assert.deepEqual(summary(ok(discover(dOf(f), rolesOf(), null, z.slot, zm))), {
+    assert.deepEqual(summary(ok(discover(dOf(f), rolesOf(), null, z.slot))), {
       bytes: published("Empty Pointer result"), reached: bytesOf(dOf(f)), visits: [], groups: [], misses: [],
     });
     // Zero seeds: nothing reached, nothing asked.
-    assert.deepEqual(summary(ok(discover(dOf(), rolesOf("uses"), null, z.slot, zm))), {
+    assert.deepEqual(summary(ok(discover(dOf(), rolesOf("uses"), null, z.slot))), {
       bytes: published("Empty Pointer result"), reached: bytesOf(dOf()), visits: [], groups: [], misses: [],
     });
-    assert.deepEqual([z.log.length, zm.demands, zm.discover.rowChecks, zm.discover.columns], [0, 0, 0, 4]);
+    assert.equal(z.log.length, 0);
   });
 
   test("seed c too: the same answer, one visit per Ref, both c occurrences kept", () => {
@@ -522,8 +501,6 @@ describe("discovery §8 two roles and two paths", () => {
     const rebuilt = makeValue(type, inspectValue(ours).value);
     assert.ok(rebuilt.ok);
     assert.equal(bytesOf(rebuilt.value), bytesOf(ours));
-    assert.equal(wrapped(ours), wrapped(rebuilt.value));
-    assert.equal(wrapped(ours), 1 + 1 + 52, "the record's type and payload, then the 52 nodes of the answer");
     const rowWrap = (v: Value) => {
       const o = checkOperation(["project", ["R"], ["record", [["x", ["row"]]]]], [["R", "relation", type]]);
       assert.ok(o.ok);
@@ -558,7 +535,7 @@ describe("discovery §8 a conflict behind an omission, in both slot orders", () 
       assert.equal(calls(w.log, "answer").length, 20);
       for (const comp of ["L", "R"] as const) assert.ok(calls(w.log, "answer").some((x) => x.arg === clean(qLR(comp, "uses", d))));
       const sym = twoPaths(order, (s) => { omitAtA(s); notesAtD(s); });
-      assert.equal(outcome(runDiscover(dOf(f), rolesOf("quotes", "uses"), null, sym.slot, new DemandsWork(), notesCollide)), "identity-conflict");
+      assert.equal(outcome(runDiscover(dOf(f), rolesOf("quotes", "uses"), null, sym.slot, notesCollide)), "identity-conflict");
       const real = twoPaths(order, (s) => { omitAtA(s); notesAtD(s); });
       assert.equal(reason(discover(dOf(f), rolesOf("quotes", "uses"), null, real.slot)), "incomplete");
     });
@@ -567,7 +544,7 @@ describe("discovery §8 a conflict behind an omission, in both slot orders", () 
       const withheld = (s: { L: Store; R: Store }, cands: Uint8Array[] = [Cc]) =>
         s.L.answers.set(clean(qLR("L", "uses", a)), () => ({ response: null, candidates: cands }));
       const viaB = twoPaths(order, (s) => { withheld(s); notesAtD(s); });
-      assert.equal(outcome(runDiscover(dOf(f), rolesOf("quotes", "uses"), null, viaB.slot, new DemandsWork(), notesCollide)), "identity-conflict");
+      assert.equal(outcome(runDiscover(dOf(f), rolesOf("quotes", "uses"), null, viaB.slot, notesCollide)), "identity-conflict");
       // Under real addresses the original refusal: the withheld response gives incomplete.
       assert.equal(reason(discover(dOf(f), rolesOf("quotes", "uses"), null, twoPaths(order, (s) => { withheld(s); notesAtD(s); }).slot)), "incomplete");
       // One note only at the failed request about a, the other only at d.
@@ -575,14 +552,14 @@ describe("discovery §8 a conflict behind an omission, in both slot orders", () 
         withheld(s, [Cc, NOTE1]);
         s.R.answers.set(clean(qLR("R", "quotes", d)), () => ({ response: unhex(NEG_EMPTY), candidates: [NOTE2] }));
       });
-      assert.equal(outcome(runDiscover(dOf(f), rolesOf("quotes", "uses"), null, split.slot, new DemandsWork(), notesCollide)), "identity-conflict");
+      assert.equal(outcome(runDiscover(dOf(f), rolesOf("quotes", "uses"), null, split.slot, notesCollide)), "identity-conflict");
       // Also withhold L's uses response at b: no valid row reaches c or d; neither receives a request.
       const cut = twoPaths(order, (s) => {
         withheld(s);
         s.L.answers.set(clean(qLR("L", "uses", b)), () => ({ response: null, candidates: [Cc] }));
         notesAtD(s);
       });
-      assert.equal(outcome(runDiscover(dOf(f), rolesOf("quotes", "uses"), null, cut.slot, new DemandsWork(), notesCollide)), "incomplete");
+      assert.equal(outcome(runDiscover(dOf(f), rolesOf("quotes", "uses"), null, cut.slot, notesCollide)), "incomplete");
       for (const t of [c, d]) assert.ok(!cut.log.some((x) => x.kind === "pins" && [qLR("L", "uses", t), qLR("R", "uses", t), qLR("L", "quotes", t), qLR("R", "quotes", t)].map(clean).includes(x.arg)));
       // c as an additional seed reaches the conflict again.
       const seeded = twoPaths(order, (s) => {
@@ -590,7 +567,7 @@ describe("discovery §8 a conflict behind an omission, in both slot orders", () 
         s.L.answers.set(clean(qLR("L", "uses", b)), () => ({ response: null, candidates: [Cc] }));
         notesAtD(s);
       });
-      assert.equal(outcome(runDiscover(dOf(f, c), rolesOf("quotes", "uses"), null, seeded.slot, new DemandsWork(), notesCollide)), "identity-conflict");
+      assert.equal(outcome(runDiscover(dOf(f, c), rolesOf("quotes", "uses"), null, seeded.slot, notesCollide)), "identity-conflict");
       const seededReal = twoPaths(order, (s) => {
         withheld(s);
         s.L.answers.set(clean(qLR("L", "uses", b)), () => ({ response: null, candidates: [Cc] }));
@@ -605,12 +582,12 @@ describe("discovery §8 a conflict behind an omission, in both slot orders", () 
       assert.equal(reason(discover(dOf(f), rolesOf("quotes", "uses"), null, plain.slot)), "incomplete");
       assert.equal(calls(plain.log, "answer").length, 20, "exploration finished");
       const sym = twoPaths(order, (s) => { changed(s); notesAtD(s); });
-      assert.equal(outcome(runDiscover(dOf(f), rolesOf("quotes", "uses"), null, sym.slot, new DemandsWork(), notesCollide)), "identity-conflict");
+      assert.equal(outcome(runDiscover(dOf(f), rolesOf("quotes", "uses"), null, sym.slot, notesCollide)), "identity-conflict");
     });
   }
 
   test("a symbolic run returns only its outcome, even when it passes", () => {
-    const r = runDiscover(dOf(f), rolesOf("quotes", "uses"), null, twoPaths().slot, new DemandsWork(), (x) => x);
+    const r = runDiscover(dOf(f), rolesOf("quotes", "uses"), null, twoPaths().slot, (x) => x);
     assert.deepEqual(Object.keys(r), ["outcome"]);
     assert.equal(r.outcome, "passed");
   });
@@ -647,14 +624,14 @@ describe("discovery §7 whole discovery through A when B fails", () => {
       assert.equal(reason(discover(dOf(d7), rolesOf("negates"), null, plain[order])), "incomplete");
       assert.ok(calls(plain.log, "answer").some((x) => x.arg === clean(qAB("A", n7))), "n is reached through A");
       const sym = section7(conflictAtN7);
-      assert.equal(outcome(runDiscover(dOf(d7), rolesOf("negates"), null, sym[order], new DemandsWork(), notesCollide)), "identity-conflict");
+      assert.equal(outcome(runDiscover(dOf(d7), rolesOf("negates"), null, sym[order], notesCollide)), "identity-conflict");
       assert.equal(reason(discover(dOf(d7), rolesOf("negates"), null, section7(conflictAtN7)[order])), "incomplete");
       // Withhold A's response at d too: no valid route to n. The deeper lookup disappears.
       const none = section7((s) => {
         conflictAtN7(s);
         s.A.answers.set(clean(qAB("A", d7)), () => ({ response: null, candidates: [N7] }));
       });
-      assert.equal(outcome(runDiscover(dOf(d7), rolesOf("negates"), null, none[order], new DemandsWork(), notesCollide)), "incomplete");
+      assert.equal(outcome(runDiscover(dOf(d7), rolesOf("negates"), null, none[order], notesCollide)), "incomplete");
       assert.ok(!none.log.some((x) => x.arg === clean(qAB("A", n7)) || x.arg === clean(qAB("B", n7))));
     });
 
@@ -664,7 +641,7 @@ describe("discovery §7 whole discovery through A when B fails", () => {
         conflictAtN7(s);
         offer(s.A, qAB("A", d7), stipulated(qAB("A", d7), NEG_EMPTY), AT_D7, [N7]);
       });
-      assert.equal(outcome(runDiscover(dOf(d7), rolesOf("negates"), null, wrong[order], new DemandsWork(), notesCollide)), "incomplete");
+      assert.equal(outcome(runDiscover(dOf(d7), rolesOf("negates"), null, wrong[order], notesCollide)), "incomplete");
       assert.ok(!wrong.log.some((x) => x.arg === clean(qAB("A", n7))));
       // The observation of A's coverage at d lacks its author proof.
       const unproved = section7((s) => {
@@ -672,7 +649,7 @@ describe("discovery §7 whole discovery through A when B fails", () => {
         const st = stipulated(qAB("A", d7), AT_D7);
         offer(s.A, qAB("A", d7), st, AT_D7, [N7], { o: [] });
       });
-      assert.equal(outcome(runDiscover(dOf(d7), rolesOf("negates"), null, unproved[order], new DemandsWork(), notesCollide)), "incomplete");
+      assert.equal(outcome(runDiscover(dOf(d7), rolesOf("negates"), null, unproved[order], notesCollide)), "incomplete");
       assert.ok(!unproved.log.some((x) => x.arg === clean(qAB("A", n7))));
     });
   }
@@ -771,11 +748,9 @@ describe("discovery §§1–2 whole cases", () => {
       refs.push(sha(unhex(bodyHex(bodies[`x${i}`]!))));
     }
     const w = oneStore(bodies, "uses", refs);
-    const meter = new DemandsWork();
-    const run = ok(discover(dOf(refs[0]!), rolesOf("uses"), null, w.slot, meter));
+    const run = ok(discover(dOf(refs[0]!), rolesOf("uses"), null, w.slot));
     assert.deepEqual(summary(run).visits, refs);
-    assert.deepEqual([inspectDiscovery(run).rows, discoveryMisses(run), meter.discover.rowChecks, meter.discover.rowCheckEntries], [32, [32], 1, 33]);
-    assert.equal(meter.discover.implied.positions, 33);
+    assert.deepEqual([inspectDiscovery(run).rows, discoveryMisses(run)], [32, [32]]);
     const before = w.log.length;
     for (let r = 0; r < 32; r += 1) {
       const [x] = discoveryContributors(run, r);
@@ -794,47 +769,35 @@ describe("checks before any call out, host shapes and ownership", () => {
   const untouchable = () => new Proxy([], { get: () => { throw boom; }, has: () => { throw boom; }, getOwnPropertyDescriptor: () => { throw boom; } });
   const isType = (f: () => unknown, label: string) => assert.throws(f, (e) => e instanceof TypeError && e !== boom, label);
 
-  test("forged operands take precedence over a forged meter", () => {
-    const meter = {} as DemandsWork;
-    assert.throws(() => discover({} as Value, {} as Value, null, [], meter), /seeds must be a checked Value/);
-    assert.throws(() => discover(dOf(), {} as Value, null, [], meter), /roles must be a checked Value/);
-  });
-
   test("direct discovery helpers reject a different key schema even on an empty response", () => {
-    const m = new ValueWork();
-    const dw = new DemandsWork().discover;
     const empty = decodeValue(unhex(pointerSet([])));
     const other = decodeValue(unhex(response(INCOMING_T.t, POINTER_T, [])));
     assert.ok(empty.ok && other.ok);
-    assert.throws(() => citingRefs(other.value, m), TypeError);
-    assert.throws(() => buildPointerUnion(empty.value, [other.value], m, dw), TypeError);
+    assert.throws(() => citingRefs(other.value), TypeError);
+    assert.throws(() => buildPointerUnion(empty.value, [other.value]), TypeError);
   });
 
   test("reached Refs reject a false length and inherited entries", () => {
-    const m = new ValueWork();
-    const dw = new DemandsWork().discover;
     const seeds = dOf(f);
     const bad = new Proxy([], { get: () => -1 });
-    assert.throws(() => reachedRefs(seeds, bad, m, dw), TypeError);
+    assert.throws(() => reachedRefs(seeds, bad), TypeError);
     const hole = new Array<Uint8Array>(1);
     Object.setPrototypeOf(hole, [unhex(a)]);
-    assert.throws(() => reachedRefs(seeds, hole, m, dw), TypeError);
+    assert.throws(() => reachedRefs(seeds, hole), TypeError);
   });
 
   test("direct incoming key construction checks the expanded size before mapping roles", () => {
     // Four type nodes, one Set payload and three nodes for each {role, target}.
     // 5 + 3 × 21,843 = 65,534. One more role gives 65,537.
     const names = Array.from({ length: 21_844 }, (_, i) => String(i).padStart(5, "0"));
-    const m = new ValueWork();
-    assert.equal(setSize(incomingRefKeys(rolesOf(...names.slice(1)), unhex(f), m)), 21_843);
-    assert.throws(() => incomingRefKeys(rolesOf(...names), unhex(f), m), ExecutionLimit);
+    assert.equal(setSize(incomingRefKeys(rolesOf(...names.slice(1)), unhex(f))), 21_843);
+    assert.throws(() => incomingRefKeys(rolesOf(...names), unhex(f)), ExecutionLimit);
   });
 
-  test("handles, meter and exact schemas fail before the slot is touched; the clock before the slot", () => {
+  test("handles and exact schemas fail before the slot is touched; the clock before the slot", () => {
     const slot = untouchable() as unknown as Column[];
     isType(() => discover({} as Value, rolesOf("uses"), null, slot), "forged seeds");
     isType(() => discover(dOf(), {} as Value, null, slot), "forged roles");
-    isType(() => discover(dOf(), rolesOf(), null, slot, {} as DemandsWork), "forged meter");
     isType(() => discover(rolesOf("x"), rolesOf(), null, slot), "seeds of another schema");
     isType(() => discover(dOf(), dOf(), null, slot), "roles of another schema");
     isType(() => discover(dOf(), rolesOf(), 1 as unknown as bigint, slot), "a Number clock");
@@ -932,23 +895,20 @@ describe("checks before any call out, host shapes and ownership", () => {
     assert.deepEqual(summary(run).groups, GROUPS2);
   });
 
-  test("nested and repeated calls on one meter keep their own queue and limits; thrown errors propagate unchanged", () => {
-    const meter = new DemandsWork();
+  test("nested and repeated calls keep their own queue and limits; thrown errors propagate unchanged", () => {
     let inner: DiscoveryResult | null = null;
     const w = snapshot("withdraw");
     const outer = twoPaths("LR", (s) => {
       const original = s.L.pins.get(clean(qLR("L", "quotes", f)))!;
       s.L.pins.set(clean(qLR("L", "quotes", f)), () => {
-        inner = discover(dOf(mb), rolesOf("negates"), null, w.MA, meter);
+        inner = discover(dOf(mb), rolesOf("negates"), null, w.MA);
         return original();
       });
     });
-    const run = ok(discover(dOf(f), rolesOf("quotes", "uses"), null, outer.slot, meter));
+    const run = ok(discover(dOf(f), rolesOf("quotes", "uses"), null, outer.slot));
     assert.equal(summary(run).bytes, published2("Result"));
     assert.equal(summary(ok(inner!)).bytes, published("Withdraw result"));
-    assert.deepEqual([meter.discover.calls, meter.discover.visits, meter.demands], [2, 7, 24]);
-    assert.equal(summary(ok(discover(dOf(f), rolesOf("quotes", "uses"), null, twoPaths().slot, meter))).bytes, published2("Result"));
-    assert.equal(meter.discover.calls, 3);
+    assert.equal(summary(ok(discover(dOf(f), rolesOf("quotes", "uses"), null, twoPaths().slot))).bytes, published2("Result"));
     // A thrown host error propagates unchanged.
     const failing = twoPaths("LR", (s) => s.R.answers.set(clean(qLR("R", "uses", a)), () => { throw boom; }));
     assert.throws(() => discover(dOf(f), rolesOf("quotes", "uses"), null, failing.slot), (e) => e === boom);
@@ -974,7 +934,7 @@ import {
   calls, coords, GUARD, offer, offerFresh, pinOf, plain, qLR, stipulated, store, type Call, type Coords, type Store,
 } from "./helpers/columns.ts";
 import { HEAD, NEG_EMPTY, NOTE1, NOTE2, notesCollide, roleKey, rolesOf, RT, dOf } from "./helpers/standing.ts";
-import { bytesOf, wrapped } from "./helpers/values.ts";
+import { bytesOf } from "./helpers/values.ts";
 import { FILE } from "./helpers/withdrawal.ts";
 
 /** A column with plain counting functions: a missing pin for every q and a null answer. */
@@ -992,9 +952,8 @@ describe("ceilings at the limit and one step over", () => {
   test("1,024 initial demands fit with missing pins and null answers; 1,025 stop before any column entry", () => {
     const counts = { pins: 0, answers: 0, lookups: 0 };
     const seeds = dOf(...manyRefs(512));
-    const meter = new DemandsWork();
-    assert.equal(reason(discover(seeds, rolesOf("uses"), null, [blind("X", counts), blind("Y", counts)], meter)), "incomplete");
-    assert.deepEqual([counts.pins, counts.answers, counts.lookups, meter.demands, meter.discover.visits], [1_024, 1_024, 0, 1_024, 512]);
+    assert.equal(reason(discover(seeds, rolesOf("uses"), null, [blind("X", counts), blind("Y", counts)])), "incomplete");
+    assert.deepEqual([counts.pins, counts.answers, counts.lookups], [1_024, 1_024, 0]);
     const boom = new Error("a column entry was read");
     const trap = new Proxy({}, { get: () => { throw boom; } }) as Column;
     assert.throws(() => discover(dOf(...manyRefs(1_025)), rolesOf("uses"), null, [trap]), ExecutionLimit);
@@ -1011,7 +970,7 @@ describe("ceilings at the limit and one step over", () => {
     const at = (limits: Partial<typeof LIMITS>) => {
       const w = snapshot("withdraw");
       try {
-        return { r: outcome(runDiscover(dOf(mb), rolesOf("negates"), null, w.MA, new DemandsWork(), null, { ...LIMITS, ...limits })), log: w.log };
+        return { r: outcome(runDiscover(dOf(mb), rolesOf("negates"), null, w.MA, null, { ...LIMITS, ...limits })), log: w.log };
       } catch (e) {
         return { r: e instanceof ExecutionLimit ? "limit" : e, log: w.log };
       }
@@ -1025,14 +984,10 @@ describe("ceilings at the limit and one step over", () => {
   });
 
   test("candidate limits carry between visits: 17 fit at Withdraw, 16 stop during the visit of n", () => {
-    const meter = new DemandsWork();
-    ok(discover(dOf(mb), rolesOf("negates"), null, snapshot("withdraw").MA, meter));
-    // By hand: eight lookup replies of one body and one proof, and N at 13.
-    assert.equal(meter.candidates, 8 * 2 + 1);
     const w = snapshot("withdraw");
-    assert.equal(outcome(runDiscover(dOf(mb), rolesOf("negates"), null, w.MA, new DemandsWork(), null, { ...LIMITS, candidates: 17 })), "passed");
+    assert.equal(outcome(runDiscover(dOf(mb), rolesOf("negates"), null, w.MA, null, { ...LIMITS, candidates: 17 })), "passed");
     const s = snapshot("withdraw");
-    assert.throws(() => runDiscover(dOf(mb), rolesOf("negates"), null, s.MA, new DemandsWork(), null, { ...LIMITS, candidates: 16 }), ExecutionLimit);
+    assert.throws(() => runDiscover(dOf(mb), rolesOf("negates"), null, s.MA, null, { ...LIMITS, candidates: 16 }), ExecutionLimit);
     assert.ok(calls(s.log, "pins").some((x) => x.arg === clean(Q17)), "the excess falls in the second visit");
   });
 
@@ -1049,14 +1004,12 @@ describe("ceilings at the limit and one step over", () => {
       const qs = (t: string) => qHex("57", "01", "01", null, "incoming", RT, roleKey("uses", t));
       offerFresh(S, qs(seed), response(RT, POINTER_T, [row(roleKey("uses", seed), pointer(null, 0, sha(C0), "uses", tg.ref(seed)))]), [C0]);
       offerFresh(S, qs(sha(C0)), NEG_EMPTY, [wide]);
-      const meter = new DemandsWork();
-      return { go: () => discover(dOf(seed), rolesOf("uses"), null, [column("W", coords("57", "01"), S, log)], meter), meter };
+      return { go: () => discover(dOf(seed), rolesOf("uses"), null, [column("W", coords("57", "01"), S, log)]) };
     };
     const fits = run(1_023, 1_025);
     ok(fits.go());
     // The position 0 of the seed's row costs one unit; the wide candidate 1,023 × 1,025.
     assert.equal(1 + 1_023 * 1_025, FRACTION_BUDGET);
-    assert.equal(fits.meter.work.fractions, FRACTION_BUDGET);
     const stops = run(1_024, 1_024);
     assert.throws(() => stops.go(), ExecutionLimit);
   });
@@ -1094,29 +1047,13 @@ describe("result size", () => {
 
   test("10,921 rows and exactly 65,536 nodes; a third name keeps 16,381 contributions; one more context stops at 65,537", () => {
     assert.equal(9 + 6 * 10_921 + 1, 65_536);
-    const meter = new DemandsWork();
-    const run = ok(discover(dOf(SEED), rolesOf("x"), null, large(1, false).slot, meter));
-    assert.deepEqual([inspectDiscovery(run).rows, meter.discover.nodes, inspectDiscovery(run).contributions], [10_921, 65_536, 10_921]);
+    const run = ok(discover(dOf(SEED), rolesOf("x"), null, large(1, false).slot));
+    assert.deepEqual([inspectDiscovery(run).rows, inspectDiscovery(run).contributions], [10_921, 10_921]);
     assert.deepEqual([inspectDiscovery(run).visits, discoveryMisses(run)], [3, [2, 3, 4, 5]]);
-    const third = new DemandsWork();
-    const run3 = ok(discover(dOf(SEED), rolesOf("x"), null, large(1, true).slot, third));
-    assert.deepEqual([inspectDiscovery(run3).rows, third.discover.nodes, inspectDiscovery(run3).contributions], [10_921, 65_536, 16_381]);
+    const run3 = ok(discover(dOf(SEED), rolesOf("x"), null, large(1, true).slot));
+    assert.deepEqual([inspectDiscovery(run3).rows, inspectDiscovery(run3).contributions], [10_921, 16_381]);
     assert.equal(bytesOf(discoveryValue(run3)), bytesOf(discoveryValue(run)));
-    assert.ok(third.discover.comparisons <= 16_381 * Math.log2(16_382), `${third.discover.comparisons}`);
     assert.throws(() => discover(dOf(SEED), rolesOf("x"), null, large(2, false).slot), (e) => e instanceof ExecutionLimit && /result set exceeds 65536/.test(e.message));
-  });
-});
-
-describe("costs", () => {
-  test("the counters of Withdraw and the two-role case, for the report", (t) => {
-    for (const [name, go] of [
-      ["Withdraw", (m: DemandsWork) => discover(dOf(mb), rolesOf("negates"), null, snapshot("withdraw").MA, m)],
-      ["two roles", (m: DemandsWork) => discover(dOf(f), rolesOf("quotes", "uses"), null, twoPaths().slot, m)],
-    ] as const) {
-      const m = new DemandsWork();
-      ok(go(m));
-      t.diagnostic(`${name}: discover ${JSON.stringify(m.discover)} joint ${JSON.stringify({ demands: m.demands, rosters: m.rosters, candidates: m.candidates, octets: m.octets, lookups: m.lookups, verifications: m.verifications, hashes: m.hashes, addresses: m.addresses, repeats: m.repeats, inventories: m.inventories, responseDecodes: m.response.responseDecodes, decodes: m.response.decodes, fractions: m.work.fractions })}`);
-    }
   });
 });
 
@@ -1188,7 +1125,7 @@ describe("named faults", () => {
 
   test("fault: stop on a failed component", () => {
     const sym = section7(conflictAtN7);
-    assert.equal(outcome(runDiscover(dOf(d7), rolesOf("negates"), null, sym.AB, new DemandsWork(), notesCollide)), "identity-conflict");
+    assert.equal(outcome(runDiscover(dOf(d7), rolesOf("negates"), null, sym.AB, notesCollide)), "identity-conflict");
   });
 
   test("fault: expand a failed response", () => {
@@ -1202,7 +1139,7 @@ describe("named faults", () => {
       s.L.answers.set(clean(qLR("L", "uses", a)), () => ({ response: null, candidates: [Cc, NOTE1] }));
       s.R.answers.set(clean(qLR("R", "quotes", d)), () => ({ response: unhex(NEG_EMPTY), candidates: [NOTE2] }));
     });
-    assert.equal(outcome(runDiscover(dOf(f), roles2(), null, split.slot, new DemandsWork(), notesCollide)), "identity-conflict");
+    assert.equal(outcome(runDiscover(dOf(f), roles2(), null, split.slot, notesCollide)), "identity-conflict");
   });
 
   test("fault: reset inventory between visits", () => {
@@ -1215,15 +1152,9 @@ describe("named faults", () => {
     assert.equal(reason(discover(dOf(f), roles2(), null, w.slot)), "incomplete");
   });
 
-  test("fault: check the whole graph at every visit", () => {
-    const meter = new DemandsWork();
-    ok(discover(dOf(mb), rolesOf("negates"), null, snapshot("withdraw").MA, meter));
-    assert.deepEqual([meter.discover.rowChecks, meter.discover.rowCheckEntries], [1, 4]);
-  });
-
   test("fault: reset the demand allowance between visits", () => {
     const w = snapshot("withdraw");
-    assert.throws(() => runDiscover(dOf(mb), rolesOf("negates"), null, w.MA, new DemandsWork(), null, { ...LIMITS, demands: 3 }), ExecutionLimit);
+    assert.throws(() => runDiscover(dOf(mb), rolesOf("negates"), null, w.MA, null, { ...LIMITS, demands: 3 }), ExecutionLimit);
     assert.equal(calls(w.log, "pins").length, 2);
   });
 
@@ -1237,12 +1168,5 @@ describe("named faults", () => {
     offerFresh(S, qs(seed), response(RT, POINTER_T, [row(roleKey("uses", seed), pointer(null, 0, sha(C0), "uses", tg.ref(seed)))]), [C0]);
     offerFresh(S, qs(sha(C0)), NEG_EMPTY, [wide]);
     assert.throws(() => discover(dOf(seed), rolesOf("uses"), null, [column("W", coords("57", "01"), S, [])]), ExecutionLimit);
-  });
-
-  test("fault: charge a copied row twice", () => {
-    const meter = new DemandsWork();
-    ok(discover(dOf(mb), rolesOf("negates"), null, snapshot("copy").MA, meter));
-    // Two distinct Pointers, one of them copied: 9 + 6 × 2 nodes, three contributors.
-    assert.deepEqual([meter.discover.nodes, meter.discover.contributors], [9 + 6 * 2, 3]);
   });
 });

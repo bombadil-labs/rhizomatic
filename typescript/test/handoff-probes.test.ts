@@ -5,8 +5,7 @@ import { ExecutionLimit } from "../src/restricted.ts";
 import { sharedDemands, sharedEntry, sharedUses } from "../src/shared.ts";
 import { RULE_LIMITS, rulePair, type Value } from "../src/value.ts";
 import {
-  checkProgram, programInstruction, ProgramWork, runCorrection, runProgramContext, runResults, runShared, type Decision,
-  type ProgramRun,
+  checkProgram, programInstruction, runCorrection, runProgramContext, runResults, runShared, type Decision, type ProgramRun,
 } from "../src/program.ts";
 import { lowered, PROGRAM_LIMITS, runContextWith } from "../src/internal/program.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
@@ -28,8 +27,8 @@ const check = (h: string) => refusal(checkProgram(unhex(h)));
 // One and Two over the handoff stores.
 const ONE = lazyValue(() => graphOf(hex(file("one.cbor")), [POLICY]));
 const handoffArgs = (): [string, Value][] => [["report", value(REPORT)], ["budget", value(BUDGET)], ["g", value(G[1])]];
-const one = (lab: Lab, o: { log?: Call[]; meter?: ProgramWork; decide?: (d: Decision) => boolean | undefined } = {}) =>
-  runProgramContext(ONE(), handoffArgs(), ["verdicts", "support"], null, tableOf(lab, o.log ?? []), bindOf(), [], o.decide ?? (() => true), o.meter);
+const one = (lab: Lab, o: { log?: Call[]; decide?: (d: Decision) => boolean | undefined } = {}) =>
+  runProgramContext(ONE(), handoffArgs(), ["verdicts", "support"], null, tableOf(lab, o.log ?? []), bindOf(), [], o.decide ?? (() => true));
 
 const ROLES_PARAM = decl.param("roles", "relation", ROLES_T);
 const SLOTS = [decl.slot("changes"), decl.slot("maps"), decl.slot("archive")];
@@ -79,7 +78,7 @@ const runTwo = (o: { root?: string; d2?: readonly string[]; labels?: string[]; l
   decide?: (d: Decision) => boolean | undefined; rule?: Partial<typeof RULE_LIMITS> } = {}) =>
   runContextWith(graphOf(o.root ?? twoCalls(), [FIX]), [["d1", value(qValue([mb, ma]))], ["d2", value(qValue(o.d2 ?? [mb]))], ["roles", value(ROLES_V)]],
     o.labels ?? ["before", "s1", "s2", "after"], null, tableOf(o.lab ?? labOf("withdraw"), o.log ?? [], { order: ["M", "A"] }), [["maps", [0]], ["changes", [0, 1]]],
-    o.restrictions ?? [], o.decide ?? (() => true), new ProgramWork(), PROGRAM_LIMITS, DEFAULT_SEQUENCE_LIMITS, { ...RULE_LIMITS, ...o.rule });
+    o.restrictions ?? [], o.decide ?? (() => true), PROGRAM_LIMITS, DEFAULT_SEQUENCE_LIMITS, { ...RULE_LIMITS, ...o.rule });
 /** The Fix run's new entries in order (./handoff-calls.test.ts): root read, then the first correction only. */
 const NEW = [[8, 6], [13, 16], [10, 19, 11, 20, 18], [12, 15], [14, 17]];
 
@@ -202,14 +201,10 @@ describe("probes: one comparison", () => {
 
 describe("probes: refusals and limits", () => {
   test("probe 21: a failed 16 does not block a rule without matching", () => {
-    const meter = new ProgramWork();
-    assert.equal(refusal(one(labOf("withdraw", { withhold: [16] }), { meter })), 'incomplete [["instructions",24]]');
-    assert.deepEqual([meter.demands.correct.traversal.visits, meter.demands.correct.judgments], [3, 1]);
+    assert.equal(refusal(one(labOf("withdraw", { withhold: [16] }), {})), 'incomplete [["instructions",24]]');
   });
   test("probe 22: a withheld proof is no empty answer: without 20, n is never reached", () => {
-    const meter = new ProgramWork();
-    assert.equal(refusal(one(labOf("withdraw", { withhold: [20] }), { meter })), 'incomplete [["instructions",24]]');
-    assert.deepEqual([meter.demands.correct.traversal.visits, meter.demands.correct.judgments], [2, 0]);
+    assert.equal(refusal(one(labOf("withdraw", { withhold: [20] }), {})), 'incomplete [["instructions",24]]');
   });
   test("probe 23: a failure inside a call keeps its call prefix", () => {
     assert.equal(refusal(one(labOf("withdraw", { withhold: [1] }))), 'incomplete [["instructions",1],["instructions",1]]');
@@ -243,7 +238,7 @@ describe("probes: refusals and limits", () => {
     const l = { ...DEFAULT_SEQUENCE_LIMITS, uses: 7 } as SequenceLimits;
     // r0 reserves 2 × 2 = 4 and asks 8, 18, 6 and A's body a; the correction's 2 × 1 × 2 = 4 then exceed 7.
     assert.throws(() => runContextWith(graphOf(CF_PARENT, [CF]), [["D", value(qValue([mb, ma]))], ["roles", value(ROLES_V)]], ["s"], null,
-      tableOf(lab, log, { order: ["M", "A"] }), [["changes", [0, 1]]], [], () => true, new ProgramWork(), PROGRAM_LIMITS, l), ExecutionLimit);
+      tableOf(lab, log, { order: ["M", "A"] }), [["changes", [0, 1]]], [], () => true, PROGRAM_LIMITS, l), ExecutionLimit);
     assert.equal(log.filter((c) => c.kind === "answer").length, 4);
   });
   // A root reads D, corrects D (known) and reads D again: preflight reserves 2 + 4 + 2 = 8.
@@ -256,7 +251,7 @@ describe("probes: refusals and limits", () => {
     assert.ok(p.ok);
     const l = { ...DEFAULT_SEQUENCE_LIMITS, uses: 7 } as SequenceLimits;
     assert.throws(() => runContextWith(p.plan, [["D", value(qValue([mb, ma]))], ["roles", value(ROLES_V)]], ["f", "s", "a"], null,
-      tableOf(labOf("withdraw"), log, { order: ["M", "A"] }), BIND, [], () => true, new ProgramWork(), PROGRAM_LIMITS, l), ExecutionLimit);
+      tableOf(labOf("withdraw"), log, { order: ["M", "A"] }), BIND, [], () => true, PROGRAM_LIMITS, l), ExecutionLimit);
     assert.deepEqual(log, []);
   });
   test("probe 27: one rule allowance across calls: 27 + 16 = 43 fits, 42 stops", () => {
@@ -264,7 +259,7 @@ describe("probes: refusals and limits", () => {
     assert.throws(() => runTwo({ labels: ["s1", "s2"], rule: { steps: 42 } }), ExecutionLimit);
   });
   const restore = (program: Partial<typeof PROGRAM_LIMITS>, joint: Partial<typeof LIMITS> = {}) => runContextWith(ONE(), handoffArgs(), ["verdicts", "support"], null,
-    tableOf(labOf("restore"), []), bindOf(), [], () => true, new ProgramWork(), lowered({ ...PROGRAM_LIMITS, ...program }),
+    tableOf(labOf("restore"), []), bindOf(), [], () => true, lowered({ ...PROGRAM_LIMITS, ...program }),
     { ...DEFAULT_SEQUENCE_LIMITS, joint: { ...LIMITS, ...joint } });
   test("probe 28: rule steps count toward the run's occurrences: 361 stops at Restore", () => {
     ran(restore({ occurrences: 362 }));

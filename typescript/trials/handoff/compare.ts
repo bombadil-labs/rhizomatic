@@ -1,10 +1,10 @@
 // Support comparison of two rules' disclosed results under spec/alg2/12-result-bytes.md.
 
 import { compareSupport, type SideStatus, SUPPORT_CHANGES, type SupportChange, supportBytes, supportChange, supportDigest, supportOutcome, type SupportReport,
-  type SupportSideInput, SupportWork } from "../../src/support.ts";
+  type SupportSideInput } from "../../src/support.ts";
 import { type PortableResult, resultBytes, resultDigest } from "../../src/result.ts";
 import { inspectValue, type ValueInput } from "../../src/value.ts";
-import { type ExpectedSide, type Verification, verifySupport, VerifyWork } from "../../src/verify.ts";
+import { type ExpectedSide, type Verification, verifySupport } from "../../src/verify.ts";
 import type { ExpectedRule, Pinned, TwoChoices } from "./choices.ts";
 import { hexOf, sameBytes } from "./check.ts";
 
@@ -14,8 +14,6 @@ export class CompareWork {
   /** Requests to the local result table, and the result views it returned. */
   lookups = 0;
   views = 0;
-  readonly support = new SupportWork();
-  readonly verify = new VerifyWork();
 }
 
 /** Actual result bytes held locally, by the SHA-256 of each result item. One entry per distinct item. */
@@ -73,14 +71,14 @@ export function compareRules(
   work: CompareWork,
 ): Compared {
   work.reports += 1;
-  const report = compareSupport(before, after, work.support);
+  const report = compareSupport(before, after);
   return checkReport(report, expectBefore, expectAfter, results, expected, work);
 }
 
 /** Checks a report, computed here or received, against T's expectations only. */
 export function checkReport(report: SupportReport, expectBefore: ExpectedSide, expectAfter: ExpectedSide, results: Results, expected: Pinned, work: CompareWork): Compared {
   work.verifications += 1;
-  const verification = verifySupport(report, expectBefore, expectAfter, (d) => results.lookup(d, work), work.verify);
+  const verification = verifySupport(report, expectBefore, expectAfter, (d) => results.lookup(d, work));
   const bytes = supportBytes(report);
   const digest = supportDigest(report);
   const outcome = supportOutcome(report);

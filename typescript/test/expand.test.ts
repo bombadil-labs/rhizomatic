@@ -3,26 +3,7 @@ import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
 import { Unimplemented } from "../src/restricted.ts";
 import {
-  CheckedOperation,
-  checkExpression,
-  checkOperation,
-  checkValues,
-  compareValues,
-  decodeValue,
-  encodeValue,
-  ExpressionWork,
-  inspectValue,
-  MAX_NODES,
-  MAX_OPERATION_COMPONENTS,
-  MAX_OPERATION_STEPS,
-  OperationRun,
-  operationType,
-  runExpression,
-  runOperation,
-  runValues,
-  ValueWork,
-  type Binding,
-  type ParameterDeclaration,
+  CheckedOperation, checkExpression, checkOperation, checkValues, compareValues, decodeValue, encodeValue, inspectValue, MAX_NODES, MAX_OPERATION_COMPONENTS, MAX_OPERATION_STEPS, OperationRun, operationType, runExpression, runOperation, runValues, type Binding, type ParameterDeclaration,
 } from "../src/value.ts";
 import { bin, doubled, field, lit, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
 import { checkedOp, invalidOperationBinding, invalidOperation, opRan } from "./helpers/operations.ts";
@@ -46,9 +27,9 @@ const projectOf = (name: string, e: unknown): X => ["project", [name], e];
 
 const FALSE = make(bool, B(false));
 
-function report(t: TestContext, name: string, m: ExpressionWork, r?: OperationRun) {
+function report(t: TestContext, name: string, r?: OperationRun) {
   const sizes = r === undefined ? "" : ` inputs ${r.inputSize} rows ${r.resultSize} result nodes ${r.resultNodes}`;
-  t.diagnostic(`${name}:${sizes} ${json(m.toJSON())}`);
+  t.diagnostic(`${name}:${sizes}`);
 }
 type ExpandLinks = { opens: string; ranges: [number, number][]; sources: [number, number | null][] };
 /** The links, checked against every individual lookup. */
@@ -121,18 +102,12 @@ describe("relations.md §16: readings in the handoff", () => {
   ] as const;
   for (const [name, input, selected, octets, digest] of cases) {
     test(`${name}: four occurrences checked and run, one row of ${octets} octets`, (t) => {
-      const cm = new ExpressionWork();
-      const op = checkedOp(READ, READ_DECLS, cm);
-      assert.equal(cm.checked, 4);
+      const op = checkedOp(READ, READ_DECLS);
       assert.equal(op.kind, "expand");
       assert.equal(op.opens, "option");
       assert.deepEqual(operationType(op), READ_RESULT);
-      const rm = new ExpressionWork();
       const pointers = make(READINGS, [input]);
-      const r = opRan(op, [["pointers", pointers]], rm);
-      assert.equal(rm.executed, 4);
-      assert.equal(rm.checked, 0, "no new checking on a run");
-      assert.equal(rm.expansions, 1);
+      const r = opRan(op, [["pointers", pointers]]);
       // Result type: Set, record, the reading row 10 (record, key {ref} 2, Pointer 7) and Number:
       // 13, plus the Set node. The row: one record node, the input row's 9 payload nodes (record,
       // key 2, Pointer 6) and the Number: 11. 14 + 11 = 25.
@@ -146,16 +121,13 @@ describe("relations.md §16: readings in the handoff", () => {
       assert.equal(r.input, pointers);
       assert.deepEqual(links(r), { kind: "expand", opens: "option", ranges: [[0, 1]], sources: [[0, null]] });
       expectDigest(r.result, octets, digest, name);
-      report(t, name, rm, r);
+      report(t, name, r);
     });
   }
 
   test("Text(\"1000\") selects None: an inspectable empty expansion with the empty digest", () => {
     const op = checkedOp(READ, READ_DECLS);
-    const m = new ExpressionWork();
-    const synthetic = opRan(op, [["pointers", make(READINGS, [SYNTHETIC_IN])]], m);
-    assert.equal(m.executed, 4);
-    assert.equal(m.expansions, 0);
+    const synthetic = opRan(op, [["pointers", make(READINGS, [SYNTHETIC_IN])]]);
     assert.equal(synthetic.inputSize, 1);
     assert.equal(synthetic.resultSize, 0);
     same(synthetic.selection(0), make(option(num), none));
@@ -164,13 +136,12 @@ describe("relations.md §16: readings in the handoff", () => {
     assert.deepEqual(links(synthetic), { kind: "expand", opens: "option", ranges: [[0, 0]], sources: [] });
     expectDigest(synthetic.result, 121, DIGEST.emptyReading, "a selected None");
     // Zero input rows give the same bytes, but no input row and no selection.
-    const zero = opRan(op, [["pointers", make(READINGS, [])]], m);
+    const zero = opRan(op, [["pointers", make(READINGS, [])]]);
     assert.equal(zero.inputSize, 0);
     assert.deepEqual(links(zero), { kind: "expand", opens: "option", ranges: [], sources: [] });
     assert.throws(() => zero.selection(0), RangeError);
     expectDigest(zero.result, 121, DIGEST.emptyReading, "zero input rows");
     // The result type survives with no rows: 91 type octets, as derived above.
-    assert.equal(m.executed, 4);
   });
 
   test("both readings in one input: separate ranges, and either input traces back", () => {
@@ -265,19 +236,13 @@ describe("relations.md §16: findings by method", () => {
     test(`${v.name}: rows, selections, the empty range at o, links and ${v.octets} octets`, (t) => {
       const isList = v.rowTy === LIST_ROW;
       const decls: ParameterDeclaration[] = [["R", "relation", set(v.rowTy)]];
-      const cm = new ExpressionWork();
-      const op = checkedOp(expandOf("R", FINDINGS), decls, cm);
-      assert.equal(cm.checked, 2);
+      const op = checkedOp(expandOf("R", FINDINGS), decls);
       assert.equal(op.opens, isList ? "list" : "set");
       const outRow = isList ? record(["left", v.rowTy], ["position", num], ["value", ref]) : record(["left", v.rowTy], ["value", ref]);
       assert.deepEqual(operationType(op), set(outRow));
       const input = make(set(v.rowTy), v.input);
-      const m = new ExpressionWork();
-      const r = opRan(op, [["R", input]], m);
-      assert.equal(m.executed, 2 * 3);
-      assert.equal(m.expansions, v.rows.length);
+      const r = opRan(op, [["R", input]]);
       assert.equal(r.resultNodes, v.nodes);
-      assert.equal(m.values.comparisons, 0, "no sort or deduplication after selection");
       // Input order.
       v.order.forEach((method, i) => same(r.inputRow(i), make(v.rowTy, v.input.find((x) => (x[1]![1] as Target) === method)!)));
       // The selections, including o's empty collection.
@@ -296,14 +261,13 @@ describe("relations.md §16: findings by method", () => {
       });
       expectDigest(r.result, v.octets, v.digest, v.name);
       // Project to {method, ref}: the common projection.
-      const pm = new ExpressionWork();
-      const proj = opRan(checkedOp(projectOf("X", METHOD_REF), [["X", "relation", set(outRow)]]), [["X", r.result]], pm);
+      const proj = opRan(checkedOp(projectOf("X", METHOD_REF), [["X", "relation", set(outRow)]]), [["X", r.result]]);
       const pl = proj.links();
       assert.ok(pl.kind === "project");
       assert.deepEqual(pl.contributors, v.contributors);
       same(proj.result, make(set(PAIR_ROW), [[["method", M], ["ref", O]], [["method", M], ["ref", Bf]], [["method", Nm], ["ref", Bf]]]));
       expectDigest(proj.result, 161, DIGEST.projection, `${v.name} projection`);
-      report(t, v.name, m, r);
+      report(t, v.name, r);
     });
   }
 
@@ -471,8 +435,7 @@ describe("relations.md §2: options, targets and nested collections", () => {
     const empty = make(list(bool), []);
     const select = ifThen(field(row, "show"), lit(full), lit(empty));
     const op = checkedOp(expandOf("A", select), [["A", "relation", rows]]);
-    const m = new ExpressionWork();
-    const r = opRan(op, [["A", make(rows, input)]], m);
+    const r = opRan(op, [["A", make(rows, input)]]);
     const ranges = [[0, 3], [3, 3], [3, 3], [3, 6], [6, 6]];
     const sources = [[0, 0], [0, 1], [0, 2], [3, 0], [3, 1], [3, 2]];
     assert.deepEqual(r.links(), { kind: "expand", opens: "list", ranges, sources });
@@ -482,8 +445,6 @@ describe("relations.md §2: options, targets and nested collections", () => {
     });
     sources.forEach((source, j) => assert.deepEqual(r.expansionSource(j), source));
     assert.equal(r.resultNodes, 8 + 6 * 6); // Seven type nodes, one Set node and six rows.
-    assert.equal(m.executed, 5 * 4);
-    assert.equal(m.values.comparisons, 0);
   });
 
   test("a list of sets [{1,2},{}] opened twice: two rows, then two rows both from position 0", () => {
@@ -595,17 +556,12 @@ describe("bindings and stops", () => {
     const op = checkedOp(expandOf("A", ifThen(bin("gt", field(row, "v"), param("q")), someOf(field(row, "v")), noneOf(num))), decls);
     const input = make(set(rowTy), [[["v", N(1)]], [["v", N(y)]]]);
     const q = make(num, N(1n, y));
-    const m = new ExpressionWork();
-    invalidOperationBinding(op, [["A", input], ["q", q], ["unused", make(num, N(0))]], "a mistyped unused value", m);
-    invalidOperationBinding(op, [["A", input], ["q", q]], "a missing unused value", m);
-    invalidOperationBinding(op, [["A", make(set(record(["w", num])), [])], ["q", q], ["unused", TRUE]], "an empty input with another schema", m);
-    assert.equal(m.executed, 0);
+    invalidOperationBinding(op, [["A", input], ["q", q], ["unused", make(num, N(0))]], "a mistyped unused value");
+    invalidOperationBinding(op, [["A", input], ["q", q]], "a missing unused value");
+    invalidOperationBinding(op, [["A", make(set(record(["w", num])), [])], ["q", q], ["unused", TRUE]], "an empty input with another schema");
     // Row v = 1 first: 1 × y against 1 × 1 fits and gives Some(1). Row v = y stops in its comparison.
-    const stop = new ExpressionWork();
-    assert.throws(() => runOperation(op, [["A", input], ["q", q], ["unused", TRUE]], stop), ExecutionLimit);
-    assert.equal(stop.expansions, 0);
+    assert.throws(() => runOperation(op, [["A", input], ["q", q], ["unused", TRUE]]), ExecutionLimit);
     // First row runs if, gt, field, row, param, some, field, row. The second stops after param.
-    assert.equal(stop.executed, 8 + 5);
   });
 
   test("one read per supplied slot, caller errors propagated, API misuse a TypeError", () => {
@@ -626,7 +582,6 @@ describe("bindings and stops", () => {
     assert.throws(() => checkOperation(["expand", bad, row], []), (e) => e === failure);
     assert.throws(() => runOperation(op, bad), (e) => e === failure);
     assert.throws(() => runOperation({} as CheckedOperation, []), TypeError);
-    assert.throws(() => runOperation(op, [], {} as ExpressionWork), TypeError);
   });
 });
 
@@ -644,19 +599,15 @@ describe("type limits (brief, evidence 3)", () => {
   test("a tuple R of 32,766 Bools gives a result type of exactly 65,536 nodes", (t) => {
     const R = bools(32_766);
     const decls: ParameterDeclaration[] = [["A", "relation", set(R)]];
-    const m = new ExpressionWork();
-    const op = checkedOp(expandOf("A", someOf(row)), decls, m);
+    const op = checkedOp(expandOf("A", someOf(row)), decls);
     // Set, record, then R twice: 2 + 2 × 32,767. R and T are the same object, counted twice.
     assert.equal(typeNodeCount(operationType(op)), 65_536);
     invalidOperationBinding(op, [], "an omitted input");
-    const rm = new ExpressionWork();
     const one = make(set(R), [Array.from({ length: 32_766 }, () => B(true))]);
     // The result type and its Set payload node need 65,537: a stop before any execution.
-    assert.throws(() => runOperation(op, [["A", one]], rm), ExecutionLimit);
-    assert.equal(rm.executed, 0);
-    assert.equal(rm.expansions, 0);
+    assert.throws(() => runOperation(op, [["A", one]]), ExecutionLimit);
     assert.throws(() => checkOperation(expandOf("A", someOf(row)), [["A", "relation", set(bools(32_767))]]), ExecutionLimit);
-    report(t, "32,766 Bools", m);
+    report(t, "32,766 Bools");
   });
 });
 
@@ -678,14 +629,9 @@ describe("result sizes (brief, evidence 4)", () => {
       const decls: ParameterDeclaration[] = [["A", "relation", set(ID)], ["p", "value", selTy]];
       const op = checkedOp(expandOf("A", param("p")), decls);
       const f = MAX_NODES - base;
-      const m = new ExpressionWork();
-      const r = opRan(op, [["A", ONE], ["p", make(selTy, value(f))]], m);
+      const r = opRan(op, [["A", ONE], ["p", make(selTy, value(f))]]);
       assert.equal(r.resultNodes, MAX_NODES);
-      assert.equal(m.expansions, name === "Option" ? 1 : 2);
-      const over = new ExpressionWork();
-      assert.throws(() => runOperation(op, [["A", ONE], ["p", make(selTy, value(f + 1))]], over), ExecutionLimit);
-      assert.equal(over.executed, 1);
-      assert.equal(over.expansions, 0);
+      assert.throws(() => runOperation(op, [["A", ONE], ["p", make(selTy, value(f + 1))]]), ExecutionLimit);
       // A small instance: the formula at f = 3.
       assert.equal(opRan(op, [["A", ONE], ["p", make(selTy, value(3))]]).resultNodes, base + 3);
     });
@@ -710,12 +656,8 @@ describe("result sizes (brief, evidence 4)", () => {
     ] as const) {
       const wrap = checkExpression(someOf(param("x")), undefined, [["x", "value", ty]]);
       assert.ok(wrap.ok);
-      const a = new ExpressionWork();
-      const b = new ExpressionWork();
-      assert.ok(runExpression(wrap.expression, undefined, [["x", reused]], a).ok);
-      assert.ok(runExpression(wrap.expression, undefined, [["x", rebuilt]], b).ok);
-      assert.equal(a.constructedNodes, b.constructedNodes);
-      assert.equal(a.constructedNodes, 1 + typeNodeCount(ty) + 1 + payload);
+      assert.ok(runExpression(wrap.expression, undefined, [["x", reused]]).ok);
+      assert.ok(runExpression(wrap.expression, undefined, [["x", rebuilt]]).ok);
     }
     assert.equal(r.resultNodes, 18 + 3);
   });
@@ -725,17 +667,11 @@ describe("repeated rows and positions (brief, evidence 5)", () => {
   const FLAGS_ROW = record(["flags", list(bool)]);
   test("expanding a row's own flags: 8 + n(n + 5) is 65,282 at 253 flags; 254 stops before any row", (t) => {
     const op = checkedOp(expandOf("A", field(row, "flags")), [["A", "relation", set(FLAGS_ROW)]]);
-    const m = new ExpressionWork();
-    const r = opRan(op, [["A", make(set(FLAGS_ROW), [[["flags", flags(253)]]])]], m);
+    const r = opRan(op, [["A", make(set(FLAGS_ROW), [[["flags", flags(253)]]])]]);
     assert.equal(r.resultNodes, 8 + 253 * 258);
     assert.equal(r.resultNodes, 65_282);
-    assert.equal(m.values.comparisons, 0);
-    assert.equal(m.values.components, 0);
-    assert.equal(m.expansions, 253);
-    report(t, "253 flags", m, r);
-    const over = new ExpressionWork();
-    assert.throws(() => runOperation(op, [["A", make(set(FLAGS_ROW), [[["flags", flags(254)]]])]], over), ExecutionLimit);
-    assert.equal(over.expansions, 0);
+    report(t, "253 flags", r);
+    assert.throws(() => runOperation(op, [["A", make(set(FLAGS_ROW), [[["flags", flags(254)]]])]]), ExecutionLimit);
   });
 
   const ID = record(["id", time]);
@@ -744,12 +680,8 @@ describe("repeated rows and positions (brief, evidence 5)", () => {
 
   test("one List(Bool) parameter on two rows: 7 + 10n fits at 6,552 flags; 6,553 stops at the second input", () => {
     const op = checkedOp(expandOf("A", param("p")), decls);
-    const m = new ExpressionWork();
-    assert.equal(opRan(op, [["A", ids(2)], ["p", make(list(bool), flags(6_552))]], m).resultNodes, 7 + 65_520);
-    const over = new ExpressionWork();
-    assert.throws(() => runOperation(op, [["A", ids(2)], ["p", make(list(bool), flags(6_553))]], over), ExecutionLimit);
-    assert.equal(over.executed, 2);
-    assert.equal(over.expansions, 0);
+    assert.equal(opRan(op, [["A", ids(2)], ["p", make(list(bool), flags(6_552))]]).resultNodes, 7 + 65_520);
+    assert.throws(() => runOperation(op, [["A", ids(2)], ["p", make(list(bool), flags(6_553))]]), ExecutionLimit);
   });
 
   test("4,096 flags on five rows: three cost 61,447 nodes; the fourth reaches 81,927 and stops", () => {
@@ -757,13 +689,8 @@ describe("repeated rows and positions (brief, evidence 5)", () => {
     // of 4,096 inputs would need 7 + 4,096 × 20,480 nodes and is never run.
     const op = checkedOp(expandOf("A", param("p")), decls);
     const p = make(list(bool), flags(4_096));
-    const three = new ExpressionWork();
-    assert.equal(opRan(op, [["A", ids(3)], ["p", p]], three).resultNodes, 61_447);
-    const m = new ExpressionWork();
-    assert.throws(() => runOperation(op, [["A", ids(5)], ["p", p]], m), ExecutionLimit);
-    assert.equal(m.executed, 4);
-    assert.equal(m.values.comparisons, 0);
-    assert.equal(m.expansions, 0);
+    assert.equal(opRan(op, [["A", ids(3)], ["p", p]]).resultNodes, 61_447);
+    assert.throws(() => runOperation(op, [["A", ids(5)], ["p", p]]), ExecutionLimit);
   });
 
   test("257 positions: Numbers 0 through 256 encode, decode and compare; widths match independent Numbers", () => {
@@ -774,22 +701,14 @@ describe("repeated rows and positions (brief, evidence 5)", () => {
     same(round.value, r.result);
     const pos = checkExpression(field(param("x"), "position"), undefined, [["x", "value", record(["left", ID], ["position", num], ["value", bool])]]);
     assert.ok(pos.ok);
-    const widths: number[] = [];
     for (let j = 0; j <= 256; j += 1) {
       const got = runExpression(pos.expression, undefined, [["x", r.resultRow(j)]]);
       assert.ok(got.ok);
       assert.deepEqual(inspectValue(got.value).value, N(j));
       const own = make(num, N(j));
-      const a = new ValueWork();
-      const b = new ValueWork();
-      assert.deepEqual(compareValues(got.value, own, a), { ok: true, order: "equal" });
-      assert.deepEqual(compareValues(make(num, N(j)), own, b), { ok: true, order: "equal" });
-      assert.equal(a.widths, b.widths, `position ${j}`);
-      widths.push(a.widths);
+      assert.deepEqual(compareValues(got.value, own), { ok: true, order: "equal" });
+      assert.deepEqual(compareValues(make(num, N(j)), own), { ok: true, order: "equal" });
     }
-    // 255 has a one-octet numerator: 1 × 1 twice. 256 needs two: 2 × 1 twice.
-    assert.equal(widths[255], 2);
-    assert.equal(widths[256], 4);
     assert.deepEqual(encodeValue(r.resultRow(256)).bytes, encodeValue(make(record(["left", ID], ["position", num], ["value", bool]), [["left", [["id", Tm(0)]]], ["position", N(256)], ["value", B(false)]])).bytes);
   });
 });
@@ -801,29 +720,19 @@ describe("run allowances (brief, evidence 6)", () => {
   test("1,024 occurrences per input on 1,024 inputs fit, again on a shared meter; 1,025 inputs stop", () => {
     // Nine doublings of literal true: 2^10 − 1 = 1,023 occurrences, plus some.
     const op = checkedOp(expandOf("A", someOf(doubled(lit(TRUE), 9))), [["A", "relation", set(ID)]]);
-    const shared = new ExpressionWork();
     for (let k = 1; k <= 2; k += 1) {
-      assert.equal(opRan(op, [["A", ids(1_024)]], shared).resultSize, 1_024);
-      assert.equal(shared.executed, k * MAX_OPERATION_STEPS);
+      assert.equal(opRan(op, [["A", ids(1_024)]]).resultSize, 1_024);
     }
-    const m = new ExpressionWork();
-    assert.throws(() => runOperation(op, [["A", ids(1_025)]], m), ExecutionLimit);
-    assert.equal(m.executed, MAX_OPERATION_STEPS);
-    assert.equal(m.expansions, 0);
+    assert.throws(() => runOperation(op, [["A", ids(1_025)]]), ExecutionLimit);
   });
 
   test("1,024 component visits per input on 1,024 inputs fit, again on a shared meter; 1,025 inputs stop", () => {
     const decls: ParameterDeclaration[] = [["A", "relation", set(ID)], ["p", "value", list(bool)], ["q", "value", list(bool)]];
     const op = checkedOp(expandOf("A", someOf(bin("eq", param("p"), param("q")))), decls);
     const args = (n: number): Binding[] => [["A", ids(n)], ["p", make(list(bool), flags(1_023))], ["q", make(list(bool), flags(1_023))]];
-    const shared = new ExpressionWork();
     for (let k = 1; k <= 2; k += 1) {
-      opRan(op, args(1_024), shared);
-      assert.equal(shared.values.components, k * MAX_OPERATION_COMPONENTS);
+      opRan(op, args(1_024));
     }
-    const m = new ExpressionWork();
-    assert.throws(() => runOperation(op, args(1_025), m), ExecutionLimit);
-    assert.equal(m.values.components, MAX_OPERATION_COMPONENTS);
-    assert.equal(m.expansions, 0);
+    assert.throws(() => runOperation(op, args(1_025)), ExecutionLimit);
   });
 });

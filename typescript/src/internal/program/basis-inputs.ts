@@ -10,15 +10,12 @@ export interface BasisInputs {
   /** The demanded root parameter ordinals, strictly increasing, and the root's argument values. */
   readonly parameters: readonly number[];
   readonly args: readonly Value[];
-  /** Root parameters examined and checked value dependencies visited. */
-  readonly examined: number;
-  /** Changed bindings at demanded calls, in call path then child slot order, and the changed bindings examined. */
+  /** Changed bindings at demanded calls, in call path then child slot order. */
   readonly restrictions: readonly {
     readonly path: readonly number[];
     readonly slot: number;
     readonly retained: readonly (readonly [parent: number, column: number, narrowed: boolean])[];
   }[];
-  readonly changed: number;
   /** The table column of each distinct entry by number, and its strict DemandEntry. */
   readonly entries: number;
   readonly entry: (e: number) => { readonly column: number; readonly demand: DemandEntry };
@@ -48,30 +45,22 @@ export function runBasisInputs(run: ProgramRun, capture: BasisCapture): BasisInp
   const marks = capture.relations;
   if (c === null || marks === null) throw new Error("a Basis requires a successful observed binding");
   const top = r.instances[0]!;
-  let examined = 0;
   for (let k = 0; k < top.instructions.length; k += 1) {
     if (top.instructions[k] === null) continue;
     const ins = top.state.instructions[k]!;
-    for (const p of ins.parameters) {
-      examined += 1;
-      marks[p] = 1;
-    }
+    for (const p of ins.parameters) marks[p] = 1;
   }
   const parameters: number[] = [];
   for (let i = 0; i < marks.length; i += 1) {
-    examined += 1;
     if (marks[i] === 1) parameters.push(i);
   }
   const restrictions: BasisInputs["restrictions"][number][] = [];
-  let changed = 0;
   // Declared records are in preorder: lexicographic call path order, a proper prefix first.
   for (let d = 1; d < c.declared.length; d += 1) {
     const rec = c.declared[d]!;
     for (let j = 0; j < rec.slots.length; j += 1) {
       const b = rec.slots[j]!;
-      if (b.restriction < 0) continue;
-      changed += 1;
-      if (rec.executed < 0) continue;
+      if (b.restriction < 0 || rec.executed < 0) continue;
       restrictions.push(Object.freeze({ path: rec.path, slot: j, retained: c.restrictions[b.restriction]!.retained }));
     }
   }
@@ -85,7 +74,7 @@ export function runBasisInputs(run: ProgramRun, capture: BasisCapture): BasisInp
     return { column: r.entries[e]!.column, demand: capture.demands[e]! };
   };
   return Object.freeze({
-    parameters: Object.freeze(parameters), args: top.arguments, examined, restrictions: Object.freeze(restrictions), changed,
+    parameters: Object.freeze(parameters), args: top.arguments, restrictions: Object.freeze(restrictions),
     entries, entry, columns: c.columns, slots: Object.freeze(c.declared[0]!.slots.map((x) => x.columns)),
   });
 }

@@ -1,13 +1,9 @@
 // Preflight and queue for whole and whole-and-parts discovery: spec/alg2/08-discovery.md §2.
-import { PrefixBudget, prefixOctets, RequestWork, type ColumnPrefix } from "../request.ts";
+import { PrefixBudget, type ColumnPrefix } from "../request.ts";
 import { ExecutionLimit } from "../restricted.ts";
 import { hasType, isValue, MAX_NODES, setSize, type Value, type ValueType } from "../value.ts";
 import { reachedNodes } from "./value/discovery.ts";
 import { distinctNames, readColumn, type Route } from "./acquire.ts";
-import { DemandsWork } from "./demands.ts";
-import { DiscoverWork } from "./discover-work.ts";
-import { ImpliedWork } from "./implied.ts";
-import { ResponseWork } from "./response.ts";
 import type { Totals } from "./totals.ts";
 import { latin1 } from "./octets.ts";
 import { arrayLength } from "./host.ts";
@@ -33,15 +29,12 @@ export type DiscoveryMode = "whole" | "whole-and-parts";
 export const demandsPerRef = (mode: DiscoveryMode, r: number, c: number): number =>
   mode === "whole" ? r * c : r === 0 ? 0 : c * (1 + r);
 
-export function prepareDiscovery(seeds: unknown, roles: unknown, at: unknown, slot: unknown, meter: DemandsWork, totals: (dw: DemandsWork) => Totals,
-  mode: DiscoveryMode = "whole", meterOf: (m: DemandsWork) => DiscoverWork = DemandsWork.discoverMeter) {
+export function prepareDiscovery(seeds: unknown, roles: unknown, at: unknown, slot: unknown, totals: () => Totals,
+  mode: DiscoveryMode = "whole") {
   if (!isValue(seeds)) throw new TypeError("the seeds must be a checked Value");
   if (!isValue(roles)) throw new TypeError("the roles must be a checked Value");
-  const dw = meterOf(meter);
-  const vw = ResponseWork.valueMeter(DemandsWork.responseMeter(meter));
-  if (!hasType(seeds, SEEDS_T, vw)) throw new TypeError("the seeds must be a Set({ref Ref})");
-  if (!hasType(roles, ROLES_T, vw)) throw new TypeError("the roles must be a Set({role Text})");
-  DiscoverWork.call(dw);
+  if (!hasType(seeds, SEEDS_T)) throw new TypeError("the seeds must be a Set({ref Ref})");
+  if (!hasType(roles, ROLES_T)) throw new TypeError("the roles must be a Set({role Text})");
   if (at !== null && typeof at !== "bigint") throw new TypeError("the clock is null or a bigint Time");
 
   // The slot length, then the seed product, before any entry.
@@ -50,32 +43,28 @@ export function prepareDiscovery(seeds: unknown, roles: unknown, at: unknown, sl
   if (c > MAX_DISCOVERY_COLUMNS) throw new ExecutionLimit(`a slot has more than ${MAX_DISCOVERY_COLUMNS} columns`);
   const s = setSize(seeds);
   const r = setSize(roles);
-  const t = totals(meter);
+  const t = totals();
   // Each factor is bounded by a Set or slot limit, so the product is exact below 2^53. Nothing is allocated for it.
   const seedProduct = s * demandsPerRef(mode, r, c);
   t.demands(seedProduct);
-  DiscoverWork.reserve(dw, seedProduct);
   if (c === 0) throw new TypeError("a slot names at least one column");
 
   // Each own entry once, in slot order: name, coordinates, cutoffs and clock, then the functions.
-  const requests = new RequestWork(vw);
   const budget = new PrefixBudget();
   const names: string[] = [];
   const prefixes: ColumnPrefix[] = [];
   const routes: Route[] = [];
   for (let j = 0; j < c; j += 1) {
-    const cutoffsBefore = budget.cutoffs;
-    const read = readColumn(slot, j, at as bigint | null, budget, requests, true);
+    const read = readColumn(slot, j, at as bigint | null, budget, true);
     names.push(read.name);
     prefixes.push(read.prefix);
     routes.push(read.route);
-    DiscoverWork.column(dw, budget.cutoffs - cutoffsBefore, prefixOctets(read.prefix));
   }
   distinctNames(names);
-  return { seeds: seeds as Value, roles: roles as Value, r, c, names: Object.freeze(names), prefixes, routes, requests, totals: t, dw };
+  return { seeds: seeds as Value, roles: roles as Value, r, c, names: Object.freeze(names), prefixes, routes, totals: t };
 }
 
-export function sortPositions(positions: readonly number[], meter: DiscoverWork): number[] {
+export function sortPositions(positions: readonly number[]): number[] {
   const items = positions.slice();
   const scratch = new Array<number>(items.length);
   const sort = (lo: number, hi: number): void => {
@@ -87,7 +76,6 @@ export function sortPositions(positions: readonly number[], meter: DiscoverWork)
     let j = mid;
     let k = lo;
     while (i < mid && j < hi) {
-      DiscoverWork.positionComparison(meter);
       scratch[k++] = items[i]! < items[j]! ? items[i++]! : items[j++]!;
     }
     while (i < mid) scratch[k++] = items[i++]!;
@@ -103,14 +91,11 @@ export class Frontier {
   readonly #queue: Uint8Array[] = [];
   readonly #found: Uint8Array[] = [];
   readonly #reserve: () => void;
-  readonly #meter: DiscoverWork;
   #next = 0;
 
-  constructor(seeds: readonly Uint8Array[], reserve: () => void, meter: DiscoverWork) {
+  constructor(seeds: readonly Uint8Array[], reserve: () => void) {
     this.#reserve = reserve;
-    this.#meter = meter;
     for (const ref of seeds) {
-      DiscoverWork.seed(meter);
       this.#marked.add(latin1(ref));
       this.#queue.push(ref);
     }
@@ -123,7 +108,6 @@ export class Frontier {
 
   /** Mark one encountered Ref. A new one is reserved, then queued. */
   encounter(ref: Uint8Array): boolean {
-    DiscoverWork.mark(this.#meter);
     const k = latin1(ref);
     if (this.#marked.has(k)) return false;
     if (reachedNodes(this.#marked.size + 1) > MAX_NODES) throw new ExecutionLimit(`a reached set exceeds ${MAX_NODES} expanded nodes`);
@@ -131,7 +115,6 @@ export class Frontier {
     this.#marked.add(k);
     this.#queue.push(ref);
     this.#found.push(ref);
-    DiscoverWork.enqueue(this.#meter);
     return true;
   }
 
@@ -147,7 +130,7 @@ export function walkLinks(seeds: readonly string[], links: (name: string) => rea
 } {
   const enc = (x: string) => new Uint8Array(Buffer.from(x, "latin1"));
   const dec = (b: Uint8Array) => Buffer.from(b).toString("latin1");
-  const frontier = new Frontier(seeds.map(enc), () => {}, new DiscoverWork(new ImpliedWork()));
+  const frontier = new Frontier(seeds.map(enc), () => {});
   const visits: string[] = [];
   const occurrences: [string, string][] = [];
   for (let t = frontier.next(); t !== null; t = frontier.next()) {
@@ -186,14 +169,11 @@ function readSlot(slot: unknown, columns: number, what: string): readonly number
 }
 
 export function prepareEndpoints(seeds: unknown, roles: unknown, at: unknown, columns: unknown, slotS: unknown, slotH: unknown, slotP: unknown,
-  meter: DemandsWork, totals: (dw: DemandsWork) => Totals, meterOf: (m: DemandsWork) => DiscoverWork) {
+  totals: () => Totals) {
   if (!isValue(seeds)) throw new TypeError("the seeds must be a checked Value");
   if (!isValue(roles)) throw new TypeError("the roles must be a checked Value");
-  const dw = meterOf(meter);
-  const vw = ResponseWork.valueMeter(DemandsWork.responseMeter(meter));
-  if (!hasType(seeds, SEEDS_T, vw)) throw new TypeError("the seeds must be a Set({ref Ref})");
-  if (!hasType(roles, ROLES_T, vw)) throw new TypeError("the roles must be a Set({role Text})");
-  DiscoverWork.call(dw);
+  if (!hasType(seeds, SEEDS_T)) throw new TypeError("the seeds must be a Set({ref Ref})");
+  if (!hasType(roles, ROLES_T)) throw new TypeError("the roles must be a Set({role Text})");
   if (at !== null && typeof at !== "bigint") throw new TypeError("the clock is null or a bigint Time");
 
   // The column count, then the three slots in order, each length before its entries.
@@ -207,28 +187,24 @@ export function prepareEndpoints(seeds: unknown, roles: unknown, at: unknown, co
   // The seed reservation before any column entry: each seed's incoming demands in S.
   const s = setSize(seeds);
   const r = setSize(roles);
-  const t = totals(meter);
+  const t = totals();
   const seedProduct = s * r * S.length; // each factor bounded by a Set or slot limit: exact below 2^53
   t.demands(seedProduct);
-  DiscoverWork.reserve(dw, seedProduct);
 
   // Each own column once, in array order. Only a referenced column is asked for its answer function.
   const referenced = new Set<number>([...S, ...H, ...P]);
-  const requests = new RequestWork(vw);
   const budget = new PrefixBudget();
   const names: string[] = [];
   const prefixes: ColumnPrefix[] = [];
   const routes: Route[] = [];
   for (let j = 0; j < c; j += 1) {
-    const cutoffsBefore = budget.cutoffs;
-    const read = readColumn(columns, j, at as bigint | null, budget, requests, referenced.has(j));
+    const read = readColumn(columns, j, at as bigint | null, budget, referenced.has(j));
     names.push(read.name);
     prefixes.push(read.prefix);
     routes.push(read.route);
-    DiscoverWork.column(dw, budget.cutoffs - cutoffsBefore, prefixOctets(read.prefix));
   }
   distinctNames(names);
-  return { seeds: seeds as Value, roles: roles as Value, r, c, S, H, P, names: Object.freeze(names), prefixes, routes, requests, totals: t, dw };
+  return { seeds: seeds as Value, roles: roles as Value, r, c, S, H, P, names: Object.freeze(names), prefixes, routes, totals: t };
 }
 
 /** Packed ranges for whole-and-parts discovery: visitStarts gives pointers then incoming demands;

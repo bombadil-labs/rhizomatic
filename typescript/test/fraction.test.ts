@@ -8,7 +8,7 @@ import {
   type AssertionBody,
   type Pointer,
 } from "../src/assertion.ts";
-import { exportClaim, inspectFile, inspectMember, readFile, receiveClaim, Work } from "../src/file.ts";
+import { exportClaim, inspectFile, inspectMember, readFile, receiveClaim } from "../src/file.ts";
 import { signAssertion, verifyProof } from "../src/proof.ts";
 import { corpusRows, runner, suite, write, type Row } from "./claim-corpus.ts";
 import { hex, K } from "./hand.ts";
@@ -109,23 +109,18 @@ describe("the charge for one pair, decoding and encoding", () => {
 
   test("the budget is 1,048,576 units", () => {
     assert.equal(FRACTION_BUDGET, 1_048_576);
-    assert.equal(new Work().fractions, 0);
   });
 
   for (const c of cases) {
-    test(`${c.name} decodes to ${c.expected} with a charge of ${c.charge}`, () => {
-      const work = new Work();
-      const result = decodeAssertion(c.bytes, undefined, work);
+    test(`${c.name} decodes to ${c.expected}`, () => {
+      const result = decodeAssertion(c.bytes);
       assert.equal(result.ok ? "ok" : result.reason, c.expected);
-      assert.equal(work.fractions, c.charge);
     });
 
-    test(`${c.name} encodes to ${c.expected} with a charge of ${c.charge}`, () => {
-      const work = new Work();
-      const result = encodeAssertion(c.typed, work);
+    test(`${c.name} encodes to ${c.expected}`, () => {
+      const result = encodeAssertion(c.typed);
       assert.equal(result.ok ? "ok" : result.reason, c.expected);
       if (result.ok) assert.equal(hex(result.bytes), hex(c.bytes));
-      assert.equal(work.fractions, c.charge);
     });
   }
 
@@ -139,124 +134,86 @@ describe("the charge for one pair, decoding and encoding", () => {
     assert.equal(hex(encoded.ref), EXACT_REF);
   });
 
-  test("an over-budget unreduced pair stops with nothing spent and no invalid-body result", () => {
+  test("an over-budget unreduced pair stops with no invalid-body result", () => {
     assert.equal(OVER_GCD2.length, 78 - 3 + 2 + 2 * (4 + 1025));
     for (const encode of [false, true]) {
-      const work = new Work();
       const run = encode
-        ? () => encodeAssertion(typed(["x", TWO_POW(8192n), TWO_POW(8192n) + 2n]), work)
-        : () => decodeAssertion(OVER_GCD2, undefined, work);
+        ? () => encodeAssertion(typed(["x", TWO_POW(8192n), TWO_POW(8192n) + 2n]))
+        : () => decodeAssertion(OVER_GCD2);
       limited(run);
-      assert.equal(work.fractions, 0);
     }
   });
 
-  test("(F(12000), F(12001)) stops with nothing spent, in both directions", () => {
+  test("(F(12000), F(12001)) stops in both directions", () => {
     assert.equal(F12000.length / 2, 1042);
     assert.equal(F12001.length / 2, 1042);
     assert.equal(FIB.length, 2169);
     for (const encode of [false, true]) {
-      const work = new Work();
       const run = encode
-        ? () => encodeAssertion(typed(["x", BigInt(`0x${F12000}`), BigInt(`0x${F12001}`)]), work)
-        : () => decodeAssertion(FIB, undefined, work);
+        ? () => encodeAssertion(typed(["x", BigInt(`0x${F12000}`), BigInt(`0x${F12001}`)]))
+        : () => decodeAssertion(FIB);
       limited(run);
-      assert.equal(work.fractions, 0);
     }
   });
 
-  test("the same large target under generation 3 is unsupported and spends nothing", () => {
-    const work = new Work();
-    const result = decodeAssertion(FIB_GEN3, undefined, work);
+  test("the same large target under generation 3 is unsupported", () => {
+    const result = decodeAssertion(FIB_GEN3);
     assert.deepEqual(result, { ok: false, reason: "unsupported" });
-    assert.equal(work.fractions, 0);
-    const member = new Work();
-    assert.deepEqual(inspectMember(FIB_GEN3, member), { kind: "refused", reason: "unsupported" });
-    assert.equal(member.fractions, 0);
+    assert.deepEqual(inspectMember(FIB_GEN3), { kind: "refused", reason: "unsupported" });
   });
 
   test("framing refuses before any fraction check, and an envelope read keeps members opaque", () => {
-    const work = new Work();
-    assert.deepEqual(decodeAssertion(FIB.subarray(0, FIB.length - 1), undefined, work), {
+    assert.deepEqual(decodeAssertion(FIB.subarray(0, FIB.length - 1)), {
       ok: false,
       reason: "invalid-encoding",
     });
-    assert.equal(work.fractions, 0);
-    const envelope = new Work();
-    const file = readFile(fileOf(FIB), undefined, envelope);
+    const file = readFile(fileOf(FIB));
     assert.ok(file.ok);
     assert.equal(hex(file.members[0]!), hex(FIB));
-    assert.equal(envelope.fractions, 0);
   });
 });
 
-describe("one meter across pointers, members, files and calls", () => {
-  test("a (1,1) pointer after the exact-budget pair stops with 1,048,576 spent", () => {
+describe("one budget across pointers, members and files", () => {
+  test("a (1,1) pointer after the exact-budget pair stops", () => {
     const bytes = bodyOf(pointer(X, big(x), big(power(1023, 1))), pointer(X, "01", "01"));
-    const decoding = new Work();
-    limited(() => decodeAssertion(bytes, undefined, decoding));
-    assert.equal(decoding.fractions, 1_048_576);
-    const encoding = new Work();
-    limited(() => encodeAssertion(typed(["x", TWO_POW(8184n), TWO_POW(8184n) + 1n], ["x", 1n, 1n]), encoding));
-    assert.equal(encoding.fractions, 1_048_576);
+    limited(() => decodeAssertion(bytes));
+    limited(() => encodeAssertion(typed(["x", TWO_POW(8184n), TWO_POW(8184n) + 1n], ["x", 1n, 1n])));
   });
 
   const UNIT_Y = bodyOf(pointer(Y, "01", "01"));
   const UNIT_X = one("01", "01");
 
-  test('two members of one file, the (1,1) body with role "y" second: 1,048,576 spent', () => {
+  test('two members of one file, the (1,1) body with role "y" second, stop', () => {
     assert.ok(Buffer.compare(EXACT, UNIT_Y) < 0);
     const file = fileOf(EXACT, UNIT_Y);
-    const inspected = new Work();
-    limited(() => inspectFile(file, undefined, inspected));
-    assert.equal(inspected.fractions, 1_048_576);
-    const received = new Work();
-    limited(() => receiveClaim([file], h(A_REF), received));
-    assert.equal(received.fractions, 1_048_576);
+    limited(() => inspectFile(file));
+    limited(() => receiveClaim([file], h(A_REF)));
   });
 
-  test('two members of one file, the (1,1) body with role "x" first: 1 spent', () => {
+  test('two members of one file, the (1,1) body with role "x" first, stop', () => {
     assert.ok(Buffer.compare(UNIT_X, EXACT) < 0);
     const file = fileOf(UNIT_X, EXACT);
-    const inspected = new Work();
-    limited(() => inspectFile(file, undefined, inspected));
-    assert.equal(inspected.fractions, 1);
-    const received = new Work();
-    limited(() => receiveClaim([file], h(A_REF), received));
-    assert.equal(received.fractions, 1);
+    limited(() => inspectFile(file));
+    limited(() => receiveClaim([file], h(A_REF)));
   });
 
   test("separate files, the exact-budget body first: the receive of an unrelated A stops", () => {
-    const work = new Work();
-    limited(() => receiveClaim([fileOf(EXACT), fileOf(UNIT_X), fileOf(P, A)], h(A_REF), work));
-    assert.equal(work.fractions, 1_048_576);
+    limited(() => receiveClaim([fileOf(EXACT), fileOf(UNIT_X), fileOf(P, A)], h(A_REF)));
   });
 
   test("two deliveries of the same body cost exactly the budget; one more unit stops the batch", () => {
     assert.equal(HALF.length, 78 - 3 + 2 + (4 + 512) + (4 + 1024));
-    const exact = new Work();
-    const result = receiveClaim([fileOf(HALF), fileOf(HALF), fileOf(P, A)], h(A_REF), exact);
-    assert.equal(exact.fractions, 1_048_576);
+    const result = receiveClaim([fileOf(HALF), fileOf(HALF), fileOf(P, A)], h(A_REF));
     assert.ok(result.ok);
     assert.equal(hex(result.body!), hex(A));
     assert.deepEqual(result.verified.map(hex), [hex(P)]);
     assert.equal(result.author, true);
 
-    const over = new Work();
-    limited(() => receiveClaim([fileOf(HALF), fileOf(HALF), fileOf(UNIT_X), fileOf(P, A)], h(A_REF), over));
-    assert.equal(over.fractions, 1_048_576);
+    limited(() => receiveClaim([fileOf(HALF), fileOf(HALF), fileOf(UNIT_X), fileOf(P, A)], h(A_REF)));
   });
 
-  test("a spent meter stops a later call; a new independent call still recovers A", () => {
-    const shared = new Work();
-    receiveClaim([fileOf(HALF)], h(A_REF), shared);
-    assert.ok(decodeAssertion(HALF, undefined, shared).ok);
-    assert.equal(shared.fractions, 1_048_576);
-    assert.ok(decodeAssertion(A, undefined, shared).ok, "a Bool target costs nothing");
-    limited(() => decodeAssertion(UNIT_X, undefined, shared));
-    limited(() => receiveClaim([fileOf(P, A, UNIT_X)], h(A_REF), shared));
-    assert.equal(shared.fractions, 1_048_576);
-
+  test("an independent call still recovers A after a prior stop", () => {
+    limited(() => receiveClaim([fileOf(EXACT), fileOf(UNIT_X)], h(A_REF)));
     const fresh = receiveClaim([fileOf(UNIT_X), fileOf(P, A)], h(A_REF));
     assert.ok(fresh.ok);
     assert.equal(hex(fresh.body!), hex(A));
@@ -265,34 +222,21 @@ describe("one meter across pointers, members, files and calls", () => {
 });
 
 describe("every operation propagates the stop with no result", () => {
-  const operations: [string, (work: Work) => unknown][] = [
-    ["decode", (work) => decodeAssertion(FIB, undefined, work)],
-    ["sign as author", (work) => signAssertion(FIB, "author", SEED_K, work)],
-    ["co-sign", (work) => signAssertion(FIB, "co-sign", SEED_K, work)],
-    ["verify", (work) => verifyProof(FIB, P, work)],
-    ["export", (work) => exportClaim(FIB, [P], work)],
-    ["inspect a member", (work) => inspectMember(FIB, work)],
-    ["inspect a file", (work) => inspectFile(fileOf(P, FIB), undefined, work)],
-    ["receive", (work) => receiveClaim([fileOf(P, A), fileOf(FIB)], h(A_REF), work)],
+  const operations: [string, () => unknown][] = [
+    ["decode", () => decodeAssertion(FIB)],
+    ["sign as author", () => signAssertion(FIB, "author", SEED_K)],
+    ["co-sign", () => signAssertion(FIB, "co-sign", SEED_K)],
+    ["verify", () => verifyProof(FIB, P)],
+    ["export", () => exportClaim(FIB, [P])],
+    ["inspect a member", () => inspectMember(FIB)],
+    ["inspect a file", () => inspectFile(fileOf(P, FIB))],
+    ["receive", () => receiveClaim([fileOf(P, A), fileOf(FIB)], h(A_REF))],
   ];
   for (const [name, run] of operations) {
     test(name, () => {
-      const work = new Work();
-      limited(() => run(work));
-      assert.equal(work.fractions, 0);
-      limited(() => run(new Work()));
+      limited(run);
     });
   }
-
-  test("the default meters stop too", () => {
-    limited(() => decodeAssertion(FIB));
-    limited(() => signAssertion(FIB, "author", SEED_K));
-    limited(() => verifyProof(FIB, P));
-    limited(() => exportClaim(FIB, [P]));
-    limited(() => inspectMember(FIB));
-    limited(() => inspectFile(fileOf(FIB)));
-    limited(() => receiveClaim([fileOf(FIB)], h(A_REF)));
-  });
 
   const hexOf = hex(FIB);
   const fibRows: Row[] = [
@@ -311,72 +255,4 @@ describe("every operation propagates the stop with no result", () => {
       assert.match(run.stderr, new RegExp(`^host error in ${row[0]}: a fraction check exceeds the budget`, "m"));
     });
   }
-});
-
-describe("observing work cannot change the checked bytes or the remaining budget", () => {
-  test("JSON diagnostics preserve all ten counters from the private meter", () => {
-    const work = new Work();
-    const result = receiveClaim([fileOf(P, A), fileOf(HALF)], h(A_REF), work);
-    assert.ok(result.ok);
-    assert.deepEqual(JSON.parse(JSON.stringify(work)), {
-      fractions: 524_288,
-      framed: work.framed,
-      items: work.items,
-      comparisons: work.comparisons,
-      compared: work.compared,
-      copied: work.copied,
-      hashed: work.hashed,
-      bodies: 2,
-      verifications: 1,
-      retained: work.retained,
-    });
-  });
-
-  test("hashing cannot invoke a counter setter between decode and address calculation", () => {
-    const bytes = new Uint8Array(A);
-    const work = new Work();
-    Object.defineProperty(work, "hashed", { get: () => 0, set: () => bytes.fill(0) });
-    const result = decodeAssertion(bytes, h(A_REF), work);
-    assert.ok(result.ok);
-    assert.deepEqual(bytes, A);
-  });
-
-  test("verification returns the exact proof it checked even with a counter setter", () => {
-    const proof = new Uint8Array(P);
-    const work = new Work();
-    Object.defineProperty(work, "verifications", { get: () => 0, set: () => proof.fill(0) });
-    const result = verifyProof(A, proof, work);
-    assert.ok(result.ok);
-    assert.deepEqual(result.proof, P);
-    assert.ok(verifyProof(A, result.proof).ok);
-  });
-
-  test("invalid widths cannot reduce the charge or disable the limit", () => {
-    const work = new Work();
-    assert.ok(decodeAssertion(EXACT, undefined, work).ok);
-    for (const width of [-1, 0, NaN, 0.5]) {
-      assert.throws(() => Work.chargeFraction(work, width, 1), TypeError);
-      assert.throws(() => Work.chargeFraction(work, 1, width), TypeError);
-    }
-    assert.equal(work.fractions, 1_048_576);
-    limited(() => decodeAssertion(one("01", "01"), undefined, work));
-  });
-
-  test("signing and verifying share the supplied budget and charge each body once", () => {
-    const work = new Work();
-    const signed = signAssertion(HALF, "author", SEED_K, work);
-    assert.ok(signed.ok);
-    assert.equal(work.fractions, 524_288);
-    assert.ok(verifyProof(HALF, signed.proof, work).ok);
-    assert.equal(work.fractions, 1_048_576);
-    limited(() => verifyProof(HALF, signed.proof, work));
-    limited(() => signAssertion(HALF, "author", SEED_K, work));
-  });
-
-  test("shadowing the reported charge cannot refill a spent meter", () => {
-    const work = new Work();
-    assert.ok(decodeAssertion(EXACT, undefined, work).ok);
-    Object.defineProperty(work, "fractions", { value: 0, writable: true });
-    limited(() => decodeAssertion(one("01", "01"), undefined, work));
-  });
 });

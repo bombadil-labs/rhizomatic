@@ -8,7 +8,6 @@ import { checkProgram, resolveProgram, runArgumentItems, type ProgramRun } from 
 import * as programModule from "../src/program.ts";
 import * as internalProgram from "../src/internal/program.ts";
 import * as calculationModule from "../src/calculation.ts";
-import { ExpressionWork, ValueWork } from "../src/value.ts";
 import { calculated } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { table } from "./calls-fixture.ts";
@@ -169,8 +168,7 @@ describe("one call argument in its caller", () => {
     const { run, calc } = exampleSides();
     const proxyRun = new Proxy(run, {});
     const proxyCalc = new Proxy(calc, {});
-    const proxyMeter = new Proxy(new ExpressionWork(), {});
-    const entries: [string, (h: unknown, x: unknown, k: unknown, j: unknown, m?: unknown) => unknown, unknown, unknown][] = [
+    const entries: [string, (h: unknown, x: unknown, k: unknown, j: unknown) => unknown, unknown, unknown][] = [
       ["run", runArgumentItems as never, run, calc],
       ["calculation", calculationArgumentItems as never, calc, run],
     ];
@@ -178,8 +176,6 @@ describe("one call argument in its caller", () => {
       for (const bad of [{}, null, 7, other, what === "run" ? proxyRun : proxyCalc, Object.create(h as object)]) {
         assert.throws(() => f(bad, 99, 99, 99), TypeError, `${what} handle`);
       }
-      // Meters: before any coordinate.
-      for (const bad of [{}, new ValueWork(), proxyMeter]) assert.throws(() => f(h, 99, 99, 99, bad), TypeError, `${what} meter`);
       // Coordinates: RangeError for each, in order; then the relation argument's TypeError.
       for (const x of [-1, 5, 1.5, "0", NaN]) assert.throws(() => f(h, x, 0, 0), RangeError, `${what} instance ${String(x)}`);
       for (const k of [-1, 6, 0.5]) assert.throws(() => f(h, 0, k, 1), RangeError, `${what} instruction ${k}`);
@@ -191,16 +187,12 @@ describe("one call argument in its caller", () => {
     }
   });
 
-  test("the skipped call park: every check first, then null with no preparation and no charge; a forged meter is still refused", () => {
+  test("the skipped call park: every check first, then null with no preparation", () => {
     const { sides } = exampleSides();
     for (const s of sides) {
-      const m = new ExpressionWork();
-      for (const j of [-1, 6]) assert.throws(() => s.items(0, 1, j, m), RangeError, s.name);
-      assert.throws(() => s.items(0, 1, 1, m), TypeError, s.name);
-      assert.throws(() => s.items(0, 1, 0, {} as never), TypeError, s.name);
-      assert.throws(() => s.items(0, 1, 0, new Proxy(m, {})), TypeError, s.name);
-      for (const j of [0, 2, 3, 4, 5]) assert.equal(s.items(0, 1, j, m), null, s.name);
-      assert.deepEqual(m.toJSON(), new ExpressionWork().toJSON(), s.name);
+      for (const j of [-1, 6]) assert.throws(() => s.items(0, 1, j), RangeError, s.name);
+      assert.throws(() => s.items(0, 1, 1), TypeError, s.name);
+      for (const j of [0, 2, 3, 4, 5]) assert.equal(s.items(0, 1, j), null, s.name);
     }
   });
 

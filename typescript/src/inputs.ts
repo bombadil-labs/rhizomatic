@@ -2,14 +2,14 @@
 
 import type { BasisItem } from "./basis.ts";
 import type { ProgramGraph } from "./program.ts";
-import { checkInputsWith, INPUTS_LIMITS, InputsWork, type CheckInputs } from "./internal/inputs.ts";
+import { checkInputsWith, INPUTS_LIMITS, type CheckInputs } from "./internal/inputs.ts";
 
 export {
-  BasisInputs, InputsWork, INPUTS_LIMITS, inputsArgument, inputsBasis, inputsChild, inputsComponent, inputsComponents, inputsEntry, inputsField,
+  BasisInputs, INPUTS_LIMITS, inputsArgument, inputsBasis, inputsChild, inputsComponent, inputsComponents, inputsEntry, inputsField,
   inputsGraph, inputsInstance, inputsInstances, inputsMember, inputsPublication, inputsSlot, isBasisInputs,
   type CheckInputs, type InputsComponentFields, type InputsInstanceFields, type InputsLimits,
 } from "./internal/inputs.ts";
 
-export function checkBasisInputs(basis: BasisItem, graph: ProgramGraph, meter: InputsWork = new InputsWork()): CheckInputs {
-  return checkInputsWith(basis, graph, meter, INPUTS_LIMITS);
+export function checkBasisInputs(basis: BasisItem, graph: ProgramGraph): CheckInputs {
+  return checkInputsWith(basis, graph, INPUTS_LIMITS);
 }

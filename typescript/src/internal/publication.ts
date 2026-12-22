@@ -1,14 +1,12 @@
 // Program publication admission and import selection: spec/alg2/11-program-bytes.md §§5–6 and 13-invocations.md §§1, 4.
 
 import { decodeAssertion, sha256, type DecodeRefusal } from "../assertion.ts";
-import { equal, ExecutionLimit, Work } from "../restricted.ts";
+import { equal, ExecutionLimit } from "../restricted.ts";
 import {
   graphImport, graphProgram, graphPrograms, PROGRAM_LIMITS, programImportCount, programPin, resolveProgramWith,
-  type ProgramGraph, type ResolveProgramResult, type Site,
+  type ProgramGraph, type Site,
 } from "./program.ts";
-import { ProgramWork } from "./program-work.ts";
 import { copy, suppliedView } from "./octets.ts";
-import { exposeCounts } from "./counts.ts";
 import { lowerLimits, position } from "./host.ts";
 
 export interface PublicationLimits {
@@ -28,42 +26,6 @@ export const PUBLICATION_LIMITS: PublicationLimits = Object.freeze({
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
 export function loweredPublication(limits: unknown): PublicationLimits {
   return lowerLimits(PUBLICATION_LIMITS, limits);
-}
-
-function counters() {
-  return {
-    admissionCalls: 0, selectionCalls: 0,
-    snapshots: 0, copiedOctets: 0,
-    choices: 0, ordinals: 0,
-    pathComparisons: 0, ordinalPairs: 0,
-    admissions: 0, admitted: 0,
-    assertionBodies: 0, assertionFramedOctets: 0, assertionHashes: 0, assertionHashedOctets: 0, assertionCopiedOctets: 0, fractionUnits: 0,
-    pointerVisits: 0,
-    contentsHashes: 0, contentsHashedOctets: 0,
-    resolutions: 0, resolutionRefusals: 0, lookups: 0, views: 0, suppliedOctets: 0, framedBodies: 0, bodiesChecked: 0, importEdges: 0, graphBodies: 0,
-    programSyntax: 0, programDeclarations: 0, programHashes: 0, programHashedOctets: 0, programFramedOctets: 0, programCopiedOctets: 0,
-    programFractions: 0,
-    pathSteps: 0, destinationChecks: 0, links: 0,
-  };
-}
-type Counters = ReturnType<typeof counters>;
-export interface PublicationWork extends Readonly<Counters> {}
-let countsOf: (meter: unknown) => Counters;
-
-export class PublicationWork {
-  readonly #counts = counters();
-
-  static {
-    exposeCounts(PublicationWork, counters(), (m: PublicationWork) => m.#counts);
-    countsOf = (meter) => {
-      if (typeof meter !== "object" || meter === null || !(#counts in meter)) throw new TypeError("the meter must be a PublicationWork");
-      return (meter as PublicationWork).#counts;
-    };
-  }
-
-  toJSON() {
-    return { ...this.#counts };
-  }
 }
 
 export type AdmissionRefusal = DecodeRefusal | "invalid-publication";
@@ -202,18 +164,15 @@ export function selectionArrivals(s: Selection, body: number): number[] {
 }
 
 /** Copies a view of a checked extent at once. */
-function own(e: Uint8Array, c: Counters): Uint8Array {
-  const out = new Uint8Array(e);
-  c.snapshots++;
-  c.copiedOctets += out.length;
-  return out;
+function own(e: Uint8Array): Uint8Array {
+  return new Uint8Array(e);
 }
 
 /** A 32-octet Ref or pin, owned. */
-function own32(x: unknown, what: string, c: Counters): Uint8Array {
+function own32(x: unknown, what: string): Uint8Array {
   const e = suppliedView(x, what);
   if (e.length !== 32) throw new TypeError(`${what} has exactly 32 octets`);
-  return own(e, c);
+  return own(e);
 }
 
 /** A dense host list: its length read once, each own entry read once. */
@@ -246,15 +205,15 @@ interface Allowance {
   octets: number;
 }
 
-function ownAssertion(x: unknown, what: string, left: Allowance, c: Counters): Uint8Array {
+function ownAssertion(x: unknown, what: string, left: Allowance): Uint8Array {
   const e = suppliedView(x, what);
   if (e.length > left.octets) throw new ExecutionLimit("the assertions of one call exceed the octet ceiling");
   left.octets -= e.length;
-  return own(e, c);
+  return own(e);
 }
 
 /** One choice [path, ref, pin, bytes], each field owned before the next is read. */
-function ownChoice(x: unknown, left: Allowance, limits: PublicationLimits, c: Counters): Choice {
+function ownChoice(x: unknown, left: Allowance, limits: PublicationLimits): Choice {
   const fields = hostList(x, "a choice");
   if (fields.n !== 4) throw new TypeError("a choice is [path, ref, pin, bytes]");
   const ps = hostList(fields.get(0), "an import path");
@@ -267,13 +226,12 @@ function ownChoice(x: unknown, left: Allowance, limits: PublicationLimits, c: Co
     if (typeof o !== "bigint") throw new TypeError("an import ordinal is a bigint");
     if (o < 0n) throw new TypeError("an import ordinal is nonnegative");
     if (o >= top) throw new ExecutionLimit("an import ordinal exceeds the bit ceiling");
-    c.ordinals++;
     path.push(o);
   }
   Object.freeze(path);
-  const ref = own32(fields.get(1), "an expected Ref", c);
-  const pin = own32(fields.get(2), "an expected pin", c);
-  const bytes = ownAssertion(fields.get(3), "an assertion", left, c);
+  const ref = own32(fields.get(1), "an expected Ref");
+  const pin = own32(fields.get(2), "an expected pin");
+  const bytes = ownAssertion(fields.get(3), "an assertion", left);
   return { path, ref, pin, bytes };
 }
 
@@ -281,64 +239,44 @@ const DESIGNATED_ROLE = "rhizomatic.program";
 const DESIGNATED_MEDIA = "application/cbor";
 const INVALID_PUBLICATION = Object.freeze({ ok: false, reason: "invalid-publication" } as const);
 
-function admit(bytes: Uint8Array, ref: Uint8Array, pin: Uint8Array, c: Counters): AdmitResult {
-  c.admissions++;
-  const work = new Work();
-  try {
-    const decoded = decodeAssertion(bytes, ref, work);
-    if (!decoded.ok) return Object.freeze({ ok: false, reason: decoded.reason });
-    const pointers = decoded.body.pointers;
-    let found = -1;
-    let count = 0;
-    for (let i = 0; i < pointers.length; i += 1) {
-      c.pointerVisits++;
-      if (pointers[i]!.role === DESIGNATED_ROLE) {
-        count++;
-        if (found < 0) found = i;
-      }
+function admit(bytes: Uint8Array, ref: Uint8Array, pin: Uint8Array): AdmitResult {
+  const decoded = decodeAssertion(bytes, ref);
+  if (!decoded.ok) return Object.freeze({ ok: false, reason: decoded.reason });
+  const pointers = decoded.body.pointers;
+  let found = -1;
+  let count = 0;
+  for (let i = 0; i < pointers.length; i += 1) {
+    if (pointers[i]!.role === DESIGNATED_ROLE) {
+      count++;
+      if (found < 0) found = i;
     }
-    if (count !== 1) return INVALID_PUBLICATION;
-    const p = pointers[found]!;
-    if (p.context !== null || p.target.kind !== "bytes" || p.target.media !== DESIGNATED_MEDIA) return INVALID_PUBLICATION;
-    const contents = p.target.contents;
-    c.contentsHashes++;
-    c.contentsHashedOctets += contents.length;
-    const digest = sha256(contents);
-    if (!equal(digest, pin)) return INVALID_PUBLICATION;
-    c.admitted++;
-    return Object.freeze({
-      ok: true,
-      publication: constructPublication(Object.freeze({
-        bytes, ref: decoded.ref, author: decoded.body.author, pointer: found, contents, pin,
-      })),
-    });
-  } finally {
-    const w = work.toJSON();
-    c.assertionBodies += w.bodies;
-    c.assertionFramedOctets += w.framed;
-    c.assertionHashes += Work.hashCount(work);
-    c.assertionHashedOctets += w.hashed;
-    c.assertionCopiedOctets += w.copied;
-    c.fractionUnits += w.fractions;
   }
+  if (count !== 1) return INVALID_PUBLICATION;
+  const p = pointers[found]!;
+  if (p.context !== null || p.target.kind !== "bytes" || p.target.media !== DESIGNATED_MEDIA) return INVALID_PUBLICATION;
+  const contents = p.target.contents;
+  const digest = sha256(contents);
+  if (!equal(digest, pin)) return INVALID_PUBLICATION;
+  return Object.freeze({
+    ok: true,
+    publication: constructPublication(Object.freeze({
+      bytes, ref: decoded.ref, author: decoded.body.author, pointer: found, contents, pin,
+    })),
+  });
 }
 
-export function admitPublicationWith(bytes: unknown, ref: unknown, pin: unknown, meter: unknown, requested: PublicationLimits): AdmitResult {
-  const c = countsOf(meter);
+export function admitPublicationWith(bytes: unknown, ref: unknown, pin: unknown, requested: PublicationLimits): AdmitResult {
   const limits = loweredPublication(requested);
-  c.admissionCalls++;
   const left: Allowance = { choices: 0, ordinals: 0, octets: limits.octets };
-  const ownedBytes = ownAssertion(bytes, "the assertion", left, c);
-  const ownedRef = own32(ref, "the expected Ref", c);
-  const ownedPin = own32(pin, "the expected pin", c);
-  return admit(ownedBytes, ownedRef, ownedPin, c);
+  const ownedBytes = ownAssertion(bytes, "the assertion", left);
+  const ownedRef = own32(ref, "the expected Ref");
+  const ownedPin = own32(pin, "the expected pin");
+  return admit(ownedBytes, ownedRef, ownedPin);
 }
 
-function comparePaths(a: readonly bigint[], b: readonly bigint[], c: Counters): number {
-  c.pathComparisons++;
+function comparePaths(a: readonly bigint[], b: readonly bigint[]): number {
   const n = Math.min(a.length, b.length);
   for (let i = 0; i < n; i += 1) {
-    c.ordinalPairs++;
     const x = a[i]!;
     const y = b[i]!;
     if (x !== y) return x < y ? -1 : 1;
@@ -346,7 +284,7 @@ function comparePaths(a: readonly bigint[], b: readonly bigint[], c: Counters): 
   return a.length - b.length;
 }
 
-function sortChoices(choices: Choice[], c: Counters): { readonly sorted: Choice[]; readonly duplicate: boolean } {
+function sortChoices(choices: Choice[]): { readonly sorted: Choice[]; readonly duplicate: boolean } {
   let from = choices.slice();
   let to: Choice[] = new Array<Choice>(from.length);
   let duplicate = false;
@@ -358,7 +296,7 @@ function sortChoices(choices: Choice[], c: Counters): { readonly sorted: Choice[
       let j = mid;
       let k = lo;
       while (i < mid && j < hi) {
-        const order = comparePaths(from[i]!.path, from[j]!.path, c);
+        const order = comparePaths(from[i]!.path, from[j]!.path);
         if (order === 0) duplicate = true;
         to[k++] = order <= 0 ? from[i++]! : from[j++]!;
       }
@@ -387,55 +325,30 @@ export function isSelectionRefusal(x: unknown): x is SelectionRefusal {
 }
 
 export function selectPublicationsWith(
-  rootPin: unknown, lookup: unknown, choices: unknown, meter: unknown, requested: PublicationLimits,
+  rootPin: unknown, lookup: unknown, choices: unknown, requested: PublicationLimits,
 ): SelectResult {
-  const c = countsOf(meter);
   const limits = loweredPublication(requested);
   if (typeof lookup !== "function") throw new TypeError("the table is a lookup function");
-  c.selectionCalls++;
-  const root = own32(rootPin, "the root pin", c);
+  const root = own32(rootPin, "the root pin");
   const list = hostList(choices, "the choices");
   const left: Allowance = { choices: limits.choices, ordinals: limits.ordinals, octets: limits.octets };
   if (list.n > left.choices) throw new ExecutionLimit("a selection exceeds the choice ceiling");
   const owned: Choice[] = [];
   for (let i = 0; i < list.n; i += 1) {
-    owned.push(ownChoice(list.get(i), left, limits, c));
-    c.choices++;
+    owned.push(ownChoice(list.get(i), left, limits));
   }
-  const { sorted, duplicate } = sortChoices(owned, c);
+  const { sorted, duplicate } = sortChoices(owned);
   if (duplicate) throw new TypeError("two choices name the same import path");
 
   // Admission in path order. The first refusal decides, before any program lookup.
   const publications: Publication[] = [];
   for (const choice of sorted) {
-    const a = admit(choice.bytes, choice.ref, choice.pin, c);
+    const a = admit(choice.bytes, choice.ref, choice.pin);
     if (!a.ok) return a;
     publications.push(a.publication);
   }
 
-  const pw = new ProgramWork();
-  let resolved: ResolveProgramResult;
-  try {
-    resolved = resolveProgramWith(root, lookup, pw, PROGRAM_LIMITS);
-  } finally {
-    const w = pw.work.toJSON();
-    c.resolutions += pw.resolutions;
-    c.resolutionRefusals += pw.resolutionRefusals;
-    c.lookups += pw.lookups;
-    c.views += pw.views;
-    c.suppliedOctets += pw.suppliedOctets;
-    c.framedBodies += pw.framedBodies;
-    c.bodiesChecked += pw.bodiesChecked;
-    c.importEdges += pw.importEdges;
-    c.graphBodies += pw.graphBodies;
-    c.programSyntax += pw.syntax;
-    c.programDeclarations += pw.declarations;
-    c.programHashes += Work.hashCount(pw.work);
-    c.programHashedOctets += w.hashed;
-    c.programFramedOctets += w.framed;
-    c.programCopiedOctets += w.copied;
-    c.programFractions += w.fractions;
-  }
+  const resolved = resolveProgramWith(root, lookup, PROGRAM_LIMITS);
   if (!resolved.ok) {
     return resolved.reason === "invalid-encoding" ? Object.freeze(resolved) : refused(resolved.reason, resolved.site);
   }
@@ -447,18 +360,15 @@ export function selectPublicationsWith(
     const choice = sorted[k]!;
     let body = 0;
     for (const ordinal of choice.path) {
-      c.pathSteps++;
       const imports = programImportCount(graphProgram(graph, body));
       if (ordinal >= BigInt(imports)) return refused("invalid-binding", ROOT_SITE);
       body = graphImport(graph, body, Number(ordinal));
     }
-    c.destinationChecks++;
     if (!equal(programPin(graphProgram(graph, body)), choice.pin)) return refused("invalid-binding", ROOT_SITE);
     links.push(Object.freeze({ path: choice.path, publication: publications[k]!, body }));
   }
   const arrivals: number[][] = Array.from({ length: graphPrograms(graph) }, () => []);
   for (let k = 0; k < links.length; k += 1) arrivals[links[k]!.body]!.push(k);
-  c.links += links.length;
   return Object.freeze({
     ok: true,
     selection: constructSelection(Object.freeze({

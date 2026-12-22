@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/basis.ts";
 import { questionRequest } from "../src/question.ts";
-import { decodeRequest, inspectRequest, responseType, makePrefix, PrefixBudget, sizeKeyQuestion, RequestWork } from "../src/request.ts";
+import { decodeRequest, inspectRequest, responseType, makePrefix, PrefixBudget, sizeKeyQuestion } from "../src/request.ts";
 import { rootBindingBytes } from "../src/root.ts";
 import { replayRecordRoot } from "../src/retain.ts";
 import {
@@ -54,7 +54,6 @@ describe("§§1–2: the published reports under the recipient's own choices", (
     assert.equal(sha(ONE_CLAIM.replay), ONE.replay.digest);
     const a = ask(items, pRecipient());
     checkMatch(a, items, ONE_CLAIM, { columns: [], requests: [] });
-    assert.deepEqual([a.meter.digestComparisons, a.meter.digestOctets, a.meter.contexts, a.meter.names, a.meter.built], [4, 128, 1, 0, 0]);
   });
 
   test("§2 one covered read: L's column and the 89-octet q of receipts §1", () => {
@@ -73,7 +72,7 @@ describe("§§1–2: the published reports under the recipient's own choices", (
     ];
     for (const [c, k] of variants) {
       const a = ask(itemsOf(c), rRecipient());
-      assert.deepEqual([a.r.ok, a.meter.digestComparisons, a.meter.contexts, a.meter.bindings, a.meter.negatives], [false, k, 0, 0, 1], `link ${k}`);
+      assert.deepEqual(a.r.ok, false, `link ${k}`);
       assert.deepEqual(a.seen, []);
     }
   });
@@ -96,10 +95,10 @@ describe("§§1–2: the published reports under the recipient's own choices", (
     }
     // The recipient without permission to run R: a denied execution decision.
     const denied = ask(itemsOf(TWO_CLAIM), { ...rRecipient(), decide: (d) => d.kind !== "execution" });
-    assert.deepEqual([denied.r.ok, denied.meter.refusals, denied.seen.length], [false, 1, 1]);
+    assert.deepEqual([denied.r.ok, denied.seen.length], [false, 1]);
     // A trust coordinate the recipient does not establish: another root.
     const trust = ask(itemsOf(TWO_CLAIM), rRecipient({ table: () => [col({ name: "L", source: "53", revision: "01", boundary: "50", authority: "54", choice: "08" })] }));
-    assert.deepEqual([trust.r.ok, trust.meter.root.matches], [false, 0]);
+    assert.deepEqual(trust.r.ok, false);
   });
 });
 
@@ -135,7 +134,7 @@ describe("the context: full type and canonical payload", () => {
       const items = itemsOf(c);
       checkMatch(ask(items, rRecipient({ context: claimed })), items, c, { columns: [0], requests: [{ revision: 0, q: Q }] });
       const a = ask(items, rRecipient({ context: other }));
-      assert.deepEqual([a.r.ok, a.meter.contexts, a.meter.bindings, a.meter.negatives], [false, 1, 0, 1]);
+      assert.deepEqual(a.r.ok, false);
       assert.deepEqual(a.seen, []);
       // And the other way round: the claim with the other context, the recipient with the first.
       const reversed = contextClaim(other);
@@ -147,7 +146,6 @@ describe("the context: full type and canonical payload", () => {
     const c = contextClaim(opaque("ff"));
     const a = ask(itemsOf(c), rRecipient({ context: opaque("ff") }));
     assert.ok(a.r.ok);
-    assert.ok(a.meter.value.toJSON().octets >= 1);
   });
 });
 
@@ -185,25 +183,22 @@ describe("all ten key schemas", () => {
       assert.deepEqual(responseType(got), responseType(decoded.request), e.index);
       assert.deepEqual(inspectRequest(got), inspectRequest(decoded.request), e.index);
     }
-    assert.deepEqual([a.meter.built, a.meter.questionOctets], [10, entries.reduce((n, e) => n + unhex(e.q).length, 0)]);
   });
 
   test("the single-key writer checks the schema before sizing and writes a fitted q once", () => {
-    const m = new RequestWork();
-    const prefix = makePrefix({ ...L_COLUMN() }, null, new PrefixBudget(), m);
+    const prefix = makePrefix({ ...L_COLUMN() }, null, new PrefixBudget());
     const body = decodeRequest(unhex(Q));
     assert.ok(body.ok);
     const { key } = inspectRequest(body.request);
-    assert.equal(sizeKeyQuestion(prefix, "author", key, m), null);
-    assert.throws(() => sizeKeyQuestion(prefix, "Body", key, m), TypeError);
-    assert.throws(() => sizeKeyQuestion(prefix, "body", new Proxy(key, {}), m), TypeError);
-    assert.throws(() => sizeKeyQuestion(new Proxy(prefix, {}), "body", key, m), TypeError);
-    const sized = sizeKeyQuestion(prefix, "body", key, m);
+    assert.equal(sizeKeyQuestion(prefix, "author", key), null);
+    assert.throws(() => sizeKeyQuestion(prefix, "Body", key), TypeError);
+    assert.throws(() => sizeKeyQuestion(prefix, "body", new Proxy(key, {})), TypeError);
+    assert.throws(() => sizeKeyQuestion(new Proxy(prefix, {}), "body", key), TypeError);
+    const sized = sizeKeyQuestion(prefix, "body", key);
     assert.ok(sized);
-    assert.deepEqual([sized.octets, m.emitted], [89, 0]);
+    assert.deepEqual(sized.octets, 89);
     assert.deepEqual(responseType(sized.build()), responseType(body.request));
     assert.throws(() => sized.build(), /written once/);
-    assert.equal(m.emitted, 89);
   });
 });
 
@@ -233,7 +228,6 @@ describe("eight names at equal coordinates in one slot", () => {
     const a = ask(items, recipient);
     const columns = BY_UTF8.map((n) => NAMES.indexOf(n));
     checkMatch(a, items, c, { columns, requests: BY_UTF8.map((_, i) => ({ revision: i, q: Q })) });
-    assert.deepEqual([a.meter.names, a.meter.built], [8, 8]);
     // Keep all eight positions and revision bytes but extend just the last name in both
     // evaluation lists. The standalone reader accepts this internally consistent change.
     const rename = (name: string) => name === BY_UTF8.at(-1) ? name + "x" : name;
@@ -243,7 +237,6 @@ describe("eight names at equal coordinates in one slot", () => {
     };
     const other = ask(itemsOf(claimOf(evaluationHex(renamed), TWO_BASIS, root)), recipient, { limits: { questions: 0 } });
     assert.deepEqual(other.r, { ok: false });
-    assert.deepEqual([other.meter.revisionComparisons, other.meter.questions], [16, 0]);
     const changed: EvaluationSpec = { ...spec, revisions: spec.revisions.map(([n], i) => [n, i === 0 ? "02" : "01"] as const) };
     assert.equal(ask(itemsOf(claimOf(evaluationHex(changed), TWO_BASIS, root)), recipient).r.ok, false);
   });

@@ -4,10 +4,9 @@ import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
 import { Unimplemented } from "../src/restricted.ts";
 import { calculationArgument, calculationInstruction } from "../src/calculation.ts";
-import { checkProgram, ProgramWork, runInstruction } from "../src/program.ts";
+import { checkProgram, runInstruction } from "../src/program.ts";
 import {
-  CheckedOperation, checkOperation, checkValues, ExpressionWork, inspectItems, inspectKey, inspectPredicate, operationType,
-  runOperation, runValues, type Binding, type OperationRun, type ParameterDeclaration, type Value, type ValuesRun,
+  CheckedOperation, checkOperation, checkValues, inspectItems, inspectKey, inspectPredicate, operationType, runOperation, runValues, type Binding, type OperationRun, type ParameterDeclaration, type Value, type ValuesRun,
 } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
@@ -27,8 +26,8 @@ import { B, bool, list, N, num, record, set, T, text, tuple, type Ty } from "./h
 import { make } from "./helpers/values.ts";
 
 const U = ["union", ["A"], ["B"]];
-function checked(item: unknown, params: readonly ParameterDeclaration[], m?: ExpressionWork): CheckedOperation {
-  const r = checkOperation(item, params, m);
+function checked(item: unknown, params: readonly ParameterDeclaration[]): CheckedOperation {
+  const r = checkOperation(item, params);
   assert.ok(r.ok, "expected the union to check");
   return r.operation;
 }
@@ -83,9 +82,7 @@ describe("§42: edits to the union of Pool, standalone and resolved", () => {
       [union(odd, west), 1],
       [union(west, odd), 2],
     ] as const) {
-      const m = new ProgramWork();
-      assert.equal(refusal(checkProgram(unhex(pool({ params, clips })), m)), at(0));
-      assert.equal(m.operands, count);
+      assert.equal(refusal(checkProgram(unhex(pool({ params, clips })))), at(0));
     }
   });
 
@@ -100,19 +97,10 @@ describe("§42: edits to the union of Pool, standalone and resolved", () => {
     }
   });
 
-  test("an idle union checks the whole clip row even when west fills both roles", () => {
-    const cost = (after: string[]) => {
-      const m = new ProgramWork();
-      assert.ok(checkProgram(unhex(pool({ after })), m).ok);
-      return m.expressions;
-    };
-    const base = cost([]);
+  test("an idle union checks when west fills both roles or joins east", () => {
+    assert.ok(checkProgram(unhex(pool({ after: [] }))).ok);
     for (const right of ["west", "east"]) {
-      const m = cost([decl.ins("spare", union(opd("west"), opd(right)))]);
-      // Each distinct operand declares Set(record(data Bytes, id Text)) once.
-      // Equality visits just the record, Bytes and Text, even for west against itself.
-      assert.equal(m.declarationNodes - base.declarationNodes, right === "west" ? 4 : 8);
-      assert.equal(m.values.typeChecks - base.values.typeChecks, 3, right);
+      assert.ok(checkProgram(unhex(pool({ after: [decl.ins("spare", union(opd("west"), opd(right)))] }))).ok, right);
     }
   });
 
@@ -378,11 +366,8 @@ describe("supplied rows: API misuse, bindings, reads and copies", () => {
     const rows = set(record(["v", num], ["w", text]));
     const decls: ParameterDeclaration[] = [["A", "relation", rows], ["B", "relation", rows]];
     for (const right of ["A", "B"]) {
-      const m = new ExpressionWork();
-      checked(["union", ["A"], [right]], right === "A" ? decls.slice(0, 1) : decls, m);
+      checked(["union", ["A"], [right]], right === "A" ? decls.slice(0, 1) : decls);
       // The Set counts in each declaration. The row comparison starts at the record.
-      assert.equal(m.declarationNodes, right === "A" ? 4 : 8);
-      assert.equal(m.values.typeChecks, 3, right);
     }
   });
 
@@ -456,16 +441,14 @@ describe("supplied rows: API misuse, bindings, reads and copies", () => {
         import assert from "node:assert/strict";
         const load = name => import(new URL(name + ".ts", ${JSON.stringify(new URL("../src/", import.meta.url))}));
         await load(${JSON.stringify(first)});
-        const { checkOperation, runOperation, makeValue, ExpressionWork } = await load("value");
+        const { checkOperation, runOperation, makeValue } = await load("value");
         const n = { kind: "set", of: { kind: "record", fields: [["v", { kind: "number" }]] } };
         const N = (x) => [["v", { kind: "number", numerator: BigInt(x), denominator: 1n }]];
         const c = checkOperation(["union", ["A"], ["B"]], [["A", "relation", n], ["B", "relation", n]]);
         assert.equal(c.ok, true);
-        const m = new ExpressionWork();
-        const r = runOperation(c.operation, [["A", makeValue(n, [N(1), N(3)]).value], ["B", makeValue(n, [N(2), N(3)]).value]], m);
+        const r = runOperation(c.operation, [["A", makeValue(n, [N(1), N(3)]).value], ["B", makeValue(n, [N(2), N(3)]).value]]);
         assert.equal(r.ok, true);
         assert.deepEqual(r.run.links(), { kind: "union", sources: [[["left", 0]], [["right", 0]], [["left", 1], ["right", 1]]] });
-        assert.deepEqual([m.executed, m.values.comparisons], [0, 3]);
       `], { timeout: 60_000, encoding: "utf8" });
       assert.equal(probe.status, 0, `${first}: ${probe.stderr}`);
     }

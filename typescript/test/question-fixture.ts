@@ -6,7 +6,7 @@ import { encodeRequest } from "../src/request.ts";
 import { rootBindingBytes } from "../src/root.ts";
 import {
   isReplayQuestion, matchReplayQuestion, questionBasis, questionEvaluation, questionInvocation, questionReplay, questionRequest, questionRequests,
-  questionRevisionColumn, questionRevisions, questionRoot, QuestionWork, type MatchQuestionResult, type ReplayQuestion,
+  questionRevisionColumn, questionRevisions, questionRoot, type MatchQuestionResult, type ReplayQuestion,
 } from "../src/question.ts";
 import { matchQuestionFor } from "../src/internal/calls.ts";
 import { QUESTION_LIMITS, type QuestionLimits } from "../src/internal/question.ts";
@@ -71,7 +71,6 @@ export interface Asked {
   readonly r: MatchQuestionResult;
   readonly seen: Decision[];
   readonly log: unknown[];
-  readonly meter: QuestionWork;
 }
 /** Routes are closed: any call to a route of the recipient's table throws and fails the test. */
 const closedLog = (): unknown[] => {
@@ -84,12 +83,11 @@ const closedLog = (): unknown[] => {
  * The decision function records each decision before answering.
  */
 export function ask(items: Items, o: Recipient, x: {
-  readonly meter?: QuestionWork; readonly limits?: Partial<QuestionLimits>; readonly rootLimits?: RootLimits; readonly programLimits?: ProgramLimits;
+  readonly limits?: Partial<QuestionLimits>; readonly rootLimits?: RootLimits; readonly programLimits?: ProgramLimits;
   readonly context?: Value;
 } = {}): Asked {
   const seen: Decision[] = [];
   const log = closedLog();
-  const meter = x.meter ?? new QuestionWork();
   const decide = (d: Decision) => {
     seen.push(d);
     return o.decide === undefined ? true : o.decide(d);
@@ -99,12 +97,12 @@ export function ask(items: Items, o: Recipient, x: {
   const level = o.level ?? "replay";
   const r = x.limits !== undefined || x.rootLimits !== undefined || x.programLimits !== undefined
     ? matchQuestionFor(items.expected, items.replay, items.evaluation, items.basis, items.invocation, o.selection(), o.args(), o.answers,
-      o.candidates ?? [], level, o.batch ?? false, o.clock ?? null, table, o.assignments ?? [], o.restrictions ?? [], decide, context, meter,
+      o.candidates ?? [], level, o.batch ?? false, o.clock ?? null, table, o.assignments ?? [], o.restrictions ?? [], decide, context,
       { ...QUESTION_LIMITS, ...x.limits }, x.rootLimits ?? ROOT_LIMITS, x.programLimits ?? PROGRAM_LIMITS)
     : matchReplayQuestion(items.expected, items.replay, items.evaluation, items.basis, items.invocation, o.selection(), o.args() as never,
       o.answers, o.candidates ?? [], level, o.batch ?? false, o.clock ?? null, table as never, (o.assignments ?? []) as never,
-      (o.restrictions ?? []) as never, decide, context, meter);
-  return { r, seen, log, meter };
+      (o.restrictions ?? []) as never, decide, context);
+  return { r, seen, log };
 }
 
 /** A hand expectation of one match: the table column behind each revision and each request's revision position and q. */
@@ -211,4 +209,4 @@ export const relayBasis = (): string => once("relayBasis", () => {
 
 /** Run the check with fresh limits and return whether it matched. */
 export const matched = (a: Asked) => a.r.ok;
-export { emptyContext, matchReplayQuestion, QuestionWork };
+export { emptyContext, matchReplayQuestion };

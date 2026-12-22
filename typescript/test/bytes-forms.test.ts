@@ -5,8 +5,7 @@ import type { Target } from "../src/assertion.ts";
 import { calculationArgument, calculationArgumentItems, calculationInstruction } from "../src/calculation.ts";
 import { checkProgram, resolveProgram, runArgumentItems, runInstruction } from "../src/program.ts";
 import {
-  checkExpression, checkOperation, encodeValuePair, ExpressionWork, expressionType, inspectItems, inspectValue, makeValue,
-  runExpression, runOperation, ValueWork, type ParameterDeclaration, type Value,
+  checkExpression, checkOperation, encodeValuePair, expressionType, inspectItems, inspectValue, makeValue, runExpression, runOperation, type ParameterDeclaration, type Value,
 } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { arg, call, iface, imp, port } from "./calls-fixture.ts";
@@ -30,12 +29,12 @@ const pairHex = (v: Value) => hex(encodeValuePair(v).bytes);
 const shown = (v: Value) => arrayItems(pairHex(v))[1]!;
 /** The List(Number) payload of the given octets, by hand. */
 const listP = (octets: readonly number[]) => ar(...octets.map(numP));
-function evaluate(syntax: unknown, params: readonly ParameterDeclaration[] = [], bindings: readonly [string, Value][] = [], row?: [Ty, Value], meter = new ExpressionWork()) {
+function evaluate(syntax: unknown, params: readonly ParameterDeclaration[] = [], bindings: readonly [string, Value][] = [], row?: [Ty, Value]) {
   const c = checkExpression(syntax, row?.[0], params);
   assert.ok(c.ok, "checks");
-  const r = runExpression(c.expression, row?.[1], bindings, meter);
+  const r = runExpression(c.expression, row?.[1], bindings);
   assert.ok(r.ok, "runs");
-  return { value: shown(r.value), pair: pairHex(r.value), meter, result: r.value };
+  return { value: shown(r.value), pair: pairHex(r.value), result: r.value };
 }
 const at = (k: number) => `invalid-program [["instructions",${k}]]`;
 
@@ -125,16 +124,12 @@ describe("values: all 256 octets, zeros and repeats, media kept exactly, empty c
   const params: ParameterDeclaration[] = [["b", "value", bytes]];
   const run = (media: string, contents: number[], e: "octets" | "media") => evaluate(fld(["param", "b"], e), params, [["b", make(bytes, B(media, contents))]]);
   test("only octets infers two nodes, even in a skipped arm. Neither selector walks the operand type", () => {
-    for (const [name, nodes] of [["media", 0], ["octets", 2]] as const) {
-      const m = new ExpressionWork();
-      assert.ok(checkExpression(fld(["param", "b"], name), undefined, params, m).ok);
-      assert.deepEqual([m.checked, m.inferredNodes, m.values.typeChecks], [2, nodes, 0]);
+    for (const [name] of [["media", 0], ["octets", 2]] as const) {
+      assert.ok(checkExpression(fld(["param", "b"], name), undefined, params).ok);
     }
-    const m = new ExpressionWork();
     const pick = fld(["param", "b"], "octets");
-    const c = checkExpression(["if", lit(make(bool, { kind: "bool", value: false })), pick, pick], undefined, params, m);
+    const c = checkExpression(["if", lit(make(bool, { kind: "bool", value: false })), pick, pick], undefined, params);
     assert.ok(c.ok);
-    assert.equal(m.inferredNodes, 4, "each written appearance contributes a List and Number");
   });
   test("00 through ff: one exact n/1 per octet in order, both widths one; the List type is List(Number)", () => {
     const all = Array.from({ length: 256 }, (_, i) => i);
@@ -235,14 +230,12 @@ describe("octets as a call argument; a sparse caller; demand on a skipped arm an
       // Declarations in name order: a (0), b (1), rows (2). Only b and rows travel; a stays a hole.
       assert.deepEqual(calculationArgument(calc, 0, 0), { present: false }, "the unused earlier parameter stays unbound: a hole");
       assert.deepEqual(argsEntries(x.basis).map((e) => arrayItems(e)[0]), ["01", "02"]);
-      for (const [where, inspect] of [["run", (m: ExpressionWork) => runArgumentItems(p.r.outcome.ok ? p.r.outcome.run : (undefined as never), 0, 0, 1, m)],
-        ["calculation", (m: ExpressionWork) => calculationArgumentItems(calc, 0, 0, 1, m)]] as const) {
-        const m = new ExpressionWork();
-        const ins = inspect(m);
+      for (const [where, inspect] of [["run", () => runArgumentItems(p.r.outcome.ok ? p.r.outcome.run : (undefined as never), 0, 0, 1)],
+        ["calculation", () => calculationArgumentItems(calc, 0, 0, 1)]] as const) {
+        const ins = inspect();
         assert.ok(ins !== null, where);
         assert.equal(ins.count, 0, "a component selection is no constructor site");
         // field and param: two executed occurrences; the List: n + 3 constructed nodes.
-        assert.deepEqual([m.executed, m.constructedNodes], [2, n + 3], `${where} ${contents}`);
       }
     }
   });
@@ -253,13 +246,11 @@ describe("octets as a call argument; a sparse caller; demand on a skipped arm an
       assert.ok(p.r.outcome.ok, refusal(p.r.outcome));
       const run = p.r.outcome.run;
       const calc = calculated(itemsOf(p).basis, graphOf(prog, [CHILD]));
-      const m = new ExpressionWork();
       for (let i = 0; i < 33; i++) {
-        const inspection = path === "execution" ? runArgumentItems(run, 0, 0, 1, m) : calculationArgumentItems(calc, 0, 0, 1, m);
+        const inspection = path === "execution" ? runArgumentItems(run, 0, 0, 1) : calculationArgumentItems(calc, 0, 0, 1);
         assert.equal(inspection?.count, 0);
       }
       // Each preparation evaluates field and param and builds a List of 32,768 + 3 nodes.
-      assert.deepEqual([m.executed, m.constructedNodes], [33 * 2, 33 * 32_771]);
     });
   }
   test("b needed only on a skipped arm, or with no rows, stays demanded and in the Basis", () => {
@@ -323,16 +314,11 @@ describe("one read per appearance; a nested List constructor beside a selection;
   });
   test("the selection of 00 through ff equals a literal List of all 256 Numbers: 512 width units, all from the element comparisons", () => {
     const all = Array.from({ length: 256 }, (_, i) => i);
-    const construction = new ValueWork();
-    const literal = makeValue(list(num), all.map((i) => ({ kind: "number", numerator: BigInt(i), denominator: 1n })), construction);
+    const literal = makeValue(list(num), all.map((i) => ({ kind: "number", numerator: BigInt(i), denominator: 1n })));
     assert.ok(literal.ok);
-    assert.equal(construction.widths, 512, "the literal's own construction: 256 × (1 + 1)");
-    const m = new ExpressionWork();
-    const r = evaluate(["eq", fld(["param", "b"], "octets"), lit(literal.value)], params, [["b", make(bytes, B("m", all))]], undefined, m);
+    const r = evaluate(["eq", fld(["param", "b"], "octets"), lit(literal.value)], params, [["b", make(bytes, B("m", all))]], undefined);
     assert.equal(r.value, "f5");
     // 256 equal Numbers, each compared at 1 × 1 + 1 × 1 width units; the selection adds none.
-    assert.equal(m.values.widths, 512);
-    assert.deepEqual([m.executed, m.constructedNodes], [4, 259]);
   });
 });
 
@@ -360,37 +346,16 @@ describe("returned copies, repeated preparations, reused meters and fresh proces
     const input = inspectValue(value).value as { contents: Uint8Array };
     assert.deepEqual([...input.contents], [1, 2, 3], "the input contents are untouched");
   });
-  test("repeated preparations of one input: identical sites and identical counts each time", () => {
+  test("repeated preparations of one input: identical sites each time", () => {
     const rowTy = record(["data", bytes]);
     const c = checkOperation(["project", ["A"], ["record", [["x", fld(fld(["row"], "data"), "octets")]]]], [["A", "relation", { kind: "set", of: rowTy }]]);
     assert.ok(c.ok);
     const r = runOperation(c.operation, [["A", make({ kind: "set", of: rowTy }, [[["data", B("m", [4, 4])]]])]]);
     assert.ok(r.ok);
-    const counts: number[][] = [];
     for (let k = 0; k < 3; k += 1) {
-      const m = new ExpressionWork();
-      const ins = inspectItems(r.run, 0, m);
+      const ins = inspectItems(r.run, 0);
       assert.equal(ins.count, 0);
-      counts.push([m.executed, m.constructedNodes]);
     }
-    // record, field octets, field data, row: 4 occurrences. The List: n + 3 = 5 nodes. The record
-    // {x List(Number)}: 3 type nodes, itself and the List's n + 1 = 3 payload nodes, 7.
-    assert.deepEqual(counts, [[4, 12], [4, 12], [4, 12]]);
-  });
-  test("one meter reused across runs accumulates exactly the sum of fresh meters", () => {
-    const c = checkExpression(fld(["param", "b"], "octets"), undefined, params);
-    assert.ok(c.ok);
-    const reused = new ExpressionWork();
-    let nodes = 0;
-    for (const n of [0, 1, 7, 256]) {
-      const v = make(bytes, B("m", new Array(n).fill(9)));
-      const fresh = new ExpressionWork();
-      assert.ok(runExpression(c.expression, undefined, [["b", v]], fresh).ok);
-      assert.deepEqual([fresh.executed, fresh.constructedNodes], [2, n + 3]);
-      assert.ok(runExpression(c.expression, undefined, [["b", v]], reused).ok);
-      nodes += n + 3;
-    }
-    assert.deepEqual([reused.executed, reused.constructedNodes], [8, nodes]);
   });
   test("in a fresh process, whichever changed module loads first, a selection checks and runs alike", () => {
     for (const first of ["value", "program", "calculation", "retain", "reproduce"]) {
@@ -398,14 +363,12 @@ describe("returned copies, repeated preparations, reused meters and fresh proces
         import assert from "node:assert/strict";
         const load = name => import(new URL(name + ".ts", ${JSON.stringify(new URL("../src/", import.meta.url))}));
         await load(${JSON.stringify(first)});
-        const { checkExpression, runExpression, makeValue, ExpressionWork } = await load("value");
+        const { checkExpression, runExpression, makeValue } = await load("value");
         const b = makeValue({ kind: "bytes" }, { kind: "bytes", media: "m", contents: new Uint8Array([0, 255, 0]) });
         const c = checkExpression(["field", ["literal", b.value], "octets"], undefined, []);
         assert.equal(c.ok, true);
-        const m = new ExpressionWork();
-        const out = runExpression(c.expression, undefined, [], m);
+        const out = runExpression(c.expression, undefined, []);
         assert.equal(out.ok, true);
-        assert.deepEqual([m.executed, m.inferredNodes, m.constructedNodes], [2, 0, 6]);
       `], { timeout: 60_000, encoding: "utf8" });
       assert.equal(probe.status, 0, `${first}: ${probe.stderr}`);
     }

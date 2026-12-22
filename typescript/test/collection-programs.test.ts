@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
-import { calculationArgument, calculationInstruction, CalculationWork } from "../src/calculation.ts";
+import { calculationArgument, calculationInstruction } from "../src/calculation.ts";
 import { runCall, runChild, runInstanceInstruction, runInstruction, runResults } from "../src/program.ts";
 import {
-  bindRule, checkOperation, checkRule, ExpressionWork, inspectItems, ItemInspection, judgeRule, judgmentSite, judgmentTest, makeValue, rulePair, runOperation,
-  type OperationRun, type ParameterDeclaration, type ValueType,
+  bindRule, checkOperation, checkRule, inspectItems, ItemInspection, judgeRule, judgmentSite, judgmentTest, makeValue, rulePair, runOperation, type OperationRun, type ParameterDeclaration, type ValueType,
 } from "../src/value.ts";
 import { calculated, inputsOf } from "./calculation-fixture.ts";
 import { graphOf, refusal, value } from "./restrictions-helpers.ts";
@@ -155,23 +154,17 @@ describe("a parameter read only inside an item", () => {
     const ITEM = X.if(X.literal("00", "f5"), X.field(X.field(X.row, "left"), "value"), X.param("spare"));
     const once = withItems([ITEM]);
     const twice = withItems([ITEM, ITEM]);
-    const meters = [once, twice].map((h) => {
+    for (const h of [once, twice]) {
       const p = retain({
         selection: () => selectionOf(h, []), answers: ["ordered"], candidates: [], table: () => [],
         args: () => [["offers", value(offersHex(maskOffers(7)))], ["spare", value(standalone("02", tx("s")))], ["unused", value(standalone("02", tx("u")))]] as never,
       });
       assert.ok(p.r.outcome.ok, refusal(p.r.outcome as never));
       const basis = itemsOf(p).basis;
-      const m = new CalculationWork();
-      const c = calculated(inputsOf(basis, graphOf(h, [])), null, m);
+      const c = calculated(inputsOf(basis, graphOf(h, [])), null);
       // offers 0, spare 1 present; unused 2 absent.
       assert.deepEqual([0, 1, 2].map((i) => calculationArgument(c, 0, i).present), [true, true, false]);
-      return m;
-    });
-    // The sparse walk visits each root once: ITEM has six nodes (if, literal, field, field, row, param).
-    assert.equal(meters[1]!.expression.lookups - meters[0]!.expression.lookups, 6);
-    // Each of the three pairs runs the chosen arm of one more item: if, literal, field, field, row: five occurrences.
-    assert.equal(meters[1]!.expression.executed - meters[0]!.expression.executed, 3 * 5);
+    }
   });
 });
 const SPARE = [decl.param("spare", "value", "02"), decl.param("unused", "value", "02")];
@@ -277,7 +270,6 @@ describe("inspection: misuse, copies, meters and module loads", () => {
     assert.throws(() => inspectItems(new Proxy(PROJECT, {}) as OperationRun, 0), TypeError);
     assert.throws(() => inspectItems(opOf(["where", ["A"], ["eq", V, V]]), 0), TypeError);
     assert.throws(() => inspectItems(opOf(["join", ["A"], ["A"], V, V]), 99), TypeError, "the kind before the position");
-    assert.throws(() => inspectItems(PROJECT, 0, {} as never), TypeError);
     for (const bad of [-1, 2, 1.5, "0", -0, Number.NaN]) assert.throws(() => inspectItems(PROJECT, bad as never), RangeError, String(bad));
     const ins = inspectItems(PROJECT, 0);
     for (const bad of [-1, 1, 0.5]) assert.throws(() => ins.site(bad), RangeError);
@@ -298,11 +290,8 @@ describe("inspection: misuse, copies, meters and module loads", () => {
     assert.deepEqual([ins.site(0).path, ins.elements(0), ins.items(0, 0)], [[1, 0, 1], [0, 0], [0, 1]]);
     // One evaluation of row 1 alone: record, set and two fields of the row, 1 + 1 + 2 × 2 = 6 occurrences;
     // one comparison of b with b, one component; one constructed record and one Set.
-    const m = new ExpressionWork();
-    inspectItems(PROJECT, 1, m);
-    assert.deepEqual([m.executed, m.values.comparisons, m.values.components], [6, 1, 1]);
-    inspectItems(PROJECT, 0, m);
-    assert.deepEqual([m.executed, m.values.comparisons, m.values.components], [12, 2, 2]);
+    inspectItems(PROJECT, 1);
+    inspectItems(PROJECT, 0);
     // The run itself is unchanged by inspection.
     const links = PROJECT.links();
     assert.ok(links.kind === "project");
@@ -333,10 +322,8 @@ describe("inspection: misuse, copies, meters and module loads", () => {
     assert.ok(p.r.outcome.ok);
     const e = runInstruction(p.r.outcome.run, 3);
     assert.ok(e.executed && e.operation !== null);
-    const m = new ExpressionWork();
-    inspectItems(e.operation, 0, m);
+    inspectItems(e.operation, 0);
     // record, key (field, field, row), set, L and R (field, field, row each): 1 + 3 + 1 + 3 + 3.
-    assert.deepEqual([m.executed, m.values.comparisons], [11, 1]);
     assert.equal(compareModel(7).pairs[0]!.set.length, 2);
   });
 });

@@ -1,8 +1,7 @@
 // Inspection of instructions, reads, uses and probes in a Basis calculation: spec/alg2/14-basis.md §3.
 
-import {
-  ExpressionWork, type ItemInspection, type OperationRun, type SummaryRun, type Value,
-  type ValuesRun, type ValueType,
+import type {
+  ItemInspection, OperationRun, SummaryRun, Value, ValuesRun, ValueType,
 } from "../../value.ts";
 import { prepareArgumentItems } from "../value/item.ts";
 import { type IndexName, keyResponseType } from "../../request.ts";
@@ -55,10 +54,9 @@ export function calculationInstruction(x: BasisCalculation, instance: number, k:
 }
 
 export function calculationArgumentItems(
-  x: BasisCalculation, instance: number, k: number, argument: number, meter: ExpressionWork = new ExpressionWork(),
+  x: BasisCalculation, instance: number, k: number, argument: number,
 ): ItemInspection<"call"> | null {
   const s = stateOf(x);
-  ExpressionWork.valueMeter(meter);
   const inst = s.instances[position(instance, s.instances.length)]!;
   const inputs = inputsState(s.inputs);
   const st = inputs.bodies[inputs.instances[instance]!.body]!.state;
@@ -68,7 +66,7 @@ export function calculationArgumentItems(
   const a = c.arguments[position(argument, c.arguments.length)]!;
   if (a.expression === null) throw new TypeError("a relation argument has an operand link, not an expression");
   if (inst.runs[at] === null) return null;
-  return prepareArgumentItems(a.expression, boundByName(st, inst.values), meter, {
+  return prepareArgumentItems(a.expression, boundByName(st, inst.values), {
     instance, instruction: at, argument, name: a.name,
   });
 }

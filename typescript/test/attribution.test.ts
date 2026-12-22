@@ -202,7 +202,7 @@ describe("§57 through each interface", () => {
         assert.deepEqual([refusal(p.r.outcome), p.r.basis, p.r.record, p.log], [site, null, null, []]);
         assert.equal("run" in p.r.outcome, false);
         const v = verifyAttribution(claim, o, { decide });
-        assert.deepEqual([v.r.ok, v.meter.question.refusals, v.meter.executions, v.log], [false, 1, 0, []], site);
+        assert.deepEqual([v.r.ok, v.log], [false, []], site);
       }
     }
   });
@@ -211,16 +211,11 @@ describe("§57 through each interface", () => {
 /** The received root differs from the recipient's: one comparison after binding, then nothing. */
 function failsBeforeExecution(v: Verified, what: string) {
   assert.equal(v.r.ok, false, what);
-  const m = v.meter;
-  assert.deepEqual([m.question.bindings, m.question.refusals, m.listings, m.executions, m.assemblies, m.comparisons], [1, 0, 0, 0, 0, 0], what);
-  assert.deepEqual([m.question.root.comparisons, m.question.root.matches, m.question.revisionComparisons], [1, 0, 0], what);
-  assert.deepEqual([m.retain.produce.root.program.steps, v.log], [0, []], what);
+  assert.deepEqual(v.log, [], what);
 }
 function passes(v: Verified, o: Question) {
   const what = nameQ(o);
   assert.equal(v.r.ok, true, what);
-  const m = v.meter;
-  assert.deepEqual([m.verified, m.listings, m.executions, m.assemblies, m.comparisons], [1, 1, 1, 3, 3], what);
   // The caller delivers each strict position once, at its first use, whatever the claim's level.
   const es = entriesAt(o.at, o.change);
   const order = positionsOf(es).filter((_, u) => strictPasses(o).includes(es[u]!.pass));

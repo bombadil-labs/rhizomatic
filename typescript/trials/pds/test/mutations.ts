@@ -129,8 +129,8 @@ const MUTATIONS: readonly Mutation[] = [
   {
     name: "take an occupied key as success without a read",
     file: "src/reconcile.ts",
-    from: "const settlement = await reconcile(resolve, intended, work); // MUTATION:occupied-is-success",
-    to: 'const settlement = attempt.view.status === "uncertain" && attempt.view.httpStatus === 500 ? { outcome: "satisfied", did: intended.did, collection: intended.collection, key: intended.key, requested: false, stage: "exact", reason: "duplicate key", httpStatus: 500, error: attempt.view.error, cid: intended.cid, later: null, replyOctets: null, replySha256: null, read: { ok: false, did: intended.did, key: intended.key, stage: "transport", reason: "status", replyOctets: null } } : await reconcile(resolve, intended, work);',
+    from: "const settlement = await reconcile(resolve, intended); // MUTATION:occupied-is-success",
+    to: 'const settlement = attempt.view.status === "uncertain" && attempt.view.httpStatus === 500 ? { outcome: "satisfied", did: intended.did, collection: intended.collection, key: intended.key, requested: false, stage: "exact", reason: "duplicate key", httpStatus: 500, error: attempt.view.error, cid: intended.cid, later: null, replyOctets: null, replySha256: null, read: { ok: false, did: intended.did, key: intended.key, stage: "transport", reason: "status", replyOctets: null } } : await reconcile(resolve, intended);',
     control: "an occupied-key error is not success: one fresh read follows and RecordNotFound leaves it unresolved",
   },
   {
@@ -143,8 +143,8 @@ const MUTATIONS: readonly Mutation[] = [
   {
     name: "reuse the earlier A",
     file: "src/reconcile.ts",
-    from: "return settle(decide(intended, observation, work)); // MUTATION:reuse-earlier-a",
-    to: 'const decided = decide(intended, observation, work); const earlier = readLog.find((r) => r.ok && r.did === intended.did && r.key === intended.key); return settle(decided.outcome === "satisfied" || earlier === undefined ? decided : { ...decided, outcome: "satisfied", read: earlier });',
+    from: "return settle(decide(intended, observation)); // MUTATION:reuse-earlier-a",
+    to: 'const decided = decide(intended, observation); const earlier = readLog.find((r) => r.ok && r.did === intended.did && r.key === intended.key); return settle(decided.outcome === "satisfied" || earlier === undefined ? decided : { ...decided, outcome: "satisfied", read: earlier });',
     control: "only exact A gives a file: RecordNotFound, a failed read and another occupant give none",
   },
   {
@@ -171,15 +171,15 @@ const MUTATIONS: readonly Mutation[] = [
   {
     name: "use the old descriptor after the upload",
     file: "src/repair.ts",
-    from: "const second = await observe(resolve, intended, work); // MUTATION:old-descriptor",
-    to: "const second = { settled: judgeDownload(intended, first.fetched!.delivery, first.fetched!.evidence, await observeDownload(resolve(intended.did)!, intended), work) };",
+    from: "const second = await observe(resolve, intended); // MUTATION:old-descriptor",
+    to: "const second = { settled: judgeDownload(intended, first.fetched!.delivery, first.fetched!.evidence, await observeDownload(resolve(intended.did)!, intended)) };",
     control: "after a matching upload, Marked's record at Large's key: conflict, member-mismatch kept, no blob request",
   },
   {
     name: "upload again after the second failed download",
     file: "src/repair.ts",
     from: "return decided; // MUTATION:repair-again",
-    to: 'if (decided.second?.missing !== null) { const again = await uploadBlob(dispatch.port, session, asMember(intended), work); const third = await observe(resolve, intended, work); return finish(third.settled.outcome, "second-read", third.settled.reason, { dispatch, upload: again, second: third.settled, read: third.settled.read }); } return decided;',
+    to: 'if (decided.second?.missing !== null) { const again = await uploadBlob(dispatch.port, session, asMember(intended)); const third = await observe(resolve, intended); return finish(third.settled.outcome, "second-read", third.settled.reason, { dispatch, upload: again, second: third.settled, read: third.settled.read }); } return decided;',
     control: "a second missing blob permits no second upload: one upload, two reads",
   },
 ];

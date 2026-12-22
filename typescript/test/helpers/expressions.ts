@@ -1,9 +1,8 @@
 // Expression syntax (11 §2) as plain arrays, and arrays that count their reads.
 
 import assert from "node:assert/strict";
-import type { TestContext } from "node:test";
 import {
-  CheckedExpression, checkExpression, decodeValue, ExpressionWork, runExpression, Value, type Binding, type ParameterDeclaration,
+  CheckedExpression, checkExpression, decodeValue, runExpression, Value, type Binding, type ParameterDeclaration,
 } from "../../src/value.ts";
 import { unhex } from "../hand.ts";
 import { option, record, set, text, type Ty } from "./types.ts";
@@ -21,8 +20,8 @@ export function doubled(e: unknown, n: number): unknown {
 export const lit = (v: Value): X => ["literal", v];
 export const param = (name: string): X => ["param", name];
 
-export function run(e: CheckedExpression, current: Value | undefined, bindings: readonly Binding[], m?: ExpressionWork): Value {
-  const r = runExpression(e, current, bindings, m);
+export function run(e: CheckedExpression, current: Value | undefined, bindings: readonly Binding[]): Value {
+  const r = runExpression(e, current, bindings);
   assert.ok(r.ok, "expected the run to succeed");
   return r.value;
 }
@@ -53,18 +52,14 @@ export const KEY = rec(
   ["role", field(field(row, "result"), 0)],
 );
 
-export function checkedExpression(e: unknown, rowTy: Ty | undefined, params: readonly ParameterDeclaration[], m?: ExpressionWork): CheckedExpression {
-  const r = checkExpression(e, rowTy, params, m);
+export function checkedExpression(e: unknown, rowTy: Ty | undefined, params: readonly ParameterDeclaration[]): CheckedExpression {
+  const r = checkExpression(e, rowTy, params);
   assert.ok(r.ok, "expected the expression to check");
   return r.expression;
 }
 
 export function invalidExpression(syntax: unknown, rowType?: Ty, params: readonly ParameterDeclaration[] = [], message?: string) {
   assert.deepEqual(checkExpression(syntax, rowType, params), { ok: false, reason: "invalid-program" }, message);
-}
-
-export function reportWork(t: TestContext, name: string, m: ExpressionWork) {
-  t.diagnostic(`${name}: ${JSON.stringify(m.toJSON(), (_, v) => (typeof v === "bigint" ? String(v) : v))}`);
 }
 export const local = (name: string) => ["local", name];
 export const caseOf = (o: unknown, absent: unknown, name: string, present: unknown) => ["case", o, absent, name, present];

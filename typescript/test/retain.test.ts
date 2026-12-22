@@ -27,7 +27,6 @@ describe("§1 and §2: the published items", () => {
     assert.equal(rootBindingBytes(replayRecordRoot(rec)).length, 100);
     // The five objects total 500 octets: P, the invocation, the evaluation, the Basis and Replay.
     assert.equal(P_BYTES.length + 100 + 76 + basisBytes(p.r.basis!).length + 98, 500);
-    assert.deepEqual([p.meter.names, p.meter.entries, p.meter.appearances, p.meter.proofs, p.meter.records], [0, 0, 0, 0, 1]);
   });
 
   test("§2 one covered read: the published invocation, evaluation, Basis and Replay; Y sorts before X", () => {
@@ -39,7 +38,6 @@ describe("§1 and §2: the published items", () => {
     // Eight objects, 2,012 octets: R, invocation, evaluation, Basis, Replay, C, O and A.
     assert.equal(unhex(R_PROGRAM).length + 146 + 577 + 462 + 98 + C_BODY.length + O_BODY.length + A_BODY.length, 2012);
     // One name, one entry, one authority, two appearances kept as two proofs; each proof one occurrence.
-    assert.deepEqual([p.meter.names, p.meter.entries, p.meter.authorities, p.meter.appearances, p.meter.proofs], [1, 1, 1, 2, 2]);
     assert.deepEqual(followLinks(rec), [
       [{ request: 0, issuer: 0, role: "observation", proof: 0 }],
       [{ request: 0, issuer: 0, role: "receipt", proof: 0 }],
@@ -56,7 +54,7 @@ describe("§1 and §2: the published items", () => {
     for (const cProofs of [[flip], [co], [co, flip]]) {
       const p = retain(rInputs(rColumn("L", { cProofs })));
       assert.equal(site(p.r.outcome as never), `incomplete [["instructions",0]]`);
-      assert.deepEqual([p.r.basis, p.r.links, p.r.record, p.meter.assemblies, p.meter.produce.bases], [null, null, null, 0, 0]);
+      assert.deepEqual([p.r.basis, p.r.links, p.r.record], [null, null, null]);
     }
     const shaped = evaluationHex({ ...TWO_SPEC, authentications: [Y, flip].sort() });
     assert.ok(decodeReplayItem("evaluation", unhex(shaped)).ok);
@@ -140,7 +138,6 @@ describe("§9: two names for one question", () => {
     const p = retain(nineInputs("z,aa", true, [X], [X2]));
     const rec = checkRecord(p, { evaluation: evaluationHex(nineSpec("z,aa", true, [X], [X2])), basis: NINE.basis, invocation: nineRoot("z,aa") });
     assert.equal(sha(hex(replayItemBytes(replayRecordReplay(rec)))), NINE.replay[1]);
-    assert.deepEqual([p.meter.appearances, p.meter.proofs, p.meter.entries, p.meter.authorities], [6, 4, 2, 4]);
     // Each route's original contributions: aa (request 0) gave Y, Z and X′; z (request 1) gave Y, Z and X.
     const occurrences = followLinks(rec).map((l) => l.map((o) => `${o.request} ${o.issuer} ${o.role} ${o.proof}`));
     assert.deepEqual(occurrences, [
@@ -183,7 +180,7 @@ describe("§9: two names for one question", () => {
       const p = retain(nineInputs(order, both, z, aa));
       if (z.length === 0 || aa.length === 0) {
         assert.equal(site(p.r.outcome as never), `incomplete [["instructions",0]]`);
-        assert.deepEqual([p.r.basis, p.r.record, p.meter.assemblies], [null, null, 0]);
+        assert.deepEqual([p.r.basis, p.r.record], [null, null]);
         refusals += 1;
         continue;
       }
@@ -217,7 +214,7 @@ describe("§9: two names for one question", () => {
     for (const o of [{ zSilence: false }, { aaA: false }]) {
       const p = retain(nineInputs("z,aa", true, [X], [X2], o));
       assert.equal(site(p.r.outcome as never), `incomplete [["instructions",0]]`);
-      assert.deepEqual([p.r.basis, p.r.links, p.r.record, p.meter.assemblies, p.meter.produce.bases], [null, null, null, 0, 0]);
+      assert.deepEqual([p.r.basis, p.r.links, p.r.record], [null, null, null]);
     }
   });
 });

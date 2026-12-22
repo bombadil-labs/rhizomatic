@@ -110,11 +110,7 @@ describe("evidence 2: other orders, other permissions, other keys", () => {
     const r = receive(STREAM, { ...CHOICE, subset: true });
     assert.ok(r.ok);
     assert.equal(r.recovery!.subset === null, true);
-    assert.equal(r.work.file!.hashed, EXPECTED.octets);
     assert.ok(r.work.orderings > 0);
-    // Each accepted delivery hashes at least its binary record for the CID.
-    assert.equal(new Set(r.work.meters).size, STREAM.length);
-    r.work.meters.forEach((meter, i) => assert.ok(meter.hashed >= handRecord(MEMBERS[PLAN[i]!.position]!).length));
   });
 
   test("reversed key choices recover the same bytes and the same arrivals per member", () => {
@@ -344,7 +340,7 @@ describe("bounds and the guard", () => {
     for (const [l, ok] of [[{ ...limits, deliveries: 55 }, false], [{ ...limits, deliveries: 56 }, true], [{ ...limits, octets: total - 1 }, false], [{ ...limits, octets: total }, true]] as const) {
       const r = receive(STREAM, CHOICE, l);
       assert.equal(r.ok, ok, JSON.stringify(l));
-      if (!ok) assert.deepEqual([r.attempts.length, r.recovery === null, r.work.attempts, r.work.meters.length], [0, true, 0, 0]);
+      if (!ok) assert.deepEqual([r.attempts.length, r.recovery === null, r.work.attempts], [0, true, 0]);
     }
     const k = receive(STREAM, CHOICE, { ...limits, keys: 53 });
     assert.deepEqual([k.ok, k.recovery!.file === null, k.recovery!.selected.length, k.work.lookups], [false, true, 0, 0]);

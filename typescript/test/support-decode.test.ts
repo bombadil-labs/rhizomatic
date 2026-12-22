@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { decodeResult } from "../src/result.ts";
-import { decodeSupport, SupportWork } from "../src/support.ts";
+import { decodeSupport } from "../src/support.ts";
 import { answerItem, candidatesItem } from "./result-fixture.ts";
 import { rec } from "./hand.ts";
 import { ar, bs, clean, int, obs, outcome, pinOf, reportHex, sha, sixSets, tripleRow, tx, unhex, verdictRow, type HandSide } from "./support-fixture.ts";
@@ -67,9 +67,7 @@ describe("result bytes §5: decoding is separate from verification", () => {
     }
   });
   test("the first Answer digest as the expected digest of the report: address-mismatch, after one hash", () => {
-    const m = new SupportWork();
-    assert.deepEqual(decodeSupport(unhex(REPORT), unhex(sha(ITEM.answer)), m), { ok: false, reason: "address-mismatch" });
-    assert.deepEqual([m.value.work.hashed, m.inputOctets], [305, 305]);
+    assert.deepEqual(decodeSupport(unhex(REPORT), unhex(sha(ITEM.answer))), { ok: false, reason: "address-mismatch" });
   });
 });
 
@@ -213,31 +211,28 @@ describe("result bytes §10: decoding checks typed order at every depth", () => 
   });
 });
 
-describe("adjacent error phases and the hash work at each", () => {
-  const work = (h: string, expected?: string) => {
-    const m = new SupportWork();
-    const d = decodeSupport(unhex(h), expected === undefined ? undefined : unhex(expected), m);
-    return [d.ok ? "ok" : d.reason, m.value.work.hashed];
+describe("adjacent error phases", () => {
+  const outcomeOf = (h: string, expected?: string) => {
+    const d = decodeSupport(unhex(h), expected === undefined ? undefined : unhex(expected));
+    return d.ok ? "ok" : d.reason;
   };
   const bad = reportHex(B, A, outcome.status()); // a shape fault: status with two successes
   test("framing with a wrong profile; a wrong profile with a shape fault; a shape fault with a wrong digest; the digest alone", () => {
     const profiled = (h: string) => h.replace(clean(tx("preview.1")), clean(tx("preview.7")));
-    assert.deepEqual(work(profiled(REPORT).slice(0, -2)), ["invalid-encoding", 0]);
-    assert.deepEqual(work(profiled(bad)), ["unsupported", 0]);
-    assert.deepEqual(work(bad, sha(ITEM.answer)), ["invalid-comparison", 0]);
-    assert.deepEqual(work(REPORT, sha(ITEM.answer)), ["address-mismatch", 305]);
-    assert.deepEqual(work(REPORT, sha(REPORT)), ["ok", 305]);
-    assert.deepEqual(work(REPORT), ["ok", 305]);
+    assert.equal(outcomeOf(profiled(REPORT).slice(0, -2)), "invalid-encoding");
+    assert.equal(outcomeOf(profiled(bad)), "unsupported");
+    assert.equal(outcomeOf(bad, sha(ITEM.answer)), "invalid-comparison");
+    assert.equal(outcomeOf(REPORT, sha(ITEM.answer)), "address-mismatch");
+    assert.equal(outcomeOf(REPORT, sha(REPORT)), "ok");
+    assert.equal(outcomeOf(REPORT), "ok");
     // A domain fault with a wrong profile, and a wrong generation with an unknown outcome tag.
-    assert.deepEqual(work(REPORT.replace(clean(tx("rhizomatic.support")), clean(tx("rhizomatic.supporr")))), ["invalid-encoding", 0]);
-    assert.deepEqual(work(raw(...env("03"), sideRaw(...SIDE_B), sideRaw(...SIDE_A), ar(tx("nonsense")))), ["unsupported", 0]);
+    assert.equal(outcomeOf(REPORT.replace(clean(tx("rhizomatic.support")), clean(tx("rhizomatic.supporr")))), "invalid-encoding");
+    assert.equal(outcomeOf(raw(...env("03"), sideRaw(...SIDE_B), sideRaw(...SIDE_A), ar(tx("nonsense")))), "unsupported");
   });
   test("every truncation of the 305 octets is invalid-encoding with no hash", () => {
     const full = unhex(REPORT);
     for (let n = 0; n < full.length; n += 1) {
-      const m = new SupportWork();
-      assert.deepEqual(decodeSupport(full.subarray(0, n), undefined, m), { ok: false, reason: "invalid-encoding" }, `${n}`);
-      assert.equal(m.value.work.hashed, 0);
+      assert.deepEqual(decodeSupport(full.subarray(0, n), undefined), { ok: false, reason: "invalid-encoding" }, `${n}`);
     }
   });
 });

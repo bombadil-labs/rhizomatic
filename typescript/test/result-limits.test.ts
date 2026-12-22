@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ExecutionLimit, FRACTION_BUDGET, Work } from "../src/restricted.ts";
-import { encodeValuePair, ValueWork, type Value } from "../src/value.ts";
+import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
+import { encodeValuePair, type Value } from "../src/value.ts";
 import { readResultRecord, writeResultRecords } from "../src/internal/value/bytes.ts";
 import { runProgramObserved, type ProgramGraph } from "../src/program.ts";
 import { compareObservations, observationFields, type Observation } from "../src/observation.ts";
 import {
   decodeResult, encodeObservation, isPortableResult, PortableResult, projectResult, resultBytes, resultDigest, resultField, resultFields,
-  resultForm, resultLabels, resultLength, resultRefusal, ResultWork,
+  resultForm, resultLabels, resultLength, resultRefusal,
 } from "../src/result.ts";
 import { decodeResultWith, encodeObservationWith, loweredResult, RESULT_LIMITS } from "../src/internal/result.ts";
 import { INSPECT } from "./calls-fixture.ts";
@@ -25,8 +25,8 @@ import { observed } from "./helpers/programs.ts";
 const observe = (g: ProgramGraph, args: [string, Value][], labels: string[], candidates: string[] = [], level: "answer" | "candidates" = "candidates") =>
   runProgramObserved(g, args, labels, level, null, [], [], [], () => true, candidates);
 const itemOf = (r: PortableResult) => hex(resultBytes(r));
-const decoded = (h: string | Uint8Array, expected?: Uint8Array, meter?: ResultWork) => {
-  const d = decodeResult(typeof h === "string" ? unhex(h) : h, expected, meter);
+const decoded = (h: string | Uint8Array, expected?: Uint8Array) => {
+  const d = decodeResult(typeof h === "string" ? unhex(h) : h, expected);
   assert.ok(d.ok, `decodes: ${d.ok ? "" : d.reason}`);
   return d.result;
 };
@@ -94,17 +94,9 @@ describe("host arguments, ownership and handles", () => {
     // Host arguments before the octet ceiling: an oversized input with a bad digest is TypeError.
     const big = new Uint8Array(RESULT_LIMITS.octets + 1);
     assert.throws(() => decodeResult(big, new Uint8Array(31)), TypeError);
-    const m = new ResultWork();
-    assert.throws(() => decodeResult(big, undefined, m), ExecutionLimit);
-    assert.deepEqual([m.inputOctets, m.value.work.copied, m.value.work.framed], [0, 0, 0], "bounded before copying");
+    assert.throws(() => decodeResult(big), ExecutionLimit);
   });
-  test("forged meters and handles throw TypeError; bad positions throw RangeError; inspection returns copies", () => {
-    for (const meter of [new ValueWork(), {}, new Proxy(new ResultWork(), {}), new Work()]) {
-      assert.throws(() => decodeResult(unhex(BEFORE), undefined, meter as ResultWork), TypeError);
-      assert.throws(() => encodeObservation(before(), meter as ResultWork), TypeError);
-    }
-    assert.throws(() => new ResultWork({} as ValueWork), TypeError);
-    assert.throws(() => new ResultWork(new Proxy(new ValueWork(), {})), TypeError);
+  test("forged handles throw TypeError; bad positions throw RangeError; inspection returns copies", () => {
     const r = decoded(BEFORE);
     const fakes: unknown[] = [{}, null, new Proxy(r, {}), Object.create(PortableResult.prototype), before()];
     for (const f of fakes) {
@@ -145,44 +137,29 @@ describe("host arguments, ownership and handles", () => {
     const t = ar("0d", rec(["id", "05"]));
     const rows = ar(ar("4101"));
     const bytes = Buffer.from(pair([["a", t, rows]]), "hex");
-    const meter = new ValueWork();
-    const checked = readResultRecord(bytes, 0, 1, 1, meter, () => {});
+    const checked = readResultRecord(bytes, 0, 1, 1);
     assert.ok(checked);
     bytes.fill(0);
     const fields = [...checked.fields];
     // A caller's map method could otherwise capture its callback's private return value.
     Object.defineProperty(fields, "map", { value() { throw new Error("called the sender's map"); } });
-    const sent = writeResultRecords(new Uint8Array(), [fields], 128, meter);
+    const sent = writeResultRecords(new Uint8Array(), [fields], 128);
     assert.equal(hex(sent.bytes), pair([["a", t, rows]]));
     assert.equal(hex(encodeValuePair(fields[0]!.value).bytes), ar(t, rows));
     const bad = unhex(pair([["a", t, ar(ar("580101"))]])); // nonminimal byte string length
-    assert.equal(readResultRecord(bad, 0, 1, 1, meter, () => {}), null);
-  });
-  test("a shadowed budget cannot call out or divert charges", () => {
-    const v = new ValueWork();
-    const work = v.work;
-    Object.defineProperty(v, "work", { get() { throw new Error("called a host getter"); } });
-    const m = new ResultWork(v);
-    const sent = encodeObservation(before(), m);
-    const received = decoded(resultBytes(sent), resultDigest(sent), m);
-    projectResult(received, m);
-    assert.equal(work.hashed, 137 + 137 + 76);
-    assert.equal(m.toJSON().work.hashed, work.hashed);
+    assert.equal(readResultRecord(bad, 0, 1, 1), null);
   });
   test("private encoders and decoders cannot raise a ceiling", () => {
     const limits = { ...RESULT_LIMITS, fields: 65 };
-    assert.throws(() => encodeObservationWith(before(), new ResultWork(), limits), TypeError);
-    assert.throws(() => decodeResultWith(unhex(BEFORE), undefined, new ResultWork(), limits), TypeError);
+    assert.throws(() => encodeObservationWith(before(), limits), TypeError);
+    assert.throws(() => decodeResultWith(unhex(BEFORE), undefined, limits), TypeError);
   });
-  test("projection: a fresh item; the candidates are gone; the original is unchanged; only the outputs pair is copied", () => {
+  test("projection: a fresh item; the candidates are gone; the original is unchanged", () => {
     for (const r of [decoded(BEFORE), encodeObservation(before())]) {
-      const m = new ResultWork();
-      const p = projectResult(r, m);
+      const p = projectResult(r);
       // The Answer envelope is 37 octets: 85, "rhizomatic.result" (18), 02, "preview.1" (10), "answer" (7).
       const pairLength = clean(pair([["v", V_T, V_ROWS]])).length / 2;
-      assert.deepEqual([resultForm(p), resultLength(p), m.value.work.copied, m.value.work.hashed, m.outputOctets], [
-        "answer", 37 + pairLength, pairLength, 37 + pairLength, 37 + pairLength,
-      ]);
+      assert.deepEqual([resultForm(p), resultLength(p)], ["answer", 37 + pairLength]);
       assert.equal(itemOf(p), answerItem([["v", V_T, V_ROWS]]));
       assert.throws(() => resultFields(p, "candidates"), TypeError);
       assert.equal(projectResult(p), p, "never upgraded, the Answer projects to itself");
@@ -191,35 +168,13 @@ describe("host arguments, ownership and handles", () => {
       assert.equal(bytes.buffer.byteLength, bytes.length);
     }
   });
-  test("one meter across decoding, encoding and projection: every counter shown", () => {
-    const m = new ResultWork();
-    decoded(BEFORE, unhex(sha(BEFORE)), m);
-    // 137 octets, including a 41-octet envelope. Each pair also has its own framing pass.
-    assert.deepEqual(m.toJSON().work, { ...m.toJSON().work, framed: 137 + (137 - 41), copied: 137 + 32, hashed: 137 });
-    assert.deepEqual([m.decodings, m.inputOctets, m.fields, m.siteSteps, m.labelComparisons], [1, 137, 2, 0, 1]);
-    const o = before();
-    const r = encodeObservation(o, m);
-    assert.deepEqual([m.encodings, m.outputOctets, m.fields, m.labelComparisons, m.value.work.hashed], [1, 137, 4, 2, 274]);
-    projectResult(r, m);
-    assert.deepEqual([m.projections, m.outputOctets, m.value.work.hashed], [1, 137 + 76, 274 + 76]);
-    const refusalItemHex = refusalItem("incomplete", [["instructions", 0], ["instructions", 2]]);
-    decoded(refusalItemHex, undefined, m);
-    assert.deepEqual([m.decodings, m.siteSteps, m.inputOctets], [2, 2, 137 + 80]);
-    assert.ok(m.value.valueNodes > 0 && m.value.typeNodes > 0);
-  });
-  test("sorting labels: at most f·⌈log₂(f+1)⌉ comparisons plus one per neighbouring pair and the merge", () => {
+  test("sorting labels: 64 labels across answer and candidates round-trip in sorted order", () => {
     const labels = Array.from({ length: 64 }, (_, i) => `f${String((i * 37) % 64).padStart(2, "0")}`);
     const g = exposer(labels.map((l) => [l, OK_T]));
     const args = labels.map((_, i): [string, Value] => [`p${i}`, value(standalone(OK_T, ar()))]);
-    const m = new ResultWork();
-    const r = encodeObservation(observed(observe(g, args, labels.slice(0, 32), labels.slice(32))), m);
-    const bound = (f: number) => f * Math.ceil(Math.log2(f + 1)) + (f - 1);
-    assert.ok(m.labelComparisons <= 2 * bound(32) + 64, `${m.labelComparisons}`);
+    const r = encodeObservation(observed(observe(g, args, labels.slice(0, 32), labels.slice(32))));
     assert.deepEqual(resultLabels(r, "answer"), labels.slice(0, 32).sort());
-    const d = new ResultWork();
-    decoded(resultBytes(r), undefined, d);
-    // Received: 31 + 31 neighbouring pairs and a merge of at most 63 steps.
-    assert.ok(d.labelComparisons >= 62 && d.labelComparisons <= 62 + 63, `${d.labelComparisons}`);
+    decoded(resultBytes(r));
   });
 });
 
@@ -237,10 +192,8 @@ const okFields = (prefix: string, n: number): HandField[] => Array.from({ length
 describe("ceilings when decoding", () => {
   test("octets: the whole item, envelope included; fits at its length, stops one below without copying", () => {
     const n = unhex(BEFORE).length;
-    assert.ok(decodeResultWith(unhex(BEFORE), undefined, new ResultWork(), lim({ octets: n })).ok);
-    const m = new ResultWork();
-    assert.throws(() => decodeResultWith(unhex(BEFORE), undefined, m, lim({ octets: n - 1 })), ExecutionLimit);
-    assert.deepEqual([m.value.work.copied, m.value.work.framed], [0, 0]);
+    assert.ok(decodeResultWith(unhex(BEFORE), undefined, lim({ octets: n })).ok);
+    assert.throws(() => decodeResultWith(unhex(BEFORE), undefined, lim({ octets: n - 1 })), ExecutionLimit);
     // A huge declared length on a short input: framing refuses before any allocation.
     const huge = envelope(5, "answer").slice(0, -tx("answer").length) + "7b" + "00000000ffffffff" + "61";
     assert.deepEqual(decodeResult(unhex(huge)), { ok: false, reason: "invalid-encoding" });
@@ -283,7 +236,7 @@ describe("ceilings when decoding", () => {
     assert.throws(() => decodeResult(unhex(candidatesItem(fit, [["c", LIST_T, listRows(32_760)], ["d", LIST_T, listRows(32_761)]]))), ExecutionLimit);
     assert.ok(decodeResult(unhex(candidatesItem([["a", LIST_T, listRows(32_760)]], [["c", LIST_T, listRows(32_760)]]))).ok);
   });
-  test("fractions: one budget across both records and with any earlier use of the Work", () => {
+  test("fractions: one budget across both records", () => {
     // Each Number costs width(n) × width(d): 2^4088 is 512 octets, 2^8184 + 1 is 1,024, so 524,288 each.
     const N_T = ar("0d", rec(["x", "01"]));
     const d = 2n ** 8184n + 1n;
@@ -291,12 +244,9 @@ describe("ceilings when decoding", () => {
     assert.equal(512 * 1024 * 2, FRACTION_BUDGET);
     const fits = candidatesItem([["a", N_T, row(2n ** 4088n)]], [["b", N_T, row(2n ** 4088n)]]);
     const over = candidatesItem([["a", N_T, row(2n ** 4088n)]], [["b", N_T, row(2n ** 4096n)]]);
-    const m = new ResultWork();
-    assert.ok(decodeResult(unhex(fits), undefined, m).ok);
-    assert.equal(m.value.work.fractions, FRACTION_BUDGET);
+    assert.ok(decodeResult(unhex(fits)).ok);
     assert.throws(() => decodeResult(unhex(over)), ExecutionLimit, "513 × 1,024 in the second record crosses");
-    assert.throws(() => decodeResult(unhex(answerItem([["a", N_T, row(3n)]])), undefined, m), ExecutionLimit);
-    assert.ok(decodeResult(unhex(answerItem([["a", N_T, row(3n)]])), undefined, new ResultWork()).ok);
+    assert.ok(decodeResult(unhex(answerItem([["a", N_T, row(3n)]]))).ok);
   });
 });
 
@@ -312,13 +262,9 @@ describe("ceilings when encoding; the observation stays usable", () => {
     for (const both of [false, true]) {
       // 512 × 1,024 twice fits, 513 × 1,024 twice crosses even when the field is measured once.
       const fit = encodeObservation(run(2n ** 4088n, both));
-      const reader = new ResultWork();
-      assert.ok(decodeResult(resultBytes(fit), resultDigest(fit), reader).ok);
-      assert.equal(reader.value.work.fractions, FRACTION_BUDGET);
+      assert.ok(decodeResult(resultBytes(fit), resultDigest(fit)).ok);
       const over = run(2n ** 4096n, both);
-      const m = new ResultWork();
-      assert.throws(() => encodeObservation(over, m), /fraction check exceeds/);
-      assert.deepEqual([m.outputOctets, m.value.valueNodes, m.value.work.hashed], [0, 0, 0]);
+      assert.throws(() => encodeObservation(over), /fraction check exceeds/);
       assert.equal(observationFields(over, "answer"), both ? 2 : 1);
     }
   });
@@ -329,9 +275,7 @@ describe("ceilings when encoding; the observation stays usable", () => {
     assert.equal(itemOf(r), candidatesItem([["a", LIST_T, listRows(32_760)], ["b", LIST_T, listRows(32_760)]],
       [["c", LIST_T, listRows(32_760)], ["d", LIST_T, listRows(32_760)]]));
     const over = observed(observe(g, listArgs([32_760, 32_760, 32_760, 32_761]), ["a", "b"], ["c", "d"]));
-    const m = new ResultWork();
-    assert.throws(() => encodeObservation(over, m), ExecutionLimit);
-    assert.deepEqual([m.outputOctets, m.value.work.hashed, m.value.valueNodes], [0, 0, 0], "nothing written");
+    assert.throws(() => encodeObservation(over), ExecutionLimit);
     assert.equal(observationFields(over, "candidates"), 2);
     assert.equal(compareObservations(over, over, "candidates"), "equal");
     assert.ok(encodeObservation(observed(observe(g, listArgs([32_760, 32_760, 32_760, 32_761]), ["a", "b"], ["c"]))));
@@ -354,26 +298,22 @@ describe("ceilings when encoding; the observation stays usable", () => {
   test("octets: the whole item with its envelope; a field repeated under many labels stops before anything is written", () => {
     const o = before();
     const n = unhex(BEFORE).length;
-    assert.equal(itemOf(encodeObservationWith(o, new ResultWork(), lim({ octets: n }))), clean(BEFORE));
+    assert.equal(itemOf(encodeObservationWith(o, lim({ octets: n }))), clean(BEFORE));
     // The two pairs alone are 96 octets; the envelope makes 137.
-    const m = new ResultWork();
-    assert.throws(() => encodeObservationWith(o, m, lim({ octets: n - 1 })), ExecutionLimit);
-    assert.deepEqual([m.outputOctets, m.value.valueNodes], [0, 0]);
+    assert.throws(() => encodeObservationWith(o, lim({ octets: n - 1 })), ExecutionLimit);
     // A refusal too: 80 octets.
     const inspectRefusal = runProgramObserved(graphOf(INSPECT_PARENT, [INSPECT]), [["keys", value(qValue([x]))]], ["queue"], "answer", null,
       [catalog([], { pointers: "withhold" })], [["evidence", [0]]], [], () => true, []);
     assert.ok(!inspectRefusal.ok);
-    assert.equal(resultLength(encodeObservationWith(inspectRefusal.observation, new ResultWork(), lim({ octets: 80 }))), 80);
-    assert.throws(() => encodeObservationWith(inspectRefusal.observation, new ResultWork(), lim({ octets: 79 })), ExecutionLimit);
+    assert.equal(resultLength(encodeObservationWith(inspectRefusal.observation, lim({ octets: 80 }))), 80);
+    assert.throws(() => encodeObservationWith(inspectRefusal.observation, lim({ octets: 79 })), ExecutionLimit);
     // 17 labels sharing one field of about 4 KB under a 40,000-octet ceiling.
     const TEXT_T = ar("0d", rec(["t", "02"]));
     const labels = ["g", ...Array.from({ length: 17 }, (_, i) => `l${String(i).padStart(2, "0")}`)];
     const g = exposer(labels.map((l, i) => [l, i === 0 ? OK_T : TEXT_T]), Object.fromEntries(labels.map((_, i) => [i, i === 0 ? 0 : 1])));
     const args = labels.map((_, i): [string, Value] => [`p${i}`, value(i === 0 ? standalone(OK_T, ar()) : standalone(TEXT_T, ar(ar(tx("y".repeat(4000))))))]);
     const big = observed(observe(g, args, labels.slice(1), [], "answer"));
-    const mb = new ResultWork();
-    assert.throws(() => encodeObservationWith(big, mb, lim({ octets: 40_000 })), ExecutionLimit);
-    assert.deepEqual([mb.outputOctets, mb.value.valueNodes, mb.value.work.hashed], [0, 0, 0]);
+    assert.throws(() => encodeObservationWith(big, lim({ octets: 40_000 })), ExecutionLimit);
     assert.equal(resultFields(encodeObservation(big), "answer"), 17);
   });
   test("fields: 64 across both records fit; a lowered allowance of 63 stops; steps: a lowered allowance of 1 stops a two-step site", () => {
@@ -382,11 +322,11 @@ describe("ceilings when encoding; the observation stays usable", () => {
     const args = labels.map((_, i): [string, Value] => [`p${i}`, value(standalone(OK_T, ar()))]);
     const o = observed(observe(g, args, labels.slice(0, 40), labels.slice(40)));
     assert.equal(resultFields(encodeObservation(o), "candidates"), 24);
-    assert.throws(() => encodeObservationWith(o, new ResultWork(), lim({ fields: 63 })), ExecutionLimit);
+    assert.throws(() => encodeObservationWith(o, lim({ fields: 63 })), ExecutionLimit);
     const refusal = runProgramObserved(graphOf(INSPECT_PARENT, [INSPECT]), [["keys", value(qValue([x]))]], ["queue"], "answer", null,
       [catalog([], { pointers: "withhold" })], [["evidence", [0]]], [], () => true, []);
     assert.ok(!refusal.ok);
-    assert.throws(() => encodeObservationWith(refusal.observation, new ResultWork(), lim({ steps: 1 })), ExecutionLimit);
-    assert.equal(resultLength(encodeObservationWith(refusal.observation, new ResultWork(), lim({ steps: 2 }))), 80);
+    assert.throws(() => encodeObservationWith(refusal.observation, lim({ steps: 1 })), ExecutionLimit);
+    assert.equal(resultLength(encodeObservationWith(refusal.observation, lim({ steps: 2 }))), 80);
   });
 });

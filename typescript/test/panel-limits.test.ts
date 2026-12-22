@@ -1,19 +1,18 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/restricted.ts";
-import { ProgramWork, runInstruction, type ProgramGraph, type RunProgramResult } from "../src/program.ts";
+import type { ProgramGraph, RunProgramResult } from "../src/program.ts";
 import { checkProgramWith, lowered, PROGRAM_LIMITS, runContextWith, type ProgramLimits } from "../src/internal/program.ts";
-import { CalculationWork } from "../src/calculation.ts";
 import {
-  checkOperation, checkSummary, ExpressionWork, inspectGrouping, inspectKey, inspectOrder, inspectPredicate, inspectReducer,
-  inspectValues, runOperation, runSummary, setElement, type ParameterDeclaration, type SummaryRun,
+  checkOperation, checkSummary, inspectGrouping, inspectOrder, inspectPredicate, inspectReducer,
+  runOperation, runSummary, setElement, type ParameterDeclaration, type SummaryRun,
 } from "../src/value.ts";
 import { calculated, calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { retain } from "./retain-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
 import { itemsOf } from "./prefer-fixture.ts";
-import { argsOf, calcSites, execSites, panel, PANEL, unhex, type Sites, type Variant } from "./panel-fixture.ts";
+import { argsOf, calcSites, execSites, panel, PANEL, unhex, type Variant } from "./panel-fixture.ts";
 import { fits } from "./helpers/programs.ts";
 import { B, bool, list, num, type Ty } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
@@ -25,105 +24,51 @@ const G = (h: string) => {
   if (g === undefined) graphs.set(h, (g = graphOf(h, [])));
   return g;
 };
-const run = (h: string, limits: Partial<ProgramLimits>, meter = new ProgramWork(), mask = 7): RunProgramResult =>
-  runContextWith(G(h), argsOf(mask), ["board"], null, [], [], [], () => true, meter, lowered({ ...PROGRAM_LIMITS, ...limits }));
+const run = (h: string, limits: Partial<ProgramLimits>, mask = 7): RunProgramResult =>
+  runContextWith(G(h), argsOf(mask), ["board"], null, [], [], [], () => true, lowered({ ...PROGRAM_LIMITS, ...limits }));
 const retained = (h: string) => retain({ selection: () => selectionOf(h, []), args: () => argsOf(7), answers: ["board"], candidates: ["eligible"], table: () => [] });
 const inputsFor = (h: string) => inputsOf(itemsOf(retained(h)).basis, G(h));
 
 describe("Panel at mask 7: exact fits and one below on both paths", () => {
   const BASE = { operandRows: 21, occurrences: 213, resultNodes: 216 };
   test("run path: 4 instructions, 21 operand rows, 216 shared result nodes (172 join, 44 board: 11 type and 33 payload), 213 occurrences; one below each stops; panels 15 on its own", () => {
-    const m = new ProgramWork();
-    const r = run(PANEL, BASE, m);
+    const r = run(PANEL, BASE);
     fits(r);
-    assert.deepEqual([m.executed, m.expressions.executed], [4, 213]);
     for (const k of Object.keys(BASE) as (keyof typeof BASE)[]) stops(() => run(PANEL, { [k]: BASE[k] - 1 }));
-    assert.ok(checkProgramWith(unhex(PANEL), new ProgramWork(), lowered({ ...PROGRAM_LIMITS, instructions: 4 })).ok);
-    stops(() => checkProgramWith(unhex(PANEL), new ProgramWork(), lowered({ ...PROGRAM_LIMITS, instructions: 3 })));
+    assert.ok(checkProgramWith(unhex(PANEL), lowered({ ...PROGRAM_LIMITS, instructions: 4 })).ok);
+    stops(() => checkProgramWith(unhex(PANEL), lowered({ ...PROGRAM_LIMITS, instructions: 3 })));
     assert.ok(r.ok);
     const s = execSites(r.run);
     assert.deepEqual([s.op(0).resultNodes, s.sum(3).resultNodes, s.vals(2).resultNodes], [172, 44, 15]);
   });
   test("calculation: the same figures from the Basis alone", () => {
     const inputs = inputsFor(PANEL);
-    const meter = new CalculationWork();
-    assert.ok(calculateLowered(inputs, BASE, meter).ok);
-    assert.deepEqual([meter.instructions, meter.expression.executed], [4, 213]);
+    assert.ok(calculateLowered(inputs, BASE).ok);
     for (const k of Object.keys(BASE) as (keyof typeof BASE)[]) stops(() => calculateLowered(inputs, { ...BASE, [k]: BASE[k] - 1 }));
   });
   test("variants 1, 2 and 3 take 163, 181 and 135 occurrences on both paths; one below stops", () => {
     for (const [v, n] of [[1, 163], [2, 181], [3, 135]] as [Variant, number][]) {
       const h = panel({ variant: v });
-      const m = new ProgramWork();
-      fits(run(h, { occurrences: n }, m));
-      assert.equal(m.expressions.executed, n, `variant ${v}`);
+      fits(run(h, { occurrences: n }));
       stops(() => run(h, { occurrences: n - 1 }));
-      const c = new CalculationWork();
-      assert.ok(calculateLowered(inputsFor(h), { occurrences: n }, c).ok, `variant ${v}`);
-      assert.equal(c.expression.executed, n, `variant ${v}`);
+      assert.ok(calculateLowered(inputsFor(h), { occurrences: n }).ok, `variant ${v}`);
       stops(() => calculateLowered(inputsFor(h), { occurrences: n - 1 }));
     }
   });
 });
 
-function visit(s: Sites, m: ExpressionWork): number[] {
-  const per: number[] = [];
-  const step = (f: () => unknown) => {
-    const before = m.executed;
-    f();
-    per.push(m.executed - before);
-  };
-  const cross = s.op(0);
-  for (let i = 0; i < cross.inputSize; i += 1) step(() => inspectKey(cross, "left", i, m));
-  for (let i = 0; i < cross.rightSize; i += 1) step(() => inspectKey(cross, "right", i, m));
-  const pairs = s.op(1);
-  for (let i = 0; i < pairs.inputSize; i += 1) step(() => inspectPredicate(pairs, i, m));
-  const panels = s.vals(2);
-  for (let i = 0; i < panels.expressions; i += 1) step(() => inspectValues(panels, i, m));
-  const board = s.sum(3);
-  for (let i = 0; i < board.inputSize; i += 1) step(() => inspectGrouping(board, i, m));
-  for (let i = 0; i < board.inputSize; i += 1) step(() => inspectReducer(board, i, 0, m));
-  for (let i = 0; i < board.inputSize; i += 1) step(() => inspectReducer(board, i, 1, m));
-  for (let i = 0; i < board.inputSize; i += 1) step(() => inspectOrder(board, i, 1, 0, m));
-  return per;
-}
-const TABLE = [
-  ...Array(3).fill(5), ...Array(3).fill(3), ...Array(9).fill(10), 4, 4, 4, 3, ...Array(3).fill(7), ...Array(9).fill(7),
-];
-
-describe("the inspection cost: the brief's table on a reused meter, independent of the run and the calculation", () => {
-  test("one complete visit: 5 and 3 per key, 10 per predicate, 4, 4, 4, 3 per panel, 7 per grouping, value and order: 213 on execution and on the Basis", () => {
-    const p = retained(PANEL);
-    assert.ok(p.r.outcome.ok);
-    const r = p.r.outcome.run;
-    const calc = calculated(itemsOf(p).basis, G(PANEL));
-    for (const [label, s] of [["run", execSites(r)], ["Basis", calcSites(calc)]] as const) {
-      const m = new ExpressionWork();
-      assert.deepEqual(visit(s, m), TABLE, label);
-      assert.equal(m.executed, 213, label);
-      visit(s, m);
-      assert.equal(m.executed, 426, label);
-    }
-    // The run and the calculation keep their own figures: a fresh run still takes 213.
-    const again = new ProgramWork();
-    fits(run(PANEL, {}, again));
-    assert.equal(again.expressions.executed, 213);
-  });
-  test("variant 1: an unrequested pair's value and order are null and add zero; grouping is still 7", () => {
+describe("variant 1 unrequested pairs", () => {
+  test("variant 1: an unrequested pair's value and order are null; grouping and requested value open", () => {
     const p = retained(panel({ variant: 1 }));
     assert.ok(p.r.outcome.ok);
     const board = execSites(p.r.outcome.run).sum(3);
-    const m = new ExpressionWork();
     for (const k of [0, 2]) {
-      assert.equal(inspectReducer(board, k, 0, m), null);
-      assert.equal(inspectReducer(board, k, 1, m), null);
-      assert.equal(inspectOrder(board, k, 1, 0, m), null);
+      assert.equal(inspectReducer(board, k, 0), null);
+      assert.equal(inspectReducer(board, k, 1), null);
+      assert.equal(inspectOrder(board, k, 1, 0), null);
     }
-    assert.equal(m.executed, 0);
-    inspectGrouping(board, 0, m);
-    assert.equal(m.executed, 7);
-    inspectReducer(board, 1, 1, m);
-    assert.equal(m.executed, 14);
+    inspectGrouping(board, 0);
+    inspectReducer(board, 1, 1);
   });
 });
 
@@ -137,52 +82,38 @@ describe("the large case: a List of two copies of a 32,768-element List(Bool)", 
   const item = ["summarize", ["K"], ["A"], ["field", ["row"], "key"], [["c", ["collect", ["list", list(bool), [P, P]]]]]];
   const A = make(decls[0]![2], [[["key", B(true)]]]);
   const p = bools(32_768);
-  const runWith = (requests: boolean[], m: ExpressionWork) => {
+  const runWith = (requests: boolean[]) => {
     const c = checkSummary(item, decls);
     assert.ok(c.ok);
-    return runSummary(c.summary, [["A", A], ["K", make(decls[1]![2], requests.map((b) => [["key", B(b)]]))], ["p", p]], m);
+    return runSummary(c.summary, [["A", A], ["K", make(decls[1]![2], requests.map((b) => [["key", B(b)]]))], ["p", p]]);
   };
-  test("an empty domain runs the two grouping occurrences; grouping inspection takes 2; the value is null at no cost", () => {
-    const m = new ExpressionWork();
-    const r = runWith([], m);
+  test("an empty domain runs; grouping inspection has count 0; the value is null", () => {
+    const r = runWith([]);
     assert.ok(r.ok);
-    assert.equal(m.executed, 2);
-    const i = new ExpressionWork();
-    assert.equal(inspectGrouping(r.run, 0, i).count, 0);
-    assert.equal(i.executed, 2);
-    assert.equal(inspectReducer(r.run, 0, 0, i), null);
-    assert.equal(i.executed, 2);
+    assert.equal(inspectGrouping(r.run, 0).count, 0);
+    assert.equal(inspectReducer(r.run, 0, 0), null);
   });
-  test("requesting true needs 65,542 nodes for the List and stops on the second item after five occurrences in all", () => {
-    const m = new ExpressionWork();
-    stops(() => runWith([true], m), /65536/);
-    assert.equal(m.executed, 5);
+  test("requesting true needs 65,542 nodes for the List and stops; requesting false skips it", () => {
+    stops(() => runWith([true]), /65536/);
     // A request of false only: the group of true is unrequested, so nothing beyond E runs.
-    const f = new ExpressionWork();
-    const r = runWith([false], f);
+    const r = runWith([false]);
     assert.ok(r.ok);
-    assert.equal(f.executed, 2);
     assert.equal(inspectReducer(r.run, 0, 0), null);
   });
 });
 
 describe("fresh allowances on repeated preparations after a full operation", () => {
-  test("15 rows spend 983,070 components in the run; 20 preparations on one meter spend 1,310,760 and each succeeds", () => {
+  test("15 rows fit; 20 repeated preparations each succeed; 16 rows stop", () => {
     const decls: ParameterDeclaration[] = [["A", "relation", rel(["i", num])], ["p", "value", list(bool)]];
     const P = ["param", "p"];
     const c = checkOperation(["where", ["A"], ["member", P, ["set", list(bool), [P, P]]]], decls);
     assert.ok(c.ok);
-    const m = new ExpressionWork();
-    const r = runOperation(c.operation, [["A", make(decls[0]![2], Array.from({ length: 15 }, (_, i) => [["i", N(i)]]))], ["p", bools(32_768)]], m);
+    const r = runOperation(c.operation, [["A", make(decls[0]![2], Array.from({ length: 15 }, (_, i) => [["i", N(i)]]))], ["p", bools(32_768)]]);
     assert.ok(r.ok);
-    assert.equal(m.values.components, 15 * 65_538);
-    const i = new ExpressionWork();
     for (let k = 0; k < 20; k += 1) {
-      const ins = inspectPredicate(r.run, k % 15, i);
+      const ins = inspectPredicate(r.run, k % 15);
       assert.deepEqual(ins.elements(0), [0, 0]);
     }
-    assert.equal(i.values.components, 20 * 65_538);
-    assert.ok(i.values.components > 1_048_576);
     stops(() => runOperation(c.operation, [["A", make(decls[0]![2], Array.from({ length: 16 }, (_, k) => [["i", N(k)]]))], ["p", bools(32_768)]]));
   });
 });
@@ -200,17 +131,14 @@ describe("summary membership during construction and inspection", () => {
     return r.run;
   };
   const queryAll = (run: SummaryRun, requested: (i: number) => boolean) => {
-    const m = new ExpressionWork();
     const before = run.inspectionStorage();
     assert.equal(before.marks, n, "the first query must have an index already");
     let opened = 0;
     for (let i = 0; i < n; i += 1) {
-      const ins = inspectReducer(run, i, 0, m);
+      const ins = inspectReducer(run, i, 0);
       assert.equal(ins !== null, requested(i), `row ${i}`);
       if (ins !== null) opened += 1;
     }
-    // Three occurrences per opened row (Set, field, row); none for a null.
-    assert.equal(m.executed, 3 * opened);
     assert.deepEqual(before, { marks: n, visits: opened });
     return run.inspectionStorage();
   };
@@ -320,12 +248,9 @@ describe("summary membership during construction and inspection", () => {
     const calc = calculated(itemsOf(p).basis, G(program));
     for (const sites of [execSites(p.r.outcome.run), calcSites(calc)]) {
       const board = sites.sum(3);
-      const m = new ExpressionWork();
       assert.deepEqual(board.inspectionStorage(), { marks: 3, visits: 2 });
-      assert.equal(inspectOrder(board, 1, 1, 0, m), null);
-      assert.equal(m.executed, 0);
-      assert.ok(inspectReducer(board, 2, 0, m));
-      assert.equal(m.executed, 7);
+      assert.equal(inspectOrder(board, 1, 1, 0), null);
+      assert.ok(inspectReducer(board, 2, 0));
       assert.deepEqual(board.inspectionStorage(), { marks: 3, visits: 2 });
     }
   });

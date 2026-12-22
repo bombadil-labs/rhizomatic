@@ -168,8 +168,6 @@ describe("a child summary called twice with different preferences", () => {
     };
     const winners = [a.child, b.child].map((child) => inst(child, 0).summary!.winner(0, 0));
     assert.deepEqual(winners, [0, 1]);
-    // The later term ran on every row of each call, with tie bound: 3 rows × (6 + 4) occurrences of O and the tie term, plus 2 for grouping each.
-    assert.deepEqual([a.child, b.child].map((child) => inst(child, 0).occurrences), [36, 36]);
     // The idle sibling never ran in either call.
     assert.deepEqual([a.child, b.child].map((child) => runInstanceInstruction(run, child, 1).executed), [false, false]);
     const calc = calculated(itemsOf(p).basis, graph);

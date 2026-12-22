@@ -92,7 +92,6 @@ export interface CallArgument {
   readonly span: ExpressionSpan | null;
   /** Value parameter positions the expression reads, ascending. */
   readonly parameters: readonly number[];
-  readonly checked: number;
 }
 
 interface CallFields {
@@ -137,8 +136,6 @@ export interface Instruction {
   /** The rows of a non-call instruction; the first selected port of a call. */
   readonly result: ProgramType;
   readonly expressions: readonly ExpressionSpan[];
-  /** Expression occurrences the instruction checked. */
-  readonly checked: number;
   /** A where, project, match, expand, join, attach, union or walk: the checked operation. With a summarize, the private
    * binding name of each operand. */
   readonly checkedOperation: CheckedOperation | null;
@@ -248,8 +245,6 @@ export interface InstructionRun {
   readonly child: number;
   readonly arguments: readonly Value[] | null;
   readonly ports: readonly Value[] | null;
-  /** Expression occurrences executed by this instruction, value arguments included. */
-  readonly executed: number;
 }
 
 export interface InstanceState {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { inspectCoverage, type RosterEntry } from "../src/coverage.ts";
-import { type Demand, demandAt, Demands, DemandsWork } from "../src/demands.ts";
+import { type Demand, demandAt, Demands } from "../src/demands.ts";
 import { assembleReports, inspectReports } from "../src/probe.ts";
 import { encodeRequest, type IndexName } from "../src/request.ts";
 import { inspectResponse, rowEvidence } from "../src/response.ts";
@@ -11,7 +11,7 @@ import {
   strictValue, type StrictResult,
 } from "../src/strict.ts";
 import {
-  checkOperation, decodeValue, inspectValue, makeValue, runOperation, type Value, ValueWork, type ValueInput, type ValueType,
+  checkOperation, decodeValue, inspectValue, makeValue, runOperation, type Value, type ValueInput, type ValueType,
 } from "../src/value.ts";
 import { buildUnion } from "../src/internal/value/strict-union.ts";
 import {
@@ -25,7 +25,7 @@ import {
   holdings, keys, neg, negK, ONLY_N, passed, recT, refK, refused, request, ROW_N, SCHEMA, SIX, summary, TEXT,
 } from "./helpers/strict.ts";
 import { refT, T_SET } from "./helpers/types.ts";
-import { bytesOf, wrapped } from "./helpers/values.ts";
+import { bytesOf } from "./helpers/values.ts";
 import { FILE } from "./helpers/withdrawal.ts";
 
 /** A standalone Set(R) of keys already in order. */
@@ -99,8 +99,8 @@ function strictOk(result: StrictResult): StrictRead {
   assert.ok(result.ok, "expected a strict read");
   return result.read;
 }
-function read(index: IndexName, k: Value, names: string[], demands: Demand[], meter?: DemandsWork): StrictRead {
-  return strictOk(assembleStrict(index, k, names, passed(demands, meter), meter));
+function read(index: IndexName, k: Value, names: string[], demands: Demand[]): StrictRead {
+  return strictOk(assembleStrict(index, k, names, passed(demands)));
 }
 
 const pin = (issuer: string, observer: string, obs: Uint8Array): RosterEntry =>
@@ -187,11 +187,10 @@ const slotMA = (mm: { b: Demand; a: Demand; n: Demand }, aa: { b: Demand; a: Dem
 const slotAM = (mm: { b: Demand; a: Demand; n: Demand }, aa: { b: Demand; a: Demand; n: Demand }) => [aa.b, mm.b, aa.a, mm.a, aa.n, mm.n];
 
 describe("coverage §10 one withdrawal, two copies", () => {
-  test("Withdraw: 12 lookups, 12 verifications, six responses, 7,002 octets, fixed during assembly; 23 nodes", () => {
+  test("Withdraw: six responses fixed during assembly", () => {
     assert.equal(6_072 + 5 * 114 + 243 + N.length, 7_002);
-    const meter = new DemandsWork();
     const hs = ORDER_MA.map((i) => fileStrict(i));
-    const demands = passed(hs.map((x) => x.demand), meter);
+    const demands = passed(hs.map((x) => x.demand));
     let individual = 0;
     for (let d = 0; d < 6; d += 1) {
       const e = demandAt(demands, d);
@@ -199,24 +198,13 @@ describe("coverage §10 one withdrawal, two copies", () => {
       individual += 1;
       assert.equal(inspectResponse(e.response).rows, d === 0 ? 1 : 0);
     }
-    const counts = () => [meter.demands, meter.lookups, meter.verifications, meter.octets, meter.response.inspected,
-      meter.response.rows, meter.response.decodes, meter.response.responseDecodes, meter.hashes, meter.work.fractions];
-    const before = counts();
-    assert.deepEqual(before.slice(0, 8), [6, 12, 12, 7_002, 813, 1, 1, 6]);
     assert.equal(individual, 6);
     for (const x of hs) x.h.state.armed = true;
-    const run = strictOk(assembleStrict("incoming", KEYS_W(), ["M", "A"], demands, meter));
-    assert.deepEqual(counts(), before, "no lookup, verification, decode, hash or fraction during assembly");
+    const run = strictOk(assembleStrict("incoming", KEYS_W(), ["M", "A"], demands));
     // By hand: N at b from M (demand 0, row 0); every other demand is a completed miss.
     assert.deepEqual(summary(run), {
       bytes: clean(published("Withdraw")), ranges: [[0, 1], [1, 1], [1, 1]], groups: [[[0, 0]]], misses: [1, 2, 3, 4, 5],
     });
-    // Type 12 + Set payload 1 + one row: record, key record, role, target, value record, None,
-    // position, ref, role, target = 10. Total 23.
-    const w = meter.strict;
-    assert.deepEqual([w.received, w.rows, w.nodes, w.contributors, w.misses, w.comparisons, w.boundaries], [1, 1, 23, 1, 5, 0, 0]);
-    // 2 names + 4 range bounds + 6 sizes + 5 misses + 2 group bounds + 2 for one pair = 21.
-    assert.equal(w.retained, 21);
     assert.deepEqual(Array.from({ length: 6 }, (_, d) => strictDemand(run, Math.floor(d / 2), d % 2)),
       [0, 1, 2, 3, 4, 5].map((d) => ({ demand: d, rows: d === 0 ? 1 : 0 })));
   });
@@ -262,18 +250,14 @@ describe("coverage §10 one withdrawal, two copies", () => {
   });
 
   test("Start: all six explicit empty answers; 13 nodes and the bytes of no keys at all", () => {
-    const meter = new DemandsWork();
     const mm = { b: fresh("M", mb, "01", NEG_EMPTY), a: fresh("M", ma, "01", NEG_EMPTY), n: fresh("M", n, "01", NEG_EMPTY) };
-    const run = read("incoming", KEYS_W(), ["M", "A"], slotMA(mm, archive("01", NEG_EMPTY, NEG_EMPTY)), meter);
+    const run = read("incoming", KEYS_W(), ["M", "A"], slotMA(mm, archive("01", NEG_EMPTY, NEG_EMPTY)));
     assert.deepEqual(summary(run), {
       bytes: clean(published("Start, also no keys of that type")), ranges: [[0, 0], [0, 0], [0, 0]], groups: [], misses: [0, 1, 2, 3, 4, 5],
     });
-    assert.equal(meter.strict.nodes, 13);
     // No keys of that type: the same bytes and nodes, no demand and no miss.
-    const none = new DemandsWork();
-    const empty = read("incoming", keys(SCHEMA.rt, []), ["M", "A"], [], none);
+    const empty = read("incoming", keys(SCHEMA.rt, []), ["M", "A"], []);
     assert.deepEqual(summary(empty), { bytes: clean(published("Start, also no keys of that type")), ranges: [], groups: [], misses: [] });
-    assert.equal(none.strict.nodes, 13);
   });
 
   test("Restore: A at revision 02 has m; N then D, (0,0) then (5,0), misses 1,2,3,4", () => {
@@ -287,18 +271,12 @@ describe("coverage §10 one withdrawal, two copies", () => {
     assert.deepEqual([hex(ev.ref), hex(ev.body), ev.position], [m, hex(M), 0]);
   });
 
-  test("Copy: A at revision 03 has n and m; N has (0,0) and (1,0), D (5,0); misses 2,3,4; 33 nodes", () => {
-    const meter = new DemandsWork();
-    const run = read("incoming", KEYS_W(), ["M", "A"], slotMA(fileM(), archive("03", ONLY_N, ONLY_D)), meter);
+  test("Copy: A at revision 03 has n and m; N has (0,0) and (1,0), D (5,0); misses 2,3,4", () => {
+    const run = read("incoming", KEYS_W(), ["M", "A"], slotMA(fileM(), archive("03", ONLY_N, ONLY_D)));
     assert.deepEqual(summary(run), {
       bytes: clean(published("Restore and Copy")), ranges: [[0, 1], [1, 1], [1, 2]],
       groups: [[[0, 0], [1, 0]], [[5, 0]]], misses: [2, 3, 4],
     });
-    // 13 + two distinct rows of 10. The second copy of N is a link, not a row.
-    const w = meter.strict;
-    assert.deepEqual([w.received, w.rows, w.nodes, w.contributors, w.misses], [3, 2, 33, 3, 3]);
-    // One merge comparison at b (N against N) and none elsewhere; one boundary between b and n.
-    assert.deepEqual([w.comparisons, w.boundaries], [1, 1]);
   });
 
   test("Copy and Restore projected to keys: b has one union row; it leads to n once and twice, the same act", () => {
@@ -393,8 +371,7 @@ const original = () => column3(proofsOf("Zed", PROOF_EMPTY, P_P2), proofsOf("Alp
 
 describe("coverage §10 two signatures by one key", () => {
   test("Q, C, P, P2: contributions (1,0); (4,0),(5,0); (3,0),(4,1); (3,1),(5,1); misses 0 and 2", () => {
-    const meter = new DemandsWork();
-    const run = read("proof", KEYS_BA(), SLOT3, original(), meter);
+    const run = read("proof", KEYS_BA(), SLOT3, original());
     assert.deepEqual(summary(run), {
       bytes: clean(published("Q, C, P, P2 union")), ranges: [[0, 1], [1, 4]],
       groups: [[[1, 0]], [[4, 0], [5, 0]], [[3, 0], [4, 1]], [[3, 1], [5, 1]]], misses: [0, 2],
@@ -412,7 +389,6 @@ describe("coverage §10 two signatures by one key", () => {
     // Merge at A by hand: Zed [P, P2] with Alpha [C, P]: C<P, P=P, P2>end → 2 comparisons, giving
     // [C, P, P2]; then with Mirror [C, P2]: C=C, P<P2, P2=P2 → 3. At B: Zed [] with Alpha [Q]
     // costs nothing, then [Q] with Mirror [] nothing. One boundary between B and A.
-    assert.deepEqual([meter.strict.comparisons, meter.strict.boundaries, meter.strict.received, meter.strict.rows], [5, 1, 7, 4]);
   });
 
   test("projected to the key: groups [0] and [1,2,3]; the latter leads to six positions in three responses", () => {
@@ -450,13 +426,9 @@ describe("coverage §10 two signatures by one key", () => {
     assert.deepEqual([at30(before), at30(after)], [clean(P), clean(P2)]);
   });
 
-  test("Mirror at Zed's coordinates: both pass individually and 3.20; together the read is incomplete, with no merge work", () => {
-    const meter = new DemandsWork();
-    const demands = passed(column3(proofsOf("Zed", PROOF_EMPTY, P_P2), proofsOf("Alpha", Q_AT_B, C_P), proofsOf("Zed", PROOF_EMPTY, C_P2)), meter);
-    assert.deepEqual(assembleStrict("proof", KEYS_BA(), SLOT3, demands, meter), { ok: false, reason: "incomplete" });
-    const w = meter.strict;
-    assert.deepEqual([w.refusals, w.received, w.comparisons, w.boundaries, w.rows, w.nodes, w.contributors, w.misses, w.retained],
-      [1, 0, 0, 0, 0, 0, 0, 0, 0]);
+  test("Mirror at Zed's coordinates: both pass individually; together the read is incomplete", () => {
+    const demands = passed(column3(proofsOf("Zed", PROOF_EMPTY, P_P2), proofsOf("Alpha", Q_AT_B, C_P), proofsOf("Zed", PROOF_EMPTY, C_P2)));
+    assert.deepEqual(assembleStrict("proof", KEYS_BA(), SLOT3, demands), { ok: false, reason: "incomplete" });
   });
 
   test("both names with Zed's original responses pass: both behind P and P2, both misses at B; Alpha still supplies C", () => {
@@ -479,15 +451,13 @@ const hidden = (leftN: string, leftR: string, leftCandidates = [T]) => [
 
 describe("coverage §10 a union can hide a missing pointer", () => {
   test("both have T: six rows; position 3 has (2,2) and (3,2); the identical pointer at 0 keeps its own row; 68 nodes", () => {
-    const meter = new DemandsWork();
-    const run = read("incoming", KEYS_NR(), ["Left", "Right"], hidden(AT_N, AT_R), meter);
+    const run = read("incoming", KEYS_NR(), ["Left", "Right"], hidden(AT_N, AT_R));
     assert.deepEqual(summary(run), {
       bytes: clean(published("Incoming at N and R from T")), ranges: [[0, 1], [1, 6]],
       groups: [[[0, 0], [1, 0]], [[2, 0], [3, 0]], [[2, 1], [3, 1]], [[2, 2], [3, 2]], [[2, 3], [3, 3]], [[2, 4], [3, 4]]],
       misses: [],
     });
     // Type 11 + Set payload 1, four rows with None of 9 and two with Some of 10: 12 + 36 + 20.
-    assert.equal(meter.strict.nodes, 68);
     // Row 3 of the union is T's position 3, at local row 2 in each R response.
     for (const { demand, row: r } of contributorsAt(run, 3)) {
       const e = demandAt(inspectStrict(run).demands, demand);
@@ -498,10 +468,8 @@ describe("coverage §10 a union can hide a missing pointer", () => {
   });
 
   test("Left lacks position 3 at R: Right supplies every row, Left's own witness implies it; incomplete", () => {
-    const meter = new DemandsWork();
-    const d = passed(hidden(AT_N, AT_R_NO3), meter);
-    assert.deepEqual(assembleStrict("incoming", KEYS_NR(), ["Left", "Right"], d, meter), { ok: false, reason: "incomplete" });
-    assert.deepEqual([meter.strict.received, meter.strict.comparisons], [0, 0]);
+    const d = passed(hidden(AT_N, AT_R_NO3));
+    assert.deepEqual(assembleStrict("incoming", KEYS_NR(), ["Left", "Right"], d), { ok: false, reason: "incomplete" });
   });
 
   test("Left empty at R with its row at N: the latter establishes T; incomplete", () => {
@@ -548,11 +516,8 @@ describe("indexes, shapes and splits", () => {
   });
 
   test("the single partial pointers response for B passes 3.20 and refuses here, with no merge work", () => {
-    const meter = new DemandsWork();
-    const d = passed([strict(lab("pointers", REF_KEY_T, refKey(b)), PTRS_B_PARTIAL, [B])], meter);
-    assert.deepEqual(assembleStrict("pointers", keys(SCHEMA.ref, [refK(b)]), ["L"], d, meter), { ok: false, reason: "incomplete" });
-    assert.deepEqual([meter.strict.refusals, meter.strict.received, meter.strict.comparisons, meter.strict.nodes], [1, 0, 0, 0]);
-    assert.ok(meter.implied.positions > 0, "3.21 ran");
+    const d = passed([strict(lab("pointers", REF_KEY_T, refKey(b)), PTRS_B_PARTIAL, [B])]);
+    assert.deepEqual(assembleStrict("pointers", keys(SCHEMA.ref, [refK(b)]), ["L"], d), { ok: false, reason: "incomplete" });
   });
 
   const R1 = "11".repeat(32);
@@ -624,13 +589,11 @@ describe("indexes, shapes and splits", () => {
   });
 
   test("a body read at B and A keeps both attached keys: B's row at key b, A's at key a; one boundary", () => {
-    const meter = new DemandsWork();
     const hb = response(REF_KEY_T, HEADER_T, [row(refKey(b), header(b, B_SPEC))]);
     const ha = response(REF_KEY_T, HEADER_T, [row(refKey(a), header(a, A_SPEC))]);
-    const run = read("body", KEYS_BA(), ["L"], [strict(lab("body", REF_KEY_T, refKey(b)), hb, [B]), strict(lab("body", REF_KEY_T, refKey(a)), ha, [A])], meter);
+    const run = read("body", KEYS_BA(), ["L"], [strict(lab("body", REF_KEY_T, refKey(b)), hb, [B]), strict(lab("body", REF_KEY_T, refKey(a)), ha, [A])]);
     const union = response(REF_KEY_T, HEADER_T, [row(refKey(b), header(b, B_SPEC)), row(refKey(a), header(a, A_SPEC))]);
     assert.deepEqual(summary(run), { bytes: clean(union), ranges: [[0, 1], [1, 2]], groups: [[[0, 0]], [[1, 0]]], misses: [] });
-    assert.deepEqual([meter.strict.comparisons, meter.strict.boundaries], [0, 1]);
   });
 
   test("all: zero keys and one empty record with every answer missed give the same bytes and different demands", () => {
@@ -650,9 +613,6 @@ describe("indexes, shapes and splits", () => {
     const rebuilt = makeValue(inspectValue(ours).type, inspectValue(ours).value);
     assert.ok(rebuilt.ok);
     assert.equal(bytesOf(rebuilt.value), bytesOf(ours));
-    assert.equal(wrapped(ours), wrapped(rebuilt.value));
-    // The record's type 1 and payload 1, the result type 11 and the result payload 57 (68 less the type).
-    assert.equal(wrapped(ours), 1 + 11 + 1 + 57);
     const rowWrap = (v: Value) => projectWith(v, ["record", [["x", ["row"]]]]).nodes;
     assert.equal(rowWrap(ours), rowWrap(rebuilt.value));
   });
@@ -664,21 +624,20 @@ const KA = () => keys(SCHEMA.ref, [refK(a)]);
 const twoA = () => passed([strict(Q_BODY_A, BODY_A, [A]), strict(Q_BODY_A, BODY_A, [A])]);
 
 describe("misuse", () => {
-  test("failure order for both helpers: handles, meter, index and schema fail before the names; then the names' own exception", () => {
+  test("failure order for both helpers: handles, index and schema fail before the names; then the names' own exception", () => {
     const boom = new Error("names touched");
     const touched = () => new Proxy(["M", "A"], { get: () => { throw boom; }, has: () => { throw boom; } });
     const probes = passed([probeOf(Q_BODY_A, sha(BODY_A)), probeOf(Q_BODY_A, sha(BODY_A))]);
     const stricts = twoA();
     const helpers = [
-      ["probe", (i: IndexName, k: Value, names: string[], d: Demands, meter?: DemandsWork) => assembleReports(i, k, names, d, meter), probes],
-      ["strict", (i: IndexName, k: Value, names: string[], d: Demands, meter?: DemandsWork) => assembleStrict(i, k, names, d, meter), stricts],
+      ["probe", (i: IndexName, k: Value, names: string[], d: Demands) => assembleReports(i, k, names, d), probes],
+      ["strict", (i: IndexName, k: Value, names: string[], d: Demands) => assembleStrict(i, k, names, d), stricts],
     ] as const;
     for (const [name, run, d] of helpers) {
       const not = (f: () => unknown, label: string) => assert.throws(f, (e) => e instanceof TypeError && e !== boom, `${name}: ${label}`);
       not(() => run("body", {} as Value, touched(), d), "forged keys");
       not(() => run("body", Object.create(KA()) as Value, touched(), d), "inherited keys");
       not(() => run("body", KA(), touched(), Object.create(d) as Demands), "forged demands");
-      not(() => run("body", KA(), touched(), d, {} as DemandsWork), "forged meter");
       not(() => run("bodies" as IndexName, KA(), touched(), d), "unknown index");
       not(() => run("body", keys(SCHEMA.author, []), touched(), d), "another schema");
       not(() => run("incoming", KA(), touched(), d), "another index's schema");
@@ -687,10 +646,8 @@ describe("misuse", () => {
   });
 
   test("wrong mode: probe demands for a strict read, even complete, and strict demands for a probe", () => {
-    const meter = new DemandsWork();
-    const probes = passed([probeOf(Q_BODY_A, sha(BODY_A))], meter);
-    assert.throws(() => assembleStrict("body", KA(), ["L"], probes, meter), TypeError);
-    assert.equal(meter.implied.positions, 0, "no implied-row test");
+    const probes = passed([probeOf(Q_BODY_A, sha(BODY_A))]);
+    assert.throws(() => assembleStrict("body", KA(), ["L"], probes), TypeError);
     assert.throws(() => assembleReports("body", KA(), ["L"], passed([strict(Q_BODY_A, BODY_A, [A])])), TypeError);
   });
 
@@ -747,8 +704,7 @@ describe("misuse", () => {
   test("mutated inspection copies and bindings change nothing; a reused meter accumulates and agrees", () => {
     const d = twoA();
     const list = ["M", "A"];
-    const meter = new DemandsWork();
-    const run = strictOk(assembleStrict("body", KA(), list, d, meter));
+    const run = strictOk(assembleStrict("body", KA(), list, d));
     const before = summary(run);
     list[0] = "Z";
     const shown = inspectStrict(run);
@@ -760,9 +716,8 @@ describe("misuse", () => {
     group.pop();
     assert.deepEqual(summary(run), before);
     assert.deepEqual(inspectStrict(run).names, ["M", "A"]);
-    const again = strictOk(assembleStrict("body", KA(), ["M", "A"], d, meter));
+    const again = strictOk(assembleStrict("body", KA(), ["M", "A"], d));
     assert.deepEqual(summary(again), before);
-    assert.deepEqual([meter.strict.calls, meter.strict.received, meter.strict.rows, meter.strict.contributors], [2, 4, 2, 4]);
   });
 
   test("every lookup armed to throw after comparison: no lookup occurs during assembly", () => {
@@ -779,16 +734,12 @@ describe("misuse", () => {
   const WIDE = unhex(bodyHex(WIDE_SPEC));
   const wide = sha(WIDE);
 
-  test("the 3.19 body read at widths 1,023 and 1,025: assembly succeeds on the meter the body and Header spent", () => {
+  test("the body read at widths 1,023 and 1,025: assembly succeeds", () => {
     const q = lab("body", REF_KEY_T, refKey(wide));
     const resp = response(REF_KEY_T, HEADER_T, [row(refKey(wide), header(wide, WIDE_SPEC))]);
     for (const names of [["L"]]) {
-      const meter = new DemandsWork();
-      const d = passed(names.map(() => strict(q, resp, [WIDE])), meter);
-      assert.equal(meter.work.fractions, FRACTION_BUDGET);
-      const spent = [meter.work.fractions, meter.hashes, meter.verifications, meter.work.bodies];
-      const run = strictOk(assembleStrict("body", keys(SCHEMA.ref, [refK(wide)]), names, d, meter));
-      assert.deepEqual([meter.work.fractions, meter.hashes, meter.verifications, meter.work.bodies], spent);
+      const d = passed(names.map(() => strict(q, resp, [WIDE])));
+      const run = strictOk(assembleStrict("body", keys(SCHEMA.ref, [refK(wide)]), names, d));
       assert.equal(summary(run).bytes, clean(resp));
       assert.deepEqual(summary(run).groups, [names.map((_, j) => [j, 0])]);
     }
@@ -796,8 +747,6 @@ describe("misuse", () => {
 });
 
 describe("the union constructor on direct calls", () => {
-  const vw = () => new ValueWork();
-  const sw = () => new DemandsWork().strict;
   const typed = (keyT: ValueType, valueT: ValueType) => {
     const r = makeValue(T_SET(recT(["key", keyT], ["value", valueT])), []);
     assert.ok(r.ok);
@@ -810,25 +759,23 @@ describe("the union constructor on direct calls", () => {
   const ha = () => rowsOf(REF_KEY_T, HEADER_T, row(refKey(a), header(a, A_SPEC)));
 
   test("a valid direct call gives the same union as the assembly", () => {
-    const built = buildUnion(KEYS_BA(), EMPTY(), [hb(), ha()], 1, vw(), sw());
+    const built = buildUnion(KEYS_BA(), EMPTY(), [hb(), ha()], 1);
     assert.equal(bytesOf(built.value), clean(response(REF_KEY_T, HEADER_T, [row(refKey(b), header(b, B_SPEC)), row(refKey(a), header(a, A_SPEC))])));
     assert.deepEqual([Array.from(built.ranges), Array.from(built.starts), Array.from(built.demands), Array.from(built.rows), Array.from(built.sizes)],
       [[0, 1, 2], [0, 1, 2], [0, 1], [0, 0], [1, 1]]);
   });
 
   test("responses swapped between keys: the boundary comparison refuses the order", () => {
-    const m = sw();
-    assert.throws(() => buildUnion(KEYS_BA(), EMPTY(), [ha(), hb()], 1, vw(), m), TypeError);
-    assert.deepEqual([m.boundaries, m.comparisons], [1, 0]);
+    assert.throws(() => buildUnion(KEYS_BA(), EMPTY(), [ha(), hb()], 1), TypeError);
     // Two equal rows at different keys are not ordered either.
-    assert.throws(() => buildUnion(KEYS_BA(), EMPTY(), [ha(), ha()], 1, vw(), sw()), TypeError);
+    assert.throws(() => buildUnion(KEYS_BA(), EMPTY(), [ha(), ha()], 1), TypeError);
   });
 
   test("a sorted range cannot give a key credit for another key's rows", () => {
-    assert.throws(() => buildUnion(KA(), EMPTY(), [hb()], 1, vw(), sw()), TypeError);
+    assert.throws(() => buildUnion(KA(), EMPTY(), [hb()], 1), TypeError);
     const both = rowsOf(REF_KEY_T, HEADER_T, row(refKey(b), header(b, B_SPEC)), row(refKey(a), header(a, A_SPEC)));
     for (const key of [a, b]) {
-      assert.throws(() => buildUnion(keys(SCHEMA.ref, [refK(key)]), EMPTY(), [both], 1, vw(), sw()), TypeError);
+      assert.throws(() => buildUnion(keys(SCHEMA.ref, [refK(key)]), EMPTY(), [both], 1), TypeError);
     }
   });
 
@@ -839,37 +786,33 @@ describe("the union constructor on direct calls", () => {
       row(refKey(a), pointer(null, i, a, "x", tg.ref(b)))));
     const responses = Array<Value>(988).fill(repeated);
     Object.defineProperty(responses, 987, { get() { throw new Error("read past the bound"); } });
-    const m = sw();
-    assert.throws(() => buildUnion(KA(), rowsOf(REF_KEY_T, POINTER_T), responses, 988, vw(), m), ExecutionLimit);
-    assert.equal(m.received, 0);
+    assert.throws(() => buildUnion(KA(), rowsOf(REF_KEY_T, POINTER_T), responses, 988), ExecutionLimit);
   });
 
-  test("forged handles, meters, result types and response arrays", () => {
+  test("forged handles, result types and response arrays", () => {
     const ok = () => [hb(), ha()];
-    assert.throws(() => buildUnion({} as Value, EMPTY(), ok(), 1, vw(), sw()), TypeError);
-    assert.throws(() => buildUnion(KEYS_BA(), {} as Value, ok(), 1, vw(), sw()), TypeError);
-    assert.throws(() => buildUnion(KEYS_BA(), EMPTY(), ok(), 1, {} as ValueWork, sw()), TypeError);
-    assert.throws(() => buildUnion(KEYS_BA(), EMPTY(), ok(), 1, vw(), new DemandsWork().probe as never), TypeError);
+    assert.throws(() => buildUnion({} as Value, EMPTY(), ok(), 1), TypeError);
+    assert.throws(() => buildUnion(KEYS_BA(), {} as Value, ok(), 1), TypeError);
     // A nonempty result type value, a non-Set, a row other than {key, value}, another key type.
-    assert.throws(() => buildUnion(KEYS_BA(), hb(), ok(), 1, vw(), sw()), TypeError);
-    assert.throws(() => buildUnion(KEYS_BA(), KA(), ok(), 1, vw(), sw()), TypeError);
-    assert.throws(() => buildUnion(KEYS_BA(), keys(recT(["key", SCHEMA.ref], ["other", TEXT]), []), ok(), 1, vw(), sw()), TypeError);
-    assert.throws(() => buildUnion(KEYS_BA(), typed(SCHEMA.author, TEXT), ok(), 1, vw(), sw()), TypeError);
+    assert.throws(() => buildUnion(KEYS_BA(), hb(), ok(), 1), TypeError);
+    assert.throws(() => buildUnion(KEYS_BA(), KA(), ok(), 1), TypeError);
+    assert.throws(() => buildUnion(KEYS_BA(), keys(recT(["key", SCHEMA.ref], ["other", TEXT]), []), ok(), 1), TypeError);
+    assert.throws(() => buildUnion(KEYS_BA(), typed(SCHEMA.author, TEXT), ok(), 1), TypeError);
     // Responses of another type, the wrong count, a hole, a non-Value, a non-array, a bad c.
-    assert.throws(() => buildUnion(KEYS_BA(), EMPTY(), [hb(), rowsOf(REF_KEY_T, POINTER_T)], 1, vw(), sw()), TypeError);
-    assert.throws(() => buildUnion(KEYS_BA(), EMPTY(), [hb()], 1, vw(), sw()), TypeError);
-    assert.throws(() => buildUnion(KEYS_BA(), EMPTY(), [hb(), , ] as Value[], 1, vw(), sw()), TypeError);
-    assert.throws(() => buildUnion(KEYS_BA(), EMPTY(), [hb(), {} as Value], 1, vw(), sw()), TypeError);
-    assert.throws(() => buildUnion(KEYS_BA(), EMPTY(), "xy" as unknown as Value[], 1, vw(), sw()), TypeError);
-    for (const c of [0, 1.5, -1, NaN, "1"]) assert.throws(() => buildUnion(keys(SCHEMA.ref, []), EMPTY(), [], c as number, vw(), sw()), TypeError);
+    assert.throws(() => buildUnion(KEYS_BA(), EMPTY(), [hb(), rowsOf(REF_KEY_T, POINTER_T)], 1), TypeError);
+    assert.throws(() => buildUnion(KEYS_BA(), EMPTY(), [hb()], 1), TypeError);
+    assert.throws(() => buildUnion(KEYS_BA(), EMPTY(), [hb(), , ] as Value[], 1), TypeError);
+    assert.throws(() => buildUnion(KEYS_BA(), EMPTY(), [hb(), {} as Value], 1), TypeError);
+    assert.throws(() => buildUnion(KEYS_BA(), EMPTY(), "xy" as unknown as Value[], 1), TypeError);
+    for (const c of [0, 1.5, -1, NaN, "1"]) assert.throws(() => buildUnion(keys(SCHEMA.ref, []), EMPTY(), [], c as number), TypeError);
   });
 
   test("k × c above 1,024 stops before the responses are read", () => {
     const refs = Array.from({ length: 33 }, (_, i) => refK((i + 1).toString(16).padStart(64, "0")));
     const reads: string[] = [];
     const responses = new Proxy([] as Value[], { get: (x, key) => { reads.push(String(key)); return Reflect.get(x, key); } });
-    assert.throws(() => buildUnion(keys(SCHEMA.ref, refs), EMPTY(), responses, 32, vw(), sw()), ExecutionLimit);
-    assert.throws(() => buildUnion(keys(SCHEMA.ref, []), EMPTY(), responses, 1_025, vw(), sw()), ExecutionLimit);
+    assert.throws(() => buildUnion(keys(SCHEMA.ref, refs), EMPTY(), responses, 32), ExecutionLimit);
+    assert.throws(() => buildUnion(keys(SCHEMA.ref, []), EMPTY(), responses, 1_025), ExecutionLimit);
     assert.deepEqual(reads, []);
   });
 });
@@ -915,33 +858,27 @@ describe("limits and work", () => {
     const both = [...X.rows.map((y) => ({ ...y, r: X.r, d: 0 })), ...Y.rows.map((y) => ({ ...y, r: Y.r, d: 1 }))];
     both.sort((p, q) => Number(p.some) - Number(q.some) || p.i - q.i || (p.r < q.r ? -1 : 1));
     const expected = response(INCOMING_T.t, POINTER_T, both.map((y) => y.hex));
-    const meter = new DemandsWork();
-    const run = read("incoming", KEYS_E(), ["X", "Y"], [entityDemand("X", X), entityDemand("Y", Y)], meter);
+    const run = read("incoming", KEYS_E(), ["X", "Y"], [entityDemand("X", X), entityDemand("Y", Y)]);
     assert.equal(bytesOf(strictValue(run)), clean(expected));
     // 12 + 7,280 × 9 + 4 = 65,536.
     assert.equal(12 + 7_280 * 9 + 4, 65_536);
-    assert.deepEqual([meter.strict.nodes, meter.strict.rows, meter.strict.contributors], [65_536, 7_280, 7_280]);
     // Every link: each union row has exactly its own component and local row.
     const local = [new Map(X.rows.map((y, k) => [y.i, k])), new Map(Y.rows.map((y, k) => [y.i, k]))];
     for (let r = 0; r < both.length; r += 1) {
       assert.deepEqual(contributorsAt(run, r).map((x) => [x.demand, x.row]), [[both[r]!.d, local[both[r]!.d]!.get(both[r]!.i)!]]);
     }
     // Two runs of 3,640 merge with at most 7,279 comparisons.
-    assert.ok(meter.strict.comparisons <= 7_279, `${meter.strict.comparisons}`);
 
     const Y5 = entityBody(3_640, "y", (i) => i < 3);
-    const over = new DemandsWork();
-    const d = passed([entityDemand("X", X), entityDemand("Y", Y5)], over);
-    assert.throws(() => assembleStrict("incoming", KEYS_E(), ["X", "Y"], d, over), ExecutionLimit);
-    assert.deepEqual([over.strict.rows, over.strict.nodes, over.strict.contributors, over.strict.retained], [0, 0, 0, 0]);
+    const d = passed([entityDemand("X", X), entityDemand("Y", Y5)]);
+    assert.throws(() => assembleStrict("incoming", KEYS_E(), ["X", "Y"], d), ExecutionLimit);
   });
 
   test("a third name supplying the first response again: 10,920 contributor pairs and still 65,536 nodes", () => {
     const X = entityBody(3_640, "x", first2);
     const Y = entityBody(3_640, "y", first2);
-    const meter = new DemandsWork();
-    const run = read("incoming", KEYS_E(), ["X", "Y", "Z"], [entityDemand("X", X), entityDemand("Y", Y), entityDemand("Z", X)], meter);
-    assert.deepEqual([meter.strict.nodes, meter.strict.rows, meter.strict.contributors, inspectStrict(run).contributions], [65_536, 7_280, 10_920, 10_920]);
+    const run = read("incoming", KEYS_E(), ["X", "Y", "Z"], [entityDemand("X", X), entityDemand("Y", Y), entityDemand("Z", X)]);
+    assert.deepEqual(inspectStrict(run).contributions, 10_920);
     // Each of X's rows has the pair (0, k) and (2, k); Y's rows the pair (1, k) alone.
     const sizes = Array.from({ length: 7_280 }, (_, r) => contributorsAt(run, r).length);
     assert.deepEqual([sizes.filter((x) => x === 2).length, sizes.filter((x) => x === 1).length], [3_640, 3_640]);
@@ -955,8 +892,7 @@ describe("limits and work", () => {
     assert.equal(8 * 31 + 4 * 63 + 2 * 127 + 255, 1_009);
     const names = Array.from({ length: 16 }, (_, j) => `c${j.toString().padStart(2, "0")}`);
     const bodies = names.map((_, j) => entityBody(16, `r${j}`, () => false));
-    const meter = new DemandsWork();
-    const run = read("incoming", KEYS_E(), names, names.map((x, j) => entityDemand(x, bodies[j]!)), meter);
+    const run = read("incoming", KEYS_E(), names, names.map((x, j) => entityDemand(x, bodies[j]!)));
     let cost = 0;
     const key = (x: [number, string]) => `${x[0].toString().padStart(2, "0")}${x[1]}`;
     let runs = bodies.map((x) => Array.from({ length: 16 }, (_, p) => [p, x.r] as [number, string]));
@@ -973,8 +909,6 @@ describe("limits and work", () => {
       runs = next;
     }
     assert.ok(cost <= 1_009);
-    assert.equal(meter.strict.comparisons, cost);
-    assert.ok(meter.strict.comparisons <= 1_024);
     const byRef = [...bodies.keys()].sort((x, y) => (bodies[x]!.r < bodies[y]!.r ? -1 : 1));
     const expected: number[][][] = [];
     for (let p = 0; p < 16; p += 1) for (const j of byRef) expected.push([[j, p]]);
@@ -986,9 +920,7 @@ describe("limits and work", () => {
     // Merges of equal runs of 16 cost 16 each: (8 + 4 + 2 + 1) × 16 = 240.
     const names = Array.from({ length: 16 }, (_, j) => `c${j.toString().padStart(2, "0")}`);
     const body = entityBody(16, "r", () => false);
-    const meter = new DemandsWork();
-    const run = read("incoming", KEYS_E(), names, names.map((x) => entityDemand(x, body)), meter);
-    assert.equal(meter.strict.comparisons, 240);
+    const run = read("incoming", KEYS_E(), names, names.map((x) => entityDemand(x, body)));
     assert.deepEqual(summary(run).groups, Array.from({ length: 16 }, (_, p) => names.map((_, j) => [j, p])));
     assert.equal(summary(run).bytes, clean(entityResponse(body)));
   });
@@ -1010,10 +942,8 @@ describe("named faults", () => {
   });
 
   test("fault: accepting a probe", () => {
-    const meter = new DemandsWork();
-    const d = passed([probeOf(Q_BODY_A, sha(BODY_A))], meter);
-    assert.throws(() => assembleStrict("body", KA_(), ["L"], d, meter), TypeError);
-    assert.equal(meter.implied.positions, 0);
+    const d = passed([probeOf(Q_BODY_A, sha(BODY_A))]);
+    assert.throws(() => assembleStrict("body", KA_(), ["L"], d), TypeError);
   });
 
   test("fault: losing a completed miss", () => {
@@ -1061,7 +991,7 @@ describe("named faults", () => {
     assert.ok(r0.ok && r3.ok);
     const empty = makeValue(inspectValue(r0.value).type, []);
     assert.ok(empty.ok);
-    const built = buildUnion(keys(SCHEMA.t, [[["target", refT(a)]]]), empty.value, [r3.value, r0.value], 2, new ValueWork(), new DemandsWork().strict);
+    const built = buildUnion(keys(SCHEMA.t, [[["target", refT(a)]]]), empty.value, [r3.value, r0.value], 2);
     assert.equal(bytesOf(built.value), clean(response(INCOMING_T.t, POINTER_T, [tRow(K_R, 0), tRow(K_R, 3)])));
     assert.deepEqual([Array.from(built.starts), Array.from(built.demands)], [[0, 1, 2], [1, 0]]);
   });
@@ -1070,17 +1000,13 @@ describe("named faults", () => {
     // Body index type: Set, record, key record, Ref, Header record of 11 = 15; Set payload 1;
     // A's row: record, key record, Ref, Header record, author, None, generation, None, profile,
     // Ref, None = 11. Two copies, one row: 27.
-    const meter = new DemandsWork();
-    read("body", KA_(), ["L", "M"], [atL("L", BODY_A, [A]), atL("M", BODY_A, [A])], meter);
-    assert.equal(meter.strict.nodes, 27);
+    read("body", KA_(), ["L", "M"], [atL("L", BODY_A, [A]), atL("M", BODY_A, [A])]);
   });
 
   test("fault: forgetting a repeated key in sizing", () => {
     // Proof index type: Set, record, key record, Ref, Proof record, Bytes, Ref, Key = 8; Set
     // payload 1; each row: record, key record, Ref, Proof record, Bytes, Ref, Key = 7. 9 + 14.
-    const meter = new DemandsWork();
-    read("proof", KA_(), ["Zed"], [proofAt("Zed", P_P2)], meter);
-    assert.equal(meter.strict.nodes, 23);
+    read("proof", KA_(), ["Zed"], [proofAt("Zed", P_P2)]);
   });
 
   test("fault: revalidating the spent fraction", () => {
@@ -1088,9 +1014,7 @@ describe("named faults", () => {
     const spec: BodySpec = { pointers: [["x", tg.num(XW(1_023), XW(1_025) + 1n), null]] };
     const body = unhex(bodyHex(spec));
     const r = sha(body);
-    const meter = new DemandsWork();
-    const d = passed([strict(lab("body", REF_KEY_T, refKey(r)), response(REF_KEY_T, HEADER_T, [row(refKey(r), header(r, spec))]), [body])], meter);
-    assert.equal(meter.work.fractions, FRACTION_BUDGET);
-    assert.equal(assembleStrict("body", keys(SCHEMA.ref, [refK(r)]), ["L"], d, meter).ok, true);
+    const d = passed([strict(lab("body", REF_KEY_T, refKey(r)), response(REF_KEY_T, HEADER_T, [row(refKey(r), header(r, spec))]), [body])]);
+    assert.equal(assembleStrict("body", keys(SCHEMA.ref, [refK(r)]), ["L"], d).ok, true);
   });
 });

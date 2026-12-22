@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import type { Column, StrictAnswer } from "../src/acquire.ts";
 import type { Lookup, RosterEntry } from "../src/coverage.ts";
 import { correctEndpoints } from "../src/correct.ts";
-import { DemandsWork } from "../src/demands.ts";
 import { encodeRequest, isRequest } from "../src/request.ts";
 import type { BoundRule, Value } from "../src/value.ts";
 import {
@@ -190,8 +189,8 @@ function lab(o: {
   return { log, armed, stores, hold, columns, S: o.S ?? [0, 1], H: o.H ?? [2, 0], P: o.P ?? [1, 0], at: o.at ?? null };
 }
 
-function run18(x: Lab, rule: BoundRule, D: Value = dOf(f), meter = new DemandsWork(), roles = ROLES2()) {
-  return correctEndpoints(D, roles, rule, x.at, x.columns, x.S, x.H, x.P, meter);
+function run18(x: Lab, rule: BoundRule, D: Value = dOf(f), roles = ROLES2()) {
+  return correctEndpoints(D, roles, rule, x.at, x.columns, x.S, x.H, x.P);
 }
 
 const headerInput = (letter: string) => [

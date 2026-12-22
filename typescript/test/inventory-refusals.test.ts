@@ -160,18 +160,17 @@ describe("§58: the two conditional claims", () => {
     test(`${named[c]}: under the changed pins the listed check alone rejects it after 24 lookups; no execution, no strict rows`, () => {
       const vary = changed(c);
       const v = offline(claim, recipient(), { vary, held: () => { throw new Error("strict rows were asked for"); } });
-      const m = v.meter;
-      assert.deepEqual([v.r.ok, m.question.root.matches, m.listings, m.executions, m.answers, m.comparisons, answersOf(v.log)], [false, 1, 1, 0, 0, 0, []]);
+      assert.deepEqual([v.r.ok, answersOf(v.log)], [false, []]);
       assert.deepEqual([v.log.filter(([k]) => k === "roster").length, v.log.filter(([k]) => k === "resolve").length], [12, 24]);
       const a = ask(decoded(claim), recipient());
       assert.ok(a.r.ok);
       const stores = storesAt("04", unavailableAt("04"), vary);
       const t = transport([stores.L, stores.R], ["L", "R"], claim.evaluation);
       const l = check(a.r.description, t.rosters, { get: t.bodies });
-      assert.deepEqual([l.r.ok, l.log.length, l.meter.demands.inventories, l.meter.lookups], [false, 36, 2, 24]);
+      assert.deepEqual([l.r.ok, l.log.length], [false, 36]);
       // The same claim shape with §55's evidence passes, so the disagreement alone decides.
       const good = offline(original, recipient());
-      assert.deepEqual([good.r.ok, good.meter.executions], [true, 1]);
+      assert.deepEqual(good.r.ok, true);
     });
   }
 });
@@ -231,7 +230,7 @@ describe("§58: detail restricted to L", () => {
     const entries = Array.from({ length: 7 }, (_, i) => basisRequest(basisItem(claim.basis), i));
     assert.deepEqual(entries.map((e) => e.qualification), [1, 1, 1, 1, 1, 1, 0]);
     const v = offline(claim, recipient(o), { vary: poisoned });
-    assert.deepEqual([v.r.ok, v.meter.executions, answersOf(v.log)], [true, 1, [0, 6, 1, 2, 3, 4, 5]]);
+    assert.deepEqual([v.r.ok, answersOf(v.log)], [true, [0, 6, 1, 2, 3, 4, 5]]);
     assert.deepEqual(v.log.filter(([k, c]) => k === "roster" && c === 1), [["roster", 1, Q_ALL.R]], "R is asked about its all question alone");
     // §55's restricted claim fails under the changed pin, even with both evidence sets held.
     assert.equal(offline(claimBy(old, o), recipient(o), { vary: bothHeld(poisoned) }).r.ok, false);

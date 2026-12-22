@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { basisDigest, basisRequest, basisRequests, BasisWork, decodeBasis, projectBasis, sameBasis, type BasisItem } from "../src/basis.ts";
+import { basisDigest, basisRequest, basisRequests, decodeBasis, projectBasis, sameBasis, type BasisItem } from "../src/basis.ts";
 import { resultBytes, resultDigest } from "../src/result.ts";
 import { inspectValue } from "../src/value.ts";
 import {
@@ -80,10 +80,8 @@ describe("§6 member 52: what the table holds", () => {
     const digests = values.map((v) => sha(v));
     assert.deepEqual(sized(digests.join("")), [SIX.digests.octets, SIX.digests.digest]);
     // The witness derived the same commitments, each once, from the same bytes.
-    const m = new BasisWork();
     const again = decoded(MEMBER());
-    assert.ok(decodeBasis(MEMBER(), undefined, m).ok);
-    assert.deepEqual([m.hashes, m.commitments, m.commitmentOctets, m.hashedOctets], [22, 21, SIX.values.octets, MEMBER_52.octets + SIX.values.octets]);
+    assert.ok(decodeBasis(MEMBER(), undefined).ok);
     for (let i = 0; i < 21; i += 1) {
       const r = basisRequest(again, i).response;
       assert.ok(r.form === "rows");
@@ -166,19 +164,14 @@ describe("§6 three changes, the opaque proof, equality and the loss report", ()
   test("comparing claims: equal copies, a length difference, a late difference and the last octet", () => {
     const e = edits();
     const original = decoded(e.original);
-    const m = new BasisWork();
-    assert.equal(sameBasis(original, decoded(hex(MEMBER())), m), true);
-    assert.deepEqual([m.equalities, m.equalityOctets], [1, MEMBER_52.octets]);
-    assert.equal(sameBasis(original, decoded(e.remove4), m), false);
-    assert.deepEqual([m.equalities, m.equalityOctets], [2, MEMBER_52.octets]);
+    assert.equal(sameBasis(original, decoded(hex(MEMBER()))), true);
+    assert.equal(sameBasis(original, decoded(e.remove4)), false);
     // The flip: equal lengths, first difference at the proof's last octet, examined inclusive.
     const at = unhex(e.original).findIndex((x, i) => x !== unhex(e.flip20)[i]);
-    assert.equal(sameBasis(original, decoded(e.flip20), m), false);
-    assert.deepEqual([m.equalities, m.equalityOctets], [3, MEMBER_52.octets + at + 1]);
+    assert.equal(sameBasis(original, decoded(e.flip20)), false);
     const last = hex(MEMBER()).slice(0, -2) + (MEMBER()[MEMBER_52.octets - 1]! ^ 1).toString(16).padStart(2, "0");
     const lastItem = decoded(last);
-    assert.equal(sameBasis(original, lastItem, m), false);
-    assert.deepEqual([m.equalities, m.equalityOctets], [4, 2 * MEMBER_52.octets + at + 1]);
+    assert.equal(sameBasis(original, lastItem), false);
     assert.notEqual(hex(basisDigest(lastItem)), MEMBER_52.digest);
   });
 

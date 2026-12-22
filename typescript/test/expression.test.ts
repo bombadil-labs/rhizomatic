@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
 import {
-  CheckedExpression, checkExpression, expressionType, ExpressionWork, inspectValue, makeValue, runExpression, sameType, Value, ValueWork,
-  type Binding, type ParameterDeclaration,
+  CheckedExpression, checkExpression, expressionType, inspectValue, makeValue, runExpression, sameType, Value, type Binding, type ParameterDeclaration,
 } from "../src/value.ts";
 import {
-  bin, decoded, field, FULL, invalidExpression, KEY, lit, mapping, MAPPING_SCHEMA, not, param, PREFIX, rec, reportWork, row, run, type X,
+  bin, decoded, field, FULL, invalidExpression, KEY, lit, mapping, MAPPING_SCHEMA, not, param, PREFIX, rec, row, run, type X,
 } from "./helpers/expressions.ts";
 import { unhex } from "./hand.ts";
 import { B, bool, key, list, N, none, num, option, record, set, some, T, target, text, time, tuple, type Ty } from "./helpers/types.ts";
@@ -29,8 +28,8 @@ const iff = (c: unknown, t: unknown, f: unknown): X => ["if", c, t, f];
 const TRUE = make(bool, B(true));
 const FALSE = make(bool, B(false));
 
-function checked(syntax: unknown, rowType: Ty | undefined, params: readonly ParameterDeclaration[], m?: ExpressionWork): CheckedExpression {
-  const r = checkExpression(syntax, rowType, params, m);
+function checked(syntax: unknown, rowType: Ty | undefined, params: readonly ParameterDeclaration[]): CheckedExpression {
+  const r = checkExpression(syntax, rowType, params);
   assert.ok(r.ok, "expected the expression to check");
   return r.expression;
 }
@@ -66,32 +65,21 @@ describe("relations.md §9: build a mapping key from a different schema", () => 
   const decls: ParameterDeclaration[] = [["keys", "value", set(mapping)]];
 
   test("one checked decision gives the six decisions on the 127-octet keys", (t) => {
-    const cm = new ExpressionWork();
-    const decision = checked(DECISION, ticketRow, decls, cm);
-    reportWork(t, "check decision", cm);
-    assert.equal(cm.checked, 17);
+    const decision = checked(DECISION, ticketRow, decls);
     assert.deepEqual(expressionType(decision), text);
     for (const [label, [area, kind, result, expected]] of Object.entries(ROWS)) {
-      const rm = new ExpressionWork();
-      const out = run(decision, toolRow(area, kind, [...result]), [["keys", keys]], rm);
+      const out = run(decision, toolRow(area, kind, [...result]), [["keys", keys]]);
       assert.deepEqual(shown(out), T(expected), label);
-      assert.equal(rm.executed, expected === "unmapped" ? 14 : 16, `${label} executed occurrences`);
-      assert.equal(rm.checked, 0, "a run checks no expression");
-      if (label === "e" || label === "b") reportWork(t, `run ${label}`, rm);
     }
   });
 
   test("the membership test checks 12 occurrences, has type Bool and runs all 12", () => {
-    const cm = new ExpressionWork();
-    const membership = checked(MEMBERSHIP, ticketRow, decls, cm);
-    assert.equal(cm.checked, 12);
+    const membership = checked(MEMBERSHIP, ticketRow, decls);
     assert.deepEqual(expressionType(membership), bool);
     const expected = { e: true, s: true, b: false, t: true, r: false, u: false };
     for (const [label, [area, kind, result]] of Object.entries(ROWS)) {
-      const rm = new ExpressionWork();
-      const out = run(membership, toolRow(area, kind, [...result]), [["keys", keys]], rm);
+      const out = run(membership, toolRow(area, kind, [...result]), [["keys", keys]]);
       assert.deepEqual(shown(out), B(expected[label as keyof typeof expected]), label);
-      assert.equal(rm.executed, 12);
     }
   });
 
@@ -457,7 +445,6 @@ describe("declarations and bindings", () => {
     assert.throws(() => runExpression(e, undefined, [["x", { kind: "bool", value: true } as unknown as Value]]), TypeError);
     assert.throws(() => runExpression(e, forgedValue, [["x", TRUE]]), TypeError);
     assert.throws(() => runExpression(e, undefined, "x" as unknown as Binding[]), TypeError);
-    assert.throws(() => checkExpression(lit(TRUE), undefined, [], {} as ExpressionWork), TypeError);
     class Boom extends Error {}
     const hostile = new Proxy(["not", lit(TRUE)], {
       get(target, property, receiver) {
@@ -489,28 +476,6 @@ describe("declarations and bindings", () => {
       invalidExpression(lit(TRUE), undefined, malformed);
       assert.deepEqual(runExpression(plain, undefined, malformed), invalidBinding);
     }
-  });
-
-  test("meter accessors cannot change syntax or bindings during a check or a run", () => {
-    const meter = new ExpressionWork();
-    const values = meter.values;
-    const args: Binding[] = [["x", TRUE]];
-    const syntax = bin("eq", param("x"), lit(TRUE));
-    const plan = checked(syntax, undefined, [["x", "value", bool]]);
-    let reads = 0;
-    Object.defineProperty(meter, "values", {
-      get() {
-        reads++;
-        syntax[0] = "ne";
-        args[0] = ["x", FALSE];
-        return values;
-      },
-    });
-    assert.deepEqual(shown(run(plan, undefined, args, meter)), B(true));
-    const again = checked(syntax, undefined, [["x", "value", bool]], meter);
-    assert.deepEqual(shown(run(again, undefined, [["x", TRUE]], meter)), B(true));
-    assert.equal(reads, 0);
-    assert.equal(values.comparisons, 2);
   });
 
   test("mutation after checking and after running changes nothing", () => {
@@ -574,22 +539,11 @@ describe("evaluation order, stops and bounded work", () => {
 
   test("4,096 ordered Times: at most 14 comparisons, no set traversal, no new checking", (t) => {
     const times = make(set(time), Array.from({ length: 4096 }, (_, i) => Time(4095 - i)));
-    const cm = new ExpressionWork();
-    const e = checked(bin("member", param("x"), param("s")), undefined, [["s", "value", set(time)], ["x", "value", time]], cm);
-    assert.equal(cm.checked, 3);
+    const e = checked(bin("member", param("x"), param("s")), undefined, [["s", "value", set(time)], ["x", "value", time]]);
     for (const probe of [0, 2048, 4095, 5000]) {
-      const rm = new ExpressionWork();
-      const out = run(e, undefined, [["x", make(time, Time(probe))], ["s", times]], rm);
+      const out = run(e, undefined, [["x", make(time, Time(probe))], ["s", times]]);
       assert.deepEqual(shown(out), B(probe < 4096), `probe ${probe}`);
-      assert.ok(rm.values.comparisons <= 14, `${rm.values.comparisons} comparisons`);
-      assert.ok(rm.values.components <= 14, `${rm.values.components} components`);
-      assert.equal(rm.values.typeChecks, 3, "Time costs one type check and Set(Time) two");
-      assert.equal(rm.checked, 0);
-      assert.equal(rm.executed, 3);
-      assert.equal(rm.constructedNodes, 0);
-      if (probe === 5000) reportWork(t, "absent probe", rm);
     }
-    assert.equal(cm.checked, 3, "repeated runs do no new expression checking");
   });
 });
 
@@ -619,25 +573,18 @@ describe("local limits", () => {
   test("decoded and computed containers count every appearance in a new tuple", () => {
     const keys = decoded(FULL);
     const inner = run(checked(tup(lit(keys)), undefined, []), undefined, []);
-    const rm = new ExpressionWork();
     const pair = checked(tup(lit(inner), lit(inner)), undefined, []);
-    const result = run(pair, undefined, [], rm);
+    const result = run(pair, undefined, []);
     // Each set has six type nodes, and 1 + 4 + 5 + 5 payload nodes.
     // Each inner tuple adds one type and one payload node, as does the outer tuple.
-    assert.equal(rm.constructedNodes, 2 + 2 * (2 + 6 + 15));
     assert.deepEqual(shown(result), [[shown(keys)], [shown(keys)]]);
   });
 
   test("and(E,E) fifteen times has 65,535 occurrences: one outer negation fits, two stop", (t) => {
     let e: unknown = lit(TRUE);
     for (let i = 0; i < 15; i += 1) e = bin("and", e, e);
-    const cm = new ExpressionWork();
-    const one = checked(not(e), undefined, [], cm);
-    assert.equal(cm.checked, 65_536);
-    reportWork(t, "65,536 occurrences", cm);
-    const rm = new ExpressionWork();
-    assert.deepEqual(shown(run(one, undefined, [], rm)), B(false));
-    assert.equal(rm.executed, 65_536);
+    const one = checked(not(e), undefined, []);
+    assert.deepEqual(shown(run(one, undefined, [])), B(false));
     assert.throws(() => checkExpression(not(not(e)), undefined, []), ExecutionLimit);
   });
 
@@ -646,10 +593,7 @@ describe("local limits", () => {
     const e = checked(tup(row, row), flagsRow, []);
     assert.deepEqual(expressionType(e), tuple(flagsRow, flagsRow));
     const flags = (n: number) => make(flagsRow, [["flags", Array.from({ length: n }, () => B(true))]]);
-    const rm = new ExpressionWork();
-    const out = run(e, flags(32_762), [], rm);
-    reportWork(t, "(row,row) at 32,762 flags", rm);
-    assert.equal(rm.constructedNodes, 7 + 65_529);
+    const out = run(e, flags(32_762), []);
     const items = inspectValue(out).value as unknown[][];
     assert.equal(items.length, 2);
     assert.throws(() => runExpression(e, flags(32_763), []), ExecutionLimit);
@@ -658,20 +602,14 @@ describe("local limits", () => {
   test("a tuple of 256 references to a 256-field row needs 65,793 type nodes and stops while checking", () => {
     const fields: [string, Ty][] = Array.from({ length: 256 }, (_, i) => [`f${String(i).padStart(3, "0")}`, bool]);
     const wide = record(...fields);
-    const cm = new ExpressionWork();
-    assert.throws(() => checkExpression(tup(...Array.from({ length: 256 }, () => row)), wide, [], cm), ExecutionLimit);
-    assert.equal(cm.inferredNodes, 65_793);
+    assert.throws(() => checkExpression(tup(...Array.from({ length: 256 }, () => row)), wide, []), ExecutionLimit);
     checked(tup(...Array.from({ length: 254 }, () => row)), wide, []);
   });
 
   test("256 value parameters sharing a 255-field tuple type use exactly 65,536 declaration nodes", (t) => {
     const shared = tuple(...Array.from({ length: 255 }, () => bool));
     const decls: ParameterDeclaration[] = Array.from({ length: 256 }, (_, i) => [`p${String(i).padStart(3, "0")}`, "value", shared]);
-    const cm = new ExpressionWork();
-    const e = checked(lit(TRUE), undefined, decls, cm);
-    reportWork(t, "256 parameters", cm);
-    assert.equal(cm.declarationNodes, 65_536);
-    assert.equal(cm.values.typeNodes, 65_536);
+    const e = checked(lit(TRUE), undefined, decls);
     assert.deepEqual(expressionType(e), bool);
     assert.throws(() => checkExpression(lit(TRUE), undefined, [...decls, ["extra", "value", bool]]), ExecutionLimit);
     assert.throws(() => checkExpression(lit(TRUE), record(), decls), ExecutionLimit);
@@ -681,18 +619,13 @@ describe("local limits", () => {
     const s = make(set(bool), Array.from({ length: 65_533 }, () => B(true)));
     assert.throws(() => makeValue(set(bool), Array.from({ length: 65_534 }, () => B(true))), ExecutionLimit);
     const e = checked(tup(param("s")), undefined, [["s", "value", set(bool)]]);
-    const rm = new ExpressionWork();
-    const out = run(e, undefined, [["s", s]], rm);
-    assert.equal(rm.constructedNodes, 3 + 3);
+    const out = run(e, undefined, [["s", s]]);
     assert.deepEqual(shown(out), [[B(true)]]);
   });
 
   test("a stop leaves a supplied shared meter usable and reports no value", () => {
-    const values = new ValueWork();
-    const m = new ExpressionWork(values);
-    const e = checked(tup(row, row), record(["flags", list(bool)]), [], m);
+    const e = checked(tup(row, row), record(["flags", list(bool)]), []);
     const big = make(record(["flags", list(bool)]), [["flags", Array.from({ length: 32_763 }, () => B(true))]]);
-    assert.throws(() => runExpression(e, big, [], m), ExecutionLimit);
-    assert.equal(m.values, values);
+    assert.throws(() => runExpression(e, big, []), ExecutionLimit);
   });
 });

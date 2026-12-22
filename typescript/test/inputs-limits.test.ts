@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { decodeBasis } from "../src/basis.ts";
 import {
   BasisInputs, checkBasisInputs, INPUTS_LIMITS, inputsArgument, inputsBasis, inputsChild, inputsComponent, inputsEntry, inputsField, inputsGraph,
-  inputsInstance, inputsMember, inputsPublication, inputsSlot, InputsWork, isBasisInputs,
+  inputsInstance, inputsMember, inputsPublication, inputsSlot, isBasisInputs,
 } from "../src/inputs.ts";
 import { checkInputsWith, loweredInputs } from "../src/internal/inputs.ts";
 import { PROGRAM_LIMITS } from "../src/internal/program.ts";
@@ -58,17 +58,13 @@ const shared = (pin: string, o: Partial<BasisSpec> = {}) => item({
 const stopped = (f: () => unknown) => assert.throws(f, (e) => e instanceof ExecutionLimit && /256 declared call instances/.test(e.message));
 
 describe("the bound on declared instances", () => {
-  test("by hand: 256 declared on the shared graph fit, three demanded; each body sized once, every call edge followed once", () => {
+  test("by hand: 256 declared on the shared graph fit, three demanded", () => {
     assert.equal(INPUTS_LIMITS.instances, PROGRAM_LIMITS.instances);
-    const m = new InputsWork();
-    const i = described(shared(sha(FIT)), FIT_GRAPH(), m);
-    assert.deepEqual([m.bodiesSized, m.sizeEdges, m.instances], [3, 15 + 16, 3]);
+    const i = described(shared(sha(FIT)), FIT_GRAPH());
     assert.deepEqual([0, 1, 2].map((x) => inputsInstance(i, x).path), [[], [0], [0, 0]]);
   });
   test("257 declared cross even though only three are demanded; a bad pin or path is decided first, a bad label or row is not", () => {
-    const m = new InputsWork();
-    stopped(() => checkBasisInputs(fresh(shared(sha(CROSS))), CROSS_GRAPH(), m));
-    assert.deepEqual([m.checks, m.described, m.negatives, m.bodiesSized, m.instances], [1, 0, 0, 3, 0]);
+    stopped(() => checkBasisInputs(fresh(shared(sha(CROSS))), CROSS_GRAPH()));
     const bad = sha(CROSS).slice(0, -2) + (parseInt(sha(CROSS).slice(-2), 16) ^ 1).toString(16).padStart(2, "0");
     assert.equal(verdict(shared(bad), CROSS_GRAPH()), "fail");
     assert.equal(verdict(shared(sha(CROSS), { publications: [[[2], A_REF]] }), CROSS_GRAPH()), "fail");
@@ -77,66 +73,49 @@ describe("the bound on declared instances", () => {
     // The same faults on the fitting graph give a plain negative.
     assert.equal(verdict(shared(sha(FIT), { outputs: record([["p", R_T, ROWS]]) }), FIT_GRAPH()), "fail");
   });
-  test("a private lower limit, at and one below the declared count; allowances are per check on a reused meter", () => {
+  test("a private lower limit, at and one below the declared count; allowances are per check", () => {
     const s = fresh(item(S_SPEC));
     assert.ok(checkLowered(s, R_GRAPH(), 1).ok);
     assert.throws(() => checkLowered(s, R_GRAPH(), 0), ExecutionLimit);
     assert.throws(() => loweredInputs({ instances: 257 }), TypeError);
     assert.throws(() => loweredInputs({ instances: -1 }), TypeError);
-    const m = new InputsWork();
     for (let k = 1; k <= 3; k += 1) {
-      assert.ok(checkBasisInputs(fresh(shared(sha(FIT))), FIT_GRAPH(), m).ok);
-      assert.deepEqual([m.checks, m.described, m.bodiesSized, m.instances], [k, k, 3 * k, 3 * k]);
+      assert.ok(checkBasisInputs(fresh(shared(sha(FIT))), FIT_GRAPH()).ok);
     }
   });
 });
 
-describe("work grows with the supplied data", () => {
-  test("count copied commitments on hits, misses and stops", () => {
-    for (const [spec, outcome, copies] of [
-      [S_SPEC, "pass", 130], // pin, source and boundary, two issuer keys, commitment
-      [{ ...S_SPEC, requests: [entry({ name: "unknown" })] }, "fail", 130],
-      [{ ...S_SPEC, requests: [entry({ response: "f6" })] }, "fail", 98],
-      [{ ...S_SPEC, requests: [entry({ response: "5820" + "00".repeat(32) })] }, "fail", 130],
-      [{ ...S_SPEC, requests: [entry({ response: pair(responseT(REF_KEY_T, HEADER_T), ar(ar(refKey(A_REF), header(A_REF, BODY_A)))) })] }, "pass", 162],
+describe("supplied data shapes", () => {
+  test("commitments on hits, misses and narrowings", () => {
+    for (const [spec, outcome] of [
+      [S_SPEC, "pass"],
+      [{ ...S_SPEC, requests: [entry({ name: "unknown" })] }, "fail"],
+      [{ ...S_SPEC, requests: [entry({ response: "f6" })] }, "fail"],
+      [{ ...S_SPEC, requests: [entry({ response: "5820" + "00".repeat(32) })] }, "fail"],
+      [{ ...S_SPEC, requests: [entry({ response: pair(responseT(REF_KEY_T, HEADER_T), ar(ar(refKey(A_REF), header(A_REF, BODY_A)))) })] }, "pass"],
     ] as const) {
-      const m = new InputsWork();
-      assert.equal(verdict(item(spec), R_GRAPH(), m), outcome);
-      assert.equal(m.copiedOctets, copies);
+      assert.equal(verdict(item(spec), R_GRAPH()), outcome);
     }
-    // The accessor copies the narrowing boundary before the path check fails.
-    const m = new InputsWork();
-    assert.equal(verdict(item({ ...S_SPEC, restrictions: [[[0], 0, [[0, "D", "010203", []]]]] }), R_GRAPH(), m), "fail");
-    assert.deepEqual([m.copiedOctets, m.entries], [32 + 2 + 3, 0]);
+    assert.equal(verdict(item({ ...S_SPEC, restrictions: [[[0], 0, [[0, "D", "010203", []]]]] }), R_GRAPH()), "fail");
   });
-  test("charge UTF-8 label octets and reuse checked output types", () => {
+  test("long UTF-8 labels", () => {
     const prefix = "a".repeat(16_384);
     const labels = [prefix + "𐀀", prefix + "\ue000", prefix];
     const g = clean(program({ params: [R_PARAM], outputs: labels.map((l) => decl.out(l, OK_T, opd("r"))) }));
-    const m = new InputsWork();
     const claim = shared(sha(g), {
       slots: [], requests: [], outputs: record([[labels[2]!, R_T, ROWS], [labels[0]!, R_T, ROWS]]),
       candidates: record([[labels[1]!, R_T, ROWS]]),
     });
-    const i = described(claim, graphOf(g, []), m);
+    const i = described(claim, graphOf(g, []));
     assert.deepEqual([inputsField(i, "outputs", 0), inputsField(i, "outputs", 1), inputsField(i, "candidates", 0)], [2, 0, 1]);
-    assert.equal(m.labelOctets, 3 * prefix.length + 4 + 3);
-    assert.equal(m.declaredLabelOctets, m.labelOctets);
-    assert.ok(m.labelBranches + m.labelComparedOctets <= m.labelOctets + m.declaredLabelOctets);
-    assert.equal(m.value.typeNodes, 0);
-    assert.ok(m.value.typeChecks > 0);
   });
-  test("late differences on long names: each octet costs one branch or one edge comparison", () => {
+  test("late differences on long names", () => {
     const long = "n".repeat(4095);
     const comps: Component4[] = Array.from({ length: 64 }, (_, k) => [`${long}${String.fromCharCode(0x30 + k)}`, "53", "50", []]);
-    const m = new InputsWork();
     // An entry whose name differs from every component in its last octet.
-    assert.equal(verdict(item({ ...S_SPEC, slots: [comps], requests: [entry({ name: `${long}~` })] }), R_GRAPH(), m), "fail");
-    assert.equal(m.names, 65);
-    assert.ok(m.nameBranches + m.nameComparedOctets <= m.nameOctets, `${m.nameBranches} + ${m.nameComparedOctets} ≤ ${m.nameOctets}`);
-    assert.equal(m.nameOctets, 65 * 4096);
+    assert.equal(verdict(item({ ...S_SPEC, slots: [comps], requests: [entry({ name: `${long}~` })] }), R_GRAPH()), "fail");
   });
-  test("an inherited long source is indexed once per root name and never compared again", () => {
+  test("an inherited long source is shared across narrowings", () => {
     // Two narrowings of a 65,536-octet source to one name at two sites of one child.
     const CHILD = clean(program({ params: [R_PARAM], slots: [decl.slot("c")], outputs: [decl.out("o", OK_T, opd("r"))] }));
     const CI = iface([R_PARAM], [decl.slot("c")], [port("o", OK_T)]);
@@ -151,59 +130,44 @@ describe("work grows with the supplied data", () => {
       restrictions: [[[0], 0, [[0, "X", "02", []]]], [[1], 0, [[0, "X", "02", []]]]] as never, requests: [],
       outputs: record([["a", R_T, ROWS], ["b", R_T, ROWS]]), candidates: EMPTY_RECORD,
     });
-    const m = new InputsWork();
-    const i = described(claim, graphOf(TWO, [CHILD]), m);
+    const i = described(claim, graphOf(TWO, [CHILD]));
     assert.equal(inputsMember(i, 1, 0, 0).component, inputsMember(i, 2, 0, 0).component);
     assert.equal(inputsComponent(i, 1).source.length, 65_536);
-    assert.ok(m.sourceBranches + m.sourceComparedOctets <= 65_536);
-    assert.ok(m.comparedOctets <= 16, `${m.comparedOctets}`);
-    assert.deepEqual([m.narrowings, m.componentComparisons], [2, 3]);
   });
-  test("many equal Headers: one representative per Ref, one comparison per later occurrence", () => {
+  test("many equal Headers pass", () => {
     const n = 200;
     const names = Array.from({ length: n }, (_, k) => `L${String(k).padStart(3, "0")}`);
     const H = pair(responseT(REF_KEY_T, HEADER_T), ar(ar(refKey(A_REF), header(A_REF, BODY_A))));
-    const m = new InputsWork();
     assert.equal(verdict(item({
       ...S_SPEC, slots: [names.map((x) => [x, "53", "50", []] as Component4)], requests: names.map((name) => entry({ name, response: H })),
-    }), R_GRAPH(), m), "pass");
-    assert.deepEqual([m.headers, m.headerComparisons, m.entries, m.rows], [n, n - 1, n, n]);
-    assert.ok(m.headerBranches + m.headerComparedOctets <= 32 * n);
+    }), R_GRAPH()), "pass");
   });
-  test("a wide Number in two equal Headers: canonical equality, no cross product; no fraction work anywhere", () => {
+  test("a wide Number in two equal Headers passes", () => {
     const wide = ar(int(1n << 4088n), int((1n << 8184n) + 1n));
     const H = pair(responseT(REF_KEY_T, HEADER_T), ar(ar(refKey(A_REF), header(A_REF, BODY_A, { generation: wide }))));
-    const m = new InputsWork();
-    assert.equal(verdict(item({ ...S_SPEC, slots: [[L, ["M", "53", "50", []]]], requests: [entry({ response: H }), entry({ name: "M", response: H })] }), R_GRAPH(), m), "pass");
-    assert.ok(m.value.widths <= 2 * (512 + 1024), `${m.value.widths}`);
-    assert.equal(m.value.work.fractions, 0);
+    assert.equal(verdict(item({ ...S_SPEC, slots: [[L, ["M", "53", "50", []]]], requests: [entry({ response: H }), entry({ name: "M", response: H })] }), R_GRAPH()), "pass");
   });
-  test("the 4.10 fraction boundary: the 3,199-octet item passes, charging no fraction units", () => {
+  test("the 4.10 fraction boundary: the 3,199-octet item passes", () => {
     const F = clean(program({ params: [decl.param("r", "relation", A_T)], outputs: [decl.out("out", A_T, opd("r")), decl.out("also", A_T, opd("r"))] }));
     const row = makeValue({ kind: "set", of: { kind: "record", fields: [["n", { kind: "number" }]] } },
       [[["n", { kind: "number", numerator: 1n << 4088n, denominator: (1n << 8184n) + 1n }]]]);
     assert.ok(row.ok);
     const p = produce({ selection: () => selectionOf(F, []), args: () => [["r", row.value]], answers: ["out"], table: () => [] });
     assert.ok(p.r.basis !== null);
-    const m = new InputsWork();
-    assert.ok(checkBasisInputs(p.r.basis, graphOf(F, []), m).ok);
-    assert.equal(m.value.work.fractions, 0);
+    assert.ok(checkBasisInputs(p.r.basis, graphOf(F, [])).ok);
   });
 });
 
 describe("host boundaries", () => {
-  test("misuse throws TypeError first: a forged or proxied meter, item or graph, the arguments reversed", () => {
+  test("misuse throws TypeError first: a forged or proxied item or graph, the arguments reversed", () => {
     const s = fresh(item(S_SPEC));
     const g = R_GRAPH();
-    const m = new InputsWork();
-    for (const [b, gr, mm] of [
-      [s, g, {}], [s, g, new Proxy(m, {})], [new Proxy(s, {}), g, m], [{}, g, m], [s, new Proxy(g, {}), m], [s, {}, m], [g, s, m],
+    for (const [b, gr] of [
+      [new Proxy(s, {}), g], [{}, g], [s, new Proxy(g, {})], [s, {}], [g, s],
     ] as const) {
-      assert.throws(() => checkBasisInputs(b as never, gr as never, mm as never), TypeError);
+      assert.throws(() => checkBasisInputs(b as never, gr as never), TypeError);
     }
-    // Misuse is decided before any count.
-    assert.deepEqual([m.checks, m.pinOctets], [0, 0]);
-    assert.ok(checkBasisInputs(s, g, m).ok);
+    assert.ok(checkBasisInputs(s, g).ok);
   });
   test("forged descriptions, bad positions and wrong records; inspection copies", () => {
     const i = described(item(S_SPEC), R_GRAPH());
@@ -233,43 +197,12 @@ describe("host boundaries", () => {
     assert.ok(decodeBasis(unhex(item(S_SPEC))).ok && inputsBasis(i) !== null);
   });
   test("no ceiling can be raised, independent checks give independent descriptions", () => {
-    assert.throws(() => checkInputsWith(fresh(item(S_SPEC)), R_GRAPH(), new InputsWork(), { instances: 300 }), TypeError);
+    assert.throws(() => checkInputsWith(fresh(item(S_SPEC)), R_GRAPH(), { instances: 300 }), TypeError);
     const s = fresh(item(S_SPEC));
     const x = described(s, R_GRAPH());
     const y = described(s, R_GRAPH());
     assert.notEqual(x, y);
     assert.equal(inputsBasis(x), inputsBasis(y));
-  });
-  test("counters grow on success, negative answers and stops alike", () => {
-    const m = new InputsWork();
-    assert.equal(verdict(item(F_SPEC), R_GRAPH(), m), "fail");
-    const after = m.toJSON();
-    assert.deepEqual([after.checks, after.negatives, after.entries, after.rows], [1, 1, 1, 1]);
-    assert.throws(() => checkLowered(fresh(item(S_SPEC)), R_GRAPH(), 0, m), ExecutionLimit);
-    assert.deepEqual([m.checks, m.negatives, m.described, m.pinOctets], [2, 1, 0, 64]);
-    assert.ok(checkBasisInputs(fresh(item(S_SPEC)), R_GRAPH(), m).ok);
-    assert.deepEqual([m.checks, m.described, m.entries], [3, 1, 2]);
-    assert.equal(JSON.stringify(Object.keys(m.toJSON())).length > 0, true);
-  });
-  test("each fault stops at its own stage: the counters show the order", () => {
-    // A bad pin stops before any publication, field, argument, slot or entry.
-    const pin = (m: InputsWork) => [m.pinOctets, m.publications, m.fields, m.instances, m.arguments, m.slots, m.entries];
-    const m1 = new InputsWork();
-    verdict(item({ ...S_SPEC, pin: "00".repeat(32), outputs: record([["zz", R_T, "80"]]) }), R_GRAPH(), m1);
-    assert.deepEqual(pin(m1), [1, 0, 0, 0, 0, 0, 0]);
-    // A bad label stops before demand; a missing argument before slots; an excess slot before entries.
-    const m2 = new InputsWork();
-    verdict(item({ ...S_SPEC, outputs: record([["zz", R_T, "80"]]), args: [] }), R_GRAPH(), m2);
-    assert.deepEqual(pin(m2), [32, 0, 1, 0, 0, 0, 0]);
-    const m3 = new InputsWork();
-    verdict(item({ ...S_SPEC, args: [], slots: [] }), R_GRAPH(), m3);
-    assert.deepEqual(pin(m3), [32, 0, 1, 1, 0, 0, 0]);
-    const m4 = new InputsWork();
-    verdict(item({ ...S_SPEC, slots: [[L], [L]], requests: [entry({ name: "N" })] }), R_GRAPH(), m4);
-    assert.deepEqual(pin(m4), [32, 0, 1, 1, 1, 0, 0]);
-    const m5 = new InputsWork();
-    verdict(item({ ...S_SPEC, requests: [entry({ name: "N" })] }), R_GRAPH(), m5);
-    assert.deepEqual(pin(m5), [32, 0, 1, 1, 1, 1, 1]);
   });
 });
 

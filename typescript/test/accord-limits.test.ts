@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
-import { checkProgram, programInstruction, ProgramWork, type ProgramGraph, type RunProgramResult } from "../src/program.ts";
+import { checkProgram, programInstruction, type ProgramGraph, type RunProgramResult } from "../src/program.ts";
 import { lowered, PROGRAM_LIMITS, runContextWith, type ProgramLimits } from "../src/internal/program.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/sequence.ts";
 import { LIMITS } from "../src/internal/totals.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
-import { bindRule, RULE_LIMITS, RuleWork, ruleOperands, type Value } from "../src/value.ts";
+import { bindRule, RULE_LIMITS, ruleOperands, type Value } from "../src/value.ts";
 import { bindProgramRule } from "../src/internal/value/rule.ts";
-import { CalculationWork, calculationCorrelate, calculationPair } from "../src/calculation.ts";
+import { calculationCorrelate, calculationPair } from "../src/calculation.ts";
 import { calculateLowered, inputsOf } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { retain, valueOf } from "./retain-fixture.ts";
@@ -16,7 +16,7 @@ import { selectionOf } from "./root-fixture.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
 import { decl, opd, program, X } from "./policy-fixture.ts";
 import {
-  a, ACCORD, ACCORD_FORM, ACCORD_RULE, accord, accordInputs, accordTable, ar, argHexes, bs, claimOfItems, f, G_T, grantsHex, I_T, itemsOf, K, PARAM_NAMES,
+  ACCORD, ACCORD_FORM, ACCORD_RULE, accord, accordInputs, accordTable, ar, argHexes, bs, claimOfItems, G_T, grantsHex, I_T, itemsOf, K, PARAM_NAMES,
   PARAMS, sha, storesOf, tx, unhex, verifyAccord, type AccordRun, type Items6,
 } from "./accord-fixture.ts";
 import { fits } from "./helpers/programs.ts";
@@ -31,8 +31,8 @@ const ACCORD_GRAPH = (() => {
   return () => (g ??= graphOf(ACCORD, []));
 })();
 const argsOf = (o: AccordRun = {}): [string, Value][] => PARAM_NAMES.map((nm, i) => [nm, valueOf(argHexes(o)[i]!)]);
-function run(o: Limited, meter = new ProgramWork(), graph: ProgramGraph = ACCORD_GRAPH(), args = argsOf(), selection = ["keep"]): RunProgramResult {
-  return runContextWith(graph, args, selection, null, accordTable(storesOf(), []), [["u", [0, 1]]], [], () => true, meter,
+function run(o: Limited, graph: ProgramGraph = ACCORD_GRAPH(), args = argsOf(), selection = ["keep"]): RunProgramResult {
+  return runContextWith(graph, args, selection, null, accordTable(storesOf(), []), [["u", [0, 1]]], [], () => true,
     lowered({ ...PROGRAM_LIMITS, ...o.program }), { ...DEFAULT_SEQUENCE_LIMITS, ...o.sequence, joint: { ...LIMITS } } as SequenceLimits,
     { ...RULE_LIMITS, ...o.rule });
 }
@@ -51,32 +51,21 @@ describe("full Accord: fit at the hand totals and cross by one", () => {
       const args = argsOf({ role });
       const F = FIGURES[role];
       fits(run({ sequence: { steps: 1, widths: 6, uses: 28 }, program: { operandRows: 10, occurrences: F.steps }, rule: { steps: F.steps, components: F.components } },
-        new ProgramWork(), ACCORD_GRAPH(), args));
-      stops(() => run({ sequence: { widths: 5 } }, new ProgramWork(), ACCORD_GRAPH(), args));
-      stops(() => run({ sequence: { uses: 27 } }, new ProgramWork(), ACCORD_GRAPH(), args));
-      stops(() => run({ program: { operandRows: 9 } }, new ProgramWork(), ACCORD_GRAPH(), args));
-      stops(() => run({ program: { occurrences: F.steps - 1 } }, new ProgramWork(), ACCORD_GRAPH(), args));
-      stops(() => run({ rule: { steps: F.steps - 1 } }, new ProgramWork(), ACCORD_GRAPH(), args));
-      stops(() => run({ rule: { components: F.components - 1 } }, new ProgramWork(), ACCORD_GRAPH(), args));
-      stops(() => run({ sequence: { steps: 0 } }, new ProgramWork(), ACCORD_GRAPH(), args));
-      // The meters: five visits, seven F keys, ten lookups (one per source row, so ten E keys), one
-      // index of four groups, twenty predicate runs, the hits and positions (seven index rows + hits).
-      const m = new ProgramWork();
-      fits(run({}, m, ACCORD_GRAPH(), args));
-      assert.equal(m.operandRows, 10);
-      const r = m.demands.correct.rules;
-      assert.deepEqual([r.visits, r.keys, r.lookups, r.indexes, r.groups, r.predicateRuns, r.hits, r.positions],
-        [5, 7, 10, 1, 4, 20, F.hits, F.positions]);
-      assert.equal(r.expressions.executed, F.steps);
+        ACCORD_GRAPH(), args));
+      stops(() => run({ sequence: { widths: 5 } }, ACCORD_GRAPH(), args));
+      stops(() => run({ sequence: { uses: 27 } }, ACCORD_GRAPH(), args));
+      stops(() => run({ program: { operandRows: 9 } }, ACCORD_GRAPH(), args));
+      stops(() => run({ program: { occurrences: F.steps - 1 } }, ACCORD_GRAPH(), args));
+      stops(() => run({ rule: { steps: F.steps - 1 } }, ACCORD_GRAPH(), args));
+      stops(() => run({ rule: { components: F.components - 1 } }, ACCORD_GRAPH(), args));
+      stops(() => run({ sequence: { steps: 0 } }, ACCORD_GRAPH(), args));
     });
 
     test(`${role}, calculation: one read, six slot positions, 28 uses, 1,620 key octets, ten operand rows, ${FIGURES[role].steps} steps, ${FIGURES[role].components} components`, () => {
       const F = FIGURES[role];
       const inputs = inputsOf(items({ role }).basis, ACCORD_GRAPH());
       const base = { reads: 1, widths: 6, uses: 28, keyOctets: 1620, operandRows: 10, ruleSteps: F.steps, ruleComponents: F.components };
-      const meter = new CalculationWork();
-      assert.ok(calculateLowered(inputs, base, meter).ok);
-      assert.deepEqual([meter.rule.visits, meter.rule.indexes, meter.rule.predicateRuns, meter.rule.hits], [5, 1, 20, F.hits]);
+      assert.ok(calculateLowered(inputs, base).ok);
       for (const k of Object.keys(base) as (keyof typeof base)[]) stops(() => calculateLowered(inputs, { ...base, [k]: base[k] - 1 }));
     });
   }
@@ -86,41 +75,22 @@ describe("full Accord: fit at the hand totals and cross by one", () => {
     // the outer or skips its second leaf and both sites borrow the same Value.
     const program = accord({ rule: ACCORD_RULE(X.bin("or", ACCORD_FORM(), ACCORD_FORM())) });
     const twice = graphOf(program, []);
-    const m = new ProgramWork();
-    fits(run({ program: { operandRows: 17 } }, m, twice));
-    stops(() => run({ program: { operandRows: 16 } }, new ProgramWork(), twice));
+    fits(run({ program: { operandRows: 17 } }, twice));
+    stops(() => run({ program: { operandRows: 16 } }, twice));
     const inputs = inputsOf(items({ program }).basis, twice);
-    const calc = new CalculationWork();
-    assert.ok(calculateLowered(inputs, { operandRows: 17 }, calc).ok);
+    assert.ok(calculateLowered(inputs, { operandRows: 17 }).ok);
     stops(() => calculateLowered(inputs, { operandRows: 16 }));
-
-    // Both paths build two independent indexes and visit the ten source rows twice.
-    assert.deepEqual([m.operandRows, calc.operandRows], [17, 17]);
-    for (const rule of [m.demands.correct.rules, calc.rule]) {
-      assert.deepEqual([rule.indexes, rule.keys, rule.lookups], [2, 14, 20]);
-    }
   });
 
-  test("a comparison crosses while indexing: seven F keys, no predicate run, no index", () => {
-    const m = new ProgramWork();
-    stops(() => run({ rule: { components: 3 } }, m));
-    const r = m.demands.correct.rules;
-    assert.deepEqual([r.keys, r.predicateRuns, r.indexes], [7, 0, 0]);
-    const meter = new CalculationWork();
-    stops(() => calculateLowered(inputsOf(items().basis, ACCORD_GRAPH()), { ruleComponents: 3 }, meter));
-    assert.deepEqual([meter.rule.predicateRuns, meter.rule.indexes], [0, 0]);
+  test("a comparison crosses while indexing", () => {
+    stops(() => run({ rule: { components: 3 } }));
+    stops(() => calculateLowered(inputsOf(items().basis, ACCORD_GRAPH()), { ruleComponents: 3 }));
   });
 
-  test("a predicate crosses after a hit: at 113 steps the fourth run at a → f crosses after the hit at grant 3; at 86 the third crosses before it", () => {
-    const m = new ProgramWork();
-    stops(() => run({ rule: { steps: 113 } }, m));
-    assert.deepEqual([m.demands.correct.rules.predicateRuns, m.demands.correct.rules.hits], [4, 1]);
-    const m2 = new ProgramWork();
-    stops(() => run({ rule: { steps: 86 } }, m2));
-    assert.deepEqual([m2.demands.correct.rules.predicateRuns, m2.demands.correct.rules.hits], [3, 0]);
-    const meter = new CalculationWork();
-    stops(() => calculateLowered(inputsOf(items().basis, ACCORD_GRAPH()), { ruleSteps: 113 }, meter));
-    assert.deepEqual([meter.rule.predicateRuns, meter.rule.hits], [4, 1]);
+  test("a predicate crosses at lowered rule steps", () => {
+    stops(() => run({ rule: { steps: 113 } }));
+    stops(() => run({ rule: { steps: 86 } }));
+    stops(() => calculateLowered(inputsOf(items().basis, ACCORD_GRAPH()), { ruleSteps: 113 }));
   });
 });
 
@@ -143,14 +113,12 @@ describe("a later child crosses the shared rule allowance", () => {
   // one: Accord's 450 steps. two, without grant 6: F 6 × 3 = 18, E 40, leaves 5, and the predicates of
   // uses less c → a row 0 (27) and c → b row 0 (16), whose key a now has an empty group: 341. 404 in all.
   const args = (): [string, Value][] => [...argsOf(), ["some", valueOf(grantsHex([0, 1, 2, 3, 4, 5]))]];
-  test("run path: 854 steps fit; 853 stop in the second child, after both indexes exist", () => {
+  test("run path: 854 steps fit; 853 stop in the second child", () => {
     const graph = graphOf(TWICE, [JUDGE]);
-    fits(run({ rule: { steps: 854 } }, new ProgramWork(), graph, args(), ["one", "two"]));
-    const m = new ProgramWork();
-    stops(() => run({ rule: { steps: 853 } }, m, graph, args(), ["one", "two"]));
-    assert.equal(m.demands.correct.rules.indexes, 2);
+    fits(run({ rule: { steps: 854 } }, graph, args(), ["one", "two"]));
+    stops(() => run({ rule: { steps: 853 } }, graph, args(), ["one", "two"]));
   });
-  test("calculation: the transported Basis verifies; 853 stop with two indexes, 854 fit with each child's own decisions", () => {
+  test("calculation: the transported Basis verifies; 853 stop, 854 fit with each child's own decisions", () => {
     const graph = graphOf(TWICE, [JUDGE]);
     const recipient = {
       ...accordInputs(), selection: () => selectionOf(TWICE, [JUDGE]), args: () => args(), answers: ["one", "two"], candidates: [],
@@ -158,48 +126,12 @@ describe("a later child crosses the shared rule allowance", () => {
     const x = itemsOf(retain(recipient));
     assert.ok(verifyAccord(claimOfItems(x), {}, recipient as never).r.ok);
     const inputs = inputsOf(x.basis, graph);
-    const meter = new CalculationWork();
-    stops(() => calculateLowered(inputs, { ruleSteps: 853 }, meter));
-    assert.equal(meter.rule.indexes, 2);
+    stops(() => calculateLowered(inputs, { ruleSteps: 853 }));
     const fit = calculateLowered(inputs, { ruleSteps: 854 });
     assert.ok(fit.ok);
     // c → a (pair 2) suppresses in one (grant 6) and disputes in two.
     assert.deepEqual([0, 1].map((c) => [calculationPair(fit.calculation, c, 2).disposition, calculationCorrelate(fit.calculation, c, 2, 0, 0)!.combinations]),
       [["suppress", [[0, 6]]], ["dispute", []]]);
-  });
-});
-
-/** A Key of 32 octets for synthetic grants: byte i at the end. */
-const keyN = (i: number) => "00".repeat(31) + i.toString(16).padStart(2, "0");
-/** n grants (a, {K, keyN(i)}, f): distinct rows, all with target f and ref a, all listing K. */
-const hitGrants = (n: number) => ar(G_T, ar(...Array.from({ length: n }, (_, i) => ar(bs(a), ar(...[keyN(i + 1), K].sort().map(bs)), bs(f)))));
-/** n grants naming a target no pointer reaches: (a, {K}, keyN(i)) as Refs. */
-const missGrants = (n: number) => ar(G_T, ar(...Array.from({ length: n }, (_, i) => ar(bs(a), ar(bs(K)), bs(keyN(i + 1))))));
-
-describe("growth on modest shared groups, all hits and all misses", () => {
-  const measure = (grants: string) => {
-    const m = new ProgramWork();
-    const args = argsOf().map(([nm, v]) => (nm === "grants" ? [nm, valueOf(grants)] : [nm, v]) as [string, Value]);
-    fits(run({}, m, ACCORD_GRAPH(), args));
-    return m.demands.correct.rules;
-  };
-  test("all hits: a → f's three Ref rows and b → f's one row each test the whole group; hits only at a's two uses rows", () => {
-    for (const n of [1, 2, 4, 8, 16]) {
-      const r = measure(hitGrants(n));
-      // One shared group of n rows; key f at a's rows 0, 1, 3 and b's row 0: 4n predicate runs, 2n hits.
-      assert.deepEqual([r.keys, r.groups, r.lookups, r.predicateRuns, r.hits], [n, 1, 10, 4 * n, 2 * n], `n ${n}`);
-      // Whole-key comparisons: the index ≤ n⌈log₂ n⌉ + n − 1, ten lookups ≤ 10⌈log₂ 2⌉.
-      const bound = n * Math.ceil(Math.log2(Math.max(n, 1))) + Math.max(n - 1, 0) + 10 * 1;
-      assert.ok(r.keyComparisons <= bound, `n ${n}: ${r.keyComparisons} > ${bound}`);
-    }
-  });
-  test("all misses: n F keys and ten lookups, no predicate run, whatever n", () => {
-    for (const n of [1, 4, 16, 64]) {
-      const r = measure(missGrants(n));
-      assert.deepEqual([r.keys, r.lookups, r.predicateRuns, r.hits], [n, 10, 0, 0], `n ${n}`);
-      const bound = n * Math.ceil(Math.log2(n + 2)) + n + 10 * Math.ceil(Math.log2(n + 2));
-      assert.ok(r.keyComparisons <= bound, `n ${n}: ${r.keyComparisons} > ${bound}`);
-    }
   });
 });
 
@@ -212,28 +144,11 @@ describe("handles, copies and boundaries", () => {
     const values: [string, Value][] = [["K", valueOf(ar("07", bs(K)))], ["role", valueOf(ar("02", tx("uses")))]];
     assert.deepEqual(bindRule(rule, values), { ok: false, reason: "invalid-binding" });
     const grants = valueOf(grantsHex());
-    assert.equal(bindProgramRule(rule, values, [grants], new RuleWork()).ok, true);
-    assert.deepEqual(bindProgramRule(rule, values, [], new RuleWork()), { ok: false, reason: "invalid-binding" });
-    assert.deepEqual(bindProgramRule(rule, values, [grants, grants], new RuleWork()), { ok: false, reason: "invalid-binding" });
-    assert.deepEqual(bindProgramRule(rule, values, [valueOf(ar(I_T, ar()))], new RuleWork()), { ok: false, reason: "invalid-binding" });
-    assert.throws(() => bindProgramRule(rule, values, [{} as Value], new RuleWork()), TypeError);
-  });
-
-  test("meter reuse carries only counts: two runs on one meter give equal results and doubled counts", () => {
-    const m = new ProgramWork();
-    const first = run({}, m);
-    fits(first);
-    const once = { ...m.demands.correct.rules.toJSON() } as Record<string, unknown>;
-    const second = run({}, m);
-    fits(second);
-    const twice = m.demands.correct.rules.toJSON() as Record<string, unknown>;
-    for (const k of ["visits", "keys", "lookups", "predicateRuns", "hits", "indexes"]) assert.equal(twice[k], 2 * (once[k] as number), k);
-    fits(run({ rule: { steps: 450 } }, m));
-    const meter = new CalculationWork();
-    const inputs = inputsOf(items().basis, ACCORD_GRAPH());
-    assert.ok(calculateLowered(inputs, { ruleSteps: 450 }, meter).ok);
-    assert.ok(calculateLowered(inputs, { ruleSteps: 450 }, meter).ok);
-    assert.equal(meter.rule.predicateRuns, 40);
+    assert.equal(bindProgramRule(rule, values, [grants]).ok, true);
+    assert.deepEqual(bindProgramRule(rule, values, []), { ok: false, reason: "invalid-binding" });
+    assert.deepEqual(bindProgramRule(rule, values, [grants, grants]), { ok: false, reason: "invalid-binding" });
+    assert.deepEqual(bindProgramRule(rule, values, [valueOf(ar(I_T, ar()))]), { ok: false, reason: "invalid-binding" });
+    assert.throws(() => bindProgramRule(rule, values, [{} as Value]), TypeError);
   });
 
   test("each changed source module loaded first keeps the program, calculation and value boundaries", () => {

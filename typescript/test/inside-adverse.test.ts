@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
 import {
-  CalculationWork, calculationDiscovery, calculationDiscoveryContributors, calculationDiscoveryUse, calculationPartsExposed,
-  calculationPartsIncoming, calculationPartsPointers, calculationPartsTarget, calculationPartsUse, calculationPartsVisit, calculationUseKind, calculationUses,
+  calculationDiscovery, calculationDiscoveryContributors, calculationDiscoveryUse, calculationPartsExposed, calculationPartsIncoming, calculationPartsPointers, calculationPartsTarget, calculationPartsUse, calculationPartsVisit, calculationUseKind, calculationUses,
 } from "../src/calculation.ts";
 import { runSymbolicContext } from "../src/internal/program.ts";
 import { runDemandSlot, runDiscovery, runShared, runStepKind, type ProgramRun } from "../src/program.ts";
@@ -252,8 +251,7 @@ describe("an ordinary read of pointers(a) and the discovery share both replies",
     const both = itemsOf(insideRun({ program, args: readArgs(), answers: ["citing", "early"] }));
     // The read's own output must carry the new row too: edit it as the claimed read result.
     const withOut = editOutput(negative(both.basis), 1, prepend);
-    const meter = new CalculationWork();
-    assert.equal(stage(withOut, graph, meter), "fail", "the discovery defeats the calculation at the position check");
+    assert.equal(stage(withOut, graph), "fail", "the discovery defeats the calculation at the position check");
   });
 
   test("both modes in one run: the whole search reuses every incoming question it shares with the parts search", () => {
@@ -371,8 +369,7 @@ describe("claimed positions after transport", () => {
   test("positions 2^53 and 2^53 + 1 together, then above 2^64, with matching claimed keys and results: exact bigint targets", () => {
     for (const ps of [[2n ** 53n, 2n ** 53n + 1n], [2n ** 64n + 5n]] as const) {
       const basis = addMisses(withPositions(X.basis, ps.map((p) => [p, "inference"] as const)), ps);
-      const meter = new CalculationWork();
-      assert.equal(stage(basis, GRAPH, meter), "pass", ps.join(","));
+      assert.equal(stage(basis, GRAPH), "pass", ps.join(","));
       const calc = calculated(basis, GRAPH);
       const v = calculationPartsVisit(calc, 0, 1);
       assert.equal(v.targets, 3 + ps.length);
@@ -386,9 +383,7 @@ describe("claimed positions after transport", () => {
     for (const [name, num] of [["negative", ar(int(-1), "01")], ["fractional", ar(int(1), int(2))], ["negative fraction", ar(int(-1), int(2))]] as const) {
       // Each is below 1, so it precedes the inference row in Pointer order.
       const basis = addRow(X.basis, isLPtrA, row(refKey(REF.a!), pointer(null, num, REF.a!, "inference", tg.text("narrow"))), 0);
-      const meter = new CalculationWork();
-      assert.equal(stage(basis, GRAPH, meter), "fail", name);
-      assert.deepEqual([meter.lookups, meter.misses], [8, 0], `${name}: after the pointers batch at a, no miss`);
+      assert.equal(stage(basis, GRAPH), "fail", name);
     }
     const key = ar(tx("uses"), tg.ref(REF.a!));
     const control = editEntries(X.basis, (entries) => entries.map((e) => {
@@ -415,12 +410,9 @@ describe("claimed positions after transport", () => {
     const negative = addRow(X.basis, isLPtrA, row(refKey(REF.a!), pointer(null, -1, REF.a!, "inference", tg.text("narrow"))), 0);
     const removed = editEntries(negative, (entries) => entries.filter((_, i) => i !== 23));
     const inputs1 = inputsOf(removed, GRAPH);
-    const m1 = new CalculationWork();
-    const r1 = calculateLowered(inputs1, {}, m1);
+    const r1 = calculateLowered(inputs1, {});
     assert.equal(r1.ok, false);
-    assert.deepEqual([m1.lookups, m1.misses, m1.discoveryPositions], [8, 1, 1], "the batch first: the impossible position is never reached");
     // Entry 23 restored, the use limit lowered to ten: the position defeats the calculation first.
-    const m2 = new CalculationWork();
     // The only three-row pointers response is the edited one. Watch its payload directly
     // after the input checks. An eager map over all three rows would hide the extra reads.
     const rows: string[] = [];
@@ -441,18 +433,15 @@ describe("claimed positions after transport", () => {
     try {
       const inputs = inputsOf(negative, GRAPH);
       checking = true;
-      assert.equal(calculateLowered(inputs, { uses: 10 }, m2).ok, false);
+      assert.equal(calculateLowered(inputs, { uses: 10 }).ok, false);
       assert.deepEqual(rows, ["0"]);
     } finally {
       checking = false;
       guard.mock.restore();
     }
-    assert.deepEqual([m2.lookups, m2.misses, m2.discoveryReserved, m2.discoveryPointerRows], [8, 0, 10, 2], "eight lookups, zero misses; f 4 + 2, a 4 reserved");
     // Neither case asks incoming at a: the eight lookups are f's six and a's two pointers.
     // The unedited example at ten uses: ExecutionLimit reserving four more uses for a's two positions.
-    const m3 = new CalculationWork();
-    assert.throws(() => calculateLowered(inputsOf(X.basis, GRAPH), { uses: 10 }, m3), ExecutionLimit);
-    assert.deepEqual([m3.lookups, m3.discoveryReserved, m3.discoveryPositions], [8, 14, 3]);
+    assert.throws(() => calculateLowered(inputsOf(X.basis, GRAPH), { uses: 10 }), ExecutionLimit);
   });
 });
 
@@ -543,17 +532,8 @@ describe("inspection: handles, positions, copies and refused accessors", () => {
     assert.throws(() => insideRun({ vary: boom }), (e: unknown) => e instanceof RangeError && (e as Error).message === "host");
   });
 
-  test("a reused meter accumulates; allowances are fresh per calculation", () => {
-    const meter = new CalculationWork();
-    calculated(itemsOf(p).basis, GRAPH, meter);
-    const once = [meter.discoveryUses, meter.discoveryPointers, meter.discoveryPositions, meter.discoveryComparisons];
-    assert.deepEqual(once, [26, 8, 5, 1], "eight pointers uses, five positions, one comparison (a's two)");
-    calculated(itemsOf(p).basis, GRAPH, meter);
-    assert.deepEqual([meter.discoveryUses, meter.discoveryPointers, meter.discoveryPositions, meter.discoveryComparisons], once.map((n) => 2 * n));
-  });
-
   test("each changed module loaded first in a fresh process", () => {
-    for (const mod of ["internal/discover.ts", "internal/decisions.ts", "internal/shared.ts", "internal/program.ts", "internal/program-work.ts", "internal/calculation.ts",
+    for (const mod of ["internal/discover.ts", "internal/decisions.ts", "internal/shared.ts", "internal/program.ts", "internal/calculation.ts",
       "calculation.ts", "shared.ts", "program.ts", "value.ts"]) {
       const url = new URL(`../src/${mod}`, import.meta.url).href;
       const r = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(url)});`],

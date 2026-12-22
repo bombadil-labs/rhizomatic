@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import { basisBytes } from "../src/basis.ts";
-import { CallWork, runCalls, traceEntries, traceEntry, traceInstance, traceRoot, type CallTrace } from "../src/calls.ts";
+import { CallTrace, runCalls, traceEntries, traceEntry, traceInstance, traceRoot } from "../src/calls.ts";
 import {
   compareObservations, observationField, observationFields, observationForm, observationLabels, observationRefusal, projectObservation, type Observation,
 } from "../src/observation.ts";
-import { ProduceWork, runBasis } from "../src/produce.ts";
-import type { Decision, ObservedResult, ProgramWork } from "../src/program.ts";
+import { runBasis } from "../src/produce.ts";
+import type { Decision, ObservedResult } from "../src/program.ts";
 import { replayItemBytes } from "../src/replay.ts";
 import {
   decodeResult, encodeObservation, projectResult, resultBytes, resultDigest, resultField, resultFields, resultForm, resultLabels, resultLength, resultRefusal,
   type PortableResult,
 } from "../src/result.ts";
-import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot, RetainWork, runReplay } from "../src/retain.ts";
+import { replayRecordEvaluation, replayRecordReplay, replayRecordRoot, runReplay } from "../src/retain.ts";
 import { rootBindingBytes } from "../src/root.ts";
 import { oneInputs } from "./export-fixture.ts";
 import { batchesOf, callsOf, labOf, type Call, type Lab } from "./handoff-fixture.ts";
@@ -42,7 +42,6 @@ interface Ran {
   readonly beside: Beside;
   readonly log: readonly Call[];
   readonly seen: readonly Decision[];
-  readonly program: ProgramWork;
   readonly x: Experiment;
 }
 
@@ -64,28 +63,25 @@ function run(c: Case, level: Level): Ran {
   };
   const inputs = [o.selection(), o.args(), o.answers, o.candidates!] as const;
   const rest = [false, null, o.table(log) as never, o.assignments!, [], decide] as const;
-  const [outcome, beside, program] = during(x, (): readonly [ObservedResult, Beside, ProgramWork] => {
+  const [outcome, beside] = during(x, (): readonly [ObservedResult, Beside] => {
     if (level === "answer" || level === "candidates") {
-      const m = new CallWork();
-      const r = runCalls(...inputs, level, ...rest, m);
-      return [r.outcome, { entry: "calls", keys: Object.keys(r), diagnostic: r.diagnostic }, m.root.program];
+      const r = runCalls(...inputs, level, ...rest);
+      return [r.outcome, { entry: "calls", keys: Object.keys(r), diagnostic: r.diagnostic }];
     }
     if (level === "basis") {
-      const m = new ProduceWork();
-      const r = runBasis(...inputs, level, ...rest, m);
-      return [r.outcome, { entry: "basis", keys: Object.keys(r), basis: r.basis, links: r.links, bytes: r.basis === null ? null : basisBytes(r.basis) }, m.root.program];
+      const r = runBasis(...inputs, level, ...rest);
+      return [r.outcome, { entry: "basis", keys: Object.keys(r), basis: r.basis, links: r.links, bytes: r.basis === null ? null : basisBytes(r.basis) }];
     }
-    const m = new RetainWork();
-    const r = runReplay(...inputs, level, ...rest, o.context!(), m);
+    const r = runReplay(...inputs, level, ...rest, o.context!());
     const items = r.record === null ? null : [
       basisBytes(r.basis), replayItemBytes(replayRecordEvaluation(r.record)), replayItemBytes(replayRecordReplay(r.record)), rootBindingBytes(replayRecordRoot(r.record)),
     ];
-    return [r.outcome, { entry: "replay", keys: Object.keys(r), basis: r.basis, links: r.links, record: r.record, items }, m.produce.root.program];
+    return [r.outcome, { entry: "replay", keys: Object.keys(r), basis: r.basis, links: r.links, record: r.record, items }];
   });
   closed = true;
   const got = outcome.ok ? "ok" : { reason: outcome.reason, site: outcome.site };
   assert.deepEqual(got, c.expected, `outcome at ${level}: ${c.name}`);
-  return { c, level, lab, outcome, beside, log, seen, program, x };
+  return { c, level, lab, outcome, beside, log, seen, x };
 }
 
 /** The sealed observation of a refusal, its projection, its exact item and everything a refusal lacks. */
@@ -196,7 +192,7 @@ function boundaries(r: Ran): void {
 function plan(r: Ran): void {
   const { c, lab, log } = r;
   const what = `plan at ${r.level}: ${c.name}`;
-  const { fresh, entries, uses } = planOf(c);
+  const { fresh, entries } = planOf(c);
   const asked = log.filter((x) => x.kind === "pins").map((x) => [...lab.questions.values()].find((q) => q.component === x.route && q.q === x.arg)!.number);
   assert.deepEqual(asked, entries, `${what}: the questions in first-use order`);
   assert.deepEqual(log, fresh.flatMap((qs) => callsOf(lab, qs)), `${what}: every callback in order`);
@@ -208,14 +204,6 @@ function plan(r: Ran): void {
   assert.deepEqual(r.x.encounters.map((e) => e.ref), reached, `${what}: the bodies that reach the comparison`);
   const count = (kind: Call["kind"]) => log.filter((x) => x.kind === kind).length;
   assert.deepEqual([count("pins"), count("answer"), count("lookup")], [entries.length, entries.length, 2 * entries.length], what);
-  const s = r.program.demands.sequence;
-  assert.deepEqual([s.uses, s.entries, s.hits, s.pins, s.answers], [uses, entries.length, uses - entries.length, entries.length, entries.length], what);
-  // n → b is judged once b's header, n's header and n's proof are complete, even when 16 or 17 is missing.
-  const k = r.program.demands.correct;
-  const own = c.comparison === "own";
-  const [judged, visits] = c.withheld === 1 || c.comparison === "a with b" ? [0, 0] : own ? [1, 3] : [0, 1];
-  assert.deepEqual([k.judgments, k.traversal.visits], [judged, visits], `${what}: judgments and visits`);
-  assert.equal(k.standing.lookups, own && c.withheld === null ? 3 : 0, what);
 }
 
 const CONTROL = GRID[0]!;
@@ -237,7 +225,7 @@ function cases(selected: readonly Case[], level: Level): Totals {
     successes: sum((r) => (r.outcome.ok ? 1 : 0)),
     refusals: items.length,
     octets: items.reduce((t, b) => t + b.length, 0),
-    entries: sum((r) => r.program.demands.sequence.entries),
+    entries: count("pins"),
     pins: count("pins"), answers: count("answer"), lookups: count("lookup"),
     comparisons: sum((r) => r.x.comparisons),
     conflicts: sum((r) => (r.x.encounters.some((e) => e.seen === "conflict") ? 1 : 0)),

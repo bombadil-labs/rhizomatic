@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { calculationProbe, calculationProbeReport, calculationProbeUse, CalculationWork } from "../src/calculation.ts";
+import { calculationProbe, calculationProbeReport, calculationProbeUse } from "../src/calculation.ts";
 import { inspectReports } from "../src/probe.ts";
 import {
-  checkProgram, ProgramWork, runProbe, runProgramSlots, runShared, runStepColumn, runStepKind, runStepSlot, runDemandSlot, type ProgramRun,
+  checkProgram, runProbe, runProgramSlots, runShared, runStepColumn, runStepKind, runStepSlot, runDemandSlot, type ProgramRun,
 } from "../src/program.ts";
 import { sharedDemands, sharedEntry, sharedStep } from "../src/shared.ts";
 import { encodeValue } from "../src/value.ts";
@@ -137,10 +137,8 @@ describe("decisions, skipped calls and the explicit premise", () => {
     const h = holdAt("04");
     const cols = [keyedColumn("L", h.L, stores.L, log, { on: false }), keyedColumn("R", h.R, stores.R, log, { on: false })];
     const g = graphOf(READY, []);
-    const m = new ProgramWork();
-    const r = runProgramSlots(g, [["wanted", valueOf(wantedHex(["a", "f"]))]], ["found", "reports"], null, cols, [["u", [0, 1]]], m);
+    const r = runProgramSlots(g, [["wanted", valueOf(wantedHex(["a", "f"]))]], ["found", "reports"], null, cols, [["u", [0, 1]]]);
     assert.ok(r.ok, refusal(r));
-    assert.equal(m.probeDecisions, 0);
     assert.equal(runStepKind(r.run, 0), "probe");
   });
 });
@@ -309,17 +307,12 @@ describe("handles, positions, copies, meters and module loads", () => {
   });
   test("meters: probe decisions, probe uses within read uses, calculation and verification counts", () => {
     const p = readyRun();
-    const m = p.meter.produce.root.program;
-    assert.equal(m.probeDecisions, 1);
-    assert.deepEqual([m.demands.sequence.probeUses, m.demands.sequence.readUses], [4, 6], "readUses keeps every ordinary use, probes included");
-    const c = new CalculationWork();
-    calculated(itemsOf(p).basis, graphOf(READY, []), c);
-    assert.deepEqual([c.probeSteps, c.probeUses, c.probeReports, c.probeNodes, c.probeLinks, c.reads], [1, 4, 4, 32, 8, 2]);
+    calculated(itemsOf(p).basis, graphOf(READY, []));
   });
   test("fresh module loads: each changed module can be imported first in a fresh process", () => {
     const root = fileURLToPath(new URL("..", import.meta.url));
     for (const m of ["src/acquire.ts", "src/internal/acquire.ts", "src/probe.ts", "src/shared.ts", "src/internal/shared.ts", "src/calculation.ts", "src/reproduce.ts",
-      "src/internal/reproduce.ts", "src/program.ts", "src/demands.ts", "src/internal/sequence-work.ts", "src/inputs.ts", "src/produce.ts", "src/retain.ts"]) {
+      "src/internal/reproduce.ts", "src/program.ts", "src/demands.ts", "src/inputs.ts", "src/produce.ts", "src/retain.ts"]) {
       const out = execFileSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(root + m)}); console.log("ok");`],
         { timeout: 60_000, encoding: "utf8", env: { ...process.env, NODE_OPTIONS: "--max-old-space-size=256" } });
       assert.equal(out.trim(), "ok", m);

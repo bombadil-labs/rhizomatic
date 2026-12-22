@@ -3,7 +3,6 @@
 import { Unimplemented } from "../../restricted.ts";
 import { MAX_OPERATION_COMPONENTS, MAX_OPERATION_STEPS } from "../limits.ts";
 import { LIST, OPTION, RECORD, SET, type Ty, type ValueType } from "./rep.ts";
-import { ExpressionWork } from "./work.ts";
 import { MAX_CHECK_VISITS, typeFits } from "./budget.ts";
 import { compareText, typeEqual, type Visits } from "./order.ts";
 import { Build, Invalid } from "./construct.ts";
@@ -51,44 +50,39 @@ export function operationType(operation: CheckedOperation): ValueType {
 export function checkOperation(
   item: unknown,
   parameters: readonly ParameterDeclaration[],
-  meter: ExpressionWork = new ExpressionWork(),
 ): CheckOperationResult {
-  if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
-  return checkOperationIn(item, parameters, meter, undefined);
+  return checkOperationIn(item, parameters, undefined);
 }
 
 export function checkProgramOperation(
   item: unknown,
   parameters: readonly ProgramDeclaration[],
   context: ProgramContext,
-  meter: ExpressionWork,
 ): CheckOperationResult {
-  if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
-  return checkOperationIn(item, parameters, meter, openContext(context));
+  return checkOperationIn(item, parameters, openContext(context));
 }
 
 /** The distinct value parameter names a checked operation reads, in Text order. */
-export function operationParameters(operation: CheckedOperation, meter: ExpressionWork): string[] {
+export function operationParameters(operation: CheckedOperation): string[] {
   const op = openOperation(operation);
-  return parametersRead(op.decls, operationNodes(op), meter);
+  return parametersRead(op.decls, operationNodes(op));
 }
 
 function checkOperationIn(
   syntax: unknown,
   parameters: readonly (ParameterDeclaration | ProgramDeclaration)[],
-  meter: ExpressionWork,
   context: ProgramState | undefined,
 ): CheckOperationResult {
-  return checkSyntax<CheckOperationResult>(meter, (b) => {
-    const decls = declared(b, meter, parameters, context !== undefined);
+  return checkSyntax<CheckOperationResult>((b) => {
+    const decls = declared(b, parameters, context !== undefined);
     const { item, tag, length } = instruction(syntax);
     if (tag === "union") {
       if (length !== 3) throw new Invalid();
-      return { ok: true, operation: checkUnion(b, meter, decls, item) };
+      return { ok: true, operation: checkUnion(b, decls, item) };
     }
     if (tag === "walk") {
       if (length !== 3) throw new Invalid();
-      return { ok: true, operation: checkWalk(b, meter, decls, item) };
+      return { ok: true, operation: checkWalk(b, decls, item) };
     }
     if (tag !== "where" && tag !== "project" && tag !== "match" && tag !== "join" && tag !== "attach" && tag !== "expand") {
       if (tag === "values") throw new Unimplemented("checkOperation does not take values: use checkValues");
@@ -106,10 +100,10 @@ function checkOperationIn(
       if (supplied !== "present" && supplied !== "absent") throw new Invalid();
       mode = supplied;
     }
-    const at = relationOperand(b, meter, decls, item[1]);
-    const rightAt = paired ? relationOperand(b, meter, decls, item[2]) : -1;
+    const at = relationOperand(b, decls, item[1]);
+    const rightAt = paired ? relationOperand(b, decls, item[2]) : -1;
     const input = decls.types[at]!;
-    const c = new Compile(b, meter, (input as { of: Ty }).of, decls, context);
+    const c = new Compile(b, (input as { of: Ty }).of, decls, context);
     const root = compile(c, item[paired ? 3 : 2], 1);
     let result: Ty;
     let right: Right | undefined;
@@ -118,7 +112,7 @@ function checkOperationIn(
       const rightInput = decls.types[rightAt]!;
       c.row = (rightInput as { of: Ty }).of;
       const rightRoot = compile(c, item[4], 1);
-      if (!typeEqual(b.m, root.ty, rightRoot.ty, c.visits)) throw new Invalid();
+      if (!typeEqual(root.ty, rightRoot.ty, c.visits)) throw new Invalid();
       right = Object.freeze({ mode, at: rightAt, input: rightInput, root: rightRoot });
       // "left" precedes "right" in name order. Both row types are the declared ones, shared.
       // attach wraps the right row type in Option.
@@ -145,22 +139,22 @@ function checkOperationIn(
   });
 }
 
-function checkUnion(b: Build, xm: ExpressionWork, decls: Declarations, item: readonly unknown[]): CheckedOperation {
-  const at = relationOperand(b, xm, decls, item[1]);
-  const secondAt = relationOperand(b, xm, decls, item[2]);
+function checkUnion(b: Build, decls: Declarations, item: readonly unknown[]): CheckedOperation {
+  const at = relationOperand(b, decls, item[1]);
+  const secondAt = relationOperand(b, decls, item[2]);
   const input = decls.types[at]!;
   const other = decls.types[secondAt]!;
   const visits: Visits = { left: MAX_CHECK_VISITS };
-  if (!typeEqual(b.m, (input as { of: Ty }).of, (other as { of: Ty }).of, visits, true)) throw new Invalid();
+  if (!typeEqual((input as { of: Ty }).of, (other as { of: Ty }).of, visits, true)) throw new Invalid();
   return makeOperation(Object.freeze({
     kind: "union", at, input, root: null, decls, result: input, right: undefined,
     second: Object.freeze({ at: secondAt, input: other }),
   }));
 }
 
-function checkWalk(b: Build, xm: ExpressionWork, decls: Declarations, item: readonly unknown[]): CheckedOperation {
-  const at = relationOperand(b, xm, decls, item[1]);
-  const edgesAt = relationOperand(b, xm, decls, item[2]);
+function checkWalk(b: Build, decls: Declarations, item: readonly unknown[]): CheckedOperation {
+  const at = relationOperand(b, decls, item[1]);
+  const edgesAt = relationOperand(b, decls, item[2]);
   const input = decls.types[at]!;
   const edges = decls.types[edgesAt]!;
   const seedRow = (input as { of: Ty }).of;
@@ -169,14 +163,14 @@ function checkWalk(b: Build, xm: ExpressionWork, decls: Declarations, item: read
     if (row.k !== RECORD) throw new Invalid();
     const r = row as Extract<Ty, { k: typeof RECORD }>;
     if (r.names.length !== names.length) throw new Invalid();
-    for (let i = 0; i < names.length; i += 1) if (compareText(b.m, r.names[i]!, names[i]!) !== 0) throw new Invalid();
+    for (let i = 0; i < names.length; i += 1) if (compareText(r.names[i]!, names[i]!) !== 0) throw new Invalid();
     return r.types;
   };
   const vertex = named(seedRow, WALK_SEED_NAMES)[0]!;
   const ends = named(edgeRow, WALK_EDGE_NAMES);
   const visits: Visits = { left: MAX_CHECK_VISITS };
-  if (!typeEqual(b.m, vertex, ends[0]!, visits, true)) throw new Invalid();
-  if (!typeEqual(b.m, vertex, ends[1]!, visits, true)) throw new Invalid();
+  if (!typeEqual(vertex, ends[0]!, visits, true)) throw new Invalid();
+  if (!typeEqual(vertex, ends[1]!, visits, true)) throw new Invalid();
   return makeOperation(Object.freeze({
     kind: "walk", at, input, root: null, decls, result: input, right: undefined,
     second: Object.freeze({ at: edgesAt, input: edges }),

@@ -7,7 +7,6 @@ import {
 import { correctionJudgment } from "../src/correct.ts";
 import { checkProgram, resolveProgram, runArgument, runCorrection, type ProgramRun } from "../src/program.ts";
 import { table } from "./calls-fixture.ts";
-import { VerifyWork } from "../src/reproduce.ts";
 import { encodeValuePair, judgmentPair, judgmentSiteItems, type RuleJudgment, type Value } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf, refusal } from "./restrictions-helpers.ts";
@@ -266,13 +265,11 @@ describe("§37: substituted Bases", () => {
     const first = a.findIndex((x, i) => x !== b[i]);
     assert.deepEqual([first + 1, a[first], b[first]], [1007, 0x31, 0x32]);
     // Verification under the original question: two item comparisons over 14,448 + 1,007 octets.
-    const meter = new VerifyWork();
     const claim = claimOf(v1.evaluation, v2.basis, v1.invocation);
     assert.equal(claim.replay, roleReplay(v1.evaluation, v2.basis));
     const t = transport([...storesPair()], ["L", "R"], claim.evaluation);
-    const r = verifyClaim(claim, roleInputs(CASES["use v1"]), { rosters: t.rosters, bodies: t.bodies, held: t.held, meter });
+    const r = verifyClaim(claim, roleInputs(CASES["use v1"]), { rosters: t.rosters, bodies: t.bodies, held: t.held });
     assert.equal(r.r.ok, false);
-    assert.deepEqual([meter.comparisons, meter.comparedOctets], [2, 15455]);
   });
 
   test("the complete quo v1 Basis under the use v1 question: the quotes decisions and item links calculate; verification fails", () => {

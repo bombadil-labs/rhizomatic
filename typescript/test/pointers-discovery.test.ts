@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { calculateBasis, calculationPair, calculationSite, calculationSourceRead, calculationSourceRow, CalculationWork, type BasisCalculation } from "../src/calculation.ts";
+import { calculateBasis, calculationPair, calculationSite, calculationSourceRead, calculationSourceRow, type BasisCalculation } from "../src/calculation.ts";
 import { checkBasisInputs } from "../src/inputs.ts";
-import { makeValue, prepareSource, ValueWork } from "../src/value.ts";
+import { makeValue, prepareSource } from "../src/value.ts";
 import { ar, bs, hex, POINTER_T, rec, sha, tg, tx, unhex } from "./hand.ts";
 import { calculated, fresh } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
@@ -173,9 +173,7 @@ describe("§17 one index, two witnesses, through a received item", () => {
     for (const drop of all.filter((e) => e.index === "pointers" && e.key.includes(bs(a)))) {
       const r = checkBasisInputs(fresh(pClaim(w, P17, { entries: all.filter((e) => e !== drop) })), graphOf(P17, []));
       assert.ok(r.ok);
-      const meter = new CalculationWork();
-      assert.equal(calculateBasis(r.inputs, meter).ok, false);
-      assert.deepEqual([meter.misses, meter.fields, meter.pointerRuns], [1, 0, 0]);
+      assert.equal(calculateBasis(r.inputs).ok, false);
     }
   });
 
@@ -204,7 +202,7 @@ describe("§17 one index, two witnesses, through a received item", () => {
     // Union order: None rows at positions 0, 1, 3, 4, then Some("c") at 2 and 5.
     assert.deepEqual(pw.union!.map((u) => Number(u.row.pos)), [0, 1, 3, 4, 2, 5]);
     assert.deepEqual([pw.union!.length, pw.hits[5], pw.hits[6]], [6, [0, 1, 2, 5], [4, 5]]);
-    const ref = makeValue({ kind: "ref" }, { kind: "ref", address: unhex(a) }, new ValueWork());
+    const ref = makeValue({ kind: "ref" }, { kind: "ref", address: unhex(a) });
     assert.ok(ref.ok);
     const unionOf = (x: { c: BasisCalculation; m: ReturnType<typeof pModel> }) => calculationSourceRead(x.c, 0, calculationPair(x.c, 0, af(x.m)).sourceRead!).union;
     assert.throws(() => prepareSource(ref.value, unionOf(both)), TypeError);

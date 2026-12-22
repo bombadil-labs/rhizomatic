@@ -1,68 +1,10 @@
 // Implied-row consistency test across strict responses: spec/alg2/04-coverage.md §4.
 
 import type { Target } from "../assertion.ts";
-import { inspectRequest, requestScope, RequestWork, type Request } from "../request.ts";
+import { inspectRequest, requestScope, type Request } from "../request.ts";
 import { inspectValue, type ValueInput } from "../value.ts";
 import type { KeptBody, State } from "./response.ts";
 import { latin1 } from "./octets.ts";
-
-export class ImpliedWork {
-  #checks = 0;
-  #positions = 0;
-  #scopes = 0;
-  #questions = 0;
-  #uses = 0;
-  #bodies = 0;
-  #proofRows = 0;
-  #proofs = 0;
-  #visits = 0;
-  #lookups = 0;
-  #increments = 0;
-  #keyOctets = 0;
-
-  get checks() { return this.#checks; }
-  get positions() { return this.#positions; }
-  get scopes() { return this.#scopes; }
-  get questions() { return this.#questions; }
-  get uses() { return this.#uses; }
-  get bodies() { return this.#bodies; }
-  get proofRows() { return this.#proofRows; }
-  get proofs() { return this.#proofs; }
-  get visits() { return this.#visits; }
-  get lookups() { return this.#lookups; }
-  get increments() { return this.#increments; }
-  get keyOctets() { return this.#keyOctets; }
-
-  toJSON() {
-    return {
-      checks: this.#checks,
-      positions: this.#positions,
-      scopes: this.#scopes,
-      questions: this.#questions,
-      uses: this.#uses,
-      bodies: this.#bodies,
-      proofRows: this.#proofRows,
-      proofs: this.#proofs,
-      visits: this.#visits,
-      lookups: this.#lookups,
-      increments: this.#increments,
-      keyOctets: this.#keyOctets,
-    };
-  }
-
-  static check(m: ImpliedWork): void { m.#checks++; }
-  static position(m: ImpliedWork, keyOctets: number): void { m.#positions++; m.#keyOctets += keyOctets; }
-  static scope(m: ImpliedWork): void { m.#scopes++; }
-  static question(m: ImpliedWork): void { m.#questions++; }
-  static use(m: ImpliedWork): void { m.#uses++; }
-  static body(m: ImpliedWork): void { m.#bodies++; }
-  static proofRow(m: ImpliedWork): void { m.#proofRows++; }
-  static proof(m: ImpliedWork): void { m.#proofs++; }
-  static visit(m: ImpliedWork): void { m.#visits++; }
-  static lookup(m: ImpliedWork): void { m.#lookups++; }
-  static increment(m: ImpliedWork): void { m.#increments++; }
-  static brand(m: ImpliedWork): ImpliedWork { m.#checks; return m; }
-}
 
 // Exact private keys: each field carries its kind or length (hex ints, Latin-1 octets, raw UTF-16 Text)
 // so code-unit comparison is a total order with no delimiter collision or normalization.
@@ -152,16 +94,11 @@ export interface Answer {
 }
 
 /** Checks S ⊇ I in each scope; an excess (S ⊄ I) cannot occur and indicates an internal bug. */
-export function implied(answers: readonly Answer[], meter: ImpliedWork): boolean {
-  const m = ImpliedWork.brand(meter);
-  ImpliedWork.check(m);
-  const scratch = new RequestWork();
-
+export function implied(answers: readonly Answer[]): boolean {
   const uses: Use[] = [];
   for (const { request, state } of answers) {
     if (state === null) continue; // a probe: no rows, no witnesses, no question to answer here
-    const { scope, question } = requestScope(request, scratch);
-    ImpliedWork.position(m, scope.length + question.length);
+    const { scope, question } = requestScope(request);
     uses.push({ scope, question, state });
   }
   // Group by scope, then by question: n log n string comparisons, each until the first difference.
@@ -170,16 +107,14 @@ export function implied(answers: readonly Answer[], meter: ImpliedWork): boolean
   for (let start = 0; start < uses.length;) {
     let end = start + 1;
     while (end < uses.length && uses[end]!.scope === uses[start]!.scope) end += 1;
-    if (!scope(uses.slice(start, end), m)) return false;
+    if (!scope(uses.slice(start, end))) return false;
     start = end;
   }
   return true;
 }
 
 /** The test within one scope. Its uses are sorted by question. */
-function scope(uses: readonly Use[], m: ImpliedWork): boolean {
-  ImpliedWork.scope(m);
-
+function scope(uses: readonly Use[]): boolean {
   // Distinct questions, each read once from its checked request.
   const questions: Question[] = [];
   const of: number[] = []; // the question of each use
@@ -191,7 +126,6 @@ function scope(uses: readonly Use[], m: ImpliedWork): boolean {
       of.push(questions.length - 1);
       continue;
     }
-    ImpliedWork.question(m);
     const q = inspectRequest(uses[i]!.state.request);
     const key = inspectValue(q.key).value as Fields;
     const id = questions.length;
@@ -236,20 +170,14 @@ function scope(uses: readonly Use[], m: ImpliedWork): boolean {
   const proofsAt = new Map<string, number>();
   for (const u of uses) {
     for (const b of u.state.bodies) {
-      ImpliedWork.use(m);
       const r = latin1(b.ref);
-      if (!bodies.has(r)) {
-        ImpliedWork.body(m);
-        bodies.set(r, b);
-      }
+      if (!bodies.has(r)) bodies.set(r, b);
     }
     for (const row of u.state.rows) {
       if (row.proof === null) continue;
-      ImpliedWork.proofRow(m);
       const r = latin1(u.state.bodies[row.body]!.ref);
       const id = `${r}${latin1(row.proof)}`; // the Ref has a fixed width
       if (!proofs.has(id)) {
-        ImpliedWork.proof(m);
         proofs.add(id);
         proofsAt.set(r, (proofsAt.get(r) ?? 0) + 1);
       }
@@ -284,17 +212,12 @@ function scope(uses: readonly Use[], m: ImpliedWork): boolean {
   if (incoming.length > 0) {
     const keys = new Keys(incoming);
     const find = (k: string) => {
-      ImpliedWork.lookup(m);
       const id = keys.find(k);
-      if (id >= 0) {
-        ImpliedWork.increment(m);
-        questions[id]!.implied += 1;
-      }
+      if (id >= 0) questions[id]!.implied += 1;
     };
     const anyIncoming = shapes.target || shapes.role || shapes.context || shapes.both;
     for (const b of bodies.values()) {
       for (const p of b.body.pointers) {
-        ImpliedWork.visit(m);
         if (anyIncoming) {
           const tk = targetKey(p.target);
           const ck = contextKey(p.context);

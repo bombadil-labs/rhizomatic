@@ -22,7 +22,7 @@ const recoveryOf = (r: Received) => {
     selected: x.selected.map((s) => ({ key: s.key, arrivals: s.arrivals, dids: s.dids, kind: s.kind, octets: s.bytes.length })),
     file: x.file === null ? null : { hex: hexOf(x.file.bytes), digest: hexOf(x.file.digest), exact: x.file.exact, order: x.file.order },
     subset: x.subset === null ? null : { hex: hexOf(x.subset.bytes), digest: hexOf(x.subset.digest), order: x.subset.order },
-    work: { ...r.work, meters: r.work.meters.length, file: r.work.file?.toJSON() ?? null },
+    work: { ...r.work },
     attempts: r.attempts,
   };
 };
@@ -32,7 +32,7 @@ const out: Record<string, unknown> = {
     x: published.x.records.map((r) => ({ position: r.position, key: r.key, cid: r.cid, record: hexOf(r.record), json: hexOf(r.json), carriage: r.carriage })),
     y: published.y.records.map((r) => ({ position: r.position, key: r.key, cid: r.cid, carriage: r.carriage })),
     yFile: sized(published.yFile),
-    work: { x: { ...published.work.x, meters: published.work.x.meters.length }, y: { ...published.work.y, meters: published.work.y.meters.length } },
+    work: { x: { ...published.work.x }, y: { ...published.work.y } },
   },
   delivered: sized(concat(stream.map((d) => d.record))),
   representations: stream.map((d) => d.representation),

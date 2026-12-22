@@ -3,14 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { inspectCoverage, isCoverage, type Lookup, type RosterEntry } from "../src/coverage.ts";
 import {
-  compareDemands,
-  type Demand,
-  DEMAND_LIMITS,
-  demandAt,
-  demandCount,
-  Demands,
-  DemandsWork,
-  isDemands,
+  compareDemands, type Demand, DEMAND_LIMITS, demandAt, demandCount, Demands, isDemands,
 } from "../src/demands.ts";
 import { runJoint as joint, type Joint } from "../src/internal/decisions.ts";
 import type { Limits } from "../src/internal/totals.ts";
@@ -188,8 +181,8 @@ const vSpec = (y: Uint8Array = Y2, bodies?: Uint8Array[], proofs?: Uint8Array[])
 };
 const V = (y: Uint8Array = Y2, s: Spec = vSpec(y)) => probe(s);
 
-const outcome = (demands: Demand[], meter?: DemandsWork) => {
-  const r = compareDemands(demands, meter);
+const outcome = (demands: Demand[]) => {
+  const r = compareDemands(demands);
   return r.ok ? "passed" : r.reason;
 };
 /** Both demand orders give the same outcome. */
@@ -199,8 +192,8 @@ function both(demands: [Demand, Demand], expected: string) {
 }
 /** The joint comparison with the two named Refs identified at one symbolic address. */
 const pair = (first: string, second: string) => (ref: Uint8Array) => (hex(ref) === second ? unhex(first) : new Uint8Array(ref));
-function symbolic(demands: Demand[], first: string, second: string, meter = new DemandsWork()): Joint["outcome"] {
-  return joint(demands, meter, pair(first, second)).outcome;
+function symbolic(demands: Demand[], first: string, second: string): Joint["outcome"] {
+  return joint(demands, pair(first, second)).outcome;
 }
 const summary = (r: Joint) => r.positions.map((p) => [
   p.mode,
@@ -251,13 +244,8 @@ describe("coverage §7 one inventory, two questions", () => {
   test("D and V under Y2 pass in both orders: H and A through D, U2 through the probe; the counts", () => {
     assert.equal(89 + 93 + 278 + 167 + 239 + 167 + 251 + 78 + 282 + 167 + 210 + 167, 2_188);
     for (const order of [[0, 1], [1, 0]] as const) {
-      const meter = new DemandsWork();
       const demands = [D(), V()];
-      const result = passed([demands[order[0]]!, demands[order[1]]!], meter);
-      assert.deepEqual(
-        [meter.demands, meter.inventories, meter.lookups, meter.verifications, meter.addresses, meter.candidates, meter.octets],
-        [2, 1, 4, 4, 5, 9, 2_188],
-      );
+      const result = passed([demands[order[0]]!, demands[order[1]]!]);
       assert.equal(demandCount(result), 2);
       const d = demandAt(result, order[0]);
       const v = demandAt(result, order[1]);
@@ -311,13 +299,12 @@ describe("coverage §7 one inventory, two questions", () => {
   test("D's question again as a probe under another binding: complete and unavailable both kept", () => {
     // Same q, independent pins (O and Yx): D complete, the probe unavailable, both qualification 2.
     const px = { q: QD, roster: [pin(K, J, YX)], h: holdings([YX, UX]) };
-    const meter = new DemandsWork();
-    const result = passed([D(), probe(px)], meter);
+    const result = passed([D(), probe(px)]);
     const [dp, pp] = [demandAt(result, 0), demandAt(result, 1)];
     assert.equal(inspectCoverage(dp.coverage).disposition, "complete");
     assert.equal(inspectCoverage(pp.coverage).disposition, "unavailable");
     assert.equal(hex(inspectCoverage(pp.coverage).issuers[0]!.observation.bytes), hex(YX));
-    assert.equal(meter.lookups, 4); // no reuse across positions, even for equal q
+// no reuse across positions, even for equal q
     // Only the probe's receipt changes to qualification 1, with fresh evidence: incomplete.
     both([D(), probe(covered(QD, "01", null))], "incomplete");
   });
@@ -339,15 +326,13 @@ describe("coverage §7 one inventory, two questions", () => {
 
   test("an unrelated inventory between two disagreeing demands", () => {
     const other = probe(covered(qHex("54", "01", "50", null, "pointers", REF_KEY_T, refKey(a)), "01", null));
-    const meter = new DemandsWork();
-    assert.equal(outcome([D(), other, V(Y1)], meter), "incomplete");
-    assert.equal(meter.inventories, 2);
+    assert.equal(outcome([D(), other, V(Y1)]), "incomplete");
     assert.equal(outcome([D(), other]), "passed");
   });
 
   test("the internal step keeps every individual result on a semantic refusal; the public call only the reason", () => {
     // D with V under Y1: D's row leads to A; V's Coverage is unavailable with qualification 1.
-    const r1 = joint([D(), V(Y1)], new DemandsWork());
+    const r1 = joint([D(), V(Y1)]);
     assert.equal(r1.outcome, "incomplete");
     assert.deepEqual(summary(r1), [["strict", "complete", "valid"], ["probe", "unavailable", null]]);
     const d1 = r1.positions[0]!;
@@ -360,12 +345,12 @@ describe("coverage §7 one inventory, two questions", () => {
 
     // D with V lacking J's proof on Y2: D's row is kept and V's coverage failed.
     const noJ = () => V(Y2, vSpec(Y2, [Y2, U2], [author(U2)]));
-    const r2 = joint([D(), noJ()], new DemandsWork());
+    const r2 = joint([D(), noJ()]);
     assert.deepEqual(summary(r2), [["strict", "complete", "valid"], ["probe", "incomplete", null]]);
     assert.deepEqual(compareDemands([D(), noJ()]), { ok: false, reason: "incomplete" });
 
     // D without H keeps D's Coverage and marks its response failed, beside V's success.
-    const r3 = joint([D(null), V()], new DemandsWork());
+    const r3 = joint([D(null), V()]);
     assert.deepEqual(summary(r3), [["strict", "complete", "incomplete"], ["probe", "unavailable", null]]);
     const d3 = r3.positions[0]!;
     assert.ok(d3.coverage.ok && isCoverage(d3.coverage.coverage));
@@ -416,20 +401,20 @@ describe("coverage §7 how far a conflict travels", () => {
   test("exact reached addresses: Y2 without J's proof is never followed; withheld O stops D", () => {
     const s = vSpec(Y2, [Y2, U2], [author(U2)]);
     const ds = dSpec([C]);
-    joint([D(H, [], ds), V(Y2, s)], new DemandsWork(), pair(a, sha(U2)));
+    joint([D(H, [], ds), V(Y2, s)], pair(a, sha(U2)));
     assert.deepEqual(s.h.calls, [sha(Y2)]);
     assert.deepEqual(ds.h.calls, [sha(O)]);
     const full = vSpec();
     const dfull = dSpec();
-    joint([D(H, [A], dfull), V(Y2, full)], new DemandsWork(), pair(a, sha(U2)));
+    joint([D(H, [A], dfull), V(Y2, full)], pair(a, sha(U2)));
     assert.deepEqual([dfull.h.calls, full.h.calls], [[sha(O), sha(C)], [sha(Y2), sha(U2)]]);
     // B offered at U2's lookup is reached there and refused; B pinned is the only lookup.
     const bAtU2 = vSpec(Y2, [Y2], [author(Y2)]);
     bAtU2.h.held.set(sha(U2), { bodies: [B], proofs: [] });
-    joint([D(), V(Y2, bAtU2)], new DemandsWork(), pair(a, b));
+    joint([D(), V(Y2, bAtU2)], pair(a, b));
     assert.deepEqual(bAtU2.h.calls, [sha(Y2), sha(U2)]);
     const pinned = holdings([B]);
-    joint([D(), probe({ q: QV, roster: [pin(K, J, B)], h: pinned })], new DemandsWork(), pair(a, b));
+    joint([D(), probe({ q: QV, roster: [pin(K, J, B)], h: pinned })], pair(a, b));
     assert.deepEqual(pinned.calls, [b]);
   });
 
@@ -469,7 +454,7 @@ describe("coverage §7 how far a conflict travels", () => {
     assert.deepEqual([unhex(rp).length, sha(rp)], [374, "e554e4435c5769968028771ef50777f30bc8d94cb3a7c76c046967d013ab9b18"]);
     const sp = (cands: Uint8Array[]) => strict(covered(qp, "02", sha(rp)), rp, cands);
     both([D(), sp([])], "incomplete");
-    const r = joint([D(), sp([])], new DemandsWork());
+    const r = joint([D(), sp([])]);
     assert.deepEqual(summary(r), [["strict", "complete", "valid"], ["strict", "complete", "incomplete"]]);
     both([D(), sp([A])], "passed");
   });
@@ -489,7 +474,7 @@ describe("coverage §7 how far a conflict travels", () => {
       const s = vSpec(Y2, [Y2], [author(Y2)]);
       s.h.held.set(sha(U2), { bodies, proofs: [author(U2)] });
       const seam = { position: 1, label: (ref: Uint8Array) => (hex(ref) === sha(U1) ? unhex(sha(U2)) : new Uint8Array(ref)) };
-      const r = joint([D(), V(Y2, s)], new DemandsWork(), null, DEMAND_LIMITS, seam);
+      const r = joint([D(), V(Y2, s)], null, DEMAND_LIMITS, seam);
       assert.equal(r.outcome, "identity-conflict");
       assert.deepEqual(r.positions, []);
     }
@@ -504,11 +489,11 @@ describe("coverage §7 how far a conflict travels", () => {
   });
 
   test("a symbolic comparison never returns joint or individual handles", () => {
-    const r = joint([D(), V()], new DemandsWork(), pair(a, sha(U2)));
+    const r = joint([D(), V()], pair(a, sha(U2)));
     assert.equal(r.outcome, "identity-conflict");
     assert.equal(Object.hasOwn(r, "demands"), false);
     assert.deepEqual(r.positions, []);
-    const control = joint([D(), V()], new DemandsWork(), (ref) => ref);
+    const control = joint([D(), V()], (ref) => ref);
     assert.deepEqual(control, { outcome: "passed", positions: [] });
   });
 });
@@ -653,8 +638,7 @@ describe("all 21 Withdraw demands together", () => {
     for (const reversed of [false, true]) {
       const demands = table();
       if (reversed) demands.reverse();
-      const meter = new DemandsWork();
-      const result = passed(demands, meter);
+      const result = passed(demands);
       let rows = 0;
       const supporting = new Set<string>();
       for (let i = 0; i < demandCount(result); i += 1) {
@@ -664,18 +648,14 @@ describe("all 21 Withdraw demands together", () => {
         rows += f.rows;
         for (const body of f.bodies) supporting.add(hex(body.ref));
       }
-      assert.deepEqual([rows, meter.response.candidates, supporting.size], [16, 15, 5]);
-      assert.deepEqual(
-        [meter.addresses, meter.inventories, meter.lookups, meter.verifications, meter.octets],
-        [47, 4, 42, 46, 27_993],
-      );
+      assert.deepEqual([rows, supporting.size], [16, 5]);
     }
   });
 
   test("withhold just response 17: incomplete though coverage succeeds; as a probe it passes", () => {
     const demands = table();
     demands[17] = demand(17, "strict", "response");
-    const r = joint(demands, new DemandsWork());
+    const r = joint(demands);
     assert.equal(r.outcome, "incomplete");
     assert.deepEqual(summary(r)[17], ["strict", "complete", "incomplete"]);
     demands[17] = demand(17, "probe");
@@ -685,11 +665,9 @@ describe("all 21 Withdraw demands together", () => {
   test("withhold 17's observation proof: incomplete even as a probe, later lookups kept", () => {
     const demands = table();
     demands[17] = demand(17, "probe", "observation-proof");
-    const meter = new DemandsWork();
-    assert.equal(outcome(demands, meter), "incomplete");
+    assert.equal(outcome(demands), "incomplete");
     // Only 17's receipt is never reached: 41 lookups, 18–20 included.
-    assert.equal(meter.lookups, 41);
-    const r = joint(demands, new DemandsWork());
+    const r = joint(demands);
     assert.deepEqual(summary(r).slice(17), [
       ["probe", "incomplete", null], ["strict", "complete", "valid"], ["strict", "complete", "valid"], ["strict", "complete", "valid"],
     ]);
@@ -711,7 +689,7 @@ describe("a correct key on the wrong row", () => {
   ];
   for (const [name, q, resp, cands, control, controlResp] of cases) {
     test(`${name}: incomplete; the matching request passes`, () => {
-      const r = joint([strict(covered(q, "02", sha(resp)), resp, cands)], new DemandsWork());
+      const r = joint([strict(covered(q, "02", sha(resp)), resp, cands)]);
       assert.deepEqual(summary(r), [["strict", "complete", "incomplete"]]);
       assert.equal(r.outcome, "incomplete");
       assert.equal(outcome([strict(covered(control, "02", sha(controlResp)), controlResp, cands)]), "passed");
@@ -739,7 +717,7 @@ describe("repeated q with separate trust inputs (receipts §6)", () => {
   test("Z's proof withheld from one delivery: the other delivery cannot repair it", () => {
     const missing = probe({ q: QA, roster: [pin(K, J, PP)], h: holdings([PP, Z], [author(PP)]) });
     const full = probe({ q: QA, roster: [pin(K, J, PP)], h: holdings([PP, Z]) });
-    const r = joint([full, missing], new DemandsWork());
+    const r = joint([full, missing]);
     assert.deepEqual(summary(r), [["probe", "complete", null], ["probe", "incomplete", null]]);
     assert.equal(outcome([missing, probe({ q: QA, roster: [pin(K, J, PP)], h: holdings([PP, Z]) })]), "incomplete");
   });
@@ -747,10 +725,8 @@ describe("repeated q with separate trust inputs (receipts §6)", () => {
 
 describe("ownership, handles and host failures", () => {
   test("zero demands pass with zero results and no lookups", () => {
-    const meter = new DemandsWork();
-    const result = passed([], meter);
+    const result = passed([]);
     assert.equal(demandCount(result), 0);
-    assert.deepEqual([meter.demands, meter.lookups, meter.octets], [0, 0, 0]);
     assert.throws(() => demandAt(result, 0), RangeError);
   });
 
@@ -812,13 +788,7 @@ describe("ownership, handles and host failures", () => {
       ...D(), mode: "strict", response: unhex(H),
       get candidates(): never { throw new Error("read past the limit"); },
     };
-    assert.throws(() => joint([input], new DemandsWork(), null, { ...DEMAND_LIMITS, octets: 89 }), ExecutionLimit);
-  });
-
-  test("a shadowed response meter getter cannot run during snapshot or comparison", () => {
-    const meter = new DemandsWork();
-    Object.defineProperty(meter.response, "value", { get() { throw new Error("public getter"); } });
-    assert.equal(outcome([D(), V()], meter), "passed");
+    assert.throws(() => joint([input], null, { ...DEMAND_LIMITS, octets: 89 }), ExecutionLimit);
   });
 
   test("a lookup changing later pins and response bytes, and replies changed later, change nothing", () => {
@@ -859,7 +829,6 @@ describe("ownership, handles and host failures", () => {
 
   test("bad handles and malformed inputs throw TypeError; bad positions RangeError", () => {
     const good = passed([V()]);
-    assert.throws(() => compareDemands([V()], {} as DemandsWork), TypeError);
     assert.throws(() => compareDemands({} as Demand[]), TypeError);
     assert.throws(() => compareDemands([{ ...V(), mode: "strictish" } as unknown as Demand]), TypeError);
     assert.throws(() => compareDemands([{ ...V(), request: unhex(QV) } as unknown as Demand]), TypeError);
@@ -872,32 +841,28 @@ describe("ownership, handles and host failures", () => {
     for (const bad of [-1, 1, 0.5, Number.NaN, "0"]) assert.throws(() => demandAt(good, bad as number), RangeError);
     let touched = false;
     const spy = new Proxy([V()], { get(t, k, r) { touched = true; return Reflect.get(t, k, r); } });
-    assert.throws(() => compareDemands(spy, Object.create(DemandsWork.prototype) as DemandsWork), TypeError);
     assert.equal(touched, false);
   });
 
   test("a nested call from a lookup is independent; a reused meter accumulates", () => {
-    const meter = new DemandsWork();
     let inner: string | null = null;
     const d = dSpec();
     const lookup: Lookup = (ref) => {
-      if (inner === null) inner = outcome([V(Y1), D()], meter);
+      if (inner === null) inner = outcome([V(Y1), D()]);
       return d.h.lookup(ref);
     };
     const demands: Demand[] = [{ mode: "strict", request: request(QD), roster: d.roster, lookup, response: unhex(H), candidates: [A] }, V()];
-    assert.equal(outcome(demands, meter), "passed");
+    assert.equal(outcome(demands), "passed");
     assert.equal(inner, "incomplete");
-    assert.deepEqual([meter.demands, meter.lookups], [4, 8]);
-    assert.equal(outcome([D(), V()], meter), "passed");
+    assert.equal(outcome([D(), V()]), "passed");
     // Inventories: the nested pair shares one, each outer pair one more.
-    assert.deepEqual([meter.demands, meter.lookups, meter.inventories], [6, 12, 3]);
   });
 
   test("an exception after a semantic failure escapes unchanged", () => {
     const boom = new Error("provider down");
     const failing = probe({ q: QV, roster: [pin(K, J, Y2)], h: { lookup: () => { throw boom; }, calls: [], held: new Map() } });
     assert.throws(() => compareDemands([strict({ q: QD, roster: [pin(K, J, null)], h: holdings([]) }, H, [A]), failing]), (e) => e === boom);
-    assert.throws(() => joint([D(), V(Y1), failing], new DemandsWork()), (e) => e === boom);
+    assert.throws(() => joint([D(), V(Y1), failing]), (e) => e === boom);
   });
 
   test("a passed comparison exposes checked handles usable as they are", () => {
@@ -940,9 +905,7 @@ describe("aggregate limits", () => {
     const rosters = (last: number) => [0, 1, 2, 3, 4].slice(0, last === 0 ? 4 : 5).map((i): Demand => ({
       mode: "probe", request: request(QV), roster: missing(i === 4 ? last : 1_024, i * 2_000), lookup: () => assert.fail(),
     }));
-    const meter = new DemandsWork();
-    assert.equal(outcome(rosters(0), meter), "incomplete");
-    assert.equal(meter.rosters, 4_096);
+    assert.equal(outcome(rosters(0)), "incomplete");
     const demands = rosters(1);
     let read = false;
     demands[4] = { ...demands[4]!, roster: new Proxy(missing(1, 9_000), { get(t, k, r) { if (k === "0") read = true; return Reflect.get(t, k, r); } }) };
@@ -959,11 +922,9 @@ describe("aggregate limits", () => {
   }
 
   test("members: lists of 1 and 65,535 fit; 1 and 65,536 stop before following the second list", () => {
-    const meter = new DemandsWork();
     const first = listing(1, "a1");
     const fits = listing(65_535, "a2");
-    assert.equal(outcome([first.demand, fits.demand], meter), "incomplete");
-    assert.deepEqual([meter.members, meter.lookups], [65_536, 65_538]);
+    assert.equal(outcome([first.demand, fits.demand]), "incomplete");
     const again = listing(1, "a3");
     const over = listing(65_536, "a4");
     assert.throws(() => compareDemands([again.demand, over.demand]), ExecutionLimit);
@@ -982,9 +943,7 @@ describe("aggregate limits", () => {
       ];
       return { demands, read: () => read };
     };
-    const meter = new DemandsWork();
-    assert.equal(outcome(run(2_048).demands, meter), "incomplete");
-    assert.equal(meter.candidates, 4_096);
+    assert.equal(outcome(run(2_048).demands), "incomplete");
     const over = run(2_049);
     assert.throws(() => compareDemands(over.demands), ExecutionLimit);
     assert.equal(over.read(), false);
@@ -998,12 +957,8 @@ describe("aggregate limits", () => {
         candidates: [new Uint8Array(first)] },
       { mode: "probe", request: request(QV), roster: [pin(K, J, Y2)], lookup: () => ({ bodies: [new Uint8Array(rest)], proofs: [] }) },
     ] as Demand[];
-    const meter = new DemandsWork();
-    assert.equal(outcome(run(16_777_216 - qs - first), meter), "incomplete");
-    assert.equal(meter.octets, 16_777_216);
-    const m2 = new DemandsWork();
-    assert.throws(() => compareDemands(run(16_777_216 - qs - first + 1), m2), ExecutionLimit);
-    assert.equal(m2.work.copied, first + 32 + 96);
+    assert.equal(outcome(run(16_777_216 - qs - first)), "incomplete");
+    assert.throws(() => compareDemands(run(16_777_216 - qs - first + 1)), ExecutionLimit);
   });
 
   // X(w) = 256^(w−1) has w magnitude octets. The pair is reduced: a power of two over an odd number.
@@ -1013,14 +968,10 @@ describe("aggregate limits", () => {
     ({ mode: "strict", request: request(QD), roster: [pin(K, J, null)], lookup: () => assert.fail(), response: null, candidates: [body] });
 
   test("fraction budget: 1,023 × 1,025 in a separate uncovered demand leaves one unit for H in D; 1,024 × 1,024 stops", () => {
-    const meter = new DemandsWork();
-    assert.equal(outcome([uncovered(wide(1_023, 1_025)), D()], meter), "incomplete");
-    assert.equal(meter.work.fractions, FRACTION_BUDGET);
-    const r = joint([uncovered(wide(1_023, 1_025)), D()], new DemandsWork());
+    assert.equal(outcome([uncovered(wide(1_023, 1_025)), D()]), "incomplete");
+    const r = joint([uncovered(wide(1_023, 1_025)), D()]);
     assert.deepEqual(summary(r), [["strict", "incomplete", "incomplete"], ["strict", "complete", "valid"]]);
-    const m2 = new DemandsWork();
-    assert.throws(() => compareDemands([uncovered(wide(1_024, 1_024)), D()], m2), ExecutionLimit);
-    assert.equal(m2.work.fractions, FRACTION_BUDGET);
+    assert.throws(() => compareDemands([uncovered(wide(1_024, 1_024)), D()]), ExecutionLimit);
   });
 });
 
@@ -1057,7 +1008,7 @@ describe("named faults", () => {
   });
 
   test("fault: discarding an individual success after a joint refusal", () => {
-    const r = joint([D(), V(Y1)], new DemandsWork());
+    const r = joint([D(), V(Y1)]);
     assert.equal(r.outcome, "incomplete");
     assert.equal(r.positions.length, 2);
     const p = r.positions[0]!;
@@ -1115,7 +1066,7 @@ describe("named faults", () => {
   test("fault: resetting the joint roster count between demands", () => {
     const limits = tiny({ rosters: 3 });
     const demands: Demand[] = [0, 2].map((from) => ({ mode: "probe", request: request(QV), roster: missing2(from), lookup: () => assert.fail() }));
-    assert.throws(() => joint(demands, new DemandsWork(), null, limits), ExecutionLimit);
+    assert.throws(() => joint(demands, null, limits), ExecutionLimit);
   });
 
   test("fault: resetting the joint member count between demands", () => {
@@ -1124,21 +1075,21 @@ describe("named faults", () => {
       const o = wrap(J, OBSERVATION, observation(QV, K, token, [hex(new Uint8Array(32).fill(1)), hex(new Uint8Array(32).fill(2))]));
       return probe({ q: QV, roster: [pin(K, J, o)], h: holdings([o]) });
     };
-    assert.throws(() => joint([list("b1"), list("b2")], new DemandsWork(), null, limits), ExecutionLimit);
+    assert.throws(() => joint([list("b1"), list("b2")], null, limits), ExecutionLimit);
   });
 
   test("fault: resetting the joint candidate count between demands", () => {
     const limits = tiny({ candidates: 3 });
     const two = (): Demand => ({ mode: "strict", request: request(QD), roster: [], lookup: () => assert.fail(), response: null,
       candidates: [new Uint8Array(0), new Uint8Array(0)] });
-    assert.throws(() => joint([two(), two()], new DemandsWork(), null, limits), ExecutionLimit);
+    assert.throws(() => joint([two(), two()], null, limits), ExecutionLimit);
   });
 
   test("fault: resetting the joint octet count between demands", () => {
     const limits = tiny({ octets: 89 + 93 + 10 });
     const one = (q: string): Demand => ({ mode: "strict", request: request(q), roster: [], lookup: () => assert.fail(), response: null,
       candidates: [new Uint8Array(6)] });
-    assert.throws(() => joint([one(QD), one(QV)], new DemandsWork(), null, limits), ExecutionLimit);
+    assert.throws(() => joint([one(QD), one(QV)], null, limits), ExecutionLimit);
   });
 
   test("fault: resetting fraction work between demands", () => {
@@ -1148,7 +1099,7 @@ describe("named faults", () => {
   });
 
   const single = (q: string, resp: string, cands: Uint8Array[]) =>
-    joint([strict(covered(q, "02", sha(resp)), resp, cands)], new DemandsWork()).outcome;
+    joint([strict(covered(q, "02", sha(resp)), resp, cands)]).outcome;
   test("fault: omitting the author key check", () => {
     assert.equal(single(Q_AUTHOR_K, R_AUTHOR, [A, B, AJ]), "incomplete");
   });

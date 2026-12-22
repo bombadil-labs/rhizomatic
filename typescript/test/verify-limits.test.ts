@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { compareSupport, SupportReport } from "../src/support.ts";
-import { verifySupport, VerifyWork, type ExpectedSide } from "../src/verify.ts";
+import { verifySupport, type ExpectedSide } from "../src/verify.ts";
 import { loweredVerify, verifySupportWith } from "../src/internal/verify.ts";
 import { answerItem, candidatesItem } from "./result-fixture.ts";
 import { rec } from "./hand.ts";
@@ -14,8 +14,8 @@ import {
 
 const lowered = (o: { texts?: number; views?: number; view?: number; supplied?: number; support?: { octets: number; steps: number } }) =>
   loweredVerify({ texts: 16_777_216, views: 64, view: 16_777_216, supplied: 33_554_432, ...o });
-const withLimits = (limits: ReturnType<typeof lowered>, r: SupportReport, b: Intent, a: Intent, lookup: (d: Uint8Array) => unknown, m = new VerifyWork()) =>
-  verifySupportWith(r, expectation(b), expectation(a), lookup, m, limits);
+const withLimits = (limits: ReturnType<typeof lowered>, r: SupportReport, b: Intent, a: Intent, lookup: (d: Uint8Array) => unknown) =>
+  verifySupportWith(r, expectation(b), expectation(a), lookup, limits);
 
 // A 65-field Answer: labels f00…f64 in Text order, each an empty Set({ok Bool}).
 const OK_T = ar("0d", rec(["ok", "00"]));
@@ -28,31 +28,23 @@ describe("retrieval: unusable matches, absence and the order of uses", () => {
       const named = side3(success("candidates", bytes));
       for (const [b, a] of [[named, K], [JK, named]] as const) {
         const r = report(reportOf(b, a, outcome.incompatible()));
-        const m = new VerifyWork();
-        assert.equal(verify(r, b, a, table([bytes]), m), "unverified", what);
-        assert.deepEqual([m.lookups, m.views, m.decodes, m.recomputations], [2, 1, 0, 0], what);
+        assert.equal(verify(r, b, a, table([bytes])), "unverified", what);
       }
     }
   });
-  test("V where Candidates is named before and the 65-field item after: failed with one decode; reversed: ExecutionLimit", () => {
+  test("V where Candidates is named before and the 65-field item after: failed; reversed: ExecutionLimit", () => {
     const vb = side3(success("candidates", ITEM.V));
     const wa = side3(success("candidates", WIDE));
-    const m = new VerifyWork();
-    assert.equal(verify(report(reportOf(vb, wa, outcome.incompatible())), vb, wa, table([ITEM.V, WIDE]), m), "failed");
-    assert.deepEqual([m.decodes, m.recomputations], [1, 0]);
-    const n = new VerifyWork();
-    assert.throws(() => verify(report(reportOf(wa, vb, outcome.incompatible())), wa, vb, table([ITEM.V, WIDE]), n), ExecutionLimit);
-    assert.deepEqual([n.checks, n.decodes, n.recomputations], [1, 1, 0]);
-    assert.equal(n.results.decodings, 1, "the reader's counts are kept when it stops");
+    assert.equal(verify(report(reportOf(vb, wa, outcome.incompatible())), vb, wa, table([ITEM.V, WIDE])), "failed");
+    assert.throws(() => verify(report(reportOf(wa, vb, outcome.incompatible())), wa, vb, table([ITEM.V, WIDE])), ExecutionLimit);
   });
-  test("one digest named at both levels: one request, one decode, each use's level checked", () => {
+  test("one digest named at both levels: one request, each use's level checked", () => {
     const asCand = side3(success("candidates", ITEM.JK));
     const asAns = side3(success("answer", ITEM.JK));
     for (const [b, a] of [[asCand, asAns], [asAns, asCand]] as const) {
       const tab = table([ITEM.JK]);
-      const m = new VerifyWork();
-      assert.equal(verify(report(reportOf(b, a, outcome.insufficient())), b, a, tab, m), "failed");
-      assert.deepEqual([tab.log, m.decodes, m.recomputations], [[sha(ITEM.JK)], 1, 0]);
+      assert.equal(verify(report(reportOf(b, a, outcome.insufficient())), b, a, tab), "failed");
+      assert.deepEqual(tab.log, [sha(ITEM.JK)]);
     }
     // At the same level on both sides it verifies: JK against JK.
     const same = report(reportOf(asCand, asCand, CH3(sixSets([], [], [], []).map(() => "80"))));
@@ -61,10 +53,7 @@ describe("retrieval: unusable matches, absence and the order of uses", () => {
   test("both items in one reply, in either order, among unrelated and equal copies", () => {
     for (const order of [[ITEM.JK, ITEM.K], [ITEM.K, ITEM.JK], [ITEM.V, ITEM.K, ITEM.zero, ITEM.JK, ITEM.K, ITEM.inspect]]) {
       for (const at of [sha(ITEM.JK), sha(ITEM.K)]) {
-        const m = new VerifyWork();
-        assert.equal(verify(report(REPORT3), JK, K, table([], { [at]: order }), m), "verified");
-        assert.equal(m.views, order.length);
-        assert.equal(m.hashes, order.length, "every snapshot is hashed, related or not");
+        assert.equal(verify(report(REPORT3), JK, K, table([], { [at]: order })), "verified");
       }
     }
   });
@@ -74,12 +63,10 @@ describe("host inputs", () => {
   const exp = () => [expectation(JK), expectation(K)] as const;
   const r = () => report(REPORT3);
   const views = () => table([ITEM.JK, ITEM.K]).lookup;
-  test("forged and proxied reports, meters and refusal handles, a non-function lookup and a sealed success throw TypeError", () => {
+  test("forged and proxied reports and refusal handles, a non-function lookup and a sealed success throw TypeError", () => {
     const [b, a] = exp();
     assert.throws(() => verifySupport(Object.create(SupportReport.prototype), b, a, views()), TypeError);
     assert.throws(() => verifySupport(new Proxy(r(), {}), b, a, views()), TypeError);
-    assert.throws(() => verifySupport(r(), b, a, views(), {} as VerifyWork), TypeError);
-    assert.throws(() => verifySupport(r(), b, a, views(), new Proxy(new VerifyWork(), {})), TypeError);
     assert.throws(() => verifySupport(r(), b, a, {} as never), TypeError);
     assert.throws(() => verifySupport(r(), { ...b, observation: received(ITEM.JK) }, a, views()), TypeError);
     assert.throws(() => verifySupport(r(), b, { ...a, observation: new Proxy(received(ITEM.inspect), {}) }, views()), TypeError);
@@ -145,25 +132,8 @@ describe("host inputs", () => {
       Object.defineProperty(reply, 1, { enumerable: true, get: () => { shared.fill(0); return offset; } });
       return reply;
     };
-    const m = new VerifyWork();
-    assert.equal(verifySupport(r(), b, a, lookup, m), "verified");
-    assert.deepEqual([calls, m.views, m.equalities, m.suppliedOctets], [2, 3, 1, 137 + 131 + 131]);
-  });
-  test("meter snapshots are independent and callers cannot submit work to the verifier", () => {
-    const m = new VerifyWork();
-    const [b, a] = exp();
-    assert.equal(verifySupport(r(), b, a, views(), m), "verified");
-    const rows = [0, 0, 0, 1, 0, 0];
-    assert.deepEqual(m.support.outputRows, rows);
-    const snapshot = m.toJSON();
-    (snapshot.support.outputRows as number[]).fill(20);
-    (m.results.work as { hashes: number }).hashes = 20;
-    assert.deepEqual(m.support.outputRows, rows);
-    assert.equal((m.results.work as { hashes: number }).hashes, 2);
-    assert.equal((m.support.work as { hashes: number }).hashes, 1);
-    for (const name of ["addSupport", "addResults", "recomputation", "compared"]) {
-      assert.equal(Object.hasOwn(VerifyWork, name), false, name);
-    }
+    assert.equal(verifySupport(r(), b, a, lookup), "verified");
+    assert.equal(calls, 2);
   });
   test("each pin and digest is owned before reading the next property", () => {
     const [b, a] = exp();
@@ -178,17 +148,15 @@ describe("host inputs", () => {
     const after = { ...a, get expectedPin() { digest.fill(0); return a.expectedPin; } };
     assert.equal(verifySupport(r(), before, after, views()), "verified");
   });
-  test("nested calls on one meter accumulate; neither check sees the other's allowance", () => {
-    const m = new VerifyWork();
+  test("nested calls: neither check sees the other's allowance", () => {
     const [b, a] = exp();
     let inner: string | null = null;
     const lookup = (d: Uint8Array) => {
-      if (inner === null) inner = verifySupport(r(), expectation(JK), expectation(K), views(), m);
+      if (inner === null) inner = verifySupport(r(), expectation(JK), expectation(K), views());
       return views()(d);
     };
-    assert.equal(verifySupportWith(r(), b, a, lookup, m, lowered({ views: 2 })), "verified");
+    assert.equal(verifySupportWith(r(), b, a, lookup, lowered({ views: 2 })), "verified");
     assert.equal(inner, "verified");
-    assert.deepEqual([m.checks, m.lookups, m.views, m.decodes, m.recomputations], [2, 4, 4, 4, 2]);
   });
 });
 
@@ -197,8 +165,8 @@ describe("the new limits", () => {
   test("Texts: 14 octets fit, 13 cross; the UTF-16 length is checked before well-formedness", () => {
     assert.equal(withLimits(lowered({ texts: 14 }), report(REPORT3), JK, K, table([ITEM.JK, ITEM.K]).lookup), "verified");
     assert.throws(() => withLimits(lowered({ texts: 13 }), report(REPORT3), JK, K, table([ITEM.JK, ITEM.K]).lookup), ExecutionLimit);
-    assert.throws(() => verifySupportWith(report(REPORT3), { ...expectation(JK), unit: "\ud800".repeat(9) }, expectation(K), () => [], new VerifyWork(), lowered({ texts: 8 })), ExecutionLimit);
-    assert.throws(() => verifySupportWith(report(REPORT3), { ...expectation(JK), unit: "\ud800" }, expectation(K), () => [], new VerifyWork(), lowered({ texts: 8 })), TypeError);
+    assert.throws(() => verifySupportWith(report(REPORT3), { ...expectation(JK), unit: "\ud800".repeat(9) }, expectation(K), () => [], lowered({ texts: 8 })), ExecutionLimit);
+    assert.throws(() => verifySupportWith(report(REPORT3), { ...expectation(JK), unit: "\ud800" }, expectation(K), () => [], lowered({ texts: 8 })), TypeError);
     // Multibyte: "é" is one UTF-16 unit and two UTF-8 octets.
     const e = { ...JK, unit: "é" };
     const f = { ...K, unit: "é" };
@@ -225,15 +193,11 @@ describe("the new limits", () => {
   });
   test("one view: 137 octets fit, 136 cross; the extent is checked before copying", () => {
     assert.equal(withLimits(lowered({ view: 137 }), report(REPORT3), JK, K, table([ITEM.JK, ITEM.K]).lookup), "verified");
-    const m = new VerifyWork();
-    assert.throws(() => withLimits(lowered({ view: 136 }), report(REPORT3), JK, K, table([ITEM.JK, ITEM.K]).lookup, m), ExecutionLimit);
-    assert.deepEqual([m.views, m.copiedOctets], [0, 32 * 7], "no snapshot: the four pins, two digests and the first request's copy");
+    assert.throws(() => withLimits(lowered({ view: 136 }), report(REPORT3), JK, K, table([ITEM.JK, ITEM.K]).lookup), ExecutionLimit);
   });
   test("supplied octets across both replies: 268 fit, 267 cross on the second reply", () => {
     assert.equal(withLimits(lowered({ supplied: 268 }), report(REPORT3), JK, K, table([ITEM.JK, ITEM.K]).lookup), "verified");
-    const m = new VerifyWork();
-    assert.throws(() => withLimits(lowered({ supplied: 267 }), report(REPORT3), JK, K, table([ITEM.JK, ITEM.K]).lookup, m), ExecutionLimit);
-    assert.deepEqual([m.lookups, m.views], [2, 1]);
+    assert.throws(() => withLimits(lowered({ supplied: 267 }), report(REPORT3), JK, K, table([ITEM.JK, ITEM.K]).lookup), ExecutionLimit);
   });
   test("an expected refusal's steps: the lowered support limit applies", () => {
     const after = side3({ reason: "incomplete", site: [["instructions", 0], ["instructions", 2]] });
@@ -241,29 +205,14 @@ describe("the new limits", () => {
     assert.equal(withLimits(lowered({ support: { octets: 16_777_216, steps: 2 } }), h, JK, after, table([ITEM.JK]).lookup), "verified");
     assert.throws(() => withLimits(lowered({ support: { octets: 16_777_216, steps: 1 } }), h, JK, after, table([ITEM.JK]).lookup), ExecutionLimit);
   });
-  test("a large unrelated table costs nothing; repeated equal views cost linear byte work", () => {
-    const small = new VerifyWork();
-    verify(report(REPORT3), JK, K, table([ITEM.JK, ITEM.K]), small);
+  test("a large unrelated table and repeated equal views still verify", () => {
+    assert.equal(verify(report(REPORT3), JK, K, table([ITEM.JK, ITEM.K])), "verified");
     // 2,000 unrelated items, each filed under its own digest; none is requested.
     const unrelated = Array.from({ length: 2_000 }, (_, i) => ar(tx("unrelated"), int(i)));
-    const large = new VerifyWork();
-    verify(report(REPORT3), JK, K, table([ITEM.JK, ITEM.K, ...unrelated]), large);
-    assert.deepEqual(large.toJSON(), small.toJSON());
+    assert.equal(verify(report(REPORT3), JK, K, table([ITEM.JK, ITEM.K, ...unrelated])), "verified");
     for (let k = 1; k <= 8; k += 1) {
-      const m = new VerifyWork();
-      assert.equal(verify(report(REPORT3), JK, K, table([ITEM.JK, ...Array.from({ length: k }, () => ITEM.K)]), m), "verified");
-      assert.deepEqual([m.views, m.equalities, m.equalOctets, m.hashedOctets, m.suppliedOctets], [1 + k, k - 1, 131 * (k - 1), 137 + 131 * k, 137 + 131 * k]);
+      assert.equal(verify(report(REPORT3), JK, K, table([ITEM.JK, ...Array.from({ length: k }, () => ITEM.K)])), "verified");
     }
-  });
-  test("counts: one check of §3 by hand", () => {
-    const m = new VerifyWork();
-    verify(report(REPORT3), JK, K, table([ITEM.JK, ITEM.K]), m);
-    assert.deepEqual([m.checks, m.textOctets, m.copiedOctets, m.sideFields, m.lookups, m.views, m.suppliedOctets, m.hashes, m.hashedOctets, m.decodes, m.recomputations, m.comparedOctets],
-      // pins 4 × 32, digests 2 × 32, request copies 2 × 32, snapshots 137 + 131
-      [1, 14, 32 * 8 + 268, 12, 2, 2, 268, 2, 268, 2, 1, 305]);
-    const work = (c: unknown) => (c as { work: { copied: number; hashed: number } }).work;
-    assert.deepEqual([m.results.decodings, m.results.inputOctets, work(m.results).hashed], [2, 268, 268]);
-    assert.deepEqual([m.support.comparisons, m.support.outputOctets, work(m.support).hashed], [1, 305, 305]);
   });
 });
 
@@ -304,21 +253,14 @@ describe("result bytes §15 by hand", () => {
 
 describe("result bytes §15: the work behind two digests", () => {
   test("two expensive inputs, each filling its own fresh reader's fraction allowance: verified; the heavy rows disappear", () => {
-    const m = new VerifyWork();
-    assert.equal(verify(report(REPORT15.w), S15.wb, S15.wa, table([ITEM15.wBefore, ITEM15.wAfter]), m), "verified");
-    assert.deepEqual([m.decodes, m.recomputations, m.comparedOctets], [2, 1, 307]);
-    // 1,024 × 1,024 width units per reduced fraction, once per item: two full allowances.
-    assert.equal((m.results.work as { fractions: number }).fractions, 2 * 1_048_576);
+    assert.equal(verify(report(REPORT15.w), S15.wb, S15.wa, table([ITEM15.wBefore, ITEM15.wAfter])), "verified");
     // The local report from the same two results is the same 307 octets and verifies too.
     const local = compareSupport({ ...expectation(S15.wb), observation: received(ITEM15.wBefore) }, { ...expectation(S15.wa), observation: received(ITEM15.wAfter) });
     assert.equal(verify(local, S15.wb, S15.wa, table([ITEM15.wBefore, ITEM15.wAfter])), "verified");
   });
   test("a verdict at 1/2^8184 against one at 2^8192: the report decodes; verification stops at the comparison guard", () => {
     const r = report(REPORT15.q);
-    const m = new VerifyWork();
-    assert.throws(() => verify(r, S15.qb, S15.qa, table([ITEM15.qBefore, ITEM15.qAfter]), m), ExecutionLimit);
-    assert.deepEqual([m.decodes, m.recomputations], [2, 1]);
-    assert.equal(m.support.comparisons, 1, "the stopped calculation's counts are kept");
+    assert.throws(() => verify(r, S15.qb, S15.qa, table([ITEM15.qBefore, ITEM15.qAfter])), ExecutionLimit);
     assert.equal(verify(r, S15.qb, S15.qa, table([ITEM15.qBefore])), "unverified");
     assert.equal(verify(r, S15.qa, S15.qb, table([ITEM15.qBefore, ITEM15.qAfter])), "failed", "mismatched sides fail before lookup");
   });

@@ -1,10 +1,10 @@
 // Conditional calculation of a Basis: spec/alg2/14-basis.md §3 steps 2–4.
 
-import { calculateWith, CALCULATION_LIMITS, CalculationWork, type CalculateBasis } from "./internal/calculation.ts";
+import { calculateWith, CALCULATION_LIMITS, type CalculateBasis } from "./internal/calculation.ts";
 import type { BasisInputs } from "./inputs.ts";
 
 export {
-  BasisCalculation, CalculationWork, CALCULATION_LIMITS, calculationArgument, calculationArgumentItems, calculationContributors, calculationEntryUses, calculationField,
+  BasisCalculation, CALCULATION_LIMITS, calculationArgument, calculationArgumentItems, calculationContributors, calculationEntryUses, calculationField,
   calculationInputs, calculationInstruction, calculationQuestion, calculationRange, calculationRead, calculationReads, calculationResult,
   calculationUse, calculationUses, isBasisCalculation,
   calculationCause, calculationCorrection, calculationCorrections, calculationDecision, calculationHits, calculationIncomingRow,
@@ -25,6 +25,6 @@ export {
   calculationProbes, calculationProbe, calculationProbeReport, calculationProbeUse, type CalculationProbeFields, type CalculationProbeUseFields,
 } from "./internal/calculation.ts";
 
-export function calculateBasis(inputs: BasisInputs, meter: CalculationWork = new CalculationWork()): CalculateBasis {
-  return calculateWith(inputs, meter, CALCULATION_LIMITS);
+export function calculateBasis(inputs: BasisInputs): CalculateBasis {
+  return calculateWith(inputs, CALCULATION_LIMITS);
 }

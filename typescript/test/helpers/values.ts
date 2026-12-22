@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import {
-  checkExpression, compareValues, decodeValue, encodeValue, encodeValuePair, ExpressionWork, makeValue, runExpression, Value, ValueWork,
+  compareValues, decodeValue, encodeValue, encodeValuePair, makeValue, Value,
 } from "../../src/value.ts";
 import { readEmbeddedPair } from "../../src/internal/value/bytes.ts";
 import { hex, sha, unhex } from "../hand.ts";
@@ -42,14 +42,5 @@ export function gcd(a: bigint, b: bigint): bigint {
 export const keyValue = (h: string) => make(key, { kind: "key", key: unhex(h) });
 export const FALSE = make(bool, { kind: "bool", value: false });
 
-/** The nodes a run constructs to wrap v in a one-field record. */
-export const wrapped = (v: Value) => {
-  const meter = new ExpressionWork();
-  const e = checkExpression(["record", [["r", ["literal", v]]]], undefined, [], meter);
-  assert.ok(e.ok);
-  const before = meter.constructedNodes;
-  assert.ok(runExpression(e.expression, undefined, [], meter).ok);
-  return meter.constructedNodes - before;
-};
 /** The expanded nodes of one checked Value, by the strict pair reader. */
-export const valueNodeCount = (v: Value) => readEmbeddedPair(encodeValuePair(v).bytes, 0, new ValueWork())!.nodes;
+export const valueNodeCount = (v: Value) => readEmbeddedPair(encodeValuePair(v).bytes, 0)!.nodes;

@@ -1,15 +1,10 @@
 // Caller run inputs, assignments, restrictions and hooks: spec/alg2/09-programs.md §§3–5.
 
 import { isUint8Array } from "node:util/types";
-import {
-  type ColumnPrefix, makePrefix, PrefixBudget, prefixOctets, type RequestWork,
-} from "../../request.ts";
-import { ExecutionLimit, Work } from "../../restricted.ts";
+import { type ColumnPrefix, makePrefix, PrefixBudget } from "../../request.ts";
+import { ExecutionLimit } from "../../restricted.ts";
 import type { Value } from "../../value.ts";
 import { distinctNames } from "../acquire.ts";
-import { DemandsWork } from "../demands.ts";
-import { SequenceWork } from "../sequence-work.ts";
-import { ProgramWork } from "../program-work.ts";
 import type { ProgramLimits } from "./limits.ts";
 
 export function arrayLength(array: readonly unknown[]): number {
@@ -147,7 +142,7 @@ export interface Assigned {
   readonly columns: readonly number[];
 }
 
-export function snapshotAssignments(assignments: unknown, width: number, meter: ProgramWork, limits: ProgramLimits): Assigned[] {
+export function snapshotAssignments(assignments: unknown, width: number, limits: ProgramLimits): Assigned[] {
   if (!Array.isArray(assignments)) throw new TypeError("the assignments must be an array");
   const n = arrayLength(assignments);
   if (n > limits.assignments) throw new ExecutionLimit(`a run exceeds ${limits.assignments} root assignments`);
@@ -156,7 +151,6 @@ export function snapshotAssignments(assignments: unknown, width: number, meter: 
   for (let i = 0; i < n; i += 1) {
     if (!Object.hasOwn(assignments, i)) throw new TypeError("the assignments have a missing entry");
     const entry: unknown = assignments[i];
-    ProgramWork.assignment(meter);
     if (!Array.isArray(entry) || arrayLength(entry) !== 2) throw new TypeError("an assignment is a [slot, union] pair");
     if (!Object.hasOwn(entry, 0)) throw new TypeError("an assignment is missing its slot name");
     const name: unknown = entry[0];
@@ -173,7 +167,6 @@ export function snapshotAssignments(assignments: unknown, width: number, meter: 
       const length = arrayLength(array);
       if (length > limits.members - members) throw new ExecutionLimit(`a run exceeds ${limits.members} union members`);
       members += length;
-      ProgramWork.members(meter, length);
       if (length === 0) invalid = true;
       active.add(array);
       for (let j = 0; j < length; j += 1) {
@@ -197,7 +190,6 @@ export function snapshotAssignments(assignments: unknown, width: number, meter: 
       active.delete(array);
     };
     walk(union, 1);
-    ProgramWork.flattened(meter, flat.length);
     out.push({ name, invalid, columns: Object.freeze(flat) });
   }
   return out;
@@ -243,7 +235,7 @@ function ownList(array: readonly unknown[], n: number, what: string): unknown[] 
   return out;
 }
 
-export function snapshotRestrictions(input: unknown, meter: ProgramWork, limits: ProgramLimits): Restricted[] {
+export function snapshotRestrictions(input: unknown, limits: ProgramLimits): Restricted[] {
   if (!Array.isArray(input)) throw new TypeError("the restrictions must be an array");
   const n = arrayLength(input);
   if (n > limits.restrictions) throw new ExecutionLimit(`a run exceeds ${limits.restrictions} restrictions`);
@@ -253,7 +245,6 @@ export function snapshotRestrictions(input: unknown, meter: ProgramWork, limits:
   for (let r = 0; r < n; r += 1) {
     if (!Object.hasOwn(input, r)) throw new TypeError("the restrictions have a missing entry");
     const entry: unknown = input[r];
-    ProgramWork.restriction(meter);
     if (!Array.isArray(entry)) throw new TypeError("a restriction is a [path, slot, retained] array");
     const length = arrayLength(entry);
     if (length !== 3 && length !== 4) throw new TypeError("a restriction has three items and an optional override");
@@ -262,14 +253,12 @@ export function snapshotRestrictions(input: unknown, meter: ProgramWork, limits:
     const p = arrayLength(path);
     if (p > limits.pathOrdinals - ordinals) throw new ExecutionLimit(`a run exceeds ${limits.pathOrdinals} path ordinals`);
     ordinals += p;
-    ProgramWork.pathOrdinals(meter, p);
     const steps = ownList(path, p, "a restriction path").map((k) => safePosition(k, "a call ordinal"));
     const child = safePosition(slot, "a slot ordinal");
     if (!Array.isArray(retained)) throw new TypeError("a retained list is an array");
     const m = arrayLength(retained);
     if (m > limits.retained - members) throw new ExecutionLimit(`a run exceeds ${limits.retained} retained members`);
     members += m;
-    ProgramWork.retainedMembers(meter, m);
     const kept = ownList(retained, m, "a retained list").map((x) => {
       if (!Array.isArray(x)) throw new TypeError("a retained member is [i] or [i, j]");
       const w = arrayLength(x);
@@ -288,10 +277,8 @@ export function snapshotRestrictions(input: unknown, meter: ProgramWork, limits:
 const isWellFormed = String.prototype.isWellFormed;
 
 export function snapshotContextColumns(
-  columns: readonly unknown[], width: number, clock: bigint | null, meter: ProgramWork, limits: ProgramLimits, requests: RequestWork,
+  columns: readonly unknown[], width: number, clock: bigint | null, limits: ProgramLimits,
 ): { readonly columns: readonly ContextColumn[]; readonly objects: readonly object[] } {
-  const sw = DemandsWork.sequenceMeter(ProgramWork.demandMeter(meter));
-  const work = ProgramWork.budget(meter);
   const budget = new PrefixBudget();
   let trust = 0;
   // The choice getter may overwrite or resize the authority view. Own each field immediately.
@@ -304,8 +291,6 @@ export function snapshotContextColumns(
       throw new ExecutionLimit(`a table exceeds ${limits.trustOctets} trust octets`);
     }
     trust += n;
-    ProgramWork.trustOctets(meter, n);
-    Work.copy(work, n);
     const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", x);
     const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", x);
     return new Uint8Array(new Uint8Array(buffer, offset, n));
@@ -329,9 +314,7 @@ export function snapshotContextColumns(
     const authority = trustBytes(fields.authority, "authority");
     const choice = trustBytes(fields.choice, "choice");
     const owned = Object.freeze({ authority, choice });
-    const cutoffsBefore = budget.cutoffs;
-    const prefix = makePrefix(column, clock, budget, requests);
-    SequenceWork.column(sw, budget.cutoffs - cutoffsBefore, prefixOctets(prefix));
+    const prefix = makePrefix(column, clock, budget);
     out.push(Object.freeze({ name, generation, profile, trust: owned, prefix }));
     objects.push(raw);
   }

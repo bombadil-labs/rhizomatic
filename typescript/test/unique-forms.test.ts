@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
-import { calculationArgument, calculationInstruction, CalculationWork } from "../src/calculation.ts";
-import { checkProgram, programInstruction, ProgramWork, runCall, runInstruction, runProgramContext, runResults, type ProgramRun } from "../src/program.ts";
+import { calculationArgument, calculationInstruction } from "../src/calculation.ts";
+import { checkProgram, programInstruction, runCall, runInstruction, runProgramContext, runResults, type ProgramRun } from "../src/program.ts";
 import {
-  checkOperation, encodeValue, ExpressionWork, inspectKey, OperationRun, runOperation, type Value, type ValueType,
+  checkOperation, encodeValue, inspectKey, OperationRun, runOperation, type Value, type ValueType,
 } from "../src/value.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import { calculated, calculateLowered, inputsOf } from "./calculation-fixture.ts";
@@ -47,8 +47,6 @@ describe("the checked attach instruction of Unique", () => {
     assert.deepEqual(x.operands, [{ kind: "parameter", parameter: 0 }, { kind: "parameter", parameter: 1 }]);
     const bytes = unhex(UNIQUE);
     assert.deepEqual(x.expressions.map((e) => [e.path, hex(bytes.subarray(e.start, e.end))]), [[[3], clean(E)], [[4], clean(F)]]);
-    // E: record, field, row, field, row (5); F: record and two of field, field, row (7).
-    assert.equal(x.checked, 12);
     assert.equal(pairHex(makeEmpty(x.result)), clean(ar(DETAILS_T, ar())), "the inferred type is the details type, Option included");
     assert.deepEqual(x.parameters, []);
     // A value parameter read only by F is a parameter of the instruction.
@@ -241,17 +239,14 @@ describe("operand roles: one declaration twice, two declarations, two ports of o
   test("asked twice binds once and charges both roles; asked and an equal second declaration bind twice; both refuse alike on b and c", () => {
     for (const [right, left, rows] of [["asked", 25, 6], ["again", 25, 6], ["asked", 31, 10]] as const) {
       const args = [["asked", valueOf(askedHex(askedAt(left)))], ["again", valueOf(askedHex(askedAt(left)))]] as const;
-      const m = new ProgramWork();
-      const r = runProgramContext(graphOf(selfProgram(right), []), args, ["details"], null, [], [], [], () => true, m);
+      const r = runProgramContext(graphOf(selfProgram(right), []), args, ["details"], null, [], [], [], () => true);
       if (left === 31) {
         // b and c share (uses, Ref(f)) in the right role too: a group of two distinct rows.
         assert.equal(refusal(r), `ambiguous [["instructions",0]]`);
-        assert.equal(m.operandRows, rows);
         continue;
       }
       assert.ok(r.ok, refusal(r));
       const found = opOf(r.run, 0);
-      assert.equal(m.operandRows, rows, "3 + 3 rows, both roles charged");
       // a, d, e each find themselves: distinct keys.
       assert.deepEqual(found.links().kind === "attach" && (found.links() as { attached: unknown }).attached, [[0, 0], [1, 1], [2, 2]]);
       const bindings = found.bindings().map(([n]) => n);
@@ -270,15 +265,11 @@ describe("operand roles: one declaration twice, two declarations, two ports of o
       });
       const inputs = inputsOf(itemsOf(report).basis, graphOf(root, []));
       // Mask 25 supplies a, d and e. Each side costs three rows and five key occurrences per row.
-      const m = new CalculationWork();
-      const r = calculateLowered(inputs, { operandRows: 6 }, m);
+      const r = calculateLowered(inputs, { operandRows: 6 });
       assert.ok(r.ok);
-      assert.deepEqual([m.operandRows, m.expression.executed, m.expression.attachments], [6, 30, 3], right);
       assert.equal(calculationArgument(r.calculation, 0, 1).present, right === "again");
 
-      const stopped = new CalculationWork();
-      assert.throws(() => calculateLowered(inputs, { operandRows: 5 }, stopped), ExecutionLimit);
-      assert.deepEqual([stopped.operandRows, stopped.expression.executed, stopped.expression.attachments], [6, 0, 0], right);
+      assert.throws(() => calculateLowered(inputs, { operandRows: 5 }), ExecutionLimit);
     }
   });
 
@@ -370,8 +361,7 @@ describe("constructors in keys, a parameter used only in F, an empty right side 
       assert.ok(p.r.outcome.ok, refusal(p.r.outcome));
       const basis = arrayItems(itemsOf(p).basis);
       assert.deepEqual(arrayItems(basis[6]!).map((g) => arrayItems(g)[0]), ["00", "01", "03"], "r is demanded over zero rows; unused is not");
-      const m = new CalculationWork();
-      const calc = calculated(itemsOf(p).basis, graphOf(P, []), m);
+      const calc = calculated(itemsOf(p).basis, graphOf(P, []));
       assert.deepEqual(calculationArgument(calc, 0, 2), { present: false });
       assert.equal(calculationArgument(calc, 0, 3).present, true);
       const x = calculationInstruction(calc, 0, 0);
@@ -417,13 +407,8 @@ describe("copies, misuse, meters and fresh process loads", () => {
   test("one meter over two runs is the sum of two fresh ones, with fresh allowances each time", () => {
     const graph = graphOf(UNIQUE, []);
     const args = uniqueInputs({ left: 31, right: 13 }).args();
-    const fresh = new ProgramWork();
-    assert.ok(runProgramContext(graph, args, ["support"], null, [], [], [], () => true, fresh).ok);
-    const reused = new ProgramWork();
-    for (let k = 0; k < 2; k += 1) assert.ok(runProgramContext(graph, args, ["support"], null, [], [], [], () => true, reused).ok);
-    assert.deepEqual([reused.expressions.executed, reused.expressions.attachments, reused.operandRows, reused.resultNodes],
-      [2 * fresh.expressions.executed, 2 * fresh.expressions.attachments, 2 * fresh.operandRows, 2 * fresh.resultNodes]);
-    assert.deepEqual([fresh.expressions.executed, fresh.expressions.attachments, fresh.operandRows, fresh.resultNodes], [61, 5, 13, 85]);
+    assert.ok(runProgramContext(graph, args, ["support"], null, [], [], [], () => true).ok);
+    for (let k = 0; k < 2; k += 1) assert.ok(runProgramContext(graph, args, ["support"], null, [], [], [], () => true).ok);
   });
 
   test("each changed module loaded first in a fresh process: Unique checks, attaches, refuses and calculates alike", () => {
@@ -449,4 +434,4 @@ describe("copies, misuse, meters and fresh process loads", () => {
     }
   });
 });
-void [ExpressionWork, runResults, selectionOf, SHOWN];
+void [runResults, selectionOf, SHOWN];

@@ -4,8 +4,7 @@ import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
 import { ExecutionLimit } from "../src/restricted.ts";
 import {
-  checkSummary, compareValues, ExpressionWork, runSummary, SummaryRun, summaryType, type Binding, type CheckedSummary,
-  type ParameterDeclaration, type Value,
+  checkSummary, compareValues, runSummary, SummaryRun, summaryType, type Binding, type CheckedSummary, type ParameterDeclaration, type Value,
 } from "../src/value.ts";
 import { row, type X } from "./helpers/expressions.ts";
 import { checkedSummary } from "./helpers/operations.ts";
@@ -25,8 +24,8 @@ const summarize = (k: string, a: string, e: unknown, reducers: unknown): X => ["
 const same = (a: Value, b: Value, m?: string) => assert.deepEqual(compareValues(a, b), { ok: true, order: "equal" }, m);
 const invalid = (item: unknown, params: readonly ParameterDeclaration[], m?: string) =>
   assert.deepEqual(checkSummary(item, params), { ok: false, reason: "invalid-program" }, m);
-const ran = (s: CheckedSummary, b: readonly Binding[], m?: ExpressionWork): SummaryRun => {
-  const r = runSummary(s, b, m);
+const ran = (s: CheckedSummary, b: readonly Binding[]): SummaryRun => {
+  const r = runSummary(s, b);
   assert.ok(r.ok, "the run succeeds");
   return r.run;
 };
@@ -101,9 +100,7 @@ describe("relations §5 with all six reducers supplied", () => {
   test("work: 58 executed occurrences, none on w's unrequested row; x's orders need two comparisons each", () => {
     // E (field, row) on all five rows: 10. Over x's three rows and y's one: collect 2, list V 2 and its
     // term 2, first's term 2, sum 2, mean 2: 12 per row, 48. Count runs no term.
-    const m = new ExpressionWork();
-    const r = ran(checkedSummary(summarize("K", "A", BY_ITEM, SIX), DECLS), [["K", K5], ["A", A5]], m);
-    assert.equal(m.executed, 58);
+    const r = ran(checkedSummary(summarize("K", "A", BY_ITEM, SIX), DECLS), [["K", K5], ["A", A5]]);
     // x by rank desc: the stable merge sort of offsets [b, c, a] compares c with a, then b with a (a tie
     // broken by the whole row), then appends c: two per order, none for y's singleton.
     assert.equal(r.orderStorage().comparisons, 4);
@@ -284,12 +281,9 @@ describe("inspection and misuse", () => {
     }
     assert.throws(() => s.reducerDirections.call({}), TypeError);
   });
-  test("a reused meter accumulates; each run gets fresh allowances", () => {
-    const m = new ExpressionWork();
-    ran(s, [["K", K5], ["A", A5]], m);
-    const once = m.executed;
-    ran(s, [["K", K5], ["A", A5]], m);
-    assert.equal(m.executed, 2 * once);
+  test("each run gets fresh allowances", () => {
+    ran(s, [["K", K5], ["A", A5]]);
+    ran(s, [["K", K5], ["A", A5]]);
   });
 });
 

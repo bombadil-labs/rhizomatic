@@ -7,14 +7,13 @@ import {
   replayEvaluation, replayItemDigest, replayItemKind, type ReplayItem,
 } from "./replay.ts";
 import { boundColumns, orderNames } from "./retain.ts";
-import { compareRootWith, loweredRoot, RootWork, type RootBinding, type RootLimits } from "./root.ts";
+import { compareRootWith, loweredRoot, type RootBinding, type RootLimits } from "./root.ts";
 import { lowered, PROGRAM_LIMITS, type BoundRoot, type ProgramLimits } from "./program.ts";
-import { prefixRevision, RequestWork, sizeKeyQuestion, type Request } from "../request.ts";
+import { prefixRevision, sizeKeyQuestion, type Request } from "../request.ts";
 import { ExecutionLimit } from "../restricted.ts";
-import { isRecordValue, isValue, ValueWork, type Value } from "../value.ts";
+import { isRecordValue, isValue, type Value } from "../value.ts";
 import { sameCanonical } from "./value/row-match.ts";
 import { compareOctets, sameOctets, suppliedView } from "./octets.ts";
-import { exposeCounts } from "./counts.ts";
 import { lowerLimits, position } from "./host.ts";
 
 export interface QuestionLimits {
@@ -26,51 +25,6 @@ export const QUESTION_LIMITS: QuestionLimits = Object.freeze({ questions: 16_777
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
 export function loweredQuestion(limits: unknown): QuestionLimits {
   return lowerLimits(QUESTION_LIMITS, limits);
-}
-
-function counters() {
-  return {
-    checks: 0, matches: 0, negatives: 0,
-    digestComparisons: 0, digestOctets: 0,
-    contexts: 0,
-    bindings: 0, refusals: 0,
-    appearances: 0, names: 0, nameOctets: 0, nameComparisons: 0, nameCompared: 0,
-    revisionComparisons: 0, revisionCompared: 0,
-    questions: 0, built: 0, questionOctets: 0,
-    links: 0, lookups: 0, positions: 0,
-  };
-}
-type Counters = ReturnType<typeof counters>;
-export interface QuestionWork extends Readonly<Counters> {}
-let countsOf: (meter: unknown) => Counters;
-let rootOfMeter: (meter: QuestionWork) => RootWork;
-let valueOfMeter: (meter: QuestionWork) => ValueWork;
-let requestOfMeter: (meter: QuestionWork) => RequestWork;
-
-export class QuestionWork {
-  readonly #counts = counters();
-  readonly #root = new RootWork();
-  readonly #value = new ValueWork();
-  readonly #request = new RequestWork();
-
-  static {
-    exposeCounts(QuestionWork, counters(), (m: QuestionWork) => m.#counts);
-    countsOf = (meter) => {
-      if (typeof meter !== "object" || meter === null || !(#counts in meter)) throw new TypeError("the meter must be a QuestionWork");
-      return (meter as QuestionWork).#counts;
-    };
-    rootOfMeter = (meter) => meter.#root;
-    valueOfMeter = (meter) => meter.#value;
-    requestOfMeter = (meter) => meter.#request;
-  }
-
-  get root() { return this.#root; }
-  get value() { return this.#value; }
-  get request() { return this.#request; }
-
-  toJSON() {
-    return { ...this.#counts };
-  }
 }
 
 interface DescriptionState {
@@ -120,24 +74,17 @@ export function questionRoot(x: ReplayQuestion): RootBinding { return descriptio
 export function questionRevisions(x: ReplayQuestion): number { return descriptionOf(x).columns.length; }
 export function questionRequests(x: ReplayQuestion): number { return descriptionOf(x).questions.length; }
 
-/** The recipient's original table position behind revision position i. One position examined. */
-export function questionRevisionColumn(x: ReplayQuestion, i: number, meter: QuestionWork = new QuestionWork()): number {
-  const c = countsOf(meter);
+/** The recipient's original table position behind revision position i. */
+export function questionRevisionColumn(x: ReplayQuestion, i: number): number {
   const s = descriptionOf(x);
-  const j = s.columns[position(i, s.columns.length, "description")]!;
-  c.lookups++;
-  c.positions++;
-  return j;
+  return s.columns[position(i, s.columns.length, "description")]!;
 }
 
-export function questionRequest(x: ReplayQuestion, p: number, meter: QuestionWork = new QuestionWork()): {
+export function questionRequest(x: ReplayQuestion, p: number): {
   readonly revision: number; readonly column: number; readonly question: Request;
 } {
-  const c = countsOf(meter);
   const s = descriptionOf(x);
   const k = position(p, s.questions.length, "description");
-  c.lookups++;
-  c.positions++;
   return { revision: s.requestRevisions[k]!, column: s.requestColumns[k]!, question: s.questions[k]! };
 }
 
@@ -149,8 +96,6 @@ export const NEGATIVE: MatchQuestionResult = Object.freeze({ ok: false });
 
 /** What the checks before binding established, for the driver alone. */
 export interface Begun {
-  readonly counts: Counters;
-  readonly root: RootWork;
   readonly limits: QuestionLimits;
   readonly rootLimits: RootLimits;
   readonly programLimits: ProgramLimits;
@@ -160,19 +105,10 @@ export interface Begun {
   readonly invocation: InvocationIdentity;
 }
 
-/** Exact octets through the first difference; a digest comparison. */
-function sameDigest(c: Counters, a: Uint8Array, b: Uint8Array): boolean {
-  c.digestComparisons++;
-  const [same, examined] = sameOctets(a, b);
-  c.digestOctets += examined;
-  return same;
-}
-
 export function beginQuestion(
-  meter: unknown, requested: unknown, rootLimits: unknown, programLimits: unknown,
+  requested: unknown, rootLimits: unknown, programLimits: unknown,
   expected: unknown, replay: unknown, evaluation: unknown, basis: unknown, invocation: unknown, context: unknown,
 ): Begun | null {
-  const c = countsOf(meter);
   const limits = loweredQuestion(requested);
   const rl = loweredRoot(rootLimits);
   const pl = programLimits === PROGRAM_LIMITS ? PROGRAM_LIMITS : lowered(programLimits);
@@ -184,61 +120,38 @@ export function beginQuestion(
   if (!isBasis(basis)) throw new TypeError("expected a BasisItem");
   if (!isInvocationIdentity(invocation) || identityKind(invocation) !== "root") throw new TypeError("expected a root InvocationIdentity");
   if (!isValue(context) || !isRecordValue(context)) throw new TypeError("the context is one checked Value of a named record");
-  c.checks++;
-  const negative = (): null => {
-    c.negatives++;
-    return null;
-  };
-  if (!sameDigest(c, digest, replayItemDigest(replay))) return negative();
-  if (!sameDigest(c, replayEvaluation(replay), replayItemDigest(evaluation))) return negative();
-  if (!sameDigest(c, replayBasis(replay), basisDigest(basis))) return negative();
-  if (!sameDigest(c, evaluationInvocation(evaluation), identityDigest(invocation))) return negative();
+  if (!sameOctets(digest, replayItemDigest(replay))) return null;
+  if (!sameOctets(replayEvaluation(replay), replayItemDigest(evaluation))) return null;
+  if (!sameOctets(replayBasis(replay), basisDigest(basis))) return null;
+  if (!sameOctets(evaluationInvocation(evaluation), identityDigest(invocation))) return null;
   // Step 3: the received context, already bounded, against the recipient's, type then payload.
-  c.contexts++;
-  if (!sameCanonical(evaluationContext(evaluation), context as Value, valueOfMeter(meter as QuestionWork))) return negative();
+  if (!sameCanonical(evaluationContext(evaluation), context as Value)) return null;
   return Object.freeze({
-    counts: c, root: rootOfMeter(meter as QuestionWork), limits, rootLimits: rl, programLimits: pl,
+    limits, rootLimits: rl, programLimits: pl,
     replay, evaluation, basis, invocation,
   });
 }
 
-export function finishQuestion(begun: Begun, bound: BoundRoot, binding: RootBinding, meter: unknown): MatchQuestionResult {
-  const c = begun.counts;
-  const negative = (): MatchQuestionResult => {
-    c.negatives++;
-    return NEGATIVE;
-  };
+export function finishQuestion(begun: Begun, bound: BoundRoot, binding: RootBinding): MatchQuestionResult {
   // Step 4: the genuine root against the received one, even when the digests agree.
-  if (!compareRootWith(binding, begun.invocation, begun.root)) return negative();
+  if (!compareRootWith(binding, begun.invocation)) return NEGATIVE;
 
   const ev = begun.evaluation;
-  const used = boundColumns(bound.columns.length, bound.slots, bound.changed, () => void c.appearances++);
-  c.names += used.length;
+  const used = boundColumns(bound.columns.length, bound.slots, bound.changed);
   const n = evaluationRevisions(ev);
-  c.revisionComparisons++;
-  if (used.length !== n) return negative();
-  const { names, order } = orderNames(bound.columns, used, (octets) => void (c.nameOctets += octets), (examined) => {
-    c.nameComparisons++;
-    c.nameCompared += examined;
-  });
+  if (used.length !== n) return NEGATIVE;
+  const { names, order } = orderNames(bound.columns, used);
   const utf8 = new TextEncoder();
   const columns = new Int32Array(n);
   for (let i = 0; i < n; i += 1) {
     const j = used[order[i]!]!;
     const received = evaluationRevision(ev, i);
-    const [byName, nameExamined] = compareOctets(names[order[i]!]!, utf8.encode(received.name));
-    c.revisionComparisons++;
-    c.revisionCompared += nameExamined;
-    if (byName !== 0) return negative();
-    const [byRevision, revisionExamined] = compareOctets(prefixRevision(bound.columns[j]!.prefix), received.revision);
-    c.revisionComparisons++;
-    c.revisionCompared += revisionExamined;
-    if (byRevision !== 0) return negative();
+    if (compareOctets(names[order[i]!]!, utf8.encode(received.name)) !== 0) return NEGATIVE;
+    if (compareOctets(prefixRevision(bound.columns[j]!.prefix), received.revision) !== 0) return NEGATIVE;
     columns[i] = j;
   }
 
   // Step 6: one q per request, in wire order, from its revision position's matched column.
-  const qm = requestOfMeter(meter as QuestionWork);
   const m = evaluationRequests(ev);
   const requestRevisions = new Int32Array(m);
   const requestColumns = new Int32Array(m);
@@ -247,19 +160,14 @@ export function finishQuestion(begun: Begun, bound: BoundRoot, binding: RootBind
   for (let p = 0; p < m; p += 1) {
     const e = evaluationQuestion(ev, p);
     const j = columns[e.revision]!;
-    const sized = sizeKeyQuestion(bound.columns[j]!.prefix, e.index, e.key, qm);
+    const sized = sizeKeyQuestion(bound.columns[j]!.prefix, e.index, e.key);
     if (sized === null) throw new Error("a recorded key has none of its index's schemas");
-    c.questions++;
     if (sized.octets > room) throw new ExecutionLimit(`the recorded questions exceed ${begun.limits.questions} octets`);
     room -= sized.octets;
-    c.questionOctets += sized.octets;
     questions.push(sized.build());
-    c.built++;
     requestRevisions[p] = e.revision;
     requestColumns[p] = j;
   }
-  c.links += n + m;
-  c.matches++;
   return Object.freeze({
     ok: true,
     description: constructDescription(Object.freeze({

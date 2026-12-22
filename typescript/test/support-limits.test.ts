@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ExecutionLimit, FRACTION_BUDGET, Work } from "../src/restricted.ts";
+import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
 import * as support from "../src/internal/value/support.ts";
-import { encodeValuePair, makeValue, ValueWork } from "../src/value.ts";
-import { PortableResult, resultField, ResultWork } from "../src/result.ts";
+import { encodeValuePair } from "../src/value.ts";
+import { PortableResult, resultField } from "../src/result.ts";
 import {
   compareSupport, decodeSupport, isSupportReport, supportBytes, supportChange, supportDigest, supportLength, supportOutcome, SupportReport,
-  supportSide, supportTypes, SupportWork, type SupportSideInput,
+  supportSide, supportTypes, type SupportSideInput,
 } from "../src/support.ts";
 import { compareSupportWith, decodeSupportWith, loweredSupport, SUPPORT_LIMITS } from "../src/internal/support.ts";
 import { answerItem, candidatesItem, refusalItem } from "./result-fixture.ts";
@@ -126,13 +126,8 @@ describe("calculation: host reads, pins and handles", () => {
     class Boom extends Error {}
     assert.throws(() => compareSupport({ ...b, get unit(): string { throw new Boom(); } }, a), Boom);
   });
-  test("forged and proxied meters and handles; bad side names and change names", () => {
+  test("forged and proxied handles; bad side names and change names", () => {
     const [b, a] = inputs();
-    for (const meter of [{}, new ValueWork(), new ResultWork(), new Proxy(new SupportWork(), {}), new Work()]) {
-      assert.throws(() => compareSupport(b, a, meter as SupportWork), TypeError);
-      assert.throws(() => decodeSupport(unhex(REPORT), undefined, meter as SupportWork), TypeError);
-    }
-    assert.throws(() => new SupportWork({} as ValueWork), TypeError);
     const r = compareSupport(b, a);
     const fakes: unknown[] = [{}, null, new Proxy(r, {}), Object.create(SupportReport.prototype), received(ITEM.before)];
     for (const f of fakes) {
@@ -144,17 +139,14 @@ describe("calculation: host reads, pins and handles", () => {
     assert.throws(() => supportSide(r, "middle" as "before"), TypeError);
     assert.throws(() => supportChange(r, "changes" as "addedSupport"), TypeError);
   });
-  test("nested and successive calls on one meter add up", () => {
+  test("nested and successive calls both produce the canonical report", () => {
     const [b, a] = inputs();
-    const m = new SupportWork();
     let inner: SupportReport | null = null;
-    const nesting = { ...b, get unit() { inner = compareSupport(b, a, m); return "label"; } };
-    const outer = compareSupport(nesting, a, m);
+    const nesting = { ...b, get unit() { inner = compareSupport(b, a); return "label"; } };
+    const outer = compareSupport(nesting, a);
     assert.equal(hex(supportBytes(outer)), REPORT);
     assert.equal(hex(supportBytes(inner!)), REPORT);
-    assert.deepEqual([m.comparisons, m.outputOctets, m.rows, m.outputRows], [2, 610, 10, [0, 0, 0, 2, 0, 0]]);
-    decodeSupport(unhex(REPORT), undefined, m);
-    assert.deepEqual([m.decodings, m.inputOctets, m.outputRows], [1, 305, [0, 0, 0, 3, 0, 0]]);
+    assert.ok(decodeSupport(unhex(REPORT)).ok);
   });
 });
 
@@ -191,37 +183,31 @@ describe("decoding: host arguments and ownership", () => {
     }
     const big = new Uint8Array(SUPPORT_LIMITS.octets + 1);
     assert.throws(() => decodeSupport(big, new Uint8Array(31)), TypeError);
-    const m = new SupportWork();
-    assert.throws(() => decodeSupport(big, undefined, m), ExecutionLimit);
-    assert.deepEqual([m.inputOctets, m.value.work.copied, m.value.work.framed], [0, 0, 0], "bounded before copying");
+    assert.throws(() => decodeSupport(big), ExecutionLimit);
   });
 });
 
 describe("the octet ceiling in both directions (lowered privately)", () => {
   test("the 305-octet changes report fits at 305 and stops at 304 when computing and receiving", () => {
     const [b, a] = inputs();
-    assert.equal(hex(supportBytes(compareSupportWith(b, a, new SupportWork(), lim({ octets: 305 })))), REPORT);
-    const m = new SupportWork();
-    assert.throws(() => compareSupportWith(b, a, m, lim({ octets: 304 })), ExecutionLimit);
-    assert.deepEqual([m.outputOctets, m.value.work.hashed], [0, 0]);
-    assert.ok(decodeSupportWith(unhex(REPORT), undefined, new SupportWork(), lim({ octets: 305 })).ok);
-    const n = new SupportWork();
-    assert.throws(() => decodeSupportWith(unhex(REPORT), undefined, n, lim({ octets: 304 })), ExecutionLimit);
-    assert.deepEqual([n.value.work.copied, n.value.work.framed], [0, 0]);
+    assert.equal(hex(supportBytes(compareSupportWith(b, a, lim({ octets: 305 })))), REPORT);
+    assert.throws(() => compareSupportWith(b, a, lim({ octets: 304 })), ExecutionLimit);
+    assert.ok(decodeSupportWith(unhex(REPORT), undefined, lim({ octets: 305 })).ok);
+    assert.throws(() => decodeSupportWith(unhex(REPORT), undefined, lim({ octets: 304 })), ExecutionLimit);
   });
   test("a status report fits at its own length; host Text is bounded by its UTF-16 length before it is measured", () => {
     const [b] = inputs();
     const a = base(obs.missing());
     const item = reportHex(B, a, outcome.status());
     const n = unhex(item).length;
-    assert.equal(hex(supportBytes(compareSupportWith(b, sideInput(a, "missing"), new SupportWork(), lim({ octets: n })))), item);
-    assert.throws(() => compareSupportWith(b, sideInput(a, "missing"), new SupportWork(), lim({ octets: n - 1 })), ExecutionLimit);
+    assert.equal(hex(supportBytes(compareSupportWith(b, sideInput(a, "missing"), lim({ octets: n })))), item);
+    assert.throws(() => compareSupportWith(b, sideInput(a, "missing"), lim({ octets: n - 1 })), ExecutionLimit);
     // A unit of 306 code units cannot fit 305 octets, even one that is not well-formed.
-    assert.throws(() => compareSupportWith({ ...b, unit: "u".repeat(306) }, sideInput(a, "missing"), new SupportWork(), lim({ octets: 305 })), ExecutionLimit);
-    assert.throws(() => compareSupportWith({ ...b, unit: "\uD800".repeat(306) }, sideInput(a, "missing"), new SupportWork(), lim({ octets: 305 })), ExecutionLimit);
-    assert.throws(() => compareSupportWith({ ...b, unit: "\uD800" }, sideInput(a, "missing"), new SupportWork(), lim({ octets: 305 })), TypeError);
+    assert.throws(() => compareSupportWith({ ...b, unit: "u".repeat(306) }, sideInput(a, "missing"), lim({ octets: 305 })), ExecutionLimit);
+    assert.throws(() => compareSupportWith({ ...b, unit: "\uD800".repeat(306) }, sideInput(a, "missing"), lim({ octets: 305 })), ExecutionLimit);
+    assert.throws(() => compareSupportWith({ ...b, unit: "\uD800" }, sideInput(a, "missing"), lim({ octets: 305 })), TypeError);
     // Three-octet scalars: 102 of them fit a 305-octet bound by length, but their 306 octets do not.
-    assert.throws(() => compareSupportWith({ ...b, unit: "€".repeat(102) }, sideInput(a, "missing"), new SupportWork(), lim({ octets: 305 })), ExecutionLimit);
+    assert.throws(() => compareSupportWith({ ...b, unit: "€".repeat(102) }, sideInput(a, "missing"), lim({ octets: 305 })), ExecutionLimit);
   });
 });
 
@@ -239,11 +225,11 @@ describe("the site ceiling", () => {
     const [b] = inputs();
     const r = received(refusalItem("incomplete", steps(2)));
     const a = sideInput(base(obs.refusal("incomplete", steps(2))), r);
-    assert.ok(isSupportReport(compareSupportWith(b, a, new SupportWork(), lim({ steps: 2 }))));
-    assert.throws(() => compareSupportWith(b, a, new SupportWork(), lim({ steps: 1 })), ExecutionLimit);
-    assert.ok(decodeSupportWith(unhex(report(2)), undefined, new SupportWork(), lim({ steps: 2 })).ok);
-    assert.throws(() => decodeSupportWith(unhex(report(2)), undefined, new SupportWork(), lim({ steps: 1 })), ExecutionLimit);
-    assert.deepEqual(decodeSupportWith(unhex(report(2, "preview.0")), undefined, new SupportWork(), lim({ steps: 1 })), { ok: false, reason: "unsupported" });
+    assert.ok(isSupportReport(compareSupportWith(b, a, lim({ steps: 2 }))));
+    assert.throws(() => compareSupportWith(b, a, lim({ steps: 1 })), ExecutionLimit);
+    assert.ok(decodeSupportWith(unhex(report(2)), undefined, lim({ steps: 2 })).ok);
+    assert.throws(() => decodeSupportWith(unhex(report(2)), undefined, lim({ steps: 1 })), ExecutionLimit);
+    assert.deepEqual(decodeSupportWith(unhex(report(2, "preview.0")), undefined, lim({ steps: 1 })), { ok: false, reason: "unsupported" });
   });
 });
 
@@ -261,18 +247,12 @@ describe("numeric limits on the report a fresh reader receives", () => {
     const input = (...extra: string[]) => side("02", "820c0a", ar(), triple(...extra));
     const fit = input();
     const over = input(ar("01", "00", "01"));
-    const m = new SupportWork();
     for (let i = 0; i < 2; i++) {
-      const report = compareSupport(fit, fit, m);
-      const reader = new SupportWork();
-      assert.ok(decodeSupport(supportBytes(report), supportDigest(report), reader).ok);
-      assert.equal(reader.value.work.fractions, FRACTION_BUDGET);
+      const report = compareSupport(fit, fit);
+      assert.ok(decodeSupport(supportBytes(report), supportDigest(report)).ok);
     }
-    assert.equal(m.value.work.fractions, 0, "sizing predicts the next read without spending the caller's decode budget");
     for (const [b, a] of [[fit, over], [over, fit], [over, over]] as const) {
-      const stop = new SupportWork();
-      assert.throws(() => compareSupport(b, a, stop), /fraction check exceeds/);
-      assert.deepEqual([stop.outputOctets, stop.value.valueNodes, stop.value.work.hashed], [0, 0, 0]);
+      assert.throws(() => compareSupport(b, a), /fraction check exceeds/);
     }
   });
 
@@ -284,9 +264,7 @@ describe("numeric limits on the report a fresh reader receives", () => {
     const a = input(2n ** 4096n);
     assert.throws(() => compareSupport(b, a), /fraction check exceeds/);
     const same = compareSupport(a, a);
-    const m = new SupportWork();
-    assert.ok(decodeSupport(supportBytes(same), supportDigest(same), m).ok);
-    assert.equal(m.value.work.fractions, 0);
+    assert.ok(decodeSupport(supportBytes(same), supportDigest(same)).ok);
   });
 
   test("dropping a middle verdict makes a new pair of adjacent Numbers", () => {
@@ -300,9 +278,7 @@ describe("numeric limits on the report a fresh reader receives", () => {
     assert.ok(decodeSupport(supportBytes(fit), supportDigest(fit)).ok);
     const wide = input(small, one, number(2n ** 8192n));
     for (const [b, a] of [[wide, mid], [mid, wide]] as const) {
-      const m = new SupportWork();
-      assert.throws(() => compareSupport(b, a, m), /Number comparison exceeds/);
-      assert.deepEqual([m.outputOctets, m.value.valueNodes, m.value.work.hashed], [0, 0, 0]);
+      assert.throws(() => compareSupport(b, a), /Number comparison exceeds/);
     }
     // The same extreme widths are fine with the middle row still present.
     const all = compareSupport(wide, input());
@@ -341,82 +317,22 @@ describe("type levels, nodes and fractions on receipt (each implied relation sep
     assert.ok(decodeSupport(unhex(q(125))).ok);
     assert.throws(() => decodeSupport(unhex(q(126))), ExecutionLimit);
   });
-  test("fractions: one budget split across two sets, and with any earlier use of the Work", () => {
+  test("fractions: one budget split across two sets", () => {
     const d = 2n ** 8184n + 1n;
     const row = (n: bigint) => ar(ar(int(n), int(d)), "f5");
     assert.equal(512 * 1024 * 2, FRACTION_BUDGET);
     const report = (n2: bigint) => reportHex(B, A, outcome.changes("01", "00", "00", [ar(row(2n ** 4088n)), ar(row(n2)), "80", "80", "80", "80"]));
     assert.throws(() => decodeSupport(unhex(report(2n ** 4096n))), ExecutionLimit, "513 × 1,024 in the second set crosses");
-    const m = new SupportWork();
-    assert.ok(decodeSupport(unhex(report(2n ** 4088n)), undefined, m).ok);
-    assert.equal(m.value.work.fractions, FRACTION_BUDGET);
+    assert.ok(decodeSupport(unhex(report(2n ** 4088n))).ok);
     const small = reportHex(B, A, outcome.changes("01", "00", "00", [ar(ar(ar(int(1), int(3)), "f5")), "80", "80", "80", "80", "80"]));
-    assert.throws(() => decodeSupport(unhex(small), undefined, m), ExecutionLimit);
-    assert.ok(decodeSupport(unhex(small), undefined, new SupportWork()).ok);
-  });
-});
-
-describe("the comparison bound: many witnesses per pair, either side large", () => {
-  const w = (i: number) => `w${String(i).padStart(5, "0")}`;
-  const item = (groups: readonly (readonly [string, readonly number[]])[]) => candidatesItem(
-    [["v", T3.v, ar(...groups.map(([q]) => ar(tx(q), "f5")))]],
-    [["s", T3.s, ar(...groups.flatMap(([q, ws]) => ws.map((i) => ar(tx(q), "f5", tx(w(i))))))]],
-  );
-  const range = (from: number, n: number, step = 1) => Array.from({ length: n }, (_, i) => from + i * step);
-  const run = (b: readonly (readonly [string, readonly number[]])[], a: readonly (readonly [string, readonly number[]])[]) => {
-    const bi = item(b);
-    const ai = item(a);
-    const m = new SupportWork();
-    const r = compareSupport(sideInput(base(obs.candidates(sha(bi))), received(bi)), sideInput(base(obs.candidates(sha(ai))), received(ai)), m);
-    assert.equal(supportOutcome(r), "changes");
-    const n = m.rows;
-    // The stated bound: pairs ≤ 2(|A| + |B|) + |S| + |T|, witnesses ≤ |S| + |T|, so at most 2n comparisons.
-    assert.ok(m.pairComparisons + m.witnessComparisons <= 2 * n);
-    assert.equal(m.value.comparisons, m.pairComparisons + m.witnessComparisons, "no other row comparison");
-    return m;
-  };
-  const N = 2_000;
-  test("identical, disjoint-separated, interleaved and overlapping groups: exact counts", () => {
-    // One verdict: split costs N and M, the merge 1. Identical groups: N witness comparisons.
-    let m = run([["z", range(0, N)]], [["z", range(0, N)]]);
-    assert.deepEqual([m.pairComparisons, m.witnessComparisons, m.outputRows], [2 * N + 1, N, [0, 0, 0, 0, 0, 0]]);
-    // Separated: every before witness is below every after witness: N comparisons, then the rest added.
-    m = run([["z", range(0, N)]], [["z", range(N, N)]]);
-    assert.deepEqual([m.pairComparisons, m.witnessComparisons, m.outputRows], [2 * N + 1, N, [0, 0, N, N, 0, 0]]);
-    // Interleaved evens and odds: 2N − 1.
-    m = run([["z", range(0, N, 2)]], [["z", range(1, N, 2)]]);
-    assert.deepEqual([m.pairComparisons, m.witnessComparisons, m.outputRows], [2 * N + 1, 2 * N - 1, [0, 0, N, N, 0, 0]]);
-    // Overlapping by half: N/2 removed, N/2 kept with one comparison each, then N/2 added: N comparisons.
-    m = run([["z", range(0, N)]], [["z", range(N / 2, N)]]);
-    assert.deepEqual([m.pairComparisons, m.witnessComparisons, m.outputRows], [2 * N + 1, N, [0, 0, N / 2, N / 2, 0, 0]]);
-  });
-  test("a large group on one side only: no witness comparisons", () => {
-    let m = run([["z", range(0, N)]], [["z", []]]);
-    assert.deepEqual([m.pairComparisons, m.witnessComparisons, m.outputRows], [N + 1, 0, [0, 0, 0, N, 0, 0]]);
-    m = run([["z", []]], [["z", range(0, N)]]);
-    assert.deepEqual([m.pairComparisons, m.witnessComparisons, m.outputRows], [N + 1, 0, [0, 0, N, 0, 0, 0]]);
-  });
-  test("many pairs, some continuing, some not, and unmatched rows on both sides", () => {
-    // Before: verdicts a, c, e, each with 300 witnesses; support also for b and d (unmatched). After: c, d, e.
-    const bi = candidatesItem([["v", T3.v, ar(...["a", "c", "e"].map((q) => ar(tx(q), "f5")))]],
-      [["s", T3.s, ar(...["a", "b", "c", "d", "e"].flatMap((q) => range(0, 300).map((i) => ar(tx(q), "f5", tx(w(i))))))]]);
-    const ai = candidatesItem([["v", T3.v, ar(...["c", "d", "e"].map((q) => ar(tx(q), "f5")))]],
-      [["s", T3.s, ar(...["b", "c", "d", "e"].flatMap((q) => range(q === "e" ? 150 : 0, 300).map((i) => ar(tx(q), "f5", tx(w(i))))))]]);
-    const m = new SupportWork();
-    const r = compareSupport(sideInput(base(obs.candidates(sha(bi))), received(bi)), sideInput(base(obs.candidates(sha(ai))), received(ai)), m);
-    // addedVerdicts d; removedVerdicts a; e loses 0..149 and gains 300..449; c unchanged;
-    // unmatchedBefore b and d (600); unmatchedAfter b (300).
-    assert.deepEqual(m.outputRows, [1, 1, 150, 150, 600, 300]);
-    assert.ok(m.pairComparisons + m.witnessComparisons <= 2 * m.rows);
-    assert.equal(supportOutcome(r), "changes");
+    assert.ok(decodeSupport(unhex(small)).ok);
   });
 });
 
 describe("checked changes across module boundaries", () => {
   test("only a calculation can write changes, even with a received delta in hand", () => {
-    const meter = new ValueWork();
     const alleged = outcome.changes("02", "00", "02", ["80", "80", "80", ar(Krow), "80", "80"]);
-    const claim = support.readSupportChanges(unhex(alleged), 0, meter);
+    const claim = support.readSupportChanges(unhex(alleged), 0);
     assert.ok(claim);
     assert.equal("write" in claim, false);
     assert.equal("write" in claim.delta, false);
@@ -425,7 +341,7 @@ describe("checked changes across module boundaries", () => {
       const r = received(h);
       return [resultField(r, "answer", 0).value, resultField(r, "candidates", 0).value] as const;
     };
-    const calc = support.computeSupportDelta(...pair(ITEM.before), ...pair(ITEM.after), meter);
+    const calc = support.computeSupportDelta(...pair(ITEM.before), ...pair(ITEM.after));
     assert.ok(calc);
     const actual = outcome.changes("02", "00", "02", SETS);
     const n = unhex(actual).length;
@@ -438,40 +354,26 @@ describe("checked changes across module boundaries", () => {
     assert.throws(() => calc.write(0, SUPPORT_LIMITS.octets + 1), TypeError);
   });
 
-  test("a forged typed meter fails before an early return on a mismatched schema", () => {
-    const scalar = makeValue({ kind: "bool" }, { kind: "bool", value: false });
-    assert.ok(scalar.ok);
-    const v = scalar.value;
-    assert.equal(support.computeSupportDelta(v, v, v, v, new ValueWork()), null);
-    for (const fake of [Object.create(ValueWork.prototype), new Proxy(new ValueWork(), {}), new ValueWork(Object.create(Work.prototype))]) {
-      assert.throws(() => support.computeSupportDelta(v, v, v, v, fake), TypeError);
-      assert.throws(() => support.readSupportChanges(new Uint8Array(), 0, fake), TypeError);
-    }
-  });
-
   test("a standalone changes read owns byte payloads and checks framing at the offset", () => {
     const row = ar(tx("z"), "f5", bs(P1));
     const h = outcome.changes("02", "00", "06", ["80", "80", ar(row), "80", "80", "80"]);
     const pool = Buffer.from("ff" + h + "ff", "hex");
-    const m = new ValueWork();
-    const read = support.readSupportChanges(pool, 1, m);
+    const read = support.readSupportChanges(pool, 1);
     assert.ok(read);
     assert.equal(read.end, pool.length - 1);
     pool.fill(0);
     const set = support.supportDeltaSet(read.delta, 2);
     const ty = ar("0d", rec(["question", "02"], ["verdict", "00"], ["witness", "06"]));
     assert.equal(hex(encodeValuePair(set).bytes), ar(ty, ar(row)));
-    assert.equal(support.readSupportChanges(unhex("980a" + h.slice(2)), 0, m), null);
+    assert.equal(support.readSupportChanges(unhex("980a" + h.slice(2)), 0), null);
     assert.throws(() => support.supportDeltaSet(new Proxy(read.delta, {}), 0), TypeError);
     assert.throws(() => support.supportDeltaSet(read.delta, 6), RangeError);
   });
 
-  test("a missing pin settles availability without inspecting any result fields", () => {
+  test("a missing pin settles availability as insufficient-observation", () => {
     const [b, a] = inputs();
     for (const [left, right] of [[{ ...b, actualPin: null }, a], [b, { ...a, actualPin: null }]] as const) {
-      const m = new SupportWork();
-      assert.equal(supportOutcome(compareSupport(left, right, m)), "insufficient-observation");
-      assert.deepEqual([m.fields, m.rows, m.value.typeChecks, m.value.comparisons], [0, 0, 0, 0]);
+      assert.equal(supportOutcome(compareSupport(left, right)), "insufficient-observation");
     }
   });
 });
