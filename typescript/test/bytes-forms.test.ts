@@ -31,8 +31,8 @@ import {
   ALPHA_T, ALPHABET, alphabet, alphabetInputs, alphabetRun, ar, bs, clean, CLIPS, expand, f1, hex, itemsOf, numP, OCTETS_E, OPENED, OUTPUTS, PARAMS,
   SITES_T, sha, tx, unhex, USED, valueOf,
 } from "./alphabet-fixture.ts";
-import { lit } from "./helpers/expressions.ts";
-import { both, guarded, invalidX } from "./helpers/guards.ts";
+import { guarded, invalidExpression, lit } from "./helpers/expressions.ts";
+import { both } from "./helpers/programs.ts";
 import { bool, list, num, record, target, text, type Ty } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
 
@@ -200,18 +200,18 @@ describe("types: homonymous record fields, Target and Option", () => {
     assert.equal(evaluate(fld(["row"], "media"), [], [], [ROW, row]).value, "f5");
     assert.equal(evaluate(fld(["row"], "octets"), [], [], [ROW, row]).value, tx("x"));
     assert.equal(evaluate(fld(fld(["row"], "data"), "octets"), [], [], [ROW, row]).value, listP([1]));
-    invalidX(fld(fld(["row"], "media"), "octets"), [], ROW, "a Bool has no octets");
+    invalidExpression(fld(fld(["row"], "media"), "octets"), ROW, [], "a Bool has no octets");
     const params: ParameterDeclaration[] = [["t", "value", target], ["o", "value", { kind: "option", of: bytes }]];
-    invalidX(fld(["param", "t"], "octets"), params, undefined, "a Target");
-    invalidX(fld(["param", "o"], "media"), params, undefined, "an Option");
+    invalidExpression(fld(["param", "t"], "octets"), undefined, params, "a Target");
+    invalidExpression(fld(["param", "o"], "media"), undefined, params, "an Option");
   });
   test("a Target case: extract Bytes at 3 and select from the local; a wrong arm is invalid", () => {
     const params: ParameterDeclaration[] = [["t", "value", target]];
     const viaLocal = ["case", ["extract", 3, ["param", "t"]], ["list", num, []], "x", fld(["local", "x"], "octets")];
     assert.equal(evaluate(viaLocal, params, [["t", make(target, B("m", [9, 0]))]]).value, listP([9, 0]));
     assert.equal(evaluate(viaLocal, params, [["t", make(target, { kind: "text", value: "s" })]]).value, ar(), "another variant takes the None arm");
-    invalidX(["case", ["extract", 2, ["param", "t"]], ["list", num, []], "x", fld(["local", "x"], "octets")], params, undefined, "a Text local has no octets");
-    invalidX(["case", ["extract", 3, ["param", "t"]], lit(make(text, { kind: "text", value: "" })), "x", fld(["local", "x"], "octets")], params, undefined, "unlike arms");
+    invalidExpression(["case", ["extract", 2, ["param", "t"]], ["list", num, []], "x", fld(["local", "x"], "octets")], undefined, params, "a Text local has no octets");
+    invalidExpression(["case", ["extract", 3, ["param", "t"]], lit(make(text, { kind: "text", value: "" })), "x", fld(["local", "x"], "octets")], undefined, params, "unlike arms");
   });
 });
 

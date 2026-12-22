@@ -13,7 +13,8 @@ import { ar, hex, sha, tx, unhex } from "./hand.ts";
 import { graphOf, lazyValue } from "./restrictions-helpers.ts";
 import { COMPARE, PARENT, WINDOW, tableOf as fiveTable, five } from "./restrictions-fixture.ts";
 import { ARGS as WINDOW_ARGS, BIND as WINDOW_BIND, RESTRICT } from "./restrictions-helpers.ts";
-import { selectionOf } from "./root-fixture.ts";
+import { BOTH_ROWS, R_T, TRUE_ROW } from "./invocation-fixture.ts";
+import { RELAY_LABELS, selectionOf } from "./root-fixture.ts";
 import type { Inputs } from "./produce-fixture.ts";
 
 export { hex, sha, unhex };
@@ -62,3 +63,9 @@ export const WINDOW_ITEMS = {
   limited: { answers: ["limited"], octets: 1983, digest: "7e9b29d1fbd98e56756f81d29c45da1cd4d8c8148658a5ef2ced6f827d3ef357" },
   original: { answers: ["original"], octets: 1566, digest: "4a27c2b73b3ad4319705f4664a16d28ff5e6e2cc14f70bf8ea02c79368f012c1" },
 } as const;
+export const relayRecord = (d: readonly number[], digit: number) => record(
+  RELAY_LABELS.map((label, k) => [label, d[k]!] as const)
+    .filter(([, x]) => x === digit)
+    .map(([label]) => [label, R_T, label === "zulu" || label === "alpha" ? BOTH_ROWS : TRUE_ROW] as const)
+    .sort(([a], [b]) => (a < b ? -1 : 1)),
+);

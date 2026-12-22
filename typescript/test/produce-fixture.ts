@@ -193,6 +193,7 @@ import { declared } from "./threshold-fixture.ts";
 import { pairValue, selectionOf } from "./root-fixture.ts";
 import { Q_ARG } from "./basis-fixture.ts";
 import { clean } from "./hand.ts";
+import { graphOf, lazyValue } from "./helpers/programs.ts";
 import { enc } from "./helpers/values.ts";
 export { enc } from "./helpers/values.ts";
 
@@ -248,3 +249,4 @@ export function nColumns(k: number): Inputs {
     assignments: [["s", names.map((_, i) => i)]],
   };
 }
+export const R_GRAPH = lazyValue(() => graphOf(R_PROGRAM, []));

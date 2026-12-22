@@ -33,10 +33,9 @@ import {
   tx, twice, unhex, walk,
 } from "./reach-fixture.ts";
 import { rec } from "./hand.ts";
-import { enc } from "./helpers/claims.ts";
+import { pairHex } from "./helpers/claims.ts";
 import { both, closure, standalone } from "./helpers/programs.ts";
-import { T } from "./helpers/targets.ts";
-import { num, option, record, ref, set, text, type Ty } from "./helpers/types.ts";
+import { num, option, record, ref, set, T, text, type Ty } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -62,7 +61,7 @@ function walked(t: Ty, seeds: readonly unknown[], edges: readonly (readonly [unk
 }
 /** The reached vertices of a run as encoded vertex payloads, and the vertex of one input. */
 const vertexPayload = (t: Ty, v: unknown) => clean(hex(encodeValuePair(make(record(["vertex", t]), [["vertex", v]])).bytes));
-const reachedOf = (r: OperationRun) => Array.from({ length: r.resultSize }, (_, j) => enc(r.resultRow(j)));
+const reachedOf = (r: OperationRun) => Array.from({ length: r.resultSize }, (_, j) => pairHex(r.resultRow(j)));
 
 // ---------------------------------------------------------------------------------------------
 // §46's static edits
@@ -209,7 +208,7 @@ describe("relations §7: walk only the given edges", () => {
     assert.equal(contributing.length, 5, "Root → A, A → C, Root → D and both directions of the cycle");
     // No edge on v contributes: A → B on v has source (A,v), which is not reached.
     const ab = make(record(["from", VT], ["to", VT]), [["from", v("A", "v")], ["to", v("B", "v")]]);
-    const k = Array.from({ length: r2.rightSize }, (_, i) => i).filter((i) => enc(r2.rightRow(i)) === enc(ab));
+    const k = Array.from({ length: r2.rightSize }, (_, i) => i).filter((i) => pairHex(r2.rightRow(i)) === pairHex(ab));
     assert.equal(k.length, 1);
     assert.equal(r2.walkEdge(k[0]!), null);
     // Remove both edges from Root: only the seeds remain.
@@ -269,7 +268,7 @@ describe("discovery §2 and §8: supplied citation graphs, with no discovery imp
 });
 /** The Ref octets of one endpoint of an edge row, field 0 (from) or 1 (to): a Ref scalar is 58 20 and 32 octets. */
 function hexOf(row: Value, field: number): string {
-  const refs = [...arrayItems(arrayItems(enc(row))[1]!)].map((x) => x.slice(4));
+  const refs = [...arrayItems(arrayItems(pairHex(row))[1]!)].map((x) => x.slice(4));
   assert.equal(refs.length, 2);
   return refs[field]!;
 }
@@ -320,7 +319,7 @@ describe("supplied walks: loops, convergence, order, compound and optional verti
     const second = runOperation(op(text), [["K", first.result], ["E", E]]);
     assert.ok(second.ok);
     assert.deepEqual(reachedOf(second.run), ["a", "b", "c"].map((x) => vertexPayload(text, T(x))));
-    assert.equal(enc(second.run.input), enc(first.result));
+    assert.equal(pairHex(second.run.input), pairHex(first.result));
     assert.deepEqual(second.run.walkSources(1), { seed: 1, edges: [] }, "b is a seed of the second walk, with no reached edge into it");
   });
   test("empty inputs: no seeds, no edges, or both; the edges stay demanded and kept", () => {
@@ -386,8 +385,8 @@ describe("one child called twice with different seeds", () => {
     const c = runCall(run, 0, 1);
     assert.ok(c.executed);
     assert.deepEqual(c.ports.map((x) => x.label), ["reached", "links"]);
-    assert.equal(enc(c.ports[1]!.value), clean(edgesHex(edgesAt(127))));
-    assert.equal(enc(c.ports[0]!.value), enc(walkOf(run, 1).result));
+    assert.equal(pairHex(c.ports[1]!.value), clean(edgesHex(edgesAt(127))));
+    assert.equal(pairHex(c.ports[0]!.value), pairHex(walkOf(run, 1).result));
   });
   function run2(h: string) {
     return h.includes(clean(tx("note"))) ? run(h, [["note", make(text, T("unused"))]]) : run(h);
@@ -456,7 +455,7 @@ describe("API misuse and copies", () => {
     assert.deepEqual(r.walkEdge(0), [0, 1]);
     assert.notEqual(r.resultRow(0), r.resultRow(0));
     assert.equal(r.bindings().length, 2);
-    assert.equal(enc(r.resultRow(0)), enc(r.inputRow(0)), "a seed's own row");
+    assert.equal(pairHex(r.resultRow(0)), pairHex(r.inputRow(0)), "a seed's own row");
   });
 });
 

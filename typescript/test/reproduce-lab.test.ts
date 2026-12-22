@@ -147,7 +147,7 @@ import { declared } from "./threshold-fixture.ts";
 import { CAUSES_T, correctOp, DECISIONS_T, ROLES_T, RX, ruleOf, SEEDS_T } from "./handoff-fixture.ts";
 import { dOf, f as F_W, lab as pointersLab, ROLES2, W, a as A_W } from "./shared-pointers-fixture.ts";
 import { PX } from "./pointers-fixture.ts";
-import { sized } from "./helpers/claims.ts";
+import { sized } from "./helpers/cbor.ts";
 import { PAIR15_T, PUBLICATION_PROOF, TWO_CONTEXT } from "./helpers/relay.ts";
 import { SH, SS, TH, TS } from "./helpers/rules.ts";
 

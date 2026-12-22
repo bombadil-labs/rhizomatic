@@ -27,7 +27,7 @@ import {
   A, B, BODY_RESP_T, C, CHECK, CHECK_OUTPUTS, HOST, KID, KID_PORTS, KID_SLOTS, CHECK_PARAMS, CHECK_RULE, checkDecide, checkPorts, checkProgram, headerOf, pairHex, worldClaim,
   worldEntries, worldModel, type CheckSlots, type HandFields, type World, type WorldModel,
 } from "./headers-fixture.ts";
-import { trace } from "./helpers/snapshots.ts";
+import { trace } from "./helpers/calculations.ts";
 import { enc } from "./helpers/values.ts";
 
 const s = (source: string, target: string, n: bigint) => ({ source, target, role: "s", n, d: 1n, context: null });
@@ -422,10 +422,7 @@ describe("handles, positions, copies and direct imports", () => {
 
   test("every source module loads first in a fresh process and the calculation still runs", () => {
     const base = new URL("../src/", import.meta.url);
-    const names = [
-      ...readdirSync(base).filter((f) => f.endsWith(".ts")).map((f) => f.slice(0, -3)),
-      ...readdirSync(new URL("internal/", base)).filter((f) => f.endsWith(".ts")).map((f) => "internal/" + f.slice(0, -3)),
-    ];
+    const names = readdirSync(base, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts")).map((f) => f.slice(0, -3));
     assert.ok(names.length > 40);
     for (const first of names) {
       const probe = spawnSync(process.execPath, ["--input-type=module", "-e", `

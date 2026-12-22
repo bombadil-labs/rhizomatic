@@ -12,7 +12,7 @@ import { checkBasisInputs, InputsWork, type BasisInputs } from "../src/inputs.ts
 import type { ProgramGraph } from "../src/program.ts";
 import { produce as runProducer, type Inputs } from "./produce-fixture.ts";
 import { fresh } from "./inputs-fixture.ts";
-export { concatenation } from "./helpers/inputs.ts";
+export { concatenation } from "./helpers/cbor.ts";
 
 export { fresh };
 
@@ -64,3 +64,6 @@ export function produce(o: Inputs) {
   closed = true;
   return p;
 }
+/** The calculation of a Basis item under lowered limits. */
+export const calc = (basis: string, graph: ProgramGraph, lower: Partial<CalculationLimits> = {}, meter = new CalculationWork()) =>
+  calculateLowered(inputsOf(basis, graph), lower, meter);

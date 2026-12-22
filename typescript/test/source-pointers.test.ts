@@ -50,13 +50,10 @@ import {
   type RuleDisposition,
 } from "../src/value.ts";
 import { ar, bs, HEADER_T, int, J, K, opt, pointer, POINTER_T, rec, REF_KEY_T, refKey, response, row as rowHex, tg, tx } from "./hand.ts";
-import { caseOf, local } from "./helpers/endpoints.ts";
-import { lit, param, row, type X } from "./helpers/expressions.ts";
-import { bind, invalid, plan, SH, SS, TextT, TH, TS } from "./helpers/rules.ts";
-import { none, some } from "./helpers/targets.ts";
-import { bool, key, list, num, option, record, ref, set, target, text, time, type Ty } from "./helpers/types.ts";
+import { caseOf, lit, local, not, param, row, type X } from "./helpers/expressions.ts";
+import { bindTo, invalidRule, rulePlan, SH, SS, TH, TS } from "./helpers/rules.ts";
+import { bool, key, list, none, num, option, record, ref, set, some, T, target, text, time, type Ty } from "./helpers/types.ts";
 import { FALSE, make } from "./helpers/values.ts";
-import { not } from "./shared-pointers-fixture.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Types and values
@@ -91,10 +88,10 @@ const KeyT = (h: string): Target => ({ kind: "key", key: unhex(h) });
 const NumT = (n: bigint | number, d: bigint | number = 1n): Target => ({ kind: "number", numerator: BigInt(n), denominator: BigInt(d) });
 
 const pointerInput = (s: string, position: bigint | number, role: string, at: Target, context: string | null, d: bigint | number = 1n) => [
-  ["context", context === null ? none : some(TextT(context))],
+  ["context", context === null ? none : some(T(context))],
   ["position", NumT(position, d)],
   ["ref", RefT(s)],
-  ["role", TextT(role)],
+  ["role", T(role)],
   ["target", at],
 ];
 const ptr = (s: string, position: number, role: string, t: string, context: string | null = null) =>
@@ -127,7 +124,7 @@ const groupQuotes = [groupAF[2]!];
 const AF = pair(A, F);
 
 const TRUE = make(bool, { kind: "bool", value: true });
-const txt = (s: string) => make(text, TextT(s));
+const txt = (s: string) => make(text, T(s));
 const n = (z: number) => make(num, NumT(z));
 
 // ---------------------------------------------------------------------------------------------
@@ -145,7 +142,7 @@ const Pt = (predicate: unknown): X => ["pointer", predicate];
 const P = field(row, "p");
 const PAIR = field(row, "pair");
 const self = (e: unknown) => eq(e, e);
-const SOME_C = make(option(text), some(TextT("c")));
+const SOME_C = make(option(text), some(T("c")));
 const OCC_F0 = make(target, OccT(F, 0n));
 /** §17 O, C and U: five occurrences each (eq, field, field, row, literal). */
 const O = eq(field(P, "target"), lit(OCC_F0));
@@ -167,8 +164,8 @@ const RULE17 = [
 const one = (e: unknown, d: RuleDisposition = "suppress", fallback: RuleDisposition = "ignore") => [[[e, d]], fallback];
 const witnesses = (j: RuleJudgment, test: number, site: number) => judgmentSite(j, test, site).witnesses;
 
-const PLAN17 = plan(RULE17);
-const R17 = bind(PLAN17);
+const PLAN17 = rulePlan(RULE17);
+const R17 = bindTo(PLAN17);
 const judge17 = (group: readonly Value[], source: SourcePointers, m?: RuleWork, limits = RULE_LIMITS) =>
   judgeWithSource(R17, AF, group, source, m, limits);
 
@@ -234,7 +231,7 @@ describe("discovery §17: one index, two witnesses", () => {
   test("the plan checks 57 occurrences and eight sites of both kinds; both requirements by flag", () => {
     // Test 0: M 1 + O 5 = 6. Test 1: P 1 + and 1 + 5 + 5 = 12. Tests 2, 3, 4: op 1 + (1 + 5) × 2 = 13.
     const m = new RuleWork();
-    const p = plan(RULE17, [], m);
+    const p = rulePlan(RULE17, [], m);
     assert.equal(m.expressions.checked, 57);
     assert.equal(m.resolved, 57);
     assert.equal(m.sites, 8);
@@ -355,7 +352,7 @@ describe("discovery §17: decide on the supplied rows", () => {
   });
 
   test("not P(C): the empty Set wins test 0 with no hits; the full Set falls back", () => {
-    const r = bind(plan(one(not(Pt(C)), "suppress", "ignore")));
+    const r = bindTo(rulePlan(one(not(Pt(C)), "suppress", "ignore")));
     const empty = judgeWithSource(r, AF, groupAF, SRC_EMPTY);
     assert.deepEqual(inspectJudgment(empty), { disposition: "suppress", winner: 0, tests: [true], entries: 3 });
     assert.deepEqual(judgmentSite(empty, 0, 0), { matched: false, witnesses: [] });
@@ -365,9 +362,9 @@ describe("discovery §17: decide on the supplied rows", () => {
   });
 
   test("no source input, an empty input and no hits on a nonempty input stay distinct", () => {
-    const without = judgeWithSource(bind(plan(one(M(C)))), AF, groupAF, null);
+    const without = judgeWithSource(bindTo(rulePlan(one(M(C)))), AF, groupAF, null);
     assert.equal(judgmentSource(without), null);
-    const r = bind(plan(one(Pt(eq(field(P, "role"), lit(txt("cites")))))));
+    const r = bindTo(rulePlan(one(Pt(eq(field(P, "role"), lit(txt("cites")))))));
     const empty = judgeWithSource(r, AF, groupAF, SRC_EMPTY);
     const miss = judgeWithSource(r, AF, groupAF, SRC_FULL);
     assert.equal(inspectSource(judgmentSource(empty)!).count, 0);
@@ -389,14 +386,14 @@ describe("discovery §5 and §17: one prepared n at d and e", () => {
     pointerInput(N5, 0, "negates", RefT(D5), "draft"),
     pointerInput(N5, 1, "negates", RefT(E5), null),
     pointerInput(N5, 2, "cites", RefT(F5), null),
-    pointerInput(N5, 3, "negates", TextT("f"), null),
+    pointerInput(N5, 3, "negates", T("f"), null),
     pointerInput(N5, 4, "negates", OccT(F5, 0n), null),
   ];
   const ND = pair(N5, D5);
   const NE = pair(N5, E5);
   const groupD = [make(pointerTy, N_POINTERS[0])];
   const groupE = [make(pointerTy, N_POINTERS[1])];
-  const DRAFT = eq(field(P, "context"), lit(make(option(text), some(TextT("draft")))));
+  const DRAFT = eq(field(P, "context"), lit(make(option(text), some(T("draft")))));
 
   test("the relation orders positions 1,2,3,4,0", () => {
     const s = prepare(N5, sourceSet(N5, N_POINTERS));
@@ -408,21 +405,21 @@ describe("discovery §5 and §17: one prepared n at d and e", () => {
     const sm = new SourceWork();
     const s = prepare(N5, sourceSet(N5, N_POINTERS), sm);
     // Matching: [0] at d, [] at e.
-    const matching = bind(plan([[[M(DRAFT), "ignore"]], "dispute"]));
+    const matching = bindTo(rulePlan([[[M(DRAFT), "ignore"]], "dispute"]));
     const md = judgeWithSource(matching, ND, groupD, null);
     const me = judgeWithSource(matching, NE, groupE, null);
     assert.deepEqual([inspectJudgment(md).disposition, witnesses(md, 0, 0)], ["ignore", [0]]);
     assert.deepEqual([inspectJudgment(me).disposition, witnesses(me, 0, 0)], ["dispute", []]);
     // Source: [4] at both, so both pairs are ignored, though the draft occurrence cites only d.
-    const source = bind(plan([[[Pt(DRAFT), "ignore"]], "dispute"]));
+    const source = bindTo(rulePlan([[[Pt(DRAFT), "ignore"]], "dispute"]));
     const sd = judgeWithSource(source, ND, groupD, s);
     const se = judgeWithSource(source, NE, groupE, s);
     assert.deepEqual([inspectJudgment(sd).disposition, witnesses(sd, 0, 0)], ["ignore", [4]]);
     assert.deepEqual([inspectJudgment(se).disposition, witnesses(se, 0, 0)], ["ignore", [4]]);
     // A Target parameter on one plan, rebound: [4] for Ref(d) at d, [0] for Ref(e) at e.
-    const byParam = plan(one(Pt(eq(field(P, "target"), param("t"))), "ignore", "dispute"), [["t", "value", target]]);
-    const rd = bind(byParam, [["t", make(target, RefT(D5))]]);
-    const re = bind(byParam, [["t", make(target, RefT(E5))]]);
+    const byParam = rulePlan(one(Pt(eq(field(P, "target"), param("t"))), "ignore", "dispute"), [["t", "value", target]]);
+    const rd = bindTo(byParam, [["t", make(target, RefT(D5))]]);
+    const re = bindTo(byParam, [["t", make(target, RefT(E5))]]);
     const m = new RuleWork();
     const pd = judgeWithSource(rd, ND, groupD, s, m);
     assert.equal(m.predicateRuns, 5);
@@ -431,7 +428,7 @@ describe("discovery §5 and §17: one prepared n at d and e", () => {
     assert.deepEqual(witnesses(pd, 0, 0), [4]);
     assert.deepEqual(witnesses(pe, 0, 0), [0]);
     // extract(6, p.target) = Some(pair.target) on the same input.
-    const extract = bind(plan(one(Pt(eq(["extract", 6, field(P, "target")], ["some", field(PAIR, "target")])))));
+    const extract = bindTo(rulePlan(one(Pt(eq(["extract", 6, field(P, "target")], ["some", field(PAIR, "target")])))));
     const xd = judgeWithSource(extract, ND, groupD, s);
     const xe = judgeWithSource(extract, NE, groupE, s);
     assert.deepEqual([witnesses(xd, 0, 0), witnesses(xe, 0, 0)], [[4], [0]]);
@@ -461,7 +458,7 @@ function pairTy(mask: number): Ty {
   return record(...fields);
 }
 const headerInput = (r: string, author: string) => [
-  ["author", KeyT(author)], ["authored", none], ["generation", NumT(2)], ["lower", none], ["profile", TextT("preview.1")], ["ref", RefT(r)], ["upper", none],
+  ["author", KeyT(author)], ["authored", none], ["generation", NumT(2)], ["lower", none], ["profile", T("preview.1")], ["ref", RefT(r)], ["upper", none],
 ];
 /** §14 W: both headers by K, source signers {J,K}, target signers {J}. */
 function wPair(mask: number): Value {
@@ -496,13 +493,13 @@ describe("discovery §14 and §17: every endpoint subset selected inside pointer
     for (let mask = 0; mask < 16; mask += 1) {
       const names = namesOf(mask);
       const w = wPair(mask);
-      const p = plan(subsetRule(mask), [["expected", "value", pairTy(mask)]]);
+      const p = rulePlan(subsetRule(mask), [["expected", "value", pairTy(mask)]]);
       assert.deepEqual(rulePair(p), { type: pairTy(mask), endpoints: names }, String(mask));
       assert.deepEqual(ruleNeeds(p), { matching: false, pointers: names.length > 0 }, String(mask));
       assert.equal(inspectRule(p).matching, false);
       const source = names.length > 0 ? SRC_FULL : null;
       const m = new RuleWork();
-      const j = judgeWithSource(bind(p, [["expected", w]]), w, groupAF, source, m);
+      const j = judgeWithSource(bindTo(p, [["expected", w]]), w, groupAF, source, m);
       assert.deepEqual(inspectJudgment(j), { disposition: "ignore", winner: 0, tests: Array(names.length + 1).fill(true), entries: 3 }, String(mask));
       for (let t = 1; t <= names.length; t += 1) {
         assert.deepEqual(witnesses(j, t, 0), [0, 1, 2, 3], `${mask}.${t}`);
@@ -530,16 +527,16 @@ describe("discovery §14 and §17: every endpoint subset selected inside pointer
   test("a later pointer selecting sourceSigners makes the indirect comparison check in either order", () => {
     const indirect = eq(field(ifThen(lit(TRUE), row, row), SS), lit(make(keys, [])));
     const later = Pt(self(field(PAIR, SS)));
-    invalid(one(indirect));
+    invalidRule(one(indirect));
     const w = wPair(2);
-    const forward = plan([[[indirect, "ignore"], [later, "suppress"]], "dispute"]);
-    const reverse = plan([[[later, "suppress"], [indirect, "ignore"]], "dispute"]);
+    const forward = rulePlan([[[indirect, "ignore"], [later, "suppress"]], "dispute"]);
+    const reverse = rulePlan([[[later, "suppress"], [indirect, "ignore"]], "dispute"]);
     assert.deepEqual(rulePair(forward).endpoints, [SS]);
     assert.deepEqual(rulePair(reverse).endpoints, [SS]);
-    const f = judgeWithSource(bind(forward), w, groupAF, SRC_FULL);
+    const f = judgeWithSource(bindTo(forward), w, groupAF, SRC_FULL);
     assert.deepEqual(inspectJudgment(f), { disposition: "suppress", winner: 1, tests: [false, true], entries: 3 });
     assert.deepEqual(witnesses(f, 1, 0), [0, 1, 2, 3]);
-    const r = judgeWithSource(bind(reverse), w, groupAF, SRC_FULL);
+    const r = judgeWithSource(bindTo(reverse), w, groupAF, SRC_FULL);
     assert.deepEqual(inspectJudgment(r), { disposition: "suppress", winner: 0, tests: [true, false], entries: 3 });
   });
 });
@@ -550,66 +547,66 @@ describe("discovery §14 and §17: every endpoint subset selected inside pointer
 describe("checking pointer forms", () => {
   test("a constructed field adds nothing; a hidden selection inside pointer adds its field", () => {
     const constructed = Pt(eq(field(["record", [[SH, lit(TRUE)]]], SH), lit(TRUE)));
-    assert.deepEqual(rulePair(plan(one(constructed))).endpoints, []);
+    assert.deepEqual(rulePair(rulePlan(one(constructed))).endpoints, []);
     const hidden = or(lit(TRUE), Pt(self(field(PAIR, TH))));
-    assert.deepEqual(rulePair(plan(one(hidden))).endpoints, [TH]);
+    assert.deepEqual(rulePair(rulePlan(one(hidden))).endpoints, [TH]);
     // A test after a winning true literal still adds its selection.
-    const after = plan([[[lit(TRUE), "ignore"], [Pt(self(field(PAIR, TS))), "ignore"]], "dispute"]);
+    const after = rulePlan([[[lit(TRUE), "ignore"], [Pt(self(field(PAIR, TS))), "ignore"]], "dispute"]);
     assert.deepEqual(rulePair(after).endpoints, [TS]);
-    const j = judgeWithSource(bind(after), wPair(8), groupAF, SRC_FULL);
+    const j = judgeWithSource(bindTo(after), wPair(8), groupAF, SRC_FULL);
     assert.deepEqual(inspectJudgment(j).tests, [true, true]);
     assert.deepEqual(witnesses(j, 1, 0), [0, 1, 2, 3]);
     // A selection on the predicate row itself or on p is not on the pair.
-    invalid(one(Pt(self(field(row, SH)))));
-    invalid(one(Pt(self(field(P, SH)))));
+    invalidRule(one(Pt(self(field(row, SH)))));
+    invalidRule(one(Pt(self(field(P, SH)))));
   });
 
   test("one syntax array under both forms keeps two sites of two kinds", () => {
     const shared = self(field(PAIR, SS));
-    const p = plan(one(or(M(shared), Pt(shared))));
+    const p = rulePlan(one(or(M(shared), Pt(shared))));
     assert.deepEqual(inspectRule(p).sites, [2]);
     assert.deepEqual([ruleSite(p, 0, 0), ruleSite(p, 0, 1)], ["matching", "pointer"]);
     assert.deepEqual(rulePair(p).endpoints, [SS]);
     const w = wPair(2);
-    const j = judgeWithSource(bind(p), w, groupAF, SRC_FULL);
+    const j = judgeWithSource(bindTo(p), w, groupAF, SRC_FULL);
     assert.deepEqual([witnesses(j, 0, 0), witnesses(j, 0, 1)], [[0, 1, 2], [0, 1, 2, 3]]);
   });
 
   test("nested correction forms, wrong types, arity and cycles are invalid", () => {
-    invalid(one(Pt(Pt(lit(TRUE)))));
-    invalid(one(Pt(M(lit(TRUE)))));
-    invalid(one(M(Pt(lit(TRUE)))));
-    invalid(one(Pt(and(lit(TRUE), Pt(lit(TRUE))))));
-    invalid(one(Pt(ifThen(lit(TRUE), lit(TRUE), M(lit(TRUE))))), [], "even in an unused arm");
-    for (const tag of ["exists", "correlate"]) invalid(one(Pt([tag, lit(TRUE)])));
-    invalid(one(Pt(lit(n(1)))), [], "a non-Bool predicate");
-    invalid(one(Pt(field(row, "source"))), [], "the predicate row has only p and pair");
-    invalid(one(["pointer", lit(TRUE), lit(TRUE)]));
-    invalid(one(["pointer"]));
+    invalidRule(one(Pt(Pt(lit(TRUE)))));
+    invalidRule(one(Pt(M(lit(TRUE)))));
+    invalidRule(one(M(Pt(lit(TRUE)))));
+    invalidRule(one(Pt(and(lit(TRUE), Pt(lit(TRUE))))));
+    invalidRule(one(Pt(ifThen(lit(TRUE), lit(TRUE), M(lit(TRUE))))), [], "even in an unused arm");
+    for (const tag of ["exists", "correlate"]) invalidRule(one(Pt([tag, lit(TRUE)])));
+    invalidRule(one(Pt(lit(n(1)))), [], "a non-Bool predicate");
+    invalidRule(one(Pt(field(row, "source"))), [], "the predicate row has only p and pair");
+    invalidRule(one(["pointer", lit(TRUE), lit(TRUE)]));
+    invalidRule(one(["pointer"]));
     const loop: X = ["not", null];
     loop[1] = loop;
-    invalid(one(Pt(loop)));
+    invalidRule(one(Pt(loop)));
     const selfRef: X = ["pointer", null];
     selfRef[1] = selfRef;
-    invalid(one(selfRef));
+    invalidRule(one(selfRef));
     // docs/alg2/3-37-earlier-rows.md implements exists and docs/alg2/3-38-correlate.md correlate, so
     // this malformed spelling of either is invalid.
-    invalid(one(["correlate", lit(TRUE)]));
-    invalid(one(["exists", lit(TRUE)]));
+    invalidRule(one(["correlate", lit(TRUE)]));
+    invalidRule(one(["exists", lit(TRUE)]));
   });
 
   test("binder scope: an outer name is reserved and unreadable inside pointer; disjoint sites may reuse a name", () => {
     const outer = (inner: unknown) => caseOf(lit(SOME_C), lit(FALSE), "x", inner);
-    invalid(one(outer(Pt(eq(local("x"), lit(txt("c")))))), [], "reading x inside");
-    invalid(one(outer(Pt(caseOf(field(P, "context"), lit(FALSE), "x", lit(TRUE))))), [], "binding x again inside");
+    invalidRule(one(outer(Pt(eq(local("x"), lit(txt("c")))))), [], "reading x inside");
+    invalidRule(one(outer(Pt(caseOf(field(P, "context"), lit(FALSE), "x", lit(TRUE))))), [], "binding x again inside");
     // A distinct inner name, and x read outside the form in the Some arm, which executes.
     const inner = Pt(caseOf(field(P, "context"), lit(FALSE), "y", eq(local("y"), lit(txt("c")))));
-    const p = plan(one(outer(and(eq(local("x"), lit(txt("c"))), inner))));
-    const j = judgeWithSource(bind(p), AF, groupAF, SRC_FULL);
+    const p = rulePlan(one(outer(and(eq(local("x"), lit(txt("c"))), inner))));
+    const j = judgeWithSource(bindTo(p), AF, groupAF, SRC_FULL);
     assert.deepEqual(inspectJudgment(j).tests, [true]);
     assert.deepEqual(witnesses(j, 0, 0), [3], "the inner Some arm executes on row 3 only");
     // The same inner name at two disjoint sites of both kinds.
-    plan(one(and(Pt(caseOf(field(P, "context"), lit(FALSE), "y", lit(TRUE))), M(caseOf(field(P, "context"), lit(FALSE), "y", lit(TRUE))))));
+    rulePlan(one(and(Pt(caseOf(field(P, "context"), lit(FALSE), "y", lit(TRUE))), M(caseOf(field(P, "context"), lit(FALSE), "y", lit(TRUE))))));
   });
 
   test("the four combinations of requirement flags, including a lone source site behind true", () => {
@@ -620,10 +617,10 @@ describe("checking pointer forms", () => {
       [and(M(U), Pt(U)), true, true],
     ];
     for (const [e, matching, pointers] of cases) {
-      const p = plan(one(e));
+      const p = rulePlan(one(e));
       assert.deepEqual(ruleNeeds(p), { matching, pointers });
       assert.equal(inspectRule(p).matching, matching);
-      const r = bind(p);
+      const r = bindTo(p);
       if (pointers) {
         assert.throws(() => judgeWithSource(r, AF, groupAF, null), TypeError);
         const j = judgeWithSource(r, AF, groupAF, SRC_FULL);
@@ -648,7 +645,7 @@ describe("checking pointer forms", () => {
     });
     const predicate = watch("pred", eq(field(P, "role"), lit(txt("quotes"))));
     const e = watch("e", or(watch("pt", Pt(predicate)), M(predicate)));
-    plan([[[e, "suppress"]], "ignore"]);
+    rulePlan([[[e, "suppress"]], "ignore"]);
     for (const k of ["e.0", "e.1", "e.2", "pt.0", "pt.1", "pt.length"]) assert.equal(reads.get(k), 1, k);
     assert.equal(reads.get("pred.0"), 2, "one read per appearance");
   });
@@ -690,7 +687,7 @@ describe("preparing a source input", () => {
     refused(refValue(A), one1(ptrOf(65_536, "uses", RefT(F), null)), "65,536");
     refused(refValue(A), one1(ptrOf(0, "", RefT(F), null)), "an empty role");
     refused(refValue(A), one1(ptrOf(0, "uses", RefT(F), "")), "Some empty context");
-    refused(refValue(A), one1(ptrOf(0, "uses", TextT("f"), "c")), "context on Text");
+    refused(refValue(A), one1(ptrOf(0, "uses", T("f"), "c")), "context on Text");
     refused(refValue(A), one1(ptrOf(0, "uses", NumT(1), "c")), "context on Number");
     refused(refValue(A), one1(ptrOf(0, "uses", { kind: "key", key: unhex(K) } as Target, "c")), "context on Key");
   });
@@ -699,7 +696,7 @@ describe("preparing a source input", () => {
     const m = new SourceWork();
     const s = prepareSource(refValue(A), make(sourceTy, [
       rowInput(A, ptrOf(65_535, "uses", RefT(F), null)),
-      rowInput(A, ptrOf(7, "says", TextT("f"), null)),
+      rowInput(A, ptrOf(7, "says", T("f"), null)),
       rowInput(A, ptrOf(9, "names", EntityT(F), "c")),
       rowInput(A, ptrOf(11, "quotes", OccT(F, 4n), "c")),
     ]), m);
@@ -709,8 +706,8 @@ describe("preparing a source input", () => {
   });
 
   test("an input prepared for the target, even empty, cannot serve the pair a → f", () => {
-    const r = bind(plan(one(Pt(lit(TRUE)))));
-    for (const s of [prepare(F, sourceSet(F, [])), prepare(F, sourceSet(F, [pointerInput(F, 0, "finding", TextT("result"), null)]))]) {
+    const r = bindTo(rulePlan(one(Pt(lit(TRUE)))));
+    for (const s of [prepare(F, sourceSet(F, [])), prepare(F, sourceSet(F, [pointerInput(F, 0, "finding", T("result"), null)]))]) {
       const m = new RuleWork();
       assert.throws(() => judgeWithSource(r, AF, groupAF, s, m), TypeError);
       assert.equal(m.entries, 0, "refused before the group is read");
@@ -719,7 +716,7 @@ describe("preparing a source input", () => {
   });
 
   test("forged and proxied handles and meters", () => {
-    const r = bind(plan(one(Pt(lit(TRUE)))));
+    const r = bindTo(rulePlan(one(Pt(lit(TRUE)))));
     assert.throws(() => judgeWithSource(r, AF, groupAF, Object.create(SourcePointers.prototype)), TypeError);
     assert.throws(() => judgeWithSource(r, AF, groupAF, new Proxy(SRC_FULL, {})), TypeError);
     assert.throws(() => judgeWithSource(r, AF, groupAF, {} as SourcePointers), TypeError);
@@ -776,11 +773,11 @@ describe("preparing a source input", () => {
     const m = new RuleWork();
     const armed = new Proxy([], { get: () => { throw new Error("group read"); } });
     assert.throws(() => judgeWithSource(R17, AF, armed as never, null, m), TypeError);
-    assert.throws(() => judgeWithSource(bind(plan(one(M(U)))), AF, armed as never, SRC_FULL, m), TypeError);
+    assert.throws(() => judgeWithSource(bindTo(rulePlan(one(M(U)))), AF, armed as never, SRC_FULL, m), TypeError);
     assert.throws(() => judgeWithSource(R17, Object.create(Value.prototype), armed as never, SRC_FULL, m), TypeError);
     assert.equal(m.entries, 0);
     // The nonempty group in increasing position order is still required, even with no matching site.
-    const pointerOnly = bind(plan(one(Pt(U))));
+    const pointerOnly = bindTo(rulePlan(one(Pt(U))));
     assert.throws(() => judgeWithSource(pointerOnly, AF, [], SRC_FULL), TypeError);
     assert.throws(() => judgeWithSource(pointerOnly, AF, [groupAF[1]!, groupAF[0]!], SRC_FULL), TypeError);
     assert.throws(() => judgeWithSource(pointerOnly, AF, [ptr(B, 0, "uses", F)], SRC_FULL), TypeError);
@@ -796,11 +793,11 @@ describe("older entry points stop on a pointer rule", () => {
   const boom = new Error("slot read");
   const armed = () => new Proxy([], { get: () => { throw boom; }, has: () => { throw boom; }, getOwnPropertyDescriptor: () => { throw boom; } });
   const empty = [make(SEEDS_T, []), make(ROLES_T, [])] as const;
-  const full = [make(SEEDS_T, [[["ref", RefT(F)]]]), make(ROLES_T, [[["role", TextT("uses")]]])] as const;
+  const full = [make(SEEDS_T, [[["ref", RefT(F)]]]), make(ROLES_T, [[["role", T("uses")]]])] as const;
   const rules = [
-    bind(plan(one(Pt(U)))),
-    bind(plan(one(or(lit(TRUE), Pt(U))))),
-    bind(plan(one(and(M(U), Pt(self(field(PAIR, SS))))))),
+    bindTo(rulePlan(one(Pt(U)))),
+    bindTo(rulePlan(one(or(lit(TRUE), Pt(U))))),
+    bindTo(rulePlan(one(and(M(U), Pt(self(field(PAIR, SS))))))),
   ];
 
   test("judgeRule stops before the meter, limits or group are read", () => {
@@ -835,11 +832,11 @@ describe("older entry points stop on a pointer rule", () => {
   });
 
   test("rules without pointer keep the older routes", () => {
-    const free = startRule(bind(plan(one(M(U)))));
+    const free = startRule(bindTo(rulePlan(one(M(U)))));
     assert.equal(free.matching, true);
     assert.equal(inspectJudgment(free.judge(groupAF, new RuleWork())).disposition, "suppress");
-    assert.equal(startEndpointRule(bind(plan(one(M(U))))).matching, true);
-    assert.equal(startEndpointRule(bind(plan(one(lit(TRUE))))).matching, false);
+    assert.equal(startEndpointRule(bindTo(rulePlan(one(M(U))))).matching, true);
+    assert.equal(startEndpointRule(bindTo(rulePlan(one(lit(TRUE))))).matching, false);
   });
 });
 
@@ -853,7 +850,7 @@ describe("work and bounds across both kinds", () => {
     assert.throws(() => judge17(groupAF, SRC_FULL, m, { ...RULE_LIMITS, steps: 163 }), ExecutionLimit);
   });
 
-  const UU = bind(plan(one(or(M(U), Pt(U)))));
+  const UU = bindTo(rulePlan(one(or(M(U), Pt(U)))));
   test("M(U) or P(U) on three entries and four rows: 37 steps fit and 36 stop", () => {
     // 3 × 5 + 4 × 5 + or 1 + M leaf 1 = 37.
     const m = new RuleWork();
@@ -871,7 +868,7 @@ describe("work and bounds across both kinds", () => {
     // 12 units per sum (W = 3: 1 + 1 + 1 + 3 + 3 × 2), seven runs. The pointer site sits behind the
     // true first operand of or and still runs.
     const sum = eq(add(lit(n(1)), lit(n(1))), lit(n(2)));
-    const r = bind(plan(one(or(M(sum), Pt(sum)))));
+    const r = bindTo(rulePlan(one(or(M(sum), Pt(sum)))));
     const m = new RuleWork();
     const j = judgeWithSource(r, AF, groupAF, SRC_FULL, m, { ...RULE_LIMITS, units: 84 });
     assert.deepEqual(witnesses(j, 0, 1), [0, 1, 2, 3]);
@@ -883,7 +880,7 @@ describe("work and bounds across both kinds", () => {
   test("128 levels through pointer fit; 129 stop", () => {
     // pointer at level 1, its predicate at 2: 126 nots reach the literal at 128.
     const nest = (k: number, inner: unknown): unknown => (k === 0 ? inner : not(nest(k - 1, inner)));
-    plan(one(Pt(nest(126, lit(TRUE)))));
+    rulePlan(one(Pt(nest(126, lit(TRUE)))));
     assert.throws(() => checkRule(one(Pt(nest(127, lit(TRUE)))), []), ExecutionLimit);
   });
 
@@ -919,25 +916,25 @@ describe("named faults", () => {
   });
   test("fault: merge sites sharing syntax", () => {
     const shared = Pt(C);
-    const p = plan(one(and(shared, shared)));
+    const p = rulePlan(one(and(shared, shared)));
     assert.deepEqual(inspectRule(p).sites, [2]);
-    const j = judgeWithSource(bind(p), AF, groupAF, SRC_FULL);
+    const j = judgeWithSource(bindTo(p), AF, groupAF, SRC_FULL);
     assert.deepEqual([witnesses(j, 0, 0), witnesses(j, 0, 1)], [[3], [3]]);
   });
   test("fault: stop on the first hit", () => {
     assert.deepEqual(witnesses(judge17(groupAF, SRC_FULL), 3, 1), [0, 1, 2]);
   });
   test("fault: skip a hidden site", () => {
-    const j = judgeWithSource(bind(plan(one(or(lit(TRUE), Pt(C))))), AF, groupAF, SRC_FULL);
+    const j = judgeWithSource(bindTo(rulePlan(one(or(lit(TRUE), Pt(C))))), AF, groupAF, SRC_FULL);
     assert.deepEqual(judgmentSite(j, 0, 0), { matched: true, witnesses: [3] });
   });
   test("fault: let pointer set the matching flag", () => {
-    assert.deepEqual(ruleNeeds(plan(one(Pt(C)))), { matching: false, pointers: true });
+    assert.deepEqual(ruleNeeds(rulePlan(one(Pt(C)))), { matching: false, pointers: true });
   });
   test("fault: miss a hidden source requirement", () => {
-    const p = plan(one(or(lit(TRUE), Pt(C))));
+    const p = rulePlan(one(or(lit(TRUE), Pt(C))));
     assert.equal(ruleNeeds(p).pointers, true);
-    assert.throws(() => judgeWithSource(bind(p), AF, groupAF, null), TypeError);
+    assert.throws(() => judgeWithSource(bindTo(p), AF, groupAF, null), TypeError);
   });
   test("fault: ignore a later endpoint selection inside pointer", () => {
     const indirect = eq(field(ifThen(lit(TRUE), row, row), SS), lit(make(keys, [])));
@@ -945,13 +942,13 @@ describe("named faults", () => {
     assert.equal(r.ok, true);
   });
   test("fault: capture an outer binder", () => {
-    invalid(one(caseOf(lit(SOME_C), lit(FALSE), "x", Pt(eq(local("x"), lit(txt("c")))))));
+    invalidRule(one(caseOf(lit(SOME_C), lit(FALSE), "x", Pt(eq(local("x"), lit(txt("c")))))));
   });
   test("fault: permit matching inside pointer", () => {
-    invalid(one(Pt(M(lit(TRUE)))));
+    invalidRule(one(Pt(M(lit(TRUE)))));
   });
   test("fault: accept an empty input for another source", () => {
-    const r = bind(plan(one(Pt(lit(TRUE)))));
+    const r = bindTo(rulePlan(one(Pt(lit(TRUE)))));
     assert.throws(() => judgeWithSource(r, AF, groupAF, prepare(F, sourceSet(F, []))), TypeError);
   });
   test("fault: accept a wrong attached key", () => {
@@ -976,23 +973,23 @@ describe("named faults", () => {
   test("fault: reuse a result across pairs", () => {
     const N_ROWS = [pointerInput(N5, 0, "negates", RefT(D5), "draft"), pointerInput(N5, 1, "negates", RefT(E5), null)];
     const s = prepare(N5, sourceSet(N5, N_ROWS));
-    const r = bind(plan(one(Pt(eq(["extract", 6, field(P, "target")], ["some", field(PAIR, "target")])))));
+    const r = bindTo(rulePlan(one(Pt(eq(["extract", 6, field(P, "target")], ["some", field(PAIR, "target")])))));
     const d = judgeWithSource(r, pair(N5, D5), [make(pointerTy, N_ROWS[0])], s);
     const e = judgeWithSource(r, pair(N5, E5), [make(pointerTy, N_ROWS[1])], s);
     assert.deepEqual([witnesses(d, 0, 0), witnesses(e, 0, 0)], [[1], [0]]);
   });
   test("fault: reset steps between kinds", () => {
-    const r = bind(plan(one(or(M(U), Pt(U)))));
+    const r = bindTo(rulePlan(one(or(M(U), Pt(U)))));
     assert.throws(() => judgeWithSource(r, AF, groupAF, SRC_FULL, new RuleWork(), { ...RULE_LIMITS, steps: 36 }), ExecutionLimit);
   });
   test("fault: reset arithmetic between kinds", () => {
     const sum = eq(add(lit(n(1)), lit(n(1))), lit(n(2)));
-    const r = bind(plan(one(or(M(sum), Pt(sum)))));
+    const r = bindTo(rulePlan(one(or(M(sum), Pt(sum)))));
     assert.throws(() => judgeWithSource(r, AF, groupAF, SRC_FULL, new RuleWork(), { ...RULE_LIMITS, units: 83 }), ExecutionLimit);
   });
   test("fault: let a pointer rule enter 3.34", () => {
     const boom = new Error("limits read");
     const armed = new Proxy({}, { get: () => { throw boom; } });
-    assert.throws(() => startEndpointRule(bind(plan(one(Pt(U)))), armed), Unimplemented);
+    assert.throws(() => startEndpointRule(bindTo(rulePlan(one(Pt(U)))), armed), Unimplemented);
   });
 });

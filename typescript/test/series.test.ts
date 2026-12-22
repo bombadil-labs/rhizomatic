@@ -26,7 +26,7 @@ import {
   type Items6, type SeriesRun,
 } from "./series-fixture.ts";
 import { readFileSync } from "node:fs";
-import { enc, payloadOf, sizedLevelClaims } from "./helpers/claims.ts";
+import { pairHex, payloadOf, sizedLevelClaims } from "./helpers/claims.ts";
 
 const SERIES_FILE = readFileSync(new URL("../../vectors/alg2/series.cbor", import.meta.url)).toString("hex");
 const EXAMPLE = {
@@ -108,7 +108,7 @@ function positionsOf(p: Path, m: ReturnType<typeof seriesModel>): number[] {
   const parts = linksOf(p.parts);
   assert.ok(names.kind === "project" && kept.kind === "where" && parts.kind === "project");
   // A separate model of the input: the bound refs are exactly the masked inputs, in order.
-  assert.equal(enc(p.parts.input), refsHex(m.refs), `${p.name}: refs`);
+  assert.equal(pairHex(p.parts.input), refsHex(m.refs), `${p.name}: refs`);
   assert.equal(p.parts.inputSize, m.refs.length);
   // Both position maps: parts → refs and kept → parts.
   assert.deepEqual(parts.contributors, m.parts.map((r) => [r.refs]), `${p.name}: parts → refs`);
@@ -118,17 +118,17 @@ function positionsOf(p: Path, m: ReturnType<typeof seriesModel>): number[] {
   for (let j = 0; j < p.names.resultSize; j += 1) {
     const contributors: number[] = names.contributors[j]!;
     out.push(contributors.length);
-    assert.equal(payloadOf(enc(p.names.resultRow(j))), ar(tx(m.names[j]!.locator)), `${p.name}: locator ${j}`);
+    assert.equal(payloadOf(pairHex(p.names.resultRow(j))), ar(tx(m.names[j]!.locator)), `${p.name}: locator ${j}`);
     for (const k of contributors) {
       const part: number = kept.kept[k]!;
       const r: number | undefined = parts.contributors[part]![0];
       out.push(k, part, r!);
       // Follow the contributor to its exact External: kept row = parts row, built from refs row r.
-      assert.equal(enc(p.kept.resultRow(k)), enc(p.parts.resultRow(part)));
+      assert.equal(pairHex(p.kept.resultRow(k)), pairHex(p.parts.resultRow(part)));
       const external: Asset = m.refs[r as number]!;
       const [scheme, locator, version] = external;
-      assert.equal(payloadOf(enc(p.parts.inputRow(r!))), ar(ar(tx(scheme), tx(locator), tx(version))), `${p.name}: the External behind ${k}`);
-      assert.equal(payloadOf(enc(p.parts.resultRow(part))), ar(tx(locator), tx(scheme), tx(version)));
+      assert.equal(payloadOf(pairHex(p.parts.inputRow(r!))), ar(ar(tx(scheme), tx(locator), tx(version))), `${p.name}: the External behind ${k}`);
+      assert.equal(payloadOf(pairHex(p.parts.resultRow(part))), ar(tx(locator), tx(scheme), tx(version)));
       assert.equal(locator, m.names[j]!.locator);
     }
   }
@@ -136,7 +136,7 @@ function positionsOf(p: Path, m: ReturnType<typeof seriesModel>): number[] {
   kept.decisions.forEach((d, i) => {
     if (d) return;
     const [scheme, locator, version] = m.refs[parts.contributors[i]![0]!]!;
-    assert.equal(payloadOf(enc(p.kept.inputRow(i))), ar(tx(locator), tx(scheme), tx(version)));
+    assert.equal(payloadOf(pairHex(p.kept.inputRow(i))), ar(tx(locator), tx(scheme), tx(version)));
     assert.equal(m.decisions[i], false);
   });
   return out;
@@ -194,7 +194,7 @@ describe("§36: the 40 reports", () => {
       const m = seriesModel(mask, stem);
       const { items: x, run } = report({ mask, stem });
       // The selected answer, and the designated versions as kept produced them.
-      const results = [...runResults(run).map((r) => [r.label, enc(r.value)]), ["versions", enc(runPath(run).kept.result)]];
+      const results = [...runResults(run).map((r) => [r.label, pairHex(r.value)]), ["versions", pairHex(runPath(run).kept.result)]];
       assert.deepEqual(results, [
         ["locators", namesHex(m.names.map((n) => n.locator))],
         ["versions", partsHex(m.kept.map((k) => m.parts[k]!))],
@@ -267,7 +267,7 @@ describe("§36: edited Bases and selections", () => {
     const calc = calculated(b1, GRAPH);
     const names = calculationPath(calc).names;
     assert.deepEqual(linksOf(names), { kind: "project", contributors: [[0]] });
-    assert.equal(payloadOf(enc(calculationPath(calc).kept.resultRow(0))), ar(tx(`${E_ACUTE}/A`), tx("lab"), tx("v1")));
+    assert.equal(payloadOf(pairHex(calculationPath(calc).kept.resultRow(0))), ar(tx(`${E_ACUTE}/A`), tx("lab"), tx("v1")));
     const claim = claimOf(x().evaluation, b1, x().invocation);
     assert.equal(claim.replay, handReplay(x().evaluation, b1));
     assert.equal(verifySeries(claim).r.ok, false);

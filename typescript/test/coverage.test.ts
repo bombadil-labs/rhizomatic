@@ -33,9 +33,9 @@ import { verifyProof } from "../src/proof.ts";
 import { decodeRequest, type Request, RequestWork } from "../src/request.ts";
 import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
 import {
-  ar, bs, CBOR, clean, COVERAGE, hex, J, K, NULL, OBSERVATION, observation, privateKey, receipt, request, tx, unhex,
+  ar, bs, CBOR, clean, COVERAGE, hex, int, J, K, NULL, OBSERVATION, observation, privateKey, receipt, request, sha, tx, unhex,
 } from "./hand.ts";
-import { A_REF, int, sha } from "./helpers/cbor.ts";
+import { A_REF } from "./helpers/cbor.ts";
 
 // ---------------------------------------------------------------------------------------------
 /**

@@ -213,7 +213,7 @@ describe("discovery §8 from one withdrawal to the next", () => {
   test("Withdraw: visits b,n; n at 0 from (0,0); misses 1,2,3; four pins, answers, decodes; eight lookups; 4,750 octets", () => {
     const w = snapshot("withdraw");
     const meter = new DemandsWork();
-    const run = ok(discover(seedsOf(mb), rolesOf("negates"), null, w.MA, meter));
+    const run = ok(discover(dOf(mb), rolesOf("negates"), null, w.MA, meter));
     assert.deepEqual(summary(run), {
       bytes: published("Withdraw result"), reached: published("Reached at Withdraw"), visits: [mb, n], groups: [[[0, 0]]], misses: [1, 2, 3],
     });
@@ -248,9 +248,9 @@ describe("discovery §8 from one withdrawal to the next", () => {
   test("Start: b alone, both misses; reversed slot at Withdraw; Restore and Copy in both slot orders", () => {
     const start = snapshot("start");
     const meter = new DemandsWork();
-    const startRun = ok(discover(seedsOf(mb), rolesOf("negates"), null, start.MA, meter));
+    const startRun = ok(discover(dOf(mb), rolesOf("negates"), null, start.MA, meter));
     assert.deepEqual(summary(startRun), {
-      bytes: published("Empty Pointer result"), reached: bytesOf(seedsOf(mb)), visits: [mb], groups: [], misses: [0, 1],
+      bytes: published("Empty Pointer result"), reached: bytesOf(dOf(mb)), visits: [mb], groups: [], misses: [0, 1],
     });
     // At Start M and A both have revision 01 (discovery §11): M's question at b is not Withdraw's 13.
     const startQuestions = [qW("M", mb, "01"), qW("A", mb, "01")].map(clean);
@@ -263,14 +263,14 @@ describe("discovery §8 from one withdrawal to the next", () => {
     assert.equal(meter.octets, 2_252);
 
     // Withdraw reversed: A then M at each visit. N now comes from demand 1; misses 0,2,3.
-    assert.deepEqual(summary(ok(discover(seedsOf(mb), rolesOf("negates"), null, snapshot("withdraw").AM))), {
+    assert.deepEqual(summary(ok(discover(dOf(mb), rolesOf("negates"), null, snapshot("withdraw").AM))), {
       bytes: published("Withdraw result"), reached: published("Reached at Withdraw"), visits: [mb, n], groups: [[[1, 0]]], misses: [0, 2, 3],
     });
 
     // Restore: visits b,n,m. m at 0 from A at n (3,0); n at 0 from M at b (0,0); misses 1,2,4,5.
     const r = snapshot("restore");
     const rm = new DemandsWork();
-    const restore = ok(discover(seedsOf(mb), rolesOf("negates"), null, r.MA, rm));
+    const restore = ok(discover(dOf(mb), rolesOf("negates"), null, r.MA, rm));
     assert.deepEqual(summary(restore), {
       bytes: published("Restore and Copy result"), reached: published("Reached at Restore and Copy"), visits: [mb, n, m],
       groups: [[[3, 0]], [[0, 0]]], misses: [1, 2, 4, 5],
@@ -293,19 +293,19 @@ describe("discovery §8 from one withdrawal to the next", () => {
     // Copy: N twice, from M and A at b; misses 2,4,5. 7,494 octets: the nonempty A answer at b and N.
     const c = snapshot("copy");
     const cm = new DemandsWork();
-    assert.deepEqual(summary(ok(discover(seedsOf(mb), rolesOf("negates"), null, c.MA, cm))), {
+    assert.deepEqual(summary(ok(discover(dOf(mb), rolesOf("negates"), null, c.MA, cm))), {
       bytes: published("Restore and Copy result"), reached: published("Reached at Restore and Copy"), visits: [mb, n, m],
       groups: [[[3, 0]], [[0, 0], [1, 0]]], misses: [2, 4, 5],
     });
     assert.equal(cm.octets, restoreOctets - unhex(NEG_EMPTY).length + unhex(ONLY_N).length + N.length);
     assert.equal(cm.octets, 7_494);
     // Copy reversed: A at b (0,0) and M at b (1,0) for n; A at n (2,0) for m; misses 3,4,5.
-    assert.deepEqual(summary(ok(discover(seedsOf(mb), rolesOf("negates"), null, snapshot("copy").AM))).groups, [[[2, 0]], [[0, 0], [1, 0]]]);
-    assert.deepEqual(summary(ok(discover(seedsOf(mb), rolesOf("negates"), null, snapshot("copy").AM))).misses, [3, 4, 5]);
+    assert.deepEqual(summary(ok(discover(dOf(mb), rolesOf("negates"), null, snapshot("copy").AM))).groups, [[[2, 0]], [[0, 0], [1, 0]]]);
+    assert.deepEqual(summary(ok(discover(dOf(mb), rolesOf("negates"), null, snapshot("copy").AM))).misses, [3, 4, 5]);
   });
 
   test("losses: either response at m, question 17's response, or A's witness n at Copy each refuse incomplete", () => {
-    const seeds = () => seedsOf(mb);
+    const seeds = () => dOf(mb);
     const roles = () => rolesOf("negates");
     for (const at of ["M", "A"] as const) {
       const r = snapshot("restore", (s) => { s[at].answers.set(clean(qW(at, m, "02")), () => ({ response: null, candidates: [] })); });
@@ -327,14 +327,14 @@ describe("discovery §8 from one withdrawal to the next", () => {
 
   test("A's qualification 2 at n with fresh evidence: each answer passes, together incomplete; qualification 1 restores success", () => {
     const w = snapshot("withdraw", (s) => offerFresh(s.A, Q17, NEG_EMPTY, [], "02", "02"));
-    assert.equal(reason(discover(seedsOf(mb), rolesOf("negates"), null, w.MA)), "incomplete");
+    assert.equal(reason(discover(dOf(mb), rolesOf("negates"), null, w.MA)), "incomplete");
     // Every individual answer still passes: all four positions were asked and decided.
     assert.deepEqual([calls(w.log, "pins").length, calls(w.log, "answer").length, calls(w.log, "lookup").length], [4, 4, 8]);
     // Each visit alone passes: seed n alone, with A at qualification 2 throughout.
     const alone = snapshot("withdraw", (s) => offerFresh(s.A, Q17, NEG_EMPTY, [], "02", "02"));
-    assert.equal(reason(discover(seedsOf(n), rolesOf("negates"), null, alone.MA)), "passed");
+    assert.equal(reason(discover(dOf(n), rolesOf("negates"), null, alone.MA)), "passed");
     const back = snapshot("withdraw", (s) => offerFresh(s.A, Q17, NEG_EMPTY, [], "02", "01"));
-    assert.deepEqual(summary(ok(discover(seedsOf(mb), rolesOf("negates"), null, back.MA))).misses, [1, 2, 3]);
+    assert.deepEqual(summary(ok(discover(dOf(mb), rolesOf("negates"), null, back.MA))).misses, [1, 2, 3]);
   });
 });
 
@@ -420,7 +420,7 @@ describe("discovery §8 two roles and two paths", () => {
   test("five visits, twenty demands, forty lookups, 25,178 octets, ten received rows, seven rows, 52 nodes, thirteen misses", () => {
     const w = twoPaths();
     const meter = new DemandsWork();
-    const run = ok(discover(seedsOf(f), rolesOf("uses", "quotes"), null, w.slot, meter));
+    const run = ok(discover(dOf(f), rolesOf("uses", "quotes"), null, w.slot, meter));
     const misses = TWENTY.map((x, p) => (x.rows.length === 0 ? p : -1)).filter((p) => p >= 0);
     assert.equal(misses.length, 13);
     assert.deepEqual(summary(run), {
@@ -473,8 +473,8 @@ describe("discovery §8 two roles and two paths", () => {
       }).sort());
     const lr = twoPaths("LR");
     const rl = twoPaths("RL");
-    const one = ok(discover(seedsOf(f), rolesOf("quotes", "uses"), null, lr.slot));
-    const two = ok(discover(seedsOf(f), rolesOf("quotes", "uses"), null, rl.slot));
+    const one = ok(discover(dOf(f), rolesOf("quotes", "uses"), null, lr.slot));
+    const two = ok(discover(dOf(f), rolesOf("quotes", "uses"), null, rl.slot));
     assert.deepEqual(summary(two).visits, [f, b, a, c, d]);
     assert.equal(summary(two).bytes, published2("Result"));
     assert.equal(summary(two).reached, published2("Reached"));
@@ -484,36 +484,36 @@ describe("discovery §8 two roles and two paths", () => {
 
   test("uses alone, the empty Text, zero roles and zero seeds", () => {
     const uses = twoPaths();
-    const u = ok(discover(seedsOf(f), rolesOf("uses"), null, uses.slot));
+    const u = ok(discover(dOf(f), rolesOf("uses"), null, uses.slot));
     // Visits f,a,c,d; demands 0–1 at f, 2–3 at a, 4–5 at c, 6–7 at d. Seeing c's body as evidence cannot add b.
     assert.deepEqual(summary(u), {
-      bytes: published2("Result with uses alone"), reached: bytesOf(seedsOf(f, a, c, d)), visits: [f, a, c, d],
+      bytes: published2("Result with uses alone"), reached: bytesOf(dOf(f, a, c, d)), visits: [f, a, c, d],
       groups: [[[5, 0]], [[0, 0], [1, 0]], [[2, 0]], [[0, 1], [1, 1]]], misses: [3, 4, 6, 7],
     });
     // The empty Text: both components asked at f, both miss.
     const e = twoPaths("LR", (s) => {
       for (const comp of ["L", "R"] as const) offerFresh(s[comp], qLR(comp, "", f), NEG_EMPTY);
     });
-    assert.deepEqual(summary(ok(discover(seedsOf(f), rolesOf(""), null, e.slot))), {
-      bytes: published("Empty Pointer result"), reached: bytesOf(seedsOf(f)), visits: [f], groups: [], misses: [0, 1],
+    assert.deepEqual(summary(ok(discover(dOf(f), rolesOf(""), null, e.slot))), {
+      bytes: published("Empty Pointer result"), reached: bytesOf(dOf(f)), visits: [f], groups: [], misses: [0, 1],
     });
     assert.deepEqual(calls(e.log, "pins").map((x) => x.arg), [clean(qLR("L", "", f)), clean(qLR("R", "", f))]);
     // Zero roles: f reached, nothing asked.
     const z = twoPaths();
     const zm = new DemandsWork();
-    assert.deepEqual(summary(ok(discover(seedsOf(f), rolesOf(), null, z.slot, zm))), {
-      bytes: published("Empty Pointer result"), reached: bytesOf(seedsOf(f)), visits: [], groups: [], misses: [],
+    assert.deepEqual(summary(ok(discover(dOf(f), rolesOf(), null, z.slot, zm))), {
+      bytes: published("Empty Pointer result"), reached: bytesOf(dOf(f)), visits: [], groups: [], misses: [],
     });
     // Zero seeds: nothing reached, nothing asked.
-    assert.deepEqual(summary(ok(discover(seedsOf(), rolesOf("uses"), null, z.slot, zm))), {
-      bytes: published("Empty Pointer result"), reached: bytesOf(seedsOf()), visits: [], groups: [], misses: [],
+    assert.deepEqual(summary(ok(discover(dOf(), rolesOf("uses"), null, z.slot, zm))), {
+      bytes: published("Empty Pointer result"), reached: bytesOf(dOf()), visits: [], groups: [], misses: [],
     });
     assert.deepEqual([z.log.length, zm.demands, zm.discover.rowChecks, zm.discover.columns], [0, 0, 0, 4]);
   });
 
   test("seed c too: the same answer, one visit per Ref, both c occurrences kept", () => {
     const w = twoPaths();
-    const run = ok(discover(seedsOf(c, f), rolesOf("quotes", "uses"), null, w.slot));
+    const run = ok(discover(dOf(c, f), rolesOf("quotes", "uses"), null, w.slot));
     // Seeds in typed order f (21…) then c (bb…); then a, b from f and d from c.
     const s = summary(run);
     assert.deepEqual(s.visits, [f, c, a, b, d]);
@@ -525,18 +525,18 @@ describe("discovery §8 two roles and two paths", () => {
   });
 
   test("separately built operands and permuted, repeated deliveries give the same run", () => {
-    const base = summary(ok(discover(seedsOf(f), rolesOf("quotes", "uses"), null, twoPaths().slot)));
+    const base = summary(ok(discover(dOf(f), rolesOf("quotes", "uses"), null, twoPaths().slot)));
     // Repeated seeds and roles in another order collapse to equal Sets.
     const again = twoPaths("LR", (s) => {
       // Permute and repeat the candidates of the two-row responses at f.
       s.R.answers.set(clean(qLR("R", "quotes", f)), () => ({ response: unhex(resp2(TWENTY[1]!)), candidates: [Aa, Bb, Aa] }));
       s.L.answers.set(clean(qLR("L", "uses", f)), () => ({ response: unhex(resp2(TWENTY[2]!)), candidates: [Aa, Aa] }));
     });
-    assert.deepEqual(summary(ok(discover(seedsOf(f, f), rolesOf("uses", "quotes", "uses"), null, again.slot))), base);
+    assert.deepEqual(summary(ok(discover(dOf(f, f), rolesOf("uses", "quotes", "uses"), null, again.slot))), base);
   });
 
   test("a landed projection reads the answer; the answer and one row wrapped cost as equal rebuilt values", () => {
-    const ours = discoveryValue(ok(discover(seedsOf(f), rolesOf("quotes", "uses"), null, twoPaths().slot)));
+    const ours = discoveryValue(ok(discover(dOf(f), rolesOf("quotes", "uses"), null, twoPaths().slot)));
     const type = inspectValue(ours).type;
     const op = checkOperation(["project", ["R"], ["record", [["ref", ["field", ["row"], "ref"]]]]], [["R", "relation", type]]);
     assert.ok(op.ok);
@@ -581,36 +581,36 @@ describe("discovery §8 a conflict behind an omission, in both slot orders", () 
   for (const order of ["LR", "RL"] as const) {
     test(`${order}: the omission at a still follows c, then d; with symbolic notes at d identity-conflict, with real Refs incomplete`, () => {
       const w = twoPaths(order, omitAtA);
-      assert.equal(reason(discover(seedsOf(f), rolesOf("quotes", "uses"), null, w.slot)), "incomplete");
+      assert.equal(reason(discover(dOf(f), rolesOf("quotes", "uses"), null, w.slot)), "incomplete");
       // Exploration finished: all twenty demands asked, including both questions at d.
       assert.equal(calls(w.log, "answer").length, 20);
       for (const comp of ["L", "R"] as const) assert.ok(calls(w.log, "answer").some((x) => x.arg === clean(qLR(comp, "uses", d))));
       const sym = twoPaths(order, (s) => { omitAtA(s); notesAtD(s); });
-      assert.equal(outcome(runDiscover(seedsOf(f), rolesOf("quotes", "uses"), null, sym.slot, new DemandsWork(), notesCollide)), "identity-conflict");
+      assert.equal(outcome(runDiscover(dOf(f), rolesOf("quotes", "uses"), null, sym.slot, new DemandsWork(), notesCollide)), "identity-conflict");
       const real = twoPaths(order, (s) => { omitAtA(s); notesAtD(s); });
-      assert.equal(reason(discover(seedsOf(f), rolesOf("quotes", "uses"), null, real.slot)), "incomplete");
+      assert.equal(reason(discover(dOf(f), rolesOf("quotes", "uses"), null, real.slot)), "incomplete");
     });
 
     test(`${order}: a withheld response at a; the conflict is reached by way of b, also with one note at the failed request about a`, () => {
       const withheld = (s: { L: Store; R: Store }, cands: Uint8Array[] = [Cc]) =>
         s.L.answers.set(clean(qLR("L", "uses", a)), () => ({ response: null, candidates: cands }));
       const viaB = twoPaths(order, (s) => { withheld(s); notesAtD(s); });
-      assert.equal(outcome(runDiscover(seedsOf(f), rolesOf("quotes", "uses"), null, viaB.slot, new DemandsWork(), notesCollide)), "identity-conflict");
+      assert.equal(outcome(runDiscover(dOf(f), rolesOf("quotes", "uses"), null, viaB.slot, new DemandsWork(), notesCollide)), "identity-conflict");
       // Under real addresses the original refusal: the withheld response gives incomplete.
-      assert.equal(reason(discover(seedsOf(f), rolesOf("quotes", "uses"), null, twoPaths(order, (s) => { withheld(s); notesAtD(s); }).slot)), "incomplete");
+      assert.equal(reason(discover(dOf(f), rolesOf("quotes", "uses"), null, twoPaths(order, (s) => { withheld(s); notesAtD(s); }).slot)), "incomplete");
       // One note only at the failed request about a, the other only at d.
       const split = twoPaths(order, (s) => {
         withheld(s, [Cc, NOTE1]);
         s.R.answers.set(clean(qLR("R", "quotes", d)), () => ({ response: unhex(NEG_EMPTY), candidates: [NOTE2] }));
       });
-      assert.equal(outcome(runDiscover(seedsOf(f), rolesOf("quotes", "uses"), null, split.slot, new DemandsWork(), notesCollide)), "identity-conflict");
+      assert.equal(outcome(runDiscover(dOf(f), rolesOf("quotes", "uses"), null, split.slot, new DemandsWork(), notesCollide)), "identity-conflict");
       // Also withhold L's uses response at b: no valid row reaches c or d; neither receives a request.
       const cut = twoPaths(order, (s) => {
         withheld(s);
         s.L.answers.set(clean(qLR("L", "uses", b)), () => ({ response: null, candidates: [Cc] }));
         notesAtD(s);
       });
-      assert.equal(outcome(runDiscover(seedsOf(f), rolesOf("quotes", "uses"), null, cut.slot, new DemandsWork(), notesCollide)), "incomplete");
+      assert.equal(outcome(runDiscover(dOf(f), rolesOf("quotes", "uses"), null, cut.slot, new DemandsWork(), notesCollide)), "incomplete");
       for (const t of [c, d]) assert.ok(!cut.log.some((x) => x.kind === "pins" && [qLR("L", "uses", t), qLR("R", "uses", t), qLR("L", "quotes", t), qLR("R", "quotes", t)].map(clean).includes(x.arg)));
       // c as an additional seed reaches the conflict again.
       const seeded = twoPaths(order, (s) => {
@@ -618,27 +618,27 @@ describe("discovery §8 a conflict behind an omission, in both slot orders", () 
         s.L.answers.set(clean(qLR("L", "uses", b)), () => ({ response: null, candidates: [Cc] }));
         notesAtD(s);
       });
-      assert.equal(outcome(runDiscover(seedsOf(f, c), rolesOf("quotes", "uses"), null, seeded.slot, new DemandsWork(), notesCollide)), "identity-conflict");
+      assert.equal(outcome(runDiscover(dOf(f, c), rolesOf("quotes", "uses"), null, seeded.slot, new DemandsWork(), notesCollide)), "identity-conflict");
       const seededReal = twoPaths(order, (s) => {
         withheld(s);
         s.L.answers.set(clean(qLR("L", "uses", b)), () => ({ response: null, candidates: [Cc] }));
         notesAtD(s);
       });
-      assert.equal(reason(discover(seedsOf(f, c), rolesOf("quotes", "uses"), null, seededReal.slot)), "incomplete");
+      assert.equal(reason(discover(dOf(f, c), rolesOf("quotes", "uses"), null, seededReal.slot)), "incomplete");
     });
 
     test(`${order}: R's qualification changed at one early question; the inventory disagreement still lets the conflict at d win`, () => {
       const changed = (s: { L: Store; R: Store }) => offerFresh(s.R, qLR("R", "quotes", f), resp2(TWENTY[1]!), [Bb, Aa], "02", "02");
       const plain = twoPaths(order, changed);
-      assert.equal(reason(discover(seedsOf(f), rolesOf("quotes", "uses"), null, plain.slot)), "incomplete");
+      assert.equal(reason(discover(dOf(f), rolesOf("quotes", "uses"), null, plain.slot)), "incomplete");
       assert.equal(calls(plain.log, "answer").length, 20, "exploration finished");
       const sym = twoPaths(order, (s) => { changed(s); notesAtD(s); });
-      assert.equal(outcome(runDiscover(seedsOf(f), rolesOf("quotes", "uses"), null, sym.slot, new DemandsWork(), notesCollide)), "identity-conflict");
+      assert.equal(outcome(runDiscover(dOf(f), rolesOf("quotes", "uses"), null, sym.slot, new DemandsWork(), notesCollide)), "identity-conflict");
     });
   }
 
   test("a symbolic run returns only its outcome, even when it passes", () => {
-    const r = runDiscover(seedsOf(f), rolesOf("quotes", "uses"), null, twoPaths().slot, new DemandsWork(), (x) => x);
+    const r = runDiscover(dOf(f), rolesOf("quotes", "uses"), null, twoPaths().slot, new DemandsWork(), (x) => x);
     assert.deepEqual(Object.keys(r), ["outcome"]);
     assert.equal(r.outcome, "passed");
   });
@@ -672,17 +672,17 @@ describe("discovery §7 whole discovery through A when B fails", () => {
   for (const order of ["AB", "BA"] as const) {
     test(`${order}: incomplete; with a conflict at n identity-conflict; withholding A's route removes the deeper lookup`, () => {
       const plain = section7();
-      assert.equal(reason(discover(seedsOf(d7), rolesOf("negates"), null, plain[order])), "incomplete");
+      assert.equal(reason(discover(dOf(d7), rolesOf("negates"), null, plain[order])), "incomplete");
       assert.ok(calls(plain.log, "answer").some((x) => x.arg === clean(qAB("A", n7))), "n is reached through A");
       const sym = section7(conflictAtN7);
-      assert.equal(outcome(runDiscover(seedsOf(d7), rolesOf("negates"), null, sym[order], new DemandsWork(), notesCollide)), "identity-conflict");
-      assert.equal(reason(discover(seedsOf(d7), rolesOf("negates"), null, section7(conflictAtN7)[order])), "incomplete");
+      assert.equal(outcome(runDiscover(dOf(d7), rolesOf("negates"), null, sym[order], new DemandsWork(), notesCollide)), "identity-conflict");
+      assert.equal(reason(discover(dOf(d7), rolesOf("negates"), null, section7(conflictAtN7)[order])), "incomplete");
       // Withhold A's response at d too: no valid route to n. The deeper lookup disappears.
       const none = section7((s) => {
         conflictAtN7(s);
         s.A.answers.set(clean(qAB("A", d7)), () => ({ response: null, candidates: [N7] }));
       });
-      assert.equal(outcome(runDiscover(seedsOf(d7), rolesOf("negates"), null, none[order], new DemandsWork(), notesCollide)), "incomplete");
+      assert.equal(outcome(runDiscover(dOf(d7), rolesOf("negates"), null, none[order], new DemandsWork(), notesCollide)), "incomplete");
       assert.ok(!none.log.some((x) => x.arg === clean(qAB("A", n7)) || x.arg === clean(qAB("B", n7))));
     });
 
@@ -692,7 +692,7 @@ describe("discovery §7 whole discovery through A when B fails", () => {
         conflictAtN7(s);
         offer(s.A, qAB("A", d7), stipulated(qAB("A", d7), NEG_EMPTY), AT_D7, [N7]);
       });
-      assert.equal(outcome(runDiscover(seedsOf(d7), rolesOf("negates"), null, wrong[order], new DemandsWork(), notesCollide)), "incomplete");
+      assert.equal(outcome(runDiscover(dOf(d7), rolesOf("negates"), null, wrong[order], new DemandsWork(), notesCollide)), "incomplete");
       assert.ok(!wrong.log.some((x) => x.arg === clean(qAB("A", n7))));
       // The observation of A's coverage at d lacks its author proof.
       const unproved = section7((s) => {
@@ -700,7 +700,7 @@ describe("discovery §7 whole discovery through A when B fails", () => {
         const st = stipulated(qAB("A", d7), AT_D7);
         offer(s.A, qAB("A", d7), st, AT_D7, [N7], { o: [] });
       });
-      assert.equal(outcome(runDiscover(seedsOf(d7), rolesOf("negates"), null, unproved[order], new DemandsWork(), notesCollide)), "incomplete");
+      assert.equal(outcome(runDiscover(dOf(d7), rolesOf("negates"), null, unproved[order], new DemandsWork(), notesCollide)), "incomplete");
       assert.ok(!unproved.log.some((x) => x.arg === clean(qAB("A", n7))));
     });
   }
@@ -743,17 +743,17 @@ describe("discovery §§1–2 whole cases", () => {
     bodies.h = { pointers: [["uses", tg.ref(g1), null]] };
     bodies.j = { pointers: [["uses", tg.occ(a1, 9), null]] };
     const w = oneStore(bodies, "uses", [f1, a1]);
-    const run = ok(discover(seedsOf(f1), rolesOf("uses"), null, w.slot));
+    const run = ok(discover(dOf(f1), rolesOf("uses"), null, w.slot));
     assert.deepEqual(summary(run), {
-      bytes: clean(pointerSet([pointer(null, 0, a1, "uses", tg.ref(f1))])), reached: bytesOf(seedsOf(f1, a1)), visits: [f1, a1],
+      bytes: clean(pointerSet([pointer(null, 0, a1, "uses", tg.ref(f1))])), reached: bytesOf(dOf(f1, a1)), visits: [f1, a1],
       groups: [[[0, 0]]], misses: [1],
     });
     assert.deepEqual(calls(w.log, "answer").map((x) => x.arg), [clean(w.q(f1)), clean(w.q(a1))]);
     // Nothing asks pointers, an Occurrence or the body of f: removing f's body changes nothing here.
     // Empty roles or empty seeds give no requests and no edges.
     const z = oneStore(bodies, "uses", [f1, a1]);
-    assert.equal(summary(ok(discover(seedsOf(f1), rolesOf(), null, z.slot))).bytes, published("Empty Pointer result"));
-    assert.equal(summary(ok(discover(seedsOf(), rolesOf("uses"), null, z.slot))).bytes, published("Empty Pointer result"));
+    assert.equal(summary(ok(discover(dOf(f1), rolesOf(), null, z.slot))).bytes, published("Empty Pointer result"));
+    assert.equal(summary(ok(discover(dOf(), rolesOf("uses"), null, z.slot))).bytes, published("Empty Pointer result"));
     assert.equal(z.log.length, 0);
   });
 
@@ -770,7 +770,7 @@ describe("discovery §§1–2 whole cases", () => {
     const d2 = sha(unhex(bodyHex(bodies.d)));
     const all = [f2, a2, b2, c2, d2];
     const w = oneStore(bodies, "uses", all);
-    const run = ok(discover(seedsOf(f2), rolesOf("uses"), null, w.slot));
+    const run = ok(discover(dOf(f2), rolesOf("uses"), null, w.slot));
     const f = inspectDiscovery(run);
     assert.deepEqual([f.visits, f.rows, f.contributions, discoveryMisses(run)], [5, 5, 5, [4]]);
     // The visit after f takes a and b in their row order: position 0 both, so Ref order.
@@ -779,7 +779,7 @@ describe("discovery §§1–2 whole cases", () => {
     assert.equal(hex(discoveryVisit(run, 4)), d2);
     // Omitting the raw incoming lookup at c refuses incomplete.
     const cut = oneStore(bodies, "uses", all, (s) => s.answers.set(clean(w.q(c2)), () => ({ response: null, candidates: [] })));
-    assert.equal(reason(discover(seedsOf(f2), rolesOf("uses"), null, cut.slot)), "incomplete");
+    assert.equal(reason(discover(dOf(f2), rolesOf("uses"), null, cut.slot)), "incomplete");
   });
 
   test("§2 symbolic cycle on the same queue: f uses d too; six occurrences on five keys; it terminates", () => {
@@ -803,7 +803,7 @@ describe("discovery §§1–2 whole cases", () => {
     }
     const w = oneStore(bodies, "uses", refs);
     const meter = new DemandsWork();
-    const run = ok(discover(seedsOf(refs[0]!), rolesOf("uses"), null, w.slot, meter));
+    const run = ok(discover(dOf(refs[0]!), rolesOf("uses"), null, w.slot, meter));
     assert.deepEqual(summary(run).visits, refs);
     assert.deepEqual([inspectDiscovery(run).rows, discoveryMisses(run), meter.discover.rowChecks, meter.discover.rowCheckEntries], [32, [32], 1, 33]);
     assert.equal(meter.discover.implied.positions, 33);
@@ -831,7 +831,7 @@ describe("checks before any call out, host shapes and ownership", () => {
   test("forged operands take precedence over a forged meter", () => {
     const meter = {} as DemandsWork;
     assert.throws(() => discover({} as Value, {} as Value, null, [], meter), /seeds must be a checked Value/);
-    assert.throws(() => discover(seedsOf(), {} as Value, null, [], meter), /roles must be a checked Value/);
+    assert.throws(() => discover(dOf(), {} as Value, null, [], meter), /roles must be a checked Value/);
   });
 
   test("direct discovery helpers reject a different key schema even on an empty response", () => {
@@ -847,7 +847,7 @@ describe("checks before any call out, host shapes and ownership", () => {
   test("reached Refs reject a false length and inherited entries", () => {
     const m = new ValueWork();
     const dw = new DemandsWork().discover;
-    const seeds = seedsOf(f);
+    const seeds = dOf(f);
     const bad = new Proxy([], { get: () => -1 });
     assert.throws(() => reachedRefs(seeds, bad, m, dw), TypeError);
     const hole = new Array<Uint8Array>(1);
@@ -867,17 +867,17 @@ describe("checks before any call out, host shapes and ownership", () => {
   test("handles, meter and exact schemas fail before the slot is touched; the clock before the slot", () => {
     const slot = untouchable() as unknown as Column[];
     isType(() => discover({} as Value, rolesOf("uses"), null, slot), "forged seeds");
-    isType(() => discover(seedsOf(), {} as Value, null, slot), "forged roles");
-    isType(() => discover(seedsOf(), rolesOf(), null, slot, {} as DemandsWork), "forged meter");
+    isType(() => discover(dOf(), {} as Value, null, slot), "forged roles");
+    isType(() => discover(dOf(), rolesOf(), null, slot, {} as DemandsWork), "forged meter");
     isType(() => discover(rolesOf("x"), rolesOf(), null, slot), "seeds of another schema");
-    isType(() => discover(seedsOf(), seedsOf(), null, slot), "roles of another schema");
-    isType(() => discover(seedsOf(), rolesOf(), 1 as unknown as bigint, slot), "a Number clock");
-    isType(() => discover(seedsOf(), rolesOf(), null, {} as Column[]), "a slot that is no array");
+    isType(() => discover(dOf(), dOf(), null, slot), "roles of another schema");
+    isType(() => discover(dOf(), rolesOf(), 1 as unknown as bigint, slot), "a Number clock");
+    isType(() => discover(dOf(), rolesOf(), null, {} as Column[]), "a slot that is no array");
   });
 
   test("every column is checked even for empty operands: zero columns, a bad last column, duplicate names, no answer function", () => {
     const good = (name: string) => column(name, coords("4c", "01"), store(), []);
-    for (const [s, r] of [[seedsOf(), rolesOf()], [seedsOf(f), rolesOf()], [seedsOf(), rolesOf("uses")]] as const) {
+    for (const [s, r] of [[dOf(), rolesOf()], [dOf(f), rolesOf()], [dOf(), rolesOf("uses")]] as const) {
       isType(() => discover(s, r, null, []), "zero columns");
       isType(() => discover(s, r, null, [good("L"), { ...good("R"), name: 7 } as unknown as Column]), "a bad last name");
       isType(() => discover(s, r, null, [good("L"), { ...good("R"), revision: "01" } as unknown as Column]), "a bad last revision");
@@ -892,10 +892,10 @@ describe("checks before any call out, host shapes and ownership", () => {
     const reads: string[] = [];
     const base = column("L", coords("4c", "01"), store(), []);
     const counted = new Proxy(base, { get: (t, k, r) => { reads.push(String(k)); return Reflect.get(t, k, r); } });
-    assert.ok(ok(discover(seedsOf(), rolesOf("uses"), null, [counted])));
+    assert.ok(ok(discover(dOf(), rolesOf("uses"), null, [counted])));
     assert.deepEqual(reads, ["name", "source", "revision", "boundary", "cutoffs", "pins", "lookup", "answer"]);
     const thrower = new Proxy(base, { get: (t, k, r) => { if (k === "answer") throw boom; return Reflect.get(t, k, r); } });
-    assert.throws(() => discover(seedsOf(), rolesOf(), null, [thrower]), (e) => e === boom);
+    assert.throws(() => discover(dOf(), rolesOf(), null, [thrower]), (e) => e === boom);
   });
 
   test("distinct routes at equal coordinates: each name asks its own route at the same q", () => {
@@ -906,7 +906,7 @@ describe("checks before any call out, host shapes and ownership", () => {
     offerFresh(X, qLR("L", "uses", f), resp2(TWENTY[2]!), [Aa]);
     offerFresh(Y, qLR("L", "uses", f), resp2(TWENTY[2]!), [Aa]);
     for (const s of [X, Y]) for (const t of [a]) offerFresh(s, qLR("L", "uses", t), NEG_EMPTY);
-    const run = ok(discover(seedsOf(f), rolesOf("uses"), null, [column("X", coords("4c", "01"), X, log), column("Y", coords("4c", "01"), Y, log)]));
+    const run = ok(discover(dOf(f), rolesOf("uses"), null, [column("X", coords("4c", "01"), X, log), column("Y", coords("4c", "01"), Y, log)]));
     assert.deepEqual(calls(log, "answer").map((x) => [x.route, x.arg]),
       [["X", clean(qLR("L", "uses", f))], ["Y", clean(qLR("L", "uses", f))], ["X", clean(qLR("L", "uses", a))], ["Y", clean(qLR("L", "uses", a))]]);
     // Equal q, separate positions: each row lists both routes; each miss at a is its own.
@@ -919,7 +919,7 @@ describe("checks before any call out, host shapes and ownership", () => {
     offerFresh(X2, qLR("L", "uses", f), NEG_EMPTY);
     offerFresh(Y2, qLR("L", "uses", f), resp2(TWENTY[2]!), [Aa]);
     for (const s of [X2, Y2]) offerFresh(s, qLR("L", "uses", a), NEG_EMPTY);
-    assert.equal(reason(discover(seedsOf(f), rolesOf("uses"), null, [column("X", coords("4c", "01"), X2, log2), column("Y", coords("4c", "01"), Y2, log2)])), "incomplete");
+    assert.equal(reason(discover(dOf(f), rolesOf("uses"), null, [column("X", coords("4c", "01"), X2, log2), column("Y", coords("4c", "01"), Y2, log2)])), "incomplete");
   });
 
   test("a changed cutoff travels in every q of its column", () => {
@@ -928,7 +928,7 @@ describe("checks before any call out, host shapes and ownership", () => {
     const S = store();
     const q = qHex("4c", "01", "01", null, "incoming", RT, roleKey("uses", f), [[3, 5, true]]);
     offerFresh(S, q, NEG_EMPTY);
-    const run = ok(discover(seedsOf(f), rolesOf("uses"), null, [column("L", coords("4c", "01", "01", cut), S, log)]));
+    const run = ok(discover(dOf(f), rolesOf("uses"), null, [column("L", coords("4c", "01", "01", cut), S, log)]));
     assert.deepEqual(questionsOf(run), [clean(q)]);
     assert.notEqual(clean(q), clean(qLR("L", "uses", f)));
   });
@@ -953,7 +953,7 @@ describe("checks before any call out, host shapes and ownership", () => {
       (w.slot[0] as { source: Uint8Array }).source.fill(0);
       return original();
     });
-    const run = ok(discover(seedsOf(f), rolesOf("quotes", "uses"), null, slot));
+    const run = ok(discover(dOf(f), rolesOf("quotes", "uses"), null, slot));
     assert.equal(n, 1);
     assert.equal(summary(run).bytes, published2("Result"));
     // Inspection copies: altering them changes nothing.
@@ -974,24 +974,24 @@ describe("checks before any call out, host shapes and ownership", () => {
     const outer = twoPaths("LR", (s) => {
       const original = s.L.pins.get(clean(qLR("L", "quotes", f)))!;
       s.L.pins.set(clean(qLR("L", "quotes", f)), () => {
-        inner = discover(seedsOf(mb), rolesOf("negates"), null, w.MA, meter);
+        inner = discover(dOf(mb), rolesOf("negates"), null, w.MA, meter);
         return original();
       });
     });
-    const run = ok(discover(seedsOf(f), rolesOf("quotes", "uses"), null, outer.slot, meter));
+    const run = ok(discover(dOf(f), rolesOf("quotes", "uses"), null, outer.slot, meter));
     assert.equal(summary(run).bytes, published2("Result"));
     assert.equal(summary(ok(inner!)).bytes, published("Withdraw result"));
     assert.deepEqual([meter.discover.calls, meter.discover.visits, meter.demands], [2, 7, 24]);
     // A repeated call on the spent meter keeps its charges and makes the same answer.
-    assert.equal(summary(ok(discover(seedsOf(f), rolesOf("quotes", "uses"), null, twoPaths().slot, meter))).bytes, published2("Result"));
+    assert.equal(summary(ok(discover(dOf(f), rolesOf("quotes", "uses"), null, twoPaths().slot, meter))).bytes, published2("Result"));
     assert.equal(meter.discover.calls, 3);
     // A thrown host error propagates unchanged.
     const failing = twoPaths("LR", (s) => s.R.answers.set(clean(qLR("R", "uses", a)), () => { throw boom; }));
-    assert.throws(() => discover(seedsOf(f), rolesOf("quotes", "uses"), null, failing.slot), (e) => e === boom);
+    assert.throws(() => discover(dOf(f), rolesOf("quotes", "uses"), null, failing.slot), (e) => e === boom);
   });
 
   test("forged handles throw TypeError; bad inspection positions RangeError", () => {
-    const run = ok(discover(seedsOf(mb), rolesOf("negates"), null, snapshot("withdraw").MA));
+    const run = ok(discover(dOf(mb), rolesOf("negates"), null, snapshot("withdraw").MA));
     for (const g of [inspectDiscovery, discoveryValue, discoveryMisses] as ((x: unknown) => unknown)[]) {
       assert.throws(() => g({}), TypeError);
       assert.throws(() => g(Object.create(run)), TypeError);
@@ -1012,7 +1012,7 @@ import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
 import {
   calls, coords, GUARD, offer, offerFresh, pinOf, plain, qLR, stipulated, store, type Call, type Coords, type Store,
 } from "./helpers/columns.ts";
-import { HEAD, NEG_EMPTY, NOTE1, NOTE2, notesCollide, roleKey, rolesOf, RT, seedsOf } from "./helpers/standing.ts";
+import { HEAD, NEG_EMPTY, NOTE1, NOTE2, notesCollide, roleKey, rolesOf, RT, dOf } from "./helpers/standing.ts";
 import { bytesOf, wrapped } from "./helpers/values.ts";
 import { FILE } from "./helpers/withdrawal.ts";
 
@@ -1030,27 +1030,27 @@ const manyRefs = (k: number) => Array.from({ length: k }, (_, i) => sha(Buffer.f
 describe("ceilings at the limit and one step over", () => {
   test("1,024 initial demands fit with missing pins and null answers; 1,025 stop before any column entry", () => {
     const counts = { pins: 0, answers: 0, lookups: 0 };
-    const seeds = seedsOf(...manyRefs(512));
+    const seeds = dOf(...manyRefs(512));
     const meter = new DemandsWork();
     assert.equal(reason(discover(seeds, rolesOf("uses"), null, [blind("X", counts), blind("Y", counts)], meter)), "incomplete");
     assert.deepEqual([counts.pins, counts.answers, counts.lookups, meter.demands, meter.discover.visits], [1_024, 1_024, 0, 1_024, 512]);
     const boom = new Error("a column entry was read");
     const trap = new Proxy({}, { get: () => { throw boom; } }) as Column;
-    assert.throws(() => discover(seedsOf(...manyRefs(1_025)), rolesOf("uses"), null, [trap]), ExecutionLimit);
+    assert.throws(() => discover(dOf(...manyRefs(1_025)), rolesOf("uses"), null, [trap]), ExecutionLimit);
     assert.throws(() => discover(seeds, rolesOf("uses", "x"), null, [trap, trap]), ExecutionLimit);
-    assert.throws(() => discover(seedsOf(f), rolesOf("uses"), null, Array(1_025).fill(trap)), ExecutionLimit);
+    assert.throws(() => discover(dOf(f), rolesOf("uses"), null, Array(1_025).fill(trap)), ExecutionLimit);
     // Zero roles: all 1,025 seeds reached, no visits and no requests.
     const z = { pins: 0, answers: 0, lookups: 0 };
-    const run = ok(discover(seedsOf(...manyRefs(1_025)), rolesOf(), null, [blind("X", z)]));
+    const run = ok(discover(dOf(...manyRefs(1_025)), rolesOf(), null, [blind("X", z)]));
     assert.deepEqual([inspectDiscovery(run).visits, z.pins + z.answers + z.lookups], [0, 0]);
-    assert.equal(bytesOf(inspectDiscovery(run).reached), bytesOf(seedsOf(...manyRefs(1_025))));
+    assert.equal(bytesOf(inspectDiscovery(run).reached), bytesOf(dOf(...manyRefs(1_025))));
   });
 
   test("at Withdraw under small private bounds: four demands fit and three stop before asking at n; 4,750 octets fit, 4,749 stop", () => {
     const at = (limits: Partial<typeof LIMITS>) => {
       const w = snapshot("withdraw");
       try {
-        return { r: outcome(runDiscover(seedsOf(mb), rolesOf("negates"), null, w.MA, new DemandsWork(), null, { ...LIMITS, ...limits })), log: w.log };
+        return { r: outcome(runDiscover(dOf(mb), rolesOf("negates"), null, w.MA, new DemandsWork(), null, { ...LIMITS, ...limits })), log: w.log };
       } catch (e) {
         return { r: e instanceof ExecutionLimit ? "limit" : e, log: w.log };
       }
@@ -1065,13 +1065,13 @@ describe("ceilings at the limit and one step over", () => {
 
   test("candidate limits carry between visits: 17 fit at Withdraw, 16 stop during the visit of n", () => {
     const meter = new DemandsWork();
-    ok(discover(seedsOf(mb), rolesOf("negates"), null, snapshot("withdraw").MA, meter));
+    ok(discover(dOf(mb), rolesOf("negates"), null, snapshot("withdraw").MA, meter));
     // By hand: eight lookup replies of one body and one proof, and N at 13.
     assert.equal(meter.candidates, 8 * 2 + 1);
     const w = snapshot("withdraw");
-    assert.equal(outcome(runDiscover(seedsOf(mb), rolesOf("negates"), null, w.MA, new DemandsWork(), null, { ...LIMITS, candidates: 17 })), "passed");
+    assert.equal(outcome(runDiscover(dOf(mb), rolesOf("negates"), null, w.MA, new DemandsWork(), null, { ...LIMITS, candidates: 17 })), "passed");
     const s = snapshot("withdraw");
-    assert.throws(() => runDiscover(seedsOf(mb), rolesOf("negates"), null, s.MA, new DemandsWork(), null, { ...LIMITS, candidates: 16 }), ExecutionLimit);
+    assert.throws(() => runDiscover(dOf(mb), rolesOf("negates"), null, s.MA, new DemandsWork(), null, { ...LIMITS, candidates: 16 }), ExecutionLimit);
     assert.ok(calls(s.log, "pins").some((x) => x.arg === clean(Q17)), "the excess falls in the second visit");
   });
 
@@ -1089,7 +1089,7 @@ describe("ceilings at the limit and one step over", () => {
       offerFresh(S, qs(seed), response(RT, POINTER_T, [row(roleKey("uses", seed), pointer(null, 0, sha(C0), "uses", tg.ref(seed)))]), [C0]);
       offerFresh(S, qs(sha(C0)), NEG_EMPTY, [wide]);
       const meter = new DemandsWork();
-      return { go: () => discover(seedsOf(seed), rolesOf("uses"), null, [column("W", coords("57", "01"), S, log)], meter), meter };
+      return { go: () => discover(dOf(seed), rolesOf("uses"), null, [column("W", coords("57", "01"), S, log)], meter), meter };
     };
     const fits = run(1_023, 1_025);
     ok(fits.go());
@@ -1137,16 +1137,16 @@ describe("result size", () => {
   test("10,921 rows and exactly 65,536 nodes; a third name keeps 16,381 contributions; one more context stops at 65,537", () => {
     assert.equal(9 + 6 * 10_921 + 1, 65_536);
     const meter = new DemandsWork();
-    const run = ok(discover(seedsOf(SEED), rolesOf("x"), null, large(1, false).slot, meter));
+    const run = ok(discover(dOf(SEED), rolesOf("x"), null, large(1, false).slot, meter));
     assert.deepEqual([inspectDiscovery(run).rows, meter.discover.nodes, inspectDiscovery(run).contributions], [10_921, 65_536, 10_921]);
     assert.deepEqual([inspectDiscovery(run).visits, discoveryMisses(run)], [3, [2, 3, 4, 5]]);
     const third = new DemandsWork();
-    const run3 = ok(discover(seedsOf(SEED), rolesOf("x"), null, large(1, true).slot, third));
+    const run3 = ok(discover(dOf(SEED), rolesOf("x"), null, large(1, true).slot, third));
     assert.deepEqual([inspectDiscovery(run3).rows, third.discover.nodes, inspectDiscovery(run3).contributions], [10_921, 65_536, 16_381]);
     assert.equal(bytesOf(discoveryValue(run3)), bytesOf(discoveryValue(run)));
     // Merge work stays within s log2(s + 1) whole Pointer comparisons for s received rows.
     assert.ok(third.discover.comparisons <= 16_381 * Math.log2(16_382), `${third.discover.comparisons}`);
-    assert.throws(() => discover(seedsOf(SEED), rolesOf("x"), null, large(2, false).slot), (e) => e instanceof ExecutionLimit && /result set exceeds 65536/.test(e.message));
+    assert.throws(() => discover(dOf(SEED), rolesOf("x"), null, large(2, false).slot), (e) => e instanceof ExecutionLimit && /result set exceeds 65536/.test(e.message));
   });
 });
 
@@ -1157,8 +1157,8 @@ describe("result size", () => {
 describe("costs", () => {
   test("the counters of Withdraw and the two-role case, for the report", (t) => {
     for (const [name, go] of [
-      ["Withdraw", (m: DemandsWork) => discover(seedsOf(mb), rolesOf("negates"), null, snapshot("withdraw").MA, m)],
-      ["two roles", (m: DemandsWork) => discover(seedsOf(f), rolesOf("quotes", "uses"), null, twoPaths().slot, m)],
+      ["Withdraw", (m: DemandsWork) => discover(dOf(mb), rolesOf("negates"), null, snapshot("withdraw").MA, m)],
+      ["two roles", (m: DemandsWork) => discover(dOf(f), rolesOf("quotes", "uses"), null, twoPaths().slot, m)],
     ] as const) {
       const m = new DemandsWork();
       ok(go(m));
@@ -1172,36 +1172,36 @@ describe("named faults", () => {
 
   test("fault: skip leaf reads", () => {
     const w = snapshot("withdraw");
-    const run = ok(discover(seedsOf(mb), rolesOf("negates"), null, w.MA));
+    const run = ok(discover(dOf(mb), rolesOf("negates"), null, w.MA));
     assert.deepEqual(summary(run).visits, [mb, n]);
     assert.deepEqual(discoveryMisses(run), [1, 2, 3]);
   });
 
   test("fault: skip the empty Text role", () => {
     const e = twoPaths("LR", (s) => { for (const comp of ["L", "R"] as const) offerFresh(s[comp], qLR(comp, "", f), NEG_EMPTY); });
-    const run = ok(discover(seedsOf(f), rolesOf(""), null, e.slot));
+    const run = ok(discover(dOf(f), rolesOf(""), null, e.slot));
     assert.deepEqual([discoveryMisses(run), calls(e.log, "answer").length], [[0, 1], 2]);
   });
 
   test("fault: constrain context to None", () => {
-    const run = ok(discover(seedsOf(mb), rolesOf("negates"), null, snapshot("withdraw").MA));
+    const run = ok(discover(dOf(mb), rolesOf("negates"), null, snapshot("withdraw").MA));
     assert.equal(questionsOf(run).join(""), published("Withdraw questions"));
   });
 
   test("fault: follow other pointers in a body", () => {
-    assert.deepEqual(summary(ok(discover(seedsOf(f), rolesOf("uses"), null, twoPaths().slot))).visits, [f, a, c, d]);
+    assert.deepEqual(summary(ok(discover(dOf(f), rolesOf("uses"), null, twoPaths().slot))).visits, [f, a, c, d]);
   });
 
   test("fault: skip an edge to an already reached Ref", () => {
-    assert.equal(summary(ok(discover(seedsOf(f), roles2(), null, twoPaths().slot))).bytes, published2("Result"));
+    assert.equal(summary(ok(discover(dOf(f), roles2(), null, twoPaths().slot))).bytes, published2("Result"));
   });
 
   test("fault: visit a shared descendant twice", () => {
-    assert.deepEqual(summary(ok(discover(seedsOf(f), roles2(), null, twoPaths().slot))).visits, [f, a, b, c, d]);
+    assert.deepEqual(summary(ok(discover(dOf(f), roles2(), null, twoPaths().slot))).visits, [f, a, b, c, d]);
   });
 
   test("fault: lose an equal contribution", () => {
-    assert.deepEqual(summary(ok(discover(seedsOf(mb), rolesOf("negates"), null, snapshot("copy").MA))).groups, [[[3, 0]], [[0, 0], [1, 0]]]);
+    assert.deepEqual(summary(ok(discover(dOf(mb), rolesOf("negates"), null, snapshot("copy").MA))).groups, [[[3, 0]], [[0, 0], [1, 0]]]);
   });
 
   test("fault: collapse repeated positions", () => {
@@ -1209,7 +1209,7 @@ describe("named faults", () => {
     const L = store();
     offerFresh(L, qLR("L", "uses", f), resp2(TWENTY[2]!), [Aa]);
     offerFresh(L, qLR("L", "uses", a), NEG_EMPTY);
-    const run = ok(discover(seedsOf(f), rolesOf("uses"), null, [column("L", coords("4c", "01"), L, [])]));
+    const run = ok(discover(dOf(f), rolesOf("uses"), null, [column("L", coords("4c", "01"), L, [])]));
     const result = summary(run);
     assert.deepEqual(result.groups, [[[0, 0]], [[0, 1]]]);
     assert.equal(result.bytes, pointerSet([pointer(null, 0, a, "uses", tg.ref(f)), pointer(null, 1, a, "uses", tg.ref(f))]));
@@ -1224,23 +1224,23 @@ describe("named faults", () => {
       offerFresh(s, qLR("L", "uses", f), resp2(TWENTY[2]!), [Aa]);
       offerFresh(s, qLR("L", "uses", a), NEG_EMPTY);
     }
-    const run = ok(discover(seedsOf(f), rolesOf("uses"), null, [column("X", coords("4c", "01"), X, log), column("Y", coords("4c", "01"), Y, log)]));
+    const run = ok(discover(dOf(f), rolesOf("uses"), null, [column("X", coords("4c", "01"), X, log), column("Y", coords("4c", "01"), Y, log)]));
     assert.deepEqual(calls(log, "answer").map((x) => x.route), ["X", "Y", "X", "Y"]);
     assert.deepEqual(summary(run).groups, [[[0, 0], [1, 0]], [[0, 1], [1, 1]]]);
   });
 
   test("fault: use a result position as a local row", () => {
-    assert.deepEqual(summary(ok(discover(seedsOf(f), roles2(), null, twoPaths().slot))).groups, GROUPS2);
+    assert.deepEqual(summary(ok(discover(dOf(f), roles2(), null, twoPaths().slot))).groups, GROUPS2);
   });
 
   test("fault: stop on a failed component", () => {
     const sym = section7(conflictAtN7);
-    assert.equal(outcome(runDiscover(seedsOf(d7), rolesOf("negates"), null, sym.AB, new DemandsWork(), notesCollide)), "identity-conflict");
+    assert.equal(outcome(runDiscover(dOf(d7), rolesOf("negates"), null, sym.AB, new DemandsWork(), notesCollide)), "identity-conflict");
   });
 
   test("fault: expand a failed response", () => {
     const none = section7((s) => s.A.answers.set(clean(qAB("A", d7)), () => ({ response: null, candidates: [N7] })));
-    assert.equal(reason(discover(seedsOf(d7), rolesOf("negates"), null, none.AB)), "incomplete");
+    assert.equal(reason(discover(dOf(d7), rolesOf("negates"), null, none.AB)), "incomplete");
     assert.ok(!none.log.some((x) => x.arg === clean(qAB("A", n7))));
   });
 
@@ -1249,28 +1249,28 @@ describe("named faults", () => {
       s.L.answers.set(clean(qLR("L", "uses", a)), () => ({ response: null, candidates: [Cc, NOTE1] }));
       s.R.answers.set(clean(qLR("R", "quotes", d)), () => ({ response: unhex(NEG_EMPTY), candidates: [NOTE2] }));
     });
-    assert.equal(outcome(runDiscover(seedsOf(f), roles2(), null, split.slot, new DemandsWork(), notesCollide)), "identity-conflict");
+    assert.equal(outcome(runDiscover(dOf(f), roles2(), null, split.slot, new DemandsWork(), notesCollide)), "identity-conflict");
   });
 
   test("fault: reset inventory between visits", () => {
     const w = snapshot("withdraw", (s) => offerFresh(s.A, Q17, NEG_EMPTY, [], "02", "02"));
-    assert.equal(reason(discover(seedsOf(mb), rolesOf("negates"), null, w.MA)), "incomplete");
+    assert.equal(reason(discover(dOf(mb), rolesOf("negates"), null, w.MA)), "incomplete");
   });
 
   test("fault: skip cross-visit implied rows", () => {
     const w = twoPaths("LR", (s) => offerFresh(s.L, qLR("L", "uses", a), NEG_EMPTY));
-    assert.equal(reason(discover(seedsOf(f), roles2(), null, w.slot)), "incomplete");
+    assert.equal(reason(discover(dOf(f), roles2(), null, w.slot)), "incomplete");
   });
 
   test("fault: check the whole graph at every visit", () => {
     const meter = new DemandsWork();
-    ok(discover(seedsOf(mb), rolesOf("negates"), null, snapshot("withdraw").MA, meter));
+    ok(discover(dOf(mb), rolesOf("negates"), null, snapshot("withdraw").MA, meter));
     assert.deepEqual([meter.discover.rowChecks, meter.discover.rowCheckEntries], [1, 4]);
   });
 
   test("fault: reset the demand allowance between visits", () => {
     const w = snapshot("withdraw");
-    assert.throws(() => runDiscover(seedsOf(mb), rolesOf("negates"), null, w.MA, new DemandsWork(), null, { ...LIMITS, demands: 3 }), ExecutionLimit);
+    assert.throws(() => runDiscover(dOf(mb), rolesOf("negates"), null, w.MA, new DemandsWork(), null, { ...LIMITS, demands: 3 }), ExecutionLimit);
     assert.equal(calls(w.log, "pins").length, 2);
   });
 
@@ -1283,12 +1283,12 @@ describe("named faults", () => {
     const qs = (t: string) => qHex("57", "01", "01", null, "incoming", RT, roleKey("uses", t));
     offerFresh(S, qs(seed), response(RT, POINTER_T, [row(roleKey("uses", seed), pointer(null, 0, sha(C0), "uses", tg.ref(seed)))]), [C0]);
     offerFresh(S, qs(sha(C0)), NEG_EMPTY, [wide]);
-    assert.throws(() => discover(seedsOf(seed), rolesOf("uses"), null, [column("W", coords("57", "01"), S, [])]), ExecutionLimit);
+    assert.throws(() => discover(dOf(seed), rolesOf("uses"), null, [column("W", coords("57", "01"), S, [])]), ExecutionLimit);
   });
 
   test("fault: charge a copied row twice", () => {
     const meter = new DemandsWork();
-    ok(discover(seedsOf(mb), rolesOf("negates"), null, snapshot("copy").MA, meter));
+    ok(discover(dOf(mb), rolesOf("negates"), null, snapshot("copy").MA, meter));
     // Two distinct Pointers, one of them copied: 9 + 6 × 2 nodes, three contributors.
     assert.deepEqual([meter.discover.nodes, meter.discover.contributors], [9 + 6 * 2, 3]);
   });

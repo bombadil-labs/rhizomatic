@@ -28,12 +28,12 @@ import {
   type BasisSpec,
 } from "./basis-fixture.ts";
 import { A_SPEC, header, INCOMING_T, incomingKey, POINTER_T, refKey, tg } from "./hand.ts";
-import { measure } from "./helpers/claims.ts";
+import { sized } from "./helpers/cbor.ts";
 
 /** Decode with and without the expected digest, rebuild from inspection, and check both projections by hand. */
 function accept(spec: BasisSpec, want: { octets: number; digest: string }) {
   const h = basisHex(spec);
-  assert.deepEqual(measure(h), [want.octets, want.digest]);
+  assert.deepEqual(sized(h), [want.octets, want.digest]);
   const plain = decoded(h);
   const pinned = decoded(h, want.digest);
   for (const b of [plain, pinned]) {
@@ -293,7 +293,7 @@ describe("§5 conditions for a calculation, at the standalone boundary", () => {
   });
 
   test("the direct export: 77-octet program, 118-octet Basis, and the 100-octet item without r", () => {
-    assert.deepEqual(measure(DIRECT_PROGRAM), [PUBLISHED.directProgram.octets, PUBLISHED.directProgram.pin]);
+    assert.deepEqual(sized(DIRECT_PROGRAM), [PUBLISHED.directProgram.octets, PUBLISHED.directProgram.pin]);
     const d = accept(DIRECT_SPEC, PUBLISHED.direct);
     assert.equal(basisArgument(d, 0).ordinal, 0n);
     const bare = accept({ ...DIRECT_SPEC, args: [] }, PUBLISHED.directBare);

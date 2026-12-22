@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import type { OperationRun, Value } from "../src/value.ts";
 import { arrayItems } from "./retain-fixture.ts";
 import { clean, edgeRowP, edgesHex, reachedHex, seedRowP, seedsHex, unhex, VERTEX, type ReachModel } from "./reach-fixture.ts";
-import { enc, payloadOf } from "./helpers/claims.ts";
+import { pairHex, payloadOf } from "./helpers/claims.ts";
 
 /** One walk on execution or in a calculation. */
 export interface Path { readonly name: string; readonly closed: OperationRun }
@@ -19,13 +19,13 @@ export interface Path { readonly name: string; readonly closed: OperationRun }
 export function positionsOf(p: Path, m: ReachModel): number[] {
   const u = p.closed;
   assert.equal(u.kind, "walk");
-  assert.equal(enc(u.input), clean(seedsHex(m.seeds)), `${p.name}: seeds`);
-  assert.equal(enc(u.rightInput!), clean(edgesHex(m.edges)), `${p.name}: edges`);
-  assert.equal(enc(u.result), clean(reachedHex(m)), `${p.name}: reached`);
+  assert.equal(pairHex(u.input), clean(seedsHex(m.seeds)), `${p.name}: seeds`);
+  assert.equal(pairHex(u.rightInput!), clean(edgesHex(m.edges)), `${p.name}: edges`);
+  assert.equal(pairHex(u.result), clean(reachedHex(m)), `${p.name}: reached`);
   assert.deepEqual([u.inputSize, u.rightSize, u.resultSize], [m.seeds.length, m.edges.length, m.reached.length]);
-  const vertexOf = (v: Value) => arrayItems(payloadOf(enc(v)))[0]!;
-  m.seeds.forEach((n, i) => assert.equal(payloadOf(enc(u.inputRow(i))), clean(seedRowP(n)), `${p.name}: seed ${i}`));
-  m.edges.forEach((e, k) => assert.equal(payloadOf(enc(u.rightRow(k))), clean(edgeRowP(e)), `${p.name}: edge ${k}`));
+  const vertexOf = (v: Value) => arrayItems(payloadOf(pairHex(v)))[0]!;
+  m.seeds.forEach((n, i) => assert.equal(payloadOf(pairHex(u.inputRow(i))), clean(seedRowP(n)), `${p.name}: seed ${i}`));
+  m.edges.forEach((e, k) => assert.equal(payloadOf(pairHex(u.rightRow(k))), clean(edgeRowP(e)), `${p.name}: edge ${k}`));
   const links = u.links();
   assert.ok(links.kind === "walk");
   // Seeds to results.
@@ -34,14 +34,14 @@ export function positionsOf(p: Path, m: ReachModel): number[] {
     assert.equal(j, m.seedResult[i], `${p.name}: seed ${i} reaches its result`);
     assert.equal(links.seeds[i], j);
     assert.equal(vertexOf(u.resultRow(j)), clean(VERTEX[n]));
-    assert.equal(enc(u.resultRow(j)), enc(u.inputRow(i)), `${p.name}: a seed's own row`);
+    assert.equal(pairHex(u.resultRow(j)), pairHex(u.inputRow(i)), `${p.name}: a seed's own row`);
   });
   // Edges to results, or no contribution.
   m.edges.forEach(([s, d], k) => {
     const ends = u.walkEdge(k);
     assert.deepEqual(ends, m.ends[k], `${p.name}: edge ${k}`);
     assert.deepEqual(links.edges[k], ends);
-    const row = arrayItems(payloadOf(enc(u.rightRow(k))));
+    const row = arrayItems(payloadOf(pairHex(u.rightRow(k))));
     if (ends === null) {
       assert.ok(!m.reached.includes(s), `${p.name}: an edge without contribution has an unreached source`);
       return;
@@ -57,10 +57,10 @@ export function positionsOf(p: Path, m: ReachModel): number[] {
     assert.deepEqual(src, links.sources[j], `${p.name}: bulk and single agree at ${j}`);
     assert.equal(src.seed, m.seed[j], `${p.name}: seed of ${j}`);
     assert.deepEqual(src.edges, m.incoming[j], `${p.name}: incoming of ${j}`);
-    if (src.seed !== null) assert.equal(enc(u.inputRow(src.seed)), enc(u.resultRow(j)));
+    if (src.seed !== null) assert.equal(pairHex(u.inputRow(src.seed)), pairHex(u.resultRow(j)));
     out.push(src.seed === null ? 0 : src.seed + 1, src.edges.length);
     for (const e of src.edges) {
-      const row = arrayItems(payloadOf(enc(u.rightRow(e))));
+      const row = arrayItems(payloadOf(pairHex(u.rightRow(e))));
       assert.equal(row[1], vertexOf(u.resultRow(j)), `${p.name}: edge ${e} ends at ${j}`);
       const ends = u.walkEdge(e);
       assert.ok(ends !== null && ends[1] === j);

@@ -18,11 +18,11 @@ import {
 } from "../src/at.ts";
 import { encodeFile, readFile, receiveClaim, Work } from "../src/file.ts";
 import { signAssertion, verifyProof } from "../src/proof.ts";
-import { K } from "./hand.ts";
-import { A_KEY, bstrHead, cat, cidOf, deliver, DID, digest, h, hx, P, PROFILE, vector } from "./helpers/cbor.ts";
+import { hex, K } from "./hand.ts";
+import { A_REF, bstrHead, cat, cidOf, deliver, DID, digest, h, P, PROFILE, vector } from "./helpers/cbor.ts";
 
 const xs = (n: number): Uint8Array => new Uint8Array(n).fill(0x78);
-const key = (bytes: Uint8Array): string => hx(digest(bytes));
+const key = (bytes: Uint8Array): string => hex(digest(bytes));
 
 const recordCid = (record: Uint8Array): string => cidOf("01711220", record);
 const rawCid = (member: Uint8Array): string => cidOf("01551220", member);
@@ -80,7 +80,7 @@ describe("the published claim: A and P (at-records.md §1)", () => {
   });
 
   for (const [name, member, record, k, cid] of [
-    ["A", A, A_RECORD, A_KEY, A_CID],
+    ["A", A, A_RECORD, A_REF, A_CID],
     ["P", P, P_RECORD, P_KEY, P_CID],
   ] as const) {
     test(`${name}: prepare gives the fixture record, key and CID`, () => {
@@ -116,7 +116,7 @@ describe("the published claim: A and P (at-records.md §1)", () => {
     });
   }
 
-  const received = (...members: Uint8Array[]) => receiveClaim([encodeFile(members).bytes], h(A_KEY));
+  const received = (...members: Uint8Array[]) => receiveClaim([encodeFile(members).bytes], h(A_REF));
   const take = (record: Uint8Array, k: string, cid: string, did = DID): Uint8Array => {
     const result = inspectDelivery(deliver(record, k, cid, { did }));
     assert.ok(result.ok);
@@ -130,7 +130,7 @@ describe("the published claim: A and P (at-records.md §1)", () => {
     assert.equal(pending.body, null);
     assert.deepEqual(pending.pending, [P]);
     assert.deepEqual(pending.signers, []);
-    const a = take(A_RECORD, A_KEY, A_CID);
+    const a = take(A_RECORD, A_REF, A_CID);
     const both = received(a, p);
     assert.ok(both.ok);
     assert.deepEqual(both.signers, [h(K)]);
@@ -139,8 +139,8 @@ describe("the published claim: A and P (at-records.md §1)", () => {
   });
 
   test("reversal, retries and a repost from a second DID leave the file and signer set unchanged", () => {
-    const first = checkCarrier(deliver(A_RECORD, A_KEY, A_CID));
-    const repost = checkCarrier(deliver(A_RECORD, A_KEY, A_CID, { did: DID2 }));
+    const first = checkCarrier(deliver(A_RECORD, A_REF, A_CID));
+    const repost = checkCarrier(deliver(A_RECORD, A_REF, A_CID, { did: DID2 }));
     assert.ok(first.ok && repost.ok);
     assert.notEqual(first.carrier.did, repost.carrier.did);
     assert.equal(first.carrier.cid, repost.carrier.cid);
@@ -159,7 +159,7 @@ describe("the published claim: A and P (at-records.md §1)", () => {
   });
 
   test("A only at the second DID and P only at the first: separate reads find no signer", () => {
-    const a = received(take(A_RECORD, A_KEY, A_CID, DID2));
+    const a = received(take(A_RECORD, A_REF, A_CID, DID2));
     const p = received(take(P_RECORD, P_KEY, P_CID, DID));
     assert.ok(a.ok && p.ok);
     assert.deepEqual([...a.signers, ...p.signers], []);
@@ -231,7 +231,7 @@ describe("chapter 16 files, one record per member (at-records.md §1)", () => {
     const original = vector("files/read.cbor");
     const read = readFile(original);
     assert.ok(read.ok);
-    const others = read.members.filter((member) => key(member) !== A_KEY);
+    const others = read.members.filter((member) => key(member) !== A_REF);
     assert.equal(others.length, 7);
     const seven = others.map((member) => {
       const checked = checkCarrier(deliver(inline(member), key(member), recordCid(inline(member))));
@@ -239,7 +239,7 @@ describe("chapter 16 files, one record per member (at-records.md §1)", () => {
       return checked.candidate;
     });
     assert.notDeepEqual(encodeFile(seven).bytes, original);
-    const a = checkCarrier(deliver(A_RECORD, A_KEY, A_CID, { did: DID2 }));
+    const a = checkCarrier(deliver(A_RECORD, A_REF, A_CID, { did: DID2 }));
     assert.ok(a.ok);
     assert.deepEqual(encodeFile([...seven, a.candidate]).bytes, original);
   });
@@ -259,7 +259,7 @@ describe("chapter 16 files, one record per member (at-records.md §1)", () => {
     assert.deepEqual(inspected.member, program);
     const prepared = prepareRecord(program);
     assert.ok(prepared.ok && prepared.outcome.kind === "program");
-    const batch = h(hx(program).replace("8182626f6b00808081", "8182626f6b0081826173656261746368" + "8081"));
+    const batch = h(hex(program).replace("8182626f6b00808081", "8182626f6b0081826173656261746368" + "8081"));
     assert.equal(batch.length, 119);
     const stop = deliver(inline(batch), key(batch), recordCid(inline(batch)));
     assert.ok(checkCarrier(stop).ok);
@@ -288,7 +288,7 @@ describe("inline and blob boundaries (at-records.md §2)", () => {
     assert.equal(checked.carrier.carriage, "data");
     const inspected = inspectDelivery(delivery);
     assert.ok(inspected.ok && inspected.outcome.kind === "value");
-    assert.equal(hx(inspected.outcome.digest), I_KEY);
+    assert.equal(hex(inspected.outcome.digest), I_KEY);
     const prepared = prepareRecord(I);
     assert.ok(prepared.ok && prepared.outcome.kind === "value" && prepared.blob === null);
     assert.equal(prepared.key, I_KEY);
@@ -305,7 +305,7 @@ describe("inline and blob boundaries (at-records.md §2)", () => {
     assert.equal(checked.carrier.blobCid, B_RAW);
     const inspected = inspectDelivery(delivery);
     assert.ok(inspected.ok && inspected.outcome.kind === "value");
-    assert.equal(hx(inspected.outcome.digest), B_KEY);
+    assert.equal(hex(inspected.outcome.digest), B_KEY);
     const prepared = prepareRecord(B);
     assert.ok(prepared.ok && prepared.outcome.kind === "value" && prepared.blob !== null);
     assert.equal(prepared.blob.cid, B_RAW);
@@ -330,9 +330,9 @@ describe("inline and blob boundaries (at-records.md §2)", () => {
 });
 
 describe("candidate decisions (at-records.md §3, binary form)", () => {
-  const A_PAYLOAD = `58 4e ${hx(A)}`;
+  const A_PAYLOAD = `58 4e ${hex(A)}`;
   /** A structural change with recomputed identifiers: key of A, CID of the changed record. */
-  const changedA = (record: Uint8Array) => reason(checkCarrier(deliver(record, A_KEY, recordCid(record))));
+  const changedA = (record: Uint8Array) => reason(checkCarrier(deliver(record, A_REF, recordCid(record))));
   const changedB = (record: Uint8Array, blob: Uint8Array | undefined = B) =>
     reason(checkCarrier(deliver(record, B_KEY, recordCid(record), blob === undefined ? {} : { blob })));
   const COLLECTION_ENTRY = TYPE;
@@ -343,14 +343,14 @@ describe("candidate decisions (at-records.md §3, binary form)", () => {
       () => {
         const record = cat("a1", COLLECTION_ENTRY);
         return reason(
-          checkCarrier({ ...deliver(record, A_KEY, recordCid(record)), collection: "pub.rhizomatic.claim" }),
+          checkCarrier({ ...deliver(record, A_REF, recordCid(record)), collection: "pub.rhizomatic.claim" }),
         );
       },
       "invalid-location",
     ],
-    ["uppercase first digit of A's key", () => reason(checkCarrier(deliver(A_RECORD, `E${A_KEY.slice(1)}`, A_CID))), "invalid-location"],
+    ["uppercase first digit of A's key", () => reason(checkCarrier(deliver(A_RECORD, `E${A_REF.slice(1)}`, A_CID))), "invalid-location"],
     ["P's key at A's record and CID", () => reason(checkCarrier(deliver(A_RECORD, P_KEY, A_CID))), "member-mismatch"],
-    ["P's advertised CID for A", () => reason(checkCarrier(deliver(A_RECORD, A_KEY, P_CID))), "record-mismatch"],
+    ["P's advertised CID for A", () => reason(checkCarrier(deliver(A_RECORD, A_REF, P_CID))), "record-mismatch"],
     ["$type omitted", () => changedA(cat("a1 64 64617461", A_PAYLOAD)), "invalid-record"],
     [
       "#main appended to $type",
@@ -425,8 +425,8 @@ describe("candidate decisions (at-records.md §3, binary form)", () => {
 });
 
 describe("further faults and precedence (2-2-at-binary.md)", () => {
-  const A_PAYLOAD = `58 4e ${hx(A)}`;
-  const changedA = (record: Uint8Array) => reason(checkCarrier(deliver(record, A_KEY, recordCid(record))));
+  const A_PAYLOAD = `58 4e ${hex(A)}`;
+  const changedA = (record: Uint8Array) => reason(checkCarrier(deliver(record, A_REF, recordCid(record))));
   const changedB = (record: Uint8Array) => reason(checkCarrier(deliver(record, B_KEY, recordCid(record), { blob: B })));
 
   const faults: [string, () => string, string][] = [
@@ -440,14 +440,14 @@ describe("further faults and precedence (2-2-at-binary.md)", () => {
     ["trailing bytes after a blob record", () => changedB(cat(B_RECORD, "00")), "invalid-record"],
     ["an empty record", () => changedA(new Uint8Array(0)), "invalid-record"],
     ["a record above 32,809 octets", () => changedA(cat(DATA, "59 8001", xs(32_769), TYPE)), "invalid-record"],
-    ["a final CID pad bit set", () => reason(checkCarrier(deliver(A_RECORD, A_KEY, `${A_CID.slice(0, -1)}z`))), "record-mismatch"],
-    ["an uppercase CID", () => reason(checkCarrier(deliver(A_RECORD, A_KEY, A_CID.toUpperCase()))), "record-mismatch"],
-    ["a key with a trailing newline", () => reason(checkCarrier(deliver(A_RECORD, `${A_KEY}\n`, A_CID))), "invalid-location"],
-    ["a 63-digit key", () => reason(checkCarrier(deliver(A_RECORD, A_KEY.slice(1), A_CID))), "invalid-location"],
-    ["a collection with a trailing space", () => reason(checkCarrier({ ...deliver(A_RECORD, A_KEY, A_CID), collection: `${COLLECTION} ` })), "invalid-location"],
+    ["a final CID pad bit set", () => reason(checkCarrier(deliver(A_RECORD, A_REF, `${A_CID.slice(0, -1)}z`))), "record-mismatch"],
+    ["an uppercase CID", () => reason(checkCarrier(deliver(A_RECORD, A_REF, A_CID.toUpperCase()))), "record-mismatch"],
+    ["a key with a trailing newline", () => reason(checkCarrier(deliver(A_RECORD, `${A_REF}\n`, A_CID))), "invalid-location"],
+    ["a 63-digit key", () => reason(checkCarrier(deliver(A_RECORD, A_REF.slice(1), A_CID))), "invalid-location"],
+    ["a collection with a trailing space", () => reason(checkCarrier({ ...deliver(A_RECORD, A_REF, A_CID), collection: `${COLLECTION} ` })), "invalid-location"],
     // Precedence: each pair fails at the earlier step.
-    ["a bad key and a bad record", () => reason(checkCarrier(deliver(cat(A_RECORD, "f6"), A_KEY.toUpperCase(), A_CID))), "invalid-location"],
-    ["a bad record and a wrong CID", () => reason(checkCarrier(deliver(cat(A_RECORD, "f6"), A_KEY, P_CID))), "invalid-record"],
+    ["a bad key and a bad record", () => reason(checkCarrier(deliver(cat(A_RECORD, "f6"), A_REF.toUpperCase(), A_CID))), "invalid-location"],
+    ["a bad record and a wrong CID", () => reason(checkCarrier(deliver(cat(A_RECORD, "f6"), A_REF, P_CID))), "invalid-record"],
     ["a wrong CID and a wrong member key", () => reason(checkCarrier(deliver(A_RECORD, P_KEY, P_CID))), "record-mismatch"],
     ["B: a wrong descriptor key and a bad blob", () => reason(checkCarrier(deliver(B_RECORD, I_KEY, B_CID, { blob: B.subarray(1) }))), "member-mismatch"],
     ["B: a wrong CID and a bad blob", () => reason(checkCarrier(deliver(B_RECORD, B_KEY, A_CID, { blob: B.subarray(1) }))), "record-mismatch"],
@@ -458,7 +458,7 @@ describe("further faults and precedence (2-2-at-binary.md)", () => {
 
   test("an inline success ignores unrelated blob bytes", () => {
     const work = new Work();
-    const checked = checkCarrier(deliver(A_RECORD, A_KEY, A_CID, { blob: B }), work);
+    const checked = checkCarrier(deliver(A_RECORD, A_REF, A_CID, { blob: B }), work);
     assert.ok(checked.ok);
     assert.deepEqual(checked.candidate, A);
     assert.equal(checked.carrier.blobCid, null);
@@ -467,7 +467,7 @@ describe("further faults and precedence (2-2-at-binary.md)", () => {
 
   test("mutating inputs after success leaves the retained bytes", () => {
     const record = new Uint8Array(A_RECORD);
-    const checked = checkCarrier(deliver(record, A_KEY, A_CID));
+    const checked = checkCarrier(deliver(record, A_REF, A_CID));
     record.fill(0);
     assert.ok(checked.ok);
     assert.deepEqual(checked.candidate, A);
@@ -487,7 +487,7 @@ describe("further faults and precedence (2-2-at-binary.md)", () => {
     const record = cat("00", A_RECORD, "ff").subarray(1, 1 + A_RECORD.length);
     Object.defineProperty(record, "subarray", { value: () => P });
     assert.equal(reason(checkCarrier(deliver(record, P_KEY, A_CID))), "member-mismatch");
-    const checked = checkCarrier(deliver(record, A_KEY, A_CID));
+    const checked = checkCarrier(deliver(record, A_REF, A_CID));
     assert.ok(checked.ok);
     assert.deepEqual(checked.candidate, A);
 
@@ -499,7 +499,7 @@ describe("further faults and precedence (2-2-at-binary.md)", () => {
   test("reject an oversized shared record before taking a snapshot", () => {
     const record = new Uint8Array(new SharedArrayBuffer(32_810));
     Object.defineProperty(record, "buffer", { get() { assert.fail("accessed the oversized backing store"); } });
-    assert.equal(reason(checkCarrier(deliver(record, A_KEY, A_CID))), "invalid-record");
+    assert.equal(reason(checkCarrier(deliver(record, A_REF, A_CID))), "invalid-record");
   });
 
   test("shared storage: a record and blob in a SharedArrayBuffer give owned results", () => {
@@ -518,7 +518,7 @@ describe("further faults and precedence (2-2-at-binary.md)", () => {
     record.fill(0);
     assert.ok(!(checked.candidate.buffer instanceof SharedArrayBuffer));
     assert.deepEqual(checked.candidate, B);
-    const inlineShared = checkCarrier(deliver(shared(A_RECORD), A_KEY, A_CID));
+    const inlineShared = checkCarrier(deliver(shared(A_RECORD), A_REF, A_CID));
     assert.ok(inlineShared.ok);
     assert.ok(!(inlineShared.candidate.buffer instanceof SharedArrayBuffer));
     const prepared = prepareRecord(shared(P));
@@ -535,13 +535,13 @@ describe("further faults and precedence (2-2-at-binary.md)", () => {
   });
 
   test("wrong argument kinds throw TypeError", () => {
-    const good = deliver(A_RECORD, A_KEY, A_CID);
+    const good = deliver(A_RECORD, A_REF, A_CID);
     const bad: unknown[] = [
       null,
       "record",
       { ...good, did: undefined },
       { ...good, collection: 1 },
-      { ...good, key: h(A_KEY) },
+      { ...good, key: h(A_REF) },
       { ...good, record: [...A_RECORD] },
       { ...good, record: A_RECORD.buffer },
       { ...good, cid: undefined },
@@ -558,7 +558,7 @@ describe("further faults and precedence (2-2-at-binary.md)", () => {
 
   test("each field is read once, before any check", () => {
     let reads = 0;
-    const good = deliver(A_RECORD, A_KEY, A_CID);
+    const good = deliver(A_RECORD, A_REF, A_CID);
     const counted = {
       ...good,
       get record() {
@@ -573,7 +573,7 @@ describe("further faults and precedence (2-2-at-binary.md)", () => {
 
   test("route costs: one record hash, one member copy and one member hash", () => {
     const inlineWork = new Work();
-    assert.ok(checkCarrier(deliver(A_RECORD, A_KEY, A_CID), inlineWork).ok);
+    assert.ok(checkCarrier(deliver(A_RECORD, A_REF, A_CID), inlineWork).ok);
     assert.deepEqual([inlineWork.hashed, inlineWork.copied, inlineWork.retained], [118 + 78, 78, 78]);
     const blobWork = new Work();
     assert.ok(checkCarrier(deliver(B_RECORD, B_KEY, B_CID, { blob: B }), blobWork).ok);
@@ -695,8 +695,8 @@ describe("signed assertions at the size boundaries (at-records.md §5)", () => {
       assert.equal(file.length, 32_970);
       assert.equal(key(file), "efefd01f95eea03ad881faac4d77c0425f3ab9228ff65e4f1beb4c867ff2d583");
       // The two Bstr headers, Proof's first: after the 28-octet file head and the 82 items head.
-      assert.equal(hx(file.subarray(28, 31)), "8258a7");
-      assert.equal(hx(file.subarray(31 + 167, 31 + 167 + 3)), "598001");
+      assert.equal(hex(file.subarray(28, 31)), "8258a7");
+      assert.equal(hex(file.subarray(31 + 167, 31 + 167 + 3)), "598001");
       const verified = receiveClaim([file], h(LARGE_KEY));
       assert.ok(verified.ok);
       assert.deepEqual(verified.signers, [h(K)]);
@@ -772,13 +772,13 @@ describe("the fraction budget per record (2-1-fractions.md)", () => {
   });
 
   test("an earlier valid claim still verifies after another record stops", () => {
-    const a = inspectDelivery(deliver(A_RECORD, A_KEY, A_CID));
+    const a = inspectDelivery(deliver(A_RECORD, A_REF, A_CID));
     const p = inspectDelivery(deliver(P_RECORD, P_KEY, P_CID));
     assert.ok(a.ok && p.ok);
     assert.throws(() => inspectDelivery(recordOf(FIB)), ExecutionLimit);
-    const again = inspectDelivery(deliver(A_RECORD, A_KEY, A_CID));
+    const again = inspectDelivery(deliver(A_RECORD, A_REF, A_CID));
     assert.ok(again.ok);
-    const result = receiveClaim([encodeFile([a.member, p.member]).bytes], h(A_KEY));
+    const result = receiveClaim([encodeFile([a.member, p.member]).bytes], h(A_REF));
     assert.ok(result.ok);
     assert.deepEqual(result.signers, [h(K)]);
   });

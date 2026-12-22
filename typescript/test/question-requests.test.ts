@@ -33,7 +33,7 @@ import { value } from "./restrictions-helpers.ts";
 import type { Call } from "./policy-fixture.ts";
 import { ask, checkMatch, claimOf, itemsOf, QuestionWork, questionsOf, relayBasis, relayRecipient, relayRoot, type Claim, type Recipient } from "./question-fixture.ts";
 import { utf8Order } from "./helpers/cbor.ts";
-import { ONE, TWO } from "./helpers/inputs.ts";
+import { ONE, TWO } from "./helpers/snapshots.ts";
 import { PUBLICATION_PROOF, TWO_CONTEXT } from "./helpers/relay.ts";
 
 // ---------------------------------------------------------------------------------------------

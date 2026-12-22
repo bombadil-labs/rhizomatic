@@ -35,21 +35,21 @@ import {
   ar, bodyHex, bs, clean, hex, J, K, pointer, POINTER_T, PROOF_T, proofRow, qHex, rec, REF_KEY_T, refKey, response, row, SEED_K, sha,
   signBy, tg, tx, unhex,
 } from "./hand.ts";
-import { stipulated, type Call } from "./helpers/columns.ts";
-import { askedAny, caseOf, eq, local, member, noRetry, OUT_DISPUTE, pairName, pinsAsked, refIn, self, TABLE } from "./helpers/endpoints.ts";
-import { and, lit, param } from "./helpers/expressions.ts";
+import { askedAny, noRetry, pinsAsked, stipulated, type Call } from "./helpers/columns.ts";
+import { OUT_DISPUTE, pairName, STANDING_TABLE } from "./helpers/endpoints.ts";
+import {
+  and, caseOf, countedReads, eq, lit, local, matchingOf, member, not, or, param, pointerOf, row as rowS, self,
+} from "./helpers/expressions.ts";
 import { SH, SS, TH } from "./helpers/rules.ts";
 import {
   causesHex, decisionsHex, HEAD, NEG_EMPTY, NOTE1, NOTE2, notesCollide, ok, outputsOf, publishedIn, reason, roleKey, ROLES_T, RT,
   SEEDS_T, setT, survivorsHex,
 } from "./helpers/standing.ts";
-import { key, recordT, T_SET } from "./helpers/types.ts";
-import { bytesOf, keyValue, make } from "./helpers/values.ts";
+import { key, recordT, refT, T_SET } from "./helpers/types.ts";
+import { bytesOf, FALSE, keyValue, make, TRUE } from "./helpers/values.ts";
 import {
   a, b, both, c, column, d, f, incomingAt, lab, LETTERS, nameOf, offer, proofAt, REF, type Holdings, type Lab, type Store, type Vary,
 } from "./rows-fixture.ts";
-import { FALSE, M, not, or, Pt, rowS, TRUE } from "./shared-pointers-fixture.ts";
-import { countedReads } from "./helpers/guards.ts";
 
 // ---------------------------------------------------------------------------------------------
 // §8's two roles and two paths: five bodies by K with absent times.
@@ -100,7 +100,7 @@ const G_TY: ValueType = T_SET(G_ROW);
 const keysIn = (ks: string[]) => ks.map((k) => ({ kind: "key", key: unhex(k) }));
 /** The seven grants in typed order: ref first (f < b < d < a < c), then signer sets, then target. */
 const G_ROWS: [string, string[], string][] = [[f, [K], d], [b, [J], f], [a, [J], f], [a, [J, K], f], [a, [K], f], [c, [J], b], [c, [K], a]];
-const grants = (rows: [string, string[], string][]) => make(G_TY, rows.map(([r, ks, t]) => [["ref", refIn(r)], [SS, keysIn(ks)], ["target", refIn(t)]]));
+const grants = (rows: [string, string[], string][]) => make(G_TY, rows.map(([r, ks, t]) => [["ref", refT(r)], [SS, keysIn(ks)], ["target", refT(t)]]));
 const G = grants(G_ROWS);
 const DECLS: ParameterDeclaration[] = [["K", "value", key], ["grants", "relation", G_TY]];
 
@@ -199,7 +199,7 @@ describe("checking the exists form", () => {
     assert.throws(() => ruleExists(p, 0, 1), RangeError);
     assert.throws(() => ruleExists({} as CheckedRule, 0, 0), TypeError);
     // A matching or pointer site gives null.
-    const mixed = plan([[[or(M(lit(TRUE)), or(Pt(lit(TRUE)), TEST0)), "ignore"]], "dispute"]);
+    const mixed = plan([[[or(matchingOf(lit(TRUE)), or(pointerOf(lit(TRUE)), TEST0)), "ignore"]], "dispute"]);
     assert.deepEqual([0, 1, 2].map((s) => ruleSite(mixed, 0, s)), ["matching", "pointer", "exists"]);
     assert.deepEqual([ruleExists(mixed, 0, 0), ruleExists(mixed, 0, 1)], [null, null]);
     assert.deepEqual(ruleNeeds(mixed), { matching: true, pointers: true });
@@ -219,7 +219,7 @@ function sitesOf(j: RuleJudgment) {
 }
 /** By decisions row: the pair and its two exists sites. */
 const judgedOf = (run: Correction) => Array.from({ length: inspectCorrection(run).pairs }, (_, k) => ({ pair: pairName(run, k), ...sitesOf(correctionJudgment(run, k)!) }));
-const expectedJudged = () => Object.entries(TABLE).sort((x, y) => x[1].row - y[1].row).map(([pair, t]) => {
+const expectedJudged = () => Object.entries(STANDING_TABLE).sort((x, y) => x[1].row - y[1].row).map(([pair, t]) => {
   const [s, tt] = pair.split(">");
   return { pair, g0: t.g0, h0: t.h0, g1: t.g1, h1: t.h1, k0: s!, k1: tt! };
 });
@@ -273,7 +273,7 @@ describe("§19 which earlier rows support this decision", () => {
         published("Predicate row", bytesOf(predRow));
         for (let k = 0; k < 5; k += 1) {
           const j = correctionJudgment(run, k)!;
-          const want = TABLE[pairName(run, k)]!;
+          const want = STANDING_TABLE[pairName(run, k)]!;
           // Test 0 wins exactly where it has a hit; test 1 is false behind literal false whatever its hits.
           assert.deepEqual(inspectJudgment(j).tests, [want.h0.length > 0, false]);
           assert.deepEqual(inspectJudgment(j).disposition, want.h0.length > 0 ? "suppress" : "dispute");
@@ -442,7 +442,7 @@ const qualLP: Vary = (s) => offerFresh(s.L!, qProof(L0, a), proofAt(L0, "a").res
 const TEST0_PAIR = EX(sel("source"), sel("ref"), and(eq(gSel("target"), pairSel("target")), member(param("K"), pairSel(SS))));
 // Built on use, so that a faulty checker fails the test that uses them rather than the whole file.
 const rulePairOf = () => bind19(K, G, plan([[[TEST0_PAIR, "suppress"], [TEST1, "ignore"]], "dispute"]));
-const ruleMatchOf = () => bind19(K, G, plan([[[TEST0, "suppress"], [TEST1, "ignore"], [M(lit(FALSE)), "ignore"]], "dispute"]));
+const ruleMatchOf = () => bind19(K, G, plan([[[TEST0, "suppress"], [TEST1, "ignore"], [matchingOf(lit(FALSE)), "ignore"]], "dispute"]));
 const ruleGOf = () => RULE_G;
 
 const MISSING: {
@@ -533,7 +533,7 @@ describe("§4 a supplied relation in place of a proof", () => {
     return { log, col: column("X", X, s, log, { on: false }) };
   }
   const G4_TY: ValueType = T_SET(recordT(["ref", refTy], [SS, T_SET(key)]));
-  const G4 = make(G4_TY, [[["ref", refIn(n4)], [SS, keysIn([K])]]]);
+  const G4 = make(G4_TY, [[["ref", refT(n4)], [SS, keysIn([K])]]]);
   const decls: ParameterDeclaration[] = [["G", "relation", G4_TY], ["K", "value", key]];
   const rule = (signers: unknown) => bindTo(plan([[[EX(sel("source"), sel("ref"), member(param("K"), signers), ["G"]), "suppress"]], "ignore"], decls),
     [["G", G4], ["K", keyValue(K)]]);
@@ -599,7 +599,7 @@ describe("endpoint selection through exists", () => {
     const p = field(rowS, "p");
     const U = eq(field(p, "role"), lit(txt("uses")));
     const C = eq(field(p, "context"), lit(make({ kind: "option", of: { kind: "text" } }, { kind: "some", value: { kind: "text", value: "c" } })));
-    const rule = bind19(K, G, plan([[[or(lit(TRUE), and(M(U), and(Pt(C), TEST0))), "dispute"]], "dispute"]));
+    const rule = bind19(K, G, plan([[[or(lit(TRUE), and(matchingOf(U), and(pointerOf(C), TEST0))), "dispute"]], "dispute"]));
     for (const S of [[0, 1], [1, 0]]) {
       const meter = new DemandsWork();
       const run = ok(viaEndpoints(lab({ S }), rule, dOf(f), meter));
@@ -622,7 +622,7 @@ describe("endpoint selection through exists", () => {
   });
 
   test("the earlier routes keep their stops; exists alone enters every route", () => {
-    const withPointer = bind19(K, G, plan([[[and(Pt(lit(TRUE)), TEST0), "ignore"]], "dispute"]));
+    const withPointer = bind19(K, G, plan([[[and(pointerOf(lit(TRUE)), TEST0), "ignore"]], "dispute"]));
     const run = ok(viaFollow(lab(), RULE_G));
     const j = correctionJudgment(run, 3)!;
     const group = Array.from({ length: inspectJudgment(j).entries }, (_, i) => judgmentEntry(j, i));
@@ -684,7 +684,7 @@ describe("typed keys", () => {
     // Chapter 01 §1 gives tuples positional fields. The first Ref orders these rows f, b, d.
     const tuple: ValueType = { kind: "tuple", items: [refTy, refTy, refTy] };
     const ty = T_SET(tuple);
-    const rows = [[d, a, f], [f, a, b], [b, b, f]].map(row => row.map(refIn));
+    const rows = [[d, a, f], [f, a, b], [b, b, f]].map(row => row.map(refT));
     const rel = make(ty, rows);
     const test = EX(sel("source"), field(rowS, 1), eq(field(sel("g"), 2), pairSel("target")), ["T"]);
     const p = plan([[[test, "suppress"]], "dispute"], [["T", "relation", ty]]);
@@ -738,12 +738,12 @@ describe("typed keys", () => {
     const pe = plan([[[EX(param("x"), sel("ref"), lit(TRUE)), "ignore"]], "dispute"], decls);
     const pf = plan([[[EX(lit(TRUE), eq(sel("ref"), param("x")), lit(TRUE)), "ignore"]], "dispute"], decls);
     for (const p of [pe, pf]) {
-      const groups: number[][] = [a, c, d].map((x): number[] => judgmentExists(judgeRule(bindTo(p, [["grants", G], ["x", make(refTy, refIn(x))]]), AF.pair, AF.group), 0, 0)!.group);
+      const groups: number[][] = [a, c, d].map((x): number[] => judgmentExists(judgeRule(bindTo(p, [["grants", G], ["x", make(refTy, refT(x))]]), AF.pair, AF.group), 0, 0)!.group);
       assert.deepEqual(groups, [[2, 3, 4], [5, 6], []]);
     }
     // The same through one session per binding.
     for (const x of [a, c]) {
-      const s = startRule(bindTo(pf, [["grants", G], ["x", make(refTy, refIn(x))]]));
+      const s = startRule(bindTo(pf, [["grants", G], ["x", make(refTy, refT(x))]]));
       assert.deepEqual(judgmentExists(s.judge(BF.group, new RuleWork()), 0, 0)!.group, x === a ? [2, 3, 4] : [5, 6]);
     }
   });
@@ -784,15 +784,15 @@ describe("checking operands, arguments and binders", () => {
   });
 
   test("no correction form inside E, F or the predicate; exists never inside matching or pointer; an earlier-instruction operand of correlate waits", () => {
-    const forms = [M(lit(TRUE)), Pt(lit(TRUE)), TEST0, ["correlate", ["grants"], lit(TRUE), lit(TRUE), lit(TRUE)]];
+    const forms = [matchingOf(lit(TRUE)), pointerOf(lit(TRUE)), TEST0, ["correlate", ["grants"], lit(TRUE), lit(TRUE), lit(TRUE)]];
     for (const form of forms) {
       invalid([[[EX(form, lit(TRUE), lit(TRUE)), "ignore"]], "dispute"]);
       invalid([[[EX(lit(TRUE), form, lit(TRUE)), "ignore"]], "dispute"]);
       invalid([[[EX(sel("source"), sel("ref"), form), "ignore"]], "dispute"]);
       invalid([[[EX(sel("source"), sel("ref"), ["if", lit(TRUE), lit(TRUE), form]), "ignore"]], "dispute"], DECLS, "even in an unused arm");
     }
-    invalid([[[M(TEST0), "ignore"]], "dispute"]);
-    invalid([[[Pt(TEST0), "ignore"]], "dispute"]);
+    invalid([[[matchingOf(TEST0), "ignore"]], "dispute"]);
+    invalid([[[pointerOf(TEST0), "ignore"]], "dispute"]);
     // docs/alg2/3-38-correlate.md implements correlate. Its earlier-instruction operand still defers
     // early, even after an earlier type fault and beside exists.
     const fault = eq(lit(TRUE), lit(num(1n)));
@@ -800,7 +800,7 @@ describe("checking operands, arguments and binders", () => {
   });
 
   test("an outer binder is reserved and unreadable in each argument; disjoint arguments may reuse a name", () => {
-    const someA = lit(make({ kind: "option", of: refTy }, { kind: "some", value: refIn(a) }));
+    const someA = lit(make({ kind: "option", of: refTy }, { kind: "some", value: refT(a) }));
     const outer = (inner: unknown) => caseOf(someA, lit(FALSE), "x", inner);
     const rebind = (absent: unknown, body: unknown) => caseOf(someA, absent, "x", body);
     invalid([[[outer(EX(local("x"), sel("ref"), lit(TRUE))), "ignore"]], "dispute"], DECLS, "capture in E");
@@ -1000,12 +1000,12 @@ describe("work and limits", () => {
     const n = 64;
     const refs = Array.from({ length: n }, (_, i) => sha(unhex(tx(`key ${i}`)))).sort();
     const RG = T_SET(recordT(["ref", refTy]));
-    const rel = make(RG, refs.map((r) => [["ref", refIn(r)]]));
+    const rel = make(RG, refs.map((r) => [["ref", refT(r)]]));
     const rule = bindTo(plan([[[EX(sel("source"), sel("ref"), lit(TRUE), ["RG"]), "ignore"]], "dispute"], [["RG", "relation", RG]]), [["RG", rel]]);
     const POINTER_TY: ValueType = recordT(["context", { kind: "option", of: { kind: "text" } }], ["position", { kind: "number" }], ["ref", refTy],
       ["role", { kind: "text" }], ["target", { kind: "target" }]);
     const groupFrom = (source: string) => [make(POINTER_TY, [["context", { kind: "none" }], ["position", { kind: "number", numerator: 0n, denominator: 1n }],
-      ["ref", refIn(source)], ["role", { kind: "text", value: "uses" }], ["target", refIn(f)]])];
+      ["ref", refT(source)], ["role", { kind: "text", value: "uses" }], ["target", refT(f)]])];
     // 40 requests: sixteen G keys twice each, then eight keys outside G.
     const sources = [...refs.slice(0, 64).filter((_, i) => i % 4 === 0), ...refs.filter((_, i) => i % 4 === 0), a, b, c, d, sha("00"), sha("ff"), sha("01"), sha("fe")];
     const s = startRule(rule);

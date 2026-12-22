@@ -27,10 +27,9 @@ import { CONNECT } from "./connect-fixture.ts";
 import { LOOSE } from "./loose-fixture.ts";
 import { COMPARE, PARENT, WINDOW } from "./restrictions-fixture.ts";
 import {
-  bound, choiceOf, claim, clean, col, E_PARENT, FILTER, FILTER_PIN, go, hex, K_FILTER, K_FILTER_REF, MID, GRAND_PARENT, outcome, pairValue,
-  recorder, RELAY, selectionOf, sha, sites, unhex, type Armed,
+  bound, choiceOf, claim, clean, col, E_PARENT, FILTER, FILTER_PIN, go, GRAND_PARENT, hex, K_FILTER, K_FILTER_REF, MID, outcome,
+  pairValue, R, recorder, RELAY, selectionOf, sha, sites, unhex, type Armed,
 } from "./root-fixture.ts";
-import { R } from "./helpers/inputs.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Helpers

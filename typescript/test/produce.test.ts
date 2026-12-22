@@ -310,8 +310,8 @@ describe("§12: which two empty answers did Loose need?", () => {
 
 import { runCorrection } from "../src/program.ts";
 import { inspectValue } from "../src/value.ts";
-import { ONE, tool, TWO } from "./helpers/inputs.ts";
-import { ELEVEN } from "./helpers/snapshots.ts";
+import { tool } from "./loose-fixture.ts";
+import { ELEVEN, ONE, TWO } from "./helpers/snapshots.ts";
 
 describe("§11 at Restore: both decisions traced through the run", () => {
   test("each decision's target is an incoming question answered by its source, and its source an endpoint read, all at instruction 24", () => {

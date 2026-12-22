@@ -26,7 +26,8 @@ import { selectionOf } from "./root-fixture.ts";
 import { verifyClaim, type Verified } from "./reproduce-fixture.ts";
 import type { Claim, Recipient } from "./question-fixture.ts";
 import { L, REFS, utf8 } from "./connect-fixture.ts";
-export { claimOfItems, itemsOf, sized, type Items6 } from "./helpers/claims.ts";
+export { claimOfItems, itemsOf, type Items6 } from "./helpers/claims.ts";
+export { sized } from "./helpers/cbor.ts";
 export { enc } from "./helpers/values.ts";
 
 export { ar, bs, clean, hd, hex, J, K, L, REFS, sha, tx, unhex, utf8, X, decl, opd, program, I_ };

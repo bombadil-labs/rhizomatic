@@ -35,7 +35,7 @@ import {
   ar, CHAIN, chainArgs, clean, discoverOp, ECHOES, ECHOES_IFACE, ECHOES_OUTPUTS, ECHOES_PARAMS, echoes, echoInputs, echoModel, echoRun, hex, I_T, keysHex, P_T, Q_T,
   rolesHex, seedsHex, sha, tx, unhex, verifyEcho, V_T, type EchoRun,
 } from "./echoes-fixture.ts";
-import { enc, refRows } from "./echoes-paths.ts";
+import { pairHex, refRows } from "./echoes-paths.ts";
 import { claimOfItems } from "./accord-fixture.ts";
 
 const runOf = (p: ReturnType<typeof echoRun>): ProgramRun => {
@@ -288,7 +288,7 @@ describe("inspection: handles, positions, copies and refused accessors", () => {
     // runInstanceInstruction still gives the rows with the step.
     const x = runInstanceInstruction(run, 0, 0);
     assert.ok(x.executed);
-    assert.deepEqual([x.step, x.read, enc(x.value)], [d.step, null, enc(d.value)]);
+    assert.deepEqual([x.step, x.read, pairHex(x.value)], [d.step, null, pairHex(d.value)]);
   });
 
   test("copies: every returned array and Ref is fresh; demand and use are consistent in both directions", () => {

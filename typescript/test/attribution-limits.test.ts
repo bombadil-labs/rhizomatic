@@ -28,7 +28,7 @@ import { graphOf, refusal } from "./restrictions-helpers.ts";
 import {
   argsBy, ask, ATTRIBUTION, callsBy, entriesAt, itemsBy, SELECTIONS, storeAt, tableBy, type Call, type Selected,
 } from "./attribution-fixture.ts";
-import type { Limited } from "./helpers/limits.ts";
+import type { Limited } from "./helpers/programs.ts";
 
 const GRAPH = graphOf(ATTRIBUTION, []);
 const BOTH = ["Reports", "Full"] as const;

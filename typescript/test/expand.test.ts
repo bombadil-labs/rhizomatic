@@ -37,10 +37,10 @@ import {
   type ParameterDeclaration,
 } from "../src/value.ts";
 import { bin, doubled, field, lit, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
-import { checkedOp, invalidBinding, invalidProgram, ran } from "./helpers/operations.ts";
-import { B, B_HEX, En, Ky, N, none, O_HEX, Rf, some, T, Tm } from "./helpers/targets.ts";
+import { checkedOp, invalidOperationBinding, invalidOperation, opRan } from "./helpers/operations.ts";
 import {
-  bool, entity, key, list, nested, nodesOf, num, option, record, ref, set, target, text, time, tuple, type Ty,
+  B, B_HEX, bool, En, entity, key, Ky, list, N, nested, none, num, O_HEX, option, record, ref, refT, set, some, T, target, text, time, Tm,
+  tuple, typeNodeCount, type Ty,
 } from "./helpers/types.ts";
 import { expectDigest, json, make, same, TRUE } from "./helpers/values.ts";
 
@@ -97,7 +97,7 @@ const READINGS = set(READING);
 const READ_RESULT: Ty = set(record(["left", READING], ["value", num]));
 
 function readingRow(h: string, position: number, role: string, t: Target) {
-  return [["key", [["ref", Rf(h)]]], ["value", [["context", none], ["position", N(position)], ["ref", Rf(h)], ["role", T(role)], ["target", t]]]];
+  return [["key", [["ref", refT(h)]]], ["value", [["context", none], ["position", N(position)], ["ref", refT(h)], ["role", T(role)], ["target", t]]]];
 }
 const ELAPSED_IN = readingRow(O_HEX, 1, "elapsedMs", N(1000));
 const SECONDS_IN = readingRow(B_HEX, 0, "limitSeconds", N(4, 5));
@@ -147,7 +147,7 @@ describe("relations.md §16: readings in the handoff", () => {
       assert.deepEqual(operationType(op), READ_RESULT);
       const rm = new ExpressionWork();
       const pointers = make(READINGS, [input]);
-      const r = ran(op, [["pointers", pointers]], rm);
+      const r = opRan(op, [["pointers", pointers]], rm);
       assert.equal(rm.executed, 4);
       assert.equal(rm.checked, 0, "no new checking on a run");
       assert.equal(rm.expansions, 1);
@@ -171,7 +171,7 @@ describe("relations.md §16: readings in the handoff", () => {
   test("Text(\"1000\") selects None: an inspectable empty expansion with the empty digest", () => {
     const op = checkedOp(READ, READ_DECLS);
     const m = new ExpressionWork();
-    const synthetic = ran(op, [["pointers", make(READINGS, [SYNTHETIC_IN])]], m);
+    const synthetic = opRan(op, [["pointers", make(READINGS, [SYNTHETIC_IN])]], m);
     assert.equal(m.executed, 4);
     assert.equal(m.expansions, 0);
     assert.equal(synthetic.inputSize, 1);
@@ -182,7 +182,7 @@ describe("relations.md §16: readings in the handoff", () => {
     assert.deepEqual(links(synthetic), { kind: "expand", opens: "option", ranges: [[0, 0]], sources: [] });
     expectDigest(synthetic.result, 121, DIGEST.emptyReading, "a selected None");
     // Zero input rows give the same bytes, but no input row and no selection.
-    const zero = ran(op, [["pointers", make(READINGS, [])]], m);
+    const zero = opRan(op, [["pointers", make(READINGS, [])]], m);
     assert.equal(zero.inputSize, 0);
     assert.deepEqual(links(zero), { kind: "expand", opens: "option", ranges: [], sources: [] });
     assert.throws(() => zero.selection(0), RangeError);
@@ -193,7 +193,7 @@ describe("relations.md §16: readings in the handoff", () => {
 
   test("both readings in one input: separate ranges, and either input traces back", () => {
     // ms's key {ref O} precedes cap's {ref B}, so ms is input position 0.
-    const r = ran(checkedOp(READ, READ_DECLS), [["pointers", make(READINGS, [SECONDS_IN, ELAPSED_IN, SYNTHETIC_IN])]]);
+    const r = opRan(checkedOp(READ, READ_DECLS), [["pointers", make(READINGS, [SECONDS_IN, ELAPSED_IN, SYNTHETIC_IN])]]);
     // Rows: {O} with Number target, {O} with Text target, {B}. Equal keys: the values decide;
     // context, position, ref and role agree, then Target Number (variant 1) precedes Text (2).
     assert.equal(r.inputSize, 3);
@@ -210,8 +210,8 @@ const [M, Nm, Om] = [En("6d"), En("6e"), En("6f")];
 const SET_ROW = record(["findings", set(ref)], ["method", entity]);
 const LIST_ROW = record(["findings", list(ref)], ["method", entity]);
 const PAIR_ROW = record(["method", entity], ["ref", ref]);
-const O = Rf(O_HEX);
-const Bf = Rf(B_HEX);
+const O = refT(O_HEX);
+const Bf = refT(B_HEX);
 const FINDINGS = field(row, "findings");
 const METHOD_REF = rec(["method", field(field(row, "left"), "method")], ["ref", field(row, "value")]);
 
@@ -294,7 +294,7 @@ describe("relations.md §16: findings by method", () => {
       assert.deepEqual(operationType(op), set(outRow));
       const input = make(set(v.rowTy), v.input);
       const m = new ExpressionWork();
-      const r = ran(op, [["R", input]], m);
+      const r = opRan(op, [["R", input]], m);
       assert.equal(m.executed, 2 * 3);
       assert.equal(m.expansions, v.rows.length);
       assert.equal(r.resultNodes, v.nodes);
@@ -318,7 +318,7 @@ describe("relations.md §16: findings by method", () => {
       expectDigest(r.result, v.octets, v.digest, v.name);
       // Project to {method, ref}: the common projection.
       const pm = new ExpressionWork();
-      const proj = ran(checkedOp(projectOf("X", METHOD_REF), [["X", "relation", set(outRow)]]), [["X", r.result]], pm);
+      const proj = opRan(checkedOp(projectOf("X", METHOD_REF), [["X", "relation", set(outRow)]]), [["X", r.result]], pm);
       const pl = proj.links();
       assert.ok(pl.kind === "project");
       assert.deepEqual(pl.contributors, v.contributors);
@@ -331,9 +331,9 @@ describe("relations.md §16: findings by method", () => {
   test("trace both copies of B for m through each list projection to its list positions", () => {
     const op = checkedOp(expandOf("R", FINDINGS), [["R", "relation", set(LIST_ROW)]]);
     for (const [input, positions] of [[LIST_IN, [0, 2]], [REORDERED_IN, [0, 1]]] as const) {
-      const r = ran(op, [["R", make(set(LIST_ROW), input)]]);
+      const r = opRan(op, [["R", make(set(LIST_ROW), input)]]);
       // (m,B) is projected position 1 in both lists.
-      const proj = ran(checkedOp(projectOf("X", METHOD_REF), [["X", "relation", set(record(["left", LIST_ROW], ["position", num], ["value", ref]))]]), [["X", r.result]]);
+      const proj = opRan(checkedOp(projectOf("X", METHOD_REF), [["X", "relation", set(record(["left", LIST_ROW], ["position", num], ["value", ref]))]]), [["X", r.result]]);
       const pl = proj.links();
       assert.ok(pl.kind === "project");
       const traced = pl.contributors[1]!.map((j) => r.expansionSource(j));
@@ -349,16 +349,16 @@ describe("relations.md §16: findings by method", () => {
   test("reversed and repeated delivery give the same rows and links; a reused plan keeps earlier runs", () => {
     const decls: ParameterDeclaration[] = [["R", "relation", set(LIST_ROW)]];
     const op = checkedOp(expandOf("R", FINDINGS), decls);
-    const first = ran(op, [["R", make(set(LIST_ROW), LIST_IN)]]);
-    const reversed = ran(op, [["R", make(set(LIST_ROW), [...LIST_IN].reverse())]]);
-    const repeated = ran(op, [["R", make(set(LIST_ROW), [...LIST_IN, ...LIST_IN, LIST_IN[2]!])]]);
+    const first = opRan(op, [["R", make(set(LIST_ROW), LIST_IN)]]);
+    const reversed = opRan(op, [["R", make(set(LIST_ROW), [...LIST_IN].reverse())]]);
+    const repeated = opRan(op, [["R", make(set(LIST_ROW), [...LIST_IN, ...LIST_IN, LIST_IN[2]!])]]);
     for (const r of [reversed, repeated]) {
       assert.deepEqual(r.links(), first.links());
       expectDigest(r.result, 593, DIGEST.list);
     }
     // Reuse under changed bindings: the reordered list. The first run is unchanged.
     const before = first.links();
-    const second = ran(op, [["R", make(set(LIST_ROW), REORDERED_IN)]]);
+    const second = opRan(op, [["R", make(set(LIST_ROW), REORDERED_IN)]]);
     expectDigest(second.result, 593, DIGEST.reordered);
     assert.deepEqual(first.links(), before);
     expectDigest(first.result, 593, DIGEST.list);
@@ -385,7 +385,7 @@ describe("relations.md §16: findings by method", () => {
 
   test("individual lookups check their positions and their kind", () => {
     const op = checkedOp(expandOf("R", FINDINGS), [["R", "relation", set(SET_ROW)]]);
-    const r = ran(op, [["R", make(set(SET_ROW), SET_IN)]]);
+    const r = opRan(op, [["R", make(set(SET_ROW), SET_IN)]]);
     for (const bad of [-1, 3, 1.5, Number.NaN, -0]) {
       assert.throws(() => r.selection(bad), RangeError);
       assert.throws(() => r.expansionRange(bad), RangeError);
@@ -393,7 +393,7 @@ describe("relations.md §16: findings by method", () => {
     assert.throws(() => r.expansionSource(3), RangeError);
     assert.throws(() => r.storage(), TypeError);
     assert.throws(() => r.attachmentSources(0), TypeError);
-    const proj = ran(checkedOp(projectOf("X", rec(["m", field(row, "method")])), [["X", "relation", set(SET_ROW)]]), [["X", make(set(SET_ROW), SET_IN)]]);
+    const proj = opRan(checkedOp(projectOf("X", rec(["m", field(row, "method")])), [["X", "relation", set(SET_ROW)]]), [["X", make(set(SET_ROW), SET_IN)]]);
     assert.throws(() => proj.selection(0), TypeError);
     assert.throws(() => proj.expansionRange(0), TypeError);
     assert.throws(() => proj.expansionSource(0), TypeError);
@@ -405,7 +405,7 @@ describe("relations.md §16: findings by method", () => {
 // relations.md §1: a published result as input
 
 describe("relations.md §1: expand findings, join the headers, project", () => {
-  const [a, b] = [Rf(fill(0x0a)), Rf(fill(0x0b))];
+  const [a, b] = [refT(fill(0x0a)), refT(fill(0x0b))];
   const [J, K] = [Ky(fill(0x4a)), Ky(fill(0x4b))];
   const [m, n, o] = [En("6d"), En("6e"), En("6f")];
   const rIn = [[["findings", [a, b]], ["method", m]], [["findings", [b]], ["method", n]], [["findings", []], ["method", o]]];
@@ -413,21 +413,21 @@ describe("relations.md §1: expand findings, join the headers, project", () => {
   const HEADER = record(["author", key], ["ref", ref]);
 
   test("expanded rows, the empty expansion at o, both contributions to b and the authors", () => {
-    const r = ran(checkedOp(expandOf("R", FINDINGS), [["R", "relation", set(SET_ROW)]]), [["R", make(set(SET_ROW), rIn)]]);
+    const r = opRan(checkedOp(expandOf("R", FINDINGS), [["R", "relation", set(SET_ROW)]]), [["R", make(set(SET_ROW), rIn)]]);
     // Input order o, m, n: {} first; [a,b] precedes [b].
     same(r.result, make(set(EXPANDED), [[["left", rIn[0]], ["value", a]], [["left", rIn[0]], ["value", b]], [["left", rIn[1]], ["value", b]]]));
     assert.deepEqual(r.expansionRange(0), [0, 0]);
     same(r.selection(0), make(set(ref), []));
     // Project to (ref = value): a and b, with both contributions to b.
-    const refs = ran(checkedOp(projectOf("X", rec(["ref", field(row, "value")])), [["X", "relation", set(EXPANDED)]]), [["X", r.result]]);
+    const refs = opRan(checkedOp(projectOf("X", rec(["ref", field(row, "value")])), [["X", "relation", set(EXPANDED)]]), [["X", r.result]]);
     const rl = refs.links();
     assert.ok(rl.kind === "project");
     assert.deepEqual(rl.contributors, [[0], [1, 2]]);
     // Join the expanded rows on value to the headers on ref, then project.
     const headers = make(set(HEADER), [[["author", K], ["ref", a]], [["author", J], ["ref", b]]]);
-    const join = ran(checkedOp(["join", ["X"], ["H"], field(row, "value"), field(row, "ref")], [["H", "relation", set(HEADER)], ["X", "relation", set(EXPANDED)]]), [["X", r.result], ["H", headers]]);
+    const join = opRan(checkedOp(["join", ["X"], ["H"], field(row, "value"), field(row, "ref")], [["H", "relation", set(HEADER)], ["X", "relation", set(EXPANDED)]]), [["X", r.result], ["H", headers]]);
     const JOINED = record(["left", EXPANDED], ["right", HEADER]);
-    const authors = ran(
+    const authors = opRan(
       checkedOp(projectOf("P", rec(["author", field(field(row, "right"), "author")], ["method", field(field(field(row, "left"), "left"), "method")])), [["P", "relation", set(JOINED)]]),
       [["P", join.result]],
     );
@@ -446,13 +446,13 @@ describe("relations.md §1: expand findings, join the headers, project", () => {
 
   test("a list [b,a,b] at m: three positions, the whole m row on each left", () => {
     const lIn = [[["findings", [b, a, b]], ["method", m]]];
-    const r = ran(checkedOp(expandOf("R", FINDINGS), [["R", "relation", set(LIST_ROW)]]), [["R", make(set(LIST_ROW), lIn)]]);
+    const r = opRan(checkedOp(expandOf("R", FINDINGS), [["R", "relation", set(LIST_ROW)]]), [["R", make(set(LIST_ROW), lIn)]]);
     const OUT = record(["left", LIST_ROW], ["position", num], ["value", ref]);
     same(r.result, make(set(OUT), [0, 1, 2].map((p) => [["left", lIn[0]], ["position", N(p)], ["value", [b, a, b][p]]])));
     // (method, ref) leaves two rows; (method, position, ref) keeps all three.
-    const two = ran(checkedOp(projectOf("X", METHOD_REF), [["X", "relation", set(OUT)]]), [["X", r.result]]);
+    const two = opRan(checkedOp(projectOf("X", METHOD_REF), [["X", "relation", set(OUT)]]), [["X", r.result]]);
     assert.equal(two.resultSize, 2);
-    const three = ran(checkedOp(projectOf("X", rec(["method", field(field(row, "left"), "method")], ["position", field(row, "position")], ["ref", field(row, "value")])), [["X", "relation", set(OUT)]]), [["X", r.result]]);
+    const three = opRan(checkedOp(projectOf("X", rec(["method", field(field(row, "left"), "method")], ["position", field(row, "position")], ["ref", field(row, "value")])), [["X", "relation", set(OUT)]]), [["X", r.result]]);
     assert.equal(three.resultSize, 3);
   });
 });
@@ -465,7 +465,7 @@ describe("relations.md §2: options, targets and nested collections", () => {
   function one(of: Ty, value: unknown) {
     const rowTy = optRow(of);
     const op = checkedOp(expandOf("A", field(row, "o")), [["A", "relation", set(rowTy)]]);
-    return ran(op, [["A", make(set(rowTy), [[["id", Tm(1)], ["o", value]]])]]);
+    return opRan(op, [["A", make(set(rowTy), [[["id", Tm(1)], ["o", value]]])]]);
   }
 
   test("None of Option(Ref) gives zero rows; Some(None of Ref) one row with value None", () => {
@@ -499,7 +499,7 @@ describe("relations.md §2: options, targets and nested collections", () => {
     const select = ifThen(field(row, "show"), lit(full), lit(empty));
     const op = checkedOp(expandOf("A", select), [["A", "relation", rows]]);
     const m = new ExpressionWork();
-    const r = ran(op, [["A", make(rows, input)]], m);
+    const r = opRan(op, [["A", make(rows, input)]], m);
     const ranges = [[0, 3], [3, 3], [3, 3], [3, 6], [6, 6]];
     const sources = [[0, 0], [0, 1], [0, 2], [3, 0], [3, 1], [3, 2]];
     assert.deepEqual(r.links(), { kind: "expand", opens: "list", ranges, sources });
@@ -515,11 +515,11 @@ describe("relations.md §2: options, targets and nested collections", () => {
 
   test("a list of sets [{1,2},{}] opened twice: two rows, then two rows both from position 0", () => {
     const rowTy = record(["l", list(set(num))]);
-    const first = ran(checkedOp(expandOf("A", field(row, "l")), [["A", "relation", set(rowTy)]]), [["A", make(set(rowTy), [[["l", [[N(1), N(2)], []]]]])]]);
+    const first = opRan(checkedOp(expandOf("A", field(row, "l")), [["A", "relation", set(rowTy)]]), [["A", make(set(rowTy), [[["l", [[N(1), N(2)], []]]]])]]);
     const OUT = record(["left", rowTy], ["position", num], ["value", set(num)]);
     assert.equal(first.resultSize, 2);
     same(first.resultRow(1), make(OUT, [["left", [["l", [[N(1), N(2)], []]]]], ["position", N(1)], ["value", []]]));
-    const second = ran(checkedOp(expandOf("X", field(row, "value")), [["X", "relation", set(OUT)]]), [["X", first.result]]);
+    const second = opRan(checkedOp(expandOf("X", field(row, "value")), [["X", "relation", set(OUT)]]), [["X", first.result]]);
     assert.equal(second.resultSize, 2);
     assert.deepEqual(links(second).sources, [[0, null], [0, null]]);
     assert.deepEqual(second.expansionRange(1), [2, 2]);
@@ -530,9 +530,9 @@ describe("relations.md §2: options, targets and nested collections", () => {
 
   test("extract Ref over Ref(a), Text(\"a\") and Entity(a-name): one row, from Ref(a)", () => {
     const rowTy = record(["t", target]);
-    const a = Rf(fill(0x61));
+    const a = refT(fill(0x61));
     const input = make(set(rowTy), [[["t", a]], [["t", T("a")]], [["t", En("61")]]]);
-    const r = ran(checkedOp(expandOf("A", extract(6, field(row, "t"))), [["A", "relation", set(rowTy)]]), [["A", input]]);
+    const r = opRan(checkedOp(expandOf("A", extract(6, field(row, "t"))), [["A", "relation", set(rowTy)]]), [["A", input]]);
     // Variant order: Text (2), Entity (5), Ref (6).
     assert.deepEqual(links(r).ranges, [[0, 0], [0, 0], [0, 1]]);
     same(r.resultRow(0), make(record(["left", rowTy], ["value", ref]), [["left", [["t", a]]], ["value", a]]));
@@ -540,7 +540,7 @@ describe("relations.md §2: options, targets and nested collections", () => {
 
   test("a tuple input row keeps the whole tuple in left", () => {
     const rowTy = tuple(entity, set(ref));
-    const r = ran(checkedOp(expandOf("A", field(row, 1)), [["A", "relation", set(rowTy)]]), [["A", make(set(rowTy), [[M, [O, Bf]]])]]);
+    const r = opRan(checkedOp(expandOf("A", field(row, 1)), [["A", "relation", set(rowTy)]]), [["A", make(set(rowTy), [[M, [O, Bf]]])]]);
     same(r.result, make(set(record(["left", rowTy], ["value", ref])), [[["left", [M, [O, Bf]]], ["value", O]], [["left", [M, [O, Bf]]], ["value", Bf]]]));
   });
 
@@ -550,11 +550,11 @@ describe("relations.md §2: options, targets and nested collections", () => {
     assert.ok(checkOperation(expandOf("A", ["list", num, [field(row, "v")]]), decls).ok);
     // Superseded deferral (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Numbers is a
     // type fault now, and its Bool result is not a collection either.
-    invalidProgram(expandOf("A", ["prefix", field(row, "v"), field(row, "v")]), decls);
+    invalidOperation(expandOf("A", ["prefix", field(row, "v"), field(row, "v")]), decls);
     // Slice 3.13 implements div (docs/alg2/3-13-sensors.md): its Option(Number) now expands.
     assert.ok(checkOperation(expandOf("A", ["div", field(row, "v"), field(row, "v")]), decls).ok);
     // Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Numbers is a type fault.
-    invalidProgram(expandOf("A", ["occurrence", field(row, "v"), field(row, "v")]), decls);
+    invalidOperation(expandOf("A", ["occurrence", field(row, "v"), field(row, "v")]), decls);
     assert.throws(() => checkOperation(["expand", ["earlier", "rows"], someOf(row)], decls), Unimplemented);
     assert.throws(() => checkValues(["expand", ["A"], someOf(row)], decls), Unimplemented);
   });
@@ -575,9 +575,9 @@ describe("relations.md §8: a roster value through values, expand, project and m
     assert.ok(v.ok);
     const vr = runValues(v.values, [["roster", make(set(SIGNER), roster)]]);
     assert.ok(vr.ok);
-    const e = ran(checkedOp(expandOf("V", field(row, "r")), [["V", "relation", set(HOLDER)]]), [["V", vr.run.result]]);
-    const p = ran(checkedOp(projectOf("E", field(row, "value")), [["E", "relation", set(OUT)]]), [["E", e.result]]);
-    const matched = ran(
+    const e = opRan(checkedOp(expandOf("V", field(row, "r")), [["V", "relation", set(HOLDER)]]), [["V", vr.run.result]]);
+    const p = opRan(checkedOp(projectOf("E", field(row, "value")), [["E", "relation", set(OUT)]]), [["E", e.result]]);
+    const matched = opRan(
       checkedOp(["match", ["A"], ["S"], field(row, "author"), field(row, "signer"), "present"], [["A", "relation", set(AUTHORS)], ["S", "relation", set(SIGNER)]]),
       [["A", make(set(AUTHORS), [[["author", K]], [["author", J]]])], ["S", p.result]],
     );
@@ -603,19 +603,19 @@ describe("relations.md §8: a roster value through values, expand, project and m
   test("static refusals: arity, a value operand, a bare Ref, a bad field on empty, an unchosen arm", () => {
     const rowTy = record(["r", ref], ["s", set(ref)]);
     const decls: ParameterDeclaration[] = [["A", "relation", set(rowTy)], ["roster", "value", set(SIGNER)]];
-    invalidProgram(["expand", ["A"]], decls, "two items");
-    invalidProgram(["expand", ["A"], field(row, "s"), field(row, "s")], decls, "four items");
-    invalidProgram(["expand", "A", field(row, "s")], decls, "a bare operand name");
-    invalidProgram(expandOf("roster", someOf(row)), decls, "a value parameter as the relation operand");
-    invalidProgram(expandOf("B", field(row, "s")), decls, "an undeclared operand");
-    invalidProgram(expandOf("A", field(row, "r")), decls, "a bare Ref");
-    invalidProgram(expandOf("A", row), decls, "a whole record");
-    invalidProgram(expandOf("A", field(row, "nope")), decls, "a missing field, even on an empty input");
-    invalidProgram(expandOf("A", ifThen(lit(FALSE), field(row, "s"), field(row, "r"))), decls, "an unchosen arm of another type");
-    invalidProgram(expandOf("A", ifThen(lit(FALSE), field(row, "s"), lit(make(set(num), [])))), decls, "an empty Set of the wrong element type");
-    invalidProgram(expandOf("A", param("A")), decls, "a relation parameter in an expression");
+    invalidOperation(["expand", ["A"]], decls, "two items");
+    invalidOperation(["expand", ["A"], field(row, "s"), field(row, "s")], decls, "four items");
+    invalidOperation(["expand", "A", field(row, "s")], decls, "a bare operand name");
+    invalidOperation(expandOf("roster", someOf(row)), decls, "a value parameter as the relation operand");
+    invalidOperation(expandOf("B", field(row, "s")), decls, "an undeclared operand");
+    invalidOperation(expandOf("A", field(row, "r")), decls, "a bare Ref");
+    invalidOperation(expandOf("A", row), decls, "a whole record");
+    invalidOperation(expandOf("A", field(row, "nope")), decls, "a missing field, even on an empty input");
+    invalidOperation(expandOf("A", ifThen(lit(FALSE), field(row, "s"), field(row, "r"))), decls, "an unchosen arm of another type");
+    invalidOperation(expandOf("A", ifThen(lit(FALSE), field(row, "s"), lit(make(set(num), [])))), decls, "an empty Set of the wrong element type");
+    invalidOperation(expandOf("A", param("A")), decls, "a relation parameter in an expression");
     // The same Set as a value parameter is an ordinary expression operand.
-    const r = ran(checkedOp(expandOf("A", param("roster")), decls), [["A", make(set(rowTy), [])], ["roster", make(set(SIGNER), [[["signer", K]]])]]);
+    const r = opRan(checkedOp(expandOf("A", param("roster")), decls), [["A", make(set(rowTy), [])], ["roster", make(set(SIGNER), [[["signer", K]]])]]);
     assert.equal(r.resultSize, 0);
     assert.equal(r.bindings().length, 2);
   });
@@ -634,9 +634,9 @@ describe("bindings and stops", () => {
     const input = make(set(rowTy), [[["v", N(1)]], [["v", N(y)]]]);
     const q = make(num, N(1n, y));
     const m = new ExpressionWork();
-    invalidBinding(op, [["A", input], ["q", q], ["unused", make(num, N(0))]], "a mistyped unused value", m);
-    invalidBinding(op, [["A", input], ["q", q]], "a missing unused value", m);
-    invalidBinding(op, [["A", make(set(record(["w", num])), [])], ["q", q], ["unused", TRUE]], "an empty input with another schema", m);
+    invalidOperationBinding(op, [["A", input], ["q", q], ["unused", make(num, N(0))]], "a mistyped unused value", m);
+    invalidOperationBinding(op, [["A", input], ["q", q]], "a missing unused value", m);
+    invalidOperationBinding(op, [["A", make(set(record(["w", num])), [])], ["q", q], ["unused", TRUE]], "an empty input with another schema", m);
     assert.equal(m.executed, 0);
     // Row v = 1 first: 1 × y against 1 × 1 fits and gives Some(1). Row v = y stops in its comparison.
     const stop = new ExpressionWork();
@@ -657,7 +657,7 @@ describe("bindings and stops", () => {
     }
     const rowTy = record(["s", set(num)]);
     const op = checkedOp(once(["expand", once(["A"]), once(field(once(row), "s"))]), once([once<ParameterDeclaration>(["A", "relation", set(rowTy)])]));
-    const r = ran(op, once([once<Binding>(["A", make(set(rowTy), [[["s", [N(1)]]]])])]));
+    const r = opRan(op, once([once<Binding>(["A", make(set(rowTy), [[["s", [N(1)]]]])])]));
     assert.equal(r.resultSize, 1);
     const failure = new Error("input unavailable");
     const bad = Object.defineProperty([], 0, { get() { throw failure; } });
@@ -675,7 +675,7 @@ describe("type limits (brief, evidence 3)", () => {
   test("some(row): R of depth 126 fits at 128 levels; 127 stops while checking", () => {
     const fits = (d: number) => {
       const op = checkedOp(expandOf("A", someOf(row)), [["A", "relation", set(nested(d))]]);
-      const r = ran(op, [["A", make(set(nested(d)), [])]]);
+      const r = opRan(op, [["A", make(set(nested(d)), [])]]);
       assert.equal(r.resultSize, 0);
     };
     fits(126);
@@ -688,8 +688,8 @@ describe("type limits (brief, evidence 3)", () => {
     const m = new ExpressionWork();
     const op = checkedOp(expandOf("A", someOf(row)), decls, m);
     // Set, record, then R twice: 2 + 2 × 32,767. R and T are the same object, counted twice.
-    assert.equal(nodesOf(operationType(op)), 65_536);
-    invalidBinding(op, [], "an omitted input");
+    assert.equal(typeNodeCount(operationType(op)), 65_536);
+    invalidOperationBinding(op, [], "an omitted input");
     const rm = new ExpressionWork();
     const one = make(set(R), [Array.from({ length: 32_766 }, () => B(true))]);
     // The result type and its Set payload node need 65,537: a stop before any execution.
@@ -723,7 +723,7 @@ describe("result sizes (brief, evidence 4)", () => {
       const op = checkedOp(expandOf("A", param("p")), decls);
       const f = MAX_NODES - base;
       const m = new ExpressionWork();
-      const r = ran(op, [["A", ONE], ["p", make(selTy, value(f))]], m);
+      const r = opRan(op, [["A", ONE], ["p", make(selTy, value(f))]], m);
       assert.equal(r.resultNodes, MAX_NODES);
       assert.equal(m.expansions, name === "Option" ? 1 : 2);
       const over = new ExpressionWork();
@@ -731,14 +731,14 @@ describe("result sizes (brief, evidence 4)", () => {
       assert.equal(over.executed, 1);
       assert.equal(over.expansions, 0);
       // A small instance: the formula at f = 3.
-      assert.equal(ran(op, [["A", ONE], ["p", make(selTy, value(3))]]).resultNodes, base + 3);
+      assert.equal(opRan(op, [["A", ONE], ["p", make(selTy, value(3))]]).resultNodes, base + 3);
     });
   }
 
   test("a reused result and a reused row cost what equal rebuilt values cost", () => {
     const selTy = list(list(bool));
     const op = checkedOp(expandOf("A", param("p")), [["A", "relation", set(ID)], ["p", "value", selTy]]);
-    const r = ran(op, [["A", ONE], ["p", make(selTy, [[], flags(3)])]]);
+    const r = opRan(op, [["A", ONE], ["p", make(selTy, [[], flags(3)])]]);
     const OUT = record(["left", ID], ["position", num], ["value", list(bool)]);
     const rebuiltRow = make(OUT, [["left", [["id", Tm(7)]]], ["position", N(1)], ["value", flags(3)]]);
     const rebuiltSet = make(set(OUT), [
@@ -759,7 +759,7 @@ describe("result sizes (brief, evidence 4)", () => {
       assert.ok(runExpression(wrap.expression, undefined, [["x", reused]], a).ok);
       assert.ok(runExpression(wrap.expression, undefined, [["x", rebuilt]], b).ok);
       assert.equal(a.constructedNodes, b.constructedNodes);
-      assert.equal(a.constructedNodes, 1 + nodesOf(ty) + 1 + payload);
+      assert.equal(a.constructedNodes, 1 + typeNodeCount(ty) + 1 + payload);
     }
     assert.equal(r.resultNodes, 18 + 3);
   });
@@ -773,7 +773,7 @@ describe("repeated rows and positions (brief, evidence 5)", () => {
   test("expanding a row's own flags: 8 + n(n + 5) is 65,282 at 253 flags; 254 stops before any row", (t) => {
     const op = checkedOp(expandOf("A", field(row, "flags")), [["A", "relation", set(FLAGS_ROW)]]);
     const m = new ExpressionWork();
-    const r = ran(op, [["A", make(set(FLAGS_ROW), [[["flags", flags(253)]]])]], m);
+    const r = opRan(op, [["A", make(set(FLAGS_ROW), [[["flags", flags(253)]]])]], m);
     assert.equal(r.resultNodes, 8 + 253 * 258);
     assert.equal(r.resultNodes, 65_282);
     assert.equal(m.values.comparisons, 0);
@@ -792,7 +792,7 @@ describe("repeated rows and positions (brief, evidence 5)", () => {
   test("one List(Bool) parameter on two rows: 7 + 10n fits at 6,552 flags; 6,553 stops at the second input", () => {
     const op = checkedOp(expandOf("A", param("p")), decls);
     const m = new ExpressionWork();
-    assert.equal(ran(op, [["A", ids(2)], ["p", make(list(bool), flags(6_552))]], m).resultNodes, 7 + 65_520);
+    assert.equal(opRan(op, [["A", ids(2)], ["p", make(list(bool), flags(6_552))]], m).resultNodes, 7 + 65_520);
     const over = new ExpressionWork();
     assert.throws(() => runOperation(op, [["A", ids(2)], ["p", make(list(bool), flags(6_553))]], over), ExecutionLimit);
     assert.equal(over.executed, 2);
@@ -805,7 +805,7 @@ describe("repeated rows and positions (brief, evidence 5)", () => {
     const op = checkedOp(expandOf("A", param("p")), decls);
     const p = make(list(bool), flags(4_096));
     const three = new ExpressionWork();
-    assert.equal(ran(op, [["A", ids(3)], ["p", p]], three).resultNodes, 61_447);
+    assert.equal(opRan(op, [["A", ids(3)], ["p", p]], three).resultNodes, 61_447);
     const m = new ExpressionWork();
     assert.throws(() => runOperation(op, [["A", ids(5)], ["p", p]], m), ExecutionLimit);
     assert.equal(m.executed, 4);
@@ -815,7 +815,7 @@ describe("repeated rows and positions (brief, evidence 5)", () => {
 
   test("257 positions: Numbers 0 through 256 encode, decode and compare; widths match independent Numbers", () => {
     const op = checkedOp(expandOf("A", param("p")), decls);
-    const r = ran(op, [["A", ids(1)], ["p", make(list(bool), flags(257))]]);
+    const r = opRan(op, [["A", ids(1)], ["p", make(list(bool), flags(257))]]);
     const round = decodeValue(encodeValue(r.result).bytes);
     assert.ok(round.ok);
     same(round.value, r.result);
@@ -853,7 +853,7 @@ describe("run allowances (brief, evidence 6)", () => {
     const op = checkedOp(expandOf("A", someOf(doubled(lit(TRUE), 9))), [["A", "relation", set(ID)]]);
     const shared = new ExpressionWork();
     for (let k = 1; k <= 2; k += 1) {
-      assert.equal(ran(op, [["A", ids(1_024)]], shared).resultSize, 1_024);
+      assert.equal(opRan(op, [["A", ids(1_024)]], shared).resultSize, 1_024);
       assert.equal(shared.executed, k * MAX_OPERATION_STEPS);
     }
     const m = new ExpressionWork();
@@ -868,7 +868,7 @@ describe("run allowances (brief, evidence 6)", () => {
     const args = (n: number): Binding[] => [["A", ids(n)], ["p", make(list(bool), flags(1_023))], ["q", make(list(bool), flags(1_023))]];
     const shared = new ExpressionWork();
     for (let k = 1; k <= 2; k += 1) {
-      ran(op, args(1_024), shared);
+      opRan(op, args(1_024), shared);
       assert.equal(shared.values.components, k * MAX_OPERATION_COMPONENTS);
     }
     const m = new ExpressionWork();

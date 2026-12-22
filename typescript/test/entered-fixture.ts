@@ -19,6 +19,7 @@ import { ar, bs, clean, hex, sha, tx, unhex } from "./hand.ts";
 import { decl, I_, I_T, opd, program, qValue, store, X, type Store } from "./policy-fixture.ts";
 import { arg, call, catQ, EMPTY_H, iface, imp, port, src, X_HEADERS, X_POINTERS, XB, x, ECHO, INSPECT, MARKER } from "./calls-fixture.ts";
 import { callHex, pair, rootHex, type Component, type Level, type RootSpec } from "./invocation-fixture.ts";
+import type { Inputs } from "./produce-fixture.ts";
 import { lookupOf } from "./root-fixture.ts";
 import { plain } from "./helpers/columns.ts";
 import { value } from "./helpers/values.ts";
@@ -307,3 +308,12 @@ export function runPairCase(k: PairCase, o: { reverse?: boolean; deny?: (d: Deci
   a.on = true;
   return { r, log, seen, arm: a };
 }
+export const pairInputs = (k: PairCase): Inputs => {
+  const a = arm();
+  return {
+    selection: () => directSelection(PAIR, [SCAN, ECHO16]), args: () => [["keys", KEYS()]], answers: k.sel.map((i) => LABELS[i]!),
+    level: k.level as "basis" | "replay",
+    table: (log) => [ctxColumn("C", k.c, catalogStore("C", k.c), log as never, a), ctxColumn("D", k.d, catalogStore("D", k.d), log as never, a)],
+    assignments: [["a", [0]], ["b", [k.bind === "CD" ? 1 : 0]]],
+  };
+};

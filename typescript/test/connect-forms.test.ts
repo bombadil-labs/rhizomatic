@@ -22,7 +22,8 @@ import { declared } from "./threshold-fixture.ts";
 import { bodyQuestion, H_EMPTY, listFresh, negQuestion, NEG_EMPTY, P_EMPTY, proofQuestion } from "./handoff-fixture.ts";
 import { CASE, CONNECT, CURATOR_ARG, DEST_ARG, ENTITY_ARG, bindOf as connectBind, labOf as connectLab, tableOf as connectTable } from "./connect-fixture.ts";
 import { graphOf as connectGraphOf, value } from "./restrictions-helpers.ts";
-import { cb, H, plan, prog, ran, refusal, type S, type Spec } from "./helpers/notation.ts";
+import { cb, H, prog, type S, type Spec } from "./helpers/notation.ts";
+import { planOf, ran, refusal } from "./helpers/programs.ts";
 import { bool, entity, num, option, record, ref, set, text } from "./helpers/types.ts";
 import { enc } from "./helpers/values.ts";
 
@@ -113,7 +114,7 @@ describe("relations §21 in a program: which acts support each collected finding
   for (const [state, rows] of Object.entries(STATES)) {
     test(`${state}: rows ({},o), ({f1,f2},m), ({f1,f2},n) at K positions 2, 0, 1; groups and producers; no request reaches e7`, () => {
       const m = new ProgramWork();
-      const r = run(plan(S21), [["K", K(EM, EN, EO)], ["A", A(rows)]], ["s", "e", "p", "px"], m);
+      const r = run(planOf(S21), [["K", K(EM, EN, EO)], ["A", A(rows)]], ["s", "e", "p", "px"], m);
       const s = ins(r, 0).summary!;
       assert.equal(enc(s.result), enc(make(set(S_ROW), [summaryRow([], EO), summaryRow([F1, F2], EM), summaryRow([F1, F2], EN)])));
       assert.deepEqual([0, 1, 2].map((i) => s.request(i)), [2, 0, 1]);
@@ -126,7 +127,7 @@ describe("relations §21 in a program: which acts support each collected finding
       // The summary alone: E runs on every row of A (2 occurrences each) and V on the four or five
       // requested rows only (2 each): 18 at Start and Replace, 22 at Add.
       const alone = new ProgramWork();
-      run(plan(S21), [["K", K(EM, EN, EO)], ["A", A(rows)]], ["s"], alone);
+      run(planOf(S21), [["K", K(EM, EN, EO)], ["A", A(rows)]], ["s"], alone);
       assert.equal(alone.expressions.executed, 2 * rows.length + 2 * (rows.length - 1));
       assert.equal(alone.resultNodes, 19);
       void m;
@@ -152,7 +153,7 @@ describe("relations §21 in a program: which acts support each collected finding
   test("Add with sources first, then findings: fields findings, key, sources; 29 nodes, 32 occurrences; element 1 from [1] and [1,2]", () => {
     const p = prog({ params: PARAMS, ins: [["s", SUMM([collect("sources", field(row, "act")), FINDINGS])]], outs: [["s", set(record(["findings", set(ref)], ["key", entity], ["sources", set(ref)])), opd("s", "rows")]] });
     const m = new ProgramWork();
-    const r = run(plan(p), [["K", K(EM, EN, EO)], ["A", A(ADD)]], ["s"], m);
+    const r = run(planOf(p), [["K", K(EM, EN, EO)], ["A", A(ADD)]], ["s"], m);
     const s = ins(r, 0).summary!;
     assert.equal(enc(s.result), enc(make(set(record(["findings", set(ref)], ["key", entity], ["sources", set(ref)])), [
       [["findings", []], ["key", En(EO)], ["sources", []]],
@@ -162,7 +163,7 @@ describe("relations §21 in a program: which acts support each collected finding
     assert.deepEqual([s.resultNodes, m.expressions.executed, m.resultNodes], [29, 32, 29]);
     assert.deepEqual([s.producers(1, 0, 1), s.producers(1, 1, 1)], [[1], [1, 2]]);
     assert.deepEqual([0, 1, 2].map((e) => s.producers(1, 0, e)), [[0], [1], [2]]);
-    assert.deepEqual(programInstruction(plan(p), 0).reducerTags, ["collect", "collect"]);
+    assert.deepEqual(programInstruction(planOf(p), 0).reducerTags, ["collect", "collect"]);
   });
 
   test("Add with a count n declared first: reducer 1 is sources, reducer 2 findings; 33 nodes and 32 occurrences; reducer 0 throws TypeError", () => {
@@ -171,12 +172,12 @@ describe("relations §21 in a program: which acts support each collected finding
       outs: [["s", set(record(["findings", set(ref)], ["key", entity], ["n", num], ["sources", set(ref)])), opd("s", "rows")]],
     });
     const m = new ProgramWork();
-    const s = ins(run(plan(p), [["K", K(EM, EN, EO)], ["A", A(ADD)]], ["s"], m), 0).summary!;
+    const s = ins(run(planOf(p), [["K", K(EM, EN, EO)], ["A", A(ADD)]], ["s"], m), 0).summary!;
     assert.deepEqual([s.resultNodes, m.expressions.executed], [33, 32]);
     assert.deepEqual([s.producers(1, 1, 1), s.producers(1, 2, 1)], [[1], [1, 2]]);
     assert.throws(() => s.producers(1, 0, 0), TypeError);
     assert.deepEqual(s.reducers(), ["n", "sources", "findings"]);
-    const f = programInstruction(plan(p), 0);
+    const f = programInstruction(planOf(p), 0);
     assert.deepEqual([f.reducers, f.reducerTags], [["n", "sources", "findings"], ["count", "collect", "collect"]]);
     assert.deepEqual(f.expressions.map((x) => x.path), [[3], [4, 1, 1, 1], [4, 2, 1, 1]]);
     // The counts count acts: 3 for m and 2 for n, not the two distinct findings.
@@ -189,7 +190,7 @@ describe("relations §21 in a program: which acts support each collected finding
   });
 
   test("A empty gives ({},m), ({},n), ({},o); K empty gives no rows; omitting an argument fails binding", () => {
-    const p = plan(S21);
+    const p = planOf(S21);
     const empty = ins(run(p, [["K", K(EM, EN, EO)], ["A", A([])]], ["s"]), 0).summary!;
     assert.equal(enc(empty.result), enc(make(set(S_ROW), [summaryRow([], EM), summaryRow([], EN), summaryRow([], EO)])));
     assert.deepEqual([0, 1, 2].map((i) => empty.request(i)), [0, 1, 2]);
@@ -207,7 +208,7 @@ describe("relations §21 in a program: which acts support each collected finding
       ins: [["s", SUMM()], ["t", SUMMARIZE(opd("U"), opd("s", "rows"), TRUE, [collect("sets", field(row, "findings"))])]],
       outs: [["t", set(NEST), opd("t", "rows")]],
     });
-    const r = run(plan(p), [["K", K(EM, EN, EO)], ["A", A(START)], ["U", make(set(U_ROW), [[["key", B(true)]]])]], ["t"]);
+    const r = run(planOf(p), [["K", K(EM, EN, EO)], ["A", A(START)], ["U", make(set(U_ROW), [[["key", B(true)]]])]], ["t"]);
     const t = ins(r, 1).summary!;
     assert.equal(enc(t.result), enc(make(set(NEST), [[["key", B(true)], ["sets", [[], [Rf(F1), Rf(F2)]]]]])));
     assert.deepEqual([t.producers(0, 0, 0), t.producers(0, 0, 1)], [[0], [1, 2]]);
@@ -223,7 +224,7 @@ describe("relations §21 in a program: which acts support each collected finding
       ])]],
       outs: [["s", set(record(["bound", set(ref)], ["key", entity], ["nothing", set(option(ref))], ["word", set(text)])), opd("s", "rows")]],
     });
-    const s = ins(run(plan(p), [["K", K(EM)], ["A", A(START)]], ["s"]), 0).summary!;
+    const s = ins(run(planOf(p), [["K", K(EM)], ["A", A(START)]], ["s"]), 0).summary!;
     assert.equal(enc(s.result), enc(make(set(record(["bound", set(ref)], ["key", entity], ["nothing", set(option(ref))], ["word", set(text)])), [
       [["bound", [Rf(F1), Rf(F2)]], ["key", En(EM)], ["nothing", [{ kind: "none" }]], ["word", [T("hi")]]],
     ])));
@@ -245,7 +246,7 @@ const CHILD_OUT = set(record(["key", entity], ["tagged", set(VP_ROW)]));
 
 describe("checking collect in a program", () => {
   test("names, tags, the paths [3] and [4,i,1,1], their octets, and a value parameter used only in V", () => {
-    const p = plan(CHILD);
+    const p = planOf(CHILD);
     const f = programInstruction(p, 0);
     assert.deepEqual([f.reducers, f.reducerTags, f.parameters], [["tagged"], ["collect"], [2]]);
     const bytes = unhex(CHILD);
@@ -338,7 +339,7 @@ describe("checking collect in a program", () => {
 
 describe("inspecting a collect in a program", () => {
   test("forged handles, bad positions, caller mutation, repeated and nested runs on one meter", () => {
-    const p = plan(S21);
+    const p = planOf(S21);
     assert.throws(() => programInstruction({} as unknown as ProgramPlan, 0), TypeError);
     assert.throws(() => programInstruction(p, 4), RangeError);
     const m = new ProgramWork();
@@ -424,15 +425,15 @@ describe("collect against the run allowance", () => {
   test("a distinct element crosses the remaining allowance before a later term runs; a duplicate fits", () => {
     // The two a rows differ in w, so A has three rows; later then admits 1 and 2: 16 in all.
     const full = new ProgramWork();
-    ran(runProgramWith(plan(TWO), twoArgs(), ["s"], null, [], full, lowerTo({ resultNodes: 16 })));
+    ran(runProgramWith(planOf(TWO), twoArgs(), ["s"], null, [], full, lowerTo({ resultNodes: 16 })));
     assert.deepEqual([full.resultNodes, full.expressions.executed], [16, 18]);
     // 15 fits vs (a, a, b) and later's 1, and stops at later's second element, after its three terms.
     const at15 = new ProgramWork();
-    assert.throws(() => runProgramWith(plan(TWO), twoArgs(), ["s"], null, [], at15, lowerTo({ resultNodes: 15 })), ExecutionLimit);
+    assert.throws(() => runProgramWith(planOf(TWO), twoArgs(), ["s"], null, [], at15, lowerTo({ resultNodes: 15 })), ExecutionLimit);
     assert.deepEqual([at15.resultNodes, at15.expressions.executed], [0, 18]);
     // 13 fits a and its duplicate and stops at b: later's terms never run.
     const at13 = new ProgramWork();
-    assert.throws(() => runProgramWith(plan(TWO), twoArgs(), ["s"], null, [], at13, lowerTo({ resultNodes: 13 })), ExecutionLimit);
+    assert.throws(() => runProgramWith(planOf(TWO), twoArgs(), ["s"], null, [], at13, lowerTo({ resultNodes: 13 })), ExecutionLimit);
     assert.deepEqual([at13.resultNodes, at13.expressions.executed], [0, 12]);
   });
 
@@ -446,10 +447,10 @@ describe("collect against the run allowance", () => {
   test("a completed summary followed by an expand over the remaining allowance keeps just the summary's charge, also across a call", () => {
     const args = (): [string, Value][] => [["K", K(EM, EN, EO)], ["A", A(START)]];
     const fit = new ProgramWork();
-    ran(runProgramWith(plan(FOLLOW), args(), ["e"], null, [], fit, lowerTo({ resultNodes: 55 })));
+    ran(runProgramWith(planOf(FOLLOW), args(), ["e"], null, [], fit, lowerTo({ resultNodes: 55 })));
     assert.equal(fit.resultNodes, 55);
     const short = new ProgramWork();
-    assert.throws(() => runProgramWith(plan(FOLLOW), args(), ["e"], null, [], short, lowerTo({ resultNodes: 54 })), ExecutionLimit);
+    assert.throws(() => runProgramWith(planOf(FOLLOW), args(), ["e"], null, [], short, lowerTo({ resultNodes: 54 })), ExecutionLimit);
     assert.equal(short.resultNodes, 19);
     // The summary in a child, the expand in the parent: the allowance continues across the call.
     const child = prog({ params: PARAMS, ins: [["s", SUMM()]], outs: [["s", set(S_ROW), opd("s", "rows")]] });
@@ -497,7 +498,7 @@ describe("collect against the run allowance", () => {
       outs: [["x", set(S_ROW), opd("x", "rows")], ["h", set(HDR), opd("h", "rows")]],
     });
     const log: Call[] = [];
-    assert.throws(() => runProgramWith(plan(p), [["K", K(EM, EN, EO)], ["A", A(START)], ["q", make(set(q), [[["ref", Rf(F1)]]])]], ["x", "h"], null,
+    assert.throws(() => runProgramWith(planOf(p), [["K", K(EM, EN, EO)], ["A", A(START)], ["q", make(set(q), [[["ref", Rf(F1)]]])]], ["x", "h"], null,
       [column("S", { source: "53", revision: "01", boundary: "01" }, store(), log, true)], new ProgramWork(), lowerTo({ resultNodes: 18 })), ExecutionLimit);
     assert.deepEqual(log, []);
   });
@@ -522,13 +523,13 @@ describe("collect against the run allowance", () => {
     const args = (): [string, Value][] => [["X", make(set(R0), [Array.from({ length: 15 }, (_, i) => [`f${String(i).padStart(2, "0")}`, T("")])])],
       ["U", make(set(KB2), [[["key", B(true)]]])]];
     const m = new ProgramWork();
-    run(plan(chain(1)), args(), ["o"], m);
+    run(planOf(chain(1)), args(), ["o"], m);
     // Joins: Σ 34 · 2^k for k = 1..10. The summary: 3 + 17,408 type, 3 K payload, 1 field, one element 17,407.
     // The final projection to {key}: Set, record, Bool type and 1 + 2 payload (no new-form charge).
     assert.equal(m.resultNodes, 34 * 2_046 + 3 + 17_408 + 3 + 1 + 17_407);
     // Twice: the type fits (34,819) but the second element passes 65,536.
     const twice = new ProgramWork();
-    assert.throws(() => run(plan(chain(2)), args(), ["o"], twice), ExecutionLimit);
+    assert.throws(() => run(planOf(chain(2)), args(), ["o"], twice), ExecutionLimit);
     assert.equal(twice.resultNodes, 34 * 2_046);
     assert.throws(() => checkProgram(unhex(chain(4))), ExecutionLimit);
   });
@@ -554,7 +555,7 @@ describe("reservations left open by 3.46", () => {
     const log: Call[] = [];
     const table = ["51", "52", "53", "54"].map((s, i) => declared(column(`c${i}`, coordsOf(s), store(), log, true)));
     const m = new ProgramWork();
-    const r = runProgramContext(plan(p), [["D", make(set(SEEDS), [])], ["roles", make(set(ROLES), [[["role", T("negates")]]])]], ["c"], null,
+    const r = runProgramContext(planOf(p), [["D", make(set(SEEDS), [])], ["roles", make(set(ROLES), [[["role", T("negates")]]])]], ["c"], null,
       table, [["s", [0, 1]], ["h", [2]], ["p", [3]]], [], () => true, m);
     assert.ok(r.ok, refusal(r));
     assert.deepEqual([m.steps, m.widths], [1, 4]);
@@ -582,7 +583,7 @@ describe("reservations left open by 3.46", () => {
       ],
       outs: [["c", SURV, opd("c", "survivors")], ["r0", set(HDR), opd("r0", "rows")], ["r1", set(PRF), opd("r1", "rows")]],
     });
-    const go2 = (uses: number, log: Call[]) => runContextWith(plan(p),
+    const go2 = (uses: number, log: Call[]) => runContextWith(planOf(p),
       [["D", make(set(SEEDS), [[["ref", Rf(d)]]])], ["q", make(set(SEEDS), [[["ref", Rf(F1)]]])]], ["c", "r0", "r1"], null,
       [declared(column("S", c0, s, log))], [["s", [0]]], [], () => true, new ProgramWork(), PROGRAM_LIMITS,
       { ...DEFAULT_SEQUENCE_LIMITS, uses } as SequenceLimits);

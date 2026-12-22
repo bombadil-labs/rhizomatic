@@ -51,7 +51,7 @@ import { pointerCmp, pointerHex, pointersOf, W, type Hit, type Letter, type Worl
 import { D_T, I_T, P_T, READY, READY_IFACE } from "./ready-fixture.ts";
 import {
   ASK_T, askHex, basisEntries, bindingOf, CAT_T, CENSUS, CENSUS_OUTPUTS, CENSUS_PARAMS, censusModel, columnMeta, columnsOf, evaluationOf, H_T, headersPayload,
-  holdAt, isUnavailable, pointersResp, qPtr, rec2, RPT_T, refOrder, reportsPayload, revOf, storesAt, tableOf, textCmp, unavOf, catalogPayload,
+  holdAt, isUnavailable, pointersResp, qPtr, rec2, RPT_T, refOrder, reportsPayload, revOf, storesAt, tableOf, utf8Order, unavOf, catalogPayload,
   type Binding, type CensusModel, type CensusRun, type Comp, type TableEntry, type Unavailable,
 } from "./census-fixture.ts";
 import { comp } from "./helpers/claims.ts";
@@ -101,7 +101,7 @@ export function detailModel(rev: string, unav: Unavailable, S: Comp[], wanted: r
   const keys = refOrder(w).filter((t) => wanted.includes(t));
   const probes = keys.flatMap((key) => S.map((comp) => ({ comp, key, unavailable: isUnavailable(unav, comp, key) })));
   const reports: DetailModel["reports"] = [];
-  for (const comp of [...S].sort(textCmp)) {
+  for (const comp of [...S].sort(utf8Order)) {
     for (const u of [false, true]) probes.forEach((p, d) => { if (p.comp === comp && p.unavailable === u) reports.push({ comp, key: p.key, unavailable: u, demand: d }); });
   }
   const bad = new Set(reports.filter((r) => r.unavailable).map((r) => r.key));
@@ -165,7 +165,7 @@ export function surveyModel(o: SurveyRun = {}, w: World = W): SurveyModel {
   ];
   for (const [c, i, k, s] of sequence) add(c, i, k, s);
   const keyBytes = (k: Letter | null) => (k === null ? Buffer.alloc(0) : unhex(w.ref[k]!));
-  const table = [...entries.values()].sort((x, y) => textCmp(x.comp, y.comp) || textCmp(x.index, y.index) || Buffer.compare(keyBytes(x.key), keyBytes(y.key)));
+  const table = [...entries.values()].sort((x, y) => utf8Order(x.comp, y.comp) || utf8Order(x.index, y.index) || Buffer.compare(keyBytes(x.key), keyBytes(y.key)));
   const uses = sequence.map(([c, i, k]) => table.findIndex((e) => e.comp === c && e.index === i && e.key === k));
   return { scan, detail, table, uses };
 }

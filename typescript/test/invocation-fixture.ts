@@ -436,3 +436,5 @@ export function rebuild(id: InvocationIdentity): string {
     }),
   });
 }
+export const BOTH_ROWS = ar(ar("f4"), ar("f5"));
+export const TRUE_ROW = ar(ar("f5"));

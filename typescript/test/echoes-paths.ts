@@ -18,11 +18,11 @@ import { arrayItems } from "./retain-fixture.ts";
 import { basisItem } from "./question-fixture.ts";
 import { ar, clean, hex, tg } from "./hand.ts";
 import { RT } from "./rows-fixture.ts";
-import { citingOf, enc, payloadOf } from "./helpers/claims.ts";
-export { enc, payloadOf } from "./helpers/claims.ts";
+import { citingOf, pairHex, payloadOf } from "./helpers/claims.ts";
+export { pairHex, payloadOf } from "./helpers/claims.ts";
 
 /** The rows of a checked Set({ref Ref}) as Ref hex, in typed order. */
-export const refRows = (v: Value) => arrayItems(payloadOf(enc(v))).map((r) => arrayItems(r)[0]!.slice(4));
+export const refRows = (v: Value) => arrayItems(payloadOf(pairHex(v))).map((r) => arrayItems(r)[0]!.slice(4));
 
 /** §48's Positions on execution: instance `instance`'s discovery `found` and projection `distinct`. */
 export function runPositions(run: ProgramRun, links: BasisLinks, basis: string | null, instance = 0, found = 0, distinct = 1): number[] {
@@ -37,7 +37,7 @@ export function runPositions(run: ProgramRun, links: BasisLinks, basis: string |
   const demands = sharedDemands(shared, d.step, "discovery");
   out.push(demands, st.rows);
   const item = basis === null ? null : basisItem(basis);
-  const roles = arrayItems(payloadOf(enc(st.roles)));
+  const roles = arrayItems(payloadOf(pairHex(st.roles)));
   for (let k = 0; k < demands; k += 1) {
     const dm = sharedDiscoveryDemand(shared, d.step, k);
     const p = linkPosition(links, dm.entry);
@@ -49,7 +49,7 @@ export function runPositions(run: ProgramRun, links: BasisLinks, basis: string |
       assert.equal(q.name, sharedEntryFields(shared, dm.entry).name);
       assert.equal(q.index, "incoming");
       const role = arrayItems(roles[dm.role]!)[0]!;
-      assert.equal(enc(q.key), clean(ar(RT, ar(role, tg.ref(hex(sharedDiscoveryVisit(shared, d.step, dm.visit)))))));
+      assert.equal(pairHex(q.key), clean(ar(RT, ar(role, tg.ref(hex(sharedDiscoveryVisit(shared, d.step, dm.visit)))))));
     }
     out.push(p);
   }

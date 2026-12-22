@@ -48,7 +48,7 @@ import {
   a, ar, argHexesOf, bs, CITE, CITE_FILE, CITE_PIN, citeInputs, citeModel, citeRun, claimsHex, clean, CLAIMS_T, handEvaluation, handInvocation, hex,
   int, PAIRS, POINTED, POINTED_PIN, RESTRICTIONS, sha, tx, unhex, verifyCite, witnessesHex, WITNESSES_T, type CiteModel, type CiteRun,
 } from "./cite-fixture.ts";
-import { enc, payloadOf } from "./helpers/claims.ts";
+import { pairHex, payloadOf } from "./helpers/claims.ts";
 
 /** §43's example at (0,1): [octets, SHA-256]. */
 const EXAMPLE = {
@@ -145,38 +145,38 @@ function calculationPath(calc: BasisCalculation): Path {
  * included. Returns, per claim, the (role, seen position) paths.
  */
 function followClaims(p: Path, m: CiteModel): [ordinal: 0 | 1, seen: number][][] {
-  assert.equal(enc(p.both.result), witnessesHex(m), `${p.name}: both`);
-  assert.equal(enc(p.shown.result), claimsHex(m), `${p.name}: claims`);
+  assert.equal(pairHex(p.both.result), witnessesHex(m), `${p.name}: both`);
+  assert.equal(pairHex(p.shown.result), claimsHex(m), `${p.name}: claims`);
   [m.one, m.two].forEach((seen, s) => {
     const side = p.sides[s]!;
     const kept = side.kept.links();
     assert.ok(kept.kind === "where");
     assert.deepEqual(kept.decisions, [0, 1, 2, 3].map((i) => i === seen), `${p.name}: every decision of call ${s}, a miss included`);
     assert.deepEqual(kept.kept, seen === null ? [] : [seen]);
-    assert.equal(enc(side.port), enc(side.kept.result), `${p.name}: the selected port is the kept rows`);
-    assert.equal(enc(s === 0 ? p.both.input : p.both.rightInput!), enc(side.port), `${p.name}: the union's ${s === 0 ? "left" : "right"} operand is that port`);
+    assert.equal(pairHex(side.port), pairHex(side.kept.result), `${p.name}: the selected port is the kept rows`);
+    assert.equal(pairHex(s === 0 ? p.both.input : p.both.rightInput!), pairHex(side.port), `${p.name}: the union's ${s === 0 ? "left" : "right"} operand is that port`);
   });
   const shown = p.shown.links();
   assert.ok(shown.kind === "project");
   return m.claims.map((c, j) => {
-    assert.equal(payloadOf(enc(p.shown.resultRow(j))), ar(tx(c.role), c.target), `${p.name}: claim ${j}`);
+    assert.equal(payloadOf(pairHex(p.shown.resultRow(j))), ar(tx(c.role), c.target), `${p.name}: claim ${j}`);
     assert.deepEqual(shown.contributors[j], c.contributors);
     const out: [0 | 1, number][] = [];
     for (const k of shown.contributors[j]!) {
-      const row = enc(p.both.resultRow(k));
-      assert.equal(enc(p.shown.inputRow(k)), row);
+      const row = pairHex(p.both.resultRow(k));
+      assert.equal(pairHex(p.shown.inputRow(k)), row);
       const sources = p.both.unionSources(k);
       assert.deepEqual(sources.map(([r, q]) => [r === "left" ? 0 : 1, q]), m.both[k]!.roles, `${p.name}: roles of both ${k}`);
       for (const [role, q] of sources) {
         const side = p.sides[role === "left" ? 0 : 1];
         const input = role === "left" ? p.both.inputRow(q) : p.both.rightRow(q);
-        assert.equal(enc(input), row, `${p.name}: the exact row of ${role} ${q}`);
+        assert.equal(pairHex(input), row, `${p.name}: the exact row of ${role} ${q}`);
         assert.equal(q, 0, "each contributing port has its row at position 0");
         const kept = side.kept.links();
         assert.ok(kept.kind === "where");
         const seen = kept.kept[q]!;
-        assert.equal(enc(side.kept.resultRow(q)), row, `${p.name}: the child's kept row`);
-        assert.equal(enc(side.kept.inputRow(seen)), row, `${p.name}: the child's seen row`);
+        assert.equal(pairHex(side.kept.resultRow(q)), row, `${p.name}: the child's kept row`);
+        assert.equal(pairHex(side.kept.inputRow(seen)), row, `${p.name}: the child's seen row`);
         out.push([role === "left" ? 0 : 1, seen]);
       }
     }
@@ -235,7 +235,7 @@ describe("§43: the example, the 25 runs and the four levels at (0,0)", () => {
       const m = citeModel(x, y);
       const { items: i, run, p } = at(x, y);
       assert.equal(evaluationAuthentications(replayRecordEvaluation(p.r.record!)), 4);
-      const results = [...runResults(run).map((r) => [r.label, enc(r.value)]), ["witnesses", enc(runPath(run).both.result)]];
+      const results = [...runResults(run).map((r) => [r.label, pairHex(r.value)]), ["witnesses", pairHex(runPath(run).both.result)]];
       assert.deepEqual(results, [["claims", claimsHex(m)], ["witnesses", witnessesHex(m)]], `(${x},${y})`);
       assert.equal(i.invocation, handInvocation({ x, y }));
       assert.equal(i.evaluation, handEvaluation(i.invocation));
@@ -316,7 +316,7 @@ describe("§43: from each claim to the citations, on execution and after transpo
           assert.equal(hex(ev.ref), a);
           assert.equal(hex(ev.body), hex(BODY.a!));
           assert.equal(ev.position, m.both.find((b) => b.seen === seen)!.row.position, "the authored position");
-          assert.equal(payloadOf(enc(read.value!)).includes(witnessRowHex(m.both.find((b) => b.seen === seen)!.row)), true);
+          assert.equal(payloadOf(pairHex(read.value!)).includes(witnessRowHex(m.both.find((b) => b.seen === seen)!.row)), true);
           const entries = [0, 1].filter((e) => runEntry(run, e).uses.some(([t, d]) => t === s && d === c.demand));
           assert.equal(entries.length, 1);
           assert.equal(runEntry(run, entries[0]!).name, c.demand === 0 ? "L" : "R");
@@ -371,15 +371,15 @@ describe("§43: from each claim to the citations, on execution and after transpo
           const h = q.name === "L" ? L0 : R0;
           const ask = qPtr(h, a);
           assert.equal(received.at[use.entry]!.q, ask);
-          assert.deepEqual([request.name, request.index, request.strict, enc(request.key)], [q.name, "pointers", true, enc(q.key)]);
+          assert.deepEqual([request.name, request.index, request.strict, pairHex(request.key)], [q.name, "pointers", true, pairHex(q.key)]);
           const { resp } = pointersAt(h, "a");
           const held = received.held(use.entry);
           assert.equal(hex(held.response!), resp);
           assert.deepEqual(held.candidates.map(hex), [hex(BODY.a!)]);
           assert.ok(q.response.form === "rows");
           assert.equal(hex(q.response.commitment), sha(resp));
-          assert.equal(enc(q.response.rows), enc(side.kept.input));
-          assert.equal(arrayItems(payloadOf(enc(q.response.rows)))[c.row], payloadOf(enc(side.kept.inputRow(seen))));
+          assert.equal(pairHex(q.response.rows), pairHex(side.kept.input));
+          assert.equal(arrayItems(payloadOf(pairHex(q.response.rows)))[c.row], payloadOf(pairHex(side.kept.inputRow(seen))));
           const { o, z } = stipulated(ask, resp);
           assert.deepEqual(request.authorities.map(t => [hex(t.issuer), hex(t.observer), hex(t.observation)]), [[K, J, sha(hex(o))]]);
           for (const body of [o, z]) {

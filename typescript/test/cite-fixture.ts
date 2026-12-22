@@ -33,7 +33,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ar, bs, clean, hex, int, sha, tx, unhex } from "./hand.ts";
-import { decl, opd, program, X, I_ } from "./policy-fixture.ts";
+import { decl, I_, opd, program, v2, X } from "./policy-fixture.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
 import { evaluationOf, expectedSpec, retain, valueOf, type RetainInputs, type Retained } from "./retain-fixture.ts";
@@ -46,7 +46,6 @@ import {
   a, CLAIMS_T, KEYS_T, keysHex, PARAMS as POINTED_PARAMS, POINTED, pointedUses, seenRows, whoHex, witnessRowHex, WITNESSES_T, type SeenRow,
 } from "./pointed-fixture.ts";
 import type { Decision } from "../src/program.ts";
-import { v2 } from "./helpers/claims.ts";
 
 export { a, ar, bs, clean, hex, int, sha, tx, unhex, CLAIMS_T, KEYS_T, POINTED, WITNESSES_T };
 

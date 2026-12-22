@@ -57,7 +57,9 @@ import { rootBindingBytes } from "../src/root.ts";
 import { replayRecordRoot } from "../src/retain.ts";
 import { basisHex, EMPTY_RECORD, type Component4, type Entry } from "./basis-fixture.ts";
 import { ar, clean, hex, K, sha, tx } from "./hand.ts";
-import { R_ARG, R_T, rootHex, type Component, type Level, type Restriction as HandRestriction } from "./invocation-fixture.ts";
+import {
+  BOTH_ROWS, R_ARG, R_T, rootHex, TRUE_ROW, type Component, type Level, type Restriction as HandRestriction,
+} from "./invocation-fixture.ts";
 import type { Call } from "./policy-fixture.ts";
 import { reviewed, Z_ARG, type Claim, type Recipient } from "./question-fixture.ts";
 import { itemsOf as retainedItems } from "./prefer-fixture.ts";
@@ -69,8 +71,7 @@ import { choiceOf, col, FILTER, FILTER_PIN, K_FILTER, K_FILTER_REF, pairValue, R
 import { COMPARE, D, five, PARENT, QDB, QDN, tableOf as fiveTable, WINDOW, type Five } from "./restrictions-fixture.ts";
 import { ARGS as WINDOW_ARGS, BIND as WINDOW_BIND, refusal } from "./restrictions-helpers.ts";
 import { EMPTY_H, HEADER_B, HEADERS_BN, HEADERS_N, Q10, Q18, Q19, Q8, Q_BN } from "./slots-fixture.ts";
-import { BOTH_ROWS, TRUE_ROW } from "./helpers/inputs.ts";
-export { BOTH_ROWS, TRUE_ROW } from "./helpers/inputs.ts";
+export { BOTH_ROWS, TRUE_ROW } from "./invocation-fixture.ts";
 
 export const LEVELS = ["answer", "candidates", "basis", "replay"] as const satisfies readonly Level[];
 export interface HandItems {

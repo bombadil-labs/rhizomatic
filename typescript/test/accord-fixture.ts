@@ -21,9 +21,11 @@ import {
 } from "./rows-fixture.ts";
 import { G_T, I_T, R_T, T_T } from "./grants-fixture.ts";
 import { ruleOf } from "./handoff-fixture.ts";
-import { evidenceOf, LETTERS, type Letter } from "./helpers/claims.ts";
+import { LETTERS, type Letter } from "./helpers/claims.ts";
+import { evidenceOf } from "./helpers/columns.ts";
 export { ruleOf } from "./handoff-fixture.ts";
-export { claimOfItems, itemsOf, sized, type Items6 } from "./helpers/claims.ts";
+export { claimOfItems, itemsOf, type Items6 } from "./helpers/claims.ts";
+export { sized } from "./helpers/cbor.ts";
 
 export { ar, bs, clean, hex, J, K, sha, tx, unhex, REF, G_ROWS, CAUSES_T, G_T, I_T, R_T, T_T };
 

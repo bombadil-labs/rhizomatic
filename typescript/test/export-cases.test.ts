@@ -37,7 +37,9 @@ import { batchesOf } from "./handoff-fixture.ts";
 import { A as A_BODY, author, clean, hex, J, K, REF_KEY_T, refKey, sha, unhex, lab as labQ } from "./hand.ts";
 import { BODY, BR, H, P, PIN, Q as Q_PROGRAM } from "./publication-fixture.ts";
 import { R_ARG } from "./invocation-fixture.ts";
-import { choiceOf, FILTER, FILTER_PIN, K_FILTER, K_FILTER_REF, pairValue, RELAY, RELAY_LABELS, selectionOf } from "./root-fixture.ts";
+import {
+  choiceOf, FILTER, FILTER_PIN, K_FILTER, K_FILTER_REF, pairValue, quiet, RELAY, RELAY_LABELS, selectionOf,
+} from "./root-fixture.ts";
 import { C_BODY, O_BODY, X } from "./replay-fixture.ts";
 import { valueOf, type RetainInputs } from "./retain-fixture.ts";
 import { nineInputs, rColumn, rInputs, SILENCE, SILENCE_REF, X2 } from "./retain-cases.ts";
@@ -47,7 +49,6 @@ import { declared } from "./threshold-fixture.ts";
 import { EMPTY_RECORD } from "./basis-fixture.ts";
 import { evidenceOf as readyEvidence, READY, readyInputs, readyModel } from "./ready-fixture.ts";
 import { W } from "./inside-fixture.ts";
-import { quiet } from "./helpers/inputs.ts";
 
 const items = (rec: ReplayRecord) => [
   replayItemBytes(replayRecordReplay(rec)), replayItemBytes(replayRecordEvaluation(rec)), basisBytes(replayRecordBasis(rec)), rootBindingBytes(replayRecordRoot(rec)),

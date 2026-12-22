@@ -28,7 +28,7 @@ import {
   A, B, C, C_ROWS, J, K, pClaim, pEntries, pModel, pPorts, pPositions, PX, SPLIT,
   splitDecide, splitWorld, srcHex, tOcc, tRef, unionHex, Z, HOST, hostClaim, KID, type PModel, type PWorld, type SrcRow,
 } from "./pointers-fixture.ts";
-import { trace } from "./helpers/inputs.ts";
+import { trace } from "./helpers/calculations.ts";
 import { enc } from "./helpers/values.ts";
 
 const STANDALONE = "85" + tx("rhizomatic.value") + "02" + tx("preview.1");
@@ -345,10 +345,7 @@ describe("handles, positions, copies and direct imports", () => {
 
   test("every source module loads first in a fresh process and then calculates true 35 of §28", () => {
     const base = new URL("../src/", import.meta.url);
-    const names = [
-      ...readdirSync(base).filter((f) => f.endsWith(".ts")).map((f) => f.slice(0, -3)),
-      ...readdirSync(new URL("internal/", base)).filter((f) => f.endsWith(".ts")).map((f) => "internal/" + f.slice(0, -3)),
-    ];
+    const names = readdirSync(base, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts")).map((f) => f.slice(0, -3));
     assert.ok(names.length > 40);
     const claim = pClaim(splitWorld(true, "35"), SPLIT, { act: true });
     const fixture = new URL("./restrictions-helpers.ts", import.meta.url);

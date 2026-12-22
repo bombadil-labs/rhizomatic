@@ -104,3 +104,15 @@ export const coords = (source: string, revision: string, boundary = "01", cutoff
 /** The question of component L (ASCII 4c) or R (52) at a role and target; revision and boundary 01. */
 export const qLR = (comp: "L" | "R", role: string, t: string) =>
   qHex(comp === "L" ? "4c" : "52", "01", "01", null, "incoming", RT, roleKey(role, t));
+/** The stipulated evidence of one entry of ./rows-fixture.ts with its two deterministic author proofs. */
+export const evidenceOf = (q: string, resp: string) => {
+  const ev = stipulated(q, resp);
+  return { o: ev.o, z: ev.z, po: author(ev.o), pz: author(ev.z) };
+};
+export const pinsAsked = (log: Call[]) => log.filter((x) => x.kind === "pins").map((x) => x.arg);
+export const answersAsked = (log: Call[]) => log.filter((x) => x.kind === "answer").map((x) => x.arg);
+export const noRetry = (log: Call[]) => {
+  const p = pinsAsked(log);
+  assert.equal(new Set(p).size, p.length, "no q is asked twice");
+};
+export const askedAny = (log: Call[], ...qs: string[]) => log.some((x) => qs.map(clean).includes(x.arg));

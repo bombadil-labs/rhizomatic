@@ -236,3 +236,7 @@ export const bodyQ = (source: string, rev: string, ref: string) => qHex(source, 
 export const proofQ = (source: string, rev: string, ref: string) => qHex(source, rev, "01", null, "proof", REF_KEY_T, refKey(ref));
 
 export { NULL };
+/** The field n of a row's value. */
+export const v2 = (n: string) => X.field(X.field(X.row, "value"), n);
+// Small roots: D, roles; slots changes (M, A), maps (M), archive (A); table M at 0, A at 1.
+export const D_PARAM = decl.param("D", "relation", I_T);

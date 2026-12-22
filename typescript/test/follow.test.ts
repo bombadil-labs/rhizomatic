@@ -36,16 +36,15 @@ import {
   type BodySpec,
 } from "./hand.ts";
 import { calls, column, offer, offerFresh, plain, qLR, stipulated, store, type Call, type Coords, type Store } from "./helpers/columns.ts";
-import { plan } from "./helpers/endpoints.ts";
+import { rulePlan } from "./helpers/rules.ts";
 import { lit, param, type X } from "./helpers/expressions.ts";
 import {
   causesHex, DECISIONS_T, dOf, HEAD, NEG_EMPTY, NOTE1, NOTE2, notesCollide, ok, publishedIn, reason, roleKey, ROLES2, rolesOf, RT,
   survivorsHex, twoBodies,
 } from "./helpers/standing.ts";
 import { text } from "./helpers/types.ts";
-import { bytesOf, make } from "./helpers/values.ts";
+import { bytesOf, FALSE, make, TRUE } from "./helpers/values.ts";
 import { offerFile } from "./helpers/withdrawal.ts";
-import { FALSE, TRUE } from "./shared-pointers-fixture.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Hand encodings (05 §§1–3)
@@ -114,7 +113,7 @@ function bind(p: CheckedRule, wanted: string | null = null): BoundRule {
   return r.rule;
 }
 /** A rule with no parameters, bound at once. */
-const rule0 = (tests: [unknown, Fallback][], fallback: Fallback) => bind(plan([tests, fallback]));
+const rule0 = (tests: [unknown, Fallback][], fallback: Fallback) => bind(rulePlan([tests, fallback]));
 
 // ---------------------------------------------------------------------------------------------
 // §8's two roles and two paths, D = {f}
@@ -176,7 +175,7 @@ const RULE13 = [
   "dispute",
 ];
 /** One plan, reused under both bindings. */
-const PLAN13 = plan(RULE13, [WANTED]);
+const PLAN13 = rulePlan(RULE13, [WANTED]);
 const USES = bind(PLAN13, "uses");
 const QUOTES = bind(PLAN13, "quotes");
 
@@ -494,8 +493,8 @@ const sourceIs = (h: string) => eq(field(ROW, "source"), lit(refV(h)));
 const RULES = {
   P: rule0([[sourceIs(a), "suppress"]], "ignore"),
   H: rule0([[sourceIs(a), "suppress"], [and(lit(FALSE), MATCH(Q)), "dispute"]], "ignore"),
-  S: bind(plan([[[and(MATCH(U), MATCH(C)), "dispute"]], "ignore"], [WANTED]), "uses"),
-  T: bind(plan([[[MATCH(and(U, C)), "dispute"]], "ignore"], [WANTED]), "uses"),
+  S: bind(rulePlan([[[and(MATCH(U), MATCH(C)), "dispute"]], "ignore"], [WANTED]), "uses"),
+  T: bind(rulePlan([[[MATCH(and(U, C)), "dispute"]], "ignore"], [WANTED]), "uses"),
 };
 type RuleName = keyof typeof RULES;
 const NAMES: RuleName[] = ["P", "H", "S", "T"];
@@ -888,7 +887,7 @@ describe("dispositions and witnesses across stores", () => {
   });
 
   test("a losing test selects the fallback; a winning test equal to the fallback is still the winner", () => {
-    const lone = bind(plan([[[MATCH(and(U, C)), "ignore"]], "dispute"], [WANTED]), "uses");
+    const lone = bind(rulePlan([[[MATCH(and(U, C)), "ignore"]], "dispute"], [WANTED]), "uses");
     const run = ok(correctByRule(dOf(f), ROLES2(), lone, null, twoPaths().slot));
     const k = trace(run, twoName).rows.findIndex((r) => r[0] === "a>f");
     assert.deepEqual(inspectJudgment(correctionJudgment(run, k)!), { disposition: "dispute", winner: null, tests: [false], entries: 3 });

@@ -24,7 +24,7 @@ import { ar, bodyHex, hex, INCOMING_T, pointer, POINTER_T, REF_KEY_T, refKey, re
 import {
   BATCHES, BODY0, callsFor, columnsOf, dOf, fourSteps, keysOf, ma, mb, n, ONE, QUESTION, rolesOf, sha, TEST0, TEST1, unhex, withdraw, type Call,
 } from "./shared-fixture.ts";
-import { bindTo, column as column18, dOf as dOf18, offerFresh, plan, qIn, qPtr, rolesOf as rolesOf18, type Holdings, type Store } from "./shared-pointers-fixture.ts";
+import { bindTo, column as column18, dOf as dOf18, offerFresh, rulePlan, qIn, qPtr, rolesOf as rolesOf18, type Holdings, type Store } from "./shared-pointers-fixture.ts";
 
 const outcome = (r: SharedResult) => (r.ok ? "passed" : `${r.reason}@${r.step}`);
 function ok(r: SharedResult): SharedRun {
@@ -184,7 +184,7 @@ describe("exact fit and one over on the §21 work table", () => {
       ]), [body]);
       return [column18("V", V, s, [], { on: false })];
     };
-    const constant = bindTo(plan([[], "suppress"]));
+    const constant = bindTo(rulePlan([[], "suppress"]));
     const correctStep: SharedStep = { kind: "correct", candidates: dOf18(tt), roles: rolesOf18("uses"), rule: constant, S: [0], H: [0], P: [0] };
     const readStep: SharedStep = { kind: "read", index: "pointers", keys: keysOf([cc]), slot: [0] };
     const m1 = new DemandsWork();
@@ -253,7 +253,7 @@ describe("preflight: every check before any callback or column entry", () => {
     assert.throws(() => call({ steps: withStep(1, { H: [9], P: [] }) }), /slot H/);
     assert.throws(() => call({ steps: withStep(1, { S: [0, 0], H: [9] }) }), /slot S/);
     // H of a rule that reads no endpoint field is still checked.
-    const constant = bindTo(plan([[], "suppress"]));
+    const constant = bindTo(rulePlan([[], "suppress"]));
     isType(() => call({ steps: withStep(1, { rule: constant, H: [5] }) }), "unused H");
     // Earlier steps first: a bad step 1 beats a bad step 3.
     assert.throws(() => call({ steps: steps.map((s, k) => (k === 1 ? { ...s, S: [7] } : k === 3 ? { ...s, rule: {} } : s)) }), /slot S/);

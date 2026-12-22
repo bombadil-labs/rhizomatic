@@ -31,13 +31,13 @@ import {
   type Binding,
   type ParameterDeclaration,
 } from "../src/value.ts";
-import { hex } from "./hand.ts";
-import { local } from "./helpers/endpoints.ts";
-import { bin, doubled, field, lit, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
-import { expectDigest } from "./helpers/operations.ts";
-import { B, B_HEX, En, Ky, N, none, O_HEX, Rf, some, T, Tm } from "./helpers/targets.ts";
-import { bool, entity, key, list, nested, num, option, record, ref, set, target, text, time, tuple, type Ty } from "./helpers/types.ts";
-import { json, make, same, sha256, TRUE } from "./helpers/values.ts";
+import { hex, sha } from "./hand.ts";
+import { bin, doubled, field, lit, local, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
+import {
+  B, B_HEX, bool, En, entity, key, Ky, list, N, nested, none, num, O_HEX, option, record, ref, refT, set, some, T, target, text, time, Tm,
+  tuple, type Ty,
+} from "./helpers/types.ts";
+import { expectDigest, json, make, same, TRUE } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Helpers
@@ -96,9 +96,9 @@ const G_TY = record(["revision", ref], ["roster", R_TY]);
 const U_IN = [["account", T("did:web:lab.example.com")], ["lab", En("4c")], ["purpose", T("report")], ["scope", En("75")]];
 const ROSTER_IN = [["edition", En("01")], ["members", [Ky(K_HEX)]], ["use", U_IN]];
 
-const O = make(ref, Rf(O_HEX));
-const BUDGET = make(ref, Rf(B_HEX));
-const G = make(G_TY, [["revision", Rf(ROSTER_01)], ["roster", ROSTER_IN]]);
+const O = make(ref, refT(O_HEX));
+const BUDGET = make(ref, refT(B_HEX));
+const G = make(G_TY, [["revision", refT(ROSTER_01)], ["roster", ROSTER_IN]]);
 const U = make(U_TY, U_IN);
 const HANDOFF_DECLS: ParameterDeclaration[] = [["budget", "value", ref], ["g", "value", G_TY], ["report", "value", ref]];
 const HANDOFF_ARGS: Binding[] = [["report", O], ["budget", BUDGET], ["g", G]];
@@ -136,7 +136,7 @@ describe("the handoff arguments are the published ones", () => {
   test("g.roster is exactly the 170-octet typed value inside roster 01, whose SHA-256 is the revision", () => {
     const file = new Uint8Array(readFileSync(new URL("../../vectors/alg2/lab/roster-1.cbor", import.meta.url)));
     assert.equal(file.length, 282);
-    assert.equal(sha256(file), ROSTER_01);
+    assert.equal(sha(file), ROSTER_01);
     const roster = encodeValue(make(R_TY, ROSTER_IN)).bytes;
     assert.equal(roster.length, 170);
     // The pointer carries the value as a byte string of 170 octets: 58 aa, then the value.
@@ -187,18 +187,18 @@ describe("relations.md §15: build the handoff rows", () => {
 
   test("each result row is the expected row, in chapter 01 order", () => {
     const obs = ran(checked(OBS, HANDOFF_DECLS), HANDOFF_ARGS);
-    same(obs.result, make(set(OBS_TY), [[["ref", Rf(O_HEX)]]]));
+    same(obs.result, make(set(OBS_TY), [[["ref", refT(O_HEX)]]]));
     const keys = ran(checked(KEYS, HANDOFF_DECLS), HANDOFF_ARGS);
     // Both contexts are None. "budget" precedes "measurement", so expression 1 leads.
-    const keyRow = (role: string, h: string) => [["context", none], ["role", T(role)], ["target", Rf(h)]];
+    const keyRow = (role: string, h: string) => [["context", none], ["role", T(role)], ["target", refT(h)]];
     same(keys.resultRow(0), make(KEYS_TY, keyRow("budget", B_HEX)));
     same(keys.resultRow(1), make(KEYS_TY, keyRow("measurement", O_HEX)));
     // Tag 6 carries a Ref: the injected Target equals a Target built from the Ref directly.
-    assert.deepEqual((inspectValue(keys.resultRow(0)).value as unknown[])[2], ["target", Rf(B_HEX)]);
+    assert.deepEqual((inspectValue(keys.resultRow(0)).value as unknown[])[2], ["target", refT(B_HEX)]);
     const domain = ran(checked(DOMAIN, HANDOFF_DECLS), HANDOFF_ARGS);
-    same(domain.resultRow(0), make(DOMAIN_TY, [["key", [["budget", Rf(B_HEX)], ["report", Rf(O_HEX)], ["use", U_IN]]]]));
+    same(domain.resultRow(0), make(DOMAIN_TY, [["key", [["budget", refT(B_HEX)], ["report", refT(O_HEX)], ["use", U_IN]]]]));
     // U below is g.roster.use: the same value as the fixed U.
-    assert.deepEqual(inspectValue(domain.resultRow(0)).value, [["key", [["budget", Rf(B_HEX)], ["report", Rf(O_HEX)], ["use", inspectValue(U).value]]]]);
+    assert.deepEqual(inspectValue(domain.resultRow(0)).value, [["key", [["budget", refT(B_HEX)], ["report", refT(O_HEX)], ["use", inspectValue(U).value]]]]);
   });
 
   test("an omitted argument gives invalid-binding with nothing executed", () => {
@@ -216,7 +216,7 @@ describe("relations.md §15: same rows, different contributors", () => {
   const three = rec(["ref", param("report")]);
   const BOTH = values(OBS_TY, [three, rec(["ref", param("budget")]), three]);
   const DECLS: ParameterDeclaration[] = [["budget", "value", ref], ["report", "value", ref]];
-  const OB = make(set(OBS_TY), [[["ref", Rf(O_HEX)]], [["ref", Rf(B_HEX)]]]);
+  const OB = make(set(OBS_TY), [[["ref", refT(O_HEX)]], [["ref", refT(B_HEX)]]]);
   const PLAN = checked(BOTH, DECLS);
 
   test("one three-expression plan, three bindings: [0,2],[1] then [1],[0,2] then [0,1,2]", (t) => {
@@ -256,7 +256,7 @@ describe("relations.md §15: same rows, different contributors", () => {
       const links = a.run.links();
       assert.ok(links.kind === "attach");
       assert.deepEqual(links.attached, [[0, 0]], "one O at right position 0");
-      same(a.run.rightRow(0), make(OBS_TY, [["ref", Rf(O_HEX)]]));
+      same(a.run.rightRow(0), make(OBS_TY, [["ref", refT(O_HEX)]]));
       assert.deepEqual(built.contributors(links.attached[0]![1]!), expected);
     }
   });

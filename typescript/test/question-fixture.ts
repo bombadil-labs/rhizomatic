@@ -21,7 +21,8 @@ import { PROGRAM_LIMITS, type ProgramLimits } from "../src/internal/program.ts";
 import type { Decision } from "../src/program.ts";
 import type { Value } from "../src/value.ts";
 import { ar, bs, clean, hex, sha, tx, unhex } from "./hand.ts";
-import { replayHex } from "./replay-fixture.ts";
+import type { Claim } from "./helpers/claims.ts";
+export { claimOf, type Claim } from "./helpers/claims.ts";
 import { EMPTY_RECORD } from "./basis-fixture.ts";
 import { emptyContext, retain, valueOf, type RetainInputs } from "./retain-fixture.ts";
 import { basisBytes } from "../src/basis.ts";
@@ -33,14 +34,6 @@ export { valueOf };
 // ---------------------------------------------------------------------------------------------
 // The claimed items
 
-/** One claimed report as hex items; the expected digest is the Replay's own unless given. */
-export interface Claim {
-  readonly replay: string;
-  readonly evaluation: string;
-  readonly basis: string;
-  readonly invocation: string;
-  readonly expected?: string;
-}
 export interface Items {
   readonly expected: Uint8Array;
   readonly replay: ReplayItem;
@@ -79,9 +72,6 @@ export function itemsOf(c: Claim): Items {
     basis: basisItem(c.basis), invocation: rootItem(c.invocation),
   };
 }
-/** A self-consistent claim: the Replay names the evaluation's and the Basis's digests. */
-export const claimOf = (evaluation: string, basis: string, invocation: string): Claim =>
-  ({ replay: replayHex(sha(clean(evaluation)), sha(clean(basis))), evaluation: clean(evaluation), basis: clean(basis), invocation: clean(invocation) });
 
 // ---------------------------------------------------------------------------------------------
 // The recipient's inputs and one check

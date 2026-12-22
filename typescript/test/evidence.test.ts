@@ -36,8 +36,8 @@ import {
 } from "../src/request.ts";
 import { FRACTION_BUDGET, itemEnd, Work } from "../src/restricted.ts";
 import { encodeValue, makeValue, ValueWork } from "../src/value.ts";
-import { ar, bs, CBOR, clean, COVERAGE, hd, hex, J, K, NULL, OBSERVATION, tx, unhex } from "./hand.ts";
-import { A_REF, int, sha } from "./helpers/cbor.ts";
+import { ar, bs, CBOR, clean, COVERAGE, hd, hex, int, J, K, NULL, OBSERVATION, sha, tx, unhex } from "./hand.ts";
+import { A_REF } from "./helpers/cbor.ts";
 
 // ---------------------------------------------------------------------------------------------
 // A hand encoder (02 §1). Hex strings in, hex strings out.

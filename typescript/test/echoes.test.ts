@@ -32,11 +32,11 @@ import { basisItem, claimOf } from "./question-fixture.ts";
 import { claimOfItems, itemsOf, type Items6 } from "./accord-fixture.ts";
 import { BODY, qIn, stipulated } from "./rows-fixture.ts";
 import {
-  answerHex, ar, basisHexOf, bindingOf, candidatesHex, clean, column, ECHOES, ECHOES_FILE, ECHOES_PIN, echoModel, echoRun, evaluationHex,
-  hex, HOLD, invocationHex, REF, replayHex, responseHex, sha, sized, streamHex, tx, unhex, verifyEcho,
+  answerHex, ar, basisHexOf, bindingOf, candidatesHex, clean, columnTotals, ECHOES, ECHOES_FILE, ECHOES_PIN, echoModel, echoRun, evaluationHex,
+  hex, HOLD, invocationHex, REF, handReplay, responseHex, sha, sized, streamHex, tx, unhex, verifyEcho,
   type Binding, type EchoRun, type Letter,
 } from "./echoes-fixture.ts";
-import { calculationPositions, enc, payloadOf, refRows, runPositions } from "./echoes-paths.ts";
+import { calculationPositions, pairHex, payloadOf, refRows, runPositions } from "./echoes-paths.ts";
 
 const EXAMPLE = {
   answer: [202, "5f9039152dd70b4e822aa5f7ef962adba257fc9c40ffa7b2a65e7cbd083c1958"],
@@ -99,7 +99,7 @@ function report(o: EchoRun = {}) {
 const nameOf = (h: string): Letter => (["f", "a", "b", "c", "d"] as const).find((l) => REF[l] === h)!;
 /** The Pointer row at result position u as [ref letter, position, context, target letter]. */
 const pointerAt = (v: ReturnType<typeof runResults>[number]["value"], u: number) => {
-  const row = arrayItems(arrayItems(payloadOf(enc(v)))[u]!);
+  const row = arrayItems(arrayItems(payloadOf(pairHex(v)))[u]!);
   return [nameOf(row[2]!.slice(4)), row[1]!, row[0]!, nameOf(arrayItems(row[4]!)[1]!.slice(4))] as const;
 };
 
@@ -149,7 +149,7 @@ describe("§48: the example, the level table and the 60 runs", () => {
     assert.equal(r.items.invocation, invocationHex());
     assert.equal(r.items.evaluation, evaluationHex(r.items.invocation, m));
     assert.equal(r.items.basis, basisHexOf(m));
-    assert.equal(r.items.replay, replayHex(r.items.evaluation, r.items.basis));
+    assert.equal(r.items.replay, handReplay(r.items.evaluation, r.items.basis));
     const ev = arrayItems(r.items.evaluation);
     assert.deepEqual([arrayItems(ev[6]!).length, arrayItems(ev[7]!).length], [20, 40], "20 strict entries, 40 authentications");
     assert.equal(streamHex(runPositions(r.run, r.p.r.links!, r.items.basis)), clean(STREAM));
@@ -182,9 +182,9 @@ describe("§48: the example, the level table and the 60 runs", () => {
   test("all 60 runs: the seven columns concatenated without framing; actual Answer and Candidates equal the projections", () => {
     const all = RUNS.map((o) => report(o).items);
     for (const k of ["answer", "candidates", "invocation", "evaluation", "basis", "replay"] as const) {
-      assert.deepEqual(column(all.map((i) => i[k])), COLUMNS[k], k);
+      assert.deepEqual(columnTotals(all.map((i) => i[k])), COLUMNS[k], k);
     }
-    assert.deepEqual(column(RUNS.map((o) => streamHex(echoModel(o.seeds!, o.roles!, o.binding).positions))), COLUMNS.positions);
+    assert.deepEqual(columnTotals(RUNS.map((o) => streamHex(echoModel(o.seeds!, o.roles!, o.binding).positions))), COLUMNS.positions);
     for (const o of RUNS) {
       const m = echoModel(o.seeds!, o.roles!, o.binding);
       const r = report(o);
@@ -335,7 +335,7 @@ describe("§48: from a citation back to the signed answers, on execution and aft
     assert.equal(sharedUseCount(runShared(p.r.outcome.run)), 20);
     // The standalone typed Sets of discovery §8.
     const r = report();
-    const standalone = (v: Parameters<typeof enc>[0]) => clean("85" + tx("rhizomatic.value") + "02" + tx("preview.1") + enc(v).slice(2));
+    const standalone = (v: Parameters<typeof pairHex>[0]) => clean("85" + tx("rhizomatic.value") + "02" + tx("preview.1") + pairHex(v).slice(2));
     const d = runDiscovery(r.run, 0, 0);
     assert.ok(d.executed);
     assert.deepEqual(sized(standalone(d.reached)), SCHEDULE.reached);
@@ -355,7 +355,7 @@ describe("§48: from a citation back to the signed answers, on execution and aft
     assert.deepEqual(refRows(d.reached).map(nameOf), ["f", "a", "c"]);
     // c's own body points at b (uses, Ref(b)) and is the evidence of c's citation of a, yet b is never asked.
     const shared = runShared(l.run);
-    const cOfA = Array.from({ length: d.value === null ? 0 : arrayItems(payloadOf(enc(d.value))).length }, (_, u) => u)
+    const cOfA = Array.from({ length: d.value === null ? 0 : arrayItems(payloadOf(pairHex(d.value))).length }, (_, u) => u)
       .filter((u) => pointerAt(d.value, u)[0] === "c");
     assert.deepEqual(cOfA.map((u) => pointerAt(d.value, u)[3]), ["a"]);
     const copy = sharedDiscoveryContributors(shared, d.step, cOfA[0]!)[0]!;
@@ -370,7 +370,7 @@ describe("§48: from a citation back to the signed answers, on execution and aft
     assert.deepEqual(runResults(uses.run).map((x) => refRows(x.value).map(nameOf)), [["a", "c"]]);
     const dd = runDiscovery(uses.run, 0, 0);
     assert.ok(dd.executed);
-    const rows = arrayItems(payloadOf(enc(dd.value))).length;
+    const rows = arrayItems(payloadOf(pairHex(dd.value))).length;
     assert.deepEqual(Array.from({ length: rows }, (_, u) => pointerAt(dd.value, u)).map(([ref, pos, , t]) => [ref, Number(arrayItems(pos)[0]), t]),
       [["a", 0, "f"], ["c", 0, "a"], ["a", 1, "f"]], "a's position 2 is gone");
   });

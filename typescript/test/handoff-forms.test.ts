@@ -16,7 +16,7 @@ import {
   checkProgram, programInstruction, ProgramWork, runCorrection, runDecision, runDemandSlot, runProgram, runProgramContext, runResults,
   runShared, runStepSlots, type Decision, type ProgramRun,
 } from "../src/program.ts";
-import { decl, I_, I_T, opd, program, qValue, standalone } from "./policy-fixture.ts";
+import { D_PARAM, decl, I_, I_T, opd, program, qValue, standalone } from "./policy-fixture.ts";
 import { ran, refusal, value } from "./restrictions-helpers.ts";
 import { causesHex, decisionsHex, survivorsHex } from "./shared-fixture.ts";
 import {
@@ -478,7 +478,6 @@ describe("binding, host inputs and inspection", () => {
 
 import { INCOMING_T, qHex } from "./hand.ts";
 import { aAt, mAt } from "./handoff-fixture.ts";
-import { D_PARAM } from "./helpers/inputs.ts";
 import { enc } from "./helpers/values.ts";
 const INCOMING_RT = INCOMING_T.rt;
 const mAtW = () => mAt("withdraw");

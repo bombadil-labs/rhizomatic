@@ -11,27 +11,15 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
 import {
-  CheckedExpression,
-  compareValues,
-  decodeValuePair,
-  encodeValuePair,
-  ExpressionWork,
-  expressionType,
-  inspectValue,
-  makeValue,
-  MAX_CHECK_VISITS,
-  runExpression,
-  Value,
-  type Binding,
-  type ParameterDeclaration,
+  CheckedExpression, checkExpression, compareValues, decodeValuePair, encodeValuePair, expressionType, ExpressionWork, inspectValue,
+  makeValue, MAX_CHECK_VISITS, runExpression, Value, type Binding, type ParameterDeclaration,
 } from "../src/value.ts";
-import { hex } from "./hand.ts";
+import { hex, unhex } from "./hand.ts";
 import {
-  bin, check, decoded, field, FULL, invalidProgram, KEY, lit, mapping, param, PREFIX, rec, report, row, run, SCHEMA, someOf, unhex,
+  bin, decoded, field, FULL, invalidExpression, KEY, lit, mapping, MAPPING_SCHEMA, param, PREFIX, rec, reportWork, row, run, someOf,
   type X,
 } from "./helpers/expressions.ts";
-import { B, N, none, some, T } from "./helpers/targets.ts";
-import { bool, list, num, option, record, set, target, text, tuple, type Ty } from "./helpers/types.ts";
+import { B, bool, list, N, none, num, option, record, set, some, T, target, text, tuple, type Ty } from "./helpers/types.ts";
 import { same } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -60,7 +48,7 @@ const FALSE = make(bool, B(false));
 const txt = (s: string) => lit(make(text, T(s)));
 
 function checked(syntax: unknown, rowType: Ty | undefined, params: readonly ParameterDeclaration[], m?: ExpressionWork): CheckedExpression {
-  const r = check(syntax, rowType, params, m);
+  const r = checkExpression(syntax, rowType, params, m);
   assert.ok(r.ok, "expected the expression to check");
   return r.expression;
 }
@@ -71,7 +59,7 @@ const shown = (v: Value) => inspectValue(v).value;
 // ---------------------------------------------------------------------------------------------
 // relations.md §10: did the row match, and was the result Text?
 
-const EMPTY = unhex(`${PREFIX} ${SCHEMA} 80`);
+const EMPTY = unhex(`${PREFIX} ${MAPPING_SCHEMA} 80`);
 assert.equal(FULL.length, 127);
 assert.equal(EMPTY.length, 63);
 
@@ -124,7 +112,7 @@ describe("relations.md §10: did the row match, and was the result Text?", () =>
       const ce = checked(syntax, ticketRow, keysDecl, cm);
       assert.equal(cm.checked, count);
       assert.deepEqual(expressionType(ce), type);
-      if (syntax === D) report(t, "check D", cm);
+      if (syntax === D) reportWork(t, "check D", cm);
     }
   });
 
@@ -145,7 +133,7 @@ describe("relations.md §10: did the row match, and was the result Text?", () =>
       assert.equal(em.executed, expected === null ? 14 : 18, `${label} E executed`);
       assert.equal(dm.executed, expected === null ? 16 : 22, `${label} D executed`);
       assert.equal(em.checked + dm.checked, 0, "no rechecking");
-      if (label === "e" || label === "b") report(t, `run D on ${label}`, dm);
+      if (label === "e" || label === "b") reportWork(t, `run D on ${label}`, dm);
     }
   });
 
@@ -201,20 +189,20 @@ describe("relations.md §10: did the row match, and was the result Text?", () =>
   test("the eleven independent edits are invalid-program before any run", () => {
     const result1 = field(field(row, "result"), 1);
     const pick = (e: unknown) => iff(M, someOf(extract(2, e)), noneOf(option(text)));
-    invalidProgram(pick(field(field(row, "result"), 0)), ticketRow, keysDecl, "row.result[0]");
-    invalidProgram(iff(M, someOf(extract(2, inject(2, lit(FALSE)))), noneOf(option(text))), ticketRow, keysDecl, "inject(2,false)");
-    invalidProgram(iff(M, extract(2, result1), noneOf(option(text))), ticketRow, keysDecl, "drop the outer some");
+    invalidExpression(pick(field(field(row, "result"), 0)), ticketRow, keysDecl, "row.result[0]");
+    invalidExpression(iff(M, someOf(extract(2, inject(2, lit(FALSE)))), noneOf(option(text))), ticketRow, keysDecl, "inject(2,false)");
+    invalidExpression(iff(M, extract(2, result1), noneOf(option(text))), ticketRow, keysDecl, "drop the outer some");
     const inner = kase(local("answer"), txt("non-text"), "message", local("message"));
-    invalidProgram(kase(local("answer"), txt("unmapped"), "answer", inner), ticketRow, keysDecl, "local(answer) for E");
-    invalidProgram(kase(E, txt("unmapped"), "answer", kase(local("answer"), local("message"), "message", local("message"))), ticketRow, keysDecl, "message in the None arm");
-    invalidProgram(kase(E, txt("unmapped"), "answer", kase(local("answer"), txt("non-text"), "message", param("message"))), ticketRow, keysDecl, "param(message)");
-    invalidProgram(kase(E, txt("unmapped"), "answer", kase(local("answer"), txt("non-text"), "answer", local("answer"))), ticketRow, keysDecl, "rename message to answer");
-    invalidProgram(D, ticketRow, [...keysDecl, ["answer", "value", bool]], "an unused parameter answer");
-    invalidProgram(kase(E, inner, "answer", txt("x")), ticketRow, keysDecl, "inner case in the outer None arm");
+    invalidExpression(kase(local("answer"), txt("unmapped"), "answer", inner), ticketRow, keysDecl, "local(answer) for E");
+    invalidExpression(kase(E, txt("unmapped"), "answer", kase(local("answer"), local("message"), "message", local("message"))), ticketRow, keysDecl, "message in the None arm");
+    invalidExpression(kase(E, txt("unmapped"), "answer", kase(local("answer"), txt("non-text"), "message", param("message"))), ticketRow, keysDecl, "param(message)");
+    invalidExpression(kase(E, txt("unmapped"), "answer", kase(local("answer"), txt("non-text"), "answer", local("answer"))), ticketRow, keysDecl, "rename message to answer");
+    invalidExpression(D, ticketRow, [...keysDecl, ["answer", "value", bool]], "an unused parameter answer");
+    invalidExpression(kase(E, inner, "answer", txt("x")), ticketRow, keysDecl, "inner case in the outer None arm");
     const tuple = (noneArm: unknown) =>
       kase(someOf(lit(FALSE)), tup(lit(TRUE), lit(TRUE)), "x", kase(someOf(lit(TRUE)), noneArm, "y", tup(local("x"), local("y"))));
-    invalidProgram(tuple(txt("x")), undefined, [], "a Text None arm");
-    invalidProgram(tuple(kase(someOf(lit(TRUE)), tup(lit(TRUE), lit(TRUE)), "x", tup(lit(TRUE), lit(FALSE)))), undefined, [], "x rebound in the None arm");
+    invalidExpression(tuple(txt("x")), undefined, [], "a Text None arm");
+    invalidExpression(tuple(kase(someOf(lit(TRUE)), tup(lit(TRUE), lit(TRUE)), "x", tup(lit(TRUE), lit(FALSE)))), undefined, [], "x rebound in the None arm");
     // The unedited forms check, so each refusal is due to its edit.
     checked(D, ticketRow, keysDecl);
     checked(tuple(tup(local("x"), lit(FALSE))), undefined, []);
@@ -285,41 +273,41 @@ describe("Target variants", () => {
     const tx = lit(make(text, T("x")));
     const tg = lit(make(target, T("x")));
     for (const tag of [-1, 10, 11, 1.5, -0, "2", 2n, NaN, Infinity, null, [2]]) {
-      invalidProgram(inject(tag, tx), undefined, [], `inject tag ${String(tag)}`);
-      invalidProgram(is(tag, tg), undefined, [], `is tag ${String(tag)}`);
-      invalidProgram(extract(tag, tg), undefined, [], `extract tag ${String(tag)}`);
+      invalidExpression(inject(tag, tx), undefined, [], `inject tag ${String(tag)}`);
+      invalidExpression(is(tag, tg), undefined, [], `is tag ${String(tag)}`);
+      invalidExpression(extract(tag, tg), undefined, [], `extract tag ${String(tag)}`);
     }
-    invalidProgram(inject(0, tx), undefined, [], "Text injected as Bool");
-    invalidProgram(inject(2, tg), undefined, [], "a Target injected as Text");
-    invalidProgram(inject(2, lit(make(option(text), some(T("x"))))), undefined, [], "an Option injected as Text");
-    invalidProgram(is(2, tx), undefined, [], "is on Text");
-    invalidProgram(extract(2, lit(make(option(target), some(T("x"))))), undefined, [], "extract through an Option");
-    invalidProgram(["inject", 2], undefined, []);
-    invalidProgram(["inject", 2, tx, tx], undefined, []);
-    invalidProgram(["is", 2], undefined, []);
-    invalidProgram(["extract", 2, tg, tg], undefined, []);
-    invalidProgram(["none"], undefined, []);
-    invalidProgram(["none", bool, bool], undefined, []);
-    invalidProgram(["none", { kind: "nope" }], undefined, [], "an invalid type");
-    invalidProgram(["none", tx], undefined, [], "an expression, not a type");
-    invalidProgram(["some"], undefined, []);
-    invalidProgram(["some", tx, tx], undefined, []);
-    invalidProgram(["case", lit(make(option(bool), none)), lit(TRUE), "x"], undefined, []);
-    invalidProgram(["local"], undefined, []);
-    invalidProgram(["local", "x", "y"], undefined, []);
+    invalidExpression(inject(0, tx), undefined, [], "Text injected as Bool");
+    invalidExpression(inject(2, tg), undefined, [], "a Target injected as Text");
+    invalidExpression(inject(2, lit(make(option(text), some(T("x"))))), undefined, [], "an Option injected as Text");
+    invalidExpression(is(2, tx), undefined, [], "is on Text");
+    invalidExpression(extract(2, lit(make(option(target), some(T("x"))))), undefined, [], "extract through an Option");
+    invalidExpression(["inject", 2], undefined, []);
+    invalidExpression(["inject", 2, tx, tx], undefined, []);
+    invalidExpression(["is", 2], undefined, []);
+    invalidExpression(["extract", 2, tg, tg], undefined, []);
+    invalidExpression(["none"], undefined, []);
+    invalidExpression(["none", bool, bool], undefined, []);
+    invalidExpression(["none", { kind: "nope" }], undefined, [], "an invalid type");
+    invalidExpression(["none", tx], undefined, [], "an expression, not a type");
+    invalidExpression(["some"], undefined, []);
+    invalidExpression(["some", tx, tx], undefined, []);
+    invalidExpression(["case", lit(make(option(bool), none)), lit(TRUE), "x"], undefined, []);
+    invalidExpression(["local"], undefined, []);
+    invalidExpression(["local", "x", "y"], undefined, []);
     // No implicit unwrapping or conversion.
-    invalidProgram(bin("eq", extract(2, tg), tx), undefined, [], "Option(Text) against Text");
-    invalidProgram(bin("eq", tg, tx), undefined, [], "Target against Text");
-    invalidProgram(bin("eq", someOf(tx), tx), undefined, [], "Some(Text) against Text");
-    invalidProgram(iff(someOf(lit(TRUE)), lit(TRUE), lit(FALSE)), undefined, [], "an Option condition");
-    invalidProgram(["not", extract(0, tg)], undefined, [], "negating an extraction");
-    invalidProgram(kase(tg, lit(TRUE), "x", lit(FALSE)), undefined, [], "case on a Target");
-    invalidProgram(kase(lit(TRUE), lit(TRUE), "x", lit(FALSE)), undefined, [], "case on a Bool");
-    invalidProgram(kase(lit(make(list(bool), [])), lit(TRUE), "x", lit(FALSE)), undefined, [], "case on a List");
+    invalidExpression(bin("eq", extract(2, tg), tx), undefined, [], "Option(Text) against Text");
+    invalidExpression(bin("eq", tg, tx), undefined, [], "Target against Text");
+    invalidExpression(bin("eq", someOf(tx), tx), undefined, [], "Some(Text) against Text");
+    invalidExpression(iff(someOf(lit(TRUE)), lit(TRUE), lit(FALSE)), undefined, [], "an Option condition");
+    invalidExpression(["not", extract(0, tg)], undefined, [], "negating an extraction");
+    invalidExpression(kase(tg, lit(TRUE), "x", lit(FALSE)), undefined, [], "case on a Target");
+    invalidExpression(kase(lit(TRUE), lit(TRUE), "x", lit(FALSE)), undefined, [], "case on a Bool");
+    invalidExpression(kase(lit(make(list(bool), [])), lit(TRUE), "x", lit(FALSE)), undefined, [], "case on a List");
     // A tag test never changes the static type of its operand.
-    invalidProgram(iff(is(2, tg), bin("eq", tg, tx), lit(FALSE)), undefined, [], "a tag test refines nothing");
-    invalidProgram(field(tg, "value"), undefined, [], "no field access through a Target");
-    invalidProgram(field(someOf(lit(make(record(["a", bool]), [["a", B(true)]]))), "a"), undefined, [], "no field access through Some");
+    invalidExpression(iff(is(2, tg), bin("eq", tg, tx), lit(FALSE)), undefined, [], "a tag test refines nothing");
+    invalidExpression(field(tg, "value"), undefined, [], "no field access through a Target");
+    invalidExpression(field(someOf(lit(make(record(["a", bool]), [["a", B(true)]]))), "a"), undefined, [], "no field access through Some");
   });
 
   test("case on the supplied ticket.area distinguishes None (t) from Some(\"\") (u)", () => {
@@ -334,7 +322,7 @@ describe("Target variants", () => {
     assert.deepEqual(expressionType(payload), text);
     assert.deepEqual(shown(run(payload, t, [])), T("<none>"));
     assert.deepEqual(shown(run(payload, u, [])), T(""));
-    invalidProgram(kase(area, area, "area", local("area")), ticketRow, [], "Option(Text) against its Text payload");
+    invalidExpression(kase(area, area, "area", local("area")), ticketRow, [], "Option(Text) against its Text payload");
   });
 
   test("supplied Options: None, Some(None), Some(false) and Some(\"\") are four outcomes", () => {
@@ -363,7 +351,7 @@ describe("Target variants", () => {
     const [a, b] = shown(run(ce, undefined, [["t", supplied]])) as unknown[];
     assert.deepEqual(a, some(T("x")));
     assert.deepEqual(b, some(T("x")));
-    invalidProgram(bin("eq", noneOf(bool), noneOf(option(bool))), undefined, [], "None of Bool against None of Option(Bool)");
+    invalidExpression(bin("eq", noneOf(bool), noneOf(option(bool))), undefined, [], "None of Bool against None of Option(Bool)");
     assert.deepEqual(shown(evaluate(bin("lt", noneOf(bool), someOf(lit(FALSE))))), B(true));
   });
 });
@@ -379,7 +367,7 @@ describe("nested locals", () => {
     assert.deepEqual(shown(evaluate(equal)), [N(1), N(2)]);
     const p: ParameterDeclaration[] = [["p", "value", option(text)], ["q", "value", option(bool)]];
     const differ = kase(param("p"), txt("-"), "x", kase(param("q"), tup(local("x"), txt("no")), "y", tup(local("x"), iff(local("y"), txt("yes"), txt("no")))));
-    invalidProgram(differ, undefined, p, "unlike inner arm types: (Text,Text) and (Text,Text) differ from Text");
+    invalidExpression(differ, undefined, p, "unlike inner arm types: (Text,Text) and (Text,Text) differ from Text");
     const ce = checked(kase(param("p"), tup(txt("-"), txt("-")), "x", kase(param("q"), tup(local("x"), txt("none")), "y", tup(local("x"), iff(local("y"), txt("yes"), txt("no"))))), undefined, p);
     const at = (pv: unknown, qv: unknown) =>
       shown(run(ce, undefined, [["p", make(option(text), pv)], ["q", make(option(bool), qv)]]));
@@ -406,25 +394,25 @@ describe("nested locals", () => {
     const ce = checked(tup(kase(someOf(field(row, "x")), lit(FALSE), "x", local("x")), kase(noneOf(bool), field(row, "x"), "x", local("x"))), r, []);
     assert.deepEqual(shown(run(ce, current, [])), [B(true), B(true)]);
     assert.deepEqual(shown(evaluate(field(kase(someOf(lit(TRUE)), rec(["x", lit(FALSE)]), "x", rec(["x", local("x")])), "x"))), B(true));
-    invalidProgram(kase(someOf(lit(TRUE)), lit(FALSE), "x", param("x")), undefined, [], "param(x) does not name a local");
-    invalidProgram(local("x"), undefined, [["x", "value", bool]], "local(x) does not name a parameter");
+    invalidExpression(kase(someOf(lit(TRUE)), lit(FALSE), "x", param("x")), undefined, [], "param(x) does not name a local");
+    invalidExpression(local("x"), undefined, [["x", "value", bool]], "local(x) does not name a parameter");
   });
 
   test("invalid names, parameter collisions and unbound references", () => {
     const o = someOf(lit(TRUE));
     for (const name of ["", 1, null, undefined, "\udc00", ["x"], new String("x")]) {
-      invalidProgram(kase(o, lit(FALSE), name, lit(TRUE)), undefined, [], `binder ${String(name)}`);
-      invalidProgram(kase(o, lit(FALSE), "x", local(name)), undefined, [], `local ${String(name)}`);
+      invalidExpression(kase(o, lit(FALSE), name, lit(TRUE)), undefined, [], `binder ${String(name)}`);
+      invalidExpression(kase(o, lit(FALSE), "x", local(name)), undefined, [], `local ${String(name)}`);
     }
-    invalidProgram(kase(o, lit(FALSE), "p", local("p")), undefined, [["p", "value", bool]], "a used value parameter");
-    invalidProgram(kase(o, lit(FALSE), "p", lit(TRUE)), undefined, [["p", "value", bool]], "an unused value parameter");
-    invalidProgram(kase(o, lit(FALSE), "r", lit(TRUE)), undefined, [["r", "relation", set(record())]], "an unused relation");
+    invalidExpression(kase(o, lit(FALSE), "p", local("p")), undefined, [["p", "value", bool]], "a used value parameter");
+    invalidExpression(kase(o, lit(FALSE), "p", lit(TRUE)), undefined, [["p", "value", bool]], "an unused value parameter");
+    invalidExpression(kase(o, lit(FALSE), "r", lit(TRUE)), undefined, [["r", "relation", set(record())]], "an unused relation");
     checked(kase(o, lit(FALSE), "R", lit(TRUE)), undefined, [["r", "relation", set(record())]]);
-    invalidProgram(local("x"), undefined, [], "no enclosing case");
-    invalidProgram(kase(o, local("x"), "x", lit(TRUE)), undefined, [], "the binder in the None arm");
-    invalidProgram(kase(o, lit(FALSE), "x", local("X")), undefined, [], "exact equality");
-    invalidProgram(kase(o, lit(FALSE), "x", kase(o, lit(FALSE), "y", kase(o, lit(FALSE), "x", lit(TRUE)))), undefined, [], "shadowing two levels up");
-    invalidProgram(tup(kase(o, lit(FALSE), "x", lit(TRUE)), local("x")), undefined, [], "a sibling's binder is out of scope");
+    invalidExpression(local("x"), undefined, [], "no enclosing case");
+    invalidExpression(kase(o, local("x"), "x", lit(TRUE)), undefined, [], "the binder in the None arm");
+    invalidExpression(kase(o, lit(FALSE), "x", local("X")), undefined, [], "exact equality");
+    invalidExpression(kase(o, lit(FALSE), "x", kase(o, lit(FALSE), "y", kase(o, lit(FALSE), "x", lit(TRUE)))), undefined, [], "shadowing two levels up");
+    invalidExpression(tup(kase(o, lit(FALSE), "x", lit(TRUE)), local("x")), undefined, [], "a sibling's binder is out of scope");
   });
 
   test("mutation after checking, cycles, getters read once and host errors", () => {
@@ -436,13 +424,13 @@ describe("nested locals", () => {
     assert.deepEqual(shown(run(ce, undefined, [])), B(true));
     const cycle: unknown[] = ["case", someOf(lit(TRUE)), lit(FALSE), "x"];
     cycle.push(cycle);
-    invalidProgram(cycle, undefined, [], "a case containing itself");
+    invalidExpression(cycle, undefined, [], "a case containing itself");
     const someCycle: unknown[] = ["some"];
     someCycle.push(someCycle);
-    invalidProgram(someCycle, undefined, []);
+    invalidExpression(someCycle, undefined, []);
     const loop: Record<string, unknown> = { kind: "option" };
     loop.of = loop;
-    invalidProgram(noneOf(loop), undefined, [], "a cyclic type in none");
+    invalidExpression(noneOf(loop), undefined, [], "a cyclic type in none");
     let reads = 0;
     const counted: unknown[] = ["case", someOf(lit(TRUE)), lit(FALSE), "x", local("x")];
     Object.defineProperty(counted, 3, { get: () => { reads += 1; return "x"; } });
@@ -451,9 +439,9 @@ describe("nested locals", () => {
     assert.equal(reads, 2, "the binder name is read once per appearance");
     const failing: unknown[] = ["local", "x"];
     Object.defineProperty(failing, 1, { get: () => { throw new RangeError("host"); } });
-    assert.throws(() => check(kase(someOf(lit(TRUE)), lit(FALSE), "x", failing), undefined, []), RangeError);
+    assert.throws(() => checkExpression(kase(someOf(lit(TRUE)), lit(FALSE), "x", failing), undefined, []), RangeError);
     const badType = { kind: "option", get of() { throw new RangeError("host"); } };
-    assert.throws(() => check(noneOf(badType), undefined, []), RangeError);
+    assert.throws(() => checkExpression(noneOf(badType), undefined, []), RangeError);
   });
 
   test("the stopping Number comparison runs only in the chosen arm; a bad binding wins", () => {
@@ -479,7 +467,7 @@ describe("nested locals", () => {
     const e = checked(extract(1, inject(1, lit(value))), undefined, []);
     const m = new ExpressionWork();
     const out = run(e, undefined, [], m);
-    report(t, "run extract(inject(x/(x+1)))", m);
+    reportWork(t, "run extract(inject(x/(x+1)))", m);
     assert.deepEqual(shown(out), some(N(x, x + 1n)));
     assert.equal(m.values.work.fractions, 0, "no fraction reduction");
     assert.equal(m.values.widths, 0, "no width measurement");
@@ -505,17 +493,17 @@ const bools = (k: number): Ty => tuple(...Array.from({ length: k }, () => bool))
 describe("local limits with Options", () => {
   test("the 128-level boundary: none, some and an unchosen arm include the Option wrapper", () => {
     checked(noneOf(options(126)), undefined, []);
-    assert.throws(() => check(noneOf(options(127)), undefined, []), ExecutionLimit, "Option(T) of 129 levels");
+    assert.throws(() => checkExpression(noneOf(options(127)), undefined, []), ExecutionLimit, "Option(T) of 129 levels");
     checked(someOf(param("p")), undefined, [["p", "value", options(126)]]);
-    assert.throws(() => check(someOf(param("p")), undefined, [["p", "value", options(127)]]), ExecutionLimit);
-    assert.throws(() => check(iff(lit(FALSE), bin("eq", someOf(param("p")), someOf(param("p"))), lit(TRUE)), undefined, [["p", "value", options(127)]]), ExecutionLimit, "an unchosen if arm");
-    assert.throws(() => check(kase(noneOf(bool), lit(TRUE), "x", bin("eq", someOf(param("p")), someOf(param("p")))), undefined, [["p", "value", options(127)]]), ExecutionLimit, "an unchosen case arm");
-    assert.throws(() => check(noneOf(options(128)), undefined, []), ExecutionLimit, "a supplied type of 129 levels");
+    assert.throws(() => checkExpression(someOf(param("p")), undefined, [["p", "value", options(127)]]), ExecutionLimit);
+    assert.throws(() => checkExpression(iff(lit(FALSE), bin("eq", someOf(param("p")), someOf(param("p"))), lit(TRUE)), undefined, [["p", "value", options(127)]]), ExecutionLimit, "an unchosen if arm");
+    assert.throws(() => checkExpression(kase(noneOf(bool), lit(TRUE), "x", bin("eq", someOf(param("p")), someOf(param("p")))), undefined, [["p", "value", options(127)]]), ExecutionLimit, "an unchosen case arm");
+    assert.throws(() => checkExpression(noneOf(options(128)), undefined, []), ExecutionLimit, "a supplied type of 129 levels");
     // 127 nested some of a literal: 128 expression levels and an inferred type of 128 levels.
     let e: unknown = lit(TRUE);
     for (let i = 0; i < 127; i += 1) e = someOf(e);
     assert.deepEqual(expressionType(checked(e, undefined, [])), options(127));
-    assert.throws(() => check(someOf(e), undefined, []), ExecutionLimit);
+    assert.throws(() => checkExpression(someOf(e), undefined, []), ExecutionLimit);
   });
 
   test("256 supplied tuples of 255 Bools use 65,536 declaration nodes; one unused Bool parameter stops", (t) => {
@@ -524,14 +512,14 @@ describe("local limits with Options", () => {
     for (let i = 0; i < 7; i += 1) e = bin("and", e, e);
     const m = new ExpressionWork();
     checked(e, undefined, [], m);
-    report(t, "256 supplied types", m);
+    reportWork(t, "256 supplied types", m);
     assert.equal(m.declarationNodes, 65_536);
     assert.equal(m.checked, 3 * 128 + 127);
     // Each Option(T) has 257 nodes. Each equality visits Option, tuple and 255 Bools.
     assert.equal(m.inferredNodes, 256 * 257);
     assert.equal(m.values.typeChecks, 128 * 257);
-    assert.throws(() => check(e, undefined, [["unused", "value", bool]]), ExecutionLimit);
-    assert.throws(() => check(e, record(), []), ExecutionLimit, "an empty-record current row");
+    assert.throws(() => checkExpression(e, undefined, [["unused", "value", bool]]), ExecutionLimit);
+    assert.throws(() => checkExpression(e, record(), []), ExecutionLimit, "an empty-record current row");
   });
 
   test("Some or a one-item tuple of a 65,531-flag List(Bool) costs 3 type and 65,533 payload nodes", (t) => {
@@ -541,7 +529,7 @@ describe("local limits with Options", () => {
       const ce = checked(syntax, undefined, decl);
       const m = new ExpressionWork();
       run(ce, undefined, [["p", flags(65_531)]], m);
-      if (label === "some") report(t, "some of 65,531 flags", m);
+      if (label === "some") reportWork(t, "some of 65,531 flags", m);
       assert.equal(m.constructedNodes, 3 + 65_533, label);
       assert.throws(() => run(ce, undefined, [["p", flags(65_532)]]), ExecutionLimit, label);
     }
@@ -564,7 +552,7 @@ describe("local limits with Options", () => {
     assert.equal(fits.declarationNodes, 65_534);
     const m = new ExpressionWork();
     assert.deepEqual(shown(run(ce, undefined, [], m)), none);
-    report(t, "none of 65,533 Bools", m);
+    reportWork(t, "none of 65,533 Bools", m);
     assert.equal(m.constructedNodes, 65_536, "65,535 type nodes and one None");
     const big = new ExpressionWork();
     const over = checked(noneOf(bools(65_534)), undefined, [], big);
@@ -588,7 +576,7 @@ describe("the visit allowance of one check", () => {
     assert.equal(MAX_CHECK_VISITS, 1_048_576);
     const m = new ExpressionWork();
     checked(e10, undefined, decls, m);
-    report(t, "1,024 equalities", m);
+    reportWork(t, "1,024 equalities", m);
     // 1,024 equalities of 3 occurrences and 1,023 conjunctions.
     assert.equal(m.checked, 4_095);
     // Each equality visits the tuple root and its 1,023 Bools.
@@ -601,9 +589,9 @@ describe("the visit allowance of one check", () => {
     assert.equal(shared.values.typeChecks, 1_048_576);
     for (const extra of [bin("eq", lit(TRUE), lit(TRUE)), kase(noneOf(bool), lit(TRUE), "x", local("x"))]) {
       const m = new ExpressionWork();
-      assert.throws(() => check(bin("and", e10, extra), undefined, decls, m), ExecutionLimit);
+      assert.throws(() => checkExpression(bin("and", e10, extra), undefined, decls, m), ExecutionLimit);
       assert.equal(m.values.typeChecks, 1_048_576);
-      assert.throws(() => check(bin("and", e10, extra), undefined, decls, shared), ExecutionLimit);
+      assert.throws(() => checkExpression(bin("and", e10, extra), undefined, decls, shared), ExecutionLimit);
     }
     // A shared meter accumulates. Each call starts a fresh allowance, so the fitting check fits again.
     assert.equal(shared.values.typeChecks, 3 * 1_048_576);
@@ -618,7 +606,7 @@ describe("the visit allowance of one check", () => {
                       list(bools(1_023)), set(bools(1_023))]) {
       const m = new ExpressionWork();
       const params: ParameterDeclaration[] = [["p", "value", ty], ["q", "value", ty]];
-      assert.throws(() => check(e10, undefined, params, m), ExecutionLimit, ty.kind);
+      assert.throws(() => checkExpression(e10, undefined, params, m), ExecutionLimit, ty.kind);
       assert.equal(m.values.typeChecks, 1_048_576, ty.kind);
     }
   });
@@ -627,7 +615,7 @@ describe("the visit allowance of one check", () => {
     const flags = lit(make(set(bool), []));
     for (const extra of [bin("member", lit(FALSE), flags), iff(lit(TRUE), lit(FALSE), lit(TRUE))]) {
       const m = new ExpressionWork();
-      assert.throws(() => check(bin("and", e10, extra), undefined, decls, m), ExecutionLimit);
+      assert.throws(() => checkExpression(bin("and", e10, extra), undefined, decls, m), ExecutionLimit);
       assert.equal(m.values.typeChecks, 1_048_576);
     }
   });
@@ -680,7 +668,7 @@ describe("active binder lookups", () => {
     for (let i = 125; i >= 0; i -= 1) e = kase(someOf(lit(TRUE)), lit(FALSE), names[i], e);
     const m = new ExpressionWork();
     const ce = checked(e, undefined, [], m);
-    report(t, "126 binders", m);
+    reportWork(t, "126 binders", m);
     assert.equal(m.lookups, 8_001);
     const rm = new ExpressionWork();
     assert.deepEqual(shown(run(ce, undefined, [], rm)), B(true));

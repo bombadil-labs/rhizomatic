@@ -17,10 +17,10 @@ import { lowered, PROGRAM_LIMITS, runProgramWith } from "../src/internal/program
 import { ar, bs, e as eRef, hex, int, o1, sha, tx, unhex } from "./hand.ts";
 import { section } from "./calls-fixture.ts";
 import { column, store, type Call } from "./policy-fixture.ts";
-import { cb, H, plan, prog, ran, refusal, ty, type S, type Spec } from "./helpers/notation.ts";
+import { cb, H, prog, ty, type S, type Spec } from "./helpers/notation.ts";
+import { planOf, ran, refusal } from "./helpers/programs.ts";
 import { mapInput, toolInput } from "./helpers/operations.ts";
-import { B, none, some, T } from "./helpers/targets.ts";
-import { bool, entity, list, num, option, record, ref, set, target, text, tuple } from "./helpers/types.ts";
+import { B, bool, entity, list, none, num, option, record, ref, set, some, T, target, text, tuple } from "./helpers/types.ts";
 import { enc } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -91,7 +91,7 @@ const READING = prog({
 
 describe("relations.md §16 in a program: readings", () => {
   test("ms and cap: one row each, value Number, the pointer position kept in left", () => {
-    const p = plan(READING);
+    const p = planOf(READING);
     assert.deepEqual(programInstruction(p, 0).operation, "expand");
     for (const [r, position, role, t, octets, d] of [
       [o1, 1, "elapsedMs", N(1000), 218, "c517a89797b60b4db34108a86dfc4b9768bf3153b11bdfe82c4314650e24e87d"],
@@ -107,7 +107,7 @@ describe("relations.md §16 in a program: readings", () => {
     }
   });
   test("a selected None and zero input rows give the same empty result; only the first keeps a selection", () => {
-    const p = plan(READING);
+    const p = planOf(READING);
     const textual = run(p, [["rows", make(set(PTR_ROW), [ptr(o1, 1, "elapsedMs", T("1000"))])]], ["opened"]);
     const empty = run(p, [["rows", make(set(PTR_ROW), [])]], ["opened"]);
     for (const x of [textual, empty]) {
@@ -121,7 +121,7 @@ describe("relations.md §16 in a program: readings", () => {
   });
   test("treat None as no row: an Option expansion of None and Some(2) gives one row from input 1", () => {
     const OPT = record(["k", text], ["o", option(num)]);
-    const p = plan(prog({
+    const p = planOf(prog({
       params: [["X", "relation", set(OPT)]],
       ins: [["x", EXPAND(opd("X"), field(row, "o"))]],
       outs: [["x", set(record(["left", OPT], ["value", num])), opd("x", "rows")]],
@@ -165,7 +165,7 @@ describe("relations.md §16 in a program: findings by method", () => {
   ];
   for (const v of variants) {
     test(`${v.name}: expansion rows, positions and the common projection`, () => {
-      const x = run(plan(findings(v.rowTy, v.list)), [["X", make(set(v.rowTy), v.input)]], ["x", "p"]);
+      const x = run(planOf(findings(v.rowTy, v.list)), [["X", make(set(v.rowTy), v.input)]], ["x", "p"]);
       const ex = operation(x, 0);
       assert.deepEqual(digest(ex.value), [v.octets, v.d]);
       const l = ex.operation!.links();
@@ -178,7 +178,7 @@ describe("relations.md §16 in a program: findings by method", () => {
     });
   }
   test("merge no equal List elements: [B,O,B] keeps B at positions 0 and 2", () => {
-    const x = run(plan(findings(LIST_ROW, true)), [["X", make(set(LIST_ROW), listIn([Bf, O, Bf]))]], ["x"]);
+    const x = run(planOf(findings(LIST_ROW, true)), [["X", make(set(LIST_ROW), listIn([Bf, O, Bf]))]], ["x"]);
     const o = operation(x, 0).operation!;
     assert.equal(o.resultSize, 4);
     assert.deepEqual([o.expansionSource(1), o.expansionSource(3)], [[2, 0], [2, 2]]);
@@ -212,7 +212,7 @@ const SEVEN = ["e", "s", "b", "t", "r", "u", "e2"];
 
 describe("relations.md §13 in a program: joined pairs", () => {
   test("six pairs with both input positions; duplicate keys on both sides, None matching None; misses keep keys", () => {
-    const x = run(plan(TOOLS_JOIN), [["tools", tools(SEVEN)], ["mappings", maps(["m", "n", "p", "q"])]], ["l", "r", "j"]);
+    const x = run(planOf(TOOLS_JOIN), [["tools", tools(SEVEN)], ["mappings", maps(["m", "n", "p", "q"])]], ["l", "r", "j"]);
     const j = operation(x, 0);
     assert.deepEqual(digest(j.value), [483, "cc4f9e6fcb2113e9a8cf4f98af386801ad91bd9723096d1cbba448110b84e813"]);
     // Tools in Set order r, e, e2, s, t, u, b; mappings m, n, p, q.
@@ -225,10 +225,10 @@ describe("relations.md §13 in a program: joined pairs", () => {
     // Project left: e [0,1], e2 [2,3], s [4], t [5]; right: m [0,2], n [4], p [5], q [1,3].
     assert.deepEqual(operation(x, 1).operation!.links(), { kind: "project", contributors: [[0, 1], [2, 3], [4], [5]] });
     assert.deepEqual(operation(x, 2).operation!.links(), { kind: "project", contributors: [[0, 2], [4], [5], [1, 3]] });
-    assert.deepEqual(programInstruction(plan(TOOLS_JOIN), 0).operands, [{ kind: "parameter", parameter: 0 }, { kind: "parameter", parameter: 1 }]);
+    assert.deepEqual(programInstruction(planOf(TOOLS_JOIN), 0).operands, [{ kind: "parameter", parameter: 0 }, { kind: "parameter", parameter: 1 }]);
   });
   test("removing mappings and an empty side: the published joins and one typed empty join", () => {
-    const p = plan(TOOLS_JOIN);
+    const p = planOf(TOOLS_JOIN);
     for (const [ids, octets, d] of [
       [["n", "p", "q"], 361, "2cd3978543aa3aaa70191aa428a908cfb7b558ea9a9ddf1c31c16f4650683e21"],
       [["n", "p"], 239, "f555e29410f9a28ace00e6e7b5a06993cc9ed2d6bb9b9d9665d33d26d8e94018"],
@@ -241,12 +241,12 @@ describe("relations.md §13 in a program: joined pairs", () => {
     assert.deepEqual(digest(operation(noTools, 0).value), [139, "5d980b9faf868c23e04eaa3133f39d15d4fb3912ffdfe847fa421e6ba4371913"]);
   });
   test("keep every pair per key: two right rows under one key give two pairs", () => {
-    const x = run(plan(TOOLS_JOIN), [["tools", tools(["e"])], ["mappings", maps(["m", "q"])]], ["j"]);
+    const x = run(planOf(TOOLS_JOIN), [["tools", tools(["e"])], ["mappings", maps(["m", "q"])]], ["j"]);
     assert.deepEqual(operation(x, 0).operation!.links(), { kind: "join", groups: [0], pairs: [[0, 0], [0, 1]] });
   });
   test("keep the right position: pairs name right input positions, not key order", () => {
     // Right rows ordered by id: m before p, while p's key (context None) sorts before m's.
-    const x = run(plan(TOOLS_JOIN), [["tools", tools(["e", "t"])], ["mappings", maps(["m", "p"])]], ["j"]);
+    const x = run(planOf(TOOLS_JOIN), [["tools", tools(["e", "t"])], ["mappings", maps(["m", "p"])]], ["j"]);
     // Tools in Set order e, t: e finds m at right position 0 and t finds p at 1.
     assert.deepEqual(operation(x, 0).operation!.links(), { kind: "join", groups: [1, 0], pairs: [[0, 0], [1, 1]] });
     assert.deepEqual(operation(x, 0).operation!.pairSources(1), [1, 1]);
@@ -267,7 +267,7 @@ const MEASURE = prog({
   ],
   outs: [["over", set(record(["left", OPENED], ["right", OPENED])), opd("over", "rows")]],
 });
-const measure = (elapsed: Target | null, budget: Target) => run(plan(MEASURE), [
+const measure = (elapsed: Target | null, budget: Target) => run(planOf(MEASURE), [
   ["elapsed", make(set(PTR_ROW), elapsed === null ? [] : [ptr(o1, 1, "elapsedMs", elapsed)])],
   ["seconds", make(set(PTR_ROW), [ptr(eRef, 0, "limitSeconds", budget)])],
 ], ["over"]);
@@ -341,7 +341,7 @@ describe("relations.md §18 in a program: which acts reach the count?", () => {
       [empty, [MA, MB], 0, [], []],
     ];
     for (const [name, threshold] of [["one.cbor", 1], ["two.cbor", 2]] as const) {
-      const p = plan(tail(name));
+      const p = planOf(tail(name));
       for (const [over, survivors, total, one, two] of cases) {
         const x = run(p, [["report", value(REPORT)], ["budget", value(BUDGET)], ["g", value(G[1])], ["survivors", refs(...survivors)], ["over", over]],
           ["counts", "kept"]);
@@ -386,7 +386,7 @@ describe("relations.md §17 in a program: when a field name changes result order
   for (const v of variants) {
     test(`names ${JSON.stringify(v.names)}: K positions ${v.requests.join()} and complete groups in A`, () => {
       const m = new ProgramWork();
-      const p = plan(countsProgram(v.names));
+      const p = planOf(countsProgram(v.names));
       assert.deepEqual(programInstruction(p, 0).reducers, v.names);
       const x = run(p, [["A", ITEMS()], ["K", keysOf("x", "y", "z")]], ["c"], m);
       const s = operation(x, 0).summary!;
@@ -397,31 +397,31 @@ describe("relations.md §17 in a program: when a field name changes result order
     });
   }
   test("lose no K permutation: with count before key the result rows carry K positions 2,1,0", () => {
-    const x = run(plan(countsProgram(["count"])), [["A", ITEMS()], ["K", keysOf("x", "y", "z")]], ["c"]);
+    const x = run(planOf(countsProgram(["count"])), [["A", ITEMS()], ["K", keysOf("x", "y", "z")]], ["c"]);
     const s = operation(x, 0).summary!;
     assert.deepEqual([s.request(0), s.request(1), s.request(2)], [2, 1, 0]);
     assert.deepEqual([s.group(0), s.group(2)], [[], [0, 2, 3]]);
   });
   test("w requested too: (0,z), (1,w), (1,y), (3,x), K positions 3,0,2,1", () => {
-    const x = run(plan(countsProgram(["count"])), [["A", ITEMS()], ["K", keysOf("w", "x", "y", "z")]], ["c"]);
+    const x = run(planOf(countsProgram(["count"])), [["A", ITEMS()], ["K", keysOf("w", "x", "y", "z")]], ["c"]);
     const s = operation(x, 0).summary!;
     assert.deepEqual(s.links(), { kind: "summarize", reducers: ["count"], requests: [3, 0, 2, 1], groups: [[], [4], [1], [0, 2, 3]] });
     assert.deepEqual(digest(s.result), [73, "46d5e71c69380a7497f678146bba366a8da3e3fb8fbe79a11348f9580f91ad3e"]);
   });
   test("several counts with a field before key change row order: (0,0,z), (1,1,y), (3,3,x)", () => {
-    const x = run(plan(countsProgram(["a", "b"])), [["A", ITEMS()], ["K", keysOf("x", "y", "z")]], ["c"]);
+    const x = run(planOf(countsProgram(["a", "b"])), [["A", ITEMS()], ["K", keysOf("x", "y", "z")]], ["c"]);
     const s = operation(x, 0).summary!;
     assert.deepEqual([s.links().requests, s.reducers()], [[2, 1, 0], ["a", "b"]]);
     const rowTy = record(["a", num], ["b", num], ["key", text]);
     assert.equal(enc(s.result), enc(make(set(rowTy), [[0, "z"], [1, "y"], [3, "x"]].map(([n, k]) => [["a", N(n as number)], ["b", N(n as number)], ["key", T(k as string)]]))));
   });
   test("count each group whole: x counts 3 from three distinct rows", () => {
-    const x = run(plan(countsProgram(["total"])), [["A", ITEMS()], ["K", keysOf("x")]], ["c"]);
+    const x = run(planOf(countsProgram(["total"])), [["A", ITEMS()], ["K", keysOf("x")]], ["c"]);
     assert.equal(enc(operation(x, 0).value), enc(make(set(record(["key", text], ["total", num])), [[["key", T("x")], ["total", N(3)]]])));
   });
   test("a requested zero beside unrequested rows: K {a, z} gives (a,0) and (z,0); w, x and y stay accessible", () => {
     // a sorts before every group of A and z after: neither request may take an unrequested group.
-    const x = run(plan(countsProgram(["total"])), [["A", ITEMS()], ["K", keysOf("a", "z")]], ["c"]);
+    const x = run(planOf(countsProgram(["total"])), [["A", ITEMS()], ["K", keysOf("a", "z")]], ["c"]);
     const s = operation(x, 0).summary!;
     assert.equal(enc(s.result), enc(make(set(record(["key", text], ["total", num])), [[["key", T("a")], ["total", N(0)]], [["key", T("z")], ["total", N(0)]]])));
     assert.deepEqual([s.request(0), s.group(0), s.request(1), s.group(1)], [0, [], 1, []]);
@@ -429,7 +429,7 @@ describe("relations.md §17 in a program: when a field name changes result order
     assert.equal(enc(s.inputKey(4)), enc(make(text, T("w"))));
   });
   test("K empty or A empty: no rows, or one zero per request", () => {
-    const p = plan(countsProgram(["total"]));
+    const p = planOf(countsProgram(["total"]));
     const noK = operation(run(p, [["A", ITEMS()], ["K", keysOf()]], ["c"]), 0);
     assert.equal(setSize(noK.value), 0);
     // E still runs on all five rows of A: two occurrences each.
@@ -438,7 +438,7 @@ describe("relations.md §17 in a program: when a field name changes result order
     assert.equal(enc(noA.value), enc(make(set(record(["key", text], ["total", num])), [[["key", T("x")], ["total", N(0)]], [["key", T("y")], ["total", N(0)]]])));
   });
   test("skip no grouping without reducers: E still runs on every row and each group stays inspectable", () => {
-    const x = run(plan(countsProgram([])), [["A", ITEMS()], ["K", keysOf("x", "y")]], ["c"]);
+    const x = run(planOf(countsProgram([])), [["A", ITEMS()], ["K", keysOf("x", "y")]], ["c"]);
     const f = operation(x, 0);
     assert.equal(f.occurrences, 10);
     assert.equal(enc(f.value), enc(keysOf("x", "y")));
@@ -454,7 +454,7 @@ describe("relations.md §17 in a program: count the acts in the handoff", () => 
     const [domain, counts] = section("one.cbor", 6).slice(26, 28) as [string, string];
     const from = cb(["acts", "rows"]);
     assert.equal(counts.split(from).length, 2);
-    const p = plan(cb(["rhizomatic.program", 2, "preview.1",
+    const p = planOf(cb(["rhizomatic.program", 2, "preview.1",
       [{ h: params[0]! }, { h: params[1]! }, { h: params[2]! }, ["acts", "relation", H(I_T)]], [], [],
       [{ h: domain }, { h: counts.replace(from, cb(["acts"])) }], [["counts", { h: COUNTS_TY }, ["counts", "rows"]]]]));
     const base: [string, Value][] = [["report", value(REPORT)], ["budget", value(BUDGET)], ["g", value(G[1])]];
@@ -466,7 +466,7 @@ describe("relations.md §17 in a program: count the acts in the handoff", () => 
       if (acts.length === 1) assert.equal(enc(s.inputRow(0)), enc(make(record(["ref", ref]), [["ref", Rf(acts[0]!)]])));
     }
     // No request: K as a parameter, empty.
-    const q = plan(cb(["rhizomatic.program", 2, "preview.1",
+    const q = planOf(cb(["rhizomatic.program", 2, "preview.1",
       [{ h: params[0]! }, { h: params[1]! }, { h: params[2]! }, ["acts", "relation", H(I_T)], ["domain", "relation", H(set(record(["key", X_TY])))]],
       [], [], [{ h: counts.replace(from, cb(["acts"])).replace(cb(["domain", "rows"]), cb(["domain"])) }], [["counts", { h: COUNTS_TY }, ["counts", "rows"]]]]));
     const noDomain = make(set(record(["key", X_TY])), []);
@@ -491,7 +491,7 @@ const exRows = (...rs: [[string, number[]], number, number][]) =>
 
 describe("operands in a program: producers, roles and call ports", () => {
   test("mark K's producer: a summary over a values K runs it even when only the summary is selected", () => {
-    const p = plan(prog({
+    const p = planOf(prog({
       params: [["A", "relation", set(K_ROW)]],
       ins: [
         ["K", VALUES(KEY_TEXT, [rec(["key", lit(text, tx("a"))])])],
@@ -504,7 +504,7 @@ describe("operands in a program: producers, roles and call ports", () => {
     assert.ok(runInstruction(x, 0).executed);
   });
   test("mark the right producer: a join on a values right side runs it", () => {
-    const p = plan(prog({
+    const p = planOf(prog({
       params: [["A", "relation", set(K_ROW)]],
       ins: [
         ["r", VALUES(K_ROW, [rec(["k", lit(text, tx("b"))])])],
@@ -517,7 +517,7 @@ describe("operands in a program: producers, roles and call ports", () => {
     assert.ok(runInstruction(x, 0).executed);
   });
   test("charge a repeated operand per role: a self join and a self summary charge both positions", () => {
-    const p = plan(prog({
+    const p = planOf(prog({
       params: [["X", "relation", set(K_ROW)], ["K", "relation", set(KEY_TEXT)]],
       ins: [
         ["j", JOIN(opd("X"), opd("X"), TRUE, TRUE)],
@@ -606,9 +606,9 @@ describe("operands in a program: producers, roles and call ports", () => {
     const x = ran(runProgram(g, parentArgs(), ["both", "again"], null, []));
     const pl = runInstruction(x, 2);
     assert.ok(pl.executed);
-    const p0 = programInstruction(plan(PARENT), 2).operands;
+    const p0 = programInstruction(planOf(PARENT), 2).operands;
     assert.deepEqual(p0, [{ kind: "instruction", instruction: 0, label: "ex" }, { kind: "instruction", instruction: 0, label: "keys" }]);
-    assert.deepEqual(programInstruction(plan(PARENT), 3).operands, [
+    assert.deepEqual(programInstruction(planOf(PARENT), 3).operands, [
       { kind: "instruction", instruction: 0, label: "keys" }, { kind: "instruction", instruction: 0, label: "ex" },
     ]);
     assert.equal(enc(runOperand(x, 3, 0)), enc(keysOf("a", "c")));
@@ -625,13 +625,13 @@ describe("operands in a program: producers, roles and call ports", () => {
     })), "ok");
   });
   test("a value parameter read only in F belongs to the join's parameters", () => {
-    const p = plan(prog({
+    const p = planOf(prog({
       params: [["A", "relation", set(K_ROW)], ["p", "value", text], ["K", "relation", set(K_ROW)]],
       ins: [["j", JOIN(opd("A"), opd("K"), field(row, "k"), param("p"))]],
       outs: [["j", set(PAIR_K), opd("j", "rows")]],
     }));
     assert.deepEqual(programInstruction(p, 0).parameters, [1]);
-    const q = plan(prog({
+    const q = planOf(prog({
       params: [["A", "relation", set(K_ROW)], ["p", "value", text], ["K", "relation", set(KEY_TEXT)]],
       ins: [["s", SUMMARIZE(opd("K"), opd("A"), ["if", ["eq", field(row, "k"), param("p")], param("p"), field(row, "k")], [count("n")])]],
       outs: [["s", set(S_ROW), opd("s", "rows")]],
@@ -704,7 +704,7 @@ describe("static faults at the declaration, even under an unused label", () => {
     assert.equal(check(withIns(EXPAND(opd("A"), field(row, "v")), ["o", set(EX_ROW), opd("x", "rows")])), "ok");
   });
   test("an empty reducer name and zero reducers check: fields \"\", key and n; or key alone", () => {
-    const p = plan(withIns(SUM([count(""), count("n")]), ["o", set(record(["", num], ["key", text], ["n", num])), opd("x", "rows")]));
+    const p = planOf(withIns(SUM([count(""), count("n")]), ["o", set(record(["", num], ["key", text], ["n", num])), opd("x", "rows")]));
     assert.deepEqual(programInstruction(p, 0).reducers, ["", "n"]);
     assert.equal(check(withIns(SUM([]), ["o", set(KEY_TEXT), opd("x", "rows")])), "ok");
   });
@@ -820,9 +820,9 @@ describe("inspection: sealed handles, fresh copies, positions, skipped producers
   test("every entered instruction exposes its operands, value parameters, result and evidence; routes armed throughout", () => {
     // An empty q: the read takes zero keys and asks nothing, so the route is armed from the start.
     const log: Call[] = [];
-    const x = ran(runProgram(plan(THREE), [["L", lRows(["a", [1, 1]], ["b", []])], ["K", keysOf("a", "c")], ["q", make(I_T, [])]], ["c", "j"], null,
+    const x = ran(runProgram(planOf(THREE), [["L", lRows(["a", [1, 1]], ["b", []])], ["K", keysOf("a", "c")], ["q", make(I_T, [])]], ["c", "j"], null,
       [column("S", { source: "53", revision: "01", boundary: "01" }, store(), log, true)]));
-    const p = plan(THREE);
+    const p = planOf(THREE);
     assert.deepEqual(programInstruction(p, 2).operands, [
       { kind: "parameter", parameter: 1 }, { kind: "instruction", instruction: 0, label: "rows" },
     ]);
@@ -853,7 +853,7 @@ describe("inspection: sealed handles, fresh copies, positions, skipped producers
   });
   test("fresh inspection copies and owned bytes: changing returned arrays or the input bytes changes nothing", () => {
     const bytes = unhex(countsProgram(["total"]));
-    const p = plan(hex(bytes));
+    const p = planOf(hex(bytes));
     const first = programInstruction(p, 0);
     first.reducers!.push("x");
     (first.operands as unknown[]).pop();
@@ -871,7 +871,7 @@ describe("inspection: sealed handles, fresh copies, positions, skipped producers
     const boom = new Error("host");
     const args: unknown[] = [["A", ITEMS()]];
     Object.defineProperty(args, 1, { get() { throw boom; }, enumerable: true });
-    assert.throws(() => runProgram(plan(countsProgram(["total"])), args as [string, Value][], ["c"], null, []), (e) => e === boom);
+    assert.throws(() => runProgram(planOf(countsProgram(["total"])), args as [string, Value][], ["c"], null, []), (e) => e === boom);
   });
   test("successive runs on one meter keep separate allowances", () => {
     const meter = new ProgramWork();
@@ -881,7 +881,7 @@ describe("inspection: sealed handles, fresh copies, positions, skipped producers
       ins: [["j", JOIN(opd("X"), opd("X"), TRUE, TRUE)]],
       outs: [["j", set(PAIR_K), opd("j", "rows")]],
     });
-    const p = plan(x);
+    const p = planOf(x);
     for (let i = 0; i < 2; i += 1) ran(runProgramWith(p, [["X", KS("a", "b")]], ["j"], null, [], meter, limits));
     assert.deepEqual([meter.resultNodes, meter.expressions.executed], [54, 8]);
   });
@@ -903,7 +903,7 @@ const PRODUCT = prog({
 });
 const productArgs = (): [string, Value][] => [["X", KS("a", "b")], ["K", keysOf("a", "b")], ["L", lRows(["a", [1, 1]])]];
 const limitedRun = (labels: string[], resultNodes: number, meter = new ProgramWork()) =>
-  runProgramWith(plan(PRODUCT), productArgs(), labels, null, [], meter, lowerTo({ resultNodes }));
+  runProgramWith(planOf(PRODUCT), productArgs(), labels, null, [], meter, lowerTo({ resultNodes }));
 
 describe("result nodes of expand, join and summarize: one allowance per run", () => {
   test("each form alone fits at its size and stops one short before emitting: join 27, expand 25, summary 11", () => {
@@ -935,7 +935,7 @@ describe("result nodes of expand, join and summarize: one allowance per run", ()
     assert.equal(both.resultNodes, 38);
   });
   test("an empty result charges its type and Set node: the join of nothing costs 7, stops at 6", () => {
-    const p = plan(PRODUCT);
+    const p = planOf(PRODUCT);
     const empty: [string, Value][] = [["X", KS()], ["K", keysOf()], ["L", lRows()]];
     const m = new ProgramWork();
     ran(runProgramWith(p, empty, ["j"], null, [], m, lowerTo({ resultNodes: 7 })));
@@ -964,7 +964,7 @@ describe("result nodes of expand, join and summarize: one allowance per run", ()
     assert.deepEqual([short.resultNodes, short.executedInstances], [27, 1]);
   });
   test("a stop precedes a later independent read: its route is never called", () => {
-    const p = plan(prog({
+    const p = planOf(prog({
       params: [["X", "relation", set(K_ROW)], ["q", "relation", I_T]],
       slots: ["s"],
       ins: [["j", JOIN(opd("X"), opd("X"), TRUE, TRUE)], ["h", ["read", "s", "body", opd("q")]]],
@@ -996,11 +996,11 @@ describe("result nodes of expand, join and summarize: one allowance per run", ()
     // The program octets stay small: the inferred types are never written out.
     assert.ok(unhex(chain(11)).length < 1_024);
     const m = new ProgramWork();
-    run(plan(chain(10)), [["X", one]], ["o"], m);
+    run(planOf(chain(10)), [["X", one]], ["o"], m);
     // Join k charges 17 · 2^k type nodes and 17 · 2^k payload nodes: Σ 34 · 2^k for k = 1..10 = 34 · 2,046.
     assert.equal(m.resultNodes, 34 * 2_046);
     // Eleven levels check; one row then needs 2 × 34,816 nodes at the last join, past its own 65,536.
-    const eleven = plan(chain(11));
+    const eleven = planOf(chain(11));
     const short = new ProgramWork();
     assert.throws(() => run(eleven, [["X", one]], ["o"], short), ExecutionLimit);
     assert.equal(short.resultNodes, 34 * 2_046);
@@ -1011,7 +1011,7 @@ describe("result nodes of expand, join and summarize: one allowance per run", ()
 describe("support contributors", () => {
   test("keep every support contributor: two support rows project to one verdict with contributors [0,1]", () => {
     const W = record(["verdict", bool], ["witness", ref]);
-    const p = plan(prog({
+    const p = planOf(prog({
       params: [["W", "relation", set(W)]],
       ins: [["v", PROJECT(opd("W"), rec(["verdict", field(row, "verdict")]))]],
       outs: [["v", set(record(["verdict", bool])), opd("v", "rows")]],

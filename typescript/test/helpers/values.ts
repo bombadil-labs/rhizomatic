@@ -1,13 +1,12 @@
 // Checked values: construction, encoding and comparison.
 
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import {
-  checkExpression, compareValues, decodeValue, encodeValue, ExpressionWork, makeValue, runExpression, Value,
+  checkExpression, compareValues, decodeValue, encodeValue, encodeValuePair, ExpressionWork, makeValue, readEmbeddedPair, runExpression, Value,
+  ValueWork,
 } from "../../src/value.ts";
-import { hex, unhex } from "../hand.ts";
-import { B } from "./targets.ts";
-import { bool, key, type Ty } from "./types.ts";
+import { hex, sha, unhex } from "../hand.ts";
+import { B, bool, key, type Ty } from "./types.ts";
 
 export function make(type: Ty, input: unknown): Value {
   const r = makeValue(type, input);
@@ -24,13 +23,12 @@ export const value = (h: string): Value => {
   assert.ok(d.ok, "a hand value decodes");
   return d.value;
 };
-export const sha256 = (b: Uint8Array): string => createHash("sha256").update(b).digest("hex");
 
 export function expectDigest(v: Value, octets: number, digest: string, message?: string) {
   const encoded = encodeValue(v);
   assert.equal(encoded.bytes.length, octets, message);
   assert.equal(hex(encoded.digest), digest, message);
-  assert.equal(sha256(encoded.bytes), digest, message);
+  assert.equal(sha(encoded.bytes), digest, message);
 }
 export const bytesOf = enc;
 export const TRUE = make(bool, B(true));
@@ -53,3 +51,5 @@ export const wrapped = (v: Value) => {
   assert.ok(runExpression(e.expression, undefined, [], meter).ok);
   return meter.constructedNodes - before;
 };
+/** The expanded nodes of one checked Value, by the strict pair reader. */
+export const valueNodeCount = (v: Value) => readEmbeddedPair(encodeValuePair(v).bytes, 0, new ValueWork())!.nodes;

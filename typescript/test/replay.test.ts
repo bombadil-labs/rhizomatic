@@ -32,7 +32,7 @@ import {
 } from "./replay-fixture.ts";
 import { message, proofOf } from "./hand.ts";
 import { EMPTY_RECORD } from "./basis-fixture.ts";
-import { measure } from "./helpers/claims.ts";
+import { sized } from "./helpers/cbor.ts";
 
 const E1 = evaluationHex(ONE_SPEC);
 const R1 = replayHex(sha(E1), ONE.basis);
@@ -42,13 +42,13 @@ const R2 = replayHex(sha(E2), TWO.basis);
 describe("§§1–2 by hand, then read", () => {
   test("the hand encoder reproduces both literal blocks per domain and every digest", () => {
     assert.equal(E1, clean(ONE_EVALUATION_PUBLISHED));
-    assert.deepEqual(measure(E1), [ONE.evaluation.octets, ONE.evaluation.digest]);
+    assert.deepEqual(sized(E1), [ONE.evaluation.octets, ONE.evaluation.digest]);
     assert.equal(R1, clean(ONE_REPLAY_PUBLISHED));
-    assert.deepEqual(measure(R1), [ONE.replay.octets, ONE.replay.digest]);
+    assert.deepEqual(sized(R1), [ONE.replay.octets, ONE.replay.digest]);
     assert.equal(E2, clean(TWO_EVALUATION_PUBLISHED));
-    assert.deepEqual(measure(E2), [TWO.evaluation.octets, TWO.evaluation.digest]);
+    assert.deepEqual(sized(E2), [TWO.evaluation.octets, TWO.evaluation.digest]);
     assert.equal(R2, clean(TWO_REPLAY_PUBLISHED));
-    assert.deepEqual(measure(R2), [TWO.replay.octets, TWO.replay.digest]);
+    assert.deepEqual(sized(R2), [TWO.replay.octets, TWO.replay.digest]);
     // The two proofs inside their 58 a7 Bstrs: O by J, then C by K.
     assert.deepEqual([sha(Y), sha(X)], [TWO.proofs.Y, TWO.proofs.X]);
     assert.equal(E2.includes("58a7" + Y + "58a7" + X), true);
@@ -185,8 +185,8 @@ describe("§3: which decisions need evidence beyond this reader", () => {
     ] as const) {
       const h = evaluationHex({ ...TWO_SPEC, authentications });
       const r = replayHex(evaluation, TWO.basis);
-      assert.deepEqual(measure(h), [octets, evaluation]);
-      assert.deepEqual(measure(r), [98, replay]);
+      assert.deepEqual(sized(h), [octets, evaluation]);
+      assert.deepEqual(sized(r), [98, replay]);
       const item = decoded("evaluation", h, evaluation);
       assert.deepEqual(inspectedSpec(item).authentications, authentications);
       const claim = decoded("replay", r, replay);

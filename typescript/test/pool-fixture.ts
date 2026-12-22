@@ -39,7 +39,7 @@ import type { Value } from "../src/value.ts";
 import {
   ALPHA_T, alphabetModel, CLIPS, CLIPS_T, clipOrder, clipsAt, clipsHex, expand, OCTETS_E, OUTPUTS, SITES_T, USED_E, type AlphabetModel, type Clip,
 } from "./alphabet-fixture.ts";
-import { verifyAlone } from "./helpers/offline.ts";
+import { verifyAlone } from "./reproduce-fixture.ts";
 
 export const union = (a: string, b: string) => ar(tx("union"), a, b);
 

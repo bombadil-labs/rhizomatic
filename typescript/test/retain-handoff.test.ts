@@ -340,7 +340,7 @@ import { runCorrection, runShared } from "../src/program.ts";
 import { correctionSourceUses, correctionSources, inspectCorrection } from "../src/correct.ts";
 import { sharedUses, sharedEntries } from "../src/shared.ts";
 import { linkCount, linkEntry } from "../src/produce.ts";
-import { ONE, TWO } from "./helpers/inputs.ts";
+import { ONE, TWO } from "./helpers/snapshots.ts";
 import { PAIR15_T, PUBLICATION_PROOF, TWO_CONTEXT } from "./helpers/relay.ts";
 import { SH, SS, TH, TS } from "./helpers/rules.ts";
 

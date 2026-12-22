@@ -20,12 +20,12 @@ import {
   type BasisSpec, type Entry, type Issuer,
 } from "./basis-fixture.ts";
 import { HEADER_T, INCOMING_T, incomingKey, POINTER_T, PROOF_T, tg } from "./hand.ts";
-import { measure } from "./helpers/claims.ts";
+import { sized } from "./helpers/cbor.ts";
 
 describe("§7 three different orders: Mixed", () => {
   test("Mixed: 2,845 octets, its digest, 13 entries in order and their 13 commitments", () => {
     const h = basisHex(MIXED_SPEC);
-    assert.deepEqual(measure(h), [MIXED.octets, MIXED.digest]);
+    assert.deepEqual(sized(h), [MIXED.octets, MIXED.digest]);
     // The orders claimed in §7, checked on the hand bytes: 3 before 4 at 61 versus 62, 5 before 6
     // at 64 versus 67 in the first field name.
     const key = (i: number) => clean(MIXED_ENTRIES[i]!.key);
@@ -41,7 +41,7 @@ describe("§7 three different orders: Mixed", () => {
     assert.equal(basisRequests(b), 13);
     // The commitments, by hand: SHA-256 of each standalone empty response.
     const digests = MIXED_ENTRIES.map((e) => sha(standalone(e.response)));
-    assert.deepEqual(measure(digests.join("")), [MIXED.digests.octets, MIXED.digests.digest]);
+    assert.deepEqual(sized(digests.join("")), [MIXED.digests.octets, MIXED.digests.digest]);
     for (let i = 0; i < 13; i += 1) {
       const r = basisRequest(b, i).response;
       assert.ok(r.form === "rows");
@@ -80,7 +80,7 @@ describe("§7 three different orders: Mixed", () => {
 describe("§7 Wide: sparse paths, large ordinals, a narrowing and two slots", () => {
   test("Wide: 3,110 octets and its digest, inspected exactly", () => {
     const h = basisHex(WIDE_SPEC);
-    assert.deepEqual(measure(h), [WIDE.octets, WIDE.digest]);
+    assert.deepEqual(sized(h), [WIDE.octets, WIDE.digest]);
     const b = decoded(h, WIDE.digest);
     assert.equal(rebuild(b), h);
     assert.equal(hex(resultBytes(projectBasis(b, "candidates"))), candidatesOf(S_SPEC));
@@ -119,7 +119,7 @@ function accepted(first: number, second: number, issuers: number, qualification:
 
 describe("§8 which pairs of requests can travel together", () => {
   test("the published counts: Z's 107 octets and D, 540 accepted of 9,720, by the predicate", () => {
-    assert.deepEqual(measure(standalone(Z_PAIR)), [107, D]);
+    assert.deepEqual(sized(standalone(Z_PAIR)), [107, D]);
     let count = 0;
     for (let a = 0; a < 6; a += 1) for (let b = 0; b < 6; b += 1) for (let i = 0; i < 9; i += 1) for (let q = 0; q < 5; q += 1) for (let r = 0; r < 6; r += 1) {
       if (accepted(a, b, i, q, r)) count += 1;
@@ -146,7 +146,7 @@ describe("§8 which pairs of requests can travel together", () => {
     }
     assert.equal(accepted_.length, EIGHT.accepted);
     assert.equal(refused, 9720 - EIGHT.accepted);
-    assert.deepEqual(measure(accepted_.join("")), [EIGHT.octets, EIGHT.digest]);
+    assert.deepEqual(sized(accepted_.join("")), [EIGHT.octets, EIGHT.digest]);
   });
 });
 

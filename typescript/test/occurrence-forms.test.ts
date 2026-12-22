@@ -39,8 +39,8 @@ import { L0, pointersAt } from "./rows-fixture.ts";
 import { accord, claimOfItems } from "./accord-fixture.ts";
 import { pairLetters } from "./reasons-sides.ts";
 import { NO } from "./reasons-fixture.ts";
-import { lit } from "./helpers/expressions.ts";
-import { both, guarded, invalidX } from "./helpers/guards.ts";
+import { guarded, invalidExpression, lit } from "./helpers/expressions.ts";
+import { both } from "./helpers/programs.ts";
 import { bool, num, record, ref, target, text, type Ty } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
 
@@ -167,11 +167,11 @@ describe("one Occurrence from a checked value, a literal, construction and extra
     const rowValue = make(ROW, [["position", { kind: "bool", value: true }], ["ref", { kind: "text", value: "f" }]]);
     assert.equal(evaluate(fld(["row"], "ref"), [], [], [ROW, rowValue]).value, tx("f"));
     assert.equal(evaluate(fld(["row"], "position"), [], [], [ROW, rowValue]).value, "f5");
-    invalidX(occX(fld(["row"], "ref"), fld(["row"], "position")), [], ROW, "Text and Bool are no operands");
-    invalidX(fld(["param", "t"], "ref"), params, undefined, "a Target");
-    invalidX(fld(["some", ["param", "v"]], "position"), params, undefined, "an Option");
-    invalidX(fld(["param", "v"], "address"), params, undefined, "the host spelling");
-    for (const s of ["Ref", "Position", "kind", "media", "locator", "", 0, 1]) invalidX(fld(["param", "v"], s), params, undefined, String(s));
+    invalidExpression(occX(fld(["row"], "ref"), fld(["row"], "position")), ROW, [], "Text and Bool are no operands");
+    invalidExpression(fld(["param", "t"], "ref"), undefined, params, "a Target");
+    invalidExpression(fld(["some", ["param", "v"]], "position"), undefined, params, "an Option");
+    invalidExpression(fld(["param", "v"], "address"), undefined, params, "the host spelling");
+    for (const s of ["Ref", "Position", "kind", "media", "locator", "", 0, 1]) invalidExpression(fld(["param", "v"], s), undefined, params, String(s));
   });
 });
 
@@ -432,14 +432,14 @@ describe("one read of each operand and selector per appearance; the local stop o
     // Superseded stop (docs/alg2/3-58-bytes.md, item 4): the Bytes selection no longer stops, so a
     // Bool or Ref left with a Text right reaches the tag test and is a type fault in an expression
     // and in a rule; a malformed left is still the first fault.
-    invalidX(occX(["nope"], MEDIA));
-    invalidX(occX(TRUE, MEDIA));
-    invalidX(occX(refL(A_REF), MEDIA));
+    invalidExpression(occX(["nope"], MEDIA));
+    invalidExpression(occX(TRUE, MEDIA));
+    invalidExpression(occX(refL(A_REF), MEDIA));
     assert.deepEqual(checkRule([[[["eq", occX(TRUE, MEDIA), ["none", occ]], "ignore"]], "dispute"], []), { ok: false, reason: "invalid-program" });
     assert.deepEqual(checkRule([[[["eq", occX(["not"], MEDIA), ["none", occ]], "ignore"]], "dispute"], []), { ok: false, reason: "invalid-program" });
     // The type fault with a Number right: a Bool left, a Number right.
-    invalidX(occX(TRUE, numL(0)));
-    invalidX(occX(refL(A_REF), TRUE));
+    invalidExpression(occX(TRUE, numL(0)));
+    invalidExpression(occX(refL(A_REF), TRUE));
   });
 });
 

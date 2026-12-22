@@ -30,13 +30,12 @@ import {
   type ParameterDeclaration,
 } from "../src/value.ts";
 import { hex } from "./hand.ts";
-import { bin, doubled, field, lit, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
+import { bin, doubled, field, KEY, lit, param, rec, row, someOf, type X } from "./helpers/expressions.ts";
+import { checkedOp, idRow, ids, invalidOperation, MAPS, opRan, project, ROWS, ticketRow, toolInput, tools } from "./helpers/operations.ts";
 import {
-  checkedOp, E, expectDigest, idRow, ids, invalidProgram, MAPS, project, ran, ROWS, ticketRow, toolInput, tools,
-} from "./helpers/operations.ts";
-import { B, N, none, some, T, Tm } from "./helpers/targets.ts";
-import { bool, entity, key, list, num, option, record, ref, set, text, time, tuple, type Ty } from "./helpers/types.ts";
-import { json, make, same, TRUE } from "./helpers/values.ts";
+  B, bool, entity, key, list, N, none, num, option, record, ref, set, some, T, text, time, Tm, tuple, type Ty,
+} from "./helpers/types.ts";
+import { expectDigest, json, make, same, TRUE } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Helpers
@@ -100,8 +99,8 @@ const keyValue = (context: unknown, filing: string, role: string) =>
 
 // Right: row.mapping. Two occurrences.
 const F = field(row, "mapping");
-const PRESENT = checkedOp(matchOf("tools", "mappings", E, F, "present"), DECLS);
-const ABSENT = checkedOp(matchOf("tools", "mappings", E, F, "absent"), DECLS);
+const PRESENT = checkedOp(matchOf("tools", "mappings", KEY, F, "present"), DECLS);
+const ABSENT = checkedOp(matchOf("tools", "mappings", KEY, F, "absent"), DECLS);
 
 const DIGEST = {
   mappings: "ed593eaad3faa5ee377e8cb3cbc45d8b51c13dc79a6400a8aeec40c1d8dd665d",
@@ -162,7 +161,7 @@ describe("relations.md §12: which mappings still support a match", () => {
   test("each mode checks twelve occurrences once and keeps the type of tools", (t) => {
     for (const mode of ["present", "absent"] as const) {
       const m = new ExpressionWork();
-      const op = checkedOp(matchOf("tools", "mappings", E, F, mode), DECLS, m);
+      const op = checkedOp(matchOf("tools", "mappings", KEY, F, mode), DECLS, m);
       // E has 10 occurrences and F has 2.
       assert.equal(m.checked, 12);
       // tools: Set + record, result tuple, Text, Target, ticket record, Option, Text, Text = 9.
@@ -183,7 +182,7 @@ describe("relations.md §12: which mappings still support a match", () => {
   test("the inputs: tools r, e, e2, s, t, u, b and mappings m, n, p, q with their digests", () => {
     expectDigest(MNPQ, 179, DIGEST.mappings);
     expectDigest(SEVEN, 290, DIGEST.tools);
-    const r = ran(PRESENT, [["tools", SEVEN], ["mappings", MNPQ]]);
+    const r = opRan(PRESENT, [["tools", SEVEN], ["mappings", MNPQ]]);
     TOOL_ORDER.forEach((label, i) => same(r.inputRow(i), toolRow(label)));
     // By id: "m" < "n" < "p" < "q".
     MAP_ORDER.forEach((label, j) => same(r.rightRow(j), mapRow(label)));
@@ -195,7 +194,7 @@ describe("relations.md §12: which mappings still support a match", () => {
   test("initially: every group, both partitions, 78 occurrences, the shared group and the digests", (t) => {
     const bound: Binding[] = [["tools", SEVEN], ["mappings", MNPQ]];
     const pm = new ExpressionWork();
-    const p = ran(PRESENT, bound, pm);
+    const p = opRan(PRESENT, bound, pm);
     expectMatch(p, TOOL_ORDER, MAP_ORDER, INITIAL);
     // 7 × 10 + 4 × 2 = 78.
     assert.equal(pm.executed, 78);
@@ -215,7 +214,7 @@ describe("relations.md §12: which mappings still support a match", () => {
     report(t, "present, initial", pm, p);
 
     const am = new ExpressionWork();
-    const a = ran(ABSENT, bound, am);
+    const a = opRan(ABSENT, bound, am);
     expectMatch(a, TOOL_ORDER, MAP_ORDER, INITIAL);
     assert.equal(am.executed, 78);
     assert.deepEqual(links(a).groups, [null, 1, 1, 2, 0, null, null], "absent keeps the same groups");
@@ -236,7 +235,7 @@ describe("relations.md §12: which mappings still support a match", () => {
     const maps = mapSet(["n", "p", "q"]);
     const order = ["n", "p", "q"];
     const pm = new ExpressionWork();
-    const p = ran(PRESENT, [["tools", SEVEN], ["mappings", maps]], pm);
+    const p = opRan(PRESENT, [["tools", SEVEN], ["mappings", maps]], pm);
     const witnesses = { e: ["q"], e2: ["q"], s: ["n"], t: ["p"] };
     expectMatch(p, TOOL_ORDER, order, witnesses);
     // 7 × 10 + 3 × 2 = 76.
@@ -249,7 +248,7 @@ describe("relations.md §12: which mappings still support a match", () => {
     same(p.rightRow(0), mapRow("n"));
     same(p.rightRow(1), mapRow("p"));
     expectDigest(p.result, 194, DIGEST.hits, "byte-identical present result");
-    const a = ran(ABSENT, [["tools", SEVEN], ["mappings", maps]]);
+    const a = opRan(ABSENT, [["tools", SEVEN], ["mappings", maps]]);
     expectMatch(a, TOOL_ORDER, order, witnesses);
     expectDigest(a.result, 171, DIGEST.misses, "byte-identical absent result");
     assert.deepEqual(p.storage(), { requests: 7, references: 4, groups: 3, positions: 3 });
@@ -261,12 +260,12 @@ describe("relations.md §12: which mappings still support a match", () => {
     const order = ["n", "p"];
     const witnesses = { s: ["n"], t: ["p"] };
     const pm = new ExpressionWork();
-    const p = ran(PRESENT, [["tools", SEVEN], ["mappings", maps]], pm);
+    const p = opRan(PRESENT, [["tools", SEVEN], ["mappings", maps]], pm);
     expectMatch(p, TOOL_ORDER, order, witnesses);
     // 7 × 10 + 2 × 2 = 74.
     assert.equal(pm.executed, 74);
     expectDigest(p.result, 126, DIGEST.st);
-    const a = ran(ABSENT, [["tools", SEVEN], ["mappings", maps]]);
+    const a = opRan(ABSENT, [["tools", SEVEN], ["mappings", maps]]);
     expectMatch(a, TOOL_ORDER, order, witnesses);
     expectDigest(a.result, 239, DIGEST.rest);
     assert.deepEqual(a.storage(), { requests: 7, references: 2, groups: 2, positions: 2 });
@@ -274,13 +273,13 @@ describe("relations.md §12: which mappings still support a match", () => {
 
   test("no mappings: present is the typed empty relation and absent returns all tools", () => {
     const pm = new ExpressionWork();
-    const p = ran(PRESENT, [["tools", SEVEN], ["mappings", NO_MAPS]], pm);
+    const p = opRan(PRESENT, [["tools", SEVEN], ["mappings", NO_MAPS]], pm);
     expectMatch(p, TOOL_ORDER, [], {});
     // E still runs on every tool: 7 × 10 = 70.
     assert.equal(pm.executed, 70);
     assert.equal(pm.values.comparisons, 0, "no groups to search");
     expectDigest(p.result, 75, DIGEST.empty);
-    const a = ran(ABSENT, [["tools", SEVEN], ["mappings", NO_MAPS]]);
+    const a = opRan(ABSENT, [["tools", SEVEN], ["mappings", NO_MAPS]]);
     expectMatch(a, TOOL_ORDER, [], {});
     expectDigest(a.result, 290, DIGEST.tools);
     same(a.result, SEVEN);
@@ -290,7 +289,7 @@ describe("relations.md §12: which mappings still support a match", () => {
   test("no tools: both results are empty; F still runs on every mapping and groups them", () => {
     for (const op of [PRESENT, ABSENT]) {
       const m = new ExpressionWork();
-      const r = ran(op, [["tools", NO_TOOLS], ["mappings", MNPQ]], m);
+      const r = opRan(op, [["tools", NO_TOOLS], ["mappings", MNPQ]], m);
       // 4 × 2 = 8.
       assert.equal(m.executed, 8);
       assert.equal(r.resultSize, 0);
@@ -302,7 +301,7 @@ describe("relations.md §12: which mappings still support a match", () => {
       same(r.groupKey(1), keyValue(some(T("build")), "subject", "status"));
     }
     for (const maps of [NO_MAPS, MNPQ]) {
-      for (const op of [PRESENT, ABSENT]) expectDigest(ran(op, [["tools", NO_TOOLS], ["mappings", maps]]).result, 75, DIGEST.empty);
+      for (const op of [PRESENT, ABSENT]) expectDigest(opRan(op, [["tools", NO_TOOLS], ["mappings", maps]]).result, 75, DIGEST.empty);
     }
   });
 
@@ -318,8 +317,8 @@ describe("relations.md §12: which mappings still support a match", () => {
   test("rename m to m2: every position stays; [0,3] now resolves to m2 and q", () => {
     const maps = make(mappings, [mapInput("m", "m2"), mapInput("n"), mapInput("p"), mapInput("q")]);
     for (const op of [PRESENT, ABSENT]) {
-      const before = ran(op, [["tools", SEVEN], ["mappings", MNPQ]]);
-      const after = ran(op, [["tools", SEVEN], ["mappings", maps]]);
+      const before = opRan(op, [["tools", SEVEN], ["mappings", MNPQ]]);
+      const after = opRan(op, [["tools", SEVEN], ["mappings", maps]]);
       assert.deepEqual(after.links(), before.links());
       assert.deepEqual(groupsOf(after), groupsOf(before));
       same(after.result, before.result);
@@ -340,8 +339,8 @@ describe("relations.md §12: which mappings still support a match", () => {
     same(tl, SEVEN, "seven distinct tools");
     same(maps, MNPQ, "four distinct mappings");
     for (const op of [PRESENT, ABSENT]) {
-      const x = ran(op, [["mappings", maps], ["tools", tl]]);
-      const y = ran(op, [["tools", SEVEN], ["mappings", MNPQ]]);
+      const x = opRan(op, [["mappings", maps], ["tools", tl]]);
+      const y = opRan(op, [["tools", SEVEN], ["mappings", MNPQ]]);
       expectMatch(x, TOOL_ORDER, MAP_ORDER, INITIAL);
       assert.deepEqual(x.links(), y.links());
       assert.deepEqual(groupsOf(x), groupsOf(y));
@@ -360,7 +359,7 @@ describe("relations.md §12: which mappings still support a match", () => {
       [mapSet(["n", "p"]), ["n", "p"], []],
     ];
     for (const [maps, order, group] of traces) {
-      const r = ran(PRESENT, [["tools", SEVEN], ["mappings", maps]]);
+      const r = opRan(PRESENT, [["tools", SEVEN], ["mappings", maps]]);
       same(r.inputRow(e2), toolRow("e2"));
       const requested = links(r).groups[e2]!;
       if (group.length === 0) {
@@ -377,9 +376,9 @@ describe("relations.md §12: which mappings still support a match", () => {
   });
 
   test("a match result is a relation argument of a projection, unchanged", () => {
-    const p = ran(PRESENT, [["tools", SEVEN], ["mappings", MNPQ]]);
+    const p = opRan(PRESENT, [["tools", SEVEN], ["mappings", MNPQ]]);
     const display = checkedOp(project("tools", rec(["role", field(field(row, "result"), 0)])), [["tools", "relation", tools]]);
-    const r = ran(display, [["tools", p.result]]);
+    const r = opRan(display, [["tools", p.result]]);
     assert.equal(r.input, p.result);
     // e, e2, s, t in order: status, status, verdict, verdict.
     const projected = r.links();
@@ -389,17 +388,17 @@ describe("relations.md §12: which mappings still support a match", () => {
     // Kept position 1 of the match is left position 2: e2 again.
     assert.equal(links(p).kept[1], 2);
     // A match over a where result.
-    const w = ran(checkedOp(where("tools", bin("eq", field(field(row, "result"), 0), lit(make(text, T("status"))))), [["tools", "relation", tools]]), [["tools", SEVEN]]);
-    const again = ran(PRESENT, [["tools", w.result], ["mappings", MNPQ]]);
+    const w = opRan(checkedOp(where("tools", bin("eq", field(field(row, "result"), 0), lit(make(text, T("status"))))), [["tools", "relation", tools]]), [["tools", SEVEN]]);
+    const again = opRan(PRESENT, [["tools", w.result], ["mappings", MNPQ]]);
     expectMatch(again, ordered(["r", "e", "e2"]), MAP_ORDER, INITIAL);
   });
 
   test("changes to inspected copies, bindings and syntax leave links intact", () => {
-    const item = matchOf("tools", "mappings", E, F, "present");
+    const item = matchOf("tools", "mappings", KEY, F, "present");
     const decls: ParameterDeclaration[] = [["tools", "relation", tools], ["mappings", "relation", mappings]];
     const op = checkedOp(item, decls);
     const bindings: Binding[] = [["tools", SEVEN], ["mappings", MNPQ]];
-    const r = ran(op, bindings);
+    const r = opRan(op, bindings);
     const before = r.links();
     const groupBefore = r.group(1);
     // Mutate everything the caller holds or was handed.
@@ -433,7 +432,7 @@ describe("relations.md §12: which mappings still support a match", () => {
     assert.equal(op.mode, "present");
     assert.equal(op.rightOperand, "mappings");
     assert.deepEqual(operationType(op), tools);
-    const again = ran(op, [["tools", SEVEN], ["mappings", MNPQ]]);
+    const again = opRan(op, [["tools", SEVEN], ["mappings", MNPQ]]);
     assert.deepEqual(again.links(), before);
     expectMatch(again, TOOL_ORDER, MAP_ORDER, INITIAL);
   });
@@ -462,8 +461,8 @@ describe("relations.md §§3 and 4: present and absent partitions", () => {
     const candidates = make(set(candidate), Object.values(CAND));
     const decls: ParameterDeclaration[] = [["A", "relation", set(candidate)], ["B", "relation", set(mapping)]];
     const k = rec(["context", field(row, "context")], ["filing", field(row, "filing")], ["role", field(row, "role")]);
-    const p = ran(checkedOp(matchOf("A", "B", k, k, "present"), decls), [["A", candidates], ["B", maps]]);
-    const a = ran(checkedOp(matchOf("A", "B", k, k, "absent"), decls), [["A", candidates], ["B", maps]]);
+    const p = opRan(checkedOp(matchOf("A", "B", k, k, "present"), decls), [["A", candidates], ["B", maps]]);
+    const a = opRan(checkedOp(matchOf("A", "B", k, k, "absent"), decls), [["A", candidates], ["B", maps]]);
     same(p.result, make(set(candidate), [CAND.e, CAND.s, CAND.t]));
     same(a.result, make(set(candidate), [CAND.b]));
     // b's group is retained as a miss, with its key.
@@ -474,12 +473,12 @@ describe("relations.md §§3 and 4: present and absent partitions", () => {
     for (let i = 0; i < 4; i += 1) assert.equal(groupsOf(p)[i]!.length, i === bAt ? 0 : 1);
     // Dropping None keys from both operands loses (t, p): filter both sides first, then match.
     const somes = (name: string) => where(name, kase(field(row, "context"), lit(make(bool, B(false))), "c", lit(TRUE)));
-    const fa = ran(checkedOp(somes("A"), [decls[0]!]), [["A", candidates]]);
-    const fb = ran(checkedOp(somes("B"), [decls[1]!]), [["B", maps]]);
-    const filtered = ran(checkedOp(matchOf("A", "B", k, k, "absent"), decls), [["A", fa.result], ["B", fb.result]]);
+    const fa = opRan(checkedOp(somes("A"), [decls[0]!]), [["A", candidates]]);
+    const fb = opRan(checkedOp(somes("B"), [decls[1]!]), [["B", maps]]);
+    const filtered = opRan(checkedOp(matchOf("A", "B", k, k, "absent"), decls), [["A", fa.result], ["B", fb.result]]);
     same(filtered.result, make(set(candidate), [CAND.b]), "t is dropped on the left, not unmapped");
     // Requiring context on the mapping side alone places t in the absent match.
-    const oneSided = ran(checkedOp(matchOf("A", "B", k, k, "absent"), decls), [["A", candidates], ["B", fb.result]]);
+    const oneSided = opRan(checkedOp(matchOf("A", "B", k, k, "absent"), decls), [["A", candidates], ["B", fb.result]]);
     same(oneSided.result, make(set(candidate), [CAND.b, CAND.t]));
   });
 
@@ -496,8 +495,8 @@ describe("relations.md §§3 and 4: present and absent partitions", () => {
     const run = field(row, "run");
     // A is ordered by review: a, b, c. B by run and then use: d, e, f, g, h.
     const m = new ExpressionWork();
-    const p = ran(checkedOp(matchOf("A", "B", run, run, "present"), decls), [["A", A], ["B", Bset]], m);
-    const a = ran(checkedOp(matchOf("A", "B", run, run, "absent"), decls), [["A", A], ["B", Bset]]);
+    const p = opRan(checkedOp(matchOf("A", "B", run, run, "present"), decls), [["A", A], ["B", Bset]], m);
+    const a = opRan(checkedOp(matchOf("A", "B", run, run, "absent"), decls), [["A", A], ["B", Bset]]);
     for (const r of [p, a]) {
       assert.deepEqual(groupsOf(r), [[0, 1, 2], [0, 1, 2], []]);
       const l = links(r);
@@ -527,12 +526,12 @@ describe("static refusals and bindings", () => {
     const item = matchOf("A", "roster", field(row, "author"), field(row, "signer"), "present");
     const asRelation: ParameterDeclaration[] = [["A", "relation", set(authors)], ["roster", "relation", set(signer)]];
     const asValue: ParameterDeclaration[] = [["A", "relation", set(authors)], ["roster", "value", set(signer)]];
-    const r = ran(checkedOp(item, asRelation), [["A", A], ["roster", roster]]);
+    const r = opRan(checkedOp(item, asRelation), [["A", A], ["roster", roster]]);
     same(r.result, make(set(authors), [[["author", K(1)]]]), "only K");
-    invalidProgram(item, asValue, "a value as the right operand");
-    invalidProgram(matchOf("roster", "A", field(row, "signer"), field(row, "author"), "present"), asValue, "a value as the left operand");
+    invalidOperation(item, asValue, "a value as the right operand");
+    invalidOperation(matchOf("roster", "A", field(row, "signer"), field(row, "author"), "present"), asValue, "a value as the left operand");
     // An empty roster: the group of every author is empty.
-    const empty = ran(checkedOp(item, asRelation), [["A", A], ["roster", make(set(signer), [])]]);
+    const empty = opRan(checkedOp(item, asRelation), [["A", A], ["roster", make(set(signer), [])]]);
     assert.equal(empty.resultSize, 0);
   });
 
@@ -556,33 +555,33 @@ describe("static refusals and bindings", () => {
       [matchOf("A", "B", k, param("B"), "present"), "a relation parameter in the right key"],
       [matchOf("A", "B", ["match", ["A"], ["B"], k, k, "present"], k, "present"), "an instruction as a key"],
     ] as [unknown, string][]) {
-      invalidProgram(item, decls, label);
+      invalidOperation(item, decls, label);
     }
     assert.throws(() => checkOperation(["match", ["A"], ["earlier", "rows"], k, k, "present"], decls), Unimplemented);
     // Superseded deferral (docs/alg2/3-52-collection-items.md): a List key checks now, so a Number key
     // against it is a type fault, and two List keys match.
-    invalidProgram(matchOf("A", "B", k, ["list", num, []], "present"), decls, "a List key against a Number key");
+    invalidOperation(matchOf("A", "B", k, ["list", num, []], "present"), decls, "a List key against a Number key");
     assert.ok(checkOperation(matchOf("A", "B", ["list", num, [k]], ["list", num, []], "present"), decls).ok);
     // Superseded deferral (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Numbers is a
     // type fault now. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Numbers is a type fault too.
-    invalidProgram(matchOf("A", "B", k, ["prefix", k, k], "present"), decls, "prefix of Numbers");
-    invalidProgram(matchOf("A", "B", k, ["occurrence", k, k], "present"), decls, "occurrence of Numbers");
+    invalidOperation(matchOf("A", "B", k, ["prefix", k, k], "present"), decls, "prefix of Numbers");
+    invalidOperation(matchOf("A", "B", k, ["occurrence", k, k], "present"), decls, "occurrence of Numbers");
   });
 
   test("each key sees only its own row and local bindings; both see value parameters", () => {
     const left = record(["a", option(text)]);
     const rightRow = record(["b", text]);
     const decls: ParameterDeclaration[] = [["L", "relation", set(left)], ["Rt", "relation", set(rightRow)], ["dflt", "value", text]];
-    invalidProgram(matchOf("L", "Rt", field(row, "b"), field(row, "b"), "present"), decls, "a field of the right row on the left");
-    invalidProgram(matchOf("L", "Rt", field(row, "a"), field(row, "a"), "present"), decls, "a field of the left row on the right");
+    invalidOperation(matchOf("L", "Rt", field(row, "b"), field(row, "b"), "present"), decls, "a field of the right row on the left");
+    invalidOperation(matchOf("L", "Rt", field(row, "a"), field(row, "a"), "present"), decls, "a field of the left row on the right");
     // The left key binds x; the right key cannot see it.
     const unwrap = kase(field(row, "a"), param("dflt"), "x", local("x"));
-    invalidProgram(matchOf("L", "Rt", unwrap, local("x"), "present"), decls, "a left binding on the right");
+    invalidOperation(matchOf("L", "Rt", unwrap, local("x"), "present"), decls, "a left binding on the right");
     const op = checkedOp(matchOf("L", "Rt", unwrap, kase(someOf(field(row, "b")), param("dflt"), "x", local("x")), "present"), decls);
     const L = make(set(left), [[["a", none]], [["a", some(T("x"))]], [["a", some(T("y"))]]]);
     const Rt = make(set(rightRow), [[["b", T("x")]], [["b", T("z")]]]);
     // None < Some: positions None, x, y. None takes dflt = "z".
-    const r = ran(op, [["L", L], ["Rt", Rt], ["dflt", make(text, T("z"))]]);
+    const r = opRan(op, [["L", L], ["Rt", Rt], ["dflt", make(text, T("z"))]]);
     assert.deepEqual(groupsOf(r), [[1], [0], []]);
   });
 
@@ -591,12 +590,12 @@ describe("static refusals and bindings", () => {
       ["A", "relation", set(record(["r", ref], ["l", list(text)], ["s", set(set(text))]))],
       ["B", "relation", set(record(["r", option(ref)], ["l", list(num)], ["s", set(set(num))]))],
     ];
-    invalidProgram(matchOf("A", "B", field(row, "r"), field(row, "r"), "present"), decls, "Ref against Option(Ref)");
-    invalidProgram(matchOf("A", "B", field(row, "l"), field(row, "l"), "absent"), decls, "List(Text) against List(Number)");
-    invalidProgram(matchOf("A", "B", field(row, "s"), field(row, "s"), "present"), decls, "Set(Set(Text)) against Set(Set(Number))");
-    invalidProgram(matchOf("A", "B", noneOf(text), noneOf(num), "present"), decls, "None(Text) against None(Number)");
-    invalidProgram(matchOf("A", "A", rec(["k", field(row, "r")]), rec(["key", field(row, "r")]), "present"), decls, "record names differ");
-    invalidProgram(matchOf("A", "B", rec(), ["tuple", [field(row, "r")]], "present"), decls, "empty record against a tuple");
+    invalidOperation(matchOf("A", "B", field(row, "r"), field(row, "r"), "present"), decls, "Ref against Option(Ref)");
+    invalidOperation(matchOf("A", "B", field(row, "l"), field(row, "l"), "absent"), decls, "List(Text) against List(Number)");
+    invalidOperation(matchOf("A", "B", field(row, "s"), field(row, "s"), "present"), decls, "Set(Set(Text)) against Set(Set(Number))");
+    invalidOperation(matchOf("A", "B", noneOf(text), noneOf(num), "present"), decls, "None(Text) against None(Number)");
+    invalidOperation(matchOf("A", "A", rec(["k", field(row, "r")]), rec(["key", field(row, "r")]), "present"), decls, "record names differ");
+    invalidOperation(matchOf("A", "B", rec(), ["tuple", [field(row, "r")]], "present"), decls, "empty record against a tuple");
     // The same type matches, nested under an empty container.
     assert.ok(checkOperation(matchOf("A", "B", someOf(field(row, "r")), field(row, "r"), "present"), decls).ok);
   });
@@ -623,16 +622,16 @@ describe("static refusals and bindings", () => {
   });
 
   test("forged handles and match-only inspection", () => {
-    const op = checkedOp(matchOf("tools", "mappings", E, F, "present"), DECLS);
+    const op = checkedOp(matchOf("tools", "mappings", KEY, F, "present"), DECLS);
     const fake = Object.create(Value.prototype) as Value;
     assert.throws(() => runOperation(op, [["tools", SEVEN], ["mappings", fake]]), TypeError);
-    const r = ran(op, [["tools", SEVEN], ["mappings", MNPQ]]);
+    const r = opRan(op, [["tools", SEVEN], ["mappings", MNPQ]]);
     assert.throws(() => r.group(3), RangeError);
     assert.throws(() => r.group(-1), RangeError);
     assert.throws(() => r.groupKey(1.5), RangeError);
     assert.throws(() => r.leftKey(7), RangeError);
     assert.throws(() => r.rightRow(4), RangeError);
-    const w = ran(checkedOp(where("tools", lit(TRUE)), [["tools", "relation", tools]]), [["tools", SEVEN]]);
+    const w = opRan(checkedOp(where("tools", lit(TRUE)), [["tools", "relation", tools]]), [["tools", SEVEN]]);
     assert.throws(() => w.group(0), TypeError);
     assert.throws(() => w.storage(), TypeError);
     assert.throws(() => w.leftKey(0), TypeError);
@@ -644,7 +643,7 @@ describe("static refusals and bindings", () => {
   test("each operation field is read once per appearance", () => {
     let reads = 0;
     const item: unknown[] = [];
-    for (const [i, v] of ["match", ["tools"], ["mappings"], E, F, "absent"].entries()) {
+    for (const [i, v] of ["match", ["tools"], ["mappings"], KEY, F, "absent"].entries()) {
       Object.defineProperty(item, i, { get: () => { reads += 1; return v; }, enumerable: true });
     }
     checkedOp(item, DECLS);
@@ -666,7 +665,7 @@ describe("self matches and key shapes", () => {
     assert.equal(m.declarationNodes, 4);
     assert.equal(op.operand, "A");
     assert.equal(op.rightOperand, "A");
-    const r = ran(op, [["A", A]]);
+    const r = opRan(op, [["A", A]]);
     assert.equal(r.rightInput, r.input);
     // By x: (1,2), (2,3), (3,3). Left keys x: 1, 2, 3. Right keys y: 2, 3, 3.
     // x = 1 has no y; x = 2 has right position 0; x = 3 has right positions 1 and 2.
@@ -676,7 +675,7 @@ describe("self matches and key shapes", () => {
     same(r.groupKey(links(r).groups[1]!), make(num, N(2)));
     same(r.rightRow(0), make(xy, [["x", N(1)], ["y", N(2)]]));
     same(r.result, make(set(xy), [[["x", N(2)], ["y", N(3)]], [["x", N(3)], ["y", N(3)]]]));
-    const a = ran(checkedOp(matchOf("A", "A", field(row, "x"), field(row, "y"), "absent"), decls), [["A", A]]);
+    const a = opRan(checkedOp(matchOf("A", "A", field(row, "x"), field(row, "y"), "absent"), decls), [["A", A]]);
     same(a.result, make(set(xy), [[["x", N(1)], ["y", N(2)]]]));
     assert.deepEqual(r.bindings().map(([name]) => name), ["A"], "bound once");
   });
@@ -686,11 +685,11 @@ describe("self matches and key shapes", () => {
     const decls: ParameterDeclaration[] = [["A", "relation", set(pair)], ["B", "relation", set(pair)]];
     const A = make(set(pair), [[T("a"), N(1)], [T("b"), N(2)]]);
     const Bs = make(set(pair), [[T("c"), N(3)], [T("b"), N(2)], [T("b"), N(1)]]);
-    const p = ran(checkedOp(matchOf("A", "B", row, row, "present"), decls), [["A", A], ["B", Bs]]);
+    const p = opRan(checkedOp(matchOf("A", "B", row, row, "present"), decls), [["A", A], ["B", Bs]]);
     // B is ordered (b,1), (b,2), (c,3).
     assert.deepEqual(groupsOf(p), [[], [1]]);
     same(p.result, make(set(pair), [[T("b"), N(2)]]));
-    const self = ran(checkedOp(matchOf("B", "B", row, row, "present"), decls), [["A", A], ["B", Bs]]);
+    const self = opRan(checkedOp(matchOf("B", "B", row, row, "present"), decls), [["A", A], ["B", Bs]]);
     assert.deepEqual(groupsOf(self), [[0], [1], [2]]);
     same(self.result, Bs);
   });
@@ -702,13 +701,13 @@ describe("self matches and key shapes", () => {
     const three = make(set(record(["id", time])), [[["id", Tm(0)]], [["id", Tm(1)]], [["id", Tm(2)]]]);
     const five = make(set(record(["id", time])), Array.from({ length: 5 }, (_, i) => [["id", Tm(i)]]));
     const empty = make(set(record(["id", time])), []);
-    const r = ran(op, [["A", three], ["B", five]]);
+    const r = opRan(op, [["A", three], ["B", five]]);
     assert.deepEqual(groupsOf(r), [[0, 1, 2, 3, 4], [0, 1, 2, 3, 4], [0, 1, 2, 3, 4]]);
     assert.deepEqual(r.storage(), { requests: 3, references: 3, groups: 1, positions: 5 });
     same(r.result, three);
-    assert.equal(ran(op, [["A", three], ["B", empty]]).resultSize, 0);
-    same(ran(absent, [["A", three], ["B", empty]]).result, three);
-    assert.equal(ran(absent, [["A", three], ["B", five]]).resultSize, 0);
+    assert.equal(opRan(op, [["A", three], ["B", empty]]).resultSize, 0);
+    same(opRan(absent, [["A", three], ["B", empty]]).result, three);
+    assert.equal(opRan(absent, [["A", three], ["B", five]]).resultSize, 0);
   });
 
   test("nested set keys compare as whole sets", () => {
@@ -717,7 +716,7 @@ describe("self matches and key shapes", () => {
     const A = make(set(nested), [[["k", [[T("a")], [T("b")]]]], [["k", [[T("a"), T("b")]]]]]);
     // {{b},{a}} is {{a},{b}}; {{a}} alone is a different set.
     const Bs = make(set(nested), [[["k", [[T("b")], [T("a")]]]], [["k", [[T("a")]]]]]);
-    const r = ran(checkedOp(matchOf("A", "B", field(row, "k"), field(row, "k"), "present"), decls), [["A", A], ["B", Bs]]);
+    const r = opRan(checkedOp(matchOf("A", "B", field(row, "k"), field(row, "k"), "present"), decls), [["A", A], ["B", Bs]]);
     // A by k: {{a},{b}} < {{a,b}} since {a} < {a,b}. B by k: {{a}} < {{a},{b}}.
     assert.deepEqual(groupsOf(r), [[1], []]);
     same(r.result, make(set(nested), [[["k", [[T("a")], [T("b")]]]]]));
@@ -734,11 +733,11 @@ describe("self matches and key shapes", () => {
     const A = make(set(numRow), [[["v", N(1, 3)]], [["v", N(two53)]], [["v", N(1, 2)]]]);
     const Bs = make(set(numRow), [[["v", near]], [["v", N(two53 + 1n)]], [["v", N(1, 2)]]]);
     const v = field(row, "v");
-    const p = ran(checkedOp(matchOf("A", "B", v, v, "present"), decls), [["A", A], ["B", Bs]]);
+    const p = opRan(checkedOp(matchOf("A", "B", v, v, "present"), decls), [["A", A], ["B", Bs]]);
     // A: 1/3, 1/2, 2^53. B: the double below 1/3, 1/2, 2^53 + 1. Only 1/2 matches.
     assert.deepEqual(groupsOf(p), [[], [1], []]);
     same(p.result, make(set(numRow), [[["v", N(1, 2)]]]));
-    const a = ran(checkedOp(matchOf("A", "B", v, v, "absent"), decls), [["A", A], ["B", Bs]]);
+    const a = opRan(checkedOp(matchOf("A", "B", v, v, "absent"), decls), [["A", A], ["B", Bs]]);
     same(a.result, make(set(numRow), [[["v", N(1, 3)]], [["v", N(two53)]]]));
   });
 });
@@ -757,7 +756,7 @@ describe("work and local limits", () => {
     const Bs = make(set(keyed), Array.from({ length: 4096 }, (_, j) => [["key", Tm(4095 - j)], ["id", Tm(j)]]));
     const decls: ParameterDeclaration[] = [["A", "relation", set(idRow)], ["B", "relation", set(keyed)]];
     const m = new ExpressionWork();
-    const r = ran(checkedOp(matchOf("A", "B", field(row, "id"), field(row, "key"), "present"), decls), [["A", ids(4096)], ["B", Bs]], m);
+    const r = opRan(checkedOp(matchOf("A", "B", field(row, "id"), field(row, "key"), "present"), decls), [["A", ids(4096)], ["B", Bs]], m);
     const l = links(r);
     for (let i = 0; i < 4096; i += 1) assert.deepEqual(r.group(l.groups[i]!), [4095 - i], `left ${i}`);
     assert.equal(r.resultSize, 4096);
@@ -775,7 +774,7 @@ describe("work and local limits", () => {
 
   test("one constant key: one shared group of 4,096 right positions, no pair expanded", (t) => {
     const m = new ExpressionWork();
-    const r = ran(checkedOp(matchOf("A", "B", lit(TRUE), lit(TRUE), "present"), AB), [["A", ids(4096)], ["B", ids(4096)]], m);
+    const r = opRan(checkedOp(matchOf("A", "B", lit(TRUE), lit(TRUE), "present"), AB), [["A", ids(4096)], ["B", ids(4096)]], m);
     assert.equal(r.resultSize, 4096);
     assert.deepEqual(r.storage(), { requests: 4096, references: 4096, groups: 1, positions: 4096 });
     // Every left reference, then the one group: 8,192 numbers in all, not 16,777,216 pairs.
@@ -798,7 +797,7 @@ describe("work and local limits", () => {
     const op = checkedOp(matchOf("A", "B", k, k, "present"), AB, cm);
     assert.equal(cm.checked, 2048);
     const m = new ExpressionWork();
-    const r = ran(op, [["A", ids(512)], ["B", ids(512)]], m);
+    const r = opRan(op, [["A", ids(512)], ["B", ids(512)]], m);
     // (512 + 512) × 1,024 = 1,048,576.
     assert.equal(m.executed, MAX_OPERATION_STEPS);
     assert.equal(r.resultSize, 512);
@@ -810,8 +809,8 @@ describe("work and local limits", () => {
       assert.equal(stop.executed, MAX_OPERATION_STEPS, `${left} + ${right} stops with the allowance spent`);
     }
     const shared = new ExpressionWork();
-    ran(op, [["A", ids(512)], ["B", ids(512)]], shared);
-    ran(op, [["A", ids(512)], ["B", ids(512)]], shared);
+    opRan(op, [["A", ids(512)], ["B", ids(512)]], shared);
+    opRan(op, [["A", ids(512)], ["B", ids(512)]], shared);
     assert.equal(shared.executed, 2 * MAX_OPERATION_STEPS);
     assert.throws(() => runOperation(op, [["A", ids(512)], ["B", ids(513)]], shared), ExecutionLimit);
     assert.equal(shared.executed, 3 * MAX_OPERATION_STEPS);
@@ -833,7 +832,7 @@ describe("work and local limits", () => {
     report(t, "two keys, stopped at the lookup", m);
     // With no right row there is nothing to compare, and the left key alone fits.
     const half = new ExpressionWork();
-    const r = ran(op, [["A", ids(1)], ["B", ids(0)], ...lists()], half);
+    const r = opRan(op, [["A", ids(1)], ["B", ids(0)], ...lists()], half);
     assert.equal(half.values.components, MAX_OPERATION_COMPONENTS / 2);
     assert.deepEqual(groupsOf(r), [[]]);
     const shared = new ExpressionWork();
@@ -895,7 +894,7 @@ describe("work and local limits", () => {
   });
 
   test("a reused match result wrapped in some costs what an equal rebuilt set costs", () => {
-    const p = ran(PRESENT, [["tools", SEVEN], ["mappings", MNPQ]]);
+    const p = opRan(PRESENT, [["tools", SEVEN], ["mappings", MNPQ]]);
     const wrap = checkExpression(someOf(param("s")), undefined, [["s", "value", tools]]);
     assert.ok(wrap.ok);
     const reused = new ExpressionWork();

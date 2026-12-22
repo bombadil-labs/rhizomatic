@@ -48,8 +48,7 @@ import { ar, claimOfItems, clean, decl, enc, fld, I_, itemsOf, OFFERS_T, opd, pr
 import { CREDITS, creditHex, DISTINCT_T, MEAN_T, model, numP, PARAMS, q, REDUCERS, TALLY, type Q } from "./tally-fixture.ts";
 import { argsOf as tallyArgs } from "./tally-fixture.ts";
 import { hex, rec } from "./hand.ts";
-import { none } from "./helpers/targets.ts";
-import { list, num, option, record, set, text } from "./helpers/types.ts";
+import { list, none, num, option, record, set, text } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
 
 const N = (x: Q): Target => ({ kind: "number", numerator: x.n, denominator: x.d });

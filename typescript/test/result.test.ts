@@ -16,7 +16,7 @@ import {
   decodeResult, encodeObservation, projectResult, resultBytes, resultDigest, resultField, resultFields, resultForm, resultLabels, resultLength,
   resultRefusal, ResultWork, type PortableResult,
 } from "../src/result.ts";
-import { arg, call, iface, imp, INSPECT, INSPECT_IFACE, src } from "./calls-fixture.ts";
+import { arg, call, iface, imp, INSPECT, INSPECT_IFACE, src, X_KEYS } from "./calls-fixture.ts";
 import { decl, I_T, opd, OK_T, program, PROGRAM_P, PROGRAM_Q, standalone } from "./policy-fixture.ts";
 import { rec } from "./hand.ts";
 import { graphOf } from "./restrictions-helpers.ts";
@@ -25,8 +25,7 @@ import {
   answerItem, ar, bs, candidatesItem, catalog, INSPECT_PARENT, INSPECT_TWINNED, clean, envelope, field, hd, hex, measure, pair, rebuilt, refusalItem, sha, tx, unhex,
   type HandField,
 } from "./result-fixture.ts";
-import { planOf } from "./helpers/programs.ts";
-import { KX, observed } from "./helpers/snapshots.ts";
+import { observed, planOf } from "./helpers/programs.ts";
 
 // ---------------------------------------------------------------------------------------------
 // The published items (vectors/alg2/result-bytes.md), verbatim
@@ -220,7 +219,7 @@ describe("result bytes §1: the same result from different programs", () => {
 
 export const inspectRun = (graph: ProgramGraph, labels: string[], level: "answer" | "candidates", candidates: string[] = []) =>
   observe(graph, {
-    args: [["keys", KX()]], labels, candidates, level, table: [catalog([], { pointers: "withhold" })], bind: [["evidence", [0]]],
+    args: [["keys", X_KEYS()]], labels, candidates, level, table: [catalog([], { pointers: "withhold" })], bind: [["evidence", [0]]],
   });
 
 describe("result bytes §2: a refusal inside a call", () => {

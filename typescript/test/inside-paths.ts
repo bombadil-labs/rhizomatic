@@ -20,7 +20,7 @@ import { arrayItems } from "./retain-fixture.ts";
 import { basisItem } from "./question-fixture.ts";
 import { ar, clean, hex, tg } from "./hand.ts";
 import { REF_KEY_T, refKey } from "./hand.ts";
-import { enc, payloadOf, refRows } from "./echoes-paths.ts";
+import { pairHex, payloadOf, refRows } from "./echoes-paths.ts";
 import { RT } from "./inside-fixture.ts";
 import { citingOf } from "./helpers/claims.ts";
 
@@ -70,7 +70,7 @@ export function runPartsPositions(run: ProgramRun, links: BasisLinks, basis: str
   // Part 3: demands and citations, then each demand's canonical table position.
   out.push(st.demands, st.rows);
   const item = basis === null ? null : basisItem(basis);
-  const roles = arrayItems(payloadOf(enc(st.roles)));
+  const roles = arrayItems(payloadOf(pairHex(st.roles)));
   for (let k = 0; k < st.demands; k += 1) {
     const dm = sharedPartsDemand(shared, d.step, k);
     const p = linkPosition(links, dm.entry);
@@ -81,10 +81,10 @@ export function runPartsPositions(run: ProgramRun, links: BasisLinks, basis: str
       assert.equal(q.index, dm.index);
       const ref = visitRefs[dm.visit]!;
       if (dm.index === "pointers") {
-        assert.equal(enc(q.key), clean(ar(REF_KEY_T, refKey(ref))));
+        assert.equal(pairHex(q.key), clean(ar(REF_KEY_T, refKey(ref))));
       } else {
         const role = arrayItems(roles[dm.role!]!)[0]!;
-        assert.equal(enc(q.key), clean(ar(RT, ar(role, targetOf(ref, dm.position)))));
+        assert.equal(pairHex(q.key), clean(ar(RT, ar(role, targetOf(ref, dm.position)))));
       }
     }
     out.push(p);
@@ -133,7 +133,7 @@ export function calculationPartsPositions(calc: BasisCalculation, index = 0, dis
   }
   out.push(d.demands, d.rows);
   const item = basis === null ? null : basisItem(basis);
-  const roles = arrayItems(payloadOf(enc(d.roles)));
+  const roles = arrayItems(payloadOf(pairHex(d.roles)));
   for (let k = 0; k < d.demands; k += 1) {
     const u = calculationPartsUse(calc, d.first + k);
     assert.equal(u.demand, k);
@@ -141,8 +141,8 @@ export function calculationPartsPositions(calc: BasisCalculation, index = 0, dis
       const q = basisRequest(item, u.entry);
       assert.equal(q.index, u.index);
       const ref = visitRefs[u.visit]!;
-      if (u.index === "pointers") assert.equal(enc(q.key), clean(ar(REF_KEY_T, refKey(ref))));
-      else assert.equal(enc(q.key), clean(ar(RT, ar(arrayItems(roles[u.role!]!)[0]!, targetOf(ref, u.position)))));
+      if (u.index === "pointers") assert.equal(pairHex(q.key), clean(ar(REF_KEY_T, refKey(ref))));
+      else assert.equal(pairHex(q.key), clean(ar(RT, ar(arrayItems(roles[u.role!]!)[0]!, targetOf(ref, u.position)))));
     }
     out.push(u.entry);
   }

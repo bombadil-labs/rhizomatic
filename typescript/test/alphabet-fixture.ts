@@ -43,7 +43,7 @@ import type { Verified } from "./reproduce-fixture.ts";
 import type { Claim, Recipient } from "./question-fixture.ts";
 import type { Value } from "../src/value.ts";
 import { claimOfItems, column, handReplay, itemsOf, sized, type Items6 } from "./addresses-fixture.ts";
-import { verifyAlone } from "./helpers/offline.ts";
+import { verifyAlone } from "./reproduce-fixture.ts";
 
 export { ar, bs, clean, hex, int, sha, tx, unhex, valueOf, emptyContext, claimOfItems, column, handReplay, itemsOf, sized, type Items6 };
 

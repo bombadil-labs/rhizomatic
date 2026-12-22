@@ -19,8 +19,7 @@ import {
   ValueWork,
   type Ordering,
 } from "../src/value.ts";
-import { B, N, none, some, T } from "./helpers/targets.ts";
-import { bool, list, num, option, record, set, target, text, tuple, type Ty } from "./helpers/types.ts";
+import { B, bool, list, N, none, num, option, record, set, some, T, target, text, tuple, type Ty } from "./helpers/types.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Spelling helpers. Types and inputs are plain data; nothing here sorts or deduplicates.

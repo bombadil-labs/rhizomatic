@@ -54,9 +54,11 @@ import type { ContextColumn, Decision, Restriction } from "../src/program.ts";
 import { pointersOf, pointerHex, W, type Letter, type World } from "./inside-fixture.ts";
 import { REF_KEY_T, refKey, POINTER_T } from "./hand.ts";
 import type { Comp } from "./echoes-fixture.ts";
-import { columnMeta, comp, textCmp } from "./helpers/claims.ts";
+import { columnMeta, comp } from "./helpers/claims.ts";
+import { utf8Order } from "./helpers/cbor.ts";
 export { type Comp } from "./echoes-fixture.ts";
-export { column, columnMeta, replayHex, sized, textCmp } from "./helpers/claims.ts";
+export { columnMeta, handReplay } from "./helpers/claims.ts";
+export { columnTotals, sized, utf8Order } from "./helpers/cbor.ts";
 
 export { ar, bs, clean, hex, sha, tx, unhex };
 
@@ -236,7 +238,7 @@ export function censusModel(o: CensusRun & { probeOnly?: boolean; readFirst?: bo
   const keys = singletonOf(o) ? 1 : 0;
   const probes = Array.from({ length: keys }, () => S.map((comp) => ({ comp, unavailable: isUnavailable(unav, comp, "all") }))).flat();
   const reports: Report[] = [];
-  for (const comp of [...S].sort(textCmp)) {
+  for (const comp of [...S].sort(utf8Order)) {
     for (const u of [false, true]) probes.forEach((p, d) => { if (p.comp === comp && p.unavailable === u) reports.push({ comp, unavailable: u, demand: d }); });
   }
   const stricts: Strict[] = o.probeOnly ? [] : Array.from({ length: keys }, () => S.map((comp) => ({ comp, rows: heldInOrder(hold[comp], w) }))).flat();
@@ -263,7 +265,7 @@ export function censusModel(o: CensusRun & { probeOnly?: boolean; readFirst?: bo
     if (kind === "probe") for (const p of probes) add(p.comp, false);
     else for (const s of stricts) add(s.comp, true);
   }
-  const table = [...entries.values()].sort((x, y) => textCmp(x.comp, y.comp));
+  const table = [...entries.values()].sort((x, y) => utf8Order(x.comp, y.comp));
   const number = (comp: Comp) => table.findIndex((e) => e.comp === comp);
   const uses = order.flatMap((kind) => (kind === "probe" ? probes.map((p) => number(p.comp)) : stricts.map((s) => number(s.comp))));
   const positions = [reports.length, ...reports.map((r) => r.demand), ...uses, catalog.length];
@@ -313,7 +315,7 @@ export const keyPairOf = (e: { readonly index: "all" | "pointers"; readonly key:
   e.index === "all" ? ALL_KEY_PAIR : clean(ar(REF_KEY_T, refKey(w.ref[e.key!]!)));
 /** The evaluation of 15 §§1–2 by hand: each table entry once with its strict flag, every accepted proof in octet order. */
 export function evaluationOf(invocation: string, rev: string, S: readonly Comp[], table: readonly TableEntry[], w: World = W): string {
-  const comps = [...new Set(S)].sort(textCmp);
+  const comps = [...new Set(S)].sort(utf8Order);
   const requests: EvalRequest[] = table.map((e) => {
     const ev = evidenceOf(e);
     return { name: e.comp, index: e.index, key: keyPairOf(e, w), strict: e.strict ? "f5" : "f4", authorities: [[K, J, sha(ev.o)]] };
@@ -328,7 +330,7 @@ const embedded = (standalone: string) => "82" + clean(standalone).slice(clean("8
 /** One Basis response item: the embedded pair for a strict entry, the digest Bstr or null for a probe-only one. */
 export const responseItem = (e: TableEntry) => (e.strict ? embedded(e.resp) : e.unavailable ? "f6" : "5820" + sha(e.resp));
 export const rec2 = (fields: readonly (readonly [string, string, string])[]) => {
-  const s = [...fields].sort((x, y) => textCmp(x[0], y[0]));
+  const s = [...fields].sort((x, y) => utf8Order(x[0], y[0]));
   return ar(rec(...s.map(([n, t]) => [n, t] as [string, string])), ar(...s.map(([, , p]) => p)));
 };
 export const basisEntries = (table: readonly TableEntry[], items: readonly string[] = table.map(responseItem), w: World = W): Entry[] =>

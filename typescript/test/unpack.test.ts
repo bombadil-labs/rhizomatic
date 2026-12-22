@@ -40,7 +40,7 @@ import { ar, claimOfItems, hex, itemsOf, model, offersHex, tx, type Items6, type
 import {
   CBOR, EVIDENCE, EVIDENCE_T, evidenceHex, evidenceRowP, numP, PROOF_E, PROOF_S, PUBLISHED, sha, UNPACK, UNPACK_BYTES, UNPACK_FILE, UNPACK_PIN, unpackInputs,
 } from "./unpack-fixture.ts";
-import { enc, payloadOf } from "./helpers/claims.ts";
+import { pairHex, payloadOf } from "./helpers/claims.ts";
 
 const sized = (h: string) => [h.length / 2, sha(h)] as const;
 let graph: ProgramGraph | undefined;
@@ -136,7 +136,7 @@ describe("§41: the run at 05 with preferred K", () => {
     assert.deepEqual([sharedUseCount(shared), sharedEntries(shared), evaluationAuthentications(replayRecordEvaluation(rec))], [33, 33, 66]);
     const u = runInstruction(r, 47);
     assert.ok(u.executed && u.operation !== null);
-    assert.equal(enc(u.operation.result), ar(EVIDENCE_T, ar(...EVIDENCE.map((e) => evidenceRowP(e)))));
+    assert.equal(pairHex(u.operation.result), ar(EVIDENCE_T, ar(...EVIDENCE.map((e) => evidenceRowP(e)))));
   });
 
   test("runs at Answer and at Candidates return exactly the projections", () => {
@@ -181,12 +181,12 @@ describe("§41: evidence rows to the proofs, on execution", () => {
     // Keys at 41 are the sources e then s; components E (0) then S (1).
     const expectations = [{ key: 0, holder: 0, row: EVIDENCE[0]!, hand: PROOF_E, author: KEYS.K! }, { key: 1, holder: 1, row: EVIDENCE[1]!, hand: PROOF_S, author: KEYS.L! }];
     for (const [j, want] of expectations.entries()) {
-      const rowHex = payloadOf(enc(u.operation.resultRow(j)));
+      const rowHex = payloadOf(pairHex(u.operation.resultRow(j)));
       assert.equal(rowHex, evidenceRowP(want.row));
       const [k]: readonly number[] = links.contributors[j]!;
       assert.equal(links.contributors[j]!.length, 1);
-      const marksRow = payloadOf(enc(u.operation.inputRow(k!)));
-      assert.equal(marksRow, arrayItems(payloadOf(enc(strictValue(read))))[k!], "47's input is 41's row");
+      const marksRow = payloadOf(pairHex(u.operation.inputRow(k!)));
+      assert.equal(marksRow, arrayItems(payloadOf(pairHex(strictValue(read))))[k!], "47's input is 41's row");
       const contributors = contributorsAt(read, k!);
       assert.equal(contributors.length, 1);
       const [c] = contributors;
@@ -269,22 +269,22 @@ function offerProofs(h: Hops): { offer: string; evidence: number[] }[] {
     const [, sg] = h.paired.pairSources(pi!);
     const bodyRow = sl.kept[sg]!;
     const proofs = h.signed.group(sl.groups[bodyRow]!);
-    const header = enc(h.signed.inputRow(bodyRow));
+    const header = pairHex(h.signed.inputRow(bodyRow));
     const evidence: number[] = [];
     for (const g of proofs) {
       // The proof matched on (Ref, author) = (Ref, signer): the author match, checked on the rows.
-      const proofRow = enc(h.signed.rightRow(g));
+      const proofRow = pairHex(h.signed.rightRow(g));
       const j: number = ul.contributors.findIndex((c: readonly number[]) => c.length === 1 && c[0] === g);
       assert.ok(j >= 0, `${h.name}: marks row ${g} feeds an evidence row`);
       const p = proofOfRow(arrayItems(payloadOf(proofRow))[1]!);
-      const row = sameOctets(payloadOf(enc(h.unpacked.resultRow(j))), p.proof);
+      const row = sameOctets(payloadOf(pairHex(h.unpacked.resultRow(j))), p.proof);
       assert.deepEqual([row.ref, row.signer], [p.ref, p.signer], `${h.name}: evidence ${j} carries the proof's Ref and signer`);
       // The author match: the kept header row {key {ref}, value {author, …}} names this Ref and this key.
       const [key, value] = arrayItems(payloadOf(header));
       assert.deepEqual([bstr(arrayItems(key!)[0]!).octets, bstr(arrayItems(value!)[0]!).octets], [p.ref, p.signer], `${h.name}: author match`);
       evidence.push(j);
     }
-    const value = arrayItems(payloadOf(enc(h.offers.resultRow(o))))[3]!;
+    const value = arrayItems(payloadOf(pairHex(h.offers.resultRow(o))))[3]!;
     out.push({ offer: value, evidence });
   }
   return out;
@@ -300,7 +300,7 @@ describe("§41: both ship offers and the block reach the matching proofs via 43 
     assert.deepEqual(b, a);
     // The eligible rows are m, n, p by mapping Ref.
     const offers = runHops(r).offers;
-    const mappings = Array.from({ length: offers.resultSize }, (_, o) => bstr(arrayItems(payloadOf(enc(offers.resultRow(o))))[1]!).octets);
+    const mappings = Array.from({ length: offers.resultSize }, (_, o) => bstr(arrayItems(payloadOf(pairHex(offers.resultRow(o))))[1]!).octets);
     assert.deepEqual(mappings, [REFS.m, REFS.n, REFS.p]);
   });
 
@@ -341,12 +341,12 @@ describe("§41: both ship offers and the block reach the matching proofs via 43 
         const ask = at(comp, F("proof", y));
         const expectedQ = qOf(SNAPSHOT["05"], ask);
         assert.equal(received.at[use.entry]!.q, expectedQ);
-        assert.deepEqual([q.name, q.index, enc(q.key)], [comp, "proof", arrayItems(expectedQ)[9]]);
-        assert.deepEqual([request.name, request.index, enc(request.key), request.strict], [comp, "proof", enc(q.key), true]);
+        assert.deepEqual([q.name, q.index, pairHex(q.key)], [comp, "proof", arrayItems(expectedQ)[9]]);
+        assert.deepEqual([request.name, request.index, pairHex(request.key), request.strict], [comp, "proof", pairHex(q.key), true]);
         const { resp } = answerOf(SNAPSHOT["05"], ask);
         const committed = arrayItems(resp);
         assert.ok(q.response.form === "rows");
-        const rows = enc(q.response.rows);
+        const rows = pairHex(q.response.rows);
         assert.equal(rows, ar(committed[3]!, committed[4]!));
         assert.equal(hex(q.response.commitment), sha(resp));
         // Each crossed request has its own receipt and observation, even on identical empty rows.
@@ -360,10 +360,10 @@ describe("§41: both ship offers and the block reach the matching proofs via 43 
         if (!count) continue;
         assert.deepEqual(producer, { use: position, row: 0 });
         const row = arrayItems(payloadOf(rows))[producer.row]!;
-        assert.equal(payloadOf(enc(unpacked.inputRow(k))), row);
+        assert.equal(payloadOf(pairHex(unpacked.inputRow(k))), row);
         const got = proofOfRow(arrayItems(row)[1]!);
         assert.equal(got.proof, proof);
-        const output = sameOctets(payloadOf(enc(unpacked.resultRow(j))), got.proof);
+        const output = sameOctets(payloadOf(pairHex(unpacked.resultRow(j))), got.proof);
         assert.deepEqual(output, { ref: got.ref, signer: got.signer });
       }
     }

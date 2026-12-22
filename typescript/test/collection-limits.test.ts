@@ -44,8 +44,7 @@ import { standalone } from "./policy-fixture.ts";
 import { ar, clean, decl, itemsOf, OFFERS_T, opd, sha, tx, unhex, X } from "./prefer-fixture.ts";
 import { argsOf, compare, COMPARE, ctor, DISTINCT_T, ORDERED_T } from "./compare-fixture.ts";
 import { fits } from "./helpers/programs.ts";
-import { B } from "./helpers/targets.ts";
-import { bool, list, num, record, set } from "./helpers/types.ts";
+import { B, bool, list, num, record, set } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
 
 const stops = (f: () => unknown, pattern?: RegExp) => assert.throws(f, pattern === undefined ? ExecutionLimit : pattern);

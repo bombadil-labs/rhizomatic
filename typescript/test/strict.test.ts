@@ -33,12 +33,11 @@ import {
   OBSERVATION, observation, P, P2, pointer, POINTER_T, PROOF_T, proofRow, Q, qHex, rec, receipt, REF_KEY_T, refKey, response, row,
   sha, tg, tx, unhex, wrap, a, b, type BodySpec,
 } from "./hand.ts";
-import { refT } from "./helpers/rules.ts";
 import { HEAD, NEG_EMPTY, RT } from "./helpers/standing.ts";
 import {
   holdings, keys, neg, negK, ONLY_N, passed, recT, refK, refused, request, ROW_N, SCHEMA, SIX, summary, TEXT,
 } from "./helpers/strict.ts";
-import { T_SET } from "./helpers/types.ts";
+import { refT, T_SET } from "./helpers/types.ts";
 import { bytesOf, wrapped } from "./helpers/values.ts";
 import { FILE } from "./helpers/withdrawal.ts";
 

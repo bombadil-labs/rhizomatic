@@ -28,7 +28,7 @@ import {
   REACH_PIN, reachEvaluation, reachInputs, reachInvocation, reachModel, reachRun, reachedHex, RUNS, SEEDS_T, sha, streamHex, tx,
   unhex, verifyReach, VERTEX, type Edge, type ReachModel, type ReachRun,
 } from "./reach-fixture.ts";
-import { enc, payloadOf } from "./helpers/claims.ts";
+import { pairHex, payloadOf } from "./helpers/claims.ts";
 
 /** §46's example at (1,127): [octets, SHA-256]. */
 const EXAMPLE = {
@@ -214,7 +214,7 @@ describe("§46: the example, the level table and the 512 runs", () => {
       const want = streamHex(m.positions);
       assert.equal(x.items.answer, clean(answerHex(m)), `(${s},${mask}) answer`);
       assert.equal(x.items.candidates, clean(candidatesHex(m)), `(${s},${mask}) candidates`);
-      assert.deepEqual(runResults(x.run).map((o) => [o.label, enc(o.value)]), [["reached", clean(reachedHex(m))]]);
+      assert.deepEqual(runResults(x.run).map((o) => [o.label, pairHex(o.value)]), [["reached", clean(reachedHex(m))]]);
       assert.equal(streamHex(positionsOf(runPath(x.run), m)), want, `run (${s},${mask})`);
       const calc = calculated(x.items.basis, GRAPH);
       const path = calculationPath(calc);
@@ -335,8 +335,8 @@ describe("§46: changes under the original question", () => {
     const reversed = makeValue(type, [...rows].reverse());
     const twice = makeValue(type, [rows[4], ...rows, rows[0]]);
     assert.ok(reversed.ok && twice.ok);
-    assert.equal(enc(reversed.value), enc(once));
-    assert.equal(enc(twice.value), enc(once));
+    assert.equal(pairHex(reversed.value), pairHex(once));
+    assert.equal(pairHex(twice.value), pairHex(once));
     const base = reachInputs({ at: [1, 127] });
     for (const edges of [reversed.value, twice.value]) {
       const p = retain({ ...base, args: () => [base.args()[0]!, ["edges", edges]] });

@@ -13,8 +13,8 @@ import { decodePoint, primeOrderPoint, scalarBelowOrder } from "../src/ed25519.t
 import { encodeAssertion } from "../src/assertion.ts";
 import { signAssertion, verifyProof, type SignMode } from "../src/proof.ts";
 import { corpusRows, dir, runner, suite, write, type Row } from "./claim-corpus.ts";
-import { J, K } from "./hand.ts";
-import { A_REF, B_REF, cat, h, hx } from "./helpers/cbor.ts";
+import { hex, J, K } from "./hand.ts";
+import { A_REF, B_REF, cat, h } from "./helpers/cbor.ts";
 
 const SEED_K = h("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60");
 const SEED_J = h("4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb");
@@ -65,13 +65,13 @@ const MIXED_KEY = proof(
 function verified(body: Uint8Array, candidate: Uint8Array): string {
   const result = verifyProof(body, candidate);
   if (!result.ok) return result.reason;
-  assert.equal(hx(result.proof), hx(candidate), "a success retains the exact input proof");
-  return `ok ${hx(result.ref)} ${hx(result.signer)} ${result.supportsAuthor}`;
+  assert.equal(hex(result.proof), hex(candidate), "a success retains the exact input proof");
+  return `ok ${hex(result.ref)} ${hex(result.signer)} ${result.supportsAuthor}`;
 }
 
 function signed(body: Uint8Array, mode: SignMode, seed: Uint8Array): string {
   const result = signAssertion(body, mode, seed);
-  return result.ok ? `ok ${hx(result.message)} ${hx(result.proof)}` : result.reason;
+  return result.ok ? `ok ${hex(result.message)} ${hex(result.proof)}` : result.reason;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -157,7 +157,7 @@ describe("the claim runner command with sign and verify rows", () => {
   });
 
   test("a wrong expected proof is a mismatch, not a refusal", () => {
-    const run = runner(write("proof.json", suite(changed("cosign", (row) => ((row[3] as string[])[2] = hx(P))))));
+    const run = runner(write("proof.json", suite(changed("cosign", (row) => ((row[3] as string[])[2] = hex(P))))));
     assert.equal(run.status, 1);
     assert.match(run.stderr, /^mismatch: cosign$/m);
     assert.equal((JSON.parse(run.stdout) as unknown[]).length, 70);
@@ -188,10 +188,10 @@ describe("the claim runner command with sign and verify rows", () => {
   });
 
   test("a sign input without an acceptable body fails the run with no rows", () => {
-    refused("precondition.json", changed("author-a", (row) => (row[2][0] = hx(A.subarray(0, 77)))), /body is refused/);
+    refused("precondition.json", changed("author-a", (row) => (row[2][0] = hex(A.subarray(0, 77)))), /body is refused/);
     refused(
       "precondition-mismatch.json",
-      changed("wrong-author", (row) => (row[2][0] = hx(A.subarray(0, 77)))),
+      changed("wrong-author", (row) => (row[2][0] = hex(A.subarray(0, 77)))),
       /body is refused/,
     );
   });
@@ -215,18 +215,18 @@ describe("the claim runner command with sign and verify rows", () => {
 
 describe("signing", () => {
   test("author signing of A and B by K gives the published messages and proofs", () => {
-    assert.equal(signed(A, "author", SEED_K), `ok ${hx(message(K, A_REF))} ${hx(P)}`);
-    assert.equal(signed(B, "author", SEED_K), `ok ${hx(message(K, B_REF))} ${hx(Q)}`);
+    assert.equal(signed(A, "author", SEED_K), `ok ${hex(message(K, A_REF))} ${hex(P)}`);
+    assert.equal(signed(B, "author", SEED_K), `ok ${hex(message(K, B_REF))} ${hex(Q)}`);
     assert.equal(message(K, A_REF).length, 97);
     assert.equal(P.length, 167);
   });
 
   test("explicit co-signing of A by K gives P: the mode does not enter the signed bytes", () => {
-    assert.equal(signed(A, "co-sign", SEED_K), `ok ${hx(message(K, A_REF))} ${hx(P)}`);
+    assert.equal(signed(A, "co-sign", SEED_K), `ok ${hex(message(K, A_REF))} ${hex(P)}`);
   });
 
   test("co-signing A by J gives C; author signing A by J is an author mismatch", () => {
-    assert.equal(signed(A, "co-sign", SEED_J), `ok ${hx(message(J, A_REF))} ${hx(C)}`);
+    assert.equal(signed(A, "co-sign", SEED_J), `ok ${hex(message(J, A_REF))} ${hex(C)}`);
     assert.equal(signed(A, "author", SEED_J), "author-mismatch");
   });
 
@@ -234,8 +234,8 @@ describe("signing", () => {
     const cosigned = signAssertion(A, "co-sign", SEED_X);
     assert.ok(cosigned.ok);
     const key = cosigned.proof.slice(35, 67);
-    assert.notEqual(hx(key), K);
-    assert.equal(verified(A, cosigned.proof), `ok ${A_REF} ${hx(key)} false`);
+    assert.notEqual(hex(key), K);
+    assert.equal(verified(A, cosigned.proof), `ok ${A_REF} ${hex(key)} false`);
     assert.equal(signed(A, "author", SEED_X), "author-mismatch");
 
     const own = encodeAssertion({
@@ -250,8 +250,8 @@ describe("signing", () => {
     assert.ok(own.ok);
     const authored = signAssertion(own.bytes, "author", SEED_X);
     assert.ok(authored.ok);
-    assert.equal(hx(authored.message), hx(message(hx(key), hx(own.ref))));
-    assert.equal(verified(own.bytes, authored.proof), `ok ${hx(own.ref)} ${hx(key)} true`);
+    assert.equal(hex(authored.message), hex(message(hex(key), hex(own.ref))));
+    assert.equal(verified(own.bytes, authored.proof), `ok ${hex(own.ref)} ${hex(key)} true`);
   });
 
   test("a body refusal comes before the author check and before signing", () => {
@@ -267,7 +267,7 @@ describe("signing", () => {
     assert.throws(() => signAssertion(A, "author", SEED_K.subarray(0, 31)), TypeError);
     assert.throws(() => signAssertion(A, "author", cat(SEED_K, "00")), TypeError);
     assert.throws(() => signAssertion(A, "author", [...SEED_K] as never), TypeError);
-    assert.throws(() => signAssertion(hx(A) as never, "author", SEED_K), TypeError);
+    assert.throws(() => signAssertion(hex(A) as never, "author", SEED_K), TypeError);
     assert.throws(() => signAssertion(A.subarray(0, 77), "nope" as never, SEED_K), TypeError);
   });
 
@@ -285,7 +285,7 @@ describe("signing", () => {
     const seed = Buffer.from(SEED_K);
     const result = signAssertion(body, "author", seed);
     assert.ok(result.ok);
-    assert.equal(hx(seed), hx(SEED_K));
+    assert.equal(hex(seed), hex(SEED_K));
     for (const out of [result.message, result.proof]) {
       assert.ok(!Buffer.isBuffer(out));
       assert.notEqual(out.buffer, body.buffer);
@@ -293,8 +293,8 @@ describe("signing", () => {
     }
     body.fill(0);
     seed.fill(0);
-    assert.equal(hx(result.proof), hx(P));
-    assert.equal(hx(result.message), hx(message(K, A_REF)));
+    assert.equal(hex(result.proof), hex(P));
+    assert.equal(hex(result.message), hex(message(K, A_REF)));
   });
 });
 
@@ -304,7 +304,7 @@ describe("verification", () => {
     assert.equal(verified(A, P2), `ok ${A_REF} ${K} true`);
     assert.equal(verified(B, Q), `ok ${B_REF} ${K} true`);
     assert.equal(verified(A, C), `ok ${A_REF} ${J} false`);
-    assert.notEqual(hx(P), hx(P2), "P and P2 are distinct proofs by the same key");
+    assert.notEqual(hex(P), hex(P2), "P and P2 are distinct proofs by the same key");
   });
 
   test("results share no memory with the inputs", () => {
@@ -319,9 +319,9 @@ describe("verification", () => {
     }
     body.fill(0);
     candidate.fill(0);
-    assert.equal(hx(result.proof), hx(P));
-    assert.equal(hx(result.ref), A_REF);
-    assert.equal(hx(result.signer), K);
+    assert.equal(hex(result.proof), hex(P));
+    assert.equal(hex(result.ref), A_REF);
+    assert.equal(hex(result.signer), K);
   });
 
   test("a write to shared storage during the point check cannot replace the verified proof", (t) => {
@@ -351,7 +351,7 @@ describe("verification", () => {
     assert.equal(verified(A, h("")), "invalid-encoding");
     assert.equal(verified(A, h("f6")), "invalid-encoding");
     assert.equal(verified(A, A), "invalid-encoding");
-    assert.throws(() => verifyProof(A, hx(P) as never), TypeError);
+    assert.throws(() => verifyProof(A, hex(P) as never), TypeError);
     assert.throws(() => verifyProof([...A] as never, P), TypeError);
   });
 
@@ -422,7 +422,7 @@ describe("refusal order on variations of P against A", () => {
   });
 
   test("K and the Ref swapped fail at the Ref, before any signature check", () => {
-    assert.equal(hx(cat(P.subarray(0, 33), key, ref, signature)), hx(P));
+    assert.equal(hex(cat(P.subarray(0, 33), key, ref, signature)), hex(P));
     assert.equal(verified(A, cat(P.subarray(0, 33), ref, key, signature)), "address-mismatch");
   });
 });

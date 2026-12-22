@@ -13,11 +13,11 @@ import { boundedView, checkCarrier, COLLECTION, inspectDelivery, prepareRecord, 
 import { checkJsonCarrier, inspectJsonDelivery, MAX_JSON, prepareJsonRecord } from "../src/at-json.ts";
 import { encodeFile, readFile, receiveClaim, Work } from "../src/file.ts";
 import { verifyProof } from "../src/proof.ts";
-import { K } from "./hand.ts";
-import { A_KEY, bstrHead, cat, cidOf, deliver, DID, digest, h, hx, P, PROFILE, vector } from "./helpers/cbor.ts";
+import { hex, K } from "./hand.ts";
+import { A_REF, bstrHead, cat, cidOf, deliver, DID, digest, h, P, PROFILE, vector } from "./helpers/cbor.ts";
 
 const xs = (n: number): Uint8Array => new Uint8Array(n).fill(0x78);
-const key = (bytes: Uint8Array): string => hx(digest(bytes));
+const key = (bytes: Uint8Array): string => hex(digest(bytes));
 const utf8 = (text: string): Uint8Array => new Uint8Array(Buffer.from(text, "utf8"));
 const b64 = (bytes: Uint8Array): string => Buffer.from(bytes).toString("base64");
 
@@ -90,7 +90,7 @@ describe("the JSON fixtures (at-records.md §§1–2)", () => {
   });
 
   for (const [name, fixture, member, k, cid] of [
-    ["A", A_JSON, A, A_KEY, A_CID],
+    ["A", A_JSON, A, A_REF, A_CID],
     ["P", P_JSON, P, P_KEY, P_CID],
   ] as const) {
     test(`${name}: the JSON fixture gives the binary fixture's CID and the exact member`, () => {
@@ -145,7 +145,7 @@ describe("the JSON fixtures (at-records.md §§1–2)", () => {
     assert.equal(checked.carrier.blobCid, B_RAW);
     const inspected = inspectJsonDelivery(deliver(B_JSON, B_KEY, B_CID, { blob: B }));
     assert.ok(inspected.ok && inspected.outcome.kind === "value");
-    assert.equal(hx(inspected.outcome.digest), B_KEY);
+    assert.equal(hex(inspected.outcome.digest), B_KEY);
     const prepared = prepareJsonRecord(B);
     assert.ok(prepared.ok && prepared.outcome.kind === "value");
   });
@@ -159,8 +159,8 @@ describe("the JSON fixtures (at-records.md §§1–2)", () => {
   });
 
   test("never guess the format: each operation refuses the other representation", () => {
-    assert.equal(reason(checkJsonCarrier(deliver(inline(A), A_KEY, A_CID))), "invalid-record");
-    assert.equal(reason(checkCarrier(deliver(A_JSON, A_KEY, A_CID))), "invalid-record");
+    assert.equal(reason(checkJsonCarrier(deliver(inline(A), A_REF, A_CID))), "invalid-record");
+    assert.equal(reason(checkCarrier(deliver(A_JSON, A_REF, A_CID))), "invalid-record");
   });
 });
 
@@ -283,12 +283,12 @@ describe("recovering the claim through JSON (at-records.md §1)", () => {
 
   test("P first is pending; A then verifies K; reversal and a repost give the 278-octet file", () => {
     const p = take(P_JSON, P_KEY, P_CID);
-    const pending = receiveClaim([encodeFile([p]).bytes], h(A_KEY));
+    const pending = receiveClaim([encodeFile([p]).bytes], h(A_REF));
     assert.ok(pending.ok);
     assert.deepEqual(pending.pending, [P]);
     assert.deepEqual(pending.signers, []);
-    const a = take(A_JSON, A_KEY, A_CID);
-    const repost = checkJsonCarrier(deliver(utf8(A_TEXT), A_KEY, A_CID, { did: DID2 }));
+    const a = take(A_JSON, A_REF, A_CID);
+    const repost = checkJsonCarrier(deliver(utf8(A_TEXT), A_REF, A_CID, { did: DID2 }));
     assert.ok(repost.ok);
     assert.equal(repost.carrier.did, DID2);
     assert.equal(repost.carrier.cid, A_CID);
@@ -296,7 +296,7 @@ describe("recovering the claim through JSON (at-records.md §1)", () => {
       const file = encodeFile(order).bytes;
       assert.equal(file.length, 278);
       assert.deepEqual(file, CLAIM);
-      const verified = receiveClaim([file], h(A_KEY));
+      const verified = receiveClaim([file], h(A_REF));
       assert.ok(verified.ok);
       assert.deepEqual(verified.signers, [h(K)]);
       assert.equal(verified.author, true);
@@ -304,14 +304,14 @@ describe("recovering the claim through JSON (at-records.md §1)", () => {
   });
 
   test("a mixed delivery: A as JSON and P as binary, and the reverse, recover the same file", () => {
-    const aJson = take(A_JSON, A_KEY, A_CID);
+    const aJson = take(A_JSON, A_REF, A_CID);
     const pJson = take(P_JSON, P_KEY, P_CID, DID2);
-    const aBin = inspectDelivery(deliver(vector("at/assertion.cbor"), A_KEY, A_CID, { did: DID2 }));
+    const aBin = inspectDelivery(deliver(vector("at/assertion.cbor"), A_REF, A_CID, { did: DID2 }));
     const pBin = inspectDelivery(deliver(vector("at/proof.cbor"), P_KEY, P_CID));
     assert.ok(aBin.ok && pBin.ok);
     assert.deepEqual(encodeFile([pBin.member, aJson]).bytes, CLAIM);
     assert.deepEqual(encodeFile([aBin.member, pJson]).bytes, CLAIM);
-    const result = receiveClaim([encodeFile([aJson, pBin.member]).bytes], h(A_KEY));
+    const result = receiveClaim([encodeFile([aJson, pBin.member]).bytes], h(A_REF));
     assert.ok(result.ok);
     assert.deepEqual(result.signers, [h(K)]);
   });
@@ -338,13 +338,13 @@ describe("candidate decisions through JSON (at-records.md §3)", () => {
   assert.ok(p64.endsWith("wgY="));
   const withP64 = (base64: string): string => obj([[q("$type"), q(COLLECTION)], [q("data"), obj([[q("$bytes"), q(base64)]])]]);
   /** A JSON value for a changed A: A's key, the CID of the binary record it would denote. */
-  const changedA = (text: string, record = inline(A)) => json(text, A_KEY, recordCid(record));
+  const changedA = (text: string, record = inline(A)) => json(text, A_REF, recordCid(record));
 
   const cases: [string, () => string, string][] = [
-    ["collection pub.rhizomatic.claim, data omitted", () => reason(checkJsonCarrier({ ...deliver(utf8(obj([pairsA[0]!])), A_KEY, A_CID), collection: "pub.rhizomatic.claim" })), "invalid-location"],
-    ["uppercase first digit of A's key", () => json(A_TEXT, `E${A_KEY.slice(1)}`, A_CID), "invalid-location"],
+    ["collection pub.rhizomatic.claim, data omitted", () => reason(checkJsonCarrier({ ...deliver(utf8(obj([pairsA[0]!])), A_REF, A_CID), collection: "pub.rhizomatic.claim" })), "invalid-location"],
+    ["uppercase first digit of A's key", () => json(A_TEXT, `E${A_REF.slice(1)}`, A_CID), "invalid-location"],
     ["P's key at A's record and CID", () => json(A_TEXT, P_KEY, A_CID), "member-mismatch"],
-    ["P's advertised CID for A", () => json(A_TEXT, A_KEY, P_CID), "record-mismatch"],
+    ["P's advertised CID for A", () => json(A_TEXT, A_REF, P_CID), "record-mismatch"],
     ["$type omitted", () => changedA(obj([pairsA[1]!])), "invalid-record"],
     ["#main appended to $type", () => changedA(obj([[q("$type"), q(`${COLLECTION}#main`)], pairsA[1]!])), "invalid-record"],
     ["createdAt added", () => changedA(obj([...pairsA, [q("createdAt"), q("0")]])), "invalid-record"],
@@ -353,7 +353,7 @@ describe("candidate decisions through JSON (at-records.md §3)", () => {
     ["data of zero length", () => changedA(withP64("")), "invalid-record"],
     ["B inline", () => json(obj(dataPairs(B)), B_KEY, recordCid(cat(DATA, "59 8001", B, TYPE)), { blob: B }), "invalid-record"],
     ["I via blob at size 32768", () => json(obj(blobPairs(rawCid(I), "32768")), I_KEY, recordCid(blobRecord(I_KEY, "19 8000")), { blob: I }), "invalid-record"],
-    ["fields reversed and whitespace changed", () => json(` {\n\t"data" :\r{ "$bytes" : ${q(b64(A))} } ,\n "$type":${q(COLLECTION)}\t}\r\n`, A_KEY, A_CID), "ok"],
+    ["fields reversed and whitespace changed", () => json(` {\n\t"data" :\r{ "$bytes" : ${q(b64(A))} } ,\n "$type":${q(COLLECTION)}\t}\r\n`, A_REF, A_CID), "ok"],
     ["P's final padding removed", () => json(withP64(p64.slice(0, -1)), P_KEY, P_CID), "ok"],
     ["P's final wgY= replaced by wgZ=, a pad bit set", () => json(withP64(`${p64.slice(0, -4)}wgZ=`), P_KEY, P_CID), "invalid-record"],
     ["a bare string in place of the $bytes object", () => changedA(obj([pairsA[0]!, [q("data"), q(b64(A))]])), "invalid-record"],
@@ -396,7 +396,7 @@ describe("candidate decisions through JSON (at-records.md §3)", () => {
     const bad = cat(P.subarray(0, P.length - 1), "07");
     const result = inspectJsonDelivery(deliver(utf8(obj(dataPairs(bad))), key(bad), recordCid(inline(bad))));
     assert.ok(result.ok && result.outcome.kind === "proof");
-    const received = receiveClaim([encodeFile([A, result.member]).bytes], h(A_KEY));
+    const received = receiveClaim([encodeFile([A, result.member]).bytes], h(A_REF));
     assert.ok(received.ok);
     assert.deepEqual(received.failed, [bad]);
     assert.equal(received.author, false);
@@ -411,7 +411,7 @@ describe("JSON and binary representations (at-records.md §6)", () => {
   const [bType, bRef, bMime, bSize] = descriptorPairs(B_RAW, "32769") as [Pairs[0], Pairs[0], Pairs[0], Pairs[0]];
   /** A step-2 fault in B's JSON: B's original key and CID, with its blob. */
   const faultB = (text: string): string => json(text, B_KEY, B_CID, { blob: B });
-  const faultA = (text: string): string => json(text, A_KEY, A_CID);
+  const faultA = (text: string): string => json(text, A_REF, A_CID);
   const faultP = (text: string): string => json(text, P_KEY, P_CID);
   const bytesOf = (text: string): Uint8Array => utf8(text);
   /** A's JSON with the first x of its base64 replaced by the overlong octets c0 af. */
@@ -451,15 +451,15 @@ describe("JSON and binary representations (at-records.md §6)", () => {
     ["P ending wgZ", () => faultP(withP64(`${p64.slice(0, -4)}wgZ`)), "invalid-record"],
     ["P ending wgY==", () => faultP(withP64(`${p64}=`)), "invalid-record"],
     ["P ending wgY and a space", () => faultP(withP64(`${p64.slice(0, -1)} `)), "invalid-record"],
-    ["A prefixed by ef bb bf", () => reason(checkJsonCarrier(deliver(cat("efbbbf", bytesOf(A_TEXT)), A_KEY, A_CID))), "invalid-record"],
-    ["A prefixed by 0b", () => reason(checkJsonCarrier(deliver(cat("0b", bytesOf(A_TEXT)), A_KEY, A_CID))), "invalid-record"],
-    ["A prefixed by c2 a0", () => reason(checkJsonCarrier(deliver(cat("c2a0", bytesOf(A_TEXT)), A_KEY, A_CID))), "invalid-record"],
+    ["A prefixed by ef bb bf", () => reason(checkJsonCarrier(deliver(cat("efbbbf", bytesOf(A_TEXT)), A_REF, A_CID))), "invalid-record"],
+    ["A prefixed by 0b", () => reason(checkJsonCarrier(deliver(cat("0b", bytesOf(A_TEXT)), A_REF, A_CID))), "invalid-record"],
+    ["A prefixed by c2 a0", () => reason(checkJsonCarrier(deliver(cat("c2a0", bytesOf(A_TEXT)), A_REF, A_CID))), "invalid-record"],
     ["a second object appended to A", () => faultA(`${A_TEXT}${A_TEXT}`), "invalid-record"],
-    ["a NUL appended to A", () => reason(checkJsonCarrier(deliver(cat(bytesOf(A_TEXT), "00"), A_KEY, A_CID))), "invalid-record"],
+    ["a NUL appended to A", () => reason(checkJsonCarrier(deliver(cat(bytesOf(A_TEXT), "00"), A_REF, A_CID))), "invalid-record"],
     ["a comment appended to A", () => faultA(`${A_TEXT} // A`), "invalid-record"],
     [
       "one x in A's base64 replaced by octets c0 af",
-      () => reason(checkJsonCarrier(deliver(overlong(), A_KEY, A_CID))),
+      () => reason(checkJsonCarrier(deliver(overlong(), A_REF, A_CID))),
       "invalid-record",
     ],
     [
@@ -479,7 +479,7 @@ describe("JSON and binary representations (at-records.md §6)", () => {
   test("the c0 af case carries those octets in place of one x inside the base64 string", () => {
     const bytes = overlong();
     const at = bytes.indexOf(0xc0);
-    assert.equal(hx(bytes.subarray(at, at + 2)), "c0af");
+    assert.equal(hex(bytes.subarray(at, at + 2)), "c0af");
     assert.equal(bytes.length, utf8(withP64(a64)).length + 1);
     assert.equal(Buffer.from(bytes).toString("latin1").replace("\xc0\xaf", "x"), withP64(a64));
   });
@@ -487,8 +487,8 @@ describe("JSON and binary representations (at-records.md §6)", () => {
   test("the collection literal and size key changed in the binary representation: invalid-record", () => {
     const type2 = TYPE.replace(/31$/, "32");
     const a2 = cat(DATA, bstrHead(A.length), A, type2);
-    assert.equal(reason(checkCarrier(deliver(a2, A_KEY, recordCid(a2)))), "invalid-record");
-    assert.equal(reason(checkCarrier(deliver(a2, A_KEY, A_CID))), "invalid-record");
+    assert.equal(reason(checkCarrier(deliver(a2, A_REF, recordCid(a2)))), "invalid-record");
+    assert.equal(reason(checkCarrier(deliver(a2, A_REF, A_CID))), "invalid-record");
     const b2 = cat(`a2 64 626c6f62 a4 63 726566 d8 2a 58 25 00 01 55 12 20`, B_KEY, "64 73697a65 19 8001", DESCRIPTOR_TAIL, type2);
     assert.equal(reason(checkCarrier(deliver(b2, B_KEY, recordCid(b2), { blob: B }))), "invalid-record");
     const sizf = cat(`a2 64 626c6f62 a4 63 726566 d8 2a 58 25 00 01 55 12 20`, B_KEY, "64 73697a66 19 8001", DESCRIPTOR_TAIL, TYPE);
@@ -546,7 +546,7 @@ describe("every field at every level: omitted, repeated, extra (2-3-at-json.md)"
       pairs: dataPairs(A),
       wrap: obj,
       wrong: { [q("$type")]: q("pub.rhizomatic.claim"), [q("data")]: obj([[q("$bytes"), q(b64(P))]]) },
-      k: A_KEY,
+      k: A_REF,
       cid: A_CID,
     },
     {
@@ -554,7 +554,7 @@ describe("every field at every level: omitted, repeated, extra (2-3-at-json.md)"
       pairs: [[q("$bytes"), q(b64(A))]],
       wrap: (pairs) => obj([[q("$type"), q(COLLECTION)], [q("data"), obj(pairs)]]),
       wrong: { [q("$bytes")]: q(b64(P)) },
-      k: A_KEY,
+      k: A_REF,
       cid: A_CID,
     },
     {
@@ -634,7 +634,7 @@ describe("further JSON faults and precedence (2-3-at-json.md)", () => {
     ["base64 with an escaped newline", withA(`${a64.slice(0, 8)}\\n${a64.slice(8)}`), "invalid-record"],
     ["base64 with padding in the middle", withA(`${a64.slice(0, 2)}==${a64.slice(4)}`), "invalid-record"],
   ];
-  for (const [name, text, expected] of faults) test(`${name}: ${expected}`, () => assert.equal(json(text, A_KEY, A_CID), expected));
+  for (const [name, text, expected] of faults) test(`${name}: ${expected}`, () => assert.equal(json(text, A_REF, A_CID), expected));
 
   test("a wrong raw link codec (dag-cbor 71) and a wrong hash code in the link: invalid-record", () => {
     for (const prefix of ["01711220", "01551320", "01551221"]) {
@@ -666,7 +666,7 @@ describe("further JSON faults and precedence (2-3-at-json.md)", () => {
     ["a correct B with a substituted blob of the right length", () => json(B_TEXT, B_KEY, B_CID, { blob: cat(B.subarray(0, -1), "79") }), "blob-mismatch"],
     ["a correct B with a supplied empty blob", () => json(B_TEXT, B_KEY, B_CID, { blob: new Uint8Array(0) }), "blob-mismatch"],
     ["inline A: a wrong key with an unrelated blob", () => json(A_TEXT, P_KEY, A_CID, blobB), "member-mismatch"],
-    ["inline A ignores an unrelated blob", () => json(A_TEXT, A_KEY, A_CID, blobB), "ok"],
+    ["inline A ignores an unrelated blob", () => json(A_TEXT, A_REF, A_CID, blobB), "ok"],
   ];
   for (const [name, run, expected] of precedence) test(`precedence, ${name}: ${expected}`, () => assert.equal(run(), expected));
 
@@ -681,13 +681,13 @@ describe("further JSON faults and precedence (2-3-at-json.md)", () => {
   });
 
   test("wrong argument kinds throw TypeError", () => {
-    const good = deliver(A_JSON, A_KEY, A_CID);
+    const good = deliver(A_JSON, A_REF, A_CID);
     const bad: unknown[] = [
       null,
       "record",
       { ...good, did: undefined },
       { ...good, collection: 1 },
-      { ...good, key: h(A_KEY) },
+      { ...good, key: h(A_REF) },
       { ...good, record: A_TEXT },
       { ...good, record: [...A_JSON] },
       { ...good, cid: undefined },
@@ -707,19 +707,19 @@ describe("bounds, budgets and retained bytes (2-3-at-json.md)", () => {
     assert.equal(MAX_JSON, 524_288);
     const padded = new Uint8Array(MAX_JSON).fill(0x20);
     padded.set(A_JSON, 1000);
-    assert.ok(checkJsonCarrier(deliver(padded, A_KEY, A_CID)).ok);
+    assert.ok(checkJsonCarrier(deliver(padded, A_REF, A_CID)).ok);
     const over = new Uint8Array(MAX_JSON + 1).fill(0x20);
     over.set(A_JSON, 1000);
-    assert.throws(() => checkJsonCarrier(deliver(over, A_KEY, A_CID)), ExecutionLimit);
-    assert.throws(() => inspectJsonDelivery(deliver(over, A_KEY, A_CID)), ExecutionLimit);
-    assert.equal(reason(checkJsonCarrier(deliver(over, A_KEY.toUpperCase(), A_CID))), "invalid-location");
-    assert.equal(reason(checkJsonCarrier({ ...deliver(over, A_KEY, A_CID), collection: "pub.rhizomatic.claim" })), "invalid-location");
+    assert.throws(() => checkJsonCarrier(deliver(over, A_REF, A_CID)), ExecutionLimit);
+    assert.throws(() => inspectJsonDelivery(deliver(over, A_REF, A_CID)), ExecutionLimit);
+    assert.equal(reason(checkJsonCarrier(deliver(over, A_REF.toUpperCase(), A_CID))), "invalid-location");
+    assert.equal(reason(checkJsonCarrier({ ...deliver(over, A_REF, A_CID), collection: "pub.rhizomatic.claim" })), "invalid-location");
   });
 
   test("an oversized shared record throws before any snapshot or read of its storage", () => {
     const record = new Uint8Array(new SharedArrayBuffer(MAX_JSON + 1));
     Object.defineProperty(record, "buffer", { get() { assert.fail("accessed the oversized backing store"); } });
-    assert.throws(() => checkJsonCarrier(deliver(record, A_KEY, A_CID)), ExecutionLimit);
+    assert.throws(() => checkJsonCarrier(deliver(record, A_REF, A_CID)), ExecutionLimit);
   });
 
   test("growth after the size check cannot change the JSON extent", () => {
@@ -732,7 +732,7 @@ describe("bounds, budgets and retained bytes (2-3-at-json.md)", () => {
     buffer.grow(MAX_JSON + 1);
     assert.equal(view.length, MAX_JSON);
     assert.equal(boundedView(record, 0, MAX_JSON), null);
-    const checked = checkJsonCarrier(deliver(view, A_KEY, A_CID));
+    const checked = checkJsonCarrier(deliver(view, A_REF, A_CID));
     assert.ok(checked.ok);
     assert.deepEqual(checked.candidate, A);
     assert.equal(buffer.byteLength, MAX_JSON + 1);
@@ -741,7 +741,7 @@ describe("bounds, budgets and retained bytes (2-3-at-json.md)", () => {
   test("an unrelated decoder failure escapes without a record refusal", (t) => {
     const limit = new RangeError("simulated host limit");
     t.mock.method(TextDecoder.prototype, "decode", () => { throw limit; });
-    assert.throws(() => inspectJsonDelivery(deliver(A_JSON, A_KEY, A_CID)), (error) => error === limit);
+    assert.throws(() => inspectJsonDelivery(deliver(A_JSON, A_REF, A_CID)), (error) => error === limit);
   });
 
   test("deeply nested invalid input below the ceiling is invalid-record without recursion", () => {
@@ -753,7 +753,7 @@ describe("bounds, budgets and retained bytes (2-3-at-json.md)", () => {
       `{"blob":{"ref":${'{"$link":'.repeat(depth / 10)}`,
     ]) {
       assert.ok(text.length < MAX_JSON);
-      assert.equal(json(text, A_KEY, A_CID), "invalid-record");
+      assert.equal(json(text, A_REF, A_CID), "invalid-record");
     }
   });
 
@@ -772,7 +772,7 @@ describe("bounds, budgets and retained bytes (2-3-at-json.md)", () => {
     assert.ok(!(checked.candidate.buffer instanceof SharedArrayBuffer));
     assert.deepEqual(checked.candidate, B);
     const inlineRecord = shared(A_JSON);
-    const inlineChecked = inspectJsonDelivery(deliver(inlineRecord, A_KEY, A_CID));
+    const inlineChecked = inspectJsonDelivery(deliver(inlineRecord, A_REF, A_CID));
     inlineRecord.fill(0x20);
     assert.ok(inlineChecked.ok);
     assert.deepEqual(inlineChecked.member, A);
@@ -800,7 +800,7 @@ describe("bounds, budgets and retained bytes (2-3-at-json.md)", () => {
   test("a caller subarray method cannot substitute the bytes read", () => {
     const record = cat("20", A_JSON, "20").subarray(1, 1 + A_JSON.length);
     Object.defineProperty(record, "subarray", { value: () => P_JSON });
-    const checked = checkJsonCarrier(deliver(record, A_KEY, A_CID));
+    const checked = checkJsonCarrier(deliver(record, A_REF, A_CID));
     assert.ok(checked.ok);
     assert.deepEqual(checked.candidate, A);
   });
@@ -808,7 +808,7 @@ describe("bounds, budgets and retained bytes (2-3-at-json.md)", () => {
   test("each field is read once, before any check", () => {
     let reads = 0;
     const counted = {
-      ...deliver(A_JSON, A_KEY, A_CID),
+      ...deliver(A_JSON, A_REF, A_CID),
       get record() {
         reads += 1;
         return reads === 1 ? A_JSON : new Uint8Array(0);
@@ -820,7 +820,7 @@ describe("bounds, budgets and retained bytes (2-3-at-json.md)", () => {
 
   test("route costs: the binary record and member are hashed, never the JSON", () => {
     const inlineWork = new Work();
-    assert.ok(checkJsonCarrier(deliver(A_JSON, A_KEY, A_CID), inlineWork).ok);
+    assert.ok(checkJsonCarrier(deliver(A_JSON, A_REF, A_CID), inlineWork).ok);
     // Copies: the decoded text, the rebuilt 118-octet record and the 78-octet member. Framing:
     // the JSON text and the 40 octets of the record layout around the payload.
     assert.deepEqual(
@@ -876,11 +876,11 @@ describe("bounds, budgets and retained bytes (2-3-at-json.md)", () => {
     });
 
     test("an earlier valid claim still verifies after a JSON record stops", () => {
-      const a = inspectJsonDelivery(deliver(A_JSON, A_KEY, A_CID));
+      const a = inspectJsonDelivery(deliver(A_JSON, A_REF, A_CID));
       const p = inspectJsonDelivery(deliver(P_JSON, P_KEY, P_CID));
       assert.ok(a.ok && p.ok);
       assert.throws(() => inspectJsonDelivery(recordOf(FIB)), ExecutionLimit);
-      const result = receiveClaim([encodeFile([a.member, p.member]).bytes], h(A_KEY));
+      const result = receiveClaim([encodeFile([a.member, p.member]).bytes], h(A_REF));
       assert.ok(result.ok);
       assert.deepEqual(result.signers, [h(K)]);
     });

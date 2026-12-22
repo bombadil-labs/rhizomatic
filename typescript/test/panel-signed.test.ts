@@ -41,7 +41,7 @@ import { ar, claimOfItems, enc, hex, itemsOf, type Items6 } from "./prefer-fixtu
 import { chooseInputs, F, I, labOf, maskOf, withheldKey, type Snapshot } from "./choose-fixture.ts";
 import { model, sha, SIGNED, SIGNED_BYTES, SIGNED_FILE, SIGNED_OCTETS, SIGNED_PIN } from "./panel-fixture.ts";
 import { rowsOf } from "./helpers/claims.ts";
-import { checkDemands, signed05, TABLE } from "./helpers/signed.ts";
+import { checkDemands, signed05, SURVIVING_PAIRS } from "./helpers/signed.ts";
 
 let graph: ProgramGraph | undefined;
 const GRAPH = () => (graph ??= graphOf(SIGNED, []));
@@ -75,7 +75,7 @@ describe("§31: PanelSigned, rebuilt", () => {
     assert.deepEqual(names.slice(44).map((n) => Buffer.from(n!.slice(2), "hex").toString()), ["offers", "cross", "pairs", "panels", "board"]);
   });
   test("the hand models give each holding's mask and surviving pairs", () => {
-    for (const [s, [mask, pairs]] of Object.entries(TABLE) as [Snapshot, (typeof TABLE)["01"]][]) {
+    for (const [s, [mask, pairs]] of Object.entries(SURVIVING_PAIRS) as [Snapshot, (typeof SURVIVING_PAIRS)["01"]][]) {
       assert.equal(maskOf(s), mask, s);
       const m = model(mask);
       assert.equal(m.pairs.map((p) => `${m.offers[p.left]!.mapping},${m.offers[p.right]!.mapping}`).join(" "), pairs, s);
@@ -84,7 +84,7 @@ describe("§31: PanelSigned, rebuilt", () => {
 });
 
 describe("§31: every holding through Replay", () => {
-  for (const s of Object.keys(TABLE) as Snapshot[]) {
+  for (const s of Object.keys(SURVIVING_PAIRS) as Snapshot[]) {
     test(`${s}: §30's Answer and Candidates at mask ${maskOf(s)}; §25's uses, entries, callbacks and authentications; the Basis calculates; verifies offline`, () => {
       const m = model(maskOf(s));
       const { o, p } = run(s);

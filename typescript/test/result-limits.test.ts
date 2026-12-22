@@ -24,7 +24,7 @@ import {
   answerItem, ar, candidatesItem, catalog, clean, envelope, exposer, hex, INSPECT_PARENT, int, pair, refusalItem, sha, tx, unhex,
   type HandField,
 } from "./result-fixture.ts";
-import { observed } from "./helpers/snapshots.ts";
+import { observed } from "./helpers/programs.ts";
 
 const observe = (g: ProgramGraph, args: [string, Value][], labels: string[], candidates: string[] = [], level: "answer" | "candidates" = "candidates") =>
   runProgramObserved(g, args, labels, level, null, [], [], [], () => true, candidates);

@@ -20,7 +20,7 @@ import {
   compareObservations, isObservation, Observation, observationField, observationFields, observationForm, observationLabels, observationRefusal,
   ObservationWork, projectObservation,
 } from "../src/observation.ts";
-import { call, arg, catQ, ECHO, ECHO_IFACE, iface, imp, INSPECT, INSPECT_IFACE, src, x, type Cat } from "./calls-fixture.ts";
+import { arg, call, catQ, ECHO, ECHO_IFACE, iface, imp, INSPECT, INSPECT_IFACE, src, x, X_KEYS, type Cat } from "./calls-fixture.ts";
 import { decl, I_, I_T, opd, program, PROGRAM_P, PROGRAM_Q, qValue, standalone, X, type Call } from "./policy-fixture.ts";
 import { answered, graphOf } from "./restrictions-helpers.ts";
 import {
@@ -28,7 +28,6 @@ import {
   TWIN_PARAMS, twinInstructions, twinMarks, unhex, value,
 } from "./observed-fixture.ts";
 import { planOf } from "./helpers/programs.ts";
-import { KX } from "./helpers/snapshots.ts";
 import { enc } from "./helpers/values.ts";
 import { catalog } from "./result-fixture.ts";
 
@@ -261,7 +260,7 @@ const PIN_INSPECT = sha(INSPECT);
 describe("observation §7: asking for more than this run computed", () => {
   const go = (labels: string[], candidates: string[], o: { pointers?: "supply" | "withhold"; log?: Call[]; decisions?: Decision[]; level?: Level } = {}) =>
     observe(INSPECT_PLAN, {
-      args: [["keys", KX()]], labels, candidates, level: o.level ?? "candidates",
+      args: [["keys", X_KEYS()]], labels, candidates, level: o.level ?? "candidates",
       table: [catalog(o.log ?? [], { pointers: o.pointers ?? "supply" })], bind: [["catalog", [0]]],
       decide: (d) => (o.decisions?.push(d), true),
     });
@@ -310,7 +309,7 @@ describe("observation §10: which results of a call can be named?", () => {
   const pin = sha(PARENT);
   const go = (graph: ProgramGraph, candidates: string[], o: { pointers?: "supply" | "withhold"; log?: Call[]; decide?: (d: Decision) => boolean; meter?: ProgramWork; level?: Level } = {}) =>
     observe(graph, {
-      args: [["keys", KX()]], labels: ["queue"], candidates, level: o.level ?? "candidates", table: [catalog(o.log ?? [], { pointers: o.pointers ?? "supply" })],
+      args: [["keys", X_KEYS()]], labels: ["queue"], candidates, level: o.level ?? "candidates", table: [catalog(o.log ?? [], { pointers: o.pointers ?? "supply" })],
       bind: [["evidence", [0]]], ...(o.decide === undefined ? {} : { decide: o.decide }), ...(o.meter === undefined ? {} : { meter: o.meter }),
     });
   /** The six decisions of the parent, in binding-walk order (3.43): execution, the root slot, the call's arguments, the child's slot and two keys. */
@@ -378,7 +377,7 @@ describe("observation §10: which results of a call can be named?", () => {
     const seen: Decision[] = [];
     for (const candidates of [[], ["flags"], ["nope", "nope"]]) {
       const r = observe(planOf(PARENT), {
-        args: [["keys", KX()]], labels: ["queue"], candidates, table: [catalog([])], bind: [["evidence", [0]]], decide: (d) => (seen.push(d), true),
+        args: [["keys", X_KEYS()]], labels: ["queue"], candidates, table: [catalog([])], bind: [["evidence", [0]]], decide: (d) => (seen.push(d), true),
       });
       assert.equal(site(r), "invalid-program [[\"imports\",0]]");
       assert.deepEqual(observationRefusal(r.observation), { reason: "invalid-program", site: [["imports", 0]] });
@@ -399,7 +398,7 @@ describe("observation §10: which results of a call can be named?", () => {
   }));
   const ge = graphOf(ECHO_PARENT, [ECHO]);
   const echo = (labels: string[], candidates: string[], body: "miss" | "withhold", log: Call[] = [], level: Level = "candidates") => observe(ge, {
-    args: [["keys", KX()]], labels, candidates, level, table: [catalog(log, { body })], bind: [["catalog", [0]]],
+    args: [["keys", X_KEYS()]], labels, candidates, level, table: [catalog(log, { body })], bind: [["catalog", [0]]],
   });
   test("Echo: select repeated; looked, original or both are valid; looked is a designated empty relation, keys an argument of the call", () => {
     for (const candidates of [["looked"], ["original"], ["original", "looked"], ["looked", "original"]]) {
@@ -760,10 +759,10 @@ describe("host inputs and the execution decision", () => {
     assert.equal(site(observe(TWIN_PLAN, { args: [["t", value(ONE_ROW)]], labels: ["keep"], candidates: ["input"] })), "invalid-binding [[\"parameters\",0]]");
     // A slotted root: a bad designation precedes a missing slot, and no slot or key decision follows.
     const seen2: Decision[] = [];
-    const r2 = observe(INSPECT_PLAN, { args: [["keys", KX()]], labels: ["present"], candidates: ["marked"], table: [catalog([])], bind: [], decide: (d) => (seen2.push(d), true) });
+    const r2 = observe(INSPECT_PLAN, { args: [["keys", X_KEYS()]], labels: ["present"], candidates: ["marked"], table: [catalog([])], bind: [], decide: (d) => (seen2.push(d), true) });
     assert.equal(site(r2), ROOT);
     assert.equal(seen2.length, 1);
-    assert.equal(site(observe(INSPECT_PLAN, { args: [["keys", KX()]], labels: ["marked"], candidates: ["present"], table: [catalog([])], bind: [] })), "invalid-binding [[\"slots\",0]]");
+    assert.equal(site(observe(INSPECT_PLAN, { args: [["keys", X_KEYS()]], labels: ["marked"], candidates: ["present"], table: [catalog([])], bind: [] })), "invalid-binding [[\"slots\",0]]");
   });
   test("malformed lists, non-string entries, holes, inherited entries and unknown levels throw TypeError before any decision", () => {
     let asked = 0;
@@ -889,7 +888,7 @@ describe("handles, positions and copies", () => {
     (c.operand as { parameter: number }).parameter = 9;
     assert.deepEqual(runCandidate(r.run, 0).operand, { kind: "parameter", parameter: 0 });
     const refused = observe(INSPECT_PLAN, {
-      args: [["keys", KX()]], labels: ["marked"], candidates: ["present"], table: [catalog([], { pointers: "withhold" })], bind: [["catalog", [0]]],
+      args: [["keys", X_KEYS()]], labels: ["marked"], candidates: ["present"], table: [catalog([], { pointers: "withhold" })], bind: [["catalog", [0]]],
     }).observation;
     const site1 = observationRefusal(refused);
     (site1.site as unknown as unknown[][])[0]![1] = 99;
@@ -909,7 +908,7 @@ describe("handles, positions and copies", () => {
     let armed = false;
     const guard = () => { if (armed) throw new Error("armed"); };
     const r = succeeded(observe(INSPECT_PLAN, {
-      args: [["keys", KX()]], labels: ["marked"], candidates: ["present"], table: [catalog([], { pointers: "supply" }, guard)], bind: [["catalog", [0]]],
+      args: [["keys", X_KEYS()]], labels: ["marked"], candidates: ["present"], table: [catalog([], { pointers: "supply" }, guard)], bind: [["catalog", [0]]],
       decide: () => { guard(); return true; },
     }));
     armed = true;
@@ -960,7 +959,7 @@ describe("meters and limits", () => {
     for (const candidates of [[], ["present"]]) {
       const log: Call[] = [];
       const meter = new ProgramWork();
-      succeeded(observe(INSPECT_PLAN, { args: [["keys", KX()]], labels: ["marked"], candidates, table: [catalog(log, { pointers: "supply" })], bind: [["catalog", [0]]], meter }));
+      succeeded(observe(INSPECT_PLAN, { args: [["keys", X_KEYS()]], labels: ["marked"], candidates, table: [catalog(log, { pointers: "supply" })], bind: [["catalog", [0]]], meter }));
       assert.deepEqual(answered(log), [catQ(C1, "body", x), catQ(C1, "pointers", x)]);
       assert.deepEqual([meter.steps, meter.executed, meter.widths, meter.resultRows], [2, 5, 2, 1]);
     }

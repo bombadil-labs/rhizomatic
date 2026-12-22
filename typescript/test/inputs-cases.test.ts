@@ -20,7 +20,7 @@ import { graphOf, lazyValue } from "./restrictions-helpers.ts";
 import { decl, I_, I_T, OK_FIELD, OK_T, opd, program, X } from "./policy-fixture.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
 import { CAUSES_T, correctOp, DECISIONS_T, ROLES_T, ruleOf, RX, TEST0, TEST1 } from "./handoff-fixture.ts";
-import { R_GRAPH } from "./helpers/inputs.ts";
+import { R_GRAPH } from "./produce-fixture.ts";
 
 // ---------------------------------------------------------------------------------------------
 // One parent with two sites of one child, three equal producers and an ignored argument

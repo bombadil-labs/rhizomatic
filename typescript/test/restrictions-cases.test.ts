@@ -23,7 +23,8 @@ import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/se
 import { LIMITS } from "../src/internal/totals.ts";
 import { listed } from "./computed-fixture.ts";
 import {
-  arg, call, ECHO, ECHO_IFACE, EMPTY_H as EMPTY_HC, GATE, iface, imp, INSPECT, INSPECT_IFACE, POLICY, port, src, x, X_HEADERS, X_POINTERS, XB,
+  arg, call, ECHO, ECHO_IFACE, EMPTY_H as EMPTY_HC, GATE, iface, imp, INSPECT, INSPECT_IFACE, POLICY, port, src, x, X_HEADERS, X_KEYS,
+  X_POINTERS, XB,
 } from "./calls-fixture.ts";
 import {
   callsFor, clean, COMPARE as COMPARE_10, decl, EMPTY_H, H_T, HEADERS_BN, HEADERS_N, hex, I_, I_T, mb, opd,
@@ -36,7 +37,6 @@ import {
   answered, ARGS, BIND, BOTH, enc, entriesOf, go, graphOf, ins, lazyValue, missesOf, oracle, ORACLE, out, permitAll, ran, refusal, RESTRICT,
   ROOT, routeColumn, sitesOf, slotAt, slotsOf, value, WINDOW_GRAPH, type Scope,
 } from "./restrictions-helpers.ts";
-import { KX } from "./helpers/snapshots.ts";
 
 const REPORT = standalone("06", bs(o1));
 const G1 = gValue(sha(LAB_FILE("roster-1.cbor")), "01", [K]);
@@ -86,7 +86,7 @@ describe("programs §2 in a context: key flows at undemanded reads", () => {
   test("deny the key flow at Inspect's pointers read: present alone refuses at 2, through the parent at 0/2, sending no key", () => {
     const log: Call[] = [];
     const run = (g: ReturnType<typeof inspect>, labels: string[], bind: Assignment[], decide: (d: Decision) => boolean) =>
-      refusal(runProgramContext(g, [["keys", KX()]], labels, null, cols(log), bind, [], decide));
+      refusal(runProgramContext(g, [["keys", X_KEYS()]], labels, null, cols(log), bind, [], decide));
     assert.equal(run(inspect(), ["present"], [["catalog", [0]]], denying(["key", [], 2]).decide), `invalid-binding ${ins(2)}`);
     assert.equal(run(viaParent(), ["queue"], [["evidence", [0]]], denying(["key", [0], 2]).decide), `invalid-binding ${ins(0, 2)}`);
     assert.deepEqual(log, []);
@@ -116,11 +116,11 @@ describe("programs §3 in a context: argument disclosures", () => {
     const g = graphOf(parent, [ECHO]);
     const cols = [routeColumn("C", LAB_AT, catalogStore(LAB_AT, { body: "withhold" }), log)];
     const o = denying(["argument", [], 2]);
-    assert.equal(refusal(runProgramContext(g, [["keys", KX()]], ["original"], null, cols, [["catalog", [0]]], [], o.decide)), `invalid-binding ${ins(2)}`);
+    assert.equal(refusal(runProgramContext(g, [["keys", X_KEYS()]], ["original"], null, cols, [["catalog", [0]]], [], o.decide)), `invalid-binding ${ins(2)}`);
     assert.deepEqual(log, []);
     // The disclosure is decided even though Echo never reads second and the call has no slot.
     assert.deepEqual(o.seen.map((d) => d.kind), ["execution", "slot", "key", "argument"]);
-    assert.deepEqual(out(runProgramContext(g, [["keys", KX()]], ["original"], null, cols, [["catalog", [0]]], [], permitAll().decide)), [["original", clean(qValue([x]))]]);
+    assert.deepEqual(out(runProgramContext(g, [["keys", X_KEYS()]], ["original"], null, cols, [["catalog", [0]]], [], permitAll().decide)), [["original", clean(qValue([x]))]]);
   });
 
   test("a call with no arguments still needs its disclosure decision; a denial belongs to that call", () => {
@@ -165,7 +165,7 @@ describe("programs §4 in a context: authority across calls", () => {
   ];
   const run = (o: { restrictions?: Restriction[]; bind?: Assignment[]; c?: ContextColumn[]; log?: Call[]; keys?: boolean; clock?: bigint | null | "missing";
     decide?: (d: Decision) => boolean } = {}) =>
-    runProgramContext(g(), o.keys === false ? [] : [["keys", KX()]], ["queue"], o.clock === undefined ? null : o.clock, o.c ?? cols(o.log ?? []),
+    runProgramContext(g(), o.keys === false ? [] : [["keys", X_KEYS()]], ["queue"], o.clock === undefined ? null : o.clock, o.c ?? cols(o.log ?? []),
       o.bind ?? [["evidence", [0]]], o.restrictions ?? [], o.decide ?? permitAll().decide);
 
   test("Lab unchanged gives {(x)} from Lab; restricted to LabPublic with its covered miss gives ∅ from LabPublic", () => {
@@ -248,7 +248,7 @@ describe("programs §6 in a context: a refusal after a passing child", () => {
     return [routeColumn("Lab", LAB_AT, catalogStore(LAB_AT), log), routeColumn("Mirror", mirror, catalogStore(mirror, { body: "miss" }), log)];
   };
   const run = (labels: string[], c: ContextColumn[]) =>
-    runProgramContext(g(), [["keys", KX()]], labels, null, c, [["first", [0]], ["second", [1]]], [], permitAll().decide);
+    runProgramContext(g(), [["keys", X_KEYS()]], labels, null, c, [["first", [0]], ["second", [1]]], [], permitAll().decide);
 
   test("Mirror at Lab's coordinates contradicts the first call: incomplete at instructions[1]/instructions[0] in either order", () => {
     for (const labels of [["p", "m"], ["m", "p"]]) {

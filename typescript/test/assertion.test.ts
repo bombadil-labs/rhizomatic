@@ -16,7 +16,8 @@ import {
   type Target,
 } from "../src/assertion.ts";
 import { corpusRows, dir, inventoryFailures, raw, runner, suite, write, type Row } from "./claim-corpus.ts";
-import { A_REF, B_REF, h, hx } from "./helpers/cbor.ts";
+import { A_REF, B_REF, h } from "./helpers/cbor.ts";
+import { hex } from "./hand.ts";
 
 const K = h("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a");
 const A_HEAD = `88 74 7268697a6f6d617469632e617373657274696f6e 02 69 707265766965772e31
@@ -50,12 +51,12 @@ const typedB = body(
 
 function outcome(bytes: Uint8Array, pin?: Uint8Array): string {
   const result = decodeAssertion(bytes, pin);
-  return result.ok ? `ok ${hx(result.ref)}` : result.reason;
+  return result.ok ? `ok ${hex(result.ref)}` : result.reason;
 }
 
 function encoded(value: unknown): string {
   const result = encodeAssertion(value as AssertionBody);
-  return result.ok ? `ok ${hx(result.bytes)} ${hx(result.ref)}` : result.reason;
+  return result.ok ? `ok ${hex(result.bytes)} ${hex(result.ref)}` : result.reason;
 }
 
 const bodyRows = corpusRows.filter(([, operation]) => operation === "body");
@@ -94,8 +95,8 @@ describe("the distributed corpus, body rows only", () => {
       successes += 1;
       const again = encodeAssertion(decoded.body);
       assert.ok(again.ok, id);
-      assert.equal(hx(again.bytes), bytesHex, id);
-      assert.equal(hx(again.ref), hx(decoded.ref), id);
+      assert.equal(hex(again.bytes), bytesHex, id);
+      assert.equal(hex(again.ref), hex(decoded.ref), id);
     }
     assert.equal(successes, 17);
   });
@@ -106,16 +107,16 @@ describe("A and B from typed values", () => {
     const result = encodeAssertion(typedA);
     assert.ok(result.ok);
     assert.equal(result.bytes.length, 78);
-    assert.equal(hx(result.bytes), hx(A));
-    assert.equal(hx(result.ref), A_REF);
+    assert.equal(hex(result.bytes), hex(A));
+    assert.equal(hex(result.ref), A_REF);
   });
 
   test("B is 89 octets with its Ref", () => {
     const result = encodeAssertion(typedB);
     assert.ok(result.ok);
     assert.equal(result.bytes.length, 89);
-    assert.equal(hx(result.bytes), hx(B));
-    assert.equal(hx(result.ref), B_REF);
+    assert.equal(hex(result.bytes), hex(B));
+    assert.equal(hex(result.ref), B_REF);
   });
 
   test("decoding B yields the typed body", () => {
@@ -127,18 +128,18 @@ describe("A and B from typed values", () => {
 
 describe("checks beyond the JSON suite", () => {
   test("an empty context on B's Entity pointer is an invalid body", () => {
-    assert.equal(outcome(h(hx(B).replace(/6163$/, "60"))), "invalid-body");
+    assert.equal(outcome(h(hex(B).replace(/6163$/, "60"))), "invalid-body");
   });
 
   test("a 31-octet author is an invalid body", () => {
-    const short = h(hx(A).replace("5820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+    const short = h(hex(A).replace("5820d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
       "581fd75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f70751"));
     assert.equal(short.length, 77);
     assert.equal(outcome(short), "invalid-body");
   });
 
   test("generation Text \"2\" is unsupported", () => {
-    assert.equal(outcome(h(hx(A).replace("6e0269", "6e613269"))), "unsupported");
+    assert.equal(outcome(h(hex(A).replace("6e0269", "6e613269"))), "unsupported");
   });
 });
 
@@ -218,7 +219,7 @@ describe("caller memory", () => {
     assert.ok(result.ok);
     input.fill(0);
     assert.deepEqual(result.body, typedB);
-    assert.equal(hx(result.ref), B_REF);
+    assert.equal(hex(result.ref), B_REF);
   });
 
   test("a shared body supplies the same bytes to the reader and the hash", (t) => {
@@ -250,10 +251,10 @@ describe("caller memory", () => {
     const name = h("41");
     const result = encodeAssertion(body([at({ kind: "entity", name }, "c")], { author }));
     assert.ok(result.ok);
-    const before = hx(result.bytes);
+    const before = hex(result.bytes);
     author.fill(0);
     name.fill(0);
-    assert.equal(hx(result.bytes), before);
+    assert.equal(hex(result.bytes), before);
   });
 });
 
@@ -290,7 +291,7 @@ describe("argument-width boundaries", () => {
     test(`Time ${microseconds} in both directions`, () => {
       const value = body([at({ kind: "time", microseconds })]);
       const bytes = aWith(target);
-      assert.equal(encoded(value), `ok ${hx(bytes)} ${ref}`);
+      assert.equal(encoded(value), `ok ${hex(bytes)} ${ref}`);
       const decoded = decodeAssertion(bytes, h(ref));
       assert.ok(decoded.ok);
       assert.deepEqual(decoded.body, value);
@@ -312,11 +313,11 @@ describe("argument-width boundaries", () => {
       const bytes = aWith(`82 02 ${header} ${"61".repeat(length)}`);
       const result = encodeAssertion(value);
       assert.ok(result.ok);
-      assert.equal(hx(result.bytes), hx(bytes));
+      assert.equal(hex(result.bytes), hex(bytes));
       const decoded = decodeAssertion(bytes);
       assert.ok(decoded.ok);
       assert.deepEqual(decoded.body, value);
-      assert.equal(hx(decoded.ref), hx(result.ref));
+      assert.equal(hex(decoded.ref), hex(result.ref));
     }
   });
 
@@ -346,18 +347,18 @@ describe("refusal order and bounded work", () => {
 
   test("an extra item in a target or pointer violates the body layout", () => {
     assert.equal(outcome(aWith("83 00 f5 f6")), "invalid-body");
-    const extra = hx(A).replace(/83(61788200f5f6)$/, "84$1f6");
+    const extra = hex(A).replace(/83(61788200f5f6)$/, "84$1f6");
     assert.equal(outcome(h(extra)), "invalid-body");
   });
 
   test("framing decides before the pin", () => {
-    assert.equal(outcome(h(hx(A).replace("6e0269", "6e180269")), wrongPin), "invalid-encoding");
-    assert.equal(outcome(h(hx(A).replace("6e0269", "6e0369").slice(0, -2)), wrongPin), "invalid-encoding");
+    assert.equal(outcome(h(hex(A).replace("6e0269", "6e180269")), wrongPin), "invalid-encoding");
+    assert.equal(outcome(h(hex(A).replace("6e0269", "6e0369").slice(0, -2)), wrongPin), "invalid-encoding");
   });
 
   test("binding and layout decide before the pin", () => {
-    assert.equal(outcome(h(hx(A).replace("6e0269", "6e0369")), wrongPin), "unsupported");
-    assert.equal(outcome(h(hx(A).replace(/818361788200f5f6$/, "80")), wrongPin), "invalid-body");
+    assert.equal(outcome(h(hex(A).replace("6e0269", "6e0369")), wrongPin), "unsupported");
+    assert.equal(outcome(h(hex(A).replace(/818361788200f5f6$/, "80")), wrongPin), "invalid-body");
   });
 
   test("100,000 singleton wrappers around false are an invalid body; truncated, an invalid encoding", () => {

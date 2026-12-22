@@ -18,6 +18,8 @@ import {
   type Decision, type ObservedResult, type ProgramGraph, type ProgramRun,
 } from "../src/program.ts";
 import { compareObservations, observationField, observationFields, observationForm, projectObservation, type Observation } from "../src/observation.ts";
+import type { Inputs } from "./produce-fixture.ts";
+import { selectionOf } from "./root-fixture.ts";
 import { arrayItems } from "./computed-fixture.ts";
 import { fresh } from "./computed-fixture.ts";
 import { hd } from "./hand.ts";
@@ -200,4 +202,13 @@ export const usedKeys = (run: ProgramRun) => {
     const f = sharedEntryFields(shared, sharedUse(shared, u).entry);
     return `${f.name}:${hex(encodeRequest(f.request))}`;
   });
+};
+export const tool = (which: "connect01" | "connect05" | "loose01", withhold: ReadonlySet<string> = new Set()): Inputs => {
+  const c = which === "connect05" ? CASE["05"] : CASE["01"];
+  const root = which === "loose01" ? LOOSE : CONNECT;
+  const uses = () => (which === "loose01" ? looseUses(c) : usesOf(c));
+  return {
+    selection: () => selectionOf(root, []), args: argsOf, answers: ["answer"], candidates: ["contributors"], level: "replay",
+    table: (log) => tableOf(labFor(c, uses(), withhold), log as Call[]), assignments: bindOf(),
+  };
 };

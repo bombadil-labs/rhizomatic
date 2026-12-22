@@ -24,10 +24,10 @@ import {
 } from "../src/file.ts";
 import { framed } from "../src/restricted.ts";
 import { CORPUS, corpusRows, dir, inventoryFailures, raw, runner, suite, write, type Row } from "./claim-corpus.ts";
-import { J, K } from "./hand.ts";
-import { A_REF, B_REF, cat, h, hx } from "./helpers/cbor.ts";
+import { hex, J, K } from "./hand.ts";
+import { A_REF, B_REF, cat, h } from "./helpers/cbor.ts";
 
-const text = (value: string): string => hx(Buffer.from(value, "ascii"));
+const text = (value: string): string => hex(Buffer.from(value, "ascii"));
 
 const A_HEAD = `88 74 7268697a6f6d617469632e617373657274696f6e 02 69 707265766965772e31
   5820 ${K} f6 f6 f6 81 83 6178`;
@@ -58,12 +58,12 @@ const PREFIX = "84 6f 7268697a6f6d617469632e66696c65 02 69 707265766965772e31";
 const FILE_DOMAIN = "6f 7268697a6f6d617469632e66696c65";
 const head = (major: number, n: number): string =>
   n < 24
-    ? hx(Uint8Array.of((major << 5) | n))
+    ? hex(Uint8Array.of((major << 5) | n))
     : n < 0x100
-      ? hx(Uint8Array.of((major << 5) | 24, n))
+      ? hex(Uint8Array.of((major << 5) | 24, n))
       : n < 0x10000
-        ? hx(Uint8Array.of((major << 5) | 25, n >> 8, n & 0xff))
-        : hx(Uint8Array.of((major << 5) | 26, n >>> 24, (n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff));
+        ? hex(Uint8Array.of((major << 5) | 25, n >> 8, n & 0xff))
+        : hex(Uint8Array.of((major << 5) | 26, n >>> 24, (n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff));
 /** A file of these members in exactly the order given. No sorting: the test states the order. */
 const fileOf = (...members: Uint8Array[]): Uint8Array =>
   cat(PREFIX, head(4, members.length), ...members.flatMap((m) => [head(2, m.length), m]));
@@ -93,12 +93,12 @@ const CLAIM_CBOR = new Uint8Array(readFileSync(new URL("../../vectors/alg2/files
 /** The portable fields of a receive success, or the refusal with its location. */
 function portable(result: ReceiveResult): unknown {
   if (!result.ok) return [result.reason, result.file, result.member];
-  return ["ok", result.verified.map(hx), result.signers.map(hx), result.author];
+  return ["ok", result.verified.map(hex), result.signers.map(hex), result.author];
 }
 const received = (files: Uint8Array[], ref = A_REF): ReceiveResult => receiveClaim(files, h(ref));
 const exported = (body: Uint8Array, proofs: Uint8Array[]): string => {
   const result = exportClaim(body, proofs);
-  return result.ok ? hx(result.bytes) : result.reason;
+  return result.ok ? hex(result.bytes) : result.reason;
 };
 const fileOutcome = (bytes: Uint8Array, pin?: string): unknown => {
   const result = inspectFile(bytes, pin === undefined ? undefined : h(pin));
@@ -164,7 +164,7 @@ describe("the full claim-1 suite through the command", () => {
       const result = inspectFile(h(fileHex as string), pin === null ? undefined : h(pin as string));
       if (!result.ok) continue;
       accepted += 1;
-      assert.equal(hx(encodeFile(result.members.map(({ bytes }) => bytes)).bytes), fileHex, id);
+      assert.equal(hex(encodeFile(result.members.map(({ bytes }) => bytes)).bytes), fileHex, id);
     }
     assert.equal(accepted, 10);
   });
@@ -201,7 +201,7 @@ describe("the claim runner command with file, export and receive rows", () => {
     const run = runner(write("member.json", suite(changed("whole", (row) => ((row[3] as unknown[])[1] = ["body", "proof"])))));
     assert.equal(run.status, 1);
     assert.match(run.stderr, /^mismatch: whole$/m);
-    const file = runner(write("export.json", suite(changed("signed", (row) => ((row[3] as unknown[])[1] = hx(CLAIM).slice(2))))));
+    const file = runner(write("export.json", suite(changed("signed", (row) => ((row[3] as unknown[])[1] = hex(CLAIM).slice(2))))));
     assert.equal(file.status, 1);
     assert.match(file.stderr, /^mismatch: signed$/m);
   });
@@ -219,7 +219,7 @@ describe("the claim runner command with file, export and receive rows", () => {
     refused("receive-signer.json", changed("co", (row) => ((row[3] as string[][])[2]![0] = J.slice(2))), /invalid hex/);
     refused("receive-author.json", changed("co", (row) => ((row[3] as unknown[])[3] = "false")), /expected author/);
     refused("receive-arity.json", changed("co", (row) => (row[3] as unknown[]).pop()), /expected an array of 4/);
-    refused("receive-files.json", changed("co", (row) => (row[2][0] = hx(CLAIM))), /expected an array/);
+    refused("receive-files.json", changed("co", (row) => (row[2][0] = hex(CLAIM))), /expected an array/);
     refused("receive-ref.json", changed("co", (row) => (row[2][1] = A_REF.slice(2))), /invalid hex/);
   });
 
@@ -230,11 +230,11 @@ describe("the claim runner command with file, export and receive rows", () => {
   });
 
   test("a late failed export or receive precondition fails the run with no rows", () => {
-    refused("late-export.json", changed("other-body", (row) => (row[2][0] = hx(A.subarray(0, 77)))), /export input body is refused/);
-    refused("late-receive.json", changed("three", (row) => (row[2][0] = [hx(CLAIM), `${hx(CLAIM)}f6`])), /refused \(invalid-encoding at file 1\)/);
+    refused("late-export.json", changed("other-body", (row) => (row[2][0] = hex(A.subarray(0, 77)))), /export input body is refused/);
+    refused("late-receive.json", changed("three", (row) => (row[2][0] = [hex(CLAIM), `${hex(CLAIM)}f6`])), /refused \(invalid-encoding at file 1\)/);
     refused(
       "late-member.json",
-      changed("three", (row) => (row[2][0] = [hx(fileOf(h("86"), A))])),
+      changed("three", (row) => (row[2][0] = [hex(fileOf(h("86"), A))])),
       /refused \(invalid-encoding at file 0 member 0\)/,
     );
   });
@@ -246,7 +246,7 @@ describe("the claim runner command with file, export and receive rows", () => {
   // that differs from the claim-1 expectation; no program member reaches the late host stop.
   test("a batch program member in a file row is an accepted program, a mismatch against the claim-1 expectation (3.65)", () => {
     assert.equal(BATCH_P.length, 119);
-    const run = runner(write("program.json", suite(changed("whole", (row) => (row[2] = [hx(fileOf(BATCH_P, A)), null])))));
+    const run = runner(write("program.json", suite(changed("whole", (row) => (row[2] = [hex(fileOf(BATCH_P, A)), null])))));
     assert.equal(run.status, 1, run.stderr);
     assert.match(run.stderr, /^mismatch: whole$/m);
     const actual = JSON.parse(run.stdout) as [string, unknown][];
@@ -255,7 +255,7 @@ describe("the claim runner command with file, export and receive rows", () => {
 
   test("a short program member is an ordinary refusal row, a mismatch against the claim-1 expectation", () => {
     const program = h(`83 72 ${text("rhizomatic.program")} ${BINDING}`);
-    const run = runner(write("short-program.json", suite(changed("whole", (row) => (row[2] = [hx(fileOf(program, A)), null])))));
+    const run = runner(write("short-program.json", suite(changed("whole", (row) => (row[2] = [hex(fileOf(program, A)), null])))));
     assert.equal(run.status, 1, run.stderr);
     assert.match(run.stderr, /^mismatch: whole$/m);
     const actual = JSON.parse(run.stdout) as [string, unknown][];
@@ -286,20 +286,20 @@ describe("the envelope of 16 §1", () => {
     for (const [file, members, length, digest] of table) {
       assert.equal(file.length, length);
       const written = encodeFile(members);
-      assert.equal(hx(written.bytes), hx(file));
-      assert.equal(hx(written.digest), digest);
+      assert.equal(hex(written.bytes), hex(file));
+      assert.equal(hex(written.digest), digest);
       const read = readFile(file, h(digest));
       assert.ok(read.ok);
-      assert.equal(hx(read.digest), digest);
+      assert.equal(hex(read.digest), digest);
     }
-    assert.equal(hx(CLAIM_CBOR), hx(CLAIM), "the distributed claim.cbor");
+    assert.equal(hex(CLAIM_CBOR), hex(CLAIM), "the distributed claim.cbor");
   });
 
   test("duplicate input collapses; the writer sorts by member octets, not by length", () => {
-    assert.equal(hx(encodeFile([A, P, A, P, P]).bytes), hx(CLAIM));
+    assert.equal(hex(encodeFile([A, P, A, P, P]).bytes), hex(CLAIM));
     // 01 02 is longer than 02 but sorts first; 01 is a proper prefix of 01 00 and sorts first.
-    assert.equal(hx(encodeFile([h("02"), h("0102")]).bytes), hx(fileOf(h("0102"), h("02"))));
-    assert.equal(hx(encodeFile([h("0100"), h("01")]).bytes), hx(fileOf(h("01"), h("0100"))));
+    assert.equal(hex(encodeFile([h("02"), h("0102")]).bytes), hex(fileOf(h("0102"), h("02"))));
+    assert.equal(hex(encodeFile([h("0100"), h("01")]).bytes), hex(fileOf(h("01"), h("0100"))));
     assert.deepEqual(fileOutcome(fileOf(h("02"), h("0102"))), "invalid-file");
     assert.deepEqual(fileOutcome(fileOf(h("0100"), h("01"))), "invalid-file");
     assert.deepEqual(fileOutcome(fileOf(h("01"), h("01"))), "invalid-file");
@@ -309,15 +309,15 @@ describe("the envelope of 16 §1", () => {
     assert.throws(() => encodeFile([A, new Uint8Array(0)]), TypeError);
     assert.throws(() => encodeFile(A as never), TypeError);
     assert.throws(() => encodeFile(["88"] as never), TypeError);
-    assert.throws(() => readFile(hx(CLAIM) as never), TypeError);
+    assert.throws(() => readFile(hex(CLAIM) as never), TypeError);
     assert.throws(() => readFile(CLAIM, new Uint8Array(31)), TypeError);
   });
 
   test("an extra file field is invalid-file before member inspection", () => {
-    const extra = cat("85", hx(CLAIM).slice(2), "f6");
+    const extra = cat("85", hex(CLAIM).slice(2), "f6");
     assert.equal(fileOutcome(extra), "invalid-file");
     // Even when a member would be inspected (formerly a local stop, 3.65 accepts it), nothing is inspected.
-    assert.equal(fileOutcome(cat("85", hx(fileOf(BATCH_P)).slice(2), "f6")), "invalid-file");
+    assert.equal(fileOutcome(cat("85", hex(fileOf(BATCH_P)).slice(2), "f6")), "invalid-file");
   });
 
   test("each edit of claim.cbor gives its first outcome (brief table)", () => {
@@ -327,7 +327,7 @@ describe("the envelope of 16 §1", () => {
     const profile2 = new Uint8Array(CLAIM);
     assert.equal(profile2[27], 0x31);
     profile2[27] = 0x32;
-    const items = hx(CLAIM).slice(PREFIX.replace(/\s+/g, "").length);
+    const items = hex(CLAIM).slice(PREFIX.replace(/\s+/g, "").length);
     const table: [Uint8Array, string][] = [
       [lastDomain, "invalid-encoding"],
       [profile2, "unsupported"],
@@ -338,24 +338,24 @@ describe("the envelope of 16 §1", () => {
       [h(`${PREFIX} 40`), "invalid-file"],
       [h(`${PREFIX} 42 5858`), "invalid-file"],
     ];
-    for (const [bytes, expected] of table) assert.equal(fileOutcome(bytes), expected, hx(bytes));
+    for (const [bytes, expected] of table) assert.equal(fileOutcome(bytes), expected, hex(bytes));
   });
 
   test("the envelope and member decisions of files.md §3", () => {
-    const pHeader = hx(CLAIM).indexOf("58a786");
+    const pHeader = hex(CLAIM).indexOf("58a786");
     const message = fileOf(MESSAGE, A);
     const genP = new Uint8Array(P);
     assert.equal(genP[22], 0x02);
     genP[22] = 0x03;
-    const gen3 = (bytes: Uint8Array) => h(hx(bytes).replace(/^(846f7268697a6f6d617469632e66696c65)02/, "$103"));
+    const gen3 = (bytes: Uint8Array) => h(hex(bytes).replace(/^(846f7268697a6f6d617469632e66696c65)02/, "$103"));
     const table: [Uint8Array, unknown, string?][] = [
       [cat(CLAIM, "f6"), "invalid-encoding"],
       [gen3(CLAIM).subarray(0, 277), "invalid-encoding"],
-      [h(hx(CLAIM).slice(0, pHeader) + "5900a7" + hx(CLAIM).slice(pHeader + 4)), "invalid-encoding"],
+      [h(hex(CLAIM).slice(0, pHeader) + "5900a7" + hex(CLAIM).slice(pHeader + 4)), "invalid-encoding"],
       [gen3(fileOf(A, P)), "unsupported"],
       [fileOf(A, P), "invalid-file"],
       [fileOf(P, P, A), "invalid-file"],
-      [cat(PREFIX, "83 40", hx(fileOf(P, A)).slice(58)), "invalid-file"],
+      [cat(PREFIX, "83 40", hex(fileOf(P, A)).slice(58)), "invalid-file"],
       [cat(PREFIX, "81", A), "invalid-file"],
       [EMPTY, "address-mismatch", CLAIM_SHA256],
       [fileOf(h("86"), A), ["invalid-encoding", "body"]],
@@ -363,7 +363,7 @@ describe("the envelope of 16 §1", () => {
       [message, ["invalid-encoding", "body"]],
       [fileOf(CLAIM), ["invalid-encoding"]],
     ];
-    for (const [bytes, expected, pin] of table) assert.deepEqual(fileOutcome(bytes, pin), expected, hx(bytes));
+    for (const [bytes, expected, pin] of table) assert.deepEqual(fileOutcome(bytes, pin), expected, hex(bytes));
   });
 
   test("a wrong pin on a valid envelope with a malformed member gives address-mismatch", () => {
@@ -390,8 +390,8 @@ describe("the envelope of 16 §1", () => {
     const read = readFile(input);
     assert.ok(read.ok);
     input.fill(0);
-    assert.deepEqual(read.members.map(hx), [hx(P), hx(A)]);
-    assert.equal(hx(read.digest), CLAIM_SHA256);
+    assert.deepEqual(read.members.map(hex), [hex(P), hex(A)]);
+    assert.equal(hex(read.digest), CLAIM_SHA256);
   });
 
   test("a file in a SharedArrayBuffer is read from a stable copy", () => {
@@ -399,13 +399,13 @@ describe("the envelope of 16 §1", () => {
     shared.set(CLAIM);
     const read = readFile(shared, h(CLAIM_SHA256));
     assert.ok(read.ok);
-    assert.deepEqual(read.members.map(hx), [hx(P), hx(A)]);
+    assert.deepEqual(read.members.map(hex), [hex(P), hex(A)]);
   });
 });
 
 describe("members under 16 §2", () => {
   const unimplemented = (domain: string, generation = "02") =>
-    h(`83 ${hx(Uint8Array.of(0x60 + domain.length))} ${text(domain)} ${generation} 69 707265766965772e31`);
+    h(`83 ${hex(Uint8Array.of(0x60 + domain.length))} ${text(domain)} ${generation} 69 707265766965772e31`);
 
   // Superseded by slice 4.21: each of the ten later domains reaches its own standalone reader.
   // files.md §4, "Check order", gives the short-item refusals in table order (vectors, not witness).
@@ -439,7 +439,7 @@ describe("members under 16 §2", () => {
       if (domain === "rhizomatic.program") assert.deepEqual(outcome, { kind: "refused", reason: "invalid-program", site: [] });
       assert.deepEqual(inspectMember(unimplemented(domain, "03")), { kind: "refused", reason: "unsupported" }, domain);
       assert.deepEqual(
-        inspectMember(h(`81 ${hx(Uint8Array.of(0x60 + domain.length))} ${text(domain)}`)),
+        inspectMember(h(`81 ${hex(Uint8Array.of(0x60 + domain.length))} ${text(domain)}`)),
         { kind: "refused", reason: "unsupported" },
         domain,
       );
@@ -458,10 +458,10 @@ describe("members under 16 §2", () => {
   test("a body supplies its Ref; a proof supplies only its shape and stated Ref", () => {
     const body = inspectMember(A);
     assert.equal(body.kind, "body");
-    assert.equal(hx((body as { ref: Uint8Array }).ref), A_REF);
+    assert.equal(hex((body as { ref: Uint8Array }).ref), A_REF);
     assert.deepEqual(inspectMember(BAD_P), { kind: "proof", ref: h(A_REF), signer: h(K) });
     assert.deepEqual(inspectMember(Q), { kind: "proof", ref: h(B_REF), signer: h(K) });
-    assert.deepEqual(inspectMember(cat("87", hx(P).slice(2), "f6")), { kind: "refused", reason: "invalid-proof" });
+    assert.deepEqual(inspectMember(cat("87", hex(P).slice(2), "f6")), { kind: "refused", reason: "invalid-proof" });
   });
 
   test("a malformed program payload inside an ordinary assertion stays opaque", () => {
@@ -477,11 +477,11 @@ describe("members under 16 §2", () => {
     const result = inspectFile(fileOf(h("86"), genP3(), A));
     assert.ok(result.ok);
     assert.deepEqual(
-      result.members.map(({ position, bytes, outcome }) => [position, hx(bytes), outcome.kind === "refused" ? outcome.reason : outcome.kind]),
+      result.members.map(({ position, bytes, outcome }) => [position, hex(bytes), outcome.kind === "refused" ? outcome.reason : outcome.kind]),
       [
         [0, "86", "invalid-encoding"],
-        [1, hx(genP3()), "unsupported"],
-        [2, hx(A), "body"],
+        [1, hex(genP3()), "unsupported"],
+        [2, hex(A), "body"],
       ],
     );
   });
@@ -567,11 +567,11 @@ describe("the one-count framing of 02 §1", () => {
 
 describe("export of one signed claim under 16 §3", () => {
   test("A with P exports exactly claim.cbor; P, C, P2 and P again export the three-proof file", () => {
-    assert.equal(exported(A, [P]), hx(CLAIM));
-    assert.equal(exported(A, [P, C, P2, P]), hx(ALL_THREE));
+    assert.equal(exported(A, [P]), hex(CLAIM));
+    assert.equal(exported(A, [P, C, P2, P]), hex(ALL_THREE));
     const result = exportClaim(A, [P]);
     assert.ok(result.ok);
-    assert.equal(hx(result.digest), CLAIM_SHA256);
+    assert.equal(hex(result.digest), CLAIM_SHA256);
   });
 
   test("only a co-signature, no proof, a bad extra or another body's proof is unavailable", () => {
@@ -587,8 +587,8 @@ describe("export of one signed claim under 16 §3", () => {
   test("a body refusal comes before the selection is checked", () => {
     assert.equal(exported(A.subarray(0, 77), []), "invalid-encoding");
     assert.equal(exported(A.subarray(0, 77), [P]), "invalid-encoding");
-    assert.equal(exported(h(hx(A).replace("6e0269", "6e0369")), [P]), "unsupported");
-    assert.equal(exported(h(hx(A).replace(/818361788200f5f6$/, "80")), [P]), "invalid-body");
+    assert.equal(exported(h(hex(A).replace("6e0269", "6e0369")), [P]), "unsupported");
+    assert.equal(exported(h(hex(A).replace(/818361788200f5f6$/, "80")), [P]), "invalid-body");
     assert.equal(exported(P, [P]), "invalid-encoding");
   });
 
@@ -609,59 +609,59 @@ describe("export of one signed claim under 16 §3", () => {
         return P;
       },
     });
-    assert.equal(exported(body, proofs), hx(CLAIM));
+    assert.equal(exported(body, proofs), hex(CLAIM));
     assert.equal(reads, 1);
   });
 
   test("an export is reproducible from a receipt: the body and verified proofs suffice", () => {
     const result = received([ALL_THREE]);
     assert.ok(result.ok && result.body !== null);
-    assert.equal(exported(result.body, [...result.verified]), hx(ALL_THREE));
+    assert.equal(exported(result.body, [...result.verified]), hex(ALL_THREE));
   });
 
   test("misuse throws", () => {
     assert.throws(() => exportClaim(A, P as never), TypeError);
-    assert.throws(() => exportClaim(hx(A) as never, [P]), TypeError);
+    assert.throws(() => exportClaim(hex(A) as never, [P]), TypeError);
   });
 });
 
 describe("receive and resolve one Ref", () => {
-  const pendingOf = (result: ReceiveResult) => (result.ok ? result.pending.map(hx) : null);
-  const failedOf = (result: ReceiveResult) => (result.ok ? result.failed.map(hx) : null);
+  const pendingOf = (result: ReceiveResult) => (result.ok ? result.pending.map(hex) : null);
+  const failedOf = (result: ReceiveResult) => (result.ok ? result.failed.map(hex) : null);
 
   test("P alone is pending; A alone is unsigned; both together verify K", () => {
     const pending = received([PROOF_ONLY]);
     assert.deepEqual(portable(pending), ["ok", [], [], null]);
-    assert.deepEqual(pendingOf(pending), [hx(P)]);
+    assert.deepEqual(pendingOf(pending), [hex(P)]);
     assert.ok(pending.ok && pending.body === null);
 
     const unsigned = received([BODY_ONLY]);
     assert.deepEqual(portable(unsigned), ["ok", [], [], false]);
-    assert.ok(unsigned.ok && unsigned.body !== null && hx(unsigned.body) === hx(A));
+    assert.ok(unsigned.ok && unsigned.body !== null && hex(unsigned.body) === hex(A));
 
     const both = received([CLAIM]);
-    assert.deepEqual(portable(both), ["ok", [hx(P)], [K], true]);
+    assert.deepEqual(portable(both), ["ok", [hex(P)], [K], true]);
     assert.deepEqual(pendingOf(both), []);
     assert.deepEqual(failedOf(both), []);
   });
 
   test("C alone with A verifies J only and cannot export a signed claim", () => {
-    assert.deepEqual(portable(received([fileOf(C, A)])), ["ok", [hx(C)], [J], false]);
+    assert.deepEqual(portable(received([fileOf(C, A)])), ["ok", [hex(C)], [J], false]);
     assert.equal(exported(A, [C]), "unavailable");
   });
 
   test("P and P2 are two proofs and one signer", () => {
-    assert.deepEqual(portable(received([fileOf(P, P2, A)])), ["ok", [hx(P), hx(P2)], [K], true]);
+    assert.deepEqual(portable(received([fileOf(P, P2, A)])), ["ok", [hex(P), hex(P2)], [K], true]);
   });
 
   test("a sorted invalid extra beside P leaves K verified, changes the digest and defeats that export", () => {
     const withBad = fileOf(P, BAD_P, A);
     const result = received([withBad]);
-    assert.deepEqual(portable(result), ["ok", [hx(P)], [K], true]);
-    assert.deepEqual(failedOf(result), [hx(BAD_P)]);
+    assert.deepEqual(portable(result), ["ok", [hex(P)], [K], true]);
+    assert.deepEqual(failedOf(result), [hex(BAD_P)]);
     const read = readFile(withBad);
     assert.ok(read.ok);
-    assert.notEqual(hx(read.digest), CLAIM_SHA256);
+    assert.notEqual(hex(read.digest), CLAIM_SHA256);
     assert.equal(exported(A, [P, BAD_P]), "unavailable");
   });
 
@@ -675,9 +675,9 @@ describe("receive and resolve one Ref", () => {
       [BODY_ONLY, BODY_ONLY, PROOF_ONLY],
     ]) {
       const result = received(files);
-      assert.deepEqual(portable(result), ["ok", [hx(P)], [K], true]);
+      assert.deepEqual(portable(result), ["ok", [hex(P)], [K], true]);
       assert.deepEqual(pendingOf(result), []);
-      assert.ok(result.ok && result.body !== null && hx(result.body) === hx(A));
+      assert.ok(result.ok && result.body !== null && hex(result.body) === hex(A));
     }
     assert.deepEqual(portable(received([])), ["ok", [], [], null]);
   });
@@ -686,7 +686,7 @@ describe("receive and resolve one Ref", () => {
     const unrelated = fileOf(Q, B);
     const work = new Work();
     const result = receiveClaim([unrelated, CLAIM], h(A_REF), work);
-    assert.deepEqual(portable(result), ["ok", [hx(P)], [K], true]);
+    assert.deepEqual(portable(result), ["ok", [hex(P)], [K], true]);
     assert.equal(work.verifications, 1);
   });
 
@@ -695,8 +695,8 @@ describe("receive and resolve one Ref", () => {
     const fork = encodeFile([A]).bytes; // a reader forks out P
     assert.deepEqual(portable(received([fork])), ["ok", [], [], false]);
     assert.deepEqual(portable(received([PROOF_ONLY])), ["ok", [], [], null]); // and drops A locally
-    assert.equal(hx(retained), hx(CLAIM));
-    assert.deepEqual(portable(received([retained])), ["ok", [hx(P)], [K], true]);
+    assert.equal(hex(retained), hex(CLAIM));
+    assert.deepEqual(portable(received([retained])), ["ok", [hex(P)], [K], true]);
   });
 
   test("results are stable after the inputs change, and share no memory with them", () => {
@@ -705,39 +705,39 @@ describe("receive and resolve one Ref", () => {
     const result = receiveClaim([input], ref);
     input.fill(0);
     ref.fill(0);
-    assert.deepEqual(portable(result), ["ok", [hx(C), hx(P), hx(P2)], [J, K], true]);
-    assert.ok(result.ok && result.body !== null && hx(result.body) === hx(A));
+    assert.deepEqual(portable(result), ["ok", [hex(C), hex(P), hex(P2)], [J, K], true]);
+    assert.ok(result.ok && result.body !== null && hex(result.body) === hex(A));
     const shared = new Uint8Array(new SharedArrayBuffer(CLAIM.length));
     shared.set(CLAIM);
-    assert.deepEqual(portable(receiveClaim([shared], h(A_REF))), ["ok", [hx(P)], [K], true]);
+    assert.deepEqual(portable(receiveClaim([shared], h(A_REF))), ["ok", [hex(P)], [K], true]);
   });
 
   test("P alone and no delivery agree in portable fields; only P alone has a pending proof", () => {
     const [p, none] = [received([PROOF_ONLY]), received([])];
     assert.deepEqual(portable(p), portable(none));
-    assert.deepEqual([pendingOf(p), failedOf(p)], [[hx(P)], []]);
+    assert.deepEqual([pendingOf(p), failedOf(p)], [[hex(P)], []]);
     assert.deepEqual([pendingOf(none), failedOf(none)], [[], []]);
   });
 
   test("A with bad P and A alone agree in portable fields; only the first has a failed proof", () => {
     const [bad, alone] = [received([fileOf(BAD_P, A)]), received([BODY_ONLY])];
     assert.deepEqual(portable(bad), portable(alone));
-    assert.deepEqual([pendingOf(bad), failedOf(bad)], [[], [hx(BAD_P)]]);
+    assert.deepEqual([pendingOf(bad), failedOf(bad)], [[], [hex(BAD_P)]]);
     assert.deepEqual([pendingOf(alone), failedOf(alone)], [[], []]);
   });
 
   test("A with P and bad P and A with P agree in portable fields; only the first has a failed proof", () => {
     const [bad, good] = [received([fileOf(P, BAD_P, A)]), received([CLAIM])];
     assert.deepEqual(portable(bad), portable(good));
-    assert.deepEqual([pendingOf(bad), failedOf(bad)], [[], [hx(BAD_P)]]);
+    assert.deepEqual([pendingOf(bad), failedOf(bad)], [[], [hex(BAD_P)]]);
     assert.deepEqual([pendingOf(good), failedOf(good)], [[], []]);
   });
 
   test("A, B and an absent Ref from one batch holding A, B, P and Q", () => {
     // Q names B's Ref, which sorts before A's; B's authored time 20 sorts before A's null.
     const batch = [fileOf(Q, P, B, A)];
-    assert.deepEqual(portable(received(batch, A_REF)), ["ok", [hx(P)], [K], true]);
-    assert.deepEqual(portable(received(batch, B_REF)), ["ok", [hx(Q)], [K], true]);
+    assert.deepEqual(portable(received(batch, A_REF)), ["ok", [hex(P)], [K], true]);
+    assert.deepEqual(portable(received(batch, B_REF)), ["ok", [hex(Q)], [K], true]);
     const absent = received(batch, ABSENT_REF);
     assert.deepEqual(portable(absent), ["ok", [], [], null]);
     assert.deepEqual([pendingOf(absent), failedOf(absent)], [[], []]);
@@ -748,7 +748,7 @@ describe("receive and resolve one Ref", () => {
     assert.deepEqual(portable(received([fileOf(A, P)])), ["invalid-file", 0, null]);
     assert.deepEqual(portable(received([PROOF_ONLY, fileOf(genP3(), A)])), ["unsupported", 1, 0]);
     assert.deepEqual(portable(received([fileOf(P, A.subarray(0, 77))])), ["invalid-encoding", 0, 1]);
-    assert.deepEqual(portable(received([fileOf(cat("87", hx(P).slice(2), "f6"))])), ["invalid-proof", 0, 0]);
+    assert.deepEqual(portable(received([fileOf(cat("87", hex(P).slice(2), "f6"))])), ["invalid-proof", 0, 0]);
   });
 
   test("a refused delivery never reads a later file", () => {
@@ -762,7 +762,7 @@ describe("receive and resolve one Ref", () => {
   test("misuse throws", () => {
     assert.throws(() => receiveClaim(CLAIM as never, h(A_REF)), TypeError);
     assert.throws(() => receiveClaim([CLAIM], h(A_REF).subarray(1)), TypeError);
-    assert.throws(() => receiveClaim([hx(CLAIM)] as never, h(A_REF)), TypeError);
+    assert.throws(() => receiveClaim([hex(CLAIM)] as never, h(A_REF)), TypeError);
   });
 });
 
@@ -788,7 +788,7 @@ describe("unequal bodies at one Ref (01 §4), through the index receive uses", (
       assert.deepEqual(index.lookup(SYMBOL), { kind: "conflict" });
       const other = index.lookup(OTHER);
       assert.equal(other.kind, "found");
-      assert.equal(hx((other as { bytes: Uint8Array }).bytes), hx(A));
+      assert.equal(hex((other as { bytes: Uint8Array }).bytes), hex(A));
       assert.deepEqual(index.lookup(h(A_REF)), { kind: "absent" });
     }
   });
@@ -801,7 +801,7 @@ describe("work on a small batch", () => {
     const work = new Work();
     const batch = [CLAIM, CLAIM, fileOf(Q, B), fileOf(C), PROOF_ONLY];
     const result = receiveClaim(batch, h(A_REF), work);
-    assert.deepEqual(portable(result), ["ok", [hx(C), hx(P)], [J, K], true]);
+    assert.deepEqual(portable(result), ["ok", [hex(C), hex(P)], [J, K], true]);
     // Bodies: A twice and B once. Proofs: P and C, never Q, each once.
     assert.equal(work.bodies, 3);
     assert.equal(work.verifications, 2);

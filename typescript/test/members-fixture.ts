@@ -7,23 +7,24 @@
 // constant for transfer to the independent Rust export.
 
 import { createHash } from "node:crypto";
-import { K } from "./hand.ts";
-import { A_REF, cat, h, hx, PROFILE, vector } from "./helpers/cbor.ts";
-export { A_REF, cat, h, hx, PROFILE, vector } from "./helpers/cbor.ts";
+import { hex, K } from "./hand.ts";
+import { A_REF, cat, h, PROFILE, vector } from "./helpers/cbor.ts";
+export { A_REF, cat, h, PROFILE, vector } from "./helpers/cbor.ts";
+export { hex } from "./hand.ts";
 
 export const sha = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
-const text = (s: string): string => hx(new Uint8Array(Buffer.from(s, "utf8")));
+const text = (s: string): string => hex(new Uint8Array(Buffer.from(s, "utf8")));
 /** One shortest CBOR head (02 §1). */
 export function head(major: number, n: number): string {
-  if (n < 24) return hx(Uint8Array.of((major << 5) | n));
-  if (n < 0x100) return hx(Uint8Array.of((major << 5) | 24, n));
-  if (n < 0x10000) return hx(Uint8Array.of((major << 5) | 25, n >> 8, n & 0xff));
-  return hx(Uint8Array.of((major << 5) | 26, n >>> 24, (n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff));
+  if (n < 24) return hex(Uint8Array.of((major << 5) | n));
+  if (n < 0x100) return hex(Uint8Array.of((major << 5) | 24, n));
+  if (n < 0x10000) return hex(Uint8Array.of((major << 5) | 25, n >> 8, n & 0xff));
+  return hex(Uint8Array.of((major << 5) | 26, n >>> 24, (n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff));
 }
 export const tx = (s: string): string => head(3, Buffer.byteLength(s, "utf8")) + text(s);
 /** Replace exactly one occurrence of `from`, so an edit can never land twice or nowhere. */
 export function once(bytes: Uint8Array, from: string, to: string): Uint8Array {
-  const all = hx(bytes);
+  const all = hex(bytes);
   const f = from.replace(/\s+/g, "");
   const at = all.indexOf(f);
   if (at < 0 || at % 2 !== 0 || all.indexOf(f, at + 1) >= 0) throw new Error(`edit ${f.slice(0, 24)} is not unique`);
@@ -266,8 +267,8 @@ export const CONTEXT_PAIR = "82820e8080";
  * 2,059 = 2,143; 76 − 5 + 2,066 = 2,137 octets. The Basis keeps its parameter ordinal 0.
  */
 export function heavy(unreduced = false): readonly (readonly [kind: string, member: Uint8Array, octets: number, refusal: string])[] {
-  const pair = hx(unreduced ? UNREDUCED_PAIR : HEAVY_PAIR);
-  const rec = hx(unreduced ? UNREDUCED_RECORD : HEAVY_RECORD);
+  const pair = hex(unreduced ? UNREDUCED_PAIR : HEAVY_PAIR);
+  const rec = hex(unreduced ? UNREDUCED_RECORD : HEAVY_RECORD);
   return [
     ["call", once(CALL, RELATION_PAIR, pair), 2_123, "invalid-invocation"],
     ["basis", once(BASIS, RELATION_PAIR, pair), 2_159, "invalid-basis"],

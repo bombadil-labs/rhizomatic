@@ -43,16 +43,11 @@ import {
   type RuleDisposition,
   type RuleLimits,
 } from "../src/value.ts";
-import { ar, bs, int, rec, opt, tg, tx } from "./hand.ts";
-import { sha } from "./helpers/cbor.ts";
-import { caseOf, local } from "./helpers/endpoints.ts";
-import { lit, param, row, type X } from "./helpers/expressions.ts";
-import { bind, invalid, plan, TextT } from "./helpers/rules.ts";
-import { none, some } from "./helpers/targets.ts";
-import { bool, num, option, record, ref, set, target, text } from "./helpers/types.ts";
+import { ar, bs, int, opt, rec, sha, tg, tx } from "./hand.ts";
+import { caseOf, countedReads, lit, local, not, param, row, type X } from "./helpers/expressions.ts";
+import { bindTo, invalidRule, rulePlan } from "./helpers/rules.ts";
+import { bool, none, num, option, record, ref, set, some, T, target, text } from "./helpers/types.ts";
 import { FALSE, make } from "./helpers/values.ts";
-import { not } from "./shared-pointers-fixture.ts";
-import { countedReads } from "./helpers/guards.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Values
@@ -78,10 +73,10 @@ const NumT = (n: bigint | number, d: bigint | number = 1n): Target => ({ kind: "
 const pairInput = (s: string, t: string) => [["source", RefT(s)], ["target", RefT(t)]];
 const pair = (s: string, t: string) => make(pairTy, pairInput(s, t));
 const pointerInput = (s: string, position: bigint | number, role: string, at: Target, context: string | null, d: bigint | number = 1n) => [
-  ["context", context === null ? none : some(TextT(context))],
+  ["context", context === null ? none : some(T(context))],
   ["position", NumT(position, d)],
   ["ref", RefT(s)],
-  ["role", TextT(role)],
+  ["role", T(role)],
   ["target", at],
 ];
 const ptr = (s: string, position: bigint | number, role: string, t: string, context: string | null = null) =>
@@ -94,7 +89,7 @@ const AF = pair(A, F);
 const BF = pair(B, F);
 
 const TRUE = make(bool, { kind: "bool", value: true });
-const txt = (s: string) => make(text, TextT(s));
+const txt = (s: string) => make(text, T(s));
 const n = (z: number) => make(num, NumT(z));
 
 // ---------------------------------------------------------------------------------------------
@@ -111,7 +106,7 @@ const add = (e: unknown, f: unknown): X => ["add", e, f];
 const P = field(row, "p");
 const PAIR = field(row, "pair");
 const WANTED: ParameterDeclaration = ["wanted", "value", text];
-const SOME_C = make(option(text), some(TextT("c")));
+const SOME_C = make(option(text), some(T("c")));
 const NONE_TEXT = make(option(text), none);
 /** U, C and Q of §12: five occurrences each. */
 const U = eq(field(P, "role"), param("wanted"));
@@ -135,8 +130,8 @@ const one = (e: unknown, d: RuleDisposition = "suppress", fallback: RuleDisposit
 const sites = (j: RuleJudgment, test: number, count: number) =>
   Array.from({ length: count }, (_, s) => judgmentSite(j, test, s).witnesses);
 
-const PLAN12 = plan(RULE12, [WANTED]);
-const bound = (wanted: string) => bind(PLAN12, [["wanted", txt(wanted)]]);
+const PLAN12 = rulePlan(RULE12, [WANTED]);
+const bound = (wanted: string) => bindTo(PLAN12, [["wanted", txt(wanted)]]);
 
 // ---------------------------------------------------------------------------------------------
 // §12 by hand
@@ -174,7 +169,7 @@ describe("discovery §12: must the same occurrence satisfy both conditions?", ()
     // Test 0: 1 + (1 + 5 + 5) = 12. Test 1: 1 + 6 + 6 = 13. Test 2: 1 + 1 + 6 = 8.
     // Test 3: 1 + 1 + 6 + 4 = 12. Test 4: 1 + 6 + 6 = 13, the shared array counted twice. 58.
     const m = new RuleWork();
-    const p = plan(RULE12, [WANTED], m);
+    const p = rulePlan(RULE12, [WANTED], m);
     assert.equal(m.expressions.checked, 58);
     assert.equal(m.tests, 5);
     assert.equal(m.sites, 7);
@@ -244,12 +239,12 @@ describe("discovery §12: must the same occurrence satisfy both conditions?", ()
 
   test("only test 0 leaves the dispute fallback with no winner; no tests act alone", () => {
     const first = (RULE12[0] as unknown[])[0];
-    const j = judgeRule(bind(plan([[first], "dispute"], [WANTED]), [["wanted", txt("uses")]]), AF, groupAF);
+    const j = judgeRule(bindTo(rulePlan([[first], "dispute"], [WANTED]), [["wanted", txt("uses")]]), AF, groupAF);
     assert.deepEqual(inspectJudgment(j), { disposition: "dispute", winner: null, tests: [false], entries: 3 });
     const m = new RuleWork();
-    const empty = plan([[], "dispute"], [], m);
+    const empty = rulePlan([[], "dispute"], [], m);
     assert.deepEqual(inspectRule(empty), { tests: 0, dispositions: [], fallback: "dispute", sites: [], matching: false, parameters: [] });
-    const k = judgeRule(bind(empty), AF, groupAF, m);
+    const k = judgeRule(bindTo(empty), AF, groupAF, m);
     assert.deepEqual(inspectJudgment(k), { disposition: "dispute", winner: null, tests: [], entries: 3 });
     assert.equal(m.predicateRuns, 0);
     assert.equal(m.expressions.executed, 0);
@@ -281,46 +276,46 @@ describe("ordered tests and sites", () => {
     assert.equal(inspectJudgment(j).winner, 1);
   });
   test("a winning test with the fallback's disposition is still the winner", () => {
-    const j = judgeRule(bind(plan([[[lit(TRUE), "dispute"]], "dispute"])), BF, groupBF);
+    const j = judgeRule(bindTo(rulePlan([[[lit(TRUE), "dispute"]], "dispute"])), BF, groupBF);
     assert.deepEqual(inspectJudgment(j), { disposition: "dispute", winner: 0, tests: [true], entries: 1 });
   });
   test("every test runs after the winner", () => {
-    const j = judgeRule(bind(plan([[[lit(TRUE), "ignore"], [M(lit(TRUE)), "suppress"], [lit(FALSE), "dispute"]], "dispute"])), BF, groupBF);
+    const j = judgeRule(bindTo(rulePlan([[[lit(TRUE), "ignore"], [M(lit(TRUE)), "suppress"], [lit(FALSE), "dispute"]], "dispute"])), BF, groupBF);
     assert.deepEqual(inspectJudgment(j).tests, [true, true, false]);
     assert.deepEqual(judgmentSite(j, 1, 0), { matched: true, witnesses: [0] });
   });
   test("a site in a skipped operand still has its witnesses", () => {
-    const j = judgeRule(bind(plan(one(or(lit(TRUE), M(Q))))), AF, groupAF);
+    const j = judgeRule(bindTo(rulePlan(one(or(lit(TRUE), M(Q))))), AF, groupAF);
     assert.deepEqual(judgmentSite(j, 0, 0), { matched: true, witnesses: [2] });
   });
   test("a hidden site alone makes the whole rule depend on the matching group", () => {
     const before = [lit(TRUE), "ignore"];
     const hidden = [ifThen(lit(FALSE), M(Q), lit(TRUE)), "suppress"];
-    const p = plan([[before, hidden], "dispute"]);
+    const p = rulePlan([[before, hidden], "dispute"]);
     assert.equal(inspectRule(p).matching, true);
-    assert.equal(inspectRule(plan([[before], "dispute"])).matching, false);
-    assert.deepEqual(judgmentSite(judgeRule(bind(p), AF, groupAF), 1, 0), { matched: true, witnesses: [2] });
+    assert.equal(inspectRule(rulePlan([[before], "dispute"])).matching, false);
+    assert.deepEqual(judgmentSite(judgeRule(bindTo(p), AF, groupAF), 1, 0), { matched: true, witnesses: [2] });
   });
   test("shared syntax at two sites keeps two lists", () => {
     const shared = M(Q);
-    const p = plan(one(or(shared, shared)));
+    const p = rulePlan(one(or(shared, shared)));
     assert.deepEqual(inspectRule(p).sites, [2]);
-    const j = judgeRule(bind(p), AF, groupAF);
+    const j = judgeRule(bindTo(p), AF, groupAF);
     assert.deepEqual(sites(j, 0, 2), [[2], [2]]);
   });
   test("a site keeps every witness", () => {
-    const j = judgeRule(bind(plan(one(M(eq(field(P, "role"), lit(txt("uses"))))))), AF, groupAF);
+    const j = judgeRule(bindTo(rulePlan(one(M(eq(field(P, "role"), lit(txt("uses"))))))), AF, groupAF);
     assert.deepEqual(judgmentSite(j, 0, 0).witnesses, [0, 1]);
   });
   test("a conjunction inside one predicate needs one occurrence", () => {
     const uses = eq(field(P, "role"), lit(txt("uses")));
-    const j = judgeRule(bind(plan(one(M(and(uses, C))))), AF, groupAF);
+    const j = judgeRule(bindTo(rulePlan(one(M(and(uses, C))))), AF, groupAF);
     assert.deepEqual(inspectJudgment(j).tests, [false]);
     assert.deepEqual(judgmentSite(j, 0, 0).witnesses, []);
   });
   test("two sites may use different occurrences", () => {
     const uses = eq(field(P, "role"), lit(txt("uses")));
-    const j = judgeRule(bind(plan(one(and(M(uses), M(C))))), AF, groupAF);
+    const j = judgeRule(bindTo(rulePlan(one(and(M(uses), M(C))))), AF, groupAF);
     assert.deepEqual(inspectJudgment(j).tests, [true]);
     assert.deepEqual(sites(j, 0, 2), [[0, 1], [2]]);
   });
@@ -334,19 +329,19 @@ describe("ordered tests and sites", () => {
   test("all three dispositions act as a test and as the fallback", () => {
     for (const d of ["ignore", "dispute", "suppress"] as const) {
       const other = d === "ignore" ? "suppress" : "ignore";
-      assert.deepEqual(inspectJudgment(judgeRule(bind(plan(one(lit(TRUE), d, other))), BF, groupBF)).disposition, d);
-      assert.deepEqual(inspectJudgment(judgeRule(bind(plan(one(lit(FALSE), other, d))), BF, groupBF)).disposition, d);
+      assert.deepEqual(inspectJudgment(judgeRule(bindTo(rulePlan(one(lit(TRUE), d, other))), BF, groupBF)).disposition, d);
+      assert.deepEqual(inspectJudgment(judgeRule(bindTo(rulePlan(one(lit(FALSE), other, d))), BF, groupBF)).disposition, d);
     }
   });
   test("two true tests with the same disposition: the first wins", () => {
-    const j = judgeRule(bind(plan([[[lit(TRUE), "suppress"], [lit(TRUE), "suppress"]], "ignore"])), BF, groupBF);
+    const j = judgeRule(bindTo(rulePlan([[[lit(TRUE), "suppress"], [lit(TRUE), "suppress"]], "ignore"])), BF, groupBF);
     assert.deepEqual(inspectJudgment(j), { disposition: "suppress", winner: 0, tests: [true, true], entries: 1 });
   });
 });
 
 describe("the pair inside and outside predicates", () => {
   test("the predicate sees the pair: p.ref = pair.source", () => {
-    const j = judgeRule(bind(plan(one(M(eq(field(P, "ref"), field(PAIR, "source")))))), AF, groupAF);
+    const j = judgeRule(bindTo(rulePlan(one(M(eq(field(P, "ref"), field(PAIR, "source")))))), AF, groupAF);
     assert.deepEqual(judgmentSite(j, 0, 0).witnesses, [0, 1, 2]);
   });
   test("the extracted Ref of p.target is pair.target; swapped endpoints fail", () => {
@@ -356,46 +351,46 @@ describe("the pair inside and outside predicates", () => {
       [M(eq(field(P, "ref"), field(PAIR, "target"))), "ignore"],
       [M(eq(targetRef, ["some", field(PAIR, "source")])), "ignore"],
     ], "dispute"];
-    const j = judgeRule(bind(plan(rule)), AF, groupAF);
+    const j = judgeRule(bindTo(rulePlan(rule)), AF, groupAF);
     assert.deepEqual(inspectJudgment(j).tests, [true, false, false]);
     assert.deepEqual(sites(j, 0, 1), [[0, 1, 2]]);
   });
   test("a whole pair compares with a value parameter of the pair type", () => {
-    const p = plan(one(eq(row, param("expected"))), [["expected", "value", pairTy]]);
-    assert.deepEqual(inspectJudgment(judgeRule(bind(p, [["expected", AF]]), AF, groupAF)).tests, [true]);
-    assert.deepEqual(inspectJudgment(judgeRule(bind(p, [["expected", BF]]), AF, groupAF)).tests, [false]);
+    const p = rulePlan(one(eq(row, param("expected"))), [["expected", "value", pairTy]]);
+    assert.deepEqual(inspectJudgment(judgeRule(bindTo(p, [["expected", AF]]), AF, groupAF)).tests, [true]);
+    assert.deepEqual(inspectJudgment(judgeRule(bindTo(p, [["expected", BF]]), AF, groupAF)).tests, [false]);
   });
   test("matching in a record field, then extracted, and a pair-only test", () => {
     const inField = field(["record", [["hit", M(Q)]]], "hit");
     const pairOnly = eq(field(row, "target"), lit(make(ref, RefT(F))));
-    const p = plan([[[inField, "ignore"], [pairOnly, "dispute"]], "suppress"]);
+    const p = rulePlan([[[inField, "ignore"], [pairOnly, "dispute"]], "suppress"]);
     assert.deepEqual(inspectRule(p).sites, [1, 0]);
-    const j = judgeRule(bind(p), AF, groupAF);
+    const j = judgeRule(bindTo(p), AF, groupAF);
     assert.deepEqual(inspectJudgment(j).tests, [true, true]);
     assert.deepEqual(judgmentSite(j, 0, 0).witnesses, [2]);
   });
   test("a constructed sourceHeader field is ordinary; a selection on the pair widens it (3.32)", () => {
     const constructed = field(["record", [["sourceHeader", lit(TRUE)]]], "sourceHeader");
-    assert.deepEqual(inspectJudgment(judgeRule(bind(plan(one(constructed))), BF, groupBF)).tests, [true]);
-    assert.deepEqual(rulePair(plan(one(constructed))).endpoints, []);
+    assert.deepEqual(inspectJudgment(judgeRule(bindTo(rulePlan(one(constructed))), BF, groupBF)).tests, [true]);
+    assert.deepEqual(rulePair(rulePlan(one(constructed))).endpoints, []);
     for (const name of ["sourceHeader", "targetHeader", "sourceSigners", "targetSigners"]) {
       // docs/alg2/3-32-endpoints.md replaces 3.30's deferral: each shape adds exactly its field.
-      assert.deepEqual(rulePair(plan(one(eq(field(row, name), field(row, name))))).endpoints, [name]);
-      assert.deepEqual(rulePair(plan(one(M(eq(field(PAIR, name), field(PAIR, name)))))).endpoints, [name]);
+      assert.deepEqual(rulePair(rulePlan(one(eq(field(row, name), field(row, name))))).endpoints, [name]);
+      assert.deepEqual(rulePair(rulePlan(one(M(eq(field(PAIR, name), field(PAIR, name)))))).endpoints, [name]);
       // A pointer field, a parameter of the pair type and a constructed record add no endpoint.
-      invalid(one(M(eq(field(P, name), field(P, name)))));
-      invalid(one(eq(field(param("x"), name), field(param("x"), name))), [["x", "value", pairTy]]);
+      invalidRule(one(M(eq(field(P, name), field(P, name)))));
+      invalidRule(one(eq(field(param("x"), name), field(param("x"), name))), [["x", "value", pairTy]]);
     }
     // A type fault elsewhere is still invalid-program, now after the selection was resolved.
-    invalid(one(and(eq(lit(TRUE), lit(n(1))), eq(field(row, "sourceHeader"), lit(TRUE)))));
+    invalidRule(one(and(eq(lit(TRUE), lit(n(1))), eq(field(row, "sourceHeader"), lit(TRUE)))));
   });
 });
 
 describe("gaps, scope and skipped branches (§§5 and 12)", () => {
-  const draft = M(eq(field(P, "context"), lit(make(option(text), some(TextT("draft"))))));
+  const draft = M(eq(field(P, "context"), lit(make(option(text), some(T("draft"))))));
   const draftRule = [[[draft, "ignore"]], "dispute"];
   test("§5: n → d ignores with witness [0]; n → e disputes with none", () => {
-    const r = bind(plan(draftRule));
+    const r = bindTo(rulePlan(draftRule));
     const d = judgeRule(r, pair(N, D), [ptr(N, 0, "negates", D, "draft")]);
     assert.deepEqual(inspectJudgment(d), { disposition: "ignore", winner: 0, tests: [true], entries: 1 });
     assert.deepEqual(judgmentSite(d, 0, 0).witnesses, [0]);
@@ -404,7 +399,7 @@ describe("gaps, scope and skipped branches (§§5 and 12)", () => {
   });
   test("witnesses are group indices, not positions", () => {
     // The replacement adds position 5 at e. Its draft witness is index 1, not 5.
-    const r = bind(plan(draftRule));
+    const r = bindTo(rulePlan(draftRule));
     const e = judgeRule(r, pair(N2, E), [ptr(N2, 1, "negates", E), ptr(N2, 5, "negates", E, "draft")]);
     assert.deepEqual(judgmentSite(e, 0, 0).witnesses, [1]);
     assert.equal(inspectJudgment(e).disposition, "ignore");
@@ -412,16 +407,16 @@ describe("gaps, scope and skipped branches (§§5 and 12)", () => {
     assert.deepEqual(judgmentSite(d, 0, 0).witnesses, [0]);
   });
   test("§5 with k: a source test before the fallback suppresses k → e only", () => {
-    const withK = bind(plan([[[draft, "ignore"], [eq(field(row, "source"), lit(make(ref, RefT(K)))), "suppress"]], "dispute"]));
+    const withK = bindTo(rulePlan([[[draft, "ignore"], [eq(field(row, "source"), lit(make(ref, RefT(K)))), "suppress"]], "dispute"]));
     const n = judgeRule(withK, pair(N, E), [ptr(N, 1, "negates", E)]);
     assert.deepEqual(inspectJudgment(n), { disposition: "dispute", winner: null, tests: [false, false], entries: 1 });
     const k = judgeRule(withK, pair(K, E), [ptr(K, 0, "negates", E)]);
     assert.deepEqual(inspectJudgment(k), { disposition: "suppress", winner: 1, tests: [false, true], entries: 1 });
     // Without the source test both sources dispute.
-    assert.equal(inspectJudgment(judgeRule(bind(plan(draftRule)), pair(K, E), [ptr(K, 0, "negates", E)])).disposition, "dispute");
+    assert.equal(inspectJudgment(judgeRule(bindTo(rulePlan(draftRule)), pair(K, E), [ptr(K, 0, "negates", E)])).disposition, "dispute");
   });
   test("false and M(C), not M(C) and a None case each keep [2]", () => {
-    const uses = bind(plan([[
+    const uses = bindTo(rulePlan([[
       [and(lit(FALSE), M(C)), "ignore"],
       [not(M(C)), "ignore"],
       [caseOf(lit(NONE_TEXT), lit(TRUE), "y", M(C)), "suppress"],
@@ -432,29 +427,29 @@ describe("gaps, scope and skipped branches (§§5 and 12)", () => {
   });
   test("a case on p.context inside the predicate keeps the same witness", () => {
     const inner = caseOf(field(P, "context"), lit(FALSE), "v", eq(local("v"), lit(txt("c"))));
-    const j = judgeRule(bind(plan(one(M(inner)))), AF, groupAF);
+    const j = judgeRule(bindTo(rulePlan(one(M(inner)))), AF, groupAF);
     assert.deepEqual(judgmentSite(j, 0, 0).witnesses, [2]);
   });
   test("an outer binder is unreadable inside matching", () => {
-    invalid(one(caseOf(lit(SOME_C), lit(FALSE), "x", M(eq(local("x"), lit(txt("c")))))));
+    invalidRule(one(caseOf(lit(SOME_C), lit(FALSE), "x", M(eq(local("x"), lit(txt("c")))))));
   });
   test("an outer binder's name is reserved inside matching", () => {
-    invalid(one(caseOf(lit(SOME_C), lit(FALSE), "x", M(caseOf(field(P, "context"), lit(FALSE), "x", lit(TRUE))))));
+    invalidRule(one(caseOf(lit(SOME_C), lit(FALSE), "x", M(caseOf(field(P, "context"), lit(FALSE), "x", lit(TRUE))))));
   });
   test("a distinct inner name passes, the outer Some arm executes, and disjoint sites reuse a name", () => {
     const inner = (name: string) => M(caseOf(field(P, "context"), lit(FALSE), name, eq(local(name), lit(txt("c")))));
     const rule = one(caseOf(lit(SOME_C), lit(FALSE), "x", and(eq(local("x"), lit(txt("c"))), and(inner("y"), inner("y")))));
-    const j = judgeRule(bind(plan(rule)), AF, groupAF);
+    const j = judgeRule(bindTo(rulePlan(rule)), AF, groupAF);
     assert.deepEqual(inspectJudgment(j).tests, [true]);
     assert.deepEqual(sites(j, 0, 2), [[2], [2]]);
   });
   test("program-bytes binder scope: disjoint h in two tests passes, nested h in a predicate does not", () => {
     // An Option(Text) parameter stands in for a header here; test/endpoints.test.ts uses the real fields.
     const params: ParameterDeclaration[] = [["header", "value", option(text)]];
-    invalid(one(caseOf(param("header"), lit(FALSE), "h", M(caseOf(param("header"), lit(FALSE), "h", lit(TRUE))))), params);
-    plan([[[caseOf(param("header"), lit(FALSE), "h", lit(TRUE)), "ignore"], [caseOf(param("header"), lit(FALSE), "h", lit(TRUE)), "ignore"]], "dispute"], params);
+    invalidRule(one(caseOf(param("header"), lit(FALSE), "h", M(caseOf(param("header"), lit(FALSE), "h", lit(TRUE))))), params);
+    rulePlan([[[caseOf(param("header"), lit(FALSE), "h", lit(TRUE)), "ignore"], [caseOf(param("header"), lit(FALSE), "h", lit(TRUE)), "ignore"]], "dispute"], params);
     // A binder never takes a parameter's name, used or not.
-    invalid(one(M(caseOf(field(P, "context"), lit(FALSE), "header", lit(TRUE)))), params);
+    invalidRule(one(M(caseOf(field(P, "context"), lit(FALSE), "header", lit(TRUE)))), params);
   });
 });
 
@@ -463,55 +458,55 @@ describe("gaps, scope and skipped branches (§§5 and 12)", () => {
 
 describe("checking a rule", () => {
   test("wrong rows, non-Bool tests and predicates, arities and dispositions are invalid-program", () => {
-    invalid(one(eq(field(row, "p"), field(row, "p"))), [], "the pair has no p");
-    invalid(one(M(eq(field(row, "source"), field(row, "source")))), [], "the environment has no source");
-    invalid(one(lit(txt("yes"))));
-    invalid(one(M(lit(txt("yes")))));
-    invalid(one(["matching"]));
-    invalid(one(["matching", lit(TRUE), lit(TRUE)]));
-    invalid([[[lit(TRUE), "ignore", "x"]], "dispute"]);
-    invalid([[[lit(TRUE)]], "dispute"]);
-    invalid([[[lit(TRUE), "ignore"]]], [], "omitted fallback");
-    invalid([[], "dispute", "x"]);
-    invalid([[[lit(TRUE), "allow"]], "dispute"]);
-    invalid([[], "allow"]);
-    invalid([[], new String("dispute")]);
-    invalid([[[lit(TRUE), new String("ignore")]], "dispute"]);
-    invalid(["not tests", "dispute"]);
-    invalid("rule");
-    invalid([[undefined], "dispute"], [], "a hole");
-    invalid(one(eq(param("G"), param("G"))), [["G", "relation", set(record(["a", bool]))]], "a relation reference");
+    invalidRule(one(eq(field(row, "p"), field(row, "p"))), [], "the pair has no p");
+    invalidRule(one(M(eq(field(row, "source"), field(row, "source")))), [], "the environment has no source");
+    invalidRule(one(lit(txt("yes"))));
+    invalidRule(one(M(lit(txt("yes")))));
+    invalidRule(one(["matching"]));
+    invalidRule(one(["matching", lit(TRUE), lit(TRUE)]));
+    invalidRule([[[lit(TRUE), "ignore", "x"]], "dispute"]);
+    invalidRule([[[lit(TRUE)]], "dispute"]);
+    invalidRule([[[lit(TRUE), "ignore"]]], [], "omitted fallback");
+    invalidRule([[], "dispute", "x"]);
+    invalidRule([[[lit(TRUE), "allow"]], "dispute"]);
+    invalidRule([[], "allow"]);
+    invalidRule([[], new String("dispute")]);
+    invalidRule([[[lit(TRUE), new String("ignore")]], "dispute"]);
+    invalidRule(["not tests", "dispute"]);
+    invalidRule("rule");
+    invalidRule([[undefined], "dispute"], [], "a hole");
+    invalidRule(one(eq(param("G"), param("G"))), [["G", "relation", set(record(["a", bool]))]], "a relation reference");
   });
   test("matching inside a predicate is invalid", () => {
-    invalid(one(M(M(lit(TRUE)))));
-    invalid(one(M(and(lit(TRUE), M(lit(TRUE))))));
+    invalidRule(one(M(M(lit(TRUE)))));
+    invalidRule(one(M(and(lit(TRUE), M(lit(TRUE))))));
   });
   test("the other three correction forms are invalid inside a predicate; malformed exists and correlate are invalid in a test", () => {
     // docs/alg2/3-35-source-pointers.md implements pointer in a test; it stays invalid inside one.
     for (const tag of ["pointer", "exists", "correlate"]) {
       // docs/alg2/3-37-earlier-rows.md implements exists and docs/alg2/3-38-correlate.md correlate: this
       // malformed spelling is invalid in a test.
-      if (tag !== "pointer") invalid(one([tag, lit(TRUE)]));
-      invalid(one(M([tag, lit(TRUE)])));
-      invalid(one(M(ifThen(lit(TRUE), lit(TRUE), [tag, lit(TRUE)]))), [], "even in an unused arm");
+      if (tag !== "pointer") invalidRule(one([tag, lit(TRUE)]));
+      invalidRule(one(M([tag, lit(TRUE)])));
+      invalidRule(one(M(ifThen(lit(TRUE), lit(TRUE), [tag, lit(TRUE)]))), [], "even in an unused arm");
     }
     // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix resolves and
     // checks now, so Bool operands are a type fault. Superseded by slice 3.57
     // (docs/alg2/3-57-occurrences.md, item 3): occurrence resolves and checks too. Superseded by slice
     // 3.58 (docs/alg2/3-58-bytes.md, item 4): the Bytes selections check in a predicate; a wrong
     // selector or a Text against a List(Number) is a fault.
-    invalid(one(M(eq(["prefix", lit(TRUE), lit(TRUE)], lit(TRUE)))));
-    invalid(one(M(eq(["occurrence", lit(TRUE), lit(TRUE)], lit(TRUE)))));
+    invalidRule(one(M(eq(["prefix", lit(TRUE), lit(TRUE)], lit(TRUE)))));
+    invalidRule(one(M(eq(["occurrence", lit(TRUE), lit(TRUE)], lit(TRUE)))));
     const BYTES = ["literal", make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })];
     const MEDIA = ["field", BYTES, "media"];
     const OCTETS = ["field", BYTES, "octets"];
     assert.ok(checkRule(one(M(eq(MEDIA, MEDIA))), []).ok);
     assert.ok(checkRule(one(M(eq(OCTETS, OCTETS))), []).ok);
-    invalid(one(M(eq(MEDIA, OCTETS))));
-    invalid(one(M(eq(["field", BYTES, "contents"], MEDIA))));
+    invalidRule(one(M(eq(MEDIA, OCTETS))));
+    invalidRule(one(M(eq(["field", BYTES, "contents"], MEDIA))));
     // Superseded deferral (docs/alg2/3-52-collection-items.md): the List constructor checks now, so
     // this two-item spelling is an arity fault and a typed empty List is valid in a predicate.
-    invalid(one(M(eq(["list", []], ["list", []]))));
+    invalidRule(one(M(eq(["list", []], ["list", []]))));
     assert.ok(checkRule(one(M(eq(["list", { kind: "bool" }, []], ["list", { kind: "bool" }, []]))), []).ok);
   });
   test("ordinary matching stays invalid outside a rule", () => {
@@ -521,18 +516,18 @@ describe("checking a rule", () => {
   test("a cycle through matching and a bad last test after a true one are invalid", () => {
     const loop: X = ["not", null];
     loop[1] = loop;
-    invalid(one(M(loop)));
+    invalidRule(one(M(loop)));
     const self: X = ["matching", null];
     self[1] = self;
-    invalid(one(self));
-    invalid([[[lit(TRUE), "ignore"], [lit(n(1)), "ignore"]], "dispute"]);
+    invalidRule(one(self));
+    invalidRule([[[lit(TRUE), "ignore"], [lit(n(1)), "ignore"]], "dispute"]);
   });
   test("each syntax field and entry is read once per appearance", () => {
     const { reads, watch } = countedReads();
     const predicate = watch("pred", eq(field(P, "role"), lit(txt("quotes"))));
     const test0 = watch("test", [watch("e", or(M(predicate), M(predicate))), "suppress"]);
     const rule = watch("rule", [watch("tests", [test0]), "ignore"]);
-    plan(rule);
+    rulePlan(rule);
     for (const key of ["rule.0", "rule.1", "rule.length", "tests.0", "tests.length", "test.0", "test.1", "test.length", "e.0", "e.1", "e.2"]) {
       assert.equal(reads.get(key), 1, key);
     }
@@ -547,18 +542,18 @@ describe("checking a rule", () => {
   test("mutating the syntax after checking changes nothing", () => {
     const e = M(eq(field(P, "role"), lit(txt("quotes"))));
     const rule = one(e) as unknown[];
-    const p = plan(rule);
+    const p = rulePlan(rule);
     (e as unknown[])[1] = lit(FALSE);
     ((rule[0] as unknown[])[0] as unknown[])[1] = "dispute";
     rule[1] = "dispute";
-    const j = judgeRule(bind(p), AF, groupAF);
+    const j = judgeRule(bindTo(p), AF, groupAF);
     assert.deepEqual(inspectJudgment(j), { disposition: "suppress", winner: 0, tests: [true], entries: 3 });
   });
 });
 
 describe("binding a rule", () => {
   const params: ParameterDeclaration[] = [WANTED, ["spare", "value", num]];
-  const p = plan(one(M(U)), params);
+  const p = rulePlan(one(M(U)), params);
   test("an unused parameter still needs its binding", () => {
     assert.deepEqual(bindRule(p, [["wanted", txt("uses")]]), { ok: false, reason: "invalid-binding" });
   });
@@ -572,7 +567,7 @@ describe("binding a rule", () => {
     const m = new RuleWork();
     const spare = n(7);
     const wanted = txt("uses");
-    const r = bind(p, [["wanted", wanted], ["spare", spare]], m);
+    const r = bindTo(p, [["wanted", wanted], ["spare", spare]], m);
     assert.equal(m.expressions.executed, 0);
     assert.deepEqual(inspectRule(p).parameters, ["spare", "wanted"]);
     assert.equal(ruleParameter(r, 0), spare);
@@ -585,7 +580,7 @@ describe("binding a rule", () => {
 // The supplied group
 
 describe("the supplied group", () => {
-  const r = bind(plan(one(M(lit(TRUE)))));
+  const r = bindTo(rulePlan(one(M(lit(TRUE)))));
   const misuse = (group: unknown, p: Value = AF) => {
     const m = new RuleWork();
     assert.throws(() => judgeRule(r, p, group as Value[], m), TypeError);
@@ -601,7 +596,7 @@ describe("the supplied group", () => {
     misuse([ptr(A, 0, "uses", B)]);
     misuse([make(pointerTy, pointerInput(A, 0, "uses", { kind: "entity", name: unhex(F) }, null))]);
     misuse([make(pointerTy, pointerInput(A, 0, "uses", { kind: "occurrence", address: unhex(F), position: 0n } as Target, null))]);
-    misuse([make(pointerTy, pointerInput(A, 0, "uses", TextT(F), null))]);
+    misuse([make(pointerTy, pointerInput(A, 0, "uses", T(F), null))]);
     misuse([ptr(A, 0, "", F)]);
     misuse([ptr(A, 0, "uses", F, "")]);
     misuse([]);
@@ -639,7 +634,7 @@ describe("the supplied group", () => {
     assert.throws(() => new RuleWork(new ExpressionWork(new ValueWork(Object.create(Work.prototype)))), TypeError);
   });
   test("a constant checks the entire group and rejects a mismatched record schema", () => {
-    const constant = bind(plan([[], "dispute"]));
+    const constant = bindTo(rulePlan([[], "dispute"]));
     const wrong = make(record(["other", ref], ["target", ref]), [["other", RefT(A)], ["target", RefT(F)]]);
     assert.throws(() => judgeRule(constant, wrong, groupAF), TypeError);
     assert.throws(() => judgeRule(constant, AF, [groupAF[0]!, ptr(B, 2, "uses", F)]), TypeError);
@@ -703,13 +698,13 @@ describe("work and bounds", () => {
   const nest = (k: number, inner: unknown): unknown => (k === 0 ? inner : not(nest(k - 1, inner)));
   test("128 levels through a predicate fit; one more stops", () => {
     // matching at level 1, its predicate at 2: 126 nots reach the literal at 128.
-    plan(one(M(nest(126, lit(TRUE)))));
+    rulePlan(one(M(nest(126, lit(TRUE)))));
     assert.throws(() => checkRule(one(M(nest(127, lit(TRUE)))), []), ExecutionLimit);
   });
   test("65,536 occurrences split across tests fit; one more stops", () => {
     const tests = Array.from({ length: 32_768 }, () => [M(lit(TRUE)), "ignore"]);
     const m = new RuleWork();
-    plan([tests, "dispute"], [], m);
+    rulePlan([tests, "dispute"], [], m);
     assert.equal(m.expressions.checked, 65_536);
     tests[32_767] = [M(not(lit(TRUE))), "ignore"];
     assert.throws(() => checkRule([tests, "dispute"], []), ExecutionLimit);
@@ -725,7 +720,7 @@ describe("work and bounds", () => {
     assert.equal(MAX_RULE_TESTS, 65_536);
     assert.equal(MAX_GROUP_ENTRIES, 65_536);
     assert.throws(() => checkRule([counted(65_537), "dispute"], []), ExecutionLimit);
-    assert.throws(() => judgeRule(bind(plan(one(lit(TRUE)))), AF, counted(65_537)), ExecutionLimit);
+    assert.throws(() => judgeRule(bindTo(rulePlan(one(lit(TRUE)))), AF, counted(65_537)), ExecutionLimit);
     assert.equal(reads, 0);
   });
   test("1,024 tests of M(false) on 1,023 positions spend exactly 1,048,576 steps; one more test stops", () => {
@@ -733,25 +728,25 @@ describe("work and bounds", () => {
     const group = Array.from({ length: 1_023 }, (_, i) => ptr(A, i, "uses", F));
     const tests = Array.from({ length: 1_024 }, () => [M(lit(FALSE)), "ignore"]);
     const m = new RuleWork();
-    const j = judgeRule(bind(plan([tests, "dispute"])), AF, group, m);
+    const j = judgeRule(bindTo(rulePlan([tests, "dispute"])), AF, group, m);
     assert.equal(m.expressions.executed, 1_048_576);
     assert.equal(m.predicateRuns, 1_047_552);
     assert.equal(m.hits, 0);
     assert.equal(inspectJudgment(j).winner, null);
     const over = new RuleWork();
-    assert.throws(() => judgeRule(bind(plan([[...tests, [lit(FALSE), "ignore"]], "dispute"])), AF, group, over), ExecutionLimit);
+    assert.throws(() => judgeRule(bindTo(rulePlan([[...tests, [lit(FALSE), "ignore"]], "dispute"])), AF, group, over), ExecutionLimit);
     assert.equal(over.expressions.executed, 1_048_576);
   });
   test("steps accumulate across tests", () => {
     // Two tests of M(true) on one entry: 1 + 1 steps each, 4 in all.
-    const r = bind(plan([[[M(lit(TRUE)), "ignore"], [M(lit(TRUE)), "ignore"]], "dispute"]));
+    const r = bindTo(rulePlan([[[M(lit(TRUE)), "ignore"], [M(lit(TRUE)), "ignore"]], "dispute"]));
     judgeRule(r, BF, groupBF, new RuleWork(), { ...RULE_LIMITS, steps: 4 });
     assert.throws(() => judgeRule(r, BF, groupBF, new RuleWork(), { ...RULE_LIMITS, steps: 3 }), ExecutionLimit);
   });
   test("components accumulate across sites", () => {
     // Each Text comparison of a role visits one component. Two sites on three entries: 6.
     const role = M(eq(field(P, "role"), lit(txt("uses"))));
-    const r = bind(plan([[[role, "ignore"], [role, "ignore"]], "dispute"]));
+    const r = bindTo(rulePlan([[[role, "ignore"], [role, "ignore"]], "dispute"]));
     judgeRule(r, AF, groupAF, new RuleWork(), { ...RULE_LIMITS, components: 6 });
     assert.throws(() => judgeRule(r, AF, groupAF, new RuleWork(), { ...RULE_LIMITS, components: 5 }), ExecutionLimit);
   });
@@ -759,7 +754,7 @@ describe("work and bounds", () => {
     // 1/1 + 1/1 with widths a = b = c = d = 1: W = 3, a·d + b·c + b·d + W + W·(b + d) = 12.
     // Two sites on three entries: 72 units.
     const sum = M(eq(add(lit(n(1)), lit(n(1))), lit(n(2))));
-    const r = bind(plan(one(and(sum, sum))));
+    const r = bindTo(rulePlan(one(and(sum, sum))));
     const m = new RuleWork();
     judgeRule(r, AF, groupAF, m, { ...RULE_LIMITS, units: 72 });
     assert.equal(m.expressions.arithmeticUnits, 72);
@@ -767,14 +762,14 @@ describe("work and bounds", () => {
   });
   test("a skipped ordinary branch spends no arithmetic, but a predicate inside it can exhaust the allowance", () => {
     const sum = eq(add(lit(n(1)), lit(n(1))), lit(n(2)));
-    const r = bind(plan(one(ifThen(lit(TRUE), lit(TRUE), and(sum, M(sum))))));
+    const r = bindTo(rulePlan(one(ifThen(lit(TRUE), lit(TRUE), and(sum, M(sum))))));
     const m = new RuleWork();
     judgeRule(r, AF, groupAF, m, { ...RULE_LIMITS, units: 36 });
     assert.equal(m.expressions.arithmeticUnits, 36, "three predicate runs of 12; the skipped sum adds nothing");
     assert.throws(() => judgeRule(r, AF, groupAF, new RuleWork(), { ...RULE_LIMITS, units: 35 }), ExecutionLimit);
   });
   test("a reused meter accumulates counts and gets fresh allowances", () => {
-    const r = bind(plan([[[M(lit(TRUE)), "ignore"], [M(lit(TRUE)), "ignore"]], "dispute"]));
+    const r = bindTo(rulePlan([[[M(lit(TRUE)), "ignore"], [M(lit(TRUE)), "ignore"]], "dispute"]));
     const m = new RuleWork();
     const limits: RuleLimits = { ...RULE_LIMITS, steps: 4 };
     judgeRule(r, BF, groupBF, m, limits);

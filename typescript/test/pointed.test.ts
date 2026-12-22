@@ -36,7 +36,7 @@ import {
   itemsOf, label, POINTED, POINTED_FILE, POINTED_PIN, pointedModel, pointedRun, QUESTIONS, rightOf, seenRows, sha, sized, tx, unhex, verifyPointed,
   witnessesHex, witnessRowHex, CLAIMS_T, WITNESSES_T, type Items6, type PointedRun, type Question,
 } from "./pointed-fixture.ts";
-import { enc, payloadOf, sizedLevelClaims } from "./helpers/claims.ts";
+import { pairHex, payloadOf, sizedLevelClaims } from "./helpers/claims.ts";
 
 const EXAMPLE = {
   answer: [114, "db6ed9d4088df1c703c117925c3d369348646db1132456d4da4f8f6ffd10ec87"],
@@ -130,14 +130,14 @@ function decisionsOf(p: Path, x: Question, args: readonly [Value, Value]): boole
   const out: boolean[] = [];
   for (let i = 0; i < p.kept.inputSize; i += 1) {
     const row = p.kept.inputRow(i);
-    assert.equal(payloadOf(enc(row)), witnessRowHex(m.seen[i]!), `${p.name}: seen ${i}`);
+    assert.equal(payloadOf(pairHex(row)), witnessRowHex(m.seen[i]!), `${p.name}: seen ${i}`);
     const bindings = [["who", args[0]], ["at", args[1]]] as const;
     const left = runExpression(LEFT, row, bindings as never);
     const right = runExpression(RIGHT, row, bindings as never);
     assert.ok(left.ok && right.ok);
-    assert.equal(enc(left.value), optOccHex([a, BigInt(m.seen[i]!.position)]), `${p.name}: left ${i}`);
-    assert.equal(enc(right.value), optOccHex(rightOf(x)), `${p.name}: right ${i}`);
-    out.push(enc(left.value) === enc(right.value));
+    assert.equal(pairHex(left.value), optOccHex([a, BigInt(m.seen[i]!.position)]), `${p.name}: left ${i}`);
+    assert.equal(pairHex(right.value), optOccHex(rightOf(x)), `${p.name}: right ${i}`);
+    out.push(pairHex(left.value) === pairHex(right.value));
   }
   assert.deepEqual(kept.decisions, out, `${p.name}: each decision is the equality of its operands`);
   assert.deepEqual(out, m.decisions);
@@ -200,7 +200,7 @@ describe("§39: the nine questions", () => {
     for (const question of QUESTIONS) {
       const m = pointedModel(question);
       const { items: x, run, p } = report({ question });
-      const results = [...runResults(run).map((r) => [r.label, enc(r.value)]), ["witnesses", enc(runPath(run).kept.result)]];
+      const results = [...runResults(run).map((r) => [r.label, pairHex(r.value)]), ["witnesses", pairHex(runPath(run).kept.result)]];
       assert.deepEqual(results, [["claims", claimsHex(m)], ["witnesses", witnessesHex(m)]], label(question));
       assert.equal(x.invocation, handInvocation({ question }));
       assert.equal(x.evaluation, handEvaluation(x.invocation));
@@ -231,11 +231,11 @@ describe("§39: the nine questions", () => {
     for (const question of QUESTIONS) {
       const { items: x, run } = report({ question });
       const runArgs = [runArgument(run, 1), runArgument(run, 2)] as const;
-      assert.deepEqual(runArgs.map(enc), [argHexes(question)[1], argHexes(question)[2]]);
+      assert.deepEqual(runArgs.map(pairHex), [argHexes(question)[1], argHexes(question)[2]]);
       const a1 = decisionsOf(runPath(run), question, runArgs);
       const calc = calculated(x.basis, GRAPH);
       const c = [calculationArgumentOf(calc, 1), calculationArgumentOf(calc, 2)] as const;
-      assert.deepEqual(c.map(enc), [argHexes(question)[1], argHexes(question)[2]]);
+      assert.deepEqual(c.map(pairHex), [argHexes(question)[1], argHexes(question)[2]]);
       assert.deepEqual(decisionsOf(calculationPath(calc), question, c), a1);
     }
   });
@@ -286,9 +286,9 @@ describe("§39: witnesses to the seen position, both entries, observations and b
       const shown = runPath(run).shown.links();
       assert.ok(shown.kind === "project");
       assert.deepEqual(shown.contributors, [[0]]);
-      assert.equal(payloadOf(enc(runPath(run).shown.resultRow(0))), ar(tx(m.seen[seen]!.role), m.seen[seen]!.target));
-      assert.equal(enc(runPath(run).shown.inputRow(0)), enc(runPath(run).kept.resultRow(0)));
-      assert.equal(payloadOf(enc(runPath(run).kept.resultRow(0))), witnessRowHex(m.seen[seen]!));
+      assert.equal(payloadOf(pairHex(runPath(run).shown.resultRow(0))), ar(tx(m.seen[seen]!.role), m.seen[seen]!.target));
+      assert.equal(pairHex(runPath(run).shown.inputRow(0)), pairHex(runPath(run).kept.resultRow(0)));
+      assert.equal(payloadOf(pairHex(runPath(run).kept.resultRow(0))), witnessRowHex(m.seen[seen]!));
     }
   });
 
@@ -306,7 +306,7 @@ describe("§39: witnesses to the seen position, both entries, observations and b
         for (const c of cs) {
           const qn = calculationQuestion(calc, calculationUse(calc, c.use).entry);
           assert.equal(qn.index, "pointers");
-          assert.equal(enc(qn.key), ar(ar("0e", ar(ar(tx("ref"), "06"))), ar(bs(a))));
+          assert.equal(pairHex(qn.key), ar(ar("0e", ar(ar(tx("ref"), "06"))), ar(bs(a))));
           assert.deepEqual(qn.issuers.map((k) => [hex(k.key), k.spoke]), [[clean(K), true]]);
         }
       }
@@ -314,7 +314,7 @@ describe("§39: witnesses to the seen position, both entries, observations and b
       assert.ok(kept.kind === "where");
       assert.deepEqual(kept.kept, seen === null || seen === undefined ? [] : [seen]);
       if (seen !== null && seen !== undefined) {
-        assert.equal(payloadOf(enc(calculationPath(calc).kept.resultRow(0))), witnessRowHex(pointedModel(question).seen[seen]!));
+        assert.equal(payloadOf(pairHex(calculationPath(calc).kept.resultRow(0))), witnessRowHex(pointedModel(question).seen[seen]!));
       }
     }
   });
@@ -328,7 +328,7 @@ describe("§39: substitutions, edits, missing demands and withheld deliveries", 
     const kept = calculationPath(calc).kept.links();
     assert.ok(kept.kind === "where");
     assert.deepEqual(kept.kept, [1]);
-    assert.equal(enc(calculationPath(calc).shown.result), enc(runPath(report().run).shown.result), "the same claims");
+    assert.equal(pairHex(calculationPath(calc).shown.result), pairHex(runPath(report().run).shown.result), "the same claims");
     assert.equal(report({ question: QUESTIONS[1]! }).items.answer, x().answer);
     const claim = claimOf(x().evaluation, b1, x().invocation);
     assert.equal(claim.replay, handReplay(x().evaluation, b1));

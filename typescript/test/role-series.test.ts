@@ -34,7 +34,7 @@ import {
   accordItems, ar, bs, C_FORM, handEvaluation, itemsOf, M_FORM, P_FORM, ROLE_PREFIX, ROLE_SERIES, ROLE_SERIES_FILE, ROLE_SERIES_PIN, roleBasis, roleHex,
   roleInputs, roleInvocation, roleModel, roleReplay, roleRun, roleSeries, sha, tx, unhex, verifyRole, type RoleRun,
 } from "./role-series-fixture.ts";
-import { sized } from "./helpers/claims.ts";
+import { sized } from "./helpers/cbor.ts";
 
 /** §37's table: [octets, SHA-256] of Invocation, Evaluation, Basis and Replay. */
 const TABLE = {

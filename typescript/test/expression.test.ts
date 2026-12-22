@@ -10,25 +10,15 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
 import {
-  CheckedExpression,
-  ExpressionWork,
-  expressionType,
-  inspectValue,
-  makeValue,
-  runExpression,
-  sameType,
-  Value,
-  ValueWork,
-  type Binding,
-  type ParameterDeclaration,
+  CheckedExpression, checkExpression, expressionType, ExpressionWork, inspectValue, makeValue, runExpression, sameType, Value, ValueWork,
+  type Binding, type ParameterDeclaration,
 } from "../src/value.ts";
 import {
-  bin, check, decoded, field, FULL, invalidProgram, KEY, lit, mapping, param, PREFIX, rec, report, row, run, SCHEMA, unhex, type X,
+  bin, decoded, field, FULL, invalidExpression, KEY, lit, mapping, MAPPING_SCHEMA, not, param, PREFIX, rec, reportWork, row, run, type X,
 } from "./helpers/expressions.ts";
-import { B, N, none, some, T } from "./helpers/targets.ts";
-import { bool, key, list, num, option, record, set, target, text, time, tuple, type Ty } from "./helpers/types.ts";
+import { unhex } from "./hand.ts";
+import { B, bool, key, list, N, none, num, option, record, set, some, T, target, text, time, tuple, type Ty } from "./helpers/types.ts";
 import { same } from "./helpers/values.ts";
-import { not } from "./shared-pointers-fixture.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Helpers
@@ -51,7 +41,7 @@ const TRUE = make(bool, B(true));
 const FALSE = make(bool, B(false));
 
 function checked(syntax: unknown, rowType: Ty | undefined, params: readonly ParameterDeclaration[], m?: ExpressionWork): CheckedExpression {
-  const r = check(syntax, rowType, params, m);
+  const r = checkExpression(syntax, rowType, params, m);
   assert.ok(r.ok, "expected the expression to check");
   return r.expression;
 }
@@ -61,7 +51,7 @@ const shown = (v: Value) => inspectValue(v).value;
 // ---------------------------------------------------------------------------------------------
 // relations.md §9: the reader's key test
 
-const EMPTY = unhex(`${PREFIX} ${SCHEMA} 80`);
+const EMPTY = unhex(`${PREFIX} ${MAPPING_SCHEMA} 80`);
 
 const ticketRow = record(["ticket", record(["area", option(text)], ["kind", text])], ["result", tuple(text, text)]);
 
@@ -92,7 +82,7 @@ describe("relations.md §9: build a mapping key from a different schema", () => 
   test("one checked decision gives the six decisions on the 127-octet keys", (t) => {
     const cm = new ExpressionWork();
     const decision = checked(DECISION, ticketRow, decls, cm);
-    report(t, "check decision", cm);
+    reportWork(t, "check decision", cm);
     assert.equal(cm.checked, 17);
     assert.deepEqual(expressionType(decision), text);
     for (const [label, [area, kind, result, expected]] of Object.entries(ROWS)) {
@@ -101,7 +91,7 @@ describe("relations.md §9: build a mapping key from a different schema", () => 
       assert.deepEqual(shown(out), T(expected), label);
       assert.equal(rm.executed, expected === "unmapped" ? 14 : 16, `${label} executed occurrences`);
       assert.equal(rm.checked, 0, "a run checks no expression");
-      if (label === "e" || label === "b") report(t, `run ${label}`, rm);
+      if (label === "e" || label === "b") reportWork(t, `run ${label}`, rm);
     }
   });
 
@@ -177,8 +167,8 @@ describe("relations.md §9: build a mapping key from a different schema", () => 
   });
 
   test("each independent edit is invalid-program with no rows", () => {
-    invalidProgram(DECISION, ticketRow, [["keys", "relation", set(mapping)]], "keys as a relation");
-    invalidProgram(
+    invalidExpression(DECISION, ticketRow, [["keys", "relation", set(mapping)]], "keys as a relation");
+    invalidExpression(
       DECISION,
       ticketRow,
       [["keys", "value", set(record(["context", text], ["filing", text], ["role", text]))]],
@@ -197,7 +187,7 @@ describe("relations.md §9: build a mapping key from a different schema", () => 
       field(field(row, "result"), 1),
       lit(make(text, T("unmapped"))),
     );
-    invalidProgram(wholeTicket, ticketRow, decls, "the whole ticket as filing");
+    invalidExpression(wholeTicket, ticketRow, decls, "the whole ticket as filing");
     const textZero = iff(
       bin(
         "member",
@@ -211,11 +201,11 @@ describe("relations.md §9: build a mapping key from a different schema", () => 
       field(field(row, "result"), 1),
       lit(make(text, T("unmapped"))),
     );
-    invalidProgram(textZero, ticketRow, decls, 'the Text name "0"');
-    invalidProgram(iff(lit(TRUE), field(field(row, "result"), 1), field(field(row, "result"), 2)), ticketRow, decls, "result[2]");
-    invalidProgram(iff(lit(TRUE), field(field(row, "result"), 1), field(field(row, "ticket"), "area")), ticketRow, decls, "area arm");
-    invalidProgram(iff(KEY, field(field(row, "result"), 1), lit(make(text, T("unmapped")))), ticketRow, decls, "key as condition");
-    invalidProgram(field(row, "ticket"), undefined, decls, "ticket without a current row");
+    invalidExpression(textZero, ticketRow, decls, 'the Text name "0"');
+    invalidExpression(iff(lit(TRUE), field(field(row, "result"), 1), field(field(row, "result"), 2)), ticketRow, decls, "result[2]");
+    invalidExpression(iff(lit(TRUE), field(field(row, "result"), 1), field(field(row, "ticket"), "area")), ticketRow, decls, "area arm");
+    invalidExpression(iff(KEY, field(field(row, "result"), 1), lit(make(text, T("unmapped")))), ticketRow, decls, "key as condition");
+    invalidExpression(field(row, "ticket"), undefined, decls, "ticket without a current row");
   });
 });
 
@@ -238,7 +228,7 @@ describe("relations.md §8: roster as a value and as a relation", () => {
   });
 
   test("declared as a relation, membership is invalid-program", () => {
-    invalidProgram(filter, authorRow, [["roster", "relation", set(signer)]]);
+    invalidExpression(filter, authorRow, [["roster", "relation", set(signer)]]);
   });
 });
 
@@ -270,9 +260,9 @@ describe("forms", () => {
   test("comparison needs one whole type: Target versus Text, scalar kinds, empty sets", () => {
     const targetX = make(target, T("x"));
     const textX = make(text, T("x"));
-    invalidProgram(bin("eq", lit(targetX), lit(textX)), undefined, []);
-    invalidProgram(bin("eq", lit(make(time, Time(1))), lit(make(num, N(1)))), undefined, []);
-    invalidProgram(bin("eq", lit(make(set(text), [])), lit(make(set(num), []))), undefined, []);
+    invalidExpression(bin("eq", lit(targetX), lit(textX)), undefined, []);
+    invalidExpression(bin("eq", lit(make(time, Time(1))), lit(make(num, N(1)))), undefined, []);
+    invalidExpression(bin("eq", lit(make(set(text), [])), lit(make(set(num), []))), undefined, []);
     const e = checked(bin("eq", lit(make(set(text), [])), lit(make(set(text), []))), undefined, []);
     assert.deepEqual(shown(run(e, undefined, [])), B(true));
     const tg = checked(bin("lt", lit(make(target, N(5))), lit(targetX)), undefined, []);
@@ -286,8 +276,8 @@ describe("forms", () => {
     assert.deepEqual(shown(run(e, undefined, [["x", make(inner, [N(2), N(1, 3)])]])), B(true));
     assert.deepEqual(shown(run(e, undefined, [["x", make(inner, [])]])), B(true));
     assert.deepEqual(shown(run(e, undefined, [["x", make(inner, [N(1, 3)])]])), B(false));
-    invalidProgram(bin("member", param("x"), lit(outer)), undefined, [["x", "value", num]]);
-    invalidProgram(bin("member", param("x"), param("x")), undefined, [["x", "value", inner]]);
+    invalidExpression(bin("member", param("x"), lit(outer)), undefined, [["x", "value", num]]);
+    invalidExpression(bin("member", param("x"), param("x")), undefined, [["x", "value", inner]]);
   });
 
   test('records with "" and __proto__ names, the empty record and field access', () => {
@@ -300,12 +290,12 @@ describe("forms", () => {
     const emptyRec = checked(rec(), undefined, []);
     assert.deepEqual(expressionType(emptyRec), record());
     assert.deepEqual(shown(run(emptyRec, undefined, [])), []);
-    invalidProgram(field(rec(), ""), undefined, [], "a field of the empty record");
-    invalidProgram(field(e, "missing"), undefined, [], "a missing field");
-    invalidProgram(rec(["b", lit(TRUE)], ["a", lit(TRUE)]), undefined, [], "descending fields");
-    invalidProgram(rec(["a", lit(TRUE)], ["a", lit(TRUE)]), undefined, [], "duplicate fields");
-    invalidProgram(rec(["\ud800", lit(TRUE)]), undefined, [], "an unpaired surrogate");
-    invalidProgram(rec(["é", lit(TRUE)], ["z", lit(TRUE)]), undefined, [], "UTF-8 order puts é after z");
+    invalidExpression(field(rec(), ""), undefined, [], "a field of the empty record");
+    invalidExpression(field(e, "missing"), undefined, [], "a missing field");
+    invalidExpression(rec(["b", lit(TRUE)], ["a", lit(TRUE)]), undefined, [], "descending fields");
+    invalidExpression(rec(["a", lit(TRUE)], ["a", lit(TRUE)]), undefined, [], "duplicate fields");
+    invalidExpression(rec(["\ud800", lit(TRUE)]), undefined, [], "an unpaired surrogate");
+    invalidExpression(rec(["é", lit(TRUE)], ["z", lit(TRUE)]), undefined, [], "UTF-8 order puts é after z");
     checked(rec(["z", lit(TRUE)], ["é", lit(TRUE)]), undefined, []);
   });
 
@@ -316,21 +306,21 @@ describe("forms", () => {
     assert.deepEqual(shown(run(checked(field(left, 2), undefined, []), undefined, [])), N(1));
     assert.deepEqual(shown(run(checked(field(left, 10), undefined, []), undefined, [])), N(9));
     assert.deepEqual(shown(run(checked(bin("lt", left, right), undefined, []), undefined, [])), B(true), "position 2 decides");
-    invalidProgram(field(left, 11), undefined, []);
-    invalidProgram(field(left, "2"), undefined, []);
-    invalidProgram(field(left, -1), undefined, []);
-    invalidProgram(field(left, -0), undefined, []);
-    invalidProgram(field(left, 1.5), undefined, []);
-    invalidProgram(["field", left, 2n], undefined, []);
-    invalidProgram(tup(), undefined, [], "an empty tuple constructor");
-    invalidProgram(field(rec(["0", lit(TRUE)]), 0), undefined, [], "position 0 on a record");
+    invalidExpression(field(left, 11), undefined, []);
+    invalidExpression(field(left, "2"), undefined, []);
+    invalidExpression(field(left, -1), undefined, []);
+    invalidExpression(field(left, -0), undefined, []);
+    invalidExpression(field(left, 1.5), undefined, []);
+    invalidExpression(["field", left, 2n], undefined, []);
+    invalidExpression(tup(), undefined, [], "an empty tuple constructor");
+    invalidExpression(field(rec(["0", lit(TRUE)]), 0), undefined, [], "position 0 on a record");
     assert.deepEqual(shown(run(checked(field(rec(["0", lit(TRUE)]), "0"), undefined, []), undefined, [])), B(true));
   });
 
   test("no access through Option or Target; Bytes gives media and octets (3.58); External gives Text (3.56); Occurrence gives ref and position (3.57)", () => {
-    invalidProgram(field(lit(make(option(record(["a", bool])), some([["a", B(true)]]))), "a"), undefined, []);
-    invalidProgram(field(lit(make(target, T("x"))), "value"), undefined, []);
-    invalidProgram(field(lit(make(text, T("x"))), "value"), undefined, []);
+    invalidExpression(field(lit(make(option(record(["a", bool])), some([["a", B(true)]]))), "a"), undefined, []);
+    invalidExpression(field(lit(make(target, T("x"))), "value"), undefined, []);
+    invalidExpression(field(lit(make(text, T("x"))), "value"), undefined, []);
     const media = make(bytes, { kind: "bytes", media: "text/plain", contents: new Uint8Array() });
     // Superseded stop (docs/alg2/3-58-bytes.md, item 4): media gives the Text and octets the empty
     // List(Number) of empty contents; contents, positions and other spellings stay invalid.
@@ -338,20 +328,20 @@ describe("forms", () => {
     const octets = checked(field(lit(media), "octets"), undefined, []);
     assert.deepEqual(expressionType(octets), list(num));
     assert.deepEqual(shown(run(octets, undefined, [])), []);
-    for (const bad of ["contents", "Media", "kind", "", 0, 1]) invalidProgram(field(lit(media), bad), undefined, [], String(bad));
+    for (const bad of ["contents", "Media", "kind", "", 0, 1]) invalidExpression(field(lit(media), bad), undefined, [], String(bad));
     const ext = make({ kind: "external" }, { kind: "external", scheme: "s", locator: "l", version: "v" });
     // Superseded stop (docs/alg2/3-56-reference-prefixes.md, item 4): each exact selector now gives
     // its own Text component; other spellings stay invalid.
     for (const [name, want] of [["scheme", "s"], ["locator", "l"], ["version", "v"]] as const) {
       assert.deepEqual(shown(run(checked(field(lit(ext), name), undefined, []), undefined, [])), T(want), name);
     }
-    for (const bad of ["Version", "media", "position", "", 2]) invalidProgram(field(lit(ext), bad), undefined, [], String(bad));
+    for (const bad of ["Version", "media", "position", "", 2]) invalidExpression(field(lit(ext), bad), undefined, [], String(bad));
     // Superseded stop (docs/alg2/3-57-occurrences.md, item 3): ref gives the Ref and position the
     // exact Number; the host spelling address and other spellings stay invalid.
     const occ = make({ kind: "occurrence" }, { kind: "occurrence", address: new Uint8Array(32), position: 0n });
     assert.deepEqual(shown(run(checked(field(lit(occ), "position"), undefined, []), undefined, [])), N(0));
     assert.deepEqual(shown(run(checked(field(lit(occ), "ref"), undefined, []), undefined, [])), { kind: "ref", address: new Uint8Array(32) });
-    for (const bad of ["address", "kind", "Ref", "index", 0, 1]) invalidProgram(field(lit(occ), bad), undefined, [], String(bad));
+    for (const bad of ["address", "kind", "Ref", "index", 0, 1]) invalidExpression(field(lit(occ), bad), undefined, [], String(bad));
   });
 
   test("not, and, or and if need Bool and identical arm types", () => {
@@ -363,56 +353,56 @@ describe("forms", () => {
     assert.deepEqual(ev(bin("or", lit(FALSE), lit(FALSE))), B(false));
     assert.deepEqual(ev(iff(lit(FALSE), lit(make(num, N(1))), lit(make(num, N(2))))), N(2));
     const t = make(text, T("t"));
-    invalidProgram(not(lit(t)), undefined, []);
-    invalidProgram(bin("and", lit(TRUE), lit(t)), undefined, [], "a bad last operand");
-    invalidProgram(bin("or", lit(t), lit(TRUE)), undefined, []);
-    invalidProgram(iff(lit(t), lit(TRUE), lit(TRUE)), undefined, []);
-    invalidProgram(iff(lit(TRUE), lit(TRUE), lit(t)), undefined, [], "unlike arms");
-    invalidProgram(iff(lit(TRUE), lit(make(set(text), [])), lit(make(set(num), []))), undefined, [], "unlike empty sets");
-    invalidProgram(bin("eq", lit(TRUE), ["nope"]), undefined, [], "a bad last operand");
+    invalidExpression(not(lit(t)), undefined, []);
+    invalidExpression(bin("and", lit(TRUE), lit(t)), undefined, [], "a bad last operand");
+    invalidExpression(bin("or", lit(t), lit(TRUE)), undefined, []);
+    invalidExpression(iff(lit(t), lit(TRUE), lit(TRUE)), undefined, []);
+    invalidExpression(iff(lit(TRUE), lit(TRUE), lit(t)), undefined, [], "unlike arms");
+    invalidExpression(iff(lit(TRUE), lit(make(set(text), [])), lit(make(set(num), []))), undefined, [], "unlike empty sets");
+    invalidExpression(bin("eq", lit(TRUE), ["nope"]), undefined, [], "a bad last operand");
   });
 
   test("malformed trees, unknown and correction-only tags, and the formerly deferred Bytes selections", () => {
-    invalidProgram([], undefined, []);
-    invalidProgram("row", undefined, []);
-    invalidProgram(["row", 1], ticketRow, []);
-    invalidProgram(["not", lit(TRUE), lit(TRUE)], undefined, []);
-    invalidProgram(["literal"], undefined, []);
-    invalidProgram(["literal", [bool, true]], undefined, [], "a literal pair, not a checked Value");
-    invalidProgram(["literal", () => TRUE], undefined, [], "a callback is never an expression");
-    invalidProgram(() => lit(TRUE), undefined, []);
-    invalidProgram(["param", 1], undefined, [["1", "value", bool]]);
-    invalidProgram(["param", "absent"], undefined, [["present", "value", bool]]);
-    invalidProgram(["record", [["a"]]], undefined, []);
-    invalidProgram(["record", [[1, lit(TRUE)]]], undefined, []);
-    invalidProgram(["read", "slot", "body", row], ticketRow, [], "an attempted read");
-    invalidProgram(["values", record(), []], undefined, [], "an instruction tag");
-    invalidProgram(["local", "x"], undefined, [["x", "value", bool]], "no enclosing option case");
-    for (const tag of ["matching", "pointer"]) invalidProgram([tag, lit(TRUE)], ticketRow, [], tag);
-    for (const tag of ["exists", "correlate"]) invalidProgram([tag, "a", row, row, lit(TRUE)], ticketRow, [], tag);
+    invalidExpression([], undefined, []);
+    invalidExpression("row", undefined, []);
+    invalidExpression(["row", 1], ticketRow, []);
+    invalidExpression(["not", lit(TRUE), lit(TRUE)], undefined, []);
+    invalidExpression(["literal"], undefined, []);
+    invalidExpression(["literal", [bool, true]], undefined, [], "a literal pair, not a checked Value");
+    invalidExpression(["literal", () => TRUE], undefined, [], "a callback is never an expression");
+    invalidExpression(() => lit(TRUE), undefined, []);
+    invalidExpression(["param", 1], undefined, [["1", "value", bool]]);
+    invalidExpression(["param", "absent"], undefined, [["present", "value", bool]]);
+    invalidExpression(["record", [["a"]]], undefined, []);
+    invalidExpression(["record", [[1, lit(TRUE)]]], undefined, []);
+    invalidExpression(["read", "slot", "body", row], ticketRow, [], "an attempted read");
+    invalidExpression(["values", record(), []], undefined, [], "an instruction tag");
+    invalidExpression(["local", "x"], undefined, [["x", "value", bool]], "no enclosing option case");
+    for (const tag of ["matching", "pointer"]) invalidExpression([tag, lit(TRUE)], ticketRow, [], tag);
+    for (const tag of ["exists", "correlate"]) invalidExpression([tag, "a", row, row, lit(TRUE)], ticketRow, [], tag);
     // Slice 3.52 (docs/alg2/3-52-collection-items.md) checks the List and Set constructors.
-    assert.ok(check(["list", bool, []], undefined, []).ok);
-    assert.ok(check(["set", bool, []], undefined, []).ok);
+    assert.ok(checkExpression(["list", bool, []], undefined, []).ok);
+    assert.ok(checkExpression(["set", bool, []], undefined, []).ok);
     // Superseded stop (docs/alg2/3-57-occurrences.md, item 3): no expression tag stays deferred. Bool
     // operands of occurrence are a type fault; a Ref and a Number form an Option(Occurrence).
-    invalidProgram(["occurrence", lit(TRUE), lit(TRUE)], undefined, [], "occurrence of Bool operands");
+    invalidExpression(["occurrence", lit(TRUE), lit(TRUE)], undefined, [], "occurrence of Bool operands");
     const formed = checked(["occurrence", lit(make({ kind: "ref" }, { kind: "ref", address: new Uint8Array(32) })), lit(make(num, N(2)))], undefined, []);
     assert.deepEqual(expressionType(formed), option({ kind: "occurrence" }));
     const media = lit(make(bytes, { kind: "bytes", media: "text/plain", contents: new Uint8Array() }));
     // Superseded stop (docs/alg2/3-56-reference-prefixes.md, item 4): "ab" starts with "a"; Bool
     // operands are now a type fault.
     assert.deepEqual(shown(run(checked(["prefix", lit(make(text, T("ab"))), lit(make(text, T("a")))], undefined, []), undefined, [])), B(true));
-    invalidProgram(["prefix", lit(TRUE), lit(TRUE)], undefined, [], "prefix of Bool operands");
+    invalidExpression(["prefix", lit(TRUE), lit(TRUE)], undefined, [], "prefix of Bool operands");
     // Slice 3.12 implements mul (docs/alg2/3-12-product.md) and slice 3.13 add, sub and div
     // (docs/alg2/3-13-sensors.md). A Bool operand is now a type fault for all four.
-    for (const tag of ["mul", "add", "sub", "div"]) invalidProgram([tag, lit(TRUE), lit(TRUE)], undefined, [], `${tag} of Bool operands`);
+    for (const tag of ["mul", "add", "sub", "div"]) invalidExpression([tag, lit(TRUE), lit(TRUE)], undefined, [], `${tag} of Bool operands`);
     // Superseded stop (docs/alg2/3-58-bytes.md, item 4): no scalar component stays deferred either.
     // The nested selection now runs: "text/plain" is not "t". The first fault still decides, and a
     // Bytes selection compared with Bool is a type fault after both operands check.
     assert.deepEqual(shown(run(checked(not(bin("eq", field(media, "media"), lit(make(text, T("t"))))), undefined, []), undefined, [])), B(true), "nested");
-    invalidProgram(bin("and", ["nope"], bin("eq", field(media, "media"), lit(make(text, T("t"))))), undefined, [], "the first fault decides");
-    invalidProgram(bin("eq", field(media, "octets"), lit(TRUE)), undefined, [], "List(Number) against Bool");
-    invalidProgram(bin("eq", field(media, "media"), field(media, "nope")), undefined, [], "a later bad selector");
+    invalidExpression(bin("and", ["nope"], bin("eq", field(media, "media"), lit(make(text, T("t"))))), undefined, [], "the first fault decides");
+    invalidExpression(bin("eq", field(media, "octets"), lit(TRUE)), undefined, [], "List(Number) against Bool");
+    invalidExpression(bin("eq", field(media, "media"), field(media, "nope")), undefined, [], "a later bad selector");
   });
 
   test("shared subexpressions are legal; cycles are invalid-program", () => {
@@ -420,15 +410,15 @@ describe("forms", () => {
     assert.deepEqual(shown(run(checked(bin("or", shared, shared), undefined, []), undefined, [])), B(false));
     const cycle: unknown[] = ["not"];
     cycle.push(cycle);
-    invalidProgram(cycle, undefined, []);
+    invalidExpression(cycle, undefined, []);
     const fields: unknown[] = [];
     const viaRecord: unknown[] = ["record", fields];
     fields.push(["a", viaRecord]);
-    invalidProgram(viaRecord, undefined, []);
+    invalidExpression(viaRecord, undefined, []);
     const loop: Record<string, unknown> = { kind: "option" };
     loop.of = loop;
-    invalidProgram(lit(TRUE), loop as Ty, [], "a cyclic row type");
-    invalidProgram(lit(TRUE), undefined, [["x", "value", loop as Ty]], "a cyclic parameter type");
+    invalidExpression(lit(TRUE), loop as Ty, [], "a cyclic row type");
+    invalidExpression(lit(TRUE), undefined, [["x", "value", loop as Ty]], "a cyclic parameter type");
   });
 });
 
@@ -437,21 +427,21 @@ describe("forms", () => {
 
 describe("declarations and bindings", () => {
   test("declarations: distinct nonempty names, kinds, relation types and the row type", () => {
-    invalidProgram(lit(TRUE), undefined, [["", "value", bool]], "an empty name");
-    invalidProgram(lit(TRUE), undefined, [["a", "value", bool], ["a", "value", num]], "a repeated name");
-    invalidProgram(lit(TRUE), undefined, [["a", "constant" as "value", bool]], "an unknown kind");
-    invalidProgram(lit(TRUE), undefined, [["a", "value", { kind: "nope" } as unknown as Ty]], "an invalid type");
-    invalidProgram(lit(TRUE), undefined, [["a", "value"] as unknown as ParameterDeclaration], "a short declaration");
-    invalidProgram(lit(TRUE), undefined, "a" as unknown as ParameterDeclaration[], "not a sequence");
-    invalidProgram(lit(TRUE), undefined, [["\udc00", "value", bool]], "an unpaired surrogate");
-    invalidProgram(lit(TRUE), undefined, [["r", "relation", set(text)]], "a relation of scalars");
-    invalidProgram(lit(TRUE), undefined, [["r", "relation", record(["a", bool])]], "a relation that is not a set");
+    invalidExpression(lit(TRUE), undefined, [["", "value", bool]], "an empty name");
+    invalidExpression(lit(TRUE), undefined, [["a", "value", bool], ["a", "value", num]], "a repeated name");
+    invalidExpression(lit(TRUE), undefined, [["a", "constant" as "value", bool]], "an unknown kind");
+    invalidExpression(lit(TRUE), undefined, [["a", "value", { kind: "nope" } as unknown as Ty]], "an invalid type");
+    invalidExpression(lit(TRUE), undefined, [["a", "value"] as unknown as ParameterDeclaration], "a short declaration");
+    invalidExpression(lit(TRUE), undefined, "a" as unknown as ParameterDeclaration[], "not a sequence");
+    invalidExpression(lit(TRUE), undefined, [["\udc00", "value", bool]], "an unpaired surrogate");
+    invalidExpression(lit(TRUE), undefined, [["r", "relation", set(text)]], "a relation of scalars");
+    invalidExpression(lit(TRUE), undefined, [["r", "relation", record(["a", bool])]], "a relation that is not a set");
     checked(lit(TRUE), undefined, [["r", "relation", set(tuple(text, text))]]);
     checked(lit(TRUE), undefined, [["r", "relation", set(record())]]);
     checked(lit(TRUE), tuple(text, text), []);
-    invalidProgram(lit(TRUE), text, [], "a scalar row type");
-    invalidProgram(lit(TRUE), set(record(["a", bool])), [], "a set row type");
-    invalidProgram(param("r"), undefined, [["r", "relation", set(record(["a", bool]))]], "a relation in an expression");
+    invalidExpression(lit(TRUE), text, [], "a scalar row type");
+    invalidExpression(lit(TRUE), set(record(["a", bool])), [], "a set row type");
+    invalidExpression(param("r"), undefined, [["r", "relation", set(record(["a", bool]))]], "a relation in an expression");
   });
 
   test("a relation of tuples is bound as a whole Set", () => {
@@ -501,12 +491,12 @@ describe("declarations and bindings", () => {
     assert.throws(() => runExpression(forgedExpression, undefined, []), TypeError);
     assert.throws(() => expressionType(forgedExpression), TypeError);
     const forgedValue = Object.create(Value.prototype) as Value;
-    assert.throws(() => check(lit(forgedValue), undefined, []), TypeError);
+    assert.throws(() => checkExpression(lit(forgedValue), undefined, []), TypeError);
     assert.throws(() => runExpression(e, undefined, [["x", forgedValue]]), TypeError);
     assert.throws(() => runExpression(e, undefined, [["x", { kind: "bool", value: true } as unknown as Value]]), TypeError);
     assert.throws(() => runExpression(e, forgedValue, [["x", TRUE]]), TypeError);
     assert.throws(() => runExpression(e, undefined, "x" as unknown as Binding[]), TypeError);
-    assert.throws(() => check(lit(TRUE), undefined, [], {} as ExpressionWork), TypeError);
+    assert.throws(() => checkExpression(lit(TRUE), undefined, [], {} as ExpressionWork), TypeError);
     class Boom extends Error {}
     const hostile = new Proxy(["not", lit(TRUE)], {
       get(target, property, receiver) {
@@ -514,7 +504,7 @@ describe("declarations and bindings", () => {
         return Reflect.get(target, property, receiver);
       },
     });
-    assert.throws(() => check(hostile, undefined, []), Boom);
+    assert.throws(() => checkExpression(hostile, undefined, []), Boom);
     const hostileBindings = new Proxy([["x", TRUE]], {
       get(target, property, receiver) {
         if (property === "0") throw new Boom();
@@ -533,9 +523,9 @@ describe("declarations and bindings", () => {
           throw new Error("read a child of a malformed sequence");
         },
       });
-      invalidProgram(["tuple", malformed], undefined, []);
-      invalidProgram(["record", malformed], undefined, []);
-      invalidProgram(lit(TRUE), undefined, malformed);
+      invalidExpression(["tuple", malformed], undefined, []);
+      invalidExpression(["record", malformed], undefined, []);
+      invalidExpression(lit(TRUE), undefined, malformed);
       assert.deepEqual(runExpression(plain, undefined, malformed), invalidBinding);
     }
   });
@@ -639,7 +629,7 @@ describe("evaluation order, stops and bounded work", () => {
       assert.equal(rm.checked, 0);
       assert.equal(rm.executed, 3);
       assert.equal(rm.constructedNodes, 0);
-      if (probe === 5000) report(t, "absent probe", rm);
+      if (probe === 5000) reportWork(t, "absent probe", rm);
     }
     assert.equal(cm.checked, 3, "repeated runs do no new expression checking");
   });
@@ -654,7 +644,7 @@ describe("local limits", () => {
 
   test("127 nested negations fit and 128 stop", () => {
     assert.deepEqual(shown(run(checked(nots(127), undefined, []), undefined, [])), B(false));
-    assert.throws(() => check(nots(128), undefined, []), ExecutionLimit);
+    assert.throws(() => checkExpression(nots(128), undefined, []), ExecutionLimit);
   });
 
   test("a shallow expression can infer a type over 128 levels even in a skipped arm", () => {
@@ -663,7 +653,7 @@ describe("local limits", () => {
     const value = lit(make(option(deep), none));
     const tooDeep = tup(value);
     // Selecting the field would yield the same type as value, but building its tuple exceeds the limit.
-    assert.throws(() => check(iff(lit(TRUE), value, field(tooDeep, 0)), undefined, []), ExecutionLimit);
+    assert.throws(() => checkExpression(iff(lit(TRUE), value, field(tooDeep, 0)), undefined, []), ExecutionLimit);
     const fits = tup(lit(make(deep, none)));
     assert.deepEqual(shown(run(checked(fits, undefined, []), undefined, [])), [none]);
   });
@@ -686,11 +676,11 @@ describe("local limits", () => {
     const cm = new ExpressionWork();
     const one = checked(not(e), undefined, [], cm);
     assert.equal(cm.checked, 65_536);
-    report(t, "65,536 occurrences", cm);
+    reportWork(t, "65,536 occurrences", cm);
     const rm = new ExpressionWork();
     assert.deepEqual(shown(run(one, undefined, [], rm)), B(false));
     assert.equal(rm.executed, 65_536);
-    assert.throws(() => check(not(not(e)), undefined, []), ExecutionLimit);
+    assert.throws(() => checkExpression(not(not(e)), undefined, []), ExecutionLimit);
   });
 
   test("(row,row) of List(Bool): 32,762 flags fit with 7 type and 65,529 payload nodes, one more stops", (t) => {
@@ -700,7 +690,7 @@ describe("local limits", () => {
     const flags = (n: number) => make(flagsRow, [["flags", Array.from({ length: n }, () => B(true))]]);
     const rm = new ExpressionWork();
     const out = run(e, flags(32_762), [], rm);
-    report(t, "(row,row) at 32,762 flags", rm);
+    reportWork(t, "(row,row) at 32,762 flags", rm);
     assert.equal(rm.constructedNodes, 7 + 65_529);
     const items = inspectValue(out).value as unknown[][];
     assert.equal(items.length, 2);
@@ -711,7 +701,7 @@ describe("local limits", () => {
     const fields: [string, Ty][] = Array.from({ length: 256 }, (_, i) => [`f${String(i).padStart(3, "0")}`, bool]);
     const wide = record(...fields);
     const cm = new ExpressionWork();
-    assert.throws(() => check(tup(...Array.from({ length: 256 }, () => row)), wide, [], cm), ExecutionLimit);
+    assert.throws(() => checkExpression(tup(...Array.from({ length: 256 }, () => row)), wide, [], cm), ExecutionLimit);
     assert.equal(cm.inferredNodes, 65_793);
     checked(tup(...Array.from({ length: 254 }, () => row)), wide, []);
   });
@@ -721,12 +711,12 @@ describe("local limits", () => {
     const decls: ParameterDeclaration[] = Array.from({ length: 256 }, (_, i) => [`p${String(i).padStart(3, "0")}`, "value", shared]);
     const cm = new ExpressionWork();
     const e = checked(lit(TRUE), undefined, decls, cm);
-    report(t, "256 parameters", cm);
+    reportWork(t, "256 parameters", cm);
     assert.equal(cm.declarationNodes, 65_536);
     assert.equal(cm.values.typeNodes, 65_536);
     assert.deepEqual(expressionType(e), bool);
-    assert.throws(() => check(lit(TRUE), undefined, [...decls, ["extra", "value", bool]]), ExecutionLimit);
-    assert.throws(() => check(lit(TRUE), record(), decls), ExecutionLimit);
+    assert.throws(() => checkExpression(lit(TRUE), undefined, [...decls, ["extra", "value", bool]]), ExecutionLimit);
+    assert.throws(() => checkExpression(lit(TRUE), record(), decls), ExecutionLimit);
   });
 
   test("a checked set counts its canonical contents in a new result", () => {

@@ -23,18 +23,18 @@ import {
   pair, PK_SPEC, PUBLISHED, R_ARG, R_T, responseT, S_K_SPEC, S_SPEC, withdrawalMember, type BasisSpec, type Component4,
 } from "./basis-fixture.ts";
 import { A_SPEC as BODY_A, PROOF_T as PROOF_ROW_T, ar, ctxP, header, hex, INCOMING_T, pointer, POINTER_T, refKey, sha, tg, tx, unhex } from "./hand.ts";
-import { item, record, WINDOW_ITEMS, windowInputs } from "./inputs-fixture.ts";
+import { item, record, relayRecord, WINDOW_ITEMS, windowInputs } from "./inputs-fixture.ts";
 import { graphOf, lazyValue } from "./restrictions-helpers.ts";
 import { FILTER, K_FILTER_REF, RELAY } from "./root-fixture.ts";
-import { checkItem, runOf, type Inputs } from "./produce-fixture.ts";
+import { checkItem, R_GRAPH, runOf, type Inputs } from "./produce-fixture.ts";
 import { P as P_BYTES, POLICY, ONE as ONE_BYTES } from "./publication-fixture.ts";
-import { cases } from "./entered-fixture.ts";
+import { cases, pairInputs } from "./entered-fixture.ts";
 import { decl, H_T, I_T, opd, program, X, I_ } from "./policy-fixture.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
 import { CAUSES_T, correctOp, DECISIONS_T, ROLES_T, ruleOf, RX, TEST0, TEST1 } from "./handoff-fixture.ts";
 import { calculated, concatenation, fresh, inputsOf, produce, stage } from "./calculation-fixture.ts";
-import { enc } from "./helpers/claims.ts";
-import { pairInputs, R_GRAPH, relayRecord, TRUE_ROW } from "./helpers/inputs.ts";
+import { pairHex } from "./helpers/claims.ts";
+import { TRUE_ROW } from "./invocation-fixture.ts";
 
 /**
  * The calculation against the 4.10 run that produced its item: the same demanded instances by
@@ -53,14 +53,14 @@ function againstRun(c: BasisCalculation, run: ProgramRun, links: Parameters<type
       if (f.operation === "call") {
         const theirs = runCall(run, id, k);
         assert.ok(theirs.executed);
-        assert.deepEqual(f.arguments.map(enc), theirs.arguments.map(enc), `arguments at ${mine.path}/${k}`);
-        assert.deepEqual(f.ports.map(enc), theirs.ports.map((p) => enc(p.value)), `ports at ${mine.path}/${k}`);
+        assert.deepEqual(f.arguments.map(pairHex), theirs.arguments.map(pairHex), `arguments at ${mine.path}/${k}`);
+        assert.deepEqual(f.ports.map(pairHex), theirs.ports.map((p) => pairHex(p.value)), `ports at ${mine.path}/${k}`);
         continue;
       }
       if (f.operation === "correct") assert.fail("these produced items demand no correction");
       const theirs = runInstanceInstruction(run, id, k);
       assert.ok(theirs.executed);
-      assert.equal(enc(f.value), enc(theirs.value), `value at ${mine.path}/${k}`);
+      assert.equal(pairHex(f.value), pairHex(theirs.value), `value at ${mine.path}/${k}`);
     }
   }
   for (let p = 0; p < basisRequests(inputsBasis(inputs)); p += 1) {
@@ -112,7 +112,7 @@ describe("§§1–5: published controls", () => {
       assert.ok(r.present);
       assert.equal(f.run.input, r.value);
       assert.deepEqual([links.decisions, links.kept], [[false, true], [1]]);
-      assert.deepEqual([enc(f.run.inputRow(0)), enc(f.run.inputRow(1))], [pair(R_T.slice(4), ar("f4")), pair(R_T.slice(4), ar("f5"))]);
+      assert.deepEqual([pairHex(f.run.inputRow(0)), pairHex(f.run.inputRow(1))], [pair(R_T.slice(4), ar("f4")), pair(R_T.slice(4), ar("f5"))]);
       assert.equal(calculationField(c, "outputs", 0), f.value);
     }
     // Removing the rejected row keeps the Answer: the item changes and still calculates.
@@ -126,7 +126,7 @@ describe("§§1–5: published controls", () => {
     const r = calculationArgument(c, 0, 0);
     assert.ok(r.present);
     assert.equal(calculationField(c, "outputs", 0), r.value);
-    assert.equal(enc(r.value), KEEP_BOTH.slice(0, 0) + pair(R_T, ar(ar("f4"), ar("f5"))));
+    assert.equal(pairHex(r.value), KEEP_BOTH.slice(0, 0) + pair(R_T, ar(ar("f4"), ar("f5"))));
     assert.equal(stage(item({ ...DIRECT_SPEC, args: [] }), DIRECT_GRAPH()), "inputs");
   });
   test("S and K alone pass with one use and a completed miss; the covered hit and its generation-3 Header pass", () => {
@@ -221,7 +221,7 @@ describe("§13 Relay: every item that passed the prerequisites calculates", () =
       const call = calculationInstruction(c, 0, 1);
       assert.ok(call.executed && call.operation === "call");
             // The argument is Relay's own filter at 0, which keeps the true row; Filter keeps it again.
-      assert.deepEqual([call.child, call.arguments.map(enc), call.ports.map(enc)], [1, [pair(R_T, TRUE_ROW)], [pair(R_T, TRUE_ROW)]]);
+      assert.deepEqual([call.child, call.arguments.map(pairHex), call.ports.map(pairHex)], [1, [pair(R_T, TRUE_ROW)], [pair(R_T, TRUE_ROW)]]);
       const f = calculationInstruction(c, 0, 0);
       assert.ok(f.executed && f.operation === "where");
       assert.equal(call.arguments[0], f.value);

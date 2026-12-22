@@ -16,8 +16,8 @@ import { loweredRoot, ROOT_LIMITS, type RootLimits } from "../src/internal/root.
 import { E_SPEC, R_ARG, rootHex, int, type RootSpec } from "./invocation-fixture.ts";
 import { decl, I_, opd, program, X } from "./policy-fixture.ts";
 import {
-  ar, bound, choiceOf, claim, clean, col, E_PARENT, FILTER, FILTER_PIN, go, hex, K_FILTER, K_FILTER_REF, outcome, pairValue, selectionOf, sha, tx,
-  type ColumnSpec,
+  ar, bound, choiceOf, claim, clean, col, E_PARENT, FILTER, FILTER_PIN, go, hex, K_FILTER, K_FILTER_REF, outcome, pairValue, R,
+  selectionOf, sha, tx, type ColumnSpec,
 } from "./root-fixture.ts";
 
 const lim = (o: Partial<RootLimits>): RootLimits => loweredRoot({ ...ROOT_LIMITS, ...o });
@@ -246,7 +246,6 @@ describe("fractions and the Number guard", () => {
 
 import { selectionGraph as selectionGraphOf } from "../src/publication.ts";
 import { runResults as runResultsOf } from "../src/program.ts";
-import { R } from "./helpers/inputs.ts";
 
 describe("an oversized root behind the final decision, and linear work", () => {
   test("deny the last binding decision: invalid-binding; allow it: ExecutionLimit; neither writes or hashes a root", () => {

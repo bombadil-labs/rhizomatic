@@ -10,9 +10,11 @@ import {
   bodyHex, tg, qHex, rec, type BodySpec,
 } from "./hand.ts";
 import {
-  bodyQ, bodyResp, column, decl, G_T, H_T, hr, I_, I_T, LAB, M_PREDICATE, OK_FIELD, OK_T, opd, P_SPEC, pinOf, policy, pr, program,
+  bodyQ, bodyResp, column, decl, G_T, H_T, hr, I_, I_T, LAB, M_PREDICATE, OK_FIELD, OK_T, opd, P_SPEC, pinOf, policy, pr, program, qValue,
   PROGRAM_P, PROGRAM_Q, proofQ, proofResp, store, V_T, W_T, X, type Call, type Coords, type ProgramSpec, type Store,
 } from "./policy-fixture.ts";
+import { value } from "./helpers/values.ts";
+export { table, type Table } from "./helpers/programs.ts";
 import { O1_SPEC, O1_PROOF } from "./hand.ts";
 
 export { ar, bs, clean, hex, sha, tx, unhex };
@@ -103,37 +105,6 @@ export const OUTER = clean(outer(sha(TWICE)));
 export const GATE_FORK = clean(gate(PIN_FORK));
 export const TWICE_FORK = clean(twice(PIN_FORK));
 export const OUTER_FORK = clean(outer(sha(TWICE_FORK)));
-
-// ---------------------------------------------------------------------------------------------
-// A keyed table of pins: each lookup is logged and answers only what it lists
-
-export interface Table {
-  readonly entries: Map<string, readonly Uint8Array[]>;
-  readonly log: string[];
-  readonly lookup: (pin: Uint8Array) => readonly Uint8Array[];
-}
-/** Each item filed under its own SHA-256, plus any explicit [pin, items] pairs. */
-export function table(items: readonly string[], extra: readonly (readonly [string, readonly string[]])[] = []): Table {
-  const entries = new Map<string, Uint8Array[]>();
-  const put = (pin: string, h: string) => {
-    const list = entries.get(pin) ?? [];
-    list.push(unhex(h));
-    entries.set(pin, list);
-  };
-  for (const h of items) put(sha(h), h);
-  for (const [pin, hs] of extra) for (const h of hs) put(pin, h);
-  const log: string[] = [];
-  return {
-    entries,
-    log,
-    lookup: function (this: unknown, ...args: unknown[]) {
-      if (this !== undefined || args.length !== 1) throw new Error("a lookup takes one pin and no receiver");
-      const pin = hex(args[0] as Uint8Array);
-      log.push(pin);
-      return entries.get(pin) ?? [];
-    },
-  };
-}
 
 // ---------------------------------------------------------------------------------------------
 // R at Withdraw, as in test/policy.test.ts
@@ -227,3 +198,4 @@ export const ECHO = clean(program({
 export const ECHO_IFACE = iface([decl.param("first", "relation", I_T), decl.param("second", "relation", I_T)], [], [port("kept", I_T)]);
 
 export { column, decl, H_T, I_, I_T, opd, OK_FIELD, OK_T, P_SPEC, program, PROGRAM_P, PROGRAM_Q, X, V_T, W_T, G_T, LAB, type Call, type ProgramSpec };
+export const X_KEYS = () => value(qValue([x]));

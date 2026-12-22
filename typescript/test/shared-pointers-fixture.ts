@@ -15,14 +15,14 @@ import {
   author, clean, header, HEADER_T, hex, J, K, pointer, POINTER_T, PROOF_T, proofRow, REF_KEY_T, refKey, response, row, sha, tg, unhex,
 } from "./hand.ts";
 import { plain, stipulated, type Call } from "./helpers/columns.ts";
-import { at0, caseOf, eq, local, member, plan, qOf } from "./helpers/endpoints.ts";
-import { and, lit, param } from "./helpers/expressions.ts";
-import { bindTo, pairTy, pairValue, refT, SH, SS, textValue, TH, TS } from "./helpers/rules.ts";
+import { at0, qOf } from "./helpers/endpoints.ts";
+import { and, caseOf, eq, lit, local, matchingOf, member, not, or, param, pointerOf, row as rowS } from "./helpers/expressions.ts";
+import { bindTo, pairTy, rulePlan, SH, SS, textValue, TH, TS } from "./helpers/rules.ts";
 import { causesHex, decisionsHex, dOf, NEG_EMPTY, ok, reason, roleKey, ROLES2, rolesOf, RT, survivorsHex } from "./helpers/standing.ts";
-import { option } from "./helpers/types.ts";
-import { bytesOf, keyValue, make } from "./helpers/values.ts";
+import { option, refT } from "./helpers/types.ts";
+import { bytesOf, FALSE, keyValue, make, TRUE } from "./helpers/values.ts";
 import {
-  a, b, BODY, BODY_MISS, c, d, f, GUARD, LETTERS, nameOf, pointerOrder, PROOF_MISS, PTR_MISS, REF, SIG, SPEC, type Store,
+  a, b, BODY, BODY_MISS, c, d, f, GUARD, LETTERS, nameOf, pointerOrder, PROOF_MISS, PTR_MISS, REF, SIG, SPEC, type Store, type Vary,
 } from "./rows-fixture.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -207,24 +207,33 @@ function run18(x: Lab, rule: BoundRule, D: Value = dOf(f), meter = new DemandsWo
   return correctEndpoints(D, roles, rule, x.at, x.columns, x.S, x.H, x.P, meter);
 }
 
+const headerInput = (letter: string) => [
+  ["author", { kind: "key", key: unhex(K) }], ["authored", { kind: "none" }], ["generation", { kind: "number", numerator: 2n, denominator: 1n }],
+  ["lower", { kind: "none" }], ["profile", { kind: "text", value: "preview.1" }], ["ref", refT(REF[letter]!)], ["upper", { kind: "none" }],
+];
+const keysInput = (ks: string[]) => ks.map((k) => ({ kind: "key", key: unhex(k) }));
+/** A resolved pair Value from hand fields. */
+export function pairValue(mask: number, s: string, t: string, e: { sh?: string | null; ss?: string[]; th?: string | null; ts?: string[] }): Value {
+  const fields: [string, unknown][] = [["source", refT(REF[s]!)]];
+  if (mask & 1) fields.push([SH, e.sh === null ? { kind: "none" } : { kind: "some", value: headerInput(e.sh!) }]);
+  if (mask & 2) fields.push([SS, keysInput(e.ss!)]);
+  fields.push(["target", refT(REF[t]!)]);
+  if (mask & 4) fields.push([TH, e.th === null ? { kind: "none" } : { kind: "some", value: headerInput(e.th!) }]);
+  if (mask & 8) fields.push([TS, keysInput(e.ts!)]);
+  return make(pairTy(mask), fields);
+}
+
 // ---------------------------------------------------------------------------------------------
 // Rules (11 §4 syntax as checked by 3.30, 3.32 and 3.35)
 
-const TRUE = make({ kind: "bool" }, { kind: "bool", value: true });
-const FALSE = make({ kind: "bool" }, { kind: "bool", value: false });
-const rowS = ["row"];
 const field = (e: unknown, s: string) => ["field", e, s];
 const sel = (name: string) => field(rowS, name);
 const pairSel = (name: string) => field(field(rowS, "pair"), name);
-const M = (p: unknown) => ["matching", p];
-const Pt = (p: unknown) => ["pointer", p];
-const not = (e: unknown) => ["not", e];
-const or = (x: unknown, y: unknown) => ["or", x, y];
 // §14: verified self-retraction (§16 tests 1 and 2) and the W rule with §16 tests 0 and 3.
 const T0 = caseOf(sel(SH), lit(TRUE), "s", caseOf(sel(TH), lit(TRUE), "t", not(member(field(local("s"), "author"), sel(SS)))));
 const T1 = caseOf(sel(SH), lit(FALSE), "s", caseOf(sel(TH), lit(FALSE), "t", eq(field(local("s"), "author"), field(local("t"), "author"))));
 const QQ = eq(field(field(rowS, "p"), "role"), lit(textValue("quotes")));
-const TEST3_16 = or(lit(TRUE), M(and(QQ, member(lit(keyValue(J)), pairSel(TS)))));
+const TEST3_16 = or(lit(TRUE), matchingOf(and(QQ, member(lit(keyValue(J)), pairSel(TS)))));
 // §17: O, C on the predicate's Pointer p; §18's X compares extract(6, p.target) with Some(pair.target).
 const Pp = field(rowS, "p");
 const O = eq(field(Pp, "target"), lit(make({ kind: "target" }, { kind: "occurrence", address: unhex(f), position: 0n })));
@@ -233,13 +242,13 @@ const U = eq(field(Pp, "role"), lit(textValue("uses")));
 const X = eq(["extract", 6, field(Pp, "target")], ["some", pairSel("target")]);
 const REF_A = make({ kind: "ref" }, refT(a));
 /** §18 test 0: ignore if source = a and not (P(O) and M(C)). Test 5: dispute if true or P(X). */
-const TEST0 = and(eq(sel("source"), lit(REF_A)), not(and(Pt(O), M(C))));
-const TEST5 = or(lit(TRUE), Pt(X));
+const TEST0 = and(eq(sel("source"), lit(REF_A)), not(and(pointerOf(O), matchingOf(C))));
+const TEST5 = or(lit(TRUE), pointerOf(X));
 const RULE18 = [[[TEST0, "ignore"], [eq(rowS, param("expected")), "ignore"], [T0, "ignore"], [T1, "suppress"], [TEST3_16, "dispute"], [TEST5, "dispute"]], "dispute"];
-const PLAN18 = plan(RULE18, [["expected", "value", pairTy(15)]]);
+const PLAN18 = rulePlan(RULE18, [["expected", "value", pairTy(15)]]);
 /** §16's four tests without the §18 additions: a rule needing no source read. */
 const RULE16 = [[[eq(rowS, param("expected")), "ignore"], [T0, "ignore"], [T1, "suppress"], [TEST3_16, "dispute"]], "dispute"];
-const PLAN16 = plan(RULE16, [["expected", "value", pairTy(15)]]);
+const PLAN16 = rulePlan(RULE16, [["expected", "value", pairTy(15)]]);
 
 /** W and W0 of §14 on a → f. */
 const W = pairValue(15, "a", "f", { sh: "a", ss: [J, K], th: "f", ts: [J] });
@@ -248,7 +257,7 @@ const RULE_W = bindTo(PLAN18, [["expected", W]]);
 const RULE_W0 = bindTo(PLAN18, [["expected", W0]]);
 const RULE16_W = bindTo(PLAN16, [["expected", W]]);
 /** Only suppress if P(X), fallback ignore: no matching, no endpoint field. */
-const ONLY_PX = bindTo(plan([[[Pt(X), "suppress"]], "ignore"]));
+const ONLY_PX = bindTo(rulePlan([[[pointerOf(X), "suppress"]], "ignore"]));
 
 // ---------------------------------------------------------------------------------------------
 // Hand derivations of §18
@@ -270,11 +279,23 @@ const UNION_HEX = ["a", "b", "c", "d"].map((letter) => clean(response(REF_KEY_T,
 /** Authored positions in union row order (05 order: context None first, then by position). */
 const UNION_POSITIONS = [[0, 1, 3, 2], [0], [0, 1], [0]];
 
+/** Withholds one pointers answer. */
+export const withholdPtr = (who: "L" | "R", letter: string): Vary => (s) => {
+  const h = who === "L" ? L0 : R0;
+  const x = pointersAt(h, letter);
+  withhold(s[who]!, qPtr(h, REF[letter]!), x.resp, x.bodies);
+};
+/** A fresh commitment to a smaller pointers answer: the omitted positions are gone, the body stays, a new token. */
+export const omitPtr = (who: "L" | "R", letter: string, keep: number[]): Vary => (s) => {
+  const h = who === "L" ? L0 : R0;
+  offerFresh(s[who]!, qPtr(h, REF[letter]!), response(REF_KEY_T, POINTER_T, pointersRows(letter, keep)), keep.length > 0 ? [BODY[letter]!] : [], "02");
+};
+
 export {
   a, b, c, d, f, REF, BODY, SPEC, nameOf, L0, R0, E0, qIn, qBody, qProof, qPtr, incomingAt, bodyAt, proofAt, pointersAt, pointersRows,
-  stipulated, offer, offerFresh, withhold, storeOf, column, lab, dOf, rolesOf, ROLES2, ok, reason, run18, plan, bindTo, make,
+  stipulated, offer, offerFresh, withhold, storeOf, column, lab, dOf, rolesOf, ROLES2, ok, reason, run18, rulePlan, bindTo, make,
   RULE_W, RULE_W0, RULE16_W, ONLY_PX, PLAN16, PLAN18, W, W0, T0, T1, TEST3_16, NEG_EMPTY, PTR_MISS, BODY_MISS, PROOF_MISS,
-  SOURCE8, ENDPOINT20, INCOMING20, INCOMING16, UNION_HEX, UNION_POSITIONS, bytesOf, survivorsHex, causesHex, decisionsHex, eq, lit, rowS, sel, not,
-  and, or, Pt, M, X, O, C, U, TRUE, FALSE, hex, unhex, sha, clean,
+  SOURCE8, ENDPOINT20, INCOMING20, INCOMING16, UNION_HEX, UNION_POSITIONS, bytesOf, survivorsHex, causesHex, decisionsHex, eq, lit, sel,
+  and, X, O, C, U, hex, unhex, sha, clean,
   type Holdings, type Store, type Call, type Lab,
 };

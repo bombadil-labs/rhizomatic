@@ -31,7 +31,7 @@ import { stipulated, withhold, type Vary } from "./rows-fixture.ts";
 import { answersOf } from "./reproduce-fixture.ts";
 import { ALL_KEY, ALL_KEY_T, author as authorOf, header, J, K, observation, OBSERVATION, wrap } from "./hand.ts";
 import { W } from "./inside-fixture.ts";
-import { allResp, answerHex, ar, askHex, basisOf, C_CHECK, C_FETCH, C_REFS, candidatesHex, CENSUS, CENSUS_FILE, CENSUS_OUTPUTS, CENSUS_PIN, census, censusModel, censusRun, clean, column, evaluationOf, hex, holdAt, invocationHex, qAll, refOrder, replayHex, responseItem, sha, sized, streamHex, tx, unhex, verifyCensus, ASK_T, CAT_T, type Binding, type CensusRun } from "./census-fixture.ts";
+import { allResp, answerHex, ar, askHex, basisOf, C_CHECK, C_FETCH, C_REFS, candidatesHex, CENSUS, CENSUS_FILE, CENSUS_OUTPUTS, CENSUS_PIN, census, censusModel, censusRun, clean, columnTotals, evaluationOf, hex, holdAt, invocationHex, qAll, refOrder, handReplay, responseItem, sha, sized, streamHex, tx, unhex, verifyCensus, ASK_T, CAT_T, type Binding, type CensusRun } from "./census-fixture.ts";
 import { calcCensusPositions, runCensusPositions } from "./census-paths.ts";
 
 const EXAMPLE = {
@@ -119,7 +119,7 @@ describe("§54: the example, the levels and verification", () => {
     assert.equal(r.items.invocation, invocationHex());
     assert.equal(r.items.evaluation, evaluationOf(r.items.invocation, "04", m.S, m.table));
     assert.equal(r.items.basis, basisOf(m));
-    assert.equal(r.items.replay, replayHex(r.items.evaluation, r.items.basis));
+    assert.equal(r.items.replay, handReplay(r.items.evaluation, r.items.basis));
     const ev = arrayItems(r.items.evaluation);
     assert.deepEqual(arrayItems(ev[6]!).map((q) => arrayItems(q)[3]), ["f5", "f5"], "both all entries are strict");
     assert.equal(arrayItems(ev[7]!).length, 4, "two observations and two receipts");
@@ -186,9 +186,9 @@ describe("§54: what changes when a store has no bodies?", () => {
       return Buffer.from(s).toString("hex");
     });
     for (const k of ["answer", "candidates", "invocation", "evaluation", "basis", "replay"] as const) {
-      assert.deepEqual(column(items.map((x) => x[k])), COLUMNS[k], k);
+      assert.deepEqual(columnTotals(items.map((x) => x[k])), COLUMNS[k], k);
     }
-    assert.deepEqual(column(positions), COLUMNS.positions);
+    assert.deepEqual(columnTotals(positions), COLUMNS.positions);
     // Each item by hand.
     GRID.forEach((o, i) => {
       const m = models[i]!;

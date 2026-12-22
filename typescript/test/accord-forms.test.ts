@@ -15,15 +15,15 @@ import { bs } from "./hand.ts";
 import {
   ACCORD, ACCORD_FORM, ACCORD_PREDICATE, ACCORD_RULE, accord, accordRun, ar, hex, CORRELATE, correctOf, ECHO, ECHO_IMPORT, echoCall, EXTRACT_E, sha, SOME_F, tx, unhex,
 } from "./accord-fixture.ts";
-import { both, FALSE, TRUE } from "./helpers/programs.ts";
+import { both, FALSE_LITERAL, TRUE_LITERAL } from "./helpers/programs.ts";
 
 const at = (k: number) => `invalid-program [["instructions",${k}]]`;
 const rowField = (n: string) => X.field(X.row, n);
 const pairField = (n: string) => X.field(rowField("pair"), n);
 
 /** The case wrapper of §22: case(some(K), false, "w", X). */
-const capture = (inner: string) => ar(tx("case"), X.some(X.param("K")), FALSE, tx("w"), inner);
-const NESTED = ar(tx("exists"), opd("grants"), TRUE, TRUE, TRUE);
+const capture = (inner: string) => ar(tx("case"), X.some(X.param("K")), FALSE_LITERAL, tx("w"), inner);
+const NESTED = ar(tx("exists"), opd("grants"), TRUE_LITERAL, TRUE_LITERAL, TRUE_LITERAL);
 const SPARE = decl.ins("spare", correctOf(ACCORD_RULE(ACCORD_FORM({ A: opd("missing") }))));
 
 const TABLE: readonly (readonly [string, string, number, readonly string[]])[] = [
@@ -66,16 +66,16 @@ describe("shapes, operands and nesting", () => {
   const withTest = (t: string, o: { before?: string[]; after?: string[] } = {}) => accord({ rule: ACCORD_RULE(t), ...o });
   test("arity, operand shape and names", () => {
     assert.equal(both(withTest(ar(tx("correlate"), opd("grants"), EXTRACT_E, SOME_F))), at(0));
-    assert.equal(both(withTest(ar(tx("correlate"), opd("grants"), EXTRACT_E, SOME_F, TRUE, TRUE))), at(0));
+    assert.equal(both(withTest(ar(tx("correlate"), opd("grants"), EXTRACT_E, SOME_F, TRUE_LITERAL, TRUE_LITERAL))), at(0));
     for (const A of [tx("grants"), ar(), ar(tx("fix"), tx("causes"), tx("x")), ar(tx("")), ar("01")]) {
-      assert.equal(both(withTest(CORRELATE(A, EXTRACT_E, SOME_F, TRUE))), at(0), A);
+      assert.equal(both(withTest(CORRELATE(A, EXTRACT_E, SOME_F, TRUE_LITERAL))), at(0), A);
     }
     // A forward reference to a later read: at fix itself.
     const later = decl.ins("later", ar(tx("read"), tx("u"), tx("body"), opd("D")));
     assert.equal(both(withTest(ACCORD_FORM({ A: opd("later", "rows") }), { after: [later] })), at(0));
     // An earlier read is valid; a nested correlate inside a correlate predicate is not.
     const B_ROW_E = X.some(X.field(rowField("key"), "ref"));
-    assert.equal(both(withTest(CORRELATE(opd("earlier", "rows"), EXTRACT_E, B_ROW_E, TRUE), { before: [decl.ins("earlier", ar(tx("read"), tx("u"), tx("body"), opd("D")))] })), "ok");
+    assert.equal(both(withTest(CORRELATE(opd("earlier", "rows"), EXTRACT_E, B_ROW_E, TRUE_LITERAL), { before: [decl.ins("earlier", ar(tx("read"), tx("u"), tx("body"), opd("D")))] })), "ok");
     assert.equal(both(withTest(ACCORD_FORM({ predicate: ACCORD_FORM() }))), at(0));
     // Syntax rejects the nested form before opening its arguments. Superseded by slice 3.57
     // (docs/alg2/3-57-occurrences.md, item 3): no expression tag stops in the syntax pass, and
@@ -108,10 +108,10 @@ describe("shapes, operands and nesting", () => {
     assert.equal(both(withTest(ACCORD_FORM({ predicate: X.bin("eq", X.field(rowField("p"), "nope"), X.param("role")) }))), at(0));
     assert.equal(both(withTest(ACCORD_FORM({ predicate: rowField("source") }))), at(0));
     // A binder inside the predicate is fresh: case on p.context, reading the local only inside.
-    const local = ar(tx("case"), X.field(rowField("p"), "context"), FALSE, tx("x"), X.bin("eq", X.local("x"), X.param("role")));
+    const local = ar(tx("case"), X.field(rowField("p"), "context"), FALSE_LITERAL, tx("x"), X.bin("eq", X.local("x"), X.param("role")));
     assert.equal(both(withTest(ACCORD_FORM({ predicate: local }))), "ok");
     // The same binder name outside and inside: an outer local is unreadable inside.
-    const outer = (inner: string) => ar(tx("case"), X.some(X.param("role")), FALSE, tx("y"), inner);
+    const outer = (inner: string) => ar(tx("case"), X.some(X.param("role")), FALSE_LITERAL, tx("y"), inner);
     assert.equal(both(withTest(outer(ACCORD_FORM({ predicate: X.bin("eq", X.local("y"), X.param("role")) })))), at(0));
     assert.equal(both(withTest(outer(ACCORD_FORM()))), "ok");
   });
@@ -130,7 +130,7 @@ describe("the pair type: endpoint selections in E and the predicate, never in F 
     const hiddenE = ar(tx("if"), signedBy(pairField("sourceSigners")), EXTRACT_E, EXTRACT_E);
     assert.deepEqual(endpoints(ACCORD_RULE(ACCORD_FORM({ E: hiddenE }))), ["sourceSigners"]);
     // The predicate: behind and(false, …), pair.targetSigners.
-    const hiddenP = X.bin("or", ACCORD_PREDICATE(), X.bin("and", FALSE, signedBy(pairField("targetSigners"))));
+    const hiddenP = X.bin("or", ACCORD_PREDICATE(), X.bin("and", FALSE_LITERAL, signedBy(pairField("targetSigners"))));
     assert.deepEqual(endpoints(ACCORD_RULE(ACCORD_FORM({ predicate: hiddenP }))), ["targetSigners"]);
     // Both together, in field order.
     assert.deepEqual(endpoints(ACCORD_RULE(ACCORD_FORM({ E: hiddenE, predicate: hiddenP }))), ["sourceSigners", "targetSigners"]);

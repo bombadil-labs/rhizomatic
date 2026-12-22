@@ -58,8 +58,11 @@ import {
 import { basisHex, type Entry } from "./basis-fixture.ts";
 import { rootHex, valuePairHex, type Component } from "./invocation-fixture.ts";
 import type { Decision, Restriction } from "../src/program.ts";
-import { evidenceOf, LETTERS, textCmp, type Letter } from "./helpers/claims.ts";
-export { column, LETTERS, replayHex, sized, streamHex, type Letter } from "./helpers/claims.ts";
+import { LETTERS, type Letter } from "./helpers/claims.ts";
+import { utf8Order } from "./helpers/cbor.ts";
+import { evidenceOf } from "./helpers/columns.ts";
+export { handReplay, LETTERS, type Letter } from "./helpers/claims.ts";
+export { columnTotals, sized, streamHex } from "./helpers/cbor.ts";
 
 export { ar, bs, clean, hex, int, sha, tx, unhex, I_T, R_T, REF, SPEC };
 export type Comp = "L" | "R";
@@ -146,7 +149,7 @@ export const chainArgs = (): [string, string][] =>
 
 const refCmp = (x: Letter, y: Letter) => Buffer.compare(unhex(REF[x]!), unhex(REF[y]!));
 export const typedSeeds = (xs: readonly Letter[]): Letter[] => [...new Set(xs)].sort(refCmp);
-export const typedRoles = (xs: readonly string[]): string[] => [...new Set(xs)].sort(textCmp);
+export const typedRoles = (xs: readonly string[]): string[] => [...new Set(xs)].sort(utf8Order);
 export const seedsHex = (xs: readonly Letter[]) => ar(I_T, ar(...typedSeeds(xs).map((x) => ar(bs(REF[x]!)))));
 export const rolesHex = (xs: readonly string[]) => ar(R_T, ar(...typedRoles(xs).map((r) => ar(tx(r)))));
 
@@ -231,8 +234,8 @@ export function hitsAt(h: Holdings, role: string, t: Letter): Hit[] {
 /** 05 order of two Pointers: context (None first, then Text), position, ref, role, target. */
 export function pointerCmp(x: Hit, y: Hit): number {
   if ((x.context === null) !== (y.context === null)) return x.context === null ? -1 : 1;
-  if (x.context !== null && y.context !== null && x.context !== y.context) return textCmp(x.context, y.context);
-  return x.position - y.position || refCmp(x.ref, y.ref) || textCmp(x.role, y.role) || refCmp(x.target, y.target);
+  if (x.context !== null && y.context !== null && x.context !== y.context) return utf8Order(x.context, y.context);
+  return x.position - y.position || refCmp(x.ref, y.ref) || utf8Order(x.role, y.role) || refCmp(x.target, y.target);
 }
 const sameHit = (x: Hit, y: Hit) => pointerCmp(x, y) === 0;
 
@@ -271,7 +274,7 @@ export interface EchoModel {
 }
 export const keyHexOf = (role: string, t: Letter) => clean(roleKey(role, REF[t]!));
 const entryCmp = (x: TableEntry, y: TableEntry) =>
-  textCmp(x.comp, y.comp) || Buffer.compare(unhex(keyHexOf(x.role, x.at)), unhex(keyHexOf(y.role, y.at)));
+  utf8Order(x.comp, y.comp) || Buffer.compare(unhex(keyHexOf(x.role, x.at)), unhex(keyHexOf(y.role, y.at)));
 
 export function echoModel(seedList: readonly Letter[], roleList: readonly string[], binding: Binding = "LR",
   holdings: Partial<Record<Comp, Holdings>> = {}): EchoModel {

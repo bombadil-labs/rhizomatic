@@ -37,8 +37,8 @@ import { argsOf as looseArgs, labFor, LOOSE, looseUses, tableOf as looseTable } 
 import { inspectedSpec } from "./basis-fixture.ts";
 import { item } from "./inputs-fixture.ts";
 import type { Call } from "./policy-fixture.ts";
-import { ONE, TWO } from "./helpers/inputs.ts";
-import { ELEVEN, trace } from "./helpers/snapshots.ts";
+import { ELEVEN, ONE, TWO } from "./helpers/snapshots.ts";
+import { trace } from "./helpers/calculations.ts";
 import { enc } from "./helpers/values.ts";
 
 const TWELVE: Record<"connect01" | "connect05" | "loose01", readonly [number, string]> = {

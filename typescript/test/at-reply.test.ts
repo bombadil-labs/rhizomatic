@@ -14,11 +14,11 @@ import { checkJsonCarrier, inspectJsonDelivery, MAX_JSON } from "../src/at-json.
 import { MAX_REPLY, readRecordReply, type ReplyResult } from "../src/at-reply.ts";
 import { encodeFile, receiveClaim, Work } from "../src/file.ts";
 import { verifyProof } from "../src/proof.ts";
-import { K } from "./hand.ts";
-import { A_KEY, cat, cidOf, digest, h, hx, P, PROFILE, vector } from "./helpers/cbor.ts";
+import { hex, K } from "./hand.ts";
+import { A_REF, cat, cidOf, digest, h, P, PROFILE, vector } from "./helpers/cbor.ts";
 
 const xs = (n: number): Uint8Array => new Uint8Array(n).fill(0x78);
-const key = (bytes: Uint8Array): string => hx(digest(bytes));
+const key = (bytes: Uint8Array): string => hex(digest(bytes));
 const utf8 = (text: string): Uint8Array => new Uint8Array(Buffer.from(text, "utf8"));
 const text = (bytes: Uint8Array): string => Buffer.from(bytes).toString("utf8");
 const b64 = (bytes: Uint8Array): string => Buffer.from(bytes).toString("base64");
@@ -73,13 +73,13 @@ const CLAIM = vector("files/claim.cbor");
 const A_V = strip(vector("at/assertion.json"));
 const P_V = strip(vector("at/proof.json"));
 const B_V = strip(vector("at/blob.json"));
-const A_REPLY = wrap(A_KEY, A_CID, A_V);
+const A_REPLY = wrap(A_REF, A_CID, A_V);
 const P_REPLY = wrap(P_KEY, P_CID, P_V);
 const B_REPLY = wrap(B_KEY, B_CID, B_V);
 
 describe("extracting one value token (2-4-at-reply.md, evidence 1)", () => {
   for (const [name, reply, value, k, cid, total] of [
-    ["A", A_REPLY, A_V, A_KEY, A_CID, 380],
+    ["A", A_REPLY, A_V, A_REF, A_CID, 380],
     ["P", P_REPLY, P_V, P_KEY, P_CID, 500],
     ["B", B_REPLY, B_V, B_KEY, B_CID, 439],
   ] as const) {
@@ -97,7 +97,7 @@ describe("extracting one value token (2-4-at-reply.md, evidence 1)", () => {
   }
 
   test("the extracted tokens pass the AT JSON carrier: A and P at once, B after its blob is supplied", () => {
-    const a = checkJsonCarrier(delivered(A_KEY, A_REPLY));
+    const a = checkJsonCarrier(delivered(A_REF, A_REPLY));
     assert.ok(a.ok);
     assert.deepEqual(a.candidate, A);
     assert.deepEqual(a.carrier.revision, null);
@@ -119,7 +119,7 @@ describe("extracting one value token (2-4-at-reply.md, evidence 1)", () => {
     ["whitespace around every token", (k, cid, v) => `\r\n\t { "uri" :\t"${uriOf(k)}" ,\n"cid"\r:  "${cid}"\n,  "value"\t:\n \r${v} \t\n\r}\n `],
   ];
   for (const [name, form] of variants) {
-    for (const [member, v, k, cid] of [["A", A_V, A_KEY, A_CID], ["P", P_V, P_KEY, P_CID], ["B", B_V, B_KEY, B_CID]] as const) {
+    for (const [member, v, k, cid] of [["A", A_V, A_REF, A_CID], ["P", P_V, P_KEY, P_CID], ["B", B_V, B_KEY, B_CID]] as const) {
       test(`${name}, ${member}: the same exact token and CID`, () => {
         const delivery = delivered(k, form(k, cid, v));
         assert.equal(text(delivery.record), v);
@@ -130,7 +130,7 @@ describe("extracting one value token (2-4-at-reply.md, evidence 1)", () => {
 
   test("a nested string with braces, a quoted field name and non-ASCII text survives exactly", () => {
     const value = `{ "note" : "} { \\"uri\\": \\"x\\" ] [ \\"value\\":", "ünï ✓ 𝄞" : [ 1 , { "}" : "{" } ] , "$type":"${COLLECTION}" }`;
-    const delivery = delivered(A_KEY, wrap(A_KEY, A_CID, value));
+    const delivery = delivered(A_REF, wrap(A_REF, A_CID, value));
     assert.deepEqual(delivery.record, utf8(value));
     assert.equal(reason(checkJsonCarrier(delivery)), "invalid-record");
   });
@@ -138,9 +138,9 @@ describe("extracting one value token (2-4-at-reply.md, evidence 1)", () => {
   test("a deeply nested valid value below the ceiling is extracted without recursion", () => {
     const depth = 200_000;
     for (const value of [`${"[".repeat(depth)}${"]".repeat(depth)}`, `${'{"a":'.repeat(depth / 4)}0${"}".repeat(depth / 4)}`]) {
-      const reply = wrap(A_KEY, A_CID, value);
+      const reply = wrap(A_REF, A_CID, value);
       assert.ok(reply.length < MAX_REPLY);
-      const delivery = delivered(A_KEY, reply);
+      const delivery = delivered(A_REF, reply);
       assert.equal(text(delivery.record), value);
       assert.equal(reason(checkJsonCarrier(delivery)), "invalid-record");
     }
@@ -151,17 +151,17 @@ describe("recovering the claim from replies (2-4-at-reply.md, evidence 1)", () =
   test("P first is pending; A then verifies K; the 278-octet file is the claim", () => {
     const p = inspectJsonDelivery(delivered(P_KEY, P_REPLY));
     assert.ok(p.ok && p.outcome.kind === "proof");
-    const pending = receiveClaim([encodeFile([p.member]).bytes], h(A_KEY));
+    const pending = receiveClaim([encodeFile([p.member]).bytes], h(A_REF));
     assert.ok(pending.ok);
     assert.deepEqual(pending.pending, [P]);
     assert.deepEqual(pending.signers, []);
-    const a = inspectJsonDelivery(delivered(A_KEY, `{"value":${A_V},"cid":"${A_CID}","uri":"${uriOf(A_KEY)}"}`));
+    const a = inspectJsonDelivery(delivered(A_REF, `{"value":${A_V},"cid":"${A_CID}","uri":"${uriOf(A_REF)}"}`));
     assert.ok(a.ok && a.outcome.kind === "body");
     for (const order of [[p.member, a.member], [a.member, p.member]]) {
       const file = encodeFile(order).bytes;
       assert.equal(file.length, 278);
       assert.deepEqual(file, CLAIM);
-      const verified = receiveClaim([file], h(A_KEY));
+      const verified = receiveClaim([file], h(A_REF));
       assert.ok(verified.ok);
       assert.deepEqual(verified.signers, [h(K)]);
       assert.equal(verified.author, true);
@@ -193,69 +193,69 @@ describe("recovering the claim from replies (2-4-at-reply.md, evidence 1)", () =
 });
 
 describe("wrapper faults are unavailable (2-4-at-reply.md, evidence 2)", () => {
-  const U = `"${uriOf(A_KEY)}"`;
+  const U = `"${uriOf(A_REF)}"`;
   const C = `"${A_CID}"`;
   const fields: [string, string][] = [["uri", U], ["cid", C], ["value", A_V]];
   const join = (pairs: [string, string][]): string => `{${pairs.map(([n, v]) => `"${n}":${v}`).join(",")}}`;
 
-  test("the complete wrapper passes", () => assert.equal(outcome(A_KEY, join(fields)), "ok"));
+  test("the complete wrapper passes", () => assert.equal(outcome(A_REF, join(fields)), "ok"));
   for (const [i, [name, value]] of fields.entries()) {
     const others = fields.filter((_, j) => j !== i);
-    test(`${name} omitted`, () => assert.equal(outcome(A_KEY, join(others)), "unavailable"));
+    test(`${name} omitted`, () => assert.equal(outcome(A_REF, join(others)), "unavailable"));
     test(`${name} repeated with an identical value`, () =>
-      assert.equal(outcome(A_KEY, join([...fields, [name, value]])), "unavailable"));
+      assert.equal(outcome(A_REF, join([...fields, [name, value]])), "unavailable"));
     const escaped = `\\u00${name.charCodeAt(0).toString(16)}${name.slice(1)}`;
     test(`${name} repeated as "${escaped}" with an identical value`, () =>
-      assert.equal(outcome(A_KEY, join([...fields, [escaped, value]])), "unavailable"));
+      assert.equal(outcome(A_REF, join([...fields, [escaped, value]])), "unavailable"));
   }
   test('"value" beside "v\\u0061lue" with a different value first and the correct value last', () => {
     const reply = `{"uri":${U},"cid":${C},"v\\u0061lue":${P_V},"value":${A_V}}`;
-    assert.equal(outcome(A_KEY, reply), "unavailable");
-    assert.equal(outcome(A_KEY, `{"uri":${U},"cid":${C},"value":${P_V},"v\\u0061lue":${A_V}}`), "unavailable");
-    assert.equal(outcome(A_KEY, `{"uri":${U},"cid":"${P_CID}","cid":${C},"value":${A_V}}`), "unavailable");
-    assert.equal(outcome(A_KEY, `{"uri":"${uriOf(P_KEY)}","uri":${U},"cid":${C},"value":${A_V}}`), "unavailable");
+    assert.equal(outcome(A_REF, reply), "unavailable");
+    assert.equal(outcome(A_REF, `{"uri":${U},"cid":${C},"value":${P_V},"v\\u0061lue":${A_V}}`), "unavailable");
+    assert.equal(outcome(A_REF, `{"uri":${U},"cid":"${P_CID}","cid":${C},"value":${A_V}}`), "unavailable");
+    assert.equal(outcome(A_REF, `{"uri":"${uriOf(P_KEY)}","uri":${U},"cid":${C},"value":${A_V}}`), "unavailable");
   });
   test("an extra field, even a known AT field", () => {
     for (const extra of [`"extra":1`, `"cursor":"x"`, `"Uri":${U}`, `"":null`]) {
-      assert.equal(outcome(A_KEY, `{"uri":${U},"cid":${C},"value":${A_V},${extra}}`), "unavailable", extra);
+      assert.equal(outcome(A_REF, `{"uri":${U},"cid":${C},"value":${A_V},${extra}}`), "unavailable", extra);
     }
   });
 
   test("a wrong uri under each component", () => {
     for (const uri of [
-      `https://${DID}/${COLLECTION}/${A_KEY}`,
-      `at:/${DID}/${COLLECTION}/${A_KEY}`,
-      `at://did:web:other.example/${COLLECTION}/${A_KEY}`,
-      `at://did:web:LAB.example/${COLLECTION}/${A_KEY}`,
-      `at://lab.example/${COLLECTION}/${A_KEY}`,
-      `at://${DID}/pub.rhizomatic.claim/${A_KEY}`,
+      `https://${DID}/${COLLECTION}/${A_REF}`,
+      `at:/${DID}/${COLLECTION}/${A_REF}`,
+      `at://did:web:other.example/${COLLECTION}/${A_REF}`,
+      `at://did:web:LAB.example/${COLLECTION}/${A_REF}`,
+      `at://lab.example/${COLLECTION}/${A_REF}`,
+      `at://${DID}/pub.rhizomatic.claim/${A_REF}`,
       `at://${DID}/${COLLECTION}/${P_KEY}`,
-      `at://${DID}/${COLLECTION}/${A_KEY.toUpperCase()}`,
-      `at://${DID}/${COLLECTION}/${A_KEY}/`,
-      `at://${DID}/${COLLECTION}/${A_KEY}?cid=${A_CID}`,
+      `at://${DID}/${COLLECTION}/${A_REF.toUpperCase()}`,
+      `at://${DID}/${COLLECTION}/${A_REF}/`,
+      `at://${DID}/${COLLECTION}/${A_REF}?cid=${A_CID}`,
       `at://${DID}/${COLLECTION}`,
-      ` ${uriOf(A_KEY)}`,
+      ` ${uriOf(A_REF)}`,
       "",
     ]) {
-      assert.equal(outcome(A_KEY, `{"uri":"${uri}","cid":${C},"value":${A_V}}`), "unavailable", uri);
+      assert.equal(outcome(A_REF, `{"uri":"${uri}","cid":${C},"value":${A_V}}`), "unavailable", uri);
     }
     // The location is the caller's: a reply for another DID is unavailable at this one.
-    assert.equal(reason(readRecordReply("did:web:other.example", A_KEY, utf8(A_REPLY))), "unavailable");
+    assert.equal(reason(readRecordReply("did:web:other.example", A_REF, utf8(A_REPLY))), "unavailable");
   });
 
   test("a non-string or non-scalar cid, uri or wrapper name", () => {
     for (const cid of ["1", "null", "true", `["${A_CID}"]`, `{"$link":"${A_CID}"}`, `"\\ud800"`, `"\\udc00"`, `"b\\ud800\\u0041"`]) {
-      assert.equal(outcome(A_KEY, `{"uri":${U},"cid":${cid},"value":${A_V}}`), "unavailable", cid);
+      assert.equal(outcome(A_REF, `{"uri":${U},"cid":${cid},"value":${A_V}}`), "unavailable", cid);
     }
-    assert.equal(outcome(A_KEY, `{"uri":["${uriOf(A_KEY)}"],"cid":${C},"value":${A_V}}`), "unavailable");
-    assert.equal(outcome(A_KEY, `{"uri":"${uriOf(A_KEY)}\\ud800","cid":${C},"value":${A_V}}`), "unavailable");
-    assert.equal(outcome(A_KEY, `{"uri":${U},"cid":${C},"value":${A_V},"\\ud800":1}`), "unavailable");
-    assert.equal(outcome(A_KEY, `{"uri":${U},"cid":${C},"value\\ud800":${A_V}}`), "unavailable");
+    assert.equal(outcome(A_REF, `{"uri":["${uriOf(A_REF)}"],"cid":${C},"value":${A_V}}`), "unavailable");
+    assert.equal(outcome(A_REF, `{"uri":"${uriOf(A_REF)}\\ud800","cid":${C},"value":${A_V}}`), "unavailable");
+    assert.equal(outcome(A_REF, `{"uri":${U},"cid":${C},"value":${A_V},"\\ud800":1}`), "unavailable");
+    assert.equal(outcome(A_REF, `{"uri":${U},"cid":${C},"value\\ud800":${A_V}}`), "unavailable");
   });
 
   test("truncated JSON: every proper prefix of A's reply", () => {
     const reply = utf8(A_REPLY);
-    for (let n = 0; n < reply.length; n += 1) assert.equal(outcome(A_KEY, reply.subarray(0, n)), "unavailable", `${n}`);
+    for (let n = 0; n < reply.length; n += 1) assert.equal(outcome(A_REF, reply.subarray(0, n)), "unavailable", `${n}`);
   });
 
   test("trailing data, a second object, an array, a BOM, an error object", () => {
@@ -274,9 +274,9 @@ describe("wrapper faults are unavailable (2-4-at-reply.md, evidence 2)", () => {
       '{"error":"RecordNotFound","message":"Could not locate record"}',
       `{"error":"InvalidRequest","message":"x","uri":${U},"cid":${C},"value":${A_V}}`,
     ]) {
-      assert.equal(outcome(A_KEY, reply), "unavailable", reply.slice(0, 40));
+      assert.equal(outcome(A_REF, reply), "unavailable", reply.slice(0, 40));
     }
-    assert.equal(outcome(A_KEY, cat("ef bb bf", utf8(A_REPLY))), "unavailable");
+    assert.equal(outcome(A_REF, cat("ef bb bf", utf8(A_REPLY))), "unavailable");
   });
 
   test("invalid UTF-8 anywhere in the reply: in a wrapper string, in the value, between tokens", () => {
@@ -291,9 +291,9 @@ describe("wrapper faults are unavailable (2-4-at-reply.md, evidence 2)", () => {
     ] as const) {
       const offset = where === "in the uri" ? at("did:web") : at("$bytes") + 12;
       const bad = cat(reply.subarray(0, offset), bytes, reply.subarray(offset));
-      assert.equal(outcome(A_KEY, bad), "unavailable", where);
+      assert.equal(outcome(A_REF, bad), "unavailable", where);
     }
-    assert.equal(outcome(A_KEY, cat(reply, "ff")), "unavailable");
+    assert.equal(outcome(A_REF, cat(reply, "ff")), "unavailable");
   });
 });
 
@@ -304,11 +304,11 @@ describe("the JSON grammar inside value (2-4-at-reply.md, evidence 3)", () => {
   };
   const faults: [string, string, string, string][] = [
     ["B's size as 032769", first(B_V, "32769", "032769"), B_KEY, B_CID],
-    ["a trailing comma in A", A_V.replace(/\n}$/, ",\n}"), A_KEY, A_CID],
-    ["mismatched brackets [}", first(A_V, `"${COLLECTION}"`, "[}"), A_KEY, A_CID],
-    ["nul", first(A_V, `"${COLLECTION}"`, "nul"), A_KEY, A_CID],
-    ['a bad escape "\\x"', first(A_V, `"${COLLECTION}"`, '"\\x"'), A_KEY, A_CID],
-    ["a raw control character inside a string", first(A_V, `"${COLLECTION}"`, `"pub.rhizomatic\u0001object2p1"`), A_KEY, A_CID],
+    ["a trailing comma in A", A_V.replace(/\n}$/, ",\n}"), A_REF, A_CID],
+    ["mismatched brackets [}", first(A_V, `"${COLLECTION}"`, "[}"), A_REF, A_CID],
+    ["nul", first(A_V, `"${COLLECTION}"`, "nul"), A_REF, A_CID],
+    ['a bad escape "\\x"', first(A_V, `"${COLLECTION}"`, '"\\x"'), A_REF, A_CID],
+    ["a raw control character inside a string", first(A_V, `"${COLLECTION}"`, `"pub.rhizomatic\u0001object2p1"`), A_REF, A_CID],
   ];
   for (const [name, value, k, cid] of faults) {
     test(`${name}: the reply is unavailable; the same value supplied to 2.3 is invalid-record`, () => {
@@ -325,7 +325,7 @@ describe("the JSON grammar inside value (2-4-at-reply.md, evidence 3)", () => {
       "[1,]", "[,1]", "[1 2]", '{"a"}', '{"a":}', '{"a" 1}', "{1:2}", "{'a':1}", '{"a":1,,"b":2}',
       '"\\u12"', '"\\u12G4"', '"\\U0041"', '"\t"', '"abc', "[", "{", "]", "}", "[}", "{]", "[[]", "[]]",
     ]) {
-      assert.equal(outcome(A_KEY, wrap(A_KEY, A_CID, value)), "unavailable", JSON.stringify(value));
+      assert.equal(outcome(A_REF, wrap(A_REF, A_CID, value)), "unavailable", JSON.stringify(value));
     }
   });
 
@@ -334,7 +334,7 @@ describe("the JSON grammar inside value (2-4-at-reply.md, evidence 3)", () => {
       "0", "-0", "-0.0e-0", "1E+2", "32769.000000000001", "true", "false", "null", '""', '"\\u0000\\uD800\\/"', "[]", "{}",
       "[ ]", "{ }", '[1,"a",{"b":[null]}]', '{"a":1,"a":2}',
     ]) {
-      const delivery = delivered(A_KEY, wrap(A_KEY, A_CID, value));
+      const delivery = delivered(A_REF, wrap(A_REF, A_CID, value));
       assert.equal(text(delivery.record), value);
     }
   });
@@ -343,7 +343,7 @@ describe("the JSON grammar inside value (2-4-at-reply.md, evidence 3)", () => {
 describe("values the record reader rejects (2-4-at-reply.md, evidence 4)", () => {
   test("duplicate data inside A: extracted exactly, then invalid-record", () => {
     const value = A_V.replace(/\n}$/, `,\n  "data": {"$bytes": "${b64(A)}"}\n}`);
-    const delivery = delivered(A_KEY, wrap(A_KEY, A_CID, value));
+    const delivery = delivered(A_REF, wrap(A_REF, A_CID, value));
     assert.equal(text(delivery.record), value);
     assert.equal(reason(checkJsonCarrier(delivery)), "invalid-record");
   });
@@ -357,25 +357,25 @@ describe("values the record reader rejects (2-4-at-reply.md, evidence 4)", () =>
 
   test("an unpaired surrogate escape inside value is preserved for the record reader", () => {
     const value = A_V.replace('"$bytes"', '"$bytes\\ud800"');
-    const delivery = delivered(A_KEY, wrap(A_KEY, A_CID, value));
+    const delivery = delivered(A_REF, wrap(A_REF, A_CID, value));
     assert.equal(text(delivery.record), value);
     assert.equal(reason(checkJsonCarrier(delivery)), "invalid-record");
   });
 
   test("null as the value is a supplied value: invalid-record", () => {
-    const delivery = delivered(A_KEY, wrap(A_KEY, A_CID, "null"));
+    const delivery = delivered(A_REF, wrap(A_REF, A_CID, "null"));
     assert.deepEqual(delivery.record, utf8("null"));
     assert.deepEqual(inspectJsonDelivery(delivery), { ok: false, stage: "carrier", reason: "invalid-record" });
   });
 
   test("P and its matching CID under A's URI pass extraction, then fail the member key", () => {
-    const delivery = delivered(A_KEY, wrap(A_KEY, P_CID, P_V));
+    const delivery = delivered(A_REF, wrap(A_REF, P_CID, P_V));
     assert.equal(reason(checkJsonCarrier(delivery)), "member-mismatch");
   });
 
   test("an empty CID on A and P's CID on A pass through unchanged to record-mismatch", () => {
     for (const cid of ["", P_CID]) {
-      const delivery = delivered(A_KEY, wrap(A_KEY, cid, A_V));
+      const delivery = delivered(A_REF, wrap(A_REF, cid, A_V));
       assert.equal(delivery.cid, cid);
       assert.equal(reason(checkJsonCarrier(delivery)), "record-mismatch");
     }
@@ -390,26 +390,26 @@ describe("ceilings, charges and storage (2-4-at-reply.md, evidence 5)", () => {
       bytes.set(utf8(A_REPLY), 1000);
       return bytes;
     };
-    const delivery = delivered(A_KEY, pad(MAX_REPLY));
+    const delivery = delivered(A_REF, pad(MAX_REPLY));
     assert.equal(text(delivery.record), A_V);
     assert.ok(checkJsonCarrier(delivery).ok);
-    assert.throws(() => read(A_KEY, pad(MAX_REPLY + 1)), ExecutionLimit);
+    assert.throws(() => read(A_REF, pad(MAX_REPLY + 1)), ExecutionLimit);
     // Wrapper whitespace between tokens as well.
     const inner = utf8(A_REPLY.replace('"value":', `"value":${" ".repeat(MAX_REPLY - utf8(A_REPLY).length)}`));
     assert.equal(inner.length, MAX_REPLY);
-    assert.equal(text(delivered(A_KEY, inner).record), A_V);
+    assert.equal(text(delivered(A_REF, inner).record), A_V);
   });
 
   test("the record ceiling: whitespace inside the value's braces up to 524,288 passes 2.3; one more throws there", () => {
     const fill = (n: number): string => `{${" ".repeat(n - A_V.length)}${A_V.slice(1)}`;
     const atLimit = fill(MAX_JSON);
     assert.equal(utf8(atLimit).length, 524_288);
-    const delivery = delivered(A_KEY, wrap(A_KEY, A_CID, atLimit));
+    const delivery = delivered(A_REF, wrap(A_REF, A_CID, atLimit));
     assert.equal(delivery.record.length, MAX_JSON);
     const checked = checkJsonCarrier(delivery);
     assert.ok(checked.ok);
     assert.deepEqual(checked.candidate, A);
-    const over = delivered(A_KEY, wrap(A_KEY, A_CID, fill(MAX_JSON + 1)));
+    const over = delivered(A_REF, wrap(A_REF, A_CID, fill(MAX_JSON + 1)));
     assert.equal(over.record.length, MAX_JSON + 1);
     assert.throws(() => checkJsonCarrier(over), ExecutionLimit);
     assert.throws(() => inspectJsonDelivery(over), ExecutionLimit);
@@ -419,27 +419,27 @@ describe("ceilings, charges and storage (2-4-at-reply.md, evidence 5)", () => {
     const reply = new Uint8Array(new SharedArrayBuffer(MAX_REPLY + 1));
     Object.defineProperty(reply, "buffer", { get() { assert.fail("accessed the oversized backing store"); } });
     const work = new Work();
-    assert.throws(() => read(A_KEY, reply, work), ExecutionLimit);
+    assert.throws(() => read(A_REF, reply, work), ExecutionLimit);
     assert.deepEqual([work.framed, work.copied], [0, 0]);
   });
 
   test("an invalid final UTF-8 octet after spaces: both operations charge the octets once, with no hash or candidate", () => {
     const bytes = cat(new Uint8Array(1000).fill(0x20), "ff");
     const wrapper = new Work();
-    assert.deepEqual(read(A_KEY, bytes, wrapper), { ok: false, reason: "unavailable" });
+    assert.deepEqual(read(A_REF, bytes, wrapper), { ok: false, reason: "unavailable" });
     assert.deepEqual(
       [wrapper.framed, wrapper.items, wrapper.hashed, wrapper.copied, wrapper.retained],
       [1001, 0, 0, 0, 0],
     );
     const record = new Work();
-    const result = checkJsonCarrier({ did: DID, collection: COLLECTION, key: A_KEY, record: bytes, cid: A_CID }, record);
+    const result = checkJsonCarrier({ did: DID, collection: COLLECTION, key: A_REF, record: bytes, cid: A_CID }, record);
     assert.deepEqual(result, { ok: false, reason: "invalid-record" });
     assert.deepEqual([record.framed, record.items, record.hashed, record.copied, record.retained], [1001, 0, 0, 0, 0]);
   });
 
   test("a successful reply charges its octets once; the record operation charges the token once and the layout separately", () => {
     const wrapper = new Work();
-    const result = read(A_KEY, A_REPLY, wrapper);
+    const result = read(A_REF, A_REPLY, wrapper);
     assert.ok(result.ok);
     assert.equal(wrapper.framed, 380);
     assert.equal(wrapper.hashed, 0);
@@ -480,7 +480,7 @@ describe("ceilings, charges and storage (2-4-at-reply.md, evidence 5)", () => {
     oversized.set(utf8(A_REPLY));
     Object.defineProperty(oversized, "length", { value: undefined });
     const work = new Work();
-    assert.throws(() => read(A_KEY, oversized, work), ExecutionLimit);
+    assert.throws(() => read(A_REF, oversized, work), ExecutionLimit);
     assert.equal(work.framed, 0);
 
     const original = utf8("!" + A_REPLY).subarray(1);
@@ -488,7 +488,7 @@ describe("ceilings, charges and storage (2-4-at-reply.md, evidence 5)", () => {
       buffer: { value: new ArrayBuffer(original.length) },
       byteOffset: { value: 0 },
     });
-    assert.equal(text(delivered(A_KEY, original).record), A_V);
+    assert.equal(text(delivered(A_REF, original).record), A_V);
   });
 
   test("growth after the size check cannot change the reply extent", () => {
@@ -501,34 +501,34 @@ describe("ceilings, charges and storage (2-4-at-reply.md, evidence 5)", () => {
     buffer.grow(MAX_REPLY + 1);
     assert.equal(view.length, MAX_REPLY);
     assert.equal(boundedView(reply, 0, MAX_REPLY), null);
-    assert.equal(text(delivered(A_KEY, view).record), A_V);
+    assert.equal(text(delivered(A_REF, view).record), A_V);
     assert.equal(buffer.byteLength, MAX_REPLY + 1);
   });
 
   test("a simulated host error propagates without a result", (t) => {
     const limit = new RangeError("simulated host limit");
     t.mock.method(TextDecoder.prototype, "decode", () => { throw limit; });
-    assert.throws(() => read(A_KEY, A_REPLY), (error) => error === limit);
+    assert.throws(() => read(A_REF, A_REPLY), (error) => error === limit);
   });
 
   test("wrong argument kinds, an empty DID or a key outside 17 §1 are TypeError", () => {
     const reply = utf8(A_REPLY);
     const call = readRecordReply as unknown as (...args: unknown[]) => unknown;
     for (const args of [
-      [1, A_KEY, reply],
-      ["", A_KEY, reply],
-      [DID, A_KEY.toUpperCase(), reply],
-      [DID, A_KEY.slice(1), reply],
-      [DID, `${A_KEY}0`, reply],
+      [1, A_REF, reply],
+      ["", A_REF, reply],
+      [DID, A_REF.toUpperCase(), reply],
+      [DID, A_REF.slice(1), reply],
+      [DID, `${A_REF}0`, reply],
       [DID, null, reply],
-      [DID, A_KEY, A_REPLY],
-      [DID, A_KEY, [...reply]],
-      [DID, A_KEY, reply.buffer],
+      [DID, A_REF, A_REPLY],
+      [DID, A_REF, [...reply]],
+      [DID, A_REF, reply.buffer],
     ]) {
       assert.throws(() => call(...args), TypeError);
     }
     // A kind error wins even over an oversized reply.
-    assert.throws(() => call("", A_KEY, new Uint8Array(MAX_REPLY + 1)), TypeError);
+    assert.throws(() => call("", A_REF, new Uint8Array(MAX_REPLY + 1)), TypeError);
   });
 });
 
@@ -560,7 +560,7 @@ describe("the per-body pointer ceiling (2-4-at-reply.md, evidence 6)", () => {
     const decoded = decodeAssertion(LIMIT);
     assert.ok(decoded.ok);
     assert.equal(decoded.body.pointers.length, 65_536);
-    assert.equal(hx(decoded.ref), key(LIMIT));
+    assert.equal(hex(decoded.ref), key(LIMIT));
     const encoded = encodeAssertion(decoded.body);
     assert.ok(encoded.ok);
     assert.deepEqual(encoded.bytes, LIMIT);

@@ -12,14 +12,13 @@ import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "../src/internal/se
 import { LIMITS } from "../src/internal/totals.ts";
 import { POLICY } from "./calls-fixture.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
-import { decl, H_T, I_, I_T, opd, program, qValue, standalone, X } from "./policy-fixture.ts";
+import { D_PARAM, decl, H_T, I_, I_T, opd, program, qValue, standalone, X } from "./policy-fixture.ts";
 import { graphOf, lazyValue, value } from "./restrictions-helpers.ts";
 import { BUDGET, G, REPORT } from "./threshold-fixture.ts";
 import {
   ar, batchesOf, bindOf, CAUSES_T, callsOf, clean, correctOp, DECISIONS_T, file, hex, labOf, ma, mb, ONE_RULE, ROLES_T, ruleOf, RX, sha,
   tableOf, TEST0, TEST1, tx, type Call, type Lab,
 } from "./handoff-fixture.ts";
-import { D_PARAM } from "./helpers/inputs.ts";
 import { fits, stops } from "./helpers/programs.ts";
 
 const ONE = lazyValue(() => graphOf(hex(file("one.cbor")), [POLICY]));
