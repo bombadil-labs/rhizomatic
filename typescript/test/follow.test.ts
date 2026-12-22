@@ -39,8 +39,8 @@ import { calls, column, offer, offerFresh, plain, qLR, stipulated, store, type C
 import { plan } from "./helpers/endpoints.ts";
 import { lit, param, type X } from "./helpers/expressions.ts";
 import {
-  causesHex, DECISIONS_T, dOf, HEAD, NEG_EMPTY, NOTE1, NOTE2, notesCollide, ok, reason, roleKey, ROLES2, rolesOf, RT, survivorsHex,
-  twoBodies,
+  causesHex, DECISIONS_T, dOf, HEAD, NEG_EMPTY, NOTE1, NOTE2, notesCollide, ok, publishedIn, reason, roleKey, ROLES2, rolesOf, RT,
+  survivorsHex, twoBodies,
 } from "./helpers/standing.ts";
 import { text } from "./helpers/types.ts";
 import { bytesOf, make } from "./helpers/values.ts";
@@ -68,13 +68,7 @@ const PUBLISHED: Record<string, [number, string]> = {
   "quotes Causes": [289, "06cb4fb103287805a4f74c23de995fc8d7a57168a42715312f649e511bda0509"],
   "quotes Decisions": [393, "2a697a2f52eded3a77f609d75fb85cc9070c22d7f67184dc903b9127b6f98fee"],
 };
-function published(name: string, h: string): string {
-  const [octets, digest] = PUBLISHED[name]!;
-  const x = clean(h);
-  assert.equal(x.length / 2, octets, `${name}: published length`);
-  assert.equal(sha(x), digest, `${name}: published digest`);
-  return x;
-}
+const published = publishedIn(PUBLISHED);
 
 const neg = (t: string) => roleKey("negates", t);
 

@@ -33,3 +33,16 @@ export function both(h: string, items: readonly string[] = []): string {
 }
 export const invalidX = (syntax: unknown, params: readonly ParameterDeclaration[] = [], row?: Ty, m?: string) =>
   assert.deepEqual(checkExpression(syntax, row, params), { ok: false, reason: "invalid-program" }, m);
+
+/** Proxies that count each property read under `name.key`. */
+export function countedReads() {
+  const reads = new Map<string, number>();
+  const watch = <T extends object>(name: string, o: T): T => new Proxy(o, {
+    get(t, k, r) {
+      const key = `${name}.${String(k)}`;
+      reads.set(key, (reads.get(key) ?? 0) + 1);
+      return Reflect.get(t, k, r);
+    },
+  });
+  return { reads, watch };
+}

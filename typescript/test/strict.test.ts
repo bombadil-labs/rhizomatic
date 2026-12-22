@@ -24,8 +24,8 @@ import {
   strictValue, type StrictResult,
 } from "../src/strict.ts";
 import {
-  buildUnion, checkExpression, checkOperation, decodeValue, ExpressionWork, inspectValue, makeValue, runExpression, runOperation,
-  type Value, ValueWork, type ValueInput, type ValueType,
+  buildUnion, checkOperation, decodeValue, inspectValue, makeValue, runOperation, type Value, ValueWork, type ValueInput,
+  type ValueType,
 } from "../src/value.ts";
 import {
   A, A_SPEC, ALL_KEY, ALL_KEY_T, ar, author, AUTHOR_KEY_T, authorKey, B, B_SPEC, bodyHex, bs, C, C1, C2, clean, COVERAGE, ctxP,
@@ -39,7 +39,7 @@ import {
   holdings, keys, neg, negK, ONLY_N, passed, recT, refK, refused, request, ROW_N, SCHEMA, SIX, summary, TEXT,
 } from "./helpers/strict.ts";
 import { T_SET } from "./helpers/types.ts";
-import { bytesOf } from "./helpers/values.ts";
+import { bytesOf, wrapped } from "./helpers/values.ts";
 import { FILE } from "./helpers/withdrawal.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -686,14 +686,6 @@ describe("indexes, shapes and splits", () => {
     const rebuilt = makeValue(inspectValue(ours).type, inspectValue(ours).value);
     assert.ok(rebuilt.ok);
     assert.equal(bytesOf(rebuilt.value), bytesOf(ours));
-    const wrapped = (v: Value) => {
-      const meter = new ExpressionWork();
-      const e = checkExpression(["record", [["r", ["literal", v]]]], undefined, [], meter);
-      assert.ok(e.ok);
-      const before = meter.constructedNodes;
-      assert.ok(runExpression(e.expression, undefined, [], meter).ok);
-      return meter.constructedNodes - before;
-    };
     assert.equal(wrapped(ours), wrapped(rebuilt.value));
     // The record's type 1 and payload 1, the result type 11 and the result payload 57 (68 less the type).
     assert.equal(wrapped(ours), 1 + 11 + 1 + 57);

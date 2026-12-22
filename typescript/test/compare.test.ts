@@ -13,19 +13,20 @@ import { encodeObservation, resultBytes } from "../src/result.ts";
 import { calculationInstruction, type BasisCalculation } from "../src/calculation.ts";
 import { runCandidate, runInstruction, runResults, type ProgramGraph, type ProgramRun } from "../src/program.ts";
 import { inspectItems, type OperationRun } from "../src/value.ts";
-import { calculated, concatenation, stage } from "./calculation-fixture.ts";
+import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { arrayItems } from "./retain-fixture.ts";
 import { claimOf } from "./question-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
 import { split } from "./result-fixture.ts";
 import { standalone } from "./policy-fixture.ts";
-import { ar, bs, claimOfItems, enc, itemsOf, keyP, sized, tx, type Items6 } from "./prefer-fixture.ts";
+import { ar, claimOfItems, enc, itemsOf, keyP, sized, tx, type Items6 } from "./prefer-fixture.ts";
 import {
   argsOf, compare, COMPARE, COMPARE_BYTES, COMPARE_FILE, COMPARE_OCTETS, COMPARE_PIN, compareRun, DISTINCT_T, model, ORDERED_T, sha,
   VARIANTS, verifyCompare, type Model, type Variant,
 } from "./compare-fixture.ts";
 import { hex } from "./hand.ts";
+import { checkConcatenations, levelClaims } from "./helpers/claims.ts";
 
 const CONCATENATIONS = {
   answer: [5, 6024, "c9285f1f0bf287374aa4db67161f6226833d38d206815666fe5a25655ea1c0e6"],
@@ -50,7 +51,6 @@ const LEVELS = {
   basis: ["ab10983c8e9f0582e3a855881b346b8823d06afca6d626b9d3415f7ac6b89573", "f084c4d59328284a1685f93c62d73c36473f778e3978383f0f610c3afaad4e0d"],
   replay: ["c2c7b91274cfb91a8cdec3f1cb7322fba64b55e62b7cef08eac2915840547c9f", "ce7f20c66ac22ca037059778c686f5fb3f1c1094e3c8cdd16c3d564e287a3089"],
 } as const;
-type Level = keyof typeof LEVELS;
 
 /** §28's run order: variants 0 to 3, within each masks 0 to 7. */
 const RUNS: { variant: Variant; mask: number }[] = [];
@@ -181,12 +181,7 @@ function checkReport(o: { variant: Variant; mask: number }, n: number | string):
 describe("§28: all 32 reports", () => {
   test("each run: the model's pairs, rows and both directions of every item link on execution and on its calculated Basis; seven concatenations; each verifies offline", () => {
     const items = RUNS.map(checkReport);
-    for (const k of Object.keys(CONCATENATIONS) as (keyof typeof CONCATENATIONS)[]) {
-      const list = items.map((x) => x[k]);
-      const [distinct, octets, digest] = CONCATENATIONS[k];
-      assert.equal(new Set(list).size, distinct, k);
-      assert.deepEqual(concatenation(list), [octets, digest], k);
-    }
+    checkConcatenations(items, CONCATENATIONS);
   });
 
   test("mask 7, variant 0: the six published items; all four variants give the same Answer and Candidates and different higher items", () => {
@@ -237,23 +232,9 @@ describe("§28: all 32 reports", () => {
 });
 
 describe("§28: the levels and the actual runs", () => {
-  const invocationAt = (invocation: string, level: Level) => {
-    const it = arrayItems(invocation);
-    assert.equal(it[8], tx("replay"));
-    it[8] = tx(level);
-    return ar(...it);
-  };
   test("only the level changes: each level's digests on the same Basis; each verifies at its own level only", () => {
     const x = itemsOf(compareRun());
-    const claims = new Map<Level, ReturnType<typeof claimOf>>();
-    for (const level of Object.keys(LEVELS) as Level[]) {
-      const invocation = invocationAt(x.invocation, level);
-      const ev = arrayItems(x.evaluation);
-      ev[3] = bs(sha(invocation));
-      const claim = claimOf(ar(...ev), x.basis, invocation);
-      assert.deepEqual([sha(claim.invocation), sha(claim.replay)], LEVELS[level], level);
-      claims.set(level, claim);
-    }
+    const claims = levelClaims(x, LEVELS);
     for (const [level, claim] of claims) {
       for (const chosen of claims.keys()) assert.equal(verifyCompare(claim, { level: chosen }).r.ok, chosen === level, `${level} under ${chosen}`);
     }

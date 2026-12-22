@@ -64,6 +64,7 @@ import { CITE, CITE_PARAMS, argHexesOf as citeArgHexes, citeInputs, citeModel, h
 import { rootHex, valuePairHex, type Component } from "./invocation-fixture.ts";
 import type { Decision } from "../src/program.ts";
 import { v2 } from "./helpers/claims.ts";
+import { verifyAlone } from "./helpers/offline.ts";
 export { streamHex } from "./helpers/claims.ts";
 
 export { ar, bs, clean, hex, int, sha, tx, unhex, CITE, POINTED, citeEvaluation };
@@ -233,13 +234,7 @@ export const reachEvaluation = (invocation: string) => evaluationOf(expectedSpec
 /** Offline verification: no roster, body or answer may be asked for. */
 export function verifyReach(claim: Claim, o: ReachRun = {}, recipient?: Recipient): Verified {
   const r: Recipient = recipient ?? { ...reachInputs(o), ...(o.level === undefined ? {} : { level: o.level }) };
-  const v = verifyClaim(claim, r, {
-    rosters: () => { throw new Error("a roster was asked for"); },
-    bodies: () => { throw new Error("a body was asked for"); },
-    held: () => { throw new Error("an answer was asked for"); },
-  });
-  assert.deepEqual(v.log, [], "no store callback ran");
-  return v;
+  return verifyAlone(claim, r);
 }
 
 // ---------------------------------------------------------------------------------------------

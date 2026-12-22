@@ -12,18 +12,19 @@ import { encodeObservation, resultBytes } from "../src/result.ts";
 import { calculationArgument, calculationInstruction } from "../src/calculation.ts";
 import { runCandidate, runInstruction, runResults, type ProgramGraph } from "../src/program.ts";
 import type { OperationLinks, SummaryRun } from "../src/value.ts";
-import { calculated, concatenation, stage } from "./calculation-fixture.ts";
+import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { arrayItems } from "./retain-fixture.ts";
 import { claimOf } from "./question-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
-import { ar, bs, claimOfItems, enc, itemsOf, keyP, OFFERS, sized, tx, type Items6 } from "./prefer-fixture.ts";
+import { ar, claimOfItems, enc, itemsOf, keyP, OFFERS, sized, type Items6 } from "./prefer-fixture.ts";
 import {
   argsOf, CREDITS, MEAN_T, model, numP, q, qadd, qdiv, qeq, qmul, show, TALLY, TALLY_BYTES, TALLY_FILE, TALLY_OCTETS, TALLY_PIN, tallyRun,
   verifyTally, sha, type Model, type MeanRow, type Q, type TallyRun,
 } from "./tally-fixture.ts";
 import type { Req } from "./prefer-fixture.ts";
 import { hex } from "./hand.ts";
+import { checkConcatenations, levelClaims } from "./helpers/claims.ts";
 
 const CONCATENATIONS = {
   answer: [30, 20600, "a90bca22626eb6d58a5d7a05cc131a6120fb29cc1fed9889219dece9913ba315"],
@@ -47,7 +48,6 @@ const LEVELS = {
   basis: ["b2643d1b7fc9eb143abe43b880b4a1b6e1171d3c660db5d6bbe7185b43950c65", "f18549afdc9c40c5068c5693a9c839cbf720e0aa46a7ff0bcba44c13559eaeb2"],
   replay: ["f5800e44e1a727aabf45198b61fa8a8f3a825348224bfec3e09be4846e02ab19", "b35236deac328b06b8ca9e3cc78af816f585e259986b004e9819b059f102e8f4"],
 } as const;
-type Level = keyof typeof LEVELS;
 
 /** §26's run order: requests {}, {t}, {z}, {t,z}; masks 0–7; credits 1, 1/2, 1 + 2⁻⁶⁰. */
 const RUNS: TallyRun[] = [];
@@ -187,12 +187,7 @@ test("two verdicts from one source survive projection and the two summaries sort
 describe("§26: all 96 reports", () => {
   test("each run: the model's rows, groups, producers and visits on execution and on its calculated Basis; the six concatenations; each verifies offline", () => {
     const items = RUNS.map(checkReport);
-    for (const k of Object.keys(CONCATENATIONS) as (keyof typeof CONCATENATIONS)[]) {
-      const list = items.map((x) => x[k]);
-      const [distinct, octets, digest] = CONCATENATIONS[k];
-      assert.equal(new Set(list).size, distinct, k);
-      assert.deepEqual(concatenation(list), [octets, digest], k);
-    }
+    checkConcatenations(items, CONCATENATIONS);
   });
 
   test("t, mask 7, credit 1: the six published items; masks 3 and 6 agree at Answer and differ at Candidates", () => {
@@ -230,23 +225,9 @@ describe("§26: all 96 reports", () => {
 });
 
 describe("§26: the levels", () => {
-  const invocationAt = (invocation: string, level: Level) => {
-    const it = arrayItems(invocation);
-    assert.equal(it[8], tx("replay"));
-    it[8] = tx(level);
-    return ar(...it);
-  };
   test("only the level changes: each level's digests on the same Basis; each verifies at its own level only", () => {
     const x = itemsOf(tallyRun(FINAL));
-    const claims = new Map<Level, ReturnType<typeof claimOf>>();
-    for (const level of Object.keys(LEVELS) as Level[]) {
-      const invocation = invocationAt(x.invocation, level);
-      const ev = arrayItems(x.evaluation);
-      ev[3] = bs(sha(invocation));
-      const claim = claimOf(ar(...ev), x.basis, invocation);
-      assert.deepEqual([sha(claim.invocation), sha(claim.replay)], LEVELS[level], level);
-      claims.set(level, claim);
-    }
+    const claims = levelClaims(x, LEVELS);
     for (const [level, claim] of claims) {
       for (const chosen of claims.keys()) {
         assert.equal(verifyTally(claim, { ...FINAL, level: chosen }).r.ok, chosen === level, `${level} under ${chosen}`);

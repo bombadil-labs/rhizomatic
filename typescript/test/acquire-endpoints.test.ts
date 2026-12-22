@@ -43,7 +43,7 @@ import {
 import { and, lit, param } from "./helpers/expressions.ts";
 import { bindTo, pairTy, pairValue, refT, SH, SS, textValue, TH, TS } from "./helpers/rules.ts";
 import {
-  dOf, HEAD, NEG_EMPTY, NOTE1, NOTE2, ok, outputsOf, reason, roleKey, ROLES2, rolesOf, RT, setT, survivorsHex,
+  dOf, HEAD, NEG_EMPTY, NOTE1, NOTE2, ok, outputsOf, publishedIn, reason, roleKey, ROLES2, rolesOf, RT, setT, survivorsHex,
 } from "./helpers/standing.ts";
 import { option } from "./helpers/types.ts";
 import { bytesOf, keyValue, make } from "./helpers/values.ts";
@@ -255,13 +255,7 @@ const PUBLISHED: Record<string, [number, string]> = {
   "W": [611, "e1bcaf061d269961ad6a70c6110b9eb768d852164469684896c27a9191c4c1b8"],
   "W0": [577, "778ea3199ae5b6da91508307e05501b50a218a726cf1c443f1e68bc9cc94e3eb"],
 };
-function published(name: string, h: string): string {
-  const [octets, digest] = PUBLISHED[name]!;
-  const x = clean(h);
-  assert.equal(x.length / 2, octets, `${name}: published length`);
-  assert.equal(sha(x), digest, `${name}: published digest`);
-  return x;
-}
+const published = publishedIn(PUBLISHED);
 
 describe("§16 bytes by hand, before any witness call", () => {
   test("the endpoint questions, pins and responses, both pair concatenations and the outputs", () => {

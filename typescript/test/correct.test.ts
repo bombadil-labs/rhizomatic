@@ -30,8 +30,8 @@ import {
 } from "./hand.ts";
 import { calls, column, offer, offerFresh, plain, qLR, stipulated, store, type Call, type Coords, type Store } from "./helpers/columns.ts";
 import {
-  causesHex, DECISIONS_T, dOf, HEAD, NEG_EMPTY, NOTE1, NOTE2, notesCollide, ok, reason, roleKey, ROLES2, rolesOf, RT, survivorsHex,
-  twoBodies,
+  causesHex, DECISIONS_T, dOf, HEAD, NEG_EMPTY, NOTE1, NOTE2, notesCollide, ok, publishedIn, reason, roleKey, ROLES2, rolesOf, RT,
+  survivorsHex, twoBodies,
 } from "./helpers/standing.ts";
 import { bytesOf } from "./helpers/values.ts";
 import { FILE, offerFile } from "./helpers/withdrawal.ts";
@@ -72,13 +72,7 @@ const PUBLISHED: Record<string, [number, string]> = {
   "Pins": [640, "40d10d352b6ecf83da77b320838e411cfc2840557c88dad594a572df4c3a5f18"],
   "Responses": [3_526, "0913b521e5b1e86748a789a13268d39e7befb04a338749ff68ad658bec6ebf39"],
 };
-function published(name: string, h: string): string {
-  const [octets, digest] = PUBLISHED[name]!;
-  const x = clean(h);
-  assert.equal(x.length / 2, octets, `${name}: published length`);
-  assert.equal(sha(x), digest, `${name}: published digest`);
-  return x;
-}
+const published = publishedIn(PUBLISHED);
 
 const neg = (t: string) => roleKey("negates", t);
 const ONLY_N = response(RT, POINTER_T, [row(neg(mb), pointer(null, 0, n, "negates", tg.ref(mb)))]);

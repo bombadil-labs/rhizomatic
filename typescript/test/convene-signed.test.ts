@@ -21,8 +21,7 @@ import { describe, test } from "node:test";
 import { calculationContributors, calculationInstruction, calculationUse, type BasisCalculation } from "../src/calculation.ts";
 import { runCalls, traceEntries } from "../src/calls.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
-import { programInstruction, programOutput, runInstruction, runShared, type ProgramGraph, type ProgramRun } from "../src/program.ts";
-import { sharedEntries, sharedUseCount } from "../src/shared.ts";
+import { programInstruction, programOutput, runInstruction, type ProgramGraph, type ProgramRun } from "../src/program.ts";
 import { contributorsAt } from "../src/strict.ts";
 import { inspectReducer, type ItemInspection, type OperationRun, type SummaryRun } from "../src/value.ts";
 import { calculated } from "./calculation-fixture.ts";
@@ -30,18 +29,16 @@ import { graphOf } from "./restrictions-helpers.ts";
 import { arrayItems, followLinks, retain, type RetainInputs } from "./retain-fixture.ts";
 import { answersOf, transport, verifyClaim } from "./reproduce-fixture.ts";
 import { basisItem, type claimOf } from "./question-fixture.ts";
-import { tableOf, usedKeys, argsOf as connectArgs } from "./loose-fixture.ts";
+import { tableOf, argsOf as connectArgs } from "./loose-fixture.ts";
 import { bindOf, contributorsHex } from "./connect-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
 import type { Call } from "./policy-fixture.ts";
 import { claimOfItems, enc, hex, itemsOf, type Items6 } from "./prefer-fixture.ts";
-import {
-  callsOf, chooseInputs, chooseUses, entriesOf, F, I, keyOfUseOf, labOf, maskOf, withheldKey, type Snapshot,
-} from "./choose-fixture.ts";
+import { chooseInputs, F, I, labOf, maskOf, withheldKey, type Snapshot } from "./choose-fixture.ts";
 import { CARD, CONVENE_SIGNED, conveneModel, DESK, EXAMPLE, keySetHex, LITERALS, PUBLISHED, SIGNED_FILE, sha } from "./convene-fixture.ts";
 import { argumentSpan, calculationSide, checkCallSite, itemAt, plansOf, runSide, teamFromBoard, type Side } from "./convene-sides.ts";
 import { rowsOf } from "./helpers/claims.ts";
-import { signed05 } from "./helpers/signed.ts";
+import { checkDemands, signed05 } from "./helpers/signed.ts";
 
 const HOLDINGS: Snapshot[] = ["01", "02", "03", "05", "09", "09r3", "04"];
 let graph: ProgramGraph | undefined;
@@ -95,11 +92,7 @@ describe("§33: every holding through Replay", () => {
       assert.deepEqual([x.answer, x.candidates], [m.answer, m.candidates], s);
       assert.ok(p.r.outcome.ok);
       const r = p.r.outcome.run;
-      const uses = chooseUses(s);
-      const shared = runShared(r);
-      assert.deepEqual([sharedUseCount(shared), sharedEntries(shared)], [uses.length, entriesOf(s)]);
-      assert.deepEqual(usedKeys(r), uses.map((u) => keyOfUseOf(s, u)));
-      assert.deepEqual(p.log as Call[], callsOf(s, o.lab));
+      checkDemands(r, s, p.log as Call[], o.lab);
       const chosen = retain(chooseInputs(s));
       assert.deepEqual(followLinks(p.r.record!), followLinks(chosen.r.record!), s);
       assert.equal(arrayItems(x.evaluation)[7], arrayItems(itemsOf(chosen).evaluation)[7], `${s} authentications`);

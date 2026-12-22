@@ -1,9 +1,10 @@
 // Raw CBOR pieces of the AT and proof tests.
 
+import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { COLLECTION, type Delivery } from "../../src/at.ts";
-import { bs, hd, K } from "../hand.ts";
+import { bs, hd, hex, K, tx, unhex } from "../hand.ts";
 
 export const utf8Order = (a: string, b: string) => Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
 export const h = (text: string): Uint8Array => new Uint8Array(Buffer.from(text.replace(/\s+/g, ""), "hex"));
@@ -49,3 +50,27 @@ export const P = h(`86 74 7268697a6f6d617469632e7369676e6174757265 02 ${PROFILE}
   bc8029eb5174c2d417777f82cdfdbaf134e3602e933c2e4e28eb3c68e959c206`);
 export const sha = (b: Uint8Array): string => createHash("sha256").update(b).digest("hex");
 export const B_REF = "66c21fbb9063a8a18a406f9f546d392ebf10a2904658a5c0f19eab82b7cbbc36";
+
+/** The members of a file, split by hand (16 §1). */
+export function members(bytes: Uint8Array): Uint8Array[] {
+  const lead = unhex("84" + tx("rhizomatic.file") + "02" + tx("preview.1"));
+  assert.equal(hex(bytes.subarray(0, lead.length)), hex(lead));
+  let at = lead.length;
+  const head = (major: number): number => {
+    assert.equal(bytes[at]! >> 5, major);
+    const ai = bytes[at]! & 0x1f;
+    at += 1;
+    if (ai < 24) return ai;
+    let x = 0;
+    for (let i = 0; i < 1 << (ai - 24); i += 1) x = x * 256 + bytes[at++]!;
+    return x;
+  };
+  const out: Uint8Array[] = [];
+  for (let i = 0, count = head(4); i < count; i += 1) {
+    const len = head(2);
+    out.push(bytes.subarray(at, at + len));
+    at += len;
+  }
+  assert.equal(at, bytes.length);
+  return out;
+}

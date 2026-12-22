@@ -18,8 +18,7 @@ import { describe, test } from "node:test";
 import { calculationContributors, calculationInstruction, calculationUse, type BasisCalculation } from "../src/calculation.ts";
 import { runCalls } from "../src/calls.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
-import { runInstruction, runShared, type ProgramGraph, type ProgramRun } from "../src/program.ts";
-import { sharedEntries, sharedUseCount } from "../src/shared.ts";
+import { runInstruction, type ProgramGraph, type ProgramRun } from "../src/program.ts";
 import { contributorsAt } from "../src/strict.ts";
 import { inspectItems, type OperationRun } from "../src/value.ts";
 import { calculated, stage } from "./calculation-fixture.ts";
@@ -33,12 +32,10 @@ import { split } from "./result-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
 import type { Call } from "./policy-fixture.ts";
 import { ar, claimOfItems, enc, hex, itemsOf, type Items6 } from "./prefer-fixture.ts";
-import {
-  at, callsOf, chooseInputs, chooseUses, entriesOf, F, I, keyOfUseOf, labOf, maskOf, offersOf, sourcesOf, withheldKey, type Snapshot,
-} from "./choose-fixture.ts";
+import { at, chooseInputs, F, I, keyOfUseOf, labOf, maskOf, offersOf, sourcesOf, withheldKey, type Snapshot } from "./choose-fixture.ts";
 import { model, sha, SIGNED, SIGNED_BYTES, SIGNED_FILE, SIGNED_OCTETS, SIGNED_PIN } from "./compare-fixture.ts";
 import { rowsOf } from "./helpers/claims.ts";
-import { signed05, TABLE } from "./helpers/signed.ts";
+import { checkDemands, signed05, TABLE } from "./helpers/signed.ts";
 
 let graph: ProgramGraph | undefined;
 const GRAPH = () => (graph ??= graphOf(SIGNED, []));
@@ -87,11 +84,7 @@ describe("§29: every holding through Replay", () => {
       assert.deepEqual([x.answer, x.candidates], [m.answer, m.candidates], s);
       assert.ok(p.r.outcome.ok);
       const r = p.r.outcome.run;
-      const uses = chooseUses(s);
-      const shared = runShared(r);
-      assert.deepEqual([sharedUseCount(shared), sharedEntries(shared)], [uses.length, entriesOf(s)]);
-      assert.deepEqual(usedKeys(r), uses.map((u) => keyOfUseOf(s, u)));
-      assert.deepEqual(p.log as Call[], callsOf(s, o.lab));
+      checkDemands(r, s, p.log as Call[], o.lab);
       // The signed holdings: the same authentications and occurrences as Choose on the same holdings.
       const chosen = retain(chooseInputs(s));
       assert.deepEqual(followLinks(p.r.record!), followLinks(chosen.r.record!), s);

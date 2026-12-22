@@ -47,8 +47,8 @@ import {
 import { and, lit, param } from "./helpers/expressions.ts";
 import { bindTo, SH, SS, TH } from "./helpers/rules.ts";
 import {
-  causesHex, decisionsHex, dOf, HEAD, NEG_EMPTY, NOTE1, NOTE2, notesCollide, ok, outputsOf, reason, roleKey, ROLES2, rolesOf, RT,
-  setT, survivorsHex,
+  causesHex, decisionsHex, dOf, HEAD, NEG_EMPTY, NOTE1, NOTE2, notesCollide, ok, outputsOf, publishedIn, reason, roleKey, ROLES2,
+  rolesOf, RT, setT, survivorsHex,
 } from "./helpers/standing.ts";
 import { key, option, recordT, T_SET, type Ty } from "./helpers/types.ts";
 import { bytesOf, keyValue, make } from "./helpers/values.ts";
@@ -58,6 +58,7 @@ import {
   column, E0, FALSE, incomingAt, L0, lab, M, not, offer, offerFresh, or, pointersAt, pointersRows, Pt, qBody, qIn, qProof, qPtr, R0,
   rowS, TRUE, withhold, type Holdings, type Lab,
 } from "./shared-pointers-fixture.ts";
+import { countedReads } from "./helpers/guards.ts";
 
 // ---------------------------------------------------------------------------------------------
 // §8's two roles and two paths: five bodies by K with absent times.
@@ -296,13 +297,7 @@ const PUBLISHED: Record<string, [number, string]> = {
   "Source responses": [2_236, "49eb50c80ef9f663a212971439027514c7cc82ba751573406f8d3ad46473071f"],
   "Source unions": [1_351, "93fbf40ca926c2fcfbaa84b5972c34005d2c6ed5f50aac33d60a074cb5bfd993"],
 };
-function published(name: string, h: string): string {
-  const [octets, digest] = PUBLISHED[name]!;
-  const x = clean(h);
-  assert.equal(x.length / 2, octets, `${name}: published length`);
-  assert.equal(sha(x), digest, `${name}: published digest`);
-  return x;
-}
+const published = publishedIn(PUBLISHED);
 
 describe("§20 bytes, groups, hits and counts by hand, before any witness call", () => {
   test("the four concatenations, the quotes outputs, the reused §§8, 11, 18 and 19 bytes, delivered octets and candidates", () => {
@@ -1082,14 +1077,7 @@ describe("checking the correlate form", () => {
 
 describe("misuse and inspection", () => {
   test("each field of correlate and its operand is read once per appearance; later mutation changes nothing", () => {
-    const reads = new Map<string, number>();
-    const watch = <T extends object>(name: string, o: T): T => new Proxy(o, {
-      get(t, k, r) {
-        const key = `${name}.${String(k)}`;
-        reads.set(key, (reads.get(key) ?? 0) + 1);
-        return Reflect.get(t, k, r);
-      },
-    });
+    const { reads, watch } = countedReads();
     const A = watch("A", ["grants"]);
     const co = watch("co", ["correlate", A, E20, F20, PRED20]);
     const p = plan([[[co, "suppress"]], "dispute"]);

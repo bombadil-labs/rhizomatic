@@ -231,13 +231,7 @@ export const uniqueEvaluation = (invocation: string) => evaluationOf(expectedSpe
 /** Offline verification: no roster, body or answer may be asked for. */
 export function verifyUnique(claim: Claim, o: UniqueRun = {}, recipient?: Recipient): Verified {
   const r: Recipient = recipient ?? { ...uniqueInputs(o), ...(o.level === undefined ? {} : { level: o.level }) };
-  const v = verifyClaim(claim, r, {
-    rosters: () => { throw new Error("a roster was asked for"); },
-    bodies: () => { throw new Error("a body was asked for"); },
-    held: () => { throw new Error("an answer was asked for"); },
-  });
-  assert.deepEqual(v.log, [], "no store callback ran");
-  return v;
+  return verifyAlone(claim, r);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -320,4 +314,5 @@ import { rootHex, valuePairHex, type Component } from "./invocation-fixture.ts";
 import { COLUMNS, slotOf } from "./accord-fixture.ts";
 import { v2 } from "./helpers/claims.ts";
 import { rowsOf } from "./reach-fixture.ts";
+import { verifyAlone } from "./helpers/offline.ts";
 export type { Vary };

@@ -28,7 +28,7 @@ import {
   CLIPS, clipsHex, column, handEvaluation, handInvocation, handReplay, hex, itemsOf, listHex, MASKS, numP,
   sha, sitesOutHex, SITES_T, sized, tx, unhex, verifyAlphabet, type AlphabetModel, type AlphabetRun, type Clip, type Items6,
 } from "./alphabet-fixture.ts";
-import { enc, payloadOf } from "./helpers/claims.ts";
+import { enc, payloadOf, sizedLevelClaims } from "./helpers/claims.ts";
 
 /** §40's example at mask 31: [octets, SHA-256]. */
 const EXAMPLE = {
@@ -56,7 +56,6 @@ const LEVELS = {
   basis: [154, "f655beecd73cb02aa9c35be72c41a0d9c718c213fb0f06dcdc937a262f0589cd", "0de32583e18c4eba7d789b9342e9b8d60a76d7e36513f1fe5af079a7716b18f3"],
   replay: [155, "288ca95334183a9779e828d41268b4a61de3c4754cb9744530b0c16645cb6aa4", "b99b2859af8410f4fcefc36423162eae345f550c9185fa3bcc68b7400b88080e"],
 } as const;
-type Level = keyof typeof LEVELS;
 /** §40's stream at mask 31, as printed. */
 const STREAM_31 = `05 00 03 03 03 03 04
   05 00 01 00 02 01 02 03 02 00 05 02 02 07 03 01
@@ -226,24 +225,12 @@ describe("§40: the example and its level table", () => {
 
   test("each level's Invocation and Replay on the same Basis; each verifies offline at its own level only, no callback", () => {
     const x = report().items;
-    const claims = new Map<Level, ReturnType<typeof claimOf>>();
-    for (const level of Object.keys(LEVELS) as Level[]) {
-      const inv = arrayItems(x.invocation);
-      assert.equal(inv[8], tx("replay"));
-      inv[8] = tx(level);
-      const invocation = ar(...inv);
-      const ev = arrayItems(x.evaluation);
-      ev[3] = bs32(sha(invocation));
-      const claim = claimOf(ar(...ev), x.basis, invocation);
-      assert.deepEqual([unhex(claim.invocation).length, sha(claim.invocation), sha(claim.replay)], LEVELS[level], level);
-      claims.set(level, claim);
-    }
+    const claims = sizedLevelClaims(x, LEVELS);
     for (const [level, claim] of claims) {
       for (const chosen of claims.keys()) assert.equal(verifyAlphabet(claim, { level: chosen }).r.ok, chosen === level, `${level} under ${chosen}`);
     }
   });
 });
-const bs32 = (h: string) => "5820" + h;
 
 describe("§40: the 32 reports", () => {
   test("every column concatenated without framing: distinct counts, octets and digests", () => {

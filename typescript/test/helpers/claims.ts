@@ -10,9 +10,10 @@ import { encodeValuePair, type OperationRun, type Value } from "../../src/value.
 import { ar, author, bs, clean, hex, sha, tx, unhex } from "../hand.ts";
 import type { Component } from "../invocation-fixture.ts";
 import { X } from "../policy-fixture.ts";
-import type { Claim } from "../question-fixture.ts";
+import { claimOf, type Claim } from "../question-fixture.ts";
 import { arrayItems, type Retained } from "../retain-fixture.ts";
 import { stipulated } from "./columns.ts";
+import { concatenation } from "../calculation-fixture.ts";
 
 /** The six items of one retained success, hex. */
 export interface Items6 { answer: string; candidates: string; invocation: string; evaluation: string; basis: string; replay: string }
@@ -80,3 +81,49 @@ export type Letter = "f" | "a" | "b" | "c" | "d";
 export const LETTERS: readonly Letter[] = ["f", "a", "b", "c", "d"];
 export const OPT_REF = ar("0b", "06");
 export const textCmp = (x: string, y: string) => Buffer.compare(Buffer.from(x, "utf8"), Buffer.from(y, "utf8"));
+
+/** Each item's distinct count and the octets and digest of its concatenation over all runs. */
+export function checkConcatenations<K extends string>(items: readonly Readonly<Record<K, string>>[], table: Readonly<Record<K, readonly [number, number, string]>>) {
+  for (const k of Object.keys(table) as K[]) {
+    const list = items.map((x) => x[k]);
+    const [distinct, octets, digest] = table[k];
+    assert.equal(new Set(list).size, distinct, k);
+    assert.deepEqual(concatenation(list), [octets, digest], k);
+  }
+}
+
+/** The invocation at another level: only the level Text changes (13 §1). */
+export const invocationAt = (invocation: string, level: string) => {
+  const it = arrayItems(invocation);
+  assert.equal(it[8], tx("replay"));
+  it[8] = tx(level);
+  return ar(...it);
+};
+
+/** The claim at each level on one Basis, checked against the published invocation and Replay digests. */
+export function levelClaims<L extends string>(x: Items6, table: Readonly<Record<L, readonly string[]>>): Map<L, Claim> {
+  const claims = new Map<L, Claim>();
+  for (const level of Object.keys(table) as L[]) {
+    const invocation = invocationAt(x.invocation, level);
+    const ev = arrayItems(x.evaluation);
+    ev[3] = bs(sha(invocation));
+    const claim = claimOf(ar(...ev), x.basis, invocation);
+    assert.deepEqual([sha(claim.invocation), sha(claim.replay)], table[level], level);
+    claims.set(level, claim);
+  }
+  return claims;
+}
+
+/** As levelClaims, with the invocation's length in the table too. */
+export function sizedLevelClaims<L extends string>(x: Items6, table: Readonly<Record<L, readonly (number | string)[]>>): Map<L, Claim> {
+  const claims = new Map<L, Claim>();
+  for (const level of Object.keys(table) as L[]) {
+    const invocation = invocationAt(x.invocation, level);
+    const ev = arrayItems(x.evaluation);
+    ev[3] = bs(sha(invocation));
+    const claim = claimOf(ar(...ev), x.basis, invocation);
+    assert.deepEqual([unhex(claim.invocation).length, sha(claim.invocation), sha(claim.replay)], table[level], level);
+    claims.set(level, claim);
+  }
+  return claims;
+}

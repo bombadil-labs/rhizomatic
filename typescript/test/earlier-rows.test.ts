@@ -40,8 +40,8 @@ import { askedAny, caseOf, eq, local, member, noRetry, OUT_DISPUTE, pairName, pi
 import { and, lit, param } from "./helpers/expressions.ts";
 import { SH, SS, TH } from "./helpers/rules.ts";
 import {
-  causesHex, decisionsHex, HEAD, NEG_EMPTY, NOTE1, NOTE2, notesCollide, ok, outputsOf, reason, roleKey, ROLES_T, RT, SEEDS_T, setT,
-  survivorsHex,
+  causesHex, decisionsHex, HEAD, NEG_EMPTY, NOTE1, NOTE2, notesCollide, ok, outputsOf, publishedIn, reason, roleKey, ROLES_T, RT,
+  SEEDS_T, setT, survivorsHex,
 } from "./helpers/standing.ts";
 import { key, recordT, T_SET } from "./helpers/types.ts";
 import { bytesOf, keyValue, make } from "./helpers/values.ts";
@@ -49,6 +49,7 @@ import {
   a, b, both, c, column, d, f, incomingAt, lab, LETTERS, nameOf, offer, proofAt, REF, type Holdings, type Lab, type Store, type Vary,
 } from "./rows-fixture.ts";
 import { FALSE, M, not, or, Pt, rowS, TRUE } from "./shared-pointers-fixture.ts";
+import { countedReads } from "./helpers/guards.ts";
 
 // ---------------------------------------------------------------------------------------------
 // §8's two roles and two paths: five bodies by K with absent times.
@@ -157,13 +158,7 @@ const PUBLISHED: Record<string, [number, string]> = {
   "dispute decisions": [469, "7e8877a43a92c4cf34f7c5bee3464b1ba997c7656841cfb6c95453eee376859b"],
   "Questions": [2_220, "ea2141d44dfd02de0d5ca93c5a1727f1022132e8f5d39f016e114fb54b14cde2"],
 };
-function published(name: string, h: string): string {
-  const [octets, digest] = PUBLISHED[name]!;
-  const x = clean(h);
-  assert.equal(x.length / 2, octets, `${name}: published length`);
-  assert.equal(sha(x), digest, `${name}: published digest`);
-  return x;
-}
+const published = publishedIn(PUBLISHED);
 const INCOMING20 = LETTERS.flatMap((v) => ["quotes", "uses"].flatMap((role) => [L0, R0].map((h) => qIn(h, role, REF[v]!))));
 
 describe("§19 bytes by hand, before any witness call", () => {
@@ -830,14 +825,7 @@ describe("checking operands, arguments and binders", () => {
 
 describe("misuse and inspection", () => {
   test("each field of exists and its operand is read once per appearance; later mutation changes nothing", () => {
-    const reads = new Map<string, number>();
-    const watch = <T extends object>(name: string, o: T): T => new Proxy(o, {
-      get(t, k, r) {
-        const key = `${name}.${String(k)}`;
-        reads.set(key, (reads.get(key) ?? 0) + 1);
-        return Reflect.get(t, k, r);
-      },
-    });
+    const { reads, watch } = countedReads();
     const A = watch("A", ["grants"]);
     const ex = watch("ex", ["exists", A, sel("source"), sel("ref"), and(eq(gSel("target"), pairSel("target")), member(param("K"), gSel(SS)))]);
     const p = plan([[[ex, "suppress"], [TEST1, "ignore"]], "dispute"]);

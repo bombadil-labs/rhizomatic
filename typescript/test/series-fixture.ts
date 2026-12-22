@@ -33,10 +33,11 @@ import { ar, bs, clean, hex, sha, tx, unhex } from "./hand.ts";
 import { decl, opd, program, X, I_ } from "./policy-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
 import { emptyContext, handRoot, retain, valueOf, evaluationOf, expectedSpec, type RetainInputs, type Retained } from "./retain-fixture.ts";
-import { verifyClaim, type Verified } from "./reproduce-fixture.ts";
+import type { Verified } from "./reproduce-fixture.ts";
 import type { Claim, Recipient } from "./question-fixture.ts";
 import type { Value } from "../src/value.ts";
 import { FALSE } from "./helpers/programs.ts";
+import { verifyAlone } from "./helpers/offline.ts";
 export { FALSE, TRUE } from "./helpers/programs.ts";
 export { claimOfItems, handReplay, itemsOf, sized, type Items6 } from "./helpers/claims.ts";
 
@@ -222,13 +223,7 @@ export const handEvaluation = (invocation: string) => evaluationOf(expectedSpec(
 /** Offline verification: no roster, no body and no answer may be asked for. */
 export function verifySeries(claim: Claim, o: SeriesRun = {}, recipient?: Recipient): Verified {
   const r: Recipient = recipient ?? { ...seriesInputs(o), ...(o.level === undefined ? {} : { level: o.level }) };
-  const v = verifyClaim(claim, r, {
-    rosters: () => { throw new Error("a roster was asked for"); },
-    bodies: () => { throw new Error("a body was asked for"); },
-    held: () => { throw new Error("an answer was asked for"); },
-  });
-  assert.deepEqual(v.log, [], "no store callback ran");
-  return v;
+  return verifyAlone(claim, r);
 }
 
 /** Concatenate without framing: [octets, distinct, SHA-256]. */

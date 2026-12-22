@@ -27,8 +27,7 @@ import { encodeRequest, isRequest } from "../src/request.ts";
 import { inspectResponse, rowEvidence } from "../src/response.ts";
 import { strictValue } from "../src/strict.ts";
 import {
-  checkExpression, checkOperation, ExpressionWork, incomingTargetKeys, inspectValue, makeValue, pointersKeys, runExpression,
-  runOperation, setSize, type Value, ValueWork,
+  checkOperation, incomingTargetKeys, inspectValue, makeValue, pointersKeys, runOperation, setSize, type Value, ValueWork,
 } from "../src/value.ts";
 import { runDiscoverParts } from "../src/internal/decisions.ts";
 import { LIMITS } from "../src/internal/totals.ts";
@@ -39,7 +38,7 @@ import {
 } from "./hand.ts";
 import { calls, GUARD, offer, offerFresh, pinOf, plain, stipulated, store, type Call, type Store } from "./helpers/columns.ts";
 import { HEAD, NOTE1, NOTE2, notesCollide, rolesOf, RT, seedsOf } from "./helpers/standing.ts";
-import { bytesOf } from "./helpers/values.ts";
+import { bytesOf, wrapped } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Hand encodings (05 §§1–3)
@@ -501,14 +500,6 @@ describe("discovery §9 who exposed the position and who found its citation", ()
     const rebuilt = makeValue(type, inspectValue(ours).value);
     assert.ok(rebuilt.ok);
     assert.equal(bytesOf(rebuilt.value), bytesOf(ours));
-    const wrapped = (v: Value) => {
-      const meter = new ExpressionWork();
-      const e = checkExpression(["record", [["r", ["literal", v]]]], undefined, [], meter);
-      assert.ok(e.ok);
-      const before = meter.constructedNodes;
-      assert.ok(runExpression(e.expression, undefined, [], meter).ok);
-      return meter.constructedNodes - before;
-    };
     assert.equal(wrapped(ours), wrapped(rebuilt.value));
     assert.equal(wrapped(ours), 1 + 1 + 28);
     const rowWrap = (v: Value) => {

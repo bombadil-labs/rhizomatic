@@ -52,6 +52,7 @@ import { none, some } from "./helpers/targets.ts";
 import { bool, num, option, record, ref, set, target, text } from "./helpers/types.ts";
 import { FALSE, make } from "./helpers/values.ts";
 import { not } from "./shared-pointers-fixture.ts";
+import { countedReads } from "./helpers/guards.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Values
@@ -527,14 +528,7 @@ describe("checking a rule", () => {
     invalid([[[lit(TRUE), "ignore"], [lit(n(1)), "ignore"]], "dispute"]);
   });
   test("each syntax field and entry is read once per appearance", () => {
-    const reads = new Map<string, number>();
-    const watch = <T extends object>(name: string, o: T): T => new Proxy(o, {
-      get(t, k, r) {
-        const key = `${name}.${String(k)}`;
-        reads.set(key, (reads.get(key) ?? 0) + 1);
-        return Reflect.get(t, k, r);
-      },
-    });
+    const { reads, watch } = countedReads();
     const predicate = watch("pred", eq(field(P, "role"), lit(txt("quotes"))));
     const test0 = watch("test", [watch("e", or(M(predicate), M(predicate))), "suppress"]);
     const rule = watch("rule", [watch("tests", [test0]), "ignore"]);

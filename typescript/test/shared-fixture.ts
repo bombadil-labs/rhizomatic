@@ -20,7 +20,7 @@ import { bodyResp, column, H_T, hr, pinOf, pr, proofResp, standalone, store, typ
 import { fileEvidence, type Evidence } from "./slots-fixture.ts";
 import { caseOf, local } from "./helpers/endpoints.ts";
 import { lit } from "./helpers/expressions.ts";
-import { HEAD, RT, setT } from "./helpers/standing.ts";
+import { HEAD, publishedIn, RT, setT } from "./helpers/standing.ts";
 import { neg } from "./helpers/strict.ts";
 
 export { clean, hex, sha, unhex, ma, mb, n, J, K, MA, MB, N, H_T };
@@ -101,13 +101,7 @@ export const PUBLISHED: Record<string, [number, string]> = {
   "3 causes": [147, "cfe9cc117002b6da3616a6738ee8f05c51b13d1177caf91f5ac6d33c563735e3"],
   "3 decisions": [156, "f0a9742937ee72803e8e695cba24a4d0c5bdbef024b5e4cd779fb16bb74f9dd1"],
 };
-export function published(name: string, h: string): string {
-  const [octets, digest] = PUBLISHED[name]!;
-  const x = clean(h);
-  assert.equal(x.length / 2, octets, `${name}: published length`);
-  assert.equal(sha(x), digest, `${name}: published digest`);
-  return x;
-}
+export const published = publishedIn(PUBLISHED);
 
 const rec = (...fields: [string, string][]) => ar("0e", ar(...fields.map(([nm, t]) => ar(tx(nm), t))));
 const SURVIVORS_T = setT(rec(["ref", "06"]));

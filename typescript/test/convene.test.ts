@@ -14,7 +14,7 @@ import { calculationInstruction } from "../src/calculation.ts";
 import { encodeObservation, resultBytes } from "../src/result.ts";
 import { runCall, runInstances, type ProgramGraph, type ProgramRun } from "../src/program.ts";
 import { rootBindingBytes } from "../src/root.ts";
-import { calculated, concatenation, stage } from "./calculation-fixture.ts";
+import { calculated, stage } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
 import { arrayItems } from "./retain-fixture.ts";
 import { claimOf } from "./question-fixture.ts";
@@ -22,10 +22,11 @@ import { selectionOf } from "./root-fixture.ts";
 import { claimOfItems, enc, itemsOf, sized, type Items6 } from "./prefer-fixture.ts";
 import { hd, hex } from "./hand.ts";
 import {
-  ar, argsOf, bs, CARD, CARD_FILE, CONVENE, CONVENE_FILE, conveneModel, conveneRun, desk, DESK, DESK_FILE, EDITED, EXAMPLE, J, convene,
-  keySet, keySetHex, PUBLISHED, sha, tx, verifyConvene, type Args, type Nominee,
+  ar, argsOf, bs, CARD, CARD_FILE, CONVENE, CONVENE_FILE, conveneModel, conveneRun, desk, DESK, DESK_FILE, EDITED, EXAMPLE, J,
+  convene, keySet, keySetHex, PUBLISHED, sha, verifyConvene, type Args, type Nominee,
 } from "./convene-fixture.ts";
 import { calculationSide, plansOf, positionsOf, runSide, type Plans } from "./convene-sides.ts";
+import { checkConcatenations, invocationAt } from "./helpers/claims.ts";
 
 const ITEMS = {
   answer: [206, "cc5db56f3e00e3aff310206b5049ea54302b7c75f5681d0e615f9c930fe56d00"],
@@ -177,12 +178,7 @@ describe("§32: the full example", () => {
 describe("§32: all 128 reports", () => {
   test("each run: every hop on execution and after transport, the model's items and positions, four calls, verified; eight concatenations", () => {
     const items = RUNS.map((r, i) => checkReport(r.a, r.edited, `${i}`));
-    for (const k of Object.keys(CONCATENATIONS) as (keyof typeof CONCATENATIONS)[]) {
-      const list = items.map((x) => x[k]);
-      const [distinct, octets, digest] = CONCATENATIONS[k];
-      assert.equal(new Set(list).size, distinct, k);
-      assert.deepEqual(concatenation(list), [octets, digest], k);
-    }
+    checkConcatenations(items, CONCATENATIONS);
   });
 });
 
@@ -242,12 +238,6 @@ describe("§32: the changes and levels", () => {
     }
   });
 
-  const invocationAt = (invocation: string, level: Level) => {
-    const it = arrayItems(invocation);
-    assert.equal(it[8], tx("replay"));
-    it[8] = tx(level);
-    return ar(...it);
-  };
   test("only the level changes: each level's invocation and Replay on the same Basis; each verifies at its own level and pin only", () => {
     const x = itemsOf(conveneRun());
     const claims = new Map<Level, ReturnType<typeof claimOf>>();

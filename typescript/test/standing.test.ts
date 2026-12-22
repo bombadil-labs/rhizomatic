@@ -18,14 +18,11 @@ import {
   inspectStanding, isStanding, standing, standingDecision, standingTarget, StandingWork, type DecidedPair, type GroupLookup,
   type Standing, type StandingResult,
 } from "../src/standing.ts";
-import {
-  checkExpression, checkOperation, ExpressionWork, inspectValue, makeValue, runExpression, runOperation, setSize, type Value,
-  ValueWork,
-} from "../src/value.ts";
+import { checkOperation, inspectValue, makeValue, runOperation, setSize, type Value, ValueWork } from "../src/value.ts";
 import { CORRECTIONS_SUITE, encode, loadSuite, run as provisional, type ExampleInput } from "./fixture.ts";
 import { ar, bs, clean, hex, sha, tx, unhex } from "./hand.ts";
 import { causesHex, DECISIONS_T, HEAD, survivorsHex } from "./helpers/standing.ts";
-import { bytesOf } from "./helpers/values.ts";
+import { bytesOf, wrapped } from "./helpers/values.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Hand encodings (05 §§1–2). Record fields in name order; rows supplied in their published order.
@@ -460,14 +457,6 @@ describe("§7 cycles after conflict checking and reuse of the outputs", () => {
     const sources = runOperation(project.operation, [["R", f.decisions]]);
     assert.ok(sources.ok);
     assert.equal(bytesOf(sources.run.result), survivorsHex([hm, hn]));
-    const wrapped = (v: Value) => {
-      const meter = new ExpressionWork();
-      const e = checkExpression(["record", [["r", ["literal", v]]]], undefined, [], meter);
-      assert.ok(e.ok);
-      const before = meter.constructedNodes;
-      assert.ok(runExpression(e.expression, undefined, [], meter).ok);
-      return meter.constructedNodes - before;
-    };
     for (const v of [f.survivors, f.causes, f.decisions]) {
       const again = makeValue(inspectValue(v).type, inspectValue(v).value);
       assert.ok(again.ok);

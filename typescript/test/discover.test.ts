@@ -21,8 +21,8 @@ import {
 import { encodeRequest, isRequest } from "../src/request.ts";
 import { rowEvidence } from "../src/response.ts";
 import {
-  buildPointerUnion, citingRefs, decodeValue, incomingRefKeys, reachedRefs, setSize, checkExpression, checkOperation, ExpressionWork,
-  inspectValue, makeValue, runExpression, runOperation, type Value, ValueWork,
+  buildPointerUnion, citingRefs, decodeValue, incomingRefKeys, reachedRefs, setSize, checkOperation, inspectValue, makeValue,
+  runOperation, type Value, ValueWork,
 } from "../src/value.ts";
 import {
   ar, author, bodyHex, bs, clean, hex, INCOMING_T, J, K, M, m, ma, mb, N, n, pointer, POINTER_T, qHex, rec, response, row, sha, tg,
@@ -547,14 +547,6 @@ describe("discovery §8 two roles and two paths", () => {
     const rebuilt = makeValue(type, inspectValue(ours).value);
     assert.ok(rebuilt.ok);
     assert.equal(bytesOf(rebuilt.value), bytesOf(ours));
-    const wrapped = (v: Value) => {
-      const meter = new ExpressionWork();
-      const e = checkExpression(["record", [["r", ["literal", v]]]], undefined, [], meter);
-      assert.ok(e.ok);
-      const before = meter.constructedNodes;
-      assert.ok(runExpression(e.expression, undefined, [], meter).ok);
-      return meter.constructedNodes - before;
-    };
     assert.equal(wrapped(ours), wrapped(rebuilt.value));
     assert.equal(wrapped(ours), 1 + 1 + 52, "the record's type and payload, then the 52 nodes of the answer");
     const rowWrap = (v: Value) => {
@@ -1021,7 +1013,7 @@ import {
   calls, coords, GUARD, offer, offerFresh, pinOf, plain, qLR, stipulated, store, type Call, type Coords, type Store,
 } from "./helpers/columns.ts";
 import { HEAD, NEG_EMPTY, NOTE1, NOTE2, notesCollide, roleKey, rolesOf, RT, seedsOf } from "./helpers/standing.ts";
-import { bytesOf } from "./helpers/values.ts";
+import { bytesOf, wrapped } from "./helpers/values.ts";
 import { FILE } from "./helpers/withdrawal.ts";
 
 /** A column with plain counting functions: a missing pin for every q and a null answer. */

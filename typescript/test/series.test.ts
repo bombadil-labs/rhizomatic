@@ -21,12 +21,12 @@ import { graphOf, refusal } from "./restrictions-helpers.ts";
 import { arrayItems, retain } from "./retain-fixture.ts";
 import { claimOf } from "./question-fixture.ts";
 import {
-  ar, bs, claimOfItems, column, E_ACUTE, handEvaluation, handInvocation, handReplay, itemsOf, NAMES_T, PARTS_T, refsAt, refsHex, RUNS,
+  ar, claimOfItems, column, E_ACUTE, handEvaluation, handInvocation, handReplay, itemsOf, NAMES_T, PARTS_T, refsAt, refsHex, RUNS,
   SERIES, SERIES_PIN, seriesInputs, seriesModel, seriesRun, sha, sized, stemHex, tx, unhex, valueOf, verifySeries, type Asset,
   type Items6, type SeriesRun,
 } from "./series-fixture.ts";
 import { readFileSync } from "node:fs";
-import { enc, payloadOf } from "./helpers/claims.ts";
+import { enc, payloadOf, sizedLevelClaims } from "./helpers/claims.ts";
 
 const SERIES_FILE = readFileSync(new URL("../../vectors/alg2/series.cbor", import.meta.url)).toString("hex");
 const EXAMPLE = {
@@ -54,7 +54,6 @@ const LEVELS = {
   basis: [209, "e5ad10dab82e74dedfc4e964e6147aedb5a62773da3309af6b22e5c42b78c0e7", "291839e04add6b4d3d3977511a9c3c249ba8cdc09bbeaf34b0fd5e50c34bd601"],
   replay: [210, "4af80c794185149948ab7c9d24d5aff0b494ace691ea0aa91d3ae32dd7c70904", "62e9cf5828dfeb4b60e0c762f897a41493c2285e866339f03463fce98b146157"],
 } as const;
-type Level = keyof typeof LEVELS;
 
 const cache = new Map<string, { items: Items6; run: ProgramRun }>();
 function report(o: SeriesRun = {}) {
@@ -174,18 +173,7 @@ describe("§36: the example and its level table", () => {
 
   test("each level's Invocation and Replay on the same Basis; each verifies offline at its own level only, no callback", () => {
     const x = report().items;
-    const claims = new Map<Level, ReturnType<typeof claimOf>>();
-    for (const level of Object.keys(LEVELS) as Level[]) {
-      const inv = arrayItems(x.invocation);
-      assert.equal(inv[8], tx("replay"));
-      inv[8] = tx(level);
-      const invocation = ar(...inv);
-      const ev = arrayItems(x.evaluation);
-      ev[3] = bs(sha(invocation));
-      const claim = claimOf(ar(...ev), x.basis, invocation);
-      assert.deepEqual([unhex(claim.invocation).length, sha(claim.invocation), sha(claim.replay)], LEVELS[level], level);
-      claims.set(level, claim);
-    }
+    const claims = sizedLevelClaims(x, LEVELS);
     for (const [level, claim] of claims) {
       for (const chosen of claims.keys()) assert.equal(verifySeries(claim, { level: chosen }).r.ok, chosen === level, `${level} under ${chosen}`);
     }

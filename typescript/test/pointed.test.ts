@@ -36,7 +36,7 @@ import {
   itemsOf, label, POINTED, POINTED_FILE, POINTED_PIN, pointedModel, pointedRun, QUESTIONS, rightOf, seenRows, sha, sized, tx, unhex, verifyPointed,
   witnessesHex, witnessRowHex, CLAIMS_T, WITNESSES_T, type Items6, type PointedRun, type Question,
 } from "./pointed-fixture.ts";
-import { enc, payloadOf } from "./helpers/claims.ts";
+import { enc, payloadOf, sizedLevelClaims } from "./helpers/claims.ts";
 
 const EXAMPLE = {
   answer: [114, "db6ed9d4088df1c703c117925c3d369348646db1132456d4da4f8f6ffd10ec87"],
@@ -60,7 +60,6 @@ const LEVELS = {
   basis: [200, "644a6c4ea3391e7d6a26956aba682bb3b34467b41726d69e3d10c3d74e4723e7", "c2d7c2eb798c4ca40a347c795261341be5e5467836f738d5845860f8e59894d3"],
   replay: [201, "907be94d89441daed4cbf30c8a66ac1da45ebe16fb2f15914ef1e23376049fd6", "ade83ebbc89f45891f6c7d958224bf122f288b82d74a02566a4acd2fbac23aee"],
 } as const;
-type Level = keyof typeof LEVELS;
 /** §39's table: the seen position kept, per question. */
 const KEPT: readonly (number | null)[] = [0, 1, 3, 2, null, null, null, null, null];
 
@@ -181,18 +180,7 @@ describe("§39: the example and its level table", () => {
 
   test("each level's Invocation and Replay on the same Basis; each verifies offline at its own level only, with both stores closed", () => {
     const x = report().items;
-    const claims = new Map<Level, ReturnType<typeof claimOf>>();
-    for (const level of Object.keys(LEVELS) as Level[]) {
-      const inv = arrayItems(x.invocation);
-      assert.equal(inv[8], tx("replay"));
-      inv[8] = tx(level);
-      const invocation = ar(...inv);
-      const ev = arrayItems(x.evaluation);
-      ev[3] = bs(sha(invocation));
-      const claim = claimOf(ar(...ev), x.basis, invocation);
-      assert.deepEqual([unhex(claim.invocation).length, sha(claim.invocation), sha(claim.replay)], LEVELS[level], level);
-      claims.set(level, claim);
-    }
+    const claims = sizedLevelClaims(x, LEVELS);
     for (const [level, claim] of claims) {
       for (const chosen of claims.keys()) assert.equal(verifyPointed(claim, { level: chosen }).r.ok, chosen === level, `${level} under ${chosen}`);
     }

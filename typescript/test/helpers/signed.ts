@@ -1,9 +1,13 @@
 // Signed reports at each handoff snapshot.
 
 import assert from "node:assert/strict";
-import { SNAPSHOT, type Snapshot } from "../choose-fixture.ts";
+import { callsOf, chooseUses, entriesOf, keyOfUseOf, SNAPSHOT, type labOf, type Snapshot } from "../choose-fixture.ts";
 import { answerOf, at, F } from "../connect-fixture.ts";
+import { usedKeys } from "../loose-fixture.ts";
 import { rowsOf } from "./claims.ts";
+import { runShared, type ProgramRun } from "../../src/program.ts";
+import { sharedEntries, sharedUseCount } from "../../src/shared.ts";
+import { type Call } from "./columns.ts";
 
 export const signed05 = (index: "body" | "proof") =>
   ([["E", "e"], ["S", "s"]] as const).map(([comp, y]) => {
@@ -21,3 +25,12 @@ export const TABLE: Record<Snapshot, readonly [number, string]> = {
   "09r3": [2, ""],
   "04": [2, ""],
 };
+
+/** Every use in order, the entries and the callbacks of a run at s, from the holdings alone. */
+export function checkDemands(r: ProgramRun, s: Snapshot, log: Call[], lab: ReturnType<typeof labOf>) {
+  const uses = chooseUses(s);
+  const shared = runShared(r);
+  assert.deepEqual([sharedUseCount(shared), sharedEntries(shared)], [uses.length, entriesOf(s)]);
+  assert.deepEqual(usedKeys(r), uses.map((u) => keyOfUseOf(s, u)));
+  assert.deepEqual(log, callsOf(s, lab));
+}

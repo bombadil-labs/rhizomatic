@@ -83,3 +83,12 @@ export function seedsOf(...refs: string[]): Value {
   assert.ok(r.ok, "fixture seeds");
   return r.value;
 }
+
+/** Checks hand bytes against a table of published lengths and digests. */
+export const publishedIn = (table: Readonly<Record<string, readonly [number, string]>>) => (name: string, h: string): string => {
+  const [octets, digest] = table[name]!;
+  const x = clean(h);
+  assert.equal(x.length / 2, octets, `${name}: published length`);
+  assert.equal(sha(x), digest, `${name}: published digest`);
+  return x;
+};

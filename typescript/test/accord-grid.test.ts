@@ -17,15 +17,15 @@ import { calculationCorrelate, calculationCorrection, calculationPair, calculati
 import { correctionJudgment } from "../src/correct.ts";
 import { runCandidate, runCorrection, runResults } from "../src/program.ts";
 import { encodeValue, judgmentCorrelate } from "../src/value.ts";
-import { calculated, concatenation } from "./calculation-fixture.ts";
+import { calculated } from "./calculation-fixture.ts";
 import { graphOf } from "./restrictions-helpers.ts";
-import { arrayItems, valueOf } from "./retain-fixture.ts";
-import { claimOf } from "./question-fixture.ts";
+import { valueOf } from "./retain-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
 import {
-  ACCORD, accordRun, accordTable, ar, argHexes, bs, claimOfItems, decisionRows, hex, itemsOf, J, K, maskRows, model, PARAM_NAMES, sha, slotOf,
-  storesOf, tx, verifyAccord, type AccordRun, type Items6,
+  ACCORD, accordRun, accordTable, argHexes, claimOfItems, decisionRows, hex, itemsOf, J, K, maskRows, model, PARAM_NAMES, slotOf,
+  storesOf, verifyAccord, type AccordRun, type Items6,
 } from "./accord-fixture.ts";
+import { checkConcatenations, levelClaims } from "./helpers/claims.ts";
 
 const CONCATENATIONS = {
   answer: [2, 4330, "eacb45c89f2299ea84da3174662d5afe4574de820d96cfbb4b7e8efe17691256"],
@@ -41,7 +41,6 @@ const LEVELS = {
   basis: ["7207be4160a3ef8ffd0283481d32497a5715540ceb82fd2b7c88c958e3dc09b2", "56420e484096b8f08a3e7c6a771bfb0ae6dd08a838f0b44f9e2e6099326bc882"],
   replay: ["ebf33085759d54549ccccac985ff0b303a8696ebb043e25dab9b76b3ffe7ee3c", "f97b8a3fa00be754664286a37f64b1483db9b2d1bbc2318d150fdb691010444b"],
 } as const;
-type Level = keyof typeof LEVELS;
 
 /** §23's runs in order, outermost first. */
 const RUNS: AccordRun[] = [];
@@ -106,35 +105,15 @@ describe("§23: which changes leave the finding alone?", () => {
       assert.equal(verifyAccord(claimOfItems(x), o).r.ok, true, `run ${n} verifies`);
     }
     assert.deepEqual([tested, hits, copies], [960, 160, 280]);
-    for (const k of Object.keys(CONCATENATIONS) as (keyof typeof CONCATENATIONS)[]) {
-      const list = items.map((x) => x[k]);
-      const [distinct, octets, digest] = CONCATENATIONS[k];
-      assert.equal(new Set(list).size, distinct, k);
-      assert.deepEqual(concatenation(list), [octets, digest], k);
-    }
+    checkConcatenations(items, CONCATENATIONS);
   });
 });
 
 describe("§23: the final run at each requested level", () => {
-  /** The invocation at another level: only the level Text changes (13 §1). */
-  const invocationAt = (invocation: string, level: Level) => {
-    const it = arrayItems(invocation);
-    assert.equal(it[8], tx("replay"));
-    it[8] = tx(level);
-    return ar(...it);
-  };
   test("(L,R), uses, K, mask 7 is §22's uses run; each level's digests on the same Basis; each verifies at its own level only", () => {
     const x = itemsOf(accordRun(FINAL));
     assert.equal(x.basis, itemsOf(accordRun({ role: "uses" })).basis);
-    const claims = new Map<Level, ReturnType<typeof claimOf>>();
-    for (const level of Object.keys(LEVELS) as Level[]) {
-      const invocation = invocationAt(x.invocation, level);
-      const ev = arrayItems(x.evaluation);
-      ev[3] = bs(sha(invocation));
-      const claim = claimOf(ar(...ev), x.basis, invocation);
-      assert.deepEqual([sha(claim.invocation), sha(claim.replay)], LEVELS[level], level);
-      claims.set(level, claim);
-    }
+    const claims = levelClaims(x, LEVELS);
     for (const [level, claim] of claims) {
       for (const chosen of claims.keys()) {
         assert.equal(verifyAccord(claim, { ...FINAL, level: chosen }).r.ok, chosen === level, `${level} under ${chosen}`);

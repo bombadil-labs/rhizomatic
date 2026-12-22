@@ -21,6 +21,7 @@ import {
   ar, argsOf, bs, claimOfItems, enc, hex, itemsOf, keyP, model, num, offerP, OFFERS, PREFER, PREFER_BYTES, PREFER_FILE, PREFER_OCTETS,
   PREFER_PIN, preferRun, REFS, sha, sized, tx, verifyPrefer, type Items6, type Model, type Pref, type PreferRun, type Req,
 } from "./prefer-fixture.ts";
+import { checkConcatenations, levelClaims } from "./helpers/claims.ts";
 
 const CONCATENATIONS = {
   answer: [7, 8004, "d5ff9b40f97750b09691e22ec17bf19721420d570fb0428444fe46c535bceb90"],
@@ -44,7 +45,6 @@ const LEVELS = {
   basis: ["149d6df7c214f9d91fb06847510787a9ea38c771d7ec8aceba10478c3fc5ed02", "62be8f3e1f46069bf693f372e80950ed332db93169979f4f2078c0701b251ec6"],
   replay: ["a648d9eb41be5cefc92840b024c10f48ecba02012447686a9e24c1708333f39f", "05e2f436eb881bbac5b5026a24b69dde611584099e42f98826f47698f89b903e"],
 } as const;
-type Level = keyof typeof LEVELS;
 const STREAM = [288, "4ff9e76b0c9c5aaea891111ae675fefc77764c7c1af207c67264a3b94e21508e"] as const;
 
 /** §24's run order: requests {}, {t}, {t,z}; masks 0–7; K, L, J. */
@@ -133,12 +133,7 @@ describe("§24: all 72 reports", () => {
       streams.push(s);
       assert.equal(verifyPrefer(claimOfItems(x), o).r.ok, true, `run ${n} verifies`);
     }
-    for (const k of Object.keys(CONCATENATIONS) as (keyof typeof CONCATENATIONS)[]) {
-      const list = items.map((x) => x[k]);
-      const [distinct, octets, digest] = CONCATENATIONS[k];
-      assert.equal(new Set(list).size, distinct, k);
-      assert.deepEqual(concatenation(list), [octets, digest], k);
-    }
+    checkConcatenations(items, CONCATENATIONS);
     assert.deepEqual(concatenation(streams), STREAM);
   });
 
@@ -167,23 +162,9 @@ describe("§24: all 72 reports", () => {
 });
 
 describe("§24: the levels", () => {
-  const invocationAt = (invocation: string, level: Level) => {
-    const it = arrayItems(invocation);
-    assert.equal(it[8], tx("replay"));
-    it[8] = tx(level);
-    return ar(...it);
-  };
   test("only the level changes: each level's digests on the same Basis; each verifies at its own level only", () => {
     const x = itemsOf(preferRun(FINAL));
-    const claims = new Map<Level, ReturnType<typeof claimOf>>();
-    for (const level of Object.keys(LEVELS) as Level[]) {
-      const invocation = invocationAt(x.invocation, level);
-      const ev = arrayItems(x.evaluation);
-      ev[3] = bs(sha(invocation));
-      const claim = claimOf(ar(...ev), x.basis, invocation);
-      assert.deepEqual([sha(claim.invocation), sha(claim.replay)], LEVELS[level], level);
-      claims.set(level, claim);
-    }
+    const claims = levelClaims(x, LEVELS);
     for (const [level, claim] of claims) {
       for (const chosen of claims.keys()) {
         assert.equal(verifyPrefer(claim, { ...FINAL, level: chosen }).r.ok, chosen === level, `${level} under ${chosen}`);

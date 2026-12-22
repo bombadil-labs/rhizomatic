@@ -47,6 +47,7 @@ import { none, some } from "./helpers/targets.ts";
 import { bool, key, list, num, option, record, ref, set, target, text, time, type Ty } from "./helpers/types.ts";
 import { FALSE, make } from "./helpers/values.ts";
 import { not } from "./shared-pointers-fixture.ts";
+import { countedReads } from "./helpers/guards.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Types and values
@@ -626,14 +627,7 @@ describe("handles, single reads and the 3.31 route", () => {
   });
 
   test("each syntax index and nested type is read once per appearance; later mutation changes nothing", () => {
-    const reads = new Map<string, number>();
-    const watch = <T extends object>(name: string, o: T): T => new Proxy(o, {
-      get(t, k, r) {
-        const key = `${name}.${String(k)}`;
-        reads.set(key, (reads.get(key) ?? 0) + 1);
-        return Reflect.get(t, k, r);
-      },
-    });
+    const { reads, watch } = countedReads();
     const selection = watch("sel", field(watch("pair", field(row, "pair")), TS));
     const boolType = watch("type", { kind: "option", of: watch("of", { kind: "bool" }) });
     const e = watch("e", or(M(eq(selection, selection)), eq(noneOf(boolType), noneOf(boolType))));
