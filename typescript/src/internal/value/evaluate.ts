@@ -2,10 +2,10 @@
 
 import { width } from "../../assertion.ts";
 import { ExecutionLimit } from "../../restricted.ts";
-import { MAX_ARITHMETIC_UNITS, MAX_NODES, MAX_OPERATION_STEPS } from "../limits.ts";
+import { MAX_ARITHMETIC_UNITS, MAX_OPERATION_STEPS } from "../limits.ts";
 import {
-  type Byt, construct, type Int, NONE, type Num, type Occ, open, type P, payloadCounts,
-  payloadNodes, type Some, type Tgt, type Ty, type Value,
+  type Byt, construct, type Int, NONE, type Num, type Occ, open, type P, payloadNodes, sized,
+  type Some, type Tgt, type Ty, type Value,
 } from "./rep.ts";
 import { ExpressionWork, ValueWork } from "./work.ts";
 import {
@@ -178,6 +178,18 @@ function wrapped(env: Env, n: Node, operand: number): number {
   return total;
 }
 
+/** Some over a payload whose count is known, counted by wrapped before it exists. */
+function someOf(env: Env, n: Node, some: P, operand: number): Some {
+  const total = wrapped(env, n, operand);
+  return sized({ some }, total - n.size);
+}
+
+/** A new container of `total` counted nodes, its type nodes included. */
+function built(env: Env, n: Node, payload: P[], total: number): readonly P[] {
+  ExpressionWork.constructed(env.xm, total);
+  return sized(payload, total - n.size);
+}
+
 /**
  * The octets of one reached Bytes appearance as a new List (docs/alg2/3-58-bytes.md, item 2 and
  * "Work and local limits"). After the operand, n + 3 is checked against MAX_NODES, then n is
@@ -195,10 +207,7 @@ function octetList(env: Env, n: Node, b: Byt): readonly P[] {
   room.octets -= count;
   const out: P[] = [];
   for (let i = 0; i < count; i += 1) out.push(OCTET_NUMBERS[contents[i]!]!);
-  ExpressionWork.constructed(env.xm, total);
-  const payload = Object.freeze(out);
-  payloadCounts.set(payload, total - n.size);
-  return payload;
+  return built(env, n, out, total);
 }
 
 export function evaluate(env: Env, n: Node): P {
@@ -241,14 +250,10 @@ export function evaluate(env: Env, n: Node): P {
       const out: P[] = [];
       for (const kid of n.kids) {
         const p = evaluate(env, kid);
-        total += payloadNodes(kid.ty, p);
-        if (total > MAX_NODES) throw new ExecutionLimit(`a constructed value exceeds ${MAX_NODES} expanded nodes`);
+        total = checkedSize(total + payloadNodes(kid.ty, p));
         out.push(p);
       }
-      ExpressionWork.constructed(env.xm, total);
-      const payload = Object.freeze(out);
-      payloadCounts.set(payload, total - n.size);
-      return payload;
+      return built(env, n, out, total);
     }
     case X_COMPARE: {
       const [left, right] = n.kids as [Node, Node];
@@ -292,9 +297,7 @@ export function evaluate(env: Env, n: Node): P {
         return NONE;
       }
       const total = wrapped(env, n, 1);
-      const some: Some = Object.freeze({ some: Object.freeze({ address: r, position: Object.freeze({ z: x.n, w: x.wn }) }) });
-      payloadCounts.set(some, total - n.size);
-      return some;
+      return sized({ some: Object.freeze({ address: r, position: Object.freeze({ z: x.n, w: x.wn }) }) }, total - n.size);
     }
     case X_NOT:
       return !evaluate(env, n.kids[0]!);
@@ -318,10 +321,7 @@ export function evaluate(env: Env, n: Node): P {
         wrapped(env, n, 0);
         return NONE;
       }
-      const total = wrapped(env, n, 1);
-      const some: Some = Object.freeze({ some: t.p });
-      payloadCounts.set(some, total - n.size);
-      return some;
+      return someOf(env, n, t.p, 1);
     }
     case X_NONE:
       wrapped(env, n, 0);
@@ -329,10 +329,7 @@ export function evaluate(env: Env, n: Node): P {
     case X_SOME: {
       const kid = n.kids[0]!;
       const p = evaluate(env, kid);
-      const total = wrapped(env, n, payloadNodes(kid.ty, p));
-      const some: Some = Object.freeze({ some: p });
-      payloadCounts.set(some, total - n.size);
-      return some;
+      return someOf(env, n, p, payloadNodes(kid.ty, p));
     }
     case X_CASE: {
       // Evaluate the option once. None is the one absent payload: Some(false) and Some("") are present.
@@ -367,10 +364,7 @@ export function evaluate(env: Env, n: Node): P {
         wrapped(env, n, 0);
         return NONE;
       }
-      const total = wrapped(env, n, 1);
-      const some: Some = Object.freeze({ some: q });
-      payloadCounts.set(some, total - n.size);
-      return some;
+      return someOf(env, n, q, 1);
     }
     case X_ELAPSED: {
       const a = evaluate(env, n.kids[0]!) as Int;
@@ -391,9 +385,7 @@ export function evaluate(env: Env, n: Node): P {
         total = checkedSize(total + payloadNodes(of, p));
         out.push(p);
       }
-      ExpressionWork.constructed(env.xm, total);
-      const payload = Object.freeze(out);
-      payloadCounts.set(payload, total - n.size);
+      const payload = built(env, n, out, total);
       if (env.trace !== undefined) env.trace.set(n, listLinks(payload, out.length));
       return payload;
     }
@@ -408,9 +400,7 @@ export function evaluate(env: Env, n: Node): P {
       for (const e of merged.elements) {
         total = checkedSize(total + payloadNodes(of, e));
       }
-      ExpressionWork.constructed(env.xm, total);
-      const payload = Object.freeze(merged.elements);
-      payloadCounts.set(payload, total - n.size);
+      const payload = built(env, n, merged.elements, total);
       if (env.trace !== undefined) env.trace.set(n, setLinks(payload, merged));
       return payload;
     }
