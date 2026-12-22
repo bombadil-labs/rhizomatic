@@ -11882,3 +11882,23 @@ case is established by the current four-level results.
   Decide how a reader can author and sign a mapping and
   write a new policy before the unaided trial. No live
   work, publication or interoperability claim follows.
+
+## After Unit 4 · Containers, HyperSchemas and federation
+
+Myk asked for a [vision](containers.md) before Unit 5. Federation
+always connects containers. A container can follow a gathering
+and offer its own index. Each operation uses a static configuration
+View, even when that View comes from changing upstream deltas.
+Inheritance and trust are explicit choices in that configuration.
+
+Astra and Fable 5.2 iterated on three drafts. At `54cb3785` Fable
+challenged the claims about convergence, authority and cache reuse.
+At `d0fae709` Fable identified the evidence lost when a mirror keeps
+only surviving claims. At `dc1fbb74` Fable agreed the gap was closed
+and requested one wording change. Bulletin now owns the correction
+rule throughout. Release is a child of the catalog.
+
+The proposed first trial uses two offline handoffs. A reader checks
+which gathering fed a decision and who adopted its successor, then
+changes only the decision rule. The vision leaves the contracts,
+store design and Unit 5 brief open.

@@ -2,6 +2,7 @@
 
 **Discussion after [Unit 4](status.md#unit-4-exit-decision).**
 The nested scopes and the policies below are hypothetical.
+See [A report you can subscribe to](containers.md) for the broader vision.
 No format change or store design has been agreed.
 
 ## One example, two independent choices

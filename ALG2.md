@@ -106,8 +106,10 @@ only the coverage trust choice on an active read.
 
 **Next · [Scopes and views](#scope-and-resolution-after-unit-4)**
 
-Discuss the [release example](docs/alg2/scopes-and-views.md)
-with Myk before planning Unit 5. No implementation brief is open.
+Read [A report you can subscribe to](docs/alg2/containers.md).
+Two labs follow the same evidence and keep different judgments.
+Discuss the boundary with Myk before planning Unit 5.
+No implementation brief is open.
 
 ## From a file to a decision
 
@@ -605,9 +607,13 @@ Loam stays on its existing dependency until its own adoption decision.
 
 ### Scope and resolution after Unit 4
 
-Before choosing the Unit 5 store design, revisit two ideas
-with Myk using [one worked example](docs/alg2/scopes-and-views.md).
-The example is for discussion. It adds no requirement.
+Myk's direction for [containers and federation](docs/alg2/containers.md)
+is that federation always runs from container to container, even on one
+host. Each container uses a static configuration View. Inheritance and
+trust are configurable. A container can follow upstream changes that
+produce successive configuration Views. Each adoption needs authority.
+The vision and [worked example](docs/alg2/scopes-and-views.md) guide
+discussion before Unit 5. They leave formats and build scope open.
 
 - **Containers and peers.** Can assertions define membership
   in [nested scopes](https://github.com/bombadil-labs/rhizomatic/blob/86a8440f/spec/02-operators.ERRATA.md#L101)?

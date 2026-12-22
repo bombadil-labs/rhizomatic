@@ -136,7 +136,7 @@ for its scope, including withdrawals, except in the last row.
 | Release alone, corrections local | ship and block | ship | block |
 | Sandbox alone | No claims | Undecided | Undecided |
 | Workspace | ship | ship | ship |
-| Release inherits a rule requiring the wider correction lookup | ship | ship | ship |
+| Bulletin uses Release for mappings and inherits a rule requiring the wider correction lookup | ship | ship | ship |
 | That required lookup is unavailable | Incomplete | No View | No View |
 
 **Merge the evidence and evaluate again.** Combining the first two
@@ -166,9 +166,9 @@ or must the child stop? Configure trust separately by purpose. The key
 allowed to map a field, the authority trusted to say a lookup is complete
 and the people who may change either choice can all differ.
 
-Suppose Release uses C7 and follows a Governance container.
+Suppose Bulletin uses C7 and follows a Governance container.
 
-1. Governance publishes a proposal. Release gathers it under C7, including
+1. Governance publishes a proposal. Bulletin gathers it under C7, including
    complete answers for any corrections or vetoes C7 requires. A missing
    response leaves the transition unestablished.
 2. Resolve candidate C8. Judge the transition under C7 and the applicable
@@ -184,7 +184,7 @@ restriction to survive. A fork can choose a different rule under its own
 name and lose access to future supplies.
 
 Pinning C7 lets a historian ask how C7 would treat later evidence. To
-act for Release today, establish which configuration Release has adopted
+act for Bulletin today, establish which configuration Bulletin has adopted
 and satisfy its freshness requirements. If a grant requires a live check,
 a partition that prevents it stops that use. A time-limited grant can allow
 disconnected use until expiry at the cost of delayed revocation. Check disclosure
