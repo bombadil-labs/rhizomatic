@@ -1,6 +1,6 @@
 # 4.30 · What changes when a store observes another profile?
 
-**Proposed** for [Unit 4](../../ALG2.md#unit-4). One private
+**Agreed** for [Unit 4](../../ALG2.md#unit-4). One private
 TypeScript PR by Opus 5.6. Only typescript/test may change.
 
 A store reports seeing another profile. Should my catalog
@@ -56,20 +56,28 @@ public API or claim edits.
    A probe receives no strict rows. Try both Census Basis
    edits in §58 with fresh addresses. Separate calculation
    from checking the prior claim.
-3. For each Survey disagreement run all four levels with
-   the grant. Compare the complete chapter 12 refusal
-   bytes and site and require no successful result, Basis
-   or Replay. Check both all deliveries, ten pointers
-   probes and zero pointers deliveries. Build each edited
-   conditional claim from §55. Use the full changed pins,
-   bodies, sorted proofs and recalculated digests. Check
-   the new report and table entry on calculation (R all
+3. For changes 1 and 2 under unrestricted L,R run all
+   four levels with batch permission and all §55 flows
+   allowed. Compare the complete chapter 12 refusal bytes
+   and site and require no successful result, Basis or
+   Replay. Check both all deliveries, ten pointers
+   probes and zero pointers deliveries. Each probe needs
+   one pin call and two coverage lookups. Separately deny
+   detail's probe flow to R in change 1. Require the same
+   site with invalid-binding and zero source callbacks.
+   Build each edited conditional claim from §55. Use the
+   changed pins, bodies, sorted proofs and recalculated
+   digests. Check the report and entry on calculation (R all
    at 6 or R pointers(f) at 9, zero based). Show that
    checking the listed evidence rejects the disagreement
    before repeating the program or asking for strict rows.
-   Check the positive restriction in §58 on execution,
-   calculation and offline verification. Poison pointers
-   routes to R there while allowing its all question.
+   For the positive restriction to L derive all six items
+   from §55 by hand. Check the §58 table on execution,
+   calculate and verify offline. Poison pointers routes
+   to R there while allowing its all question. Check the
+   R and R2 refusal control at Replay. Log the routes by
+   component name and compare the inventory prefixes of
+   the actual questions sent by scan and detail.
 4. Close the [Unit 3 cost findings](status.md#unit-3-exit-decision).
    For the new Census use the exact L,R answers in Ref
    order within each response. Count delivered octets and
@@ -128,7 +136,8 @@ public API or claim edits.
      Trust the supplied pin. Trust the reported qualification
      on calculation. Allow a prior batch grant to authorize
      the recipient.
-   - Compare across sources. Compare only within a key.
+   - Compare across sources. Treat R2 as a new inventory
+     because its name differs. Compare only within a key.
      Forget the earlier inventory across calls. Ignore
      unavailable. Move the refusal to the strict read.
      Enforce agreement during Basis calculation. Omit

@@ -5779,3 +5779,33 @@ Now no pointers question at R is demanded. The run
 succeeds with §55's restricted result except for the R
 report in availability. Its new qualification still
 differs from L's. They describe different inventories.
+The restricted Answer and Invocation stay byte-identical
+to §55. In Candidates change only R's availability Text.
+In Basis change that Text and the qualification at entry
+6. In Evaluation replace the R all observation Ref and
+both affected proofs and sort the proofs again.
+
+| Item at Replay with detail restricted to L | Octets | SHA-256 |
+|---|---:|---|
+| Answer | 544 | `de8e42eb0e50b1a0e426110d840abead85860cb88b125f704a9826485fefe9e9` |
+| Candidates | 1,995 | `750edb421849d84139fad76dedc2b35297b0a9e2cbcae5f5f953fea4274cc5a2` |
+| Invocation | 131 | `b14c29ea7a1d887f545731c73438b380458a6ba445f67b7919157f813594dbc6` |
+| Evaluation | 3,496 | `ee766e9f01a42d46d45a1fa8447ec31d0c46b0e6d638419f9c4c225ce32c2f90` |
+| Basis | 4,059 | `9d4b56fc9bad8e2a3d85003ce4d8bfea8cf8692fd9a1a35e0cd325a31bf83d5d` |
+| Replay | 98 | `2f64500bec414372aaaf4c0dd177893082746215ed193a73167d0ef491400262` |
+
+### Two names for R
+
+Take change 1 again. Bind u to R,R2 in order. R2 has
+R's exact source, revision, boundary, cutoffs and trust.
+Keep only position 0 for scan and only position 1 for
+detail, each at slot 0. Allow both flows. Scan receives
+g and j from R. Detail asks R2 for pointers at those two
+keys. Its original qualification 1 conflicts with 0 at
+scan. Expect the same 80-octet incomplete refusal. The
+names differ but the authorized inventory is the same.
+
+Separately take change 1 with the original unrestricted
+L,R slot. Deny only the flow of detail's probe keys to R.
+Expect invalid-binding at the same site before any
+question goes to a store.

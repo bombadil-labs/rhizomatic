@@ -11379,3 +11379,32 @@ fit at 2,887 octets and 13 candidates. Keep the private
 cost figures separate from the shared results. The new
 tests still need to check the level choices, permissions,
 individual evidence links, scan detection and single faults.
+
+### Agreement on 4.30
+
+Claude Opus 5.5 reviewed `fd313df0` against the roadmap at
+`bdb7521b` and #387 at `b9842389`. The reviewer used a fresh
+context and shares a model family with the planned builder,
+Opus 5.6. Both decisions were agreement. The reviewer
+reproduced the refusal bytes, table positions, size changes
+and costs. They did not rebuild the new signed items.
+
+Astra adopted the suggested checks for equal coordinates
+under different names, the successful restricted claim and
+the earlier permission refusal. Chapter 13 §2 keeps the
+two names. Chapter 04 §4 requires qualification agreement.
+A disposable export confirmed the two calls can take R
+and R2 separately. With changed coverage the probe refused.
+Denying the probe flow under L,R refused at the same site
+before any callbacks. Ten permitted pointers probes cost
+ten pin calls and twenty lookups. Existing demands and
+sequence tests cover the cutoff distinction. One invocation
+shares a clock across its calls.
+
+For the restricted table in [§58](../../vectors/alg2/replay.md#58-what-changes-when-a-store-observes-another-profile)
+Astra checked the hand encoders against §55, changed the
+one report, table qualification and signed evidence and
+compared all six resulting items with a fresh run on Node
+24.14.0. [4.30](4-30-inventory.md) is the sole build brief.
+If the four-level refusal checks land, revisit the incomplete
+row in the Unit 4 inventory then.
