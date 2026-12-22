@@ -1,6 +1,6 @@
 # Unit 4 · What can a reader check?
 
-**Exit review at [#391](https://github.com/bombadil-labs/rhizomatic/pull/391).**
+**Private TypeScript exit at [#391](https://github.com/bombadil-labs/rhizomatic/pull/391).**
 The private TypeScript witness exercises all 15 instruction
 tags. The table now accounts for all seven refusal reasons.
 Two require controlled inputs to reach the execution paths.
@@ -93,7 +93,9 @@ that a change of choice was tested four times.
 | History, batch denied | [One §19](../../typescript/test/reproduce-disclosure.test.ts) | History has no effective time |
 | Validity at an effective time | [Attribution §57](../../typescript/test/attribution.test.ts) | [Wrong clock and expired row](../../typescript/test/attribution-changes.test.ts) at Replay |
 | Batch permitted, batch and indexed slots | [Survey §55](../../typescript/test/survey.test.ts) | Check each child's mode and the parent's permission |
-| Ordered slot components, sources, boundaries, cutoffs and trust choices | [Survey §55](../../typescript/test/survey.test.ts) | L and R stay distinct |
+| Ordered slot components and sources | [Survey §55](../../typescript/test/survey.test.ts) | L and R stay distinct. Both use boundary 01, trust (54,01) and no cutoffs |
+| Narrower boundary on a demanded read | [Window §60](../../typescript/test/bindings-window.test.ts) with both outputs | [M uses 01 and D uses 03](../../typescript/test/bindings-fixture.ts#L206). D inherits trust. Both cutoff lists are empty |
+| Authored-time cutoff on an idle call | [Relay §59](../../typescript/test/bindings-relay.test.ts) | The invocation records C's cutoff. With the call idle, the Basis omits that restriction |
 | Call restriction used by the run | [Window §60](../../typescript/test/bindings-window.test.ts) | [Use 10](../../typescript/test/bindings-links.test.ts#L331) takes n from D or M. Uses 6 and 8 need D’s empty answer |
 | Call restriction outside demand | [Window §60](../../typescript/test/bindings-window.test.ts) and [Relay §59](../../typescript/test/bindings-relay.test.ts) | Check the parent and argument permission before reading anything. The Basis omits the idle restriction |
 | Revisions of used components | [One §19](../../typescript/test/reproduce-disclosure.test.ts) | Withdraw fixes the revisions |
@@ -120,6 +122,17 @@ accepts the [shape of the item](../../typescript/test/result-order.test.ts)
 alone cannot establish why the program refused.
 
 ## Limits of the evidence
+
+**Carried into Unit 5.** [Replay §13](../../typescript/test/question-requests.test.ts)
+reconstructs the exact question with a cutoff from a claim
+that cannot verify. [Computed reads](../../typescript/test/computed.test.ts#L659)
+exercise the cutoff during execution. We have no verified
+Replay here with a demanded read under a nonempty cutoff.
+We also lack a four-level comparison varying the coverage
+trust choice on an active read. Check both when exercising
+[scope and time](../../spec/alg2/04-coverage.md#1-what-the-caller-fixes)
+at a pinned store revision. Keep the boundary, authored time
+and the caller's choice of coverage authority separate.
 
 [4.30](4-30-inventory.md) closed the [Unit 3 cost findings](status.md#unit-3-exit-decision).
 [Guarded lookups](../../typescript/test/batch-limits.test.ts#L380)

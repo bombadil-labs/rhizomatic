@@ -11815,3 +11815,70 @@ readiness for publication.
 If the exit holds, [review scopes and views](../../ALG2.md#scope-and-resolution-after-unit-4)
 with Myk before choosing a store design. No build brief is
 open during that discussion.
+
+### Unit 4 exit decision
+
+**Accepted for the private TypeScript witness.** A fresh
+Opus 5.5 reviewed `d1807c58` against `fecb4627` and agreed
+on the exit subject to correcting the [coverage table](4-coverage.md).
+Astra adopted the correction and the reviewer specified that
+this settles the finding. The reviewer also agreed to discuss
+scopes and views with Myk before planning Unit 5.
+
+The reviewer checked the mapping from the grammar, sampled
+level checks in 20 files, passed 366 tests on Node 24.14.0
+and repeated all seven commands on both Node versions with
+identical stdout. Substituting a wrong Start prevented the
+comparison. Replacing Two with One or changing a byte of Two
+failed the reader's check. The reviewer independently encoded
+the five refusal items and their column. They checked the
+two extra Loose deliveries against the exported members.
+The earlier full runs still apply. This exit review used
+focused tests.
+
+**Correction.** Survey distinguishes L and R by name and
+source. Both have boundary 01, trust (54,01) and no cutoffs.
+Relay records C's cutoff on an idle restriction. Replay §13
+reconstructs questions from an unverifiable claim. The
+computed read reaches a cutoff on execution. None of these
+verifies a demanded read under a cutoff at all four levels.
+[Window §60](../../vectors/alg2/replay.md#60-which-read-uses-the-narrower-scope)
+does exercise different boundaries on active reads. D at
+03 inherits M's trust and revision. Astra checked the
+fixtures and repeated 138 tests across these cases on
+Node 24.14.0. All passed.
+
+Carry the active cutoff and trust variations into Unit 5.
+All program forms have cases at each level. The missing
+variations concern the scope a store serves and the
+authority a reader accepts for it. At one pinned revision,
+check a demanded read with a nonempty cutoff through all
+four levels. Separately change the caller's coverage trust
+choice. Under [04 §2](../../spec/alg2/04-coverage.md#2-the-exact-question)
+the first change alters the question. The second leaves
+the question intact but changes the invocation. Neither
+case is established by the current four-level results.
+
+**Carry forward.**
+
+- Keep the [Unit 3 maintenance notes](#unit-3-exit-review).
+  When touching the relevant helpers, align negative zero
+  handling and the lowered step-limit message from #368.
+  Consolidate the two exposed-position collectors from #379
+  before extending either. Refresh the deferred-form comments
+  in the file and AT readers when editing them.
+- The 4.30 guards miss functions captured before installation
+  and untracked copies. Keep measuring actual deliveries.
+  The 4.33 builder probed a reissued header. The independent
+  reviewer checked the plan without repeating that trial.
+- From the [archive](inventory.md), retain transitive pins
+  for rule dependencies, the separation of authorship from
+  authority and the same reason and site across interfaces.
+  Keep the old registry, journal and command formats in
+  the archive. There is no removal decision here.
+- The seven commands check One and fork it to a supplied
+  Two. Start is stipulated. Restore, Loose, export generation,
+  AT delivery and symbolic inputs still use fixtures.
+  Decide how a reader can author and sign a mapping and
+  write a new policy before the unaided trial. No live
+  work, publication or interoperability claim follows.
