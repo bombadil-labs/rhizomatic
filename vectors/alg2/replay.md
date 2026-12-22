@@ -5809,3 +5809,128 @@ Separately take change 1 with the original unrestricted
 L,R slot. Deny only the flow of detail's probe keys to R.
 Expect invalid-binding at the same site before any
 question goes to a store.
+
+## 59. Who authorized the unused call?
+
+[Relay](invocations.md#14-which-parent-authorized-the-same-scope)
+can give C exactly the same scope through A or B. It asks
+neither for any rows. Can the recipient still tell which
+parent authorized C? Does entering Filter change the answer
+to that question?
+
+Use [§10](#10-what-changes-when-relay-reads-nothing) with
+z false, batch false, time 0 and both rows in r. Give A
+revision 11. Revisions here are hex octets. Give C the
+revision of the chosen parent. Independently authorize
+each run and the retention of its full evidence. Take
+these choices from slowest to fastest.
+
+1. [Digits](invocations.md#15-what-may-relay-designate) 1200, then 2121.
+2. Answer, Candidates, Basis, Replay.
+3. Select K's publication for Filter at import path [0],
+   then supply Filter directly with no publication.
+4. Pass C through A at 0, then through B at 1.
+5. B at revision 11, then 12.
+6. Empty context, reviewed, then reviewed with the changed
+   declaration, exactly as in [§12](#12-which-parent-did-the-recipient-authorize).
+
+In both selections the invocation includes the restriction
+at instruction path [1]. The revision list always names
+A, B and C. Requests and authentications are empty. Every
+Basis keeps the publication choice and argument 1 alone.
+The unused z still travels in the invocation.
+
+- 1200 gives both rows in zulu and both in the designation
+  alpha. The Basis omits the idle restriction. Even with
+  different revisions at A and B, the two parents give
+  identical Bases for a fixed publication choice.
+- 2121 selects alpha and early and designates zulu and late.
+  Alpha and zulu give both rows. Early and late share the
+  true row through the call. Keep the restriction in the
+  Basis, including the immediate parent position even when
+  A and B have equal revisions.
+
+Concatenate each column of 192 whole items in order without
+framing. Use the two chapter 12 projections for every row.
+Disclosure still follows the chosen level.
+
+| Item | Distinct | Octets | SHA-256 |
+|---|---:|---:|---|
+| Answer | 2 | 14112 | `555a93ed1efef160b6e15e40d44fdfed715b783b0b3418b538f0b6ddc2f9c36f` |
+| Candidates | 2 | 21792 | `adcc415a83a954717b4a376386723ab653cd2bf2911bf1e8e142e1c386f0f918` |
+| Invocation | 32 | 32112 | `eabfafe26b927ae46fd18baead30a03ba7dcbb024871c5761b221dc964935d5d` |
+| Evaluation | 192 | 24768 | `eb09ae080b08aa5efb98e7fb7f12a3002480f55da37dfdd1e4704b433572c800` |
+| Basis | 6 | 38976 | `414e0b5c293b8f9238f14ad5196d0ad13a6f09984473aae85ad5513932aded9f` |
+| Replay | 192 | 18816 | `5f71a9383d961dceef31a3b2ee0344f6527f1a781d94ee2122ab25c4c38fe295` |
+
+Give the recipient the expected digest of the actual claim.
+Each claim verifies under its own choices. Change just one
+of the six choices at the recipient, deriving C's revision
+again. Verification fails. This includes changing the
+declaration alone with the reviewed Boolean still true.
+Separately deny just the argument flow to Filter. Even
+at 1200 a new run refuses invalid-binding at instructions[1].
+The earlier permission cannot authorize verification.
+
+At 2121 with K's publication, revision 11 everywhere and
+empty context, take the report through A. Replace just its
+Basis with the one through B. Separately replace it with
+the Basis through A without K's publication. Try this last
+change at 1200 too. Recompute Replay and give the recipient
+its new digest each time. Each substituted Basis calculates
+under the same program closure. Verification fails on the
+reconstructed Basis.
+
+## 60. Which read uses the narrower scope?
+
+Use [Window](program-bytes.md#11-which-keys-may-reach-a-narrower-store)
+with [the three restrictions](invocations.md#8-whose-parent-authorized-d),
+history, batch false, empty context, neither publications
+nor designations. Use R and E at 01, A at 01, M and D
+at 02. These are revision octets in hex. Keep authority
+and evidence as in that example. Independently permit
+the run and full retention. Take original alone, then
+both outputs. In each case keep all three restrictions,
+then remove only the one at [2,1]. Repeat all four cases
+at Answer, Candidates, Basis and Replay.
+
+Every evaluation lists A, D, E, M, R in that order. D
+still derives from M through changes at [2]. The two
+restriction choices give different invocations at each
+selection and level. They have identical requests,
+authentications and results within a selection. A recipient
+who chose the other restriction cannot verify the report.
+
+With original alone, keep the 1,566-octet [Basis](basis.md#9-which-arguments-belong-to-the-explanation)
+in both cases. The sole read uses entries 0,2,1,3 in order
+in the sorted table for A and M. D has no entry. With both
+outputs, original keeps b and n and limited keeps n. Order
+entries by A, D, M and within each by b, n. Here and below
+entry positions start at zero.
+
+| Read | All three restrictions | Without the one at [2,1] |
+|---|---|---|
+| 0 | 0,4,1,5 | 0,4,1,5 |
+| 2/0/0 | 4,5 | 4,5 |
+| 2/0/2 | 2,3 | 2,3 |
+| 2/1/0 | 2,3 | 2,3 |
+| 2/1/2 | 3 | 5 |
+
+At the last read, position 0 of maps in Parent is M
+from position 1 of catalog. The final restriction narrows
+it to D. Removing that restriction leaves M unchanged.
+Both return n. D's miss at b remains essential at the two
+earlier reads. The Basis loses just the 13 octets of the
+last restriction, going from 2,336 to 2,323. Each Basis
+calculates. Swap them under the other invocation's own
+evaluation and recompute Replay as in §59. Neither swap
+verifies.
+
+Withhold D's complete empty delivery for b. The two runs
+selecting both outputs can no longer be verified. Either
+fresh run refuses incomplete at instructions[2] /
+instructions[0] / instructions[2]. Original alone still
+verifies and runs. Separately change the last restriction's
+parent position from 0 to 1 with the first two unchanged.
+Both selections refuse invalid-binding at instructions[2] /
+instructions[1] / slots[1] before any data access.

@@ -11459,3 +11459,33 @@ root publication and additional premises from a change to
 those choices. Check what survives an idle call first.
 Leave validation faults and symbolic execution cases for
 a separate decision because they require different evidence.
+
+### Proposed 4.31 · Who authorized the unused call?
+
+[Bindings](4-31-bindings.md) uses two existing programs.
+Relay separates a selected import from an entered call
+and an entered call from a request. Window separates a
+component's two derivations from the entry they share.
+A restriction can change the supplier of a row even when
+every delivered answer stays the same.
+
+For [Replay §59](../../vectors/alg2/replay.md#59-who-authorized-the-unused-call)
+Astra wrote a separate Python CBOR encoder from chapters
+12–15. It matched the earlier Relay examples in Invocations
+§14, Basis §9 and Replay §§10 and 12. Two publication choices
+give two idle Bases. Two parent positions for each publication
+choice give four more when the call runs. Only after deriving
+the six columns did Astra check the claims in scratch on
+Node 24.14.0 at `a860a7c4`. All 192 verified. All 1,152
+single changes stopped at the expected stage.
+
+For [§60](../../vectors/alg2/replay.md#60-which-read-uses-the-narrower-scope)
+the last restriction encodes in 13 octets. Its removal
+leaves the other derivation of D intact. The last read
+now uses M's existing entry for n. Astra changed the
+requested level and dependent addresses on four retained
+Window examples. All 16 verified with the expected order
+of deliveries. Both swaps of the active Bases failed on
+the second comparison at each level. These feasibility
+checks leave the independent reconstruction, direct runs,
+traces, refusals and probes to the proposed slice.
