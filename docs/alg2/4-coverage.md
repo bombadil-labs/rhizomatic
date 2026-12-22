@@ -1,9 +1,9 @@
 # Unit 4 · What can a reader check?
 
-**Working inventory at [#388](https://github.com/bombadil-labs/rhizomatic/pull/388).**
+**Working inventory at [#389](https://github.com/bombadil-labs/rhizomatic/pull/389).**
 The private TypeScript witness exercises all 15 instruction
-tags. Keep Unit 4 open. Some binding choices and
-refusals still need evidence.
+tags. Keep Unit 4 open. Four refusals still need
+an account of where they can arise.
 
 ## Reading the table
 
@@ -88,18 +88,18 @@ that a change of choice was tested four times.
 |---|---|---|
 | Program and import pins, entered calls | [Convene §32](../../typescript/test/convene.test.ts) | Equal arguments under different pins |
 | Root publication | [One §19](../../typescript/test/reproduce-disclosure.test.ts#L99) | [The recipient](../../typescript/test/listed-fixture.ts#L159) selects J's publication at the empty path |
-| Publication on an import, including an unused import | Open | [Relay](../../typescript/test/reproduce-lab.test.ts) keeps an unused selection at Replay |
+| Publication on an import, including an unused import | [Relay §59](../../typescript/test/bindings-relay.test.ts) | The invocation and Basis keep the publication even at 1200. [Resolve import 0 to Filter](../../typescript/test/bindings-links.test.ts#L166) |
 | Root arguments, including unused values | [Convene §32](../../typescript/test/convene.test.ts) | Full invocation versus sparse Basis |
 | Answer labels, candidate designations and requested level | [One §19](../../typescript/test/reproduce-disclosure.test.ts) | Same designations even at Answer |
 | History, batch denied | [One §19](../../typescript/test/reproduce-disclosure.test.ts) | History has no effective time |
 | Validity at an effective time | [Attribution §57](../../typescript/test/attribution.test.ts) | [Wrong clock and expired row](../../typescript/test/attribution-changes.test.ts) at Replay |
 | Batch permitted, batch and indexed slots | [Survey §55](../../typescript/test/survey.test.ts) | Check each child's mode and the parent's permission |
 | Ordered slot components, sources, boundaries, cutoffs and trust choices | [Survey §55](../../typescript/test/survey.test.ts) | L and R stay distinct |
-| Call restriction used by the run | Open | [Window](../../typescript/test/reproduce-lab.test.ts) reads the derived component twice |
-| Call restriction outside demand | Open | [Window and Relay](../../typescript/test/reproduce-lab.test.ts) retain the restriction without reading the component |
+| Call restriction used by the run | [Window §60](../../typescript/test/bindings-window.test.ts) | [Use 10](../../typescript/test/bindings-links.test.ts#L331) takes n from D or M. Uses 6 and 8 need D’s empty answer |
+| Call restriction outside demand | [Window §60](../../typescript/test/bindings-window.test.ts) and [Relay §59](../../typescript/test/bindings-relay.test.ts) | Check the parent and argument permission before reading anything. The Basis omits the idle restriction |
 | Revisions of used components | [One §19](../../typescript/test/reproduce-disclosure.test.ts) | Withdraw fixes the revisions |
-| Revisions outside demand | Open | [Relay](../../typescript/test/reproduce-lab.test.ts) keeps three revisions with no requests |
-| Additional context premises | [One §19](../../typescript/test/reproduce-disclosure.test.ts#L99) with [the Withdraw context](../../typescript/test/listed-fixture.ts#L158) | Check a change of premise at each level. [Relay](../../typescript/test/reproduce-lab.test.ts) changes a premise and denies an idle flow separately |
+| Revisions outside demand | [Relay §59](../../typescript/test/bindings-relay.test.ts) | The recipient checks A, B and C even without requests. A changed revision at C alone fails on comparison seven |
+| Additional context premises | [One §19](../../typescript/test/reproduce-disclosure.test.ts#L99) and [Relay §59](../../typescript/test/bindings-relay.test.ts) | A changed declaration with the same Boolean fails before binding |
 | Issuer roster, observation pins, receipts and author proofs | [Census §54](../../typescript/test/census.test.ts) | K's statements and J's observations |
 | Silent issuer | [Attribution §57](../../typescript/test/attribution.test.ts) | K observes J’s silence. Withholding this observation defeats the probe |
 | Qualification | [Census §54](../../typescript/test/census.test.ts) | None observed. [Attribution](../../typescript/test/attribution.test.ts) gives unknown. [Census §58](../../typescript/test/inventory.test.ts) gives other-profiles-observed |
@@ -128,14 +128,12 @@ cover execution, listed evidence and repetition.
 [Delivery limits](../../typescript/test/inventory-limits.test.ts)
 check both the charge and the actual metered copies.
 
-1. Check changed bindings on the same result. Relay can
-   keep an import publication, restriction, revisions and
-   a premise while issuing no requests. Window lets a reader
-   check what happens when the restricted call does run.
-2. Account for the common validation path and the two
-   execution cases that use symbolic inputs. Keep evidence
-   for abstract conflicts and cycles separate from what
-   a recipient can reproduce with signed bodies.
+[4.31](4-31-bindings.md) checked the binding changes in
+[Relay and Window](../../vectors/alg2/replay.md#59-who-authorized-the-unused-call).
+Account for the common validation path and the two
+execution cases that use symbolic inputs. Keep evidence
+for abstract conflicts and cycles separate from what
+a recipient can reproduce with signed bodies.
 
 ## Two offline changes of rule
 

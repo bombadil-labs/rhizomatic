@@ -11516,3 +11516,41 @@ observation digest and the earlier Window roots and Bases.
 Only then did Astra compare the items with the direct
 entry points and verify all 16 offline on Node 24.0.0 and
 24.14.0. Both runs passed. This is the sole next build brief.
+
+### 4.31 landed · Which use supplied the row?
+
+[PR #389](https://github.com/bombadil-labs/rhizomatic/pull/389)
+landed at `bd6b1de1` on `105e3d8a`. Its tree matches
+`3f924cd0`. Opus 5.6 built `753aefa0`. Astra strengthened
+the tests. A fresh Opus 5.5 reviewed both commits and
+recommended merge. Builder and reviewer share a model
+family. Only five private TypeScript test files changed.
+
+All 192 Relay reports verified offline. Changing any one
+of six recipient choices defeated verification in all
+1,152 cases. An idle argument still needs permission.
+Even when Filter never runs, the recipient must resolve
+its publication and check C's revision through its parent.
+
+All 16 Window reports verified. With the final restriction,
+uses 9 and 10 both lead to D's row for n. Use 9 supplies
+the key and use 10 the output. Without that restriction
+only the latter changes to M. The first tests missed a
+substitution of 9 for 10, a wrong component, a publication
+link to the root and a retry after a withheld delivery.
+Check the use itself. Also check the whole failing read.
+D's missing delivery at b is fifth. The same read still
+requests n sixth before refusing. No later read runs.
+
+The builder tried 37 faults. First appearance and name
+order coincided in Relay. Window distinguished them.
+Astra's six trials on the revised tests and the independent
+reviewer's probes all failed as intended. On the reviewed
+head typecheck, 6,861 tests and the 101 unchanged claims
+passed on Node 24.0.0 and 24.14.0. Claim stdout matched
+the pin byte for byte. [CI passed](https://github.com/bombadil-labs/rhizomatic/actions/runs/50964285777/job/157334015502).
+
+The [inventory](4-coverage.md) now separates the remaining
+four refusals from the completed binding checks. Locate
+each failure in the actual decision order before asking
+for evidence at a level that might never be reached.
