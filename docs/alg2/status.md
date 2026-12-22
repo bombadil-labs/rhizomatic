@@ -11662,3 +11662,32 @@ two imports in a fresh Node process. On both 24.0.0 and
 246 answer callbacks per level and the predicted standing
 visits. The experiment checked feasibility. The independent
 tests and fault probes remain to be built.
+
+### Agreement on 4.33
+
+A fresh Opus 5.5 agreed on the roadmap at `f68aa481` and
+requested two changes to `ff287ee3`. Astra adopted both,
+settling the review. [4.33](4-33-symbolic-refusals.md)
+is the sole next build brief for Opus 5.6. Reviewer and
+builder share a model family.
+
+- The TypeScript plan completes each batch and stops at
+  a known identity conflict. Other witnesses may schedule
+  work differently under 09 §6. Test the local order
+  separately from the portable outcome.
+- The correction reuses b's header. Even a comparison
+  confined to that instruction could detect n with b.
+  The new case files n with a. Only an earlier instruction
+  supplied a's body. Now the outcome itself checks that
+  comparison across instructions. The separate nested
+  call test still covers the call boundary. The new grid
+  makes no additional cross-call claim.
+
+The reviewer and Astra independently encoded the revised
+column. The extra eight cases add six 73-octet refusals
+and two 80-octet refusals. Each level now has 31 refusals
+in 2,273 octets and the TypeScript plan uses 322 entries.
+Astra repeated the disposable experiment on Node 24.0.0
+and 24.14.0. On each, all 128 runs matched the callback
+prefixes and standing visits. Each level reproduced the
+revised digest. This supersedes the proposal counts above.

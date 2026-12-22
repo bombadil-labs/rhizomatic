@@ -1,6 +1,6 @@
 # 4.33 · Which failure was reached?
 
-**Proposed** for [Unit 4](../../ALG2.md#unit-4). One private
+**Agreed** for [Unit 4](../../ALG2.md#unit-4). One private
 TypeScript PR by Opus 5.6. Only typescript/test may change.
 
 A colleague reports a cycle in the withdrawal example.
@@ -13,7 +13,7 @@ Use [Result bytes §17](../../vectors/alg2/result-bytes.md#17-which-failure-was-
 and the cases it cites. Read chapters [01 §4](../../spec/alg2/01-values.md),
 [04 §4](../../spec/alg2/04-coverage.md),
 [08 §§3–7](../../spec/alg2/08-discovery.md),
-[09 §§4–5](../../spec/alg2/09-programs.md),
+[09 §§4–6](../../spec/alg2/09-programs.md),
 [10 §1](../../spec/alg2/10-observations.md),
 [12 §§1–2 and 4](../../spec/alg2/12-result-bytes.md),
 [13 §§1 and 3–4](../../spec/alg2/13-invocations.md),
@@ -52,17 +52,26 @@ a signed example of either symbolic case. Never export a
 run, observation or claim from the experiment. Use only
 the existing offline test data. No new trust choices.
 
+The test substitutes inputs below the public entry points.
+The runner therefore takes its ordinary path and can seal
+internal positions. In the child require every changed
+comparison or added edge to end in refusal. Fail immediately
+on an unexpected success. Only the unchanged control can
+succeed. Keep the usual symbolic runner's no-handle rule
+intact.
+
 ## Evidence for merge
 
 1. Derive §17 before consulting witness output. Record
-   the order, graph, first failure, sizes and bytes by
-   the tests for the Rust export. Check the five result
-   pins and the column by hand. Run every case fresh at
+   how you derived the order, graph, first failure,
+   sizes and bytes in test comments for the Rust export.
+   Check the five result pins and the column by hand.
+   Run every case fresh at
    each level, using runCalls at Answer and Candidates,
    runBasis at Basis and runReplay at Replay. Check the
    actual execution decision, including level, outputs
    and designations. Keep the label and extra pair local
-   to one run. The 96 runs include four successes. Match
+   to one run. The 128 runs include four successes. Match
    those at their respective levels to Handoff §3,
    the Withdraw Basis and Replay §19. Repeat the original
    control after the changes to detect leaked state.
@@ -80,7 +89,10 @@ the existing offline test data. No new trust choices.
    Answer and Candidates. Missing 16 and missing 17 give
    equal observations. Change only the reason at 24 or
    only the site for identity-conflict and they differ.
-3. Check every new question and callback in order against
+3. Check the TypeScript plan for regressions. Its callback
+   counts and order, early stops on a known conflict and
+   standing lookup order are local choices under 09 §6.
+   Check every new question and callback in order against
    Program bytes §13 and Coverage §6. Include the last
    batch and exclude later work. Each fresh question
    has one pins, one answer and two evidence lookups.
@@ -89,9 +101,10 @@ the existing offline test data. No new trust choices.
    for 16 but no endpoint batch. With ordinary addresses
    and 16 missing, count one judgment and three visits.
    The repeated header request for b adds no callback.
-   Neither 16 nor 17 missing permits a standing call.
-   With complete data, check b, a and n in that order,
-   n suppressing b and the two original empty groups.
+   With either 16 or 17 missing, standing never runs.
+   With complete data and distinct addresses, check b, a
+   and n in that order. Check that n suppresses b and
+   that the other two original groups are empty.
    Only the last lookup can introduce the return edge.
    No callback during result inspection or encoding.
 4. Keep the independent [standing cases](../../typescript/test/standing.test.ts),
@@ -108,11 +121,15 @@ the existing offline test data. No new trust choices.
    after each. Report approximations, early stops and
    survivors. Keep the test substitutions active and
    verify the fault reached the intended code.
-   - Forget earlier addresses at the correction. Compare
-     only within each response. Prefer missing 16 over
-     the conflict. Stop at missing 16 with ordinary
-     addresses. Continue to the endpoint batch after
-     the conflict. Reissue the header of b.
+   - Forget earlier addresses at the correction. Use n with
+     a and complete data. Check the failure on the outcome
+     itself before checking callback counts. Compare only
+     within each response in a separate probe. Prefer
+     missing 16 over the conflict in another.
+   - Probe regressions in the TypeScript plan separately.
+     Stop at missing 16 with ordinary addresses. Continue
+     to the endpoint batch after the conflict. Reissue
+     the header of b.
    - Disregard dispute edges in cycle detection. Convert
      the cycle to incomplete or drop the conflict on
      return. Drop a call prefix. Report 23 for 24.

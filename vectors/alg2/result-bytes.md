@@ -730,8 +730,9 @@ or of unequal bodies with a common digest. Keep all actual Refs,
 bodies, requests, checks and proofs intact.
 
 1. For the continuing identity comparison only, use each body's
-   own address, or file n with b, or file a with b. The latter
-   choices put two different bodies at one symbolic address.
+   own address, then file n with b, then n with a, then a
+   with b. Start fresh each time. Each change puts two
+   different bodies at one symbolic address.
    Keep individual response checks at their actual addresses.
 2. Withhold no delivery, or withhold just the response and
    candidates to question 16, 17 or 1 respectively. Leave its
@@ -749,14 +750,20 @@ each graph in that order. Each row below gives the outcome
 on the original graph then on the graph with the extra pair.
 T means instructions. An entry count gives the prefix of
 distinct requests in first-use order, including any withheld
-response. The prefix length is a check on the worked execution
-of Program bytes §13, with its complete batches.
+response. Entry counts for the identity-conflict rows and
+the order of the standing lookups record the TypeScript
+plan of Program bytes §13, permitted by [09 §6](../../spec/alg2/09-programs.md#6-bounds).
+A conforming witness may issue any prefix from the exposing
+response through the full closure (11–21 at 24, 5–6 at 13).
+Those ranges assume the listed order. Other physical plans
+must preserve the outcome and every promised dependency.
 
 | Comparison | Withheld | Original | Extra pair | Entries |
 |---|---|---|---|---:|
 | Own addresses | None | One succeeds | cycle T24 | 21 |
 | Own addresses | 16 or 17 | incomplete T24 | incomplete T24 | 21 |
 | n with b | None, 16 or 17 | identity-conflict T24 | identity-conflict T24 | 12 |
+| n with a | None, 16 or 17 | identity-conflict T24 | identity-conflict T24 | 12 |
 | a with b | None, 16 or 17 | identity-conflict T13 | identity-conflict T13 | 6 |
 | Any | 1 | incomplete T1/T1 | incomplete T1/T1 | 2 |
 
@@ -768,7 +775,17 @@ still witnesses n → b and the rule needs no matching
 group. Continue through 17. The two different missing
 archive responses give one refusal. Only the complete
 case with distinct addresses reaches standing. Its groups
-in visit order are b, a, n. Only the last group changes.
+in this plan's visit order are b, a, n. Only the last
+group changes. Earlier failures prevent the extra pair
+from being supplied.
+
+Filing n with a checks the comparison across instructions.
+The body of a appeared at 13 and 18 and its proof at 19.
+Instruction 24 uses a's Ref and receives empty answers
+about a. It never receives a's body. By contrast, it
+reuses b's header from question 8. A reader comparing
+only the bodies supporting this instruction could still
+detect n with b, but would miss n with a.
 
 | Result | Octets | SHA-256 |
 |---|---:|---|
@@ -778,10 +795,11 @@ in visit order are b, a, n. Only the last group changes.
 | incomplete T24 | 66 | `2f65145175d0e8b13501f3d846de07ddbb86d96b55d8da0c9b1749f0e05cb3a9` |
 | cycle T24 | 61 | `3d031f8b8414cdb8426261ac43f869e7d40db3ddac94ca17061728595f3614ed` |
 
-Per level there are 24 cases and 246 entries across runs.
-Concatenate the 23 refusal items in enumeration order with
-repeats and no framing. The 1,675 octets have SHA-256
-`55c33cfc39059e4b08280c8bd4f0ed10879d5c113aa5febf013d31416de186b7`.
+Per level there are 32 cases. The TypeScript plan uses
+322 entries across runs. Concatenate the 31 refusal items
+in enumeration order with repeats and no framing.
+The 2,273 octets have SHA-256
+`a327f2536f6a809f3f62d3ec97cf2640f60e9e7ba1ecf96aec499a6f23c52e74`.
 Only the unchanged success supplies the observations of
 [Replay §19](replay.md#19-what-survives-a-change-in-disclosure).
 A failed calculation on a [claimed Basis](basis.md#22-which-cycles-are-reached)
