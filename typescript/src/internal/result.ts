@@ -16,6 +16,7 @@ import type { Section, Site } from "./program.ts";
 import { isSelectionRefusal } from "./publication.ts";
 import { envelope, headSize, integerSize, textSize } from "./wire.ts";
 import { checkedDigest, itemInput, openDomain, refusals, snapshotItem } from "./items.ts";
+import { lowerLimits } from "./host.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -37,16 +38,7 @@ export const RESULT_LIMITS: ResultLimits = Object.freeze({ octets: 16_777_216, f
 
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
 export function loweredResult(limits: unknown): ResultLimits {
-  if (typeof limits !== "object" || limits === null) throw new TypeError("limits must be an object");
-  const out: Record<string, number> = {};
-  for (const k of Object.keys(RESULT_LIMITS) as (keyof ResultLimits)[]) {
-    const n: unknown = (limits as Record<string, unknown>)[k];
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > RESULT_LIMITS[k]) {
-      throw new TypeError("a private limit can only be lowered");
-    }
-    out[k] = n;
-  }
-  return Object.freeze(out as unknown as ResultLimits);
+  return lowerLimits(RESULT_LIMITS, limits);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -306,7 +298,7 @@ function disjoint(answer: readonly RecordField[], candidates: readonly RecordFie
  */
 export function encodeObservationWith(observation: unknown, meter: unknown, requested: ResultLimits): PortableResult {
   const m = meterOf(meter);
-  const limits = requested === RESULT_LIMITS ? requested : loweredResult(requested);
+  const limits = loweredResult(requested);
   if (!isObservation(observation)) throw new TypeError("expected an Observation from an observed run");
   const o = observation as Observation;
   const vm = ResultWork.valueMeter(m);
@@ -355,7 +347,7 @@ export function encodeObservationWith(observation: unknown, meter: unknown, requ
  */
 export function encodeSelectionRefusalWith(failure: unknown, meter: unknown, requested: ResultLimits): PortableResult {
   const m = meterOf(meter);
-  const limits = requested === RESULT_LIMITS ? requested : loweredResult(requested);
+  const limits = loweredResult(requested);
   if (!isSelectionRefusal(failure)) throw new TypeError("expected a refusal with a site returned by selectPublications");
   ResultWork.encoding(m);
   return encodeRefusal(failure.reason, failure.site, m, limits);
@@ -432,7 +424,7 @@ export function projectResultWith(result: unknown, meter: unknown): PortableResu
  */
 export function decodeResultWith(bytes: unknown, expected: unknown, meter: unknown, requested: ResultLimits): DecodeResult {
   const m = meterOf(meter);
-  const limits = requested === RESULT_LIMITS ? requested : loweredResult(requested);
+  const limits = loweredResult(requested);
   const input = itemInput(bytes, expected);
   ResultWork.decoding(m);
   if (input.item.length > limits.octets) throw new ExecutionLimit(`a result exceeds ${limits.octets} octets`);

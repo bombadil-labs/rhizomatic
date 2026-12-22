@@ -133,6 +133,7 @@ import {
 } from "./value.ts";
 import type { Contribution } from "./discover.ts";
 import { latin1 } from "./internal/octets.ts";
+import { namedPosition } from "./internal/host.ts";
 
 export { CorrectWork } from "./internal/correct-work.ts";
 export type { Fallback } from "./internal/decisions.ts";
@@ -584,12 +585,8 @@ function endpointState(k: SealedCorrection, pairRow: Uint32Array, cw: CorrectWor
   });
 }
 
-function position(x: unknown, length: number, what: string): number {
-  if (typeof x !== "number" || !Number.isInteger(x) || x < 0 || x >= length) {
-    throw new RangeError(`${what} must be an integer within the run`);
-  }
-  return x === 0 ? 0 : x;
-}
+/** Adding zero gives the position 0 for the integer -0. */
+const position = (x: unknown, length: number, what: string): number => namedPosition(x, length, what) + 0;
 
 /** The retained inputs and handles. No returned array changes the run. */
 export function inspectCorrection(run: Correction): CorrectionFields {

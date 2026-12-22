@@ -13,6 +13,7 @@ import { DiscoverWork } from "./discover-work.ts";
 import { CorrectWork } from "./correct-work.ts";
 import { StrictWork } from "./strict.ts";
 import { Totals, type Counts, type Limits } from "./totals.ts";
+import { arrayLength } from "./host.ts";
 
 export { LIMITS, type Limits } from "./totals.ts";
 
@@ -151,13 +152,6 @@ export interface Snap {
   readonly entries: readonly Entry[];
   readonly lookup: Lookup;
   readonly supplied: Supplied | null;
-}
-
-// A proxy around an array can report a length that no actual array could have.
-function arrayLength(array: readonly unknown[]): number {
-  const n = array.length;
-  if (!Number.isInteger(n) || n < 0 || n > 0xffff_ffff) throw new TypeError("invalid array length");
-  return n;
 }
 
 /**

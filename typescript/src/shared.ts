@@ -85,6 +85,7 @@ import type { IndexName, Request } from "./request.ts";
 import type { StrictRead } from "./strict.ts";
 import type { ProbeReports } from "./probe.ts";
 import type { Value } from "./value.ts";
+import { namedPosition } from "./internal/host.ts";
 
 export type { SharedCorrection, SharedRead, SharedStep } from "./internal/shared.ts";
 
@@ -228,10 +229,8 @@ export function acquireShared(
   return { ok: true, run: construct(r.state) };
 }
 
-function position(x: unknown, length: number, what: string): number {
-  if (typeof x !== "number" || !Number.isInteger(x) || x < 0 || x >= length) throw new RangeError(`${what} must be an integer within the run`);
-  return x === 0 ? 0 : x;
-}
+/** Adding zero gives the position 0 for the integer -0. */
+const position = (x: unknown, length: number, what: string): number => namedPosition(x, length, what) + 0;
 
 /** The number of steps. */
 export function sharedSteps(run: SharedRun): number {

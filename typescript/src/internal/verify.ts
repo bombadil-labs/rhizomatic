@@ -20,6 +20,7 @@ import {
 } from "./support.ts";
 import { hexOf, sameOctets, suppliedView } from "./octets.ts";
 import { exposeCounts } from "./counts.ts";
+import { lowerLimits } from "./host.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -46,17 +47,12 @@ export const VERIFY_LIMITS: VerifyLimits = Object.freeze({
 
 /** Each supplied limit is no greater than the default; result and support default when omitted. For tests. */
 export function loweredVerify(limits: unknown): VerifyLimits {
-  if (typeof limits !== "object" || limits === null) throw new TypeError("limits must be an object");
+  const { result: _r, support: _s, ...own } = VERIFY_LIMITS;
+  const counts = lowerLimits(own, limits);
   const x = limits as Record<string, unknown>;
-  const out: Record<string, unknown> = {};
-  for (const k of ["texts", "views", "view", "supplied"] as const) {
-    const n = x[k];
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > VERIFY_LIMITS[k]) throw new TypeError("a private limit can only be lowered");
-    out[k] = n;
-  }
-  out.result = x.result === undefined ? RESULT_LIMITS : loweredResult(x.result);
-  out.support = x.support === undefined ? SUPPORT_LIMITS : loweredSupport(x.support);
-  return Object.freeze(out as unknown as VerifyLimits);
+  const result = x.result === undefined ? RESULT_LIMITS : loweredResult(x.result);
+  const support = x.support === undefined ? SUPPORT_LIMITS : loweredSupport(x.support);
+  return Object.freeze({ ...counts, result, support });
 }
 
 // ---------------------------------------------------------------------------------------------

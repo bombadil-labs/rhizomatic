@@ -4,13 +4,14 @@
 import { PrefixBudget, prefixOctets, RequestWork, type ColumnPrefix } from "../request.ts";
 import { ExecutionLimit } from "../restricted.ts";
 import { hasType, isValue, MAX_NODES, reachedNodes, setSize, type Value, type ValueType } from "../value.ts";
-import { arrayLength, distinctNames, readColumn, type Route } from "./acquire.ts";
+import { distinctNames, readColumn, type Route } from "./acquire.ts";
 import { DemandsWork } from "./demands.ts";
 import { DiscoverWork } from "./discover-work.ts";
 import { ImpliedWork } from "./implied.ts";
 import { ResponseWork } from "./response.ts";
 import type { Totals } from "./totals.ts";
 import { latin1 } from "./octets.ts";
+import { arrayLength } from "./host.ts";
 
 /** The local ceiling on slot columns, inclusive. A private execution policy, not a wire rule. */
 export const MAX_DISCOVERY_COLUMNS = 1_024;

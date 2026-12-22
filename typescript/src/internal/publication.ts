@@ -15,8 +15,9 @@ import {
 } from "./program.ts";
 import { ProgramWork } from "./program-work.ts";
 import { requireExportKey } from "./export.ts";
-import { suppliedView } from "./octets.ts";
+import { copy, suppliedView } from "./octets.ts";
 import { exposeCounts } from "./counts.ts";
+import { lowerLimits, position } from "./host.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -42,16 +43,7 @@ export const PUBLICATION_LIMITS: PublicationLimits = Object.freeze({
 
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
 export function loweredPublication(limits: unknown): PublicationLimits {
-  if (typeof limits !== "object" || limits === null) throw new TypeError("limits must be an object");
-  const out: Record<string, number> = {};
-  for (const k of Object.keys(PUBLICATION_LIMITS) as (keyof PublicationLimits)[]) {
-    const n: unknown = (limits as Record<string, unknown>)[k];
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > PUBLICATION_LIMITS[k]) {
-      throw new TypeError("a private limit can only be lowered");
-    }
-    out[k] = n;
-  }
-  return Object.freeze(out as unknown as PublicationLimits);
+  return lowerLimits(PUBLICATION_LIMITS, limits);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -198,11 +190,6 @@ function selectionOf(x: unknown): SelectionState {
   if (s === null) throw new TypeError("expected a Selection");
   return s;
 }
-function position(i: unknown, length: number): number {
-  if (typeof i !== "number" || !Number.isInteger(i) || i < 0 || i >= length) throw new RangeError("a position is within the sequence");
-  return i;
-}
-const copy = (b: Uint8Array) => new Uint8Array(b);
 
 /** Whether x is a genuine publication. Reads no caller-defined property. */
 export function isPublication(x: unknown): x is Publication { return openPublication(x) !== null; }
@@ -417,7 +404,7 @@ function admit(bytes: Uint8Array, ref: Uint8Array, pin: Uint8Array, c: Counters)
  */
 export function admitPublicationWith(bytes: unknown, ref: unknown, pin: unknown, meter: unknown, requested: PublicationLimits): AdmitResult {
   const c = countsOf(meter);
-  const limits = requested === PUBLICATION_LIMITS ? requested : loweredPublication(requested);
+  const limits = loweredPublication(requested);
   c.admissionCalls++;
   const left: Allowance = { choices: 0, ordinals: 0, octets: limits.octets };
   const ownedBytes = ownAssertion(bytes, "the assertion", left, c);
@@ -514,7 +501,7 @@ export function selectPublicationsWith(
   rootPin: unknown, lookup: unknown, choices: unknown, meter: unknown, requested: PublicationLimits,
 ): SelectResult {
   const c = countsOf(meter);
-  const limits = requested === PUBLICATION_LIMITS ? requested : loweredPublication(requested);
+  const limits = loweredPublication(requested);
   if (typeof lookup !== "function") throw new TypeError("the table is a lookup function");
   c.selectionCalls++;
   const root = own32(rootPin, "the root pin", c);

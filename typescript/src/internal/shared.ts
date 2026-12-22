@@ -15,7 +15,6 @@ import {
   type BoundRule, type Value, type ValueType,
 } from "../value.ts";
 import type { Position } from "./decisions.ts";
-import { arrayLength } from "./acquire.ts";
 import { CorrectWork } from "./correct-work.ts";
 import {
   responseValue, sequenceBounds, startSharedStepper, traverseDiscovery, traverseDiscoveryParts, traverseEndpoints, responseRows, type Acquirer, type PartsVisitRun, type Failure, type SharedStepper, type UseKind,
@@ -29,6 +28,7 @@ import {
 } from "./sequence.ts";
 import { SequenceWork } from "./sequence-work.ts";
 import { requireProgramKey, sharedKey } from "./keys.ts";
+import { arrayLength } from "./host.ts";
 
 /** An indexed strict read: its index, checked key Set and slot of distinct table positions. */
 export interface SharedRead {

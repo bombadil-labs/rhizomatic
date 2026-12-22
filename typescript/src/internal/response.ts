@@ -8,6 +8,7 @@ import { decodeValue, inspectValue, MAX_ITEM_OCTETS, ValueWork, type Value, type
 import { Encounters } from "./identity.ts";
 import type { Totals } from "./totals.ts";
 import { extent, latin1, owned } from "./octets.ts";
+import { arrayLength } from "./host.ts";
 
 /** Local ceilings of one call, inclusive. A private execution policy, not a wire rule. */
 export const MAX_RESPONSE_CANDIDATES = 4_096;
@@ -177,13 +178,6 @@ export interface State {
 
 // ---------------------------------------------------------------------------------------------
 // Host inputs
-
-// A proxy around an array can report a length that no actual array could have.
-function arrayLength(array: readonly unknown[]): number {
-  const n = array.length;
-  if (!Number.isInteger(n) || n < 0 || n > 0xffff_ffff) throw new TypeError("invalid array length");
-  return n;
-}
 
 // ---------------------------------------------------------------------------------------------
 // Accepted bodies

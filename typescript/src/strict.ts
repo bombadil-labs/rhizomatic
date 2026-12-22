@@ -37,6 +37,7 @@ import { checkSlot } from "./internal/slot.ts";
 import { StrictWork } from "./internal/strict.ts";
 import type { IndexName } from "./request.ts";
 import { buildUnion, makeValue, textNames, type TextNames, type Value } from "./value.ts";
+import { namedPosition } from "./internal/host.ts";
 
 export { StrictWork } from "./internal/strict.ts";
 
@@ -202,17 +203,11 @@ export function inspectStrict(read: StrictRead): StrictFields {
   };
 }
 
-function position(x: unknown, length: number, what: string): number {
-  if (typeof x !== "number" || !Number.isInteger(x) || x < 0 || x >= length) {
-    throw new RangeError(`${what} must be an integer within the run`);
-  }
-  return x;
-}
 
 /** The half-open result range of the key at a zero-based position of K, by direct access. */
 export function strictRange(read: StrictRead, key: number): StrictRange {
   const s = open(read);
-  const i = position(key, s.ranges.length - 1, "a key position");
+  const i = namedPosition(key, s.ranges.length - 1, "a key position");
   return Object.freeze({ start: s.ranges[i]!, end: s.ranges[i + 1]! });
 }
 
@@ -222,8 +217,8 @@ export function strictRange(read: StrictRead, key: number): StrictRange {
  */
 export function strictDemand(read: StrictRead, key: number, component: number): StrictDemandLink {
   const s = open(read);
-  const i = position(key, s.ranges.length - 1, "a key position");
-  const j = position(component, s.components, "a component position");
+  const i = namedPosition(key, s.ranges.length - 1, "a key position");
+  const j = namedPosition(component, s.components, "a component position");
   const d = i * s.components + j;
   return Object.freeze({ demand: d, rows: s.sizes[d]! });
 }
@@ -240,7 +235,7 @@ export function strictMisses(read: StrictRead): number[] {
  */
 export function contributorsAt(read: StrictRead, row: number): Contribution[] {
   const s = open(read);
-  const r = position(row, s.starts.length - 1, "a result position");
+  const r = namedPosition(row, s.starts.length - 1, "a result position");
   const out: Contribution[] = [];
   for (let p = s.starts[r]!; p < s.starts[r + 1]!; p += 1) {
     out.push(Object.freeze({ demand: s.pairDemands[p]!, row: s.pairRows[p]! }));

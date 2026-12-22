@@ -15,8 +15,9 @@ import { requireExportKey } from "./export.ts";
 import {
   checkedDigest, compareSpans, fault, itemInput, openDomain, readPair, readShape, readText, refusals, settleItem, snapshotItem, type Span,
 } from "./items.ts";
-import { compareOctets, sameOctets } from "./octets.ts";
+import { compareOctets, copy, sameOctets } from "./octets.ts";
 import { exposeCounts } from "./counts.ts";
+import { lowerLimits, position } from "./host.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -51,16 +52,7 @@ export const REPLAY_LIMITS: ReplayLimits = Object.freeze({
 
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
 export function loweredReplay(limits: unknown): ReplayLimits {
-  if (typeof limits !== "object" || limits === null) throw new TypeError("limits must be an object");
-  const out: Record<string, number> = {};
-  for (const k of Object.keys(REPLAY_LIMITS) as (keyof ReplayLimits)[]) {
-    const n: unknown = (limits as Record<string, unknown>)[k];
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > REPLAY_LIMITS[k]) {
-      throw new TypeError("a private limit can only be lowered");
-    }
-    out[k] = n;
-  }
-  return Object.freeze(out as unknown as ReplayLimits);
+  return lowerLimits(REPLAY_LIMITS, limits);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -226,11 +218,6 @@ function replayOf(x: unknown): ReplayFields {
   if (s.replay === null) throw new TypeError("an evaluation item has no Replay fields");
   return s.replay;
 }
-function position(i: unknown, length: number): number {
-  if (typeof i !== "number" || !Number.isInteger(i) || i < 0 || i >= length) throw new RangeError("a position is within the sequence");
-  return i;
-}
-const copy = (b: Uint8Array) => new Uint8Array(b);
 
 /** Whether x is a genuine item of either kind. Reads no caller-defined property. */
 export function isReplayItem(x: unknown): x is ReplayItem {
@@ -345,7 +332,7 @@ const PROOF_OCTETS = 167;
  */
 export function decodeReplayWith(domain: unknown, bytes: unknown, expected: unknown, meter: unknown, requested: ReplayLimits, outer: Work | null = null): DecodeReplayItem {
   const counts = countsOf(meter);
-  const limits = requested === REPLAY_LIMITS ? requested : loweredReplay(requested);
+  const limits = loweredReplay(requested);
   if (domain !== "evaluation" && domain !== "replay") throw new TypeError("the domain is \"evaluation\" or \"replay\"");
   const input = itemInput(bytes, expected);
   counts.items++;

@@ -21,11 +21,12 @@ import { requireCallsKey } from "./keys.ts";
 import { requireExportKey } from "./export.ts";
 import { coverageAuthorities } from "./decisions.ts";
 import { ProduceWork, type BasisLinks, type Prepared } from "./produce.ts";
-import { decodeReplayWith, loweredReplay, REPLAY_LIMITS, replayItemDigest, ReplayWork, type ReplayItem, type ReplayLimits } from "./replay.ts";
+import { decodeReplayWith, loweredReplay, replayItemDigest, ReplayWork, type ReplayItem, type ReplayLimits } from "./replay.ts";
 import type { RootBinding } from "./root.ts";
 import { envelope } from "./wire.ts";
 import { compareOctets, orderOctets } from "./octets.ts";
 import { exposeCounts } from "./counts.ts";
+import { position } from "./host.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -40,7 +41,7 @@ export type RetainLimits = ReplayLimits;
  * is read at call time: this module and ./replay.ts can load in either order.
  */
 export function loweredRetain(limits: unknown): RetainLimits {
-  return limits === REPLAY_LIMITS ? REPLAY_LIMITS : loweredReplay(limits);
+  return loweredReplay(limits);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -179,10 +180,6 @@ function recordOf(x: unknown): RecordState {
   if (s === null) throw new TypeError("expected a ReplayRecord");
   return s;
 }
-function position(i: unknown, length: number): number {
-  if (typeof i !== "number" || !Number.isInteger(i) || i < 0 || i >= length) throw new RangeError("a position is within the record");
-  return i;
-}
 
 /**
  * The retained parts of a genuine record for the Replay sender of ./export.ts alone, which holds
@@ -219,7 +216,7 @@ export function replayRecordReplay(x: ReplayRecord): ReplayItem { return recordO
 export function replayRecordEntry(x: ReplayRecord, p: number, meter: RetainWork = new RetainWork()): { readonly entry: number; readonly demand: DemandEntry } {
   const c = countsOf(meter);
   const s = recordOf(x);
-  const e = s.entries[position(p, s.entries.length)]!;
+  const e = s.entries[position(p, s.entries.length, "record")]!;
   c.lookups++;
   c.positions++;
   const d = e.demand;
@@ -239,12 +236,12 @@ export function replayRecordProof(x: ReplayRecord, p: number, i: number, role: P
   const c = countsOf(meter);
   const s = recordOf(x);
   if (role !== "observation" && role !== "receipt") throw new TypeError("a role is \"observation\" or \"receipt\"");
-  const q = position(p, s.entries.length);
+  const q = position(p, s.entries.length, "record");
   const first = s.issuerStart[q]!;
-  const g = first + position(i, s.issuerStart[q + 1]! - first);
+  const g = first + position(i, s.issuerStart[q + 1]! - first, "record");
   const start = s.occurrenceStart[g]!;
   const observed = s.observed[g]!;
-  const o = role === "observation" ? start + position(k, observed) : start + observed + position(k, s.occurrenceStart[g + 1]! - start - observed);
+  const o = role === "observation" ? start + position(k, observed, "record") : start + observed + position(k, s.occurrenceStart[g + 1]! - start - observed, "record");
   c.lookups++;
   c.positions += 4;
   return s.occurrenceProof[o]!;
@@ -253,7 +250,7 @@ export function replayRecordProof(x: ReplayRecord, p: number, i: number, role: P
 /** The number of occurrences of authentication a. */
 export function replayRecordOccurrenceCount(x: ReplayRecord, a: number): number {
   const s = recordOf(x);
-  const b = position(a, s.proofStart.length - 1);
+  const b = position(a, s.proofStart.length - 1, "record");
   return s.proofStart[b + 1]! - s.proofStart[b]!;
 }
 
@@ -266,7 +263,7 @@ export function replayRecordOccurrences(x: ReplayRecord, a: number, meter: Retai
 }[] {
   const c = countsOf(meter);
   const s = recordOf(x);
-  const b = position(a, s.proofStart.length - 1);
+  const b = position(a, s.proofStart.length - 1, "record");
   const out: { readonly request: number; readonly issuer: number; readonly role: ProofRole; readonly proof: number }[] = [];
   for (let j = s.proofStart[b]!; j < s.proofStart[b + 1]!; j += 1) {
     const o = s.byProof[j]!;

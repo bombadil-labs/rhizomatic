@@ -35,6 +35,9 @@ export function suppliedView(x: unknown, what: string): Uint8Array {
   return realView(x);
 }
 
+/** Fresh octets for a caller, or for state that a caller must not reach. */
+export const copy = (b: Uint8Array): Uint8Array => new Uint8Array(b);
+
 /** A string of one UTF-16 unit per octet, so equal strings mean equal octets. */
 export const latin1 = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1");
 export const hexOf = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.length).toString("hex");

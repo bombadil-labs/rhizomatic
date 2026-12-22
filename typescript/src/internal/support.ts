@@ -22,6 +22,7 @@ import {
 import { headSize, integerSize, ItemWriter, stringSize } from "./wire.ts";
 import { sameOctets, suppliedView } from "./octets.ts";
 import { checkedDigest, itemInput, openDomain, refusals, snapshotItem } from "./items.ts";
+import { lowerLimits } from "./host.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -41,16 +42,7 @@ export const SUPPORT_LIMITS: SupportLimits = Object.freeze({ octets: 16_777_216,
 
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
 export function loweredSupport(limits: unknown): SupportLimits {
-  if (typeof limits !== "object" || limits === null) throw new TypeError("limits must be an object");
-  const out: Record<string, number> = {};
-  for (const k of Object.keys(SUPPORT_LIMITS) as (keyof SupportLimits)[]) {
-    const n: unknown = (limits as Record<string, unknown>)[k];
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > SUPPORT_LIMITS[k]) {
-      throw new TypeError("a private limit can only be lowered");
-    }
-    out[k] = n;
-  }
-  return Object.freeze(out as unknown as SupportLimits);
+  return lowerLimits(SUPPORT_LIMITS, limits);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -395,7 +387,7 @@ function lookup(result: PortableResult, label: string, m: SupportWork): Value | 
  */
 export function compareSupportWith(before: unknown, after: unknown, meter: unknown, requested: SupportLimits): SupportReport {
   const m = meterOf(meter);
-  const limits = requested === SUPPORT_LIMITS ? requested : loweredSupport(requested);
+  const limits = loweredSupport(requested);
   SupportWork.comparison(m);
   const b = sideOf(before, "before", m, limits);
   const a = sideOf(after, "after", m, limits);
@@ -513,7 +505,7 @@ function seal(m: SupportWork, bytes: Uint8Array, before: SupportSide, after: Sup
  */
 export function decodeSupportWith(bytes: unknown, expected: unknown, meter: unknown, requested: SupportLimits): DecodeSupport {
   const m = meterOf(meter);
-  const limits = requested === SUPPORT_LIMITS ? requested : loweredSupport(requested);
+  const limits = loweredSupport(requested);
   const input = itemInput(bytes, expected);
   SupportWork.decoding(m);
   if (input.item.length > limits.octets) throw new ExecutionLimit(`a support report exceeds ${limits.octets} octets`);

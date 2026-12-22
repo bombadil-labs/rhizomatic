@@ -15,8 +15,8 @@ import type { DemandEntry } from "../demands.ts";
 import { requestQuestion, prefixItems, type ColumnPrefix } from "../request.ts";
 import { equal, ExecutionLimit, Writer } from "../restricted.ts";
 import { encodeValuePair, labelOrder, MAX_NODES, MAX_TYPE_LEVELS, sizeSegments, ValueWork, type RecordField, type Segment, type Value } from "../value.ts";
-import { BASIS_LIMITS, BasisWork, basisRequest, decodeBasisWith, loweredBasis, type BasisItem, type BasisLimits } from "./basis.ts";
 import { requireCallsKey } from "./keys.ts";
+import { BasisWork, basisRequest, decodeBasisWith, loweredBasis, type BasisItem, type BasisLimits } from "./basis.ts";
 import { coverageIssuers, responseValue } from "./decisions.ts";
 import { RootWork } from "./root.ts";
 import { envelope } from "./wire.ts";
@@ -33,7 +33,7 @@ import { exposeCounts } from "./counts.ts";
 export type ProduceLimits = BasisLimits;
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
 export function loweredProduce(limits: unknown): ProduceLimits {
-  return limits === BASIS_LIMITS ? BASIS_LIMITS : loweredBasis(limits);
+  return loweredBasis(limits);
 }
 
 // ---------------------------------------------------------------------------------------------

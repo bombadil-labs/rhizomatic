@@ -21,6 +21,7 @@ import { selectionChoices, type Selection } from "./publication.ts";
 import { envelope, headSize, integerSize, ItemWriter, stringSize } from "./wire.ts";
 import { hexOf } from "./octets.ts";
 import { exposeCounts } from "./counts.ts";
+import { lowerLimits } from "./host.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -71,14 +72,7 @@ export const ROOT_LIMITS: RootLimits = Object.freeze({
 
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
 export function loweredRoot(limits: unknown): RootLimits {
-  if (typeof limits !== "object" || limits === null) throw new TypeError("limits must be an object");
-  const out: Record<string, number> = {};
-  for (const k of Object.keys(ROOT_LIMITS) as (keyof RootLimits)[]) {
-    const n: unknown = (limits as Record<string, unknown>)[k];
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > ROOT_LIMITS[k]) throw new TypeError("a private limit can only be lowered");
-    out[k] = n;
-  }
-  return Object.freeze(out as unknown as RootLimits);
+  return lowerLimits(ROOT_LIMITS, limits);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -256,7 +250,7 @@ export interface BegunRoot {
  */
 function startRoot(selection: unknown, batch: unknown, meter: unknown, requested: RootLimits): BegunRoot {
   const c = countsOf(meter);
-  const limits = requested === ROOT_LIMITS ? requested : loweredRoot(requested);
+  const limits = loweredRoot(requested);
   const chosen = selectionChoices(selection);
   if (typeof batch !== "boolean") throw new TypeError("the batch permission is a Boolean");
   const work = meter as RootWork;

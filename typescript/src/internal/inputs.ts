@@ -18,8 +18,9 @@ import {
 } from "./basis.ts";
 import { graphBodies, type CheckedBody, type CheckedLink, type ProgramGraph } from "./program.ts";
 import { inputsKey, requireCalculationKey } from "./keys.ts";
-import { sameOctets } from "./octets.ts";
+import { copy, sameOctets } from "./octets.ts";
 import { exposeCounts } from "./counts.ts";
+import { lowerLimits, position } from "./host.ts";
 export { requireInputsKey } from "./keys.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -37,12 +38,7 @@ export const INPUTS_LIMITS: InputsLimits = Object.freeze({ instances: 256 });
 
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
 export function loweredInputs(limits: unknown): InputsLimits {
-  if (typeof limits !== "object" || limits === null) throw new TypeError("limits must be an object");
-  const n: unknown = (limits as Record<string, unknown>).instances;
-  if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > INPUTS_LIMITS.instances) {
-    throw new TypeError("a private limit can only be lowered");
-  }
-  return Object.freeze({ instances: n });
+  return lowerLimits(INPUTS_LIMITS, limits);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -301,7 +297,7 @@ export function checkInputsWith(basis: unknown, graph: unknown, meter: unknown, 
   const c = countsOf(meter);
   if (!isBasis(basis)) throw new TypeError("expected a BasisItem from decodeBasis");
   const bodies = graphBodies(graph, inputsKey);
-  const limits = requested === INPUTS_LIMITS ? requested : loweredInputs(requested);
+  const limits = loweredInputs(requested);
   const vm = valueOf(meter as InputsWork);
   c.checks++;
   try {
@@ -698,11 +694,6 @@ function stateOf(x: unknown): InputsState {
   if (s === null) throw new TypeError("expected BasisInputs from checkBasisInputs");
   return s;
 }
-function position(i: unknown, length: number): number {
-  if (typeof i !== "number" || !Number.isInteger(i) || i < 0 || i >= length) throw new RangeError("a position is within the sequence");
-  return i;
-}
-const copy = (b: Uint8Array) => new Uint8Array(b);
 
 /**
  * The sealed state of a description and its checked bodies, for the Basis calculation alone

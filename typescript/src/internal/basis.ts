@@ -12,17 +12,18 @@ import { isIndexName, keyResponseType, type IndexName } from "../request.ts";
 import { ExecutionLimit, memberWork, Reader, Work } from "../restricted.ts";
 import { hasType, labelOrder, readResultRecord, ValueWork, type RecordField, type Value } from "../value.ts";
 import {
-  basisShape, counters as invocationCounters, INVOCATION_LIMITS, type ComponentState, type Cutoff, type InvocationLimits,
-  type RestrictionState,
+  basisShape, counters as invocationCounters, INVOCATION_LIMITS, type ComponentState, type InvocationLimits, type RestrictionState, publicationAt,
+  type ScopeCopy, scopeCopy, componentAt, type RestrictionCopy, restrictionAt,
 } from "./invocation.ts";
 import { decodeResultWith, projectResultWith, RESULT_LIMITS, ResultWork, type PortableResult } from "./result.ts";
 import { requireExportKey } from "./export.ts";
 import { envelope } from "./wire.ts";
-import { compareOctets, sameOctets } from "./octets.ts";
+import { compareOctets, copy, sameOctets } from "./octets.ts";
 import {
   checkedDigest, compareSpans, countScan, fault, itemInput, readPair, readShape, readText, refusals, settleItem, snapshotItem, type Span,
 } from "./items.ts";
 import { exposeCounts } from "./counts.ts";
+import { lowerLimits, position } from "./host.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -56,16 +57,7 @@ export const BASIS_LIMITS: BasisLimits = Object.freeze({
 
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
 export function loweredBasis(limits: unknown): BasisLimits {
-  if (typeof limits !== "object" || limits === null) throw new TypeError("limits must be an object");
-  const out: Record<string, number> = {};
-  for (const k of Object.keys(BASIS_LIMITS) as (keyof BasisLimits)[]) {
-    const n: unknown = (limits as Record<string, unknown>)[k];
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > BASIS_LIMITS[k]) {
-      throw new TypeError("a private limit can only be lowered");
-    }
-    out[k] = n;
-  }
-  return Object.freeze(out as unknown as BasisLimits);
+  return lowerLimits(BASIS_LIMITS, limits);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -200,12 +192,6 @@ function stateOf(x: unknown): BasisState {
   if (s === null) throw new TypeError("expected a BasisItem");
   return s;
 }
-function position(i: unknown, length: number): number {
-  if (typeof i !== "number" || !Number.isInteger(i) || i < 0 || i >= length) throw new RangeError("a position is within the sequence");
-  return i;
-}
-const copy = (b: Uint8Array) => new Uint8Array(b);
-const cutoffsCopy = (cs: readonly Cutoff[]) => cs.map(([op, time, inc]) => [op, time, inc] as const);
 
 /** Whether x is a genuine Basis item. Reads no caller-defined property. */
 export function isBasis(x: unknown): x is BasisItem {
@@ -229,9 +215,7 @@ export function basisPin(b: BasisItem): Uint8Array { return copy(stateOf(b).pin)
 export function basisPublications(b: BasisItem): number { return stateOf(b).publications.length; }
 /** Publication i in wire order: a fresh import path of exact ordinals and a fresh Ref. */
 export function basisPublication(b: BasisItem, i: number): { readonly importPath: bigint[]; readonly ref: Uint8Array } {
-  const ps = stateOf(b).publications;
-  const p = ps[position(i, ps.length)]!;
-  return { importPath: [...p.importPath], ref: copy(p.ref) };
+  return publicationAt(stateOf(b).publications, i);
 }
 /** null for history, or the exact effective time. */
 export function basisAt(b: BasisItem): bigint | null { return stateOf(b).at; }
@@ -248,28 +232,13 @@ export function basisComponents(b: BasisItem, slot: number): number {
   return slots[position(slot, slots.length)]!.length;
 }
 /** Component j of root slot i, every field fresh. A Basis component has no trust. */
-export function basisComponent(b: BasisItem, slot: number, j: number): {
-  readonly name: string; readonly source: Uint8Array; readonly boundary: Uint8Array; readonly cutoffs: Cutoff[];
-} {
-  const slots = stateOf(b).slots;
-  const cs = slots[position(slot, slots.length)]!;
-  const c = cs[position(j, cs.length)]!;
-  return { name: c.name, source: copy(c.source), boundary: copy(c.boundary), cutoffs: cutoffsCopy(c.cutoffs) };
+export function basisComponent(b: BasisItem, slot: number, j: number): ScopeCopy {
+  return scopeCopy(componentAt(stateOf(b).slots, slot, j));
 }
 export function basisRestrictions(b: BasisItem): number { return stateOf(b).restrictions.length; }
 /** Restriction i in wire order: a fresh call path of instruction ordinals, the child slot and each retained entry. */
-export function basisRestriction(b: BasisItem, i: number): {
-  readonly callPath: bigint[]; readonly slot: bigint;
-  readonly retained: ({ readonly parent: bigint } | { readonly parent: bigint; readonly name: string; readonly boundary: Uint8Array; readonly cutoffs: Cutoff[] })[];
-} {
-  const rs = stateOf(b).restrictions;
-  const r = rs[position(i, rs.length)]!;
-  return {
-    callPath: [...r.callPath], slot: r.slot,
-    retained: r.retained.map((e) => (e.narrowed === null
-      ? { parent: e.parent }
-      : { parent: e.parent, name: e.narrowed.name, boundary: copy(e.narrowed.boundary), cutoffs: cutoffsCopy(e.narrowed.cutoffs) })),
-  };
+export function basisRestriction(b: BasisItem, i: number): RestrictionCopy {
+  return restrictionAt(stateOf(b).restrictions, i);
 }
 export function basisRequests(b: BasisItem): number { return stateOf(b).requests.length; }
 
@@ -399,7 +368,7 @@ const VALUE_PREFIX = envelope(5, "rhizomatic.value");
  */
 export function decodeBasisWith(bytes: unknown, expected: unknown, meter: unknown, requested: BasisLimits, outer: Work | null = null): DecodeBasis {
   const counts = countsOf(meter);
-  const limits = requested === BASIS_LIMITS ? requested : loweredBasis(requested);
+  const limits = loweredBasis(requested);
   const input = itemInput(bytes, expected);
   counts.items++;
   if (input.item.length > limits.octets) throw new ExecutionLimit(`a Basis item exceeds ${limits.octets} octets`);

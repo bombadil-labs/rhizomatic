@@ -17,13 +17,14 @@ import {
   replayEvaluation, replayItemDigest, replayItemKind, type ReplayItem,
 } from "./replay.ts";
 import { boundColumns, orderNames } from "./retain.ts";
-import { compareRootWith, loweredRoot, ROOT_LIMITS, RootWork, type RootBinding, type RootLimits } from "./root.ts";
+import { compareRootWith, loweredRoot, RootWork, type RootBinding, type RootLimits } from "./root.ts";
 import { lowered, PROGRAM_LIMITS, type BoundRoot, type ProgramLimits } from "./program.ts";
 import { prefixRevision, RequestWork, sizeKeyQuestion, type Request } from "../request.ts";
 import { ExecutionLimit } from "../restricted.ts";
 import { isRecordValue, isValue, sameCanonical, ValueWork, type Value } from "../value.ts";
 import { compareOctets, sameOctets, suppliedView } from "./octets.ts";
 import { exposeCounts } from "./counts.ts";
+import { lowerLimits, position } from "./host.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -38,15 +39,7 @@ export const QUESTION_LIMITS: QuestionLimits = Object.freeze({ questions: 16_777
 
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
 export function loweredQuestion(limits: unknown): QuestionLimits {
-  if (limits === QUESTION_LIMITS) return QUESTION_LIMITS;
-  if (typeof limits !== "object" || limits === null) throw new TypeError("limits must be an object");
-  const out: Record<string, number> = {};
-  for (const k of Object.keys(QUESTION_LIMITS) as (keyof QuestionLimits)[]) {
-    const n: unknown = (limits as Record<string, unknown>)[k];
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > QUESTION_LIMITS[k]) throw new TypeError("a private limit can only be lowered");
-    out[k] = n;
-  }
-  return Object.freeze(out as unknown as QuestionLimits);
+  return lowerLimits(QUESTION_LIMITS, limits);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -161,10 +154,6 @@ function descriptionOf(x: unknown): DescriptionState {
   if (s === null) throw new TypeError("expected a ReplayQuestion");
   return s;
 }
-function position(i: unknown, length: number): number {
-  if (typeof i !== "number" || !Number.isInteger(i) || i < 0 || i >= length) throw new RangeError("a position is within the description");
-  return i;
-}
 
 /** Whether x is a genuine description. Reads no caller-defined property. */
 export function isReplayQuestion(x: unknown): x is ReplayQuestion { return openDescription(x) !== null; }
@@ -183,7 +172,7 @@ export function questionRequests(x: ReplayQuestion): number { return description
 export function questionRevisionColumn(x: ReplayQuestion, i: number, meter: QuestionWork = new QuestionWork()): number {
   const c = countsOf(meter);
   const s = descriptionOf(x);
-  const j = s.columns[position(i, s.columns.length)]!;
+  const j = s.columns[position(i, s.columns.length, "description")]!;
   c.lookups++;
   c.positions++;
   return j;
@@ -198,7 +187,7 @@ export function questionRequest(x: ReplayQuestion, p: number, meter: QuestionWor
 } {
   const c = countsOf(meter);
   const s = descriptionOf(x);
-  const k = position(p, s.questions.length);
+  const k = position(p, s.questions.length, "description");
   c.lookups++;
   c.positions++;
   return { revision: s.requestRevisions[k]!, column: s.requestColumns[k]!, question: s.questions[k]! };
@@ -250,7 +239,7 @@ export function beginQuestion(
   requireCallsKey(key);
   const c = countsOf(meter);
   const limits = loweredQuestion(requested);
-  const rl = rootLimits === ROOT_LIMITS ? ROOT_LIMITS : loweredRoot(rootLimits);
+  const rl = loweredRoot(rootLimits);
   const pl = programLimits === PROGRAM_LIMITS ? PROGRAM_LIMITS : lowered(programLimits);
   const want = suppliedView(expected, "an expected Replay digest");
   if (want.length !== 32) throw new TypeError("an expected Replay digest has exactly 32 octets");

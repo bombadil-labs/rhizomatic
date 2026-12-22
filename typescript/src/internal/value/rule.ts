@@ -25,6 +25,7 @@ import {
   MAX_EXPRESSION_OCCURRENCES, parametersRead, type Snap,
 } from "./expression.ts";
 import { placeBindings, readBindings } from "./evaluate.ts";
+import { lowerLimits } from "../host.ts";
 
 // ---------------------------------------------------------------------------------------------
 // One correction rule on a supplied matching group: spec/alg2/08-discovery.md §§3–4, 11 §4 and
@@ -999,18 +1000,6 @@ export { RULE_LIMITS };
 
 export function ruleBudget(limits: unknown): RunBudget {
   if (typeof limits !== "object" || limits === null) throw new TypeError("the limits must be RuleLimits");
-  const lowered = (n: unknown, max: number): number => {
-    if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 0 || n > max) {
-      throw new TypeError("a private limit can only be lowered");
-    }
-    return n;
-  };
-  const l = limits as Record<string, unknown>;
-  return {
-    steps: lowered(l.steps, MAX_OPERATION_STEPS),
-    components: lowered(l.components, MAX_OPERATION_COMPONENTS),
-    units: lowered(l.units, MAX_ARITHMETIC_UNITS),
-    ceiling: MAX_NODES,
-    octets: MAX_CONVERSION_OCTETS,
-  };
+  const lowered = lowerLimits({ steps: MAX_OPERATION_STEPS, components: MAX_OPERATION_COMPONENTS, units: MAX_ARITHMETIC_UNITS }, limits);
+  return { ...lowered, ceiling: MAX_NODES, octets: MAX_CONVERSION_OCTETS };
 }

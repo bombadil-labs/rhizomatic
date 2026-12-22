@@ -42,6 +42,7 @@ import { replayRecordEvaluation, replayRecordReplay } from "./retain.ts";
 import { callsKey } from "./keys.ts";
 import { envelope, headSize, ItemWriter } from "./wire.ts";
 import { exposeCounts } from "./counts.ts";
+import { lowerLimits } from "./host.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -75,14 +76,7 @@ export const CALL_LIMITS: CallLimits = Object.freeze({
 
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
 export function loweredCalls(limits: unknown): CallLimits {
-  if (typeof limits !== "object" || limits === null) throw new TypeError("limits must be an object");
-  const out: Record<string, number> = {};
-  for (const k of Object.keys(CALL_LIMITS) as (keyof CallLimits)[]) {
-    const n: unknown = (limits as Record<string, unknown>)[k];
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > CALL_LIMITS[k]) throw new TypeError("a private limit can only be lowered");
-    out[k] = n;
-  }
-  return Object.freeze(out as unknown as CallLimits);
+  return lowerLimits(CALL_LIMITS, limits);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -265,7 +259,7 @@ export function runCallsFor(
   requested: CallLimits = CALL_LIMITS, rootLimits: RootLimits = ROOT_LIMITS, programLimits: ProgramLimits = PROGRAM_LIMITS,
 ): RunCallsResult {
   const c = countsOf(meter);
-  const limits = requested === CALL_LIMITS ? requested : loweredCalls(requested);
+  const limits = loweredCalls(requested);
   const work = meter as CallWork;
   const begun = beginRoot(selection, batch, rootOfMeter(work), rootLimits, callsKey);
   c.executions++;

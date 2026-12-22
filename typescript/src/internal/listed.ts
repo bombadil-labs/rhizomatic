@@ -17,8 +17,9 @@ import { checkProof } from "../proof.ts";
 import { requestOctets, type Request } from "../request.ts";
 import { equal, ExecutionLimit, type Work } from "../restricted.ts";
 import { ValueWork } from "../value.ts";
-import { latin1, sameOctets } from "./octets.ts";
+import { copy, latin1, sameOctets } from "./octets.ts";
 import { exposeCounts } from "./counts.ts";
+import { lowerLimits, position } from "./host.ts";
 export { requireListedKey } from "./keys.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -51,15 +52,7 @@ export const LISTED_LIMITS: ListedLimits = Object.freeze({
 
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
 export function loweredListed(limits: unknown): ListedLimits {
-  if (limits === LISTED_LIMITS) return LISTED_LIMITS;
-  if (typeof limits !== "object" || limits === null) throw new TypeError("limits must be an object");
-  const out: Record<string, number> = {};
-  for (const k of Object.keys(LISTED_LIMITS) as (keyof ListedLimits)[]) {
-    const n: unknown = (limits as Record<string, unknown>)[k];
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > LISTED_LIMITS[k]) throw new TypeError("a private limit can only be lowered");
-    out[k] = n;
-  }
-  return Object.freeze(out as unknown as ListedLimits);
+  return lowerLimits(LISTED_LIMITS, limits);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -195,11 +188,6 @@ export function listedEvidence(key: unknown, x: unknown): ListedEvidence {
   requireCallsKey(key);
   return descriptionOf(x);
 }
-function position(i: unknown, length: number): number {
-  if (typeof i !== "number" || !Number.isInteger(i) || i < 0 || i >= length) throw new RangeError("a position is within the description");
-  return i;
-}
-const copy = (b: Uint8Array) => new Uint8Array(b);
 const ROLES: readonly Role[] = Object.freeze(["observation", "receipt"]);
 
 /** Whether x is a genuine description. Reads no caller-defined property. */
@@ -217,15 +205,15 @@ export function listedEntry(x: ListedCoverage, p: number, meter: ListedWork = ne
 } {
   const c = countsOf(meter);
   const s = descriptionOf(x);
-  const e = s.entries[position(p, s.entries.length)]!;
+  const e = s.entries[position(p, s.entries.length, "description")]!;
   c.inspections++;
   c.positions++;
   return { disposition: e.disposition, qualification: e.qualification, digest: e.digest === null ? null : copy(e.digest), issuers: e.count };
 }
 
 function issuerAt(s: DescriptionState, p: unknown, i: unknown): IssuerState {
-  const e = s.entries[position(p, s.entries.length)]!;
-  return s.issuers[e.first + position(i, e.count)]!;
+  const e = s.entries[position(p, s.entries.length, "description")]!;
+  return s.issuers[e.first + position(i, e.count, "description")]!;
 }
 
 /**
@@ -261,7 +249,7 @@ export function listedBody(x: ListedCoverage, b: number, meter: ListedWork = new
 } {
   const c = countsOf(meter);
   const s = descriptionOf(x);
-  const body = s.bodies[position(b, s.bodies.length)]!;
+  const body = s.bodies[position(b, s.bodies.length, "description")]!;
   c.inspections++;
   c.positions++;
   return {
@@ -274,15 +262,15 @@ export function listedBody(x: ListedCoverage, b: number, meter: ListedWork = new
 export function bodyAuthentication(x: ListedCoverage, b: number, k: number, meter: ListedWork = new ListedWork()): number {
   const c = countsOf(meter);
   const s = descriptionOf(x);
-  const list = s.bodies[position(b, s.bodies.length)]!.authentications;
-  const a = list[position(k, list.length)]!;
+  const list = s.bodies[position(b, s.bodies.length, "description")]!.authentications;
+  const a = list[position(k, list.length, "description")]!;
   c.inspections++;
   c.positions++;
   return a;
 }
 
 function occurrenceOf(list: Int32Array, k: unknown): { readonly entry: number; readonly issuer: number; readonly role: Role } {
-  const j = position(k, list.length / 3) * 3;
+  const j = position(k, list.length / 3, "description") * 3;
   return { entry: list[j]!, issuer: list[j + 1]!, role: ROLES[list[j + 2]!]! };
 }
 
@@ -292,7 +280,7 @@ export function bodyOccurrence(x: ListedCoverage, b: number, k: number, meter: L
 } {
   const c = countsOf(meter);
   const s = descriptionOf(x);
-  const o = occurrenceOf(s.bodies[position(b, s.bodies.length)]!.occurrences, k);
+  const o = occurrenceOf(s.bodies[position(b, s.bodies.length, "description")]!.occurrences, k);
   c.inspections++;
   c.positions++;
   return o;
@@ -302,7 +290,7 @@ export function bodyOccurrence(x: ListedCoverage, b: number, k: number, meter: L
 export function authenticationBody(x: ListedCoverage, a: number, meter: ListedWork = new ListedWork()): number {
   const c = countsOf(meter);
   const s = descriptionOf(x);
-  const b = s.authentications[position(a, s.authentications.length)]!;
+  const b = s.authentications[position(a, s.authentications.length, "description")]!;
   c.inspections++;
   c.positions++;
   return b;
@@ -312,7 +300,7 @@ export function authenticationBody(x: ListedCoverage, a: number, meter: ListedWo
 export function authenticationOccurrences(x: ListedCoverage, a: number, meter: ListedWork = new ListedWork()): number {
   const c = countsOf(meter);
   const s = descriptionOf(x);
-  const b = s.authentications[position(a, s.authentications.length)]!;
+  const b = s.authentications[position(a, s.authentications.length, "description")]!;
   c.inspections++;
   c.positions++;
   return s.bodies[b]!.occurrences.length / 3;
@@ -324,7 +312,7 @@ export function authenticationOccurrence(x: ListedCoverage, a: number, k: number
 } {
   const c = countsOf(meter);
   const s = descriptionOf(x);
-  const b = s.authentications[position(a, s.authentications.length)]!;
+  const b = s.authentications[position(a, s.authentications.length, "description")]!;
   const o = occurrenceOf(s.bodies[b]!.occurrences, k);
   c.inspections++;
   c.positions++;

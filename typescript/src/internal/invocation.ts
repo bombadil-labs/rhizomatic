@@ -11,6 +11,8 @@ import { INVOCATION_LIMITS } from "./limits.ts";
 import { ValueWork, type Value } from "../value.ts";
 import { checkedDigest, compareSpans, fault, itemInput, readPair, readShape, readText, refusals, settleItem, snapshotItem, type Span } from "./items.ts";
 import { exposeCounts } from "./counts.ts";
+import { lowerLimits, position } from "./host.ts";
+import { copy, sameOctets } from "./octets.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -43,16 +45,7 @@ export { INVOCATION_LIMITS };
 
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
 export function loweredInvocation(limits: unknown): InvocationLimits {
-  if (typeof limits !== "object" || limits === null) throw new TypeError("limits must be an object");
-  const out: Record<string, number> = {};
-  for (const k of Object.keys(INVOCATION_LIMITS) as (keyof InvocationLimits)[]) {
-    const n: unknown = (limits as Record<string, unknown>)[k];
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > INVOCATION_LIMITS[k]) {
-      throw new TypeError("a private limit can only be lowered");
-    }
-    out[k] = n;
-  }
-  return Object.freeze(out as unknown as InvocationLimits);
+  return lowerLimits(INVOCATION_LIMITS, limits);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -220,38 +213,49 @@ function callOf(x: unknown): CallState {
   if (s.call === null) throw new TypeError("a root identity has no call fields");
   return s.call;
 }
-function position(i: unknown, length: number): number {
-  if (typeof i !== "number" || !Number.isInteger(i) || i < 0 || i >= length) throw new RangeError("a position is within the sequence");
-  return i;
-}
-const copy = (b: Uint8Array) => new Uint8Array(b);
 const cutoffsCopy = (cs: readonly Cutoff[]) => cs.map(([op, time, inc]) => [op, time, inc] as const);
 
-/** Compare inside the identity module so that the received bytes always stay private. */
+// Inspection of the fields that a root invocation and a Basis share (13 §2, 14 §1). Every array is fresh.
+export function publicationAt(ps: RootState["publications"], i: number): { readonly importPath: bigint[]; readonly ref: Uint8Array } {
+  const p = ps[position(i, ps.length)]!;
+  return { importPath: [...p.importPath], ref: copy(p.ref) };
+}
+export function componentAt(slots: RootState["slots"], slot: number, j: number): ComponentState {
+  const cs = slots[position(slot, slots.length)]!;
+  return cs[position(j, cs.length)]!;
+}
+export interface ScopeCopy { readonly name: string; readonly source: Uint8Array; readonly boundary: Uint8Array; readonly cutoffs: Cutoff[] }
+export function scopeCopy(c: ComponentState): ScopeCopy {
+  return { name: c.name, source: copy(c.source), boundary: copy(c.boundary), cutoffs: cutoffsCopy(c.cutoffs) };
+}
+export interface RestrictionCopy {
+  readonly callPath: bigint[]; readonly slot: bigint;
+  readonly retained: ({ readonly parent: bigint } | { readonly parent: bigint; readonly name: string; readonly boundary: Uint8Array; readonly cutoffs: Cutoff[] })[];
+}
+export function restrictionAt(rs: readonly RestrictionState[], i: number): RestrictionCopy {
+  const r = rs[position(i, rs.length)]!;
+  return {
+    callPath: [...r.callPath], slot: r.slot,
+    retained: r.retained.map((e) => (e.narrowed === null
+      ? { parent: e.parent }
+      : { parent: e.parent, name: e.narrowed.name, boundary: copy(e.narrowed.boundary), cutoffs: cutoffsCopy(e.narrowed.cutoffs) })),
+  };
+}
+
+/** Lengths first, then octets through the first difference. The received bytes never leave this module. */
+function compareIdentity(s: IdentityState, expected: Uint8Array): { equal: boolean; compared: number } {
+  const [equal, compared] = sameOctets(expected, s.bytes);
+  return { equal, compared };
+}
 export function compareRootBytes(x: unknown, expected: Uint8Array): { equal: boolean; compared: number } {
   const s = stateOf(x);
   if (s.kind !== "root") throw new TypeError("a call identity is not a root");
-  const n = s.bytes.length;
-  if (expected.length !== n) return { equal: false, compared: 0 };
-  for (let i = 0; i < n; i++) {
-    if (expected[i] !== s.bytes[i]) return { equal: false, compared: i + 1 };
-  }
-  return { equal: true, compared: n };
+  return compareIdentity(s, expected);
 }
-
-/**
- * The same comparison for a call identity (docs/alg2/4-8-calls.md): lengths first, then octets up to
- * and including the first difference, or to the end. A root identity throws TypeError.
- */
 export function compareCallBytes(x: unknown, expected: Uint8Array): { equal: boolean; compared: number } {
   const s = stateOf(x);
   if (s.kind !== "call") throw new TypeError("a root identity is not a call");
-  const n = s.bytes.length;
-  if (expected.length !== n) return { equal: false, compared: 0 };
-  for (let i = 0; i < n; i++) {
-    if (expected[i] !== s.bytes[i]) return { equal: false, compared: i + 1 };
-  }
-  return { equal: true, compared: n };
+  return compareIdentity(s, expected);
 }
 
 /** Whether x is a genuine identity. Reads no caller-defined property. */
@@ -277,9 +281,7 @@ export function invocationPin(id: InvocationIdentity): Uint8Array { return copy(
 export function invocationPublications(id: InvocationIdentity): number { return rootOf(id).publications.length; }
 /** Publication i in wire order: a fresh import path of exact ordinals and a fresh Ref. */
 export function invocationPublication(id: InvocationIdentity, i: number): { readonly importPath: bigint[]; readonly ref: Uint8Array } {
-  const ps = rootOf(id).publications;
-  const p = ps[position(i, ps.length)]!;
-  return { importPath: [...p.importPath], ref: copy(p.ref) };
+  return publicationAt(rootOf(id).publications, i);
 }
 export function invocationOutputs(id: InvocationIdentity): bigint[] { return [...rootOf(id).outputs]; }
 export function invocationCandidates(id: InvocationIdentity): bigint[] { return [...rootOf(id).candidates]; }
@@ -293,32 +295,16 @@ export function invocationComponents(id: InvocationIdentity, slot: number): numb
   return slots[position(slot, slots.length)]!.length;
 }
 /** Component j of root slot i in flattened order, every field fresh. */
-export function invocationComponent(id: InvocationIdentity, slot: number, j: number): {
-  readonly name: string; readonly source: Uint8Array; readonly boundary: Uint8Array; readonly cutoffs: Cutoff[];
+export function invocationComponent(id: InvocationIdentity, slot: number, j: number): ScopeCopy & {
   readonly trust: { readonly authority: Uint8Array; readonly choice: Uint8Array };
 } {
-  const slots = rootOf(id).slots;
-  const cs = slots[position(slot, slots.length)]!;
-  const c = cs[position(j, cs.length)]!;
-  return {
-    name: c.name, source: copy(c.source), boundary: copy(c.boundary), cutoffs: cutoffsCopy(c.cutoffs),
-    trust: { authority: copy(c.authority!), choice: copy(c.choice!) },
-  };
+  const c = componentAt(rootOf(id).slots, slot, j);
+  return { ...scopeCopy(c), trust: { authority: copy(c.authority!), choice: copy(c.choice!) } };
 }
 export function invocationRestrictions(id: InvocationIdentity): number { return rootOf(id).restrictions.length; }
 /** Restriction i in wire order: a fresh call path of instruction ordinals, the child slot and each retained entry. */
-export function invocationRestriction(id: InvocationIdentity, i: number): {
-  readonly callPath: bigint[]; readonly slot: bigint;
-  readonly retained: ({ readonly parent: bigint } | { readonly parent: bigint; readonly name: string; readonly boundary: Uint8Array; readonly cutoffs: Cutoff[] })[];
-} {
-  const rs = rootOf(id).restrictions;
-  const r = rs[position(i, rs.length)]!;
-  return {
-    callPath: [...r.callPath], slot: r.slot,
-    retained: r.retained.map((e) => (e.narrowed === null
-      ? { parent: e.parent }
-      : { parent: e.parent, name: e.narrowed.name, boundary: copy(e.narrowed.boundary), cutoffs: cutoffsCopy(e.narrowed.cutoffs) })),
-  };
+export function invocationRestriction(id: InvocationIdentity, i: number): RestrictionCopy {
+  return restrictionAt(rootOf(id).restrictions, i);
 }
 
 /** Call fields. Each throws TypeError on a root identity. */
@@ -343,7 +329,7 @@ const LEVELS: readonly string[] = ["answer", "candidates", "basis", "replay"];
  */
 export function decodeInvocationWith(domain: unknown, bytes: unknown, expected: unknown, meter: unknown, requested: InvocationLimits, outer: Work | null = null): DecodeInvocation {
   const counts = meterOf(meter);
-  const limits = requested === INVOCATION_LIMITS ? requested : loweredInvocation(requested);
+  const limits = loweredInvocation(requested);
   if (domain !== "root" && domain !== "call") throw new TypeError("the domain is \"root\" or \"call\"");
   const input = itemInput(bytes, expected);
   counts.items++;

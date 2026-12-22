@@ -5,6 +5,7 @@ import { isRequest, sameRequest, type Request } from "../request.ts";
 import { compareBytes, equal, ExecutionLimit, Work } from "../restricted.ts";
 import type { Totals } from "./totals.ts";
 import { extent, latin1, owned } from "./octets.ts";
+import { arrayLength } from "./host.ts";
 
 /** Local ceilings of one call, inclusive. A private execution policy, not a wire rule. */
 export const MAX_ROSTER = 1_024;
@@ -150,13 +151,6 @@ export interface State {
 function key32(work: Work, value: unknown, what: string): Uint8Array {
   if (extent(value) !== 32) throw new TypeError(`${what} must be a 32-octet Uint8Array`);
   return owned(work, value, 32);
-}
-
-// A proxy around an array can report a length that no actual array could have.
-function arrayLength(array: readonly unknown[]): number {
-  const n = array.length;
-  if (!Number.isInteger(n) || n < 0 || n > 0xffff_ffff) throw new TypeError("invalid array length");
-  return n;
 }
 
 export interface Entry {

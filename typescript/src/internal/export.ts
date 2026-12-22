@@ -16,6 +16,7 @@ import { rootBorrowed } from "./root.ts";
 import { envelope, headSize, ItemWriter, stringSize } from "./wire.ts";
 import { compareOctets, hexOf, orderOctets } from "./octets.ts";
 import { exposeCounts } from "./counts.ts";
+import { lowerLimits } from "./host.ts";
 
 const exportKey = Symbol("export");
 /** Throws TypeError unless key is this module's own. */
@@ -36,15 +37,7 @@ export const EXPORT_LIMITS: ExportLimits = Object.freeze({ selections: 65_536, o
 
 /** Each limit a nonnegative integer no greater than its default, both supplied. Otherwise TypeError. */
 export function loweredExport(limits: unknown): ExportLimits {
-  if (limits === EXPORT_LIMITS) return EXPORT_LIMITS;
-  if (typeof limits !== "object" || limits === null) throw new TypeError("limits must be an object");
-  const out: Record<string, number> = {};
-  for (const k of ["selections", "octets"] as const) {
-    const n: unknown = (limits as Record<string, unknown>)[k];
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > EXPORT_LIMITS[k]) throw new TypeError("a limit can only be lowered");
-    out[k] = n;
-  }
-  return Object.freeze(out as unknown as ExportLimits);
+  return lowerLimits(EXPORT_LIMITS, limits, "a limit");
 }
 
 // ---------------------------------------------------------------------------------------------
