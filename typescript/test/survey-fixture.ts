@@ -90,7 +90,7 @@ export interface DetailModel {
   readonly S: Comp[];
   readonly wanted: Letter[];
   readonly probes: { readonly comp: Comp; readonly key: Letter; readonly unavailable: boolean }[];
-  readonly reports: { readonly comp: Comp; readonly key: Letter; readonly unavailable: boolean; readonly demand: number }[];
+  readonly reports: { readonly comp: Comp; readonly key: Letter; readonly unavailable: boolean; readonly demand: number; readonly qualification?: string }[];
   readonly eligible: Letter[];
   readonly stricts: { readonly comp: Comp; readonly key: Letter; readonly rows: readonly Hit[] }[];
   readonly found: { readonly hit: Hit; readonly copies: readonly (readonly [number, number])[] }[];
@@ -201,7 +201,7 @@ export function verifySurvey(claim: Claim, o: SurveyRun = {}, recipient?: Recipi
 const QUALIFICATION = "none-observed";
 export const foundPayload = (d: DetailModel, w: World = W) => ar(...d.found.map((f) => ar(refKey(w.ref[f.hit.ref]!), pointerHex(w, f.hit))));
 export const detailReportsPayload = (d: DetailModel, w: World = W) =>
-  ar(...d.reports.map((r) => ar(tx(r.comp), tx(r.unavailable ? "unavailable" : "complete"), ar(bs(w.ref[r.key]!)), tx(QUALIFICATION))));
+  ar(...d.reports.map((r) => ar(tx(r.comp), tx(r.unavailable ? "unavailable" : "complete"), ar(bs(w.ref[r.key]!)), tx(r.qualification ?? QUALIFICATION))));
 export const eligiblePayload = (d: DetailModel, w: World = W) => ar(...d.eligible.map((k) => ar(bs(w.ref[k]!))));
 export function surveyField(m: SurveyModel, label: string, w: World = W): readonly [string, string, string] {
   switch (label) {
