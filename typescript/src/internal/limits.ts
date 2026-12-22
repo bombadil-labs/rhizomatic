@@ -1,5 +1,5 @@
-// Defaults read during module initialization. The Basis calculation and the modules that check
-// its private key import each other. These constants must be available whichever loads first.
+// Defaults read during module initialization. These constants must be available whichever module
+// loads first.
 import type { InvocationLimits } from "./invocation.ts";
 import type { SequenceLimits } from "./sequence.ts";
 import { LIMITS } from "./totals.ts";

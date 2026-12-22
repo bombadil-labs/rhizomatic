@@ -31,7 +31,7 @@
 
 import { compareSequence, type Demands, DemandsWork } from "./demands.ts";
 import type { Column } from "./internal/acquire.ts";
-import { requireProgramKey } from "./internal/program.ts";
+import { requireProgramKey } from "./internal/keys.ts";
 import type { SequenceStep } from "./internal/sequence.ts";
 import type { IndexName } from "./request.ts";
 import type { Value } from "./value.ts";

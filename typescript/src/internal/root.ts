@@ -14,7 +14,7 @@ import { INVOCATION_LIMITS, compareRootBytes } from "./invocation.ts";
 import {
   bindRootWith, lowered, PROGRAM_LIMITS, type BoundRoot, type ProgramGraph, type ProgramLimits, type RootHook, type RootLevel, type Site,
 } from "./program.ts";
-import { requireCallsKey } from "./calls.ts";
+import { requireCallsKey } from "./keys.ts";
 import { requireExportKey } from "./export.ts";
 import { ProgramWork } from "./program-work.ts";
 import { selectionChoices, type Selection } from "./publication.ts";

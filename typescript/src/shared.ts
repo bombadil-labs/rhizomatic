@@ -79,7 +79,7 @@ import type { Correction } from "./correct.ts";
 import type { DemandEntry, Demands, DemandsWork } from "./demands.ts";
 import { DemandsWork as Meter } from "./demands.ts";
 import type { Column } from "./internal/acquire.ts";
-import { requireProgramKey } from "./internal/program.ts";
+import { requireProgramKey } from "./internal/keys.ts";
 import { KINDS, runShared, type SharedState, type SharedStep } from "./internal/shared.ts";
 import type { IndexName, Request } from "./request.ts";
 import type { StrictRead } from "./strict.ts";

@@ -17,14 +17,8 @@ import {
   basisRequest, basisRequests, basisRestriction, basisRestrictions, basisSlots, isBasis, type BasisItem,
 } from "./basis.ts";
 import { graphBodies, type CheckedBody, type CheckedLink, type ProgramGraph } from "./program.ts";
-import { requireCalculationKey } from "./calculation.ts";
-
-// Only this module opens the checked bodies of a graph (./program.ts, graphBodies); it hands them
-// on with a description to the Basis calculation alone (inputsStateFor, ./calculation.ts).
-const inputsKey = Symbol("basis inputs");
-export function requireInputsKey(key: unknown): void {
-  if (key !== inputsKey) throw new TypeError("only the Basis input check reads a graph's checked bodies");
-}
+import { inputsKey, requireCalculationKey } from "./keys.ts";
+export { requireInputsKey } from "./keys.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -36,7 +30,7 @@ export function requireInputsKey(key: unknown): void {
 export interface InputsLimits {
   readonly instances: number;
 }
-// Written out, not read from ./program.ts: the two modules are in one import cycle.
+// Written out, not read from ./program.ts.
 export const INPUTS_LIMITS: InputsLimits = Object.freeze({ instances: 256 });
 
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */

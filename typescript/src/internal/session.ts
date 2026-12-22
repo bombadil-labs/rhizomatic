@@ -10,7 +10,7 @@ import { sealProgramSequence, type Sequence } from "../sequence.ts";
 import { setSize, type Value } from "../value.ts";
 import { startSequence } from "./decisions.ts";
 import { DemandsWork } from "./demands.ts";
-import { requireProgramKey } from "./program.ts";
+import { requireProgramKey } from "./keys.ts";
 import { ResponseWork } from "./response.ts";
 import type { CheckedColumns, SequenceLimits } from "./sequence.ts";
 

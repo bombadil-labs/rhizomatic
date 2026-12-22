@@ -31,8 +31,7 @@ import {
   type SourceRead,
 } from "./internal/decisions.ts";
 import { DemandsWork, type Demand } from "./internal/demands.ts";
-import { requireProgramKey } from "./internal/program.ts";
-import { requireSharedKey } from "./internal/shared.ts";
+import { requireProgramKey, requireSharedKey } from "./internal/keys.ts";
 import type { StepRun } from "./internal/sequence.ts";
 import type { IndexName } from "./request.ts";
 import type { BoundRule, RuleJudgment, Value } from "./value.ts";

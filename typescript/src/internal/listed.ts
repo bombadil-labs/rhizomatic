@@ -12,17 +12,12 @@ import { runListedJoint } from "./decisions.ts";
 import { DemandsWork, type Snap } from "./demands.ts";
 import { LIMITS as JOINT_LIMITS, type Limits as JointLimits } from "./totals.ts";
 import type { Qualification } from "../evidence.ts";
-import { requireCallsKey } from "./calls.ts";
+import { listedKey, requireCallsKey } from "./keys.ts";
 import { checkProof } from "../proof.ts";
 import { requestOctets, type Request } from "../request.ts";
 import { equal, ExecutionLimit, type Work } from "../restricted.ts";
 import { ValueWork } from "../value.ts";
-
-const listedKey = Symbol("listed coverage");
-/** Only this module may take decided coverage states out of the 3.20 comparison. */
-export function requireListedKey(key: unknown): void {
-  if (key !== listedKey) throw new TypeError("only the listed coverage check reads decided states");
-}
+export { requireListedKey } from "./keys.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits

@@ -6,7 +6,8 @@
 
 import { ExecutionLimit, Unimplemented, Work } from "../restricted.ts";
 import { compareValues, ValueWork, type Value } from "../value.ts";
-import { requireProgramKey, type Site } from "./program.ts";
+import { requireProgramKey } from "./keys.ts";
+import type { Site } from "./program.ts";
 
 /** One exposed field: an exact root output label and its full checked value, type included. Borrowed, never copied. */
 interface ObservedField {

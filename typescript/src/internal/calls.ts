@@ -40,13 +40,7 @@ import { loweredVerify, prepareSupply, verifyMeter, type Answer, type Supply } f
 import { replayEqualityOctets, sameReplayItemWith } from "./replay.ts";
 import { basisEqualityOctets, sameBasisWith } from "./basis.ts";
 import { replayRecordEvaluation, replayRecordReplay } from "./retain.ts";
-
-// Only this recorder can obtain the root writer and continue into a child. As with
-// programKey, the two helpers check this key only at run time.
-const callsKey = Symbol("calls");
-export function requireCallsKey(key: unknown): void {
-  if (key !== callsKey) throw new TypeError("only the call recorder can continue an authorized root");
-}
+import { callsKey } from "./keys.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
