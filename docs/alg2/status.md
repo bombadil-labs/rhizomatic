@@ -11408,3 +11408,12 @@ compared all six resulting items with a fresh run on Node
 24.14.0. [4.30](4-30-inventory.md) is the sole build brief.
 If the four-level refusal checks land, revisit the incomplete
 row in the Unit 4 inventory then.
+
+### After Unit 4 · Review nested scopes and views
+
+Myk asked to revisit containers and peers together with
+HyperSchema : HyperView :: Schema : View after Unit 4.
+The [roadmap](../../ALG2.md#scope-and-resolution-after-unit-4)
+places this discussion before Unit 5. Bring the evidence
+from the Unit 4 exit review. Leave the choice of abstractions
+open. The agreed 4.30 build at `31ec178a` continues unchanged.
