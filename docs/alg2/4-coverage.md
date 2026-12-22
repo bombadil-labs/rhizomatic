@@ -1,9 +1,9 @@
 # Unit 4 · What can a reader check?
 
-**Working inventory at [#390](https://github.com/bombadil-labs/rhizomatic/pull/390).**
+**Exit review at [#391](https://github.com/bombadil-labs/rhizomatic/pull/391).**
 The private TypeScript witness exercises all 15 instruction
-tags. Keep Unit 4 open. Two refusals still need
-an account of where they can arise.
+tags. The table now accounts for all seven refusal reasons.
+Two require controlled inputs to reach the execution paths.
 
 ## Reading the table
 
@@ -17,7 +17,7 @@ choices and compares the reconstructed items, including the
 Basis with its designated candidates. This does **not** grant
 an Answer recipient permission to inspect a candidate.
 
-A row below names a case with successful offline verification
+Each program row below names a case with offline verification
 at Answer, Candidates, Basis and Replay. These are four distinct
 bound questions. Projecting one Replay to Answer alone would
 establish only one of the four. Separate tests of the public
@@ -37,8 +37,8 @@ instructions, reducer declarations on those instructions,
 visited rule sites and reached expression operators. Count
 a verification only after all three item comparisons pass.
 Use this to locate tests, never to generate expected results.
-The search was selective. A blank means evidence still needed
-here, even if another test already covers it.
+The search was selective. The links below include later
+cases that filled gaps in that first pass.
 
 ## Program forms
 
@@ -79,9 +79,8 @@ Check the [invocation](../../spec/alg2/13-invocations.md),
 [demanded inputs](../../spec/alg2/14-basis.md) and
 [verification inputs](../../spec/alg2/15-replay.md) separately.
 The middle column covers all four levels or identifies
-a check common to them before level selection. An open
-cell means we still need to locate or add that check. A partial case in the last column gives a starting
-point. Seeing one choice at four levels does not establish
+a check common to them before level selection.
+Seeing one choice at four levels does not establish
 that a change of choice was tested four times.
 
 | Choice or outcome | Evidence at four levels or before level selection | What to compare or where to look |
@@ -107,10 +106,10 @@ that a change of choice was tested four times.
 | `unsupported` | Before level selection, [P3](../../typescript/test/refusal.test.ts) | Program at the root or under an unused import. Failed publication admission gives no item |
 | `invalid-program` | Before level selection, [unused branch](../../typescript/test/refusal.test.ts) | Missing import, malformed declaration, faulty output or instruction. Check every step in the result |
 | `invalid-binding` | [Twin](../../typescript/test/root-faults.test.ts) at binding and [Survey §58](../../typescript/test/inventory-refusals.test.ts#L114) | Deny the probe flow at detail. Full refusal bytes and no source callbacks |
-| `identity-conflict` | Open | [Handoff calls](../../typescript/test/handoff-calls.test.ts) uses a controlled collision |
+| `identity-conflict` | [One §17](../../typescript/test/symbolic.test.ts) at 13 and 24 | Only earlier instructions supplied a's body. [Handoff calls](../../typescript/test/handoff-calls.test.ts) separately crosses a call |
 | `incomplete` | [Survey §58](../../typescript/test/inventory-refusals.test.ts#L87) | Same site as the denied probe flow. Two all deliveries and ten pointers probes precede the refusal |
 | `ambiguous` | [Unique §§44–45](../../typescript/test/unique-outcomes.test.ts) | Same refusal bytes and full site |
-| `cycle` | Open | [Standing](../../typescript/test/standing.test.ts) exercises the standalone case |
+| `cycle` | [One §17](../../typescript/test/symbolic.test.ts) at 24 | The extra dispute closes the cycle only after all deliveries. [Standing](../../typescript/test/standing.test.ts) checks graphs separately |
 
 For the last seven rows use [10 §1](../../spec/alg2/10-observations.md)
 and [12 §1](../../spec/alg2/12-result-bytes.md). Compare the
@@ -120,7 +119,7 @@ and test the common refusal where it occurs. A reader that
 accepts the [shape of the item](../../typescript/test/result-order.test.ts)
 alone cannot establish why the program refused.
 
-## What remains
+## Limits of the evidence
 
 [4.30](4-30-inventory.md) closed the [Unit 3 cost findings](status.md#unit-3-exit-decision).
 [Guarded lookups](../../typescript/test/batch-limits.test.ts#L380)
@@ -131,10 +130,16 @@ check both the charge and the actual metered copies.
 [4.31](4-31-bindings.md) checked the binding changes in
 [Relay and Window](../../vectors/alg2/replay.md#59-who-authorized-the-unused-call).
 [4.32](4-32-selection-refusals.md) covered selection before
-any level, including invalid binding at the root. Only
-the two execution cases with symbolic inputs remain. Keep evidence
-for abstract conflicts and cycles separate from what
-a recipient can reproduce with signed bodies.
+any level, including invalid binding at the root.
+
+[4.33](4-33-symbolic-refusals.md) exercises execution at each
+level. [Result bytes §17](../../vectors/alg2/result-bytes.md#17-which-failure-was-reached)
+supplies a symbolic address or a decided pair. The tests check
+the actual inputs at the two boundaries. A reader can compare
+the full refusal items. Neither substitution is in the signed
+file. Separately, [Basis §22](../../typescript/test/incoming.test.ts)
+checks a claimed graph. Declining that calculation produces
+no reason or site to send.
 
 ## Two offline changes of rule
 
@@ -149,7 +154,9 @@ a recipient can reproduce with signed bodies.
   endpoints](../../typescript/test/support-handoff.test.ts).
   At Restore the withdrawal is itself suppressed. Start and
   Restore agree even on support, concealing the loss of b at
-  Withdraw. [AT delivery](../../typescript/test/at-handoff.test.ts)
+  Withdraw. [Both decisions at Restore](../../typescript/test/handoff.test.ts#L720)
+  explain how m suppresses n and makes n's suppression of b
+  ineffective. [AT delivery](../../typescript/test/at-handoff.test.ts)
   uses stipulated locations.
 - [Connect to Loose](../../vectors/alg2/files.md#8-which-two-empty-answers-does-a-change-of-rule-need).
   [Two missing answers](../../typescript/test/fork-loose-answers.test.ts)

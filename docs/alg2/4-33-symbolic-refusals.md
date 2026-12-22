@@ -1,6 +1,6 @@
 # 4.33 · Which failure was reached?
 
-**Agreed** for [Unit 4](../../ALG2.md#unit-4). One private
+**Landed in [PR #391](https://github.com/bombadil-labs/rhizomatic/pull/391) · historical brief** for [Unit 4](../../ALG2.md#unit-4). One private
 TypeScript PR by Opus 5.6. Only typescript/test may change.
 
 A colleague reports a cycle in the withdrawal example.

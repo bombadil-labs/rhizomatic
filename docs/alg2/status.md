@@ -11691,3 +11691,127 @@ Astra repeated the disposable experiment on Node 24.0.0
 and 24.14.0. On each, all 128 runs matched the callback
 prefixes and standing visits. Each level reproduced the
 revised digest. This supersedes the proposal counts above.
+
+### 4.33 landed · Which failure was reached?
+
+[PR #391](https://github.com/bombadil-labs/rhizomatic/pull/391)
+landed at `fecb4627` on `674df057`. The tree matches
+`b254fbdc`. Opus 5.6 built `30decf8a`. Astra added checks
+on the two substituted inputs. A fresh Opus 5.5 from the
+builder's model family reviewed both commits and recommended
+merge. Seven TypeScript test files were added. The signed
+file, witness and portable claims stayed unchanged.
+
+The reviewer independently encoded the five refusal items
+and the 2,273 octets at each level. The four levels gave
+124 refusals and four successes. Missing delivery 16 and
+missing delivery 17 both give the same 66 octets. The
+reason and full instruction path identify the failure.
+A recipient needs more evidence to identify which question
+went unanswered. Neither symbolic case establishes anything
+new about the signed file.
+
+Builder and reviewer passed typecheck and 6,902 tests on
+Node 24.0.0 and 24.14.0 at their respective revisions.
+Astra repeated the 16 focused tests and typecheck on both
+versions. All three compared the 101 claims with the base
+byte for byte. [TypeScript CI](https://github.com/bombadil-labs/rhizomatic/actions/runs/50988572499/job/157413392315)
+passed on the reviewed head.
+
+**Check the inputs even when the failure agrees.** Filing
+n with b in the test for n with a still gave a conflict.
+Replacing the added dispute with a suppression still gave
+a cycle. Astra demonstrated both gaps. The reviewer repeated
+both changes and disabled each new assertion separately to
+show what caught it. Resetting the comparison at the start
+of correction changed the outcome for n with a. Only
+earlier instructions supplied a's body.
+
+Some faults in the builder's 21 trials changed only local
+work. Delaying a conflict until the next batch can leave
+the outcome intact. The arrival of a before b at 13, the
+322 entries per level and standing's b, a, n lookup order
+belong to this TypeScript plan. Preserve the distinction
+when preparing the Rust export. The reviewer did not repeat
+the header reissue trial. The builder issued that request
+twice and discarded the extra result.
+
+## Unit 4 exit review
+
+Astra proposes accepting [Unit 4](../../ALG2.md#unit-4)
+for the private TypeScript witness at `fecb4627`.
+The [coverage table](4-coverage.md) links the 15 instructions,
+six reducers, expressions, correction rules, indexes, bindings
+and seven refusal reasons to their examples. Ask separately
+whether a run was authorized at each level and what its
+recipient can inspect. Selection can fail before the caller
+chooses a level. Two execution failures use symbolic inputs.
+
+### What ran
+
+Astra used a clean export without test helpers to run the
+[seven commands](../../typescript/trials/handoff/README.md).
+An offline install with development packages omitted added
+only the runtime dependency. Node 24.0.0 and 24.14.0 gave
+byte-identical stdout for each command. Statuses in guide
+order were 0, 1, 1, 0 for One and 0, 0, 1 for the fork.
+On 24.14.0 Astra also ran 907 focused tests in 53 files
+and 40 in handoff.test.ts. All passed. Together these cover
+the 46 test files linked in the table plus eight related
+files. The independent full runs on the matching PR tree
+are recorded above.
+
+### What changes when a reader changes a rule?
+
+**One to Two.** The reader can verify One from 54 members
+in 41,847 octets under the reader's own choices. A separately
+authorized run reproduced Replay `ef150741…`. Two uses
+the same 21 responses. The first different result is at
+instruction 28, after all evidence requests. Both rules
+measure 1,000 ms against 800 ms and count one surviving
+mapping. Two requires two mappings. Its run succeeds with
+no verdict and Replay `90bb631c…`. The reader supplies
+Two, its grant and its terms separately. One's publication
+gives Two no authority.
+
+Removing member 21 removes the archive observation about n.
+The old report fails verification without a refusal site.
+Fresh runs of One and Two each give `incomplete` at 24.
+M's own empty response cannot answer for the archive.
+
+The reader supplied Start Candidates separately, stipulating
+their origin for each rule. Comparing Start to Withdraw
+confirmed loss of b under One (`b3050856…`) and loss of
+the verdict under Two (`906af38d…`). The separate
+[three-snapshot tests](../../typescript/test/support-handoff.test.ts)
+show no change from Start to Restore in either comparison.
+The [decisions at Restore](../../typescript/test/handoff.test.ts#L720)
+explain why. The rule still says n suppresses b. Now m
+suppresses n, so b stands again. Comparing endpoints alone
+would miss the intervening loss.
+
+**Connect to Loose.** In [private tests](../../typescript/test/fork-loose-answers.test.ts)
+Loose at 01 admits b through mapping m. It needs two new
+incoming answers about b. With neither or just one the run
+refuses at 37. Both tools reply with the same empty bytes,
+already found elsewhere in the export. Only the two
+authorized deliveries for these exact questions complete
+the run. The reader can trace the extra ship through m to b
+in the new file. Connect still verifies independently.
+
+### Boundary of the proposed decision
+
+The [archive inventory](inventory.md) carries forward
+partial transfer, empty versus missing answers, pinned
+rules and changes over time. The witness uses fresh runs,
+explicit grants and evidence per question. Persistent
+storage, recovery from native repository history and
+live accounts remain ahead. The guide uses synthetic data
+and a supplied fork. Export generation, AT carriage and
+the Loose exercise still use private test setup. This review
+cannot establish independent authoring, Rust agreement or
+readiness for publication.
+
+If the exit holds, [review scopes and views](../../ALG2.md#scope-and-resolution-after-unit-4)
+with Myk before choosing a store design. No build brief is
+open during that discussion.
