@@ -9,7 +9,7 @@ import { type Ty, typeLevels, typeNodes } from "./rep.ts";
 /** Type-node visits of structural type equality in one call of checkExpression, inclusive. */
 export const MAX_CHECK_VISITS = 1_048_576;
 export const MAX_CONVERSION_OCTETS = 1_048_576;
-export const MAX_COMPARISON_OCTETS = 16_777_216;
+export const MAX_COMPARISON_OCTETS = 1_073_741_824;
 
 export interface ProgramOccurrences {
   readonly limit: number;

@@ -698,7 +698,7 @@ describe("3.5 review gaps", () => {
     const small = make(text, T("a".repeat(64)));
     const ok = opRan(op, [["A", rows], ["p", small], ["q", small]]);
     assert.equal(ok.resultSize, 200);
-    const large = make(text, T("a".repeat(100_000)));
+    const large = make(text, T("a".repeat(3_000_000)));
     assert.throws(() => runOperation(op, [["A", rows], ["p", large], ["q", large]]), ExecutionLimit);
   });
 
