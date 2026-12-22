@@ -1,4 +1,4 @@
-// Sizes and writes the items of the encoding profile in the shortest form: spec/alg2/02-assertion-bytes.md §1.
+// Shortest-form CBOR sizing and writing: spec/alg2/02-assertion-bytes.md §1.
 
 import { width } from "../assertion.ts";
 import { Writer } from "../restricted.ts";

@@ -1,37 +1,4 @@
-// Which corrections still act? The standing step of spec/alg2/08-discovery.md §§3, 5 and 6 over an
-// already decided graph, under the local policy of docs/alg2/3-28-standing.md.
-//
-// standing takes a checked D of type Set({ref Ref}), a synchronous lookup by target Ref and an
-// optional StandingWork. The caller has already explored the actual answers, grouped every
-// occurrence of each ordered pair, settled identity and coverage and decided each pair. The lookup
-// is a local index of those decisions. It establishes neither authority nor completeness and no
-// host function is a rule of the language. No store, hash or proof is consulted here.
-//
-// Check D's handle, the meter, D's exact schema and the lookup even on empty D. Ask once
-// per reached Ref, including leaves, with one fresh 32-octet copy and no receiver. Each group
-// contains one record per source. An empty group is complete. A null group or null disposition
-// returns incomplete immediately, before checking for an admitted cycle.
-//
-// The traversal follows disputes and suppressions. It records ignored pairs without following
-// them. On a complete acyclic graph, an admitted pair acts iff its source stands, and a target
-// stands iff it has no effective suppressor. Judge sources before their targets.
-//
-// The opaque run retains D, survivors, causes, decisions and links in the actual Set orders.
-// Every reached target has a causes row. Its links include decisions without effect. Each
-// decision links back to its source if reached, even when that pair alone would not reach it.
-// Inspection copies only the requested fields and lists.
-//
-// Malformed inputs throw TypeError. Each group must have own entries, read once in order.
-// Copy each source by actual extent before reading its disposition. Host exceptions propagate.
-// Bad inspection positions throw RangeError. ExecutionLimit stops a call above 65,536 pairs
-// or 65,536 expanded nodes in any one output. The group length is charged before entry reads.
-// Output limits follow completeness and cycle checks.
-//
-// With fixed-width Ref keys and expected constant-time indexing, traversal and judgment use
-// linear work and space. The checked Value constructor copies Refs and orders each set. Its
-// comparisons include adjacent checks for duplicates. The link pass inspects causes and
-// decisions once. Temporary copies outside the meter include D's Refs, lookup arguments,
-// supplied sources, the two inspected relations, adjacency arrays and 32- or 64-unit index keys.
+// Standing step over a decided correction graph: spec/alg2/08-discovery.md §§3, 5 and 6.
 
 import { isValue, type Value } from "./value.ts";
 import { DISPOSITIONS, LIMITS, runStanding, StandingWork, type GroupLookup, type Judged } from "./internal/standing.ts";
@@ -138,7 +105,6 @@ export function isStanding(x: unknown): x is Standing {
   }
 }
 
-/** Judges D against the decided groups of lookup (see the module comment). */
 export function standing(candidates: Value, lookup: GroupLookup, meter: StandingWork = new StandingWork()): StandingResult {
   if (!isValue(candidates)) throw new TypeError("D must be a checked Value");
   const result = runStanding(candidates, lookup, meter, LIMITS);

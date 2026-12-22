@@ -1,5 +1,4 @@
-// The merge of received rows behind the strict and the pointer union: spec/alg2/04-coverage.md §4
-// and 08-discovery.md §2.
+// Row merge behind strict and pointer unions: spec/alg2/04-coverage.md §4 and 08-discovery.md §2.
 
 import type { P } from "./rep.ts";
 
@@ -13,12 +12,7 @@ export interface ReceivedRows {
   readonly links: (groups: ArrayLike<number>) => { starts: Uint32Array; demands: Uint32Array; rows: Uint32Array };
 }
 
-/**
- * Pairs are numbered in response order, then row order. Each response is already sorted by
- * `compare`. A balanced merge of adjacent runs links equal rows as it goes: every pair on the left
- * is lower than any on the right, so a group's links ascend without another comparison. The caller
- * bounds the sum of `sizes` first, because arrays of that length are allocated here.
- */
+/** Responses are pre-sorted; balanced merge links equal rows with left indices < right so each group's links ascend automatically. */
 export function receivedRows(
   sizes: Uint32Array,
   rowOf: (response: number, row: number) => P,

@@ -1,10 +1,3 @@
-// Slice 3.50 (docs/alg2/3-50-ordered-choices.md), evidence 2: Choose of vectors/alg2/replay.md §25, the
-// Engineering-first choice of pressure test 1. The hand model of ./choose-fixture.ts derives each
-// row of §25's table from the case data before any witness call; the expected Answer and Candidates
-// of each run are Prefer's at the same mask and preference, which ./prefer.test.ts checks against the
-// published digests. Every run is retained at Replay, its Basis calculated after the bytes travel,
-// and verified offline on the recipient's own holdings with every original route closed.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest } from "../src/basis.ts";

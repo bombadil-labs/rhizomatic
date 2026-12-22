@@ -1,25 +1,3 @@
-// Slice 4.27 (docs/alg2/4-27-loose.md), evidence 3 and 4: what Loose reused and what it added, each
-// element of its answer followed to signed bodies on execution and again after transport, and the
-// faults of Connect that stop the attempt before Loose starts.
-//
-// One tracer serves both sides. On execution it follows the run's own links, contributors, shared
-// entries and correction. After transport it follows the calculation of the Basis decoded from the
-// new export, verified from that file alone under the recipient's own statement of Loose's claim.
-//
-// Derivations (recorded for the isolated Rust export):
-// - 39 collects values from the contributors of 38 in order m,b / m,e / n,s (observations §8): block
-//   from 2, ship from 0 and 1. Connect at 01 has m,e / n,s: block from 1, ship from 0.
-// - 38 keeps the rows of 35 whose source survives 37. 35 and 34 are one to one here. 33 joins the
-//   others (32: b, e, s by source Ref) with the dictionary (25: m, n). Connect compares the value
-//   pointer's role with the mapping's field: (1,0), (2,1). Loose does not: (0,0), (1,0), (2,1).
-// - 32 keeps, of the two pointers of each filed Ref, the one that is not the filing. In typed order the
-//   pointer without a context comes first (None before Some), so it is response row 0 of pointers(y).
-// - The authored positions (two tools §1): b subject 0, verdict 1; e subject 0, status 1; s verdict 0,
-//   subject 1; m filingRole 0, context 1, valueRole 2, destination 3, so m asks for status.
-// - 27 in E answers b, r, e and in S answers s: the filings are rows 0, 2 and 0.
-// - 37 reaches b, e, s in Ref order (b only in Loose), each asked in E then S; all six are empty.
-// - Table positions of these entries follow from the hand table (./fork-loose-fixture.ts).
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { type BasisItem, basisRequest, basisRequests, projectBasis } from "../src/basis.ts";
@@ -87,9 +65,6 @@ const trial = once(() => {
     verified: { connect: fork.prior!.verified!, loose: own.verified! },
   };
 });
-
-// ---------------------------------------------------------------------------------------------
-// Two sides, one tracer
 
 /** One supporting response row: its table entry, the row there, and the position of the key that asked. */
 interface Hit { readonly entry: number; readonly row: number; readonly key: number }
@@ -315,8 +290,6 @@ function proofAt(evaluation: ReplayItem, ref: Uint8Array): number {
   const all = Array.from({ length: evaluationAuthentications(evaluation) }, (_, i) => evaluationAuthentication(evaluation, i));
   return one(all.flatMap((x, i) => (hex(x.ref) === hex(ref) ? [i] : [])));
 }
-
-// ---------------------------------------------------------------------------------------------
 
 describe("evidence 3: what was reused and what was added", () => {
   test("all 21 reused entries byte for byte: component, binding, q, response, authority, coverage bodies and proofs", () => {

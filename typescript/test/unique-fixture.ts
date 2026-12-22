@@ -1,55 +1,3 @@
-// Hand fixtures for slice 3.60 (docs/alg2/3-60-unique.md): Unique of vectors/alg2/replay.md §44 on
-// supplied relations, UniqueCite of §45 over Cite (§43) and Pointed (§39) on the two stores of §22,
-// and an independent hand model of every attachment, support row and Positions stream. Every program
-// item is assembled here by the hand encoders of ./hand.ts, ./policy-fixture.ts and ./calls-fixture.ts
-// from the notation that §§44–45 print. The model reads only fixture data (the five asked rows of §44
-// and a's four pointers of discovery §8 in seen order) and never calls witness code.
-//
-// Derivations recorded for the Rust export (private controls of this slice):
-//
-// - Unique declares asked Set({id Text, role Text, target Target}) and available, Pointed's witnesses
-//   type Set({key {ref Ref}, value Pointer}). found = ["attach", ["asked"], ["available"], E, F] with
-//   E = {role row.role, target row.target} and F = {role row.value.role, target row.value.target};
-//   shown projects found.rows to {right row.right}. Outputs support (shown.rows) then details
-//   (found.rows). 655 octets. found's result type is Set({left R, right Option(W)}).
-// - The asked rows sort by id, so bit i of the left mask is asked position popcount(mask below i).
-//   Available is a's four seen rows (authored 0, 1, 3, 2 in seen order) filtered by bit authored, in
-//   seen order; the local number is the position among the survivors.
-// - Right keys: authored 0 and 1 give (uses, Ref(f)); 2 gives (quotes, Ref(f)); 3 gives
-//   (uses, Occurrence(f,0)). a asks (quotes, Ref(a)), which no right row has. b and c ask (uses,
-//   Ref(f)), d (quotes, Ref(f)) and e (uses, Occurrence(f,0)).
-// - Refusal: some requested key has two right rows. Only (uses, Ref(f)) can have two, from authored
-//   0 and 1 together (right masks 3, 7, 11, 15: four), and only b or c request it (left masks with
-//   bit 1 or 2: 32 − 8 = 24). 24 × 4 = 96 refusals; 512 − 96 = 416 successes.
-// - Success: one details row per asked row in id order, right None or Some(the whole right row).
-//   shown coalesces equal {right} rows: None first (01 §1 Option order), then each distinct Some in
-//   witness order, which is the local (seen) order. The support count is
-//   [any miss] + |distinct hit locals|.
-// - Attachments over successes: Σ popcount(left) over successes. Successful left masks: the 8 masks
-//   without b or c (popcount sum 8 × 1.5 = 12) give 12 × 16 = 192; the other 24 give
-//   Σ popcount = 80 − 12 = 68 over 12 right masks each, 68 × 12 = 816. 192 + 816 = 1,008.
-//   Some: a never hits. d hits with bit 2 (8 of 16 right masks), e with bit 3 (8 of 16), b and c
-//   with exactly one of bits 0 and 1 (8 of the 12 surviving masks). d: 16 left masks with bit 3;
-//   those without b, c (4) over 16 right masks and the 12 others over 12: 4 × 8 + 12 × 6 = 104
-//   (bit 2 holds in 6 of the 12 masks that are not 3, 7, 11, 15). e the same, 104. b and c: 16 left
-//   masks each, all with the 12 masks, 8 hits: 16 × 8 = 128 each. 104 + 104 + 128 + 128 = 464.
-// - Work at (31,13): operand rows 5 + 3 (attach) + 5 (shown) = 13. Occurrences: E = record, field,
-//   row, field, row = 5 per left row (25); F = record + 2 × (field, field, row) = 7 per right row (21);
-//   shown = record, field, row = 3 per row (15): 61. found's nodes: type 17 (Set, record, left record
-//   and three scalars, Option, W record, key record and Ref, Pointer record, Option(Text) of two,
-//   four scalars), Set payload 1, five rows of 6 before the witness (row record, left record and
-//   three fields, Option node), witness payloads 9 (None context) for b, c and e at authored 0 and 3,
-//   10 (Some "c") for d at authored 2: 17 + 1 + 30 + 37 = 85.
-// - (31,15): all 25 + 28 = 53 key occurrences run, then b finds a group of two.
-// - UniqueCite: available = the union of the two selections (§43's both.rows), mask = bits of x and
-//   y below 4. Refusals only at asked 31 with {x, y} = {0, 1}: (31,0,1) and (31,1,0). Attachments
-//   over the 48 successes: asked 31 has 5 per run over 23 runs (115) and asked 25 has 3 over 25 (75):
-//   190. Some: d with authored 2 in {x,y}, e with 3, b and c with 0 or 1 alone (not both).
-// - UniqueCite at (31,0,0): operand rows 1 (keys to cite) + 12 (two Pointed children: keys argument,
-//   read keys, four seen rows) + 2 (union operands) + 6 (asked and available to unique) + 6 (attach)
-//   + 5 (shown) = 32; occurrences 3 (who, x, y to cite) + 2 × (2 + 44) + 25 + 7 + 15 = 142; shared
-//   result nodes 18 + 30 + 9 + 9 = 66. At (31,0,1) two right keys: 3 + 92 + 25 + 14 = 134.
-
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ar, bs, clean, hex, int, rec, opt, sha, tg, tx, unhex, REF_KEY_T, POINTER_T } from "./hand.ts";
@@ -69,9 +17,6 @@ import type { Decision } from "../src/program.ts";
 
 export { a, ar, bs, clean, hex, int, sha, tx, unhex, WITNESSES_T, POINTED, CITE, handEvaluation as citeEvaluation };
 export const f = REF.f!;
-
-// ---------------------------------------------------------------------------------------------
-// Unique (§44)
 
 export const W_ROW = rec(["key", REF_KEY_T], ["value", POINTER_T]);
 export const ASKED_ROW = rec(["id", "02"], ["role", "02"], ["target", "0a"]);
@@ -117,9 +62,6 @@ export const askedHex = (rows: readonly AskedRow[]) => ar(ASKED_T, ar(...rows.ma
 /** Available at a mask over authored positions, in seen order. */
 export const availableAt = (mask: number): SeenRow[] => seenRows().filter((r) => mask & (1 << r.position));
 export const availableHex = (rows: readonly SeenRow[]) => ar(WITNESSES_T, ar(...rows.map(witnessRowHex)));
-
-// ---------------------------------------------------------------------------------------------
-// The hand model
 
 export type UniqueModel =
   | {
@@ -189,9 +131,6 @@ export function candidatesHex(m: UniqueModel): string {
 export const AMBIGUOUS_44 = refusalItem("ambiguous", [["instructions", 0]]);
 export const AMBIGUOUS_45 = refusalItem("ambiguous", [["instructions", 1], ["instructions", 0]]);
 
-// ---------------------------------------------------------------------------------------------
-// Running, retaining and verifying Unique
-
 export interface UniqueRun {
   readonly left?: number;
   readonly right?: number;
@@ -233,9 +172,6 @@ export function verifyUnique(claim: Claim, o: UniqueRun = {}, recipient?: Recipi
   const r: Recipient = recipient ?? { ...uniqueInputs(o), ...(o.level === undefined ? {} : { level: o.level }) };
   return verifyAlone(claim, r);
 }
-
-// ---------------------------------------------------------------------------------------------
-// UniqueCite (§45)
 
 export const CITE_PIN_HEX = sha(CITE);
 export const CITE_IFACE = iface(CITE_PARAMS, [decl.slot("u")], [port("claims", CLAIMS_T), port("witnesses", WITNESSES_T)]);

@@ -1,21 +1,3 @@
-// Slice 3.50 (docs/alg2/3-50-ordered-choices.md), evidence 3 through programs: §24's copy example
-// (replay.md, "Follow both copies"), the same after passing the collection through a call, and a child
-// summary called twice with different preferences. Every expectation is derived here from §24's table
-// and the hand model of ./prefer-fixture.ts; each run is followed on execution and again on the
-// calculation of its own Basis.
-//
-// Copies. With all six offers and K, the offers Set is t's m, n, p at 0, 1, 2 (release < z by octets),
-// then z's at 3, 4, 5. Both board rows have count 3 and verdicts [ship, ship, block]; t's come from
-// [0, 2, 1] and z's from [3, 5, 4]. Projecting to {verdicts} merges the two rows into one with
-// contributors [0, 1] (board's rows in result order t, z). Expanding verdicts gives positions 0, 1, 2;
-// following each through both copies gives [0,3], [2,5] and [1,4]. Position 0 never reaches 2 or 5.
-//
-// The calls (private compositions carried forward for the Rust export). Pick, a child, summarizes
-// offers on key with winner = first by O then eq(row.value, param tie) descending; tie is read only in
-// that last term, which never breaks a tie here (m and p are both ships). Its sibling idle lists
-// values and is never selected. The parent calls Pick with preferred K and tie ship (selecting board
-// and again, the same rows) and again with L: winners m (0) and n (1) on the same offers.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationArgument, calculationInstruction, calculationResult } from "../src/calculation.ts";
@@ -142,9 +124,6 @@ describe("§24: follow both copies", () => {
     assert.equal(x.input, listed);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// A child summary called twice
 
 const PICK_T = ar("0d", ar("0e", ar(ar(tx("key"), KEY_T), ar(tx("winner"), ar("0b", OFFER_ROW)))));
 const IDLE_T = ar("0d", ar("0e", ar(ar(tx("key"), KEY_T), ar(tx("l"), ar("0c", "02")))));

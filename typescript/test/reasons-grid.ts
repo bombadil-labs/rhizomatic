@@ -1,9 +1,3 @@
-// Slice 3.55 (docs/alg2/3-55-rule-items.md), evidence 1: one program's 64 runs of vectors/alg2/replay.md
-// §35, in §23's order. Each run is retained, transported and verified offline with the original
-// routes closed, calculated from its own Basis, and every root of every pair is opened on the run
-// and on the calculation. The positions come from the actual links alone and must equal the hand
-// model of ./reasons-fixture.ts, which reproduces §35's digests on its own before the witness runs.
-
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { calculationCorrelate, calculationSourceRow } from "../src/calculation.ts";

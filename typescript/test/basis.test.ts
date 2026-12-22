@@ -1,17 +1,3 @@
-// Slice 4.9 (docs/alg2/4-9-basis-reader.md), evidence 1: vectors/alg2/basis.md §§1–5 at the
-// standalone boundary. Every expected item, length and digest is assembled by the hand encoder of
-// ./basis-fixture.ts and compared with the published hex before the witness reads it. Each
-// accepted item is then rebuilt from the witness's inspection by that encoder and compared byte
-// for byte, and both projections are compared with hand-built result items.
-//
-// The opening questions. Which of five empty responses with one digest answers the archive
-// question at n? (./basis-handoff.test.ts: only entry 4, by its name, index and key.) How can two
-// probes return the same Answer when only one carries a commitment? T and V below: the probe
-// relation keeps a disposition, not rows, so o = {()} in both; only V's table entry carries the
-// digest. Why do "z" and "aa" sort one way as targets in a key and the other way as request
-// names? (./basis-orders.test.ts: a key compares encoded octets, where the Text head carries the
-// length; a name compares its UTF-8 scalars.)
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {

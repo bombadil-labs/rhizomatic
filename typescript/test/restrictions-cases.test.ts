@@ -1,11 +1,3 @@
-// Slice 3.43 (docs/alg2/3-43-restrictions.md), evidence 2–4: programs §§2–4 and 6, the policy call
-// of program bytes §9, invocation E of invocations §2 at the binding level, program bytes §10
-// through the new entry, structural restriction cases, ownership, inspection and the new limits.
-//
-// Programs, values, questions and responses are assembled by the hand encoder and signer of
-// ./hand.ts and the fixtures beside it. Expected sites and decisions are derived by hand from the
-// vectors and the brief in the comments beside each check.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ar, rec, REF_KEY_T, refKey, qHex, tx } from "./hand.ts";
@@ -69,9 +61,6 @@ function denying(...sites: [Decision["kind"], number[], number | null][]) {
   return { decide, seen };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Programs §2: Inspect's undemanded pointers read
-
 describe("programs §2 in a context: key flows at undemanded reads", () => {
   const parent = clean(program({
     params: [decl.param("keys", "relation", I_T)], slots: [decl.slot("evidence")],
@@ -96,9 +85,6 @@ describe("programs §2 in a context: key flows at undemanded reads", () => {
     assert.deepEqual(answered(log), [bodyX(LAB_AT), bodyX(LAB_AT)]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Programs §3: Echo's unused argument and a call with no arguments
 
 describe("programs §3 in a context: argument disclosures", () => {
   const parent = clean(program({
@@ -141,9 +127,6 @@ describe("programs §3 in a context: argument disclosures", () => {
     assert.equal(refusal(runProgramContext(g, ARGS(), ["q"], null, [], [], [], denying(["argument", [], 0]).decide)), `invalid-binding ${ins(0)}`);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Programs §4: authority across calls
 
 describe("programs §4 in a context: authority across calls", () => {
   // The §2 parent selecting present in the call. Lab contains x; LabPublic excludes it (boundary 02).
@@ -229,9 +212,6 @@ describe("programs §4 in a context: authority across calls", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Programs §6: two names for one question, one comparison across calls
-
 describe("programs §6 in a context: a refusal after a passing child", () => {
   const parent = clean(program({
     params: [decl.param("keys", "relation", I_T)], slots: [decl.slot("first"), decl.slot("second")],
@@ -262,9 +242,6 @@ describe("programs §6 in a context: a refusal after a passing child", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Program bytes §9: the value argument of a policy call
-
 describe("program bytes §9 in a context: deny the value argument of the policy call", () => {
   test("Gate's call at instruction 1 discloses q and g; denying it refuses there before any request", () => {
     const g = graphOf(GATE, [POLICY]);
@@ -279,9 +256,6 @@ describe("program bytes §9 in a context: deny the value argument of the policy 
       [["execution", [], null], ["slot", [], 0], ["argument", [], 1]]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Invocations §2: pass one narrowed source, at the binding level with no reads
 
 describe("invocation E at the binding level", () => {
   // P has one indexed slot s and no read; its parent passes s to s. A grandchild variant calls a
@@ -359,9 +333,6 @@ describe("invocation E at the binding level", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Program bytes §10 through the new entry, with no restrictions
-
 describe("program bytes §10 unchanged through the context entry", () => {
   const g = lazyValue(() => graphOf(PARENT_10, [COMPARE_10]));
   const BIND10: Assignment[] = [["lab", [0]], ["engineering", [1]], ["maps", [2]], ["changes", [2, 3]]];
@@ -400,9 +371,6 @@ describe("program bytes §10 unchanged through the context entry", () => {
     assert.deepEqual(runCall(r, 0, 1), { executed: false });
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Structural restrictions over Window (evidence 3). Table R0 E1 A2 M3 D4, plus extras at 5 and on.
 
 /** Window's table with extra columns appended after D, each over an empty store unless given. */
 function wide(f: Five, log: Call[], extra: { name: string; at: Scope; meta?: Parameters<typeof declared>[1]; s?: Store }[]): ContextColumn[] {
@@ -536,10 +504,6 @@ describe("structural restrictions", () => {
 const D_SCOPE: Scope = { source: "4d", revision: "02", boundary: "03" };
 const slotDecision = (p: number[], ordinal: number, columns: number[], parents: number[] | null): Decision => ({ kind: "slot", path: p, ordinal, columns, parents });
 
-// ---------------------------------------------------------------------------------------------
-// Ownership and host shapes (evidence 4)
-
-/** A proxy that counts every property read of an object by key. */
 function counted<T extends object>(target: T, counts: Map<string, number>, prefix: string): T {
   return new Proxy(target, {
     get(t, k, r) {
@@ -597,7 +561,6 @@ describe("ownership", () => {
     const tableHole = base.slice();
     delete (tableHole as unknown as Record<number, unknown>)[4];
     bad({ cols: tableHole });
-    // Duplicate names are host misuse, as in 3.42: two definitions of one name cannot be supplied.
     bad({ cols: [...base, { ...base[M]!, boundary: unhex("09") }] });
     for (const clock of ["Missing", 0]) bad({ clock: clock as never });
     assert.throws(() => runProgramContext(WINDOW_GRAPH(), ARGS(), BOTH, undefined as never, base, BIND, RESTRICT, never), TypeError);
@@ -803,9 +766,6 @@ describe("ownership", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Limits (docs/alg2/3-43-restrictions.md, "Work")
-
 const limited = (o: Partial<typeof PROGRAM_LIMITS>) => lowered({ ...PROGRAM_LIMITS, ...o });
 const seqLimits = (o: Partial<typeof LIMITS> & { useOctets?: number; uses?: number; widths?: number }): SequenceLimits => ({
   joint: { ...LIMITS, demands: o.demands ?? LIMITS.demands, candidates: o.candidates ?? LIMITS.candidates, octets: o.octets ?? LIMITS.octets },
@@ -851,7 +811,6 @@ describe("limits", () => {
     assert.equal(m.trustOctets, 10);
     const m9 = new ProgramWork();
     assert.throws(() => lim({ limits: { trustOctets: 9 }, meter: m9, decide: () => assert.fail("decided") }), ExecutionLimit);
-    // Four columns charged; the fifth stops before its octets are copied.
     assert.equal(m9.trustOctets, 8);
     const big = (n: number) => {
       const cols = tableOf(five(), []);
@@ -870,7 +829,6 @@ describe("limits", () => {
     const log: Call[] = [];
     assert.throws(() => lim({ limits: { comparisonOctets: 163 }, log }), ExecutionLimit);
     assert.deepEqual(log, []);
-    // A failed narrowing at j = the parent column itself is still charged before it is judged.
     const m2 = new ProgramWork();
     assert.equal(refusal(lim({ restrictions: [[[2], 3, [[1, M]]]], meter: m2 })), `invalid-binding ${slotAt([2], 3)}`);
     assert.equal(m2.comparisonOctets, 39 + 39 + 4);
@@ -917,9 +875,6 @@ describe("limits", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// The root, uncalled imports and nested runs
 
 describe("the root and the declared tree", () => {
   test("a standalone plan with imports fails at imports[0] before any decision", () => {

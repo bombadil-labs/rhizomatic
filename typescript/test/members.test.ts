@@ -1,17 +1,3 @@
-// Slice 4.21 (docs/alg2/4-21-file-members.md), evidence items 1 and 3: every member kind of
-// spec/alg2/16-files.md §2 through one dispatch, in a file, in claim receipt and at the AT boundary.
-//
-// Derivations (for transfer to the independent Rust export). Inputs are the hand-assembled members
-// of ./members-fixture.ts. Expected kinds, lengths, member digests, file digests and refusals are
-// transcribed from vectors/alg2/files.md §§1–4, with each handle field taken from the vector that
-// defines the item: the Replay names the evaluation and Basis digests (replay.md §1), the evaluation
-// names its root invocation (replay.md §1), the call names C as its parent at instruction 0
-// (invocations.md §1), the Basis and the root pin P (basis.md §1, replay.md §1), the loss report's
-// before side observes the Start candidates by digest (handoff/loss.cbor read by hand: its first
-// side record carries One's pin c60fb884…, labels "verdicts" and "support", unit "mapping Ref" and
-// Candidates digest 2e5459b5…, which is member 3). Digests of hand-assembled octets are computed
-// with node:crypto, never with the witness.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -90,9 +76,6 @@ import { bstrHead } from "./helpers/cbor.ts";
 const kindOf = (o: MemberOutcome): string => (o.kind === "refused" ? o.reason : o.kind);
 const kinds = (r: InspectResult): unknown => (r.ok ? r.members.map(({ outcome }) => kindOf(outcome)) : r.reason);
 const EXPECTED_KINDS = TABLE.map(([kind]) => kind);
-
-// ---------------------------------------------------------------------------------------------
-// Evidence item 1
 
 describe("mixed.cbor rebuilt from the two files and five standalone items (files.md §4)", () => {
   test("filter.cbor and claim.cbor by hand; the twelve members sort into the published order", () => {
@@ -304,8 +287,6 @@ describe("mixed.cbor rebuilt from the two files and five standalone items (files
     assert.deepEqual(kinds(inspectFile(fileOf(REPLAY))), ["replay"]);
   });
 
-  // Superseded by slice 3.65 (docs/alg2/3-65-census.md): the batch program is an accepted member, and
-  // LIMIT_PROGRAM (65 slots, beyond the local limit of 64) is the genuine local stop.
   test("a local stop stops inspection with no result, in a member and in a file; a batch program is accepted (3.65)", () => {
     assert.equal(BATCH_PROGRAM.length, 119);
     assert.equal(kindOf(inspectMember(BATCH_PROGRAM)), "program");
@@ -317,9 +298,6 @@ describe("mixed.cbor rebuilt from the two files and five standalone items (files
     assert.equal(kinds(inspectFile(fileOf(LIMIT_PROGRAM), h(MIXED_SHA))), "address-mismatch");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence item 3: claim receipt
 
 describe("claim receipt over all twelve domains (16 §§2–3)", () => {
   const portable = (r: ReturnType<typeof receiveClaim>): unknown =>
@@ -358,16 +336,11 @@ describe("claim receipt over all twelve domains (16 §§2–3)", () => {
     assert.deepEqual([result.body !== null && hex(result.body), result.verified.length, result.author], [hex(published), 0, false]);
   });
 
-  // Superseded by slice 3.65: LIMIT_PROGRAM replaces the batch program as the local stop, and the
-  // batch program is one more accepted member that leaves the answer for A unchanged.
   test("a local stop after an accepted claim is a local stop for receipt, with no answer; a batch program is accepted (3.65)", () => {
     assert.throws(() => receiveClaim([CLAIM, fileOf(LIMIT_PROGRAM)], h(A_REF)), ExecutionLimit);
     assert.deepEqual(portable(receiveClaim([CLAIM, fileOf(BATCH_PROGRAM)], h(A_REF))), portable(receiveClaim([CLAIM], h(A_REF))));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence item 3: the AT boundary
 
 /** Base32 lowercase, no padding, by one big integer, as at.test.ts: independent of the witness. */
 function cidOf(prefix: string, bytes: Uint8Array): string {
@@ -421,7 +394,6 @@ describe("all twelve domains through the binary and JSON AT APIs (17 §§1–3)"
     assert.ok(!inspected.ok && inspected.stage === "member");
     assert.equal(inspected.reason, "invalid-program");
     assert.deepEqual(inspected.reason === "invalid-program" && inspected.site, WHERE_SITE);
-    // The exact candidate is kept for later pin resolution.
     assert.equal(hex(inspected.candidate), hex(PROGRAM_BAD));
     assert.equal(sha(inspected.candidate), sha(PROGRAM_BAD));
     assert.deepEqual(inspected.carrier, checked.carrier);
@@ -445,7 +417,6 @@ describe("all twelve domains through the binary and JSON AT APIs (17 §§1–3)"
     assert.deepEqual(inspectDelivery({ ...delivery, key: sha(PROGRAM).toUpperCase() }), { ok: false, stage: "carrier", reason: "invalid-location" });
   });
 
-  // Superseded by slice 3.65: the batch program passes; LIMIT_PROGRAM is the local stop.
   test("a program beyond a local limit passes the carrier and then stops locally; a batch program passes (3.65)", () => {
     const delivery = deliver(LIMIT_PROGRAM);
     assert.ok(checkCarrier(delivery).ok);
@@ -471,9 +442,6 @@ describe("all twelve domains through the binary and JSON AT APIs (17 §§1–3)"
     assert.deepEqual(read.members.map(hex), candidates.map(hex));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence item 3: fresh process loads in different orders
 
 describe("fresh process loads in different orders", () => {
   const src = (name: string) => new URL(`../src/${name}`, import.meta.url).href;

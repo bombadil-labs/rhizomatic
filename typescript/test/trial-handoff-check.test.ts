@@ -1,29 +1,3 @@
-// Slice 4.22 (docs/alg2/4-22-check-one.md): the consumer of typescript/trials/handoff/check.ts
-// against the vectors, evidence items 2–4. Every expectation is written here from the vectors,
-// with its source, before any run; the files are edited by the hand encoder of
-// ./trial-handoff-fixture.ts and accepted only at their published lengths and digests.
-//
-// Derivations recorded for the later Rust export.
-// - Uses (basis §11, handoff §2). The policy call reads R's body then proof of O1 (entries 18,
-//   20). One reads R's pointers of O1 at 2 (19), E's pointers at 7 (6), M's incoming keys at 13
-//   in typed key order, budget then measurement (13, 14), M's headers of b then a at 18 (7, 8)
-//   and their proofs at 19 (15, 16). The correction at 24 visits its seeds b, a in Ref order
-//   (b6 < d3) and then n. At b it asks M then A for incoming negates (10, 2) and judges n → b,
-//   reading n's header (9, 1), n's proof (17, 5) and b's header (7 again, then 0). At a: 11, 3.
-//   At n: 12, 4. So 22 uses; entry 7 serves uses 6 and 16; entry 4 is first used last.
-// - Work of one check on the complete file: 54 members, 54 index entries, no copy and no build
-//   comparison. Lookups of the check: 4 items + the publication + 2 program pins + 42 coverage
-//   bodies + 15 (entry, row body) pairs = 64 digests and 64 candidates, and 21 roster questions.
-//   The explanation: per entry 4 digests (observation located and read, its one receipt located
-//   and read) = 84, plus the 16 row bodies kept in row order and the two reading bodies = 102.
-//   A fresh run: 2 program pins + 42 coverage lookups + 15 row bodies = 59 digests; 21 pin and
-//   21 answer questions.
-// - A fresh run on the file without member 21 asks the same 21 pins and 21 answers; its lookups
-//   stop short of A's receipt, which only the missing observation names: 58 digests, 57 found.
-// - The byte limit: withdrawal.cbor is 41,847 octets; a file of one member of z zero octets takes
-//   the 28-octet prefix, the one-octet array head 81 and a five-octet Bstr head 5a, 34 octets of
-//   framing, so 41,847 + 34 + 220,263 = 262,144 exactly.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { decodeRequest } from "../src/request.ts";

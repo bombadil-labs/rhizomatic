@@ -1,16 +1,3 @@
-// Slice 4.9 (docs/alg2/4-9-basis-reader.md), evidence 2: vectors/alg2/basis.md §6 on member 52 of
-// the committed withdrawal file. The member is cut from the file by the test's own walker, its pin
-// checked against handoff §4, and read by the witness. Every count, concatenation and digest below
-// is computed by hand from the inspected fields with the encoder of ./basis-fixture.ts and compared
-// with the published values; each altered item is built by that encoder, never by the witness.
-//
-// Which of five empty responses with one digest answers the archive question at n? Entries 2, 3,
-// 4, 11 and 12 all commit to the same empty set. Only entry 4 is A's incoming negates at n: the
-// name, index and key say which question each answers; the digest says only that it was empty.
-//
-// Why can 4.4 not detect the three edits? The loss report compares two results. All four items
-// project to byte-identical Candidates, and the report makes no commitment to a request table.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisDigest, basisRequest, basisRequests, BasisWork, decodeBasis, projectBasis, sameBasis, type BasisItem } from "../src/basis.ts";
@@ -188,8 +175,6 @@ describe("§6 three changes, the opaque proof, equality and the loss report", ()
     const at = unhex(e.original).findIndex((x, i) => x !== unhex(e.flip20)[i]);
     assert.equal(sameBasis(original, decoded(e.flip20), m), false);
     assert.deepEqual([m.equalities, m.equalityOctets], [3, MEMBER_52.octets + at + 1]);
-    // Same digests are never consulted: a forged equal digest field would not matter, and the
-    // digests of original and flip differ anyway. The last octet of the item: the final octet of a's Ref.
     const last = hex(MEMBER()).slice(0, -2) + (MEMBER()[MEMBER_52.octets - 1]! ^ 1).toString(16).padStart(2, "0");
     const lastItem = decoded(last);
     assert.equal(sameBasis(original, lastItem, m), false);

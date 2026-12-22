@@ -1,41 +1,3 @@
-// Hand fixtures for slice 3.65 (docs/alg2/3-65-census.md): Census of vectors/alg2/replay.md §54 on the
-// five bodies of discovery §9, with an independent hand model of every report, strict demand, table
-// entry, use, Header copy, catalog row and Positions stream. Every program item is assembled by the
-// hand encoders of ./hand.ts and ./policy-fixture.ts from the notation that §54 prints. The model reads
-// only fixture data (the bodies, the holdings and the stated unavailable reports) and never calls
-// witness code.
-//
-// Derivations recorded for the isolated Rust export (the model below computes each from the data):
-//
-// - Bodies of discovery §9 (see ./inside-fixture.ts): f, a, g, h, j, each authored by K with no
-//   times. Ref order: g < a < f < j < h (the model sorts the SHA-256 Refs and the test asserts it).
-// - Holdings by revision hex: 04 L {f,a,h}, R {g,j}; 08 adds a to R; 09 empties R; 0a empties both;
-//   0b keeps 04's holdings with R unavailable for all. Every all question at each store is otherwise
-//   complete with qualification 01, K's receipt and J's observation (rows-fixture stipulated).
-// - The all question: key type {} (82 0e 80), key payload 80, so the key pair is 82 820e80 80
-//   (five octets). Each Header row is (key {}, Header(ref, body)), and a store's rows are in Header
-//   order, which is Ref order here because author, times, generation and profile agree.
-// - Census: ask Set({}); slot u batch; check = probe(u, all, ask); fetch = read(u, all, ask);
-//   refs = project(fetch.rows, {ref: row.value.ref}); outputs catalog (Set({ref Ref}), refs.rows),
-//   reports (the 04 §4 report Set at key {}, check.rows), headers (the keyed Header Set,
-//   fetch.rows). 405 octets, pin 665138f7….
-// - Demands for one key and slot S: one per component in slot order. With ask empty no demand.
-//   Reports order (3.22): component Text, complete before unavailable, then key.
-// - Table (14 §2): by component name, then index, then key pair; uses in execution order: the
-//   probe's demands, then the read's. An entry is strict when any use is strict.
-// - headers is the union of the strict responses; equal Headers merge and keep each contributor
-//   (demand, row) in demand order. catalog rows are in Ref order and each has one producer in
-//   headers: the Header with that Ref.
-// - Positions (§54): report count, each report's probe demand in result order; the table position
-//   of every use in execution order; the catalog count and for each catalog row its producer
-//   position in headers, the number of copies and each copy's (strict demand, row).
-// - Work at the original singleton on L,R: operand rows 1 (check) + 1 (fetch) + 5 (refs) = 7;
-//   occurrences 4 per catalog row (record, field, field, row) = 20; slot positions 2 + 2 = 4; uses
-//   2 + 2 = 4; q 4 × 48 = 192 octets; key pairs 4 × 5 = 20 octets. The report Set has 17 nodes:
-//   six type nodes (Set, record, component Text, disposition Text, key {} and qualification Text)
-//   and the Set payload, then five per report (the record and its four fields, the key an empty
-//   record): 7 + 2 × 5 = 17.
-
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ALL_KEY, ALL_KEY_T, ar, author, bs, clean, HEADER_T, header, hex, J, K, qHex, rec, response, row, sha, tx, unhex } from "./hand.ts";
@@ -62,9 +24,6 @@ export { columnTotals, sized, utf8Order } from "./helpers/cbor.ts";
 
 export { ar, bs, clean, hex, sha, tx, unhex };
 
-// ---------------------------------------------------------------------------------------------
-// Types and the program
-
 /** Set({}): the ask parameter and the key relation of every all question. */
 export const ASK_T = ar("0d", rec());
 /** Set({ref Ref}): the catalog. */
@@ -85,9 +44,6 @@ export const census = (o: { slot?: string; instructions?: readonly string[] } = 
 export const CENSUS = census();
 export const CENSUS_PIN = [405, "665138f7647d731e9b2fe80fea1e44ca59379012f13f5449b54df3b341eb4023"] as const;
 export const CENSUS_FILE = readFileSync(new URL("../../vectors/alg2/census.cbor", import.meta.url)).toString("hex");
-
-// ---------------------------------------------------------------------------------------------
-// Stores
 
 export const LETTERS: readonly Letter[] = ["f", "a", "g", "h", "j"];
 /** Refs in typed (octet) order. */
@@ -142,9 +98,6 @@ export function storesAt(rev: string, unav: Unavailable, vary?: Vary, w: World =
   return s as unknown as Stores;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Runs
-
 export type Binding = "LR" | "RL" | "L" | "R";
 export const bindingOf = (b: Binding): Comp[] => (b === "LR" ? ["L", "R"] : b === "RL" ? ["R", "L"] : b === "L" ? ["L"] : ["R"]);
 export const columnsOf = (b: Binding) => bindingOf(b).map((c) => (c === "L" ? 0 : 1));
@@ -198,9 +151,6 @@ export function verifyCensus(claim: Claim, o: CensusRun = {}, recipient?: Recipi
   const r = recipient ?? { ...censusInputs(o), ...(o.level === undefined ? {} : { level: o.level }) };
   return verifyClaim(claim, r as Recipient, { rosters: t.rosters, bodies: t.bodies, held: t.held });
 }
-
-// ---------------------------------------------------------------------------------------------
-// The hand model of Census (replay §54)
 
 /** `qualification` is the reported Text, none-observed unless a §58 fixture states another. */
 export interface Report { readonly comp: Comp; readonly unavailable: boolean; readonly demand: number; readonly qualification?: string }
@@ -280,9 +230,6 @@ export const streamHex = (s: readonly number[]) => s.map((n) => {
   assert.ok(Number.isInteger(n) && n >= 0 && n < 256, "one octet per number");
   return n.toString(16).padStart(2, "0");
 }).join(" ");
-
-// ---------------------------------------------------------------------------------------------
-// Items by hand
 
 const QUALIFICATION = "none-observed";
 export const reportsPayload = (m: CensusModel) =>

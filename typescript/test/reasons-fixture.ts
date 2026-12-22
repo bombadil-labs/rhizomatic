@@ -1,38 +1,3 @@
-// Hand fixtures for slice 3.55 (docs/alg2/3-55-rule-items.md): Reasons of vectors/alg2/replay.md §34,
-// its reordered edit and the other-arm control, assembled by the hand encoders of ./hand.ts and
-// ./policy-fixture.ts from the notation that §34 prints, and an independent hand model of every
-// evaluation inside the rule (§§34–35) derived from the fixture data of ./rows-fixture.ts (bodies,
-// holdings and grant rows) alone. No witness code builds an expected value here.
-//
-// Derivations recorded for the Rust export (private controls of this slice):
-//
-// - Source unions (discovery §§8, 18). a's pointers are uses f (0), uses f (1), quotes f with context
-//   "c" (2) and uses Occurrence(f, 0) (3). Pointer order puts context None first, so a's union rows
-//   carry authored positions 0, 1, 3, 2; row 2 targets an Occurrence (key None). b has one row
-//   (quotes f), c two (uses a, uses b) and d one (uses c). Both stores hold a, so every row of a has
-//   copies in L and R; L alone holds c and R alone holds b and d.
-// - Incoming members (4.13). The members of (s, t) are the pointers of s that target Ref(t) with role
-//   quotes or uses, in Pointer order: a → f has authored positions 0, 1, 2, i.e. union rows 0, 1, 3.
-//   Every other pair has one member, union row 0 of its source, except c → b, whose member is c's
-//   row 1.
-// - C (correlate). E = [extract(6, p.target)] and F = [Some(g.target)] are one-element Lists, so the
-//   group of union row i is every grant whose target equals the Ref target of i; an Occurrence or a
-//   Ref with no grant (c) misses. The predicate's Set holds, in written order, sourceOK (g.ref =
-//   pair.source), targetOK (g.target = pair.target), role (p.role = role) and signerOK (K ∈
-//   g.sourceSigners); the edit swaps targetOK and signerOK.
-// - M and P. Their Set holds role then same (extract(6, p.target) = Some(pair.target)). Every member
-//   targets Ref(t), so same is true at M; at P it is true exactly on rows targeting Ref(t).
-// - X (exists). E = {pair.source}, F = {g.ref}: the group is every grant whose ref is the pair's
-//   source, in grant order. Its Set holds targetOK then signerOK.
-// - Outer tests. Test 0's Set is [C, no]: {false, true} when C has a hit, else {false}. Test 1 is
-//   if(no, member(yes, {M, P, X}), member(yes, {})): the Set at [2, 2] is skipped and the empty Set
-//   at [3, 2] runs. In the other-arm control the condition is yes: [2, 2] runs with the three site
-//   Bools and [3, 2] is skipped.
-// - Work (rule steps). Test 0: member, yes, Set, C, no = 5. Test 1: if, no, member, yes, Set = 5. C
-//   E = list, extract, field, field, row = 5; C F = list, some, field, row = 4; X E = Set, field, row
-//   = 3; X F = 3. checks(...) adds not, member, no and Set = 4 to its items: sourceOK and targetOK 7
-//   each, role and signerOK 5 each, same 9. So C 28, M and P 18, X 16.
-
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { X, opd } from "./policy-fixture.ts";
@@ -40,9 +5,6 @@ import { G_ROWS, J, K, REF, SPEC, tg } from "./rows-fixture.ts";
 import { accord, EXTRACT_E, ar, clean, tx, unhex, sha, type AccordRun } from "./accord-fixture.ts";
 import { pointerOrder } from "./rows-fixture.ts";
 import { LETTERS, OPT_REF, type Letter } from "./helpers/claims.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Reasons (§34)
 
 const ctor = (tag: "list" | "set", type: string, items: readonly string[]) => ar(tx(tag), type, ar(...items));
 const f2 = (a: string, b: string) => X.field(X.field(X.row, a), b);
@@ -90,9 +52,6 @@ export const PINS = {
 export const REASONS_FILE = readFileSync(fileURLToPath(new URL("../../vectors/alg2/reasons.cbor", import.meta.url))).toString("hex");
 export { clean, sha, unhex };
 
-// ---------------------------------------------------------------------------------------------
-// The hand model of every evaluation (§§34–35)
-
 /** The Ref letter of a pointer target, or null for an Occurrence. */
 const refLetter = (target: string): Letter | null => LETTERS.find((l) => clean(target) === clean(tg.ref(REF[l]!))) ?? null;
 
@@ -124,14 +83,12 @@ export interface PairModel {
   /** Union row of each member, in member order. */
   readonly members: readonly number[];
   readonly disposition: "suppress" | "ignore" | "dispute";
-  /** The supplied grant rows after the mask (3.56): C's F and X's F cover exactly these. */
   readonly grants: number;
 }
 
 export interface ReasonsRun extends AccordRun {
   readonly order?: "original" | "edited";
   readonly arm?: "no" | "yes";
-  /** The role condition on a pointer's role (3.56): equality with `role` unless given. */
   readonly roleOK?: (role: string) => boolean;
 }
 

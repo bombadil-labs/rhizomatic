@@ -1,16 +1,4 @@
-// The public surface of typed values, row expressions, relation operations and correction rules:
-// spec/alg2/01-values.md, 05-typed-bytes.md, 07-relations.md and 08-discovery.md. The code lives in
-// ./internal/value/. The checked representation (rep.ts there) is not exported here.
-//
-// makeValue checks a fully expanded type and one input of it, then builds an immutable checked
-// value. Sets are sorted once by the value order and keep one of each equal group. sameType,
-// compareValues and memberOf work on checked values only. A semantic refusal is a returned
-// reason. A local limit throws ExecutionLimit with no value or answer. Host errors propagate.
-//
-// encodeValue and decodeValue handle the standalone five-item array and its SHA-256.
-// encodeValuePair and decodeValuePair handle the embedded [type, payload] pair under an assumed
-// preview.1 binding, with no digest. The decoders never sort or collapse a received
-// representation: they check received order and build the checked value directly.
+// Public surface for typed values, row expressions, relation operations and correction rules: spec/alg2/01-values.md, 05-typed-bytes.md, 07-relations.md and 08-discovery.md.
 
 export { type ScalarKind, Value, type ValueInput, type ValueType } from "./internal/value/rep.ts";
 export { ExpressionWork, ValueWork } from "./internal/value/work.ts";

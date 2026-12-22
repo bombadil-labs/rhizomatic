@@ -1,23 +1,3 @@
-// Slice 4.31 (docs/alg2/4-31-bindings.md), evidence 4: the sixteen Window reports of
-// vectors/alg2/replay.md §60 through the interface of each level and offline, the other restriction
-// choice, both Basis substitutions, D's withheld empty delivery and the bad parent position. The
-// expected items come from the hand model of ./bindings-fixture.ts.
-//
-// Derivation, for the Rust export:
-//   decisions  program bytes §11's twenty. Without the restriction at [2,1], check is maps unchanged:
-//              its slot decision names M with no parents and its key flow goes to M. Binding decides
-//              all of them for original alone too.
-//   callbacks  A step pins every new entry, asks every answer, then looks up each observation and
-//              receipt. Read 0 brings A b, M b, A n, M n. Read 2/0/2 brings D b, D n. The other
-//              reads bring nothing, so each delivery is asked once.
-//   revisions  A, D, E, M, R at the recipient's columns 2, 4, 1, 3, 0: 1 + 2 × 5 comparisons.
-//   scope      the restriction is 13 octets of the root, so the other choice differs in length and
-//              the comparison examines none. Nothing has been asked of a roster by then.
-//   withheld   D's b is first asked for at 2/0/2 together with D's n, after read 0's four. Its receipt
-//              commits to the empty H, so the delivery is demanded even though it adds no row.
-//   parent 1   maps holds one component. Decisions 0…16 precede slot 1 at [2,1]; decision 17, for
-//              that slot, is never asked, because position 1 names nothing to decide.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { observationField, observationForm, observationLabels } from "../src/observation.ts";

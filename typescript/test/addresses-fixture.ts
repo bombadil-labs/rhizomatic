@@ -1,44 +1,3 @@
-// Hand fixtures for slice 3.57 (docs/alg2/3-57-occurrences.md): Addresses of vectors/alg2/replay.md
-// §38, its 256 masked runs and an independent hand model of every row, link and position. Every
-// program item is assembled here by the hand encoders of ./hand.ts and ./policy-fixture.ts from the
-// notation that §38 prints. The model orders Refs by their own octets (Buffer.compare), exact Numbers
-// by cross multiplication of BigInts, and never calls witness code.
-//
-// Derivations recorded for the Rust export (private controls of this slice):
-//
-// - The two Refs are a and f of discovery §8. f begins 21 and a begins 6f, so f < a as Refs and in
-//   every Occurrence. asked is Set({position Number, ref Ref}), ordered by position, then ref, so the
-//   §38 table is already in typed order: (−1,a) (0,f) (0,a) (1,a) (3/2,a) (3,a) (4,a) (U,a).
-// - formed gives {address Option(Occurrence)}: None for −1 and 3/2 (a negative integer and a reduced
-//   denominator 2), Some((r,n)) for the other six. None sorts first, then Occurrence by Ref, then
-//   position: None, (f,0), (a,0), (a,1), (a,3), (a,4), (a,U). At full mask the None row has
-//   producers asked 0 and 4 and the six Some rows asked 1, 2, 3, 5, 6, 7 in that order.
-// - opened expands only the Some rows, one row each, {left, value} in formed order; parts projects to
-//   {owner, position}, already in (owner, position) order and one-to-one with opened; owners
-//   projects to {ref}: f first (parts 0), then a (parts 1–5 at full mask).
-// - Position octets at mask 255: 02 00 04, then 02 owners: f with 1 contributor (00 00 01 01), a with
-//   5 (01 01 02 02, 02 02 03 03, 03 03 04 05, 04 04 05 06, 05 05 06 07). §38 prints the same 30
-//   octets. Across 256 masks: 192 runs have a None row (bit 0 or bit 4 set: 256 − 64), and each of
-//   the two None bits is set in 128 runs, 256 contributions; the six Some bits are each set in 128
-//   runs, 768 opened rows.
-// - Masks 4 and 8 each keep one Some row in a: (a,0) and (a,1). Both answers are {ref a}; the
-//   positions are 00 01 01 00 00 00 00 (no None, one owner with one contributor at asked 0), the
-//   same octets. Only Candidates show (a,0) versus (a,1). Masks 0, 1, 16 and 17 keep no Some row.
-// - Work (evidence 4). Per asked row formed runs record, occurrence, field, row, field, row: 6
-//   occurrences; opened 2 per formed row (field, row); parts record + 2 × (field, field, row) = 7 per
-//   opened row; owners record, field, row = 3 per parts row. Mask 255: 8 × 6 + 7 × 2 + 6 × 7 + 6 × 3 =
-//   48 + 14 + 42 + 18 = 122. Operand rows 8 + 7 + 6 + 6 = 27. Result nodes: one type node per type
-//   occurrence, one payload node per value occurrence. formed is Set({address Option(Occurrence)}):
-//   4 type nodes, the Set 1, a None row 2 (record, None) and a Some row 3 (record, Some, Occurrence):
-//   4 + 1 + 2 + 6 × 3 = 25. opened is Set({left {address Option(Occurrence)}, value Occurrence}): 6
-//   type nodes, 5 payload nodes per expanded row (record, left record, Some, Occurrence, value):
-//   6 + 1 + 30 = 37. parts is Set({owner Ref, position Number}): 4 + 1 + 6 × 3 = 23. owners is
-//   Set({ref Ref}): 3 + 1 + 2 × 2 = 8. Only opened's 37 draw on the shared allowance of expand, join
-//   and summarize; there are no join or summary nodes. Inside formed each row's record constructor
-//   adds its 3 type nodes, itself and its field's payload: 8 constructed nodes after None, 10 after
-//   Some (an earlier draft of this note left the record out and expected no shared nodes at all; the
-//   witness run corrected both readings of the brief, not the brief).
-
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ar, bs, clean, hex, int, sha, tx, unhex } from "./hand.ts";
@@ -54,15 +13,9 @@ export { sized } from "./helpers/cbor.ts";
 
 export { ar, bs, clean, hex, int, sha, tx, unhex, valueOf, emptyContext };
 
-// ---------------------------------------------------------------------------------------------
-// The two Refs of discovery §8
-
 export const F_REF = "21062aaee092a24b81ec054a41d2819704810201e0ed72af0cd34f602555cbe5";
 export const A_REF = "6f42211d68b5711fbcf8baf97047eae2af0f1addc6fc2bca647b89c26cbe7a65";
 export const U = (1n << 64n) + 1n;
-
-// ---------------------------------------------------------------------------------------------
-// Addresses (§38)
 
 export const NUMBER_T = "01";
 export const REF_T = "06";
@@ -105,9 +58,6 @@ export const ADDRESSES = addresses();
 export const ADDRESSES_PIN = [467, "75baceab6f8e757193a31df6b601547c01e3994356b9d35beb535e1d2edbef4b"] as const;
 export const ADDRESSES_FILE = readFileSync(new URL("../../vectors/alg2/addresses.cbor", import.meta.url)).toString("hex");
 
-// ---------------------------------------------------------------------------------------------
-// Proposals and masks
-
 /** An exact rational n/d, d positive and reduced. */
 export interface Rat { readonly n: bigint; readonly d: bigint }
 export const rat = (n: bigint | number, d: bigint | number = 1): Rat => ({ n: BigInt(n), d: BigInt(d) });
@@ -148,9 +98,6 @@ export function askedHex(rows: readonly Proposal[]): string {
   return ar(ASKED_T, ar(...rows.map(([p, r]) => ar(numHex(p), bs(r)))));
 }
 export const occHex = ([r, n]: Occ) => ar(bs(r), int(n));
-
-// ---------------------------------------------------------------------------------------------
-// The hand model of one run
 
 export interface FormedRow { readonly address: Occ | null; readonly producers: number[] }
 export interface AddressesModel {
@@ -207,9 +154,6 @@ export function addressesModel(mask: number, asked: Proposal[] = askedAt(mask)):
 /** The hand pairs of the two outputs. */
 export const refsOutHex = (m: AddressesModel) => ar(REFS_T, ar(...m.owners.map((o) => ar(bs(o.ref)))));
 export const placesOutHex = (m: AddressesModel) => ar(PLACES_T, ar(...m.parts.map((p) => ar(bs(p.owner), ar(int(p.position), "01")))));
-
-// ---------------------------------------------------------------------------------------------
-// Running, retaining and verifying
 
 export interface AddressesRun {
   readonly mask?: number;

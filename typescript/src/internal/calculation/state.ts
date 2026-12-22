@@ -1,5 +1,4 @@
-// The sealed description of one Basis calculation: spec/alg2/14-basis.md §3. Only src/internal/ may
-// import the open and construct functions.
+// Sealed state of one Basis calculation: spec/alg2/14-basis.md §3.
 
 import type { partitionMisses, PartsState } from "../discover.ts";
 import type {
@@ -14,9 +13,6 @@ import type { IndexName } from "../../request.ts";
 import type { BasisInputs } from "../inputs.ts";
 import type { CheckedLink } from "../program.ts";
 
-// ---------------------------------------------------------------------------------------------
-// The sealed description
-
 /** One executed instruction. A read names its read; a call its child, arguments and ports. */
 export type Ran =
   | { readonly kind: "read"; readonly value: Value; readonly read: number }
@@ -28,10 +24,6 @@ export type Ran =
   | { readonly kind: "correct"; readonly correction: number; readonly ports: readonly Value[] }
   | { readonly kind: "discover"; readonly value: Value; readonly discovery: number };
 
-/**
- * One executed discovery (docs/alg2/3-62-echoes.md). Local demand (visit × r + role) × |S| + j is
- * use first + demand. The reached Refs are in visit order, seeds first in typed order.
- */
 export interface DiscoveryRun {
   readonly instance: number;
   readonly instruction: number;
@@ -53,7 +45,6 @@ export interface DiscoveryRun {
   /** The local demand of each result contributor pair (union.demands counts incoming responses only). */
   readonly pairDemands: Uint32Array;
   readonly mode: "whole" | "whole-and-parts";
-  /** The visits, targets and exposing rows of a whole-and-parts discovery (docs/alg2/3-63-inside.md); null for whole. */
   readonly parts: PartsState | null;
   readonly byIndex: ReturnType<typeof partitionMisses>;
 }
@@ -70,7 +61,6 @@ export interface PairRun {
   readonly reaches: boolean;
 }
 
-/** One endpoint read of a correction (docs/alg2/4-14-endpoints.md): one (index, Ref) on first use. */
 export interface EndpointReadRun {
   readonly index: "body" | "proof";
   /** A private copy of the Ref asked about. */
@@ -89,7 +79,6 @@ export interface EndpointReadRun {
   readonly answers: Int32Array;
 }
 
-/** One source read of a correction (docs/alg2/4-15-source-pointers.md): pointers(n) in S on first need. */
 export interface SourceReadRun {
   /** A private copy of the Ref n asked about. */
   readonly ref: Uint8Array;
@@ -117,8 +106,6 @@ export interface CorrectionRun {
   readonly components: readonly (readonly number[])[];
   readonly seeds: Value;
   readonly roles: Value;
-  /** Each exists or correlate operand's actual Value in appearance order, operand 2 + j
-   * (docs/alg2/3-48-program-grants.md, 3-49-program-correlate.md). */
   readonly relations: readonly Value[];
   readonly rule: CheckedRule;
   readonly parameters: readonly Binding[];
@@ -187,17 +174,12 @@ export interface ReadRun {
   readonly slot: number;
   readonly index: IndexName;
   readonly keys: Value;
-  /** The projected component of each slot position, shared with the 4.11 description. */
   readonly members: readonly number[];
   /** The first logical use of this read; use first + i × width + j is key i at slot position j. */
   readonly first: number;
   readonly union: BuiltUnion;
 }
 
-/**
- * One executed probe (docs/alg2/3-64-ready.md): use first + i × width + j is key i at slot position
- * j; report u of the result came from local demand demands[u].
- */
 export interface ProbeRun {
   readonly instance: number;
   readonly instruction: number;
@@ -240,10 +222,6 @@ const sealedCalculation = Symbol("basis calculation");
 export let constructCalculation: (state: CalculationState) => BasisCalculation;
 export let openCalculation: (x: unknown) => CalculationState | null;
 
-/**
- * The successful conditional calculation of one Basis under one resolved graph. A private
- * description: no verified flag, execution grant, run, observation or evidence. Immutable.
- */
 export class BasisCalculation {
   readonly #state: CalculationState;
   private constructor(token: typeof sealedCalculation, state: CalculationState) {

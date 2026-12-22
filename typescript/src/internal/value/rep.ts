@@ -1,6 +1,4 @@
-// The checked representation of typed values: spec/alg2/01-values.md §1. It is exported only to
-// src/internal/ and never handed out: ../../value.ts must not re-export construct, open, isChecked,
-// Ty or P. The token and private field of each checked class still refuse a forged object.
+// Internal checked representation of typed values: spec/alg2/01-values.md §1.
 
 import type { Target } from "../../assertion.ts";
 
@@ -17,20 +15,12 @@ export type ValueType =
   | { readonly kind: "record"; readonly fields: readonly (readonly [string, ValueType])[] }
   | { readonly kind: "tuple"; readonly items: readonly ValueType[] };
 
-/**
- * One input of a type. A scalar takes its own Target shape and Target takes any of the ten.
- * An Option takes None or Some. A list, a set and a tuple take sequences. A named record takes a
- * sequence of name/value pairs in any order.
- */
 export type ValueInput =
   | Target
   | { readonly kind: "none" }
   | { readonly kind: "some"; readonly value: ValueInput }
   | readonly ValueInput[]
   | readonly (readonly [string, ValueInput])[];
-
-// ---------------------------------------------------------------------------------------------
-// The checked representation.
 
 export const KINDS = [
   "bool",
@@ -73,7 +63,6 @@ export type P = boolean | Num | string | Byt | Int | Uint8Array | readonly strin
 
 export const SCALARS: readonly Ty[] = Array.from({ length: 11 }, (_, k) => Object.freeze({ k }));
 
-// TypeScript enforces private constructors only at compile time. Only the checker holds this token.
 const checked = Symbol("checked value");
 export let construct: (type: Ty, payload: P) => Value;
 export let open: (value: unknown) => { type: Ty; payload: P };
@@ -101,9 +90,6 @@ export class Value {
     };
   }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Expanded sizes of checked parts, by object identity
 
 // Each count is computed once per object and never from caller storage. A checked set counts
 // its canonical elements. A shared part counts per appearance, but its count is looked up, not

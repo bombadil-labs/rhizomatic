@@ -1,12 +1,4 @@
-// Verifying a support report against the recipient's intended results (spec/alg2/12-result-bytes.md
-// §4, "To verify a comparison") under the local policy of docs/alg2/4-4-verify-support.md.
-// ../verify.ts holds the public exports. The limits a test lowers and the symbolic resolution
-// entry for the collision test stay here.
-//
-// The verifier reuses the 4.2 reader (./result.ts) and the 4.3 calculator (./support.ts). It owns
-// two expectations, compares them with the report's side records, asks the caller's lookup for the
-// success digests, resolves each digest to one exact item, decodes, recomputes and compares bytes.
-// It returns one private answer. Nothing it returns or retains is a result, a report or a flag.
+// Verifying a support report against intended results: spec/alg2/12-result-bytes.md §4.
 
 import { sha256 } from "../assertion.ts";
 import { ExecutionLimit, Work } from "../restricted.ts";
@@ -22,22 +14,12 @@ import { hexOf, sameOctets, suppliedView } from "./octets.ts";
 import { exposeCounts } from "./counts.ts";
 import { lowerLimits } from "./host.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Limits
-
-/** The private ceilings of one check, inclusive, with the 4.2 and 4.3 ceilings it applies. */
 export interface VerifyLimits {
-  /** UTF-8 octets of the six host Texts of both expectations together. */
   readonly texts: number;
-  /** Candidate views across both replies. */
   readonly views: number;
-  /** Octets of one candidate view. */
   readonly view: number;
-  /** Octets of all candidate views across both replies. */
   readonly supplied: number;
-  /** Each distinct item's fresh 4.2 reader. */
   readonly result: ResultLimits;
-  /** The recomputation, and the steps of an expected refusal. */
   readonly support: SupportLimits;
 }
 
@@ -54,9 +36,6 @@ export function loweredVerify(limits: unknown): VerifyLimits {
   const support = x.support === undefined ? SUPPORT_LIMITS : loweredSupport(x.support);
   return Object.freeze({ ...counts, result, support });
 }
-
-// ---------------------------------------------------------------------------------------------
-// Work
 
 type Counts = { [k: string]: number | number[] | Counts };
 
@@ -76,7 +55,6 @@ function addCounts(into: Counts, from: Counts): void {
   }
 }
 
-// Work.toJSON includes the byte total. Keep the independent SHA-256 call count as well.
 function accumulate(into: Counts, source: ResultWork | SupportWork): void {
   const counts = source.toJSON();
   addCounts(into, { ...counts, work: { ...counts.work, hashes: Work.hashCount(source.value.work) } });
@@ -84,31 +62,18 @@ function accumulate(into: Counts, source: ResultWork | SupportWork): void {
 
 function counters() {
   return {
-    /** Checks begun, whatever the answer. */
     checks: 0,
-    /** UTF-8 octets of host Texts measured, each appearance. */
     textOctets: 0,
-    /** Octets copied: expected pins and digests, request digests and candidate snapshots. */
     copiedOctets: 0,
-    /** Side fields compared with the report, up to the first difference. */
     sideFields: 0,
-    /** Refusal steps compared with the report. */
     siteSteps: 0,
-    /** Calls of the lookup. */
     lookups: 0,
-    /** Candidate views snapshot. */
     views: 0,
-    /** Octets of the candidate snapshots. */
     suppliedOctets: 0,
-    /** SHA-256 calls over candidate snapshots, and their octets. */
     hashes: 0, hashedOctets: 0,
-    /** Comparisons of a matching snapshot with its address's representative, and the octets compared. */
     equalities: 0, equalOctets: 0,
-    /** Distinct items given to a fresh 4.2 reader. */
     decodes: 0,
-    /** 4.3 calculations begun. */
     recomputations: 0,
-    /** Octets of the recomputed and supplied reports compared. */
     comparedOctets: 0,
     results: {} as Counts, support: {} as Counts,
   };
@@ -117,11 +82,6 @@ type Counters = ReturnType<typeof counters>;
 export interface VerifyWork extends Readonly<Omit<Counters, "results" | "support">> {}
 let meterOf: (meter: unknown) => Counters;
 
-/**
- * Counts of verifying support reports. It only accumulates: each check gives every distinct item a
- * fresh 4.2 reader and the recomputation a fresh 4.3 meter, and adds their counts here afterwards,
- * even when they stop. No allowance is shared between items, checks or nested calls.
- */
 export class VerifyWork {
   readonly #counts = counters();
 
@@ -136,16 +96,11 @@ export class VerifyWork {
     };
   }
 
-  /** The summed ResultWork counts of every reader, including their own copies and hashes. */
   get results(): Counts { return structuredClone(this.#counts.results); }
-  /** The summed SupportWork counts of every recomputation, including their own copies and hashes. */
   get support(): Counts { return structuredClone(this.#counts.support); }
 
   toJSON() { return structuredClone(this.#counts); }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Expectations
 
 export type Verification = "verified" | "failed" | "unverified" | "identity-conflict";
 
@@ -163,7 +118,6 @@ export interface ExpectedSide {
   readonly unit: string;
   /** The accompanying root pin, or an explicit null. */
   readonly actualPin: Uint8Array | null;
-  /** A success by level and digest, a sealed 4.2 refusal, or the absence of a semantic outcome. */
   readonly observation: ExpectedSuccess | PortableResult | SideStatus;
 }
 
@@ -247,26 +201,12 @@ function expectationOf(input: unknown, what: string, budget: Budget, m: Counters
   return { record: Object.freeze({ expectedPin, verdictLabel, supportLabel, unit, actualPin, observation }), refusal };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Resolution: the same code decides between conflict, absence and decoding for real and symbolic
-// addresses.
-
-/** One requested address: its key, the first matching snapshot and whether an unequal match came. */
 interface Slot {
   readonly key: string;
   item: Uint8Array | null;
   conflict: boolean;
 }
 
-/**
- * Asks once per slot in order and snapshots each view of each reply at once: the reply must be an
- * Array; its length is read once and checked against the remaining views; each own entry is read
- * once in order, its true extent checked against the per-view and remaining supplied octets, then
- * copied. Each snapshot is addressed (for SHA-256, hashed), matched against every requested key
- * regardless of which reply carried it, and either becomes its address's representative, is
- * compared with it, or is dropped as unrelated. Equal copies collapse; an unequal one marks a
- * conflict, after which further matches there are not compared.
- */
 function gather(
   slots: readonly Slot[],
   ask: (i: number) => unknown,
@@ -307,7 +247,6 @@ function gather(
   }
 }
 
-/** Lengths, then octets up to the first difference, counted on the meter. */
 function sameBytes(a: Uint8Array, b: Uint8Array, m: Counters): boolean {
   m.equalities++;
   const [same, examined] = sameOctets(a, b);
@@ -322,11 +261,6 @@ function decide(slots: readonly Slot[]): "identity-conflict" | "unverified" | "d
   return "decode";
 }
 
-/**
- * The collision test's entry: the same gathering and decision with symbolic addresses. `bound` maps
- * the hex of exact byte strings to labels; any other snapshot is unrelated. It asks `lookup` with
- * each requested label and returns only the decision; it never decodes, recomputes or verifies.
- */
 export function resolveSymbolically(
   labels: readonly string[], bound: ReadonlyMap<string, string>, lookup: (label: string) => unknown, meter: unknown, requested: unknown = VERIFY_LIMITS,
 ): "identity-conflict" | "unverified" | "decode" {
@@ -338,15 +272,6 @@ export function resolveSymbolically(
   return decide(slots);
 }
 
-// ---------------------------------------------------------------------------------------------
-// The check
-
-/**
- * One check (docs/alg2/4-4-verify-support.md): validate the meter, the report and the lookup, own
- * both expectations, then in order compare every side field (failed), request each distinct
- * success digest once, resolve (identity-conflict, then unverified), decode and check each use's
- * level (failed), recompute once and compare the canonical bytes (verified or failed).
- */
 export function verifySupportWith(report: unknown, before: unknown, after: unknown, lookup: unknown, meter: unknown, requested: unknown): Verification {
   const m = meterOf(meter);
   const limits = requested === VERIFY_LIMITS ? VERIFY_LIMITS : loweredVerify(requested);

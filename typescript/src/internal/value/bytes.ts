@@ -1,5 +1,4 @@
-// Canonical typed bytes, both ways, and the records built from them: spec/alg2/05-typed-bytes.md,
-// 12-result-bytes.md §1, 13-invocations.md §1, 14-basis.md and 15-replay.md §§1–2.
+// Canonical typed bytes and records built from them: spec/alg2/05-typed-bytes.md, 12-result-bytes.md §1, 13-invocations.md §1, 14-basis.md and 15-replay.md §§1–2.
 
 import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
 import { reducedWithWidths, sha256, width } from "../../assertion.ts";
@@ -17,13 +16,6 @@ import { showType } from "./inspect.ts";
 import { argumentOf, envelope, headSize, ItemWriter, TWO_64 } from "../wire.ts";
 import { realLength, realView } from "../octets.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Canonical typed bytes (spec/alg2/05-typed-bytes.md, docs/alg2/3-2-typed-bytes.md)
-
-/**
- * The local ceiling on one input or output item, standalone or pair, inclusive. A private
- * execution policy of this witness, not a wire rule. Above it the operation throws ExecutionLimit.
- */
 export { MAX_ITEM_OCTETS };
 
 export type ValueDecodeRefusal = "invalid-encoding" | "unsupported" | "invalid-value" | "type-mismatch";
@@ -53,20 +45,12 @@ const strictUtf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const PREFIX = envelope(5, VALUE_DOMAIN);
 const PAIR_HEAD = 0x82;
 
-/** A checked Value opened once, so no caller-defined method runs while its private payload is in hand. */
 interface Opened { readonly value: Value; readonly ty: Ty; readonly p: P }
 interface OpenedField extends Opened { readonly label: string }
 
 /** Scalar components on the wire, by variant. One component is written bare, more as an array. */
 const FIELD_COUNT = [1, 2, 1, 2, 1, 1, 1, 1, 3, 2] as const;
 
-// ---- Encoding ------------------------------------------------------------------------------
-
-/**
- * Canonical bytes of a checked value. The encoding follows the checked type and contents alone:
- * sets and record fields are already in canonical order, so nothing is sorted, merged or reduced.
- * The exact size is bounded before any output is allocated. A forged value throws TypeError.
- */
 export function encodeValue(value: Value, meter: ValueWork = new ValueWork()): EncodedValue {
   const { type, payload } = open(value);
   if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
@@ -94,10 +78,7 @@ function emit(m: ValueWork, prefix: Uint8Array, ty: Ty, p: P): Uint8Array {
   return out.to.bytes;
 }
 
-/**
- * The one traversal of a type item and a payload item (05 §§2–3), which a Sizer measures and an Out
- * writes. Both visit the same parts in the same order, so the measured size is the written size.
- */
+/** Single traversal shared by Sizer and Out so measured size always matches written size (spec/alg2/05-typed-bytes.md §§2–3). */
 export abstract class TypedItem {
   /** One type node or one payload node, before its octets. */
   abstract node(type: 0 | 1, payload: 0 | 1): void;
@@ -191,10 +172,6 @@ export abstract class TypedItem {
   }
 }
 
-/**
- * Adds the exact encoded size without writing, and stops as soon as the item would exceed the
- * local ceiling. Repeated appearances of one string or byte array are counted per appearance.
- */
 class Sizer extends TypedItem {
   total: number;
   readonly limit: number;
@@ -230,12 +207,7 @@ class Sizer extends TypedItem {
   }
 }
 
-/**
- * A result or report can combine numbers from independently checked inputs. Predict the work
- * of one fresh reader while sizing, without repeating gcd checks or spending the sender's Work.
- * Filtering a Set can also make formerly separated rows neighbours. Only when the largest widths
- * could cross the guard do we need to check which Numbers the reader will actually compare.
- */
+/** Predicts fresh-reader comparison cost while sizing; filtering a Set can make non-adjacent Numbers neighbours. */
 export class PortableSizer extends Sizer {
   readonly receipt = new Work();
   readonly meter: ValueWork;
@@ -248,7 +220,6 @@ export class PortableSizer extends Sizer {
     this.meter = meter;
   }
 
-  /** The type and payload of one Value: walked at its first appearance, then charged whole per appearance. */
   value({ value, ty, p }: Opened): void {
     const prior = this.measured.get(value);
     if (prior === undefined) {
@@ -345,17 +316,6 @@ export class Out extends TypedItem {
   }
 }
 
-// ---- Decoding ------------------------------------------------------------------------------
-
-/**
- * Decodes one standalone item (05 §4) to a checked value and the SHA-256 of the supplied octets.
- *
- * An expected type is checked and copied first, before the input is read: an invalid one throws
- * TypeError and one past the local limits throws ExecutionLimit. Then the input's real extent is
- * bounded by MAX_ITEM_OCTETS and shared storage is copied once. The checks follow 05 §4: framing
- * and domain (invalid-encoding), binding (unsupported), arity, schema and payload
- * (invalid-value), then the expected type (type-mismatch). The input is hashed once, on success.
- */
 export function decodeValue(bytes: Uint8Array, expected?: ValueType, meter: ValueWork = new ValueWork()): DecodeValueResult {
   if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
   const want = expectedType(meter, expected);
@@ -374,11 +334,6 @@ export function decodeValue(bytes: Uint8Array, expected?: ValueType, meter: Valu
   return { ok: true, value: decoded.value, digest: sha256(input) };
 }
 
-/**
- * Decodes exactly one embedded [type, payload] pair under the preview.1 binding the caller
- * assumes (05 §1). One complete restricted item (invalid-encoding), then the two-item array and
- * its contents (invalid-value), then the expected type (type-mismatch). No digest.
- */
 export function decodeValuePair(bytes: Uint8Array, expected?: ValueType, meter: ValueWork = new ValueWork()): DecodePairResult {
   if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
   const want = expectedType(meter, expected);
@@ -416,10 +371,6 @@ function typedItem(m: ValueWork, c: Cursor, want: Ty | undefined): DecodePairRes
   return { ok: true, value };
 }
 
-/**
- * Reads items from input that framed() accepted. Each read consumes exactly one item when it
- * returns a value, and consumes nothing when it returns null. Byte strings are fresh copies.
- */
 export class Cursor {
   at = 0;
   readonly bytes: Uint8Array;
@@ -486,11 +437,6 @@ export class Cursor {
   }
 }
 
-/**
- * One schema item. Each type occurrence is one node and one level as in makeValue. A declared
- * count is checked against the remaining nodes before any child is read. Record names must be
- * strictly increasing as received, each checked against its predecessor once.
- */
 export function readType(b: Build, c: Cursor, level: number): Ty {
   if (level > MAX_TYPE_LEVELS) throw new ExecutionLimit(`a type exceeds ${MAX_TYPE_LEVELS} levels`);
   b.node("type");
@@ -539,11 +485,6 @@ export function readType(b: Build, c: Cursor, level: number): Ty {
   }
 }
 
-/**
- * One payload item under its declared type. Each value occurrence is one node. Set elements are
- * compared with their predecessor once as they arrive: an equal or descending pair refuses at
- * once. Lists keep order and repeats. Records and tuples need exactly one payload per field.
- */
 export function readPayload(b: Build, c: Cursor, ty: Ty): P {
   b.node("value");
   const k = ty.k;
@@ -663,14 +604,6 @@ function readInt(b: Build, c: Cursor): Int {
   return Object.freeze({ z, w });
 }
 
-// ---- Result records (spec/alg2/12-result-bytes.md §1, docs/alg2/4-2-result-bytes.md) --------
-//
-// The outputs and candidates records of a result item are embedded pairs [type, payload] whose
-// type is a named record of relations. ./internal/result.ts frames the envelope and owns the
-// portable result; the two functions below read and write the pairs here because they need the
-// private checked representation. Neither builds a Value from host records: the reader builds
-// each field from received bytes it has checked, the writer takes checked Values only.
-
 export { MAX_RESULT_FIELDS };
 
 /** One field of a result record: an exact label and a checked relation. */
@@ -716,22 +649,10 @@ function boundRecord(fields: readonly OpenedField[], levels: number, maxNodes: n
   if (nodes > maxNodes) throw new ExecutionLimit(`a result record exceeds ${maxNodes} expanded nodes`);
 }
 
-/** The chapter 01 Text order of two labels: unsigned UTF-8, a proper prefix first. Charges the octets compared. */
 export function labelOrder(a: string, b: string, meter: ValueWork): number {
   return compareText(meter, a, b);
 }
 
-/**
- * Reads one record pair [[14, fields], payloads] at offset `at`. Check its own framing here
- * (12 §1, 05 §§1–2). Returns null on any violation: the pair head, the record type, a field count
- * below `minimum`, an empty or repeated label, labels out of strict Text order, a field type other than a relation
- * of either row form, or a payload outside its type. A field count above `allowance` throws
- * ExecutionLimit before any field is read. One construction allowance covers the pair: the outer
- * record counts one type node and one payload node at level one, each field type starts at level
- * two, and every shared subtree counts per appearance. The fraction budget is the meter's Work,
- * shared with any other pair read on the same meter. Report comparisons after all byte access.
- * Received order is checked once per neighbouring pair, never repaired.
- */
 export function readResultRecord(
   bytes: Uint8Array,
   at: number,
@@ -740,9 +661,6 @@ export function readResultRecord(
   meter: ValueWork,
   compared: (n: number) => void,
 ): RecordRead | null {
-  // This helper is callable separately from the result reader. Never trust a caller's
-  // framing or use Buffer.slice for checked bytes. Read no caller properties between
-  // framing and construction, even via the meter callback.
   if (!Number.isSafeInteger(at) || at < 0 || !Number.isSafeInteger(allowance) || allowance < 0 ||
       allowance > MAX_RESULT_FIELDS || (minimum !== 0 && minimum !== 1)) throw new TypeError("invalid record bounds");
   const input = snapshot(meter, bytes);
@@ -796,18 +714,6 @@ export function readResultRecord(
   }
 }
 
-/**
- * Reads one embedded [type, payload] pair of any type at offset `at` (05 §§1–2,
- * docs/alg2/4-5-invocation-items.md). It frames the pair again within `bytes` and charges that
- * scan, so it never trusts a caller's framing. Returns null on any violation of the pair: the
- * two-item head, the schema or a payload outside its type, an unsorted or repeated Set element or
- * an unreduced Number. Otherwise the checked Value, the offset just after the pair and the
- * expanded type plus payload nodes it used. One construction allowance covers the pair: 128 type
- * levels and 65,536 nodes, each shared subtree per appearance, a crossing throwing ExecutionLimit
- * at the point reached. The fraction budget and the Number comparison guard are the meter's Work,
- * shared with any other pair read on the same Work. Shared storage is copied once, as for any
- * reader here; an unshared view is read in place and never retained.
- */
 export function readEmbeddedPair(bytes: Uint8Array, at: number, meter: ValueWork): { readonly value: Value; readonly end: number; readonly nodes: number } | null {
   if (!Number.isSafeInteger(at) || at < 0) throw new TypeError("invalid pair offset");
   if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
@@ -829,17 +735,6 @@ export function readEmbeddedPair(bytes: Uint8Array, at: number, meter: ValueWork
   }
 }
 
-/**
- * Writes a result item: `head` (the envelope up to and including the form), then one record pair
- * per entry of `records`, each a nonempty-label list of relations already in strict Text order.
- * Every bound is checked before any output is allocated: per record the type levels (the outer
- * record at level one) and the expanded type and payload nodes (the outer record once in each,
- * every shared subtree per appearance), then the octets of the whole item against `maxOctets`,
- * stopping on the first crossing addition. A value under several labels is measured once and
- * added per appearance, so a repeated large field stops without being walked or copied again.
- * Returns the bytes and the span of each record pair. A field that is not a relation is a defect
- * of the caller and throws Error.
- */
 export function writeResultRecords(
   head: Uint8Array,
   records: readonly (readonly RecordField[])[],
@@ -877,11 +772,6 @@ export function writeResultRecords(
   return Object.freeze({ bytes: to.bytes, spans: Object.freeze(spans) });
 }
 
-// ---- Invocation arguments (spec/alg2/13-invocations.md §1, docs/alg2/4-7-root.md) ------------
-//
-// ./internal/root.ts writes the root item of an authorized binding. Its arguments are embedded
-// pairs of checked Values, so their bounds, sizes and bytes come from the private representation.
-
 /** The ceilings an argument list must fit before it is written. All inclusive. */
 export interface ArgumentBounds {
   /** Type levels of one pair, the outermost type at level one. */
@@ -905,28 +795,17 @@ export interface SizedArguments {
   readonly write: (bytes: Uint8Array, at: number) => number;
 }
 
-/**
- * Bounds and sizes the argument pairs of one invocation item in order, each appearance in full:
- * per pair its type levels, then its expanded nodes against the pair and list ceilings, before its
- * payload is walked; then its encoded size against the item ceiling, stopping at the first
- * crossing addition. A Value at several positions is walked once and charged per appearance:
- * octets, nodes and fraction units alike. One fresh fraction budget covers the list, as one
- * fresh reader spends it, and the landed Number guard checks the neighbours a reader will compare
- * within each Set. Report the size measured even if a later pair crosses a limit.
- */
 export function sizeArgumentPairs(
   values: readonly Value[], start: number, bounds: ArgumentBounds, meter: ValueWork,
   charge: { readonly pair: (nodes: number) => void; readonly measured: (octets: number, units: number) => void },
 ): SizedArguments {
   if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
-  // Keep opened payloads inside this module, including for caller-defined array methods.
   const opened: Opened[] = [];
   for (const value of values) opened.push(openPair(value));
   const sizer = new PortableSizer(start, bounds.octets, "an invocation item", meter);
   try {
     return sizePairs(opened, sizer, bounds, meter, charge.pair);
   } finally {
-    // Work spent before a crossing still counts.
     charge.measured(sizer.total, sizer.receipt.fractions);
   }
 }
@@ -951,8 +830,6 @@ function sizePairs(
     nodes,
     fractions: sizer.receipt.fractions,
     write(bytes: Uint8Array, at: number): number {
-      // Write through an ordinary view. A caller-supplied subarray or set could retain
-      // the private payload passed to Out.raw.
       if (!isUint8Array(bytes)) throw new TypeError("the destination must be a Uint8Array");
       const length = realLength(bytes);
       if (!Number.isSafeInteger(at) || at < 0 || at > length) throw new RangeError("invalid argument offset");
@@ -963,26 +840,15 @@ function sizePairs(
   });
 }
 
-// ---- Basis and evaluation items (spec/alg2/14-basis.md and 15-replay.md §§1–2) -------------
-//
-// ./internal/produce.ts and ./internal/retain.ts assemble items from a success. Embedded pairs and result
-// records are checked Values, so their bounds, sizes and bytes come from the private
-// representation. Everything else is raw octets the producer already encoded.
-
 /** The ceiling of the two node aggregates of one Basis: argument pairs, and request keys with strict responses. */
 export const MAX_AGGREGATE_NODES = 262_144;
 
-/**
- * One piece of an item in item order: raw octets, an embedded pair counted against aggregate 0
- * (arguments or context) or 1 (request keys and any strict responses), or a result record whose labels are
- * already nonempty and in strict Text order.
- */
+/** Aggregate 0 = arguments/context, aggregate 1 = request keys and strict responses. */
 export type Segment =
   | Uint8Array
   | { readonly pair: Value; readonly aggregate: 0 | 1 }
   | { readonly record: readonly RecordField[] };
 
-/** The ceilings of one item, inclusive, none above the 4.9 defaults. */
 export interface SegmentBounds {
   readonly octets: number;
   /** Type levels and expanded nodes of one embedded pair, each result record included. */
@@ -1001,16 +867,6 @@ export interface SizedSegments {
   readonly write: () => Uint8Array;
 }
 
-/**
- * Bounds and sizes one item in order before any output exists (docs/alg2/4-10-produce-basis.md).
- * For each pair its type levels, then its expanded nodes against the pair and aggregate ceilings,
- * before its payload is walked; for each record the levels and nodes of 4.2, the outer record
- * counting once in each. Every addition is checked against the octet ceiling, the first crossing
- * throwing ExecutionLimit. One fresh fraction budget covers every pair and record of the item, as
- * one fresh reader spends it, with the landed Number guard on the actual neighbours of each Set. A
- * Value at several places, in pairs and records alike, is walked once and then charged per
- * appearance: octets, nodes and fraction units. Bounds above the defaults throw TypeError.
- */
 export function sizeSegments(
   segments: readonly Segment[], bounds: SegmentBounds, meter: ValueWork,
   charge: { readonly pair: (nodes: number, aggregate: 0 | 1) => void; readonly measured: (octets: number, units: number) => void },
@@ -1026,7 +882,6 @@ export function sizeSegments(
       !within(aggregates[0], MAX_AGGREGATE_NODES) || !within(aggregates[1], MAX_AGGREGATE_NODES)) {
     throw new TypeError("a ceiling can only be lowered");
   }
-  // Open every piece first, so no caller-defined method sees a private payload later.
   const opened: (
     | { readonly kind: 0; readonly raw: Uint8Array }
     | { readonly kind: 1; readonly pair: Opened; readonly aggregate: 0 | 1 }
@@ -1070,7 +925,6 @@ export function sizeSegments(
       sizer.record(x.fields);
     }
   } finally {
-    // Work spent before a crossing still counts.
     charge.measured(sizer.total, sizer.receipt.fractions);
   }
   const total = sizer.total;
@@ -1093,12 +947,6 @@ export function sizeSegments(
   });
 }
 
-/**
- * The octets of the embedded [type, payload] pair of a checked value (05 §1), measured without
- * writing: the pair head, the type and the payload. Crossing `limit` throws ExecutionLimit as soon
- * as the running size passes it, before the rest of the value is walked. A forged value throws
- * TypeError.
- */
 export function pairOctets(value: Value, limit: number): number {
   const { type, payload } = open(value);
   if (!Number.isSafeInteger(limit) || limit < 0) throw new TypeError("invalid octet limit");
@@ -1109,11 +957,6 @@ export function pairOctets(value: Value, limit: number): number {
   return sizer.total;
 }
 
-/**
- * Exactly one type item of a framed slice under the strict wire rules of 05 §2: codes, arities,
- * strictly increasing record names and nonempty tuples. A fresh ValueType, or null for an invalid
- * item. Local limits throw ExecutionLimit. The slice must be one framed item.
- */
 export function readTypeItem(bytes: Uint8Array, meter: ValueWork): ValueType | null {
   if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
   const b = new Build(meter);

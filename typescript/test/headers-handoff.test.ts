@@ -1,10 +1,3 @@
-// Slice 4.14 (docs/alg2/4-14-endpoints.md), evidence 2: the six lab and three tool successes of
-// vectors/alg2/basis.md §§11–12, produced by 4.10 from signed deliveries and calculated after
-// transport with every route closed. The run is an independent witness of the same contract: each
-// item's results, visits, judgments, fields, reads and entries by actual use must match it. The
-// Restore decisions of vectors/alg2/program-bytes.md §13 and their reused Header are followed in
-// both directions, and the two Loose omissions of §§12–13 fail at the first missing use.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/basis.ts";
@@ -90,7 +83,6 @@ function compared(o: Inputs, octets: number, digest: string) {
     const fields = inspectCorrection(r.correction);
     assert.equal(mine.visits, fields.visits, "visits");
     for (let v = 0; v < mine.visits; v += 1) assert.equal(hex(calculationVertex(c, k, v).ref), hex(correctionVisit(r.correction, v)));
-    // Standing at every reached vertex (4.15): by causes row on both sides, then at the vertex itself.
     const st = correctionStanding(r.correction);
     assert.equal(inspectStanding(st).targets, mine.reached);
     for (let row = 0; row < mine.reached; row += 1) {

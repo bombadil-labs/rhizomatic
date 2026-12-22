@@ -1,15 +1,3 @@
-// Slice 3.43 (docs/alg2/3-43-restrictions.md): run a pinned program in a supplied context. Check
-// every declared site before any request: one execution decision, each slot of every declared
-// instance after its restriction, each call's arguments and each read's keys. Program bytes §11,
-// programs §§2–4 and 6, invocations §2 and coverage §§2 and 12 (vectors/alg2/).
-//
-// Every program, argument, result, request and response below is assembled by the hand encoder
-// and signer of ./hand.ts, ./policy-fixture.ts, ./calls-fixture.ts, ./slots-fixture.ts and
-// ./restrictions-fixture.ts. The first block checks each published length and digest before any
-// witness call. The twenty decisions, sites, slots, entries, uses, misses, derivations and counts
-// are derived by hand from the vectors, in the comments beside each check; each decision lookup
-// below permits only the exact inputs listed in advance.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { demandAt } from "../src/demands.ts";
@@ -38,9 +26,6 @@ import {
   answered, ARGS, BIND, BOTH, enc, entriesOf, go, graphOf, ins, lazyValue, missesOf, oracle, ORACLE, out, permitAll, ran, refusal, RESTRICT, ROOT,
   SITES, sitesOf, slotAt, slotD, slotsOf, value, WINDOW_GRAPH,
 } from "./restrictions-helpers.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Published values, by hand
 
 const N_ONLY = clean(HEADERS_N);
 const dEvidence = lazyValue(() => five().evidence);
@@ -79,9 +64,6 @@ describe("program bytes §11, by hand", () => {
     assert.equal(534 + 1_143 + 6 * (239 + 278 + 334) + MB.length + 2 * N.length, 7_195);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Give the child the keys
 
 describe("program bytes §11: both outputs", () => {
   test("the twenty decisions in order, each permitted only for its exact input", () => {
@@ -200,9 +182,6 @@ describe("program bytes §11: both outputs", () => {
     assert.deepEqual([m.bindingVisits, m.parentLinks, m.mappings], [23, 3, 4 + 2 + 2]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Follow the decision to disclose: every change from the original inputs
 
 describe("program bytes §11: changes", () => {
   test("limited alone runs all five reads and returns only limited; original alone runs read 0 and enters no call", () => {
@@ -325,10 +304,6 @@ describe("program bytes §11: deny each site in turn", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Every variation of §11: keep M or narrow to D at changes and at the last check, both selections,
-// and every subset of the six answers withheld.
-
 describe("program bytes §11: 512 assignments", () => {
   test("480 stop at the root read; of the other 32, six stop at 2/0/2, three at 2/1/2 and 23 pass", () => {
     const SIX = [Q18, Q8, Q19, Q10, QDB, QDN];
@@ -372,9 +347,6 @@ function withheldFive(withheld: readonly string[]): Five {
   return f;
 }
 
-
-// ---------------------------------------------------------------------------------------------
-// Faults: each a small named test, green here and red on its disposable mutant
 
 describe("faults", () => {
   const ORIGINAL = ["original"];

@@ -1,8 +1,3 @@
-// The two controlled inputs of slice 4.33 (docs/alg2/4-33-symbolic-refusals.md), local to one run
-// inside the child of ./symbolic.test.ts. ./symbolic-encounters.ts and ./symbolic-standing.ts
-// forward the two redirected imports here. Nothing in this module or in those two decides an
-// outcome: the real comparison and the real standing algorithm do.
-
 import assert from "node:assert/strict";
 import { PAIR, REF, type Case } from "./symbolic-fixture.ts";
 

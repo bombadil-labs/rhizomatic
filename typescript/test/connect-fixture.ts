@@ -1,12 +1,3 @@
-// Hand fixtures for slice 3.47 (docs/alg2/3-47-two-tools.md): Connect of vectors/alg2/two-tools.md.
-// Bodies, proofs, questions, typed responses, coverage evidence and expected results are assembled
-// from two-tools §§1–3 and chapters 02, 03, 05 and 06 with the hand encoder and signer of ./hand.ts,
-// ./policy-fixture.ts and ./computed-fixture.ts. Each case's questions, in the order a run asks
-// them, are written out below from §3's rules (seeds in Ref order, incoming first, then endpoint
-// fields in field name order, key order then component order). The committed answers come from a
-// small hand model of the three indexes over each component's holdings (06 §1): it reads only the
-// bodies listed in §1. No witness code builds an expected value.
-
 import assert from "node:assert/strict";
 import { createPrivateKey, sign } from "node:crypto";
 import {
@@ -25,9 +16,6 @@ export { hex, sha, unhex, ar, tx, bs, clean, J, K, type Call, type Evidence };
 export const CONNECT_BYTES = new Uint8Array(readFileSync(new URL("../../vectors/alg2/connect.cbor", import.meta.url)));
 export const CONNECT = hex(CONNECT_BYTES);
 
-// ---------------------------------------------------------------------------------------------
-// Signers (§1): RFC 8032 §7.1 tests 1, 2 and 3.
-
 export const SEEDS: Record<string, string> = {
   K: "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
   J: "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
@@ -42,9 +30,6 @@ export function proofBy(who: "K" | "J" | "L", body: Uint8Array): string {
   const ref = sha(body);
   return proofOf(key, ref, hex(sign(null, message(key, ref), priv(SEEDS[who]!))));
 }
-
-// ---------------------------------------------------------------------------------------------
-// Bodies (§1). Every time is absent.
 
 export const utf8 = (s: string) => Buffer.from(s, "utf8").toString("hex");
 export const R_ENTITY = tg.entity(utf8("R"));
@@ -102,9 +87,6 @@ export const NAME_OF: Record<string, string> = Object.fromEntries(Object.entries
 /** Letters in Ref order. */
 export const byRef = (names: readonly string[]) => names.slice().sort((a, b) => (REFS[a]! < REFS[b]! ? -1 : REFS[a]! > REFS[b]! ? 1 : 0));
 
-// ---------------------------------------------------------------------------------------------
-// Cases (§1): C's holdings, E's revision and the proof changes.
-
 export type CaseName = "01" | "02" | "03" | "04" | "05" | "06" | "07" | "08" | "09" | "0a" | "0b" | "09r3";
 export const CASES: readonly CaseName[] = ["01", "02", "03", "04", "05", "06", "07", "08", "09", "0a", "0b", "09r3"];
 export interface Case {
@@ -139,9 +121,6 @@ export const holdings = (c: Case, comp: Component): readonly string[] => (comp =
 export const coords = (c: Case, comp: Component): Coords =>
   ({ source: utf8(`tools/${comp}`), revision: comp === "C" ? c.cRev : comp === "E" ? c.eRev : "01", boundary: "01" });
 export const signersOf = (c: Case, name: string): readonly ("K" | "J" | "L")[] => c.proofs[name] ?? [AUTHOR[name]!];
-
-// ---------------------------------------------------------------------------------------------
-// Questions (06 §1) and their committed answers by a hand model of the indexes.
 
 export type Index = "incoming" | "body" | "proof" | "pointers";
 /** One logical question: component, index and key. `role` absent means the key type {target}. */
@@ -209,9 +188,6 @@ export function answerOf(c: Case, a: Ask): Answer {
   const cands = byRef([...new Set(ordered.map((p) => NAME_OF[p.ref]!))]);
   return { resp: clean(response(keyTypeOf(a), POINTER_T, hexRows)), candidates: cands };
 }
-
-// ---------------------------------------------------------------------------------------------
-// The uses of each case, in order (§3, derived for 04–0b by the same rules).
 
 export interface Use { readonly site: number; readonly ask: Ask }
 const C_ = (site: number, ...xs: Omit<Ask, "comp">[]): Use[] => xs.map((x) => ({ site, ask: at("C", x) }));
@@ -339,9 +315,6 @@ export function batchesOf(c: Case): Use[][] {
   return batches.filter((b) => b.length > 0);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Stores and table
-
 export interface Lab {
   readonly c: Case;
   readonly C: Store;
@@ -442,9 +415,6 @@ export function deliveredOf(lab: Lab, u: Use): number {
     a.candidates.reduce((t, y) => t + BODIES[y]!.length, 0);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Arguments and results (§§1–2, 05 §§1–3)
-
 export const ENTITY_ARG = standalone("05", bs(utf8("R")));
 export const DEST_ARG = standalone("05", bs(utf8("release")));
 export const CURATOR_ARG = standalone("07", bs(J));
@@ -519,15 +489,6 @@ export const PUBLISHED_CONCAT: Record<"01" | "02" | "03", Record<"requests" | "o
   },
 };
 export { NULL };
-
-// ---------------------------------------------------------------------------------------------
-// Exploration of one correction under failed requests (08 §§3–5, 3.45 "Read and correct"): visit
-// seeds in Ref order and append newly admitted sources; at each visit ask incoming at Ref(t) in
-// every component, then for each witnessed pair (n, t) the four endpoint fields of Connect's rule
-// in field name order, each in every component. A failed incoming component supplies no rows; a
-// failed endpoint field leaves its pair undecided, so it reaches nothing. Exploration finishes
-// before the step refuses. The rule: suppress when both claimed authors hold proofs and agree;
-// dispute when both hold proofs; otherwise ignore. Only suppress and dispute reach the source.
 
 export function exploreOf(c: Case, site: 11 | 37, seeds: readonly string[], failed: ReadonlySet<string> = new Set()): Use[] {
   const comps: readonly Component[] = site === 11 ? ["C"] : TOOLS;

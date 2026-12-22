@@ -1,6 +1,3 @@
-// The distributed claim-1 corpus and the claim runner command, shared by the slice tests.
-// The raw inventory is checked here, before any test projects rows from the corpus.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";

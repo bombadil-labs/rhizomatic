@@ -1,37 +1,3 @@
-// Slice 3.51 (docs/alg2/3-51-program-means.md), evidence 3: relations.md §20 and §5 as programs, a child
-// Tally called twice on different credits and a summary fed by a selected call port. Each run is
-// retained at Replay, inspected on execution and again on the calculation of its own Basis after the
-// items travel as bytes, and verified offline with no store.
-//
-// Derivations (hand, before any witness call; private compositions recorded for the Rust export).
-//
-// §20, readings. The supplied expanded rows are relations.md §19's six selections, built here from the
-// §19 table with u = 1/50 and ε = 2⁻⁶⁰: rows {left {delta, id, margin, relative}, value}. Whole-row
-// order compares left first, so delta: e (−u−ε), a (−u), b (0), c (u), d (u+ε), h (2u), positions 0–5.
-// Their values are −u−ε, −u, 0, u, u+ε, u. "six" groups every row under the Text "all": sum 1/50 (the
-// opposite pairs cancel), mean 1/300, n 6. "ratios" projects {ratio = row.value}: five distinct rows
-// −u−ε, −u, 0, u, u+ε with contributors [0], [1], [2], [3, 5], [4]. "five" sums 0, mean 0, n 5. With
-// K = {all, empty} both results put (None, empty, 0, None) first: None precedes Some. With no readings
-// all precedes empty by key. Position 3 of the five ratios traces to expanded 3 and 5, ids c and h.
-//
-// §20, items. relations.md §5's five rows (b supplied twice), whole-row order (amount, item, rank,
-// tag): b (−1, x, 3), d (0, y, 0), c (1/2, x, 1), a (1/2, x, 3), w (5, w, 9) at 0–4. "whole" groups
-// on row.item: x [0, 2, 3] sum 0 mean 0, y [1] 0 and 0, z empty. "after" projects {amount, item}:
-// (−1,x), (0,y), (1/2,x) from [2, 3], (5,w); x sums −1/2 over 2, mean −1/4. "mixed" (w, x, y, z)
-// sums rank and means sub(0, amount): w 9 and −5, x 3 + 1 + 3 = 7 and 0, y 0 and 0.
-//
-// §5 with all six reducers. n = count, amounts = collect(amount), listed = list(amount, [rank desc]),
-// winner = first([rank desc]), total = sum(amount), avg = mean(amount). x: rank desc ties a and b at
-// 3, broken by the whole row (amount first), b (−1) before a: listed [−1, 1/2, 1/2] from [0, 3, 2],
-// winner b at 0; amounts {−1, 1/2} with producers [0] and [2, 3]; total 0, avg 0. y: [0], d, {0}, 0,
-// 0. z: empty. Result rows order by amounts first (a Set compares item by item, a proper prefix
-// first): z's {} then x's {−1, 1/2} then y's {0}.
-//
-// Twice. A parent with Tally's parameters calls Tally (as a child) at a with credit literal 1 and at b
-// with credit literal 1/2, selecting sources and evidence, and summarizes a's selected evidence port
-// with §26's V and the parent's own credit parameter (1 + 2⁻⁶⁰). At t, mask 7: a's sources (Some(0),
-// t, 2, Some(0)); b's (Some(−1/4), t, 2, Some(−1/2)); the parent's (Some(2⁻⁶¹), t, 2, Some(2⁻⁶⁰)).
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
@@ -93,9 +59,6 @@ const keysOf = (...ks: string[]) => make(set(KEY_TEXT), ks.map((k) => [["key", T
 const optN = (x: Q | null) => (x === null ? none : some(N(x)));
 const out = (avg: Q | null, key: string, n: number, total: Q | null) => [["avg", optN(avg)], ["key", T(key)], ["n", N(q(n))], ["total", optN(total)]];
 const outs = (...rows: unknown[]) => enc(make(set(OUT_TY), rows));
-
-// ---------------------------------------------------------------------------------------------
-// §20, readings: the supplied expanded rows
 
 const U = q(1, 50);
 const EPS = q(1n, 1n << 60n);
@@ -177,9 +140,6 @@ describe("relations.md §20 in a program: six readings or five distinct ratios",
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// §20, items, and §5 with all six reducers
-
 const ITEM_TY = record(["amount", num], ["item", text], ["rank", num], ["tag", text]);
 const ITEM_ROW_T = rec(["amount", "01"], ["item", "02"], ["rank", "01"], ["tag", "02"]);
 const ITEM_T = ar("0d", ITEM_ROW_T);
@@ -256,9 +216,6 @@ describe("relations.md §20 items and §5 with all six reducers in one program",
     assert.equal(verifyNoStore(x, ITEMS_INPUTS), true);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// A child Tally called twice on different credits, and a summary fed by a selected call port
 
 const TALLY_IFACE = iface(PARAMS, [], [port("mappings", MEAN_T), port("sources", MEAN_T), port("eligible", OFFERS_T), port("evidence", DISTINCT_T)]);
 const tallyCall = (credit: string) => call("tally", [arg("requests", "relation", opd("requests")), arg("offers", "relation", opd("offers")),

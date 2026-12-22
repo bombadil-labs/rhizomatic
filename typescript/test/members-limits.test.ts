@@ -1,33 +1,3 @@
-// Slice 4.21 (docs/alg2/4-21-file-members.md), evidence item 4: work, storage and host inputs of
-// member intake, and the one fraction budget shared across every member a Work pays for.
-//
-// Derivations (for transfer to the independent Rust export).
-//
-// Charges on mixed.cbor, from each reader's documented single hash of an accepted item: the file
-// is hashed once (2,198 octets); the value, Replay, call, result, support report, program (its
-// pin), assertion (its Ref), evaluation, Basis and root are each hashed once on acceptance; a
-// detached proof is only shaped and a request has no digest. 2,198 + 42 + 98 + 80 + 647 + 540 +
-// 110 + 78 + 76 + 116 + 100 = 4,085 octets in 11 hashes. One body is decoded and no proof is
-// verified. The only Numbers are the three of the set, each 1 × 1: 3 fraction units. 12 attempts.
-//
-// The three edits: the refused value, program and request are not hashed, so 2,198 + 98 + 80 +
-// 647 + 540 + 78 + 76 + 116 + 100 = 3,933 octets in 9 hashes. The value reader charges −1/1 and
-// then the unreduced 2/4, one unit each, and stops: 2 units, kept although the member is refused.
-//
-// An envelope failure inspects no member: address-mismatch hashes the file once (2,198) and
-// invalid-file hashes nothing.
-//
-// Framing and copies are checked as a sum, not on paper: the intake Work equals the envelope
-// read alone plus, per member, the dispatch's framing of the whole member and the work of that
-// member's own reader called directly with a fresh meter (an assertion's direct decode already
-// includes the one framing pass). No pass is counted twice and none is skipped.
-//
-// The fraction cases are those of the brief. x = 2^8184; the pair [1,[x,x+1]] costs 1,024 × 1,024
-// = 1,048,576 units, the whole allowance; the Number 1/1 costs 1 × 1 = 1. Each heavy member alone
-// passes with the whole allowance spent; after the Number 1/1 in one file it stops with one unit
-// spent, since 1 + 1,048,576 crosses and a crossing spends nothing. x/(x+2) (gcd 2) costs the same:
-// alone a refusal with the whole allowance spent, after 1/1 the same stop with 1 spent.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { checkCarrier, COLLECTION, inspectCarried, inspectDelivery, prepareRecord, type Delivery } from "../src/at.ts";
@@ -84,7 +54,6 @@ const FULL = 1_048_576;
 const kindOf = (o: { kind: string; reason?: string }): string => (o.kind === "refused" ? o.reason! : o.kind);
 const charges = (w: Work) => ({ hashed: w.hashed, hashes: Work.hashCount(w), bodies: w.bodies, verifications: w.verifications, fractions: w.fractions });
 
-/** The work of one member's own reader, called directly with a fresh meter. */
 function direct(kind: string, member: Uint8Array) {
   const pick = (m: { framedOctets: number; framedItems: number; copiedOctets: number; hashedOctets: number; hashes: number; fractions: number }) =>
     ({ framed: m.framedOctets, items: m.framedItems, copied: m.copiedOctets, hashed: m.hashedOctets, hashes: m.hashes, fractions: m.fractions });
@@ -144,7 +113,6 @@ describe("attempts and charges", () => {
       sum.fractions += d.fractions;
     }
     assert.deepEqual({ framed: w.framed, items: w.items, copied: w.copied, hashed: w.hashed, hashes: Work.hashCount(w), fractions: w.fractions }, sum);
-    // The specialized counts stay on the domain meters of this Work.
     const m = memberMeters(w);
     assert.deepEqual([m.invocation.roots, m.invocation.calls, m.basis.items, m.replay.evaluations, m.replay.replays], [1, 1, 1, 1, 1]);
     assert.deepEqual([m.result.decodings, m.support.decodings, m.program.checks, m.program.accepted], [1, 1, 1, 1]);
@@ -183,8 +151,6 @@ describe("attempts and charges", () => {
     assert.deepEqual(charges(w), { hashed: 8_170, hashes: 22, bodies: 2, verifications: 0, fractions: 6 });
   });
 
-  // Superseded by slice 3.65 (docs/alg2/3-65-census.md): LIMIT_PROGRAM replaces the batch program as
-  // the later local stop.
   test("a later local stop after an ordinary refusal: no result, the earlier charges and attempts kept", () => {
     const short = shortItem("rhizomatic.program");
     const file = fileOf(...sorted([short, LIMIT_PROGRAM]));
@@ -196,8 +162,6 @@ describe("attempts and charges", () => {
     assert.deepEqual(receiveClaim([file], h(A_REF)), { ok: false, reason: "invalid-program", file: 0, member: 0, site: [] });
   });
 });
-
-// ---------------------------------------------------------------------------------------------
 
 describe("host inputs and storage", () => {
   test("a subview is read within its own extent; a member subview of the file reads the member", () => {
@@ -377,8 +341,6 @@ describe("host inputs and storage", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-
 describe("one fraction budget across members, files and deliveries", () => {
   test("each heavy member passes alone with the whole allowance", () => {
     for (const [kind, member, octets] of heavy()) {
@@ -425,7 +387,6 @@ describe("one fraction budget across members, files and deliveries", () => {
       assert.equal(kindOf(inspectMember(member, repeated)), kind);
       assert.throws(() => inspectFile(fileOf(member), undefined, repeated), ExecutionLimit, kind);
       assert.equal(repeated.fractions, FULL, kind);
-      // A fresh operation with no supplied meter starts fresh.
       assert.equal(kindOf(inspectMember(member)), kind);
       assert.ok(inspectFile(fileOf(member)).ok);
     }
@@ -486,7 +447,6 @@ describe("one fraction budget across members, files and deliveries", () => {
       assert.ok(inspectDelivery({ ...delivery, key: first.key, record: first.record, cid: first.cid }, delivered).ok);
       assert.throws(() => inspectDelivery(delivery, delivered), ExecutionLimit, kind);
       assert.equal(delivered.fractions, 1, kind);
-      // The carrier check alone does no fraction work.
       const carrier = new Work();
       assert.ok(checkCarrier(delivery, carrier).ok);
       assert.equal(carrier.fractions, 0, kind);
@@ -508,7 +468,6 @@ describe("one fraction budget across members, files and deliveries", () => {
     assert.ok(decodeReplayItem("evaluation", evaluation!, undefined, rm).ok);
     assert.ok(decodeReplayItem("evaluation", evaluation!, undefined, rm).ok);
     assert.equal(rm.fractions, 2 * FULL);
-    // A Work-based reader shares the budget of the Work it is given (2.1).
     const vm = new ValueWork(new Work());
     assert.ok(decodeValue(NUMBER_HEAVY, undefined, vm).ok);
     assert.throws(() => decodeValue(NUMBER_HEAVY, undefined, vm), ExecutionLimit);

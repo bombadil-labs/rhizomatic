@@ -1,11 +1,4 @@
-// Standalone Basis items (spec/alg2/14-basis.md §§1, 2 and 4) under the local policy of
-// docs/alg2/4-9-basis-reader.md. ../basis.ts holds the public exports and documents the entry.
-// The sealed state, its constructor and the limits a test lowers never leave this module.
-//
-// A BasisItem is one checked item: its exact bytes, their SHA-256 and every field in received
-// order. It is a claim about a successful run. Nothing here resolves a program, binds a name,
-// authorizes, executes, checks a calculation, a signature or coverage evidence, or builds an
-// item from host records.
+// Standalone Basis items: spec/alg2/14-basis.md §§1, 2 and 4.
 
 import { createHash } from "node:crypto";
 import { isIndexName, keyResponseType, type IndexName } from "../request.ts";
@@ -25,23 +18,11 @@ import {
 import { exposeCounts } from "./counts.ts";
 import { lowerLimits, position } from "./host.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Limits
-
-/**
- * The private ceilings of one item, inclusive. They bound work here and add no wire rule. The
- * result field limit replaces the selection limit of 4.5.
- */
 export interface BasisLimits extends Omit<InvocationLimits, "selections"> {
-  /** Fields of the outputs and candidates records together. */
   readonly fields: number;
-  /** Request table entries. */
   readonly requests: number;
-  /** Issuers of one entry. */
   readonly issuers: number;
-  /** Issuer appearances across the whole table. */
   readonly issuerAppearances: number;
-  /** Expanded type plus payload nodes across every request key and strict response. */
   readonly requestNodes: number;
 }
 
@@ -60,53 +41,30 @@ export function loweredBasis(limits: unknown): BasisLimits {
   return lowerLimits(BASIS_LIMITS, limits);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Work
-
 function counters() {
   return {
     ...invocationCounters(),
-    /** Variable-length sequence heads outside typed pairs, including the head that crosses a ceiling. */
     sequences: 0,
-    /** Parameter ordinals of the argument entries. */
     parameterOrdinals: 0,
-    /** Request entries read, keys checked and expanded nodes of keys and strict responses added. */
     requests: 0, keys: 0, requestNodes: 0,
-    /** Adjacent triple comparisons and the name, index and key octets they examined. */
     tripleComparisons: 0, tripleOctets: 0,
-    /** Issuer appearances read, adjacent issuer comparisons and the key octets they examined. */
     issuers: 0, issuerComparisons: 0, issuerOctets: 0,
-    /** Responses read by form. */
     unavailable: 0, commitmentsOnly: 0, rows: 0,
-    /** Result fields read in both records, and label comparisons for order and disjointness. */
     fields: 0, labelComparisons: 0,
-    /** The strict commitments among the hashes, and their octets (29-octet prefix, type and payload). */
     commitments: 0, commitmentOctets: 0,
-    /** Item comparisons and the octets examined, through the first difference inclusive. */
     equalities: 0, equalityOctets: 0,
-    /** Explicit projections, the Candidates octets assembled, and the work of each fresh result reader
-     * and projection: octets copied, framed and hashed, SHA-256 calls, typed nodes, fraction units
-     * and fields. */
     projections: 0, projectedOctets: 0, projectionCopied: 0, projectionFramed: 0, projectionHashes: 0, projectionHashed: 0, projectionTypeNodes: 0,
     projectionValueNodes: 0, projectionFractions: 0, projectionFields: 0,
   };
 }
 type Counters = ReturnType<typeof counters>;
 type Shown = Omit<Counters, "roots" | "calls" | "selected" | "designated" | "disjointSteps">;
-/** A Basis has no domain choice, no call and no selection, so those invocation counters stay out of its meter. */
 function shown({ roots: _r, calls: _c, selected: _s, designated: _d, disjointSteps: _j, ...rest }: Counters): Shown {
   return rest;
 }
 export interface BasisWork extends Readonly<Shown> {}
 let countsOf: (meter: unknown) => Counters;
 
-/**
- * Counts of reading Basis items, comparing them and projecting their results. It only
- * accumulates. Each item gets its own Work and ValueWork, hence a fresh fraction budget and fresh
- * allowances, and their counts are added here when the item ends, even when it stops at a fault
- * or a limit. Each projection gets its own result meter, added to the projection counts. Nothing
- * a caller reads changes a check.
- */
 export class BasisWork {
   readonly #counts = counters();
 
@@ -122,9 +80,6 @@ export class BasisWork {
     return shown(this.#counts);
   }
 }
-
-// ---------------------------------------------------------------------------------------------
-// The sealed item
 
 export type BasisRefusal = "invalid-encoding" | "unsupported" | "invalid-basis" | "address-mismatch";
 export type DecodeBasis =
@@ -148,7 +103,6 @@ interface RequestState {
 }
 
 interface BasisState {
-  /** The owned snapshot, never handed out. Every byte field below is a view into it. */
   readonly bytes: Uint8Array;
   readonly digest: Uint8Array;
   readonly pin: Uint8Array;
@@ -170,10 +124,6 @@ const sealedBasis = Symbol("basis item");
 let constructBasis: (state: BasisState) => BasisItem;
 let openBasis: (x: unknown) => BasisState | null;
 
-/**
- * One checked Basis item (14 §§1–2): exact bytes, digest and decoded fields. A claim about a
- * successful run: it carries no verification, program, binding, authorization or evidence. Immutable.
- */
 export class BasisItem {
   readonly #state: BasisState;
   private constructor(token: typeof sealedBasis, state: BasisState) {
@@ -193,7 +143,6 @@ function stateOf(x: unknown): BasisState {
   return s;
 }
 
-/** Whether x is a genuine Basis item. Reads no caller-defined property. */
 export function isBasis(x: unknown): x is BasisItem {
   return openBasis(x) !== null;
 }
@@ -278,15 +227,10 @@ export function basisField(b: BasisItem, record: "outputs" | "candidates", i: nu
   return { label: f.label, value: f.value };
 }
 
-/** For the verifier's comparison counters. Read the actual work even if a caller shadows the getter. */
 export function basisEqualityOctets(meter: BasisWork): number {
   return countsOf(meter).equalityOctets;
 }
 
-/**
- * Whether two items are equal: lengths first, then actual octets through the first difference
- * inclusive, or to the end. No digest shortcut. Counts the octets examined.
- */
 export function sameBasisWith(a: unknown, b: unknown, meter: unknown): boolean {
   const counts = countsOf(meter);
   const x = stateOf(a).bytes;
@@ -297,18 +241,9 @@ export function sameBasisWith(a: unknown, b: unknown, meter: unknown): boolean {
   return same;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Projection
-
 /** ["rhizomatic.result", 2, "preview.1", "candidates", then the two record pairs. */
 const CANDIDATES_HEAD = envelope(6, "rhizomatic.result", "candidates");
 
-/**
- * The Candidates result of the item's two exact record pairs (14 §1, 12 §1), or its ordinary Answer
- * projection. The pairs are copied behind the Candidates envelope and read by the default 4.2
- * reader with a fresh meter; the result owns its own copy and refers to nothing of the Basis. A
- * refusal or local stop there would be a defect of this witness: it throws Error.
- */
 export function projectBasisWith(b: unknown, level: unknown, meter: unknown): PortableResult {
   const counts = countsOf(meter);
   const s = stateOf(b);
@@ -344,31 +279,17 @@ export function projectBasisWith(b: unknown, level: unknown, meter: unknown): Po
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Decoding
-
 const DOMAIN = "rhizomatic.basis";
 const REFUSED = refusals("invalid-basis");
 /** ["rhizomatic.value", 2, "preview.1" before a standalone type and payload (05 §1): 29 octets. */
 const VALUE_PREFIX = envelope(5, "rhizomatic.value");
 
-/**
- * Checks one supplied item with an optional expected SHA-256 (14 §4). Host arguments first
- * (TypeError): the meter, the input and a 32-octet digest. Then the input's true extent against
- * the octet ceiling (ExecutionLimit) before both are copied once. The snapshot is framed, read,
- * hashed and retained. Then in order: one restricted array with the domain first
- * (invalid-encoding), generation and profile (unsupported), the exact shape with the structural
- * ceilings (invalid-basis or ExecutionLimit, the first met in item order), the hash of the whole
- * item, once, and the expected digest (address-mismatch). Only an accepted item has its strict
- * commitments derived, each once.
- */
 export function decodeBasisWith(bytes: unknown, expected: unknown, meter: unknown, requested: BasisLimits, outer: Work | null = null): DecodeBasis {
   const counts = countsOf(meter);
   const limits = loweredBasis(requested);
   const input = itemInput(bytes, expected);
   counts.items++;
   if (input.item.length > limits.octets) throw new ExecutionLimit(`a Basis item exceeds ${limits.octets} octets`);
-  // Fresh allowances per item. Under file intake the fraction checks also bind the intake Work.
   const work = memberWork(outer);
   const vm = new ValueWork(work);
   const local = counters();
@@ -406,11 +327,6 @@ interface Triple {
   readonly key: Span;
 }
 
-/**
- * The shape check of a Basis after the profile (14 §4 step 3), in item order. The landed 4.5
- * reader reads the pin, publications, slots and restrictions with four-field components. The first
- * fault (Shape) or crossing (ExecutionLimit) decides. Byte fields are views into the snapshot.
- */
 class BasisReader {
   readonly #item: Uint8Array;
   readonly #r: Reader;

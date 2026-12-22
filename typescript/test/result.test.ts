@@ -1,10 +1,3 @@
-// Slice 4.2 (docs/alg2/4-2-result-bytes.md), evidence 1: result bytes §§1–5. Every expected item
-// is assembled by the hand encoder of ./result-fixture.ts from chapter 12 §1 and the typed bytes of
-// the earlier fixtures, and checked against the hex, lengths and digests published in
-// vectors/alg2/result-bytes.md before any witness call. After decoding, each received field is
-// re-encoded by hand from its inspected type and value, so retaining the input cannot hide a
-// misread field. The witness is never consulted for an expected value.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { type Value } from "../src/value.ts";
@@ -26,9 +19,6 @@ import {
   type HandField,
 } from "./result-fixture.ts";
 import { observed, planOf } from "./helpers/programs.ts";
-
-// ---------------------------------------------------------------------------------------------
-// The published items (vectors/alg2/result-bytes.md), verbatim
 
 const PUBLISHED = {
   empty: [59, "7f38bb6bf61b54051842b8cc034b8def876f77af9c265236fa68f10baa062060", `
@@ -75,9 +65,6 @@ const PUBLISHED = {
 } as const;
 const P = (k: keyof typeof PUBLISHED) => clean(PUBLISHED[k][2]);
 
-// ---------------------------------------------------------------------------------------------
-// The same items by hand
-
 const KEEP_EMPTY = field("keep", NO_ROWS);
 const KEEP_TRUE = field("keep", ONE_ROW);
 const V_T = ar("0d", rec(["question", "02"], ["verdict", "00"]));
@@ -113,9 +100,6 @@ describe("result bytes §§1–4 by hand", () => {
     assert.equal(envelope(5, "answer") + HAND.emptyCandidates.slice(envelope(6, "candidates").length, -clean("82820e8080").length), HAND.empty);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Helpers
 
 interface Go {
   args?: [string, Value][];
@@ -168,9 +152,6 @@ function sent(o: Observation, h: string): PortableResult {
   return r;
 }
 
-// ---------------------------------------------------------------------------------------------
-// §1 Same result from different programs
-
 const P_PLAN = planOf(PROGRAM_P);
 const Q_PLAN = planOf(PROGRAM_Q);
 const parentOf = (pin: string) => clean(program({
@@ -214,9 +195,6 @@ describe("result bytes §1: the same result from different programs", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// §2 A refusal inside a call
-
 export const inspectRun = (graph: ProgramGraph, labels: string[], level: "answer" | "candidates", candidates: string[] = []) =>
   observe(graph, {
     args: [["keys", X_KEYS()]], labels, candidates, level, table: [catalog([], { pointers: "withhold" })], bind: [["evidence", [0]]],
@@ -247,9 +225,6 @@ describe("result bytes §2: a refusal inside a call", () => {
     receive(three, sha(three));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §3 Same answer, one fewer witness, and §4's zero witnesses
 
 // v passes through a call that also takes ps, so selecting v demands ps and s qualifies as a
 // candidate (09 §5: a demanded call demands every argument producer).
@@ -290,9 +265,6 @@ describe("result bytes §§3–4: the synthetic label example sent from a progra
     assert.deepEqual(decodeResult(unhex(zeroReport)), { ok: false, reason: "invalid-encoding" });
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §5 Decoding: every result mutation, adjacent phases and truncations
 
 const refuse = (h: string, expected?: string) => {
   const d = decodeResult(unhex(h), expected === undefined ? undefined : unhex(expected));

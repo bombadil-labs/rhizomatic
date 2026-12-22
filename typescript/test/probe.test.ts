@@ -1,13 +1,3 @@
-// Slice 3.22 (docs/alg2/3-22-probe.md): the report relation of one probe over already compared
-// demands (spec/alg2/04-coverage.md §4, 01 §1, 05, 06 §§1–4).
-//
-// Every request, body, receipt, observation and proof below is assembled by the hand encoder and
-// signer of ./hand.ts (02 §1, 03 §§1–2, 05 §§1–3, 06 §§1–2), or transcribed from the withdrawal
-// file by hand. The expected report relations are hand-encoded from 05 §§1–3 and the field table
-// of the brief, and each of the 13 published lengths and hashes of coverage §9 is checked against
-// those hand bytes before the witness sees anything. Each expected order, link and count is
-// derived by hand in the comment beside it.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { inspectCoverage, type RosterEntry } from "../src/coverage.ts";
@@ -31,9 +21,6 @@ import { HEAD, NEG_EMPTY, RT } from "./helpers/standing.ts";
 import { holdings, keys, neg, negK, passed, refK, refused, request, SCHEMA, SIX, TEXT } from "./helpers/strict.ts";
 import { refT, T_SET } from "./helpers/types.ts";
 import { bytesOf } from "./helpers/values.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Hand encodings of report relations (05 §§1–3 and the brief's field table)
 
 const REPORT_T = (keyT: string) => ar("0d", rec(["component", "02"], ["disposition", "02"], ["key", keyT], ["qualification", "02"]));
 const QUAL = ["other-profiles-observed", "none-observed", "unknown"] as const;
@@ -81,9 +68,6 @@ const TABLE: [string, string, number, string][] = [
 ];
 const published = (name: string) => TABLE.find((t) => t[0] === name)![1];
 
-// ---------------------------------------------------------------------------------------------
-// Witness helpers
-
 /** The demand positions of the result positions, through reportAt. */
 const links = (run: ProbeReports) =>
   Array.from({ length: inspectReports(run).rows }, (_, r) => reportAt(run, r).demand);
@@ -104,9 +88,6 @@ function covered(q: string, qual: string, answer: string | null) {
   return { demand: probe(q, [pin(K, J, o)], h), z, o, h };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 1: coverage §9 derived independently
-
 describe("coverage §9 lengths and hashes, by hand", () => {
   test("all 13 relations of the table", () => {
     for (const [name, h, octets, digest] of TABLE) assert.deepEqual([unhex(h).length, sha(h)], [octets, digest], name);
@@ -116,7 +97,6 @@ describe("coverage §9 lengths and hashes, by hand", () => {
   });
 });
 
-// The withdrawal file, transcribed by hand as in 3.20 and 3.21.
 const { observations: fileObservations, receipts: fileReceipts, proofs: fileProofs } = withdrawalEvidence();
 
 // Questions 12–17 of coverage §6 (receipts §4): M at source 4d revision 02, A at 41 revision 01.
@@ -426,9 +406,6 @@ describe("coverage §9 one question, two names", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Relational helpers over the result: project and constructors
-
 function project(v: Value) {
   return projectWith(v, ["field", ["row"], "key"]);
 }
@@ -443,9 +420,6 @@ function projectWith(v: Value, expression: unknown) {
   return { value: r.run.result, groups: l.kind === "project" ? l.contributors : [], nodes: r.run.resultNodes };
 }
 const inspectValueType = (v: Value) => inspectValue(v).type;
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 3: indexes, shapes, schemas, Text order and reuse
 
 describe("indexes, schemas and names", () => {
   const X = (h: string) => tg.ref(h);
@@ -566,9 +540,6 @@ describe("indexes, schemas and names", () => {
     assert.equal(rowWrap(ours), rowWrap(rebuilt.value));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 4: misuse
 
 describe("misuse", () => {
   const two = () => passed([covered(QD, "02", null).demand, covered(QD, "02", null).demand]);
@@ -721,9 +692,6 @@ describe("misuse", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 5: limits and work
-
 describe("limits and work", () => {
   const distinct = (count: number) => Array.from({ length: count }, (_, i) => `n${i}`);
 
@@ -797,9 +765,6 @@ describe("limits and work", () => {
     assert.equal(bytesOf(reportsValue(run)), clean(relation(INCOMING_T.t, [["L", "unavailable", ar(tg.num(WIDE[0], WIDE[1])), UNKNOWN]])));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 6: named faults. Each test is small and runs alone.
 
 describe("named faults", () => {
   test("fault: dropping unavailable", () => {

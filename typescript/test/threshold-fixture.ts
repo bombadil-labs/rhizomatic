@@ -1,10 +1,3 @@
-// Hand fixtures for slice 3.44 (docs/alg2/3-44-threshold.md): At1 and At2 of program bytes §12,
-// made by the three stated edits to One and Two, their typed arguments, the values of §12's table,
-// the ten Withdraw questions of coverage §6 that the stores must answer, and keyed routes for R, E,
-// M and A. Everything here is assembled by the hand encoder and signer of ./hand.ts,
-// ./policy-fixture.ts, ./calls-fixture.ts and ./computed-fixture.ts, or sliced from committed
-// vector files by CBOR heads alone; no witness code builds an expected value.
-
 import assert from "node:assert/strict";
 import type { ContextColumn } from "../src/program.ts";
 import type { Column } from "../src/acquire.ts";
@@ -24,9 +17,6 @@ import {
 
 export { ar, bs, clean, hex, sha, tx, unhex, decl, I_, I_T, opd, program, X, J, K, ma, mb, n, o1, e, MA, MB, O1, E };
 export type { Call, Store, Evidence, Answer };
-
-// ---------------------------------------------------------------------------------------------
-// Program bytes §12: At1 and At2
 
 /** Parameter 3: allow, a relation of {ref Ref}. */
 export const ALLOW_PARAM = decl.param("allow", "relation", I_T);
@@ -65,9 +55,6 @@ export const withSigned = (root: string): string => {
   return root.slice(0, root.length - tail.length) + clean(ar(...outputs, decl.out("signed", I_T, opd("d", "rows"))));
 };
 
-// ---------------------------------------------------------------------------------------------
-// Arguments (handoff §1, lab authority §1)
-
 export const REPORT = standalone("06", bs(o1));
 export const BUDGET = standalone("06", bs(e));
 const ROSTERS = [1, 2, 3].map((i) => sha(LAB(`roster-${i}.cbor`)));
@@ -80,9 +67,6 @@ export const G: Record<1 | 2 | 3, string> = {
 /** allow: one row per Ref, Ref order. */
 export const allow = (refs: readonly string[]) => qValue(refs);
 
-// ---------------------------------------------------------------------------------------------
-// The values of §12, by hand (05 §§1–3)
-
 const NUM = "01";
 const BOOL = "00";
 const REF_T = "06";
@@ -94,7 +78,6 @@ export const OPENED_T = rec(["left", PTR_ROW_T], ["value", NUM]);
 export const MS_T = ar("0d", OPENED_T);
 export const PAIR_T = ar("0d", rec(["left", OPENED_T], ["right", OPENED_T]));
 export const U_T = rec(["account", "02"], ["lab", "05"], ["purpose", "02"], ["scope", "05"]);
-/** x's type: {budget Ref, report Ref, use U}. */
 export const X_T = rec(["budget", REF_T], ["report", REF_T], ["use", U_T]);
 export const COUNTS_T = ar("0d", rec(["key", X_T], ["total", NUM]));
 export const SUPPORT_T = ar("0d", rec(["question", X_T], ["verdict", BOOL], ["witness", REF_T]));
@@ -108,7 +91,6 @@ export const E_AT_0 = row(refKey(e), pointer(null, 0, e, "limitSeconds", tg.num(
 /** ms and cap rows: the whole input row and the opened Number. */
 export const MS_ROW = ar(O1_AT_1, number(1000, 1));
 export const CAP_ROW = ar(E_AT_0, number(4, 5));
-/** x = (budget = Ref(E), report = Ref(O1), use = U). */
 export const X_PAYLOAD = ar(bs(e), bs(o1), useP());
 
 export const V12 = {
@@ -142,9 +124,6 @@ export const VALUE_TABLE = (): [string, string, number, string][] => [
   ["verdicts with x", V12.verdicts(true), 225, "35164e510d1faf67ba81f763b387ba220a15c9a5be97667b694ae2d117763adc"],
   ["verdicts empty", V12.verdicts(false), 118, "560c8c39c37355574306ce6d06ec187408cb3a3e0fea9d2f54d490dd22efd52c"],
 ];
-
-// ---------------------------------------------------------------------------------------------
-// The ten questions of §12 "What the stores must answer" (coverage §6 numbering)
 
 export const R_AT: Coords = { source: "52", revision: "01", boundary: "01" };
 export const E_AT: Coords = { source: "45", revision: "01", boundary: "01" };
@@ -198,9 +177,6 @@ export const CONCATENATIONS = (): [string, string, number, string][] => [
   ["responses", RESPS.join(""), 3_252, "b9eec251ab0d8745d911c82fa5102dc9cfd5bc02a25355fff62ee564d4e5d059"],
   ["questions at Time(7)", QS7.join(""), 978, "4578243702c92aeca60326be6c1a5e0592f69fa2e8f5934e628c70636d6d8a42"],
 ];
-
-// ---------------------------------------------------------------------------------------------
-// Stores at Withdraw
 
 export interface Stores {
   readonly R: Store;
@@ -264,9 +240,6 @@ export function freshM(answers: readonly { committed: string; delivered: string 
   return freshStore(map);
 }
 export { headers, proofs, RESPONSES, CANDIDATES, KEY_T, fileEvidence as fileEvidenceOf };
-
-// ---------------------------------------------------------------------------------------------
-// The table and its context
 
 /** Trust (ASCII T, hex 01) of handoff §4. */
 export const TRUST = { authority: "54", choice: "01" } as const;

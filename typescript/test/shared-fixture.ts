@@ -1,10 +1,3 @@
-// Hand fixtures for slice 3.45 (docs/alg2/3-45-shared-evidence.md): discovery §21 at Withdraw. The
-// fourteen questions of coverage §6 that the four steps reach, their standalone responses, the
-// file's signed coverage evidence, keyed routes for M and A, One's instruction 24 as a bound rule
-// and the published outputs. Everything here is assembled by the hand encoder and signer of
-// ./hand.ts, ./policy-fixture.ts and ./slots-fixture.ts, or sliced from committed vector files by
-// CBOR heads alone; no witness code builds an expected value.
-
 import assert from "node:assert/strict";
 import type { Column } from "../src/acquire.ts";
 import { DemandsWork } from "../src/demands.ts";
@@ -23,9 +16,6 @@ import { HEAD, publishedIn, RT, setT } from "./helpers/standing.ts";
 import { neg } from "./helpers/strict.ts";
 
 export { clean, hex, sha, unhex, ma, mb, n, J, K, MA, MB, N, H_T };
-
-// ---------------------------------------------------------------------------------------------
-// Questions 6 and 8–20 of coverage §6 (receipts §4), history mode, positions from zero.
 
 export const M_AT: Coords = { source: "4d", revision: "02", boundary: "01" };
 export const A_AT: Coords = { source: "41", revision: "01", boundary: "01" };
@@ -83,9 +73,6 @@ export const FIRST: readonly number[] = USES.filter((x, i) => USES.indexOf(x) ==
 /** The published entry numbers of each batch, transcribed from the §21 table. */
 export const ENTRIES: readonly (readonly number[])[] = [[0, 1], [2, 3], [4, 5, 6, 7, 0, 8], [9, 10], [11, 12], [13, 6], [3, 2], [5, 4, 7, 6, 8, 0], [10, 9]];
 
-// ---------------------------------------------------------------------------------------------
-// Published §21 octets and digests
-
 export const PUBLISHED: Record<string, [number, string]> = {
   "All uses": [2_560, "2846cbf0cec0c8a85acc6cd586fbda8ce2ac52cb36d44f9890c319fbb5b87413"],
   "First uses": [1_393, "6245ecfd2c346088c3672a649b9fd481dedf375659c2ff3f85fc82c7844e6597"],
@@ -127,9 +114,6 @@ export const OUT3 = {
   causes: causesHex([[mb, [], []], [ma, [], []]]),
   decisions: decisionsHex([[n, mb, "ignore", false]]),
 };
-
-// ---------------------------------------------------------------------------------------------
-// Routes
 
 export interface Answer { readonly delivered: string | null; readonly candidates: readonly Uint8Array[] }
 
@@ -182,9 +166,6 @@ export function columnsOf(lab: Lab, log: Call[], order: readonly ("M" | "A" | st
     return column(name, x.at, x.s, log, armed);
   });
 }
-
-// ---------------------------------------------------------------------------------------------
-// Values and One's instruction 24
 
 const SEEDS_T: ValueType = { kind: "set", of: { kind: "record", fields: [["ref", { kind: "ref" }]] } };
 const ROLES_T: ValueType = { kind: "set", of: { kind: "record", fields: [["role", { kind: "text" }]] } };
@@ -251,9 +232,6 @@ export function instruction24(second = "suppress"): string {
     ar(ar(ar(t0, tx("ignore")), ar(t1, tx(second))), tx("dispute")));
   return clean(ar(tx("standing"), op));
 }
-
-// ---------------------------------------------------------------------------------------------
-// The four steps of §21
 
 /** Steps 0–3 over a table with M and A at the given positions. */
 export function fourSteps(m = 0, a = 1): SharedStep[] {

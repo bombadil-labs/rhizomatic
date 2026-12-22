@@ -10,22 +10,12 @@ import { at } from "./inspect.ts";
 import { OCCURRENCE_VARIANT, POINTER_TY, recordTy, REF, REF_VARIANT, SEED_TY } from "./types.ts";
 import { MAX_GROUP_POSITION } from "./rule.ts";
 
-// ---------------------------------------------------------------------------------------------
-// A prepared pointers(source) input (docs/alg2/3-35-source-pointers.md, item 3). The caller supplies
-// the actual pointers(n) rows as one checked Value of the 04 §2 response type. Coverage, evidence
-// and the later joint consistency check belong to the caller. One preparation checks every row
-// once and keeps the caller's Values for all judgments with pair.source = n.
-
 /** The pointers response row of 04 §2: {key {ref Ref}, value Pointer}. */
 const POINTERS_ROW_TY = recordTy(["key", "value"], [SEED_TY, POINTER_TY]);
 export const POINTERS_RESPONSE_TY: Ty = Object.freeze({ k: SET, of: POINTERS_ROW_TY });
 /** Target variants that may carry a Some context (01 §2): Entity, Ref and Occurrence. */
 const CONTEXT_VARIANTS: readonly number[] = Object.freeze([5, REF_VARIANT, OCCURRENCE_VARIANT]);
 
-/**
- * Counts for source preparation, kept apart from rule checking and judgment. Ref comparisons also
- * reach the nested ValueWork as ordinary element comparisons. The meter only accumulates.
- */
 export class SourceWork {
   readonly #values: ValueWork;
   #preparations = 0;
@@ -38,11 +28,8 @@ export class SourceWork {
     this.#values = values;
   }
 
-  /** Element comparisons, components and octets of the Ref comparisons. */
   get values() { return this.#values; }
-  /** Preparations whose Ref and Set passed their type checks, counted before any row is read. */
   get preparations() { return this.#preparations; }
-  /** Source rows read and checked, each exactly once per preparation. */
   get rows() { return this.#rows; }
 
   toJSON() {
@@ -52,7 +39,6 @@ export class SourceWork {
   static valueMeter(m: SourceWork): ValueWork { return m.#values; }
   static prepare(m: SourceWork): void { m.#preparations++; }
   static row(m: SourceWork): void { m.#rows++; }
-  /** Whether x carries this class's private fields. Reads no caller-defined property. */
   static is(x: unknown): x is SourceWork {
     return typeof x === "object" && x !== null && #preparations in x;
   }
@@ -94,19 +80,6 @@ export class SourcePointers {
   }
 }
 
-/**
- * Prepares one source input from a checked Ref n and a checked Value of exactly the pointers
- * response type Set({key {ref Ref}, value Pointer}) (04 §2). The empty Set is an ordinary input and
- * keeps its Ref. In one pass over the rows in typed row order: each key.ref and value.ref is n, the
- * role is nonempty, the position is an integer from 0 to MAX_GROUP_POSITION and appears once in
- * the input, whatever its context, and a Some context is nonempty Text on an Entity, Ref or
- * Occurrence target (01 §2). Every valid role and target is accepted, and gaps between positions.
- * Rows are never sorted by position. Any fault throws TypeError and returns nothing.
- *
- * Outside the counts: two exact type checks, one temporary bitmap of 65,536 bits (8,192 octets) for
- * the position check, and one retained Pointer reference per row. The row array itself belongs to
- * the supplied Set.
- */
 export function prepareSource(ref: Value, rows: Value, meter: SourceWork = new SourceWork()): SourcePointers {
   if (!SourceWork.is(meter)) throw new TypeError("the meter must be a SourceWork");
   const vm = SourceWork.valueMeter(meter);
@@ -179,11 +152,6 @@ export function sourceRow(source: SourcePointers, index: number): Value {
   return construct(POINTERS_ROW_TY, at(openSource(source).payloads, index));
 }
 
-/**
- * The rows of one pointers(n) read of a Basis calculation (docs/alg2/4-15-source-pointers.md): the
- * Pointer of every union row as a sealed Value, in union row order. Projected once per read and
- * shared by every pair using that read; the payloads the rule sees stay private to this module.
- */
 export interface CalculationSource {
   readonly pointers: readonly Value[];
 }

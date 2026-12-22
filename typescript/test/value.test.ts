@@ -1,9 +1,3 @@
-// Slice 3.1 (docs/alg2/3-1-typed-keys.md): typed values, one order and whole-key membership.
-//
-// Expected orders come from vectors/alg2/values.md ("Comparison", "Whole mapping keys" and "More
-// comparison cases") and from the brief. They are transcribed or derived by hand here, never read
-// back from the witness. Counts are those the brief fixes, or bounds it states.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
@@ -20,9 +14,6 @@ import {
   type Ordering,
 } from "../src/value.ts";
 import { B, bool, list, N, none, num, option, record, set, some, T, target, text, tuple, type Ty } from "./helpers/types.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Spelling helpers. Types and inputs are plain data; nothing here sorts or deduplicates.
 
 const octets = (...values: number[]): Uint8Array => Uint8Array.from(values);
 /** 32 octets: the given prefix, padded on the right with zeros. */
@@ -59,8 +50,6 @@ function invalid(type: unknown, input: unknown, why: string): void {
 function limit(type: unknown, input: unknown, meter?: ValueWork): void {
   assert.throws(() => makeValue(type, input, meter), ExecutionLimit);
 }
-
-// ---------------------------------------------------------------------------------------------
 
 describe("the comparison table of vectors/alg2/values.md", () => {
   // [case, left type, left input, right type, right input, expected left-to-right]
@@ -181,8 +170,6 @@ describe("the additional comparison cases", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-
 describe("whole mapping keys", () => {
   const KEY = record(["filing", text], ["context", option(text)], ["role", text]);
   type Row = [[string, unknown], [string, unknown], [string, unknown]];
@@ -270,8 +257,6 @@ describe("whole mapping keys", () => {
     assert.equal(member(make(KEY, rows.m), emptyKeys), false);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
 
 describe("order at every type", () => {
   const targets: Target[] = [
@@ -406,8 +391,6 @@ describe("order at every type", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-
 describe("refusals", () => {
   test("invalid types", () => {
     invalid({ kind: "integer" }, N(1), "unknown scalar");
@@ -498,8 +481,6 @@ describe("refusals", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-
 describe("copies and shared inputs", () => {
   test("mutating input buffers and schema fields afterwards changes nothing", () => {
     const key = pad32(0x7f);
@@ -550,8 +531,6 @@ describe("copies and shared inputs", () => {
     assert.deepEqual(inspectValue(s).value, [[["a", N(1)]]]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
 
 describe("local limits", () => {
   const wrap = (depth: number): Ty => (depth === 0 ? bool : option(wrap(depth - 1)));
@@ -612,8 +591,6 @@ describe("local limits", () => {
     assert.equal(meter.valueNodes, 0);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
 
 describe("Number comparisons and the fraction budget", () => {
   const x = 2n ** 8184n; // 1,024 octets

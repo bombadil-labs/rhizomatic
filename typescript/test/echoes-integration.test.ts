@@ -1,12 +1,3 @@
-// Slice 3.62 (docs/alg2/3-62-echoes.md), evidence 3: integration and failures. Discovery decisions
-// allowed and denied, in a skipped call too; candidates from an unused port; K and roles from earlier
-// instructions, a call port included; discovery and a correction in both orders over one shared run,
-// on execution and after transport; an earlier strict read that disagrees in inventory with a later
-// discovery; discovery §8's "A conflict behind an omission" through the program, with the private
-// symbolic comparison only for the identity collision; handles, positions, copies, host fields,
-// exceptions and fresh processes. Expected rows and requests come from the bodies, the holdings and
-// §8's text.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
@@ -47,8 +38,6 @@ const askedAt = (log: unknown[], comp: "L" | "R", role: string, letter: string) 
 const echoCall = (selected: readonly string[]) =>
   call("echoes", [arg("seeds", "relation", opd("seeds")), arg("roles", "relation", opd("roles"))], [src("u", "u")], selected);
 
-// ---------------------------------------------------------------------------------------------
-
 describe("decisions: one discovery decision per declared discover, before any data", () => {
   test("Echoes asks execution, slot u, then one discovery decision with its slot and columns; a denial refuses before data", () => {
     const seen: Decision[] = [];
@@ -88,9 +77,6 @@ describe("decisions: one discovery decision per declared discover, before any da
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// K and roles from earlier instructions, a call port included
-
 const chainRun = (o: EchoRun = {}) => echoRun({ program: CHAIN, children: [ECHOES], answers: ["again"], candidates: [], args: chainArgs(), ...o });
 
 describe("K and roles from earlier instructions", () => {
@@ -113,9 +99,6 @@ describe("K and roles from earlier instructions", () => {
       .r.ok, true);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Discovery and a correction in one shared run
 
 const IGNORE = ar(ar(), tx("ignore"));
 const FIX = ar(tx("correct"), opd("seeds"), tx("u"), opd("roles"), tx("u"), tx("u"), IGNORE);
@@ -185,9 +168,6 @@ describe("discovery and a correction in both orders", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Discovery §8, "A conflict behind an omission", through the program
-
 const committedMissAtA: Vary = (s) => offerFresh(s.L!, qIn(L0, "uses", REF.a!), NEG_EMPTY, []);
 const notesAtD: Vary = (s) => offer(s.R!, qIn(R0, "quotes", REF.d!), stipulated(qIn(R0, "quotes", REF.d!), NEG_EMPTY), NEG_EMPTY, [NOTE1, NOTE2]);
 const withheldAtA: Vary = (s) => withhold(s.L!, qIn(L0, "uses", REF.a!), incomingAt(L0, "uses", REF.a!).resp, [BODY.c!]);
@@ -252,9 +232,6 @@ describe("discovery §8: a conflict behind an omission, through the program", ()
     assert.deepEqual(symbolic(hidden, "LR", ["f", "c"]), { ok: false, reason: "identity-conflict", site: [["instructions", 0]] }, "c as a seed");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Handles, positions, copies and refused accessors
 
 describe("inspection: handles, positions, copies and refused accessors", () => {
   const p = echoRun();

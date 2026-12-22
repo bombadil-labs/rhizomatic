@@ -1,9 +1,3 @@
-// Slice 4.5 (docs/alg2/4-5-invocation-items.md), evidence 3: §9 sparse paths and large ordinals
-// and §10 repeated names of vectors/alg2/invocations.md, plus neighbours at 2^53 and across 2^64
-// in each ordinal role. Items come from the hand encoder of ./invocation-fixture.ts. The §9 and
-// §10 lengths, digests and counts were reproduced by hand before the witness existed; the §10
-// outcomes are predicted here by an independent predicate written from 13 §4 step 3.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { inspectValue } from "../src/value.ts";
@@ -36,9 +30,6 @@ const swap = <X>(xs: readonly X[], i: number): X[] => {
   return out;
 };
 const repeat = <X>(xs: readonly X[], i: number): X[] => [...xs.slice(0, i + 1), xs[i]!, ...xs.slice(i + 1)];
-
-// ---------------------------------------------------------------------------------------------
-// §9
 
 describe("§9 sparse paths and large ordinals", () => {
   const sparse = rootHex(SPARSE_SPEC);
@@ -149,9 +140,6 @@ describe("§9 sparse paths and large ordinals", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Neighbours at 2^53 and across 2^64 in each ordinal role, negative ordinals, signed time
-
 const N53 = 1n << 53n;
 const POINTS = [N53 - 1n, N53, N53 + 1n, B64 - 1n, B64, B64 + 1n];
 const PIN = "00".repeat(32);
@@ -258,9 +246,6 @@ describe("neighbours in each ordinal role", () => {
     assert.equal(root({ ...BASE, publications: [[[], refOf(5)], [[3], refOf(5)], [[3, 9], refOf(5)]] }), "decodes");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §10
 
 /** 13 §4 step 3 for root slots, independently: distinct names per slot, equal components per name. */
 function rootPasses(slots: readonly (readonly Component[])[]): boolean {

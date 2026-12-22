@@ -1,12 +1,4 @@
-// Portable results (spec/alg2/12-result-bytes.md §§1, 2 and 4) under the local policy of
-// docs/alg2/4-2-result-bytes.md. ../result.ts holds the public exports. The sealed state, its
-// constructor and the private limits never leave this module, except the limits a test lowers.
-//
-// A PortableResult is one checked §1 item: its form, its exact canonical bytes and their SHA-256,
-// and either the two records in wire order or the refusal's reason and full site. Only four
-// paths make one: encoding a sealed Observation at its own level, encoding a refusal with a site
-// that a selection returned (docs/alg2/4-32-selection-refusals.md), decoding supplied bytes, and
-// projecting a Candidates result to Answer. Nothing leads back to a local run or an Observation.
+// Portable result encoding and decoding: spec/alg2/12-result-bytes.md §§1, 2 and 4.
 
 import { sha256 } from "../assertion.ts";
 import { ExecutionLimit, Reader, Work, Writer } from "../restricted.ts";
@@ -19,19 +11,9 @@ import { envelope, headSize, integerSize, textSize } from "./wire.ts";
 import { checkedDigest, itemInput, openDomain, refusals, snapshotItem } from "./items.ts";
 import { lowerLimits } from "./host.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Limits
-
-/**
- * The private ceilings of one encoding, decoding or projection, inclusive. Type levels (128) and
- * expanded nodes (65,536) per embedded pair are the construction limits of ../value.ts.
- */
 export interface ResultLimits {
-  /** Octets of the whole item, envelope included, in either direction. */
   readonly octets: number;
-  /** Fields of both records together. */
   readonly fields: number;
-  /** Steps of one refusal site. */
   readonly steps: number;
 }
 
@@ -42,15 +24,6 @@ export function loweredResult(limits: unknown): ResultLimits {
   return lowerLimits(RESULT_LIMITS, limits);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Work
-
-/**
- * Counts of encoding, decoding and projecting results. Framing, copies and hashing are on the
- * Work of the ValueWork, typed decoding and writing on the ValueWork. The meter only
- * accumulates. The Work's fraction budget is shared by every operation given this meter, as
- * for any reused Work; the other allowances start fresh per operation.
- */
 export class ResultWork {
   readonly #value: ValueWork;
   #encodings = 0;
@@ -71,21 +44,14 @@ export class ResultWork {
     return typeof x === "object" && x !== null && #fields in x;
   }
 
-  /** Typed work, and through its Work the octets framed, copied and hashed. */
   get value() { return this.#value; }
-  /** Observations and selection refusals encoded, inputs decoded and results projected, each counted once begun. */
   get encodings() { return this.#encodings; }
   get decodings() { return this.#decodings; }
   get projections() { return this.#projections; }
-  /** The true extent of each decoded input within the octet ceiling. */
   get inputOctets() { return this.#input; }
-  /** Octets of each item produced by encoding or projection. */
   get outputOctets() { return this.#output; }
-  /** Fields read or written, both records. */
   get fields() { return this.#fields; }
-  /** Refusal site steps read or written. */
   get siteSteps() { return this.#siteSteps; }
-  /** Label order comparisons: sorting, adjacent wire order and the disjointness of the two records. */
   get labelComparisons() { return this.#labelComparisons; }
 
   toJSON() {
@@ -119,9 +85,6 @@ function meterOf(meter: unknown): ResultWork {
   return meter;
 }
 
-// ---------------------------------------------------------------------------------------------
-// The sealed result
-
 export type ResultForm = "answer" | "candidates" | "refusal";
 /** The reasons of 12 §1, including those the current runner never produces. */
 export type ResultReason =
@@ -135,7 +98,6 @@ export type DecodeResult =
 
 interface ResultState {
   readonly form: ResultForm;
-  /** The owned canonical item, never handed out. */
   readonly bytes: Uint8Array;
   readonly digest: Uint8Array;
   /** Successes: the records in wire order. Candidates only for the Candidates form. */
@@ -151,10 +113,6 @@ const sealedResult = Symbol("portable result");
 let constructResult: (state: ResultState) => PortableResult;
 let openResult: (x: unknown) => ResultState | null;
 
-/**
- * One checked portable result (12 §1): the exact item, its digest and its contents. It holds no
- * program, pin, selection, store, receipt or claim of execution. Immutable.
- */
 export class PortableResult {
   readonly #state: ResultState;
   private constructor(token: typeof sealedResult, state: ResultState) {
@@ -174,7 +132,6 @@ function stateOf(x: unknown): ResultState {
   return s;
 }
 
-/** Whether x is a genuine portable result. Reads no caller-defined property. */
 export function isPortableResult(x: unknown): x is PortableResult {
   return openResult(x) !== null;
 }
@@ -234,9 +191,6 @@ export function resultLabels(result: PortableResult, record: "answer" | "candida
   return recordOf(result, record).map((f) => f.label);
 }
 
-// ---------------------------------------------------------------------------------------------
-// The envelope
-
 const DOMAIN = "rhizomatic.result";
 const PROFILE = "preview.1";
 const SECTIONS: readonly Section[] = ["parameters", "slots", "imports", "instructions", "outputs"];
@@ -247,10 +201,6 @@ const REASONS: readonly ResultReason[] = [
 const ANSWER_HEAD = envelope(5, DOMAIN, "answer");
 const CANDIDATES_HEAD = envelope(6, DOMAIN, "candidates");
 
-/**
- * The site table of 12 §1, checked step by step: each step's section against its position (the
- * prefix or the final step), the root's eligibility and nonnegative ordinals. Counts each step.
- */
 export function siteFits(reason: ResultReason, site: ResultSite, countStep: () => void): boolean {
   const n = site.length;
   if (n === 0) return reason === "unsupported" || reason === "invalid-program" || reason === "invalid-binding";
@@ -289,14 +239,6 @@ function disjoint(answer: readonly RecordField[], candidates: readonly RecordFie
   return true;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Encoding
-
-/**
- * Encodes a sealed observation at its own level (12 §1). A success: both records sorted by the
- * Text order of their labels, each payload moving with its label, then sized, bounded and written
- * once. A refusal: its reason and full site, checked against the site table first.
- */
 export function encodeObservationWith(observation: unknown, meter: unknown, requested: ResultLimits): PortableResult {
   const m = meterOf(meter);
   const limits = loweredResult(requested);
@@ -342,10 +284,6 @@ export function encodeObservationWith(observation: unknown, meter: unknown, requ
   return sealed(m, form, bytes, records, spans[0]!);
 }
 
-/**
- * Encodes the refusal with a site that a selection returned (docs/alg2/4-32-selection-refusals.md).
- * The meter first, then the refusal by identity, before anything is charged or any property read.
- */
 export function encodeSelectionRefusalWith(failure: unknown, meter: unknown, requested: ResultLimits): PortableResult {
   const m = meterOf(meter);
   const limits = loweredResult(requested);
@@ -388,14 +326,6 @@ function sealed(m: ResultWork, form: "answer" | "candidates", bytes: Uint8Array,
   }));
 }
 
-// ---------------------------------------------------------------------------------------------
-// Projection
-
-/**
- * The Answer of a Candidates result: the exact outputs pair under the Answer envelope, copied into
- * fresh storage and hashed anew. Answer and refusal project to themselves. Nothing of the
- * candidates, their bytes included, is reachable from the projection.
- */
 export function projectResultWith(result: unknown, meter: unknown): PortableResult {
   const m = meterOf(meter);
   const s = stateOf(result);
@@ -410,19 +340,6 @@ export function projectResultWith(result: unknown, meter: unknown): PortableResu
   return sealed(m, "answer", bytes, [s.answer!], [ANSWER_HEAD.length, bytes.length]);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Decoding
-
-/**
- * Decodes one supplied item with an optional expected SHA-256 (12 §4). Host arguments first: the
- * meter, the input and a 32-octet expected digest (TypeError), then the input's true extent
- * against the octet ceiling (ExecutionLimit) before both are copied once. The snapshot is framed,
- * read, hashed and retained. Then in order: one restricted item with the result domain
- * (invalid-encoding), generation and profile (unsupported), the exact form, records or refusal
- * (invalid-result, with the field, step, level and node ceilings applied only here), and the
- * expected digest (address-mismatch). The item is hashed once, only after its representation
- * has passed.
- */
 export function decodeResultWith(bytes: unknown, expected: unknown, meter: unknown, requested: ResultLimits): DecodeResult {
   const m = meterOf(meter);
   const limits = loweredResult(requested);

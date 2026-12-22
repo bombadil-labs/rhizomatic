@@ -1,7 +1,3 @@
-// Slice 4.17 (docs/alg2/4-17-retain-replay.md), evidence 6: one small named test per fault of the
-// brief, so that each disposable mutant can be run against its own test alone. Each expectation is
-// a published value of vectors/alg2/replay.md or the hand encoder's item, derived before the run.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { inspectCoverage } from "../src/coverage.ts";

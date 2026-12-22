@@ -1,11 +1,3 @@
-// Slice 2.4 (docs/alg2/2-4-at-reply.md): one bounded getRecord reply before the AT JSON checks of
-// slice 2.3, and the per-body pointer ceiling of the assertion codec.
-//
-// Every reply is written here by hand as `{"uri":"U","cid":"C","value":V}` and its variants, with V
-// the shared JSON fixture stripped only of surrounding whitespace. Offsets, octet counts, keys,
-// CIDs and digests are transcribed from the brief and vectors/alg2/at-records.md. Where a value is
-// a recipe, this file derives it with node:crypto from hand-assembled bytes, never with the witness.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { decodeAssertion, encodeAssertion, ExecutionLimit, MAX_POINTERS, type AssertionBody } from "../src/assertion.ts";
@@ -38,7 +30,6 @@ const blobValue = (raw: string, size: number): string =>
   `{"$type":"${COLLECTION}","blob":{"$type":"blob","ref":{"$link":"${raw}"},"mimeType":"${MIME}","size":${size}}}`;
 const dataValue = (member: Uint8Array): string => `{"$type":"${COLLECTION}","data":{"$bytes":"${b64(member)}"}}`;
 
-// The requested location of the brief.
 const DID = "did:web:lab.example";
 const uriOf = (k: string): string => `at://${DID}/${COLLECTION}/${k}`;
 const wrap = (k: string, cid: string, value: string): string => `{"uri":"${uriOf(k)}","cid":"${cid}","value":${value}}`;

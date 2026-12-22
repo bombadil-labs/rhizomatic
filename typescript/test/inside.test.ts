@@ -1,16 +1,3 @@
-// Slice 3.63 (docs/alg2/3-63-inside.md), evidence 1: Inside of vectors/alg2/replay.md §50 on the bodies
-// and stores of discovery §9, rebuilt byte for byte; both programs' pins; the example items, the four
-// levels and the seven columns over 80 runs; Positions from real links on execution and after
-// transport; offline verification with the original routes closed; g followed to R and back to L's
-// inference on both paths and in both slot orders; every callback against discovery §9's schedule;
-// Copy and the absent seed body; and every premise change of §50. Every expected figure is derived
-// before the witness runs: the program by the hand encoders of ./inside-fixture.ts, every visit,
-// demand, exposed position, row, citation, copy and table position by its hand model, the six items
-// by hand, and the columns from §50's published digests.
-//
-// R has a citation of an inference in a and lacks a itself. The reader asked R about Occurrence(a,1)
-// only because L's complete pointers answer for a exposed position 1. R's answer cited g; g led to h.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest } from "../src/basis.ts";
@@ -432,9 +419,6 @@ describe("§50: from g back to R and to L's inference, on execution and after tr
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Copy and the absent seed body (discovery §9, "When a position disappears")
-
 describe("§50: Copy and the absent seed body", () => {
   const COPY = { hold: { L: { ...L9, rev: "02" }, R: { ...R9, rev: "02", holds: ["a", "g", "j"] } } } as const;
   const ABSENT = { hold: { L: { ...L9, rev: "03", holds: ["a", "h"] }, R: { ...R9, rev: "03" } } } as const;
@@ -523,9 +507,6 @@ describe("§50: Copy and the absent seed body", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Change one premise (§50)
 
 describe("§50: change one premise", () => {
   const m = insideModel(["f"], ["uses"]);

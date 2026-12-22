@@ -1,10 +1,3 @@
-// Slice 4.3 (docs/alg2/4-3-support.md), evidence 4: what a recipient can reject before recomputing.
-// Result bytes §5's support rows, malformed sides, wrong arity and types, bad sites and ordinals,
-// each set missing, repeated and descending rows, malformed nested values, well-formed false
-// reports, adjacent error phases with the hash work at each, and every truncation of the 305 octets.
-// Each mutation is made by hand on the hand items of ./support-fixture.ts; the expected decoder
-// error follows from 12 §4's order and 02 §4's framing, worked out in the comments.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { decodeResult } from "../src/result.ts";

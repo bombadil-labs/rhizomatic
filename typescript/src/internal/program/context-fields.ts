@@ -1,4 +1,4 @@
-// Inspection of a run's supplied context, decisions and observed level: spec/alg2/09-programs.md.
+// Inspection of a run's context, decisions and observed level: spec/alg2/09-programs.md.
 
 import { type Cutoff, inspectPrefix } from "../../request.ts";
 import type { Value } from "../../value.ts";
@@ -9,12 +9,6 @@ import {
 import { arrayLength, type Decision } from "./binding.ts";
 import { copyLink, position, type Run } from "./plan-fields.ts";
 import { readStep } from "./run-fields.ts";
-
-// ---------------------------------------------------------------------------------------------
-// A supplied context (docs/alg2/3-43-restrictions.md): declared instances, effective bindings,
-// components, restrictions and decisions. Each answer is a direct lookup by position or a walk
-// proportional to depth; copies are proportional to the requested lists or bytes. Nothing here
-// asks a decision, evaluates or calls a route.
 
 function contextOf(run: Run): ContextState {
   const c = openRun(run).context;
@@ -27,7 +21,6 @@ function copyDecision(d: Decision): Decision {
     case "execution": {
       if (d.candidates === undefined) return { kind: d.kind, path: d.path.slice(), pin: d.pin, selection: d.selection.slice() };
       const observed = { kind: d.kind, path: d.path.slice(), pin: d.pin, selection: d.selection.slice(), level: d.level!, candidates: d.candidates.slice() };
-      // Both authorized entries keep the root choices. Only 4.8 requested a trace.
       if (d.publications === undefined) return observed;
       const authorized = { ...observed, batch: d.batch!, publications: d.publications.map((x) => ({ path: x.path.slice(), ref: x.ref })) };
       return d.recordCalls === undefined ? authorized : { ...authorized, recordCalls: d.recordCalls };
@@ -192,10 +185,6 @@ export function runComponent(run: Run, declared: number, slot: number, component
   };
 }
 
-/**
- * The derivation of one component back to the root: [declared instance, local slot, position]
- * from the given one through each immediate parent to the root slot, which comes last.
- */
 export function runDerivation(run: Run, declared: number, slot: number, component: number): [declared: number, slot: number, component: number][] {
   const c = contextOf(run);
   let { x, j, b } = bindingOf(c, declared, slot);
@@ -241,9 +230,6 @@ export function runRestriction(run: Run, restriction: number): {
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Observed runs (docs/alg2/4-1-observed-outputs.md)
-
 function observedOfRun(run: Run): { r: RunState; o: ObservedState } {
   const r = openRun(run);
   if (r.observed === null) throw new TypeError("only an observed run keeps a level and designations");
@@ -257,11 +243,6 @@ export function runObserved(run: Run): { readonly level: "answer" | "candidates"
   return { level: o.level, answer: o.answer.map((k) => outputs[k]!.name), candidates: o.candidates.map((k) => outputs[k]!.name) };
 }
 
-/**
- * Designated output i in root declaration order: its label, output ordinal, its checked operand
- * and its local value. Follow the operand with runArgument, runInstanceInstruction, runCall or
- * runCorrection on instance 0. Bad positions throw RangeError.
- */
 export function runCandidate(run: Run, i: number): { readonly label: string; readonly output: number; readonly operand: OperandLink; readonly value: Value } {
   const { r, o } = observedOfRun(run);
   const k = position(i, o.candidates.length, "a candidate position");

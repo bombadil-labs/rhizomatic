@@ -1,8 +1,3 @@
-// Slice 4.17 (docs/alg2/4-17-retain-replay.md), evidence 4 and 5: host boundaries, failures that
-// decide first, and each ceiling of the two new items fitted and crossed by one. Every size, count
-// and unit below is derived by hand from the published items or the 01 §1 widths before the run.
-// Lowered ceilings are private: they reach the driver only through a direct import.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
@@ -30,9 +25,6 @@ import { evaluationHex, TWO_EVALUATION_PUBLISHED, TWO_SPEC, X } from "./replay-f
 import { checkRecord, emptyContext, retain, valueOf, type RetainInputs } from "./retain-fixture.ts";
 import { drive, four, lowered, nineSpec, numInputs, numberRecord, p1, rColumn, rInputs, two, X2 } from "./retain-cases.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 5: each ceiling fitted and crossed by one
-
 describe("ceilings of the two new items, fitted and crossed by one", () => {
   test("evaluation octets: §2's 577 fit, 576 stop before any buffer; the meter carries on", () => {
     const fit = drive(two(), lowered({ octets: 577 }));
@@ -42,7 +34,6 @@ describe("ceilings of the two new items, fitted and crossed by one", () => {
     // The Basis was produced; the evaluation stopped while sized: nothing written, read, hashed or sealed.
     assert.deepEqual([m.produce.bases, m.assemblies, m.items, m.writtenOctets, m.reader.items, m.reader.hashes, m.records], [1, 1, 0, 0, 0, 0, 0]);
     assert.ok(m.sizedOctets > 0 && m.sizedOctets <= 577);
-    // Reuse the meter: a fresh allowance, accumulated counts.
     checkRecord({ ...drive(two(), REPLAY_LIMITS, m), seen: [] } as never, { evaluation: TWO_EVALUATION_PUBLISHED });
     assert.deepEqual([m.executions, m.records, m.items, m.reader.hashes], [2, 1, 2, 2]);
   });
@@ -90,7 +81,6 @@ describe("ceilings of the two new items, fitted and crossed by one", () => {
   });
 
   test("key nodes across keys: §9's two keys fit at their sum, stop one below", () => {
-    // Each key {ref: Ref} expands to record type, one field type, record payload and one Ref: four nodes, by the 4.16 reader too.
     const w = new ReplayWork();
     assert.ok(decodeReplayItem("evaluation", unhex(evaluationHex(nineSpec("z,aa", true, [X], [X2]))), undefined, w).ok);
     assert.equal(w.keyNodes, 8);
@@ -101,9 +91,6 @@ describe("ceilings of the two new items, fitted and crossed by one", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// One fraction budget across the context and a Number Target key
-
 describe("one fresh fraction budget for the context and every key", () => {
   test("by hand: Number 2 in the key costs 1 × 1; 2^8176 / (2^8192 + 1) costs 1,023 × 1,025: exactly 1,048,576 together", () => {
     assert.equal(1 + 1023 * 1025, 1_048_576);
@@ -112,11 +99,9 @@ describe("one fresh fraction budget for the context and every key", () => {
     const p = retain(numInputs(() => exact), m);
     assert.ok(p.r.outcome.ok, site(p.r.outcome as never));
     assert.equal(m.fractions, 1_048_576);
-    // The default 4.16 reader spends the same on the evaluation.
     const w = new ReplayWork();
     assert.ok(decodeReplayItem("evaluation", replayItemBytes(replayRecordEvaluation(p.r.record!)), undefined, w).ok);
     assert.equal(w.fractions, 1_048_576);
-    // Neither the root nor the Basis spent this budget: each has its own.
     assert.ok(m.produce.fractions < 1_048_576);
   });
   test("one unit more: 1,024 × 1,024 in the context with the key's 1 stops; nothing written or hashed; the meter carries on", () => {
@@ -124,15 +109,11 @@ describe("one fresh fraction budget for the context and every key", () => {
     const m = new RetainWork();
     assert.throws(() => retain(numInputs(() => over), m), /fraction/);
     assert.deepEqual([m.items, m.writtenOctets, m.reader.hashes, m.records], [0, 0, 0, 0]);
-    // The context alone fits (1,048,576 units), and the run reuses the meter.
     const alone = retain({ ...p1(), context: () => over }, m);
     assert.ok(alone.r.outcome.ok);
     assert.equal(m.records, 1);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Growth
 
 describe("work grows as N log N in names and proofs and once per name in revision octets", () => {
   const namesOf = (k: number, prefix: string) => Array.from({ length: k }, (_, i) => `${prefix}${String(k - 1 - i).padStart(3, "0")}`);
@@ -185,9 +166,6 @@ describe("work grows as N log N in names and proofs and once per name in revisio
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 4: host boundaries and the failure that decides
-
 describe("host boundaries", () => {
   test("the level: only \"replay\" passes, at its usual position after the candidates and before the table", () => {
     for (const level of ["basis", "answer", "candidates", undefined]) {
@@ -208,7 +186,6 @@ describe("host boundaries", () => {
     for (const bad of [tuple, {}, null, undefined, proxied, "record"]) {
       assert.throws(() => runReplay(selectionOf(R_PROGRAM, []), args as never, ["o"], [], "replay", false, null, [], [], [], () => true, bad as never), TypeError);
     }
-    // A bad meter or selection decides before the context.
     assert.throws(() => runReplay(selectionOf(R_PROGRAM, []), args as never, ["o"], [], "replay", false, null, [], [], [], () => true, tuple, new ProduceWork() as never),
       /RetainWork/);
     assert.throws(() => runReplay({} as never, args as never, ["o"], [], "replay", false, null, [], [], [], () => true, tuple), /Selection/i);

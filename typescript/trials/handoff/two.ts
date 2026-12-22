@@ -1,29 +1,4 @@
-// Run Two at Withdraw under its own grant (docs/alg2/4-23-fork-two.md). Two is the fork of One that
-// requires two surviving mappings. T chooses Two directly by its pin; J's publication of One and
-// its proof play no part, and no signature on One names Two. Two shares only the fixed evidence of
-// the snapshot with One: the admitted index of the delivered file, T's observation table and the
-// recorded request table and authentications that One's file offers. No authority comes from One's
-// check, its success or its failure, and nothing from One's recorded outputs is used.
-//
-// In order, each a separate stop:
-// 1. T's grant for Two. Without it the run is never entered.
-// 2. The mapper: Two's instructions 18–22 require J, as One's do (handoff §2). Checked against T's
-//    mapper choice, independently of publisher, observer and roster issuer.
-// 3. The roster of chapter 21 §2 for T's use, issuer, edition and members, then g. The same check
-//    as One's, run again for this path. The publication proof is not consulted.
-// 4. Two's program: exact size and SHA-256 against T's pin, before use.
-// 5. The offered request table: the evaluation and Basis that T's expected Replay digest names.
-// 6. The closure: Two from its own standalone bytes, its one import from the delivered file at T's
-//    import pin, with no publication selected. A refusal here is phase 2 of 09 §4.
-// 7. The execution through runReplay with Two's own selection, arguments, decisions and the
-//    three-field context of replay §11. The routes are those of ./fresh.ts: pins and answers by
-//    component and exact q, bodies by Ref, recorded proofs by exact identity.
-// 8. On success the four new items are read back from their encoded bytes, the actual pin is taken
-//    from the decoded root, and the new Basis is calculated and followed (./explain.ts).
-//
-// Work: TwoWork keeps the shared Lookups of this run apart from One's check, the per-route counts
-// of RouteWork, program lookups and the explanation's lookups. Outside the counters: the answer
-// and proof maps of ./fresh.ts, the decoded items and their copies, and runReplay's own storage.
+// Runs Two (requiring two surviving mappings) at Withdraw under its own pin and grant.
 
 import { basisBytes, decodeBasis, projectBasis } from "../../src/basis.ts";
 import { decodeInvocation, invocationPin, invocationPublications } from "../../src/invocation.ts";
@@ -43,7 +18,6 @@ import {
 import { explain, type Explanation } from "./explain.ts";
 import { execute, type Execution, RouteWork } from "./fresh.ts";
 
-/** The consumer's own work for Two, apart from One's check. */
 export class TwoWork {
   readonly lookups = new Lookups();
   readonly route = new RouteWork();
@@ -109,12 +83,6 @@ export function selectTwo(t: TwoChoices, index: Index, program: Uint8Array, work
   return selectPublications(t.program.digest, lookup, []);
 }
 
-/**
- * Verifies a Replay from its four decoded items on the admitted evidence, under one rule's
- * execution choices, with verifyReplay: T's pins by component and exact q, bodies by Ref from the
- * index, and each evaluation position answered from these items' own Basis. Used to check Two's
- * new items after transport, together with the original file's members. Boolean only.
- */
 export function verifyItems(admitted: Admitted, c: Choices, expected: Uint8Array, items: Items, run: Execution, lookups: Lookups = new Lookups()): boolean {
   const table = tableOf(c);
   return verifyReplay(
@@ -132,7 +100,6 @@ export function verifyItems(admitted: Admitted, c: Choices, expected: Uint8Array
   ).ok;
 }
 
-/** Runs Two once on the admitted snapshot (see the module comment). */
 export function runTwo(admitted: Admitted, ctx: Context, c: Choices, t: TwoChoices, program: Uint8Array, work: TwoWork): TwoOutcome {
   if (!t.grant) return { kind: "not-authorized" };
   const stop = (stage: TwoStage, reason: string): TwoOutcome => ({ kind: "not-started", stage, reason });

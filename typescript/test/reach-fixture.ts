@@ -1,52 +1,3 @@
-// Hand fixtures for slice 3.61 (docs/alg2/3-61-reach.md): Reach of vectors/alg2/replay.md §46 on
-// supplied relations and ReachCite of §47 over Cite (§43) and Pointed (§39) on the two stores of §22,
-// with an independent hand model of every reached vertex, link and Positions stream. Every program
-// item is assembled here by the hand encoders of ./hand.ts, ./policy-fixture.ts and ./calls-fixture.ts
-// from the notation that §§46–47 print. The model reads only fixture data (the seven vertices, the
-// seven edges of §46 and a's four pointers of discovery §8) and never calls witness code.
-//
-// Derivations recorded for the Rust export (private controls of this slice). Rows, visits and
-// expanded sizes below follow from the contract alone; comparison counts and crossings are local to
-// the TypeScript algorithm and are marked "algorithm-local".
-//
-// - Reach declares seeds Set({vertex Target}) then edges Set({from Target, to Target}), no slots or
-//   imports, one instruction closed = ["walk", ["seeds"], ["edges"]], and outputs reached
-//   (closed.rows) then links (edges). 194 octets.
-// - Typed order of the seven vertices (01 §1): a Target compares its variant code first, so the
-//   four Text variants (code 2) precede the two Refs (code 6), which precede the Occurrence (code 9).
-//   Text compares by UTF-8: b < c < d < z. The Refs compare by their 32 octets: f = 21062aae… <
-//   a = 6f42211d…, so F < A. Order: b, c, d, z, F, A, O.
-// - Edge rows {from, to} compare from, then to. The seven edges of §46 sort by from (b, c, d, F, F,
-//   A, O), and the two edges from F by to (b before A): bit order is typed order, so the local
-//   position of bit i is the popcount of the mask below i.
-// - Reachability is the least closed superset of the seeds (07 §5). The model iterates "add every
-//   destination of an edge whose source is in the set" to a fixed point, a different procedure from
-//   the witness's queue. At (1,127): F, then b and A, then d (from b) and c (from A), then nothing
-//   new (c → d and d → F close the cycles): {b, c, d, F, A}. O → A has source O outside: no
-//   contribution. (2,127) adds the isolated seed z. (3,127) starts at O: O, A, c, d, F, b: all six.
-//   (0,127) is empty: the cycles have no reachable entry.
-// - Links at (1,127): b ← 3 (F → b); c ← 5 (A → c); d ← 0, 1; F is seed 0 and ← 2 (d → F); A ← 4.
-//   Positions 01 07 05 | 00 01 03 03 | 00 01 05 04 | 00 02 00 00 01 01 | 01 01 02 02 | 00 01 04 03.
-// - Over the 512 runs: Σ result size and Σ reached edges (an edge counted once per run however
-//   many routes cross it) are computed by the model and compared with §46's 1,044 and 590.
-// - Work at (1,127) (contract): operand rows 1 + 7 = 8; vertex visits 5 (one per reached vertex)
-//   and edge visits 6 (one per edge from a reached source: bits 0 to 5); output nodes 3 type nodes
-//   (Set, record, Target) + 1 Set payload + 5 × (record + Target) = 14. (3,127): 6 and 7 visits.
-//   (0,127): 7 rows, no visit, 3 + 1 = 4 nodes.
-// - Index (algorithm-local): N = m + 2n positions sorted by a stable top-down merge sort, then N − 1
-//   adjacent comparisons. A comparison of two Targets is one component visit: the variant code and
-//   then the scalar of that variant, compared as one scalar. See ./reach-limits.test.ts for the
-//   exact counts on small inputs.
-// - ReachCite declares Cite's keys, who, x, y, then seeds and extra (Reach's two types), slot u,
-//   imports cite (Cite's pin and interface) then reach (Reach's pin and interface). picked calls cite
-//   selecting witnesses; arcs projects picked.witnesses to {from row.value.target, to
-//   inject(6, row.value.ref)}; given = union(extra, arcs.rows); follow calls reach with seeds and
-//   given.rows selecting reached. Outputs reached (follow.reached) then links (given.rows). 977 octets.
-// - §47's arcs: a's authored positions 0, 1, 2 target Ref(f) (F) and 3 targets Occurrence(f,0) (O);
-//   every pointer's ref is a, so to = Ref(a) = A. Positions 0–2 give F → A (bit 4) and 3 gives
-//   O → A (bit 6); 4 misses. given = mask 47 (b → d, c → d, d → F, F → b, A → c) plus those bits.
-//   Only bit 4 adds A and c to {b, d, F}.
-
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ar, bs, clean, hex, int, rec, sha, tg, tx, unhex } from "./hand.ts";
@@ -68,9 +19,6 @@ export { streamHex } from "./helpers/cbor.ts";
 export { ar, bs, clean, hex, int, sha, tx, unhex, CITE, POINTED, citeEvaluation };
 export const f = REF.f!;
 export const a = REF.a!;
-
-// ---------------------------------------------------------------------------------------------
-// Vertices and edges (§46)
 
 export type Name = "b" | "c" | "d" | "z" | "F" | "A" | "O";
 /** Each vertex as Target payload hex. */
@@ -99,9 +47,6 @@ export const seedRowP = (n: Name) => ar(VERTEX[n]);
 export const edgeRowP = (e: Edge) => ar(VERTEX[e[0]], VERTEX[e[1]]);
 export const seedsHex = (names: readonly Name[]) => ar(SEEDS_T, ar(...seedsSorted(names).map(seedRowP)));
 export const edgesHex = (edges: readonly Edge[]) => ar(EDGES_T, ar(...edgesSorted(edges).map(edgeRowP)));
-
-// ---------------------------------------------------------------------------------------------
-// The hand model
 
 export interface ReachModel {
   readonly seeds: Name[];
@@ -158,9 +103,6 @@ export function rowsOf(pair: string, type: string): string {
 export const answerHex = (m: ReachModel) => answerItem([["reached", SEEDS_T, rowsOf(reachedHex(m), SEEDS_T)]]);
 export const candidatesHex = (m: ReachModel) =>
   candidatesItem([["reached", SEEDS_T, rowsOf(reachedHex(m), SEEDS_T)]], [["links", EDGES_T, rowsOf(linksHex(m), EDGES_T)]]);
-
-// ---------------------------------------------------------------------------------------------
-// Reach (§46)
 
 export const walk = (k: string, e: string) => ar(tx("walk"), k, e);
 export const REACH_PARAMS = [decl.param("seeds", "relation", SEEDS_T), decl.param("edges", "relation", EDGES_T)];
@@ -235,16 +177,11 @@ export function verifyReach(claim: Claim, o: ReachRun = {}, recipient?: Recipien
   return verifyAlone(claim, r);
 }
 
-// ---------------------------------------------------------------------------------------------
-// One child called twice
-
 export const TWICE_PARAMS = [
   decl.param("first", "relation", SEEDS_T), decl.param("second", "relation", SEEDS_T), decl.param("edges", "relation", EDGES_T),
 ];
 export const followCall = (from: string, selected: readonly string[]) =>
   call("reach", [arg("seeds", "relation", opd(from)), arg("edges", "relation", opd("edges"))], [], selected);
-/** Reach called twice with seeds first and second and the same edges (docs/alg2/3-61-reach.md,
- * "Work and limits"); optionally an unused value parameter note, and two ports of the second call. */
 export const twice = (o: { note?: boolean; twoPorts?: boolean } = {}) => clean(program({
   params: [...TWICE_PARAMS, ...(o.note ? [decl.param("note", "value", "02")] : [])],
   imports: [imp("reach", sha(REACH), REACH_IFACE)],
@@ -254,9 +191,6 @@ export const twice = (o: { note?: boolean; twoPorts?: boolean } = {}) => clean(p
     ...(o.twoPorts ? [decl.out("links", EDGES_T, opd("two", "links"))] : []),
   ],
 }));
-
-// ---------------------------------------------------------------------------------------------
-// ReachCite (§47)
 
 export const union = (l: string, r: string) => ar(tx("union"), l, r);
 export const ARCS_E = X.record(["from", v2("target")], ["to", ar(tx("inject"), "06", v2("ref"))]);

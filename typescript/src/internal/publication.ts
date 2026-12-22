@@ -1,11 +1,4 @@
-// Publication admission and selected import paths (spec/alg2/11-program-bytes.md §§5–6 and
-// 13-invocations.md §§1 and 4) under the local policy of docs/alg2/4-6-publications.md.
-// ../publication.ts holds the public exports. The sealed states, their constructors and the
-// limits a test lowers never leave this module.
-//
-// A Publication is one assertion admitted against an expected Ref and an expected program pin.
-// A Selection is a resolved program graph with one link per selected publication in path order.
-// Neither establishes a signer, authorization, invocation or run.
+// Program publication admission and import selection: spec/alg2/11-program-bytes.md §§5–6 and 13-invocations.md §§1, 4.
 
 import { decodeAssertion, sha256, type DecodeRefusal } from "../assertion.ts";
 import { equal, ExecutionLimit, Work } from "../restricted.ts";
@@ -18,18 +11,10 @@ import { copy, suppliedView } from "./octets.ts";
 import { exposeCounts } from "./counts.ts";
 import { lowerLimits, position } from "./host.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Limits
-
-/** The private ceilings of one call, inclusive. They bound work here and add no wire rule. */
 export interface PublicationLimits {
-  /** Choices of one selection. */
   readonly choices: number;
-  /** Import ordinals across every path of one selection. */
   readonly ordinals: number;
-  /** Bits of one import ordinal. */
   readonly ordinalBits: number;
-  /** Assertion octets of one call, counting repeats. */
   readonly octets: number;
 }
 
@@ -45,33 +30,19 @@ export function loweredPublication(limits: unknown): PublicationLimits {
   return lowerLimits(PUBLICATION_LIMITS, limits);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Work
-
 function counters() {
   return {
-    /** Entries begun after the meter (and lookup) passed: admitPublication and selectPublications. */
     admissionCalls: 0, selectionCalls: 0,
-    /** Owned byte snapshots (root pin, each Ref, pin and assertion) and the octets copied into them. */
     snapshots: 0, copiedOctets: 0,
-    /** Choices and import ordinals snapshotted. */
     choices: 0, ordinals: 0,
-    /** Path comparisons made while sorting, and ordinal pairs examined inside them. */
     pathComparisons: 0, ordinalPairs: 0,
-    /** Admissions attempted, and those that gave a publication. */
     admissions: 0, admitted: 0,
-    /** Assertion reader work: bodies decoded, octets framed, Ref hashes and their octets, copies
-     * made by the reader, and fraction units. */
     assertionBodies: 0, assertionFramedOctets: 0, assertionHashes: 0, assertionHashedOctets: 0, assertionCopiedOctets: 0, fractionUnits: 0,
-    /** Pointers inspected for the program role. */
     pointerVisits: 0,
-    /** Contents hashes and their octets. A zero-length hash counts one hash of zero octets. */
     contentsHashes: 0, contentsHashedOctets: 0,
-    /** Resolver work (3.41), from one fresh ProgramWork per resolution. */
     resolutions: 0, resolutionRefusals: 0, lookups: 0, views: 0, suppliedOctets: 0, framedBodies: 0, bodiesChecked: 0, importEdges: 0, graphBodies: 0,
     programSyntax: 0, programDeclarations: 0, programHashes: 0, programHashedOctets: 0, programFramedOctets: 0, programCopiedOctets: 0,
     programFractions: 0,
-    /** Path steps attempted (a missing edge counts one), destination pins checked and links sealed. */
     pathSteps: 0, destinationChecks: 0, links: 0,
   };
 }
@@ -79,12 +50,6 @@ type Counters = ReturnType<typeof counters>;
 export interface PublicationWork extends Readonly<Counters> {}
 let countsOf: (meter: unknown) => Counters;
 
-/**
- * Counts of admitting publications and selecting import paths. It only accumulates. Each body
- * gets its own Work, hence a fresh fraction budget, and each resolution its own ProgramWork; their
- * counts are added here when that step ends, even at a refusal, a limit or a host exception.
- * Allowances belong to one call and never live here. Nothing a caller reads changes a check.
- */
 export class PublicationWork {
   readonly #counts = counters();
 
@@ -101,9 +66,6 @@ export class PublicationWork {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// The sealed publication and selection
-
 export type AdmissionRefusal = DecodeRefusal | "invalid-publication";
 export type AdmitResult =
   | { readonly ok: true; readonly publication: Publication }
@@ -116,7 +78,6 @@ export type SelectResult =
 export type SelectionRefusal = { readonly ok: false; readonly reason: "unsupported" | "invalid-program" | "invalid-binding"; readonly site: Site };
 
 interface PublicationState {
-  /** The owned snapshot of the assertion, never handed out. */
   readonly bytes: Uint8Array;
   readonly ref: Uint8Array;
   readonly author: Uint8Array;
@@ -145,10 +106,6 @@ let openPublication: (x: unknown) => PublicationState | null;
 let constructSelection: (state: SelectionState) => Selection;
 let openSelection: (x: unknown) => SelectionState | null;
 
-/**
- * One admitted publication (11 §5): exact assertion bytes, Ref, claimed author, designated
- * pointer position, contents and program pin. It establishes no signer or authorization. Immutable.
- */
 export class Publication {
   readonly #state: PublicationState;
   private constructor(token: typeof sealedPublication, state: PublicationState) {
@@ -162,10 +119,6 @@ export class Publication {
   }
 }
 
-/**
- * One checked selection: the resolved graph and one link per selected publication in path order,
- * each with its exact import path, admitted publication and destination body. Immutable.
- */
 export class Selection {
   readonly #state: SelectionState;
   private constructor(token: typeof sealedSelection, state: SelectionState) {
@@ -190,7 +143,6 @@ function selectionOf(x: unknown): SelectionState {
   return s;
 }
 
-/** Whether x is a genuine publication. Reads no caller-defined property. */
 export function isPublication(x: unknown): x is Publication { return openPublication(x) !== null; }
 /** A fresh copy of the exact assertion bytes. */
 export function publicationBytes(p: Publication): Uint8Array { return copy(publicationOf(p).bytes); }
@@ -206,21 +158,11 @@ export function publicationContents(p: Publication): Uint8Array { return copy(pu
 /** A fresh copy of the 32-octet program pin, the SHA-256 of the contents. */
 export function publicationPin(p: Publication): Uint8Array { return copy(publicationOf(p).pin); }
 
-/**
- * The resolved graph and the links of a genuine selection, for the authorized root of
- * ./root.ts (docs/alg2/4-7-root.md): each link's frozen import path and its admitted Ref, in path
- * order. Share only frozen paths and the sealed graph. Copy every Ref.
- */
 export function selectionChoices(x: unknown): { readonly graph: ProgramGraph; readonly links: readonly { readonly path: readonly bigint[]; readonly ref: Uint8Array }[] } {
   const s = selectionOf(x);
   return { graph: s.graph, links: s.links.map((l) => ({ path: l.path, ref: publicationRef(l.publication) })) };
 }
 
-/**
- * The resolved graph of a genuine selection and the exact owned assertion bytes of each link's
- * publication in link order, a body shared by several links appearing once per link. Borrowed for
- * the Replay sender of ./export.ts.
- */
 export function selectionBorrowed(x: unknown): { readonly graph: ProgramGraph; readonly bodies: Iterable<Uint8Array> } {
   const { graph, links } = selectionOf(x);
   function* publications() {
@@ -229,9 +171,7 @@ export function selectionBorrowed(x: unknown): { readonly graph: ProgramGraph; r
   return { graph, bodies: publications() };
 }
 
-/** Whether x is a genuine selection. Reads no caller-defined property. */
 export function isSelection(x: unknown): x is Selection { return openSelection(x) !== null; }
-/** The resolved graph, a shared sealed handle. Inspect its programs with ../program.ts. */
 export function selectionGraph(s: Selection): ProgramGraph { return selectionOf(s).graph; }
 /** The number of links, one per choice. */
 export function selectionLinks(s: Selection): number { return selectionOf(s).links.length; }
@@ -240,7 +180,6 @@ export function selectionPath(s: Selection, i: number): bigint[] {
   const ls = selectionOf(s).links;
   return [...ls[position(i, ls.length)]!.path];
 }
-/** The admitted publication of link i, a shared sealed handle. */
 export function selectionPublication(s: Selection, i: number): Publication {
   const ls = selectionOf(s).links;
   return ls[position(i, ls.length)]!.publication;
@@ -261,9 +200,6 @@ export function selectionArrivals(s: Selection, body: number): number[] {
   const a = selectionOf(s).arrivals;
   return [...a[position(body, a.length)]!];
 }
-
-// ---------------------------------------------------------------------------------------------
-// Host inputs
 
 /** Copies a view of a checked extent at once. */
 function own(e: Uint8Array, c: Counters): Uint8Array {
@@ -288,8 +224,6 @@ function hostList(x: unknown, what: string): { readonly n: number; readonly get:
   return {
     n,
     get(i: number) {
-      // A proxy can remove the entry after reporting it. A second lookup could fall
-      // through to an inherited value. Take the value or getter from the same descriptor.
       const d = Reflect.getOwnPropertyDescriptor(x, i);
       if (d === undefined) throw new TypeError(`${what} has a missing entry`);
       if (Object.hasOwn(d, "value")) return d.value;
@@ -312,7 +246,6 @@ interface Allowance {
   octets: number;
 }
 
-/** An assertion snapshot: the extent against the remaining octets before copying. */
 function ownAssertion(x: unknown, what: string, left: Allowance, c: Counters): Uint8Array {
   const e = suppliedView(x, what);
   if (e.length > left.octets) throw new ExecutionLimit("the assertions of one call exceed the octet ceiling");
@@ -344,14 +277,10 @@ function ownChoice(x: unknown, left: Allowance, limits: PublicationLimits, c: Co
   return { path, ref, pin, bytes };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Admission (11 §5)
-
 const DESIGNATED_ROLE = "rhizomatic.program";
 const DESIGNATED_MEDIA = "application/cbor";
 const INVALID_PUBLICATION = Object.freeze({ ok: false, reason: "invalid-publication" } as const);
 
-/** Admits owned bytes against an owned Ref and pin. The assertion's Work is fresh. */
 function admit(bytes: Uint8Array, ref: Uint8Array, pin: Uint8Array, c: Counters): AdmitResult {
   c.admissions++;
   const work = new Work();
@@ -394,11 +323,6 @@ function admit(bytes: Uint8Array, ref: Uint8Array, pin: Uint8Array, c: Counters)
   }
 }
 
-/**
- * Admits one assertion given its bytes, expected Ref and expected program pin (11 §5). Host
- * arguments first (TypeError), each owned before the next is read; the assertion's extent is
- * checked against the octet ceiling before it is copied (ExecutionLimit).
- */
 export function admitPublicationWith(bytes: unknown, ref: unknown, pin: unknown, meter: unknown, requested: PublicationLimits): AdmitResult {
   const c = countsOf(meter);
   const limits = loweredPublication(requested);
@@ -410,13 +334,6 @@ export function admitPublicationWith(bytes: unknown, ref: unknown, pin: unknown,
   return admit(ownedBytes, ownedRef, ownedPin, c);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Ordering
-
-/**
- * Lexicographic order of mathematical ordinals, proper prefix first. Each call examines at most
- * one ordinal pair beyond the common prefix, so its cost is charged to the entry taken.
- */
 function comparePaths(a: readonly bigint[], b: readonly bigint[], c: Counters): number {
   c.pathComparisons++;
   const n = Math.min(a.length, b.length);
@@ -429,10 +346,6 @@ function comparePaths(a: readonly bigint[], b: readonly bigint[], c: Counters): 
   return a.length - b.length;
 }
 
-/**
- * Bottom-up merge sort in balanced rounds: ceil(log2 N) rounds, each taking every entry once.
- * Returns the sorted choices and whether two paths were equal.
- */
 function sortChoices(choices: Choice[], c: Counters): { readonly sorted: Choice[]; readonly duplicate: boolean } {
   let from = choices.slice();
   let to: Choice[] = new Array<Choice>(from.length);
@@ -457,16 +370,8 @@ function sortChoices(choices: Choice[], c: Counters): { readonly sorted: Choice[
   return { sorted: from, duplicate };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Selection (13 §§1 and 4)
-
 const ROOT_SITE: Site = Object.freeze([]);
 
-/**
- * The refusals with a site that a selection has returned (docs/alg2/4-32-selection-refusals.md). An
- * entry is weak and holds only the frozen refusal, so it keeps no graph or caller input and goes
- * with the refusal. Nothing outside this module can add to it.
- */
 const issued = new WeakSet<object>();
 
 /** Builds, deeply freezes and registers one refusal as a selection returns it. */
@@ -477,23 +382,10 @@ function refused(reason: SelectionRefusal["reason"], site: Site): SelectionRefus
   return refusal;
 }
 
-/**
- * Whether x is the very refusal with a site that a selection returned. It decides by identity and
- * reads no property of x: a copy, a proxy, an inheriting object or another check's failure is not one.
- */
 export function isSelectionRefusal(x: unknown): x is SelectionRefusal {
   return typeof x === "object" && x !== null && issued.has(x);
 }
 
-/**
- * Resolves a root pin against a supplied lookup and the caller's selected publications. In order:
- * the meter and the lookup function (TypeError); the root pin and the choices in host order, each
- * field owned before the next is read, counts and extents checked against the remaining
- * allowances before reading or copying (ExecutionLimit), misuse a TypeError; the sort by path and
- * duplicate paths (TypeError); admission of each choice in path order, the first refusal deciding;
- * the 3.41 resolver unchanged; then each path from body 0 over declared import edges, the first
- * missing edge or unequal destination pin refusing invalid-binding at the root.
- */
 export function selectPublicationsWith(
   rootPin: unknown, lookup: unknown, choices: unknown, meter: unknown, requested: PublicationLimits,
 ): SelectResult {
@@ -521,7 +413,6 @@ export function selectPublicationsWith(
     publications.push(a.publication);
   }
 
-  // The resolver of 3.41, unchanged, with its own fresh allowances.
   const pw = new ProgramWork();
   let resolved: ResolveProgramResult;
   try {

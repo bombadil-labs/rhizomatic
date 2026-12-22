@@ -13,18 +13,6 @@ import { ENDPOINTS } from "./expression.ts";
 import { setOf } from "./discovery.ts";
 import { type CheckedRule, ENDPOINT_TYPES, openRule } from "./rule.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Endpoint fields from strict reads (spec/alg2/08-discovery.md §4 with 03 §4 and 04 §4, under
-// docs/alg2/3-33-endpoint-rows.md). ./fields.ts owns the sealed handles and their links. These
-// two helpers are callable on their own, so each checks the exact types it relies on and preserves
-// type, order, uniqueness, depth and size on any input. They read checked payloads directly and
-// borrow them: nothing is copied, decoded, validated, reduced, hashed or verified again.
-
-/**
- * Counts for endpoint fields, kept apart for preparation and pair assembly so that one meter shows
- * each phase on its own even when a caller shares it. Ref and signer comparisons also reach the
- * nested ValueWork as ordinary element comparisons. The meter only accumulates.
- */
 export class EndpointWork {
   readonly #values: ValueWork;
   #prepareCalls = 0;
@@ -48,36 +36,19 @@ export class EndpointWork {
     this.#values = values;
   }
 
-  /** Element comparisons, components and octets of the signer and Ref comparisons below. */
   get values() { return this.#values; }
-  /** Preparations with a genuine strict read and meter. */
   get prepareCalls() { return this.#prepareCalls; }
-  /** Key positions of K given one field Value each, a key with an empty range included. */
   get prepareKeys() { return this.#prepareKeys; }
-  /** Union rows read by projections, each exactly once. */
   get prepareRows() { return this.#prepareRows; }
-  /** Projected elements: one per present Header and one per distinct signer. */
   get prepareElements() { return this.#prepareElements; }
-  /** Adjacent signer comparisons within one key's range: one per proof row after the first. */
   get prepareComparisons() { return this.#prepareComparisons; }
-  /** Expanded type and payload nodes of the prepared field Values, each Value counted once. */
   get prepareNodes() { return this.#prepareNodes; }
-  /**
-   * Positions retained by preparations: k + 1 element bounds, one key per element, E + 1 row
-   * bounds for E elements and one element per union row.
-   */
   get prepareRetained() { return this.#prepareRetained; }
-  /** Pair attempts after the plan, slots and meter pass, before checking the narrow pair. */
   get pairCalls() { return this.#pairCalls; }
-  /** Key lookups: one per selected field, by Ref in the read's K. */
   get pairLookups() { return this.#pairLookups; }
-  /** Ref comparisons of those lookups: binary search, at most ⌈log2(k + 1)⌉ each. */
   get pairComparisons() { return this.#pairComparisons; }
-  /** Field uses recorded: one per selected field, both kept on a self-pair. */
   get pairUses() { return this.#pairUses; }
-  /** Expanded type and payload nodes of the resolved pairs, a shared projection per appearance. */
   get pairNodes() { return this.#pairNodes; }
-  /** Positions retained by assemblies: two per use, its endpoint and its key position. */
   get pairRetained() { return this.#pairRetained; }
 
   toJSON() {
@@ -99,8 +70,6 @@ export class EndpointWork {
     };
   }
 
-  // Private fields throughout: a caller can shadow the public getters. Each static method throws
-  // TypeError for anything but an EndpointWork.
   static valueMeter(m: EndpointWork): ValueWork { return m.#values; }
   static prepare(m: EndpointWork): void { m.#prepareCalls++; }
   static key(m: EndpointWork): void { m.#prepareKeys++; }
@@ -119,7 +88,6 @@ export class EndpointWork {
     m.#pairNodes += nodes;
     m.#pairRetained += retained;
   }
-  /** Whether x carries this class's private fields. Reads no caller-defined property. */
   static is(x: unknown): x is EndpointWork {
     return typeof x === "object" && x !== null && #prepareCalls in x;
   }
@@ -147,31 +115,8 @@ export interface EndpointProjection {
   readonly rowElements: Uint32Array;
 }
 
-/**
- * Projects a checked body or proof union to one field per key (docs/alg2/3-33-endpoint-rows.md,
- * "From an existing read to fields"). bounds has k + 1 nondecreasing integers from 0 to the union
- * size: key i's rows are bounds[i]..bounds[i + 1]. A body range gives None when empty and Some of the
- * borrowed Header of its one row otherwise. A proof range gives the Set(Key) of the distinct
- * borrowed signer payloads, the empty Set when empty.
- *
- * One pass over the rows, with one adjacent signer comparison per proof row after the first in its
- * range and no scan of contributors. It relies on the order of a genuine strict proof union: rows
- * sort by whole row, so by key and then by the proof's Bytes value. In preview.1 a verified proof
- * row has media application/cbor and contents of the fixed-length chapter 03 §1 item, whose fixed
- * prefix precedes the 32-octet signer, then the Ref and the signature. 3.19 accepted each row only
- * after its proof verified against the body at its key and its signer field equalled the proof's
- * key, so within a key the rows of one signer are consecutive and in signer order. An arbitrary
- * typed Bytes value carries no such guarantee: a decrease of signer within a range throws TypeError
- * rather than give a Set out of order. A body range of more than one row, which identity and the
- * row checks of 3.19 exclude, also throws TypeError. A wrong index, union type or bounds throws
- * TypeError. More keys than the strict demand limit throw ExecutionLimit before any boundary is
- * read. A signer set fits because each signer has a proof row. An Option(Header) takes at most
- * 12 type and 12 payload nodes, including the case of an empty body union.
- *
- * Outside the counts: one exact type check of the union, a bounds check per key, two temporary
- * Uint32Arrays of u and u + 1 entries trimmed to E and E + 1, and a cached node count per Value.
- * Retained: k Values whose signer arrays hold E borrowed Keys, and the four position arrays.
- */
+/** One-pass projection of a body or proof union using bounds[i..i+1]. In preview.1 verified proof rows sort by
+ * opaque Bytes whose fixed header precedes the 32-octet signer, so signers are consecutive and ascending; a decrease throws TypeError. */
 export function projectEndpoints(index: unknown, union: Value, bounds: readonly number[], meter: EndpointWork): EndpointProjection {
   if (!EndpointWork.is(meter)) throw new TypeError("the meter must be an EndpointWork");
   if (index !== "body" && index !== "proof") throw new TypeError("only a body or proof read supplies endpoint fields");
@@ -258,8 +203,7 @@ export function projectEndpoints(index: unknown, union: Value, bounds: readonly 
   return { values: Object.freeze(values), keyElements, elementKeys, elementRows, rowElements };
 }
 
-/** The endpoints a checked rule selects, by weight: sourceHeader 1, sourceSigners 2, targetHeader 4,
- * targetSigners 8. Read from the plan; no syntax is walked again. A forged plan throws TypeError. */
+/** Endpoint bitmask: sourceHeader 1, sourceSigners 2, targetHeader 4, targetSigners 8. */
 export function ruleEndpointMask(plan: CheckedRule): number {
   return openRule(plan).shape.mask;
 }
@@ -286,22 +230,6 @@ function refKeyPosition(vm: ValueWork, keys: readonly P[], ref: P, meter: Endpoi
   return -1;
 }
 
-/**
- * The resolved pair of a checked rule from a narrow {source Ref, target Ref} pair and the prepared
- * fields of the header and signer reads (docs/alg2/3-33-endpoint-rows.md, "From fields to a pair").
- * For each selected endpoint in field order it looks up the named Ref once in the K of its own read
- * and borrows that key's Value: sourceHeader and targetHeader from header, sourceSigners and
- * targetSigners from signers. Four lookups at most, no scan of rows or signer sets. Both uses of a
- * self-pair share one projection, counted per appearance. The result is a checked Value of exactly
- * the plan's pair type. keys[e] is the key position used for endpoint e, or -1 when unselected.
- *
- * Misuse throws TypeError: a forged plan, meter or narrow pair, a narrow pair of another type, a
- * missing input for a selected field, keys that are not a Set({ref Ref}), a values array that is
- * not one Value per key, a Ref outside K, or a Value of the wrong type. A genuine resolved pair has
- * at most 31 type nodes, two Headers of at most 12 payload nodes each and two signer sets. A strict
- * proof union fits 65,536 nodes and gives each distinct signer a row of seven payload nodes, so the
- * two sets hold fewer than 2 × 65,536 / 7 + 2 nodes together. A larger result throws ExecutionLimit.
- */
 export function endpointPair(
   plan: CheckedRule,
   narrow: Value,

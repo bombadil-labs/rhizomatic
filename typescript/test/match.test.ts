@@ -1,12 +1,3 @@
-// Slice 3.6 (docs/alg2/3-6-match.md): present and absent match of two supplied relations, with
-// every left key, its complete group of right rows and its decision kept.
-//
-// Expected keys, groups, decisions, positions, counts and digests come from
-// vectors/alg2/relations.md §§3, 4, 8, 11 and 12, vectors/alg2/typed-bytes.md §7 and the brief.
-// Row orders follow the value order of spec/alg2/01-values.md §1 and are derived by hand below.
-// Each expected count is derived by hand next to its assertion. Nothing is read back from the
-// witness and then asserted.
-
 import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
@@ -36,9 +27,6 @@ import {
   B, bool, entity, key, list, N, none, num, option, record, ref, set, some, T, text, time, Tm, tuple, type Ty,
 } from "./helpers/types.ts";
 import { expectDigest, json, make, same, TRUE } from "./helpers/values.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Helpers
 
 const K = (octet: number): Target => ({ kind: "key", key: new Uint8Array(32).fill(octet) });
 const R = (octet: number): Target => ({ kind: "ref", address: new Uint8Array(32).fill(octet) });
@@ -73,9 +61,6 @@ function links(r: OperationRun): MatchLinks {
 function groupsOf(r: OperationRun): number[][] {
   return links(r).groups.map((g) => (g === null ? [] : r.group(g)));
 }
-
-// ---------------------------------------------------------------------------------------------
-// relations.md §12: which mappings still support a match?
 
 const mappingKey = record(["context", option(text)], ["filing", text], ["role", text]);
 // id precedes mapping.
@@ -438,9 +423,6 @@ describe("relations.md §12: which mappings still support a match", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// relations.md §§3 and 4: the two partitions
-
 describe("relations.md §§3 and 4: present and absent partitions", () => {
   test("§3: e, s and t have a mapping; b does not borrow build from m and verdict from n", () => {
     const candidate = record(["id", ref], ["filing", text], ["context", option(text)], ["role", text]);
@@ -514,9 +496,6 @@ describe("relations.md §§3 and 4: present and absent partitions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// relations.md §8 static refusals and bindings in scope
-
 describe("static refusals and bindings", () => {
   test("roster: present match uses a relation; a value declaration is invalid-program", () => {
     const signer = record(["signer", key]);
@@ -558,12 +537,8 @@ describe("static refusals and bindings", () => {
       invalidOperation(item, decls, label);
     }
     assert.throws(() => checkOperation(["match", ["A"], ["earlier", "rows"], k, k, "present"], decls), Unimplemented);
-    // Superseded deferral (docs/alg2/3-52-collection-items.md): a List key checks now, so a Number key
-    // against it is a type fault, and two List keys match.
     invalidOperation(matchOf("A", "B", k, ["list", num, []], "present"), decls, "a List key against a Number key");
     assert.ok(checkOperation(matchOf("A", "B", ["list", num, [k]], ["list", num, []], "present"), decls).ok);
-    // Superseded deferral (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Numbers is a
-    // type fault now. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Numbers is a type fault too.
     invalidOperation(matchOf("A", "B", k, ["prefix", k, k], "present"), decls, "prefix of Numbers");
     invalidOperation(matchOf("A", "B", k, ["occurrence", k, k], "present"), decls, "occurrence of Numbers");
   });
@@ -650,9 +625,6 @@ describe("static refusals and bindings", () => {
     assert.equal(reads, 6);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Self matches and key shapes
 
 describe("self matches and key shapes", () => {
   test("a self match with different field selectors keeps its two roles apart", () => {
@@ -741,9 +713,6 @@ describe("self matches and key shapes", () => {
     same(a.result, make(set(numRow), [[["v", N(1, 3)]], [["v", N(two53)]]]));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Work and local limits
 
 const flags = (n: number, value = true) => make(list(bool), Array.from({ length: n }, () => B(value)));
 const bools = (n: number): Ty => tuple(...Array.from({ length: n }, () => bool));

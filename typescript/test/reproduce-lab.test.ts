@@ -1,14 +1,3 @@
-// Slice 4.20 (docs/alg2/4-20-verify-replay.md), evidence 4: the six lab runs, the three tool runs and
-// signed W of discovery §18, repeated after transport as in the 4.17 fixtures: each success's four
-// items travel as exact bytes and are decoded afresh; the recipient's holdings are its own stores
-// (rosters by q, coverage bodies by Ref, answers by q), the q of each position found from the claimed
-// entry's own index and key. Every expected item was accepted by the 4.17 tests at its published
-// length and digest or by the hand encoder; here the published Basis digests are checked again.
-// Then Window's derived name, Relay's idle restriction and unused publication, a changed premise,
-// a denied idle flow, 4.18's context stop before a throwing argument getter, and the original
-// level guards with ordinary routes. See reproduce-disclosure.test.ts for the missing entry
-// at the last use of the Withdraw correction.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/basis.ts";
@@ -49,7 +38,6 @@ function repeat(claim: Claim, o: RetainInputs, stores: Parameters<typeof transpo
   const t = transport(stores, names, claim.evaluation);
   const v = verifyClaim(claim, o, { rosters: t.rosters, bodies: t.bodies, held: t.held });
   assert.equal(v.r.ok, true, "the transported report verifies");
-  // 4.19 asked one roster per listed entry, in evaluation order, each under its own column and q.
   assert.deepEqual(v.log.filter((x) => x[0] === "roster").map((x) => [x[1], x[2]]), t.at.map((x) => [x.column, x.q]));
   // Every position answered once.
   const asked = answersOf(v.log);
@@ -63,9 +51,6 @@ function repeat(claim: Claim, o: RetainInputs, stores: Parameters<typeof transpo
   }
   return { t, asked };
 }
-
-// ---------------------------------------------------------------------------------------------
-// The six lab runs
 
 const labInputs = (name: "One" | "Two", lab: Lab): RetainInputs => ({
   selection: () => (name === "Two" ? selectionOf(hex(TWO_BYTES), [hex(POLICY)]) : selectionOf(hex(ONE_BYTES), [hex(POLICY)], [choiceOf([], JONE, PIN.ONE, ONE_PUB)])),
@@ -105,9 +90,6 @@ describe("the six lab runs after transport", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// The three tool runs
-
 function tool(which: "connect01" | "connect05" | "loose01") {
   const c = which === "connect05" ? CASE["05"] : CASE["01"];
   const uses = which === "loose01" ? looseUses(c) : connectUses(c);
@@ -137,9 +119,6 @@ describe("the three tool runs after transport", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// W of signed discovery §18 (the rule as program bytes, as in ./retain-handoff.test.ts)
 
 import { bs as bsH, J as JK, tg, rec } from "./hand.ts";
 import { decl, opd, program } from "./policy-fixture.ts";
@@ -190,9 +169,6 @@ describe("W of signed discovery §18 after transport", () => {
     assert.deepEqual(again.L.log, [], "no original route was called");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// A derived name, Relay, premises and flows
 
 describe("names, idle sites, premises and flows", () => {
   test("Window: the same evidence under the derived name D verifies, with and without the call's outputs", () => {

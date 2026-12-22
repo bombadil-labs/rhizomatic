@@ -1,14 +1,3 @@
-// Slice 4.9 (docs/alg2/4-9-basis-reader.md), evidence 3: vectors/alg2/basis.md §§7–8 and one-field
-// variations of every key and response schema and of both result records. Expected items, orders,
-// commitments and concatenations are built by the hand encoder of ./basis-fixture.ts and checked
-// against the published values before the witness reads anything. The §8 outcomes come from a
-// predicate written here from 14 §2 and 06 §2, one item at a time.
-//
-// Why do "z" and "aa" sort one way as targets in a key and the other way as request names? A key
-// is ordered by its complete encoded pair: the Text head 61 of "z" precedes the head 62 of "aa"
-// because the head carries the length. A name is ordered by its UTF-8 scalars: "aa" before "z".
-// In a typed Set, the values "aa" precede "z" too; the table order is never used inside a Set.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes, basisDigest, basisField, basisFields, basisRequest, basisRequests, decodeBasis, projectBasis } from "../src/basis.ts";
@@ -92,9 +81,6 @@ describe("§7 Wide: sparse paths, large ordinals, a narrowing and two slots", ()
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// §8: two entries, 9,720 items
-
 const NAMES = ["", "aa", "z"] as const;
 const keyOf = (target: string) => pair(INCOMING_T.t, incomingKey({ target: tg.text(target) }));
 /** The six triples in enumeration order: each name, then the key at §7 position 3 then 4. */
@@ -149,9 +135,6 @@ describe("§8 which pairs of requests can travel together", () => {
     assert.deepEqual(sized(accepted_.join("")), [EIGHT.octets, EIGHT.digest]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// One field at a time
 
 /** Change field `name` of a record type item to type `to`, by hand. */
 function retypeField(recordT: string, name: string, to: string): string {

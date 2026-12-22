@@ -1,4 +1,4 @@
-// The visits of discovery over a queue of reached Refs: spec/alg2/08-discovery.md §2.
+// Discovery visit queue over reached Refs: spec/alg2/08-discovery.md §2.
 
 import { askAnswer, askPins } from "../acquire.ts";
 import {
@@ -17,8 +17,6 @@ import { checkAt, decideAt, type Failure, type Position } from "./position.ts";
 import type { Acquirer } from "../decisions.ts";
 
 type Traverse = Acquirer["x"];
-
-// Discovery (3.26 whole, 3.27 whole-and-parts): one instruction over a queue of reached Refs.
 
 /** One visit: the reached Ref and its r × c checked positions in (role, component) order. */
 export interface DiscoveryVisit {
@@ -47,10 +45,6 @@ export function boundsOf(limits: Limits): Limits {
   return bounds;
 }
 
-/**
- * The questions of one batch in demand order, with the slot column of each and the meter that
- * counts its pin and answer calls: one batch of 3.36 mixes endpoint and source questions.
- */
 export interface Batch {
   readonly questions: Request[];
   readonly columns: number[];
@@ -58,10 +52,6 @@ export interface Batch {
 }
 export const newBatch = (): Batch => ({ questions: [], columns: [], meters: [] });
 
-/**
- * Size, charge and build q for every key of the binding in key order, then every column in slot
- * order, appending to the batch. No callback runs here.
- */
 export function buildBatch(x: Traverse, binding: KeyBinding, keys: number, out: Batch): void {
   for (let j = 0; j < keys; j += 1) {
     for (let k = 0; k < x.c; k += 1) {
@@ -76,10 +66,6 @@ export function buildBatch(x: Traverse, binding: KeyBinding, keys: number, out: 
   }
 }
 
-/**
- * The three passes of 3.24 over one batch of already built questions: all pins, then all
- * answers, then evidence and the 3.19 check in demand order, each use entering the comparison.
- */
 export function askBatch(x: Traverse, batch: Batch): Position[] {
   const { questions, columns } = batch;
   const rosters: Entry[][] = [];
@@ -117,7 +103,6 @@ export function explore(x: Traverse, positions: readonly Position[], frontier: F
   }
 }
 
-/** 3.21 once over every strict demand of the closure, skipped for none. */
 export function closureRows(x: Traverse, positions: readonly Position[]): boolean {
   const strict: { request: Request; response: IndividualResponse }[] = [];
   for (const p of positions) {
@@ -129,11 +114,6 @@ export function closureRows(x: Traverse, positions: readonly Position[]): boolea
   return runImplied(strict, DiscoverWork.impliedMeter(x.dw));
 }
 
-/**
- * Whole discovery and constant corrections ask the same incoming questions at each visit.
- * Only the treatment of individually valid rows differs. Keep the comparison, reservations
- * and single implied-row check together. This private step never seals its visits.
- */
 export function walkWhole(
   plan: ReturnType<typeof prepareDiscovery>,
   x: Traverse,
@@ -161,7 +141,6 @@ export function walkWhole(
     if (binding === null) throw new Error("incoming keys of a Ref have an exact key schema");
     const batch = newBatch();
     buildBatch(x, binding, r, batch);
-    // The three passes of 3.24 for this Ref, each in demand order.
     const positions = askBatch(x, batch);
     visits.push(Object.freeze({ ref: t, positions: Object.freeze(positions) }));
 
@@ -175,18 +154,11 @@ export function walkWhole(
   }
   if (failed || x.comparison.disagreement) return refuse("incomplete");
 
-  // 3.21 once over the whole closure, before any result is assembled.
   if (!closureRows(x, visits.flatMap((v) => v.positions))) return refuse("incomplete");
 
   return { outcome: "passed", seeds: plan.seeds, roles: plan.roles, names: plan.names, found: frontier.found, visits: Object.freeze(visits) };
 }
 
-/**
- * One visit in whole-and-parts mode (3.27): the reached Ref; its c pointers positions, then its
- * (1 + p) × r × c incoming positions in (target, role, component) order; the distinct exposed
- * positions in increasing numeric order; and for each the pointers contributors (demand within
- * this visit, local row) in demand then row order.
- */
 export interface PartsVisit {
   readonly ref: Uint8Array;
   readonly positions: readonly Position[];
@@ -205,11 +177,6 @@ export type PartsRun =
   }
   | { readonly outcome: Failure };
 
-/**
- * The distinct positions of the individually valid pointers responses of one visit, each with all
- * its (demand, local row) contributors in demand then row order (3.27 §3). Only the verified
- * position of each kept 3.19 row is read: no body is inspected, copied or decoded again.
- */
 export function exposedPositions(x: Traverse, pointers: readonly Position[]): { exposed: number[]; contributors: number[][] } {
   const index = new Map<number, number>();
   const found: number[] = [];

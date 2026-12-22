@@ -1,20 +1,3 @@
-// Slice 4.30 (docs/alg2/4-30-inventory.md), evidence 1 and 2: Census of vectors/alg2/replay.md §58, where
-// one store observes another profile. ./inventory-fixture.ts holds the changed evidence and its
-// derivations. The expected items come from the hand encoders and are compared with §58's published
-// sizes and digests first, then with the witness.
-//
-// Derivation, for the Rust export:
-//   what changes    R's report Text, R's table qualification, one observation Ref, two proofs. The two
-//                   responses, five Headers, the catalog and all 28 position octets do not.
-//   wrong pin       The recipient's own roster names the other observation, so the listed check fails
-//                   after its roster calls and before any body lookup (15 §3, 04 §3). Nothing runs.
-//   new Basis with  Calculation reads the table, so it passes with the new reports. Under §54's pins the
-//   old Evaluation  program runs again on the old evidence. Its Evaluation equals the claimed one and its
-//                   Basis does not: two comparisons. Under the new pins the old Evaluation fails first,
-//                   at the roster.
-//   table or report Calculation derives the report from the table qualification and compares, so either
-//   changed alone   one alone fails there.
-
 import assert from "node:assert/strict";
 import { createPublicKey, verify as verifySignature } from "node:crypto";
 import { describe, test } from "node:test";
@@ -229,9 +212,6 @@ describe("§58 through each interface", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Offline
-
 const succeeds = (v: Verified, what?: string) =>
   assert.deepEqual([v.r.ok, v.meter.verified, v.meter.executions, answersOf(v.log)], [true, 1, 1, [0, 1]], what);
 /** The question bound and matched, and the recipient's own roster differs: no body, no execution. */
@@ -306,9 +286,6 @@ describe("§58 offline", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 2: links from each output
 
 const COMPS = ["L", "R"] as const;
 const textOf = (which: Set2, c: Comp) => (which === "new" && c === "R" ? OTHER_TEXT : "none-observed");

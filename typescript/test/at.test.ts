@@ -1,11 +1,3 @@
-// Slice 2.2 (docs/alg2/2-2-at-binary.md): one member per binary AT record, spec/alg2/17-at-records.md.
-//
-// Records are assembled here by hand from the literal layouts of 17 §2 and vectors/alg2/at-records.md.
-// Keys, record CIDs, raw CIDs, octet counts and file digests are transcribed from those vectors.
-// Where a vector gives a recipe instead of an identifier (a structural change, a chapter 16
-// member, the 2.1 bodies), this file derives it with node:crypto and its own base32 below,
-// never with the witness. The binary form only: the AT JSON cases are out of scope.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/assertion.ts";
@@ -244,10 +236,6 @@ describe("chapter 16 files, one record per member (at-records.md §1)", () => {
     assert.deepEqual(encodeFile([...seven, a.candidate]).bytes, original);
   });
 
-  // Superseded by slice 4.21 (docs/alg2/4-21-file-members.md): the program member is checked on
-  // its own and accepted. BATCH_P is P of program-bytes.md §1 with the slot section 80 replaced by
-  // [["s","batch"]] (ten octets for one), 119 octets. Slice 3.65 (docs/alg2/3-65-census.md) removes
-  // its local stop: a batch slot is valid, so that member is now accepted too.
   test("a program member passes the carrier check and its inspection; a batch slot no longer stops (3.65)", () => {
     const read = readFile(vector("files/filter.cbor"));
     assert.ok(read.ok);
@@ -277,7 +265,6 @@ describe("inline and blob boundaries (at-records.md §2)", () => {
     assert.deepEqual([key(I), key(B), key(M)], [I_KEY, B_KEY, M_KEY]);
   });
 
-  // Superseded by slice 4.21: I and B are standalone Text values (05 §2, type 2) and are accepted.
   test("I is inline at 32,809 octets and passes the carrier check and its inspection as a Text value", () => {
     assert.equal(I_RECORD.length, 32_809);
     assert.equal(recordCid(I_RECORD), I_CID);

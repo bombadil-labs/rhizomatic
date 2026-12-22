@@ -1,28 +1,3 @@
-// Slice 4.12 (docs/alg2/4-12-calculation.md), evidence 1: the grids of vectors/alg2/basis.md
-// §§17–20. Each claim is assembled by the hand encoder of ./basis-fixture.ts and decoded afresh at
-// its own digest. Each decision, count and trace is derived below by a hand model of the program
-// text (09 §5, 07 §§1–4, 04 §2, 14 §3), written before the witness runs; both published
-// concatenations of every grid are checked on the hand-built claims first, then the witness's
-// individual decisions, counts and links are compared with the model.
-//
-// The opening questions of the brief.
-// How can a recipient tell apart three readers who send the same two results? In §18 the claims
-//   210021, 212021 and 212121 project to identical Candidates and Answer. Only the calculation sees
-//   that 210021 omits x's answer at b (the second read asks it, since h finds b), that 212021
-//   supplies exactly the answers the reads ask, and that 212121 adds x's completed miss at n, a key
-//   no read asks because h finds no row for n. An omission defeats the check at the first absent
-//   triple; an extra entry after the last instruction.
-// Why do four of Window's 37 plausible claims wrongly keep n? Below (§19): with maps narrowed to A
-//   alone, changes narrowed to D and maps passed unchanged to the second Compare, that Compare's
-//   check asks A at n and A misses, so limited is empty while the claim keeps n. That happens for
-//   either parent of D's narrowing and for both active selections: 2 × 2 = 4 of the 37 inputs that
-//   pass 4.11.
-// Can a recipient reproduce two different rows at one pointer position without establishing
-//   either as an authored fact? Yes (§20): two Pointers with one ref and position, roles r and s,
-//   answer the same key. The union keeps both distinct rows and the projection one row with both
-//   contributors. No single body can witness both; the calculation assumes the rows and the body
-//   checks of chapter 04 wait for verification against a run.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
@@ -41,9 +16,6 @@ import { COMPARE, H_T } from "./slots-fixture.ts";
 import { WINDOW_GRAPH, WINDOW_ITEMS, windowInputs } from "./inputs-fixture.ts";
 import { calculated, concatenation, fresh, inputsOf, produce, stage } from "./calculation-fixture.ts";
 import { windowPasses } from "./helpers/calculations.ts";
-
-// ---------------------------------------------------------------------------------------------
-// §17 Gate: 256 claims
 
 const GATE_GRAPH = lazyValue(() => graphOf(GATE, []));
 const SUBSETS: readonly (readonly number[])[] = [[], [5], [6], [5, 6]];
@@ -163,9 +135,6 @@ describe("§17 Gate with idle before and q after: missing value parameters on ei
     assert.equal(hex(encodeValuePair(calculationField(c, "outputs", 0)).bytes), aPair([6]));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §18 Compare as root: 2,916 claims
 
 const COMPARE_GRAPH = lazyValue(() => graphOf(COMPARE, []));
 const KEYS = [mb, N_REF] as const;
@@ -403,9 +372,6 @@ function calculatedOrNull(inputs: ReturnType<typeof inputsOf>, meter: Calculatio
   return r.ok ? r.calculation : null;
 }
 
-// ---------------------------------------------------------------------------------------------
-// §20 could these rows come from one body?
-
 /** A hit row of member 52 at b, rebuilt by hand from MB's fields, with the Header's generation num/den. */
 const generationRow = (num_: number, den: number) => {
   assert.equal(ar(refKey(mb), header(mb, MB_SPEC)), M52().row[0]!, "the hand Header is member 52's row at b");
@@ -488,9 +454,6 @@ describe("§20 could these rows come from one body?", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §19 Window: how many paths really return n?
 
 const D_SCOPE = (parent: number, boundary: string) => [parent, "D", boundary, []] as const;
 const MAPS = [null, [[[2], 2, [[0]]]], [[[2], 2, [[1]]]]] as const;

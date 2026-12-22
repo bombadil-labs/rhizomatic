@@ -1,10 +1,3 @@
-// Slice 3.60 (docs/alg2/3-60-unique.md), evidence 5: work. Exact fits and one below on execution and
-// calculation with the existing private lower limits: Unique at (31,13), the ambiguity at (31,15) on
-// execution and from the published Basis with the argument edit that causes it, UniqueCite at
-// (31,0,0) and (31,0,1), and a wrapper that calls Unique twice on one shared result allowance, once
-// and then again on one meter with fresh allowances. Every figure is derived on paper next to its
-// assertion (see also the derivations in ./unique-fixture.ts).
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { CalculationWork } from "../src/calculation.ts";
@@ -64,7 +57,6 @@ describe("Unique (31,13): 13 operand rows, 61 occurrences and 85 shared result n
     assert.equal(found.operation.storage().groups, 3);
     // Below each total.
     const below: [Lower, number[]][] = [
-      // shown's 5 rows are refused after attach charged its 8: the attachment is complete.
       [{ operandRows: 12 }, [13, 46, 5, 85]],
       // shown's 15th occurrence is the 61st: all five attachments formed.
       [{ occurrences: 60 }, [13, 60, 5, 85]],
@@ -119,7 +111,6 @@ describe("Unique (31,15): 53 key occurrences finish before the ambiguity", () =>
     const m = new ProgramWork();
     const r = runUnique({ occurrences: 53, resultNodes: 18 }, 31, 15, m);
     assert.equal(refusal(r), `ambiguous [["instructions",0]]`);
-    // 5 × 5 + 4 × 7; a missed first and still nothing formed; nothing charged to the shared nodes.
     assert.deepEqual(counts(m), [9, 53, 0, 0]);
   });
 
@@ -144,7 +135,6 @@ describe("UniqueCite (31,0,0) and (31,0,1)", () => {
     fits(runUniqueCite({ operandRows: 32, occurrences: 142, resultNodes: 66 }, 0, 0, m));
     assert.deepEqual(counts(m), [32, 142, 5, 66]);
     for (const [lower, want] of [
-      // shown's 5 rows are the last charge: 27 before it.
       [{ operandRows: 31 }, [32, 127, 5, 66]],
       [{ occurrences: 141 }, [32, 141, 5, 66]],
       // 18 + 30 + 9 + 9 = 66: at 65 the attachment sizes after every key and forms nothing.
@@ -203,7 +193,6 @@ describe("Unique called twice on (31,13): one shared result allowance across ins
     const m = new ProgramWork();
     const r = go({ resultNodes: 170 }, m);
     fits(r);
-    // Each call charges its two relation arguments (5 + 3) before its child runs, then the child's 13.
     assert.deepEqual(counts(m), [2 * (5 + 3) + 2 * 13, 122, 10, 170]);
     const run = (r as { run: ProgramRun }).run;
     for (const k of [0, 1]) {
@@ -213,7 +202,6 @@ describe("Unique called twice on (31,13): one shared result allowance across ins
     }
     const s = new ProgramWork();
     assert.throws(() => go({ resultNodes: 169 }, s), ExecutionLimit);
-    // 61 in the first call, then 46 keys in the second; 5 attachments; 85 charged.
     assert.deepEqual([s.expressions.executed, s.expressions.attachments, s.resultNodes], [107, 5, 85]);
   });
 
@@ -242,7 +230,6 @@ describe("Unique called twice on (31,13): one shared result allowance across ins
     assert.throws(() => calculateLowered(inputs, { resultNodes: 169 }, m), ExecutionLimit);
     assert.deepEqual(work(), [42 + 37, 122 + 107, 10 + 5]);
 
-    // A stopped calculation leaves the counters on the meter and gets fresh room on retry.
     assert.ok(calculateLowered(inputs, { resultNodes: 170 }, m).ok);
     assert.deepEqual(work(), [42 + 37 + 42, 122 + 107 + 122, 10 + 5 + 10]);
   });

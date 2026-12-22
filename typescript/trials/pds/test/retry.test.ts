@@ -1,19 +1,3 @@
-// The controls of docs/alg2/2-9-inline-retry.md through the trial's own publisher, reconciliation
-// read and retry gate (src/reconcile.ts) against two local control servers of control.ts: one
-// receives the writes, the other serves the reads that the binding names for the same DID. Run on
-// Node 24.14.0 with at most four workers, in a fresh network namespace (test/controls.sh).
-//
-// 1. An uncertain create of A, settled at a second service: every row of the retry table of
-//    vectors/alg2/at-records.md §4, failed resolution, an invalid inner record, a duplicate wrapper
-//    value, a local record limit and caller buffer reuse. A complete status failure stays distinct
-//    from a dropped connection.
-// 2. A withheld matching acknowledgment followed by a failed read.
-// 3. After a successful recovery: an occupied-key error followed by RecordNotFound, a failed read,
-//    another occupant and exact A. Only the last gives a file.
-// 4. The retry gate: zero writes for every missing or stale premise and for a settled read; one
-//    exact create for an unresolved attempt with both premises, then at most one read.
-// 5. Unequal member bytes at the intended record CID, through the same decision as a real read.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { checkIsolation } from "../src/isolation.ts";
@@ -149,8 +133,6 @@ async function uncertain(read: Responder, resolve?: Binding) {
     return { ...published, settlement: published.settlement!, reads: s.reader.seen };
   });
 }
-
-// ---------------------------------------------------------------------------------------------
 
 describe("an uncertain create of A, read at a second service", () => {
   test("the create body arrives, the connection closes without a response: an uncertain write", async () => {
@@ -319,13 +301,10 @@ describe("after a successful recovery", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-
 describe("the retry gate", () => {
   const path = (key = fx.A.key, did = FIRST) => ({ did, collection: COLLECTION, key });
   const both = (at: number): Premises => ({ permission: "continuing", removal: "none", vacancy: { ...path(), at } });
 
-  /** An attempt whose create was dropped, then a read with the given answer, then the gate. */
   async function attempt(read: Responder, run: (a: { s: { writer: Control; reader: Control; resolve: Binding }; clock: Clock; published: Awaited<ReturnType<typeof publish>> }) => Promise<void>) {
     await withServices(inTurn(dropped, json("200 OK", ack(FIRST, fx.A))), read, async (s) => {
       const clock = new Clock();
@@ -482,8 +461,6 @@ describe("the retry gate", () => {
     assert.throws(() => gate(a, settlement, both(clock.tick()), fx.A.bytes), TypeError);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
 
 describe("one decision for every read", () => {
   /** The real checks of A's reply, as a reconciliation read makes them. */

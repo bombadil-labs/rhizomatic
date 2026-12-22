@@ -1,15 +1,3 @@
-// Slice 3.42 (docs/alg2/3-42-slots.md): bind the four indexed slots of the handoff, carry each
-// use through calls that map one store into two child slots, and inspect every slot, step and
-// entry by position. Program bytes §10, programs §§2, 4–6, the handoff and coverage §§6 and 12
-// (vectors/alg2/).
-//
-// Every program, argument, result, request and response below is assembled by the hand encoder
-// and signer of ./hand.ts, ./policy-fixture.ts, ./calls-fixture.ts and ./slots-fixture.ts, or
-// sliced from committed vector files by CBOR heads. The first block checks each published length
-// and digest before any witness call. Expected sites, slots, entries, uses, misses and counts are
-// derived by hand from the vectors, in the comments beside each check, and by the small question
-// model below, which numbers questions by first use without any witness code.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { demandAt } from "../src/demands.ts";
@@ -40,9 +28,6 @@ import {
 } from "./slots-fixture.ts";
 import { enc, value } from "./helpers/values.ts";
 import { answered, entriesOf, graphOf, missesOf, ran, refusal, ROOT, sitesOf } from "./restrictions-helpers.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Published values, by hand
 
 const N_ONLY = clean(HEADERS_N);
 const PUBLISHED: [string, string, number, string][] = [
@@ -76,9 +61,6 @@ describe("program bytes §10, by hand", () => {
     assert.deepEqual([MB.length, N.length], [178, 117]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Helpers
 
 const path = (...steps: (readonly [string, number])[]) => JSON.stringify(steps);
 const ins = (...ks: number[]) => path(...ks.map((k) => ["instructions", k] as const));
@@ -132,9 +114,6 @@ function model(labels: readonly string[], changes: readonly ("M" | "A")[] = ["M"
 const SELECTIONS: string[][] = [
   ["viaMaps"], ["viaChanges"], ["allChanges"], ["viaMaps", "viaChanges"], ["viaMaps", "allChanges"], ["viaChanges", "allChanges"], ALL,
 ];
-
-// ---------------------------------------------------------------------------------------------
-// Two directions
 
 describe("program bytes §10: two directions over the four slots", () => {
   test("the parent checks with four slots and two calls; the mappings keep both names and both ordinals", () => {
@@ -244,9 +223,6 @@ describe("program bytes §10: two directions over the four slots", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Inspection
 
 describe("program bytes §10: same rows, different uses", () => {
   const fixture = lazy(() => {
@@ -381,9 +357,6 @@ describe("program bytes §10: same rows, different uses", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Variations
-
 describe("program bytes §10: variations", () => {
   test("withhold A at b: incomplete at 0/2, or at 1/0 with allChanges alone; withhold M at n: 0/0 or 1/0; nothing later asked", () => {
     for (const [withhold, labels, site, lastAnswer] of [
@@ -474,9 +447,6 @@ describe("program bytes §10: variations", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// The totals of the original all-label run
-
 describe("program bytes §10: the work of the all-label run (docs/alg2/3-42-slots.md, evidence 2)", () => {
   test("every total, by hand", () => {
     const m = new ProgramWork();
@@ -498,15 +468,11 @@ describe("program bytes §10: the work of the all-label run (docs/alg2/3-42-slot
     assert.deepEqual([sq.rowChecks, sq.rowCheckEntries], [2, 6]);
     assert.deepEqual([d.lookups, d.verifications], [8, 8]);
     assert.deepEqual([d.candidates, d.octets], [18, 4_817]);
-    // Union and mapping work: seven raw members on four assignments, five kept, four mapping links.
     assert.deepEqual([m.assignments, m.members, m.flattened, m.mappings], [4, 5, 5, 4]);
     // The entry index: four columns and twelve uses.
     assert.equal(m.entryLinks, 16);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Programs §6: a shared program, two slots at equal coordinates
 
 describe("programs §6: inspect with two slots", () => {
   const KX = () => value(qValue([x]));
@@ -572,9 +538,6 @@ describe("programs §6: inspect with two slots", () => {
     assert.equal(refusal(runProgramSlots(graph(), [["keys", KX()]], ["p", "m"], null, cols, BINDING)), `incomplete ${ins(1, 0)}`);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Sharing, swapping and repeating slots through calls
 
 /** A child with two slots that reads both on its one argument. */
 describe("slots through calls", () => {
@@ -677,9 +640,6 @@ const checkedPlan = (h: string) => {
   return r.plan;
 };
 
-// ---------------------------------------------------------------------------------------------
-// The 3.41 conflict across slots
-
 describe("one comparison across slots", () => {
   const V_ = X.field(X.row, "value");
   const P_T = ar("0d", rec(["key", REF_KEY_T], ["value", POINTER_T]));
@@ -736,9 +696,6 @@ describe("one comparison across slots", () => {
     assert.deepEqual(runSymbolicSlots(g, [["keys", KX()]], ["out"], null, cols([]), [["s", [1]], ["t", [1]]], identify), { ok: true });
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Static faults of slots, reads and mappings
 
 describe("static slot faults", () => {
   const compareWith = (o: { slots?: string[]; ins?: string[] } = {}) => clean(program({
@@ -803,9 +760,6 @@ describe("static slot faults", () => {
     assert.equal(check(q), "ok");
     assert.equal(refusal(resolveProgram(unhex(sha(q)), table([q, COMPARE]).lookup)), `invalid-program ${at("imports", 0)}`);
   });
-  // Superseded by slice 3.65 (docs/alg2/3-65-census.md): batch slots and interfaces check. An indexed
-  // caller slot cannot supply the batch child slot: invalid-program at the call, standalone; in a
-  // resolution the actual child (indexed check) differs from the expected interface first.
   test("a batch slot checks; a batch slot in a second interface position needs a batch caller slot, and the comparison comes first (3.65)", () => {
     assert.equal(check(compareWith({ slots: [decl.slot("look"), decl.slot("check", "batch")] })), "ok");
     const batch = iface([Q_PARAM], [decl.slot("look"), decl.slot("check", "batch")], [port("seen", H_T), port("again", H_T)]);
@@ -814,9 +768,6 @@ describe("static slot faults", () => {
     assert.equal(refusal(resolveProgram(unhex(sha(p)), table([p, COMPARE]).lookup)), `invalid-program ${at("imports", 0)}`);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Binding faults and host shapes
 
 describe("binding faults in 09 §4 order", () => {
   const graph = lazy(() => PARENT_GRAPH());
@@ -952,7 +903,6 @@ describe("binding faults in 09 §4 order", () => {
     const bad = { ...c2.R, name: "Z", lookup: 3 } as unknown as Column;
     assert.throws(() => runProgramSlots(graph(), ARGS(), ALL, null, [c2.R, c2.E, c2.M, c2.A, bad], BIND), TypeError);
     assert.deepEqual(l2, []);
-    // Duplicate column names keep 3.25's TypeError.
     assert.throws(() => runProgramSlots(graph(), ARGS(), ALL, null, [c2.R, c2.E, c2.M, { ...c2.A, name: "M" }], BIND), TypeError);
     assert.deepEqual(l2, []);
   });
@@ -1032,9 +982,6 @@ describe("handles, meters and nesting", () => {
     assert.equal(runEntries(r), 4);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Limits
 
 const limited = (o: Partial<typeof PROGRAM_LIMITS>) => lowered({ ...PROGRAM_LIMITS, ...o });
 const seqLimits = (o: Partial<typeof LIMITS> & { useOctets?: number; uses?: number; widths?: number }): SequenceLimits => ({
@@ -1175,9 +1122,6 @@ describe("limits", () => {
 });
 
 const hd2 = (i: number) => i.toString(16).padStart(2, "0");
-
-// ---------------------------------------------------------------------------------------------
-// Faults: each a small named test, green here and red on its disposable mutant
 
 describe("faults", () => {
   const graph = lazy(() => PARENT_GRAPH());

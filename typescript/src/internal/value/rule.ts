@@ -1,4 +1,4 @@
-// Checks and binds one correction rule: spec/alg2/08-discovery.md §§3–4.
+// Correction rule checking and binding: spec/alg2/08-discovery.md §§3–4.
 
 import { MAX_POINTERS } from "../../assertion.ts";
 import { ExecutionLimit, Unimplemented, Work } from "../../restricted.ts";
@@ -24,24 +24,6 @@ import {
 } from "./expression.ts";
 import { bindParameters } from "./evaluate.ts";
 import { lowerLimits } from "../host.ts";
-
-// ---------------------------------------------------------------------------------------------
-// One correction rule on a supplied matching group: spec/alg2/08-discovery.md §§3–4, 11 §4 and
-// 10 §2 under docs/alg2/3-30-matching.md, and on supplied headers and signer sets under
-// docs/alg2/3-32-endpoints.md.
-//
-// checkRule checks [tests, fallback] once against parameter declarations, with no data. It first
-// resolves the pair type of the whole rule from explicit endpoint selections: source and target,
-// plus each of sourceHeader, sourceSigners, targetHeader and targetSigners that some test or
-// predicate selects directly on the pair. Each test E is a Bool on that pair record, and may use
-// ["matching", predicate] wherever a Bool can occur. A predicate is a Bool on {p Pointer, pair}.
-// ["pointer", predicate] has the same environment and runs on the rows of a prepared pointers(source)
-// input (docs/alg2/3-35-source-pointers.md). bindRule binds the checked plan to checked Values
-// once. Both judgment calls check the whole incoming group. judgeWithSource also takes the
-// prepared input when needed. judgeRule and the traversals refuse rules that require it.
-// Before each test, run every predicate on its own input and retain all satisfying indices.
-// Each reached site reads whether its list is nonempty. Run every test, even after a winner.
-// Retain the bound rule, pair, inputs, test outcomes, winner or fallback and witnesses.
 
 /** The three dispositions of a correction rule (08 §3). */
 export type RuleDisposition = "ignore" | "dispute" | "suppress";
@@ -97,11 +79,6 @@ const PAIR_SHAPES: readonly PairShape[] = Object.freeze(Array.from({ length: 16 
   });
 }));
 
-/**
- * Counts for one phase of rule work, alongside the expression counts of `expressions`, which a
- * caller may share with other operations. Pass a fresh meter to each phase to see that phase alone.
- * The meter only accumulates: allowances are fresh in every call.
- */
 export class RuleWork {
   readonly #expressions: ExpressionWork;
   #tests = 0;
@@ -120,51 +97,26 @@ export class RuleWork {
   #positions = 0;
 
   constructor(expressions: ExpressionWork = new ExpressionWork()) {
-    // Check each private field now, even if a later bind refuses before doing any metered work.
     if (!(expressions instanceof ExpressionWork) || !Work.isWork(ValueWork.budget(ExpressionWork.valueMeter(expressions)))) {
       throw new TypeError("a RuleWork needs an ExpressionWork with genuine nested meters");
     }
     this.#expressions = expressions;
   }
 
-  /** Expression occurrences checked and executed, lookups, nodes and arithmetic units. */
   get expressions() { return this.#expressions; }
-  /** Tests read while checking, or tests whose expression ran while judging. */
   get tests() { return this.#tests; }
-  /** Matching, pointer, exists and correlate forms checked, or sites whose predicate ran over its whole
-   * input while judging: the group for matching, the source rows for pointer, the equal group for
-   * exists and the equal group of every source row for correlate. */
   get sites() { return this.#sites; }
-  /** Group entries read and validated. */
   get entries() { return this.#entries; }
-  /** Predicate runs: one per matching site and group entry, one per pointer site and source row, one
-   * per exists site and member of the group its key E found, and one per correlate combination tested:
-   * a source row and a member of the group its key E found. */
   get predicateRuns() { return this.#runs; }
-  /** Satisfying group, source or relation indices retained, summed over every site: one per
-   * satisfying combination (i, j) at a correlate site. */
   get hits() { return this.#hits; }
-  /** Syntax occurrences read by the resolution pass before typing, each shared input per
-   * appearance (docs/alg2/3-32-endpoints.md). Typing counts its own checked occurrences. */
   get resolved() { return this.#resolved; }
-  /** Present headers of a supplied pair checked against their own endpoint while validating. */
   get headers() { return this.#headers; }
-  /** Visits of exists and correlate sites: one per site and judgment, hidden sites included
-   * (docs/alg2/3-37-earlier-rows.md, 3-38-correlate.md). An exists visit evaluates its key E once, a
-   * correlate visit once per source row. */
   get visits() { return this.#visits; }
-  /** Evaluations of a key F: one per row of G when a session first visits the site. */
   get keys() { return this.#keys; }
-  /** Indexes built: one per exists or correlate site per rule session that visits it. */
   get indexes() { return this.#indexes; }
-  /** Groups of equal F keys formed in those indexes. */
   get groups() { return this.#groups; }
-  /** Lookups of a key E in an index, hit or miss: one per exists visit, one per correlate source row. */
   get lookups() { return this.#lookups; }
-  /** Whole-key comparisons outside expressions: the sort and grouping of each index and each lookup. */
   get keyComparisons() { return this.#keyComparisons; }
-  /** G positions retained: one per row of each index built and one per hit of an exists or correlate
-   * site. */
   get positions() { return this.#positions; }
 
   toJSON() {
@@ -247,11 +199,7 @@ export interface RulePlan {
   readonly fallback: RuleDisposition;
   /** The pair type resolved from the whole rule before typing. */
   readonly shape: PairShape;
-  /** In a program rule (docs/alg2/3-48-program-grants.md, 3-49-program-correlate.md), the Set type of
-   * each exists or correlate operand in one shared appearance order: test order, then tree order
-   * within a test, repeats included. Appearance j is
-   * bound after the declarations, at site relation decls.names.length + j, by bindProgramRule
-   * alone, and has no name. Empty for a standalone rule. */
+  /** Program-rule exists/correlate operand Set types in test then tree order; appearance j is bound at decls.names.length + j. */
   readonly operands: readonly Ty[];
 }
 
@@ -286,30 +234,6 @@ function ruleDisposition(b: Build, x: unknown): RuleDisposition {
   return RULE_DISPOSITIONS[at]!;
 }
 
-/**
- * Checks one rule [tests, fallback] (docs/alg2/3-30-matching.md, "Check once, bind, then judge", and
- * docs/alg2/3-32-endpoints.md, "One pair type before checking expressions"). The declarations come
- * first, as for checkExpression. Then one resolution pass reads the rule once per appearance into a
- * private snapshot: each test [E, disposition] left to right, E before its disposition, then the
- * fallback. It inspects every test, arm and predicate, checks shapes, levels and occurrence counts,
- * reads and checks each type supplied to `none`, and throws Unimplemented at an earlier-instruction
- * operand of exists or correlate; no expression form is deferred (docs/alg2/3-58-bytes.md). It collects every explicit
- * endpoint selection: field(row, name) in a test or in the key E of an exists form, and
- * field(field(row, "pair"), name) inside any predicate and in the key E of a correlate form. The key
- * F of either form selects none. Those fields join source and target in the pair type of the whole
- * rule (11 §4). Then typing checks each test's E from the snapshot in test order: Bool on that pair,
- * each matching or pointer predicate Bool on {p Pointer, pair}; for exists, E on the pair, F on a
- * row of its relation with exactly E's type, and the predicate Bool on {g, pair}
- * (docs/alg2/3-37-earlier-rows.md); for correlate, E on {p, pair}, F the same and the predicate Bool
- * on {g, p, pair} (docs/alg2/3-38-correlate.md). No syntax is read twice.
- * One allowance per rule of MAX_EXPRESSION_OCCURRENCES occurrences,
- * MAX_DECLARATION_NODES declaration nodes and MAX_CHECK_VISITS structural visits. Internal row types
- * draw on none. Each form counts one level and each of its expressions begins at the next level,
- * under MAX_EXPRESSION_LEVELS from each E at one. The relation operand of exists or correlate is no
- * occurrence.
- * More than MAX_RULE_TESTS tests stop before any is read. A fault gives invalid-program. Local
- * limits throw ExecutionLimit. Host errors propagate. Nothing executes.
- */
 export function checkRule(
   rule: unknown,
   parameters: readonly ParameterDeclaration[],
@@ -319,23 +243,6 @@ export function checkRule(
   return checkRuleIn(rule, parameters, meter, undefined);
 }
 
-/**
- * checkRule for the rule item of one correct instruction of a program (docs/alg2/3-46-handoff.md,
- * "Check the instruction from bytes", items 2 and 3). The caller declares only the program's value
- * parameters, as checked program types. The same two passes read the decoded tree: the resolution
- * pass decodes each embedded literal pair and reads each `none` type item when it reaches them,
- * once, through the program's resolvers; typing then works from that snapshot. A binder also
- * avoids the program's whole namespace, later declarations included. At an exists or correlate form
- * in a test (docs/alg2/3-48-program-grants.md, 3-49-program-correlate.md) the pass checks its arity,
- * then resolves A once through
- * `operand`, the program's resolver of a relation parameter or an earlier result by exact label,
- * then reads E, F and the predicate; the resolved Set type occupies its expanded size in the
- * declaration allowance, and the appearance is bound later by bindProgramRule after the value
- * parameters, under no name. Without a resolver either form stops locally with Unimplemented
- * before reading its operands. A fault the pass already
- * found wins; a type error that only typing could find is not yet checked. The four forms nested
- * inside a correction form, and every other fault, give invalid-program.
- */
 export function checkProgramRule(
   rule: unknown,
   parameters: readonly ProgramDeclaration[],
@@ -380,7 +287,6 @@ function checkRuleIn(
     }
     const fallback = ruleDisposition(b, rule[1]);
     const shape = PAIR_SHAPES[r.mask]!;
-    // Typing, in test order, from the snapshot alone.
     const c = new Compile(b, xm, shape.ty, decls, context);
     c.env = shape.env;
     c.pair = shape.ty;
@@ -455,20 +361,12 @@ function endpointWeight(selector: unknown): number {
   return e < 0 ? 0 : 1 << e;
 }
 
-/** Where an appearance of rule syntax sits: in a test, inside a predicate of any correction form or the
- * key E of a correlate form, in the key E of an exists form or in the key F of either
- * (docs/alg2/3-37-earlier-rows.md, item 3, and docs/alg2/3-38-correlate.md, item 2). */
+/** Syntax position context controlling which pair/endpoint selections are valid: test, predicate/correlate-E, exists-E, or F. */
 const IN_TEST = 0;
 const IN_PREDICATE = 1;
 const IN_PAIR_KEY = 2;
 const IN_ROW_KEY = 3;
 
-/**
- * Read one appearance of rule syntax into a snapshot: the same level, cycle, occurrence and arity
- * checks as typing, in the same order per node, and each index read once. Records an explicit
- * endpoint selection on the pair (11 §4): field(row, name) in a test or in an exists key E,
- * field(field(row, "pair"), name) inside any predicate or correlate key E, and none in a key F.
- */
 function resolve(r: Resolve, syntax: unknown, level: number, mode: number): Snap {
   const { form, tag, length } = r.enter(syntax, level);
   const arity = (n: number) => {
@@ -595,12 +493,6 @@ function resolve(r: Resolve, syntax: unknown, level: number, mode: number): Snap
   return Object.freeze(out);
 }
 
-/**
- * The relation operand A of exists or correlate. A standalone rule keeps its name for typing. In a
- * program, A names a relation parameter or one earlier result, resolved here once per appearance.
- * Its Set type takes its full expanded size from the rule's declaration allowance, as a declared
- * relation does, and the snapshot keeps only the appearance number.
- */
 function relationSnap(r: Resolve, operand: unknown): Snap {
   if (r.context === undefined) return Object.freeze([primitive(relationName(r.b, operand))]);
   const checked = r.operand!(operand);
@@ -640,10 +532,6 @@ export function inspectRule(plan: CheckedRule): RuleFields {
   };
 }
 
-/**
- * The distinct value parameter names a checked rule reads, in Text order: every test and every
- * site's predicate and keys, reachable or not. One lookup per node visited.
- */
 export function ruleParameters(plan: CheckedRule, meter: ExpressionWork): string[] {
   if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
   const p = openRule(plan);
@@ -693,20 +581,10 @@ export interface ExistsSiteFields {
   readonly key: ValueType;
 }
 
-/**
- * One exists site by test and zero-based site of any kind in tree order, read from the plan
- * (docs/alg2/3-37-earlier-rows.md, item 4), or null for a site of another kind. Bad positions
- * throw RangeError. No tree is walked.
- */
 export function ruleExists(plan: CheckedRule, test: number, site: number): ExistsSiteFields | null {
   return relationSite(plan, test, site, EXISTS_SITE);
 }
 
-/**
- * One correlate site by test and zero-based site of any kind in tree order, read from the plan
- * (docs/alg2/3-38-correlate.md, item 3): its relation by name and checked position and the key type,
- * or null for a site of another kind. Bad positions throw RangeError. No tree is walked.
- */
 export function ruleCorrelate(plan: CheckedRule, test: number, site: number): ExistsSiteFields | null {
   return relationSite(plan, test, site, CORRELATE_SITE);
 }
@@ -762,12 +640,6 @@ export class BoundRule {
   get plan(): CheckedRule { return this.#bound.handle; }
 }
 
-/**
- * Binds a checked rule by name, as runExpression binds (docs/alg2/3-3-row-keys.md). Every declared
- * parameter needs exactly one binding of its whole type, even when no test uses it. A missing,
- * extra, repeated, malformed or mistyped binding gives invalid-binding. More bindings than
- * declarations refuse before any entry is read. A forged Value throws TypeError. Nothing executes.
- */
 export function bindRule(plan: CheckedRule, bindings: readonly Binding[], meter: RuleWork = new RuleWork()): BindRuleResult {
   const p = openRule(plan);
   if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
@@ -777,12 +649,6 @@ export function bindRule(plan: CheckedRule, bindings: readonly Binding[], meter:
   return bindRuleTo(p, plan, bindings, [], xm);
 }
 
-/**
- * Binds a program rule (docs/alg2/3-48-program-grants.md, "Follow demand in both directions"): its
- * value parameters by name as bindRule binds them, then the actual Value of each exists or correlate operand in
- * appearance order, each borrowed and checked once against its checked Set type. A missing, extra
- * or mistyped relation gives invalid-binding. No relation is copied and nothing executes.
- */
 export function bindProgramRule(
   plan: CheckedRule, bindings: readonly Binding[], relations: readonly Value[], meter: RuleWork,
 ): BindRuleResult {
@@ -835,20 +701,10 @@ export function siteRelation(p: RulePlan, relation: number): { readonly name: st
   return { name: "", position: -1, row: (p.operands[relation - n] as { of: Ty }).of };
 }
 
-/**
- * The exists operand of one site of a program rule (docs/alg2/3-48-program-grants.md, item 4): its
- * appearance number in test then tree order, so operand 2 + j of its correct instruction, or null
- * for a site of another kind or a standalone rule. Bad positions throw RangeError.
- */
 export function ruleOperand(plan: CheckedRule, test: number, site: number): number | null {
   return siteOperand(plan, test, site, EXISTS_SITE);
 }
 
-/**
- * The operand of one correlate site of a program rule (docs/alg2/3-49-program-correlate.md, item 3):
- * its appearance number in the same order as the exists operands, so operand 2 + j of its correct
- * instruction, or null for a site of another kind or a standalone rule. Bad positions throw RangeError.
- */
 export function ruleCorrelateOperand(plan: CheckedRule, test: number, site: number): number | null {
   return siteOperand(plan, test, site, CORRELATE_SITE);
 }
@@ -870,7 +726,6 @@ export function ruleParameter(rule: BoundRule, position: number): Value {
   return at(openBound(rule).values, position);
 }
 
-/** The allowances of one judgment. Only tests lower them; none can be raised. */
 export interface RuleLimits {
   readonly steps: number;
   readonly components: number;

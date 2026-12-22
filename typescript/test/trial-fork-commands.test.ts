@@ -1,24 +1,3 @@
-// Slice 4.23 (docs/alg2/4-23-fork-two.md), evidence 1: the three fork commands of
-// typescript/trials/handoff/fork.ts, their exact text and status, usage errors before any input,
-// a missing fixture and an interrupted intake. The expected text is written here from the vectors,
-// line by line, with the source of each value beside it; it is not a capture of the trial's output.
-//
-// Sources (see also ./trial-fork-fixture.ts and ./trial-handoff-commands.test.ts):
-// - One c60fb884…, its publication ff3e561d… by J and Replay ef150741… (handoff §§1, 4); Two
-//   61af2921…, 4,311 octets (handoff §1); Start 647 octets at 2e5459b5… (handoff §3); the edition
-//   01 Ref 63b230fe… (lab-authority §1); the 5,910-octet pins table (handoff §6).
-// - Two's Replay 90bb631c…, root 425, Basis 7,196, evaluation 11,634, Replay 98 (invocations §6,
-//   basis §11, replay §11).
-// - The readings and the decision (handoff §§1–2): O1 elapsedMs 1000 at position 1, E limitSeconds
-//   4/5 = 800 ms, instruction 11; a stands and n withdraws b at 24; one surviving mapping at 27;
-//   the threshold at 28 from the one differing octet 3633, 01 and 02 (program-bytes §13).
-// - Reports (handoff §§3, 7): One → Two 506 at ceabf842…; loss 540 at b3050856… with
-//   removedSupport (x, true, b); stop 506 at 906af38d…; the gap refusal 66 at 2f651451….
-// - Work: One's check is 4.22's (64 digests, 21 questions; 48 and 47 on the reduced file); Two's
-//   run 2 program lookups, 21 + 21 questions, 42 coverage lookups (41 on the gap), 15 row pairs;
-//   62 digest lookups = 4 items + policy + 42 + 15 (61 and 60 found on the gap: 41 coverage, one
-//   of them missing). One comparison: 2 result lookups; with Start 3 reports and 6 lookups.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";

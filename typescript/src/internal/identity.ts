@@ -1,6 +1,4 @@
-// Encountered identity (spec/alg2/01-values.md §4, 04 §4): one representative per address and a
-// whole-byte comparison of each later body with it, never with all earlier copies. 3.19 uses one
-// index per response check; 3.20 uses one index across all demands of a comparison call.
+// Encountered identity comparison: one representative per address (spec/alg2/01-values.md §4, 04-coverage.md §4).
 import { compareBytes, type Work } from "../restricted.ts";
 import { latin1 } from "./octets.ts";
 

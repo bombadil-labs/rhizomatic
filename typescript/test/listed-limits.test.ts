@@ -1,14 +1,3 @@
-// Slice 4.19 (docs/alg2/4-19-replay-coverage.md), evidence 5: every work limit fitted and crossed by
-// one with small private lowerings, the stops the brief names, fresh allowances per check and bounded
-// growth for many names sharing a receipt.
-//
-// Derived by hand for §15 at masks 15 and 7 with all three bodies: 2 entries; 4 roster appearances
-// (J and K at each name); 2 followed members (O lists C, the silence lists none, at each name);
-// 6 lookups, each delivering one body and the first proof of its Ref, so 12 candidates; octets
-// 2 × (89 q + 244 silence + 278 O + 239 C + 3 × 167 first proofs) = 2,702. Mask 15 records 4 proofs
-// and checks X once more outside those totals; mask 7 records 3. At the unedited withdrawal: 42
-// lookups, 84 candidates and 2,103 + 6,072 + 5,253 + 42 × 167 = 20,442 octets.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/basis.ts";
@@ -136,9 +125,6 @@ describe("the unedited withdrawal", () => {
     assert.deepEqual({ ...LISTED_LIMITS }, { entries: 1024, rosters: 4096, members: 65536, candidates: 4096, octets: 16777216, authentications: 4096 });
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Bounded growth: many names sharing one receipt
 
 /** N names at L's coordinates in one slot; each lists J's silence and K's O with C; the proofs Y, Z, X′ and X. */
 function names(n: number) {

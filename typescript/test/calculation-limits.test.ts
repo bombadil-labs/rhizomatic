@@ -1,8 +1,3 @@
-// Slice 4.12 (docs/alg2/4-12-calculation.md), evidence 5: allowances, orders of faults, handles,
-// copies, positions and direct helper imports. Each allowance is fitted and crossed by one, at the
-// default where the claim stays small and under a private lowering otherwise. Every need is
-// counted by hand from the program text and the claim before the witness runs.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
@@ -30,9 +25,6 @@ const emptyBody = (name: string, ref: string): Entry => ({
   name, index: "body", key: pair(REF_KEY_T, refKey(ref)), issuers: [[K, true]], qualification: "01", response: pair(H_T, "80"),
 });
 const throwsLimit = (f: () => unknown, what: RegExp) => assert.throws(f, (e: unknown) => e instanceof ExecutionLimit && what.test(e.message));
-
-// ---------------------------------------------------------------------------------------------
-// Reads: 16 in total, crossed in a later instance
 
 const EIGHT_PARAMS = [decl.param("k", "relation", REFS_T)];
 const EIGHT = program({
@@ -65,7 +57,6 @@ describe("reads, slot positions, uses and key octets when reached", () => {
     throwsLimit(() => calculateBasis(all, meter), /16 reads/);
     // The crossing read was reached and counted; its lookups were not.
     assert.deepEqual([meter.reads, meter.lookups, meter.described], [16 + 17, 16 + 16, 1]);
-    // A reused meter supplies no allowance: the same calculation still fits afresh.
     assert.equal(calculateBasis(inputsOf(seventeen(["y1", "y2"]), SEVENTEEN_GRAPH()), meter).ok, true);
   });
   test("an earlier missing triple decides before a later crossing; an earlier crossing decides before a later missing triple", () => {
@@ -170,9 +161,6 @@ function compareSpec() {
   } as never;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Program budgets across calls
-
 /** Gate with on true: per row if, on, gt, field, row, limit run; the literal arm does not. */
 const gate = (on: boolean, a: readonly number[], limit: number, kept: readonly number[]) => item({
   pin: GATE_PIN, publications: [], at: null, args: [[0, boolPair(on)], [1, aPair(a)], [2, numberPair(limit)]], slots: [], restrictions: [], requests: [],
@@ -187,8 +175,6 @@ describe("program budgets shared by every call", () => {
     const three = inputsOf(seventeen(["x", "y1", "y2"]), SEVENTEEN_GRAPH());
     const meter = new CalculationWork();
     throwsLimit(() => calculateLowered(three, { operandRows: 18 }, meter), /18 operand rows/);
-    // r (1), c1's argument (1), its eight reads (8), c2's argument (1), then seven reads of c2 fit: 18. The eighth
-    // crosses on its keys, charged before the read is reserved: 16 reads reserved, 16 lookups.
     assert.deepEqual([meter.reads, meter.lookups], [16, 16]);
   });
   test("occurrences: six per row with on true, three with on false; fit and cross by one", () => {
@@ -270,7 +256,6 @@ describe("program budgets shared by every call", () => {
   });
 });
 
-// The forms root of ./calculation-forms.test.ts in brief: join j over a, and the call c1 whose child expands w.
 const N_R = rec(["n", "01"]);
 const E_T = ar("0d", rec(["left", N_R], ["value", "01"]));
 const J_T = ar("0d", rec(["left", N_R], ["right", N_R]));
@@ -290,10 +275,6 @@ const FORMS_ROOT = program({
   outputs: [decl.out("pairs", J_T, opd("j", "rows")), decl.out("opened", E_T, opd("c1", "opened"))],
 });
 const FORMS_GRAPH = lazyValue(() => graphOf(FORMS_ROOT, [FORMS_CHILD]));
-/**
- * a = {5, 6, 7}, lim 5. j: type 6 nodes (Set, record, two records of one Number) + Set payload 1 +
- * 5 per pair × 3 = 22. e over w = {6, 7}: type 5 + payload 1 + 4 per row × 2 = 14.
- */
 function formsClaim(): string {
   const n = (x: number) => ar(num(x));
   return item({
@@ -302,9 +283,6 @@ function formsClaim(): string {
     candidates: record([]),
   });
 }
-
-// ---------------------------------------------------------------------------------------------
-// Orders of faults by counters, handles, copies, positions and direct helper imports
 
 describe("orders, handles, copies and positions", () => {
   test("an unused entry is found before a result mismatch: no field is compared", () => {

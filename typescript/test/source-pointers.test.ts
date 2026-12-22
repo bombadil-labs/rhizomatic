@@ -1,13 +1,3 @@
-// Slice 3.35 (docs/alg2/3-35-source-pointers.md): ["pointer", predicate] beside ["matching", predicate]
-// in one correction rule, judged on a prepared pointers(source) input beside the incoming group.
-//
-// Expected values come from vectors/alg2/discovery.md §§5, 8, 12, 14 and 17, spec/alg2/08-discovery.md
-// §§3–5, 11 §4, 04 §2, 01 §2 and 05. Byte strings are written by hand with the encoder of ./hand.ts and
-// must reproduce the §17 octet counts and digests. Row orders, indices, outcomes, witness lists and
-// every count of checked and executed occurrences, predicate runs, hits, components and arithmetic
-// units are derived by hand beside their assertions. Nothing is read back from the witness to form an
-// expectation.
-
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
@@ -31,9 +21,6 @@ import { caseOf, lit, local, not, param, row, type X } from "./helpers/expressio
 import { bindTo, invalidRule, rulePlan, SH, SS, TH, TS } from "./helpers/rules.ts";
 import { bool, key, list, none, num, option, record, ref, set, some, T, target, text, time, type Ty } from "./helpers/types.ts";
 import { FALSE, make } from "./helpers/values.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Types and values
 
 const pointerTy = record(["context", option(text)], ["position", num], ["ref", ref], ["role", text], ["target", target]);
 const pairTy0 = record(["source", ref], ["target", ref]);
@@ -104,9 +91,6 @@ const TRUE = make(bool, { kind: "bool", value: true });
 const txt = (s: string) => make(text, T(s));
 const n = (z: number) => make(num, NumT(z));
 
-// ---------------------------------------------------------------------------------------------
-// Syntax
-
 const field = (e: unknown, s: string | number): X => ["field", e, s];
 const eq = (e: unknown, f: unknown): X => ["eq", e, f];
 const and = (e: unknown, f: unknown): X => ["and", e, f];
@@ -145,9 +129,6 @@ const PLAN17 = rulePlan(RULE17);
 const R17 = bindTo(PLAN17);
 const judge17 = (group: readonly Value[], source: SourcePointers, m?: RuleWork, limits = RULE_LIMITS) =>
   judgeWithSource(R17, AF, group, source, m, limits);
-
-// ---------------------------------------------------------------------------------------------
-// §17 bytes by hand (05 §1: [domain, 2, profile, type, payload])
 
 const value = (type: string, payload: string) => ar(tx("rhizomatic.value"), "02", tx("preview.1"), type, payload);
 const PAIR_T = rec(["source", "06"], ["target", "06"]);
@@ -200,9 +181,6 @@ describe("discovery §17: bytes of the source inputs", () => {
     });
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §17 one index, two witnesses
 
 describe("discovery §17: one index, two witnesses", () => {
   test("the plan checks 57 occurrences and eight sites of both kinds; both requirements by flag", () => {
@@ -290,9 +268,6 @@ describe("discovery §17: one index, two witnesses", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// §17 decide on the supplied rows
-
 describe("discovery §17: decide on the supplied rows", () => {
   // Expected by hand from the rows in typed row order. P(O) is site (2,0), P(C) site (4,0) and P(U)
   // site (3,1). Runs 9 + 5p. Steps: test 0 16; test 1 6 per row, 11 when O holds, + 1; test 2 5p + 15 +
@@ -352,9 +327,6 @@ describe("discovery §17: decide on the supplied rows", () => {
     assert.equal(judgmentSource(miss), SRC_FULL);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §5 with one prepared n
 
 describe("discovery §5 and §17: one prepared n at d and e", () => {
   // n: 0 negates Ref(d) "draft", 1 negates Ref(e), 2 cites Ref(f), 3 negates Text("f"),
@@ -419,9 +391,6 @@ describe("discovery §5 and §17: one prepared n at d and e", () => {
     assert.equal(judgmentSource(pe), s);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §14 sixteen subsets inside pointer
 
 const WEIGHTED = [SH, SS, TH, TS] as const;
 const namesOf = (mask: number) => WEIGHTED.filter((_, e) => (mask & (1 << e)) !== 0);
@@ -518,9 +487,6 @@ describe("discovery §14 and §17: every endpoint subset selected inside pointer
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Checking rules with pointer
-
 describe("checking pointer forms", () => {
   test("a constructed field adds nothing; a hidden selection inside pointer adds its field", () => {
     const constructed = Pt(eq(field(["record", [[SH, lit(TRUE)]]], SH), lit(TRUE)));
@@ -566,8 +532,6 @@ describe("checking pointer forms", () => {
     const selfRef: X = ["pointer", null];
     selfRef[1] = selfRef;
     invalidRule(one(selfRef));
-    // docs/alg2/3-37-earlier-rows.md implements exists and docs/alg2/3-38-correlate.md correlate, so
-    // this malformed spelling of either is invalid.
     invalidRule(one(["correlate", lit(TRUE)]));
     invalidRule(one(["exists", lit(TRUE)]));
   });
@@ -627,9 +591,6 @@ describe("checking pointer forms", () => {
     assert.equal(reads.get("pred.0"), 2, "one read per appearance");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// The prepared input
 
 describe("preparing a source input", () => {
   const refused = (r: unknown, rows: unknown, message?: string) => {
@@ -761,9 +722,6 @@ describe("preparing a source input", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// The older entry points
-
 describe("older entry points stop on a pointer rule", () => {
   const SEEDS_T = set(record(["ref", ref]));
   const ROLES_T = set(record(["role", text]));
@@ -794,8 +752,6 @@ describe("older entry points stop on a pointer rule", () => {
     }
   });
 
-  // 3.36 (docs/alg2/3-36-acquire-pointers.md) brings pointer rules into correctEndpoints: its
-  // preflight now reads the columns. The direct 3.34 session still cannot take a prepared source.
   test("3.34's direct session startEndpointRule stops before the limits; correctEndpoints now reads the columns", () => {
     for (const r of rules) {
       for (const [d, roles] of [empty, full]) {
@@ -816,9 +772,6 @@ describe("older entry points stop on a pointer rule", () => {
     assert.equal(startEndpointRule(bindTo(rulePlan(one(lit(TRUE))))).matching, false);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Work and bounds
 
 describe("work and bounds across both kinds", () => {
   test("164 steps fit and 163 stop", () => {
@@ -870,9 +823,6 @@ describe("work and bounds across both kinds", () => {
     assert.equal(judgmentRule(judge17(groupAF, SRC_FULL)), R17);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Named faults, each a small test for a probe
 
 describe("named faults", () => {
   test("fault: feed the matching group to pointer", () => {

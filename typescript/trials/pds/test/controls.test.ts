@@ -1,9 +1,3 @@
-// The control table of docs/alg2/2-5-local-pds.md, "HTTP boundary", through the trial's own client
-// against the local control server of control.ts. Run on Node 24.14.0 with at most four workers.
-//
-// The two long cases wait for the real 10-second deadline: the deadline is absolute, so a test
-// that shortened it would not show that.
-
 import assert from "node:assert/strict";
 import { gzipSync } from "node:zlib";
 import { describe, test } from "node:test";

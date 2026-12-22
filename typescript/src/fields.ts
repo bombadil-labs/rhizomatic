@@ -1,34 +1,4 @@
-// Endpoint fields from strict reads: which rows gave a correction rule its inputs
-// (spec/alg2/08-discovery.md §4 with 03 §4 and 04 §4), under the local policy of
-// docs/alg2/3-33-endpoint-rows.md.
-//
-// prepareField takes one genuine 3.23 StrictRead of the body index (H) or the proof index (P) and
-// keeps it, with one checked field Value per key of its K in K order: Option(Header) for body and
-// Set(Key) of the distinct signers for proof. A key whose union range is empty still gets None or
-// the typed empty Set; an empty K gets no Value. For each present Header and each signer it keeps
-// the union rows behind it, in increasing order, and for each union row its key and element
-// position, all by direct access. Ranges, misses and contributors stay on the original StrictRead:
-// follow a union row with contributorsAt, then demandAt and rowEvidence, to the exact q, receipts
-// and row evidence, and a key position with strictRange and strictDemand to every completed miss.
-// The two reads have separate position spaces.
-//
-// assemblePair takes a genuine checked rule plan, a checked narrow {source Ref, target Ref} pair
-// and prepared H and P fields, either null when no selected field needs it. It looks up only the
-// exact key of each selected field, by the Ref the field names, and returns a sealed result with
-// the plan, the narrow pair, the resolved pair of exactly the plan's type and one use per selected
-// field in endpoint name order. The resolved pair works directly with judgeRule.
-//
-// The caller's responsibilities: authorization, the clock, which bindings feed H and P, and joint
-// consistency across the reads (use 3.25 for fixed compatible steps). Nothing here acquires,
-// decodes, hashes or verifies, establishes a citation, judges a rule or certifies an instruction.
-// A missing response refuses before a StrictRead exists, so there is no semantic refusal here. The
-// projection does not require the final consistency check of a whole instruction, so a later
-// recursive instruction can reuse it on individually valid reads.
-//
-// Misuse throws TypeError: forged or proxied handles and meters, a read of another index, a
-// narrow pair of another type, a slot holding the other kind of read, a null slot that a selected
-// field needs, and a required Ref outside the read's K. A bad position throws RangeError.
-// Returned arrays and objects are fresh; handles are genuine and immutable.
+// Endpoint fields of correction rules from strict reads: spec/alg2/08-discovery.md §4.
 
 import type { IndexName } from "./request.ts";
 import { inspectStrict, isStrictRead, type StrictRead, strictRange, strictValue } from "./strict.ts";
@@ -90,11 +60,6 @@ function meterOf(meter: unknown): EndpointWork {
   return meter;
 }
 
-/**
- * Prepares one strict body or proof read (see the module comment). Linear in the keys, the union
- * rows and the slot width: one range per key, one pass over the rows and the name copy of
- * inspectStrict. No contributor, demand or evidence is read.
- */
 export function prepareField(read: StrictRead, meter: EndpointWork = new EndpointWork()): EndpointField {
   const m = meterOf(meter);
   if (!isStrictRead(read)) throw new TypeError("expected a StrictRead from assembleStrict");
@@ -140,10 +105,6 @@ export function fieldElements(field: EndpointField, key: number): number {
   return s.keyElements[i + 1]! - s.keyElements[i]!;
 }
 
-/**
- * The union rows behind one element of a key's field, in increasing order: the one row of a
- * present Header (element 0) or every proof row of one signer. Copying is proportional to them.
- */
 export function elementRows(field: EndpointField, key: number, element: number): number[] {
   const s = openField(field);
   const i = namedPosition(key, s.values.length, "a key position", "read");
@@ -166,9 +127,6 @@ export function rowField(field: EndpointField, row: number): RowField {
   const key = s.elementKeys[g]!;
   return Object.freeze({ key, element: g - s.keyElements[key]! });
 }
-
-// ---------------------------------------------------------------------------------------------
-// From fields to a pair
 
 /** One selected field: its endpoint name, the prepared read and the key position in that read. */
 export interface FieldUse {
@@ -224,11 +182,6 @@ function slot(x: unknown, index: "body" | "proof", what: string): FieldState | n
   return s;
 }
 
-/**
- * Assembles one pair (see the module comment): the meter, the plan, both slots and their kinds
- * first, then the narrow pair, then one lookup per selected field in name order. A slot that no
- * selected field needs may be null. No row, signer set or evidence is read.
- */
 export function assemblePair(
   plan: CheckedRule,
   pair: Value,

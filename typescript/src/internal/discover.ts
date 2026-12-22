@@ -1,6 +1,4 @@
-// Preflight and the queue of discovery in whole mode (docs/alg2/3-26-whole.md) and in
-// whole-and-parts mode (docs/alg2/3-27-parts.md), spec/alg2/08-discovery.md §2. Only
-// ./decisions.ts can turn the visits into checked handles.
+// Preflight and queue for whole and whole-and-parts discovery: spec/alg2/08-discovery.md §2.
 import { PrefixBudget, prefixOctets, RequestWork, type ColumnPrefix } from "../request.ts";
 import { ExecutionLimit } from "../restricted.ts";
 import { hasType, isValue, MAX_NODES, setSize, type Value, type ValueType } from "../value.ts";
@@ -14,7 +12,6 @@ import type { Totals } from "./totals.ts";
 import { latin1 } from "./octets.ts";
 import { arrayLength } from "./host.ts";
 
-/** The local ceiling on slot columns, inclusive. A private execution policy, not a wire rule. */
 export const MAX_DISCOVERY_COLUMNS = 1_024;
 
 export const SEEDS_T: ValueType = { kind: "set", of: { kind: "record", fields: [["ref", { kind: "ref" }]] } };
@@ -33,24 +30,14 @@ export const POINTER_SET: ValueType = {
 /** The discovery modes of 08 §2. */
 export type DiscoveryMode = "whole" | "whole-and-parts";
 
-/**
- * The demands reserved for one reached Ref before it is queued: r × c in whole mode; in
- * whole-and-parts mode c pointers requests and r × c at the whole target, or zero with no roles.
- */
 export const demandsPerRef = (mode: DiscoveryMode, r: number, c: number): number =>
   mode === "whole" ? r * c : r === 0 ? 0 : c * (1 + r);
 
-/**
- * The whole input before any call out (3.26 §2, 3.27 §1): the seed and role handles, the meter,
- * the exact schemas Set({ref Ref}) and Set({role Text}), the clock, then the slot length, the seed
- * product s × demandsPerRef against the shared demand total, then each column once in slot order,
- * its answer function included, and the distinct names. Every check runs even for an empty operand.
- */
 export function prepareDiscovery(seeds: unknown, roles: unknown, at: unknown, slot: unknown, meter: DemandsWork, totals: (dw: DemandsWork) => Totals,
   mode: DiscoveryMode = "whole", meterOf: (m: DemandsWork) => DiscoverWork = DemandsWork.discoverMeter) {
   if (!isValue(seeds)) throw new TypeError("the seeds must be a checked Value");
   if (!isValue(roles)) throw new TypeError("the roles must be a checked Value");
-  const dw = meterOf(meter); // the private brand before reading caller fields
+  const dw = meterOf(meter);
   const vw = ResponseWork.valueMeter(DemandsWork.responseMeter(meter));
   if (!hasType(seeds, SEEDS_T, vw)) throw new TypeError("the seeds must be a Set({ref Ref})");
   if (!hasType(roles, ROLES_T, vw)) throw new TypeError("the roles must be a Set({role Text})");
@@ -66,7 +53,7 @@ export function prepareDiscovery(seeds: unknown, roles: unknown, at: unknown, sl
   const t = totals(meter);
   // Each factor is bounded by a Set or slot limit, so the product is exact below 2^53. Nothing is allocated for it.
   const seedProduct = s * demandsPerRef(mode, r, c);
-  t.demands(seedProduct); // the reservation of every seed, checked together; never charged again
+  t.demands(seedProduct);
   DiscoverWork.reserve(dw, seedProduct);
   if (c === 0) throw new TypeError("a slot names at least one column");
 
@@ -88,10 +75,6 @@ export function prepareDiscovery(seeds: unknown, roles: unknown, at: unknown, sl
   return { seeds: seeds as Value, roles: roles as Value, r, c, names: Object.freeze(names), prefixes, routes, requests, totals: t, dw };
 }
 
-/**
- * The distinct positions of one visit in increasing numeric order, by one stable merge sort.
- * Each comparison is counted. The positions are distinct nonnegative safe integers.
- */
 export function sortPositions(positions: readonly number[], meter: DiscoverWork): number[] {
   const items = positions.slice();
   const scratch = new Array<number>(items.length);
@@ -115,11 +98,6 @@ export function sortPositions(positions: readonly number[], meter: DiscoverWork)
   return items;
 }
 
-/**
- * The queue of one discovery. Seeds are marked on entry, in the given order. Each later Ref is
- * marked at its first encounter only, after `reserve` charges its demands; the reached Set's room
- * is checked at the same time. A keyed visited set keeps the work linear in reached Refs.
- */
 export class Frontier {
   readonly #marked = new Set<string>();
   readonly #queue: Uint8Array[] = [];
@@ -163,11 +141,6 @@ export class Frontier {
   }
 }
 
-/**
- * The same queue over abstract links: a test seam for symbolic graphs, such as a cycle, that no
- * real Ref can form. `links` gives the citing names of a visited name in order. Returns the visit
- * order and every occurrence, edges to already reached names included. Produces no handle.
- */
 export function walkLinks(seeds: readonly string[], links: (name: string) => readonly string[], guard: number): {
   readonly visits: readonly string[];
   readonly occurrences: readonly (readonly [string, string])[];
@@ -192,12 +165,6 @@ export function walkLinks(seeds: readonly string[], links: (name: string) => rea
 /** The local ceiling on entries of one slot of a correction with endpoints, inclusive. */
 export const MAX_SLOT_POSITIONS = 1_024;
 
-/**
- * One slot of a correction with endpoints (docs/alg2/3-34-acquire-endpoints.md): an array of
- * distinct zero-based positions in the column array, nonempty. The length is read once and checked
- * before any entry; each own entry is read once and checked before use. Holes, inherited entries,
- * repeats and positions outside the columns throw TypeError.
- */
 function readSlot(slot: unknown, columns: number, what: string): readonly number[] {
   if (!Array.isArray(slot)) throw new TypeError(`${what} must be an array of column positions`);
   const w = arrayLength(slot);
@@ -218,18 +185,11 @@ function readSlot(slot: unknown, columns: number, what: string): readonly number
   return Object.freeze(out);
 }
 
-/**
- * The whole input of correct(D, S, roles, H, P, rule) before any call out (3.34 item 1), after the
- * rule handle: the D and roles handles, the meter, the exact schemas and the clock, then the column
- * count, the slots S, H and P in that order, the seed reservation s × r × |S| and each column once
- * in array order, its answer function only when a slot references it, then distinct names. Every
- * check runs even for an empty operand, zero roles or an endpoint-free plan.
- */
 export function prepareEndpoints(seeds: unknown, roles: unknown, at: unknown, columns: unknown, slotS: unknown, slotH: unknown, slotP: unknown,
   meter: DemandsWork, totals: (dw: DemandsWork) => Totals, meterOf: (m: DemandsWork) => DiscoverWork) {
   if (!isValue(seeds)) throw new TypeError("the seeds must be a checked Value");
   if (!isValue(roles)) throw new TypeError("the roles must be a checked Value");
-  const dw = meterOf(meter); // the private brand before reading caller fields
+  const dw = meterOf(meter);
   const vw = ResponseWork.valueMeter(DemandsWork.responseMeter(meter));
   if (!hasType(seeds, SEEDS_T, vw)) throw new TypeError("the seeds must be a Set({ref Ref})");
   if (!hasType(roles, ROLES_T, vw)) throw new TypeError("the roles must be a Set({role Text})");
@@ -271,16 +231,8 @@ export function prepareEndpoints(seeds: unknown, roles: unknown, at: unknown, co
   return { seeds: seeds as Value, roles: roles as Value, r, c, S, H, P, names: Object.freeze(names), prefixes, routes, requests, totals: t, dw };
 }
 
-/**
- * The positions of a whole-and-parts discovery (docs/alg2/3-63-inside.md). Visit v asks local
- * demands visitStarts[v] .. visitStarts[v + 1]: first pointers at its Ref in S order, then incoming
- * at each of its targets targetStarts[v] .. targetStarts[v + 1] (the whole Ref first, then each
- * exposed position in increasing order), each target's roles in typed order and S at each role.
- * Target x exposes position positions[x] (null for the whole Ref) through the pointers
- * (local demand, local row) pairs exposeStarts[x] .. exposeStarts[x + 1] of exposeDemands and
- * exposeRows, in slot then row order. Row k of pointers demand visitStarts[v] + j exposes target
- * rowTargets[rowStarts[v × |S| + j] + k]. The visit of each local demand is demandVisit.
- */
+/** Packed ranges for whole-and-parts discovery: visitStarts gives pointers then incoming demands;
+ * targetStarts gives whole Ref (positions[x] = null) then exposed positions; exposeStarts gives exposing (demand, row) pairs. */
 export interface PartsRanges {
   readonly visitStarts: Uint32Array;
   readonly targetStarts: Uint32Array;
@@ -296,11 +248,7 @@ export interface PartsState extends PartsRanges {
   readonly demandVisit: Uint32Array;
 }
 
-/**
- * Invert the exposing links once on either path. At visit v the first width demands
- * are its pointers responses. Each of their rows appears exactly once as a contributor.
- * The inverse therefore needs no position comparisons or second pass over responses.
- */
+/** Inverts exposing links in one pass; each pointers row appears once as a contributor, so no sort is needed. */
 export function indexParts(r: PartsRanges, width: number, sizes: Uint32Array): PartsState {
   const visits = r.visitStarts.length - 1;
   const demandVisit = new Uint32Array(sizes.length);
@@ -326,11 +274,6 @@ export function indexParts(r: PartsRanges, width: number, sizes: Uint32Array): P
   return Object.freeze({ ...r, demandVisit, rowStarts, rowTargets });
 }
 
-/**
- * Each empty response adds one local demand number to its index on top of the full list.
- * This lets either path enumerate just the requested misses without opening any other visit.
- * A whole discovery already has its incoming list and never asks pointers.
- */
 export function partitionMisses(parts: PartsState | null, width: number, misses: Uint32Array | readonly number[]) {
   if (parts === null) return null;
   const pointers: number[] = [];

@@ -1,19 +1,3 @@
-// Slice 3.63 (docs/alg2/3-63-inside.md), evidence 2: Across of vectors/alg2/replay.md §51. A direct read
-// and two calls of Inside share replies, not frontiers: the bytes and pin, the level table, both call
-// items and the six root items; every use, restriction, port and link on execution and after
-// transport; each local demand to its run use and back and every entry to its uses in order, in both
-// children; the exact read apart from the generated question; the narrow selection, the withheld
-// delivery and Copy; and the authorization of each mode. Expected figures come from §51's text, the hand
-// model of ./inside-fixture.ts and the hand encoders.
-//
-// Derivations for the isolated Rust export: wide = Inside at a with uses over L,R: visit a (pointers L,R;
-// Ref(a) L,R; L exposes 0 at row 1 and 1 at row 0; Occurrence(a,0) L,R; Occurrence(a,1) L,R, where R
-// cites g), then g (R exposes 0; Ref(g): L cites h), then h (L exposes 0): 8 + 6 + 6 = 20 uses. narrow =
-// the same at a over R alone: pointers(a) misses, Ref(a) misses, nothing reached: 2 uses. The direct
-// read asks (uses, Occurrence(a,1)) and (uses, Occurrence(a,9)) in L then R: 4 uses, R's two hits g, j.
-// Table of 22 entries: the 20 of wide and L,R at (uses, Occurrence(a,9)). Entry 16 = R's incoming at
-// (uses, Occurrence(a,1)) serves use 1 (the read) and use 11 (wide, exposed by L at use 4).
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationDiscovery, calculationDiscoveryContributors, calculationPartsTarget, calculationPartsUse, calculationUses } from "../src/calculation.ts";

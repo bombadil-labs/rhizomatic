@@ -1,4 +1,4 @@
-// The decided probe of one request and its sealed coverage: spec/alg2/04-coverage.md §§3 and 4.
+// Decided probe of one request and its coverage: spec/alg2/04-coverage.md §§3–4.
 
 import type { Qualification } from "../../evidence.ts";
 import type { Request } from "../../request.ts";
@@ -68,10 +68,6 @@ export function isCoverage(x: unknown): x is Coverage {
   }
 }
 
-/**
- * The checked q, disposition and qualification of a decided probe, read without copying any
- * evidence (docs/alg2/3-22-probe.md). A forged handle throws TypeError.
- */
 export function coverageReport(coverage: Coverage): {
   readonly request: Request;
   readonly disposition: Disposition;
@@ -81,12 +77,6 @@ export function coverageReport(coverage: Coverage): {
   return { request: s.request, disposition: s.disposition, qualification: s.qualification };
 }
 
-/**
- * What a Basis keeps of a decided probe (spec/alg2/14-basis.md §2): each accepted issuer's Key in
- * unsigned Key order with whether it supplied a receipt, the common qualification and the agreed
- * digest. Fresh copies of the 32-octet keys and digest only: no observation, receipt body, proof or
- * observer is copied. A forged handle throws TypeError.
- */
 export function coverageIssuers(coverage: Coverage): {
   readonly issuers: { readonly key: Uint8Array; readonly spoke: boolean }[];
   readonly qualification: Qualification;
@@ -102,12 +92,6 @@ export function coverageIssuers(coverage: Coverage): {
   };
 }
 
-/**
- * What an evaluation keeps of a decided strict use (spec/alg2/15-replay.md §2), borrowed for the
- * Replay producer of ../retain.ts: each accepted issuer in unsigned Key order with its observer, the
- * pinned observation's Ref and the distinct accepted author proofs of the observation and of its
- * receipt (null for silence), as this decision kept them.
- */
 export function coverageAuthorities(coverage: Coverage): readonly {
   readonly issuer: Uint8Array;
   readonly observer: Uint8Array;
@@ -121,11 +105,6 @@ export function coverageAuthorities(coverage: Coverage): readonly {
   }));
 }
 
-/**
- * The exact accepted bodies of a decided probe, borrowed for the Replay sender of ../export.ts: for
- * each accepted issuer in unsigned Key order its pinned observation and its receipt, or null for
- * silence.
- */
 export function coverageBodies(coverage: unknown): readonly {
   readonly observation: { readonly bytes: Uint8Array };
   readonly receipt: { readonly bytes: Uint8Array } | null;
@@ -155,12 +134,6 @@ export function inspectCoverage(coverage: Coverage): CoverageFields {
   };
 }
 
-/**
- * Decides the probe for one expected q (06 §4, 04 §4). See ../../coverage.ts. On success the
- * result reports complete with the agreed digest or unavailable with null, the common
- * qualification, the exact q and, for each issuer in Key order, its pin, the pinned observation
- * and its receipt or silence, with the exact accepted bytes, Refs and all distinct author proofs.
- */
 export function decideCoverage(
   request: Request,
   roster: readonly RosterEntry[],

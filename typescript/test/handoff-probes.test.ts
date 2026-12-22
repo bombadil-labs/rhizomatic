@@ -1,7 +1,3 @@
-// Slice 3.46 (docs/alg2/3-46-handoff.md), evidence item 6: one small named test per required fault.
-// Each runs alone (--test-name-pattern "probe NN") and must fail under its mutation. Expected values
-// are derived by hand as in ./handoff.test.ts; the witness is never consulted.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { correctionFields, correctionReadContributors } from "../src/correct.ts";

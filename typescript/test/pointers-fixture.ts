@@ -1,11 +1,3 @@
-// Hand fixtures for slice 4.15 (docs/alg2/4-15-source-pointers.md): the Split program of
-// vectors/alg2/basis.md §28, its claims for every act and digit pair of §§28–29, and a small hand
-// model of a correction whose rule tests source pointers (08 §§3–6, 11 §4, 14 §3). The model derives
-// every expected question, use, union row order, contributor, site hit, decision, standing and table
-// from the text of the cases with its own typed order (01 §1). The encoders come from ./hand.ts,
-// ./basis-fixture.ts, ./inputs-fixture.ts, ./handoff-fixture.ts, ./incoming-fixture.ts and
-// ./headers-fixture.ts. Nothing here calls the witness to derive an expectation.
-
 import { ar, bs, int, J, K, POINTER_T, REF_KEY_T, refKey, rec, sha, tg, tx } from "./hand.ts";
 import { pair, responseT, type Component4, type Entry } from "./basis-fixture.ts";
 import { item, record } from "./inputs-fixture.ts";
@@ -16,9 +8,6 @@ import { A, AA, B, C, cmp, hRef, hText, incomingEntry, ports, ptrOrder, tableOrd
 import { CHECK_PARAMS, checkProgram, proofEntry, type ProofSpec } from "./headers-fixture.ts";
 
 export { A, AA, B, C, J, K, Z };
-
-// ---------------------------------------------------------------------------------------------
-// Expression syntax beyond RX (11 §2), as hex
 
 export const PX = {
   ...RX,
@@ -35,18 +24,12 @@ export const PX = {
   or: (l: string, r: string) => RX.bin("or", l, r),
 };
 
-// ---------------------------------------------------------------------------------------------
-// Split (§28): Check of §26 with just the operation of fix replaced
-
 const T0 = PX.and(PX.param("act"), PX.pointer(PX.eq(PX.extract(6, PX.pf("target")), PX.some(PX.pairf("target")))));
 const T1 = PX.and(PX.matching(PX.eq(PX.pf("context"), PX.some(PX.lit("02", tx("c"))))), PX.pointer(PX.is(9, PX.pf("target"))));
 const T2 = PX.or(PX.lit("00", "f5"), PX.pointer(PX.eq(PX.pairf("sourceSigners"), PX.lit(ar("0d", "07"), "80"))));
 export const SPLIT_RULE = ruleOf([[T0, "suppress"], [T1, "dispute"], [T2, "ignore"]], "ignore");
 export const SPLIT = checkProgram(SPLIT_RULE);
 export const SPLIT_PIN = "0d177874fc404cf24c4517fe547f0b7c809f38bc5ebf0a30f172dd8f0fb462d2";
-
-// ---------------------------------------------------------------------------------------------
-// Source rows and their typed order (01 §1): context, position, ref, role, target
 
 /** A Target with its typed order (variant tag, then payload) and its hex payload. */
 export interface Tgt {
@@ -91,9 +74,6 @@ export function pointersEntry(name: string, n: string, rows: readonly SrcRow[]):
 export const unionHex = (n: string, rows: readonly SrcRow[]) =>
   "85" + tx("rhizomatic.value") + "02" + tx("preview.1") + POINTERS_RESP_T + ar(...rows.map((r) => ar(refKey(n), srcHex(n, r))));
 
-// ---------------------------------------------------------------------------------------------
-// The Pointers of C in §28
-
 /** Position 0: s → Ref(A), Some("c"); 1: d → Ref(B), None; 2: x → Occurrence(A,0), None. */
 export const C_ROWS: readonly SrcRow[] = [
   { pos: 0n, role: "s", target: tRef(A), ctx: "c" },
@@ -106,9 +86,6 @@ export const digitRows = (digit: number, half = false): SrcRow[] =>
 /** The incoming rows of §28: z gives row 0 at (s, Ref(A)), aa gives row 1 at (d, Ref(B)). */
 export const C_AT_A: Ptr = { source: C, target: A, role: "s", n: 0n, d: 1n, context: "c" };
 export const C_AT_B: Ptr = { source: C, target: B, role: "d", n: 1n, d: 1n, context: null };
-
-// ---------------------------------------------------------------------------------------------
-// A hand model of correct with source pointers (08 §§3–6, 14 §3, docs/alg2/4-15-source-pointers.md)
 
 export type Disposition = "ignore" | "dispute" | "suppress";
 export type Question = readonly [kind: "incoming" | "endpoint" | "source", name: string, index: string, key: string];
@@ -349,9 +326,6 @@ export function pClaim(w: PWorld, program: string, over: { act?: boolean | undef
   });
 }
 
-// ---------------------------------------------------------------------------------------------
-// Split's world for one act and digit pair (§§28–29)
-
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 /** Split's four sites by hand: P(extract = Some target), M(context = Some "c"), P(is Occurrence), P(sourceSigners = {}). */
 export const splitDecide = (act: boolean) => (x: PairCtx): Judged => {
@@ -394,11 +368,6 @@ export const atC = (e: Entry) => e.index === "incoming" && e.key.includes(tg.ref
 export const splitPairHex = (source: string, signers: readonly string[], target: string) =>
   "85" + tx("rhizomatic.value") + "02" + tx("preview.1") + rec(["source", "06"], ["sourceSigners", ar("0d", "07")], ["target", "06"]) +
   ar(bs(source), ar(...signers.map(bs)), bs(target));
-
-// ---------------------------------------------------------------------------------------------
-// One pointers entry shared by an ordinary read, two root corrections and a restricted child
-// running Split: r0 reads pointers(C) in u = (z, aa); fix1 and fix2 run Split at the root; the
-// child kid runs Split with u restricted to the parent's position 1 (aa).
 
 const KID_PARAMS = CHECK_PARAMS.slice(1);
 const KID_SLOTS = [decl.slot("u"), decl.slot("h"), decl.slot("p")];

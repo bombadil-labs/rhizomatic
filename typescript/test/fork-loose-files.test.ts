@@ -1,8 +1,3 @@
-// Slice 4.27 (docs/alg2/4-27-loose.md), evidence 1: Connect at 01 from a run whose routes closed, the
-// two additional inputs from the stipulated holdings and test proofs, and Loose from the recipient's
-// own fork, all in a child process that cannot read any of the four committed files. Every
-// expectation is derived in ./fork-loose-fixture.ts, by hand, before that child runs.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";

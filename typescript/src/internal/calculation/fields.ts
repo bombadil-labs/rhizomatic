@@ -1,5 +1,4 @@
-// Inspection of a calculation: instructions, reads, uses, probes and item links
-// (spec/alg2/14-basis.md §3).
+// Inspection of instructions, reads, uses and probes in a Basis calculation: spec/alg2/14-basis.md §3.
 
 import {
   ExpressionWork, type ItemInspection, type OperationRun, type SummaryRun, type Value,
@@ -14,13 +13,9 @@ import {
   type BasisCalculation, copy, openCalculation, position, stateOf, strictAt,
 } from "./state.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Inspection: direct positional access, fresh copies, sealed handles shared
-
 export function isBasisCalculation(x: unknown): x is BasisCalculation {
   return openCalculation(x) !== null;
 }
-/** The exact 4.11 description calculated, shared: its item, graph, instances, slots and components. */
 export function calculationInputs(x: BasisCalculation): BasisInputs { return stateOf(x).inputs; }
 
 /** Parameter p of instance x: absent only at the root, for a parameter the Basis leaves out. */
@@ -42,11 +37,6 @@ export type CalculationInstructionFields =
   | { readonly executed: true; readonly operation: "discover"; readonly value: Value; readonly discovery: number }
   | { readonly executed: true; readonly operation: "probe"; readonly value: Value; readonly probe: number };
 
-/**
- * Instruction k of instance x: not executed (an idle site), or its typed result with the landed
- * run handle (links, decisions and alternatives), its read, or a call's child instance, every
- * argument in the imported parameter order and every selected port in port order.
- */
 export function calculationInstruction(x: BasisCalculation, instance: number, k: number): CalculationInstructionFields {
   const s = stateOf(x).instances;
   const inst = s[position(instance, s.length)]!;
@@ -64,17 +54,6 @@ export function calculationInstruction(x: BasisCalculation, instance: number, k:
   }
 }
 
-/**
- * The List and Set item links of value argument `argument` of call instruction k of the parent instance
- * (docs/alg2/3-54-call-items.md), in the numbering of calculationInputs (only demanded instances).
- * Checked in order: the calculation, then the meter (TypeError); the instance, the instruction,
- * that it is a call and the argument's position in the imported parameter sequence (RangeError); a
- * relation argument (TypeError). An idle call gives null with no evaluation and no charge.
- * Otherwise one evaluation of the written expression in the caller on the values this calculation
- * bound from the received Basis (a root parameter the Basis leaves out stays a hole the argument
- * never reads), under the call argument rules of prepareArgumentItems of ../../value.ts. Nothing of
- * the calculation changes and no relation, read or child is visited.
- */
 export function calculationArgumentItems(
   x: BasisCalculation, instance: number, k: number, argument: number, meter: ExpressionWork = new ExpressionWork(),
 ): ItemInspection<"call"> | null {
@@ -187,7 +166,6 @@ export function calculationUse(x: BasisCalculation, u: number): CalculationUseFi
     rows: read.union.sizes[key * read.members.length + member]!,
   };
 }
-/** The probes in execution order (docs/alg2/3-64-ready.md). */
 export function calculationProbes(x: BasisCalculation): number { return stateOf(x).probes.length; }
 
 export interface CalculationProbeFields {
@@ -202,7 +180,6 @@ export interface CalculationProbeFields {
   /** Its logical uses: first .. first + keys × width, key-major in slot order. */
   readonly first: number;
   readonly uses: number;
-  /** The 3.22 report Set and its number of reports. */
   readonly value: Value;
   readonly reports: number;
 }
@@ -236,7 +213,6 @@ export interface CalculationProbeUseFields {
   /** The report row it produced. */
   readonly report: number;
 }
-/** A probe use (docs/alg2/3-64-ready.md). Any other use throws TypeError. A probe exposes no row link. */
 export function calculationProbeUse(x: BasisCalculation, u: number): CalculationProbeUseFields {
   const s = stateOf(x);
   const at = strictAt(u, s.useEntry.length);
@@ -274,11 +250,6 @@ export interface CalculationQuestionFields {
   readonly issuers: { readonly key: Uint8Array; readonly spoke: boolean }[];
   readonly qualification: Qualification;
 }
-/**
- * The question behind table entry e without a revision: its component, the common clock and
- * profile, the index, key, response schema, issuers and qualification. A description, never a
- * chapter 06 request to send.
- */
 export function calculationQuestion(x: BasisCalculation, e: number): CalculationQuestionFields {
   const s = stateOf(x);
   const inputs = inputsState(s.inputs);
@@ -295,10 +266,6 @@ export function calculationQuestion(x: BasisCalculation, e: number): Calculation
 }
 
 const USE_KINDS = Object.freeze(["read", "incoming", "endpoint", "source", "discovery", "probe"] as const);
-/**
- * Whether use u belongs to an ordinary read, to a correction visit, to an endpoint or source read of
- * a correction, to a discovery (docs/alg2/3-62-echoes.md) or to a probe (docs/alg2/3-64-ready.md).
- */
 export function calculationUseKind(x: BasisCalculation, u: number): "read" | "incoming" | "endpoint" | "source" | "discovery" | "probe" {
   const s = stateOf(x);
   return USE_KINDS[s.useKind[position(u, s.useEntry.length)]!]!;

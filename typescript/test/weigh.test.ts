@@ -1,16 +1,3 @@
-// Slice 3.51 (docs/alg2/3-51-program-means.md), evidence 2: Weigh of vectors/alg2/replay.md §27. The
-// hand model of ./choose-fixture.ts derives each snapshot's mask, uses, entries and callbacks from the
-// case data before any witness call; the expected Answer and Candidates of each run are §26's at that
-// mask from the exact model of ./tally-fixture.ts, which ./tally.test.ts checks against the published
-// digests. Every run is retained at Replay, its Basis calculated after the bytes travel, and verified
-// offline on the recipient's own holdings with every original route closed.
-//
-// The trace at 05 (hand). bySource (47) has one row at t whose group is distinct's [0, 1]: (t, e, ship)
-// then (t, s, block) by source Ref (e c9… < s f3…). distinct (45) projects offers m, n, p (44, typed
-// order by mapping Ref) so (t, e, ship) has contributors [0, 2] and (t, s, block) [1]. Each offer is a
-// projection of one paired row (43) that joins one kept contributor (38) to one signed body (42); m and
-// p reach the same body of e and its one matching proof, by K; n reaches s and L's proof.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest } from "../src/basis.ts";
@@ -146,9 +133,6 @@ describe("§27: every snapshot through Replay", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// The trace at 05
 
 interface Traced {
   readonly offers: readonly number[];
@@ -288,9 +272,6 @@ describe("§27: what the source mean counted at 05", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Withheld deliveries and edited reports
 
 describe("§27: withheld deliveries and edited reports", () => {
   test("01: each withheld delivery of §25 gives incomplete at 11 or 41 though the source total was zero; the report fails verification without it", () => {

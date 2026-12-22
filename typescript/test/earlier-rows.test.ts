@@ -1,17 +1,3 @@
-// Slice 3.37 (docs/alg2/3-37-earlier-rows.md): which earlier rows support this decision? A correction
-// rule consults a supplied relation G through ["exists", A, E, F, predicate] (spec/alg2/08-discovery.md
-// §§3–7, 11 §§2–4, 01 §1, 05 §2, 07 §1, 10 §2; discovery §19 with §§4, 8, 11 and 16–18; program bytes,
-// "endpoint or earlier row" and "binder scope").
-//
-// Every request, body, typed response, receipt, observation, proof and expected Set below is built by
-// the hand encoder and signer of ./hand.ts. Each published §19 length and digest is reproduced from
-// hand bytes before any witness call. Visit orders, groups, hits, keys, decisions rows, causes rows,
-// links and every count of occurrences, F evaluations, lookups, whole-key comparisons, predicate
-// runs, hits, steps, components and arithmetic units are derived by hand in the comments beside each
-// check, from the §§8, 11, 16 and 19 tables and chapter 08 §§3–6. Each route is keyed: it accepts
-// exactly the listed inputs, throws on anything else, records its route and argument, and stops a
-// faulty traversal by a finite guard.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
@@ -52,9 +38,6 @@ import {
   a, b, both, c, column, d, f, incomingAt, lab, LETTERS, nameOf, offer, proofAt, REF, type Holdings, type Lab, type Store, type Vary,
 } from "./rows-fixture.ts";
 
-// ---------------------------------------------------------------------------------------------
-// §8's two roles and two paths: five bodies by K with absent times.
-
 /** §16: L has a,c and K on a and c; R has a,b,d, J and K on a, K on b and d; E has f,b,d. */
 const L0: Holdings = { source: "4c", rev: "01", boundary: "01", holds: ["a", "c"], signs: { a: ["K"], c: ["K"] } };
 const R0: Holdings = { source: "52", rev: "01", boundary: "01", holds: ["a", "b", "d"], signs: { a: ["J", "K"], b: ["K"], d: ["K"] } };
@@ -62,9 +45,6 @@ const R0: Holdings = { source: "52", rev: "01", boundary: "01", holds: ["a", "b"
 const qOf = (h: Holdings, index: string, keyT: string, key: string) => clean(qHex(h.source, h.rev, h.boundary, null, index, keyT, key, []));
 const qIn = (h: Holdings, role: string, t: string) => qOf(h, "incoming", RT, roleKey(role, t));
 const qProof = (h: Holdings, r: string) => qOf(h, "proof", REF_KEY_T, refKey(r));
-
-// ---------------------------------------------------------------------------------------------
-// Keyed routes
 
 const offerFresh = (s: Store, q: string, resp: string, candidates: readonly Uint8Array[] = [], token = "01", qual = "01") =>
   offer(s, q, stipulated(q, resp, token, qual), resp, candidates);
@@ -77,16 +57,11 @@ const ROLES2 = () => make(ROLES_T, ["quotes", "uses"].map((x) => [["role", { kin
 const visitedAt = (log: Call[], letter: string) => askedAny(log, ...[L0, R0].flatMap((h) => ["quotes", "uses"].map((role) => qIn(h, role, REF[letter]!))));
 const proofAsked = (log: Call[]) => LETTERS.some((v) => askedAny(log, qProof(L0, REF[v]!), qProof(R0, REF[v]!)));
 
-/** The 3.36 route on the §16 binding. */
 const viaEndpoints = (x: Lab, rule: BoundRule, D: Value = dOf(f), meter = new DemandsWork()) =>
   correctEndpoints(D, ROLES2(), rule, null, x.columns, x.S, x.H, x.P, meter);
-/** The 3.31 route on slot S alone. */
 const viaFollow = (x: Lab, rule: BoundRule, D: Value = dOf(f), meter = new DemandsWork()) =>
   correctByRule(D, ROLES2(), rule, null, x.S.map((i) => x.columns[i]!), meter);
 const ROUTES = [["3.31", viaFollow], ["3.36", viaEndpoints]] as const;
-
-// ---------------------------------------------------------------------------------------------
-// Rules (11 §4 syntax)
 
 const refTy: ValueType = { kind: "ref" };
 const field = (e: unknown, s: string | number) => ["field", e, s];
@@ -129,9 +104,6 @@ function bindTo(p: CheckedRule, bindings: [string, Value][]): BoundRule {
 const PLAN19 = plan(RULE19);
 const bind19 = (k = K, g = G, p = PLAN19) => bindTo(p, [["K", keyValue(k)], ["grants", g]]);
 const RULE_G = bind19();
-
-// ---------------------------------------------------------------------------------------------
-// Hand derivations of §19
 
 const PAIRS = [["a", "f"], ["b", "f"], ["c", "a"], ["c", "b"], ["d", "c"]] as const;
 const G_ROW_T = rec(["ref", "06"], ["sourceSigners", setT("07")], ["target", "06"]);
@@ -180,9 +152,6 @@ describe("§19 bytes by hand, before any witness call", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Checking: one more Bool form
-
 describe("checking the exists form", () => {
   test("§19's rule: 32 occurrences, two exists sites, neither requirement, the pair alone, the key types and declarations", () => {
     const m = new RuleWork();
@@ -206,9 +175,6 @@ describe("checking the exists form", () => {
     assert.deepEqual(ruleNeeds(mixed), { matching: true, pointers: true });
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Inspection helpers
 
 const visitsOf = (run: Correction) => Array.from({ length: inspectCorrection(run).visits }, (_, i) => nameOf(hex(correctionVisit(run, i))));
 const refOf = (v: Value) => nameOf(hex((inspectValue(v).value as { address: Uint8Array }).address));
@@ -242,9 +208,6 @@ function checkLinks(run: Correction): number {
   }
   return links;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 1: §19 on both correction routes, both S orders
 
 describe("§19 which earlier rows support this decision", () => {
   for (const [route, via] of ROUTES) {
@@ -430,9 +393,6 @@ describe("§19 losing a witness or changing the decision", () => {
   }
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 2: which missing answer matters?
-
 /** Only R's incoming quotes request at a supplies both notes as unused candidates beside its committed empty answer. */
 const notesAtA: Vary = (s) => offer(s.R!, qIn(R0, "quotes", a), stipulated(qIn(R0, "quotes", a), NEG_EMPTY), NEG_EMPTY, [NOTE1, NOTE2]);
 const withheldLQ: Vary = (s) => withhold(s.L!, qIn(L0, "quotes", f), incomingAt(L0, "quotes", f).resp, incomingAt(L0, "quotes", f).bodies);
@@ -512,9 +472,6 @@ describe("§19 which missing answer matters?", () => {
   }
 });
 
-// ---------------------------------------------------------------------------------------------
-// §4: which proof does the reader need? Both spellings of the signer test.
-
 describe("§4 a supplied relation in place of a proof", () => {
   const D4 = unhex(bodyHex({ pointers: [["finding", tg.text("d"), null]] }));
   const d4 = sha(D4);
@@ -553,9 +510,6 @@ describe("§4 a supplied relation in place of a proof", () => {
     assert.ok(v.log.some((x) => x.kind === "pins" && x.arg === xq("proof", REF_KEY_T, refKey(n4))), "the proof is asked");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 2 continued: endpoint selection in each argument, and all three kinds in one test
 
 const KEYS_T = T_SET(key);
 const NO_KEYS = make(KEYS_T, []);
@@ -636,10 +590,6 @@ describe("endpoint selection through exists", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 3: keys, names, syntax and binders
-
-/** The incoming group and pair of each §19 pair, from a 3.31 run, for standalone judgments. */
 const ACQUIRED = ok(viaFollow(lab(), RULE_G));
 function supplied(pair: string): { pair: Value; group: Value[] } {
   for (let k = 0; k < 5; k += 1) {
@@ -794,8 +744,6 @@ describe("checking operands, arguments and binders", () => {
     }
     invalid([[[matchingOf(TEST0), "ignore"]], "dispute"]);
     invalid([[[pointerOf(TEST0), "ignore"]], "dispute"]);
-    // docs/alg2/3-38-correlate.md implements correlate. Its earlier-instruction operand still defers
-    // early, even after an earlier type fault and beside exists.
     const fault = eq(lit(TRUE), lit(num(1n)));
     deferred([[[fault, "ignore"], [and(TEST0, ["correlate", ["prior", "rows"], lit(TRUE), lit(TRUE), lit(TRUE)]), "ignore"]], "dispute"]);
   });
@@ -820,9 +768,6 @@ describe("checking operands, arguments and binders", () => {
     assert.deepEqual([inspectJudgment(j).tests, judgmentExists(j, 0, 0)!.group, judgmentExists(j, 0, 0)!.hits], [[true], [0, 1, 2, 3, 4, 5, 6], [2, 3, 4]]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 4: reads, handles, positions, copies, host errors and meters
 
 describe("misuse and inspection", () => {
   test("each field of exists and its operand is read once per appearance; later mutation changes nothing", () => {
@@ -882,13 +827,11 @@ describe("misuse and inspection", () => {
     const bad = [...AF.group.slice(0, 2), BF.group[0]!];
     assert.throws(() => judgeRule(RULE_G, AF.pair, bad, m), TypeError);
     assert.deepEqual([m.expressions.executed, m.keys, m.visits, m.indexes], [0, 0, 0, 0]);
-    // a → f alone takes 102 steps; twice on one meter under an allowance of 102 each.
     const lim: RuleLimits = { ...RULE_LIMITS, steps: 102 };
     judgeRule(RULE_G, AF.pair, AF.group, m, lim);
     judgeRule(RULE_G, AF.pair, AF.group, m, lim);
     assert.deepEqual([m.expressions.executed, m.indexes, m.keys], [204, 4, 28]);
     assert.throws(() => judgeRule(RULE_G, AF.pair, AF.group, m, { ...RULE_LIMITS, steps: 101 }), ExecutionLimit);
-    // A judgment nested inside the group read of another, on one meter.
     const n = new RuleWork();
     let inner: RuleJudgment | null = null;
     const group = new Proxy([...AF.group], {
@@ -916,9 +859,6 @@ describe("misuse and inspection", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 5: work and limits
 
 describe("work and limits", () => {
   test("a stop inside the first requested key leaves every grant unvisited", () => {

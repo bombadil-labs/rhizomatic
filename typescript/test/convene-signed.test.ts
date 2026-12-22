@@ -1,21 +1,3 @@
-// Slice 3.54 (docs/alg2/3-54-call-items.md), evidence 2: ConveneSigned of vectors/alg2/replay.md
-// §33. The hand model of ./choose-fixture.ts gives each holding's mask, uses, entries and callbacks;
-// Answer and Candidates are §32's at that mask with x = K, y = L, flip false (./convene-fixture.ts).
-// Every run is retained at Replay, its Basis calculated after the bytes travel, and verified offline
-// on the recipient's own holdings with every original route closed.
-//
-// The trace at 05 (hand, recorded for the later Rust export). Instructions: 44 offers, 45 a,
-// 46 park, 47 b, 48 cross, 49 pairs, 50 board. cross joins a.eligible (left) with b.eligible
-// (right). Each eligible port is Desk's export from emit.eligible, which is Card's direct export of
-// its relation parameter offers (1), which Desk's call argument 1 passed from Desk parameter 1,
-// which the root's call argument 1 passed from 44's rows. So every copy is the same Set as 44's
-// rows and a position in either input of cross is the same position in 44. The mixed row's line
-// takes pair 2 then pair 0 (§30): pair 2 (n,p) has block from the left item through a and ship
-// from the right item through b; pair 0 (m,n) has ship from the left item (m) through a and block
-// from the right item (n) through b. From 44 on each offer follows §31: m and p reach e's body and
-// K's proof, n reaches s and L's proof. a's team literal Set[K,L,K] gives the domain key {K,L}, K
-// from items 0 and 2, L from item 1. Its items are literals: no parameter and no tool row.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationContributors, calculationInstruction, calculationUse, type BasisCalculation } from "../src/calculation.ts";
@@ -119,9 +101,6 @@ describe("§33: every holding through Replay", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Both nominations, both ships and both blocks at 05
 
 interface Rows {
   readonly side: Side;

@@ -1,10 +1,3 @@
-// Slice 3.45 (docs/alg2/3-45-shared-evidence.md), evidence item 3: around the §18 correction read the
-// incoming and pointers keys it also needs, trace both kinds of witness to the shared entries, repeat
-// the correction with a changed binding, and compare standalone results where the steps pass alone.
-//
-// The §18 world is the hand fixture of slice 3.36 (./shared-pointers-fixture.ts). Entry and use counts
-// are derived by hand from the §§8, 16 and 18 tables in the comments beside each check.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {

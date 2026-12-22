@@ -1,5 +1,4 @@
-// The individually valid response of one request and its sealed rows: spec/alg2/04-coverage.md §4
-// and 06-receipts.md §4.
+// Individually valid response and sealed rows: spec/alg2/04-coverage.md §4 and 06-receipts.md §4.
 
 import { isRequest, type Request } from "../../request.ts";
 import { type Value, ValueWork } from "../../value.ts";
@@ -73,12 +72,6 @@ export function isIndividualResponse(x: unknown): x is IndividualResponse {
   }
 }
 
-/**
- * Checks one supplied response for one expected q in one component (see ../../response.ts).
- * Order: handles; the response size and copy; the candidate count, then each candidate copied
- * as read; identity over accepted candidates and the pinned coverage bodies; coverage agreement;
- * the typed response at the exact result type and its digest; then each row in result order.
- */
 export function checkResponse(
   request: Request,
   coverage: Coverage,
@@ -106,10 +99,6 @@ export function inspectResponse(response: IndividualResponse): ResponseFields {
   };
 }
 
-/**
- * The evidence for the row at a zero-based result position, by direct access. Fresh copies.
- * A position that is not an integer within the result throws RangeError.
- */
 export function rowEvidence(response: IndividualResponse, position: number): RowEvidence {
   const s = openResponse(response);
   if (typeof position !== "number" || !Number.isInteger(position) || position < 0 || position >= s.rows.length) {
@@ -125,11 +114,6 @@ export function rowEvidence(response: IndividualResponse, position: number): Row
   };
 }
 
-/**
- * The supporting bodies of an individually valid response, borrowed for the Replay sender of
- * ../export.ts: the distinct kept bodies, in order of first use by a row, and for each row in
- * result (typed) order the index of its body there. Rows of one response index one shared body.
- */
 export function responseBodies(response: unknown): {
   readonly bodies: readonly { readonly bytes: Uint8Array }[];
   readonly rows: readonly { readonly body: number }[];
@@ -138,11 +122,6 @@ export function responseBodies(response: unknown): {
   return { bodies, rows };
 }
 
-/**
- * The checked q and typed Set of an individually valid response, read without copying any bytes
- * or evidence (docs/alg2/3-23-strict.md). Both are immutable handles. A forged handle throws
- * TypeError.
- */
 export function responseValue(response: IndividualResponse): { readonly request: Request; readonly value: Value } {
   const s = openResponse(response);
   return { request: s.request, value: s.value };
@@ -172,15 +151,6 @@ export function responseRows(p: Position): number {
   return openResponse(p.response.response).rows.length;
 }
 
-// The implied-row test (3.21) over the sealed responses of a passed comparison.
-
-/**
- * Whether every strict response among the positions holds every row implied in its scope by the
- * witnesses of all of them (see ../implied.ts). A probe position has a null response. Opens only
- * genuine IndividualResponse handles; a forgery throws TypeError before any work. Returns a bare
- * decision and produces no handle: only the public checkImplied in ../../demands.ts, which opens a
- * genuine Demands, turns it into a result.
- */
 export function runImplied(
   positions: readonly { readonly request: Request; readonly response: IndividualResponse | null }[],
   meter: ImpliedWork,

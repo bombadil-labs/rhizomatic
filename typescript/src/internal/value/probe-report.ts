@@ -1,4 +1,4 @@
-// Checked names and the report relation of a probe: spec/alg2/04-coverage.md §4.
+// Checked names and probe report relations: spec/alg2/04-coverage.md §4.
 
 import { MAX_REPORTS, ProbeWork } from "../probe.ts";
 import { StrictWork } from "../strict.ts";
@@ -13,15 +13,6 @@ import { compareText, element, typeEqual } from "./order.ts";
 import { Build, Invalid } from "./construct.ts";
 import { mergeSort } from "./group.ts";
 import { extent } from "../octets.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Probe report relations (spec/alg2/04-coverage.md §4, docs/alg2/3-22-probe.md)
-//
-// Three checked pieces for the private assembly in ./probe.ts. TextNames reads one
-// caller sequence of component names, checks each as Text and proves them distinct by one sort.
-// sameElement compares a checked value with one element of a checked Set. buildReports forms the
-// report Set from a checked key Set, sealed TextNames and one small code per demand. Each returns
-// only checked values: whatever codes a caller supplies, the result is a valid Set of its type.
 
 const REPORT_FIELDS: readonly string[] = Object.freeze(["component", "disposition", "key", "qualification"]);
 const DISPOSITIONS: readonly string[] = Object.freeze(["complete", "unavailable"]);
@@ -57,18 +48,8 @@ export function textNames(names: TextNames): string[] {
   return [...openNames(names).names];
 }
 
-/**
- * Reads one caller sequence of component names (docs/alg2/3-22-probe.md, 3-23-strict.md). The
- * names count on the meter of the reading operation, a ProbeWork or a StrictWork. The length is read
- * once: anything but an array, an invalid length or zero names throws TypeError, and more than
- * MAX_REPORTS throws ExecutionLimit before any entry is read. Then each entry once, in sequence: a
- * hole, a non-string or an unpaired surrogate throws TypeError. Each name charges its UTF-8
- * octets. After reading, one merge sort of the ordinals in Text order and one pass over adjacent
- * pairs; an equal pair throws TypeError.
- */
 export function readTextNames(input: unknown, meter: ValueWork, work: ProbeWork | StrictWork): TextNames {
   if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
-  // Name counts go to the meter of the operation that reads them: a probe or a strict read.
   const strict = StrictWork.is(work);
   const readName = strict ? () => StrictWork.readName(work) : () => ProbeWork.readName(work as ProbeWork);
   const counted = strict ? () => StrictWork.compare(work) : () => ProbeWork.compare(work as ProbeWork);
@@ -111,12 +92,6 @@ export function setSize(set: Value): number {
   return (s.payload as readonly P[]).length;
 }
 
-/**
- * The element at position i of a checked Set in chapter 01 order, as an immutable checked Value of
- * the Set's element type (docs/alg2/3-24-acquire.md). The type and contents are taken directly
- * from the checked Set: no copy, encoding round trip, validation or fraction work. A position
- * outside the Set throws RangeError, and anything but a checked Set throws TypeError.
- */
 export function setElement(set: Value, position: number): Value {
   const s = open(set);
   if (s.type.k !== SET) throw new TypeError("expected a checked Set");
@@ -125,11 +100,6 @@ export function setElement(set: Value, position: number): Value {
   return construct((s.type as { of: Ty }).of, items[position]!);
 }
 
-/**
- * Whether x has exactly the element type of the checked Set and equals its element at position i
- * in chapter 01 order: one type check, then one element comparison. A position outside the Set
- * throws RangeError.
- */
 export function sameElement(set: Value, position: number, x: Value, meter: ValueWork): boolean {
   const s = open(set);
   const e = open(x);
@@ -151,15 +121,7 @@ function reportType(key: Ty): Ty {
   });
 }
 
-/**
- * The report relation of a probe over a checked key Set of k keys and c checked names. `codes`
- * holds one code per demand at position i × c + j for key i and component j: disposition × 4 +
- * qualification, with disposition 0 complete or 1 unavailable and qualification 0, 1 or 2. Any
- * other length or code throws TypeError. The size d + 6 + c × Σ(4 + p(i)) is checked against
- * MAX_NODES before any row exists. Then, for each name in Text order, the complete keys in
- * increasing position and then the unavailable ones: whole-row order with no sort of rows.
- * `demands[r]` is the demand position of result position r.
- */
+/** Builds probe report Set from codes[i * c + j] = disposition * 4 + qualification (0 = complete, 1 = unavailable; qual 0..2). Emits in whole-row order without sorting. */
 export function buildReports(
   keys: Value,
   names: TextNames,

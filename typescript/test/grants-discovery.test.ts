@@ -1,10 +1,3 @@
-// Slice 3.48 (docs/alg2/3-48-program-grants.md), evidence 3: vectors/alg2/discovery.md §19 run as a
-// pinned program. The relation operand ["grants"] is a relation parameter of the program; the slots
-// S, H and P are bound to §16's columns. Every expected group, hit, visit order and output is the
-// 3.37 hand derivation from the §§8, 11, 16 and 19 tables, restated below; the three standalone
-// outputs are checked against §19's published digests. The missing-answer table runs with real
-// addresses; symbolic identity collisions stay with the supplied path (./earlier-rows.test.ts).
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { correctionJudgment, correctionOccurrences, correctionRow, correctionVisit, inspectCorrection } from "../src/correct.ts";
@@ -25,9 +18,6 @@ import { refT, T_SET } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
 
 const { f, a, b, c, d } = REF as Record<"f" | "a" | "b" | "c" | "d", string>;
-
-// ---------------------------------------------------------------------------------------------
-// The program: D, roles, grants and K; slots S, H and P; one correction; its three ports.
 
 const rowField = (n: string) => X.field(X.row, n);
 const gField = (n: string) => X.field(rowField("g"), n);
@@ -53,9 +43,6 @@ const planOf = (h: string) => {
   return r.plan;
 };
 
-// ---------------------------------------------------------------------------------------------
-// Arguments
-
 const G_TY: ValueType = T_SET({ kind: "record", fields: [["ref", { kind: "ref" }], ["sourceSigners", T_SET({ kind: "key" })], ["target", { kind: "ref" }]] });
 const grants = (rows: readonly number[] = [0, 1, 2, 3, 4, 5, 6]) => make(G_TY, rows.map((i) => {
   const [r, ks, t] = G_ROWS[i]!;
@@ -78,9 +65,6 @@ const ran = (r: ReturnType<typeof runProgramSlots>): ProgramRun => {
   return r.run;
 };
 const outputs = (run: ProgramRun) => runResults(run).map((x) => hex(encodeValue(x.value).bytes));
-
-// ---------------------------------------------------------------------------------------------
-// Hand derivations (3.37, restated)
 
 /** Test 0 wins at a → f and c → a; the fallback disputes elsewhere. */
 const OUT19 = [

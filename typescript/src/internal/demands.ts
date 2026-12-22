@@ -1,4 +1,4 @@
-// Input snapshots and work shared across all positions of one comparison.
+// Shared input state across positions of one demand comparison.
 import { EvidenceWork } from "../evidence.ts";
 import { isRequest, requestOctets, RequestWork, type Request } from "../request.ts";
 import { Work } from "../restricted.ts";
@@ -37,12 +37,6 @@ export interface StrictDemand {
 
 export type Demand = ProbeDemand | StrictDemand;
 
-/**
- * Counts for one or more comparisons. The coverage and response meters of every position share
- * one ValueWork, so one Work holds the framing, copies, hashes, verifications and the single
- * fraction budget of the whole call. The meter only accumulates counts. Per-call limits and
- * indexes never live here, so a callback that holds the meter cannot change a running call.
- */
 export class DemandsWork {
   readonly #value: ValueWork;
   readonly #coverage: CoverageWork;
@@ -60,7 +54,7 @@ export class DemandsWork {
   #inventories = 0;
 
   constructor(value: ValueWork = new ValueWork()) {
-    this.#response = new ResponseWork(value); // TypeError for anything but a ValueWork.
+    this.#response = new ResponseWork(value);
     this.#coverage = new CoverageWork(new EvidenceWork(new RequestWork(value)));
     this.#value = value;
     this.#correct = new CorrectWork(value);
@@ -68,45 +62,25 @@ export class DemandsWork {
 
   get value() { return this.#value; }
   get work() { return ValueWork.budget(this.#value); }
-  /** The 3.18 meter of every position: issuer visits, lookups, misses, members and deliveries. */
   get coverage() { return this.#coverage; }
-  /** The 3.19 meter of every strict position: decodes, rows, retained bodies. */
   get response() { return this.#response; }
-  /** The 3.21 implied-row counts: positions, scopes, questions, witnesses, visits and lookups. */
   get implied() { return this.#implied; }
-  /** The 3.22 report assembly counts: names, comparisons, positions, key checks and results. */
   get probe() { return this.#probe; }
-  /** The 3.23 strict read counts: names, positions, merge comparisons, rows, nodes and links. */
   get strict() { return this.#strict; }
-  /** The 3.24 acquisition counts: columns, cutoffs, prefix and question octets, pin and answer calls. */
   get acquire() { return this.#acquire; }
-  /** The 3.25 sequence counts: steps, logical uses, entries, hits, index work and cumulative row checks. */
   get sequence() { return this.#sequence; }
-  /** The 3.26 discovery counts: columns, visits, questions, received rows, closure checks and the result. */
   get discover() { return this.#discover; }
-  /** The 3.29 correction counts: its own traversal, pairs, occurrences, links and the standing step. */
   get correct() { return this.#correct; }
-  /** Demands read. */
   get demands() { return this.#counts.demands; }
-  /** Roster entries read across demands. */
   get rosters() { return this.#counts.rosters; }
-  /** Member references followed across eligible lists. */
   get members() { return this.#counts.members; }
-  /** Strict body candidates and coverage body and proof candidates, repeats and refused inputs included. */
   get candidates() { return this.#counts.candidates; }
-  /** Octets of each expected q, each supplied strict response and all those candidates. */
   get octets() { return this.#counts.octets; }
-  /** Distinct addresses in the joint identity comparison. */
   get addresses() { return this.#addresses; }
-  /** Encountered bodies equal to the representative at their address in the joint comparison. */
   get repeats() { return this.#repeats; }
-  /** Distinct inventories among established coverage decisions. */
   get inventories() { return this.#inventories; }
-  /** Lookups summed across positions, including misses. Each position has its own cache. */
   get lookups() { return this.#coverage.lookups; }
-  /** SHA-256 calls on the shared Work. */
   get hashes() { return Work.hashCount(ValueWork.budget(this.#value)); }
-  /** Ed25519 verifications on the shared Work. */
   get verifications() { return ValueWork.budget(this.#value).verifications; }
 
   toJSON() {
@@ -127,7 +101,6 @@ export class DemandsWork {
     };
   }
 
-  // Private fields throughout: a caller can shadow the public getters.
   static coverageMeter(m: DemandsWork): CoverageWork { return m.#coverage; }
   static responseMeter(m: DemandsWork): ResponseWork { return m.#response; }
   static impliedMeter(m: DemandsWork): ImpliedWork { return m.#implied; }
@@ -143,9 +116,6 @@ export class DemandsWork {
   static inventory(m: DemandsWork): void { m.#inventories++; }
 }
 
-// ---------------------------------------------------------------------------------------------
-// The snapshot
-
 export interface Snap {
   readonly mode: "probe" | "strict";
   readonly request: Request;
@@ -154,11 +124,6 @@ export interface Snap {
   readonly supplied: Supplied | null;
 }
 
-/**
- * The whole input before any lookup: the demand count before any entry, then each slot and
- * field once, in the order mode, request, roster, lookup and, for strict only, response and
- * candidates. Each view is copied as read; handles are used directly.
- */
 export function snapshot(demands: unknown, m: DemandsWork, totals: Totals): Snap[] {
   const rw = DemandsWork.responseMeter(m);
   const work = ValueWork.budget(ResponseWork.valueMeter(rw));

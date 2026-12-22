@@ -1,10 +1,3 @@
-// Slice 3.62 (docs/alg2/3-62-echoes.md), evidence 4: exact work. Every figure is derived on paper in
-// the header of ./echoes-fixture.ts and from §§48–49's text: Echoes and Scopes counted on both paths;
-// the full 1,024-use ceiling with distinct seeds; each limit fitted and crossed one short on execution
-// and on calculation, with the last completed work and untouched callbacks; the known and computed
-// seed reservations; a shared limit inside the second child; steps and widths; accumulating meters;
-// and the queue and table access of converging and repeated searches. Internal lowered limits only.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { CalculationWork, calculationDiscoveryUse } from "../src/calculation.ts";
@@ -70,7 +63,6 @@ describe("exact work: Echoes at f with both roles in L,R", () => {
     assert.deepEqual([m.keys, m.keyOctets, m.lookups, m.hits, m.reuses, m.misses, m.discoveries, m.discoveryVisits, m.discoveryUses, m.discoveryRows],
       [10, 1260, 20, 20, 0, 0, 1, 5, 20, 10]);
     assert.deepEqual([m.reads, m.widths, m.reserved, m.discoveryReserved, m.operandRows, m.instructions], [0, 2, 20, 20, 10, 2]);
-    // The rule meter shares its expression counts with `expression`: compare the rule's own counts.
     const own = (x: ReturnType<CalculationWork["rule"]["toJSON"]>) => ({ ...x, expressions: null });
     assert.deepEqual(own(m.rule.toJSON()), own(new CalculationWork().rule.toJSON()), "no rule work");
     assert.equal(m.expression.executed, 21);
@@ -181,9 +173,6 @@ describe("exact work: Scopes", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// The full 1,024-use ceiling: distinct seeds, one role, one component, missing pins and null answers
-
 const refs = (n: number) => Array.from({ length: n }, (_, i) => sha(i.toString(16).padStart(8, "0"))).sort();
 const seedsOf = (n: number) => ar(I_T, ar(...refs(n).map((r) => ar(bs(r)))));
 function bare(log: Call[]): unknown[] {
@@ -229,9 +218,6 @@ describe("the 1,024-use ceiling", () => {
 });
 
 test("each frontier maps ten incoming rows once and repeated demand queries read only their own slots", (t) => {
-  // §48 has seven nonempty replies carrying ten rows. Observe the actual Set payloads as
-  // citingRefs maps them, independently of both queue meters. After construction the retained
-  // size and entry links must suffice, even for a completed miss at the last visit.
   const freeze = Object.freeze;
   let inspect = false;
   const mapped: number[] = [];

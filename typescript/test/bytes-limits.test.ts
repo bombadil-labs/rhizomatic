@@ -1,34 +1,3 @@
-// Slice 3.58 (docs/alg2/3-58-bytes.md), evidence 4: work. Alphabet and Unpack fit and stop one below
-// each figure on execution and calculation; the per-List size stop on standalone Bytes; the shared
-// conversion allowance of 1,048,576 octets crossed across rows, calls, an argument and a Basis
-// calculation, across rows of one supplied operation, at a program correction and on the second pair
-// of one supplied rule budget; fresh allowances for inspection preparations and fresh runs.
-//
-// Hand figures (derived before any witness call; see also ./alphabet-fixture.ts and ./unpack-fixture.ts):
-// - Alphabet at 31: 17 operand rows (5 + 12) and 99 occurrences (5 × 3 + 12 × 7); results 80 and 17
-//   nodes, only the expansion's 80 on the shared allowance; constructed nodes 27 (Lists) + 72 (records).
-//   One preparation of each of the five expand expressions: 3 occurrences and n + 3 nodes, 15 and 27.
-// - Unpack at 05 with K: 47 adds 2 operand rows and 30 occurrences to Choose; its Set takes 352 nodes;
-//   each proof's preparation takes 15 occurrences, 170 nodes for the List and 178 for the record.
-// - A standalone selection of n octets constructs n + 3 nodes and fits while n + 3 ≤ 65,536, so
-//   65,533 fits and 65,534 stops after the operand. A one-field record holding it takes n + 5: at
-//   65,532 only the List completes (65,535); at 65,531 both fit (65,534 then 65,536).
-// - Chunks: two calls of a where over 16 rows, each row converting the same 32,768-octet parameter,
-//   convert 32 × 32,768 = 1,048,576 octets, all the allowance, and construct 32 × 32,771 = 1,048,672
-//   nodes in the predicates. The third call's argument converts the tail: zero octets fit with no room
-//   left, one stops before the child body. With the shared input lengthened to 32,769 the first 31
-//   conversions take 31 × 32,769 = 1,015,839 octets and leave 32,737, so the 32nd, row 15 of the
-//   second child, stops; 31 × 32,772 = 1,015,932 nodes are constructed by then.
-// - One supplied operation: 32 rows converting 32,768 each spend the allowance; a 33rd row whose tail
-//   has one octet stops.
-// - Accord with a demanded where over 32 rows converting 32,768 on 31 and 32,767 on the last spends
-//   1,048,575; the appended test at a → f then converts one octet (fits) or two (stops there).
-// - A supplied rule budget over a → f then b → f with 16 tests: the first pair spends 16 × 32,768 =
-//   524,288; the second pair's last test selects 32,768 (fits, exactly 1,048,576) or 32,769 (stops).
-//   A fresh budget for the second pair alone fits either way.
-// Larger products are bounded on paper: each further octet costs one node and one conversion octet,
-// so nothing larger fits once a limit is reached; no test allocates beyond 65,536 octets per Bytes.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationDecision, calculationInstruction, calculationPair, calculationTestItems, CalculationWork } from "../src/calculation.ts";
@@ -94,9 +63,6 @@ function withArgument(basis: string, from: string, to: string): string {
   return ar(...top);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Alphabet
-
 const ALPHABET_GRAPH = graphOf(ALPHABET, []);
 function runAlphabet(o: { operandRows?: number; occurrences?: number; resultNodes?: number }, meter = new ProgramWork()) {
   return runContextWith(ALPHABET_GRAPH, alphabetArgs({ mask: 31 }), ["alphabet", "sites"], null, [], [], [], () => true, meter,
@@ -146,9 +112,6 @@ describe("Alphabet at 31: 17 operand rows, 99 occurrences, 80 shared result node
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Unpack
-
 describe("Unpack at 05: 47 adds two operand rows and 30 occurrences to Choose; 352 nodes; 15 occurrences, 170 and 178 nodes per proof", () => {
   test("on execution and calculation", () => {
     const u = retain(unpackInputs());
@@ -178,13 +141,9 @@ describe("Unpack at 05: 47 adds two operand rows and 30 occurrences to Choose; 3
         assert.deepEqual([m.executed, m.constructedNodes], [15, 170 + 178]);
       }
     }
-    // The run's own figures stay those of §41: one more fitting budget is not needed here.
     assert.ok(runShared(u.r.outcome.run));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// The per-List size stop
 
 describe("a standalone selection: 65,533 octets fit, 65,534 stop after the operand; a record around it; a skipped selection", () => {
   const params: ParameterDeclaration[] = [["b", "value", bytes]];
@@ -239,9 +198,6 @@ const FALSE = (() => {
   assert.ok(r.ok);
   return r.value;
 })();
-
-// ---------------------------------------------------------------------------------------------
-// Chunks: the shared allowance across rows, calls, an argument and a calculation
 
 const ROWS_T = ar("0d", ar("0e", ar(ar(tx("i"), "01"))));
 const LIST_T = ar("0c", "01");
@@ -393,9 +349,6 @@ describe("one supplied operation: 32 full rows then a one-octet tail, choosing b
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// A correction: Accord §22 with role uses, a demanded where and an appended test at a → f
-
 const SIZED_T = ar("0d", ar("0e", ar(ar(tx("i"), "01"))));
 const litRef = (r: string) => X.literal("06", bs(r));
 const AF = X.bin("and", X.bin("eq", X.field(X.row, "source"), litRef(a)), X.bin("eq", X.field(X.row, "target"), litRef(f)));
@@ -454,10 +407,6 @@ describe("a correction: 1,048,575 octets in a demanded where, then one octet fit
     assert.deepEqual(at(60_000), two);
     const room = new ProgramWork();
     fits(runBig(2, 32_766, room));
-    // Which test stopped. The only octets selections are the where's 32 (1,048,575 octets, which fit
-    // alone, as the run with room shows) and test 1 at a → f, the one pair whose condition reads third.
-    // a → f is judged exactly once, so the stop is that test. The work at the stop includes the whole
-    // where (31 × 32,771 + 32,770 nodes). The calculation below shows that the stop excludes the List.
     const fitMeter = new ProgramWork();
     const r = runBig(1, 32_767, fitMeter);
     fits(r);
@@ -487,9 +436,6 @@ describe("a correction: 1,048,575 octets in a demanded where, then one octet fit
       const t = transportOf(x.evaluation);
       return { rosters: t.rosters, bodies: t.bodies, held: t.held };
     })()).r.ok, true);
-    // The rule predicate on execution, on calculation and in inspection: test 1 at a → f builds the
-    // one-octet List (4 nodes) in 14 occurrences: if, and, eq, field, row, literal, eq, field, row,
-    // literal, lt, literal, field, param. No constructor site.
     const step = runCorrection(p.r.outcome.run, 0, 1);
     assert.ok(step.executed);
     const calc = calculated(x.basis, BIG_GRAPH);
@@ -517,8 +463,6 @@ describe("a correction: 1,048,575 octets in a demanded where, then one octet fit
     const enlarged = withArgument(x.basis, bytesHex(1), bytesHex(2));
     const stop = new CalculationWork();
     assert.throws(() => calculateLowered(inputsOf(enlarged, BIG_GRAPH), {}, stop), CONVERSION);
-    // The calculation meter holds the rule's work too. The stop's work is the same for any excess, so
-    // nothing of size n was built, and it is at least the one-octet List's four nodes short of the fit.
     const fitCalc = new CalculationWork();
     assert.ok(calculateLowered(inputsOf(x.basis, BIG_GRAPH), {}, fitCalc).ok);
     for (const n of [3, 60_000]) {
@@ -530,9 +474,6 @@ describe("a correction: 1,048,575 octets in a demanded where, then one octet fit
     assert.ok(stop.expression.constructedNodes <= fitCalc.expression.constructedNodes - 4);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// The second pair of one supplied rule budget
 
 describe("a supplied rule budget: a → f then b → f with 16 tests; the second pair's last selection crosses", () => {
   const B = "575f58bf90fd1adfcb91679bc0df85605399e4b4b486c164c4222e034a767843";
@@ -568,7 +509,6 @@ describe("a supplied rule budget: a → f then b → f with 16 tests; the second
   test("each rule test inspection gets fresh conversion room on a reused meter", () => {
     const judged = startEndpointRule(bound(32_768)).judge(pairOf(B), GROUP_B, new RuleWork());
     const m = new ExpressionWork();
-    // Test 15 takes the last parameter on b. After 32 selections a shared allowance would be empty.
     for (let i = 0; i < 33; i++) assert.equal(judgmentTestItems(judged, 15, m, RULE_LIMITS).count, 0);
     // if, eq, field, row, literal, lt, literal, field, param. Each List costs 32,768 + 3 nodes.
     assert.deepEqual([m.executed, m.constructedNodes], [33 * 9, 33 * 32_771]);
@@ -591,7 +531,6 @@ describe("a supplied rule budget: a → f then b → f with 16 tests; the second
       const alone = startEndpointRule(bound(last));
       const judged = alone.judge(pairOf(B), GROUP_B, new RuleWork());
       assert.equal(inspectJudgment(judged).disposition, "ignore", "a fresh budget");
-      // The same session judging b again shares that budget: 2 × (15 × 32,768 + last) crosses for 32,769.
       if (stops) assert.throws(() => alone.judge(pairOf(B), GROUP_B, new RuleWork()), CONVERSION);
       // Inspection of the last test is a fresh preparation: it fits even after the stop.
       const im = new ExpressionWork();

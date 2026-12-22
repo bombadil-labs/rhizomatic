@@ -1,13 +1,3 @@
-// Slice 3.20 (docs/alg2/3-20-demands.md): identity and inventory across a fixed sequence of
-// already demanded requests (spec/alg2/04-coverage.md §4, 06 §§1–4, 01 §4, 02, 03 §§3–4, 05 §§3–4).
-//
-// Every body, request, typed response, receipt and observation below is assembled by a hand
-// encoder written from 02 §1, 05 §§1–3 and 06 §§1–2, and every proof by a hand signer written from
-// 02 §3 and 03 §§1–2 over node:crypto. Neither shares code with the witness. Each published length
-// and hash of coverage §7 is checked against the hand bytes before the witness sees them. Each
-// expected joint decision was derived by hand from 04 §4 and the brief before running the
-// witness; the derivation is in the comment beside each case.
-
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
@@ -31,9 +21,6 @@ import {
   receipt, REF_KEY_T, request, response, row, sha, tx, unhex, type BodySpec,
 } from "./hand.ts";
 import { passed } from "./helpers/strict.ts";
-
-// ---------------------------------------------------------------------------------------------
-// A hand encoder (02 §1, 05 §1). Hex strings in, hex strings out.
 
 const tg = {
   bool: (b: boolean) => ar("00", b ? "f5" : "f4"),
@@ -73,15 +60,9 @@ const qHex = (source: string, revision: string, boundary: string, at: bigint | n
 const lab = (index: string, keyT: string, key: string, cutoffs: readonly Cut[] = []) =>
   qHex("53", "01", "50", null, index, keyT, key, cutoffs);
 
-// ---------------------------------------------------------------------------------------------
-// A hand signer (02 §3, 03 §§1–2) over node:crypto Ed25519 with the RFC 8032 §7.1 test seeds.
-
 /** 06 §2: an assertion around one Bytes pointer of media application/cbor. */
 const wrap = (by: string, role: string, inner: string) =>
   unhex(bodyHex({ author: by, pointers: [[role, ar("03", tx(CBOR), bs(inner)), null]] }));
-
-// ---------------------------------------------------------------------------------------------
-// Fixtures: assertion-bytes A and B, proofs P and Q, receipts §§1–2, typed-bytes §3, coverage §7
 
 const A_SPEC: BodySpec = { pointers: [["x", tg.bool(true), null]] };
 const B_SPEC: BodySpec = { authored: -1n, lower: 0n, upper: 10n, pointers: [["x", tg.num(-3, 5), null], ["to", tg.entity("41"), "c"]] };
@@ -149,9 +130,6 @@ const R_LOCATION = response(LOCATION_KEY_T, POINTER_T,
   [row(locationKey(L, "at"), pointer(null, 0, x, "observed", tg.ext("at", `${L}x`, C1)))]);
 const Q_PROOF_A = lab("proof", REF_KEY_T, refKey(a));
 const R_PROOF = response(REF_KEY_T, PROOF_T, [row(refKey(a), proofRow(Q, b, K))]);
-
-// ---------------------------------------------------------------------------------------------
-// Holdings, lookups and demands
 
 interface Held { bodies: Uint8Array[]; proofs: Uint8Array[] }
 /** A recording lookup over a fixed snapshot: each body at its Ref, each proof at the Ref in its slot. */
@@ -230,9 +208,6 @@ const summary = (r: Joint) => r.positions.map((p) => [
   p.response === null ? null : p.response.ok ? "valid" : p.response.reason,
 ]);
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 1: coverage §7 derived independently
-
 describe("coverage §7 fixtures", () => {
   test("D's q, H, C and O as published in receipts §§1–2 and typed-bytes §3", () => {
     assert.deepEqual([unhex(QD).length, sha(QD)], [89, "4e6767e0ea91b9af7d2432a95775035d1ea1ac1ab51c7ab62930bf0bc78fc57b"]);
@@ -274,14 +249,6 @@ describe("coverage §7 fixtures", () => {
 
 describe("coverage §7 one inventory, two questions", () => {
   test("D and V under Y2 pass in both orders: H and A through D, U2 through the probe; the counts", () => {
-    // Derivation: D is complete with qualification 2 committing to H, and H's one row is A's
-    // Header. V's only issuer K reports [v, 2, null]: unavailable with qualification 2. Both
-    // share source 53, revision 01, boundary 50: one inventory, 2 = 2. No body repeats an
-    // address. Work: D looks up O and C, V looks up Y2 and U2 (4 lookups, 4 author
-    // verifications; H is a body row, so no proof row). Addresses O, C, A, Y2, U2 (5).
-    // Candidates: O, its proof, C, its proof, A, Y2, its proof, U2, its proof (9). Octets:
-    // 89 + 93 (both q) + 278 + 167 + 239 + 167 (D's coverage) + 251 (H) + 78 (A)
-    // + 282 + 167 + 210 + 167 (V's coverage) = 2,188.
     assert.equal(89 + 93 + 278 + 167 + 239 + 167 + 251 + 78 + 282 + 167 + 210 + 167, 2_188);
     for (const order of [[0, 1], [1, 0]] as const) {
       const meter = new DemandsWork();
@@ -405,9 +372,6 @@ describe("coverage §7 one inventory, two questions", () => {
     assert.deepEqual(compareDemands([D(null), V()]), { ok: false, reason: "incomplete" });
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 2: how far does a conflict travel?
 
 describe("coverage §7 how far a conflict travels", () => {
   // Each derivation: the pair conflicts only if both bodies were encountered, that is accepted at
@@ -548,9 +512,6 @@ describe("coverage §7 how far a conflict travels", () => {
     assert.deepEqual(control, { outcome: "passed", positions: [] });
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 3: the 21 Withdraw demands together
 
 describe("all 21 Withdraw demands together", () => {
   const VECTORS = new URL("../../vectors/alg2/", import.meta.url);
@@ -735,9 +696,6 @@ describe("all 21 Withdraw demands together", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 4: correct keys on wrong rows, repeated q, ownership and host failures
-
 describe("a correct key on the wrong row", () => {
   // Each response is individually invalid: the attached key is the requested key, but the row's
   // own value answers another key. Controls under the matching request pass.
@@ -912,7 +870,6 @@ describe("ownership, handles and host failures", () => {
     assert.throws(() => demandCount({} as Demands), TypeError);
     assert.throws(() => demandAt(Object.create(Demands.prototype) as Demands, 0), TypeError);
     for (const bad of [-1, 1, 0.5, Number.NaN, "0"]) assert.throws(() => demandAt(good, bad as number), RangeError);
-    // A forged meter is refused before any field or lookup is read.
     let touched = false;
     const spy = new Proxy([V()], { get(t, k, r) { touched = true; return Reflect.get(t, k, r); } });
     assert.throws(() => compareDemands(spy, Object.create(DemandsWork.prototype) as DemandsWork), TypeError);
@@ -924,7 +881,7 @@ describe("ownership, handles and host failures", () => {
     let inner: string | null = null;
     const d = dSpec();
     const lookup: Lookup = (ref) => {
-      if (inner === null) inner = outcome([V(Y1), D()], meter); // nested, same meter, own limits and indexes
+      if (inner === null) inner = outcome([V(Y1), D()], meter);
       return d.h.lookup(ref);
     };
     const demands: Demand[] = [{ mode: "strict", request: request(QD), roster: d.roster, lookup, response: unhex(H), candidates: [A] }, V()];
@@ -952,9 +909,6 @@ describe("ownership, handles and host failures", () => {
     assert.equal(inspectCoverage(e0.coverage).request, e0.request);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 5: aggregate limits
 
 describe("aggregate limits", () => {
   const empty = (q = QV): Demand => ({ mode: "probe", request: request(q), roster: [], lookup: () => assert.fail("no lookup") });
@@ -1049,8 +1003,6 @@ describe("aggregate limits", () => {
     assert.equal(meter.octets, 16_777_216);
     const m2 = new DemandsWork();
     assert.throws(() => compareDemands(run(16_777_216 - qs - first + 1), m2), ExecutionLimit);
-    // The over-long body was charged first and never copied: only the first candidate, the
-    // unpinned issuer (32) and the second roster's issuer, observer and observation (96).
     assert.equal(m2.work.copied, first + 32 + 96);
   });
 
@@ -1071,10 +1023,6 @@ describe("aggregate limits", () => {
     assert.equal(m2.work.fractions, FRACTION_BUDGET);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 6: named faults. Each test is small and runs alone; the reset faults use small
-// private ceilings on the same accounting path, identical for control and mutant.
 
 describe("named faults", () => {
   const tiny = (over: Partial<Limits>): Limits => ({ ...DEMAND_LIMITS, ...over });

@@ -1,11 +1,3 @@
-// Slice 3.2 (docs/alg2/3-2-typed-bytes.md): canonical typed bytes, embedded pairs and response
-// digests (spec/alg2/05-typed-bytes.md).
-//
-// Expected octets and digests are transcribed from vectors/alg2/typed-bytes.md, or written by
-// hand here from 05 §2 and 02 §1 for the brief's additional cases. Values are built from their
-// abstract description with makeValue, never by decoding the expected bytes first. Nothing here
-// is read back from the witness and then asserted. Counts are derived by hand from the brief.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { encodeAssertion, ExecutionLimit, type Target } from "../src/assertion.ts";
@@ -29,9 +21,6 @@ import { PREFIX } from "./helpers/expressions.ts";
 import {
   B, bool, key, list, N, none, num, option, record, ref, set, some, T, target, text, time, tuple, type Ty,
 } from "./helpers/types.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Helpers
 
 const Time = (microseconds: bigint | number): Target => ({ kind: "time", microseconds: BigInt(microseconds) });
 
@@ -137,8 +126,6 @@ const A = (() => {
   return encoded.ref;
 })();
 
-// ---------------------------------------------------------------------------------------------
-
 describe("§1 numeric order", () => {
   test("{2, −1, 1/2} enumerates −1, 1/2, 2 in 42 octets", () => {
     standalone(
@@ -154,7 +141,6 @@ describe("§1 numeric order", () => {
     const meter = new ValueWork();
     decoded(unhex(`${PREFIX} 82 0d 01 83 82 20 01 82 01 02 82 02 01`), set(num), meter);
     const costs = meter.toJSON();
-    // Expected type Set(Number): two more type nodes, counted in its own allowance.
     assert.equal(costs.typeNodes, 4);
     assert.equal(costs.valueNodes, 4);
     assert.equal(costs.comparisons, 2);
@@ -467,8 +453,6 @@ describe("§8 order within order", () => {
   }
 });
 
-// ---------------------------------------------------------------------------------------------
-
 describe("Target variants and their untagged scalar forms", () => {
   const FEFF = "﻿a";
   // [type, input, untagged payload, tagged payload]
@@ -686,7 +670,6 @@ describe("the expected type", () => {
   });
 
   test("the expected type has its own node allowance", () => {
-    // 65,535 type nodes: a record of 65,534 Bool fields. Alone it fits; the item has its own allowance.
     const fields: [string, Ty][] = [];
     for (let i = 0; i < 65_534; i += 1) fields.push([`f${i}`, bool]);
     const big = record(...fields);
@@ -797,7 +780,6 @@ describe("the 3.1 depth, node and fraction limits on decoding", () => {
     const encoded = encodeValue(result.value, meter);
     assert.equal(hex(encoded.bytes), hex(item));
     assert.equal(meter.work.fractions, 1_048_576);
-    // A second decode on the same meter has no budget left.
     assert.throws(() => decodeValue(item, num, meter), ExecutionLimit);
   });
 });

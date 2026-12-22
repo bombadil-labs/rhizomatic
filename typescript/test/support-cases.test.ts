@@ -1,9 +1,3 @@
-// Slice 4.3 (docs/alg2/4-3-support.md), evidence 2 and 3: observations §§1–3 through portable
-// results of real runs, every combination of the six side tags with independent null pins, the
-// Connect and Loose contrast, the two calls of result bytes §8, and the schema and label cases.
-// Every expected report is assembled by the hand encoder of ./support-fixture.ts from hand result
-// items before the witness computes anything.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { makeValue, type Value } from "../src/value.ts";
@@ -27,9 +21,6 @@ const go = (b: HandSide, bo: PortableResult | "missing" | "withheld" | "interrup
 const statusOf = (b: HandSide, a: HandSide) => ({ item: reportHex(b, a, outcome.status()), before: b, after: a, outcome: "status" as const });
 const insufficient = (b: HandSide, a: HandSide) => ({ item: reportHex(b, a, outcome.insufficient()), before: b, after: a, outcome: "insufficient-observation" as const });
 const incompatible = (b: HandSide, a: HandSide) => ({ item: reportHex(b, a, outcome.incompatible()), before: b, after: a, outcome: "incompatible-comparison" as const });
-
-// ---------------------------------------------------------------------------------------------
-// Observations §§1–3 from the runs of 4.1's program (observation §1)
 
 const REF = (c: string) => c.repeat(32);
 const E_T = { kind: "set", of: { kind: "record", fields: [["act", { kind: "ref" }], ["author", { kind: "key" }], ["link", { kind: "ref" }]] } } as const;
@@ -162,9 +153,6 @@ describe("observations §§1–3 through portable results of the runs", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Every combination of the six side tags, null actual pins independently
-
 const zrow = ar(tx("z"), "f5");
 const ITEM3 = {
   answer: answerItem([["v", T3.v, ar(zrow)]]),
@@ -212,9 +200,6 @@ describe("every combination of the six side tags with independent null pins: 144
     assert.deepEqual([n, counts.status, counts.insufficient, counts.changes], [144, 128, 15, 1]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Connect and Loose (result bytes §§6 and 9) and the two calls of §8
 
 describe("Connect at 05 against Loose at 01: equal answers, contributors in no declared schema", () => {
   const TOOLS = {
@@ -264,9 +249,6 @@ describe("result bytes §8: the two identical calls refuse at different sites; b
     assert.equal(items.size, sites.length, "every refusal differs");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Schemas and labels
 
 describe("schemas, label roles and unit spellings", () => {
   const P = pinOf("05");

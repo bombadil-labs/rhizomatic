@@ -1,7 +1,3 @@
-// Shared by the slice 4.28 tests (docs/alg2/4-28-tolerance.md): the six operations of one Tolerance run
-// or of one calculation, and their complete links compared with the hand model of
-// ./tolerance-fixture.ts, values included at every hop.
-
 import assert from "node:assert/strict";
 import { calculationInstruction, type BasisCalculation } from "../src/calculation.ts";
 import { runInstruction, type ProgramRun } from "../src/program.ts";

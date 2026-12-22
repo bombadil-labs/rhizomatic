@@ -1,9 +1,3 @@
-// Hand fixtures of discovery §18 for slice 3.45 (docs/alg2/3-45-shared-evidence.md), transcribed
-// from the hand fixture of test/acquire-pointers.test.ts (slice 3.36) without change: §8's two
-// roles and paths, the §16 holdings L, R and E, their keyed stores with pointers answers, and the
-// §16 and §18 rules. Everything is assembled by the hand encoder and signer of ./hand.ts; no witness
-// code builds an expected value.
-
 import assert from "node:assert/strict";
 import type { Column, StrictAnswer } from "../src/acquire.ts";
 import type { Lookup, RosterEntry } from "../src/coverage.ts";
@@ -24,9 +18,6 @@ import { bytesOf, FALSE, keyValue, make, TRUE } from "./helpers/values.ts";
 import {
   a, b, BODY, BODY_MISS, c, d, f, GUARD, LETTERS, nameOf, pointerOrder, PROOF_MISS, PTR_MISS, REF, SIG, SPEC, type Store, type Vary,
 } from "./rows-fixture.ts";
-
-// ---------------------------------------------------------------------------------------------
-// §8's two roles and two paths: five bodies by K with absent times.
 
 /** One component: its ASCII source, revision, boundary, the bodies it holds and the proofs it holds by letter. */
 interface Holdings {
@@ -90,9 +81,6 @@ function pointersAt(h: Holdings, letter: string) {
     ? { resp: response(REF_KEY_T, POINTER_T, pointersRows(letter)), bodies: [BODY[letter]!] }
     : { resp: PTR_MISS, bodies: [] as Uint8Array[] };
 }
-
-// ---------------------------------------------------------------------------------------------
-// Keyed routes
 
 /** List q's evidence in a store: the pin, both evidence bodies with their proofs and the strict answer. */
 function offer(s: Store, q: string, ev: { o: Uint8Array; z: Uint8Array; pin: string }, resp: string | null, candidates: readonly Uint8Array[] = [],
@@ -202,7 +190,6 @@ function lab(o: {
   return { log, armed, stores, hold, columns, S: o.S ?? [0, 1], H: o.H ?? [2, 0], P: o.P ?? [1, 0], at: o.at ?? null };
 }
 
-/** Run the §18 binding under a rule and D, on a fresh or given meter. */
 function run18(x: Lab, rule: BoundRule, D: Value = dOf(f), meter = new DemandsWork(), roles = ROLES2()) {
   return correctEndpoints(D, roles, rule, x.at, x.columns, x.S, x.H, x.P, meter);
 }
@@ -222,9 +209,6 @@ export function pairValue(mask: number, s: string, t: string, e: { sh?: string |
   if (mask & 8) fields.push([TS, keysInput(e.ts!)]);
   return make(pairTy(mask), fields);
 }
-
-// ---------------------------------------------------------------------------------------------
-// Rules (11 §4 syntax as checked by 3.30, 3.32 and 3.35)
 
 const field = (e: unknown, s: string) => ["field", e, s];
 const sel = (name: string) => field(rowS, name);
@@ -258,9 +242,6 @@ const RULE_W0 = bindTo(PLAN18, [["expected", W0]]);
 const RULE16_W = bindTo(PLAN16, [["expected", W]]);
 /** Only suppress if P(X), fallback ignore: no matching, no endpoint field. */
 const ONLY_PX = bindTo(rulePlan([[[pointerOf(X), "suppress"]], "ignore"]));
-
-// ---------------------------------------------------------------------------------------------
-// Hand derivations of §18
 
 /** The eight source demands: read i at 2i (L) and 2i + 1 (R), reads a, b, c, d in first encounter order under W. */
 const SOURCE8 = ["a", "b", "c", "d"].flatMap((letter) => [L0, R0].map((h) => ({ q: qPtr(h, REF[letter]!), ...pointersAt(h, letter), letter })));

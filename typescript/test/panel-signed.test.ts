@@ -1,24 +1,3 @@
-// Slice 3.53 (docs/alg2/3-53-panel-items.md), evidence 2: PanelSigned of vectors/alg2/replay.md
-// §31. The hand model of ./choose-fixture.ts derives each holding's mask, uses, entries and callbacks
-// from the case data before any witness call; the expected Answer and Candidates of each run are
-// §30 variant 0's at that mask from the hand model of ./panel-fixture.ts, which ./panel.test.ts
-// checks against the published digests. Every run is retained at Replay, its Basis calculated after
-// the bytes travel, and verified offline on the recipient's own holdings with every original route
-// closed.
-//
-// The trace at 05 (hand, recorded for the later Rust export). Offers at 44 are m, n, p in typed
-// order (§24). The where at 46 keeps the pairs (m,n), (m,p), (n,p) at offers (0,1), (0,2), (1,2).
-// board at 48 orders {L}, {K}, {K,L}. The mixed row's line takes pair 2 then pair 0 (§30); in each
-// D = {block,ship} block is element 0 and ship element 1. Pair 2 is (n,p) with A = block (left, n)
-// and B = ship (right, p); pair 0 is (m,n) with A = ship (left, m) and B = block (right, n). So the
-// first D's block comes from item 0 (n) and its ship from item 1 (p); the second D's block from
-// item 1 (n) and its ship from item 0 (m). unique's D has producers [0, 2] with the same items. H
-// in the {K} row is pair 1 (m,p), ship from both items: m and p. The mixed grouping key {K,L}: at
-// pair 0 U (left, m) supplies K at element 0 and V (right, n) supplies L at element 1; at pair 2
-// U (left, n) supplies L and V (right, p) supplies K. Each offer projects one paired row (43)
-// joining one kept contributor (38) to one signed body (42): m and p reach the same body of e and
-// its single proof by K; n reaches s and L's proof. The panels literals have no row at all.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationContributors, calculationInstruction, calculationUse, type BasisCalculation } from "../src/calculation.ts";
@@ -117,9 +96,6 @@ describe("§31: every holding through Replay", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Both blocks at 05
 
 interface Sites {
   path: "run" | "Basis";
@@ -304,9 +280,6 @@ describe("§31: both blocks lead to one assertion at 05", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Withheld deliveries
 
 describe("§31: withheld deliveries", () => {
   test("01: each withheld delivery of §25 gives incomplete at 11 or 41; the original report fails verification without it", () => {

@@ -1,22 +1,3 @@
-// Shared inputs for the 4.22 trial tests (docs/alg2/4-22-check-one.md). The fixture bytes are the
-// committed vector files. Members are located by a small hand walker of the 16 §1 envelope, and
-// edited files are written by a hand encoder (prefix, array head, sorted Bstr members), so no
-// expected file comes from the witness. Every constant here is transcribed from the vectors and
-// cited at its use.
-//
-// Derivations recorded for the later Rust export.
-// - withdrawal.cbor holds 54 members in byte order (files §5): 0 Replay, 1 the imported policy,
-//   2 One, 3–50 the 48 bodies, 51 the evaluation, 52 the Basis, 53 the root. Member 21 is J's
-//   observation for archive A's "incoming negates at n" (handoff §6, replay §11 request 4); member
-//   44 is K's receipt it lists; member 50 is O1; member 4 is E (replay §11's first row body, the
-//   row of entry 6, E's pointers).
-// - The 21 table entries are in Basis order (basis §6): names A < E < M < R, then index, then the
-//   encoded key. In A: 0 body b, 1 body n, 2–4 incoming negates at b, a, n (b6 < d3 < ed), 5 proof
-//   n. In E: 6 pointers E. In M: 7–9 body b, a, n; 10–12 incoming negates at b, a, n (a two-field
-//   key sorts before the three-field keys with context); 13 incoming budget at E and 14
-//   incoming measurement at O1 ("budget" < "measurement"); 15–17 proof b, a, n. In R: 18 body,
-//   19 pointers and 20 proof of O1.
-
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { checkOne, type Context, type Options, type Report } from "../trials/handoff/check.ts";

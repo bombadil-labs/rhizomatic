@@ -1,13 +1,3 @@
-// Slice 3.55 (docs/alg2/3-55-rule-items.md), evidence 3: the checks and their order, malformed
-// coordinates, forged and proxied handles and meters, returned copies, direct imports and each
-// changed module loaded first in a fresh process, on the full Reasons case of ./reasons-fixture.ts.
-//
-// The order is: handle, meter, limits, then on a calculation the correction and pair, then test,
-// site, root, the coordinates' arity and each coordinate in the table's order, and only then
-// membership. Hand coordinates (§34, discovery §§19–20): at c → b (decisions row 2, pair 3) the
-// source has rows 0 (a) and 1 (b) and the grants are 0–6; C's group of row 0 is {6}, so (0,5) is an
-// in-range nonmember. At a → f (row 3, pair 0) row 2 is the Occurrence: its group is empty.
-
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -46,7 +36,6 @@ describe("checks in order on both paths", () => {
     const proxyMeter = new Proxy(meter, {});
     const runSite = judgmentSiteItems as Site;
     const runTest = judgmentTestItems as Test;
-    // A genuine call first, so that no earlier handle could stand in for a forged one.
     assert.ok(judgmentSiteItems(j, 0, 0, "E", [0]));
     assert.ok(calculationSiteItems(calc, 0, 3, 0, 0, "E", [0]));
     for (const bad of [{}, null, 7, calc, new Proxy(j, {}), Object.create(j as object)]) {

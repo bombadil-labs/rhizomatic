@@ -1,7 +1,3 @@
-// Slice 4.6: admission of one publication (11 §5) and the committed examples of invocations §§5
-// and 11. Expected values come from the vector tables; ./publication-fixture.ts builds every body by
-// hand.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { bodyHex, CBOR, hex, J, K, message, privateKey, proofOf, SEED_J, SEED_K, sha, signBy, tg, unhex } from "./hand.ts";

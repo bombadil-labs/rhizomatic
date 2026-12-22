@@ -1,6 +1,4 @@
-// The run directory of one setting: created by outer.ts on the host, removed by it after the
-// namespace ends, whatever happened inside. Slice 2.10 keeps its held disk file inside this
-// directory, so this same removal covers it. The disk tests use these two functions too.
+// Per-run temporary directory managed by outer.ts across the isolated namespace lifecycle.
 
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

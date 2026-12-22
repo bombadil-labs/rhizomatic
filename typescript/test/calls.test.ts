@@ -1,13 +1,3 @@
-// Slice 3.41 (docs/alg2/3-41-calls.md): check programs with imports and calls, resolve a root pin
-// against a supplied table, and run the lab policy at two call sites with one comparison. Program
-// bytes §§1–2, 5–7 and 9 and programs §§2–3, 5 and 6 (vectors/alg2/).
-//
-// Every program, argument, result, request and response below is assembled by the hand encoder
-// and signer of ./hand.ts, ./policy-fixture.ts and ./calls-fixture.ts, or sliced from committed
-// vector files by CBOR heads. The first block checks each published length and digest before any
-// witness call. Expected sites, instances, steps, entries and counts are derived by hand from the
-// vectors, in the comments beside each check. Every callback is keyed and logged.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { demandAt } from "../src/demands.ts";
@@ -38,9 +28,6 @@ import { listed } from "./computed-fixture.ts";
 import { seqLimits } from "./helpers/programs.ts";
 import { enc, value } from "./helpers/values.ts";
 import { answered, ran, refusal, ROOT, sitesOf } from "./restrictions-helpers.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Published values, by hand
 
 const REFS = [1, 2, 3].map((i) => sha(LAB(`roster-${i}.cbor`))) as [string, string, string];
 const G = { 1: gValue(REFS[0], "01", [K]), 2: gValue(REFS[1], "02", [K]), 3: gValue(REFS[2], "03", []) } as const;
@@ -94,9 +81,6 @@ describe("program bytes §§2 and 9, by hand", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Helpers
-
 /** A site written as in the vectors: 1/0 is instructions[1]/instructions[0]. */
 const path = (...steps: (readonly [string, number])[]) => JSON.stringify(steps);
 const ins = (...ks: number[]) => path(...ks.map((k) => ["instructions", k] as const));
@@ -114,9 +98,6 @@ const out = (r: RunProgramResult) => runResults(ran(r)).map((v) => [v.label, enc
 const twiceArgs = (g: Edition, next: Edition): [string, Value][] => [["report", value(REPORT)], ["g", value(G[g])], ["next", value(G[next])]];
 const R = (s: Store, log: Call[], armed = false) => [column("R", R_COORDS, s, log, armed)];
 const entriesOf = (run: ProgramRun) => Array.from({ length: sequenceSteps(runSequence(run)) }, (_, t) => sequenceEntry(runSequence(run), t, 0));
-
-// ---------------------------------------------------------------------------------------------
-// §2: a program that calls the filter
 
 describe("program bytes §2: the parents of P and Q", () => {
   const rows = () => value(standalone(OK_T, ar(ar("f4"), ar("f5"))));
@@ -149,9 +130,6 @@ describe("program bytes §2: the parents of P and Q", () => {
     assert.deepEqual(c.operands, [{ kind: "parameter", parameter: 0 }]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §5 and §6: refusals and order of a resolution
 
 describe("program bytes §§5–6: refusals at resolution", () => {
   const truncate = (h: string) => h.slice(0, -2);
@@ -275,9 +253,6 @@ describe("program bytes §§5–6: refusals at resolution", () => {
     assert.equal(refusal(resolveIn(two, [two, g3])), `unsupported ${at("imports", 0)}`);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Programs §5: static checks precede binding and data
 
 describe("programs §5: static order across imports", () => {
   // A child exporting its relation parameter; the root exports its own and imports A then B.
@@ -404,9 +379,6 @@ describe("programs §5: static order across imports", () => {
     assert.equal(refusal(resolveIn(root, [root, c])), `invalid-program ${at("imports", 1)}`);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §9: the same policy at two call sites
 
 // Programs §9 table: read sites, shared entries and the root result order of each selection.
 const SELECTIONS: [string[], string[], number[], string[]][] = [
@@ -654,9 +626,6 @@ describe("program bytes §9: which path failed?", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// §9: a contradiction across a call, and two calls to Body
-
 describe("program bytes §9: a contradiction across a call", () => {
   /** A fresh R committing to an empty body answer for O1 and a proof answer carrying O1. */
   const contradictory = () => {
@@ -750,9 +719,6 @@ describe("program bytes §9: two calls to Body", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Programs §§2, 3 and 6: Inspect, Echo and shared calls
 
 const C1: Cat = { source: "43", revision: "01" };
 /** A catalog column: body(x) is x's header, pointers(x) as given, each under its own qualification. */
@@ -869,9 +835,6 @@ describe("programs §6: one program at two call sites", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// The 3.40 conflict across a call, a local stop, computed keys from a call and two ports of one call
-
 describe("one comparison through calls", () => {
   const V_ = X.field(X.row, "value");
   const sym = clean(program({
@@ -936,13 +899,6 @@ describe("one comparison through calls", () => {
     const run = runProgramWith(graphOf(caller(["b"]), [stop]), [["q", value(qValue([o1]))]], ["o"], null, R(withdrawStore(), l2), new ProgramWork(), limits);
     assert.deepEqual(out(run), [["o", H_O1]]);
     assert.deepEqual(l2, callsAt(Q0));
-    // A deferred form in a child is a static stop: the resolution throws before any data route.
-    // Slice 3.59 checks union now, so the pending walk took its place; slice 3.61
-    // (docs/alg2/3-61-reach.md) checks walk, so the pending probe kept the stop; slice 3.64
-    // (docs/alg2/3-64-ready.md) checks probe, so a batch slot of the child kept it; slice 3.65
-    // (docs/alg2/3-65-census.md) checks batch slots and imports, so no program form is deferred and
-    // that child now resolves. The union child resolves, and the malformed probe that used to stop
-    // is now a fault at the child's instruction.
     const childWith = (op: string, slots: readonly string[] = []) =>
       clean(program({ params: [decl.param("q", "relation", I_T)], slots, instructions: [decl.ins("u", op)], outputs: [decl.out("a", I_T, opd("q"))] }));
     const via = (child: string, slots: readonly string[] = []) => clean(program({
@@ -985,9 +941,6 @@ describe("one comparison through calls", () => {
     assert.deepEqual(out(runProgram(g, [["r", value(both)]], ["o"], null, [])), [["o", T]]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Static faults of arguments, mappings and selections (09 §3, 11 §3)
 
 describe("call faults, each at the call", () => {
   const CHILD_PARAMS = [decl.param("rows", "relation", OK_T), decl.param("flag", "value", "00")];
@@ -1072,12 +1025,9 @@ describe("call faults, each at the call", () => {
     const r2 = caller({ imports: [imp("C", sha(reuse), CI)] });
     assert.equal(refusal(resolveIn(r2, [r2, reuse])), "ok");
   });
-  // Superseded by slice 3.65 (docs/alg2/3-65-census.md): an import with a batch slot checks; with no
-  // call it maps nothing, so only the resolution's comparison can fail.
   test("an import with a batch slot checks (3.65); in a resolution the missing child fails the comparison", () => {
     const two = iface(CHILD_PARAMS, [decl.slot("cat"), decl.slot("dog")], [port("y", OK_T)]);
     const batch = iface(CHILD_PARAMS, [decl.slot("cat", "batch")], [port("y", OK_T)]);
-    // Obsolete deferral (3.42): an import with two indexed slots checks.
     const withTwo = clean(program({ params: P_PARAMS, imports: [imp("C", "22".repeat(32), two)], outputs: [decl.out("o", OK_T, opd("r"))] }));
     assert.equal(check(withTwo), "ok");
     assert.equal(refusal(resolveIn(withTwo, [withTwo])), `invalid-program ${at("imports", 0)}`);
@@ -1092,9 +1042,6 @@ describe("call faults, each at the call", () => {
     assert.equal(check(clean(program({ params: P_PARAMS, imports: [imp("C", "22".repeat(32), bad)], outputs: [decl.out("o", OK_T, opd("r"))] }))), `invalid-program ${at("imports", 0)}`);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Host inputs: hostile views, lengths and getters, altered pins and replies, nesting
 
 describe("a hostile table and reuse", () => {
   const ITEMS = [OUTER, TWICE, POLICY];
@@ -1112,7 +1059,6 @@ describe("a hostile table and reuse", () => {
     Object.defineProperty(getter, "length", { value: 1 });
     assert.throws(() => resolveProgram(pin, () => getter), (e) => e === boom);
     assert.throws(() => runProgram({} as never, [], ["x"], null, []), TypeError);
-    // A forged graph or run handle is no handle.
     const g = graphOf(PARENT_P, [PROGRAM_P]);
     assert.throws(() => runProgram(Object.create(Object.getPrototypeOf(g)), [], ["keep"], null, []), TypeError);
     assert.throws(() => graphPrograms({} as never), TypeError);
@@ -1188,9 +1134,6 @@ describe("a hostile table and reuse", () => {
     assert.notEqual(one, two);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Limits: exact fits and one beyond, under lowered private bounds and small cases
 
 /** CBOR data items of one framed item, counted by heads: a tag and its content are two. */
 function items(h: string): number {
@@ -1348,7 +1291,6 @@ describe("run limits across instances", () => {
     assert.throws(() => runWith({ occurrences: 5 }, stopped), /5 executed expression occurrences/);
     assert.equal(stopped.expressions.executed, 5);
     assert.throws(() => runWith({ operandRows: 3 }), /3 operand rows/);
-    // Totals stay local to a run on a shared meter: a second run fits the same bounds.
     assert.equal(refusal(runWith({ occurrences: 6, operandRows: 4 }, m)), "ok");
   });
   test("sixteen demanded steps across instances fit; eighteen stop before any callback", () => {
@@ -1437,9 +1379,6 @@ describe("run limits across instances", () => {
     });
   }
 });
-
-// ---------------------------------------------------------------------------------------------
-// One named test per fault of docs/alg2/3-41-calls.md, evidence 6. Each runs alone.
 
 describe("faults", () => {
   const LI = iface(P_PARAMS, [], [port("o", OK_T)]);

@@ -1,10 +1,3 @@
-// Slice 3.50 (docs/alg2/3-50-ordered-choices.md), evidence 1: Prefer of vectors/alg2/replay.md §24.
-// Every board, choice, group, order, winner and list producer below comes from the hand model of
-// ./prefer-fixture.ts, written from the §24 table before any witness call; the six concatenations,
-// the level table and the position stream are the published figures. Each run is inspected on
-// execution and again on the calculation of its own Basis after the items travel as bytes, and
-// each report verifies offline with no store at all.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { runCalls } from "../src/calls.ts";

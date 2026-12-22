@@ -1,18 +1,3 @@
-// Slice 3.52 (docs/alg2/3-52-collection-items.md), evidence 2: CompareSigned of vectors/alg2/replay.md
-// §29. The hand model of ./choose-fixture.ts derives each snapshot's mask, uses, entries and callbacks
-// from the case data before any witness call; the expected Answer and Candidates of each run are §28
-// variant 0's at that mask from the hand model of ./compare-fixture.ts, which ./compare.test.ts checks
-// against the published digests. Every run is retained at Replay, its Basis calculated after the
-// bytes travel, and verified offline on the recipient's own holdings with every original route
-// closed.
-//
-// The trace at 05 (hand). Offers at 44 are m, n, p in typed order (§24). The where at 46 keeps the
-// pairs (m,n), (m,p), (n,p) at offers (0,1), (0,2), (1,2). ordered row 2 is [ship,ship] from pair 1,
-// items L and R: offers 0 and 2. distinct row 1 is {ship} from pair 1, both items: offers 0 and 2.
-// distinct row 0 is {block,ship} from pairs 0 and 2; block is R of pair 0 and L of pair 2, both offer 1.
-// Each offer projects one paired row (43) joining one kept contributor (38) to one signed body (42):
-// m and p reach the same body of e and its single proof by K; n reaches s and L's proof.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationContributors, calculationInstruction, calculationUse, type BasisCalculation } from "../src/calculation.ts";
@@ -124,9 +109,6 @@ describe("§29: every holding through Replay", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Both sides at 05
 
 interface Sites {
   op(k: number): OperationRun;
@@ -251,9 +233,6 @@ describe("§29: both sides lead to the same signed assertion at 05", () => {
     for (let i = 0; i < offers.operation.inputSize; i += 1) assert.equal(inspectItems(offers.operation, i).count, 0);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Withheld deliveries
 
 describe("§29: withheld deliveries", () => {
   test("01: each withheld delivery of §25 gives incomplete at 11 or 41; the original report fails verification without it", () => {

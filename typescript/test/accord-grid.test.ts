@@ -1,14 +1,3 @@
-// Slice 3.49 (docs/alg2/3-49-program-correlate.md), evidence 1: vectors/alg2/replay.md §23, the 64 runs
-// of Accord, outermost first: u = (L,R) then (R,L); role uses then quotes; K bound to J then K; masks 0
-// through 7 (grants 0, 1, 2 and 5 always, bits 0, 1 and 2 adding grants 3, 4 and 6). Every count is
-// derived from the hand model of ./accord-fixture.ts before the witness runs, and every concatenation is
-// checked against §23's table. Each run verifies on its own evidence with the original routes closed and
-// is calculated from its own Basis. Then the final run at each requested level.
-//
-// Which changes leave the finding alone? f survives exactly when no standing source suppresses it. Under
-// uses, a's hits need grant 3 or 4 listing the chosen Key, but c suppresses a whenever grant 6 lists it;
-// under quotes only row 3 of a's pointers has the role.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { runCalls } from "../src/calls.ts";

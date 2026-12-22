@@ -1,51 +1,3 @@
-// The recipient of slice 4.27 (docs/alg2/4-27-loose.md, "One offline fork"): a private test helper for
-// one case, Connect forked to Loose, and not a general reader. It uses the public modules of ../src,
-// the index helpers of ../trials/handoff/check.ts and the 4.25 recipient (./reuse-recipient.ts:
-// receive, verifyReceived, the request index). It never reads a file and holds no store, sender
-// record, signing key, expected result or export of Loose: its caller hands it delivered bytes,
-// Loose's separately supplied program and the recipient's own choices.
-//
-// forkOffline, in order; each step needs the one before it:
-// 1. admit: at most LIMITS.files deliveries of at most LIMITS.octets octets each, repeats counted.
-//    Each entry's handle and bytes are read once; boundedView fixes one plain view at the array's own
-//    extent. Only when every view fits is any byte copied or inspected, from those views alone. One
-//    pass per delivery builds its member index and, for a supplement, its roles: the standalone
-//    requests, the standalone values and the detached proofs by the Ref each names. Deliveries stay
-//    apart, each under its own handle; a repeated handle is refused. No index spans two deliveries.
-// 2. The prior claim: verifyReceived on the delivery named for Connect against the recipient's own
-//    statement of it. Nothing of Connect is reused before this passes.
-// 3. The fork grant: a separate permission naming the new program and the verified Replay whose
-//    answers may be reused. Without it no route exists and no callback runs.
-// 4. The recipient's own choices for the new run: the pin table, and the supplement grants, each
-//    naming one delivery by its handle, one component and one exact q. Two grants for one question,
-//    or one observation pinned for two questions of a component, are ambiguous and stop here.
-// 5. A new runReplay on routes that close when it returns.
-//
-// The routes. A pin is always the recipient's own, whatever arrived. The source of a question is
-// decided once, at its pin, and serves its answer and lookups alone:
-// - Connect, when Connect asked this component this exact q: the entry is found by (component, q)
-//   and never by a position of the new table. The recipient's binding of the component must equal
-//   the one it verified, the entry must be strict with exactly one authority, and issuer, observer
-//   and observation must equal the recipient's choices for the new run. The response is restored
-//   from the Basis's embedded pair, row bodies and coverage bodies come from Connect's members, and
-//   the proofs from its evaluation.
-// - Otherwise check the grant for this question before consulting its delivery: "no source" if
-//   no grant, then "denied" if permission is absent. For a permitted grant check "no source" if
-//   no such delivery, then "not a file", "no supplied request", "several requests", "wrong q".
-//   A failure supplies nothing. After those checks the delivery supplies what it holds: its
-//   sole standalone value as the response, its bodies by Ref and its detached proofs for that Ref.
-//   Another delivery is never consulted. A supplement here can only answer with an empty Set: no
-//   row bodies are looked for, so a response with rows would fail the strict check.
-// What a source lacks is logged as missing and handed over as missing; coverage and the strict
-// checks of the run decide. A lookup names only a Ref: it belongs to the question whose pinned
-// observation it is, or whose observation, once read, lists it as a receipt.
-//
-// Work (ForkWork): files, octets, index and role builds, the grants indexed, request lookups,
-// permissions consulted, authority and q matches, callbacks, digest lookups with the candidates
-// visited, supplied and missing inputs. Linear in the input and the visited candidates. Outside the
-// counters: the hex and Map key strings, one Map entry per member, proof, grant and question, the log
-// itself, one decode of each observation read (evidenceReads counts them) and the witness's meters.
-
 import type { StrictAnswer } from "../src/acquire.ts";
 import { boundedView } from "../src/at.ts";
 import type { Candidates, RosterEntry } from "../src/coverage.ts";
@@ -65,9 +17,6 @@ import { type Attempt, entryAt, receive, type Received, ReuseWork, type Verified
 /** Test bounds only, inclusive: Connect and both supplements, repeats counted. */
 export const LIMITS = Object.freeze({ files: 3, octets: 65_536 });
 export type ForkLimits = { readonly files: number; readonly octets: number };
-
-// ---------------------------------------------------------------------------------------------
-// Choices
 
 export interface Delivery {
   /** The recipient's own name for this arrival. */
@@ -96,9 +45,6 @@ export interface ForkChoice {
   readonly run: NewRun;
   readonly supplements: readonly SupplementGrant[];
 }
-
-// ---------------------------------------------------------------------------------------------
-// Work and log
 
 export class ForkWork {
   /** Intake, verification and the request index of 4.25. */
@@ -140,9 +86,6 @@ export interface Logged {
   /** What the allowed source lacks. */
   readonly missing: readonly ("response" | "row body" | "body" | "proof" | "pin")[];
 }
-
-// ---------------------------------------------------------------------------------------------
-// Step 1
 
 interface Held { readonly bytes: Uint8Array; readonly position: number }
 /** The members of one delivery that a supplement grant may draw on, by role. */
@@ -200,9 +143,6 @@ function assignRole(roles: Roles, m: InspectedMember): void {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Steps 2–5
-
 export type Stage = "intake" | "verification" | "grant" | "choices" | "selection" | "refused" | "success";
 export interface Fork {
   readonly stage: Stage;
@@ -210,7 +150,6 @@ export interface Fork {
   readonly arrivals: ReadonlyMap<string, Arrival>;
   /** The check of Connect, once attempted. */
   readonly prior: Attempt | null;
-  /** The new run, once started: its own result, its closed routes, its log and its meter. */
   readonly run: { readonly result: RunReplayResult; readonly table: readonly (RootColumn & ContextColumn)[]; readonly log: readonly Logged[]; readonly meter: RetainWork } | null;
   readonly record: ReplayRecord | null;
 }

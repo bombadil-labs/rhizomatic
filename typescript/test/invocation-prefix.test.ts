@@ -1,7 +1,3 @@
-// The two shorter-name cases from the 4.5 review (docs/alg2/status.md, "Root and call identities
-// landed"): a shorter name followed by bytes that spell the rest of an earlier name. The name
-// index must stop at the end of each name, never read the next field.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { hex, unhex } from "./hand.ts";

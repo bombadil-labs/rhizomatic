@@ -1,12 +1,3 @@
-// Slice 3.4 (docs/alg2/3-4-target-options.md): Target variants, Options, option cases and local
-// references in a checked row expression.
-//
-// Expected decisions, pairs and invalid edits come from vectors/alg2/relations.md §10 and the
-// brief. The keys are the 127 and 63 octets transcribed from vectors/alg2/typed-bytes.md §7. The
-// five hex pairs are copied from §10. Every expected count is derived by hand from the brief and
-// chapters 07 §1 and 11 §2, with the derivation written next to the assertion. Nothing is read
-// back from the witness and then asserted.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
@@ -21,9 +12,6 @@ import {
 } from "./helpers/expressions.ts";
 import { B, bool, list, N, none, num, option, record, set, some, T, target, text, tuple, type Ty } from "./helpers/types.ts";
 import { same } from "./helpers/values.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Helpers
 
 const SCALAR_KINDS = ["bool", "number", "text", "bytes", "time", "entity", "ref", "key", "external", "occurrence"] as const;
 const scalarType = (code: number): Ty => ({ kind: SCALAR_KINDS[code]! });
@@ -55,9 +43,6 @@ function checked(syntax: unknown, rowType: Ty | undefined, params: readonly Para
 /** Check and run an expression with no row and no parameters. */
 const evaluate = (e: unknown, m?: ExpressionWork) => run(checked(e, undefined, []), undefined, [], m);
 const shown = (v: Value) => inspectValue(v).value;
-
-// ---------------------------------------------------------------------------------------------
-// relations.md §10: did the row match, and was the result Text?
 
 const EMPTY = unhex(`${PREFIX} ${MAPPING_SCHEMA} 80`);
 assert.equal(FULL.length, 127);
@@ -209,9 +194,6 @@ describe("relations.md §10: did the row match, and was the result Text?", () =>
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Target variants
-
 const OCTETS = new Uint8Array(32).fill(0x2a);
 const SCALAR_INPUTS: readonly Target[] = [
   B(false),
@@ -356,9 +338,6 @@ describe("Target variants", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Nested locals, scope and runs
-
 describe("nested locals", () => {
   const n = (k: number) => lit(make(num, N(k)));
 
@@ -455,7 +434,6 @@ describe("nested locals", () => {
     assert.throws(() => run(ce, undefined, [["o", make(option(bool), none)]]), ExecutionLimit);
     assert.deepEqual(runExpression(ce, undefined, [["o", make(option(text), none)]]), { ok: false, reason: "invalid-binding" });
     assert.deepEqual(runExpression(ce, undefined, []), { ok: false, reason: "invalid-binding" });
-    // Injected and extracted Numbers keep the 3.3 comparison guard.
     const injectedStop = bin("eq", inject(1, lit(make(num, N(y)))), inject(1, lit(make(num, N(1n, y)))));
     assert.throws(() => evaluate(injectedStop), ExecutionLimit);
     assert.throws(() => evaluate(bin("eq", extract(1, inject(1, lit(make(num, N(y))))), someOf(lit(make(num, N(1n, y)))))), ExecutionLimit);
@@ -482,9 +460,6 @@ describe("nested locals", () => {
     assert.equal(pm.values.widths, 0);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Local limits: levels, supplied types and constructed sizes
 
 /** Option applied k times to Bool: k + 1 levels and k + 1 nodes. */
 const options = (k: number): Ty => (k === 0 ? bool : option(options(k - 1)));
@@ -564,9 +539,6 @@ describe("local limits with Options", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// The visit allowance of one check
-
 describe("the visit allowance of one check", () => {
   const decls: ParameterDeclaration[] = [["p", "value", bools(1_023)], ["q", "value", bools(1_023)]];
   let e10: unknown = bin("eq", param("p"), param("q"));
@@ -593,7 +565,6 @@ describe("the visit allowance of one check", () => {
       assert.equal(m.values.typeChecks, 1_048_576);
       assert.throws(() => checkExpression(bin("and", e10, extra), undefined, decls, shared), ExecutionLimit);
     }
-    // A shared meter accumulates. Each call starts a fresh allowance, so the fitting check fits again.
     assert.equal(shared.values.typeChecks, 3 * 1_048_576);
     checked(e10, undefined, decls, shared);
     assert.equal(shared.values.typeChecks, 4 * 1_048_576);
@@ -647,15 +618,10 @@ describe("the visit allowance of one check", () => {
     for (let i = 0; i < 3; i += 1) {
       const m = new ExpressionWork();
       assert.deepEqual(shown(run(ce, undefined, [["p", p], ["q", p]], m)), B(true));
-      // Binding checks compare each declared tuple with the separately built type of p:
-      // 1,024 visits per parameter, outside any check allowance.
       assert.equal(m.values.typeChecks, 2 * 1_024);
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// The cost of finding active binders
 
 describe("active binder lookups", () => {
   test("126 nested binders and one innermost reference to the outermost: 8,001 name comparisons", (t) => {

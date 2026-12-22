@@ -32,20 +32,10 @@ import { BODY_RESPONSE_TY, PROOF_RESPONSE_TY, PROOF_SIGNER } from "./endpoint.ts
 import { copyEndpointRef } from "./rule-session.ts";
 import { ruleInspectionBudget, ruleSiteRoot, ruleTestRoot, type RuleView } from "./rule-item.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Correction rules on supplied incoming rows (docs/alg2/4-13-incoming.md), endpoint fields
-// (docs/alg2/4-14-endpoints.md) and source pointers (docs/alg2/4-15-source-pointers.md), for the
-// Basis calculation.
-// Nothing here checks a group, a Header or a source row as judgeRule or prepareSource does: a
-// calculation keeps every supplied row the 4.11 row check admitted, positions and contexts as they
-// are, takes each selected field and each source union from the caller's reads.
-
 /** What a calculation judgment found at each exists or correlate site, flat in test then tree order,
  * null at a site of another kind. Private to this module; ../calculation.ts reads it through
  * calculationExistsSite, calculationCorrelateSite and their row accessors. */
 const calculationFound = new WeakMap<CalculationPair, readonly (ExistsFound | CorrelateFound | null)[]>();
-/** The bound parameters of a calculated pair's correction instance and the rows of its source read,
- * by reference, for the rule inspections of docs/alg2/3-55-rule-items.md. */
 const calculationJudged = new WeakMap<CalculationPair, { readonly params: readonly P[]; readonly sources: readonly (readonly P[])[] | null }>();
 
 /** Where a calculated pair sits: its correction and pair numbers and the correction's instance and instruction. */
@@ -71,11 +61,6 @@ function calculationView(plan: CheckedRule, pair: CalculationPair, place: Calcul
 
 type InspectionBudget = ReturnType<typeof ruleInspectionBudget>;
 
-/**
- * The outer test of a calculated pair (spec/alg2/corrections.md), for ../calculation.ts: `budget`
- * comes from ruleInspectionBudget after the handle check, the correction and pair from its
- * numbering. See judgmentTestItems.
- */
 export function calculationRuleTest(
   plan: CheckedRule, pair: CalculationPair, place: CalculationRulePlace, budget: InspectionBudget, test: unknown,
 ): ItemInspection<"rule"> {
@@ -90,13 +75,6 @@ export function calculationRuleSite(
   return ruleSiteRoot(calculationView(plan, pair, place), test, site, root, coordinates, budget.meter, budget.limits);
 }
 
-/**
- * One exists site of a calculated pair (docs/alg2/3-48-program-grants.md, "Follow demand in both
- * directions"): the typed key E, kept on a miss, the complete equal group and the hits, each as
- * zero-based positions in the operand relation, or null at a site of another kind. Direct
- * positional reads of what the judgment retained. Bad positions throw RangeError and a pair this
- * module did not produce TypeError.
- */
 export function calculationExistsSite(
   plan: CheckedRule, pair: CalculationPair, test: number, site: number,
 ): { readonly operand: number; readonly key: Value; readonly group: number[]; readonly hits: number[] } | null {
@@ -130,14 +108,6 @@ export function calculationExistsRow(
   return { row: construct(siteRelation(p, x.relation).row, row), key: construct(x.left!.ty, index.keys[position]!) };
 }
 
-/**
- * One correlate site of a calculated pair (docs/alg2/3-49-program-correlate.md, "One read can give
- * different witnesses"): its operand appearance, the sizes of the pair's source union and of the
- * operand, every satisfying combination [i, j] in i then j order (i a union row of the pair's source
- * read, j a zero-based position in the operand) and each source row with a hit once, ascending; or
- * null at a site of another kind. Direct reads of what the judgment retained. Bad positions throw
- * RangeError and a pair this module did not produce TypeError.
- */
 export function calculationCorrelateSite(
   plan: CheckedRule, pair: CalculationPair, test: number, site: number,
 ): { readonly operand: number; readonly sources: number; readonly size: number; readonly combinations: [number, number][]; readonly witnesses: number[] } | null {
@@ -208,24 +178,12 @@ export interface CalculationVisit {
 /** A fixed-width index key: one UTF-16 unit per octet, so equal Refs give equal strings. */
 const refIndexKey = (ref: Uint8Array): string => Buffer.from(ref.buffer, ref.byteOffset, ref.length).toString("latin1");
 
-/**
- * The correction rules of one Basis calculation. `bind` binds a checked rule once in its own
- * instance: completely, as bindRule binds, or sparsely at the root, where a declaration may stay
- * unbound only when no node of any test or site refers to it. Nothing is filled in. It gives null
- * for a binding that fails those checks and never a BoundRule. `visit` groups the responses of one
- * target, then takes each pair in encounter order: its selected fields from the caller (a rule with
- * endpoint fields), its resolved pair of the plan's exact type within the caller's node limit, the
- * rows of its source read from the caller (a pointer or correlate site), and its judgment under the
- * bound rule on the shared allowance.
- */
 export function calculationRules(program: ProgramOccurrences, limits: RuleLimits) {
   const shared: RunBudget = { ...ruleBudget(limits), program };
   return Object.freeze({
     bind(plan: CheckedRule, bindings: readonly Binding[], sparse: boolean, meter: RuleWork, relations: readonly Value[] = []) {
       const p = openRule(plan);
       if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
-      // Its exists and correlate sites read the actual operands of this instance
-      // (docs/alg2/3-48-program-grants.md, 3-49-program-correlate.md).
       const xm = RuleWork.expressionMeter(meter);
       const supplied = readBindings(bindings, p.decls);
       if (supplied === undefined) return null;
@@ -255,15 +213,6 @@ export function calculationRules(program: ProgramOccurrences, limits: RuleLimits
         parameters: Object.freeze(presentBindings(p.decls.names, values).map((b) => Object.freeze(b) as Binding)),
         /** The first flat site of each test, then the total. */
         base: p.base,
-        /**
-         * Group the responses of one visit at Ref(target), then judge each pair once in encounter
-         * order. Pairs follow first source encounter over the responses in order and their rows
-         * in local order. Each group keeps every distinct Pointer under full typed equality,
-         * ordered by one stable counted merge sort and deduplicated by adjacent comparison, with
-         * every contributor in encounter order. Every test runs; a matching site evaluates every
-         * member of the pair's group and a pointer site every row of its source read, p bound to
-         * the row's Pointer; all hits are kept, each in its own domain.
-         */
         visit(target: Uint8Array, responses: readonly Value[], hooks: CalculationVisitHooks, vm: ValueWork): CalculationVisit {
           const index = new Map<string, number>();
           const sources: Uint8Array[] = [];
@@ -390,18 +339,7 @@ export interface CalculationProjection {
   readonly rowElements: Uint32Array;
 }
 
-/**
- * The field Value of one complete endpoint read of a Basis calculation (docs/alg2/4-14-endpoints.md,
- * "At a visit", item 4), from its checked one-key union. A body union gives None when empty and Some
- * of the borrowed Header of its single row otherwise: 4.11 already admitted a single Header per Ref
- * across the table, so a second row is an internal fault. A proof union gives the Set(Key) of the
- * distinct signer fields in unsigned key octet order, the empty Set when empty. The rows of a typed
- * proof union follow the opaque Bytes of each proof, so their signers come in any order: one stable
- * merge sort of the row positions by signer (a logarithmic number of rounds, each comparison
- * counted), then one adjacent comparison per row after the first. Every row keeps its element and
- * every element its rows in union order. Nothing is decoded, verified or copied; the signers and the
- * Header are borrowed.
- */
+/** Projects a complete endpoint read: body union gives Option(Header); proof union sorts row positions stably by signer since typed proof rows sort by opaque Bytes. */
 export function projectCalculationRead(
   index: "body" | "proof", union: Value, vm: ValueWork, counts: { elements: number; signerComparisons: number },
 ): CalculationProjection {
@@ -455,32 +393,15 @@ export function projectCalculationRead(
 /** The pointers response type for the key {ref Ref}, with no rows. */
 const POINTERS_EMPTY: Value = construct(POINTERS_RESPONSE_TY, Object.freeze([]));
 
-/**
- * The one-key union of the c individually valid component responses of one pointers(n) read
- * (docs/alg2/3-36-acquire-pointers.md), by buildUnion over the single key {ref = Ref(address)}: the
- * same merge, links, typed row order and node limit as a strict read, without the implied-row
- * test, which the instruction runs once over all of its demands. Each response must be a checked
- * Set({key {ref Ref}, value Pointer}).
- */
 export function sourceUnion(address: Uint8Array, responses: readonly Value[], width: number, meter: ValueWork, work: StrictWork): BuiltUnion {
   return buildUnion(pointersKeys(address, meter), POINTERS_EMPTY, responses, width, meter, work);
 }
 
-/**
- * The prepared input of one complete pointers(n) read: prepareSource on Ref(address) and the
- * read's checked union, the empty Set included. Each read is prepared once and shared by all its uses.
- */
 export function prepareSourceRead(address: Uint8Array, union: Value, meter: SourceWork): SourcePointers {
   return prepareSource(construct(D_REF, copyEndpointRef(address)), union, meter);
 }
 const sourcePayloads = new WeakMap<CalculationSource, readonly (readonly P[])[]>();
 
-/**
- * The calculation source of one checked keyed pointers(n) union: one Pointer Value per row and the
- * borrowed payloads a pointer site runs on. Nothing is checked beyond the response type: a position
- * no body could carry, a role outside the request or a row the incoming answers do not imply is
- * kept as supplied (prepareSource keeps its own checks for its own callers).
- */
 export function projectCalculationSource(union: Value, vm: ValueWork): CalculationSource {
   const u = open(union);
   if (!typeEqual(vm, POINTERS_RESPONSE_TY, u.type)) throw new Error("a source read has the pointers response type");

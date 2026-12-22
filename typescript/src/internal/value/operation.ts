@@ -1,4 +1,4 @@
-// Checks relation operations: spec/alg2/07-relations.md §§1–6.
+// Relation operation checking: spec/alg2/07-relations.md §§1–6.
 
 import { Unimplemented } from "../../restricted.ts";
 import { MAX_OPERATION_COMPONENTS, MAX_OPERATION_STEPS } from "../limits.ts";
@@ -17,73 +17,6 @@ import {
 import {
   checkSyntax, Compile, compile, declared, instruction, isRowType, parametersRead, relationOperand,
 } from "./expression.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Filter and project a supplied relation: spec/alg2/07-relations.md §§1–2 and 6, 09 §§1–2 and
-// 11 §§1–3 under docs/alg2/3-5-filter-project.md. Match two supplied relations: 07 §§1, 3 and 6
-// under docs/alg2/3-6-match.md. Join them: the same sections under docs/alg2/3-7-join.md. Attach
-// a unique match: the same sections, 09 §4 and 10 §§1–2 under docs/alg2/3-8-attach.md. Expand an
-// Option, Set or List per row: 07 §§1–2 and 6, 01 §1, 09 §§1–2 and 4 and 11 §§1–3 under
-// docs/alg2/3-10-expand.md.
-//
-// checkOperation checks one `where`, `project`, `match`, `join`, `attach` or `expand` operation item against parameter
-// declarations, before any argument exists. Each relation operand names a relation parameter of
-// type Set(R). Each expression is checked once with its own current row, borrowed from that
-// declaration. runOperation binds every parameter once, then evaluates each expression once per
-// distinct row of its operand in the value order. The run keeps the checked operation, the bound
-// inputs, the result and the immediate row links together: each where decision, true or false,
-// every project contributor grouped by result row, for match each left key, its complete group
-// of right rows and its decision, for join the same keys and groups with both input positions
-// of every pair, and for attach the same keys and groups with the left position and the right
-// position or explicit miss of every result row, and for expand what the expression returned for
-// each input row, its range of result rows and the input and list position of every result row.
-// Positions are zero-based in the retained ordered sets.
-//
-// Slice 3.59 (docs/alg2/3-59-union.md) adds `["union", [A], [B]]` to the same interface: arity three,
-// A then B as relation operands, then exact equality of the two row types by a full structural walk
-// under the check's visit allowance, names included, even when one declaration fills both roles. It
-// keeps A's Set type and has no expression, so it reads no value parameter and checks or executes no
-// occurrence. The run merges the two checked inputs in chapter 01 order: one whole-row comparison
-// of the two current rows, the earlier emitted, both advanced on equality, then the remaining tail
-// with no comparison; at most max(0, m + n − 1) comparisons under the run's component allowance.
-// Each distinct row is sized as it is admitted, tail included, against the union's own 65,536
-// nodes (type, Set payload and each emitted row's full payload), before the next comparison; a stop
-// throws ExecutionLimit with no partial run. Rows are shared, never copied or re-encoded. The run
-// keeps both bound inputs (input, rightInput, inputRow, rightRow) and, per result position, its left
-// and right input position or none: m + n links in two arrays of the result's length.
-// OperationRun.unionSources reads one position's two links in constant work; links() gives every
-// position under the bulk convention. A union has no expression root, so every item inspection and
-// every key, group, pair, attachment or expansion accessor refuses it with TypeError. In a program
-// it shares the operand rules of join (docs/alg2/3-7-join.md): both operands charged before the
-// merge, one operand in both roles bound once.
-//
-// Slice 3.61 (docs/alg2/3-61-reach.md) adds `["walk", [K], [A]]` (07 §5): arity three, K then A as
-// relation operands. K's row is exactly the record {vertex T} and A's exactly {from T, to T}, names
-// compared as Text, then both endpoint types compared with T by a full structural walk under one
-// allowance of the check's visits, each endpoint walked even when it shares T's checked tree. T can
-// be any legal field type. The result keeps K's Set type. A walk has no expression, so it reads no
-// value parameter and checks or executes no occurrence; a self walk fails the schema check. The run
-// takes the m seed rows and n edge rows and indexes their N = m + 2n vertex positions once: a stable
-// merge sort of the positions by whole vertex comparison (01 §1), then one comparison of each
-// adjacent pair to group equal vertices, ids assigned in typed order: at most N⌈log2 N⌉ + N − 1
-// comparisons, every component under the run's fresh 1,048,576 component allowance. Outgoing ranges
-// by source id are filled in edge order. The traversal marks on enqueue, starts from the seeds in
-// seed order and uses an iterative queue: one vertex visit per reached vertex and one edge visit per
-// edge from a reached source (ExpressionWork.vertexVisits and edgeVisits), with no recursion, path
-// enumeration or pair matrix. Only once the traversal completes is the output sized from stored
-// sizes: the result type, the Set payload node and per reached vertex its record and full vertex
-// payload, against the walk's own 65,536 nodes (no shared result allowance). A stop throws
-// ExecutionLimit with every visit already counted and no partial run or links. The result rows
-// follow id order, which is typed order: a seed's own row, or a fresh record sharing the vertex
-// payload of the first position in its group. Links: each seed's result position; per result
-// position its seed position or none and every incoming edge whose source was reached, in
-// increasing edge position (a compact incoming table filled in edge order); per edge position its
-// source and destination result positions when its source was reached, otherwise no contribution.
-// OperationRun.walkSeed, walkSources and walkEdge read one position in constant work plus what they
-// return; links() gives the bulk convention. Storage outside the meters: N positions and ids, the
-// outgoing and incoming tables, one mark and one queue entry per vertex and one result position per
-// vertex, all typed integer arrays (OperationRun.walkStorage). Inside a program a walk shares the
-// operand rules of union: both operands charged before the operation, even with no seeds.
 
 /** Executed expression occurrences across all rows of one operation run, inclusive. */
 export { MAX_OPERATION_STEPS };
@@ -115,34 +48,6 @@ export function operationType(operation: CheckedOperation): ValueType {
   return showType(openOperation(operation).result);
 }
 
-/**
- * Checks `["where", [name], E]`, `["project", [name], E]` (docs/alg2/3-5-filter-project.md,
- * "Check and run one operation") or `["match", [A], [B], E, F, mode]`
- * (docs/alg2/3-6-match.md, "Check and run"). Every declaration is checked first, under the
- * shared allowance of expanded type nodes, each counted once. Then the item: its tag and exact
- * arity, the mode of a match, each relation operand in order and each expression in order.
- * where requires Bool and keeps the input Set type. project requires a record or tuple S and
- * infers Set(S), checked against 128 levels and 65,536 type nodes even when no row will ever
- * exist. match checks E with current row R of A, then F with current row S of B, under one
- * allowance of occurrences, supplied type nodes and structural visits, and requires exactly
- * the same key type. It keeps the type Set(R) of A. `["join", [A], [B], E, F]`
- * (docs/alg2/3-7-join.md, "Check and run") checks as match does without a mode and infers
- * Set({left R, right S}), whose row type counts R and S per appearance, so a self join includes
- * the row type twice; the declaration still counts once. `["attach", [A], [B], E, F]`
- * (docs/alg2/3-8-attach.md, "Check one operation") checks as join does and infers
- * Set({left R, right Option(S)}); the extra Option counts in depth and expanded size even when
- * no row will ever exist. `["expand", [A], E]` (docs/alg2/3-10-expand.md, "Check and run one
- * expansion") checks E once with current row R of A and requires Option(T), Set(T) or List(T). It
- * infers Set({left R, value T}) for the first two and Set({left R, position Number, value T}) for
- * a List, checked against 128 levels and 65,536 type nodes even when no row will ever exist, R and
- * T counted on each appearance. `["union", [A], [B]]` (docs/alg2/3-59-union.md) checks arity
- * three, A then B, then exact row type equality by a full structural walk, and keeps A's Set type.
- * `["walk", [K], [A]]` (docs/alg2/3-61-reach.md) checks arity three, K then A, K's row exactly
- * {vertex T}, A's exactly {from T, to T} with both endpoints walked against T, and keeps K's Set type.
- * A fault gives invalid-program with no plan.
- * Another instruction tag or an earlier-instruction operand throws Unimplemented. No expression
- * form is deferred (docs/alg2/3-58-bytes.md). Local limits throw ExecutionLimit. Host errors propagate.
- */
 export function checkOperation(
   item: unknown,
   parameters: readonly ParameterDeclaration[],
@@ -152,15 +57,6 @@ export function checkOperation(
   return checkOperationIn(item, parameters, meter, undefined);
 }
 
-// ---------------------------------------------------------------------------------------------
-// The program hook (docs/alg2/3-39-policy.md). Only ./internal/program.ts uses it.
-
-/**
- * checkOperation for one where, project or match instruction of a program. The caller has
- * already replaced each relation operand by a declared relation of its own, so earlier results
- * arrive as ordinary relation declarations. Embedded literals and type items stay in the
- * decoded tree until the compiler reaches them. A binder must also avoid the whole namespace.
- */
 export function checkProgramOperation(
   item: unknown,
   parameters: readonly ProgramDeclaration[],
@@ -249,14 +145,6 @@ function checkOperationIn(
   });
 }
 
-/**
- * `["union", [A], [B]]` (docs/alg2/3-59-union.md, "Combine two relations"), after the declarations:
- * exact arity three, A then B resolved as relation operands, then exact equality of the two row
- * types under one allowance of MAX_CHECK_VISITS structural visits. The walk compares the full
- * structure, names included, even when both operands share one declaration or one checked tree. The
- * result keeps A's Set type. No expression, key, binder or mode exists, so a union checks no
- * occurrence and reads no value parameter.
- */
 function checkUnion(b: Build, xm: ExpressionWork, decls: Declarations, item: readonly unknown[]): CheckedOperation {
   const at = relationOperand(b, xm, decls, item[1]);
   const secondAt = relationOperand(b, xm, decls, item[2]);
@@ -270,14 +158,6 @@ function checkUnion(b: Build, xm: ExpressionWork, decls: Declarations, item: rea
   }));
 }
 
-/**
- * `["walk", [K], [A]]` (docs/alg2/3-61-reach.md, "Follow supplied edges", item 1), after the
- * declarations: exact arity three, K then A resolved as relation operands. Then K's row must be a
- * record whose only name is vertex, and A's a record whose only names are from and to, each name
- * compared as Text; then from and to are each compared with vertex's type T by a full structural
- * walk under one allowance of MAX_CHECK_VISITS, even when they share one checked tree. A tuple, an
- * extra or renamed field, or any type difference is invalid-program. The result keeps K's Set type.
- */
 function checkWalk(b: Build, xm: ExpressionWork, decls: Declarations, item: readonly unknown[]): CheckedOperation {
   const at = relationOperand(b, xm, decls, item[1]);
   const edgesAt = relationOperand(b, xm, decls, item[2]);
@@ -305,12 +185,6 @@ function checkWalk(b: Build, xm: ExpressionWork, decls: Declarations, item: read
 const WALK_SEED_NAMES: readonly string[] = Object.freeze(["vertex"]);
 const WALK_EDGE_NAMES: readonly string[] = Object.freeze(["from", "to"]);
 
-/**
- * The result type of expand for row type R and the type of its expression: Set({left R, value T})
- * for Option(T) or Set(T), and Set({left R, position Number, value T}) for List(T). The names are
- * in name order. R and T are shared, so a part they have in common counts on each appearance.
- * Any other expression type is invalid.
- */
 function expandedType(row: Ty, selection: Ty): Ty {
   const k = selection.k;
   if (k !== OPTION && k !== SET && k !== LIST) throw new Invalid();

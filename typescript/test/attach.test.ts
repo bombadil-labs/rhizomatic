@@ -1,13 +1,3 @@
-// Slice 3.8 (docs/alg2/3-8-attach.md): attach at most one right row to every left row. A miss
-// gives None, a singleton gives Some of the whole right row, and the first requested group of
-// two or more distinct right rows refuses the whole operation `ambiguous`.
-//
-// Expected rows, positions, keys, groups, projections, sizes and digests come from
-// vectors/alg2/relations.md §§4 and 14, spec/alg2/07-relations.md §§3 and 6 and the brief. Row
-// orders follow the value order of spec/alg2/01-values.md §1 and are derived by hand next to each
-// assertion. Every size is derived from the node counting rules of docs/alg2/3-1-typed-keys.md
-// and the formula of the brief, not read back from the witness.
-
 import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
@@ -38,9 +28,6 @@ import {
   B, bool, entity, list, N, none, num, option, record, ref, set, some, T, text, time, Tm, tuple, typeLevelCount, typeNodeCount, type Ty,
 } from "./helpers/types.ts";
 import { expectDigest, json, make, same, TRUE } from "./helpers/values.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Helpers
 
 /** The row type of an attachment of rows R and S, as 07 §3 names it. */
 const attachedRow = (r: Ty, s: Ty): Ty => record(["left", r], ["right", option(s)]);
@@ -76,9 +63,6 @@ function links(r: OperationRun): AttachLinks {
 function rights(r: OperationRun): (number | null)[] {
   return links(r).attached.map(([, j]) => j);
 }
-
-// ---------------------------------------------------------------------------------------------
-// relations.md §§12 and 14: the seven tools and four mappings
 
 const mappingKey = record(["context", option(text)], ["filing", text], ["role", text]);
 // id precedes mapping.
@@ -420,9 +404,6 @@ describe("relations.md §14: is the mapping unique?", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// relations.md §4 and the rest of the brief's §4 cases
-
 describe("relations.md §4: unique lookup, pointer rows and empty records", () => {
   const aRow = record(["review", ref], ["run", entity]);
   const bRow = record(["run", entity], ["use", ref]);
@@ -522,9 +503,6 @@ describe("relations.md §4: unique lookup, pointer rows and empty records", () =
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Static refusals and bindings
-
 describe("static refusals and bindings", () => {
   const numRow = record(["v", num]);
   const AB: ParameterDeclaration[] = [["A", "relation", set(numRow)], ["B", "relation", set(numRow)]];
@@ -581,9 +559,6 @@ describe("static refusals and bindings", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evaluation order, shared allowances and the first ambiguous lookup
 
 const flagRow = record(["flags", list(bool)]);
 const flagList = (n: number) => Array.from({ length: n }, () => B(true));
@@ -646,7 +621,6 @@ describe("evaluation order and shared allowances", () => {
       assert.equal(stop.attachments, 0);
       assert.equal(stop.executed, MAX_OPERATION_STEPS);
     }
-    // A shared meter keeps counting; each run has fresh allowances.
     assert.equal(opRan(op, args, m).resultSize, 512);
     assert.equal(m.executed, 2 * MAX_OPERATION_STEPS);
   });
@@ -662,8 +636,6 @@ describe("evaluation order and shared allowances", () => {
     assert.equal(m.values.components, 3 * 1024);
     assert.equal(m.attachments, 0);
     report(t, "first lookup ambiguous", m);
-    // Looking up every request first, as the 3.7 join does, needs 2 + 1,023 comparisons of
-    // 1,024 components: 1,049,600, past the allowance of 1,048,576.
     const join = new ExpressionWork();
     assert.throws(() => runOperation(checkedOp(joinOf("A", "B", param("k"), param("k")), decls), args, join), ExecutionLimit);
     assert.equal(join.pairs, 0);
@@ -684,10 +656,6 @@ describe("evaluation order and shared allowances", () => {
   });
 
   test("a limit reached during the lookup that would be ambiguous still stops", (t) => {
-    // The left key burns 512 equalities of two 1,919-flag lists, 1,920 components each:
-    // 983,040. Each key is k of 32,767 flags, so a comparison of two keys visits 32,768. Sorting
-    // the two right keys and grouping them take 65,536, reaching 1,048,576 exactly. The single
-    // lookup, into the ambiguous group, crosses the allowance.
     const decls: ParameterDeclaration[] = [...II, ["k", "value", list(bool)], ["p", "value", list(bool)], ["q", "value", list(bool)]];
     const burn = doubled(bin("eq", param("p"), param("q")), 9);
     const op = checkedOp(attachOf("A", "B", ["if", burn, param("k"), param("k")], param("k")), decls);
@@ -706,9 +674,6 @@ describe("evaluation order and shared allowances", () => {
     assert.equal(one.values.components, 983_040 + 32_768);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// The size bound: docs/alg2/3-8-attach.md, "Decide uniqueness, then form rows" step 3
 
 describe("the size bound", () => {
   // Constant keys. Result type with {id Time} on the left and {flags List(Bool)} on the right:
@@ -816,9 +781,6 @@ describe("the size bound", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Types at their limits: brief step 4
-
 describe("result types at their limits", () => {
   const nested = (d: number): Ty => (d === 2 ? record(["v", bool]) : record(["v", nested(d - 1)]));
   const AB = (l: number, r: number): ParameterDeclaration[] => [["A", "relation", set(nested(l))], ["B", "relation", set(nested(r))]];
@@ -865,9 +827,6 @@ describe("result types at their limits", () => {
     assert.equal(m.attachments, 0);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Brief step 5: 4,096 rows per side
 
 describe("4,096 rows per side", () => {
   test("on id: every link, 24,584 nodes within 262,144 comparisons; on a constant, ambiguous", (t) => {

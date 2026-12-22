@@ -1,9 +1,3 @@
-// Hand fixtures for slice 4.12 (docs/alg2/4-12-calculation.md): claims assembled by the hand
-// encoder of ./basis-fixture.ts, the full local pipeline (4.9 decode at the claim's own digest,
-// 4.11 prerequisites against an independently resolved graph, then the calculation) and small
-// helpers. Every expected decision in the tests is derived from the text of the cases and a hand
-// model before the witness runs; nothing here derives an expectation from the witness.
-
 import assert from "node:assert/strict";
 import type { BasisItem } from "../src/basis.ts";
 import { calculateBasis, CalculationWork, type BasisCalculation, type CalculateBasis } from "../src/calculation.ts";
@@ -16,14 +10,12 @@ export { concatenation } from "./helpers/cbor.ts";
 
 export { fresh };
 
-/** The 4.11 description of a claim, asserted. */
 export function inputsOf(item: string | BasisItem, graph: ProgramGraph, meter: InputsWork = new InputsWork()): BasisInputs {
   const r = checkBasisInputs(typeof item === "string" ? fresh(item) : item, graph, meter);
   assert.ok(r.ok, "the prerequisites hold");
   return r.inputs;
 }
 
-/** Where the local pipeline stops: "inputs" at 4.11, "fail" at the calculation, or "pass". */
 export function stage(item: string | BasisItem, graph: ProgramGraph, meter: CalculationWork = new CalculationWork()): "inputs" | "fail" | "pass" {
   const r = checkBasisInputs(typeof item === "string" ? fresh(item) : item, graph);
   if (!r.ok) return "inputs";

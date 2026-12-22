@@ -1,5 +1,3 @@
-// The same checked handles can participate in later bindings. Even a direct import of
-// a helper used to assemble the root must preserve the pin, Ref, prefix and argument.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bindRootWith, graphProgram, programPin, PROGRAM_LIMITS } from "../src/internal/program.ts";

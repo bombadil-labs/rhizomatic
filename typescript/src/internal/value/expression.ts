@@ -1,4 +1,4 @@
-// Checks row expressions against their declarations: spec/alg2/07-relations.md §1.
+// Row expression checking: spec/alg2/07-relations.md §1.
 
 import { ExecutionLimit, Unimplemented } from "../../restricted.ts";
 import { MAX_NODES, MAX_TYPE_LEVELS } from "../limits.ts";
@@ -24,18 +24,6 @@ import {
   X_SET, X_SOME, X_SUB,
 } from "./plan.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Row expressions: spec/alg2/07-relations.md §1 and 11 §2 under docs/alg2/3-3-row-keys.md,
-// extended by docs/alg2/3-4-target-options.md with Target variants, Options, option cases and
-// local references.
-//
-// checkExpression checks one expression of the supported subset against an optional current record
-// type and a sequence of parameter declarations, before any row exists. It compiles the caller's
-// arrays into private frozen nodes and returns a reusable checked expression or invalid-program.
-// runExpression binds checked Values by name, checks every binding, then evaluates. Nodes carry
-// their static types, so evaluation compares, selects and constructs payloads directly. It
-// never rebuilds, copies or walks a supplied value to bind it or to take a part of it.
-
 /** Expression levels with the root at one, and expression occurrences per check, inclusive. */
 export const MAX_EXPRESSION_LEVELS = 128;
 export const MAX_EXPRESSION_OCCURRENCES = 65_536;
@@ -49,18 +37,14 @@ export type CheckExpressionResult =
 export type RunExpressionResult =
   | { readonly ok: true; readonly value: Value }
   | { readonly ok: false; readonly reason: "invalid-binding" };
-/** The 256 exact Numbers n/1 of an octet, both widths one, zero included. Immutable and shared by
- * every selected List (docs/alg2/3-58-bytes.md, item 2). */
+/** Shared immutable Numbers 0/1..255/1 for Bytes.octets. */
 export const OCTET_NUMBERS: readonly Num[] = Object.freeze(Array.from({ length: 256 }, (_, i) => Object.freeze({ n: BigInt(i), d: 1n, wn: 1, wd: 1 })));
 
 const COMPARISONS = ["eq", "ne", "lt", "le", "gt", "ge"] as const;
-/** The two components of Bytes (01 §1, docs/alg2/3-58-bytes.md, item 1). */
 const BYTES_COMPONENTS: readonly string[] = Object.freeze(["media", "octets"]);
-/** The two components of Occurrence (01 §1, docs/alg2/3-57-occurrences.md, item 2), in payload
- * order: the selector's position is the component position. */
+/** Payload order: index equals component position. */
 const OCCURRENCE_COMPONENTS: readonly string[] = Object.freeze(["ref", "position"]);
-/** The three Text components of External (01 §1, docs/alg2/3-56-reference-prefixes.md, item 1), in
- * payload order: the selector's position is the payload position. */
+/** Payload order: index equals component position. */
 const EXTERNAL_COMPONENTS: readonly string[] = Object.freeze(["scheme", "locator", "version"]);
 
 /** A fresh copy of the inferred result type. */
@@ -72,24 +56,6 @@ export function isRowType(ty: Ty): boolean {
   return ty.k === RECORD || ty.k === TUPLE;
 }
 
-/**
- * Checks a row expression, including Target and Option forms, exact arithmetic and the List and Set
- * constructors (slices 3.3, 3.4, 3.12, 3.13 and 3.52), the External components and has prefix
- * (3.56), Occurrence construction and components (3.57) and the Bytes components (3.58). checkSummary uses this compiler for each
- * reducer operand. A constructor checks its arity, then T as `none` reads its type, then the items
- * array, its length against the remaining occurrences before any entry is read, then each item left
- * to right against T by full type equality, then the inferred List(T) or Set(T) against the 3.1
- * limits, even with no items.
- * The current record type and the
- * declarations are checked first, in order, under one shared allowance of expanded type nodes
- * that each type supplied to `none` also draws on. Then the tree is checked depth first, left
- * to right, each node after its operands. A case requires an Option operand before its arms are
- * checked, and checks its binder after its None arm and before its Some arm. The first fault
- * decides: invalid-program or ExecutionLimit at a local limit. No scalar component is deferred
- * (docs/alg2/3-58-bytes.md). Every arm and every declaration is checked. Each call has its own allowance of MAX_CHECK_VISITS structural
- * type visits, whatever the meter has already counted. Host errors propagate. A non-Value object
- * whose prototype chain includes Value.prototype is a forged handle (TypeError).
- */
 export function checkExpression(
   syntax: unknown,
   row: ValueType | undefined,
@@ -119,7 +85,6 @@ export function checkSyntax<T>(meter: ExpressionWork, check: (b: Build) => T): T
   }
 }
 
-/** The declarations, then the charge for every type node this check has read so far. */
 export function declared(b: Build, meter: ExpressionWork, parameters: unknown, program: boolean): Declarations {
   const decls = declarations(b, meter, parameters, program);
   ExpressionWork.declarationNodes(meter, MAX_NODES - b.remaining);
@@ -177,11 +142,6 @@ export function declarations(b: Build, xm: ExpressionWork, input: unknown, progr
   });
 }
 
-/**
- * One reading of expression syntax: the occurrences left and the arrays on the current path. Two
- * readers share it. Compile types an expression. Resolve first copies the syntax of a whole rule,
- * so that a rule stops at the same place as an expression would.
- */
 export abstract class SyntaxReader {
   remaining = MAX_EXPRESSION_OCCURRENCES;
   readonly path = new Set<object>();
@@ -195,7 +155,6 @@ export abstract class SyntaxReader {
     this.xm = xm;
     this.context = context;
   }
-  /** Charges one occurrence to this reader's own counter. */
   protected abstract count(): void;
 
   /** A supplied count of operands, each at least one occurrence, checked before any is read. */
@@ -290,10 +249,7 @@ export class Compile extends SyntaxReader {
   }
   protected override count(): void { ExpressionWork.checked(this.xm); }
 
-  /**
-   * Begins the arguments of one correction form. The outer binders stay reserved but unreadable
-   * inside all of them (11 §4). Returns what endArguments restores.
-   */
+  /** Outer binders stay reserved but unreadable inside correction-form arguments (spec/alg2/11-program-bytes.md §4). */
   beginArguments(): Pick<Compile, "row" | "binders" | "binderTypes"> {
     const outer = { row: this.row, binders: this.binders, binderTypes: this.binderTypes };
     this.inPredicate = true;
@@ -322,7 +278,6 @@ function node(op: number, ty: Ty, kids: readonly Node[], at = 0, p: P = NONE, si
   return Object.freeze({ op, ty, kids: Object.freeze(kids), at, p, size });
 }
 
-/** A constructor's type, with its expanded size and levels checked against the 3.1 limits. */
 function constructed(c: Compile, ty: Ty, kids: readonly Node[], op = X_RECORD, at = 0): Node {
   const size = typeNodes(ty);
   ExpressionWork.inferred(c.xm, size);
@@ -366,15 +321,13 @@ function isReserved(c: Compile, name: string): boolean {
 /** The four endpoint fields of 11 §4 in Text order, with weights 1, 2, 4 and 8. */
 export const ENDPOINTS: readonly string[] = Object.freeze(["sourceHeader", "sourceSigners", "targetHeader", "targetSigners"]);
 
-// A type a rule's resolution pass already read and checked, with its declaration nodes charged
-// (docs/alg2/3-32-endpoints.md). Only that pass makes one, so ordinary syntax never holds one.
 export class CheckedTypeInput {
   readonly #ty: Ty;
   constructor(ty: Ty) {
     this.#ty = ty;
     Object.freeze(this);
   }
-  /** The checked type, or undefined for anything else. A brand check calls no host code. */
+  /** Returns the checked type, or undefined for anything else. */
   static of(x: unknown): Ty | undefined {
     return typeof x === "object" && x !== null && #ty in x ? x.#ty : undefined;
   }
@@ -604,10 +557,6 @@ export function compile(c: Compile, syntax: unknown, level: number): Node {
     }
     case "exists":
     case "correlate": {
-      // Only in a test of a rule, never inside an argument of a correction form (11 §4). A is [name]
-      // for a declared relation; a value parameter of the same type never supplies it. For exists E
-      // sees the pair, for correlate the record {p, pair}. F sees one row of G. The predicate sees
-      // {g, pair} for exists and {g, p, pair} for correlate.
       if (c.sites === undefined || c.inPredicate) throw new Invalid();
       arity(5);
       const correlate = tag === "correlate";
@@ -681,17 +630,10 @@ function siteNode(c: Compile, site: Site): Node {
   return result;
 }
 
-/** The type supplied to `none`, `list` or `set`. In a rule the resolution pass has already read and charged it. */
 function suppliedType(c: Compile, supplied: unknown): Ty {
   return CheckedTypeInput.of(supplied) ?? c.type(supplied);
 }
 
-/**
- * checkExpression for one value argument of a call in a program (docs/alg2/3-41-calls.md): no
- * current row, only the caller's value parameters declared, the program's resolvers and whole local
- * namespace, under the landed standalone allowances of one expression check. Invalid-program, or a
- * checked expression whose type the caller compares with the formal's.
- */
 export function checkProgramExpression(
   syntax: unknown,
   parameters: readonly ProgramDeclaration[],

@@ -1,13 +1,3 @@
-// Slice 3.65 (docs/alg2/3-65-census.md), evidence 1: Census of vectors/alg2/replay.md §54 on the bodies
-// of discovery §9, rebuilt byte for byte; the six items by hand; Positions from actual links both ways
-// on execution and on a calculation of the transported Basis; offline verification with the original
-// routes closed; the four levels, each only under its own invocation; the 32-run grid with its seven
-// columns; the probe-only selection; 0a's typed misses against a commitment, null and a missing entry;
-// 0b's unavailable report; and both key relations of typed bytes §2, supplied and computed. Every
-// expected figure is derived before the witness runs: the program by the hand encoders of
-// ./census-fixture.ts, every report, strict demand, table position, Header copy and catalog row by its
-// hand model, the items by hand, and the columns and digests from §54's published values.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest } from "../src/basis.ts";

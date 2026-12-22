@@ -1,4 +1,4 @@
-// The resolution of a root pin and its imports: spec/alg2/11-program-bytes.md §6 and 09-programs.md §4.
+// Root pin and import resolution: spec/alg2/11-program-bytes.md §6 and 09-programs.md §4.
 
 import { isUint8Array } from "node:util/types";
 import { sha256 } from "../../assertion.ts";
@@ -13,9 +13,6 @@ import {
   PROFILE, ROOT,
 } from "./check.ts";
 import { arrayLength } from "./binding.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Resolving a root pin against a supplied table (11 §6, 09 §4 phases 1 and 2)
 
 /** One reached pin: no resolution, or the single matching item, framed once and decoded once. */
 interface Resolved {
@@ -46,12 +43,6 @@ function hostArray(array: unknown, what: string): { readonly n: number; readonly
   };
 }
 
-/**
- * Resolve a root pin against a supplied table, then check the closure. `lookup` is called once
- * per reached pin, on a fresh copy of the pin, and returns the candidate views for that pin. Only
- * tests supply `pinOf` for a symbolic experiment: it replaces SHA-256 when matching candidates,
- * and such a resolution never returns a graph.
- */
 function resolve(
   rootPin: unknown,
   lookup: unknown,
@@ -63,7 +54,6 @@ function resolve(
   if (limits !== PROGRAM_LIMITS) limits = lowered(limits);
   if (!isUint8Array(rootPin) || Reflect.get(Uint8Array.prototype, "length", rootPin) !== 32) throw new TypeError("the root pin is a 32-octet Uint8Array");
   if (typeof lookup !== "function") throw new TypeError("the table is a lookup function");
-  // Snapshot the root pin before any callback.
   const root = new Uint8Array(new Uint8Array(Reflect.get(Uint8Array.prototype, "buffer", rootPin), Reflect.get(Uint8Array.prototype, "byteOffset", rootPin), 32));
   ProgramWork.resolution(meter);
   const work = ProgramWork.budget(meter);
@@ -242,11 +232,6 @@ function resolve(
   return { ok: true, graph: constructGraph(Object.freeze({ bodies: Object.freeze(sealedBodies) })) };
 }
 
-/**
- * The actual interface of a child, extracted once per body: its parameter and slot sections and
- * the [name, type] of each output, or null when a section is not an array or an entry lacks the
- * exact form of 11 §1. Resolve names only after the interface matches.
- */
 function childInterface(entry: Resolved, work: Work): readonly Uint8Array[] | null {
   if (entry.iface !== undefined) return entry.iface;
   const { root, spans } = entry.tree!;
@@ -308,10 +293,6 @@ export function resolveProgramWith(rootPin: unknown, lookup: unknown, meter: unk
   return r as ResolveProgramResult;
 }
 
-/**
- * A resolution experiment of the tests only: `pinOf` stands in for SHA-256 when matching, so
- * symbolic pins can form an import cycle. It returns the outcome and never a graph.
- */
 export function resolveSymbolic(
   rootPin: unknown,
   lookup: unknown,

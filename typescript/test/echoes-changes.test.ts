@@ -1,9 +1,3 @@
-// Slice 3.62 (docs/alg2/3-62-echoes.md), evidence 1 continued: every change of replay §48. The
-// separate holding without a in R, its substituted Basis under the original Evaluation, the omitted
-// entry 7 and its withheld delivery, a's removed repeated use, the citations-only selection, the
-// conditional cycle, and every static edit of Echoes standalone, resolved, at an idle spare and
-// through an import. Expected figures come from §48's text and the hand model of ./echoes-fixture.ts.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { CalculationWork, calculationDiscovery, calculationDiscoveryContributors, calculationUses } from "../src/calculation.ts";
@@ -197,9 +191,6 @@ describe("§48: a conditional cycle", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Static changes
-
 const at = (...ks: number[]) => `invalid-program ${JSON.stringify(ks.map((k) => ["instructions", k]))}`;
 const both = (h: string) => {
   const s = standalone(h);
@@ -283,10 +274,8 @@ describe("§48: static changes to Echoes, standalone, resolved and before any da
   });
 
   test("whole-and-parts is a valid mode (3.63 replaces 3.62's local stop): it checks in full, so a later fault is no longer hidden", () => {
-    // docs/alg2/3-63-inside.md §1: the same arity, slot and operand checks; the exact mode is kept.
     const wp = discoverOp(tx("u"), K, RO, tx("whole-and-parts"));
     assert.equal(both(echoes({ found: wp })), "ok");
-    // The fault in a later declaration, formerly behind the stop, is now found: instructions[2].
     assert.equal(both(echoes({ found: wp, after: [decl.ins("spare", discoverOp(tx("v")))] })), at(2));
     for (const bad of [discoverOp(tx("v"), K, RO, tx("whole-and-parts")), discoverOp(tx("u"), RO, RO, tx("whole-and-parts")),
       discoverOp(tx("u"), K, K, tx("whole-and-parts")), discoverOp(tx("u"), K, RO, tx("whole-and-parts"), [tx("whole")]),
@@ -297,9 +286,6 @@ describe("§48: static changes to Echoes, standalone, resolved and before any da
     assert.equal(both(echoes({ before: [decl.ins("early", discoverOp(tx("v")))], found: wp })), at(0));
     // Both modes in one program check.
     assert.equal(both(echoes({ after: [decl.ins("spare", wp.replace(clean(K), clean(opd("distinct", "rows"))))] })), "ok");
-    // Batch slots were deferred until slice 3.65 (docs/alg2/3-65-census.md): a discovery keeps every
-    // indexed operation on a batch slot, so the same program checks. Slice 3.64 (docs/alg2/3-64-ready.md)
-    // checks probe: a short probe is a fault at its own declaration, after the discovery checks.
     assert.equal(both(echoes({ slots: [decl.slot("u", "batch")] })), "ok");
     assert.equal(both(echoes({ after: [decl.ins("p", ar(tx("probe"), tx("u")))] })), at(2));
   });

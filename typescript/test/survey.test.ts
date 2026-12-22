@@ -1,12 +1,3 @@
-// Slice 3.65 (docs/alg2/3-65-census.md), evidence 2: Survey of vectors/alg2/replay.md §55, rebuilt byte
-// for byte with both call items and the level table; found followed back through detail, the eligible
-// keys, the reports, scan.catalog, the Headers and the component rows to the actual evidence on
-// execution and on a calculation; why f is excluded and where it contributes under each restriction;
-// arguments, slot modes, decisions, uses, strict flags and the exact callback order; the selection of
-// availability alone; empty and nonempty ask against two empty inventories; the disclosure of catalog
-// keys to R; and 08. Every expected figure comes from the hand model of ./survey-fixture.ts and §55's
-// published digests before the witness runs.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest } from "../src/basis.ts";

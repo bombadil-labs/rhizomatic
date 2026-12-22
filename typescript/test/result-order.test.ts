@@ -1,9 +1,3 @@
-// Slice 4.2 (docs/alg2/4-2-result-bytes.md), evidence 3 and 4: result bytes §7 (which order
-// survives?) and §8 (which declaration refused?), with the label, type and site cases of the
-// brief. Every expected item is assembled by the hand encoder of ./result-fixture.ts; each wire
-// order below is written out by hand from the UTF-8 octets of its labels, and each site verdict
-// from the table of 12 §1, before any witness call.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { type Value } from "../src/value.ts";
@@ -44,9 +38,6 @@ const refuse = (h: string) => {
 };
 const permutations = <T>(xs: readonly T[]): T[][] =>
   xs.length <= 1 ? [xs.slice()] : xs.flatMap((v, i) => permutations([...xs.slice(0, i), ...xs.slice(i + 1)]).map((p) => [v, ...p]));
-
-// ---------------------------------------------------------------------------------------------
-// §7 Which order survives?
 
 const U10000 = "\u{10000}";
 const UE000 = "";
@@ -96,9 +87,6 @@ describe("result bytes §7: which order survives?", () => {
     assert.notEqual(sha(swapped), sha(FOUR));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Labels and types
 
 const FEFF_A = "﻿a";
 const E_ACUTE = "é";
@@ -204,9 +192,6 @@ describe("labels and types travel exactly", () => {
 function inOrderOk(labels: readonly string[], payloadOf: (l: string) => string) {
   return envelope(5, "answer") + ar(ar("0e", ar(...labels.map((l) => ar(tx(l), OK_T)))), ar(...labels.map(payloadOf)));
 }
-
-// ---------------------------------------------------------------------------------------------
-// §8 Which declaration refused?
 
 const INSPECT_PLAN = (() => {
   const c = checkProgram(unhex(INSPECT));
@@ -314,9 +299,6 @@ describe("result bytes §8: which declaration refused?", () => {
     assert.equal(refuse(R("3b" + "0020000000000000")), "invalid-result");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// The site table of 12 §1, every reason, legal and illegal paths
 
 type Step = readonly [string, bigint | number];
 const I = (n: number | bigint): Step => ["instructions", n];

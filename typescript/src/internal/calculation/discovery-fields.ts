@@ -1,4 +1,4 @@
-// Inspection of the discoveries of a calculation: spec/alg2/08-discovery.md §2.
+// Inspection of discoveries in a Basis calculation: spec/alg2/08-discovery.md §2.
 
 import type { PartsState } from "../discover.ts";
 import type { Value } from "../../value.ts";
@@ -6,10 +6,6 @@ import type { CheckedLink } from "../program.ts";
 import {
   type BasisCalculation, type CalculationState, type DiscoveryRun, position, stateOf, strictAt,
 } from "./state.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Discoveries (docs/alg2/3-62-echoes.md). Discovery d's uses are first .. first + demands, local
-// demand (visit × r + role) × |S| + j at use first + demand. Direct lookups; fresh copies.
 
 /** The discoveries executed, in execution order. */
 export function calculationDiscoveries(x: BasisCalculation): number { return stateOf(x).discoveries.length; }
@@ -35,7 +31,6 @@ export interface CalculationDiscoveryFields {
   readonly demands: number;
   readonly rows: number;
   readonly contributions: number;
-  /** The pinned mode (docs/alg2/3-63-inside.md) and, for whole-and-parts, its targets over all visits. */
   readonly mode: "whole" | "whole-and-parts";
   readonly targets: number;
 }
@@ -107,12 +102,6 @@ export function calculationDiscoveryMisses(x: BasisCalculation, d: number, index
   if (k.byIndex === null && index === "pointers") return [];
   return (k.byIndex === null ? k.misses : k.byIndex[index]).map((p) => k.first + p);
 }
-
-// ---------------------------------------------------------------------------------------------
-// Whole-and-parts discoveries (docs/alg2/3-63-inside.md). Local demand n of discovery d is use
-// first + n; both batches of each visit count in visit order. Direct lookups over the stored
-// ranges; fresh copies. A whole discovery throws TypeError; −0 or another position outside its
-// list RangeError.
 
 function partsRun(x: BasisCalculation, d: number): { k: DiscoveryRun; p: PartsState } {
   const s = stateOf(x);

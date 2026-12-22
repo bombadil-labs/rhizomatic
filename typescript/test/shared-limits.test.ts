@@ -1,10 +1,3 @@
-// Slice 3.45 (docs/alg2/3-45-shared-evidence.md), evidence item 4: preflight, ownership, inspection
-// copies, forged handles, changed replies and routes, host throws, repeated and nested runs on one
-// meter, and exact fit and one over on the §21 steps, widths, uses, logical octets, entries,
-// candidates, delivery and rule steps, with the shared rule and fraction allowances.
-//
-// Every bound below comes from the §21 work table, derived by hand in ./shared.test.ts.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Column } from "../src/acquire.ts";
@@ -155,10 +148,7 @@ describe("exact fit and one over on the §21 work table", () => {
       { kind: "correct", candidates: dOf(mb), roles: rolesOf("negates"), rule, S: [0, 1], H: [0, 1], P: [0, 1] },
       { kind: "correct", candidates: dOf(mb), roles: rolesOf("negates"), rule, S: [1, 0], H: [1, 0], P: [1, 0] },
     ];
-    // Compare two Numbers, search the one-signer Set and compare the two author Keys.
-    // All widths in each sum are 1, so W = 3 and the charge is 1 + 1 + 1 + 3 + 3×2 = 12.
     for (const [field, k] of [["components", 3], ["units", 24]] as const) {
-      // Two identical judgments on one allowance cost exactly twice one.
       assert.equal(go(limits({ rule: { [field]: 2 * k } }), steps).out, "passed", field);
       assert.equal(go(limits({ rule: { [field]: 2 * k - 1 } }), steps).out, "limit", field);
       assert.equal(go(limits({ rule: { [field]: k } }), steps.slice(0, 1)).out, "passed", field);
@@ -166,7 +156,6 @@ describe("exact fit and one over on the §21 work table", () => {
   });
 
   test("one fraction allowance across a read and a correction: each fits alone, together they stop, in either order", () => {
-    // The construction of slice 3.36: a reduced Number of 600 octets on each side costs 360,000 units per decode.
     const x = 1n << BigInt(8 * 599);
     const tt = sha(unhex(bodyHex({ pointers: [["finding", tg.text("t"), null]] })));
     const wide = tg.num(x, x + 1n);
@@ -202,9 +191,6 @@ describe("exact fit and one over on the §21 work table", () => {
     assert.equal(m3.work.fractions, 360_001);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Preflight and misuse
 
 const isType = (fn: () => unknown, what: string) => assert.throws(fn, (e) => e instanceof TypeError && e !== boom, what);
 
@@ -353,7 +339,6 @@ describe("ownership, inspection, handles, host errors and repeated runs", () => 
     ok(acquireShared(null, columnsOf(lab, second), fourSteps(), meter));
     assert.deepEqual(second, log, "the second run asks every entry again");
     assert.deepEqual([meter.sequence.calls, meter.sequence.entries, meter.sequence.pins], [2, 28, 28]);
-    // Nested: the first pin of an outer run starts a whole inner run on the same meter.
     const nested = new DemandsWork();
     const outer = withdraw();
     const cols = columnsOf(outer, []);

@@ -1,9 +1,3 @@
-// Slice 4.10 (docs/alg2/4-10-produce-basis.md), evidence 2: vectors/alg2/basis.md §§9–10. Every
-// expected program pin, length, digest, count and concatenation is the published one, checked on
-// hand-built programs before the witness runs; each produced item is rebuilt from inspection by the
-// hand encoder of ./basis-fixture.ts and both projections are compared with the local results.
-// Which arguments and restrictions travel is derived here by hand from 09 §5 and 14 §1, case by case.
-
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
@@ -23,9 +17,6 @@ import { ARGS as WINDOW_ARGS, BIND as WINDOW_BIND, RESTRICT } from "./restrictio
 import { arm, catalogStore, cases, ctxColumn, decider, directSelection, ECHO16, KEYS, LABELS, PAIR, SCAN, type PairCase } from "./entered-fixture.ts";
 import { aPair, boolPair, GATE, GATE_PIN, numberPair } from "./produce-fixture.ts";
 import { againstRunner, checkItem, produce, runOf, site, type Inputs } from "./produce-fixture.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Gate
 
 const GATE_ROWS: readonly (readonly [sel: string, on: boolean, a: readonly number[], limit: number, octets: number, digest: string])[] = [
   ["kept", false, [6], 5, 128, "5818e515c614cda78d98dbe1e03bf550060cd50cc084e502494fa8bfe9aa5253"],
@@ -71,7 +62,6 @@ describe("§9 Gate: which arguments belong to the explanation?", () => {
     const alone = inspectedSpec(runOkBasis(produce(gate("kept", true, [6], 5))));
     assert.deepEqual(designated.args, alone.args);
     assert.notEqual(designated.candidates, alone.candidates);
-    // Designating kept beside input alone is refused at the root: its operand is not demanded (4.1).
     assert.equal(site(produce({ ...gate("input", true, [6], 5), candidates: ["kept"] }).r.outcome as never), "invalid-binding []");
   });
 });
@@ -79,9 +69,6 @@ const runOkBasis = (p: ReturnType<typeof produce>) => {
   runOf(p.r);
   return p.r.basis!;
 };
-
-// ---------------------------------------------------------------------------------------------
-// Relay over the four digits of invocations §15, at Basis and Replay only
 
 const RELAY_ROWS = {
   idle: [194, "9968e5ddc5148e2b1eda97bb42399c6cf26434eba2aee939915317848cc44a4e"],
@@ -167,9 +154,6 @@ describe("§9 Relay: arguments, the restriction of a demanded call and idle call
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Window
-
 const WINDOW_ROWS = {
   both: [6, 2336, "c5a37b72b67ff1a62cb57adeba717f6efadd4fd3237e6bab2663675c48776ca6"],
   limited: [6, 1983, "7e9b29d1fbd98e56756f81d29c45da1cd4d8c8148658a5ef2ced6f827d3ef357"],
@@ -239,9 +223,6 @@ import type { ProgramRun } from "../src/program.ts";
 function entriesUses(run: ProgramRun, e: number): string[] {
   return runEntry(run, e).uses.map(([t]) => `${runInstance(run, runStepInstance(run, t)).path.join("/")}/${runStepInstruction(run, t)}`);
 }
-
-// ---------------------------------------------------------------------------------------------
-// §10 Pair
 
 const PAIR_ROWS: readonly (readonly [bind: "CD" | "CC", c: 0 | 1 | 2, d: 0 | 1 | 2, octets: number, digest: string])[] = [
   ["CD", 1, 1, 640, "9eeeec59e1838895677de94cbf2e15f6574b812c0d8fee5dc092a2251bdfd367"],
@@ -314,9 +295,6 @@ describe("§10 Pair: did both calls need an answer?", () => {
 void ar;
 void tx;
 void clean;
-
-// ---------------------------------------------------------------------------------------------
-// Separate variations and argument dependencies, each expected item assembled by the hand encoder
 
 import { basisHex, EMPTY_RECORD, KEEP_TRUE, KEEP_BOTH, P_PIN, R_T } from "./basis-fixture.ts";
 import { arg, call, iface, imp, port } from "./calls-fixture.ts";

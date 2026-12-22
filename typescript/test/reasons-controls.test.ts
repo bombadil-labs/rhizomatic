@@ -1,32 +1,3 @@
-// Slice 3.55 (docs/alg2/3-55-rule-items.md), evidence 3: a supplied judgment and both program paths.
-// Every expected item, decision and output is derived in the comment before each test from
-// discovery §§8, 16 and 18–20, chapter 08 §§3–6 and the hand model of ./reasons-fixture.ts, never
-// from the witness. These private controls are recorded for the Rust export:
-//
-// 1. A supplied judgment (judgeWithSource) at a → f under uses with K, the seven grants of discovery
-//    §19 and a pair that selects targetSigners = {K}. Test 0 is member(true, {M1, M2}) with two
-//    equal matching forms whose predicate is checks(case(Some(p.role), false, r, r = role), K ∈
-//    pair.targetSigners): members 0 and 1 (uses) give [true, true], member 2 (quotes) [false, true].
-//    Test 1 is §20's correlate form, a predicate without constructors (count 0 at every opened
-//    combination). With targetSigners = {} every member gives [x, false]: test 0 fails and test 1
-//    wins. With an empty source for b → f, C has no row i and F still opens every grant.
-// 2. The other-arm control (§34): the Set at [2, 2] holds the site Bools M, P, X. Under uses and K:
-//    a → f and c → a [true, true, true], b → f [false, false, false], c → b and d → c
-//    [true, true, false]. Decisions: a → f suppress (not effective: c stands and suppresses a),
-//    b → f dispute (effective), c → a suppress (effective), c → b and d → c ignore (never
-//    effective). d is unreached; survivors {f}; causes for f, a, b and c only: f disputed by b, a
-//    suppressed by c. Requests: the 28 of §22 less the four incoming at d: 24 and 48 proofs.
-// 3. Empty grants: both indexes are empty. Every key E still opens; no j exists; every decision
-//    disputes (no hit at C, the else arm at test 1).
-// 4. An unused earlier value parameter A (Text, named before K): the root Basis omits it, so the
-//    calculation binds the rule sparsely with a hole at A; every inspection equals the full case.
-// 5. One child called twice: judge runs Reasons in its own slot v = u. one passes all seven grants,
-//    two omits grant 3, so grant 6 moves to position 5. At c → b, one's (0,6) and two's (0,5) give
-//    [true, false, true, true]; alternating queries never mix the instances.
-// 6. An empty source on the calculation: R's pointers(b) answer loses its one row in the claimed
-//    Basis (entry 24). In (R,L) the first pair is b → f: its C has no row, F opens every grant (the
-//    index is built after the empty loop) and X keeps its group {1}. Its decision stays dispute.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { runCalls } from "../src/calls.ts";
@@ -69,9 +40,6 @@ const bothSides = (o: ReasonsRun, program: string, children: string[] = []) => {
   const x = itemsOf(p);
   return { run: p.r.outcome.run, x, calc: calculated(x.basis, graphOf(program, children)) };
 };
-
-// ---------------------------------------------------------------------------------------------
-// 1. A supplied judgment
 
 const refTy: ValueType = { kind: "ref" };
 const textTy: ValueType = { kind: "text" };
@@ -153,9 +121,6 @@ describe("control 1: a supplied judgment with an endpoint field, a local case bi
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// 2. The other arm
-
 describe("control 2: the other arm of test 1 (§34)", () => {
   test("every root on both paths; the Set at [2, 2] holds the three actual site results, mixed included", () => {
     const o: ReasonsRun = { arm: "yes", program: OTHER_ARM };
@@ -201,9 +166,6 @@ describe("control 2: the other arm of test 1 (§34)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// 3. Empty grants
-
 describe("control 3: empty grants", () => {
   test("both indexes are empty: E opens, no F or predicate coordinate exists; every pair disputes", () => {
     const o: ReasonsRun = { grants: [] };
@@ -224,9 +186,6 @@ describe("control 3: empty grants", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// 4. An earlier hole in the value bindings
 
 describe("control 4: an unused earlier value parameter is a hole of the sparse calculation", () => {
   test("A (Text) precedes K by name; the Basis omits it; every inspection matches the full case on both paths", () => {
@@ -249,9 +208,6 @@ describe("control 4: an unused earlier value parameter is a hole of the sparse c
     assert.deepEqual(checkSide(calculationRuleSide(calc), m), a);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// 5. One child called with different grants
 
 const JUDGE = program({
   params: PARAMS(), slots: [decl.slot("v")],
@@ -310,9 +266,6 @@ describe("control 5: one child called with different grants", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// 6. An empty source on the calculation path
-
 describe("control 6: an empty source union in the claimed Basis", () => {
   test("(R,L): R's pointers(b) without its row; b → f is the first pair: no C row, every F, X's group {1}; the calculation passes", () => {
     const x = itemsOf(accordRun({ S: "RL", program: REASONS }));
@@ -343,9 +296,6 @@ describe("control 6: an empty source union in the claimed Basis", () => {
     assert.deepEqual(calculationSiteItems(calc, 0, 0, 1, 0, "predicate", [0])!.elements(0), [0, 1]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// 7. C and X over different relations
 
 describe("control 7: X reads its own operand appearance", () => {
   // X reads some = grants without grant 3 (six rows: (f,K,d), (b,J,f), (a,J,f), (a,K,f), (c,J,b),
@@ -382,9 +332,6 @@ describe("control 7: X reads its own operand appearance", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// The actual Answer and Candidates runs
 
 describe("the actual Answer and Candidates runs give the projections of the Replay run", () => {
   test("Reasons, both slot orders", () => {

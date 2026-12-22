@@ -1,8 +1,3 @@
-// Slice 3.40 (docs/alg2/3-40-computed-reads.md): run program bytes §8, where the results of earlier
-// instructions supply the keys of later reads. Every expected value is derived by hand first from
-// the spec and vectors (./computed-fixture.ts, ./policy-fixture.ts, ./hand.ts); the witness is
-// compared against it.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
@@ -33,9 +28,6 @@ import {
 } from "./computed-fixture.ts";
 import { seqLimits } from "./helpers/programs.ts";
 import { enc, value } from "./helpers/values.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Published values, by hand
 
 const TABLE: [string, string, number, string][] = [
   ["keys", KEYS, 158, "57905d7cd27cc48b4db935e28fe6bba068eabb2a81449b4be6113576e89e3577"],
@@ -85,7 +77,6 @@ describe("program bytes §8, by hand", () => {
     assert.deepEqual(Q.map((q) => unhex(q).length), [125, 130, 89, 89, 90, 90]);
     Q.forEach((q, i) => assert.ok(hex(fileEvidence(q).z).includes(sha(RESPONSES[i]!)), `receipt ${i}`));
     assert.deepEqual(RESPONSES.map((r) => unhex(r).length), [382, 402, 251, 251, 374, 374]);
-    // b precedes a by Ref, and the budget key sorts before the measurement key.
     assert.ok(mb < ma);
   });
   test("the counts table: 791 logical octets, 9,335 delivered octets and 32 candidates", () => {
@@ -104,9 +95,6 @@ describe("program bytes §8, by hand", () => {
     assert.deepEqual([octets, candidates], [9_335, 32]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Helpers
 
 const refusal = (r: CheckProgramResult | RunProgramResult | { ok: true } | { ok: false; reason: string; site?: unknown }) =>
   r.ok ? "ok" : `${r.reason}${"site" in r ? " " + JSON.stringify(r.site) : ""}`;
@@ -149,9 +137,6 @@ function answers(revision: string, over: Record<number, Answer> = {}, qs = quest
 const EMPTY_P = clean(proofs([]));
 const EMPTY_HEADERS = clean(headers([]));
 
-// ---------------------------------------------------------------------------------------------
-// §8: the plan
-
 describe("program bytes §8: the checked plan", () => {
   test("pin, interface and every instruction: operation, index, operands, parameters, checked occurrences and spans", () => {
     const meter = new ProgramWork();
@@ -173,7 +158,6 @@ describe("program bytes §8: the checked plan", () => {
     assert.deepEqual(ins.map((x) => x.operands), [
       [], [rows(0)], [rows(1)], [rows(1)], [rows(2), rows(3)], [rows(4)], [rows(5)], [rows(5)], [rows(6)], [rows(8), rows(7)], [rows(9)], [rows(10)],
     ]);
-    // Only the values item reads value parameters: report in expression 0 and budget in 1.
     assert.deepEqual(ins.map((x) => x.parameters), [[0, 1], [], [], [], [], [], [], [], [], [], [], []]);
     // keys: two records of five; each filter: and, two eq of four and a literal each; both: two
     // keys of three; ids and d: record and a key of three; issued: eq, a key of three and a literal;
@@ -198,9 +182,6 @@ describe("program bytes §8: the checked plan", () => {
     assert.equal(meter.checks, 1);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §8: Withdraw with the file's evidence
 
 describe("program bytes §8: one run at Withdraw", () => {
   test("checked alone: every result, every callback and the counts table", () => {
@@ -272,12 +253,10 @@ describe("program bytes §8: one run at Withdraw", () => {
     // reports kept hits 2 and 3, limits hits 0 and 1; six per wrong position, eleven per right one.
     assert.deepEqual(valueAt(run, 2).operation!.links(), { kind: "where", decisions: [false, false, true, true], kept: [2, 3] });
     assert.deepEqual(valueAt(run, 3).operation!.links(), { kind: "where", decisions: [true, true, false, false], kept: [0, 1] });
-    // hits row 3 (a at 0) from demand 1 (measurement, request 1) and row 1 (a at 1) from demand 0 (budget, request 0).
     const hits = valueAt(run, 1).read!;
     assert.deepEqual([0, 1, 2, 3].map((r) => contributorsAt(hits, r)), [[{ demand: 0, row: 0 }], [{ demand: 0, row: 1 }], [{ demand: 1, row: 0 }], [{ demand: 1, row: 1 }]]);
     assert.deepEqual([sequenceEntry(seq, 0, 0), sequenceEntry(seq, 0, 1)], [0, 1]);
     assert.equal(hex(encodeRequest(demandAt(inspectStrict(hits).demands, 1).request)), Q[1]);
-    // The keys of hits are keys' rows: row 0 (budget) from expression 1 and row 1 (measurement) from expression 0.
     assert.equal(runOperand(run, 1, 0), valueAt(run, 0).value);
     const keys = valueAt(run, 0).values!;
     assert.deepEqual(keys.links(), { kind: "values", expressions: 2, contributors: [[1], [0]] });
@@ -310,9 +289,6 @@ describe("program bytes §8: one run at Withdraw", () => {
     assert.deepEqual([runResult(all, 0).output, runResult(all, 2).output], [0, 2]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §8: same incoming links, different proofs (fresh evidence at revision 03)
 
 describe("program bytes §8: same incoming links, different proofs", () => {
   const R = "03";
@@ -414,7 +390,6 @@ describe("program bytes §8: same incoming links, different proofs", () => {
   });
 
   test("rebinding report and budget: fresh keys on the same plan and meter; the old answers are never reused", () => {
-    // Swap the two Refs. The keys are now budget at O1, then measurement at E.
     const budgetAtO1 = clean(qHex("4d", R, "01", null, "incoming", KEY_T, key("budget", o1)));
     const measurementAtE = clean(qHex("4d", R, "01", null, "incoming", KEY_T, key("measurement", e)));
     const empty = clean(response(KEY_T, POINTER_T, []));
@@ -431,13 +406,9 @@ describe("program bytes §8: same incoming links, different proofs", () => {
     assert.deepEqual(log, callsFor("M", [budgetAtO1, measurementAtE], evidence));
     assert.equal(enc(runArgument(run, 0)), clean(ref(e)));
     assert.equal(enc(valueAt(run, 0).value), clean(standalone(ar("0d", KEY_T), ar(key("budget", o1), key("measurement", e)))));
-    // Two runs on one meter: the second adds its own two demands only.
     assert.deepEqual([meter.runs, meter.demands.demands, meter.demands.sequence.calls], [2, 8, 2]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §8: all first stops
 
 describe("program bytes §8: all first stops, 49 deliveries on one plan", () => {
   const R = "04";
@@ -517,9 +488,6 @@ describe("program bytes §8: all first stops, 49 deliveries on one plan", () => 
     assert.deepEqual(counts, { at1: 21, at6: 12, at7: 7, ok: 9 });
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Programs §2 Inspect, without its parent, under the stipulated authorization
 
 const X_SPEC: BodySpec = { pointers: [["published", tg.bool(true), null]] };
 const XB = unhex(bodyHex(X_SPEC));
@@ -699,9 +667,6 @@ describe("programs §2 Inspect: a computed read on the rows of an earlier projec
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Which conflict wins across a computed read (coverage §12)
-
 describe("a symbolic identity conflict between an earlier answer and a candidate on a failed computed read", () => {
   const P_T = ar("0d", ar("0e", ar(ar(tx("key"), REF_KEY_T), ar(tx("value"), POINTER_T))));
   const sym = (separate: boolean) => program({
@@ -769,9 +734,6 @@ describe("a symbolic identity conflict between an earlier answer and a candidate
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Checks before binding: values items and read key schemas
-
 const REF_ROW = ar("0e", ar(ar(tx("ref"), "06")));
 const valuesOf = (rowT: string, rows: readonly string[]) => ar(tx("values"), rowT, ar(...rows));
 /** Value parameter r (a Ref) and relation q; one values instruction "v" then the given instructions. */
@@ -821,13 +783,6 @@ describe("values in a program", () => {
     const outB = [decl.out("o", ar("0d", ar("0e", ar(ar(tx("b"), "00")))), opd("v", "rows"))];
     assert.equal(check(withValues(binder("later"), later, outB)), `invalid-program ${site("instructions", 0)}`);
     assert.equal(check(withValues(binder("other"), later, outB)), "ok");
-    // A later deferred form cannot hide an earlier fault; a deferred form first stops. Slice 3.59
-    // checks union, so the pending walk was the stop; slice 3.61 (docs/alg2/3-61-reach.md) checks walk,
-    // so a pending probe was the stop; slice 3.64 (docs/alg2/3-64-ready.md) checks probe, so no
-    // instruction stops now: the malformed probe first is a fault at its own position, and only a
-    // batch slot, declared before every instruction, still stopped first. Slice 3.65
-    // (docs/alg2/3-65-census.md) checks batch slots, so the faulty values after one is found at its
-    // own position. A union first lets the later fault decide.
     const walk = ar(tx("probe"), opd("q"), opd("q"));
     const union = ar(tx("union"), opd("q"), opd("q"));
     assert.equal(check(withValues(valuesOf(REF_ROW, [X.row]), [decl.ins("u", walk)])), `invalid-program ${site("instructions", 0)}`);
@@ -862,9 +817,6 @@ describe("values in a program", () => {
     assert.equal(check(right), "ok");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Limits: exact fits and one over
 
 /** §8 at Withdraw selecting checked under lowered sequence limits. */
 const section8 = (limits: SequenceLimits, log: Call[] = [], meter = new ProgramWork()) =>
@@ -985,7 +937,6 @@ describe("limits across the reads of one run", () => {
     const first = spent(["one"]);
     const both = spent(["one", "two"]);
     assert.ok(first > 0 && both > first, `${first} ${both}`);
-    // A meter with exactly `both` units left fits; one unit fewer stops in the second read.
     const meter = (left: number) => {
       const m = new ProgramWork();
       Work.chargeFraction(m.work, FRACTION_BUDGET - left, 1);
@@ -997,9 +948,6 @@ describe("limits across the reads of one run", () => {
     assert.ok(log.some((l) => l.kind === "answer" && l.arg === catQ(c, "body", e)), "the second read was reached");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Order of execution: a stop between reads
 
 describe("an instruction between two reads", () => {
   // y/1 against 1/y: 1,025 × 1,025 octet width units in each cross product, a Number comparison stop.
@@ -1034,9 +982,6 @@ describe("an instruction between two reads", () => {
     assert.deepEqual(log2, [...callsFor("C", [catQ(C1, "body", x)], c2.evidence), ...callsFor("C", [catQ(C1, "pointers", x)], c2.evidence)]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Host behavior: nested and repeated runs, thrown errors, copies, handles and positions
 
 describe("host behavior across computed reads", () => {
   test("a nested run inside a callback of a computed read, on the same meter, stays independent", () => {
@@ -1122,9 +1067,6 @@ describe("host behavior across computed reads", () => {
     assert.throws(() => runOperand(run, 6, 0), RangeError);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Small named faults: each runs alone green here and red on its disposable mutant
 
 describe("small named faults", () => {
   const withdraw = (selection: string[], log: Call[] = [], meter = new ProgramWork()) =>
@@ -1255,7 +1197,6 @@ describe("small named faults", () => {
     assert.equal(refusal(fresh3({ 4: { committed: RESPONSES[4]!, delivered: null, candidates: [] } }, ["checked"])), `incomplete ${site("instructions", 7)}`);
   });
 
-  // One allowance across reads
   test("fault: resetting the logical use allowance between reads", () => {
     assert.throws(() => section8(seqLimits({ uses: 7 })), ExecutionLimit);
   });

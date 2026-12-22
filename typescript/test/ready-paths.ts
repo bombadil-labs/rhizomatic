@@ -1,9 +1,3 @@
-// The Positions stream of replay §52 from actual links, on execution and on a Basis calculation
-// (docs/alg2/3-64-ready.md, evidence 1). Each number is read from a link of the witness and then
-// followed back the other way: a report to its demand and that demand's report, a use to its entry
-// and the entry's uses, a found row to its contributor and the contributor's response row. Nothing
-// here derives an expectation; the tests compare these streams with the hand model.
-
 import assert from "node:assert/strict";
 import { demandAt } from "../src/demands.ts";
 import { inspectReports, reportAt } from "../src/probe.ts";

@@ -1,6 +1,3 @@
-// Counts for acquiring a fixed sequence of operations (docs/alg2/3-25-reuse.md). The sequence
-// itself is in ./sequence.ts and ./decisions.ts. Only those write these counts; no decision reads
-// them. The 3.20 joint totals, lookups, verifications and decodes stay on the DemandsWork meter.
 import { ImpliedWork } from "./implied.ts";
 
 export class SequenceWork {
@@ -30,54 +27,30 @@ export class SequenceWork {
   #discoveryUses = 0;
   #probeUses = 0;
 
-  /** Sequence calls with a genuine meter. */
   get calls() { return this.#calls; }
-  /** Columns read and checked, each once per call. */
   get columns() { return this.#columns; }
-  /** Cutoff triples read across those columns. */
   get cutoffs() { return this.#cutoffs; }
-  /** Octets of the canonical column prefixes through the common clock, each column once. */
   get prefixOctets() { return this.#prefixOctets; }
-  /** Steps whose questions were built. A step after a refusal is never counted. */
   get steps() { return this.#steps; }
-  /** Logical uses: one checked q built per (step, demand), repeats included. */
   get uses() { return this.#uses; }
-  /** Octets of those questions, repeats included: the logical q charge. */
   get useOctets() { return this.#useOctets; }
-  /** Distinct (column, q) entries, numbered by first use. */
   get entries() { return this.#entries; }
-  /** Uses that found an earlier entry. */
   get hits() { return this.#hits; }
-  /** Octets of index and key pair copied to find an entry, one question per use. */
   get indexOctets() { return this.#indexOctets; }
-  /** Prefix spans compared in the question index. */
   get comparisons() { return this.#comparisons; }
-  /** Octets compared across spans, at most the indexed octets. */
   get comparedOctets() { return this.#comparedOctets; }
-  /** Calls of the caller's pin functions: one per entry, on its first use. */
   get pins() { return this.#pins; }
-  /** Calls of the answer functions: one per entry, on its first strict use. */
   get answers() { return this.#answers; }
-  /** Cumulative implied-row checks: at most one per step that adds a strict answer. */
   get rowChecks() { return this.#rowChecks; }
-  /** Distinct strict entries given to those checks, summed over checks. */
   get rowCheckEntries() { return this.#rowCheckEntries; }
-  /** Sequences that returned a semantic refusal. */
   get refusals() { return this.#refusals; }
-  /** Slot positions summed over the steps of a run of reads and corrections: all three slots of a correction. */
   get widths() { return this.#widths; }
-  /** Logical uses by kind in a run of reads and corrections (docs/alg2/3-45-shared-evidence.md):
-   * ordinary reads (probes of a fixed sequence included), then the incoming, endpoint and source
-   * demands of corrections. */
   get readUses() { return this.#readUses; }
   get incomingUses() { return this.#incomingUses; }
   get endpointUses() { return this.#endpointUses; }
   get sourceUses() { return this.#sourceUses; }
-  /** The incoming demands of program discoveries (docs/alg2/3-62-echoes.md), hits and misses included. */
   get discoveryUses() { return this.#discoveryUses; }
-  /** Probe uses (docs/alg2/3-64-ready.md): the uses of probe steps, of a 3.25 sequence or a program run, also counted in readUses. */
   get probeUses() { return this.#probeUses; }
-  /** The 3.21 counts of the cumulative checks only. assembleStrict counts on DemandsWork.implied. */
   get implied() { return this.#implied; }
 
   toJSON() {
@@ -110,7 +83,6 @@ export class SequenceWork {
     };
   }
 
-  // Private fields throughout: a caller can shadow the public getters.
   static impliedMeter(m: SequenceWork): ImpliedWork { return m.#implied; }
   static call(m: SequenceWork): void { m.#calls++; }
   static column(m: SequenceWork, cutoffs: number, prefixOctets: number): void {
@@ -141,7 +113,6 @@ export class SequenceWork {
   static kind(m: SequenceWork, kind: "read" | "probe" | "incoming" | "endpoint" | "source" | "discovery"): void {
     if (kind === "read") m.#readUses++;
     else if (kind === "probe") {
-      // readUses keeps its meaning: every ordinary use, probes included; probeUses is that subset.
       m.#readUses++;
       m.#probeUses++;
     }

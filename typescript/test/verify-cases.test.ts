@@ -1,8 +1,3 @@
-// Slice 4.4 (docs/alg2/4-4-verify-support.md), evidence 3: result bytes §9 with different programs,
-// labels, records and levels; §10's typed witnesses; §8's large ordinals in a status; and every side
-// field changed alone in the expectation. Every report and its exact compared octets are derived by
-// hand from the published rows before the witness verifies.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { VerifyWork } from "../src/verify.ts";
@@ -26,9 +21,6 @@ const compared = (a: string, b: string) => {
   const i = firstDifference(a, b);
   return i < 0 ? 0 : i === unhex(a).length ? i : i + 1;
 };
-
-// ---------------------------------------------------------------------------------------------
-// §9
 
 const { u, x, y, Jk, Kk, Lk, hold, review, ship } = parts9;
 const PROJ_Y = answerItem([["backing", ST9, sorted(T9)]]);
@@ -119,9 +111,6 @@ describe("result bytes §9 verified: different programs, labels, records and lev
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// §10 and §8
-
 describe("result bytes §10: typed witnesses", () => {
   const SETS10 = sixSets(V10, [], V10, T10);
   const REPORT10 = reportOf(B10, A10, CH10(SETS10));
@@ -157,9 +146,6 @@ describe("result bytes §8: large ordinals in a status", () => {
     });
   }
 });
-
-// ---------------------------------------------------------------------------------------------
-// Each side field alone
 
 describe("each side field of the expectation changed alone: failed with no request, at the first difference", () => {
   // Before: JK at Candidates with a composed unit; after: invalid-binding at a call prefix and a large ordinal, no actual pin.

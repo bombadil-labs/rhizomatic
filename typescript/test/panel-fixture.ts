@@ -1,44 +1,3 @@
-// Hand fixtures for slice 3.53 (docs/alg2/3-53-panel-items.md), evidence 1 to 4: Panel and
-// PanelSigned of vectors/alg2/replay.md §§30–31, rebuilt from the notation that §30 prints by the
-// hand encoders of ./hand.ts and ./policy-fixture.ts, with §24's offers and masks
-// (./prefer-fixture.ts) and an independent hand model of every pair, panel, grouping key, board row,
-// List position, collected element and local item link. The model reads only §24's offers table,
-// the keys of two tools §1 and §30's notation. It orders by chapter 01 by hand and never calls the
-// witness.
-//
-// Derivation (§30, recorded for the later Rust export).
-//
-// Order by hand (01 §1). Key and Ref by octets, Text by UTF-8 octets, a List or a Set element by
-// element with a shorter prefix first, a record field by field in name order. K is d75a… and L is
-// fc51…, so K < L, and the Key Sets order {K} < {K,L} < {L}. Text "block" < "ship".
-//
-// cross. The left key Set(T, [row.key, row.key]) and the right key Set(T, [row.key]) both give {t}
-// on every offer, so every offer pairs with every offer. Join rows order by the whole record, left
-// then right; offers are distinct and ordered, so with n offers the pair (i, j) sits at i×n + j.
-// Left items 0 and 1 both supply element 0; the right key has item 0 only.
-//
-// pairs. The predicate builds Set(Bool, [lt(left.mapping, right.mapping)]) and tests membership of
-// true. m (42…) < n (b5…) < p (c3…) by Ref octets, which is offer order, so it keeps exactly i < j,
-// in cross order, and builds {false} on every other row: at mask 7 it keeps cross 1, 2 and 5.
-//
-// panels. Four record expressions with key Set(Key) over Key literals: [L,K], [K,K], [K,L], [L].
-// [L,K] and [K,L] give {K,L}, [K,K] gives {K} and [L] gives {L}. The rows order {K} < {K,L} < {L},
-// so expression positions 0..3 give rows 1, 0, 1, 2; row 0 has contributors [1], row 1 [0,2] and
-// row 2 [3]. In {K,L} K is element 0 and L element 1: [L,K] links items 0,1 to elements 1,0 and
-// [K,L] to 0,1. Both items of [K,K] supply element 0.
-//
-// board. The grouping key Set(Key, [U, V]) with U = left.writer and V = right.writer. (m,n) is
-// {K,L} with U at 0 and V at 1; (m,p) is {K} with both at 0; (n,p) is {K,L} with U (L) at 1 and
-// V (K) at 0. unique collects Set(Text, [A, B]); line lists the same value ordered by
-// List(Text, [A, B]) ascending, ties by the whole pair row, which is pair position. Mixed group
-// {K,L}: (m,n) gives [ship,block] and (n,p) gives [block,ship]; [block,ship] < [ship,block], so the
-// line takes pair 2 then pair 0 and both values are D = {block,ship}. unique is {D} with producers
-// [0, 2]. In each D, ship is element 1 and block element 0: pair 0 (A ship, B block) links items to
-// [1, 0], pair 2 (A block, B ship) to [0, 1]. Block in the first List position comes from item 0 of
-// pair 2, in the next from item 1 of pair 0. The {K} group has line [H] and unique {H} with
-// H = {ship}, both items supplying element 0. {L} has count 0 and two empty collections. Result rows
-// order by the whole row, count first: {L} (0), {K} (1), {K,L} (2).
-
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { calculationInstruction, type BasisCalculation } from "../src/calculation.ts";
@@ -67,18 +26,12 @@ export const SIGNED_FILE = hex(SIGNED_BYTES);
 export const SIGNED_OCTETS = 7372;
 export const SIGNED_PIN = "70ca04e3b8f70733ba17c44d9bd49cf5069a3b8bbffd1cdcc16cc0c9488b00bf";
 
-// ---------------------------------------------------------------------------------------------
-// Types (05 §2): Bool 00, Number 01, Text 02, Key 07, List 0c, Set 0d, record 0e.
-
 export const KEYSET_T = ar("0d", "07");
 export const TEXTS_T = ar("0d", "02");
 export const PANEL_ROW = rec(["key", KEYSET_T]);
 export const PANELS_T = ar("0d", PANEL_ROW);
 export const BOARD_ROW = rec(["count", "01"], ["key", KEYSET_T], ["line", ar("0c", TEXTS_T)], ["unique", ar("0d", TEXTS_T)]);
 export const BOARD_T = ar("0d", BOARD_ROW);
-
-// ---------------------------------------------------------------------------------------------
-// Program syntax (11 §§1–3)
 
 export const side = (s: "left" | "right", n: string) => X.field(X.field(X.row, s), n);
 export const A_ = side("left", "value");
@@ -173,9 +126,6 @@ export function panelSigned(o: PanelOptions = {}): string {
     ar(...(o.outputs ?? OUTPUTS(opd("offers", "rows"), o.boardT)))));
 }
 export const SIGNED = panelSigned();
-
-// ---------------------------------------------------------------------------------------------
-// The hand model
 
 const octets = (a: string, b: string) => Buffer.compare(unhex(a), unhex(b));
 const text = (a: string, b: string) => octets(utf8(a), utf8(b));
@@ -307,9 +257,6 @@ export function model(mask: number, o: PanelOptions = {}, offersIn?: readonly Of
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Runs
-
 export const argsOf = (mask: number, offers?: readonly Offer[]): [string, Value][] => [["offers", value(offersHex(offers ?? maskOffers(mask)))]];
 export interface PanelInputs {
   readonly mask?: number;
@@ -328,9 +275,6 @@ export function verifyPanel(claim: Claim, o: PanelInputs = {}): Verified {
   const r: Recipient = { ...panelInputs(o), ...(o.level === undefined ? {} : { level: o.level }) };
   return verifyClaim(claim, r, { rosters: never, bodies: never, held: never });
 }
-
-// ---------------------------------------------------------------------------------------------
-// Sites
 
 /** The four instructions of one landed run, on execution or on a calculation. */
 export interface Sites {

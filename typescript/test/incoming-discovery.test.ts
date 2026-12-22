@@ -1,6 +1,3 @@
-// Discovery §§11–13 through the conditional calculation (4.13, evidence 2).
-// Use the rows of §8. A Basis keeps the response per question but carries no
-// revision, signed request or body from which to infer an unasked occurrence.
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {

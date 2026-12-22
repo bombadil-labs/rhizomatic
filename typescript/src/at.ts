@@ -1,18 +1,4 @@
-// One member in one binary AT record: spec/alg2/17-at-records.md §§1–3 and 5, slice 2.2
-// (docs/alg2/2-2-at-binary.md). The AT map and link layouts here are outside chapter 02.
-//
-// prepareRecord writes the record for one exact member. checkCarrier checks one supplied record
-// in the order of 17 §3 and stops just after the member digest check. inspectDelivery runs that
-// check, then the standalone member inspection of 16 §2 for all twelve domains
-// (docs/alg2/4-21-file-members.md). Each call has its own fraction budget unless the caller
-// passes a meter; a shared meter shares one budget with file intake. A semantic refusal is a
-// returned reason, and an invalid-program member refusal also gives its site. A misuse of the
-// API, a forged meter, a host limit or a local stop on a deferred program form throws and has no
-// result. No I/O, no signing.
-//
-// The binary record has one spelling per member. It is read by its fixed layout, never by a
-// general map decoder. The AT JSON form (slice 2.3, at-json.ts) rebuilds this binary record from
-// its JSON value and then runs the same checks from the layout read onward.
+// Binary AT record carriage for one member: spec/alg2/17-at-records.md §§1–3 and 5.
 
 import { isUint8Array } from "node:util/types";
 import { sha256 } from "./assertion.ts";
@@ -75,10 +61,7 @@ export interface Delivery {
   readonly revision?: string | undefined;
 }
 
-/**
- * Carrier facts of a delivery that passed 17 §3 steps 1–5 up to the member digest. The DID,
- * collection, key and revision are supplied metadata: nothing here proves repository inclusion.
- */
+/** Supplied carrier metadata only; nothing here proves repository inclusion. */
 export interface CarrierFacts {
   readonly did: string;
   readonly collection: string;
@@ -112,7 +95,7 @@ export type DeliveryResult =
       readonly ok: false;
       readonly stage: "member";
       readonly reason: Exclude<MemberRefusal, "invalid-program">;
-      /** Kept for pin resolution under 16 §2. Not admitted. */
+      /** Retained for pin resolution under spec/alg2/16-files.md §2; not admitted. */
       readonly candidate: Uint8Array;
       readonly carrier: CarrierFacts;
     }
@@ -125,9 +108,6 @@ export type DeliveryResult =
       readonly candidate: Uint8Array;
       readonly carrier: CarrierFacts;
     };
-
-// ---------------------------------------------------------------------------------------------
-// 17 §2: the fixed layouts
 
 const ascii = (text: string): number[] => [...Buffer.from(text, "ascii")];
 const textHead = (text: string): number[] =>
@@ -216,10 +196,6 @@ type Layout =
   | { readonly carriage: "data"; readonly start: number; readonly length: number }
   | { readonly carriage: "blob"; readonly digest: Uint8Array; readonly size: number };
 
-/**
- * The exact canonical record of 17 §§1–2, read by its fixed layout. Every length is checked
- * against the input before any payload is touched. The payload itself is not read here.
- */
 function readLayout(record: Uint8Array, work: Work): Layout | null {
   if (matches(record, 0, DATA_PREFIX)) {
     let at = DATA_PREFIX.length;
@@ -272,9 +248,6 @@ function readLayout(record: Uint8Array, work: Work): Layout | null {
   return null;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Operation 1: prepare
-
 /** The canonical inline record of 17 §2 for owned member bytes of 1 through MAX_INLINE octets. */
 export function dataRecord(member: Uint8Array): Uint8Array {
   return new Writer().head(5, 2).text("data").stableBstr(member).text("$type").text(COLLECTION).finish();
@@ -298,7 +271,6 @@ function refusedResult(outcome: MemberRefused): Extract<PrepareResult, { ok: fal
   return outcome.reason === "invalid-program" ? { ok: false, reason: outcome.reason, site: outcome.site } : { ok: false, reason: outcome.reason };
 }
 
-/** Every operation here charges one genuine Work. A forged meter is a TypeError before any check. */
 export function checkWork(work: unknown): asserts work is Work {
   Work.checkIntake(work);
 }
@@ -346,17 +318,9 @@ export function prepareOwned(
   return { result, bytes };
 }
 
-/**
- * The record for one exact member. A member of length zero or above MAX_BLOB is `unavailable`
- * with no output, before inspection. Otherwise 16 §2 inspection runs first and its refusal or
- * thrown error is preserved. Signs nothing and performs no I/O.
- */
 export function prepareRecord(member: Uint8Array, work: Work = new Work()): PrepareResult {
   return prepareOwned(member, work).result;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Operation 2: check the carrier bytes
 
 /** Reads each field once, then checks its kind. A caller getter runs before any check. */
 export function takeDelivery(delivery: Delivery): Required<Delivery> {
@@ -377,12 +341,6 @@ export function validLocation(input: Required<Delivery>): boolean {
   return input.collection === COLLECTION && validKey(input.key);
 }
 
-/**
- * 17 §3 steps 1–4 and the member digest check of step 5, in order. The first failure is the
- * result and supplies no candidate. On success the candidate is an owned copy of the exact
- * member bytes that were hashed, with the carrier facts kept apart. Member inspection is not
- * run: use inspectDelivery for that, or keep this candidate when inspection is unavailable.
- */
 export function checkCarrier(delivery: Delivery, work: Work = new Work()): CarrierResult {
   checkWork(work);
   const input = takeDelivery(delivery);
@@ -396,10 +354,6 @@ export function checkCarrier(delivery: Delivery, work: Work = new Work()): Carri
   return checkRecord(input, record, work);
 }
 
-/**
- * 17 §3 from the layout read of step 2 through the member digest of step 5, on record bytes
- * that cannot change during the check. Shared by both representations.
- */
 export function checkRecord(input: Required<Delivery>, record: Uint8Array, work: Work): CarrierResult {
   const layout = readLayout(record, work);
   if (layout === null) return { ok: false, reason: "invalid-record" };
@@ -448,24 +402,11 @@ export function checkRecord(input: Required<Delivery>, record: Uint8Array, work:
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Operation 3: inspect a delivery
-
-/**
- * checkCarrier once, then 16 §2 inspection of the candidate under the same meter. A carrier
- * failure has no candidate. A member refusal keeps the candidate, admitted to nothing. A shaped
- * proof still needs its body and verification. ExecutionLimit and Unimplemented propagate.
- */
 export function inspectDelivery(delivery: Delivery, work: Work = new Work()): DeliveryResult {
   checkWork(work);
   return inspectCarried(checkCarrier(delivery, work), work);
 }
 
-/**
- * Continue 16 §2 inspection on the unchanged result of checkCarrier or checkJsonCarrier.
- * The caller supplies the carrier facts and transfers the candidate. This step does not
- * repeat the carrier checks or authenticate those facts.
- */
 export function inspectCarried(carried: CarrierResult, work: Work): DeliveryResult {
   checkWork(work);
   if (!carried.ok) return { ok: false, stage: "carrier", reason: carried.reason };
@@ -473,7 +414,6 @@ export function inspectCarried(carried: CarrierResult, work: Work): DeliveryResu
   if (!isUint8Array(input)) throw new TypeError("the candidate must be a Uint8Array");
   const view = boundedView(input, 1, MAX_BLOB);
   if (!view) throw new TypeError("the candidate is outside the carrier size range");
-  // A carrier check already owns its copy. A direct caller may have used shared storage.
   const candidate = stableBytes(view);
   if (candidate !== view) {
     Work.copy(work, candidate.length);

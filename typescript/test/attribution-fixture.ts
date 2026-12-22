@@ -1,43 +1,3 @@
-// Hand fixtures for slice 4.29 (docs/alg2/4-29-attribution.md): Attribution of vectors/alg2/replay.md §57,
-// rebuilt from the notation that §57 prints by the hand encoders of ./hand.ts and ./policy-fixture.ts,
-// and an independent model of its collection, seven indexes, coverage, table, links and retained items.
-// The model reads only the three bodies below, the one published proof and §57's prose. It selects and
-// orders rows itself and never calls the witness.
-//
-// Derivation, for the Rust export.
-//   bodies    O2 is O1 with C2 for C1 and 1100 for 1000: the same 218 octets otherwise. O3 has lower 0 and
-//             upper 1. Validity is lower ≤ t < upper with an absent bound open (01 §2), so O3 is valid at
-//             0 and not at 1. History applies no validity. O1 and O2 have no bounds.
-//   indexes   Validity belongs to the body that contains the row. The target R1 is valid at 1, which
-//             does not help O3's pointers: all four citations leave every incoming answer at 1.
-//             R3 stays a key at 1. Its body miss and proof miss are typed empty responses.
-//   signature O1 is the only body with a proof, so K demonstrably signed O1 alone. K's receipts and
-//             observations carry K's proofs too, but of their own bodies. None of those is a proof of O2.
-//   row order Pointer fields in name order are context, position, ref, role, target, with None before
-//             Some. Header fields are author, authored, generation, lower, profile, ref, upper. Therefore
-//             location   position 0 of R2, position 0 of R1, then position 4 of R3.
-//             headers    lower None before Some(0): O2 and O1 by Ref, then O3. Here that is Ref order too.
-//             incoming t None 1, None 2, lab 0, lab 3. This is not the authored order 0, 1, 2, 3.
-//             rt 2, 0. ct 1, 2. crt 2.
-//   table     Requests sort by name, index Text, then key pair octets (14 §2): author 0, body 1–3,
-//             incoming 4–7, location 8, proof 9–11. The Ref keys sort R2, R1, R3. The four incoming
-//             pairs start alike. The record heads 0x81, 0x82, 0x82, 0x83 put t first and crt last, and
-//             "context" (67…) and "role" (64…) in the first field name put rt before ct.
-//             A pass visits 8 | 0 | 1 2 3 | 9 10 11 | 4 | 5 | 6 | 7.
-//   coverage  Each q has two accepted issuers. K spoke with one complete receipt at qualification 2. J is
-//             silent, which K's observation with no members establishes. The three bodies are deterministic
-//             in q, the digest and the token, and so are the Ed25519 proofs: 12 q × 3 = 36.
-//   sizes     A q is its key pair plus its coordinates, index and time. Time 0 takes one octet, as does
-//             history's null, so every q at 0 has the size it has in history and different bytes.
-//
-// The questions of the brief, answered from this model:
-//   Which assertion did K sign? O1. O2 and O3 name K and have no proof here.
-//   Which citations of O1 remain visible at 1? None. All four are in O3, which expired at 1.
-//   When can a signed report of a complete response hide an omission? While no strict response supplies
-//   a body that contradicts it. K's receipt for the two-row location response is authentic. Reports
-//   never sees a body, and the author response alone has no location rows to compare. With both strict,
-//   O2's Header brings O2's body, whose pointer 0 belongs in the location response.
-
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { ContextColumn } from "../src/program.ts";
@@ -61,9 +21,6 @@ import { declared } from "./threshold-fixture.ts";
 
 export { ar, bs, C1, C2, clean, hex, J, K, L, O1_PROOF, sha, tx, unhex };
 export type { Call, Level, Store };
-
-// ---------------------------------------------------------------------------------------------
-// The collection
 
 export type Name = "O1" | "O2" | "O3";
 const version = (cid: string, ms: number): BodySpec => ({ pointers: [["observed", tg.ext("at", L, cid), null], ["elapsedMs", tg.num(ms, 1), null]] });
@@ -91,9 +48,6 @@ export const TIMES: readonly At[] = [null, 0n, 1n];
 /** 01 §2 for the body containing a row. History admits every body. */
 export const visible = (n: Name, at: At) =>
   at === null || ((SPECS[n].lower ?? null) === null || SPECS[n].lower! <= at) && ((SPECS[n].upper ?? null) === null || at < SPECS[n].upper!);
-
-// ---------------------------------------------------------------------------------------------
-// The program (11 §§1–3)
 
 const set = (t: string) => ar("0d", t);
 export type Index = "location" | "author" | "body" | "proof" | "incoming";
@@ -139,9 +93,6 @@ export const SELECTIONS = { Reports: P_OUTS, Full: [...P_OUTS, ...R_OUTS] } as c
 export type Selected = keyof typeof SELECTIONS;
 export const LEVELS = ["answer", "candidates", "basis", "replay"] as const;
 
-// ---------------------------------------------------------------------------------------------
-// The indexes (04 §2)
-
 /** One value row: its body, authored position for a Pointer, and payload. */
 export interface Row { readonly name: Name; readonly position: number | null; readonly value: string }
 type Hit = Row & { readonly order: readonly (string | number)[] };
@@ -186,9 +137,6 @@ export function rowsAt(j: number, i: number, at: At): readonly Row[] {
     default: return pointers(at, (role, target, context) => target === TO_R1 && role === "cites" && context === null);
   }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Questions, responses and coverage (04 §§2–3, 05, 06)
 
 export const SOURCE = "53";
 export const REVISION = "39";
@@ -261,9 +209,6 @@ export const positionsOf = (es: readonly Entry[]) => {
   return es.map((e) => t.indexOf(e));
 };
 
-// ---------------------------------------------------------------------------------------------
-// Results and the retained items of one question (12 §1, 13 §1, 14 §1, 15 §§1 and 3)
-
 export interface Question {
   readonly at: At;
   readonly outputs: readonly string[];
@@ -321,9 +266,6 @@ export function itemsBy(o: Question): HandItems {
 }
 /** The embedded pair of a standalone response: drop its three-item prefix. */
 export const embedded = (standaloneHex: string) => "82" + standaloneHex.slice(clean(standalone("", "")).length);
-
-// ---------------------------------------------------------------------------------------------
-// The source as a caller sees it: keyed routes over the evidence of one time
 
 /** The row bodies a caller must supply beside a response: each containing body once (04 §4). */
 export const candidatesOf = (rows: readonly Row[]) => [...new Set(rows.map((r) => r.name))].map((n) => BODY[n]);

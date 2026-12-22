@@ -1,9 +1,3 @@
-// Slice 4.16 (docs/alg2/4-16-replay-reader.md), evidence 2: vectors/alg2/replay.md §5 on the
-// committed withdrawal file. Members 0, 51, 52 and 53 are cut from the file by the test's own
-// walker. Spans, concatenations, edits and expected digests are derived by hand from those bytes
-// before the witness reads anything; the witness's inspection is then compared with them. Finding a
-// proof by observer and Ref is test work: the reader neither searches nor matches.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest, basisRequests, decodeBasis, projectBasis } from "../src/basis.ts";

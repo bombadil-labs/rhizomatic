@@ -1,39 +1,3 @@
-// Hand fixtures for slice 3.65 (docs/alg2/3-65-census.md), evidence 2: Survey of vectors/alg2/replay.md
-// §55. Survey imports Census (§54) and Ready (§52) by pin and full interface; scan calls Census on ask,
-// detail calls Ready on scan.catalog. Every program item is assembled by the hand encoders of
-// ./hand.ts, ./policy-fixture.ts and ./calls-fixture.ts from the notation that §55 prints. The model
-// reads only fixture data and never calls witness code.
-//
-// Derivations recorded for the isolated Rust export (the model below computes each from the data):
-//
-// - Survey: Census's parameter and batch slot; imports census (Census's pin, interface ask / u batch /
-//   catalog, reports, headers) then ready (Ready's pin and full interface, u indexed); scan =
-//   call(census, ask ← ask, u ← u, catalog reports headers); detail = call(ready, wanted ← scan.catalog,
-//   u ← u, found reports eligible). A batch caller slot may supply Ready's indexed slot. Outputs found,
-//   catalog, availability, headers, reports, eligible. 1,186 octets, pin 2a0e8d40….
-// - scan is Census on scan's effective slot. detail's wanted is scan's catalog; its probe asks pointers
-//   for each catalog Ref in Ref order, components in detail's slot order; R reports unavailable for f
-//   at 04 (§52), so eligible drops f; its read asks pointers for each eligible key in the same order.
-// - The table: by component name, then index Text (all < pointers), then key pair (Ref order). At 04 on
-//   L,R: L all 0, L pointers g 1, a 2, f 3, j 4, h 5; R all 6, R pointers g 7 … h 11. Uses in order:
-//   scan's probe and read (0 6 0 6), detail's probe (1 7 2 8 3 9 4 10 5 11), detail's read without f
-//   (1 7 2 8 4 10 5 11): 22 uses of twelve entries; 3 and 9 (pointers at f) stay probe-only.
-// - found: the union of detail's strict pointers responses in key order, then 05 Pointer order (context
-//   None first). At 04: g (R, demand 1, row 0), a's inference at 1 and uses at 0 (L, demand 2, rows 0
-//   and 1), j (R, demand 5), h (L, demand 6).
-// - Detail restricted to L (path [1], slot 0, keep parent 0): no unavailable report, so every catalog
-//   Ref is eligible; found has a, a, f, h from (1,0), (1,1), (2,0), (4,0); seven strict entries; uses
-//   0 6 0 6 1 2 3 4 5 1 2 3 4 5. Scan restricted to L (path [0]): catalog a, f, h; detail on L,R drops f;
-//   uses 0 0 1 4 2 5 3 6 1 4 3 6; found a, a, h.
-// - 08 (R also holds a, no unavailable report): 24 uses, twelve strict entries, six distinct pointers
-//   (a's two from both stores merged).
-// - Work without restrictions (calls and Census inside): nine executed instructions (two calls, three in
-//   Census, four in Ready); operand rows 1 (scan's argument) + 5 (detail's argument) + Census 7 + Ready
-//   25 = 38; occurrences 20 (refs) + 40 (bad, four per report: eq, field, row, literal) + 5 (ok, one key
-//   per wanted row) + 2 (ok, its field and row per bad row; one row here) = 67; slot positions 2 + 2 + 2
-//   + 2 = 8; uses 4 + 10 + 8 = 22; q octets 4 × 48 + 18 × 93 = 1,866; key pairs 4 × 5 + 18 × 45 = 830.
-//   Detail restricted to L: uses 4 + 5 + 5 = 14; q 192 + 10 × 93 = 1,122; key pairs 20 + 10 × 45 = 470.
-
 import { readFileSync } from "node:fs";
 import { ar, bs, clean, hex, J, K, sha, tx, unhex, REF_KEY_T, refKey } from "./hand.ts";
 import { decl, opd, program } from "./policy-fixture.ts";
@@ -58,9 +22,6 @@ import { comp } from "./helpers/claims.ts";
 
 export { ASK_T, CAT_T, D_T, H_T, I_T, P_T, RPT_T };
 
-// ---------------------------------------------------------------------------------------------
-// The program
-
 export const CENSUS_IFACE = iface(CENSUS_PARAMS, [decl.slot("u", "batch")], CENSUS_OUTPUTS.length === 3
   ? [port("catalog", CAT_T), port("reports", RPT_T), port("headers", H_T)] : []);
 export const SCAN = call("census", [arg("ask", "relation", opd("ask"))], [src("u", "u")], ["catalog", "reports", "headers"]);
@@ -83,9 +44,6 @@ export const SURVEY_FILE = readFileSync(new URL("../../vectors/alg2/survey.cbor"
 /** §55's restrictions: keep parent position 0 (L) at path [1] (detail) or [0] (scan), slot 0. */
 export const DETAIL_L: Restriction = [[1], 0, [[0]]] as unknown as Restriction;
 export const SCAN_L: Restriction = [[0], 0, [[0]]] as unknown as Restriction;
-
-// ---------------------------------------------------------------------------------------------
-// The hand model
 
 export interface DetailModel {
   readonly S: Comp[];
@@ -170,9 +128,6 @@ export function surveyModel(o: SurveyRun = {}, w: World = W): SurveyModel {
   return { scan, detail, table, uses };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Runs
-
 export function surveyInputs(o: SurveyRun = {}): RetainInputs {
   const stores = storesAt(revOf(o), unavOf(o), o.vary);
   const ask = askHex(o.singleton ?? true);
@@ -195,9 +150,6 @@ export function verifySurvey(claim: Claim, o: SurveyRun = {}, recipient?: Recipi
   const r = recipient ?? { ...surveyInputs(o), ...(o.level === undefined ? {} : { level: o.level }) };
   return verifyClaim(claim, r as Recipient, { rosters: t.rosters, bodies: t.bodies, held: t.held });
 }
-
-// ---------------------------------------------------------------------------------------------
-// Items by hand
 
 const QUALIFICATION = "none-observed";
 export const foundPayload = (d: DetailModel, w: World = W) => ar(...d.found.map((f) => ar(refKey(w.ref[f.hit.ref]!), pointerHex(w, f.hit))));

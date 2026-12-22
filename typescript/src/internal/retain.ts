@@ -1,14 +1,4 @@
-// The evaluation and Replay of one authorized success (spec/alg2/15-replay.md §§1–3) under the
-// local policy of docs/alg2/4-17-retain-replay.md. ../retain.ts holds the public exports and
-// documents the entry; the driver that binds and executes lives in ./calls.ts.
-//
-// The assembly takes what the run already established, selected by the driver after the Basis:
-// the genuine root binding and its digest, the table columns with their checked prefixes, the root
-// slots and every changed binding of the root, the caller's context Value, the Basis entries in
-// table order with their strict (or probe-only, docs/alg2/3-64-ready.md) DemandEntry, the Basis and its links. It bounds and sizes the
-// evaluation before allocating it, writes it once and hands it to the default 4.16 reader, which
-// checks, hashes and seals it; then the same for the Replay item. Nothing is asked of a route, a
-// decision or a callback, and no signature, row, coverage or consistency check is repeated.
+// Retaining one authorized success as an evaluation and Replay: spec/alg2/15-replay.md §§1–3.
 
 import type { DemandEntry } from "../demands.ts";
 import { prefixRevision, type ColumnPrefix } from "../request.ts";
@@ -25,48 +15,24 @@ import { compareOctets, orderOctets } from "./octets.ts";
 import { exposeCounts } from "./counts.ts";
 import { position } from "./host.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Limits
-
-/**
- * The private ceilings of the two new items: exactly the 4.16 reader's (REPLAY_LIMITS), which checks
- * each of them last. The earlier ceilings of the run and of its Basis stay where they are.
- */
 export type RetainLimits = ReplayLimits;
-/**
- * Each supplied limit is a nonnegative integer no greater than the default. For tests. The default
- * is read at call time: this module and ./replay.ts can load in either order.
- */
+/** Default is read at call time to tolerate circular load order with ./replay.ts. */
 export function loweredRetain(limits: unknown): RetainLimits {
   return loweredReplay(limits);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Work
-
 function counters() {
   return {
-    /** Executions begun after the meter, limits, selection and batch flag passed; records sealed. */
     executions: 0, records: 0,
-    /** Items whose assembly began (evaluation, then Replay) and items written. */
     assemblies: 0, items: 0,
-    /** Bound name appearances examined (root slot members and narrowings), distinct names kept. */
     columns: 0, names: 0,
-    /** UTF-8 octets prepared once per distinct name, and revision octets copied once per name. */
     nameOctets: 0, revisionOctets: 0,
-    /** Name comparisons while ordering, and the octets they examined. */
     nameComparisons: 0, nameCompared: 0,
-    /** Request entries and authority appearances read from the decided coverage. */
     entries: 0, authorities: 0,
-    /** Accepted proof appearances before deduplication, and distinct proofs kept. */
     appearances: 0, proofs: 0,
-    /** Proof comparisons while ordering and deduplicating, and the octets they examined. */
     proofComparisons: 0, proofCompared: 0,
-    /** Occurrence links sealed (two per appearance), position lookups and positions they examined. */
     links: 0, lookups: 0, positions: 0,
-    /** Embedded pairs sized, their expanded nodes and the fraction units a fresh reader spends. */
     pairs: 0, pairNodes: 0, fractions: 0,
-    /** Octets measured (up to a crossing) and written, both items. */
     sizedOctets: 0, writtenOctets: 0,
   };
 }
@@ -77,12 +43,6 @@ let produceOfMeter: (meter: RetainWork) => ProduceWork;
 let valueOfMeter: (meter: RetainWork) => ValueWork;
 let readerOfMeter: (meter: RetainWork) => ReplayWork;
 
-/**
- * Counts of executions that retain a Replay. It only accumulates; every allowance belongs to one
- * execution. The binding, the root, the execution and the Basis count on produce exactly as in 4.10;
- * the typed work of sizing the evaluation on value; the default reader's checks of both new items,
- * their hashes included, on reader. Nothing a caller reads changes a check.
- */
 export class RetainWork {
   readonly #counts = counters();
   readonly #produce = new ProduceWork();
@@ -100,27 +60,19 @@ export class RetainWork {
     readerOfMeter = (meter) => meter.#reader;
   }
 
-  /** The earlier work: binding, root, execution and Basis, as a 4.10 meter counts it. */
   get produce() { return this.#produce; }
-  /** Typed work of sizing and writing the evaluation: its context and keys. */
   get value() { return this.#value; }
-  /** The default 4.16 reader's check of each assembled item: framing, shapes, orders and one hash each. */
   get reader() { return this.#reader; }
 
-  /** An independent snapshot of this meter's own counts; produce, value and reader give theirs. */
   toJSON() {
     return { ...this.#counts };
   }
 }
 
-/** The meter's parts, for the driver. */
 export function retainMeter(meter: unknown): { readonly counts: Counters; readonly produce: ProduceWork } {
   const counts = countsOf(meter);
   return { counts, produce: produceOfMeter(meter as RetainWork) };
 }
-
-// ---------------------------------------------------------------------------------------------
-// The sealed record
 
 export type ProofRole = "observation" | "receipt";
 
@@ -130,7 +82,6 @@ interface RecordState {
   readonly links: BasisLinks;
   readonly evaluation: ReplayItem;
   readonly replay: ReplayItem;
-  /** By evaluation request position: the run entry and its strict DemandEntry, or the probe one of an entry used only by probes (docs/alg2/3-64-ready.md). */
   readonly entries: readonly { readonly entry: number; readonly demand: DemandEntry }[];
   /** The first global issuer of each request position, n + 1 values. */
   readonly issuerStart: Int32Array;
@@ -151,13 +102,6 @@ const sealedRecord = Symbol("replay record");
 let constructRecord: (state: RecordState) => ReplayRecord;
 let openRecord: (x: unknown) => RecordState | null;
 
-/**
- * The local record of one retained Replay (docs/alg2/4-17-retain-replay.md): the genuine root
- * binding of the execution, the evaluation, the Basis, the Replay, each request's original strict
- * use and the links between every accepted coverage proof occurrence and its authentication. It
- * belongs to the local caller beside the run. No result, observation or item refers to it, and it
- * grants no permission to disclose anything. It marks nothing verified. Immutable.
- */
 export class ReplayRecord {
   readonly #state: RecordState;
   private constructor(token: typeof sealedRecord, state: RecordState) {
@@ -177,11 +121,6 @@ function recordOf(x: unknown): RecordState {
   return s;
 }
 
-/**
- * The retained parts of a genuine record, borrowed for the Replay sender of ./export.ts: the root
- * binding, the four items and, by evaluation request position (Basis table order), the strict
- * DemandEntry of each run entry, or the probe one of an entry used only by probes.
- */
 export function recordBorrowed(x: unknown): {
   readonly root: RootBinding; readonly basis: BasisItem; readonly evaluation: ReplayItem; readonly replay: ReplayItem;
   readonly entries: readonly { readonly entry: number; readonly demand: DemandEntry }[];
@@ -190,23 +129,13 @@ export function recordBorrowed(x: unknown): {
   return { root: s.root, basis: s.basis, evaluation: s.evaluation, replay: s.replay, entries: s.entries };
 }
 
-/** Whether x is a genuine record. Reads no caller-defined property. */
 export function isReplayRecord(x: unknown): x is ReplayRecord { return openRecord(x) !== null; }
-/** The genuine root binding of the execution, a shared sealed handle: its selection, programs, publications and invocation bytes. */
 export function replayRecordRoot(x: ReplayRecord): RootBinding { return recordOf(x).root; }
-/** The Basis and its local links, shared sealed handles. */
 export function replayRecordBasis(x: ReplayRecord): BasisItem { return recordOf(x).basis; }
 export function replayRecordLinks(x: ReplayRecord): BasisLinks { return recordOf(x).links; }
-/** The evaluation and the Replay, shared sealed 4.16 items. */
 export function replayRecordEvaluation(x: ReplayRecord): ReplayItem { return recordOf(x).evaluation; }
 export function replayRecordReplay(x: ReplayRecord): ReplayItem { return recordOf(x).replay; }
 
-/**
- * The original strict use behind evaluation request position p: the run entry, numbered by first use,
- * and a fresh DemandEntry record of its shared sealed request, coverage and response handles; for an
- * entry used only by probes (docs/alg2/3-64-ready.md), its probe record of request and coverage.
- * One position examined.
- */
 export function replayRecordEntry(x: ReplayRecord, p: number, meter: RetainWork = new RetainWork()): { readonly entry: number; readonly demand: DemandEntry } {
   const c = countsOf(meter);
   const s = recordOf(x);
@@ -214,18 +143,10 @@ export function replayRecordEntry(x: ReplayRecord, p: number, meter: RetainWork 
   c.lookups++;
   c.positions++;
   const d = e.demand;
-  // An entry used only by probes keeps its probe DemandEntry (docs/alg2/3-64-ready.md).
   if (d.mode !== "strict") return { entry: e.entry, demand: { mode: d.mode, request: d.request, coverage: d.coverage } };
   return { entry: e.entry, demand: { mode: d.mode, request: d.request, coverage: d.coverage, response: d.response } };
 }
 
-/**
- * The authentication position of one accepted coverage proof occurrence: request position p, issuer
- * position i within that request's authorities, the role and proof position k within that body's
- * original accepted proofs, observation or receipt. A role other than the two throws TypeError; a
- * position outside the record, a receipt of a silent issuer included, throws RangeError. Four
- * positions examined.
- */
 export function replayRecordProof(x: ReplayRecord, p: number, i: number, role: ProofRole, k: number, meter: RetainWork = new RetainWork()): number {
   const c = countsOf(meter);
   const s = recordOf(x);
@@ -248,10 +169,6 @@ export function replayRecordOccurrenceCount(x: ReplayRecord, a: number): number 
   return s.proofStart[b + 1]! - s.proofStart[b]!;
 }
 
-/**
- * Every occurrence of authentication a, in order of request position, issuer position, role
- * (observation first) and proof position: a fresh array of fresh records. Constant work per occurrence.
- */
 export function replayRecordOccurrences(x: ReplayRecord, a: number, meter: RetainWork = new RetainWork()): {
   readonly request: number; readonly issuer: number; readonly role: ProofRole; readonly proof: number;
 }[] {
@@ -273,9 +190,6 @@ export function replayRecordOccurrences(x: ReplayRecord, a: number, meter: Retai
   c.lookups++;
   return out;
 }
-
-// ---------------------------------------------------------------------------------------------
-// The assembly
 
 /** What the evaluation and the record keep of one successful run, selected by the driver. */
 export interface ReplayParts {
@@ -304,13 +218,7 @@ const EVALUATION_ENVELOPE = envelope(8, "rhizomatic.evaluation");
 const REPLAY_ENVELOPE = envelope(5, "rhizomatic.replay");
 const REPLAY_OCTETS = REPLAY_ENVELOPE.length + 2 * 34;
 
-/**
- * The distinct bound column positions of one binding (15 §1, docs/alg2/4-17-retain-replay.md and
- * docs/alg2/4-18-replay-question.md), in first appearance order: every root slot member, then the
- * column of every narrowing of every changed list, idle sites included. A retained parent adds no
- * name; unbound table columns add none. One mark per table column; appearance is called once per
- * member examined.
- */
+/** Distinct bound columns in first-appearance order: root slot members, then narrowing columns of changed slots (idle sites included). */
 export function boundColumns(
   width: number, slots: readonly (readonly number[])[],
   changed: readonly { readonly retained: readonly (readonly [parent: number, column: number, narrowed: boolean])[] }[], appearance: () => void,
@@ -328,12 +236,6 @@ export function boundColumns(
   return used;
 }
 
-/**
- * The UTF-8 name of each used column, prepared once, and their order by unsigned octets, a proper
- * prefix first: a stable balanced merge sort, then an adjacent equality check over complete names.
- * Table names are distinct, so equal neighbours are a defect (Error). prepared is called with each
- * name's octets; compared once per comparison with the octets it examined.
- */
 export function orderNames(
   columns: readonly { readonly name: string }[], used: readonly number[], prepared: (octets: number) => void, compared: (examined: number) => void,
 ): { readonly names: readonly Uint8Array[]; readonly order: Int32Array } {
@@ -352,13 +254,6 @@ export function orderNames(
   return { names, order };
 }
 
-/**
- * Bound, write and check the evaluation (15 §§1–2), then the Replay (15 §3), and seal the record.
- * Every sequence is counted against its ceiling before the item is sized, and the whole item is
- * sized against the remaining ceilings before its buffer exists; the default 4.16 reader then
- * checks, hashes once and seals each. A refusal of bytes this witness assembled is a defect and
- * throws Error. A crossing throws ExecutionLimit and nothing later is written or hashed.
- */
 export function assembleReplay(parts: ReplayParts, limits: RetainLimits, meter: unknown): ReplayRecord {
   const c = countsOf(meter);
   const vm = valueOfMeter(meter as RetainWork);
@@ -390,7 +285,6 @@ export function assembleReplay(parts: ReplayParts, limits: RetainLimits, meter: 
   for (let p = 0; p < n; p += 1) {
     const e = parts.order[p]!.entry;
     const { demand } = parts.entry(e);
-    // docs/alg2/3-64-ready.md: the strict flag is true exactly when some use of the entry is strict.
     c.entries++;
     const list = coverageAuthorities(demand.coverage);
     if (list.length > limits.authorities) throw new ExecutionLimit(`an evaluation request exceeds ${limits.authorities} authorities`);

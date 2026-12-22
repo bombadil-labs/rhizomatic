@@ -1,20 +1,3 @@
-// Slice 4.17 (docs/alg2/4-17-retain-replay.md), evidence 1: vectors/alg2/replay.md §§1–2, the
-// two-proof changes of §8 and every run of §9. Each expected item is the published one or the hand
-// encoder's, written before the producer runs; every store is signed by the hand signer of
-// ./hand.ts and the published proof digests are checked first.
-//
-// The opening questions of the brief.
-// Two stores report the same absence at n. Which receipt proof does the archive need?
-//   ./retain-handoff.test.ts: request 4 (A's incoming negates at n) names the archive observation,
-//   whose proof is authentication 14; its receipt's proof is authentication 40. M's request 12 has
-//   its own observation (13) and receipt (22). The two empty responses are equal; the pins are not.
-// If two names ask exactly the same q, how can six accepted proof appearances give four
-//   authentications? Below (§9): each route supplies Y for O, Z for J's silence and one proof of C,
-//   X at z and X′ at aa. Y and Z each occur twice and are kept once; X′ and X are distinct.
-// Why keep C's revision when Relay never calls Filter? ./retain-relay.test.ts (§10): every bound
-//   name gets its revision, derived and idle ones included. C is bound by the root's changed list
-//   whether or not the call runs, and the evaluation commits to every input of the binding.
-
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
@@ -33,9 +16,6 @@ import {
 } from "./replay-fixture.ts";
 import { checkRecord, followLinks, retain } from "./retain-fixture.ts";
 import { CHOICES, nineInputs, nineRoot, nineSpec, rColumn, rInputs, SILENCE, SILENCE_REF, TWO_INVOCATION, X2, Z } from "./retain-cases.ts";
-
-// ---------------------------------------------------------------------------------------------
-// §1 and §2, derived before any run
 
 describe("§1 and §2: the published items", () => {
   test("§1 P with no sources: 76 and 98 octets, the published blocks; revisions, requests and authentications empty", () => {
@@ -78,14 +58,10 @@ describe("§1 and §2: the published items", () => {
       assert.equal(site(p.r.outcome as never), `incomplete [["instructions",0]]`);
       assert.deepEqual([p.r.basis, p.r.links, p.r.record, p.meter.assemblies, p.meter.produce.bases], [null, null, null, 0, 0]);
     }
-    // The broken copy passes the 4.16 shape check: only its signature fails.
     const shaped = evaluationHex({ ...TWO_SPEC, authentications: [Y, flip].sort() });
     assert.ok(decodeReplayItem("evaluation", unhex(shaped)).ok);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §8: a second valid proof of C
 
 const EIGHT = {
   one: [577, "6ef91b0e583f3055b103592bab4a15f26229c79fbdea5a2c5fbe925bf65d2268", "9accc06d7aa1725dcfc41aceead59b7affb62262d23d99732f4da29f76b3ac0f"],
@@ -133,9 +109,6 @@ describe("§8: which proof can the sender leave out?", () => {
     assert.equal(bytes, TWO_EVALUATION_PUBLISHED.replace(/\s+/g, ""));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §9: two names for one question
 
 const NINE = {
   invocation: [160, "3ac7e05adf2742c14eb77df823d380e8c672ef797bb734a05be00d9fc3120c1f"],

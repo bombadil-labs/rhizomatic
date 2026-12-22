@@ -1,33 +1,3 @@
-// Inputs and independent expectations for slice 4.24 (docs/alg2/4-24-export-replay.md).
-//
-// The sender's trusted inputs. The three successes of files §6 come from genuine runs through the
-// public entry runReplay (./retain-fixture.ts closes every route and the decision function when the
-// run ends): the source-free filter of replay §1, the covered read of replay §2 and One at Withdraw
-// (handoff §§1–4). Withdraw's stores are the stipulated holdings of handoff §§1–2 with every
-// observation and receipt signed afresh by the hand signer from handoff §4's terms (labOf with
-// stipulated: true): K's receipt with qualification 1 and J's observation with token 01, under the
-// deterministic test keys. Nothing here reads withdrawal.cbor, filter.cbor or read.cbor, at module
-// load or later: ./export-generate.ts runs this module with those three paths blocked.
-//
-// The expectations, each written from the vectors before any export runs (derivations recorded for
-// the later Rust export):
-// - Position streams (files §6): filter 0 2 3 4 1; read 0 5 6 7 1 2 4 3; Withdraw 0 51 52 53 2 1 5,
-//   then for each of the 21 entries in Basis order its observation, its receipt and its row bodies
-//   from the §6 table. 65 positions; SHA-256 of the 65 octets 8590ce02….
-// - Hops. For each appearance in walk order, the SHA-256 of the standalone member it selects:
-//   items and programs at their published digests (replay §§1–2, handoff §§1 and 4, files §§2, 4
-//   and 5); Withdraw's observations from T's observation table (handoff §6, withdraw-pins.json, in
-//   Basis order), its receipts by the hand encoder from q and the committed response (handoff §4),
-//   its row bodies at the Refs of handoff §1 (E, a, b, n) and of O1 (at-references §1), per the §6
-//   row column: 28 is b, 27 a, 3 n, 4 E, 50 O1.
-// - Basis order of the 21 Withdraw entries, as question numbers of ./handoff-fixture.ts (basis §6,
-//   names A < E < M < R, then index, then the encoded key): A body b, body n, incoming at b, a, n,
-//   proof n; E pointers; M body b, a, n, incoming at b, a, n, budget at E, measurement at O1, proof
-//   b, a, n; R body, pointers, proof of O1.
-// - Files: filter 539 octets at 1e36d083…, 5 members of 500 octets; read 2,060 at 7feb6b8c…, 8 of
-//   2,012; Withdraw 41,847 at fe562ead…, 54 of 41,674 (files §§2, 5 and 6). The hash of the
-//   concatenated member digests: 2fd77025…, 154cb6b7…, 17d16635… (files §6).
-
 import { readFileSync } from "node:fs";
 import { decodeValue } from "../src/value.ts";
 import { exportReplay, ExportWork, type DisclosurePolicy, type ExportLimits, type MemberDisclosure } from "../src/export.ts";
@@ -51,9 +21,6 @@ const value = (h: string) => {
   if (!d.ok) throw new Error("a hand value decodes");
   return d.value;
 };
-
-// ---------------------------------------------------------------------------------------------
-// The three successes
 
 /** One at Withdraw (handoff §§1–2): One with its publication and the policy import, the four slots. */
 export const oneInputs = (lab: Lab, order?: readonly Component[]): RetainInputs => ({
@@ -86,9 +53,6 @@ export const exportAll = (record: ReplayRecord, meter = new ExportWork(), limits
   const r = limits === undefined ? exportReplay(record, g.policy, meter) : exportReplay(record, g.policy, meter, limits);
   return { r, asked: g.asked, meter };
 };
-
-// ---------------------------------------------------------------------------------------------
-// Independent expectations (see the header)
 
 export const FILE: Record<Example, { octets: number; digest: string; members: number; memberOctets: number; digests: string }> = {
   filter: { octets: 539, digest: "1e36d0836e0956e90d4aa102f06da5c9f466830852180a79b654381f476af9d3", members: 5, memberOctets: 500,
@@ -160,9 +124,6 @@ export function hops(x: Example): string[] {
 
 /** Withdraw's members by name, as file positions (files §5, handoff §6). */
 export const AT = { replay: 0, policy: 1, one: 2, n: 3, E: 4, publication: 5, a: 27, b: 28, archiveObservation: 21, archiveReceipt: 44, O1: 50, evaluation: 51, basis: 52, root: 53 } as const;
-
-// ---------------------------------------------------------------------------------------------
-// Hand file helpers (16 §1), independent of the witness
 
 /** files §1's common 28-octet prefix, ending before the items array. */
 export const PREFIX = "846f7268697a6f6d617469632e66696c65026970726576696577" + "2e31";

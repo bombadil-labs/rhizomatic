@@ -1,4 +1,4 @@
-// One bound rule across a whole exploration or run: spec/alg2/08-discovery.md §§3–4.
+// Bound correction rule session across an exploration or run: spec/alg2/08-discovery.md §§3–4.
 
 import type { StrictWork } from "../strict.ts";
 import { ExecutionLimit, Unimplemented } from "../../restricted.ts";
@@ -21,10 +21,6 @@ import {
 } from "./judgment.ts";
 import { BODY_RESPONSE_TY, EndpointWork, PROOF_RESPONSE_TY } from "./endpoint.ts";
 
-// ---------------------------------------------------------------------------------------------
-
-// One rule throughout exploration (docs/alg2/3-31-follow.md).
-
 /** Borrow one Pointer through a checked Value. No mutable Ref or other payload escapes. */
 export function incomingPointer(response: Value, row: number, meter: ValueWork): Value {
   const s = open(response);
@@ -35,12 +31,9 @@ export function incomingPointer(response: Value, row: number, meter: ValueWork):
 /** One instruction shares one private allowance across all groups, including later visits. */
 export function startRule(rule: unknown, limits: unknown = RULE_LIMITS) {
   const bound = openBound(rule);
-  // 3.31 has no route to H or P. A rule that needs an endpoint stops before any slot is read and
-  // before any judgment from the group alone (docs/alg2/3-32-endpoints.md).
   if (bound.plan.shape.mask !== 0) {
     throw new Unimplemented(`a rule selecting ${bound.plan.shape.endpoints.join(", ")} needs endpoint evidence, which is not implemented`);
   }
-  // This path also lacks a pointers(n) read (docs/alg2/3-35-source-pointers.md).
   refusePointers(bound);
   const handle = rule as BoundRule;
   const budget = ruleBudget(limits);
@@ -56,22 +49,11 @@ export function startRule(rule: unknown, limits: unknown = RULE_LIMITS) {
   });
 }
 
-// ---------------------------------------------------------------------------------------------
-// Endpoint fields during correction discovery (docs/alg2/3-34-acquire-endpoints.md). The traversal
-// in ./internal/decisions.ts reads each distinct (index, Ref) once in H or P, forms its one-key union
-// and projection with the helpers above and judges each eligible pair on its exact resolved pair.
-
 /** The body or proof response type for the key {ref Ref}, with no rows. */
 function endpointEmpty(index: "body" | "proof"): Value {
   return construct(index === "body" ? BODY_RESPONSE_TY : PROOF_RESPONSE_TY, Object.freeze([]));
 }
 
-/**
- * The one-key union of the c individually valid component responses of one endpoint read, by
- * buildUnion over the single key {ref = Ref(address)}: the same merge, links, row order and node
- * limit as a strict read, without the implied-row test, which the instruction runs once over all
- * of its demands. Each response must be a checked Set of the index's response type for that key.
- */
 export function endpointUnion(
   index: "body" | "proof", address: Uint8Array, responses: readonly Value[], width: number, meter: ValueWork, work: StrictWork,
 ): BuiltUnion {
@@ -84,39 +66,18 @@ export function copyEndpointRef(ref: Uint8Array): Uint8Array {
   return new Uint8Array(ref);
 }
 
-/**
- * One correction instruction with routes to H and P (docs/alg2/3-34-acquire-endpoints.md): any
- * genuine bound rule, endpoints selected or not. One private allowance of steps, comparison
- * components and arithmetic units covers every judgment of the call, as in startRule. The plan's
- * mask and endpoint names are read once from the checked plan.
- */
 export function startEndpointRule(rule: unknown, limits: unknown = RULE_LIMITS) {
   const bound = openBound(rule);
-  // This direct session cannot take a prepared source input: a rule with a pointer or correlate site stops
-  // before any slot or limit is read (docs/alg2/3-35-source-pointers.md). The traversal of 3.36
-  // uses startSourceRule instead.
   refusePointers(bound);
   const session = endpointSession(bound, rule as BoundRule, ruleBudget(limits));
   return Object.freeze({
     rule: session.rule, mask: session.mask, matching: session.matching, fallback: session.fallback, pair: session.pair,
-    /**
-     * Judges one pair as judgeRule does, on the shared allowance: each present header names its
-     * own endpoint, then the whole group is checked against the pair, then every test runs.
-     */
     judge(pair: Value, group: readonly Value[], meter: RuleWork): RuleJudgment {
       return session.judge(pair, group, null, meter);
     },
   });
 }
 
-/**
- * One correction instruction that acquires source pointers during discovery
- * (docs/alg2/3-36-acquire-pointers.md) accepts any bound rule, including correlate sites.
- * The rule handle is checked first, then the limits. `pointers` and `matching` are the two
- * independent requirement flags of the checked plan, hidden sites included. One private allowance
- * of steps, comparison components and arithmetic units covers every judgment of the call. Supply
- * a prepared pointers(pair.source) input to `judge` exactly when `pointers` holds.
- */
 export function startSourceRule(rule: unknown, limits: unknown = RULE_LIMITS) {
   const bound = openBound(rule);
   return endpointSession(bound, rule as BoundRule, ruleBudget(limits));
@@ -127,12 +88,6 @@ export function requireBoundRule(rule: unknown): void {
   openBound(rule);
 }
 
-/**
- * One allowance of executed rule steps, comparison components and arithmetic units shared by every
- * correction of one run of supplied reads and corrections (docs/alg2/3-45-shared-evidence.md). Each
- * correction still starts its own rule session, relation indexes and grouping. Fresh for each run;
- * only tests lower the limits, which can never be raised.
- */
 export function startSharedRules(limits: unknown = RULE_LIMITS) {
   const budget = ruleBudget(limits);
   return (rule: BoundRule) => endpointSession(openBound(rule), rule, budget);
@@ -151,12 +106,6 @@ export function endpointSession(bound: Bound, handle: BoundRule, budget: RunBudg
     mask: shape.mask,
     matching: bound.plan.matching,
     fallback: bound.plan.fallback,
-    /**
-     * The resolved pair of exactly the plan's type from the source and target Ref payloads and
-     * one projected field Value per selected endpoint, null for the others. The Values are borrowed
-     * as they are; two uses of one read share its payload. Each must have its field type. A result
-     * above `limit` expanded nodes, MAX_NODES at most, throws ExecutionLimit.
-     */
     pair(source: Uint8Array, target: Uint8Array, fields: readonly (Value | null)[], meter: EndpointWork, limit: number = MAX_NODES): Value {
       if (!EndpointWork.is(meter)) throw new TypeError("the meter must be an EndpointWork");
       if (!Number.isSafeInteger(limit) || limit < 0 || limit > MAX_NODES) throw new TypeError("a private limit can only be lowered");
@@ -183,11 +132,6 @@ export function endpointSession(bound: Bound, handle: BoundRule, budget: RunBudg
       EndpointWork.assembled(meter, nodes, 0);
       return construct(shape.ty, payload);
     },
-    /**
-     * Judges one pair as judgeWithSource does, on the shared allowance: the source input is checked
-     * against the plan and the pair, each present header names its own endpoint, then the whole
-     * group is checked against the pair, then every test runs.
-     */
     judge(pair: Value, group: readonly Value[], source: SourcePointers | null, meter: RuleWork): RuleJudgment {
       return judgeResolved(bound, handle, pair, group, meter, budget, source, session);
     },

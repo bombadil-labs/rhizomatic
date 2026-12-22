@@ -1,25 +1,3 @@
-// Slice 3.49 (docs/alg2/3-49-program-correlate.md), evidence 3 and 4: private program compositions and
-// static controls of a correlate form in a program rule, on the (L,R) stores of ./accord-fixture.ts.
-// Every expected hit, decision and survivor is derived in the comment before each test from discovery
-// §§8, 16, 18–20 and chapter 08 §§4–6, never from the witness. These compositions are recorded as cases
-// to carry into the independent Rust export:
-//
-// 1. Two calls of one correction with different grants. judge runs Accord's rule in its own slot v.
-//    one passes echo's right port (all seven grants) with v = (L,R): §22 under uses, survivors {f}.
-//    two omits grant 3 and narrows v to R alone. R holds a, b and d.
-//    Only b → f and a → f remain. Grant 4 moves to row 3 and still authorizes both uses pointers
-//    at a → f. A stale index would give four hits instead of two even though f falls either way.
-//    An earlier ordinary read of pointers(a) in u, and the parent's own correction, come first, so the
-//    later source reads of a reuse their table entries at nonzero global use numbers.
-// 2. Equal siblings. own's test 0 correlates over echo.right and test 1 over echo.left: one Value
-//    through two ports, still two operands (2 and 3), each traced to its own port.
-// 3. An ignored pair: seed a alone, ignore on the form, otherwise suppress (discovery §20's last case).
-//    c → a hits (0,6): ignored, effective false; its judgment and hits are kept.
-// 4. All four forms in one test and a repeated operand: matching, pointer, exists and correlate, then a
-//    second correlate over the same grants. Each keeps hits in its own domain; three operand links.
-// 5. A hidden earlier read failing before the correction: and(false, correlate(hdr.rows, …)). The read
-//    is demanded; withholding its answer refuses incomplete at instructions[0].
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
@@ -84,9 +62,6 @@ function offline(root: string, children: string[], args: readonly (readonly [str
   assert.ok(verifyClaim(claim, recipient as never, { rosters: t.rosters, bodies: t.bodies, held: t.held }).r.ok, "the transported claim verifies");
   return { calc: calculated(claim.basis, graphOf(root, children)), basis: claim.basis };
 }
-
-// ---------------------------------------------------------------------------------------------
-// 1 and 2. Two calls with different grants, a restricted slot, a selected port and its equal sibling
 
 const JUDGE_PARAMS = PARAMS();
 const JUDGE = program({
@@ -208,9 +183,6 @@ describe("private control 1 and 2: two calls with different grants, a restricted
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// 3. An ignored pair
-
 describe("private control 3: an ignored pair keeps its judgment and hits", () => {
   test("seed a, ignore on the form, otherwise suppress: c → a ignored with hit (0,6), effective false; run and Basis agree", () => {
     const h = accord({ rule: ruleOf([[ACCORD_FORM(), "ignore"]], "suppress") });
@@ -229,9 +201,6 @@ describe("private control 3: an ignored pair keeps its judgment and hits", () =>
     assert.deepEqual(calculationCorrelate(calc, 0, 0, 0, 0)!.combinations, [[0, 6]]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// 4. All four forms and a repeated operand
 
 describe("private control 4: four forms in one test and a repeated operand", () => {
   const EXISTS_G = ar(tx("exists"), opd("grants"), X.field(X.row, "source"), X.field(X.row, "ref"), TRUE_LITERAL);
@@ -276,9 +245,6 @@ describe("private control 4: four forms in one test and a repeated operand", () 
     assert.equal(calculationExists(calc, 0, 0, 0, 3), null);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// 5. Demand: a hidden earlier read, sparse parameters, idle siblings, empty D, no roles, an empty source
 
 describe("demand: hidden reads, sparse parameters, idle instructions and empty inputs", () => {
   test("a hidden correlate over an earlier read: the read is demanded; withholding L's body answer refuses incomplete at instructions[0]", () => {

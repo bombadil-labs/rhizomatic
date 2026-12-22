@@ -1,6 +1,4 @@
-// These entry points and those in ./decisions/ check from bytes. The standalone and joint checks
-// share the same lower-level rules. Symbolic experiments never return handles.
-// The continuing comparison and every entry point that starts one are here.
+// Shared byte-level checking and continuing comparison across operations.
 
 import { type Acquisition, askAnswer, askPins, prepare, type Route } from "./acquire.ts";
 import type { Qualification } from "../evidence.ts";
@@ -69,17 +67,11 @@ export interface Joint {
   readonly positions: readonly Position[];
 }
 
-/** A test seam: the 3.18 symbolic traversal at one position. Its decision is never sealed. */
 export interface Traversal {
   readonly position: number;
   readonly label: (ref: Uint8Array) => Uint8Array;
 }
 
-/**
- * The joint step. Only the collision tests supply a compare label, which files encountered
- * bodies at a symbolic address in the joint comparison only, or a traversal seam. Only the
- * reset tests supply smaller limits; a limit can never be enlarged.
- */
 export function runJoint(
   demands: readonly Demand[],
   meter: DemandsWork,
@@ -87,7 +79,7 @@ export function runJoint(
   limits: Limits = LIMITS,
   traversal: Traversal | null = null,
 ): Joint {
-  DemandsWork.coverageMeter(meter); // the private brand before reading caller fields
+  DemandsWork.coverageMeter(meter);
   const bounds = { ...LIMITS };
   for (const k of Object.keys(LIMITS) as (keyof Limits)[]) {
     const n = limits[k];
@@ -99,17 +91,11 @@ export function runJoint(
   return runSnaps(snaps, meter, totals, label, traversal);
 }
 
-/** Only this module supplies snapshots to runSnaps. Preparation owns the inputs and the totals. */
 export function runAcquisition(input: Acquisition, meter: DemandsWork) {
   const { names, snaps, totals } = prepare(input, meter);
   return { names, joint: runSnaps(snaps, meter, totals, null, null) };
 }
 
-/**
- * The joint step for the listed coverage check of ./listed.ts (spec/alg2/15-replay.md §4): its own
- * probe snapshots, already charged to these totals.
- * On a pass it returns each position's decided coverage state, borrowed; otherwise no state.
- */
 export function runListedJoint(snaps: readonly Snap[], meter: DemandsWork, totals: Totals): {
   readonly outcome: "passed" | Failure; readonly states: readonly CoverageState[];
 } {
@@ -124,10 +110,6 @@ export function runListedJoint(snaps: readonly Snap[], meter: DemandsWork, total
   };
 }
 
-/**
- * The joint step over snapshots already taken and charged to the totals of this call: by
- * snapshot above, or by the acquisition passes of 3.24 (./acquire.ts). Each position in order.
- */
 function runSnaps(
   snaps: readonly Snap[],
   meter: DemandsWork,
@@ -142,9 +124,7 @@ function runSnaps(
 
   snaps.forEach((snap, i) => {
     const symbolic = traversal !== null && traversal.position === i ? traversal.label : null;
-    // 3.18 at this position: its own call, cache and evidence; the joint totals.
     const decided = decideAt(snap.request, snap.entries, snap.lookup, cw, symbolic, totals);
-    // 3.19 at a strict position, whatever happened to coverage.
     const strict = snap.mode === "strict" ? checkAt(snap.request, decided.coverage, snap.supplied!, rw) : null;
     // Encountered identity across all uses: the reached coverage bodies, then the accepted candidates.
     comparison.encounter(decided.encountered);
@@ -158,11 +138,6 @@ function runSnaps(
   return { outcome, positions: label === null && traversal === null ? positions : [] };
 }
 
-/**
- * The joint comparison of 3.20 (04 §4): one identity index over every accepted body encountered
- * and one inventory table over every established decision. One comparison may continue across
- * several operations of one call; it never outlives the call.
- */
 class Comparison {
   readonly #meter: DemandsWork;
   readonly #identity: Encounters;
@@ -204,10 +179,6 @@ class Comparison {
     }
   }
 
-  /**
-   * The outcome over the given uses: identity-conflict when any conflict was reached, otherwise
-   * incomplete for any failed use or inventory disagreement, otherwise passed.
-   */
   outcome(uses: readonly Pick<Position, "coverage" | "response">[]): "passed" | Failure {
     let conflict = this.#identity.conflict;
     let failed = this.#disagreement;
@@ -225,7 +196,6 @@ class Comparison {
   }
 }
 
-/** The private limits of one sequence call, checked; none can be raised. */
 export function sequenceBounds(limits: SequenceLimits): {
   readonly joint: Limits; readonly useOctets: number; readonly uses: number; readonly steps: number; readonly widths: number;
 } {
@@ -251,13 +221,6 @@ export type StepOutcome =
   | { readonly outcome: "passed"; readonly uses: readonly Use[] }
   | { readonly outcome: Failure };
 
-/**
- * One continuing 3.25 comparison whose steps can arrive one at a time: one question index, one
- * identity and inventory comparison, one set of joint totals, one logical octet and use allowance
- * and the cumulative implied-row test, all private and alive for one call only. Each step uses
- * entries numbered by first use across the whole call. After a refusal, a local stop or a host
- * exception the stepper takes no further step.
- */
 class Stepper {
   readonly #columns: SequenceColumns;
   readonly #meter: DemandsWork;
@@ -304,10 +267,6 @@ class Stepper {
   /** The distinct (column, q) entries so far. */
   get entries(): number { return this.#tables.byFirstUse.length; }
 
-  /**
-   * Reserve the logical uses of a step whose keys only became known now, before any callback
-   * for that step. A reservation that exceeds the use limit throws ExecutionLimit.
-   */
   reserve(uses: number): void {
     if (!this.#open && !this.#inStep) throw new Error("a closed stepper takes no further step");
     this.#uses += uses;
@@ -336,7 +295,6 @@ class Stepper {
     return position;
   }
 
-  /** One step of the continuing comparison (3.25 §§3–6). */
   step(plan: Plan): StepOutcome {
     if (!this.#open) throw new Error("a closed stepper takes no further step");
     this.#open = false; // reopened only when this step passes
@@ -380,16 +338,13 @@ class Stepper {
       }
     }
 
-    // The three passes of 3.24 in demand order, skipping work already done.
     for (const e of uses) {
       if (e.roster !== null) continue;
       SequenceWork.pin(sw);
       e.roster = askPins(routes[e.column]!.pins, e.request, work, totals);
     }
     if (plan.mode === "strict") {
-      // The first strict uses of this step, once each in demand order: new entries and entries only
-      // probed so far (docs/alg2/3-64-ready.md, item 4). The 4.20 supply checks every one of them
-      // before the step's first delivery; then one answer each, under the pins already asked.
+      // First strict uses (new or probed so far) must pass the verification gate before the step's first answer.
       const firsts = firstStrict(uses);
       for (const e of firsts) routes[e.column]!.gate?.(e.request);
       for (const e of firsts) {
@@ -425,7 +380,6 @@ class Stepper {
       SequenceWork.refuse(sw);
       return { outcome };
     }
-    // 3.21 over every distinct strict entry so far, once per step that adds a strict answer.
     if (added) {
       SequenceWork.rowCheck(sw, this.#tables.byFirstStrictUse.length);
       const answers = this.#tables.byFirstStrictUse.map((e) => {
@@ -452,8 +406,6 @@ class Stepper {
     };
   }
 
-  // One correction of a run of reads and corrections (docs/alg2/3-45-shared-evidence.md).
-
   /** Begin one correction step. Only close reopens the stepper. */
   open(): void {
     if (!this.#open) throw new Error("a closed stepper takes no further step");
@@ -464,13 +416,6 @@ class Stepper {
     SequenceWork.step(this.#sw);
   }
 
-  /**
-   * One batch of strict questions in part order, each part's keys in key order then its slot in
-   * slot order. Every question is sized, charged and built before the first pin. A new entry is
-   * charged as a demand and its q as delivered octets; a hit costs only its logical use. Then all
-   * pins, all answers, then coverage and the response check of each new entry in demand order. A
-   * hit returns the entry's original Position, its failures included. Returns one Position per use.
-   */
   ask(parts: readonly BatchPart[]): Position[] {
     if (!this.#inStep) throw new Error("a batch belongs to an open correction");
     const { prefixes, routes, requests } = this.#columns;
@@ -506,8 +451,7 @@ class Stepper {
             SequenceWork.hit(sw);
             const e = entries[number]!;
             uses.push(e);
-            // An entry only probed so far is strict for the first time here (docs/alg2/3-64-ready.md,
-            // item 4): no new pin, one answer under its original coverage, once per batch.
+            // An entry only probed so far asks its answer once under its original coverage, with no new pin.
             if (e.position === null && e.supplied === null && !upgraded.has(e)) {
               upgraded.add(e);
               firsts.push(e);
@@ -532,8 +476,6 @@ class Stepper {
       }
     }
 
-    // Pins for the new entries only, in demand order; then the 4.20 check of every first strict use
-    // of the batch; then one answer for each, in demand order.
     for (let x = 0; x < fresh.length; x += 1) {
       const e = fresh[x]!;
       SequenceWork.pin(sw);
@@ -572,7 +514,6 @@ class Stepper {
     return positions;
   }
 
-  /** The checked inputs of this run's columns and totals for one traversal meter. */
   traverse(dw: DiscoverWork): Traverse {
     const { prefixes, routes, requests } = this.#columns;
     const rw = DemandsWork.responseMeter(this.#meter);
@@ -582,10 +523,6 @@ class Stepper {
     };
   }
 
-  /**
-   * After a correction's exploration passed: when it added an entry, 3.21 over every distinct
-   * strict entry so far, aliases included. No check for a correction of hits only.
-   */
   rows(): boolean {
     if (!this.#inStep) throw new Error("rows are checked inside an open correction");
     if (!this.#added) return true;
@@ -627,11 +564,6 @@ class Stepper {
   }
 }
 
-/**
- * The kind of one logical use: an ordinary read, an incoming, endpoint or source demand of a
- * correction, an incoming demand of a discovery (docs/alg2/3-62-echoes.md) or a probe
- * (docs/alg2/3-64-ready.md).
- */
 export type UseKind = "read" | "incoming" | "endpoint" | "source" | "discovery" | "probe";
 
 /** The entries of one strict step without an answer yet, once each in demand order. */
@@ -646,7 +578,6 @@ function firstStrict(uses: readonly SequenceEntry[]): SequenceEntry[] {
   return out;
 }
 
-/** One part of a correction batch: its keys in key order, then its slot in slot order (3.45). */
 export interface BatchPart {
   readonly kind: Exclude<UseKind, "read">;
   /** The local demand number of the part's first question. */
@@ -657,12 +588,6 @@ export interface BatchPart {
   readonly dw: DiscoverWork;
 }
 
-/**
- * The correction methods of a stepper (docs/alg2/3-45-shared-evidence.md). A correction is one
- * step that asks several batches. Each batch is sized, charged and built before its first pin,
- * numbered by first use with the same question index as the reads, and asks pins, answers and
- * evidence for its new entries only, in demand order. A hit reuses the entry's one Position.
- */
 export interface CorrectionStepper {
   open(): void;
   ask(parts: readonly BatchPart[]): Position[];
@@ -682,19 +607,11 @@ export interface SharedStepper extends CorrectionStepper {
   readonly log: { readonly step: readonly number[]; readonly kind: readonly UseKind[]; readonly demand: readonly number[]; readonly entry: readonly number[] };
 }
 
-/**
- * Start the stepper of one run of supplied reads and corrections (docs/alg2/3-45-shared-evidence.md)
- * over columns already read and checked, with the fixed uses already reserved.
- */
 export function startSharedStepper(columns: SequenceColumns, meter: DemandsWork, label: ((ref: Uint8Array) => Uint8Array) | null,
   bounds: ReturnType<typeof sequenceBounds>, reserved: number): SharedStepper {
   return Stepper.start(columns, meter, label, bounds, reserved);
 }
 
-/**
- * Snapshot the limits and the whole slot before the first program request. The program runner
- * discards all handles on symbolic runs.
- */
 export function startSequence(
   at: bigint | null,
   columns: readonly unknown[],
@@ -714,11 +631,6 @@ export function startSequence(
   return { names: prepared.names, stepper: Stepper.start(prepared, meter, label, bounds, reserved) };
 }
 
-/**
- * The run (3.25 §§3–6). Only the collision tests supply a label, which files encountered bodies
- * at a symbolic address in the continuing identity comparison only; such a run returns only its
- * outcome. Only the limit tests supply lower limits.
- */
 export function runSequence(
   at: unknown,
   columns: unknown,
@@ -777,11 +689,6 @@ function traverseOf(plan: ReturnType<typeof prepareDiscovery>, meter: DemandsWor
   };
 }
 
-/**
- * The run (3.26 §§3–5). Only the collision tests supply a label, which files encountered bodies at
- * a symbolic address in the continuing identity comparison only; such a run returns only its
- * outcome. Only the limit tests supply lower limits; a limit can never be enlarged.
- */
 export function runDiscover(
   seeds: unknown,
   roles: unknown,
@@ -799,11 +706,6 @@ export function runDiscover(
   return result;
 }
 
-/**
- * The run (3.27 §§1–6). At each reached Ref two batches: strict pointers at {ref = t} on every
- * column, then strict incoming at the whole Ref and at each exposed position, every role in Text
- * order and every column in slot order. Labels and lower limits as in runDiscover.
- */
 export function runDiscoverParts(
   seeds: unknown,
   roles: unknown,
@@ -875,19 +777,12 @@ export function runDiscoverParts(
   }
   if (failed || x.comparison.disagreement) return refuse("incomplete");
 
-  // 3.21 once over every strict demand of both indexes and all visits, before any assembly.
   if (!closureRows(x, visits.flatMap((v) => v.positions))) return refuse("incomplete");
 
   if (label !== null) return { outcome: "passed" };
   return { outcome: "passed", seeds: plan.seeds, roles: plan.roles, names: plan.names, found: frontier.found, visits: Object.freeze(visits) };
 }
 
-/**
- * The run (3.29 §§1–5): correct with no tests and a constant fallback over one strict slot. The
- * fallback is checked before anything else, then the preflight of discover. Only the collision
- * tests supply a label, and such a run returns only its outcome. Only the limit tests supply
- * lower limits; a limit can never be enlarged. Standing is not judged here.
- */
 export function runCorrect(
   seeds: unknown,
   roles: unknown,
@@ -930,11 +825,6 @@ export function runCorrect(
   };
 }
 
-/**
- * The run (3.31 §§1–5): correct under a bound 3.30 rule over one strict slot. The rule handle is
- * checked before anything else, then the preflight of discover. Labels and lower limits as in
- * runCorrect; only private tests lower the rule allowance. Standing is not judged here.
- */
 export function runFollow(
   seeds: unknown,
   roles: unknown,
@@ -970,33 +860,6 @@ export function runFollow(
   };
 }
 
-/**
- * The run (3.34 §§1–6 with 3.36): correct(D, S, roles, H, P, rule) with an explicit column array
- * and three slots of column positions. The rule handle is checked first, then the preflight of
- * prepareEndpoints. At each reached t, in visit order:
- *
- * 1. the incoming batch in S (role order, then S order), three passes; a known identity
- *    conflict refuses here;
- * 2. the rows of every individually valid response grouped by source in first encounter order,
- *    even when a failed sibling blocks matching;
- * 3. for each witnessed pair, each selected field in name order finds or reserves the read of its
- *    exact (index, Ref), reserving the slot width once per new read; then, under a rule with a
- *    pointer or correlate site, the pair finds or reserves the one pointers(n) read in S of its exact source n,
- *    one use per pair whatever its sites, roles or prospects;
- * 4. one batch of the new endpoint reads' demands, in first use then slot order, followed by the
- *    new source reads' demands, in first pair encounter then S order, all built and charged before
- *    its first callback, three passes; a known identity conflict refuses here;
- * 5. each new endpoint read with every component response individually valid gets its one-key
- *    union and projection once, each such source read its one-key union and prepared input once;
- *    any failed component fails the read for good;
- * 6. each pair in encounter order is judged on its exact resolved pair, sorted group and prepared
- *    source input unless a read it uses failed or, under a rule with matching, an incoming request
- *    at t failed.
- *
- * Then any failed demand or inventory disagreement refuses incomplete, then one implied-row check
- * over all incoming, endpoint and source demands. Standing is the caller's. Labels and lower limits
- * as in runFollow.
- */
 export function runEndpoints(
   seeds: unknown,
   roles: unknown,
@@ -1038,7 +901,6 @@ export function runEndpoints(
   const run = traverseEndpoints({ ...plan, names: plan.names }, session, acquirer, pairNodes, meter);
   if (run.outcome !== "passed") return run;
 
-  // 3.21 once over every distinct incoming, endpoint and source demand together, skipped for none.
   const e = run.endpoints;
   const all = [...run.visits.flatMap((v) => v.positions), ...e.positions, ...e.sources.positions];
   if (!closureRows(xs, all)) {
@@ -1050,11 +912,6 @@ export function runEndpoints(
   return run;
 }
 
-/**
- * How one correction obtains its answers: alone, every demand new and reserved as a demand; or as
- * one step of a run of reads and corrections, every question numbered by first use across the run
- * and only new entries charged (docs/alg2/3-45-shared-evidence.md).
- */
 export interface Acquirer {
   /** The columns, totals, meters and the one comparison of the call or run. */
   readonly x: Traverse;
@@ -1062,6 +919,5 @@ export interface Acquirer {
   target(n: number): void;
   /** A new local endpoint or source read: its slot width. */
   read(width: number): void;
-  /** One batch, built and charged before its first callback; one Position per demand in order. */
   ask(parts: readonly BatchPart[]): Position[];
 }

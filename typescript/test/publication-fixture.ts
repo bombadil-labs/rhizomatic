@@ -1,10 +1,3 @@
-// Hand-built publications for slice 4.6 (docs/alg2/4-6-publications.md) under
-// spec/alg2/11-program-bytes.md §5 and 13-invocations.md §§1 and 4. Every body and program here
-// is assembled by the hand encoder of ./hand.ts from the fields that vectors/alg2/invocations.md
-// §§11–13 and program-bytes.md state, never from the witness. The expected lengths, Refs, pins and
-// digests are the published table values; a separate Python encoder reproduced them before any
-// witness call (see the PR body).
-
 import { readFileSync } from "node:fs";
 import { ar, bodyHex, bs, CBOR, clean, file, hex, J, K, rec, sha, tg, tx, unhex, VECTORS, type Ptr } from "./hand.ts";
 
@@ -12,9 +5,6 @@ export { ar, bs, hex, int, J, K, sha, tg, tx, unhex } from "./hand.ts";
 
 const markdown = readFileSync(new URL("program-bytes.md", VECTORS), "utf8");
 const block = (i: number) => unhex(markdown.split("```text")[i]!.split("```")[0]!);
-
-// ---------------------------------------------------------------------------------------------
-// Programs (program-bytes §§1–2, invocations §§11–12)
 
 export const P = block(1);
 export const Q = block(2);
@@ -56,9 +46,6 @@ export const PIN = {
   POLICY: "97116c2bcbc7016808448dcfc632ed418e0fcf3a2c613a8acd96c4eac8dbab18",
 } as const;
 export const E0_PIN = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
-
-// ---------------------------------------------------------------------------------------------
-// Bodies (invocations §§11–12)
 
 export const program = (x: Uint8Array): Ptr => ["rhizomatic.program", tg.bytes(CBOR, hex(x)), null];
 /** A simple publication of X by an author: no times, one contextless designated pointer. */
@@ -109,9 +96,6 @@ export const generation3 = (b: Uint8Array) => {
   return unhex("88" + lead + "03" + h.slice(2 + lead.length + 2));
 };
 export const dropLast = (b: Uint8Array) => b.slice(0, b.length - 1);
-
-// ---------------------------------------------------------------------------------------------
-// §12 and §13
 
 /** The four paths of §12 in path order, their original bodies and the pin at each. */
 export const PATHS: readonly (readonly bigint[])[] = [[], [0n], [0n, 0n], [1n, 0n]];

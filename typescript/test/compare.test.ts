@@ -1,11 +1,3 @@
-// Slice 3.52 (docs/alg2/3-52-collection-items.md), evidence 1: Compare of vectors/alg2/replay.md §28.
-// Every pair, List, Set, result position and element link below comes from the hand model of
-// ./compare-fixture.ts, written from §28 and §24's table before any witness call; the six item
-// digests, the level table and the seven concatenations are the published figures. Each run is
-// inspected on execution and again on the calculation of its own Basis after the items travel as
-// bytes, in both link directions for every item of every pair, and each report verifies offline with
-// no store at all.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { runCalls } from "../src/calls.ts";

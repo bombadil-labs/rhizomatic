@@ -1,68 +1,3 @@
-// Independent inputs and expectations for slice 4.26 (docs/alg2/4-26-at-handoff.md): One at Withdraw
-// carried over AT records from two stipulated locations, recovered by a reader that chose its own
-// keys, then checked (4.22 checkOne) and forked (4.23 forkCheck). Nothing here reads
-// withdrawal.cbor, runs a witness operation at module load or takes a value from witness output:
-// ./at-handoff-generate.ts imports this module with withdrawal.cbor blocked.
-//
-// Derivations, written from the vectors before any witness run and kept for the later Rust export.
-// A hand script using only SHA-256, a hand CBOR walk and a hand base32 reproduced every number of
-// at-records §8 from withdrawal.cbor and withdraw-keys.bin before this slice ran the witness
-// (scratch derive.mjs; the same recipes are the hand helpers below).
-//
-// D1 Members (files §5): 54, file order 0 Replay, 1 policy, 2 One, 3–50 bodies, 51 evaluation
-//    (11,856 octets, the largest), 52 Basis, 53 root. 41,674 member octets, 173 framing, 41,847.
-// D2 Keys (at-records §8): withdraw-keys.bin holds 1,728 octets, the 54 member digests in file order,
-//    one per 32 octets; its SHA-256 is files §6's withdrawal string 17d16635…. The reader's keys are
-//    the lowercase hex of each. The order has no force: reversing it must change nothing recovered.
-// D3 Records (17 §§1–2): every member is at most 32,768 octets, so every record is data, despite the
-//    41,847-octet file. Record = a2 64 "data" Bstr(M) 65 "$type" 78 18 COLLECTION: 38 octets plus the
-//    Bstr head, 58 nn for 19 members under 256 octets, 59 nnnn for the other 35. 41,674 + 54 × 38 +
-//    19 × 2 + 35 × 3 = 43,869. JSON spells {"$type":"…","data":{"$bytes":"<padded base64>"}}: 57 octets
-//    plus the base64. Record CID = 01 71 12 20 ‖ SHA-256(binary record), even for a JSON delivery.
-//    The concatenations: binary 43,869 at 4320136c…, the 36-octet CIDs 1,944 at 7c742399…, JSON
-//    58,698 at 44107379…. Members 21 and 24 are 302 octets each: binary 343, JSON 461, CIDs
-//    bafyreidvyvxi… and bafyreighwr4t….
-// D4 The stream (at-records §8, "Two locations"): arrivals count from zero. X sends positions 53 down
-//    to 0 except 21 (arrivals 0–52: position p arrives at 53 − p above 21 and 52 − p below), then Y
-//    sends 24 (53) and 21 (54), then X sends 21 (55). Even arrivals binary, odd JSON. So 21 arrives at
-//    54 (Y, binary) and 55 (X, JSON); 24 at 29 (X, JSON) and 53 (Y, JSON); O1 (50) at 3; receipt 44
-//    at 9; receipt 47 at 6. Prefixes: 53 arrivals 50,233 record octets, 41,372 member octets with
-//    copies, 53 distinct, 21 missing; 54: 50,694, 41,674, 53, 21 missing; 55: 51,037, 41,976, 54,
-//    none; 56: 51,498, 42,278, 54, none. Whole stream 51,498 at 59a01974…; the file position per
-//    arrival (56 octets) at 5a7fc028…; per member in file order the count then its arrivals
-//    ascending (110 octets: 54 counts and 56 positions) at 1279fc33…, with 02 36 37 at 21 and
-//    02 1d 35 at 24.
-// D5 Recovery: at 53 and 54 the selection lacks 21; the available 53 members give the 41,542-octet
-//    subset at 16f1de7e… (handoff §6), which is never the complete selection. At 55 and 56 the exact
-//    file, 41,847 at fe562ead…. Requiring X alone: missing 21 until 56. Removing 21 from the keys:
-//    53 keys complete, the same 41,542-octet subset, which fails the exact file check.
-// D6 Work at each prefix n (one attempt, one inspection and one insertion per arrival, one bucket per
-//    distinct key, one lookup per selected key, one visit per candidate found, one position returned
-//    per permitted location): equal copies compare the whole 302 octets once each (24 at 53; 21 at
-//    55). n = 53: 53 attempts, 53 buckets, 0 copies; 54 lookups, 53 visits, 53 positions.
-//    n = 54: 1 copy (302 octets); 53 visits, 54 positions. n = 55: 54 buckets, 1 copy; 54 visits, 55
-//    positions. n = 56: 2 copies (604 octets); 54 visits, 56 positions.
-// D7 The checks (handoff §§6–7, replay §11, 4.22–4.23 fixtures): on the subset One is unverified; a
-//    separately granted fresh run refuses incomplete at instructions[24] with the 66-octet refusal at
-//    2f651451…; the fork with Two granted gives One unverified, Two refused with that same refusal,
-//    no comparison, status 1. On the exact file One verifies (Answer 248 at cbfc9fc9…, Candidates 506
-//    at 87e298d2…) and Two succeeds (Answer 141 at cc72f6f5…, Candidates 258 at b3c9a9d2…); One → Two
-//    is 506 octets at ceabf842…, only removedVerdicts. 22 uses over 21 entries in the order of
-//    program-bytes §13 (4.23 fixture): 18 20 19 6 13 14 7 8 15 16 10 2 9 1 17 5 7 0 11 3 12 4. Both
-//    keep a with count 1 through instruction 25; the first different result is at 28.
-// D8 Tracing (replay §11, files §6): entry 4 (A) has observation 21 under evaluation proof 14 and
-//    receipt 44 under proof 40; entry 12 (M) observation 24 under 13 and receipt 47 under 22. Proof
-//    14 names member 21 and is J's; 40 names 44 and is K's. Entries 18–20 (R body, pointers, proof of
-//    O1) have observations 11, 18, 16, receipts 34, 41, 39 and row bodies [50], [50, 50], [50].
-//    Evaluation authentications: 42, 21 by J (observations) and 21 by K (receipts) (handoff §4).
-// D9 B (at-records §2): the 30-octet Text prefix, 79 7fe0 and 32,736 x: 32,769 octets, key ee03bcf7…,
-//    a 138-octet blob record at bafyreidl5pbo…, raw CID bafkreihoao6p…; the descriptor link is
-//    d8 2a 58 25 00 01 55 12 20 ‖ digest, size 19 8001. Added to the 54: 55 members, B first, 74,619
-//    octets at 20a58247… (B's array head 98 37, its Bstr head 59 8001).
-// D10 Generation 3 of 21 (at-records §8 row 6): 21 is an assertion, so its octet 22 (after the array
-//    head and the 21-octet Text "rhizomatic.assertion") is the generation 02; writing 03 gives a member
-//    refused unsupported with its own key and CID.
-
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { VECTORS } from "./hand.ts";
@@ -74,11 +9,7 @@ export const digestOf = (b: Uint8Array): string => hexOf(sha256(b));
 export const unhexOf = (h: string): Uint8Array => new Uint8Array(Buffer.from(h, "hex"));
 export const concat = (parts: readonly Uint8Array[]): Uint8Array => new Uint8Array(Buffer.concat(parts));
 
-// ---------------------------------------------------------------------------------------------
-// Stipulated locations and the reader's inputs
-
 export const COLLECTION = "pub.rhizomatic.object2p1";
-/** Two distinct stipulated repository DIDs: labels for a local policy, never authenticated. */
 export const X = "did:example:x";
 export const Y = "did:example:y";
 export const REVISION: Readonly<Record<string, string>> = Object.freeze({ [X]: "3lxrev0000001", [Y]: "3lyrev0000001" });
@@ -95,9 +26,6 @@ export const ENLARGED = { octets: 74_619, digest: "20a58247229b4590be1e82aafcc46
 
 /** File positions by name (files §5–6, handoff §6, replay §11). */
 export const AT = { replay: 0, policy: 1, one: 2, n: 3, E: 4, publication: 5, archiveObservation: 21, mObservation: 24, archiveReceipt: 44, mReceipt: 47, O1: 50, evaluation: 51, basis: 52, root: 53 } as const;
-
-// ---------------------------------------------------------------------------------------------
-// Hand records (D3), independent of the witness
 
 const TYPE_ENTRY = concat([Uint8Array.of(0x65), new TextEncoder().encode("$type"), Uint8Array.of(0x78, 24), new TextEncoder().encode(COLLECTION)]);
 const bstrHead = (n: number): Uint8Array => (n < 24 ? Uint8Array.of(0x40 + n) : n < 256 ? Uint8Array.of(0x58, n) : Uint8Array.of(0x59, n >> 8, n & 255));
@@ -147,9 +75,6 @@ export const OBSERVED = {
 } as const;
 export const HEADS = { two: 19, three: 35, largest: { position: 51, octets: 11_856 } } as const;
 
-// ---------------------------------------------------------------------------------------------
-// The stream (D4)
-
 export type Representation = "binary" | "json";
 export interface Step {
   readonly did: string;
@@ -197,9 +122,6 @@ export const WORK: Readonly<Record<53 | 54 | 55 | 56, { attempts: number; bucket
   56: { attempts: 56, buckets: 54, copies: 2, copiedOctets: 604, lookups: 54, visits: 54, positions: 56 },
 };
 
-// ---------------------------------------------------------------------------------------------
-// The checks (D7, D8)
-
 export const RESULTS = {
   oneAnswer: [248, "cbfc9fc92e67435f90911152e6fcb60461e849d7bc55b18aca59efcd5234de19"],
   oneCandidates: [506, "87e298d27c35abee9d30d74a4ddca229a5b75f19eedfbbaaac8459fc3cbaeffa"],
@@ -223,9 +145,6 @@ export const TRACE = observations.map((body, entry) => ({
 export const KEY_J = "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c";
 export const KEY_K = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
 
-// ---------------------------------------------------------------------------------------------
-// B and generation 3 (D9, D10)
-
 const VALUE_PREFIX = concat([Uint8Array.of(0x85, 0x70), new TextEncoder().encode("rhizomatic.value"), Uint8Array.of(0x02, 0x69), new TextEncoder().encode("preview.1"), Uint8Array.of(0x02)]);
 export const B_MEMBER = concat([VALUE_PREFIX, Uint8Array.of(0x79, 0x7f, 0xe0), new Uint8Array(32_736).fill(0x78)]);
 export const B = {
@@ -246,9 +165,6 @@ export function generation3(m: Uint8Array): Uint8Array {
   out[22] = 0x03;
   return out;
 }
-
-// ---------------------------------------------------------------------------------------------
-// The changes at arrival 54 (at-records §8, "Change one delivery")
 
 export type Change = "24 at 21's CID" | "24 at 24's CID" | "24 own" | "21 reversed JSON" | "21 doubled data" | "21 generation 3";
 export const CHANGES: readonly { readonly change: Change; readonly representation: Representation; readonly outcome: { ok: boolean; stage: string | null; reason: string | null } }[] = [

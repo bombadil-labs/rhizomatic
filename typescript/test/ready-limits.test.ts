@@ -1,19 +1,3 @@
-// Slice 3.64 (docs/alg2/3-64-ready.md), evidence 5: exact work of Ready and Split on execution and on a
-// calculation of the received Basis, each limit fitted at the total and crossed one short with the
-// last completed work and the first untouched callback or union shown; the preflight and step
-// reservations; and the real 1,024-use ceiling with bounded inputs. Internal lowered limits only.
-//
-// Derivations on paper (see also ./ready-fixture.ts, "Work"):
-// - Ready, §52's original selection: operand rows check 2 + bad 4 + ok 2 + 1 + fetch 1 = 10. Occurrences:
-//   where's predicate (eq, field, row, literal) 4 × 4 report rows = 16; match's E (row) on two wanted
-//   rows = 2 and F (field, row) on one bad row = 2: 20. Slot positions 2 + 2 = 4. Uses: the probe's 2 × 2
-//   reserved in preflight (wanted is a root argument), the read's 1 × 2 at its step: 6. Every q has 93
-//   octets: 6 × 93 = 558. Each key pair {ref Ref} has 45 octets: 6 × 45 = 270 on calculation. The
-//   report Set has 8 type and payload nodes plus 6 per report: 8 + 4 × 6 = 32.
-// - Split: both 4 + 2 and left 2 + 2 = 10 uses; 930 q octets; 450 key octets. Preflight reserves both
-//   probes (6 uses, wanted forwarded through both calls); each fetch reserves at its step.
-// - 1,024 uses: 512 keys × 2 components fit the preflight; 513 × 2 = 1,026 cross it before any callback.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { CalculationWork } from "../src/calculation.ts";

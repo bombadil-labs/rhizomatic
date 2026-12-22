@@ -1,20 +1,3 @@
-// Slice 3.48 (docs/alg2/3-48-program-grants.md), evidence 5: work on the full Permit of §20, on both
-// the run path and the calculation of its Basis, with private lowerings; a shared rule allowance
-// crossed in a later instance, a comparison crossed while indexing and a predicate crossed after a
-// hit; one site on many pairs, one constant key and many misses with counts against hand bounds;
-// handles, copies, direct imports and the module load order; and the 4.20 shadow probe extended to
-// the item, Basis and request meters.
-//
-// Hand figures (the brief's work table, derived again here). The read has one key row (n) in two
-// components: 2 uses. The correction visits b and then n, each in M and A: 4 uses. Six uses, two
-// steps, slot positions 2 + 3 × 2 = 8. Embedded key octets: the body key pair {ref Ref} is 45 octets
-// (a 9-octet record type, the 35-octet payload and the pair head); the incoming key pair
-// {role negates, target Ref} is 65 (19 + 45 + 1): 2 × 45 + 4 × 65 = 350. Operand rows: the read's one
-// key, then D 1, roles 1, grants 5 and headers 1: 9. Rule steps: test 0 is E 2 (field, row), F 2 per
-// grant (10), the predicate 13 when the targets agree (rows 1, 2 and 3) and 8 when they differ (row
-// 4, and short-circuits), and its outer leaf 1: 60. Test 1 is E 2, F 3 on one Header row, the
-// predicate 6, and the outer and with its literal 2: 13. In all 73.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
@@ -99,7 +82,6 @@ describe("full Permit: fit at the hand totals and cross by one", () => {
     const r = m.demands.correct.rules;
     // Groups: the grant keys a and n, the one Header key n. Positions: 5 + 1 index rows and 3 hits.
     assert.deepEqual([r.visits, r.keys, r.indexes, r.groups, r.lookups, r.predicateRuns, r.hits, r.positions], [2, 6, 2, 3, 2, 5, 3, 9]);
-    // Whole-key comparisons within the 3.37 bounds: build n⌈log₂ n⌉ + n − 1 (5 grants: 19; one Header: 0), lookup ⌈log₂(g + 1)⌉ (2 and 1).
     assert.ok(r.keyComparisons <= 19 + 0 + 2 + 1, `${r.keyComparisons}`);
     // The check counts each A as an operand: keys, D, roles, grants, headers.rows and the three outputs.
     const cm = new ProgramWork();
@@ -117,10 +99,6 @@ describe("full Permit: fit at the hand totals and cross by one", () => {
   });
 
   test("19 comparison components cover both indexes, both lookups and all predicate comparisons", () => {
-    // Sorted keys [a,n,n,n,n] take 1 + (1 + 1) + 2 stable merge comparisons,
-    // four adjacent comparisons and one lookup at the midpoint n. Four target tests
-    // lead to three membership searches, each finding or excluding K in one comparison.
-    // The singleton Header index needs just the lookup and the author comparison.
     fits(run({ rule: { components: 19 } }));
     stops(() => run({ rule: { components: 18 } }));
     const inputs = inputsOf(full().basis, PERMIT_GRAPH());
@@ -195,9 +173,6 @@ function programWith(fix: string): string {
 const HEADER_ONLY = EXISTS(opd("headers", "rows"), X.field(X.row, "source"), X.field(X.field(X.row, "key"), "ref"),
   X.bin("eq", X.field(X.field(X.field(X.row, "g"), "value"), "author"), X.param("inspect")));
 
-// ---------------------------------------------------------------------------------------------
-// One site on many pairs, a constant key and many misses: §19's five pairs as a program
-
 import { lab as rowsLab, REF, G_ROWS } from "./rows-fixture.ts";
 import { runProgramSlots } from "../src/program.ts";
 
@@ -240,9 +215,6 @@ describe("one site, many pairs; a constant key; many misses", () => {
     assert.deepEqual([miss.lookups, miss.predicateRuns, miss.hits, miss.keys, miss.indexes], [5, 0, 0, 7, 1]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Handles, copies, imports, load order and the shadow probe
 
 describe("handles, copies and boundaries", () => {
   test("a program rule binds only through bindProgramRule: bindRule refuses; wrong relations refuse; forged handles throw", () => {

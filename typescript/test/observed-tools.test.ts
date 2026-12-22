@@ -1,11 +1,3 @@
-// Slice 4.1 (docs/alg2/4-1-observed-outputs.md), evidence 1: observation §8, same answer and
-// count, different tool records. Connect at 05 and Loose at 01 agree at Answer and differ at
-// Candidates. Loose's bytes, every typed value, question, callback, decision and count below is
-// derived by hand from vectors/alg2/two-tools.md, observations.md §8 and ./connect-fixture.ts
-// and checked against the published digests before any witness call; the witness is never
-// consulted for an expected value. The traces follow actual row links after success with every
-// route and decision armed.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { correctionMisses, correctionStanding } from "../src/correct.ts";
@@ -34,7 +26,6 @@ import {
   type Call, type Case, type Component, type Lab, type Use,
 } from "./connect-fixture.ts";
 
-// Loose by hand and the shared run helpers live in ./loose-fixture.ts (moved unchanged for 4.2).
 import {
   answer, argsOf, callsFor, CONNECT_01, CONNECT_05, CONNECT_33, CONNECT_GRAPH, contributors, DECISIONS, distinct, enc, fields, go, labFor,
   LEFT, LOOSE, LOOSE_01, LOOSE_05, LOOSE_33, LOOSE_GRAPH, looseUses, num, ok, opd, oracle, ordered, PIN_CONNECT, PIN_LOOSE, R, RIGHT,
@@ -249,9 +240,6 @@ describe("observation §8: Connect at 05 and Loose at 01", () => {
     for (const [a, b] of [[c1, l5.observation], [c1, c5], [l5.observation, l1]] as const) assert.equal(compareObservations(a, b, "answer"), "different");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Trace after success, every route and decision armed
 
 const responseOf = (d: ReturnType<typeof sharedEntryFields>["demand"]) => {
   assert.equal(d.mode, "strict");

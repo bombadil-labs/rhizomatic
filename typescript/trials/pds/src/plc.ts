@@ -1,18 +1,4 @@
-// The local stand-in for the identity directory: the only stand-in of the trial
-// (docs/alg2/2-5-local-pds.md, "Trial boundary").
-//
-// The PDS creates each account's did:plc by posting a signed genesis operation to its configured
-// directory. This stand-in listens on isolated loopback inside the namespace and does exactly this:
-//
-// - POST /<did> with a JSON body of at most 64 KiB: @did-plc/lib's assureValidCreationOp checks
-//   the operation's signature against its own rotation keys and that the DID is the hash of the
-//   operation. A valid genesis operation for a DID not yet held is kept in memory: HTTP 200.
-//   Anything else, including an update, a tombstone or a second operation: HTTP 400.
-// - GET /<did> and GET /<did>/data: the DID document or document data of a held DID, else 404.
-// - Every other request: 404.
-//
-// It keeps no history beyond the genesis operation, checks no timestamps and serves no audit log,
-// export or update. Nothing outside the namespace can reach it, and it reaches nothing.
+// Local stand-in for the PLC identity directory.
 
 import http from "node:http";
 import { assureValidCreationOp, formatDidDoc } from "@did-plc/lib";

@@ -1,11 +1,3 @@
-// The child of ./at-handoff.test.ts (docs/alg2/4-26-at-handoff.md, exchange steps 1–4 and evidence
-// 1, 2 and 4). Run with ./export-guard.ts preloaded, so withdrawal.cbor cannot be read at module load
-// or later. It generates One at Withdraw from the 4.24 fixture with every disclosure granted, closes
-// that run, publishes from a copy of the file alone, delivers the 56 records of at-records §8 and has
-// the reader recover each prefix from its own choices. checkOne and forkCheck then get fresh copies of
-// the recovered bytes and T's own inputs. One JSON line goes to stdout; the parent compares it with
-// the expectations and, only then, with the committed file.
-
 import { exportAll, succeed } from "./export-fixture.ts";
 import { concat, digestOf, EXPECTED, hexOf, KEYS, PLAN, unhexOf, X, Y } from "./at-handoff-fixture.ts";
 import { checkRecovered, checkSummary, forkRecovered, forkSummary, publish, receive, streamOf, withFresh, type Received } from "./at-handoff-trial.ts";

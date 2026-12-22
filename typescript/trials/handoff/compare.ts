@@ -1,14 +1,4 @@
-// Compare two rules' disclosed results under chapter 12 (docs/alg2/4-23-fork-two.md), with the
-// public compareSupport and verifySupport of ../../src, as in 4.4. The consumer computes a report
-// from two sides of actual evidence, then checks it against T's own expectations: each side's
-// expected pin, labels, unit, actual pin and success digest, fixed before any run, and a table of
-// the actual result bytes held locally. A report is accepted only when verifySupport answers
-// verified and its length and digest equal the report T expected. Nothing is learned from the
-// report, and no cause is inferred from a set difference.
-//
-// Work: CompareWork counts reports computed, verifications and their result lookups, and keeps the
-// public meters of both operations. Outside the counters: the local result table, one entry per
-// distinct digest, and the report handles.
+// Support comparison of two rules' disclosed results under spec/alg2/12-result-bytes.md.
 
 import { compareSupport, type SideStatus, SUPPORT_CHANGES, type SupportChange, supportBytes, supportChange, supportDigest, supportOutcome, type SupportReport,
   type SupportSideInput, SupportWork } from "../../src/support.ts";

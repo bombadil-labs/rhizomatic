@@ -1,24 +1,3 @@
-// Slice 4.30 (docs/alg2/4-30-inventory.md), evidence 4: what a complete read costs after a successful
-// probe, for the changed Census of vectors/alg2/replay.md §58 on L,R. Every figure is added up here from
-// fixture lengths before a run.
-//
-// Derivation, for the Rust export. Joint octets and candidates cover what the caller delivers in one
-// sequence (04 §4). A q is charged once, at its first use. Each store adds an observation of 237, a
-// receipt of 198 and two proofs of 167. Those four items are candidates too.
-//   probe step          2 × (48 + 237 + 198 + 334) = 1,634 octets and 2 × 4 = 8 candidates.
-//   + L's response 385                               2,019
-//   + L's three bodies  136, 90, 114                 2,155  2,245  2,359   candidates 11
-//   + R's response 298                               2,657
-//   + R's two bodies    115, 115                     2,772  2,887          candidates 13
-// A response's octets are charged before its copy, then its whole candidate count before the first entry
-// is read, then each body's octets before that body is copied. So:
-//   octets 2,656        stops on R's response: 2,359 and 11, three bodies.
-//   candidates 12       stops on R's count of 2 after its response: 2,657 and 11, three bodies.
-//   octets 2,886        stops on R's last body: 2,772 and 13, four bodies. The entry was read, not copied.
-// Decoding starts after every response of the step was copied, so a stopped step decodes none. Logical q
-// octets count every use: 2 for the probe and 2 for the read, 4 × 48 = 192. The listed check has its own
-// totals: the same 1,634 and 8, never added to the repetition's.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { DEMAND_LIMITS as LIMITS, DemandsWork } from "../src/demands.ts";
@@ -48,9 +27,6 @@ function guarded(name: string, bodies: readonly Uint8Array[], reads: Reads): Uin
   assert.equal(out.length, bodies.length);
   return out;
 }
-// Joint totals omit a charge that did not fit. Check the independent copy meter from
-// R's answer callback until the stop, before any decoding. Only R can copy here.
-// At the three stops that permits 0, 298, or 298 + 115 octets respectively.
 function watchCopies(meter: DemandsWork) {
   let beforeR: number | undefined;
   return {

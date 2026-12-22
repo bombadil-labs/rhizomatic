@@ -1,9 +1,3 @@
-// Slice 4.18 (docs/alg2/4-18-replay-question.md), evidence 4: the recipient's own choices varied one
-// at a time, Window's two derivations of D, its idle variant and the impossible grandchild position,
-// two paths to one program, the decisions and root work of 4.7, and host behaviour: armed route
-// getters, views changed during decisions, host exceptions, reentry, forged handles, copies, direct
-// imports and each changed module loaded first. Every claim is built by the hand encoders.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
@@ -38,9 +32,6 @@ const BASIS = hex(basisBytes(retain(p1()).r.basis!));
 const emptySpec = (root: string, revisions: EvaluationSpec["revisions"], requests: EvaluationSpec["requests"] = []): EvaluationSpec => ({
   invocation: sha(root), revisions, context: EMPTY_RECORD, requests, authentications: [],
 });
-
-// ---------------------------------------------------------------------------------------------
-// Relay with one choice varied
 
 const relayClaim = (c: Parameters<typeof relayRoot>[0], a = "11", b = "12"): Claim => {
   const root = relayRoot(c);
@@ -103,9 +94,6 @@ describe("the recipient's own choices, one at a time", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Window (invocations §8)
-
 const W_TRUST = "08";
 const windowTable = (armed?: Armed) => [
   col({ name: "R", source: "52", revision: "01", choice: W_TRUST }, armed), col({ name: "E", source: "45", revision: "01", choice: W_TRUST }, armed),
@@ -161,9 +149,6 @@ describe("Window: two derivations of D, the idle variant and the impossible gran
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Two paths to one program (invocations §12)
-
 describe("two paths to P: every selected path, the unused one included", () => {
   const pubs = (kp: "KP" | "DP", dp: "KP" | "DP" | null) => [
     choiceOf([], BODY.KB, PIN.BR), choiceOf([0n], BODY.JH, PIN.H), choiceOf([0n, 0n], BODY[kp], PIN.P),
@@ -193,9 +178,6 @@ describe("two paths to P: every selected path, the unused one included", () => {
     });
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Host behaviour
 
 const C13 = (() => {
   const root = relayRoot({ parent: 1 });
@@ -303,7 +285,6 @@ describe("host behaviour", () => {
       assert.throws(() => call({ meter, ...x }), TypeError, what);
       if (x.meter === undefined) assert.deepEqual([meter.checks, meter.digestComparisons, meter.root.bindings], [0, 0, 0], what);
     }
-    // Order: a forged meter before a bad digest; a bad digest before a forged Replay; the four handles before the context.
     assert.throws(() => call({ meter: {}, expected: new Uint8Array(1) }), /QuestionWork/);
     assert.throws(() => call({ expected: new Uint8Array(1), replay: {} as never }), /digest/);
     assert.throws(() => call({ invocation: {} as never, context: {} }), /InvocationIdentity/);
@@ -311,7 +292,6 @@ describe("host behaviour", () => {
     assert.throws(() => matchQuestionFor(items.expected, items.replay, items.evaluation, items.basis, items.invocation, o.selection(), o.args(), o.answers,
       o.candidates, "replay", false, 0n, o.table([]), o.assignments, o.restrictions, () => true, o.context!(), new QuestionWork(),
       { questions: 16_777_217 }), TypeError);
-    // Binding inputs are checked only at binding: a forged selection after a context mismatch is a negative answer.
     const m = new QuestionWork();
     const neg = matchReplayQuestion(items.expected, items.replay, items.evaluation, items.basis, items.invocation, {} as never, [] as never, [], [],
       "replay", "no" as never, 0n, [] as never, [] as never, [] as never, () => true, pairValue(reviewed()), m);

@@ -1,9 +1,3 @@
-// Slice 3.54 (docs/alg2/3-54-call-items.md): one walker of §32's call items over either path, a
-// landed run or the calculation of its received Basis. Each expected link comes from the hand model
-// of ./convene-fixture.ts. The walker asserts every hop from the board's domain key and from both
-// trails back to the root, with the pinned expression spans telling copies apart, and only then
-// reads the positions octets from the witness's links.
-
 import assert from "node:assert/strict";
 import { calculationArgument, calculationArgumentItems, calculationInputs, calculationInstruction, type BasisCalculation } from "../src/calculation.ts";
 import { inputsChild, inputsInstance } from "../src/inputs.ts";
@@ -110,9 +104,6 @@ export function calculationSide(calc: BasisCalculation): Side {
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Plans and spans
-
 const planOf = (h: string): ProgramPlan => {
   const r = checkProgram(unhex(h));
   assert.ok(r.ok);
@@ -136,9 +127,6 @@ export function itemAt(expression: string, path: readonly number[]): string {
 }
 export const PARAM = (n: string) => ar(tx("param"), tx(n));
 
-// ---------------------------------------------------------------------------------------------
-// One constructor, both link directions
-
 export function checkCallSite(
   ins: ItemInspection<"call">, i: number, path: number[], kind: "list" | "set", elementOf: readonly number[], collection: string, what: string,
 ): void {
@@ -155,9 +143,6 @@ export function identity(ins: ItemInspection<"call">, x: number, k: number, j: n
   assert.deepEqual([ins.operation, ins.root, ins.instance, ins.instruction, ins.position, ins.name, ins.reducer, ins.term],
     ["call", "argument", x, k, j, name, null, null], what);
 }
-
-// ---------------------------------------------------------------------------------------------
-// §32's walk
 
 /** Root call instruction of each desk. */
 export const DESKS = { a: 0, park: 1, b: 2 } as const;

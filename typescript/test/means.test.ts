@@ -1,15 +1,3 @@
-// Slice 3.14 (docs/alg2/3-14-means.md): sum and mean reducers beside count in one summary. Each
-// sum or mean of a requested group is Some of an exact Number, None on an empty group. The group
-// behind each result row explains every numeric field of that row.
-//
-// Expected rows, orders, positions, groups, octet counts and digests come from
-// vectors/alg2/relations.md §§5, 8, 17, 19 and 20, spec/alg2/07-relations.md §4, spec/alg2/01-values.md
-// §1 and spec/alg2/05-typed-bytes.md §2. Every sum and mean below is reduced by hand beside its
-// assertion. Every arithmetic charge is computed by this file from the table of
-// docs/alg2/3-13-sensors.md and widths it measures itself (`charges` below), never read back from
-// the witness. Octet counts are rederived from the encoding rules of chapter 05 beside each digest.
-// Node counts follow docs/alg2/3-1-typed-keys.md and the formulas of the brief.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
@@ -36,9 +24,6 @@ import {
 } from "./helpers/operations.ts";
 import { B, bool, list, N, none, num, option, record, set, some, T, text, time, Tm, typeNodeCount, type Ty } from "./helpers/types.ts";
 import { expectDigest, gcd, make, same, TRUE } from "./helpers/values.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Helpers
 
 const Num = (n: bigint | number, d: bigint | number = 1n): Value => make(num, N(n, d));
 
@@ -76,9 +61,6 @@ function links(r: SummaryRun): Links {
 /** X(w) = 256^(w−1): the smallest magnitude of width w. */
 const X = (w: number): bigint => 256n ** BigInt(w - 1);
 
-// ---------------------------------------------------------------------------------------------
-// Independent charges: the table of docs/alg2/3-13-sensors.md over widths measured here.
-
 type Q = [bigint, bigint];
 /** Octets of the unsigned magnitude, zero taking one. */
 function octets(z: bigint): number {
@@ -104,7 +86,6 @@ const divCharge = ([n, m]: Q, [p, q]: Q): number => {
   const [a, b, c, d] = [octets(n), octets(m), octets(p), octets(q)];
   return a * d + b * c + (a + d) * (b + c);
 };
-/** The running sum of terms in order, each addition charged, and the mean by the term count. */
 function charges(terms: readonly Q[]): { sum: Q; mean: Q; sumUnits: number; meanUnits: number } {
   let s = terms[0]!;
   let units = 0;
@@ -115,9 +96,6 @@ function charges(terms: readonly Q[]): { sum: Q; mean: Q; sumUnits: number; mean
   const count: Q = [BigInt(terms.length), 1n];
   return { sum: s, mean: reduce(s[0], s[1] * count[0]), sumUnits: units, meanUnits: units + divCharge(s, count) };
 }
-
-// ---------------------------------------------------------------------------------------------
-// relations.md §19, the readings, by public operations (the same plans as test/sensors.test.ts)
 
 const P60 = 2n ** 60n;
 const P59 = 2n ** 59n;
@@ -169,9 +147,6 @@ function sensors(readings: Value) {
   return { diffs, expanded, ratios };
 }
 
-// ---------------------------------------------------------------------------------------------
-// relations.md §20: which readings did the mean count?
-
 const KEY_TEXT = record(["key", text]);
 const keysOf = (...ks: string[]) => make(set(KEY_TEXT), ks.map((k) => [["key", T(k)]]));
 const ALL_EMPTY = keysOf("all", "empty");
@@ -216,12 +191,6 @@ const DIGEST20 = {
 //   §5 rows: (None,z,0,None) 1 + 1 + 2 + 3 + 1 = 8; a row of two one-octet Somes, a one-letter key and
 //   a count is 1 + 4 + 2 + 3 + 4 = 14. Whole rows and after projection: 29 + 33 + 1 + 8 + 14 + 14 = 99.
 //   Two different expressions: 29 + 33 + 1 + 8 + 3 × 14 = 113.
-
-// Sizes (docs/alg2/3-1-typed-keys.md). The result type: Set, record, avg Option and Number, key Text,
-// n Number, total Option and Number: 8, which is K's 3 plus r + q = 3 + 2. Payload: the Set node, a
-// nonempty row 1 + 1 + 1 + 2 + 2 = 7 and an empty row 1 + 1 + 1 + 1 + 1 = 5. With both requests and
-// one nonempty: 8 + 1 + 7 + 5 = 21. By the brief: K's combined size 3 + 5, r + q = 5, m × r = 6 and
-// h × q = 2: 21.
 
 describe("relations.md §20: six readings or five distinct ratios", () => {
   test("the plan: five occurrences, the field order, names and tags in declaration order", () => {
@@ -429,9 +398,6 @@ describe("relations.md §20: six readings or five distinct ratios", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// relations.md §20: a sum of zero and an empty group (the rows of §5)
-
 const ITEM_TY = record(["amount", num], ["item", text], ["rank", num], ["tag", text]);
 const itemRow = (item: string, tag: string, rank: number, amount: Target) => [["item", T(item)], ["tag", T(tag)], ["rank", N(rank)], ["amount", amount]];
 const ITEM_ROWS = [
@@ -524,9 +490,6 @@ describe("relations.md §20: a sum of zero and an empty group", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Brief, evidence 2: §5 and §8 in scope, failure order and the shared check allowance
-
 describe("static refusals and failure order (brief, evidence 2; relations.md §8)", () => {
   const item = (reducers: unknown, e: unknown = BY_ITEM) => summarize("K", "A", e, reducers);
   const AMOUNT = field(row, "amount");
@@ -574,15 +537,8 @@ describe("static refusals and failure order (brief, evidence 2; relations.md §8
 
   test("at check time the first failure in declaration order wins, even when its name sorts last", () => {
     const bad = sumOf(BY_ITEM);
-    // list checks from slice 3.50 (docs/alg2/3-50-ordered-choices.md).
-    // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Numbers
-    // is a type fault now. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): so is
-    // occurrence of two Numbers.
     invalidSummary(item([["z", ["list", AMOUNT, [[["prefix", AMOUNT, AMOUNT], "asc"]]]], ["a", bad]]), ITEM_DECLS, "prefix of Numbers");
     invalidSummary(item([["z", ["list", AMOUNT, [[["occurrence", AMOUNT, AMOUNT], "asc"]]]], ["a", bad]]), ITEM_DECLS, "occurrence of Numbers");
-    // Superseded by slice 3.58 (docs/alg2/3-58-bytes.md, item 4): the Bytes selection that kept these
-    // stops checks. An order entry on its Text is valid, so the later fault is reached and decides;
-    // a sum of its Text is an ordinary type fault in either position.
     const MEDIA = ["field", ["literal", make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })], "media"];
     const ordered = ["list", AMOUNT, [[MEDIA, "asc"]]];
     assert.ok(checkSummary(item([["z", ordered]]), ITEM_DECLS).ok);
@@ -646,8 +602,6 @@ describe("static refusals and failure order (brief, evidence 2; relations.md §8
   });
 
   test("an over-budget term only on an unrequested row never runs", () => {
-    // w's amount has a 1,023-octet numerator: its square costs 1023 · 1023 + 1 + 2046 · 2 =
-    // 1,050,622 units, above the allowance.
     const big = [...ITEM_ROWS.slice(0, 4), itemRow("w", "e", 9, N(X(1023)))];
     const A = make(set(ITEM_TY), big);
     assert.ok(1023 * 1023 + 1 + 2046 * 2 > MAX_ARITHMETIC_UNITS);
@@ -663,8 +617,6 @@ describe("static refusals and failure order (brief, evidence 2; relations.md §8
   });
 
   test("at run time the first stop in declaration order wins, even when its name sorts last", () => {
-    // One row. P squares a 1,023-octet Number and stops with nothing charged. Q first multiplies
-    // 1 by 1 for 1 + 1 + 2 · 2 = 6 units, then stops on the same square.
     const BIG = record(["big", num]);
     const A = make(set(BIG), [[["big", N(X(1023))]]]);
     const big = field(row, "big");
@@ -687,9 +639,6 @@ describe("static refusals and failure order (brief, evidence 2; relations.md §8
     assert.equal(qFirst.executed, 1 + 1 + 3 + 5);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Brief, evidence 3: sizes at the limit
 
 describe("sizes at the limit (brief, evidence 3)", () => {
   const KEY_FLAGS = record(["key", list(bool)]);
@@ -786,11 +735,6 @@ describe("sizes at the limit (brief, evidence 3)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Brief, evidence 4: one arithmetic allowance across E, every V, the additions and divisions
-
-// F and G are the two fitting add operands of docs/alg2/3-13-sensors.md, evidence 3:
-// F = X(1023)/(X(256) + 1) and G = X(252)/(X(256) + 1). Both are reduced: the denominator is odd.
 const DENOM = X(256) + 1n;
 const F: Q = [X(1023), DENOM];
 const G: Q = [X(252), DENOM];
@@ -811,7 +755,6 @@ const vRows = (terms: readonly Q[], reversed = false) => {
   return make(set(VROW), reversed ? rows.reverse() : rows);
 };
 const vPlan = (reducers: unknown, e: unknown = lit(TRUE)) => checkedSummary(summarize("K", "A", e, reducers), V_DECLS);
-// case(div(1, 0), true, q, false): a zero divisor charges one unit and gives None, so true.
 const ONE_UNIT_KEY = caseOf(div(lit(ONE), lit(ZERO)), lit(TRUE), "q", lit(FALSE));
 
 describe("one arithmetic allowance per run (brief, evidence 4)", () => {
@@ -902,8 +845,6 @@ describe("one arithmetic allowance per run (brief, evidence 4)", () => {
   });
 
   test("requests run in K order even when the first input belongs to the last request", () => {
-    // A starts with true's [F,G], which alone spends the full allowance. K asks for
-    // false first, so [G,−G,F] completes before the addition for true stops.
     const input = set(record(["id", num], ["k", bool], ["v", num]));
     const keys = set(record(["key", bool]));
     const a = make(input, [F, G, G, neg(G), F].map((q, i) => [["id", N(i)], ["k", B(i < 2)], ["v", N(...q)]]));
@@ -924,9 +865,6 @@ describe("one arithmetic allowance per run (brief, evidence 4)", () => {
     assert.equal(m.executed, 3 + 2 * 2);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Brief, evidence 5: shared step and comparison allowances, and 4,096 requests and rows
 
 describe("steps and comparisons across the run (brief, evidence 5)", () => {
   test("1,024 rows: E of 1,023 occurrences and one literal term each spend exactly 1,048,576; one more row stops", (t) => {
@@ -1000,9 +938,6 @@ describe("steps and comparisons across the run (brief, evidence 5)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Brief, evidence 6: named failures. Each guard is small and runs alone.
-
 describe("named failures (brief, evidence 6)", () => {
   const twoRows = (a: Q, b: Q) => vRows([a, b]);
 
@@ -1034,7 +969,6 @@ describe("named failures (brief, evidence 6)", () => {
   });
 
   test("guard: reducers run in declaration order, not field order", () => {
-    // "z" squares the 1,023-octet v and stops with nothing charged; "a" first spends 6 on 1 × 1.
     const big = vRows([[X(1023), 1n]]);
     const s = vPlan([["z", sumOf(mul(V, V))], ["a", sumOf(mul(mul(lit(ONE), lit(ONE)), mul(V, V)))]]);
     const m = new ExpressionWork();

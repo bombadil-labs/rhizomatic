@@ -1,15 +1,3 @@
-// Slice 3.55 (docs/alg2/3-55-rule-items.md), evidence 1 and 2 on the full case: vectors/alg2/replay.md
-// §34, Reasons and its reordered edit on (L,R), uses, K and all seven grants, through execution,
-// retention, transport, offline verification and calculation. Every expected figure is derived
-// before the witness runs: the three programs by the hand encoder of ./reasons-fixture.ts, every
-// evaluation inside the rule by its hand model (which reproduces §35's published position digests
-// on its own), the invocation and evaluation by the hand encoders of ./accord-fixture.ts, and the
-// Basis by substituting only the root pin in §22's published uses Basis.
-//
-// Which check failed at c → b? Its two combinations (0,6) and (1,5) both give the Set {false,true}.
-// At (0,6) grant 6 names a, so only targetOK (item 1) is false; at (1,5) grant 5 lists J alone, so
-// only signerOK (item 3) is false. The same grant 6 supports c → a: there all four items hold.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
@@ -156,9 +144,6 @@ describe("§35: the positions rebuilt from the actual links of the full case", (
     }
   }
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 2: from each decisions row to the condition, source row and grant
 
 /** Both paths of the original full case, by decisions row. */
 function fullCase(o: ReasonsRun = {}) {

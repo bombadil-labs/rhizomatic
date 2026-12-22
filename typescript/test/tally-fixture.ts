@@ -1,22 +1,3 @@
-// Hand fixtures for slice 3.51 (docs/alg2/3-51-program-means.md): Tally of vectors/alg2/replay.md §26,
-// rebuilt from the notation that §26 prints by the hand encoders of ./hand.ts and ./policy-fixture.ts,
-// with §24's requests, offers and mask (./prefer-fixture.ts), the typed arguments of its runs and an
-// independent exact model of every summary. The model reads only the offers table of §24, the Refs of
-// two tools §1 and §26's rule for V; it computes with BigInt fractions, orders by chapter 01 by hand
-// (None before Some, Number by value, Entity and Ref by octets, Text by UTF-8 octets) and never calls
-// the witness.
-//
-// Derivation (§26). V gives the credit c on a ship row and −1 on a block row. byMapping groups the
-// offers themselves: at t its group is every selected offer in typed order (m, n, p by Ref, which is
-// also bit order), so it has a = u ship terms (u the selected ship bits 0 and 2) and b block terms.
-// distinct projects each offer to {key, source, value}: m and p both give (t, e, ship) and merge into
-// one row whose contributors are both offers; n gives (t, s, block). So bySource has a = min(u, 1)
-// ship terms. Each group has n = a + b terms; for n > 0 the total is a×c − b and the mean (a×c − b)/n,
-// both Some; for n = 0 both are None. Result rows sort by avg first (None < Some, then by value), then
-// key: with both keys requested and any offer at t, z's None row sorts first; otherwise t ("release",
-// 72…) precedes z (7a). At t, mask 7, c = 1: byMapping (Some(1/3), t, 3, Some(1)) over [0, 1, 2];
-// bySource (Some(0), t, 2, Some(0)) over [0, 1], producers [0, 2] and [1].
-
 import { readFileSync } from "node:fs";
 import type { Value } from "../src/value.ts";
 import { ar, bs, clean, hex, int, rec, sha, tx, unhex } from "./hand.ts";
@@ -36,9 +17,6 @@ export const TALLY_BYTES = new Uint8Array(readFileSync(new URL("../../vectors/al
 export const TALLY_FILE = hex(TALLY_BYTES);
 export const TALLY_OCTETS = 1092;
 export const TALLY_PIN = "1ede628952b771e5d12efafd30757ef3e705030064cd06d50cc4d2e28185227e";
-
-// ---------------------------------------------------------------------------------------------
-// Exact rationals
 
 export interface Q {
   readonly n: bigint;
@@ -68,17 +46,11 @@ export const show = (x: Q | null) => (x === null ? "None" : `Some(${x.n}${x.d ==
 export const CREDITS: readonly Q[] = [q(1), q(1, 2), q((1n << 60n) + 1n, 1n << 60n)];
 export const MINUS_ONE = q(-1);
 
-// ---------------------------------------------------------------------------------------------
-// Types (05 §2): Entity 05, Ref 06, Text 02, Number 01, Option 0b, Set 0d, record 0e.
-
 export const OPT_NUM = ar("0b", "01");
 export const MEAN_ROW = rec(["avg", OPT_NUM], ["key", KEY_T], ["n", "01"], ["total", OPT_NUM]);
 export const MEAN_T = ar("0d", MEAN_ROW);
 export const DISTINCT_ROW = rec(["key", KEY_T], ["source", "06"], ["value", "02"]);
 export const DISTINCT_T = ar("0d", DISTINCT_ROW);
-
-// ---------------------------------------------------------------------------------------------
-// Program syntax (11 §§1–3)
 
 export const SHIP = X.literal("02", tx("ship"));
 export const LIT_MINUS_ONE = X.literal("01", numP(MINUS_ONE));
@@ -114,9 +86,6 @@ export const tally = (o: TallyOptions = {}) => clean(program({
   outputs: o.outputs ?? OUTPUTS,
 }));
 export const TALLY = tally();
-
-// ---------------------------------------------------------------------------------------------
-// The hand model
 
 const octets = (a: string, b: string) => Buffer.compare(unhex(a), unhex(b));
 export interface DistinctRow {
@@ -212,9 +181,6 @@ export function model(o: TallyRun = {}): Model {
     candidates: candidatesItem(answers, [field("eligible", oHex), field("evidence", dHex)]),
   };
 }
-
-// ---------------------------------------------------------------------------------------------
-// Runs
 
 export const creditHex = (c: Q) => standalone("01", numP(c));
 export const argsOf = (o: TallyRun = {}): [string, Value][] => [

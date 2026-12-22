@@ -1,8 +1,3 @@
-// Slice 4.32 (docs/alg2/4-32-selection-refusals.md), evidence 3 and 4: which values the encoder
-// accepts, what it keeps, and its work and stops. The counts follow the derivation of
-// ./refusal-fixture.ts: one encoding, one visit per site step, and the item's octets once out and
-// once hashed.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
@@ -42,7 +37,6 @@ const same = (r: PortableResult, n: Refusal) => {
   assert.equal(hex(resultDigest(r)), sha(itemOf(n)));
   assert.deepEqual(resultRefusal(r), { reason: n.reason, site: n.site.map(([s, o]) => [s, BigInt(o)]) });
 };
-/** Every counter of a meter, hash calls included. */
 const work = (m: ResultWork) => ({ ...m.toJSON(), hashes: Work.hashCount(m.value.work) });
 const NONE = work(new ResultWork());
 const counted = (encodings: number, siteSteps: number, octets: number, hashes: number) =>
@@ -68,7 +62,6 @@ describe("ownership: only the selection's own refusal", () => {
       return failed(selectPublications(root, table(items, [], armed), []));
     };
     const [a, b] = [start(5), start(6)];
-    // A root binding refusal, with every choice buffer kept for the edit.
     const c = gridCase(24, true, ROWS[1]!);
     const path = [24n, 0n];
     const fields = [u(sha(KP)), u(PIN.P), new Uint8Array(KP)] as const;
@@ -241,7 +234,6 @@ describe("work and stops", () => {
       const m = new ResultWork();
       assert.throws(() => encodeSelectionRefusalWith(f, m, lim(limits)), ExecutionLimit);
       assert.deepEqual(work(m), counted(1, visits, 0, 0), JSON.stringify(limits));
-      // The same failure and the same meter still serve.
       same(encodeSelectionRefusal(f, m), INSTRUCTION);
       assert.deepEqual(work(m), counted(2, visits + 3, 91, 1));
     }

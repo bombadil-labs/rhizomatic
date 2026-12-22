@@ -1,20 +1,3 @@
-// The controls of docs/alg2/2-10-blob-repair.md through the trial's own repair sequence, fresh
-// read and dispatch check (src/repair.ts) against the local control server of control.ts. Run on
-// Node 24.14.0 with at most four workers, in a fresh network namespace (test/controls.sh).
-//
-// Every scripted server answers a bounded number of requests and then drops each connection, so a
-// faulty repair cannot loop. Each test counts the actual requests and checks method, path, query,
-// account, body type, upload bytes and order.
-//
-// 1. The repair cases of vectors/alg2/at-records.md, "An unavailable blob at Large's key", with no
-//    harness intervention: a healthy first download, a successful repair, the failures after a
-//    matching upload and a later restoration by another party.
-// 2. The first read decides the offer: both conflicts, a failed read, a local limit and each
-//    missing-blob response, exact or not.
-// 3. The dispatch check: zero writes for every missing or ended condition, one exact upload
-//    otherwise, whatever the caller does with its buffer.
-// 4. Unequal member bytes at the intended record CID, through the same decision as a real read.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { checkIsolation } from "../src/isolation.ts";
@@ -49,9 +32,6 @@ const LARGE_RAW = bx.Large.rawCid;
 const UPLOAD = "/xrpc/com.atproto.repo.uploadBlob";
 const RECORD_PATH = `/xrpc/com.atproto.repo.getRecord?repo=${encodeURIComponent(FIRST)}&collection=${COLLECTION}&rkey=${bx.Large.key}`;
 const BLOB_PATH = `/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(FIRST)}&cid=${LARGE_RAW}`;
-
-// ---------------------------------------------------------------------------------------------
-// Scripted replies
 
 const json = (status: string, body: string, headers: Record<string, string> = JSON_HEADERS): Responder => (_, s) => s.end(whole(status, headers, body));
 const octets = (body: Uint8Array): Responder => (_, s) => s.end(whole("200 OK", { "Content-Type": OCTET_STREAM }, Buffer.from(body)));
@@ -180,8 +160,6 @@ function exportsFile(read: Read): void {
   assert.equal(r.file?.length, 32_970);
   assert.deepEqual([r.signers, r.author, r.exportStatus], [[K], true, "exact"]);
 }
-
-// ---------------------------------------------------------------------------------------------
 
 describe("repair cases", () => {
   test("a healthy first download is used as it stands: no upload", async () => {
@@ -317,8 +295,6 @@ describe("repair cases", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-
 describe("the first read decides the offer", () => {
   test("the size 32770 descriptor at the first read: conflict, no download, no upload", async () => {
     const { attempt: a, seen } = await attempt({ records: [RECORD_32770], blobs: [LARGE], uploads: [UPLOADED] });
@@ -396,8 +372,6 @@ describe("the first read decides the offer", () => {
     assert.deepEqual([a.offer, a.first.download?.message?.length, a.first.download?.messageChars], [null, 200, long.length]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
 
 describe("the dispatch check", () => {
   const ended = (): IntentState => ({ permission: "ended", removal: "none" });
@@ -493,8 +467,6 @@ describe("the dispatch check", () => {
     assert.equal(calls, 1);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
 
 describe("one decision for every blob read", () => {
   test("unequal member bytes at the intended record CID conflict through the same decision", () => {

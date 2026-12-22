@@ -1,11 +1,3 @@
-// Slice 3.5 (docs/alg2/3-5-filter-project.md): where and project over a supplied relation, with
-// every decision and every contributor kept.
-//
-// Expected decisions, groups, types, octet counts and digests come from vectors/alg2/relations.md
-// §§8 and 11, vectors/alg2/typed-bytes.md §§2 and 7, and the brief. The row order of the seven
-// §11 rows is the one stated in §11 and derived by hand below. Each expected count is derived by
-// hand next to its assertion. Nothing is read back from the witness and then asserted.
-
 import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
 import { ExecutionLimit, type Target } from "../src/assertion.ts";
@@ -35,9 +27,6 @@ import {
 import { checkedOp, idRow, ids, invalidOperation, project, opRan, ROWS, ticketRow, tools } from "./helpers/operations.ts";
 import { B, bool, key, list, N, none, num, option, record, set, some, T, text, time, Tm, tuple, type Ty } from "./helpers/types.ts";
 import { json, make, same, TRUE } from "./helpers/values.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Helpers
 
 const K = (octet: number): Target => ({ kind: "key", key: new Uint8Array(32).fill(octet) });
 
@@ -74,9 +63,6 @@ function contributors(r: OperationRun): number[][] {
   assert.equal(links.kind, "project");
   return links.contributors;
 }
-
-// ---------------------------------------------------------------------------------------------
-// relations.md §11: same display, different contributors
 
 const EMPTY = unhex(`${PREFIX} ${MAPPING_SCHEMA} 80`);
 assert.equal(FULL.length, 127);
@@ -158,11 +144,6 @@ const DIGEST = {
 
 describe("relations.md §11: same display, different contributors", () => {
   test("the operations check once with the row type borrowed from tools", (t) => {
-    // Declarations: Set (1) + ticketRow (record, ticket record, area Option, Text, kind Text,
-    // result tuple, Text, Target: 8) = 9 for tools, and Set, record, Option, Text, Text, Text = 6
-    // for keys. R is borrowed from tools, so 15 nodes for the declarations. E supplies
-    // Option(Text) to none, which draws 2 more from the same allowance (3.4).
-    // Occurrences: M checks 12, {answer = E} 1 + 19 = 20, {display = D} 1 + 25 = 26.
     for (const [item, count, nodes, type] of [
       [where("tools", M), 12, 15, tools],
       [project("tools", rec(["answer", E])), 20, 17, set(answerRow)],
@@ -351,9 +332,6 @@ describe("relations.md §11: same display, different contributors", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// relations.md §8 static refusals, bindings and digests in scope
-
 describe("static refusals and bindings", () => {
   const numRow = record(["v", num]);
   const numDecls: ParameterDeclaration[] = [["A", "relation", set(numRow)]];
@@ -417,27 +395,16 @@ describe("static refusals and bindings", () => {
     for (const tag of ["values", "summarize", "read", "probe", "discover", "correct", "call"]) {
       assert.throws(() => checkOperation([tag, ["A"], lit(TRUE)], numDecls), Unimplemented, tag);
     }
-    // Slice 3.59 implements union (docs/alg2/3-59-union.md). Its second item must be a relation
-    // operand, so this form is malformed; the two-operand form checks.
     invalidOperation(["union", ["A"], lit(TRUE)], numDecls, "union with an expression");
-    // Slice 3.61 implements walk (docs/alg2/3-61-reach.md): the same malformed second item.
     invalidOperation(["walk", ["A"], lit(TRUE)], numDecls, "walk with an expression");
     assert.ok(checkOperation(["union", ["A"], ["A"]], numDecls).ok);
-    // Slice 3.6 implements match. Its arity is six, so this three-item form is malformed.
     invalidOperation(["match", ["A"], lit(TRUE)], numDecls, "match with three items");
-    // Slice 3.7 implements join. Its arity is five, so this three-item form is malformed.
     invalidOperation(["join", ["A"], lit(TRUE)], numDecls, "join with three items");
-    // Slice 3.8 implements attach. Its arity is five, so this three-item form is malformed.
     invalidOperation(["attach", ["A"], lit(TRUE)], numDecls, "attach with three items");
-    // Slice 3.10 implements expand. A Bool is not an Option, a Set or a List.
     invalidOperation(["expand", ["A"], lit(TRUE)], numDecls, "expand of a Bool");
     assert.throws(() => checkOperation(["where", ["earlier", "rows"], lit(TRUE)], numDecls), Unimplemented);
-    // Superseded deferral (docs/alg2/3-52-collection-items.md): the typed empty List projects now.
     assert.ok(checkOperation(project("A", rec(["l", ["list", num, []]])), numDecls).ok);
-    // Slice 3.13 implements add (docs/alg2/3-13-sensors.md): this filter now checks.
     assert.ok(checkOperation(where("A", bin("eq", ["add", field(row, "v"), field(row, "v")], field(row, "v"))), numDecls).ok);
-    // Superseded deferral (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Numbers is a
-    // type fault now. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): so is occurrence of two Numbers.
     invalidOperation(where("A", ["prefix", field(row, "v"), field(row, "v")]), numDecls);
     invalidOperation(where("A", ["occurrence", field(row, "v"), field(row, "v")]), numDecls);
   });
@@ -549,9 +516,6 @@ describe("static refusals and bindings", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Work and local limits
-
 const idDecls = (extra: ParameterDeclaration[] = []): ParameterDeclaration[] => [["A", "relation", set(idRow)], ...extra];
 const flags = (n: number, value = true) => make(list(bool), Array.from({ length: n }, () => B(value)));
 const bools = (n: number): Ty => tuple(...Array.from({ length: n }, () => bool));
@@ -586,7 +550,6 @@ describe("work and local limits", () => {
     same(f.result, A);
     report(t, "where true over 4,096 rows", fm, f);
 
-    // Binding checks the declared type, never the rows: equal work on empty and full input.
     const op = checkedOp(where("A", lit(TRUE)), decls);
     const em = new ExpressionWork();
     const full = new ExpressionWork();
@@ -693,7 +656,6 @@ describe("work and local limits", () => {
     const stop = new ExpressionWork();
     assert.throws(() => runOperation(op, [["A", ids(1025)]], stop), ExecutionLimit);
     assert.equal(stop.executed, MAX_OPERATION_STEPS, "stopped with the allowance spent");
-    // A shared meter gives each run a fresh allowance and keeps counting.
     const shared = new ExpressionWork();
     opRan(op, [["A", ids(1024)]], shared);
     opRan(op, [["A", ids(1024)]], shared);
@@ -769,7 +731,6 @@ describe("work and local limits", () => {
   });
 
   test("standalone runExpression keeps no component allowance", () => {
-    // 1,025 list equalities of 1,024 components exceed the operation allowance and still run.
     const decls: ParameterDeclaration[] = [["p", "value", list(bool)], ["q", "value", list(bool)]];
     const eq = bin("eq", param("p"), param("q"));
     const e = checkExpression(bin("and", doubled(eq, 10), eq), undefined, decls);
@@ -780,9 +741,6 @@ describe("work and local limits", () => {
     assert.equal(m.values.components, 1025 * 1024);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Gaps found in the 3.5 review (docs/alg2/3-6-match.md, "Evidence for merge" 5)
 
 describe("3.5 review gaps", () => {
   test("where over 1,024 rows comparing two Some(List(Bool)) of 1,022 flags fits exactly; 1,025 stops", (t) => {

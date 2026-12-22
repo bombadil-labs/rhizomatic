@@ -1,16 +1,3 @@
-// Slice 3.57 (docs/alg2/3-57-occurrences.md), evidence 3: every static edit of vectors/alg2/replay.md
-// §38, standalone, resolved and on empty input, with one faulty import's prefixed site; the controls of
-// the brief: one Occurrence from a checked value, a literal, construction and Target extraction, the
-// round trip through tag 9 and a's position 3 followed to (f,0); homonymous record fields; adjacent
-// large positions, fractions, negatives, a quotient through case, 2⁸¹⁸⁴ and (a,0); the form in a
-// supplied rule and a program rule inside pointer predicates, with a collection operand, an endpoint
-// selection in an unchosen arm and the item paths; the constructor as a call argument and its
-// components in a child, with a sparse caller; demand on skipped arms and empty input; one read per
-// appearance; the local stop order; fresh process loads and reused meters.
-//
-// Expected results are derived from the text: 01 §3 forms Some((r,n)) exactly for a nonnegative
-// integer n, whatever the body; Occurrence orders by its Ref octets, then the integer (01 §1).
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
@@ -45,9 +32,6 @@ import { both } from "./helpers/programs.ts";
 import { bool, num, record, ref, target, text, type Ty } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Shared helpers
-
 const occ: Ty = { kind: "occurrence" };
 const R = (h: string): Target => ({ kind: "ref", address: unhex(h) });
 const N = (n: bigint | number, d: bigint | number = 1): Target => ({ kind: "number", numerator: BigInt(n), denominator: BigInt(d) });
@@ -73,9 +57,6 @@ function evaluate(syntax: unknown, params: readonly ParameterDeclaration[] = [],
   return { value: shown(r.value), pair: pairHex(r.value), meter };
 }
 const at = (k: number) => `invalid-program [["instructions",${k}]]`;
-
-// ---------------------------------------------------------------------------------------------
-// §38 static edits
 
 const KEY0 = X.literal("07", bs("00".repeat(32)));
 const ENTITY0 = X.literal("05", bs("01"));
@@ -127,9 +108,6 @@ describe("§38: static edits, standalone, resolved and on empty input", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// One Occurrence, many routes
-
 describe("one Occurrence from a checked value, a literal, construction and extraction", () => {
   const params: ParameterDeclaration[] = [["v", "value", occ], ["t", "value", target]];
   const bindings: [string, Value][] = [["v", make(occ, O(A_REF, 3))], ["t", make(target, O(A_REF, 3))]];
@@ -176,9 +154,6 @@ describe("one Occurrence from a checked value, a literal, construction and extra
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Positions
-
 describe("positions: exact integers only, every bit kept", () => {
   const big = [2n ** 53n, 2n ** 53n + 1n, 2n ** 64n - 1n, 2n ** 64n, U];
   test("2⁵³, 2⁵³+1, 2⁶⁴−1, 2⁶⁴ and U form in order; each projected position equals its input; the next integer by add", () => {
@@ -189,9 +164,6 @@ describe("positions: exact integers only, every bit kept", () => {
       assert.equal(evaluate(projected).pair, pairHex(make(num, N(n))), `the exact Number ${n}`);
       assert.equal(evaluate(["add", projected, numL(1)]).value, ar(int(n + 1n), "01"));
       assert.equal(evaluate(["eq", projected, numL(n)]).value, "f5");
-      // The projected Number keeps the stored width: comparison widths and arithmetic units equal
-      // those of the original checked Number, with the formation's own work subtracted.
-      // Both sides form the same Some under the same case, so only the compared operand differs.
       const via = (e: unknown) => evaluate(["case", occX(refL(A_REF), numL(n)), FALSE, "x", e]).meter;
       const direct = via;
       const w = (m: ExpressionWork) => [m.values.widths, m.arithmeticUnits];
@@ -221,9 +193,6 @@ describe("positions: exact integers only, every bit kept", () => {
     assert.equal(evaluate(["sub", projected, numL(huge)]).value, ar("00", "01"));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Rules
 
 describe("occurrence in a supplied rule and in program rules", () => {
   const pairTy = record(["source", ref], ["target", ref]);
@@ -334,9 +303,6 @@ describe("occurrence in a supplied rule and in program rules", () => {
 const rowPositionP = (i: number) => [0, 1, 3, 2][i]!;
 const atPath = (h: string, path: readonly number[]) => path.reduce((x, k) => arrayItems(x)[k]!, h);
 
-// ---------------------------------------------------------------------------------------------
-// A call argument, a child's components and a sparse caller
-
 describe("the constructor as a call argument; its components in a child; a sparse caller", () => {
   const ROWS_T = ar("0d", ar("0e", ar(ar(tx("ref"), "06"))));
   const OPT_OCC_T = ar("0b", "09");
@@ -403,9 +369,6 @@ describe("the constructor as a call argument; its components in a child; a spars
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// One read per appearance and the local stop order
-
 describe("one read of each operand and selector per appearance; the local stop order", () => {
   const params: ParameterDeclaration[] = [["v", "value", occ], ["who", "value", ref], ["at", "value", num]];
   test("checkExpression, a where predicate and a rule read each index once per appearance, a repeated subtree included", () => {
@@ -430,9 +393,6 @@ describe("one read of each operand and selector per appearance; the local stop o
     assert.deepEqual([ro.reads.get(1), ro.reads.get(2)], [1, 1]);
   });
   test("operands check before the tag test: a Bytes selection on the right is a checked Text (3.58), so the tag test decides", () => {
-    // Superseded stop (docs/alg2/3-58-bytes.md, item 4): the Bytes selection no longer stops, so a
-    // Bool or Ref left with a Text right reaches the tag test and is a type fault in an expression
-    // and in a rule; a malformed left is still the first fault.
     invalidExpression(occX(["nope"], MEDIA));
     invalidExpression(occX(TRUE, MEDIA));
     invalidExpression(occX(refL(A_REF), MEDIA));
@@ -443,9 +403,6 @@ describe("one read of each operand and selector per appearance; the local stop o
     invalidExpression(occX(refL(A_REF), TRUE));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Fresh loads and meter reuse
 
 describe("fresh process loads and meter reuse", () => {
   test("in a fresh process, whichever module loads first, an occurrence checks and runs alike", () => {

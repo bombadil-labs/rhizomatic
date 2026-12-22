@@ -1,10 +1,4 @@
-// The authorized root of one bound question (spec/alg2/13-invocations.md §§1–2 and 4, 09 §4)
-// under the local policy of docs/alg2/4-7-root.md. ../root.ts holds the public exports. The
-// sealed binding and its constructor never leave this module.
-//
-// A RootBinding is what one successful binding walk established: the caller's own selection, the
-// canonical root item of 13 §1 reconstructed from that walk's snapshot, and its SHA-256. It grants
-// no right to run, disclose or publish, and nothing here executes, routes or enters a call.
+// Authorized root binding of a question: spec/alg2/13-invocations.md §§1–2, 4 and 09-programs.md §4.
 
 import { sha256 } from "../assertion.ts";
 import { prefixItems } from "../request.ts";
@@ -22,34 +16,19 @@ import { hexOf } from "./octets.ts";
 import { exposeCounts } from "./counts.ts";
 import { lowerLimits } from "./host.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Limits
-
-/**
- * The private ceilings of one emitted root, inclusive: the 4.5 item ceilings applied to the
- * emitted form, with the per-pair type levels and nodes. They bound work here and add no wire rule.
- */
 export interface RootLimits {
-  /** Octets of the whole item, envelope included. */
   readonly octets: number;
   readonly arguments: number;
-  /** Type levels and expanded type plus payload nodes of one argument pair. */
   readonly pairLevels: number;
   readonly pairNodes: number;
-  /** Expanded nodes across every argument, each appearance counted. */
   readonly argumentNodes: number;
-  /** Outputs and candidates together. */
   readonly selections: number;
   readonly publications: number;
   readonly slots: number;
-  /** Component appearances across all root slots. */
   readonly components: number;
   readonly restrictions: number;
-  /** Ordinals across every publication path and restriction path together. */
   readonly pathOrdinals: number;
-  /** Retained entries across all restrictions. */
   readonly retained: number;
-  /** Cutoff triples across every component appearance and narrowing. */
   readonly cutoffs: number;
 }
 
@@ -74,26 +53,15 @@ export function loweredRoot(limits: unknown): RootLimits {
   return lowerLimits(ROOT_LIMITS, limits);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Work
-
 function counters() {
   return {
-    /** Entries begun after the meter, selection and batch flag passed; invalid-binding refusals. */
     bindings: 0, refusals: 0,
-    /** Roots emitted, each hashed once. */
     roots: 0,
-    /** Selected publication paths sized, and the ordinals of each kind of path. */
     publications: 0, importOrdinals: 0, callOrdinals: 0,
-    /** Argument pairs sized and their expanded nodes, each appearance; fraction units a fresh reader spends. */
     arguments: 0, argumentNodes: 0, fractions: 0,
-    /** Output and candidate ordinals sized. */
     selected: 0, designated: 0,
-    /** Root slots, component appearances, distinct columns measured, changed bindings, retained entries, narrowings and cutoffs. */
     slots: 0, components: 0, distinctComponents: 0, restrictions: 0, retained: 0, narrowings: 0, cutoffs: 0,
-    /** Octets measured (up to a crossing), written and hashed; SHA-256 calls. */
     sizedOctets: 0, writtenOctets: 0, hashes: 0, hashedOctets: 0,
-    /** Comparisons with a claim, those that were equal, and the exact octets compared. */
     comparisons: 0, matches: 0, comparedOctets: 0,
   };
 }
@@ -103,11 +71,6 @@ let countsOf: (meter: unknown) => Counters;
 let programOf: (meter: RootWork) => ProgramWork;
 let valueOfMeter: (meter: RootWork) => ValueWork;
 
-/**
- * Counts of binding authorized roots and comparing them with claims. It only accumulates; every
- * allowance belongs to one call. The binding walk counts on its ProgramWork (program), the typed
- * work of sizing the arguments on its own ValueWork (value). Nothing a caller reads changes a check.
- */
 export class RootWork {
   readonly #counts = counters();
   readonly #program = new ProgramWork();
@@ -123,9 +86,7 @@ export class RootWork {
     valueOfMeter = (meter) => meter.#value;
   }
 
-  /** The binding walk: preflight, visits, decisions, marks, edges; execution work stays zero. */
   get program() { return this.#program; }
-  /** Typed work of sizing the argument pairs: nodes, comparisons of the Number guard, octets. */
   get value() { return this.#value; }
 
   toJSON() {
@@ -133,12 +94,8 @@ export class RootWork {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// The sealed binding
-
 interface BindingState {
   readonly selection: Selection;
-  /** The owned root item, never handed out. */
   readonly bytes: Uint8Array;
   readonly digest: Uint8Array;
 }
@@ -147,11 +104,6 @@ const sealedBinding = Symbol("root binding");
 let constructBinding: (state: BindingState) => RootBinding;
 let openBinding: (x: unknown) => BindingState | null;
 
-/**
- * One authorized root (13 §1) reconstructed from a successful binding, with the selection it was
- * bound under. Only a successful binding issues one. It proves no execution, revision,
- * evaluation, result or right of access. Immutable.
- */
 export class RootBinding {
   readonly #state: BindingState;
   private constructor(token: typeof sealedBinding, state: BindingState) {
@@ -177,9 +129,7 @@ export function rootBorrowed(b: unknown): { readonly bytes: Uint8Array; readonly
   return { bytes: s.bytes, selection: s.selection };
 }
 
-/** Whether x is a genuine binding. Reads no caller-defined property. */
 export function isRootBinding(x: unknown): x is RootBinding { return openBinding(x) !== null; }
-/** The caller's own selection the root was bound under, a shared sealed handle. */
 export function rootBindingSelection(b: RootBinding): Selection { return bindingOf(b).selection; }
 /** A fresh copy of the exact root item. */
 export function rootBindingBytes(b: RootBinding): Uint8Array { return new Uint8Array(bindingOf(b).bytes); }
@@ -187,20 +137,10 @@ export function rootBindingLength(b: RootBinding): number { return bindingOf(b).
 /** A fresh copy of the 32 raw SHA-256 octets of the whole item. */
 export function rootBindingDigest(b: RootBinding): Uint8Array { return new Uint8Array(bindingOf(b).digest); }
 
-// ---------------------------------------------------------------------------------------------
-// Binding
-
 export type BindRootResult =
   | { readonly ok: true; readonly binding: RootBinding }
   | { readonly ok: false; readonly reason: "invalid-binding"; readonly site: Site };
 
-/**
- * Bind one authorized root (docs/alg2/4-7-root.md). The meter, the selection handle and the
- * batch flag first (TypeError); then the observed context preflight and its one binding walk,
- * whose execution decision also carries the batch flag and every selected publication; then,
- * only after the last binding decision, the root item: measured against the limits in item order
- * before its buffer exists, written once and hashed once.
- */
 export function bindRootFor(
   selection: unknown, args: unknown, answers: unknown, candidates: unknown, level: unknown, batch: unknown, clock: unknown,
   table: unknown, assignments: unknown, restrictions: unknown, decide: unknown, meter: unknown,
@@ -216,11 +156,9 @@ export function bindRootFor(
   return Object.freeze({ ok: true, binding: r.bound as RootBinding });
 }
 
-/** The start one authorized binding shares between the 4.7 and 4.8 entries. */
 export interface BegunRoot {
   /** The caller's selection's own checked graph. */
   readonly graph: ProgramGraph;
-  /** The meter's ProgramWork, for the binding walk and any execution. */
   readonly program: ProgramWork;
   /** The batch flag, the publications in path order and the emitter of the root item. */
   readonly hook: RootHook;
@@ -230,12 +168,6 @@ export interface BegunRoot {
   readonly binding: () => RootBinding | null;
 }
 
-/**
- * Check the meter, the selection handle and the batch flag in that order (TypeError), count one
- * binding and prepare the hook whose execution decision carries the batch flag and every selected
- * publication, and whose emitter builds the root from the binding walk's snapshot
- * (docs/alg2/4-7-root.md). Nothing is read from the selection beyond its sealed choices.
- */
 export function beginRoot(selection: unknown, batch: unknown, meter: unknown, requested: RootLimits): BegunRoot {
   const c = countsOf(meter);
   const limits = loweredRoot(requested);
@@ -263,9 +195,6 @@ export function beginRoot(selection: unknown, batch: unknown, meter: unknown, re
   });
 }
 
-// ---------------------------------------------------------------------------------------------
-// The root item (13 §1)
-
 /** The array head of 13 items, the domain, the generation and the profile. */
 const ENVELOPE = envelope(13, "rhizomatic.invocation");
 
@@ -279,11 +208,6 @@ interface Measured {
   readonly cutoffs: number;
 }
 
-/**
- * Measure, bound, write and hash the root of one binding. Every ceiling is checked in item order
- * as its count or size is reached, before any entry beyond it is measured; the first crossing
- * throws ExecutionLimit before the buffer exists. A column measures once and counts per appearance.
- */
 function emit(
   bound: BoundRoot, selection: Selection, links: readonly { readonly path: readonly bigint[]; readonly ref: Uint8Array }[], batch: boolean,
   limits: RootLimits, c: Counters, vm: ValueWork,
@@ -482,14 +406,6 @@ function emit(
   return constructBinding(Object.freeze({ selection, bytes: out.bytes, digest }));
 }
 
-// ---------------------------------------------------------------------------------------------
-// Comparing a binding with a claim (13 §4)
-
-/**
- * Exact byte equality of an authorized root and a decoded root claim: lengths first, then octets
- * up to and including the first difference, or to the end. No digest shortcut, lookup, decision,
- * re-encoding or run. A forged handle, the arguments in reverse or a call identity throws TypeError.
- */
 export function compareRootWith(binding: unknown, identity: unknown, meter: unknown): boolean {
   const c = countsOf(meter);
   const mine = bindingOf(binding).bytes;

@@ -1,19 +1,3 @@
-// Slice 4.13 (docs/alg2/4-13-incoming.md), evidence 1: vectors/alg2/basis.md §§21–24. Every
-// program, claim, length, digest, count and concatenation below is assembled by the hand encoders
-// of ./incoming-fixture.ts and compared with the published figures before any calculation; every
-// expected reached set, pair, decision, standing and cycle comes from the hand model there.
-//
-// The opening questions of the brief.
-// A survives in two explanations. Which one needs an answer at C? In true 2020 C suppresses B,
-//   so both entries at C are needed. In false 2020 the rule ignores B → A and stops at A.
-//   Removing just the d miss at C defeats the first explanation.
-// Can a second role change a decision when the first role already claimed the same position? Yes
-//   (§23): the d and s Pointers at position zero are two distinct members of one group; the s
-//   member makes the first test true, so B suppresses A, where d alone would only dispute.
-// Why does the reader need A's empty answer at n even after seeing M's? (§24) Each component of
-//   the slot answers its own question; M's empty response at n says nothing about A, and the
-//   claim of 1,740 octets that drops A's entry fails at the last use.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
@@ -75,9 +59,6 @@ describe("Review and its §24 variant: program bytes", () => {
     NEGATES_GRAPH();
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §21
 
 const PUBLISHED_21 = {
   "true 2020": [2043, "a757ceaa79f499c7632aa64e41a25ee1c1d57de5b94910a855e6403dcc84d498"],
@@ -208,9 +189,6 @@ describe("§21 which withdrawal still acts", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// §22
-
 describe("§22 which cycles are reached", () => {
   test("all 512 pass the input check; 329 pass the calculation; every failure is a reached admitted cycle by counters", () => {
     const all: string[] = [];
@@ -317,9 +295,6 @@ describe("§22 which cycles are reached", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// §23
-
 describe("§23 two roles claim the same position", () => {
   const ptr = (role: string, over: Partial<Ptr> = {}): Ptr => ({ source: B, target: A, role, n: 0n, d: 1n, context: null, ...over });
   // u = (z, aa), both with z's coordinates. z holds d; aa holds d and s.
@@ -360,9 +335,6 @@ describe("§23 two roles claim the same position", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §24
 
 describe("§24 which archive miss finishes the search", () => {
   const spec = lazyValue(() => inspectedSpec(fresh(hex(withdrawalMember(52)))));
@@ -408,9 +380,6 @@ describe("§24 which archive miss finishes the search", () => {
     for (let e = 0; e < 6; e += 1) assert.equal(calculationEntryUses(c, e).length, 1);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §24 against a 4.10 run from the signed Withdraw fixture
 
 describe("§24 produced by 4.10 from signed Withdraw deliveries", () => {
   const inputs = (level: "basis" | "replay"): Inputs => ({

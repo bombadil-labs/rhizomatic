@@ -1,25 +1,4 @@
-// Identity and inventory across demands: the comparisons of spec/alg2/04-coverage.md §4 over a
-// fixed sequence of already demanded component requests, with 06 §4, under the local policy of
-// docs/alg2/3-20-demands.md.
-//
-// compareDemands takes, for each position, the mode probe or strict, the caller's expected
-// checked q, its independently chosen roster with observation pins and the lookup for that
-// demand. A strict demand also supplies its own standalone response or an explicit null and its
-// candidate assertion bytes. Each position gets the 3.18 decision with its own traversal, and a
-// strict position the 3.19 check over its own candidates. Then every encountered body is compared
-// across all uses, failed requests included, and the inventory qualifications of all established
-// decisions. Nothing here makes a request beyond the 3.18 lookups, resolves a target, follows a
-// list across demands or infers a row. Success establishes neither a successful instruction nor
-// consistency of the returned rows.
-//
-// checkImplied (3.21, docs/alg2/3-21-implied.md) then takes one genuine passed Demands and checks
-// the returned rows against each other within each scope: every row implied by a supporting body
-// or a verified proof must be present. It returns the same Demands handle on success, so the type
-// of a handle never shows whether that check ran.
-//
-// A semantic refusal is a returned reason with no results, partial evidence or position. Forged
-// handles and malformed host inputs throw TypeError. A local limit throws ExecutionLimit with no
-// result. Provider exceptions and unsupported routes propagate unchanged as host failures.
+// Identity and inventory comparisons across demanded requests: spec/alg2/04-coverage.md §4 and 06-receipts.md §4.
 
 import { type DemandEntry, type Demands, type DemandsResult, openDemands, sealJoint } from "./internal/comparison.ts";
 import { runImplied, runJoint } from "./internal/decisions.ts";
@@ -41,44 +20,17 @@ export function isDemands(x: unknown): x is Demands {
   }
 }
 
-/**
- * Compares the demands in input order (see the module comment). Returns only
- * `identity-conflict` if any conflict was encountered, otherwise only `incomplete` for any failed
- * individual demand or inventory disagreement.
- */
 export function compareDemands(demands: readonly Demand[], meter: DemandsWork = new DemandsWork()): DemandsResult {
   return sealJoint(runJoint(demands, meter));
 }
 
-/**
- * The result of the implied-row test. Success carries the very Demands handle that was checked,
- * unchanged: no new handle and no new type. A caller holding a Demands therefore cannot infer from
- * its type, or from any field of it, that this test ran. Keep the result where that matters.
- */
+/** Returns the same Demands handle unchanged; holding a Demands does not prove the implied-row check ran. */
 export type ImpliedResult =
   | { readonly ok: true; readonly demands: Demands }
   | { readonly ok: false; readonly reason: "incomplete" };
 
 const INCOMPLETE = Object.freeze({ ok: false, reason: "incomplete" } as const);
 
-/**
- * The implied-row test of 04 §4 over one genuine passed comparison (docs/alg2/3-21-implied.md).
- * It takes no raw demands, pins, provider or evidence: only the sealed results. The caller has
- * fixed the authorized requests, the common clock and every permission, batch access included.
- *
- * Strict positions are grouped by the canonical prefix of q through the effective time. Within
- * each group every body supporting a returned row, and every verified proof of a Proof row,
- * implies rows at each strict question of the group, an answer against itself included. Every
- * strict answer must hold all of them. Probes, coverage evidence, unused candidates and pointer
- * targets imply nothing. Nothing is decoded, hashed, verified or looked up again.
- *
- * Success returns `{ ok: true, demands }` with the original handle: the same object passed in,
- * never a new seal. An omission returns only `{ ok: false, reason: "incomplete" }`, with no
- * missing row, key, position or partial result. A forged Demands or meter throws TypeError.
- * The decision depends only on the sealed results: repeated calls, inspection copies and a
- * reused meter cannot change it. An earlier joint refusal already decided its set and never
- * reaches this test.
- */
 export function checkImplied(demands: Demands, meter: DemandsWork = new DemandsWork()): ImpliedResult {
   const entries = openDemands(demands);
   const m = DemandsWork.impliedMeter(meter);
@@ -91,11 +43,6 @@ export function demandCount(demands: Demands): number {
   return openDemands(demands).length;
 }
 
-/**
- * The individual results at a zero-based position, by direct access: the mode, the checked q,
- * the 3.18 Coverage and for strict the 3.19 IndividualResponse. A position that is not an integer
- * within the sequence throws RangeError.
- */
 export function demandAt(demands: Demands, position: number): DemandEntry {
   const entries = openDemands(demands);
   if (typeof position !== "number" || !Number.isInteger(position) || position < 0 || position >= entries.length) {

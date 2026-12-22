@@ -1,22 +1,3 @@
-// Slice 4.21 (docs/alg2/4-21-file-members.md), evidence item 2 and the withdrawal receipt of item
-// 3: open the published exports with public modules alone.
-//
-// This file is the public consumer. It imports only ../src/<module>.ts entry points and node
-// built-ins: no internal module, no test helper, no store, no private key and no decoder written
-// for these fixtures. The expectations are transcribed from vectors/alg2/files.md §§2 and 5 and
-// vectors/alg2/handoff.md §4. The small envelope walker below only locates each member's octets
-// in the original file so that each Ref and digest can be checked against SHA-256 of exactly
-// those octets with node:crypto; the consumer never needs it to open a file.
-//
-// Derivations. withdrawal.cbor holds 54 members, 41,674 member octets and 173 framing octets
-// (files.md §5). Positions 0, 1, 2, 51, 52 and 53 are the Replay (98 octets), the imported
-// program (937), One (4,311), the evaluation (11,856), the Basis (7,480) and the root
-// invocation (461) (handoff.md §4). Positions 3–50 are the 48 assertion bodies. Removing member 1
-// removes 937 octets and its three-octet head 59 03a9; the array head 98 36 becomes 98 35, still
-// two octets: 41,847 − 940 = 40,907 octets. Inspection verifies no proof: the coverage
-// signatures are inside the evaluation and the indexed ones inside the Basis, and no standalone
-// proof travels.
-
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";

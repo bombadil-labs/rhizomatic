@@ -1,8 +1,3 @@
-// The §9-based cases of vectors/alg2/replay.md §§17–18 as test inputs for slice 4.20
-// (docs/alg2/4-20-verify-replay.md): the root of §9 with any argument and z's trust choice, r's
-// empty Set, the flipped key Ref of §17 and the two trust choices of §15. Each root comes from the
-// hand encoder of ./invocation-fixture.ts.
-
 import { a as A_REF, ar, bs, K, sha, unhex } from "./hand.ts";
 import { basisHex, E_PAIR, entry, JK, O_EMPTY, O_ONE, pair, Q_ARG, R_ROWS_T, S_SPEC } from "./basis-fixture.ts";
 import { rootHex, type RootSpec } from "./invocation-fixture.ts";

@@ -1,12 +1,4 @@
-// Check, resolve and run pinned programs from their bytes (spec/alg2/09-programs.md, 11-program-bytes.md
-// §§1–4 and 6) under the local policies of docs/alg2/3-39-policy.md, 3-40-computed-reads.md,
-// 3-41-calls.md, 3-42-slots.md, 3-43-restrictions.md, 3-44-threshold.md, 3-46-handoff.md and
-// 4-1-observed-outputs.md, with the root binding of 4-7-root.md, the recorded entries of 4-8-calls.md, the
-// Basis inputs of 4-10-produce-basis.md and the private evidence supply of 4-20-verify-replay.md.
-// ../program.ts holds the public entry points. Execution and its entry points are here; the check, the
-// resolution, the sealed state and its inspection are in ./program/. No inspection function there
-// exposes a plan's mutable bytes or indexes. Only tests lower the limits or run a symbolic
-// experiment, which returns no handle.
+// Program checking, resolution and execution: spec/alg2/09-programs.md and 11-program-bytes.md.
 
 import { comparePrefixes, prefixOctets, RequestWork } from "../request.ts";
 import { compareBytes, ExecutionLimit, Unimplemented } from "../restricted.ts";
@@ -84,9 +76,6 @@ export {
   runRestrictions, runStepPosition,
 } from "./program/context-fields.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Running
-
 export function runProgramWith(
   plan: unknown,
   args: unknown,
@@ -124,10 +113,6 @@ type SymbolicResult =
   | { readonly ok: true }
   | { readonly ok: false; readonly reason: "invalid-program" | "invalid-binding" | "identity-conflict" | "incomplete" | "ambiguous" | "cycle"; readonly site: Site };
 
-/**
- * A collision experiment of the tests only: the label files bodies at a symbolic address in the
- * continuing identity comparison only. The run returns its outcome and never a handle.
- */
 export function runSymbolic(
   plan: unknown,
   args: unknown,
@@ -162,7 +147,6 @@ export function runContextWith(
   return r as RunProgramResult;
 }
 
-/** The outcome of an observed run: the local run and its sealed observation, or a sealed semantic refusal. */
 export type ObservedResult =
   | { readonly ok: true; readonly run: ProgramRun; readonly observation: Observation }
   | {
@@ -170,11 +154,6 @@ export type ObservedResult =
     readonly observation: Observation;
   };
 
-/**
- * An authorized context run that also observes its root outputs (docs/alg2/4-1-observed-outputs.md):
- * the context run with a candidate list and an explicit level, both given to the execution
- * decision, checked against the one static demand walk of the answer at the root.
- */
 export function runObservedWith(
   plan: unknown,
   args: unknown,
@@ -196,7 +175,6 @@ export function runObservedWith(
   return observedOutcome(r, meter);
 }
 
-/** Seal the 4.1 outcome of an observed execution: the run and its observation, or a refusal alone. */
 function observedOutcome(r: RunProgramResult | { readonly ok: true; readonly run: null; readonly bound?: unknown }, meter: unknown): ObservedResult {
   if (!r.ok) return Object.freeze({ ok: false, reason: r.reason, site: r.site, observation: sealRefusal(r.reason, r.site) });
   if (r.run === null) throw new Error("a run without a label returns its run");
@@ -211,12 +189,6 @@ function observedOutcome(r: RunProgramResult | { readonly ok: true; readonly run
   return Object.freeze({ ok: true, run: r.run, observation: sealSuccess(answer, designated) });
 }
 
-/**
- * Bind one authorized root and stop (docs/alg2/4-7-root.md): the observed context entry's
- * preflight and its one binding walk, with the hook's batch flag and publications added to the
- * execution decision. The graph is the caller's sealed selection's own. Returns the hook's value
- * on success or invalid-binding with its full site; nothing is reserved, routed or executed.
- */
 export function bindRootWith(
   graph: ProgramGraph,
   args: unknown,
@@ -243,12 +215,6 @@ export function bindRootWith(
   return Object.freeze({ ok: true, bound: r.bound });
 }
 
-/**
- * One authorized execution that records its entered calls (docs/alg2/4-8-calls.md): the 4.7
- * preflight and binding walk once, with recordCalls in the execution decision; then the hook's
- * root from that snapshot and, in the same invocation, the observed run of 4.1 with every entry
- * reported to the hook. Returns the 4.1 outcome; the diagnostic stays with the hook.
- */
 export function runRootWith(
   graph: ProgramGraph,
   args: unknown,
@@ -270,13 +236,6 @@ export function runRootWith(
   return observedOutcome(r, meter);
 }
 
-/**
- * One authorized execution that produces a Basis (docs/alg2/4-10-produce-basis.md): the 4.7
- * preflight and binding walk once, with the 4.7 execution decision (no recordCalls); then the
- * hook's root from that snapshot and, in the same invocation, the observed run of 4.1 with no
- * call recorder. Only "basis" and "replay" pass the level check, only "replay" when replay is true
- * (docs/alg2/4-17-retain-replay.md). Keep the projection inputs on success.
- */
 export function produceRootWith(
   graph: ProgramGraph,
   args: unknown,
@@ -291,9 +250,7 @@ export function produceRootWith(
   hook: RootHook,
   meter: ProgramWork,
   limits: ProgramLimits,
-  // docs/alg2/4-17-retain-replay.md: the same path, with the level fixed at "replay".
   replay = false,
-  // docs/alg2/4-20-verify-replay.md: any original level, private sequence lowerings and the evidence supply.
   sequenceLimits: SequenceLimits = DEFAULT_SEQUENCE_LIMITS,
   verify: VerifySupply | null = null,
 ): { outcome: ObservedResult; inputs: BasisInputs | null } {
@@ -356,7 +313,6 @@ function execute(
   ruleLimits: unknown = RULE_LIMITS,
   // Never take a recorder from a caller-supplied binding hook.
   calls: CallHook | null = null,
-  // docs/alg2/4-10-produce-basis.md: continue after the root without recording calls.
   produce: BasisCapture | null = null,
 ): RunProgramResult | { readonly ok: true; readonly run: null; readonly bound?: unknown } {
   if (!ProgramWork.isProgramWork(meter)) throw new TypeError("the meter must be a ProgramWork");
@@ -379,7 +335,6 @@ function execute(
   /** The clock of every prefix; a missing clock is refused at the root before any prefix is used. */
   const at0: bigint | null = clock === "missing" ? null : (clock as bigint | null);
 
-  // Host inputs, each length and own entry read once and snapshotted.
   const supplied: { readonly name: string; readonly value: Value }[] = [];
   for (const entry of ownEntries(args, limits.arguments, "the arguments")) {
     ProgramWork.argument(meter);
@@ -418,7 +373,6 @@ function execute(
   if (!Array.isArray(columns)) throw new TypeError(binding.kind === "columns" ? "the columns must be an array" : "the table must be an array");
   const width = arrayLength(columns);
   if (width > MAX_SEQUENCE_COLUMNS) throw new ExecutionLimit(`the columns exceed ${MAX_SEQUENCE_COLUMNS} entries`);
-  // Every assignment is snapshotted and shape-checked before any binding fault is decided.
   const assigned = binding.kind !== "columns" ? snapshotAssignments(binding.assignments, width, meter, limits) : null;
   // A context: the restrictions, the decision function, then each column's metadata once.
   const dm = ProgramWork.demandMeter(meter);
@@ -546,16 +500,10 @@ function execute(
   if (context !== null) {
     const bindFault = bindContext();
     if (bindFault !== null) return refuse("invalid-binding", bindFault);
-    // An authorized root stops here (docs/alg2/4-7-root.md, 09 §4 phase 3): no reservation,
-    // route, operation or call entry. The hook builds from the snapshot binding just checked.
-    // An authorized execution (docs/alg2/4-8-calls.md) builds the same root at the same point,
-    // before any route getter is read, and continues in this invocation.
     if (root !== null) {
       const emitted = root.emit(boundRoot());
       if (calls === null && !produce) return { ok: true, run: null, bound: emitted };
     }
-    // A verification (docs/alg2/4-20-verify-replay.md) continues from this same binding with the
-    // private evidence supply its root hook prepared; no original route property is ever read.
     if (produce?.verify) {
       const supplied = root === null ? null : produce.verify.objects;
       if (supplied === null || supplied.length !== objects.length) throw new Error("a verification supplies every column after its root");
@@ -598,7 +546,6 @@ function execute(
     readonly call: number;
     readonly path: readonly number[];
     readonly children: Int32Array;
-    /** The restrictions addressed to each local slot, by snapshot position. */
     bySlot: Map<number, number[]> | null;
     /** A restriction at this call path names no slot of the child. */
     missing: boolean;
@@ -606,13 +553,6 @@ function execute(
     executed: number;
   }
 
-  /**
-   * 09 §4 phase 3 in a supplied context (docs/alg2/3-43-restrictions.md). Bound the expansion
-   * before allocating a record, then allocate one record per declared path, walk every
-   * restriction path against the graph, ask the execution decision, then judge the root faults,
-   * the parameters, and each declared instance in preorder: its slots in declaration order, then
-   * its instructions in order, a call's arguments and child before the next sibling.
-   */
   function bindContext(): Site | null {
     const declaredCount = size(0);
     ProgramWork.declaredInstances(pm, declaredCount);
@@ -669,7 +609,6 @@ function execute(
       throw new TypeError("a decision is true, false or absent");
     };
 
-    // The root: execution, then the clock, an unrecognized path and the 3.42 root faults.
     const execution: Decision = observe === null
       ? Object.freeze({ kind: "execution", path: records[0]!.path, pin: hexOf(s.pin), selection: Object.freeze(labels.slice()) })
       : root === null
@@ -747,8 +686,7 @@ function execute(
           if (mine.length !== 1 || mine[0]!.invalid) return at("slots", j);
           const flat = mine[0]!.columns;
           for (const c of flat) if (meta[c]!.generation !== GENERATION || meta[c]!.profile !== PROFILE) return at("slots", j);
-          // docs/alg2/3-65-census.md, item 3: a batch root slot needs the caller's explicit grant,
-          // refused here before its slot decision, used or not. Only the root entries carry one.
+          // A batch root slot requires an explicit batch grant, checked before its slot decision even if unused.
           if (st.slots[j]!.mode === "batch" && root?.batch !== true) return at("slots", j);
           b = Object.freeze({ caller: -1, root: j, columns: flat, parents: null, restriction: -1 });
         } else {
@@ -774,8 +712,6 @@ function execute(
         ProgramWork.bindingVisit(pm);
         const ins = st.instructions[k]!;
         if (ins.operation === "read" || ins.operation === "probe") {
-          // docs/alg2/3-64-ready.md, item 2: a probe asks the same fields as a strict read, its kind
-          // "probe" in place of "key", even idle or on empty keys.
           const local = ins.slot!;
           const kind = ins.operation === "read" ? "key" as const : "probe" as const;
           if (!ask(Object.freeze({ kind, path, ordinal: k, slot: local, columns: rec.slots[local]!.columns }))) return at("instructions", k);
@@ -820,7 +756,6 @@ function execute(
       if (mine.length !== 1 || mine[0]!.invalid) return refuse("invalid-binding", at("slots", j));
       flat = mine[0]!.columns;
     }
-    // docs/alg2/3-65-census.md, item 3: an entry with no batch input grants no batch root slot.
     if (s.slots[j]!.mode === "batch") return refuse("invalid-binding", at("slots", j));
     rootSlots.push(Object.freeze({ caller: -1, root: j, columns: flat, parents: null, restriction: -1 }));
   }
@@ -832,9 +767,7 @@ function execute(
     if (declared > ceiling) throw new ExecutionLimit(`a run exceeds ${ceiling} call instances`);
   }
 
-  // Demand per instance, back from its requested outputs: the root's selection or the call's
-  // selected ports. A demanded call demands every argument producer and all its selected ports.
-  // Each child uses its effective slots from binding, or inherits unchanged on the older entries.
+  // Demand per instance, back from selected outputs/ports; a demanded call demands every argument producer and all its selected ports.
   const prepared: Prepared[] = [];
   const instantiate = (
     b: number, parent: number, call: number, path: readonly number[], requested: readonly number[], origins: Int32Array,
@@ -886,15 +819,6 @@ function execute(
   }
   ProgramWork.instances(meter, prepared.length);
 
-  // The demanded reads of every instance, each over its own effective slot. Before any source call
-  // reserve each read's actual width, even on empty keys or a repeated slot, and the logical uses
-  // of those on keys forwarded unchanged from a root argument; a read on computed keys, an
-  // instruction's or a call's port, reserves its own uses when reached. Only a column used by a
-  // demanded read is asked for its answer function.
-  // A demanded correction is one step too (docs/alg2/3-46-handoff.md, "Work"): it reserves all
-  // three slot widths, even with no demands, asks for the answer function of every component of
-  // S, H and P, and when D and roles both forward root arguments unchanged reserves
-  // |D| × |roles| × |S| here; otherwise it reserves that product at its own step.
   let demandedReads = 0;
   let widths = 0;
   let known = 0;
@@ -928,8 +852,6 @@ function execute(
         continue;
       }
       if (ins.operation === "discover") {
-        // docs/alg2/3-62-echoes.md, "Work and limits": one step and one width of S, even with no
-        // demands; when K and roles both forward root arguments unchanged, |K| × |roles| × |S| uses.
         const S = p.slots[ins.discover!.S]!.columns;
         demandedReads += 1;
         discoveries += 1;
@@ -937,7 +859,6 @@ function execute(
         demandedSlots.add(S);
         const kk = originOf(p, ins.operands[0]!);
         const r = originOf(p, ins.operands[1]!);
-        // Whole-and-parts (docs/alg2/3-63-inside.md, "Work"): (1 + r) × |S| per seed for r positive roles, zero otherwise.
         if (kk >= 0 && r >= 0) known += setSize(rootArgs[kk]!) * demandsPerRef(ins.discover!.mode, setSize(rootArgs[r]!), S.length);
         continue;
       }
@@ -945,8 +866,7 @@ function execute(
       demandedReads += 1;
       const slot = p.slots[ins.slot!]!.columns;
       widths += slot.length;
-      // docs/alg2/3-64-ready.md, item 3: only a column of a demanded strict operation needs the answer
-      // route, even for zero keys; a probe-only column is never asked for it.
+      // Only columns used by a demanded strict operation need an answer route; probe-only columns are never asked.
       if (ins.operation === "read") demandedSlots.add(slot);
       else probes += 1;
       const link = ins.operands[0]!;
@@ -958,8 +878,6 @@ function execute(
   // the root union members plus the members retained by restrictions.
   const answering = new Set<number>();
   for (const slot of demandedSlots) for (const c of slot) answering.add(c);
-  // The width is already fixed. Let the preflight snapshot each column completely before a
-  // getter for the next entry can change its coordinates or routes.
   const tableColumns = new Array<Column>(width);
   for (let j = 0; context === null && j < width; j += 1) {
     Object.defineProperty(tableColumns, j, { get() {
@@ -968,12 +886,8 @@ function execute(
     } });
   }
   const checkedColumns = context === null ? null : { names: meta.map((x) => x.name), prefixes: meta.map((x) => x.prefix), objects, requests };
-  // Run-wide totals, local to this run even on a shared meter.
   let rows = 0;
   const evaluator = programEvaluator(ProgramWork.expressionMeter(meter), limits.occurrences, limits.resultNodes);
-  // Reads alone use the 3.40 session and Sequence. A correction, discovery or probe
-  // (docs/alg2/3-64-ready.md) selects the 3.45 stepper and seals one shared run. Both share the
-  // stepper, preflight and counts.
   const ordinary = corrections === 0 && discoveries === 0 && probes === 0;
   const session = ordinary
     ? beginSequence(at0, tableColumns, demandedReads, widths, answering, known, dm, label, sequenceLimits, checkedColumns)
@@ -1061,8 +975,6 @@ function execute(
         continue;
       }
       if (ins.operation === "probe") {
-        // docs/alg2/3-64-ready.md, items 3–5: the key operand's rows, one step of the shared run over
-        // this instance's effective slot, then the 3.22 report relation. Never an answer route.
         const link = ins.operands[0]!;
         const keys = valueOf(link);
         chargeRows(setSize(keys));
@@ -1082,8 +994,6 @@ function execute(
         continue;
       }
       if (ins.operation === "discover") {
-        // docs/alg2/3-62-echoes.md: both operand sizes first, then one step of the shared run over
-        // the effective S of this instance.
         const seeds = valueOf(ins.operands[0]!);
         const roles = valueOf(ins.operands[1]!);
         chargeRows(setSize(seeds) + setSize(roles));
@@ -1104,14 +1014,9 @@ function execute(
         continue;
       }
       if (ins.operation === "correct") {
-        // docs/alg2/3-46-handoff.md, "Authorize, mark and run": both operand sizes first, then the
-        // rule bound to this instance's values, then one shared step over the effective S, H and P.
         const c = ins.correct!;
         const seeds = valueOf(ins.operands[0]!);
         const roles = valueOf(ins.operands[1]!);
-        // docs/alg2/3-48-program-grants.md, "Work and stops": D, roles and every exists or correlate operand A at
-        // each appearance, repeats included, in one check before the correction. Each A is the
-        // actual Value of its producer in this instance, borrowed.
         const relations: Value[] = [];
         let operandRows = setSize(seeds) + setSize(roles);
         for (let j = 2; j < ins.operands.length; j += 1) {
@@ -1164,8 +1069,6 @@ function execute(
           bound.push(r.value);
         }
         const child = p.children[k]!;
-        // docs/alg2/4-8-calls.md: every argument is produced and charged; record the entry
-        // before the child's first instruction.
         if (calls !== null) calls.enter(id, k, child, prepared[child]!.path, bound);
         const failed = run(child, bound);
         if (failed !== null) return { reason: failed.reason, site: prefixed("instructions", k, failed.site) };
@@ -1210,12 +1113,9 @@ function execute(
         continue;
       }
       const ran = evaluator.operation(ins.checkedOperation!, bindings);
-      // docs/alg2/3-60-unique.md: a requested key with two distinct right rows refuses at this
-      // instruction, with every call prefix added on the way out; nothing later runs or is asked.
       if (!ran.ok && ran.reason === "ambiguous") return { reason: "ambiguous", site: at("instructions", k) };
       if (!ran.ok) throw new Error("a checked operation refused its checked bindings");
       const used = start - evaluator.remaining;
-      // Only expand, join and attach draw on the shared result nodes; the charge follows completion.
       if (ins.operation === "expand" || ins.operation === "join" || ins.operation === "attach") ProgramWork.resultNodes(meter, ran.run.resultNodes);
       ProgramWork.execute(meter);
       runs[k] = Object.freeze({
@@ -1302,8 +1202,7 @@ function execute(
       const r = top.instructions[link.instruction]!;
       return r.ports === null ? r.value! : r.ports[link.port]!;
     });
-    // An authorized execution requesting Basis or Replay exposes only the lower Candidates
-    // projection (docs/alg2/4-8-calls.md); the request stays in the decision and the root.
+    // Requesting Basis or Replay exposes only the Candidates projection here; the requested level stays in the decision and root.
     const exposed: ObservationLevel = level === "answer" ? "answer" : "candidates";
     return Object.freeze({ level: exposed, answer: top.requested, candidates: Object.freeze(candidates), values: Object.freeze(values) });
   }

@@ -1,20 +1,3 @@
-// Hand fixtures for slice 3.50 (docs/alg2/3-50-ordered-choices.md), evidence 2: Choose of
-// vectors/alg2/replay.md §25. Choose keeps Connect (./connect-fixture.ts) through instruction 38 and
-// appends preferred and instructions 39–46 as §25 describes; the tail is assembled here by the hand
-// encoders from that notation and the whole compared with choose.cbor. The stores are Connect's
-// (./loose-fixture.ts labFor): every question of a case, with K's receipt and J's observation over
-// its committed answer. The hand model below derives, from the case data alone, which sources reach
-// 40 and 41, which of them have a matching author proof at 42, the offers that reach board and the
-// uses and entries of every run. It never consults the witness.
-//
-// Derivation. Connect's contributors (two tools §1) are m→e and n→s at 01, m→e at 02, none at 03,
-// m→e, p→e, n→s at 05, n→s at 09 (x suppresses e) and m→e, n→s at 09 with E revision 03 (the
-// correction no longer suppresses e). 39 projects their distinct sources in Ref order (e c9… < s
-// f3…). 40 and 41 send each key to E then S, so each source adds four uses. 42 keeps a body whose
-// (Ref, author) equals some proof's (Ref, signer): e by K and s by L, unless the case replaces or
-// empties that proof. 43 joins each kept contributor to its signed source; 44 writes the author as
-// writer. The offers are therefore §24's rows m, n, p for the signed contributors, a §24 mask.
-
 import { readFileSync } from "node:fs";
 import type { Value } from "../src/value.ts";
 import { ar, clean, hex, sha, tx, unhex } from "./hand.ts";
@@ -34,9 +17,6 @@ export const CHOOSE_BYTES = new Uint8Array(readFileSync(new URL("../../vectors/a
 export const CHOOSE_FILE = hex(CHOOSE_BYTES);
 export const CHOOSE_OCTETS = 6977;
 export const CHOOSE_PIN = "d271f20483e32ed372a765156684c14e3fc9f7a8995e8139c3ba8b39606ff757";
-
-// ---------------------------------------------------------------------------------------------
-// Choose: Connect's head through 38, preferred appended, 39–46 and the outputs of §24.
 
 const f = (e: string, n: string) => X.field(e, n);
 const row = X.row;
@@ -68,9 +48,6 @@ export const CHOOSE = choose();
 /** The name of Connect's instruction k, read from its bytes. */
 export const connectName = (k: number) => arrayItems(arrayItems(arrayItems(CONNECT)[6]!)[k]!)[0]!;
 
-// ---------------------------------------------------------------------------------------------
-// The hand model
-
 export type Snapshot = "01" | "02" | "03" | "05" | "09" | "09r3" | "04";
 /** §25's rows, and the co-signature edit of 01 (E revision 04, e proved only by L's co-signature). */
 export const SNAPSHOT: Record<Snapshot, Case> = {
@@ -99,9 +76,6 @@ const T_ = (site: number, index: "body" | "proof", ys: readonly string[]): Use[]
 /** Connect's uses, then body and proof of each source at 40 and 41, key-major, E then S. */
 export const chooseUses = (s: Snapshot): Use[] => [...usesOf(SNAPSHOT[s]), ...T_(40, "body", sourcesOf(s)), ...T_(41, "proof", sourcesOf(s))];
 export const entriesOf = (s: Snapshot) => new Set(chooseUses(s).map((u) => keyOfUse(SNAPSHOT[s], u))).size;
-
-// ---------------------------------------------------------------------------------------------
-// Runs
 
 export const keyOfUseOf = (s: Snapshot, u: Use) => keyOfUse(SNAPSHOT[s], u);
 export const withheldKey = (s: Snapshot, comp: Component, ask: ReturnType<typeof F> | ReturnType<typeof I>) =>

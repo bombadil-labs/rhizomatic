@@ -1,35 +1,3 @@
-// Hand fixtures for slice 3.59 (docs/alg2/3-59-union.md), evidence 2: Cite of
-// vectors/alg2/replay.md §43, its 25 runs, the restricted case and an independent hand model of each
-// child's kept witness, the union and the claims. Every program item is assembled here by the hand
-// encoders of ./hand.ts, ./policy-fixture.ts and ./calls-fixture.ts from the notation that §43 prints,
-// on top of §39's Pointed fixture. The model reads only fixture data (a's four pointers of discovery
-// §8 in Pointer order) and never calls witness code.
-//
-// Derivations recorded for the Rust export (private controls of this slice):
-//
-// - Cite declares keys (Pointed's Set({key {ref Ref}})), who (Ref), x then y (Number), slot u
-//   and imports Pointed as point with its exact interface (keys, who, at; u; claims, witnesses).
-//   one = call point with keys by relation operand, who = param who, at = param x, u ↦ u, selecting
-//   witnesses; two the same with y; both = ["union", ["one","witnesses"], ["two","witnesses"]];
-//   shown projects both.rows to {role, target}. Outputs claims (shown.rows) and witnesses
-//   (both.rows). 810 octets.
-// - Each child keeps at most one seen row: authored position x (or y) for 0 ≤ x ≤ 3, at seen position
-//   0, 1, 3, 2 for authored 0, 1, 2, 3; none at 4. Each contributing port has its row at position 0.
-// - both merges the two one-row (or empty) witness sets in Pointer order (seen order): (0,0) one row,
-//   roles one and two; (0,1) authored 0 then 1, one then two; (1,0) two then one; (0,4) one alone;
-//   (4,0) two alone; (2,3) authored 3 (seen 2, context None) before 2 (seen 3, Some("c")), two then
-//   one; (4,4) empty. Comparisons: one when both sides have a row, zero otherwise.
-// - shown at (2,3): (quotes, Ref(f)) from both position 1 sorts before (uses, Occurrence(f,0)) from
-//   both position 0 by role ("quotes" < "uses"); two distinct claims.
-// - Work. Each child reads pointers(a) at L and R; its where runs 11 occurrences on each of four seen
-//   rows (44) and its shown is idle. Per child: one relation argument row (keys), one key row read and
-//   four seen rows filtered (6 operand rows) and two argument occurrences (param who, param x or y).
-//   Then the union's two operands of one row or none, and shown's input. (0,0): 12 + 2 + 1 = 15
-//   operand rows, 2 × 46 + 7 = 99 occurrences; (0,1): 12 + 2 + 2 = 16 and 92 + 14 = 106. At a
-//   lowered 91 the second child's fourth predicate stops before its last param.
-// - The restrictions item [[[0],0,[[0]]],[[1],0,[[1]]]] keeps L alone for one and R alone for two:
-//   one use per entry, two in all.
-
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ar, bs, clean, hex, int, sha, tx, unhex } from "./hand.ts";
@@ -51,9 +19,6 @@ export { a, ar, bs, clean, hex, int, sha, tx, unhex, CLAIMS_T, KEYS_T, POINTED, 
 
 export const union = (a: string, b: string) => ar(tx("union"), a, b);
 export const SHOWN_E = X.record(["role", v2("role")], ["target", v2("target")]);
-
-// ---------------------------------------------------------------------------------------------
-// Cite (§43)
 
 export const POINTED_PIN = sha(POINTED);
 export const POINT_IFACE = iface(POINTED_PARAMS, [decl.slot("u")], [port("claims", CLAIMS_T), port("witnesses", WITNESSES_T)]);
@@ -92,9 +57,6 @@ export const CITE_PIN = [810, "1bb7a8bb11ccbe376366a9a49750432200fcf9b20d87c4338
 export const CITE_FILE = readFileSync(new URL("../../vectors/alg2/cite.cbor", import.meta.url)).toString("hex");
 /** §43's restrictions: slot 0 at call path [0] keeps component 0, at [1] component 1. */
 export const RESTRICTIONS: readonly Restriction[] = [[[0], 0, [[0]]], [[1], 0, [[1]]]];
-
-// ---------------------------------------------------------------------------------------------
-// The hand model of one pair
 
 export const PAIRS: readonly (readonly [number, number])[] = Array.from({ length: 25 }, (_, i) => [Math.floor(i / 5), i % 5] as const);
 /** The seen position the child keeps for authored position n, or null. */
@@ -146,9 +108,6 @@ export function citeModel(x: number, y: number): CiteModel {
 }
 export const claimsHex = (m: CiteModel) => ar(CLAIMS_T, ar(...m.claims.map((c) => ar(tx(c.role), c.target))));
 export const witnessesHex = (m: CiteModel) => ar(WITNESSES_T, ar(...m.both.map((b) => witnessRowHex(b.row))));
-
-// ---------------------------------------------------------------------------------------------
-// Running, retaining and verifying
 
 export const numHex = (n: number) => ar("01", ar(int(n), int(1)));
 export interface CiteRun {

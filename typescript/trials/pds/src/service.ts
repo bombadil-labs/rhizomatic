@@ -1,9 +1,4 @@
-// The PDS process of one run: @atproto/pds 0.7.1, unmodified, started from its own config
-// functions. Run only by inner.ts, inside the isolated namespace, with an empty environment.
-//
-// argv: <settings.json> <run directory>. The settings file is private to the run (mode 0600) and
-// holds the fresh secrets. It is read once and never printed. The run directory appears in argv
-// only so that the outer process can find any process left behind.
+// Starts an unmodified @atproto/pds 0.7.1 instance inside the isolated namespace.
 
 import { checkIsolation } from "./isolation.ts";
 import { readFileSync } from "node:fs";

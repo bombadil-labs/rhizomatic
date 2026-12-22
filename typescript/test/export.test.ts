@@ -1,22 +1,3 @@
-// Slice 4.24 (docs/alg2/4-24-export-replay.md), evidence 1: the three exact Replay exports of files §6
-// generated from genuine successes after the routes closed, by a child process that cannot read
-// withdrawal.cbor, filter.cbor or read.cbor at module load or later (./export-guard.ts). Every
-// expectation is written in ./export-fixture.ts from the vectors before any export runs.
-//
-// The opening questions of the brief.
-// Why does the file need two observations of the same absence? Entries 4 (archive A) and 12 (M) both
-//   answer incoming negates at n with the same complete empty Set, but each store's coverage pins its
-//   own signed observation of its own q, with its own receipt: members 21 and 44 for A, 24 and 47 for
-//   M. Equal responses do not make equal evidence; dropping either leaves that store's empty answer
-//   unestablished (below, "entries 4 and 12").
-// Can the reader see both pointers of O1 if its body travels only once? Yes. Entry 19 (R, pointers of
-//   O1) has two rows, one per pointer, both supported by O1. The sender selects O1 twice, the file
-//   holds it once at 50, and the returned positions keep both uses. The recipient recovers the two
-//   rows from the Basis's embedded response and checks each against the one body.
-// What may leave if the lab withholds permission to share just the archive observation? Nothing:
-//   the exact export is unavailable (16 §4). The policy is asked member by member in file order and
-//   the first denial stops before any file exists (./export-policy.test.ts).
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";

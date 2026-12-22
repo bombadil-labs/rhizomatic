@@ -1,5 +1,4 @@
-// Defaults read during module initialization. These constants must be available whichever module
-// loads first.
+// Shared default limits kept leaf-level to avoid circular module initialization.
 import type { InvocationLimits } from "./invocation.ts";
 import type { SequenceLimits } from "./sequence.ts";
 import { LIMITS } from "./totals.ts";

@@ -1,15 +1,3 @@
-// Slice 3.64 (docs/alg2/3-64-ready.md), evidence 1: Ready of vectors/alg2/replay.md §52 on the bodies and
-// stores of discovery §9, rebuilt byte for byte; the six items by hand; Positions from actual links
-// both ways on execution and on a calculation of the transported Basis; offline verification with the
-// original routes closed; the four levels, each only under its own invocation; every selection,
-// substitution and withholding of §52; and the 64-run grid with its seven columns. Every expected
-// figure is derived before the witness runs: the program by the hand encoders of ./ready-fixture.ts,
-// every report, exclusion, strict demand, table position and found row by its hand model, the items
-// by hand, and the columns and digests from §52's published values.
-//
-// L reports that it can answer for f, and R that it cannot. The reader skips f because R's report is
-// unavailable; it asks only about a. L's commitment for f does not tell how many pointers f has.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest } from "../src/basis.ts";
@@ -122,7 +110,6 @@ describe("§52: Ready and the hand model", () => {
     assert.equal(streamHex(m.positions), STREAM);
     // Ref order a < f.
     assert.ok(Buffer.compare(unhex(REF.a!), unhex(REF.f!)) < 0);
-    // §52's figures of the original selection, by hand (see ./ready-fixture.ts, "Work").
     assert.equal(m.uses.length, 6);
     assert.equal(m.uses.length * unhex(qPtr(holdAt("04").L, "a")).length, 558, "six q of 93 octets");
     assert.equal(m.uses.length * unhex(clean(ar(REF_KEY_T, refKey(REF.a!)))).length, 270, "six key pairs of 45 octets");

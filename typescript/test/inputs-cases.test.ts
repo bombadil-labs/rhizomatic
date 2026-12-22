@@ -1,8 +1,3 @@
-// Slice 4.11 (docs/alg2/4-11-basis-inputs.md), evidence 3 and 4: separate variations of selections,
-// demand, arguments, slots, restrictions and rows. Every program and claim here is assembled by the
-// hand encoders of ./policy-fixture.ts, ./calls-fixture.ts and ./basis-fixture.ts; each expected
-// verdict is written down from 09 §5, 13 §2, 14 §3 and 04 §2 beside the case, before the witness runs.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
@@ -21,9 +16,6 @@ import { decl, I_, I_T, OK_FIELD, OK_T, opd, program, X } from "./policy-fixture
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
 import { CAUSES_T, correctOp, DECISIONS_T, ROLES_T, ruleOf, RX, TEST0, TEST1 } from "./handoff-fixture.ts";
 import { R_GRAPH } from "./produce-fixture.ts";
-
-// ---------------------------------------------------------------------------------------------
-// One parent with two sites of one child, three equal producers and an ignored argument
 
 const CH_PARAMS = [decl.param("x", "relation", OK_T), decl.param("z", "relation", OK_T), decl.param("y", "value", "00")];
 const CH_SLOTS = [decl.slot("c")];
@@ -180,9 +172,6 @@ describe("a rule over no seeds and the ports of one correction", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Restrictions at the two sites
-
 type R = readonly [path: readonly (number | bigint)[], slot: number | bigint, retained: readonly unknown[]];
 const both = (restrictions: readonly R[]) => demo({ ...ANSWER_BOTH, restrictions: restrictions as never });
 const X05 = (p: number, b = "05", cutoffs: readonly unknown[] = []) => [p, "X", b, cutoffs] as const;
@@ -255,9 +244,6 @@ describe("restrictions", () => {
     assert.deepEqual([inputsComponents(j), inputsComponent(j, 5).name, inputsComponent(j, 6).name], [7, "x", "xA\u0002"]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Rows: each index on S
 
 const H_A = header(A_REF, BODY_A);
 const row = (k: string, v: string) => ar(k, v);

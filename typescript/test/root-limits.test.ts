@@ -1,10 +1,3 @@
-// Slice 4.7 (docs/alg2/4-7-root.md), evidence 5: the 4.5 item ceilings applied to the emitted root,
-// each fitted and crossed with lowered private limits, combined path ordinals, repeated cutoffs,
-// repeated full pairs, a large shared type, a repeated long component, a full fraction budget once
-// and twice, the Number guard on a filtered argument, an oversized root behind a denied final
-// decision, and linear work as repetitions grow. Every count below is worked out by hand from the
-// layout of 13 §1 and the stated inputs; the emitted bytes are the hand encoder's.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/restricted.ts";
@@ -34,9 +27,6 @@ const ePub = (limits: RootLimits, o: { meter?: RootWork; decide?: (d: Decision) 
 });
 
 describe("each ceiling fits exactly and crosses by one", () => {
-  // By hand for E_PUB: 180 octets, 1 argument of 3 type levels and 8 nodes (Set, record, Bool; Set, two rows of one Bool),
-  // 1 output and no candidate, 1 publication, 1 slot, 2 component appearances, 1 restriction, 2 path ordinals ([0] and [0]),
-  // 1 retained entry and 1 cutoff (C's).
   const EXACT: Record<keyof RootLimits, number> = {
     octets: 180, arguments: 1, pairLevels: 3, pairNodes: 8, argumentNodes: 8, selections: 1, publications: 1, slots: 1, components: 2,
     restrictions: 1, pathOrdinals: 2, retained: 1, cutoffs: 1,
@@ -181,7 +171,6 @@ describe("aggregates across kinds and appearances", () => {
 });
 
 describe("fractions and the Number guard", () => {
-  // 2^8184 and 2^8184 + 1 have 1,024 octets each: 1,048,576 units, the whole budget, for one fraction.
   const big = 1n << 8184n;
   const heavyHex = ar("01", ar(int(big), int(big + 1n)));
   const T = ar("0d", ar("0e", ar(ar(tx("ok"), "00"))));
@@ -192,7 +181,6 @@ describe("fractions and the Number guard", () => {
   test("a full budget once fits and a fresh reader accepts it; twice crosses, as one Value or two, in either order", () => {
     const heavy = pairValue(heavyHex);
     const light = pairValue(ar("01", ar("01", "01")));
-    // Two Numbers: the same Value twice, two equal Values, and the budget spent first by one unit.
     for (const [x, y] of [[heavy, heavy], [heavy, pairValue(heavyHex)], [light, heavy], [heavy, light]] as const) {
       const stop = new RootWork();
       assert.throws(() => go({ selection: selectionOf(TWO_NUM, []), args: [["x", x], ["y", y], ["r", R()]], answers: ["keep"], meter: stop }), /fraction/);
@@ -206,7 +194,6 @@ describe("fractions and the Number guard", () => {
     const d = decodeInvocation("root", rootBindingBytes(b));
     assert.ok(d.ok);
     assert.ok(compareRoot(b, d.identity));
-    // A second binding on the same meter has a fresh budget.
     bound(go({ selection: selectionOf(ONE_NUM, []), args: [["x", heavy], ["r", R()]], answers: ["keep"], meter: m }));
     assert.equal(m.fractions, 2 * 1_048_576);
   });

@@ -1,17 +1,4 @@
-// One authorized execution that records the calls it entered (spec/alg2/13-invocations.md §§3–4 on
-// the authorized root of §§1–2, 09 §§4–5) under the local policy of docs/alg2/4-8-calls.md.
-// ../calls.ts holds the public exports. The owned call items never leave this module.
-//
-// The other producers share this path. The Basis producer (runBasisFor, with ./produce.ts:
-// spec/alg2/14-basis.md) runs without a recorder or recordCalls. The Replay producer (runReplayFor,
-// with ./retain.ts: 15-replay.md §§1–3) assembles the evaluation and Replay after the Basis. The
-// verifier (verifyReplayFor, with ./reproduce.ts: 15-replay.md §4) binds once at the original level
-// and continues with a private evidence supply.
-//
-// A CallTrace is a local diagnostic for the trusted caller whose execution decision granted
-// recordCalls. It holds the genuine RootBinding of that very binding walk and, in entry order,
-// one complete 13 §3 item per entered call. It is never part of an observation or a portable
-// result and grants no permission to disclose it.
+// Authorized execution recording entered calls: spec/alg2/13-invocations.md §§1–4.
 
 import { sha256 } from "../assertion.ts";
 import { ExecutionLimit } from "../restricted.ts";
@@ -41,24 +28,12 @@ import { envelope, headSize, ItemWriter } from "./wire.ts";
 import { exposeCounts } from "./counts.ts";
 import { lowerLimits } from "./host.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Limits
-
-/**
- * The private ceilings of the call items of one execution, inclusive. The per-item ceilings are
- * the defaults of the 4.5 reader; total caps the sum of all call items of one execution, the root
- * excluded. They bound work here and add no wire rule.
- */
 export interface CallLimits {
-  /** Octets of one call item, envelope included. */
   readonly octets: number;
   readonly arguments: number;
-  /** Type levels and expanded type plus payload nodes of one argument pair. */
   readonly pairLevels: number;
   readonly pairNodes: number;
-  /** Expanded nodes across the argument pairs of one item, each appearance counted. */
   readonly argumentNodes: number;
-  /** Octets summed over every call item of one execution, the root excluded. */
   readonly total: number;
 }
 
@@ -76,22 +51,13 @@ export function loweredCalls(limits: unknown): CallLimits {
   return lowerLimits(CALL_LIMITS, limits);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Work
-
 function counters() {
   return {
-    /** Executions begun after the meter, selection and batch flag passed; diagnostics sealed. */
     executions: 0, diagnostics: 0,
-    /** Entry attempts (a sizing stop included) and completed call items. */
     attempts: 0, items: 0,
-    /** Call path ordinals of the completed entries. */
     pathOrdinals: 0,
-    /** Argument pairs sized and their expanded nodes, each appearance; fraction units a fresh reader spends. */
     arguments: 0, argumentNodes: 0, fractions: 0,
-    /** Octets measured (up to a crossing), written and hashed; SHA-256 calls. */
     sizedOctets: 0, writtenOctets: 0, hashes: 0, hashedOctets: 0,
-    /** Comparisons with a call claim, those that were equal, and the exact octets compared. */
     comparisons: 0, matches: 0, comparedOctets: 0,
   };
 }
@@ -101,12 +67,6 @@ let countsOf: (meter: unknown) => Counters;
 let rootOfMeter: (meter: CallWork) => RootWork;
 let valueOfMeter: (meter: CallWork) => ValueWork;
 
-/**
- * Counts of authorized executions that record their calls, and of comparisons with call claims.
- * It only accumulates; every allowance belongs to one execution. The root, its binding walk and
- * the execution itself count on root (its program holds every execution count of ./program.ts),
- * the typed work of sizing call arguments on value. Nothing a caller reads changes a check.
- */
 export class CallWork {
   readonly #counts = counters();
   readonly #root = new RootWork();
@@ -122,19 +82,13 @@ export class CallWork {
     valueOfMeter = (meter) => meter.#value;
   }
 
-  /** The root binding (bindings, refusals, sizing of the root) and, on its program, the binding walk and execution. */
   get root() { return this.#root; }
-  /** Typed work of sizing call arguments: nodes, comparisons of the Number guard, octets. */
   get value() { return this.#value; }
 
-  /** An independent snapshot of this meter's own counts; root and value give theirs. */
   toJSON() {
     return { ...this.#counts };
   }
 }
-
-// ---------------------------------------------------------------------------------------------
-// The sealed trace
 
 interface EntryState {
   /** The entry position of the immediate caller, or -1 for the root. */
@@ -143,7 +97,6 @@ interface EntryState {
   readonly instruction: number;
   /** The full call path from the root, frozen and shared with the run. */
   readonly path: readonly number[];
-  /** The owned call item and its SHA-256, never handed out. */
   readonly bytes: Uint8Array;
   readonly digest: Uint8Array;
   /** The child's instance number in the run. */
@@ -161,12 +114,6 @@ const sealedTrace = Symbol("call trace");
 let constructTrace: (state: TraceState) => CallTrace;
 let openTrace: (x: unknown) => TraceState | null;
 
-/**
- * The local diagnostic of one authorized execution (docs/alg2/4-8-calls.md): the genuine root
- * binding and every entered call in entry order. Only an execution whose binding succeeded issues
- * one, on success and on a semantic refusal alike. It proves no evaluation beyond what its own
- * execution established and grants no right to disclose it. Immutable.
- */
 export class CallTrace {
   readonly #state: TraceState;
   private constructor(token: typeof sealedTrace, state: TraceState) {
@@ -191,17 +138,10 @@ function entryOf(x: unknown, i: unknown): EntryState {
   return s.entries[i]!;
 }
 
-/** Whether x is a genuine trace. Reads no caller-defined property. */
 export function isCallTrace(x: unknown): x is CallTrace { return openTrace(x) !== null; }
-/** The genuine authorized root of the execution, a shared sealed handle. Compare a root claim with ../root.ts. */
 export function traceRoot(t: CallTrace): RootBinding { return traceOf(t).root; }
 /** The number of entered calls. */
 export function traceEntries(t: CallTrace): number { return traceOf(t).entries.length; }
-/**
- * Entry i, counting from zero in entry order: the immediate caller's entry position (null for the
- * root), the call instruction's ordinal in that caller, a fresh copy of the full call path and the
- * item's length.
- */
 export function traceEntry(t: CallTrace, i: number): { readonly parent: number | null; readonly instruction: number; readonly path: number[]; readonly length: number } {
   const e = entryOf(t, i);
   return { parent: e.parent < 0 ? null : e.parent, instruction: e.instruction, path: e.path.slice(), length: e.bytes.length };
@@ -231,11 +171,7 @@ export function instanceEntry(t: CallTrace, instance: number): number | null {
   return e < 0 ? null : e;
 }
 
-// ---------------------------------------------------------------------------------------------
-// One authorized execution
-
 export interface RunCallsResult {
-  /** The 4.1 outcome: the local run with its Observation, or a semantic refusal alone. */
   readonly outcome: ObservedResult;
   /** The local diagnostic after a successful binding; null after a binding refusal. */
   readonly diagnostic: CallTrace | null;
@@ -244,12 +180,6 @@ export interface RunCallsResult {
 /** The array head of a 13 §3 item, the domain, the generation and the profile: 28 octets. */
 const ENVELOPE = envelope(6, "rhizomatic.call");
 
-/**
- * One authorized execution (docs/alg2/4-8-calls.md). The meter, the selection handle and the batch
- * flag first (TypeError); then the 4.7 preflight and binding walk once, whose execution decision
- * also carries recordCalls true; then the root from that snapshot; then the observed execution of
- * 4.1 in the same invocation, recording each entered call before the child runs.
- */
 export function runCallsFor(
   selection: unknown, args: unknown, answers: unknown, candidates: unknown, level: unknown, batch: unknown, clock: unknown,
   table: unknown, assignments: unknown, restrictions: unknown, decide: unknown, meter: unknown,
@@ -340,14 +270,6 @@ export function runCallsFor(
   return Object.freeze({ outcome, diagnostic });
 }
 
-// ---------------------------------------------------------------------------------------------
-// Comparing an entry with a claim (13 §4)
-
-/**
- * Exact byte equality of entry i of a trace and a decoded call claim: lengths first, then octets
- * up to and including the first difference, or to the end. No digest shortcut, search, lookup,
- * decision, re-encoding or run. The meter, the trace, the identity (a call) and then the position.
- */
 export function compareCallWith(trace: unknown, i: unknown, identity: unknown, meter: unknown): boolean {
   const c = countsOf(meter);
   traceOf(trace);
@@ -360,22 +282,10 @@ export function compareCallWith(trace: unknown, i: unknown, identity: unknown, m
   return equal;
 }
 
-// ---------------------------------------------------------------------------------------------
-// One authorized success that produces a Basis (docs/alg2/4-10-produce-basis.md)
-
 export type RunBasisResult =
   | { readonly outcome: ObservedResult & { readonly ok: true }; readonly basis: BasisItem; readonly links: BasisLinks }
   | { readonly outcome: ObservedResult & { readonly ok: false }; readonly basis: null; readonly links: null };
 
-/**
- * One authorized execution that produces a Basis (docs/alg2/4-10-produce-basis.md). The meter,
- * the selection handle and the batch flag first (TypeError); then the 4.7 preflight with the level
- * restricted to "basis" and "replay" and its one binding walk, whose execution decision carries
- * the level, both label lists, batch and publications but no recordCalls; then the genuine 4.7
- * root from that snapshot, kept private; then the observed execution of 4.1 in the same
- * invocation. Only a success is projected: the arguments, slots, demanded restrictions, request
- * table and both result records, assembled once and checked by the default Basis reader.
- */
 export function runBasisFor(
   selection: unknown, args: unknown, answers: unknown, candidates: unknown, level: unknown, batch: unknown, clock: unknown,
   table: unknown, assignments: unknown, restrictions: unknown, decide: unknown, meter: unknown,
@@ -396,12 +306,6 @@ type Core =
     readonly order: readonly Prepared[]; readonly bound: BoundRoot; readonly binding: RootBinding; readonly inputs: BasisInputs;
   };
 
-/**
- * The shared 4.10 path: bind once, build the genuine root, execute once and, on success only,
- * assemble the Basis once. With a context (docs/alg2/4-17-retain-replay.md) the level must be
- * "replay" and the context one checked named record, checked after the meter, selection and batch
- * flag and before any argument or table entry is read.
- */
 function produceCore(
   selection: unknown, args: unknown, answers: unknown, candidates: unknown, level: unknown, batch: unknown, clock: unknown,
   table: unknown, assignments: unknown, restrictions: unknown, decide: unknown, meter: unknown,
@@ -422,15 +326,8 @@ type Executed =
     readonly inputs: BasisInputs;
   };
 
-/**
- * A verification's continuation (docs/alg2/4-20-verify-replay.md): called by the root hook once,
- * after the root is emitted from the snapshot the binding walk checked and before any route is
- * read. It makes the checks on that snapshot and returns the supply that replaces every route, or
- * throws to end the check.
- */
 type Continue = (bound: BoundRoot, binding: RootBinding) => readonly object[];
 
-/** Bind once, build the genuine root, execute once: the first half of the 4.10 path. */
 function executeCore(
   selection: unknown, args: unknown, answers: unknown, candidates: unknown, level: unknown, batch: unknown, clock: unknown,
   table: unknown, assignments: unknown, restrictions: unknown, decide: unknown, meter: unknown, rootLimits: RootLimits, programLimits: ProgramLimits,
@@ -464,7 +361,6 @@ function executeCore(
       if (outcome.reason !== "invalid-binding") throw new Error("only a binding refusal precedes the root");
       begun.refused();
     }
-    // A semantic refusal: the 4.1 refusal alone. No run, root, links, partial result or Basis.
     return Object.freeze({ ok: false, outcome });
   }
   const root = bound as BoundRoot | null;
@@ -477,11 +373,6 @@ function executeCore(
   return Object.freeze({ ok: true, outcome, bound: root, binding, inputs });
 }
 
-/**
- * The second half of the 4.10 path: the Basis of one success, assembled once. A verification
- * (docs/alg2/4-20-verify-replay.md) takes the designated values from the run at every level, the
- * Answer level included, and exposes none of them.
- */
 function basisOf(selection: unknown, r: Executed & { readonly ok: true }, limits: ProduceLimits, meter: unknown, designated: boolean) {
   const { outcome, bound: root, inputs } = r;
   const o = outcome.observation;
@@ -517,20 +408,10 @@ function basisOf(selection: unknown, r: Executed & { readonly ok: true }, limits
   }, limits, meter);
 }
 
-// ---------------------------------------------------------------------------------------------
-// One authorized success that retains its Replay (docs/alg2/4-17-retain-replay.md)
-
 export type RunReplayResult =
   | { readonly outcome: ObservedResult & { readonly ok: true }; readonly basis: BasisItem; readonly links: BasisLinks; readonly record: ReplayRecord }
   | { readonly outcome: ObservedResult & { readonly ok: false }; readonly basis: null; readonly links: null; readonly record: null };
 
-/**
- * One authorized execution that retains its Replay (docs/alg2/4-17-retain-replay.md). The meter and
- * the private limits first, then the 4.10 path unchanged with the level fixed at "replay" and the
- * context checked as a named record after the selection and batch flag. On success the Basis and its
- * links are produced once, then the evaluation and the Replay are assembled from the same execution,
- * and the record sealed. A semantic refusal returns the 4.1 refusal alone, with no assembly.
- */
 export function runReplayFor(
   selection: unknown, args: unknown, answers: unknown, candidates: unknown, level: unknown, batch: unknown, clock: unknown,
   table: unknown, assignments: unknown, restrictions: unknown, decide: unknown, context: unknown, meter: unknown,
@@ -558,17 +439,6 @@ export function runReplayFor(
   return Object.freeze({ outcome: r.outcome, basis: r.basis, links: r.links, record });
 }
 
-// ---------------------------------------------------------------------------------------------
-// Whether the recipient authorized the same question (docs/alg2/4-18-replay-question.md)
-
-/**
- * Match a prior report's question with the recipient's own (docs/alg2/4-18-replay-question.md).
- * The checks before binding first (./question.ts): host arguments, the four address links and the
- * context, each mismatch a negative answer before any binding input is read. Then the 4.7 start and
- * binding walk once, unchanged: the meter's RootWork counts exactly as bindRoot's would, and the
- * root is emitted once from the snapshot that walk checked. A binding refusal is a negative answer.
- * Then the checks after binding on that same snapshot. Host exceptions and local stops propagate.
- */
 export function matchQuestionFor(
   expected: unknown, replay: unknown, evaluation: unknown, basis: unknown, invocation: unknown,
   selection: unknown, args: unknown, answers: unknown, candidates: unknown, level: unknown, batch: unknown, clock: unknown,
@@ -603,30 +473,16 @@ export function matchQuestionFor(
   return finishQuestion(begun, snapshot, binding, meter);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Whether the recipient can reproduce a prior report (docs/alg2/4-20-verify-replay.md)
-
 export type VerifyResult = { readonly ok: true } | { readonly ok: false };
 const VERIFIED: VerifyResult = Object.freeze({ ok: true });
 const UNVERIFIED: VerifyResult = Object.freeze({ ok: false });
 
-/**
- * One verification (docs/alg2/4-20-verify-replay.md). The meter, the private limits, then the
- * roster, resolver and answer functions (TypeError); then 4.18 from its first input check: the
- * addresses and the context before any binding input. Then one binding through the 4.10 path at the
- * original level, whose root hook, on that same snapshot, makes the 4.18 checks after binding and the
- * full 4.19 check, and prepares the private supply that replaces every route. Then the one run from
- * that binding. A success that used every listed position is rebuilt into Basis, evaluation and
- * Replay, which are compared by length and octets in that order. Every mismatch, denial and semantic
- * refusal is { ok: false }; host exceptions and local stops propagate with no result.
- */
 export function verifyReplayFor(
   expected: unknown, replay: unknown, evaluation: unknown, basis: unknown, invocation: unknown,
   selection: unknown, args: unknown, answers: unknown, candidates: unknown, level: unknown, batch: unknown, clock: unknown,
   table: unknown, assignments: unknown, restrictions: unknown, decide: unknown, context: unknown,
   roster: unknown, resolve: unknown, answer: unknown, meter: unknown, requested: unknown = undefined,
 ): VerifyResult {
-  // Step 1: this entry's preflight, then 4.18 from its first input check.
   const v = verifyMeter(meter);
   const limits = loweredVerify(requested);
   if (typeof roster !== "function") throw new TypeError("the roster must be a function");
@@ -642,7 +498,6 @@ export function verifyReplayFor(
   const begun = beginQuestion(v.question, limits.question, limits.root, limits.program, expected, replay, evaluation, basis, invocation, context);
   if (begun === null) return negative();
 
-  // Steps 1–3: one binding, the checks on its snapshot, then the run with the private supply.
   const stop = Object.freeze({});
   const rm = retainMeter(v.retain);
   let supply: Supply | null = null;
@@ -665,7 +520,6 @@ export function verifyReplayFor(
   }
   if (!executed.ok) {
     if (supply === null) {
-      // A binding refusal, as 4.18 counts it.
       if (executed.outcome.reason !== "invalid-binding") throw new Error("only a binding refusal precedes the root");
       begun.counts.refusals++;
       begun.counts.negatives++;

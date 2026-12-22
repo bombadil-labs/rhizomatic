@@ -1,14 +1,3 @@
-// Slice 3.59 (docs/alg2/3-59-union.md), evidence 3: forms. Every edit of replay §42 standalone and
-// resolved, idle copies at spare included; Pool imported with a malformed union at spare; Cite with
-// two selecting claims and with the argument flow at two denied; both designations and the self
-// union's demand; an unused earlier value parameter on calculation; a local stop for a pending
-// instruction. Then supplied rows: relations §2's final self union, its program form followed through
-// project to both values positions, typed order against encoded order, negative and fractional
-// Numbers, tuples, proper prefixes, empty records, a field called rows, identical inputs built apart,
-// one checked input reused, reversed and repeated delivery, API misuse, bad bindings, single reads
-// per appearance, fresh copies and changed modules loaded first in fresh processes. Every expected
-// row and role is derived by hand next to its assertion.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
@@ -37,9 +26,6 @@ import { both, closure, standalone } from "./helpers/programs.ts";
 import { B, bool, list, N, num, record, set, T, text, tuple, type Ty } from "./helpers/types.ts";
 import { make } from "./helpers/values.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Helpers for supplied rows
-
 const U = ["union", ["A"], ["B"]];
 function checked(item: unknown, params: readonly ParameterDeclaration[], m?: ExpressionWork): CheckedOperation {
   const r = checkOperation(item, params, m);
@@ -51,9 +37,6 @@ function unite(type: Ty, a: Value, b: Value): { run: OperationRun; roles: [0 | 1
   const r = opRan(checked(U, [["A", "relation", type], ["B", "relation", type]]), [["A", a], ["B", b]]);
   return { run: r, roles: Array.from({ length: r.resultSize }, (_, j) => r.unionSources(j).map(([s, q]) => [s === "left" ? 0 : 1, q] as [0 | 1, number])) };
 }
-
-// ---------------------------------------------------------------------------------------------
-// §42's edits
 
 const at = (...ks: number[]) => `invalid-program ${JSON.stringify(ks.map((k) => ["instructions", k]))}`;
 const SPARE_OUT = decl.ins("spare", union(opd("west"), opd("east")));
@@ -159,14 +142,8 @@ describe("§42: edits to the union of Pool, standalone and resolved", () => {
   });
 
   test("the former pending instruction is a fault now, after the union and as its operand's consumer", () => {
-    // Superseded stop (docs/alg2/3-61-reach.md): walk checks, so the pending probe kept the stop.
-    // Superseded again (docs/alg2/3-64-ready.md): probe checks, so this malformed probe is a fault at
-    // its own declaration, and a probe in clips' place is a fault there.
     const after = checkProgram(unhex(pool({ after: [decl.ins("pending", ar(tx("probe"), opd("clips", "rows"), opd("clips", "rows")))] })));
     assert.ok(!after.ok && after.reason === "invalid-program");
-    // Superseded stop (docs/alg2/3-60-unique.md): attach checks now. Its Set({left, right Option})
-    // reaches opened, whose expression reads row.data, so the consumer refuses it; the pending walk
-    // kept the local stop at the same place; since slice 3.61 a pending probe does.
     const attached = checkProgram(unhex(pool({ clips: ar(tx("attach"), opd("west"), opd("east"), X.row, X.row) })));
     assert.ok(!attached.ok && attached.reason === "invalid-program");
     assert.deepEqual(attached.site, [["instructions", 1]]);
@@ -237,9 +214,6 @@ describe("§43: Cite with a changed selection and a denied flow", () => {
     assert.equal(refusal(q.r.outcome), at(0).replace("invalid-program", "invalid-binding"));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Supplied rows
 
 describe("supplied rows: relations §2's final self union and its program form", () => {
   test("values [1,1,2] of {v}: two rows; project to {}: one row with two contributors; its self union: one row with both roles", () => {

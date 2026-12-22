@@ -1,13 +1,3 @@
-// Slice 3.63 (docs/alg2/3-63-inside.md), evidence 3: adverse cases. Discovery §9's conflict table through
-// the program (real controls, the private symbolic comparison only for the collision) with the actual
-// requests, after a failed sibling too; the cross-index inventory disagreement of 3.27 evidence 2; h
-// citing Occurrence(g,0) with both consecutive position links on execution and calculation; an ordinary
-// pointers read sharing replies with the discovery in both orders, a negative claimed position in the
-// shared entry, both modes in one run and a computed operand; claimed positions on calculation (a
-// second row at one position, 2^53 and 2^53+1, above 2^64, negative, fractional, the ordinary incoming
-// control and the conditional case); the failure order of §50's edits; static faults; and the handles.
-// Expected rows and requests come from §9's bodies, holdings and tables.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
@@ -52,9 +42,6 @@ const all = (...vs: Vary[]): Vary => (s) => {
 };
 const PTR_MISS = clean(response(REF_KEY_T, POINTER_T, []));
 const IN_MISS = clean(response(RT, POINTER_T, []));
-
-// ---------------------------------------------------------------------------------------------
-// Discovery §9, "Can the reader still reach a conflict at g?"
 
 /** The two unused notes beside L's complete incoming answer for (uses, Ref(g)); their Refs collide only symbolically. */
 const notesAtG = (h: Holdings = L9): Vary => (s) => {
@@ -165,9 +152,6 @@ describe("discovery §9: can the reader still reach a conflict at g? (through th
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// 3.27 evidence 2: an inventory disagreement only a comparison across indexes exposes
-
 describe("3.27 evidence 2 through the program: inventory across indexes", () => {
   test("L's pointers(f) at qualification 2 with fresh evidence: each request passes; together incomplete; a conflict at g still wins", () => {
     const qual2: Vary = (s) => offerFresh(s.L!, qPtr(W, L9, "f"), pointersResp(W, L9, "f"), [W.body.f!], "02", "02");
@@ -187,9 +171,6 @@ describe("3.27 evidence 2 through the program: inventory across indexes", () => 
     assert.equal(answersOf(p.log).length, 3);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// 3.27 evidence 3: h cites Occurrence(g,0)
 
 describe("h cites Occurrence(g,0): positions at consecutive visits, on execution and calculation", () => {
   const w = world({ hTarget: "g0" });
@@ -224,9 +205,6 @@ describe("h cites Occurrence(g,0): positions at consecutive visits, on execution
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// An ordinary pointers read on the same slot, both orders; both modes; a computed operand
 
 const PK_T = ar("0d", rec(["ref", "06"]));
 const PV_T = ar("0d", rec(["key", rec(["ref", "06"])], ["value", POINTER_T]));
@@ -355,9 +333,6 @@ function editEntries(basis: string, f: (entries: string[][]) => string[][]): str
   return clean(ar(...items));
 }
 
-// ---------------------------------------------------------------------------------------------
-// Claimed positions on calculation (3.63, "What an offline reader can recover")
-
 describe("claimed positions after transport", () => {
   const X = itemsOf(insideRun());
   const isLPtrA = (e: string[]) => e[0] === clean(tx("L")) && e[1] === clean(tx("pointers")) && e[2] === clean(ar(REF_KEY_T, refKey(REF.a!)));
@@ -415,7 +390,6 @@ describe("claimed positions after transport", () => {
       assert.equal(stage(basis, GRAPH, meter), "fail", name);
       assert.deepEqual([meter.lookups, meter.misses], [8, 0], `${name}: after the pointers batch at a, no miss`);
     }
-    // The control: a returned incoming citation at position −1/2 is a Number like any other (3.62's conditional case).
     const key = ar(tx("uses"), tg.ref(REF.a!));
     const control = editEntries(X.basis, (entries) => entries.map((e) => {
       if (!(e[0] === clean(tx("L")) && e[1] === clean(tx("incoming")) && e[2] === clean(ar(RT, key)))) return e;
@@ -488,9 +462,6 @@ function sortEntries(entries: string[][]): string[][] {
   return [...entries].sort((x, y) => Buffer.compare(unhex(x[0]!), unhex(y[0]!)) || code(x[1]!) - code(y[1]!) || Buffer.compare(unhex(x[2]!), unhex(y[2]!)));
 }
 
-// ---------------------------------------------------------------------------------------------
-// Static faults, handles, copies and fresh processes
-
 const at = (...ks: number[]) => `invalid-program ${JSON.stringify(ks.map((k) => ["instructions", k]))}`;
 
 describe("static faults at roots, idle sites and imports", () => {
@@ -502,7 +473,6 @@ describe("static faults at roots, idle sites and imports", () => {
     assert.equal(standalone(parent(sha(child))), "ok");
     assert.equal(closure(parent(sha(child)), [child]), 'invalid-program [["imports",0],["instructions",2]]');
     assert.equal(closure(parent(sha(INSIDE)), [INSIDE]), "ok");
-    // A fault in a later declaration, formerly hidden by 3.62's stop, at the root.
     assert.equal(standalone(inside({ after: [decl.ins("spare", discoverOp(tx("u"), opd("roles"), opd("roles"), tx("whole")))] })), at(2));
   });
 });

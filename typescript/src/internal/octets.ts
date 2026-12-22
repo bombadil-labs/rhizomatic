@@ -1,33 +1,25 @@
-// Reads the real extent of caller byte arrays: a caller can shadow `length` or `buffer` on its own
-// object or subclass, and a check of a shadowed value would bound nothing.
-
 import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
 import { Work } from "../restricted.ts";
 
-/** The octet length of a real Uint8Array or Buffer, whatever the object says. */
 export function realLength(b: Uint8Array): number {
   return Reflect.get(Uint8Array.prototype, "length", b) as number;
 }
 
-/** A plain view of the same storage. Nothing is copied. Pass a length that was already checked: the storage can grow. */
 export function realView(b: Uint8Array, length: number = realLength(b)): Uint8Array {
   const buffer = Reflect.get(Uint8Array.prototype, "buffer", b) as ArrayBufferLike;
   const offset = Reflect.get(Uint8Array.prototype, "byteOffset", b) as number;
   return new Uint8Array(buffer, offset, length);
 }
 
-/** The real length, read once, or null for another kind of value. */
 export function extent(x: unknown): number | null {
   return isUint8Array(x) ? realLength(x) : null;
 }
 
-/** A private copy of the first `length` octets, whose number the caller has bounded. */
 export function owned(work: Work, x: unknown, length: number): Uint8Array {
   Work.copy(work, length);
   return new Uint8Array(realView(x as Uint8Array, length));
 }
 
-/** A plain view of a caller's bytes, to bound before anything is copied (02 §4). A detached input throws. */
 export function suppliedView(x: unknown, what: string): Uint8Array {
   if (!isUint8Array(x)) throw new TypeError(`${what} must be a Uint8Array`);
   const buffer = Reflect.get(Uint8Array.prototype, "buffer", x) as ArrayBufferLike;
@@ -35,7 +27,6 @@ export function suppliedView(x: unknown, what: string): Uint8Array {
   return realView(x);
 }
 
-/** Fresh octets for a caller, or for state that a caller must not reach. */
 export const copy = (b: Uint8Array): Uint8Array => new Uint8Array(b);
 
 /** A string of one UTF-16 unit per octet, so equal strings mean equal octets. */
@@ -51,17 +42,12 @@ export function compareOctets(a: Uint8Array, b: Uint8Array): [order: number, exa
   return [a.length - b.length, i];
 }
 
-/** Exact equality and the octets examined. Unequal lengths decide with none examined. */
 export function sameOctets(a: Uint8Array, b: Uint8Array): [same: boolean, examined: number] {
   if (a.length !== b.length) return [false, 0];
   const [order, examined] = compareOctets(a, b);
   return [order === 0, examined];
 }
 
-/**
- * A stable bottom-up balanced merge sort of positions 0 … N − 1 by their byte strings. One round
- * examines at most N + B octets, B the total octets, over ceil(log2 N) rounds.
- */
 export function orderOctets(keys: readonly Uint8Array[], charge: (examined: number) => void): Int32Array {
   let a = Int32Array.from({ length: keys.length }, (_, i) => i);
   let b = new Int32Array(keys.length);

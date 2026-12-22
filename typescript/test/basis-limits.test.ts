@@ -1,10 +1,3 @@
-// Slice 4.9 (docs/alg2/4-9-basis-reader.md), evidence 5: host arguments, ownership, sealed handles
-// and meters, then each private ceiling fitted and crossed, the shared allowances crossed in later
-// lists, the competing faults at an aggregate crossing, one fraction budget across all embedded
-// pairs, and linear counts. Items come from the hand encoder of ./basis-fixture.ts. Each node,
-// fraction and count below is worked out in the comment beside its assertion before the witness
-// runs: a pair costs its type nodes plus its payload nodes, each container and scalar one node.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import * as internal from "../src/internal/basis.ts";
@@ -48,8 +41,6 @@ const item = (h: string | Uint8Array, expected?: Uint8Array, meter?: BasisWork) 
 };
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 const key32 = (i: number) => i.toString(16).padStart(64, "0");
-
-// ---------------------------------------------------------------------------------------------
 
 describe("host arguments, ownership and handles", () => {
   test("offset, shadowed, subclassed, overlapping and shared views: the item owns one snapshot", () => {
@@ -97,7 +88,6 @@ describe("host arguments, ownership and handles", () => {
     for (const bad of [{}, Object.create(BasisWork.prototype), new Proxy(m, {}), null]) {
       assert.throws(() => decodeBasis(unhex(S), undefined, bad as BasisWork), TypeError);
     }
-    // Host arguments are checked before any count: a forged meter on an oversized input.
     assert.equal(m.items, 0);
     assert.throws(() => decodeBasisWith(new Uint8Array(17_000_000), undefined, {}, BASIS_LIMITS), TypeError);
     assert.throws(() => decodeBasisWith(unhex(S), undefined, m, { ...BASIS_LIMITS, requests: 2_000 }), TypeError);
@@ -182,8 +172,6 @@ describe("host arguments, ownership and handles", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-
 const comp = (name: string, cutoffs: Component4[3] = []): Component4 => [name, "53", "50", cutoffs];
 const boolArg = (i: number) => [i, pair("00", "f5")] as const;
 const names = (n: number) => range(n).map((i) => `e${i.toString().padStart(5, "0")}`);
@@ -228,10 +216,6 @@ describe("every ceiling fitted and crossed by one", () => {
   });
 
   test("the strict response itself fits at 65,536 nodes and stops one node later", () => {
-    // The all index has an empty key. Its response type has 14 nodes (Set, row,
-    // key, Header, seven fields and three Time children). The payload adds one Set
-    // and 10 nodes per row plus one per present Time. Order by the first Header
-    // field, author. 15 + 5,041 × 10 + 5,037 × 3 = 65,536.
     const type = ar("0d", rec(["key", ALL_KEY_T], ["value", HEADER_T]));
     const key = pair(ALL_KEY_T, ALL_KEY);
     const spec = (extra: boolean) => {
@@ -261,8 +245,6 @@ describe("every ceiling fitted and crossed by one", () => {
     const nest = (k: number) => pair("82 0b".repeat(k).replace(/ /g, "") + "00", "80");
     assert.equal(run(basisHex({ ...S_SPEC, args: [[0, nest(127)]] })), "decodes");
     assert.equal(run(basisHex({ ...S_SPEC, args: [[0, nest(128)]] })), "limit");
-    // A record with two fields, each one tuple row holding a List(Bool) of m: 2 + 2 × (4 + 3 + m)
-    // nodes, so m = 32,760 gives 65,536 (4.2 §5). One more element crosses in that record only.
     const tupleT = ar("0d", ar("0f", ar(ar("0c", "00"))));
     const row = (m: number) => ar(ar(hd(4, m) + "f5".repeat(m)));
     const rec2 = (a: string, b: string, m1: number, m2: number) => pair(rec([a, tupleT], [b, tupleT]), ar(row(m1), row(m2)));
@@ -289,7 +271,6 @@ describe("competing faults at an aggregate crossing", () => {
     const items = basisItems({ ...S_SPEC, requests: [entry({ issuers: two })] });
     assert.equal(run(ar(items[0]!, "02", tx("preview.2"), ...items.slice(3)), one), "unsupported");
     assert.equal(run(badIssuer.slice(0, -2), one), "invalid-encoding");
-    // Across entries: the appearance allowance counts every list.
     assert.equal(run(basisHex({ ...S_SPEC, requests: [entry({ name: "A", issuers: [[J, true], [K, true]], response: NULL }), entry({ key: bareRefKey })] }), lim({ issuerAppearances: 2 })), "invalid-basis");
     assert.equal(run(basisHex({ ...S_SPEC, requests: [entry({ name: "A", issuers: [[J, true], [K, true]], response: NULL }), entry({ issuers: two })] }), lim({ issuerAppearances: 3 })), "limit");
   });
@@ -319,17 +300,12 @@ describe("competing faults at an aggregate crossing", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-
 /** 2^(8(w−1)): the smallest integer of w octets. With d = n + 1 the fraction is reduced. */
 const wide = (w: number) => 1n << BigInt(8 * (w - 1));
 /** A Number payload n/d of widths w1 × w2: w1 · w2 fraction units. */
 const num = (w1: number, w2: number) => ar(int(wide(w1)), int(wide(w2) + 1n));
 
 describe("one fraction budget across every embedded pair", () => {
-  // Five places, 1,048,576 units: an argument 512 × 512, an incoming key's Target 512 × 512, a strict
-  // row's position 512 × 512 (its key's Target is Text "z": none), outputs 256 × 512, candidates
-  // 256 × 512. Every other Number is absent. 4 × 262,144 = 1,048,576.
   const keyT = INCOMING_T.t;
   const key = pair(keyT, incomingKey({ target: ar("01", ...[int(wide(512)), int(wide(512) + 1n)]) }));
   const rowFor = (position: string) => ar(ar(ar(tg.text("z")), ar("80", position, bs("11".repeat(32)), tx("r"), tg.text("z"))));
@@ -353,10 +329,8 @@ describe("one fraction budget across every embedded pair", () => {
     const over = new BasisWork();
     assert.equal(run(basisHex(spec([one])), BASIS_LIMITS, over), "limit");
     assert.equal(over.fractions, FRACTION_BUDGET);
-    // The same item on a reused meter: a fresh budget per item, and the counts accumulate.
     assert.equal(run(basisHex(spec()), BASIS_LIMITS, m), "decodes");
     assert.equal(m.fractions, 2 * FRACTION_BUDGET);
-    // The projection reads the two records with its own fresh budget: 2 × 131,072 units.
     const b = item(basisHex(spec()));
     const pm = new BasisWork();
     projectBasis(b, "answer", pm);
@@ -367,9 +341,6 @@ describe("one fraction budget across every embedded pair", () => {
 describe("linear counts", () => {
   test("sequence heads include empty paths, nested lists and the one that crosses", () => {
     const m = new BasisWork();
-    // Wide: five outer lists, three publication paths, two root slots, three component
-    // cutoff lists, two call paths and two retained lists, one narrowing cutoff list,
-    // thirteen issuer lists. The two result records are embedded pairs.
     assert.equal(run(basisHex(WIDE_SPEC), BASIS_LIMITS, m), "decodes");
     assert.equal(m.sequences, 5 + 3 + 2 + 3 + 2 + 2 + 1 + 13);
     // S adds the five outer lists, one slot, one cutoff list and the oversized issuer list.

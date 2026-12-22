@@ -1,10 +1,3 @@
-// Slice 4.1 (docs/alg2/4-1-observed-outputs.md): which records produced this answer? Observation
-// cases §§1, 7, 9 and 10, the filter cases of result bytes §1 and the comparison rules of 10 §1.
-// Every expected outcome below is derived by hand in ./observed-fixture.ts or in the comments here
-// before any witness call: the marks of 09 §5 by a hand model, values by the hand encoder, and the
-// comparison outcomes from the tables of the vectors. The witness is never consulted for an
-// expected value.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit, Unimplemented } from "../src/restricted.ts";
@@ -29,9 +22,6 @@ import {
 import { planOf } from "./helpers/programs.ts";
 import { enc } from "./helpers/values.ts";
 import { catalog } from "./result-fixture.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Helpers
 
 const site = (r: ObservedResult) => (r.ok ? "ok" : `${r.reason} ${JSON.stringify(r.site)}`);
 const ROOT = "invalid-binding []";
@@ -62,9 +52,6 @@ const succeeded = (r: ObservedResult) => {
   assert.ok(r.ok, `observed run succeeds: ${site(r)}`);
   return r;
 };
-
-// ---------------------------------------------------------------------------------------------
-// §9 Twin
 
 const TWIN_PLAN = planOf(TWIN);
 const TWIN7_PLAN = planOf(TWIN7);
@@ -222,9 +209,6 @@ describe("observation §9: Twin, every assignment at both levels", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// The observed run beside the older entries: the same work, the same results
-
 describe("the old run, no designation and a valid designation", () => {
   test("Twin: the same results, marks, edges and executions; only designations and exposed fields add", () => {
     const args = twinArgs(false, ONE_ROW);
@@ -245,9 +229,6 @@ describe("the old run, no designation and a valid designation", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Programs §2 Inspect, observation §§7 and 10
 
 const C1: Cat = { source: "43", revision: "01" };
 const X1 = clean(qValue([x]));
@@ -311,7 +292,6 @@ describe("observation §10: which results of a call can be named?", () => {
       args: [["keys", X_KEYS()]], labels: ["queue"], candidates, level: o.level ?? "candidates", table: [catalog(o.log ?? [], { pointers: o.pointers ?? "supply" })],
       bind: [["evidence", [0]]], ...(o.decide === undefined ? {} : { decide: o.decide }), ...(o.meter === undefined ? {} : { meter: o.meter }),
     });
-  /** The six decisions of the parent, in binding-walk order (3.43): execution, the root slot, the call's arguments, the child's slot and two keys. */
   const DECISIONS = (candidates: string[], level: Level = "candidates"): Decision[] => [
     { kind: "execution", path: [], pin, selection: ["queue"], level, candidates },
     { kind: "slot", path: [], ordinal: 0, columns: [0], parents: null },
@@ -434,9 +414,6 @@ describe("observation §10: which results of a call can be named?", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Observation §1 and the filter cases of result bytes §1
-
 const REF = (c: string) => c.repeat(32);
 const KEY = (c: string) => c.repeat(32);
 const E_T = { kind: "set", of: { kind: "record", fields: [["act", { kind: "ref" }], ["author", { kind: "key" }], ["link", { kind: "ref" }]] } } as const;
@@ -539,9 +516,6 @@ describe("result bytes §1: the same result from different programs", () => {
     assert.equal(projectObservation(projected), projected);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Comparison: availability, refusals, labels, schemas, values and records
 
 /** A program exposing each label directly from its own relation parameter of type ty: answers only. */
 const direct = (labels: readonly string[], ty: string = T) => clean(program({
@@ -725,9 +699,6 @@ describe("compare at an explicit level", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Host inputs, decisions, faults, handles, positions, copies, meters and limits
-
 describe("host inputs and the execution decision", () => {
   const args = () => twinArgs(true, ONE_ROW);
   test("the execution decision carries the level and both lists in caller order, duplicates and unknowns included; deeply frozen", () => {
@@ -792,7 +763,6 @@ describe("host inputs and the execution decision", () => {
     const m2 = new ProgramWork();
     assert.throws(() => observe(TWIN_PLAN, { args: args(), labels: ["keep"], candidates: armed, decide: () => (asked += 1, true), meter: m2 }), ExecutionLimit);
     assert.deepEqual([asked, m2.designations], [0, 0]);
-    // The candidate allowance is separate from the selection's: 128 selected labels and 128 candidates.
     const lim = lowered({ ...PROGRAM_LIMITS, candidates: 2 });
     const go2 = (candidates: string[]) => runObservedWith(TWIN_PLAN, args(), ["keep"], candidates, "candidates", null, [], [], [], () => true, new ProgramWork(), lim);
     assert.ok(go2(["also", "input"]).ok);
@@ -853,7 +823,6 @@ describe("handles, positions and copies", () => {
       assert.throws(() => compareObservations(r.observation, r.observation, "answer", m as never), TypeError);
     }
     assert.throws(() => new ObservationWork({} as never), TypeError);
-    // A run from an older entry keeps no level or designations.
     const old = runProgramContext(TWIN_PLAN, twinArgs(true, ONE_ROW), ["keep"], null, [], [], [], () => true);
     assert.ok(old.ok);
     assert.throws(() => runObserved(old.run), TypeError);

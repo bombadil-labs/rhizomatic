@@ -1,4 +1,4 @@
-// Key sets, reached Refs and the pointer union of whole discovery: spec/alg2/08-discovery.md §2.
+// Key sets, reached Refs and pointer unions for discovery: spec/alg2/08-discovery.md §2.
 
 import { width } from "../../assertion.ts";
 import { DiscoverWork } from "../discover-work.ts";
@@ -19,12 +19,6 @@ import { mergeSort, resultSet } from "./group.ts";
 import { receivedRows } from "./union.ts";
 import { extent } from "../octets.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Whole discovery (spec/alg2/08-discovery.md §2, docs/alg2/3-26-whole.md)
-//
-// These helpers are callable on their own, so each checks the exact types it relies on. They read
-// checked payloads directly: nothing is decoded, revalidated or reduced again.
-
 export function setOf(m: ValueWork, value: { readonly type: Ty }, of: Ty): boolean {
   return value.type.k === SET && typeEqual(m, (value.type as { of: Ty }).of, of);
 }
@@ -42,27 +36,18 @@ export function seedRefs(seeds: Value, meter: ValueWork): Uint8Array[] {
   return (s.payload as readonly (readonly P[])[]).map((row) => new Uint8Array(row[0] as Uint8Array));
 }
 
-/**
- * The incoming keys at one Ref: {role, target = Ref(address)} for each role of a checked
- * Set({role Text}), in role order. With the target fixed, role order is the key order, so the
- * Set is built directly from the checked roles with no sort or validation.
- */
+/** Target is fixed, so role order is already key order; no sort needed. */
 export function incomingRefKeys(roles: Value, address: Uint8Array, meter: ValueWork): Value {
   return incomingTargetKeys(roles, address, null, meter);
 }
 
-/**
- * The incoming keys at one target of a reached Ref (docs/alg2/3-27-parts.md): {role, target} for
- * each role of a checked Set({role Text}), in role order, with the tagged target Ref(address) for
- * a null position or Occurrence(address, position) for a nonnegative safe integer or bigint.
- * The target is fixed, so role order is the key order and no sort or validation is needed.
- */
+/** Target is fixed, so role order is already key order; no sort needed. */
 export function incomingTargetKeys(roles: Value, address: Uint8Array, position: number | bigint | null, meter: ValueWork): Value {
   const s = open(roles);
   if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
   if (!setOf(meter, s, ROLE_TY)) throw new TypeError("the roles must be a Set({role Text})");
   requireAddress(address);
-  // A claimed position of a calculation (docs/alg2/3-63-inside.md) can be any nonnegative integer: a bigint.
+  // A claimed calculation position can be any nonnegative bigint.
   if (typeof position === "bigint" ? position < 0n
     : position !== null && (typeof position !== "number" || !Number.isSafeInteger(position) || position < 0)) {
     throw new TypeError("a position is a nonnegative safe integer or bigint");
@@ -85,12 +70,7 @@ export function incomingTargetKeys(roles: Value, address: Uint8Array, position: 
   return resultSet(KEYS_TY, rows, total).result;
 }
 
-/**
- * The position of each row of a checked pointers response, a Set of {key {ref Ref}, value Pointer},
- * in row order (docs/alg2/3-63-inside.md, "What an offline reader can recover"): the exact integer
- * as a bigint, or null for a negative or fractional Number, which can form no Occurrence (01 §3).
- * Nothing is rounded; nothing else in a row is read.
- */
+/** Exact integer position as bigint, or null for negative/fractional Numbers (which cannot form an Occurrence, spec/alg2/01-values.md §3). */
 export function pointerPositions(response: Value, meter: ValueWork): Iterable<bigint | null> {
   const s = open(response);
   if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
@@ -117,17 +97,13 @@ function isResponse(m: ValueWork, ty: Ty, key: Ty): boolean {
 
 /** The single key {ref = Ref(address)} of a pointers request, as a checked Set({ref Ref}). */
 export function pointersKeys(address: Uint8Array, meter: ValueWork): Value {
-  ValueWork.budget(meter); // Check the private brand even though the fixed schema needs no type comparison.
+  ValueWork.budget(meter);
   requireAddress(address);
   const ty: Ty = Object.freeze({ k: SET, of: SEED_TY });
   const rows = [Object.freeze<P[]>([new Uint8Array(address)])];
   return resultSet(ty, rows, reachedNodes(1)).result;
 }
 
-/**
- * Fresh copies of the citing Ref (Pointer.ref) of each row of a checked incoming response, a
- * Set of {key {role Text, target Target}, value Pointer}, in row order. Nothing else in a row is read.
- */
 export function citingRefs(response: Value, meter: ValueWork): Uint8Array[] {
   const s = open(response);
   if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
@@ -142,11 +118,6 @@ export function isIncomingResponse(m: ValueWork, ty: Ty): boolean {
 /** The expanded nodes of Set({ref Ref}) with n elements: three type nodes, the Set and two per element. */
 export const reachedNodes = (n: number): number => 4 + 2 * n;
 
-/**
- * The reached Set({ref Ref}): the checked seeds and further distinct Refs, none among the seeds.
- * The further Refs are sorted by one merge sort and merged with the seeds. An equal pair throws
- * TypeError; a result above MAX_NODES throws ExecutionLimit.
- */
 export function reachedRefs(seeds: Value, found: readonly Uint8Array[], meter: ValueWork, work: DiscoverWork): Value {
   const s = open(seeds);
   if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
@@ -203,15 +174,6 @@ export interface BuiltPointers {
   readonly nodes: number;
 }
 
-/**
- * The Set(Pointer) of the value fields of checked incoming responses, ordered and distinct by the
- * five Pointer fields, with no attached key. `empty` is a checked empty Set(Pointer). Each
- * response must be a checked Set of {key {role Text, target Target}, value Pointer} holding one key throughout (one key
- * comparison per further row), so its value fields are already in Pointer order. A balanced merge
- * of adjacent runs in response order compares whole Pointers and links equal ones, so each group
- * lists its contributors in ascending response position. The result is sized before each
- * distinct row is admitted: 9 + 6u + h nodes for u Pointers, h of them with context Some.
- */
 export function buildPointerUnion(empty: Value, responses: readonly Value[], meter: ValueWork, work: DiscoverWork): BuiltPointers {
   const es = open(empty);
   if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");

@@ -1,23 +1,3 @@
-// Slice 4.15 (docs/alg2/4-15-source-pointers.md), evidence 1: vectors/alg2/basis.md §§28–29. Every
-// program, claim, length, digest, count and concatenation below is assembled by the hand encoders
-// of ./pointers-fixture.ts and compared with the published figures before any calculation; every
-// expected use, union row, contributor, hit, decision and standing comes from the hand model there.
-//
-// The opening questions of the brief.
-// How can one read support both suppressions with different witnesses? pointers(C) is read once for
-//   C → A, in z then aa, and reused for C → B. Each pair evaluates every pointer site on every row
-//   of that one union with its own pair: test 0 at C → A hits union row 2 (position 0, Ref(A)), at
-//   C → B union row 0 (position 1, Ref(B)). Same rows, different targets, different witnesses.
-// Why does true 00 still need both answers to pointers(C)? A pointer site anywhere in the rule needs
-//   pointers(n) for every candidate pair, even when no row will hit and the pair ends ignored (here
-//   test 2's left arm wins regardless). Two complete empty answers are what let the reader decide
-//   that P(...) is false at tests 0 and 1; an omitted answer is no answer, so the calculation
-//   stops at its use (5 or 6).
-// At a → f, can two hits at index 2 name different authored positions? Yes (discovery §17): the
-//   matching index 2 is the third member of the incoming group in Pointer order (position 2,
-//   quotes, Some "c"), while the pointer index 2 is the third row of the source union in its own
-//   typed row order (0,1,3,2), position 3, Occurrence(f,0). The two domains are kept apart.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
@@ -103,9 +83,6 @@ describe("Split: program bytes", () => {
     GRAPH();
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §28
 
 const PUBLISHED_28 = {
   "true 35": [4229, "f9a687c690592cbd185f2ae0ca5a1f608267929c99f6ef25a2b682629bf7b6f6"],
@@ -241,9 +218,6 @@ describe("§28 which pointer counted for each target?", () => {
     assert.equal(extra.meter!.visits, 3);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §29
 
 describe("§29 when does the reader need the four misses at C?", () => {
   test("256 items: concatenations, verdicts, decisions and counts by hand, then every calculation against the model", () => {

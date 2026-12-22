@@ -1,10 +1,3 @@
-// Slice 3.55 (docs/alg2/3-55-rule-items.md): one shape for the two paths of a rule inspection. A run
-// side starts from each decisions row's RuleJudgment (correctionJudgment); a calculation side from
-// each decisions row's pair (calculationDecision, then calculationPair). Both name the pair by its
-// actual Refs, read from the witness, before any inspection runs. The checker compares every root
-// of one pair with the hand model of ./reasons-fixture.ts and rebuilds §35's positions from the
-// actual item links alone.
-
 import assert from "node:assert/strict";
 import {
   calculationCorrection, calculationCorrelate, calculationCorrelatePointer, calculationDecision, calculationExists, calculationMember, calculationPair,
@@ -117,7 +110,6 @@ export function calculationRuleSide(calc: BasisCalculation, c = 0): RuleSide {
       const p = calculationPair(calc, c, e);
       const [source, target] = pairLetters(p.pair);
       const site = calculationCorrelate(calc, c, e, 0, 0)!;
-      // The actual site kinds of the checked plan (3.56), not the expected ones.
       const kinds = [0, 1].flatMap((t) => Array.from({ length: t === 0 ? 1 : 3 }, (_, s) => calculationSite(calc, c, e, t, s).kind));
       return {
         decision: row, source, target, tests: p.tests, winner: p.winner, kinds,
@@ -132,9 +124,6 @@ export function calculationRuleSide(calc: BasisCalculation, c = 0): RuleSide {
     }),
   };
 }
-
-// ---------------------------------------------------------------------------------------------
-// Expected collections, by hand
 
 export const BOOL_SET_T = ar("0d", "00");
 /** A standalone Set(Bool) of the distinct written items, false before true. */

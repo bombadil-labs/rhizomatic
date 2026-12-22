@@ -1,15 +1,3 @@
-// Slice 4.20 (docs/alg2/4-20-verify-replay.md), evidence 1: vectors/alg2/replay.md §17, the 36
-// original successes of §9, the changed Ref of §17 and the two-trust case of §15 with the stale and
-// the corrected Basis. Every report is built by the hand encoders from §9's coordinates; each
-// actual Basis is checked against the producer and the published concatenations and
-// transcription rows. The expected decision of every case is derived below
-// from §17's rules, before the witness runs. Every original route is armed to throw.
-//
-// Why can a report list two fully authenticated answers and still fail without the recipient asking
-// for either response? With no key R never reads, so the listed entries are extras: the run uses
-// none of them and the check fails before assembly, with no pin or answer call. When can a hit and a
-// miss for the same key coexist? See ./reproduce-both.test.ts (§18).
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/basis.ts";
@@ -112,7 +100,6 @@ describe("§17: which answers did the program need?", () => {
               const names = [...(aa === 0 ? [] : ["aa"]), ...(z === 0 ? [] : ["z"])];
               for (const da of DELIVERIES) {
                 for (const dz of DELIVERIES) {
-                  // The first applicable difference of §17, independent of the witness's order of work.
                   const listedEmpty = aa === 0 && z === 0;
                   let want: keyof typeof classes;
                   if (!key && !listedEmpty) want = "extraNoKey";
@@ -139,7 +126,6 @@ describe("§17: which answers did the program need?", () => {
                   const asked = answersOf(v.log);
                   if (key && aa === 2 && z === 2) assert.deepEqual(asked, order === "z,aa" ? [1, 0] : [0, 1]);
                   else assert.deepEqual(asked, []);
-                  // The roster and resolver are asked only by the 4.19 check, before any answer.
                   const firstAnswer = v.log.findIndex((x) => x[0] === "answer");
                   if (firstAnswer >= 0) assert.ok(v.log.slice(firstAnswer).every((x) => x[0] === "answer"));
                   // With no key, no pin at all even with two fully signed extras.
@@ -179,7 +165,6 @@ describe("§17: which answers did the program need?", () => {
     const v00 = verifyClaim(c00, recipient("z,aa", false), { rosters: () => BOTH, bodies: BODIES, held: never });
     assert.equal(v00.r.ok, true);
     assert.deepEqual(v00.log, []);
-    // 22: both entries authenticate (4.19 asks two rosters and resolves), but the run uses neither.
     const v22 = verifyClaim(c22, recipient("z,aa", false), { rosters: () => BOTH, bodies: BODIES, held: never });
     assert.equal(v22.r.ok, false);
     assert.deepEqual(v22.log.filter((x) => x[0] === "roster").length, 2);

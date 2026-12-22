@@ -1,17 +1,3 @@
-// Slice 3.57 (docs/alg2/3-57-occurrences.md), evidence 1: Addresses of vectors/alg2/replay.md §38,
-// rebuilt byte for byte, its 256 reports and seven concatenations, the example and level table,
-// offline verification at each level, the edited Bases and selections, the constant controls and the
-// positions recovered twice from the real links, on execution and after transport. Every expected
-// figure is derived before the witness runs: the program by the hand encoder of
-// ./addresses-fixture.ts, every row, producer and position by its hand model (which reproduces §38's
-// published position digest on its own), the invocation, evaluation and Replay by hand, and the
-// remaining items from §38's published digests.
-//
-// Can a reader form an address without consulting the author? Every Some row comes from the Ref and
-// the integer alone: (a,4) and (a,U) survive although a has four pointers, and no step reads a body.
-// Which proposals formed no address? The two producers of the single None row, followed to an empty
-// range of the expansion.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationInstruction, type BasisCalculation } from "../src/calculation.ts";
@@ -75,9 +61,6 @@ const formedRowHex = (m: AddressesModel, j: number) => {
   return ar(a === null ? ar() : ar(occHex(a)));
 };
 const askedRowHex = ([p, r]: Proposal) => ar(ar(int(p.n), int(p.d)), bs(r));
-
-// ---------------------------------------------------------------------------------------------
-// Links on one path
 
 /** The four operation runs of a path: formed, opened, parts and owners. */
 interface Path { readonly name: string; readonly formed: OperationRun; readonly opened: OperationRun; readonly parts: OperationRun; readonly owners: OperationRun }
@@ -171,8 +154,6 @@ function positionsOf(p: Path, m: AddressesModel): number[] {
   }
   return out;
 }
-
-// ---------------------------------------------------------------------------------------------
 
 describe("§38: Addresses by hand", () => {
   test("467 octets at the published pin; byte for byte the vector file", () => {

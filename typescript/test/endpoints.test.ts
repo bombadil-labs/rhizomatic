@@ -1,14 +1,3 @@
-// Slice 3.32 (docs/alg2/3-32-endpoints.md): resolve the pair type of the whole rule before typing,
-// then judge one ordered pair on supplied headers and signer sets.
-//
-// Expected values come from vectors/alg2/discovery.md §§12 and 14, vectors/alg2/program-bytes.md
-// ("Endpoint or earlier row", "Binder scope"), spec/alg2/11-program-bytes.md §4, 08 §§3–4, 04 §2
-// and 05. Byte strings are written by hand with the encoder of ./hand.ts and must reproduce the §14
-// octet counts and digests. The 32 verdicts come from the policy text of 08 §4 written as a
-// separate truth function. Every count of checked and executed occurrences, predicate runs and
-// comparison components is derived by hand beside its assertion. Nothing is read back from the
-// witness to form an expectation.
-
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
@@ -28,9 +17,6 @@ import { caseOf, countedReads, lit, local, not, param, someOf } from "./helpers/
 import { bindTo, invalidRule, rulePlan, SH, SS, TH, TS } from "./helpers/rules.ts";
 import { bool, key, list, none, num, option, record, ref, set, some, T, target, text, time, type Ty } from "./helpers/types.ts";
 import { FALSE, make } from "./helpers/values.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Types and values
 
 /** 04 §2 Header. */
 const headerTy = record(["author", key], ["authored", option(time)], ["generation", num], ["lower", option(time)],
@@ -117,9 +103,6 @@ const n = (z: number) => make(num, NumT(z));
 const keyValue = (h: string) => make(key, KeyT(h));
 const NO_KEYS = make(keys, []);
 
-// ---------------------------------------------------------------------------------------------
-// Syntax
-
 type S = unknown[];
 const row: S = ["row"];
 const field = (e: unknown, s: string | number): S => ["field", e, s];
@@ -143,9 +126,6 @@ const Q = eq(field(P, "role"), lit(txt("quotes")));
 
 const one = (e: unknown, d: RuleDisposition = "ignore", fallback: RuleDisposition = "dispute") => [[[e, d]], fallback];
 const isType = (fn: () => unknown, message?: string) => assert.throws(fn, TypeError, message);
-
-// ---------------------------------------------------------------------------------------------
-// §14 bytes by hand (05 §1: [domain, 2, profile, type, payload])
 
 const value = (type: string, payload: string) => ar(tx("rhizomatic.value"), "02", tx("preview.1"), type, payload);
 const KEYS_T = ar("0d", "07");
@@ -258,9 +238,6 @@ describe("discovery §14: a co-signer and a missing header", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// §14 W: a later test changes the first test's type
-
 const W_ENDS: Ends = { sh: K, ss: [J, K], th: K, ts: [J] };
 const W0_ENDS: Ends = { ...W_ENDS, ts: [] };
 const W = pairOf(A, F, W_ENDS);
@@ -366,9 +343,6 @@ describe("discovery §14: a later test changes the first test's type", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// §14: sixteen subsets
-
 describe("discovery §14: every subset of the four endpoints", () => {
   /** Test 0: the whole row against expected; then each selected field compared to itself. */
   const subsetRule = (mask: number, inside: boolean) => [[
@@ -419,9 +393,6 @@ describe("discovery §14: every subset of the four endpoints", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Direct selections and aliases
-
 describe("discovery §14: direct selections and aliases", () => {
   const indirect = eq(field(ifThen(lit(TRUE), row, row), SS), lit(NO_KEYS));
   const direct = self(sel(SS));
@@ -440,16 +411,12 @@ describe("discovery §14: direct selections and aliases", () => {
   });
 
   test("a later pointer form selecting sourceSigners makes the indirect use check in either order; inside matching it is invalid", () => {
-    // docs/alg2/3-35-source-pointers.md replaces the 3.32 deferral of pointer. A selection hidden in a
-    // deferred correlate form still stops before ordinary typing.
     const pointer = ["pointer", self(pairSel(SS))];
     assert.deepEqual(rulePair(rulePlan([[[indirect, "ignore"], [pointer, "ignore"]], "dispute"])).endpoints, [SS]);
     assert.deepEqual(rulePair(rulePlan([[[pointer, "ignore"], [indirect, "ignore"]], "dispute"])).endpoints, [SS]);
     invalidRule([[[indirect, "ignore"]], "dispute"]);
     invalidRule([[[indirect, "ignore"], [M(pointer), "ignore"]], "dispute"]);
     invalidRule([[[direct, "ignore"], [M(pointer), "ignore"]], "dispute"]);
-    // Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): no expression tag stops in the syntax pass, so an earlier
-    // type fault decides over occurrence of Bools, itself a type fault, and over the Bytes selection.
     const fault = eq(lit(TRUE), lit(n(1)));
     const occurred = ["occurrence", lit(TRUE), lit(TRUE)];
     invalidRule([[[fault, "ignore"], [eq(occurred, occurred), "ignore"]], "dispute"]);
@@ -458,18 +425,11 @@ describe("discovery §14: direct selections and aliases", () => {
     const MEDIA = ["field", ["literal", make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array() })], "media"];
     invalidRule([[[fault, "ignore"], [eq(MEDIA, MEDIA), "ignore"]], "dispute"]);
     invalidRule([[[fault, "ignore"], [M(eq(MEDIA, MEDIA)), "ignore"]], "dispute"]);
-    // Superseded by slice 3.58 (docs/alg2/3-58-bytes.md, item 4): the selection checks, so the later
-    // fault is reached and decides; alone the matching test checks.
     invalidRule([[[M(eq(MEDIA, MEDIA)), "ignore"], [fault, "ignore"]], "dispute"]);
     assert.ok(checkRule([[[M(eq(MEDIA, MEDIA)), "ignore"]], "dispute"], []).ok);
-    // Superseded deferral (docs/alg2/3-56-reference-prefixes.md, item 4): prefix resolves and checks
-    // now, so the earlier type fault decides, and Bool operands are a type fault of their own.
     const prefixed = ["prefix", lit(TRUE), lit(TRUE)];
     invalidRule([[[fault, "ignore"], [eq(prefixed, prefixed), "ignore"]], "dispute"]);
     invalidRule([[[M(eq(prefixed, prefixed)), "ignore"]], "dispute"]);
-    // Superseded deferrals (docs/alg2/3-52-collection-items.md): the List and Set constructors resolve
-    // and check now. The two malformed spellings are resolution faults, and a well-formed one leaves
-    // the earlier type fault to decide.
     for (const malformed of [["list", []], ["set", 0, []]]) {
       invalidRule([[[eq(malformed, malformed), "ignore"]], "dispute"]);
       invalidRule([[[M(eq(malformed, malformed)), "ignore"]], "dispute"]);
@@ -478,8 +438,6 @@ describe("discovery §14: direct selections and aliases", () => {
       invalidRule([[[fault, "ignore"], [eq(formed, formed), "ignore"]], "dispute"]);
       assert.ok(checkRule([[[eq(formed, formed), "ignore"], [M(eq(formed, formed)), "ignore"]], "dispute"], []).ok);
     }
-    // docs/alg2/3-37-earlier-rows.md implements exists and docs/alg2/3-38-correlate.md correlate: their
-    // malformed spellings are now invalid-program.
     invalidRule([[[fault, "ignore"], [["correlate", lit(TRUE)], "ignore"]], "dispute"]);
     invalidRule([[[fault, "ignore"], [["exists", lit(TRUE)], "ignore"]], "dispute"]);
   });
@@ -580,9 +538,6 @@ describe("discovery §14: direct selections and aliases", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Robustness
-
 describe("handles, single reads and the 3.31 route", () => {
   test("ordinary none reads its declared type once outside rule resolution", () => {
     const expression = ["none"];
@@ -618,7 +573,6 @@ describe("handles, single reads and the 3.31 route", () => {
       assert.equal(reads.get(k), 1, k);
     }
     for (const k of ["sel.0", "sel.1", "sel.2", "pair.1", "pair.2", "type.kind", "type.of", "of.kind"]) assert.equal(reads.get(k), 2, `${k} per appearance`);
-    // Option(Bool) twice: four declaration nodes, charged once by the resolution pass.
     assert.equal(m.expressions.declarationNodes, 4);
     assert.deepEqual(rulePair(p).endpoints, [TS]);
     (selection as unknown[])[2] = SH;
@@ -667,7 +621,6 @@ describe("handles, single reads and the 3.31 route", () => {
     assert.equal(m.expressions.checked, 10);
   });
 
-  // The 3.31 entry points have no H or P route yet.
   const SEEDS_T = set(record(["ref", ref]));
   const ROLES_T = set(record(["role", text]));
   const boom = new Error("slot read");
@@ -692,9 +645,6 @@ describe("handles, single reads and the 3.31 route", () => {
     assert.equal(startRule(bindTo(rulePlan([[], "suppress"]))).fallback, "suppress");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Work and bounds
 
 describe("work and bounds", () => {
   test("13,107 direct sourceSigners comparisons and one true literal fill 65,536 occurrences; one more stops", () => {
@@ -747,9 +697,6 @@ describe("work and bounds", () => {
     assert.throws(() => judgeRule(r, W, GROUP_A, new RuleWork(), { ...RULE_LIMITS, components: 74 }), ExecutionLimit);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Probe targets: small, named tests for the mutation probes of the brief (item 6).
 
 describe("faults", () => {
   test("fault: fix the pair type from the first test alone", () => {
@@ -841,8 +788,6 @@ describe("faults", () => {
     for (const tag of ["exists", "correlate"]) {
       const deferred = [tag, ["G"], lit(TRUE), sel("keep"), self(pairSel(SS))];
       for (const order of [[indirect, deferred], [deferred, indirect]]) {
-        // docs/alg2/3-37-earlier-rows.md implements exists and docs/alg2/3-38-correlate.md correlate:
-        // the predicate's selection now types the indirect use in either order.
         assert.deepEqual(rulePair(rulePlan([order.map(e => [e, "ignore"]), "dispute"], params)).endpoints, [SS]);
       }
     }

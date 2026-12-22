@@ -1,11 +1,4 @@
-// Whether the recipient authorized the same question as a prior report (spec/alg2/15-replay.md §4
-// steps 1–2) under the local policy of docs/alg2/4-18-replay-question.md. ../question.ts holds the
-// public exports and documents the entry; the driver that binds lives in ./calls.ts.
-//
-// beginQuestion makes the checks before binding: host arguments, then the four address links, then
-// the context. finishQuestion makes the checks after one successful binding: the root bytes, the
-// revisions and the reconstruction of every recorded q. Nothing here binds, routes, decides, looks
-// up an issuer, checks a proof, executes or verifies.
+// Checking whether the recipient authorized the same question as a prior report: spec/alg2/15-replay.md §4 steps 1–2.
 
 import { basisDigest, isBasis, type BasisItem } from "./basis.ts";
 import { identityDigest, identityKind, isInvocationIdentity, type InvocationIdentity } from "./invocation.ts";
@@ -24,12 +17,7 @@ import { compareOctets, sameOctets, suppliedView } from "./octets.ts";
 import { exposeCounts } from "./counts.ts";
 import { lowerLimits, position } from "./host.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Limits
-
-/** The private ceiling of one check, inclusive. It bounds work here and adds no wire rule. */
 export interface QuestionLimits {
-  /** Octets across every reconstructed q of one check, each entry's q charged once in full. */
   readonly questions: number;
 }
 
@@ -40,26 +28,15 @@ export function loweredQuestion(limits: unknown): QuestionLimits {
   return lowerLimits(QUESTION_LIMITS, limits);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Work
-
 function counters() {
   return {
-    /** Checks begun after every host argument passed; matches; negative answers. */
     checks: 0, matches: 0, negatives: 0,
-    /** 32-octet digest comparisons and the octets they examined, through the first difference. */
     digestComparisons: 0, digestOctets: 0,
-    /** Context comparisons begun. */
     contexts: 0,
-    /** Bindings begun after the selection and batch flag passed, and those refused. */
     bindings: 0, refusals: 0,
-    /** Bound name appearances examined, distinct names, their prepared UTF-8 octets, and the ordering comparisons with their octets. */
     appearances: 0, names: 0, nameOctets: 0, nameComparisons: 0, nameCompared: 0,
-    /** Comparisons with the received revision list (the count, each name, each revision) and the octets examined. */
     revisionComparisons: 0, revisionCompared: 0,
-    /** Questions sized, questions built and the octets charged to the allowance. */
     questions: 0, built: 0, questionOctets: 0,
-    /** Positions sealed in descriptions, inspections by position and the positions they examined. */
     links: 0, lookups: 0, positions: 0,
   };
 }
@@ -70,13 +47,6 @@ let rootOfMeter: (meter: QuestionWork) => RootWork;
 let valueOfMeter: (meter: QuestionWork) => ValueWork;
 let requestOfMeter: (meter: QuestionWork) => RequestWork;
 
-/**
- * Counts of checks that match a prior report's question with the recipient's own. It only
- * accumulates; every allowance belongs to one check. The 4.7 work (preflight, binding walk,
- * decisions, root sizing, writing and hashing, and the byte comparison with the received root)
- * counts on root exactly as a 4.7 meter would; the context comparison on value; the typed key
- * checks and the q writer on request. Nothing a caller reads changes a check.
- */
 export class QuestionWork {
   readonly #counts = counters();
   readonly #root = new RootWork();
@@ -94,21 +64,14 @@ export class QuestionWork {
     requestOfMeter = (meter) => meter.#request;
   }
 
-  /** The 4.7 work: binding, the root item and its comparison with the received root. */
   get root() { return this.#root; }
-  /** The typed work of comparing the two contexts. */
   get value() { return this.#value; }
-  /** The key schema checks, the temporary key pairs and every q written. */
   get request() { return this.#request; }
 
-  /** An independent snapshot of this meter's own counts; root, value and request give theirs. */
   toJSON() {
     return { ...this.#counts };
   }
 }
-
-// ---------------------------------------------------------------------------------------------
-// The sealed description
 
 interface DescriptionState {
   readonly replay: ReplayItem;
@@ -128,12 +91,6 @@ const sealedDescription = Symbol("replay question");
 let constructDescription: (state: DescriptionState) => ReplayQuestion;
 let openDescription: (x: unknown) => DescriptionState | null;
 
-/**
- * A local description of one match (docs/alg2/4-18-replay-question.md): the four supplied items, the
- * recipient's reconstructed root binding, the table column behind each revision and the complete q
- * of each recorded request. Its contents are still claims: it marks nothing verified, grants
- * nothing and has no wire form. Immutable.
- */
 export class ReplayQuestion {
   readonly #state: DescriptionState;
   private constructor(token: typeof sealedDescription, state: DescriptionState) {
@@ -153,14 +110,11 @@ function descriptionOf(x: unknown): DescriptionState {
   return s;
 }
 
-/** Whether x is a genuine description. Reads no caller-defined property. */
 export function isReplayQuestion(x: unknown): x is ReplayQuestion { return openDescription(x) !== null; }
-/** The four supplied items, shared sealed handles. */
 export function questionReplay(x: ReplayQuestion): ReplayItem { return descriptionOf(x).replay; }
 export function questionEvaluation(x: ReplayQuestion): ReplayItem { return descriptionOf(x).evaluation; }
 export function questionBasis(x: ReplayQuestion): BasisItem { return descriptionOf(x).basis; }
 export function questionInvocation(x: ReplayQuestion): InvocationIdentity { return descriptionOf(x).invocation; }
-/** The recipient's reconstructed root binding, a shared sealed handle. */
 export function questionRoot(x: ReplayQuestion): RootBinding { return descriptionOf(x).root; }
 /** The number of revisions and of requests, equal to the evaluation's. */
 export function questionRevisions(x: ReplayQuestion): number { return descriptionOf(x).columns.length; }
@@ -176,10 +130,6 @@ export function questionRevisionColumn(x: ReplayQuestion, i: number, meter: Ques
   return j;
 }
 
-/**
- * Request position p: its revision position, the recipient's table position behind it and its
- * complete sealed q, shared, in a fresh record. One position examined.
- */
 export function questionRequest(x: ReplayQuestion, p: number, meter: QuestionWork = new QuestionWork()): {
   readonly revision: number; readonly column: number; readonly question: Request;
 } {
@@ -190,9 +140,6 @@ export function questionRequest(x: ReplayQuestion, p: number, meter: QuestionWor
   c.positions++;
   return { revision: s.requestRevisions[k]!, column: s.requestColumns[k]!, question: s.questions[k]! };
 }
-
-// ---------------------------------------------------------------------------------------------
-// The check before binding
 
 export type MatchQuestionResult =
   | { readonly ok: true; readonly description: ReplayQuestion }
@@ -221,15 +168,6 @@ function sameDigest(c: Counters, a: Uint8Array, b: Uint8Array): boolean {
   return same;
 }
 
-/**
- * Steps 1–3 of docs/alg2/4-18-replay-question.md. Host misuse throws TypeError: the meter and the
- * private limits, the expected digest (a Uint8Array of exactly 32 octets by its true extent, copied
- * once), the Replay, evaluation, Basis and root invocation handles in that order, then the context
- * handle and its named record constructor. Then the expected digest against Replay's, Replay's
- * evaluation and Basis addresses and the evaluation's invocation address against the supplied
- * items' sealed digests, in that order, and the two contexts by full type and payload. Returns
- * null on the first mismatch, counted as a negative answer.
- */
 export function beginQuestion(
   meter: unknown, requested: unknown, rootLimits: unknown, programLimits: unknown,
   expected: unknown, replay: unknown, evaluation: unknown, basis: unknown, invocation: unknown, context: unknown,
@@ -251,7 +189,6 @@ export function beginQuestion(
     c.negatives++;
     return null;
   };
-  // Step 2: the expected digest, then the three internal links, each against a sealed digest.
   if (!sameDigest(c, digest, replayItemDigest(replay))) return negative();
   if (!sameDigest(c, replayEvaluation(replay), replayItemDigest(evaluation))) return negative();
   if (!sameDigest(c, replayBasis(replay), basisDigest(basis))) return negative();
@@ -265,18 +202,6 @@ export function beginQuestion(
   });
 }
 
-// ---------------------------------------------------------------------------------------------
-// The check after binding
-
-/**
- * Steps 4–6 of docs/alg2/4-18-replay-question.md on one successful binding: the genuine root
- * against the received root by length and octets; the distinct bound names of that same snapshot
- * against the received revision list, by count, then each name and complete revision in order;
- * then, in wire order, the complete q of each request from its matched column's checked prefix, its
- * index and its whole typed key, each fitted whole against the remaining allowance before it is
- * written. A mismatch is a negative answer; a crossing throws ExecutionLimit; a key outside its
- * index's schemas is a defect (Error). On success the description is sealed.
- */
 export function finishQuestion(begun: Begun, bound: BoundRoot, binding: RootBinding, meter: unknown): MatchQuestionResult {
   const c = begun.counts;
   const negative = (): MatchQuestionResult => {
@@ -286,7 +211,6 @@ export function finishQuestion(begun: Begun, bound: BoundRoot, binding: RootBind
   // Step 4: the genuine root against the received one, even when the digests agree.
   if (!compareRootWith(binding, begun.invocation, begun.root)) return negative();
 
-  // Step 5: the distinct bound names of the same snapshot, then the received revision list.
   const ev = begun.evaluation;
   const used = boundColumns(bound.columns.length, bound.slots, bound.changed, () => void c.appearances++);
   c.names += used.length;
@@ -324,7 +248,6 @@ export function finishQuestion(begun: Begun, bound: BoundRoot, binding: RootBind
     const e = evaluationQuestion(ev, p);
     const j = columns[e.revision]!;
     const sized = sizeKeyQuestion(bound.columns[j]!.prefix, e.index, e.key, qm);
-    // The 4.16 reader checked each index and key against the same schemas.
     if (sized === null) throw new Error("a recorded key has none of its index's schemas");
     c.questions++;
     if (sized.octets > room) throw new ExecutionLimit(`the recorded questions exceed ${begun.limits.questions} octets`);

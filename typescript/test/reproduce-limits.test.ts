@@ -1,17 +1,3 @@
-// Slice 4.20 (docs/alg2/4-20-verify-replay.md), evidence 5: every boundary with small private
-// lowerings, mismatches against crossings in both orders, reused meters and reentry, mutated views,
-// malformed host replies, propagated exception identity, forged and proxied meters, direct imports
-// and each changed module loaded first in a fresh process.
-//
-// Derived on paper before running. §9's four-proof case at 4.19: six body lookups and six first
-// proofs, 12 candidates, and 2 × (89 + 244 + 278 + 239 + 3 × 167) = 2,702 octets. The execution
-// repeats the same coverage (the same 12 candidates and 2,702 octets: d body deliveries and
-// max(d, k) proofs, here 6 and 6) plus twice H (251) with A (78): 14 candidates and 3,360 octets.
-// One at Withdraw with one copy per distinct body per response: 42 bodies, 42 proofs and 15 row
-// bodies, 99 candidates and 27,993 octets; member 50 twice at 19 adds one candidate of 218 octets,
-// 100 and 28,211. N names sharing O and C, with X and X′ alternating: O has d = N, k = 1 and C has
-// d = N, k = 2, so 2N body deliveries and N + max(N, 2) = 2N proofs, linear in N.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
@@ -122,7 +108,6 @@ describe("work: fit and cross each limit by one", () => {
   });
 
   test("mismatches against crossings, both orders", () => {
-    // A context mismatch precedes the question allowance; a match crosses it.
     const ctx = four({ limits: { question: { questions: 0 } }, context: valueOf(reviewed()) });
     assert.equal(ctx.r.ok, false);
     assert.deepEqual([ctx.meter.question.contexts, ctx.meter.question.questions], [1, 0]);
@@ -176,7 +161,6 @@ describe("growth: many positions sharing one body", () => {
     assert.equal(v.r.ok, true);
     assert.deepEqual([v.meter.indexed, v.meter.matched, v.meter.answers, v.meter.lookups, v.meter.bodyDeliveries, v.meter.proofDeliveries],
       [n, n, n, 2 * n, 2 * n, 2 * n]);
-    // At 4.19: one first proof per lookup; X′ is the one additional proof checked once.
     assert.deepEqual([v.meter.listed.lookups, v.meter.listed.additional], [2 * n, 1]);
     // The final comparisons examine each item once.
     assert.equal(v.meter.comparedOctets, unhex(claim.evaluation).length + unhex(claim.basis).length + 98);
@@ -273,9 +257,7 @@ describe("host boundaries", () => {
     assert.throws(call(new VerifyWork(), 1, 1, 1), /roster/);
     assert.throws(call(new VerifyWork(), f, 1, 1), /resolver/);
     assert.throws(call(new VerifyWork(), f, f, 1), /answer/);
-    // Then 4.18: the expected digest.
     assert.throws(call(new VerifyWork(), f, f, f, undefined, new Uint8Array(31)), /32 octets/);
-    // The public entry with a forged meter.
     assert.throws(() => verifyReplay(items.expected, items.replay, items.evaluation, items.basis, items.invocation, r.selection(), [], [], [], "replay",
       false, null, [], [], [], () => true, undefined as never, f as never, f as never, f as never, Object.create(VerifyWork.prototype)), TypeError);
   });

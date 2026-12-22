@@ -1,8 +1,4 @@
-// Step 1 of docs/alg2/2-5-local-pds.md: check the exact claim file, the member identities, the
-// proof and both prepared records against spec/alg2/17-at-records.md §1 and
-// vectors/alg2/at-records.md §1 before anything is written. Nothing is signed or regenerated.
-// The expected values are transcribed from the brief and the vector table, never computed by the
-// witness and then trusted.
+// Verifies the claim fixture and prepared records against spec/alg2/17-at-records.md §1 before writing.
 
 import { createHash } from "node:crypto";
 import { COLLECTION, inspectMember, prepareJsonRecord, readFile, verifyProof, vector } from "./witness.ts";
@@ -94,12 +90,6 @@ export function checkFixture(): Fixture {
   return { claim, A: out.A!, P: out.P! };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Slice 2.6 (docs/alg2/2-6-signed-blob.md, "One selection"): Large, its detached Proof and the
-// expected 32,970-octet file, from vectors/alg2/at-records.md §5. Large is constructed from A by
-// the stated replacement. Proof is taken from its inline record fixture. Nothing is signed. The
-// expected values are the literals of the vector tables and the brief.
-
 export const LARGE_FILE_OCTETS = 32_970;
 export const LARGE_FILE_SHA256 = "efefd01f95eea03ad881faac4d77c0425f3ab9228ff65e4f1beb4c867ff2d583";
 /** 17 §1 with size 32,770 in place of 32,769: a self-consistent record CID at Large's key. */
@@ -167,7 +157,6 @@ function replaceOnce(bytes: Uint8Array, from: number[], to: Uint8Array): Uint8Ar
   return new Uint8Array(Buffer.concat([buffer.subarray(0, at), to, buffer.subarray(at + from.length)]));
 }
 
-/** Checks Large, Marked, Proof and the expected file against §5 and the brief. Throws on any difference. */
 export function checkBlobFixture(fx: Fixture): BlobFixture {
   // Large: A with `82 00 f5` replaced by `82 02`, `79 7fb1` and 32,689 ASCII x.
   const text = Buffer.concat([Buffer.from([0x82, 0x02, 0x79, 0x7f, 0xb1]), Buffer.alloc(32_689, 0x78)]);
@@ -231,16 +220,8 @@ function rawCidBytes(key: string): Uint8Array {
   return Buffer.concat([Buffer.from([0x01, 0x55, 0x12, 0x20]), Buffer.from(key, "hex")]);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Slice 2.7 (docs/alg2/2-7-server-size.md, "Change one setting"): Inline, Maximum and Over from
-// vectors/alg2/at-records.md §5. Each is A with its Bool target `82 00 f5` replaced by `82 02`, a
-// Text header and that many ASCII x. They are bodies without proofs. The expected identifiers are
-// the literals of the §5 tables, which Astra derived by hand. Generated locally and compared
-// before any write.
-
 /** The service's default upload limit in @atproto/pds 0.7.1 (config.js: 5 * 1024 * 1024). */
 export const DEFAULT_UPLOAD_LIMIT = 5_242_880;
-/** The raised setting of this slice: blobUploadLimit in the settings given to envToCfg. */
 export const RAISED_UPLOAD_LIMIT = 8_388_608;
 
 const EXPECTED_SIZE = {
@@ -317,15 +298,6 @@ export function checkSizeFixture(fx: Fixture): SizeFixture {
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Slice 2.8 (docs/alg2/2-8-media.md): B and B-marked from vectors/alg2/at-records.md §§2 and 7,
-// beside Large and Marked of §5. All four have 32,769 octets. B is the literal §2 recipe: the 30
-// octets of a standalone Text value, the header 79 7fe0 and 32,736 ASCII x. B-marked replaces its
-// octets 128 through 131 with ASCII DICM. Both standalone Text values serve only as upload probes.
-// The trial checks their identifiers directly against the literals of §§2 and 7 and never
-// creates their records. Their record bytes come from the
-// fixture at/blob.cbor and, for B-marked, from replacing just the 32 digest octets in it.
-
 /** The 30 octets that open B, from §2. */
 const VALUE_HEAD = "85707268697a6f6d617469632e76616c75650269707265766965772e3102";
 
@@ -363,10 +335,6 @@ function recordCid(record: Uint8Array): string {
   return `b${base32(Buffer.concat([Buffer.from([0x01, 0x71, 0x12, 0x20]), digestBytes]))}`;
 }
 
-/**
- * Checks the four 32,769-octet inputs before any write: Large and Marked again by length, key, raw
- * CID and record CID, then B and B-marked against §§2 and 7. Throws on any difference.
- */
 export function checkMediaFixture(bx: BlobFixture): MediaFixture {
   for (const [name, member] of [["Large", bx.Large], ["Marked", bx.Marked]] as const) {
     const expected = EXPECTED_BLOB[name];
@@ -397,12 +365,6 @@ export function checkMediaFixture(bx: BlobFixture): MediaFixture {
   }
   return { B: out.B!, BMarked: out["B-marked"]! };
 }
-
-// ---------------------------------------------------------------------------------------------
-// Slice 2.9 (docs/alg2/2-9-inline-retry.md): the descriptor case of vectors/alg2/at-records.md §4,
-// "An uncertain create at A's key". B's 138-octet record of §2 (at/blob.cbor) with size 32,769 kept
-// and only the 32 digest octets of its raw link replaced by A's key. The expected raw CID and record
-// CID are the literals of §4. Used by the controls only: it never reaches the service.
 
 export const DESCRIPTOR_RAW_CID = "bafkreihdoiecqdgaflnrwsvfxod63al6vdqllsqyul26r5bmrf6dmubgku";
 export const DESCRIPTOR_RECORD_CID = "bafyreienwjtrng4ullf5deubzehxpsv7qprsy6vo54ej24ha7qoua4joee";

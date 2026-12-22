@@ -1,26 +1,3 @@
-// Hand fixtures for slice 4.30 (docs/alg2/4-30-inventory.md): the changed evidence of
-// vectors/alg2/replay.md §58 over the Census (§54) and Survey (§55) fixtures. Everything here follows
-// from fixture data and the hand encoders. Nothing calls the witness.
-//
-// Derivations recorded for the isolated Rust export:
-//
-// - Qualification (04 §2, 06 §1) is one octet of the receipt: 0 other-profiles-observed, 1 none-observed.
-//   K restates only it, so the new receipt keeps q, the response digest and its 198 octets. J's
-//   observation names just that receipt, so its Ref changes and its 237 octets do not. Two author
-//   proofs change, one by K and one by J. No other body, response, pin or proof changes.
-// - other-profiles-observed is 23 octets of Text and none-observed 13. Both take a one-octet head, so
-//   each selected copy of the report adds 10: Answer 357 + 10 = 367, Candidates 905 + 10 = 915, Basis
-//   1,687 + 10 = 1,697. The Basis table qualification is one octet either way. Evaluation keeps 996:
-//   it replaces a Ref by a Ref and two proofs by two proofs.
-// - Proof order (15 §2) is by octets. All author proofs share one layout and differ first in the
-//   signer Key (octets 35 to 66), then in the Ref (69 to 100). J's Key is 3d… and K's d7…, so J's two
-//   observation proofs come first, each signer's proofs in Ref order. proofOrder below does that
-//   without comparing whole proofs; the tests compare it with the sort of whole proofs.
-// - An inventory is domain, generation, profile, source, revision and boundary: items 0 to 5 of q
-//   (06 §1). Column names, trust, cutoffs, clock, index and key are outside it. So R's all question
-//   and R2's pointers questions name one inventory, and L's another.
-// - Delivery costs of Census on L,R: see COST below.
-
 import { transport, verifyClaim, type Verified } from "./reproduce-fixture.ts";
 import { arrayItems, type RetainInputs } from "./retain-fixture.ts";
 import type { Claim, Recipient } from "./question-fixture.ts";
@@ -64,9 +41,6 @@ export const bothHeld = (vary?: Vary): Vary => (s) => {
   for (const b of [OLD_ALL.o, OLD_ALL.z, NEW_ALL.o, NEW_ALL.z]) s.R!.held.set(sha(b), () => ({ bodies: [b], proofs: [author(b)] }));
 };
 
-// ---------------------------------------------------------------------------------------------
-// The models under each change
-
 const restateTable = (table: readonly TableEntry[], c: Change): TableEntry[] => table.map((e) =>
   (e.comp === "R" && (c === "all" ? e.index === "all" : e.key === "f") ? { ...e, statement: c === "all" ? ALL_CHANGED : F_CHANGED } : e));
 /** Restate the reports, the table or both. A fault keeps one of them. */
@@ -100,9 +74,6 @@ export function proofOrder(table: readonly TableEntry[]): string[] {
 export const inventoryOf = (q: string) => hd(4, 10) + arrayItems(q).slice(0, 6).join("");
 export const INVENTORY = { L: inventoryOf(Q_ALL.L), R: inventoryOf(Q_ALL.R) } as const;
 
-// ---------------------------------------------------------------------------------------------
-// R and R2 (§58): one inventory under two names
-
 /** Scan keeps position 0 (R) and detail position 1 (R2), each at slot 0. */
 export const SCAN_R: Restriction = [[0], 0, [[0]]] as unknown as Restriction;
 export const DETAIL_R2: Restriction = [[1], 0, [[1]]] as unknown as Restriction;
@@ -117,9 +88,6 @@ export function twoNames(log: Call[], original = false): ContextColumn[] {
 export const twoNamesInputs = (original = false): RetainInputs => ({
   ...surveyInputs(), table: (log) => twoNames(log as Call[], original), assignments: [["u", [0, 1]]], restrictions: [SCAN_R, DETAIL_R2],
 });
-
-// ---------------------------------------------------------------------------------------------
-// Offline, with every callback of the recipient under the test's control
 
 export interface Offline {
   readonly vary?: Vary;
@@ -139,9 +107,6 @@ export function offline(claim: Claim, recipient: Recipient, x: Offline = {}): Ve
     ...(x.limits === undefined ? {} : { limits: x.limits }), ...(x.meter === undefined ? {} : { meter: x.meter }),
   });
 }
-
-// ---------------------------------------------------------------------------------------------
-// Costs of Census on L,R, from fixture bytes alone
 
 const len = (x: string | Uint8Array) => (typeof x === "string" ? unhex(x).length : x.length);
 const store = (c: Comp, statement?: Statement) => {

@@ -1,11 +1,3 @@
-// Slice 4.7 (docs/alg2/4-7-root.md), evidence 1: every root of invocation cases §§1–2 and 6–8 that
-// can bind, all four roots of §12 and the three opening questions. Each expected item is
-// assembled by the hand encoder of ./invocation-fixture.ts from the fields the cases state and
-// checked against the published lengths and digests before any witness call; the decisions are
-// listed by hand from the declared sites of each program. Every emitted root is read back by the
-// 4.5 reader with its digest, rebuilt from the inspected fields by the independent re-encoder, and
-// compared with separately decoded claims, every pair within each table.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { compareObservations } from "../src/observation.ts";
@@ -31,9 +23,6 @@ import {
   pairValue, R, recorder, RELAY, selectionOf, sha, sites, unhex, type Armed,
 } from "./root-fixture.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Helpers
-
 /** The emitted root as hex, its digest and the published checks: length and digest by hand first. */
 function expectRoot(b: RootBinding, spec: RootSpec, published: { octets: number; digest: string }) {
   const h = clean(rootHex(spec));
@@ -41,7 +30,6 @@ function expectRoot(b: RootBinding, spec: RootSpec, published: { octets: number;
   assert.equal(hex(rootBindingBytes(b)), h);
   assert.equal(hex(rootBindingDigest(b)), published.digest);
   assert.equal(rootBindingLength(b), published.octets);
-  // The 4.5 reader accepts the emitted bytes with their digest, and the inspected fields re-encode to them.
   const d = decodeInvocation("root", rootBindingBytes(b), rootBindingDigest(b));
   assert.ok(d.ok, "the emitted root passes the default reader");
   assert.equal(clean(rebuild(d.identity)), h);
@@ -55,9 +43,6 @@ function crossCheck(bindings: readonly RootBinding[], claims: readonly string[])
     }
   }
 }
-
-// ---------------------------------------------------------------------------------------------
-// §1 One answer, three bound questions
 
 describe("invocations §1: A, B and C", () => {
   const A = () => bound(go({ selection: selectionOf(hex(P), []), args: [["r", R()]], answers: ["keep"] }));
@@ -86,7 +71,6 @@ describe("invocations §1: A, B and C", () => {
   });
 
   test("equal Answers hide three different questions: the observations agree, the roots do not", () => {
-    // Run each program in memory (4.1) to show the equal Answer; the roots come from bindings.
     const ob = (root: string, items: string[]) => {
       const sel = selectionOf(root, items);
       const r = runProgramObserved(selectionGraphOf(sel), [["r", R()]], ["keep"], "answer", null, [], [], [], () => true);
@@ -100,9 +84,6 @@ describe("invocations §1: A, B and C", () => {
     assert.notEqual(hex(rootBindingDigest(A())), hex(rootBindingDigest(B())));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §2 Pass one narrowed source
 
 describe("invocations §2: E and its variations", () => {
   const sel = () => selectionOf(E_PARENT, [FILTER]);
@@ -168,9 +149,6 @@ describe("invocations §2: E and its variations", () => {
     assert.equal(hex(rootBindingBytes(ok)), clean(rootHex({ ...E_SPEC, pin: sha(GRAND_PARENT) })));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §6 One and Two across the three snapshots
 
 const REV = { start: { M: "01", A: "01" }, withdraw: { M: "02", A: "01" }, restore: { M: "02", A: "02" } } as const;
 type Snap = keyof typeof REV;
@@ -265,9 +243,6 @@ describe("invocations §6: which lab question survived the withdrawal?", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// §7 Same count, different questions
-
 describe("invocations §7: Connect and Loose", () => {
   const utf8 = (s: string) => Buffer.from(s, "utf8").toString("hex");
   const tool = (letter: string, revision = "01", choice = "01") => col({ name: letter, source: utf8(`tools/${letter}`), revision, choice });
@@ -293,9 +268,6 @@ describe("invocations §7: Connect and Loose", () => {
     assert.equal(hex(rootBindingDigest(run(CONNECT, { c: "05" }))), SEVEN.connect.digest);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §8 Whose parent authorized D?
 
 describe("invocations §8: Window", () => {
   const TRUST = "08";
@@ -348,9 +320,6 @@ describe("invocations §8: Window", () => {
     assert.equal(compareRoot(bound(win(["original", "limited"])), id), false);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §12 Two paths to P
 
 describe("invocations §12: four roots over two paths to P", () => {
   const pubs = (kp: "KP" | "DP", dp: "KP" | "DP" | null) => [
@@ -407,9 +376,6 @@ const ar4 = (items: RootSpec["publications"]) => {
   const n = items.length;
   return (0x80 | n).toString(16) + items.map(([p, ref]) => "82" + clean(path(p)) + clean(bs(ref))).join("");
 };
-
-// ---------------------------------------------------------------------------------------------
-// The three opening questions
 
 describe("the three opening questions", () => {
   test("How can One ask the same question after a withdrawal? Revisions bind evaluation, not the question", () => {

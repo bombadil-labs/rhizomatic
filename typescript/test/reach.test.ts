@@ -1,17 +1,3 @@
-// Slice 3.61 (docs/alg2/3-61-reach.md), evidence 1: Reach of vectors/alg2/replay.md §46 on supplied
-// relations, rebuilt byte for byte; the example, the level table and all seven columns over the 512
-// runs; the Positions of every run rebuilt from the hand model, from the actual links on execution
-// and again from the transported Basis, with the values compared at each hop, every seed and edge
-// link in both directions and every incoming list; every run verified offline with no store
-// callback; §46's changes and edited Bases under fresh digests; reversed delivery and a duplicate
-// edge before the Set forms. Every expected figure is derived before the witness runs: the program by
-// the hand encoder of ./reach-fixture.ts, every reached vertex and link by its hand model (a fixed
-// point over the whole edge list, not the witness's queue), the Answer and Candidates by the hand
-// result encoder, the invocation, evaluation and Replay by hand, and the Basis from §46's digests.
-//
-// Which routes still reach the result? d can stay reachable after one of its two incoming routes
-// disappears. The Answer cannot show that; Candidates and the links can.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationInstruction, type BasisCalculation } from "../src/calculation.ts";
@@ -78,9 +64,6 @@ function report(o: ReachRun = {}) {
 }
 const at = (s: number, mask: number) => report({ at: [s, mask] });
 
-// ---------------------------------------------------------------------------------------------
-// One path: the walk on execution or after transport
-
 const runPath = (run: ProgramRun): Path => {
   const x = runInstruction(run, 0);
   assert.ok(x.executed && x.operation !== null && x.operation !== undefined);
@@ -91,9 +74,6 @@ const calculationPath = (calc: BasisCalculation): Path => {
   assert.ok(x.executed && "run" in x && x.operation === "walk");
   return { name: "calculation", closed: x.run as OperationRun };
 };
-
-// ---------------------------------------------------------------------------------------------
-// Edited Bases
 
 /** Replace or drop one argument of a Basis (argument ordinal 0 seeds, 1 edges). */
 function withArgument(basis: string, ordinal: number, pair: string | null): string {
@@ -117,8 +97,6 @@ const withLinks = (basis: string, edges: readonly Edge[]) => {
   top[11] = ar(ar("0e", ar(ar(tx("links"), EDGES_T))), ar(payloadOf(edgesHex(edges))));
   return ar(...top);
 };
-
-// ---------------------------------------------------------------------------------------------
 
 describe("§46: Reach by hand and its model", () => {
   test("194 octets at the published pin, byte for byte the vector file", () => {

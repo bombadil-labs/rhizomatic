@@ -1,11 +1,3 @@
-// Slice 4.2 (docs/alg2/4-2-result-bytes.md), evidence 2: result bytes §6 and handoff §3. Which
-// contributors travel? Connect at 05 and Loose at 01 in both tool orders, Connect at 03, One and
-// Two at Start, Withdraw and Restore, and Trace's explanation. Every expected item is assembled by
-// the hand encoder of ./result-fixture.ts from the hand values of ./loose-fixture.ts,
-// ./threshold-fixture.ts and ./shared-fixture.ts and checked against the published octets and
-// digests (and the two committed files) before any witness call. The runs read signed evidence;
-// every route and decision is armed to throw before anything is encoded, decoded or inspected.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { inspectValue, type Value } from "../src/value.ts";
@@ -29,9 +21,6 @@ import { usesOf as connectUses } from "./connect-fixture.ts";
 import { answerItem, candidatesItem, clean, field, hex, measure, refusalItem, sha, unhex } from "./result-fixture.ts";
 import { arming, GRAPHS, NINE, TRACE, type Name } from "./helpers/snapshots.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Helpers
-
 const itemOf = (r: PortableResult) => hex(resultBytes(r));
 /** Encode, check against the hand item, decode with and without the digest and check again. */
 function sent(o: Observation, h: string): PortableResult {
@@ -52,7 +41,6 @@ const received = (h: string): PortableResult => {
 /** The bytes a recipient compares at a level, projecting first; null when the level is unavailable. */
 const atLevel = (r: PortableResult, level: "answer" | "candidates") =>
   level === "answer" ? itemOf(projectResult(r)) : resultForm(r) === "candidates" || resultForm(r) === "refusal" ? itemOf(r) : null;
-/** 4.1 equality on the runs agrees with byte equality at every common available level. */
 function agree(observations: readonly Observation[]) {
   const results = observations.map((o) => encodeObservation(o));
   for (let i = 0; i < observations.length; i += 1) {
@@ -67,9 +55,6 @@ function agree(observations: readonly Observation[]) {
     }
   }
 }
-
-// ---------------------------------------------------------------------------------------------
-// §6 Connect at 05 and Loose at 01
 
 const ANSWER_FIELD = (rows: Parameters<typeof answer>[0]) => field("answer", answer(rows));
 const CONTRIB_FIELD = (rows: Parameters<typeof contributors>[0]) => field("contributors", contributors(rows));
@@ -181,9 +166,6 @@ describe("result bytes §6: Connect at 05 and Loose at 01, both tool orders", ()
     agree(obs);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §6 and handoff §3: One, Two and Trace
 
 const TRACE_GRAPH = lazyValue(() => graphOf(TRACE, [POLICY]));
 const argsOf = (): [string, Value][] => [["report", value(REPORT)], ["budget", value(BUDGET)], ["g", value(G[1])]];

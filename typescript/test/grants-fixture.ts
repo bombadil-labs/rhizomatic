@@ -1,16 +1,8 @@
-// Hand fixtures for slice 3.48 (docs/alg2/3-48-program-grants.md): Permit of vectors/alg2/replay.md
-// §20, its variations and the private controls. Every program item is assembled here by the hand
-// encoders of ./hand.ts and ./policy-fixture.ts from the notation that §20 prints; no witness code
-// builds an expected value. The grants, seeds, roles and keys are hand-built typed pairs.
-
 import { ar, bs, hex, J, K, REF_KEY_T, rec, sha, tx, unhex, HEADER_T } from "./hand.ts";
 import { arg, call, iface, imp, port, src } from "./calls-fixture.ts";
 import { decl, opd, program, X } from "./policy-fixture.ts";
 
 export { ar, bs, hex, J, K, sha, tx, unhex };
-
-// ---------------------------------------------------------------------------------------------
-// Types (§20): I, R, G, B and T in chapter 05 field order.
 
 export const I_T = ar("0d", rec(["ref", "06"]));
 export const R_T = ar("0d", rec(["role", "02"]));
@@ -18,9 +10,6 @@ export const G_ROW = rec(["ref", "06"], ["sourceSigners", ar("0d", "07")], ["tar
 export const G_T = ar("0d", G_ROW);
 export const B_T = ar("0d", rec(["key", REF_KEY_T], ["value", HEADER_T]));
 export const T_T = ar("0d", rec(["disposition", "02"], ["effective", "00"], ["source", "06"], ["target", "06"]));
-
-// ---------------------------------------------------------------------------------------------
-// Expressions
 
 export const EXISTS = (A: string, E: string, F: string, predicate: string) => ar(tx("exists"), A, E, F, predicate);
 const rowField = (name: string) => X.field(X.row, name);
@@ -100,9 +89,6 @@ export const TWICE = program({
   outputs: [decl.out("one", I_T, opd("one", "survivors")), decl.out("two", I_T, opd("two", "survivors"))],
 });
 
-// ---------------------------------------------------------------------------------------------
-// Arguments (§20): b and n from the lab at Withdraw, the five grants in typed order, J and K.
-
 import assert from "node:assert/strict";
 import { ma, mb, n, labOf, tableOf, type Lab } from "./handoff-fixture.ts";
 import { selectionOf } from "./root-fixture.ts";
@@ -167,9 +153,6 @@ export function verifyOn(claim: Claim, recipient: Recipient, lab: Lab = labOf("w
   const t = transport([lab.M, lab.A], ["M", "A"], claim.evaluation);
   return verifyClaim(claim, recipient, { rosters: t.rosters, bodies: t.bodies, held: held ?? t.held });
 }
-
-// ---------------------------------------------------------------------------------------------
-// The hand model of §§20–21, from the text alone
 
 export interface Model {
   /** Whether n → b is judged: D holds b. */

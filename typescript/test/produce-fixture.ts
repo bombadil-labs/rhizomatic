@@ -1,8 +1,3 @@
-// Hand fixtures for slice 4.10 (docs/alg2/4-10-produce-basis.md): Gate of basis §9, built by the
-// hand encoder of ./hand.ts and ./policy-fixture.ts and checked against its published length and
-// pin, and small helpers that run the Basis entry and read its result. No witness code builds an
-// expected value here.
-
 import { ar, sha, tx, unhex, hex } from "./hand.ts";
 import { decl, opd, program, X, I_ } from "./policy-fixture.ts";
 
@@ -24,9 +19,6 @@ export const GATE_PIN = "3fbab351b658f1a1f9786303bd44b9cab35bcc31a8903dbabb4bf48
 export const gateLength = () => unhex(GATE).length;
 export const gatePin = () => sha(GATE);
 export { hex };
-
-// ---------------------------------------------------------------------------------------------
-// Running the entry and checking one produced item against independent expectations
 
 import assert from "node:assert/strict";
 import { basisBytes, basisDigest, basisLength, basisRequest, basisRequests, decodeBasis, projectBasis, sameBasis, type BasisItem } from "../src/basis.ts";
@@ -98,11 +90,6 @@ export function entriesOf(run: ProgramRun): { name: string; uses: string[]; requ
   });
 }
 
-/**
- * The existing observed runner on a fresh table at Candidates, against the produced run: the same
- * outcome, observation, results, callbacks, decisions apart from the execution decision's extra
- * fields, distinct entries and uses, and program work.
- */
 export function againstRunner(o: Inputs, p: ReturnType<typeof produce>): ObservedResult {
   const log: unknown[] = [];
   const seen: Decision[] = [];
@@ -182,10 +169,6 @@ export function runOf(r: RunBasisResult): ProgramRun {
   assert.ok(r.outcome.ok, site(r.outcome as never));
   return r.outcome.run;
 }
-
-// ---------------------------------------------------------------------------------------------
-// R of basis §2 and its column L: K's complete receipt for the empty body response E, J's
-// observation of it, and J established silent by K's observation of an empty list
 
 import { a, author, COVERAGE, HEADER_T, J, K, lab, observation, OBSERVATION, receipt, REF_KEY_T, refKey, response, wrap } from "./hand.ts";
 import { column, pinOf, store, type Call, type Coords } from "./policy-fixture.ts";

@@ -1,4 +1,4 @@
-// The pairs of a correction and their judgment under a rule: spec/alg2/08-discovery.md §§3–5.
+// Correction pair traversal and rule judgment: spec/alg2/08-discovery.md §§3–5.
 
 import { type BoundRule, type RuleJudgment, type Value } from "../../value.ts";
 import { judgmentDisposition } from "../value/judgment.ts";
@@ -14,17 +14,10 @@ import type { Acquirer } from "../decisions.ts";
 
 type Traverse = Acquirer["x"];
 
-// Correction under a constant rule (3.29): the whole queue of discover, deciding each pair once.
-
 /** The constant fallback of a rule with no tests (08 §4). */
 export type Fallback = "ignore" | "dispute" | "suppress";
 export const FALLBACKS: readonly string[] = Object.freeze(["ignore", "dispute", "suppress"]);
 
-/**
- * One decided pair (n, t): the visit of its target t, a private copy of its source n and its
- * distinct authored positions in increasing order, each with its (demand, local row) links in
- * demand order, numbered among all demands of the run.
- */
 export interface CorrectionPair {
   readonly visit: number;
   readonly source: Uint8Array;
@@ -101,9 +94,6 @@ export function groupPairs(
   }
 }
 
-// Correction under a bound rule (3.31): the same queue, demands, checks and passes, judging each
-// pair once with the 3.30 evaluator.
-
 export function orderedPair(p: OpenPair, meter: DiscoverWork): CorrectionPair {
   const sorted = sortPositions(p.found, meter);
   return Object.freeze({
@@ -118,13 +108,6 @@ export interface Rules {
   readonly dispositions: Fallback[];
 }
 
-/**
- * One visit under a bound rule (3.31 §§2–5). With a matching form anywhere, a single failed request
- * at this target blocks the visit: no grouping, sort, judgment or new edge. Otherwise group the rows
- * of the individually valid responses by source in first encounter order, one Pointer per distinct
- * authored position, every (demand, local row) kept. Sort and judge each group once in
- * encounter order. Dispute and suppress offer the source to the queue; ignore never does.
- */
 export function followPairs(
   x: Traverse, cw: CorrectWork, rules: Rules, visit: number, base: number, positions: readonly Position[], frontier: Frontier,
   pairs: CorrectionPair[],

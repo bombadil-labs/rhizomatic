@@ -1,5 +1,4 @@
-// The evaluators that share one budget across a program run or a Basis calculation:
-// spec/alg2/07-relations.md and 14-basis.md.
+// Shared-budget evaluators for program runs and Basis calculations: spec/alg2/07-relations.md and 14-basis.md.
 
 import { RULE_LIMITS } from "../limits.ts";
 import type { ExpressionWork } from "./work.ts";
@@ -32,12 +31,6 @@ export function programEvaluator(meter: ExpressionWork, limit: number, nodeLimit
       runProgramValues(v, bindings, meter, budget),
     summary: (s: CheckedSummary, bindings: readonly Binding[]) =>
       runProgramSummary(s, bindings, meter, budget),
-    /**
-     * The rule sessions of one run (docs/alg2/3-46-handoff.md, "Work"): one private allowance of rule
-     * steps, comparison components and arithmetic units for every correction of the run, across
-     * calls, as startSharedRules gives. Each executed rule step also spends one of the run's executed
-     * expression occurrences, so the remaining run allowance is the ceiling of every judgment.
-     */
     rules: (limits: unknown = RULE_LIMITS) => {
       const shared: RunBudget = { ...ruleBudget(limits), program: budget };
       return (rule: BoundRule) => endpointSession(openBound(rule), rule, shared);
@@ -45,14 +38,6 @@ export function programEvaluator(meter: ExpressionWork, limit: number, nodeLimit
   };
 }
 
-/**
- * The evaluator of one Basis calculation (docs/alg2/4-12-calculation.md): programEvaluator's one
- * shared budget of executed occurrences and result nodes, plus `sparse` entries for the root of
- * a calculation, whose value parameters absent from the Basis stay unbound. A sparse entry checks
- * every supplied binding exactly as the ordinary one does (unknown, duplicate or mistyped entries
- * refuse invalid-binding) and refuses unless every parameter reference of the checked item, in
- * every arm, is bound: nothing is filled in, and a run's bindings() lists only what was bound.
- */
 export function calculationEvaluator(meter: ExpressionWork, limit: number, nodeLimit: number) {
   if (!Number.isSafeInteger(limit) || limit < 0) throw new TypeError("invalid program occurrence limit");
   if (!Number.isSafeInteger(nodeLimit) || nodeLimit < 0) throw new TypeError("invalid program result node limit");
@@ -68,12 +53,6 @@ export function calculationEvaluator(meter: ExpressionWork, limit: number, nodeL
       runProgramValues(v, bindings, meter, budget, sparse),
     summary: (s: CheckedSummary, bindings: readonly Binding[], sparse: boolean) =>
       runProgramSummary(s, bindings, meter, budget, sparse),
-    /**
-     * The correction rules of the calculation (docs/alg2/4-13-incoming.md): one private allowance
-     * of rule steps, comparison components and arithmetic units across every pair and correction,
-     * each rule step also spending one of the calculation's executed occurrences. See
-     * calculationRules. Call once per calculation.
-     */
     rules: (limits: RuleLimits) => calculationRules(budget, limits),
   };
 }

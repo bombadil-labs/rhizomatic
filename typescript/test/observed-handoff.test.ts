@@ -1,10 +1,3 @@
-// Slice 4.1 (docs/alg2/4-1-observed-outputs.md), evidence 2: One and Two of program bytes §13
-// with verdicts selected and support designated at Start, Withdraw and Restore, and Trace's
-// explanation outputs. Every expected value and site below comes from the hand tables of
-// ./handoff-fixture.ts, ./threshold-fixture.ts and ./shared-fixture.ts (§12's values, discovery
-// §10's nine results, §13's sites) before any witness call; the witness is never consulted for an
-// expected value.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Value } from "../src/value.ts";

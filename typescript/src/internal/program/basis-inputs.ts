@@ -1,4 +1,4 @@
-// The inputs of one successful run that a Basis projects: spec/alg2/14-basis.md.
+// Run inputs projected into a Basis: spec/alg2/14-basis.md.
 
 import type { ColumnPrefix } from "../../request.ts";
 import type { Value } from "../../value.ts";
@@ -6,7 +6,6 @@ import { sharedEntries, sharedEntryFields } from "../../shared.ts";
 import type { DemandEntry } from "../../demands.ts";
 import { openRun, type ProgramRun } from "./state.ts";
 
-/** The inputs of one successful run that a Basis projects (docs/alg2/4-10-produce-basis.md). */
 export interface BasisInputs {
   /** The demanded root parameter ordinals, strictly increasing, and the root's argument values. */
   readonly parameters: readonly number[];
@@ -36,15 +35,9 @@ export interface BasisCapture {
   readonly demands: DemandEntry[];
   /** A retained Replay: the level must be "replay" at its usual position. */
   readonly replay: boolean;
-  /** A verification (docs/alg2/4-20-verify-replay.md): any original level, and the supply that replaces every route. */
   readonly verify: VerifySupply | null;
 }
 
-/**
- * The private evidence supply of one verification (docs/alg2/4-20-verify-replay.md): one frozen
- * route object per table column, set by the verifier's root hook after its checks on the very
- * snapshot that binding emitted, before any route is read. Only ../calls.ts creates one.
- */
 export interface VerifySupply {
   objects: readonly object[] | null;
 }
@@ -56,7 +49,6 @@ export function runBasisInputs(run: ProgramRun, capture: BasisCapture): BasisInp
   if (c === null || marks === null) throw new Error("a Basis requires a successful observed binding");
   const top = r.instances[0]!;
   let examined = 0;
-  // Add the static value dependencies to the finished 4.1 marks. No second operand walk.
   for (let k = 0; k < top.instructions.length; k += 1) {
     if (top.instructions[k] === null) continue;
     const ins = top.state.instructions[k]!;

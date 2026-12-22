@@ -1,19 +1,3 @@
-// Slice 3.61 (docs/alg2/3-61-reach.md), evidence 2: ReachCite of vectors/alg2/replay.md §47 on the two
-// stores of §22, rebuilt byte for byte with its exact imports Cite (§43, with Pointed of §39) and Reach
-// (§46); the example, the level table and all seven columns over the 25 runs; the Positions of every
-// run from the hand model, from execution and from the transported Basis; at (0,1) both routes from d
-// back to F and the edge into F, then F → A through the union and projection producers, the selected
-// port, Cite's union roles, the Pointed decisions, the component uses, the shared entries, the signed
-// responses, observations and receipts to the two authored positions in a, on both paths; the same at
-// (0,0), (0,4), (2,3) and with the extra copy; call order, exact callbacks, withheld deliveries and the
-// empty-seed control; §47's substituted and edited Bases. Every expected figure is derived before the
-// witness runs: the programs by the hand encoders of ./reach-fixture.ts, every witness, arc, union row,
-// reached vertex and link by the hand models, the invocation and evaluation by hand, and the remaining
-// items from §47's published digests.
-//
-// Which signed citations supply an edge? The walk asks nothing. Its edges arrive through a union of the
-// caller's extra edges and a projection of selected pointers; only the projection leads to signatures.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisRequest } from "../src/basis.ts";
@@ -104,9 +88,6 @@ const authoredOf = (row: string): number => {
   assert.equal(hit.length, 1, "one of a's four pointers");
   return hit[0]!.position;
 };
-
-// ---------------------------------------------------------------------------------------------
-// One path: every instance and operation, on execution or after transport
 
 interface Path {
   readonly name: string;
@@ -222,8 +203,6 @@ function positionsOf(p: Path, m: ReachCiteModel): number[] {
 }
 /** F → A's position in given, or -1. */
 const fToA = (m: ReachCiteModel) => m.given.findIndex((g) => g.edge[0] === "F" && g.edge[1] === "A");
-
-// ---------------------------------------------------------------------------------------------
 
 describe("§47: ReachCite and its imports by hand", () => {
   test("977 octets at the published pin, byte for byte the vector file; Cite and Reach at their pins", () => {

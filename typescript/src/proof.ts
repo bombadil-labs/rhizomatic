@@ -1,9 +1,4 @@
-// One detached proof over one assertion: spec/alg2/03-proofs.md §§1–3 and 5.
-//
-// signAssertion produces the 97-octet message of 02 §3 and the 167-octet proof of 03 §1.
-// verifyProof applies the checks of 03 §3 in order and returns the first failure. A semantic
-// refusal is a returned reason. A misuse of the API, a host limit or a provider failure throws
-// and has no semantic result.
+// Detached proofs over assertions: spec/alg2/03-proofs.md §§1–3 and 5.
 
 import { bound, decodeAssertion, GENERATION, PROFILE, readHead, type DecodeRefusal } from "./assertion.ts";
 import { ed25519Predicate, ed25519Signer } from "./ed25519.ts";
@@ -40,11 +35,7 @@ const PROOF_HEAD = [0x86, 0x74, ...ascii(SIGNATURE_DOMAIN), ...BINDING];
 const KEY_HEAD = [0x58, 0x20];
 const SIGNATURE_HEAD = [0x58, 0x40];
 
-/**
- * Signs the accepted body with a 32-octet Ed25519 seed. Mode "author" refuses `author-mismatch`
- * when the seed's key differs from the claimed author. Mode "co-sign" permits either key.
- * The mode never enters the signed bytes.
- */
+/** Mode "author" requires the seed's key to match the claimed author; "co-sign" permits any key. Mode never enters the signed bytes. */
 export function signAssertion(
   bodyBytes: Uint8Array,
   mode: SignMode,
@@ -134,10 +125,6 @@ type ProofShape =
   | ProofShapeOk
   | { readonly ok: false; readonly reason: "invalid-encoding" | "unsupported" | "invalid-proof" };
 
-/**
- * Steps 2 and 3 up to the Ref comparison: framing and domain, binding, then shape and lengths.
- * A shaped proof grants nothing. Every returned field is a fresh copy.
- */
 function readProof(bytes: Uint8Array, work: Work): ProofShape {
   const head = readHead(bytes, work);
   if (!head.ok || head.domain !== SIGNATURE_DOMAIN) return { ok: false, reason: "invalid-encoding" };

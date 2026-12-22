@@ -1,13 +1,3 @@
-// Slice 3.48 (docs/alg2/3-48-program-grants.md), evidence 1: vectors/alg2/replay.md §21, the 128 runs
-// of Permit, slowest to fastest: D empty then {b}; wanted J then K; grant masks 0 through 31 (grant i
-// kept iff bit i is set). Every count is derived from the hand model of ./grants-fixture.ts before
-// the witness runs, and every concatenation is checked against §21's table. Each run verifies on its
-// own evidence with the original routes closed. Then the two final-run edits and the four levels.
-//
-// How can two decisions ask for the same grants and find different witnesses? With mask 31 both
-// wanted values see the group [1,2,3,4]; J's hits are [1,2], K's are [2,3]: the same request, the
-// same group, different rows satisfy the whole predicate.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { runCalls } from "../src/calls.ts";

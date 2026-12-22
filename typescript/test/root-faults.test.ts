@@ -1,10 +1,3 @@
-// Slice 4.7 (docs/alg2/4-7-root.md), evidence 3: decoded claims crossed with independently chosen
-// bindings, the earlier failures of invocation cases §5 that give no selection, Twin and the call
-// parents of observation cases §§9–10 through the root entry, and binding faults with their first
-// site, decision prefix and no success handle. Expected sites and decisions are derived by hand
-// from the cases and the declared sites in the comments beside each check; expected roots come
-// from the hand encoder of ./invocation-fixture.ts.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Decision, Restriction } from "../src/program.ts";
@@ -25,9 +18,6 @@ import { gArg, refArg, ROSTER_1, ONE_PUB } from "./invocation-fixture.ts";
 import {
   bound, choiceOf, claim, clean, col, E_PARENT, FILTER, go, hex, outcome, pairValue, R, recorder, selectionOf, sha, sites, unhex,
 } from "./root-fixture.ts";
-
-// ---------------------------------------------------------------------------------------------
-// §4: decodable claims that cannot verify against an authorized root
 
 describe("invocations §4: wrong roots decode yet never equal an authorized root", () => {
   const A = () => bound(go({ selection: selectionOf(hex(P), []), args: [["r", R()]], answers: ["keep"] }));
@@ -89,9 +79,6 @@ function lookup(items: readonly Uint8Array[]) {
   return (pin: Uint8Array) => items.filter((b) => sha(b) === hex(pin));
 }
 
-// ---------------------------------------------------------------------------------------------
-// §5: earlier failures stay at selection and give nothing to bind
-
 describe("invocations §5: admission, resolution and path failures give no selection", () => {
   const Ht = dropLast(H);
   const kp = (path: bigint[], pin: string = PIN.P, ref: string = REF.KP, body: Uint8Array = BODY.KP) => [path, unhex(ref), unhex(pin), body] as const;
@@ -113,9 +100,6 @@ describe("invocations §5: admission, resolution and path failures give no selec
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Twin (observation §9) and the call parents (§10) through the root entry
 
 describe("observation §§9–10 through the root entry: which outputs can be designated", () => {
   const TWIN_T = ar("0d", ar("0e", ar(ar("626f6b", "00"))));
@@ -220,9 +204,6 @@ describe("observation §§9–10 through the root entry: which outputs can be de
   });
   void qValue;
 });
-
-// ---------------------------------------------------------------------------------------------
-// Binding faults: first site, decision prefix, no handle
 
 describe("binding faults and competing faults", () => {
   const ONE_SEL = () => selectionOf(hex(ONE_BYTES), [hex(POLICY)], [choiceOf([], JONE, PIN.ONE, ONE_PUB)]);

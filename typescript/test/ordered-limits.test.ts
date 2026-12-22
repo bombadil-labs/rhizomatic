@@ -1,20 +1,3 @@
-// Slice 3.50 (docs/alg2/3-50-ordered-choices.md), evidence 5: work and stops for list and first on the
-// run path and on the calculation of a Basis, with private lowerings; crossings by work done; a
-// shared allowance crossed in the second child; a comparison crossing during a tie; an arithmetic
-// crossing in a later term; modest growth.
-//
-// Hand figures. Prefer at t, mask 7, K: board's operands are requests (1 row) and offers (3), choice's
-// board (1): 5 operand rows. Per offer: grouping row.key 2 occurrences, winner's O 6 (eq, field,
-// row, param; field, row), verdicts V 2 + O 6, mappings 2, values 2: 20, so 60 for three offers.
-// choice: record, field, row (key), case, field, row (winner), some, field, local (Some arm): 9. 69 in
-// all; mask 1 gives 20 + 9 = 29. Board's minimum: type 21 (Set, record, count, key 3, mappings 2,
-// values 2, verdicts 2, winner: Option 1, record 1, key 3, four scalars), requests Set 1 and its row
-// 4, one node per reducer 5: 31. Winner m's row adds 8 (39), three verdict Texts 3 (42), three Refs 3
-// (45), two distinct values 2 (47). Project is not charged. Crossing at 38 leaves the winner's
-// payload uncharged after grouping (6) and winner's terms (18): 24 executed. At 41 the third verdict
-// stops after 24 + 8 + 8 + 2 = 42. At 44 the third mapping stops after 42 + 6 + 6 = 54. At 46 the
-// second distinct value stops after collect's three terms: 54 + 6 = 60.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Target } from "../src/assertion.ts";
@@ -83,9 +66,6 @@ describe("Prefer at t, mask 7, K: exact fits and one below on both paths", () =>
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// A shared allowance crossed in the second child
-
 const PICK_T = ar("0d", ar("0e", ar(ar(tx("key"), KEY_T), ar(tx("winner"), ar("0b", OFFER_ROW)))));
 const PICK = clean(program({
   params: PARAMS, instructions: [decl.ins("board", summarize(opd("requests"), opd("offers"), fld("key"), [["winner", FIRST(orderOf(...O_TERMS))]]))],
@@ -98,9 +78,6 @@ const TWICE = clean(program({
   instructions: [decl.ins("a", pick(K)), decl.ins("b", pick(L))],
   outputs: [decl.out("ka", PICK_T, opd("a", "board")), decl.out("lb", PICK_T, opd("b", "board"))],
 }));
-// Each call: one value argument (literal, 1) and board's 3 × (2 + 6) = 24: 25, so 50. Each board: type
-// 14 (Set, record, key 3, then the winner's Option 1 and offer row 8), requests 5, one reducer 1,
-// winner 8: 28, so 56.
 describe("a shared allowance crossed in the second child", () => {
   const args = () => [["requests", value(requestsHex(["t"]))], ["offers", value(offersHex(OFFERS))]] as [string, Value][];
   const TG = () => graphOf(TWICE, [PICK]);
@@ -113,7 +90,6 @@ describe("a shared allowance crossed in the second child", () => {
     assert.equal(m2.expressions.executed, 49);
     const m3 = new ProgramWork();
     stops(() => run(FINAL, { resultNodes: 55 }, m3, TG(), args(), ["ka", "lb"]));
-    // The second board ran all its terms before its winner crossed: both calls' work is done.
     assert.equal(m3.expressions.executed, 50);
     const p = retain({ selection: () => selectionOf(TWICE, [PICK]), args, answers: ["ka", "lb"], table: () => [] });
     const inputs = inputsOf(itemsOf(p).basis, TG());
@@ -126,9 +102,6 @@ describe("a shared allowance crossed in the second child", () => {
     assert.equal(c2.expression.executed, 50);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Supplied runs: a comparison crossing during a tie, an arithmetic crossing in a later term, growth
 
 const N = (n: bigint | number): Target => ({ kind: "number", numerator: BigInt(n), denominator: 1n });
 const B = (v: boolean): Target => ({ kind: "bool", value: v });
@@ -154,9 +127,6 @@ function suppliedStops(reducers: unknown[], extra: ParameterDeclaration[], bindi
 
 describe("crossings inside the order", () => {
   test("a comparison crossing during a tie: 1,024 tied List(Bool) terms of 1,022 flags fit, 1,025 cross; a singleton never compares", () => {
-    // Components: grouping two keys and matching one request cost 1 + 1; each tied term compares a
-    // List node and 1,022 Bools: 1,023. 2 + 1,024 × 1,023 = 1,047,554 leaves room for the whole-row
-    // tie break (record and two Numbers, 3). The 1,025th term needs 1,023 more than the 1,048,576 allow.
     const flags = make(list(bool), Array.from({ length: 1022 }, () => B(true)));
     const extra: ParameterDeclaration[] = [["p", "value", list(bool)]];
     const order = (t: number) => Array.from({ length: t }, () => [["param", "p"], "asc"]);

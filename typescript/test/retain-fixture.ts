@@ -1,11 +1,3 @@
-// Helpers for slice 4.17 (docs/alg2/4-17-retain-replay.md): run the Replay entry on fresh inputs,
-// close every route and the decision function afterwards, and check one retained success against an
-// evaluation derived independently by the hand encoder of ./replay-fixture.ts. The expected
-// evaluation of each case is assembled here from fixture data alone: revisions from the column
-// coordinates, requests in 14 §2 order from each question's own bytes, authorities from the roster
-// each store lists and authentications from the author proofs each store holds. No witness code
-// builds an expected value.
-
 import assert from "node:assert/strict";
 import { inspectCoverage } from "../src/coverage.ts";
 import { inspectResponse, rowEvidence } from "../src/response.ts";
@@ -77,9 +69,6 @@ export function retain(o: RetainInputs, meter: RetainWork = new RetainWork()): R
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Independent expectations
-
 /** The index Text and key pair hex of a q of 06 §1, read from its own bytes. */
 export function questionParts(q: string): { readonly index: string; readonly key: string } {
   const items = arrayItems(q);
@@ -140,9 +129,6 @@ export function expectedSpec(o: {
   return { invocation: o.invocation, revisions, context: o.context ?? EMPTY_RECORD, requests, authentications: proofs };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Checking one retained success
-
 export interface Expected {
   /** The whole evaluation, hex, derived before the run. */
   readonly evaluation: string;
@@ -152,12 +138,6 @@ export interface Expected {
   readonly invocation?: string;
 }
 
-/**
- * Every check of one retained success: the evaluation and Replay byte for byte, length and digest;
- * both read again at their expected addresses; each rebuilt by hand from inspection; the Basis and
- * its projections as in 4.10; the invocation digest named by the evaluation equal to the root's;
- * and every link followed both ways. Returns the record.
- */
 export function checkRecord(p: Retained, x: Expected): ReplayRecord {
   const r = p.r;
   assert.ok(r.outcome.ok, `a success, not ${r.outcome.ok ? "" : `${r.outcome.reason} ${JSON.stringify(r.outcome.site)}`}`);
@@ -242,9 +222,6 @@ export function followLinks(rec: ReplayRecord): { request: number; issuer: numbe
 
 /** The hex of the evaluation of a spec. */
 export const evaluationOf = (s: EvaluationSpec) => evaluationHex(s);
-
-// ---------------------------------------------------------------------------------------------
-// A root by hand from the test's own inputs
 
 import { valuePairHex, rootHex, type Component } from "./invocation-fixture.ts";
 import { arrayItems, utf8Order } from "./helpers/cbor.ts";

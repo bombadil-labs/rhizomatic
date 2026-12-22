@@ -1,46 +1,3 @@
-// Hand fixtures for slice 3.62 (docs/alg2/3-62-echoes.md): Echoes of vectors/alg2/replay.md §48 and
-// Scopes of §49 on the two stores of §22 (discovery §8, "Two roles and two paths"), with an
-// independent hand model of every visit, demand, response row, result Pointer, contributor, table
-// position and Positions stream. Every program item is assembled here by the hand encoders of
-// ./hand.ts, ./policy-fixture.ts and ./calls-fixture.ts from the notation that §§48–49 print. The
-// model reads only fixture data (the five bodies of discovery §8, the holdings of L and R) and never
-// calls witness code.
-//
-// Derivations recorded for the isolated Rust export (the model below computes each from the bodies):
-//
-// - Echoes declares seeds I = Set({ref Ref}) and roles R = Set({role Text}), one indexed slot u, no
-//   imports, found = ["discover","u",["seeds"],["roles"],"whole"] and distinct = project(found.rows,
-//   {ref: row.ref}); outputs citing (I, distinct.rows) and citations (P = Set(Pointer), found.rows).
-//   309 octets.
-// - Ref order (01 §1, octets): f = 2106… < b = 575f… < d = 66db… < a = 6f42… < c = bb16….
-// - Role order (Text, UTF-8): "" < "quotes" < "uses". Encoded key pairs {role, target} compare the
-//   CBOR text head first: "" (60) < "uses" (64) < "quotes" (66); then the target Ref's octets.
-// - Pointer order: fields context, position, ref, role, target; None before Some; position as a Number.
-// - At f with both roles over L,R: demands in visit order, then role, then slot order. Visit f: quotes
-//   at L finds a at 2 (context "c"); quotes at R finds b at 0 and a at 2; uses at L and at R each find
-//   a at 0 and 1. Queue: f, a, b (both found at f), then c (uses at a, L only holds c), then d (uses at
-//   c in R). Visits f,a,b,c,d; 20 demands; rows 1,2,2,2 at f, c at 0 and c at 1 (uses at a and b in
-//   L), d at 0 (uses at c in R): ten rows, seven distinct Pointers, thirteen misses including all four
-//   at d.
-// - The table (14 §2): L then R; within each, uses keys before quotes keys, each by Ref:
-//   L uses f,b,d,a,c = 0–4; L quotes f,b,d,a,c = 5–9; R uses 10–14; R quotes 15–19. Demand d at visit v,
-//   role i, slot j: L/R from the slot, role from the typed role list.
-// - Positions part 1: reached count, then each visit's position in the typed reached Set; part 2:
-//   demand count, citation count, then each demand's table position; part 3: per citation in result
-//   order its citing position and copy count, then each copy's (demand, local row).
-// - Work at f, both roles, L,R: two instructions (found, distinct), one step, two slot positions,
-//   ten operand rows (1 seed + 2 roles + 7 found rows into distinct); reached 4 + 2 × 5 = 14 nodes,
-//   found 9 + 6 × 7 + 1 (one present context) = 52, distinct 4 + 2 × 4 = 12. Five visits and ten keys
-//   (two per visit). Twenty uses. Execution q octets: the 20 questions concatenate to 2,220 octets
-//   (discovery §8). Calculation key octets: each key pair {role, Ref(t)} is 64 octets for quotes and
-//   62 for uses; ten of each, 1,260.
-// - Scopes: Echoes' parameters, keys Q = Set({role Text, target Target}) with one row (quotes, Ref(d));
-//   imports echoes; end = read(u, incoming, keys); both and left = the same call; leaf, wide, narrow,
-//   allHits, localHits; restriction [[2], 0, [[0]]] narrows left to L. 852 octets.
-//   Uses: end 2 (entries 7 and 17), both 20 (the §48 uses), left at f, a, c with L only: 2 roles × 3
-//   visits = 6. 28 uses of 20 entries, 8 reuses. q octets 224 + 2,220 + 666 = 3,110; key octets
-//   128 + 1,260 + 378 = 1,766.
-
 import { readFileSync } from "node:fs";
 import { ar, bs, clean, hex, int, K, POINTER_T, INCOMING_T, rec, sha, tg, tx, unhex } from "./hand.ts";
 import { decl, opd, program, X, I_ } from "./policy-fixture.ts";
@@ -71,9 +28,6 @@ export const P_T = ar("0d", POINTER_T);
 export const Q_T = ar("0d", INCOMING_T.rt);
 export const V_T = ar("0d", rec(["key", INCOMING_T.rt], ["value", POINTER_T]));
 
-// ---------------------------------------------------------------------------------------------
-// Echoes (§48)
-
 export const ECHOES_PARAMS = [decl.param("seeds", "relation", I_T), decl.param("roles", "relation", R_T)];
 export const discoverOp = (slot = tx("u"), K = opd("seeds"), roles = opd("roles"), mode = tx("whole"), extra: readonly string[] = []) =>
   ar(tx("discover"), slot, K, roles, mode, ...extra);
@@ -101,9 +55,6 @@ export const ECHOES_PIN = [309, "b4af327b7e2797b53418021581cb261d131e13e3e4e9552
 export const ECHOES_FILE = readFileSync(new URL("../../vectors/alg2/echoes.cbor", import.meta.url)).toString("hex");
 export const ECHOES_IFACE = iface(ECHOES_PARAMS, [decl.slot("u")], [port("citing", I_T), port("citations", P_T)]);
 
-// ---------------------------------------------------------------------------------------------
-// Scopes (§49)
-
 export const SCOPES_CALL = call("echoes", [arg("seeds", "relation", opd("seeds")), arg("roles", "relation", opd("roles"))], [src("u", "u")],
   ["citing", "citations"]);
 export const END = I_.read("u", "incoming", opd("keys"));
@@ -129,9 +80,6 @@ export const SCOPES_FILE = readFileSync(new URL("../../vectors/alg2/scopes.cbor"
 export const keysHex = (rows: readonly (readonly [string, Letter])[] = [["quotes", "d"]]) =>
   ar(Q_T, ar(...rows.map(([role, t]) => ar(tx(role), tg.ref(REF[t]!)))));
 
-// ---------------------------------------------------------------------------------------------
-// Chain: K from a call port of Echoes and roles projected from keys (docs/alg2/3-62-echoes.md, evidence 3)
-
 export const CHAIN = clean(program({
   params: [...ECHOES_PARAMS, decl.param("keys", "relation", Q_T)], slots: [decl.slot("u")], imports: [imp("echoes", sha(ECHOES), ECHOES_IFACE)],
   instructions: [
@@ -143,9 +91,6 @@ export const CHAIN = clean(program({
 }));
 export const chainArgs = (): [string, string][] =>
   [["seeds", seedsHex(["f"])], ["roles", rolesHex(["quotes", "uses"])], ["keys", keysHex([["uses", "d"]])]];
-
-// ---------------------------------------------------------------------------------------------
-// Arguments and stores
 
 const refCmp = (x: Letter, y: Letter) => Buffer.compare(unhex(REF[x]!), unhex(REF[y]!));
 export const typedSeeds = (xs: readonly Letter[]): Letter[] => [...new Set(xs)].sort(refCmp);
@@ -210,9 +155,6 @@ export function verifyEcho(claim: Claim, o: EchoRun = {}, recipient?: Recipient)
   const r = recipient ?? { ...echoInputs(o), ...(o.level === undefined ? {} : { level: o.level }) };
   return verifyClaim(claim, r as Recipient, { rosters: t.rosters, bodies: t.bodies, held: t.held });
 }
-
-// ---------------------------------------------------------------------------------------------
-// The hand model (discovery §8 and replay §48), from the bodies and holdings alone
 
 export interface Hit {
   readonly ref: Letter;
@@ -316,9 +258,6 @@ export function echoModel(seedList: readonly Letter[], roleList: readonly string
   }
   return { seeds, roles, S, visits, reached, demands, citations, citing, table, entryOf, misses, positions };
 }
-
-// ---------------------------------------------------------------------------------------------
-// Items by hand
 
 export const pointerHex = (h: Hit) => clean(ar(h.context === null ? "80" : ar(tx(h.context)), ar(int(h.position), "01"), bs(REF[h.ref]!), tx(h.role),
   tg.ref(REF[h.target]!)));

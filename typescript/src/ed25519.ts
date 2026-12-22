@@ -1,8 +1,5 @@
-// The exact Ed25519 verification predicate of spec/alg2/03-proofs.md §3, and signing for §2.
-//
-// Node crypto (OpenSSL) derives keys, signs and checks the group equation over the complete
-// message: pure Ed25519, no prehash and no context. Require the profile's public point checks
-// independently of which inputs the provider rejects. Only those checks use @noble/ed25519.
+// Ed25519 verification predicate and signing: spec/alg2/03-proofs.md §§2–3.
+// Node crypto derives keys, signs and checks the group equation; @noble/ed25519 enforces strict point decoding.
 
 import { createPrivateKey, createPublicKey, sign, verify, type KeyObject } from "node:crypto";
 import { Point } from "@noble/ed25519";
@@ -23,24 +20,13 @@ export function scalarBelowOrder(sBytes: Uint8Array): boolean {
   return s < L;
 }
 
-/**
- * The point checks of 03 §3, applied alike to a public key and to Rbytes. Must be 32 octets.
- * After decoding: the point is not the identity O, and [L]P = O on the full curve
- * (`isTorsionFree`), so the point lies in the prime-order subgroup. This refuses small-order and
- * mixed-order points.
- */
+/** 03 §3 point check for both public keys and Rbytes: non-identity and torsion-free ([L]P = O), refusing small- and mixed-order points. */
 export function primeOrderPoint(bytes: Uint8Array): boolean {
   const point = decodePoint(bytes);
   return point !== null && !point.is0() && point.isTorsionFree();
 }
 
-/**
- * Decoding of 03 §3, or null. Must be 32 octets.
- *
- * - Strict RFC 8032 decoding (`zip215` false): y < p is required, and x = 0 with the sign bit set
- *   is refused. A failure to decode is a refusal, never a repair.
- * - Re-encoding must give the same octets, so no other spelling of the point is admitted.
- */
+/** Strict RFC 8032 decoding (zip215 = false) plus exact re-encoding check so no alternate point spelling is admitted. */
 export function decodePoint(bytes: Uint8Array): Point | null {
   if (bytes.length !== 32) throw new TypeError("a point must be 32 octets");
   let point: Point;
@@ -53,11 +39,8 @@ export function decodePoint(bytes: Uint8Array): Point | null {
   return equal(point.toBytes(), bytes) ? point : null;
 }
 
-/**
- * The three failures that @noble/ed25519 3.3.0 `Point.fromBytes(bytes, false)` reports for 32
- * input octets that do not decode: y ≥ p, no square root for x, and x = 0 with the sign bit set.
- * Any other error, even of the same class, is a host or library failure and must escape.
- */
+/** The three failures @noble/ed25519 3.3.0 Point.fromBytes(bytes, false) throws on invalid 32-byte points (y >= p, no sqrt, odd x = 0).
+ * Any other error is a host or library failure and must escape. */
 function knownDecodingFailure(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   const prototype = Object.getPrototypeOf(error);
@@ -68,13 +51,7 @@ function knownDecodingFailure(error: unknown): boolean {
   );
 }
 
-/**
- * The complete predicate of 03 §3 for a 32-octet key, any message and a 64-octet signature.
- *
- * Each requirement is decided on its own. The group equation [S]G = R + [h]A comes from Node:
- * OpenSSL recomputes [S]G − [h]A, encodes it and compares the octets with Rbytes. Rbytes has
- * already passed the exact re-encoding check, so that octet equality is point equality.
- */
+/** Complete 03 §3 predicate. OpenSSL checks [S]G - [h]A by comparing encoded bytes to Rbytes, which equals point equality since Rbytes passed exact re-encoding. */
 export function ed25519Predicate(key: Uint8Array, message: Uint8Array, signature: Uint8Array): boolean {
   if (key.length !== 32 || signature.length !== 64) throw new TypeError("wrong key or signature length");
   return (
@@ -85,10 +62,6 @@ export function ed25519Predicate(key: Uint8Array, message: Uint8Array, signature
   );
 }
 
-/**
- * The signing material of a 32-octet seed: its real public key and a pure Ed25519 signer.
- * The caller holds the result only for one operation. Nothing here keeps or reports the seed.
- */
 export function ed25519Signer(seed: Uint8Array): { key: Uint8Array; sign(message: Uint8Array): Uint8Array } {
   const secret = privateKey(seed);
   const spki = createPublicKey(secret).export({ format: "der", type: "spki" });

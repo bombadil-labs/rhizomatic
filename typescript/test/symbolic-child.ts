@@ -1,8 +1,3 @@
-// The fresh process of slice 4.33 (docs/alg2/4-33-symbolic-refusals.md). It redirects two import
-// edges of the witness to forwarding modules, loads it, removes the hooks and runs the requested
-// cases. It exits with the modified imports. Only counts are printed: no run, observation or item
-// of a symbolic case leaves this process. Started by ./symbolic.test.ts alone.
-
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 

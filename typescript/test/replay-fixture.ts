@@ -1,11 +1,3 @@
-// Hand-built evaluation and Replay items for slice 4.16 (docs/alg2/4-16-replay-reader.md) under
-// spec/alg2/15-replay.md §§1–3. Every item here is assembled by the hand encoders of ./hand.ts,
-// ./invocation-fixture.ts and ./basis-fixture.ts from the fields that vectors/alg2/replay.md states,
-// never by the witness. The bodies C and O and their author proofs are built and signed by hand
-// (node:crypto Ed25519 over the RFC 8032 §7.1 test seeds). The tests compare these bytes with the
-// published hex, lengths and digests, then with what the witness reads, and rebuild each accepted
-// item from the witness's inspection with this encoder.
-
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
@@ -20,9 +12,6 @@ import { BODY_T, EMPTY_RECORD, MIXED_ENTRIES, pair, standalone } from "./basis-f
 import { valuePairHex, withdrawalMember } from "./invocation-fixture.ts";
 
 export { ar, bs, clean, hd, hex, J, K, pair, sha, tx, unhex, withdrawalMember };
-
-// ---------------------------------------------------------------------------------------------
-// The encoder of 15 §§1 and 3
 
 /** [issuer, observer, observation Ref], each a 32-octet hex string. */
 export type Authority = readonly [issuer: string, observer: string, observation: string];
@@ -66,9 +55,6 @@ export function evaluationItems(s: EvaluationSpec): string[] {
 export const evaluationHex = (s: EvaluationSpec): string => ar(...evaluationItems(s));
 export const replayHex = (evaluation: string, basis: string): string => ar(tx(REPLAY), "02", tx("preview.1"), bs(evaluation), bs(basis));
 
-// ---------------------------------------------------------------------------------------------
-// §1: no sources
-
 export const ONE = {
   invocation: "4ed94b9273d8640236a09d4a54f09d288f215a79c05bfd0678c1cb06110b9b2d",
   basis: "f4da2457f342c000f00eae822415327214893bd2260e5f9654e5584ad18406ef",
@@ -83,9 +69,6 @@ export const ONE_REPLAY_PUBLISHED = `85717268697a6f6d617469632e7265706c617902697
 e0e057363a69753d41b88e1248139837a115cabc816311659890d77f887cb1a3
 5820f4da2457f342c000f00eae822415327214893bd2260e5f9654e5584ad184
 06ef`;
-
-// ---------------------------------------------------------------------------------------------
-// §2: one covered read
 
 /** H of typed-bytes §3 as a pair: body A's Header under its body key. */
 export const H_PAIR = pair(BODY_T, ar(ar(refKey(A_REF), header(A_REF, BODY_A))));
@@ -139,9 +122,6 @@ export const TWO_REPLAY_PUBLISHED = `85717268697a6f6d617469632e7265706c617902697
 4689d33c46dd09216639ba1b47db56c0cba036186843ecfdb6153c0252bd434a
 5820062022e75b272295da0855fc2ad59269c2bddf32ca2b8b784f4fec6312af
 2701`;
-
-// ---------------------------------------------------------------------------------------------
-// §5: the withdrawal file
 
 /** The four identities of One at Withdraw (handoff §4) and their members. */
 export const WITHDRAW = {
@@ -211,9 +191,6 @@ export function fileMembers(f: Uint8Array): { header: string; member: Uint8Array
   return out;
 }
 
-// ---------------------------------------------------------------------------------------------
-// §6: what orders the requests
-
 export const SIX = {
   octets: 3727, digest: "5677bbca20e1ceaf06d3c0d833d6ba0a1ae97dbe2c516a33ad774cb581fe7e55",
   last: { octets: 3730, digest: "beade1dc07c12523df5a96049f573ae71a68cc39d6d89b4732c3d8f09365c01f" },
@@ -225,9 +202,6 @@ export const SIX_REQUESTS: readonly Request[] = MIXED_ENTRIES.map((e, i) => ({
 export const SIX_SPEC: EvaluationSpec = {
   ...TWO_SPEC, revisions: SIX_NAMES.map((n) => [n, "01"] as const), requests: SIX_REQUESTS,
 };
-
-// ---------------------------------------------------------------------------------------------
-// §7: two proofs with the same signer and Ref
 
 /** Y with its last octet 07 changed to 08; Y with generation 3 inside; Y without its last octet. */
 export const Y8 = (() => {
@@ -282,9 +256,6 @@ export function* sevenGrid(): Generator<{ readonly hex: string; readonly passes:
     }
   }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Decoding helpers and an independent re-encoder from inspection
 
 export const outcome = (domain: ReplayKind, h: string | Uint8Array, expected?: string): string => {
   const d = decodeReplayItem(domain, typeof h === "string" ? unhex(h) : h, expected === undefined ? undefined : unhex(expected));

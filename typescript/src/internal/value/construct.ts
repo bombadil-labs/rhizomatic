@@ -1,4 +1,4 @@
-// Checks a fully expanded type and one input, then builds a checked value: spec/alg2/01-values.md §1.
+// Expanded type checking and checked value construction: spec/alg2/01-values.md §1.
 
 import { isUint8Array } from "node:util/types";
 import { reducedWithWidths, width } from "../../assertion.ts";
@@ -12,7 +12,6 @@ import { ValueWork } from "./work.ts";
 import { compareText, element, findName, utf8Width } from "./order.ts";
 import { realLength, realView } from "../octets.ts";
 
-/** The local limits of one construction (docs/alg2/3-1-typed-keys.md, "One order and bounded work"). */
 export { MAX_TYPE_LEVELS };
 export { MAX_NODES };
 
@@ -20,13 +19,9 @@ export type MakeResult =
   | { readonly ok: true; readonly value: Value }
   | { readonly ok: false; readonly reason: "invalid-value" };
 
-// ---------------------------------------------------------------------------------------------
-// Construction
-
 /** An invalid type or input, thrown inside construction and caught at the boundary. */
 export class Invalid {}
 
-/** State of one construction: the meter, the path of open inputs and the per-call copies. */
 export class Build {
   readonly path = new Set<object>();
   readonly buffers = new Map<Uint8Array, Uint8Array>();
@@ -56,8 +51,7 @@ export class Build {
     this.path.delete(input);
   }
 
-  /** Retain immutable strings directly. Content-keyed caches can do quadratic work
-   * on long, equal-length strings. Encoding every appearance would multiply storage. */
+  /** Retain strings directly; content-keyed caches risk quadratic cost on long equal-length strings. */
   text(value: unknown): string {
     if (typeof value !== "string") throw new Invalid();
     let octets = 0;
@@ -99,13 +93,6 @@ export class Build {
   }
 }
 
-/**
- * Checks a fully expanded type and constructs one value of it (docs/alg2/3-1-typed-keys.md).
- * The whole type is checked first, then the input in its own order. The first violation or local
- * limit reached decides. A container checks its supplied count against the remaining nodes before
- * it visits or allocates any child, so a later invalid child can be preempted by a limit.
- * Fraction checks share the budget of `meter.work` across the construction, duplicates included.
- */
 export function makeValue(type: unknown, input: unknown, meter: ValueWork = new ValueWork()): MakeResult {
   if (!(meter instanceof ValueWork)) throw new TypeError("the meter must be a ValueWork");
   const b = new Build(meter);

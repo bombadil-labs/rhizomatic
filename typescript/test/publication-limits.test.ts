@@ -1,5 +1,3 @@
-// Slice 4.6: the order of selected paths, the private ceilings and the work bounds.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { bodyHex, CBOR, hex, K, sha, tg, unhex } from "./hand.ts";
@@ -106,7 +104,6 @@ describe("the private ceilings", () => {
     assert.equal(m.ordinals, 16_384);
     const crossing = [...fit.slice(0, 15), [new Array(1_025), u(ZERO32), u(PIN.P), BODY.KP] as unknown as Choice];
     assert.throws(() => selectPublications(u(PIN.H), NEVER, crossing), ExecutionLimit);
-    // The allowance spans the whole list: each path fits alone, together they cross.
     const lowered = loweredPublication({ ...PUBLICATION_LIMITS, ordinals: 4 });
     const run = (cs: Choice[]) => () => selectPublicationsWith(u(PIN.H), NEVER, cs, new PublicationWork(), lowered);
     assert.equal(outcome(run([mismatch([0n, 0n]), mismatch([0n, 1n])])()), "address-mismatch");
@@ -182,7 +179,6 @@ describe("the private ceilings", () => {
     const n = new PublicationWork();
     assert.throws(() => selectPublications(u(PIN.H), NEVER, [choice([0n], two, PIN.P)], n), ExecutionLimit);
     assert.equal(n.fractionUnits, 1_048_576);
-    // Successive admissions on one meter each get a fresh budget.
     const s = new PublicationWork();
     assert.ok(admitPublication(one, u(sha(one)), u(PIN.P), s).ok);
     assert.ok(admitPublication(one, u(sha(one)), u(PIN.P), s).ok);

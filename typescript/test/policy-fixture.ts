@@ -1,8 +1,3 @@
-// Hand fixtures for slice 3.39 (docs/alg2/3-39-policy.md): program items of chapter 11 §§1–3,
-// the lab policy of chapter 21 §3, its typed arguments and results (05 §§1–3), and keyed routes
-// for one indexed slot (3.24). Everything here is assembled by the hand encoder and signer of
-// ./hand.ts or read from committed vector files; no witness code builds an expected value.
-
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Column, StrictAnswer } from "../src/acquire.ts";
@@ -16,9 +11,6 @@ import { plain, type Call, type Store } from "./helpers/columns.ts";
 import { HEAD } from "./helpers/standing.ts";
 export { HEAD } from "./helpers/standing.ts";
 export { store, type Call, type Store } from "./helpers/columns.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Program syntax (11 §§1–3): one helper per array form, hex in and hex out.
 
 export const t = tx;
 export const X = {
@@ -64,9 +56,6 @@ export const program = (p: ProgramSpec) =>
   ar(tx("rhizomatic.program"), "02", tx("preview.1"), ar(...(p.params ?? [])), ar(...(p.slots ?? [])), ar(...(p.imports ?? [])),
     ar(...(p.instructions ?? [])), ar(...p.outputs));
 
-// ---------------------------------------------------------------------------------------------
-// §1 P and Q
-
 export const OK_R = rec(["ok", "00"]);
 export const OK_T = ar("0d", OK_R);
 export const P_SPEC = (predicate: string): ProgramSpec => ({
@@ -77,9 +66,6 @@ export const P_SPEC = (predicate: string): ProgramSpec => ({
 export const OK_FIELD = X.field(X.row, "ok");
 export const PROGRAM_P = program(P_SPEC(OK_FIELD));
 export const PROGRAM_Q = program(P_SPEC(X.not(OK_FIELD)));
-
-// ---------------------------------------------------------------------------------------------
-// 21 §3 types, expressions and the policy
 
 export const standalone = (type: string, payload: string) => HEAD + type + payload;
 export const U = rec(["account", "02"], ["lab", "05"], ["purpose", "02"], ["scope", "05"]);
@@ -137,9 +123,6 @@ export function policy(o: PolicyOptions = {}): string {
 
 export const LAB = (name: string) => new Uint8Array(readFileSync(new URL(`lab/${name}`, VECTORS)));
 
-// ---------------------------------------------------------------------------------------------
-// Arguments (lab authority §1)
-
 export const DID = "did:web:lab.example.com";
 export const useP = (scope = "75", account = DID) => ar(tx(account), bs("4c"), tx("report"), bs(scope));
 export const rosterPayload = (edition: string, members: readonly string[], use = useP()) => ar(bs(edition), ar(...members.map(bs)), use);
@@ -152,9 +135,6 @@ export const question = (ref: string) => ar(bs(ref), useP());
 export const verdicts = (refs: readonly string[]) => standalone(V_T, ar(...refs.slice().sort().map((r) => ar(question(r), "f5"))));
 export const support = (refs: readonly string[], revision: string) =>
   standalone(W_T, ar(...refs.slice().sort().map((r) => ar(question(r), "f5", bs(revision)))));
-
-// ---------------------------------------------------------------------------------------------
-// Keyed routes, as in test/sequence.test.ts: each callback accepts exactly the listed inputs.
 
 export interface Coords { readonly source: string; readonly revision: string; readonly boundary: string }
 

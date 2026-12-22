@@ -1,9 +1,4 @@
-// The finite correction operation of spec/alg2/corrections.md.
-//
-// evaluateCorrections judges candidates against an indexed incoming relation. It reads the
-// relation only at reached IDs. indexIncoming builds that relation from pointer occurrences.
-
-/** The bound decision on one correction edge. */
+// Finite correction evaluation: spec/alg2/corrections.md.
 export type Disposition = "allow" | "dispute";
 
 /** One correction edge n → t, as seen from its target t. */
@@ -14,12 +9,6 @@ export interface IncomingEdge {
   readonly decision?: Disposition | undefined;
 }
 
-/**
- * The caller's incoming correction relation within S.
- *
- * get(t) returns the complete set of incoming edges of t, which may be empty, or undefined when
- * the caller has not supplied it. A ReadonlyMap satisfies this interface.
- */
 export interface IncomingRelation {
   get(target: string): readonly IncomingEdge[] | undefined;
 }
@@ -52,14 +41,7 @@ interface Node {
   standing: boolean;
 }
 
-/**
- * Judges the candidates D against the incoming corrections within S.
- *
- * The walk starts at D and follows incoming edges, disputes included, until every reached ID
- * has been examined once. An omitted incoming set or decision yields incomplete; a reachable
- * cycle then yields cycle. Otherwise the graph is judged from the outermost corrections inward.
- * Work and space are linear in reached IDs and edges, given constant-time lookups.
- */
+/** Follows incoming edges from D; missing sets/decisions give incomplete, then reachable cycles give cycle; otherwise judges outermost inward in O(V + E). */
 export function evaluateCorrections(
   candidates: Iterable<string>,
   incoming: IncomingRelation,
@@ -152,14 +134,6 @@ export interface CorrectionEvidence {
   readonly decisions: Iterable<Decision>;
 }
 
-/**
- * Builds the incoming relation from pointer occurrences in one pass over the supplied data.
- *
- * Each complete target gets an entry, empty when nothing corrects it. Targets not listed as
- * complete stay omitted. Other roles, other kinds and sources outside S are ignored. Repeated
- * edges count once. An edge with no decision keeps an absent decision; decisions for other pairs
- * are ignored. Two different decisions for one pair are a caller fault and throw.
- */
 export function indexIncoming(input: CorrectionEvidence): Map<string, IncomingEdge[]> {
   const scope = new Set(input.evidence);
 

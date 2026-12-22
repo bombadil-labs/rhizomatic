@@ -1,4 +1,4 @@
-// The check of one program body from its bytes: spec/alg2/11-program-bytes.md §§1–4.
+// Program body checking from bytes: spec/alg2/11-program-bytes.md §§1–4.
 
 import { isUint8Array } from "node:util/types";
 import { sha256 } from "../../assertion.ts";
@@ -24,14 +24,6 @@ import {
   type Operation, type Output, type Parameter, type PlanState, type Port, type Section, type Site,
 } from "./state.ts";
 
-// ---------------------------------------------------------------------------------------------
-// The decoded tree
-
-/**
- * The syntax tree of one framed item, built iteratively: arrays, Text, integers (a number when
- * safe, otherwise a bigint or an opaque bignum), byte strings as views, booleans and null.
- * Every array records its octet span in the snapshot.
- */
 export function decodeTree(bytes: Uint8Array): { root: unknown; spans: WeakMap<object, readonly [number, number]>; items: number } {
   const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   const bignum = Symbol("integer outside the syntax range");
@@ -98,9 +90,6 @@ export function decodeTree(bytes: Uint8Array): { root: unknown; spans: WeakMap<o
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Checking one body
-
 /** A program fault at one site, thrown inside a check and caught at the boundary. */
 export class Fault {
   readonly site: Site;
@@ -117,7 +106,6 @@ export const at = (section: Section, ordinal: number): Site => Object.freeze([Ob
 export const prefixed = (section: Section, ordinal: number, site: Site): Site =>
   Object.freeze([Object.freeze([section, ordinal] as const), ...site]);
 
-/** Known operation tags of 11 §3 that this slice stops on locally: none since docs/alg2/3-64-ready.md. */
 const DEFERRED = new Set<string>();
 
 /** The three results of correct, in port order, and their exact types (08 §6). */
@@ -125,7 +113,6 @@ const CORRECT_LABELS: readonly string[] = Object.freeze(["survivors", "causes", 
 const REF_T: ValueType = { kind: "ref" };
 const SEEDS_T: ValueType = { kind: "set", of: { kind: "record", fields: [["ref", REF_T]] } };
 const ROLES_T: ValueType = { kind: "set", of: { kind: "record", fields: [["role", { kind: "text" }]] } };
-/** The rows of discover: Set(Pointer) with the five fields of 04 §2 (docs/alg2/3-62-echoes.md). */
 const POINTERS_T: ValueType = {
   kind: "set",
   of: {
@@ -142,11 +129,6 @@ const CORRECT_TYPES: readonly ValueType[] = Object.freeze([
   { kind: "set", of: { kind: "record", fields: [["disposition", { kind: "text" }], ["effective", { kind: "bool" }], ["source", REF_T], ["target", REF_T]] } },
 ]);
 
-/**
- * The rows of a probe (04 §4, docs/alg2/3-22-probe.md): one record per demand with exactly the fields
- * component, disposition, key and qualification, the key at the exact key schema R of the index
- * response Set({key R, value V}).
- */
 function reportsType(response: ValueType): ValueType {
   if (response.kind !== "set" || response.of.kind !== "record" || response.of.fields[0]![0] !== "key") throw new Error("an index response type");
   const text: ValueType = { kind: "text" };
@@ -156,10 +138,6 @@ function reportsType(response: ValueType): ValueType {
 export const isName = (x: unknown): x is string => typeof x === "string" && x !== "";
 export const isPin = (x: unknown): x is Uint8Array => x instanceof Uint8Array && x.length === 32;
 
-/**
- * The resolution of a body's imports during a resolved check. A standalone check has none: it
- * checks each expected interface and stops locally at an interface it cannot run.
- */
 export interface ImportHook {
   /** Resolve one import's pin and compare the child's interface with the expected one; the target body. */
   resolve(k: number, decl: ImportDecl): number;
@@ -294,8 +272,6 @@ export function checkTree(
     parameters.push(p);
   }
 
-  // Every slot in declaration order, unused ones included. A read and a call resolve a slot name
-  // to its local ordinal. Each keeps its exact mode (docs/alg2/3-65-census.md, item 1).
   const slotDecls: { readonly name: string; readonly mode: "indexed" | "batch" }[] = [];
   const slotIndex = new Map<string, number>();
   for (let j = 0; j < slots!.length; j += 1) {
@@ -449,8 +425,6 @@ export function checkTree(
     const tag = op[0];
     let instruction: Instruction;
     if (tag === "read" || tag === "probe" || tag === "correct" || tag === "discover") {
-      // Reads, probes, discoveries and corrections count together (docs/alg2/3-46-handoff.md, "Work",
-      // docs/alg2/3-62-echoes.md, "Work and limits", and docs/alg2/3-64-ready.md, "Work").
       reads += 1;
       if (reads > limits.reads) throw new ExecutionLimit(`a program exceeds ${limits.reads} reads, discoveries and corrections`);
       instruction = tag === "read" || tag === "probe" ? checkRead(op, tag, name, site)
@@ -482,13 +456,6 @@ export function checkTree(
     };
   }
 
-  /**
-   * ["discover", S, K, roles, mode] (docs/alg2/3-62-echoes.md, "One program instruction"): exact
-   * arity; S, a declared slot of either mode by name; K, a relation operand of exactly Set({ref Ref}); roles,
-   * a relation operand of exactly Set({role Text}); then the mode, "whole" or "whole-and-parts"
-   * (docs/alg2/3-63-inside.md); any other mode is a fault. Every fault belongs to the instruction.
-   * Its one port is rows, Set(Pointer).
-   */
   function checkDiscover(op: unknown[], name: string, site: Site): Instruction {
     if (op.length !== 5) throw new Fault(site);
     const S = typeof op[1] === "string" ? slotIndex.get(op[1]) : undefined;
@@ -506,13 +473,6 @@ export function checkTree(
     }) satisfies Instruction;
   }
 
-  /**
-   * ["correct", D, S, roles, H, P, rule] (docs/alg2/3-46-handoff.md, "Check the instruction from
-   * bytes"): exact arity; D, a relation operand of exactly Set({ref Ref}); S, a declared slot; roles,
-   * a relation operand of exactly Set({role Text}); H and P, each a declared slot, any of the three
-   * possibly the same; then the rule under the program's value parameters, resolvers and whole
-   * namespace (checkProgramRule), which can stop locally. Faults all belong to the instruction.
-   */
   function checkCorrect(op: unknown[], name: string, site: Site): Instruction {
     if (op.length !== 7) throw new Fault(site);
     const slotOf = (x: unknown): number => {
@@ -529,11 +489,6 @@ export function checkTree(
     const P = slotOf(op[5]);
     const rm = ProgramWork.ruleMeter(meter);
     const start = ExpressionWork.checkedCount(RuleWork.expressionMeter(rm));
-    // docs/alg2/3-48-program-grants.md, items 1 and 4, and 3-49-program-correlate.md, items 1 and 3:
-    // each exists or correlate appearance resolves its A here, in
-    // the syntax pass, as an ordinary relation operand of this instruction: a relation parameter or
-    // one result of an earlier instruction by exact label. One link per appearance, repeats
-    // included, follows D and roles.
     const links: Link[] = [D, roles];
     const resolveA = (x: unknown): ProgramType | null => {
       let link: Link;
@@ -561,19 +516,13 @@ export function checkTree(
     }) satisfies Instruction;
   }
 
-  /**
-   * ["read", S, index, K] and ["probe", S, index, K] (docs/alg2/3-64-ready.md, item 1): the same
-   * checks in the same order, idle or not. A probe's one port is the report Set of 04 §4 (3.22):
-   * Set({component Text, disposition Text, key R, qualification Text}) for the exact key schema R.
-   */
   function checkRead(op: unknown[], tag: "read" | "probe", name: string, site: Site): Instruction {
     if (op.length !== 4) throw new Fault(site);
     const [, source, index, keys] = op;
     const ordinal = typeof source === "string" ? slotIndex.get(source) : undefined;
     if (ordinal === undefined) throw new Fault(site);
     if (!isIndexName(index)) throw new Fault(site);
-    // docs/alg2/3-65-census.md, item 2: only a batch slot can use the all index. The mode is
-    // checked at the index, before the key operand; every indexed operation stays available.
+    // Only a batch slot may use the "all" index, checked before the key operand.
     if (index === "all" && slotDecls[ordinal]!.mode !== "batch") throw new Fault(site);
     const link = operand(keys, site);
     // The exact key schema against the operand's checked type: a parameter's or an earlier
@@ -609,17 +558,6 @@ export function checkTree(
     }) satisfies Instruction;
   }
 
-  /**
-   * where, project, match, expand, join, attach and union. ["union", A, B] (docs/alg2/3-59-union.md): exact
-   * arity three, A then B resolved as relation operands, then the shared check of exact row type
-   * equality with both declared privately (once for one operand in both roles). A union has no
-   * expression, span, binder or mode and checks no occurrence. ["attach", A, B, E, F]
-   * (docs/alg2/3-60-unique.md) checks as join does: exact arity five, A then B as relation operands,
-   * E on A's row, F on B's row, identical key types; it infers Set({left R, right Option(S)}) and
-   * keeps both expression spans, [3] and [4]. ["walk", K, A] (docs/alg2/3-61-reach.md) has union's
-   * shape: exact arity three, K then A as relation operands declared privately, then the shared
-   * schema check of ../../value.ts (K's row {vertex T}, A's {from T, to T}); no expression or span.
-   */
   function checkPure(
     op: unknown[], tag: "where" | "project" | "match" | "expand" | "join" | "attach" | "union" | "walk", name: string, site: Site,
   ): Instruction {
@@ -655,13 +593,7 @@ export function checkTree(
     }) satisfies Instruction;
   }
 
-  /**
-   * Each operand becomes a declared relation under a private local name that no value parameter
-   * carries: its parameter's or producer's name. Two different results of one call take the
-   * producer's name and this instruction's own name, so neither label is conflated. One operand in
-   * both positions (a self match, join or summary) declares its relation once and keeps both
-   * operand positions.
-   */
+  /** Assigns operands private local names disjoint from value parameters so two ports of one call stay distinct. */
   function privateDeclarations(links: readonly Link[], name: string): { decls: ProgramDeclaration[]; names: string[] } {
     const decls = valueDecls();
     const self = links.length === 2 && sameLink(links[0]!, links[1]!);
@@ -672,17 +604,6 @@ export function checkTree(
     return { decls, names };
   }
 
-  /**
-   * ["summarize", K, A, E, reducers] (docs/alg2/3-44-threshold.md): exact arity, then K and A in
-   * order, then the shared summary check with K and A declared privately. A program runs all six
-   * reducers: count, collect (docs/alg2/3-47-two-tools.md), list and first
-   * (docs/alg2/3-50-ordered-choices.md), sum and mean (docs/alg2/3-51-program-means.md). The plan
-   * keeps the reducer names, tags and order directions (null for count, collect, sum and mean) in
-   * declaration order and the octets of E at path [3], then for each reducer i in declaration order
-   * the collect, list, sum or mean V at [4, i, 1, 1] and each written order term j at
-   * [4, i, 1, k, j, 0], k = 2 for list and 1 for first, repeats kept. A count has no term and no
-   * order term is implicit. A V written twice keeps one span per occurrence.
-   */
   function checkSummaryItem(op: unknown[], name: string, site: Site): Instruction {
     if (op.length !== 5) throw new Fault(site);
     const links = [operand(op[1], site), operand(op[2], site)];
@@ -777,8 +698,7 @@ export function checkTree(
       if (!Array.isArray(entry) || entry.length !== 2) throw new Fault(site);
       const childSlot = iface.slots[j]!;
       if (entry[0] !== childSlot.name) throw new Fault(site);
-      // docs/alg2/3-65-census.md, item 1: after resolving both names, before the next mapping. A
-      // batch caller slot supplies either mode; an indexed one supplies only an indexed child slot.
+      // A batch caller slot may supply either mode; an indexed caller slot supplies only an indexed child slot.
       const caller = typeof entry[1] === "string" ? slotIndex.get(entry[1]) : undefined;
       if (caller === undefined) throw new Fault(site);
       if (childSlot.mode === "batch" && slotDecls[caller]!.mode !== "batch") throw new Fault(site);

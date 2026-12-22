@@ -1,8 +1,3 @@
-// Slice 4.14 (docs/alg2/4-14-endpoints.md), evidence 3–4: controls. Programs and claims come from
-// the hand encoders of ./headers-fixture.ts, ./policy-fixture.ts, ./calls-fixture.ts and
-// ./handoff-fixture.ts; every expected field, read, pair, decision and standing comes from the hand
-// world model there, never from the witness.
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
@@ -66,9 +61,6 @@ function checked(w: World, prog: string, actArg = true): { c: BasisCalculation; 
 }
 const ruleProgram = (rule: string) => checkProgram(rule);
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 3: selections, controls and odd inputs
-
 describe("all sixteen field subsets on a witnessed pair", () => {
   test("each mask reads exactly its fields; the pair has exactly its type; dispute wins", () => {
     for (let mask = 0; mask < 16; mask += 1) {
@@ -121,7 +113,6 @@ describe("discovery §§14–16 controls in the calculation", () => {
     // Read 1 is the proof read at B: K from rows 0 and 2, J from row 1; row 0 has both copies.
     assert.deepEqual([calculationEndpointElement(c, 0, 1, 0), calculationEndpointElement(c, 0, 1, 1)], [[1], [0, 2]]);
     assert.equal(calculationEndpointRow(c, 0, 1, 0).contributors.length, 2);
-    // Without K's proofs only the co-signer J remains: the source no longer passes.
     const jOnly = world({ proofs: { z: { [A]: [["01", J]], [B]: [["01", J]] }, aa: {} } });
     const { m: mj } = checked(jOnly, CHECK);
     assert.deepEqual([mj.fields[0]!.sourceSigners, mj.pairs[0]!.disposition], [[J], "ignore"]);
@@ -182,13 +173,9 @@ describe("discovery §§14–16 controls in the calculation", () => {
     const rowB = (contents: string, signer: string) => ar(refKey(B), proofRow(contents, B, signer));
     const union = decodeValue(unhex(response(REF_KEY_T, PROOF_T, [rowB("00", K), rowB("01", J)])));
     assert.ok(union.ok);
-    // K then J within one key: the 3.33 fast path refuses an order that verified inputs cannot have.
     assert.throws(() => projectEndpoints("proof", union.value, [0, 2], new EndpointWork()), TypeError);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 4: reads, instances, offsets, links and stops
 
 describe("an ordinary read before the correction on a shared answer", () => {
   test("the body read of A takes its own uses; the correction's targetHeader read takes new uses of the same entries", () => {

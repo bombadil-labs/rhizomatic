@@ -1,14 +1,3 @@
-// Slice 3.26 (docs/alg2/3-26-whole.md): who cited this assertion? One authorized whole discovery
-// (spec/alg2/08-discovery.md §§1–2, 5 and 7, discovery §§1, 2, 7 and 8, coverage §§6–12).
-//
-// Every request, body, typed response, receipt, observation, proof and expected Set below is
-// assembled by the hand encoder and signer of ./hand.ts, or transcribed from the withdrawal file
-// by hand. Each published length and hash of discovery §8 is checked against hand bytes before the
-// witness sees anything. Visit orders, demand numbers, contributions, misses, call counts and
-// delivered octets are derived by hand from the §8 tables and chapter 08 §2, in the comments beside
-// each check. Each callback is keyed: it accepts exactly the listed inputs, throws on anything
-// else, records its route and exact argument, and stops any faulty traversal by a finite guard.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Column, StrictAnswer } from "../src/acquire.ts";
@@ -27,9 +16,6 @@ import {
   unhex, type BodySpec,
 } from "./hand.ts";
 
-// ---------------------------------------------------------------------------------------------
-// Hand encodings (05 §§1–3)
-
 /** A standalone Set(Pointer) with its rows already in Pointer order. */
 const pointerSet = (rows: readonly string[]) => HEAD + ar("0d", POINTER_T) + ar(...rows);
 /** A standalone Set({ref Ref}) with its Refs already in value order. */
@@ -41,9 +27,6 @@ const ONLY_N = response(RT, POINTER_T, [ROW_N]);
 const ONLY_D = response(RT, POINTER_T, [ROW_D]);
 const P_N = pointer(null, 0, n, "negates", tg.ref(mb));
 const P_M = pointer(null, 0, m, "negates", tg.ref(n));
-
-// ---------------------------------------------------------------------------------------------
-// Keyed routes
 
 /** A column whose three functions accept only the inputs listed in its store. */
 function column(name: string, c: Coords, s: Store, log: Call[]): Column {
@@ -118,9 +101,6 @@ const questionsOf = (run: Discovery) => {
   const d = inspectDiscovery(run).demands;
   return Array.from({ length: demandCount(d) }, (_, p) => hex(encodeRequest(demandAt(d, p).request)));
 };
-
-// ---------------------------------------------------------------------------------------------
-// §8 From one withdrawal to the next: seed b alone, role negates, slot M,A
 
 /** Coverage §6 questions on M (source 4d) or A (source 41) at a revision. */
 const qW = (c: "M" | "A", t: string, rev: string) => qHex(c === "M" ? "4d" : "41", rev, "01", null, "incoming", RT, neg(t));
@@ -335,9 +315,6 @@ describe("discovery §8 from one withdrawal to the next", () => {
     assert.deepEqual(summary(ok(discover(dOf(mb), rolesOf("negates"), null, back.MA))).misses, [1, 2, 3]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §8 Two roles and two paths: seed f; L holds a,c; R holds a,b,d; roles quotes before uses
 
 const LS: Record<string, BodySpec> = {};
 LS.f = { pointers: [["finding", tg.text("result"), null]] };
@@ -558,9 +535,6 @@ describe("discovery §8 two roles and two paths", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// §8 A conflict behind an omission; §7 where exploration stops on failure
-
 import { runDiscover } from "../src/internal/decisions.ts";
 import { LIMITS } from "../src/internal/totals.ts";
 
@@ -704,9 +678,6 @@ describe("discovery §7 whole discovery through A when B fails", () => {
   }
 });
 
-// ---------------------------------------------------------------------------------------------
-// §§1–2 whole cases before any standing filter; the symbolic cycle; a signed chain
-
 import { walkLinks } from "../src/internal/discover.ts";
 
 /** One component W (source 57) holding every body of a case; one strict answer per listed question. */
@@ -818,9 +789,6 @@ describe("discovery §§1–2 whole cases", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 4: checks before any call out, host shapes, ownership and errors
-
 describe("checks before any call out, host shapes and ownership", () => {
   const boom = new Error("touched");
   const untouchable = () => new Proxy([], { get: () => { throw boom; }, has: () => { throw boom; }, getOwnPropertyDescriptor: () => { throw boom; } });
@@ -900,7 +868,6 @@ describe("checks before any call out, host shapes and ownership", () => {
     const log: Call[] = [];
     const X = store();
     const Y = store();
-    // Equal coordinates share one scope: both names must hold a's two rows, or 3.21 refuses.
     offerFresh(X, qLR("L", "uses", f), resp2(TWENTY[2]!), [Aa]);
     offerFresh(Y, qLR("L", "uses", f), resp2(TWENTY[2]!), [Aa]);
     for (const s of [X, Y]) for (const t of [a]) offerFresh(s, qLR("L", "uses", t), NEG_EMPTY);
@@ -980,7 +947,6 @@ describe("checks before any call out, host shapes and ownership", () => {
     assert.equal(summary(run).bytes, published2("Result"));
     assert.equal(summary(ok(inner!)).bytes, published("Withdraw result"));
     assert.deepEqual([meter.discover.calls, meter.discover.visits, meter.demands], [2, 7, 24]);
-    // A repeated call on the spent meter keeps its charges and makes the same answer.
     assert.equal(summary(ok(discover(dOf(f), rolesOf("quotes", "uses"), null, twoPaths().slot, meter))).bytes, published2("Result"));
     assert.equal(meter.discover.calls, 3);
     // A thrown host error propagates unchanged.
@@ -1002,9 +968,6 @@ describe("checks before any call out, host shapes and ownership", () => {
     assert.throws(() => discoveryDemand(run, 2, 0, 0), RangeError);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 5: ceilings at the limit and one step over
 
 import { ExecutionLimit, FRACTION_BUDGET } from "../src/restricted.ts";
 import {
@@ -1099,9 +1062,6 @@ describe("ceilings at the limit and one step over", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 6: result size at exactly 65,536 nodes, and one more
-
 describe("result size", () => {
   const SEED = sha(F);
   /** One untimed body by K with n copies of (x, Ref(seed)); the first `withContext` positions carry Some("c"). */
@@ -1142,15 +1102,10 @@ describe("result size", () => {
     const run3 = ok(discover(dOf(SEED), rolesOf("x"), null, large(1, true).slot, third));
     assert.deepEqual([inspectDiscovery(run3).rows, third.discover.nodes, inspectDiscovery(run3).contributions], [10_921, 65_536, 16_381]);
     assert.equal(bytesOf(discoveryValue(run3)), bytesOf(discoveryValue(run)));
-    // Merge work stays within s log2(s + 1) whole Pointer comparisons for s received rows.
     assert.ok(third.discover.comparisons <= 16_381 * Math.log2(16_382), `${third.discover.comparisons}`);
     assert.throws(() => discover(dOf(SEED), rolesOf("x"), null, large(2, false).slot), (e) => e instanceof ExecutionLimit && /result set exceeds 65536/.test(e.message));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 7: named small faults. Each test is small and runs alone on unchanged source first,
-// then alone on a disposable mutant.
 
 describe("costs", () => {
   test("the counters of Withdraw and the two-role case, for the report", (t) => {

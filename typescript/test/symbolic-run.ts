@@ -1,10 +1,3 @@
-// The cases of ./symbolic-fixture.ts through the public entry points, inside the child of
-// ./symbolic.test.ts. Imported only after ./symbolic-child.ts has redirected the two edges.
-//
-// Checks go from what every witness must agree on to what only this one promises: the outcome of
-// each run at once, then its sealed observation and exact item, then the diagnostic and decision,
-// and last the TypeScript plan. A fault in the outcome is therefore never reported as a callback count.
-
 import assert from "node:assert/strict";
 import { basisBytes } from "../src/basis.ts";
 import { CallWork, runCalls, traceEntries, traceEntry, traceInstance, traceRoot, type CallTrace } from "../src/calls.ts";
@@ -171,8 +164,6 @@ function boundaries(r: Ran): void {
   assert.equal(x.comparisons, 1, `${what}: one continuing comparison`);
   // Each accepted body arrives at its own checked Ref. The label never touches it.
   for (const e of x.encounters) assert.equal(digestOf(e.bytes), e.ref);
-  // Filing n with b instead of a gives the same refusal and schedule. Check the actual
-  // labels independently of the PAIR table used to construct the substitution.
   const expectedAddresses = c.comparison === "own" ? [] : x.encounters.map(({ ref }) => {
     if (c.comparison === "a with b") return ref === REF.a ? REF.b : ref;
     if (ref !== REF.n) return ref;
@@ -202,7 +193,6 @@ function boundaries(r: Ran): void {
   }], `${what}: b, a, n in that order, one extra pair at n alone`);
 }
 
-/** This witness's schedule (09 §6): every callback in order through the last finished batch, and the work it counts. */
 function plan(r: Ran): void {
   const { c, lab, log } = r;
   const what = `plan at ${r.level}: ${c.name}`;

@@ -1,21 +1,3 @@
-// Slice 3.52 (docs/alg2/3-52-collection-items.md), evidence 3 on §28 of vectors/alg2/replay.md: the
-// static edits of each constructor of Compare, standalone, resolved, idle and imported; the valid
-// controls (empty items, a single item, a repeated item); the expansion of each projection, followed
-// back to the pair expressions; an expansion of the same values from a supplied parameter; and the
-// copy control with two arms. Every expectation is derived by hand below before any witness call.
-//
-// Expansions (hand). At mask 7, variant 0, ordered holds [block,ship], [ship,block] and [ship,ship], so
-// expand gives 2 + 2 + 2 = 6 List rows, each with its position, ordered by the whole row {left,
-// position, value}: left row first, so input order, then position. distinct holds {block,ship} and
-// {ship}: 2 + 1 = 3 Set rows. [ship,ship] is input 2 of the List expansion, rows 4 and 5 at positions 0
-// and 1; it comes from pair 1, items 0 (L, offer m) and 1 (R, offer p).
-//
-// Copy control (hand). verdicts = if(eq(L, R), Set(Text, [L, R]), Set(Text, [R, L])). Pair 1 (m,p) is
-// ship = ship: the first arm, items L and R both reach element 0. Pairs 0 (m,n) and 2 (n,p) disagree:
-// the second arm [R, L], giving [block, ship] and [ship, block]; block is item 0 for pair 0 and item 1
-// for pair 2. The projection coalesces pairs 0 and 2 into {block,ship}, row 0, and pair 1 into {ship},
-// row 1. Expanding gives block, ship from row 0 then ship from row 1.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { runCalls } from "../src/calls.ts";

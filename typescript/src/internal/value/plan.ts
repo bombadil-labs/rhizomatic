@@ -1,5 +1,4 @@
-// The checked plans of expressions, operations, values items and summaries, with the program types
-// and context: spec/alg2/07-relations.md §§1–6. Checkers build plans and runs open them.
+// Checked plans for expressions, operations, values items and summaries: spec/alg2/07-relations.md §§1–6.
 
 import {
   construct, open, OPTION, type P, SET, type Ty, typeNodes, type Value, type ValueType,
@@ -42,25 +41,15 @@ export const X_SUB = 20;
 export const X_DIV = 21;
 /** Time minus Time: `sub` with two Time operands. */
 export const X_ELAPSED = 22;
-/** A matching, pointer, exists or correlate form of a correction rule: the Bool of its site, computed
- * before the test runs (docs/alg2/3-30-matching.md, 3-35-source-pointers.md, 3-37-earlier-rows.md and
- * 3-38-correlate.md). */
+/** Precomputed Bool result of a matching, pointer, exists or correlate site. */
 export const X_RULE_SITE = 23;
-/** List and Set constructors (11 §2, docs/alg2/3-52-collection-items.md): items in written order. */
 export const X_LIST = 24;
 export const X_SET = 25;
-/** Has prefix (07 §1, docs/alg2/3-56-reference-prefixes.md): two Text operands, a Bool result. */
 export const X_PREFIX = 26;
-/** Occurrence construction (01 §3, docs/alg2/3-57-occurrences.md, item 1): a Ref and a Number, an
- * Option(Occurrence) result. */
 export const X_OCCURRENCE = 27;
-/** A component of an Occurrence (docs/alg2/3-57-occurrences.md, item 2): at 0 its Ref, at 1 its
- * position as an exact Number. */
+/** Occurrence component: 0 = Ref, 1 = position as exact Number. */
 export const X_ADDRESS = 28;
-/** The media component of Bytes (docs/alg2/3-58-bytes.md, item 1): the checked Text itself. */
 export const X_MEDIA = 29;
-/** The octets component of Bytes (docs/alg2/3-58-bytes.md, items 1 and 2): one exact Number per
- * contents octet in order, as a List(Number). */
 export const X_OCTETS = 30;
 /** Site kinds of a correction rule, in the flat site order of a plan. */
 export const MATCHING_SITE = 0;
@@ -68,11 +57,6 @@ export const POINTER_SITE = 1;
 export const EXISTS_SITE = 2;
 export const CORRELATE_SITE = 3;
 
-/** One checked site of a correction rule. A matching or pointer site has only its predicate. An
- * exists site also has the declaration position of its relation G, its key E on the pair and its
- * key F on a row of G, both of one type (docs/alg2/3-37-earlier-rows.md). A correlate site has the
- * same three, with E on the record {p, pair} and the predicate on {g, p, pair}
- * (docs/alg2/3-38-correlate.md). */
 export interface Site {
   readonly kind: number;
   readonly predicate: Node;
@@ -97,7 +81,6 @@ export interface Node {
   readonly size: number;
 }
 
-// TypeScript enforces private constructors only at compile time. Only the checker holds this token.
 const checkedExpression = Symbol("checked expression");
 export let makeExpression: (root: Node, row: Ty | undefined, decls: Declarations) => CheckedExpression;
 export let openExpression: (value: unknown) => { root: Node; row: Ty | undefined; decls: Declarations };
@@ -245,11 +228,6 @@ export class ProgramContext {
   }
 }
 
-/**
- * The resolvers and namespace of one program check. The names are sorted once in chapter 01 Text
- * order; each comparison is a lookup on the meter. The resolvers run only when the compiler
- * reaches the embedded item, so the first fault in tree order still decides.
- */
 export function makeProgramContext(
   names: readonly string[],
   literal: (pair: readonly unknown[]) => Value | null,
@@ -298,7 +276,6 @@ export class ProgramType {
   }
 
   static ofValues(values: CheckedValues): ProgramType {
-    // As in 3.9, room for the result and its Set payload node is checked when the item runs.
     return new ProgramType(programTypeToken, openValues(values).result);
   }
 
@@ -318,11 +295,7 @@ export class ProgramType {
     return typeEqual(meter, this.#type, open(value).type);
   }
 
-  /**
-   * The empty Set of this checked Set type, sharing the checked tree: no expansion, whatever the
-   * size of the type. A key schema test on it compares against the bounded index schemas only
-   * (docs/alg2/3-40-computed-reads.md). Null for a type other than Set.
-   */
+  /** Empty Set sharing the checked type tree without expansion; null for non-Set types. */
   emptySet(): Value | null {
     if (this.#type.k !== SET) return null;
     resultLimit(typeNodes(this.#type) + 1); // Include the payload even for a zero-row values item.
@@ -458,7 +431,5 @@ export class CheckedSummary {
   }
 }
 
-/** The four kinds of correction site (docs/alg2/3-35-source-pointers.md, 3-37-earlier-rows.md and
- * 3-38-correlate.md). */
 export type SiteKind = "matching" | "pointer" | "exists" | "correlate";
 export const SITE_KINDS: readonly SiteKind[] = Object.freeze(["matching", "pointer", "exists", "correlate"]);

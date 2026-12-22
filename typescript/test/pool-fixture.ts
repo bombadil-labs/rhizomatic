@@ -1,33 +1,3 @@
-// Hand fixtures for slice 3.59 (docs/alg2/3-59-union.md), evidence 1: Pool of
-// vectors/alg2/replay.md §42, its 1,024 runs and an independent hand model of every clips row and
-// role link. Every program item is assembled here by the hand encoders of ./hand.ts and
-// ./policy-fixture.ts from the notation that §42 prints, on top of §40's Alphabet fixture. The model
-// merges the two masked sides by its own clip order (./alphabet-fixture.ts, Buffer.compare) and never
-// calls witness code.
-//
-// Derivations recorded for the Rust export (private controls of this slice):
-//
-// - Pool declares west then east, both Set({data Bytes, id Text}), then clips =
-//   ["union", ["west"], ["east"]] before §40's opened (now on clips.rows) and used. 403 octets.
-// - Each side is §40's table masked by its own five bits and kept in typed order (e, a, b, c, d is
-//   already the typed order). clips is the set union in that order: a clip on both sides appears
-//   once with both roles, left before right. Its length is popcount(west | east).
-// - (11,22): west = {e, a, c} (bits 0, 1, 3), east = {a, b, d} (bits 1, 2, 4). The merge compares
-//   e/a (e first: contents empty < 00ff00), a/a (equal: one row, both roles), c/b (b first: ff00ff >
-//   00ff00), c/d (c first: media aa < z) and appends the tail d with no comparison: 4 comparisons,
-//   6 links, 5 rows e, a, b, c, d with roles (L0), (L1,R0), (R1), (L2), (R2). Stream:
-//   03 03 05 | 01 00 00 | 02 00 01 01 00 | 01 01 01 | 01 00 02 | 01 01 02 (20 octets).
-// - Component visits of those comparisons: e/a root + data = 2, a/a root + data + id = 3,
-//   c/b root + data = 2, c/d root + data = 2; 9 in all.
-// - clips at (w, e) equals §40's clips at mask w | e, so opened, used, the Answer and Candidates equal
-//   §40 at w | e. For each bit b, w | e has it in 3 × 256 = 768 of the 1,024 pairs and both sides in
-//   256: clips rows = 5 × 768 = 3,840 and links = 5 × (512 + 512) = 5,120. opened positions =
-//   4 clips × 3 octets × 768 = 9,216.
-// - (11,22) work: operand rows 3 + 3 (union) + 5 (expand) + 12 (project) = 23; occurrences 15 + 84 =
-//   99 as in §40 at 31; shared result nodes 80 (opened); union nodes 4 type + 1 Set + 5 × 3 = 20.
-// - Positions stream per run: |west|, |east|, |clips|, then per clips row its role count and
-//   (ordinal, position) pairs. 3 + 5,120 × 2 + 3,840 octets = 3 × 1,024 + 10,240 + 3,840 = 17,152.
-
 import { readFileSync } from "node:fs";
 import { ar, clean, sha, tx } from "./hand.ts";
 import { decl, opd, program, I_ } from "./policy-fixture.ts";
@@ -42,9 +12,6 @@ import {
 import { verifyAlone } from "./reproduce-fixture.ts";
 
 export const union = (a: string, b: string) => ar(tx("union"), a, b);
-
-// ---------------------------------------------------------------------------------------------
-// Pool (§42)
 
 export interface PoolOptions {
   /** The operation of clips; the original union by default. */
@@ -75,9 +42,6 @@ export const REVERSED_PIN = "5a14224e38530d6629886f683ebd7cffddeb96b0474e7544578
 export const WEST_TWICE = pool({ clips: union(opd("west"), opd("west")) });
 
 export { ALPHA_T, CLIPS, CLIPS_T, SITES_T, clipsAt, clipsHex };
-
-// ---------------------------------------------------------------------------------------------
-// The hand model of one pair
 
 /** One clips row: the clip and its roles, left before right. */
 export interface PoolRow { readonly clip: Clip; readonly roles: [ordinal: 0 | 1, position: number][] }
@@ -114,9 +78,6 @@ export function poolModel(w: number, e: number, left: Clip[] = clipsAt(w), right
   }
   return { west: left, east: right, clips, alphabet: alphabetModel(w | e, clips.map((r) => r.clip)), positions, comparisons };
 }
-
-// ---------------------------------------------------------------------------------------------
-// Running, retaining and verifying
 
 export interface PoolRun {
   readonly west?: number;

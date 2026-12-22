@@ -1,10 +1,3 @@
-// Slice 4.8 (docs/alg2/4-8-calls.md), evidence 2 and 3: D and E's child of invocation cases §§1–2,
-// One and Two of §6 at Start, Withdraw and Restore, Window of §8 with its restrictions in both
-// orders under both selections (and the older 4.7 entry), and the controls of §§4, 7 and 14 against
-// the existing runner. Every expected item is the hand encoder's (./invocation-fixture.ts) from the
-// fields the cases state, checked against the published digests first; the existing runner is the
-// reference only for outputs, local links, earlier work and request order, as the brief allows.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { compareObservations, observationForm } from "../src/observation.ts";
@@ -77,9 +70,6 @@ function argumentsMatchRun(r: RunCallsResult) {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// A comparison with the existing runner
-
 interface Both {
   readonly selection: () => ReturnType<typeof selectionOf>;
   readonly args: () => [string, Value][];
@@ -92,11 +82,6 @@ interface Both {
   readonly assignments?: readonly Assignment[];
   readonly restrictions?: readonly Restriction[];
 }
-/**
- * Run the existing observed runner (Candidates for Basis and Replay) and the new entry on fresh
- * tables. Require the same outcome, observation, results, request order and program work, and the
- * same decisions apart from the new entry's execution decision fields.
- */
 function againstRunner(o: Both): { r: RunCallsResult; old: ObservedResult } {
   const lowLevel = o.level === "answer" ? "answer" : "candidates";
   const oldLog: Call[] = [];
@@ -131,9 +116,6 @@ function againstRunner(o: Both): { r: RunCallsResult; old: ObservedResult } {
   return { r, old };
 }
 
-// ---------------------------------------------------------------------------------------------
-// §1 D and §2 E's child
-
 describe("invocations §§1–2: D and E's child", () => {
   const R = () => pairValue(R_ARG);
   test("C enters P at 0: D, 80 octets, with the parent digest binding the publication; the same answer as the runner", () => {
@@ -163,9 +145,6 @@ describe("invocations §§1–2: D and E's child", () => {
     assert.deepEqual(items(r), [want]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §6 One and Two
 
 const ONE_SEL = () => selectionOf(ONE, [hex(POLICY)], [choiceOf([], JONE, PIN.ONE, ONE_PUB)]);
 const labArgs = (edition: 1 | 2 = 1): [string, Value][] => [["report", value(REPORT)], ["budget", value(BUDGET)], ["g", value(G[edition])]];
@@ -222,9 +201,6 @@ describe("invocations §6: One and Two at Start, Withdraw and Restore", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// §8 Window
-
 describe("invocations §8: Window, restrictions as given and reversed, under both selections", () => {
   const WINDOW_ROOT = clean(rootHex(EIGHT_SPECS.window));
   const PARENT_ITEM = clean(callHex(sha(WINDOW_ROOT), 2, [qBN]));
@@ -257,7 +233,6 @@ describe("invocations §8: Window, restrictions as given and reversed, under bot
       } else {
         assert.deepEqual(items(ra), []);
       }
-      // The older 4.7 entry: identical decisions apart from recordCalls, and identical root bytes.
       const c: Decision[] = [];
       const d: Decision[] = [];
       const bind = (rs: Restriction[], seen: Decision[]) => bindRoot(selectionOf(WINDOW, [PARENT, COMPARE]), ARGS(), answers, [], "replay", false,
@@ -296,8 +271,6 @@ describe("invocations §8: Window, restrictions as given and reversed, under bot
     assert.equal(compareCall(t, 0, claim(COMPARE0)), false);
   });
 });
-// ---------------------------------------------------------------------------------------------
-// Controls of §§3, 4, 7 and 14
 
 /** A metadata column with routes that are read by the execution preflight but never called. */
 const quiet = (spec: Parameters<typeof col>[0], armed?: Armed) => {
@@ -459,9 +432,6 @@ describe("controls: the cross-call contradiction and a correction inside a child
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §7 Connect and Loose, designations at every level, and the execution decision's coverage
 
 describe("invocations §7: Connect at 05 and Loose at 01 enter no call; the same roots as 4.7", () => {
   test("Replay with contributors designated: the published roots, no entries, the runner's outputs, uses and work", () => {

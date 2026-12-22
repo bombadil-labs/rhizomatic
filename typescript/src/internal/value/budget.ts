@@ -1,4 +1,4 @@
-// The local allowances that one operation, rule or program run shares: spec/alg2/07-relations.md §6.
+// Local allowances shared across an operation, rule or program run: spec/alg2/07-relations.md §6.
 
 import { ExecutionLimit } from "../../restricted.ts";
 import {
@@ -8,21 +8,8 @@ import { type Ty, typeLevels, typeNodes } from "./rep.ts";
 
 /** Type-node visits of structural type equality in one call of checkExpression, inclusive. */
 export const MAX_CHECK_VISITS = 1_048_576;
-/**
- * Octets of conversion (docs/alg2/3-58-bytes.md, "Work and local limits"), inclusive: one
- * allowance per program execution or Basis calculation, shared by every reached octets selection
- * across rows, instructions, arguments, children and corrections. Outside programs, one per
- * standalone expression, operation, values run, summary or rule budget (all pairs of that budget
- * included), and one per inspection preparation. A TypeScript resource limit only.
- */
 export const MAX_CONVERSION_OCTETS = 1_048_576;
 
-/**
- * A program owns these allowances separately from the meter, which can span nested runs: its
- * executed expression occurrences and, for expand, join, attach (docs/alg2/3-60-unique.md) and summarize together
- * (docs/alg2/3-44-threshold.md, "Work and storage"), the expanded result nodes of every completed
- * instruction across all instances.
- */
 export interface ProgramOccurrences {
   readonly limit: number;
   remaining: number;
@@ -32,10 +19,6 @@ export interface ProgramOccurrences {
   octets: number;
 }
 
-/**
- * The size ceiling of one expand, join, attach or summarize in a program: the smaller of the operation's
- * own 65,536 nodes and what the run has left. Elsewhere the operation's own ceiling alone.
- */
 export function nodeCeiling(program: ProgramOccurrences | undefined): number {
   return program === undefined ? MAX_NODES : Math.min(MAX_NODES, program.nodes);
 }
@@ -87,15 +70,8 @@ export interface Comparisons {
   readonly sets?: true;
 }
 
-/**
- * Comparison components for the Set constructors of one root expression evaluation, inclusive
- * (docs/alg2/3-52-collection-items.md, "Local costs"), where no operation or rule allowance exists:
- * one runExpression call or the evaluation of one value argument at a call site. Every Set
- * constructor of that evaluation shares it. Nothing else draws on it.
- */
 export const MAX_SET_COMPONENTS = 1_048_576;
 
-/** Shared by every row and comparison of one operation. Meters only accumulate work. */
 export interface RunBudget extends ArithmeticBudget, Comparisons {
   steps: number;
   /** The result size ceiling of an expand, join, attach or summarize: see nodeCeiling. */

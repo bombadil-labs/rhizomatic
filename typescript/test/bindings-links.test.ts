@@ -1,26 +1,3 @@
-// Slice 4.31 (docs/alg2/4-31-bindings.md), evidence 3 and the traces of 4: from Relay's early and late
-// and from Window's limited n back to the rows that support them, on a run and on the calculation of
-// a Basis after its bytes travel. Every position is written down from the program texts of
-// invocations §14 and program bytes §§10–11 first.
-//
-// Derivation, for the Rust export:
-//   Relay 2121  early (output 3) and late (output 2) both name the call's keep. The call is
-//               instruction 1; keep is Filter's instruction 0, whose row 0 is row 0 of its argument,
-//               which is Relay's instruction 0, whose row 0 is row 1 of r: the true row. The false row
-//               is refused by Relay's own filter and never reaches Filter.
-//   paths       the publication is chosen at import path [0] (Relay has one import, ordinal 0). The
-//               restriction and the child are at instruction path [1] (the call is ordinal 1).
-//   Relay 1200  neither output demands instruction 1. The restriction still binds C, so the
-//               invocation and the revisions keep it, and the Basis has nothing to say about it.
-//   Window n    limited ← ask.viaChanges ← Parent back.again ← Compare v at check, instruction 2 of
-//               [2,1], row 0 ← demand 0 ← D n (table 3), or M n (table 5) without the last
-//               restriction. The key n came through ids from h row 0 at [2,1], from D n at 2/1/0.
-//   derivations check at [2,1]: position 0 of maps at [2], then 1 of catalog. look at [2,1] and check at
-//               [2,0]: position 0 of changes, then 1 of catalog. In maps position 0 is M; the last
-//               restriction is what makes it D. In changes it is D already.
-//   uses        flat positions: 0–3, 4–5, 6–7, 8–9, 10 over the five reads. D b is used at 6 and 8, D n
-//               at 7, 9 and 10 with the restriction, M n at 3, 5 and 10 without it.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisPublication, basisPublications, basisRequest, basisRestriction, basisRestrictions } from "../src/basis.ts";
@@ -54,9 +31,6 @@ const payload = (v: Value) => arrayItems(enc(v))[4]!;
 const rows = (v: Value) => arrayItems(payload(v));
 const relay = (x: Partial<RelayRow> = {}): RelayRow => ({ digits: "2121", level: "replay", published: true, parent: 0, b: "11", context: "empty", ...x });
 const RELAY_GRAPH = lazyValue(() => graphOf(RELAY, [FILTER]));
-
-// ---------------------------------------------------------------------------------------------
-// §59: Relay
 
 /** What Relay's call and the two filters did, on a run or in a calculation. */
 interface RelayPath {
@@ -215,9 +189,6 @@ describe("§59: a substituted Basis", () => {
     });
   }
 });
-
-// ---------------------------------------------------------------------------------------------
-// §60: Window
 
 /** The five reads by hand: site, instance path, slot, table entries of its uses, and the uses that missed. */
 interface Read { readonly site: string; readonly uses: readonly number[]; readonly misses: readonly number[]; readonly value: string }

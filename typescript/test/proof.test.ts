@@ -1,10 +1,3 @@
-// Slice 1B.2 (docs/alg2/1b-2-proofs.md): sign and check one assertion.
-//
-// The corpus check projects the 70 body, sign and verify rows of vectors/alg2/claim.json and runs
-// the command on them. file.test.ts runs the full suite of 101. Expected octets below are
-// transcribed from vectors/alg2/proofs.md, vectors/alg2/claim.md and the brief, never computed by
-// the witness. The two seeds are the published RFC 8032 §7.1 test seeds. SEED_X is disposable.
-
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, test } from "node:test";
@@ -73,8 +66,6 @@ function signed(body: Uint8Array, mode: SignMode, seed: Uint8Array): string {
   const result = signAssertion(body, mode, seed);
   return result.ok ? `ok ${hex(result.message)} ${hex(result.proof)}` : result.reason;
 }
-
-// ---------------------------------------------------------------------------------------------
 
 const sliceRows = corpusRows.filter(([, operation]) => ["body", "sign", "verify"].includes(operation));
 
@@ -210,8 +201,6 @@ describe("the claim runner command with sign and verify rows", () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
 
 describe("signing", () => {
   test("author signing of A and B by K gives the published messages and proofs", () => {

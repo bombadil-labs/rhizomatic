@@ -1,5 +1,4 @@
-// Inspection of the corrections of a calculation, with their endpoint fields and source pointers:
-// spec/alg2/08-discovery.md §§3–6.
+// Inspection of corrections in a Basis calculation: spec/alg2/08-discovery.md §§3–6.
 
 import {
   type CheckedRule, ExpressionWork, type ItemInspection, RULE_LIMITS, type RuleDisposition,
@@ -17,9 +16,6 @@ import {
   type BasisCalculation, copy, type CorrectionRun, type EndpointReadRun, position,
   type SourceReadRun, stateOf,
 } from "./state.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Inspection of corrections (docs/alg2/4-13-incoming.md, "Links and work")
 
 export interface CalculationIncomingUseFields {
   readonly correction: number;
@@ -172,7 +168,6 @@ export function calculationPair(x: BasisCalculation, c: number, p: number): Calc
   };
 }
 
-/** One exists site of pair p (docs/alg2/3-48-program-grants.md, "Follow demand in both directions"). */
 export interface CalculationExistsFields {
   /** The operand position in the correction (2 + appearance), its checked link and its actual Value. */
   readonly operand: number;
@@ -184,11 +179,6 @@ export interface CalculationExistsFields {
   readonly group: number[];
   readonly hits: number[];
 }
-/**
- * Exists site `site` of test `test` at pair p of correction c, or null for a site of another kind.
- * Direct reads of what the calculation retained: the operand link and Value of this instance, the
- * key, the group and the hits. Bad positions throw RangeError and a forged handle TypeError.
- */
 export function calculationExists(x: BasisCalculation, c: number, p: number, test: number, site: number): CalculationExistsFields | null {
   const k = correctionOf(x, c);
   const r = k.pairs[position(p, k.pairs.length)]!;
@@ -208,7 +198,6 @@ export function calculationExistsRow(x: BasisCalculation, c: number, p: number, 
   return calculationExistsRow0(k.rule, r.judged, test, site, row);
 }
 
-/** One correlate site of pair p (docs/alg2/3-49-program-correlate.md, "One read can give different witnesses"). */
 export interface CalculationCorrelateFields {
   /** The operand position in the correction (2 + appearance), its checked link and its actual Value. */
   readonly operand: number;
@@ -225,12 +214,6 @@ export interface CalculationCorrelateFields {
   /** Each union row with at least one combination, once, ascending. */
   readonly pointers: number[];
 }
-/**
- * Correlate site `site` of test `test` at pair p of correction c, or null for a site of another kind.
- * Direct reads of what the calculation retained: the operand link and Value of this instance, the
- * pair's source read and every hit. calculationCorrelatePointer gives each union row's key, group and
- * hits; calculationSourceRow its copies. Bad positions throw RangeError and a forged handle TypeError.
- */
 export function calculationCorrelate(x: BasisCalculation, c: number, p: number, test: number, site: number): CalculationCorrelateFields | null {
   const k = correctionOf(x, c);
   const at = position(p, k.pairs.length);
@@ -261,12 +244,6 @@ export function calculationCorrelateRow(x: BasisCalculation, c: number, p: numbe
   return calculationCorrelateRow0(k.rule, r.judged, test, site, j);
 }
 
-/**
- * The item links of the outer expression of test `test` at pair p of correction c
- * (docs/alg2/3-55-rule-items.md), in the numbering of calculationPair, on the received inputs. Checked
- * in order: the calculation, the meter and the limits (TypeError), the correction, the pair and the
- * test (RangeError). See judgmentTestItems of ../../value.ts.
- */
 export function calculationTestItems(
   x: BasisCalculation, c: number, p: number, test: number, meter: ExpressionWork = new ExpressionWork(), limits: RuleLimits = RULE_LIMITS,
 ): ItemInspection<"rule"> {
@@ -278,14 +255,6 @@ export function calculationTestItems(
   return calculationRuleTest(k.rule, k.pairs[at]!.judged, { correction: ci, pair: at, instance: k.instance, instruction: k.instruction }, budget, test);
 }
 
-/**
- * The item links of one root of site `site` of test `test` at pair p of correction c
- * (docs/alg2/3-55-rule-items.md) on the row its form saw in this calculation, or null for a
- * predicate coordinate in range but outside the equal group. Checked in order: the calculation, the
- * meter and the limits (TypeError), the correction and the pair (RangeError), then as
- * judgmentSiteItems of ../../value.ts: test and site (RangeError), root (TypeError), the coordinates'
- * arity (TypeError) and each coordinate (RangeError).
- */
 export function calculationSiteItems(
   x: BasisCalculation, c: number, p: number, test: number, site: number, root: RuleRoot, coordinates: readonly number[],
   meter: ExpressionWork = new ExpressionWork(), limits: RuleLimits = RULE_LIMITS,
@@ -363,9 +332,6 @@ export function calculationDecision(x: BasisCalculation, c: number, row: number)
   return k.decisionPair[position(row, k.decisionPair.length)]!;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Inspection of endpoint fields (docs/alg2/4-14-endpoints.md, "Inspection")
-
 const FIELDS = Object.freeze(["sourceHeader", "sourceSigners", "targetHeader", "targetSigners"] as const);
 export type EndpointField = (typeof FIELDS)[number];
 
@@ -373,11 +339,7 @@ function endpointReadOf(k: CorrectionRun, r: unknown): EndpointReadRun {
   return k.endpointReads[position(r, k.endpointReads.length)]!;
 }
 
-/**
- * Field f (0 sourceHeader, 1 sourceSigners, 2 targetHeader, 3 targetSigners) of pair p of
- * correction c: unselected, or the endpoint read answering it and the shared Value it supplied,
- * None and the empty Set included.
- */
+/** Field f: 0 = sourceHeader, 1 = sourceSigners, 2 = targetHeader, 3 = targetSigners. */
 export function calculationPairField(x: BasisCalculation, c: number, p: number, f: number):
   { readonly selected: false; readonly field: EndpointField } | { readonly selected: true; readonly field: EndpointField; readonly read: number; readonly value: Value } {
   const k = correctionOf(x, c);
@@ -489,19 +451,10 @@ export function calculationEndpointRow(x: BasisCalculation, c: number, r: number
   return { element: read.projection.rowElements[at]!, contributors: out };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Inspection of source pointers (docs/alg2/4-15-source-pointers.md, "What a recipient can follow")
-
 function sourceReadOf(k: CorrectionRun, r: unknown): SourceReadRun {
   return k.sourceReads[position(r, k.sourceReads.length)]!;
 }
 
-/**
- * Site `site` of test `test` at pair p of correction c: its kind, read from the checked plan, and
- * its hits in ascending order in its own domain, the empty list included. A matching hit is a
- * member of the pair's group (calculationMember); a pointer hit is a union row of the pair's source
- * read (calculationSourceRow).
- */
 export function calculationSite(x: BasisCalculation, c: number, p: number, test: number, site: number): { readonly kind: SiteKind; readonly hits: number[] } {
   const k = correctionOf(x, c);
   const r = k.pairs[position(p, k.pairs.length)]!;

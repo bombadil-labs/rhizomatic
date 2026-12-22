@@ -1,41 +1,4 @@
-// Who cited this assertion? One authorized whole discovery (spec/alg2/08-discovery.md §§1–2, 5 and
-// 7 with 04 and 06), under the local policy of docs/alg2/3-26-whole.md. Whole-and-parts discovery
-// (docs/alg2/3-27-parts.md) is a separate call; see its section below.
-//
-// discover takes a checked seed relation Set({ref Ref}), a checked role relation Set({role Text}),
-// one common clock, one ordered flattened slot of 3.24 columns and an optional DemandsWork. The
-// caller has checked the instruction, established every binding and authorized the incoming
-// lookups, including the recursive disclosure of keys. No prior observation enters the call.
-//
-// The seeds are queued in typed order and marked on entry. At each reached Ref t, in role order
-// then slot order, the reader strictly asks incoming at {role, target = Ref(t)}, omitting the
-// context. All r × c questions of one Ref are built and sized before its first callback; then the
-// three 3.24 passes run for that Ref: all pins, all answers, then evidence and the 3.19 check in
-// demand order. Each individually valid response, in that order, and each of its rows in typed
-// order, can reach its citing Ref (Pointer.ref), queued at its first encounter only. Nothing else
-// is followed: not a pointer found only in a witness body, the target of a row, a candidate of a
-// failed request or any part of an invalid response. Leaves are visited too.
-//
-// One 3.20 comparison continues across all visits: every reached coverage body, every accepted
-// strict candidate, failures included, and the inventory qualifications. A known identity
-// conflict refuses at once. Otherwise exploration finishes, then any failed request or
-// disagreement gives incomplete. If none, 3.21 runs once over the whole closure before any result
-// is assembled. No failure on one branch can cut off a valid path on another.
-//
-// On success the result is the checked Set(Pointer), ordered and distinct by the five chapter 04
-// fields. The run retains the seeds, roles, the reached Set({ref Ref}), the visit order, the names
-// in slot order and the checked strict Demands in visit order. Demand (i × r + j) × c + k belongs
-// to visit i, role j and component k. Each output position lists all its (demand, local row)
-// contributors in demand order: follow one with demandAt to q and its evidence, and rowEvidence to
-// the exact pointer. Completed misses are listed directly. No path is ever enumerated.
-//
-// Misuse throws TypeError: forged seeds, roles or meter, then the exact schemas, the clock, the
-// slot, each column as in 3.24 and duplicate names. A local limit throws ExecutionLimit with no
-// result: more than 1,024 columns, the 3.24 prefix and cutoff ceilings, and the 3.20 ceilings over
-// the whole instruction (1,024 demands, reserved r × c per reached Ref; 4,096 roster entries;
-// 65,536 members; 4,096 candidates; 16,777,216 delivered octets including every q), and a result
-// or reached Set above 65,536 nodes. A semantic refusal returns only its reason. Exceptions from
-// getters and callbacks propagate unchanged; a host stop has no semantic result.
+// Authorized whole and whole-and-parts discovery: spec/alg2/08-discovery.md §§1–2, 5 and 7.
 
 import { DemandsWork, type Demands, demandAt, demandCount } from "./demands.ts";
 import { compareDiscovery, compareDiscoveryParts } from "./internal/comparison.ts";
@@ -134,10 +97,6 @@ export function isDiscovery(x: unknown): x is Discovery {
   }
 }
 
-/**
- * Discovers every whole citation reachable from the seeds (see the module comment). Every check
- * and column snapshot comes before the first callback; the meter receives every count.
- */
 export function discover(
   seeds: Value,
   roles: Value,
@@ -213,10 +172,6 @@ export function discoveryVisit(run: Discovery, visit: number): Uint8Array {
   return new Uint8Array(s.visits[namedPosition(visit, s.visits.length, "a visit")]!);
 }
 
-/**
- * The demand of visit i, role j and component k, (i × r + j) × c + k, with the size of its own
- * response, zero for a completed miss. Follow the demand with demandAt on the retained Demands.
- */
 export function discoveryDemand(run: Discovery, visit: number, role: number, component: number): DiscoveryDemandLink {
   const s = open(run);
   const i = namedPosition(visit, s.visits.length, "a visit");
@@ -231,51 +186,11 @@ export function discoveryMisses(run: Discovery): number[] {
   return Array.from(open(run).misses);
 }
 
-/**
- * The contributors of the result Pointer at a zero-based position, in ascending demand order.
- * Copying is proportional to the group.
- */
 export function discoveryContributors(run: Discovery, row: number): Contribution[] {
   const s = open(run);
   const r = namedPosition(row, s.starts.length - 1, "a result position");
   return contributionsOf(s.starts, s.pairDemands, s.pairRows, r);
 }
-
-// ---------------------------------------------------------------------------------------------
-// Who cited this inference? Whole-and-parts discovery (spec/alg2/08-discovery.md §2 in mode
-// whole-and-parts, under docs/alg2/3-27-parts.md).
-//
-// discoverParts takes the same operands as discover. The caller has also authorized strict
-// pointers reads and the recursive disclosure of positions to every component. The preflight and
-// ownership rules are those of discover. With r roles and c columns, c × (1 + r) demands are
-// reserved for each Ref before it is queued, the seed product checked together; zero roles reserve
-// nothing and visit nothing.
-//
-// At each reached Ref t, leaves included, two batches in order, each with the three passes of 3.24
-// and all its questions built and sized before its first callback. First strict pointers at
-// {ref = t} on every column in slot order. The distinct position values of the rows of individually
-// valid pointers responses are the exposed positions, each with all its (demand, local row)
-// contributors; the same position from two stores is one target. Nothing else exposes a position:
-// not a witness body, a row ordinal, a role, a context or the pointer's own target. Then p × r × c
-// more demands are reserved for p exposed positions, and strict incoming is asked at Ref(t), then
-// at Occurrence(t, i) for each exposed i in increasing numeric order; at each target every role in
-// Text order, then every column in slot order, with exactly {role, target} and no context. A
-// failed or empty pointers answer exposes nothing but never removes the whole target or a
-// position exposed elsewhere. Only rows of individually valid incoming responses emit citations;
-// each citing Ref joins the same queue as in discover.
-//
-// One 3.20 comparison runs across both indexes and all visits. A known identity conflict refuses at
-// once. Otherwise exploration finishes, then any failed request or disagreement gives incomplete.
-// If none, 3.21 runs once over every strict demand of both indexes before any result is assembled.
-//
-// Visit i has c pointers demands from its first demand f_i, then demand
-// f_i + c + (target × r + role) × c + component for target 0, the whole Ref, and target 1 + x for
-// the exposed position at zero-based rank x in increasing numeric order. Demand numbers count both batches from zero. The
-// result is the checked Set(Pointer) of the incoming hits alone, each row leading to all its
-// (demand, local row) contributors in demand order. Each target leads to its pointers
-// contributors, each demand back to its visit, index, target, role and component, all by direct
-// access. Misuse throws TypeError, a bad inspection position RangeError, a local limit
-// ExecutionLimit with no result. Host exceptions propagate unchanged.
 
 /** The demands, sizes and misses of State cover both indexes here; its contributors are the incoming ones. */
 interface PartsState extends State {
@@ -360,10 +275,6 @@ export function isPartsDiscovery(x: unknown): x is PartsDiscovery {
   }
 }
 
-/**
- * Discovers every citation of a reached Ref or of a position exposed by a pointers answer (see the
- * section comment). Every check and column snapshot comes before the first callback.
- */
 export function discoverParts(
   seeds: Value,
   roles: Value,
@@ -496,10 +407,6 @@ export function partsVisit(run: PartsDiscovery, visit: number): PartsVisitFields
   });
 }
 
-/**
- * Target x of a visit: 0 is the whole Ref, 1 + e the e-th exposed position in increasing order.
- * A fresh copy of the containing Ref, the position and its pointers contributors in demand order.
- */
 export function partsTarget(run: PartsDiscovery, visit: number, target: number): PartsTargetFields {
   const s = openParts(run);
   const i = namedPosition(visit, s.visits.length, "a visit");

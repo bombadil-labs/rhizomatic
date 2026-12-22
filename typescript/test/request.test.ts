@@ -1,12 +1,3 @@
-// Slice 3.16 (docs/alg2/3-16-requests.md): exact standalone requests and their result types
-// (spec/alg2/06-receipts.md §§1 and 4, 04 §2, 05 §§1–4).
-//
-// Expected octets come from vectors/alg2/receipts.md, typed-bytes.md and coverage.md §3, or are
-// assembled here by a small hand encoder written from 02 §1 and 06 §1. That encoder shares no
-// code with the witness. Every published length and transcription digest is checked against the
-// hand bytes first; only then is the witness compared with them. Keys are built from their
-// abstract description with makeValue. Counts are derived by hand from the brief.
-
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
@@ -30,9 +21,6 @@ import { decodeValue, encodeValue, hasType, isValue, makeValue, Value, ValueWork
 import { bs, clean, hd, hex, int, NULL, sha, tx } from "./hand.ts";
 import { A_REF } from "./helpers/cbor.ts";
 import { key, none, option, record, ref, set, some, T, target, text, type Ty } from "./helpers/types.ts";
-
-// ---------------------------------------------------------------------------------------------
-// A hand encoder for test inputs (02 §1). Hex strings in, hex strings out.
 
 const unhex = (s: string): Uint8Array => {
   const clean = s.replace(/\s+/g, "");
@@ -79,9 +67,6 @@ function handQ(q: HandQ): string {
 }
 const refPair = (r: string) => pair(tREC(["ref", tREF]), ar(bs(r)));
 const tgtRef = (r: string) => ar("06", bs(r));
-
-// ---------------------------------------------------------------------------------------------
-// Fixtures
 
 const K_HEX = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
 const L = "at://did:web:lab.example.com/org.example.run/Run-1";
@@ -189,9 +174,6 @@ function agree(input: RequestInput, handHex: string, length: number, digest: str
   assert.equal(hex(encodeRequest(make(b))), hex(expected));
   return decoded;
 }
-
-// ---------------------------------------------------------------------------------------------
-// receipts §1
 
 const Q1 = `8a 72 7268697a6f6d617469632e72657175657374 02 69 707265766965772e31
   4153 4101 4150 80 f6 64 626f6479
@@ -310,9 +292,6 @@ describe("receipts §1 question", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// receipts §4
-
 const SRC: Record<string, string> = { R: "52", E: "45", M: "4d", A: "41" };
 const REV: Record<string, string> = { R: "01", E: "01", M: "02", A: "01" };
 
@@ -341,7 +320,6 @@ const ROWS: Row[] = [
   { src: "A", index: "proof", body: "n", length: 90, digest: "0501deb296865adc6985d6e0a4e7badb2f755f17676a0cd08fb8d46636e0d8e3" },
 ];
 
-/** Context None for measurement and budget; omitted for negates. */
 const contextOf = (role?: string) => (role === "measurement" || role === "budget" ? null : undefined);
 
 function rowHand(row: Row, revision = REV[row.src]!): string {
@@ -487,9 +465,6 @@ describe("receipts §4 which question did the archive answer", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Exact keys from coverage §3, coordinates and Target variants
-
 describe("coverage §3 keys and one-byte coordinate changes", () => {
   const ENTITY: Target = { kind: "entity", name: unhex("41") };
   const run = (k: Value) => make(base({ source: unhex("52"), index: "incoming", key: k }));
@@ -585,9 +560,6 @@ describe("coverage §3 keys and one-byte coordinate changes", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Ownership and reads
-
 describe("ownership, shared storage, offsets and single reads", () => {
   test("mutating supplied arrays after construction changes nothing", () => {
     const source = unhex("53");
@@ -667,8 +639,6 @@ describe("ownership, shared storage, offsets and single reads", () => {
     assert.equal(hex(input), clean(Q1));
   });
 
-  // A prototype lookup during the key decoder's meter check can run caller code.
-  // Changing history to Time(0) even leaves a valid request, with a different identity.
   for (const [field, offset] of [["clock", 38], ["array head", 0], ["last Ref octet", 88]] as const) {
     test(`key meter prototype cannot change the retained ${field}`, () => {
       const input = unhex(Q1);
@@ -743,9 +713,6 @@ describe("ownership, shared storage, offsets and single reads", () => {
     assert.deepEqual(reads, ["q.key", "q.generation"]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Refusals and API misuse
 
 describe("refusals", () => {
   const q1 = clean(Q1);
@@ -900,9 +867,6 @@ describe("refusals", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Limits and work
-
 describe("limits and work", () => {
   test("§1 costs on each path, counted by hand", () => {
     const d = new RequestWork();
@@ -1056,7 +1020,6 @@ describe("limits and work", () => {
       assert.ok(sameRequest(make(inspectRequest(q), m), q));
       assert.equal(m.work.fractions, FRACTION_BUDGET);
       assert.throws(() => decodeRequest(bytes, m), ExecutionLimit);
-      // Built from abstract fields on a separate key meter, the request matches the wire.
       const k = incomingKey({ kind: "number", numerator: x, denominator: x + 1n });
       const built = make(base({ index: "incoming", key: k }));
       assert.equal(hex(encodeRequest(built)), hex(bytes));
@@ -1069,9 +1032,6 @@ describe("limits and work", () => {
     });
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Named faults (docs/alg2/3-16-requests.md, evidence 6). Each test catches one named mutant.
 
 describe("named faults", () => {
   test("fault: checking profile before framing", () => {

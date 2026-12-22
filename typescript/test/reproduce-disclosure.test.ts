@@ -1,14 +1,3 @@
-// Slice 4.20 (docs/alg2/4-20-verify-replay.md), evidence 3: vectors/alg2/replay.md §19 with the
-// premises of handoff §1, and §§5, 14 and 16 with the full tables. One at Withdraw comes from the
-// committed file; the recipient's choices, rosters and holdings from the handoff fixture's stores
-// (each question's committed response and the bodies behind its rows), never from the claimed items.
-// Every edit is made here by hand and accepted only at its published length and digest. Every
-// original route is armed to throw.
-//
-// Why check support when the original request asked only for Answer? A pass confirms every byte of
-// the Basis, its designated candidates included, even at Answer: the requested level controls
-// disclosure, not the bytes a holder needs to reproduce. Emptying the support Set breaks all four.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes } from "../src/basis.ts";

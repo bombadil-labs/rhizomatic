@@ -1,15 +1,3 @@
-// The exchange of slice 4.26 (docs/alg2/4-26-at-handoff.md, steps 1–4), shared by the guarded child
-// ./at-handoff-generate.ts and the in-process cases. Each step hands the next only what the brief
-// allows:
-// - publish: the trusted local steps. The AT sender gets a copy of One's file and, for Y, a separately
-//   framed file of just 24 and 21, each with its own grant (./at-handoff-sender.ts).
-// - streamOf: copies of the individual record deliveries in the order of a plan; binary or JSON per
-//   step; DIDs, collection and reported revisions stipulated. Nothing else travels.
-// - receive: the reader (./at-handoff-reader.ts) on copies of a prefix, with its own choices.
-// - checkSummary and forkSummary: the 4.22 and 4.23 consumers, unchanged, on a fresh copy of the
-//   recovered bytes and their own inputs, after the deliveries are closed. Their reports are reduced
-//   to plain data here for comparison with the expectations of ./at-handoff-fixture.ts.
-
 import { encodeFile, readFile } from "../src/file.ts";
 import { projectBasis } from "../src/basis.ts";
 import { evaluationAuthentication, evaluationAuthentications } from "../src/replay.ts";
@@ -21,9 +9,6 @@ import type { Explanation } from "../trials/handoff/explain.ts";
 import { COLLECTION, digestOf, hexOf, REVISION, type Step, vector, X, Y } from "./at-handoff-fixture.ts";
 import { type Choice, type Delivery, intake, type ReaderLimits, ReaderWork, recover, type Recovery, type Attempt, LIMITS as READER_LIMITS } from "./at-handoff-reader.ts";
 import { fileDigest, type Grant, keysIn, type Released, send, type Sent, SenderWork } from "./at-handoff-sender.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Step 1
 
 export interface Published {
   readonly x: Sent;
@@ -52,9 +37,6 @@ export function publish(file: Uint8Array, grants?: readonly Grant[]): Published 
   return { x, y, yFile, work: { x: wx, y: wy } };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Step 2
-
 /** One delivery of a released record, as fresh copies. */
 export function deliveryOf(r: Released, s: Sent & { ok: true }, representation: "binary" | "json"): Delivery {
   return {
@@ -78,9 +60,6 @@ export function streamOf(p: Published, plan: readonly Step[], file: Uint8Array):
   });
 }
 
-// ---------------------------------------------------------------------------------------------
-// Step 3
-
 export interface Received {
   readonly ok: boolean;
   readonly reason: string;
@@ -96,9 +75,6 @@ export function receive(list: readonly Delivery[], choice: Choice, limits: Reade
   const recovery = recover(r.index, choice, work, limits);
   return { ok: recovery.ok, reason: recovery.reason, attempts: r.attempts, recovery, closed: r.deliveries.closed, work };
 }
-
-// ---------------------------------------------------------------------------------------------
-// Step 4
 
 const CONTEXT_PATHS = { pins: "handoff/withdraw-pins.json", roster: "lab/roster-1.cbor", rosterProof: "lab/proof-1.cbor", publicationProof: "handoff/publication-proof.cbor" } as const;
 /** T's own context inputs, read apart from every delivery (handoff §6). */

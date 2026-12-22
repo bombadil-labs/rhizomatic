@@ -1,10 +1,3 @@
-// Slice 1B.3 (docs/alg2/1b-3-files.md): exchange one signed claim in files.
-//
-// The corpus check runs the full claim-1 suite of 101 rows through the command. Expected octets,
-// lengths and digests below are transcribed from vectors/alg2/files.md, vectors/alg2/proofs.md,
-// vectors/alg2/claim.md and the brief, never computed by the witness. Test files are assembled
-// here by hand from those literal headers and members, in the order the vectors state.
-
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -68,14 +61,6 @@ const head = (major: number, n: number): string =>
 const fileOf = (...members: Uint8Array[]): Uint8Array =>
   cat(PREFIX, head(4, members.length), ...members.flatMap((m) => [head(2, m.length), m]));
 
-/**
- * Program P of program-bytes.md §1 with one batch slot ["s","batch"] in place of its empty slot
- * section: 81 82 6173 65 6261746368 (ten octets) replaces 80, 110 + 9 = 119 octets. A batch slot was the
- * last deferred program form of this witness (11 §1 lists the mode); superseded slice 4.21 checked every
- * domain, so it was the genuine local stop that replaced the earlier unimplemented member checks
- * below. Slice 3.65 (docs/alg2/3-65-census.md) checks batch slots: this member is now an accepted
- * program, and no program member of this witness stops locally.
- */
 const BATCH_P = h(`88 72 ${text("rhizomatic.program")} ${BINDING}
   81 83 61 72 68 72656c6174696f6e 820d 820e 81 82 626f6b 00
   81 82 6173 65 6261746368
@@ -105,8 +90,6 @@ const fileOutcome = (bytes: Uint8Array, pin?: string): unknown => {
   if (!result.ok) return result.reason;
   return result.members.map(({ outcome }) => (outcome.kind === "refused" ? outcome.reason : outcome.kind));
 };
-
-// ---------------------------------------------------------------------------------------------
 
 describe("the full claim-1 suite through the command", () => {
   const expectedRows = corpusRows.map(([id, , , expected]) => [id, expected]);
@@ -239,11 +222,6 @@ describe("the claim runner command with file, export and receive rows", () => {
     );
   });
 
-  // Superseded by slice 4.21 (docs/alg2/4-21-file-members.md): every domain is checked, so the
-  // former unimplemented program member is now the ordinary refusal invalid-program at the root.
-  // The late host stop kept a genuine deferred form, a program with a batch slot, until slice 3.65
-  // (docs/alg2/3-65-census.md) checked batch slots. That member is now an accepted program, a row
-  // that differs from the claim-1 expectation; no program member reaches the late host stop.
   test("a batch program member in a file row is an accepted program, a mismatch against the claim-1 expectation (3.65)", () => {
     assert.equal(BATCH_P.length, 119);
     const run = runner(write("program.json", suite(changed("whole", (row) => (row[2] = [hex(fileOf(BATCH_P, A)), null])))));
@@ -271,8 +249,6 @@ describe("the claim runner command with file, export and receive rows", () => {
     assert.deepEqual(inventoryFailures(copy), ["digest", "receive count", "total"]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
 
 describe("the envelope of 16 §1", () => {
   test("the five files of files.md §1 have the published lengths and digests", () => {
@@ -316,7 +292,6 @@ describe("the envelope of 16 §1", () => {
   test("an extra file field is invalid-file before member inspection", () => {
     const extra = cat("85", hex(CLAIM).slice(2), "f6");
     assert.equal(fileOutcome(extra), "invalid-file");
-    // Even when a member would be inspected (formerly a local stop, 3.65 accepts it), nothing is inspected.
     assert.equal(fileOutcome(cat("85", hex(fileOf(BATCH_P)).slice(2), "f6")), "invalid-file");
   });
 
@@ -407,8 +382,6 @@ describe("members under 16 §2", () => {
   const unimplemented = (domain: string, generation = "02") =>
     h(`83 ${hex(Uint8Array.of(0x60 + domain.length))} ${text(domain)} ${generation} 69 707265766965772e31`);
 
-  // Superseded by slice 4.21: each of the ten later domains reaches its own standalone reader.
-  // files.md §4, "Check order", gives the short-item refusals in table order (vectors, not witness).
   test("the ten later domains: a short item reaches its reader; a wrong or missing binding is unsupported", () => {
     const shortRefusals: Record<string, string> = {
       "rhizomatic.value": "invalid-value",
@@ -486,8 +459,6 @@ describe("members under 16 §2", () => {
     );
   });
 
-  // Superseded by slice 4.21: the short program is an ordinary refusal, and BATCH_P was the stop.
-  // Slice 3.65 (docs/alg2/3-65-census.md) accepts BATCH_P as a program member.
   test("00 then a batch program: receive stops at the first member; inspection accepts the program (3.65)", () => {
     const file = fileOf(h("00"), BATCH_P);
     assert.deepEqual(portable(receiveClaim([file], h(A_REF))), ["invalid-encoding", 0, 0]);
@@ -562,8 +533,6 @@ describe("the one-count framing of 02 §1", () => {
     no("83 00 00 5b ffffffffffffffff");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
 
 describe("export of one signed claim under 16 §3", () => {
   test("A with P exports exactly claim.cbor; P, C, P2 and P again export the three-proof file", () => {
@@ -793,8 +762,6 @@ describe("unequal bodies at one Ref (01 §4), through the index receive uses", (
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
 
 describe("work on a small batch", () => {
   test("each delivered body is decoded once; each distinct relevant proof is checked once", () => {

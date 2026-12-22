@@ -1,27 +1,9 @@
-// One complete getRecord success body, offline: slice 2.4 (docs/alg2/2-4-at-reply.md), before the
-// AT JSON checks of slice 2.3 (at-json.ts) and spec/alg2/17-at-records.md §3.
-//
-// readRecordReply takes a repository DID the caller established, the requested record key and the
-// raw reply bytes. It requires one JSON object with exactly uri, cid and value, a uri naming that
-// exact location, and returns a Delivery for checkJsonCarrier or inspectJsonDelivery: the caller's
-// location, the decoded cid unchanged and an owned copy of the exact value token. It never parses
-// value into a tree, never reserializes it and never computes a CID. Any fault of the reply is the
-// local result `unavailable`, which supplies no delivery and establishes neither absence nor vacancy.
-//
-// The scan runs over the bytes, forward only, with an explicit stack of open containers inside
-// value. So no recursion over caller-controlled nesting. Inside value only the JSON grammar is
-// checked: duplicate names, unpaired surrogate escapes and numeric spellings stay for the record
-// reader to judge.
+// Offline getRecord reply parsing before AT JSON checks: spec/alg2/17-at-records.md §3.
 
 import { isUtf8 } from "node:buffer";
 import { boundedView, COLLECTION, validKey, type Delivery } from "./at.ts";
 import { ExecutionLimit, stableBytes, Work } from "./restricted.ts";
 
-/**
- * The local ceiling on the raw octets of one reply, inclusive: docs/alg2/2-4-at-reply.md step 1.
- * It leaves room for a record value of MAX_JSON octets and its wrapper. A private limit of this
- * witness, not a wire limit. Above it the read throws ExecutionLimit before any copy or parse.
- */
 export const MAX_REPLY = 1_048_576;
 
 /** A reply that passed: an unchecked delivery for the AT JSON carrier check. */
@@ -32,14 +14,6 @@ export type ReplyResult =
 const UNAVAILABLE: ReplyResult = Object.freeze({ ok: false, reason: "unavailable" });
 const strictUtf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
-/**
- * Reads one getRecord reply for the record `key` of the fixed collection in the repository `did`.
- *
- * A wrong argument kind, an empty DID or a key outside 17 §1 is a caller error (TypeError). The
- * DID's syntax and authority are the caller's. A reply above MAX_REPLY octets throws
- * ExecutionLimit. Otherwise the result is `unavailable` or a Delivery with no revision or blob.
- * The supplied octets are charged once to Work.framed before the UTF-8 check.
- */
 export function readRecordReply(did: string, key: string, reply: Uint8Array, work: Work = new Work()): ReplyResult {
   if (typeof did !== "string" || did === "") throw new TypeError("the DID must be a nonempty string");
   if (typeof key !== "string" || !validKey(key)) throw new TypeError("the record key must be 64 lowercase hex digits");
@@ -142,10 +116,7 @@ class ReplyReader {
     return { uri, cid, start, end };
   }
 
-  /**
-   * A wrapper string, its escapes decoded. Only Unicode scalar values: raw text is valid UTF-8,
-   * and an escaped surrogate must be one half of an escaped pair.
-   */
+  /** Decodes wrapper string escapes; requires valid UTF-8 and paired surrogate escapes. */
   #string(): string {
     this.#expect(0x22);
     const bytes = this.#bytes;
@@ -216,11 +187,7 @@ class ReplyReader {
     return value;
   }
 
-  /**
-   * One JSON value by the grammar of RFC 8259 §§2–7, checked and skipped. Open containers are kept
-   * on an explicit stack of one octet each, so storage grows with nesting, never the call stack.
-   * Duplicate names, unpaired surrogate escapes and numeric spellings are left as they are.
-   */
+  /** Iterative RFC 8259 value skip using an explicit 1-byte-per-container stack to avoid call-stack overflow. */
   #value(): void {
     const bytes = this.#bytes;
     let stack = new Uint8Array(64);

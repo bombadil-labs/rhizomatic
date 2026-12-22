@@ -1,9 +1,3 @@
-// Slice 4.10 (docs/alg2/4-10-produce-basis.md), evidence 4 and 5: denial, root sizing, route
-// failure, semantic refusal and Basis sizing crossed; host boundaries; each Basis ceiling fitted and
-// crossed; one fraction allowance for every pair; the Number guard on a filtered result; sorting and
-// link counts. Every size below is worked out by hand in the comment beside it from 14 §§1–2 and
-// 05 §1, or is a published value; nothing expected is computed by the witness.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { basisBytes, basisLength, BasisWork, decodeBasis } from "../src/basis.ts";
@@ -42,9 +36,6 @@ function limited(o: Inputs, limits = BASIS_LIMITS, rootLimits = ROOT_LIMITS, met
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Pair and S as small cases
-
 const pairCase = (c: 0 | 1 | 2, d: 0 | 1 | 2, o: Partial<Inputs> = {}): Inputs => {
   const a = arm();
   return {
@@ -53,9 +44,6 @@ const pairCase = (c: 0 | 1 | 2, d: 0 | 1 | 2, o: Partial<Inputs> = {}): Inputs =
     assignments: [["a", [0]], ["b", [1]]], ...o,
   };
 };
-
-// ---------------------------------------------------------------------------------------------
-// Fractions: one allowance across every pair (the brief's program)
 
 /** 2^k as a Number payload's integer: the bignum of 05 §1 when it exceeds 64 bits. */
 const big = (k: bigint) => k;
@@ -131,9 +119,6 @@ describe("the Number guard on actual neighbours of a filtered result", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Each ceiling fitted and crossed
-
 describe("Basis ceilings fitted and crossed by one", () => {
   // S of §2 through ./produce-requests.test.ts's store is costly to rebuild here; Pair with C and D
   // in state 1 gives two entries of one issuer each, two strict empty responses and 640 octets.
@@ -184,9 +169,6 @@ describe("Basis ceilings fitted and crossed by one", () => {
     assert.match(String(cross.thrown), /result record exceeds 65536/);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Crossing denial, root sizing, route failure, refusal and Basis sizing
 
 describe("which failure decides", () => {
   test("a semantic refusal beats a lowered Basis limit; a binding refusal beats it too", () => {
@@ -245,9 +227,6 @@ function ctxColumnPlain(n: "C" | "D") {
   const c = ctxColumn(n, 1, catalogStore(n, 1), [], a) as object;
   return Object.fromEntries(Object.entries(Object.getOwnPropertyDescriptors(c)).map(([k, d]) => [k, (d as PropertyDescriptor).get!()])) as never;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Host boundaries
 
 describe("host boundaries", () => {
   test("every callback and getter armed after execution: inspection, projection and links read none", () => {
@@ -350,9 +329,6 @@ describe("host boundaries", () => {
     assert.ok(decodeBasis(basisBytes(p.r.basis!)).ok);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Sorting and link counts
 
 describe("ordering and link work grows as N log N and lookups examine one position", () => {
   test("Pair with one entry used twice, then growing tables: comparisons within N ceil(log2 N), octets within (N + B) ceil(log2 N)", () => {

@@ -1,26 +1,3 @@
-// The AT sender of slice 4.26 (docs/alg2/4-26-at-handoff.md, exchange step 1): a trusted local step,
-// not a publisher. It receives only a copy of one chapter 16 file and the local publication choices,
-// and returns record deliveries for one stipulated DID, or nothing. No network, account, PDS,
-// signing or external write.
-//
-// In order, for one file and one DID:
-// 1. The private bounds, before the file is read: at most LIMITS.octets file octets, then (after
-//    readFile) at most LIMITS.members members. An excess is refused with no outcome.
-// 2. readFile, then every member in file order: prepareRecord and prepareJsonRecord, each with its
-//    own Work. Both encodings must agree: the same key, record CID and binary record, the key equal to
-//    the member's SHA-256, and each representation checked back through checkCarrier and
-//    checkJsonCarrier to the exact member. The inline decision is made per member (17 §1): data for
-//    1 through 32,768 octets, a blob above. The envelope itself is never wrapped.
-// 3. The separate grant for this exact selection at this DID: one Grant whose DID, file digest and
-//    key list in file order all equal this file's. A grant for another DID or file gives nothing.
-// 4. Only after every member check and the grant: release, in file order. A refusal at any step
-//    releases nothing.
-//
-// Work (SenderWork): files and file octets read, members prepared, binary and JSON record octets,
-// octets compared between the two encodings, grants asked and matched, records released, and the
-// Work meters for the file, preparations and carrier checks (meters). Outside the counters:
-// the caller's copy of the file, the key strings and this module's result arrays.
-
 import { checkCarrier, MAX_INLINE, prepareRecord } from "../src/at.ts";
 import { checkJsonCarrier, prepareJsonRecord } from "../src/at-json.ts";
 import { readFile, Work } from "../src/file.ts";
@@ -73,7 +50,6 @@ export class SenderWork {
 const hex = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.length).toString("hex");
 const same = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && Buffer.compare(a, b) === 0;
 
-/** Sends one file's members as records for one DID (see the module comment). */
 export function send(file: Uint8Array, pub: Publication, grants: readonly Grant[], work: SenderWork, limits: SenderLimits = LIMITS): Sent {
   const refuse = (stage: "limits" | "file" | "member" | "encoding" | "grant", reason: string, position: number | null = null): Sent => ({ ok: false, stage, reason, position, records: [] });
   if (file.length > limits.octets) return refuse("limits", `more than ${limits.octets} file octets`);

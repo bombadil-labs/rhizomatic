@@ -1,16 +1,3 @@
-// Slice 3.39 (docs/alg2/3-39-policy.md): run the pinned lab policy from its bytes. One checked
-// program item (spec/alg2/11 §§1–3 and 6, 09 §4) and one authorized run (09 §§4–5) over one
-// indexed slot of 3.24 columns, with the lab cases of vectors/alg2/lab-authority.md §§1–3 and
-// program bytes §§1–7.
-//
-// Every program, argument, result, request, response, receipt, observation and proof below is
-// assembled by the hand encoder and signer of ./hand.ts and ./policy-fixture.ts, or read from the
-// committed vector files. The first describe block checks each published length, digest and file
-// against those hand bytes before any witness call. Expected instructions, steps, request numbers,
-// counts and sites are derived by hand from the vectors, in the comments beside each check. Every
-// callback is keyed: it accepts only its listed inputs, records its route and exact argument and
-// throws on anything else. An armed column throws on any call at all.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { demandAt } from "../src/demands.ts";
@@ -40,9 +27,6 @@ import {
 import { enc, value } from "./helpers/values.ts";
 import { FILE } from "./helpers/withdrawal.ts";
 import { ROOT } from "./restrictions-helpers.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Published values, by hand
 
 const REFS = [1, 2, 3].map((i) => sha(LAB(`roster-${i}.cbor`))) as [string, string, string];
 const [r1, r2, r3] = REFS;
@@ -127,9 +111,6 @@ describe("program bytes §7 and lab authority §1, by hand", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Helpers
-
 const typeHex = (t: ValueType) => {
   const v = makeValue(t, []);
   assert.ok(v.ok);
@@ -178,9 +159,6 @@ function callsAt(q: string): Call[] {
 }
 const argsOf = (q: string, g: string): [string, Value][] => [["q", value(q)], ["g", value(g)]];
 
-// ---------------------------------------------------------------------------------------------
-// §7: P and Q
-
 describe("program bytes §7: P and Q on two rows and on the empty input", () => {
   const rows = value(standalone(OK_T, ar(ar("f4"), ar("f5"))));
   const empty = value(standalone(OK_T, "80"));
@@ -194,9 +172,6 @@ describe("program bytes §7: P and Q on two rows and on the empty input", () => 
     for (const plan of [p, q]) assert.deepEqual(out(runProgram(plan, [["r", empty]], ["keep"], null, [])), [["keep", pub("Either, empty")]]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §7: the policy on O1 at Withdraw
 
 describe("program bytes §7: the policy on O1, one checked plan for three editions", () => {
   const plan = checked(LAB("policy.cbor"));
@@ -351,9 +326,6 @@ describe("program bytes §7: the policy on O1, one checked plan for three editio
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// §7: change one test, ask for a different output
-
 describe("program bytes §7: the fork and the extended program", () => {
   test("the fork gives empty d and w at 01 and 02 and the 01 verdict with r3 at 03", () => {
     const fork = checked(FORK);
@@ -460,9 +432,6 @@ describe("program bytes §7: the fork and the extended program", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// §7: fresh evidence at R
-
 describe("program bytes §7: inconsistent reads with fresh evidence at R", () => {
   /** A fresh R: each q with its own stipulated coverage of the committed answer. */
   function fresh(body: string, bodyCandidates: Uint8Array[], proof: string, proofCandidates: Uint8Array[]): Store {
@@ -502,9 +471,6 @@ describe("program bytes §7: inconsistent reads with fresh evidence at R", () =>
     assert.deepEqual(out(r), [["verdicts", pub("d at 03")], ["support", pub("w at 03")]]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Lab authority §3: which signer, which body?
 
 describe("lab authority §3: two bodies, four proofs", () => {
   const plan = checked(POLICY);
@@ -637,9 +603,6 @@ describe("lab authority §3: two bodies, four proofs", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Standalone checks: program bytes §§4–6 within scope
-
 const DOMAIN_HEAD = "88" + tx("rhizomatic.program");
 /** P after its domain and generation: the profile and the five sections. */
 const P_REST = clean(PROGRAM_P).slice(DOMAIN_HEAD.length + 2);
@@ -692,19 +655,13 @@ describe("program bytes §5: refusals and order", () => {
       outputs: [decl.out("keep", OK_T, opd("c", "keep"))],
     });
     assert.deepEqual([unhex(parent).length, sha(parent)], [195, "5432a29d711a223ad5b8909f4edbab9d2e93f10f686970f4b65f5cbe8ecf0ab4"]);
-    // Obsolete deferral (3.39): a standalone check uses the declared interface and needs no child.
     assert.equal(check(parent), "ok");
-    // Superseded by slice 3.56 (docs/alg2/3-56-reference-prefixes.md, item 4): prefix of two Bools is a
-    // type fault now. Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): so is occurrence of two Bools.
     assert.equal(check(onR(I_.where(opd("r"), ar(tx("prefix"), OK_FIELD, OK_FIELD)))), `invalid-program [["instructions",0]]`);
     assert.equal(check(onR(I_.where(opd("r"), ar(tx("occurrence"), OK_FIELD, OK_FIELD)))), `invalid-program [["instructions",0]]`);
-    // Superseded by slice 3.58 (docs/alg2/3-58-bytes.md, item 4): the Bytes selection checks, so the
-    // predicate comparing two media is valid, and comparing media with octets is a type fault.
     const plain = ar(tx("literal"), ar("03", ar(tx("text/plain"), bs(""))));
     assert.equal(check(onR(I_.where(opd("r"), X.bin("eq", ar(tx("field"), plain, tx("media")), ar(tx("field"), plain, tx("media")))))), "ok");
     assert.equal(check(onR(I_.where(opd("r"), X.bin("eq", ar(tx("field"), plain, tx("media")), ar(tx("field"), plain, tx("octets")))))),
       `invalid-program [["instructions",0]]`);
-    // Superseded deferral (docs/alg2/3-52-collection-items.md): Set(Bool) checks now and is no predicate.
     assert.equal(check(onR(I_.where(opd("r"), ar(tx("set"), "00", ar(OK_FIELD))))), `invalid-program [["instructions",0]]`);
     assert.equal(check(onR(I_.where(opd("r"), X.bin("member", OK_FIELD, ar(tx("set"), "00", ar(OK_FIELD)))))), "ok");
     const computed = program({
@@ -712,14 +669,11 @@ describe("program bytes §5: refusals and order", () => {
       instructions: [decl.ins("f", I_.project(opd("q"), X.row)), decl.ins("h", I_.read("s", "body", opd("f", "rows")))],
       outputs: [decl.out("o", H_T, opd("h", "rows"))],
     });
-    // Obsolete deferral (3.39): the keys of f's rows have the exact schema {ref Ref}.
     assert.equal(check(computed), "ok");
   });
   test("former local stops: a batch slot (3.65), a second slot, probe and walk; a later read, values (3.40), a scalar component (3.58) and union (3.59) now check", () => {
     const withSlots = (slots: string[]) => program({ params: P_PARAMS, slots, instructions: [decl.ins("f", I_.where(opd("r"), OK_FIELD))], outputs: [decl.out("keep", OK_T, opd("f", "rows"))] });
-    // Superseded stop (docs/alg2/3-65-census.md): a batch slot checks.
     assert.equal(check(withSlots([decl.slot("s", "batch")])), "ok");
-    // Obsolete deferral (3.42): a second indexed slot.
     assert.equal(check(withSlots([decl.slot("s"), decl.slot("t")])), "ok");
     assert.equal(check(withSlots([decl.slot("s", "BATCH")])), `invalid-program ${site("slots", 0)}`);
     const later = program({
@@ -727,20 +681,13 @@ describe("program bytes §5: refusals and order", () => {
       instructions: [decl.ins("f", I_.where(opd("q"), X.literal("00", "f5"))), decl.ins("h", I_.read("s", "body", opd("q")))],
       outputs: [decl.out("o", H_T, opd("h", "rows"))],
     });
-    // Obsolete deferral (3.39): a read after another operation.
     assert.equal(check(later), "ok");
-    // Superseded stop (docs/alg2/3-64-ready.md): an idle probe of body keys {ref Ref} checks.
     assert.equal(check(program({ params: [decl.param("q", "relation", I_T)], slots: [decl.slot("s")],
       instructions: [decl.ins("h", ar(tx("probe"), tx("s"), tx("body"), opd("q")))], outputs: [decl.out("o", I_T, opd("q"))] })), "ok");
-    // Obsolete deferral (3.39): values. Superseded stop (docs/alg2/3-59-union.md): union checks.
-    // Superseded stop (docs/alg2/3-61-reach.md): walk checks, so a self walk of r is a schema fault
-    // (r's row is not {vertex T}). Superseded stop (docs/alg2/3-64-ready.md): probe checks, so a
-    // probe naming an operand where its slot belongs is a fault at its declaration.
     assert.equal(check(onR(ar(tx("values"), OK_R, "80"))), "ok");
     assert.equal(check(onR(ar(tx("union"), opd("r"), opd("r")))), "ok");
     assert.equal(check(onR(ar(tx("walk"), opd("r"), opd("r")))), `invalid-program ${site("instructions", 0)}`);
     assert.equal(check(onR(ar(tx("probe"), opd("r"), opd("r")))), `invalid-program ${site("instructions", 0)}`);
-    // Superseded stop (docs/alg2/3-58-bytes.md, item 4): the scalar component of a row field checks.
     const bytesRow = ar("0d", rec(["b", "03"]));
     assert.equal(check(program({ params: [decl.param("r", "relation", bytesRow)],
       instructions: [decl.ins("f", I_.where(opd("r"), X.bin("eq", X.field(X.field(X.row, "b"), "media"), X.literal("02", tx("x")))))],
@@ -756,12 +703,6 @@ describe("program bytes §5: refusals and order", () => {
       `invalid-program ${site("parameters", 0)}`);
     assert.equal(check(program({ params: P_PARAMS, instructions: [decl.ins("f", bad), decl.ins("g", bad)], outputs: [decl.out("o", OK_T, opd("r"))] })),
       `invalid-program ${site("instructions", 0)}`);
-    // Superseded stop (docs/alg2/3-59-union.md): walk was the deferred control; union checks, so
-    // a later fault decides after it. Superseded stop (docs/alg2/3-61-reach.md): walk checks, so
-    // probe was the deferred control. Superseded stop (docs/alg2/3-64-ready.md): probe checks, so
-    // the malformed probe is a fault at its own position; only a batch slot still stopped, declared
-    // before every instruction. Superseded stop (docs/alg2/3-65-census.md): a batch slot checks, so
-    // the later fault decides.
     const walk = ar(tx("probe"), opd("r"), opd("r"));
     const union = ar(tx("union"), opd("r"), opd("r"));
     assert.equal(check(program({ params: P_PARAMS, instructions: [decl.ins("f", bad), decl.ins("g", walk)], outputs: [decl.out("o", OK_T, opd("r"))] })),
@@ -772,7 +713,6 @@ describe("program bytes §5: refusals and order", () => {
       `invalid-program ${site("instructions", 0)}`);
     assert.equal(check(program({ params: P_PARAMS, instructions: [decl.ins("f", union), decl.ins("g", bad)], outputs: [decl.out("o", OK_T, opd("r"))] })),
       `invalid-program ${site("instructions", 1)}`);
-    // Obsolete deferral (3.39): values now checks, so the later fault decides.
     assert.equal(check(program({ params: P_PARAMS, instructions: [decl.ins("f", ar(tx("values"), OK_R, "80")), decl.ins("g", bad)], outputs: [decl.out("o", OK_T, opd("r"))] })),
       `invalid-program ${site("instructions", 1)}`);
     // An empty output section is a root fault even before a deferred instruction.
@@ -939,9 +879,6 @@ describe("other programs", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Binding (09 §4 phase 3) with every route armed
-
 describe("binding faults and their order, routes armed", () => {
   const ext = checked(EXTENDED);
   const armed = () => [column("R", R_COORDS, store(), [], true)];
@@ -979,9 +916,6 @@ describe("binding faults and their order, routes armed", () => {
     assert.equal(run([["q", q]], ["asked"], []), `invalid-binding ${site("parameters", 1)}`);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Host inputs, ownership and handles
 
 describe("host inputs: views, ownership, hostile inputs and handles", () => {
   test("offset, Buffer, shared and shadowed views give the same plan; the snapshot is owned", () => {
@@ -1044,7 +978,6 @@ describe("host inputs: views, ownership, hostile inputs and handles", () => {
     assert.throws(() => runProgram(plan, [[1, rows]] as never, ["keep"], null, []), TypeError);
     assert.throws(() => runProgram(plan, [["r", rows]], [1] as never, null, []), TypeError);
     assert.throws(() => runProgram(plan, [["r", rows]], ["keep"], null, {} as never), TypeError);
-    // Hostile getters: one read of each argument entry, name, value and label.
     const reads: string[] = [];
     const entry = ["r", rows];
     const watched = new Proxy(entry, { get: (o, k) => { reads.push(`arg ${String(k)}`); return Reflect.get(o, k); } });
@@ -1083,7 +1016,6 @@ describe("host inputs: views, ownership, hostile inputs and handles", () => {
       [["verdicts", pub("d, verdicts at 01 and 02")]]);
     assert.deepEqual(out(inner!), [["keep", pub("P, true row")]]);
     assert.equal(meter.runs, 2);
-    // A second run on the same meter gives the same answer and adds its own counts.
     const before = meter.demands.demands;
     assert.deepEqual(out(runProgram(plan, argsOf(QO1, G[1]), ["verdicts"], null, [column("R", R_COORDS, withdrawStore(), [])], meter)),
       [["verdicts", pub("d, verdicts at 01 and 02")]]);
@@ -1104,9 +1036,6 @@ describe("host inputs: views, ownership, hostile inputs and handles", () => {
     assert.throws(() => runProgram(checked(POLICY), argsOf(QO1, G[1]), ["verdicts"], null, [column("R", R_COORDS, s, [])]), (e) => e === boom);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Limits: exact fit and one over
 
 describe("local limits", () => {
   test("64 instructions fit and 65 stop", () => {
@@ -1209,14 +1138,9 @@ describe("work of one check", () => {
     const meter = new ProgramWork();
     checkProgram(unhex(PROGRAM_P + "f6"), meter);
     checkProgram(unhex(onR(ar(tx("WHERE"), opd("r"), OK_FIELD))), meter);
-    // Superseded stop (docs/alg2/3-61-reach.md): walk checks, so probe was the local stop here;
-    // superseded again (docs/alg2/3-64-ready.md): probe checks, so a batch slot was the local stop;
-    // superseded again (docs/alg2/3-65-census.md): a batch slot checks, so the local stop here is a
-    // valid program beyond the local limit of 64 slots.
     const slots = Array.from({ length: 65 }, (_, i) => decl.slot(`s${i}`));
     assert.throws(() => checkProgram(unhex(program({ params: P_PARAMS, slots, instructions: [], outputs: [decl.out("o", OK_T, opd("r"))] })), meter), ExecutionLimit);
     assert.deepEqual([meter.checks, meter.accepted, meter.checkRefusals], [3, 0, 2]);
-    // Superseded stop (docs/alg2/3-59-union.md): a union is accepted now.
     checkProgram(unhex(onR(ar(tx("union"), opd("r"), opd("r")))), meter);
     assert.deepEqual([meter.checks, meter.accepted, meter.checkRefusals], [4, 1, 2]);
   });
@@ -1352,6 +1276,5 @@ test("invalid read references refuse at the read; a body result used directly as
     assert.equal(check(read(opd(name, "rows"))), `invalid-program ${site("instructions", 1)}`);
   }
   assert.equal(check(read(opd("h", "nope"))), `invalid-program ${site("instructions", 1)}`);
-  // Obsolete deferral (3.39): h's rows are {key, value Header}, not the key schema {ref Ref}.
   assert.equal(check(read(opd("h", "rows"))), `invalid-program ${site("instructions", 1)}`);
 });

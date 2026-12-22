@@ -1,15 +1,3 @@
-// Slice 3.45 (docs/alg2/3-45-shared-evidence.md): which answer served both the reader and the
-// withdrawal? Supplied strict reads and corrections in one comparison (discovery §21 with §§8, 10,
-// 16 and 18–20, coverage §§6–8 and 12, the handoff).
-//
-// Every question, response, output Set and rule expression below is assembled by the hand encoder of
-// ./hand.ts, ./policy-fixture.ts and ./shared-fixture.ts, and the coverage evidence is the signed
-// Withdraw file. Each published §21 length and digest, every entry number, use, visit, miss,
-// contributor, judgment and count is derived by hand in the first describe block, before any witness
-// call, from the §21 tables, coverage §6, chapter 08 §§3–6 and the 3.25 and 3.34 work rules. Each
-// route is keyed: it accepts exactly the listed inputs, throws on anything else and logs its route
-// and argument.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
@@ -36,9 +24,6 @@ import { bytesOf } from "./helpers/values.ts";
 
 const NAME: Record<string, string> = { [ma]: "a", [mb]: "b", [n]: "n" };
 const nameOf = (b: Uint8Array) => NAME[hex(b)] ?? hex(b);
-
-// ---------------------------------------------------------------------------------------------
-// Hand derivations of §21, before any witness call
 
 describe("§21 by hand", () => {
   test("instruction 24 of One, both test lists and the published bytes", () => {
@@ -86,9 +71,6 @@ describe("§21 by hand", () => {
     assert.equal(14 * 2 * 2 + bodies.length, 62);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Running §21
 
 function ok(r: SharedResult): SharedRun {
   assert.ok(r.ok, `expected a run, got ${r.ok ? "" : `${r.reason} at ${r.step}`}`);
@@ -206,7 +188,6 @@ describe("§21 in the original order", () => {
       assert.equal(sharedEntry(run, c === c1 ? 1 : 3, "endpoint", aDemand), 8);
     }
 
-    // The work table.
     const sw = meter.sequence;
     assert.deepEqual([sw.steps, sw.widths], [4, 14]);
     assert.deepEqual([sw.readUses, sw.incomingUses, sw.endpointUses, sw.sourceUses], [4, 10, 12, 0]);

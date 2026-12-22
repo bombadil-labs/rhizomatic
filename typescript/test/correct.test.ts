@@ -1,15 +1,3 @@
-// Slice 3.29 (docs/alg2/3-29-constant.md): which occurrences led to one correction decision? One
-// authorized correct with no tests and a constant fallback (spec/alg2/08-discovery.md §§1 and 3–7,
-// discovery §§7–8, 10 and 11, coverage §§6–12, handoff §§1–4).
-//
-// Every request, body, typed response, receipt, observation, proof and expected Set below is built
-// by the hand encoder and signer of ./hand.ts, or transcribed from the withdrawal file by hand.
-// Each published length and hash is checked against hand bytes before any witness call. Visit
-// orders, demand numbers, links, misses, decisions rows, call counts and delivered octets are
-// derived by hand from the §11 tables and chapter 08 §§3–6 in the comments beside each check. Each
-// callback is keyed: it accepts exactly the listed inputs, throws on anything else, records its
-// route and exact argument, and stops any faulty traversal by a finite guard.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Column } from "../src/acquire.ts";
@@ -35,9 +23,6 @@ import {
 } from "./helpers/standing.ts";
 import { bytesOf } from "./helpers/values.ts";
 import { FILE, offerFile } from "./helpers/withdrawal.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Hand encodings (05 §§1–3)
 
 type Disp = Fallback;
 /** [source, target, disposition, effective] in row order. */
@@ -77,9 +62,6 @@ const published = publishedIn(PUBLISHED);
 const neg = (t: string) => roleKey("negates", t);
 const ONLY_N = response(RT, POINTER_T, [row(neg(mb), pointer(null, 0, n, "negates", tg.ref(mb)))]);
 const ONLY_D = response(RT, POINTER_T, [row(neg(n), pointer(null, 0, m, "negates", tg.ref(n)))]);
-
-// ---------------------------------------------------------------------------------------------
-// Keyed routes
 
 const coords = (source: string, revision: string): Coords =>
   ({ source: unhex(source), revision: unhex(revision), boundary: unhex("01"), cutoffs: [] });
@@ -167,9 +149,6 @@ const questionsOf = (run: Correction) => {
   const d = inspectCorrection(run).demands;
   return Array.from({ length: demandCount(d) }, (_, p) => hex(encodeRequest(demandAt(d, p).request)));
 };
-
-// ---------------------------------------------------------------------------------------------
-// §11 Three ways for b to stand: the handoff snapshots, S = M,A, role negates, D = {a,b}
 
 const HANDOFF: Record<string, string> = { a: ma, b: mb, n, m };
 const handoffName = (h: string) => Object.entries(HANDOFF).find(([, v]) => v === h)?.[0] ?? h;
@@ -309,7 +288,6 @@ describe("§11 three ways for b to stand", () => {
       [6, 6, 12, 12, 6]);
     // Twelve lookup replies of one body and one proof, and N.
     assert.deepEqual([meter.candidates, meter.octets, meter.demands], [25, 7_002, 6]);
-    // Discover's own meter is untouched.
     assert.deepEqual([meter.discover.calls, meter.discover.visits], [0, 0]);
     assert.equal(checkLinks(run), 1);
     // The link leads to q 13, its evidence and n's pointer 0.
@@ -438,9 +416,6 @@ describe("§11 three ways for b to stand", () => {
     assert.equal(reason(correct(DAB(), NEGATES(), "suppress", null, handoff("withdraw", (s) => offerFresh(s.A, Q17, NEG_EMPTY, [], "02", "01")).MA)), "passed");
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// §11 Six links to one decision: §8's two roles and two paths, D = {f}
 
 const ORIGINAL = twoBodies(false);
 const VARIANT = twoBodies(true);
@@ -722,9 +697,6 @@ function pointerAt(e: ReturnType<typeof demandAt>, j: number) {
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 3: §7 constant cases, every §11 conflict and loss, in both slot orders
-
 const ALL_RULES = ["suppress", "dispute", "ignore"] as const;
 
 // §7: S = A union B, D = {d7}; A returns n7 negating d7, B lacks a response for the same key.
@@ -871,9 +843,6 @@ describe("§11 conflicts and losses at Withdraw and in the two-role graph", () =
   }
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 4: checks before any call out, host shapes, ownership, inspection and a long chain
-
 describe("checks, host shapes and ownership", () => {
   const boom = new Error("touched");
   const untouchable = () => new Proxy([], { get: () => { throw boom; }, has: () => { throw boom; }, getOwnPropertyDescriptor: () => { throw boom; } });
@@ -909,7 +878,6 @@ describe("checks, host shapes and ownership", () => {
       const { answer: _drop, ...noAnswer } = good("R");
       isType(() => correct(s, r, "ignore", null, [good("L"), noAnswer as Column]), "no answer function");
     }
-    // Hostile getters: each column field once, in order; a getter's own error propagates.
     const reads: string[] = [];
     const base = good("L");
     const counted = new Proxy(base, { get: (t, k, rr) => { reads.push(String(k)); return Reflect.get(t, k, rr); } });
@@ -1041,9 +1009,6 @@ describe("checks, host shapes and ownership", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 5: ceilings at the limit and one step over
-
 const limited = (rule: Fallback, limits: Partial<typeof LIMITS>, seeds = DAB) => {
   const w = handoff("withdraw");
   try {
@@ -1103,9 +1068,6 @@ describe("ceilings at the limit and one step over", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Evidence 6: a Pointer union above 65,536 nodes is never built
-
 describe("result size", () => {
   const SEED = sha(unhex(bodyHex({ pointers: [["finding", tg.text("result"), null]] })));
   const copies = (k: number, withContext: number): BodySpec =>
@@ -1161,10 +1123,6 @@ describe("result size", () => {
     assert.equal(bytesOf(inspectStanding(f3.standing).decisions), bytesOf(inspectStanding(fld.standing).decisions));
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Evidence 7: named small faults. Each test is small and runs alone on unchanged source first,
-// then alone on a disposable mutant. The keyed callbacks bound every faulty traversal.
 
 describe("named faults", () => {
   const restore = (rule: Fallback, seeds = DAB) => {
@@ -1276,9 +1234,6 @@ describe("named faults", () => {
   });
 
   test("fault: reset the demand allowance between visits", () => {
-    // Restore: D reserves 4, n 2 during the visit of b, m 2 during the visit of n. Eight fit; seven
-    // stop on reserving m after the pins and answers at n, before any question at m. No single
-    // visit reserves more than six, so only an allowance carried across visits stops here.
     const at = (demands: number) => {
       const w = handoff("restore");
       try {

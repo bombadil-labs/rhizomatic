@@ -1,60 +1,3 @@
-// Hand fixtures for slice 3.54 (docs/alg2/3-54-call-items.md): Card, Desk, Convene and the edit of
-// vectors/alg2/replay.md §32, rebuilt from the notation §32 prints by the hand encoders of
-// ./hand.ts, ./policy-fixture.ts, ./calls-fixture.ts and Panel's pieces (./panel-fixture.ts), with
-// §24's offers and masks and an independent hand model of every argument, constructor, item link,
-// reached arm and positions octet. The model reads only §32's tables, §24's offers and the keys of
-// two tools §1, orders by chapter 01 by hand and never calls the witness. Answer and Candidates
-// reuse 3.53's hand model of Panel with the single requested panel {x, y}.
-//
-// Derivation (§32, recorded for the later Rust export).
-//
-// Order (01 §1). Keys by octets: J (3d40…) < K (d75a…) < L (fc51…).
-//
-// Instances. Select board and designate eligible. Board reads a.panels and pairs; pairs reads
-// cross, which reads a.eligible and b.eligible. So a (root instruction 0) and b (2) run and park
-// (1) stays idle. Each Desk runs its only instruction emit, a call of Card. Execution numbers the
-// instances in entry order: 0 root, 1 a's Desk [0], 2 its Card [0,0], 3 b's Desk [2], 4 its Card
-// [2,0]. Five instances, four calls. The Basis carries root arguments 1–5 (offers, flip, x, y, z):
-// idle is mentioned only by park, which no demanded instruction reaches.
-//
-// Value arguments. Desk's call argument positions are team 0, offers 1 (relation), flip 2, x 3,
-// y 4, z 5; Card's are team 0, offers 1 (relation), trail 2, reserve 3. The written expression of
-// argument j sits at [2, j, 2] within the call operation, the intervening relation argument
-// counted. So trail is at [2,2,2].
-//
-// Team at the root. a passes Set[x,y,x] and b Set[y,x,y], each written in order. A Set links each
-// written item to its element in the merged Set: with x < y (K, L) a gives elements [0,1,0] and b
-// [1,0,1]; with x > y (L, K) a gives [1,0,1] and b [0,1,0]; with x = y every item gives element 0.
-// The edit writes Set[y,x,y] at a too, so a's links equal b's.
-//
-// Copies. Desk's team argument is param team: zero constructor sites, a copy of Desk's parameter 0,
-// which is root argument 0 of the call at the root. Card's panel row {key: team} copies Card's
-// parameter 0, which Desk's emit argument 0 (param team) copied in turn. The trace from the board
-// domain row therefore goes: board's domain operand a.panels → port panels of root instruction 0 →
-// Desk's export panels from emit.panels → Card's export panels from panel.rows → Card's values
-// expression 0, record field key = param team (Card parameter 0) → instance [0,0]'s parent [0] and
-// its call instruction 0, argument 0 (param team, zero sites) → Desk parameter 0 → the root's call
-// instruction 0, argument 0: Set[x,y,x], the only constructor.
-//
-// Trail. Desk's flip is flip at a and not(flip) at b. if(flip, List[y,x,y], List[x,y,x]) reaches the
-// List at [2] when flip is true and the List at [3] otherwise. A List links item i to element i, so
-// the producers in List order are items 0, 1, 2. Item i of List[y,x,y] reads param y, x or y of Desk,
-// which Desk's call received as arguments 4, 3 and 4 from the root, whose arguments are param y and
-// param x: root parameters 4 and 3. Likewise List[x,y,x] reads 3, 4, 3. That holds even when x = y.
-//
-// Reserve. Set[z,z] with z = J gives {J}; both items supply element 0. No result uses it.
-//
-// Positions. For a then b: the team links (3 octets), the reached arm (2 or 3), the trail producer
-// items (00 01 02) and the reserve links (00 00). The original example at x = K, y = L, flip false
-// gives 00 01 00 03 00 01 02 00 00 then 01 00 01 02 00 01 02 00 00.
-//
-// Answer. a.panels is {{key: {x,y}}}: one requested panel. Panel's hand model with panels [[x, y]]
-// gives board and the Candidates field eligible = a.eligible = offers.
-//
-// The substituted reserve. The Basis for z = L carries z = L, so calculation binds z = L and gets
-// {L} from items 0 and 1 of each reserve. The original run binds J and gets {J}. With Set[z,x] and
-// x = K, J < K gives elements [0,1] on the run and K < L gives [1,0] on calculation.
-
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Value } from "../src/value.ts";
@@ -86,17 +29,11 @@ export const PUBLISHED = {
   edit: [1929, "b162ac70b8881cbedf3e6187e522314fa96cc0dd2a122754ba56e1e83205c609"],
 } as const;
 
-// ---------------------------------------------------------------------------------------------
-// Types (05 §2): Bool 00, Key 07, List 0c, Set 0d, record 0e.
-
 export const KEYS_LIST_T = ar("0c", "07");
 export const LOG_ROW = rec(["line", KEYS_LIST_T]);
 export const NOTES_T = ar("0d", LOG_ROW);
 export const BOOL_T = "00";
 export const KEY_SCALAR_T = "07";
-
-// ---------------------------------------------------------------------------------------------
-// Program syntax
 
 const P = X.param;
 export const keyList = (...names: string[]) => ar(tx("list"), KEY_SCALAR_T, ar(...names.map(P)));
@@ -193,9 +130,6 @@ export const convene = (o: ConveneOptions = {}) => clean(program({
 export const CONVENE = convene();
 export const EDITED = convene({ aTeam: keySet("y", "x", "y") });
 
-// ---------------------------------------------------------------------------------------------
-// Arguments
-
 export type Nominee = "K" | "L";
 export const KEY_OF: Record<"J" | "K" | "L", string> = { J, K, L };
 export const keyValueHex = (k: "J" | "K" | "L") => standalone(KEY_SCALAR_T, bs(KEY_OF[k]));
@@ -214,9 +148,6 @@ export const argsOf = (a: Args): [string, Value][] => [
   ["idle", value(keyValueHex(a.idle))], ["offers", value(offersHex(a.offers ?? maskOffers(a.mask)))], ["flip", value(boolHex(a.flip))],
   ["x", value(keyValueHex(a.x))], ["y", value(keyValueHex(a.y))], ["z", value(keyValueHex(a.z))],
 ];
-
-// ---------------------------------------------------------------------------------------------
-// The hand model
 
 const order = (k: "J" | "K" | "L") => ({ J: 0, K: 1, L: 2 })[k];
 /** The elements of a Set of Keys written in this order, by hand. */
@@ -274,9 +205,6 @@ export function conveneModel(a: Args, o: { edited?: boolean; reserve?: readonly 
   return { args: a, a: da, b: db, panel, answer: panel.answer, candidates: panel.candidates, positions: deskPositions(da) + deskPositions(db) };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Runs
-
 export interface ConveneInputs {
   readonly args?: Args;
   readonly program?: string;
@@ -297,12 +225,6 @@ export function verifyConvene(claim: Claim, o: ConveneInputs & { level?: "answer
   const r: Recipient = { ...conveneInputs(o), ...(o.level === undefined ? {} : { level: o.level }) };
   return verifyClaim(claim, r, { rosters: never, bodies: never, held: never });
 }
-
-// ---------------------------------------------------------------------------------------------
-// §33: ConveneSigned. PanelSigned through 44 (its parameters and slots), Desk imported as in
-// Convene, then Convene's six instructions at 45–50 on offers.rows, each value parameter reference
-// replaced by a literal of its original example value (flip false, x K, y L, z J, idle J), the not
-// kept at b, and Convene's exports.
 
 export const LITERALS = {
   flip: X.literal(BOOL_T, "f4"), x: X.literal(KEY_SCALAR_T, bs(K)), y: X.literal(KEY_SCALAR_T, bs(L)), z: X.literal(KEY_SCALAR_T, bs(J)),

@@ -1,11 +1,3 @@
-// Slice 3.52 (docs/alg2/3-52-collection-items.md), evidence 3: the List and Set constructors of 11 §2
-// checked and run on their own, with supplied types: arity, T, the items array, item typing against T
-// by full equality, occurrence counts and room, cycles against repeated host syntax, armed getters,
-// binder scope, type and depth edges, scalar Text order, exact Numbers, nested Sets, Options, records,
-// membership and a List inside a Set; and evaluation order with each item's own charges. Every
-// expected value, count and position is written by hand from 01 §1, 07 §1 and the brief before any
-// witness call.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/assertion.ts";
@@ -79,15 +71,9 @@ describe("check: arity, T and the items array", () => {
     assert.equal(makeValue(set(bool), [B(true), B(true)]).ok, true, "a supplied input is canonicalized by makeValue");
   });
   test("first fault in order: arity, then T, then items left to right; a Bytes selection is an ordinary item (3.58)", () => {
-    // Superseded stop (docs/alg2/3-56-reference-prefixes.md, item 4): prefix is a checked Bool item
-    // now, a type fault in a List(Text).
     assert.ok(checkExpression(L(bool, [["prefix", text_("a"), text_("a")]]), undefined, []).ok);
     invalid(L(text, [["prefix", text_("a"), text_("a")]]), undefined, [], "a Bool item in List(Text)");
-    // Superseded by slice 3.57 (docs/alg2/3-57-occurrences.md, item 3): occurrence of two Texts is a type fault.
     invalid(L(text, [["occurrence", text_("a"), text_("a")]]), undefined, [], "occurrence of Texts");
-    // Superseded stop (docs/alg2/3-58-bytes.md, item 4): the Bytes selection, of type Text, is a
-    // checked item now. The order holds with a valid item in place of the stop: arity, then T, then
-    // each item left to right, so a later item's fault is reached and decides.
     const bytes = lit(make({ kind: "bytes" }, { kind: "bytes", media: "text/plain", contents: new Uint8Array([0]) }));
     const media = field(bytes, "media");
     assert.deepEqual(expressionType(checked(L(text, [media]))), list(text));
@@ -190,9 +176,7 @@ describe("check: binders and limits", () => {
     const bools = (n: number) => tuple(...Array.from({ length: n }, () => bool));
     // A tuple of 65,534 Bools has 65,535 nodes: List of it has 65,536 and fits.
     assert.ok(checkExpression(L(bools(65_534), []), undefined, []).ok);
-    // 65,535 Bools: T fits the declaration allowance at 65,536, the inferred List does not.
     assert.throws(() => checkExpression(L(bools(65_535), []), undefined, []), /inferred type exceeds/);
-    // T and a declaration share one allowance: a 65,000-node parameter leaves no room for a 537-node T.
     const big: ParameterDeclaration[] = [["p", "value", bools(64_999)]];
     assert.ok(checkExpression(L(bools(535), []), undefined, big).ok);
     assert.throws(() => checkExpression(L(bools(536), []), undefined, big), ExecutionLimit);
@@ -223,8 +207,6 @@ describe("run: order, coalescing and exact comparison", () => {
     const tiny = num_((1n << 60n) + 1n, 1n << 60n);
     const m = new ExpressionWork();
     assert.deepEqual(evaluated(S(num, [half, num_(1), tiny, half]), m), [N(1), N((1n << 60n) + 1n, 1n << 60n)]);
-    // 1/2 + 1/2 (docs/alg2/3-13-sensors.md): octet widths a = b = c = d = 1, W = max(2, 2) + 1 = 3;
-    // 1 + 1 + 1 + 3 + 3 × 2 = 12 units, twice.
     assert.equal(m.arithmeticUnits, 24);
     assert.equal(m.executed, 1 + 3 + 1 + 1 + 3);
   });
@@ -246,8 +228,6 @@ describe("run: order, coalescing and exact comparison", () => {
 
 describe("inspect: sites, both link directions and unchosen arms", () => {
   test("inspection of one expand input has fresh steps after the run spends its last step", () => {
-    // 16,382 leaves and 16,381 conjunctions, then if, List, field, row and literal.
-    // Only the chosen arm runs. 32 inputs × 32,768 steps exhaust the allowance.
     const condition = (n: number): X => n === 1 ? lit(TRUE) : ["and", condition(Math.floor(n / 2)), condition(Math.ceil(n / 2))];
     const e = ["if", condition(16_382), L(bool, [field(row, "flag"), lit(FALSE)]), L(bool, [])];
     const ty = set(record(["flag", bool], ["i", num]));

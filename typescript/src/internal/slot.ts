@@ -1,6 +1,4 @@
-// The checks shared by the two operations over one flattened slot (docs/alg2/3-22-probe.md and
-// docs/alg2/3-23-strict.md): a probe report relation and a strict read. Only the mode of the
-// demands and the meter that receives the counts differ.
+// Shared checks for flattened-slot probe and strict read assembly.
 
 import { demandAt, demandCount, DemandsWork, isDemands, type DemandEntry, type Demands } from "../demands.ts";
 import { ExecutionLimit } from "../restricted.ts";
@@ -11,7 +9,6 @@ import { MAX_REPORTS, ProbeWork } from "./probe.ts";
 import { ResponseWork } from "./response.ts";
 import { StrictWork } from "./strict.ts";
 
-/** The counters of the shared checks, on the meter of one operation. */
 interface Counts {
   readonly position: () => void;
   readonly keyCheck: () => void;
@@ -28,14 +25,6 @@ export interface Slot {
   readonly responseType: ValueType;
 }
 
-/**
- * The shared checks, in order. Handles: a checked key Value, a genuine Demands and the meter's
- * private brand, before any caller field is read. Then the index and the exact key Set schema
- * even for zero keys. Then the names (readTextNames). Then k × c against MAX_REPORTS before any
- * allocation by it (ExecutionLimit), and the demand count (TypeError). Then each position
- * i × c + j in order: the given mode, the index, exactly key i in type and value, and in each
- * column the scope of its first q through the effective time. Misuse throws TypeError.
- */
 export function checkSlot(
   mode: "probe" | "strict",
   index: IndexName,

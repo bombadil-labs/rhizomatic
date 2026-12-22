@@ -1,21 +1,3 @@
-// Slice 4.19 (docs/alg2/4-19-replay-coverage.md), evidence 1: vectors/alg2/replay.md §14, receipts
-// §§5–6 and the restored 21-entry cases. Every body, proof, evaluation and Replay comes from the hand
-// fixtures of ./listed-fixture.ts and is checked against the published Refs, lengths and digests
-// before any witness check; the rosters are the recipient's own choices, never read from a claim.
-//
-// Opening questions, answered from the text before running anything.
-// - Why does S2 with UJ pass for one question and fail when the other archive questions return?
-//   Alone, J's receipt QJ (qualification 2, unknown) is the only statement, K is established silent by
-//   S2, so the one entry is complete with qualification 2. Restored, the other five archive entries
-//   (A at revision 01, boundary 01, generation 2, profile preview.1) establish qualification 1 for that
-//   same inventory; 04 §4 requires one qualification per inventory, so the comparison fails.
-// - How can a receipt with a digest of 32 zero octets pass this check? Coverage only establishes what
-//   the authenticated issuers said: both speakers' receipts must agree, and DJ alone (K silent under
-//   S2) agrees with itself. Nothing here compares the committed digest with an actual response; rows
-//   wait for repetition, which would find that the zero digest does not commit to the empty set.
-// - Which proof supports just one entry after z changes its trust choice? See ./listed-copies.test.ts:
-//   proof 1, K's author proof Z of the observation of J's silence, which only aa still requires.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ExecutionLimit } from "../src/restricted.ts";
@@ -27,9 +9,6 @@ import {
 } from "./listed-fixture.ts";
 import { author, OBSERVATION, observation, wrap } from "./hand.ts";
 import type { RosterEntry } from "../src/coverage.ts";
-
-// ---------------------------------------------------------------------------------------------
-// §14 by hand
 
 type KC = (typeof K_CHOICES)[number];
 type JC = (typeof J_CHOICES)[number];
@@ -177,9 +156,6 @@ describe("§14: who vouched for the archive answer?", () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Receipts §§5–6: a wrong question, a wrong observer, a wrong issuer
-
 describe("receipts §§5–6 as listed entries", () => {
   const one = (triples: readonly Triple[], proofs: readonly Uint8Array[], held: Holdings, strict = false) => {
     const claim = claimWith(evaluationWith(sha(CHANGED_ROOT), [withAuthorities(ORIGINAL_REQUESTS[4]!, triples, strict)], proofs.map(hex)));
@@ -234,9 +210,6 @@ describe("receipts §§5–6 as listed entries", () => {
     assert.deepEqual([c.meter.additional, c.meter.supported], [1, 1]);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// The restored 21 entries
 
 /** The 21 entries with entry 4 replaced: the 20 others keep their original triples and proofs. */
 const restored = (k: KC, j: JC, strict: boolean) => {
@@ -301,7 +274,6 @@ describe("the restored 21-entry cases", () => {
     const last = check(d, STIPULATED(k, j, { wrongAt: 20 }), never);
     assert.deepEqual(last.r, { ok: false });
     assert.deepEqual([last.meter.rosterCalls, last.meter.rosters, last.meter.indexed, last.meter.lookups], [21, 21, 0, 0]);
-    // The roster allowance that fits just the first entry crosses at the second when the first matches.
     assert.throws(() => check(d, STIPULATED(k, j), never, { limits: { rosters: 1 } }), ExecutionLimit);
   });
 

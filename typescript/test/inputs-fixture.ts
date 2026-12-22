@@ -1,8 +1,3 @@
-// Hand fixtures for slice 4.11 (docs/alg2/4-11-basis-inputs.md): the programs of the Basis cases
-// resolved into graphs, the claims of vectors/alg2/basis.md §§13–16 assembled by the hand encoder of
-// ./basis-fixture.ts, and a one-line verdict. Every expected decision in the tests is derived from
-// the text of the cases before the witness runs; nothing here derives an expectation from it.
-
 import assert from "node:assert/strict";
 import { decodeBasis, type BasisItem } from "../src/basis.ts";
 import { checkBasisInputs, InputsWork, type CheckInputs } from "../src/inputs.ts";
@@ -44,14 +39,8 @@ export function described(item: string | BasisItem, graph: ProgramGraph, meter: 
 /** The encoded spec, as hex. */
 export const item = (s: BasisSpec) => basisHex(s);
 
-// ---------------------------------------------------------------------------------------------
-// Result records by hand: [[14, [[label, T] ...]], [payload ...]] in label Text order
-
 export const record = (fields: readonly (readonly [label: string, type: string, payload: string])[]) =>
   pair(ar("0e", ar(...fields.map(([l, t]) => ar(tx(l), t)))), ar(...fields.map(([, , p]) => p)));
-
-// ---------------------------------------------------------------------------------------------
-// Window (basis §9, program bytes §11): the three produced items' inputs
 
 export const WINDOW_GRAPH = lazyValue(() => graphOf(WINDOW, [PARENT, COMPARE]));
 export const windowInputs = (answers: readonly string[], restrictions: readonly Restriction[] = RESTRICT): Inputs => ({

@@ -1,6 +1,4 @@
-// The received rows behind one row of a union: spec/alg2/08-discovery.md §§1–2.
-
-/** One contribution: a demand and a row position within that demand's own response. */
+// Received-row provenance behind union rows: spec/alg2/08-discovery.md §§1–2.
 export interface Contribution {
   readonly demand: number;
   readonly row: number;

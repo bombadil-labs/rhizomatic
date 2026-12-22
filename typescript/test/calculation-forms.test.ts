@@ -1,26 +1,3 @@
-// Slice 4.12 (docs/alg2/4-12-calculation.md), evidence 3: every supported pure operation through
-// the calculation. One root and one child, written here in chapter 11 notation by the hand encoder
-// of ./policy-fixture.ts and ./calls-fixture.ts; every expected relation is derived beside the case
-// from 07 §§2–4 and 09 §5 and encoded by hand before the witness runs.
-//
-// Child(x A, y Number, z Bool), no slots:
-//   0 v  values({n}, [ {n: 7}, {n: 7} ])           two equal expressions, one row
-//   1 e  expand(x, some(row.n))                    {left, value} per row of x
-//   outputs vals = v, opened = e, echo = x
-// Root(lim Number, a A, spare Bool, b A), no slots:
-//   0 w   where(a, row.n > lim)
-//   1 m   match(a, w, row, row, absent)            a's rows that w rejected
-//   2 s   match(a, a, row, row, present)           a self operation
-//   3 j   join(a, a, row.n, row.n)                 a self join
-//   4 c1  call child(x ← w, y ← lim, z ← true) selecting vals and opened
-//   5 c2  call child(x ← a, y ← lim, z ← false) selecting echo: the sibling
-//   6 p   project(c1.opened, {n: row.value})
-//   7 dom values({key Bool}, [ {key: true} ])
-//   8 g   summarize(dom, p, true, all = collect(row.n), cnt = count)
-//   9 g2  summarize(dom, b, true, all = collect(row.n), cnt = count)
-// spare is never mentioned. y is ignored by the child. The calculation runs exactly the marked
-// instructions of the selected outputs.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { calculationArgument, calculationField, calculationInstruction, calculationResult, CalculationWork } from "../src/calculation.ts";
