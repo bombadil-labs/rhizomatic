@@ -4,12 +4,12 @@ import { width } from "../../assertion.ts";
 import { ExecutionLimit, Unimplemented } from "../../restricted.ts";
 import { MAX_NODES, MAX_TYPE_LEVELS } from "../limits.ts";
 import {
-  construct, LIST, NONE, type Num, type P, payloadCounts, payloadNodes, RECORD, SET, type Some,
-  type Ty, typeLevels, typeNodes, type Value, type ValueType,
+  construct, LIST, NONE, type Num, type P, payloadNodes, RECORD, SET, sized, type Ty, typeLevels,
+  typeNodes, type Value, type ValueType,
 } from "./rep.ts";
 import { ExpressionWork, type ValueWork } from "./work.ts";
 import {
-  freshBudget, nodeCeiling, type ProgramOccurrences, type RunBudget, sizeLimit,
+  freshBudget, grow, nodeCeiling, type ProgramOccurrences, type RunBudget, sizeLimit,
 } from "./budget.ts";
 import { compareText, element, typeEqual } from "./order.ts";
 import { Build, Invalid } from "./construct.ts";
@@ -22,10 +22,11 @@ import {
 } from "./plan.ts";
 import { Compile, compile, declarations, parametersRead, relationOperand } from "./expression.ts";
 import {
-  evaluate, placeBindings, presentBindings, quotient, readBindings, rowEnv, sum,
+  type Env, evaluate, placeBindings, presentBindings, quotient, readBindings, rowEnv, sum,
 } from "./evaluate.ts";
 import { groupPositions, mergeSort, resultSet } from "./group.ts";
 import { INSTRUCTIONS } from "./operation.ts";
+import { evaluateRows } from "./operation-run.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Count, sum, mean, collect, list and first over requested groups (spec/alg2/07-relations.md §§1, 4
@@ -772,8 +773,7 @@ export function runProgramSummary(
   sizeLimit(total, ceiling, program);
   const budget = freshBudget(program, ceiling);
   const keyTy = summ.key;
-  const inputKeys: P[] = [];
-  for (let i = 0; i < input.length; i += 1) inputKeys.push(evaluate(rowEnv(params, input[i]!, meter, budget), summ.root));
+  const inputKeys = evaluateRows(summ.root, params, input, meter, budget);
   const { sorted, starts, groupKeys } = groupPositions(vm, keyTy, inputKeys, budget);
   // K's rows are distinct records of one field, so their keys ascend strictly. Walk both orders.
   const requested: number[] = new Array(m);
@@ -795,8 +795,7 @@ export function runProgramSummary(
     }
   }
   // Every sum and mean of a nonempty request is a Some holding one Number. Before any V runs.
-  total += nonempty * q;
-  sizeLimit(total, ceiling, program);
+  total = grow(total, nonempty * q, budget);
   // The index into each collect field, after the minimum size has bounded m × r.
   const c = summ.collects;
   const fields: (ElementLinks | undefined)[] = new Array(m * c).fill(undefined);
@@ -827,7 +826,12 @@ export function runProgramSummary(
         membershipVisits += 1;
       }
     }
-    const size = BigInt(to - from);
+    const group: Group = {
+      size: to - from,
+      position: (s) => sorted[from + s]!,
+      env: (s) => rowEnv(params, input[sorted[from + s]!]!, meter, budget),
+    };
+    const size = BigInt(group.size);
     const count: Num = Object.freeze({ n: size, d: 1n, wn: width(size), wd: 1 });
     const row: P[] = new Array(r + 1);
     row[summ.keyAt] = k;
@@ -842,7 +846,7 @@ export function runProgramSummary(
           nodes += 1;
           continue;
         }
-        const chosen = choose(vm, params, input, inputRow, sorted, from, to, term, summ.orders[d]!, meter, budget, total, ceiling, program, work);
+        const chosen = choose(vm, input, inputRow, group, term, summ.orders[d]!, budget, total, work);
         total = chosen.total;
         row[summ.slots[d]!] = chosen.payload;
         nodes += chosen.size;
@@ -861,7 +865,7 @@ export function runProgramSummary(
           continue;
         }
         // The minimum size already holds this field's Set node.
-        const collected = collect(vm, params, input, sorted, from, to, term, meter, budget, total, ceiling, program);
+        const collected = collect(vm, group, term, budget, total);
         total = collected.total;
         row[summ.slots[d]!] = collected.set;
         nodes += collected.size;
@@ -876,22 +880,18 @@ export function runProgramSummary(
       // The first term is the running sum; each later term is added at once. Every group row is
       // visited once per numeric field, in ascending A position.
       work.numericVisits += 1;
-      const env = rowEnv(params, input[sorted[from]!]!, meter, budget);
+      const env = group.env(0);
       let acc = evaluate(env, term) as Num;
-      for (let s = from + 1; s < to; s += 1) {
+      for (let s = 1; s < group.size; s += 1) {
         work.numericVisits += 1;
-        const next = evaluate(rowEnv(params, input[sorted[s]!]!, meter, budget), term) as Num;
+        const next = evaluate(group.env(s), term) as Num;
         acc = sum(env, acc, next, false);
       }
       if (summ.tags[d] === "mean") acc = quotient(env, acc, count)!;
-      const some: Some = Object.freeze({ some: acc });
-      payloadCounts.set(some, 2);
-      row[summ.slots[d]!] = some;
+      row[summ.slots[d]!] = sized({ some: acc }, 2);
       nodes += 2;
     }
-    Object.freeze(row);
-    payloadCounts.set(row, nodes);
-    rows[i] = row;
+    rows[i] = sized(row, nodes);
   }
   const rowTy = (summ.result as { of: Ty }).of;
   const requests = summ.keyAt === 0
@@ -928,12 +928,17 @@ export function runProgramSummary(
     })),
   };
 }
-payloadCounts.set(EMPTY_SET, 1);
-payloadCounts.set(EMPTY_LIST, 1);
+
+/** The rows of one requested group in ascending A position, s from 0 to size − 1. */
+interface Group {
+  readonly size: number;
+  readonly position: (s: number) => number;
+  readonly env: (s: number) => Env;
+}
 
 /**
  * One list or first field of a nonempty group (docs/alg2/3-50-ordered-choices.md, "Run and explain
- * each choice" and "Work and stops"). The group's rows sorted[from] to sorted[to − 1] are visited in
+ * each choice" and "Work and stops"). The group's rows are visited in
  * ascending A position unless first has no terms. On each row a list evaluates V and charges its
  * full stored size before the order terms. Then every written order
  * term runs left to right, once per appearance, even on a singleton or where it never breaks a tie.
@@ -956,22 +961,15 @@ payloadCounts.set(EMPTY_LIST, 1);
  */
 function choose(
   vm: ValueWork,
-  params: readonly P[],
   input: readonly P[],
   rowTy: Ty,
-  sorted: readonly number[],
-  from: number,
-  to: number,
+  { size: g, position, env: envOf }: Group,
   value: Node | undefined,
   terms: readonly OrderTerm[],
-  meter: ExpressionWork,
   budget: RunBudget,
   total: number,
-  ceiling: number,
-  program: ProgramOccurrences | undefined,
   work: { rowVisits: number; comparisons: number },
 ): { payload: P; size: number; links: OrderLinks; total: number } {
-  const g = to - from;
   const t = terms.length;
   const values: P[] = [];
   const keys: P[] = [];
@@ -980,12 +978,11 @@ function choose(
   const visits = value === undefined && t === 0 ? 0 : g;
   for (let s = 0; s < visits; s += 1) {
     work.rowVisits += 1;
-    const env = rowEnv(params, input[sorted[from + s]!]!, meter, budget);
+    const env = envOf(s);
     if (value !== undefined) {
       const v = evaluate(env, value);
       const n = payloadNodes(value.ty, v);
-      total += n;
-      sizeLimit(total, ceiling, program);
+      total = grow(total, n, budget);
       size += n;
       values.push(v);
     }
@@ -1002,29 +999,24 @@ function choose(
         const k = element(vm, term.node.ty, keys[x * t + j]!, keys[y * t + j]!, budget);
         if (k !== 0) return term.desc ? -k : k;
       }
-      return element(vm, rowTy, input[sorted[from + x]!]!, input[sorted[from + y]!]!, budget);
+      return element(vm, rowTy, input[position(x)]!, input[position(y)]!, budget);
     });
   }
-  const positions = order === null ? null : Object.freeze(order.map((s) => sorted[from + s]!));
+  const positions = order === null ? null : Object.freeze(order.map(position));
   const links: OrderLinks = Object.freeze({ positions });
   if (value !== undefined) {
-    const list = Object.freeze(order === null ? values : order.map((s) => values[s]!));
-    payloadCounts.set(list, size);
-    return { payload: list, size, links, total };
+    return { payload: sized(order === null ? values : order.map((s) => values[s]!), size), size, links, total };
   }
-  const winner = input[positions === null ? sorted[from]! : positions[0]!]!;
+  const winner = input[positions === null ? position(0) : positions[0]!]!;
   const n = payloadNodes(rowTy, winner);
-  total += n;
-  sizeLimit(total, ceiling, program);
+  total = grow(total, n, budget);
   size += n;
-  const some: Some = Object.freeze({ some: winner });
-  payloadCounts.set(some, size);
-  return { payload: some, size, links, total };
+  return { payload: sized({ some: winner }, size), size, links, total };
 }
 
 /**
  * One collect field of a nonempty group (docs/alg2/3-15-collect.md, "Run and follow each
- * element"). V runs once per group row in ascending A position, sorted[from] to sorted[to − 1].
+ * element"). V runs once per group row in ascending A position.
  * A stable merge sort orders those g values by chapter 01 in at most g⌈log2 g⌉ comparisons and at
  * most g − 1 more merge equal neighbours, so each element keeps its producers in ascending A
  * position. Each distinct element adds its stored expanded size to the running result total,
@@ -1034,22 +1026,14 @@ function choose(
  */
 function collect(
   vm: ValueWork,
-  params: readonly P[],
-  input: readonly P[],
-  sorted: readonly number[],
-  from: number,
-  to: number,
+  { size: g, position, env }: Group,
   term: Node,
-  meter: ExpressionWork,
   budget: RunBudget,
   total: number,
-  ceiling: number,
-  program: ProgramOccurrences | undefined,
 ): { set: readonly P[]; size: number; links: ElementLinks; total: number } {
   const of = term.ty;
-  const g = to - from;
   const values: P[] = new Array(g);
-  for (let s = 0; s < g; s += 1) values[s] = evaluate(rowEnv(params, input[sorted[from + s]!]!, meter, budget), term);
+  for (let s = 0; s < g; s += 1) values[s] = evaluate(env(s), term);
   const order = mergeSort(values.map((_, s) => s), (x, y) => element(vm, of, values[x]!, values[y]!, budget));
   const elements: P[] = [];
   const producers: number[] = new Array(g);
@@ -1057,17 +1041,14 @@ function collect(
   let size = 1;
   for (let t = 0; t < g; t += 1) {
     const v = values[order[t]!]!;
-    producers[t] = sorted[from + order[t]!]!;
+    producers[t] = position(order[t]!);
     if (elements.length > 0 && element(vm, of, elements[elements.length - 1]!, v, budget) === 0) continue;
     const n = payloadNodes(of, v);
-    total += n;
-    sizeLimit(total, ceiling, program);
+    total = grow(total, n, budget);
     size += n;
     elements.push(v);
     starts.push(t);
   }
   starts.push(g);
-  const set = Object.freeze(elements);
-  payloadCounts.set(set, size);
-  return { set, size, links: Object.freeze({ producers: Object.freeze(producers), starts: Object.freeze(starts) }), total };
+  return { set: sized(elements, size), size, links: Object.freeze({ producers: Object.freeze(producers), starts: Object.freeze(starts) }), total };
 }
