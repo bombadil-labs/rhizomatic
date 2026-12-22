@@ -17,6 +17,8 @@ export class Experiment {
   readonly label: ((ref: Uint8Array) => Uint8Array) | null;
   readonly extra: boolean;
   comparisons = 0;
+  /** The addresses actually returned to the continuing comparison, in encounter order. */
+  readonly addresses: string[] = [];
   /** The actual Ref of every body reaching the continuing comparison, with its real decision. */
   readonly encounters: { readonly ref: string; readonly bytes: Uint8Array; readonly seen: string }[] = [];
   readonly standings: StandingRecord[] = [];

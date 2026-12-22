@@ -34,7 +34,8 @@ const CHILD = fileURLToPath(new URL("symbolic-child.ts", import.meta.url));
 /** One bounded fresh process. It must end by itself, cleanly, with one line of counts. */
 function child(...args: string[]): unknown {
   const r = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", CHILD, ...args], {
-    encoding: "utf8", timeout: 240_000, killSignal: "SIGKILL", maxBuffer: 1 << 20, env: { NODE_OPTIONS: "--max-old-space-size=1000" },
+    encoding: "utf8", timeout: 240_000, killSignal: "SIGKILL", maxBuffer: 1 << 20,
+    env: { NODE_OPTIONS: "--max-old-space-size=1000", TMPDIR: process.env.TMPDIR },
   });
   assert.deepEqual([r.error, r.signal, r.status, r.stderr], [undefined, null, 0, ""], r.stderr);
   assert.match(r.stdout, /^[^\n]*\n$/, "one line");

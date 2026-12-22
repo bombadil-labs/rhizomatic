@@ -14,7 +14,12 @@ export class Encounters extends Real {
   constructor(work: Work, label: ((ref: Uint8Array) => Uint8Array) | null) {
     assert.equal(label, null, "a public entry point runs without a label of its own");
     const run = armed();
-    super(work, run.label);
+    const file = run.label;
+    super(work, file === null ? null : (ref) => {
+      const address = file(ref);
+      run.addresses.push(hexOf(address));
+      return address;
+    });
     this.#run = run;
     run.comparisons += 1;
   }

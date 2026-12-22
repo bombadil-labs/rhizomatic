@@ -171,6 +171,14 @@ function boundaries(r: Ran): void {
   assert.equal(x.comparisons, 1, `${what}: one continuing comparison`);
   // Each accepted body arrives at its own checked Ref. The label never touches it.
   for (const e of x.encounters) assert.equal(digestOf(e.bytes), e.ref);
+  // Filing n with b instead of a gives the same refusal and schedule. Check the actual
+  // labels independently of the PAIR table used to construct the substitution.
+  const expectedAddresses = c.comparison === "own" ? [] : x.encounters.map(({ ref }) => {
+    if (c.comparison === "a with b") return ref === REF.a ? REF.b : ref;
+    if (ref !== REF.n) return ref;
+    return c.comparison === "n with a" ? REF.a : REF.b;
+  });
+  assert.deepEqual(x.addresses, expectedAddresses, `${what}: addresses used by the continuing comparison`);
   const conflicts = x.encounters.filter((e) => e.seen === "conflict").map((e) => e.ref);
   if (c.comparison === "own" || c.withheld === 1) assert.deepEqual(conflicts, [], what);
   else {
