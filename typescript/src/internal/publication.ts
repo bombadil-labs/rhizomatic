@@ -155,7 +155,9 @@ export type AdmitResult =
 export type SelectResult =
   | { readonly ok: true; readonly selection: Selection }
   | { readonly ok: false; readonly reason: AdmissionRefusal }
-  | { readonly ok: false; readonly reason: "unsupported" | "invalid-program" | "invalid-binding"; readonly site: Site };
+  | SelectionRefusal;
+/** The alternative of a failed selection that has a site: the program or binding refusal itself. */
+export type SelectionRefusal = { readonly ok: false; readonly reason: "unsupported" | "invalid-program" | "invalid-binding"; readonly site: Site };
 
 interface PublicationState {
   /** The owned snapshot of the assertion, never handed out. */
@@ -520,7 +522,29 @@ function sortChoices(choices: Choice[], c: Counters): { readonly sorted: Choice[
 // Selection (13 §§1 and 4)
 
 const ROOT_SITE: Site = Object.freeze([]);
-const INVALID_BINDING = Object.freeze({ ok: false, reason: "invalid-binding", site: ROOT_SITE } as const);
+
+/**
+ * The refusals with a site that a selection has returned (docs/alg2/4-32-selection-refusals.md). An
+ * entry is weak and holds only the frozen refusal, so it keeps no graph or caller input and goes
+ * with the refusal. Nothing outside this module can add to it.
+ */
+const issued = new WeakSet<object>();
+
+/** Builds, deeply freezes and registers one refusal as a selection returns it. */
+function refused(reason: SelectionRefusal["reason"], site: Site): SelectionRefusal {
+  for (const step of site) Object.freeze(step);
+  const refusal: SelectionRefusal = Object.freeze({ ok: false, reason, site: Object.freeze(site) });
+  issued.add(refusal);
+  return refusal;
+}
+
+/**
+ * Whether x is the very refusal with a site that a selection returned. It decides by identity and
+ * reads no property of x: a copy, a proxy, an inheriting object or another check's failure is not one.
+ */
+export function isSelectionRefusal(x: unknown): x is SelectionRefusal {
+  return typeof x === "object" && x !== null && issued.has(x);
+}
 
 /**
  * Resolves a root pin against a supplied lookup and the caller's selected publications. In order:
@@ -582,7 +606,9 @@ export function selectPublicationsWith(
     c.programCopiedOctets += w.copied;
     c.programFractions += w.fractions;
   }
-  if (!resolved.ok) return Object.freeze(resolved);
+  if (!resolved.ok) {
+    return resolved.reason === "invalid-encoding" ? Object.freeze(resolved) : refused(resolved.reason, resolved.site);
+  }
   const graph = resolved.graph;
 
   // Each selected path in the same order, from the root body over declared import edges.
@@ -593,11 +619,11 @@ export function selectPublicationsWith(
     for (const ordinal of choice.path) {
       c.pathSteps++;
       const imports = programImportCount(graphProgram(graph, body));
-      if (ordinal >= BigInt(imports)) return INVALID_BINDING;
+      if (ordinal >= BigInt(imports)) return refused("invalid-binding", ROOT_SITE);
       body = graphImport(graph, body, Number(ordinal));
     }
     c.destinationChecks++;
-    if (!equal(programPin(graphProgram(graph, body)), choice.pin)) return INVALID_BINDING;
+    if (!equal(programPin(graphProgram(graph, body)), choice.pin)) return refused("invalid-binding", ROOT_SITE);
     links.push(Object.freeze({ path: choice.path, publication: publications[k]!, body }));
   }
   const arrivals: number[][] = Array.from({ length: graphPrograms(graph) }, () => []);

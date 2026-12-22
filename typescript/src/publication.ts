@@ -49,6 +49,11 @@
 // neither substitutes for the other. A refusal gives only the reason and, where defined, the site:
 // no partial graph, selections or program results. This is the publication part of binding only.
 //
+// A refusal with a site is deeply frozen, and this witness remembers that a selection returned it.
+// Pass that same value to encodeSelectionRefusal of ./result.ts to obtain its portable bytes
+// (docs/alg2/4-32-selection-refusals.md). Selecting encodes nothing. An admission or framing refusal
+// has no site and no bytes.
+//
 // Host misuse throws TypeError: a forged meter, a non-function lookup, a non-Uint8Array or detached
 // view, a Ref or pin not of 32 octets, a list or choice that is not a dense array of own entries
 // (a hole or inherited entry), a choice not of four items, a non-bigint or negative ordinal and a
@@ -85,7 +90,8 @@
 // copy of every Bytes contents, made by the assertion reader); one 32-octet copy of the destination
 // pin per destination check (programPin); the frozen path arrays of the choices; two merge buffers
 // of N entries; the arrival lists, one per graph body and one entry per link; the resolver's own
-// temporary storage as documented in ./program.ts. Every structure is linear in the supplied
+// temporary storage as documented in ./program.ts; for a refusal with a site, one visit per step to
+// freeze it and one weak entry that lasts as long as the caller holds the refusal. Every structure is linear in the supplied
 // choices, paths, bytes and resolved graph. No ordinal is stringified or used to allocate.
 
 import {
@@ -97,7 +103,7 @@ export {
   isPublication, isSelection, Publication, publicationAuthor, publicationBytes, publicationContents, publicationLength,
   publicationPin, publicationPointer, publicationRef, PublicationWork, Selection, selectionArrivals, selectionBody,
   selectionGraph, selectionLink, selectionLinks, selectionPath, selectionPublication, PUBLICATION_LIMITS,
-  type AdmissionRefusal, type AdmitResult, type PublicationLimits, type SelectResult,
+  type AdmissionRefusal, type AdmitResult, type PublicationLimits, type SelectionRefusal, type SelectResult,
 } from "./internal/publication.ts";
 
 /** One selected publication: [importPath, expectedRef, expectedPin, assertionBytes]. */

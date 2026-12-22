@@ -3,8 +3,9 @@
 // constructor and the private limits never leave this module, except the limits a test lowers.
 //
 // A PortableResult is one checked §1 item: its form, its exact canonical bytes and their SHA-256,
-// and either the two records in wire order or the refusal's reason and full site. Only three
-// paths make one: encoding a sealed Observation at its own level, decoding supplied bytes, and
+// and either the two records in wire order or the refusal's reason and full site. Only four
+// paths make one: encoding a sealed Observation at its own level, encoding a refusal with a site
+// that a selection returned (docs/alg2/4-32-selection-refusals.md), decoding supplied bytes, and
 // projecting a Candidates result to Answer. Nothing leads back to a local run or an Observation.
 
 import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
@@ -12,7 +13,8 @@ import { sha256 } from "../assertion.ts";
 import { equal, ExecutionLimit, framed, Reader, Work, Writer } from "../restricted.ts";
 import { labelOrder, MAX_RESULT_FIELDS, readResultRecord, ValueWork, writeResultRecords, type RecordField, type Value } from "../value.ts";
 import { isObservation, observationField, observationFields, observationForm, observationRefusal, type Observation } from "./observation.ts";
-import type { Section } from "./program.ts";
+import type { Section, Site } from "./program.ts";
+import { isSelectionRefusal } from "./publication.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -77,7 +79,7 @@ export class ResultWork {
 
   /** Typed work, and through its Work the octets framed, copied and hashed. */
   get value() { return this.#value; }
-  /** Observations encoded, inputs decoded and results projected, each counted once begun. */
+  /** Observations and selection refusals encoded, inputs decoded and results projected, each counted once begun. */
   get encodings() { return this.#encodings; }
   get decodings() { return this.#decodings; }
   get projections() { return this.#projections; }
@@ -327,7 +329,10 @@ export function encodeObservationWith(observation: unknown, meter: unknown, requ
   const vm = ResultWork.valueMeter(m);
   ResultWork.encoding(m);
   const form = observationForm(o);
-  if (form === "refusal") return encodeRefusal(o, m, limits);
+  if (form === "refusal") {
+    const { reason, site } = observationRefusal(o);
+    return encodeRefusal(reason, site, m, limits);
+  }
   const answers = observationFields(o, "answer");
   const designated = form === "candidates" ? observationFields(o, "candidates") : 0;
   if (answers + designated > limits.fields) throw new ExecutionLimit(`a result exceeds ${limits.fields} fields`);
@@ -361,14 +366,26 @@ export function encodeObservationWith(observation: unknown, meter: unknown, requ
   return sealed(m, form, bytes, records, spans[0]!);
 }
 
-function encodeRefusal(o: Observation, m: ResultWork, limits: ResultLimits): PortableResult {
-  const { reason, site: local } = observationRefusal(o);
+/**
+ * Encodes the refusal with a site that a selection returned (docs/alg2/4-32-selection-refusals.md).
+ * The meter first, then the refusal by identity, before anything is charged or any property read.
+ */
+export function encodeSelectionRefusalWith(failure: unknown, meter: unknown, requested: ResultLimits): PortableResult {
+  const m = meterOf(meter);
+  const limits = requested === RESULT_LIMITS ? requested : loweredResult(requested);
+  if (!isSelectionRefusal(failure)) throw new TypeError("expected a refusal with a site returned by selectPublications");
+  ResultWork.encoding(m);
+  return encodeRefusal(failure.reason, failure.site, m, limits);
+}
+
+/** The one refusal writer: the step ceiling, the site table, then the octet ceiling, before any output. */
+function encodeRefusal(reason: ResultReason, local: Site, m: ResultWork, limits: ResultLimits): PortableResult {
   if (local.length > limits.steps) throw new ExecutionLimit(`a refusal site exceeds ${limits.steps} steps`);
   const site: ResultSite = Object.freeze(local.map(([section, ordinal]) => {
-    if (!Number.isSafeInteger(ordinal) || ordinal < 0) throw new Error("an observed site ordinal is not a nonnegative integer");
+    if (!Number.isSafeInteger(ordinal) || ordinal < 0) throw new Error("a local site ordinal is not a nonnegative integer");
     return Object.freeze([section, BigInt(ordinal)] as const);
   }));
-  if (!REASONS.includes(reason) || !siteFits(reason, site, () => ResultWork.siteStep(m))) throw new Error(`an observed ${reason} refusal has a site outside 12 §1`);
+  if (!REASONS.includes(reason) || !siteFits(reason, site, () => ResultWork.siteStep(m))) throw new Error(`a local ${reason} refusal has a site outside 12 §1`);
   let size = 1 + textSize(DOMAIN) + 1 + textSize(PROFILE) + textSize("refusal") + textSize(reason) + headSize(site.length);
   for (const [section, ordinal] of site) size += 1 + textSize(section) + ordinalSize(ordinal);
   if (size > limits.octets) throw new ExecutionLimit(`a result exceeds ${limits.octets} octets`);
