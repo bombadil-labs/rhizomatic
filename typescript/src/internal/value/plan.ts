@@ -169,6 +169,10 @@ export function rootOf(op: Op): Node {
   if (op.root === null) throw new Error("a union or walk has no expression");
   return op.root;
 }
+/** Every checked tree of an operation: its expression, then the right key. */
+export function operationNodes(op: Op): Node[] {
+  return op.root === null ? [] : op.right === undefined ? [op.root] : [op.root, op.right.root];
+}
 export let makeOperation: (op: Op) => CheckedOperation;
 export let openOperation: (value: unknown) => Op;
 

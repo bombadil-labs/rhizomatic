@@ -13,6 +13,7 @@ import { DemandsWork, type Snap } from "./demands.ts";
 import { ResponseWork, snapshotResponse, type Supplied } from "./response.ts";
 import { LIMITS, type Totals } from "./totals.ts";
 import { requireCallsKey } from "./keys.ts";
+import { arrayLength } from "./host.ts";
 
 /** The local ceilings of one acquisition, inclusive. A private execution policy, not a wire rule. */
 export const MAX_COLUMNS = LIMITS.demands;
@@ -67,13 +68,6 @@ export function registerGate(key: unknown, object: object, gate: (q: Request) =>
 }
 
 const isWellFormed = String.prototype.isWellFormed;
-
-// A proxy around an array can report a length that no actual array could have.
-export function arrayLength(array: readonly unknown[]): number {
-  const n: unknown = array.length;
-  if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > 0xffff_ffff) throw new TypeError("invalid array length");
-  return n;
-}
 
 function fn(value: unknown, what: string): (q: Request) => unknown {
   if (typeof value !== "function") throw new TypeError(`the ${what} must be a function`);

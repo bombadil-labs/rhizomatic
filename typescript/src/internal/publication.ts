@@ -7,7 +7,6 @@
 // A Selection is a resolved program graph with one link per selected publication in path order.
 // Neither establishes a signer, authorization, invocation or run.
 
-import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
 import { decodeAssertion, sha256, type DecodeRefusal } from "../assertion.ts";
 import { equal, ExecutionLimit, Work } from "../restricted.ts";
 import {
@@ -16,6 +15,9 @@ import {
 } from "./program.ts";
 import { ProgramWork } from "./program-work.ts";
 import { requireExportKey } from "./export.ts";
+import { copy, suppliedView } from "./octets.ts";
+import { exposeCounts } from "./counts.ts";
+import { lowerLimits, position } from "./host.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -41,16 +43,7 @@ export const PUBLICATION_LIMITS: PublicationLimits = Object.freeze({
 
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
 export function loweredPublication(limits: unknown): PublicationLimits {
-  if (typeof limits !== "object" || limits === null) throw new TypeError("limits must be an object");
-  const out: Record<string, number> = {};
-  for (const k of Object.keys(PUBLICATION_LIMITS) as (keyof PublicationLimits)[]) {
-    const n: unknown = (limits as Record<string, unknown>)[k];
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > PUBLICATION_LIMITS[k]) {
-      throw new TypeError("a private limit can only be lowered");
-    }
-    out[k] = n;
-  }
-  return Object.freeze(out as unknown as PublicationLimits);
+  return lowerLimits(PUBLICATION_LIMITS, limits);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -58,20 +51,33 @@ export function loweredPublication(limits: unknown): PublicationLimits {
 
 function counters() {
   return {
+    /** Entries begun after the meter (and lookup) passed: admitPublication and selectPublications. */
     admissionCalls: 0, selectionCalls: 0,
+    /** Owned byte snapshots (root pin, each Ref, pin and assertion) and the octets copied into them. */
     snapshots: 0, copiedOctets: 0,
-    choices: 0, ordinals: 0, pathComparisons: 0, ordinalPairs: 0,
+    /** Choices and import ordinals snapshotted. */
+    choices: 0, ordinals: 0,
+    /** Path comparisons made while sorting, and ordinal pairs examined inside them. */
+    pathComparisons: 0, ordinalPairs: 0,
+    /** Admissions attempted, and those that gave a publication. */
     admissions: 0, admitted: 0,
-    assertionBodies: 0, assertionFramedOctets: 0, assertionHashes: 0, assertionHashedOctets: 0, assertionCopiedOctets: 0,
-    fractionUnits: 0,
-    pointerVisits: 0, contentsHashes: 0, contentsHashedOctets: 0,
-    resolutions: 0, resolutionRefusals: 0, lookups: 0, views: 0, suppliedOctets: 0, framedBodies: 0, bodiesChecked: 0,
-    importEdges: 0, graphBodies: 0, programSyntax: 0, programDeclarations: 0,
-    programHashes: 0, programHashedOctets: 0, programFramedOctets: 0, programCopiedOctets: 0, programFractions: 0,
+    /** Assertion reader work: bodies decoded, octets framed, Ref hashes and their octets, copies
+     * made by the reader, and fraction units. */
+    assertionBodies: 0, assertionFramedOctets: 0, assertionHashes: 0, assertionHashedOctets: 0, assertionCopiedOctets: 0, fractionUnits: 0,
+    /** Pointers inspected for the program role. */
+    pointerVisits: 0,
+    /** Contents hashes and their octets. A zero-length hash counts one hash of zero octets. */
+    contentsHashes: 0, contentsHashedOctets: 0,
+    /** Resolver work (3.41), from one fresh ProgramWork per resolution. */
+    resolutions: 0, resolutionRefusals: 0, lookups: 0, views: 0, suppliedOctets: 0, framedBodies: 0, bodiesChecked: 0, importEdges: 0, graphBodies: 0,
+    programSyntax: 0, programDeclarations: 0, programHashes: 0, programHashedOctets: 0, programFramedOctets: 0, programCopiedOctets: 0,
+    programFractions: 0,
+    /** Path steps attempted (a missing edge counts one), destination pins checked and links sealed. */
     pathSteps: 0, destinationChecks: 0, links: 0,
   };
 }
 type Counters = ReturnType<typeof counters>;
+export interface PublicationWork extends Readonly<Counters> {}
 let countsOf: (meter: unknown) => Counters;
 
 /**
@@ -84,61 +90,12 @@ export class PublicationWork {
   readonly #counts = counters();
 
   static {
+    exposeCounts(PublicationWork, counters(), (m: PublicationWork) => m.#counts);
     countsOf = (meter) => {
       if (typeof meter !== "object" || meter === null || !(#counts in meter)) throw new TypeError("the meter must be a PublicationWork");
       return (meter as PublicationWork).#counts;
     };
   }
-
-  /** Entries begun after the meter (and lookup) passed: admitPublication and selectPublications. */
-  get admissionCalls() { return this.#counts.admissionCalls; }
-  get selectionCalls() { return this.#counts.selectionCalls; }
-  /** Owned byte snapshots (root pin, each Ref, pin and assertion) and the octets copied into them. */
-  get snapshots() { return this.#counts.snapshots; }
-  get copiedOctets() { return this.#counts.copiedOctets; }
-  /** Choices and import ordinals snapshotted. */
-  get choices() { return this.#counts.choices; }
-  get ordinals() { return this.#counts.ordinals; }
-  /** Path comparisons made while sorting, and ordinal pairs examined inside them. */
-  get pathComparisons() { return this.#counts.pathComparisons; }
-  get ordinalPairs() { return this.#counts.ordinalPairs; }
-  /** Admissions attempted, and those that gave a publication. */
-  get admissions() { return this.#counts.admissions; }
-  get admitted() { return this.#counts.admitted; }
-  /** Assertion reader work: bodies decoded, octets framed, Ref hashes and their octets, copies
-   * made by the reader, and fraction units. */
-  get assertionBodies() { return this.#counts.assertionBodies; }
-  get assertionFramedOctets() { return this.#counts.assertionFramedOctets; }
-  get assertionHashes() { return this.#counts.assertionHashes; }
-  get assertionHashedOctets() { return this.#counts.assertionHashedOctets; }
-  get assertionCopiedOctets() { return this.#counts.assertionCopiedOctets; }
-  get fractionUnits() { return this.#counts.fractionUnits; }
-  /** Pointers inspected for the program role. */
-  get pointerVisits() { return this.#counts.pointerVisits; }
-  /** Contents hashes and their octets. A zero-length hash counts one hash of zero octets. */
-  get contentsHashes() { return this.#counts.contentsHashes; }
-  get contentsHashedOctets() { return this.#counts.contentsHashedOctets; }
-  /** Resolver work (3.41), from one fresh ProgramWork per resolution. */
-  get resolutions() { return this.#counts.resolutions; }
-  get resolutionRefusals() { return this.#counts.resolutionRefusals; }
-  get lookups() { return this.#counts.lookups; }
-  get views() { return this.#counts.views; }
-  get suppliedOctets() { return this.#counts.suppliedOctets; }
-  get framedBodies() { return this.#counts.framedBodies; }
-  get bodiesChecked() { return this.#counts.bodiesChecked; }
-  get importEdges() { return this.#counts.importEdges; }
-  get graphBodies() { return this.#counts.graphBodies; }
-  get programSyntax() { return this.#counts.programSyntax; }
-  get programDeclarations() { return this.#counts.programDeclarations; }
-  get programHashes() { return this.#counts.programHashes; }
-  get programHashedOctets() { return this.#counts.programHashedOctets; }
-  get programFramedOctets() { return this.#counts.programFramedOctets; }
-  get programCopiedOctets() { return this.#counts.programCopiedOctets; }
-  get programFractions() { return this.#counts.programFractions; }
-  /** Path steps attempted (a missing edge counts one), destination pins checked and links sealed. */
-  get pathSteps() { return this.#counts.pathSteps; }
-  get destinationChecks() { return this.#counts.destinationChecks; }
-  get links() { return this.#counts.links; }
 
   toJSON() {
     return { ...this.#counts };
@@ -233,11 +190,6 @@ function selectionOf(x: unknown): SelectionState {
   if (s === null) throw new TypeError("expected a Selection");
   return s;
 }
-function position(i: unknown, length: number): number {
-  if (typeof i !== "number" || !Number.isInteger(i) || i < 0 || i >= length) throw new RangeError("a position is within the sequence");
-  return i;
-}
-const copy = (b: Uint8Array) => new Uint8Array(b);
 
 /** Whether x is a genuine publication. Reads no caller-defined property. */
 export function isPublication(x: unknown): x is Publication { return openPublication(x) !== null; }
@@ -316,19 +268,9 @@ export function selectionArrivals(s: Selection, body: number): number[] {
 // ---------------------------------------------------------------------------------------------
 // Host inputs
 
-/** The true extent of a Uint8Array or Buffer, read through the intrinsic accessors. */
-function extent(x: unknown, what: string): { buffer: ArrayBufferLike; offset: number; length: number } {
-  if (!isUint8Array(x)) throw new TypeError(`${what} must be a Uint8Array`);
-  const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", x);
-  if (!isSharedArrayBuffer(buffer) && Reflect.get(ArrayBuffer.prototype, "detached", buffer) === true) throw new TypeError(`${what} is detached`);
-  const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", x);
-  const length: number = Reflect.get(Uint8Array.prototype, "length", x);
-  return { buffer, offset, length };
-}
-
 /** Copies a view of a checked extent at once. */
-function own(e: { buffer: ArrayBufferLike; offset: number; length: number }, c: Counters): Uint8Array {
-  const out = new Uint8Array(new Uint8Array(e.buffer, e.offset, e.length));
+function own(e: Uint8Array, c: Counters): Uint8Array {
+  const out = new Uint8Array(e);
   c.snapshots++;
   c.copiedOctets += out.length;
   return out;
@@ -336,7 +278,7 @@ function own(e: { buffer: ArrayBufferLike; offset: number; length: number }, c: 
 
 /** A 32-octet Ref or pin, owned. */
 function own32(x: unknown, what: string, c: Counters): Uint8Array {
-  const e = extent(x, what);
+  const e = suppliedView(x, what);
   if (e.length !== 32) throw new TypeError(`${what} has exactly 32 octets`);
   return own(e, c);
 }
@@ -375,7 +317,7 @@ interface Allowance {
 
 /** An assertion snapshot: the extent against the remaining octets before copying. */
 function ownAssertion(x: unknown, what: string, left: Allowance, c: Counters): Uint8Array {
-  const e = extent(x, what);
+  const e = suppliedView(x, what);
   if (e.length > left.octets) throw new ExecutionLimit("the assertions of one call exceed the octet ceiling");
   left.octets -= e.length;
   return own(e, c);
@@ -462,7 +404,7 @@ function admit(bytes: Uint8Array, ref: Uint8Array, pin: Uint8Array, c: Counters)
  */
 export function admitPublicationWith(bytes: unknown, ref: unknown, pin: unknown, meter: unknown, requested: PublicationLimits): AdmitResult {
   const c = countsOf(meter);
-  const limits = requested === PUBLICATION_LIMITS ? requested : loweredPublication(requested);
+  const limits = loweredPublication(requested);
   c.admissionCalls++;
   const left: Allowance = { choices: 0, ordinals: 0, octets: limits.octets };
   const ownedBytes = ownAssertion(bytes, "the assertion", left, c);
@@ -559,7 +501,7 @@ export function selectPublicationsWith(
   rootPin: unknown, lookup: unknown, choices: unknown, meter: unknown, requested: PublicationLimits,
 ): SelectResult {
   const c = countsOf(meter);
-  const limits = requested === PUBLICATION_LIMITS ? requested : loweredPublication(requested);
+  const limits = loweredPublication(requested);
   if (typeof lookup !== "function") throw new TypeError("the table is a lookup function");
   c.selectionCalls++;
   const root = own32(rootPin, "the root pin", c);

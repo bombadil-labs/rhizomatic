@@ -6,11 +6,13 @@
 // SHA-256 and every decoded field. It is a claim about a run. Nothing here reconstructs, admits,
 // authorizes or executes anything, and nothing makes an identity from host records.
 
-import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
-import { sha256 } from "../assertion.ts";
-import { equal, ExecutionLimit, framed, memberWork, Reader, Work } from "../restricted.ts";
+import { ExecutionLimit, memberWork, Reader, Work } from "../restricted.ts";
 import { INVOCATION_LIMITS } from "./limits.ts";
-import { readEmbeddedPair, ValueWork, type Value } from "../value.ts";
+import { ValueWork, type Value } from "../value.ts";
+import { checkedDigest, compareSpans, fault, itemInput, readPair, readShape, readText, refusals, settleItem, snapshotItem, type Span } from "./items.ts";
+import { exposeCounts } from "./counts.ts";
+import { lowerLimits, position } from "./host.ts";
+import { copy, sameOctets } from "./octets.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -43,16 +45,7 @@ export { INVOCATION_LIMITS };
 
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
 export function loweredInvocation(limits: unknown): InvocationLimits {
-  if (typeof limits !== "object" || limits === null) throw new TypeError("limits must be an object");
-  const out: Record<string, number> = {};
-  for (const k of Object.keys(INVOCATION_LIMITS) as (keyof InvocationLimits)[]) {
-    const n: unknown = (limits as Record<string, unknown>)[k];
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > INVOCATION_LIMITS[k]) {
-      throw new TypeError("a private limit can only be lowered");
-    }
-    out[k] = n;
-  }
-  return Object.freeze(out as unknown as InvocationLimits);
+  return lowerLimits(INVOCATION_LIMITS, limits);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -60,17 +53,46 @@ export function loweredInvocation(limits: unknown): InvocationLimits {
 
 export function counters() {
   return {
-    items: 0, roots: 0, calls: 0, inputOctets: 0, copiedOctets: 0,
-    framedOctets: 0, framedItems: 0, pairScans: 0, pairScanOctets: 0, hashes: 0, hashedOctets: 0,
+    /** Items begun, after the host arguments passed, and how many of each domain were asked for. */
+    items: 0, roots: 0, calls: 0,
+    /** The true extent of each input within the octet ceiling. */
+    inputOctets: 0,
+    /** Octets copied: each input snapshot, each expected digest and the byte strings inside checked
+     * argument Values. Other byte fields are views into the owned snapshot. */
+    copiedOctets: 0,
+    /** Octets and items examined by framing, the whole item and each argument pair again. */
+    framedOctets: 0, framedItems: 0,
+    /** The extra framing scans of argument pairs, and their octets, inside framedOctets. */
+    pairScans: 0, pairScanOctets: 0,
+    /** SHA-256 calls and octets hashed. */
+    hashes: 0, hashedOctets: 0,
+    /** Argument pairs checked and their expanded nodes added to the aggregate. */
     arguments: 0, argumentNodes: 0,
+    /** Typed work of the pairs (ValueWork): nodes, type checks, element comparisons and components,
+     * Text and byte octets, integer widths and fraction units. */
     typeNodes: 0, valueNodes: 0, typeChecks: 0, valueComparisons: 0, valueComponents: 0, valueOctets: 0, valueWidths: 0, fractions: 0,
-    publications: 0, importOrdinals: 0, callOrdinals: 0, selected: 0, designated: 0,
+    /** Publication entries, and the ordinals of each kind of path read. */
+    publications: 0, importOrdinals: 0, callOrdinals: 0,
+    /** Output and candidate ordinals read. */
+    selected: 0, designated: 0,
+    /** Slots, component appearances, restrictions, retained entries, narrowings and cutoff triples read. */
     slots: 0, components: 0, restrictions: 0, retained: 0, narrowings: 0, cutoffs: 0,
-    integerOctets: 0, orderComparisons: 0, disjointSteps: 0,
-    nameChecks: 0, nameOctets: 0, nameBranches: 0, nameComparedOctets: 0, componentComparisons: 0, comparedOctets: 0,
+    /** Encoded octets of every integer read: ordinals, instruction, time, ops and cutoff times. */
+    integerOctets: 0,
+    /** Integer comparisons for strict order: ordinals, path elements, slots and cutoff fields. */
+    orderComparisons: 0,
+    /** Steps of the ordered pass that keeps candidates out of the outputs. */
+    disjointSteps: 0,
+    /** Name index operations, one per name occurrence, and the UTF-8 octets of those names. */
+    nameChecks: 0, nameOctets: 0,
+    /** Branch lookups by one octet, then octets compared within compressed edges. */
+    nameBranches: 0, nameComparedOctets: 0,
+    /** Repeated root components compared with their representative, and the octets compared. */
+    componentComparisons: 0, comparedOctets: 0,
   };
 }
 type Counters = ReturnType<typeof counters>;
+export interface InvocationWork extends Readonly<Counters> {}
 let countsOf: (meter: unknown) => Counters;
 
 /**
@@ -82,72 +104,12 @@ export class InvocationWork {
   readonly #counts = counters();
 
   static {
+    exposeCounts(InvocationWork, counters(), (m: InvocationWork) => m.#counts);
     countsOf = (meter) => {
       if (typeof meter !== "object" || meter === null || !(#counts in meter)) throw new TypeError("the meter must be an InvocationWork");
       return (meter as InvocationWork).#counts;
     };
   }
-
-  /** Items begun, after the host arguments passed, and how many of each domain were asked for. */
-  get items() { return this.#counts.items; }
-  get roots() { return this.#counts.roots; }
-  get calls() { return this.#counts.calls; }
-  /** The true extent of each input within the octet ceiling. */
-  get inputOctets() { return this.#counts.inputOctets; }
-  /** Octets copied: each input snapshot, each expected digest and the byte strings inside checked
-   * argument Values. Other byte fields are views into the owned snapshot. */
-  get copiedOctets() { return this.#counts.copiedOctets; }
-  /** Octets and items examined by framing, the whole item and each argument pair again. */
-  get framedOctets() { return this.#counts.framedOctets; }
-  get framedItems() { return this.#counts.framedItems; }
-  /** The extra framing scans of argument pairs, and their octets, inside framedOctets. */
-  get pairScans() { return this.#counts.pairScans; }
-  get pairScanOctets() { return this.#counts.pairScanOctets; }
-  /** SHA-256 calls and octets hashed. */
-  get hashes() { return this.#counts.hashes; }
-  get hashedOctets() { return this.#counts.hashedOctets; }
-  /** Argument pairs checked and their expanded nodes added to the aggregate. */
-  get arguments() { return this.#counts.arguments; }
-  get argumentNodes() { return this.#counts.argumentNodes; }
-  /** Typed work of the pairs (ValueWork): nodes, type checks, element comparisons and components,
-   * Text and byte octets, integer widths and fraction units. */
-  get typeNodes() { return this.#counts.typeNodes; }
-  get valueNodes() { return this.#counts.valueNodes; }
-  get typeChecks() { return this.#counts.typeChecks; }
-  get valueComparisons() { return this.#counts.valueComparisons; }
-  get valueComponents() { return this.#counts.valueComponents; }
-  get valueOctets() { return this.#counts.valueOctets; }
-  get valueWidths() { return this.#counts.valueWidths; }
-  get fractions() { return this.#counts.fractions; }
-  /** Publication entries, and the ordinals of each kind of path read. */
-  get publications() { return this.#counts.publications; }
-  get importOrdinals() { return this.#counts.importOrdinals; }
-  get callOrdinals() { return this.#counts.callOrdinals; }
-  /** Output and candidate ordinals read. */
-  get selected() { return this.#counts.selected; }
-  get designated() { return this.#counts.designated; }
-  /** Slots, component appearances, restrictions, retained entries, narrowings and cutoff triples read. */
-  get slots() { return this.#counts.slots; }
-  get components() { return this.#counts.components; }
-  get restrictions() { return this.#counts.restrictions; }
-  get retained() { return this.#counts.retained; }
-  get narrowings() { return this.#counts.narrowings; }
-  get cutoffs() { return this.#counts.cutoffs; }
-  /** Encoded octets of every integer read: ordinals, instruction, time, ops and cutoff times. */
-  get integerOctets() { return this.#counts.integerOctets; }
-  /** Integer comparisons for strict order: ordinals, path elements, slots and cutoff fields. */
-  get orderComparisons() { return this.#counts.orderComparisons; }
-  /** Steps of the ordered pass that keeps candidates out of the outputs. */
-  get disjointSteps() { return this.#counts.disjointSteps; }
-  /** Name index operations, one per name occurrence, and the UTF-8 octets of those names. */
-  get nameChecks() { return this.#counts.nameChecks; }
-  get nameOctets() { return this.#counts.nameOctets; }
-  /** Branch lookups by one octet, then octets compared within compressed edges. */
-  get nameBranches() { return this.#counts.nameBranches; }
-  get nameComparedOctets() { return this.#counts.nameComparedOctets; }
-  /** Repeated root components compared with their representative, and the octets compared. */
-  get componentComparisons() { return this.#counts.componentComparisons; }
-  get comparedOctets() { return this.#counts.comparedOctets; }
 
   toJSON() {
     return { ...this.#counts };
@@ -251,38 +213,49 @@ function callOf(x: unknown): CallState {
   if (s.call === null) throw new TypeError("a root identity has no call fields");
   return s.call;
 }
-function position(i: unknown, length: number): number {
-  if (typeof i !== "number" || !Number.isInteger(i) || i < 0 || i >= length) throw new RangeError("a position is within the sequence");
-  return i;
-}
-const copy = (b: Uint8Array) => new Uint8Array(b);
 const cutoffsCopy = (cs: readonly Cutoff[]) => cs.map(([op, time, inc]) => [op, time, inc] as const);
 
-/** Compare inside the identity module so that the received bytes always stay private. */
+// Inspection of the fields that a root invocation and a Basis share (13 §2, 14 §1). Every array is fresh.
+export function publicationAt(ps: RootState["publications"], i: number): { readonly importPath: bigint[]; readonly ref: Uint8Array } {
+  const p = ps[position(i, ps.length)]!;
+  return { importPath: [...p.importPath], ref: copy(p.ref) };
+}
+export function componentAt(slots: RootState["slots"], slot: number, j: number): ComponentState {
+  const cs = slots[position(slot, slots.length)]!;
+  return cs[position(j, cs.length)]!;
+}
+export interface ScopeCopy { readonly name: string; readonly source: Uint8Array; readonly boundary: Uint8Array; readonly cutoffs: Cutoff[] }
+export function scopeCopy(c: ComponentState): ScopeCopy {
+  return { name: c.name, source: copy(c.source), boundary: copy(c.boundary), cutoffs: cutoffsCopy(c.cutoffs) };
+}
+export interface RestrictionCopy {
+  readonly callPath: bigint[]; readonly slot: bigint;
+  readonly retained: ({ readonly parent: bigint } | { readonly parent: bigint; readonly name: string; readonly boundary: Uint8Array; readonly cutoffs: Cutoff[] })[];
+}
+export function restrictionAt(rs: readonly RestrictionState[], i: number): RestrictionCopy {
+  const r = rs[position(i, rs.length)]!;
+  return {
+    callPath: [...r.callPath], slot: r.slot,
+    retained: r.retained.map((e) => (e.narrowed === null
+      ? { parent: e.parent }
+      : { parent: e.parent, name: e.narrowed.name, boundary: copy(e.narrowed.boundary), cutoffs: cutoffsCopy(e.narrowed.cutoffs) })),
+  };
+}
+
+/** Lengths first, then octets through the first difference. The received bytes never leave this module. */
+function compareIdentity(s: IdentityState, expected: Uint8Array): { equal: boolean; compared: number } {
+  const [equal, compared] = sameOctets(expected, s.bytes);
+  return { equal, compared };
+}
 export function compareRootBytes(x: unknown, expected: Uint8Array): { equal: boolean; compared: number } {
   const s = stateOf(x);
   if (s.kind !== "root") throw new TypeError("a call identity is not a root");
-  const n = s.bytes.length;
-  if (expected.length !== n) return { equal: false, compared: 0 };
-  for (let i = 0; i < n; i++) {
-    if (expected[i] !== s.bytes[i]) return { equal: false, compared: i + 1 };
-  }
-  return { equal: true, compared: n };
+  return compareIdentity(s, expected);
 }
-
-/**
- * The same comparison for a call identity (docs/alg2/4-8-calls.md): lengths first, then octets up to
- * and including the first difference, or to the end. A root identity throws TypeError.
- */
 export function compareCallBytes(x: unknown, expected: Uint8Array): { equal: boolean; compared: number } {
   const s = stateOf(x);
   if (s.kind !== "call") throw new TypeError("a root identity is not a call");
-  const n = s.bytes.length;
-  if (expected.length !== n) return { equal: false, compared: 0 };
-  for (let i = 0; i < n; i++) {
-    if (expected[i] !== s.bytes[i]) return { equal: false, compared: i + 1 };
-  }
-  return { equal: true, compared: n };
+  return compareIdentity(s, expected);
 }
 
 /** Whether x is a genuine identity. Reads no caller-defined property. */
@@ -308,9 +281,7 @@ export function invocationPin(id: InvocationIdentity): Uint8Array { return copy(
 export function invocationPublications(id: InvocationIdentity): number { return rootOf(id).publications.length; }
 /** Publication i in wire order: a fresh import path of exact ordinals and a fresh Ref. */
 export function invocationPublication(id: InvocationIdentity, i: number): { readonly importPath: bigint[]; readonly ref: Uint8Array } {
-  const ps = rootOf(id).publications;
-  const p = ps[position(i, ps.length)]!;
-  return { importPath: [...p.importPath], ref: copy(p.ref) };
+  return publicationAt(rootOf(id).publications, i);
 }
 export function invocationOutputs(id: InvocationIdentity): bigint[] { return [...rootOf(id).outputs]; }
 export function invocationCandidates(id: InvocationIdentity): bigint[] { return [...rootOf(id).candidates]; }
@@ -324,32 +295,16 @@ export function invocationComponents(id: InvocationIdentity, slot: number): numb
   return slots[position(slot, slots.length)]!.length;
 }
 /** Component j of root slot i in flattened order, every field fresh. */
-export function invocationComponent(id: InvocationIdentity, slot: number, j: number): {
-  readonly name: string; readonly source: Uint8Array; readonly boundary: Uint8Array; readonly cutoffs: Cutoff[];
+export function invocationComponent(id: InvocationIdentity, slot: number, j: number): ScopeCopy & {
   readonly trust: { readonly authority: Uint8Array; readonly choice: Uint8Array };
 } {
-  const slots = rootOf(id).slots;
-  const cs = slots[position(slot, slots.length)]!;
-  const c = cs[position(j, cs.length)]!;
-  return {
-    name: c.name, source: copy(c.source), boundary: copy(c.boundary), cutoffs: cutoffsCopy(c.cutoffs),
-    trust: { authority: copy(c.authority!), choice: copy(c.choice!) },
-  };
+  const c = componentAt(rootOf(id).slots, slot, j);
+  return { ...scopeCopy(c), trust: { authority: copy(c.authority!), choice: copy(c.choice!) } };
 }
 export function invocationRestrictions(id: InvocationIdentity): number { return rootOf(id).restrictions.length; }
 /** Restriction i in wire order: a fresh call path of instruction ordinals, the child slot and each retained entry. */
-export function invocationRestriction(id: InvocationIdentity, i: number): {
-  readonly callPath: bigint[]; readonly slot: bigint;
-  readonly retained: ({ readonly parent: bigint } | { readonly parent: bigint; readonly name: string; readonly boundary: Uint8Array; readonly cutoffs: Cutoff[] })[];
-} {
-  const rs = rootOf(id).restrictions;
-  const r = rs[position(i, rs.length)]!;
-  return {
-    callPath: [...r.callPath], slot: r.slot,
-    retained: r.retained.map((e) => (e.narrowed === null
-      ? { parent: e.parent }
-      : { parent: e.parent, name: e.narrowed.name, boundary: copy(e.narrowed.boundary), cutoffs: cutoffsCopy(e.narrowed.cutoffs) })),
-  };
+export function invocationRestriction(id: InvocationIdentity, i: number): RestrictionCopy {
+  return restrictionAt(rootOf(id).restrictions, i);
 }
 
 /** Call fields. Each throws TypeError on a root identity. */
@@ -360,18 +315,8 @@ export function callInstruction(id: InvocationIdentity): bigint { return callOf(
 // Decoding
 
 const DOMAINS: Readonly<Record<IdentityKind, string>> = Object.freeze({ root: "rhizomatic.invocation", call: "rhizomatic.call" });
-const PROFILE = "preview.1";
+const REFUSED = refusals("invalid-invocation");
 const LEVELS: readonly string[] = ["answer", "candidates", "basis", "replay"];
-
-/** The true extent of a Uint8Array or Buffer, read through the intrinsic accessors. */
-function extent(x: unknown, what: string): { buffer: ArrayBufferLike; offset: number; length: number } {
-  if (!isUint8Array(x)) throw new TypeError(`${what} must be a Uint8Array`);
-  const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", x);
-  if (!isSharedArrayBuffer(buffer) && Reflect.get(ArrayBuffer.prototype, "detached", buffer) === true) throw new TypeError(`${what} is detached`);
-  const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", x);
-  const length: number = Reflect.get(Uint8Array.prototype, "length", x);
-  return { buffer, offset, length };
-}
 
 /**
  * Checks one item of the expected domain with an optional expected SHA-256 (13 §4). Host
@@ -384,93 +329,34 @@ function extent(x: unknown, what: string): { buffer: ArrayBufferLike; offset: nu
  */
 export function decodeInvocationWith(domain: unknown, bytes: unknown, expected: unknown, meter: unknown, requested: InvocationLimits, outer: Work | null = null): DecodeInvocation {
   const counts = meterOf(meter);
-  const limits = requested === INVOCATION_LIMITS ? requested : loweredInvocation(requested);
+  const limits = loweredInvocation(requested);
   if (domain !== "root" && domain !== "call") throw new TypeError("the domain is \"root\" or \"call\"");
-  const input = extent(bytes, "the input");
-  const want = expected === undefined ? null : extent(expected, "an expected digest");
-  if (want !== null && want.length !== 32) throw new TypeError("an expected digest has exactly 32 octets");
+  const input = itemInput(bytes, expected);
   counts.items++;
   counts[domain === "root" ? "roots" : "calls"]++;
-  if (input.length > limits.octets) throw new ExecutionLimit(`an invocation item exceeds ${limits.octets} octets`);
+  if (input.item.length > limits.octets) throw new ExecutionLimit(`an invocation item exceeds ${limits.octets} octets`);
   // Fresh allowances per item. Under file intake the fraction checks also bind the intake Work.
   const work = memberWork(outer);
   const vm = new ValueWork(work);
   const local = counters();
   try {
-    const item = new Uint8Array(new Uint8Array(input.buffer, input.offset, input.length));
-    Work.copy(work, item.length);
+    const owned = snapshotItem(input, work);
+    const item = owned.item;
     local.inputOctets += item.length;
-    const digestWanted = want === null ? null : new Uint8Array(new Uint8Array(want.buffer, want.offset, 32));
-    if (digestWanted !== null) Work.copy(work, 32);
-    const read = readItem(domain, item, vm, local, limits);
+    const read = readShape(item, DOMAINS[domain], vm, REFUSED, (r, count) => {
+      const shape = new ShapeReader(item, r, vm, local, limits);
+      return domain === "root" ? shape.root(count) : shape.call(count);
+    });
     if (read.ok === false) return read;
-    Work.hash(work, item.length);
-    const digest = sha256(item);
-    if (digestWanted !== null && !equal(digest, digestWanted)) return { ok: false, reason: "address-mismatch" };
+    const digest = checkedDigest(owned, work);
+    if (digest === null) return { ok: false, reason: "address-mismatch" };
     return { ok: true, identity: constructIdentity(Object.freeze({ kind: domain, bytes: item, digest, ...read.fields })) };
   } finally {
-    settle(counts, local, work, vm);
-  }
-}
-
-/** Adds one item's counts, and its Work and ValueWork, to the meter. */
-function settle(into: Counters, local: Counters, work: Work, vm: ValueWork): void {
-  const w = work.toJSON();
-  const v = vm.toJSON();
-  local.copiedOctets += w.copied;
-  local.framedOctets += w.framed;
-  local.framedItems += w.items;
-  local.hashes += Work.hashCount(work);
-  local.hashedOctets += w.hashed;
-  local.typeNodes += v.typeNodes;
-  local.valueNodes += v.valueNodes;
-  local.typeChecks += v.typeChecks;
-  local.valueComparisons += v.comparisons;
-  local.valueComponents += v.components;
-  local.valueOctets += v.octets;
-  local.valueWidths += v.widths;
-  local.fractions += w.fractions;
-  for (const k of Object.keys(local) as (keyof Counters)[]) {
-    if (k === "items" || k === "roots" || k === "calls") continue;
-    into[k] += local[k];
+    settleItem(counts, local, work, vm);
   }
 }
 
 type Fields = Pick<IdentityState, "args" | "root" | "call">;
-type Read =
-  | { readonly ok: true; readonly fields: Fields }
-  | { readonly ok: false; readonly reason: Exclude<InvocationRefusal, "address-mismatch"> };
-
-const ENCODING: Read = Object.freeze({ ok: false, reason: "invalid-encoding" });
-const UNSUPPORTED: Read = Object.freeze({ ok: false, reason: "unsupported" });
-const INVALID: Read = Object.freeze({ ok: false, reason: "invalid-invocation" });
-
-/** A shape fault, thrown inside the shape check and caught at its boundary. */
-export class Shape {}
-export function fault(): never {
-  throw new Shape();
-}
-
-function readItem(domain: IdentityKind, item: Uint8Array, vm: ValueWork, c: Counters, limits: InvocationLimits): Read {
-  if (item.length === 0 || !framed(item, ValueWork.budget(vm))) return ENCODING;
-  const r = new Reader(item);
-  const count = r.arrayHead();
-  if (count === null || count === 0 || r.textOrNull() !== DOMAINS[domain]) return ENCODING;
-  if (count < 2 || r.smallUint() !== 2) return UNSUPPORTED;
-  if (count < 3 || r.textOrNull() !== PROFILE) return UNSUPPORTED;
-  try {
-    const shape = new ShapeReader(item, r, vm, c, limits);
-    const fields = domain === "root" ? shape.root(count) : shape.call(count);
-    if (r.position !== item.length) throw new Error("a framed invocation item was not fully consumed");
-    return { ok: true, fields };
-  } catch (error) {
-    if (error instanceof Shape) return INVALID;
-    throw error;
-  }
-}
-
-/** A field's span in the owned item, for comparing a repeated component with its representative. */
-type Span = readonly [start: number, end: number];
 interface Representative {
   /** The last root slot holding this name. */
   slot: number;
@@ -678,24 +564,13 @@ class ShapeReader {
     const out: Value[] = [];
     let nodes = 0;
     for (let i = 0; i < n; i += 1) {
-      const at = this.#r.position;
-      const work = ValueWork.budget(this.#vm);
-      const framedBefore = work.framed;
-      let pair;
-      try {
-        pair = readEmbeddedPair(this.#item, at, this.#vm);
-      } finally {
-        // The scan completes even if a type, node or fraction limit stops construction.
-        this.#c.pairScans++;
-        this.#c.pairScanOctets += work.framed - framedBefore;
-      }
-      if (pair === null) fault();
+      const pair = readPair(this.#item, this.#r, this.#vm, this.#c);
       this.#c.arguments++;
-      if (pair!.nodes > this.#limits.argumentNodes - nodes) throw new ExecutionLimit(`invocation arguments exceed ${this.#limits.argumentNodes} expanded nodes`);
-      nodes += pair!.nodes;
-      this.#c.argumentNodes += pair!.nodes;
-      out.push(pair!.value);
-      this.#r.seek(pair!.end);
+      if (pair.nodes > this.#limits.argumentNodes - nodes) throw new ExecutionLimit(`invocation arguments exceed ${this.#limits.argumentNodes} expanded nodes`);
+      nodes += pair.nodes;
+      this.#c.argumentNodes += pair.nodes;
+      out.push(pair.value);
+      this.#r.seek(pair.end);
     }
     return Object.freeze(out);
   }
@@ -762,28 +637,18 @@ class ShapeReader {
 
   /** A Text name, its UTF-8 octets charged once per occurrence. */
   #name<T>(index: NameNode<T>): { name: string; node: NameNode<T> } {
-    const start = this.#r.position;
-    const s = this.#r.textOrNull();
-    if (s === null) fault();
+    const { text, span: [start, end] } = readText(this.#item, this.#r);
     this.#c.nameChecks++;
-    // Exclude the CBOR head without re-encoding the name.
-    const info = this.#item[start]! & 31;
-    const head = info < 24 ? 1 : 1 + (1 << (info - 24));
-    this.#c.nameOctets += this.#r.position - start - head;
-    return { name: s!, node: index.locate(this.#item, start + head, this.#r.position, this.#c) };
+    this.#c.nameOctets += end - start;
+    return { name: text, node: index.locate(this.#item, start, end, this.#c) };
   }
 
   /** Field k of a repeated component against its representative, by exact bytes. */
   #same(rep: Representative | undefined, k: number, start: number): void {
     if (rep === undefined) return;
-    const [a, b] = rep.spans[k]!;
-    const end = this.#r.position;
-    const n = end - start;
-    let i = 0;
-    const limit = Math.min(n, b - a);
-    while (i < limit && this.#item[a + i] === this.#item[start + i]) i += 1;
-    this.#c.comparedOctets += i < limit ? i + 1 : i;
-    if (i < limit || n !== b - a) fault();
+    const [order, examined] = compareSpans(this.#item, rep.spans[k]!, [start, this.#r.position]);
+    this.#c.comparedOctets += examined;
+    if (order !== 0) fault();
   }
 
   slots(): RootState["slots"] {

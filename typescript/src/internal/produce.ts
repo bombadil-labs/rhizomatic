@@ -13,12 +13,15 @@
 
 import type { DemandEntry } from "../demands.ts";
 import { requestQuestion, prefixItems, type ColumnPrefix } from "../request.ts";
-import { ExecutionLimit, Writer } from "../restricted.ts";
+import { equal, ExecutionLimit, Writer } from "../restricted.ts";
 import { encodeValuePair, labelOrder, MAX_NODES, MAX_TYPE_LEVELS, sizeSegments, ValueWork, type RecordField, type Segment, type Value } from "../value.ts";
-import { BASIS_LIMITS, BasisWork, basisRequest, decodeBasisWith, loweredBasis, type BasisItem, type BasisLimits } from "./basis.ts";
 import { requireCallsKey } from "./keys.ts";
+import { BasisWork, basisRequest, decodeBasisWith, loweredBasis, type BasisItem, type BasisLimits } from "./basis.ts";
 import { coverageIssuers, responseValue } from "./decisions.ts";
 import { RootWork } from "./root.ts";
+import { envelope } from "./wire.ts";
+import { compareOctets } from "./octets.ts";
+import { exposeCounts } from "./counts.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -30,7 +33,7 @@ import { RootWork } from "./root.ts";
 export type ProduceLimits = BasisLimits;
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
 export function loweredProduce(limits: unknown): ProduceLimits {
-  return limits === BASIS_LIMITS ? BASIS_LIMITS : loweredBasis(limits);
+  return loweredBasis(limits);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -38,15 +41,30 @@ export function loweredProduce(limits: unknown): ProduceLimits {
 
 function counters() {
   return {
+    /** Executions begun after the meter, selection and batch flag passed; items sealed. */
     executions: 0, bases: 0,
-    parameters: 0, arguments: 0, changed: 0, restrictions: 0,
-    entries: 0, issuers: 0, nameOctets: 0, keyOctets: 0, tripleComparisons: 0, tripleOctets: 0,
+    /** Root parameters and static value dependencies examined, then arguments kept. */
+    parameters: 0, arguments: 0,
+    /** Selection of restrictions: changed bindings examined and those kept at demanded calls. */
+    changed: 0, restrictions: 0,
+    /** Distinct entries, issuer appearances and the octets of the key pairs prepared once for ordering. */
+    entries: 0, issuers: 0,
+    /** UTF-8 octets prepared for distinct requested columns. */
+    nameOctets: 0, keyOctets: 0,
+    /** Comparisons of two triples while ordering and the name, index and key octets they examined. */
+    tripleComparisons: 0, tripleOctets: 0,
+    /** Link entries sealed (two per entry), position lookups and positions examined by them. */
     links: 0, lookups: 0, positions: 0,
-    pairs: 0, pairNodes: 0, fractions: 0, sizedOctets: 0, writtenOctets: 0,
+    /** Embedded pairs sized, their expanded nodes and the fraction units a fresh reader spends. */
+    pairs: 0, pairNodes: 0, fractions: 0,
+    /** Octets measured (up to a crossing) and written. */
+    sizedOctets: 0, writtenOctets: 0,
+    /** Entry forms and commitments compared with the agreed coverage after the final read, one per entry. */
     commitmentChecks: 0,
   };
 }
 type Counters = ReturnType<typeof counters>;
+export interface ProduceWork extends Readonly<Counters> {}
 let countsOf: (meter: unknown) => Counters;
 let rootOfMeter: (meter: ProduceWork) => RootWork;
 let valueOfMeter: (meter: ProduceWork) => ValueWork;
@@ -66,6 +84,7 @@ export class ProduceWork {
   readonly #basis = new BasisWork();
 
   static {
+    exposeCounts(ProduceWork, counters(), (m: ProduceWork) => m.#counts);
     countsOf = (meter) => {
       if (typeof meter !== "object" || meter === null || !(#counts in meter)) throw new TypeError("the meter must be a ProduceWork");
       return (meter as ProduceWork).#counts;
@@ -81,37 +100,6 @@ export class ProduceWork {
   get value() { return this.#value; }
   /** The default reader's check of each assembled item, and the projections it performs. */
   get basis() { return this.#basis; }
-  /** Executions begun after the meter, selection and batch flag passed; items sealed. */
-  get executions() { return this.#counts.executions; }
-  get bases() { return this.#counts.bases; }
-  /** Root parameters and static value dependencies examined, then arguments kept. */
-  get parameters() { return this.#counts.parameters; }
-  get arguments() { return this.#counts.arguments; }
-  /** Selection of restrictions: changed bindings examined and those kept at demanded calls. */
-  get changed() { return this.#counts.changed; }
-  get restrictions() { return this.#counts.restrictions; }
-  /** Distinct entries, issuer appearances and the octets of the key pairs prepared once for ordering. */
-  get entries() { return this.#counts.entries; }
-  get issuers() { return this.#counts.issuers; }
-  /** UTF-8 octets prepared for distinct requested columns. */
-  get nameOctets() { return this.#counts.nameOctets; }
-  get keyOctets() { return this.#counts.keyOctets; }
-  /** Comparisons of two triples while ordering and the name, index and key octets they examined. */
-  get tripleComparisons() { return this.#counts.tripleComparisons; }
-  get tripleOctets() { return this.#counts.tripleOctets; }
-  /** Link entries sealed (two per entry), position lookups and positions examined by them. */
-  get links() { return this.#counts.links; }
-  get lookups() { return this.#counts.lookups; }
-  get positions() { return this.#counts.positions; }
-  /** Embedded pairs sized, their expanded nodes and the fraction units a fresh reader spends. */
-  get pairs() { return this.#counts.pairs; }
-  get pairNodes() { return this.#counts.pairNodes; }
-  get fractions() { return this.#counts.fractions; }
-  /** Octets measured (up to a crossing) and written. */
-  get sizedOctets() { return this.#counts.sizedOctets; }
-  get writtenOctets() { return this.#counts.writtenOctets; }
-  /** Entry forms and commitments compared with the agreed coverage after the final read, one per entry. */
-  get commitmentChecks() { return this.#counts.commitmentChecks; }
 
   /** An independent snapshot of this meter's own counts; root, value and basis give theirs. */
   toJSON() {
@@ -216,7 +204,7 @@ export interface BasisParts {
 
 const utf8 = new TextEncoder();
 /** The array head of a Basis, the domain, the generation and the profile. */
-const ENVELOPE = new Writer().head(4, 12).text("rhizomatic.basis").head(0, 2).text("preview.1").finish();
+const ENVELOPE = envelope(12, "rhizomatic.basis");
 
 /** One request entry, prepared once: its sort triple, its issuers and its response. */
 export interface Prepared {
@@ -236,20 +224,15 @@ export interface Prepared {
   readonly response: Value | null;
 }
 
-/** Unsigned octet order of two byte strings, a proper prefix first. Charges the octets examined. */
-function compareOctets(a: Uint8Array, b: Uint8Array, c: Counters): number {
-  const n = Math.min(a.length, b.length);
-  let i = 0;
-  while (i < n && a[i] === b[i]) i += 1;
-  c.tripleOctets += i < n ? i + 1 : i;
-  if (i < n) return a[i]! - b[i]!;
-  return a.length - b.length;
-}
-
 /** 14 §2: name, then index, both in Text order (unsigned UTF-8), then the complete encoded key pair. */
 function compareTriples(a: Prepared, b: Prepared, c: Counters): number {
   c.tripleComparisons++;
-  return compareOctets(a.name, b.name, c) || compareOctets(a.index, b.index, c) || compareOctets(a.keyBytes, b.keyBytes, c);
+  for (const field of ["name", "index", "keyBytes"] as const) {
+    const [order, examined] = compareOctets(a[field], b[field]);
+    c.tripleOctets += examined;
+    if (order !== 0) return order;
+  }
+  return 0;
 }
 
 /**
@@ -439,7 +422,7 @@ export function assembleBasis(key: unknown, parts: BasisParts, limits: ProduceLi
     const r = basisRequest(read.basis, i).response;
     const form = q.response !== null ? "rows" : q.digest !== null ? "commitment" : "unavailable";
     if (r.form !== form) throw new Error("a request entry does not keep its form");
-    if (r.form !== "unavailable" && !sameDigest(r.commitment, q.digest!)) throw new Error("a response does not restore the agreed commitment");
+    if (r.form !== "unavailable" && !equal(r.commitment, q.digest!)) throw new Error("a response does not restore the agreed commitment");
   });
   const entryAt = new Int32Array(n);
   const positionOf = new Int32Array(n);
@@ -452,8 +435,3 @@ export function assembleBasis(key: unknown, parts: BasisParts, limits: ProduceLi
   return Object.freeze({ basis: read.basis, links: constructLinks(Object.freeze({ entryAt, positionOf })), order: Object.freeze(ordered) });
 }
 
-function sameDigest(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false;
-  return true;
-}

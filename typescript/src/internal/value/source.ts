@@ -7,7 +7,7 @@ import {
 import { ValueWork } from "./work.ts";
 import { element, typeEqual } from "./order.ts";
 import { at } from "./inspect.ts";
-import { D_REF, OCCURRENCE_VARIANT, POINTER_TY, recordTy, REF_VARIANT, SEED_TY } from "./types.ts";
+import { OCCURRENCE_VARIANT, POINTER_TY, recordTy, REF, REF_VARIANT, SEED_TY } from "./types.ts";
 import { MAX_GROUP_POSITION } from "./rule.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -111,7 +111,7 @@ export function prepareSource(ref: Value, rows: Value, meter: SourceWork = new S
   if (!SourceWork.is(meter)) throw new TypeError("the meter must be a SourceWork");
   const vm = SourceWork.valueMeter(meter);
   const r = open(ref);
-  if (!typeEqual(vm, D_REF, r.type)) throw new TypeError("the source must be a checked Ref");
+  if (!typeEqual(vm, REF, r.type)) throw new TypeError("the source must be a checked Ref");
   const set = open(rows);
   if (!typeEqual(vm, POINTERS_RESPONSE_TY, set.type)) {
     throw new TypeError("the rows must be a Set({key {ref Ref}, value Pointer})");
@@ -125,9 +125,9 @@ export function prepareSource(ref: Value, rows: Value, meter: SourceWork = new S
     SourceWork.row(meter);
     const key = row[0] as readonly P[];
     const value = row[1] as readonly P[];
-    if (element(vm, D_REF, key[0]!, address) !== 0) throw new TypeError("a source row's key is not {ref n}");
+    if (element(vm, REF, key[0]!, address) !== 0) throw new TypeError("a source row's key is not {ref n}");
     const [context, position, owner, role, target] = value;
-    if (element(vm, D_REF, owner!, address) !== 0) throw new TypeError("a source Pointer is not at n");
+    if (element(vm, REF, owner!, address) !== 0) throw new TypeError("a source Pointer is not at n");
     if (role === "") throw new TypeError("a source Pointer has an empty role");
     const n = position as Num;
     if (n.d !== 1n || n.n < 0n || n.n > BigInt(MAX_GROUP_POSITION)) {

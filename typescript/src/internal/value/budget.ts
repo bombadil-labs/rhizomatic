@@ -2,8 +2,9 @@
 
 import { ExecutionLimit } from "../../restricted.ts";
 import {
-  MAX_ARITHMETIC_UNITS, MAX_NODES, MAX_OPERATION_COMPONENTS, MAX_OPERATION_STEPS,
+  MAX_ARITHMETIC_UNITS, MAX_NODES, MAX_OPERATION_COMPONENTS, MAX_OPERATION_STEPS, MAX_TYPE_LEVELS,
 } from "../limits.ts";
+import { type Ty, typeLevels, typeNodes } from "./rep.ts";
 
 /** Type-node visits of structural type equality in one call of checkExpression, inclusive. */
 export const MAX_CHECK_VISITS = 1_048_576;
@@ -46,6 +47,24 @@ export function sizeLimit(total: number, ceiling: number, program: ProgramOccurr
     throw new ExecutionLimit(`a run exceeds ${program.nodeLimit} result nodes of expand, join, attach and summarize`);
   }
   throw new ExecutionLimit(`a result set exceeds ${MAX_NODES} expanded nodes`);
+}
+
+/** The limits of an inferred result type, which hold even when no row will ever exist (07 §6). */
+export function typeNodesFit(nodes: number): void {
+  if (nodes > MAX_NODES) throw new ExecutionLimit(`a result type exceeds ${MAX_NODES} expanded nodes`);
+}
+export function typeLevelsFit(levels: number): void {
+  if (levels > MAX_TYPE_LEVELS) throw new ExecutionLimit(`a result type exceeds ${MAX_TYPE_LEVELS} levels`);
+}
+export function typeFits(ty: Ty): void {
+  typeLevelsFit(typeLevels(ty));
+  typeNodesFit(typeNodes(ty));
+}
+
+/** Add the nodes of one more part to a result's total, stopping before the part is kept (07 §6). */
+export function grow(total: number, nodes: number, budget: RunBudget): number {
+  sizeLimit(total + nodes, budget.ceiling, budget.program);
+  return total + nodes;
 }
 
 /** The remaining arithmetic units of one public run. */

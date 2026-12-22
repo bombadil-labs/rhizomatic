@@ -34,13 +34,15 @@ import { BASIS_LIMITS, type BasisItem } from "./basis.ts";
 import type { RecordField } from "../value.ts";
 import { beginRoot, ROOT_LIMITS, RootWork, rootBindingDigest, type RootBinding, type RootLimits } from "./root.ts";
 import { beginQuestion, finishQuestion, NEGATIVE, QUESTION_LIMITS, type MatchQuestionResult, type QuestionLimits } from "./question.ts";
-import { headSize } from "./result.ts";
 import { checkListedFor } from "./listed.ts";
 import { loweredVerify, prepareSupply, verifyMeter, type Answer, type Supply } from "./reproduce.ts";
 import { replayEqualityOctets, sameReplayItemWith } from "./replay.ts";
 import { basisEqualityOctets, sameBasisWith } from "./basis.ts";
 import { replayRecordEvaluation, replayRecordReplay } from "./retain.ts";
 import { callsKey } from "./keys.ts";
+import { envelope, headSize, ItemWriter } from "./wire.ts";
+import { exposeCounts } from "./counts.ts";
+import { lowerLimits } from "./host.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -74,14 +76,7 @@ export const CALL_LIMITS: CallLimits = Object.freeze({
 
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
 export function loweredCalls(limits: unknown): CallLimits {
-  if (typeof limits !== "object" || limits === null) throw new TypeError("limits must be an object");
-  const out: Record<string, number> = {};
-  for (const k of Object.keys(CALL_LIMITS) as (keyof CallLimits)[]) {
-    const n: unknown = (limits as Record<string, unknown>)[k];
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > CALL_LIMITS[k]) throw new TypeError("a private limit can only be lowered");
-    out[k] = n;
-  }
-  return Object.freeze(out as unknown as CallLimits);
+  return lowerLimits(CALL_LIMITS, limits);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -89,14 +84,22 @@ export function loweredCalls(limits: unknown): CallLimits {
 
 function counters() {
   return {
+    /** Executions begun after the meter, selection and batch flag passed; diagnostics sealed. */
     executions: 0, diagnostics: 0,
-    attempts: 0, items: 0, pathOrdinals: 0,
+    /** Entry attempts (a sizing stop included) and completed call items. */
+    attempts: 0, items: 0,
+    /** Call path ordinals of the completed entries. */
+    pathOrdinals: 0,
+    /** Argument pairs sized and their expanded nodes, each appearance; fraction units a fresh reader spends. */
     arguments: 0, argumentNodes: 0, fractions: 0,
+    /** Octets measured (up to a crossing), written and hashed; SHA-256 calls. */
     sizedOctets: 0, writtenOctets: 0, hashes: 0, hashedOctets: 0,
+    /** Comparisons with a call claim, those that were equal, and the exact octets compared. */
     comparisons: 0, matches: 0, comparedOctets: 0,
   };
 }
 type Counters = ReturnType<typeof counters>;
+export interface CallWork extends Readonly<Counters> {}
 let countsOf: (meter: unknown) => Counters;
 let rootOfMeter: (meter: CallWork) => RootWork;
 let valueOfMeter: (meter: CallWork) => ValueWork;
@@ -113,6 +116,7 @@ export class CallWork {
   readonly #value = new ValueWork();
 
   static {
+    exposeCounts(CallWork, counters(), (m: CallWork) => m.#counts);
     countsOf = (meter) => {
       if (typeof meter !== "object" || meter === null || !(#counts in meter)) throw new TypeError("the meter must be a CallWork");
       return (meter as CallWork).#counts;
@@ -125,27 +129,6 @@ export class CallWork {
   get root() { return this.#root; }
   /** Typed work of sizing call arguments: nodes, comparisons of the Number guard, octets. */
   get value() { return this.#value; }
-  /** Executions begun after the meter, selection and batch flag passed; diagnostics sealed. */
-  get executions() { return this.#counts.executions; }
-  get diagnostics() { return this.#counts.diagnostics; }
-  /** Entry attempts (a sizing stop included) and completed call items. */
-  get attempts() { return this.#counts.attempts; }
-  get items() { return this.#counts.items; }
-  /** Call path ordinals of the completed entries. */
-  get pathOrdinals() { return this.#counts.pathOrdinals; }
-  /** Argument pairs sized and their expanded nodes, each appearance; fraction units a fresh reader spends. */
-  get arguments() { return this.#counts.arguments; }
-  get argumentNodes() { return this.#counts.argumentNodes; }
-  get fractions() { return this.#counts.fractions; }
-  /** Octets measured (up to a crossing), written and hashed; SHA-256 calls. */
-  get sizedOctets() { return this.#counts.sizedOctets; }
-  get writtenOctets() { return this.#counts.writtenOctets; }
-  get hashes() { return this.#counts.hashes; }
-  get hashedOctets() { return this.#counts.hashedOctets; }
-  /** Comparisons with a call claim, those that were equal, and the exact octets compared. */
-  get comparisons() { return this.#counts.comparisons; }
-  get matches() { return this.#counts.matches; }
-  get comparedOctets() { return this.#counts.comparedOctets; }
 
   /** An independent snapshot of this meter's own counts; root and value give theirs. */
   toJSON() {
@@ -261,27 +244,8 @@ export interface RunCallsResult {
   readonly diagnostic: CallTrace | null;
 }
 
-const utf8 = new TextEncoder();
 /** The array head of a 13 §3 item, the domain, the generation and the profile: 28 octets. */
-const ENVELOPE: Uint8Array = (() => {
-  const d = utf8.encode("rhizomatic.call");
-  const p = utf8.encode("preview.1");
-  return Uint8Array.of(0x86, 0x60 | d.length, ...d, 0x02, 0x60 | p.length, ...p);
-})();
-
-/** Writes a CBOR head into storage of the exact size measured. */
-function head(bytes: Uint8Array, at: number, major: number, argument: number): number {
-  const top = major << 5;
-  if (argument < 24) {
-    bytes[at] = top | argument;
-    return at + 1;
-  }
-  const w = argument < 0x100 ? 1 : argument < 0x10000 ? 2 : 4;
-  bytes[at] = top | (24 + Math.log2(w));
-  let a = argument;
-  for (let i = w; i >= 1; i -= 1, a = Math.floor(a / 256)) bytes[at + i] = a & 0xff;
-  return at + 1 + w;
-}
+const ENVELOPE = envelope(6, "rhizomatic.call");
 
 /**
  * One authorized execution (docs/alg2/4-8-calls.md). The meter, the selection handle and the batch
@@ -295,7 +259,7 @@ export function runCallsFor(
   requested: CallLimits = CALL_LIMITS, rootLimits: RootLimits = ROOT_LIMITS, programLimits: ProgramLimits = PROGRAM_LIMITS,
 ): RunCallsResult {
   const c = countsOf(meter);
-  const limits = requested === CALL_LIMITS ? requested : loweredCalls(requested);
+  const limits = loweredCalls(requested);
   const work = meter as CallWork;
   const begun = beginRoot(selection, batch, rootOfMeter(work), rootLimits, callsKey);
   c.executions++;
@@ -336,16 +300,14 @@ export function runCallsFor(
       c.sizedOctets += total;
     }
     // Write once into storage of the exact size, then hash once.
-    const bytes = new Uint8Array(sized.total);
-    bytes.set(ENVELOPE, 0);
-    let at = ENVELOPE.length;
-    at = head(bytes, at, 2, 32);
-    bytes.set(parentDigest, at);
-    at += 32;
-    at = head(bytes, at, 0, instruction);
-    at = head(bytes, at, 4, values.length);
-    at = sized.write(bytes, at);
-    if (at !== bytes.length) throw new Error("a call item's size disagrees with its encoding");
+    const out = new ItemWriter(new Uint8Array(sized.total));
+    const bytes = out.bytes;
+    out.raw(ENVELOPE);
+    out.bstr(parentDigest);
+    out.head(0, instruction);
+    out.head(4, values.length);
+    out.at = sized.write(bytes, out.at);
+    if (out.at !== bytes.length) throw new Error("a call item's size disagrees with its encoding");
     c.writtenOctets += bytes.length;
     c.hashes++;
     c.hashedOctets += bytes.length;

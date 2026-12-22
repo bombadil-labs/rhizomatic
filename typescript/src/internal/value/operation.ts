@@ -1,24 +1,22 @@
 // Checks relation operations: spec/alg2/07-relations.md §§1–6.
 
-import { ExecutionLimit, Unimplemented } from "../../restricted.ts";
-import {
-  MAX_NODES, MAX_OPERATION_COMPONENTS, MAX_OPERATION_STEPS, MAX_TYPE_LEVELS,
-} from "../limits.ts";
-import {
-  LIST, OPTION, RECORD, SET, TUPLE, type Ty, typeLevels, typeNodes, type ValueType,
-} from "./rep.ts";
-import { ExpressionWork, ValueWork } from "./work.ts";
-import { MAX_CHECK_VISITS } from "./budget.ts";
+import { Unimplemented } from "../../restricted.ts";
+import { MAX_OPERATION_COMPONENTS, MAX_OPERATION_STEPS } from "../limits.ts";
+import { LIST, OPTION, RECORD, SET, type Ty, type ValueType } from "./rep.ts";
+import { ExpressionWork } from "./work.ts";
+import { MAX_CHECK_VISITS, typeFits } from "./budget.ts";
 import { compareText, typeEqual, type Visits } from "./order.ts";
 import { Build, Invalid } from "./construct.ts";
 import { showType } from "./inspect.ts";
 import { BOOL, NUMBER, optionOf } from "./types.ts";
 import {
-  type CheckedOperation, type Declarations, makeOperation, type MatchMode, type Node, openContext,
-  openOperation, type ParameterDeclaration, type ProgramContext, type ProgramDeclaration,
-  type ProgramState, type Right, X_PARAM,
+  type CheckedOperation, type Declarations, makeOperation, type MatchMode, openContext,
+  openOperation, operationNodes, type ParameterDeclaration, type ProgramContext,
+  type ProgramDeclaration, type ProgramState, type Right,
 } from "./plan.ts";
-import { Compile, compile, declarations, isRowType, relationOperand } from "./expression.ts";
+import {
+  checkSyntax, Compile, compile, declared, instruction, isRowType, parametersRead, relationOperand,
+} from "./expression.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Filter and project a supplied relation: spec/alg2/07-relations.md §§1–2 and 6, 09 §§1–2 and
@@ -176,34 +174,18 @@ export function checkProgramOperation(
 /** The distinct value parameter names a checked operation reads, in Text order. */
 export function operationParameters(operation: CheckedOperation, meter: ExpressionWork): string[] {
   const op = openOperation(operation);
-  const seen = new Uint8Array(op.decls.names.length);
-  const stack: Node[] = op.root === null ? [] : [op.root];
-  if (op.right !== undefined) stack.push(op.right.root);
-  while (stack.length > 0) {
-    const n = stack.pop()!;
-    ExpressionWork.lookup(meter);
-    if (n.op === X_PARAM) seen[n.at] = 1;
-    for (const k of n.kids) stack.push(k);
-  }
-  const out: string[] = [];
-  for (let i = 0; i < seen.length; i += 1) if (seen[i] === 1) out.push(op.decls.names[i]!);
-  return out;
+  return parametersRead(op.decls, operationNodes(op), meter);
 }
 
 function checkOperationIn(
-  item: unknown,
+  syntax: unknown,
   parameters: readonly (ParameterDeclaration | ProgramDeclaration)[],
   meter: ExpressionWork,
   context: ProgramState | undefined,
 ): CheckOperationResult {
-  const b = new Build(ExpressionWork.valueMeter(meter));
-  try {
-    const decls = declarations(b, meter, parameters, context !== undefined);
-    ExpressionWork.declarationNodes(meter, MAX_NODES - b.remaining);
-    if (!Array.isArray(item)) throw new Invalid();
-    const length: number = item.length;
-    if (!Number.isSafeInteger(length) || length < 1) throw new Invalid();
-    const tag: unknown = item[0];
+  return checkSyntax<CheckOperationResult>(meter, (b) => {
+    const decls = declared(b, meter, parameters, context !== undefined);
+    const { item, tag, length } = instruction(syntax);
     if (tag === "union") {
       if (length !== 3) throw new Invalid();
       return { ok: true, operation: checkUnion(b, meter, decls, item) };
@@ -231,8 +213,7 @@ function checkOperationIn(
     const at = relationOperand(b, meter, decls, item[1]);
     const rightAt = paired ? relationOperand(b, meter, decls, item[2]) : -1;
     const input = decls.types[at]!;
-    const c = new Compile(b, meter, (input as { of: Ty }).of, decls);
-    c.context = context;
+    const c = new Compile(b, meter, (input as { of: Ty }).of, decls, context);
     const root = compile(c, item[paired ? 3 : 2], 1);
     let result: Ty;
     let right: Right | undefined;
@@ -263,13 +244,9 @@ function checkOperationIn(
       if (!isRowType(root.ty)) throw new Invalid();
       result = Object.freeze({ k: SET, of: root.ty });
     }
-    if (typeLevels(result) > MAX_TYPE_LEVELS) throw new ExecutionLimit(`a result type exceeds ${MAX_TYPE_LEVELS} levels`);
-    if (typeNodes(result) > MAX_NODES) throw new ExecutionLimit(`a result type exceeds ${MAX_NODES} expanded nodes`);
+    typeFits(result);
     return { ok: true, operation: makeOperation(Object.freeze({ kind: tag, at, input, root, decls, result, right, second: undefined })) };
-  } catch (error) {
-    if (error instanceof Invalid) return { ok: false, reason: "invalid-program" };
-    throw error;
-  }
+  });
 }
 
 /**
@@ -280,13 +257,13 @@ function checkOperationIn(
  * result keeps A's Set type. No expression, key, binder or mode exists, so a union checks no
  * occurrence and reads no value parameter.
  */
-function checkUnion(b: Build, xm: ExpressionWork, decls: Declarations, item: unknown[]): CheckedOperation {
+function checkUnion(b: Build, xm: ExpressionWork, decls: Declarations, item: readonly unknown[]): CheckedOperation {
   const at = relationOperand(b, xm, decls, item[1]);
   const secondAt = relationOperand(b, xm, decls, item[2]);
   const input = decls.types[at]!;
   const other = decls.types[secondAt]!;
   const visits: Visits = { left: MAX_CHECK_VISITS };
-  if (!walkEqual(b.m, (input as { of: Ty }).of, (other as { of: Ty }).of, visits)) throw new Invalid();
+  if (!typeEqual(b.m, (input as { of: Ty }).of, (other as { of: Ty }).of, visits, true)) throw new Invalid();
   return makeOperation(Object.freeze({
     kind: "union", at, input, root: null, decls, result: input, right: undefined,
     second: Object.freeze({ at: secondAt, input: other }),
@@ -301,7 +278,7 @@ function checkUnion(b: Build, xm: ExpressionWork, decls: Declarations, item: unk
  * walk under one allowance of MAX_CHECK_VISITS, even when they share one checked tree. A tuple, an
  * extra or renamed field, or any type difference is invalid-program. The result keeps K's Set type.
  */
-function checkWalk(b: Build, xm: ExpressionWork, decls: Declarations, item: unknown[]): CheckedOperation {
+function checkWalk(b: Build, xm: ExpressionWork, decls: Declarations, item: readonly unknown[]): CheckedOperation {
   const at = relationOperand(b, xm, decls, item[1]);
   const edgesAt = relationOperand(b, xm, decls, item[2]);
   const input = decls.types[at]!;
@@ -318,8 +295,8 @@ function checkWalk(b: Build, xm: ExpressionWork, decls: Declarations, item: unkn
   const vertex = named(seedRow, WALK_SEED_NAMES)[0]!;
   const ends = named(edgeRow, WALK_EDGE_NAMES);
   const visits: Visits = { left: MAX_CHECK_VISITS };
-  if (!walkEqual(b.m, vertex, ends[0]!, visits)) throw new Invalid();
-  if (!walkEqual(b.m, vertex, ends[1]!, visits)) throw new Invalid();
+  if (!typeEqual(b.m, vertex, ends[0]!, visits, true)) throw new Invalid();
+  if (!typeEqual(b.m, vertex, ends[1]!, visits, true)) throw new Invalid();
   return makeOperation(Object.freeze({
     kind: "walk", at, input, root: null, decls, result: input, right: undefined,
     second: Object.freeze({ at: edgesAt, input: edges }),
@@ -327,43 +304,6 @@ function checkWalk(b: Build, xm: ExpressionWork, decls: Declarations, item: unkn
 }
 const WALK_SEED_NAMES: readonly string[] = Object.freeze(["vertex"]);
 const WALK_EDGE_NAMES: readonly string[] = Object.freeze(["from", "to"]);
-
-/**
- * Exact type equality without the identity shortcut of typeEqual: every node of the shorter
- * common structure is visited and charged as one type check, names compared, even when a and b
- * are one tree. Under a check's allowance, stop before the visit that would exceed it.
- */
-function walkEqual(m: ValueWork, a: Ty, b: Ty, visits: Visits): boolean {
-  if (visits.left === 0) throw new ExecutionLimit(`a check exceeds ${MAX_CHECK_VISITS} type-node visits`);
-  visits.left--;
-  ValueWork.typeCheck(m);
-  if (a.k !== b.k) return false;
-  switch (a.k) {
-    case OPTION:
-    case LIST:
-    case SET:
-      return walkEqual(m, (a as { of: Ty }).of, (b as { of: Ty }).of, visits);
-    case RECORD: {
-      const x = a as Extract<Ty, { k: typeof RECORD }>;
-      const y = b as Extract<Ty, { k: typeof RECORD }>;
-      if (x.names.length !== y.names.length) return false;
-      for (let i = 0; i < x.names.length; i += 1) {
-        if (compareText(m, x.names[i]!, y.names[i]!) !== 0) return false;
-        if (!walkEqual(m, x.types[i]!, y.types[i]!, visits)) return false;
-      }
-      return true;
-    }
-    case TUPLE: {
-      const x = (a as { types: readonly Ty[] }).types;
-      const y = (b as { types: readonly Ty[] }).types;
-      if (x.length !== y.length) return false;
-      for (let i = 0; i < x.length; i += 1) if (!walkEqual(m, x[i]!, y[i]!, visits)) return false;
-      return true;
-    }
-    default:
-      return true; // equal scalar or Target codes
-  }
-}
 
 /**
  * The result type of expand for row type R and the type of its expression: Set({left R, value T})

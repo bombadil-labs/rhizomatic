@@ -1,19 +1,18 @@
 // Checked names and the report relation of a probe: spec/alg2/04-coverage.md §4.
 
-import { isUint8Array } from "node:util/types";
 import { MAX_REPORTS, ProbeWork } from "../probe.ts";
 import { StrictWork } from "../strict.ts";
 import { ExecutionLimit } from "../../restricted.ts";
-import { MAX_TYPE_LEVELS } from "../limits.ts";
 import {
   construct, open, type P, payloadNodes, RECORD, SCALARS, SET, type Ty, typeLevels, typeNodes,
   type Value,
 } from "./rep.ts";
 import { ValueWork } from "./work.ts";
-import { resultLimit } from "./budget.ts";
+import { resultLimit, typeLevelsFit } from "./budget.ts";
 import { compareText, element, typeEqual } from "./order.ts";
 import { Build, Invalid } from "./construct.ts";
 import { mergeSort } from "./group.ts";
+import { extent } from "../octets.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Probe report relations (spec/alg2/04-coverage.md §4, docs/alg2/3-22-probe.md)
@@ -178,16 +177,14 @@ export function buildReports(
   // This helper is callable on its own. Bound the copy by the real view length and
   // check the extra type level even for Sets outside the seven index schemas.
   if (k * c > MAX_REPORTS) throw new ExecutionLimit(`a probe reports more than ${MAX_REPORTS} demands`);
-  if (!isUint8Array(supplied) || Reflect.get(Uint8Array.prototype, "length", supplied) !== k * c) {
-    throw new TypeError("one code per demand");
-  }
+  if (extent(supplied) !== k * c) throw new TypeError("one code per demand");
   const codes = new Uint8Array(k * c);
   codes.set(supplied);
   for (let d = 0; d < codes.length; d += 1) {
     if ((codes[d]! & 3) > 2 || codes[d]! > 6) throw new TypeError("an invalid report code");
   }
   const ty = reportType(keyTy);
-  if (typeLevels(ty) > MAX_TYPE_LEVELS) throw new ExecutionLimit(`a result type exceeds ${MAX_TYPE_LEVELS} levels`);
+  typeLevelsFit(typeLevels(ty));
   let perComponent = 0;
   for (const key of items) perComponent += 4 + payloadNodes(keyTy, key);
   const nodes = typeNodes(ty) + 1 + c * perComponent;

@@ -28,6 +28,8 @@ import { loweredRetain, RetainWork, type RetainLimits } from "./retain.ts";
 import { loweredRoot, ROOT_LIMITS, type RootLimits } from "./root.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "./sequence.ts";
 import { sequenceBounds } from "./decisions.ts";
+import { latin1 } from "./octets.ts";
+import { exposeCounts } from "./counts.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -87,15 +89,29 @@ export function loweredVerify(limits: unknown): VerifyLimits {
 
 function counters() {
   return {
+    /** Checks begun after every host argument of this entry passed; verified; unverified. */
     checks: 0, verified: 0, unverified: 0,
+    /** Stage starts: the 4.18 check, the 4.19 check, the one execution and each item assembly (Basis, evaluation, Replay). */
     questions: 0, listings: 0, executions: 0, assemblies: 0,
+    /** Final item comparisons begun and the octets they examined, through the first difference. */
     comparisons: 0, comparedOctets: 0,
+    /** Listed entries indexed by column and q, the q octets keyed, and the octets of each pinned q keyed. */
     indexed: 0, indexOctets: 0, keyOctets: 0,
-    pins: 0, matched: 0, misses: 0, answers: 0, gates: 0, flagChecks: 0,
+    /** Pin calls of the runner, distinct listed positions matched, and misses (no entry, or strict false at a strict use). */
+    pins: 0, matched: 0, misses: 0,
+    /** Calls of the caller's answer function. */
+    answers: 0,
+    /**
+     * docs/alg2/3-64-ready.md: first strict uses checked before their group's first answer, and strict
+     * flags compared with the run's actual uses after success (both counted until the first difference).
+     */
+    gates: 0, flagChecks: 0,
+    /** Internal lookups by Ref, those of an unreached Ref, and the bodies and proofs delivered. */
     lookups: 0, absent: 0, bodyDeliveries: 0, proofDeliveries: 0,
   };
 }
 type Counters = ReturnType<typeof counters>;
+export interface VerifyWork extends Readonly<Counters> {}
 let countsOf: (meter: unknown) => Counters;
 let partsOf: (meter: VerifyWork) => VerifyParts;
 
@@ -129,6 +145,7 @@ export class VerifyWork {
   readonly #request = new RequestWork();
 
   static {
+    exposeCounts(VerifyWork, counters(), (m: VerifyWork) => m.#counts);
     countsOf = (meter) => {
       if (typeof meter !== "object" || meter === null || !(#counts in meter)) throw new TypeError("the meter must be a VerifyWork");
       return (meter as VerifyWork).#counts;
@@ -150,39 +167,6 @@ export class VerifyWork {
   get bases() { return this.#bases; }
   /** The canonical q bytes read to key the listed entries and each pinned q. */
   get request() { return this.#request; }
-  /** Checks begun after every host argument of this entry passed; verified; unverified. */
-  get checks() { return this.#counts.checks; }
-  get verified() { return this.#counts.verified; }
-  get unverified() { return this.#counts.unverified; }
-  /** Stage starts: the 4.18 check, the 4.19 check, the one execution and each item assembly (Basis, evaluation, Replay). */
-  get questions() { return this.#counts.questions; }
-  get listings() { return this.#counts.listings; }
-  get executions() { return this.#counts.executions; }
-  get assemblies() { return this.#counts.assemblies; }
-  /** Final item comparisons begun and the octets they examined, through the first difference. */
-  get comparisons() { return this.#counts.comparisons; }
-  get comparedOctets() { return this.#counts.comparedOctets; }
-  /** Listed entries indexed by column and q, the q octets keyed, and the octets of each pinned q keyed. */
-  get indexed() { return this.#counts.indexed; }
-  get indexOctets() { return this.#counts.indexOctets; }
-  get keyOctets() { return this.#counts.keyOctets; }
-  /** Pin calls of the runner, distinct listed positions matched, and misses (no entry, or strict false at a strict use). */
-  get pins() { return this.#counts.pins; }
-  get matched() { return this.#counts.matched; }
-  get misses() { return this.#counts.misses; }
-  /** Calls of the caller's answer function. */
-  get answers() { return this.#counts.answers; }
-  /**
-   * docs/alg2/3-64-ready.md: first strict uses checked before their group's first answer, and strict
-   * flags compared with the run's actual uses after success (both counted until the first difference).
-   */
-  get gates() { return this.#counts.gates; }
-  get flagChecks() { return this.#counts.flagChecks; }
-  /** Internal lookups by Ref, those of an unreached Ref, and the bodies and proofs delivered. */
-  get lookups() { return this.#counts.lookups; }
-  get absent() { return this.#counts.absent; }
-  get bodyDeliveries() { return this.#counts.bodyDeliveries; }
-  get proofDeliveries() { return this.#counts.proofDeliveries; }
 
   /** An independent snapshot of this meter's own counts; each stage meter gives its own. */
   toJSON() {
@@ -209,8 +193,6 @@ export interface Supply {
   /** Whether the run used every listed position. */
   readonly complete: () => boolean;
 }
-
-const latin1 = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1");
 
 /**
  * The supply of one check (docs/alg2/4-20-verify-replay.md, steps 4–5 and "How to supply the

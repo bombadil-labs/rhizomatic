@@ -1,10 +1,11 @@
 // Internal traversal for 3.18. Only ./decisions.ts can seal a successful decision.
-import { isUint8Array } from "node:util/types";
 import { decodeEvidence, EvidenceWork, type DecodeEvidenceResult, type Qualification } from "../evidence.ts";
 import { checkProof } from "../proof.ts";
 import { isRequest, sameRequest, type Request } from "../request.ts";
 import { compareBytes, equal, ExecutionLimit, Work } from "../restricted.ts";
 import type { Totals } from "./totals.ts";
+import { extent, latin1, owned } from "./octets.ts";
+import { arrayLength } from "./host.ts";
 
 /** Local ceilings of one call, inclusive. A private execution policy, not a wire rule. */
 export const MAX_ROSTER = 1_024;
@@ -147,30 +148,9 @@ export interface State {
 // ---------------------------------------------------------------------------------------------
 // Host inputs
 
-/** The real view extent of a caller Uint8Array, read once, or null for another kind of value. */
-function extent(value: unknown): number | null {
-  if (!isUint8Array(value)) return null;
-  return Reflect.get(Uint8Array.prototype, "length", value) as number;
-}
-
-/** A private copy of exactly length octets from the real view. */
-function own(work: Work, value: Uint8Array, length: number): Uint8Array {
-  const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", value);
-  const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", value);
-  Work.copy(work, length);
-  return new Uint8Array(new Uint8Array(buffer, offset, length));
-}
-
 function key32(work: Work, value: unknown, what: string): Uint8Array {
   if (extent(value) !== 32) throw new TypeError(`${what} must be a 32-octet Uint8Array`);
-  return own(work, value as Uint8Array, 32);
-}
-
-// A proxy around an array can report a length that no actual array could have.
-function arrayLength(array: readonly unknown[]): number {
-  const n = array.length;
-  if (!Number.isInteger(n) || n < 0 || n > 0xffff_ffff) throw new TypeError("invalid array length");
-  return n;
+  return owned(work, value, 32);
 }
 
 export interface Entry {
@@ -231,7 +211,6 @@ type Bucket = { readonly kind: "absent" } | { readonly kind: "conflict" } | Foun
 
 const ABSENT = Object.freeze({ kind: "absent" } as const);
 const CONFLICT = Object.freeze({ kind: "conflict" } as const);
-const latin1 = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1");
 
 /** Per-call state: fresh for every call, never on the meter and never shared with a nested call. */
 class Call {
@@ -314,7 +293,7 @@ class Call {
     for (let i = 0; i < nb; i += 1) {
       const entry: unknown = bodies[i];
       const length = this.#charge(entry);
-      const copy = own(work, entry as Uint8Array, length);
+      const copy = owned(work, entry, length);
       if (conflict) continue;
       // A repeat is compared to the one representative, never hashed or decoded again.
       if (found !== null && found.bytes.length === length && compareBytes(found.bytes, copy, work) === 0) {
@@ -339,7 +318,7 @@ class Call {
       const length = this.#charge(entry);
       // Proofs need a unique body. Any length but 167 cannot authenticate and is never copied.
       if (found === null || conflict || length !== PROOF_OCTETS) continue;
-      const copy = own(work, entry as Uint8Array, length);
+      const copy = owned(work, entry, length);
       const k = latin1(copy);
       if (!found.candidates.has(k)) found.candidates.set(k, copy);
     }

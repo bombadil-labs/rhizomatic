@@ -1,6 +1,6 @@
 // Grouping of rows by key and the ordered result set: spec/alg2/07-relations.md §§3–4.
 
-import { construct, type P, payloadCounts, type Ty, typeNodes, type Value } from "./rep.ts";
+import { construct, type P, sized, type Ty, typeNodes, type Value } from "./rep.ts";
 import type { ValueWork } from "./work.ts";
 import type { RunBudget } from "./budget.ts";
 import { element } from "./order.ts";
@@ -54,8 +54,7 @@ export function findGroup(m: ValueWork, of: Ty, keys: readonly P[], needle: P, b
 
 /** The checked result Set. Its payload count is the counted total less the result type. */
 export function resultSet(ty: Ty, output: P[], total: number): { payload: readonly P[]; result: Value } {
-  const payload = Object.freeze(output);
-  payloadCounts.set(payload, total - typeNodes(ty));
+  const payload = sized(output, total - typeNodes(ty));
   return { payload, result: construct(ty, payload) };
 }
 

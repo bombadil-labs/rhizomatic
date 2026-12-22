@@ -13,6 +13,10 @@ import { selectionBorrowed } from "./publication.ts";
 import { replayItemBorrowed } from "./replay.ts";
 import { recordBorrowed } from "./retain.ts";
 import { rootBorrowed } from "./root.ts";
+import { envelope, headSize, ItemWriter, stringSize } from "./wire.ts";
+import { compareOctets, hexOf, orderOctets } from "./octets.ts";
+import { exposeCounts } from "./counts.ts";
+import { lowerLimits } from "./host.ts";
 
 const exportKey = Symbol("export");
 /** Throws TypeError unless key is this module's own. */
@@ -33,15 +37,7 @@ export const EXPORT_LIMITS: ExportLimits = Object.freeze({ selections: 65_536, o
 
 /** Each limit a nonnegative integer no greater than its default, both supplied. Otherwise TypeError. */
 export function loweredExport(limits: unknown): ExportLimits {
-  if (limits === EXPORT_LIMITS) return EXPORT_LIMITS;
-  if (typeof limits !== "object" || limits === null) throw new TypeError("limits must be an object");
-  const out: Record<string, number> = {};
-  for (const k of ["selections", "octets"] as const) {
-    const n: unknown = (limits as Record<string, unknown>)[k];
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > EXPORT_LIMITS[k]) throw new TypeError("a limit can only be lowered");
-    out[k] = n;
-  }
-  return Object.freeze(out as unknown as ExportLimits);
+  return lowerLimits(EXPORT_LIMITS, limits, "a limit");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -49,14 +45,32 @@ export function loweredExport(limits: unknown): ExportLimits {
 
 function counters() {
   return {
+    /** Calls that passed validation; of those, files returned and unavailable outcomes. */
     exports: 0, available: 0, unavailable: 0,
-    selections: 0, selectedOctets: 0, lookups: 0, stored: 0,
+    /** Selection appearances admitted, and their standalone octets added up (files §6's descriptive total). */
+    selections: 0, selectedOctets: 0,
+    /** Storage lookups, one per appearance, and distinct retained storage found by them. */
+    lookups: 0, stored: 0,
+    /** Basis table entries visited, accepted issuers visited and response rows visited. */
     entries: 0, issuers: 0, rows: 0,
-    members: 0, memberOctets: 0, comparisons: 0, compared: 0, positions: 0, sizedOctets: 0,
-    decisions: 0, hashes: 0, hashedOctets: 0, copies: 0, writtenOctets: 0,
+    /** Distinct file members after merging equal bytes, and their standalone octets. */
+    members: 0, memberOctets: 0,
+    /** Byte comparisons while ordering and merging stored items, and the octets they examined. */
+    comparisons: 0, compared: 0,
+    /** File positions written, one per appearance. */
+    positions: 0,
+    /** Encoded file octets measured before any policy call or buffer. */
+    sizedOctets: 0,
+    /** Policy calls. */
+    decisions: 0,
+    /** SHA-256 computations (one per member asked about, one per file returned) and the octets hashed. */
+    hashes: 0, hashedOctets: 0,
+    /** Member copies into a file buffer and the file octets written. */
+    copies: 0, writtenOctets: 0,
   };
 }
 type Counters = ReturnType<typeof counters>;
+export interface ExportWork extends Readonly<Counters> {}
 let countsOf: (meter: unknown) => Counters;
 
 /**
@@ -67,43 +81,12 @@ let countsOf: (meter: unknown) => Counters;
 export class ExportWork {
   readonly #counts = counters();
   static {
+    exposeCounts(ExportWork, counters(), (m: ExportWork) => m.#counts);
     countsOf = (meter) => {
       if (typeof meter !== "object" || meter === null || !(#counts in meter)) throw new TypeError("the meter must be an ExportWork");
       return (meter as ExportWork).#counts;
     };
   }
-  /** Calls that passed validation; of those, files returned and unavailable outcomes. */
-  get exports() { return this.#counts.exports; }
-  get available() { return this.#counts.available; }
-  get unavailable() { return this.#counts.unavailable; }
-  /** Selection appearances admitted, and their standalone octets added up (files §6's descriptive total). */
-  get selections() { return this.#counts.selections; }
-  get selectedOctets() { return this.#counts.selectedOctets; }
-  /** Storage lookups, one per appearance, and distinct retained storage found by them. */
-  get lookups() { return this.#counts.lookups; }
-  get stored() { return this.#counts.stored; }
-  /** Basis table entries visited, accepted issuers visited and response rows visited. */
-  get entries() { return this.#counts.entries; }
-  get issuers() { return this.#counts.issuers; }
-  get rows() { return this.#counts.rows; }
-  /** Distinct file members after merging equal bytes, and their standalone octets. */
-  get members() { return this.#counts.members; }
-  get memberOctets() { return this.#counts.memberOctets; }
-  /** Byte comparisons while ordering and merging stored items, and the octets they examined. */
-  get comparisons() { return this.#counts.comparisons; }
-  get compared() { return this.#counts.compared; }
-  /** File positions written, one per appearance. */
-  get positions() { return this.#counts.positions; }
-  /** Encoded file octets measured before any policy call or buffer. */
-  get sizedOctets() { return this.#counts.sizedOctets; }
-  /** Policy calls. */
-  get decisions() { return this.#counts.decisions; }
-  /** SHA-256 computations (one per member asked about, one per file returned) and the octets hashed. */
-  get hashes() { return this.#counts.hashes; }
-  get hashedOctets() { return this.#counts.hashedOctets; }
-  /** Member copies into a file buffer and the file octets written. */
-  get copies() { return this.#counts.copies; }
-  get writtenOctets() { return this.#counts.writtenOctets; }
   /** An independent snapshot of the counts. */
   toJSON() { return { ...this.#counts }; }
 }
@@ -135,38 +118,7 @@ const UNAVAILABLE: ExportReplayResult = Object.freeze({ ok: false, reason: "unav
 const apply = Reflect.apply;
 
 /** The 28 octets of [ "rhizomatic.file", 2, "preview.1", before the items array head. */
-const PREFIX = new Uint8Array([0x84, 0x6f, ...new TextEncoder().encode("rhizomatic.file"), 0x02, 0x69, ...new TextEncoder().encode("preview.1")]);
-
-/** Octets of a CBOR head with argument n (02 §1, shortest form). */
-function headSize(n: number): number {
-  return n < 24 ? 1 : n < 0x100 ? 2 : n < 0x1_0000 ? 3 : n < 0x1_0000_0000 ? 5 : 9;
-}
-function writeHead(out: Uint8Array, at: number, major: number, n: number): number {
-  const m = major << 5;
-  if (n < 24) {
-    out[at] = m | n;
-    return at + 1;
-  }
-  const width = headSize(n) - 1;
-  out[at] = m | (width === 1 ? 24 : width === 2 ? 25 : width === 4 ? 26 : 27);
-  let v = BigInt(n);
-  for (let i = width; i >= 1; i -= 1) {
-    out[at + i] = Number(v & 0xffn);
-    v >>= 8n;
-  }
-  return at + 1 + width;
-}
-
-/** Unsigned octet order, a proper prefix first, with the octets examined (the inspected prefix). */
-function compare(a: Uint8Array, b: Uint8Array): [order: number, examined: number] {
-  const n = Math.min(a.length, b.length);
-  let i = 0;
-  while (i < n && a[i] === b[i]) i += 1;
-  if (i < n) return [a[i]! - b[i]!, i + 1];
-  return [a.length - b.length, i];
-}
-
-const hexOf = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.length).toString("hex");
+const PREFIX = envelope(4, "rhizomatic.file");
 
 /**
  * The export (see ../export.ts). Validation in order: meter, limits, record, policy. Then a null
@@ -246,33 +198,14 @@ export function exportReplayWith(record: unknown, policy: unknown, meter: unknow
     c.comparisons++;
     c.compared += examined;
   };
-  let order = new Int32Array(d);
-  let spare = new Int32Array(d);
-  for (let i = 0; i < d; i += 1) order[i] = i;
-  for (let width = 1; width < d; width *= 2) {
-    for (let lo = 0; lo < d; lo += 2 * width) {
-      const mid = Math.min(lo + width, d);
-      const hi = Math.min(lo + 2 * width, d);
-      let i = lo;
-      let j = mid;
-      let k = lo;
-      while (i < mid && j < hi) {
-        const [s, examined] = compare(stored[order[i]!]!, stored[order[j]!]!);
-        charge(examined);
-        spare[k++] = s <= 0 ? order[i++]! : order[j++]!;
-      }
-      while (i < mid) spare[k++] = order[i++]!;
-      while (j < hi) spare[k++] = order[j++]!;
-    }
-    [order, spare] = [spare, order];
-  }
+  const order = orderOctets(stored, charge);
   const memberOf = new Int32Array(d);
   const members: Uint8Array[] = [];
   for (let k = 0; k < d; k += 1) {
     const g = order[k]!;
     let same = false;
     if (k > 0) {
-      const [s, examined] = compare(stored[order[k - 1]!]!, stored[g]!);
+      const [s, examined] = compareOctets(stored[order[k - 1]!]!, stored[g]!);
       charge(examined);
       same = s === 0;
     }
@@ -298,7 +231,7 @@ export function exportReplayWith(record: unknown, policy: unknown, meter: unknow
     throw new ExecutionLimit(`an export exceeds ${lim.octets} octets`);
   }
   for (const m of members) {
-    total += headSize(m.length) + m.length;
+    total += stringSize(m.length);
     if (total > lim.octets) {
       c.sizedOctets += total;
       throw new ExecutionLimit(`an export exceeds ${lim.octets} octets`);
@@ -322,16 +255,15 @@ export function exportReplayWith(record: unknown, policy: unknown, meter: unknow
   }
 
   // 6. Write once into a fresh buffer of the sized length, then hash the whole file once.
-  const out = new Uint8Array(total);
-  out.set(PREFIX, 0);
-  let at = writeHead(out, PREFIX.length, 4, members.length);
+  const writer = new ItemWriter(new Uint8Array(total));
+  const out = writer.bytes;
+  writer.raw(PREFIX);
+  writer.head(4, members.length);
   for (const m of members) {
-    at = writeHead(out, at, 2, m.length);
-    out.set(m, at);
-    at += m.length;
+    writer.bstr(m);
     c.copies++;
   }
-  if (at !== total) throw new Error("an export wrote other than its sized length");
+  if (writer.at !== total) throw new Error("an export wrote other than its sized length");
   c.writtenOctets += total;
   c.hashes++;
   c.hashedOctets += total;

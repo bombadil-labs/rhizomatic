@@ -35,6 +35,7 @@ import { inspectStrict, isStrictRead, type StrictRead, strictRange, strictValue 
 import {
   type CheckedRule, endpointPair, EndpointWork, projectEndpoints, ruleEndpointMask, setSize, type Value,
 } from "./value.ts";
+import { namedPosition } from "./internal/host.ts";
 
 export { EndpointWork } from "./value.ts";
 
@@ -126,23 +127,17 @@ export function inspectField(field: EndpointField): FieldInfo {
   return { index: s.index, read: s.read, count: s.values.length };
 }
 
-function position(x: unknown, length: number, what: string): number {
-  if (typeof x !== "number" || !Number.isInteger(x) || x < 0 || x >= length) {
-    throw new RangeError(`${what} must be an integer within the read`);
-  }
-  return x;
-}
 
 /** The field Value at a zero-based key position of K: Option(Header) or Set(Key). */
 export function fieldValue(field: EndpointField, key: number): Value {
   const s = openField(field);
-  return s.values[position(key, s.values.length, "a key position")]!;
+  return s.values[namedPosition(key, s.values.length, "a key position", "read")]!;
 }
 
 /** The number of elements at a key: 0 or 1 for a header, the distinct signers for a proof read. */
 export function fieldElements(field: EndpointField, key: number): number {
   const s = openField(field);
-  const i = position(key, s.values.length, "a key position");
+  const i = namedPosition(key, s.values.length, "a key position", "read");
   return s.keyElements[i + 1]! - s.keyElements[i]!;
 }
 
@@ -152,9 +147,9 @@ export function fieldElements(field: EndpointField, key: number): number {
  */
 export function elementRows(field: EndpointField, key: number, element: number): number[] {
   const s = openField(field);
-  const i = position(key, s.values.length, "a key position");
+  const i = namedPosition(key, s.values.length, "a key position", "read");
   const base = s.keyElements[i]!;
-  const g = base + position(element, s.keyElements[i + 1]! - base, "an element position");
+  const g = base + namedPosition(element, s.keyElements[i + 1]! - base, "an element position", "read");
   const out: number[] = [];
   for (let r = s.elementRows[g]!; r < s.elementRows[g + 1]!; r += 1) out.push(r);
   return out;
@@ -168,7 +163,7 @@ export interface RowField {
 
 export function rowField(field: EndpointField, row: number): RowField {
   const s = openField(field);
-  const g = s.rowElements[position(row, s.rowElements.length, "a union row")]!;
+  const g = s.rowElements[namedPosition(row, s.rowElements.length, "a union row", "read")]!;
   const key = s.elementKeys[g]!;
   return Object.freeze({ key, element: g - s.keyElements[key]! });
 }
@@ -280,5 +275,5 @@ export function resolvedPair(pair: EndpointPair): Value {
 /** One use by zero-based position in endpoint name order. */
 export function pairUse(pair: EndpointPair, use: number): FieldUse {
   const s = openPair(pair);
-  return s.uses[position(use, s.uses.length, "a use position")]!;
+  return s.uses[namedPosition(use, s.uses.length, "a use position", "read")]!;
 }

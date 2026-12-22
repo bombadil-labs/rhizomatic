@@ -11,6 +11,7 @@ import { ValueWork } from "./work.ts";
 import { resultLimit } from "./budget.ts";
 import { element, typeEqual } from "./order.ts";
 import { resultSet } from "./group.ts";
+import { receivedRows } from "./union.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Strict unions (spec/alg2/04-coverage.md §4 "Strict read", docs/alg2/3-23-strict.md)
@@ -106,56 +107,10 @@ export function buildUnion(
   }
   StrictWork.receive(work, s);
 
-  // One pair per received row, numbered in demand order then row order. A group is named by
-  // its head pair, the lowest contributor; next links its pairs and tail[head] is its last.
-  const pairDemand = new Uint32Array(s);
-  const pairRow = new Uint32Array(s);
-  const base = new Uint32Array(k * c + 1);
-  for (let d = 0, p = 0; d < k * c; d += 1) {
-    base[d] = p;
-    for (let r = 0; r < sizes[d]!; r += 1, p += 1) {
-      pairDemand[p] = d;
-      pairRow[p] = r;
-    }
-    base[d + 1] = p;
-  }
-  const next = new Int32Array(s).fill(-1);
-  const tail = new Int32Array(s);
-  for (let p = 0; p < s; p += 1) tail[p] = p;
-  const payloadOf = (g: number): P => sets[pairDemand[g]!]![pairRow[g]!]!;
-
-  // Merge two adjacent runs: every contributor on the left has a lower slot than any on the right.
-  const merge = (left: Int32Array, right: Int32Array): Int32Array => {
-    if (left.length === 0) return right;
-    if (right.length === 0) return left;
-    const out = new Int32Array(left.length + right.length);
-    let x = 0;
-    let y = 0;
-    let o = 0;
-    while (x < left.length && y < right.length) {
-      const a = left[x]!;
-      const b = right[y]!;
-      StrictWork.comparison(work);
-      const cmp = element(meter, rowTy, payloadOf(a), payloadOf(b));
-      if (cmp < 0) {
-        out[o++] = a;
-        x += 1;
-      } else if (cmp > 0) {
-        out[o++] = b;
-        y += 1;
-      } else {
-        next[tail[a]!] = b;
-        tail[a] = tail[b]!;
-        out[o++] = a;
-        x += 1;
-        y += 1;
-      }
-    }
-    while (x < left.length) out[o++] = left[x++]!;
-    while (y < right.length) out[o++] = right[y++]!;
-    return out.subarray(0, o);
-  };
-
+  const received = receivedRows(sizes, (d, r) => sets[d]![r]!, (a, b) => {
+    StrictWork.comparison(work);
+    return element(meter, rowTy, a, b);
+  });
   let total = typeNodes(ty) + 1;
   resultLimit(total);
   const output: P[] = [];
@@ -163,28 +118,16 @@ export function buildUnion(
   const ranges = new Uint32Array(k + 1);
   let last: P | undefined;
   for (let i = 0; i < k; i += 1) {
-    let runs: Int32Array[] = [];
-    for (let j = 0; j < c; j += 1) {
-      const d = i * c + j;
-      const run = new Int32Array(sizes[d]!);
-      for (let t = 0; t < run.length; t += 1) run[t] = base[d]! + t;
-      runs.push(run);
-    }
-    while (runs.length > 1) {
-      const merged: Int32Array[] = [];
-      for (let t = 0; t < runs.length; t += 2) merged.push(t + 1 < runs.length ? merge(runs[t]!, runs[t + 1]!) : runs[t]!);
-      runs = merged;
-    }
-    const groups = runs[0]!;
+    const groups = received.merged(i * c, (i + 1) * c);
     if (groups.length > 0) {
       if (last !== undefined) {
         StrictWork.boundary(work);
-        if (element(meter, rowTy, last, payloadOf(groups[0]!)) >= 0) {
+        if (element(meter, rowTy, last, received.at(groups[0]!)) >= 0) {
           throw new TypeError("the rows of a later key must follow those of an earlier key");
         }
       }
       for (const g of groups) {
-        const payload = payloadOf(g);
+        const payload = received.at(g);
         total += payloadNodes(rowTy, payload);
         resultLimit(total);
         output.push(payload);
@@ -205,23 +148,8 @@ export function buildUnion(
     if (!matches(start) || (end > start + 1 && !matches(end - 1))) throw new TypeError("response rows belong to another key");
   }
 
-  // The contributor pairs of each result row, following its links once.
-  const u = output.length;
-  const starts = new Uint32Array(u + 1);
-  const demands = new Uint32Array(s);
-  const rows = new Uint32Array(s);
-  let w = 0;
-  for (let r = 0; r < u; r += 1) {
-    starts[r] = w;
-    for (let p = heads[r]!; p !== -1; p = next[p]!) {
-      demands[w] = pairDemand[p]!;
-      rows[w] = pairRow[p]!;
-      w += 1;
-    }
-  }
-  starts[u] = w;
-  if (w !== s) throw new Error("every received row belongs to exactly one group");
+  const links = received.links(heads);
   const { result } = resultSet(ty, output, total);
-  StrictWork.result(work, u, total, s);
-  return { value: result, ranges, starts, demands, rows, sizes, nodes: total };
+  StrictWork.result(work, output.length, total, s);
+  return { value: result, ranges, ...links, sizes, nodes: total };
 }

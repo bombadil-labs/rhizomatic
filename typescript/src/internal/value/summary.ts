@@ -1,31 +1,35 @@
 // Checks and runs summaries over requested groups: spec/alg2/07-relations.md §§1, 4 and 6.
 
 import { width } from "../../assertion.ts";
-import { ExecutionLimit, Unimplemented } from "../../restricted.ts";
-import { MAX_NODES, MAX_TYPE_LEVELS } from "../limits.ts";
+import { Unimplemented } from "../../restricted.ts";
 import {
-  construct, LIST, NONE, type Num, type P, payloadCounts, payloadNodes, RECORD, SET, type Some,
-  type Ty, typeLevels, typeNodes, type Value, type ValueType,
+  construct, LIST, NONE, type Num, type P, payloadNodes, RECORD, SET, sized, type Ty, typeLevels,
+  typeNodes, type Value, type ValueType,
 } from "./rep.ts";
 import { ExpressionWork, type ValueWork } from "./work.ts";
 import {
-  freshBudget, nodeCeiling, type ProgramOccurrences, type RunBudget, sizeLimit,
+  freshBudget, grow, nodeCeiling, type ProgramOccurrences, type RunBudget, sizeLimit, typeFits,
+  typeLevelsFit, typeNodesFit,
 } from "./budget.ts";
 import { compareText, element, typeEqual } from "./order.ts";
-import { Build, Invalid } from "./construct.ts";
+import { Invalid } from "./construct.ts";
 import { at, isPosition, showType } from "./inspect.ts";
 import { EMPTY_LIST, EMPTY_SET, NUMBER, optionOf } from "./types.ts";
 import {
   type Binding, type CheckedSummary, makeSummary, type Node, openContext, openSummary,
   type OrderTerm, type ParameterDeclaration, type ProgramContext, type ProgramDeclaration,
-  type ProgramState, ProgramType, type ReducerTag, type Summ, X_PARAM,
+  type ProgramState, ProgramType, type ReducerTag, type Summ,
 } from "./plan.ts";
-import { Compile, compile, declarations, relationOperand } from "./expression.ts";
 import {
-  evaluate, placeBindings, presentBindings, quotient, readBindings, rowEnv, sum,
+  checkSyntax, Compile, compile, declared, instruction, operandPair, parametersRead,
+  relationOperand,
+} from "./expression.ts";
+import {
+  bindParameters, type Env, evaluate, presentBindings, quotient, rowEnv, sum,
 } from "./evaluate.ts";
 import { groupPositions, mergeSort, resultSet } from "./group.ts";
 import { INSTRUCTIONS } from "./operation.ts";
+import { evaluateRows } from "./operation-run.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Count, sum, mean, collect, list and first over requested groups (spec/alg2/07-relations.md §§1, 4
@@ -172,35 +176,26 @@ export function summaryProgramType(summary: CheckedSummary): ProgramType {
  * each order term's, even one in a later term that may never break a tie. */
 export function summaryParameters(summary: CheckedSummary, meter: ExpressionWork): string[] {
   const summ = openSummary(summary);
-  const seen = new Uint8Array(summ.decls.names.length);
-  const stack: Node[] = [summ.root];
-  for (const t of summ.terms) if (t !== undefined) stack.push(t);
-  for (const o of summ.orders) if (o !== undefined) for (const t of o) stack.push(t.node);
-  while (stack.length > 0) {
-    const n = stack.pop()!;
-    ExpressionWork.lookup(meter);
-    if (n.op === X_PARAM) seen[n.at] = 1;
-    for (const k of n.kids) stack.push(k);
-  }
-  const out: string[] = [];
-  for (let i = 0; i < seen.length; i += 1) if (seen[i] === 1) out.push(summ.decls.names[i]!);
-  return out;
+  return parametersRead(summ.decls, summaryNodes(summ), meter);
+}
+
+/** Every checked tree of a summary: E, each term, then each order term. */
+function summaryNodes(summ: Summ): Node[] {
+  const nodes = [summ.root];
+  for (const t of summ.terms) if (t !== undefined) nodes.push(t);
+  for (const o of summ.orders) if (o !== undefined) for (const t of o) nodes.push(t.node);
+  return nodes;
 }
 
 function checkSummaryIn(
-  item: unknown,
+  syntax: unknown,
   parameters: readonly (ParameterDeclaration | ProgramDeclaration)[],
   meter: ExpressionWork,
   context: ProgramState | undefined,
 ): CheckSummaryResult {
-  const b = new Build(ExpressionWork.valueMeter(meter));
-  try {
-    const decls = declarations(b, meter, parameters, context !== undefined);
-    ExpressionWork.declarationNodes(meter, MAX_NODES - b.remaining);
-    if (!Array.isArray(item)) throw new Invalid();
-    const length: number = item.length;
-    if (!Number.isSafeInteger(length) || length < 1) throw new Invalid();
-    const tag: unknown = item[0];
+  return checkSyntax<CheckSummaryResult>(meter, (b) => {
+    const decls = declared(b, meter, parameters, context !== undefined);
+    const { item, tag, length } = instruction(syntax);
     if (tag !== "summarize") {
       if (typeof tag === "string" && INSTRUCTIONS.includes(tag)) {
         throw new Unimplemented(`checkSummary does not take ${tag}`);
@@ -218,8 +213,7 @@ function checkSummaryIn(
     ExpressionWork.lookup(meter);
     if (compareText(b.m, kr.names[0]!, "key") !== 0) throw new Invalid();
     const key = kr.types[0]!;
-    const c = new Compile(b, meter, (decls.types[inputAt] as { of: Ty }).of, decls);
-    c.context = context;
+    const c = new Compile(b, meter, (decls.types[inputAt] as { of: Ty }).of, decls, context);
     const root = compile(c, item[3], 1);
     if (!typeEqual(b.m, root.ty, key, c.visits)) throw new Invalid();
     const { names: reducers, tags, terms, orders, numeric, collects, ordinals, ordered, orderOrdinals } =
@@ -244,8 +238,7 @@ function checkSummaryIn(
       k: SET,
       of: Object.freeze({ k: RECORD, names: Object.freeze(names), types: Object.freeze(types) }),
     });
-    if (typeLevels(result) > MAX_TYPE_LEVELS) throw new ExecutionLimit(`a result type exceeds ${MAX_TYPE_LEVELS} levels`);
-    if (typeNodes(result) > MAX_NODES) throw new ExecutionLimit(`a result type exceeds ${MAX_NODES} expanded nodes`);
+    typeFits(result);
     return {
       ok: true,
       summary: makeSummary(Object.freeze({
@@ -253,10 +246,7 @@ function checkSummaryIn(
         keyAt, result,
       })),
     };
-  } catch (error) {
-    if (error instanceof Invalid) return { ok: false, reason: "invalid-program" };
-    throw error;
-  }
+  });
 }
 
 /** The type of a sum or mean field. */
@@ -303,7 +293,7 @@ function reducerEntries(
   if (!Number.isSafeInteger(count) || count < 0) throw new Invalid();
   // The result type is K's type with at least one node per reducer.
   let nodes = domainNodes + count;
-  if (nodes > MAX_NODES) throw new ExecutionLimit(`a result type exceeds ${MAX_NODES} expanded nodes`);
+  typeNodesFit(nodes);
   const names: string[] = new Array(count);
   const tags: ReducerTag[] = new Array(count);
   const terms: (Node | undefined)[] = new Array(count);
@@ -314,14 +304,9 @@ function reducerEntries(
   let collects = 0;
   let ordered = 0;
   for (let i = 0; i < count; i += 1) {
-    const entry: unknown = input[i];
-    if (!Array.isArray(entry) || entry.length !== 2) throw new Invalid();
+    const entry = operandPair(input[i]);
     const name = c.b.text(entry[0]);
-    const reducer: unknown = entry[1];
-    if (!Array.isArray(reducer)) throw new Invalid();
-    const length: number = reducer.length;
-    if (!Number.isSafeInteger(length) || length < 1) throw new Invalid();
-    const tag: unknown = reducer[0];
+    const { item: reducer, tag, length } = instruction(entry[1]);
     ordinals[i] = -1;
     orderOrdinals[i] = -1;
     orders[i] = undefined;
@@ -335,11 +320,9 @@ function reducerEntries(
       // The Set node is already reserved. Then the full type of V, per appearance.
       const term = compile(c, reducer[1], 1);
       nodes += typeNodes(term.ty);
-      if (nodes > MAX_NODES) throw new ExecutionLimit(`a result type exceeds ${MAX_NODES} expanded nodes`);
+      typeNodesFit(nodes);
       // The outer Set, the record and this field's Set above U.
-      if (3 + typeLevels(term.ty) > MAX_TYPE_LEVELS) {
-        throw new ExecutionLimit(`a result type exceeds ${MAX_TYPE_LEVELS} levels`);
-      }
+      typeLevelsFit(3 + typeLevels(term.ty));
       terms[i] = term;
       ordinals[i] = collects;
       collects += 1;
@@ -347,7 +330,7 @@ function reducerEntries(
       if (length !== 2) throw new Invalid();
       // The Option around the Number, before V is read.
       nodes += 1;
-      if (nodes > MAX_NODES) throw new ExecutionLimit(`a result type exceeds ${MAX_NODES} expanded nodes`);
+      typeNodesFit(nodes);
       const term = compile(c, reducer[1], 1);
       if (term.ty.k !== NUMBER.k) throw new Invalid();
       terms[i] = term;
@@ -359,11 +342,9 @@ function reducerEntries(
       const term = tag === "list" ? compile(c, reducer[1], 1) : undefined;
       const of = term === undefined ? c.row! : term.ty;
       nodes += typeNodes(of);
-      if (nodes > MAX_NODES) throw new ExecutionLimit(`a result type exceeds ${MAX_NODES} expanded nodes`);
+      typeNodesFit(nodes);
       // The outer Set, the record and this field's List or Option above U or R.
-      if (3 + typeLevels(of) > MAX_TYPE_LEVELS) {
-        throw new ExecutionLimit(`a result type exceeds ${MAX_TYPE_LEVELS} levels`);
-      }
+      typeLevelsFit(3 + typeLevels(of));
       orders[i] = orderTerms(c, reducer[tag === "list" ? 2 : 1]);
       terms[i] = term;
       orderOrdinals[i] = ordered;
@@ -397,19 +378,13 @@ function reducerEntries(
  * during evaluation.
  */
 function orderTerms(c: Compile, input: unknown): readonly OrderTerm[] {
-  if (!Array.isArray(input)) throw new Invalid();
-  const count: number = input.length;
-  c.requireOccurrences(count);
-  const out: OrderTerm[] = [];
-  for (let j = 0; j < count; j += 1) {
-    const pair: unknown = input[j];
-    if (!Array.isArray(pair) || pair.length !== 2) throw new Invalid();
+  return Object.freeze(c.items(input, (x) => {
+    const pair = operandPair(x);
     const node = compile(c, pair[0], 1);
     const direction: unknown = pair[1];
     if (direction !== "asc" && direction !== "desc") throw new Invalid();
-    out.push(Object.freeze({ node, desc: direction === "desc" }));
-  }
-  return Object.freeze(out);
+    return Object.freeze({ node, desc: direction === "desc" });
+  }));
 }
 
 /** The result field names in name order, "key" included, the position of "key" among them and the
@@ -758,17 +733,9 @@ export function runProgramSummary(
   const summ = openSummary(summary);
   if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
   const vm = ExpressionWork.valueMeter(meter);
-  const refused = { ok: false, reason: "invalid-binding" } as const;
-  const supplied = readBindings(bindings, summ.decls);
-  if (supplied === undefined) return refused;
-  const bound: Value[] = new Array(summ.decls.names.length);
-  const reads: Node[] | undefined = sparse ? [summ.root] : undefined;
-  if (reads !== undefined) {
-    for (const t of summ.terms) if (t !== undefined) reads.push(t);
-    for (const o of summ.orders) if (o !== undefined) for (const t of o) reads.push(t.node);
-  }
-  const params = placeBindings(vm, meter, summ.decls, supplied, bound, reads);
-  if (params === undefined) return refused;
+  const bound = bindParameters(bindings, summ.decls, meter, sparse ? summaryNodes(summ) : undefined);
+  if (bound === undefined) return { ok: false, reason: "invalid-binding" };
+  const { params } = bound;
   const domainTy = summ.decls.types[summ.domainAt]!;
   const domain = params[summ.domainAt] as readonly P[];
   const input = params[summ.inputAt] as readonly P[];
@@ -781,8 +748,7 @@ export function runProgramSummary(
   sizeLimit(total, ceiling, program);
   const budget = freshBudget(program, ceiling);
   const keyTy = summ.key;
-  const inputKeys: P[] = [];
-  for (let i = 0; i < input.length; i += 1) inputKeys.push(evaluate(rowEnv(params, input[i]!, meter, budget), summ.root));
+  const inputKeys = evaluateRows(summ.root, params, input, meter, budget);
   const { sorted, starts, groupKeys } = groupPositions(vm, keyTy, inputKeys, budget);
   // K's rows are distinct records of one field, so their keys ascend strictly. Walk both orders.
   const requested: number[] = new Array(m);
@@ -804,8 +770,7 @@ export function runProgramSummary(
     }
   }
   // Every sum and mean of a nonempty request is a Some holding one Number. Before any V runs.
-  total += nonempty * q;
-  sizeLimit(total, ceiling, program);
+  total = grow(total, nonempty * q, budget);
   // The index into each collect field, after the minimum size has bounded m × r.
   const c = summ.collects;
   const fields: (ElementLinks | undefined)[] = new Array(m * c).fill(undefined);
@@ -836,7 +801,12 @@ export function runProgramSummary(
         membershipVisits += 1;
       }
     }
-    const size = BigInt(to - from);
+    const group: Group = {
+      size: to - from,
+      position: (s) => sorted[from + s]!,
+      env: (s) => rowEnv(params, input[sorted[from + s]!]!, meter, budget),
+    };
+    const size = BigInt(group.size);
     const count: Num = Object.freeze({ n: size, d: 1n, wn: width(size), wd: 1 });
     const row: P[] = new Array(r + 1);
     row[summ.keyAt] = k;
@@ -851,7 +821,7 @@ export function runProgramSummary(
           nodes += 1;
           continue;
         }
-        const chosen = choose(vm, params, input, inputRow, sorted, from, to, term, summ.orders[d]!, meter, budget, total, ceiling, program, work);
+        const chosen = choose(vm, input, inputRow, group, term, summ.orders[d]!, budget, total, work);
         total = chosen.total;
         row[summ.slots[d]!] = chosen.payload;
         nodes += chosen.size;
@@ -870,7 +840,7 @@ export function runProgramSummary(
           continue;
         }
         // The minimum size already holds this field's Set node.
-        const collected = collect(vm, params, input, sorted, from, to, term, meter, budget, total, ceiling, program);
+        const collected = collect(vm, group, term, budget, total);
         total = collected.total;
         row[summ.slots[d]!] = collected.set;
         nodes += collected.size;
@@ -885,22 +855,18 @@ export function runProgramSummary(
       // The first term is the running sum; each later term is added at once. Every group row is
       // visited once per numeric field, in ascending A position.
       work.numericVisits += 1;
-      const env = rowEnv(params, input[sorted[from]!]!, meter, budget);
+      const env = group.env(0);
       let acc = evaluate(env, term) as Num;
-      for (let s = from + 1; s < to; s += 1) {
+      for (let s = 1; s < group.size; s += 1) {
         work.numericVisits += 1;
-        const next = evaluate(rowEnv(params, input[sorted[s]!]!, meter, budget), term) as Num;
+        const next = evaluate(group.env(s), term) as Num;
         acc = sum(env, acc, next, false);
       }
       if (summ.tags[d] === "mean") acc = quotient(env, acc, count)!;
-      const some: Some = Object.freeze({ some: acc });
-      payloadCounts.set(some, 2);
-      row[summ.slots[d]!] = some;
+      row[summ.slots[d]!] = sized({ some: acc }, 2);
       nodes += 2;
     }
-    Object.freeze(row);
-    payloadCounts.set(row, nodes);
-    rows[i] = row;
+    rows[i] = sized(row, nodes);
   }
   const rowTy = (summ.result as { of: Ty }).of;
   const requests = summ.keyAt === 0
@@ -918,7 +884,7 @@ export function runProgramSummary(
     run: makeSummaryRun(Object.freeze({
       summ,
       summary,
-      bound: Object.freeze(bound),
+      bound: bound.values,
       domain,
       input,
       result,
@@ -937,12 +903,17 @@ export function runProgramSummary(
     })),
   };
 }
-payloadCounts.set(EMPTY_SET, 1);
-payloadCounts.set(EMPTY_LIST, 1);
+
+/** The rows of one requested group in ascending A position, s from 0 to size − 1. */
+interface Group {
+  readonly size: number;
+  readonly position: (s: number) => number;
+  readonly env: (s: number) => Env;
+}
 
 /**
  * One list or first field of a nonempty group (docs/alg2/3-50-ordered-choices.md, "Run and explain
- * each choice" and "Work and stops"). The group's rows sorted[from] to sorted[to − 1] are visited in
+ * each choice" and "Work and stops"). The group's rows are visited in
  * ascending A position unless first has no terms. On each row a list evaluates V and charges its
  * full stored size before the order terms. Then every written order
  * term runs left to right, once per appearance, even on a singleton or where it never breaks a tie.
@@ -965,22 +936,15 @@ payloadCounts.set(EMPTY_LIST, 1);
  */
 function choose(
   vm: ValueWork,
-  params: readonly P[],
   input: readonly P[],
   rowTy: Ty,
-  sorted: readonly number[],
-  from: number,
-  to: number,
+  { size: g, position, env: envOf }: Group,
   value: Node | undefined,
   terms: readonly OrderTerm[],
-  meter: ExpressionWork,
   budget: RunBudget,
   total: number,
-  ceiling: number,
-  program: ProgramOccurrences | undefined,
   work: { rowVisits: number; comparisons: number },
 ): { payload: P; size: number; links: OrderLinks; total: number } {
-  const g = to - from;
   const t = terms.length;
   const values: P[] = [];
   const keys: P[] = [];
@@ -989,12 +953,11 @@ function choose(
   const visits = value === undefined && t === 0 ? 0 : g;
   for (let s = 0; s < visits; s += 1) {
     work.rowVisits += 1;
-    const env = rowEnv(params, input[sorted[from + s]!]!, meter, budget);
+    const env = envOf(s);
     if (value !== undefined) {
       const v = evaluate(env, value);
       const n = payloadNodes(value.ty, v);
-      total += n;
-      sizeLimit(total, ceiling, program);
+      total = grow(total, n, budget);
       size += n;
       values.push(v);
     }
@@ -1011,29 +974,24 @@ function choose(
         const k = element(vm, term.node.ty, keys[x * t + j]!, keys[y * t + j]!, budget);
         if (k !== 0) return term.desc ? -k : k;
       }
-      return element(vm, rowTy, input[sorted[from + x]!]!, input[sorted[from + y]!]!, budget);
+      return element(vm, rowTy, input[position(x)]!, input[position(y)]!, budget);
     });
   }
-  const positions = order === null ? null : Object.freeze(order.map((s) => sorted[from + s]!));
+  const positions = order === null ? null : Object.freeze(order.map(position));
   const links: OrderLinks = Object.freeze({ positions });
   if (value !== undefined) {
-    const list = Object.freeze(order === null ? values : order.map((s) => values[s]!));
-    payloadCounts.set(list, size);
-    return { payload: list, size, links, total };
+    return { payload: sized(order === null ? values : order.map((s) => values[s]!), size), size, links, total };
   }
-  const winner = input[positions === null ? sorted[from]! : positions[0]!]!;
+  const winner = input[positions === null ? position(0) : positions[0]!]!;
   const n = payloadNodes(rowTy, winner);
-  total += n;
-  sizeLimit(total, ceiling, program);
+  total = grow(total, n, budget);
   size += n;
-  const some: Some = Object.freeze({ some: winner });
-  payloadCounts.set(some, size);
-  return { payload: some, size, links, total };
+  return { payload: sized({ some: winner }, size), size, links, total };
 }
 
 /**
  * One collect field of a nonempty group (docs/alg2/3-15-collect.md, "Run and follow each
- * element"). V runs once per group row in ascending A position, sorted[from] to sorted[to − 1].
+ * element"). V runs once per group row in ascending A position.
  * A stable merge sort orders those g values by chapter 01 in at most g⌈log2 g⌉ comparisons and at
  * most g − 1 more merge equal neighbours, so each element keeps its producers in ascending A
  * position. Each distinct element adds its stored expanded size to the running result total,
@@ -1043,22 +1001,14 @@ function choose(
  */
 function collect(
   vm: ValueWork,
-  params: readonly P[],
-  input: readonly P[],
-  sorted: readonly number[],
-  from: number,
-  to: number,
+  { size: g, position, env }: Group,
   term: Node,
-  meter: ExpressionWork,
   budget: RunBudget,
   total: number,
-  ceiling: number,
-  program: ProgramOccurrences | undefined,
 ): { set: readonly P[]; size: number; links: ElementLinks; total: number } {
   const of = term.ty;
-  const g = to - from;
   const values: P[] = new Array(g);
-  for (let s = 0; s < g; s += 1) values[s] = evaluate(rowEnv(params, input[sorted[from + s]!]!, meter, budget), term);
+  for (let s = 0; s < g; s += 1) values[s] = evaluate(env(s), term);
   const order = mergeSort(values.map((_, s) => s), (x, y) => element(vm, of, values[x]!, values[y]!, budget));
   const elements: P[] = [];
   const producers: number[] = new Array(g);
@@ -1066,17 +1016,14 @@ function collect(
   let size = 1;
   for (let t = 0; t < g; t += 1) {
     const v = values[order[t]!]!;
-    producers[t] = sorted[from + order[t]!]!;
+    producers[t] = position(order[t]!);
     if (elements.length > 0 && element(vm, of, elements[elements.length - 1]!, v, budget) === 0) continue;
     const n = payloadNodes(of, v);
-    total += n;
-    sizeLimit(total, ceiling, program);
+    total = grow(total, n, budget);
     size += n;
     elements.push(v);
     starts.push(t);
   }
   starts.push(g);
-  const set = Object.freeze(elements);
-  payloadCounts.set(set, size);
-  return { set, size, links: Object.freeze({ producers: Object.freeze(producers), starts: Object.freeze(starts) }), total };
+  return { set: sized(elements, size), size, links: Object.freeze({ producers: Object.freeze(producers), starts: Object.freeze(starts) }), total };
 }

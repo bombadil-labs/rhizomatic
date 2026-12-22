@@ -42,21 +42,14 @@ import type { Column } from "./internal/acquire.ts";
 import { responseValue } from "./internal/decisions.ts";
 import { DiscoverWork } from "./internal/discover-work.ts";
 import { ResponseWork } from "./internal/response.ts";
-import { buildPointerUnion, makeValue, reachedRefs, setSize, type Value, type ValueType } from "./value.ts";
+import { buildPointerUnion, makeValue, reachedRefs, setSize, type Value } from "./value.ts";
+import { namedPosition } from "./internal/host.ts";
+import { type Contribution, contributionsOf } from "./internal/links.ts";
+import { POINTER_SET } from "./internal/discover.ts";
 
+export type { Contribution } from "./internal/links.ts";
 export { DiscoverWork } from "./internal/discover-work.ts";
 export { MAX_DISCOVERY_COLUMNS } from "./internal/discover.ts";
-
-const POINTER_SET: ValueType = {
-  kind: "set",
-  of: {
-    kind: "record",
-    fields: [
-      ["ref", { kind: "ref" }], ["position", { kind: "number" }], ["role", { kind: "text" }],
-      ["target", { kind: "target" }], ["context", { kind: "option", of: { kind: "text" } }],
-    ],
-  },
-};
 
 interface State {
   readonly seeds: Value;
@@ -103,12 +96,6 @@ export interface DiscoveryFields {
 export interface DiscoveryDemandLink {
   readonly demand: number;
   readonly rows: number;
-}
-
-/** One contribution: a demand and a row position within that demand's own response. */
-export interface Contribution {
-  readonly demand: number;
-  readonly row: number;
 }
 
 export type DiscoveryResult =
@@ -217,17 +204,11 @@ export function inspectDiscovery(run: Discovery): DiscoveryFields {
   };
 }
 
-function position(x: unknown, length: number, what: string): number {
-  if (typeof x !== "number" || !Number.isInteger(x) || x < 0 || x >= length) {
-    throw new RangeError(`${what} must be an integer within the run`);
-  }
-  return x;
-}
 
 /** A fresh copy of the Ref of the visit at a zero-based position, in visit order. */
 export function discoveryVisit(run: Discovery, visit: number): Uint8Array {
   const s = open(run);
-  return new Uint8Array(s.visits[position(visit, s.visits.length, "a visit")]!);
+  return new Uint8Array(s.visits[namedPosition(visit, s.visits.length, "a visit")]!);
 }
 
 /**
@@ -236,9 +217,9 @@ export function discoveryVisit(run: Discovery, visit: number): Uint8Array {
  */
 export function discoveryDemand(run: Discovery, visit: number, role: number, component: number): DiscoveryDemandLink {
   const s = open(run);
-  const i = position(visit, s.visits.length, "a visit");
-  const j = position(role, s.roleCount, "a role position");
-  const k = position(component, s.components, "a component position");
+  const i = namedPosition(visit, s.visits.length, "a visit");
+  const j = namedPosition(role, s.roleCount, "a role position");
+  const k = namedPosition(component, s.components, "a component position");
   const d = (i * s.roleCount + j) * s.components + k;
   return Object.freeze({ demand: d, rows: s.sizes[d]! });
 }
@@ -254,10 +235,8 @@ export function discoveryMisses(run: Discovery): number[] {
  */
 export function discoveryContributors(run: Discovery, row: number): Contribution[] {
   const s = open(run);
-  const r = position(row, s.starts.length - 1, "a result position");
-  const out: Contribution[] = [];
-  for (let p = s.starts[r]!; p < s.starts[r + 1]!; p += 1) out.push(Object.freeze({ demand: s.pairDemands[p]!, row: s.pairRows[p]! }));
-  return out;
+  const r = namedPosition(row, s.starts.length - 1, "a result position");
+  return contributionsOf(s.starts, s.pairDemands, s.pairRows, r);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -296,24 +275,8 @@ export function discoveryContributors(run: Discovery, row: number): Contribution
 // access. Misuse throws TypeError, a bad inspection position RangeError, a local limit
 // ExecutionLimit with no result. Host exceptions propagate unchanged.
 
-interface PartsState {
-  readonly seeds: Value;
-  readonly roles: Value;
-  readonly reached: Value;
-  readonly names: readonly string[];
-  readonly visits: readonly Uint8Array[];
-  readonly roleCount: number;
-  readonly components: number;
-  readonly demands: Demands;
-  readonly value: Value;
-  /** Result row u's contributors are pairs starts[u]..starts[u + 1]. */
-  readonly starts: Uint32Array;
-  readonly pairDemands: Uint32Array;
-  readonly pairRows: Uint32Array;
-  /** The response size at each demand, both indexes. */
-  readonly sizes: Uint32Array;
-  /** The demands with an empty response, ascending, both indexes. */
-  readonly misses: Uint32Array;
+/** The demands, sizes and misses of State cover both indexes here; its contributors are the incoming ones. */
+interface PartsState extends State {
   /** Visit i's demands are visitFirst[i]..visitFirst[i + 1]. */
   readonly visitFirst: Uint32Array;
   /** Visit i's targets are visitTargets[i]..visitTargets[i + 1]; the first is its whole Ref. */
@@ -329,26 +292,9 @@ interface PartsState {
 }
 
 /** Fresh copies of the retained inputs and the result of a whole-and-parts discovery. */
-export interface PartsFields {
-  readonly seeds: Value;
-  readonly roles: Value;
-  /** Set({ref Ref}) of every reached Ref, seeds included. */
-  readonly reached: Value;
-  /** The component names in slot order. */
-  readonly names: string[];
-  /** The checked strict demands of both indexes in visit order: follow a demand with demandAt. */
-  readonly demands: Demands;
-  /** The checked Set(Pointer) of the incoming hits, usable by relational operations as it is. */
-  readonly value: Value;
-  readonly visits: number;
-  readonly roleCount: number;
-  readonly components: number;
+export interface PartsFields extends DiscoveryFields {
   /** Targets over all visits: one whole Ref per visit and each exposed position. */
   readonly targets: number;
-  /** The number of distinct result Pointers. */
-  readonly rows: number;
-  /** Incoming contributor pairs: every received incoming row exactly once. */
-  readonly contributions: number;
   /** Pointers contributor pairs: every row of a valid pointers response exactly once. */
   readonly positionLinks: number;
 }
@@ -539,7 +485,7 @@ export function inspectParts(run: PartsDiscovery): PartsFields {
 /** One visit at a zero-based position in visit order: a fresh copy of its Ref, its demands and targets. */
 export function partsVisit(run: PartsDiscovery, visit: number): PartsVisitFields {
   const s = openParts(run);
-  const i = position(visit, s.visits.length, "a visit");
+  const i = namedPosition(visit, s.visits.length, "a visit");
   return Object.freeze({
     ref: new Uint8Array(s.visits[i]!),
     first: s.visitFirst[i]!,
@@ -554,31 +500,28 @@ export function partsVisit(run: PartsDiscovery, visit: number): PartsVisitFields
  */
 export function partsTarget(run: PartsDiscovery, visit: number, target: number): PartsTargetFields {
   const s = openParts(run);
-  const i = position(visit, s.visits.length, "a visit");
-  const x = s.visitTargets[i]! + position(target, s.visitTargets[i + 1]! - s.visitTargets[i]!, "a target position");
+  const i = namedPosition(visit, s.visits.length, "a visit");
+  const x = s.visitTargets[i]! + namedPosition(target, s.visitTargets[i + 1]! - s.visitTargets[i]!, "a target position");
   const at = s.targetPositions[x]!;
-  const contributors: Contribution[] = [];
-  for (let w = s.targetStarts[x]!; w < s.targetStarts[x + 1]!; w += 1) {
-    contributors.push(Object.freeze({ demand: s.linkDemands[w]!, row: s.linkRows[w]! }));
-  }
+  const contributors = contributionsOf(s.targetStarts, s.linkDemands, s.linkRows, x);
   return { ref: new Uint8Array(s.visits[i]!), position: at < 0 ? null : at, contributors };
 }
 
 /** The pointers demand of a visit and component, with the size of its own response. */
 export function partsPointersDemand(run: PartsDiscovery, visit: number, component: number): DiscoveryDemandLink {
   const s = openParts(run);
-  const i = position(visit, s.visits.length, "a visit");
-  const d = s.visitFirst[i]! + position(component, s.components, "a component position");
+  const i = namedPosition(visit, s.visits.length, "a visit");
+  const d = s.visitFirst[i]! + namedPosition(component, s.components, "a component position");
   return Object.freeze({ demand: d, rows: s.sizes[d]! });
 }
 
 /** The incoming demand of a visit, target, role and component, with the size of its own response. */
 export function partsIncomingDemand(run: PartsDiscovery, visit: number, target: number, role: number, component: number): DiscoveryDemandLink {
   const s = openParts(run);
-  const i = position(visit, s.visits.length, "a visit");
-  const x = position(target, s.visitTargets[i + 1]! - s.visitTargets[i]!, "a target position");
-  const j = position(role, s.roleCount, "a role position");
-  const k = position(component, s.components, "a component position");
+  const i = namedPosition(visit, s.visits.length, "a visit");
+  const x = namedPosition(target, s.visitTargets[i + 1]! - s.visitTargets[i]!, "a target position");
+  const j = namedPosition(role, s.roleCount, "a role position");
+  const k = namedPosition(component, s.components, "a component position");
   const d = s.visitFirst[i]! + s.components + (x * s.roleCount + j) * s.components + k;
   return Object.freeze({ demand: d, rows: s.sizes[d]! });
 }
@@ -586,7 +529,7 @@ export function partsIncomingDemand(run: PartsDiscovery, visit: number, target: 
 /** What a demand asked, by direct access: its visit, index, component, and for incoming its target and role. */
 export function partsDemand(run: PartsDiscovery, demand: number): PartsDemandFields {
   const s = openParts(run);
-  const d = position(demand, s.sizes.length, "a demand");
+  const d = namedPosition(demand, s.sizes.length, "a demand");
   const i = s.demandVisit[d]!;
   const o = d - s.visitFirst[i]!;
   const c = s.components;
@@ -606,8 +549,6 @@ export function partsMisses(run: PartsDiscovery): number[] {
 /** The incoming contributors of the result Pointer at a zero-based position, in ascending demand order. */
 export function partsContributors(run: PartsDiscovery, row: number): Contribution[] {
   const s = openParts(run);
-  const r = position(row, s.starts.length - 1, "a result position");
-  const out: Contribution[] = [];
-  for (let p = s.starts[r]!; p < s.starts[r + 1]!; p += 1) out.push(Object.freeze({ demand: s.pairDemands[p]!, row: s.pairRows[p]! }));
-  return out;
+  const r = namedPosition(row, s.starts.length - 1, "a result position");
+  return contributionsOf(s.starts, s.pairDemands, s.pairRows, r);
 }

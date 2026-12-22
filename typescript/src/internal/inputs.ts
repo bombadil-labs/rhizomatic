@@ -18,6 +18,9 @@ import {
 } from "./basis.ts";
 import { graphBodies, type CheckedBody, type CheckedLink, type ProgramGraph } from "./program.ts";
 import { inputsKey, requireCalculationKey } from "./keys.ts";
+import { copy, sameOctets } from "./octets.ts";
+import { exposeCounts } from "./counts.ts";
+import { lowerLimits, position } from "./host.ts";
 export { requireInputsKey } from "./keys.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -35,12 +38,7 @@ export const INPUTS_LIMITS: InputsLimits = Object.freeze({ instances: 256 });
 
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
 export function loweredInputs(limits: unknown): InputsLimits {
-  if (typeof limits !== "object" || limits === null) throw new TypeError("limits must be an object");
-  const n: unknown = (limits as Record<string, unknown>).instances;
-  if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > INPUTS_LIMITS.instances) {
-    throw new TypeError("a private limit can only be lowered");
-  }
-  return Object.freeze({ instances: n });
+  return lowerLimits(INPUTS_LIMITS, limits);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -48,20 +46,40 @@ export function loweredInputs(limits: unknown): InputsLimits {
 
 function counters() {
   return {
+    /** Checks begun after the handles passed; descriptions sealed; negative answers. */
     checks: 0, described: 0, negatives: 0,
-    pinOctets: 0, publications: 0, pathSteps: 0,
+    /** Pin octets compared, through the first difference inclusive. */
+    pinOctets: 0,
+    /** Publication paths walked and import steps attempted, the failing step included. */
+    publications: 0, pathSteps: 0,
+    /** Expansion bound: bodies sized once each and call edges followed while sizing. */
     bodiesSized: 0, sizeEdges: 0,
+    /** Result fields, UTF-8 label octets on each side and work indexing and matching the labels. */
     fields: 0, labelOctets: 0, declaredLabelOctets: 0, labelBranches: 0, labelComparedOctets: 0,
+    /** Demanded instances, marked instructions, operand edges and distinct parameter uses. */
     instances: 0, marks: 0, edges: 0, parameterUses: 0,
+    /** Argument entries matched. */
     arguments: 0,
+    /** Root slots matched, root component appearances, restrictions placed, their call ordinals,
+     * retained positions, narrowings, effective slots recovered and those shared unchanged. */
     slots: 0, components: 0, restrictions: 0, pathOrdinals: 0, retained: 0, narrowings: 0, effectiveSlots: 0, sharedSlots: 0,
-    names: 0, nameOctets: 0, nameBranches: 0, nameComparedOctets: 0, sourceBranches: 0, sourceComparedOctets: 0,
+    /** Name index operations, the UTF-8 octets encoded for them, branch lookups and edge octets compared. */
+    names: 0, nameOctets: 0, nameBranches: 0, nameComparedOctets: 0,
+    /** Source index branch lookups and edge octets: once per distinct root name, never per narrowing. */
+    sourceBranches: 0, sourceComparedOctets: 0,
+    /** Narrowings compared with the representative of their name (sources by index number), and the
+     * name, boundary and cutoff entries compared in those and in the change test against the parent. */
     componentComparisons: 0, comparedOctets: 0, cutoffComparisons: 0,
+    /** Table entries checked, rows checked, Header rows indexed, their Ref branch lookups and edge
+     * octets, and Headers compared with the representative of their Ref. */
     entries: 0, rows: 0, headers: 0, headerBranches: 0, headerComparedOctets: 0, headerComparisons: 0,
+    /** Octets copied in preparation through the 4.9 accessors: the pin, paths' Refs, component and
+     * narrowing scopes, issuer keys and response commitments, and each Header Ref. */
     copiedOctets: 0,
   };
 }
 type Counters = ReturnType<typeof counters>;
+export interface InputsWork extends Readonly<Counters> {}
 let countsOf: (meter: unknown) => Counters;
 let valueOf: (meter: InputsWork) => ValueWork;
 
@@ -76,6 +94,7 @@ export class InputsWork {
   readonly #value = new ValueWork();
 
   static {
+    exposeCounts(InputsWork, counters(), (m: InputsWork) => m.#counts);
     countsOf = (meter) => {
       if (typeof meter !== "object" || meter === null || !(#counts in meter)) throw new TypeError("the meter must be an InputsWork");
       return (meter as InputsWork).#counts;
@@ -85,65 +104,6 @@ export class InputsWork {
 
   /** Typed work: type checks, canonical comparisons and their components, octets and widths. */
   get value() { return this.#value; }
-  /** Checks begun after the handles passed; descriptions sealed; negative answers. */
-  get checks() { return this.#counts.checks; }
-  get described() { return this.#counts.described; }
-  get negatives() { return this.#counts.negatives; }
-  /** Pin octets compared, through the first difference inclusive. */
-  get pinOctets() { return this.#counts.pinOctets; }
-  /** Publication paths walked and import steps attempted, the failing step included. */
-  get publications() { return this.#counts.publications; }
-  get pathSteps() { return this.#counts.pathSteps; }
-  /** Expansion bound: bodies sized once each and call edges followed while sizing. */
-  get bodiesSized() { return this.#counts.bodiesSized; }
-  get sizeEdges() { return this.#counts.sizeEdges; }
-  /** Result fields, UTF-8 label octets on each side and work indexing and matching the labels. */
-  get fields() { return this.#counts.fields; }
-  get labelOctets() { return this.#counts.labelOctets; }
-  get declaredLabelOctets() { return this.#counts.declaredLabelOctets; }
-  get labelBranches() { return this.#counts.labelBranches; }
-  get labelComparedOctets() { return this.#counts.labelComparedOctets; }
-  /** Demanded instances, marked instructions, operand edges and distinct parameter uses. */
-  get instances() { return this.#counts.instances; }
-  get marks() { return this.#counts.marks; }
-  get edges() { return this.#counts.edges; }
-  get parameterUses() { return this.#counts.parameterUses; }
-  /** Argument entries matched. */
-  get arguments() { return this.#counts.arguments; }
-  /** Root slots matched, root component appearances, restrictions placed, their call ordinals,
-   * retained positions, narrowings, effective slots recovered and those shared unchanged. */
-  get slots() { return this.#counts.slots; }
-  get components() { return this.#counts.components; }
-  get restrictions() { return this.#counts.restrictions; }
-  get pathOrdinals() { return this.#counts.pathOrdinals; }
-  get retained() { return this.#counts.retained; }
-  get narrowings() { return this.#counts.narrowings; }
-  get effectiveSlots() { return this.#counts.effectiveSlots; }
-  get sharedSlots() { return this.#counts.sharedSlots; }
-  /** Name index operations, the UTF-8 octets encoded for them, branch lookups and edge octets compared. */
-  get names() { return this.#counts.names; }
-  get nameOctets() { return this.#counts.nameOctets; }
-  get nameBranches() { return this.#counts.nameBranches; }
-  get nameComparedOctets() { return this.#counts.nameComparedOctets; }
-  /** Source index branch lookups and edge octets: once per distinct root name, never per narrowing. */
-  get sourceBranches() { return this.#counts.sourceBranches; }
-  get sourceComparedOctets() { return this.#counts.sourceComparedOctets; }
-  /** Narrowings compared with the representative of their name (sources by index number), and the
-   * name, boundary and cutoff entries compared in those and in the change test against the parent. */
-  get componentComparisons() { return this.#counts.componentComparisons; }
-  get comparedOctets() { return this.#counts.comparedOctets; }
-  get cutoffComparisons() { return this.#counts.cutoffComparisons; }
-  /** Table entries checked, rows checked, Header rows indexed, their Ref branch lookups and edge
-   * octets, and Headers compared with the representative of their Ref. */
-  get entries() { return this.#counts.entries; }
-  get rows() { return this.#counts.rows; }
-  get headers() { return this.#counts.headers; }
-  get headerBranches() { return this.#counts.headerBranches; }
-  get headerComparedOctets() { return this.#counts.headerComparedOctets; }
-  get headerComparisons() { return this.#counts.headerComparisons; }
-  /** Octets copied in preparation through the 4.9 accessors: the pin, paths' Refs, component and
-   * narrowing scopes, issuer keys and response commitments, and each Header Ref. */
-  get copiedOctets() { return this.#counts.copiedOctets; }
 
   toJSON() {
     return { ...this.#counts, value: this.#value.toJSON() };
@@ -316,13 +276,10 @@ function no(): never {
   throw new Negative();
 }
 
-function sameOctets(a: Uint8Array, b: Uint8Array, c: Counters): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i += 1) {
-    c.comparedOctets++;
-    if (a[i] !== b[i]) return false;
-  }
-  return true;
+function sameBytes(a: Uint8Array, b: Uint8Array, c: Counters): boolean {
+  const [same, examined] = sameOctets(a, b);
+  c.comparedOctets += examined;
+  return same;
 }
 
 function sameCutoffs(a: readonly Cutoff[], b: readonly Cutoff[], c: Counters): boolean {
@@ -340,7 +297,7 @@ export function checkInputsWith(basis: unknown, graph: unknown, meter: unknown, 
   const c = countsOf(meter);
   if (!isBasis(basis)) throw new TypeError("expected a BasisItem from decodeBasis");
   const bodies = graphBodies(graph, inputsKey);
-  const limits = requested === INPUTS_LIMITS ? requested : loweredInputs(requested);
+  const limits = loweredInputs(requested);
   const vm = valueOf(meter as InputsWork);
   c.checks++;
   try {
@@ -600,8 +557,8 @@ function recover(
         const node = locateName(bytes, true)!;
         // A narrowing changes the name and the boundary or the cutoffs; it inherits the source.
         c.componentComparisons++;
-        if (sameOctets(bytes, f.nameBytes, c)) no();
-        if (sameOctets(e.boundary, f.boundary, c) && sameCutoffs(e.cutoffs, f.cutoffs, c)) no();
+        if (sameBytes(bytes, f.nameBytes, c)) no();
+        if (sameBytes(e.boundary, f.boundary, c) && sameCutoffs(e.cutoffs, f.cutoffs, c)) no();
         if (node.value === undefined) {
           node.value = components.length;
           components.push(Object.freeze({
@@ -612,7 +569,7 @@ function recover(
           // Every occurrence of a name agrees on source, boundary and cutoffs.
           const rep = components[node.value]!;
           c.componentComparisons++;
-          if (f.sourceId !== rep.sourceId || !sameOctets(e.boundary, rep.boundary, c) || !sameCutoffs(e.cutoffs, rep.cutoffs, c)) no();
+          if (f.sourceId !== rep.sourceId || !sameBytes(e.boundary, rep.boundary, c) || !sameCutoffs(e.cutoffs, rep.cutoffs, c)) no();
         }
         id = node.value;
       }
@@ -737,11 +694,6 @@ function stateOf(x: unknown): InputsState {
   if (s === null) throw new TypeError("expected BasisInputs from checkBasisInputs");
   return s;
 }
-function position(i: unknown, length: number): number {
-  if (typeof i !== "number" || !Number.isInteger(i) || i < 0 || i >= length) throw new RangeError("a position is within the sequence");
-  return i;
-}
-const copy = (b: Uint8Array) => new Uint8Array(b);
 
 /**
  * The sealed state of a description and its checked bodies, for the Basis calculation alone

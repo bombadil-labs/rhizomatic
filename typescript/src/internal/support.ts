@@ -10,16 +10,19 @@
 // the authorship of evidence.
 
 import { sha256 } from "../assertion.ts";
-import { equal, ExecutionLimit, framed, Reader, Work } from "../restricted.ts";
+import { equal, ExecutionLimit, Reader, Work } from "../restricted.ts";
 import {
   computeSupportDelta, labelOrder, readSupportChanges, setSize, supportDeltaSet, supportDeltaTypes, ValueWork,
   type SupportComputed, type SupportDelta, type Value, type ValueType,
 } from "../value.ts";
 import {
-  extent, headSize, ordinalSize, readRefusal, siteFits,
-  isPortableResult, resultDigest, resultField, resultFields, resultForm, resultRefusal,
-  type PortableResult, type ResultReason, type ResultSite,
+  readRefusal, siteFits, isPortableResult, resultDigest, resultField, resultFields, resultForm, resultRefusal, type PortableResult, type ResultReason,
+  type ResultSite,
 } from "./result.ts";
+import { headSize, integerSize, ItemWriter, stringSize } from "./wire.ts";
+import { sameOctets, suppliedView } from "./octets.ts";
+import { checkedDigest, itemInput, openDomain, refusals, snapshotItem } from "./items.ts";
+import { lowerLimits } from "./host.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -39,16 +42,7 @@ export const SUPPORT_LIMITS: SupportLimits = Object.freeze({ octets: 16_777_216,
 
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
 export function loweredSupport(limits: unknown): SupportLimits {
-  if (typeof limits !== "object" || limits === null) throw new TypeError("limits must be an object");
-  const out: Record<string, number> = {};
-  for (const k of Object.keys(SUPPORT_LIMITS) as (keyof SupportLimits)[]) {
-    const n: unknown = (limits as Record<string, unknown>)[k];
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > SUPPORT_LIMITS[k]) {
-      throw new TypeError("a private limit can only be lowered");
-    }
-    out[k] = n;
-  }
-  return Object.freeze(out as unknown as SupportLimits);
+  return lowerLimits(SUPPORT_LIMITS, limits);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -292,60 +286,14 @@ export function supportChange(report: SupportReport, name: SupportChange): Value
 
 const DOMAIN = "rhizomatic.support";
 const PROFILE = "preview.1";
-/** Octets of an already measured UTF-8 length as a text item. */
-function textItem(n: number): number {
-  return headSize(n) + n;
-}
-const utf8 = new TextEncoder();
-
-/** Writes into storage of the exact size measured. */
-class Out {
-  at = 0;
-  readonly bytes: Uint8Array;
-  constructor(bytes: Uint8Array) {
-    this.bytes = bytes;
-  }
-  head(major: number, argument: number | bigint): void {
-    const top = major << 5;
-    if (argument < 24) {
-      this.bytes[this.at++] = top | Number(argument);
-      return;
-    }
-    const w = argument < 0x100 ? 1 : argument < 0x10000 ? 2 : argument < 0x100000000 ? 4 : 8;
-    this.bytes[this.at++] = top | (24 + Math.log2(w));
-    let a = BigInt(argument);
-    for (let i = w - 1; i >= 0; i -= 1, a >>= 8n) this.bytes[this.at + i] = Number(a & 0xffn);
-    this.at += w;
-  }
-  text(s: string, n: number): void {
-    this.head(3, n);
-    const { written } = utf8.encodeInto(s, this.bytes.subarray(this.at, this.at + n));
-    if (written !== n) throw new Error("text encoding disagrees with its measured size");
-    this.at += n;
-  }
-  bstr(b: Uint8Array): void {
-    this.head(2, b.length);
-    this.bytes.set(b, this.at);
-    this.at += b.length;
-  }
-  integer(z: bigint): void {
-    if (z < 1n << 64n) return this.head(0, z);
-    this.bytes[this.at++] = 0xc2;
-    let hex = z.toString(16);
-    if (hex.length % 2 === 1) hex = `0${hex}`;
-    this.head(2, hex.length / 2);
-    this.at += Buffer.from(this.bytes.buffer, this.bytes.byteOffset + this.at, hex.length / 2).write(hex, "hex");
-  }
-}
-
 // ---------------------------------------------------------------------------------------------
 // Reading one side
 
 /** An owned copy of a 32-octet pin, taken when read. */
 function pinOf(x: unknown, what: string, work: Work): Uint8Array {
-  const e = extent(x, what);
+  const e = suppliedView(x, what);
   if (e.length !== 32) throw new TypeError(`${what} has exactly 32 octets`);
-  const pin = new Uint8Array(new Uint8Array(e.buffer, e.offset, 32));
+  const pin = new Uint8Array(e);
   Work.copy(work, 32);
   return pin;
 }
@@ -439,7 +387,7 @@ function lookup(result: PortableResult, label: string, m: SupportWork): Value | 
  */
 export function compareSupportWith(before: unknown, after: unknown, meter: unknown, requested: SupportLimits): SupportReport {
   const m = meterOf(meter);
-  const limits = requested === SUPPORT_LIMITS ? requested : loweredSupport(requested);
+  const limits = loweredSupport(requested);
   SupportWork.comparison(m);
   const b = sideOf(before, "before", m, limits);
   const a = sideOf(after, "after", m, limits);
@@ -477,24 +425,24 @@ export function compareSupportWith(before: unknown, after: unknown, meter: unkno
   // Size the envelope and both sides, then the outcome, before any output is allocated.
   const sideSize = (s: Side): number => {
     const r = s.record;
-    let n = 1 + 34 + textItem(s.octets[0]) + textItem(s.octets[1]) + textItem(s.octets[2]) + (r.actualPin === null ? 1 : 34);
+    let n = 1 + 34 + stringSize(s.octets[0]) + stringSize(s.octets[1]) + stringSize(s.octets[2]) + (r.actualPin === null ? 1 : 34);
     const o = r.observation;
-    if (o.form === "answer" || o.form === "candidates") n += 1 + textItem(o.form.length) + 34;
+    if (o.form === "answer" || o.form === "candidates") n += 1 + stringSize(o.form.length) + 34;
     else if (o.form === "refusal") {
-      n += 1 + textItem(7) + textItem(o.reason.length) + headSize(o.site.length);
-      for (const [section, ordinal] of o.site) n += 1 + textItem(section.length) + ordinalSize(ordinal);
-    } else n += 1 + textItem(o.form.length);
+      n += 1 + stringSize(7) + stringSize(o.reason.length) + headSize(o.site.length);
+      for (const [section, ordinal] of o.site) n += 1 + stringSize(section.length) + integerSize(ordinal);
+    } else n += 1 + stringSize(o.form.length);
     return n;
   };
-  let size = 1 + textItem(DOMAIN.length) + 1 + textItem(PROFILE.length);
+  let size = 1 + stringSize(DOMAIN.length) + 1 + stringSize(PROFILE.length);
   for (const s of [b, a]) {
     size += sideSize(s);
     if (size > limits.octets) throw new ExecutionLimit(`a support report exceeds ${limits.octets} octets`);
   }
-  if (outcome !== "changes") size += 1 + textItem(outcome.length);
+  if (outcome !== "changes") size += 1 + stringSize(outcome.length);
   if (size > limits.octets) throw new ExecutionLimit(`a support report exceeds ${limits.octets} octets`);
   const bytes = computed === null ? new Uint8Array(size) : computed.write(size, limits.octets);
-  const out = new Out(bytes);
+  const out = new ItemWriter(bytes);
   out.head(4, 6);
   out.text(DOMAIN, DOMAIN.length);
   out.head(0, 2);
@@ -506,7 +454,7 @@ export function compareSupportWith(before: unknown, after: unknown, meter: unkno
     out.text(r.verdictLabel, s.octets[0]);
     out.text(r.supportLabel, s.octets[1]);
     out.text(r.unit, s.octets[2]);
-    if (r.actualPin === null) out.bytes[out.at++] = 0xf6;
+    if (r.actualPin === null) out.head(7, 22);
     else out.bstr(r.actualPin);
     const o = r.observation;
     if (o.form === "answer" || o.form === "candidates") {
@@ -557,24 +505,19 @@ function seal(m: SupportWork, bytes: Uint8Array, before: SupportSide, after: Sup
  */
 export function decodeSupportWith(bytes: unknown, expected: unknown, meter: unknown, requested: SupportLimits): DecodeSupport {
   const m = meterOf(meter);
-  const limits = requested === SUPPORT_LIMITS ? requested : loweredSupport(requested);
-  const input = extent(bytes, "the input");
-  const want = expected === undefined ? null : extent(expected, "an expected digest");
-  if (want !== null && want.length !== 32) throw new TypeError("an expected digest has exactly 32 octets");
+  const limits = loweredSupport(requested);
+  const input = itemInput(bytes, expected);
   SupportWork.decoding(m);
-  if (input.length > limits.octets) throw new ExecutionLimit(`a support report exceeds ${limits.octets} octets`);
+  if (input.item.length > limits.octets) throw new ExecutionLimit(`a support report exceeds ${limits.octets} octets`);
   const vm = SupportWork.valueMeter(m);
   const work = ValueWork.budget(vm);
-  const item = new Uint8Array(new Uint8Array(input.buffer, input.offset, input.length));
-  Work.copy(work, item.length);
+  const owned = snapshotItem(input, work);
+  const item = owned.item;
   SupportWork.input(m, item.length);
-  const digestWanted = want === null ? null : new Uint8Array(new Uint8Array(want.buffer, want.offset, 32));
-  if (digestWanted !== null) Work.copy(work, 32);
   const read = readReport(item, m, vm, limits);
   if (read.ok === false) return read;
-  Work.hash(work, item.length);
-  const digest = sha256(item);
-  if (digestWanted !== null && !equal(digest, digestWanted)) return { ok: false, reason: "address-mismatch" };
+  const digest = checkedDigest(owned, work);
+  if (digest === null) return { ok: false, reason: "address-mismatch" };
   if (read.delta !== null) SupportWork.outputs(m, read.delta);
   return { ok: true, report: constructReport(Object.freeze({ bytes: item, digest, before: read.before, after: read.after, outcome: read.outcome, delta: read.delta })) };
 }
@@ -583,9 +526,8 @@ type Read =
   | { readonly ok: true; readonly before: SupportSide; readonly after: SupportSide; readonly outcome: SupportOutcome; readonly delta: SupportDelta | null }
   | { readonly ok: false; readonly reason: Exclude<SupportDecodeRefusal, "address-mismatch"> };
 
-const ENCODING: Read = Object.freeze({ ok: false, reason: "invalid-encoding" });
-const UNSUPPORTED: Read = Object.freeze({ ok: false, reason: "unsupported" });
-const INVALID: Read = Object.freeze({ ok: false, reason: "invalid-comparison" });
+const REFUSED = refusals("invalid-comparison");
+const INVALID = REFUSED.invalid;
 
 /** One side record, or null on any violation of 12 §3. Each pin and digest read is a 32-octet copy. */
 function readSide(r: Reader, m: SupportWork, limits: SupportLimits, work: Work): SupportSide | null {
@@ -634,11 +576,9 @@ function readSide(r: Reader, m: SupportWork, limits: SupportLimits, work: Work):
 const success = (s: SupportSide) => s.observation.form === "answer" || s.observation.form === "candidates";
 
 function readReport(item: Uint8Array, m: SupportWork, vm: ValueWork, limits: SupportLimits): Read {
-  if (item.length === 0 || !framed(item, ValueWork.budget(vm))) return ENCODING;
-  const r = new Reader(item);
-  const count = r.arrayHead();
-  if (count === null || count === 0 || r.textOrNull() !== DOMAIN) return ENCODING;
-  if (count < 3 || r.smallUint() !== 2 || r.textOrNull() !== PROFILE) return UNSUPPORTED;
+  const opened = openDomain(item, DOMAIN, ValueWork.budget(vm), REFUSED);
+  if (!opened.ok) return opened;
+  const { count, reader: r } = opened;
   if (count !== 6) return INVALID;
   const before = readSide(r, m, limits, ValueWork.budget(vm));
   if (before === null) return INVALID;
@@ -723,12 +663,7 @@ export function sideEquals(report: unknown, which: "before" | "after", expected:
 export function sameReportBytes(a: unknown, b: unknown, compared: (n: number) => void): boolean {
   const x = stateOf(a).bytes;
   const y = stateOf(b).bytes;
-  if (x.length !== y.length) {
-    compared(0);
-    return false;
-  }
-  let i = 0;
-  while (i < x.length && x[i] === y[i]) i += 1;
-  compared(i === x.length ? i : i + 1);
-  return i === x.length;
+  const [same, examined] = sameOctets(x, y);
+  compared(examined);
+  return same;
 }

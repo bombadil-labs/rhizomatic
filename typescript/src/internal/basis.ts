@@ -8,17 +8,22 @@
 // item from host records.
 
 import { createHash } from "node:crypto";
-import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
-import { sha256 } from "../assertion.ts";
 import { isIndexName, keyResponseType, type IndexName } from "../request.ts";
-import { equal, ExecutionLimit, framed, memberWork, Reader, Work, Writer } from "../restricted.ts";
-import { hasType, labelOrder, readEmbeddedPair, readResultRecord, ValueWork, type RecordField, type Value } from "../value.ts";
+import { ExecutionLimit, memberWork, Reader, Work } from "../restricted.ts";
+import { hasType, labelOrder, readResultRecord, ValueWork, type RecordField, type Value } from "../value.ts";
 import {
-  basisShape, counters as invocationCounters, fault, INVOCATION_LIMITS, Shape, type ComponentState, type Cutoff, type InvocationLimits,
-  type RestrictionState,
+  basisShape, counters as invocationCounters, INVOCATION_LIMITS, type ComponentState, type InvocationLimits, type RestrictionState, publicationAt,
+  type ScopeCopy, scopeCopy, componentAt, type RestrictionCopy, restrictionAt,
 } from "./invocation.ts";
 import { decodeResultWith, projectResultWith, RESULT_LIMITS, ResultWork, type PortableResult } from "./result.ts";
 import { requireExportKey } from "./export.ts";
+import { envelope } from "./wire.ts";
+import { compareOctets, copy, sameOctets } from "./octets.ts";
+import {
+  checkedDigest, compareSpans, countScan, fault, itemInput, readPair, readShape, readText, refusals, settleItem, snapshotItem, type Span,
+} from "./items.ts";
+import { exposeCounts } from "./counts.ts";
+import { lowerLimits, position } from "./host.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -52,16 +57,7 @@ export const BASIS_LIMITS: BasisLimits = Object.freeze({
 
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
 export function loweredBasis(limits: unknown): BasisLimits {
-  if (typeof limits !== "object" || limits === null) throw new TypeError("limits must be an object");
-  const out: Record<string, number> = {};
-  for (const k of Object.keys(BASIS_LIMITS) as (keyof BasisLimits)[]) {
-    const n: unknown = (limits as Record<string, unknown>)[k];
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > BASIS_LIMITS[k]) {
-      throw new TypeError("a private limit can only be lowered");
-    }
-    out[k] = n;
-  }
-  return Object.freeze(out as unknown as BasisLimits);
+  return lowerLimits(BASIS_LIMITS, limits);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -70,17 +66,38 @@ export function loweredBasis(limits: unknown): BasisLimits {
 function counters() {
   return {
     ...invocationCounters(),
-    // Basis entries and their checks.
-    sequences: 0, parameterOrdinals: 0, requests: 0, keys: 0, requestNodes: 0, tripleComparisons: 0, tripleOctets: 0,
-    issuers: 0, issuerComparisons: 0, issuerOctets: 0, unavailable: 0, commitmentsOnly: 0, rows: 0,
-    fields: 0, labelComparisons: 0, commitments: 0, commitmentOctets: 0,
-    // Equality of two items and explicit projections, separately.
+    /** Variable-length sequence heads outside typed pairs, including the head that crosses a ceiling. */
+    sequences: 0,
+    /** Parameter ordinals of the argument entries. */
+    parameterOrdinals: 0,
+    /** Request entries read, keys checked and expanded nodes of keys and strict responses added. */
+    requests: 0, keys: 0, requestNodes: 0,
+    /** Adjacent triple comparisons and the name, index and key octets they examined. */
+    tripleComparisons: 0, tripleOctets: 0,
+    /** Issuer appearances read, adjacent issuer comparisons and the key octets they examined. */
+    issuers: 0, issuerComparisons: 0, issuerOctets: 0,
+    /** Responses read by form. */
+    unavailable: 0, commitmentsOnly: 0, rows: 0,
+    /** Result fields read in both records, and label comparisons for order and disjointness. */
+    fields: 0, labelComparisons: 0,
+    /** The strict commitments among the hashes, and their octets (29-octet prefix, type and payload). */
+    commitments: 0, commitmentOctets: 0,
+    /** Item comparisons and the octets examined, through the first difference inclusive. */
     equalities: 0, equalityOctets: 0,
-    projections: 0, projectedOctets: 0, projectionCopied: 0, projectionFramed: 0, projectionHashes: 0, projectionHashed: 0,
-    projectionTypeNodes: 0, projectionValueNodes: 0, projectionFractions: 0, projectionFields: 0,
+    /** Explicit projections, the Candidates octets assembled, and the work of each fresh result reader
+     * and projection: octets copied, framed and hashed, SHA-256 calls, typed nodes, fraction units
+     * and fields. */
+    projections: 0, projectedOctets: 0, projectionCopied: 0, projectionFramed: 0, projectionHashes: 0, projectionHashed: 0, projectionTypeNodes: 0,
+    projectionValueNodes: 0, projectionFractions: 0, projectionFields: 0,
   };
 }
 type Counters = ReturnType<typeof counters>;
+type Shown = Omit<Counters, "roots" | "calls" | "selected" | "designated" | "disjointSteps">;
+/** A Basis has no domain choice, no call and no selection, so those invocation counters stay out of its meter. */
+function shown({ roots: _r, calls: _c, selected: _s, designated: _d, disjointSteps: _j, ...rest }: Counters): Shown {
+  return rest;
+}
+export interface BasisWork extends Readonly<Shown> {}
 let countsOf: (meter: unknown) => Counters;
 
 /**
@@ -94,107 +111,15 @@ export class BasisWork {
   readonly #counts = counters();
 
   static {
+    exposeCounts(BasisWork, shown(counters()), (m: BasisWork) => m.#counts);
     countsOf = (meter) => {
       if (typeof meter !== "object" || meter === null || !(#counts in meter)) throw new TypeError("the meter must be a BasisWork");
       return (meter as BasisWork).#counts;
     };
   }
 
-  /** Items begun, after the host arguments passed. */
-  get items() { return this.#counts.items; }
-  /** The true extent of each input within the octet ceiling. */
-  get inputOctets() { return this.#counts.inputOctets; }
-  /** Octets copied: each input snapshot, each expected digest and the byte strings inside checked
-   * Values. Other byte fields are views into the owned snapshot. */
-  get copiedOctets() { return this.#counts.copiedOctets; }
-  /** Octets and items examined by framing: the whole item, then each embedded pair again. */
-  get framedOctets() { return this.#counts.framedOctets; }
-  get framedItems() { return this.#counts.framedItems; }
-  /** The extra framing scans of embedded pairs (arguments, keys, responses, both records) inside framedOctets. */
-  get pairScans() { return this.#counts.pairScans; }
-  get pairScanOctets() { return this.#counts.pairScanOctets; }
-  /** SHA-256 calls and octets: the whole item, once after shape, and each strict commitment. */
-  get hashes() { return this.#counts.hashes; }
-  get hashedOctets() { return this.#counts.hashedOctets; }
-  /** The strict commitments among those hashes, and their octets (29-octet prefix, type and payload). */
-  get commitments() { return this.#counts.commitments; }
-  get commitmentOctets() { return this.#counts.commitmentOctets; }
-  /** Typed work of every embedded pair (ValueWork): nodes, type checks, element comparisons and
-   * components, Text and byte octets, integer widths and fraction units. */
-  get typeNodes() { return this.#counts.typeNodes; }
-  get valueNodes() { return this.#counts.valueNodes; }
-  get typeChecks() { return this.#counts.typeChecks; }
-  get valueComparisons() { return this.#counts.valueComparisons; }
-  get valueComponents() { return this.#counts.valueComponents; }
-  get valueOctets() { return this.#counts.valueOctets; }
-  get valueWidths() { return this.#counts.valueWidths; }
-  get fractions() { return this.#counts.fractions; }
-  /** Variable-length sequence heads outside typed pairs, including the head that crosses a ceiling. */
-  get sequences() { return this.#counts.sequences; }
-  /** Publication entries and the ordinals of each kind of path. */
-  get publications() { return this.#counts.publications; }
-  get importOrdinals() { return this.#counts.importOrdinals; }
-  get callOrdinals() { return this.#counts.callOrdinals; }
-  /** Argument entries read, their parameter ordinals and their nodes added to the aggregate. */
-  get arguments() { return this.#counts.arguments; }
-  get parameterOrdinals() { return this.#counts.parameterOrdinals; }
-  get argumentNodes() { return this.#counts.argumentNodes; }
-  /** Slots, component appearances, restrictions, retained entries, narrowings and cutoff triples. */
-  get slots() { return this.#counts.slots; }
-  get components() { return this.#counts.components; }
-  get restrictions() { return this.#counts.restrictions; }
-  get retained() { return this.#counts.retained; }
-  get narrowings() { return this.#counts.narrowings; }
-  get cutoffs() { return this.#counts.cutoffs; }
-  /** Encoded octets of every integer read outside typed pairs, and integer order comparisons. */
-  get integerOctets() { return this.#counts.integerOctets; }
-  get orderComparisons() { return this.#counts.orderComparisons; }
-  /** Root and narrowing name index operations, their UTF-8 octets, branch lookups and octets
-   * compared within edges, then repeated components compared with their representative. */
-  get nameChecks() { return this.#counts.nameChecks; }
-  get nameOctets() { return this.#counts.nameOctets; }
-  get nameBranches() { return this.#counts.nameBranches; }
-  get nameComparedOctets() { return this.#counts.nameComparedOctets; }
-  get componentComparisons() { return this.#counts.componentComparisons; }
-  get comparedOctets() { return this.#counts.comparedOctets; }
-  /** Request entries read, keys checked and expanded nodes of keys and strict responses added. */
-  get requests() { return this.#counts.requests; }
-  get keys() { return this.#counts.keys; }
-  get requestNodes() { return this.#counts.requestNodes; }
-  /** Adjacent triple comparisons and the name, index and key octets they examined. */
-  get tripleComparisons() { return this.#counts.tripleComparisons; }
-  get tripleOctets() { return this.#counts.tripleOctets; }
-  /** Issuer appearances read, adjacent issuer comparisons and the key octets they examined. */
-  get issuers() { return this.#counts.issuers; }
-  get issuerComparisons() { return this.#counts.issuerComparisons; }
-  get issuerOctets() { return this.#counts.issuerOctets; }
-  /** Responses read by form. */
-  get unavailable() { return this.#counts.unavailable; }
-  get commitmentsOnly() { return this.#counts.commitmentsOnly; }
-  get rows() { return this.#counts.rows; }
-  /** Result fields read in both records, and label comparisons for order and disjointness. */
-  get fields() { return this.#counts.fields; }
-  get labelComparisons() { return this.#counts.labelComparisons; }
-  /** Item comparisons and the octets examined, through the first difference inclusive. */
-  get equalities() { return this.#counts.equalities; }
-  get equalityOctets() { return this.#counts.equalityOctets; }
-  /** Explicit projections, the Candidates octets assembled, and the work of each fresh result reader
-   * and projection: octets copied, framed and hashed, SHA-256 calls, typed nodes, fraction units
-   * and fields. */
-  get projections() { return this.#counts.projections; }
-  get projectedOctets() { return this.#counts.projectedOctets; }
-  get projectionCopied() { return this.#counts.projectionCopied; }
-  get projectionFramed() { return this.#counts.projectionFramed; }
-  get projectionHashes() { return this.#counts.projectionHashes; }
-  get projectionHashed() { return this.#counts.projectionHashed; }
-  get projectionTypeNodes() { return this.#counts.projectionTypeNodes; }
-  get projectionValueNodes() { return this.#counts.projectionValueNodes; }
-  get projectionFractions() { return this.#counts.projectionFractions; }
-  get projectionFields() { return this.#counts.projectionFields; }
-
   toJSON() {
-    const { roots: _r, calls: _c, selected: _s, designated: _d, disjointSteps: _j, ...rest } = this.#counts;
-    return { ...rest };
+    return shown(this.#counts);
   }
 }
 
@@ -267,12 +192,6 @@ function stateOf(x: unknown): BasisState {
   if (s === null) throw new TypeError("expected a BasisItem");
   return s;
 }
-function position(i: unknown, length: number): number {
-  if (typeof i !== "number" || !Number.isInteger(i) || i < 0 || i >= length) throw new RangeError("a position is within the sequence");
-  return i;
-}
-const copy = (b: Uint8Array) => new Uint8Array(b);
-const cutoffsCopy = (cs: readonly Cutoff[]) => cs.map(([op, time, inc]) => [op, time, inc] as const);
 
 /** Whether x is a genuine Basis item. Reads no caller-defined property. */
 export function isBasis(x: unknown): x is BasisItem {
@@ -296,9 +215,7 @@ export function basisPin(b: BasisItem): Uint8Array { return copy(stateOf(b).pin)
 export function basisPublications(b: BasisItem): number { return stateOf(b).publications.length; }
 /** Publication i in wire order: a fresh import path of exact ordinals and a fresh Ref. */
 export function basisPublication(b: BasisItem, i: number): { readonly importPath: bigint[]; readonly ref: Uint8Array } {
-  const ps = stateOf(b).publications;
-  const p = ps[position(i, ps.length)]!;
-  return { importPath: [...p.importPath], ref: copy(p.ref) };
+  return publicationAt(stateOf(b).publications, i);
 }
 /** null for history, or the exact effective time. */
 export function basisAt(b: BasisItem): bigint | null { return stateOf(b).at; }
@@ -315,28 +232,13 @@ export function basisComponents(b: BasisItem, slot: number): number {
   return slots[position(slot, slots.length)]!.length;
 }
 /** Component j of root slot i, every field fresh. A Basis component has no trust. */
-export function basisComponent(b: BasisItem, slot: number, j: number): {
-  readonly name: string; readonly source: Uint8Array; readonly boundary: Uint8Array; readonly cutoffs: Cutoff[];
-} {
-  const slots = stateOf(b).slots;
-  const cs = slots[position(slot, slots.length)]!;
-  const c = cs[position(j, cs.length)]!;
-  return { name: c.name, source: copy(c.source), boundary: copy(c.boundary), cutoffs: cutoffsCopy(c.cutoffs) };
+export function basisComponent(b: BasisItem, slot: number, j: number): ScopeCopy {
+  return scopeCopy(componentAt(stateOf(b).slots, slot, j));
 }
 export function basisRestrictions(b: BasisItem): number { return stateOf(b).restrictions.length; }
 /** Restriction i in wire order: a fresh call path of instruction ordinals, the child slot and each retained entry. */
-export function basisRestriction(b: BasisItem, i: number): {
-  readonly callPath: bigint[]; readonly slot: bigint;
-  readonly retained: ({ readonly parent: bigint } | { readonly parent: bigint; readonly name: string; readonly boundary: Uint8Array; readonly cutoffs: Cutoff[] })[];
-} {
-  const rs = stateOf(b).restrictions;
-  const r = rs[position(i, rs.length)]!;
-  return {
-    callPath: [...r.callPath], slot: r.slot,
-    retained: r.retained.map((e) => (e.narrowed === null
-      ? { parent: e.parent }
-      : { parent: e.parent, name: e.narrowed.name, boundary: copy(e.narrowed.boundary), cutoffs: cutoffsCopy(e.narrowed.cutoffs) })),
-  };
+export function basisRestriction(b: BasisItem, i: number): RestrictionCopy {
+  return restrictionAt(stateOf(b).restrictions, i);
 }
 export function basisRequests(b: BasisItem): number { return stateOf(b).requests.length; }
 
@@ -394,22 +296,16 @@ export function sameBasisWith(a: unknown, b: unknown, meter: unknown): boolean {
   const x = stateOf(a).bytes;
   const y = stateOf(b).bytes;
   counts.equalities++;
-  if (x.length !== y.length) return false;
-  for (let i = 0; i < x.length; i += 1) {
-    if (x[i] !== y[i]) {
-      counts.equalityOctets += i + 1;
-      return false;
-    }
-  }
-  counts.equalityOctets += x.length;
-  return true;
+  const [same, examined] = sameOctets(x, y);
+  counts.equalityOctets += examined;
+  return same;
 }
 
 // ---------------------------------------------------------------------------------------------
 // Projection
 
 /** ["rhizomatic.result", 2, "preview.1", "candidates", then the two record pairs. */
-const CANDIDATES_HEAD = new Writer().head(4, 6).text("rhizomatic.result").head(0, 2).text("preview.1").text("candidates").finish();
+const CANDIDATES_HEAD = envelope(6, "rhizomatic.result", "candidates");
 
 /**
  * The Candidates result of the item's two exact record pairs (14 §1, 12 §1), or its ordinary Answer
@@ -456,19 +352,9 @@ export function projectBasisWith(b: unknown, level: unknown, meter: unknown): Po
 // Decoding
 
 const DOMAIN = "rhizomatic.basis";
-const PROFILE = "preview.1";
+const REFUSED = refusals("invalid-basis");
 /** ["rhizomatic.value", 2, "preview.1" before a standalone type and payload (05 §1): 29 octets. */
-const VALUE_PREFIX = new Writer().head(4, 5).text("rhizomatic.value").head(0, 2).text("preview.1").finish();
-
-/** The true extent of a Uint8Array or Buffer, read through the intrinsic accessors. */
-function extent(x: unknown, what: string): { buffer: ArrayBufferLike; offset: number; length: number } {
-  if (!isUint8Array(x)) throw new TypeError(`${what} must be a Uint8Array`);
-  const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", x);
-  if (!isSharedArrayBuffer(buffer) && Reflect.get(ArrayBuffer.prototype, "detached", buffer) === true) throw new TypeError(`${what} is detached`);
-  const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", x);
-  const length: number = Reflect.get(Uint8Array.prototype, "length", x);
-  return { buffer, offset, length };
-}
+const VALUE_PREFIX = envelope(5, "rhizomatic.value");
 
 /**
  * Checks one supplied item with an optional expected SHA-256 (14 §4). Host arguments first
@@ -482,31 +368,26 @@ function extent(x: unknown, what: string): { buffer: ArrayBufferLike; offset: nu
  */
 export function decodeBasisWith(bytes: unknown, expected: unknown, meter: unknown, requested: BasisLimits, outer: Work | null = null): DecodeBasis {
   const counts = countsOf(meter);
-  const limits = requested === BASIS_LIMITS ? requested : loweredBasis(requested);
-  const input = extent(bytes, "the input");
-  const want = expected === undefined ? null : extent(expected, "an expected digest");
-  if (want !== null && want.length !== 32) throw new TypeError("an expected digest has exactly 32 octets");
+  const limits = loweredBasis(requested);
+  const input = itemInput(bytes, expected);
   counts.items++;
-  if (input.length > limits.octets) throw new ExecutionLimit(`a Basis item exceeds ${limits.octets} octets`);
+  if (input.item.length > limits.octets) throw new ExecutionLimit(`a Basis item exceeds ${limits.octets} octets`);
   // Fresh allowances per item. Under file intake the fraction checks also bind the intake Work.
   const work = memberWork(outer);
   const vm = new ValueWork(work);
   const local = counters();
   try {
-    const item = new Uint8Array(new Uint8Array(input.buffer, input.offset, input.length));
-    Work.copy(work, item.length);
+    const owned = snapshotItem(input, work);
+    const item = owned.item;
     local.inputOctets += item.length;
-    const digestWanted = want === null ? null : new Uint8Array(new Uint8Array(want.buffer, want.offset, 32));
-    if (digestWanted !== null) Work.copy(work, 32);
-    const read = readItem(item, vm, local, limits);
+    const read = readShape(item, DOMAIN, vm, REFUSED, (r, count) => new BasisReader(item, r, vm, local, limits).read(count));
     if (read.ok === false) return read;
-    Work.hash(work, item.length);
-    const digest = sha256(item);
-    if (digestWanted !== null && !equal(digest, digestWanted)) return { ok: false, reason: "address-mismatch" };
+    const digest = checkedDigest(owned, work);
+    if (digest === null) return { ok: false, reason: "address-mismatch" };
     const commitments = read.fields.requests.map((q) => (q.response.form === "rows" ? commitment(item, q.response.span, work, local) : null));
     return { ok: true, basis: constructBasis(Object.freeze({ ...read.fields, bytes: item, digest, commitments: Object.freeze(commitments) })) };
   } finally {
-    settle(counts, local, work, vm);
+    settleItem(counts, local, work, vm);
   }
 }
 
@@ -521,72 +402,12 @@ function commitment(item: Uint8Array, [start, end]: readonly [number, number], w
   return new Uint8Array(createHash("sha256").update(VALUE_PREFIX).update(body).digest());
 }
 
-/** Adds one item's counts, and its Work and ValueWork, to the meter. */
-function settle(into: Counters, local: Counters, work: Work, vm: ValueWork): void {
-  const w = work.toJSON();
-  const v = vm.toJSON();
-  local.copiedOctets += w.copied;
-  local.framedOctets += w.framed;
-  local.framedItems += w.items;
-  local.hashes += Work.hashCount(work);
-  local.hashedOctets += w.hashed;
-  local.typeNodes += v.typeNodes;
-  local.valueNodes += v.valueNodes;
-  local.typeChecks += v.typeChecks;
-  local.valueComparisons += v.comparisons;
-  local.valueComponents += v.components;
-  local.valueOctets += v.octets;
-  local.valueWidths += v.widths;
-  local.fractions += w.fractions;
-  for (const k of Object.keys(local) as (keyof Counters)[]) {
-    if (k === "items") continue;
-    into[k] += local[k];
-  }
-}
-
 type Fields = Omit<BasisState, "bytes" | "digest" | "commitments">;
-type Read =
-  | { readonly ok: true; readonly fields: Fields }
-  | { readonly ok: false; readonly reason: Exclude<BasisRefusal, "address-mismatch"> };
-
-const ENCODING: Read = Object.freeze({ ok: false, reason: "invalid-encoding" });
-const UNSUPPORTED: Read = Object.freeze({ ok: false, reason: "unsupported" });
-const INVALID: Read = Object.freeze({ ok: false, reason: "invalid-basis" });
-
-function readItem(item: Uint8Array, vm: ValueWork, c: Counters, limits: BasisLimits): Read {
-  if (item.length === 0 || !framed(item, ValueWork.budget(vm))) return ENCODING;
-  const r = new Reader(item);
-  const count = r.arrayHead();
-  if (count === null || count === 0 || r.textOrNull() !== DOMAIN) return ENCODING;
-  if (count < 2 || r.smallUint() !== 2) return UNSUPPORTED;
-  if (count < 3 || r.textOrNull() !== PROFILE) return UNSUPPORTED;
-  try {
-    const fields = new BasisReader(item, r, vm, c, limits).read(count);
-    if (r.position !== item.length) throw new Error("a framed Basis item was not fully consumed");
-    return { ok: true, fields };
-  } catch (error) {
-    if (error instanceof Shape) return INVALID;
-    throw error;
-  }
-}
-
-/** Unsigned octet order of two spans of the item, a proper prefix first. Charges the octets examined. */
-function compareSpans(item: Uint8Array, a: readonly [number, number], b: readonly [number, number], c: Counters): number {
-  const la = a[1] - a[0];
-  const lb = b[1] - b[0];
-  const n = Math.min(la, lb);
-  let i = 0;
-  while (i < n && item[a[0] + i] === item[b[0] + i]) i += 1;
-  c.tripleOctets += i < n ? i + 1 : i;
-  if (i < n) return item[a[0] + i]! - item[b[0] + i]!;
-  return la - lb;
-}
-
 /** The spans of one triple: the UTF-8 of the name and the index, and the complete key pair. */
 interface Triple {
-  readonly name: readonly [number, number];
-  readonly index: readonly [number, number];
-  readonly key: readonly [number, number];
+  readonly name: Span;
+  readonly index: Span;
+  readonly key: Span;
 }
 
 /**
@@ -628,19 +449,6 @@ class BasisReader {
     return { pin, publications, at, args, slots, restrictions, requests, outputs, candidates, records };
   }
 
-  /** One embedded pair at the current position, its extra framing scan counted. Null on a fault. */
-  #pair(): { readonly value: Value; readonly end: number; readonly nodes: number } | null {
-    const work = ValueWork.budget(this.#vm);
-    const before = work.framed;
-    try {
-      return readEmbeddedPair(this.#item, this.#r.position, this.#vm);
-    } finally {
-      // The scan completes even if a type, node or fraction limit stops construction.
-      this.#c.pairScans++;
-      this.#c.pairScanOctets += work.framed - before;
-    }
-  }
-
   /** [ordinal, pair] entries in strictly increasing parameter order, each pair complete before its nodes join the aggregate. */
   #arguments(): Fields["args"] {
     const n = this.#shape.sequence(this.#limits.arguments, "arguments");
@@ -651,14 +459,13 @@ class BasisReader {
       const ordinal = this.#shape.ordinal("parameter");
       this.#c.parameterOrdinals++;
       if (i > 0 && !this.#shape.less(out[i - 1]!.ordinal, ordinal)) fault();
-      const pair = this.#pair();
-      if (pair === null) fault();
+      const pair = readPair(this.#item, this.#r, this.#vm, this.#c);
       this.#c.arguments++;
-      if (pair!.nodes > this.#limits.argumentNodes - nodes) throw new ExecutionLimit(`Basis arguments exceed ${this.#limits.argumentNodes} expanded nodes`);
-      nodes += pair!.nodes;
-      this.#c.argumentNodes += pair!.nodes;
-      out.push(Object.freeze({ ordinal, value: pair!.value }));
-      this.#r.seek(pair!.end);
+      if (pair.nodes > this.#limits.argumentNodes - nodes) throw new ExecutionLimit(`Basis arguments exceed ${this.#limits.argumentNodes} expanded nodes`);
+      nodes += pair.nodes;
+      this.#c.argumentNodes += pair.nodes;
+      out.push(Object.freeze({ ordinal, value: pair.value }));
+      this.#r.seek(pair.end);
     }
     return Object.freeze(out);
   }
@@ -672,25 +479,15 @@ class BasisReader {
     this.#c.requestNodes += nodes;
   }
 
-  /** A Text item: its decoded string and the span of its UTF-8 contents. */
-  #text(): { readonly text: string; readonly span: readonly [number, number] } {
-    const start = this.#r.position;
-    const s = this.#r.textOrNull();
-    if (s === null) fault();
-    const info = this.#item[start]! & 31;
-    const head = info < 24 ? 1 : 1 + (1 << (info - 24));
-    return { text: s!, span: [start + head, this.#r.position] };
-  }
-
   /** Strict order by name, then index (Text order), then the complete encoded key pair (unsigned octets). */
   #after(prev: Triple, next: Triple): boolean {
     this.#c.tripleComparisons++;
-    const item = this.#item;
-    const name = compareSpans(item, prev.name, next.name, this.#c);
-    if (name !== 0) return name < 0;
-    const index = compareSpans(item, prev.index, next.index, this.#c);
-    if (index !== 0) return index < 0;
-    return compareSpans(item, prev.key, next.key, this.#c) < 0;
+    for (const field of ["name", "index", "key"] as const) {
+      const [order, examined] = compareSpans(this.#item, prev[field], next[field]);
+      this.#c.tripleOctets += examined;
+      if (order !== 0) return order < 0;
+    }
+    return false;
   }
 
   #requests(): Fields["requests"] {
@@ -700,22 +497,21 @@ class BasisReader {
     for (let i = 0; i < n; i += 1) {
       this.#c.requests++;
       if (this.#r.arrayHead() !== 6) fault();
-      const name = this.#text();
-      const index = this.#text();
+      const name = readText(this.#item, this.#r);
+      const index = readText(this.#item, this.#r);
       if (!isIndexName(index.text)) fault();
       // The key: a complete canonical pair with one of the index's key schemas, even on a probe.
       const keyStart = this.#r.position;
-      const key = this.#pair();
-      if (key === null) fault();
+      const key = readPair(this.#item, this.#r, this.#vm, this.#c);
       this.#c.keys++;
-      const type = keyResponseType(index.text, key!.value, this.#vm);
+      const type = keyResponseType(index.text, key.value, this.#vm);
       if (type === null) fault();
-      const triple: Triple = { name: name.span, index: index.span, key: [keyStart, key!.end] };
+      const triple: Triple = { name: name.span, index: index.span, key: [keyStart, key.end] };
       // Order before the key's nodes join the aggregate: a repeat at the crossing key is a fault.
       if (prev !== null && !this.#after(prev, triple)) fault();
       prev = triple;
-      this.#requestCharge(key!.nodes);
-      this.#r.seek(key!.end);
+      this.#requestCharge(key.nodes);
+      this.#r.seek(key.end);
       const issuers = this.#issuerList();
       const qualificationStart = this.#r.position;
       const qualification = this.#r.smallUint();
@@ -723,7 +519,7 @@ class BasisReader {
       if (qualification === null || qualification > 2) fault();
       const response = this.#response(type!);
       out.push(Object.freeze({
-        name: name.text, index: index.text as IndexName, key: key!.value, issuers, qualification: qualification as Qualification, response,
+        name: name.text, index: index.text as IndexName, key: key.value, issuers, qualification: qualification as Qualification, response,
       }));
     }
     return Object.freeze(out);
@@ -743,11 +539,9 @@ class BasisReader {
       if (key === null || key.length !== 32) fault();
       if (j > 0) {
         this.#c.issuerComparisons++;
-        const a = out[j - 1]!.key;
-        let k = 0;
-        while (k < 32 && a[k] === key![k]) k += 1;
-        this.#c.issuerOctets += k < 32 ? k + 1 : k;
-        if (k === 32 || a[k]! > key![k]!) fault();
+        const [order, examined] = compareOctets(out[j - 1]!.key, key!);
+        this.#c.issuerOctets += examined;
+        if (order >= 0) fault();
       }
       const flag = this.#r.bool();
       if (flag === null) fault();
@@ -773,26 +567,18 @@ class BasisReader {
     }
     if (head !== 4) fault();
     const start = this.#r.position;
-    const pair = this.#pair();
-    if (pair === null || !hasType(pair.value, type, this.#vm)) fault();
-    this.#requestCharge(pair!.nodes);
+    const pair = readPair(this.#item, this.#r, this.#vm, this.#c);
+    if (!hasType(pair.value, type, this.#vm)) fault();
+    this.#requestCharge(pair.nodes);
     this.#c.rows++;
-    this.#r.seek(pair!.end);
-    return Object.freeze({ form: "rows", rows: pair!.value, span: Object.freeze([start, pair!.end] as const) });
+    this.#r.seek(pair.end);
+    return Object.freeze({ form: "rows", rows: pair.value, span: Object.freeze([start, pair.end] as const) });
   }
 
   /** The outputs and candidates record pairs under the result reader's rules, with disjoint labels. */
   #records(): { outputs: readonly RecordField[]; candidates: readonly RecordField[] } {
-    const read = (allowance: number, minimum: 0 | 1) => {
-      const work = ValueWork.budget(this.#vm);
-      const before = work.framed;
-      try {
-        return readResultRecord(this.#item, this.#r.position, allowance, minimum, this.#vm, (n) => { this.#c.labelComparisons += n; });
-      } finally {
-        this.#c.pairScans++;
-        this.#c.pairScanOctets += work.framed - before;
-      }
-    };
+    const read = (allowance: number, minimum: 0 | 1) => countScan(this.#vm, this.#c, () =>
+      readResultRecord(this.#item, this.#r.position, allowance, minimum, this.#vm, (n) => { this.#c.labelComparisons += n; }));
     const outputs = read(this.#limits.fields, 1);
     if (outputs === null) fault();
     this.#c.fields += outputs!.fields.length;

@@ -17,6 +17,9 @@ import { checkProof } from "../proof.ts";
 import { requestOctets, type Request } from "../request.ts";
 import { equal, ExecutionLimit, type Work } from "../restricted.ts";
 import { ValueWork } from "../value.ts";
+import { copy, latin1, sameOctets } from "./octets.ts";
+import { exposeCounts } from "./counts.ts";
+import { lowerLimits, position } from "./host.ts";
 export { requireListedKey } from "./keys.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -49,15 +52,7 @@ export const LISTED_LIMITS: ListedLimits = Object.freeze({
 
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
 export function loweredListed(limits: unknown): ListedLimits {
-  if (limits === LISTED_LIMITS) return LISTED_LIMITS;
-  if (typeof limits !== "object" || limits === null) throw new TypeError("limits must be an object");
-  const out: Record<string, number> = {};
-  for (const k of Object.keys(LISTED_LIMITS) as (keyof ListedLimits)[]) {
-    const n: unknown = (limits as Record<string, unknown>)[k];
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > LISTED_LIMITS[k]) throw new TypeError("a private limit can only be lowered");
-    out[k] = n;
-  }
-  return Object.freeze(out as unknown as ListedLimits);
+  return lowerLimits(LISTED_LIMITS, limits);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -65,16 +60,24 @@ export function loweredListed(limits: unknown): ListedLimits {
 
 function counters() {
   return {
+    /** Checks begun after every host argument passed; passes; negative answers. */
     checks: 0, passes: 0, negatives: 0,
+    /** Roster callbacks begun; rosters snapshotted; roster comparisons begun, triples compared and octets examined. */
     rosterCalls: 0, rosters: 0, rosterComparisons: 0, triples: 0, rosterOctets: 0,
+    /** Recorded authentications indexed and the distinct Refs among them. */
     indexed: 0, groups: 0,
+    /** Resolver calls and those answered with null. */
     lookups: 0, absent: 0,
+    /** Additional proofs checked once each under chapter 03, and those supporting the claimed author. */
     additional: 0, supported: 0,
+    /** Distinct reached bodies, their occurrences and the links sealed into a description. */
     bodies: 0, occurrences: 0, links: 0,
+    /** Inspections by position and the positions they examined. */
     inspections: 0, positions: 0,
   };
 }
 type Counters = ReturnType<typeof counters>;
+export interface ListedWork extends Readonly<Counters> {}
 let countsOf: (meter: unknown) => Counters;
 let demandsOfMeter: (meter: ListedWork) => DemandsWork;
 
@@ -90,6 +93,7 @@ export class ListedWork {
   readonly #demands = new DemandsWork();
 
   static {
+    exposeCounts(ListedWork, counters(), (m: ListedWork) => m.#counts);
     countsOf = (meter) => {
       if (typeof meter !== "object" || meter === null || !(#counts in meter)) throw new TypeError("the meter must be a ListedWork");
       return (meter as ListedWork).#counts;
@@ -99,32 +103,6 @@ export class ListedWork {
 
   /** The 3.20 comparison: totals, coverage lookups, deliveries, hashes and verifications. */
   get demands() { return this.#demands; }
-  /** Checks begun after every host argument passed; passes; negative answers. */
-  get checks() { return this.#counts.checks; }
-  get passes() { return this.#counts.passes; }
-  get negatives() { return this.#counts.negatives; }
-  /** Roster callbacks begun; rosters snapshotted; roster comparisons begun, triples compared and octets examined. */
-  get rosterCalls() { return this.#counts.rosterCalls; }
-  get rosters() { return this.#counts.rosters; }
-  get rosterComparisons() { return this.#counts.rosterComparisons; }
-  get triples() { return this.#counts.triples; }
-  get rosterOctets() { return this.#counts.rosterOctets; }
-  /** Recorded authentications indexed and the distinct Refs among them. */
-  get indexed() { return this.#counts.indexed; }
-  get groups() { return this.#counts.groups; }
-  /** Resolver calls and those answered with null. */
-  get lookups() { return this.#counts.lookups; }
-  get absent() { return this.#counts.absent; }
-  /** Additional proofs checked once each under chapter 03, and those supporting the claimed author. */
-  get additional() { return this.#counts.additional; }
-  get supported() { return this.#counts.supported; }
-  /** Distinct reached bodies, their occurrences and the links sealed into a description. */
-  get bodies() { return this.#counts.bodies; }
-  get occurrences() { return this.#counts.occurrences; }
-  get links() { return this.#counts.links; }
-  /** Inspections by position and the positions they examined. */
-  get inspections() { return this.#counts.inspections; }
-  get positions() { return this.#counts.positions; }
 
   /** An independent snapshot of this meter's own counts; demands gives the comparison's. */
   toJSON() {
@@ -210,11 +188,6 @@ export function listedEvidence(key: unknown, x: unknown): ListedEvidence {
   requireCallsKey(key);
   return descriptionOf(x);
 }
-function position(i: unknown, length: number): number {
-  if (typeof i !== "number" || !Number.isInteger(i) || i < 0 || i >= length) throw new RangeError("a position is within the description");
-  return i;
-}
-const copy = (b: Uint8Array) => new Uint8Array(b);
 const ROLES: readonly Role[] = Object.freeze(["observation", "receipt"]);
 
 /** Whether x is a genuine description. Reads no caller-defined property. */
@@ -232,15 +205,15 @@ export function listedEntry(x: ListedCoverage, p: number, meter: ListedWork = ne
 } {
   const c = countsOf(meter);
   const s = descriptionOf(x);
-  const e = s.entries[position(p, s.entries.length)]!;
+  const e = s.entries[position(p, s.entries.length, "description")]!;
   c.inspections++;
   c.positions++;
   return { disposition: e.disposition, qualification: e.qualification, digest: e.digest === null ? null : copy(e.digest), issuers: e.count };
 }
 
 function issuerAt(s: DescriptionState, p: unknown, i: unknown): IssuerState {
-  const e = s.entries[position(p, s.entries.length)]!;
-  return s.issuers[e.first + position(i, e.count)]!;
+  const e = s.entries[position(p, s.entries.length, "description")]!;
+  return s.issuers[e.first + position(i, e.count, "description")]!;
 }
 
 /**
@@ -276,7 +249,7 @@ export function listedBody(x: ListedCoverage, b: number, meter: ListedWork = new
 } {
   const c = countsOf(meter);
   const s = descriptionOf(x);
-  const body = s.bodies[position(b, s.bodies.length)]!;
+  const body = s.bodies[position(b, s.bodies.length, "description")]!;
   c.inspections++;
   c.positions++;
   return {
@@ -289,15 +262,15 @@ export function listedBody(x: ListedCoverage, b: number, meter: ListedWork = new
 export function bodyAuthentication(x: ListedCoverage, b: number, k: number, meter: ListedWork = new ListedWork()): number {
   const c = countsOf(meter);
   const s = descriptionOf(x);
-  const list = s.bodies[position(b, s.bodies.length)]!.authentications;
-  const a = list[position(k, list.length)]!;
+  const list = s.bodies[position(b, s.bodies.length, "description")]!.authentications;
+  const a = list[position(k, list.length, "description")]!;
   c.inspections++;
   c.positions++;
   return a;
 }
 
 function occurrenceOf(list: Int32Array, k: unknown): { readonly entry: number; readonly issuer: number; readonly role: Role } {
-  const j = position(k, list.length / 3) * 3;
+  const j = position(k, list.length / 3, "description") * 3;
   return { entry: list[j]!, issuer: list[j + 1]!, role: ROLES[list[j + 2]!]! };
 }
 
@@ -307,7 +280,7 @@ export function bodyOccurrence(x: ListedCoverage, b: number, k: number, meter: L
 } {
   const c = countsOf(meter);
   const s = descriptionOf(x);
-  const o = occurrenceOf(s.bodies[position(b, s.bodies.length)]!.occurrences, k);
+  const o = occurrenceOf(s.bodies[position(b, s.bodies.length, "description")]!.occurrences, k);
   c.inspections++;
   c.positions++;
   return o;
@@ -317,7 +290,7 @@ export function bodyOccurrence(x: ListedCoverage, b: number, k: number, meter: L
 export function authenticationBody(x: ListedCoverage, a: number, meter: ListedWork = new ListedWork()): number {
   const c = countsOf(meter);
   const s = descriptionOf(x);
-  const b = s.authentications[position(a, s.authentications.length)]!;
+  const b = s.authentications[position(a, s.authentications.length, "description")]!;
   c.inspections++;
   c.positions++;
   return b;
@@ -327,7 +300,7 @@ export function authenticationBody(x: ListedCoverage, a: number, meter: ListedWo
 export function authenticationOccurrences(x: ListedCoverage, a: number, meter: ListedWork = new ListedWork()): number {
   const c = countsOf(meter);
   const s = descriptionOf(x);
-  const b = s.authentications[position(a, s.authentications.length)]!;
+  const b = s.authentications[position(a, s.authentications.length, "description")]!;
   c.inspections++;
   c.positions++;
   return s.bodies[b]!.occurrences.length / 3;
@@ -339,7 +312,7 @@ export function authenticationOccurrence(x: ListedCoverage, a: number, k: number
 } {
   const c = countsOf(meter);
   const s = descriptionOf(x);
-  const b = s.authentications[position(a, s.authentications.length)]!;
+  const b = s.authentications[position(a, s.authentications.length, "description")]!;
   const o = occurrenceOf(s.bodies[b]!.occurrences, k);
   c.inspections++;
   c.positions++;
@@ -359,8 +332,6 @@ export const NEGATIVE: ListedResult = Object.freeze({ ok: false });
 export type Roster = (column: number, question: Request) => readonly RosterEntry[] | null;
 /** A free function of one copied Ref: candidate body views, or null for absence. */
 export type Resolve = (ref: Uint8Array) => readonly Uint8Array[] | null;
-
-const latin1 = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1");
 
 /** The recorded proofs of one Ref: their positions and complete bytes in wire order. Only the first is ever delivered. */
 interface Group {
@@ -552,13 +523,7 @@ function slot(proof: Uint8Array, at: number, expected: Uint8Array): boolean {
 
 /** Exact octets of two 32-octet fields through the first difference. */
 function same(c: Counters, a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i += 1) {
-    if (a[i] !== b[i]) {
-      c.rosterOctets += i + 1;
-      return false;
-    }
-  }
-  c.rosterOctets += a.length;
-  return true;
+  const [equal, examined] = sameOctets(a, b);
+  c.rosterOctets += examined;
+  return equal;
 }

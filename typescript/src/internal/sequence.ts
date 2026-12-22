@@ -7,13 +7,14 @@ import {
 } from "../request.ts";
 import { ExecutionLimit } from "../restricted.ts";
 import { setSize, type Value } from "../value.ts";
-import { arrayLength, distinctNames, readColumn, readRoutes, type Access, type Route } from "./acquire.ts";
+import { distinctNames, readColumn, readRoutes, type Access, type Route } from "./acquire.ts";
 import type { Entry as RosterEntry } from "./coverage.ts";
 import type { Coverage, Failure, IndividualResponse, Position } from "./decisions.ts";
 import { DemandsWork } from "./demands.ts";
 import { ResponseWork, type Supplied } from "./response.ts";
 import { SequenceWork } from "./sequence-work.ts";
 import type { Limits } from "./totals.ts";
+import { arrayLength } from "./host.ts";
 
 /** The local ceilings of one sequence, inclusive. A private execution policy, not a wire rule. */
 export const MAX_STEPS = 16;

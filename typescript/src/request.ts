@@ -25,6 +25,8 @@ import {
   type ValueType,
   setElement,
 } from "./value.ts";
+import { argumentOf, envelope, headSize, integerSize, ItemWriter, stringSize } from "./internal/wire.ts";
+import { extent, owned, realLength, realView } from "./internal/octets.ts";
 
 export const REQUEST_DOMAIN = "rhizomatic.request";
 
@@ -39,7 +41,6 @@ export const MAX_CUTOFFS = 65_536;
 
 const GENERATION = 2;
 const PROFILE = "preview.1";
-const TWO_64 = 1n << 64n;
 
 /** The seven index names of 04 §2, exactly as they appear on the wire. */
 export type IndexName = "body" | "pointers" | "incoming" | "location" | "author" | "proof" | "all";
@@ -438,28 +439,13 @@ export function responseType(request: Request): ValueType {
 // Sizes and writing
 
 /** ["rhizomatic.request", 2, "preview.1": the array head and three fixed items. */
-const PREFIX: Uint8Array = (() => {
-  const utf8 = new TextEncoder();
-  const domain = utf8.encode(REQUEST_DOMAIN);
-  const profile = utf8.encode(PROFILE);
-  return Uint8Array.of(0x8a, 0x60 | domain.length, ...domain, GENERATION, 0x60 | profile.length, ...profile);
-})();
-
-function headSize(argument: number | bigint): number {
-  return argument < 24 ? 1 : argument < 0x100 ? 2 : argument < 0x10000 ? 3 : argument < 0x100000000 ? 5 : 9;
-}
-
-/** The CBOR argument of an integer: z itself, or −1−z for a negative z. */
-function argumentOf(z: bigint): bigint {
-  return z < 0n ? -1n - z : z;
-}
+const PREFIX = envelope(10, REQUEST_DOMAIN);
 
 /** The encoded size of one integer, measuring the magnitude of its argument once. */
-function integerSize(m: RequestWork, z: bigint): number {
-  const a = argumentOf(z);
-  const w = width(a);
+function measuredSize(m: RequestWork, z: bigint): number {
+  const w = width(argumentOf(z));
   RequestWork.widths(m, w);
-  return a < TWO_64 ? headSize(a) : 1 + headSize(w) + w;
+  return integerSize(z, w);
 }
 
 /** A running total that stops as soon as the request would exceed the local ceiling. */
@@ -476,46 +462,6 @@ class Size {
     if (this.total > MAX_REQUEST_OCTETS) {
       throw new ExecutionLimit(`a request exceeds ${MAX_REQUEST_OCTETS} octets`);
     }
-  }
-}
-
-/** Writes into storage of the exact measured size. */
-class Out {
-  at = 0;
-  readonly bytes: Uint8Array;
-  constructor(size: number) {
-    this.bytes = new Uint8Array(size);
-  }
-  raw(b: Uint8Array): void {
-    this.bytes.set(b, this.at);
-    this.at += b.length;
-  }
-  head(major: number, argument: number | bigint): void {
-    const top = major << 5;
-    if (argument < 24) {
-      this.bytes[this.at++] = top | Number(argument);
-      return;
-    }
-    const w = argument < 0x100 ? 1 : argument < 0x10000 ? 2 : argument < 0x100000000 ? 4 : 8;
-    this.bytes[this.at++] = top | (24 + Math.log2(w));
-    let a = BigInt(argument);
-    for (let i = w - 1; i >= 0; i -= 1, a >>= 8n) this.bytes[this.at + i] = Number(a & 0xffn);
-    this.at += w;
-  }
-  bstr(b: Uint8Array): Span {
-    this.head(2, b.length);
-    const start = this.at;
-    this.raw(b);
-    return { start, end: this.at };
-  }
-  integer(z: bigint): void {
-    const a = argumentOf(z);
-    if (a < TWO_64) return this.head(z < 0n ? 1 : 0, a);
-    this.bytes[this.at++] = z < 0n ? 0xc3 : 0xc2;
-    let hex = a.toString(16);
-    if (hex.length % 2 === 1) hex = `0${hex}`;
-    this.head(2, hex.length / 2);
-    this.at += Buffer.from(this.bytes.buffer, this.bytes.byteOffset + this.at, hex.length / 2).write(hex, "hex");
   }
 }
 
@@ -538,15 +484,11 @@ const UNSUPPORTED = Object.freeze({ ok: false, reason: "unsupported" } as const)
  * before it is copied, so an oversized coordinate stops without a copy. null for a bad shape.
  */
 function coordinate(m: RequestWork, size: Size, value: unknown): Uint8Array | null {
-  if (!isUint8Array(value)) return null;
-  const length: number = Reflect.get(Uint8Array.prototype, "length", value);
-  if (length === 0) return null;
-  size.add(headSize(length) + length);
+  const length = extent(value);
+  if (length === null || length === 0) return null;
+  size.add(stringSize(length));
   RequestWork.supply(m, length);
-  const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", value);
-  const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", value);
-  Work.copy(RequestWork.budget(m), length);
-  return new Uint8Array(new Uint8Array(buffer, offset, length));
+  return owned(RequestWork.budget(m), value, length);
 }
 
 // One scope codec for standalone requests and acquisition. Read the clock last in wire order.
@@ -582,7 +524,7 @@ function readScope(
     const untimed: unknown = entry[2];
     if (typeof op !== "number" || !Number.isInteger(op) || op < 0 || op > 4) return null;
     if (typeof time !== "bigint" || typeof untimed !== "boolean") return null;
-    size.add(3 + integerSize(m, time));
+    size.add(3 + measuredSize(m, time));
     // Host −0 and 0 both denote op 0. Inspection must match decoding.
     const cut = Object.freeze({ op: op === 0 ? 0 : op, time, untimed });
     if (i > 0 && compareCuts(m, cuts[i - 1]!, cut) >= 0) return null;
@@ -591,22 +533,26 @@ function readScope(
 
   const at: unknown = clock();
   if (at !== null && typeof at !== "bigint") return null;
-  size.add(at === null ? 1 : integerSize(m, at));
+  size.add(at === null ? 1 : measuredSize(m, at));
 
   return { source, revision, boundary, cuts, at };
 }
 
-function writeScope(out: Out, { source, revision, boundary, cuts, at }: NonNullable<ReturnType<typeof readScope>>) {
+function writeScope(out: ItemWriter, { source, revision, boundary, cuts, at }: NonNullable<ReturnType<typeof readScope>>) {
   out.raw(PREFIX);
-  const spans = [out.bstr(source), out.bstr(revision), out.bstr(boundary)] as const;
+  const contents = (b: Uint8Array): Span => {
+    out.bstr(b);
+    return { start: out.at - b.length, end: out.at };
+  };
+  const spans = [contents(source), contents(revision), contents(boundary)] as const;
   out.head(4, cuts.length);
   for (const c of cuts) {
     out.head(4, 3);
     out.head(0, c.op);
     out.integer(c.time);
-    out.bytes[out.at++] = c.untimed ? 0xf5 : 0xf4;
+    out.head(7, c.untimed ? 21 : 20);
   }
-  if (at === null) out.bytes[out.at++] = 0xf6;
+  if (at === null) out.head(7, 22);
   else out.integer(at);
   return spans;
 }
@@ -640,11 +586,10 @@ export function makeRequest(input: RequestInput, meter: RequestWork = new Reques
   const pair = encodeValuePair(key, RequestWork.valueMeter(m)).bytes;
   size.add(pair.length);
 
-  const out = new Out(size.total);
+  const out = new ItemWriter(new Uint8Array(size.total));
   const spans = writeScope(out, fields);
   const scope = out.at;
-  out.head(3, index.length);
-  for (let i = 0; i < index.length; i += 1) out.bytes[out.at++] = index.charCodeAt(i);
+  out.text(index, index.length);
   out.raw(pair);
   if (out.at !== out.bytes.length) throw new Error("request size disagrees with its encoding");
   RequestWork.emit(m, out.bytes.length);
@@ -686,13 +631,11 @@ const NOT_ENCODED = Object.freeze({ ok: false, reason: "invalid-encoding" } as c
 export function decodeRequest(bytes: Uint8Array, meter: RequestWork = new RequestWork()): DecodeRequestResult {
   const m = meterOf(meter);
   if (!isUint8Array(bytes)) throw new TypeError("the input must be a Uint8Array");
-  const length: number = Reflect.get(Uint8Array.prototype, "length", bytes);
+  const length = realLength(bytes);
   if (length > MAX_REQUEST_OCTETS) throw new ExecutionLimit(`a request exceeds ${MAX_REQUEST_OCTETS} octets`);
   RequestWork.supply(m, length);
-  const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", bytes);
-  const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", bytes);
-  let input = new Uint8Array(buffer, offset, length);
-  const shared = isSharedArrayBuffer(buffer);
+  let input = realView(bytes, length);
+  const shared = isSharedArrayBuffer(input.buffer);
   if (shared) {
     Work.copy(RequestWork.budget(m), length);
     input = new Uint8Array(input);
@@ -877,10 +820,7 @@ export function comparePrefixes(a: ColumnPrefix, b: ColumnPrefix, meter: Request
  */
 export function prefixItems(prefix: ColumnPrefix): { readonly source: Uint8Array; readonly scope: Uint8Array; readonly cutoffs: number } {
   const p = openPrefix(prefix);
-  const at = p.at;
-  const a = at === null ? 0n : argumentOf(at);
-  const w = a < TWO_64 ? 0 : Math.ceil(a.toString(16).length / 2);
-  const clock = at === null ? 1 : a < TWO_64 ? headSize(a) : 1 + headSize(w) + w;
+  const clock = p.at === null ? 1 : integerSize(p.at);
   const sourceStart = p.source.start - headSize(p.source.end - p.source.start);
   const scopeStart = p.boundary.start - headSize(p.boundary.end - p.boundary.start);
   return {
@@ -925,7 +865,7 @@ export function makePrefix(column: Record<string, unknown>, at: bigint | null, b
   const size = new Size(budget);
   const fields = readScope(m, size, column, () => at);
   if (fields === null) throw new TypeError("invalid column coordinates or cutoffs");
-  const out = new Out(size.total);
+  const out = new ItemWriter(new Uint8Array(size.total));
   const spans = writeScope(out, fields);
   if (out.at !== out.bytes.length) throw new Error("prefix size disagrees with its encoding");
   return constructPrefix(Object.freeze({
@@ -1021,11 +961,10 @@ export function buildQuestion(prefix: ColumnPrefix, binding: KeyBinding, i: numb
 function writeQuestion(p: PrefixState, index: IndexName, schema: ValueType, row: Row, key: Value, pair: Uint8Array, m: RequestWork): Request {
   const total = p.bytes.length + 1 + index.length + pair.length;
   if (total > MAX_REQUEST_OCTETS) throw new ExecutionLimit(`a request exceeds ${MAX_REQUEST_OCTETS} octets`);
-  const out = new Out(total);
+  const out = new ItemWriter(new Uint8Array(total));
   out.raw(p.bytes);
   const scope = out.at;
-  out.head(3, index.length);
-  for (let c = 0; c < index.length; c += 1) out.bytes[out.at++] = index.charCodeAt(c);
+  out.text(index, index.length);
   out.raw(pair);
   if (out.at !== out.bytes.length) throw new Error("request size disagrees with its encoding");
   Work.copy(RequestWork.budget(m), p.bytes.length);

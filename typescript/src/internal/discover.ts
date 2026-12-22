@@ -4,18 +4,30 @@
 import { PrefixBudget, prefixOctets, RequestWork, type ColumnPrefix } from "../request.ts";
 import { ExecutionLimit } from "../restricted.ts";
 import { hasType, isValue, MAX_NODES, reachedNodes, setSize, type Value, type ValueType } from "../value.ts";
-import { arrayLength, distinctNames, readColumn, type Route } from "./acquire.ts";
+import { distinctNames, readColumn, type Route } from "./acquire.ts";
 import { DemandsWork } from "./demands.ts";
 import { DiscoverWork } from "./discover-work.ts";
 import { ImpliedWork } from "./implied.ts";
 import { ResponseWork } from "./response.ts";
 import type { Totals } from "./totals.ts";
+import { latin1 } from "./octets.ts";
+import { arrayLength } from "./host.ts";
 
 /** The local ceiling on slot columns, inclusive. A private execution policy, not a wire rule. */
 export const MAX_DISCOVERY_COLUMNS = 1_024;
 
-const SEEDS_T: ValueType = { kind: "set", of: { kind: "record", fields: [["ref", { kind: "ref" }]] } };
-const ROLES_T: ValueType = { kind: "set", of: { kind: "record", fields: [["role", { kind: "text" }]] } };
+export const SEEDS_T: ValueType = { kind: "set", of: { kind: "record", fields: [["ref", { kind: "ref" }]] } };
+export const ROLES_T: ValueType = { kind: "set", of: { kind: "record", fields: [["role", { kind: "text" }]] } };
+export const POINTER_SET: ValueType = {
+  kind: "set",
+  of: {
+    kind: "record",
+    fields: [
+      ["ref", { kind: "ref" }], ["position", { kind: "number" }], ["role", { kind: "text" }],
+      ["target", { kind: "target" }], ["context", { kind: "option", of: { kind: "text" } }],
+    ],
+  },
+};
 
 /** The discovery modes of 08 §2. */
 export type DiscoveryMode = "whole" | "whole-and-parts";
@@ -101,8 +113,6 @@ export function sortPositions(positions: readonly number[], meter: DiscoverWork)
   sort(0, items.length);
   return items;
 }
-
-const latin1 = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1");
 
 /**
  * The queue of one discovery. Seeds are marked on entry, in the given order. Each later Ref is

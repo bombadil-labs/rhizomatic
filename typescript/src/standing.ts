@@ -35,6 +35,7 @@
 
 import { isValue, type Value } from "./value.ts";
 import { DISPOSITIONS, LIMITS, runStanding, StandingWork, type GroupLookup, type Judged } from "./internal/standing.ts";
+import { namedPosition } from "./internal/host.ts";
 
 export { StandingWork } from "./internal/standing-work.ts";
 export type { DecidedPair, GroupLookup } from "./internal/standing.ts";
@@ -204,17 +205,11 @@ export function inspectStanding(run: Standing): StandingFields {
   };
 }
 
-function position(x: unknown, length: number, what: string): number {
-  if (typeof x !== "number" || !Number.isInteger(x) || x < 0 || x >= length) {
-    throw new RangeError(`${what} must be an integer within the run`);
-  }
-  return x;
-}
 
 /** One causes row by zero-based position. Copying is proportional to its lists. */
 export function standingTarget(run: Standing, row: number): StandingTargetFields {
   const s = open(run);
-  const r = position(row, s.causeOrder.length, "a causes row");
+  const r = namedPosition(row, s.causeOrder.length, "a causes row");
   const x = s.causeOrder[r]!;
   const lo = s.effStarts[x]!;
   const mid = lo + s.split[x]!;
@@ -231,7 +226,7 @@ export function standingTarget(run: Standing, row: number): StandingTargetFields
 /** One decisions row by zero-based position. */
 export function standingDecision(run: Standing, row: number): StandingDecisionFields {
   const s = open(run);
-  const k = position(row, s.decSource.length, "a decisions row");
+  const k = namedPosition(row, s.decSource.length, "a decisions row");
   const sr = s.decSourceRow[k]!;
   return {
     target: new Uint8Array(s.refs[s.causeOrder[s.decTargetRow[k]!]!]!),

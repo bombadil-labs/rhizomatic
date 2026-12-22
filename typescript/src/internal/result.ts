@@ -8,13 +8,15 @@
 // that a selection returned (docs/alg2/4-32-selection-refusals.md), decoding supplied bytes, and
 // projecting a Candidates result to Answer. Nothing leads back to a local run or an Observation.
 
-import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
 import { sha256 } from "../assertion.ts";
-import { equal, ExecutionLimit, framed, Reader, Work, Writer } from "../restricted.ts";
+import { ExecutionLimit, Reader, Work, Writer } from "../restricted.ts";
 import { labelOrder, MAX_RESULT_FIELDS, readResultRecord, ValueWork, writeResultRecords, type RecordField, type Value } from "../value.ts";
 import { isObservation, observationField, observationFields, observationForm, observationRefusal, type Observation } from "./observation.ts";
 import type { Section, Site } from "./program.ts";
 import { isSelectionRefusal } from "./publication.ts";
+import { envelope, headSize, integerSize, textSize } from "./wire.ts";
+import { checkedDigest, itemInput, openDomain, refusals, snapshotItem } from "./items.ts";
+import { lowerLimits } from "./host.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -36,16 +38,7 @@ export const RESULT_LIMITS: ResultLimits = Object.freeze({ octets: 16_777_216, f
 
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
 export function loweredResult(limits: unknown): ResultLimits {
-  if (typeof limits !== "object" || limits === null) throw new TypeError("limits must be an object");
-  const out: Record<string, number> = {};
-  for (const k of Object.keys(RESULT_LIMITS) as (keyof ResultLimits)[]) {
-    const n: unknown = (limits as Record<string, unknown>)[k];
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > RESULT_LIMITS[k]) {
-      throw new TypeError("a private limit can only be lowered");
-    }
-    out[k] = n;
-  }
-  return Object.freeze(out as unknown as ResultLimits);
+  return lowerLimits(RESULT_LIMITS, limits);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -250,12 +243,8 @@ const REASONS: readonly ResultReason[] = [
   "unsupported", "invalid-program", "invalid-binding", "identity-conflict", "incomplete", "ambiguous", "cycle",
 ];
 
-/** [domain, 2, profile, form, followed by the records: the envelope up to and including the form. */
-function envelope(items: number, form: ResultForm): Uint8Array {
-  return new Writer().head(4, items).text(DOMAIN).head(0, 2).text(PROFILE).text(form).finish();
-}
-const ANSWER_HEAD = envelope(5, "answer");
-const CANDIDATES_HEAD = envelope(6, "candidates");
+const ANSWER_HEAD = envelope(5, DOMAIN, "answer");
+const CANDIDATES_HEAD = envelope(6, DOMAIN, "candidates");
 
 /**
  * The site table of 12 §1, checked step by step: each step's section against its position (the
@@ -286,20 +275,6 @@ export function siteFits(reason: ResultReason, site: ResultSite, countStep: () =
   return true;
 }
 
-function textSize(s: string): number {
-  const n = Buffer.byteLength(s, "utf8");
-  return headSize(n) + n;
-}
-export function headSize(a: number | bigint): number {
-  return a < 24 ? 1 : a < 0x100 ? 2 : a < 0x10000 ? 3 : a < 0x100000000 ? 5 : 9;
-}
-export function ordinalSize(z: bigint): number {
-  if (z < 1n << 64n) return headSize(z);
-  let hex = z.toString(16);
-  if (hex.length % 2 === 1) hex = `0${hex}`;
-  return 1 + headSize(hex.length / 2) + hex.length / 2;
-}
-
 /** Both lists are in strict Text order. Check overlap with one merge. */
 function disjoint(answer: readonly RecordField[], candidates: readonly RecordField[], m: ResultWork): boolean {
   const vm = ResultWork.valueMeter(m);
@@ -323,7 +298,7 @@ function disjoint(answer: readonly RecordField[], candidates: readonly RecordFie
  */
 export function encodeObservationWith(observation: unknown, meter: unknown, requested: ResultLimits): PortableResult {
   const m = meterOf(meter);
-  const limits = requested === RESULT_LIMITS ? requested : loweredResult(requested);
+  const limits = loweredResult(requested);
   if (!isObservation(observation)) throw new TypeError("expected an Observation from an observed run");
   const o = observation as Observation;
   const vm = ResultWork.valueMeter(m);
@@ -372,7 +347,7 @@ export function encodeObservationWith(observation: unknown, meter: unknown, requ
  */
 export function encodeSelectionRefusalWith(failure: unknown, meter: unknown, requested: ResultLimits): PortableResult {
   const m = meterOf(meter);
-  const limits = requested === RESULT_LIMITS ? requested : loweredResult(requested);
+  const limits = loweredResult(requested);
   if (!isSelectionRefusal(failure)) throw new TypeError("expected a refusal with a site returned by selectPublications");
   ResultWork.encoding(m);
   return encodeRefusal(failure.reason, failure.site, m, limits);
@@ -387,7 +362,7 @@ function encodeRefusal(reason: ResultReason, local: Site, m: ResultWork, limits:
   }));
   if (!REASONS.includes(reason) || !siteFits(reason, site, () => ResultWork.siteStep(m))) throw new Error(`a local ${reason} refusal has a site outside 12 §1`);
   let size = 1 + textSize(DOMAIN) + 1 + textSize(PROFILE) + textSize("refusal") + textSize(reason) + headSize(site.length);
-  for (const [section, ordinal] of site) size += 1 + textSize(section) + ordinalSize(ordinal);
+  for (const [section, ordinal] of site) size += 1 + textSize(section) + integerSize(ordinal);
   if (size > limits.octets) throw new ExecutionLimit(`a result exceeds ${limits.octets} octets`);
   const w = new Writer().head(4, 6).text(DOMAIN).head(0, 2).text(PROFILE).text("refusal").text(reason).head(4, site.length);
   for (const [section, ordinal] of site) w.head(4, 2).text(section).integer(ordinal);
@@ -437,18 +412,6 @@ export function projectResultWith(result: unknown, meter: unknown): PortableResu
 // ---------------------------------------------------------------------------------------------
 // Decoding
 
-/** The true extent of a Uint8Array or Buffer, read through the intrinsic accessors. */
-export function extent(x: unknown, what: string): { buffer: ArrayBufferLike; offset: number; length: number } {
-  if (!isUint8Array(x)) throw new TypeError(`${what} must be a Uint8Array`);
-  const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", x);
-  if (!isSharedArrayBuffer(buffer) && Reflect.get(ArrayBuffer.prototype, "detached", buffer) === true) {
-    throw new TypeError(`${what} is detached`);
-  }
-  const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", x);
-  const length: number = Reflect.get(Uint8Array.prototype, "length", x);
-  return { buffer, offset, length };
-}
-
 /**
  * Decodes one supplied item with an optional expected SHA-256 (12 §4). Host arguments first: the
  * meter, the input and a 32-octet expected digest (TypeError), then the input's true extent
@@ -461,24 +424,19 @@ export function extent(x: unknown, what: string): { buffer: ArrayBufferLike; off
  */
 export function decodeResultWith(bytes: unknown, expected: unknown, meter: unknown, requested: ResultLimits): DecodeResult {
   const m = meterOf(meter);
-  const limits = requested === RESULT_LIMITS ? requested : loweredResult(requested);
-  const input = extent(bytes, "the input");
-  const want = expected === undefined ? null : extent(expected, "an expected digest");
-  if (want !== null && want.length !== 32) throw new TypeError("an expected digest has exactly 32 octets");
+  const limits = loweredResult(requested);
+  const input = itemInput(bytes, expected);
   ResultWork.decoding(m);
-  if (input.length > limits.octets) throw new ExecutionLimit(`a result exceeds ${limits.octets} octets`);
+  if (input.item.length > limits.octets) throw new ExecutionLimit(`a result exceeds ${limits.octets} octets`);
   const vm = ResultWork.valueMeter(m);
   const work = ValueWork.budget(vm);
-  const item = new Uint8Array(new Uint8Array(input.buffer, input.offset, input.length));
-  Work.copy(work, item.length);
+  const owned = snapshotItem(input, work);
+  const item = owned.item;
   ResultWork.input(m, item.length);
-  const digestWanted = want === null ? null : new Uint8Array(new Uint8Array(want.buffer, want.offset, 32));
-  if (digestWanted !== null) Work.copy(work, 32);
   const read = readItem(item, m, vm, limits);
   if (read.ok === false) return read;
-  Work.hash(work, item.length);
-  const digest = sha256(item);
-  if (digestWanted !== null && !equal(digest, digestWanted)) return { ok: false, reason: "address-mismatch" };
+  const digest = checkedDigest(owned, work);
+  if (digest === null) return { ok: false, reason: "address-mismatch" };
   return { ok: true, result: constructResult(Object.freeze({ ...read.state, bytes: item, digest })) };
 }
 
@@ -486,16 +444,13 @@ type Read =
   | { readonly ok: true; readonly state: Omit<ResultState, "bytes" | "digest"> }
   | { readonly ok: false; readonly reason: Exclude<ResultDecodeRefusal, "address-mismatch"> };
 
-const ENCODING: Read = Object.freeze({ ok: false, reason: "invalid-encoding" });
-const UNSUPPORTED: Read = Object.freeze({ ok: false, reason: "unsupported" });
-const INVALID: Read = Object.freeze({ ok: false, reason: "invalid-result" });
+const REFUSED = refusals("invalid-result");
+const INVALID = REFUSED.invalid;
 
 function readItem(item: Uint8Array, m: ResultWork, vm: ValueWork, limits: ResultLimits): Read {
-  if (item.length === 0 || !framed(item, ValueWork.budget(vm))) return ENCODING;
-  const r = new Reader(item);
-  const count = r.arrayHead();
-  if (count === null || count === 0 || r.textOrNull() !== DOMAIN) return ENCODING;
-  if (count < 3 || r.smallUint() !== 2 || r.textOrNull() !== PROFILE) return UNSUPPORTED;
+  const opened = openDomain(item, DOMAIN, ValueWork.budget(vm), REFUSED);
+  if (!opened.ok) return opened;
+  const { count, reader: r } = opened;
   if (count < 4) return INVALID;
   const form = r.textOrNull();
   if (form === "answer" || form === "candidates") {

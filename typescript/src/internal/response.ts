@@ -1,5 +1,4 @@
 // Internal check for 3.19. Only ./decisions.ts can seal an individually valid response.
-import { isUint8Array } from "node:util/types";
 import { decodeAssertion, GENERATION, PROFILE, type AssertionBody, type Target } from "../assertion.ts";
 import type { Coverage, CoverageFields } from "./decisions.ts";
 import { checkProof } from "../proof.ts";
@@ -8,6 +7,8 @@ import { equal, ExecutionLimit, Work } from "../restricted.ts";
 import { decodeValue, inspectValue, MAX_ITEM_OCTETS, ValueWork, type Value, type ValueInput } from "../value.ts";
 import { Encounters } from "./identity.ts";
 import type { Totals } from "./totals.ts";
+import { extent, latin1, owned } from "./octets.ts";
+import { arrayLength } from "./host.ts";
 
 /** Local ceilings of one call, inclusive. A private execution policy, not a wire rule. */
 export const MAX_RESPONSE_CANDIDATES = 4_096;
@@ -178,29 +179,6 @@ export interface State {
 // ---------------------------------------------------------------------------------------------
 // Host inputs
 
-/** The real view extent of a caller Uint8Array, read once, or null for another kind of value. */
-function extent(value: unknown): number | null {
-  if (!isUint8Array(value)) return null;
-  return Reflect.get(Uint8Array.prototype, "length", value) as number;
-}
-
-/** A private copy of exactly length octets from the real view. */
-function own(work: Work, value: Uint8Array, length: number): Uint8Array {
-  const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", value);
-  const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", value);
-  Work.copy(work, length);
-  return new Uint8Array(new Uint8Array(buffer, offset, length));
-}
-
-// A proxy around an array can report a length that no actual array could have.
-function arrayLength(array: readonly unknown[]): number {
-  const n = array.length;
-  if (!Number.isInteger(n) || n < 0 || n > 0xffff_ffff) throw new TypeError("invalid array length");
-  return n;
-}
-
-const latin1 = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1");
-
 // ---------------------------------------------------------------------------------------------
 // Accepted bodies
 
@@ -355,7 +333,7 @@ export function snapshotResponse(
     if (length === null) throw new TypeError("the response must be a Uint8Array or an explicit null");
     if (length > MAX_RESPONSE_OCTETS) throw new ExecutionLimit(`a response exceeds ${MAX_RESPONSE_OCTETS} octets`);
     totals?.octets(length);
-    input = own(work, response as Uint8Array, length);
+    input = owned(work, response, length);
   }
   const candidates = readCandidates();
   if (!Array.isArray(candidates)) throw new TypeError("the candidates must be an array");
@@ -376,7 +354,7 @@ export function snapshotResponse(
     }
     totals?.octets(length);
     ResponseWork.candidate(meter, length);
-    copies.push(own(work, entry as Uint8Array, length));
+    copies.push(owned(work, entry, length));
   }
   return { input, copies };
 }

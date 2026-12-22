@@ -5,26 +5,25 @@ import { ExecutionLimit, Unimplemented, Work } from "../../restricted.ts";
 import {
   MAX_ARITHMETIC_UNITS, MAX_NODES, MAX_OPERATION_COMPONENTS, MAX_OPERATION_STEPS, RULE_LIMITS,
 } from "../limits.ts";
-import {
-  isChecked, open, type P, SCALARS, SET, type Ty, typeNodes, Value, type ValueType,
-} from "./rep.ts";
+import { open, type P, SCALARS, SET, type Ty, typeNodes, Value, type ValueType } from "./rep.ts";
 import { ExpressionWork, ValueWork } from "./work.ts";
 import { MAX_CONVERSION_OCTETS, type RunBudget } from "./budget.ts";
 import { typeEqual } from "./order.ts";
-import { Build, checkType, Invalid } from "./construct.ts";
+import { Build, Invalid } from "./construct.ts";
 import { at, showType } from "./inspect.ts";
-import { BOOL, D_REF, HEADER_TY, optionOf, PAIR_TY, POINTER_TY, recordTy } from "./types.ts";
+import { BOOL, HEADER_TY, optionOf, PAIR_TY, POINTER_TY, recordTy, REF } from "./types.ts";
 import {
   type Binding, CORRELATE_SITE, type Declarations, EXISTS_SITE, MATCHING_SITE, type Node,
   openContext, openProgramType, type ParameterDeclaration, POINTER_SITE, type ProgramContext,
   type ProgramDeclaration, type ProgramState, type ProgramType, type Site, SITE_KINDS,
-  type SiteKind, X_PARAM,
+  type SiteKind,
 } from "./plan.ts";
 import {
-  CheckedTypeInput, Compile, compile, declarations, ENDPOINTS, isRowType, MAX_EXPRESSION_LEVELS,
-  MAX_EXPRESSION_OCCURRENCES, type Snap,
+  CheckedTypeInput, checkSyntax, Compile, compile, declared, ENDPOINTS, isRowType,
+  MAX_EXPRESSION_OCCURRENCES, operandPair, parametersRead, relationName, type Snap, SyntaxReader,
 } from "./expression.ts";
-import { placeBindings, readBindings } from "./evaluate.ts";
+import { bindParameters } from "./evaluate.ts";
+import { lowerLimits } from "../host.ts";
 
 // ---------------------------------------------------------------------------------------------
 // One correction rule on a supplied matching group: spec/alg2/08-discovery.md §§3–4, 11 §4 and
@@ -74,7 +73,7 @@ export interface PairShape {
  * sourceSigners, target, targetHeader, targetSigners. Internal: no declaration allowance. */
 const PAIR_SHAPES: readonly PairShape[] = Object.freeze(Array.from({ length: 16 }, (_, mask): PairShape => {
   const names: string[] = ["source"];
-  const types: Ty[] = [D_REF];
+  const types: Ty[] = [REF];
   const endpoints: string[] = [];
   let target = -1;
   let sourceHeader = -1;
@@ -83,7 +82,7 @@ const PAIR_SHAPES: readonly PairShape[] = Object.freeze(Array.from({ length: 16 
     if (e === 2) {
       target = names.length;
       names.push("target");
-      types.push(D_REF);
+      types.push(REF);
     }
     if ((mask & (1 << e)) === 0) continue;
     if (e === 0) sourceHeader = names.length;
@@ -354,10 +353,8 @@ function checkRuleIn(
   operand?: (A: unknown) => ProgramType | null,
 ): CheckRuleResult {
   const xm = RuleWork.expressionMeter(meter);
-  const b = new Build(ExpressionWork.valueMeter(xm));
-  try {
-    const decls = declarations(b, xm, parameters, context !== undefined);
-    ExpressionWork.declarationNodes(xm, MAX_NODES - b.remaining);
+  return checkSyntax(xm, (b) => {
+    const decls = declared(b, xm, parameters, context !== undefined);
     if (!Array.isArray(rule)) throw new Invalid();
     const length: number = rule.length;
     if (length !== 2) throw new Invalid();
@@ -384,10 +381,9 @@ function checkRuleIn(
     const fallback = ruleDisposition(b, rule[1]);
     const shape = PAIR_SHAPES[r.mask]!;
     // Typing, in test order, from the snapshot alone.
-    const c = new Compile(b, xm, shape.ty, decls);
+    const c = new Compile(b, xm, shape.ty, decls, context);
     c.env = shape.env;
     c.pair = shape.ty;
-    c.context = context;
     if (context !== undefined) c.operands = r.operands;
     c.requireOccurrences(count);
     const roots: Node[] = [];
@@ -423,46 +419,27 @@ function checkRuleIn(
         operands: Object.freeze(r.operands.slice()),
       })),
     };
-  } catch (error) {
-    if (error instanceof Invalid) return { ok: false, reason: "invalid-program" };
-    throw error;
-  }
+  });
 }
 
-/** State of one resolution pass over a rule: the remaining occurrences shared by every test, the
- * arrays on the active path and the endpoint selections found so far. */
-class Resolve {
-  remaining = MAX_EXPRESSION_OCCURRENCES;
+/** State of one resolution pass over a rule: one allowance of occurrences shared by every test, and
+ * the endpoint selections and operands found so far. */
+class Resolve extends SyntaxReader {
   mask = 0;
-  readonly path = new Set<object>();
-  readonly b: Build;
-  readonly xm: ExpressionWork;
   readonly meter: RuleWork;
-  /** In a program (docs/alg2/3-46-handoff.md), its resolvers of literal pairs and type items. */
-  readonly context: ProgramState | undefined;
-  /** In a program (docs/alg2/3-48-program-grants.md, 3-49-program-correlate.md), the resolver of an
-   * exists or correlate operand A against the program's relation parameters and earlier results,
-   * null for any fault. */
+  /** In a program, the resolver of an exists or correlate operand A against the program's relation
+   * parameters and earlier results, null for any fault. */
   readonly operand: ((A: unknown) => ProgramType | null) | undefined;
   /** The checked Set type of each exists or correlate operand resolved so far, in appearance order. */
   readonly operands: Ty[] = [];
   constructor(
-    b: Build, xm: ExpressionWork, meter: RuleWork, context: ProgramState | undefined = undefined,
-    operand: ((A: unknown) => ProgramType | null) | undefined = undefined,
+    b: Build, xm: ExpressionWork, meter: RuleWork, context: ProgramState | undefined, operand: ((A: unknown) => ProgramType | null) | undefined,
   ) {
-    this.b = b;
-    this.xm = xm;
+    super(b, xm, context);
     this.meter = meter;
-    this.context = context;
     this.operand = operand;
   }
-  /** A supplied count of operands, each at least one occurrence, checked before any is read. */
-  requireOccurrences(count: number): void {
-    if (!Number.isSafeInteger(count) || count < 0) throw new Invalid();
-    if (count > this.remaining) {
-      throw new ExecutionLimit(`an expression exceeds ${MAX_EXPRESSION_OCCURRENCES} occurrences`);
-    }
-  }
+  protected override count(): void { RuleWork.resolved(this.meter); }
 }
 
 /** A name, selector or variant code: copied only when primitive. Typing checks its value. */
@@ -487,44 +464,23 @@ const IN_PAIR_KEY = 2;
 const IN_ROW_KEY = 3;
 
 /**
- * Read one appearance of rule syntax into a snapshot (docs/alg2/3-32-endpoints.md, items 2 and 5,
- * and docs/alg2/3-37-earlier-rows.md, items 2 and 3). The same level, cycle, occurrence and arity
- * checks as typing, in the same order per node. Each index is read once, the relation operand of
- * exists and correlate included. No expression tag is deferred here (docs/alg2/3-57-occurrences.md).
- * Only the program path resolves earlier instruction operands. Records an explicit endpoint
- * selection on the pair: field(row, name) in a test or in an exists key E,
+ * Read one appearance of rule syntax into a snapshot: the same level, cycle, occurrence and arity
+ * checks as typing, in the same order per node, and each index read once. Records an explicit
+ * endpoint selection on the pair (11 §4): field(row, name) in a test or in an exists key E,
  * field(field(row, "pair"), name) inside any predicate or correlate key E, and none in a key F.
  */
 function resolve(r: Resolve, syntax: unknown, level: number, mode: number): Snap {
-  if (level > MAX_EXPRESSION_LEVELS) throw new ExecutionLimit(`an expression exceeds ${MAX_EXPRESSION_LEVELS} levels`);
-  if (!Array.isArray(syntax)) throw new Invalid();
-  if (r.path.has(syntax)) throw new Invalid(); // a cycle
-  r.requireOccurrences(1);
-  r.remaining--;
-  RuleWork.resolved(r.meter);
-  r.path.add(syntax);
-  const length: number = syntax.length;
-  if (!Number.isSafeInteger(length) || length < 1) throw new Invalid();
-  const tag: unknown = syntax[0];
+  const { form, tag, length } = r.enter(syntax, level);
   const arity = (n: number) => {
     if (length !== n) throw new Invalid();
   };
   const next = (x: unknown) => resolve(r, x, level + 1, mode);
   let out: unknown[];
   switch (tag) {
-    case "literal": {
+    case "literal":
       arity(2);
-      let literal: unknown = syntax[1];
-      // A program supplies the embedded [type, payload] item, decoded once, here.
-      if (r.context !== undefined && Array.isArray(literal)) literal = r.context.literal(literal);
-      if (typeof literal !== "object" || literal === null) throw new Invalid();
-      if (!isChecked(literal)) {
-        if (literal instanceof Value) throw new TypeError("expected a checked Value from makeValue");
-        throw new Invalid();
-      }
-      out = [tag, literal];
+      out = [tag, r.literal(form[1])];
       break;
-    }
     case "row":
       arity(1);
       out = [tag];
@@ -532,40 +488,27 @@ function resolve(r: Resolve, syntax: unknown, level: number, mode: number): Snap
     case "param":
     case "local":
       arity(2);
-      out = [tag, primitive(syntax[1])];
+      out = [tag, primitive(form[1])];
       break;
-    case "record": {
+    case "record":
       arity(2);
-      const fields: unknown = syntax[1];
-      if (!Array.isArray(fields)) throw new Invalid();
-      const count: number = fields.length;
-      r.requireOccurrences(count);
-      const copy: Snap[] = [];
-      for (let i = 0; i < count; i += 1) {
-        const pair: unknown = fields[i];
-        if (!Array.isArray(pair) || pair.length !== 2) throw new Invalid();
+      out = [tag, Object.freeze(r.items(form[1], (field) => {
+        const pair = operandPair(field);
         const name = primitive(pair[0]);
-        copy.push(Object.freeze([name, next(pair[1])]));
-      }
-      out = [tag, Object.freeze(copy)];
+        return Object.freeze([name, next(pair[1])]);
+      }))];
       break;
-    }
     case "tuple": {
       arity(2);
-      const items: unknown = syntax[1];
-      if (!Array.isArray(items)) throw new Invalid();
-      const count: number = items.length;
-      if (count === 0) throw new Invalid();
-      r.requireOccurrences(count);
-      const copy: Snap[] = [];
-      for (let i = 0; i < count; i += 1) copy.push(next(items[i]));
-      out = [tag, Object.freeze(copy)];
+      const items = r.items(form[1], next);
+      if (items.length === 0) throw new Invalid();
+      out = [tag, Object.freeze(items)];
       break;
     }
     case "field": {
       arity(3);
-      const of = next(syntax[1]);
-      const selector = primitive(syntax[2]);
+      const of = next(form[1]);
+      const selector = primitive(form[2]);
       // Only the two literal shapes of 11 §4 select an endpoint. Aliases, parameters, constructed
       // records and other rows never do, nor any selection in the key F of a relation row.
       const onPair = mode === IN_PREDICATE
@@ -589,139 +532,87 @@ function resolve(r: Resolve, syntax: unknown, level: number, mode: number): Snap
     case "mul":
     case "add":
     case "sub":
-    case "div": {
+    case "div":
       arity(3);
-      const left = next(syntax[1]);
-      out = [tag, left, next(syntax[2])];
+      out = [tag, next(form[1]), next(form[2])];
       break;
-    }
     case "not":
     case "some":
       arity(2);
-      out = [tag, next(syntax[1])];
+      out = [tag, next(form[1])];
       break;
-    case "if": {
+    case "if":
       arity(4);
-      const condition = next(syntax[1]);
-      const then = next(syntax[2]);
-      out = [tag, condition, then, next(syntax[3])];
+      out = [tag, next(form[1]), next(form[2]), next(form[3])];
       break;
-    }
     case "inject":
     case "is":
-    case "extract": {
+    case "extract":
       arity(3);
-      const v = primitive(syntax[1]);
-      out = [tag, v, next(syntax[2])];
+      out = [tag, primitive(form[1]), next(form[2])];
       break;
-    }
-    case "none": {
+    case "none":
       arity(2);
-      out = [tag, resolvedType(r, syntax[1])];
+      out = [tag, new CheckedTypeInput(r.type(form[1]))];
       break;
-    }
     case "list":
-    case "set": {
-      // docs/alg2/3-52-collection-items.md, item 2: T is read here once, as for `none`, then the
-      // items array, with room for its length before any entry is read. Each item keeps this
-      // pass's mode, so a direct endpoint selection inside an item, chosen or not, is collected.
+    case "set":
       arity(3);
-      const of = resolvedType(r, syntax[1]);
-      const items: unknown = syntax[2];
-      if (!Array.isArray(items)) throw new Invalid();
-      const count: number = items.length;
-      r.requireOccurrences(count);
-      const copy: Snap[] = [];
-      for (let i = 0; i < count; i += 1) copy.push(next(items[i]));
-      out = [tag, of, Object.freeze(copy)];
+      out = [tag, new CheckedTypeInput(r.type(form[1])), Object.freeze(r.items(form[2], next))];
       break;
-    }
-    case "case": {
+    case "case":
       arity(5);
-      const option = next(syntax[1]);
-      const absent = next(syntax[2]);
-      const name = primitive(syntax[3]);
-      out = [tag, option, absent, name, next(syntax[4])];
+      out = [tag, next(form[1]), next(form[2]), primitive(form[3]), next(form[4])];
       break;
-    }
     case "matching":
     case "pointer":
       // Only in a test, never inside an argument of a correction form (11 §4). Both predicates see
       // the same pair.
       if (mode !== IN_TEST) throw new Invalid();
       arity(2);
-      out = [tag, resolve(r, syntax[1], level + 1, IN_PREDICATE)];
+      out = [tag, resolve(r, form[1], level + 1, IN_PREDICATE)];
       break;
     case "exists":
     case "correlate": {
       if (mode !== IN_TEST) throw new Invalid();
-      // In a program both forms resolve A through the program's operand resolver
-      // (docs/alg2/3-48-program-grants.md and docs/alg2/3-49-program-correlate.md, item 1). Without
-      // one, either form stops locally before its operands are read.
+      // Without a resolver a program rule stops locally before its operands are read.
       if (r.context !== undefined && r.operand === undefined) {
         throw new Unimplemented(`the ${tag} form of a program rule is not implemented`);
       }
       arity(5);
-      const operand: unknown = syntax[1];
-      let A: Snap;
-      if (r.context !== undefined) {
-        // docs/alg2/3-48-program-grants.md, item 2, and docs/alg2/3-49-program-correlate.md, item 1: for
-        // exists and correlate alike, A names a relation parameter or one earlier result,
-        // resolved once per appearance against the program before E, F and the predicate. Its
-        // checked Set type occupies its full expanded size in the rule's declaration allowance, as a
-        // declared relation does. The snapshot keeps only the appearance number.
-        const checked = r.operand!(operand);
-        if (checked === null) throw new Invalid();
-        const ty = openProgramType(checked);
-        if (!(ty.k === SET && isRowType((ty as { of: Ty }).of))) throw new Invalid();
-        const before = r.b.remaining;
-        const size = typeNodes(ty);
-        r.b.requireNodes(size);
-        r.b.remaining -= size;
-        ExpressionWork.declarationNodes(r.xm, before - r.b.remaining);
-        A = Object.freeze([r.operands.length]);
-        r.operands.push(ty);
-      } else {
-        // The relation operand, read once: [name], or a deferred [instructionName, resultLabel] with
-        // two valid nonempty names. Typing looks the name up among the declarations.
-        if (!Array.isArray(operand)) throw new Invalid();
-        const width: number = operand.length;
-        if (width === 2) {
-          if (r.b.text(operand[0]) === "" || r.b.text(operand[1]) === "") throw new Invalid();
-          throw new Unimplemented("an earlier-instruction operand is not implemented");
-        }
-        if (width !== 1) throw new Invalid();
-        A = Object.freeze([primitive(operand[0])]);
-      }
+      const relation = relationSnap(r, form[1]);
       // The key E of exists sees the pair itself; the key E of correlate sees {p, pair}, so only a
       // direct selection on row.pair is an endpoint there, as in a predicate.
-      const E = resolve(r, syntax[2], level + 1, tag === "exists" ? IN_PAIR_KEY : IN_PREDICATE);
-      const F = resolve(r, syntax[3], level + 1, IN_ROW_KEY);
-      out = [tag, A, E, F, resolve(r, syntax[4], level + 1, IN_PREDICATE)];
+      const left = resolve(r, form[2], level + 1, tag === "exists" ? IN_PAIR_KEY : IN_PREDICATE);
+      const right = resolve(r, form[3], level + 1, IN_ROW_KEY);
+      out = [tag, relation, left, right, resolve(r, form[4], level + 1, IN_PREDICATE)];
       break;
     }
     default:
       throw new Invalid();
   }
-  r.path.delete(syntax);
+  r.path.delete(form);
   return Object.freeze(out);
 }
 
 /**
- * The type supplied to `none`, `list` or `set` in a rule, read and checked once by the resolution
- * pass. It shares the allowance of the declarations. Typing reads the checked copy. A program
- * supplies the type item itself, read under the strict wire rules once, here.
+ * The relation operand A of exists or correlate. A standalone rule keeps its name for typing. In a
+ * program, A names a relation parameter or one earlier result, resolved here once per appearance.
+ * Its Set type takes its full expanded size from the rule's declaration allowance, as a declared
+ * relation does, and the snapshot keeps only the appearance number.
  */
-function resolvedType(r: Resolve, supplied: unknown): CheckedTypeInput {
-  let input = supplied;
-  if (r.context !== undefined) {
-    input = r.context.type(input);
-    if (input === null) throw new Invalid();
-  }
-  const before = r.b.remaining;
-  const of = checkType(r.b, input, 1);
-  ExpressionWork.declarationNodes(r.xm, before - r.b.remaining);
-  return new CheckedTypeInput(of);
+function relationSnap(r: Resolve, operand: unknown): Snap {
+  if (r.context === undefined) return Object.freeze([primitive(relationName(r.b, operand))]);
+  const checked = r.operand!(operand);
+  if (checked === null) throw new Invalid();
+  const ty = openProgramType(checked);
+  if (!(ty.k === SET && isRowType((ty as { of: Ty }).of))) throw new Invalid();
+  const size = typeNodes(ty);
+  r.b.requireNodes(size);
+  r.b.remaining -= size;
+  ExpressionWork.declarationNodes(r.xm, size);
+  r.operands.push(ty);
+  return Object.freeze([r.operands.length - 1]);
 }
 
 /** The resolved pair of a checked rule: its exact record type and the selected endpoint names in
@@ -756,24 +647,13 @@ export function inspectRule(plan: CheckedRule): RuleFields {
 export function ruleParameters(plan: CheckedRule, meter: ExpressionWork): string[] {
   if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
   const p = openRule(plan);
-  const seen = new Uint8Array(p.decls.names.length);
-  const stack: Node[] = [...p.roots];
-  for (const test of p.sites) {
-    for (const site of test) {
-      stack.push(site.predicate);
-      if (site.left !== null) stack.push(site.left);
-      if (site.right !== null) stack.push(site.right);
-    }
+  const nodes: Node[] = [...p.roots];
+  for (const site of p.sites.flat()) {
+    nodes.push(site.predicate);
+    if (site.left !== null) nodes.push(site.left);
+    if (site.right !== null) nodes.push(site.right);
   }
-  while (stack.length > 0) {
-    const n = stack.pop()!;
-    ExpressionWork.lookup(meter);
-    if (n.op === X_PARAM) seen[n.at] = 1;
-    for (const k of n.kids) stack.push(k);
-  }
-  const out: string[] = [];
-  for (let i = 0; i < seen.length; i += 1) if (seen[i] === 1) out.push(p.decls.names[i]!);
-  return out;
+  return parametersRead(p.decls, nodes, meter);
 }
 
 /** The two independent inputs a checked rule needs beyond its pair. Fresh on every call. */
@@ -892,15 +772,9 @@ export function bindRule(plan: CheckedRule, bindings: readonly Binding[], meter:
   const p = openRule(plan);
   if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
   const xm = RuleWork.expressionMeter(meter);
-  const refused = { ok: false, reason: "invalid-binding" } as const;
   // A program rule's relation operands have no name: only bindProgramRule supplies them.
-  if (p.operands.length > 0) return refused;
-  const supplied = readBindings(bindings, p.decls);
-  if (supplied === undefined) return refused;
-  const values: Value[] = new Array(p.decls.names.length);
-  const params = placeBindings(ExpressionWork.valueMeter(xm), xm, p.decls, supplied, values);
-  if (params === undefined) return refused;
-  return { ok: true, rule: makeBound(Object.freeze({ plan: p, handle: plan, params, values: Object.freeze(values), relations: Object.freeze([]) })) };
+  if (p.operands.length > 0) return { ok: false, reason: "invalid-binding" };
+  return bindRuleTo(p, plan, bindings, [], xm);
 }
 
 /**
@@ -915,22 +789,18 @@ export function bindProgramRule(
   const p = openRule(plan);
   if (!(meter instanceof RuleWork)) throw new TypeError("the meter must be a RuleWork");
   if (!Array.isArray(relations)) throw new TypeError("the relations must be an array of Values");
-  const xm = RuleWork.expressionMeter(meter);
-  const vm = ExpressionWork.valueMeter(xm);
-  const refused = { ok: false, reason: "invalid-binding" } as const;
-  const supplied = readBindings(bindings, p.decls);
-  if (supplied === undefined) return refused;
-  const values: Value[] = new Array(p.decls.names.length);
-  const params = placeBindings(vm, xm, p.decls, supplied, values);
-  if (params === undefined) return refused;
-  const own = relationPayloads(vm, p, relations);
-  if (own === undefined) return refused;
-  return {
-    ok: true,
-    rule: makeBound(Object.freeze({
-      plan: p, handle: plan, params: Object.freeze([...params, ...own.payloads]), values: Object.freeze(values), relations: own.values,
-    })),
-  };
+  return bindRuleTo(p, plan, bindings, relations, RuleWork.expressionMeter(meter));
+}
+
+/** The value parameters first, then the relations. */
+function bindRuleTo(
+  p: RulePlan, plan: CheckedRule, bindings: readonly Binding[], relations: readonly Value[], xm: ExpressionWork,
+): BindRuleResult {
+  const own = bindParameters(bindings, p.decls, xm);
+  const operands = own && relationPayloads(ExpressionWork.valueMeter(xm), p, relations);
+  if (own === undefined || operands === undefined) return { ok: false, reason: "invalid-binding" };
+  const params = Object.freeze([...own.params, ...operands.payloads]);
+  return { ok: true, rule: makeBound(Object.freeze({ plan: p, handle: plan, params, values: own.values, relations: operands.values })) };
 }
 
 /** Each supplied relation operand of a program rule, read once and checked against its Set type. */
@@ -1010,18 +880,6 @@ export { RULE_LIMITS };
 
 export function ruleBudget(limits: unknown): RunBudget {
   if (typeof limits !== "object" || limits === null) throw new TypeError("the limits must be RuleLimits");
-  const lowered = (n: unknown, max: number): number => {
-    if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 0 || n > max) {
-      throw new TypeError("a private limit can only be lowered");
-    }
-    return n;
-  };
-  const l = limits as Record<string, unknown>;
-  return {
-    steps: lowered(l.steps, MAX_OPERATION_STEPS),
-    components: lowered(l.components, MAX_OPERATION_COMPONENTS),
-    units: lowered(l.units, MAX_ARITHMETIC_UNITS),
-    ceiling: MAX_NODES,
-    octets: MAX_CONVERSION_OCTETS,
-  };
+  const lowered = lowerLimits({ steps: MAX_OPERATION_STEPS, components: MAX_OPERATION_COMPONENTS, units: MAX_ARITHMETIC_UNITS }, limits);
+  return { ...lowered, ceiling: MAX_NODES, octets: MAX_CONVERSION_OCTETS };
 }

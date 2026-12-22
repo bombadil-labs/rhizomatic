@@ -2,20 +2,20 @@
 
 import { width } from "../../assertion.ts";
 import {
-  construct, LIST, NONE, OPTION, type P, payloadCounts, payloadNodes, type Some, type Ty, typeNodes,
-  type Value,
+  construct, LIST, NONE, OPTION, type P, payloadCounts, payloadNodes, sized, type Some, type Ty,
+  typeNodes, type Value,
 } from "./rep.ts";
 import { ExpressionWork } from "./work.ts";
 import {
-  freshBudget, nodeCeiling, type ProgramOccurrences, resultLimit, type RunBudget, sizeLimit,
+  freshBudget, grow, nodeCeiling, type ProgramOccurrences, type RunBudget, sizeLimit,
 } from "./budget.ts";
 import { element } from "./order.ts";
 import { at } from "./inspect.ts";
 import {
-  type Binding, type CheckedOperation, type ExpansionKind, type MatchMode, type Op, openOperation,
-  opens, type OperationKind, type Right, rootOf,
+  type Binding, type CheckedOperation, type ExpansionKind, type MatchMode, type Node, type Op,
+  openOperation, opens, type OperationKind, operationNodes, type Right, rootOf,
 } from "./plan.ts";
-import { evaluate, placeBindings, presentBindings, readBindings, rowEnv } from "./evaluate.ts";
+import { bindParameters, evaluate, presentBindings, rowEnv } from "./evaluate.ts";
 import { findGroup, groupPositions, type KeyGroups, mergeSort, resultSet } from "./group.ts";
 
 /** One immediate contributor of a union row: the operand role and the zero-based position in that
@@ -471,15 +471,9 @@ export function runProgramOperation(
 ): RunOperationResult {
   const op = openOperation(operation);
   if (!(meter instanceof ExpressionWork)) throw new TypeError("the meter must be an ExpressionWork");
-  const vm = ExpressionWork.valueMeter(meter);
-  const refused = { ok: false, reason: "invalid-binding" } as const;
-  const supplied = readBindings(bindings, op.decls);
-  if (supplied === undefined) return refused;
-  const values: Value[] = new Array(op.decls.names.length);
-  // Union and walk have no expression roots and read no value parameters.
-  const reads = !sparse ? undefined : op.root === null ? [] : op.right === undefined ? [op.root] : [op.root, op.right.root];
-  const params = placeBindings(vm, meter, op.decls, supplied, values, reads);
-  if (params === undefined) return refused;
+  const bound = bindParameters(bindings, op.decls, meter, sparse ? operationNodes(op) : undefined);
+  if (bound === undefined) return { ok: false, reason: "invalid-binding" };
+  const { params, values } = bound;
   const input = params[op.at] as readonly P[];
   // Only join, attach and expand of a program draw on the run's shared result allowance
   // (docs/alg2/3-60-unique.md, "Work and stops").
@@ -496,7 +490,7 @@ export function runProgramOperation(
   } else if (op.right !== undefined) {
     const execute = op.kind === "join" ? join : op.kind === "attach" ? attach : match;
     const right = params[op.right.at] as readonly P[];
-    const result = execute(op, op.right, params, input, right, meter, budget);
+    const result = execute(op, keyed(op, op.right, params, input, right, meter, budget), budget, meter);
     if (result === AMBIGUOUS) return { ok: false, reason: "ambiguous" };
     ran = result;
   } else {
@@ -507,57 +501,59 @@ export function runProgramOperation(
   if (shared !== undefined) shared.nodes -= ran.resultNodes;
   return {
     ok: true,
-    run: makeRun(Object.freeze({ ...ran, op, operation, values: Object.freeze(values), input })),
+    run: makeRun(Object.freeze({ ...ran, op, operation, values, input })),
   };
 }
 
 type Produced = Omit<Ran, "op" | "operation" | "values" | "input">;
 type Links = Omit<Produced, "result" | "output" | "resultNodes">;
-const NO_MATCH = Object.freeze({
-  right: Object.freeze([]),
-  leftKeys: Object.freeze([]),
-  groupKeys: Object.freeze([]),
-  sorted: Object.freeze([]),
-  starts: Object.freeze([]),
-  requests: Object.freeze([]),
-  pairLeft: Object.freeze([]),
-  pairRight: Object.freeze([]),
+/** The link fields of a run that keeps none. Each kind replaces the ones it keeps. */
+const NONE_KEPT: readonly never[] = Object.freeze([]);
+const NO_LINKS: Links = Object.freeze({
+  decisions: NONE_KEPT, kept: NONE_KEPT, contributors: NONE_KEPT,
+  right: NONE_KEPT, leftKeys: NONE_KEPT, groupKeys: NONE_KEPT, sorted: NONE_KEPT, starts: NONE_KEPT, requests: NONE_KEPT,
+  pairLeft: NONE_KEPT, pairRight: NONE_KEPT,
+  selected: NONE_KEPT, bounds: NONE_KEPT, origins: NONE_KEPT,
+  fromLeft: NONE_KEPT, fromRight: NONE_KEPT,
 });
-const NO_PAIRS = Object.freeze({ pairLeft: Object.freeze([]), pairRight: Object.freeze([]) });
-const NO_EXPANSION = Object.freeze({ selected: Object.freeze([]), bounds: Object.freeze([]), origins: Object.freeze([]) });
-const NO_UNION = Object.freeze({ fromLeft: Object.freeze([]), fromRight: Object.freeze([]) });
 
-function where(op: Op, params: readonly P[], input: readonly P[], xm: ExpressionWork, budget: RunBudget): Produced {
+/**
+ * The rows a decision keeps, for where and match. Each row is decided, then sized, before the next
+ * decision, so a stop at the node limit leaves the later rows undecided (07 §6).
+ */
+function keepRows(op: Op, rows: readonly P[], budget: RunBudget, decide: (i: number) => boolean) {
   const rowTy = (op.input as { of: Ty }).of;
   const decisions: boolean[] = [];
   const kept: number[] = [];
   const output: P[] = [];
   let total = typeNodes(op.result) + 1;
-  for (let i = 0; i < input.length; i += 1) {
-    const keep = evaluate(rowEnv(params, input[i]!, xm, budget), rootOf(op)) === true;
+  for (let i = 0; i < rows.length; i += 1) {
+    const keep = decide(i);
     decisions.push(keep);
     if (!keep) continue;
-    total += payloadNodes(rowTy, input[i]!);
-    resultLimit(total);
+    total = grow(total, payloadNodes(rowTy, rows[i]!), budget);
     kept.push(i);
-    output.push(input[i]!);
+    output.push(rows[i]!);
   }
-  return finish(op, output, total, {
-    ...NO_MATCH,
-    ...NO_EXPANSION,
-    ...NO_UNION,
-    decisions: Object.freeze(decisions),
-    kept: Object.freeze(kept),
-    contributors: [],
-  });
+  return { output, total, links: { decisions: Object.freeze(decisions), kept: Object.freeze(kept) } };
+}
+
+/** One expression on every row in order, each result retained before the next row runs. */
+export function evaluateRows(root: Node, params: readonly P[], rows: readonly P[], xm: ExpressionWork, budget: RunBudget): P[] {
+  const out: P[] = [];
+  for (const row of rows) out.push(evaluate(rowEnv(params, row, xm, budget), root));
+  return out;
+}
+
+function where(op: Op, params: readonly P[], input: readonly P[], xm: ExpressionWork, budget: RunBudget): Produced {
+  const { output, total, links } = keepRows(op, input, budget, (i) => evaluate(rowEnv(params, input[i]!, xm, budget), rootOf(op)) === true);
+  return finish(op, output, total, links);
 }
 
 function project(op: Op, params: readonly P[], input: readonly P[], xm: ExpressionWork, budget: RunBudget): Produced {
-  const rows: P[] = [];
-  for (let i = 0; i < input.length; i += 1) rows.push(evaluate(rowEnv(params, input[i]!, xm, budget), rootOf(op)));
+  const rows = evaluateRows(rootOf(op), params, input, xm, budget);
   const { output, contributors, total } = coalesce(rootOf(op).ty, op.result, rows, xm, budget);
-  return finish(op, output, total, { ...NO_MATCH, ...NO_EXPANSION,
-    ...NO_UNION, decisions: [], kept: [], contributors });
+  return finish(op, output, total, { contributors });
 }
 
 /**
@@ -585,8 +581,7 @@ export function coalesce(
       contributors[last]!.push(i);
       continue;
     }
-    total += payloadNodes(rowTy, rows[i]!);
-    resultLimit(total);
+    total = grow(total, payloadNodes(rowTy, rows[i]!), budget);
     output.push(rows[i]!);
     contributors.push([i]);
   }
@@ -595,6 +590,16 @@ export function coalesce(
 
 interface Keyed extends KeyGroups {
   readonly leftKeys: readonly P[];
+}
+/** The two sides of a match, join or attach after grouping, and the lookup of one left row's group. */
+interface Sides {
+  readonly left: readonly P[];
+  readonly right: readonly P[];
+  readonly leftTy: Ty;
+  readonly rightTy: Ty;
+  readonly index: Keyed;
+  /** The group of left row i, or -1. */
+  readonly find: (i: number) => number;
 }
 
 /**
@@ -605,66 +610,33 @@ interface Keyed extends KeyGroups {
  */
 function keyed(
   op: Op,
-  right: Right,
+  { root, input }: Right,
   params: readonly P[],
   left: readonly P[],
-  rightRows: readonly P[],
+  right: readonly P[],
   xm: ExpressionWork,
   budget: RunBudget,
-): Keyed {
+): Sides {
   const vm = ExpressionWork.valueMeter(xm);
-  const keyTy = right.root.ty;
-  const leftKeys: P[] = [];
-  for (let i = 0; i < left.length; i += 1) leftKeys.push(evaluate(rowEnv(params, left[i]!, xm, budget), rootOf(op)));
-  const rightKeys: P[] = [];
-  for (let j = 0; j < rightRows.length; j += 1) {
-    rightKeys.push(evaluate(rowEnv(params, rightRows[j]!, xm, budget), right.root));
-  }
-  return { leftKeys: Object.freeze(leftKeys), ...groupPositions(vm, keyTy, rightKeys, budget) };
+  const leftKeys = evaluateRows(rootOf(op), params, left, xm, budget);
+  const groups = groupPositions(vm, root.ty, evaluateRows(root, params, right, xm, budget), budget);
+  return {
+    left, right, leftTy: (op.input as { of: Ty }).of, rightTy: (input as { of: Ty }).of,
+    index: { leftKeys: Object.freeze(leftKeys), ...groups },
+    find: (i) => findGroup(vm, root.ty, groups.groupKeys, leftKeys[i]!, budget),
+  };
 }
 
 /** docs/alg2/3-6-match.md: keep each left row by its group and the mode. */
-function match(
-  op: Op,
-  right: Right,
-  params: readonly P[],
-  left: readonly P[],
-  rightRows: readonly P[],
-  xm: ExpressionWork,
-  budget: RunBudget,
-): Produced {
-  const k = keyed(op, right, params, left, rightRows, xm, budget);
-  const vm = ExpressionWork.valueMeter(xm);
-  const keyTy = right.root.ty;
-  const present = right.mode === "present";
-  const rowTy = (op.input as { of: Ty }).of;
+function match(op: Op, { left, right, index, find }: Sides, budget: RunBudget): Produced {
+  const present = op.right!.mode === "present";
   const requests: number[] = [];
-  const decisions: boolean[] = [];
-  const kept: number[] = [];
-  const output: P[] = [];
-  let total = typeNodes(op.result) + 1;
-  for (let i = 0; i < left.length; i += 1) {
-    const g = findGroup(vm, keyTy, k.groupKeys, k.leftKeys[i]!, budget);
+  const { output, total, links } = keepRows(op, left, budget, (i) => {
+    const g = find(i);
     requests.push(g);
-    const keep = (g >= 0) === present;
-    decisions.push(keep);
-    if (!keep) continue;
-    total += payloadNodes(rowTy, left[i]!);
-    resultLimit(total);
-    kept.push(i);
-    output.push(left[i]!);
-  }
-  return finish(op, output, total, {
-    ...k,
-    ...NO_PAIRS,
-    ...NO_EXPANSION,
-    ...NO_UNION,
-    requests: Object.freeze(requests),
-    decisions: Object.freeze(decisions),
-    kept: Object.freeze(kept),
-    contributors: [],
-    right: rightRows,
+    return (g >= 0) === present;
   });
+  return finish(op, output, total, { ...index, ...links, right, requests: Object.freeze(requests) });
 }
 
 /**
@@ -678,27 +650,13 @@ function match(
  * right. Distinct position pairs differ in a whole field, so no sort or coalescing pass follows.
  * O(p) work and space for the output and its links.
  */
-function join(
-  op: Op,
-  right: Right,
-  params: readonly P[],
-  left: readonly P[],
-  rightRows: readonly P[],
-  xm: ExpressionWork,
-  budget: RunBudget,
-): Produced {
-  const k = keyed(op, right, params, left, rightRows, xm, budget);
-  const vm = ExpressionWork.valueMeter(xm);
-  const keyTy = right.root.ty;
-  const requests: number[] = [];
-  for (let i = 0; i < left.length; i += 1) requests.push(findGroup(vm, keyTy, k.groupKeys, k.leftKeys[i]!, budget));
-  const leftTy = (op.input as { of: Ty }).of;
-  const rightTy = (right.input as { of: Ty }).of;
+function join(op: Op, { left, right, leftTy, rightTy, index: k, find }: Sides, budget: RunBudget, xm: ExpressionWork): Produced {
+  const requests = left.map((_, i) => find(i));
   // The payload nodes of each group, summed over every row of the group.
   const weights: number[] = [];
   for (let g = 0; g + 1 < k.starts.length; g += 1) {
     let w = 0;
-    for (let s = k.starts[g]!; s < k.starts[g + 1]!; s += 1) w += payloadNodes(rightTy, rightRows[k.sorted[s]!]!);
+    for (let s = k.starts[g]!; s < k.starts[g + 1]!; s += 1) w += payloadNodes(rightTy, right[k.sorted[s]!]!);
     weights.push(w);
   }
   let total = typeNodes(op.result) + 1;
@@ -709,8 +667,7 @@ function join(
     const g = requests[i]!;
     if (g < 0) continue;
     const size = k.starts[g + 1]! - k.starts[g]!;
-    total += size * (1 + payloadNodes(leftTy, left[i]!)) + weights[g]!;
-    sizeLimit(total, budget.ceiling, budget.program);
+    total = grow(total, size * (1 + payloadNodes(leftTy, left[i]!)) + weights[g]!, budget);
     count += size;
     hits.push(i);
   }
@@ -723,26 +680,15 @@ function join(
     const a = payloadNodes(leftTy, left[i]!);
     for (let s = k.starts[g]!; s < k.starts[g + 1]!; s += 1) {
       const r = k.sorted[s]!;
-      const pair: readonly P[] = Object.freeze([left[i]!, rightRows[r]!]);
-      payloadCounts.set(pair, 1 + a + payloadNodes(rightTy, rightRows[r]!));
+      output[j] = sized([left[i]!, right[r]!], 1 + a + payloadNodes(rightTy, right[r]!));
       ExpressionWork.pair(xm);
-      output[j] = pair;
       pairLeft[j] = i;
       pairRight[j] = r;
       j += 1;
     }
   }
   return finish(op, output, total, {
-    ...k,
-    ...NO_EXPANSION,
-    ...NO_UNION,
-    requests: Object.freeze(requests),
-    decisions: [],
-    kept: [],
-    contributors: [],
-    right: rightRows,
-    pairLeft: Object.freeze(pairLeft),
-    pairRight: Object.freeze(pairRight),
+    ...k, right, requests: Object.freeze(requests), pairLeft: Object.freeze(pairLeft), pairRight: Object.freeze(pairRight),
   });
 }
 
@@ -763,62 +709,35 @@ const AMBIGUOUS = Symbol("ambiguous");
  */
 function attach(
   op: Op,
-  right: Right,
-  params: readonly P[],
-  left: readonly P[],
-  rightRows: readonly P[],
-  xm: ExpressionWork,
+  { left, right, leftTy, rightTy, index: k, find }: Sides,
   budget: RunBudget,
+  xm: ExpressionWork,
 ): Produced | typeof AMBIGUOUS {
-  const k = keyed(op, right, params, left, rightRows, xm, budget);
-  const vm = ExpressionWork.valueMeter(xm);
-  const keyTy = right.root.ty;
   const requests: number[] = [];
   for (let i = 0; i < left.length; i += 1) {
-    const g = findGroup(vm, keyTy, k.groupKeys, k.leftKeys[i]!, budget);
+    const g = find(i);
     if (g >= 0 && k.starts[g + 1]! - k.starts[g]! > 1) return AMBIGUOUS;
     requests.push(g);
   }
-  const leftTy = (op.input as { of: Ty }).of;
-  const rightTy = (right.input as { of: Ty }).of;
   let total = typeNodes(op.result) + 1;
   for (let i = 0; i < left.length; i += 1) {
     const position = attachedRight(k, requests[i]!);
-    total += 2 + payloadNodes(leftTy, left[i]!);
-    if (position !== null) total += payloadNodes(rightTy, rightRows[position]!);
-    // In a program the smaller of 65,536 and the run's remaining shared result nodes.
-    sizeLimit(total, budget.ceiling, budget.program);
+    const b = position === null ? 0 : payloadNodes(rightTy, right[position]!);
+    total = grow(total, 2 + payloadNodes(leftTy, left[i]!) + b, budget);
   }
   const output: P[] = new Array(left.length);
   for (let i = 0; i < left.length; i += 1) {
     const position = attachedRight(k, requests[i]!);
     const a = payloadNodes(leftTy, left[i]!);
-    let attached: P = NONE;
-    let size = 2 + a;
-    if (position !== null) {
-      const b = rightRows[position]!;
-      const some: Some = Object.freeze({ some: b });
-      const optionSize = 1 + payloadNodes(rightTy, b);
-      payloadCounts.set(some, optionSize);
-      attached = some;
-      size = 1 + a + optionSize;
+    if (position === null) {
+      output[i] = sized([left[i]!, NONE], 2 + a);
+    } else {
+      const some = sized({ some: right[position]! }, 1 + payloadNodes(rightTy, right[position]!));
+      output[i] = sized([left[i]!, some], 1 + a + payloadCounts.get(some)!);
     }
-    const row: readonly P[] = Object.freeze([left[i]!, attached]);
-    payloadCounts.set(row, size);
     ExpressionWork.attachment(xm);
-    output[i] = row;
   }
-  return finish(op, output, total, {
-    ...k,
-    ...NO_PAIRS,
-    ...NO_EXPANSION,
-    ...NO_UNION,
-    requests: Object.freeze(requests),
-    decisions: [],
-    kept: [],
-    contributors: [],
-    right: rightRows,
-  });
+  return finish(op, output, total, { ...k, right, requests: Object.freeze(requests) });
 }
 
 /**
@@ -852,8 +771,7 @@ function expand(op: Op, params: readonly P[], input: readonly P[], xm: Expressio
     selected.push(s);
     const c = k === OPTION ? (s === NONE ? 0 : 1) : (s as readonly P[]).length;
     if (c === 0) continue;
-    total += c * (1 + payloadNodes(rowTy, input[i]!) + d) + (payloadNodes(selection, s) - 1);
-    sizeLimit(total, budget.ceiling, budget.program);
+    total = grow(total, c * (1 + payloadNodes(rowTy, input[i]!) + d) + (payloadNodes(selection, s) - 1), budget);
     count += c;
     if (c > longest) longest = c;
   }
@@ -876,24 +794,15 @@ function expand(op: Op, params: readonly P[], input: readonly P[], xm: Expressio
     const elements: readonly P[] = k === OPTION ? (s === NONE ? [] : [(s as Some).some]) : (s as readonly P[]);
     for (let e = 0; e < elements.length; e += 1) {
       const element = elements[e]!;
-      const row: readonly P[] = Object.freeze(d === 1 ? [left, positions[e]!, element] : [left, element]);
-      payloadCounts.set(row, head + payloadNodes(of, element));
+      output[j] = sized(d === 1 ? [left, positions[e]!, element] : [left, element], head + payloadNodes(of, element));
       ExpressionWork.expansion(xm);
-      output[j] = row;
       origins[j] = i;
       j += 1;
     }
     bounds.push(j);
   }
   return finish(op, output, total, {
-    ...NO_MATCH,
-    decisions: [],
-    kept: [],
-    contributors: [],
-    selected: Object.freeze(selected),
-    bounds: Object.freeze(bounds),
-    origins: Object.freeze(origins),
-    ...NO_UNION,
+    selected: Object.freeze(selected), bounds: Object.freeze(bounds), origins: Object.freeze(origins),
   });
 }
 
@@ -915,8 +824,7 @@ function union(op: Op, left: readonly P[], right: readonly P[], xm: ExpressionWo
   const fromRight: number[] = [];
   let total = typeNodes(op.result) + 1;
   const admit = (row: P, l: number, r: number): void => {
-    total += payloadNodes(rowTy, row);
-    resultLimit(total);
+    total = grow(total, payloadNodes(rowTy, row), budget);
     output.push(row);
     fromLeft.push(l);
     fromRight.push(r);
@@ -939,16 +847,7 @@ function union(op: Op, left: readonly P[], right: readonly P[], xm: ExpressionWo
   }
   for (; i < left.length; i += 1) admit(left[i]!, i, -1);
   for (; j < right.length; j += 1) admit(right[j]!, -1, j);
-  return finish(op, output, total, {
-    ...NO_MATCH,
-    ...NO_EXPANSION,
-    decisions: [],
-    kept: [],
-    contributors: [],
-    right,
-    fromLeft: Object.freeze(fromLeft),
-    fromRight: Object.freeze(fromRight),
-  });
+  return finish(op, output, total, { right, fromLeft: Object.freeze(fromLeft), fromRight: Object.freeze(fromRight) });
 }
 
 /**
@@ -1024,8 +923,7 @@ function walk(op: Op, seeds: readonly P[], edges: readonly P[], xm: ExpressionWo
   let total = typeNodes(op.result) + 1;
   for (let v = 0; v < V; v += 1) {
     if (marked[v] === 0) continue;
-    total += 1 + payloadNodes(T, vertexAt(firsts[v]!));
-    resultLimit(total);
+    total = grow(total, 1 + payloadNodes(T, vertexAt(firsts[v]!)), budget);
   }
   // 5. Rows in id order, which is typed order, and the links.
   const results = new Int32Array(V).fill(-1);
@@ -1045,18 +943,12 @@ function walk(op: Op, seeds: readonly P[], edges: readonly P[], xm: ExpressionWo
   const next = starts.slice(0, tail);
   for (let e = 0; e < n; e += 1) if (marked[sourceId(e)] === 1) incoming[next[results[destinationId(e)]!]!++] = e;
   return finish(op, output, total, {
-    ...NO_MATCH,
-    ...NO_EXPANSION,
-    ...NO_UNION,
-    decisions: [],
-    kept: [],
-    contributors: [],
     right: edges,
     walk: Object.freeze({ m, n, ids, results, seeds: seedOf, starts, incoming, vertices: V, reads }),
   });
 }
 
-function finish(op: Op, output: P[], total: number, links: Links): Produced {
+function finish(op: Op, output: P[], total: number, links: Partial<Links>): Produced {
   const { payload, result } = resultSet(op.result, output, total);
-  return { ...links, output: payload, result, resultNodes: total };
+  return { ...NO_LINKS, ...links, output: payload, result, resultNodes: total };
 }

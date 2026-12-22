@@ -21,8 +21,12 @@ import { requireCallsKey } from "./keys.ts";
 import { requireExportKey } from "./export.ts";
 import { coverageAuthorities } from "./decisions.ts";
 import { ProduceWork, type BasisLinks, type Prepared } from "./produce.ts";
-import { decodeReplayWith, loweredReplay, REPLAY_LIMITS, replayItemDigest, ReplayWork, type ReplayItem, type ReplayLimits } from "./replay.ts";
+import { decodeReplayWith, loweredReplay, replayItemDigest, ReplayWork, type ReplayItem, type ReplayLimits } from "./replay.ts";
 import type { RootBinding } from "./root.ts";
+import { envelope } from "./wire.ts";
+import { compareOctets, orderOctets } from "./octets.ts";
+import { exposeCounts } from "./counts.ts";
+import { position } from "./host.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -37,7 +41,7 @@ export type RetainLimits = ReplayLimits;
  * is read at call time: this module and ./replay.ts can load in either order.
  */
 export function loweredRetain(limits: unknown): RetainLimits {
-  return limits === REPLAY_LIMITS ? REPLAY_LIMITS : loweredReplay(limits);
+  return loweredReplay(limits);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -45,15 +49,32 @@ export function loweredRetain(limits: unknown): RetainLimits {
 
 function counters() {
   return {
-    executions: 0, records: 0, assemblies: 0, items: 0,
-    columns: 0, names: 0, nameOctets: 0, revisionOctets: 0, nameComparisons: 0, nameCompared: 0,
+    /** Executions begun after the meter, limits, selection and batch flag passed; records sealed. */
+    executions: 0, records: 0,
+    /** Items whose assembly began (evaluation, then Replay) and items written. */
+    assemblies: 0, items: 0,
+    /** Bound name appearances examined (root slot members and narrowings), distinct names kept. */
+    columns: 0, names: 0,
+    /** UTF-8 octets prepared once per distinct name, and revision octets copied once per name. */
+    nameOctets: 0, revisionOctets: 0,
+    /** Name comparisons while ordering, and the octets they examined. */
+    nameComparisons: 0, nameCompared: 0,
+    /** Request entries and authority appearances read from the decided coverage. */
     entries: 0, authorities: 0,
-    appearances: 0, proofs: 0, proofComparisons: 0, proofCompared: 0,
+    /** Accepted proof appearances before deduplication, and distinct proofs kept. */
+    appearances: 0, proofs: 0,
+    /** Proof comparisons while ordering and deduplicating, and the octets they examined. */
+    proofComparisons: 0, proofCompared: 0,
+    /** Occurrence links sealed (two per appearance), position lookups and positions they examined. */
     links: 0, lookups: 0, positions: 0,
-    pairs: 0, pairNodes: 0, fractions: 0, sizedOctets: 0, writtenOctets: 0,
+    /** Embedded pairs sized, their expanded nodes and the fraction units a fresh reader spends. */
+    pairs: 0, pairNodes: 0, fractions: 0,
+    /** Octets measured (up to a crossing) and written, both items. */
+    sizedOctets: 0, writtenOctets: 0,
   };
 }
 type Counters = ReturnType<typeof counters>;
+export interface RetainWork extends Readonly<Counters> {}
 let countsOf: (meter: unknown) => Counters;
 let produceOfMeter: (meter: RetainWork) => ProduceWork;
 let valueOfMeter: (meter: RetainWork) => ValueWork;
@@ -72,6 +93,7 @@ export class RetainWork {
   readonly #reader = new ReplayWork();
 
   static {
+    exposeCounts(RetainWork, counters(), (m: RetainWork) => m.#counts);
     countsOf = (meter) => {
       if (typeof meter !== "object" || meter === null || !(#counts in meter)) throw new TypeError("the meter must be a RetainWork");
       return (meter as RetainWork).#counts;
@@ -87,41 +109,6 @@ export class RetainWork {
   get value() { return this.#value; }
   /** The default 4.16 reader's check of each assembled item: framing, shapes, orders and one hash each. */
   get reader() { return this.#reader; }
-  /** Executions begun after the meter, limits, selection and batch flag passed; records sealed. */
-  get executions() { return this.#counts.executions; }
-  get records() { return this.#counts.records; }
-  /** Items whose assembly began (evaluation, then Replay) and items written. */
-  get assemblies() { return this.#counts.assemblies; }
-  get items() { return this.#counts.items; }
-  /** Bound name appearances examined (root slot members and narrowings), distinct names kept. */
-  get columns() { return this.#counts.columns; }
-  get names() { return this.#counts.names; }
-  /** UTF-8 octets prepared once per distinct name, and revision octets copied once per name. */
-  get nameOctets() { return this.#counts.nameOctets; }
-  get revisionOctets() { return this.#counts.revisionOctets; }
-  /** Name comparisons while ordering, and the octets they examined. */
-  get nameComparisons() { return this.#counts.nameComparisons; }
-  get nameCompared() { return this.#counts.nameCompared; }
-  /** Request entries and authority appearances read from the decided coverage. */
-  get entries() { return this.#counts.entries; }
-  get authorities() { return this.#counts.authorities; }
-  /** Accepted proof appearances before deduplication, and distinct proofs kept. */
-  get appearances() { return this.#counts.appearances; }
-  get proofs() { return this.#counts.proofs; }
-  /** Proof comparisons while ordering and deduplicating, and the octets they examined. */
-  get proofComparisons() { return this.#counts.proofComparisons; }
-  get proofCompared() { return this.#counts.proofCompared; }
-  /** Occurrence links sealed (two per appearance), position lookups and positions they examined. */
-  get links() { return this.#counts.links; }
-  get lookups() { return this.#counts.lookups; }
-  get positions() { return this.#counts.positions; }
-  /** Embedded pairs sized, their expanded nodes and the fraction units a fresh reader spends. */
-  get pairs() { return this.#counts.pairs; }
-  get pairNodes() { return this.#counts.pairNodes; }
-  get fractions() { return this.#counts.fractions; }
-  /** Octets measured (up to a crossing) and written, both items. */
-  get sizedOctets() { return this.#counts.sizedOctets; }
-  get writtenOctets() { return this.#counts.writtenOctets; }
 
   /** An independent snapshot of this meter's own counts; produce, value and reader give theirs. */
   toJSON() {
@@ -193,10 +180,6 @@ function recordOf(x: unknown): RecordState {
   if (s === null) throw new TypeError("expected a ReplayRecord");
   return s;
 }
-function position(i: unknown, length: number): number {
-  if (typeof i !== "number" || !Number.isInteger(i) || i < 0 || i >= length) throw new RangeError("a position is within the record");
-  return i;
-}
 
 /**
  * The retained parts of a genuine record for the Replay sender of ./export.ts alone, which holds
@@ -233,7 +216,7 @@ export function replayRecordReplay(x: ReplayRecord): ReplayItem { return recordO
 export function replayRecordEntry(x: ReplayRecord, p: number, meter: RetainWork = new RetainWork()): { readonly entry: number; readonly demand: DemandEntry } {
   const c = countsOf(meter);
   const s = recordOf(x);
-  const e = s.entries[position(p, s.entries.length)]!;
+  const e = s.entries[position(p, s.entries.length, "record")]!;
   c.lookups++;
   c.positions++;
   const d = e.demand;
@@ -253,12 +236,12 @@ export function replayRecordProof(x: ReplayRecord, p: number, i: number, role: P
   const c = countsOf(meter);
   const s = recordOf(x);
   if (role !== "observation" && role !== "receipt") throw new TypeError("a role is \"observation\" or \"receipt\"");
-  const q = position(p, s.entries.length);
+  const q = position(p, s.entries.length, "record");
   const first = s.issuerStart[q]!;
-  const g = first + position(i, s.issuerStart[q + 1]! - first);
+  const g = first + position(i, s.issuerStart[q + 1]! - first, "record");
   const start = s.occurrenceStart[g]!;
   const observed = s.observed[g]!;
-  const o = role === "observation" ? start + position(k, observed) : start + observed + position(k, s.occurrenceStart[g + 1]! - start - observed);
+  const o = role === "observation" ? start + position(k, observed, "record") : start + observed + position(k, s.occurrenceStart[g + 1]! - start - observed, "record");
   c.lookups++;
   c.positions += 4;
   return s.occurrenceProof[o]!;
@@ -267,7 +250,7 @@ export function replayRecordProof(x: ReplayRecord, p: number, i: number, role: P
 /** The number of occurrences of authentication a. */
 export function replayRecordOccurrenceCount(x: ReplayRecord, a: number): number {
   const s = recordOf(x);
-  const b = position(a, s.proofStart.length - 1);
+  const b = position(a, s.proofStart.length - 1, "record");
   return s.proofStart[b + 1]! - s.proofStart[b]!;
 }
 
@@ -280,7 +263,7 @@ export function replayRecordOccurrences(x: ReplayRecord, a: number, meter: Retai
 }[] {
   const c = countsOf(meter);
   const s = recordOf(x);
-  const b = position(a, s.proofStart.length - 1);
+  const b = position(a, s.proofStart.length - 1, "record");
   const out: { readonly request: number; readonly issuer: number; readonly role: ProofRole; readonly proof: number }[] = [];
   for (let j = s.proofStart[b]!; j < s.proofStart[b + 1]!; j += 1) {
     const o = s.byProof[j]!;
@@ -323,45 +306,9 @@ export interface ReplayParts {
 const utf8 = new TextEncoder();
 const PROOF_OCTETS = 167;
 /** The array heads, domains, generation and profile of the two items. */
-const EVALUATION_ENVELOPE = new Writer().head(4, 8).text("rhizomatic.evaluation").head(0, 2).text("preview.1").finish();
-const REPLAY_ENVELOPE = new Writer().head(4, 5).text("rhizomatic.replay").head(0, 2).text("preview.1").finish();
+const EVALUATION_ENVELOPE = envelope(8, "rhizomatic.evaluation");
+const REPLAY_ENVELOPE = envelope(5, "rhizomatic.replay");
 const REPLAY_OCTETS = REPLAY_ENVELOPE.length + 2 * 34;
-
-/** Unsigned octet order, a proper prefix first. Returns the order and the octets examined. */
-function compare(a: Uint8Array, b: Uint8Array): [order: number, examined: number] {
-  const n = Math.min(a.length, b.length);
-  let i = 0;
-  while (i < n && a[i] === b[i]) i += 1;
-  if (i < n) return [a[i]! - b[i]!, i + 1];
-  return [a.length - b.length, i];
-}
-
-/**
- * A stable bottom-up balanced merge sort of positions 0 … N − 1 by their byte strings. One round
- * examines at most N + B octets, B the total octets, over ceil(log2 N) rounds.
- */
-function mergeOrder(keys: readonly Uint8Array[], charge: (examined: number) => void): Int32Array {
-  let a = Int32Array.from({ length: keys.length }, (_, i) => i);
-  let b = new Int32Array(keys.length);
-  for (let width = 1; width < a.length; width *= 2) {
-    for (let lo = 0; lo < a.length; lo += 2 * width) {
-      const mid = Math.min(lo + width, a.length);
-      const hi = Math.min(lo + 2 * width, a.length);
-      let i = lo;
-      let j = mid;
-      let k = lo;
-      while (i < mid && j < hi) {
-        const [s, examined] = compare(keys[a[i]!]!, keys[a[j]!]!);
-        charge(examined);
-        b[k++] = s <= 0 ? a[i++]! : a[j++]!;
-      }
-      while (i < mid) b[k++] = a[i++]!;
-      while (j < hi) b[k++] = a[j++]!;
-    }
-    [a, b] = [b, a];
-  }
-  return a;
-}
 
 /**
  * The distinct bound column positions of one binding (15 §1, docs/alg2/4-17-retain-replay.md and
@@ -401,18 +348,15 @@ export function orderNames(
     prepared(name.length);
     return name;
   });
-  const order = mergeOrder(names, compared);
+  const order = orderOctets(names, compared);
   for (let i = 1; i < order.length; i += 1) {
-    const [s, examined] = compare(names[order[i - 1]!]!, names[order[i]!]!);
+    const [s, examined] = compareOctets(names[order[i - 1]!]!, names[order[i]!]!);
     compared(examined);
     // Table names are distinct; one name, one column.
     if (s === 0) throw new Error("two bound columns share one name");
   }
   return { names, order };
 }
-
-/** Unsigned octet order of two byte strings, a proper prefix first, with the octets examined. */
-export { compare as compareOctets };
 
 /**
  * Bound, write and check the evaluation (15 §§1–2), then the Replay (15 §3), and seal the record.
@@ -491,7 +435,7 @@ export function assembleReplay(key: unknown, parts: ReplayParts, limits: RetainL
   occurrenceStart[total] = proofs.length;
   for (const proof of proofs) if (proof.length !== PROOF_OCTETS) throw new Error("an accepted author proof has 167 octets");
   c.appearances += proofs.length;
-  const byProof = mergeOrder(proofs, (examined) => {
+  const byProof = orderOctets(proofs, (examined) => {
     c.proofComparisons++;
     c.proofCompared += examined;
   });
@@ -503,7 +447,7 @@ export function assembleReplay(key: unknown, parts: ReplayParts, limits: RetainL
     const o = byProof[j]!;
     let same = false;
     if (j > 0) {
-      const [s, examined] = compare(proofs[byProof[j - 1]!]!, proofs[o]!);
+      const [s, examined] = compareOctets(proofs[byProof[j - 1]!]!, proofs[o]!);
       c.proofComparisons++;
       c.proofCompared += examined;
       same = s === 0;

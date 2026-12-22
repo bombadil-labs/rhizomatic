@@ -13,15 +13,18 @@ import { basisDigest, isBasis, type BasisItem } from "./basis.ts";
 import { requireCallsKey } from "./keys.ts";
 import { identityDigest, identityKind, isInvocationIdentity, type InvocationIdentity } from "./invocation.ts";
 import {
-  evaluationContext, evaluationInvocation, evaluationQuestion, evaluationRequests, evaluationRevision, evaluationRevisions, extent, isReplayItem,
-  replayBasis, replayEvaluation, replayItemDigest, replayItemKind, type ReplayItem,
+  evaluationContext, evaluationInvocation, evaluationQuestion, evaluationRequests, evaluationRevision, evaluationRevisions, isReplayItem, replayBasis,
+  replayEvaluation, replayItemDigest, replayItemKind, type ReplayItem,
 } from "./replay.ts";
-import { boundColumns, compareOctets, orderNames } from "./retain.ts";
-import { compareRootWith, loweredRoot, ROOT_LIMITS, RootWork, type RootBinding, type RootLimits } from "./root.ts";
+import { boundColumns, orderNames } from "./retain.ts";
+import { compareRootWith, loweredRoot, RootWork, type RootBinding, type RootLimits } from "./root.ts";
 import { lowered, PROGRAM_LIMITS, type BoundRoot, type ProgramLimits } from "./program.ts";
 import { prefixRevision, RequestWork, sizeKeyQuestion, type Request } from "../request.ts";
 import { ExecutionLimit } from "../restricted.ts";
 import { isRecordValue, isValue, sameCanonical, ValueWork, type Value } from "../value.ts";
+import { compareOctets, sameOctets, suppliedView } from "./octets.ts";
+import { exposeCounts } from "./counts.ts";
+import { lowerLimits, position } from "./host.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -36,15 +39,7 @@ export const QUESTION_LIMITS: QuestionLimits = Object.freeze({ questions: 16_777
 
 /** Each supplied limit is a nonnegative integer no greater than the default. For tests. */
 export function loweredQuestion(limits: unknown): QuestionLimits {
-  if (limits === QUESTION_LIMITS) return QUESTION_LIMITS;
-  if (typeof limits !== "object" || limits === null) throw new TypeError("limits must be an object");
-  const out: Record<string, number> = {};
-  for (const k of Object.keys(QUESTION_LIMITS) as (keyof QuestionLimits)[]) {
-    const n: unknown = (limits as Record<string, unknown>)[k];
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > QUESTION_LIMITS[k]) throw new TypeError("a private limit can only be lowered");
-    out[k] = n;
-  }
-  return Object.freeze(out as unknown as QuestionLimits);
+  return lowerLimits(QUESTION_LIMITS, limits);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -52,17 +47,26 @@ export function loweredQuestion(limits: unknown): QuestionLimits {
 
 function counters() {
   return {
+    /** Checks begun after every host argument passed; matches; negative answers. */
     checks: 0, matches: 0, negatives: 0,
+    /** 32-octet digest comparisons and the octets they examined, through the first difference. */
     digestComparisons: 0, digestOctets: 0,
+    /** Context comparisons begun. */
     contexts: 0,
+    /** Bindings begun after the selection and batch flag passed, and those refused. */
     bindings: 0, refusals: 0,
+    /** Bound name appearances examined, distinct names, their prepared UTF-8 octets, and the ordering comparisons with their octets. */
     appearances: 0, names: 0, nameOctets: 0, nameComparisons: 0, nameCompared: 0,
+    /** Comparisons with the received revision list (the count, each name, each revision) and the octets examined. */
     revisionComparisons: 0, revisionCompared: 0,
+    /** Questions sized, questions built and the octets charged to the allowance. */
     questions: 0, built: 0, questionOctets: 0,
+    /** Positions sealed in descriptions, inspections by position and the positions they examined. */
     links: 0, lookups: 0, positions: 0,
   };
 }
 type Counters = ReturnType<typeof counters>;
+export interface QuestionWork extends Readonly<Counters> {}
 let countsOf: (meter: unknown) => Counters;
 let rootOfMeter: (meter: QuestionWork) => RootWork;
 let valueOfMeter: (meter: QuestionWork) => ValueWork;
@@ -82,6 +86,7 @@ export class QuestionWork {
   readonly #request = new RequestWork();
 
   static {
+    exposeCounts(QuestionWork, counters(), (m: QuestionWork) => m.#counts);
     countsOf = (meter) => {
       if (typeof meter !== "object" || meter === null || !(#counts in meter)) throw new TypeError("the meter must be a QuestionWork");
       return (meter as QuestionWork).#counts;
@@ -97,35 +102,6 @@ export class QuestionWork {
   get value() { return this.#value; }
   /** The key schema checks, the temporary key pairs and every q written. */
   get request() { return this.#request; }
-  /** Checks begun after every host argument passed; matches; negative answers. */
-  get checks() { return this.#counts.checks; }
-  get matches() { return this.#counts.matches; }
-  get negatives() { return this.#counts.negatives; }
-  /** 32-octet digest comparisons and the octets they examined, through the first difference. */
-  get digestComparisons() { return this.#counts.digestComparisons; }
-  get digestOctets() { return this.#counts.digestOctets; }
-  /** Context comparisons begun. */
-  get contexts() { return this.#counts.contexts; }
-  /** Bindings begun after the selection and batch flag passed, and those refused. */
-  get bindings() { return this.#counts.bindings; }
-  get refusals() { return this.#counts.refusals; }
-  /** Bound name appearances examined, distinct names, their prepared UTF-8 octets, and the ordering comparisons with their octets. */
-  get appearances() { return this.#counts.appearances; }
-  get names() { return this.#counts.names; }
-  get nameOctets() { return this.#counts.nameOctets; }
-  get nameComparisons() { return this.#counts.nameComparisons; }
-  get nameCompared() { return this.#counts.nameCompared; }
-  /** Comparisons with the received revision list (the count, each name, each revision) and the octets examined. */
-  get revisionComparisons() { return this.#counts.revisionComparisons; }
-  get revisionCompared() { return this.#counts.revisionCompared; }
-  /** Questions sized, questions built and the octets charged to the allowance. */
-  get questions() { return this.#counts.questions; }
-  get built() { return this.#counts.built; }
-  get questionOctets() { return this.#counts.questionOctets; }
-  /** Positions sealed in descriptions, inspections by position and the positions they examined. */
-  get links() { return this.#counts.links; }
-  get lookups() { return this.#counts.lookups; }
-  get positions() { return this.#counts.positions; }
 
   /** An independent snapshot of this meter's own counts; root, value and request give theirs. */
   toJSON() {
@@ -178,10 +154,6 @@ function descriptionOf(x: unknown): DescriptionState {
   if (s === null) throw new TypeError("expected a ReplayQuestion");
   return s;
 }
-function position(i: unknown, length: number): number {
-  if (typeof i !== "number" || !Number.isInteger(i) || i < 0 || i >= length) throw new RangeError("a position is within the description");
-  return i;
-}
 
 /** Whether x is a genuine description. Reads no caller-defined property. */
 export function isReplayQuestion(x: unknown): x is ReplayQuestion { return openDescription(x) !== null; }
@@ -200,7 +172,7 @@ export function questionRequests(x: ReplayQuestion): number { return description
 export function questionRevisionColumn(x: ReplayQuestion, i: number, meter: QuestionWork = new QuestionWork()): number {
   const c = countsOf(meter);
   const s = descriptionOf(x);
-  const j = s.columns[position(i, s.columns.length)]!;
+  const j = s.columns[position(i, s.columns.length, "description")]!;
   c.lookups++;
   c.positions++;
   return j;
@@ -215,7 +187,7 @@ export function questionRequest(x: ReplayQuestion, p: number, meter: QuestionWor
 } {
   const c = countsOf(meter);
   const s = descriptionOf(x);
-  const k = position(p, s.questions.length);
+  const k = position(p, s.questions.length, "description");
   c.lookups++;
   c.positions++;
   return { revision: s.requestRevisions[k]!, column: s.requestColumns[k]!, question: s.questions[k]! };
@@ -246,15 +218,9 @@ export interface Begun {
 /** Exact octets through the first difference; a digest comparison. */
 function sameDigest(c: Counters, a: Uint8Array, b: Uint8Array): boolean {
   c.digestComparisons++;
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i += 1) {
-    if (a[i] !== b[i]) {
-      c.digestOctets += i + 1;
-      return false;
-    }
-  }
-  c.digestOctets += a.length;
-  return true;
+  const [same, examined] = sameOctets(a, b);
+  c.digestOctets += examined;
+  return same;
 }
 
 /**
@@ -273,11 +239,11 @@ export function beginQuestion(
   requireCallsKey(key);
   const c = countsOf(meter);
   const limits = loweredQuestion(requested);
-  const rl = rootLimits === ROOT_LIMITS ? ROOT_LIMITS : loweredRoot(rootLimits);
+  const rl = loweredRoot(rootLimits);
   const pl = programLimits === PROGRAM_LIMITS ? PROGRAM_LIMITS : lowered(programLimits);
-  const want = extent(expected, "an expected Replay digest");
+  const want = suppliedView(expected, "an expected Replay digest");
   if (want.length !== 32) throw new TypeError("an expected Replay digest has exactly 32 octets");
-  const digest = new Uint8Array(new Uint8Array(want.buffer, want.offset, 32));
+  const digest = new Uint8Array(want);
   if (!isReplayItem(replay) || replayItemKind(replay) !== "replay") throw new TypeError("expected a Replay item");
   if (!isReplayItem(evaluation) || replayItemKind(evaluation) !== "evaluation") throw new TypeError("expected an evaluation item");
   if (!isBasis(basis)) throw new TypeError("expected a BasisItem");

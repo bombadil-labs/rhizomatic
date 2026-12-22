@@ -11,17 +11,11 @@
 // A semantic refusal is a returned reason. A forged handle or meter is a TypeError. A local limit
 // throws ExecutionLimit with no partial result. Unrelated host errors propagate.
 
-import { isUint8Array } from "node:util/types";
-import {
-  decodeAssertion,
-  encodeAssertion,
-  GENERATION,
-  PROFILE,
-  type AssertionBody,
-  type DecodeRefusal,
-} from "./assertion.ts";
+import { decodeAssertion, encodeAssertion, GENERATION, PROFILE, type AssertionBody, type DecodeRefusal } from "./assertion.ts";
 import { decodeRequest, encodeRequest, isRequest, type Request, RequestWork } from "./request.ts";
 import { compareBytes, ExecutionLimit, framed, itemEnd, Reader, Work } from "./restricted.ts";
+import { headSize, ItemWriter, stringSize, textSize } from "./internal/wire.ts";
+import { extent, owned } from "./internal/octets.ts";
 
 export const RECEIPT_ROLE = "rhizomatic.coverage";
 export const OBSERVATION_ROLE = "rhizomatic.observation";
@@ -151,12 +145,6 @@ function meterOf(meter: EvidenceWork): EvidenceWork {
 // ---------------------------------------------------------------------------------------------
 // Sizes
 
-const ascii = (s: string) => s.length; // every fixed Text here is ASCII
-function headSize(argument: number): number {
-  return argument < 24 ? 1 : argument < 0x100 ? 2 : argument < 0x10000 ? 3 : argument < 0x100000000 ? 5 : 9;
-}
-const textSize = (s: string) => headSize(ascii(s)) + ascii(s);
-
 /**
  * Everything in the body but the contents byte string and its head: the array head, domain,
  * binding, 32-octet author, three absent times, the one-pointer list, the pointer head, its role,
@@ -174,7 +162,7 @@ class Size {
     this.#fixed = fixedOuter(role);
   }
   get total(): number {
-    return this.#fixed + headSize(this.inner) + this.inner;
+    return this.#fixed + stringSize(this.inner);
   }
   add(octets: number): void {
     this.inner += octets;
@@ -184,57 +172,20 @@ class Size {
   }
 }
 
-/** Writes the inner array into storage of the exact measured size. */
-class Out {
-  at = 0;
-  readonly bytes: Uint8Array;
-  constructor(size: number) {
-    this.bytes = new Uint8Array(size);
-  }
-  raw(b: Uint8Array): void {
-    this.bytes.set(b, this.at);
-    this.at += b.length;
-  }
-  head(major: number, argument: number): void {
-    const top = major << 5;
-    if (argument < 24) {
-      this.bytes[this.at++] = top | argument;
-      return;
-    }
-    const w = argument < 0x100 ? 1 : argument < 0x10000 ? 2 : 4;
-    this.bytes[this.at++] = top | (24 + Math.log2(w));
-    for (let i = w - 1, a = argument; i >= 0; i -= 1, a = Math.floor(a / 256)) this.bytes[this.at + i] = a & 0xff;
-    this.at += w;
-  }
-  bstr(b: Uint8Array): void {
-    this.head(2, b.length);
-    this.raw(b);
-  }
-}
-
 // ---------------------------------------------------------------------------------------------
 // Construction
 
 const INVALID = Object.freeze({ ok: false, reason: "invalid-fields" } as const);
 
-/** The real view extent of a caller Uint8Array, read once, or null for another kind of value. */
-function extent(value: unknown): number | null {
-  if (!isUint8Array(value)) return null;
-  return Reflect.get(Uint8Array.prototype, "length", value) as number;
-}
-
 /** A private copy of exactly length octets from the real view, charged as supplied and copied. */
-function own(m: EvidenceWork, value: Uint8Array, length: number): Uint8Array {
-  const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", value);
-  const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", value);
+function own(m: EvidenceWork, value: unknown, length: number): Uint8Array {
   EvidenceWork.supply(m, length);
-  Work.copy(EvidenceWork.budget(m), length);
-  return new Uint8Array(new Uint8Array(buffer, offset, length));
+  return owned(EvidenceWork.budget(m), value, length);
 }
 
 /** A private copy of a 32-octet Key, Ref or digest, or null. */
 function fixed32(m: EvidenceWork, value: unknown): Uint8Array | null {
-  return extent(value) === 32 ? own(m, value as Uint8Array, 32) : null;
+  return extent(value) === 32 ? own(m, value, 32) : null;
 }
 
 /** Handles first: the meter, the input object, then the checked Request. */
@@ -304,11 +255,11 @@ export function makeReceipt(input: ReceiptInput, meter: EvidenceWork = new Evide
   }
   size.add(answer === null ? 1 : 34);
 
-  const out = new Out(size.inner);
+  const out = new ItemWriter(new Uint8Array(size.inner));
   out.head(4, 3);
   out.raw(q);
   out.head(0, qual);
-  if (answer === null) out.bytes[out.at++] = 0xf6;
+  if (answer === null) out.head(7, 22);
   else out.bstr(answer);
   return finish(m, size, author, RECEIPT_ROLE, out.bytes);
 }
@@ -336,8 +287,8 @@ export function makeObservation(input: ObservationInput, meter: EvidenceWork = n
   const tokenLength = extent(suppliedToken);
   if (tokenLength === null || tokenLength === 0) return INVALID;
   // Even an empty list needs a one-octet array head. Reserve it before copying the token.
-  size.add(headSize(tokenLength) + tokenLength + 1);
-  const token = own(m, suppliedToken as Uint8Array, tokenLength);
+  size.add(stringSize(tokenLength) + 1);
+  const token = own(m, suppliedToken, tokenLength);
 
   const members: unknown = fields.members;
   if (!Array.isArray(members)) return INVALID;
@@ -346,7 +297,7 @@ export function makeObservation(input: ObservationInput, meter: EvidenceWork = n
   if (count > MAX_MEMBERS) throw new ExecutionLimit(`an observation exceeds ${MAX_MEMBERS} members`);
   size.add(headSize(count) - 1 + 34 * count);
 
-  const out = new Out(size.inner);
+  const out = new ItemWriter(new Uint8Array(size.inner));
   out.head(4, 4);
   out.raw(q);
   out.bstr(issuer);
@@ -398,13 +349,7 @@ export function decodeEvidence(
   const work = EvidenceWork.budget(m);
   // One private snapshot, shared storage or not: everything below reads, hashes and returns it.
   const snapshot = own(m, bytes, length);
-  let pin: Uint8Array | undefined;
-  if (expectedRef !== undefined) {
-    const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", expectedRef);
-    const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", expectedRef);
-    Work.copy(work, 32);
-    pin = new Uint8Array(new Uint8Array(buffer, offset, 32));
-  }
+  const pin = expectedRef === undefined ? undefined : owned(work, expectedRef, 32);
 
   const accepted = decodeAssertion(snapshot, pin, work);
   if (!accepted.ok) return accepted;

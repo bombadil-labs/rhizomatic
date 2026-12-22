@@ -12,23 +12,23 @@ import { assembleStrict, type StrictRead } from "../strict.ts";
 import { assembleReports, type ProbeReports } from "../probe.ts";
 import {
   buildPointerUnion, hasType, isValue, makeValue, MAX_NODES, reachedRefs, RULE_LIMITS, requireBoundRule, setSize, startSharedRules, startSourceRule,
-  type BoundRule, type Value, type ValueType,
+  type BoundRule, type Value,
 } from "../value.ts";
 import type { Position } from "./decisions.ts";
-import { arrayLength } from "./acquire.ts";
 import { CorrectWork } from "./correct-work.ts";
 import {
   responseValue, sequenceBounds, startSharedStepper, traverseDiscovery, traverseDiscoveryParts, traverseEndpoints, responseRows, type Acquirer, type PartsVisitRun, type Failure, type SharedStepper, type UseKind,
 } from "./decisions.ts";
 import { DemandsWork } from "./demands.ts";
 import { DiscoverWork } from "./discover-work.ts";
-import { demandsPerRef, indexParts, partitionMisses, type PartsRanges, type PartsState } from "./discover.ts";
+import { demandsPerRef, indexParts, partitionMisses, type PartsRanges, type PartsState, SEEDS_T, ROLES_T, POINTER_SET } from "./discover.ts";
 import { ResponseWork } from "./response.ts";
 import {
   DEFAULT_SEQUENCE_LIMITS, MAX_SEQUENCE_COLUMNS, prepareCheckedStepwise, prepareStepwise, readColumns, type CheckedColumns, type SequenceLimits,
 } from "./sequence.ts";
 import { SequenceWork } from "./sequence-work.ts";
 import { requireProgramKey, sharedKey } from "./keys.ts";
+import { arrayLength } from "./host.ts";
 
 /** An indexed strict read: its index, checked key Set and slot of distinct table positions. */
 export interface SharedRead {
@@ -61,19 +61,6 @@ export interface SharedLimits {
 }
 
 export const DEFAULT_SHARED_LIMITS: SharedLimits = Object.freeze({ sequence: DEFAULT_SEQUENCE_LIMITS, rule: RULE_LIMITS, pairNodes: MAX_NODES });
-
-const SEEDS_T: ValueType = { kind: "set", of: { kind: "record", fields: [["ref", { kind: "ref" }]] } };
-const POINTER_SET: ValueType = {
-  kind: "set",
-  of: {
-    kind: "record",
-    fields: [
-      ["ref", { kind: "ref" }], ["position", { kind: "number" }], ["role", { kind: "text" }],
-      ["target", { kind: "target" }], ["context", { kind: "option", of: { kind: "text" } }],
-    ],
-  },
-};
-const ROLES_T: ValueType = { kind: "set", of: { kind: "record", fields: [["role", { kind: "text" }]] } };
 
 type ReadPlan = {
   readonly kind: "read";

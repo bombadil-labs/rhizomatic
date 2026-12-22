@@ -21,26 +21,25 @@ export const EMPTY_SET: readonly P[] = Object.freeze([]);
 /** The payload of an empty List: one node. */
 export const EMPTY_LIST: readonly P[] = Object.freeze([]);
 
-const D_TEXT: Ty = SCALARS[2]!;
-export const D_REF: Ty = SCALARS[6]!;
-const D_TARGET: Ty = SCALARS[TARGET]!;
+/** REF under the name that basis-rule.ts imports. */
+export const D_REF = REF;
 export const recordTy = (names: readonly string[], types: readonly Ty[]): Ty =>
   Object.freeze({ k: RECORD, names: Object.freeze(names), types: Object.freeze(types) });
 /** Pointer of chapter 04 §2, its fields in name order: context, position, ref, role, target. */
-export const POINTER_TY = recordTy(["context", "position", "ref", "role", "target"], [Object.freeze({ k: OPTION, of: D_TEXT }), SCALARS[1]!, D_REF, D_TEXT, D_TARGET]);
-export const SEED_TY = recordTy(["ref"], [D_REF]);
-export const ROLE_TY = recordTy(["role"], [D_TEXT]);
-export const INCOMING_REF_KEY_TY = recordTy(["role", "target"], [D_TEXT, D_TARGET]);
+export const POINTER_TY = recordTy(["context", "position", "ref", "role", "target"], [optionOf(TEXT), NUMBER, REF, TEXT, SCALARS[TARGET]!]);
+export const SEED_TY = recordTy(["ref"], [REF]);
+export const ROLE_TY = recordTy(["role"], [TEXT]);
+export const INCOMING_REF_KEY_TY = recordTy(["role", "target"], [TEXT, SCALARS[TARGET]!]);
 export const KEYS_TY: Ty = Object.freeze({ k: SET, of: INCOMING_REF_KEY_TY });
 export const REF_VARIANT = 6;
 export const OCCURRENCE_VARIANT = 9;
 
 /** The pair record of an endpoint-free rule: {source Ref, target Ref}. */
-export const PAIR_TY = recordTy(["source", "target"], [D_REF, D_REF]);
+export const PAIR_TY = recordTy(["source", "target"], [REF, REF]);
 /** The Header record of 04 §2, fields in Text order. */
 export const HEADER_TY = recordTy(
   ["author", "authored", "generation", "lower", "profile", "ref", "upper"],
-  [SCALARS[7]!, optionOf(TIME), NUMBER, optionOf(TIME), D_TEXT, D_REF, optionOf(TIME)],
+  [SCALARS[7]!, optionOf(TIME), NUMBER, optionOf(TIME), TEXT, REF, optionOf(TIME)],
 );
 /** Payload position of ref in a Header. */
 export const HEADER_REF = 5;
