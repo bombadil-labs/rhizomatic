@@ -53,8 +53,9 @@ when it took effect.
   read-only objects and keep sealing only for input handles passed back in,
   such as `Value`. Measure the pass by deleted concepts, modules and exports.
 - **2026-12-22 · Briefs, comments, file size and budgets.** Slice briefs live
-  in their PR or issue, not in `docs/alg2/`. Comments state invariants, cost
-  bounds or required order and cite `spec/alg2/`, never a slice brief; no
+  in their PR or issue, not in `docs/alg2/`. A comment states an invariant
+  or a required order. It may cite `spec/alg2/`. It never refers to `docs/`,
+  a brief, a slice, a pull request or how the code came to be; no
   source file exceeds 2,000 lines; merge before adding; every fourth slice
   only merges and deletes.
 - **2026-12-18 · Safe npm installs and probes.** Run `npm` only with an
@@ -81,5 +82,11 @@ when it took effect.
   Federation is always container-to-container, and each operation uses a
   static configuration View ([containers.md](containers.md)). Start Unit 5
   with one local store a lab can reopen ([5-dogfood.md](5-dogfood.md)) before
-  live AT transport; Myk chooses the first curator, cleared export and
-  audience before real lab use.
+  live AT transport.
+- **2026-12-22 · First lab use (Myk).** Roll out to `engineering-lab` and
+  `research-lab` together: two users, each with their own container on one
+  shared store, and an overview across both for the lab director. The store
+  is its own unit of work. It starts when the cleanup is solid, and it comes
+  before Unit 5 lab use. Myk still clears each export before real inputs.
+- **2026-12-22 · Limits (Myk).** Keep one limit for each hazard, in service to
+  the product. A consumer may set the limits through one optional object.
