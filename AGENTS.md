@@ -56,7 +56,9 @@ Unit 5 waits for the consolidation pass. After one week the witness had 48,507 s
   Put a shared test helper in `typescript/test/helpers/`. Do not copy one into a test file.
 - **File size.** No source file exceeds 2,000 lines. Split by subject before a file reaches it.
 - **Comments.** A comment says what the code cannot say: an invariant, a cost bound, an order
-  that matters. It cites `spec/alg2`, never a slice brief. Do not restate the brief or the spec.
+  that matters. It may cite `spec/alg2` when that helps a reader of the code. It never refers to `docs/`, a
+  brief, a slice or unit number, a pull request, a decision record or how the code came to be.
+  Do not restate the spec.
 - **Briefs.** A slice brief lives in its PR or issue. A rule that outlives the slice goes into
   `spec/alg2` or `vectors/alg2`. Do not add files to `docs/alg2` for a slice.
 - **Trust boundary.** The package surface is the trust boundary (Myk, 22 December). The `exports`
