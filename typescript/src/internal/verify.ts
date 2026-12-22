@@ -19,6 +19,7 @@ import {
   type SideObservation, type SideStatus, type SupportLimits, type SupportReport, type SupportSide,
 } from "./support.ts";
 import { hexOf, sameOctets, suppliedView } from "./octets.ts";
+import { exposeCounts } from "./counts.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -87,12 +88,37 @@ function accumulate(into: Counts, source: ResultWork | SupportWork): void {
 
 function counters() {
   return {
-    checks: 0, textOctets: 0, copiedOctets: 0, sideFields: 0, siteSteps: 0, lookups: 0, views: 0,
-    suppliedOctets: 0, hashes: 0, hashedOctets: 0, equalities: 0, equalOctets: 0, decodes: 0,
-    recomputations: 0, comparedOctets: 0, results: {} as Counts, support: {} as Counts,
+    /** Checks begun, whatever the answer. */
+    checks: 0,
+    /** UTF-8 octets of host Texts measured, each appearance. */
+    textOctets: 0,
+    /** Octets copied: expected pins and digests, request digests and candidate snapshots. */
+    copiedOctets: 0,
+    /** Side fields compared with the report, up to the first difference. */
+    sideFields: 0,
+    /** Refusal steps compared with the report. */
+    siteSteps: 0,
+    /** Calls of the lookup. */
+    lookups: 0,
+    /** Candidate views snapshot. */
+    views: 0,
+    /** Octets of the candidate snapshots. */
+    suppliedOctets: 0,
+    /** SHA-256 calls over candidate snapshots, and their octets. */
+    hashes: 0, hashedOctets: 0,
+    /** Comparisons of a matching snapshot with its address's representative, and the octets compared. */
+    equalities: 0, equalOctets: 0,
+    /** Distinct items given to a fresh 4.2 reader. */
+    decodes: 0,
+    /** 4.3 calculations begun. */
+    recomputations: 0,
+    /** Octets of the recomputed and supplied reports compared. */
+    comparedOctets: 0,
+    results: {} as Counts, support: {} as Counts,
   };
 }
 type Counters = ReturnType<typeof counters>;
+export interface VerifyWork extends Readonly<Omit<Counters, "results" | "support">> {}
 let meterOf: (meter: unknown) => Counters;
 
 /**
@@ -104,6 +130,8 @@ export class VerifyWork {
   readonly #counts = counters();
 
   static {
+    const { results: _r, support: _s, ...scalars } = counters();
+    exposeCounts(VerifyWork, scalars, (m: VerifyWork) => m.#counts);
     meterOf = (meter) => {
       if (typeof meter !== "object" || meter === null || !(#counts in meter)) {
         throw new TypeError("the meter must be a VerifyWork");
@@ -112,34 +140,6 @@ export class VerifyWork {
     };
   }
 
-  /** Checks begun, whatever the answer. */
-  get checks() { return this.#counts.checks; }
-  /** UTF-8 octets of host Texts measured, each appearance. */
-  get textOctets() { return this.#counts.textOctets; }
-  /** Octets copied: expected pins and digests, request digests and candidate snapshots. */
-  get copiedOctets() { return this.#counts.copiedOctets; }
-  /** Side fields compared with the report, up to the first difference. */
-  get sideFields() { return this.#counts.sideFields; }
-  /** Refusal steps compared with the report. */
-  get siteSteps() { return this.#counts.siteSteps; }
-  /** Calls of the lookup. */
-  get lookups() { return this.#counts.lookups; }
-  /** Candidate views snapshot. */
-  get views() { return this.#counts.views; }
-  /** Octets of the candidate snapshots. */
-  get suppliedOctets() { return this.#counts.suppliedOctets; }
-  /** SHA-256 calls over candidate snapshots, and their octets. */
-  get hashes() { return this.#counts.hashes; }
-  get hashedOctets() { return this.#counts.hashedOctets; }
-  /** Comparisons of a matching snapshot with its address's representative, and the octets compared. */
-  get equalities() { return this.#counts.equalities; }
-  get equalOctets() { return this.#counts.equalOctets; }
-  /** Distinct items given to a fresh 4.2 reader. */
-  get decodes() { return this.#counts.decodes; }
-  /** 4.3 calculations begun. */
-  get recomputations() { return this.#counts.recomputations; }
-  /** Octets of the recomputed and supplied reports compared. */
-  get comparedOctets() { return this.#counts.comparedOctets; }
   /** The summed ResultWork counts of every reader, including their own copies and hashes. */
   get results(): Counts { return structuredClone(this.#counts.results); }
   /** The summed SupportWork counts of every recomputation, including their own copies and hashes. */

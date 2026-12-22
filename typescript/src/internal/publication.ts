@@ -16,6 +16,7 @@ import {
 import { ProgramWork } from "./program-work.ts";
 import { requireExportKey } from "./export.ts";
 import { suppliedView } from "./octets.ts";
+import { exposeCounts } from "./counts.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -58,20 +59,33 @@ export function loweredPublication(limits: unknown): PublicationLimits {
 
 function counters() {
   return {
+    /** Entries begun after the meter (and lookup) passed: admitPublication and selectPublications. */
     admissionCalls: 0, selectionCalls: 0,
+    /** Owned byte snapshots (root pin, each Ref, pin and assertion) and the octets copied into them. */
     snapshots: 0, copiedOctets: 0,
-    choices: 0, ordinals: 0, pathComparisons: 0, ordinalPairs: 0,
+    /** Choices and import ordinals snapshotted. */
+    choices: 0, ordinals: 0,
+    /** Path comparisons made while sorting, and ordinal pairs examined inside them. */
+    pathComparisons: 0, ordinalPairs: 0,
+    /** Admissions attempted, and those that gave a publication. */
     admissions: 0, admitted: 0,
-    assertionBodies: 0, assertionFramedOctets: 0, assertionHashes: 0, assertionHashedOctets: 0, assertionCopiedOctets: 0,
-    fractionUnits: 0,
-    pointerVisits: 0, contentsHashes: 0, contentsHashedOctets: 0,
-    resolutions: 0, resolutionRefusals: 0, lookups: 0, views: 0, suppliedOctets: 0, framedBodies: 0, bodiesChecked: 0,
-    importEdges: 0, graphBodies: 0, programSyntax: 0, programDeclarations: 0,
-    programHashes: 0, programHashedOctets: 0, programFramedOctets: 0, programCopiedOctets: 0, programFractions: 0,
+    /** Assertion reader work: bodies decoded, octets framed, Ref hashes and their octets, copies
+     * made by the reader, and fraction units. */
+    assertionBodies: 0, assertionFramedOctets: 0, assertionHashes: 0, assertionHashedOctets: 0, assertionCopiedOctets: 0, fractionUnits: 0,
+    /** Pointers inspected for the program role. */
+    pointerVisits: 0,
+    /** Contents hashes and their octets. A zero-length hash counts one hash of zero octets. */
+    contentsHashes: 0, contentsHashedOctets: 0,
+    /** Resolver work (3.41), from one fresh ProgramWork per resolution. */
+    resolutions: 0, resolutionRefusals: 0, lookups: 0, views: 0, suppliedOctets: 0, framedBodies: 0, bodiesChecked: 0, importEdges: 0, graphBodies: 0,
+    programSyntax: 0, programDeclarations: 0, programHashes: 0, programHashedOctets: 0, programFramedOctets: 0, programCopiedOctets: 0,
+    programFractions: 0,
+    /** Path steps attempted (a missing edge counts one), destination pins checked and links sealed. */
     pathSteps: 0, destinationChecks: 0, links: 0,
   };
 }
 type Counters = ReturnType<typeof counters>;
+export interface PublicationWork extends Readonly<Counters> {}
 let countsOf: (meter: unknown) => Counters;
 
 /**
@@ -84,61 +98,12 @@ export class PublicationWork {
   readonly #counts = counters();
 
   static {
+    exposeCounts(PublicationWork, counters(), (m: PublicationWork) => m.#counts);
     countsOf = (meter) => {
       if (typeof meter !== "object" || meter === null || !(#counts in meter)) throw new TypeError("the meter must be a PublicationWork");
       return (meter as PublicationWork).#counts;
     };
   }
-
-  /** Entries begun after the meter (and lookup) passed: admitPublication and selectPublications. */
-  get admissionCalls() { return this.#counts.admissionCalls; }
-  get selectionCalls() { return this.#counts.selectionCalls; }
-  /** Owned byte snapshots (root pin, each Ref, pin and assertion) and the octets copied into them. */
-  get snapshots() { return this.#counts.snapshots; }
-  get copiedOctets() { return this.#counts.copiedOctets; }
-  /** Choices and import ordinals snapshotted. */
-  get choices() { return this.#counts.choices; }
-  get ordinals() { return this.#counts.ordinals; }
-  /** Path comparisons made while sorting, and ordinal pairs examined inside them. */
-  get pathComparisons() { return this.#counts.pathComparisons; }
-  get ordinalPairs() { return this.#counts.ordinalPairs; }
-  /** Admissions attempted, and those that gave a publication. */
-  get admissions() { return this.#counts.admissions; }
-  get admitted() { return this.#counts.admitted; }
-  /** Assertion reader work: bodies decoded, octets framed, Ref hashes and their octets, copies
-   * made by the reader, and fraction units. */
-  get assertionBodies() { return this.#counts.assertionBodies; }
-  get assertionFramedOctets() { return this.#counts.assertionFramedOctets; }
-  get assertionHashes() { return this.#counts.assertionHashes; }
-  get assertionHashedOctets() { return this.#counts.assertionHashedOctets; }
-  get assertionCopiedOctets() { return this.#counts.assertionCopiedOctets; }
-  get fractionUnits() { return this.#counts.fractionUnits; }
-  /** Pointers inspected for the program role. */
-  get pointerVisits() { return this.#counts.pointerVisits; }
-  /** Contents hashes and their octets. A zero-length hash counts one hash of zero octets. */
-  get contentsHashes() { return this.#counts.contentsHashes; }
-  get contentsHashedOctets() { return this.#counts.contentsHashedOctets; }
-  /** Resolver work (3.41), from one fresh ProgramWork per resolution. */
-  get resolutions() { return this.#counts.resolutions; }
-  get resolutionRefusals() { return this.#counts.resolutionRefusals; }
-  get lookups() { return this.#counts.lookups; }
-  get views() { return this.#counts.views; }
-  get suppliedOctets() { return this.#counts.suppliedOctets; }
-  get framedBodies() { return this.#counts.framedBodies; }
-  get bodiesChecked() { return this.#counts.bodiesChecked; }
-  get importEdges() { return this.#counts.importEdges; }
-  get graphBodies() { return this.#counts.graphBodies; }
-  get programSyntax() { return this.#counts.programSyntax; }
-  get programDeclarations() { return this.#counts.programDeclarations; }
-  get programHashes() { return this.#counts.programHashes; }
-  get programHashedOctets() { return this.#counts.programHashedOctets; }
-  get programFramedOctets() { return this.#counts.programFramedOctets; }
-  get programCopiedOctets() { return this.#counts.programCopiedOctets; }
-  get programFractions() { return this.#counts.programFractions; }
-  /** Path steps attempted (a missing edge counts one), destination pins checked and links sealed. */
-  get pathSteps() { return this.#counts.pathSteps; }
-  get destinationChecks() { return this.#counts.destinationChecks; }
-  get links() { return this.#counts.links; }
 
   toJSON() {
     return { ...this.#counts };

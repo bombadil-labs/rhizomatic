@@ -22,6 +22,7 @@ import { compareOctets, sameOctets } from "./octets.ts";
 import {
   checkedDigest, compareSpans, countScan, fault, itemInput, readPair, readShape, readText, refusals, settleItem, snapshotItem, type Span,
 } from "./items.ts";
+import { exposeCounts } from "./counts.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -73,17 +74,38 @@ export function loweredBasis(limits: unknown): BasisLimits {
 function counters() {
   return {
     ...invocationCounters(),
-    // Basis entries and their checks.
-    sequences: 0, parameterOrdinals: 0, requests: 0, keys: 0, requestNodes: 0, tripleComparisons: 0, tripleOctets: 0,
-    issuers: 0, issuerComparisons: 0, issuerOctets: 0, unavailable: 0, commitmentsOnly: 0, rows: 0,
-    fields: 0, labelComparisons: 0, commitments: 0, commitmentOctets: 0,
-    // Equality of two items and explicit projections, separately.
+    /** Variable-length sequence heads outside typed pairs, including the head that crosses a ceiling. */
+    sequences: 0,
+    /** Parameter ordinals of the argument entries. */
+    parameterOrdinals: 0,
+    /** Request entries read, keys checked and expanded nodes of keys and strict responses added. */
+    requests: 0, keys: 0, requestNodes: 0,
+    /** Adjacent triple comparisons and the name, index and key octets they examined. */
+    tripleComparisons: 0, tripleOctets: 0,
+    /** Issuer appearances read, adjacent issuer comparisons and the key octets they examined. */
+    issuers: 0, issuerComparisons: 0, issuerOctets: 0,
+    /** Responses read by form. */
+    unavailable: 0, commitmentsOnly: 0, rows: 0,
+    /** Result fields read in both records, and label comparisons for order and disjointness. */
+    fields: 0, labelComparisons: 0,
+    /** The strict commitments among the hashes, and their octets (29-octet prefix, type and payload). */
+    commitments: 0, commitmentOctets: 0,
+    /** Item comparisons and the octets examined, through the first difference inclusive. */
     equalities: 0, equalityOctets: 0,
-    projections: 0, projectedOctets: 0, projectionCopied: 0, projectionFramed: 0, projectionHashes: 0, projectionHashed: 0,
-    projectionTypeNodes: 0, projectionValueNodes: 0, projectionFractions: 0, projectionFields: 0,
+    /** Explicit projections, the Candidates octets assembled, and the work of each fresh result reader
+     * and projection: octets copied, framed and hashed, SHA-256 calls, typed nodes, fraction units
+     * and fields. */
+    projections: 0, projectedOctets: 0, projectionCopied: 0, projectionFramed: 0, projectionHashes: 0, projectionHashed: 0, projectionTypeNodes: 0,
+    projectionValueNodes: 0, projectionFractions: 0, projectionFields: 0,
   };
 }
 type Counters = ReturnType<typeof counters>;
+type Shown = Omit<Counters, "roots" | "calls" | "selected" | "designated" | "disjointSteps">;
+/** A Basis has no domain choice, no call and no selection, so those invocation counters stay out of its meter. */
+function shown({ roots: _r, calls: _c, selected: _s, designated: _d, disjointSteps: _j, ...rest }: Counters): Shown {
+  return rest;
+}
+export interface BasisWork extends Readonly<Shown> {}
 let countsOf: (meter: unknown) => Counters;
 
 /**
@@ -97,107 +119,15 @@ export class BasisWork {
   readonly #counts = counters();
 
   static {
+    exposeCounts(BasisWork, shown(counters()), (m: BasisWork) => m.#counts);
     countsOf = (meter) => {
       if (typeof meter !== "object" || meter === null || !(#counts in meter)) throw new TypeError("the meter must be a BasisWork");
       return (meter as BasisWork).#counts;
     };
   }
 
-  /** Items begun, after the host arguments passed. */
-  get items() { return this.#counts.items; }
-  /** The true extent of each input within the octet ceiling. */
-  get inputOctets() { return this.#counts.inputOctets; }
-  /** Octets copied: each input snapshot, each expected digest and the byte strings inside checked
-   * Values. Other byte fields are views into the owned snapshot. */
-  get copiedOctets() { return this.#counts.copiedOctets; }
-  /** Octets and items examined by framing: the whole item, then each embedded pair again. */
-  get framedOctets() { return this.#counts.framedOctets; }
-  get framedItems() { return this.#counts.framedItems; }
-  /** The extra framing scans of embedded pairs (arguments, keys, responses, both records) inside framedOctets. */
-  get pairScans() { return this.#counts.pairScans; }
-  get pairScanOctets() { return this.#counts.pairScanOctets; }
-  /** SHA-256 calls and octets: the whole item, once after shape, and each strict commitment. */
-  get hashes() { return this.#counts.hashes; }
-  get hashedOctets() { return this.#counts.hashedOctets; }
-  /** The strict commitments among those hashes, and their octets (29-octet prefix, type and payload). */
-  get commitments() { return this.#counts.commitments; }
-  get commitmentOctets() { return this.#counts.commitmentOctets; }
-  /** Typed work of every embedded pair (ValueWork): nodes, type checks, element comparisons and
-   * components, Text and byte octets, integer widths and fraction units. */
-  get typeNodes() { return this.#counts.typeNodes; }
-  get valueNodes() { return this.#counts.valueNodes; }
-  get typeChecks() { return this.#counts.typeChecks; }
-  get valueComparisons() { return this.#counts.valueComparisons; }
-  get valueComponents() { return this.#counts.valueComponents; }
-  get valueOctets() { return this.#counts.valueOctets; }
-  get valueWidths() { return this.#counts.valueWidths; }
-  get fractions() { return this.#counts.fractions; }
-  /** Variable-length sequence heads outside typed pairs, including the head that crosses a ceiling. */
-  get sequences() { return this.#counts.sequences; }
-  /** Publication entries and the ordinals of each kind of path. */
-  get publications() { return this.#counts.publications; }
-  get importOrdinals() { return this.#counts.importOrdinals; }
-  get callOrdinals() { return this.#counts.callOrdinals; }
-  /** Argument entries read, their parameter ordinals and their nodes added to the aggregate. */
-  get arguments() { return this.#counts.arguments; }
-  get parameterOrdinals() { return this.#counts.parameterOrdinals; }
-  get argumentNodes() { return this.#counts.argumentNodes; }
-  /** Slots, component appearances, restrictions, retained entries, narrowings and cutoff triples. */
-  get slots() { return this.#counts.slots; }
-  get components() { return this.#counts.components; }
-  get restrictions() { return this.#counts.restrictions; }
-  get retained() { return this.#counts.retained; }
-  get narrowings() { return this.#counts.narrowings; }
-  get cutoffs() { return this.#counts.cutoffs; }
-  /** Encoded octets of every integer read outside typed pairs, and integer order comparisons. */
-  get integerOctets() { return this.#counts.integerOctets; }
-  get orderComparisons() { return this.#counts.orderComparisons; }
-  /** Root and narrowing name index operations, their UTF-8 octets, branch lookups and octets
-   * compared within edges, then repeated components compared with their representative. */
-  get nameChecks() { return this.#counts.nameChecks; }
-  get nameOctets() { return this.#counts.nameOctets; }
-  get nameBranches() { return this.#counts.nameBranches; }
-  get nameComparedOctets() { return this.#counts.nameComparedOctets; }
-  get componentComparisons() { return this.#counts.componentComparisons; }
-  get comparedOctets() { return this.#counts.comparedOctets; }
-  /** Request entries read, keys checked and expanded nodes of keys and strict responses added. */
-  get requests() { return this.#counts.requests; }
-  get keys() { return this.#counts.keys; }
-  get requestNodes() { return this.#counts.requestNodes; }
-  /** Adjacent triple comparisons and the name, index and key octets they examined. */
-  get tripleComparisons() { return this.#counts.tripleComparisons; }
-  get tripleOctets() { return this.#counts.tripleOctets; }
-  /** Issuer appearances read, adjacent issuer comparisons and the key octets they examined. */
-  get issuers() { return this.#counts.issuers; }
-  get issuerComparisons() { return this.#counts.issuerComparisons; }
-  get issuerOctets() { return this.#counts.issuerOctets; }
-  /** Responses read by form. */
-  get unavailable() { return this.#counts.unavailable; }
-  get commitmentsOnly() { return this.#counts.commitmentsOnly; }
-  get rows() { return this.#counts.rows; }
-  /** Result fields read in both records, and label comparisons for order and disjointness. */
-  get fields() { return this.#counts.fields; }
-  get labelComparisons() { return this.#counts.labelComparisons; }
-  /** Item comparisons and the octets examined, through the first difference inclusive. */
-  get equalities() { return this.#counts.equalities; }
-  get equalityOctets() { return this.#counts.equalityOctets; }
-  /** Explicit projections, the Candidates octets assembled, and the work of each fresh result reader
-   * and projection: octets copied, framed and hashed, SHA-256 calls, typed nodes, fraction units
-   * and fields. */
-  get projections() { return this.#counts.projections; }
-  get projectedOctets() { return this.#counts.projectedOctets; }
-  get projectionCopied() { return this.#counts.projectionCopied; }
-  get projectionFramed() { return this.#counts.projectionFramed; }
-  get projectionHashes() { return this.#counts.projectionHashes; }
-  get projectionHashed() { return this.#counts.projectionHashed; }
-  get projectionTypeNodes() { return this.#counts.projectionTypeNodes; }
-  get projectionValueNodes() { return this.#counts.projectionValueNodes; }
-  get projectionFractions() { return this.#counts.projectionFractions; }
-  get projectionFields() { return this.#counts.projectionFields; }
-
   toJSON() {
-    const { roots: _r, calls: _c, selected: _s, designated: _d, disjointSteps: _j, ...rest } = this.#counts;
-    return { ...rest };
+    return shown(this.#counts);
   }
 }
 

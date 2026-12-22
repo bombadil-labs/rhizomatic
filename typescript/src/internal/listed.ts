@@ -18,6 +18,7 @@ import { requestOctets, type Request } from "../request.ts";
 import { equal, ExecutionLimit, type Work } from "../restricted.ts";
 import { ValueWork } from "../value.ts";
 import { latin1, sameOctets } from "./octets.ts";
+import { exposeCounts } from "./counts.ts";
 export { requireListedKey } from "./keys.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -66,16 +67,24 @@ export function loweredListed(limits: unknown): ListedLimits {
 
 function counters() {
   return {
+    /** Checks begun after every host argument passed; passes; negative answers. */
     checks: 0, passes: 0, negatives: 0,
+    /** Roster callbacks begun; rosters snapshotted; roster comparisons begun, triples compared and octets examined. */
     rosterCalls: 0, rosters: 0, rosterComparisons: 0, triples: 0, rosterOctets: 0,
+    /** Recorded authentications indexed and the distinct Refs among them. */
     indexed: 0, groups: 0,
+    /** Resolver calls and those answered with null. */
     lookups: 0, absent: 0,
+    /** Additional proofs checked once each under chapter 03, and those supporting the claimed author. */
     additional: 0, supported: 0,
+    /** Distinct reached bodies, their occurrences and the links sealed into a description. */
     bodies: 0, occurrences: 0, links: 0,
+    /** Inspections by position and the positions they examined. */
     inspections: 0, positions: 0,
   };
 }
 type Counters = ReturnType<typeof counters>;
+export interface ListedWork extends Readonly<Counters> {}
 let countsOf: (meter: unknown) => Counters;
 let demandsOfMeter: (meter: ListedWork) => DemandsWork;
 
@@ -91,6 +100,7 @@ export class ListedWork {
   readonly #demands = new DemandsWork();
 
   static {
+    exposeCounts(ListedWork, counters(), (m: ListedWork) => m.#counts);
     countsOf = (meter) => {
       if (typeof meter !== "object" || meter === null || !(#counts in meter)) throw new TypeError("the meter must be a ListedWork");
       return (meter as ListedWork).#counts;
@@ -100,32 +110,6 @@ export class ListedWork {
 
   /** The 3.20 comparison: totals, coverage lookups, deliveries, hashes and verifications. */
   get demands() { return this.#demands; }
-  /** Checks begun after every host argument passed; passes; negative answers. */
-  get checks() { return this.#counts.checks; }
-  get passes() { return this.#counts.passes; }
-  get negatives() { return this.#counts.negatives; }
-  /** Roster callbacks begun; rosters snapshotted; roster comparisons begun, triples compared and octets examined. */
-  get rosterCalls() { return this.#counts.rosterCalls; }
-  get rosters() { return this.#counts.rosters; }
-  get rosterComparisons() { return this.#counts.rosterComparisons; }
-  get triples() { return this.#counts.triples; }
-  get rosterOctets() { return this.#counts.rosterOctets; }
-  /** Recorded authentications indexed and the distinct Refs among them. */
-  get indexed() { return this.#counts.indexed; }
-  get groups() { return this.#counts.groups; }
-  /** Resolver calls and those answered with null. */
-  get lookups() { return this.#counts.lookups; }
-  get absent() { return this.#counts.absent; }
-  /** Additional proofs checked once each under chapter 03, and those supporting the claimed author. */
-  get additional() { return this.#counts.additional; }
-  get supported() { return this.#counts.supported; }
-  /** Distinct reached bodies, their occurrences and the links sealed into a description. */
-  get bodies() { return this.#counts.bodies; }
-  get occurrences() { return this.#counts.occurrences; }
-  get links() { return this.#counts.links; }
-  /** Inspections by position and the positions they examined. */
-  get inspections() { return this.#counts.inspections; }
-  get positions() { return this.#counts.positions; }
 
   /** An independent snapshot of this meter's own counts; demands gives the comparison's. */
   toJSON() {

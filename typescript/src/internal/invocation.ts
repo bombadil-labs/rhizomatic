@@ -10,6 +10,7 @@ import { ExecutionLimit, memberWork, Reader, Work } from "../restricted.ts";
 import { INVOCATION_LIMITS } from "./limits.ts";
 import { ValueWork, type Value } from "../value.ts";
 import { checkedDigest, compareSpans, fault, itemInput, readPair, readShape, readText, refusals, settleItem, snapshotItem, type Span } from "./items.ts";
+import { exposeCounts } from "./counts.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -59,17 +60,46 @@ export function loweredInvocation(limits: unknown): InvocationLimits {
 
 export function counters() {
   return {
-    items: 0, roots: 0, calls: 0, inputOctets: 0, copiedOctets: 0,
-    framedOctets: 0, framedItems: 0, pairScans: 0, pairScanOctets: 0, hashes: 0, hashedOctets: 0,
+    /** Items begun, after the host arguments passed, and how many of each domain were asked for. */
+    items: 0, roots: 0, calls: 0,
+    /** The true extent of each input within the octet ceiling. */
+    inputOctets: 0,
+    /** Octets copied: each input snapshot, each expected digest and the byte strings inside checked
+     * argument Values. Other byte fields are views into the owned snapshot. */
+    copiedOctets: 0,
+    /** Octets and items examined by framing, the whole item and each argument pair again. */
+    framedOctets: 0, framedItems: 0,
+    /** The extra framing scans of argument pairs, and their octets, inside framedOctets. */
+    pairScans: 0, pairScanOctets: 0,
+    /** SHA-256 calls and octets hashed. */
+    hashes: 0, hashedOctets: 0,
+    /** Argument pairs checked and their expanded nodes added to the aggregate. */
     arguments: 0, argumentNodes: 0,
+    /** Typed work of the pairs (ValueWork): nodes, type checks, element comparisons and components,
+     * Text and byte octets, integer widths and fraction units. */
     typeNodes: 0, valueNodes: 0, typeChecks: 0, valueComparisons: 0, valueComponents: 0, valueOctets: 0, valueWidths: 0, fractions: 0,
-    publications: 0, importOrdinals: 0, callOrdinals: 0, selected: 0, designated: 0,
+    /** Publication entries, and the ordinals of each kind of path read. */
+    publications: 0, importOrdinals: 0, callOrdinals: 0,
+    /** Output and candidate ordinals read. */
+    selected: 0, designated: 0,
+    /** Slots, component appearances, restrictions, retained entries, narrowings and cutoff triples read. */
     slots: 0, components: 0, restrictions: 0, retained: 0, narrowings: 0, cutoffs: 0,
-    integerOctets: 0, orderComparisons: 0, disjointSteps: 0,
-    nameChecks: 0, nameOctets: 0, nameBranches: 0, nameComparedOctets: 0, componentComparisons: 0, comparedOctets: 0,
+    /** Encoded octets of every integer read: ordinals, instruction, time, ops and cutoff times. */
+    integerOctets: 0,
+    /** Integer comparisons for strict order: ordinals, path elements, slots and cutoff fields. */
+    orderComparisons: 0,
+    /** Steps of the ordered pass that keeps candidates out of the outputs. */
+    disjointSteps: 0,
+    /** Name index operations, one per name occurrence, and the UTF-8 octets of those names. */
+    nameChecks: 0, nameOctets: 0,
+    /** Branch lookups by one octet, then octets compared within compressed edges. */
+    nameBranches: 0, nameComparedOctets: 0,
+    /** Repeated root components compared with their representative, and the octets compared. */
+    componentComparisons: 0, comparedOctets: 0,
   };
 }
 type Counters = ReturnType<typeof counters>;
+export interface InvocationWork extends Readonly<Counters> {}
 let countsOf: (meter: unknown) => Counters;
 
 /**
@@ -81,72 +111,12 @@ export class InvocationWork {
   readonly #counts = counters();
 
   static {
+    exposeCounts(InvocationWork, counters(), (m: InvocationWork) => m.#counts);
     countsOf = (meter) => {
       if (typeof meter !== "object" || meter === null || !(#counts in meter)) throw new TypeError("the meter must be an InvocationWork");
       return (meter as InvocationWork).#counts;
     };
   }
-
-  /** Items begun, after the host arguments passed, and how many of each domain were asked for. */
-  get items() { return this.#counts.items; }
-  get roots() { return this.#counts.roots; }
-  get calls() { return this.#counts.calls; }
-  /** The true extent of each input within the octet ceiling. */
-  get inputOctets() { return this.#counts.inputOctets; }
-  /** Octets copied: each input snapshot, each expected digest and the byte strings inside checked
-   * argument Values. Other byte fields are views into the owned snapshot. */
-  get copiedOctets() { return this.#counts.copiedOctets; }
-  /** Octets and items examined by framing, the whole item and each argument pair again. */
-  get framedOctets() { return this.#counts.framedOctets; }
-  get framedItems() { return this.#counts.framedItems; }
-  /** The extra framing scans of argument pairs, and their octets, inside framedOctets. */
-  get pairScans() { return this.#counts.pairScans; }
-  get pairScanOctets() { return this.#counts.pairScanOctets; }
-  /** SHA-256 calls and octets hashed. */
-  get hashes() { return this.#counts.hashes; }
-  get hashedOctets() { return this.#counts.hashedOctets; }
-  /** Argument pairs checked and their expanded nodes added to the aggregate. */
-  get arguments() { return this.#counts.arguments; }
-  get argumentNodes() { return this.#counts.argumentNodes; }
-  /** Typed work of the pairs (ValueWork): nodes, type checks, element comparisons and components,
-   * Text and byte octets, integer widths and fraction units. */
-  get typeNodes() { return this.#counts.typeNodes; }
-  get valueNodes() { return this.#counts.valueNodes; }
-  get typeChecks() { return this.#counts.typeChecks; }
-  get valueComparisons() { return this.#counts.valueComparisons; }
-  get valueComponents() { return this.#counts.valueComponents; }
-  get valueOctets() { return this.#counts.valueOctets; }
-  get valueWidths() { return this.#counts.valueWidths; }
-  get fractions() { return this.#counts.fractions; }
-  /** Publication entries, and the ordinals of each kind of path read. */
-  get publications() { return this.#counts.publications; }
-  get importOrdinals() { return this.#counts.importOrdinals; }
-  get callOrdinals() { return this.#counts.callOrdinals; }
-  /** Output and candidate ordinals read. */
-  get selected() { return this.#counts.selected; }
-  get designated() { return this.#counts.designated; }
-  /** Slots, component appearances, restrictions, retained entries, narrowings and cutoff triples read. */
-  get slots() { return this.#counts.slots; }
-  get components() { return this.#counts.components; }
-  get restrictions() { return this.#counts.restrictions; }
-  get retained() { return this.#counts.retained; }
-  get narrowings() { return this.#counts.narrowings; }
-  get cutoffs() { return this.#counts.cutoffs; }
-  /** Encoded octets of every integer read: ordinals, instruction, time, ops and cutoff times. */
-  get integerOctets() { return this.#counts.integerOctets; }
-  /** Integer comparisons for strict order: ordinals, path elements, slots and cutoff fields. */
-  get orderComparisons() { return this.#counts.orderComparisons; }
-  /** Steps of the ordered pass that keeps candidates out of the outputs. */
-  get disjointSteps() { return this.#counts.disjointSteps; }
-  /** Name index operations, one per name occurrence, and the UTF-8 octets of those names. */
-  get nameChecks() { return this.#counts.nameChecks; }
-  get nameOctets() { return this.#counts.nameOctets; }
-  /** Branch lookups by one octet, then octets compared within compressed edges. */
-  get nameBranches() { return this.#counts.nameBranches; }
-  get nameComparedOctets() { return this.#counts.nameComparedOctets; }
-  /** Repeated root components compared with their representative, and the octets compared. */
-  get componentComparisons() { return this.#counts.componentComparisons; }
-  get comparedOctets() { return this.#counts.comparedOctets; }
 
   toJSON() {
     return { ...this.#counts };

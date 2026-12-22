@@ -25,6 +25,7 @@ import { decodeReplayWith, loweredReplay, REPLAY_LIMITS, replayItemDigest, Repla
 import type { RootBinding } from "./root.ts";
 import { envelope } from "./wire.ts";
 import { compareOctets, orderOctets } from "./octets.ts";
+import { exposeCounts } from "./counts.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -47,15 +48,32 @@ export function loweredRetain(limits: unknown): RetainLimits {
 
 function counters() {
   return {
-    executions: 0, records: 0, assemblies: 0, items: 0,
-    columns: 0, names: 0, nameOctets: 0, revisionOctets: 0, nameComparisons: 0, nameCompared: 0,
+    /** Executions begun after the meter, limits, selection and batch flag passed; records sealed. */
+    executions: 0, records: 0,
+    /** Items whose assembly began (evaluation, then Replay) and items written. */
+    assemblies: 0, items: 0,
+    /** Bound name appearances examined (root slot members and narrowings), distinct names kept. */
+    columns: 0, names: 0,
+    /** UTF-8 octets prepared once per distinct name, and revision octets copied once per name. */
+    nameOctets: 0, revisionOctets: 0,
+    /** Name comparisons while ordering, and the octets they examined. */
+    nameComparisons: 0, nameCompared: 0,
+    /** Request entries and authority appearances read from the decided coverage. */
     entries: 0, authorities: 0,
-    appearances: 0, proofs: 0, proofComparisons: 0, proofCompared: 0,
+    /** Accepted proof appearances before deduplication, and distinct proofs kept. */
+    appearances: 0, proofs: 0,
+    /** Proof comparisons while ordering and deduplicating, and the octets they examined. */
+    proofComparisons: 0, proofCompared: 0,
+    /** Occurrence links sealed (two per appearance), position lookups and positions they examined. */
     links: 0, lookups: 0, positions: 0,
-    pairs: 0, pairNodes: 0, fractions: 0, sizedOctets: 0, writtenOctets: 0,
+    /** Embedded pairs sized, their expanded nodes and the fraction units a fresh reader spends. */
+    pairs: 0, pairNodes: 0, fractions: 0,
+    /** Octets measured (up to a crossing) and written, both items. */
+    sizedOctets: 0, writtenOctets: 0,
   };
 }
 type Counters = ReturnType<typeof counters>;
+export interface RetainWork extends Readonly<Counters> {}
 let countsOf: (meter: unknown) => Counters;
 let produceOfMeter: (meter: RetainWork) => ProduceWork;
 let valueOfMeter: (meter: RetainWork) => ValueWork;
@@ -74,6 +92,7 @@ export class RetainWork {
   readonly #reader = new ReplayWork();
 
   static {
+    exposeCounts(RetainWork, counters(), (m: RetainWork) => m.#counts);
     countsOf = (meter) => {
       if (typeof meter !== "object" || meter === null || !(#counts in meter)) throw new TypeError("the meter must be a RetainWork");
       return (meter as RetainWork).#counts;
@@ -89,41 +108,6 @@ export class RetainWork {
   get value() { return this.#value; }
   /** The default 4.16 reader's check of each assembled item: framing, shapes, orders and one hash each. */
   get reader() { return this.#reader; }
-  /** Executions begun after the meter, limits, selection and batch flag passed; records sealed. */
-  get executions() { return this.#counts.executions; }
-  get records() { return this.#counts.records; }
-  /** Items whose assembly began (evaluation, then Replay) and items written. */
-  get assemblies() { return this.#counts.assemblies; }
-  get items() { return this.#counts.items; }
-  /** Bound name appearances examined (root slot members and narrowings), distinct names kept. */
-  get columns() { return this.#counts.columns; }
-  get names() { return this.#counts.names; }
-  /** UTF-8 octets prepared once per distinct name, and revision octets copied once per name. */
-  get nameOctets() { return this.#counts.nameOctets; }
-  get revisionOctets() { return this.#counts.revisionOctets; }
-  /** Name comparisons while ordering, and the octets they examined. */
-  get nameComparisons() { return this.#counts.nameComparisons; }
-  get nameCompared() { return this.#counts.nameCompared; }
-  /** Request entries and authority appearances read from the decided coverage. */
-  get entries() { return this.#counts.entries; }
-  get authorities() { return this.#counts.authorities; }
-  /** Accepted proof appearances before deduplication, and distinct proofs kept. */
-  get appearances() { return this.#counts.appearances; }
-  get proofs() { return this.#counts.proofs; }
-  /** Proof comparisons while ordering and deduplicating, and the octets they examined. */
-  get proofComparisons() { return this.#counts.proofComparisons; }
-  get proofCompared() { return this.#counts.proofCompared; }
-  /** Occurrence links sealed (two per appearance), position lookups and positions they examined. */
-  get links() { return this.#counts.links; }
-  get lookups() { return this.#counts.lookups; }
-  get positions() { return this.#counts.positions; }
-  /** Embedded pairs sized, their expanded nodes and the fraction units a fresh reader spends. */
-  get pairs() { return this.#counts.pairs; }
-  get pairNodes() { return this.#counts.pairNodes; }
-  get fractions() { return this.#counts.fractions; }
-  /** Octets measured (up to a crossing) and written, both items. */
-  get sizedOctets() { return this.#counts.sizedOctets; }
-  get writtenOctets() { return this.#counts.writtenOctets; }
 
   /** An independent snapshot of this meter's own counts; produce, value and reader give theirs. */
   toJSON() {

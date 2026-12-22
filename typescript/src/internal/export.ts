@@ -15,6 +15,7 @@ import { recordBorrowed } from "./retain.ts";
 import { rootBorrowed } from "./root.ts";
 import { envelope, headSize, ItemWriter, stringSize } from "./wire.ts";
 import { compareOctets, hexOf, orderOctets } from "./octets.ts";
+import { exposeCounts } from "./counts.ts";
 
 const exportKey = Symbol("export");
 /** Throws TypeError unless key is this module's own. */
@@ -51,14 +52,32 @@ export function loweredExport(limits: unknown): ExportLimits {
 
 function counters() {
   return {
+    /** Calls that passed validation; of those, files returned and unavailable outcomes. */
     exports: 0, available: 0, unavailable: 0,
-    selections: 0, selectedOctets: 0, lookups: 0, stored: 0,
+    /** Selection appearances admitted, and their standalone octets added up (files §6's descriptive total). */
+    selections: 0, selectedOctets: 0,
+    /** Storage lookups, one per appearance, and distinct retained storage found by them. */
+    lookups: 0, stored: 0,
+    /** Basis table entries visited, accepted issuers visited and response rows visited. */
     entries: 0, issuers: 0, rows: 0,
-    members: 0, memberOctets: 0, comparisons: 0, compared: 0, positions: 0, sizedOctets: 0,
-    decisions: 0, hashes: 0, hashedOctets: 0, copies: 0, writtenOctets: 0,
+    /** Distinct file members after merging equal bytes, and their standalone octets. */
+    members: 0, memberOctets: 0,
+    /** Byte comparisons while ordering and merging stored items, and the octets they examined. */
+    comparisons: 0, compared: 0,
+    /** File positions written, one per appearance. */
+    positions: 0,
+    /** Encoded file octets measured before any policy call or buffer. */
+    sizedOctets: 0,
+    /** Policy calls. */
+    decisions: 0,
+    /** SHA-256 computations (one per member asked about, one per file returned) and the octets hashed. */
+    hashes: 0, hashedOctets: 0,
+    /** Member copies into a file buffer and the file octets written. */
+    copies: 0, writtenOctets: 0,
   };
 }
 type Counters = ReturnType<typeof counters>;
+export interface ExportWork extends Readonly<Counters> {}
 let countsOf: (meter: unknown) => Counters;
 
 /**
@@ -69,43 +88,12 @@ let countsOf: (meter: unknown) => Counters;
 export class ExportWork {
   readonly #counts = counters();
   static {
+    exposeCounts(ExportWork, counters(), (m: ExportWork) => m.#counts);
     countsOf = (meter) => {
       if (typeof meter !== "object" || meter === null || !(#counts in meter)) throw new TypeError("the meter must be an ExportWork");
       return (meter as ExportWork).#counts;
     };
   }
-  /** Calls that passed validation; of those, files returned and unavailable outcomes. */
-  get exports() { return this.#counts.exports; }
-  get available() { return this.#counts.available; }
-  get unavailable() { return this.#counts.unavailable; }
-  /** Selection appearances admitted, and their standalone octets added up (files §6's descriptive total). */
-  get selections() { return this.#counts.selections; }
-  get selectedOctets() { return this.#counts.selectedOctets; }
-  /** Storage lookups, one per appearance, and distinct retained storage found by them. */
-  get lookups() { return this.#counts.lookups; }
-  get stored() { return this.#counts.stored; }
-  /** Basis table entries visited, accepted issuers visited and response rows visited. */
-  get entries() { return this.#counts.entries; }
-  get issuers() { return this.#counts.issuers; }
-  get rows() { return this.#counts.rows; }
-  /** Distinct file members after merging equal bytes, and their standalone octets. */
-  get members() { return this.#counts.members; }
-  get memberOctets() { return this.#counts.memberOctets; }
-  /** Byte comparisons while ordering and merging stored items, and the octets they examined. */
-  get comparisons() { return this.#counts.comparisons; }
-  get compared() { return this.#counts.compared; }
-  /** File positions written, one per appearance. */
-  get positions() { return this.#counts.positions; }
-  /** Encoded file octets measured before any policy call or buffer. */
-  get sizedOctets() { return this.#counts.sizedOctets; }
-  /** Policy calls. */
-  get decisions() { return this.#counts.decisions; }
-  /** SHA-256 computations (one per member asked about, one per file returned) and the octets hashed. */
-  get hashes() { return this.#counts.hashes; }
-  get hashedOctets() { return this.#counts.hashedOctets; }
-  /** Member copies into a file buffer and the file octets written. */
-  get copies() { return this.#counts.copies; }
-  get writtenOctets() { return this.#counts.writtenOctets; }
   /** An independent snapshot of the counts. */
   toJSON() { return { ...this.#counts }; }
 }

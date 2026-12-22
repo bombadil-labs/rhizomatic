@@ -21,6 +21,7 @@ import { coverageIssuers, responseValue } from "./decisions.ts";
 import { RootWork } from "./root.ts";
 import { envelope } from "./wire.ts";
 import { compareOctets } from "./octets.ts";
+import { exposeCounts } from "./counts.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -40,15 +41,30 @@ export function loweredProduce(limits: unknown): ProduceLimits {
 
 function counters() {
   return {
+    /** Executions begun after the meter, selection and batch flag passed; items sealed. */
     executions: 0, bases: 0,
-    parameters: 0, arguments: 0, changed: 0, restrictions: 0,
-    entries: 0, issuers: 0, nameOctets: 0, keyOctets: 0, tripleComparisons: 0, tripleOctets: 0,
+    /** Root parameters and static value dependencies examined, then arguments kept. */
+    parameters: 0, arguments: 0,
+    /** Selection of restrictions: changed bindings examined and those kept at demanded calls. */
+    changed: 0, restrictions: 0,
+    /** Distinct entries, issuer appearances and the octets of the key pairs prepared once for ordering. */
+    entries: 0, issuers: 0,
+    /** UTF-8 octets prepared for distinct requested columns. */
+    nameOctets: 0, keyOctets: 0,
+    /** Comparisons of two triples while ordering and the name, index and key octets they examined. */
+    tripleComparisons: 0, tripleOctets: 0,
+    /** Link entries sealed (two per entry), position lookups and positions examined by them. */
     links: 0, lookups: 0, positions: 0,
-    pairs: 0, pairNodes: 0, fractions: 0, sizedOctets: 0, writtenOctets: 0,
+    /** Embedded pairs sized, their expanded nodes and the fraction units a fresh reader spends. */
+    pairs: 0, pairNodes: 0, fractions: 0,
+    /** Octets measured (up to a crossing) and written. */
+    sizedOctets: 0, writtenOctets: 0,
+    /** Entry forms and commitments compared with the agreed coverage after the final read, one per entry. */
     commitmentChecks: 0,
   };
 }
 type Counters = ReturnType<typeof counters>;
+export interface ProduceWork extends Readonly<Counters> {}
 let countsOf: (meter: unknown) => Counters;
 let rootOfMeter: (meter: ProduceWork) => RootWork;
 let valueOfMeter: (meter: ProduceWork) => ValueWork;
@@ -68,6 +84,7 @@ export class ProduceWork {
   readonly #basis = new BasisWork();
 
   static {
+    exposeCounts(ProduceWork, counters(), (m: ProduceWork) => m.#counts);
     countsOf = (meter) => {
       if (typeof meter !== "object" || meter === null || !(#counts in meter)) throw new TypeError("the meter must be a ProduceWork");
       return (meter as ProduceWork).#counts;
@@ -83,37 +100,6 @@ export class ProduceWork {
   get value() { return this.#value; }
   /** The default reader's check of each assembled item, and the projections it performs. */
   get basis() { return this.#basis; }
-  /** Executions begun after the meter, selection and batch flag passed; items sealed. */
-  get executions() { return this.#counts.executions; }
-  get bases() { return this.#counts.bases; }
-  /** Root parameters and static value dependencies examined, then arguments kept. */
-  get parameters() { return this.#counts.parameters; }
-  get arguments() { return this.#counts.arguments; }
-  /** Selection of restrictions: changed bindings examined and those kept at demanded calls. */
-  get changed() { return this.#counts.changed; }
-  get restrictions() { return this.#counts.restrictions; }
-  /** Distinct entries, issuer appearances and the octets of the key pairs prepared once for ordering. */
-  get entries() { return this.#counts.entries; }
-  get issuers() { return this.#counts.issuers; }
-  /** UTF-8 octets prepared for distinct requested columns. */
-  get nameOctets() { return this.#counts.nameOctets; }
-  get keyOctets() { return this.#counts.keyOctets; }
-  /** Comparisons of two triples while ordering and the name, index and key octets they examined. */
-  get tripleComparisons() { return this.#counts.tripleComparisons; }
-  get tripleOctets() { return this.#counts.tripleOctets; }
-  /** Link entries sealed (two per entry), position lookups and positions examined by them. */
-  get links() { return this.#counts.links; }
-  get lookups() { return this.#counts.lookups; }
-  get positions() { return this.#counts.positions; }
-  /** Embedded pairs sized, their expanded nodes and the fraction units a fresh reader spends. */
-  get pairs() { return this.#counts.pairs; }
-  get pairNodes() { return this.#counts.pairNodes; }
-  get fractions() { return this.#counts.fractions; }
-  /** Octets measured (up to a crossing) and written. */
-  get sizedOctets() { return this.#counts.sizedOctets; }
-  get writtenOctets() { return this.#counts.writtenOctets; }
-  /** Entry forms and commitments compared with the agreed coverage after the final read, one per entry. */
-  get commitmentChecks() { return this.#counts.commitmentChecks; }
 
   /** An independent snapshot of this meter's own counts; root, value and basis give theirs. */
   toJSON() {

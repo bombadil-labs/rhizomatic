@@ -41,6 +41,7 @@ import { basisEqualityOctets, sameBasisWith } from "./basis.ts";
 import { replayRecordEvaluation, replayRecordReplay } from "./retain.ts";
 import { callsKey } from "./keys.ts";
 import { envelope, headSize, ItemWriter } from "./wire.ts";
+import { exposeCounts } from "./counts.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -89,14 +90,22 @@ export function loweredCalls(limits: unknown): CallLimits {
 
 function counters() {
   return {
+    /** Executions begun after the meter, selection and batch flag passed; diagnostics sealed. */
     executions: 0, diagnostics: 0,
-    attempts: 0, items: 0, pathOrdinals: 0,
+    /** Entry attempts (a sizing stop included) and completed call items. */
+    attempts: 0, items: 0,
+    /** Call path ordinals of the completed entries. */
+    pathOrdinals: 0,
+    /** Argument pairs sized and their expanded nodes, each appearance; fraction units a fresh reader spends. */
     arguments: 0, argumentNodes: 0, fractions: 0,
+    /** Octets measured (up to a crossing), written and hashed; SHA-256 calls. */
     sizedOctets: 0, writtenOctets: 0, hashes: 0, hashedOctets: 0,
+    /** Comparisons with a call claim, those that were equal, and the exact octets compared. */
     comparisons: 0, matches: 0, comparedOctets: 0,
   };
 }
 type Counters = ReturnType<typeof counters>;
+export interface CallWork extends Readonly<Counters> {}
 let countsOf: (meter: unknown) => Counters;
 let rootOfMeter: (meter: CallWork) => RootWork;
 let valueOfMeter: (meter: CallWork) => ValueWork;
@@ -113,6 +122,7 @@ export class CallWork {
   readonly #value = new ValueWork();
 
   static {
+    exposeCounts(CallWork, counters(), (m: CallWork) => m.#counts);
     countsOf = (meter) => {
       if (typeof meter !== "object" || meter === null || !(#counts in meter)) throw new TypeError("the meter must be a CallWork");
       return (meter as CallWork).#counts;
@@ -125,27 +135,6 @@ export class CallWork {
   get root() { return this.#root; }
   /** Typed work of sizing call arguments: nodes, comparisons of the Number guard, octets. */
   get value() { return this.#value; }
-  /** Executions begun after the meter, selection and batch flag passed; diagnostics sealed. */
-  get executions() { return this.#counts.executions; }
-  get diagnostics() { return this.#counts.diagnostics; }
-  /** Entry attempts (a sizing stop included) and completed call items. */
-  get attempts() { return this.#counts.attempts; }
-  get items() { return this.#counts.items; }
-  /** Call path ordinals of the completed entries. */
-  get pathOrdinals() { return this.#counts.pathOrdinals; }
-  /** Argument pairs sized and their expanded nodes, each appearance; fraction units a fresh reader spends. */
-  get arguments() { return this.#counts.arguments; }
-  get argumentNodes() { return this.#counts.argumentNodes; }
-  get fractions() { return this.#counts.fractions; }
-  /** Octets measured (up to a crossing), written and hashed; SHA-256 calls. */
-  get sizedOctets() { return this.#counts.sizedOctets; }
-  get writtenOctets() { return this.#counts.writtenOctets; }
-  get hashes() { return this.#counts.hashes; }
-  get hashedOctets() { return this.#counts.hashedOctets; }
-  /** Comparisons with a call claim, those that were equal, and the exact octets compared. */
-  get comparisons() { return this.#counts.comparisons; }
-  get matches() { return this.#counts.matches; }
-  get comparedOctets() { return this.#counts.comparedOctets; }
 
   /** An independent snapshot of this meter's own counts; root and value give theirs. */
   toJSON() {

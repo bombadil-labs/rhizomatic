@@ -16,6 +16,7 @@ import {
   checkedDigest, compareSpans, fault, itemInput, openDomain, readPair, readShape, readText, refusals, settleItem, snapshotItem, type Span,
 } from "./items.ts";
 import { compareOctets, sameOctets } from "./octets.ts";
+import { exposeCounts } from "./counts.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -67,18 +68,48 @@ export function loweredReplay(limits: unknown): ReplayLimits {
 
 function counters() {
   return {
-    items: 0, evaluations: 0, replays: 0, inputOctets: 0, copiedOctets: 0,
-    framedOctets: 0, framedItems: 0, pairScans: 0, pairScanOctets: 0, proofScans: 0, proofScanOctets: 0,
+    /** Items begun, after the host arguments passed, and how many of each domain were asked for. */
+    items: 0, evaluations: 0, replays: 0,
+    /** The true extent of each input within the octet ceiling. */
+    inputOctets: 0,
+    /** Octets copied: each input snapshot, each expected digest and the byte strings inside checked
+     * Values. Other byte fields are views into the owned snapshot. */
+    copiedOctets: 0,
+    /** Octets and items examined by framing: the whole item, each embedded pair again and each proof
+     * Bstr's contents again. */
+    framedOctets: 0, framedItems: 0,
+    /** The extra framing scans of embedded pairs (context and keys) inside framedOctets. */
+    pairScans: 0, pairScanOctets: 0,
+    /** The extra framing scans of proof contents inside framedOctets. */
+    proofScans: 0, proofScanOctets: 0,
+    /** SHA-256 calls and octets: the whole item, once, after shape. */
     hashes: 0, hashedOctets: 0,
+    /** Typed work of every embedded pair (ValueWork): nodes, type checks, element comparisons and
+     * components, Text and byte octets, integer widths and fraction units. */
     typeNodes: 0, valueNodes: 0, typeChecks: 0, valueComparisons: 0, valueComponents: 0, valueOctets: 0, valueWidths: 0, fractions: 0,
-    sequences: 0, digests: 0, revisions: 0, contexts: 0, requests: 0, keys: 0, keyNodes: 0, authorities: 0, authentications: 0,
-    revisionComparisons: 0, revisionOctets: 0, nameSteps: 0, nameSearches: 0, nameOctets: 0,
-    tripleComparisons: 0, tripleOctets: 0, issuerComparisons: 0, issuerOctets: 0,
+    /** Sequence heads read (revisions, requests, each authority list, authentications), including
+     * empty and over-limit lists, and the 32-octet digest fields read. */
+    sequences: 0, digests: 0,
+    /** Entries read by kind: revisions, context pairs, requests, keys and their nodes added to the
+     * aggregate, authority appearances and authentications. */
+    revisions: 0, contexts: 0, requests: 0, keys: 0, keyNodes: 0, authorities: 0, authentications: 0,
+    /** Adjacent revision name comparisons and the octets they examined. */
+    revisionComparisons: 0, revisionOctets: 0,
+    /** Name matching: comparisons of a request name with revision names in the forward pass or the
+     * one bounded search for an earlier name, the searches begun, and the octets examined. */
+    nameSteps: 0, nameSearches: 0, nameOctets: 0,
+    /** Adjacent request triple comparisons and the name, index and key octets they examined. */
+    tripleComparisons: 0, tripleOctets: 0,
+    /** Adjacent issuer comparisons within one request and the key octets they examined. */
+    issuerComparisons: 0, issuerOctets: 0,
+    /** Proof contents opened for the shape check, adjacent proof comparisons and their octets. */
     proofShapes: 0, proofComparisons: 0, proofOctets: 0,
+    /** Item comparisons and the octets examined, through the first difference inclusive. */
     equalities: 0, equalityOctets: 0,
   };
 }
 type Counters = ReturnType<typeof counters>;
+export interface ReplayWork extends Readonly<Counters> {}
 let countsOf: (meter: unknown) => Counters;
 
 /**
@@ -91,78 +122,12 @@ export class ReplayWork {
   readonly #counts = counters();
 
   static {
+    exposeCounts(ReplayWork, counters(), (m: ReplayWork) => m.#counts);
     countsOf = (meter) => {
       if (typeof meter !== "object" || meter === null || !(#counts in meter)) throw new TypeError("the meter must be a ReplayWork");
       return (meter as ReplayWork).#counts;
     };
   }
-
-  /** Items begun, after the host arguments passed, and how many of each domain were asked for. */
-  get items() { return this.#counts.items; }
-  get evaluations() { return this.#counts.evaluations; }
-  get replays() { return this.#counts.replays; }
-  /** The true extent of each input within the octet ceiling. */
-  get inputOctets() { return this.#counts.inputOctets; }
-  /** Octets copied: each input snapshot, each expected digest and the byte strings inside checked
-   * Values. Other byte fields are views into the owned snapshot. */
-  get copiedOctets() { return this.#counts.copiedOctets; }
-  /** Octets and items examined by framing: the whole item, each embedded pair again and each proof
-   * Bstr's contents again. */
-  get framedOctets() { return this.#counts.framedOctets; }
-  get framedItems() { return this.#counts.framedItems; }
-  /** The extra framing scans of embedded pairs (context and keys) inside framedOctets. */
-  get pairScans() { return this.#counts.pairScans; }
-  get pairScanOctets() { return this.#counts.pairScanOctets; }
-  /** The extra framing scans of proof contents inside framedOctets. */
-  get proofScans() { return this.#counts.proofScans; }
-  get proofScanOctets() { return this.#counts.proofScanOctets; }
-  /** SHA-256 calls and octets: the whole item, once, after shape. */
-  get hashes() { return this.#counts.hashes; }
-  get hashedOctets() { return this.#counts.hashedOctets; }
-  /** Typed work of every embedded pair (ValueWork): nodes, type checks, element comparisons and
-   * components, Text and byte octets, integer widths and fraction units. */
-  get typeNodes() { return this.#counts.typeNodes; }
-  get valueNodes() { return this.#counts.valueNodes; }
-  get typeChecks() { return this.#counts.typeChecks; }
-  get valueComparisons() { return this.#counts.valueComparisons; }
-  get valueComponents() { return this.#counts.valueComponents; }
-  get valueOctets() { return this.#counts.valueOctets; }
-  get valueWidths() { return this.#counts.valueWidths; }
-  get fractions() { return this.#counts.fractions; }
-  /** Sequence heads read (revisions, requests, each authority list, authentications), including
-   * empty and over-limit lists, and the 32-octet digest fields read. */
-  get sequences() { return this.#counts.sequences; }
-  get digests() { return this.#counts.digests; }
-  /** Entries read by kind: revisions, context pairs, requests, keys and their nodes added to the
-   * aggregate, authority appearances and authentications. */
-  get revisions() { return this.#counts.revisions; }
-  get contexts() { return this.#counts.contexts; }
-  get requests() { return this.#counts.requests; }
-  get keys() { return this.#counts.keys; }
-  get keyNodes() { return this.#counts.keyNodes; }
-  get authorities() { return this.#counts.authorities; }
-  get authentications() { return this.#counts.authentications; }
-  /** Adjacent revision name comparisons and the octets they examined. */
-  get revisionComparisons() { return this.#counts.revisionComparisons; }
-  get revisionOctets() { return this.#counts.revisionOctets; }
-  /** Name matching: comparisons of a request name with revision names in the forward pass or the
-   * one bounded search for an earlier name, the searches begun, and the octets examined. */
-  get nameSteps() { return this.#counts.nameSteps; }
-  get nameSearches() { return this.#counts.nameSearches; }
-  get nameOctets() { return this.#counts.nameOctets; }
-  /** Adjacent request triple comparisons and the name, index and key octets they examined. */
-  get tripleComparisons() { return this.#counts.tripleComparisons; }
-  get tripleOctets() { return this.#counts.tripleOctets; }
-  /** Adjacent issuer comparisons within one request and the key octets they examined. */
-  get issuerComparisons() { return this.#counts.issuerComparisons; }
-  get issuerOctets() { return this.#counts.issuerOctets; }
-  /** Proof contents opened for the shape check, adjacent proof comparisons and their octets. */
-  get proofShapes() { return this.#counts.proofShapes; }
-  get proofComparisons() { return this.#counts.proofComparisons; }
-  get proofOctets() { return this.#counts.proofOctets; }
-  /** Item comparisons and the octets examined, through the first difference inclusive. */
-  get equalities() { return this.#counts.equalities; }
-  get equalityOctets() { return this.#counts.equalityOctets; }
 
   toJSON() {
     return { ...this.#counts };

@@ -23,6 +23,7 @@ import { prefixRevision, RequestWork, sizeKeyQuestion, type Request } from "../r
 import { ExecutionLimit } from "../restricted.ts";
 import { isRecordValue, isValue, sameCanonical, ValueWork, type Value } from "../value.ts";
 import { compareOctets, sameOctets, suppliedView } from "./octets.ts";
+import { exposeCounts } from "./counts.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -53,17 +54,26 @@ export function loweredQuestion(limits: unknown): QuestionLimits {
 
 function counters() {
   return {
+    /** Checks begun after every host argument passed; matches; negative answers. */
     checks: 0, matches: 0, negatives: 0,
+    /** 32-octet digest comparisons and the octets they examined, through the first difference. */
     digestComparisons: 0, digestOctets: 0,
+    /** Context comparisons begun. */
     contexts: 0,
+    /** Bindings begun after the selection and batch flag passed, and those refused. */
     bindings: 0, refusals: 0,
+    /** Bound name appearances examined, distinct names, their prepared UTF-8 octets, and the ordering comparisons with their octets. */
     appearances: 0, names: 0, nameOctets: 0, nameComparisons: 0, nameCompared: 0,
+    /** Comparisons with the received revision list (the count, each name, each revision) and the octets examined. */
     revisionComparisons: 0, revisionCompared: 0,
+    /** Questions sized, questions built and the octets charged to the allowance. */
     questions: 0, built: 0, questionOctets: 0,
+    /** Positions sealed in descriptions, inspections by position and the positions they examined. */
     links: 0, lookups: 0, positions: 0,
   };
 }
 type Counters = ReturnType<typeof counters>;
+export interface QuestionWork extends Readonly<Counters> {}
 let countsOf: (meter: unknown) => Counters;
 let rootOfMeter: (meter: QuestionWork) => RootWork;
 let valueOfMeter: (meter: QuestionWork) => ValueWork;
@@ -83,6 +93,7 @@ export class QuestionWork {
   readonly #request = new RequestWork();
 
   static {
+    exposeCounts(QuestionWork, counters(), (m: QuestionWork) => m.#counts);
     countsOf = (meter) => {
       if (typeof meter !== "object" || meter === null || !(#counts in meter)) throw new TypeError("the meter must be a QuestionWork");
       return (meter as QuestionWork).#counts;
@@ -98,35 +109,6 @@ export class QuestionWork {
   get value() { return this.#value; }
   /** The key schema checks, the temporary key pairs and every q written. */
   get request() { return this.#request; }
-  /** Checks begun after every host argument passed; matches; negative answers. */
-  get checks() { return this.#counts.checks; }
-  get matches() { return this.#counts.matches; }
-  get negatives() { return this.#counts.negatives; }
-  /** 32-octet digest comparisons and the octets they examined, through the first difference. */
-  get digestComparisons() { return this.#counts.digestComparisons; }
-  get digestOctets() { return this.#counts.digestOctets; }
-  /** Context comparisons begun. */
-  get contexts() { return this.#counts.contexts; }
-  /** Bindings begun after the selection and batch flag passed, and those refused. */
-  get bindings() { return this.#counts.bindings; }
-  get refusals() { return this.#counts.refusals; }
-  /** Bound name appearances examined, distinct names, their prepared UTF-8 octets, and the ordering comparisons with their octets. */
-  get appearances() { return this.#counts.appearances; }
-  get names() { return this.#counts.names; }
-  get nameOctets() { return this.#counts.nameOctets; }
-  get nameComparisons() { return this.#counts.nameComparisons; }
-  get nameCompared() { return this.#counts.nameCompared; }
-  /** Comparisons with the received revision list (the count, each name, each revision) and the octets examined. */
-  get revisionComparisons() { return this.#counts.revisionComparisons; }
-  get revisionCompared() { return this.#counts.revisionCompared; }
-  /** Questions sized, questions built and the octets charged to the allowance. */
-  get questions() { return this.#counts.questions; }
-  get built() { return this.#counts.built; }
-  get questionOctets() { return this.#counts.questionOctets; }
-  /** Positions sealed in descriptions, inspections by position and the positions they examined. */
-  get links() { return this.#counts.links; }
-  get lookups() { return this.#counts.lookups; }
-  get positions() { return this.#counts.positions; }
 
   /** An independent snapshot of this meter's own counts; root, value and request give theirs. */
   toJSON() {
