@@ -11251,3 +11251,31 @@ can tell these apart. Exercise the optional incoming fields
 independently and include a validity boundary. Keep batch
 costs, additional authorization cases and the refusal review
 visible before deciding Unit 4.
+
+### Proposed 4.29 · Which versions have evidence of authorship?
+
+[Attribution](4-29-attribution.md) joins the index choices
+left in the [inventory](4-coverage.md) to one offline question.
+It uses validity at both endpoints, an established silent
+issuer and qualification unknown. Author and location reads
+supply independent evidence about the same bodies. A
+commitment alone cannot reveal the missing pointer.
+
+Astra constructed [Replay §57](../../vectors/alg2/replay.md#57-which-versions-have-evidence-of-authorship)
+using a separate Python encoder and the public test seeds.
+An early draft put a context on an External pointer. Chapter
+01 §2 forbids that. The revised example puts all four context
+and role combinations on citations by Ref and keeps the
+External pointer contextless. The unchanged witness at
+`6b59392e` in a disposable export on Node 24.14.0 matched
+all six items in each of six runs. It verified the 24
+hand-encoded reports under their own questions and reproduced
+the work counts and lowered stops.
+
+The shortened location response passes on its own. Only
+the Full selection demands both strict responses. The
+conditional calculation of the purported Full claim passed
+and repetition failed as expected. Adding only the author
+read to Reports worked with the replacement pins. The
+proposed tests must still check all links, permissions,
+crossed questions and faults independently.

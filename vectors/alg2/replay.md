@@ -5463,3 +5463,206 @@ digests as above.
 | Strict | Evaluation | 76 | `93e4394ae7bae1a029a9cf73a23a9f36a9f2725824be989b227307765a3c11dd` |
 | Strict | Basis | 696 | `5b1e186cb7ce97425f53d87d181d2989194e747e5c09c886e5daf89ecbb0040f` |
 | Strict | Replay | 98 | `ffe7a6e7999b978c331a28e1cd78e79eb2be088d36befdcb5c919dcb9094019b` |
+
+## 57. Which versions have evidence of authorship?
+
+A catalogue returns two versions of the lab record at L.
+Three assertions name K. Which ones can a colleague verify
+that K signed? What does an empty proof response establish?
+Can a coverage report alone settle either question?
+
+### The collection
+
+Use [O1 and O2](at-references.md#1-source-and-observer)
+with the published names L, C1, C2, X1 and X2. Include the
+published author proof of O1. Include no other proof in
+the source. Write R1, R2 and R3 for the Refs of O1, O2 and
+O3. The third body claims K, omits authored time and has
+lower 0 and upper 1 in microseconds. Its pointers in
+authored order are
+
+| Position | Role | Target | Context |
+|---:|---|---|---|
+| 0 | cites | Ref R1 | lab |
+| 1 | checks | Ref R1 | None |
+| 2 | cites | Ref R1 | None |
+| 3 | checks | Ref R1 | lab |
+| 4 | observed | X1 | None |
+
+Here lab is Some(Text "lab"). O3 occupies 384 octets.
+R3 is `efcea5bc1ff341b943b636be1f27fb82ca1190de63f5a95aea1a5978138dc267`.
+The Ref order is R2, R1, R3. O3 is visible in history
+and at 0. At 1 its upper bound excludes it from every
+index. R1 still exists at 1.
+
+### Attribution
+
+[Attribution](attribution.cbor) is 2,194 octets, pin
+`1572f7ee0d3634e0eb938972ce82c9cf1683298b8655ec3939a035ba95e817ab`.
+Declare seven relation parameters in this order. Use
+the exact [index schemas](../../spec/alg2/04-coverage.md#2-the-exact-question).
+Each row shown is a key record. Supply all three Refs
+even when asking at 1.
+
+| Parameter | Rows |
+|---|---|
+| loc | {locator: L, scheme: "at"} |
+| writer | {author: K} |
+| refs | {ref: R2}, {ref: R1}, {ref: R3} |
+| t | {target: Ref R1} |
+| rt | {role: "cites", target: Ref R1} |
+| ct | {context: None, target: Ref R1} |
+| crt | {context: None, role: "cites", target: Ref R1} |
+
+Use one indexed slot s and no imports. First declare
+p0 through p7, each a probe of s. Then declare r0 through
+r7, each a read of s. For each pass use the index and
+parameter in the table below. In instruction order export
+each rows result at its exact type with the instruction
+name followed by Out, for example p0Out.
+
+**Reports** selects the first eight outputs.
+**Full** selects all sixteen. Both designate no candidates.
+Use no publications, no restrictions, no batch permission
+and the empty record context. Bind s to a single component
+named S. In hex use source 53, revision 39, boundary 50,
+no cutoffs, trust authority 54 and choice 01. Grant the
+execution, evidence and disclosure permissions independently.
+
+For each exact q accept J and K of [the proof examples](proofs.md).
+Only K speaks, with one complete receipt, qualification 2
+(unknown) and the digest of the full typed response for q.
+J observes K with token 57 hex and the receipt Ref.
+K observes J with token 58 hex and no members.
+Use [chapter 06](../../spec/alg2/06-receipts.md) with the
+deterministic author proof on each of these three bodies.
+Supply both observer pins independently to the recipient.
+The roster orders J before K. These 36 authentications
+are separate from the proof returned for O1.
+
+### What each index shows
+
+The columns give the value rows of each read in order.
+O3.2 means the pointer at authored position 2 of O3.
+For body and proof the rows carry their own input key.
+An empty response requires its typed Set.
+
+| j | Index | Parameter | History or at 0 | At 1 |
+|---:|---|---|---|---|
+| 0 | location | loc | O2.0, O1.0, O3.4 | O2.0, O1.0 |
+| 1 | author | writer | Headers O2, O1, O3 | Headers O2, O1 |
+| 2 | body | refs | Headers O2, O1, O3 | Headers O2, O1 |
+| 3 | proof | refs | O1's proof | O1's proof |
+| 4 | incoming | t | O3.1, O3.2, O3.0, O3.3 | empty |
+| 5 | incoming | rt | O3.2, O3.0 | empty |
+| 6 | incoming | ct | O3.1, O3.2 | empty |
+| 7 | incoming | crt | O3.2 | empty |
+
+Location preserves C2 then C1, with a second C1 in
+history and at 0. Only O1 has evidence of K's signature
+in this component. That proof covers O1 alone. It proves
+neither the content of a native block nor who published it.
+A completed miss at R2 says this source has no verified
+proof for O2 in the chosen scope and time mode.
+
+Each probe gives one (S, complete, key, unknown) row per
+key. The twelve uses reach request table positions
+8,0,1,2,3,9,10,11,4,5,6,7. Full repeats that sequence.
+In the table the incoming pairs sort by their encoded
+schemas t, rt, ct, crt. In particular rt and ct occupy
+the same number of octets. Entry 9 is a completed proof
+miss at R2 in Full. Reports retains only commitments,
+including the digest for that empty response. Full
+requires all twelve responses. At 1 these include seven
+empty responses. The four incoming misses have distinct
+types and digests.
+
+### Check the bytes
+
+At 0 and level Replay use these six items for each selection.
+
+| Selection | Item | Octets | SHA-256 |
+|---|---|---:|---|
+| Reports | Answer | 1363 | `0cf06737738a5e8aa1d069da95119c71f0bda63610093def484cfec24304542f` |
+| Reports | Candidates | 1372 | `94179ad7569a79ffbb2a3f92aa304ef9fa08d8cbd7e1b612e90815c6036f2325` |
+| Reports | Invocation | 620 | `32d700cc53202b724c306a686e955a93c0a9ba9e80c1021072a3def6620bfe87` |
+| Reports | Evaluation | 9432 | `6753a99bfc08f05a88b8cd70d65efcdd87ee7dfcfd9e43bc94591e8f3a720e86` |
+| Reports | Basis | 4004 | `ff279d360b24d1a340e764a8b8e8144574f2bf4e89d33a4a402d824d6800fb1f` |
+| Reports | Replay | 98 | `81ad714b4a891a8385abc6757153e633832a76f18101dbf243982def84dca03e` |
+| Full | Answer | 4913 | `58ae1c7b1b9f18bd5a116ee5d21567b22dbbf6e6df008e1b69280f93c1db608a` |
+| Full | Candidates | 4922 | `0c27dce64c4102f8bc2c1b3f783d716d985a391df213b22fcfb1dba3137dcc8c` |
+| Full | Invocation | 628 | `972e11dafc8ef55dbd78ac7527caab692bb2e08110a5b884e01c3d4cde6477cb` |
+| Full | Evaluation | 9432 | `4aa51e45fd945b1c249eb799071dcfab4153190913305b80eabd6ab2eb823a06` |
+| Full | Basis | 10960 | `0dfbda086c48911072150a3e191152a00730c9a5457fcde6648802b5984c16dc` |
+| Full | Replay | 98 | `9c3728a6a788a85a2a472b3716dd5d3e128b6276f2a4ee13bd80d93f51a2097a` |
+
+For six runs take Reports then Full, each in history,
+at 0 and at 1. For 24 take those same six in order,
+within each taking answer, candidates, basis and replay
+in order, changing the invocation level and recomputing
+the dependent digests. As in [§19](#19-what-survives-a-change-in-disclosure),
+authorize retention separately. Concatenate the complete
+items of each column in order with no framing.
+
+| Column | Runs | Distinct | Octets | SHA-256 |
+|---|---:|---:|---:|---|
+| Answer | 6 | 3 | 17252 | `1b1b2df114756bbee916ee327240700601b2310b11f1306fa6bdb16a52db9934` |
+| Candidates | 6 | 3 | 17306 | `8b8889227ab11e4712767aea3a5217941e8aafcbdc0a0ac23ed572e86ec47bec` |
+| Invocation | 6 | 6 | 3744 | `1f0a090b5dec2d3d665ddc538bdba388187b091e7f0504dab6922d464b3bbc63` |
+| Evaluation | 6 | 6 | 56592 | `8640ffbe97966f046b947d3155ec5718bb6bd78e14e68f1719e5b19eee2fd948` |
+| Basis | 6 | 6 | 41740 | `ec0568ef644b41f50c52d27b3246b5e210e928b4863c5f66f2621748fe0d13b9` |
+| Replay | 6 | 6 | 588 | `f40662b1721cecb95b27756d5fe1697f6fdbe54669a0cde051203da4157a7e23` |
+| Invocation | 24 | 24 | 14994 | `1b0820311b279df562eedc9617a98684ecbf452b284c2db21c5290a2a5e01298` |
+| Evaluation | 24 | 24 | 226368 | `273c474df452a191670fa65c68a7edd471f77d238f7b5c4c5fd082f377aa02ad` |
+| Replay | 24 | 24 | 2352 | `4cf9280dfe107a3d14ab1489cc420e81b2bebe6a9a852207ebc78f10f1d86319` |
+
+History and 0 give identical rows and response bytes.
+The time in q still changes. An observation at one
+cannot authorize the other. Reports gives identical
+results at all three times. Its commitments change at 1.
+
+### What a missing answer hides
+
+Use 0 unless specified. Withhold only the empty proof
+response for O2. Reports still verifies. Full fails
+verification and a fresh Full refuses incomplete at
+instructions[11]. Withhold K's observation of J's silence
+for that question instead. Both fail verification and both
+fresh runs refuse incomplete at instructions[3].
+At 1 withhold the empty response for crt. Full first
+refuses incomplete at instructions[15], even with the
+other three empty incoming responses.
+
+Finally omit O2.0 from the location response at 0 and
+supply only O1 and O3 with it. Give K's replacement
+receipt the digest of those two rows and give J's new
+observation token 59 hex and the new receipt Ref. Repin
+that observation. Keep all other evidence fixed. Reports
+still verifies under these pins. Full accepts the location
+response on its own. The author read brings in O2's body.
+Its pointer at 0 belongs in the earlier response.
+The fresh run refuses incomplete at instructions[9].
+
+At level Replay the new Reports item hashes to
+`b5088a71b21feccf3ae142428d07e810d4190d61d465b028530212518289ddea`.
+To test the recipient, construct a **purported** Full
+success by using the shortened response in the location
+entry and output. Keep all other rows. Use the replacement
+evidence above and recompute every dependent digest.
+The 10,514-octet Basis hashes to
+`d6e8cd6700bad2115732ee9c064d2b090cc68edf76eec415131ebfead200340a`
+and the Replay item to
+`3381e5645d4981032eb2ab6a0a2d1976933446ca2add48c627eeba52f501c0d5`.
+The conditional calculation passes on these recorded inputs.
+Verification under the new pins reaches execution and fails.
+The contradiction depends on the body supplied for the
+author read, outside [the calculation](../../spec/alg2/14-basis.md).
+
+Keep those replacement pins. Add only r1Out to the
+eight Reports outputs. Rebuild for this selection.
+It gives all three Headers and verifies at
+Replay with digest
+`4310dd7ce14896e8a9a67a3474d68ed83c5ab0f4bdb6df25d4081c61e57a0f66`.
+Only the author response is strict. O2's body is present,
+but the location commitment alone supplies no response
+rows to compare for an omitted occurrence.
