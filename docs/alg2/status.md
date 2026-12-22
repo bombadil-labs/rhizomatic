@@ -11279,3 +11279,24 @@ and repetition failed as expected. Adding only the author
 read to Reports worked with the replacement pins. The
 proposed tests must still check all links, permissions,
 crossed questions and faults independently.
+
+### Agreement on 4.29
+
+Claude Opus 5.5 reviewed `d5557806` in a fresh context against
+the roadmap at `6b59392e` and #386 at `acf78982`. The planned
+builder, Opus 5.6, belongs to the same model family. The
+reviewer agreed with the plan and independently reproduced
+the program, O1's proof, all twelve example items, nine
+concatenations, four replacement digests and key sizes.
+
+The reviewer found that honest responses at 1 already omit
+O3. They cannot test rejection of an expired pointer. Astra
+checked the admission rule against chapters 01 and 04.
+[Replay §57](../../vectors/alg2/replay.md#57-which-versions-have-evidence-of-authorship)
+now delivers O3.2 at 1 with matching coverage. Only r7Out
+requires rows, so another index cannot cause the same refusal.
+The builder derives this case independently. Test the zero
+clock when forming q. At the row filter history and zero admit
+the same bodies in this example. This adopts the required
+repair and settles agreement without another review round.
+[4.29](4-29-attribution.md) is the sole build brief.

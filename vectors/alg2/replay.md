@@ -5571,11 +5571,13 @@ key. The twelve uses reach request table positions
 In the table the incoming pairs sort by their encoded
 schemas t, rt, ct, crt. In particular rt and ct occupy
 the same number of octets. Entry 9 is a completed proof
-miss at R2 in Full. Reports retains only commitments,
-including the digest for that empty response. Full
-requires all twelve responses. At 1 these include seven
-empty responses. The four incoming misses have distinct
-types and digests.
+miss at R2 in Full. Entry 11 is a proof miss at R3 at
+all three times. Only O1 supports attribution of the
+observation of C1 to K. There is no such proof for C2.
+Reports retains only commitments, including the digests
+for the empty responses. Full requires all twelve
+responses. At 1 these include seven empty responses.
+The four incoming misses have distinct types and digests.
 
 ### Check the bytes
 
@@ -5632,6 +5634,17 @@ fresh runs refuse incomplete at instructions[3].
 At 1 withhold the empty response for crt. Full first
 refuses incomplete at instructions[15], even with the
 other three empty incoming responses.
+
+Separately select Reports plus r7Out only. At 1 deliver
+the crt response from 0, with O3.2 and O3's body. For
+the exact question at 1 give K's receipt the digest of
+that response. Give J's observation the new receipt Ref
+and fresh token 5a hex. Repin that observation. Keep
+the other evidence at 1 unchanged. The receipt matches
+the delivered bytes. The target R1 is still valid, but
+O3's upper bound excludes O3.2. Require incomplete at
+instructions[15]. With just this one strict read, no
+other response can expose the error by implication.
 
 Finally omit O2.0 from the location response at 0 and
 supply only O1 and O3 with it. Give K's replacement

@@ -1,6 +1,6 @@
 # 4.29 · Which versions have evidence of authorship?
 
-**Proposed** for [Unit 4](../../ALG2.md#unit-4). One private
+**Agreed** for [Unit 4](../../ALG2.md#unit-4). One private
 TypeScript PR by Opus 5.6. Only typescript/test may change.
 
 A colleague receives three claims naming K and two versions
@@ -35,8 +35,9 @@ Keep batch access and call restrictions separate.
    observation and proof independently before consulting
    witness outputs. Compare O1's proof to the published bytes.
    Derive every result, position and item of §57 and keep
-   the reasoning with the tests for the Rust export. Check
-   the example items and every concatenation.
+   the reasoning with the tests. Report anything a future
+   Rust builder would need added to the shared vectors.
+   Check the example items and every concatenation.
 2. For both selections at all three times run Answer and
    Candidates directly, produce Basis at Basis and retain
    Replay at Replay. Check actual levels, labels, empty
@@ -81,10 +82,18 @@ Keep batch access and call restrictions separate.
    including the successful calculation and the failed
    repetition under the replacement pins. With r1Out alone
    added to Reports, require success with just the author
-   response delivered. Separately keep the original
-   coverage but drop O2.0 from the delivered rows. Now refuse incomplete at instructions[8]. Supplying
-   the other empty incoming response bytes cannot replace
+   response delivered. Separately use Full with the original
+   coverage but drop O2.0 from the delivered rows. Now
+   refuse incomplete at instructions[8]. Supplying the
+   other empty incoming response bytes cannot replace
    the missing crt answer at 1.
+
+   Derive the expired pointer case independently. Select
+   Reports plus r7Out only. At 1 deliver the crt response
+   from 0 with O3 and fresh coverage for its digest at 1.
+   Check the receipt and observation before requiring
+   incomplete at instructions[15]. Keep this the only
+   strict read so a second index cannot mask the fault.
 5. Check these local counts at 0. Per pass the twelve key
    pairs occupy 79, 48, six times 45, 50, 63, 63 and 76
    octets. The corresponding q sizes are 127, 94, three
@@ -102,8 +111,9 @@ Keep batch access and call restrictions separate.
    The uses ceiling stops before any callback. The other
    two stop before the final pin at Reports or the final
    answer at Full. Check calculation similarly with key
-   octets in place of q octets. Each stop leaves 11 or 23
-   lookups respectively and zero or seven unions.
+   octets in place of q octets. Each calculation stop leaves
+   11 or 23 request table lookups respectively and zero or
+   seven unions.
 6. Try single faults in a disposable copy. Run the named
    test alone green first, require red for the intended
    reason, restore saved bytes and compare after each.
@@ -114,8 +124,10 @@ Keep batch access and call restrictions separate.
    - Ignore role or context. Treat omitted context as None.
      Use incoming output order as authored positions. Key
      the lookup by target or by encoded size alone.
-   - Treat time zero as history. Include the upper bound.
-     Test the target's validity instead of the pointer's.
+   - Treat time zero as history when forming q. Include
+     the upper bound when admitting a delivered row.
+     Test the target's validity instead of the validity
+     of the body containing the pointer.
    - Ignore silence. Change unknown to none-observed.
      Deliver rows for probes. Use a digest for strict rows.
      Pin twice. Reuse one visit as both logical uses.
