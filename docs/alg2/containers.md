@@ -1,92 +1,94 @@
 # A report you can subscribe to
 
-**A vision for HyperSchemas, containers and federation** · Draft for discussion after
-[Unit 4](status.md#unit-4-exit-decision). This describes a direction for Rhizomatic.
-It leaves the protocol, storage design and build order open.
-
-A lab hands you a JSON report. You can read it. With the accompanying evidence
-and permission you can also reproduce it, ask how it would look under your own
-rule, and publish your reading. If the lab offers continuing access, you can
-turn that same report into a live dashboard. At any point you can freeze a
-revision, take it offline and do the whole thing again.
+**A vision for HyperSchemas, containers and federation** · For discussion after
+[Unit 4](status.md#unit-4-exit-decision). The examples propose a direction for
+Rhizomatic. They leave the protocol and build order open.
 
 The most useful thing you can give the next lab may be the work you did
 **before** you chose an answer. They can subscribe to your gathering of
 evidence and disagree with you forever.
 
-## Two questions, two programs
+Imagine a release report with one line under the verdict.
 
-| Program | Question | Result at one revision |
+> **Ship.** Read from Release evidence, revision 12, under Engineering preference 3.
+
+That line gives the reader two places to start. Follow the evidence back
+to the people who said *ship* and *block*. Or replace the preference with
+a rule that gives every block a veto. With the accompanying evidence and
+permission, you can do both on the train with the network off.
+
+At the lab, ask your own container to follow Release evidence. Keep your
+veto. Publish the resulting report for a third lab. Now go back to that
+first line. It still means exactly what it meant on the train.
+
+## Share the gathering, keep the judgment
+
+**HyperSchema : HyperView :: Schema : View.** Two kinds of work, each
+with a recipe you can publish and a result you can pin.
+
+| Program | Question | Result at fixed inputs |
 |---|---|---|
-| **HyperSchema** | Which claims belong together here, and why? | A **HyperView** keeps the competing claims and their provenance. |
-| **Schema** | Given those claims, how shall I decide? | A **View** gives one reading, which may explicitly leave a question undecided. |
+| **HyperSchema** | Which claims belong together here, and why? | A **HyperView** presents the competing claims with a way back to their evidence. |
+| **Schema** | Given those claims, how shall I decide? | A **View** gives one reading, which can leave a question undecided. |
 
-Take a pinned set of deltas. A HyperSchema can select a subset or gather
-evidence across sources, follow references, apply a stated correction policy
-and put claims from different vocabularies side by side. Choosing relevance
-is already consequential. Keep the grounds for admission, exclusions and
-covered misses available for explanation under the applicable grants.
+A HyperSchema can select from deltas already gathered. It can also gather
+across sources, follow references, apply a correction policy and put claims
+from different vocabularies side by side. Choosing relevance is consequential.
+Keep the reasons a claim qualified, the rejected alternatives and the
+lookups that established absence.
 
-A Schema consumes the declared HyperView. Anyone entitled to that input can
-choose another Schema independently. If a new rule needs a fact the gathering
-never established, it has exposed a new question. Gather again or leave it open.
-A resolver that secretly reads a store would break this promise.
+Give a Schema **no source slots**. It takes the declared relations from
+the HyperView and any explicit, pinned parameters. Even a program it calls
+has nowhere to get a store binding. The [Any and Both policies](../../vectors/alg2/programs.md#1-fork-one-published-policy)
+already work this way. If your veto needs the number of independent authors
+and the gathering kept only verdicts, ask for a richer gathering.
 
-**HyperSchema : HyperView :: Schema : View.** The programs can have different
-authors and release schedules. The data connects them. An independently
-checkable composition binds the resolver's input to the exact output of the
-gathering it cites. A list of winning values alone loses that connection.
+Here is the whole path to a static report.
 
-## Motion is a choice at each stage
+    pinned deltas → HyperSchema → pinned HyperView → Schema → pinned View → JSON
 
-Every evaluation uses fixed inputs. Following something means selecting
-successive pins and evaluating again. A pinned program can follow changing
-data. A changing program can revisit frozen data. Pin the effective time too
-when the question depends on time.
+Fix the rendering rule too if the JSON bytes matter. A live report uses the
+same path. **A subscription adds delivery and a rule for choosing the next
+pin.** At each step record what changed. A new mapping, a later effective
+time or a new policy can each be the only difference worth examining.
 
 | Gathering | Resolution | What a reader gets |
 |---|---|---|
-| Once | Once | A point-in-time JSON report with a reproducible origin |
-| Follow | Once | A month-end report cut from a continuously maintained HyperView |
+| Once | Once | A point-in-time artifact |
+| Follow | Once | A month-end report cut from a maintained HyperView |
 | Once | Follow | Yesterday's evidence reinterpreted as the policy evolves |
-| Follow | Follow | A live decision that can change when either evidence or policy changes |
+| Follow | Follow | A running decision that can change with evidence or policy |
 
-A JSON file serializes a View. The recipe and evidence allow reproduction.
-Byte-identical JSON also needs a fixed rendering convention. A live reader
-can ask for the exact inputs behind any retained revision. The pinned inputs
-may include observations of several sources at different times. That choice
-does not establish a simultaneous snapshot of the world.
+Each cell contains static evaluations. Each program, input and time choice
+can be held fixed independently. You can freeze either stage, fork it and
+resume following from there.
 
 ## Give the gathering a home
 
-**Bind a HyperSchema to a container and give the result a name others can
-follow.** A container has a stable identity, a scope, an effective configuration
-and a history of revisions. It can hold original authored deltas, maintain a
-derived HyperView, or do both with their origins distinguished. A container
-can also offer particular resolved Views. A single instance can host many
-containers. One container can move between hosts while readers continue to
-name the same history, provided they can verify continuity.
+A **container** is a named scope of deltas governed by a configuration.
+Membership says which assertions belong by identity. One assertion can
+belong to many scopes and have copies at many locations.
 
-There are three useful things to hand someone.
+Bind a HyperSchema to a container. Give its output a name such as
+*Release evidence*. A container can offer several gatherings over one
+scope. A gathering can itself define the membership of a new container
+by selecting assertion references. To include a newly derived claim,
+publish it as a delta with its own author and a citation to the gathering.
+A lab can host exactly the release evidence it follows, index it by project
+and offer that scope to its neighbors. The lab can add its own mappings
+in a child scope without changing anyone else's gathering.
 
-- A **program pin** lets them perform the same gathering on their own sources.
-- A **container revision** lets them refer to one particular gathering.
-- A **subscription** asks their container to follow that producer under
-  a chosen policy. Two subscribers may legitimately select different revisions.
+Keep three names distinct. The container names the continuing scope.
+A scope revision fixes membership, source snapshots and the configuration used. A named
+HyperView at a revision identifies one gathering, down to its program,
+source revisions and evidence. In our report, *Release evidence, revision
+12* is shorthand for that last pin. Two offers can use the same members
+and ask different questions.
 
-Deltas remain the common authored material. A claim, mapping, program,
-configuration proposal, adoption or publication can travel as an attributable
-assertion. A calculation need not write anything. Publishing a derived result
-is a new act. It preserves the original claims' identities and names who
-made the derivation. Ten copies of one claim still have one authoring act.
-
-## Federation is always container-to-container
-
-Every federated exchange has an offering container and a receiving container.
-The same rule applies across a process boundary, across the world or inside
-one instance. A file can carry an exchange across time. A service or a peer
-can host it. Each end still answers for its own choices. Even a personal
-offline fork can have a local container as its receiving end.
+**Federation is always container-to-container.** Every arrow below has an
+offering container and a receiving container. This holds inside one instance,
+between remote instances and across a handoff by file. A host can serve
+many containers. A container can move hosts.
 
 ```text
 Engineering ─┐                                ┌─► Dashboard
@@ -94,159 +96,182 @@ Support ─────┼─► Release evidence ──────────
 Catalog ─────┘                                └─► Audit
 ```
 
-Every name in the diagram is a container. Every arrow is a separately
-governed exchange. Release evidence follows three inputs. Dashboard and
-Audit follow Release evidence and apply their own Schemas. Audit can
-maintain a further HyperView joining those claims to incident reports
-and offer it to a fourth lab. The original three producers need no new
-vocabulary or code.
+Here Release evidence is a container dedicated to one gathering.
+Dashboard uses Engineering preference. Audit uses the veto. Tomorrow Audit
+can gather incident reports alongside those same claims and offer the
+combination to Dashboard. Nobody has to extend either original tool.
 
-The sender decides what may leave, for which recipient and use. The receiver
-decides what to admit, whose coverage to rely on and which derivations to
-accept. Neither decision grants onward disclosure. The exchange identifies
-the scope, revision, offered relations, evidence and limits of the claim.
-A reader can distinguish a producer's attestation from an independently
-reproduced calculation. Repeating a computation needs sufficient evidence
-and independent authority choices. An Answer alone can be useful too.
-
-A downstream program can use a published relation as a typed input. To
-serve indexed questions over it, the receiving container needs to state
-what it indexes and what it can establish about completeness. An index of
-release claims can answer for those claims. It gains no authority to
-answer for everything Engineering holds.
-
-## Inheritance and trust are configuration
-
-Three relationships can vary independently. A child may be nested in a
-parent's scope, take configuration from it, or subscribe to its data.
-Make each relationship explicit. An organizational chart cannot tell us
-which withdrawals bind, who may sign a change, or what another lab may see.
-
-A configuration is itself a **static View**. For any one operation there
-is an answer to “which configuration was in force?” Its inputs can be
-ordinary deltas gathered by a HyperSchema and resolved by a Schema.
-Those inputs can arrive from another container that is itself following
-an upstream source. A configuration can stay fixed for years or change
-on the next authorized adoption.
-
-| Choice | Examples of what the configuration can decide |
-|---|---|
-| Membership | Local assertions, named child sets, their union or intersection, exclusions by assertion identity |
-| Inheritance | Which parent rules are mandatory, which are defaults, where a local choice can override, how to handle conflicting parents |
-| Trust | Who can change configuration, who can speak for a purpose, which corrections count, whose coverage and head observations the reader accepts |
-| Federation | Which containers to follow, what may cross each boundary and what may be retained or shared onward |
-| Time | Which revisions to pin or follow, how fresh a current reading must be, when a grant must be checked again |
-
-The authority to use a source bounds every such choice. A query can narrow
-authorized data. It cannot grant access. A mandatory parent restriction
-survives a child's override. If a required rule cannot be established,
-the child cannot silently continue with a more permissive one. A recipient
-may fork policy within its own authority and give the fork its own name.
-
-### Who configures the configuration?
-
-Start with an independently accepted decision naming the initial authority,
-configuration and rule for changing them. Keep that small decision visible.
-Suppose Release currently uses configuration C7.
-
-1. A Governance container publishes a new grant and a proposal to change
-   the release policy. Release gathers those deltas under its existing
-   authority. A pinned resolver produces candidate configuration C8.
-2. Check the transition under the rule in force at C7 and the applicable
-   external constraints. A new signer listed only in C8 cannot approve C8.
-   Resolve competing successors by the accepted policy or report the
-   conflict. Arrival order confers no authority.
-3. Record the adoption with its predecessor and evidence. Take a new
-   reading under C8, binding each dependent choice together. Never
-   present an old result under a new configuration by relabeling it.
-
-The governing decision for a revision must be grounded independently of
-the result it governs. A configuration change can alter the next gathering,
-including how future configuration is gathered. It cannot retroactively
-justify itself. Follow changes in inherited policy as real dependencies.
-A cached grant needs rechecking before use when that authority requires it.
-If current permission cannot be established, stop serving the affected data.
-A pinned revision keeps its historical meaning even if it can no longer be
-retrieved or disclosed.
+One container reading a pinned output of another gives us three independent
+choices. Use it to determine **membership** and scopes nest. Use it to
+determine **configuration** and policies inherit. Use it as **evidence**
+and one gathering feeds another. Each choice can be made once or followed.
 
 ## A withdrawal in a sandbox
 
-Take the [two tools](../../vectors/alg2/two-tools.md). Engineering says
-`ship`. Support says `block`. Two mappings make their different fields
-comparable. A curator withdraws the Support mapping. Now add the
-[hypothetical scopes](scopes-and-views.md). The withdrawal lives in Sandbox.
-The workspace includes both Release and Sandbox.
+Take the [two tools](../../vectors/alg2/two-tools.md) and imagine a
+[catalog with two children](scopes-and-views.md).
 
-| Configuration and evidence | HyperView for the release | Prefer Engineering | Any block vetoes |
+- Engineering says `ship` in assertion e. Support says `block` in s.
+- Release contains mappings m and n that make the two fields comparable.
+- Sandbox contains w, a signed withdrawal of n. Workspace includes both children.
+
+Hold the tools fixed. Give each gathering complete answers for its scope,
+including withdrawals, except in the last row.
+
+| Catalog and correction policy | HyperView | Dashboard | Audit |
 |---|---|---|---|
 | Release alone, corrections local | ship and block | ship | block |
-| Workspace including Sandbox | ship | ship | ship |
-| Release inherits an authorized correction source that includes the withdrawal | ship | ship | ship |
-| Required correction answer unavailable | Incomplete gathering | No View | No View |
+| Sandbox alone | No claims | Undecided | Undecided |
+| Workspace | ship | ship | ship |
+| Release inherits a rule requiring the wider correction lookup | ship | ship | ship |
+| That required lookup is unavailable | Incomplete | No View | No View |
 
-The middle two readings agree for different reasons. The first broadens
-membership. The second changes which corrections bind. Each requires its
-own authority and coverage. If revealing even the effect of a private
-withdrawal is forbidden, the parent cannot use that channel to convey it.
+**Merge the evidence and evaluate again.** Combining the first two
+HyperViews would keep a block the workspace drops. Going the other way
+is just as interesting. The workspace run could skip Support's pointers
+because n had fallen. Narrowing to Release can require fetching **more**.
 
-Now freeze the first row and switch Schemas. The same evidence supports
-two answers offline. Freeze the veto Schema and move from the first row
-to the third. The answer changes without either tool changing a claim.
-Freeze the Engineering preference instead and the answer stays put while
-the disagreement disappears. A subscriber tracking support needs that update.
+The same trap applies to access. Say a reader can see Release alone.
+Filtering the workspace result would hide the block from them and could
+reveal the effect of a private withdrawal. Give them a gathering for
+their own scope. Even disclosing the effect of w needs permission.
 
-Go back from the workspace to Release alone. The broader run could skip
-Support's pointers because its mapping had already fallen. The narrower
-run may need to fetch **more**. Filtering the workspace's final rows cannot
-reconstruct the missing evidence. A cached empty answer from the workspace
-cannot certify absence inside Release either.
+Compare the first and fourth rows. A change to inherited configuration
+alone flips Audit's verdict. Dashboard still says ship. **Both subscribers
+have news.** A reader following the disagreement saw it disappear.
 
-## Let the network do useful work once
+## Configuration is a View too
 
-The first lab to gather release evidence can keep an index keyed by
-release. The next hundred readers can share that work, subject to their
-grants. One can keep a local copy for disconnected use. Another can host
-an index by incident. A third can follow only the revisions relevant to
-one project. This is how caching and indexing can spread horizontally
-through the same act as sharing a useful interpretation.
+Ask which **static configuration View** a container used for an operation.
+Its inputs can be deltas. A HyperSchema gathers proposals, grants, inherited
+rules and corrections. A Schema resolves them. A subscription can keep
+producing new candidates for adoption.
 
-The hard part is finding out when a stored answer has stopped being right.
-A new withdrawal can match yesterday's empty lookup. A new mapping can
-create a question nobody asked yesterday. A clock crossing can change a
-result while every source stays still. A policy change can remove the
-right to use a perfectly accurate cache.
+Make inheritance tunable per relationship. Which parent supplies a default?
+Which rule must every successor preserve? Which parent wins a conflict,
+or must the child stop? Configure trust separately by purpose. The key
+allowed to map a field, the authority trusted to say a lookup is complete
+and the people who may change either choice can all differ.
 
-**Every revision presented as complete must agree with a fresh static
-evaluation at the same pinned inputs and observation level.** Preserve
-the promised evidence, order, multiplicity and refusal behavior. Share
-physical work wherever that equality and the access rules hold. Charge
-indexed work to the affected keys and dependencies, including misses.
-Require explicit permission for work over a whole scope.
+Suppose Release uses C7 and follows a Governance container.
 
-A subscriber may lag. Name the revision it has, the heads it has observed
-and any gap between them. When inputs and policies settle, delivery resumes
-and all dependencies can be satisfied, followers making the same choices
-should converge on the same observation. During a partition distinguish
-a historical result from a current one. A missing update cannot establish
-that nothing changed. Coalescing updates can recover the final state while
-losing the history between endpoints.
+1. Governance publishes a proposal. Release gathers it under C7, including
+   complete answers for any corrections or vetoes C7 requires. A missing
+   response leaves the transition unestablished.
+2. Resolve candidate C8. Judge the transition under C7 and the applicable
+   external constraints. **A new signer listed only in C8 cannot approve C8.**
+3. Record the authorized adoption. Take the next reading under C8. If
+   competing successors appear, apply the accepted change rule or expose
+   the fork. Delivery order carries no authority.
+
+Start from an [independently accepted](../../spec/alg2/21-lab-authority.md#1-ask-a-narrow-question)
+decision or checkpoint. Each change rests on earlier authority. A parent
+can limit what it supplies. A child's own change rule can require a parent
+restriction to survive. A fork can choose a different rule under its own
+name and lose access to future supplies.
+
+Pinning C7 lets a historian ask how C7 would treat later evidence. To
+act for Release today, establish which configuration Release has adopted
+and satisfy its freshness requirements. If a grant requires a live check,
+a partition that prevents it stops that use. A time-limited grant can allow disconnected
+use until expiry at the cost of delayed revocation. Check disclosure
+again at serving time. Use dependency links to find affected derivations,
+or withhold the whole affected offer if the links are unavailable.
+Revocation and local erasure cannot recall a JSON file someone already has.
+
+## Two links make the composition checkable
+
+Deltas remain the common authored material. A calculation can stay private.
+When someone publishes a derivation or adopts a revision, that act can
+itself be an ordinary signed assertion. Two links deserve particular care.
+
+**Which output did you use?** Cite the exact upstream evaluation, output
+and evidence behind a supplied argument. Check the types and the complete
+rows, including an empty relation. Today the [explanation](../../spec/alg2/10-observations.md#2-what-the-basis-contains)
+stops at the supplied parameter. A reusable HyperView binds its declared
+rows to the gathering's Basis, which records how they arose. Keep Replay
+for readers who need to verify the run offline.
+
+**Who chose this revision?** An adoption names the predecessor, configuration,
+input pins, effective time when relevant, and the result it adopts. It can
+cite the previous report even if the verdict repeats. A retry delivers the
+same act. Returning to an earlier policy next year is a new act.
+
+The sender controls what can leave for which recipient and use. The
+receiver decides which premises to accept, including whose answers can
+establish absence. A grant to receive carries no automatic right to
+redistribute, even through a derived argument. A reader may accept a producer's attestation, check the
+calculation or independently verify the evidence. The [four observation
+levels](../../spec/alg2/10-observations.md#1-four-questions-about-one-run)
+say what is available to compare. Even full Replay needs independent
+[trust choices](../../spec/alg2/15-replay.md#1-the-evaluation). Audit can
+reject an archive that Dashboard accepts.
+
+Preserve the chain to the original acts. If Engineering imports a copy of
+Dashboard's verdict, the publication tells us what Dashboard decided.
+Counting it as a second independent Engineering measurement would let
+a result manufacture its own support.
+
+## What a subscription promises
+
+A subscriber can maintain a local HyperView while another container
+indexes the same evidence by incident. A hundred readers authorized for
+the same gathering can share its work. A different gathering can still
+reuse individual [exact requests](../../spec/alg2/04-coverage.md#2-the-exact-question)
+when scope, evidence and permissions allow. An index can answer for the
+relation it covers. Wider claims need their own coverage.
+
+**Every maintained result must equal a fresh static run at the same
+inputs and promised observation level.** Compare the exact rows, order,
+multiplicity, support and refusal behavior that level exposes. Keep these
+limits visible to a subscriber.
+
+- **Consistency.** Carry dependencies through every hop. If Release used
+  Engineering revision 5 and Dashboard also reads revision 6, surface the
+  mismatch. Align the inputs or label a deliberate comparison across
+  revisions. If the necessary pins are private, the reader cannot
+  certify alignment. A month-end cut fixes what was observed from each
+  source. Simultaneity needs separate evidence.
+- **Freshness.** Say which revision you hold, whose latest publication
+  you observed, when, and where delivery has gaps. Catching up with
+  Release says little about how far Release lags Engineering. When old
+  and new hosts publish conflicting successors, preserve the evidence
+  of the split when it reaches you. Two endpoints can miss a change
+  and its reversal.
+- **Convergence.** Ground each evaluation in finite, already fixed inputs.
+  Names can follow each other over time. Imagine Audit flags n whenever
+  both claims appear and Release drops every flagged mapping. The two
+  could alternate forever. Start with acyclic dependencies for automatic
+  following. When sources, time and choices settle and delivery recovers,
+  followers that select the same inputs should converge at the stated
+  level. Different observer evidence can still give different Replays.
+- **Cost.** Track reached keys, even yesterday's empty lookup. A new
+  withdrawal can fill it. A new mapping can create fresh questions.
+  Time and authority changes also invalidate work. Budget for those
+  dependencies, missed reads and recovery. Require explicit batch
+  permission for a whole scope. Keeping subscription state costs space.
+  Announcing changed keys can disclose activity. Choosing what a feed
+  may reveal is part of designing it.
 
 ## What would convince us?
 
-Give a new lab an authorized subscription to Release evidence. Have them
-freeze a report, change the Schema offline, then host a new gathering for
-another container. Move one end across the network. Disconnect it. While
-it is away, withdraw a mapping and change an inherited grant. Reconnect
-with repeated and out-of-order deliveries. Ask the lab to explain a changed
-decision, an unchanged one that lost support, and a question it can no
-longer answer. Compare each retained result with a fresh run. Let the lab
-write and sign a mapping of its own without asking the original authors
-to change either tool.
+Start with two files. Give a lab two successive handoffs linked by an
+adoption. Let them check the cited input, swap in a Schema offline and
+show exactly why a decision changed or lost support. [Unit 4](status.md#unit-4-exit-decision)
+demonstrated offline verification and forks in the private TypeScript
+witness. The new links and the live behavior still need contracts and tests.
 
-[Unit 4](status.md#unit-4-exit-decision) established offline verification
-and two kinds of fork in the private TypeScript witness. The proposed
-container, live configuration and subscription behavior still needs
-contracts, examples and independent implementation evidence. First settle
-how containers name revisions, prove inherited authority, expose a reusable
-HyperView and recover after a gap. Keep those decisions answerable to
-the report a reader can actually take home.
+Then move one container to another host. Disconnect it. Withdraw a
+mapping and change an inherited grant. Reconnect with duplicate and
+out-of-order deliveries. Ask which report can still be served. Compare
+each retained reading with a fresh run. Let the lab sign its own mapping
+and offer the result to a third container.
+
+Finally, start at the other end. Engineering withdraws e. **Which published
+reports need another look?** If published gatherings cite e and reports
+cite those gatherings, follow the [incoming pointers](../../spec/alg2/04-coverage.md#2-the-exact-question)
+from e through the authorized containers. Check what actually depended on
+it. Stop where disclosure or coverage ends and say what remains unknown.
+
+The same links that take a reader from a report to a claim can take
+the author of that claim forward to the reports that used it.
