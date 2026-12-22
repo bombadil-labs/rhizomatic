@@ -20,6 +20,7 @@ import type { MemberOutcome, MemberRefusal } from "./file.ts";
 import { inspectOwned, type MemberRefused } from "./internal/member.ts";
 import type { Site } from "./internal/program.ts";
 import { stableBytes, Work, Writer } from "./restricted.ts";
+import { hexOf, realLength, realView } from "./internal/octets.ts";
 
 export { Unimplemented } from "./file.ts";
 
@@ -187,10 +188,6 @@ function cidText(prefix: Uint8Array, digest: Uint8Array): string {
   return `b${base32(cid)}`;
 }
 
-function hex(bytes: Uint8Array): string {
-  return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length).toString("hex");
-}
-
 /** 17 §1: exactly 64 lowercase hex digits. */
 export function validKey(key: string): boolean {
   if (key.length !== 64) return false;
@@ -210,13 +207,8 @@ function matches(bytes: Uint8Array, at: number, constant: Uint8Array): boolean {
 // Fix the extent before any copy, even on a growable shared buffer. Use a plain
 // view so no caller-supplied subarray method can substitute bytes after hashing.
 export function boundedView(bytes: Uint8Array, min: number, max: number): Uint8Array | null {
-  // Read the typed array's own extent through the built-in getters. Shadowed
-  // properties could otherwise bypass the ceiling or redirect the view.
-  const length = Reflect.get(Uint8Array.prototype, "length", bytes);
-  if (length < min || length > max) return null;
-  const buffer = Reflect.get(Uint8Array.prototype, "buffer", bytes);
-  const offset = Reflect.get(Uint8Array.prototype, "byteOffset", bytes);
-  return new Uint8Array(buffer, offset, length);
+  const length = realLength(bytes);
+  return length < min || length > max ? null : realView(bytes, length);
 }
 
 /** A layout read of the record: where M lies, or the blob digest and size. Null is invalid-record. */
@@ -345,7 +337,7 @@ export function prepareOwned(
   const result: Prepared = {
     ok: true,
     collection: COLLECTION,
-    key: hex(digest),
+    key: hexOf(digest),
     record,
     cid: cidText(RECORD_CID_PREFIX, sha256(record)),
     blob,

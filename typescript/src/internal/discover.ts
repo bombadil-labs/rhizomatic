@@ -10,6 +10,7 @@ import { DiscoverWork } from "./discover-work.ts";
 import { ImpliedWork } from "./implied.ts";
 import { ResponseWork } from "./response.ts";
 import type { Totals } from "./totals.ts";
+import { latin1 } from "./octets.ts";
 
 /** The local ceiling on slot columns, inclusive. A private execution policy, not a wire rule. */
 export const MAX_DISCOVERY_COLUMNS = 1_024;
@@ -101,8 +102,6 @@ export function sortPositions(positions: readonly number[], meter: DiscoverWork)
   sort(0, items.length);
   return items;
 }
-
-const latin1 = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1");
 
 /**
  * The queue of one discovery. Seeds are marked on entry, in the given order. Each later Ref is

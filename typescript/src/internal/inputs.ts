@@ -18,6 +18,7 @@ import {
 } from "./basis.ts";
 import { graphBodies, type CheckedBody, type CheckedLink, type ProgramGraph } from "./program.ts";
 import { inputsKey, requireCalculationKey } from "./keys.ts";
+import { sameOctets } from "./octets.ts";
 export { requireInputsKey } from "./keys.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -316,13 +317,10 @@ function no(): never {
   throw new Negative();
 }
 
-function sameOctets(a: Uint8Array, b: Uint8Array, c: Counters): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i += 1) {
-    c.comparedOctets++;
-    if (a[i] !== b[i]) return false;
-  }
-  return true;
+function sameBytes(a: Uint8Array, b: Uint8Array, c: Counters): boolean {
+  const [same, examined] = sameOctets(a, b);
+  c.comparedOctets += examined;
+  return same;
 }
 
 function sameCutoffs(a: readonly Cutoff[], b: readonly Cutoff[], c: Counters): boolean {
@@ -600,8 +598,8 @@ function recover(
         const node = locateName(bytes, true)!;
         // A narrowing changes the name and the boundary or the cutoffs; it inherits the source.
         c.componentComparisons++;
-        if (sameOctets(bytes, f.nameBytes, c)) no();
-        if (sameOctets(e.boundary, f.boundary, c) && sameCutoffs(e.cutoffs, f.cutoffs, c)) no();
+        if (sameBytes(bytes, f.nameBytes, c)) no();
+        if (sameBytes(e.boundary, f.boundary, c) && sameCutoffs(e.cutoffs, f.cutoffs, c)) no();
         if (node.value === undefined) {
           node.value = components.length;
           components.push(Object.freeze({
@@ -612,7 +610,7 @@ function recover(
           // Every occurrence of a name agrees on source, boundary and cutoffs.
           const rep = components[node.value]!;
           c.componentComparisons++;
-          if (f.sourceId !== rep.sourceId || !sameOctets(e.boundary, rep.boundary, c) || !sameCutoffs(e.cutoffs, rep.cutoffs, c)) no();
+          if (f.sourceId !== rep.sourceId || !sameBytes(e.boundary, rep.boundary, c) || !sameCutoffs(e.cutoffs, rep.cutoffs, c)) no();
         }
         id = node.value;
       }

@@ -7,7 +7,6 @@
 // A Selection is a resolved program graph with one link per selected publication in path order.
 // Neither establishes a signer, authorization, invocation or run.
 
-import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
 import { decodeAssertion, sha256, type DecodeRefusal } from "../assertion.ts";
 import { equal, ExecutionLimit, Work } from "../restricted.ts";
 import {
@@ -16,6 +15,7 @@ import {
 } from "./program.ts";
 import { ProgramWork } from "./program-work.ts";
 import { requireExportKey } from "./export.ts";
+import { suppliedView } from "./octets.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -316,19 +316,9 @@ export function selectionArrivals(s: Selection, body: number): number[] {
 // ---------------------------------------------------------------------------------------------
 // Host inputs
 
-/** The true extent of a Uint8Array or Buffer, read through the intrinsic accessors. */
-function extent(x: unknown, what: string): { buffer: ArrayBufferLike; offset: number; length: number } {
-  if (!isUint8Array(x)) throw new TypeError(`${what} must be a Uint8Array`);
-  const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", x);
-  if (!isSharedArrayBuffer(buffer) && Reflect.get(ArrayBuffer.prototype, "detached", buffer) === true) throw new TypeError(`${what} is detached`);
-  const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", x);
-  const length: number = Reflect.get(Uint8Array.prototype, "length", x);
-  return { buffer, offset, length };
-}
-
 /** Copies a view of a checked extent at once. */
-function own(e: { buffer: ArrayBufferLike; offset: number; length: number }, c: Counters): Uint8Array {
-  const out = new Uint8Array(new Uint8Array(e.buffer, e.offset, e.length));
+function own(e: Uint8Array, c: Counters): Uint8Array {
+  const out = new Uint8Array(e);
   c.snapshots++;
   c.copiedOctets += out.length;
   return out;
@@ -336,7 +326,7 @@ function own(e: { buffer: ArrayBufferLike; offset: number; length: number }, c: 
 
 /** A 32-octet Ref or pin, owned. */
 function own32(x: unknown, what: string, c: Counters): Uint8Array {
-  const e = extent(x, what);
+  const e = suppliedView(x, what);
   if (e.length !== 32) throw new TypeError(`${what} has exactly 32 octets`);
   return own(e, c);
 }
@@ -375,7 +365,7 @@ interface Allowance {
 
 /** An assertion snapshot: the extent against the remaining octets before copying. */
 function ownAssertion(x: unknown, what: string, left: Allowance, c: Counters): Uint8Array {
-  const e = extent(x, what);
+  const e = suppliedView(x, what);
   if (e.length > left.octets) throw new ExecutionLimit("the assertions of one call exceed the octet ceiling");
   left.octets -= e.length;
   return own(e, c);

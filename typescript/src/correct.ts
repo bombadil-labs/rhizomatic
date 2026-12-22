@@ -132,6 +132,7 @@ import {
   setSize, type BoundRule, type BuiltUnion, type EndpointProjection, type RuleJudgment, type SourcePointers, type Value,
 } from "./value.ts";
 import type { Contribution } from "./discover.ts";
+import { latin1 } from "./internal/octets.ts";
 
 export { CorrectWork } from "./internal/correct-work.ts";
 export type { Fallback } from "./internal/decisions.ts";
@@ -288,8 +289,6 @@ export function isCorrection(x: unknown): x is Correction {
     return false;
   }
 }
-
-const latin1 = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1");
 
 /** Corrects D under a constant fallback (see the module comment). */
 export function correct(

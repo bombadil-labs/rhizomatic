@@ -14,6 +14,7 @@ import { replayItemBorrowed } from "./replay.ts";
 import { recordBorrowed } from "./retain.ts";
 import { rootBorrowed } from "./root.ts";
 import { envelope, headSize, ItemWriter, stringSize } from "./wire.ts";
+import { compareOctets, hexOf, orderOctets } from "./octets.ts";
 
 const exportKey = Symbol("export");
 /** Throws TypeError unless key is this module's own. */
@@ -138,17 +139,6 @@ const apply = Reflect.apply;
 /** The 28 octets of [ "rhizomatic.file", 2, "preview.1", before the items array head. */
 const PREFIX = envelope(4, "rhizomatic.file");
 
-/** Unsigned octet order, a proper prefix first, with the octets examined (the inspected prefix). */
-function compare(a: Uint8Array, b: Uint8Array): [order: number, examined: number] {
-  const n = Math.min(a.length, b.length);
-  let i = 0;
-  while (i < n && a[i] === b[i]) i += 1;
-  if (i < n) return [a[i]! - b[i]!, i + 1];
-  return [a.length - b.length, i];
-}
-
-const hexOf = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.length).toString("hex");
-
 /**
  * The export (see ../export.ts). Validation in order: meter, limits, record, policy. Then a null
  * record or an absent policy is unavailable with no member visited. Otherwise: walk and admit every
@@ -227,33 +217,14 @@ export function exportReplayWith(record: unknown, policy: unknown, meter: unknow
     c.comparisons++;
     c.compared += examined;
   };
-  let order = new Int32Array(d);
-  let spare = new Int32Array(d);
-  for (let i = 0; i < d; i += 1) order[i] = i;
-  for (let width = 1; width < d; width *= 2) {
-    for (let lo = 0; lo < d; lo += 2 * width) {
-      const mid = Math.min(lo + width, d);
-      const hi = Math.min(lo + 2 * width, d);
-      let i = lo;
-      let j = mid;
-      let k = lo;
-      while (i < mid && j < hi) {
-        const [s, examined] = compare(stored[order[i]!]!, stored[order[j]!]!);
-        charge(examined);
-        spare[k++] = s <= 0 ? order[i++]! : order[j++]!;
-      }
-      while (i < mid) spare[k++] = order[i++]!;
-      while (j < hi) spare[k++] = order[j++]!;
-    }
-    [order, spare] = [spare, order];
-  }
+  const order = orderOctets(stored, charge);
   const memberOf = new Int32Array(d);
   const members: Uint8Array[] = [];
   for (let k = 0; k < d; k += 1) {
     const g = order[k]!;
     let same = false;
     if (k > 0) {
-      const [s, examined] = compare(stored[order[k - 1]!]!, stored[g]!);
+      const [s, examined] = compareOctets(stored[order[k - 1]!]!, stored[g]!);
       charge(examined);
       same = s === 0;
     }

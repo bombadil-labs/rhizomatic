@@ -24,6 +24,7 @@ import type { Target } from "../assertion.ts";
 import { inspectRequest, requestScope, RequestWork, type Request } from "../request.ts";
 import { inspectValue, type ValueInput } from "../value.ts";
 import type { KeptBody, State } from "./response.ts";
+import { latin1 } from "./octets.ts";
 
 /**
  * Counts for the implied-row test, accumulated across calls. Only the test writes them. A reused
@@ -107,7 +108,6 @@ export class ImpliedWork {
 // Text as the exact decoded string, U+FEFF included. Strings are compared by code unit, which is
 // a total order; nothing relies on hashing them.
 
-const latin1 = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1");
 const field = (s: string) => `${s.length}:${s}`;
 const hexInt = (z: bigint) => field(z.toString(16));
 

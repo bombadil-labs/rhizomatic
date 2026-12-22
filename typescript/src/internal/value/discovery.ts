@@ -1,6 +1,5 @@
 // Key sets, reached Refs and the pointer union of whole discovery: spec/alg2/08-discovery.md §2.
 
-import { isUint8Array } from "node:util/types";
 import { width } from "../../assertion.ts";
 import { DiscoverWork } from "../discover-work.ts";
 import { LIMITS as DEMAND_LIMITS } from "../totals.ts";
@@ -18,6 +17,7 @@ import {
 } from "./types.ts";
 import { mergeSort, resultSet } from "./group.ts";
 import { receivedRows } from "./union.ts";
+import { extent } from "../octets.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Whole discovery (spec/alg2/08-discovery.md §2, docs/alg2/3-26-whole.md)
@@ -31,7 +31,7 @@ export function setOf(m: ValueWork, value: { readonly type: Ty }, of: Ty): boole
 
 /** The real view length decides, not a caller's own `length`. */
 export function requireAddress(x: unknown): asserts x is Uint8Array {
-  if (!isUint8Array(x) || Reflect.get(Uint8Array.prototype, "length", x) !== 32) throw new TypeError("a Ref address is 32 octets");
+  if (extent(x) !== 32) throw new TypeError("a Ref address is 32 octets");
 }
 
 /** Fresh copies of the Refs of a checked Set({ref Ref}), in Set order. Anything else throws TypeError. */

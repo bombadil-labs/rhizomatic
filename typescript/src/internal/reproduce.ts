@@ -28,6 +28,7 @@ import { loweredRetain, RetainWork, type RetainLimits } from "./retain.ts";
 import { loweredRoot, ROOT_LIMITS, type RootLimits } from "./root.ts";
 import { DEFAULT_SEQUENCE_LIMITS, type SequenceLimits } from "./sequence.ts";
 import { sequenceBounds } from "./decisions.ts";
+import { latin1 } from "./octets.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -209,8 +210,6 @@ export interface Supply {
   /** Whether the run used every listed position. */
   readonly complete: () => boolean;
 }
-
-const latin1 = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1");
 
 /**
  * The supply of one check (docs/alg2/4-20-verify-replay.md, steps 4–5 and "How to supply the

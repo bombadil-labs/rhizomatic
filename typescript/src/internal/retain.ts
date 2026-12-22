@@ -24,6 +24,7 @@ import { ProduceWork, type BasisLinks, type Prepared } from "./produce.ts";
 import { decodeReplayWith, loweredReplay, REPLAY_LIMITS, replayItemDigest, ReplayWork, type ReplayItem, type ReplayLimits } from "./replay.ts";
 import type { RootBinding } from "./root.ts";
 import { envelope } from "./wire.ts";
+import { compareOctets, orderOctets } from "./octets.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -328,42 +329,6 @@ const EVALUATION_ENVELOPE = envelope(8, "rhizomatic.evaluation");
 const REPLAY_ENVELOPE = envelope(5, "rhizomatic.replay");
 const REPLAY_OCTETS = REPLAY_ENVELOPE.length + 2 * 34;
 
-/** Unsigned octet order, a proper prefix first. Returns the order and the octets examined. */
-function compare(a: Uint8Array, b: Uint8Array): [order: number, examined: number] {
-  const n = Math.min(a.length, b.length);
-  let i = 0;
-  while (i < n && a[i] === b[i]) i += 1;
-  if (i < n) return [a[i]! - b[i]!, i + 1];
-  return [a.length - b.length, i];
-}
-
-/**
- * A stable bottom-up balanced merge sort of positions 0 … N − 1 by their byte strings. One round
- * examines at most N + B octets, B the total octets, over ceil(log2 N) rounds.
- */
-function mergeOrder(keys: readonly Uint8Array[], charge: (examined: number) => void): Int32Array {
-  let a = Int32Array.from({ length: keys.length }, (_, i) => i);
-  let b = new Int32Array(keys.length);
-  for (let width = 1; width < a.length; width *= 2) {
-    for (let lo = 0; lo < a.length; lo += 2 * width) {
-      const mid = Math.min(lo + width, a.length);
-      const hi = Math.min(lo + 2 * width, a.length);
-      let i = lo;
-      let j = mid;
-      let k = lo;
-      while (i < mid && j < hi) {
-        const [s, examined] = compare(keys[a[i]!]!, keys[a[j]!]!);
-        charge(examined);
-        b[k++] = s <= 0 ? a[i++]! : a[j++]!;
-      }
-      while (i < mid) b[k++] = a[i++]!;
-      while (j < hi) b[k++] = a[j++]!;
-    }
-    [a, b] = [b, a];
-  }
-  return a;
-}
-
 /**
  * The distinct bound column positions of one binding (15 §1, docs/alg2/4-17-retain-replay.md and
  * docs/alg2/4-18-replay-question.md), in first appearance order: every root slot member, then the
@@ -402,18 +367,15 @@ export function orderNames(
     prepared(name.length);
     return name;
   });
-  const order = mergeOrder(names, compared);
+  const order = orderOctets(names, compared);
   for (let i = 1; i < order.length; i += 1) {
-    const [s, examined] = compare(names[order[i - 1]!]!, names[order[i]!]!);
+    const [s, examined] = compareOctets(names[order[i - 1]!]!, names[order[i]!]!);
     compared(examined);
     // Table names are distinct; one name, one column.
     if (s === 0) throw new Error("two bound columns share one name");
   }
   return { names, order };
 }
-
-/** Unsigned octet order of two byte strings, a proper prefix first, with the octets examined. */
-export { compare as compareOctets };
 
 /**
  * Bound, write and check the evaluation (15 §§1–2), then the Replay (15 §3), and seal the record.
@@ -492,7 +454,7 @@ export function assembleReplay(key: unknown, parts: ReplayParts, limits: RetainL
   occurrenceStart[total] = proofs.length;
   for (const proof of proofs) if (proof.length !== PROOF_OCTETS) throw new Error("an accepted author proof has 167 octets");
   c.appearances += proofs.length;
-  const byProof = mergeOrder(proofs, (examined) => {
+  const byProof = orderOctets(proofs, (examined) => {
     c.proofComparisons++;
     c.proofCompared += examined;
   });
@@ -504,7 +466,7 @@ export function assembleReplay(key: unknown, parts: ReplayParts, limits: RetainL
     const o = byProof[j]!;
     let same = false;
     if (j > 0) {
-      const [s, examined] = compare(proofs[byProof[j - 1]!]!, proofs[o]!);
+      const [s, examined] = compareOctets(proofs[byProof[j - 1]!]!, proofs[o]!);
       c.proofComparisons++;
       c.proofCompared += examined;
       same = s === 0;

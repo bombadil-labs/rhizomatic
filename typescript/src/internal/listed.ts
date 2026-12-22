@@ -17,6 +17,7 @@ import { checkProof } from "../proof.ts";
 import { requestOctets, type Request } from "../request.ts";
 import { equal, ExecutionLimit, type Work } from "../restricted.ts";
 import { ValueWork } from "../value.ts";
+import { latin1, sameOctets } from "./octets.ts";
 export { requireListedKey } from "./keys.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -360,8 +361,6 @@ export type Roster = (column: number, question: Request) => readonly RosterEntry
 /** A free function of one copied Ref: candidate body views, or null for absence. */
 export type Resolve = (ref: Uint8Array) => readonly Uint8Array[] | null;
 
-const latin1 = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1");
-
 /** The recorded proofs of one Ref: their positions and complete bytes in wire order. Only the first is ever delivered. */
 interface Group {
   readonly positions: number[];
@@ -552,13 +551,7 @@ function slot(proof: Uint8Array, at: number, expected: Uint8Array): boolean {
 
 /** Exact octets of two 32-octet fields through the first difference. */
 function same(c: Counters, a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i += 1) {
-    if (a[i] !== b[i]) {
-      c.rosterOctets += i + 1;
-      return false;
-    }
-  }
-  c.rosterOctets += a.length;
-  return true;
+  const [equal, examined] = sameOctets(a, b);
+  c.rosterOctets += examined;
+  return equal;
 }

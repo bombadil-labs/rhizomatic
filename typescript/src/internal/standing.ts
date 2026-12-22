@@ -7,6 +7,7 @@ import {
   inspectValue, makeValue, MAX_NODES, seedRefs, type Value, type ValueInput, type ValueType, ValueWork,
 } from "../value.ts";
 import { StandingWork } from "./standing-work.ts";
+import { realLength, realView } from "./octets.ts";
 
 /** Inclusive limits of one call. A private execution policy of this witness, not a wire rule. */
 export interface StandingLimits {
@@ -64,11 +65,8 @@ function keyOf(ref: Uint8Array): string {
 /** A private copy of a caller's 32-octet view, by its actual extent, taken once. */
 function copyRef(x: unknown): Uint8Array {
   if (!isUint8Array(x)) throw new TypeError("a source must be a Uint8Array");
-  const length = Reflect.get(Uint8Array.prototype, "length", x);
-  if (length !== 32) throw new TypeError("a source Ref is 32 octets");
-  const buffer = Reflect.get(Uint8Array.prototype, "buffer", x);
-  const offset = Reflect.get(Uint8Array.prototype, "byteOffset", x);
-  return new Uint8Array(new Uint8Array(buffer, offset, 32));
+  if (realLength(x) !== 32) throw new TypeError("a source Ref is 32 octets");
+  return new Uint8Array(realView(x, 32));
 }
 
 /**

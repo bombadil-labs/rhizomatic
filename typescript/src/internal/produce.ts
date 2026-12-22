@@ -13,13 +13,14 @@
 
 import type { DemandEntry } from "../demands.ts";
 import { requestQuestion, prefixItems, type ColumnPrefix } from "../request.ts";
-import { ExecutionLimit, Writer } from "../restricted.ts";
+import { equal, ExecutionLimit, Writer } from "../restricted.ts";
 import { encodeValuePair, labelOrder, MAX_NODES, MAX_TYPE_LEVELS, sizeSegments, ValueWork, type RecordField, type Segment, type Value } from "../value.ts";
 import { BASIS_LIMITS, BasisWork, basisRequest, decodeBasisWith, loweredBasis, type BasisItem, type BasisLimits } from "./basis.ts";
 import { requireCallsKey } from "./keys.ts";
 import { coverageIssuers, responseValue } from "./decisions.ts";
 import { RootWork } from "./root.ts";
 import { envelope } from "./wire.ts";
+import { compareOctets } from "./octets.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -237,20 +238,15 @@ export interface Prepared {
   readonly response: Value | null;
 }
 
-/** Unsigned octet order of two byte strings, a proper prefix first. Charges the octets examined. */
-function compareOctets(a: Uint8Array, b: Uint8Array, c: Counters): number {
-  const n = Math.min(a.length, b.length);
-  let i = 0;
-  while (i < n && a[i] === b[i]) i += 1;
-  c.tripleOctets += i < n ? i + 1 : i;
-  if (i < n) return a[i]! - b[i]!;
-  return a.length - b.length;
-}
-
 /** 14 §2: name, then index, both in Text order (unsigned UTF-8), then the complete encoded key pair. */
 function compareTriples(a: Prepared, b: Prepared, c: Counters): number {
   c.tripleComparisons++;
-  return compareOctets(a.name, b.name, c) || compareOctets(a.index, b.index, c) || compareOctets(a.keyBytes, b.keyBytes, c);
+  for (const field of ["name", "index", "keyBytes"] as const) {
+    const [order, examined] = compareOctets(a[field], b[field]);
+    c.tripleOctets += examined;
+    if (order !== 0) return order;
+  }
+  return 0;
 }
 
 /**
@@ -440,7 +436,7 @@ export function assembleBasis(key: unknown, parts: BasisParts, limits: ProduceLi
     const r = basisRequest(read.basis, i).response;
     const form = q.response !== null ? "rows" : q.digest !== null ? "commitment" : "unavailable";
     if (r.form !== form) throw new Error("a request entry does not keep its form");
-    if (r.form !== "unavailable" && !sameDigest(r.commitment, q.digest!)) throw new Error("a response does not restore the agreed commitment");
+    if (r.form !== "unavailable" && !equal(r.commitment, q.digest!)) throw new Error("a response does not restore the agreed commitment");
   });
   const entryAt = new Int32Array(n);
   const positionOf = new Int32Array(n);
@@ -453,8 +449,3 @@ export function assembleBasis(key: unknown, parts: BasisParts, limits: ProduceLi
   return Object.freeze({ basis: read.basis, links: constructLinks(Object.freeze({ entryAt, positionOf })), order: Object.freeze(ordered) });
 }
 
-function sameDigest(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false;
-  return true;
-}

@@ -19,6 +19,7 @@ import { requireExportKey } from "./export.ts";
 import { ProgramWork } from "./program-work.ts";
 import { selectionChoices, type Selection } from "./publication.ts";
 import { envelope, headSize, integerSize, ItemWriter, stringSize } from "./wire.ts";
+import { hexOf } from "./octets.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -225,8 +226,6 @@ export function rootBindingDigest(b: RootBinding): Uint8Array { return new Uint8
 export type BindRootResult =
   | { readonly ok: true; readonly binding: RootBinding }
   | { readonly ok: false; readonly reason: "invalid-binding"; readonly site: Site };
-
-const hexOf = (bytes: Uint8Array): string => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length).toString("hex");
 
 /**
  * Bind one authorized root (docs/alg2/4-7-root.md). The meter, the selection handle and the

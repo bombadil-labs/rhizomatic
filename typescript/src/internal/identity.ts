@@ -2,10 +2,9 @@
 // whole-byte comparison of each later body with it, never with all earlier copies. 3.19 uses one
 // index per response check; 3.20 uses one index across all demands of a comparison call.
 import { compareBytes, type Work } from "../restricted.ts";
+import { latin1 } from "./octets.ts";
 
 export type Encounter = "new" | "repeat" | "conflict";
-
-const latin1 = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1");
 
 export class Encounters {
   readonly #work: Work;

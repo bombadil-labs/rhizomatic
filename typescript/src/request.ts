@@ -26,6 +26,7 @@ import {
   setElement,
 } from "./value.ts";
 import { argumentOf, envelope, headSize, integerSize, ItemWriter, stringSize } from "./internal/wire.ts";
+import { extent, owned, realLength, realView } from "./internal/octets.ts";
 
 export const REQUEST_DOMAIN = "rhizomatic.request";
 
@@ -483,15 +484,11 @@ const UNSUPPORTED = Object.freeze({ ok: false, reason: "unsupported" } as const)
  * before it is copied, so an oversized coordinate stops without a copy. null for a bad shape.
  */
 function coordinate(m: RequestWork, size: Size, value: unknown): Uint8Array | null {
-  if (!isUint8Array(value)) return null;
-  const length: number = Reflect.get(Uint8Array.prototype, "length", value);
-  if (length === 0) return null;
+  const length = extent(value);
+  if (length === null || length === 0) return null;
   size.add(stringSize(length));
   RequestWork.supply(m, length);
-  const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", value);
-  const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", value);
-  Work.copy(RequestWork.budget(m), length);
-  return new Uint8Array(new Uint8Array(buffer, offset, length));
+  return owned(RequestWork.budget(m), value, length);
 }
 
 // One scope codec for standalone requests and acquisition. Read the clock last in wire order.
@@ -634,13 +631,11 @@ const NOT_ENCODED = Object.freeze({ ok: false, reason: "invalid-encoding" } as c
 export function decodeRequest(bytes: Uint8Array, meter: RequestWork = new RequestWork()): DecodeRequestResult {
   const m = meterOf(meter);
   if (!isUint8Array(bytes)) throw new TypeError("the input must be a Uint8Array");
-  const length: number = Reflect.get(Uint8Array.prototype, "length", bytes);
+  const length = realLength(bytes);
   if (length > MAX_REQUEST_OCTETS) throw new ExecutionLimit(`a request exceeds ${MAX_REQUEST_OCTETS} octets`);
   RequestWork.supply(m, length);
-  const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", bytes);
-  const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", bytes);
-  let input = new Uint8Array(buffer, offset, length);
-  const shared = isSharedArrayBuffer(buffer);
+  let input = realView(bytes, length);
+  const shared = isSharedArrayBuffer(input.buffer);
   if (shared) {
     Work.copy(RequestWork.budget(m), length);
     input = new Uint8Array(input);

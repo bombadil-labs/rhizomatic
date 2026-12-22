@@ -13,15 +13,16 @@ import { basisDigest, isBasis, type BasisItem } from "./basis.ts";
 import { requireCallsKey } from "./keys.ts";
 import { identityDigest, identityKind, isInvocationIdentity, type InvocationIdentity } from "./invocation.ts";
 import {
-  evaluationContext, evaluationInvocation, evaluationQuestion, evaluationRequests, evaluationRevision, evaluationRevisions, extent, isReplayItem,
-  replayBasis, replayEvaluation, replayItemDigest, replayItemKind, type ReplayItem,
+  evaluationContext, evaluationInvocation, evaluationQuestion, evaluationRequests, evaluationRevision, evaluationRevisions, isReplayItem, replayBasis,
+  replayEvaluation, replayItemDigest, replayItemKind, type ReplayItem,
 } from "./replay.ts";
-import { boundColumns, compareOctets, orderNames } from "./retain.ts";
+import { boundColumns, orderNames } from "./retain.ts";
 import { compareRootWith, loweredRoot, ROOT_LIMITS, RootWork, type RootBinding, type RootLimits } from "./root.ts";
 import { lowered, PROGRAM_LIMITS, type BoundRoot, type ProgramLimits } from "./program.ts";
 import { prefixRevision, RequestWork, sizeKeyQuestion, type Request } from "../request.ts";
 import { ExecutionLimit } from "../restricted.ts";
 import { isRecordValue, isValue, sameCanonical, ValueWork, type Value } from "../value.ts";
+import { compareOctets, sameOctets, suppliedView } from "./octets.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -246,15 +247,9 @@ export interface Begun {
 /** Exact octets through the first difference; a digest comparison. */
 function sameDigest(c: Counters, a: Uint8Array, b: Uint8Array): boolean {
   c.digestComparisons++;
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i += 1) {
-    if (a[i] !== b[i]) {
-      c.digestOctets += i + 1;
-      return false;
-    }
-  }
-  c.digestOctets += a.length;
-  return true;
+  const [same, examined] = sameOctets(a, b);
+  c.digestOctets += examined;
+  return same;
 }
 
 /**
@@ -275,9 +270,9 @@ export function beginQuestion(
   const limits = loweredQuestion(requested);
   const rl = rootLimits === ROOT_LIMITS ? ROOT_LIMITS : loweredRoot(rootLimits);
   const pl = programLimits === PROGRAM_LIMITS ? PROGRAM_LIMITS : lowered(programLimits);
-  const want = extent(expected, "an expected Replay digest");
+  const want = suppliedView(expected, "an expected Replay digest");
   if (want.length !== 32) throw new TypeError("an expected Replay digest has exactly 32 octets");
-  const digest = new Uint8Array(new Uint8Array(want.buffer, want.offset, 32));
+  const digest = new Uint8Array(want);
   if (!isReplayItem(replay) || replayItemKind(replay) !== "replay") throw new TypeError("expected a Replay item");
   if (!isReplayItem(evaluation) || replayItemKind(evaluation) !== "evaluation") throw new TypeError("expected an evaluation item");
   if (!isBasis(basis)) throw new TypeError("expected a BasisItem");

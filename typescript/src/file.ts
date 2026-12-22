@@ -34,22 +34,15 @@
 // of the member as its reader documents. Temporary storage outside the counters: the reader of
 // one member at a time, never parser state or a copy of the file per member.
 
-import { isSharedArrayBuffer, isUint8Array } from "node:util/types";
+import { isSharedArrayBuffer } from "node:util/types";
 import {
-  acceptBody,
-  ASSERTION_DOMAIN,
-  bound,
-  GENERATION,
-  PROFILE,
-  readHead,
-  sha256,
-  type AssertionBody,
-  type DecodeRefusal,
+  acceptBody, ASSERTION_DOMAIN, bound, checkSize, GENERATION, PROFILE, readHead, sha256, type AssertionBody, type DecodeRefusal,
 } from "./assertion.ts";
 import { inspectOwned, type MemberOutcome, type MemberRefusal } from "./internal/member.ts";
 import type { Site } from "./internal/program.ts";
 import { checkProof, checkShape, type ProofShapeOk } from "./proof.ts";
-import { compareBytes, equal, ExecutionLimit, MAX_OCTETS, Work, Writer } from "./restricted.ts";
+import { compareBytes, equal, Work, Writer } from "./restricted.ts";
+import { hexOf, suppliedView } from "./internal/octets.ts";
 
 export { ExecutionLimit, Unimplemented, Work } from "./restricted.ts";
 export { MEMBER_DOMAINS, MemberMeters, memberMeters, type MemberOutcome, type MemberRefusal, type MemberRefused } from "./internal/member.ts";
@@ -170,15 +163,9 @@ function snapshotList(items: readonly Uint8Array[], work: Work): Uint8Array[] {
  * is copied (02 §4), as a fresh plain view of exactly those octets. A detached input throws.
  */
 function plainView(x: unknown, what: string): Uint8Array {
-  if (!isUint8Array(x)) throw new TypeError(`${what} must be a Uint8Array`);
-  const buffer: ArrayBufferLike = Reflect.get(Uint8Array.prototype, "buffer", x);
-  if (!isSharedArrayBuffer(buffer) && Reflect.get(ArrayBuffer.prototype, "detached", buffer) === true) {
-    throw new TypeError(`${what} is detached`);
-  }
-  const offset: number = Reflect.get(Uint8Array.prototype, "byteOffset", x);
-  const length: number = Reflect.get(Uint8Array.prototype, "length", x);
-  if (length >= MAX_OCTETS) throw new ExecutionLimit("the input reaches 2^61 octets");
-  return new Uint8Array(buffer, offset, length);
+  const view = suppliedView(x, what);
+  checkSize(view);
+  return view;
 }
 
 /** Octets that cannot change during a check: a private copy of shared storage, charged once. */
@@ -318,7 +305,7 @@ export class BodyIndex {
   }
 
   add(ref: Uint8Array, bytes: Uint8Array, body: AssertionBody): void {
-    const key = hex(ref);
+    const key = hexOf(ref);
     const bucket = this.buckets.get(key);
     if (bucket === undefined) {
       this.buckets.set(key, [{ bytes, body }]);
@@ -333,7 +320,7 @@ export class BodyIndex {
     | { readonly kind: "absent" }
     | { readonly kind: "conflict" }
     | { readonly kind: "found"; readonly bytes: Uint8Array; readonly body: AssertionBody } {
-    const bucket = this.buckets.get(hex(ref));
+    const bucket = this.buckets.get(hexOf(ref));
     if (bucket === undefined) return { kind: "absent" };
     if (bucket.length > 1) return { kind: "conflict" };
     return { kind: "found", bytes: bucket[0]!.bytes, body: bucket[0]!.body };
@@ -376,12 +363,12 @@ export function receiveClaim(files: readonly Uint8Array[], ref: Uint8Array, work
       if (outcome.kind === "body") {
         bodies.add(outcome.ref, member, outcome.body);
       } else if (outcome.kind === "proof") {
-        const key = hex(outcome.ref);
+        const key = hexOf(outcome.ref);
         let named = proofs.get(key);
         if (named === undefined) proofs.set(key, (named = new Map()));
         // Keyed by the complete octets: exact equality, never a digest alone.
         Work.copy(work, member.length);
-        const identity = hex(member);
+        const identity = hexOf(member);
         if (!named.has(identity)) named.set(identity, { bytes: member, shape: shape! });
       }
     }
@@ -389,7 +376,7 @@ export function receiveClaim(files: readonly Uint8Array[], ref: Uint8Array, work
 
   const found = bodies.lookup(wanted);
   if (found.kind === "conflict") return { ok: false, reason: "identity-conflict", file: null, member: null };
-  const candidates = [...(proofs.get(hex(wanted))?.values() ?? [])].sort((a, b) =>
+  const candidates = [...(proofs.get(hexOf(wanted))?.values() ?? [])].sort((a, b) =>
     compareBytes(a.bytes, b.bytes, work),
   );
   const keep = (bytes: Uint8Array): Uint8Array => {
@@ -415,7 +402,7 @@ export function receiveClaim(files: readonly Uint8Array[], ref: Uint8Array, work
     const check = checkShape(wanted, found.body.author, shape, bytes, work);
     if (check.ok) {
       verified.push(keep(bytes));
-      signers.set(hex(check.signer), check.signer);
+      signers.set(hexOf(check.signer), check.signer);
     } else {
       failed.push(keep(bytes));
     }
@@ -430,8 +417,4 @@ export function receiveClaim(files: readonly Uint8Array[], ref: Uint8Array, work
     pending: [],
     failed,
   };
-}
-
-function hex(bytes: Uint8Array): string {
-  return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length).toString("hex");
 }

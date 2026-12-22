@@ -11,13 +11,14 @@
 import { sha256 } from "../assertion.ts";
 import { ExecutionLimit, Work } from "../restricted.ts";
 import {
-  decodeResultWith, extent, isPortableResult, loweredResult, RESULT_LIMITS, resultForm, resultRefusal, ResultWork,
-  type PortableResult, type ResultLimits, type ResultSite,
+  decodeResultWith, isPortableResult, loweredResult, RESULT_LIMITS, resultForm, resultRefusal, ResultWork, type PortableResult, type ResultLimits,
+  type ResultSite,
 } from "./result.ts";
 import {
   compareSupportWith, isSupportReport, loweredSupport, sameReportBytes, sideEquals, SUPPORT_LIMITS, SupportWork,
   type SideObservation, type SideStatus, type SupportLimits, type SupportReport, type SupportSide,
 } from "./support.ts";
+import { hexOf, sameOctets, suppliedView } from "./octets.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Limits
@@ -194,9 +195,9 @@ class Budget {
 }
 
 function pinOf(x: unknown, what: string, m: Counters): Uint8Array {
-  const e = extent(x, what);
+  const e = suppliedView(x, what);
   if (e.length !== 32) throw new TypeError(`${what} has exactly 32 octets`);
-  const pin = new Uint8Array(new Uint8Array(e.buffer, e.offset, 32));
+  const pin = new Uint8Array(e);
   m.copiedOctets += 32;
   return pin;
 }
@@ -290,11 +291,11 @@ function gather(
       const d = Reflect.getOwnPropertyDescriptor(reply, j);
       if (d === undefined) throw new TypeError("a lookup's reply is dense, with own entries");
       const v: unknown = "value" in d ? d.value : d.get === undefined ? undefined : Reflect.apply(d.get, reply, []);
-      const e = extent(v, "a candidate");
+      const e = suppliedView(v, "a candidate");
       if (e.length > limits.view) throw new ExecutionLimit(`a candidate exceeds ${limits.view} octets`);
       if (e.length > budget.supplied) throw new ExecutionLimit(`the replies exceed ${limits.supplied} octets`);
       budget.supplied -= e.length;
-      const snapshot = new Uint8Array(new Uint8Array(e.buffer, e.offset, e.length));
+      const snapshot = new Uint8Array(e);
       m.views++;
       m.suppliedOctets += e.length;
       m.copiedOctets += e.length;
@@ -313,11 +314,9 @@ function gather(
 /** Lengths, then octets up to the first difference, counted on the meter. */
 function sameBytes(a: Uint8Array, b: Uint8Array, m: Counters): boolean {
   m.equalities++;
-  if (a.length !== b.length) return false;
-  let i = 0;
-  while (i < a.length && a[i] === b[i]) i += 1;
-  m.equalOctets += i === a.length ? i : i + 1;
-  return i === a.length;
+  const [same, examined] = sameOctets(a, b);
+  m.equalOctets += examined;
+  return same;
 }
 
 /** A conflict anywhere first, then any absence, else every slot has one exact item. */
@@ -326,8 +325,6 @@ function decide(slots: readonly Slot[]): "identity-conflict" | "unverified" | "d
   if (slots.some((s) => s.item === null)) return "unverified";
   return "decode";
 }
-
-const hexOf = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.length).toString("hex");
 
 /**
  * The collision test's entry: the same gathering and decision with symbolic addresses. `bound` maps
